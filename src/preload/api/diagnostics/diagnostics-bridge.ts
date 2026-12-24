@@ -12,5 +12,6 @@ export const diagnosticsApi = {
   uploadBundle: (bundleSubmissionId: string) =>
     ipcRenderer.invoke('diagnostics:uploadBundle', bundleSubmissionId),
   deleteBundle: (ticketId: string): Promise<void> =>
-    ipcRenderer.invoke('diagnostics:deleteBundle', ticketId)
+    ipcRenderer.invoke('diagnostics:deleteBundle', ticketId),
+  readFrameWindowState: () => ipcRenderer.invoke('diagnostics:readFrameWindowState')
 } satisfies PreloadApi['diagnostics']

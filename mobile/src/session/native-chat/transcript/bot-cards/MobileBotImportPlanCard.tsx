@@ -1,35 +1,31 @@
-// The plan a bot shows with `orca bot import plan`, as the desktop's card: what comes over, what changes and
-// what stays behind, a tick on each thing that can come. Import tells the bot the desktop's same sentence.
+// The plan a bot shows with `orca bot import plan`: one button brings it all, and a tap on its words picks
+// what comes. The bot hears the desktop's same sentence.
 import { useState } from 'react'
-import { Pressable, Text, View } from 'react-native'
-import { Check, Download } from 'lucide-react-native'
+import { View } from 'react-native'
+import { Download } from 'lucide-react-native'
 import {
-  BOT_IMPORT_PLAN_GROUPS,
   botImportAnswer,
   type BotImportPlan,
   type BotImportPlanGroup
 } from '../../../../../../src/shared/bots/bot-import-cards'
-import type { Translate } from '../../../../i18n/mobile-i18n'
-import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
-import { colors, pressedStyle, radii, spacing, typography } from '../../../../theme/mobile-theme'
-import { themedStyleSheet } from '../../../../theme/themed-styles'
-import { scaledType } from '../messages/mobile-native-chat-message-styles'
-import { MobileNativeChatNoticePill } from '../notices/MobileNativeChatNoticePill'
-import { MobileBotCardActions, MobileBotCardFrame, MobileBotCardMeta } from './MobileBotCardFrame'
+import { formatList } from '../../../../i18n/list-format'
+import { intlLocaleFor } from '../../../../i18n/ui-intl-locale'
+import { useMobileTranslation, useMobileUiLocale } from '../../../../i18n/use-mobile-translation'
+import { spacing } from '../../../../theme/mobile-theme'
+import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
+import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
+import { CHAT_CARD_ICON } from '../kit/mobile-native-chat-card-layout'
+import { ListGroup, ListRow } from '../../../../components/list/ListGroup'
+import { MobileNativeChatCard, mobileNativeChatSavedForLater } from '../kit/MobileNativeChatCard'
+import {
+  MobileNativeChatDetailsSheet,
+  MobileNativeChatSheetGroups,
+  MobileNativeChatSheetNote,
+  useMobileNativeChatDetailsSheet
+} from '../kit/MobileNativeChatDetailsSheet'
+import { NOTIFICATION_MARK } from '../kit/MobileNativeChatNotificationRow'
+import { MobileNativeChatSettledLine } from '../kit/MobileNativeChatSettledLine'
 import { useMobileBotOfferAnswer } from './use-mobile-bot-offer-answer'
-
-function groupTitle(t: Translate, group: BotImportPlanGroup, app: string): string {
-  switch (group) {
-    case 'comes':
-      return t('chat.botCards.importPlan.comes', 'Comes over')
-    case 'changed':
-      return t('chat.botCards.importPlan.changed', 'Comes over with changes')
-    case 'already':
-      return t('chat.botCards.importPlan.already', 'Already here')
-    case 'stays':
-      return t('chat.botCards.importPlan.stays', 'Stays in {{app}}', { app })
-  }
-}
 
 const ticks = (group: BotImportPlanGroup): boolean => group === 'comes' || group === 'changed'
 
@@ -42,9 +38,14 @@ export function MobileBotImportPlanCard({
   cardId: string
   fontScale: number
 }): React.JSX.Element {
+  const colors = useMobileColors()
+  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
+  const locale = intlLocaleFor(useMobileUiLocale())
   const answer = useMobileBotOfferAnswer(plan.botId, cardId)
   const [unticked, setUnticked] = useState<ReadonlySet<number>>(new Set())
+  const sheet = useMobileNativeChatDetailsSheet()
+  const testID = `bot-import-plan-card:${cardId}`
   const items = plan.items.map((item, index) => ({ ...item, index }))
   const bringable = items.filter((item) => ticks(item.group))
   const { sent } = answer
@@ -64,140 +65,150 @@ export function MobileBotImportPlanCard({
     }
     setUnticked(next)
   }
-  const meta = scaledType(typography.metaSize, fontScale, 4)
-  const body = scaledType(typography.bodySize, fontScale, 4)
+  const commit = () =>
+    answer.send(
+      botImportAnswer(plan, leftOut),
+      chosen.map((item) => String(item.index))
+    )
+  const ready = answer.ready && sent === null
+  /** What doesn't come, and why. */
+  const rest = [
+    {
+      title: t('chat.botCards.importPlan.leftOutTitle', 'Left out'),
+      things: sent === null ? [] : bringable.filter((item) => leftOut.has(item.index))
+    },
+    {
+      title: t('chat.botCards.importPlan.alreadyTitle', 'Already here'),
+      things: items.filter((item) => item.group === 'already')
+    },
+    {
+      title: t('chat.botCards.importPlan.staysTitle', 'Stays in {{app}}', { app: plan.app }),
+      things: items.filter((item) => item.group === 'stays')
+    }
+  ]
+  const names = chosen.map((item) => item.what)
+  const bringing = t('chat.botCards.importPlan.bringing', 'Bringing {{name}} over', {
+    name: plan.name
+  })
+  const mark = (size: number, color: string) => (
+    <Download size={size} color={color} strokeWidth={2} />
+  )
   return (
-    <MobileBotCardFrame
-      avatar={<Download size={14} color={colors.textMuted} />}
-      heading={
-        plan.again
-          ? t('chat.botCards.importPlan.fromAgain', 'From {{app}}, again', { app: plan.app })
-          : t('chat.botCards.importPlan.from', 'From {{app}}', { app: plan.app })
-      }
-      title={plan.name}
-      fontScale={fontScale}
-      testID={`bot-import-plan-card:${cardId}`}
-    >
-      {BOT_IMPORT_PLAN_GROUPS.map((group) => {
-        const entries = items.filter((item) => item.group === group)
-        if (entries.length === 0) {
-          return null
+    <>
+      <MobileNativeChatCard
+        icon={mark(CHAT_CARD_ICON, colors.textPrimary)}
+        title={
+          plan.again
+            ? t('chat.botCards.importPlan.bringAgain', 'Bring {{name}} over from {{app}} again', {
+                name: plan.name,
+                app: plan.app
+              })
+            : t('chat.botCards.importPlan.bring', 'Bring {{name}} over from {{app}}', {
+                name: plan.name,
+                app: plan.app
+              })
         }
-        return (
-          <View key={group} style={styles.group}>
-            <Text style={[styles.groupTitle, meta]}>{groupTitle(t, group, plan.app)}</Text>
-            {entries.map((item) => {
-              const on = ticks(group) && !leftOut.has(item.index)
-              const text = (
-                <View style={styles.itemText}>
-                  <Text style={[on ? styles.what : styles.whatOff, body]}>
-                    {item.what}
-                    {item.to ? <Text style={styles.to}>{` → ${item.to}`}</Text> : null}
-                  </Text>
-                  <Text style={[styles.why, meta]}>{item.why}</Text>
-                </View>
-              )
-              return ticks(group) ? (
-                <Pressable
+        text={
+          names.length > NAMED
+            ? t('chat.botCards.importPlan.things', '{{count}} things come over.', {
+                count: names.length
+              })
+            : names.length > 0
+              ? `${formatList(t, names, locale, { type: 'conjunction' })}.`
+              : t('chat.botCards.importPlan.nothingPicked', 'Nothing is picked.')
+        }
+        problem={answer.error ? { tone: 'red', text: answer.error } : null}
+        later={{
+          label: mobileNativeChatSavedForLater(t, plan.name),
+          icon: mark(NOTIFICATION_MARK, colors.textMuted),
+          closed: answer.dismissed,
+          disabled: !answer.ready,
+          onClose: answer.dismissed ? undefined : answer.dismiss
+        }}
+        onOpen={sheet.show}
+        onOpenHint={t('chat.botCards.importPlan.pick', 'Pick what comes over')}
+        actions={[
+          {
+            label: t('chat.botCards.importPlan.bringOver', 'Bring it over'),
+            disabled: chosen.length === 0 || !ready,
+            onPress: commit
+          }
+        ]}
+        settled={
+          // A request the bot may not have heard keeps the card, which says so.
+          sent !== null && !answer.error ? (
+            <MobileNativeChatSettledLine
+              label={bringing}
+              // What was asked for stays readable, with nothing left to change.
+              onPress={sheet.show}
+              fontScale={fontScale}
+              testID={testID}
+            />
+          ) : null
+        }
+        fontScale={fontScale}
+        testID={testID}
+      />
+      <MobileNativeChatDetailsSheet
+        sheet={sheet}
+        title={
+          sent === null ? t('chat.botCards.importPlan.pick', 'Pick what comes over') : bringing
+        }
+      >
+        <MobileNativeChatSheetGroups>
+          <ListGroup>
+            {(sent === null ? bringable : chosen).map((item) => {
+              const on = !leftOut.has(item.index)
+              return (
+                <ListRow
                   key={item.index}
-                  accessibilityRole="checkbox"
-                  accessibilityState={{ checked: on, disabled: sent !== null }}
-                  disabled={sent !== null}
-                  hitSlop={4}
-                  onPress={() => toggle(item.index)}
-                  style={({ pressed }) => [styles.item, pressed && pressedStyle]}
-                >
-                  <View style={[styles.box, on && styles.boxOn]}>
-                    {on ? <Check size={11} color={colors.bgBase} strokeWidth={3} /> : null}
-                  </View>
-                  {text}
-                </Pressable>
-              ) : (
-                <View key={item.index} style={styles.item}>
-                  <Text style={[styles.dash, body]}>–</Text>
-                  {text}
-                </View>
+                  {...told(item)}
+                  {...(sent === null
+                    ? {
+                        accessibilityRole: 'checkbox' as const,
+                        // Two things can share a name; where each goes tells them apart.
+                        accessibilityLabel: `${item.what}. ${[item.to, item.why].filter(Boolean).join('. ')}`,
+                        checked: on,
+                        selected: on,
+                        onPress: () => toggle(item.index)
+                      }
+                    : {})}
+                />
               )
             })}
-          </View>
-        )
-      })}
-      {sent === null ? (
-        <>
-          <MobileBotCardMeta fontScale={fontScale} lines={2}>
-            {t(
-              'chat.botCards.importPlan.selected',
-              '{{chosen}} of {{total}} selected · keys and logins are never copied',
-              { chosen: chosen.length, total: bringable.length }
-            )}
-          </MobileBotCardMeta>
-          {answer.error ? <Text style={[styles.error, meta]}>{answer.error}</Text> : null}
-          <MobileBotCardActions>
-            {answer.dismissed ? null : (
-              <MobileNativeChatNoticePill
-                label={t('chat.botCards.offer.notNow', 'Not now')}
-                disabled={!answer.ready}
-                onPress={answer.dismiss}
-              />
-            )}
-            <MobileNativeChatNoticePill
-              label={
-                chosen.length === 1
-                  ? t('chat.botCards.importPlan.importOne', 'Import 1 item')
-                  : t('chat.botCards.importPlan.importMany', 'Import {{count}} items', {
-                      count: chosen.length
-                    })
-              }
-              primary
-              disabled={chosen.length === 0 || !answer.ready}
-              onPress={() =>
-                answer.send(
-                  botImportAnswer(plan, leftOut),
-                  chosen.map((item) => String(item.index))
-                )
-              }
-            />
-          </MobileBotCardActions>
-        </>
-      ) : (
-        <View style={styles.asked}>
-          <Check size={12} color={colors.textMuted} />
-          <MobileBotCardMeta fontScale={fontScale}>
-            {chosen.length === 1
-              ? t('chat.botCards.importPlan.askedOne', 'Asked to import 1 item')
-              : t('chat.botCards.importPlan.askedMany', 'Asked to import {{count}} items', {
-                  count: chosen.length
-                })}
-          </MobileBotCardMeta>
-        </View>
-      )}
-    </MobileBotCardFrame>
+          </ListGroup>
+          {rest.map(({ title, things }) =>
+            things.length === 0 ? null : (
+              <View key={title} style={styles.rest}>
+                <MobileNativeChatSheetNote>{title}</MobileNativeChatSheetNote>
+                <ListGroup>
+                  {things.map((item) => (
+                    <ListRow key={item.index} {...told(item)} />
+                  ))}
+                </ListGroup>
+              </View>
+            )
+          )}
+          <MobileNativeChatSheetNote>
+            {t('chat.botCards.importPlan.neverCopied', 'Keys and logins are never copied.')}
+          </MobileNativeChatSheetNote>
+        </MobileNativeChatSheetGroups>
+      </MobileNativeChatDetailsSheet>
+    </>
   )
 }
 
-const BOX = 16
+/** A thing's row says all of it: this is the only place its reason is. */
+const told = ({ what, to, why }: BotImportPlan['items'][number]) => ({
+  title: what,
+  wrapTitle: true,
+  subtitle: [to ? `→ ${to}` : null, why].filter(Boolean).join('. '),
+  subtitleLines: 20
+})
 
-const styles = themedStyleSheet(() => ({
-  group: { gap: spacing.xs },
-  groupTitle: { color: colors.textSecondary, fontWeight: '600' },
-  item: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, paddingVertical: 3 },
-  box: {
-    width: BOX,
-    height: BOX,
-    marginTop: 2,
-    borderRadius: radii.mark,
-    borderWidth: 1.5,
-    borderColor: colors.textSecondary,
-    alignItems: 'center',
-    justifyContent: 'center'
-  },
-  boxOn: { backgroundColor: colors.textPrimary, borderColor: colors.textPrimary },
-  dash: { width: BOX, textAlign: 'center', color: colors.textMuted },
-  itemText: { flex: 1, minWidth: 0, gap: 1 },
-  what: { color: colors.textPrimary },
-  whatOff: { color: colors.textMuted },
-  to: { color: colors.textMuted },
-  why: { color: colors.textMuted },
-  asked: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
-  error: { color: colors.statusRed }
+/** More things than this and the card says how many. */
+const NAMED = 3
+
+const stylesSheet = themedStyleSheet(() => ({
+  rest: { gap: spacing.xs }
 }))

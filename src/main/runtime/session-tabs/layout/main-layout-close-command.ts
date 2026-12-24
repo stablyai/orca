@@ -1,5 +1,7 @@
+// COMPAT(session-tabs-clients): translates session.tabs closes into layout commands; remove once no supported client (phone or older desktop) speaks session.tabs.
 // CLI/phone closes share main's closePane or closeTabs command; stop ended terminals here because layout close itself stops none.
 
+import type { RuntimeSessionTabCloseReason } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { LayoutApplyReply } from '../../../../shared/workspace-layout/workspace-layout-command-types'
 import type { WindowLayoutCommand } from '../../terminal/layout/runtime-layout-apply'
 // Type-only: the stops module sits late in the runtime's class chain, and this runs early in it.
@@ -29,6 +31,8 @@ export type MainLayoutCloseTarget = {
   addressedPtyId?: string | null
   /** False when the caller stops the terminals itself, or a lifecycle echo must not stop them. */
   stopEnded: boolean
+  /** 'user' keeps the tab for reopen; a lifecycle close (its terminal ended) does not. */
+  recordClose: RuntimeSessionTabCloseReason
 }
 
 export type MainLayoutClose = {
@@ -64,7 +68,7 @@ export async function closeInMainLayout(
           tabIds: [target.tabId],
           // Unforced closes keep a pinned tab, as the window-era closes refused it.
           refusePinned: !target.force,
-          recordClose: 'user'
+          recordClose: target.recordClose
         }
       : {
           type: 'closePane',

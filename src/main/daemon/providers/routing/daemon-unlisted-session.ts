@@ -1,5 +1,7 @@
+import { readdir } from 'node:fs/promises'
 import { isHoldingForNewerProtocolDaemon } from './daemon-newer-protocol-hold'
-import { legacyDaemonProcessMayBeAlive } from '../../launch/daemon-legacy-process-liveness'
+import { legacyDaemonMayStillRun } from '../../launch/daemon-legacy-process-liveness'
+import { hasErrorCode } from '../../endpoint/identity/daemon-process-inspection'
 import type { DaemonClient } from '../../transport/client/daemon-client'
 import type { HistoryReader } from '../../history/restoration/history-reader'
 import { PREVIOUS_DAEMON_PROTOCOL_VERSIONS } from '../../protocol/daemon-protocol-version'
@@ -20,20 +22,59 @@ export async function mayAnyDaemonRunSession(
   runtimeDir: string | null,
   daemons: readonly SessionListingDaemon[]
 ): Promise<boolean> {
-  if (runtimeDir === null || isHoldingForNewerProtocolDaemon()) {
-    return true
-  }
   const asked = new Set(daemons.map((daemon) => daemon.protocolVersion))
-  if (
-    PREVIOUS_DAEMON_PROTOCOL_VERSIONS.some(
-      (version) => !asked.has(version) && legacyDaemonProcessMayBeAlive(runtimeDir, version)
-    )
-  ) {
+  if (await mayUnaskedDaemonRunSessions(runtimeDir, asked)) {
     return true
   }
   const listings = await Promise.all(daemons.map((daemon) => daemon.listsSession(id)))
   return listings.some((listed) => listed !== false)
 }
+
+/** How a scan reads what it cannot see. Exit proof keeps the defaults. */
+export type UnaskedDaemonScanPolicy = {
+  /** A missing runtime dir holds no pid record, so no daemon: only other read failures count as may-run. */
+  missingDirIsEmpty?: true
+  /** Count current and newer protocols too; by default the caller's inventory already asks those. */
+  everyProtocol?: true
+}
+
+/**
+ * Whether a daemon outside `asked` may still run sessions: one held for a newer protocol, or an older one
+ * whose process may be alive. Their sessions are in no inventory Orca can read, so absence proves nothing.
+ * Only canonical `daemon-vN.pid` records count; a live daemon whose record is gone is not seen.
+ */
+export async function mayUnaskedDaemonRunSessions(
+  runtimeDir: string | null,
+  asked: ReadonlySet<number>,
+  policy: UnaskedDaemonScanPolicy = {}
+): Promise<boolean> {
+  if (runtimeDir === null || isHoldingForNewerProtocolDaemon()) {
+    return true
+  }
+  let present: string[]
+  try {
+    // One directory read instead of a failed open per older protocol; only a present pid file can name a live daemon.
+    // Async: this runs on Electron main for every exit proof, so it must not block the thread.
+    present = await readdir(runtimeDir)
+  } catch (error) {
+    return !(policy.missingDirIsEmpty && hasErrorCode(error, 'ENOENT'))
+  }
+  const older = new Set<number>(PREVIOUS_DAEMON_PROTOCOL_VERSIONS)
+  const unasked = present
+    .map((name) => Number(LEGACY_PID_FILE.exec(name)?.[1]))
+    .filter(
+      (version) =>
+        (policy.everyProtocol
+          ? Number.isSafeInteger(version) && version > 0
+          : older.has(version)) && !asked.has(version)
+    )
+  const alive = await Promise.all(
+    unasked.map((version) => legacyDaemonMayStillRun(runtimeDir, version))
+  )
+  return alive.some(Boolean)
+}
+
+const LEGACY_PID_FILE = /^daemon-v(\d+)\.pid$/
 
 /** Whether a daemon lists the session at all, alive or not; null when it can't answer. */
 export async function readDaemonSessionListing(
@@ -60,12 +101,12 @@ export async function readDaemonSessionListing(
 /** A close found no session: true when its history is unended and no daemon may still run it. */
 export async function isUnlistedLostSession(
   id: string,
-  historyReader: Pick<HistoryReader, 'probeRestorableHistory'> | null,
+  historyReader: Pick<HistoryReader, 'probeRestorableHistoryAsync'> | null,
   runtimeDir: string | null,
   daemons: readonly SessionListingDaemon[]
 ): Promise<boolean> {
   return (
-    historyReader?.probeRestorableHistory(id).status === 'restorable' &&
+    (await historyReader?.probeRestorableHistoryAsync(id))?.status === 'restorable' &&
     !(await mayAnyDaemonRunSession(id, runtimeDir, daemons))
   )
 }

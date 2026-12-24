@@ -7,6 +7,21 @@ import {
 import type { DraftPasteReadySignal, TuiAgentConfig } from '../../catalog/tui-agent-config-types'
 import { createOpenCodeAgentRowScanner } from './opencode-agent-row-scanner'
 import { createCodexComposerReadyScanner } from './codex-composer-ready-scanner'
+import {
+  advanceAnchorStreamTail,
+  DEC_PRIVATE_CSI_PREFIX,
+  hasPrivateCsiInChunkOrSeam,
+  scanAnchorVariant,
+  trailingPrivateCsiPrefix,
+  type AnchorScanState,
+  type MarkerAnchorVariant,
+  type ReadyMarker
+} from './draft-paste-anchor-prefilter'
+import {
+  ANTIGRAVITY_SHORTCUTS_HINT,
+  antigravityComposerReady,
+  SGR_RUN
+} from './antigravity-composer-ready'
 
 // Paste mode precedes composer readiness; per-agent markers avoid guessing from output silence.
 const DECSET_BRACKETED_PASTE = '\x1b[?2004h'
@@ -27,35 +42,19 @@ const CLAUDE_COMPOSER_PROMPT = '❯\u00a0'
 // only while idle at its prompt, where a `❯` + NBSP glyph is unlikely.
 const DECSET_COLOR_PALETTE_UPDATES = '\x1b[?2031h'
 const DECRST_COLOR_PALETTE_UPDATES = '\x1b[?2031l'
-const SGR_RUN = '(?:\\x1b\\[[0-9;:]*m)*'
-// agy's hint row, or its rule / `>` / rule composer rows, which a custom statusLine keeps after replacing the hint (#38930).
-const ANTIGRAVITY_COMPOSER_READY = new RegExp(
-  `\\? for shortcuts|─{8}${SGR_RUN}\\r?\\n${SGR_RUN}>(?:\\s+[A-Za-z][A-Za-z-]*\\s+mode:[^\\n]*)?${SGR_RUN}\\r?\\n${SGR_RUN}─{8}`
-)
 // Copilot's composer row: a rule then `❯` at column 1. Its trust menu draws `❯ 1. Yes` inside a box, never after a rule row.
 // Evidence: Copilot CLI 1.0.107 draws this at ~1.2-2.4s, then animates its loading spinner and mascot past 4s.
 const COPILOT_COMPOSER_READY = new RegExp(`─{8}${SGR_RUN}\\r*\\n${SGR_RUN}❯`)
 const DECSET_ALT_SCREEN = '\x1b[?1049h'
 const DECRST_ALT_SCREEN = '\x1b[?1049l'
 
-/** A takeover that arms `marker` from `enter` until `exit`; re-entry re-arms. */
-type MarkerAnchorVariant = { enter: string; exit: string }
-
-/** Per-variant memory: whether its takeover holds, the marker window it owns, and its split-anchor carry. */
-type AnchorScanState = MarkerAnchorVariant & {
-  marker: string | RegExp
-  /** Longest anchor minus one: rejoins a split anchor; a shorter exit fits only while disarmed, where it is ignored. */
-  carryChars: number
-  sawMarkerAnchor: boolean
-  postAnchorRecent: string
-  anchorCarry: string
-}
-
 type DraftPasteReadySignalSpec = {
   /** Takeovers that each arm `marker` independently; null when there is no marker. */
   markerAnchors: readonly MarkerAnchorVariant[] | null
   /** Composer-ready marker, or null for signals that only use the quiet window. */
-  marker: string | RegExp | null
+  marker: ReadyMarker | null
+  /** Text the marker can veto; see AnchorScanState.rejectedMarker. */
+  rejectedMarker?: string
   /** Bytes that arm the quiet-window fallback, or null when the signal has none. */
   quietAnchor: string | null
 }
@@ -117,7 +116,8 @@ const DRAFT_PASTE_READY_SIGNALS: Record<SingleSignal, DraftPasteReadySignalSpec>
   // the shell prompt's 2004h would arm it before agy starts. Evidence: agy 1.2.14 and 1.5.2 startups.
   'antigravity-composer-prompt': {
     markerAnchors: [{ enter: DECSET_BRACKETED_PASTE, exit: DECRST_BRACKETED_PASTE }],
-    marker: ANTIGRAVITY_COMPOSER_READY,
+    marker: antigravityComposerReady,
+    rejectedMarker: ANTIGRAVITY_SHORTCUTS_HINT,
     quietAnchor: null
   },
   // Its loading spinner and mascot keep the quiet window from settling for seconds after the composer accepts paste.
@@ -179,83 +179,78 @@ function isSingleSignal(signal: DraftPasteReadySignal): signal is SingleSignal {
   return !(signal in STRUCTURAL_SCANNERS)
 }
 
+/** Create per-variant anchor states for a single-signal spec, or null for structural scanners. */
+export function createSingleSignalMarkerAnchors(
+  signal: DraftPasteReadySignal
+): AnchorScanState[] | null {
+  if (!isSingleSignal(signal)) {
+    return null
+  }
+  const { markerAnchors, marker: signalMarker, rejectedMarker } = DRAFT_PASTE_READY_SIGNALS[signal]
+  return signalMarker === null
+    ? []
+    : (markerAnchors ?? []).map((variant) => ({
+        ...variant,
+        marker: signalMarker,
+        ...(rejectedMarker ? { rejectedMarker } : {}),
+        carryChars: Math.max(variant.enter.length, variant.exit.length) - 1,
+        sawMarkerAnchor: false,
+        postAnchorRecent: ''
+      }))
+}
+
 function createSingleSignalScanner(readySignal: SingleSignal): {
   observe: (data: string) => DraftPasteReadyScanResult
 } {
-  let quietCarry = ''
   let sawQuietAnchor = false
+  let streamTail = ''
+  let tailHasPrivateCsi = false
+  let armedAnchorCount = 0
 
-  const {
-    markerAnchors,
-    marker: signalMarker,
-    quietAnchor
-  } = DRAFT_PASTE_READY_SIGNALS[readySignal]
+  const { quietAnchor } = DRAFT_PASTE_READY_SIGNALS[readySignal]
+  const anchorStates = createSingleSignalMarkerAnchors(readySignal) ?? []
 
-  const anchorStates: AnchorScanState[] =
-    signalMarker === null
-      ? []
-      : (markerAnchors ?? []).map((variant) => ({
-          ...variant,
-          marker: signalMarker,
-          carryChars: Math.max(variant.enter.length, variant.exit.length) - 1,
-          sawMarkerAnchor: false,
-          postAnchorRecent: '',
-          anchorCarry: ''
-        }))
-
-  /** Track one variant's anchor in stream order so markers count only while it holds; exit revokes and re-entry re-arms. */
-  const scanAnchorVariant = (state: AnchorScanState, data: string): boolean => {
-    // Carry only split-anchor bytes so prior output cannot create a second enter/leave transition.
-    const carriedLength = state.anchorCarry.length
-    const window = state.anchorCarry + data
-    state.anchorCarry = window.slice(-state.carryChars)
-    let cursor = 0
-    // A hit still reads the chunk's later exits, so a vetoed ready cannot outlive its takeover.
-    let fired = false
-    while (cursor < window.length) {
-      if (!state.sawMarkerAnchor) {
-        const enterIndex = window.indexOf(state.enter, cursor)
-        if (enterIndex === -1) {
-          return fired
-        }
-        state.sawMarkerAnchor = true
-        state.postAnchorRecent = ''
-        cursor = enterIndex + state.enter.length
-        continue
-      }
-      const leaveIndex = window.indexOf(state.exit, cursor)
-      // Carry rejoins anchors only; replaying it into postAnchorRecent could fabricate a marker at the duplicated seam.
-      const segmentStart = Math.max(cursor, carriedLength)
-      const segment =
-        leaveIndex === -1 ? window.slice(segmentStart) : window.slice(segmentStart, leaveIndex)
-      const hit = containsMarker(state.postAnchorRecent + segment, state.marker)
-      fired ||= hit
-      if (leaveIndex === -1) {
-        // A hit is not kept, so a vetoed ready waits for a new marker.
-        if (!hit) {
-          state.postAnchorRecent = (state.postAnchorRecent + segment).slice(-512)
-        }
-        return fired
-      }
-      state.sawMarkerAnchor = false
-      state.postAnchorRecent = ''
-      cursor = leaveIndex + state.exit.length
+  let maxCarryChars = quietAnchor !== null ? quietAnchor.length - 1 : 0
+  for (const state of anchorStates) {
+    if (state.carryChars > maxCarryChars) {
+      maxCarryChars = state.carryChars
     }
-    return fired
   }
+  const canPrefilterPrivateCsi =
+    (quietAnchor === null || quietAnchor.startsWith(DEC_PRIVATE_CSI_PREFIX)) &&
+    anchorStates.every((state) => state.enter.startsWith(DEC_PRIVATE_CSI_PREFIX))
 
   return {
     observe(data: string): DraftPasteReadyScanResult {
+      if (
+        canPrefilterPrivateCsi &&
+        armedAnchorCount === 0 &&
+        !hasPrivateCsiInChunkOrSeam(streamTail, tailHasPrivateCsi, data)
+      ) {
+        streamTail = trailingPrivateCsiPrefix(streamTail, data)
+        tailHasPrivateCsi = false
+        return { ready: false, armQuietTimer: sawQuietAnchor }
+      }
       if (!sawQuietAnchor && quietAnchor !== null) {
-        const window = quietCarry + data
+        const quietCarryChars = quietAnchor.length - 1
+        const quietCarry =
+          streamTail.length <= quietCarryChars ? streamTail : streamTail.slice(-quietCarryChars)
+        const window = quietCarry.length === 0 ? data : `${quietCarry}${data}`
         sawQuietAnchor = window.includes(quietAnchor)
-        quietCarry = window.slice(-(quietAnchor.length - 1))
       }
       // Every variant sees every chunk, so one firing cannot leave another's exit unread.
       let ready = false
       for (const state of anchorStates) {
-        ready = scanAnchorVariant(state, data) || ready
+        const wasArmed = state.sawMarkerAnchor
+        if (scanAnchorVariant(state, streamTail, data)) {
+          ready = true
+        }
+        if (state.sawMarkerAnchor !== wasArmed) {
+          armedAnchorCount += state.sawMarkerAnchor ? 1 : -1
+        }
       }
+      streamTail = advanceAnchorStreamTail(streamTail, data, maxCarryChars)
+      tailHasPrivateCsi = canPrefilterPrivateCsi && streamTail.includes(DEC_PRIVATE_CSI_PREFIX)
       if (ready) {
         return { ready: true, armQuietTimer: false }
       }
@@ -263,8 +258,4 @@ function createSingleSignalScanner(readySignal: SingleSignal): {
       return { ready: false, armQuietTimer: sawQuietAnchor }
     }
   }
-}
-
-function containsMarker(text: string, marker: string | RegExp): boolean {
-  return typeof marker === 'string' ? text.includes(marker) : marker.test(text)
 }

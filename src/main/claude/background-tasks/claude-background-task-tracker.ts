@@ -80,6 +80,14 @@ export class ClaudeBackgroundTaskTracker {
     return this.refreshMonitoring()
   }
 
+  /** Many task starts at once (a reattach restating its open tasks), with one roster rebuild. */
+  restate(starts: readonly Record<string, unknown>[]): boolean {
+    for (const start of starts) {
+      this.observeSystemFrame(start)
+    }
+    return this.refreshMonitoring()
+  }
+
   clear(): boolean {
     this.tasks.clear()
     this.retention.clear()
@@ -169,6 +177,10 @@ export class ClaudeBackgroundTaskTracker {
     if (settledState) {
       this.settle(id, settledState)
       return true
+    }
+    // Only an explicit aggregate roster supersedes terminal or excluded task evidence.
+    if (this.terminalTaskIds.has(id)) {
+      return false
     }
     const existing = this.tasks.get(id)
     const patchKind =

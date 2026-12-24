@@ -1,21 +1,26 @@
 import { useMemo, useState, useSyncExternalStore } from 'react'
-import { useShallow } from 'zustand/react/shallow'
+import { useShallow } from '@/store/shallow'
 import { toast } from 'sonner'
+import { ContextMenu, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { HoverCardContent } from '@/components/ui/hover-card'
 import { ActivityThreadHoverCardRoot } from '@/components/activity/thread-preview/activity-thread-hover-card-root'
-import { openBotHomeTab } from '@/lib/bot-catalog'
+import { openBotWorkspace } from '@/lib/bot-catalog'
+import { readBotHostDown, type BotHostDown } from '@/lib/bot-host-views'
 import {
   readBotHostState,
   readBotItemsNeedingOwner,
+  readBotPairedServerAsk,
   subscribeToBotChanges
 } from '@/lib/bot-catalog-snapshot'
 import {
   botPreviewFacts,
   botPreviewSignal,
-  rankBotsForPreview
+  rankBotsForPreview,
+  type BotPreviewSignal
 } from '../../../../shared/bots/bot-collapsed-preview'
 import type { Bot } from '../../../../shared/bot-types'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
+import { getFolderWorkspaceHostIdentity } from '../../../../shared/folder-workspaces/folder-workspace-worktree'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
@@ -23,66 +28,115 @@ import { extractPinnedVirtualRange } from '@/lib/list-interaction/pinned-virtual
 import { structuredAgentSessionOwnerForTab } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
 import { useAppStore } from '@/store'
 import { selectFrontTab } from '@/store/slices/tabs/active-tab-selection'
-import { BotAvatar } from './BotAvatar'
+import { BotAvatar } from './avatars/BotAvatar'
 import { BotHoverDetails, useBotRowDetails } from './BotHoverDetails'
 import { openBotHomePanelFromSidebar } from './BotRow'
+import { botHostDownText } from './BotRowActivityLine'
+import { BotRowContextMenuContent } from './BotRowContextMenu'
 import { botErrorMessage } from './bot-presentation'
 import { botSidebarEntryKey } from './bot-sidebar-entry-keys'
-import { BotPreviewEdge, BotPreviewPip } from './bot-preview-indicators'
-import { useBotHomeWorkers } from './use-bot-sidebar-arrangement'
+import { BotPreviewEdge, BotPreviewWorkingRing } from './bot-preview-indicators'
+import type { BotHomeWorkersEntry } from './use-bot-sidebar-arrangement'
+import type { WorktreeStatus } from '../../../../shared/worktree/row-display/worktree-status-rollup'
 import {
   botPreviewFaceStart,
   PREVIEW_TRACK_HEIGHT,
   useBotPreviewScroll
 } from './use-bot-preview-scroll'
 
-export function useBotPreviewFacts(rows: { bot: Bot; home: FolderWorkspace }[]) {
-  const homes = useMemo(() => rows.map(({ home }) => home), [rows])
-  const homeWorkers = useBotHomeWorkers(homes)
-  const readItemsAttention = (): string =>
-    rows
-      .filter(
-        ({ bot }) =>
-          !bot.paused &&
-          readBotHostState(bot.hostId) === 'live' &&
-          (readBotItemsNeedingOwner(bot) ?? 0) > 0
-      )
-      .map(({ bot }) => botSidebarEntryKey(bot))
-      .join('\n')
-  const itemAttentionKeys = useSyncExternalStore(
-    subscribeToBotChanges,
-    readItemsAttention,
-    readItemsAttention
-  )
-  const itemsAttention = useMemo(() => new Set(itemAttentionKeys.split('\n')), [itemAttentionKeys])
-  return rows.map(({ bot, home }, index) => {
-    const facts = botPreviewFacts({
-      own: homeWorkers[index]!.own,
-      workspaces: homeWorkers[index]!.workerStatuses,
-      homeUnread: home.isUnread,
-      paused: bot.paused
-    })
-    return {
-      ...facts,
-      bot,
-      home,
-      attention: facts.attention || itemsAttention.has(botSidebarEntryKey(bot))
-    }
-  })
+const EMPTY_WORKER_STATUSES: readonly WorktreeStatus[] = []
+
+const HOST_DOWN_MARKS = { offline: 'o', connecting: 'c', full: 'f' } as const
+
+function botHostDownOfMark(mark: string | undefined): BotHostDown {
+  return mark === 'o' ? 'offline' : mark === 'c' ? 'connecting' : mark === 'f' ? 'full' : null
 }
 
-type Facts = ReturnType<typeof useBotPreviewFacts>[number]
-function label(fact: Facts, t: Translate): string {
-  const status =
-    botPreviewSignal(fact) === 'attention'
+export function useBotPreviewFacts(
+  rows: { bot: Bot; home: FolderWorkspace }[],
+  homeWorkersByHostIdentity: ReadonlyMap<string, BotHomeWorkersEntry>
+) {
+  // Per row: 'a' for a live, unpaused bot with Needs you items, 'p' for one whose paired server asks,
+  // 'o'/'c'/'f' for an offline/connecting/full host. Only 'a' marks the folded faces; the others rank the list.
+  const readHostMarks = (): string =>
+    rows
+      .map(({ bot }) => {
+        const down = readBotHostDown(bot.hostId)
+        if (down) {
+          return HOST_DOWN_MARKS[down]
+        }
+        if (bot.paused || readBotHostState(bot.hostId) !== 'live') {
+          return '-'
+        }
+        return (readBotItemsNeedingOwner(bot) ?? 0) > 0
+          ? 'a'
+          : readBotPairedServerAsk(bot)
+            ? 'p'
+            : '-'
+      })
+      .join('')
+  const hostMarks = useSyncExternalStore(subscribeToBotChanges, readHostMarks, readHostMarks)
+  return useMemo(
+    () =>
+      rows.map(({ bot, home }, index) => {
+        const entry = homeWorkersByHostIdentity.get(getFolderWorkspaceHostIdentity(home))
+        const mark = hostMarks[index]
+        const facts = botPreviewFacts({
+          own: entry?.own ?? 'inactive',
+          workspaces: entry?.workerStatuses ?? EMPTY_WORKER_STATUSES,
+          homeUnread: home.isUnread,
+          paused: bot.paused
+        })
+        const attention = facts.attention || mark === 'a'
+        // Agent Activity ranks what the row shows: a down host's cached marks rank as quiet.
+        const hostDown = botHostDownOfMark(mark)
+        const sortSignal: BotPreviewSignal = hostDown
+          ? null
+          : mark === 'p'
+            ? 'attention'
+            : botPreviewSignal({ ...facts, attention })
+        return { ...facts, bot, home, attention, sortSignal, hostDown }
+      }),
+    [rows, homeWorkersByHostIdentity, hostMarks]
+  )
+}
+
+type BotPreviewFact = ReturnType<typeof useBotPreviewFacts>[number]
+function botPreviewLabel(fact: BotPreviewFact, t: Translate): string {
+  const status = fact.hostDown
+    ? botHostDownText(t, fact.hostDown)
+    : botPreviewSignal(fact) === 'attention'
       ? t('sidebar.cardSlot.needsYou', 'Needs you')
       : fact.status === 'working' || fact.status === 'monitoring'
         ? t('sidebar.cardSlot.working', 'Working')
         : fact.paused
           ? t('bots.row.paused', 'Paused')
           : t('bots.row.idle', 'Idle')
-  return [fact.bot.name, status, ...(fact.unread ? [t('bots.chats.unread', 'Unread')] : [])].join(
-    ' · '
+  return [
+    fact.bot.name,
+    status,
+    ...(fact.unread && !fact.hostDown ? [t('bots.chats.unread', 'Unread')] : [])
+  ].join(' · ')
+}
+
+function botPreviewFaceClassName(
+  fact: BotPreviewFact,
+  signal: BotPreviewSignal,
+  isCurrent: boolean
+): string {
+  return cn(
+    FACE_CLASS_NAME,
+    fact.hostDown ? 'opacity-60' : null,
+    signal === 'attention' || signal === 'working'
+      ? cn(
+          signal === 'attention' ? ATTENTION_RING_CLASS_NAME : RING_GAP_CLASS_NAME,
+          isCurrent
+            ? 'after:[--gap:var(--color-sidebar-foreground)]'
+            : 'after:[--gap:var(--color-worktree-sidebar)]'
+        )
+      : isCurrent
+        ? 'ring-sidebar-foreground'
+        : 'ring-sidebar hover:ring-sidebar-ring'
   )
 }
 
@@ -90,12 +144,20 @@ function label(fact: Facts, t: Translate): string {
 const FACE_CLASS_NAME =
   'pointer-events-auto absolute top-1 size-5 shrink-0 cursor-pointer rounded-full ring-2 outline-none focus-visible:z-20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring focus-visible:outline-solid'
 
+// The gap sits inside the face so a 1.5px ring adds only 1.5px per side: neighbors 4px apart stay 1px clear.
+const RING_GAP_CLASS_NAME =
+  'ring-0 after:pointer-events-none after:absolute after:inset-0 after:rounded-full after:shadow-[inset_0_0_0_1px_var(--gap)]'
+const ATTENTION_RING_CLASS_NAME =
+  'ring-0 after:pointer-events-none after:absolute after:inset-0 after:rounded-full after:shadow-[inset_0_0_0_1px_var(--gap),0_0_0_1.5px_var(--color-status-warning-text)]'
+
 export function BotCollapsedPreview({
   facts,
-  onOpenBot
+  onOpenBot,
+  onRenameBot
 }: {
-  facts: Facts[]
+  facts: BotPreviewFact[]
   onOpenBot: () => void
+  onRenameBot: (entryKey: string) => void
 }) {
   const t = useTranslate()
   const activeChat = useAppStore(
@@ -107,6 +169,7 @@ export function BotCollapsedPreview({
     })
   )
   const [openCardKey, setOpenCardKey] = useState<string | null>(null)
+  const [openMenuKey, setOpenMenuKey] = useState<string | null>(null)
   const [focusedFace, setFocusedFace] = useState<{ key: string; keyboard: boolean } | null>(null)
   const focusedKey = focusedFace?.key ?? null
   const { ordered, indexByKey, attentionCount } = useMemo(() => {
@@ -144,8 +207,6 @@ export function BotCollapsedPreview({
     after,
     firstVisible,
     endVisible,
-    firstFull,
-    endFull,
     syncWindow,
     revealAvatar,
     pageBots
@@ -164,18 +225,24 @@ export function BotCollapsedPreview({
             overscan: 1,
             count: ordered.length
           },
-          [focusedKey === null ? undefined : indexByKey.get(focusedKey)]
+          [
+            focusedKey === null ? undefined : indexByKey.get(focusedKey),
+            openMenuKey === null ? undefined : indexByKey.get(openMenuKey)
+          ]
         )
       : []
   if (openCardKey !== null && !indexByKey.has(openCardKey)) {
     setOpenCardKey(null)
+  }
+  if (openMenuKey !== null && !indexByKey.has(openMenuKey)) {
+    setOpenMenuKey(null)
   }
   if (focusedKey !== null && !indexByKey.has(focusedKey)) {
     setFocusedFace(null)
   }
   const openChat = (bot: Bot): void => {
     setOpenCardKey(null)
-    void openBotHomeTab(bot)
+    void openBotWorkspace(bot)
       .then((opened) => {
         if (opened) {
           onOpenBot()
@@ -224,64 +291,75 @@ export function BotCollapsedPreview({
             {renderedIndexes.map((index) => {
               const { fact, key, signal } = ordered[index]!
               const isCurrent = index === currentIndex
-              const cardOpen = key === openCardKey
+              const cardOpen = key === openCardKey && openMenuKey === null
               return (
-                <ActivityThreadHoverCardRoot
+                <ContextMenu
                   key={key}
-                  open={cardOpen}
-                  onOpenChange={(open) =>
-                    setOpenCardKey(
-                      open ? key : (currentKey) => (currentKey === key ? null : currentKey)
-                    )
-                  }
-                  pointerOpenMode={openCardKey === null ? 'rest' : 'immediate'}
-                  closeDelay={120}
-                  trigger={
-                    <button
-                      type="button"
-                      aria-label={label(fact, t)}
-                      aria-current={isCurrent || undefined}
-                      className={cn(
-                        FACE_CLASS_NAME,
-                        isCurrent
-                          ? 'ring-sidebar-foreground'
-                          : 'ring-sidebar hover:ring-sidebar-ring'
-                      )}
-                      style={{ left: botPreviewFaceStart(index) }}
-                      onFocus={(event) => {
-                        const keyboard = event.currentTarget.matches(':focus-visible')
-                        setFocusedFace({ key, keyboard })
-                        if (keyboard) {
-                          revealAvatar(index)
-                        }
-                      }}
-                      onBlur={() => setFocusedFace(null)}
-                      onClick={() => openChat(fact.bot)}
-                    >
-                      <BotAvatar bot={fact.bot} className="size-5 rounded-full text-2xs" />
-                      {index >= firstFull && index < endFull ? (
-                        <BotPreviewPip signal={signal} />
-                      ) : null}
-                    </button>
-                  }
+                  onOpenChange={(open) => {
+                    setOpenMenuKey(open ? key : (current) => (current === key ? null : current))
+                    if (open) {
+                      setOpenCardKey(null)
+                    }
+                  }}
                 >
-                  {cardOpen ? (
-                    <HoverCardContent
-                      side="top"
-                      sideOffset={8}
-                      collisionPadding={8}
-                      variant="workspace-details"
-                      motion="none"
-                      className="max-h-(--radix-hover-card-content-available-height)"
-                    >
-                      <CollapsedBotHoverDetails
-                        fact={fact}
-                        showHostOnFocus={focusedFace?.key === key && focusedFace.keyboard}
-                        onOpenHome={() => openHomePanel(fact.bot)}
-                      />
-                    </HoverCardContent>
-                  ) : null}
-                </ActivityThreadHoverCardRoot>
+                  <ActivityThreadHoverCardRoot
+                    open={cardOpen}
+                    enabled={openMenuKey === null}
+                    onOpenChange={(open) =>
+                      setOpenCardKey(
+                        open ? key : (currentKey) => (currentKey === key ? null : currentKey)
+                      )
+                    }
+                    pointerOpenMode={openCardKey === null ? 'rest' : 'immediate'}
+                    closeDelay={120}
+                    trigger={
+                      <ContextMenuTrigger asChild>
+                        <button
+                          type="button"
+                          aria-label={botPreviewLabel(fact, t)}
+                          aria-current={isCurrent || undefined}
+                          className={botPreviewFaceClassName(fact, signal, isCurrent)}
+                          style={{ left: botPreviewFaceStart(index) }}
+                          onFocus={(event) => {
+                            const keyboard = event.currentTarget.matches(':focus-visible')
+                            setFocusedFace({ key, keyboard })
+                            if (keyboard) {
+                              revealAvatar(index)
+                            }
+                          }}
+                          onBlur={() => setFocusedFace(null)}
+                          onClick={() => openChat(fact.bot)}
+                          onContextMenu={() => setOpenCardKey(null)}
+                        >
+                          <BotAvatar bot={fact.bot} className="size-5 rounded-full text-2xs" />
+                          {signal === 'working' ? <BotPreviewWorkingRing /> : null}
+                        </button>
+                      </ContextMenuTrigger>
+                    }
+                  >
+                    {cardOpen ? (
+                      <HoverCardContent
+                        side="top"
+                        sideOffset={8}
+                        collisionPadding={8}
+                        variant="workspace-details"
+                        motion="none"
+                        className="max-h-(--radix-hover-card-content-available-height)"
+                      >
+                        <CollapsedBotHoverDetails
+                          fact={fact}
+                          showHostOnFocus={focusedFace?.key === key && focusedFace.keyboard}
+                          onOpenHome={() => openHomePanel(fact.bot)}
+                        />
+                      </HoverCardContent>
+                    ) : null}
+                  </ActivityThreadHoverCardRoot>
+                  <BotRowContextMenuContent
+                    bot={fact.bot}
+                    home={fact.home}
+                    onRename={() => onRenameBot(key)}
+                  />
+                </ContextMenu>
               )
             })}
           </span>
@@ -303,7 +381,7 @@ function CollapsedBotHoverDetails({
   showHostOnFocus,
   onOpenHome
 }: {
-  fact: Facts
+  fact: BotPreviewFact
   showHostOnFocus: boolean
   onOpenHome: () => void
 }) {

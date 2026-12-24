@@ -1,9 +1,11 @@
 import { mergeGitConfigEnvProtocol } from '../../../shared/git/commands/git-credential-prompt-env'
+import { createWindowsAppPathSnapshot } from '../../pty/environment/windows-app-path'
 import { restoreManagedDataAccountEnvironment } from '../../../shared/agent-launch/environment/managed-data-account-environment'
 import { ORCA_IMAGE_PROTOCOL_ENV } from '../../../shared/terminal/images/terminal-image-protocol'
 import { removeAppImageRuntimeEnv } from '../../pty/shell-startup/appimage-terminal-env'
 import { removeChromiumDisabledSessionBus } from '../../pty/shell-startup/chromium-session-bus-env'
 import { removeChromiumCrashpadPipeName } from '../../pty/shell-startup/chromium-crashpad-pipe-env'
+import { removeInheritedVsCodeGitAskpass } from '../../pty/shell-startup/vscode-git-askpass-env'
 import { stripInheritedBuildModeEnv } from '../../pty/shell-startup/build-mode-env'
 import { stripPiProcessOwnerEnv } from '../../pty/shell-startup/pi-process-owner-env'
 import { removeInheritedNoColor } from '../../pty/shell-startup/terminal-color-env'
@@ -22,9 +24,14 @@ export function buildLocalPtySpawnEnvironment(args: {
   spawn: PtySpawnOptions
   getOptions: () => LocalPtyProviderOptions
   plan: LocalPtyLaunchPlan
+  vsCodeGitAskpassDead?: boolean
 }): Record<string, string> | Promise<Record<string, string>> {
-  const { id, spawn, getOptions, plan } = args
-  const spawnEnv = buildInheritedLocalPtyEnvironment(spawn.env, spawn.envToDelete)
+  const { id, spawn, getOptions, plan, vsCodeGitAskpassDead } = args
+  const spawnEnv = buildInheritedLocalPtyEnvironment(
+    spawn.env,
+    spawn.envToDelete,
+    vsCodeGitAskpassDead
+  )
 
   // Windows LANG cannot set Python console encoding; PYTHONUTF8 prevents garbled CJK stdio.
   if (process.platform === 'win32') {
@@ -43,6 +50,7 @@ export function buildLocalPtySpawnEnvironment(args: {
     command: spawn.command,
     launchAgent: spawn.launchAgent,
     codexHomePathOverride: spawn.codexHomePathOverride,
+    antigravityAccountPrepared: spawn.antigravityAccountPrepared === true,
     cwd: plan.cwd,
     shellPath: plan.shellPath,
     isWsl: plan.isWslShell,
@@ -54,11 +62,15 @@ export function buildLocalPtySpawnEnvironment(args: {
 
 export function buildInheritedLocalPtyEnvironment(
   explicitEnv: Record<string, string> | undefined,
-  envToDelete: readonly string[] = []
+  envToDelete: readonly string[] = [],
+  vsCodeGitAskpassDead = false
 ): Record<string, string> {
   const inheritedEnv = stripInheritedBuildModeEnv(process.env)
   restoreManagedDataAccountEnvironment(inheritedEnv)
   removeChromiumCrashpadPipeName(inheritedEnv)
+  if (vsCodeGitAskpassDead) {
+    removeInheritedVsCodeGitAskpass(inheritedEnv)
+  }
   const spawnEnv: Record<string, string> = {
     ...mergeGitConfigEnvProtocol(inheritedEnv, explicitEnv),
     TERM: 'xterm-256color',
@@ -89,7 +101,16 @@ export function buildInheritedLocalPtyEnvironment(
   applyScrubSafeAgentEnvAliases(spawnEnv)
 
   spawnEnv.LANG ??= 'en_US.UTF-8'
-  return spawnEnv
+  return process.platform === 'win32'
+    ? createWindowsAppPathSnapshot(
+        spawnEnv,
+        [...Object.keys(explicitEnv ?? {}), ...envToDelete].some(
+          (key) => key.toLowerCase() === 'path'
+        )
+          ? {}
+          : process.env
+      )
+    : spawnEnv
 }
 
 /** App-level env builders can reintroduce deleted keys; enforce isolation after they finish. */

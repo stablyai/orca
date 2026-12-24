@@ -7,11 +7,13 @@ import {
   MobileOfflineState,
   MobileStateView
 } from '../../../components/feedback/MobileStateView'
-import { useMobileColorScheme } from '../../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
+import { HostUpdateNotice } from '../../../host-update-notice/HostUpdateNotice'
 import { MobileDiffReviewLines, type LineRange } from './MobileDiffReviewLines'
+import { MobileFileMediaPreview } from '../../../files/media/MobileFileMediaPreview'
 import { MobilePanZoomImage } from '../../../files/media/presentation/MobilePanZoomImage'
-import { filePreviewStyles } from '../../../files/preview/mobile-file-preview-styles'
+import type { MobileFilePreviewRpcSender } from '../../../files/preview/mobile-file-preview-operations'
+import { filePreviewStylesSheet } from '../../../files/preview/mobile-file-preview-styles'
 import type {
   ReviewDiffState,
   ReviewScreenState
@@ -21,9 +23,11 @@ import type {
   MobileDiffReviewQueueItem
 } from '../diff-state/mobile-diff-review-queue'
 import type { MobileDiffReviewThread } from '../diff-actions/mobile-diff-review-github'
-import type { PRCommentCardActions } from '../pull-request/comments/PRCommentCard'
+import type { PrThreadActions } from '../pull-request/comments/PrThreadRow'
+import { useThemedStyles } from '../../../theme/themed-styles'
 
 type Props = {
+  client?: MobileFilePreviewRpcSender | null
   commentsByLine: ReadonlyMap<number, DiffComment[]>
   currentItem: MobileDiffReviewQueueItem | null
   diffState: ReviewDiffState
@@ -31,9 +35,10 @@ type Props = {
   screenState: ReviewScreenState
   staleCommentIds: ReadonlySet<string>
   threadsByLine: ReadonlyMap<number, readonly MobileDiffReviewThread[]>
-  threadActions: PRCommentCardActions | undefined
+  threadActions: PrThreadActions | undefined
   selectedRange: LineRange | null
-  onPickLines: (range: LineRange) => void
+  onSelectLines: (range: LineRange | null) => void
+  onOpenThread: (threadId: string, focusReply: boolean) => void
   /** Scroll to this line once, then report it done. */
   scrollToLine: number | null
   onScrolledToLine: () => void
@@ -47,6 +52,7 @@ type Props = {
 }
 
 export function MobileDiffReviewBody({
+  client = null,
   commentsByLine,
   currentItem,
   diffState,
@@ -56,7 +62,8 @@ export function MobileDiffReviewBody({
   threadsByLine,
   threadActions,
   selectedRange,
-  onPickLines,
+  onSelectLines,
+  onOpenThread,
   scrollToLine,
   onScrolledToLine,
   onEditNote,
@@ -65,7 +72,6 @@ export function MobileDiffReviewBody({
   filter,
   onBack
 }: Props) {
-  useMobileColorScheme()
   const t = useMobileTranslation()
   if (screenState.kind === 'loading') {
     return (
@@ -74,6 +80,9 @@ export function MobileDiffReviewBody({
         title={t('components.diffReviewBody.loadingReview', 'Loading review...')}
       />
     )
+  }
+  if (screenState.kind === 'unavailable' && screenState.hostUpdate) {
+    return <HostUpdateNotice variant="screen" feature={screenState.message} />
   }
   if (screenState.kind === 'unavailable') {
     return (
@@ -96,6 +105,33 @@ export function MobileDiffReviewBody({
     )
   }
   if (filteredCount === 0) {
+    const branchError =
+      filter === 'branch' || filter === 'all' ? screenState.branchError : undefined
+    if (branchError) {
+      return offline ? (
+        <MobileOfflineState onReconnect={onRetry} />
+      ) : (
+        <MobileLoadErrorState
+          title={t('components.diffReviewBody.loadFailed', 'Unable to Load Review')}
+          error={branchError}
+          onRetry={onRetry}
+        />
+      )
+    }
+    // No base ref, or a host without compare support: reading again cannot help.
+    if (filter === 'branch' && !screenState.branchCompare) {
+      return (
+        <MobileStateView
+          icon={ListChecks}
+          title={t('components.diffReviewBody.reviewUnavailable', 'Review Unavailable')}
+          message={t(
+            'sourceControl.fileRows.committedUnavailable',
+            'Committed changes unavailable.'
+          )}
+          action={{ label: t('common.back', 'Back'), onPress: onBack }}
+        />
+      )
+    }
     return (
       <MobileStateView
         icon={ListChecks}
@@ -132,6 +168,15 @@ export function MobileDiffReviewBody({
       />
     )
   }
+  if (diffState.kind === 'media') {
+    return (
+      <MobileFileMediaPreview
+        media={diffState.media}
+        client={client}
+        title={currentItem?.filePath ?? ''}
+      />
+    )
+  }
   if (diffState.kind !== 'ready') {
     return <DiffUnavailableState diffState={diffState} />
   }
@@ -147,7 +192,8 @@ export function MobileDiffReviewBody({
       selectedRange={selectedRange}
       scrollToLine={scrollToLine}
       onScrolledToLine={onScrolledToLine}
-      {...(currentItem?.scope === 'commit' ? {} : { onPickLines })}
+      {...(currentItem?.scope === 'commit' ? {} : { onSelectLines })}
+      onOpenThread={onOpenThread}
       onEditNote={onEditNote}
     />
   )
@@ -161,6 +207,7 @@ function DiffImage({
   diffState: Extract<ReviewDiffState, { kind: 'image' }>
   title: string
 }) {
+  const filePreviewStyles = useThemedStyles(filePreviewStylesSheet)
   const t = useMobileTranslation()
   // An image the WebView can't decode stays hidden, so fall back to the binary notice.
   const [failed, setFailed] = useState(false)

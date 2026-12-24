@@ -2,9 +2,11 @@
 // is down after a phone restart still lists its bots, dimmed.
 import * as z from 'zod'
 import type { BotGroup } from '../../../src/shared/bots/bot-group'
+import { normalizeBotFolderMirror } from '../../../src/shared/bots/bot-folder-mirror'
 import { normalizeBotSidebarView } from '../../../src/shared/bots/bot-sidebar-view'
 import type { ExecutionHostId } from '../../../src/shared/execution-host/execution-host'
 import type { BotComputerAnswer } from './bot-link-host-reads'
+import { hostBotsKey } from './host-bots-read'
 import { phoneBotSchema } from './host-bots-operations'
 import { keptServerBotStore as deviceStore } from './kept-server-bot-store'
 import {
@@ -26,7 +28,7 @@ export type KeptComputerAnswer = BotComputerAnswer & { readAt: number }
  *  which take a new bot; its rooms; and each row's last activity. Live counts (Needs you, waits) stay out. */
 export type KeptComputerBots = {
   answers: readonly KeptComputerAnswer[]
-  groups: readonly BotGroup[]
+  groupsByKey: Readonly<Record<string, readonly BotGroup[]>>
   lastActivity: Readonly<Record<string, number>>
 }
 
@@ -43,6 +45,7 @@ const keptAnswerSchema = z.object({
       bots: z.array(phoneBotSchema),
       hideBotCreated: z.boolean(),
       view: z.unknown().transform(normalizeBotSidebarView),
+      folders: z.unknown().optional().transform(normalizeBotFolderMirror),
       enabled: z.boolean(),
       takesCreate: z.boolean(),
       takesTemplates: z.boolean()
@@ -53,11 +56,13 @@ const keptAnswerSchema = z.object({
 
 const keptComputerSchema = z.object({
   answers: z.array(keptAnswerSchema),
-  groups: z.array(z.custom<BotGroup>(someObject)),
+  // Legacy v1 cache stored only the paired computer's rooms under `groups`; migrated on read below.
+  groups: z.array(z.custom<BotGroup>(someObject)).optional(),
+  groupsByKey: z.record(z.string(), z.array(z.custom<BotGroup>(someObject))).optional(),
   lastActivity: z.record(z.string(), z.number())
 })
 
-function serializeComputer(kept: KeptComputerBots): string {
+function serializeComputer(pairedHostId: string, kept: KeptComputerBots): string {
   return JSON.stringify({
     answers: kept.answers.flatMap((entry): unknown[] =>
       entry.answer.kind === 'bots'
@@ -69,6 +74,7 @@ function serializeComputer(kept: KeptComputerBots): string {
                 bots: entry.answer.bots,
                 hideBotCreated: entry.answer.hideBotCreated,
                 view: entry.answer.view,
+                folders: entry.answer.folders,
                 enabled: entry.answer.enabled,
                 takesCreate: entry.answer.takesCreate,
                 takesTemplates: entry.answer.takesTemplates
@@ -79,14 +85,16 @@ function serializeComputer(kept: KeptComputerBots): string {
           ? [entry]
           : []
     ),
-    groups: kept.groups,
+    // Keep paired computer's legacy `groups` field so rollbacks to v1 readers still parse cleanly.
+    groups: kept.groupsByKey[hostBotsKey(pairedHostId)] ?? [],
+    groupsByKey: kept.groupsByKey,
     lastActivity: kept.lastActivity
   })
 }
 
 /** Keeps a paired computer's newest answers for Home; an unchanged record is never written again. */
 export function keepComputerBots(pairedHostId: string, kept: KeptComputerBots): void {
-  keepRecord(pairedHostId, COMPUTER_KEY, serializeComputer(kept))
+  keepRecord(pairedHostId, COMPUTER_KEY, serializeComputer(pairedHostId, kept))
 }
 
 /** Each paired computer's kept answers, or null when it holds none (or none usable, or there is no
@@ -131,7 +139,13 @@ export async function readKeptComputerBots(
             ? { ...entry, answer: { ...entry.answer, waits: {}, needsYou: {} } }
             : { ...entry, answer: entry.answer }
         )
-        return [pairedHostId, { ...parsed.data, answers }] as const
+        const groupsByKey =
+          parsed.data.groupsByKey ??
+          (parsed.data.groups ? { [hostBotsKey(pairedHostId)]: parsed.data.groups } : {})
+        return [
+          pairedHostId,
+          { answers, groupsByKey, lastActivity: parsed.data.lastActivity }
+        ] as const
       } catch {
         return [pairedHostId, null] as const
       }

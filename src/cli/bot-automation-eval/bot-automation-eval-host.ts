@@ -1,4 +1,5 @@
 // Runs one benchmark turn: the real agent CLI as a bot, in a scratch home, with the stand-in `orca`.
+import type { LeaveThreadRefusalCode } from '../../shared/connectors/connector-leave-thread-copy'
 import { randomUUID } from 'node:crypto'
 import { chmod, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises'
 import { homedir, tmpdir, userInfo } from 'node:os'
@@ -11,6 +12,7 @@ import type { BotRequestAsker } from '../../shared/bots/bot-acts-for'
 import type { LinearRun } from './bot-automation-eval-linear'
 import type { BotWorkPullRequest } from '../../shared/bots/bot-work-pull-request'
 import { buildBotPreamble } from '../../main/bots/bot-preamble'
+import { botConnectedChatApps } from '../../shared/connectors/chat-app-registry'
 import { writeOwnerToolShims } from './bot-automation-eval-owner-tools'
 import type { StandInMessage } from '../bot-orchestration-eval/bot-orchestration-eval-mail'
 import type { StandInWorker } from '../bot-orchestration-eval/bot-orchestration-eval-workers'
@@ -76,12 +78,16 @@ export type EvalHostState = {
   }
   /** The owner's own Slack CLI (agent-slack) is on the host and reads as them. */
   ownerSlack?: true
+  /** `bot reply --leave-thread` is refused with this, as the host would refuse it. */
+  leaveRefusal?: LeaveThreadRefusalCode
+  /** The bot already left its thread this turn. */
+  leftThread?: true
   /** This turn is a wake (a worker's mail or pull request events), which answers no one's message. */
   woken?: true
   /** Work the bot started before the run, by the conversation it came from. */
   recorded?: {
     dispatchId: string
-    source: 'slack' | 'linear' | 'github'
+    source: 'slack' | 'linear' | 'github' | 'chat'
     externalId: string
     title: string
   }[]
@@ -323,7 +329,8 @@ export async function runBotTurn(input: {
       name: EVAL_BOT.name,
       agent: input.agent,
       soul: null,
-      memory: input.memory ?? null
+      memory: input.memory ?? null,
+      chatApps: state.bots[0] ? botConnectedChatApps(state.bots[0]) : []
     })
     const result = await runProcess({
       program: input.agent,

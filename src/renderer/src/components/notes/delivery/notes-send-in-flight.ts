@@ -2,19 +2,17 @@ import {
   diffCommentOwnerKey,
   type DiffCommentOwner
 } from '@/store/slices/diff-comments/diff-comment-owner'
-import { useAppViewExternalStore } from '@/store/retained-views/app-state-view'
 import type { DiffCommentDeliverySnapshot } from '@/store/slices/diff-comments/create-diff-comments-slice'
+import { createListenerSet } from '../../../../../shared/collections/listener-set'
 
 // Hold submitted notes out of later sends until delivery settles; restore on failure and let the owner remove delivered notes.
 const holds = new Map<unknown, number>()
-const listeners = new Set<() => void>()
+const listeners = createListenerSet()
 let version = 0
 
 function changed(): void {
   version += 1
-  for (const listener of listeners) {
-    listener()
-  }
+  listeners.notify()
 }
 
 function reportsDelivered(result: unknown): boolean {
@@ -63,17 +61,10 @@ export function isNoteInFlight(key: unknown): boolean {
   return holds.has(key)
 }
 
-function subscribe(listener: () => void): () => void {
-  listeners.add(listener)
-  return () => listeners.delete(listener)
-}
+export const subscribeToNotesInFlight = listeners.subscribe
 
-function getVersion(): number {
+export function getNotesInFlightVersion(): number {
   return version
-}
-
-export function useNotesInFlightVersion(): number {
-  return useAppViewExternalStore(subscribe, getVersion, getVersion)
 }
 
 /** A note's identity for delivery: an edit makes it a new pending note, as for its removal. */
@@ -89,6 +80,7 @@ export function diffCommentSendKey(
     note.lineNumber,
     note.startLine ?? null,
     note.selectedText ?? null,
-    note.source ?? null
+    note.source ?? null,
+    note.updatedAt ?? null
   ])
 }

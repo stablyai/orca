@@ -14,6 +14,7 @@ import { getTextGenerationModels } from '../../../../../shared/source-control/ai
 import { isTuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent-config'
 import { getAgentCatalog } from '@/lib/agent-catalog/agent-catalog'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type {
   AgentPickerDraft,
   AgentPickerEntry
@@ -27,6 +28,7 @@ import {
   resolveCommitMessageSelectedThinking,
   seedCommitMessageAiEnablePatch
 } from './commit-message-settings-selection'
+import { appStoreActions } from '@/store/actions'
 
 export type AiCommitPrSettingsViewModel = {
   config: CommitMessageAiSettings
@@ -48,8 +50,8 @@ export type AiCommitPrSettingsViewModel = {
 const EMPTY_SOURCE_CONTROL_AI = getDefaultSourceControlAiSettings()
 
 export function useAiCommitPrSettings(): AiCommitPrSettingsViewModel {
-  const settings = useAppStore((s) => s.settings)
-  const updateSettings = useAppStore((s) => s.updateSettings)
+  const settings = useAppStoreKey('settings')
+  const updateSettings = appStoreActions.updateSettings
   const [selectPortalRoot, setSelectPortalRoot] = useState<HTMLElement | null>(null)
   const setSelectPortalHost = useCallback((node: HTMLDivElement | null) => {
     setSelectPortalRoot(
@@ -211,10 +213,12 @@ export function useAiCommitPrSettings(): AiCommitPrSettingsViewModel {
         : undefined
     if (effort !== undefined) {
       selectedThinkingByModel[modelId] = effort
-    } else if (!selectedThinkingByModel[modelId]) {
+    } else if (effortChanged || !selectedThinkingByModel[modelId]) {
       const model = models.find((model) => model.id === modelId)
       if (model?.defaultThinkingLevel) {
         selectedThinkingByModel[modelId] = model.defaultThinkingLevel
+      } else {
+        delete selectedThinkingByModel[modelId]
       }
     }
     updateSettings({

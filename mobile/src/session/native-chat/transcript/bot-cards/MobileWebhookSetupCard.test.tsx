@@ -17,6 +17,7 @@ vi.mock('@react-native-async-storage/async-storage', () => ({
   default: { getItem: vi.fn(), setItem: vi.fn(), removeItem: vi.fn() }
 }))
 vi.mock('react-native', () => ({
+  ActivityIndicator: 'ActivityIndicator',
   Pressable: 'Pressable',
   StyleSheet: { create: (styles: unknown) => styles, hairlineWidth: 1 },
   Text: 'Text',
@@ -31,6 +32,26 @@ vi.mock('react-native', () => ({
     }
   },
   Appearance: { getColorScheme: () => 'dark', addChangeListener: () => ({ remove: () => {} }) }
+}))
+// Motion runs on reanimated, which has no native module here; the card draws what it settles on.
+vi.mock('../../../../components/motion/css-transition', () => ({
+  cssTransition: () => ({}),
+  MotionView: 'View'
+}))
+vi.mock('../kit/MobileNativeChatMorph', () => ({
+  MobileNativeChatMorph: ({ children }: { children: unknown }) => children
+}))
+vi.mock('../../../../platform/accessibility/use-reduced-motion', () => ({
+  useReduceMotion: () => false
+}))
+// The sheet's own chrome slides; its rows are what the test presses.
+vi.mock('../messages/MobileNativeChatEventSheet', () => ({
+  MobileNativeChatEventSheet: ({ visible, children }: { visible: boolean; children: unknown }) =>
+    visible ? children : null
+}))
+// The update line reads routes and the host catalog; the card only shows its text.
+vi.mock('../../../../host-update-notice/HostUpdateNotice', () => ({
+  useHostUpdateToast: () => ({ message: 'Needs a newer Orca on Mac', action: null })
 }))
 // Every icon as a host element named after it.
 vi.mock(
@@ -65,6 +86,7 @@ function mount(hookId: string) {
     pairedHostId: 'p',
     hostLabel: 'Mac',
     openBotChat: () => {},
+    openBotHome: () => {},
     editOffer: () => {}
   }
   act(() => {
@@ -83,35 +105,37 @@ function mount(hookId: string) {
   return client
 }
 
-const pill = (label: string) =>
+/** A button by the name it is read out by. */
+const pill = (name: string) =>
   tree!.root.findAll(
-    (node) => node.props.label === label && typeof node.props.onPress === 'function'
+    (node) =>
+      (node.props.accessibilityLabel ?? node.props.label) === name &&
+      typeof node.props.onPress === 'function'
   )[0]
+/** The card's words, whose tap opens the key and the sample call. */
+const WORDS = 'Failed payment follow-up is ready. Paste its link into the service that calls it.'
 const text = () => JSON.stringify(tree!.toJSON())
 
-it('copies the key-bearing URL from the setup card and keeps a receipt', async () => {
+it('copies the key-bearing URL from the setup card', async () => {
   const client = mount(HOOK)
   client.requests[0]?.resolve(card('live'))
   await flush()
-  expect(pill('Copy URL')?.props.disabled).toBe(false)
+  expect(pill('Copy link')?.props.disabled).toBe(false)
 
-  act(() => pill('Copy URL')!.props.onPress())
+  act(() => pill('Copy link')!.props.onPress())
   await flush()
   expect(client.requests[1]?.method).toBe('webhooks.reveal')
   client.requests[1]?.resolve(revealed)
   await flush()
   expect(written).toEqual([URL])
-  expect(text()).toContain('✓ URL copied')
 })
 
 it('says the key was copied, and a card gone before the host answers copies nothing', async () => {
   const client = mount('wh_PhoneCardTest002')
   client.requests[0]?.resolve(card('live', 'wh_PhoneCardTest002'))
   await flush()
-  act(() => pill('Key and signing secret')!.props.onPress())
-  const keyCopy = tree!.root.findAll(
-    (node) => node.props.children === 'Copy' && typeof node.props.onPress === 'function'
-  )[0]
+  act(() => pill(WORDS)!.props.onPress())
+  const keyCopy = tree!.root.findAll((node) => node.props.title === 'Header key')[0]
   act(() => keyCopy!.props.onPress())
   await flush()
   client.requests[1]?.resolve(revealed)
@@ -120,7 +144,7 @@ it('says the key was copied, and a card gone before the host answers copies noth
   expect(text()).toContain('Key copied')
 
   written.length = 0
-  act(() => pill('Copy URL')!.props.onPress())
+  act(() => pill('Copy link')!.props.onPress())
   await flush()
   act(() => tree?.unmount())
   tree = null
@@ -129,20 +153,21 @@ it('says the key was copied, and a card gone before the host answers copies noth
   expect(written).toEqual([])
 })
 
-it('reads a setting-up hook again until it is live, so Copy URL turns on by itself', async () => {
+it('reads a setting-up hook again until it is live, so Copy link turns on by itself', async () => {
   const client = mount('wh_PhoneCardTest003')
   client.requests[0]?.resolve(card('pending', 'wh_PhoneCardTest003'))
   await flush()
-  expect(pill('Getting the URL…')?.props.disabled).toBe(true)
+  expect(text()).toContain('Getting its link…')
+  expect(pill('Copy link')?.props.disabled).toBe(true)
 
   act(() => foreground.forEach((listener) => listener('active')))
   client.requests[1]?.resolve(card('live', 'wh_PhoneCardTest003'))
   await flush()
   expect(client.requests[1]?.method).toBe('webhooks.card')
-  expect(pill('Copy URL')?.props.disabled).toBe(false)
+  expect(pill('Copy link')?.props.disabled).toBe(false)
 })
 
-it('turns Copy URL on when the hook cannot be read, with no key panel to open', async () => {
+it('turns Copy link on when the hook cannot be read, with no key panel to open', async () => {
   const client = mount('wh_PhoneCardTest004')
   client.requests[0]?.resolve({
     id: 'rpc-card',
@@ -150,6 +175,6 @@ it('turns Copy URL on when the hook cannot be read, with no key panel to open', 
     error: { code: 'webhook_not_found', message: 'gone' }
   })
   await flush()
-  expect(pill('Copy URL')?.props.disabled).toBe(false)
-  expect(pill('Key and signing secret')).toBeUndefined()
+  expect(pill('Copy link')?.props.disabled).toBe(false)
+  expect(pill(WORDS)).toBeUndefined()
 })

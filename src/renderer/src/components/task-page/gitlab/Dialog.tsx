@@ -1,3 +1,4 @@
+import { useCallback } from 'react'
 import type { TaskPageComposerActionsModel } from '../use-task-page-composer-actions'
 import GitLabItemDialog from '@/components/gitlab-item-dialog/GitLabItemDialog'
 export function TaskPageGitLabDialog({
@@ -7,11 +8,26 @@ export function TaskPageGitLabDialog({
 }): React.JSX.Element | null {
   const {
     gitlabDialogItem,
-    setGitlabDialogItem,
+    closeGitLabDialog,
     gitlabDialogRepo,
     gitlabDialogSourceContext,
-    handleUseGitLabItem
+    handleUseGitLabItem,
+    setGitlabReloads
   } = model
+  const repoId =
+    gitlabDialogItem?.repoId ?? gitlabDialogSourceContext?.repoId ?? gitlabDialogRepo?.id
+  const refreshList = useCallback(
+    () =>
+      setGitlabReloads((n) => {
+        const itemsChanged = n.itemsChanged + 1
+        const changedRepos = new Map(n.changedRepos)
+        if (repoId) {
+          changedRepos.set(repoId, itemsChanged)
+        }
+        return { ...n, itemsChanged, changedRepos }
+      }),
+    [setGitlabReloads, repoId]
+  )
   return (
     <GitLabItemDialog
       item={gitlabDialogItem}
@@ -20,10 +36,11 @@ export function TaskPageGitLabDialog({
       repoId={gitlabDialogItem?.repoId ?? null}
       sourceContext={gitlabDialogSourceContext}
       onCreateWorkspace={(item) => {
-        setGitlabDialogItem(null)
+        closeGitLabDialog()
         handleUseGitLabItem(item)
       }}
-      onClose={() => setGitlabDialogItem(null)}
+      onClose={closeGitLabDialog}
+      onItemChanged={refreshList}
     />
   )
 }

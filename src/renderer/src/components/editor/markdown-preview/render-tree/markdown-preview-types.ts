@@ -11,6 +11,8 @@ export type MarkdownPreviewProps = {
   sourceRuntimeEnvironmentId?: string | null
   scrollCacheKey: string
   initialAnchor?: string | null
+  /** Called once the initial anchor was revealed or its retries ran out. */
+  onInitialAnchorSettled?: () => void
   showTableOfContents?: boolean
   onCloseTableOfContents?: () => void
   markdownDocuments?: MarkdownDocument[]
@@ -37,6 +39,7 @@ export type MarkdownPreviewSourceOpenFile = {
   worktreeId: string
   runtimeEnvironmentId?: string | null
   externalSshTargetId?: string
+  terminalArtifactGrantId?: string
   operationProvenance?: EditorFileOperationProvenance
   mode: string
   markdownPreviewSourceFileId?: string

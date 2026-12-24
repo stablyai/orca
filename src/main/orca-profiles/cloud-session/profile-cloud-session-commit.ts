@@ -2,6 +2,10 @@ import type {
   OrcaProfileCloudSummary,
   OrcaProfileListState
 } from '../../../shared/orca-profiles/orca-profiles'
+import { hasAllowedOrgMembership } from '../../../shared/orca-profiles/orca-managed-auth-gate'
+import { hostCopyEnglish, type HostCopyCode } from '../../../shared/host-copy/host-copy'
+import { getManagedPolicyState } from '../managed-policy/managed-policy-state'
+import { leaveAccount } from '../../phone-account-access/leave-account'
 import type { OrcaCloudAuthConfig } from '../cloud-auth/profile-cloud-auth-config'
 import { revokeOrcaCloudSession } from '../cloud-auth/profile-cloud-client'
 import {
@@ -43,7 +47,13 @@ export type CloudSessionCommitGuards = {
 export type CloudSessionCommitOutcome =
   | { status: 'committed'; list: OrcaProfileListState }
   | { status: 'cancelled' }
-  | { status: 'refused'; error: string }
+  | {
+      status: 'refused'
+      error: string
+      /** Set for the organization-policy refusals, so a client can show them in its own language. */
+      errorCode?: HostCopyCode
+      errorParams?: Record<string, string>
+    }
 
 type CommitArgs = {
   config: OrcaCloudAuthConfig
@@ -72,6 +82,18 @@ export async function commitExchangedCloudSession(
   }
 }
 
+function refusedWith(
+  errorCode: HostCopyCode,
+  errorParams?: Record<string, string>
+): CloudSessionCommitOutcome {
+  return {
+    status: 'refused',
+    error: hostCopyEnglish(errorCode, errorParams),
+    errorCode,
+    ...(errorParams ? { errorParams } : {})
+  }
+}
+
 function installExchangedSession(args: CommitArgs): CloudSessionCommitOutcome {
   const { config, profileId, userDataPath, attempt, exchange, guards = {} } = args
   if (
@@ -80,6 +102,20 @@ function installExchangedSession(args: CommitArgs): CloudSessionCommitOutcome {
     (guards.expectedLinkEpoch !== undefined && cloudConnectLinkEpoch() !== guards.expectedLinkEpoch)
   ) {
     return { status: 'cancelled' }
+  }
+  const managedState = getManagedPolicyState()
+  if (managedState.status === 'invalid') {
+    return refusedWith('orcaAccountOrgPolicyInvalid', { error: managedState.error })
+  }
+  if (
+    managedState.status === 'active' &&
+    !hasAllowedOrgMembership(
+      exchange.organizations,
+      exchange.cloud.activeOrgId,
+      managedState.policy.allowedOrgIds
+    )
+  ) {
+    return refusedWith('orcaAccountOrgNotApproved')
   }
   const previousCloud = profileCloud(profileId, userDataPath)
   const refusal = guards.mayCommit?.({
@@ -97,7 +133,7 @@ function installExchangedSession(args: CommitArgs): CloudSessionCommitOutcome {
   })
   let list: OrcaProfileListState
   try {
-    list = linkOrcaProfileToCloud(profileId, exchange.cloud, userDataPath)
+    list = linkOrcaProfileToCloud(profileId, exchange.cloud, userDataPath, exchange.capabilities)
   } catch (error) {
     const published = readPublishedList(profileId, userDataPath, exchange.cloud)
     if (!published) {
@@ -111,7 +147,13 @@ function installExchangedSession(args: CommitArgs): CloudSessionCommitOutcome {
   }
   markCloudConnectAttemptLinked(attempt)
   if (replaced.status === 'found' && replaced.session.refreshToken !== exchange.refreshToken) {
-    revokeInBackground(config, replaced.session)
+    revokeInBackground(
+      config,
+      replaced.session,
+      previousCloud?.userId !== exchange.cloud.userId
+        ? leaveAccount(userDataPath, config, previousCloud, replaced.session)
+        : undefined
+    )
   }
   return { status: 'committed', list }
 }
@@ -162,8 +204,12 @@ function readPublishedList(
 }
 
 // Best effort: a session nobody keeps should not stay live in the cloud's machine list.
-function revokeInBackground(config: OrcaCloudAuthConfig, session: OrcaCloudSession): void {
-  void Promise.resolve()
+function revokeInBackground(
+  config: OrcaCloudAuthConfig,
+  session: OrcaCloudSession,
+  first?: Promise<void>
+): void {
+  void Promise.resolve(first)
     .then(() => revokeOrcaCloudSession(config, session))
     .catch(() => console.warn('[orca-account] Could not revoke an unused sign-in'))
 }

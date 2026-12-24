@@ -11,7 +11,7 @@ import {
 } from '../../shared/source-control/ai/generation/commit-message-agent-output'
 import type { ManagedRuntimeOperation } from '../../shared/agent-launch/installation/managed-runtime-install'
 import { getMainHttpClient, type MainHttpClient } from '../network/http-client'
-import { redactString } from '../../shared/observability/redactor'
+import { formatFileSize } from '../../shared/text/format-bytes'
 import {
   resolveInstalledRuntimeRelease,
   ManagedRuntimeStartError,
@@ -24,6 +24,7 @@ import {
 } from './managed-runtime-release'
 import { verifyFileSha256 } from './pinned-runtime-materializer'
 import { extractPinnedZipMembers } from './pinned-zip-members'
+import { publishRuntimeRelease } from './managed-runtime-release-publication'
 import {
   downloadFailureMessage,
   downloadVerifiedArchive,
@@ -99,6 +100,8 @@ export async function installRuntimeRelease(input: RuntimeReleaseInstall): Promi
   assertFreeSpace(label, space ? space.bavail * space.bsize : null, needed, input)
   const staging = join(root, `.download-${process.pid}-${randomUUID()}`)
   const release = join(staging, 'release')
+  const previous = join(staging, 'damaged')
+  let published = false
   try {
     await mkdir(release, { recursive: true })
     const archive = join(staging, basename(new URL(pin.url).pathname))
@@ -150,14 +153,14 @@ export async function installRuntimeRelease(input: RuntimeReleaseInstall): Promi
     await verifyMembers(release, pin, label, signal)
     await validate(input, release)
     await writeRuntimeReleaseReceipt(release, pin)
-    signal.throwIfAborted()
-    if (existsSync(folder)) {
-      await rename(folder, join(staging, 'damaged'))
-    }
-    await rename(release, folder)
+    await publishRuntimeRelease(release, folder, previous, signal)
+    published = true
     input.commit()
   } finally {
-    await rm(staging, { recursive: true, force: true })
+    // Preserve the displaced copy if a filesystem failure also prevents restoration.
+    if (published || !existsSync(previous)) {
+      await rm(staging, { recursive: true, force: true })
+    }
   }
 }
 
@@ -198,8 +201,6 @@ async function extractWholeArchive(
   await rm(archive, { force: true })
 }
 
-const megabytes = (bytes: number): number => Math.ceil(bytes / 1024 ** 2)
-
 function assertFreeSpace(
   label: string,
   available: number | null,
@@ -209,7 +210,9 @@ function assertFreeSpace(
   const manual = needed + FREE_SPACE_MARGIN_BYTES
   if (automaticMargin === undefined) {
     if (available !== null && available < manual) {
-      throw new Error(`${label} needs ${megabytes(manual)} MB of free disk space to install.`)
+      throw new Error(
+        `${label} needs ${formatFileSize(manual, 'up')} of free disk space to install.`
+      )
     }
     return
   }
@@ -221,7 +224,7 @@ function assertFreeSpace(
   const automatic = needed + automaticMargin
   if (available < automatic) {
     throw new Error(
-      `Orca updates ${label} by itself only with ${megabytes(automatic)} MB free, and this host has ${megabytes(available)} MB. Update needs ${megabytes(manual)} MB.`
+      `Orca updates ${label} by itself only with ${formatFileSize(automatic, 'up')} free, and this host has ${formatFileSize(available, 'down')}. Update needs ${formatFileSize(manual, 'up')}.`
     )
   }
 }
@@ -284,16 +287,13 @@ function startFailureText(failure: ManagedRuntimeStartFailure): string {
     case 'timeout':
       return `It timed out after ${Math.round(failure.timeoutMs / 1000)} seconds.`
     case 'version': {
-      const answered = sanitizeAgentFailureDetail(
-        redactString(stripAnsiControlSequences(failure.answered))
-      )
+      const answered = sanitizeAgentFailureDetail(stripAnsiControlSequences(failure.answered))
       return `It answered as version ${answered ?? 'unknown'}, expected ${failure.expected}.`
     }
     case 'exit': {
       const { code, signal } = failure.exit
       const status = code !== null ? `code ${code}` : `signal ${signal ?? 'unknown'}`
-      const stderr = redactString(stripAnsiControlSequences(failure.stderr))
-      const detail = sanitizeAgentFailureDetail(excerptAgentFailureOutput('', stderr))
+      const detail = sanitizeAgentFailureDetail(excerptAgentFailureOutput('', failure.stderr))
       return detail ? `It exited with ${status}: ${detail}` : `It exited with ${status}.`
     }
   }

@@ -5,7 +5,9 @@ import {
 } from './native-chat-tool-preview-prefix'
 import type { NativeChatMcpIdentity } from './native-chat-tool-identity'
 import { isToolCallBlock, type NativeChatBlock } from '../native-chat-types'
-import { sliceAtCodeUnitLimit } from '../../text/surrogate-safe-text-slice'
+import { beginPatchFirstPath } from './native-chat-begin-patch'
+import * as textSlice from '../../text/surrogate-safe-text-slice'
+import { isPlainRecord } from '../../validation/plain-record'
 
 const MAX_PREVIEW_STRING_INPUT = 160
 const MAX_PREVIEW_COLLECTION_ITEMS = 8
@@ -35,15 +37,23 @@ export type ToolInputDisplay = {
 
 export function summarizeToolInput(input: unknown): string {
   // Strip shell wrappers before clipping because their closing quote proves the match.
-  const collapsed = collapsedToolInputPrefix(unwrapLoginShellCommand(formatToolInputPreview(input)))
+  return clipToolInputPreview(unwrapLoginShellCommand(formatToolInputPreview(input)))
+}
+
+export function clipToolInputPreview(text: string): string {
+  const collapsed = collapsedToolInputPrefix(text)
   return collapsed.length <= MAX_TOOL_PREVIEW_LENGTH
     ? collapsed
-    : `${collapsed.slice(0, MAX_TOOL_PREVIEW_LENGTH - 1)}…`
+    : `${textSlice.sliceAtCodeUnitLimit(collapsed, MAX_TOOL_PREVIEW_LENGTH - 1)}…`
 }
 
 /** Normalize row display once; format details lazily because collapsed mobile rows never need them. */
 export function createToolInputDisplay(input: unknown): ToolInputDisplay {
-  const normalized = normalizeToolInput(input)
+  return createNormalizedToolInputDisplay(normalizeToolInput(input))
+}
+
+/** Build display metadata for an input that was already passed through `normalizeToolInput`. */
+export function createNormalizedToolInputDisplay(normalized: unknown): ToolInputDisplay {
   const filePath = normalizedToolFilePath(normalized)
   const label = describeNormalizedToolInput(normalized, filePath)
   return {
@@ -55,7 +65,7 @@ export function createToolInputDisplay(input: unknown): ToolInputDisplay {
 }
 
 export function truncateToolDetail(text: string): string {
-  return text.length > MAX_TOOL_DETAIL_LENGTH ? `${text.slice(0, MAX_TOOL_DETAIL_LENGTH)}…` : text
+  return textSlice.ellipsizeCodeUnits(text, MAX_TOOL_DETAIL_LENGTH)
 }
 
 /** Prefer target path, then primary string argument, then bounded JSON; keep serialized file_path objects out of tappable labels. */
@@ -120,18 +130,18 @@ export function toolFilePath(input: unknown): string | null {
 }
 
 function normalizedToolFilePath(input: unknown): string | null {
-  if (!input || typeof input !== 'object') {
-    return null
+  if (!isPlainRecord(input)) {
+    // Copilot sends apply_patch's whole envelope as a bare string; name the file it edits.
+    return typeof input === 'string' ? beginPatchFirstPath(input) : null
   }
-  const value = input as Record<string, unknown>
   // Search path is usually a scan root. Suppress file links, accepting lost file-scoped links over dead folder links on most searches.
-  const directory = isSearchToolInput(value) ? undefined : value.path
+  const directory = isSearchToolInput(input) ? undefined : input.path
   const path =
-    value.file_path ??
-    value.filePath ??
+    input.file_path ??
+    input.filePath ??
     directory ??
-    value.notebook_path ??
-    firstPatchChangePath(value)
+    input.notebook_path ??
+    firstPatchChangePath(input)
   return typeof path === 'string' && path.length > 0 ? path : null
 }
 
@@ -158,24 +168,20 @@ export function briefToolArg(input: unknown): string {
     const value = normalized as Record<string, unknown>
     const command = firstPrimaryToolArg(value, BRIEF_ARG_KEYS)
     if (command) {
-      return command.slice(0, 28)
+      return textSlice.sliceAtCodeUnitLimit(command, 28)
     }
     // Blank string arguments mean no brief text, not raw JSON fallback; populated structured values still receive previews.
     if (BRIEF_ARG_KEYS.some((key) => typeof value[key] === 'string')) {
       return ''
     }
   }
-  return summarizeToolInput(normalized).slice(0, 28)
+  return textSlice.sliceAtCodeUnitLimit(summarizeToolInput(normalized), 28)
 }
 
 /** Raw shell command distinguishes Codex classified read/search/list from same-named Claude tools. */
 export function toolInputCommand(input: unknown): string | null {
   const normalized = normalizeToolInput(input)
-  return isToolInputRecord(normalized) ? firstPrimaryToolArg(normalized, COMMAND_ARG_KEYS) : null
-}
-
-function isToolInputRecord(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === 'object' && !Array.isArray(value)
+  return isPlainRecord(normalized) ? firstPrimaryToolArg(normalized, COMMAND_ARG_KEYS) : null
 }
 
 /** Decode Codex JSON-string arguments for structural readers; retain prose strings. */
@@ -221,7 +227,7 @@ function summarizeToolPath(path: string): string {
   if (collapsed.length <= MAX_TOOL_PREVIEW_LENGTH) {
     return collapsed
   }
-  const tail = collapsed.slice(collapsed.length - (MAX_TOOL_PREVIEW_LENGTH - 1))
+  const tail = textSlice.sliceTailAtCodeUnitLimit(collapsed, MAX_TOOL_PREVIEW_LENGTH - 1)
   // Start at a segment boundary so the label doesn't open mid-name.
   const boundary = tail.search(/[\\/]/)
   return `…${boundary > 0 ? tail.slice(boundary) : tail}`
@@ -271,16 +277,6 @@ export function summarizeToolRun(blocks: readonly NativeChatBlock[]): string {
     .join('  ·  ')
 }
 
-export function countToolCalls(blocks: readonly NativeChatBlock[]): number {
-  let count = 0
-  blocks.forEach((block) => {
-    if (isToolCallBlock(block)) {
-      count += 1
-    }
-  })
-  return count
-}
-
 export function formatToolInputPreview(input: unknown): string {
   if (input === null || input === undefined) {
     return ''
@@ -303,9 +299,7 @@ function boundedPreviewValue(value: unknown, depth: number, seen: WeakSet<object
     return undefined
   }
   if (typeof value === 'string') {
-    return value.length > MAX_PREVIEW_STRING_INPUT
-      ? `${sliceAtCodeUnitLimit(value, MAX_PREVIEW_STRING_INPUT)}…`
-      : value
+    return textSlice.ellipsizeCodeUnits(value, MAX_PREVIEW_STRING_INPUT)
   }
   if (!value || typeof value !== 'object') {
     return value
@@ -336,7 +330,7 @@ function boundedPreviewValue(value: unknown, depth: number, seen: WeakSet<object
       result['…'] = '…'
       break
     }
-    result[sliceAtCodeUnitLimit(key, MAX_PREVIEW_STRING_INPUT)] = boundedPreviewValue(
+    result[textSlice.sliceAtCodeUnitLimit(key, MAX_PREVIEW_STRING_INPUT)] = boundedPreviewValue(
       Object.getOwnPropertyDescriptor(value, key)?.value,
       depth + 1,
       seen

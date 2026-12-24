@@ -7,8 +7,11 @@ import {
   type BotGroupRemoteMember
 } from '../../shared/bots/bot-group'
 import { replaceImageReferences } from '../../shared/native-chat/attachments/native-chat-image-reference'
+import { BotFailureError } from '../../shared/bots/bot-failure-copy'
+import { refusedAsk } from './bot-group-remote-refusal'
 import { generateId } from '../runtime/orchestration/db/generated-id'
 import { maskStorePaths } from './bot-group-store-path-mask'
+import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
 
 // What a remote group member is asked, fixed when the post is stored.
 
@@ -20,20 +23,27 @@ export function remoteAsksFor(
   audience: readonly string[],
   history: readonly BotGroupMessage[],
   completed: ReadonlyMap<string, string>,
-  post: Pick<BotGroupMessage, 'id' | 'text' | 'images'>,
+  post: Pick<BotGroupMessage, 'id' | 'text' | 'images' | 'command'>,
   groupName: string
 ): { asks: BotGroupRemoteAsk[]; bodies: Map<string, string> } | null {
   if (!group.remoteMembers?.length) {
     return null
   }
   const bodies = new Map<string, string>()
-  const asks = group.remoteMembers.flatMap((member) => {
+  const asks = group.remoteMembers.flatMap((member): BotGroupRemoteAsk[] => {
     if (!audience.includes(botGroupRemoteKey(member))) {
       return []
     }
     const requestId = generateId('msg')
+    const ask: BotGroupRemoteAsk = { ...member, requestId, state: 'sending' }
+    if (post.command) {
+      const names = { name: member.name, host: member.computer }
+      return [
+        { ...ask, state: 'failed', ...refusedAsk(new BotFailureError('groupRemoteCompact', names)) }
+      ]
+    }
     bodies.set(requestId, remoteQuestionBody(groupName, member, post, history, completed))
-    return [{ ...member, requestId, state: 'sending' as const }]
+    return [ask]
   })
   return { asks, bodies }
 }
@@ -99,5 +109,5 @@ function maskLocalReferences(words: string): string {
 
 export function remoteQuestionSummary(message: Pick<BotGroupMessage, 'text'>): string {
   const line = maskLocalReferences(message.text).replace(/\s+/g, ' ').trim()
-  return (line || 'Images').slice(0, 60)
+  return sliceAtCodeUnitLimit(line || 'Images', 60)
 }

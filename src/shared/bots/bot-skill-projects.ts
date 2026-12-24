@@ -50,5 +50,8 @@ export const BOT_AGENTS_LISTING_LINKED_SKILLS: readonly string[] = [
   'qwen-code',
   'cline',
   'devin',
-  'codebuddy'
+  'codebuddy',
+  'muse',
+  'dsh',
+  'qoder-cn'
 ]

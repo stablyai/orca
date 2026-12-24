@@ -3,12 +3,17 @@ import type {
   AgentJournalSnapshot
 } from '../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentJournalConnectorDelivery } from '../../shared/agent-session/journal/agent-journal-bot-message-fields'
-import { connectorReplyTurnStamps } from '../../shared/agent-session/journal/journal-connector-reply-turn'
+import {
+  connectorReplyTurnStamps,
+  nonLiveSubmissionMessageIds,
+  startedSubmissionMessageIds,
+  supersededEmptyConversations
+} from '../../shared/agent-session/journal/journal-connector-reply-turn'
 import {
   readAgentJournalTurn,
   readAgentJournalTurnOutcome
 } from '../../shared/agent-session/lifecycle/records/agent-session-turn-record'
-import { structuredAgentSessionTurnAssistantMessage } from '../../shared/agent-session/requests/structured-agent-session-latest-request'
+import { structuredAgentSessionTurnReply } from '../../shared/agent-session/requests/structured-agent-session-turn-reply'
 import { structuredAgentSessionTurnFailure } from '../../shared/agent-session/requests/structured-agent-session-turn-failure'
 import { connectorFailure } from './external-conversation-failure'
 import type { ConversationReplyFill } from './external-conversation-reply-fill'
@@ -29,7 +34,8 @@ export async function fillRecoveredTurn(
     agentOf: (sessionId: string) => string
   }
 ): Promise<{ kind: 'unresolved' | 'cut'; stamps: AgentJournalConnectorDelivery[] }> {
-  const outcome = readAgentJournalTurnOutcome(readAgentJournalTurn(turn.body))
+  const record = readAgentJournalTurn(turn.body)
+  const outcome = readAgentJournalTurnOutcome(record)
   const items = snapshot.items.filter((item) => item.sequence <= turn.sequence)
   const opener = await readEndedChatTurnOpener(
     () => chat.journalReads(sessionId),
@@ -47,24 +53,45 @@ export async function fillRecoveredTurn(
     }
   }
   if (stamps.length > 0) {
+    const reply = turnReplyOf(snapshot.items, turn.itemId, deps.isBot(sessionId))
+    const emptyCandidate = !reply.prose.trim()
+    const supersededEmpty = emptyCandidate
+      ? supersededEmptyConversations(snapshot, turn.itemId, opener?.itemId)
+      : undefined
+    const nonLiveMessageIds = emptyCandidate
+      ? nonLiveSubmissionMessageIds(snapshot.submissions)
+      : undefined
+    const startedMessageIds = emptyCandidate ? startedSubmissionMessageIds(snapshot) : undefined
     await deps.fillTurn({
       sessionId,
       turnItemId: turn.itemId,
       stamps,
       ...(opener ? { openerItemId: opener.itemId } : {}),
       outcome,
-      prose: structuredAgentSessionTurnAssistantMessage(snapshot.items, turn.itemId),
-      bot: deps.isBot(sessionId),
+      ...(record?.steered ? { steered: true as const } : {}),
+      postsSince: record?.startedAt ?? turn.observedAt,
+      ...(record?.completedAt ? { postsUntil: record.completedAt } : {}),
+      ...reply,
+      ...(supersededEmpty && supersededEmpty.size > 0 ? { supersededEmpty } : {}),
+      ...(nonLiveMessageIds && nonLiveMessageIds.size > 0 ? { nonLiveMessageIds } : {}),
+      ...(startedMessageIds && startedMessageIds.size > 0 ? { startedMessageIds } : {}),
       links: [],
       ...(outcome === 'failure'
         ? {
             failure: connectorFailure(
               structuredAgentSessionTurnFailure(snapshot.items, turn.itemId),
-              deps.agentOf(sessionId)
+              deps.agentOf(sessionId),
+              sessionId
             )
           }
         : {})
     })
   }
   return { kind: 'unresolved', stamps: [] }
+}
+
+/** A recovered turn's words, as the live end reads them for a bot or another chat. */
+function turnReplyOf(items: AgentJournalSnapshot['items'], turnItemId: string, bot: boolean) {
+  const { prose, botProse, toolsRan } = structuredAgentSessionTurnReply(items, turnItemId)
+  return bot ? { prose: botProse, earlierProse: prose, toolsRan, bot } : { prose, toolsRan, bot }
 }

@@ -1,7 +1,7 @@
 // Connect Google as a page inside the bot's settings: the desktop's Add connector › Google. With the
 // host signed in, Google turns on (confirmed when others can ask). With no Google app there, the
 // desktop's GoogleHostChoiceDialog: Continue starts the setup in the bot's chat, where its cards carry
-// on. With an app but no sign-in, the setup starts at its sign-in card, which the computer finishes.
+// on. With an app but no sign-in, Google's sign-in opens here, then Google turns on.
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { FileUp } from 'lucide-react-native'
 import {
@@ -9,6 +9,7 @@ import {
   botOtherAskers,
   googleWhoCanAskWarning
 } from '../../../../src/shared/google/google-who-can-ask-warning'
+import { googleSetupAwaitsKey } from '../../../../src/shared/google/google-setup-run'
 import { googleBotConnectState } from '../../../../src/shared/google/google-bot-connect-state'
 import { MobileStateView } from '../../components/feedback/MobileStateView'
 import { ListRow } from '../../components/list/ListGroup'
@@ -17,18 +18,24 @@ import { ConfirmContent } from '../../components/sheets/ConfirmModal'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useBackClaim } from '../../navigation/use-back-claim'
 import { useMediaPicker } from '../../platform/media-picking/media-picker'
-import { googleSetupAnswer } from '../../session/native-chat/transcript/bot-cards/mobile-bot-card-operations'
 import { SettingsNote, SettingsSection } from '../../settings/settings-screen-frame'
-import { colors } from '../../theme/mobile-theme'
 import { decodeBase64Bytes } from '../../transport/encryption/base64-byte-codec'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
+import { RpcRefusedError } from '../../transport/rpc/rpc-refused-error'
+import { hostCopyDataCode } from '../../../../src/shared/host-copy/host-copy-error'
+import { hostCopyCodeText } from '../../session/native-chat/host-copy-text'
 import type { PhoneBot } from '../host-bots-operations'
 import {
   googleBotSet,
   googleClientImport,
   googleSetupStart
 } from './bot-connector-account-operations'
+import { googleSetupAnswer } from '../../session/native-chat/transcript/bot-cards/mobile-bot-card-operations'
+import { useRouteCapability } from '../../worktree/execution-hosts/use-route-capability'
+import { BOTS_GOOGLE_PHONE_SIGN_IN_RUNTIME_CAPABILITY } from '../../../../src/shared/bot-runtime-capabilities'
+import type { GoogleSignInAsk } from './connector-pages'
 import type { PhoneGoogle } from './phone-google-accounts'
+import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 
 export function MobileBotGoogleConnect(props: {
   client: RpcClient | null
@@ -42,9 +49,13 @@ export function MobileBotGoogleConnect(props: {
   onOn: () => void
   /** The setup carries on in the bot's chat; null while no chat shows. */
   onOpenChat: (() => void) | null
+  /** An app but no sign-in: Google's sign-in, then this page again to turn Google on; null once back. */
+  onSignIn: ((ask: GoogleSignInAsk) => void) | null
 }) {
+  const colors = useMobileColors()
   const t = useMobileTranslation()
   const { bot, client } = props
+  const signsIn = useRouteCapability(BOTS_GOOGLE_PHONE_SIGN_IN_RUNTIME_CAPABILITY)
   const [busy, setBusy] = useState(false)
   const picker = useMediaPicker()
   useBackClaim(() => {
@@ -83,25 +94,25 @@ export function MobileBotGoogleConnect(props: {
       .then(props.onOn, fail)
       .finally(() => setBusy(false))
   }
+  // `signIn`: an older host's app is here, so the setup starts at its own sign-in card.
   const startInChat = (signIn: boolean) => {
     if (!client) {
       return
     }
     setBusy(true)
     void (async () => {
-      googleSetupStart.interpret(
+      const { run } = googleSetupStart.interpret(
         await googleSetupStart.request(
           client,
           { botId: bot.id, from: 'add-connector' },
           { failWhenDisconnected: true }
         )
       )
-      // The app is here: only the owner's sign-in is left, on the setup's own sign-in card.
-      if (signIn) {
+      if (signIn && googleSetupAwaitsKey(run)) {
         googleSetupAnswer.interpret(
           await googleSetupAnswer.request(
             client,
-            { botId: bot.id, card: 'path', values: ['import'] },
+            { botId: bot.id, card: 'path', values: ['import'], runId: run.id },
             { failWhenDisconnected: true }
           )
         )
@@ -134,9 +145,11 @@ export function MobileBotGoogleConnect(props: {
         await props.google.refresh()
         return
       }
-    })().catch(() =>
+    })().catch((error: unknown) =>
       props.showToast(
-        t('bots.google.file.notAFile', 'That file isn’t a Google app file. Try another.'),
+        // The host's coded refusal says what the file is instead; anything else keeps the short line.
+        (error instanceof RpcRefusedError && hostCopyCodeText(hostCopyDataCode(error.data), t)) ||
+          t('bots.google.file.notAFile', 'That file isn’t a Google app file. Try another.'),
         2400
       )
     )
@@ -159,7 +172,16 @@ export function MobileBotGoogleConnect(props: {
       turnOn()
     } else if (host === 'signed-out' || host === 'reconnect') {
       started.current = true
-      startInChat(true)
+      // Only Google ended the sign-in: the one account signs in again.
+      const accounts = status?.accounts ?? []
+      const only = accounts.length === 1 ? accounts[0]?.email : undefined
+      if (!signsIn) {
+        startInChat(true)
+      } else if (props.onSignIn) {
+        props.onSignIn(only ? { account: only } : {})
+      } else {
+        setFailed(true)
+      }
     }
   })
 
@@ -246,7 +268,6 @@ export function MobileBotGoogleConnect(props: {
         <ListRow
           leading={<FileUp size={18} color={colors.textPrimary} />}
           title={t('bots.google.importFromTeam', 'Import a setup file from your team')}
-          navigates
           disabled={!props.online}
           onPress={importFile}
         />

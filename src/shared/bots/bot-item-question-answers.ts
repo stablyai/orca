@@ -14,7 +14,7 @@ import {
   type BotItemDecision,
   type BotItemQuestionShape
 } from './bot-item-ask'
-import type { BotItem, BotItemEvent } from './bot-items'
+import { parseBotItemEventId, type BotItem, type BotItemEvent } from './bot-items'
 import { IMAGE_PROMPT_MARKER } from '../native-chat/transcript/images/native-chat-sent-image-prompt-markers'
 
 export type BotItemQuestionAnswers = {
@@ -133,11 +133,44 @@ function answeredLines(
   return next === -1 ? none : { lines: [next], byOrder: true }
 }
 
+// Only immutable events from a live item reader may share the parsed prompt and its reply labels.
+export type BotItemQuestionParseCache = WeakMap<
+  BotItemEvent,
+  { shape: BotItemQuestionShape; leads: string[] }
+>
+
+function readQuestion(
+  event: BotItemEvent,
+  asked: Set<string>,
+  parsed?: BotItemQuestionParseCache
+): BotItemQuestionShape {
+  const cached = parsed?.get(event)
+  if (cached) {
+    for (const lead of cached.leads) {
+      asked.add(lead)
+    }
+    return cached.shape
+  }
+  const shape = botItemQuestionShape(event.data)
+  const leads: string[] | undefined = parsed && []
+  for (const decision of shape.decisions) {
+    for (const lead of botItemQuestionLeads(decision.question)) {
+      asked.add(lead)
+      leads?.push(lead)
+    }
+  }
+  if (parsed && leads) {
+    parsed.set(event, { shape, leads })
+  }
+  return shape
+}
+
 // Hosts keep the waiting ask this pairs: a change to what it pairs bumps WAITING_ASK_RULES
 // (src/main/bots/bot-item-waiting-ask-keep.ts), and one to what events can't change it updates waitingAskChange there.
 export function botItemQuestionPairing(
   item: Pick<BotItem, 'status'>,
-  events: readonly BotItemEvent[]
+  events: readonly BotItemEvent[],
+  parsed?: BotItemQuestionParseCache
 ): BotItemQuestionPairing {
   const questions = new Map<string, BotItemQuestionAnswers>()
   const replies = new Map<string, { questionId: string; decision: BotItemDecision }>()
@@ -161,7 +194,7 @@ export function botItemQuestionPairing(
       continue
     }
     if (event.actor.kind !== 'owner') {
-      const shape = botItemQuestionShape(event.data)
+      const shape = readQuestion(event, asked, parsed)
       if (shape.decisions.length > 0) {
         const entry: BotItemQuestionAnswers = {
           shape,
@@ -171,11 +204,6 @@ export function botItemQuestionPairing(
           ended: null
         }
         questions.set(event.id, entry)
-        for (const decision of shape.decisions) {
-          for (const lead of botItemQuestionLeads(decision.question)) {
-            asked.add(lead)
-          }
-        }
         if (open?.entry.answers.includes(null)) {
           // A new ask replaces the earlier one's open lines; its answers so far stand.
           open.entry.ended = 'replaced'
@@ -241,21 +269,58 @@ function quotedLine(
   return lines.find((line) => IMAGE_PROMPT_MARKER.test(named[line] ?? '')) ?? lines.at(-1)
 }
 
-/** The ask the agent waits on, by its event id, with its lines' answers so far. */
+/** The ask the host's item read says waits: its `waitingAsk`, else its Needs you question. */
+/** The ask the host's read says the agent waits on, whatever events are loaded; null when it names none. */
+export function botItemHostWaitingAsk(item: BotItemWaitingView): string | null {
+  return item.waitingAsk ?? (item.status === 'needs_you' ? (item.question?.eventId ?? null) : null)
+}
+
+/** An item as a client reads it: the host's own waiting ask and question, where it sent them. */
+type BotItemWaitingView = Pick<BotItem, 'status'> &
+  Partial<Pick<BotItem, 'question' | 'waitingAsk'>>
+
+/** The ask the agent waits on, by its event id, with its lines' answers so far. When the host's read
+ *  names a newer ask than the loaded events pair (a replaced question still on screen), the host's
+ *  wins: its own entry when loaded, else none, so the box falls back to the host's question. Replies
+ *  then name the ask the host waits on, and one meant for another is refused, never moved to it. */
 export function botItemWaitingAsk(
-  item: Pick<BotItem, 'status'>,
+  item: BotItemWaitingView,
   events: readonly BotItemEvent[]
 ): ({ askId: string } & BotItemQuestionAnswers) | null {
-  for (const [askId, entry] of botItemQuestionPairing(item, events).questions) {
-    if (entry.waiting) {
-      return { askId, ...entry }
-    }
+  const { questions } = botItemQuestionPairing(item, events)
+  const paired = [...questions].find(([, entry]) => entry.waiting)
+  if (!paired) {
+    return null
   }
-  return null
+  const host = botItemHostWaitingAsk(item)
+  if (
+    host === null ||
+    host === paired[0] ||
+    (parseBotItemEventId(host) ?? 0) <= (parseBotItemEventId(paired[0]) ?? 0)
+  ) {
+    return { askId: paired[0], ...paired[1] }
+  }
+  const own = questions.get(host)
+  return own ? { askId: host, ...own, waiting: true } : null
 }
 
 /** A line the comment box replies to; `eventId` is the comment that asks it. */
 export type BotItemWaitingLine = { id: string; eventId: string; line: string; replies: boolean }
+
+/** Line `index` of the ask `askId`, as the comment box names it. */
+export function botItemAskLine(
+  askId: string,
+  shape: BotItemQuestionShape,
+  index: number
+): BotItemWaitingLine {
+  const decision = shape.decisions[index]!
+  return {
+    id: `${askId}:${index}`,
+    eventId: askId,
+    line: botItemQuestionLine(decision.question),
+    replies: decision.replies.length > 0
+  }
+}
 
 /** What the comment box replies to while the agent waits: the first open line of its ask, with
  *  `replies` when that line has quick replies. The item's own question stands in until its event is
@@ -264,17 +329,10 @@ export function botItemWaitingLine(
   item: Pick<BotItem, 'question' | 'status' | 'waitingAsk'>,
   events: readonly BotItemEvent[]
 ): BotItemWaitingLine | null {
-  for (const [questionId, entry] of botItemQuestionPairing(item, events).questions) {
-    const index = entry.answers.indexOf(null)
-    const decision = entry.shape.decisions[index]
-    if (entry.waiting && decision) {
-      return {
-        id: `${questionId}:${index}`,
-        eventId: questionId,
-        line: botItemQuestionLine(decision.question),
-        replies: decision.replies.length > 0
-      }
-    }
+  const waiting = botItemWaitingAsk(item, events)
+  const open = waiting?.answers.indexOf(null) ?? -1
+  if (waiting && waiting.shape.decisions[open]) {
+    return botItemAskLine(waiting.askId, waiting.shape, open)
   }
   const { question } = item
   if (item.status !== 'needs_you' || !question) {
@@ -288,9 +346,10 @@ export function botItemWaitingLine(
   const decision = events.some((event) => event.id === question.eventId)
     ? undefined
     : question.decisions?.[0]
+  // Its first line, named as it is once the event is read, so a draft bound to it keeps it then.
   return decision
     ? {
-        id: question.eventId,
+        id: `${question.eventId}:0`,
         eventId: question.eventId,
         line: botItemQuestionLine(decision.question),
         replies: decision.replies.length > 0

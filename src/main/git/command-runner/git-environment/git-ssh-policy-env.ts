@@ -7,14 +7,14 @@ import {
 } from '../../../../shared/git/commands/git-ssh-policy-env'
 import { findGitSubcommandIndex } from '../../../../shared/git/commands/git-command-classification'
 import { execFileCapture } from '../process-capture/exec-file-capture'
-import { resolveGitCommand } from '../host-routing/git-command-resolution'
+import { resolveGitCommandAsync } from '../host-routing/git-command-resolution'
 import { DEFAULT_GIT_MAX_BUFFER, type GitExecOptions } from '../git-exec-options'
 import { promptGuardGitEnv } from './git-process-env'
 import { acquireGitAdmission } from '../admission/git-subprocess-admission'
 
 const CORE_SSH_COMMAND_PROBE_TIMEOUT_MS = 2500
-// Cold WSL starts and login rc files need the environment probe's startup budget.
-const WSL_CORE_SSH_COMMAND_PROBE_TIMEOUT_MS = 10_000
+// Windows process creation (cold WSL, AV hooks) can eat the deadline; a timeout must not drop core.sshCommand.
+const WINDOWS_CORE_SSH_COMMAND_PROBE_TIMEOUT_MS = 10_000
 
 export async function buildNetworkSshPolicyEnv(
   options: GitExecOptions,
@@ -31,7 +31,7 @@ export async function buildNetworkSshPolicyEnv(
   // A login-shell banner must not become a configured SSH command.
   const subcommandIndex = findGitSubcommandIndex(args)
   const probeArgs = [...args.slice(0, Math.max(0, subcommandIndex)), ...GIT_SSH_CONFIG_ARGS]
-  const resolved = resolveGitCommand(probeArgs, options, true, true)
+  const resolved = await resolveGitCommandAsync(probeArgs, options, true, true)
   const grant = await acquireGitAdmission({
     args: probeArgs,
     cwd: options.cwd,
@@ -52,13 +52,16 @@ export async function buildNetworkSshPolicyEnv(
       maxBuffer: DEFAULT_GIT_MAX_BUFFER,
       timeout: Math.min(
         options.timeout && options.timeout > 0 ? options.timeout : Infinity,
-        resolved.wsl ? WSL_CORE_SSH_COMMAND_PROBE_TIMEOUT_MS : CORE_SSH_COMMAND_PROBE_TIMEOUT_MS
+        process.platform === 'win32'
+          ? WINDOWS_CORE_SSH_COMMAND_PROBE_TIMEOUT_MS
+          : CORE_SSH_COMMAND_PROBE_TIMEOUT_MS
       ),
       env: promptEnv,
       signal: options.signal,
       onChildTerminated: reportTerminated,
       // A read-only probe holds only admission, which a lost worker returns.
-      workerLossEndsLifetime: true
+      workerLossEndsLifetime: true,
+      boundOutputAfterExit: true
     })
     const payload = resolved.captured?.readStdout(String(stdout)) ?? String(stdout)
     configured = parseGitSshConfig(payload)

@@ -33,6 +33,7 @@ import { noopUnsubscribe } from '../web-storage'
 import { runApprovedSetupOnWebHost } from './web-approved-setup'
 import { emitWebWorkspaceSleep } from './web-workspace-sleep-notices'
 import { translate } from '@/i18n/i18n'
+import { webWorktreeAutoNameCalls } from './web-worktree-auto-name-calls'
 import type { WorkspaceSleepOutcome } from '../../../../../shared/workspace/lifecycle/workspace-sleep'
 
 // Past the host's two-minute chat stop, so a slow stop answers rather than timing out.
@@ -64,6 +65,8 @@ export function createWorktreesApi(): NonNullable<Partial<PreloadApi>['worktrees
         ...(args.nameWasGenerated ? { nameWasGenerated: true } : {}),
         ...(args.displayNameKind ? { displayNameKind: args.displayNameKind } : {}),
         baseBranch: args.baseBranch,
+        ...(args.selectedGitMemberIds ? { selectedGitMemberIds: args.selectedGitMemberIds } : {}),
+        ...(args.memberBaseBranches ? { memberBaseBranches: args.memberBaseBranches } : {}),
         compareBaseRef: args.compareBaseRef,
         branchNameOverride: args.branchNameOverride,
         ...(args.branchIntent ? { branchIntent: args.branchIntent } : {}),
@@ -206,13 +209,24 @@ export function createWorktreesApi(): NonNullable<Partial<PreloadApi>['worktrees
     forgetLocal: () => {
       throw new Error('Forgetting a workspace is unavailable in paired web clients.')
     },
-    forceDeletePreservedBranch: ({ worktreeId, branchName, expectedHead, hostId }) =>
-      callRuntimeResult<ForceDeleteWorktreeBranchResult>('worktree.forceDeleteBranch', {
-        worktree: toRuntimeWorktreeSelector(worktreeId),
-        branchName,
-        expectedHead,
-        ...(hostId ? { hostId } : {})
-      }),
+    forceDeletePreservedBranch: (
+      { worktreeId, branchName, expectedHead, hostId, runtimeOwner },
+      beforeSend
+    ) => {
+      const selector = toRuntimeWorktreeSelector(worktreeId)
+      return callRuntimeResult<ForceDeleteWorktreeBranchResult>(
+        'worktree.forceDeleteBranch',
+        {
+          worktree: runtimeOwner ? { selector, ...runtimeOwner } : selector,
+          branchName,
+          expectedHead,
+          ...(hostId ? { hostId } : {})
+        },
+        undefined,
+        undefined,
+        beforeSend
+      )
+    },
     updateMeta: async ({ worktreeId, updates }) => {
       if (updates.linkedItems !== undefined) {
         await assertAttachmentWriteSupported(updates)
@@ -267,21 +281,13 @@ export function createWorktreesApi(): NonNullable<Partial<PreloadApi>['worktrees
     },
     // Why: the capture lives in desktop main memory, unexposed over pairing; the dialog falls back to the persisted excerpt.
     getBranchRenameFailureOutput: async () => null,
-    // Why: retry runs in desktop main against local history and Git; paired clients only dismiss.
-    getBranchAutoRenameRetryAvailability: async () => ({
-      available: false,
-      runningAttemptId: null
-    }),
-    retryBranchAutoRename: async () => ({
-      attemptId: null,
-      outcome: { kind: 'ineligible', reason: 'unavailable' },
-      finishedAt: Date.now()
-    }),
+    ...webWorktreeAutoNameCalls,
     onBranchAutoRenameAttempt: () => noopUnsubscribe,
     onChanged: () => noopUnsubscribe,
     onGitStatusMetadataChanged: () => noopUnsubscribe,
     onHeadIdentitiesChanged: () => noopUnsubscribe,
     onMetadataSet: () => noopUnsubscribe,
+    onUnreadChanged: () => noopUnsubscribe,
     onBaseStatus: () => noopUnsubscribe,
     onRemoteBranchConflict: () => noopUnsubscribe
   }

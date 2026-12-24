@@ -1,15 +1,18 @@
 import { useEffect, useState } from 'react'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { AppState } from '@/store/types'
 import type { PortForwardEntry } from '../../../../../../shared/remote-runtime/ssh/ssh-types'
 import { getExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { useWorktreeHostConnection } from '@/lib/workspace/ownership/worktree-host-connection-phase'
 import { resolveSshWorkspaceBrowserRouteEligibility } from '@/lib/browser/workspace/ssh-workspace-browser-route-eligibility'
 import type { BrowserLoadFailureRoute } from '../../../../../../shared/browser/navigation/browser-load-failure'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import {
   sshWorkspaceBrowserRouteKey,
   verifiedPartitionByRoute
 } from './ssh-workspace-browser-verified-routes'
+import { appStoreActions } from '@/store/actions'
 
 export type SshWorkspaceBrowserRouteErrorKind = 'forwarding-blocked' | 'ssh-unavailable' | 'unknown'
 
@@ -32,6 +35,13 @@ export function classifySshWorkspaceBrowserRouteError(
     return 'ssh-unavailable'
   }
   return 'unknown'
+}
+
+export function sshWorkspaceBrowserRouteErrorState(
+  error: unknown
+): Extract<SshWorkspaceBrowserRouteState, { kind: 'error' }> {
+  const message = readIpcErrorDetail(error) ?? String(error)
+  return { kind: 'error', errorKind: classifySshWorkspaceBrowserRouteError(message), message }
 }
 
 function readyRouteState(
@@ -68,15 +78,23 @@ export function useSshWorkspaceBrowserRoute(
   browseFromThisDevice: () => void
 } {
   const executionHostId = useAppStore((s) => getExecutionHostIdForWorktree(s, worktreeId))
-  const browserRoutingSettings = useAppStore((s) => s.settings)
-  const environments = useAppStore((s) => s.runtimeEnvironments)
-  const probeSkippedTargetIds = useAppStore(
-    (s) => s.settings?.browserSshWorkspaceRoutingProbeSkippedTargetIds
+  const browserSshWorkspaceRoutingEnabled = useAppStoreKey(
+    'settings',
+    (settings) => settings?.browserSshWorkspaceRoutingEnabled
   )
-  const updateSettings = useAppStore((s) => s.updateSettings)
+  const browserSshWorkspaceRoutingDisabledTargetIds = useAppStoreKey(
+    'settings',
+    (settings) => settings?.browserSshWorkspaceRoutingDisabledTargetIds
+  )
+  const environments = useAppStoreKey('runtimeEnvironments')
+  const probeSkippedTargetIds = useAppStoreKey(
+    'settings',
+    (settings) => settings?.browserSshWorkspaceRoutingProbeSkippedTargetIds
+  )
+  const updateSettings = appStoreActions.updateSettings
   const routeEligibility = resolveSshWorkspaceBrowserRouteEligibility(
     executionHostId,
-    browserRoutingSettings,
+    { browserSshWorkspaceRoutingEnabled, browserSshWorkspaceRoutingDisabledTargetIds },
     environments
   )
   const sshTargetId = routeEligibility?.targetId ?? null
@@ -87,7 +105,7 @@ export function useSshWorkspaceBrowserRoute(
     count: 0,
     skipProbe: false
   })
-  // Persist “Try anyway”: forwarding may work while the loopback probe is forbidden; do not re-prompt every launch.
+  // Persist “Try anyway”: an allowlist may still forward some sites the probe could not reach; do not re-prompt every launch.
   const skipProbe = attempt.skipProbe || probeSkippedTargetIds?.includes(targetId ?? '') === true
   const routeKey = sshWorkspaceBrowserRouteKey(
     targetId,
@@ -102,7 +120,7 @@ export function useSshWorkspaceBrowserRoute(
         })
       : { kind: 'unrouted' }
   )
-  const hostConnection = useWorktreeHostConnection(worktreeId, targetId)
+  const hostConnection = useWorktreeHostConnection(worktreeId, { browserRouteTargetId: targetId })
   const routeHost =
     targetId !== null && hostConnection.targetId === targetId ? hostConnection : null
   // Dialing must preserve ready/error views; unrouted or wrong-target state remains unsettled until this target is answered.
@@ -151,12 +169,7 @@ export function useSshWorkspaceBrowserRoute(
       .catch((error: unknown) => {
         verifiedPartitionByRoute.delete(routeKey)
         if (!cancelled) {
-          const message = error instanceof Error ? error.message : String(error)
-          setState({
-            kind: 'error',
-            errorKind: classifySshWorkspaceBrowserRouteError(message),
-            message
-          })
+          setState(sshWorkspaceBrowserRouteErrorState(error))
         }
       })
     return () => {
@@ -210,7 +223,7 @@ export function useSshWorkspaceBrowserRoute(
       if (!sshTargetId) {
         return
       }
-      const disabled = browserRoutingSettings?.browserSshWorkspaceRoutingDisabledTargetIds ?? []
+      const disabled = browserSshWorkspaceRoutingDisabledTargetIds ?? []
       if (!disabled.includes(sshTargetId)) {
         updateSettings({
           browserSshWorkspaceRoutingDisabledTargetIds: [...disabled, sshTargetId]
@@ -261,10 +274,11 @@ export function useSshRoutedPagePortForwards(
 
 /** Revoke persisted “Try anyway” on load failure so route hooks probe again and can explain blocked forwarding. */
 export function useSshWorkspaceProbeSkipRecheck(worktreeId: string): (() => void) | null {
-  const probeSkippedTargetIds = useAppStore(
-    (s) => s.settings?.browserSshWorkspaceRoutingProbeSkippedTargetIds
+  const probeSkippedTargetIds = useAppStoreKey(
+    'settings',
+    (settings) => settings?.browserSshWorkspaceRoutingProbeSkippedTargetIds
   )
-  const updateSettings = useAppStore((s) => s.updateSettings)
+  const updateSettings = appStoreActions.updateSettings
   const targetId = useSshWorkspaceRouteTargetId(worktreeId)
   if (!targetId || probeSkippedTargetIds?.includes(targetId) !== true) {
     return null
@@ -283,7 +297,8 @@ export function useSshWorkspaceBrowserLoadFailureRoute(worktreeId: string): {
 } {
   const recheck = useSshWorkspaceProbeSkipRecheck(worktreeId)
   const targetId = useSshWorkspaceRouteTargetId(worktreeId)
-  const routeConnected = useWorktreeHostConnection(worktreeId, targetId).phase === 'connected'
+  const routeConnected =
+    useWorktreeHostConnection(worktreeId, { browserRouteTargetId: targetId }).phase === 'connected'
   // Why: after "Try anyway" nothing proved the host forwards ports, so a SOCKS failure can't mean "nothing is running".
   return { route: recheck ? null : { routed: true, routeConnected }, recheck }
 }

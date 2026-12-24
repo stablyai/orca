@@ -12,6 +12,7 @@ import type {
 } from '../../../../../shared/github/work-items/work-item-types'
 import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
 import { onGitHubWorkItemDetailsCacheMutation } from '@/lib/work-items/github/github-work-item-details-cache-events'
+import { createListenerSet } from '../../../../../shared/collections/listener-set'
 
 // Bound cached details for instant reopen; refresh stale entries on open. See docs/gh-work-item-drawer-cache.md.
 export const WORK_ITEM_DETAILS_CACHE_MAX = 50
@@ -22,6 +23,7 @@ export type WorkItemDetailsCacheEntry = {
   fetchedAt: number
   pending?: Promise<GitHubWorkItemDetails | null> & { isCurrent?: () => boolean }
   error?: string
+  errorCode?: 'unavailable'
   // Why: invalidation keeps the shown details but owes one fresh read; the read's start clears it.
   rereadOwed?: true
   viewed?: { requests: Map<string, object>; paths: ReadonlySet<string> }
@@ -41,18 +43,8 @@ export function withWorkItemDetailsItem(
 }
 
 // Replace entry identity on every write so useSyncExternalStore snapshots stay stable between notifications.
-const workItemDetailsCacheListeners = new Set<() => void>()
-export function subscribeWorkItemDetailsCache(listener: () => void): () => void {
-  workItemDetailsCacheListeners.add(listener)
-  return () => {
-    workItemDetailsCacheListeners.delete(listener)
-  }
-}
-function notifyWorkItemDetailsCache(): void {
-  for (const listener of workItemDetailsCacheListeners) {
-    listener()
-  }
-}
+const workItemDetailsCacheListeners = createListenerSet()
+export const subscribeWorkItemDetailsCache = workItemDetailsCacheListeners.subscribe
 
 export function getWorkItemDetailsCacheKey(args: {
   repoPath: string
@@ -89,13 +81,13 @@ export function touchWorkItemDetailsCache(key: string, entry: WorkItemDetailsCac
     workItemDetailsCache.delete(oldest)
     optimisticWorkItemComments.delete(oldest)
   }
-  notifyWorkItemDetailsCache()
+  workItemDetailsCacheListeners.notify()
 }
 
 export function invalidateWorkItemDetailsCacheForKey(key: string): void {
   const existed = markWorkItemDetailsRereadOwed(key)
   if (existed) {
-    notifyWorkItemDetailsCache()
+    workItemDetailsCacheListeners.notify()
   }
 }
 
@@ -145,7 +137,7 @@ export function invalidateWorkItemDetailsCacheByMatch(args: {
     }
   }
   if (removed) {
-    notifyWorkItemDetailsCache()
+    workItemDetailsCacheListeners.notify()
   }
 }
 
@@ -173,7 +165,8 @@ export function patchCachedPRFileViewedState(
   touchWorkItemDetailsCache(cacheKey, {
     ...prev,
     details: { ...prev.details, files: nextFiles },
-    error: undefined
+    error: undefined,
+    errorCode: undefined
   })
   return previousState
 }
@@ -187,7 +180,8 @@ export function patchCachedPRChecks(cacheKey: string, checks: PRCheckDetail[]): 
     ...prev,
     details: { ...prev.details, checks },
     fetchedAt: Date.now(),
-    error: undefined
+    error: undefined,
+    errorCode: undefined
   })
 }
 
@@ -206,7 +200,8 @@ export function patchCachedPRReviewRequests(
       item: { ...prev.details.item, reviewRequests }
     },
     fetchedAt: Date.now(),
-    error: undefined
+    error: undefined,
+    errorCode: undefined
   })
 }
 
@@ -238,7 +233,8 @@ export function patchCachedWorkItemBody(
     fetchedAt: Date.now(),
     pending: supersedesRead ? undefined : prev.pending,
     rereadOwed: retiresOrdinaryRead ? true : prev.rereadOwed,
-    error: undefined
+    error: undefined,
+    errorCode: undefined
   })
 }
 
@@ -279,6 +275,7 @@ export function settleWorkItemComment(key: string, comment: PRComment): void {
     ...previous,
     fetchedAt: 0,
     error: undefined,
+    errorCode: undefined,
     details: details
       ? {
           ...details,
