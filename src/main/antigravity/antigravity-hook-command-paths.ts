@@ -4,16 +4,19 @@ import {
   quoteCmdDoubleQuoted,
   quotePosixShell
 } from '../../shared/shell/launch/shell-argument-quoting'
+import { createInterpreterArgState, stepInterpreterArg } from './antigravity-hook-interpreters'
 import {
+  advanceCmdIfStage,
   applyReplacements,
+  decodePowerShellDoubleQuoted,
   detectShellKindForExecutable,
+  hasActiveParentInterpolation,
   hasShellExpansion,
   isControlKeyword,
-  isInlineCodeFlag,
   isRelativeHookCommandPath,
-  isScriptInterpreter,
   isShellCommandFlag,
   pushPathReplacement,
+  type CmdIfStage,
   type TextReplacement
 } from './antigravity-hook-shell-syntax'
 import {
@@ -31,20 +34,33 @@ export {
 
 const ENV_ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*=/
 
-function rewritePosixDoubleQuotedInner(
+function rewriteDoubleQuotedInner(
   rawInner: string,
   userConfigDir: string,
+  parentShell: 'posix' | 'powershell',
+  targetShell: HookShellKind,
   platform: NodeJS.Platform
 ): { value: string; changed: boolean } {
-  const decoded = decodePosixDoubleQuoted(rawInner)
-  const reps = collectShellCommandReplacements(decoded.value, userConfigDir, 'posix', platform)
+  const decoded =
+    parentShell === 'posix'
+      ? decodePosixDoubleQuoted(rawInner)
+      : decodePowerShellDoubleQuoted(rawInner)
+  const reps = collectShellCommandReplacements(
+    decoded.value,
+    userConfigDir,
+    targetShell,
+    platform,
+    parentShell
+  )
   if (reps.length === 0) {
     return { value: rawInner, changed: false }
   }
+  const escape = (text: string) =>
+    parentShell === 'posix' ? text.replace(/["$`\\]/g, '\\$&') : text.replace(/[`"$]/g, '`$&')
   const mapped = reps.map((rep) => ({
     start: decoded.charStarts[rep.start]!,
     end: decoded.charEnds[rep.end - 1]!,
-    text: rep.text.replace(/["$`\\]/g, '\\$&')
+    text: escape(rep.text)
   }))
   return { value: applyReplacements(rawInner, mapped), changed: true }
 }
@@ -58,20 +74,28 @@ function rewriteNestedShellToken(
   platform: NodeJS.Platform
 ): TextReplacement | null {
   if (
-    parentShell === 'posix' &&
-    targetShell === 'posix' &&
+    (parentShell === 'posix' || parentShell === 'powershell') &&
     token.quote === 'double' &&
     token.innerStart !== undefined &&
     token.innerEnd !== undefined
   ) {
-    const rewritten = rewritePosixDoubleQuotedInner(
+    const rewritten = rewriteDoubleQuotedInner(
       command.slice(token.innerStart, token.innerEnd),
       userConfigDir,
+      parentShell,
+      targetShell,
       platform
     )
     return rewritten.changed
       ? { start: token.start, end: token.end, text: `"${rewritten.value}"` }
       : null
+  }
+  if (
+    (parentShell === 'posix' || parentShell === 'powershell') &&
+    token.quote === 'none' &&
+    hasActiveParentInterpolation(command.slice(token.start, token.end), parentShell)
+  ) {
+    return null
   }
   const innerReplacements = collectShellCommandReplacements(
     token.value,
@@ -107,22 +131,28 @@ function collectShellCommandReplacements(
   let atCommandStart = true
   let hasPowerShellCallOp = false
   let activeShell: HookShellKind | null = null
-  let activeExecutable: string | undefined
-  let expectingScript = false
-  let inCmdIf = false
-  let expectingCmdExistPath = false
+  let interpreterState = createInterpreterArgState(undefined)
+  let cmdIfStage: CmdIfStage = null
   let previousArg: string | null = null
 
   const resetCommand = (callOp: boolean): void => {
     hasPowerShellCallOp = callOp
     atCommandStart = true
     activeShell = null
-    activeExecutable = undefined
-    expectingScript = false
-    inCmdIf = false
-    expectingCmdExistPath = false
+    interpreterState = createInterpreterArgState(undefined)
+    cmdIfStage = null
     previousArg = null
   }
+  const pushPath = (token: ShellToken, needsCallOp = false): void =>
+    pushPathReplacement(
+      replacements,
+      token,
+      userConfigDir,
+      shellKind,
+      platform,
+      needsCallOp,
+      parentShell
+    )
 
   for (const token of tokens) {
     if (token.isOperator) {
@@ -148,24 +178,25 @@ function collectShellCommandReplacements(
       atCommandStart = false
       hasPowerShellCallOp = false
       activeShell = detectShellKindForExecutable(token.value)
-      activeExecutable = token.value
-      expectingScript = isScriptInterpreter(token.value)
-      inCmdIf =
+      interpreterState = createInterpreterArgState(token.value)
+      cmdIfStage =
         shellKind === 'windows' && token.quote === 'none' && token.value.toLowerCase() === 'if'
-      expectingCmdExistPath = false
+          ? 'head'
+          : null
       previousArg = token.value
-      pushPathReplacement(
-        replacements,
-        token,
-        userConfigDir,
-        shellKind,
-        platform,
-        needsCallOp,
-        parentShell
-      )
+      pushPath(token, needsCallOp)
       continue
     }
     const prevLower = previousArg?.toLowerCase() ?? ''
+    if (cmdIfStage === 'exist-path') {
+      pushPath(token)
+      resetCommand(false)
+      continue
+    }
+    if (cmdIfStage === 'skip-one') {
+      resetCommand(false)
+      continue
+    }
     if (
       activeShell !== null &&
       previousArg !== null &&
@@ -182,42 +213,18 @@ function collectShellCommandReplacements(
       if (replacement) {
         replacements.push(replacement)
       }
-      expectingScript = false
-    } else if (
-      expectingCmdExistPath ||
-      (activeShell === 'powershell' && (prevLower === '-file' || prevLower === '-f'))
-    ) {
-      expectingCmdExistPath = false
-      pushPathReplacement(
-        replacements,
-        token,
-        userConfigDir,
-        shellKind,
-        platform,
-        false,
-        parentShell
-      )
-    } else if (inCmdIf) {
-      const lower = token.value.toLowerCase()
-      if (lower === 'exist') {
-        expectingCmdExistPath = true
-        inCmdIf = false
-      } else if (lower !== 'not') {
-        inCmdIf = false
+      interpreterState.expectingScript = false
+    } else if (activeShell === 'powershell' && (prevLower === '-file' || prevLower === '-f')) {
+      pushPath(token)
+    } else if (cmdIfStage === 'head' || cmdIfStage === 'cmp-op') {
+      const step = advanceCmdIfStage(cmdIfStage, token, command.slice(token.start, token.end))
+      if (step.resetCommand) {
+        resetCommand(false)
+        continue
       }
-    } else if (expectingScript && isInlineCodeFlag(activeExecutable, token.value)) {
-      expectingScript = false
-    } else if (expectingScript && !token.value.startsWith('-')) {
-      expectingScript = false
-      pushPathReplacement(
-        replacements,
-        token,
-        userConfigDir,
-        shellKind,
-        platform,
-        false,
-        parentShell
-      )
+      cmdIfStage = step.next
+    } else if (stepInterpreterArg(interpreterState, token.value) === 'consume-script') {
+      pushPath(token)
     }
     previousArg = token.value
   }
@@ -246,7 +253,7 @@ export function rewriteExecArgsRelativePaths(
 ): { value: unknown[]; changed: boolean } {
   const pathApi = platform === 'win32' ? path.win32 : path.posix
   const activeShell = commandExecutable ? detectShellKindForExecutable(commandExecutable) : null
-  let expectingScript = commandExecutable ? isScriptInterpreter(commandExecutable) : false
+  const interpreterState = createInterpreterArgState(commandExecutable)
   let changed = false
   let previous: string | null = null
   const next = args.map((item) => {
@@ -258,7 +265,7 @@ export function rewriteExecArgsRelativePaths(
     const prevLower = prev?.toLowerCase() ?? ''
     previous = item
     if (activeShell !== null && prev !== null && isShellCommandFlag(prev, activeShell)) {
-      expectingScript = false
+      interpreterState.expectingScript = false
       if (
         activeShell === 'windows' &&
         !/[\s&|;()<>^]/.test(item) &&
@@ -282,16 +289,12 @@ export function rewriteExecArgsRelativePaths(
       }
       return item
     }
-    if (expectingScript && isInlineCodeFlag(commandExecutable, item)) {
-      expectingScript = false
-      return item
-    }
-    if (expectingScript && !item.startsWith('-')) {
-      expectingScript = false
-      if (isRelativeHookCommandPath(item, platform)) {
-        changed = true
-        return pathApi.resolve(userConfigDir, item)
-      }
+    if (
+      stepInterpreterArg(interpreterState, item) === 'consume-script' &&
+      isRelativeHookCommandPath(item, platform)
+    ) {
+      changed = true
+      return pathApi.resolve(userConfigDir, item)
     }
     return item
   })

@@ -252,7 +252,7 @@ describe('syncAntigravityUserHooks', () => {
       },
       {
         type: 'command',
-        powershell: 'cmd.exe /c \'"C:\\Users\\Ada Lovelace\\.gemini\\config\\hook.cmd"\''
+        powershell: 'cmd.exe /c "`"C:\\Users\\Ada Lovelace\\.gemini\\config\\hook.cmd`""'
       },
       {
         type: 'command',
@@ -273,6 +273,149 @@ describe('syncAntigravityUserHooks', () => {
         command: 'cmd.exe',
         args: ['/c', 'C:\\Users\\Ada Lovelace\\.gemini\\config\\inner.cmd']
       }
+    ])
+  })
+
+  it('preserves parent-shell interpolation, cmd if commands, and interpreter script operands', () => {
+    const posixConfigWithSpaces = '/Users/ada hooks/.gemini/config'
+    const posixInput = {
+      'interp-bundle': {
+        Stop: [
+          { type: 'command', command: 'pwsh -Command "& ./hook.ps1 \'$HOOK_ARG\'"' },
+          { type: 'command', command: 'pwsh -Command "& ./hook.ps1 "$HOOK_ARG' },
+          { type: 'command', command: 'node --require fs ./hook.cjs ./data.txt' },
+          {
+            type: 'command',
+            command: 'node',
+            args: ['--require', 'fs', './hook.cjs', './data.txt']
+          },
+          { type: 'command', command: 'node -rpreload ./hook.cjs' },
+          { type: 'command', command: 'python3 -W ignore ./hook.py ./data.txt' },
+          { type: 'command', command: 'python3 -Xtracemalloc ./hook.py' },
+          { type: 'command', command: "python3 -Pc 'a/b'" },
+          { type: 'command', command: 'python3.11 ./hook.py ./data.txt' },
+          { type: 'command', command: "python3.11 -c 'a/b'" },
+          { type: 'command', command: 'python3.11', args: ['./hook.py', './data.txt'] },
+          { type: 'command', command: 'python3.11', args: ['-c', './hook.py'] },
+          { type: 'command', command: 'ruby -I lib ./hook.rb' },
+          { type: 'command', command: 'ruby -E UTF-8 ./hook.rb' },
+          { type: 'command', command: 'ruby -EUTF-8 ./hook.rb ./data.txt' },
+          { type: 'command', command: 'ruby', args: ['-EUTF-8', './hook.rb'] },
+          { type: 'command', command: 'ruby -Eeuc-jp ./hook.rb' },
+          { type: 'command', command: "ruby -e 'puts 1/2' ./data.txt" },
+          { type: 'command', command: 'perl -Mfeature ./hook.pl' },
+          { type: 'command', command: 'bash -o pipefail ./hook.sh ./data.txt' },
+          { type: 'command', command: 'bun run ./hook.ts ./data.txt' },
+          { type: 'command', command: 'bun', args: ['run', './hook.ts', './data.txt'] },
+          { type: 'command', command: 'bun run run ./data.txt' },
+          { type: 'command', command: 'deno run --allow-read ./hook.ts ./data.txt' },
+          {
+            type: 'command',
+            command: 'deno',
+            args: ['run', '--config', 'deno.json', './hook.ts', './data.txt']
+          }
+        ]
+      }
+    }
+    const posixOutput = JSON.parse(
+      rewriteAntigravityHooksJsonForHome(
+        Buffer.from(JSON.stringify(posixInput)),
+        posixConfigWithSpaces,
+        'darwin'
+      ).toString('utf8')
+    )['interp-bundle'].Stop
+    const pq = (rel: string) => `'${posixConfigWithSpaces}/${rel}'`
+    expect(posixOutput).toEqual([
+      { type: 'command', command: `pwsh -Command "& ${pq('hook.ps1')} '$HOOK_ARG'"` },
+      { type: 'command', command: 'pwsh -Command "& ./hook.ps1 "$HOOK_ARG' },
+      { type: 'command', command: `node --require fs ${pq('hook.cjs')} ./data.txt` },
+      {
+        type: 'command',
+        command: 'node',
+        args: ['--require', 'fs', `${posixConfigWithSpaces}/hook.cjs`, './data.txt']
+      },
+      { type: 'command', command: `node -rpreload ${pq('hook.cjs')}` },
+      { type: 'command', command: `python3 -W ignore ${pq('hook.py')} ./data.txt` },
+      { type: 'command', command: `python3 -Xtracemalloc ${pq('hook.py')}` },
+      { type: 'command', command: "python3 -Pc 'a/b'" },
+      { type: 'command', command: `python3.11 ${pq('hook.py')} ./data.txt` },
+      { type: 'command', command: "python3.11 -c 'a/b'" },
+      {
+        type: 'command',
+        command: 'python3.11',
+        args: [`${posixConfigWithSpaces}/hook.py`, './data.txt']
+      },
+      { type: 'command', command: 'python3.11', args: ['-c', './hook.py'] },
+      { type: 'command', command: `ruby -I lib ${pq('hook.rb')}` },
+      { type: 'command', command: `ruby -E UTF-8 ${pq('hook.rb')}` },
+      { type: 'command', command: `ruby -EUTF-8 ${pq('hook.rb')} ./data.txt` },
+      { type: 'command', command: 'ruby', args: ['-EUTF-8', `${posixConfigWithSpaces}/hook.rb`] },
+      { type: 'command', command: `ruby -Eeuc-jp ${pq('hook.rb')}` },
+      { type: 'command', command: "ruby -e 'puts 1/2' ./data.txt" },
+      { type: 'command', command: `perl -Mfeature ${pq('hook.pl')}` },
+      { type: 'command', command: `bash -o pipefail ${pq('hook.sh')} ./data.txt` },
+      { type: 'command', command: `bun run ${pq('hook.ts')} ./data.txt` },
+      {
+        type: 'command',
+        command: 'bun',
+        args: ['run', `${posixConfigWithSpaces}/hook.ts`, './data.txt']
+      },
+      { type: 'command', command: 'bun run run ./data.txt' },
+      { type: 'command', command: `deno run --allow-read ${pq('hook.ts')} ./data.txt` },
+      {
+        type: 'command',
+        command: 'deno',
+        args: ['run', '--config', 'deno.json', `${posixConfigWithSpaces}/hook.ts`, './data.txt']
+      }
+    ])
+
+    const winConfigDir = 'C:\\Users\\Ada Lovelace\\.gemini\\config'
+    const winInput = {
+      'win-interp-bundle': {
+        Stop: [
+          { type: 'command', powershell: 'pwsh -Command "& .\\hook.ps1 \'$env:HOOK_ARG\'"' },
+          { type: 'command', powershell: 'cmd.exe /c ".\\hook.cmd $env:HOOK_ARG"' },
+          { type: 'command', command: 'if exist .\\ready .\\hook.cmd' },
+          { type: 'command', command: 'if not exist .\\ready node .\\hook.mjs --cfg=.\\a.json' },
+          { type: 'command', command: 'if errorlevel 1 .\\hook.cmd' },
+          { type: 'command', command: 'if defined FLAG .\\hook.cmd' },
+          { type: 'command', command: 'if /i "%A%"=="1" .\\hook.cmd' },
+          { type: 'command', command: 'if "%A%" equ "1" .\\hook.cmd' },
+          { type: 'command', command: 'if "exist" == .\\foo .\\hook.cmd' },
+          { type: 'command', command: 'if "defined" == "1" .\\hook.cmd' },
+          { type: 'command', command: 'if "%A%"=="==" .\\hook.cmd' }
+        ]
+      }
+    }
+    const winOutput = JSON.parse(
+      rewriteAntigravityHooksJsonForHome(
+        Buffer.from(JSON.stringify(winInput)),
+        winConfigDir,
+        'win32'
+      ).toString('utf8')
+    )['win-interp-bundle'].Stop
+    const wp = (rel: string) => `${winConfigDir}\\${rel}`
+    expect(winOutput).toEqual([
+      {
+        type: 'command',
+        powershell: `pwsh -Command "& '${wp('hook.ps1')}' '$env:HOOK_ARG'"`
+      },
+      {
+        type: 'command',
+        powershell: `cmd.exe /c "\`"${wp('hook.cmd')}\`" $env:HOOK_ARG"`
+      },
+      { type: 'command', command: `if exist "${wp('ready')}" "${wp('hook.cmd')}"` },
+      {
+        type: 'command',
+        command: `if not exist "${wp('ready')}" node "${wp('hook.mjs')}" --cfg=.\\a.json`
+      },
+      { type: 'command', command: `if errorlevel 1 "${wp('hook.cmd')}"` },
+      { type: 'command', command: `if defined FLAG "${wp('hook.cmd')}"` },
+      { type: 'command', command: `if /i "%A%"=="1" "${wp('hook.cmd')}"` },
+      { type: 'command', command: `if "%A%" equ "1" "${wp('hook.cmd')}"` },
+      { type: 'command', command: `if "exist" == .\\foo "${wp('hook.cmd')}"` },
+      { type: 'command', command: `if "defined" == "1" "${wp('hook.cmd')}"` },
+      { type: 'command', command: `if "%A%"=="==" "${wp('hook.cmd')}"` }
     ])
   })
 

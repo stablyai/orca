@@ -14,9 +14,8 @@ const WINDOWS_DRIVE_PREFIX = /^[A-Za-z]:/
 const POSIX_SHELL_C_FLAG = /^-[A-Za-z]*c$/
 const POSIX_CONTROL_KEYWORDS = new Set('then else elif do exec time ! if while until'.split(' '))
 const WINDOWS_CONTROL_KEYWORDS = new Set(['call', 'else', 'do'])
-const SCRIPT_INTERPRETERS = new Set(
-  'node python python3 sh bash zsh dash ash ksh mksh ruby perl bun deno'.split(' ')
-)
+const CMD_IF_CMP_OPS = new Set(['==', 'equ', 'neq', 'lss', 'leq', 'gtr', 'geq'])
+const CMD_IF_SKIP_ONE = new Set(['errorlevel', 'defined', 'cmdextversion'])
 const SHELL_EXECUTABLE_KINDS: Record<string, HookShellKind> = {
   sh: 'posix',
   bash: 'posix',
@@ -28,6 +27,62 @@ const SHELL_EXECUTABLE_KINDS: Record<string, HookShellKind> = {
   cmd: 'windows',
   powershell: 'powershell',
   pwsh: 'powershell'
+}
+
+export type CmdIfStage = 'head' | 'exist-path' | 'skip-one' | 'cmp-op' | null
+
+function findUnquotedDoubleEquals(raw: string): 'none' | 'trailing' | 'inline' {
+  let inDouble = false
+  for (let i = 0; i < raw.length; i += 1) {
+    const ch = raw[i]!
+    if (ch === '"') {
+      if (inDouble && raw[i + 1] === '"') {
+        i += 1
+      } else {
+        inDouble = !inDouble
+      }
+      continue
+    }
+    if (!inDouble && ch === '=' && raw[i + 1] === '=') {
+      return i + 2 === raw.length ? 'trailing' : 'inline'
+    }
+  }
+  return 'none'
+}
+
+export function advanceCmdIfStage(
+  stage: 'head' | 'cmp-op',
+  token: ShellToken,
+  rawToken: string
+): { next: CmdIfStage; resetCommand: boolean } {
+  const lower = token.value.toLowerCase()
+  if (stage === 'head') {
+    if (token.quote === 'none') {
+      if (lower === 'exist') {
+        return { next: 'exist-path', resetCommand: false }
+      }
+      if (CMD_IF_SKIP_ONE.has(lower)) {
+        return { next: 'skip-one', resetCommand: false }
+      }
+      if (lower === '/i' || lower === 'not') {
+        return { next: 'head', resetCommand: false }
+      }
+      const eq = findUnquotedDoubleEquals(rawToken)
+      if (eq !== 'none') {
+        return eq === 'trailing'
+          ? { next: 'skip-one', resetCommand: false }
+          : { next: null, resetCommand: true }
+      }
+    }
+    return { next: 'cmp-op', resetCommand: false }
+  }
+  if (token.quote === 'none' && CMD_IF_CMP_OPS.has(lower)) {
+    return { next: 'skip-one', resetCommand: false }
+  }
+  if (token.quote === 'none' && rawToken.startsWith('==')) {
+    return { next: null, resetCommand: true }
+  }
+  return { next: null, resetCommand: false }
 }
 
 export function hasShellExpansion(
@@ -50,7 +105,7 @@ export function hasShellExpansion(
   )
 }
 
-function executableStem(executable: string): string {
+export function executableStem(executable: string): string {
   const base = executable.split(/[\\/]/).findLast(Boolean)?.toLowerCase() ?? ''
   return base.endsWith('.exe') ? base.slice(0, -4) : base
 }
@@ -70,31 +125,97 @@ export function detectShellKindForExecutable(executable: string): HookShellKind 
   return SHELL_EXECUTABLE_KINDS[executableStem(executable)] ?? null
 }
 
-export function isScriptInterpreter(executable: string): boolean {
-  return SCRIPT_INTERPRETERS.has(executableStem(executable))
+const PS_DOUBLE_ESCAPES: Record<string, string> = {
+  '"': '"',
+  '`': '`',
+  $: '$',
+  n: '\n',
+  r: '\r',
+  t: '\t'
 }
 
-const INLINE_CODE_FLAG_PATTERNS: Record<string, RegExp> = {
-  python: /^-[A-Za-z]*[cm]/,
-  python3: /^-[A-Za-z]*[cm]/,
-  node: /^(?:--(?:eval|print)(?:=|$)|-[A-Za-z]*[ep])/,
-  bun: /^(?:--(?:eval|print)(?:=|$)|-[A-Za-z]*[ep])/,
-  ruby: /^-[A-Za-z]*[eE]/,
-  perl: /^-[A-Za-z]*[eE]/,
-  deno: /^eval$/,
-  sh: /^-[A-Za-z]*s$/,
-  bash: /^-[A-Za-z]*s$/,
-  zsh: /^-[A-Za-z]*s$/,
-  dash: /^-[A-Za-z]*s$/,
-  ash: /^-[A-Za-z]*s$/,
-  ksh: /^-[A-Za-z]*s$/,
-  mksh: /^-[A-Za-z]*s$/
+export function decodePowerShellDoubleQuoted(rawInner: string): {
+  value: string
+  charStarts: number[]
+  charEnds: number[]
+} {
+  let value = ''
+  const charStarts: number[] = []
+  const charEnds: number[] = []
+  let index = 0
+  while (index < rawInner.length) {
+    const ch = rawInner[index]!
+    const next = rawInner[index + 1]
+    if (ch === '"' && next === '"') {
+      value += '"'
+      charStarts.push(index)
+      charEnds.push(index + 2)
+      index += 2
+      continue
+    }
+    if (ch === '`' && next !== undefined && Object.hasOwn(PS_DOUBLE_ESCAPES, next)) {
+      value += PS_DOUBLE_ESCAPES[next]!
+      charStarts.push(index)
+      charEnds.push(index + 2)
+      index += 2
+      continue
+    }
+    value += ch
+    charStarts.push(index)
+    charEnds.push(index + 1)
+    index += 1
+  }
+  return { value, charStarts, charEnds }
 }
 
-export function isInlineCodeFlag(executable: string | undefined, token: string): boolean {
-  return executable
-    ? (INLINE_CODE_FLAG_PATTERNS[executableStem(executable)]?.test(token) ?? false)
-    : false
+export function hasActiveParentInterpolation(
+  rawToken: string,
+  parentShell: 'posix' | 'powershell'
+): boolean {
+  let inSingle = false
+  let inDouble = false
+  for (let i = 0; i < rawToken.length; i += 1) {
+    const ch = rawToken[i]!
+    const next = rawToken[i + 1]
+    if (inSingle) {
+      if (ch === "'") {
+        if (parentShell === 'powershell' && next === "'") {
+          i += 1
+        } else {
+          inSingle = false
+        }
+      }
+      continue
+    }
+    if (parentShell === 'posix' && ch === '\\' && next !== undefined) {
+      i += 1
+      continue
+    }
+    if (parentShell === 'powershell' && ch === '`' && next !== undefined) {
+      i += 1
+      continue
+    }
+    if (inDouble && ch === '"') {
+      if (parentShell === 'powershell' && next === '"') {
+        i += 1
+      } else {
+        inDouble = false
+      }
+      continue
+    }
+    if (!inDouble && ch === "'") {
+      inSingle = true
+      continue
+    }
+    if (!inDouble && ch === '"') {
+      inDouble = true
+      continue
+    }
+    if (ch === '$' || (parentShell === 'posix' && ch === '`')) {
+      return true
+    }
+  }
+  return false
 }
 
 export function isShellCommandFlag(flag: string, targetShell: HookShellKind): boolean {

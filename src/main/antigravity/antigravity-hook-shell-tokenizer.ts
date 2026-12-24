@@ -174,9 +174,10 @@ function readQuotedSegment(
       delim === '"' &&
       shellKind === 'powershell' &&
       inner === '`' &&
-      command[index + 1] === '"'
+      index + 1 < command.length &&
+      (command[index + 1] === '"' || command[index + 1] === '`')
     ) {
-      text += '"'
+      text += command[index + 1]!
       index += 2
       continue
     }
