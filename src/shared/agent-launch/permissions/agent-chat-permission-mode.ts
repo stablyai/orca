@@ -9,22 +9,20 @@ import {
 import { isTuiAgent } from '../catalog/tui-agent-config'
 import type { TuiAgent } from '../catalog/tui-agent'
 
-/** A chat's own permission choice. Saved in chat records and settings: never rename a value. */
-export type AgentChatPermissionChoice = 'own' | AgentChatPermissionMode
+import {
+  isAgentChatPermissionMode,
+  type AgentChatPermissionChoice,
+  type AgentChatPermissionMode
+} from './agent-chat-permission-values'
 
-export type AgentChatPermissionMode = 'ask' | 'accept-edits' | 'auto' | 'full-access'
-
-export function isAgentChatPermissionChoice(value: unknown): value is AgentChatPermissionChoice {
-  return value === 'own' || isAgentChatPermissionMode(value)
-}
-
-/** Picker order: least to most access. */
-export const AGENT_CHAT_PERMISSION_MODES = [
-  'ask',
-  'accept-edits',
-  'auto',
-  'full-access'
-] as const satisfies readonly AgentChatPermissionMode[]
+export {
+  AGENT_CHAT_PERMISSION_MODES,
+  accessRank,
+  isAgentChatPermissionChoice,
+  isAgentChatPermissionMode,
+  type AgentChatPermissionChoice,
+  type AgentChatPermissionMode
+} from './agent-chat-permission-values'
 
 /** Desktop/mobile resolve these lucide names through their own icon packages. */
 export const AGENT_CHAT_PERMISSION_MODE_ICON_NAMES = {
@@ -39,11 +37,12 @@ export type AgentChatPermissionModeIconName =
 
 export { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from './agent-chat-permission-mode-option-id'
 
-export function isAgentChatPermissionMode(value: unknown): value is AgentChatPermissionMode {
-  return AGENT_CHAT_PERMISSION_MODES.some((mode) => mode === value)
-}
-
-import { agentChatPermissionModes, savedChatPermissionMode } from './agent-chat-permission-support'
+import {
+  agentChatPermissionModes,
+  savableChatPermissionModes,
+  savedChatPermissionMode,
+  type AgentChatPermissionModeSupport
+} from './agent-chat-permission-support'
 
 export function newChatPermissionMode(
   agent: string,
@@ -66,16 +65,58 @@ export function publishedLegacyChatPermissionMode(
   return isAgentChatPermissionMode(choice) ? choice : 'ask'
 }
 
+export type ResolvedNewChatPermission = {
+  choice: AgentChatPermissionChoice
+  /** The configured mode when this agent doesn't offer it and falls back to `ask`. */
+  fellBackFrom: AgentChatPermissionMode | null
+}
+
+/** Resolves the agent's new-chat permission from host settings, keeping any mode it fell back from. */
+export function resolveNewChatPermissionForSettings(
+  agent: string,
+  settings: NewChatPermissionSettings | null | undefined
+): ResolvedNewChatPermission | null {
+  return resolveConfiguredPermission(agent, settings, agentChatPermissionModes(agent))
+}
+
+function resolveConfiguredPermission(
+  agent: string,
+  settings: NewChatPermissionSettings | null | undefined,
+  support: AgentChatPermissionModeSupport | null
+): ResolvedNewChatPermission | null {
+  if (!support) {
+    return null
+  }
+  const configured =
+    isTuiAgent(agent) && hasTypedAgentPermission(settings)
+      ? resolveAgentPermission(agent, settings).choice
+      : settings?.nativeChatPermissionMode
+  const choice = savedChatPermissionMode(support, configured)
+  const fellBackFrom =
+    isAgentChatPermissionMode(configured) && choice !== configured ? configured : null
+  return { choice, fellBackFrom }
+}
+
 /** New chats use the same permission as the agent's terminals. */
 export function newChatPermissionModeForSettings(
   agent: string,
   settings: NewChatPermissionSettings | null | undefined
 ): AgentChatPermissionChoice | null {
-  const support = agentChatPermissionModes(agent)
-  if (support && isTuiAgent(agent) && hasTypedAgentPermission(settings)) {
-    return savedChatPermissionMode(support, resolveAgentPermission(agent, settings).choice)
+  return resolveNewChatPermissionForSettings(agent, settings)?.choice ?? null
+}
+
+/** The mode to record for a chat: `picked`, else the Settings default. It keeps a Full access that a
+ *  team blocks for now, which then runs as Ask. */
+export function configuredChatPermissionMode(
+  agent: string,
+  picked: unknown,
+  settings: NewChatPermissionSettings | null | undefined
+): AgentChatPermissionChoice | null {
+  const support = savableChatPermissionModes(agent)
+  if (picked) {
+    return support ? savedChatPermissionMode(support, picked) : null
   }
-  return newChatPermissionMode(agent, settings?.nativeChatPermissionMode)
+  return resolveConfiguredPermission(agent, settings, support)?.choice ?? null
 }
 
 /** Pre-mode chats inherit argument bypass as Full access; agents without bypass use the new-chat setting. */

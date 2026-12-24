@@ -4,6 +4,7 @@ import { exposeQuestionTimestamps } from '../utc-timestamp'
 import type { OrchestrationDb } from '../orchestration-db'
 import { generateId } from '../generated-id'
 import { handHelperMailToRun } from '../messages/helper-mailbox-hand-back'
+import { everyColumnOf } from '../row-column-lists'
 
 export function createQuestion(
   this: OrchestrationDb,
@@ -69,10 +70,26 @@ export function getQuestion(this: OrchestrationDb, messageId: string): QuestionR
   return question ? exposeQuestionTimestamps(question) : undefined
 }
 
+const QUESTION_THREAD_COLUMNS = everyColumnOf<QuestionRow>()([
+  'message_id',
+  'run_id',
+  'dispatch_id',
+  'asker_handle',
+  'status',
+  'answer_message_id',
+  'answer_body',
+  'answered_by_generation',
+  'created_at',
+  'answered_at',
+  'closed_at',
+  'told'
+])
+
 export function getQuestionRaw(this: OrchestrationDb, messageId: string): QuestionRow | undefined {
-  return this.db.prepare('SELECT * FROM question_threads WHERE message_id = ?').get(messageId) as
-    | QuestionRow
-    | undefined
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: QUESTION_THREAD_COLUMNS names every column of QuestionRow.
+  return this.db
+    .prepare(`SELECT ${QUESTION_THREAD_COLUMNS} FROM question_threads WHERE message_id = ?`)
+    .get(messageId) as QuestionRow | undefined
 }
 
 export function answerQuestion(
@@ -146,6 +163,7 @@ export function answerQuestion(
       answerSenderSnapshot: params.captureSender?.(),
       body: params.body,
       threadId: question.message_id,
+      replyTo: question.message_id,
       runId: params.runId
     })
     // The answer is the worker's mail; a federated worker's copy lives on its execution host.
@@ -186,6 +204,17 @@ export function awaitsAnswerToLatestQuestion(this: OrchestrationDb, dispatchId: 
                WHERE m.to_handle = 'dispatch:' || q.dispatch_id AND m.sequence > asked.sequence
             )
        ) OR EXISTS (
+         -- Bot questions settle through bot request outcomes, outside question_threads. CROSS JOIN keeps
+         -- the small open set as the outer loop so the Dispatch's sent history is never scanned.
+         SELECT 1 FROM open_bot_requests o
+           CROSS JOIN message_dispatch_provenance p ON p.message_id = o.message_id
+           CROSS JOIN messages asked ON asked.id = p.message_id
+          WHERE p.dispatch_id = ? AND asked.type = 'question'
+            AND NOT EXISTS (
+              SELECT 1 FROM messages m
+               WHERE m.to_handle = 'dispatch:' || p.dispatch_id AND m.sequence > asked.sequence
+            )
+       ) OR EXISTS (
          -- A paired worker's question lives at its Run home, so only its timestamp orders it here.
          SELECT 1 FROM remote_questions q
           WHERE q.dispatch_id = ? AND q.status = 'pending'
@@ -195,17 +224,27 @@ export function awaitsAnswerToLatestQuestion(this: OrchestrationDb, dispatchId: 
             )
        ) AS pending`
     )
-    .get(dispatchId, dispatchId)
+    .get(dispatchId, dispatchId, dispatchId)
   return row?.pending === 1
+}
+
+export function listPendingQuestionIdsForDispatch(
+  this: OrchestrationDb,
+  dispatchId: string
+): string[] {
+  return this.db
+    .prepare(
+      "SELECT message_id FROM question_threads WHERE dispatch_id = ? AND status = 'pending' ORDER BY rowid"
+    )
+    .all(dispatchId)
+    .flatMap((row) => (typeof row.message_id === 'string' ? [row.message_id] : []))
 }
 
 export function closeQuestionsForDispatch(this: OrchestrationDb, dispatchId: string): string[] {
   // Every settlement passes here, so transfer helper mail to the Run here too.
   handHelperMailToRun(this, dispatchId)
-  const rows = this.db
-    .prepare("SELECT message_id FROM question_threads WHERE dispatch_id = ? AND status = 'pending'")
-    .all(dispatchId) as { message_id: string }[]
-  if (rows.length === 0) {
+  const questionIds = this.listPendingQuestionIdsForDispatch(dispatchId)
+  if (questionIds.length === 0) {
     return []
   }
   this.db
@@ -213,13 +252,14 @@ export function closeQuestionsForDispatch(this: OrchestrationDb, dispatchId: str
       "UPDATE question_threads SET status = 'closed', closed_at = datetime('now'), awaiting = NULL WHERE dispatch_id = ? AND status = 'pending'"
     )
     .run(dispatchId)
-  return rows.map((row) => row.message_id)
+  return questionIds
 }
 
 export type QuestionThreadsMethods = {
   createQuestion: typeof createQuestion
   getQuestion: typeof getQuestion
   getQuestionRaw: typeof getQuestionRaw
+  listPendingQuestionIdsForDispatch: typeof listPendingQuestionIdsForDispatch
   answerQuestion: typeof answerQuestion
   awaitsAnswerToLatestQuestion: typeof awaitsAnswerToLatestQuestion
   closeQuestionsForDispatch: typeof closeQuestionsForDispatch
@@ -230,6 +270,7 @@ export function attachQuestionThreads(ctor: { prototype: object }): void {
     createQuestion,
     getQuestion,
     getQuestionRaw,
+    listPendingQuestionIdsForDispatch,
     answerQuestion,
     awaitsAnswerToLatestQuestion,
     closeQuestionsForDispatch

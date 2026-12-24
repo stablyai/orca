@@ -9,6 +9,8 @@ type SubscriptionEntry = {
   cleanup: SubscriptionCleanup
   version: number
   request?: RequestAddress
+  beforeSoftRelease?: () => Promise<void> | undefined
+  preparingSoftRelease?: boolean
 }
 
 export type SubscriptionRegistration = {
@@ -68,29 +70,32 @@ export class RuntimeSubscriptionRegistry {
     subscriptionId: string,
     cleanup: SubscriptionCleanup,
     connectionId?: string,
-    requestId?: string
+    requestId?: string,
+    beforeSoftRelease?: () => Promise<void> | undefined
   ): SubscriptionRegistration {
     this.register(subscriptionId, cleanup, connectionId, requestId)
     const version = this.registrationVersion
+    this.cleanups.get(subscriptionId)!.beforeSoftRelease = beforeSoftRelease
     return { releaseIfCurrent: () => this.cleanupOwned(subscriptionId, version) }
   }
 
   /** Releases the registration a request created; an unknown, ended or replaced request is a no-op. */
-  releaseByRequest(connectionId: string | undefined, requestId: string): void {
+  releaseByRequest(connectionId: string | undefined, requestId: string, drain = false): void {
     // Without connection identity, bare request ids collide across sockets.
     if (!connectionId) {
       return
     }
     const target = this.subscriptionsByRequest.get(requestKey({ connectionId, requestId }))
     if (target) {
-      this.cleanupOwned(target.subscriptionId, target.version)
+      this.cleanupOwned(target.subscriptionId, target.version, drain)
     }
   }
 
   cleanupIfOwnedByConnection(
     subscriptionId: string,
     connectionId?: string,
-    throughVersion?: number
+    throughVersion?: number,
+    drain = false
   ): boolean {
     const entry = this.cleanups.get(subscriptionId)
     if (!entry) {
@@ -102,7 +107,7 @@ export class RuntimeSubscriptionRegistry {
     if (connectionId && this.connectionBySubscription.get(subscriptionId) !== connectionId) {
       return false
     }
-    this.cleanup(subscriptionId)
+    this.cleanupOwned(subscriptionId, entry.version, drain)
     return true
   }
 
@@ -199,9 +204,25 @@ export class RuntimeSubscriptionRegistry {
     }
   }
 
-  private cleanupOwned(subscriptionId: string, expectedVersion: number): void {
-    if (this.cleanups.get(subscriptionId)?.version !== expectedVersion) {
+  private cleanupOwned(subscriptionId: string, expectedVersion: number, drain = false): void {
+    const entry = this.cleanups.get(subscriptionId)
+    if (entry?.version !== expectedVersion) {
       return
+    }
+    if (drain) {
+      if (entry.preparingSoftRelease) {
+        return
+      }
+      const pending = entry.beforeSoftRelease?.()
+      if (pending) {
+        entry.preparingSoftRelease = true
+        const release = () => {
+          entry.preparingSoftRelease = false
+          this.cleanupOwned(subscriptionId, expectedVersion)
+        }
+        void pending.then(release, release)
+        return
+      }
     }
     this.cleanup(subscriptionId)
   }

@@ -1,8 +1,10 @@
 import { Fragment } from 'react'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { isMac } from '@/app-shell/chrome/app-window-chrome'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { copyClipboardText } from '@/lib/clipboard/copy-clipboard-text'
 import {
   buildSearchUrl,
   DEFAULT_SEARCH_ENGINE,
@@ -10,6 +12,8 @@ import {
   SEARCH_ENGINE_LABELS,
   type SearchEngine
 } from '../../../../../../shared/browser/navigation/browser-url'
+import { sliceAtCodeUnitLimit } from '../../../../../../shared/text/surrogate-safe-text-slice'
+import { copyFailedGrabToastMessage } from '../../annotate/grab/grab-toast-messages'
 import type { BrowserPageContextMenuState } from '../../describe-page/browser-page-types'
 import { BrowserPageExtensionMenuItems } from '../extensions/browser-page-extension-menu-items'
 
@@ -39,6 +43,8 @@ export type BrowserPageContextMenuActions = {
   openInNewTab: (url: string, activate: boolean) => void
   /** The address the OS browser should open, or null to leave the item out. */
   externalUrl: (url: string) => string | null
+  /** Opens what externalUrl returned; the OS browser as is when left out. */
+  openExternal?: (url: string) => void
   /** Left out where the page's downloads, pixels or DevTools are not on this machine. */
   saveImage?: (url: string) => void
   copyImage?: () => void
@@ -51,7 +57,7 @@ export type BrowserPageContextMenuActions = {
 function searchLabelText(selection: string): string {
   const collapsed = selection.replace(/\s+/g, ' ').trim()
   return collapsed.length > SEARCH_LABEL_MAX_CHARS
-    ? `${collapsed.slice(0, SEARCH_LABEL_MAX_CHARS - 1)}…`
+    ? `${sliceAtCodeUnitLimit(collapsed, SEARCH_LABEL_MAX_CHARS - 1)}…`
     : collapsed
 }
 
@@ -86,6 +92,11 @@ function buildMenuSections(
       onClose()
     }
   })
+  const copyItem = (label: string, text: string): MenuItem =>
+    item(
+      label,
+      () => void copyClipboardText({ text, failureMessage: copyFailedGrabToastMessage() })
+    )
   // Why close first: closing hands focus back to the guest, which edit commands act on.
   const editItem = (
     label: string,
@@ -101,7 +112,8 @@ function buildMenuSections(
   })
   const externalItem = (label: string, url: string): MenuItem[] => {
     const targetUrl = actions.externalUrl(url)
-    return targetUrl ? [item(label, () => void window.api.shell.openUrl(targetUrl))] : []
+    const open = actions.openExternal ?? ((target: string) => void window.api.shell.openUrl(target))
+    return targetUrl ? [item(label, () => open(targetUrl))] : []
   }
   const { replaceMisspelling, addWordToDictionary, saveImage, copyImage, inspect } = actions
 
@@ -168,9 +180,9 @@ function buildMenuSections(
         t('auto.components.browser.pane.BrowserPane.8ce4f6b12e', 'Open Link In Default Browser'),
         linkUrl
       ),
-      item(
+      copyItem(
         t('auto.components.browser.pane.BrowserPane.efb0e8f7f3', 'Copy Link Address'),
-        () => void window.api.ui.writeClipboardText(linkUrl)
+        linkUrl
       )
     ])
   }
@@ -205,9 +217,9 @@ function buildMenuSections(
             )
           ]
         : []),
-      item(
+      copyItem(
         t('auto.components.browser.pane.BrowserPane.copyImageAddress', 'Copy Image Address'),
-        () => void window.api.ui.writeClipboardText(image.url)
+        image.url
       )
     ])
   }
@@ -218,9 +230,9 @@ function buildMenuSections(
         ? []
         : [
             // Why: copy the native selection directly, bypassing pages that suppress copy via oncopy handlers.
-            item(
+            copyItem(
               t('auto.components.browser.pane.BrowserPane.2a4c4b8e1f', 'Copy'),
-              () => void window.api.ui.writeClipboardText(selectionText)
+              selectionText
             )
           ]),
       item(
@@ -261,10 +273,7 @@ function buildMenuSections(
         t('auto.components.browser.pane.BrowserPane.f7ab83f7ed', 'Open Page In Default Browser'),
         pageUrl
       ),
-      item(
-        t('auto.components.browser.pane.BrowserPane.1b179ab561', 'Copy Page URL'),
-        () => void window.api.ui.writeClipboardText(pageUrl)
-      )
+      copyItem(t('auto.components.browser.pane.BrowserPane.1b179ab561', 'Copy Page URL'), pageUrl)
     ])
   }
   if (inspect) {
@@ -278,7 +287,7 @@ export function BrowserPageContextMenuItems(
   props: BrowserPageContextMenuItemsProps
 ): React.JSX.Element {
   const t = useTranslate()
-  const searchEngine = useAppStore((s) => s.browserDefaultSearchEngine) ?? DEFAULT_SEARCH_ENGINE
+  const searchEngine = useAppStoreKey('browserDefaultSearchEngine') ?? DEFAULT_SEARCH_ENGINE
   const sections = buildMenuSections({ ...props, searchEngine }, t)
   const { extensionMenu } = props.menu
   return (

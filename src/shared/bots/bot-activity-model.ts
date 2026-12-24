@@ -13,7 +13,6 @@ import type { Bot } from '../bot-types'
 import type { OrchestrationSessionWorker } from '../orchestration-session-workers'
 import type { ExternalConversationLink } from '../connectors/external-conversation-link'
 import { externalConversationTitle } from '../external-conversation-title'
-import { structuredAgentSessionStatusPaneKey } from '../agent-session/view/structured-agent-session-tab'
 import { botAutomationRows, type BotAutomationRow } from './bot-automation-rows'
 import {
   botWorkerTool,
@@ -25,6 +24,7 @@ import {
 import { handedAgentRows, type BotHandedAgentObservation } from './bot-activity-handed-agents'
 import type { BotUpNext } from './bot-look-around'
 import { pendingWaits, waitDueAt } from '../automation-once'
+import { automationOriginsByPaneKey } from './bot-activity-automation-origins'
 
 /** Completed work kept on screen; older rows live in the Automations page and Session History. */
 export const BOT_ACTIVITY_COMPLETED_LIMIT = 20
@@ -134,6 +134,8 @@ export type BotActivityInput = {
   /** Automations that run in the bot's home. */
   automations: readonly Automation[]
   runs: readonly AutomationRun[]
+  /** Run chats no saved run names: each one's name, by session id. */
+  automationChats?: ReadonlyMap<string, string>
   /** A chat's status row, live or retained, read whether or not it has a tab. */
   sessionStatus: (sessionId: string) => BotActivityStatus | null
 }
@@ -219,25 +221,10 @@ function isLive(dot: AgentDotState): boolean {
 export function buildBotActivity(input: BotActivityInput): BotActivity {
   const automationById = new Map(input.automations.map((automation) => [automation.id, automation]))
   // Where work starts: the bot's sessions, its threads, and each automation run's own agent.
-  const originByPaneKey = new Map<string, BotActivityOrigin>()
-  const automationBySessionId = new Map<string, Automation>()
-  for (const run of input.runs) {
-    const automation = automationById.get(run.automationId)
-    if (!automation) {
-      continue
-    }
-    if (run.chatSessionId) {
-      automationBySessionId.set(run.chatSessionId, automation)
-      // A run's chat has no tab, so its workers find it by its status row's key.
-      originByPaneKey.set(structuredAgentSessionStatusPaneKey(run.chatSessionId), {
-        kind: 'automation',
-        name: automation.name
-      })
-    }
-    if (run.terminalPaneKey) {
-      originByPaneKey.set(run.terminalPaneKey, { kind: 'automation', name: automation.name })
-    }
-  }
+  const { originByPaneKey, automationBySessionId } = automationOriginsByPaneKey(
+    input,
+    automationById
+  )
   // An outside thread's link names its agent by pane key, whether a chat or a terminal.
   for (const link of input.links) {
     originByPaneKey.set(link.paneKey, { kind: 'thread', source: link.source })

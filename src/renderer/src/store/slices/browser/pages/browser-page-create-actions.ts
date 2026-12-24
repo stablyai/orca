@@ -1,3 +1,8 @@
+import { omitRecordKeys } from '../../worktrees/teardown/record-key-omission'
+import {
+  queueKagiPrivateInitialNavigation,
+  discardKagiPrivateInitialNavigation
+} from '@/lib/kagi-private-initial-navigation'
 import { copyBrowserPageHandles } from '@/store/slices/browser/hosts/browser-initialization-presentation-ownership'
 import type {
   BrowserSlice,
@@ -6,6 +11,7 @@ import type {
   RemoteBrowserPageHandle
 } from '../browser-slice-contract'
 import {
+  assertBrowserPageIdUnused,
   buildBrowserPage,
   findPage,
   findWorkspace,
@@ -16,8 +22,8 @@ import { ORCA_BROWSER_BLANK_URL } from '../../../../../../shared/browser/browser
 import { closeRemoteBrowserPageInOwningEnvironment } from '../hosts/browser-remote-close'
 import { releaseDocPreviewGrant } from '@/lib/browser/documents/doc-preview-grants'
 import { admitBrowserPageMount } from '@/components/browser-pane/host-guest/retention/browser-page-mount-admission'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/workspace-layout/layout-owner-switch'
 import { sendBrowserLayoutCommand } from '../tabs/browser-layout-owner-commands'
+import { forgetBrowserAgentPage } from '@/components/browser-pane/agent-cursor/browser-agent-activity-state'
 
 export function createBrowserPageCreateActions(
   set: BrowserSliceSet,
@@ -29,15 +35,21 @@ export function createBrowserPageCreateActions(
       if (!workspace) {
         return null
       }
+
+      assertBrowserPageIdUnused(get(), options?.browserPageId)
+
       const page = buildBrowserPage(
         workspaceId,
         workspace.worktreeId,
         url,
         options?.title,
         options?.browserRuntimeEnvironmentId,
-        undefined,
+        options?.browserPageId,
         options?.docLocation
       )
+      if (!options?.browserRuntimeEnvironmentId && !options?.docLocation) {
+        queueKagiPrivateInitialNavigation(page.id, url)
+      }
       if (!options?.browserRuntimeEnvironmentId && !options?.docLocation) {
         admitBrowserPageMount(page.id)
       }
@@ -104,9 +116,8 @@ export function createBrowserPageCreateActions(
           }
         }
       }
-      // Switch point: main adds the page to the tab first; the window shows it once main did.
+      // Main adds the page to the tab first; the window shows it once main did.
       if (
-        ORCA_LAYOUT_OWNER_IS_MAIN &&
         sendBrowserLayoutCommand(
           get,
           workspace.worktreeId,
@@ -121,6 +132,8 @@ export function createBrowserPageCreateActions(
     },
 
     closeBrowserPage: (pageId) => {
+      discardKagiPrivateInitialNavigation(pageId)
+      forgetBrowserAgentPage(pageId)
       const closeHere = (): void => {
         let closedWorkspaceIdForLabel: string | null = null
         let docPageIdToRelease: string | null = null
@@ -201,6 +214,7 @@ export function createBrowserPageCreateActions(
             ),
             remoteBrowserPageHandlesByPageId: nextRemoteBrowserPageHandlesByPageId,
             browserCertificateFailuresByPageId: nextBrowserCertificateFailuresByPageId,
+            browserAudiblePageIds: omitRecordKeys(s.browserAudiblePageIds, [pageId]),
             browserAnnotationsByPageId: nextBrowserAnnotationsByPageId,
             browserAnnotationMarkerIdsByPageId: nextBrowserAnnotationMarkerIdsByPageId
           }
@@ -230,11 +244,9 @@ export function createBrowserPageCreateActions(
           get().setTabLabel(item.id, workspace.title)
         }
       }
-      const page = ORCA_LAYOUT_OWNER_IS_MAIN
-        ? findPage(get().browserPagesByWorkspace, pageId)
-        : null
+      const page = findPage(get().browserPagesByWorkspace, pageId)
       const owner = page ? findWorkspace(get().browserTabsByWorktree, page.workspaceId) : null
-      // Switch point: main drops the page from its tab first; the window closes it once main did.
+      // Main drops the page from its tab first; the window closes it once main did.
       if (
         page &&
         owner &&

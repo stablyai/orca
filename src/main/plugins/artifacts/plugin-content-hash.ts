@@ -3,6 +3,7 @@ import { createReadStream } from 'node:fs'
 import { lstat, readdir } from 'node:fs/promises'
 import { join, relative } from 'node:path'
 import { pluginPathSegmentError } from '../../../shared/plugins/installation/plugin-path-safety'
+import { isNestedWorktree } from './plugin-nested-worktree'
 
 // Immutable installs use sorted path/content hashes and reject symlinks to stay self-contained.
 
@@ -29,20 +30,26 @@ async function collectFiles(
   dir: string,
   files: PluginFile[],
   counters: { entries: number; bytes: number },
-  skipped: ReadonlySet<string>
+  dev: { manifestPaths: ReadonlySet<string> } | null
 ): Promise<string | null> {
   const entries = await readdir(dir, { withFileTypes: true })
   // localeCompare varies by locale/ICU; content identities must match across hosts.
   entries.sort((left, right) => (left.name < right.name ? -1 : left.name > right.name ? 1 : 0))
   for (const entry of entries) {
-    if ((dir === root && entry.name === '.git') || skipped.has(entry.name)) {
+    if (
+      (dir === root && entry.name === '.git') ||
+      (dev && DEV_FOLDER_SKIPPED_DIRECTORIES.has(entry.name))
+    ) {
+      continue
+    }
+    const full = join(dir, entry.name)
+    if (dev && entry.isDirectory() && (await isNestedWorktree({ root, dir: full, ...dev }))) {
       continue
     }
     const segmentError = pluginPathSegmentError(entry.name)
     if (segmentError) {
       return `unsafe plugin path segment "${entry.name}": ${segmentError}`
     }
-    const full = join(dir, entry.name)
     const stat = await lstat(full)
     counters.entries += 1
     if (counters.entries > MAX_PLUGIN_FILES) {
@@ -52,7 +59,7 @@ async function collectFiles(
       return `symlink not allowed in plugin content: ${relative(root, full)}`
     }
     if (stat.isDirectory()) {
-      const error = await collectFiles(root, full, files, counters, skipped)
+      const error = await collectFiles(root, full, files, counters, dev)
       if (error) {
         return error
       }
@@ -91,16 +98,26 @@ async function hashFileBounded(
 }
 
 /** `fileDigests` (optional) receives each file's own sha256, keyed by its `/`-separated path, from
- *  the same read that hashes the tree, so a later serve can prove it sends exactly those bytes. */
+ *  the same read that hashes the tree, so a later serve can prove it sends exactly those bytes.
+ *  `only` (optional) hashes just the files whose lowercased `/`-separated path it holds; the whole
+ *  tree is still walked, so its limits and symlink rule apply as before.
+ *  `manifestPaths` (with `devFolder`) keeps a nested worktree that holds a file the manifest names. */
 export async function hashPluginTree(
   root: string,
-  options: { fileDigests?: Map<string, string>; devFolder?: boolean } = {}
+  options: {
+    fileDigests?: Map<string, string>
+    devFolder?: boolean
+    manifestPaths?: ReadonlySet<string>
+    only?: ReadonlySet<string>
+  } = {}
 ): Promise<PluginTreeHashResult> {
   const files: PluginFile[] = []
   try {
     const counters = { entries: 0, bytes: 0 }
-    const skipped = options.devFolder ? DEV_FOLDER_SKIPPED_DIRECTORIES : new Set<string>()
-    const error = await collectFiles(root, root, files, counters, skipped)
+    const dev = options.devFolder
+      ? { manifestPaths: options.manifestPaths ?? new Set<string>() }
+      : null
+    const error = await collectFiles(root, root, files, counters, dev)
     if (error) {
       return { ok: false, error }
     }
@@ -108,13 +125,19 @@ export async function hashPluginTree(
     // Length framing prevents delimiter-containing paths/bytes from sharing a hash preimage.
     hash.update('orca-plugin-tree-v1\0')
     let totalBytes = 0
+    let fileCount = 0
     for (const file of files) {
+      // Normalize separators so the same tree hashes identically on Windows.
+      const rel = relative(root, file.path).replaceAll('\\', '/')
+      // Why lowercased: macOS and Windows open `Orca-Plugin.json` for `orca-plugin.json`.
+      if (options.only && !options.only.has(rel.toLowerCase())) {
+        continue
+      }
       totalBytes += file.size
+      fileCount += 1
       if (totalBytes > MAX_PLUGIN_TOTAL_BYTES) {
         return { ok: false, error: `plugin exceeds the ${MAX_PLUGIN_TOTAL_BYTES}-byte limit` }
       }
-      // Normalize separators so the same tree hashes identically on Windows.
-      const rel = relative(root, file.path).replaceAll('\\', '/')
       hashLength(hash, Buffer.byteLength(rel, 'utf8'))
       hash.update(rel, 'utf8')
       hashLength(hash, file.size)
@@ -128,7 +151,7 @@ export async function hashPluginTree(
     return {
       ok: true,
       hash: hash.digest('hex'),
-      fileCount: files.length,
+      fileCount,
       totalBytes
     }
   } catch (error) {

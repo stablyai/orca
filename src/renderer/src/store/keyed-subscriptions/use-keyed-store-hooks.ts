@@ -1,0 +1,85 @@
+import { useCallback, useMemo, useSyncExternalStore } from 'react'
+import { recomputeOn } from '@/lib/recompute-on'
+import { useAppViewExternalStore } from '../retained-views/app-state-view'
+import { getAppLiveTabTitleStore, readLiveRuntimePaneTitlesRecord } from './live-tab-title-store'
+import type { AppState } from '../types'
+
+const subscribeNothing = (): (() => void) => () => {}
+const EMPTY_PANE_TITLES: Record<number, string> = Object.freeze({})
+
+export function useLiveRuntimePaneTitles(
+  tabId: string | null | undefined,
+  baseline?: Record<number, string>
+): Record<number, string> {
+  const store = getAppLiveTabTitleStore()
+  const subscribe = useCallback(
+    (listener: () => void) =>
+      store && tabId ? store.paneTitles.subscribeKey(tabId, listener) : subscribeNothing(),
+    [store, tabId]
+  )
+  return useAppViewExternalStore(
+    subscribe,
+    () =>
+      tabId ? (store?.paneTitles.get(tabId) ?? baseline ?? EMPTY_PANE_TITLES) : EMPTY_PANE_TITLES,
+    () => baseline ?? EMPTY_PANE_TITLES
+  )
+}
+
+export function useLiveTerminalTabTitle(
+  tabId: string | null | undefined,
+  baselineTitle: string
+): string {
+  const store = getAppLiveTabTitleStore()
+  const subscribe = useCallback(
+    (listener: () => void) =>
+      store && tabId ? store.terminalTitles.subscribeKey(tabId, listener) : subscribeNothing(),
+    [store, tabId]
+  )
+  return useAppViewExternalStore(
+    subscribe,
+    () => (tabId ? (store?.terminalTitles.get(tabId) ?? baselineTitle) : baselineTitle),
+    () => baselineTitle
+  )
+}
+
+export function useLiveTabLabel(tabId: string | null | undefined, baselineLabel: string): string {
+  const store = getAppLiveTabTitleStore()
+  const subscribe = useCallback(
+    (listener: () => void) =>
+      store && tabId ? store.tabLabels.subscribeKey(tabId, listener) : subscribeNothing(),
+    [store, tabId]
+  )
+  return useAppViewExternalStore(
+    subscribe,
+    () => (tabId ? (store?.tabLabels.get(tabId) ?? baselineLabel) : baselineLabel),
+    () => baselineLabel
+  )
+}
+
+export function useLiveTabTitlesVersion(enabled = true): number {
+  const store = getAppLiveTabTitleStore()
+  const subscribe = useCallback(
+    (listener: () => void) =>
+      enabled && store ? store.subscribeAny(() => listener()) : subscribeNothing(),
+    [store, enabled]
+  )
+  return useSyncExternalStore(
+    subscribe,
+    () => (enabled && store ? store.getVersion() : 0),
+    () => 0
+  )
+}
+
+export function useLiveRuntimePaneTitlesRecord(
+  baseline: AppState['runtimePaneTitlesByTabId'],
+  enabled = true
+): AppState['runtimePaneTitlesByTabId'] {
+  const version = useLiveTabTitlesVersion(enabled)
+  return useMemo(
+    () =>
+      recomputeOn([version], () =>
+        enabled ? readLiveRuntimePaneTitlesRecord(baseline) : baseline
+      ),
+    [baseline, enabled, version]
+  )
+}

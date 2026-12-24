@@ -1,5 +1,8 @@
+import { sleepingMailUiApi } from './ui-sleeping-mail-api'
+import { historySwipeUiApi } from './ui-history-swipe-api'
 import type { AgentSessionAttachmentClipboardTarget } from '../../../shared/agent-session/agent-session-attachments'
 import { ipcRenderer, webFrame } from 'electron'
+import { subscribeToIpc } from '../subscribe-to-ipc'
 import {
   richMarkdownContextMenuCommandChannel,
   richMarkdownContextMenuTargetChannel,
@@ -12,9 +15,15 @@ import type { TerminalSurfaceCloseTarget } from '../../../shared/workspace-layou
 import type { ClipboardImageThumbnail } from '../../../shared/clipboard/clipboard-image'
 import type { ReadClipboardTextOptions } from '../../../shared/clipboard/clipboard-text'
 import type {
+  ClipboardPasteContent,
+  ReadClipboardPasteContentOptions
+} from '../../../shared/clipboard/clipboard-paste-content'
+import type {
   AgentPaneActivityReply,
   AgentPaneActivityRequest
 } from '../../../shared/agent-status/presentation/agent-list-status'
+import type { TitleBarOverlayColors } from '../../../shared/app-lifecycle/windows/title-bar-overlay-colors'
+import type { AppMenuSelectionAction } from '../../../shared/ui-chrome/app-menu-selection-action'
 import type { PreloadApi } from '../../api-types'
 
 export const uiClipboardAndWindowControlsApi = {
@@ -41,20 +50,17 @@ export const uiClipboardAndWindowControlsApi = {
         navigation?: RuntimeNavigationTarget
       }
     ) => callback(data)
-    ipcRenderer.on('ui:openDiffFromMobile', listener)
-    return () => ipcRenderer.removeListener('ui:openDiffFromMobile', listener)
+    return subscribeToIpc('ui:openDiffFromMobile', listener)
   },
   onCloseTerminal: (callback: (target: TerminalSurfaceCloseTarget) => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, target: TerminalSurfaceCloseTarget) =>
       callback(target)
-    ipcRenderer.on('ui:closeTerminal', listener)
-    return () => ipcRenderer.removeListener('ui:closeTerminal', listener)
+    return subscribeToIpc('ui:closeTerminal', listener)
   },
   onTerminalTabCloseRequest: (callback) => {
     const listener = (_event: Electron.IpcRendererEvent, request: Parameters<typeof callback>[0]) =>
       callback(request)
-    ipcRenderer.on('ui:terminalTabCloseRequest', listener)
-    return () => ipcRenderer.removeListener('ui:terminalTabCloseRequest', listener)
+    return subscribeToIpc('ui:terminalTabCloseRequest', listener)
   },
   respondTerminalTabClose: (response) => {
     ipcRenderer.send('ui:terminalTabCloseResponse', response)
@@ -62,8 +68,7 @@ export const uiClipboardAndWindowControlsApi = {
   onTerminalPaneMoveToNewTabRequest: (callback) => {
     const listener = (_event: Electron.IpcRendererEvent, request: Parameters<typeof callback>[0]) =>
       callback(request)
-    ipcRenderer.on('ui:terminalPaneMoveToNewTabRequest', listener)
-    return () => ipcRenderer.removeListener('ui:terminalPaneMoveToNewTabRequest', listener)
+    return subscribeToIpc('ui:terminalPaneMoveToNewTabRequest', listener)
   },
   replyTerminalPaneMoveToNewTab: (reply) => {
     ipcRenderer.send('ui:terminalPaneMoveToNewTabReply', reply)
@@ -71,29 +76,22 @@ export const uiClipboardAndWindowControlsApi = {
   onWorkspaceSleep: (callback) => {
     const listener = (_event: Electron.IpcRendererEvent, notice: Parameters<typeof callback>[0]) =>
       callback(notice)
-    ipcRenderer.on('ui:workspaceSleep', listener)
-    return () => ipcRenderer.removeListener('ui:workspaceSleep', listener)
+    return subscribeToIpc('ui:workspaceSleep', listener)
   },
   onProjectMovePause: (callback) => {
     const listener = (_event: Electron.IpcRendererEvent, request: Parameters<typeof callback>[0]) =>
       callback(request)
-    ipcRenderer.on('ui:projectMovePause', listener)
-    return () => ipcRenderer.removeListener('ui:projectMovePause', listener)
+    return subscribeToIpc('ui:projectMovePause', listener)
   },
   respondProjectMovePause: (response) => {
     ipcRenderer.send('ui:projectMovePauseResponse', response)
   },
-  onResumeSleepingAgents: (callback: (data: { worktreeId: string }) => void): (() => void) => {
-    const listener = (_event: Electron.IpcRendererEvent, data: { worktreeId: string }) =>
-      callback(data)
-    ipcRenderer.on('ui:resumeSleepingAgents', listener)
-    return () => ipcRenderer.removeListener('ui:resumeSleepingAgents', listener)
-  },
+  ...sleepingMailUiApi,
+  ...historySwipeUiApi,
   onApplyAgentPaneActivity: (callback: (data: AgentPaneActivityRequest) => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, data: AgentPaneActivityRequest) =>
       callback(data)
-    ipcRenderer.on('ui:applyAgentPaneActivity', listener)
-    return () => ipcRenderer.removeListener('ui:applyAgentPaneActivity', listener)
+    return subscribeToIpc('ui:applyAgentPaneActivity', listener)
   },
   replyAgentPaneActivity: (reply: AgentPaneActivityReply): void => {
     ipcRenderer.send('ui:agentPaneActivityReply', reply)
@@ -101,12 +99,13 @@ export const uiClipboardAndWindowControlsApi = {
   onTerminalZoom: (callback: (direction: 'in' | 'out' | 'reset') => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, direction: 'in' | 'out' | 'reset') =>
       callback(direction)
-    ipcRenderer.on('terminal:zoom', listener)
-    return () => ipcRenderer.removeListener('terminal:zoom', listener)
+    return subscribeToIpc('terminal:zoom', listener)
   },
   readClipboardText: (options?: ReadClipboardTextOptions): Promise<string> =>
     ipcRenderer.invoke('clipboard:readText', options),
-  readClipboardLinkHtml: (): Promise<string> => ipcRenderer.invoke('clipboard:readLinkHtml'),
+  readClipboardPasteContent: (
+    options?: ReadClipboardPasteContentOptions
+  ): Promise<ClipboardPasteContent> => ipcRenderer.invoke('clipboard:readPasteContent', options),
   readSelectionClipboardText: (options?: ReadClipboardTextOptions): Promise<string> =>
     ipcRenderer.invoke('clipboard:readSelectionText', options),
   saveClipboardImageAsTempFile: (args?: {
@@ -115,6 +114,11 @@ export const uiClipboardAndWindowControlsApi = {
     agentSessionAttachment?: AgentSessionAttachmentClipboardTarget
     forNativeChatDraft?: boolean
     forStructuredChat?: boolean
+    /** A marked notes image to save in place of the clipboard's image. */
+    png?: Uint8Array
+    /** The name `png` is saved under. */
+    fileName?: string
+    eventImageBytes?: Uint8Array
   }): Promise<string | null> => ipcRenderer.invoke('clipboard:saveImageAsTempFile', args),
   savePastedTextAsFile: (args: {
     text: string
@@ -122,7 +126,6 @@ export const uiClipboardAndWindowControlsApi = {
     agentSessionAttachment?: AgentSessionAttachmentClipboardTarget
   }): Promise<string> => ipcRenderer.invoke('clipboard:savePastedTextAsFile', args),
   clipboardHasImage: (): Promise<boolean> => ipcRenderer.invoke('clipboard:hasImage'),
-  readClipboardFilePaths: (): Promise<string[]> => ipcRenderer.invoke('clipboard:readFilePaths'),
   restoreNativeChatPastes: (
     paths: string[]
   ): Promise<{ path: string; kept: boolean; exists: boolean }[]> =>
@@ -130,8 +133,7 @@ export const uiClipboardAndWindowControlsApi = {
   onAgentSessionUploadRemoved: (callback: (uploadDir: string) => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, uploadDir: string): void =>
       callback(uploadDir)
-    ipcRenderer.on('app:agentSessionUploadRemoved', listener)
-    return () => ipcRenderer.removeListener('app:agentSessionUploadRemoved', listener)
+    return subscribeToIpc('app:agentSessionUploadRemoved', listener)
   },
   readClipboardImageThumbnail: (): Promise<ClipboardImageThumbnail | null> =>
     ipcRenderer.invoke('clipboard:readImageThumbnail'),
@@ -151,8 +153,12 @@ export const uiClipboardAndWindowControlsApi = {
       mode: options?.mode === 'paste-and-match-style' ? 'paste-and-match-style' : 'paste'
     })
   },
-  performNativeSelectionAction: (action: 'copy' | 'select-all'): void => {
-    ipcRenderer.send('ui:performNativeSelectionAction', action)
+  performNativeSelectionAction: async (action: AppMenuSelectionAction): Promise<boolean> => {
+    try {
+      return (await ipcRenderer.invoke('ui:performNativeSelectionAction', action)) === true
+    } catch {
+      return false
+    }
   },
   writeClipboardFile: (
     args:
@@ -164,8 +170,14 @@ export const uiClipboardAndWindowControlsApi = {
   ): Promise<{ ok: boolean; reason?: string }> => ipcRenderer.invoke('clipboard:writeFile', args),
   getZoomLevel: (): number => webFrame.getZoomLevel(),
   setZoomLevel: (level: number): void => webFrame.setZoomLevel(level),
-  syncTrafficLights: (zoomFactor: number): void =>
-    ipcRenderer.send('ui:sync-traffic-lights', zoomFactor),
+  hasNativeTitleBarOverlay: process.argv.includes('--orca-title-bar-overlay'),
+  syncWindowChrome: (zoomFactor: number, colors?: TitleBarOverlayColors): void => {
+    if (colors !== undefined) {
+      ipcRenderer.send('ui:sync-window-chrome', zoomFactor, colors)
+    } else {
+      ipcRenderer.send('ui:sync-window-chrome', zoomFactor)
+    }
+  },
   setMarkdownEditorFocused: (focused: boolean): void => {
     ipcRenderer.send('ui:setMarkdownEditorFocused', focused)
   },
@@ -184,6 +196,9 @@ export const uiClipboardAndWindowControlsApi = {
   setShortcutRecorderFocused: (focused: boolean): void => {
     ipcRenderer.send('ui:setShortcutRecorderFocused', focused)
   },
+  setSandboxedFrameFocused: (focused: boolean): void => {
+    ipcRenderer.send('ui:setSandboxedFrameFocused', focused)
+  },
   onRichMarkdownContextCommand: (
     callback: (payload: RichMarkdownContextMenuCommandPayload) => void
   ): (() => void) => {
@@ -191,19 +206,20 @@ export const uiClipboardAndWindowControlsApi = {
       _event: Electron.IpcRendererEvent,
       payload: RichMarkdownContextMenuCommandPayload
     ) => callback(payload)
-    ipcRenderer.on(richMarkdownContextMenuCommandChannel, listener)
-    return () => ipcRenderer.removeListener(richMarkdownContextMenuCommandChannel, listener)
+    return subscribeToIpc(richMarkdownContextMenuCommandChannel, listener)
   },
   onFullscreenChanged: (callback: (isFullScreen: boolean) => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, isFullScreen: boolean) =>
       callback(isFullScreen)
-    ipcRenderer.on('window:fullscreen-changed', listener)
-    return () => ipcRenderer.removeListener('window:fullscreen-changed', listener)
+    return subscribeToIpc('window:fullscreen-changed', listener)
+  },
+  onWindowWillMove: (callback: () => void): (() => void) => {
+    const listener = () => callback()
+    return subscribeToIpc('window:will-move', listener)
   },
   onSystemResumed: (callback: () => void): (() => void) => {
     const listener = () => callback()
-    ipcRenderer.on('system:resumed', listener)
-    return () => ipcRenderer.removeListener('system:resumed', listener)
+    return subscribeToIpc('system:resumed', listener)
   },
   minimize: (): void => {
     ipcRenderer.send('window:minimize')
@@ -215,20 +231,26 @@ export const uiClipboardAndWindowControlsApi = {
   onMaximizeChanged: (callback: (isMaximized: boolean) => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, isMaximized: boolean) =>
       callback(isMaximized)
-    ipcRenderer.on('window:maximize-changed', listener)
-    return () => ipcRenderer.removeListener('window:maximize-changed', listener)
+    return subscribeToIpc('window:maximize-changed', listener)
   },
   isWindowActive: (): Promise<boolean> => ipcRenderer.invoke('window:isActive'),
   onWindowActiveChanged: (callback: (active: boolean) => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, active: boolean) => callback(active)
-    ipcRenderer.on('window:active-changed', listener)
-    return () => ipcRenderer.removeListener('window:active-changed', listener)
+    return subscribeToIpc('window:active-changed', listener)
+  },
+  isWindowShown: (): Promise<boolean> => ipcRenderer.invoke('window:isShown'),
+  onWindowShownChanged: (callback: (shown: boolean) => void): (() => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, shown: boolean) => callback(shown)
+    return subscribeToIpc('window:shown-changed', listener)
   },
   requestClose: (): void => {
     ipcRenderer.send('window:request-close')
   },
   popupMenu: (): void => {
     ipcRenderer.send('menu:popup')
+  },
+  openSettings: (): void => {
+    ipcRenderer.send('ui:open-settings')
   },
   onWindowCloseRequested: (callback: (data: { isQuitting: boolean }) => void): (() => void) => {
     const listener = (
@@ -239,8 +261,7 @@ export const uiClipboardAndWindowControlsApi = {
       ipcRenderer.send('window:close-request-received', data?.requestId)
       callback({ isQuitting: data?.isQuitting ?? false })
     }
-    ipcRenderer.on('window:close-requested', listener)
-    return () => ipcRenderer.removeListener('window:close-requested', listener)
+    return subscribeToIpc('window:close-requested', listener)
   },
   confirmWindowClose: (): void => {
     ipcRenderer.send('window:confirm-close')

@@ -1,6 +1,12 @@
-import { app } from 'electron'
+import { app, powerMonitor } from 'electron'
 import { fetchNudge, shouldApplyNudge } from './nudge-campaign'
-import { NUDGE_ACTIVATION_COOLDOWN_MS, NUDGE_POLL_INTERVAL_MS } from '../lifecycle/updater-state'
+import {
+  AUTO_UPDATE_CHECK_INTERVAL_MS,
+  NUDGE_ACTIVATION_COOLDOWN_MS,
+  NUDGE_POLL_INTERVAL_MS,
+  TEAM_POLICY_CHECK_RETRY_MS
+} from '../lifecycle/updater-state'
+import { isTeamUpdatesDisabled, type TeamUpdatePolicy } from '../releases/updater-release-policy'
 import { UpdaterBuildSelection } from '../releases/updater-build-selection'
 
 export abstract class UpdaterNudge extends UpdaterBuildSelection {
@@ -19,7 +25,7 @@ export abstract class UpdaterNudge extends UpdaterBuildSelection {
     this.nudgeCheckInFlight = true
     try {
       const nudge = await fetchNudge()
-      if (!nudge) {
+      if (!nudge || !this.areBackgroundUpdateChecksEnabled()) {
         return
       }
       if (this.currentStatus.state === 'checking' || this.currentStatus.state === 'downloading') {
@@ -49,11 +55,93 @@ export abstract class UpdaterNudge extends UpdaterBuildSelection {
   protected scheduleUpdateNudgeCheck(): void {
     if (this.nudgeCheckTimer) {
       clearTimeout(this.nudgeCheckTimer)
+      this.nudgeCheckTimer = null
     }
     this.nudgeCheckTimer = setTimeout(() => {
       void this.checkForUpdateNudge()
       this.scheduleUpdateNudgeCheck()
     }, NUDGE_POLL_INTERVAL_MS)
+  }
+
+  protected armAutomaticUpdateSchedules(options?: {
+    lastUpdateCheckAt?: number | null
+    forceImmediate?: boolean
+  }): void {
+    // Keep polling nudge.json even when app updates are off so rollout flags and kill switches stay fresh.
+    if (!this.nudgeCheckTimer) {
+      this.scheduleUpdateNudgeCheck()
+    }
+    if (!this.areBackgroundUpdateChecksEnabled()) {
+      this.clearAutomaticUpdateTimers()
+      return
+    }
+    if (this.autoUpdateCheckTimer) {
+      return
+    }
+    const lastCheck = options?.lastUpdateCheckAt ?? this._getLastUpdateCheckAt?.() ?? null
+    const msSince = lastCheck === null ? Number.POSITIVE_INFINITY : Date.now() - lastCheck
+    if (msSince >= AUTO_UPDATE_CHECK_INTERVAL_MS || options?.forceImmediate) {
+      this.runBackgroundUpdateCheck()
+      this.scheduleAutomaticUpdateCheck(AUTO_UPDATE_CHECK_INTERVAL_MS)
+    } else {
+      this.scheduleAutomaticUpdateCheck(AUTO_UPDATE_CHECK_INTERVAL_MS - msSince)
+    }
+  }
+
+  protected startAutomaticUpdateMonitors(options?: {
+    lastUpdateCheckAt?: number | null
+    forceImmediate?: boolean
+  }): void {
+    void this.checkForUpdateNudge()
+    const checkDailyOnWake = () => {
+      void this.checkForUpdateNudge()
+      if (!this.areBackgroundUpdateChecksEnabled()) {
+        return
+      }
+      if (
+        this.backgroundCheckLaunchPending ||
+        this.currentStatus.state === 'checking' ||
+        this.currentStatus.state === 'downloading'
+      ) {
+        return
+      }
+      const lastCheck = this._getLastUpdateCheckAt?.() ?? null
+      const msSince = lastCheck === null ? Number.POSITIVE_INFINITY : Date.now() - lastCheck
+      if (msSince >= AUTO_UPDATE_CHECK_INTERVAL_MS) {
+        this.runBackgroundUpdateCheck()
+        this.scheduleAutomaticUpdateCheck(AUTO_UPDATE_CHECK_INTERVAL_MS)
+      }
+    }
+    powerMonitor.on('resume', checkDailyOnWake)
+    app.on('browser-window-focus', checkDailyOnWake)
+    this.armAutomaticUpdateSchedules(options)
+  }
+
+  protected applyTeamPolicyUpdateChange(next: TeamUpdatePolicy | undefined): void {
+    if (isTeamUpdatesDisabled(next, app.getVersion())) {
+      this.clearAutomaticUpdateTimers()
+      this.cancelInFlightBackgroundUpdateCheck({ includeUserInitiated: true })
+      if (
+        this.currentStatus.state === 'available' ||
+        this.currentStatus.state === 'downloading' ||
+        this.currentStatus.state === 'downloaded'
+      ) {
+        this.holdUpdateForTeamPolicy(this.getPendingInstallVersion(), false)
+      }
+      return
+    }
+    if (!this.areBackgroundUpdateChecksEnabled()) {
+      this.clearAutomaticUpdateTimers()
+      this.cancelInFlightBackgroundUpdateCheck()
+      return
+    }
+    if (!this.nudgeCheckTimer) {
+      this.scheduleUpdateNudgeCheck()
+    }
+    this.teamPolicyCheckPending = true
+    if (!this.runBackgroundUpdateCheck()) {
+      this.scheduleAutomaticUpdateCheck(TEAM_POLICY_CHECK_RETRY_MS)
+    }
   }
 
   protected dismissNudge(): void {

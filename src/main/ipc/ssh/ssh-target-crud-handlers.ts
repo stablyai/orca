@@ -11,8 +11,15 @@ import {
   listUserSshConfigHostSummaries,
   resolveUserSshConfigHost
 } from '../../ssh/config/ssh-config-host-picker'
-import { getManagedOrcadFenceEnvironmentId } from '../../../shared/remote-runtime/ssh/managed-orcad-ssh-owner'
-import { closeOrcadManagedTunnel } from '../../managed-server/lifecycle/orcad-managed-tunnel'
+import {
+  getManagedOrcadClaimEnvironmentIds,
+  getManagedOrcadFenceEnvironmentId
+} from '../../../shared/remote-runtime/ssh/managed-orcad-ssh-owner'
+import { errorMessage } from '../../../shared/errors/error-message'
+import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
+import { readSavedRuntimeEnvironmentIds } from '../runtime-environments/catalog/runtime-environment-saved-ids'
+import { listPendingManagedOrcadMigrations } from '../../managed-server/lifecycle/orcad-managed-migration-status'
+import { loadedManagedOrcadTunnels } from '../../managed-server/lifecycle/orcad-managed-loaded-state'
 import { rotateSshProviderAuthority } from '../../ssh/connection/authority/ssh-provider-authority'
 import {
   getSshTargetRegistryStore,
@@ -25,9 +32,10 @@ import {
 } from '../../ssh/targets/ssh-target-runtime-ownership'
 import { connectionManager } from './ssh-ipc-context'
 import { sshDesktopHost } from '../../ssh/application/ssh-desktop-host'
-import { runTargetLifecycle } from './ssh-target-lifecycle-queue'
+import { runTargetLifecycle, targetLifecycleInFlight } from './ssh-target-lifecycle-queue'
 import { fingerprintRuntimeSshTarget } from '../../ssh/runtime-access/runtime-ssh-target-fingerprint'
 import { removeRegisteredSshTarget } from './ssh-session-teardown'
+import { prepareSshProjectRemoval, type ConfirmedSshProjects } from './ssh-target-project-removal'
 import {
   requestDesktopBrowserBridgeReconcile,
   setDesktopBrowserBridgeHostStopped
@@ -63,6 +71,7 @@ function publishRepoReadoptions(repoReadoptions: SshRepoReadoption[]): SshRepoRe
 function omitRendererSshTargetGeneration<
   T extends {
     generation?: unknown
+    pendingWorkspaceCleanup?: unknown
     orcadProvisioning?: unknown
     orcadFence?: unknown
     managedServerUnavailable?: unknown
@@ -77,6 +86,7 @@ function omitRendererSshTargetGeneration<
 ): Omit<
   T,
   | 'generation'
+  | 'pendingWorkspaceCleanup'
   | 'orcadProvisioning'
   | 'orcadFence'
   | 'managedServerUnavailable'
@@ -88,6 +98,7 @@ function omitRendererSshTargetGeneration<
 > {
   const {
     generation: _generation,
+    pendingWorkspaceCleanup: _pendingWorkspaceCleanup,
     orcadProvisioning: _orcadProvisioning,
     orcadFence: _orcadFence,
     managedServerUnavailable: _managedServerUnavailable,
@@ -108,13 +119,36 @@ function assertNotRuntimeOwned(targetId: string, action: string): void {
   }
 }
 
-/** Removing a managed host would strand its server; Stop proves the exit, Forget skips a dead host. */
-export function assertNotManagedServerHost(targetId: string): void {
+/** Removing a managed host would strand its server; Stop proves the exit, Forget skips a dead host.
+ *  Caller holds the target lifecycle, so a running deploy has saved or released its claim. */
+async function assertNotManagedServerHost(targetId: string): Promise<void> {
   const target = getSshTargetRegistryStore()!.getTarget(targetId)
-  if (target && isManagedOrcadSshTarget(target)) {
-    throw new Error(
-      'Orca runs on this host. Use Stop… under Settings › Orca on your SSH hosts to stop it and remove it from the host first, or Forget… there if the host is gone.'
+  if (target && isManagedOrcadSshTarget(target) && !(await isAbandonedOrcadClaim(target))) {
+    throw managedServerHostRemovalError()
+  }
+}
+
+function managedServerHostRemovalError(): Error {
+  return new Error(
+    'Orca runs on this host. Use Stop… under Settings › Orca on your SSH hosts to stop it and remove it from the host first, or Forget… there if the host is gone.'
+  )
+}
+
+/** A claim naming no saved server or pending move has no Stop or Forget left to free it. */
+async function isAbandonedOrcadClaim(target: SshTarget): Promise<boolean> {
+  const userDataPath = getAppEnvironment().getPath('userData')
+  // An interrupted first setup has never written the registry.
+  const savedIds = await readSavedRuntimeEnvironmentIds(userDataPath, { requireStoreFile: false })
+  if (!savedIds || getManagedOrcadClaimEnvironmentIds(target).some((id) => savedIds.has(id))) {
+    return false
+  }
+  try {
+    return !listPendingManagedOrcadMigrations(userDataPath).some(
+      (migration) => migration.sshTargetId === target.id
     )
+  } catch {
+    // An unreadable migration journal keeps the host fenced.
+    return false
   }
 }
 
@@ -144,7 +178,7 @@ function updateSshTarget(id: string, updates: SshTargetUpdateInput): SshTarget |
       !allowsDirectSshRelay(updated) &&
       (!before || fingerprintRuntimeSshTarget(before) !== fingerprintRuntimeSshTarget(updated))
     void runTargetLifecycle(id, async () => {
-      await closeOrcadManagedTunnel(environmentId)
+      await loadedManagedOrcadTunnels()?.close(environmentId)
       if (redial) {
         await connectionManager?.disconnect(id)
       }
@@ -153,11 +187,61 @@ function updateSshTarget(id: string, updates: SshTargetUpdateInput): SshTarget |
   return updated
 }
 
-async function removeSshTarget(id: string): Promise<void> {
+/** Refusals that hold before the removal queues; `removeSshTarget` and its preflight share them. */
+function assertRemovalNotRefusedNow(id: string): void {
   assertNotRuntimeOwned(id, 'removed')
-  assertNotManagedServerHost(id)
-  await removeRegisteredSshTarget(id)
-  requestDesktopBrowserBridgeReconcile()
+  const target = getSshTargetRegistryStore()!.getTarget(id)
+  // Queueing would wait out a whole deploy; a claim still being worked on is not abandoned.
+  if (target && isManagedOrcadSshTarget(target) && targetLifecycleInFlight.has(id)) {
+    throw managedServerHostRemovalError()
+  }
+}
+
+async function removeSshTarget(id: string): Promise<void> {
+  await removeTargetWithCleanup(id)
+}
+
+async function removeTargetWithCleanup(
+  id: string,
+  selection?: ConfirmedSshProjects
+): Promise<{ failedIds: string[]; removeError?: string; cleanupError?: string }> {
+  assertRemovalNotRefusedNow(id)
+  let projects: ReturnType<typeof prepareSshProjectRemoval> | undefined
+  try {
+    // A deploy queued ahead can claim a host that is direct right now.
+    const failedIds = await removeRegisteredSshTarget(id, async () => {
+      await assertNotManagedServerHost(id)
+      if (selection || getSshTargetRegistryStore()?.getTarget(id)?.pendingWorkspaceCleanup) {
+        projects = prepareSshProjectRemoval(id, selection)
+        await projects.remove()
+      }
+      return projects?.remaining
+    })
+    requestDesktopBrowserBridgeReconcile()
+    return { failedIds }
+  } catch (error) {
+    if (!projects || !selection) {
+      throw error
+    }
+    // A target error cannot undo saved project deletions. The window must still retire their tabs.
+    const failedIds = projects.remaining()
+    return failedIds.length > 0
+      ? { failedIds, cleanupError: errorMessage(error) }
+      : { failedIds, removeError: errorMessage(error) }
+  }
+}
+
+/**
+ * Throws the refusal `removeSshTarget` would throw right now, changing nothing, so the renderer
+ * can refuse before irreversible workspace cleanup. `removeSshTarget` still rechecks at delete.
+ */
+async function checkSshTargetRemoval(id: string): Promise<void> {
+  // Removing a missing host is a no-op, but its workspaces must not be forgotten on its behalf.
+  if (!getSshTargetRegistryStore()!.getTarget(id)) {
+    throw new Error('This host was already removed.')
+  }
+  assertRemovalNotRefusedNow(id)
+  await assertNotManagedServerHost(id)
 }
 
 export function registerSshTargetCrudHandlers(handle: RegisterSshRequest): void {
@@ -179,6 +263,15 @@ export function registerSshTargetCrudHandlers(handle: RegisterSshRequest): void 
   )
 
   handle('ssh:removeTarget', (args: { id: string }) => removeSshTarget(args.id))
+
+  handle('ssh:checkRemoveTarget', (args: { id: string }) => checkSshTargetRemoval(args.id))
+
+  handle(
+    'ssh:removeTargetWithProjects',
+    async ({ id, ...selection }: { id: string } & ConfirmedSshProjects) => {
+      return removeTargetWithCleanup(id, selection)
+    }
+  )
 
   handle('ssh:importConfig', async (args?: { reAdopt?: boolean }) => {
     const { targets, repoReadoptions } =

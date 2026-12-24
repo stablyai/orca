@@ -1,0 +1,25 @@
+import { expect, it } from 'vitest'
+import { subagentMessageText, subagentRoleLabel } from './native-chat-subagent-entry-detail'
+
+it('drops the whole address of a link whose address contains parentheses', () => {
+  expect(
+    subagentMessageText(
+      'Updated [page.tsx](app/(marketing)/page.tsx), see [Orca](https://en.wikipedia.org/wiki/Orca_(disambiguation)).'
+    )
+  ).toBe('Updated page.tsx, see Orca.')
+})
+
+it('drops a ~~~ fence line with its info string, like a ``` one', () => {
+  expect(subagentMessageText('Run:\n~~~bash\npnpm test\n~~~')).toBe('Run:\n\npnpm test')
+})
+
+it('translates general-purpose role while leaving other roles and default unchanged', () => {
+  const t = (key: string, fallback: string) =>
+    key === 'components.native-chat.subagents.role.generalPurpose' ? '一般用途' : fallback
+  expect(subagentRoleLabel('general-purpose')).toBe('General purpose')
+  expect(subagentRoleLabel('general-purpose', t)).toBe('一般用途')
+  expect(subagentRoleLabel('general_purpose', t)).toBe('一般用途')
+  expect(subagentRoleLabel('General-Purpose', t)).toBe('General Purpose')
+  expect(subagentRoleLabel('code-reviewer', t)).toBe('Code reviewer')
+  expect(subagentRoleLabel('default', t)).toBeNull()
+})

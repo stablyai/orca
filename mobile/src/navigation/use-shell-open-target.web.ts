@@ -10,6 +10,7 @@ import type { BridgeInitRoute } from '../mobile-web-shell/bridge/protocol/bridge
 import { BRIDGE_OPEN_ROUTE_PARAM } from '../mobile-web-shell/bridge/page-lifecycle/bridge-route-update'
 import { usePageBridgeClient } from '../transport/connection/client-context.web'
 import { createRefusalReporter, handOffRoute, servedHere } from './route-handoff.web'
+import { paramExecutionHost } from './host-stack-route-match'
 import { isStandaloneSessionHref } from './host-stack-navigation'
 
 type StackState = ReturnType<typeof Navigator.useContext>['state']
@@ -118,8 +119,15 @@ export function useShellOpenTarget(): boolean {
     let applied = splice?.target ?? null
     const place = (target: string): void => {
       // Already on top: a second copy would only stack the same screen under itself, so hand it the target's params (a notification's pane) instead.
-      if (decodedPathnameOf(target) === getRouteInfoFromState(container.getRootState()).pathname) {
-        const params = searchParamsOf(target)
+      const current = getRouteInfoFromState(container.getRootState())
+      const params = searchParamsOf(target)
+      if (
+        decodedPathnameOf(target) === current.pathname &&
+        paramExecutionHost(current.searchParams.get('executionHost')) ===
+          paramExecutionHost(params.executionHost) &&
+        (current.searchParams.get('expectedPeerFingerprint') ?? '') ===
+          (params.expectedPeerFingerprint ?? '')
+      ) {
         if (Object.keys(params).length > 0) {
           router.setParams(params)
         }
