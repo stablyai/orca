@@ -176,3 +176,16 @@ export function botSaveErrorMessage(error: unknown, hostName: string): string {
           ? error.message
           : translate('bots.saveFailed', 'Couldn’t save')
 }
+
+export function botItemsSummary(needsYou: number, working: number, t: Translate): string {
+  return [
+    needsYou > 0
+      ? t('bots.groups.items.needsYouCount', '{{count}} needs you', { count: needsYou })
+      : null,
+    working > 0
+      ? t('bots.groups.items.workingCount', '{{count}} working', { count: working })
+      : null
+  ]
+    .filter(Boolean)
+    .join(' · ')
+}

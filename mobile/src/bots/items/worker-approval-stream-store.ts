@@ -98,23 +98,37 @@ export function openWorkerApprovalsForDispatch(
 
 /** One list keeps a coordinator live while either a visible row or a held answer needs it. */
 export function createWorkerApprovalScope(client: RpcClient | null) {
-  let visible: ReadonlySet<string> = new Set()
+  let visible: ReadonlyMap<string, RpcClient | null> = new Map()
   let held: readonly string[] = []
-  let sessions: readonly string[] = []
+  const clientByCoordinator = new Map<string, RpcClient | null>()
+  let nextKey = 0
+  let sessions: readonly { key: number; id: string; client: RpcClient | null }[] = []
   const subscribers = new Set<() => void>()
   function refresh() {
-    const next = held.length === 0 ? visible : new Set([...visible, ...held])
-    if (sessions.length === next.size && sessions.every((id) => next.has(id))) {
+    const ids = new Set([...visible.keys(), ...held])
+    const previousById = new Map(sessions.map((route) => [route.id, route]))
+    const next = [...ids].map((id) => {
+      const owner = clientByCoordinator.get(id) ?? client
+      const previous = previousById.get(id)
+      return previous?.client === owner ? previous : { key: nextKey++, id, client: owner }
+    })
+    if (
+      sessions.length === next.length &&
+      sessions.every((entry, index) => entry === next[index])
+    ) {
       return
     }
-    sessions = [...next]
+    sessions = next
     subscribers.forEach((notify) => notify())
   }
   return {
     client,
     getSnapshot: () => sessions,
-    setVisible(next: ReadonlySet<string>) {
+    setVisible(next: ReadonlyMap<string, RpcClient | null>) {
       visible = next
+      for (const [id, owner] of visible) {
+        clientByCoordinator.set(id, owner)
+      }
       refresh()
     },
     setHeld(next: readonly string[]) {

@@ -23,6 +23,8 @@ export type MobileSegment<Value extends string> = {
   leading?: ReactNode
   /** Drawn after the label, e.g. a count with its dot. */
   trailing?: ReactNode
+  /** Drawn before the label, e.g. a provider logo; an empty label leaves just the icon. */
+  icon?: ReactNode
 }
 
 type Props<Value extends string> = {
@@ -123,21 +125,27 @@ export function MobileSegmentedControl<Value extends string>(props: Props<Value>
           props.fill && !props.scrollWhenCrowded && styles.segmentFill,
           props.scrollWhenCrowded && styles.segmentCrowdable,
           segmentWidth,
+          segment.icon !== undefined && segment.label === '' && styles.segmentIconOnly,
           props.largeTargets && styles.largeTarget,
           // The sliding thumb draws the selection once it knows where the segment is.
           active && !thumbSpan && activeFill,
           pressed && !active && styles.segmentPressed
         ]}
       >
-        {segment.leading || segment.trailing ? (
+        {segment.leading || segment.trailing || segment.icon ? (
           <View style={styles.segmentRow}>
             {segment.leading}
-            <Text
-              style={[styles.segmentText, active && styles.segmentTextActive]}
-              numberOfLines={1}
-            >
-              {segment.label}
-            </Text>
+            {segment.icon ? (
+              <View style={!active && styles.segmentIconInactive}>{segment.icon}</View>
+            ) : null}
+            {segment.label ? (
+              <Text
+                style={[styles.segmentText, active && styles.segmentTextActive]}
+                numberOfLines={1}
+              >
+                {segment.label}
+              </Text>
+            ) : null}
             {segment.trailing}
           </View>
         ) : (
@@ -255,5 +263,9 @@ const stylesSheet = themedStyleSheet((colors) => ({
   segmentActiveOnSheet: { backgroundColor: colors.translucentFill },
   segmentText: { ...type.buttonCompact, color: colors.textSecondary },
   segmentTextActive: { color: colors.textPrimary },
-  segmentPressed: { opacity: feedback.pressedOpacity }
+  segmentPressed: { opacity: feedback.pressedOpacity },
+  // An icon carries no text color, so unselected ones dim to keep the selected tab obvious.
+  segmentIconInactive: { opacity: 0.5 },
+  // With the 5 pt hitSlop above and below, an icon-only tab stays a 44 pt touch box.
+  segmentIconOnly: { minWidth: 44 }
 }))
