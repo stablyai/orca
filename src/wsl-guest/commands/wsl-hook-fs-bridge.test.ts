@@ -1,5 +1,15 @@
 // POSIX guest paths cannot resolve Windows temp roots; run this Linux-only bridge suite off Windows.
-import { mkdtempSync, rmSync, statSync } from 'node:fs'
+import {
+  lstatSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  realpathSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  writeFileSync
+} from 'node:fs'
 import { posix } from 'node:path'
 import { tmpdir } from 'node:os'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -7,6 +17,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { registerWslHookFsHandlers } from './wsl-hook-fs-bridge'
 import { createWslHookSftpAdapter } from '../../main/agent-hooks/wsl-relay/wsl-hook-fs-adapter'
 import { mkdirpRemote } from '../../main/agent-hooks/installation/remote/hook-sftp-operations'
+import { writeTextFileRemoteAtomic } from '../../main/agent-hooks/installation/remote/hook-text-files-remote'
 import type { SshChannelMultiplexer } from '../../main/ssh/protocol/ssh-channel-multiplexer'
 import type { MethodHandler, RequestContext } from '../transport/connection/dispatcher-contract'
 import type { RelayDispatcher } from '../transport/publication/dispatcher'
@@ -91,6 +102,35 @@ describe.skipIf(process.platform === 'win32')('registerWslHookFsHandlers (WSL fs
     const inside = await call(WSL_HOOK_FS_METHODS.mkdir, { path: dir })
     expect(inside.ok).toBe(true)
     expect(statSync(dir).isDirectory()).toBe(true)
+  })
+
+  it('writes through a link to a file outside home without opening the rest of its folder', async () => {
+    const outside = realpathSync(mkdtempSync(posix.join(tmpdir(), 'wsl-fs-dotfiles-')))
+    try {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the adapter only calls request.
+      const sftp = createWslHookSftpAdapter({
+        request: (method: string, params: Record<string, unknown>) => call(method, params)
+      } as unknown as SshChannelMultiplexer)
+      const target = posix.join(outside, 'settings.json')
+      const link = posix.join(home, 'settings.json')
+      writeFileSync(target, 'old')
+      symlinkSync(target, link)
+
+      await writeTextFileRemoteAtomic(sftp, link, 'new')
+
+      expect(lstatSync(link).isSymbolicLink()).toBe(true)
+      expect(readFileSync(target, 'utf8')).toBe('new')
+      expect(readdirSync(outside)).toEqual(['settings.json'])
+      for (const name of ['other.json', '.settings.json.evil', '.settings.json.1/../x']) {
+        const refused = await call(WSL_HOOK_FS_METHODS.writeFile, {
+          path: `${outside}/${name}`,
+          content: 'x'
+        })
+        expect(refused).toMatchObject({ ok: false, errno: 'EACCES' })
+      }
+    } finally {
+      rmSync(outside, { recursive: true, force: true })
+    }
   })
 
   it('creates a missing nested hook path via mkdirpRemote while keeping parent mkdir and sibling stat blocked', async () => {

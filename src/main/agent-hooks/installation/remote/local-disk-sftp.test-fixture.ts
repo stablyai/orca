@@ -15,6 +15,8 @@ export function localDiskSftp(options?: {
     'readdir',
     'writeFile',
     'stat',
+    'lstat',
+    'realpath',
     'rename',
     'unlink',
     'chmod',

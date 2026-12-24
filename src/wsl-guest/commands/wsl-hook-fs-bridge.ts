@@ -2,6 +2,7 @@
 import { promises as fs } from 'node:fs'
 import { posix } from 'node:path'
 
+import { isRemoteStagingPathFor } from '../../shared/agent-hook-listener/transport/remote-staging-path'
 import type { RelayDispatcher } from '../transport/publication/dispatcher'
 import {
   WSL_HOOK_FS_METHODS,
@@ -23,6 +24,11 @@ export function registerWslHookFsHandlers(
 ): void {
   // Scope host-owned stdio operations lexically to the guest home; symlinks within home are intentionally followed.
   const homeRoot = posix.resolve(home)
+  // Files the user linked from inside home; publishing to one stages a temp file beside it.
+  const linkedFiles = new Set<string>()
+  const isLinkedFile = (resolved: string): boolean =>
+    linkedFiles.has(resolved) ||
+    [...linkedFiles].some((target) => isRemoteStagingPathFor(resolved, target))
   const resolveRaw = (rawPath: unknown): string => {
     if (typeof rawPath !== 'string' || rawPath.length === 0) {
       throw Object.assign(new Error('invalid path'), { code: 'EINVAL' })
@@ -31,7 +37,7 @@ export function registerWslHookFsHandlers(
   }
   const scoped = (rawPath: unknown): string => {
     const resolved = resolveRaw(rawPath)
-    if (resolved !== homeRoot && !resolved.startsWith(`${homeRoot}/`)) {
+    if (resolved !== homeRoot && !resolved.startsWith(`${homeRoot}/`) && !isLinkedFile(resolved)) {
       throw Object.assign(new Error(`path outside home: ${resolved}`), { code: 'EACCES' })
     }
     return resolved
@@ -83,6 +89,31 @@ export function registerWslHookFsHandlers(
       try {
         const stats = await fs.stat(scopedProbe(params.path))
         return { ok: true, mode: stats.mode }
+      } catch (err) {
+        return failure(err)
+      }
+    }
+  )
+
+  dispatcher.onRequest(
+    WSL_HOOK_FS_METHODS.lstat,
+    async (params): Promise<WslFsResult<{ mode: number }>> => {
+      try {
+        const stats = await fs.lstat(scoped(params.path))
+        return { ok: true, mode: stats.mode }
+      } catch (err) {
+        return failure(err)
+      }
+    }
+  )
+
+  dispatcher.onRequest(
+    WSL_HOOK_FS_METHODS.realpath,
+    async (params): Promise<WslFsResult<{ path: string }>> => {
+      try {
+        const path = await fs.realpath(scoped(params.path))
+        linkedFiles.add(path)
+        return { ok: true, path }
       } catch (err) {
         return failure(err)
       }
