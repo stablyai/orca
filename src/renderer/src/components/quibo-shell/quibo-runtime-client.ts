@@ -1,3 +1,4 @@
+import type { QuiboEditTicketArgs } from '../../../../shared/rpc-contract/quibo/control-room-params'
 import { z } from 'zod'
 import {
   QuiboActionResultSchema,
@@ -201,6 +202,23 @@ export async function cancelQuiboTicketRpc(
   try {
     return QuiboActionResultSchema.parse(
       await callRuntimeRpc<unknown>(target, 'quibo.cancelTicket', args, WRITE_TIMEOUT)
+    )
+  } catch (error) {
+    if (hasRuntimeRpcErrorCode(error, 'method_not_found')) {
+      return null
+    }
+    throw error
+  }
+}
+
+/** Null when the computer's Quibo is too old to edit. */
+export async function editQuiboTicketRpc(
+  target: RuntimeClientTarget,
+  args: QuiboEditTicketArgs
+): Promise<QuiboActionResult | null> {
+  try {
+    return QuiboActionResultSchema.parse(
+      await callRuntimeRpc<unknown>(target, 'quibo.editTicket', args, WRITE_TIMEOUT)
     )
   } catch (error) {
     if (hasRuntimeRpcErrorCode(error, 'method_not_found')) {

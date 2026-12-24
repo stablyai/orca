@@ -144,6 +144,13 @@ const ACTIONS = {
     }
     state.tickets.set(ticketId, { status: 'running', reason: null, awaitingLaunch: false })
   },
+  'tickets.get': (state, [ticketId]) => ({
+    version: 1,
+    ...readSmokeEngineData(state)['tickets.list'].find(({ id }) => id === ticketId)
+  }),
+  'tickets.update': (state, [ticketId, , changes]) => {
+    state.tickets.set(ticketId, { ...state.tickets.get(ticketId), ...changes })
+  },
   'recovery.cancel': (state, [ticketId]) => {
     state.tickets.set(ticketId, { status: 'cancelled', reason: 'Cancelled', awaitingLaunch: false })
   },
@@ -173,7 +180,7 @@ const ACTIONS = {
 }
 
 // Every other action is a change that the live events announce.
-const READS = new Set(['tickets.history', 'tickets.comments', 'autoStart.get'])
+const READS = new Set(['tickets.get', 'tickets.history', 'tickets.comments', 'autoStart.get'])
 
 function readSmokeEngineData(state) {
   const data = buildSmokeEngineData()

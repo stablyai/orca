@@ -333,6 +333,25 @@ test('Layout B: control room, launch and resume in the ticket drawer, approve in
       await expect(row).toBeFocused()
     })
 
+    await test.step('Edit ticket saves a new description', async () => {
+      const dialog = page.getByTestId('quibo-edit-ticket')
+      await page.keyboard.press('Enter')
+      await drawer.getByRole('button', { name: 'More actions' }).click()
+      await page.getByRole('menuitem', { name: 'Edit ticket…' }).click()
+      await expect(dialog.getByLabel('Title')).toHaveValue('Check the secrets of every app')
+      await dialog.getByLabel('Description (optional)').fill('Start with acme-api')
+      await dialog.getByRole('button', { name: 'Save' }).click()
+      await expect(dialog).toBeHidden()
+      await expect(drawer.getByRole('button', { name: 'More actions' })).toBeFocused()
+      await drawer
+        .getByRole('button', { name: 'Expand for links, full activity, runs & costs' })
+        .click()
+      await expect(drawer).toContainText('Start with acme-api')
+      await drawer.getByRole('button', { name: 'Collapse', exact: true }).click()
+      await page.keyboard.press('Escape')
+      await expect(drawer).toBeHidden()
+    })
+
     await test.step('Cancel ticket asks first, then cancels the ticket', async () => {
       const row = taskGroup('Internal').getByRole('button', {
         name: 'Check the secrets of every app'

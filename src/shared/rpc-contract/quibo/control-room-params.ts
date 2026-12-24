@@ -28,6 +28,19 @@ export const QuiboCancelTicketParams = lazyZodSchema(() =>
   })
 )
 
+/** What the person started from, so an edit never covers someone else's. */
+const textEdit = (to: z.ZodString) => z.object({ from: z.string(), to })
+
+export const QuiboEditTicketParams = lazyZodSchema(() =>
+  z.object({
+    orgName: z.string().min(1),
+    ticketId: z.string().min(1),
+    /** Only the changed texts are sent. */
+    title: textEdit(z.string().trim().min(1).max(300)).optional(),
+    body: textEdit(z.string().max(20_000)).optional()
+  })
+)
+
 export const QuiboLaunchTicketParams = lazyZodSchema(() =>
   z.object({
     orgName: z.string().min(1),
@@ -189,6 +202,7 @@ export const QuiboSetSecretParams = lazyZodSchema(() =>
 export type QuiboGetOrgSnapshotArgs = z.infer<typeof QuiboGetOrgSnapshotParams>
 export type QuiboDecideApprovalArgs = z.infer<typeof QuiboDecideApprovalParams>
 export type QuiboCreateTicketArgs = z.infer<typeof QuiboCreateTicketParams>
+export type QuiboEditTicketArgs = z.infer<typeof QuiboEditTicketParams>
 export type QuiboInviteMemberArgs = z.infer<typeof QuiboInviteMemberParams>
 export type QuiboGetGithubRepositoryFactsArgs = z.infer<typeof QuiboGetGithubRepositoryFactsParams>
 export type QuiboListOwnPullRequestsArgs = z.infer<typeof QuiboListOwnPullRequestsParams>

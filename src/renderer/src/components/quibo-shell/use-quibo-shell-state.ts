@@ -220,8 +220,7 @@ export function useQuiboShellState() {
       computerId === targetId ? refreshSelected() : undefined
     ])
   })
-  const { busyActionId, actionNotice, decideApproval, launchTicket, answerTicket, cancelTicket } =
-    useQuiboShellActions(refreshItem)
+  const actions = useQuiboShellActions(refreshItem)
 
   // Why: orgs failing to load proves the computer is unreachable before its status catches up.
   const connection =
@@ -279,14 +278,9 @@ export function useQuiboShellState() {
     targetComputerName: formatComputerName(
       targetEntry?.health?.hostname || (targetEntry?.computer ?? activeComputer).label
     ),
-    busyActionId,
-    actionNotice,
     lastSyncedAt: allMachines ? (targetEntry?.orgsReadAt ?? null) : lastSyncedAt,
     refreshAll,
-    decideApproval,
-    launchTicket,
-    answerTicket,
-    cancelTicket
+    ...actions
   }
 }
 

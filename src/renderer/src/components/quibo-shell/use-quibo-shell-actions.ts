@@ -6,8 +6,10 @@ import {
   answerQuiboTicketRpc,
   cancelQuiboTicketRpc,
   decideQuiboApprovalRpc,
+  editQuiboTicketRpc,
   launchQuiboTicketRpc
 } from './quibo-runtime-client'
+import type { QuiboTicketEdit } from './QuiboEditTicketDialog'
 import type { QuiboSourcedApproval, QuiboSourcedTicket } from './quibo-work-items'
 
 // Module-level because React Compiler skips functions containing try/finally.
@@ -171,5 +173,48 @@ export function useQuiboShellActions(refreshItem: (item: QuiboActedItem) => Prom
     [refreshItem, t]
   )
 
-  return { busyActionId, actionNotice, decideApproval, launchTicket, answerTicket, cancelTicket }
+  /** Answers what went wrong, for the dialog that asked; null when the engine took it. */
+  const editTicket = useCallback(
+    async (
+      { id: ticketId, key, source }: QuiboSourcedTicket,
+      edit: QuiboTicketEdit
+    ): Promise<string | null> => {
+      if (!source) {
+        return t(
+          'quibo.shell.pickComputerFirst',
+          'Pick the computer this came from in the status bar, then try again.'
+        )
+      }
+      return runWithBusyId(key, setBusyActionId, async () => {
+        const failed = t('quibo.shell.editTicket.failed', 'The ticket could not be saved.')
+        const result = await editQuiboTicketRpc(source.target, {
+          orgName: source.orgName,
+          ticketId,
+          ...edit
+        }).catch((): QuiboActionResult => ({ ok: false, error: failed }))
+        if (!result) {
+          return t(
+            'quibo.shell.editTicket.needsUpdate',
+            'Update Quibo on the computer of this ticket to edit it from here.'
+          )
+        }
+        if (!result.ok) {
+          return result.error ?? failed
+        }
+        await refreshItem({ computerId: source.computerId, ticketId })
+        return null
+      })
+    },
+    [refreshItem, t]
+  )
+
+  return {
+    busyActionId,
+    actionNotice,
+    decideApproval,
+    launchTicket,
+    answerTicket,
+    cancelTicket,
+    editTicket
+  }
 }

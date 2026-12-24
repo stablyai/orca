@@ -138,6 +138,7 @@ function OpenTicket({
       ticket={ticket}
       actorRole={computer?.snapshot?.actorRole ?? null}
       onCancelTicket={state.cancelTicket}
+      onEditTicket={fromNotion ? null : state.editTicket}
     />
   )
   const actionBar = (

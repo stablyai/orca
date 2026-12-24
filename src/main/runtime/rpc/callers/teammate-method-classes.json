@@ -1266,6 +1266,7 @@
     "quibo.createTicket",
     "quibo.decideApproval",
     "quibo.deleteSecret",
+    "quibo.editTicket",
     "quibo.getAgentSecretSwitch",
     "quibo.getAutoStart",
     "quibo.getEvals",
