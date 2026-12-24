@@ -1,3 +1,4 @@
+import type { AxOrientation } from '../serve-sim-ax-normalization'
 import type { EmulatorGesturePoint } from '../emulator-gesture-sender'
 import type {
   EmulatorBackendKind,
@@ -72,7 +73,8 @@ export type EmulatorBackend = {
   shutdownDevicesBootedByOrca?(): Promise<void>
   isSessionReusable(info: EmulatorSessionInfo): Promise<boolean>
 
-  tap(deviceId: string, x: number, y: number): Promise<void>
+  /** iOS points are in the portrait device frame unless `axOrientation` is set; Android always follows the rotation. */
+  tap(deviceId: string, x: number, y: number, axOrientation?: AxOrientation): Promise<void>
   // Android ignores the iOS gesture URL and uses its own device control channel.
   gesture(deviceId: string, points: EmulatorGesturePoint[], wsUrl: string | null): Promise<void>
   // iOS pastes text a key press cannot make, or all of it with `paste`, through the helper's socket.
