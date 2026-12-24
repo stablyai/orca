@@ -111,11 +111,15 @@ export function useWindowSidebarListModel(args: SidebarListModelArgs): SidebarLi
     relayedWslCopies
   })
   const { visibleReposForRows, visibleFolderWorkspacesForRows } = visibleScope
-  const hiddenMainCheckouts = useHiddenMainCheckouts(
-    visibleReposForRows,
+  const hiddenMainCheckouts = useHiddenMainCheckouts({
+    repos: visibleReposForRows,
     visibleWorktrees,
-    defaultHostId
-  )
+    repoOf,
+    defaultHostId,
+    hiddenDevices: effectiveFilterState.hideWorkspacesFromOtherDevices
+      ? pairedDeviceIdsByEnvironment
+      : undefined
+  })
   const recencyRows = useProjectRecencyRows(
     visibleWorktrees,
     hiddenMainCheckouts,

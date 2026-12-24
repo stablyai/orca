@@ -174,13 +174,16 @@ export function computeRenderedSidebarRows(
         pendingVmRepoIds: readHiddenVmCheckouts().repoIds
       })
   const importedWorktreesByRepo = buildImportedWorktreesCardCandidates(noticeInputs)
+  const hiddenDevices = visibility?.hideWorkspacesFromOtherDevices
+    ? visibility.pairedDeviceIdsByEnvironment
+    : undefined
   const hostFolders = visibleSidebarFolders(
     scopedFolderWorkspaces,
     projectGroups,
     visibleHostIdSet,
     defaultHostId,
     visibility?.botListedWorktreeIdentities,
-    visibility?.hideWorkspacesFromOtherDevices ? visibility.pairedDeviceIdsByEnvironment : undefined
+    hiddenDevices
   )
   const foldersHere = withoutPoppedOutFolderWorkspaces(
     hostFolders,
@@ -208,13 +211,14 @@ export function computeRenderedSidebarRows(
     state.projectOrderBy === 'recent' ? withWorkspaceActivityStamps(rows, state) : rows
   // Build the host registry only when sections may affect order; zero/one-host cases still safely no-op.
   const hostScoped = visibleHostIdSet !== null
+  const repoOf = createHostScopedRepoOf(state.repos, repoMap)
   const plan = planSidebarRows({
     groupBy: state.groupBy,
     sortBy: state.sortBy,
     worktrees: rankingRows([...visibleWorktrees]),
     repoMap,
     repos: state.repos,
-    repoOfWorktree: createHostScopedRepoOf(state.repos, repoMap),
+    repoOfWorktree: repoOf,
     prGroupOf: createSidebarPRGroupReader(repoMap, prCache),
     repoOrder: getLogicalRepoOrderRankById(state.repos.map((repo) => repo.id)),
     workspaceStatuses: selectWorkspaceBoardStatuses(state),
@@ -249,10 +253,14 @@ export function computeRenderedSidebarRows(
     filterRepoIds: effectiveFilterRepoIds,
     hiddenProjects,
     activityOnlyWorktrees: rankingRows(
-      getHiddenMainCheckouts(
-        { repos: visibleRepos, worktreesByRepo, visibleWorktrees },
-        defaultHostId
-      )
+      getHiddenMainCheckouts({
+        repos: visibleRepos,
+        worktreesByRepo,
+        visibleWorktrees,
+        repoOf,
+        defaultHostId,
+        hiddenDevices
+      })
     ),
     hostScoped
   })

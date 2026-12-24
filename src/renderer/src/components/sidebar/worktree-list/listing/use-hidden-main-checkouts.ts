@@ -6,9 +6,7 @@ import {
 } from '@/store/slices/worktrees/session/workspace-activity-stamps'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import type { FolderWorkspace } from '../../../../../../shared/folder-workspaces/folder-workspace-types'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { ProjectOrderBy } from '../../../../../../shared/ui-chrome/ui-chrome-types'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import { getHiddenMainCheckouts } from '../../../../../../shared/sidebar-list/selection/hidden-main-checkouts'
@@ -16,15 +14,25 @@ import { getHiddenMainCheckouts } from '../../../../../../shared/sidebar-list/se
 type RecencyRows = { worktrees: Worktree[]; folderWorkspaces: readonly FolderWorkspace[] }
 
 /** Main checkouts the row filters dropped; they hold their project's chats, so their activity still ranks it. */
-export function useHiddenMainCheckouts(
-  repos: readonly Repo[],
-  visibleWorktrees: readonly Worktree[],
-  defaultHostId: ExecutionHostId
-): Worktree[] {
+export function useHiddenMainCheckouts({
+  repos,
+  visibleWorktrees,
+  repoOf,
+  defaultHostId,
+  hiddenDevices
+}: Omit<Parameters<typeof getHiddenMainCheckouts>[0], 'worktreesByRepo'>): Worktree[] {
   const worktreesByRepo = useAppStoreKey('worktreesByRepo')
   return useMemo(
-    () => getHiddenMainCheckouts({ repos, worktreesByRepo, visibleWorktrees }, defaultHostId),
-    [repos, visibleWorktrees, worktreesByRepo, defaultHostId]
+    () =>
+      getHiddenMainCheckouts({
+        repos,
+        worktreesByRepo,
+        visibleWorktrees,
+        repoOf,
+        defaultHostId,
+        hiddenDevices
+      }),
+    [repos, visibleWorktrees, worktreesByRepo, repoOf, defaultHostId, hiddenDevices]
   )
 }
 

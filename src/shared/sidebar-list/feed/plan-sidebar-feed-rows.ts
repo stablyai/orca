@@ -6,8 +6,7 @@ import {
 } from '../../execution-host/execution-host'
 import type { ProjectGroup } from '../../project/groups/project-group-types'
 import { getLogicalRepoOrderRankById } from '../sections/project-section-order'
-import type { ProjectSectionModel } from '../sections/project-section-grouping'
-import type { Repo } from '../../repository/repo-types'
+import type { SidebarFeedCatalog } from '../catalog/sidebar-feed-catalog'
 import type { ProjectOrderBy } from '../../ui-chrome/ui-chrome-types'
 import { isWorkspaceOwnedBySomeoneElse } from '../../workspace-view/workspace-creator-visibility'
 import type { WorkspaceRowFilters } from '../../workspace-view/workspace-row-filters'
@@ -32,10 +31,11 @@ import type { FolderWorkspace } from '../../folder-workspaces/folder-workspace-t
 import { getEmptyProjectPlaceholderRepoIds } from '../catalog/empty-project-placeholder-repos'
 import { filterReposForVisibleHosts, getVisibleSidebarHostIdSet } from '../hosts/host-filtering'
 import { orderHostSectionOptions } from '../hosts/host-section-order'
-import type { HostSectionOption, HostSectionRow } from '../hosts/host-section-rows'
-import type { PinnedWorktreeDisplayPolicy, Row, WorktreeGroupBy } from '../row-types'
+import type { HostSectionOption } from '../hosts/host-section-rows'
+import type { PinnedWorktreeDisplayPolicy, WorktreeGroupBy } from '../row-types'
 import type { SidebarFeedWindowExtras } from '../sidebar-feed-extras'
 import { getHiddenMainCheckouts } from '../selection/hidden-main-checkouts'
+import { isDefaultBranchWorkspace } from '../../worktree/visibility/workspace-kinds'
 import { feedPendingCreations } from './feed-pending-creations'
 import { indexFeedWorktrees } from './feed-worktree-lookups'
 import type { SidebarFeedDomains } from './sidebar-feed-domains'
@@ -76,21 +76,6 @@ export type SidebarFeedView = {
   localHostLabel: string
   /** The desktop window's own saved host order, which it writes; a phone reads the host's. */
   workspaceHostOrder?: readonly ExecutionHostId[]
-}
-
-/** The catalog the feed does not carry: every host's repos (repo.list), groups and projects. */
-export type SidebarFeedCatalog = {
-  repos: readonly Repo[]
-  projectGroups: readonly ProjectGroup[]
-  projectGrouping: ProjectSectionModel
-}
-
-export type SidebarFeedRows = {
-  visibleWorktrees: Worktree[]
-  rows: Row[]
-  sectionRows: HostSectionRow[]
-  /** Row keys of every occurrence of the desktop's open workspace; a pinned duplicate shows twice. */
-  activeRowKeys: ReadonlySet<string>
 }
 
 export type SidebarFeedPlan = {
@@ -295,11 +280,19 @@ export function planSidebarFeedRows(
     pinnedDisplayPolicy: view.pinnedDisplayPolicy,
     filterRepoIds: effectiveFilters.filterRepoIds,
     hiddenProjects,
-    activityOnlyWorktrees: getHiddenMainCheckouts(
-      { repos: visibleRepos, worktreesByRepo, visibleWorktrees },
-      defaultHostId
-      // Feed rows drop the VM checkout mode, so only the host's fact tells a provisioned root apart.
-    ).filter((worktree) => factsOf(worktree)?.defaultBranch !== false),
+    activityOnlyWorktrees: getHiddenMainCheckouts({
+      repos: visibleRepos,
+      worktreesByRepo,
+      visibleWorktrees,
+      repoOf: index.repoOf,
+      defaultHostId,
+      hiddenDevices: effectiveFilters.hideWorkspacesFromOtherDevices
+        ? pairedDeviceIdsByEnvironment
+        : undefined,
+      // Feed rows drop HEAD and the VM checkout mode, so the host's own fact decides; older hosts omit it.
+      isDefaultBranch: (worktree, repo) =>
+        factsOf(worktree)?.defaultBranch ?? isDefaultBranchWorkspace(worktree, repo)
+    }),
     hostScoped
   })
   return {
