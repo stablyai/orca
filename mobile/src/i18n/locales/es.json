@@ -2387,7 +2387,8 @@
         "permissionAcceptEditsDescription": "Aprueba ediciones y comandos de archivos; pregunta por lo demás",
         "permissionAutoDescription": "Revisa las solicitudes de aprobación por ti",
         "permissionFullAccessCodexDescription": "Nunca pregunta; puede editar cualquier archivo y usar la red",
-        "permissionFullAccessDescription": "Nunca pregunta antes de ediciones o comandos",
+        "permissionFullAccessDescription": "Nunca pregunta; en los chats, ni siquiera por tus reglas ask y hooks",
+        "permissionFullAccessSharedDescription": "Nunca pregunta antes de ediciones o comandos",
         "permissionAgentSettings": "Configuración de {{agent}}",
         "permissionFromAgentSettings": "{{mode}}, según la configuración de {{agent}}",
         "mcpSkillConnecting": "Conectando… sus habilidades aparecerán cuando esté listo.",
@@ -4468,7 +4469,7 @@
       "workspaceFile": "Archivo del espacio de trabajo"
     },
     "nativeChatCliFork": {
-      "continueInTerminal": "Continuar en terminal"
+      "continueInTerminal": "Abrir una copia en el terminal"
     },
     "nativeChatFloatingControls": {
       "scrollToLatest": "Ir a lo más reciente"
@@ -5080,7 +5081,7 @@
     },
     "terminalChatContinuation": {
       "busy": "Se está abriendo otro chat o terminal. Espera y vuelve a intentarlo.",
-      "continueInChat": "Continuar en el chat",
+      "continueInChat": "Reanudar en un nuevo chat",
       "failed": "No se pudo continuar en el chat. {{detail}}",
       "failedAfterClose": "No se pudo continuar en el chat. {{detail}} La conversación está en el historial de agentes.",
       "otherJob": "{{process}} se está ejecutando en esta terminal. Ciérralo y luego continúa en el chat.",

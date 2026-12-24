@@ -76,7 +76,9 @@ describe('vibe removal', () => {
   it('leaves a vibe-owned file whose block is not the placed one', async () => {
     const content = `${prefix}${block('other rules')}\n`
     await writeFile(join(dir, 'AGENTS.md'), content)
-    expect(await removeFolderContextFile(dir, 'AGENTS.md', VIBE_AGENT_NAME, 'rules')).toBe(true)
+    expect(
+      await removeFolderContextFile(dir, 'AGENTS.md', VIBE_AGENT_NAME, undefined, 'rules')
+    ).toBe(true)
     expect(await readFile(join(dir, 'AGENTS.md'), 'utf8')).toBe(content)
   })
 

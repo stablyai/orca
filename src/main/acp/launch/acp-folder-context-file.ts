@@ -1,6 +1,16 @@
 import { randomUUID } from 'node:crypto'
 import { constants } from 'node:fs'
-import { copyFile, link, lstat, mkdir, realpath, rename, rm, writeFile } from 'node:fs/promises'
+import {
+  chmod,
+  copyFile,
+  link,
+  lstat,
+  mkdir,
+  realpath,
+  rename,
+  rm,
+  writeFile
+} from 'node:fs/promises'
 import { dirname, isAbsolute, join, resolve } from 'node:path'
 import { isHardLinkUnsupported } from '../../filesystem/hard-link-unsupported-error'
 import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
@@ -11,37 +21,53 @@ import { assertFolderPathReal, isFolderPathReal } from '../../filesystem/real-fo
 import { BLOCK_END, BLOCK_START, header } from './acp-folder-context-markers'
 import { VIBE_AGENT_NAME, vibeOwnedRange } from './acp-folder-context-file-vibe'
 import { orcaBlockRange, readableBlock, readUtf8 } from './acp-folder-context-readable'
+import {
+  blockRestore,
+  type ContextFile,
+  PRIVATE_MODE,
+  restoreLine,
+  userMode,
+  withoutRestoreLines
+} from './acp-folder-context-restore'
 
 /** The text with orca markers stripped (the agent would read them as its own), and the block
  *  Orca writes for it with the markers included. */
 function orcaTextAndBlock(rawText: string): { text: string; block: string } {
-  const text = rawText.replace(/<!--\s*orca:(begin|end)\s*-->/g, '')
+  const text = rawText.replace(/<!--\s*orca:(begin|end|restore)\b[^>]*-->/g, '')
   return { text, block: `${BLOCK_START}\n${text}\n${BLOCK_END}` }
 }
 
 /** Orca's own file is replaced whole — for Mistral Vibe only its owned header+block range is;
- *  a file the user wrote keeps their text and gets Orca's block. */
-function withOrcaText(existing: string | null, rawText: string, agentName: string): string {
-  const { text, block } = orcaTextAndBlock(rawText)
+ *  a file the user wrote keeps their text and gets Orca's block, whose restore line records the
+ *  mode and missing final newline that taking it out must give back. */
+function withOrcaText(file: ContextFile | null, rawText: string, agentName: string): string {
+  const { text, block: bare } = orcaTextAndBlock(rawText)
+  const existing = file?.text ?? null
   if (agentName === VIBE_AGENT_NAME) {
     if (existing === null) {
-      return `${header(VIBE_AGENT_NAME)}\n\n${block}\n`
+      return `${header(VIBE_AGENT_NAME)}\n\n${bare}\n`
     }
     const owned = vibeOwnedRange(existing)
     if (owned) {
       // Only trailing whitespace can follow the owned range, so this keeps it byte-for-byte.
-      return `${header(VIBE_AGENT_NAME)}\n\n${block}${existing.slice(owned.end)}`
+      return `${header(VIBE_AGENT_NAME)}\n\n${bare}${existing.slice(owned.end)}`
     }
   } else if (existing === null || existing.startsWith(header(agentName))) {
     return `${header(agentName)}\n\n${text}\n`
   }
   const range = orcaBlockRange(existing)
+  const held = range ? blockRestore(existing.slice(range.start, range.end)) : null
+  const noFinalNewline = held?.noFinalNewline ?? (existing !== '' && !existing.endsWith('\n'))
+  const restore = {
+    mode: userMode(file?.mode ?? PRIVATE_MODE) ?? held?.mode ?? null,
+    noFinalNewline
+  }
+  const block = bare.replace(/^.*\n/, (begin) => begin + restoreLine(restore))
   if (range) {
     return existing.slice(0, range.start) + block + existing.slice(range.end)
   }
-  // An exactly empty file gets the block alone, so removal can give it back byte-for-byte.
-  // Trailing whitespace before the block is normalized; that predates the vibe path.
-  return `${existing === '' ? '' : `${existing.trimEnd()}\n\n`}${block}\n`
+  // The user's bytes stay as they were; removal takes back exactly what was added here.
+  return `${existing}${noFinalNewline ? '\n' : ''}\n${block}\n`
 }
 
 /** The context path must stay inside the chat folder; callers pass constants. */
@@ -98,22 +124,28 @@ export async function writeFolderContextFileResolved(
       if (info.isSymbolicLink()) {
         return undefined
       }
-      const content = await readUtf8(target).catch(() => undefined)
+      const content = await readContextFile(target, info.mode)
       // The file may have been swapped for a link between the two reads; never embed its target.
       const recheck = await lstat(target).catch(() => null)
       return content !== undefined && recheck !== null && !recheck.isSymbolicLink()
         ? content
         : undefined
     },
-    (existing) => withOrcaText(existing, text, agentName),
+    (existing) => ({ text: withOrcaText(existing, text, agentName), mode: PRIVATE_MODE }),
     () => assertFolderPathReal(realCwd, path)
   )
   return result
 }
 
+async function readContextFile(target: string, mode: number): Promise<ContextFile | undefined> {
+  const text = await readUtf8(target).catch(() => undefined)
+  return text === undefined ? undefined : { text, mode }
+}
+
 /** Takes Orca's text back out of `cwd`'s `path`: deletes a file Orca wrote for `agentName`, or
- *  removes only Orca's block from a file the user wrote. A symlink, or a file that cannot be
- *  read as UTF-8, stays. Resolves false when Orca's block is still readable afterwards (a save
+ *  removes only Orca's block from a file the user wrote, giving it back its bytes and mode. A save
+ *  that dropped the block gets `modeBefore`. A symlink, or a file that cannot be read as UTF-8,
+ *  stays. Resolves false when Orca's block is still readable afterwards (a save
  *  landed on every pass, or it sits behind a symlink), so a leftover is reported, not silent.
  *  With `placedText`, only the block this open placed is removed, so a pass that outlives its
  *  caller cannot strip a block a later open wrote in the meantime. */
@@ -121,13 +153,15 @@ export async function removeFolderContextFile(
   cwd: string,
   path: string,
   agentName: string,
+  modeBefore?: number,
   placedText?: string
 ): Promise<boolean> {
   return removeFolderContextFileResolved(
     await realpath(cwd).catch(() => resolve(cwd)),
     path,
     agentName,
-    placedText
+    placedText,
+    modeBefore
   )
 }
 
@@ -136,7 +170,8 @@ export async function removeFolderContextFileResolved(
   realCwd: string,
   path: string,
   agentName: string,
-  placedText?: string
+  placedText?: string,
+  modeBefore?: number
 ): Promise<boolean> {
   assertInsideFolder(path)
   // Normalized like the file side, so instruction text carrying its own CRs still matches.
@@ -147,24 +182,27 @@ export async function removeFolderContextFileResolved(
     target,
     async () => {
       const info = await lstat(target).catch(() => null)
-      return info?.isFile() ? readUtf8(target).catch(() => undefined) : undefined
+      return info?.isFile() ? readContextFile(target, info.mode) : undefined
     },
     (existing) =>
-      existing === null ? undefined : withoutOrcaText(existing, agentName, placedBlock),
+      existing === null ? undefined : withoutOrcaText(existing, agentName, placedBlock, modeBefore),
     () => assertFolderPathReal(realCwd, path)
   )
   return !(await readableBlock(target, agentName, placedBlock))
 }
 
 /** Orca's own file goes whole (null). From a file the user wrote only Orca's block goes, with the
- *  line break after it and the one blank line Orca put before it, so the user's bytes stay; with no
- *  block there is nothing to do (undefined). With `placedBlock`, only a matching block counts as
- *  Orca's — a block another open placed is left alone. */
+ *  line break after it and the one blank line Orca put before it, so the user's bytes and mode
+ *  come back; with no block only the mode may need putting back. Undefined when there is nothing
+ *  to do. With `placedBlock`, only a matching block counts as Orca's — a block another open
+ *  placed is left alone. */
 function withoutOrcaText(
-  existing: string,
+  file: ContextFile,
   agentName: string,
-  placedBlock?: string
-): string | null | undefined {
+  placedBlock?: string,
+  modeBefore = PRIVATE_MODE
+): ContextFile | null | undefined {
+  const existing = file.text
   if (agentName === VIBE_AGENT_NAME) {
     const owned = vibeOwnedRange(existing)
     if (
@@ -177,18 +215,19 @@ function withoutOrcaText(
       const rest = existing.slice(owned.end)
       const newline = /^\r?\n/.exec(rest)?.[0].length ?? 0
       const remainder = rest.slice(newline)
-      return remainder.trim() === '' ? null : remainder
+      return remainder.trim() === '' ? null : { text: remainder, mode: PRIVATE_MODE }
     }
   } else if (existing.startsWith(header(agentName))) {
     return placedBlock === undefined ? null : undefined
   }
   const range = orcaBlockRange(existing)
   if (!range) {
-    return undefined
+    const mode = userMode(file.mode) === null ? userMode(modeBefore) : null
+    return mode === null ? undefined : { text: existing, mode }
   }
   if (
     placedBlock !== undefined &&
-    normalizeEol(existing.slice(range.start, range.end)) !== placedBlock
+    withoutRestoreLines(normalizeEol(existing.slice(range.start, range.end))) !== placedBlock
   ) {
     return undefined
   }
@@ -199,7 +238,14 @@ function withoutOrcaText(
   if (blankBefore && (end === existing.length || blankAfter)) {
     start -= blankBefore[1].length
   }
-  return existing.slice(0, start) + existing.slice(end)
+  const restore = blockRestore(existing.slice(range.start, range.end))
+  const before = existing.slice(0, start)
+  // Text the user added after the block needs the line break between them.
+  const ownNewline = restore.noFinalNewline && end === existing.length
+  return {
+    text: (ownNewline ? before.replace(/\r?\n$/, '') : before) + existing.slice(end),
+    mode: userMode(file.mode) ?? restore.mode ?? PRIVATE_MODE
+  }
 }
 
 const UPDATE_PASSES = 3
@@ -214,8 +260,8 @@ const UPDATE_PASSES = 3
  *  it carries the bot's instructions. */
 async function replaceWhileUnchanged(
   target: string,
-  read: () => Promise<string | null | undefined>,
-  next: (current: string | null) => string | null | undefined,
+  read: () => Promise<ContextFile | null | undefined>,
+  next: (current: ContextFile | null) => ContextFile | null | undefined,
   beforePublish?: () => Promise<void>
 ): Promise<'published' | 'untouched' | 'raced'> {
   for (let pass = 0; pass < UPDATE_PASSES; pass++) {
@@ -229,7 +275,7 @@ async function replaceWhileUnchanged(
       return 'untouched'
     }
     await beforePublish?.()
-    if (await publishIfUnchanged(target, current, content)) {
+    if (await publishIfUnchanged(target, current?.text ?? null, content)) {
       return 'published'
     }
   }
@@ -242,7 +288,7 @@ async function replaceWhileUnchanged(
 async function publishIfUnchanged(
   target: string,
   expected: string | null,
-  content: string | null
+  content: ContextFile | null
 ): Promise<boolean> {
   const unchanged = async (): Promise<boolean> => (await readIfPresent(target)) === expected
   if (content === null) {
@@ -254,7 +300,11 @@ async function publishIfUnchanged(
   }
   const staged = `${target}.${randomUUID()}`
   try {
-    await writeFile(staged, content, { mode: 0o600 })
+    await writeFile(staged, content.text, { mode: PRIVATE_MODE })
+    if (content.mode !== PRIVATE_MODE) {
+      // Some mounts refuse modes; the text still goes back.
+      await chmod(staged, content.mode).catch(() => undefined)
+    }
     if (expected === null) {
       return await createFrom(staged, target)
     }

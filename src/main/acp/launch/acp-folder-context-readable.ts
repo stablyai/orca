@@ -3,6 +3,7 @@ import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesyste
 import { normalizeEol } from '../../../shared/text/normalize-eol'
 import { BLOCK_START, header, markerLines } from './acp-folder-context-markers'
 import { VIBE_AGENT_NAME, vibeOwnedRange } from './acp-folder-context-file-vibe'
+import { withoutRestoreLines } from './acp-folder-context-restore'
 
 /** Undefined for bytes that aren't UTF-8: written back as text they would come out changed. */
 export async function readUtf8(path: string): Promise<string | undefined> {
@@ -76,7 +77,7 @@ export async function readableBlock(
   }
   if (current !== undefined) {
     return placedBlock !== undefined
-      ? normalizeEol(current).includes(placedBlock)
+      ? withoutRestoreLines(normalizeEol(current)).includes(placedBlock)
       : isOrcaOwned(current, agentName) || orcaBlockRange(current) !== null
   }
   const bytes = await readFile(target).catch((error: unknown) =>

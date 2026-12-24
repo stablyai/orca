@@ -250,7 +250,7 @@ it('a removal targeted at the placed text removes exactly that block', async () 
   const path = join(dir, 'AGENTS.md')
   await writeFolderContextFile(dir, 'AGENTS.md', 'Mistral Vibe', 'chat A rules')
   await expect(
-    removeFolderContextFile(dir, 'AGENTS.md', 'Mistral Vibe', 'chat A rules')
+    removeFolderContextFile(dir, 'AGENTS.md', 'Mistral Vibe', undefined, 'chat A rules')
   ).resolves.toBe(true)
   await expect(lstat(path)).rejects.toThrow()
 })
@@ -263,7 +263,7 @@ it('a targeted removal that outlives its caller leaves a later chat’s block al
   const content = await readFile(path, 'utf8')
   expect(content).toContain('chat B rules')
   await expect(
-    removeFolderContextFile(dir, 'AGENTS.md', 'Mistral Vibe', 'chat A rules')
+    removeFolderContextFile(dir, 'AGENTS.md', 'Mistral Vibe', undefined, 'chat A rules')
   ).resolves.toBe(true)
   expect(await readFile(path, 'utf8')).toBe(content)
 })
@@ -342,7 +342,7 @@ it('a targeted removal matches placed text that itself carries CR characters', a
   // CRLF-sourced standing instructions keep their \r in the placed block.
   await writeFolderContextFile(dir, 'AGENTS.md', 'Mistral Vibe', 'line one\r\nline two')
   await expect(
-    removeFolderContextFile(dir, 'AGENTS.md', 'Mistral Vibe', 'line one\r\nline two')
+    removeFolderContextFile(dir, 'AGENTS.md', 'Mistral Vibe', undefined, 'line one\r\nline two')
   ).resolves.toBe(true)
   await expect(lstat(path)).rejects.toThrow()
 })
@@ -378,7 +378,7 @@ it('a targeted removal still matches the placed block after a CRLF save', async 
   const lf = await readFile(path, 'utf8')
   await writeFile(path, lf.replace(/\n/g, '\r\n'))
   await expect(
-    removeFolderContextFile(dir, 'AGENTS.md', 'Mistral Vibe', 'chat A rules')
+    removeFolderContextFile(dir, 'AGENTS.md', 'Mistral Vibe', undefined, 'chat A rules')
   ).resolves.toBe(true)
   const after = await readFile(path, 'utf8')
   expect(after).not.toContain('orca:begin')
@@ -558,3 +558,61 @@ it.skipIf(process.platform === 'win32')(
     await expect(removeFolderContextFile(dir, 'AGENTS.md', 'Gemini')).resolves.toBe(false)
   }
 )
+
+const posix = process.platform !== 'win32'
+const modeOf = async (path: string) => (await stat(path)).mode & 0o777
+
+it.each([
+  ['two final newlines', 'Mine\n\n', 0o644],
+  ['no final newline', 'Mine', 0o664],
+  ['trailing spaces', 'Mine  \n \n', 0o600],
+  ['CRLF', 'Mine\r\n\r\n', 0o644],
+  ['CRLF without a final newline', 'One\r\nTwo', 0o444],
+  ['an empty file', '', 0o644]
+])(
+  'gives back a file with %s exactly, after a crash left the text in it too',
+  async (_, user, mode) => {
+    const path = join(dir, 'AGENTS.md')
+    for (const crashed of [false, true]) {
+      await writeFile(path, user)
+      await chmod(path, mode)
+      if (crashed) {
+        await writeFolderContextFile(dir, 'AGENTS.md', 'Muse', 'bot preamble')
+      }
+      await writeFolderContextFile(dir, 'AGENTS.md', 'Muse', 'bot preamble')
+      expect(await readFile(path, 'utf8')).toContain('bot preamble')
+      if (posix) {
+        expect(await modeOf(path)).toBe(0o600)
+      }
+      await removeFolderContextFile(dir, 'AGENTS.md', 'Muse')
+      expect(await readFile(path, 'utf8')).toBe(user)
+      if (posix) {
+        expect(await modeOf(path)).toBe(mode)
+      }
+      await rm(path, { force: true })
+    }
+  }
+)
+
+it("keeps what the user saved around Orca's text, and the mode the file had", async () => {
+  const path = join(dir, 'AGENTS.md')
+  const place = async () => {
+    await writeFile(path, 'Mine')
+    await chmod(path, 0o644)
+    await writeFolderContextFile(dir, 'AGENTS.md', 'Muse', 'bot preamble')
+  }
+  await place()
+  await writeFile(path, `${await readFile(path, 'utf8')}Added below\n`)
+  await removeFolderContextFile(dir, 'AGENTS.md', 'Muse')
+  expect(await readFile(path, 'utf8')).toBe('Mine\n\nAdded below\n')
+  await rm(path)
+
+  // An editor that saves its older copy in place drops the text and the mode recorded with it.
+  await place()
+  await writeFile(path, 'Saved over')
+  await removeFolderContextFile(dir, 'AGENTS.md', 'Muse', 0o644)
+  expect(await readFile(path, 'utf8')).toBe('Saved over')
+  if (posix) {
+    expect(await modeOf(path)).toBe(0o644)
+  }
+})

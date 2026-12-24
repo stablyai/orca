@@ -1,7 +1,7 @@
 import { memo, type JSX, type ReactNode } from 'react'
 import { GitPullRequest, Plus, Square } from 'lucide-react'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
-import { BOT_MASCOT_URLS } from '@/components/bots/bot-mascots'
+import { BOT_MASCOT_URLS } from '@/components/bots/avatars/bot-mascots'
 import { BotGroupPeerRequestLine } from '@/components/bots/BotGroupPeerRequestLine'
 import { NativeChatEventRow } from '@/components/native-chat/messages/events/NativeChatEventRow'
 import { NativeChatUserBubble } from '@/components/native-chat/messages/rows/NativeChatUserBubble'
