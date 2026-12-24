@@ -1380,6 +1380,7 @@
         "goneDetail": "Vuelve a configurarla desde las Herramientas del bot.",
         "readyAs": "Como {{label}}. Composio guarda tus inicios de sesión en las apps.",
         "custody": "Composio guarda tus inicios de sesión en las apps.",
+        "browseOnComputer": "Explora más apps desde las Herramientas del bot en Orca, en tu equipo.",
         "browse": "Explorar más apps"
       },
       "webhookSetup": {

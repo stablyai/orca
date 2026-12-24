@@ -6,6 +6,8 @@ export const TS_COMMON_DEFINITIONS = `
   (interface_declaration name: (type_identifier) @name)
   (type_alias_declaration name: (type_identifier) @name)
   (enum_declaration name: (identifier) @name)
+  (enum_declaration body: (enum_body name: (property_identifier) @outline_name))
+  (enum_declaration body: (enum_body (enum_assignment name: (property_identifier) @outline_name)))
   (internal_module name: (identifier) @name)
   (method_definition name: (property_identifier) @name)
   (method_definition name: (private_property_identifier) @name)
@@ -99,6 +101,7 @@ export const RUST_DEFINITIONS = `
   (macro_invocation) @import
   (macro_definition) @import
   (struct_item (field_declaration_list (field_declaration name: (field_identifier) @outline_name)))
+  (enum_variant name: (identifier) @outline_name)
 `
 
 export const JAVA_DEFINITIONS = `
@@ -113,6 +116,7 @@ export const JAVA_DEFINITIONS = `
   (compact_constructor_declaration name: (identifier) @outline_name)
   (field_declaration declarator: (variable_declarator name: (identifier) @name))
   (constant_declaration declarator: (variable_declarator name: (identifier) @name))
+  (enum_constant name: (identifier) @outline_name)
 `
 
 export const CPP_DEFINITIONS = `
@@ -126,6 +130,7 @@ export const CPP_DEFINITIONS = `
   (class_specifier name: (type_identifier) @name)
   (struct_specifier name: (type_identifier) @name)
   (enum_specifier name: (type_identifier) @name)
+  (enumerator name: (identifier) @outline_name)
   (union_specifier name: (type_identifier) @name body: (_))
   (type_definition declarator: (type_identifier) @name)
   (alias_declaration name: (type_identifier) @name)
@@ -167,6 +172,7 @@ export const CSHARP_DEFINITIONS = `
   (conversion_operator_declaration type: (_) @outline_name)
   (namespace_declaration name: (_) @outline_name)
   (file_scoped_namespace_declaration name: (_) @outline_name)
+  (enum_member_declaration name: (identifier) @outline_name)
 `
 
 export const RUBY_DEFINITIONS = `
@@ -196,6 +202,7 @@ export const PHP_DEFINITIONS = `
   (property_promotion_parameter name: (variable_name) @outline_name)
   (namespace_use_declaration) @import
   (use_declaration) @import
+  (enum_case name: (name) @outline_name)
 `
 
 export const BASH_DEFINITIONS = `

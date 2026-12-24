@@ -355,6 +355,8 @@
       "moveToWindow": "In Fenster verschieben",
       "showWindow": "Fenster anzeigen",
       "mainWindow": "Hauptfenster",
+      "andMore_one": "und {{count}} mehr",
+      "andMore_other": "und {{count}} weitere",
       "moveBackToMainWindow": "Ins Hauptfenster verschieben",
       "moveAllBackToMainWindow": "Alle {{count}} ins Hauptfenster verschieben",
       "moveCountBackToMainWindow": "{{count}} ins Hauptfenster verschieben",
@@ -2662,6 +2664,10 @@
         "link": "Projekt verknüpfen",
         "search": "Projekte suchen",
         "noMatch": "Keine Projekte entsprechen der Suche.",
+        "noProjects": "Auf dem Host dieses Bots gibt es noch keine Projekte.",
+        "loadingProjects": "Projekte werden geladen…",
+        "projectsFailed": "Die Projekte dieses Hosts konnten nicht geladen werden.",
+        "otherHost": "Das Projekt liegt auf einem anderen Host. {{bot}} kann Skills nur aus Projekten auf dem eigenen Host laden.",
         "title": "Skills",
         "listedTitle": "{{agent}} kann diese Skills nicht direkt laden.",
         "listedBody": "{{bot}} erhält in seinen Anweisungen eine Liste davon und liest einen Skill, wenn er passt. Sie erscheinen nicht in seinem /-Menü.",
@@ -3788,6 +3794,8 @@
           "cleanup": {
             "9d6e531da6": "Der Arbeitsbereich existiert nicht mehr.",
             "changedSinceConfirmation": "Der Arbeitsbereich wurde nach der Bestätigung geändert. Vor dem Entfernen aktualisieren und erneut prüfen.",
+            "hostCollisionUpdateNamedServer": "Dieser Arbeitsbereich ist auf mehreren Hosts unter demselben Pfad vorhanden. Aktualisiere Orca auf {{server}}, um den Arbeitsbereich sicher zu entfernen.",
+            "hostCollisionUpdateServer": "Dieser Arbeitsbereich ist auf mehreren Hosts unter demselben Pfad vorhanden. Aktualisiere Orca auf dem gekoppelten Server, um den Arbeitsbereich sicher zu entfernen.",
             "hostCollision": "Fehler: Dieser Arbeitsbereich existiert auf mehreren Hosts unter demselben Pfad",
             "hostUnresolved": "Orca kann nicht ermitteln, zu welchem Host dieser Arbeitsbereich gehört. Die Projekte aktualisieren und erneut prüfen.",
             "gitStatusUnavailable": "Orca konnte den Git-Status dieses Arbeitsbereichs nicht prüfen. Erneut versuchen oder den Arbeitsbereich über die Seitenleiste oder Projektliste des jeweiligen Hosts löschen.",
@@ -23443,6 +23451,8 @@
       "notices": {
         "contextCleared": "Kontext geleert",
         "compaction": "Kontext komprimiert",
+        "configurationWarning": "{{agent}}: Konfigurationswarnung. Details anzeigen.",
+        "deprecationNotice": "{{agent}}: Hinweis zu veralteten Elementen. Details anzeigen.",
         "details": "Details",
         "plan": "Plan",
         "historyRepaired": "Ein Teil des Chatverlaufs konnte nicht geladen werden.",
@@ -34918,6 +34928,7 @@
       "notFound": "Bot ist nicht mehr verfügbar.",
       "failed": "Bot konnte nicht in einem neuen Fenster geöffnet werden.",
       "moveBackFailed": "Bot konnte nicht zurück ins Hauptfenster verschoben werden.",
+      "openItemsInNewWindow": "{{count}} in neuem Fenster öffnen",
       "openCountInNewWindow_one": "{{count}} Bot in neuem Fenster öffnen",
       "openCountInNewWindow_other": "{{count}} Bots in neuem Fenster öffnen"
     },
@@ -35816,6 +35827,7 @@
           "nestedWorkspaceFailed": "Verschachtelter Arbeitsbereich konnte nicht entfernt werden",
           "workspaceMissing": "Arbeitsbereich existiert nicht mehr",
           "forceNeedsApproval": "Bestätigung vor erzwungenem Löschen erforderlich",
+          "pairedServerUpdateRequired": "Gekoppelter Server benötigt ein Update",
           "hostOwnerUnclear": "Host-Zugehörigkeit unklar",
           "removalFailed": "Entfernen fehlgeschlagen"
         }

@@ -1469,6 +1469,7 @@
         "goneDetail": "請在 bot 的「工具」中重新設定。",
         "readyAs": "已以 {{label}} 身分連線。你的應用程式登入資訊由 Composio 保管。",
         "custody": "你的應用程式登入資訊由 Composio 保管。",
+        "browseOnComputer": "在電腦上的 Orca 中，從 bot 的「工具」瀏覽更多應用程式。",
         "browse": "瀏覽更多應用程式",
         "setUpFirst": "在 Composio 中設定 {{app}}",
         "notSetUpYet": "尚未設定",

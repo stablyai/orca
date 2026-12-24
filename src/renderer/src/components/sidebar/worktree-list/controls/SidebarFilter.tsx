@@ -46,6 +46,12 @@ import { withoutHiddenRepos } from '../../../../../../shared/project/catalog/hid
 const getAppStoreState = (): ReturnType<typeof useAppStore.getState> => useAppStore.getState()
 const EMPTY_STRING_SET: ReadonlySet<string> = new Set()
 
+const isPlainKey = (event: React.KeyboardEvent, key: string): boolean =>
+  event.key === key && !(event.shiftKey || event.ctrlKey || event.altKey || event.metaKey)
+
+const lastSwitchIn = (menu: Element | null): HTMLElement | undefined =>
+  Array.from(menu?.querySelectorAll<HTMLElement>('[role="menuitemcheckbox"]') ?? []).at(-1)
+
 type SidebarFilterProps = {
   preserveWorkspaceBoardOpen?: boolean
   tooltipSide?: 'top' | 'right' | 'bottom' | 'left'
@@ -182,6 +188,14 @@ const SidebarFilter = React.memo(function SidebarFilter({
         align="start"
         sideOffset={8}
         className="w-72"
+        onKeyDown={(event) => {
+          if (
+            isPlainKey(event, 'ArrowDown') &&
+            event.target === lastSwitchIn(event.currentTarget)
+          ) {
+            event.currentTarget.querySelector('input')?.focus()
+          }
+        }}
         data-workspace-board-preserve-open={preserveWorkspaceBoardOpen ? '' : undefined}
       >
         <FilterToggleRow
@@ -294,7 +308,14 @@ const SidebarFilter = React.memo(function SidebarFilter({
                   setCommandValueOverride(null)
                   setQuery(nextQuery)
                 }}
-                onKeyDown={(event) => event.stopPropagation()}
+                onKeyDown={(event) => {
+                  event.stopPropagation()
+                  // The only keyboard way to the switches above; elsewhere in the text Arrow Up moves the caret.
+                  if (isPlainKey(event, 'ArrowUp') && event.currentTarget.selectionEnd === 0) {
+                    event.preventDefault()
+                    lastSwitchIn(event.currentTarget.closest('[role="menu"]'))?.focus()
+                  }
+                }}
                 className="h-8 py-2 text-xs"
                 wrapperClassName="mx-1 rounded-[7px] border border-border/70 px-2"
                 iconClassName="h-3.5 w-3.5"

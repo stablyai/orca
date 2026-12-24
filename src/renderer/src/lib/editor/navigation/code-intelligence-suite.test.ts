@@ -581,7 +581,8 @@ describe('Document Symbols (Cmd+Shift+O) across all 12 grammars', () => {
       'count:property',
       'items:property',
       'save:method',
-      'E:enum'
+      'E:enum',
+      'V:constant'
     ])
     expect(symbols.filter((s) => s.kind === 'property').every((s) => s.outlineOnly)).toBe(true)
   })
