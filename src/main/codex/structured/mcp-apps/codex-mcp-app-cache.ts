@@ -16,6 +16,8 @@ type QueuedCapture = {
   call: AppCall
   key: string
   load: () => Promise<AgentJournalMcpApp | null>
+  repair: boolean
+  retry?: () => Promise<void> | undefined
   attach: (app: AgentJournalMcpApp) => void
   done: PromiseWithResolvers<void>
 }
@@ -67,8 +69,17 @@ export function keep<T>(map: Map<string, T>, key: string, value: T, max: number)
 type FileCheck = { finish: (valid: boolean) => Promise<void> | undefined; done: Promise<void> }
 const checking = new WeakMap<AgentJournalMcpApp, FileCheck>()
 
+export async function appFilesAvailable(app: AgentJournalMcpApp) {
+  const release = await fileChecks.acquire(0)
+  try {
+    return await hasMcpAppFiles(app)
+  } finally {
+    release()
+  }
+}
+
 // A replay can report the same row again while a file check is waiting.
-export function checkCapture(app: AgentJournalMcpApp, finish: FileCheck['finish']) {
+function checkCapture(app: AgentJournalMcpApp, finish: FileCheck['finish']) {
   const pending = checking.get(app)
   if (pending) {
     pending.finish = finish
@@ -77,15 +88,7 @@ export function checkCapture(app: AgentJournalMcpApp, finish: FileCheck['finish'
   if (fileChecks.pendingCount >= MAX_CACHED_APPS) {
     return
   }
-  const run = async () => {
-    const release = await fileChecks.acquire(0)
-    try {
-      return await hasMcpAppFiles(app)
-    } finally {
-      release()
-      checking.delete(app)
-    }
-  }
+  const run = () => appFilesAvailable(app).finally(() => checking.delete(app))
   const check: FileCheck = {
     finish,
     done: run()
@@ -96,13 +99,19 @@ export function checkCapture(app: AgentJournalMcpApp, finish: FileCheck['finish'
   return check.done
 }
 
-// When all readers are busy, use the existing app now and evict it on a failed check.
-export function recheckCachedApp(key: string, app: AgentJournalMcpApp) {
+export function recheckCachedApp(
+  key: string,
+  app: AgentJournalMcpApp,
+  onMissing: () => Promise<void>
+) {
   return checkCapture(app, (valid) => {
-    if (!valid && cachedDocument(key) === app) {
+    if (valid) {
+      return
+    }
+    if (cachedDocument(key) === app) {
       forgetDocument(key)
     }
-    return undefined
+    return onMissing()
   })
 }
 
@@ -136,12 +145,22 @@ export class CodexAppQueue {
     call: AppCall,
     key: string,
     load: QueuedCapture['load'],
-    attach: QueuedCapture['attach']
-  ) {
-    const current = inFlight.get(key) ?? this.waiting.get(row)
-    if (current?.key === key) {
-      current.attach = attach
-      return current.done.promise
+    attach: QueuedCapture['attach'],
+    current: () => boolean,
+    repair: boolean
+  ): Promise<void> | undefined {
+    const runningJob = inFlight.get(key)
+    const prior = runningJob ?? this.waiting.get(row)
+    if (prior?.key === key) {
+      if (runningJob) {
+        // A reconnect must retry through the new connection's queue, even if the old one was idle.
+        prior.retry = () =>
+          current() ? this.add(row, call, key, load, attach, current, repair) : undefined
+      } else {
+        prior.load = load
+      }
+      prior.attach = attach
+      return prior.done.promise
     }
     const active = this.active
     const running = active !== undefined && active !== row && !this.waiting.has(active)
@@ -149,7 +168,7 @@ export class CodexAppQueue {
       return
     }
     retain(call)
-    const job = { call, key, load, attach, done: Promise.withResolvers<void>() }
+    const job = { call, key, load, attach, repair, done: Promise.withResolvers<void>() }
     this.waiting.set(row, job)
     queued.set(row, this)
     this.queue ??= this.drain()
@@ -167,8 +186,10 @@ export class CodexAppQueue {
       const [row, job] = next.value
       this.waiting.delete(row)
       queued.delete(row)
-      this.active = row
+      // A missing-file repair can run only from idle and never reserves a fresh capture's slot.
+      this.active = job.repair ? undefined : row
       inFlight.set(job.key, job)
+      let retry: QueuedCapture['retry']
       try {
         const app = await job.load().catch((error) => {
           if (
@@ -194,11 +215,11 @@ export class CodexAppQueue {
           job.attach(app)
         }
       } catch {
-        // A transport interruption leaves this resource retryable.
+        retry = job.retry
       } finally {
         inFlight.delete(job.key)
+        job.done.resolve(retry?.())
         releaseCall(job.call)
-        job.done.resolve()
       }
     }
     this.active = undefined

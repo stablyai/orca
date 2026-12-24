@@ -158,6 +158,9 @@ async function storedAppFiles(app: AppFiles): Promise<boolean> {
 
 /** Check for a missing attachment without reading a multi-megabyte app on each replay. */
 export async function hasMcpAppFiles(app: AppFiles): Promise<boolean> {
+  if (!getAgentSessionAttachmentStore()) {
+    throw new Error('Attachment store is unavailable')
+  }
   if (!(await storedAppFiles(app))) {
     return false
   }

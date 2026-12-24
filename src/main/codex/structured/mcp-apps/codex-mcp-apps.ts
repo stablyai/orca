@@ -8,9 +8,7 @@ import {
 import {
   appCall,
   cachedDocument,
-  forgetDocument,
   keep,
-  checkCapture,
   recheckCachedApp,
   fileChecks,
   CodexAppQueue
@@ -36,6 +34,15 @@ const MAX_KEPT = 64
 const listings = new Map<string, { at: number; tools: Promise<Record<string, unknown>> }>()
 // The completion that last wrote each row: Codex reuses an item id, and so its row, in a later turn.
 const rowWriters = new Map<string, object>()
+
+function cachedWithdrawal(row: string, writer: object, attached: Promise<void | (() => void)>) {
+  return async () => {
+    const withdraw = await attached
+    if (typeof withdraw === 'function' && rowWriters.get(row) === writer) {
+      withdraw()
+    }
+  }
+}
 
 /** The server's own tool definition, as the thread's connection to it lists it. */
 async function codexMcpTool(
@@ -85,7 +92,8 @@ export class CodexMcpAppCapture {
     threadId: string,
     turnId: string | null,
     item: CodexThreadItem,
-    attach: (mcpApp: AgentJournalMcpApp) => void
+    attach: (mcpApp: AgentJournalMcpApp) => void | (() => void),
+    repair = false
   ): Promise<void> | undefined {
     const row = JSON.stringify([threadId, item.id])
     const writer = {}
@@ -120,24 +128,19 @@ export class CodexMcpAppCapture {
       const attached = Promise.resolve()
         .then(() => {
           if (rowWriters.get(row) === writer) {
-            attach(cached)
+            return attach(cached)
           }
         })
         .catch(() => {})
+      const withdraw = cachedWithdrawal(row, writer, attached)
       if (fileChecks.pendingCount) {
-        void recheckCachedApp(resource, cached)
-        return attached
+        return recheckCachedApp(resource, cached, withdraw)
       }
-      return checkCapture(cached, (valid) => {
-        if (valid) {
-          return
-        }
-        if (cachedDocument(resource) === cached) {
-          forgetDocument(resource)
-        }
+      return recheckCachedApp(resource, cached, async () => {
+        await withdraw()
         // New captures take priority. A replay can retry the missing document.
         if (rowWriters.get(row) === writer && !this.queue.busy) {
-          return this.observe(threadId, turnId, item, attach)
+          return this.observe(threadId, turnId, item, attach, true)
         }
         return undefined
       })
@@ -167,7 +170,9 @@ export class CodexMcpAppCapture {
         if (rowWriters.get(row) === writer) {
           attach(app)
         }
-      }
+      },
+      () => rowWriters.get(row) === writer,
+      repair
     )
   }
 }

@@ -189,7 +189,7 @@ export class CodexJournalItems {
       void this.deps.mcpApps?.observe(threadId, turnId, item, (mcpApp) => {
         if (translated.body?.kind === 'tool-call') {
           const options = this.deps.attributionFor(threadId, turnId)
-          writeMcpAppRow(this.deps.sink, identity, { ...translated.body, mcpApp }, options)
+          return writeMcpAppRow(this.deps.sink, identity, { ...translated.body, mcpApp }, options)
         }
       })
     }

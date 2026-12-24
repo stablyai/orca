@@ -16,6 +16,7 @@ export type McpAppRow = {
   sessionId: string
   itemId: string
   appKey: string
+  version?: string
 }
 
 // Snapshots run to megabytes; keep the few a reader scrolls back and forth between.
@@ -39,7 +40,11 @@ export function readMcpAppDocument(row: McpAppRow): Promise<McpAppSnapshot | nul
     row.target,
     'agentSession.mcpAppDocument',
     { sessionId: row.sessionId, itemId: row.itemId }
-  ).then((answer) => (answer.ok ? answer.snapshot : null))
+  ).then((answer) =>
+    answer.ok && (!row.version || !answer.version || answer.version === row.version)
+      ? answer.snapshot
+      : null
+  )
   keptDocuments.set(key, { appKey: row.appKey, read })
   const forget = () => keptDocuments.get(key)?.read === read && keptDocuments.delete(key)
   read.then((snapshot) => snapshot ?? forget(), forget)
