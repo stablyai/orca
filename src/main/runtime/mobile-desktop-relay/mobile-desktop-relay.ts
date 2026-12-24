@@ -34,7 +34,7 @@ import {
   withRelayedDesktopDefaults,
   type RelayedDesktopDefaults
 } from './relayed-phone-frames'
-import { RelayedAccessRefusal, relayRefusalCode } from './relayed-access-refusal'
+import { relayRefusalCode } from './relayed-access-refusal'
 
 const RELAY_CONNECT_TIMEOUT_MS = PHONE_RELAY_CONNECT_BUDGET_MS
 
@@ -64,7 +64,7 @@ export class MobileDesktopRelay {
       options.relayedPhoneServers
     )
     this.runtimeHosts = new RuntimeClientHostWatch(options, this.links, this.grants, (link, why) =>
-      this.endLink(link, new RelayedAccessRefusal(why))
+      this.endLink(link, why)
     )
     this.stopRetirementWatch = options.hosts.onEnvironmentRetired((environmentId) =>
       this.retireEnvironment(environmentId)
