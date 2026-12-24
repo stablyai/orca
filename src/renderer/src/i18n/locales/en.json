@@ -28240,6 +28240,10 @@
       "skippedControlPaths": "This Windows terminal skipped paths containing control characters.",
       "uploadedWithoutPaste": "Upload finished, but the paths couldn't be pasted into the terminal."
     },
+    "manualRecoveryBanner": {
+      "title": "This terminal stopped responding",
+      "body": "Orca already reconnected it several times in the last few minutes."
+    },
     "newerDaemonBanner": {
       "failedTitle": "Couldn't reopen this terminal",
       "title": "This terminal was opened in a newer version of Orca",

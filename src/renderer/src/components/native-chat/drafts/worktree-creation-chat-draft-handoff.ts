@@ -7,6 +7,11 @@ import {
   waitForNativeChatComposerHandoff
 } from '@/components/native-chat/composer/focus/native-chat-composer-mount'
 import { captureNativeChatComposerFocusIntent } from '@/components/native-chat/composer/focus/native-chat-composer-focus-intent'
+import { draftHost } from './native-chat-draft-owner'
+import * as scopes from './native-chat-draft-scope'
+import * as recovery from './native-chat-launch-draft-recovery'
+import { withTimeout } from '../../../../../shared/concurrency/promise-timeout-fallback'
+import { nativeChatComposerDraftWriteSettled } from './native-chat-composer-draft-persistence'
 
 const HANDOFF_READY_TIMEOUT_MS = 5000
 
@@ -24,18 +29,40 @@ export async function handOffWorktreeCreationChatDraft(args: {
   if (tab?.contentType !== 'agent-session') {
     return
   }
+  const executionHostId = tab.executionHostId
+    ? draftHost(useAppStore.getState(), args.worktreeId, tab.executionHostId)
+    : getStructuredAgentSessionLaunchOwner(tab.entityId)
+  if (!executionHostId || args.abandonedSignal.aborted) {
+    return
+  }
+  recovery.preparePendingLaunchDraftMove(
+    args.sourceScope,
+    scopes.structuredAgentSessionDraftScopeKey(tab.entityId),
+    {
+      workspaceId: args.worktreeId,
+      executionHostId
+    }
+  )
   const state = useAppStore.getState()
-  if (
+  const reveal =
     args.shouldActivateOnCompletion &&
     state.activeView === 'terminal' &&
     state.activePendingCreationId === args.creationId
-  ) {
+  if (reveal) {
     requestBackgroundTerminalWorktreeMount({ worktreeId: args.worktreeId, tabIds: [tab.id] })
+  }
+  const deadline = performance.now() + HANDOFF_READY_TIMEOUT_MS
+  await withTimeout(
+    nativeChatComposerDraftWriteSettled(args.sourceScope),
+    HANDOFF_READY_TIMEOUT_MS,
+    false
+  )
+  if (reveal) {
     await waitForNativeChatComposerHandoff(
       args.sourceScope,
       tab.id,
       args.revealAbandonedSignal,
-      HANDOFF_READY_TIMEOUT_MS
+      Math.max(0, deadline - performance.now())
     )
   }
   if (args.abandonedSignal.aborted) {
@@ -47,12 +74,9 @@ export async function handOffWorktreeCreationChatDraft(args: {
   if (selection) {
     captureNativeChatComposerFocusIntent().request(tab.id)
   }
-  const executionHostId = tab.executionHostId ?? getStructuredAgentSessionLaunchOwner(tab.entityId)
-  if (executionHostId) {
-    moveStructuredAgentLaunchDraft(
-      { sessionId: tab.entityId, worktreeId: args.worktreeId, executionHostId },
-      args.sourceScope,
-      selection
-    )
-  }
+  moveStructuredAgentLaunchDraft(
+    { sessionId: tab.entityId, worktreeId: args.worktreeId, executionHostId },
+    args.sourceScope,
+    selection
+  )
 }
