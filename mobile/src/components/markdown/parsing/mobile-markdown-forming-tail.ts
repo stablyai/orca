@@ -129,24 +129,37 @@ function finishedSpans(tokens: readonly Token[]): string[] {
   return spans
 }
 
-const EMPHASIS_OPEN = /^(?:strong|em|s)_open$/
+const closerLength = (text: string): number => /[*_~]*$/.exec(text.trimEnd())![0].length
 
-function emphasisCount(tokens: readonly Token[]): number {
-  return tokens
-    .flatMap((token) => token.children ?? [])
-    .filter((child) => EMPHASIS_OPEN.test(child.type)).length
+/** Whether the closer added to `text` pairs with nothing, so it would draw. remend skips a closer after
+ *  `<b`, so for `**a<b:** and` it adds one more. */
+function drawsCloser(text: string, closed: string, tokens: readonly Token[]): boolean {
+  if (closerLength(closed) <= closerLength(text)) {
+    return false
+  }
+  const footnotes = tokens.findIndex((token) => token.type === 'footnote_block_open')
+  const last = tokens
+    .slice(0, footnotes === -1 ? undefined : footnotes)
+    .findLast((token) => token.type === 'inline')
+    ?.children?.at(-1)
+  return last?.type === 'text' && /[*_~]$/.test(last.content)
 }
 
 /** An image remend finished: its address is still arriving. */
 const HALF_IMAGE = `link ${INCOMPLETE_IMAGE_PLACEHOLDER}`
 
-/** Whether closing a tail left its finished spans alone. Code closed at the end takes in what looked
- *  like spans while its backtick was open. */
-function keepsSpans(spans: readonly string[], closed: readonly string[]): boolean {
-  const changed = closed.findIndex((span, index) => span !== spans[index])
-  return changed === -1
-    ? closed.length === spans.length
-    : changed === closed.length - 1 && closed[changed]!.startsWith('code ')
+const isCode = (span: string): boolean => span.startsWith('code ')
+
+/** Whether closing a tail left its finished math, links and images alone. Code closed at the end takes
+ *  in what looked like them while its backtick was open. */
+function keepsSpans(typed: readonly string[], closed: readonly string[]): boolean {
+  const before = typed.filter((span) => !isCode(span))
+  const after = closed.filter((span) => !isCode(span))
+  const closedCode = closed.length - after.length > typed.length - before.length
+  return (
+    after.every((span, index) => span === before[index]) &&
+    (after.length === before.length || (closedCode && isCode(closed.at(-1)!)))
+  )
 }
 
 /** Formulas remend could misread: the `[` of `\([0, 1)\)` as a link, the `<b` of `\(a<b\)` as a tag. */
@@ -271,12 +284,10 @@ export function withLastBlockClosed(
     }
     const closedSpans = finishedSpans(result.tokens)
     const halfImages = closedSpans.filter((span) => span === HALF_IMAGE).length
-    // remend skips a closer after `<b`, so for `**a<b:** and` it adds one more, which would draw.
-    const drawsCloser =
-      closed.length > trimmed.text.length &&
-      /[*_~]$/.test(closed) &&
-      emphasisCount(result.tokens) <= emphasisCount(tokens)
-    if (drawsCloser || halfImages !== closed.split(INCOMPLETE_IMAGE_PLACEHOLDER).length - 1) {
+    if (
+      drawsCloser(trimmed.text, closed, result.tokens) ||
+      halfImages !== closed.split(INCOMPLETE_IMAGE_PLACEHOLDER).length - 1
+    ) {
       continue
     }
     const finished = closedSpans.filter((span) => span !== HALF_IMAGE)
