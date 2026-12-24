@@ -217,6 +217,7 @@ export async function readWorktreeCatalog(
   }
   const entry = resolveEntry(repo, runtimeKey)
   let last: WorktreeCatalogObservation | null = null
+  let outdatedAt = 0
   for (let flights = 0; flights < (requirement.overtakenFlights ?? 1); flights += 1) {
     const now = Date.now()
     const failure = entry.failure
@@ -224,8 +225,9 @@ export async function readWorktreeCatalog(
       return { observation: failure, superseded: false }
     }
     const success = entry.success
+    outdatedAt = Math.max(outdatedAt, success?.outdatedAt ?? 0)
     let pendingProbe: Promise<WorktreeAdminProbeResult> | null = null
-    if (success && isCurrent(entry, success)) {
+    if (success && isCurrent(entry, success) && success.startedAt >= outdatedAt) {
       if (!requirement.verifyNow && acceptable(success, requirement, now)) {
         return { observation: success, superseded: false }
       }
@@ -256,7 +258,7 @@ export async function readWorktreeCatalog(
       break
     }
     last = observed
-    if (isCurrent(entry, last)) {
+    if (isCurrent(entry, last) && last.startedAt >= outdatedAt) {
       return { observation: last, superseded: false }
     }
   }

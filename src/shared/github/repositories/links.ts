@@ -26,6 +26,20 @@ function matchGitHubItemPath(url: URL): RegExpExecArray | null {
   return GH_ITEM_PATH_RE.exec(url.pathname.replace(/\/+$/, ''))
 }
 
+// A scheme-less github.com/... paste names the same page as its https:// URL.
+export function isSchemelessGitHubUrl(value: string): boolean {
+  return /^(?:www\.)?github\.com\//i.test(value)
+}
+
+function parseHttpUrl(value: string): URL | null {
+  try {
+    const url = new URL(isSchemelessGitHubUrl(value) ? `https://${value}` : value)
+    return url.protocol === 'https:' || url.protocol === 'http:' ? url : null
+  } catch {
+    return null
+  }
+}
+
 function parseGitHubItemNumber(value: string): number | null {
   const parsed = Number.parseInt(value, 10)
   return parsed > 0 ? parsed : null
@@ -43,14 +57,8 @@ export function parseGitHubIssueOrPRNumber(input: string): number | null {
     return parseGitHubItemNumber(numeric)
   }
 
-  let url: URL
-  try {
-    url = new URL(trimmed)
-  } catch {
-    return null
-  }
-
-  if (url.protocol !== 'https:' && url.protocol !== 'http:') {
+  const url = parseHttpUrl(trimmed)
+  if (!url) {
     return null
   }
 
@@ -69,14 +77,8 @@ export function parseGitHubIssueOrPRLink(input: string): GitHubIssueOrPRLink | n
     return null
   }
 
-  let url: URL
-  try {
-    url = new URL(trimmed)
-  } catch {
-    return null
-  }
-
-  if (url.protocol !== 'https:' && url.protocol !== 'http:') {
+  const url = parseHttpUrl(trimmed)
+  if (!url) {
     return null
   }
 
@@ -91,7 +93,11 @@ export function parseGitHubIssueOrPRLink(input: string): GitHubIssueOrPRLink | n
 
   return {
     // URL identity must preserve GHES server and non-default port; hostname would redirect API calls to 443.
-    slug: { owner: match[1], repo: match[2], host: url.host },
+    slug: {
+      owner: match[1],
+      repo: match[2],
+      host: url.host === 'www.github.com' ? 'github.com' : url.host
+    },
     type: match[3].toLowerCase() === 'pull' ? 'pr' : 'issue',
     number
   }

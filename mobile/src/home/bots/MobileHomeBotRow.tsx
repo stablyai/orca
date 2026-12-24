@@ -3,7 +3,6 @@ import { Users } from 'lucide-react-native'
 import { botHomeWorktreeId } from '../../bots/host-bots-read'
 import { mobileBotRowLimitAndPane } from '../../bots/mobile-bot-row-line'
 import { useMobileBotUsageLimitStop } from '../../bots/use-mobile-bot-usage-limit-stop'
-import { useSharedNowSnapshot } from '../../hooks/use-now'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../src/shared/execution-host/execution-host'
 import { MobileBotRowView } from '../../bots/MobileBotRowView'
 import { intlLocaleFor } from '../../i18n/ui-intl-locale'
@@ -15,9 +14,6 @@ import { botFaceState, MobileHomeBotFace } from './MobileHomeBotFace'
 
 const NO_ASKS: ReadonlySet<string> = new Set()
 
-const keepNow = (now: number): number => now
-const noClock = (): number => 0
-
 /** A live bot's usage-limit stop, which takes its line's place, and the pane its line opens. */
 export function useHomeBotRowLimit(row: HomeBotRow): {
   limitText: string | null
@@ -28,17 +24,15 @@ export function useHomeBotRowLimit(row: HomeBotRow): {
   // A kept row (no dot) isn't live, and a server's sessions aren't on its paired computer's feed.
   const live =
     row.kind === 'bot' && row.dot !== null && row.executionHost === LOCAL_EXECUTION_HOST_ID
-  // Only a live row's stop can end, so only it redraws on the clock.
-  const now = useSharedNowSnapshot(60_000, live ? keepNow : noClock)
   const homeId = row.kind === 'bot' ? botHomeWorktreeId(row.bot) : null
   const workspaceIds = useMemo(() => (homeId ? [homeId] : []), [homeId])
-  const stop = useMobileBotUsageLimitStop(live ? row.pairedHostId : null, workspaceIds, now)
+  const stop = useMobileBotUsageLimitStop(live ? row.pairedHostId : null, workspaceIds, 60_000)
   return row.kind === 'bot'
     ? mobileBotRowLimitAndPane(
         stop,
         row.line,
-        { dot: row.dot, chatSessionId: row.bot.chatSessionId },
-        now,
+        { dot: row.dot, chatSessionId: row.bot.chatSessionId, chats: row.chats },
+        stop?.now ?? 0,
         t,
         // Both of Home's rows say this line, never a count, so a tap opens the chat it comes from.
         intlLocale
