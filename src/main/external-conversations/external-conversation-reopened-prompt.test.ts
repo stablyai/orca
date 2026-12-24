@@ -10,9 +10,11 @@ import { createTrackedJournalOpener } from '../native-chat/agent-session-journal
 import { createStructuredAgentSessionLogger } from '../native-chat/agent-session-wire/host/structured-agent-session-logger'
 import { StructuredAgentSessionClientDelivery } from '../native-chat/agent-session-wire/publication/subscribers/structured-agent-session-client-delivery'
 import { indexedStatusFeedSession } from '../native-chat/agent-session-wire/observations/testing/structured-agent-session-status-feed-test-session.test-fixture'
+import { toConnectorEvent } from '../connector-cloud/connector-event-wire'
 import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import { chatPaneKey, type ConversationChat } from './external-conversation-chat'
 import { DeliveryReceipts } from './external-conversation-delivery-receipts'
+import type { ConversationEvent } from './external-conversation-events'
 import type { ExternalConversationHost } from './external-conversation-host'
 import type { ExternalConversationLinkStore } from './external-conversation-link-index'
 import type { EndedTurnReplies } from './external-conversation-reply-fill'
@@ -22,7 +24,8 @@ import { asLocalBridge } from './external-conversation-watch-audiences'
 const SESSION_ID = 'reopened-chat-1'
 const FOLDER_ID = 'reopened-home-1'
 const THREAD = { source: 'telegram' as const, externalId: '900001:dm' }
-const DELIVERY = { account: 'account-1', conversation: THREAD, deliveryId: 'delivery-1' }
+const SLACK_DM = { source: 'slack' as const, externalId: 'slack:T01:D01:dm' }
+type Conversation = typeof THREAD | typeof SLACK_DM
 const ANSWER = 'The folder is tidy: https://github.com/example/garden/pull/7'
 const journals = createTrackedJournalOpener()
 let stateDirectory: string | undefined
@@ -41,7 +44,7 @@ afterEach(async () => {
   }
 })
 
-async function journalWithOpenApproval() {
+async function journalWithOpenApproval(conversation: Conversation, typedInOrca: boolean) {
   stateDirectory = await mkdtemp(join(tmpdir(), 'orca-reopened-prompt-'))
   const journal = await journals.open({
     stateDirectory,
@@ -65,9 +68,13 @@ async function journalWithOpenApproval() {
     {
       kind: 'message',
       role: 'user',
-      origin: 'connector',
-      connectorConversation: THREAD,
-      connectorDelivery: DELIVERY,
+      ...(typedInOrca
+        ? {}
+        : {
+            origin: 'connector' as const,
+            connectorConversation: conversation,
+            connectorDelivery: { account: 'account-1', conversation, deliveryId: 'delivery-1' }
+          }),
       blocks: [{ type: 'text', text: 'tidy the folder' }]
     },
     inThread
@@ -133,8 +140,21 @@ async function journalWithOpenApproval() {
 }
 
 /** A chat whose agent asked, then Orca restarted: it is opened first, its kept agent comes back after. */
-async function reopenedChat() {
-  const { journal, promptId, answerInOrca, endTurn } = await journalWithOpenApproval()
+async function reopenedChat({
+  conversation = THREAD,
+  bot = { kind: 'bot', botId: 'bot-1' },
+  typedInOrca = false,
+  outbox = true
+}: {
+  conversation?: Conversation
+  bot?: ExternalConversationLink['bot']
+  typedInOrca?: boolean
+  outbox?: boolean
+} = {}) {
+  const { journal, promptId, answerInOrca, endTurn } = await journalWithOpenApproval(
+    conversation,
+    typedInOrca
+  )
   type Sessions = ConstructorParameters<typeof StructuredAgentSessionClientDelivery>[0]
   const sessions: Sessions = new Map()
   const published: unknown = {
@@ -172,11 +192,11 @@ async function reopenedChat() {
   } as unknown as ConversationChat
   const paneKey = chatPaneKey(SESSION_ID)
   const link: ExternalConversationLink = {
-    ...THREAD,
+    ...conversation,
     sessionId: SESSION_ID,
     agent: 'claude',
     paneKey,
-    bot: { kind: 'bot', botId: 'bot-1' },
+    bot,
     createdAt: 100
   }
   const folder = { id: FOLDER_ID, externalConversations: [link] }
@@ -213,14 +233,21 @@ async function reopenedChat() {
       return () => paneListeners.delete(listener)
     },
     promptsAudience: () => true,
-    replyFill: () => async (turn) => {
-      filled.push(turn)
-      return { covered: new Set([THREAD.externalId]), paused: false }
-    }
+    replyFill: () =>
+      outbox
+        ? async (turn) => {
+            filled.push(turn)
+            return { covered: new Set([conversation.externalId]), paused: false }
+          }
+        : null
   }))
+  const sent: ConversationEvent[] = []
   const connect = (localBridge = false) => {
     const told: string[] = []
     conversations.watch(localBridge ? asLocalBridge(host) : host, (event) => {
+      if (event.kind !== 'snapshot') {
+        sent.push(event)
+      }
       if (event.kind === 'snapshot') {
         told.push(`snapshot ${event.conversations[0]?.prompt?.kind ?? 'none'}`)
       } else if (event.kind === 'prompt') {
@@ -238,7 +265,7 @@ async function reopenedChat() {
     includePrompts: true,
     emit: (event) => void notified.push(event.type)
   })
-  const setPhase = (phase?: 'starting' | 'ready') => {
+  const setPhase = (phase?: 'starting' | 'ready' | null) => {
     const child = phase ? { generation: 'child-1', fence: 0, phase } : null
     const session: unknown = indexedStatusFeedSession({ journal, child, provider: 'claude' })
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: publishing reads only the fixture's fields.
@@ -251,19 +278,21 @@ async function reopenedChat() {
   }
   return {
     connect,
+    sent,
     filled,
     notified,
     promptId,
     answerInOrca,
     endTurn,
     seam: conversations,
+    delivery,
     host,
     open: async () => {
       setPhase()
       delivery.publishRestored(SESSION_ID)
       await settle()
     },
-    agent: async (phase: 'starting' | 'ready') => {
+    agent: async (phase: 'starting' | 'ready' | null) => {
       setPhase(phase)
       delivery.publishStatus(SESSION_ID)
       await settle()
@@ -305,10 +334,10 @@ it('asks an open question again once its agent is back, also when it was just ra
   expect(told).toEqual(['snapshot none'])
   await chat.agent('ready')
   await vi.advanceTimersByTimeAsync(HOLD_MS)
-  expect(told).toEqual(['snapshot none', 'prompt approval'])
+  expect(told).toEqual(['snapshot none', 'turn-started', 'prompt approval'])
   await chat.unrelatedChange()
   await vi.advanceTimersByTimeAsync(HOLD_MS)
-  expect(told).toEqual(['snapshot none', 'prompt approval'])
+  expect(told).toEqual(['snapshot none', 'turn-started', 'prompt approval'])
   expect(chat.notified).toEqual([])
 })
 
@@ -318,7 +347,7 @@ it('asks a question raised a moment before a fast restart', async () => {
   await chat.open()
   await chat.agent('ready')
   await vi.advanceTimersByTimeAsync(HOLD_MS)
-  expect(told).toEqual(['snapshot none', 'prompt approval'])
+  expect(told).toEqual(['snapshot none', 'turn-started', 'prompt approval'])
 })
 
 it('asks the other chat app though an answer was refused while the agent started', async () => {
@@ -386,4 +415,110 @@ it("sends the answer of a chat's own request to it after a restart, with its wor
   await vi.waitFor(() => expect(told.some((event) => event.startsWith('turn-ended'))).toBe(true))
   expect(chat.filled).toMatchObject([{ stamps: [{ deliveryId: 'delivery-1' }], prose: ANSWER }])
   expect(told.filter((event) => event.endsWith('in Orca'))).toEqual([])
+})
+
+it.each([
+  ['a thread', { kind: 'bot', botId: 'bot-1' }],
+  ['the Home chat', { kind: 'bot-chat', botId: 'bot-1' }]
+] as const)(
+  'tells %s its own turn ended after a restart, though no working status came first',
+  async (_, bot) => {
+    const chat = await reopenedChat({ conversation: SLACK_DM, bot })
+    chat.connect()
+    chat.pane('waiting')
+    await chat.open()
+    await chat.agent('ready')
+    await vi.advanceTimersByTimeAsync(HOLD_MS)
+    await chat.answerInOrca()
+    await chat.committed()
+    await chat.endTurn()
+    chat.pane('done')
+    await chat.committed()
+    vi.useRealTimers()
+    await vi.waitFor(() => expect(chat.sent.at(-1)?.kind).toBe('turn-ended'))
+    expect(chat.filled).toMatchObject([{ stamps: [{ deliveryId: 'delivery-1' }], prose: ANSWER }])
+    const wire = chat.sent.map((event) => toConnectorEvent(event, new Set()))
+    expect(wire.at(-1)).toMatchObject({ kind: 'turn-ended', turnId: expect.any(Number) })
+  }
+)
+
+it('keeps the words of a turn typed in Orca from the Home chat after a restart', async () => {
+  const chat = await reopenedChat({
+    conversation: SLACK_DM,
+    bot: { kind: 'bot-chat', botId: 'bot-1' },
+    typedInOrca: true
+  })
+  chat.connect()
+  chat.pane('waiting')
+  await chat.open()
+  await chat.agent('ready')
+  await vi.advanceTimersByTimeAsync(HOLD_MS)
+  await chat.answerInOrca()
+  await chat.committed()
+  chat.pane('working')
+  await chat.endTurn()
+  chat.pane('done')
+  await chat.committed()
+  vi.useRealTimers()
+  await vi.waitFor(() => expect(chat.sent.at(-1)?.kind).toBe('turn-ended'))
+  expect(chat.filled).toEqual([])
+  expect(chat.sent.at(-1)).toMatchObject({ adopted: true })
+  expect(chat.sent.at(-1)).not.toHaveProperty('lastAssistantMessage')
+})
+
+it('waits for the next agent when the chat closes and reopens before the question is asked', async () => {
+  const chat = await reopenedChat()
+  const told = chat.connect(true)
+  await chat.open()
+  await chat.agent('ready')
+  chat.delivery.closeSession(SESSION_ID, { listed: true })
+  await chat.open()
+  await chat.agent('starting')
+  await vi.advanceTimersByTimeAsync(HOLD_MS)
+  expect(told).not.toContain('prompt approval')
+  await chat.agent('ready')
+  await vi.advanceTimersByTimeAsync(HOLD_MS)
+  expect(told.filter((event) => event === 'prompt approval')).toHaveLength(1)
+})
+
+it('asks nothing once Orca is quitting', async () => {
+  const chat = await reopenedChat()
+  const told = chat.connect(true)
+  await chat.open()
+  await chat.agent('ready')
+  chat.delivery.stopDelivery()
+  await chat.open()
+  await chat.agent('ready')
+  await vi.advanceTimersByTimeAsync(HOLD_MS)
+  expect(told).not.toContain('prompt approval')
+})
+
+it('waits for the next agent when this one is gone before the question is asked', async () => {
+  const chat = await reopenedChat()
+  const told = chat.connect(true)
+  await chat.open()
+  await chat.agent('ready')
+  await chat.agent(null)
+  await vi.advanceTimersByTimeAsync(HOLD_MS)
+  expect(told).not.toContain('prompt approval')
+  await chat.agent('ready')
+  await vi.advanceTimersByTimeAsync(HOLD_MS)
+  expect(told.filter((event) => event === 'prompt approval')).toHaveLength(1)
+})
+
+it('sends the words with the turn end itself when no stored reply can carry them', async () => {
+  const chat = await reopenedChat({ conversation: SLACK_DM, outbox: false })
+  chat.connect()
+  chat.pane('waiting')
+  await chat.open()
+  await chat.agent('ready')
+  await vi.advanceTimersByTimeAsync(HOLD_MS)
+  await chat.answerInOrca()
+  await chat.committed()
+  await chat.endTurn()
+  chat.pane('done')
+  await chat.committed()
+  vi.useRealTimers()
+  await vi.waitFor(() => expect(chat.sent.at(-1)?.kind).toBe('turn-ended'))
+  expect(chat.sent.at(-1)).toMatchObject({ origin: 'delivery', lastAssistantMessage: ANSWER })
 })

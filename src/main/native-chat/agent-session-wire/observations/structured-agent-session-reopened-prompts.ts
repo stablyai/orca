@@ -1,6 +1,11 @@
 import type { AgentSessionAttentionEdge } from '../../../../shared/agent-session/view/agent-session-attention'
-import { onlyQuestions, PROMPT_ATTENTION_HOLD_MS } from './structured-agent-session-prompt-hold'
+import {
+  onlyQuestions,
+  PROMPT_ATTENTION_HOLD_MS,
+  type PromptHoldGate
+} from './structured-agent-session-prompt-hold'
 import type { StructuredAgentSessionStatusState } from './structured-agent-session-status-journal-projection'
+import type { StructuredAgentSessionTurnCompletionFeedDeps } from './structured-agent-session-turn-completion-feed'
 import type { TurnCompletionSubscriberRegistry } from './structured-agent-session-turn-completion-subscribers'
 
 type Prompt = Extract<AgentSessionAttentionEdge, { type: 'prompt' }>['prompt']
@@ -14,9 +19,15 @@ export class ReopenedPrompts {
     { chat: Chat; open: string[]; onlyQuestions?: boolean }
   >()
 
+  private readonly timers = new Map<string, ReturnType<typeof setTimeout>>()
+
   constructor(
     private readonly subscribers: Pick<TurnCompletionSubscriberRegistry, 'broadcast'>,
-    private readonly now: () => number
+    private readonly gate: Pick<PromptHoldGate, 'isStopped'>,
+    private readonly deps: () => Pick<
+      StructuredAgentSessionTurnCompletionFeedDeps,
+      'sessions' | 'now'
+    >
   ) {}
 
   observe(chat: Chat, { pendingPromptIds, summary }: StructuredAgentSessionStatusState): void {
@@ -31,8 +42,13 @@ export class ReopenedPrompts {
 
   /** The agent is back. As if raised now: with a hold of its own, however short the restart. */
   askAgain(sessionId: string): void {
-    const raisedAt = this.now()
-    setTimeout(() => {
+    clearTimeout(this.timers.get(sessionId))
+    const raisedAt = this.deps().now()
+    const timer = setTimeout(() => {
+      this.timers.delete(sessionId)
+      if (this.gate.isStopped() || this.deps().sessions.get(sessionId)?.child?.phase !== 'ready') {
+        return
+      }
       const known = this.chats.get(sessionId)
       const promptId = known?.open.splice(0)[0]
       if (known && promptId !== undefined) {
@@ -40,9 +56,20 @@ export class ReopenedPrompts {
         const prompt = { ...known.chat, raisedAt, promptId, ...asks }
         this.subscribers.broadcast({ type: 'prompt', prompt }, 'reopened')
       }
-    }, PROMPT_ATTENTION_HOLD_MS).unref?.()
+    }, PROMPT_ATTENTION_HOLD_MS)
+    timer.unref?.()
+    this.timers.set(sessionId, timer)
   }
 
-  forget = (sessionId: string): void => void this.chats.delete(sessionId)
-  clear = (): void => this.chats.clear()
+  forget(sessionId: string): void {
+    clearTimeout(this.timers.get(sessionId))
+    this.timers.delete(sessionId)
+    this.chats.delete(sessionId)
+  }
+
+  clear(): void {
+    this.timers.forEach((timer) => clearTimeout(timer))
+    this.timers.clear()
+    this.chats.clear()
+  }
 }

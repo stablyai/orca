@@ -32,6 +32,7 @@ type CompletionFeedCursor = { epoch: string; sequence: number }
 type CompletionFeedSession = {
   journal: Pick<AgentSessionJournal, 'cursor'>
   params: { location: AgentSessionRecord['location'] }
+  child?: { phase: 'starting' | 'ready' } | null
 }
 
 export type StructuredAgentSessionTurnCompletionFeedDeps = {
@@ -78,7 +79,7 @@ export class StructuredAgentSessionTurnCompletionFeed {
   /** Hears each commit; an observation may cover several. */
   readonly replyEnds = new TurnReplyEnds(this.subscribers, () => this.deps.now())
 
-  readonly reopened = new ReopenedPrompts(this.subscribers, () => this.deps.now())
+  readonly reopened = new ReopenedPrompts(this.subscribers, this.promptHoldGate, () => this.deps)
 
   constructor(private readonly deps: StructuredAgentSessionTurnCompletionFeedDeps) {}
 

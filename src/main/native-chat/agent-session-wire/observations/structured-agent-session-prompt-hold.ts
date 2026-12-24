@@ -184,6 +184,7 @@ export class SessionPromptHolds {
 /** Shutdown gate that cancels active prompt holds and blocks new ones from arming or firing. */
 export class PromptHoldGate {
   private stopped = false
+  readonly isStopped = (): boolean => this.stopped
   private readonly members = new Set<SessionPromptHolds>()
 
   create(callbacks: PromptHoldCallbacks): SessionPromptHolds {
