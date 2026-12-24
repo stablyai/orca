@@ -155,9 +155,6 @@ export function buildPosixHookSpoolLines(
     ? `  case "\${${eventNameVar}:-}" in PreToolUse|PostToolUse|PostToolUseFailure|PostToolBatch) return 0 ;; esac`
     : // Tool events are too frequent to spool; Gemini names its own BeforeTool/AfterTool.
       '  case "$payload" in *\'"PreToolUse"\'*|*\'"PostToolUse"\'*|*\'"PostToolUseFailure"\'*|*\'"hook_event_name":"PostToolBatch"\'*|*\'"hook_event_name": "PostToolBatch"\'*|*\'"hook_event_name":"BeforeTool"\'*|*\'"hook_event_name":"AfterTool"\'*) return 0 ;; esac'
-  // Each PreLLMCall repeats the conversation, so spooling it would fill the cap before Muse's Stop.
-  const skipMuseModelCallLine =
-    '  case "$payload" in *\'"hook_event_name":"PreLLMCall"\'*) return 0 ;; esac'
   // Keep 1 MiB of the 5 MiB per-pane spool reserved for non-tool events such as Stop.
   const claudeToolCapLine = eventNameVar
     ? `  case "\${${eventNameVar}:-}" in PreToolUse|PostToolUse|PostToolUseFailure|PostToolBatch) [ $((spool_size + \${#payload})) -lt 4194304 ] || return 0 ;; esac`
@@ -165,7 +162,6 @@ export function buildPosixHookSpoolLines(
   return [
     'spool_hook_event() {',
     ...(spoolClaudeToolEvents ? [] : [skipToolEventLine]),
-    ...(source === 'muse' ? [skipMuseModelCallLine] : []),
     '  [ -n "${ORCA_AGENT_HOOK_ENDPOINT:-}" ] || return 0',
     // Stale endpoint variables outside Orca must not accumulate unattributed spool records.
     '  [ -n "${ORCA_PANE_KEY:-}" ] || return 0',

@@ -160,5 +160,3 @@ export function useAutomationDraftEffects({
   )
   return { applyTemplateToDraft }
 }
-
-export type AutomationDraftEffects = ReturnType<typeof useAutomationDraftEffects>

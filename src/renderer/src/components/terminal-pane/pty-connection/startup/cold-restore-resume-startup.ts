@@ -119,7 +119,13 @@ export function bindBuildColdRestoreAgentResumeStartup(session: ConnectPanePtySe
       agent,
       providerSession,
       cmdOverrides: state.settings?.agentCmdOverrides ?? {},
-      ...resolveResumeLaunchRecipe(launchConfig, agent, providerSession),
+      ...resolveResumeLaunchRecipe(
+        launchConfig,
+        agent,
+        providerSession,
+        // Why null: this client's proxy and CA paths are wrong on a paired server.
+        session.runtimeEnvironmentId ? null : state.settings
+      ),
       platform: resumeTarget.platform,
       agentHostPlatform: resumeTarget.agentHostPlatform,
       shell: resumeTarget.shell,
