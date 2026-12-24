@@ -47,6 +47,25 @@ export function nativeChatUsageLimitTitle(
   }
 }
 
+/** The limit as something that happened, for its line or card. */
+export function nativeChatUsageLimitReached(
+  limit: AgentSessionUsageLimit | undefined,
+  t: Translate
+): string {
+  switch (limit?.window) {
+    case 'session':
+      return t('chat.usageLimit.sessionReached', 'Session limit reached')
+    case 'weekly':
+      return t('chat.usageLimit.weeklyReached', 'Weekly limit reached')
+    case 'weeklyModel':
+      return t('chat.usageLimit.weeklyModelReached', 'Weekly model limit reached')
+    case 'credits':
+      return t('chat.usageLimit.creditsReached', 'Extra usage limit reached')
+    case undefined:
+      return t('chat.usageLimit.limitReached', 'Usage limit reached')
+  }
+}
+
 /** The card's muted time: the reset Orca waits for, on the account the chat moved to when that
  *  one is out too, or "Reset" once it passed. Null when the host gave no time. */
 export function nativeChatUsageLimitMeta(

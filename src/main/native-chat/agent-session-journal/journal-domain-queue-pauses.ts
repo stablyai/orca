@@ -6,7 +6,6 @@ import { isBotGroupMemberSession } from '../../../shared/bots/bot-group'
 import type Database from '../../sqlite/sync-database'
 import type {
   JournalQueuePauseMarks,
-  JournalQueueReopenCause,
   JournalReopenFloor
 } from './queued-messages/queued-message-pause-marks'
 import {
@@ -20,7 +19,7 @@ import {
 import { JOURNAL_SQL_ACCEPTED_INPUT_COLUMNS } from './journal-sql-accepted-inputs'
 import type { SqliteRow } from '../../sqlite/sqlite-statement'
 import { readJournalDomainQueueFailure } from './journal-domain-queue-failures'
-import { invalidateJournalDomainQueue } from './journal-domain-queue-revision'
+import { writeJournalDomainQueueReopenMark } from './journal-domain-queue-reopen-mark'
 import { JournalSqlScope } from './journal-sql-scope'
 import { JournalSqlStatusContext } from './journal-sql-status-context'
 import { hasPendingJournalSubmission } from './journal-sql-usage-limit-lookup'
@@ -80,7 +79,7 @@ export function readJournalDomainQueuePauseContext(
     db
       .prepare(`SELECT queue_latest_stop_json, queue_manual_stop_json,
     queue_resumed_sequence, queue_reopened_sequence, queue_held_sequence,queue_mail_held_sequence,
-    queue_restart_released_sequence, queue_clear_sequence,
+    queue_lost_held_json,queue_restart_released_sequence, queue_clear_sequence,
     queue_clear_operation_id, queue_clear_lifted, ${JOURNAL_SQL_ACCEPTED_INPUT_COLUMNS}
     FROM journal_chat_state head
     WHERE session_id=? AND epoch=?`)
@@ -131,6 +130,9 @@ export function readJournalDomainQueuePauseContext(
       marks,
       ...accepted,
       mailHeldSequence: Number(head.queue_mail_held_sequence ?? 0),
+      ...(head.queue_lost_held_json
+        ? { lostHeld: JSON.parse(String(head.queue_lost_held_json)) }
+        : {}),
       latestPersonAcceptedTurnSequence: accepted.latestPersonAcceptedSequence,
       failedAt,
       ...(failedQueueTurnSequence(failedAt, marks.resumedSequence) && turnItemId !== null
@@ -232,33 +234,6 @@ export function extendDraftMailHold(
     card.unattended = false
     writeJournalDomainQueueReopenMark(db, target, sequence, sequence, 'mail')
   }
-}
-
-/** The command appends its own reopen event before the admission event. Every cause raises the
- *  reopen boundary, which older builds read; a close or split also raises the held one, which a
- *  restart release never lifts. */
-export function writeJournalDomainQueueReopenMark(
-  db: Database.Database,
-  target: Target,
-  sequence: number,
-  since: number,
-  cause: JournalQueueReopenCause
-): void {
-  if (!db.isTransaction) {
-    throw new Error('journal queue reopen requires its writer transaction')
-  }
-  const start = since > 0 && since <= sequence ? since : sequence
-  const held = cause === 'restart' ? 0 : start
-  const changed = db
-    .prepare(`UPDATE journal_chat_state
-    SET queue_reopened_sequence=MAX(queue_reopened_sequence,?),
-      queue_held_sequence=MAX(queue_held_sequence,?),
-      queue_mail_held_sequence=MAX(queue_mail_held_sequence,?) WHERE session_id=? AND epoch=?`)
-    .run(start, held, cause === 'mail' ? start : 0, target.sessionId, target.epoch)
-  if (Number(changed.changes) !== 1) {
-    throw new Error('journal queue reopen targets a retired chat epoch')
-  }
-  invalidateJournalDomainQueue(db, target, sequence)
 }
 
 export function journalFailureHoldsMail(

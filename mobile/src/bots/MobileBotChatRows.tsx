@@ -6,7 +6,7 @@ import { ChevronDown, ChevronRight } from 'lucide-react-native'
 import { pressFoldableRow } from '../../../src/shared/bots/bot-row-press'
 import {
   BOT_WORKSPACE_LINE_LOGO,
-  botWorkspaceLineAgent
+  groupBotLineAgents
 } from '../../../src/shared/bots/bot-sidebar-workspaces'
 import { chatFoldSummary } from '../../../src/shared/bots/bot-chat-tree'
 import { botSidebarWorkerPagingLabel } from '../../../src/shared/bots/bot-sidebar-tree'
@@ -15,7 +15,7 @@ import { AgentSpinner } from '../agents/presentation/AgentSpinner'
 import { BotLineAgentLogos } from '../worktree/row-presentation/BotLineAgentLogos'
 import { BotLineAgentMore } from '../worktree/row-presentation/BotLineAgentMore'
 import { HostContextPill } from '../worktree/row-presentation/HostContextPill'
-import { useNow, useSharedNowSnapshot } from '../hooks/use-now'
+import { useTimeAgo } from '../hooks/use-time-ago'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { MotionView } from '../components/motion/css-transition'
 import { pressFeedbackStyle } from '../components/controls/press-feedback'
@@ -24,7 +24,6 @@ import { triggerMediumImpact } from '../platform/haptics/haptics'
 import { spacing, type } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
-import { agentDotState, formatTimeAgo } from '../worktree/agent-lineage/agent-row-display'
 import { areStructurallyEqual } from '../worktree/catalog/structural-equality'
 import type { Worktree, WorktreeRowView } from '../worktree/workspace-list/workspace-list-types'
 import { setBotChatFold } from './bot-chat-fold-store'
@@ -43,8 +42,6 @@ import { chatPaneKey } from '../../../src/shared/agent-session/view/chat-pane-ad
 // does; a worker's status under the chat's title, each child one step further in.
 const LINE_INDENT = spacing.lg + BOT_LANE + spacing.md
 const DEPTH_STEP = 24
-const keepNow = (now: number): number => now
-const noClock = (): number => 0
 
 function ChatRowComponent({
   home,
@@ -65,16 +62,10 @@ function ChatRowComponent({
   const t = useMobileTranslation()
   const reduceMotion = useReduceMotion()
   const { chat, foldable, open, trailing } = facts
-  const needsClock = trailing?.kind === 'time'
-  const now = useSharedNowSnapshot(30_000, needsClock ? keepNow : noClock, needsClock)
+  const age = useTimeAgo(trailing?.kind === 'time' ? trailing.at : null, t)
   const title = chat.origin === 'home' ? t('bots.chats.home', 'Home Chat') : chat.title
   const label = useMobileBotChatLabel(chat, title)
-  const text =
-    trailing?.kind === 'summary'
-      ? chatFoldSummary(t, trailing.counts)
-      : trailing?.kind === 'time'
-        ? formatTimeAgo(trailing.at, now, t)
-        : null
+  const text = trailing?.kind === 'summary' ? chatFoldSummary(t, trailing.counts) : age
   const toggle = foldable
     ? () => setBotChatFold(facts.hostKey, facts.botId, chat.chatId, open ? 'folded' : 'open')
     : null
@@ -98,6 +89,19 @@ function ChatRowComponent({
       },
       { detail: 1 }
     )
+  const identity = (
+    <>
+      <View style={styles.chatSlot}>
+        <ChatBadgedIcon origin={chat.origin} live={chat.live} />
+      </View>
+      <Text
+        style={[styles.title, chat.unread && styles.unread, dimmed && styles.titleDimmed]}
+        numberOfLines={1}
+      >
+        {title}
+      </Text>
+    </>
+  )
   return (
     <View style={styles.chatRow}>
       <Pressable
@@ -115,15 +119,7 @@ function ChatRowComponent({
               pressFeedbackStyle('row', pressed, { fill: colors.translucentFill, reduceMotion })
             ]}
           >
-            <View style={styles.chatSlot}>
-              <ChatBadgedIcon chat={chat} />
-            </View>
-            <Text
-              style={[styles.title, chat.unread && styles.unread, dimmed && styles.titleDimmed]}
-              numberOfLines={1}
-            >
-              {title}
-            </Text>
+            {identity}
             {text && !summaryInFold ? (
               <Text style={styles.trailing} numberOfLines={1}>
                 {text}
@@ -234,16 +230,8 @@ function WorkerLineComponent({
 }) {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
-  const now = useNow(30_000, true)
   const reduceMotion = useReduceMotion()
-  // One logo says who works there, as on the desktop's compact line.
-  const agent = botWorkspaceLineAgent(
-    (item.agents ?? []).map((row) => ({
-      agentType: row.agentType,
-      subagent: false,
-      state: agentDotState(row, now)
-    }))
-  )
+  const agent = groupBotLineAgents(item.agents ?? [])
   return (
     <Pressable
       style={item.isActive ? styles.active : undefined}
@@ -283,9 +271,7 @@ function WorkerLineComponent({
             // Keeps the name in line with its siblings' when nobody works there.
             <View style={styles.noLogo} />
           )}
-          {agent && agent.others > 0 ? (
-            <BotLineAgentMore others={agent.others} needsYou={agent.othersNeedYou} />
-          ) : null}
+          {agent && agent.others.length > 0 ? <BotLineAgentMore agents={agent.others} /> : null}
           <Text
             style={[
               styles.title,

@@ -5,13 +5,14 @@ import { toRuntimeWorktreeSelector } from '@/runtime/rpc/targets/runtime-worktre
 import '../../slices/agent-status/agent-status'
 import { collectSleepingAgentSessionRecordsForWorktree } from '../../slices/agent-status/sleep-recovery/agent-status-recovery-collection'
 import type { AgentStatusWorktreeShutdownReason } from '../../slices/agent-status/contracts/agent-status-contract'
-import type { TerminalSlice, TerminalStoreGet, TerminalStoreSet } from '../terminal-state'
+import type { TerminalSlice } from '../terminal-state'
 import { equalStringSets, sortedUniquePtyIds } from '../pty/terminal-pty-identities'
 import { resolveTerminalPtyOwner } from '@/lib/workspace/ownership/terminal-worktree-route'
 import { resolveTerminalTeardownOwner } from './terminal-teardown-owner'
 import { createTerminalShutdownGuardController } from './terminal-shutdown-guards'
 import { commitTerminalShutdownState } from './terminal-shutdown-state'
 import { recordPaneSleepThroughLayoutOwner } from './terminal-sleep-layout-owner'
+import type { AppStoreGet, AppStoreSet } from '../../types'
 
 type ExactTerminalStopResult = {
   stoppedPtyIds?: string[]
@@ -21,8 +22,8 @@ type ExactTerminalStopResult = {
 }
 
 export function createTerminalShutdownActions(
-  set: TerminalStoreSet,
-  get: TerminalStoreGet
+  set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<TerminalSlice, 'shutdownWorktreeTerminals'> {
   return {
     shutdownWorktreeTerminals: async (worktreeId, opts) => {
