@@ -12,7 +12,7 @@ export function ChatBehaviorSwitchSetting({
   entry,
   forceVisible,
   checked,
-  ariaLabel = entry.title,
+  ariaLabel,
   onChange
 }: {
   entry: ChatBehaviorEntry
@@ -32,7 +32,7 @@ export function ChatBehaviorSwitchSetting({
         label={entry.title}
         description={entry.description}
         checked={checked}
-        ariaLabel={ariaLabel}
+        ariaLabel={ariaLabel ?? entry.title}
         onChange={onChange}
       />
     </SearchableSetting>
