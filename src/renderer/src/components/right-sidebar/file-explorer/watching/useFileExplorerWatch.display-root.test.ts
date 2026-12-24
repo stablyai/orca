@@ -21,13 +21,22 @@ type DirectoryRead = {
 
 const reads = vi.hoisted(() => {
   const started: string[] = []
+  const userActs: string[] = []
   const pending = new Map<string, DirectoryRead>()
-  return { started, pending }
+  return { started, userActs, pending }
 })
 vi.mock('../tree/file-explorer-directory-listing', async (importOriginal) => ({
   ...(await importOriginal<typeof DirectoryListingModule>()),
-  readFileExplorerDirectory: (_owner: unknown, _root: unknown, dirPath: string) => {
+  readFileExplorerDirectory: (
+    _owner: unknown,
+    _root: unknown,
+    dirPath: string,
+    options?: { wakeWslDistro?: boolean }
+  ) => {
     reads.started.push(dirPath)
+    if (options?.wakeWslDistro) {
+      reads.userActs.push(dirPath)
+    }
     const { promise, resolve, reject } = Promise.withResolvers<FileExplorerDirectoryListing>()
     reads.pending.set(dirPath, { resolve, reject })
     return promise
@@ -65,6 +74,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup()
   reads.started.length = 0
+  reads.userActs.length = 0
   reads.pending.clear()
   listeners.length = 0
   vi.useRealTimers()
@@ -658,6 +668,26 @@ it.each(['listed', 'failed'])(
     ])
   }
 )
+
+it('caps the reads of reopened descendants and treats only the opened parent as a user act', async () => {
+  const names = Array.from({ length: 40 }, (_, index) => `d${index}`)
+  const children = names.map((name) => `${ANCESTOR}/${name}`)
+  const { worktreeId } = mountWatchedWorkspace(ROOT, children, { loadEffects: true })
+  await answer(takeRead(ROOT), ['p'])
+  expect(reads.started).toEqual([ROOT])
+
+  act(() => useAppStore.getState().toggleDir(worktreeId, ANCESTOR))
+  expect(reads.started).toEqual([ROOT, ANCESTOR])
+  await answer(takeRead(ANCESTOR), names)
+  expect(reads.pending.size).toBe(16)
+
+  while (reads.pending.size > 0) {
+    await answer(takeRead([...reads.pending.keys()][0]), ['fresh.ts'])
+    expect(reads.pending.size).toBeLessThanOrEqual(16)
+  }
+  expect(reads.started).toEqual([ROOT, ANCESTOR, ...children])
+  expect(reads.userActs).toEqual([ANCESTOR])
+})
 
 it('leaves listings inside an excluded sparse root dormant on return to the repository root', async () => {
   const scope = '/r/p/node_modules'

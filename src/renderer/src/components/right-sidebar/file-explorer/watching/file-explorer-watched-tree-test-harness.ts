@@ -84,6 +84,7 @@ export function useWatchedTree(
     visibleFilesWorktreePath: loadEffects ? worktreePath : null,
     displayRootPath,
     expanded: effectiveExpanded,
+    savedExpanded: expanded,
     rootError:
       tree.rootError ?? (displayRootPath ? (tree.dirCache[displayRootPath]?.error ?? null) : null),
     resetSelection: NOOP,
