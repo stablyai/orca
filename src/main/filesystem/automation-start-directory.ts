@@ -5,7 +5,15 @@ import { realpathAcrossWslDriveMount, windowsFsPath } from '../wsl/filesystem/ws
 import { statWithoutArchiveLock } from './asar-transparent-fs'
 import { isDescendantOrEqualAsync } from './local-file-io/filesystem-path-containment'
 
-export class AutomationStartDirectoryError extends Error {}
+export class AutomationStartDirectoryError extends Error {
+  /** The checkout a new-per-run launch had already created. */
+  readonly workspaceId?: string
+
+  constructor(message: string, options?: ErrorOptions & { workspaceId?: string }) {
+    super(message, options)
+    this.workspaceId = options?.workspaceId
+  }
+}
 
 export async function isWithinAutomationWorkspace(target: string, root: string): Promise<boolean> {
   const guest = parseWslUncPath(root)

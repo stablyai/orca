@@ -32,12 +32,12 @@ export function buildWslPaneCdCommand(cwd: string | null, required = false): str
   const change =
     `orca_drive=$(wslpath -u '${letter.toUpperCase()}:\\' 2>/dev/null) && ` +
     `case "$orca_drive" in /*) ;; *) false ;; esac && cd "\${orca_drive%/}"${quotePosixShell(tail)} 2>/dev/null`
+  const changeOrDefault = `${change} || cd ${quotePosixShell(defaultPath)} 2>/dev/null`
   if (required) {
-    return `{ ${change} || { ${failure}; }; }`
+    return `{ ${changeOrDefault} || { ${failure}; }; }`
   }
   return (
-    `{ ${change} || ` +
-    `cd ${quotePosixShell(defaultPath)} 2>/dev/null || ` +
+    `{ ${changeOrDefault} || ` +
     `{ echo "Orca could not open the project folder in this WSL distro; starting in your home folder." >&2; ${HOME_FALLBACK}; }; }`
   )
 }

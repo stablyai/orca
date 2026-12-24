@@ -245,12 +245,17 @@ export function WorktreeParentPickerPopover({
   )
   const activeIndex = clampWorktreeParentPickerIndex(highlightedIndex, filtered.length)
 
+  const getItemKey = useCallback(
+    (index: number) => (filtered[index] ? getWorktreeHostIdentity(filtered[index]) : index),
+    [filtered]
+  )
+
   const virtualizer = useVirtualizer({
     count: filtered.length,
     getScrollElement: () => listRef.current,
     estimateSize: () => PICKER_ROW_HEIGHT,
     overscan: PICKER_ROW_OVERSCAN,
-    getItemKey: (index) => (filtered[index] ? getWorktreeHostIdentity(filtered[index]) : index),
+    getItemKey,
     // Seed viewport height because the popover measures next frame and would otherwise paint blank.
     initialRect: { width: 0, height: PICKER_LIST_MAX_HEIGHT }
   })

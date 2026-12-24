@@ -1,3 +1,8 @@
+import {
+  isDaemonRestartInFlight,
+  LocalPtyProviderChangedError
+} from '../lifecycle/daemon-restart-state'
+import { isHostStoppingOrShuttingDown } from '../../../startup/quit/host-shutdown-state'
 import { daemonConnectionOrdinal } from './daemon-connection-ordinal'
 import type { CreateOrAttachReply } from './daemon-pty-provider-sequence'
 import { takeHistoryRecoveryFreeze } from '../checkpointing/daemon-history-recovery-freeze'
@@ -26,7 +31,7 @@ import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
 import { resolveSafePtyDefaultCwd } from '../../../providers/working-directory/default-cwd'
 import { isMissingWorkingDirectoryError } from '../../../providers/working-directory/validation'
 import { resolveWindowsHostShellRequestAsync } from '../../../pty/shell-startup/windows-host-shell-request'
-import { isWslShellName } from '../../../../shared/shell/launch/local-windows-terminal-runtime'
+import { assertDaemonEnforcesWslCwd } from './daemon-wsl-cwd-support'
 
 /** A daemon kept running across an update trusts `interactive` even for a claimed resume. */
 function forwardedSpawnIntent(intent: SpawnIntent, claim: unknown): SpawnIntent {
@@ -151,22 +156,18 @@ export abstract class DaemonPtySpawnRequest extends DaemonPtyRuntimeState {
             context.opts.terminalWindowsPowerShellImplementation,
           env: context.opts.env
         })
-    if (
-      !context.attachOnly &&
-      context.opts.requireWslCwd &&
-      (context.wslDistro ||
-        isWslShellName(shellRequest?.shellOverride ?? context.opts.shellOverride))
-    ) {
-      await this.client.ensureConnected()
-      if (!this.client.getDaemonIdentity()?.requireWslCwd) {
-        throw new Error('This terminal daemon cannot enforce the automation folder in WSL.')
-      }
-    }
+    await assertDaemonEnforcesWslCwd(this.client, context, shellRequest?.shellOverride)
     const requestCreateOrAttach = async (
       historySeed: string | undefined,
       historySeedTransferId: string | undefined
     ): Promise<CreateOrAttachReply> => {
       const { opts } = context
+      if (isHostStoppingOrShuttingDown()) {
+        throw new Error('Terminal startup canceled during shutdown')
+      }
+      if (this.respawnAdoptionClosed || isDaemonRestartInFlight()) {
+        throw new LocalPtyProviderChangedError()
+      }
       if (opts.signal?.aborted) {
         throw new Error('client_disconnected')
       }
@@ -174,6 +175,7 @@ export abstract class DaemonPtySpawnRequest extends DaemonPtyRuntimeState {
         sessionId: context.sessionId,
         cols: context.effectiveCols,
         rows: context.effectiveRows,
+        ...(!context.attachOnly && !context.restoreInfo && opts.cell ? { cell: opts.cell } : {}),
         cwd: context.effectiveCwd,
         env: opts.env,
         envToDelete: opts.envToDelete,
@@ -211,14 +213,16 @@ export abstract class DaemonPtySpawnRequest extends DaemonPtyRuntimeState {
       }
       // A reply settles only on the connection that carried its request.
       const answeringConnection = daemonConnectionOrdinal(this.client)
-      const created = await (opts.signal
-        ? this.client.request<CreateOrAttachResult>(
-            'createOrAttach',
-            payload,
-            undefined,
-            opts.signal
-          )
-        : this.client.request<CreateOrAttachResult>('createOrAttach', payload))
+      const created = await this.focusTracker.trackCreateOrAttach(context.sessionId, () =>
+        opts.signal
+          ? this.client.request<CreateOrAttachResult>(
+              'createOrAttach',
+              payload,
+              undefined,
+              opts.signal
+            )
+          : this.client.request<CreateOrAttachResult>('createOrAttach', payload)
+      )
       return { ...created, answeringConnection }
     }
 
@@ -227,8 +231,8 @@ export abstract class DaemonPtySpawnRequest extends DaemonPtyRuntimeState {
       if (!historySeedSegments || historySeedSegments.length === 0) {
         return requestCreateOrAttach(undefined, undefined)
       }
-      const metrics = measureTerminalHistorySeed(historySeedSegments)
-      if (metrics.codeUnits <= TERMINAL_HISTORY_INLINE_SEED_CODE_UNITS) {
+      const codeUnits = historySeedSegments.reduce((sum, segment) => sum + segment.length, 0)
+      if (codeUnits <= TERMINAL_HISTORY_INLINE_SEED_CODE_UNITS) {
         try {
           return await requestCreateOrAttach(historySeedSegments.join(''), undefined)
         } catch (error) {
@@ -244,6 +248,7 @@ export abstract class DaemonPtySpawnRequest extends DaemonPtyRuntimeState {
         return requestCreateOrAttach(undefined, undefined)
       }
 
+      const metrics = measureTerminalHistorySeed(historySeedSegments)
       let transferId: string | undefined
       try {
         const started = await this.client.request<{ transferId: string }>(

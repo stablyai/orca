@@ -3,26 +3,27 @@ import {
   isWslShellName,
   type LocalWindowsTerminalRuntimeOptions
 } from '../../../../shared/shell/launch/local-windows-terminal-runtime'
-import type { ProjectExecutionRuntimeResolution } from '../../../../shared/execution-host/project-execution-runtime'
 import type { StartupCwdFallback } from '../../../../shared/shell/launch/startup-cwd-fallback'
 import { resolveAutomationPtyStartupCwd } from './spawn-cwd'
+import type { PtySpawnProjectRuntimeSource } from './spawn-project-runtime-source'
 import {
   resolveTerminalStartupCwd,
   type TerminalStartupCwdMissingDirFallback
 } from '../../../../shared/shell/launch/terminal-startup-cwd'
-import type { TerminalWorkspaceLaunchScope } from '../../../runtime/orchestration/terminal-authority/structured-sessions/runtime-legacy-worker-terminal-recovery-types'
 import { isWslUncPath, toWindowsWslPath } from '../../../../shared/file-access/wsl-paths'
 import type { CodexAccountSelectionTarget } from '../../../../shared/agent-accounts/codex/codex-selection-lane'
 import { resolveWslSessionContext } from '../../../daemon/pty-subprocess/wsl-session-context'
 import {
   resolvePlainTerminalWorkspace,
-  resolvePlainTerminalProjectRuntime,
-  type LaunchScopeRuntimeStore
+  resolvePlainTerminalProjectRuntime
 } from '../../../workspaces/execution-host/local-project-runtime-resolution'
 import { resolveLocalPtyOptions } from '../../../workspaces/execution-host/local-project-runtime-pty-options'
 import type { PtySpawnOptions } from '../../../providers/pty/provider-contract'
 import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
-import { holdSpawnStartOfStoppedWslDistro } from '../../../daemon/providers/wsl/daemon-wsl-passive-restore-hold'
+import {
+  holdSpawnStartOfStoppedWslDistro,
+  unnamedWslShellHoldDistro
+} from '../../../daemon/providers/wsl/daemon-wsl-passive-restore-hold'
 import { msysDrivePathToWindows } from '../../../../shared/file-access/cross-platform-path'
 import { wslUncDirectoryExistsAsync } from '../../../wsl/filesystem/unc-path-access'
 import {
@@ -32,17 +33,6 @@ import {
 import { isGitBashAvailableAsync } from '../../../pty/shell-startup/git-bash'
 import { getCodexSelectionTargetForPty } from './codex-home'
 import { probeLocalStartupCwdDirectory } from './startup-cwd-directory-exists'
-
-// Window runtime comes from the renderer; host runtime comes from persistence.
-export type PtySpawnProjectRuntimeSource =
-  | { kind: 'sent'; projectRuntime: ProjectExecutionRuntimeResolution | undefined }
-  | {
-      kind: 'store'
-      store: LaunchScopeRuntimeStore | undefined
-      workspace?: TerminalWorkspaceLaunchScope
-      connectionId?: string | null
-      tabId?: string
-    }
 
 export type PtySpawnStartupTarget = {
   cwd: string | undefined
@@ -61,10 +51,7 @@ export type PtySpawnStartupTarget = {
   wslHoldReadAnchor?: number
 }
 
-type ResolvedStartupCwd = Pick<
-  PtySpawnStartupTarget,
-  'cwd' | 'prevalidatedCwd' | 'startupCwdFallback' | 'correctStartupCwd'
->
+type ResolvedStartupCwd = Awaited<ReturnType<typeof resolveStartupCwdWithFallback>>
 
 type PtySpawnStartupArgs = {
   worktreeId: string | undefined
@@ -139,15 +126,21 @@ export async function resolvePtySpawnStartupTarget(
         args.shellOverride,
         { deferGitBashFallback: true }
       )
+  const startHold = args.wslStartHold && !args.preAdopted ? args.wslStartHold : undefined
+  const namedWslDistro = startHold
+    ? resolveWslSessionContext({
+        cwd: args.cwd,
+        sessionId: args.sessionId,
+        shellOverride: rawTerminalRuntimeOptions.shellOverride,
+        terminalWindowsWslDistro: rawTerminalRuntimeOptions.terminalWindowsWslDistro
+      })?.distro
+    : undefined
+  // A WSL shell naming no distro, before the distro list is known, still lands in the default.
   const heldWslDistro =
-    args.wslStartHold && !args.preAdopted
-      ? resolveWslSessionContext({
-          cwd: args.cwd,
-          sessionId: args.sessionId,
-          shellOverride: rawTerminalRuntimeOptions.shellOverride,
-          terminalWindowsWslDistro: rawTerminalRuntimeOptions.terminalWindowsWslDistro
-        })?.distro
-      : undefined
+    namedWslDistro ??
+    (process.platform === 'win32' && isWslShellName(rawTerminalRuntimeOptions.shellOverride)
+      ? await unnamedWslShellHoldDistro(startHold)
+      : undefined)
   // E9: whichever provider runs (daemon, degraded or off), and before the cwd probe's `wsl.exe`.
   const wslHoldReadAnchor = await holdSpawnStartOfStoppedWslDistro(
     args.wslStartHold && !args.preAdopted ? { ...args.wslStartHold, cwd: args.cwd } : undefined,
@@ -209,10 +202,17 @@ export function startupCwdFallbackOutcome(
     : undefined
 }
 
-async function resolveStartupCwdWithFallback(
-  { worktreeId, resolveStartupCwd, ...args }: PtySpawnStartupArgs,
+type StartupCwdArgs = Pick<PtySpawnStartupArgs, 'cwd' | 'worktreeId' | 'resolveStartupCwd'>
+
+export async function resolveStartupCwdWithFallback(
+  { worktreeId, resolveStartupCwd, ...args }: StartupCwdArgs,
   runtimeOptions: LocalWindowsTerminalRuntimeOptions
-): Promise<ResolvedStartupCwd> {
+): Promise<
+  Pick<
+    PtySpawnStartupTarget,
+    'cwd' | 'prevalidatedCwd' | 'startupCwdFallback' | 'correctStartupCwd'
+  >
+> {
   const isPosixStartupCwd = args.cwd?.startsWith('/') === true
   const startupWorkspaceCwd = isPosixStartupCwd ? resolveStartupCwd(worktreeId, '.') : undefined
   const initiallyResolvedStartupCwd = isPosixStartupCwd

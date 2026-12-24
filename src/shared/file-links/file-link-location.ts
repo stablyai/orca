@@ -46,7 +46,7 @@ export function parseFileLinkLocation(value: string): ParsedFileLinkLocation | n
   return { pathText, ...parseLineColumn(match[2], match[3]) }
 }
 
-const BARE_FILE_LOCATION_PATTERN = /^[^\s:/\\]+\.[\p{L}\p{N}_+-]+:\d+(?::\d+)?$/u
+const BARE_FILE_LOCATION_PATTERN = /^[^\s:/\\]*\.[\p{L}\p{N}_+-]+:\d+(?::\d+)?$/u
 
 /** Same-folder file:line text can look like a URL scheme. */
 export function isBareFileLinkLocation(value: string): boolean {
@@ -55,6 +55,11 @@ export function isBareFileLinkLocation(value: string): boolean {
   }
   const location = parseFileLinkLocation(value)
   return location?.line != null && isKnownExtensionlessFilename(location.pathText)
+}
+
+/** Names the same folder explicitly (`./notes.md:12`) so URL parsers don't read `notes.md:` as a scheme. */
+export function toSameFolderFileLinkHref(href: string): string {
+  return isBareFileLinkLocation(href.replace(/[?#].*/s, '')) ? `./${href}` : href
 }
 
 /** Inverse of `parseFileLinkLocation`: `path`, `path:line`, or `path:line:column`. */

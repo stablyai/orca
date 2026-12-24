@@ -32,6 +32,20 @@ export function isPluginAppThemeSelected(
   )
 }
 
+export function pluginTerminalFor(
+  theme: PluginThemeRegistration,
+  terminals: readonly PluginTerminalThemeRegistration[]
+): PluginTerminalThemeRegistration | null {
+  const own = terminals.filter(
+    (terminal) =>
+      terminal.pluginKey === theme.pluginKey &&
+      (terminal.mode === theme.base || terminal.mode === 'unknown')
+  )
+  return (
+    own.find((terminal) => terminal.label === theme.label) ?? (own.length === 1 ? own[0] : null)
+  )
+}
+
 function terminalSlot(
   mode: PluginTerminalThemeRegistration['mode'],
   dark: boolean

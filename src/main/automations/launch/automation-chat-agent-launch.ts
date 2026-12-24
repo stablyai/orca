@@ -6,7 +6,7 @@ import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { launchAgentOnHost } from '../../runtime/rpc/methods/agent-launch/agent-launch'
 import { reuseAutomationChat } from './automation-chat-session-reuse'
 import { AutomationLaunchWithdrawnError, type AutomationLaunchGate } from './automation-launch-gate'
-import { buildHeadlessAutomationWorkspaceName } from './automation-workspace-create'
+import { buildHeadlessAutomationWorkspaceNaming } from './automation-workspace-create'
 import type { AutomationRepoRunTarget } from '../ownership/run-target-resolution'
 import { AutomationRunLaunchError, type AutomationLaunch } from './automation-launch'
 import {
@@ -110,7 +110,7 @@ async function launchChat(
                 kind: 'create-worktree',
                 create: {
                   repo: `id:${target.repo.id}`,
-                  name: buildHeadlessAutomationWorkspaceName(run.title, run.scheduledFor),
+                  ...buildHeadlessAutomationWorkspaceNaming(run, target.repo),
                   ...(automation.baseBranch ? { baseBranch: automation.baseBranch } : {}),
                   setupDecision: automation.setupDecision ?? 'skip',
                   ...(automation.setupTrustHash
@@ -143,6 +143,17 @@ async function launchChat(
     return publishedLaunchTarget(runtime, result)
   } catch (error) {
     gate.check()
+    if (error instanceof AutomationStartDirectoryError && error.workspaceId) {
+      throw new AutomationRunLaunchError(error.message, {
+        workspaceId: error.workspaceId,
+        workspaceDisplayName: null,
+        sessionKind: 'terminal',
+        chatSessionId: null,
+        terminalSessionId: null,
+        terminalPaneKey: null,
+        terminalPtyId: null
+      })
+    }
     if (
       error instanceof Error &&
       ('code' in error

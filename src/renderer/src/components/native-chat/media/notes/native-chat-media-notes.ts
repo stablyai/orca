@@ -62,6 +62,19 @@ export function moveNativeChatNoteMark(
   }
 }
 
+// Clamping a box to 1 - width can round its original edge by a few floating-point steps.
+const sameCoordinate = (a: number, b: number): boolean => Math.abs(a - b) <= 1e-9
+
+export function nativeChatSameNoteMark(a: NativeChatNoteMark, b: NativeChatNoteMark): boolean {
+  if (!sameCoordinate(a.x, b.x) || !sameCoordinate(a.y, b.y)) {
+    return false
+  }
+  if (a.kind === 'box' && b.kind === 'box') {
+    return sameCoordinate(a.width, b.width) && sameCoordinate(a.height, b.height)
+  }
+  return a.kind === b.kind
+}
+
 /** Numbers notes 1…n after `offset` in their current order. */
 export function renumberNativeChatNotes<T extends NativeChatMediaNote>(
   notes: readonly T[],
@@ -165,6 +178,21 @@ export function nativeChatNotesText(
   const groups = groupNativeChatNotesByFrame(notes)
   const media = nativeChatOneLineName(mediaName)
   if (groups.every((group) => group[0]?.time === undefined)) {
+    if (frameNames === null) {
+      // A clipboard copy has no marked image. Keep each location relative to the original.
+      const percent = (value: number): string => `${Number((value * 100).toFixed(4))}%`
+      return [
+        `Notes on ${media} (positions from top left):`,
+        ...notes.map(({ number, text, mark }) => {
+          const origin = `x=${percent(mark.x)}, y=${percent(mark.y)}`
+          const size =
+            mark.kind === 'box'
+              ? `, width=${percent(mark.width)}, height=${percent(mark.height)}`
+              : ''
+          return `${number}. [${mark.kind} ${origin}${size}] ${text.trim().replace(/\r?\n/g, ' ')}`
+        })
+      ].join('\n')
+    }
     return [
       `Notes on ${media} (numbered marks in the attached image):`,
       ...groups.flat().map(noteLine)

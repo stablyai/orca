@@ -35,6 +35,7 @@ import {
   prepareAutomationLaunchSetup,
   assertOwnerFencingSupported,
   assertAutomationCreateIdempotencySupported,
+  assertAutomationStartDirSupported,
   AutomationHostScopeUnsupportedError,
   REQUEST_TIMEOUT_MS
 } from './automation-capability-probe'
@@ -316,9 +317,10 @@ export async function createAutomationForDestination(
   if (input.creationKey) {
     await assertAutomationCreateIdempotencySupported(authority)
   }
-  await assertOwnerFencingSupported(authority)
+  await assertAutomationStartDirSupported(authority, input.startDir)
+  const status = await assertOwnerFencingSupported(authority)
   // Why before create: a move is create-then-delete and must refuse before mutating anything.
-  const prepared = await prepareAutomationLaunchSetup(authority, input)
+  const prepared = await prepareAutomationLaunchSetup(authority, input, status)
   const result = await callAuthority<{ automation: Automation }>(authority, 'automation.create', {
     ...toRuntimeAutomationCreateInput(prepared),
     destination

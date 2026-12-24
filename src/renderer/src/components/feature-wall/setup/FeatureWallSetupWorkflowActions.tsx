@@ -1,11 +1,15 @@
+import { useStatusAnnouncement } from '@/hooks/use-status-announcement'
+import { useRequiredField } from '@/components/ui/field-error'
 import { useCallback, useMemo, useState } from 'react'
-import { ArrowUpRight, Plus, Save, Settings } from 'lucide-react'
+import { ArrowUpRight, Check, Plus, Save, Settings } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { isSameRepoTarget } from '@/store/repos/repo-host-identity'
 import { useAllWorktrees } from '@/store/slices/worktrees/listing/use-worktree-catalog'
+import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { getDefaultRepoHookSettings } from '../../../../../shared/workspace-setup/repo-hook-settings-defaults'
 import { isGitRepoKind } from '../../../../../shared/repository/repo-kind'
 import type { RepoHookSettings } from '../../../../../shared/workspace-setup/orca-yaml-hook-types'
@@ -108,8 +112,17 @@ export function SetupScriptAction(): React.JSX.Element {
   const canConfigure = repo !== null
   const [setupScript, setSetupScript] = useState('pnpm install')
 
-  const [seededFromRepo, setSeededFromRepo] = useState<typeof repo | undefined>(undefined)
-  if (seededFromRepo !== repo) {
+  const { announce, message, clear, statusRegion } = useStatusAnnouncement(1800)
+  const [saving, setSaving] = useState(false)
+  const scriptField = useRequiredField(setupScript)
+  const [seededFromRepo, setSeededFromRepo] = useState<Repo | null>(null)
+  if (
+    seededFromRepo !== repo &&
+    (!seededFromRepo ||
+      !repo ||
+      !isSameRepoTarget(seededFromRepo, repo) ||
+      seededFromRepo.hookSettings?.scripts?.setup !== repo.hookSettings?.scripts?.setup)
+  ) {
     setSeededFromRepo(repo)
     setSetupScript(repo?.hookSettings?.scripts?.setup?.trim() || 'pnpm install')
   }
@@ -128,7 +141,7 @@ export function SetupScriptAction(): React.JSX.Element {
     openSettingsPage()
   }, [closeModal, openSettingsPage, openSettingsTarget, repo, setSettingsSearchQuery])
 
-  const handleSaveSetupScript = useCallback(async () => {
+  const handleSaveSetupScript = async (): Promise<void> => {
     if (!repo || !isGitRepoKind(repo)) {
       return
     }
@@ -138,31 +151,35 @@ export function SetupScriptAction(): React.JSX.Element {
       ...defaults,
       ...current,
       setupRunPolicy: current?.setupRunPolicy ?? defaults.setupRunPolicy,
-      // Why: setup guide edits are local repo commands and must run after save.
-      commandSourcePolicy: current?.commandSourcePolicy ?? 'local-only',
       scripts: {
         ...defaults.scripts,
         ...current?.scripts,
         setup: setupScript.trim()
       }
     }
-    const updated = await updateRepo(repo.id, { hookSettings: nextHookSettings })
+    clear()
+    setSaving(true)
+    const updated = await updateRepo(
+      repo.id,
+      { hookSettings: nextHookSettings },
+      { hostId: getRepoExecutionHostId(repo), expectedRepo: repo }
+    ).finally(() => setSaving(false))
     if (updated) {
-      toast.success(
-        translate(
+      announce(
+        t(
           'auto.components.feature.wall.FeatureWallSetupWorkflowActions.6299297dac',
           'Setup script saved'
         )
       )
     } else {
       toast.error(
-        translate(
+        t(
           'auto.components.feature.wall.FeatureWallSetupWorkflowActions.a7463915b6',
           'Failed to save setup script'
         )
       )
     }
-  }, [repo, setupScript, updateRepo])
+  }
 
   // Why: disabled inputs with the prerequisite in fine print read as broken; lead with the fix.
   if (!canConfigure) {
@@ -183,8 +200,13 @@ export function SetupScriptAction(): React.JSX.Element {
     <div className="space-y-4">
       <div className="grid max-w-2xl gap-2 sm:grid-cols-[minmax(0,1fr)_auto]">
         <Input
+          {...scriptField.props}
           value={setupScript}
-          onChange={(event) => setSetupScript(event.target.value)}
+          disabled={saving}
+          onChange={(event) => {
+            clear()
+            setSetupScript(event.target.value)
+          }}
           placeholder={t(
             'auto.components.feature.wall.FeatureWallSetupWorkflowActions.5c5b65044e',
             'pnpm install'
@@ -199,12 +221,20 @@ export function SetupScriptAction(): React.JSX.Element {
           type="button"
           size="sm"
           className="gap-2"
-          disabled={setupScript.trim().length === 0}
-          onClick={() => void handleSaveSetupScript()}
+          disabled={saving}
+          onClick={() => {
+            if (scriptField.validate()) {
+              void handleSaveSetupScript()
+            }
+          }}
         >
-          <Save className="size-3.5" />
-          {t('auto.components.feature.wall.FeatureWallSetupWorkflowActions.14327073cc', 'Save')}
+          {message ? <Check className="size-3.5" /> : <Save className="size-3.5" />}
+          {message
+            ? t('agentCliUpdate.saved', 'Saved')
+            : t('auto.components.feature.wall.FeatureWallSetupWorkflowActions.14327073cc', 'Save')}
         </Button>
+        {statusRegion}
+        {scriptField.hint}
       </div>
       <Button
         type="button"

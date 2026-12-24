@@ -117,7 +117,11 @@ export async function launchAutomationTerminalAgent(
                   created.worktree.displayName ?? null
                 )
               )
-            : new Error(message)
+            : new AutomationRunLaunchError(message, {
+                workspaceId: created.worktree.id,
+                workspaceDisplayName: created.worktree.displayName ?? null,
+                terminalSessionId: null
+              })
         }
         return {
           worktreeId: created.worktree.id,

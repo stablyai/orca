@@ -20,6 +20,8 @@ export type DesktopCoreNative = {
   openExternal(url: string): Promise<void>
   /** Power, presence, awake, telemetry and hang observers, started right after removal records load. */
   startObservers(): void
+  isOnBatteryPower(): boolean
+  subscribeBattery(listener: () => void): () => void
   getWorkingAgentCount(): number
   getMaintenanceActiveWorktreeIds?(): readonly (string | undefined)[]
   startUsageBackend(history: UsageWorktreeHistory): {
@@ -42,6 +44,7 @@ export type DesktopCoreComposition = {
   store: Store
   paths: DesktopCorePaths
   native: DesktopCoreNative
+  awaitLocalPtyProviderStartup?: () => Promise<void>
   /** Runs at process quit; the composing process decides when that is. */
   registerCleanup: (cleanup: () => void) => void
 }

@@ -1,3 +1,5 @@
+import type { AdoptStablePaneArgs } from '../ipc/spawn-types'
+import type { PtySpawnOutcome } from './spawn-outcome'
 import type { PtyRuntimeControllerDeps } from '../runtime/controller-deps'
 import type { RuntimePtySpawnState, RuntimePtySpawnArgs } from '../runtime/spawn-state'
 import type { PtySpawnTiming } from './pty-spawn-timing'
@@ -9,6 +11,7 @@ import type { SessionOptionValue } from '../../../../shared/native-chat/input/na
 export type PtySpawnOperationState = Pick<
   RuntimePtySpawnState,
   | 'spawnOptions'
+  | 'applyTeamRules'
   | 'cwd'
   | 'provider'
   | 'result'
@@ -39,6 +42,7 @@ export type PtySpawnOperationState = Pick<
     PtyRuntimeControllerDeps,
     | 'runtime'
     | 'store'
+    | 'getSettings'
     | 'adoptStablePane'
     | 'trustedTerminalHandleEnv'
     | 'getLocalPtyStartupPromise'
@@ -57,6 +61,8 @@ export type PtySpawnOperationState = Pick<
   paneSpawnOperation?: PaneSpawnOperation
   spawnTiming?: PtySpawnTiming
   validateCodexResumeDispatch?: () => void
+  /** Shared cold deferred daemon startup promise so beginPtySpawn doesn't serialize before prepare. */
+  deferredStartupPromise?: Promise<void>
 }
 
 export type PtySpawnExecutionFacts = {
@@ -73,4 +79,23 @@ export type PtySpawnExecutionFacts = {
   validateDispatch?: () => void
   beforeProviderSpawn?: () => void
   reportPtySpawnCommitted?: () => void
+}
+
+export type SpawnAdapter<State extends PtySpawnOperationState> = {
+  state: State
+  prepare: () => Promise<void>
+  commit: () => Promise<PtySpawnOutcome>
+  facts: () => PtySpawnExecutionFacts
+  admission?: Promise<void>
+  drainsExitedStart?: true
+  onCommitted?: () => void
+  onOutcome?: (outcome: PtySpawnOutcome) => void
+  onError?: (error: unknown) => unknown
+  releasePreparation?: () => void
+  releaseHiddenMark?: () => void
+  adoption?: () => Pick<
+    AdoptStablePaneArgs,
+    'renderer' | 'keepAbsentBinding' | 'completed' | 'validateAttach'
+  >
+  replace?: () => Promise<void>
 }

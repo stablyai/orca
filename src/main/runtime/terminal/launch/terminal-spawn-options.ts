@@ -83,6 +83,7 @@ export function terminalSpawnOptions({
       : {}),
     ...callerSpawnScope(launchOpts),
     ...(launchOpts.onPtySpawnCommitted ? { onPtySpawnCommitted: commit } : {}),
+    ...(launchOpts.assertManualResume && { assertManualResume: launchOpts.assertManualResume }),
     ...(launchOpts.onBeforeProviderSpawn
       ? { onBeforeProviderSpawn: launchOpts.onBeforeProviderSpawn }
       : {}),

@@ -29,7 +29,7 @@ function emitOptionsReported(
     ...(session.options.dialect.steerCommand
       ? { steering: session.options.hasSteerCommand ? ('inject' as const) : ('queue' as const) }
       : {}),
-    catalogListing: { models: session.options.read().models }
+    catalogListing: session.options.modelListing.update()
   })
 }
 
@@ -70,7 +70,9 @@ export function reportsAcpOptions(update: SessionUpdate): boolean {
 
 /** Update options before journaling so synchronous reads see the latest frame. Returns true when live steering changed. */
 export function routeAcpSessionEvent(
-  session: Pick<AcpStructuredSession, 'lane' | 'options'>,
+  session: Pick<AcpStructuredSession, 'lane' | 'options'> & {
+    turns?: Pick<AcpStructuredSession['turns'], 'typed' | 'syncQueueBoundary'> | null
+  },
   event: AcpSessionEvent,
   at: number,
   reattaching = false
@@ -100,8 +102,26 @@ export function routeAcpSessionEvent(
       session.options.adoptCurrentMode(update.currentModeId)
     }
   }
+  const deliver = (): void => deliverAcpSessionEvent(session, event, at, reattaching)
+  const update = event.kind === 'known' ? event.notification.update : undefined
+  const command = session.options.dialect.contextReport
+  // A kept agent replays a reply this app never asked for; only one the person typed is shown.
+  const replayed = command && !session.turns?.typed(`/${command.name}`) ? command : undefined
+  const { hidden } = session.lane.translator.context
+  if (reattaching || !hidden.withholds(update, deliver, replayed)) {
+    deliver()
+  }
+  return steeringChanged
+}
+
+function deliverAcpSessionEvent(
+  session: Parameters<typeof routeAcpSessionEvent>[0],
+  event: AcpSessionEvent,
+  at: number,
+  reattaching: boolean
+): void {
   if (absorbsAcpModelCommandOutput(session.options, event)) {
-    return steeringChanged
+    return
   }
   const { translator } = session.lane
   session.lane.apply(
@@ -113,5 +133,11 @@ export function routeAcpSessionEvent(
         )
       : translator.sessionEvent(event, at)
   )
-  return steeringChanged
+  if (!reattaching) {
+    const kind = event.kind === 'known' ? event.notification.update.sessionUpdate : undefined
+    // Text/thought chunks never alter background-work trackers, and beforeUpdate already cleared any boundary.
+    if (kind !== 'agent_message_chunk' && kind !== 'agent_thought_chunk') {
+      session.turns?.syncQueueBoundary()
+    }
+  }
 }
