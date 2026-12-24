@@ -1,3 +1,4 @@
+import { isUSKeyboardText } from '../../../shared/emulator/emulator-keyboard-frame'
 import { EmulatorError } from '../emulator-errors'
 import type { EmulatorGesturePoint } from '../emulator-gesture-sender'
 import { scrcpyVideoRegistry } from '../scrcpy-video-registry'
@@ -43,11 +44,33 @@ export class AndroidDeviceInput {
     )
   }
 
-  async type(deviceId: string, text: string, paste = false): Promise<void> {
+  async type(deviceId: string, text: string, paste = false, sensitive = false): Promise<void> {
+    if (sensitive) {
+      return this.typeSensitive(deviceId, text)
+    }
     await this.route(
       deviceId,
       (control) => sendScrcpyText(control, text, { paste }),
       (sdk, serial) => androidTypeText(this.deps.runner, sdk, serial, text)
+    )
+  }
+
+  private async typeSensitive(deviceId: string, text: string): Promise<void> {
+    if (!isUSKeyboardText(text)) {
+      throw new EmulatorError(
+        'emulator_unsupported',
+        'Nothing was typed: this text needs the device clipboard, which other apps can read. Text from --text-stdin must be US keyboard characters.'
+      )
+    }
+    await this.route(
+      deviceId,
+      (control) => sendScrcpyText(control, text, { sensitive: true }),
+      () => {
+        throw new EmulatorError(
+          'emulator_no_active',
+          'Text from --text-stdin needs a live stream, because adb would put it in process arguments. Run `orca emulator attach` first.'
+        )
+      }
     )
   }
 

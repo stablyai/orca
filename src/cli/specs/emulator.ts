@@ -39,9 +39,30 @@ export const EMULATOR_COMMAND_SPECS: CommandSpec[] = [
     path: ['emulator', 'type'],
     summary: 'Type any text (Android without a stream: US ASCII)',
     rootHelp: { section: 'Mobile Emulator (iOS Simulator / Android)', args: '<text>' },
-    usage: 'orca emulator type <text> [--device <id>] [--worktree <selector>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'text', 'device', 'emulator', 'worktree'],
-    positionalArgs: ['text']
+    usage:
+      'orca emulator type (<text> | --text-stdin) [--device <id>] [--worktree <selector>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'text', 'text-stdin', 'device', 'emulator', 'worktree'],
+    positionalArgs: ['text'],
+    notes: [
+      'Use --text-stdin for secrets. The text stays out of process arguments, output and the device clipboard; one trailing newline is dropped.',
+      'With --text-stdin, text that is not US keyboard text, or an Android device without a live stream, is an error.',
+      'Success means the keys were sent, not that a field took them. Check with `orca emulator ax`.'
+    ],
+    examples: ['printenv TEST_PASSWORD | orca emulator type --text-stdin --json']
+  },
+  {
+    path: ['emulator', 'key'],
+    summary: 'Press a keyboard key (Backspace, Enter, Tab, Escape, Delete, arrows)',
+    rootHelp: { section: 'Mobile Emulator (iOS Simulator / Android)', args: '<key>' },
+    usage: 'orca emulator key <key> [--device <id>] [--worktree <selector>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'key', 'device', 'emulator', 'worktree'],
+    positionalArgs: ['key'],
+    notes: [
+      'Supported keys: Backspace, Delete, Enter, Tab, Escape, Space, ArrowUp, ArrowDown, ArrowLeft, ArrowRight, Home, End, PageUp, PageDown (case-insensitive; aliases include Return, Esc, Del, Up, Down, Left, Right).',
+      'iOS sends a hardware keyboard event over the active stream, so it needs an attached session.',
+      'Android sends the key over the live stream when attached, or with adb shell input keyevent.'
+    ],
+    examples: ['orca emulator key Backspace --json']
   },
   {
     path: ['emulator', 'gesture'],

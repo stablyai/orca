@@ -21,6 +21,10 @@ async function isDeviceHubInputActive(udid: string): Promise<boolean> {
 
 export async function assertSimulatorInputNotShadowedByDeviceHub(udid: string): Promise<void> {
   if (await isDeviceHubInputActive(udid)) {
-    throw new EmulatorError('emulator_input_blocked', emulatorFailureText('deviceHubInputBlocked'))
+    throw new EmulatorError(
+      'emulator_input_blocked',
+      emulatorFailureText('deviceHubInputBlocked'),
+      { deviceUdid: udid }
+    )
   }
 }

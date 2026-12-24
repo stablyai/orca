@@ -316,7 +316,8 @@ export function mapEmulatorError(id: string, meta: RpcEnvelopeMeta, error: unkno
     'code' in error &&
     typeof (error as { code: unknown }).code === 'string'
   ) {
-    return errorResponse(id, meta, (error as { code: string }).code, error.message)
+    const data = 'data' in error ? error.data : undefined
+    return errorResponse(id, meta, (error as { code: string }).code, error.message, data)
   }
   return mapRuntimeError(id, meta, error)
 }

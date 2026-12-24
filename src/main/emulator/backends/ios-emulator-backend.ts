@@ -1,6 +1,7 @@
 import { platform } from 'node:os'
 import { EmulatorError } from '../emulator-errors'
 import { emulatorFailureText } from '../../../shared/emulator/emulator-failure-copy'
+import type { EmulatorKeyName } from '../../../shared/emulator/emulator-key-name'
 import type { EmulatorSessionInfo } from '../emulator-types'
 import {
   listSimulatorDevices,
@@ -31,7 +32,8 @@ import { hideNativeSimulatorApp } from '../simulator-app-visibility'
 import { assertSimulatorInputNotShadowedByDeviceHub } from '../simulator-device-hub-input'
 import { syncServeSimOrientation } from '../simulator-orientation'
 import { SimulatorHardwareKeyboardSync } from '../simulator-hardware-keyboard-layout'
-import { typeSimulatorText } from '../simulator-text-input'
+import { pressSimulatorKey, typeSimulatorText } from '../simulator-text-input'
+import { toEmulatorDevice } from './ios-emulator-device'
 import type {
   BackendAvailability,
   EmulatorBackend,
@@ -160,19 +162,30 @@ export class IosEmulatorBackend implements EmulatorBackend {
     await sendEmulatorGestureSequence(wsUrl, points)
   }
 
-  async type(deviceId: string, text: string, paste = false): Promise<void> {
+  async type(deviceId: string, text: string, paste = false, sensitive = false): Promise<void> {
     const udid = await this.resolveDeviceId(deviceId)
     await assertSimulatorInputNotShadowedByDeviceHub(udid)
     await typeSimulatorText({
       udid,
       text,
       paste,
+      sensitive,
       wsUrl: this.helperWsUrl(udid),
-      // `--` keeps text such as "--help" from being read as a serve-sim option.
       usHardwareKeyboard: () => this.hardwareKeyboardSync.isUSHardwareKeyboard(udid),
-      typeKeys: () => this.execServeSim(['type', '-d', udid, '--', text]),
+      // stdin, because any process on the host can read another's arguments.
+      typeKeys: () => this.execServeSim(['type', '--stdin', '-d', udid], { input: text }),
       pasteKeyCode: () => this.hardwareKeyboardSync.pasteKeyCode(udid)
     })
+    if (sensitive) {
+      // Device Hub can take over while the keys are being sent.
+      await assertSimulatorInputNotShadowedByDeviceHub(udid)
+    }
+  }
+
+  async key(deviceId: string, key: EmulatorKeyName): Promise<void> {
+    const udid = await this.resolveDeviceId(deviceId)
+    await assertSimulatorInputNotShadowedByDeviceHub(udid)
+    await pressSimulatorKey({ udid, key, wsUrl: this.helperWsUrl(udid) })
   }
 
   restoreHardwareKeyboardLayout = (deviceId: string): Promise<void> =>
@@ -317,22 +330,8 @@ export class IosEmulatorBackend implements EmulatorBackend {
 
   private async execServeSim(
     args: string[],
-    options?: { json?: boolean; timeoutMs?: number }
+    options?: { json?: boolean; timeoutMs?: number; input?: string }
   ): Promise<unknown> {
     return execServeSimCommand(this.serveSimExecutable, args, options)
-  }
-}
-
-function toEmulatorDevice(device: SimulatorDevice): EmulatorDevice {
-  return {
-    backend: 'ios',
-    id: device.udid,
-    name: device.name,
-    state:
-      device.state === 'Booted' ? 'booted' : device.state === 'Booting' ? 'booting' : 'shutdown',
-    detail: device.runtime,
-    lastUsedAt: device.lastUsedAt,
-    availabilityError: device.availabilityError,
-    isAvailable: device.isAvailable !== false
   }
 }

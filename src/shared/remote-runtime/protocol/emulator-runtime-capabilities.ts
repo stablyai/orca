@@ -5,8 +5,14 @@ export const EMULATOR_SHUTDOWN_ACTIVE_DEVICE_CAPABILITY =
 /** A shared workspace's collaborators may attach to its simulator and forward its stream's ports. */
 export const EMULATOR_SHARED_WORKSPACE_STREAM_CAPABILITY =
   'emulator.shared-workspace-stream.v1' as const
+/** emulator.key exists. */
+export const EMULATOR_KEY_CAPABILITY = 'emulator.key.v1' as const
+/** emulator.type honours sensitive; older servers drop it and put the text in a process's arguments. */
+export const EMULATOR_SENSITIVE_TEXT_CAPABILITY = 'emulator.sensitive-text.v1' as const
 export const EMULATOR_RUNTIME_CAPABILITIES = [
   EMULATOR_OPENING_PREFERENCES_CAPABILITY,
   EMULATOR_SHUTDOWN_ACTIVE_DEVICE_CAPABILITY,
-  EMULATOR_SHARED_WORKSPACE_STREAM_CAPABILITY
+  EMULATOR_SHARED_WORKSPACE_STREAM_CAPABILITY,
+  EMULATOR_KEY_CAPABILITY,
+  EMULATOR_SENSITIVE_TEXT_CAPABILITY
 ] as const

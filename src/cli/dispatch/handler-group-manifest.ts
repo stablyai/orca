@@ -170,6 +170,7 @@ export const HANDLER_GROUPS: readonly HandlerGroup[] = [
       'emulator attach',
       'emulator tap',
       'emulator type',
+      'emulator key',
       'emulator gesture',
       'emulator button',
       'emulator rotate',

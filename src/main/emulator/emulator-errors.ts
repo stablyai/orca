@@ -8,8 +8,10 @@ import {
 // Keep error codes stable: agents and CLI callers depend on them.
 export class EmulatorError extends Error {
   code: EmulatorErrorCode
-  constructor(code: EmulatorErrorCode, message: string) {
+  readonly data?: { deviceUdid: string }
+  constructor(code: EmulatorErrorCode, message: string, data?: { deviceUdid: string }) {
     super(message)
+    this.data = data
     this.code = code
     this.name = 'EmulatorError'
   }

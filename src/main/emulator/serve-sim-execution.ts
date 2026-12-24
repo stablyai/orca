@@ -209,7 +209,7 @@ export function isMissingFramebufferError(error: unknown): error is EmulatorErro
 export async function execServeSimCommand(
   executable: ServeSimExecutable,
   args: string[],
-  options?: { json?: boolean; timeoutMs?: number }
+  options?: { json?: boolean; timeoutMs?: number; input?: string }
 ): Promise<unknown> {
   const timeout = options?.timeoutMs ?? EXEC_TIMEOUT_MS
   const finalArgs = [...args]
@@ -223,6 +223,7 @@ export async function execServeSimCommand(
       program: executable.command,
       args: [...executable.baseArgs, ...finalArgs],
       env: getServeSimEnv(executable),
+      input: options?.input,
       maxOutputBytes: 10 * 1024 * 1024,
       timeoutMs: timeout
     })

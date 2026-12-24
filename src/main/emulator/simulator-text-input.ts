@@ -4,6 +4,10 @@ import {
   encodeServeSimKeyboardFrame,
   type ServeSimKeyboardFrame
 } from '../../shared/emulator/emulator-keyboard-frame'
+import {
+  unknownEmulatorKeyMessage,
+  type EmulatorKeyName
+} from '../../shared/emulator/emulator-key-name'
 import { runKeyedSerializedOperation } from '../../shared/concurrency/keyed-serialized-operations'
 import { psLocaleEnvironment } from '../../shared/process-observation/tables/ps-locale-environment'
 import { EmulatorError } from './emulator-errors'
@@ -74,6 +78,7 @@ type SimulatorTextInput = {
   udid: string
   text: string
   paste: boolean
+  sensitive: boolean
   wsUrl: string | null
   /** Must resolve false when the layout cannot be read: it could be anything. */
   usHardwareKeyboard: () => Promise<boolean>
@@ -99,8 +104,38 @@ async function typeSimulatorTextNow(input: SimulatorTextInput): Promise<void> {
     await input.typeKeys()
     return
   }
+  if (input.sensitive) {
+    throw new EmulatorError(
+      'emulator_unsupported',
+      'Nothing was typed: this text needs the simulator pasteboard, which other apps can read. Text from --text-stdin must be US keyboard characters, on a simulator whose hardware keyboard is U.S.',
+      { deviceUdid: input.udid }
+    )
+  }
   if (!input.wsUrl) {
     throw new EmulatorError('emulator_no_active', 'No active emulator stream for text input')
   }
   await pasteSimulatorText(input.udid, input.wsUrl, plan, await input.pasteKeyCode())
+}
+
+type SimulatorKeyInput = {
+  udid: string
+  key: EmulatorKeyName
+  wsUrl: string | null
+}
+
+export function pressSimulatorKey(input: SimulatorKeyInput): Promise<void> {
+  return runKeyedSerializedOperation(pendingInputByDevice, input.udid, () =>
+    pressSimulatorKeyNow(input)
+  )
+}
+
+async function pressSimulatorKeyNow(input: SimulatorKeyInput): Promise<void> {
+  if (!input.wsUrl) {
+    throw new EmulatorError('emulator_no_active', 'No active emulator stream for key input')
+  }
+  const frames = buildServeSimKeyboardFramesForCode(input.key)
+  if (!frames) {
+    throw new EmulatorError('emulator_error', unknownEmulatorKeyMessage(input.key))
+  }
+  await sendServeSimFrameSequence(input.wsUrl, frames.map(encodeServeSimKeyboardFrame))
 }
