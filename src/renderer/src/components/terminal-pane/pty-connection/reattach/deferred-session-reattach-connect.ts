@@ -1,3 +1,4 @@
+import { useAppStore } from '@/store/index'
 import {
   NOT_REOPENED,
   reopenPaneAfterMissingReattach
@@ -17,6 +18,7 @@ import { NEWER_DAEMON_HOLD_ERROR } from '../../../../../../shared/terminal/daemo
 import { PANE_NOT_LIVE_ERROR } from '../../../../../../shared/terminal/pty/lifecycle/pane-attach-only-view'
 import { holdInPlaceResumeUntilSettled } from '../startup/in-place-resume-hold'
 import { mainStartsPane, startMainPaneOnFirstView } from '../spawn/main-starts-pane'
+import { showPaneTerminalEnded } from '../spawn/main-pane-start-wait'
 import { attachResumeCheck } from '../spawn/main-pane-resume-banner'
 import {
   buildDeferredReattachConnectFields,
@@ -31,8 +33,16 @@ import {
 const PANE_OWNER_UNVERIFIED_ERROR = 'terminal_pane_owner_unverified'
 const PANE_OWNER_CHANGED_ERROR = 'terminal_pane_owner_changed'
 
-/** Layout-owner build: `afterMainStart` attaches to the terminal main just started for the pane. */
-type ReattachOptions = { afterMainStart?: true; userAct?: true; wslUserAct?: true }
+/**
+ * Layout-owner build: `afterMainStart` attaches to the terminal main just started for the pane.
+ * `startIfGone` marks that start as only presumed, so a missing terminal still asks main for one.
+ */
+type ReattachOptions = {
+  afterMainStart?: true
+  startIfGone?: true
+  userAct?: true
+  wslUserAct?: true
+}
 
 export function startDeferredSessionReattach(
   session: ConnectPanePtySession,
@@ -227,6 +237,18 @@ function connectDeferredSessionReattach(
         }
         if (!session.deps.isVisibleRef.current) {
           startMainPaneOnFirstView(session, () => void startFreshInstead())
+          return NOT_REOPENED
+        }
+        if (options.startIfGone) {
+          session.mainStartAttach = null
+        } else if (options.afterMainStart) {
+          // Main started this terminal and it already ended; an exited status draws its own overlay.
+          if (
+            useAppStore.getState().terminalPaneStartsByPaneKey[session.cacheKey]?.status !==
+            'exited'
+          ) {
+            showPaneTerminalEnded(session)
+          }
           return NOT_REOPENED
         }
         // Why the binding stays: main's start reuses its id, which carries the terminal's history.
