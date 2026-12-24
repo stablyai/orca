@@ -1,7 +1,8 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { RefreshCw, Server } from 'lucide-react'
 import { toast } from 'sonner'
 import { cn } from '@/lib/class-names'
+import { useMountedRef } from '@/hooks/useMountedRef'
 import { installWindowVisibilityInterval } from '@/lib/window-activity/window-visibility-interval'
 import {
   killWorkspacePortOnExecutionHost,
@@ -24,7 +25,7 @@ import { PortScanUnavailableNote } from './port-scan-unavailable-note'
 
 const HOST_SCOPED_PORT_SCAN_INTERVAL_MS = 30_000
 
-function hostScopedPortHostKey(host: HostScopedPortHost): string {
+export function hostScopedPortHostKey(host: HostScopedPortHost): string {
   return JSON.stringify([host.route.target, host.executionHostId, host.worktreeId])
 }
 
@@ -38,42 +39,65 @@ export function HostScopedPortsPanel({
   isVisible: boolean
 }): React.JSX.Element {
   const t = useTranslate()
+  const mountedRef = useMountedRef()
+  const refreshRequestIdRef = useRef(0)
   const hostKey = hostScopedPortHostKey(host)
   // Key scan results so a late response cannot appear under a newly selected host.
   const [scanned, setScanned] = useState<{ key: string; scan: WorkspacePortHostScanResult } | null>(
     null
   )
-  const [refreshing, setRefreshing] = useState(false)
+  const [refreshingRequest, setRefreshingRequest] = useState<{
+    key: string
+    requestId: number
+  } | null>(null)
   const [collapsed, setCollapsed] = useState(false)
-  const [detailsPort, setDetailsPort] = useState<WorkspacePort | null>(null)
+  const [detailsState, setDetailsState] = useState<{
+    key: string
+    port: WorkspacePort
+  } | null>(null)
   const scan = scanned?.key === hostKey ? scanned.scan : null
+  const refreshing = refreshingRequest?.key === hostKey
+  const detailsPort = detailsState?.key === hostKey ? detailsState.port : null
+  const showDetails = useCallback(
+    (port: WorkspacePort) => setDetailsState({ key: hostKey, port }),
+    [hostKey]
+  )
+  const closeDetails = useCallback(() => setDetailsState(null), [])
 
   const refresh = useCallback(async () => {
-    setRefreshing(true)
+    const requestId = ++refreshRequestIdRef.current
+    const requestedHostKey = hostKey
+    setRefreshingRequest({ key: requestedHostKey, requestId })
     try {
       const next = await scanWorkspacePortsOnExecutionHost(host)
-      setScanned({ key: hostKey, scan: next })
+      if (mountedRef.current && refreshRequestIdRef.current === requestId) {
+        setScanned({ key: requestedHostKey, scan: next })
+      }
     } catch (error) {
-      const message = errorMessage(error)
-      setScanned({
-        key: hostKey,
-        scan: {
-          executionHostId: host.executionHostId,
-          platform: 'unknown',
-          scannedAt: Date.now(),
-          ports: [],
-          unavailableReason:
-            message ||
-            translate(
-              'auto.components.right.sidebar.PortsPanel.740aca88ab',
-              'Workspace port scan failed.'
-            )
-        }
-      })
+      if (mountedRef.current && refreshRequestIdRef.current === requestId) {
+        const message = errorMessage(error)
+        setScanned({
+          key: requestedHostKey,
+          scan: {
+            executionHostId: host.executionHostId,
+            platform: 'unknown',
+            scannedAt: Date.now(),
+            ports: [],
+            unavailableReason:
+              message ||
+              translate(
+                'auto.components.right.sidebar.PortsPanel.740aca88ab',
+                'Workspace port scan failed.'
+              )
+          }
+        })
+      }
     } finally {
-      setRefreshing(false)
+      if (mountedRef.current) {
+        setRefreshingRequest((current) => (current?.requestId === requestId ? null : current))
+      }
     }
-  }, [host, hostKey])
+  }, [host, hostKey, mountedRef])
 
   useEffect(() => {
     if (!isVisible) {
@@ -167,11 +191,11 @@ export function HostScopedPortsPanel({
           collapsed={collapsed}
           onToggle={() => setCollapsed((value) => !value)}
           onStopPort={(port) => void handleStopPort(port)}
-          onShowDetails={setDetailsPort}
+          onShowDetails={showDetails}
         />
       )}
 
-      <LocalPortDetailsDialog port={detailsPort} onClose={() => setDetailsPort(null)} />
+      <LocalPortDetailsDialog port={detailsPort} onClose={closeDetails} />
     </div>
   )
 }

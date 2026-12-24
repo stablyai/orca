@@ -6,7 +6,7 @@ import { useActiveWorktree } from '@/store/workspaces/selection/use-selected-wor
 import { useTranslate } from '@/i18n/use-translate'
 import { LocalWorkspacePortsPanel } from './local-workspace-ports-panel'
 import { SshPortsPanel } from './ssh-ports-panel'
-import { HostScopedPortsPanel } from './host-scoped-ports-panel'
+import { HostScopedPortsPanel, hostScopedPortHostKey } from './host-scoped-ports-panel'
 import {
   getPortsPanelOwnerKey,
   portsPanelForwardEnvironmentId,
@@ -35,7 +35,13 @@ export default function PortsPanel({ isVisible }: { isVisible: boolean }): React
     return <LocalWorkspacePortsPanel isVisible={isVisible} runtimeTarget={null} />
   }
   if (scopedHost) {
-    return <HostScopedPortsPanel host={scopedHost} isVisible={isVisible} />
+    return (
+      <HostScopedPortsPanel
+        key={hostScopedPortHostKey(scopedHost)}
+        host={scopedHost}
+        isVisible={isVisible}
+      />
+    )
   }
   switch (host.kind) {
     case 'direct-ssh':
