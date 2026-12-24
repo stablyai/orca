@@ -7,8 +7,9 @@ import { nativeChatTerminalScreen } from '../../terminal-pane/chat/native-chat-t
 import { useScreenChoiceGuardedSend } from './use-native-chat-interactive-prompt-card'
 
 const GAP = '\x1b[1C'
+const RULE = '╌'.repeat(80)
 const menu = (options: readonly string[]): string =>
-  `\x1b[2J\x1b[HDo${GAP}you${GAP}want${GAP}to${GAP}proceed?\r\n${options
+  `\x1b[2J\x1b[H${RULE}\r\n${GAP}helm${GAP}upgrade\r\n${RULE}\r\n\r\n${GAP}Do${GAP}you${GAP}want${GAP}to${GAP}proceed?\r\n${options
     .map((label, index) => `\x1b[2C${index + 1}.${GAP}${label}\r\n`)
     .join('')}\r\n\x1b[2mEsc to cancel`
 
