@@ -41,6 +41,7 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
       onBeforeFetch: (deepseek) => this.updateState({ ...this.state, deepseek }),
       getCurrent: () => this.state.deepseek
     })
+    const fireworksNexusCycle = this.fireworksNexusUsage.startFullCycle(signal, options)
     const copilotTask = startCopilotUsageFetch(this.copilotUsageHost(), signal)
     let prepared
     try {
@@ -50,6 +51,7 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
         museCycle.abort()
         deepseekCycle.abort()
         copilotTask.abort()
+        await this.fireworksNexusUsage.stopFullCycle(fireworksNexusCycle)
         await Promise.all([museResultPromise, deepseekTask.promise, copilotTask.promise])
         deepseekTask.restoreIfAborted()
       }
@@ -301,5 +303,6 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
     const copilot = copilotTask.resolve(copilotSettled)
     const nextGrok = shouldApplyGrok ? applyStalePolicy(grok, previousState.grok) : this.state.grok
     this.updateState({ ...this.state, grok: nextGrok, muse, deepseek, copilot, mistralVibe })
+    await fireworksNexusCycle.promise
   }
 }

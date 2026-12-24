@@ -6,9 +6,11 @@ import { matchesSettingsSearch } from '../search/settings-search'
 import { SettingsSearchScope } from '../section-layout/settings-section-search-context'
 import { getAccountsCopilotSearchEntries } from './accounts-copilot-search'
 import { getAccountsDeepSeekBalanceRowSearchEntry } from './accounts-deepseek-search'
+import { getAccountsFireworksNexusUsageRowSearchEntry } from './accounts-fireworks-nexus-search'
 import {
   getAccountsCursorSearchEntries,
   getAccountsDeepSeekSearchEntries,
+  getAccountsFireworksNexusSearchEntries,
   getAccountsMiniMaxSearchEntries,
   getAccountsZcodePlanSearchEntries
 } from './accounts-search'
@@ -18,6 +20,7 @@ import { MistralVibeAccountsSection } from './providers/MistralVibeAccountsSecti
 import { getAccountsMistralVibeSearchEntries } from './providers/mistral-vibe-accounts-search'
 import { RemoteCliUsageAccountsSection } from './providers/RemoteCliUsageAccountsSection'
 import { DeepSeekAccountsSection } from './usage/DeepSeekAccountsSection'
+import { FireworksNexusAccountsSection } from './usage/FireworksNexusAccountsSection'
 import { MiniMaxAccountsSection } from './usage/MiniMaxAccountsSection'
 import { ZcodePlanAccountsSection } from './usage/ZcodePlanAccountsSection'
 import type { UsageCredentialHost } from './usage/usage-credential-host'
@@ -25,6 +28,10 @@ import type { UsageHostSettingsModel } from './usage/use-usage-host-settings'
 
 const getAccountsDeepSeekBalanceChildEntries = createLocalizedCatalog(() => [
   getAccountsDeepSeekBalanceRowSearchEntry()
+])
+
+const getAccountsFireworksNexusUsageChildEntries = createLocalizedCatalog(() => [
+  getAccountsFireworksNexusUsageRowSearchEntry()
 ])
 
 export function renderAccountsUsageSections(options: {
@@ -48,6 +55,7 @@ export function renderAccountsUsageSections(options: {
   usageHostSettings: UsageHostSettingsModel
   miniMaxRateLimits: RateLimitState['minimax']
   deepSeekRateLimits: RateLimitState['deepseek']
+  fireworksNexusRateLimits: RateLimitState['fireworksNexus']
   recordFeatureInteraction: (feature: FeatureInteractionId) => void
 }): (React.JSX.Element | null)[] {
   const {
@@ -61,6 +69,7 @@ export function renderAccountsUsageSections(options: {
     usageHostSettings,
     miniMaxRateLimits,
     deepSeekRateLimits,
+    fireworksNexusRateLimits,
     recordFeatureInteraction
   } = options
 
@@ -149,6 +158,22 @@ export function renderAccountsUsageSections(options: {
           host={usageCredentialHost}
           hostNamed={usageCredentialHostNamed}
           deepseekRateLimits={deepSeekRateLimits}
+        />
+      </SettingsSearchScope>
+    ) : null,
+    matchesSettingsSearch(searchQuery, [
+      ...getAccountsFireworksNexusSearchEntries(),
+      getAccountsFireworksNexusUsageRowSearchEntry()
+    ]) ? (
+      <SettingsSearchScope
+        key={`fireworks-nexus:${accountOwnerKey}`}
+        entries={getAccountsFireworksNexusSearchEntries()}
+        childEntries={getAccountsFireworksNexusUsageChildEntries()}
+      >
+        <FireworksNexusAccountsSection
+          host={usageCredentialHost}
+          hostNamed={usageCredentialHostNamed}
+          fireworksNexusRateLimits={fireworksNexusRateLimits}
         />
       </SettingsSearchScope>
     ) : null

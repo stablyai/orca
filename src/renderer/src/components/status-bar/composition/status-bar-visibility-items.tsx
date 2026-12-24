@@ -5,7 +5,13 @@ import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-ag
 import type { RateLimitState } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { FeatureInteractionId } from '../../../../../shared/feature-education/interactions/feature-interaction-catalog'
 import type { StatusBarItem } from '../../../../../shared/ui-chrome/ui-chrome-types'
-import { ClaudeIcon, MiniMaxIcon, OpenAIIcon, OpenCodeGoIcon } from '../accounts/provider-icons'
+import {
+  ClaudeIcon,
+  FireworksNexusIcon,
+  MiniMaxIcon,
+  OpenAIIcon,
+  OpenCodeGoIcon
+} from '../accounts/provider-icons'
 import {
   isAntigravityStatusBarItemAvailable,
   isStatusBarItemAvailable,
@@ -109,6 +115,15 @@ export function statusBarVisibilityItems(
       id: 'deepseek',
       icon: <AgentIcon agent="dsh" size={14} />,
       label: t('auto.components.status.bar.StatusBar.deepseekUsageMenu', 'DeepSeek Balance'),
+      feature: 'usage-tracking'
+    },
+    {
+      id: 'fireworks-nexus',
+      icon: <FireworksNexusIcon size={14} />,
+      label: t(
+        'auto.components.status.bar.StatusBar.fireworksNexusUsageMenu',
+        'Fireworks Nexus Usage'
+      ),
       feature: 'usage-tracking'
     },
     {

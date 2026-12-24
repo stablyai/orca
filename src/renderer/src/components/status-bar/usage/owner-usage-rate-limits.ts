@@ -54,7 +54,8 @@ const USAGE_PROVIDER_IDS: Record<UsageProviderKey, ProviderRateLimits['provider'
   zcode: 'zcode',
   muse: 'muse',
   deepseek: 'deepseek',
-  mistralVibe: 'mistral-vibe'
+  mistralVibe: 'mistral-vibe',
+  fireworksNexus: 'fireworks-nexus'
 }
 
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the keys of a Record<UsageProviderKey, …>.
@@ -129,6 +130,7 @@ function adoptRemoteRateLimits(remote: RateLimitState): RateLimitState {
     copilotAuthConfigured: partial.copilotAuthConfigured === true,
     zcodePlanApiKeyConfigured: partial.zcodePlanApiKeyConfigured === true,
     deepseekApiKeyConfigured: partial.deepseekApiKeyConfigured === true,
+    fireworksNexusConfigured: partial.fireworksNexusConfigured === true,
     claudeTarget: partial.claudeTarget ?? { runtime: 'host', wslDistro: null },
     codexTarget: partial.codexTarget ?? { runtime: 'host', wslDistro: null },
     antigravityTarget: partial.antigravityTarget ?? { runtime: 'host', wslDistro: null },
@@ -192,7 +194,8 @@ const NOT_SET_UP_NEEDS_REASON: ReadonlySet<UsageProviderKey> = new Set([
   'copilot',
   'muse',
   'deepseek',
-  'mistralVibe'
+  'mistralVibe',
+  'fireworksNexus'
 ])
 
 /** Null may mean an unfinished or skipped fetch; only positive absence can establish missing host setup. */

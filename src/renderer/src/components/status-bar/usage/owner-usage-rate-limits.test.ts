@@ -31,7 +31,13 @@ function settledUnavailableRateLimits(): RateLimitState {
   return createEmptyRateLimitState(
     mapProviders((key) =>
       settledUnavailable(
-        key === 'opencodeGo' ? 'opencode-go' : key === 'mistralVibe' ? 'mistral-vibe' : key
+        key === 'opencodeGo'
+          ? 'opencode-go'
+          : key === 'mistralVibe'
+            ? 'mistral-vibe'
+            : key === 'fireworksNexus'
+              ? 'fireworks-nexus'
+              : key
       )
     )
   )

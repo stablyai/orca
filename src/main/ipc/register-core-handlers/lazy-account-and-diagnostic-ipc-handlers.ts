@@ -49,6 +49,8 @@ const DEEPSEEK_CREDENTIALS_CHANNELS = [
   'deepseekCredentials:clearApiKey'
 ] as const
 
+const FIREWORKS_NEXUS_STATUS_CHANNELS = ['fireworksNexus:getStatus'] as const
+
 const GROK_ACCOUNT_CHANNELS = ['grokAccounts:getStatus'] as const
 
 const CURSOR_ACCOUNT_CHANNELS = ['cursorAccounts:getStatus'] as const
@@ -97,6 +99,12 @@ export function registerLazyAccountAndDiagnosticIpcHandlers(rateLimits: RateLimi
   registerLazyIpcHandleGroup(DEEPSEEK_CREDENTIALS_CHANNELS, async (ipc) => {
     const { registerDeepSeekCredentialsHandlers } = await import('../accounts/deepseek-credentials')
     registerDeepSeekCredentialsHandlers(rateLimits, ipc)
+  })
+
+  registerLazyIpcHandleGroup(FIREWORKS_NEXUS_STATUS_CHANNELS, async (ipc) => {
+    const { registerFireworksNexusStatusHandlers } =
+      await import('../accounts/fireworks-nexus-status')
+    registerFireworksNexusStatusHandlers(ipc)
   })
 
   registerLazyIpcHandleGroup(GROK_ACCOUNT_CHANNELS, async (ipc) => {

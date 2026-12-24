@@ -1364,7 +1364,8 @@
         "antigravityToggleDescription": "Subscription usage for the active workspace.",
         "deepseekToggleDescription": "Prepaid API balance.",
         "copilotToggleDescription": "AI credits remaining on your Copilot CLI account.",
-        "mistralVibeToggleDescription": "Monthly budget from the Vibe CLI."
+        "mistralVibeToggleDescription": "Monthly budget from the Vibe CLI.",
+        "fireworksNexusToggleDescription": "Nexus plan usage."
       },
       "menuBarIcon": {
         "description": "Access Orca and check activity from the macOS menu bar.",
@@ -7704,7 +7705,8 @@
             "claudeUseMultiKindTooltip_other": "Uses 1 of {{count}} resets",
             "claudeLimitResetsAvailable_one": "{{count}} reset available",
             "claudeLimitResetsAvailable_other": "{{count}} resets available",
-            "mistralVibeUsageMenu": "Mistral Vibe Usage"
+            "mistralVibeUsageMenu": "Mistral Vibe Usage",
+            "fireworksNexusUsageMenu": "Fireworks Nexus Usage"
           },
           "StatusBarUsageEmptyCta": {
             "828c764a79": "Connect an account",
@@ -7953,6 +7955,11 @@
               "refresh": {
                 "label": "Run Vibe to refresh",
                 "message": "Run vibe in a terminal on the computer running Orca and wait for it to start, then retry usage."
+              }
+            },
+            "fireworksNexus": {
+              "expired": {
+                "message": "Run `nexus login` in a terminal on the computer running Orca, then retry usage."
               }
             }
           },
@@ -12820,7 +12827,20 @@
                 "credits": "ai credits"
               }
             },
-            "claudePolling": "polling"
+            "claudePolling": "polling",
+            "fireworksNexus": {
+              "title": "Fireworks Nexus",
+              "description": "Track Fireworks Nexus sign-in, routed harnesses, and plan usage in the status bar.",
+              "kw": {
+                "fireworks": "fireworks",
+                "nexus": "nexus",
+                "harness": "harness",
+                "claude": "claude",
+                "codex": "codex",
+                "session": "session",
+                "monthly": "monthly"
+              }
+            }
           }
         },
         "advanced": {
@@ -13121,7 +13141,11 @@
             "mistralVibeUsage": "Mistral Vibe usage",
             "mistralVibeUsageDescription": "Show the Mistral Vibe monthly budget in the status bar.",
             "mistral": "mistral",
-            "vibe": "vibe"
+            "vibe": "vibe",
+            "fireworksNexusTitle": "Fireworks Nexus usage",
+            "fireworksNexusDescription": "Show your Fireworks Nexus plan usage in the status bar.",
+            "fireworks": "fireworks",
+            "fireworksNexus": "nexus"
           }
         },
         "auto": {
@@ -16196,7 +16220,15 @@
           "miniMaxStorageNoName": "Stored on the remote server and sent from there to the selected MiniMax endpoint for usage refreshes.",
           "cookieNeedsDesktopNoName": "The remote server has no Orca desktop app to send a session cookie from. Save an API key instead.",
           "cookieNeedsDesktopLocal": "Session cookies can only be sent from the Orca desktop app. Save an API key instead.",
-          "miniMaxApiKeyDescriptionNoName": "Paste the API key from your MiniMax console → API keys. Stored on the remote server and sent from there to the selected MiniMax endpoint for usage refreshes. The API key takes priority over the cookie."
+          "miniMaxApiKeyDescriptionNoName": "Paste the API key from your MiniMax console → API keys. Stored on the remote server and sent from there to the selected MiniMax endpoint for usage refreshes. The API key takes priority over the cookie.",
+          "nexus": {
+            "checkingNoName": "Checking the remote server…",
+            "outdatedNoName": "Update Orca on the remote server to read Fireworks Nexus status.",
+            "unreachableNoName": "Could not reach the remote server to read Fireworks Nexus status.",
+            "checking": "Checking {{host}}…",
+            "outdated": "Update Orca on {{host}} to read Fireworks Nexus status.",
+            "unreachable": "Could not reach {{host}} to read Fireworks Nexus status."
+          }
         },
         "useUsageHostSettings": {
           "updateFailed": "Could not update the setting on {{host}}.",
@@ -17058,6 +17090,33 @@
           "noArgs": "No args",
           "repoCustomArgs": "Repository custom args",
           "globalCustomArgs": "Global custom args"
+        },
+        "FireworksNexusAccountsSection": {
+          "usageTitle": "Plan usage",
+          "usageDescription": "Session and monthly Fireworks Nexus plan usage for the signed-in account.",
+          "cliMissing": "Nexus CLI not found",
+          "signedIn": "Signed in to Fireworks Nexus",
+          "signedOut": "Not signed in to Fireworks Nexus",
+          "noRoutedHarnesses": "No harness is routed through Nexus yet. Run `nexus <harness> on` in a terminal.",
+          "routedHarnesses": "Routed harnesses: {{harnesses}}",
+          "title": "Fireworks Nexus",
+          "subtitle": "Show Fireworks Nexus plan usage in the status bar. Nexus routes Claude Code, Codex, Pi, and other harnesses through Fireworks.",
+          "siteLink": "Open Nexus",
+          "detailsUnavailable": "Fireworks Nexus details are only readable on the computer running Orca.",
+          "keyExpires": "Nexus key expires {{date}}",
+          "signedOutHelp": "Run `nexus login` in a terminal on this computer to sign in. Orca only reads Nexus status and never sees your key.",
+          "cliMissingHelp": "Install the Nexus CLI (`nexus`) on this computer and run `nexus login` to track Fireworks plan usage.",
+          "creditsDepleted": "Nexus plan credits are used up. Add credits in the Nexus billing settings.",
+          "readingStatus": "Reading Fireworks Nexus status…",
+          "refresh": "Refresh",
+          "window": {
+            "session": "5-hour session",
+            "monthly": "Monthly plan"
+          },
+          "cliMissingOnHostHelpNoName": "Install the Nexus CLI (`nexus`) on the remote server and run `nexus login` to track Fireworks plan usage.",
+          "cliMissingOnHostHelp": "Install the Nexus CLI (`nexus`) on {{host}} and run `nexus login` to track Fireworks plan usage.",
+          "signedOutOnHostHelpNoName": "Run `nexus login` in a terminal on the remote server to sign in. Orca only reads Nexus status and never sees your key.",
+          "signedOutOnHostHelp": "Run `nexus login` in a terminal on {{host}} to sign in. Orca only reads Nexus status and never sees your key."
         }
       },
       "right": {

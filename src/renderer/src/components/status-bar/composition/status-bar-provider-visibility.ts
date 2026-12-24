@@ -7,6 +7,7 @@ import type {
 } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import { hasUsageData } from '../../../../../shared/agent-usage/display/usage-provider-windows'
+import { isNexusVisibleForSettings } from './fireworks-nexus-visibility'
 
 export type UsageProviderSettings = Pick<
   GlobalSettings,
@@ -26,6 +27,7 @@ export type UsageProviderSettings = Pick<
   cursorAuthConfigured: boolean
   copilotAuthConfigured: boolean
   deepseekApiKeyConfigured?: boolean
+  fireworksNexusConfigured?: boolean
   // Derived in the status bar from PATH detection, saved accounts, or remote sign-out status.
   antigravityConfigured?: boolean
 }
@@ -45,6 +47,7 @@ type UsageProviderSnapshots = {
   muse?: ProviderRateLimits | null
   deepseek?: ProviderRateLimits | null
   mistralVibe?: ProviderRateLimits | null
+  fireworksNexus?: ProviderRateLimits | null
 }
 
 type UsageProviderId = ProviderRateLimits['provider']
@@ -97,6 +100,7 @@ export function hasUsageProviderSettings(
     settings?.copilotAuthConfigured === true ||
     settings?.zcodePlanApiKeyConfigured === true ||
     settings?.deepseekApiKeyConfigured === true ||
+    settings?.fireworksNexusConfigured === true ||
     settings?.antigravityConfigured === true
   )
 }
@@ -140,6 +144,9 @@ export function hasUsageProviderSettingsForProvider(
   }
   if (providerId === 'deepseek') {
     return settings.deepseekApiKeyConfigured === true
+  }
+  if (providerId === 'fireworks-nexus') {
+    return settings.fireworksNexusConfigured === true
   }
   if (providerId === 'antigravity') {
     return settings.antigravityConfigured === true
@@ -222,6 +229,7 @@ export function buildStatusBarUsageSettings(options: {
     copilotAuthConfigured: rateLimits.copilotAuthConfigured,
     zcodePlanApiKeyConfigured: rateLimits.zcodePlanApiKeyConfigured,
     deepseekApiKeyConfigured: rateLimits.deepseekApiKeyConfigured,
+    fireworksNexusConfigured: rateLimits.fireworksNexusConfigured,
     antigravityConfigured: isAntigravityUsageConfigured({
       remoteOwned,
       isWslOwner: options.isWslOwner,
@@ -238,7 +246,10 @@ export function getVisibleUsageProvider(
   provider: ProviderRateLimits | null | undefined,
   settings: Partial<UsageProviderSettings> | null | undefined
 ): ProviderRateLimits | null {
-  if (isProviderConfigured(provider)) {
+  if (providerId === 'fireworks-nexus' && isNexusVisibleForSettings(provider, settings)) {
+    return provider ?? null
+  }
+  if (providerId !== 'fireworks-nexus' && isProviderConfigured(provider)) {
     return provider
   }
   if (!hasUsageProviderSettingsForProvider(providerId, settings)) {
@@ -272,7 +283,8 @@ export function isUsageEmptyState(
     (providers.zcode !== undefined && isProviderSnapshotPending(providers.zcode)) ||
     (providers.muse !== undefined && isProviderSnapshotPending(providers.muse)) ||
     (providers.deepseek !== undefined && isProviderSnapshotPending(providers.deepseek)) ||
-    (providers.mistralVibe !== undefined && isProviderSnapshotPending(providers.mistralVibe))
+    (providers.mistralVibe !== undefined && isProviderSnapshotPending(providers.mistralVibe)) ||
+    (providers.fireworksNexus !== undefined && isProviderSnapshotPending(providers.fireworksNexus))
   ) {
     return false
   }
@@ -291,7 +303,8 @@ export function isUsageEmptyState(
     !isProviderConfigured(providers.zcode) &&
     !isProviderConfigured(providers.muse) &&
     !isProviderConfigured(providers.deepseek) &&
-    !isProviderConfigured(providers.mistralVibe)
+    !isProviderConfigured(providers.mistralVibe) &&
+    !isNexusVisibleForSettings(providers.fireworksNexus, settings)
   )
 }
 
@@ -309,6 +322,7 @@ export function isAnyUsageProviderFetching(providers: UsageProviderSnapshots): b
     providers.zcode,
     providers.muse,
     providers.deepseek,
-    providers.mistralVibe
+    providers.mistralVibe,
+    providers.fireworksNexus
   ].some((provider) => provider?.status === 'fetching')
 }

@@ -47,7 +47,8 @@ export abstract class RateLimitServiceState {
     zcode: null,
     muse: null,
     deepseek: null,
-    mistralVibe: null
+    mistralVibe: null,
+    fireworksNexus: null
   }
   protected readonly grokAuthConfiguredAtStart = readGrokAuthSession().status === 'ok'
   protected copilotAuthConfigured = false
@@ -70,7 +71,8 @@ export abstract class RateLimitServiceState {
     zcode: 0,
     muse: 0,
     deepseek: 0,
-    'mistral-vibe': 0
+    'mistral-vibe': 0,
+    'fireworks-nexus': 0
   }
   // Failures increase activation backoff; success/unavailable resets it.
   protected activeFailureStreakByProvider: Record<ActiveRateLimitProvider, number> = {
@@ -87,7 +89,8 @@ export abstract class RateLimitServiceState {
     zcode: 0,
     muse: 0,
     deepseek: 0,
-    'mistral-vibe': 0
+    'mistral-vibe': 0,
+    'fireworks-nexus': 0
   }
   protected mainWindow: BrowserWindow | null = null
   protected publishStateToWindows: ((state: RateLimitState) => void) | null = null
@@ -107,6 +110,7 @@ export abstract class RateLimitServiceState {
   protected openCodeGoOnlyFetchQueued = false
   protected zcodeOnlyFetchQueued = false
   protected deepseekOnlyFetchQueued = false
+  protected fireworksNexusOnlyFetchQueued = false
   protected isAntigravityFetching = false
   protected isAntigravityCycleRunning = false
   protected antigravityFetchQueued: AntigravityQueuedFetch | null = null

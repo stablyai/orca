@@ -40,6 +40,10 @@ import { renderCodexAccountsSection } from './codex/accounts-pane-codex-section'
 import { renderGeminiAccountsSection } from './providers/accounts-pane-gemini-section'
 import { renderOpenCodeAccountsSection } from './providers/accounts-pane-opencode-section'
 import { useUsageHostSettings } from './usage/use-usage-host-settings'
+import {
+  accountsUsageRateLimitProps,
+  useAccountsPaneUsageRateLimits
+} from './usage/use-accounts-pane-usage-rate-limits'
 import { ManagedDataAccountsSection } from './providers/ManagedDataAccountsSection'
 import { renderAccountsRemovalDialogs } from './accounts-pane-removal-dialogs'
 import { useAccountsPaneOrder } from './accounts-pane-order'
@@ -70,8 +74,7 @@ export function AccountsPane({
   const searchQuery = useAppStoreKey('settingsSearchQuery')
   const codexRateLimits = useAppStoreKey('rateLimits', (rateLimits) => rateLimits.codex)
   const codexRateLimitTarget = useAppStoreKey('rateLimits', (rateLimits) => rateLimits.codexTarget)
-  const miniMaxRateLimits = useAppStoreKey('rateLimits', (rateLimits) => rateLimits.minimax)
-  const deepSeekRateLimits = useAppStoreKey('rateLimits', (rateLimits) => rateLimits.deepseek)
+  const usageRateLimits = useAccountsPaneUsageRateLimits()
   const recordFeatureInteraction = appStoreActions.recordFeatureInteraction
   const runtimeEnvironments = useAppStoreKey('runtimeEnvironments')
   const recordedOpenCodeSettingEditsRef = useRef<Set<'cookie' | 'workspaceId' | 'apiKey'>>(
@@ -386,10 +389,7 @@ export function AccountsPane({
       usageCredentialHost,
       usageCredentialHostNamed,
       usageHostSettings,
-      miniMaxRateLimits,
-      deepSeekRateLimits: isRemoteAccountScope
-        ? (remoteRateLimits?.deepseek ?? null)
-        : deepSeekRateLimits,
+      ...accountsUsageRateLimitProps(usageRateLimits, remoteRateLimits, isRemoteAccountScope),
       recordFeatureInteraction
     })
   ]

@@ -80,6 +80,9 @@ vi.mock('../providers/zcode/zcode-usage-credentials', async (importOriginal) => 
 vi.mock('../providers/mistral-vibe/mistral-vibe-usage-fetcher', () => ({
   fetchMistralVibeRateLimits: async () => okReading('mistral-vibe', 99)
 }))
+vi.mock('../providers/fireworks-nexus/fireworks-nexus-fetcher', () => ({
+  fetchFireworksNexusUsage: async () => okReading('fireworks-nexus', 99)
+}))
 vi.mock('../providers/muse/muse-usage-fetcher', () => ({
   fetchMuseRateLimits: vi.fn()
 }))

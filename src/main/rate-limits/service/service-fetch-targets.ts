@@ -3,6 +3,7 @@ import { withUsageReadingAccount } from '../providers/usage-reading-account'
 import { isSystemDefaultClaudeAuth } from './service-types'
 import { CursorUsage } from './sibling-providers/cursor-usage'
 import { DeepSeekUsage } from './sibling-providers/deepseek-usage'
+import { FireworksNexusUsage } from './sibling-providers/fireworks-nexus-usage'
 import { GrokUsage } from './sibling-providers/grok-usage'
 import { KimiUsage } from './sibling-providers/kimi-usage'
 import { MiniMaxUsage } from './sibling-providers/minimax-usage'
@@ -67,6 +68,7 @@ export abstract class RateLimitServiceFetchTargets extends RateLimitServiceResul
   }
   protected readonly cursorUsage = new CursorUsage(this.siblingProviderHost)
   protected readonly deepSeekUsage = new DeepSeekUsage(this.siblingProviderHost)
+  protected readonly fireworksNexusUsage = new FireworksNexusUsage(this.siblingProviderHost)
   protected readonly grokUsage = new GrokUsage(
     this.siblingProviderHost,
     this.grokAuthConfiguredAtStart

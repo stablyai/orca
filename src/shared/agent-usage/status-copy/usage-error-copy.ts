@@ -1,10 +1,7 @@
 import type { UsageRateLimitMetadata } from '../rate-limits/rate-limit-types'
 import { getProviderDisplayName } from '../display/usage-provider-windows'
 import { describeOwnerNotSetUp, getOwnerNotSetUpLabel } from './owner-not-set-up-copy'
-import {
-  formatRateLimitUserFacingError,
-  getKnownRateLimitErrorKey
-} from './rate-limit-user-facing-error'
+import { formatRateLimitUserFacingError } from './rate-limit-user-facing-error'
 import {
   isCodexUsageSignInRequired,
   isCodexUsageUnavailable
@@ -13,9 +10,11 @@ import type { UsageCopyTranslate } from './usage-copy-translate'
 import {
   getDelegatedCliRefreshLabel,
   getDelegatedCliRefreshProvider,
+  getKimiSessionExpiredMessage,
   getMuseUsageNotReportedLabel,
   getMistralVibeRefreshMessage
 } from './delegated-cli-refresh-copy'
+import { getFireworksNexusStaleTokenMessage } from './fireworks-nexus-copy'
 import {
   isClaudeUsageWaitingForClaude,
   isCodexUsageWaitingForCodex,
@@ -69,23 +68,6 @@ const USAGE_AUTH_ERROR_PATTERNS = [
 
 function isUsageAuthError(message: string | null): boolean {
   return Boolean(message && USAGE_AUTH_ERROR_PATTERNS.some((pattern) => pattern.test(message)))
-}
-
-const KIMI_SESSION_EXPIRED_KEYS: ReadonlySet<string> = new Set([
-  'auto.lib.rateLimits.errors.kimiSessionExpiredLocal',
-  'auto.lib.rateLimits.errors.kimiSessionExpiredWsl',
-  'auto.lib.rateLimits.errors.kimiSessionExpiredWslDefault'
-])
-
-/** Kimi's expired-session copy, which names where to run kimi (this computer or a WSL distro); null for other errors. */
-function formatKimiSessionExpired(p: UsageStatusCopySource, t: UsageCopyTranslate): string | null {
-  if (p.provider !== 'kimi') {
-    return null
-  }
-  const key = getKnownRateLimitErrorKey(p.error)
-  return key && KIMI_SESSION_EXPIRED_KEYS.has(key)
-    ? formatRateLimitUserFacingError(p.error, t)
-    : null
 }
 
 export { isClaudeUsageWaitingForClaude, isCodexUsageWaitingForCodex, isUsageWaitingForCli }
@@ -156,7 +138,7 @@ export function getProviderUsageStatusLabel(
   }
   // MiniMax and DeepSeek signal invalid/expired keys; generic refresh-failure copy is misleading.
   if (
-    (p.provider === 'minimax' || p.provider === 'deepseek') &&
+    (p.provider === 'minimax' || p.provider === 'deepseek' || p.provider === 'fireworks-nexus') &&
     p.usageMetadata?.failureKind === 'stale-token'
   ) {
     return t('auto.components.status.bar.tooltip.minimax.expired.label', 'Sign-in expired')
@@ -223,7 +205,7 @@ export function getProviderUsageErrorMessage(
   }
   if (delegatedCliProvider === 'kimi') {
     return (
-      formatKimiSessionExpired(p, t) ??
+      getKimiSessionExpiredMessage(p, t) ??
       t(
         'auto.components.status.bar.tooltip.a37e8c15d4',
         'Run kimi in a terminal on the computer running Orca and wait for it to start, then retry usage.'
@@ -244,6 +226,9 @@ export function getProviderUsageErrorMessage(
       'auto.components.status.bar.tooltip.cursor.expired.message',
       'Run cursor-agent login in a terminal on the computer running Orca, then retry usage.'
     )
+  }
+  if (p.provider === 'fireworks-nexus' && p.usageMetadata?.failureKind === 'stale-token') {
+    return getFireworksNexusStaleTokenMessage(t)
   }
   if (p.provider === 'claude') {
     switch (p.usageMetadata?.failureKind) {

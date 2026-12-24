@@ -190,6 +190,29 @@ export function getPlanUsageStatusBarToggles(): StatusBarToggleEntry[] {
       )
     },
     {
+      id: 'fireworks-nexus',
+      title: translate(
+        'auto.components.settings.appearance.search.fireworksNexusTitle',
+        'Fireworks Nexus usage'
+      ),
+      description: translate(
+        'auto.components.settings.appearance.search.fireworksNexusDescription',
+        'Show your Fireworks Nexus plan usage in the status bar.'
+      ),
+      keywords: searchKeywords([
+        ['auto.components.settings.appearance.search.896eb53fd4', 'status bar'],
+        ['auto.components.settings.appearance.search.fireworks', 'fireworks'],
+        ['auto.components.settings.appearance.search.fireworksNexus', 'nexus'],
+        ['auto.components.settings.appearance.search.00a028f25f', 'usage'],
+        // Keeps the English title phrase findable after the title is translated.
+        ['auto.components.settings.appearance.search.fireworksNexusTitle', 'Fireworks Nexus usage']
+      ]),
+      toggleDescription: translate(
+        'settings.appearance.statusBar.fireworksNexusToggleDescription',
+        'Nexus plan usage.'
+      )
+    },
+    {
       id: 'mistral-vibe',
       title: translate(
         'auto.components.settings.appearance.search.mistralVibeUsage',
