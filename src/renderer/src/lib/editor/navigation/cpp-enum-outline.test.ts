@@ -15,4 +15,34 @@ describe('C++ enum members in Go to Symbol', () => {
       'Slow:constant:true'
     ])
   })
+
+  it('lists enumerators in every preprocessor branch', async () => {
+    const source = [
+      'enum Mode {',
+      '#if FEATURE',
+      '  A,',
+      '#elif OTHER',
+      '  B,',
+      '#else',
+      '  C,',
+      '#endif',
+      '#ifdef EXTRA',
+      '  D,',
+      '#endif',
+      '  E',
+      '};'
+    ].join('\n')
+    const symbols = await findAllDefinitionsInText('cpp', source)
+    expect(symbols.map((s) => s.name)).toEqual(['Mode', 'A', 'B', 'C', 'D', 'E'])
+  })
+
+  it('keeps a function that follows an enum larger than the symbol limit', async () => {
+    const members = Array.from({ length: 600 }, (_, index) => `M${index}`).join(', ')
+    const symbols = await findAllDefinitionsInText(
+      'cpp',
+      `enum Big { ${members} };\nvoid target() {}\n`
+    )
+    expect(symbols).toHaveLength(500)
+    expect(symbols.at(-1)?.name).toBe('target')
+  })
 })
