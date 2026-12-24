@@ -41,7 +41,7 @@ it('wakes on entering todos and not when the repo row is rewritten', async () =>
       useTaskPageGitLabTodosLoading({
         taskSource: 'gitlab',
         gitlabView: 'todos',
-        gitlabRefreshNonce: 0,
+        gitlabReloads: { user: 0, itemsChanged: 0 },
         primaryRepo,
         ...setters
       }),
@@ -64,7 +64,7 @@ it('reads todos restored at launch passively, and wakes for the todos tab the us
       useTaskPageGitLabTodosLoading({
         taskSource: 'gitlab',
         gitlabView,
-        gitlabRefreshNonce: 0,
+        gitlabReloads: { user: 0, itemsChanged: 0 },
         primaryRepo: repoRow(),
         ...setters
       }),
@@ -85,7 +85,11 @@ type Props = { taskSource: Source; gitlabView: 'issues' | 'todos'; primaryRepo: 
 const renderTodos = (initialProps: Props) =>
   renderHook(
     (props: Props) =>
-      useTaskPageGitLabTodosLoading({ ...props, gitlabRefreshNonce: 0, ...setters }),
+      useTaskPageGitLabTodosLoading({
+        ...props,
+        gitlabReloads: { user: 0, itemsChanged: 0 },
+        ...setters
+      }),
     { initialProps }
   )
 const otherRepo: Repo = { ...repoRow(), id: 'repo-b', path: 'C:\\src\\b' }
@@ -138,4 +142,15 @@ it('ends an entry whose todos read was still pending when the page left GitLab',
   release()
   view.rerender(props)
   await waitFor(() => expect(wakes()).toEqual([true, undefined]))
+})
+
+it('spends an entry into todos with no repo, so the repo arriving later reads passively', async () => {
+  enterTasks('gitlab')
+  // The page's primary repo is the first selected one; with none selected it is absent.
+  const noRepos: Repo[] = []
+  const props: Props = { taskSource: 'gitlab', gitlabView: 'todos', primaryRepo: noRepos[0] }
+  const view = renderTodos(props)
+  view.rerender({ ...props, primaryRepo: repoRow() })
+  await settled()
+  expect(wakes()).toEqual([undefined])
 })

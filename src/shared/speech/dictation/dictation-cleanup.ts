@@ -1,3 +1,4 @@
+import type { UiLanguage } from '../../i18n/ui-language'
 import type { DictationTerm } from './dictation-dictionary'
 import { DICTATION_CLEANUP_PROMPT_OPENING } from '../../text-generation/text-task-prompt-openings'
 import {
@@ -79,10 +80,10 @@ export function activeDictationCorrectionWord(
 
 /** What the host's text passes need from its settings for one dictation. */
 export function dictationTextSettingsFor(
-  settings: SourceControlAiSettingsInput & { voice?: VoiceSettings }
-): Partial<DictationTextSettings> | undefined {
+  settings: SourceControlAiSettingsInput & { voice?: VoiceSettings; uiLanguage?: UiLanguage }
+): Partial<DictationTextSettings> {
   const cue = activeDictationCorrectionWord(settings)
-  return cue ? { ...settings.voice, correctionWord: cue } : settings.voice
+  return { ...settings.voice, uiLanguage: settings.uiLanguage, correctionWord: cue }
 }
 
 export function buildDictationCleanupPrompt(input: {
