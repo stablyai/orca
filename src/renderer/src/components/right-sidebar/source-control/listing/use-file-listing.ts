@@ -176,15 +176,20 @@ export function useSourceControlFileListing({
   ])
 
   // Modifier-click opens a right split to preserve the current pane.
-  const { resolveSplitTargetGroupId, activeOpenRowKeys, handleOpenDiff, openCommittedDiff } =
-    useSourceControlRowOpening({
-      isMac,
-      activeWorktreeId,
-      worktreePath,
-      flatEntriesByKey,
-      visibleBranchPaths,
-      branchSummary
-    })
+  const {
+    resolveSplitTargetGroupId,
+    activeOpenRowKeys,
+    handleOpenDiff,
+    handleOpenWorkingTreeFile,
+    openCommittedDiff
+  } = useSourceControlRowOpening({
+    isMac,
+    activeWorktreeId,
+    worktreePath,
+    flatEntriesByKey,
+    visibleBranchPaths,
+    branchSummary
+  })
 
   const shouldOpenAsSplit = useSplitModifier(isMac)
   const { selectedKeys, handleSelect, handleContextMenu, clearSelection } =
@@ -273,6 +278,7 @@ export function useSourceControlFileListing({
     handleBulkUnstage,
     handleContextMenu,
     handleOpenDiff,
+    handleOpenWorkingTreeFile,
     handleSelect,
     handleStageAllPaths,
     handleStageAllPrimary,

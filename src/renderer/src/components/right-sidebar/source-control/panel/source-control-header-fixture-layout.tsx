@@ -159,6 +159,7 @@ export function FixtureFileRows({
         worktreePath="/workspace/settings-panel"
         onRevealInExplorer={() => {}}
         onOpen={() => {}}
+        onOpenFile={() => {}}
         onStage={async () => {}}
         onResolveConflict={async () => {}}
         onUnstage={async () => {}}

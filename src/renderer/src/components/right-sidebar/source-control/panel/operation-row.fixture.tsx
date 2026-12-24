@@ -130,6 +130,7 @@ function Panel(scenario: Scenario): React.JSX.Element {
             worktreePath="/workspace/ledger"
             onRevealInExplorer={() => {}}
             onOpen={() => {}}
+            onOpenFile={() => {}}
             onStage={async () => {}}
             onResolveConflict={async () => {}}
             onUnstage={async () => {}}
