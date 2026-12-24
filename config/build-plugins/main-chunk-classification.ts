@@ -33,6 +33,7 @@ export type MainChunkGraphSets = {
   sessionScannerIds: Set<string>
   zodFreeWorkerIds: Set<string>
   zodLightWorkerIds: Set<string>
+  zodLightStaticIds: Set<string>
   zodIsolatedWorkerIds: Set<string>
   zodIsolatedStaticIds: Set<string>
   daemonIds: Set<string>
@@ -124,7 +125,7 @@ export function classifyMainBuildModule(
     return `${UNPACKED_CHUNK_PREFIX}scanner-zodfree-shared`
   }
   if (sets.sessionScannerIds.has(id)) {
-    if (isMainStatic || sets.zodIsolatedStaticIds.has(id)) {
+    if (isMainStatic || sets.zodLightStaticIds.has(id) || sets.zodIsolatedStaticIds.has(id)) {
       return `${UNPACKED_CHUNK_PREFIX}scanner-startup`
     }
     return isDesktopStatic
