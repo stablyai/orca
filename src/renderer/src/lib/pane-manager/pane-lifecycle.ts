@@ -1,6 +1,5 @@
 import { terminalLinkTooltipPlacement } from './terminal-input/terminal-link-tooltip-placement'
 import type { ManagedPaneInternal } from './pane-manager-types'
-import './pane-layout/pane-tree-ops'
 import { safeFit } from './terminal-fit/pane-fit'
 import {
   attachPaneFitResizeObserver,

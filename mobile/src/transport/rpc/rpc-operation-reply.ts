@@ -10,6 +10,7 @@ import {
   requireRpcResultOrThrowCodedError,
   rpcObjectResultOrNull
 } from './rpc-acceptance-policies'
+import { errorMessage } from '../../../../src/shared/errors/error-message'
 
 const NOTHING_SALVAGED: RpcSalvageReport = { droppedPaths: [], droppedCount: 0 }
 
@@ -75,7 +76,7 @@ export function classifyRpcReply(
     return {
       kind: 'incompatible',
       raw: response,
-      issues: [{ path: '', message: error instanceof Error ? error.message : String(error) }]
+      issues: [{ path: '', message: errorMessage(error) }]
     }
   }
   if (!result.compatible) {
