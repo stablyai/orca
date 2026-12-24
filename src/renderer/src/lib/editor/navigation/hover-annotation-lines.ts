@@ -1,8 +1,10 @@
 import { stripNonCode } from './hover-signature-parens'
 import type { LanguageFamilyId } from './language-grammar-registry'
 
-// OpenAPI and JPA annotations run to dozens of lines; this only bounds the walk.
+// OpenAPI and JPA annotations run to dozens of lines; these only bound the walk.
 const MAX_ANNOTATION_LINES = 80
+// Stripping strings is quadratic on one long line of unclosed quotes.
+const MAX_ANNOTATION_CHARS = 5000
 
 const ANNOTATION_LINE = /^\s*(?:@[\w.]+|#\[)/
 
@@ -32,11 +34,15 @@ export function previousLineStart(sourceText: string, pos: number): number {
 function annotationStart(sourceText: string, end: number, family: LanguageFamilyId): number | null {
   const lastStart = previousLineStart(sourceText, end)
   const lastLine = sourceText.slice(lastStart, end - 1)
-  if (/[)\]]\s*$/.test(stripNonCode(lastLine, family))) {
+  if (lastLine.length <= MAX_ANNOTATION_CHARS && /[)\]]\s*$/.test(stripNonCode(lastLine, family))) {
     const opener = family === 'csharp' ? /^\s*\[/ : ANNOTATION_LINE
     let start = lastStart
     let lineEnd = end - 1
-    for (let lines = 0; lines < MAX_ANNOTATION_LINES; lines += 1) {
+    for (
+      let lines = 0;
+      lines < MAX_ANNOTATION_LINES && end - start <= MAX_ANNOTATION_CHARS;
+      lines += 1
+    ) {
       if (
         opener.test(sourceText.slice(start, lineEnd)) &&
         isOnlyAnnotations(stripNonCode(sourceText.slice(start, end - 1), family))
