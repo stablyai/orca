@@ -188,13 +188,6 @@ export function accountHoldVerdict({
   }
 }
 
-export type AccountHoldReadiness =
-  | 'ready'
-  | 'reading_unknown_reset'
-  | 'reading_spent'
-  | 'reading_stale'
-  | 'send_refused'
-
 export function accountHoldReadiness({
   hold,
   record,
@@ -209,7 +202,7 @@ export function accountHoldReadiness({
   now: number
   notBefore: number
   movedFree: boolean
-}): AccountHoldReadiness {
+}) {
   if (hold.awaitingRoom || hold.unknownReset) {
     if (hold.unknownReset) {
       scope?.account?.refresh(UNKNOWN_RESET_ASK_MS)

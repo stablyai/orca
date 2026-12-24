@@ -17,10 +17,7 @@ import {
   runUsageLimitContinueSweep,
   updateUsageLimitCancel
 } from './structured-agent-session-usage-limit-sweep'
-import {
-  AutomaticSwitchLimitReachedDeduper,
-  noteChatUsageLimitReached
-} from '../../../telemetry/automatic-account-switch-limit-telemetry'
+import * as limitTelemetry from '../../../telemetry/automatic-account-switch-limit-telemetry'
 import { NativeChatResetContinueTracker } from '../../../telemetry/native-chat-reset-continue-telemetry'
 import { UsageLimitProviderTracker } from './structured-agent-session-usage-limit-providers'
 import { followMove, timedQuota } from './structured-agent-session-usage-limit-account-cache'
@@ -62,7 +59,8 @@ export class StructuredAgentSessionUsageLimitContinue {
   private readonly schedule: UsageLimitSweepSchedule
   private shown = new Set<string>()
   private readonly limitedProviders: UsageLimitProviderTracker
-  private readonly limitReached = new AutomaticSwitchLimitReachedDeduper()
+  private readonly limitReached = new limitTelemetry.AutomaticSwitchLimitReachedDeduper()
+  private readonly startedAt: number
   private readonly reset: NativeChatResetContinueTracker
   private readonly told = new Set<(sessionId?: string) => void>()
 
@@ -75,7 +73,8 @@ export class StructuredAgentSessionUsageLimitContinue {
   }
 
   constructor(private readonly deps: UsageLimitSweepDeps) {
-    this.reset = new NativeChatResetContinueTracker(deps.now)
+    this.startedAt = deps.now()
+    this.reset = new NativeChatResetContinueTracker(deps.now, deps.host)
     this.holds = new UsageLimitAccountHolds(deps.agentHasOpenWork, deps.accountSwitch?.isMoved)
     const switchReset = (id: string, cut: HostUsageLimitCut) =>
       this.holds.withSwitchReset(id, timedQuota(deps, id, cut))
@@ -198,9 +197,9 @@ export class StructuredAgentSessionUsageLimitContinue {
       !read.signedOut &&
       !read.switchOnly &&
       read.turnEndedAt !== undefined &&
-      read.turnEndedAt >= this.reset.startedAt
+      read.turnEndedAt >= this.startedAt
     ) {
-      noteChatUsageLimitReached(
+      limitTelemetry.noteChatUsageLimitReached(
         this.limitReached,
         id,
         read.turnItemId,

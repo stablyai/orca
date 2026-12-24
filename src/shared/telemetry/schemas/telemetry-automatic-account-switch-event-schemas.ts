@@ -174,9 +174,12 @@ export const automaticAccountSwitchingSettingChangedSchema = lazyZodSchema(() =>
 )
 
 // Closed enums only; never include names, ids, paths or text.
-// Emits at most once per (chat, limit); a held chat sent later may also emit one "sent".
+// Emits once per (chat, limit), plus one "sent" (>10m) if a held chat sends later (each sampled separately).
+// Distinct chats = sent (<10m) + held + ended; exclude sent (>10m) as overlap.
 export const NATIVE_CHAT_RESET_CONTINUE_HELD_REASONS = [
-  'reading',
+  'reading_unknown_reset',
+  'reading_spent',
+  'reading_stale',
   'switch_pending',
   'binding',
   'queue_or_busy',
@@ -200,11 +203,7 @@ export const nativeChatResetContinueSchema = lazyZodSchema(() =>
     .strict()
     .refine(
       ({ result: r, reason, bucket }) =>
-        r === 'sent'
-          ? Boolean(bucket && !reason)
-          : r === 'held'
-            ? Boolean(reason && !bucket)
-            : !reason && !bucket,
+        (r === 'sent' ? Boolean(bucket) : !bucket) && (r === 'held' ? Boolean(reason) : !reason),
       { message: 'reason and bucket must match result' }
     )
 )

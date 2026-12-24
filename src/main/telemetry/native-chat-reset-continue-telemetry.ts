@@ -4,168 +4,156 @@
 import * as agents from '../../shared/agent-launch/permissions/agent-chat-permission-support'
 import { isBotGroupMemberSession } from '../../shared/bots/bot-group'
 import type * as schema from '../../shared/telemetry/schemas/telemetry-automatic-account-switch-event-schemas'
-import * as chain from '../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-chain'
-import type { UsageLimitContinueDeps } from '../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-continue-deps'
-import type { UsageLimitAccountHolds } from '../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-account-hold'
-import * as disp from '../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-disposition'
 import { track } from './client'
 
 export const RESET_CONTINUE_HELD_MS = 10 * 60_000
-const MAX_SETTLED = 512
-
-export type ResetContinueHeld = { reason: schema.ResetContinueHeldReason; detail?: string }
-export type ResetContinueGate = 'sent' | 'ended' | ResetContinueHeld
+export type ResetContinueGate = 'sent' | 'ended' | schema.ResetContinueHeldReason
 
 export const bucketResetContinueMs = (ms: number): schema.ResetContinueBucket =>
   !Number.isFinite(ms) || ms < 60_000
     ? '<1m'
-    : ms < 3 * 60_000
+    : ms < 180_000
       ? '1-3m'
       : ms < RESET_CONTINUE_HELD_MS
         ? '3-10m'
         : '>10m'
 
-export const readinessToResetGate = (
-  r: Exclude<ReturnType<UsageLimitAccountHolds['readiness']>, 'ready'>
-): ResetContinueHeld =>
-  r === 'send_refused' ? { reason: 'send_refused' } : { reason: 'reading', detail: r }
-
-const emit = (p: Parameters<typeof track<'native_chat_reset_continue'>>[1]): void => {
+const safe = (fn: () => void): void => {
   try {
-    track('native_chat_reset_continue', p)
+    fn()
   } catch {}
 }
+const emit = (p: Parameters<typeof track<'native_chat_reset_continue'>>[1]): void =>
+  safe(() => track('native_chat_reset_continue', p))
 
+type Rec = { provider: string; location: { executionHostId: string; workspaceId: string } }
+type LogFields = { scope: string; sessionId: string; [k: string]: unknown }
+type Host = {
+  store: { hostId: string; getRecord: (id: string) => Rec | null }
+  isBotHome?: (workspaceId: string) => boolean
+  logger?: { warn: (msg: string, fields: LogFields) => void }
+}
+type Read = { turnItemId: string; resetsAt?: number; signedOut?: unknown; switchOnly?: true }
 type Entry = {
   key: string
   resetsAt: number
+  dueAt?: number
+  goneAt?: number
   provider: agents.NativeChatAgent | 'other'
   bot: boolean
   held: boolean
-  gate?: ResetContinueHeld
+  gate?: schema.ResetContinueHeldReason
 }
 
-/** Bounded in-memory tracker emitting at most once per (chat, limit), plus one "sent" if held sends later. */
+const validAt = (r: Read | null) =>
+  r && !r.signedOut && !r.switchOnly && Number.isFinite(r.resetsAt ?? Number.NaN)
+    ? r.resetsAt
+    : undefined
+
+/** In-memory tracker emitting once per (chat, limit), plus one "sent" if held sends later. */
 export class NativeChatResetContinueTracker {
-  readonly startedAt: number
   private disposed = false
   private readonly active = new Map<string, Entry>()
-  private readonly settled = new Set<string>()
-  constructor(private readonly now: () => number) {
-    this.startedAt = now()
+  constructor(
+    private readonly now: () => number,
+    private readonly host: Host
+  ) {}
+
+  private each(scoped: ReadonlySet<string> | undefined, fn: (e: Entry, id: string) => void): void {
+    for (const id of scoped ?? this.active.keys()) {
+      const e = this.active.get(id)
+      if (e) {
+        fn(e, id)
+      }
+    }
   }
+  beginPass = (scoped?: ReadonlySet<string>): void =>
+    safe(() => this.each(scoped, (e) => (e.gate = undefined)))
+  retain = (shown: ReadonlySet<string>): void =>
+    safe(() =>
+      this.active.forEach((e, id) => !shown.has(id) && this.settle(id, e, 'ended', this.now()))
+    )
+  clear = (): void =>
+    safe(() => {
+      this.disposed = true
+      this.active.clear()
+    })
 
-  beginPass = (): void => this.active.forEach((e) => (e.gate = undefined))
+  observe = (id: string, read: Read | null, register = false): void =>
+    safe(() => {
+      const [now, e, at] = [this.now(), this.active.get(id), validAt(read)]
+      const key = read && at !== undefined ? JSON.stringify([read.turnItemId, at]) : undefined
+      if (!e) {
+        const { store, isBotHome } = this.host
+        const rec = !this.disposed && register && key && at! > now ? store.getRecord(id) : null
+        if (rec?.location.executionHostId === store.hostId) {
+          this.active.set(id, {
+            key: key!,
+            resetsAt: at!,
+            provider: agents.isNativeChatAgent(rec.provider) ? rec.provider : 'other',
+            bot: isBotHome?.(rec.location.workspaceId) === true || isBotGroupMemberSession(id),
+            held: false
+          })
+        }
+      } else if (!read) {
+        e.dueAt ??= e.goneAt === undefined && now >= e.resetsAt ? now : undefined
+        e.goneAt ??= now
+      } else if (e.key !== key) {
+        this.settle(id, e, 'ended', now)
+      } else {
+        e.goneAt = undefined
+        e.dueAt ??= now >= e.resetsAt ? now : undefined
+      }
+    })
 
-  observeRead(
-    host: UsageLimitContinueDeps['host'],
-    id: string,
-    read: chain.HostUsageLimitCut | null
-  ): void {
-    if (this.disposed) {
+  report = (id: string, gate: ResetContinueGate | (() => ResetContinueGate)): void =>
+    safe(() => {
+      const e = this.active.get(id)
+      const g = e ? (typeof gate === 'function' ? gate() : gate) : undefined
+      if (g === 'sent' || g === 'ended') {
+        this.settle(id, e!, g, this.now())
+      } else if (e && g && !e.held) {
+        e.gate = g
+      }
+    })
+
+  private settle(id: string, e: Entry, outcome: 'sent' | 'ended', now: number): void {
+    this.active.delete(id)
+    if (now < e.resetsAt || (e.goneAt !== undefined && e.dueAt === undefined)) {
       return
     }
-    const at = read?.resetsAt
-    if (!read || read.signedOut || read.switchOnly || at === undefined || !Number.isFinite(at)) {
-      return this.report(id, 'ended')
-    }
-    const rec = host.store.getRecord(id)
-    if (!rec || rec.location.executionHostId !== host.store.hostId) {
-      return void this.active.delete(id)
-    }
-    const key = `${id}\0${chain.usageLimitContinueIdentity(read)}`
-    if (this.active.get(id)?.key !== key) {
-      this.report(id, 'ended')
-    }
-    if (
-      !this.active.has(id) &&
-      !this.settled.has(key) &&
-      at >= this.startedAt &&
-      disp.usageLimitCutContinuable(host, id, { ...read, chain: 0 })
-    ) {
-      this.active.set(id, {
-        key,
-        resetsAt: at,
-        provider: agents.isNativeChatAgent(rec.provider) ? rec.provider : 'other',
-        bot: host.isBotHome?.(rec.location.workspaceId) === true || isBotGroupMemberSession(id),
-        held: false
+    const base = { provider: e.provider, bot: e.bot }
+    if (outcome === 'sent') {
+      return emit({
+        ...base,
+        result: 'sent',
+        bucket: bucketResetContinueMs(now - (e.dueAt ?? now))
       })
     }
-  }
-
-  noteBlocked(
-    deps: UsageLimitContinueDeps,
-    holds: UsageLimitAccountHolds,
-    id: string,
-    cut: chain.HostUsageLimitCut | null,
-    attempt?: disp.UsageLimitContinueAttempt
-  ): void {
-    if (!cut || !this.active.has(id)) {
-      return
-    }
-    const ok = disp.usageLimitCutContinuable(deps.host, id, cut)
-    this.report(
-      id,
-      !ok
-        ? cut.chain >= chain.USAGE_LIMIT_CONTINUE_CHAIN_LIMIT &&
-          disp.usageLimitCutContinuable(deps.host, id, { ...cut, chain: 0 })
-          ? { reason: 'chain_limit' }
-          : 'ended'
-        : attempt?.unconfirmed || (attempt?.count ?? 0) >= 5
-          ? { reason: 'send_refused' }
-          : disp.waitingForManualContinue(deps, holds, id, cut)
-            ? { reason: 'switch_pending' }
-            : { reason: 'not_eligible' }
-    )
-  }
-
-  report(id: string, gate: ResetContinueGate): void {
-    const e = this.disposed ? undefined : this.active.get(id)
-    if (!e || typeof gate === 'object') {
-      if (e && !e.held && typeof gate === 'object') {
-        e.gate = gate
-      }
-      return
-    }
-    this.active.delete(id)
-    const now = this.now()
-    if (now < e.resetsAt) {
-      return
-    }
-    if (this.settled.size >= MAX_SETTLED) {
-      this.settled.delete(this.settled.values().next().value!)
-    }
-    this.settled.add(e.key)
-    const { provider, bot } = e
-    if (gate === 'sent') {
-      emit({ provider, bot, result: 'sent', bucket: bucketResetContinueMs(now - e.resetsAt) })
-    } else if (!e.held) {
-      emit({ provider, bot, result: 'ended' })
+    const rec = this.host.store.getRecord(id)
+    if (!e.held && (!rec || rec.location.executionHostId === this.host.store.hostId)) {
+      emit({ ...base, result: 'ended' })
     }
   }
 
-  finishPass(): void {
-    const now = this.now()
-    this.active.forEach((e) => {
-      if (this.disposed || !e.gate || e.held || now < e.resetsAt + RESET_CONTINUE_HELD_MS) {
-        return
-      }
-      e.held = true
-      const p = { provider: e.provider, bot: e.bot, reason: e.gate.reason }
-      emit({ ...p, result: 'held' })
-      console.debug(
-        '[usage-limit-continue] reset continue held',
-        e.gate.detail ? { ...p, detail: e.gate.detail } : p
-      )
+  finishPass = (scoped?: ReadonlySet<string>): void =>
+    safe(() => {
+      const now = this.now()
+      this.each(scoped, (e, id) => {
+        if (e.goneAt !== undefined) {
+          if (now >= e.goneAt + RESET_CONTINUE_HELD_MS) {
+            this.settle(id, e, 'ended', now)
+          }
+          return
+        }
+        if (!e.gate || e.held || e.dueAt === undefined || now < e.dueAt + RESET_CONTINUE_HELD_MS) {
+          return
+        }
+        e.held = true
+        const p = { provider: e.provider, bot: e.bot, reason: e.gate }
+        emit({ ...p, result: 'held' })
+        const log = { scope: 'usage-limit-continue', sessionId: id, ...p }
+        safe(() => this.host.logger?.warn('reset continue held', log))
+      })
     })
-  }
-
-  retain = (shown: ReadonlySet<string>): void =>
-    this.active.forEach((_e, id) => !shown.has(id) && this.report(id, 'ended'))
-
-  clear = (): void => {
-    this.disposed = true
-    this.active.clear()
-    this.settled.clear()
-  }
 }
