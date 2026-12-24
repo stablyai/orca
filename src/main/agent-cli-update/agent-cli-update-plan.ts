@@ -12,6 +12,11 @@ import {
   type AgentCliUpdatePlan
 } from './agent-cli-update-agents'
 import { agentCliUnwritableInstallNote } from './agent-cli-version-read-note'
+import {
+  homebrewOwner,
+  homebrewUpgradeArgs,
+  homebrewUpgradeCommand
+} from './agent-cli-homebrew-install'
 
 // A launcher that runs a copy kept elsewhere doesn't need its own folder written.
 function runsCopyElsewhere(agent: AgentCliUpdateAgent, cli: OwnAgentCli): boolean {
@@ -68,6 +73,15 @@ function managedPackageOf(
   return writesInstall(agent, cli, plan) || addsSecondCopy(agent, plan) ? managedPackage : undefined
 }
 
+// The `brew upgrade` a plan names for the install's own keg, run with the brew that owns it.
+function homebrewRun(cli: OwnAgentCli, plan: AgentCliUpdatePlan): AgentCliUpdatePlan | null {
+  const keg = homebrewOwner(cli.realPath)
+  if (plan.runnable || !cli.homebrew || !keg || plan.command !== homebrewUpgradeCommand(keg)) {
+    return null
+  }
+  return { runnable: true, program: cli.homebrew, args: homebrewUpgradeArgs(keg) }
+}
+
 export function updatePlan(
   agent: AgentCliUpdateAgent,
   cli: OwnAgentCli,
@@ -78,6 +92,10 @@ export function updatePlan(
   const managedPackage = managedPackageOf(agent, cli, version)
   if (managedPackage) {
     return { runnable: false, command: managedPackage.upgradeCommand }
+  }
+  const brewRun = homebrewRun(cli, plan)
+  if (brewRun) {
+    return brewRun
   }
   if (!cli.unwritableDirectory || !writesInstall(agent, cli, plan)) {
     return plan

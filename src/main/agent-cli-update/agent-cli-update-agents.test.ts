@@ -6,6 +6,8 @@ import {
 import { agentCliUpdateDefinition } from './agent-cli-update-agents'
 import { latestReleaseFor, updatePlan } from './agent-cli-update-plan'
 import type { OwnAgentCli } from './agent-cli-own-install'
+import { homebrewPathsFor } from './agent-cli-homebrew-install'
+import { agentCliUpdateCommand } from './agent-cli-updater-environment'
 
 const SELF_UPDATE = { runnable: true, args: ['update'] } as const
 const claude = agentCliUpdateDefinition('claude')
@@ -339,5 +341,73 @@ describe('installs this account cannot write', () => {
     }
     const kimi = { ...found('/usr/bin/kimi', 'kimi'), managedPackage: old }
     expect(updatePlan('kimi', kimi, '0.12.0')).not.toMatchObject({ command: old.upgradeCommand })
+  })
+})
+
+// Orca runs the keg's own `brew upgrade` only when the account can run that brew; otherwise it's shown.
+describe('Homebrew installs this account can upgrade', () => {
+  const kegCli = (agent: string, realPath: string, homebrew?: string): OwnAgentCli => ({
+    program: `/opt/homebrew/bin/${agent}`,
+    realPath,
+    env: {},
+    command: agent,
+    version: { prefixArgs: [], env: {} },
+    ...(homebrew ? { homebrew } : {})
+  })
+  const BREW = '/opt/homebrew/bin/brew'
+
+  it.each([
+    [
+      'claude',
+      `/opt/homebrew/Caskroom/claude-code@latest/2.1.330/claude`,
+      BREW,
+      ['upgrade', '--cask', 'claude-code@latest']
+    ],
+    [
+      'kimi',
+      '/home/linuxbrew/.linuxbrew/Cellar/kimi-code/2.10.0/bin/kimi',
+      '/home/linuxbrew/.linuxbrew/bin/brew',
+      ['upgrade', 'kimi-code']
+    ]
+  ] as const)('%s at %s runs brew', (agent, realPath, brew, args) => {
+    Object.defineProperty(process, 'platform', { configurable: true, value: 'linux' })
+    const plan = updatePlan(agent, kegCli(agent, realPath, brew), '1.0.0')
+    expect(plan).toEqual({ runnable: true, program: brew, args })
+    expect(agentCliUpdateCommand(kegCli(agent, realPath, brew), plan)).toBe(
+      `brew ${args.join(' ')}`
+    )
+  })
+
+  it.each([
+    // Another account's brew: the command is shown.
+    [
+      'claude',
+      '/opt/homebrew/Caskroom/claude-code/2.1.326/claude',
+      undefined,
+      { runnable: false, command: 'brew upgrade --cask claude-code' }
+    ],
+    // Hermes' keg no longer updates; its installer is shown.
+    ['hermes', '/opt/homebrew/Cellar/hermes-agent/0.22.4_1/bin/hermes', BREW, { runnable: false }],
+    // A mise shim resolves into mise's keg and keeps the CLI's own update.
+    ['claude', '/opt/homebrew/Cellar/mise/2026.11.0/bin/mise', BREW, SELF_UPDATE]
+  ] as const)('%s at %s', (agent, realPath, brew, expected) => {
+    Object.defineProperty(process, 'platform', { configurable: true, value: 'darwin' })
+    expect(updatePlan(agent, kegCli(agent, realPath, brew), '2.1.326')).toMatchObject(expected)
+  })
+
+  it.each([
+    [
+      '/opt/homebrew/Caskroom/codex/0.177.4/codex',
+      '/opt/homebrew/bin/brew',
+      '/opt/homebrew/Caskroom/codex'
+    ],
+    [
+      '/usr/local/Cellar/qwen-code/0.20.1/libexec/bin/qwen',
+      '/usr/local/bin/brew',
+      '/usr/local/Cellar/qwen-code'
+    ],
+    ['/Users/a/.local/bin/claude', null, null]
+  ])('brew of %s', (realPath, brew, kegFolder) => {
+    expect(homebrewPathsFor(realPath)).toEqual(brew && { brew, kegFolder })
   })
 })

@@ -30,6 +30,7 @@ import {
   type MiseTool
 } from './agent-cli-mise-tool'
 import { voltaShim } from './agent-cli-volta-package'
+import { homebrewPathsFor } from './agent-cli-homebrew-install'
 
 export type AgentCliUpdateSettings = LaunchEnvironmentSettings &
   Partial<
@@ -62,6 +63,8 @@ export type OwnAgentCli = {
   unwritableDirectory?: string
   /** Set when mise, Volta, a Nix configuration or a Linux system package manager owns the installed file. */
   managedPackage?: ManagedPackage
+  /** The brew that owns the installed file's keg, when this account can run it and write that keg. */
+  homebrew?: string
 }
 
 // A WSL host can't run a Windows-drive copy, so it isn't the user's own install there.
@@ -169,6 +172,7 @@ export async function findOwnAgentCli(
             ''
         )) ?? (await systemPackageOf(realPath))))
   const packageManager = await agentCliPackageManager(program, realPath, env)
+  const homebrew = await runnableHomebrew(realPath)
   return {
     program,
     realPath,
@@ -177,7 +181,22 @@ export async function findOwnAgentCli(
     command,
     version: { prefixArgs: spec?.versionArgs ?? [], env: { ...env, ...spec?.env } },
     ...(unwritableDirectory ? { unwritableDirectory } : {}),
-    ...(managedPackage ? { managedPackage } : {})
+    ...(managedPackage ? { managedPackage } : {}),
+    ...(homebrew ? { homebrew } : {})
+  }
+}
+
+// brew runs as the account that owns its prefix; another account can only be shown the command.
+async function runnableHomebrew(realPath: string): Promise<string | null> {
+  const paths = process.platform === 'win32' ? null : homebrewPathsFor(realPath)
+  if (!paths) {
+    return null
+  }
+  try {
+    await Promise.all([access(paths.brew, constants.X_OK), access(paths.kegFolder, constants.W_OK)])
+    return paths.brew
+  } catch {
+    return null
   }
 }
 
