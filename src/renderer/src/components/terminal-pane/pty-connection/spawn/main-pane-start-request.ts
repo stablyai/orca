@@ -4,6 +4,7 @@ import { useAppStore } from '@/store/index'
 import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
 import { sendLayoutApply } from '@/runtime/workspace-layout/commands/layout-apply-send'
 import { parsePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
+import { RECIPE_VM_OPEN_HOLD_MS } from '../../../../../../shared/remote-runtime/recipe-vm-wake'
 import { recordPtyConnectDiagnostic } from '../instrumentation/pty-connect-diagnostics'
 import {
   adoptMainBinding,
@@ -12,6 +13,7 @@ import {
   showPaneTerminalEnded,
   waitsForMainPaneStart
 } from './main-pane-start-wait'
+import { waitForPaneVm } from './pane-vm-wake-wait'
 import { startDeferredSessionReattach } from '../reattach/deferred-session-reattach-connect'
 import { mainStartsPane } from './main-starts-pane'
 import { settlePaneStartOwner } from '@/store/terminals/tabs/creation/pane-start-owner'
@@ -26,6 +28,8 @@ type MainPaneStartHandlers = {
   refused?: () => void
   /** Main started nothing: the pane's start ran its course and its terminal ended. */
   exited?: () => void
+  /** The start waits for its sleeping recipe VM, or no longer does. */
+  vmWait?: (waiting: boolean) => void
 }
 
 /** Ask main and attach after its start; false preserves paired-server ownership for the caller. */
@@ -42,6 +46,8 @@ export function startPaneThroughMain(
     showPaneStartFailure(session, code)
     handlers.refused?.()
   }
+  // One limit for every wait of this start: the host's own for a workspace open.
+  let vmWaitEndsAt: number | undefined
   return sendLayoutApply(
     useAppStore.getState(),
     session.deps.worktreeId,
@@ -60,7 +66,15 @@ export function startPaneThroughMain(
         handlers.attach()
       },
       asToday: handlers.today ?? (() => refused('host_not_owned')),
-      refused
+      refused,
+      awaitVm: (environmentId, done) => {
+        vmWaitEndsAt ??= Date.now() + RECIPE_VM_OPEN_HOLD_MS
+        handlers.vmWait?.(true)
+        waitForPaneVm(session, environmentId, vmWaitEndsAt, (up) => {
+          handlers.vmWait?.(false)
+          done(up)
+        })
+      }
     }
   )
 }
@@ -85,6 +99,7 @@ export function startPaneThroughMainThenAttach(
     let resolved = false
     let timedOut = false
     let attached = false
+    let waitsForVm = false
     let timeout: ReturnType<typeof setTimeout> | null = null
     let stopStartWatch: (() => void) | null = null
     const clearTimer = (): void => {
@@ -113,8 +128,8 @@ export function startPaneThroughMainThenAttach(
       if (resolved || session.runtimeEnvironmentId === null) {
         return
       }
-      // Do not count time the server actively reports the pane as starting/resuming (R3-1).
-      if (status === 'starting' || status === 'resuming') {
+      // Do not count the VM's wake, or time the server reports the pane as starting/resuming (R3-1).
+      if (waitsForVm || status === 'starting' || status === 'resuming') {
         clearTimer()
         return
       }
@@ -162,7 +177,17 @@ export function startPaneThroughMainThenAttach(
         finish(ptyId)
       },
       today: startToday,
-      refused: teardown,
+      refused: () => {
+        if (timedOut) {
+          // The refusal's own message replaces the timeout's.
+          clearPaneStartFailure(session, 'terminal_not_started')
+        }
+        teardown()
+      },
+      vmWait: (waiting) => {
+        waitsForVm = waiting
+        syncTimer(useAppStore.getState().terminalPaneStartsByPaneKey[session.cacheKey]?.status)
+      },
       // Main never reruns a spent start: the pane shows it exited, and a user Restart starts in the window.
       exited: () => {
         if (session.deps.restartsPane) {
