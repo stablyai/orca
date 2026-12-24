@@ -23,7 +23,7 @@ import type { Editor } from '@tiptap/react'
 import type { RichMarkdownImageInsertionRange } from './rich-markdown-image-insertion-target'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
 import type { LocalFileAccess } from '../../../../../../shared/file-access/local-file-access'
-import { extractIpcErrorMessage } from '@/runtime/errors/ipc-error-message'
+import { stripIpcInvokeWrapper } from '@/runtime/errors/ipc-invoke-wrapper'
 
 export type RichMarkdownImageInsertArgs = {
   editor: Editor
@@ -180,7 +180,7 @@ export async function insertRichMarkdownImageFromPath({
     }
   } catch (err) {
     toast.error(
-      extractIpcErrorMessage(
+      stripIpcInvokeWrapper(
         err,
         translate('auto.components.editor.useLocalImagePick.175cb8b8ce', 'Failed to insert image.')
       )

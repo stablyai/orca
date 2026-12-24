@@ -7,7 +7,7 @@ import { commitFileExplorerOp, getFileExplorerHistoryMark } from './fileExplorer
 import type { FileExplorerOperationOwner } from '../tree/file-explorer-types'
 import { captureFileExplorerOperationGuard } from '../navigation/file-explorer-operation-owner'
 import { translate } from '@/i18n/i18n'
-import { extractIpcErrorMessage } from '@/runtime/errors/ipc-error-message'
+import { stripIpcInvokeWrapper } from '@/runtime/errors/ipc-invoke-wrapper'
 
 type UseFileExplorerMoveDropParams = {
   worktreePath: string | null
@@ -100,7 +100,7 @@ export function useFileExplorerMoveDrop({
           })
         } catch (err) {
           toast.error(
-            extractIpcErrorMessage(
+            stripIpcInvokeWrapper(
               err,
               translate('components.toastFallbacks.fileMoveFailed', "Failed to move '{{name}}'.", {
                 name: fileName

@@ -11,7 +11,7 @@ import {
 } from '@/components/right-sidebar/file-explorer/navigation/file-explorer-operation-owner'
 import type { FileExplorerOperationOwner } from '@/components/right-sidebar/file-explorer/tree/file-explorer-types'
 import { translate } from '@/i18n/i18n'
-import { extractIpcErrorMessage } from '@/runtime/errors/ipc-error-message'
+import { stripIpcInvokeWrapper } from '@/runtime/errors/ipc-invoke-wrapper'
 
 type RenameFileArgs = {
   oldPath: string
@@ -88,7 +88,7 @@ export async function renameFileOnDisk(args: RenameFileArgs): Promise<void> {
     })
   } catch (err) {
     toast.error(
-      extractIpcErrorMessage(
+      stripIpcInvokeWrapper(
         err,
         translate('components.toastFallbacks.fileRenameFailed', "Failed to rename '{{name}}'.", {
           name: basename(oldPath)

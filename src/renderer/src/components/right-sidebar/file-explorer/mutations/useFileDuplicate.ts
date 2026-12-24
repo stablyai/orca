@@ -8,7 +8,7 @@ import { captureFileExplorerOperationGuard } from '../navigation/file-explorer-o
 import { translate } from '@/i18n/i18n'
 import { copyNameCandidate } from '../../../../../../shared/file-import/import-copy-name'
 import { dropFileExplorerHistoryThrough, getFileExplorerHistoryMark } from './fileExplorerUndoRedo'
-import { extractIpcErrorMessage } from '@/runtime/errors/ipc-error-message'
+import { stripIpcInvokeWrapper } from '@/runtime/errors/ipc-invoke-wrapper'
 
 type UseFileDuplicateParams = {
   activeWorktreeId: string | null
@@ -83,7 +83,7 @@ export function useFileDuplicate({
       }
       run().catch((err: unknown) => {
         toast.error(
-          extractIpcErrorMessage(
+          stripIpcInvokeWrapper(
             err,
             translate(
               'components.toastFallbacks.fileDuplicateFailed',

@@ -30,7 +30,7 @@ import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-clie
 import { translate } from '@/i18n/i18n'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import { appStoreActions } from '@/store/actions'
-import { extractIpcErrorMessage } from '@/runtime/errors/ipc-error-message'
+import { stripIpcInvokeWrapper } from '@/runtime/errors/ipc-invoke-wrapper'
 
 type UseFileExplorerInlineInputParams = {
   activeWorktreeId: string | null
@@ -258,7 +258,7 @@ export function useFileExplorerInlineInput({
           } catch (err) {
             await refreshDir(inlineInput.parentPath)
             toast.error(
-              extractIpcErrorMessage(
+              stripIpcInvokeWrapper(
                 err,
                 translate(
                   'components.toastFallbacks.fileCreateFailed',
