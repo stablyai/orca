@@ -130,7 +130,8 @@ export async function resolveCodexCommandForDelete(): Promise<string> {
 function* findPosixCommand(name: string, dirs: string[]): CliFsReads<string | null> {
   // execvp keeps whitespace and walks symlinks before "..". A normalized path can run a different CLI.
   for (const dir of dirs) {
-    if (!dir) {
+    // Only the ordinary opencode command has ever trusted a relative PATH installation.
+    if (!dir || (name === 'opencode2' && !isAbsolute(dir))) {
       continue
     }
     const path = `${dir}/${name}`
@@ -151,9 +152,12 @@ function* findOpenCodeCommand(name: string): CliFsReads<string | null> {
     return yield* findCliCommand(name, { pathEnv: pathEnv ?? '', installDirAllowed: isAbsolute })
   }
   const path = process.env.PATH ?? process.env.Path
-  const dirs = path?.split(':') ?? []
+  const entries = path?.split(':') ?? []
+  const managed = installedManagedAgentCommand('opencode2')
+  // Discovery returned a bare name for '.', './' and other entries collapsing to cwd.
+  const dirs = managed ? entries.filter((dir) => join(dir, name) !== name) : entries
   // An empty entry searches cwd only when ordinary discovery would have spawned a bare name.
-  if (name === 'opencode' && dirs.includes('') && !installedManagedAgentCommand('opencode2')) {
+  if (name === 'opencode' && dirs.includes('') && !managed) {
     const discovered = yield* findCliCommand(name, { pathEnv: path })
     // The ordinary lookup also returns the bare name for a hit under '.'.
     if (!discovered || discovered === name) {
@@ -172,7 +176,10 @@ function* findOpenCodeCommand(name: string): CliFsReads<string | null> {
     .filter((dir) => dir !== dir.trim())
     .map((dir) => dir.trim())
     .filter((dir) => join(dir, name) !== name)
-  return (yield* findPosixCommand(name, padded)) ?? (yield* findCliCommand(name, { pathEnv: '' }))
+  return (
+    (yield* findPosixCommand(name, padded)) ??
+    (yield* findCliCommand(name, { pathEnv: '', installDirAllowed: isAbsolute }))
+  )
 }
 
 /** Async guest-native OpenCode 2 CLI lookup; prefers `opencode2` when installed alongside v1 `opencode`. */
@@ -202,7 +209,10 @@ export async function resolveOpenCodeCommandForDelete(): Promise<string | null> 
     return managed ?? 'opencode'
   }
   if (process.env.PATH === undefined) {
-    const defaults = findPosixCommand('opencode', ['/bin', '/usr/bin'])
+    const defaults = findPosixCommand(
+      'opencode',
+      process.platform === 'darwin' ? ['/usr/bin', '/bin'] : ['/bin', '/usr/bin']
+    )
     return runCliFsReadsAsync(defaults, {}, allowed)
   }
   // Retrying a bare name would let execvp search cwd via an empty PATH entry.
