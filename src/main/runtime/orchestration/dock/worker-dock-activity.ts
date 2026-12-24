@@ -15,6 +15,7 @@ import { mintFleetAgentStatusEvidence } from '../../../../shared/orchestration/f
 import type { WorkerDockEntry } from '../../../../shared/orchestration/dock/worker-dock'
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import { agentBackgroundWait } from '../../../../shared/agent-status/lifecycle/agent-background-wait'
+import { isLocalHookConnectionId } from '../../../../shared/agent-hook-listener/transport/wsl-hook-relay-contract'
 import { sessionWorkerActivityBadge } from '../../../../shared/orchestration/workers/worker-activity-badge'
 
 export type WorkerDockActivity = {
@@ -86,16 +87,48 @@ export function paneStatuses(runtime: ActivityRuntime, pane: string): AgentStatu
   return runtime.readAgentStatusOfPanes([pane]).filter((row) => row.paneKey === pane)
 }
 
+function finiteTimestamp(value: number | undefined): number | null {
+  return typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : null
+}
+
+/** The episode start the status contract already dates: a live new turn advances `turnStartedAt`
+ *  even while `stateStartedAt` keeps a working stretch. Monitoring exposes no single visible
+ *  transition (the lead's stop may predate it), so only structured rows date that mode change. */
+function statusEpisodeStart(
+  status: AgentStatusIpcPayload,
+  backgroundWait: ReturnType<typeof agentBackgroundWait>
+): number | null {
+  if (status.state === 'working') {
+    if (!backgroundWait) {
+      return finiteTimestamp(status.turnStartedAt) ?? finiteTimestamp(status.stateStartedAt)
+    }
+    return status.structuredHost ? finiteTimestamp(status.stateStartedAt) : null
+  }
+  return finiteTimestamp(status.stateStartedAt)
+}
+
+/** Another host's relay clock cannot date this one's age or order; keep the read time then. */
+function statusEpisodeChangedAt(
+  status: AgentStatusIpcPayload,
+  start: number | null,
+  now: number
+): number {
+  return start !== null && isLocalHookConnectionId(status.connectionId) ? Math.min(start, now) : now
+}
+
 /** What one pane's status adds to the dock's look; a heartbeat leaves it the same. */
 export function paneSignature(rows: readonly AgentStatusIpcPayload[], now: number): string {
   return JSON.stringify(
-    rows.map((row) => [
-      row.state,
-      row.stateStartedAt,
-      row.structuredHost,
-      statusFresh(row, now),
-      Boolean(agentBackgroundWait(row))
-    ])
+    rows.map((row) => {
+      const backgroundWait = agentBackgroundWait(row)
+      return [
+        row.state,
+        statusEpisodeStart(row, backgroundWait),
+        row.structuredHost,
+        statusFresh(row, now),
+        Boolean(backgroundWait)
+      ]
+    })
   )
 }
 
@@ -236,9 +269,8 @@ export function deriveActivity(
         : (badge ??
           // Clients label both alike; only `waiting` means it asked its coordinator something.
           (db.questions.listPendingQuestionIdsForDispatch(id).length ? 'waiting' : 'coordinator'))
-    const episode = fresh
-      ? JSON.stringify([row.process_incarnation, status.stateStartedAt, state])
-      : state
+    const episodeStart = fresh && status ? statusEpisodeStart(status, backgroundWait) : null
+    const episode = fresh ? JSON.stringify([row.process_incarnation, episodeStart, state]) : state
     const kept = previous?.get(id)
     const paneKey = fresh && pane ? pane : undefined
     if (kept?.episode === episode && kept.paneKey === paneKey) {
@@ -247,11 +279,12 @@ export function deriveActivity(
       next.set(id, {
         episode,
         state,
-        // A status episode began at its evidence time, not when a reader first noticed it.
         changedAt:
           kept?.episode === episode
             ? kept.changedAt
-            : Math.min(fresh ? (backgroundWait?.since ?? status.stateStartedAt) : now, now),
+            : fresh && status
+              ? statusEpisodeChangedAt(status, episodeStart, now)
+              : now,
         ...(paneKey ? { paneKey } : {}),
         ...(evictedIdle ? { exited: true } : {})
       })
