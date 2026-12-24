@@ -7,6 +7,7 @@ import {
   type WorktreeVisibilityDefaultsByHost
 } from './worktree-visibility-owner-settings'
 import { migrateLegacyBrowserUseOptOut } from '@/lib/browser/browser-use-setup-state'
+
 const completedOwnerVisibilityDefaultsHydration = Promise.resolve()
 const ownerVisibilityDefaultsHydrationByStore = new WeakMap<AppStoreGet, Promise<void>>()
 let settingsPublicationGeneration = 0
