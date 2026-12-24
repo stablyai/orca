@@ -1,7 +1,5 @@
 import type { OrcaRuntimeWithScheduleMobileSessionTabsChanged as SessionTabsPublication } from '../../session-tabs/publication/session-tabs-change-publication'
 import { OrcaRuntimeWithResolveMobileSessionTerminalCommand } from './mobile-terminal-startup'
-import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
-import type { SleepingAgentLaunchConfig } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import type {
   RuntimeMobileSessionCreateTerminalResult,
   RuntimeMobileSessionTabsSnapshot
@@ -10,7 +8,6 @@ import type { RuntimeMobileSessionTerminalTab } from '../../../../shared/remote-
 import type { OwnedMobileTerminalCreateOptions } from './mobile-terminal-create'
 import { randomUUID } from 'node:crypto'
 import { holderOfTabList } from '../../session-tabs/person/person-workspace-target'
-import { copySleepingAgentLaunchConfig } from './runtime-agent-launch-resolution'
 import { deriveRemoteRuntimeTerminalCreateHandle } from '../identity/remote-runtime-terminal-create-identity'
 import {
   insertOwnedTabAfterDesktopAnchor,
@@ -27,6 +24,7 @@ import {
   getHeadlessMobileSessionGroupId
 } from '../surface/mobile-session-layout-projection'
 import { teammateTerminalStart } from '../../session-tabs/person/teammate-workspace-surfaces'
+import { copyLaunchConfig } from '../../../../shared/agent-session/lifecycle/resume/agent-resume-record-from-status'
 
 const OWNED_MOBILE_DISPATCH_RECIPE_TTL_MS = 15 * 60_000
 
@@ -41,9 +39,7 @@ export abstract class OrcaRuntimeWithCreateRuntimeOwnedMobileSessionTerminal ext
 
   private readonly ownedMobileDispatchRecipes = new Map<
     string,
-    {
-      launchConfig?: SleepingAgentLaunchConfig
-      launchAgent?: TuiAgent
+    Pick<OwnedMobileTerminalCreateOptions, 'launchConfig' | 'launchAgent'> & {
       connectionId: string | null
       recordedAt: number
     }
@@ -84,6 +80,7 @@ export abstract class OrcaRuntimeWithCreateRuntimeOwnedMobileSessionTerminal ext
         ...(opts.presentation && !holder ? { presentation: opts.presentation } : {}),
         ...(opts.surfaceOwner === false ? { surfaceOwner: false as const } : {}),
         ...(opts.afterDesktopTabId ? { afterTabId: opts.afterDesktopTabId } : {}),
+        ...opts.manualStart,
         onPtySpawnDispatched: (launch) => {
           if (mutationHandle && launch) {
             if (
@@ -97,7 +94,7 @@ export abstract class OrcaRuntimeWithCreateRuntimeOwnedMobileSessionTerminal ext
               connectionId: workspace.connectionId ?? null,
               recordedAt: Date.now(),
               ...(launch.launchConfig
-                ? { launchConfig: copySleepingAgentLaunchConfig(launch.launchConfig) }
+                ? { launchConfig: copyLaunchConfig(launch.launchConfig) }
                 : {}),
               ...(launch.launchAgent ? { launchAgent: launch.launchAgent } : {})
             })
@@ -189,7 +186,7 @@ export abstract class OrcaRuntimeWithCreateRuntimeOwnedMobileSessionTerminal ext
           recipe.launchConfig &&
           livePty.pty.launchEvidence?.kind !== 'gone'
         ) {
-          livePty.pty.launchConfig = copySleepingAgentLaunchConfig(recipe.launchConfig)
+          livePty.pty.launchConfig = copyLaunchConfig(recipe.launchConfig)
         }
       }
       livePty.pty.runtimeSessionOwned = true

@@ -45,14 +45,6 @@ type InScopeDiscoveryArgs = {
   signal?: AbortSignal
 }
 
-export async function discoverInScopeCwdBucketFiles(
-  layout: CwdBucketLayout,
-  args: InScopeDiscoveryArgs
-): Promise<FileWithMtime[]> {
-  const inventory = await inventoryCwdBucketFiles(layout, args)
-  return selectCwdBucketFiles(inventory, args)
-}
-
 /** Freeze names only; winner-dependent header/stat decisions remain in selection. */
 export async function inventoryCwdBucketFiles(
   layout: CwdBucketLayout,

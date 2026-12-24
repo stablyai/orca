@@ -18,6 +18,8 @@ export type PointerRoute = {
   frameIds: readonly string[]
   sessions: readonly string[]
   frames: readonly FrameMapping[]
+  /** The page's own scale: a pinch zoom, or a page without a mobile viewport shrunk to fit a phone. */
+  pageScale: number
 }
 
 type CachedWheelRoute = {

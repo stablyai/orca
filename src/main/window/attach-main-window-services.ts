@@ -131,7 +131,7 @@ export async function attachMainWindowServices(
   attachMainPtyWindow(mainWindow, {
     isRecoveryReloadInFlight: options?.isRecoveryReloadInFlight
   })
-  // Register after PTY handlers so macOS reactivation reinstalls management IPC (docs/daemon-staleness-ux.md §Phase 1).
+  // Register after PTY handlers so macOS reactivation reinstalls management IPC.
   registerLazyDaemonManagementHandlers()
   // Background git worktree list can trigger protected-folder prompts on macOS; use remembered IDs.
   void import('../pty/history/terminal-history-gc').then(({ scheduleHistoryGc }) => {
@@ -193,7 +193,7 @@ export async function attachMainWindowServices(
   } else {
     await sshReady
   }
-  registerDroppedPathPreparation(async () => {
+  registerDroppedPathPreparation(store, async () => {
     const [{ ensureStructuredAgentSessionHostUnlessRefused }, { getAgentSessionAttachmentStore }] =
       await Promise.all([
         import('../runtime/agent-session/installation/structured-agent-session-host-refusal'),

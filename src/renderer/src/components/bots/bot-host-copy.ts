@@ -69,8 +69,3 @@ export function hostSetupErrorMessage(
       return null
   }
 }
-
-/** "and {{name}} starts working on m4 air." for a server's bot; this computer's keeps its words. */
-export function hostWorkPlace(hostName: string | null): string {
-  return hostName ?? translate('bots.host.thisComputer', 'this computer')
-}

@@ -12,6 +12,8 @@ import { shouldIgnoreTrimWhitespace } from '../../../../../src/shared/source-con
 import { useMobileSourceControlSettings } from '../../settings/mobile-source-control-settings'
 import { defineHostQuery, prefetchHostQuery, useHostQuery } from '../../../query/host-query'
 import type { HostQueryTarget } from '../../../query/host-query-key'
+import { noteUserOpen, takeUserOpen } from '../../../query/user-open-intent'
+import { reviewDiffOpenKey } from './mobile-diff-review-open-intent'
 import { useKeptByKey } from '../../../hooks/use-kept-by-key'
 import type { MobileDiffReviewQueueItem } from '../diff-state/mobile-diff-review-queue'
 import { moveMobileDiffReviewSelection } from '../diff-state/mobile-diff-review-selection'
@@ -27,7 +29,7 @@ const MAX_PREFETCH_ITEM_CHANGES = 400
 const MAX_PREFETCH_ACTIVE_LINES = 1_000
 const MAX_PREFETCH_ACTIVE_CHARS = 120_000
 const HEAVY_DIFF_PATH_PATTERN =
-  /(?:^|\/)(?:dist|coverage)\/|\.(?:min|bundle)\.(?:js|mjs|cjs|css)$|\.(?:map|snap)$|\.generated\.[^/]+$/i
+  /\.(?:min|bundle)\.(?:js|mjs|cjs|css)$|\.(?:map|snap)$|\.generated\.[^/]+$/i
 
 const isLikelyHeavyDiffItem = (item: MobileDiffReviewQueueItem): boolean =>
   item.isGeneratedOrLockFile ||
@@ -57,7 +59,13 @@ const fetchReviewDiff = (
   client: RpcClient,
   target: HostQueryTarget,
   input: MobileReviewDiffInput
-) => loadMobileDiffReviewDiff(client, target.worktree ?? '', input)
+) =>
+  loadMobileDiffReviewDiff(
+    client,
+    target.worktree ?? '',
+    input,
+    takeUserOpen(reviewDiffOpenKey(target.worktree ?? ''))
+  )
 
 // Branch and commit diffs are named by their oids, so a cached answer never goes stale.
 // `deleted` is the loader's stand-in for a refused read, which may be transient, so it is read again.
@@ -66,6 +74,13 @@ const fixedDiffQuery = defineHostQuery({
   staleTime: (query) => (query.state.data?.kind === 'deleted' ? 0 : Infinity),
   gcTime: 5 * 60_000,
   fetch: fetchReviewDiff
+})
+
+// Fills the entry the open file reads. The user has not picked this file, so it never starts a distro (E9).
+const neighbourDiffQuery = defineHostQuery({
+  ...fixedDiffQuery,
+  fetch: (client: RpcClient, target: HostQueryTarget, input: MobileReviewDiffInput) =>
+    loadMobileDiffReviewDiff(client, target.worktree ?? '', input)
 })
 
 // Worktree files move under agents: a seen diff paints at once and is read again behind it.
@@ -116,6 +131,20 @@ export function useMobileDiffReviewDiffLoading(input: DiffLoadingInput): ReviewD
     diffInput ?? NO_DIFF,
     { enabled: diffInput !== null && connected }
   )
+  const openKey = reviewDiffOpenKey(target.worktree ?? '')
+  const openItemKey = currentItem?.key
+  const answered = connected && diff.isFetched && !diff.isFetching
+  const refused = answered && (diff.error !== null || diff.data?.kind === 'deleted')
+  const { refetch } = diff
+  // Runs after the query's own effect, whose read takes a pick. A pick still noted here was shown from cache, or
+  // joined a prefetch; if the host refused that one, read again as the user's act.
+  useEffect(() => {
+    if (answered && takeUserOpen(openKey) && refused) {
+      noteUserOpen(openKey)
+      void refetch()
+    }
+  }, [answered, openItemKey, openKey, refetch, refused])
+  useEffect(() => () => void takeUserOpen(openKey), [openKey])
   const activeHeavy = useMemo(
     () =>
       currentItem !== null && diff.data !== undefined && isActiveDiffHeavy(currentItem, diff.data),
@@ -162,10 +191,10 @@ export function useMobileDiffReviewDiffLoading(input: DiffLoadingInput): ReviewD
     const run = async () => {
       await waitMs(PREFETCH_IDLE_DELAY_MS)
       for (let index = 0; index < prefetchPlan.neighbours.length && !cancelled; index += 1) {
-        // Both diff queries share a key and loader; prefetchHostQuery skips current entries and joins in-flight reads.
+        // All diff queries share a key and loader; prefetchHostQuery skips current entries and joins in-flight reads.
         await prefetchHostQuery(
           queryClient,
-          fixedDiffQuery,
+          neighbourDiffQuery,
           { hostId, client },
           prefetchPlan.target,
           prefetchPlan.neighbours[index]!
