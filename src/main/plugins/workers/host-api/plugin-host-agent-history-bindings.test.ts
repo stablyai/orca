@@ -6,7 +6,7 @@ import { pluginAgentHistory, pluginHistoryListIdentity } from './plugin-agent-hi
 import { executePluginHostCall } from './plugin-host-methods'
 import { bindPluginHostServices } from './plugin-host-service-bindings'
 
-it('preserves literal Pi header IDs without exposing paths in IDs or generated titles', async () => {
+it('keeps Pi bookmarks addressable without exposing paths in IDs or generated titles', async () => {
   const row = {
     ...aiVaultSessionAt('/project'),
     agent: 'pi',
@@ -18,8 +18,7 @@ it('preserves literal Pi header IDs without exposing paths in IDs or generated t
     sessions: [
       row,
       { ...row, filePath: '/sessions/pi.jsonl', sessionId: 'pi%42', title: 'Example' },
-      { ...row, filePath: '/sessions/pi.jsonl' },
-      { ...row, sessionId: '../relative.jsonl' }
+      { ...row, filePath: '/sessions/pi.jsonl', sessionId: 'pi/a', title: 'Header' }
     ]
   })
   const { sessions } = await pluginAgentHistory(read, read, null)
@@ -29,8 +28,10 @@ it('preserves literal Pi header IDs without exposing paths in IDs or generated t
       title: 'Pi 42335563'
     },
     { sessionId: 'pi%42', title: 'Example' },
-    null,
-    null
+    {
+      sessionId: '1bb5a19d64a0f0d48a2290d738a0f2e17763b22f6d45ac0c5607744491a4effd',
+      title: 'Header'
+    }
   ])
   expect(sessions[0]?.sessionId).toBe('/private/sessions/example.jsonl')
 })

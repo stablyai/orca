@@ -205,27 +205,28 @@ Never substitute a provider session ID. Keep bookmarks without a verified native
 local deletion evidence, including older records. Retry on `unavailable`. A missing row or
 a deleted file cannot confirm chat deletion.
 
-#### Migrating saved Pi journal IDs
+#### Migrating saved Pi IDs
 
-Starting with host API 1.11, both forms of `agent.listSessions` replace adopted Pi transcript
-paths with opaque IDs. If a bookmark already stores the absolute path that Orca returned
-as its Pi journal `sessionId`, compute its new lookup key locally. This works even when the
-row is outside recent history or the file is unavailable.
+Starting with host API 1.11, both forms of `agent.listSessions` replace a Pi ID containing
+a slash or backslash with an opaque key. This covers adopted journal paths and literal
+transcript headers. A plugin can migrate an existing Pi bookmark locally, even if the row
+is outside recent history or the file is unavailable.
 
 ```ts
 import { createHash } from 'node:crypto'
 
-function piJournalId(savedPath: string) {
+function piHistoryId(savedId: string) {
+  if (!/[\\/]/.test(savedId)) return savedId
   return createHash('sha256')
-    .update(JSON.stringify(['pi', savedPath]), 'utf8')
+    .update(JSON.stringify(['pi', savedId]), 'utf8')
     .digest('hex')
 }
 ```
 
 Use the original string exactly, including case, separators and Unicode. Do not normalize
-the path or use just the filename. Keep the old key for older hosts. Leave non-path IDs
-unchanged. Moving the transcript can change the new key. A migrated key does not prove
-chat ownership. Never send a path or a derived session ID as a `chatId`.
+the key or use just the filename. Keep the original key for older hosts. Moving a path-backed
+transcript can change its ID. A migrated key does not prove chat ownership. Never send a
+path or a derived session ID as a `chatId`.
 
 A worker command can take over one of Orca's own actions with `"replaces": "<action>"` in
 `contributes.commands` (the same actions a declarative `action` may name; `engines.orca`

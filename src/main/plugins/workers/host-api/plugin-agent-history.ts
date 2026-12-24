@@ -113,12 +113,8 @@ function toHistorySession(raw: unknown): PluginHistorySession | null {
 export function pluginHistoryListIdentity(
   row: PluginHistorySession
 ): { sessionId: string; title: string } | null {
-  const sessionId = pluginHistorySessionId(row, row.filePath)
-  // Pi header IDs are literal provider strings, not URL components.
-  if (
-    !pluginAgentSessionIdSchema.safeParse(sessionId).success ||
-    (row.agent === 'pi' && /[\\/]/.test(sessionId))
-  ) {
+  const sessionId = pluginHistorySessionId(row)
+  if (!pluginAgentSessionIdSchema.safeParse(sessionId).success) {
     return null
   }
   // A generated Pi title contains the first eight characters of the native transcript path.

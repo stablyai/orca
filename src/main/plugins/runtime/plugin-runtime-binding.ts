@@ -88,13 +88,13 @@ export function pluginRuntimeDelegate(
     listTerminals: (...args) => runtime.listTerminals(...args),
     sendTerminal: (...args) => runtime.sendTerminal(...args),
     dispatchPluginNotification: (input) => runtime.dispatchPluginNotification(input),
+    listAgentStatuses: agentStatuses,
     async historyDeletionCheck() {
       // Startup opens existing journals. A plugin read must not create one or start a chat host.
       const { peekOpenedAgentSessionRecordStore } =
         await import('../../runtime/agent-session/records/agent-session-record-store-slot')
       return peekOpenedAgentSessionRecordStore()?.deletedChats.hasLocalSession ?? null
     },
-    listAgentStatuses: agentStatuses,
     listAgentTaskTitles: pluginAgentTaskTitles(() => runtime.listAgentTasksByPaneKey())
   }
 }
