@@ -22,7 +22,6 @@ import {
 } from '../../host/full-window-broadcast-port'
 import { existsSync } from 'node:fs'
 import { join as joinPath } from 'node:path'
-import { randomUUID } from 'node:crypto'
 import { resolveProjectPrimaryMembersForWorktree } from '../../runtime/workspaces/task-folder/project-worktree-companion-members'
 import { taskFolderAnchorBases } from '../../runtime/workspaces/task-folder/task-folder-git'
 import {
@@ -30,7 +29,6 @@ import {
   resolveTrustedCompanionSetupSteps
 } from '../../runtime/workspaces/task-folder/companion-setup-script'
 import type { Store } from '../../persistence/loading-store/store'
-import type { WorktreeMetaCreateMutation } from '../../persistence/loading-store/worktree-metadata/worktree-meta-write-normalization'
 import type { GitAdmissionTier } from '../../../shared/rpc-contract/source-control/git-admission-tier-params'
 import type { Repo } from '../../../shared/repository/repo-types'
 import type {
@@ -86,7 +84,6 @@ import type {
 } from '../../runtime/repositories/runtime-remote-fetch-controller'
 import { resolveRemoteOnlyBase } from '../../runtime/repositories/remote-tracking-base-resolution'
 import { staleRemoteTrackingBaseWarning } from '../../runtime/repositories/runtime-remote-tracking-base-fetch'
-import { getProjectHostSetupWorktreeMeta } from '../../../shared/project/host-setup/project-host-setup-lookup'
 import { getEffectiveHooksAsync, loadHooksAsync } from '../../workspace-hooks/hooks'
 import {
   createSetupRunnerScript,
@@ -122,13 +119,9 @@ import {
   computeWorktreePath,
   computeWorkspaceRootAsync,
   ensurePathWithinWorkspace,
-  getWorktreeCreationLayout,
   getWorktreePathSettings
 } from './paths/worktree-logic'
-import {
-  resolveWorktreeCreateDisplayNameRequest,
-  resolveWorktreeCreateDisplayNameMeta
-} from './creation/worktree-display-name'
+import { resolveWorktreeCreateDisplayNameRequest } from './creation/worktree-display-name'
 import { mergeWorktree } from './metadata/worktree-metadata-merge'
 import { resolveCreatedWorktree } from './creation/created-worktree-reconciliation'
 import { notifyLineageRepos } from '../../workspaces/catalog/worktree-lineage-change-notification'
@@ -166,7 +159,6 @@ import {
   remoteAlreadyMatchesUrl,
   restoreUpstreamAfterMaterialize
 } from '../../git/remotes/worktree-push-target-setup'
-import { pushTargetWithLocalBranch } from '../../git/remotes/worktree-push-target-ownership'
 import {
   buildNarrowForkFetchRefspec,
   ensureRemoteTracksBranchNarrowly,
@@ -211,6 +203,7 @@ import { createRetiredNameLookup } from '../../../shared/worktree/naming/retired
 import { assertNoPendingWorktreeRemovalConflict } from '../../workspaces/removal/worktree-removal-table'
 import { isWorktreePathReserved } from '../../workspaces/creation/reserved-worktree-path'
 import { materializeWorktreeContentPaths } from '../../workspaces/creation/worktree-content-paths'
+import { buildCreatedWorktreeMeta } from '../../workspaces/creation/worktree-create-meta'
 import {
   materializeTaskFolderAroundAnchor,
   rollBackMaterializedTaskFolder
@@ -1764,80 +1757,32 @@ async function performLocalWorktreeCreate(
         })
       : null
   const now = Date.now()
-  // Review head SHA/ref seeds creation; Source Control comparison uses the review target branch.
-  const metadataBaseRef = args.compareBaseRef ?? remoteTrackingBase?.ref ?? baseBranch
-  const metaUpdates: Partial<WorktreeMeta> & WorktreeMetaCreateMutation = {
-    // Path IDs can be reused after external deletion; rotate instance identity to reject stale lineage.
-    instanceId: randomUUID(),
-    replaceExisting: true,
-    ...(args.comment ? { comment: args.comment } : {}),
-    ...(store.getProjectHostSetups
-      ? getProjectHostSetupWorktreeMeta(store.getProjectHostSetups(), repo)
-      : {}),
-    ...(materializedTaskFolder
-      ? {
-          taskFolderId: materializedTaskFolder.taskFolderId,
-          taskFolderRoot: materializedTaskFolder.taskFolderRoot,
-          taskFolderMembers: materializedTaskFolder.members
-        }
-      : {}),
-    // Seed final activity ordering before scroll-to-reveal so later refresh cannot move the row.
-    lastActivityAt: now,
-    // createdAt protects the new worktree from ambient PTY bumps for CREATE_GRACE_MS.
-    createdAt: now,
-    orcaCreatedAt: now,
-    orcaCreationSource: 'desktop',
-    creatorProvenance: { kind: 'host' },
-    orcaCreationWorkspaceLayout: getWorktreeCreationLayout(repo, settings),
-    ...(args.automationProvenance ? { automationProvenance: args.automationProvenance } : {}),
-    ...(args.cliProvenance ? { cliProvenance: args.cliProvenance } : {}),
-    baseRef: metadataBaseRef,
-    ...(checkoutExistingBranch || args.branchIntent === 'open-existing-v2'
-      ? { preserveBranchOnDelete: true }
-      : {}),
-    ...(configuredPushTarget
-      ? { pushTarget: pushTargetWithLocalBranch(configuredPushTarget, branchName) }
-      : {}),
-    ...resolveWorktreeCreateDisplayNameMeta(
-      requestedDisplayName,
+  const metaUpdates = {
+    ...buildCreatedWorktreeMeta({
+      request: args,
+      source: 'desktop',
+      repo,
+      projectHostSetups: store.getProjectHostSetups(),
+      settings,
+      createdAt: now,
+      taskFolder: materializedTaskFolder,
+      baseRef: remoteTrackingBase?.ref ?? baseBranch,
       branchName,
-      displayNameRequest.kind,
-      { requestedName: effectiveRequestedName, sanitizedName: effectiveSanitizedName }
-    ),
-    ...(sparseDirectories.length > 0
-      ? {
-          sparseDirectories,
-          sparseBaseRef: metadataBaseRef,
-          sparsePresetId
-        }
-      : {}),
-    ...(isTuiAgent(args.createdWithAgent) ? { createdWithAgent: args.createdWithAgent } : {}),
-    ...(args.pendingFirstAgentMessageRename === true && isTuiAgent(args.createdWithAgent)
-      ? { pendingFirstAgentMessageRename: true }
-      : {}),
-    ...(args.linkedIssue !== undefined ? { linkedIssue: args.linkedIssue } : {}),
-    ...(args.linkedPR !== undefined ? { linkedPR: args.linkedPR } : {}),
-    ...(args.linkedLinearIssue !== undefined ? { linkedLinearIssue: args.linkedLinearIssue } : {}),
-    ...(args.linkedLinearIssueWorkspaceId !== undefined
-      ? { linkedLinearIssueWorkspaceId: args.linkedLinearIssueWorkspaceId }
-      : {}),
-    ...(args.linkedLinearIssueOrganizationUrlKey !== undefined
-      ? { linkedLinearIssueOrganizationUrlKey: args.linkedLinearIssueOrganizationUrlKey }
-      : {}),
-    ...(args.manualOrder !== undefined ? { manualOrder: args.manualOrder } : {}),
-    ...(args.linkedGitLabIssue !== undefined ? { linkedGitLabIssue: args.linkedGitLabIssue } : {}),
-    ...(args.linkedGitLabMR !== undefined ? { linkedGitLabMR: args.linkedGitLabMR } : {}),
-    ...(args.linkedBitbucketPR !== undefined ? { linkedBitbucketPR: args.linkedBitbucketPR } : {}),
-    ...(args.linkedAzureDevOpsPR !== undefined
-      ? { linkedAzureDevOpsPR: args.linkedAzureDevOpsPR }
-      : {}),
-    ...(args.linkedGiteaPR !== undefined ? { linkedGiteaPR: args.linkedGiteaPR } : {}),
-    ...(args.linkedWorkItem !== undefined ? { linkedWorkItem: args.linkedWorkItem } : {}),
-    ...(args.linkedItems !== undefined ? { linkedItems: args.linkedItems } : {}),
-    ...(args.linkedTaskSourceContext !== undefined
-      ? { linkedTaskSourceContext: args.linkedTaskSourceContext }
-      : {}),
-    ...(args.workspaceStatus !== undefined ? { workspaceStatus: args.workspaceStatus } : {})
+      checkoutExistingBranch,
+      pushTarget: configuredPushTarget,
+      sparseDirectories,
+      sparsePresetId,
+      displayName: {
+        requested: requestedDisplayName,
+        kind: displayNameRequest.kind,
+        fallback: { requestedName: effectiveRequestedName, sanitizedName: effectiveSanitizedName }
+      },
+      createdWithAgent: isTuiAgent(args.createdWithAgent) ? args.createdWithAgent : undefined
+    }),
+    creatorProvenance: { kind: 'host' as const },
+    ...(args.comment ? { comment: args.comment } : {}),
+    ...(args.automationProvenance ? { automationProvenance: args.automationProvenance } : {}),
+    ...(args.cliProvenance ? { cliProvenance: args.cliProvenance } : {})
   }
   let worktree: Worktree
   try {
