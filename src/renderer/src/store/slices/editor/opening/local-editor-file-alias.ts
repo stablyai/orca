@@ -80,6 +80,14 @@ export function isLocalEditorFile(state: AppState, file: FileToOpen): boolean {
   )
 }
 
+function canReadLocalIdentity(state: AppState, file: FileToOpen) {
+  return (
+    isLocalEditorFile(state, file) &&
+    getRuntimeTargetForFileOwner(state, file.worktreeId, file.runtimeEnvironmentId)?.kind ===
+      'local'
+  )
+}
+
 export function editorFileAliasCandidates(
   state: AppState,
   file: FileToOpen,
@@ -105,9 +113,7 @@ export function editorFileAliasCandidates(
   if (
     !bucket?.length ||
     bucket.some((open) => open.filePath === file.filePath && isLocalEditorFile(state, open)) ||
-    !isLocalEditorFile(state, file) ||
-    getRuntimeTargetForFileOwner(state, file.worktreeId, file.runtimeEnvironmentId)?.kind !==
-      'local'
+    !canReadLocalIdentity(state, file)
   ) {
     return
   }
@@ -155,6 +161,18 @@ async function requestFileIdentity(
   } catch {
     return undefined
   }
+}
+
+export async function verifyLocalEditorFile(
+  get: () => AppState,
+  file: FileToOpen,
+  expectedIdentity: string
+): Promise<boolean> {
+  if (isPairedWebClientWindow() || !canReadLocalIdentity(get(), file)) {
+    return false
+  }
+  const identity = await readFileIdentity(file, performance.now() + PLUGIN_ALIAS_BUDGET_MS)
+  return identity === expectedIdentity && canReadLocalIdentity(get(), file)
 }
 
 export async function findEditorFileAlias(

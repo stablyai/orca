@@ -171,7 +171,11 @@ export function applyOpenFileToState(
       runtimeEnvironmentId,
       operationProvenance
     })
-    if (options?.resolveFileAliases && existing === aliasInState && !existing.guardAliasWrites) {
+    if (
+      options?.resolveFileAliases &&
+      (existing === aliasInState || file.guardAliasWrites) &&
+      !existing.guardAliasWrites
+    ) {
       return {
         ...splitState,
         ...writeEditorBuffer(s, id, { guardAliasWrites: true }, refreshed ?? undefined),

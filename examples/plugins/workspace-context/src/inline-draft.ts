@@ -10,7 +10,7 @@ export type Draft = Preview & {
   workspaceKey: string
   file: Source
   original: string
-  pending?: 'saving' | 'timedOut'
+  pending?: { state: 'saving' | 'timedOut'; text: string }
   message: string
   readOnlyReason?: string
 }
@@ -53,7 +53,7 @@ export async function saveDraft(key: string, draft: Draft, selection: Selection)
   const saveId = crypto.getRandomValues(new Uint32Array(4)).join('-')
   const status = { ...saves.get(key), pendingId: saveId }
   saves.set(key, status)
-  draft.pending = 'saving'
+  draft.pending = { state: 'saving', text: draft.text }
   trackDraft(key, draft)
   try {
     const saved = await orca.plugin.request('context.save', {
@@ -69,11 +69,22 @@ export async function saveDraft(key: string, draft: Draft, selection: Selection)
     }
     const message = error instanceof Error ? error.message : String(error)
     if (error instanceof Error && 'code' in error && error.code === 'timeout') {
-      draft.pending = 'timedOut'
-      status.error = `${message}. Waiting for confirmation. Copy your edits before discarding this draft.`
+      draft.pending.state = 'timedOut'
+      status.error = `${message}. Waiting for confirmation. Reopen this row to check again. Copy your edits before discarding this draft.`
       return
     }
     recordSave(key, saveId, { error: message })
+  }
+}
+
+export async function checkSave(key: string) {
+  const saveId = saves.get(key)?.pendingId
+  if (!saveId || drafts.get(key)?.pending?.state !== 'timedOut') {
+    return
+  }
+  const result = await orca.plugin.request('context.saveResult', { saveId }).catch(() => null)
+  if (result) {
+    recordSave(key, saveId, result)
   }
 }
 
@@ -93,11 +104,12 @@ export function recordSave(key: string, saveId: string, result: SaveResult) {
   if (!draft?.pending) {
     return
   }
+  const { text } = draft.pending
   draft.pending = undefined
   if (!('error' in result)) {
-    draft.original = result.text
+    draft.original = text
     draft.digest = result.digest
-    draft.message = draft.text === result.text ? 'Saved.' : ''
+    draft.message = draft.text === text ? 'Saved.' : ''
   }
   trackDraft(key, draft)
 }

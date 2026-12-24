@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
-import { realpath } from 'node:fs/promises'
+import { lstat, realpath } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { relative, sep } from 'node:path'
+import { join, relative, sep } from 'node:path'
 import { inlineRestriction } from './source-access'
 import { readDocument, saveSource } from './source-save'
 import type { OrcaWorkerApi } from 'orca/worker'
@@ -15,6 +15,18 @@ function workspaceKey(id: string) {
 
 const incompleteList =
   'Orca could not verify the complete workspace list. Open this file in its workspace to edit it.'
+
+type Host = OrcaWorkerApi['host']
+
+// Proposed methods are available to development plugins before they enter the published typings.
+function supportsVerifiedOpen(host: Host): host is Host & {
+  call(
+    name: 'editor.openVerified',
+    params: { workspaceId: string; path: string; fileIdentity: string }
+  ): Promise<{ opened: true }>
+} {
+  return host.has('editor.openVerified')
+}
 
 export default function activate(orca: OrcaWorkerApi) {
   const saving = new Map<string, Promise<Preview>>()
@@ -97,10 +109,27 @@ export default function activate(orca: OrcaWorkerApi) {
     if (sep === '/' && (path.includes('\\') || /\\\/*$/.test(owner.workspace.path))) {
       throw new Error('Orca cannot open a path containing a literal backslash. Rename it first.')
     }
-    await orca.host.call('editor.open', {
-      workspaceId: owner.workspace.id,
-      path: path.split(sep).join('/')
-    })
+    if ((await realpath(join(owner.workspace.path, path))) !== target) {
+      throw new Error('This source moved. Refresh the panel before continuing.')
+    }
+    const params = { workspaceId: owner.workspace.id, path: path.split(sep).join('/') }
+    if (supportsVerifiedOpen(orca.host)) {
+      const info = await lstat(target, { bigint: true })
+      if (!info.isFile() || !info.ino) {
+        throw new Error('Cannot verify the selected file. Refresh the panel and try again.')
+      }
+      await orca.host.call('editor.openVerified', {
+        ...params,
+        fileIdentity: [info.dev, info.ino].join(':')
+      })
+    } else {
+      if (input.entry !== target || owner.workspace.path !== owner.root) {
+        throw new Error(
+          'This Orca build cannot verify links. Save any open draft and open the original file in Files.'
+        )
+      }
+      await orca.host.call('editor.open', params)
+    }
     if (!input.hasDraft && owner.workspace.id !== workspace.id) {
       await orca.host.call('workspace.open', { workspaceId: owner.workspace.id })
     }
@@ -139,27 +168,36 @@ export default function activate(orca: OrcaWorkerApi) {
       saving.delete(target)
     }
   }
+  // Keep only recent receipts, without file contents, in case both delivery paths time out.
+  const outcomes = new Map<string, Promise<SaveResult>>()
+  const receiptKey = (panelId: string, saveId: string) => JSON.stringify([panelId, saveId])
+  orca.panels.handle(
+    'context.saveResult',
+    ({ saveId }, { panel }) => outcomes.get(receiptKey(panel.id, saveId)) ?? null
+  )
   orca.panels.handle('context.save', async (input, { signal, panel }) => {
     const { workspaceKey, target, saveId } = input
-    function report(result: SaveResult) {
-      // The host can drop the reply before cancellation reaches this worker.
-      try {
-        orca.panels.post(
-          'context.saveFinished',
-          { workspaceKey, target, saveId, result },
-          { panel: panel.id }
-        )
-      } catch {
-        // A disconnected panel must not change the outcome of a committed save.
-      }
+    const pending = save(input, signal)
+    const outcome = pending.then(
+      ({ digest, recoveryPath }) => ({ digest, recoveryPath }),
+      (error: unknown) => ({ error: error instanceof Error ? error.message : String(error) })
+    )
+    const oldest = outcomes.keys().next().value
+    if (oldest && outcomes.size >= 16) {
+      outcomes.delete(oldest)
     }
+    outcomes.set(receiptKey(panel.id, saveId), outcome)
+    // The host can drop the reply before cancellation reaches this worker.
+    const result = await outcome
     try {
-      const saved = await save(input, signal)
-      report(saved)
-      return saved
-    } catch (error) {
-      report({ error: error instanceof Error ? error.message : String(error) })
-      throw error
+      orca.panels.post(
+        'context.saveFinished',
+        { workspaceKey, target, saveId, result },
+        { panel: panel.id }
+      )
+    } catch {
+      // A disconnected panel must not change the outcome of a committed save.
     }
+    return pending
   })
 }

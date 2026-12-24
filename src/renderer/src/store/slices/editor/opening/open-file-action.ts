@@ -131,7 +131,7 @@ export function createOpenFileAction(
         pendingOpens.delete(workspaceId)
       }
       const candidates = editorFileAliasCandidates(get(), file, options)
-      if (!candidates) {
+      if (!candidates && !options?.verifyBeforeOpen) {
         return open(file, options, null).fileId
       }
       const request = Symbol()
@@ -163,20 +163,23 @@ export function createOpenFileAction(
           current.getActiveTab(workspaceId)?.id === activeTab
         )
       }
-      const verifying = findEditorFileAlias(
-        file,
-        candidates,
-        () => !preview || stillSelecting(),
-        isStillOpen,
-        options?.resolveFileAliases
-      )
-      return verifying.then((alias) => {
+      const verifying = candidates
+        ? findEditorFileAlias(
+            file,
+            candidates,
+            () => !preview || stillSelecting(),
+            isStillOpen,
+            options?.resolveFileAliases
+          )
+        : Promise.resolve(undefined)
+      return verifying.then(async (alias) => {
+        const verified = !options?.verifyBeforeOpen || (await options.verifyBeforeOpen(alias))
         const background = !stillSelecting()
         if (pendingOpens.get(workspaceId) === request) {
           pendingOpens.delete(workspaceId)
         }
         // A delayed open must not replace the preview or focus the editor after the user moved on.
-        if (preview && background) {
+        if (!verified || (preview && background)) {
           return undefined
         }
         const placement: OpenFileOptions = {

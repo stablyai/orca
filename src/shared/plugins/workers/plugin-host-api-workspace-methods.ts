@@ -246,7 +246,17 @@ const editorOpenParams = lazyZodSchema(() =>
       .refine(isPluginWorkspaceRelativePath, 'path must be relative and inside the workspace')
   })
 )
-const editorOpenResult = lazyZodSchema(() => z.object({ opened: z.literal(true) }))
+const editorOpen = spec({
+  summary:
+    "Opens a file of a workspace in an editor tab of Orca's window; desktop app only. `workspace.open` shows the workspace.",
+  since: 3,
+  scope: 'any-workspace',
+  capability: 'workspace:write',
+  mutation: true,
+  surfaces: WORKER_ONLY,
+  params: editorOpenParams,
+  result: lazyZodSchema(() => z.object({ opened: z.literal(true) }))
+})
 
 const commandsRunParams = lazyZodSchema(() =>
   z.strictObject({
@@ -332,16 +342,20 @@ export const PLUGIN_WORKSPACE_ACTIONS_API = {
     params: agentLaunchParams,
     result: agentLaunchResult
   }),
-  'editor.open': spec({
-    summary:
-      "Opens a file of a workspace in an editor tab of Orca's window; desktop app only. `workspace.open` shows the workspace.",
-    since: 3,
-    scope: 'any-workspace',
-    capability: 'workspace:write',
-    mutation: true,
-    surfaces: WORKER_ONLY,
-    params: editorOpenParams,
-    result: editorOpenResult
+  'editor.open': editorOpen,
+  'editor.openVerified': spec({
+    ...editorOpen,
+    summary: 'Open the selected local file if its identity still matches.',
+    proposed: true,
+    since: 0,
+    params: lazyZodSchema(() =>
+      editorOpenParams.extend({
+        fileIdentity: z
+          .string()
+          .max(64)
+          .regex(/^-?\d+:\d+$/)
+      })
+    )
   }),
   'commands.run': spec({
     summary:

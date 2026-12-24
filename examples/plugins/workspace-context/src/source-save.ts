@@ -150,7 +150,7 @@ export async function saveSource(
     }
     return { text, digest: savedDigest, recoveryPath: alternate }
   } finally {
-    await handle?.close()
+    await handle?.close().catch(() => undefined)
     if (!retain) {
       await rm(staging, { recursive: true, force: true }).catch(() => undefined)
     }

@@ -1,4 +1,5 @@
 import {
+  checkSave,
   discardDraft,
   drafts,
   draftStatus,
@@ -23,7 +24,6 @@ let category = 'Instructions'
 let opened: {
   button: HTMLButtonElement
   editor: HTMLElement
-  draft?: Draft
   refresh?: () => void
 } | null = null
 let scanGeneration = 0
@@ -40,10 +40,14 @@ function errorText(error: unknown) {
 orca.plugin.on('context.saveFinished', ({ workspaceKey, target, saveId, result }) => {
   const key = JSON.stringify([workspaceKey, target])
   recordSave(key, saveId, result)
+  refreshEditor(key)
+})
+
+function refreshEditor(key: string) {
   if (opened?.editor.dataset.key === key) {
     opened.refresh?.()
   }
-})
+}
 
 function collapse() {
   if (!opened) {
@@ -72,6 +76,13 @@ async function openFile(file: Source, button: HTMLButtonElement, editor: HTMLEle
   const key = JSON.stringify([workspaceKey, file.target])
   let draft = drafts.get(key)
   try {
+    if (draft?.pending?.state === 'timedOut') {
+      await checkSave(key)
+      if (opened !== row) {
+        return
+      }
+      draft = drafts.get(key)
+    }
     const result = await orca.plugin.request('context.open', {
       ...selection,
       hasDraft: Boolean(draft)
@@ -106,7 +117,7 @@ async function openFile(file: Source, button: HTMLButtonElement, editor: HTMLEle
       notice.textContent = errorText(error)
       return
     }
-    if (draft.pending !== 'saving') {
+    if (draft.pending?.state !== 'saving') {
       draft.readOnlyReason = `${errorText(error)} Copy your draft before discarding it.`
     }
   } finally {
@@ -146,7 +157,6 @@ function showEditor(
     }
   }
   if (opened?.editor === editor) {
-    opened.draft = draft
     opened.refresh = update
   }
   if (draft.readOnlyReason) {
@@ -155,7 +165,7 @@ function showEditor(
   }
 
   function update() {
-    const saving = draft.pending === 'saving'
+    const saving = draft.pending?.state === 'saving'
     const dirty = draft.text !== draft.original
     const oversized = dirty && tooLarge(draft.text)
     area.readOnly = saving || Boolean(draft.readOnlyReason)
@@ -172,8 +182,10 @@ function showEditor(
     const saving = saveDraft(key, draft, selection)
     update()
     await saving
-    if (opened?.draft === draft) {
-      opened.refresh?.()
+    refreshEditor(key)
+    if (draft.pending?.state === 'timedOut') {
+      await checkSave(key)
+      refreshEditor(key)
     }
   }
   area.onkeydown = (event) => {

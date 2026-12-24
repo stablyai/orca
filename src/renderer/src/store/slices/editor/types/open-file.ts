@@ -76,7 +76,7 @@ export type OpenFile = {
   lastKnownDiskSignature?: string
   /** Local file read into this buffer. A symlink can change targets while the draft stays open. */
   loadedFileIdentity?: string
-  /** A plugin focused this buffer by another name. Guard its local writes against retargeting. */
+  /** Guard local writes when a plugin verified a path or opened this buffer by another name. */
   guardAliasWrites?: boolean
   /** Blocks saves while a restored tab's filesystem authority is being replaced. */
   pendingOwnerMigration?: boolean

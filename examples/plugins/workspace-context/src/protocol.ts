@@ -27,7 +27,7 @@ export type Catalog = { sources: Source[] }
 export type Preview = { text: string; digest: string }
 export type SaveRequest = Selection & Preview & { saveId: string }
 export type Saved = Preview & { recoveryPath: string }
-export type SaveResult = Saved | { error: string }
+export type SaveResult = Pick<Saved, 'digest' | 'recoveryPath'> | { error: string }
 export type OpenResult = { kind: 'tab' } | ({ kind: 'inline'; readOnlyReason?: string } & Preview)
 declare module 'orca' {
   // oxlint-disable-next-line typescript/consistent-type-definitions -- plugin event declaration merging
@@ -43,6 +43,7 @@ declare module 'orca' {
     'context.current': { input: Record<string, never>; output: string | null }
     'context.scan': { input: Location; output: Catalog }
     'context.open': { input: Selection & { hasDraft?: boolean }; output: OpenResult }
+    'context.saveResult': { input: { saveId: string }; output: SaveResult | null }
     'context.save': {
       input: SaveRequest
       output: Saved
