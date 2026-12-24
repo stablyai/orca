@@ -23127,15 +23127,15 @@
         "expand": "전체 목표 표시",
         "pause": "목표 일시 중지",
         "resume": "목표 재개",
-        "pursuing": "목표 추구 중",
-        "paused": "일시 중지된 목표",
+        "pursuing": "목표",
+        "paused": "목표 일시 중지됨",
         "blocked": "목표 차단됨",
         "limited": "목표 제한됨",
         "attachmentsUnsupported": "목표를 설정하기 전에 첨부 파일을 제거하세요.",
         "checks_one": "확인 {{count}}회",
         "checks_other": "확인 {{count}}회",
         "last-check": "마지막 목표 확인",
-        "set": "목표 설정됨"
+        "set": "목표"
       },
       "fileLinks": {
         "notFound": "파일을 찾을 수 없습니다: {{value0}}",
@@ -33177,6 +33177,12 @@
         "continue": "Slack에서 계속",
         "adding": "{{name}}을(를) Slack에 추가하는 중…",
         "ownApproval": "Slack에서 {{name}}을(를) 따로 승인해야 합니다."
+      },
+      "admin": {
+        "ask": "관리자에게 요청",
+        "asked": "Slack 관리자에게 알렸습니다.",
+        "check": "다시 확인",
+        "denied": "Slack에서 허용하지 않았습니다. Slack 관리자만 변경할 수 있습니다."
       }
     },
     "whoCanAsk": {

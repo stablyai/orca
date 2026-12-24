@@ -24261,8 +24261,8 @@
         "expand": "Hedefin tamamını göster",
         "pause": "Hedefi duraklat",
         "resume": "Hedefe devam et",
-        "pursuing": "Hedef üzerinde çalışılıyor",
-        "set": "Hedef belirlendi",
+        "pursuing": "Hedef",
+        "set": "Hedef",
         "paused": "Hedef duraklatıldı",
         "blocked": "Hedef engellendi",
         "limited": "Hedef sınırına ulaşıldı",
@@ -33685,6 +33685,12 @@
         "continue": "Slack’te devam et",
         "adding": "{{name}} Slack’e ekleniyor…",
         "ownApproval": "Slack, {{name}} için ayrı onay istiyor."
+      },
+      "admin": {
+        "ask": "Yöneticinize sorun",
+        "asked": "Slack yöneticiniz bilgilendirildi.",
+        "check": "Yeniden kontrol et",
+        "denied": "Slack buna izin vermedi. Bunu yalnızca Slack yöneticiniz değiştirebilir."
       }
     },
     "whoCanAsk": {

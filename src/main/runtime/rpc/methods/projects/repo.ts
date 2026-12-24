@@ -24,6 +24,7 @@ import {
 } from '../../workspace-client-views/repo-visibility-projection'
 import {
   RepoClone,
+  RepoCloneTarget,
   RepoCreate,
   RepoHooksCheck,
   RepoHooksRead,
@@ -156,14 +157,9 @@ export const REPO_METHODS = [
     name: 'repo.clone',
     ...notShared('workspace'),
     params: RepoClone,
-    handler: async (params, context) => ({
+    handler: async ({ url, destination, folderName, displayName }, context) => ({
       repo: projectRepoVisibilityForClient(
-        await context.runtime.cloneRepo(
-          params.url,
-          params.destination,
-          undefined,
-          params.folderName
-        ),
+        await context.runtime.cloneRepo(url, destination, undefined, folderName, displayName),
         context
       )
     })
@@ -172,7 +168,7 @@ export const REPO_METHODS = [
   defineMethod({
     name: 'repo.checkCloneTarget',
     ...notShared('workspace'),
-    params: RepoClone,
+    params: RepoCloneTarget,
     handler: async (params, { runtime }) => ({ target: await runtime.checkCloneTarget(params) })
   }),
   defineMethod({
