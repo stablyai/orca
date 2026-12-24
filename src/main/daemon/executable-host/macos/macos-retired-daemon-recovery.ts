@@ -129,13 +129,12 @@ async function canonicalSocketOwnedByDifferentDaemon(
 export async function isRetiredMacDaemonEndpointRetired(
   job: RetiredMacDaemonJob
 ): Promise<boolean> {
-  if (job.pidPath !== job.canonicalPidPath) {
-    if (
-      !(await pidRecordWasRetired(job.pidPath)) ||
-      !endpointIsProvenDead(await probeSocketConnect(job.socketPath))
-    ) {
-      return false
-    }
+  if (
+    job.pidPath !== job.canonicalPidPath &&
+    (!(await pidRecordWasRetired(job.pidPath)) ||
+      !endpointIsProvenDead(await probeSocketConnect(job.socketPath)))
+  ) {
+    return false
   }
   try {
     const parsed = parseDaemonPidFile(await readFile(job.canonicalPidPath, 'utf8'))

@@ -50,8 +50,9 @@ import {
   releaseUnlistedActiveTerminal,
   setPendingOpenTarget
 } from '../../terminal/session/streaming/mobile-terminal-stream-subscribe'
+import type { MobileSessionTabApplicationScope } from './mobile-session-tab-application-scope'
 
-export function useMobileSessionTabApplication(scope: MobileSessionTerminalListModel) {
+export function useMobileSessionTabApplication(scope: MobileSessionTabApplicationScope) {
   const {
     hostId,
     worktreeId,

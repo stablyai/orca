@@ -816,12 +816,7 @@
         "modifierOnly": "Pulsa una tecla, no solo un modificador.",
         "invalidBindingValue": "Usa un string, un array de strings, null o false.",
         "stringArrayRequired": "Usa un array de strings.",
-        "fileNotObject": "El archivo de combinaciones de teclas debe contener un objeto JSON.",
-        "digitIndex": "Elige una tecla numérica del 1 al 9 con un modificador, como Cmd+1 o Ctrl+1.",
-        "exampleChord": "Usa un atajo como Ctrl+Shift+P o Cmd+K.",
-        "modOrPlatform": "Usa Mod o un modificador específico de la plataforma, no ambos.",
-        "needModifier": "Incluye al menos una tecla modificadora.",
-        "needNonModifier": "Pulsa una tecla, no solo un modificador."
+        "fileNotObject": "El archivo de combinaciones de teclas debe contener un objeto JSON."
       },
       "diagnostics": {
         "sectionNotObject": "{{section}} debe ser un objeto.",
@@ -846,18 +841,6 @@
         "tabs": "Pestañas",
         "terminalPanes": "Paneles de terminal"
       },
-      "actions": {
-        "tab": {
-          "newAgentNamed": "Nueva pestaña de {{agent}}",
-          "newAgent": "Nueva pestaña de agente (agente predeterminado)"
-        }
-      },
-      "filters": {
-        "all": "Todos",
-        "modified": "Modificados",
-        "conflicts": "Conflictos"
-      },
-      "conflict": "{{binding}} entra en conflicto con {{titles}}.",
       "dashboardOff": "Panel desactivado"
     },
     "network": {
@@ -1209,14 +1192,12 @@
         "notInstalled": "Orca sin instalar"
       },
       "noGitHubBots": "Aún no hay bots en GitHub",
-      "connectorPeopleCount": "{{count}} con acceso",
       "whoCanAsk": "Quién puede preguntar a {{bot}}",
       "addConnector": "Agregar un conector",
       "connectorRequests": "{{count}} solicitudes",
       "connectorRequests_one": "{{count}} solicitud",
       "connectorRequests_other": "{{count}} solicitudes",
       "connectorRequests_many": "{{count}} solicitudes",
-      "connectorOnlyYou": "Solo tú",
       "memorySource": "De {{source}}",
       "tidyUp": {
         "readChats_one": "{{count}} chat leído",
@@ -3005,20 +2986,6 @@
           "qoder_cn_label": "Qoder CLI China",
           "minimax_code_label": "MiniMax Code",
           "reasonix_label": "Reasonix"
-        },
-        "skill": {
-          "cli": {
-            "prerequisite": {
-              "79371593b0": "Orca CLI aún no está visible en PATH",
-              "e99d7dc36f": "El registro de Orca CLI necesita atención",
-              "2db0bd7515": "El registro de Orca CLI no está disponible",
-              "8d6eedf97e": "No se pudo registrar Orca CLI en PATH.",
-              "0f116999f1": "Reinicia tu shell o agrega el directorio de Orca CLI a PATH antes de la configuración.",
-              "15cbedc3e3": "Instala la CLI de Orca antes de configurar skills para agentes.",
-              "windowsPathUnknown": "Orca no pudo comprobar el PATH de tu usuario de Windows",
-              "refreshCliRegistration": "Actualiza el estado de registro de la CLI e inténtalo de nuevo."
-            }
-          }
         }
       },
       "remotePairingCopy": {
@@ -3112,9 +3079,7 @@
             "label": {
               "eb052ab0f6": "Finder",
               "f2aa906c95": "Explorador de archivos",
-              "8247848395": "Gestor de archivos",
-              "85cc2c844c": "Abrir en {{name}}",
-              "57b632c0bd": "Abrir en "
+              "8247848395": "Gestor de archivos"
             }
           }
         }
@@ -3777,10 +3742,6 @@
           "antigravityUnifiedSessionCliTooOld": "El uso de Antigravity requiere agy {{minVersion}} o posterior para la sesión unificada activa (versión detectada: {{detectedVersion}}). Ejecuta `agy update` para mostrar la cuota exacta.",
           "zcodeAccountChanged": "La cuenta de ZCode Coding Plan cambió durante la actualización"
         }
-      },
-      "agentSkillCliPrerequisite": {
-        "registrationToastDescription": "Aprueba la solicitud del sistema para que la configuración de skills pueda usar el comando de la CLI de Orca.",
-        "registrationToastTitle": "Orca necesita registrar su CLI en el PATH."
       },
       "clientCreationActionPolicy": {
         "floatingBrowserUnavailable": "Las pestañas del navegador administrado no están disponibles en el espacio de trabajo flotante del cliente web.",
@@ -9227,7 +9188,6 @@
           "runtimeHostProject": "Proyecto en {{hostName}}"
         },
         "newExternalWorktreesInboxActions": {
-          "a11c2f6d89": "No se pudieron mantener ocultos los worktrees externos. Inténtalo de nuevo.",
           "b7e4d1a062": "No se pudieron importar los worktrees externos. Inténtalo de nuevo.",
           "c94f0b3a15": "No se pudieron ocultar permanentemente los worktrees externos. Inténtalo de nuevo."
         },
@@ -9588,9 +9548,6 @@
           "inProgress": "En curso",
           "inReview": "En revisión",
           "done": "Hecho"
-        },
-        "workspaceKanbanStatusLane": {
-          "newWorkspaceInStatus": "Nuevo espacio de trabajo en {{status}}"
         },
         "AddProjectMenu": {
           "changeProjectHost": "Host del proyecto: {{host}}",
@@ -10985,11 +10942,6 @@
           "6ef71985da": "Sin punto final",
           "ed3e3f069d": "Esto elimina el servidor guardado de Orca. No cambia el host predeterminado para proyectos nuevos.",
           "d25f0688b1": "Eliminar",
-          "9a91c4a0eb": "Compatible",
-          "86ed75bec8": "Actualizar servidor",
-          "62ac182a27": "Actualizar cliente",
-          "c8791efc45": "Estado no disponible",
-          "5120beaac6": "Comprobando…",
           "4b5c6d7e8f": "No se informaron capacidades",
           "hostModelCapabilityUnknown": "Soporte de modelo de host: comprobando capacidades del servidor",
           "hostModelCapabilitySupported": "Soporte de modelo de host: listo",
@@ -13615,11 +13567,8 @@
         "agent-awake-copy": {
           "modeTitle": "Mantener la computadora activa",
           "modeDescriptionMac": "El modo Agente impide la suspensión por inactividad mientras los agentes trabajan. Mantén la tapa abierta.",
-          "lidNoteMac": "Cerrar la tapa sigue poniendo este Mac en suspensión.",
           "modeDescriptionWindows": "El modo Agente impide la suspensión mientras los agentes trabajan. La configuración de energía controla qué ocurre al cerrar la tapa.",
-          "modeDescriptionDefault": "El modo Agente impide la suspensión mientras los agentes trabajan, incluso con la tapa cerrada si la configuración de energía lo permite.",
-          "lidNoteWindows": "El comportamiento de cierre de la tapa sigue la configuración de energía de este dispositivo.",
-          "lidNoteDefault": "Orca solicita que este dispositivo permanezca activo con la tapa cerrada si la configuración de energía lo permite."
+          "modeDescriptionDefault": "El modo Agente impide la suspensión mientras los agentes trabajan, incluso con la tapa cerrada si la configuración de energía lo permite."
         },
         "AgentAwakeSetting": {
           "on": "Activado",
@@ -16400,7 +16349,6 @@
             "286dbda4d6": "Reintentar",
             "476b77745b": "Cambiar referencia base",
             "ed34038d0d": "Actualizar comparación de ramas",
-            "493f963029": "Cambiar ref base",
             "a9bf7c171a": "Falló el commit",
             "011f9713fc": "Commit bloqueado",
             "cc199ccc5f": "Más commits y acciones remotas",
@@ -16595,10 +16543,6 @@
             "noteCount_one": "{{count}} nota",
             "noteCount_other": "{{count}} notas",
             "noteCount_many": "{{count}} notas",
-            "comparingAgainstRef": "Comparando con {{ref}}",
-            "commitsAheadShort_one": "{{count}} por delante",
-            "commitsAheadShort_other": "{{count}} por delante",
-            "commitsAheadShort_many": "{{count}} por delante",
             "unresolvedConflictOfKind": "Conflicto sin resolver ({{kind}})",
             "unresolvedConflict": "Conflicto sin resolver",
             "locallyResolvedConflictOfKind": "Conflicto resuelto localmente ({{kind}})",
@@ -17302,13 +17246,6 @@
                       "7a04c6f8b3": "Generado"
                     }
                   }
-                }
-              },
-              "compare": {
-                "summary": {
-                  "commitsAhead_one": "{{count}} commit por delante de {{ref}}",
-                  "commitsAhead_other": "{{count}} commits por delante de {{ref}}",
-                  "commitsAhead_many": "{{count}} commits por delante de {{ref}}"
                 }
               },
               "conflict": {
@@ -21508,7 +21445,6 @@
           "clearSearch": "Borrar búsqueda",
           "notInstalled": "No instalado"
         },
-        "PluginListGroup": {},
         "PluginListRow": {
           "official": "Oficial"
         }
@@ -21684,7 +21620,6 @@
         "activityQuestion": "Esperando tu respuesta: {{value0}}",
         "activitySubagentOne": "Subagente en ejecución: {{value0}}",
         "activityUnnamed": "sin nombre",
-        "workspaceSelectedCount": "{{value0}} de {{value1}}",
         "collapseNode": "Contraer {{value0}}",
         "expandNode": "Expandir {{value0}}",
         "activitySubagentCount_one": "{{count}} subagente en ejecución",
