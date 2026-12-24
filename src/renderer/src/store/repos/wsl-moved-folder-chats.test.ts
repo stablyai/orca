@@ -53,7 +53,10 @@ import { activateWslMovedWorkspace } from '../../lib/workspace/activation/wsl-mo
 import { createWorkspaceTabCloseCommands } from '../../lib/workspace/tabs/close/workspace-tab-close-commands'
 import { captureWorkspaceChatDraftKeys } from '../slices/worktrees/teardown/removed-worktree-chat-drafts'
 import { useAppStore } from '../index'
-import { wslMovedSessionReadApi } from './wsl-moved-local-session-rows'
+import { createWindowOwnershipMoveInRehydrator } from '../../runtime/window-ownership/window-ownership-move-in-rehydrator'
+import { setWindowOwnershipSnapshot } from '../../lib/workspace/ownership/window-ownership-client'
+import { dropDepartedWslMovedFolderChats } from './wsl-moved-folder-chat-departure'
+import { readMovedInWslHostSession, wslMovedSessionReadApi } from './wsl-moved-local-session-rows'
 import {
   collectWslMovedWorkspaceKeysFromSession,
   selectWslMovedChatWorkspaces
@@ -311,6 +314,45 @@ describe('a moved folder workspace', () => {
     expect(mocks.calls).toEqual(
       closing.map((id) => [id === 'kept' ? 'local' : 'environment', `agent-session:${id}`])
     )
+  })
+
+  it('moves the kept chat with the folder to another window and back', async () => {
+    await hydrate()
+    await connect()
+    useAppStore.setState({ workspaceSessionReady: true })
+    const ownedBy = (windowKey: string) =>
+      setWindowOwnershipSnapshot({
+        claims: [],
+        ownerByWorkspace: { [`${HOST}|${KEY}`]: windowKey }
+      })
+    const stopDeparture = dropDepartedWslMovedFolderChats(useAppStore.getState)
+    const rehydrator = createWindowOwnershipMoveInRehydrator({
+      store: useAppStore,
+      getSession: (hostId, options) =>
+        readMovedInWslHostSession([moved], hostId, options, {
+          get: async (id) =>
+            id === HOST ? partition(HOST, ['host-1', 'host-2']) : partition('local', ['kept'])
+        }),
+      acknowledged: new AcknowledgedWorkspaceSessionEntries(),
+      onResumeAfterHold: () => {},
+      runHydration: (apply) => apply()
+    })
+    try {
+      ownedBy('window-2')
+      await settle()
+      expect(chatsHere().flat()).not.toContain('tab-kept')
+      ownedBy('main')
+      await rehydrator.waitForWriteHold()
+      await settle()
+      expect(chatsHere()).toEqual([['tab-host-1', 'tab-host-2', 'tab-kept']])
+      useAppStore.getState().closeUnifiedTab('tab-kept')
+      await settle()
+      expect(mocks.calls).toEqual([['local', 'agent-session:kept']])
+    } finally {
+      rehydrator.dispose()
+      stopDeparture()
+      setWindowOwnershipSnapshot({ claims: [], ownerByWorkspace: {} })
+    }
   })
 
   it('keeps the chat when the host’s workspace is deleted', async () => {

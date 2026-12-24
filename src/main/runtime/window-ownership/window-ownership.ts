@@ -61,6 +61,7 @@ import {
 } from './window-ownership-reopen'
 import { runBeginRestore } from './window-ownership-restore'
 import { WindowOwnershipState } from './window-ownership-state'
+import { ownerWindowOf } from './moved-folder-window-owner'
 import type { RuntimeRehydrationBarrier } from './runtime-rehydration-barrier'
 import { executeWindowClaim } from './window-ownership-transfer'
 import { executeWindowClaimBatch } from './window-ownership-transfer-batch'
@@ -135,8 +136,8 @@ export class WindowOwnershipService {
 
   hasSecondaryClaims = (): boolean => this.state.hasSecondaryClaims()
   hasNonMainOwners = (): boolean => this.state.hasNonMainOwners()
-  /** One Map.get; absent means the main window. */
-  ownerOf = (ws: WorkspaceIdentity): string => this.state.applied.get(ws) ?? MAIN_WINDOW_KEY
+  /** Absent means the main window. */
+  ownerOf = (ws: WorkspaceIdentity): string => ownerWindowOf(this.state.applied, ws)
   /** What `windowKey` draws of a workspace: all, none, or some of its groups. */
   shareOf = (windowKey: string, ws: WorkspaceIdentity) => this.groups.shareOf(windowKey, ws)
   isWindowClosing = (windowKey: string): boolean => this.state.closingWindows.has(windowKey)
@@ -161,9 +162,8 @@ export class WindowOwnershipService {
   onStateChanged = (listener: () => void): (() => void) => this.state.onStateChanged(listener)
 
   focusWindow(windowKey: string): boolean {
-    return (
-      this.ports.windows.isLive(windowKey) && this.ports.windows.focusWindow(windowKey, 'focus')
-    )
+    const { windows } = this.ports
+    return windows.isLive(windowKey) && windows.focusWindow(windowKey, 'focus')
   }
 
   focusWindowOrReopenMain = (windowKey: string): Promise<boolean> =>

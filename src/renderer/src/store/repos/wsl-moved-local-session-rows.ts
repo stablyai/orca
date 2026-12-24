@@ -12,7 +12,11 @@ import {
 } from '../../../../shared/execution-host/execution-host'
 import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { HostSessionSlices } from '../../lib/workspace/persistence/workspace-session-host-split'
-import { normalizeWorkspaceSessionKeyToWorkspaceId } from '../../../../shared/workspace/identity/workspace-scope'
+import {
+  folderWorkspaceKey,
+  normalizeWorkspaceSessionKeyToWorkspaceId
+} from '../../../../shared/workspace/identity/workspace-scope'
+import { isEmptyDefaultWorkspaceSession } from '../../../../shared/workspace-session/workspace-session-empty'
 import {
   filterWorkspaceRows,
   workspaceIdsNamedByPartition
@@ -143,8 +147,13 @@ function withChatsInTabBar(
   }
 }
 
+type SessionReadOptions = {
+  readonly workspaceKeys?: readonly string[]
+  readonly deferHydrationConfirm?: boolean
+}
+
 type SessionRead = {
-  get: (hostId?: ExecutionHostId) => Promise<WorkspaceSessionState>
+  get: (hostId?: ExecutionHostId, options?: SessionReadOptions) => Promise<WorkspaceSessionState>
   listPureClientFrozen?: () => Promise<string[]>
 }
 
@@ -163,4 +172,39 @@ export function wslMovedSessionReadApi(
         ? withoutWslMovedLocalRows(await api.get(), projects)
         : withoutHostChatCopies(await api.get(hostId), projects)
   }
+}
+
+/** A host's partition read for workspaces that just moved into this window, with their kept chats. */
+export async function readMovedInWslHostSession(
+  projects: readonly WslMovedProject[],
+  hostId: ExecutionHostId,
+  options?: SessionReadOptions,
+  api: SessionRead = window.api.session
+): Promise<WorkspaceSessionState> {
+  const session = await api.get(hostId, options)
+  const folderKeys = projects.flatMap(({ kind, id }) =>
+    kind === 'folder' ? [folderWorkspaceKey(id)] : []
+  )
+  // An empty read means nothing was saved yet, and must stay recognizable as one.
+  if (
+    folderKeys.length === 0 ||
+    parseExecutionHostId(hostId)?.kind !== 'runtime' ||
+    isEmptyDefaultWorkspaceSession(session)
+  ) {
+    return session
+  }
+  const local = withoutWslMovedLocalRows(
+    await api.get(LOCAL_EXECUTION_HOST_ID, {
+      workspaceKeys: folderKeys,
+      deferHydrationConfirm: true
+    }),
+    projects
+  )
+  return folderKeys.reduce(
+    (host, key) => {
+      const chats = local.unifiedTabs?.[key] ?? []
+      return chats.length > 0 ? withChatsInTabBar(host, local, key, chats) : host
+    },
+    withoutHostChatCopies(session, projects)
+  )
 }
