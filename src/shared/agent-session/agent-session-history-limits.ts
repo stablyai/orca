@@ -1,4 +1,4 @@
-import type { AgentJournalCursor } from './journal/agent-session-journal-types'
+import type { AgentJournalCursor } from './journal/agent-session-journal-identity'
 
 /** Use 40 rows to match mobile's rendered page without visible fill-in. */
 export const AGENT_SESSION_HISTORY_DEFAULT_LIMIT = 40
