@@ -8,10 +8,11 @@ import {
   claudeLaunchExternalAuth,
   isCustomAnthropicBaseUrl
 } from '../../../claude/structured/startup/claude-external-auth'
-import { isPrivateHeader, isRecord } from './claude-profile-private-settings'
+import { isPrivateHeader } from './claude-profile-private-settings'
 import { CLAUDE_AUTH_ENV_VARS } from '../../runtime-auth/environment'
 import { overlayEnvironmentVariables } from '../../../../shared/shell/launch/environment-overlay'
 import { readUserClaudeConfigDir, type ClaudeProfileDescriptor } from '../claude-profile-paths'
+import { isPlainRecord } from '../../../../shared/validation/plain-record'
 
 function present(value: unknown) {
   return typeof value === 'string' ? !!value.trim() : value !== undefined
@@ -59,11 +60,11 @@ async function read(file: string) {
 
 function parse(raw: string | null) {
   const value = raw === null ? {} : parseJsonWithoutByteOrderMark(raw)
-  if (!isRecord(value)) {
+  if (!isPlainRecord(value)) {
     throw new SyntaxError('Invalid account settings')
   }
   const { env = {} } = value
-  if (!isRecord(env)) {
+  if (!isPlainRecord(env)) {
     throw new SyntaxError('Invalid account settings')
   }
   const names = Object.keys(env).filter((name) => nameOf(name) === 'ANTHROPIC_BASE_URL')

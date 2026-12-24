@@ -26,13 +26,10 @@ import {
   parseAgentStatusParentRecord
 } from './agent-status-store-parent'
 import { parseAgentStatusSubject } from '../contracts/agent-status-subject'
+import { isPlainRecord } from '../../validation/plain-record'
 
 const MAX_EPOCH_LENGTH = 256
 const MAX_TOMBSTONE_KEY_LENGTH = 32_768
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
 
 function hasOnlyKeys(
   record: Record<string, unknown>,
@@ -60,7 +57,7 @@ function isTombstoneEntity(value: unknown): value is AgentStatusTombstoneEntity 
 
 export function parseAgentStatusTombstoneInput(value: unknown): AgentStatusTombstoneInput | null {
   if (
-    !isRecord(value) ||
+    !isPlainRecord(value) ||
     !hasOnlyKeys(value, ['entity', 'key']) ||
     !isTombstoneEntity(value.entity) ||
     !isBoundedString(value.key, MAX_TOMBSTONE_KEY_LENGTH)
@@ -71,7 +68,7 @@ export function parseAgentStatusTombstoneInput(value: unknown): AgentStatusTombs
 }
 
 export function parseAgentStatusTombstoneRecord(value: unknown): AgentStatusTombstoneRecord | null {
-  if (!isRecord(value) || !isRevision(value.revision)) {
+  if (!isPlainRecord(value) || !isRevision(value.revision)) {
     return null
   }
   const input = { ...value }
@@ -118,7 +115,7 @@ export function parseAgentStatusStoreMutation(value: unknown): AgentStatusStoreM
     'tombstones'
   ]
   if (
-    !isRecord(value) ||
+    !isPlainRecord(value) ||
     !hasOnlyKeys(value, [], optionalKeys) ||
     Object.keys(value).length === 0
   ) {
@@ -187,7 +184,7 @@ export function parseAgentStatusStoreSnapshot(value: unknown): AgentStatusStoreS
     'tombstones'
   ]
   if (
-    !isRecord(value) ||
+    !isPlainRecord(value) ||
     !hasOnlyKeys(value, keys) ||
     value.version !== AGENT_STATUS_STORE_SNAPSHOT_VERSION ||
     !isAgentStatusStoreEpoch(value.epoch) ||
