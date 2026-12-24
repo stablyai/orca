@@ -11,6 +11,7 @@ import {
 } from '../../shared/connectors/connector-cloud-contract'
 import { readAgentJournalTurn } from '../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import { agentSessionPromptQuestions } from '../../shared/agent-session/requests/prompts/agent-session-question-answer'
+import { approvalJournalOwnOption } from '../../shared/native-chat/input/approvals/native-chat-approval-journal-copy'
 import { formatConnectorApprovalSummary } from './external-conversation-approval-summary'
 import {
   answerAsyncQuestion,
@@ -135,11 +136,11 @@ export function pendingChatPrompt(
     promptId,
     tool,
     ...(summary ? { summary } : {}),
-    options: body.options.map(({ id, label, description }) => ({
-      id,
-      label,
-      ...(description ? { description } : {})
-    }))
+    options: body.options.map((option) => {
+      const { id, label, description } = option
+      const own = approvalJournalOwnOption(option)
+      return { id, label, ...(description ? { description } : {}), ...(own ? { own } : {}) }
+    })
   }
 }
 

@@ -289,7 +289,8 @@ describe('Lark Card JSON 2.0 builder', () => {
 
     const resolved = buildResolvedPromptCard({
       title: 'Run shell command?',
-      resolutionText: 'Answered by Ada: Allow'
+      text: '✓ **Allow**',
+      note: 'Ada'
     })
     expect(resolved.body.elements.filter((el) => el.tag === 'button')).toHaveLength(0)
     expect(resolved.header?.template).toBe('grey')
@@ -411,10 +412,40 @@ describe('Lark Card JSON 2.0 builder', () => {
     expect(String(bodyEl?.content)).toContain('prod-eu-central')
   })
 
-  it('bounds oversized resolved prompt card titles and quote-heavy actor names within LARK_CARD_MAX_BYTES', () => {
+  it("translates Orca's own lines and options, never the agent's in the same words", () => {
+    const own = JSON.stringify(
+      buildPromptCard({
+        promptId: 'p',
+        kind: 'approval',
+        title: 'Review',
+        body: '',
+        options: [{ id: 'allow', label: 'Allow', own: 'allow' }]
+      })
+    )
+    const theirs = JSON.stringify(
+      buildPromptCard({
+        promptId: 'p',
+        kind: 'question',
+        title: 'Question',
+        body: '',
+        options: [{ id: 'allow', label: 'Allow' }]
+      })
+    )
+    expect(own).toContain('允许')
+    expect(theirs).not.toContain('i18n_content')
+    expect(JSON.stringify(buildStatusCard({ statusText: 'Working…' }))).not.toContain('处理中')
+    expect(
+      JSON.stringify(
+        buildStatusCard({ statusText: 'Running a command', own: { line: 'Running a command' } })
+      )
+    ).toContain('正在运行命令')
+  })
+
+  it('bounds oversized resolved prompt card titles and quote-heavy text within LARK_CARD_MAX_BYTES', () => {
     const resolved = buildResolvedPromptCard({
       title: `Question ${'H'.repeat(40_000)}`,
-      resolutionText: `Answered by ${'"'.repeat(20_000)}: **Yes**`
+      text: '"'.repeat(20_000),
+      note: 'Ada'
     })
     expect(serializedCardByteLength(resolved)).toBeLessThanOrEqual(LARK_CARD_MAX_BYTES)
     expect(resolved.header?.title.content).toMatch(/…$/)

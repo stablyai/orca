@@ -1,6 +1,14 @@
 // Card JSON 2.0 templates for interactive prompts, notes, and final answers.
 import { larkCardMarkdown } from './lark-answer-markdown'
-import { larkCardText, larkTurnTime } from './lark-card-words'
+import type { PendingPromptOption } from '../../shared/agent-status/contracts/agent-pending-prompt'
+import {
+  fillLarkWords,
+  larkCardText,
+  larkOptionText,
+  larkTurnTime,
+  mapLarkCardText,
+  type LarkCardText
+} from './lark-card-words'
 import {
   LARK_CARD_MAX_BYTES,
   escapeCardHtml,
@@ -15,7 +23,6 @@ import {
 
 export {
   LARK_CARD_MAX_BYTES,
-  LARK_WORKING_STATUS_TEXT,
   buildStatusCard,
   serializedCardByteLength,
   type LarkCard2,
@@ -26,6 +33,7 @@ export {
 export type LarkCardButtonOption = {
   id: string
   label: string
+  own?: PendingPromptOption['own']
   style?: 'primary' | 'default' | 'danger'
 }
 
@@ -36,8 +44,8 @@ export type LarkAnswerDelivery =
 const greyText = (text: string): string => `<font color="grey">${escapeCardHtml(text)}</font>`
 
 /** Compact Card JSON 2.0 grey subtext note (Lark has no unboxed context line). */
-export function buildNoteCard(text: string): LarkCard2 {
-  return makeCard([{ tag: 'markdown', content: greyText(text) }], undefined, text)
+export function buildNoteCard(text: string | LarkCardText): LarkCard2 {
+  return makeCard([{ tag: 'markdown', ...mapLarkCardText(text, greyText) }], undefined, text)
 }
 
 /**
@@ -97,15 +105,18 @@ function fitCardBodyToLimit(
   return serializedCardByteLength(card) <= LARK_CARD_MAX_BYTES ? card : make(emptyFallback)
 }
 
+const clipTitle = (title: string | LarkCardText): LarkCardText =>
+  mapLarkCardText(title, (line) => truncateUtf8(line, LARK_CARD_TITLE_MAX_BYTES))
+
 export function buildPromptCard(input: {
   promptId: string
   externalId?: string
   kind: 'approval' | 'question'
-  title: string
+  title: string | LarkCardText
   body: string
   options: readonly LarkCardButtonOption[]
 }): LarkCard2 {
-  const title = truncateUtf8(input.title, LARK_CARD_TITLE_MAX_BYTES)
+  const title = clipTitle(input.title)
   const rawClippedLabels = input.options.map((option) =>
     truncateUtf8(option.label, LARK_CARD_OPTION_MAX_BYTES)
   )
@@ -137,7 +148,12 @@ export function buildPromptCard(input: {
       elements.push({
         tag: 'button',
         type: option.style ?? 'default',
-        text: { tag: 'plain_text', content: buttonLabels[index]! },
+        text: {
+          tag: 'plain_text',
+          ...mapLarkCardText(
+            buttonLabels[index] === option.label ? larkOptionText(option) : buttonLabels[index]!
+          )
+        },
         behaviors: [
           {
             type: 'callback',
@@ -152,24 +168,31 @@ export function buildPromptCard(input: {
       })
     })
     return makeCard(elements, {
-      title: { tag: 'plain_text', content: title },
+      title: { tag: 'plain_text', ...title },
       template: input.kind === 'approval' ? 'orange' : 'blue'
     })
   }
   return fitCardBodyToLimit(fullBody, make)
 }
 
+/** `text`: the answer given, or the question still asked; `note`: who answered, or what to do. */
 export function buildResolvedPromptCard(input: {
-  title: string
-  resolutionText: string
+  title: string | LarkCardText
+  text?: string | LarkCardText
+  note: string | LarkCardText
 }): LarkCard2 {
-  const title = truncateUtf8(input.title, LARK_CARD_TITLE_MAX_BYTES)
-  const make = (resolutionText: string): LarkCard2 =>
-    makeCard([{ tag: 'markdown', content: resolutionText }], {
-      title: { tag: 'plain_text', content: title },
-      template: 'grey'
-    })
-  return fitCardBodyToLimit(input.resolutionText, make, 'Answered.')
+  const { text = '' } = input
+  const make = (clipped: string): LarkCard2 => {
+    const shown = typeof text === 'string' ? clipped : text
+    return makeCard(
+      [...(shown ? [shown] : []), input.note].map((line) => ({
+        tag: 'markdown',
+        ...mapLarkCardText(line)
+      })),
+      { title: { tag: 'plain_text', ...clipTitle(input.title) }, template: 'grey' }
+    )
+  }
+  return fitCardBodyToLimit(typeof text === 'string' ? text : '', make)
 }
 
 /** `plain`: the same words without card tags, for the chat list; `file`: those for an attached file. */
@@ -190,7 +213,7 @@ export async function buildAnswerCard(input: LarkAnswerInput): Promise<LarkCard2
   const { tookMs } = input
   if (tookMs !== undefined) {
     const line = larkCardText((words) =>
-      greyText(words.took.replace('{{time}}', larkTurnTime(words, tookMs)))
+      greyText(fillLarkWords(words.took, { time: larkTurnTime(words, tookMs) }))
     )
     elements.push({ tag: 'markdown', ...line })
   }

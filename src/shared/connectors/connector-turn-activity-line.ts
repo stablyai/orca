@@ -2,13 +2,16 @@ import { redactBotText, withoutUnsafeText } from '../bots/bot-text-scan'
 import { isCommandToolName } from '../native-chat/tools/native-chat-tool-activity'
 import { nativeChatCommandDescription } from '../native-chat/tools/native-chat-tool-input-text'
 import { describeToolInput, toolInputCommand } from '../native-chat/tools/native-chat-tool-summary'
-import { CONNECTOR_TURN_ACTIVITY_LIMITS } from './connector-turn-activity-contract'
+import {
+  CONNECTOR_TURN_ACTIVITY_LIMITS,
+  type ConnectorOwnActivity
+} from './connector-turn-activity-contract'
 import { sliceAtCodeUnitLimit } from '../text/surrogate-safe-text-slice'
 import { redactLocalPaths } from './slack-local-paths'
 
 // What a tool is doing, in words a thread's readers follow without knowing the tool. Keys are tool
 // names lowercased with separators dropped (read_file, ReadFile and Read.File are one).
-const TOOL_VERBS: Record<string, string> = {
+const TOOL_VERBS: Record<string, ConnectorOwnActivity['line']> = {
   read: 'Reading',
   readfile: 'Reading',
   view: 'Reading',
@@ -90,6 +93,11 @@ function commandWords(description: string): string {
 /** A shell command a call runs, with what the agent said it is for. */
 export type ConnectorTurnCommand = { description?: string }
 
+function ownLine(line: ConnectorOwnActivity['line'], detail?: string) {
+  const text = clipActivityText(detail ? `${line} ${detail}` : line)
+  return { text, own: { line, ...(detail ? { detail: clipActivityText(detail) } : {}) } }
+}
+
 /** Set when the call's name or input preview would show the shell command it runs. */
 export function connectorTurnCommand(
   name: string,
@@ -117,7 +125,7 @@ export function connectorTurnActivityLine(
   toolName: string | undefined,
   toolInput: string | undefined,
   command?: ConnectorTurnCommand
-): string | undefined {
+): { text: string; own?: ConnectorOwnActivity } | undefined {
   const name = toolName?.trim()
   if (!name) {
     return undefined
@@ -125,30 +133,30 @@ export function connectorTurnActivityLine(
   const key = toolKey(name)
   const fixed = FIXED_LINES.get(key)
   if (fixed) {
-    return fixed
+    return ownLine(fixed)
   }
   if (command || isCommandToolName(name)) {
-    return clipActivityText(commandWords(command?.description ?? '')) || 'Running a command'
+    const text = clipActivityText(commandWords(command?.description ?? ''))
+    return text ? { text } : ownLine('Running a command')
   }
   const input = (toolInput ?? '').trim().split(/\r?\n/, 1)[0]!.trim()
   const detail = shareableText(input)
-  let line: string
   if (PLAN_TOOLS.has(key)) {
-    line = 'Updating the plan'
-  } else if (key.startsWith('mcp')) {
+    return ownLine('Updating the plan')
+  }
+  if (key.startsWith('mcp')) {
     // mcp__server__tool: the server is what a reader knows.
     const [, rawServer, rawTool] = /^mcp__/i.test(name) ? name.split('__') : []
     const server = rawServer ? shareableText(rawServer) : ''
     const tool = rawTool ? shareableText(rawTool.replaceAll('_', ' ')) : ''
-    line = server ? `Using ${server}${tool ? ` (${tool})` : ''}` : 'Using a tool'
-  } else {
-    const verb = TOOL_VERBS[key]
-    if (verb && detail) {
-      line = `${verb} ${detail}`
-    } else {
-      const safeName = PLAIN_TOOL_NAME.test(name) ? shareableText(name) : ''
-      line = safeName ? `Using ${safeName}` : 'Using a tool'
-    }
+    return server
+      ? ownLine('Using', tool ? `${server} (${tool})` : server)
+      : ownLine('Using a tool')
   }
-  return clipActivityText(line)
+  const verb = TOOL_VERBS[key]
+  if (verb && detail) {
+    return ownLine(verb, detail)
+  }
+  const safeName = PLAIN_TOOL_NAME.test(name) ? shareableText(name) : ''
+  return safeName ? ownLine('Using', safeName) : ownLine('Using a tool')
 }
