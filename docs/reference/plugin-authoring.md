@@ -322,11 +322,6 @@ its Settings and checks every value against the declaration:
 `maximum`, `maxLength`, `multiline` and `placeholder` shape the control. A setting needs the
 `settings:own` capability, which is also how code reads it.
 
-Panels hear workspace and agent events the same way workers do, with the same capability:
-`on('agent.status.changed', handler)` needs `agent:read`, `on('agent.history.changed', handler)`
-needs `history:watch` and workspace events need `workspace:read`.
-A panel needs no `contributes.events` entry for that; it subscribes while it is open.
-
 Orca sends `agent.history.changed` with an empty payload (`{}`) after a request to delete
 a native chat or Session History entry succeeds on this computer. This includes chats and
 entries outside `agent.listSessions`, such as Antigravity IDE conversations. Events are
@@ -336,6 +331,11 @@ A worker that declares the event in `contributes.events` needs `history:watch` t
 and `history:read` to call `agent.listSessions`. Read the list on activation and refresh it
 on each notification. A panel can ask its worker for the refreshed list. A missing row in
 a limited list alone is never enough to remove a saved bookmark.
+
+Panels hear workspace and agent events the same way workers do, with the same capability:
+`on('agent.status.changed', handler)` needs `agent:read`, `on('agent.history.changed', handler)`
+needs `history:watch` and workspace events need `workspace:read`.
+A panel needs no `contributes.events` entry for that; it subscribes while it is open.
 
 To show the workspace's agents, list them once with `agents.list` (`agent:read`), then follow
 `agent.status.changed`. Both name each agent's terminal with `terminalId`, the id
