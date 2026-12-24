@@ -313,7 +313,7 @@ export function nativeChatAppearanceStyle(
   }
   const bodyMix = matching ? 100 : nativeChatContrastMix(appearance.contrast, light)
   style['--chat-foreground-mix'] = `${bodyMix}%`
-  // The lift hover, in-progress and the user bubble brighten to; chat bold text stays body-colored.
+  // Hover, in-progress text, user bubbles and bold assistant text share this contrast boost.
   style['--chat-strong-mix'] = `${Math.min(100, bodyMix + 10)}%`
   return style
 }

@@ -1,6 +1,10 @@
 // In-place Card JSON 2.0 patching, activity-patch serialization, and recall fallback for status cards.
 import type { LarkCard2 } from './lark-cards'
-import { isLarkQuotaExceededError, isLarkTransientError } from './lark-http-transport'
+import {
+  isLarkQuotaExceededError,
+  isLarkRateLimitError,
+  isLarkTransientError
+} from './lark-http-transport'
 import type { LarkRestClient } from './lark-rest-client'
 import { pairKey, type LarkPendingStatusCard } from './lark-state-codec'
 import type { LarkStateStore } from './lark-state-store'
@@ -67,7 +71,11 @@ export function acquireStatusCardUpdate(
   }
 }
 
-export type LarkLivePatchOutcome = 'sent' | 'rejected' | 'skipped'
+export type LarkLivePatchOutcome =
+  | 'sent'
+  | 'rejected'
+  | 'skipped'
+  | { rateLimited: true; retryAfterSec: number | null }
 
 /** Serializes intermediate activity patches per card so a final answer patch can wait for them. */
 export async function patchLiveStatusCard(
@@ -92,10 +100,15 @@ export async function patchLiveStatusCard(
     ) {
       return
     }
-    outcome = await client.patchCardMessage(messageId, card).then(
-      () => 'sent' as const,
-      () => 'rejected' as const
-    )
+    try {
+      // Sleeping out a rate limit in here would hold up the answer that waits for this patch.
+      await client.patchCardMessage(messageId, card, { maxRateLimitRetries: 0 })
+      outcome = 'sent'
+    } catch (error) {
+      outcome = isLarkRateLimitError(error)
+        ? { rateLimited: true, retryAfterSec: error.retryAfterSec }
+        : 'rejected'
+    }
   })
   active.set(key, run)
   try {

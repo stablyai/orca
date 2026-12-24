@@ -24,7 +24,7 @@ export abstract class OrcaRuntimeWithHasRecentTerminalOutputPath extends OrcaRun
   // Why: legacy mobile RPC entrypoint. After the state-machine rewrite this
   // is a thin shim that computes a `PtyLayoutTarget` and routes through
   // `enqueueLayout`. Keeps the same observable return shape so older mobile
-  // builds continue to work. See docs/mobile-terminal-layout-state-machine.md.
+  // builds continue to work.
   async resizeForClient(
     ptyId: string,
     mode: 'mobile-fit' | 'restore',
