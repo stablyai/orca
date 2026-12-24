@@ -1,11 +1,14 @@
 export type QueuedCommand = {
+  interrupted?: boolean
   execute: () => Promise<unknown>
   resolve: (value: unknown) => void
   reject: (reason: unknown) => void
 }
 
 export type EnqueueTargetedCommandOptions = {
-  ensureSession?: boolean
+  ensureSession?: boolean | 'popup'
+  pageAction?: boolean
+  signal?: AbortSignal
   /** Page actions report what they caused when an agent runs them. */
   reportEffects?: boolean
   // Agent or remote input must not raise the OS file picker. Upload catches the picker itself, and
@@ -15,4 +18,6 @@ export type EnqueueTargetedCommandOptions = {
   requireScopedTarget?: boolean
   // Element arguments that may be snapshot refs.
   elements?: readonly (string | undefined)[]
+  // Raw `exec` passthrough can legitimately carry helper options like `--human` before a ref.
+  allowFlagElements?: boolean
 }

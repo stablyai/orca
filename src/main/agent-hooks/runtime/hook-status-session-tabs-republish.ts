@@ -1,65 +1,73 @@
+import type { TabListRef } from '../../bots/team-share/teammate-rules'
 import type { AgentHookServer } from '../server/agent-hook-server'
 
+type StatusRowIdentity = { paneKey: string; worktreeId?: string; terminalHandle?: string }
+
 type SessionTabsRepublisher = {
-  getTerminalWorktreeIdForHandle(handle: string): string | null
-  getTerminalWorktreeIdForPaneKey(paneKey: string): string | null
-  scheduleMobileSessionTabsAgentStatusHeartbeatForWorktree(
-    worktreeId: string,
-    paneKey: string
-  ): void
-  touchMobileSessionTabsForWorktree(
-    worktreeId: string,
-    options: { statusPaneKeys: readonly string[] }
-  ): void
+  getStatusTabList(identity: StatusRowIdentity): TabListRef | null
+  scheduleSessionTabListAgentStatusHeartbeat(list: TabListRef, paneKey?: string): void
+  touchSessionTabList(list: TabListRef, options?: { statusPaneKeys?: readonly string[] }): void
 }
 
 type StatusStore = Pick<AgentHookServer, 'subscribeStatusFreshness' | 'subscribeStatusRowMutations'>
 
-/** Status-only changes need session.tabs republishing even without PTY activity. */
+function sameStatusRowIdentity(a: StatusRowIdentity, b: StatusRowIdentity): boolean {
+  return (
+    a.paneKey === b.paneKey &&
+    a.worktreeId === b.worktreeId &&
+    a.terminalHandle === b.terminalHandle
+  )
+}
+
+/** Status-only changes need session.tabs republishing even without PTY activity, in the list the
+ *  row's chat or terminal is in (`getStatusTabList`); a row no record places reaches no list. */
 export function installHookStatusSessionTabsRepublish(
   statusStore: StatusStore,
   getRuntime: () => SessionTabsRepublisher | null | undefined
 ): () => void {
-  const resolveWorktreeId = (
-    identity: { paneKey: string; worktreeId?: string; terminalHandle?: string },
-    runtime: SessionTabsRepublisher
-  ): string | null =>
-    identity.worktreeId ??
-    (identity.terminalHandle
-      ? runtime.getTerminalWorktreeIdForHandle(identity.terminalHandle)
-      : null) ??
-    runtime.getTerminalWorktreeIdForPaneKey(identity.paneKey)
-
   const unsubscribeMutations = statusStore.subscribeStatusRowMutations((mutation) => {
     const runtime = getRuntime()
     if (!runtime) {
       return
     }
-    const paneKeysByWorktree = new Map<string, string[]>()
-    for (const identity of [mutation.before, mutation.after]) {
-      if (!identity) {
-        continue
-      }
-      const worktreeId = resolveWorktreeId(identity, runtime)
-      if (worktreeId) {
-        paneKeysByWorktree.set(worktreeId, [
-          ...(paneKeysByWorktree.get(worktreeId) ?? []),
-          identity.paneKey
-        ])
-      }
+    const { before, after } = mutation
+    if (!before && !after) {
+      return
     }
-    for (const [worktreeId, statusPaneKeys] of paneKeysByWorktree) {
-      runtime.touchMobileSessionTabsForWorktree(worktreeId, { statusPaneKeys })
+    if (!before || !after || sameStatusRowIdentity(before, after)) {
+      const identity = after ?? before
+      if (!identity) {
+        return
+      }
+      const list = runtime.getStatusTabList(identity)
+      if (list) {
+        runtime.touchSessionTabList(list, { statusPaneKeys: [identity.paneKey] })
+      }
+      return
+    }
+    const beforeList = runtime.getStatusTabList(before)
+    const afterList = runtime.getStatusTabList(after)
+    if (
+      beforeList &&
+      afterList &&
+      beforeList.holder === afterList.holder &&
+      beforeList.workspaceId === afterList.workspaceId
+    ) {
+      runtime.touchSessionTabList(beforeList, { statusPaneKeys: [before.paneKey, after.paneKey] })
+      return
+    }
+    if (beforeList) {
+      runtime.touchSessionTabList(beforeList, { statusPaneKeys: [before.paneKey] })
+    }
+    if (afterList) {
+      runtime.touchSessionTabList(afterList, { statusPaneKeys: [after.paneKey] })
     }
   })
   const unsubscribeFreshness = statusStore.subscribeStatusFreshness((status) => {
     const runtime = getRuntime()
-    if (!runtime) {
-      return
-    }
-    const worktreeId = resolveWorktreeId(status, runtime)
-    if (worktreeId) {
-      runtime.scheduleMobileSessionTabsAgentStatusHeartbeatForWorktree(worktreeId, status.paneKey)
+    const list = runtime?.getStatusTabList(status)
+    if (runtime && list) {
+      runtime.scheduleSessionTabListAgentStatusHeartbeat(list, status.paneKey)
     }
   })
   return () => {

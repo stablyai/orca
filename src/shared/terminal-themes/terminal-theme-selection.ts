@@ -101,6 +101,27 @@ function pluginPalette(palettes: unknown, selection: string): TerminalThemeMap[s
   return hasUsableTerminalThemeColors(colors) ? colors : null
 }
 
+const SLOT_THEME_SETTING = {
+  dark: 'terminalThemeDark',
+  light: 'terminalThemeLight'
+} as const satisfies Record<TerminalThemeSlot, keyof GlobalSettings>
+const SLOT_DEFAULT_THEME: Record<TerminalThemeSlot, string> = {
+  dark: DEFAULT_TERMINAL_THEME_DARK,
+  light: DEFAULT_TERMINAL_THEME_LIGHT
+}
+
+/** A slot's theme without its overrides; an unknown or switched-off selection falls back to the slot's default. */
+export function lookupTerminalSlotTheme(
+  settings: TerminalThemeLookupSettings &
+    Pick<GlobalSettings, 'terminalThemeDark' | 'terminalThemeLight'>,
+  slot: TerminalThemeSlot
+): ITheme | null {
+  return (
+    lookupTerminalTheme(settings, settings[SLOT_THEME_SETTING[slot]] || SLOT_DEFAULT_THEME[slot]) ??
+    lookupTerminalTheme(settings, SLOT_DEFAULT_THEME[slot])
+  )
+}
+
 export type TerminalPaletteSettings = TerminalThemeSelectionSettings &
   TerminalThemeLookupSettings &
   TerminalColorOverrideSettings
@@ -114,12 +135,7 @@ export function resolveTerminalPalette(
 ): TerminalPalette {
   const selection = selectTerminalTheme(settings, systemPrefersDark)
   const slot = selection.useLightVariant ? 'light' : 'dark'
-  const base =
-    lookupTerminalTheme(settings, selection.themeName) ??
-    lookupTerminalTheme(
-      settings,
-      selection.useLightVariant ? DEFAULT_TERMINAL_THEME_LIGHT : DEFAULT_TERMINAL_THEME_DARK
-    )
+  const base = lookupTerminalSlotTheme(settings, slot)
   return {
     ...selection,
     theme: base && withTerminalColorOverrides(base, terminalColorOverridesForSlot(settings, slot))
@@ -136,15 +152,6 @@ export type TerminalCustomThemeRemoval = {
   updates: Partial<GlobalSettings>
   /** Puts the theme back unless re-imported since, and back into slots nobody changed since. */
   undo: (current: TerminalCustomThemeRemovalSettings) => Partial<GlobalSettings>
-}
-
-const SLOT_THEME_SETTING = {
-  dark: 'terminalThemeDark',
-  light: 'terminalThemeLight'
-} as const satisfies Record<TerminalThemeSlot, keyof GlobalSettings>
-const SLOT_DEFAULT_THEME: Record<TerminalThemeSlot, string> = {
-  dark: DEFAULT_TERMINAL_THEME_DARK,
-  light: DEFAULT_TERMINAL_THEME_LIGHT
 }
 
 /** Deleting an imported theme moves each slot showing it to that slot's default, dropping the slot's overrides like any theme change. */

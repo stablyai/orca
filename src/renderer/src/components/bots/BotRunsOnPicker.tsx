@@ -1,9 +1,14 @@
 // Where a new bot runs: Computer and Agent side by side, in New bot and Import from another app.
 import React, { useEffect, useId, useRef } from 'react'
 import { Label } from '@/components/ui/label'
+import { botCreateDefaultUnavailableHint } from './create/bot-create-default-host'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import { cn } from '@/lib/class-names'
-import type { BotAgent } from '../../../../shared/bot-types'
+import { UNRESOLVED_OWNER_HOST_ID } from '../../../../shared/execution-host/execution-host'
+import { isBotAgent, type BotAgent } from '../../../../shared/bot-types'
+import { agentMenuRowTooOld } from '../../../../shared/agent-launch/picker/agent-launch-picker-rows'
+import { chatUnavailableLabel } from '../agent/launch-menu/agent-menu-row-presentation'
 import type { NewTabAgentMenuModel } from '../agent/launch-menu/new-tab-agent-menu-model'
 import { COMBOBOX_FIELD_SHELL } from '../new-workspace/type-ahead/type-ahead-combobox-styles'
 import {
@@ -13,15 +18,15 @@ import {
 } from './BotAgentLaunchPicker'
 import {
   botCreateHostBlockedHint,
-  useServerUpdatable,
   type BotCreateHostBlock,
   type BotCreateHostChoice
-} from './bot-create-hosts'
-import { BotComputerPicker } from './BotComputerPicker'
+} from './create/bot-create-hosts'
+import { useServerUpdatable } from './create/bot-create-server-accounts'
+import { BotComputerPicker } from './create/BotComputerPicker'
 import type { BotPermissionIntent } from './use-bot-agent-setup'
 import { useWslHostDistro } from '@/components/wsl-host-mark/WslHostMark'
 import { BotWslSetupCard } from './BotWslSetupCard'
-import { BotWslNoAgentHint } from './BotWslNoAgentHint'
+import { BotWslNoAgentHint } from './create/BotWslNoAgentHint'
 
 function computerErrorLabel(blocked: BotCreateHostBlock, updatable: boolean, t: Translate): string {
   switch (blocked) {
@@ -38,17 +43,22 @@ function computerErrorLabel(blocked: BotCreateHostBlock, updatable: boolean, t: 
 
 export function BotRunsOnPicker({
   hostChoice,
+  stackWhenNarrow = false,
   setup,
   model,
   choices,
   onSetupChange,
   keptPermission,
   onAddHost,
+  onManageHosts,
   showSubmitFeedback = false,
-  chatDefault
+  chatDefault,
+  agentAsked,
+  disabled = false
 }: {
   /** The computer it runs on (`useBotCreateHost`). */
   hostChoice: BotCreateHostChoice
+  stackWhenNarrow?: boolean
   /** The agent, already the first one that computer has, with its model and permissions. */
   setup: BotAgentSetup
   /** The chosen computer's agent menu (`useBotAgentMenu`). */
@@ -59,9 +69,14 @@ export function BotRunsOnPicker({
   /** A bot from a link: the owner's permission, kept apart from the agent (`useBotAgentSetup`). */
   keptPermission?: BotPermissionIntent
   onAddHost?: (mode: 'ssh' | 'server') => void
+  onManageHosts?: () => void
   showSubmitFeedback?: boolean
   /** Chat default as the Agent menu's first choice (`useBotAgentSetup`). */
   chatDefault?: BotAgentChatDefault
+  /** The agent a bot's card asked for, until the owner picks one: kept, or swapped for this
+   *  computer's own as it can't run it (`useBotAgentSetup`'s `initial`). */
+  agentAsked?: { by: string; agent: BotAgent; on: 'kept' | 'swapped' }
+  disabled?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   const computerErrorId = useId()
@@ -75,6 +90,9 @@ export function BotRunsOnPicker({
   const computerHint =
     computerError ??
     botCreateHostBlockedHint(host, canUpdate, t) ??
+    (hostChoice.defaultUnavailable
+      ? botCreateDefaultUnavailableHint(hostChoice.defaultUnavailable, t)
+      : null) ??
     (otherAccount
       ? t('bots.new.computerAccountHint', 'Where the bot runs, signed in to Orca as {{account}}.', {
           account: otherAccount
@@ -99,18 +117,24 @@ export function BotRunsOnPicker({
   // A sleeping, waking or unreachable host's agents are unknown, not missing.
   const hostWaking = Boolean(host.sleeping || host.waking)
   const wslNoAgent = noAgents && !settingUp && !hostWaking && !host.blocked && wslDistro !== null
+  const tooOldAgent =
+    model.state === 'settled'
+      ? model.rows.find((row) => isBotAgent(row.agent) && agentMenuRowTooOld(row))?.agent
+      : undefined
   const agentInvalid = showSubmitFeedback && !host.blocked && noAgents && !settingUp
   const findingAgents = showSubmitFeedback && !host.blocked && model.state === 'loading'
   const agentLabel = t('bots.new.agent', 'Agent')
   const controls = (
     <>
       <div className="min-w-0 space-y-1">
-        <Label variant="settings">{t('bots.new.computer', 'Computer')}</Label>
+        <Label variant="settings">{t('bots.new.computer', 'Host')}</Label>
         <div ref={computerRef}>
           <BotComputerPicker
             hostChoice={hostChoice}
             onAddHost={onAddHost}
+            onManageHosts={onManageHosts}
             errorId={computerError ? computerErrorId : undefined}
+            disabled={disabled}
           />
         </div>
         {computerHint ? (
@@ -151,12 +175,16 @@ export function BotRunsOnPicker({
                       ? t('bots.new.wslNoAgent.field', 'No agent in {{distro}}', {
                           distro: wslDistro
                         })
-                      : t('bots.new.validation.noAgents', 'No agents')}
+                      : tooOldAgent
+                        ? `${getAgentLabel(tooOldAgent)} · ${chatUnavailableLabel('too-old', t)}`
+                        : t('bots.new.validation.noAgents', 'No agents')}
               </span>
             </div>
           ) : (
             <BotAgentLaunchPicker
               key={host.hostId}
+              disabled={host.hostId === UNRESOLVED_OWNER_HOST_ID}
+              hostId={host.hostId}
               model={model}
               choices={choices.length ? choices : [chosen]}
               value={setup}
@@ -177,12 +205,38 @@ export function BotRunsOnPicker({
             {t('bots.new.validation.findingAgents', 'Finding agents…')}
           </p>
         ) : null}
+        {agentAsked && !agentInvalid && !findingAgents ? (
+          <p
+            className={cn(
+              'text-2xs',
+              agentAsked.on === 'swapped' ? 'text-status-warning-text' : 'text-muted-foreground'
+            )}
+          >
+            {agentAsked.on === 'swapped'
+              ? t(
+                  'bots.new.agentAskedUnavailable',
+                  '{{bot}} asked for {{agent}}, which this computer can’t run.',
+                  { bot: agentAsked.by, agent: getAgentLabel(agentAsked.agent) }
+                )
+              : t('bots.new.agentAsked', '{{bot}} asked for {{agent}}.', {
+                  bot: agentAsked.by,
+                  agent: getAgentLabel(agentAsked.agent)
+                })}
+          </p>
+        ) : null}
       </div>
     </>
   )
   return (
-    <div className="space-y-2">
-      <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-2">{controls}</div>
+    <div className={cn('space-y-2', stackWhenNarrow && '@container/import-host')}>
+      <div
+        className={cn(
+          'grid grid-cols-2 gap-2',
+          stackWhenNarrow && '@max-[22rem]/import-host:grid-cols-1'
+        )}
+      >
+        {controls}
+      </div>
       <BotWslSetupCard
         state={setupState}
         onCancel={wslSetup.cancel}

@@ -11,6 +11,7 @@ import {
 import { sameBrowserClientPageAuthority } from '../../client-hosts/commands/browser-client-host-command-authority'
 import { assertBrowserClientPageCommandNotAborted } from '../execution/browser-client-page-command-admission'
 import { BrowserClientPageCommandError } from '../execution/browser-client-page-command-failure'
+import type { History } from '../../guest-lifecycle/browser-page-memory-state'
 import { updateBrowserClientPageInventoryCurrentUrl } from './browser-client-page-inventory'
 import {
   createReconciliationInventory,
@@ -23,6 +24,12 @@ export type FreedPage = {
   createEvent: BrowserClientHostCommandEvent
   /** Redacted URL retained only when longer than the inventory URL cap. */
   restoreUrl?: string
+  /** Back/forward list with scroll and form contents; kept in this process only, never reported. */
+  history?: History
+  /** Highest metadata revision published for this page generation so a relocated window continues monotonically. */
+  metadataRevision?: number
+  /** Window that last hosted this page so server-triggered wakes stay in that window while it is open. */
+  rendererWebContentsId?: number
   retiring: Promise<void>
 }
 
@@ -93,6 +100,7 @@ export function applyFreedReclaim(
   // Without a guest a reconnect only renames the page; replace the record so any concurrent wake fences.
   return {
     ...freed,
+    metadataRevision: undefined,
     inventory: createReconciliationInventory(event, 'active', freed.inventory.currentUrl)
   }
 }
@@ -134,6 +142,8 @@ export function applyFreedProfileSwitch(
   }
   return {
     ...freed,
+    history: undefined,
+    metadataRevision: undefined,
     createEvent: {
       ...freed.createEvent,
       pageHostGeneration: event.command.nextPageHostGeneration,
@@ -230,6 +240,17 @@ export function awaitWithSignal<T>(work: Promise<T>, signal: AbortSignal): Promi
     )
   })
 }
+
+export const requeueFreedPage = (
+  freed: FreedPage,
+  page: { metadataRevision?: number; renderer: { rendererWebContentsId: number } },
+  retiring: Promise<void>
+): FreedPage => ({
+  ...freed,
+  metadataRevision: Math.max(freed.metadataRevision ?? 0, page.metadataRevision ?? 0) || undefined,
+  rendererWebContentsId: page.renderer.rendererWebContentsId,
+  retiring
+})
 
 export function trackRetiringFreedPage(
   browserPageId: string,

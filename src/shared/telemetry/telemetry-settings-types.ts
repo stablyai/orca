@@ -3,6 +3,22 @@ import type { AgentDashboardSurface } from './schemas/telemetry-agent-dashboard-
 import type { MilestoneInstallCohort } from './schemas/telemetry-protected-milestone-schemas'
 import type { AgentKind } from './schemas/telemetry-property-schemas'
 
+export const TELEMETRY_INSTALL_ID_MAX_LENGTH = 64
+
+export function isTelemetryInstallId(value: unknown): value is string {
+  return (
+    typeof value === 'string' && value.length > 0 && value.length <= TELEMETRY_INSTALL_ID_MAX_LENGTH
+  )
+}
+
+export type OnboardingAgentSurfaceCohort = 'control' | 'treatment'
+
+export function parseOnboardingAgentSurfaceCohort(
+  value: unknown
+): OnboardingAgentSurfaceCohort | undefined {
+  return value === 'control' || value === 'treatment' ? value : undefined
+}
+
 export type ChatUiLaunchTipTargeting =
   | { mode: 'all' }
   | { mode: 'eligible-harnesses'; eligible: boolean }
@@ -28,6 +44,8 @@ export type TelemetrySettings = {
   existedBeforeTelemetryRelease: boolean
   /** Frozen 50/50 assignment for fresh installs; absent for profiles predating the experiment. */
   onboardingLanguageCohort?: 'control' | 'treatment'
+  /** Frozen on the first interactive desktop launch of a fresh install. */
+  onboardingAgentSurfaceCohort?: OnboardingAgentSurfaceCohort
   /** Historical 70% control / 30% assignment; never changed by delivery expansions. */
   chatUiLaunchTipCohort?: ChatUiLaunchTipCohort
   /** Frozen corner-card-v3 assignment: 3/7 treatment for old controls, 60% for new enrollees. */
@@ -39,8 +57,8 @@ export type TelemetrySettings = {
   browserExtensionsBanner?: BrowserExtensionsBannerAssignment
   /** Local UTC-day cursors cap dashboard observations across restarts; at most two writes a day. */
   agentDashboardActiveDays?: Partial<Record<AgentDashboardSurface, number>>
-  /** UTC day of the last unsampled chat send per client; at most two writes a day. */
-  chatMessageSentDays?: Partial<Record<'desktop' | 'mobile', number>>
+  /** UTC day of the last unsampled chat send per client and agent switch outcome; at most three writes a day. */
+  chatMessageSentDays?: Partial<Record<'desktop' | 'mobile' | 'switch', number>>
   /** Picker accepts counted for one UTC day, sent as daily rows once that day ends. */
   pickerAccepts?: {
     day: number

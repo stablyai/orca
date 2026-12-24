@@ -6,6 +6,12 @@ import {
 } from '@/components/terminal-pane/agent-status/agent-idle-edge'
 import { useAppStore } from '@/store/index'
 
+export type PaneAgentTitleLifecycle = {
+  onAgentBecameIdle: (title: string, meta?: AgentIdleEdgeMeta) => void
+  onAgentBecameWorking: () => void
+  onAgentExited: () => void
+}
+
 export function installPaneAgentTitleLifecycle(session: ConnectPanePtySession): void {
   // Completion must mark durable pane attention even without BEL; delayed BEL dispatch and main dedup prevent duplicate OS notices.
   session.onAgentBecameIdle = (title: string, meta?: AgentIdleEdgeMeta): void => {
@@ -59,7 +65,7 @@ export function installPaneAgentTitleLifecycle(session: ConnectPanePtySession): 
     session.deps.onAgentExitedRef.current(session.pane.leafId)
     session.clearSuppressedTitleSideEffects()
     session.clearCommandInferredPaneAgent()
-    session.requestKnownWindowsShiftEnterReconfirmation()
+    session.requestKnownWindowsShiftEnterReconfirmation({ retainPending: false })
     // Clear cache countdown when title returns to shell; process/PTY lifecycle owns actual agent-row removal.
     session.deps.setCacheTimerStartedAt(session.cacheKey, null)
     session.clearTitleOnlyInterruptTimer()

@@ -128,6 +128,7 @@ it('deletes an idle chat with its tab, then every journal row in background page
     },
     { database: async (operation) => readJournalSqlDatabase(db, operation) },
     {
+      rememberListedHead: () => false,
       ensure: async () => null,
       compareLegacyChats: async () => {},
       deferred: () => false,
@@ -295,7 +296,7 @@ const refusals: {
     arrange: (db) =>
       db
         .prepare(
-          `INSERT INTO journal_queue_cards VALUES('gone-chat','current','queued',1,'waiting',1,NULL,'body')`
+          `INSERT INTO journal_queue_cards(session_id,epoch,message_id,revision,state,position,command_turn_item_id,payload_json) VALUES('gone-chat','current','queued',1,'waiting',1,NULL,'body')`
         )
         .run()
   },

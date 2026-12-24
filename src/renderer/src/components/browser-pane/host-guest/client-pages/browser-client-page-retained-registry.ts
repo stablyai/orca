@@ -1,13 +1,17 @@
-import { releaseBrowserClientRetainedRendererPage } from './browser-client-page-retained-release'
+import {
+  disconnectBrowserClientRetainedRendererPage,
+  releaseBrowserClientRetainedRendererPage,
+  retireBrowserClientRetainedRendererPage
+} from './browser-client-page-retained-release'
 import { observeBrowserClientPageBootstrap } from './browser-client-page-bootstrap-readiness'
 import {
   BrowserClientPageRendererIdentity,
-  type BrowserClientPageRendererIdentity as RendererPageIdentity
+  type BrowserClientPageRendererIdentity as RendererPageIdentity,
+  type BrowserClientPageRetiredGuest
 } from '../../../../../../shared/browser/client-hosting/browser-client-page-renderer-protocol'
 import {
-  createBrowserClientPageRetainedHost,
+  createBrowserClientPageRetainedElements,
   createBrowserClientPageRetainedRoot,
-  createBrowserClientPageWebview,
   hasBrowserClientPageAttachedGuest,
   readBrowserClientPageAttachedGuestId
 } from './browser-client-page-retained-elements'
@@ -16,7 +20,8 @@ import { takeFreedBrowserClientPageRevision } from './browser-client-page-freed-
 import { retireBrowserGuestMetadata } from '../metadata/browser-guest-metadata-cache'
 import {
   resolveBrowserClientPageRetainedLimits,
-  type BrowserClientPageRetainedLimits
+  type BrowserClientPageRetainedLimits,
+  type BrowserClientPageRetainedOptions
 } from './browser-client-page-retained-limits'
 import {
   retainBrowserClientPagePaint,
@@ -45,20 +50,15 @@ export class BrowserClientPageRetainedRegistry {
   private root: HTMLDivElement | null = null
   private disposed = false
 
-  constructor(
-    private readonly options: {
-      document: Document
-      createWebview?: () => Electron.WebviewTag
-      onPageMounted?: (page: { browserPageId: string; pageHostGeneration: number }) => void
-      maxPages?: number
-      maxPagesPerPartition?: number
-      attachTimeoutMs?: number
-    }
-  ) {
+  constructor(private readonly options: BrowserClientPageRetainedOptions) {
     this.limits = resolveBrowserClientPageRetainedLimits(options)
   }
 
-  mountPage(candidate: RendererPageIdentity): Promise<{ webContentsId: number }> {
+  mountPage(
+    candidate: RendererPageIdentity,
+    initialMetadataRevision?: number,
+    restoresHistory?: boolean
+  ): Promise<{ webContentsId: number }> {
     let identity: RendererPageIdentity
     try {
       identity = BrowserClientPageRendererIdentity.parse(candidate)
@@ -93,7 +93,7 @@ export class BrowserClientPageRetainedRegistry {
     if ((this.partitionCounts.get(identity.partition) ?? 0) >= this.limits.maxPagesPerPartition) {
       return Promise.reject(new Error('browser_client_page_renderer_partition_capacity'))
     }
-    return this.createPage(identity, key).mount
+    return this.createPage(identity, key, initialMetadataRevision, restoresHistory).mount
   }
 
   attachPage(
@@ -112,36 +112,31 @@ export class BrowserClientPageRetainedRegistry {
     return findNewestAttachedBrowserClientRetainedPage(this.pages, browserPageId)?.webview ?? null
   }
 
-  retirePage(candidate: RendererPageIdentity): void {
+  retirePage(candidate: RendererPageIdentity): BrowserClientPageRetiredGuest {
     const parsed = BrowserClientPageRendererIdentity.safeParse(candidate)
     if (!parsed.success) {
       throw new Error('browser_client_page_renderer_identity_invalid')
     }
-    const page = this.pages.get(browserClientPageRetainedKey(parsed.data))
-    if (!page || page.status === 'retiring') {
-      return
-    }
-    const wasAttaching = page.status === 'attaching'
-    page.releasePreparation()
-    page.status = 'retiring'
-    clearTimeout(page.attachTimer)
-    if (wasAttaching) {
-      page.rejectMount(new Error('browser_client_page_renderer_page_retired'))
-    }
-    this.disconnectPage(page)
-    if (
-      wasAttaching &&
-      !page.attachmentObserved &&
-      !hasBrowserClientPageAttachedGuest(page.webview)
-    ) {
-      this.releasePage(page)
-    }
+    return retireBrowserClientRetainedRendererPage(
+      this.pages.get(browserClientPageRetainedKey(parsed.data)),
+      (page) => this.disconnectPage(page),
+      (page) => this.releasePage(page)
+    )
   }
 
   rekeyPage(previousCandidate: RendererPageIdentity, nextCandidate: RendererPageIdentity): void {
     rekeyBrowserClientRetainedPage(this.pages, previousCandidate, nextCandidate, (page) =>
       this.fenceRendererLoss(page)
     )
+  }
+
+  guestDestroyed(webContentsId: number): void {
+    for (const page of this.pages.values()) {
+      if (page.webContentsId === webContentsId) {
+        this.handleDestroyed(page)
+        return
+      }
+    }
   }
 
   getMemoryProfile(): BrowserClientPageRendererMemoryProfile {
@@ -163,14 +158,17 @@ export class BrowserClientPageRetainedRegistry {
     this.root = null
   }
 
-  private createPage(identity: RendererPageIdentity, key: string): RetainedPage {
-    const host = createBrowserClientPageRetainedHost(this.options.document, identity.browserPageId)
-    const webview = createBrowserClientPageWebview({
-      createWebview: this.options.createWebview,
-      document: this.options.document,
-      identity
+  private createPage(
+    identity: RendererPageIdentity,
+    key: string,
+    initialMetadataRevision = 0,
+    restoresHistory = false
+  ): RetainedPage {
+    const { host, webview } = createBrowserClientPageRetainedElements({
+      ...this.options,
+      identity,
+      restoresHistory
     })
-
     let resolveMount!: RetainedPage['resolveMount']
     let rejectMount!: RetainedPage['rejectMount']
     const mount = new Promise<{ webContentsId: number }>((resolve, reject) => {
@@ -182,7 +180,8 @@ export class BrowserClientPageRetainedRegistry {
     const releasePreparation = observeBrowserClientPageBootstrap(
       webview,
       () => page.status === 'attaching',
-      () => this.finishAttachment(page)
+      () => this.finishAttachment(page),
+      restoresHistory
     )
     const onDestroyed = (): void => this.handleDestroyed(page)
     const onRendererGone = (): void => this.fenceRendererLoss(page)
@@ -193,7 +192,7 @@ export class BrowserClientPageRetainedRegistry {
       webview,
       status: 'attaching',
       webContentsId: null,
-      metadataRevision: takeFreedBrowserClientPageRevision(key),
+      metadataRevision: Math.max(takeFreedBrowserClientPageRevision(key), initialMetadataRevision),
       attachmentObserved: false,
       visibleAttachment: null,
       mount,
@@ -231,6 +230,7 @@ export class BrowserClientPageRetainedRegistry {
       return
     }
     page.attachmentObserved = true
+    page.webContentsId ??= readBrowserClientPageAttachedGuestId(page.webview)
   }
 
   private finishAttachment(page: RetainedPage): void {
@@ -264,7 +264,11 @@ export class BrowserClientPageRetainedRegistry {
     clearTimeout(page.attachTimer)
     page.rejectMount(new Error(errorCode))
     this.disconnectPage(page)
-    if (!page.attachmentObserved && !hasBrowserClientPageAttachedGuest(page.webview)) {
+    if (
+      !page.attachmentObserved &&
+      page.webContentsId === null &&
+      !hasBrowserClientPageAttachedGuest(page.webview)
+    ) {
       this.releasePage(page)
     }
   }
@@ -309,12 +313,6 @@ export class BrowserClientPageRetainedRegistry {
   }
 
   private disconnectPage(page: RetainedPage): void {
-    retireBrowserGuestMetadata(page.webview, page.webContentsId)
-    forgetBrowserClientPageGuestActivity(page, this.pages.values())
-    // Registry disposal or guest loss may precede pane detach; stop rect reads for the disconnected host now.
-    page.visibleAttachment?.stopTrackingViewport()
-    page.visibleAttachment = null
-    page.webview.remove()
-    page.host.remove()
+    disconnectBrowserClientRetainedRendererPage(page, this.pages.values())
   }
 }

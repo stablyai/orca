@@ -24,7 +24,10 @@ vi.mock('@/components/sidebar/worktree-list/controls/FilterToggleRow', () => ({
 }))
 vi.mock('@/components/ui/dropdown-menu', () => ({
   DropdownMenuLabel: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
-  DropdownMenuSeparator: () => null
+  DropdownMenuSeparator: () => null,
+  DropdownMenuSub: () => null,
+  DropdownMenuSubContent: () => null,
+  DropdownMenuSubTrigger: () => null
 }))
 
 // A sentinel catalog stands in for the real one, so only the switch is under test, not its copy.
@@ -52,7 +55,7 @@ it('the sort choices follow a language switch without remounting', async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   render(
     <TranslationScopeProvider>
-      <BotSidebarOptionsMenu />
+      <BotSidebarOptionsMenu entries={[]} />
     </TranslationScopeProvider>
   )
   expect(screen.getByText('Manual')).toBeTruthy()

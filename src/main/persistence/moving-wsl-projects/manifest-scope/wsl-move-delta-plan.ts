@@ -19,7 +19,9 @@ import {
   isWslMoveCutoverFinished,
   wslMoveCutoverVersionFor,
   wslMoveJournalKey,
-  type WslMoveCutover
+  type WslMoveCutover,
+  type WslMoveFocusBeforePause,
+  type WslMoveInitiator
 } from '../../../../shared/wsl-move/wsl-move-cutover'
 import type { WslMappedDrive } from '../../../../shared/wsl-move/wsl-mapped-drive-paths'
 import {
@@ -36,6 +38,7 @@ import {
 } from '../cutover-recovery/wsl-move-retained-source'
 import { collectWslMoveScope, type WslMoveScope, type WslMoveScopeDrives } from './wsl-move-scope'
 import { isLocalWslMoveRow } from '../quiescence/wsl-move-scope-guard'
+import { wslMoveHostPathConflicts } from '../../../../shared/wsl-move/wsl-move-host-path-conflicts'
 
 type WslMovePlanState = {
   repos: readonly Repo[]
@@ -49,6 +52,8 @@ export type WslMoveHostHolding = {
   folderWorkspaceIds: readonly string[]
   /** The highest source generation it has received for this distro; 0 for none. */
   highestGeneration: number
+  /** Its own repositories' folders: a project whose folder is another one there stays here. */
+  repos: readonly { id: string; path: string }[]
 }
 
 export type WslMovePlanRefusal =
@@ -177,6 +182,20 @@ export function planWslMove(
       fresh.push(ref)
     }
   }
+  const conflicts = wslMoveHostPathConflicts(
+    fresh.flatMap((ref) => {
+      const row = ref.kind === 'repo' ? rows.get(wslMoveRowKey(ref)) : undefined
+      return row && 'path' in row ? [{ id: row.id, path: row.path }] : []
+    }),
+    host.repos,
+    distro,
+    drives.mappedDrives ?? []
+  )
+  const moving = fresh.filter((ref) => ref.kind !== 'repo' || !conflicts.has(ref.id))
+  const refused: WslMoveScope['refused'] = [
+    ...scope.refused,
+    ...[...conflicts].map(([id, reason]) => ({ kind: 'repo' as const, id, reason }))
+  ]
   const removed: WslMoveRowRef[] = []
   for (const [key, { ref, owner }] of taken) {
     const row = rows.get(key)
@@ -191,9 +210,9 @@ export function planWslMove(
       changed.push(ref)
     }
   }
-  if (fresh.length === 0) {
+  if (moving.length === 0) {
     // The reasons go along, or "already on the host" would hide why nothing can move.
-    return { outcome: 'refused', code: 'wsl_move_nothing_new', refused: scope.refused }
+    return { outcome: 'refused', code: 'wsl_move_nothing_new', refused }
   }
   return {
     outcome: 'ready',
@@ -208,12 +227,12 @@ export function planWslMove(
         : {}),
       // Strictly increasing even past a dropped move, whose generation only the host remembers.
       generation: Math.max(head?.manifest.source.generation ?? 0, host.highestGeneration) + 1,
-      repoIds: fresh.filter((ref) => ref.kind === 'repo').map((ref) => ref.id),
-      folderWorkspaceIds: fresh.filter((ref) => ref.kind === 'folder').map((ref) => ref.id),
+      repoIds: moving.filter((ref) => ref.kind === 'repo').map((ref) => ref.id),
+      folderWorkspaceIds: moving.filter((ref) => ref.kind === 'folder').map((ref) => ref.id),
       changed,
       removed,
       heldByHost,
-      refused: scope.refused,
+      refused,
       mappedDrives: (drives.mappedDrives ?? []).map((drive) => ({ ...drive }))
     }
   }
@@ -237,6 +256,9 @@ export function journalWslMove(args: {
   destinationName: string
   /** Carried disabled; the host turns them back on after commit. */
   automationsToReenable?: readonly string[]
+  initiator?: WslMoveInitiator
+  /** The local focus before the pause; kept only when it named a workspace. */
+  focusBeforePause?: WslMoveFocusBeforePause
   now?: () => Date
 }): WslMoveCutover {
   const { plan, manifest } = args
@@ -270,6 +292,10 @@ export function journalWslMove(args: {
     ...(plan.supersedesMigrationId ? { supersedesMigrationId: plan.supersedesMigrationId } : {}),
     ...(args.automationsToReenable?.length
       ? { automationsToReenable: [...args.automationsToReenable] }
+      : {}),
+    ...(args.initiator ? { initiator: args.initiator } : {}),
+    ...(args.focusBeforePause?.activeWorktreeId || args.focusBeforePause?.activeWorkspaceKey
+      ? { focusBeforePause: args.focusBeforePause }
       : {}),
     manifest: { ...manifest, source }
   }

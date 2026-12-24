@@ -11,6 +11,7 @@ import {
 } from '../../../shared/plugins/manifest/plugin-manifest'
 import { withPluginPublisher } from '../../../shared/plugins/installation/plugin-publisher-derivation'
 import { splitQualifiedPluginKey } from '../../../shared/plugins/catalog/plugin-marketplace'
+import { releaseAuthorRepository } from '../../../shared/plugins/catalog/plugin-repository-link'
 import { pluginManifestCompatibilityError } from '../../../shared/plugins/manifest/plugin-manifest-compatibility'
 import { fingerprintPluginConsent } from '../../../shared/plugins/approval/plugin-consent-fingerprint'
 import {
@@ -30,6 +31,7 @@ import { pluginInstallTrustError } from './plugin-install-trust'
 import { pluginCatalogTakeoverError } from './plugin-catalog-install-guard'
 import { readPluginLockfile } from './plugin-install-lockfile-store'
 import { copyPath } from '../../../shared/copy-path'
+import { errorMessage } from '../../../shared/errors/error-message'
 
 export type PluginInstallResult =
   | {
@@ -62,7 +64,7 @@ async function readInstallManifest(
   } catch (error) {
     return {
       ok: false,
-      error: `unreadable ${PLUGIN_MANIFEST_FILENAME}: ${error instanceof Error ? error.message : String(error)}`
+      error: `unreadable ${PLUGIN_MANIFEST_FILENAME}: ${errorMessage(error)}`
     }
   }
   const parsed = parseHostPluginManifest(raw)
@@ -147,9 +149,13 @@ export async function installStagedPluginTree(input: {
   release?: PluginCatalogRelease
   /** Trusted bundled bytes may restore an immutable directory damaged on disk. */
   repairCorruptedVersion?: boolean
+  /** Bytes approved at staging; refuse before copying if the source changed. */
+  expectedContentHash?: string
   blockedPluginReason?: (pluginKey: string) => string | null
   /** A refusal decided by the inspected manifest itself, e.g. full access being off. */
   manifestError?: (manifest: PluginManifest) => string | null
+  /** Runs inside the install lock only after all validation succeeds, right before publication. */
+  beforePublish?: () => Promise<void>
 }): Promise<PluginInstallResult> {
   const sourceInspection = await inspectPluginInstallTree({
     rootDir: input.stagingDir,
@@ -161,6 +167,12 @@ export async function installStagedPluginTree(input: {
   })
   if (!sourceInspection.ok) {
     return sourceInspection
+  }
+  if (
+    input.expectedContentHash !== undefined &&
+    sourceInspection.contentHash !== input.expectedContentHash
+  ) {
+    return { ok: false, error: 'the plugin folder changed while it was being installed; run again' }
   }
   const trustError = pluginInstallTrustError(sourceInspection.pluginKey, input.source)
   if (trustError) {
@@ -240,7 +252,7 @@ export async function installStagedPluginTree(input: {
       }
       await renameWithWindowsRetry(stagedVersionDir, versionDir)
     } catch (error) {
-      return { ok: false, error: error instanceof Error ? error.message : String(error) }
+      return { ok: false, error: errorMessage(error) }
     } finally {
       await rm(stagedVersionDir, { recursive: true, force: true })
     }
@@ -272,15 +284,12 @@ export async function installStagedPluginTree(input: {
     }
   }
   const consentFingerprint = fingerprintPluginConsent(manifest, sourceInspection.contentHash)
+  const authorRepository = releaseAuthorRepository(input.release)
   const entry: PluginLockEntry = {
     pluginKey,
     version: manifest.version,
     source: input.source,
-    ...(input.source.kind === 'marketplace' &&
-    !input.release?.sourceUnavailable &&
-    input.release?.repository
-      ? { authorRepository: input.release.repository }
-      : {}),
+    ...(input.source.kind === 'marketplace' && authorRepository ? { authorRepository } : {}),
     resolvedCommit: input.resolvedCommit,
     contentHash: sourceInspection.contentHash,
     consentFingerprint,
@@ -290,9 +299,10 @@ export async function installStagedPluginTree(input: {
         ?.installedAt ?? Date.now()
   }
   try {
+    await input.beforePublish?.()
     await publishPluginInstall({ pluginsDir: input.pluginsDir, pluginDir, entry })
   } catch (error) {
-    return { ok: false, error: error instanceof Error ? error.message : String(error) }
+    return { ok: false, error: errorMessage(error) }
   }
   return {
     ok: true,

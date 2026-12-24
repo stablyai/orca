@@ -5,6 +5,8 @@ import type {
   AgentJournalMessageItem,
   AgentJournalPlainStatusItem
 } from '../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentSessionBotContextKeys } from '../../../shared/agent-session/lifecycle/agent-session-record'
+import type { AgentSessionLaunchedInstructions } from '../../runtime/agent-session/records/agent-session-instructions-receipt'
 import type { AgentSessionTurnCompletion } from '../../../shared/agent-session/view/agent-session-turn-completion-wire'
 import type { JournalSqlReads } from '../agent-session-journal/journal-sql-reads'
 import { readJournalTurnOpenerRows } from '../agent-session-journal/journal-turn-opener-rows'
@@ -17,9 +19,19 @@ export type StructuredAgentSessionTurnContextPlan = {
   /** The host-owned instructions key this turn vouches for (it carries their update, or the launch
    *  gave them); recorded on the session once the agent took the turn. */
   instructionsKey?: string
+  /** Keys of home files and recent-chats digest this turn vouches for; recorded once taken. */
+  botContextKeys?: AgentSessionBotContextKeys
+  /** The agent may have taken the turn. Invalidate affected bases without confirming delivery. */
+  uncertain?: () => AgentSessionBotContextKeys | undefined
   /** The agent took the turn: what was sent is now what it has. `instructionsRecorded` says whether
    *  `instructionsKey`'s receipt was written; when not, the next turn sends them again. */
   given: (receipt: { instructionsRecorded: boolean }) => void
+}
+
+/** Receipts to overwrite after a send that wrote them never ran. */
+export type StructuredAgentSessionUnrunContext = {
+  keys: AgentSessionBotContextKeys
+  instructionsKey?: string
 }
 
 /** The session record's instructions receipt when the turn was planned (null: none, after a reset
@@ -34,20 +46,39 @@ export type StructuredAgentSessionTurnContext = {
     held?: HeldInstructions,
     clientMessageId?: string
   ) => Promise<StructuredAgentSessionTurnContextPlan | null>
-  /** What a launch or a later link left the agent to learn, for a turn `plan` doesn't ride (a
-   *  worker's report, an attachment); `plan` carries it on a person's words. Null adds nothing. */
+  /** What the agent has yet to learn (a launch's leftovers, a later link, outside changes to the
+   *  bot's files) for a turn `plan` doesn't ride (a worker's report, an attachment); `plan` carries
+   *  it on a person's words. Null adds nothing. */
   launchUpdate?: (
     sessionId: string,
-    held?: HeldInstructions
+    message: AgentJournalMessageItem,
+    held?: HeldInstructions,
+    clientMessageId?: string
   ) => Promise<StructuredAgentSessionTurnContextPlan | null>
   /** The host instructions key this session's launch rendered, and whether its start gives them to
    *  any context (an agent that rebuilds its prompt) rather than only a new one. Null: none. */
-  launchedInstructions?: (sessionId: string) => { key: string; rebuilt: boolean } | null
+  launchedInstructions?: (sessionId: string) => AgentSessionLaunchedInstructions | null
+  /** A provider proved this input never ran after admitting it on write. */
+  unrun?: (
+    sessionId: string,
+    clientMessageId: string
+  ) => StructuredAgentSessionUnrunContext | undefined
+  /** An interrupted provider may have lost input already accepted on write. */
+  providerDisconnected?: (sessionId: string) => void
+  /** The provider compacted this conversation; earlier turn updates may have been summarized away.
+   *  `held`: the receipts it had, for a chat this host has not started an agent for yet. */
+  compacted?: (sessionId: string, held?: AgentSessionBotContextKeys) => void
+  /** Monotonic per-session compaction counter; lets an in-flight turn drop stale keys in `taken`. */
+  compactionGeneration?: (sessionId: string) => number
   /** What this person's message alone needs said, such as who the bots it names are; rides with
    *  it whatever the turn, attachments too. Null adds nothing. */
   mentions?: (sessionId: string, message: AgentJournalMessageItem) => Promise<string | null>
   /** A person's message started a turn, whether or not it carries the plan (attachments don't). */
   handedOver?: (sessionId: string, message: AgentJournalMessageItem) => void
+  /** Releases host-scoped background watchers and timers on runtime teardown. */
+  dispose?: () => void
+  /** A turn was observed running (including provider wake-ups that did not arrive via handover). */
+  turnRunning?: (sessionId: string) => void
   /** A turn in this conversation ended, whoever started it; `readItems` reads its journal. */
   turnEnded?: (
     sessionId: string,
@@ -59,11 +90,24 @@ export type StructuredAgentSessionTurnContext = {
     /** Writes a note into the conversation for its clients; the same id again revises it. */
     writeNote?: (clientMessageId: string, body: AgentJournalPlainStatusItem) => Promise<void>,
     /** How the turn ended, as its completion says. */
-    ended?: TurnEndedVerdict
+    ended?: TurnEndedVerdict,
+    /** Persists self-edited home file keys into an already-receipted session record. */
+    recordBotContextKeys?: (keys: AgentSessionBotContextKeys) => void
+  ) => void
+  /** A turn's reply is final: told once when the turn ends, before work it started finishes.
+   *  `turnEnded` waits for that work and never hears an end a later turn superseded meanwhile.
+   *  `readItems` reads its journal as `turnEnded`'s does. `placed`, when a sent message still waited
+   *  then, resolves once that message can no longer join the turn: which message it answers is
+   *  unknown until then. */
+  turnReplied?: (
+    sessionId: string,
+    turnId: string,
+    readItems: (since: number | null) => Promise<TurnEndedRows>,
+    placed?: Promise<void>
   ) => void
 }
 
-export type TurnEndedVerdict = Pick<AgentSessionTurnCompletion, 'outcome'>
+export type TurnEndedVerdict = Pick<AgentSessionTurnCompletion, 'outcome' | 'awaitingUser'>
 
 /** A turn end's rows, and the journal's head when they were read (absent: their newest row's). */
 export type TurnEndedRows = AgentJournalTurnOpenerRows & { head?: number }

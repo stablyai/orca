@@ -1,3 +1,4 @@
+import { currentSystemBootId } from '../../system/system-boot'
 import { isValidPaneKey } from './server-status-identity'
 import { AGENT_STATUS_HYDRATE_MAX_AGE_MS as HYDRATE_MAX_AGE_MS } from '../../../shared/agent-status/contracts/agent-status-freshness'
 import { LAST_STATUS_FILE_VERSION } from './server-constants'
@@ -12,6 +13,7 @@ import { AgentHookServerHydration } from './server-hydration'
 import { pruneAgentExits, serializeAgentExits } from './agent-exit-evidence'
 import { KeyedDeadlines } from '../../../shared/collections/keyed-deadlines'
 import { selectedStatusEntries } from './last-status-saved-rows'
+import { toSavedAgentPresence } from './windows-hook-agent-process'
 
 /** The saved last-status document for some or all panes; the save path decides which panes. */
 export abstract class AgentHookServerStatusFile extends AgentHookServerHydration {
@@ -67,6 +69,7 @@ export abstract class AgentHookServerStatusFile extends AgentHookServerHydration
         agentIdentity: _agentIdentity,
         // Hydration restamps restoredUnconfirmed.
         restoredUnconfirmed: _restoredUnconfirmed,
+        relaunched: _relaunched,
         // Observation sequences belong to this runtime.
         observation: _observation,
         // Replay provenance is runtime-only and must not survive another restart.
@@ -84,8 +87,17 @@ export abstract class AgentHookServerStatusFile extends AgentHookServerHydration
       const launchTokenHash = this.hydratedLaunchTokenHashByPaneKey.get(paneKey)
       const { claudeTaskWakeupPending: _pendingWakeup, ...persistedStatus } =
         persistedPayload.payload
+      const turnBootId = enrichedPayload.restoredUnconfirmed
+        ? this.restoredTurnBoot(enrichedPayload)
+        : enrichedPayload.payload.state !== 'done' &&
+            enrichedPayload.providerSession &&
+            !enrichedPayload.isReplay
+          ? currentSystemBootId()
+          : null
       entries[paneKey] = {
+        ...(turnBootId ? { turnBootId } : {}),
         ...persistedPayload,
+        agentPresence: toSavedAgentPresence(persistedPayload.agentPresence),
         payload: persistedStatus,
         ...(launchTokenHash ? { launchTokenHash } : {}),
         ...(enrichedPayload.executionHost === 'shared' ? { executionHost: 'shared' as const } : {})

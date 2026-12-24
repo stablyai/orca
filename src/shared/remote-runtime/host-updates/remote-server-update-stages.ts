@@ -1,7 +1,8 @@
 import {
   hasReachedAppVersion,
   isPerfPrereleaseAppVersion,
-  isPrereleaseAppVersion
+  isPrereleaseAppVersion,
+  isValidAppVersion
 } from '../../app-lifecycle/identity/app-version'
 import type {
   RemoteServerUpdateInstallResult,
@@ -20,7 +21,10 @@ import {
   waitForReplacementRuntime,
   type RemoteServerRuntimeIdentity
 } from './remote-server-restart-wait'
-import { pollRemoteServerUpdater } from './remote-server-updater-polling'
+import {
+  pollRemoteServerUpdater,
+  RemoteServerUpdaterStatusError
+} from './remote-server-updater-polling'
 
 /** What the stages need: an id-and-version status read is enough to see the replacement process. */
 export type RemoteServerUpdateStageTransport = Omit<
@@ -34,6 +38,24 @@ export type RemoteServerUpdateStageTransport = Omit<
   ) => Promise<
     RemoteServerRuntimeIdentity & Partial<Pick<RuntimeStatus, 'liveTabCount' | 'liveLeafCount'>>
   >
+}
+
+const normalizeRuntimeId = (runtimeId: string | null | undefined): string | null => {
+  const trimmed = runtimeId?.trim()
+  return trimmed ? trimmed : null
+}
+
+export const assertMatchingRemoteRuntimeId = (
+  expectedRuntimeId: string | null,
+  actualRuntimeId: string | null | undefined
+): void => {
+  if (!expectedRuntimeId) {
+    return
+  }
+  const actual = normalizeRuntimeId(actualRuntimeId)
+  if (actual && actual !== expectedRuntimeId) {
+    throw new Error('remote_update_runtime_changed')
+  }
 }
 
 const failedEntry = (
@@ -56,9 +78,14 @@ export async function downloadRemoteServerUpdate(
   entry: RemoteServerUpdateEntry,
   transport: RemoteServerUpdateStageTransport,
   onProgress: (entry: RemoteServerUpdateEntry) => void,
-  options: RemoteServerUpdateRunOptions & { from?: RemoteServerUpdaterSnapshot } = {}
+  options: RemoteServerUpdateRunOptions & {
+    from?: RemoteServerUpdaterSnapshot
+    /** Fresh status snapshot already read by the caller for runtime fencing without resuming. */
+    checkedStatus?: RemoteServerUpdaterSnapshot
+  } = {}
 ): Promise<RemoteServerUpdateEntry> {
   const timing = options.timing ?? DEFAULT_REMOTE_SERVER_UPDATE_TIMING
+  const expectedRuntimeId = normalizeRuntimeId(entry.runtimeId)
   let next: RemoteServerUpdateEntry = {
     ...entry,
     phase: 'checking-update',
@@ -67,32 +94,63 @@ export async function downloadRemoteServerUpdate(
   }
   try {
     let from = options.from
+    if (expectedRuntimeId && !transport.fencesRuntimeId) {
+      // Fence stale Update/Retry against a host that restarted since this row was checked.
+      const current =
+        from ?? options.checkedStatus ?? (await transport.getUpdaterStatus(entry.environmentId))
+      assertMatchingRemoteRuntimeId(expectedRuntimeId, current.runtimeId)
+    }
+    let pinnedVersion: string | null = null
     const resumable =
       from?.status.state === 'available' ||
       from?.status.state === 'downloading' ||
       from?.status.state === 'downloaded'
     if (!from || !resumable) {
       onProgress(next)
+      const targetTag =
+        from?.pinnedVersionSupported &&
+        entry.targetVersion !== null &&
+        isValidAppVersion(entry.targetVersion)
+          ? `v${entry.targetVersion.replace(/^v/i, '')}`
+          : undefined
       const inferredCheckOptions = {
         includePrerelease:
           entry.targetVersion !== null && isPrereleaseAppVersion(entry.targetVersion),
         includePerfPrerelease:
-          entry.targetVersion !== null && isPerfPrereleaseAppVersion(entry.targetVersion)
+          entry.targetVersion !== null && isPerfPrereleaseAppVersion(entry.targetVersion),
+        ...(targetTag ? { targetTag } : {})
       }
-      await transport.check(entry.environmentId, options.checkOptions ?? inferredCheckOptions)
-      from = await pollRemoteServerUpdater(
+      const first = await transport.check(
         entry.environmentId,
-        transport,
-        timing,
-        (snapshot) =>
-          snapshot.status.state === 'available' || snapshot.status.state === 'not-available',
-        () => undefined
+        options.checkOptions ?? inferredCheckOptions
       )
+      assertMatchingRemoteRuntimeId(expectedRuntimeId, first.runtimeId)
+      if (first.status.state === 'error') {
+        throw new RemoteServerUpdaterStatusError(first.status)
+      }
+      pinnedVersion =
+        first.pinnedVersion?.trim() ||
+        (first.status.state === 'available' ? first.status.version : null)
+      from =
+        first.status.state === 'checking'
+          ? await pollRemoteServerUpdater(
+              entry.environmentId,
+              transport,
+              timing,
+              (snapshot) => snapshot.status.state !== 'checking',
+              (snapshot) => assertMatchingRemoteRuntimeId(expectedRuntimeId, snapshot.runtimeId)
+            )
+          : first
+      assertMatchingRemoteRuntimeId(expectedRuntimeId, from.runtimeId)
       if (from.status.state === 'not-available') {
         const status = await transport.getRuntimeStatus(entry.environmentId, 10_000)
         const currentVersion = status.appVersion?.trim() ?? ''
         if (!hasReachedAppVersion(currentVersion, entry.targetVersion)) {
-          throw new Error('remote_update_requested_version_unavailable')
+          throw new Error(
+            from.status.delayedUpdate
+              ? 'remote_update_policy_blocked'
+              : 'remote_update_requested_version_unavailable'
+          )
         }
         next = {
           ...next,
@@ -103,8 +161,15 @@ export async function downloadRemoteServerUpdate(
         onProgress(next)
         return next
       }
-      if (from.status.state !== 'available') {
+      if (
+        from.status.state !== 'available' &&
+        from.status.state !== 'downloading' &&
+        from.status.state !== 'downloaded'
+      ) {
         throw new Error('remote_update_status_unavailable')
+      }
+      if (pinnedVersion && from.status.version !== pinnedVersion) {
+        throw new Error('remote_update_version_mismatch')
       }
     }
     const offered = from.status
@@ -114,15 +179,20 @@ export async function downloadRemoteServerUpdate(
     if (offered.state !== 'available' && offered.state !== 'downloading') {
       throw new Error('remote_update_status_unavailable')
     }
+    const expectedVersion = pinnedVersion ?? offered.version
+    if (offered.version !== expectedVersion) {
+      throw new Error('remote_update_version_mismatch')
+    }
     next = {
       ...next,
       phase: 'downloading',
-      targetVersion: offered.version,
+      targetVersion: expectedVersion,
       progress: offered.state === 'downloading' ? offered.percent : 0
     }
     onProgress(next)
     if (offered.state === 'available') {
-      await transport.download(entry.environmentId)
+      const started = await transport.download(entry.environmentId)
+      assertMatchingRemoteRuntimeId(expectedRuntimeId, started?.runtimeId)
     }
     const downloaded = await pollRemoteServerUpdater(
       entry.environmentId,
@@ -130,6 +200,7 @@ export async function downloadRemoteServerUpdate(
       timing,
       (snapshot) => snapshot.status.state === 'downloaded',
       (snapshot) => {
+        assertMatchingRemoteRuntimeId(expectedRuntimeId, snapshot.runtimeId)
         // A stalled download is polled every tick; only a new percent is news.
         if (snapshot.status.state === 'downloading' && snapshot.status.percent !== next.progress) {
           next = { ...next, progress: snapshot.status.percent }
@@ -140,10 +211,13 @@ export async function downloadRemoteServerUpdate(
     if (downloaded.status.state !== 'downloaded') {
       throw new Error('remote_update_download_incomplete')
     }
+    if (downloaded.status.version !== expectedVersion) {
+      throw new Error('remote_update_version_mismatch')
+    }
     return {
       ...next,
       phase: 'downloaded',
-      targetVersion: downloaded.status.version,
+      targetVersion: expectedVersion,
       progress: null
     }
   } catch (error) {
@@ -164,9 +238,20 @@ export async function installRemoteServerUpdate(
   options: { timing?: RemoteServerUpdateTiming; install?: RemoteServerUpdateInstallResult } = {}
 ): Promise<RemoteServerUpdateEntry> {
   const timing = options.timing ?? DEFAULT_REMOTE_SERVER_UPDATE_TIMING
+  const expectedRuntimeId = normalizeRuntimeId(entry.runtimeId)
   let next: RemoteServerUpdateEntry = { ...entry, error: null }
   try {
-    const install = options.install ?? (await transport.install(entry.environmentId))
+    if (!options.install && expectedRuntimeId && !transport.fencesRuntimeId) {
+      const current = await transport.getUpdaterStatus(entry.environmentId)
+      assertMatchingRemoteRuntimeId(expectedRuntimeId, current.runtimeId)
+    }
+    const expectedVersion = entry.targetVersion?.trim() || undefined
+    const install =
+      options.install ??
+      (await transport.install(
+        entry.environmentId,
+        expectedVersion ? { expectedVersion } : undefined
+      ))
     next = {
       ...next,
       phase: 'restarting',

@@ -1,28 +1,65 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import type { SshTarget } from '../../../../../../shared/remote-runtime/ssh/ssh-types'
 import { useAppStore } from '@/store/index'
 import { useMountedRef } from '@/hooks/useMountedRef'
+import { useStatusAnnouncement } from '@/hooks/use-status-announcement'
 import { useTranslate } from '@/i18n/use-translate'
 import { isConnectingSshStatus } from '../../../../ssh/ssh-connection-recoverability'
 import { formatSshUserFacingError } from './ssh-user-facing-error'
+import { appStoreActions } from '@/store/actions'
 
 type TestOutcome = { ok: true } | { ok: false; message: string }
 
 // Cap concurrent SSH sessions so Select All cannot dial the entire config at once.
 const BULK_TEST_CONCURRENCY = 4
+const TEST_SUCCESS_MS = 3500
 
 export function useSshTargetTests(): {
   testingIds: ReadonlySet<string>
+  /** Hosts whose own test just passed; kept here because filtering or scrolling unmounts a row. */
+  passedIds: ReadonlySet<string>
+  /** Must stay mounted while rows come and go, so a pass is always announced. */
+  passedStatusRegion: React.JSX.Element
   testOne: (targetId: string) => Promise<void>
   testMany: (targets: readonly SshTarget[]) => Promise<void>
   bulkTesting: boolean
 } {
   const t = useTranslate()
   const mountedRef = useMountedRef()
-  const recordFeatureInteraction = useAppStore((s) => s.recordFeatureInteraction)
+  const recordFeatureInteraction = appStoreActions.recordFeatureInteraction
   const [testingIds, setTestingIds] = useState<ReadonlySet<string>>(new Set())
   const [bulkTesting, setBulkTesting] = useState(false)
+  const [passedIds, setPassedIds] = useState<ReadonlySet<string>>(new Set())
+  const passedTimersRef = useRef(new Map<string, number>())
+  const {
+    announce,
+    clear: clearAnnouncement,
+    statusRegion: passedStatusRegion
+  } = useStatusAnnouncement(TEST_SUCCESS_MS)
+
+  useEffect(() => {
+    const timers = passedTimersRef.current
+    return () => timers.forEach((timer) => window.clearTimeout(timer))
+  }, [])
+
+  const clearPassed = (targetId: string): void => {
+    window.clearTimeout(passedTimersRef.current.get(targetId))
+    passedTimersRef.current.delete(targetId)
+    setPassedIds((prev) =>
+      prev.has(targetId) ? new Set([...prev].filter((id) => id !== targetId)) : prev
+    )
+  }
+
+  const showPassed = (targetId: string): void => {
+    clearPassed(targetId)
+    setPassedIds((prev) => new Set(prev).add(targetId))
+    passedTimersRef.current.set(
+      targetId,
+      window.setTimeout(() => clearPassed(targetId), TEST_SUCCESS_MS)
+    )
+    announce(t('auto.components.settings.SshPane.81d08bcddf', 'Connection successful'))
+  }
 
   const setTesting = (ids: readonly string[], testing: boolean): void => {
     if (!mountedRef.current) {
@@ -43,6 +80,7 @@ export function useSshTargetTests(): {
 
   const runTest = async (targetId: string): Promise<TestOutcome> => {
     setTesting([targetId], true)
+    clearPassed(targetId)
     try {
       const result = await window.api.ssh.testConnection({ targetId })
       recordFeatureInteraction('ssh')
@@ -68,12 +106,13 @@ export function useSshTargetTests(): {
   }
 
   const testOne = async (targetId: string): Promise<void> => {
+    clearAnnouncement()
     const outcome = await runTest(targetId)
     if (!mountedRef.current) {
       return
     }
     if (outcome.ok) {
-      toast.success(t('auto.components.settings.SshPane.81d08bcddf', 'Connection successful'))
+      showPassed(targetId)
     } else {
       toast.error(outcome.message)
     }
@@ -145,5 +184,5 @@ export function useSshTargetTests(): {
     }
   }
 
-  return { testingIds, testOne, testMany, bulkTesting }
+  return { testingIds, passedIds, passedStatusRegion, testOne, testMany, bulkTesting }
 }

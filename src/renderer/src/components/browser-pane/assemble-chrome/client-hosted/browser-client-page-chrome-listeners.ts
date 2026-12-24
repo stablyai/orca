@@ -1,13 +1,20 @@
 import {
   browserNavigationLeavesFaviconOrigin,
-  pickDisplayableFaviconUrl,
-  remoteTabFaviconUrl
+  clientTabFavicon
 } from '../../../../../../shared/browser/browser-favicon-url'
+import { browserGuestFaviconReaderFor } from './browser-client-page-favicon-guest-read'
+import {
+  applyBrowserExtensionPageFavicon,
+  isChromeExtensionPageUrl
+} from '../../host-guest/metadata/browser-extension-page-favicon'
 import { cachedBrowserGuestMetadata } from '../../host-guest/metadata/browser-guest-metadata-cache'
 import type { BrowserTabPageState } from '../../describe-page/browser-page-types'
 
 // The retained guest outlives its pane, so remember which document each guest's icon came from.
-const faviconDocumentUrlByGuest = new WeakMap<Electron.WebviewTag, string>()
+const faviconSourceByGuest = new WeakMap<
+  Electron.WebviewTag,
+  { documentUrl: string; guestReadUrl?: string }
+>()
 
 /** The favicon, address-bar dismissal and viewport preset a local page binds, for a desktop-hosted guest. */
 export function bindBrowserClientPageChromeListeners(
@@ -29,25 +36,88 @@ export function bindBrowserClientPageChromeListeners(
   }
 ): () => void {
   const guestUrl = (): string | null => cachedBrowserGuestMetadata(webview)?.url ?? null
+  let faviconRequestId = 0
   const clearFavicon = (): void => {
-    faviconDocumentUrlByGuest.delete(webview)
+    faviconRequestId += 1
+    faviconSourceByGuest.delete(webview)
     updatePageState(browserPageId, { faviconUrl: null })
     publishFavicon(null)
   }
+  // The shown icon stays until the read settles; clearing it first would flicker here and on other clients.
+  const showGuestReadFavicon = (documentUrl: string, guestReadUrl: string): void => {
+    const requestId = ++faviconRequestId
+    faviconSourceByGuest.set(webview, { documentUrl, guestReadUrl })
+    void browserGuestFaviconReaderFor(webview)
+      .read(guestReadUrl)
+      .then((icon) => {
+        // A navigation or newer icon event since the read started owns the tab now.
+        if (
+          requestId === faviconRequestId &&
+          !browserNavigationLeavesFaviconOrigin(documentUrl, guestUrl())
+        ) {
+          updatePageState(browserPageId, { faviconUrl: icon })
+          publishFavicon(icon)
+        }
+      })
+  }
   // Icon events fired while no pane listened are lost; drop an icon a background navigation left behind.
-  const iconDocumentUrl = faviconDocumentUrlByGuest.get(webview)
-  if (iconDocumentUrl && browserNavigationLeavesFaviconOrigin(iconDocumentUrl, guestUrl())) {
+  const iconSource = faviconSourceByGuest.get(webview)
+  if (iconSource && browserNavigationLeavesFaviconOrigin(iconSource.documentUrl, guestUrl())) {
     clearFavicon()
+  } else if (iconSource?.guestReadUrl) {
+    // The last pane may have closed before this read settled.
+    showGuestReadFavicon(iconSource.documentUrl, iconSource.guestReadUrl)
+  }
+  const showExtensionPageFavicon = (): void => {
+    const requestId = ++faviconRequestId
+    applyBrowserExtensionPageFavicon(
+      browserPageId,
+      () => requestId === faviconRequestId && isChromeExtensionPageUrl(guestUrl()),
+      (icon) => {
+        const documentUrl = guestUrl()
+        if (documentUrl) {
+          faviconSourceByGuest.set(webview, { documentUrl })
+        }
+        updatePageState(browserPageId, { faviconUrl: icon })
+        publishFavicon(null)
+      }
+    )
   }
   const onFavicon = (event: { favicons?: string[] }): void => {
-    // The page's loopback is the remote machine's, but the tab strip loads the icon from this one.
-    const faviconUrl = remoteTabFaviconUrl(pickDisplayableFaviconUrl(event.favicons))
     const documentUrl = guestUrl()
-    if (documentUrl) {
-      faviconDocumentUrlByGuest.set(webview, documentUrl)
+    // The page's loopback is the remote machine's, but the tab strip loads the icon from this one.
+    const favicon = clientTabFavicon(event.favicons, documentUrl)
+    const isExtensionDocument = isChromeExtensionPageUrl(documentUrl)
+    if (!favicon && isExtensionDocument) {
+      showExtensionPageFavicon()
+      return
     }
+    if (documentUrl && favicon && 'guestReadUrl' in favicon) {
+      showGuestReadFavicon(documentUrl, favicon.guestReadUrl)
+      return
+    }
+    faviconRequestId += 1
+    if (documentUrl) {
+      faviconSourceByGuest.set(webview, { documentUrl })
+    }
+    const faviconUrl = favicon && 'url' in favicon ? favicon.url : null
     updatePageState(browserPageId, { faviconUrl })
-    publishFavicon(faviconUrl)
+    publishFavicon(isExtensionDocument ? null : faviconUrl)
+  }
+  const onDidNavigate = (event: { url?: string }): void => {
+    if (isChromeExtensionPageUrl(event.url)) {
+      showExtensionPageFavicon()
+    }
+  }
+  // Electron never repeats an unchanged icon list, so only a finished load tells that the icon may have changed.
+  const onDidFinishLoad = (): void => {
+    const source = faviconSourceByGuest.get(webview)
+    if (
+      source?.guestReadUrl &&
+      !browserNavigationLeavesFaviconOrigin(source.documentUrl, guestUrl())
+    ) {
+      showGuestReadFavicon(source.documentUrl, source.guestReadUrl)
+    }
   }
   // Chromium sends no icon update for an icon-less page, so a cross-origin leave clears the old one.
   const onLeaveDocument = (
@@ -66,13 +136,21 @@ export function bindBrowserClientPageChromeListeners(
   const onFocus = (): void => dismissAddressBarSuggestions()
   const onDomReady = (): void => applyViewportPreset('load')
   applyViewportPreset('attach')
+  if (isChromeExtensionPageUrl(guestUrl())) {
+    showExtensionPageFavicon()
+  }
   webview.addEventListener('dom-ready', onDomReady)
+  webview.addEventListener('did-navigate', onDidNavigate)
+  webview.addEventListener('did-finish-load', onDidFinishLoad)
   webview.addEventListener('page-favicon-updated', onFavicon)
   webview.addEventListener('did-start-navigation', onLeaveDocument)
   webview.addEventListener('did-redirect-navigation', onLeaveDocument)
   webview.addEventListener('focus', onFocus)
   return () => {
+    faviconRequestId += 1
     webview.removeEventListener('dom-ready', onDomReady)
+    webview.removeEventListener('did-navigate', onDidNavigate)
+    webview.removeEventListener('did-finish-load', onDidFinishLoad)
     webview.removeEventListener('page-favicon-updated', onFavicon)
     webview.removeEventListener('did-start-navigation', onLeaveDocument)
     webview.removeEventListener('did-redirect-navigation', onLeaveDocument)

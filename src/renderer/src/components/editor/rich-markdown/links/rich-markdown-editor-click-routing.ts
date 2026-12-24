@@ -5,12 +5,14 @@ import {
   showLocalPathOpenBlockedToast
 } from '@/lib/files/os-open/local-path-open-guard'
 import { getLinkSourceLocalOpenOwner } from '@/lib/links/ownership/link-source-local-open-owner'
-import { openMarkdownExternalUrl } from '../../markdown/link-routing/markdown-external-url-open'
+import { openMarkdownExternalUrl } from '@/lib/editor/markdown/markdown-external-url-open'
 import {
   absolutePathToFileUri as toFileUrlForOsEscape,
   resolveMarkdownLinkTarget
-} from '../../markdown/link-routing/markdown-internal-links'
+} from '@/lib/editor/markdown/markdown-internal-links'
 import { openMarkdownFileLinkWithSystemDefault } from '../../markdown/link-routing/markdown-file-link-system-open'
+import { openRemoteMarkdownFileWithSystemDefault } from '../../markdown/link-routing/markdown-remote-file-system-open'
+import { beginLinkOpenRequest } from '@/lib/links/link-open-request'
 import { scrollToAnchorInEditor } from '../../markdown/navigation/markdown-anchor-scroll'
 import { getRichMarkdownCommentAtPos } from '../review/rich-markdown-review-annotations'
 import { toRuntimeExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
@@ -127,8 +129,7 @@ export function handleRichMarkdownEditorClick({
       openMarkdownExternalUrl(classified.url, {
         state: useAppStore.getState(),
         worktreeId,
-        sourceOwner,
-        destination: 'orca'
+        sourceOwner
       })
       return true
     }
@@ -227,11 +228,33 @@ function openShiftModifiedMarkdownLink({
       state: useAppStore.getState(),
       worktreeId,
       sourceOwner,
-      destination: 'system'
+      modifierHeld: true
     })
     return
   }
   if (classified.kind === 'anchor') {
+    return
+  }
+  // Scripts main declines to launch open in a tab, like a plain click.
+  const openInEditor = (): void =>
+    void activateMarkdownLink(href, {
+      sourceFilePath: filePath,
+      worktreeId,
+      worktreeRoot,
+      runtimeEnvironmentId,
+      sourceOwner
+    })
+  if (sourceOwner.kind === 'runtime' || sourceOwner.kind === 'ssh') {
+    const isCurrent = beginLinkOpenRequest()
+    void openRemoteMarkdownFileWithSystemDefault({
+      sourceOwner,
+      sourceWorktreeId: worktreeId,
+      worktreeRoot,
+      absolutePath: classified.absolutePath,
+      openInEditor,
+      getState: useAppStore.getState,
+      isCurrent
+    })
     return
   }
   if (
@@ -245,15 +268,6 @@ function openShiftModifiedMarkdownLink({
     showLocalPathOpenBlockedToast()
     return
   }
-  // Scripts main declines to launch open in a tab, like a plain click.
-  const openInEditor = (): void =>
-    void activateMarkdownLink(href, {
-      sourceFilePath: filePath,
-      worktreeId,
-      worktreeRoot,
-      runtimeEnvironmentId,
-      sourceOwner
-    })
   if (classified.kind === 'markdown') {
     // A click is a user act: it may start the link's stopped WSL distro.
     void window.api.shell

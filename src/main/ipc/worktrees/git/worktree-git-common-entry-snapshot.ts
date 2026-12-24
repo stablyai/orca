@@ -1,9 +1,10 @@
 import { stat } from 'node:fs/promises'
-import { dirname, join, sep } from 'node:path'
+import { dirname, join } from 'node:path'
 import {
   BACKGROUND_WORKTREE_FS_PRIORITY,
   withBackgroundWorktreeFsSlot
 } from '../../../lib/worktree-background-fs-semaphore'
+import { joinLeafPath } from '../creation/packed-refs-parser'
 
 const HEAD_FILE = 'HEAD'
 const GITDIR_FILE = 'gitdir'
@@ -12,18 +13,6 @@ const CONFIG_WORKTREE_FILE = 'config.worktree'
 const INDEX_FILE = 'index'
 const HEAD_LOG_FILE = join('logs', 'HEAD')
 
-function joinLeaf(dir: string, leaf: string): string {
-  const len = dir.length
-  if (len === 0) {
-    return leaf
-  }
-  const last = dir.charCodeAt(len - 1)
-  if (last === 0x2f || (sep === '\\' && last === 0x5c)) {
-    return `${dir}${leaf}`
-  }
-  return `${dir}${sep}${leaf}`
-}
-
 function statSignature(value: { mtimeMs: number; ctimeMs: number; ino: number }): string {
   return `${value.mtimeMs}:${value.ctimeMs}:${value.ino}`
 }
@@ -31,8 +20,10 @@ function statSignature(value: { mtimeMs: number; ctimeMs: number; ino: number })
 export async function gitCommonDirectorySignature(
   path: string,
   previousSignature = 'missing',
-  onMissing?: () => void
+  onMissing?: () => void,
+  signal?: AbortSignal
 ): Promise<string> {
+  signal?.throwIfAborted()
   try {
     const value = await stat(path)
     return `${statSignature(value)}:${value.size}`
@@ -50,7 +41,11 @@ export async function gitCommonDirectorySignature(
   }
 }
 
-export async function gitCommonFileSignature(path: string): Promise<string | null> {
+export async function gitCommonFileSignature(
+  path: string,
+  signal?: AbortSignal
+): Promise<string | null> {
+  signal?.throwIfAborted()
   try {
     const value = await stat(path)
     return value.isFile() ? `${statSignature(value)}:${value.size}` : null
@@ -70,17 +65,21 @@ export type GitCommonEntrySnapshot = {
 // and return the freshly read signatures so a rescan does not stat the same leaves twice.
 async function probeInPlaceLeaves(
   entryPath: string,
-  previous: GitCommonEntrySnapshot
+  previous: GitCommonEntrySnapshot,
+  signal?: AbortSignal
 ): Promise<{
   changed: boolean
   gitdirSignature: string | null
   headLogSignature?: string | null
 }> {
-  const gitdirSignature = await gitCommonFileSignature(joinLeaf(entryPath, GITDIR_FILE))
+  const gitdirSignature = await gitCommonFileSignature(joinLeafPath(entryPath, GITDIR_FILE), signal)
   if (gitdirSignature !== (previous.structuralSignatures.get(GITDIR_FILE) ?? null)) {
     return { changed: true, gitdirSignature }
   }
-  const headLogSignature = await gitCommonFileSignature(joinLeaf(entryPath, HEAD_LOG_FILE))
+  const headLogSignature = await gitCommonFileSignature(
+    joinLeafPath(entryPath, HEAD_LOG_FILE),
+    signal
+  )
   return {
     changed: headLogSignature !== previous.headLogSignature,
     gitdirSignature,
@@ -118,7 +117,8 @@ export function snapshotGitCommonEntry(
   previous: GitCommonEntrySnapshot | undefined,
   forceFullScan: boolean,
   statInPlaceLeaves = false,
-  onDirGateMiss?: () => void
+  onDirGateMiss?: () => void,
+  signal?: AbortSignal
 ): Promise<GitCommonEntrySnapshot> {
   return withBackgroundWorktreeFsSlot(
     () =>
@@ -127,12 +127,15 @@ export function snapshotGitCommonEntry(
         previous,
         forceFullScan,
         statInPlaceLeaves,
-        onDirGateMiss
+        onDirGateMiss,
+        signal
       ),
     // entryPath is `<commonDir>/worktrees/<entryName>`; scope to `<commonDir>` to match all other producers.
     {
       priority: BACKGROUND_WORKTREE_FS_PRIORITY.background,
-      scopeKey: dirname(dirname(entryPath))
+      scopeKey: dirname(dirname(entryPath)),
+      signal,
+      boundStallReleases: true
     }
   )
 }
@@ -142,11 +145,17 @@ async function snapshotGitCommonEntryInSlot(
   previous: GitCommonEntrySnapshot | undefined,
   forceFullScan: boolean,
   statInPlaceLeaves = false,
-  onDirGateMiss?: () => void
+  onDirGateMiss?: () => void,
+  signal?: AbortSignal
 ): Promise<GitCommonEntrySnapshot> {
   // Run stats sequentially inside the caller's semaphore slot so each slot consumes at most 1 libuv thread
   // and missing/changed entries avoid redundant leaf probes.
-  const nextDirSignature = await gitCommonDirectorySignature(entryPath)
+  const nextDirSignature = await gitCommonDirectorySignature(
+    entryPath,
+    undefined,
+    undefined,
+    signal
+  )
   if (nextDirSignature === 'missing') {
     return (
       previous ?? {
@@ -164,7 +173,7 @@ async function snapshotGitCommonEntryInSlot(
     if (!statInPlaceLeaves) {
       return previous
     }
-    const probe = await probeInPlaceLeaves(entryPath, previous)
+    const probe = await probeInPlaceLeaves(entryPath, previous, signal)
     if (!probe.changed) {
       return previous
     }
@@ -174,16 +183,17 @@ async function snapshotGitCommonEntryInSlot(
   const headLogSignature =
     probedHeadLog !== undefined
       ? probedHeadLog
-      : await gitCommonFileSignature(joinLeaf(entryPath, HEAD_LOG_FILE))
-  const indexSignature = await gitCommonFileSignature(joinLeaf(entryPath, INDEX_FILE))
-  const headSignature = await gitCommonFileSignature(joinLeaf(entryPath, HEAD_FILE))
+      : await gitCommonFileSignature(joinLeafPath(entryPath, HEAD_LOG_FILE), signal)
+  const indexSignature = await gitCommonFileSignature(joinLeafPath(entryPath, INDEX_FILE), signal)
+  const headSignature = await gitCommonFileSignature(joinLeafPath(entryPath, HEAD_FILE), signal)
   const gitdirSignature =
     probedGitdir !== undefined
       ? probedGitdir
-      : await gitCommonFileSignature(joinLeaf(entryPath, GITDIR_FILE))
-  const lockedSignature = await gitCommonFileSignature(joinLeaf(entryPath, LOCKED_FILE))
+      : await gitCommonFileSignature(joinLeafPath(entryPath, GITDIR_FILE), signal)
+  const lockedSignature = await gitCommonFileSignature(joinLeafPath(entryPath, LOCKED_FILE), signal)
   const configWorktreeSignature = await gitCommonFileSignature(
-    joinLeaf(entryPath, CONFIG_WORKTREE_FILE)
+    joinLeafPath(entryPath, CONFIG_WORKTREE_FILE),
+    signal
   )
   const structuralSignatures = new Map<string, string>()
   if (headSignature !== null) {
@@ -210,7 +220,8 @@ async function snapshotGitCommonEntryInSlot(
     previous &&
     previous.dirSignature === nextDirSignature &&
     gatedLeafRewritten(previous, next) &&
-    (await gitCommonDirectorySignature(entryPath)) === nextDirSignature
+    (await gitCommonDirectorySignature(entryPath, undefined, undefined, signal)) ===
+      nextDirSignature
   ) {
     onDirGateMiss()
   }

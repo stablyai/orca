@@ -21,8 +21,13 @@ import {
   getOrcadMigrationCatalogState,
   stageOrcadMigrationCatalogDurably
 } from './orcad-migration-catalog-import'
-import { OrcaRuntimeWithResolveExitWaiters } from '../../terminal/wait/terminal-wait-settlements'
+import { OrcaRuntimeWithTerminalTurnStops } from '../../terminal/stop/terminal-turn-stop-request'
+import { RuntimeClientScrollback } from '../../terminal/output/runtime-client-scrollback'
+import type { HostTerminalScrollbackReadRequest } from '../../terminal/output/host-terminal-scrollback-read'
+import type { SessionReadTerminalScrollbackResult } from '../../../../shared/rpc-contract/session-tabs/session-terminal-scrollback-params'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
+import type { WslMoveLiveTerminal } from '../../../persistence/moving-wsl-projects/quiescence/wsl-move-gate-facts'
+import { RuntimeWslMoveTerminalFacts } from '../../workspaces/metadata/runtime-wsl-move-terminal-facts'
 
 type MigrationStoreKey =
   | 'stageOrcadMigrationCatalog'
@@ -34,7 +39,46 @@ type MigrationStoreKey =
   | 'getOrcadMigrationCatalogState'
   | 'flushPendingOrThrowAsync'
 
-export abstract class OrcaRuntimeWithMigrationCatalog extends OrcaRuntimeWithResolveExitWaiters {
+export abstract class OrcaRuntimeWithMigrationCatalog extends OrcaRuntimeWithTerminalTurnStops {
+  private readonly clientScrollback = new RuntimeClientScrollback({
+    getStore: () => this.store,
+    resolveWorkspaceSelector: (selector) => this.resolveWorkspaceSelector(selector),
+    getWorkspaceSession: (worktreeId) => this.workspaceSessions.get(worktreeId)
+  })
+
+  private readonly wslMoveTerminals = new RuntimeWslMoveTerminalFacts({
+    getPty: (ptyId) => this.ptysById.get(ptyId),
+    paneKeyOf: (pty) => this.paneOfPty(pty).paneKey,
+    getResolvedWorktrees: () => this.getResolvedWorktreeMap(),
+    refreshPtyRecords: (worktrees, deadline) =>
+      this.refreshPtyWorktreeRecordsFromController(worktrees, null, deadline),
+    // Local only: a same-id SSH twin's terminals are another host's.
+    getLiveLocalPtyIds: (workspaceId) =>
+      this.getLivePtyIdsForWorktree(workspaceId, 'every', undefined, { resolvedConnectionId: null })
+  })
+
+  readTerminalScrollbackForClient(
+    request: HostTerminalScrollbackReadRequest
+  ): Promise<SessionReadTerminalScrollbackResult> {
+    return this.clientScrollback.read(request)
+  }
+
+  wslMovePaneKeyForPty(ptyId: string): string | null {
+    return this.wslMoveTerminals.paneKeyForPty(ptyId)
+  }
+
+  refreshWslMoveLiveTerminals(): Promise<boolean> {
+    return this.wslMoveTerminals.refresh()
+  }
+
+  refreshWslMoveLiveTerminalsAfterSleep(): Promise<boolean> {
+    return this.wslMoveTerminals.refreshAfterSleep()
+  }
+
+  listWslMoveLiveTerminals(workspaceIds: readonly string[]): WslMoveLiveTerminal[] {
+    return this.wslMoveTerminals.list(workspaceIds)
+  }
+
   async stageOrcadMigrationCatalog(
     manifest: OrcadMigrationManifest,
     options: { signal?: AbortSignal } = {}
@@ -148,8 +192,8 @@ export abstract class OrcaRuntimeWithMigrationCatalog extends OrcaRuntimeWithRes
   }
 
   override onPtyExit(
-    ...args: Parameters<OrcaRuntimeWithResolveExitWaiters['onPtyExit']>
-  ): ReturnType<OrcaRuntimeWithResolveExitWaiters['onPtyExit']> {
+    ...args: Parameters<OrcaRuntimeWithTerminalTurnStops['onPtyExit']>
+  ): ReturnType<OrcaRuntimeWithTerminalTurnStops['onPtyExit']> {
     const worktreeId = this.ptysById.get(args[0])?.worktreeId
     const result = super.onPtyExit(...args)
     if (worktreeId) {
@@ -166,7 +210,8 @@ export abstract class OrcaRuntimeWithMigrationCatalog extends OrcaRuntimeWithRes
 
   // Migrated history belongs here; same-id SSH twins never write it.
   private readonly migrationWorktreeHasLiveShells = (worktreeId: string): boolean =>
-    this.getLivePtyIdsForWorktree(worktreeId, undefined, { resolvedConnectionId: null }).size > 0
+    this.getLivePtyIdsForWorktree(worktreeId, 'every', undefined, { resolvedConnectionId: null })
+      .size > 0
 
   // Check the captured Store, not a potentially different virtual return.
   private requireMigrationStore(...methods: MigrationStoreKey[]): RuntimeStore {

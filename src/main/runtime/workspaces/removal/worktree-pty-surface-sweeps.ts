@@ -2,8 +2,10 @@
 
 import type { IPtyProvider } from '../../../providers/pty/provider-contract'
 import { listRegisteredPtys } from '../../../memory/pty-registry'
+import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/person-workspace-key'
 import { worktreePtyOwnership } from '../../../providers/pty/worktree-ownership'
 import { mapWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
+import { worktreePtyBelongsToHost } from './worktree-pty-host-fence'
 import { teardownRpcDeadline } from './worktree-teardown-deadline'
 
 // Bound provider/RPC fanout while allowing normal shutdown requests to coalesce into one process scan.
@@ -65,7 +67,13 @@ export async function sweepRegistryForWorktree(
   onPtyStopped?: (ptyId: string) => void
 ): Promise<number> {
   const rpcDeadline = teardownRpcDeadline(deadline)
-  const entries = listRegisteredPtys().filter((r) => r.worktreeId === worktreeId)
+  // A teammate's own terminals run in the Home too, and go with it.
+  const entries = listRegisteredPtys().filter(
+    (r) =>
+      r.worktreeId !== null &&
+      physicalWorkspaceOf(r.worktreeId) === worktreeId &&
+      worktreePtyBelongsToHost(r.ptyId, null, { resolvedConnectionId: null })
+  )
   const stopped = await mapWithConcurrency(
     entries,
     WORKTREE_TEARDOWN_CONCURRENCY,

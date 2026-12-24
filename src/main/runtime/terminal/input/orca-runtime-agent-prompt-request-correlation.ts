@@ -1,16 +1,21 @@
 import { OrcaRuntimeWithHookSilentSendGuard } from './terminal-hook-silent-send-guard'
+import type { TerminalAgent } from '../../../../shared/agent-status/identity/terminal-agent'
 import type { RuntimeTerminalPromptDelivery } from '../../../../shared/terminal/runtime/runtime-terminal-send-contract'
 import type {
   AgentPromptTurnStartEvidence,
   AgentPromptWaitTextCache
 } from './agent-prompt-submission-verification'
-import { verifyAgentPromptSubmission } from './agent-prompt-submission-verification'
+import {
+  isTerminalSendSettlementAgent,
+  verifyAgentPromptSubmission
+} from './agent-prompt-submission-verification'
 import { AgentPromptRequestCorrelation } from './agent-prompt-request-correlation'
 import {
   readAgentPromptAftermath,
   type AgentPromptAftermath,
   type AgentStatusReport
 } from './agent-prompt-aftermath'
+import { isCurrentFirstPartyReport } from './terminal-command-paint-record'
 import { mapExplicitAgentStateToRuntimeTerminalStatus } from '../../workspaces/process-listing/runtime-worktree-status-projection'
 
 export abstract class OrcaRuntimeWithAgentPromptRequestCorrelation extends OrcaRuntimeWithHookSilentSendGuard {
@@ -32,6 +37,51 @@ export abstract class OrcaRuntimeWithAgentPromptRequestCorrelation extends OrcaR
       ptyId,
       processIncarnation: incarnationId ?? `${this.runtimeId}:${ptyId}:${generation}`,
       generation
+    }
+  }
+
+  /** Register a spawn-baseline prompt receipt so carried argv launches reuse observeTerminalAgentPrompt. */
+  registerCarriedLaunchPromptDelivery(
+    handle: string,
+    agent: TerminalAgent | null,
+    requestId: string
+  ): RuntimeTerminalPromptDelivery | undefined {
+    try {
+      const binding = this.getTerminalPromptRequestBinding(handle)
+      const settlementAgent = isTerminalSendSettlementAgent(
+        agent,
+        this.hasCurrentAgentStatusReport(handle, binding.ptyId)
+      )
+        ? agent
+        : null
+      if (settlementAgent) {
+        this.registerAgentPromptRequest(binding.ptyId, binding.generation, requestId, 0, null)
+      }
+      return {
+        requestId,
+        stages: ['input_accepted'],
+        provider: settlementAgent ?? 'unsupported',
+        observation: settlementAgent ? 'supported' : 'unsupported',
+        processIncarnation: binding.processIncarnation,
+        generation: binding.generation,
+        baselineWorkingSequence: 0,
+        baselineExplicitWorkingStartedAt: null,
+        baselinePermissionSequence: 0
+      }
+    } catch {
+      return undefined
+    }
+  }
+
+  /** Release an unclaimed prompt-correlation registration (e.g. when a brief fetch settled the turn first). */
+  forgetTerminalAgentPromptRequest(handle: string, prompt: RuntimeTerminalPromptDelivery): void {
+    try {
+      const binding = this.getTerminalPromptRequestBinding(handle)
+      if (binding.processIncarnation === prompt.processIncarnation) {
+        this.forgetAgentPromptRequest(binding.ptyId, prompt.generation, prompt.requestId)
+      }
+    } catch {
+      // Terminal already closed; PTY cleanup clears its correlation entries.
     }
   }
 
@@ -123,6 +173,15 @@ export abstract class OrcaRuntimeWithAgentPromptRequestCorrelation extends OrcaR
       }
     }
     return hook ? { status: hook.status, at: hook.updatedAt } : null
+  }
+
+  /** A report an earlier program left in a reused pane says nothing about the agent there now. */
+  protected hasCurrentAgentStatusReport(handle: string, ptyId: string): boolean {
+    const pty = this.ptysById.get(ptyId)
+    return [
+      this.getFreshExplicitAgentStatusForHandle(handle, ptyId),
+      pty?.lastExplicitAgentStatus
+    ].some((report) => pty && report && isCurrentFirstPartyReport(pty, report))
   }
 
   protected registerAgentPromptRequest(

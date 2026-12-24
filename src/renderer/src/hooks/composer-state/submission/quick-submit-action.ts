@@ -1,3 +1,8 @@
+import {
+  getRepoWorkspaceCreationTargetHint,
+  type WorkspaceCreationTargetHint
+} from '@/lib/workspace/creation/project-host-workspace-target'
+import { canPinProjectHostSetup } from '@/lib/workspace/creation/project-host-workspace-target-legacy'
 import { useCallback } from 'react'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import type { WorktreeCreationRequest } from '@/lib/workspace/creation/pending-worktree-creation'
@@ -12,11 +17,13 @@ import {
 } from '@/lib/workspace/creation/workspace-create-error-format'
 import { toast } from 'sonner'
 import { scheduleComposerCreateHandoff } from '@/lib/workspace/creation/composer-create-handoff'
+import { getComposerMemberDraft } from '@/components/new-workspace/branch-selection/composer-member-base-branches-draft'
 
 import type { ComposerModel } from '../composer-model'
 
 type QuickSubmitActionInput = Pick<
   ComposerModel,
+  | 'baseBranch'
   | 'effectiveLinkedPR'
   | 'executeQuickCreation'
   | 'fallbackCreatureName'
@@ -26,6 +33,8 @@ type QuickSubmitActionInput = Pick<
   | 'linkedWorkItem'
   | 'name'
   | 'onCreated'
+  | 'parentBranchPrefill'
+  | 'parentWorktreeId'
   | 'parsedLinkedIssueNumber'
   | 'repoId'
   | 'requiresExplicitSetupChoice'
@@ -48,6 +57,7 @@ type QuickSubmitActionInput = Pick<
 
 export function useQuickSubmitAction(input: QuickSubmitActionInput) {
   const {
+    baseBranch,
     effectiveLinkedPR,
     executeQuickCreation,
     fallbackCreatureName,
@@ -57,6 +67,8 @@ export function useQuickSubmitAction(input: QuickSubmitActionInput) {
     linkedWorkItem,
     name,
     onCreated,
+    parentBranchPrefill,
+    parentWorktreeId,
     parsedLinkedIssueNumber,
     repoId,
     requiresExplicitSetupChoice,
@@ -148,6 +160,18 @@ export function useQuickSubmitAction(input: QuickSubmitActionInput) {
 
       setCreateError(null)
 
+      // Snapshot per-member base-branch overrides synchronously before scheduling the 1.5s handoff,
+      // which can close & unmount the composer while resolvePendingSmartGitHubSubmit() is still in flight.
+      const activeProjectId =
+        workspaceRunContext?.projectId ??
+        (selectedWorkspaceTarget.status === 'ready'
+          ? selectedWorkspaceTarget.target.projectId
+          : null) ??
+        useAppStore.getState().projectHostSetups.find((entry) => entry.repoId === repoId)
+          ?.projectId ??
+        null
+      const memberDraft = getComposerMemberDraft(activeProjectId)
+
       setCreating(true)
       const handoff = scheduleComposerCreateHandoff({
         stagingRequest: {
@@ -167,14 +191,45 @@ export function useQuickSubmitAction(input: QuickSubmitActionInput) {
         // Why: closing (even under "Create more") keeps a later dismiss from cancelling this submit.
         onHandOff: () => onCreated?.(),
         isCancelled: isSubmissionCancelled,
-        reopenComposer: () =>
+        reopenComposer: () => {
+          const liveSetups = useAppStore.getState().projectHostSetups
+          let reopenTarget: WorkspaceCreationTargetHint | undefined
+          if (workspaceRunContext) {
+            if (
+              canPinProjectHostSetup(
+                liveSetups,
+                workspaceRunContext.projectHostSetupId,
+                workspaceRunContext.hostId
+              )
+            ) {
+              reopenTarget = {
+                projectId: workspaceRunContext.projectId,
+                hostId: workspaceRunContext.hostId,
+                projectHostSetupId: workspaceRunContext.projectHostSetupId
+              }
+            }
+          } else {
+            const hint = getRepoWorkspaceCreationTargetHint(selectedRepo, liveSetups)
+            if (liveSetups.length === 0 || hint.projectHostSetupId) {
+              reopenTarget = hint
+            }
+          }
           useAppStore.getState().openModal('new-workspace-composer', {
             prefilledName: name,
             initialRepoId: repoId,
+            ...(reopenTarget ? { initialWorkspaceTarget: reopenTarget } : {}),
+            ...(parentBranchPrefill
+              ? {
+                  initialBaseBranch: baseBranch,
+                  initialBaseBranchStartPoint: 'parent-branch',
+                  initialParentWorktreeId: parentWorktreeId ?? undefined
+                }
+              : {}),
             linkedWorkItem,
             taskSourceContext,
             telemetrySource
           })
+        }
       })
       try {
         const smartGitHubSettlement = await settleComposerSubmit(
@@ -191,7 +246,8 @@ export function useQuickSubmitAction(input: QuickSubmitActionInput) {
           workspaceRunContext,
           repoId,
           options,
-          handoff
+          handoff,
+          memberDraft
         )
       } catch (error) {
         if (isSubmissionCancelled()) {
@@ -209,6 +265,7 @@ export function useQuickSubmitAction(input: QuickSubmitActionInput) {
       }
     },
     [
+      baseBranch,
       effectiveLinkedPR,
       executeQuickCreation,
       fallbackCreatureName,
@@ -218,6 +275,8 @@ export function useQuickSubmitAction(input: QuickSubmitActionInput) {
       linkedWorkItem,
       name,
       onCreated,
+      parentBranchPrefill,
+      parentWorktreeId,
       parsedLinkedIssueNumber,
       repoId,
       requiresExplicitSetupChoice,

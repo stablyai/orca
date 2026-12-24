@@ -2,6 +2,9 @@
 // shell command not known to only read. Unknown tools and commands count as acting, so a person
 // is told to check rather than left to assume nothing happened.
 import { isCommandToolName } from '../../native-chat/tools/native-chat-tool-activity'
+import { isOrcaCliPath, ORCA_CLI_SHELL_LAUNCHER } from '../../cli/orca-cli-display-command'
+import { isGeneratedImageOperation } from '../../native-chat/transcript/images/native-chat-generated-image'
+import type { AgentJournalItemBody } from '../journal/agent-session-journal-types'
 
 /** Tools that only read or look things up, by lowercased name across providers. */
 const READ_TOOLS: ReadonlySet<string> = new Set([
@@ -109,15 +112,16 @@ const GIT_REFUSED = [
   '--receive-pack'
 ]
 
-function gitReads(given: readonly string[]): boolean {
+function gitReads(args: readonly string[]): boolean {
   // `git -C <dir>` and `--no-pager` come before the subcommand and change nothing it does.
-  let args = given
-  while (args[0] === '--no-pager' || (args[0] === '-C' && args[1] !== undefined)) {
-    args = args.slice(args[0] === '-C' ? 2 : 1)
+  let start = 0
+  while (args[start] === '--no-pager' || (args[start] === '-C' && args[start + 1] !== undefined)) {
+    start += args[start] === '-C' ? 2 : 1
   }
-  const [sub, ...rest] = args
+  const sub = args[start]
+  const rest = args.slice(start + 1)
   if (
-    args.some(
+    rest.some(
       (word) => word.startsWith('-c') || /^-[^-]*[oO]/.test(word) || namesOption(word, GIT_REFUSED)
     )
   ) {
@@ -175,6 +179,7 @@ const ORCA_READS: readonly (readonly string[])[] = [
   ['bot', 'connectors'],
   ['bot', 'list'],
   ['bot', 'chats'],
+  ['bot', 'asks'],
   ['bot', 'item', 'list'],
   ['bot', 'item', 'show'],
   ['bot', 'work', 'list'],
@@ -223,7 +228,7 @@ function unwrapShell(command: string): string {
 /** Whether every command in a shell line only reads. Anything this can't read plainly acts. */
 export function shellCommandOnlyReads(command: string): boolean {
   const line = unwrapShell(command)
-    .replaceAll('"${ORCA_CLI_COMMAND:-orca}"', 'orca')
+    .replaceAll(ORCA_CLI_SHELL_LAUNCHER, 'orca')
     .replace(/\s2>&1(?=\s|$)/g, ' ')
     .replace(/\s2?>\s*\/dev\/null(?=\s|$)/g, ' ')
   // Redirection, substitution, background jobs and here-docs can write or run anything.
@@ -236,16 +241,19 @@ export function shellCommandOnlyReads(command: string): boolean {
     if (parsed === null || parsed.words.length === 0) {
       return parsed !== null
     }
-    const [program, ...args] = parsed.words
-    const reads = program !== undefined && Object.hasOwn(READ_PROGRAMS, program)
+    const [word = '', ...args] = parsed.words
+    const program = isOrcaCliPath(word) ? 'orca' : word
+    const reads = Object.hasOwn(READ_PROGRAMS, program)
     // A glob can expand to a file named like a writing flag (`-delete`, `-i`), which the checks never see.
-    return reads && (!parsed.globbed || GLOB_SAFE.has(program!)) && READ_PROGRAMS[program!]!(args)
+    return reads && (!parsed.globbed || GLOB_SAFE.has(program)) && READ_PROGRAMS[program]!(args)
   })
 }
 
 // A word the shell passes through as written: plain characters, or one whole quoted string with
 // nothing the shell would expand inside. Any other text (inner quotes, `\\`, `$`, braces) is unread.
-const WORD = /(?<=^|\s)(?:'([^']*)'|"([^"$`\\]*)"|([A-Za-z0-9._/:=@,+%^*?-]+))(?=\s|$)/g
+// Not `\s`: the shell keeps a no-break space or CR inside the word.
+const WORD =
+  /(?<=^|[ \t\n])(?:'([^']*)'|"([^"$`\\]*)"|([\p{L}\p{M}\p{N}._/:=@,+%^*?-]+))(?=[ \t\n]|$)/gu
 
 /** A command's words as the program gets them, or null when the shell would change one. */
 function plainWords(part: string): { words: string[]; globbed: boolean } | null {
@@ -257,7 +265,7 @@ function plainWords(part: string): { words: string[]; globbed: boolean } | null 
     globbed ||= /[*?^]/.test(match[3] ?? '')
     consumed += match[0]
   }
-  const bare = (text: string) => text.replace(/\s/g, '')
+  const bare = (text: string) => text.replace(/[ \t\n]/g, '')
   return bare(consumed) === bare(part) ? { words, globbed } : null
 }
 
@@ -282,16 +290,15 @@ const GLOB_SAFE: ReadonlySet<string> = new Set([
   'printf'
 ])
 
-/** Whether a journal item is work that may have changed something: an edit recorded as a diff
- *  (Codex and Pi file changes), or a tool call not known to only read. */
-export function journalItemHasSideEffects(body: {
-  kind: string
-  name?: string
-  input?: unknown
-}): boolean {
+/** Whether a journal item records an edit, a saved generated image, or a call that may have acted. */
+export function journalItemHasSideEffects(body: AgentJournalItemBody): boolean {
   return (
     body.kind === 'diff' ||
-    (body.kind === 'tool-call' && toolCallHasSideEffects(body.name ?? '', body.input))
+    (body.kind === 'tool-call' && toolCallHasSideEffects(body.name, body.input)) ||
+    (body.kind === 'message' &&
+      body.role === 'assistant' &&
+      body.blocks.some(isGeneratedImageOperation) &&
+      body.blocks.some((block) => block.type === 'image-ref' && Boolean(block.path?.trim())))
   )
 }
 

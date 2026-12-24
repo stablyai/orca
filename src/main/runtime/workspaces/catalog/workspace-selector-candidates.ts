@@ -1,4 +1,5 @@
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import type { FolderHostGroupIndex } from '../../../../shared/folder-workspaces/folder-host-group-index'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
 import {
   resolveQualifiedFolderWorkspaceResult,
@@ -30,6 +31,8 @@ export type WorkspaceSelectorChoice = {
 
 export type FolderCatalog = QualifiedFolderHostState<FolderWorkspace> & {
   folderWorkspaces: readonly FolderWorkspace[]
+  groupIndex?: FolderHostGroupIndex
+  foldersById?: ReadonlyMap<string, readonly FolderWorkspace[]>
 }
 
 /** `matchFolders` (a request opt-in) lets path: and name: match folders beside repo-backed rows;
@@ -71,6 +74,18 @@ export function resolveKeyedFolderWorkspace(
     : null
 }
 
+/** Short-circuit non-folder selectors before copying store repos/folders/groups. */
+export function resolveKeyedFolderWorkspaceFromStore(
+  store: Parameters<typeof folderCatalogOf>[0],
+  selector: string,
+  requiredHostId?: ExecutionHostId,
+  catalog?: FolderCatalog
+): FolderWorkspace | null {
+  return folderIdOfSelector(selector) === undefined
+    ? null
+    : resolveKeyedFolderWorkspace(catalog ?? folderCatalogOf(store), selector, requiredHostId)
+}
+
 export function resolveKeyedFolderWorkspaceSelection(
   catalog: FolderCatalog,
   selector: string,
@@ -84,7 +99,13 @@ export function resolveKeyedFolderWorkspaceSelection(
   if (requiredHostId === undefined) {
     assertUniqueFolderWorkspaceId(catalog, folderId, selector)
   }
-  const result = resolveQualifiedFolderWorkspaceResult(catalog, folderId, requiredHostId)
+  const result = resolveQualifiedFolderWorkspaceResult(
+    catalog,
+    folderId,
+    requiredHostId,
+    catalog.groupIndex,
+    catalog.foldersById
+  )
   if (result.kind !== 'selected') {
     throw new Error(result.kind === 'missing' ? WORKSPACE_SELECTOR_NOT_FOUND : 'selector_ambiguous')
   }
@@ -112,7 +133,9 @@ export function deriveFolderWorkspaceHost(
 ): { hostId: ExecutionHostId; connectionId: string | null } | null {
   const result = resolveQualifiedFolderWorkspaceResult(
     { ...catalog, folderWorkspaces: [folder] },
-    folder.id
+    folder.id,
+    undefined,
+    catalog.groupIndex
   )
   return result.kind === 'selected'
     ? { hostId: result.value.hostId, connectionId: result.value.connectionId }
@@ -162,7 +185,9 @@ export function assertUniqueFolderWorkspaceId(
   selector: string,
   outcome = 'Nothing was changed.'
 ): void {
-  const rows = catalog.folderWorkspaces.filter((folder) => folder.id === folderId)
+  const rows = catalog.foldersById
+    ? (catalog.foldersById.get(folderId) ?? [])
+    : catalog.folderWorkspaces.filter((folder) => folder.id === folderId)
   if (rows.length < 2) {
     return
   }
@@ -212,6 +237,29 @@ function choiceOf(
         ? null
         : `id:${worktree.id}`
   }
+}
+
+/** Filters repo-backed worktree rows to one host when requested; returns the same array when unscoped. */
+export function filterWorktreesByHost(
+  worktrees: ResolvedWorktree[],
+  requiredHostId?: ExecutionHostId
+): ResolvedWorktree[] {
+  return requiredHostId === undefined
+    ? worktrees
+    : worktrees.filter((row) => row.hostId === requiredHostId)
+}
+
+/** One worktree match wins; zero or several throw the canonical selector errors. */
+export function selectSingleWorktreeCandidate(
+  candidates: readonly ResolvedWorktree[]
+): ResolvedWorktree {
+  if (candidates.length === 1) {
+    return candidates[0]
+  }
+  if (candidates.length > 1) {
+    throw new Error('selector_ambiguous')
+  }
+  throw new Error(WORKSPACE_SELECTOR_NOT_FOUND)
 }
 
 /** One match wins; several refuse with each choice's kind, host, path and selector. */

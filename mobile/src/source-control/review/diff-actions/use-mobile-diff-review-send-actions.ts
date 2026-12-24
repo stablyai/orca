@@ -1,24 +1,22 @@
-import { useCallback, useEffect, useRef, type Dispatch, type SetStateAction } from 'react'
+import { useCallback, type Dispatch, type SetStateAction } from 'react'
 import { translate } from '../../../i18n/mobile-i18n'
-import type {
-  DiffComment,
-  MobileDiffReviewState
-} from '../../../../../src/shared/file-review/diff-comment-types'
+import type { DiffComment } from '../../../../../src/shared/file-review/diff-comment-types'
 import type { ConnectionState } from '../../../transport/connection/connection-state'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import { useClipboardWriter } from '../../../platform/clipboard/clipboard'
-import { triggerSuccess } from '../../../platform/haptics/haptics'
+import { triggerError, triggerSelection } from '../../../platform/haptics/haptics'
 import { formatDiffComments } from '../../../../../src/shared/file-review/diff-comments-format'
+import { TERMINAL_AGENT_STATUS_NO_RETRY_RUNTIME_CAPABILITY } from '../../../../../src/shared/terminal/runtime-policy/terminal-runtime-capabilities'
+import { clearSentMobileDiffComments } from '../review-notes/mobile-diff-comment-edit'
 import {
-  clearSentMobileDiffComments,
-  markMobileDiffCommentsSent
-} from '../review-notes/mobile-diff-comment-edit'
-import {
+  reviewTerminalAwaitsAnswer,
   reviewTerminalListRead,
   reviewTerminalSendRun
 } from '../terminal-delivery/mobile-review-terminal-operations'
 import type { MobileReviewTerminalTab } from '../terminal-delivery/review-terminal-reply-schema'
 import { launchAgentWithPrompt } from '../agent-launch/pr-ai-triage-launch'
+import { useReviewNotesInFlight } from './use-review-notes-in-flight'
+import { useMarkReviewNotesSent } from './use-mark-review-notes-sent'
 import { diffReviewLaunchFeedback } from './diff-review-launch-feedback'
 import { useHostUpdateToast } from '../../../host-update-notice/HostUpdateNotice'
 import { interpretOrThrowRefusalMessage } from '../../../transport/rpc/rpc-refusal-message'
@@ -39,10 +37,7 @@ type SendActionsInput = {
     ReviewSheetIntents,
     'openSheet' | 'openSheetWhenIdle' | 'closeSheet' | 'updateSendSheet'
   >
-  saveCommentsAndReviewState: (
-    comments: DiffComment[],
-    reviewState: MobileDiffReviewState
-  ) => Promise<void>
+  saveReviewNotes: (comments: DiffComment[]) => Promise<void>
 }
 
 export function useMobileDiffReviewSendActions(input: SendActionsInput) {
@@ -58,7 +53,7 @@ export function useMobileDiffReviewSendActions(input: SendActionsInput) {
     screenState,
     setActionError,
     sheets,
-    saveCommentsAndReviewState
+    saveReviewNotes
   } = input
   const { openSheet, openSheetWhenIdle, closeSheet, updateSendSheet } = sheets
 
@@ -73,6 +68,7 @@ export function useMobileDiffReviewSendActions(input: SendActionsInput) {
       try {
         await clipboard.writeText(formatDiffComments(comments))
       } catch (err) {
+        triggerError()
         setActionError(
           err instanceof Error
             ? err.message
@@ -83,7 +79,6 @@ export function useMobileDiffReviewSendActions(input: SendActionsInput) {
         )
         return
       }
-      triggerSuccess()
       setActionError(
         translate('session.useDiffReviewSendActions.notesCopied', 'Review notes copied')
       )
@@ -96,88 +91,112 @@ export function useMobileDiffReviewSendActions(input: SendActionsInput) {
       return
     }
     const nextComments = clearSentMobileDiffComments(screenState.comments)
-    await saveCommentsAndReviewState(nextComments, screenState.reviewState)
-  }, [saveCommentsAndReviewState, screenState])
+    await saveReviewNotes(nextComments)
+  }, [saveReviewNotes, screenState])
 
-  // Read notes at settlement: long launches must preserve newer notes through whole-list saves and rollback.
-  const latestRef = useRef({ screenState, save: saveCommentsAndReviewState })
-  useEffect(() => {
-    latestRef.current = { screenState, save: saveCommentsAndReviewState }
-  }, [saveCommentsAndReviewState, screenState])
-  // One launch at a time: each tap is a new operation, so a second tap would start a second agent.
-  const agentLaunchInFlightRef = useRef(false)
-
-  const markNotesSent = useCallback(async (comments: readonly DiffComment[]) => {
-    const { screenState: current, save } = latestRef.current
-    if (current.kind !== 'ready') {
-      return
-    }
-    const next = markMobileDiffCommentsSent(
-      current.comments,
-      new Set(comments.map((comment) => comment.id)),
-      Date.now()
-    )
-    await save(next, current.reviewState)
-  }, [])
+  const markNotesSent = useMarkReviewNotesSent(screenState, saveReviewNotes)
+  const { claimNotes, releaseNotes } = useReviewNotesInFlight()
 
   // From the picker, a send closes it; a direct send has no picker and must not close one opened meanwhile.
   const sendPromptToTerminal = useCallback(
-    async (terminal: string, comments: readonly DiffComment[], fromPicker = true) => {
-      if (!client || connState !== 'connected') {
-        throw new Error(translate('common.waitingForHost', 'Waiting for host…'))
-      }
-      // Heal by terminal handle so native-chat image leftovers cannot join review notes.
-      if (!(await healMobileNativeChatStaleInput({ client, terminal, deviceToken: null }))) {
-        throw new Error(
-          translate('session.useDiffReviewSendActions.sendFailed', 'Failed to send notes')
-        )
-      }
-      const response = await reviewTerminalSendRun.request(client, {
-        terminal,
-        text: formatDiffComments(comments),
-        enter: true
-      })
-      let accepted
-      accepted = interpretOrThrowRefusalMessage(
-        () => reviewTerminalSendRun.interpret(response),
-        translate('session.useDiffReviewSendActions.sendFailed', 'Failed to send notes')
-      )
-      if (!accepted) {
-        throw new Error(
-          translate('session.useDiffReviewSendActions.inputLocked', 'Terminal input is locked')
-        )
-      }
-      await markNotesSent(comments)
-      triggerSuccess()
-      setActionError(translate('session.useDiffReviewSendActions.notesSent', 'Review notes sent'))
+    async (terminal: string, requested: readonly DiffComment[], fromPicker = true) => {
+      // Close first: the screen's line, under the sheet, shows progress and failures.
       if (fromPicker) {
         closeSheet('send')
       }
+      const comments = claimNotes(requested)
+      if (comments.length === 0) {
+        return
+      }
+      const sendFailed = translate(
+        'session.useDiffReviewSendActions.sendFailed',
+        'Failed to send notes'
+      )
+      try {
+        if (!client || connState !== 'connected') {
+          throw new Error(translate('common.waitingForHost', 'Waiting for host…'))
+        }
+        triggerSelection()
+        setActionError(translate('session.useDiffReviewSendActions.sending', 'Sending…'))
+        // Before the heal too: its keys would steer the question's menu, and Enter would answer it.
+        if (
+          hostCapabilities.includes(TERMINAL_AGENT_STATUS_NO_RETRY_RUNTIME_CAPABILITY) &&
+          (await reviewTerminalAwaitsAnswer(client, terminal))
+        ) {
+          throw new Error(
+            translate(
+              'session.writeNotice.promptPending',
+              'The agent is waiting for an answer to a question or approval.'
+            )
+          )
+        }
+        // Heal by terminal handle so native-chat image leftovers cannot join review notes.
+        if (!(await healMobileNativeChatStaleInput({ client, terminal, deviceToken: null }))) {
+          throw new Error(sendFailed)
+        }
+        const response = await reviewTerminalSendRun.request(client, {
+          terminal,
+          text: formatDiffComments(comments),
+          enter: true
+        })
+        const accepted = interpretOrThrowRefusalMessage(
+          () => reviewTerminalSendRun.interpret(response),
+          sendFailed
+        )
+        if (!accepted) {
+          throw new Error(
+            translate('session.useDiffReviewSendActions.inputLocked', 'Terminal input is locked')
+          )
+        }
+      } catch (err) {
+        releaseNotes(comments)
+        triggerError()
+        setActionError(err instanceof Error ? err.message : sendFailed)
+        return
+      }
+      try {
+        await markNotesSent(comments)
+      } catch {
+        // The save reports its own failure.
+        return
+      } finally {
+        releaseNotes(comments)
+      }
+      setActionError(translate('session.useDiffReviewSendActions.notesSent', 'Review notes sent'))
     },
-    [client, connState, closeSheet, markNotesSent, setActionError]
+    [
+      claimNotes,
+      client,
+      connState,
+      closeSheet,
+      hostCapabilities,
+      markNotesSent,
+      releaseNotes,
+      setActionError
+    ]
   )
 
   const createTerminalAndSend = useCallback(
-    async (comments: readonly DiffComment[]) => {
+    async (requested: readonly DiffComment[]) => {
+      // Close the sheet before a long launch so progress stays visible.
+      closeSheet('send')
       // Report instead of throwing because the sheet drops the promise.
       if (!client || connState !== 'connected') {
-        closeSheet('send')
+        triggerError()
         setActionError(translate('common.waitingForHost', 'Waiting for host…'))
         return
       }
-      if (agentLaunchInFlightRef.current) {
+      const comments = claimNotes(requested)
+      if (comments.length === 0) {
         return
       }
-      agentLaunchInFlightRef.current = true
-      // Close the sheet before a long launch so progress stays visible.
-      closeSheet('send')
+      triggerSelection()
       setActionError(
         translate('session.useDiffReviewSendActions.startingAgent', 'Starting an agent...')
       )
-      let result
       try {
         // Without an agent picker, use desktop’s default resolution with no saved recipe.
-        result = await launchAgentWithPrompt({
+        const result = await launchAgentWithPrompt({
           client,
           hostCapabilities,
           worktreeId,
@@ -185,23 +204,26 @@ export function useMobileDiffReviewSendActions(input: SendActionsInput) {
           actionId: null,
           launchSource: 'notes_send'
         })
+        const feedback = diffReviewLaunchFeedback(result, hostUpdateLine)
+        if (feedback.sent) {
+          await markNotesSent(comments)
+        } else {
+          triggerError()
+        }
+        setActionError(feedback.message)
       } finally {
-        agentLaunchInFlightRef.current = false
+        releaseNotes(comments)
       }
-      const feedback = diffReviewLaunchFeedback(result, hostUpdateLine)
-      if (feedback.sent) {
-        await markNotesSent(comments)
-        triggerSuccess()
-      }
-      setActionError(feedback.message)
     },
     [
+      claimNotes,
       client,
       closeSheet,
       connState,
       hostCapabilities,
       hostUpdateLine,
       markNotesSent,
+      releaseNotes,
       setActionError,
       worktreeId
     ]
@@ -264,6 +286,7 @@ export function useMobileDiffReviewSendActions(input: SendActionsInput) {
       try {
         terminals = listed ?? (await loadTerminals())
       } catch (err) {
+        triggerError()
         setActionError(
           err instanceof Error
             ? err.message
@@ -277,16 +300,7 @@ export function useMobileDiffReviewSendActions(input: SendActionsInput) {
       const agents = terminals.filter((terminal) => terminal.agent !== undefined)
       const [onlyAgent] = agents
       if (agents.length === 1 && onlyAgent) {
-        try {
-          await sendPromptToTerminal(onlyAgent.terminal, [comment], false)
-        } catch (err) {
-          setActionError(
-            err instanceof Error
-              ? err.message
-              : translate('session.useDiffReviewSendActions.sendFailed', 'Failed to send notes')
-          )
-        }
-        return
+        return sendPromptToTerminal(onlyAgent.terminal, [comment], false)
       }
       // The terminal list can outlast a sheet the user opened meanwhile; wait for it rather than replace it.
       openSheetWhenIdle({

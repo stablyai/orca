@@ -18,6 +18,7 @@ import { utf8ByteLength } from '../../../../shared/editor/markdown/mobile-markdo
 import { RemoteRuntimeClientError } from '../../../../shared/remote-runtime/remote-runtime-client-error'
 import { assertFileMutationOwnershipCapability } from '../../../../shared/file-write/file-mutation-ownership'
 import type { PersistedOpenFile } from '../../../../shared/workspace-session/workspace-session-state-types'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import { readLocalRuntimeFilePrefix } from '../file-reads'
 import {
   requireLocalRuntimeFileRoute,
@@ -32,6 +33,7 @@ import type {
 } from './markdown-tab-disk-documents'
 import { OrchestrationError } from '../../orchestration/orchestration-error'
 import { SshHostNotServedError } from '../../../providers/ssh-host-not-served-error'
+import { holderOfTabList } from '../../session-tabs/person/person-workspace-target'
 
 type EnvironmentCall = (
   environmentId: string,
@@ -54,6 +56,7 @@ type MarkdownFileRoute =
   | { environmentId: string; pairingRevision: number | undefined }
   | { environmentId: null; target: ResolvedRuntimeFileTarget }
 
+/** `worktreeId` names the tab's list; its file lives in that list's workspace. */
 export function createMarkdownTabDiskHost(runtime: MarkdownTabDiskRuntime): MarkdownTabDiskHost {
   const routeOf = async (
     worktreeId: string,
@@ -62,7 +65,7 @@ export function createMarkdownTabDiskHost(runtime: MarkdownTabDiskRuntime): Mark
     if (file.externalSshTargetId) {
       throw new SshHostNotServedError(file.externalSshTargetId)
     }
-    const target = await runtime.resolveRuntimeFileTarget(`id:${worktreeId}`)
+    const target = await runtime.resolveRuntimeFileTarget(`id:${holderOfTabList(worktreeId).home}`)
     const host = parseExecutionHostId(target.executionHostId)
     if (host?.kind === 'runtime') {
       return { environmentId: host.environmentId, pairingRevision: undefined }
@@ -79,7 +82,7 @@ export function createMarkdownTabDiskHost(runtime: MarkdownTabDiskRuntime): Mark
         return readFileOnEnvironment(
           runtime.callEnvironment,
           route.environmentId,
-          worktreeId,
+          holderOfTabList(worktreeId).home,
           file,
           route.pairingRevision
         )
@@ -101,7 +104,7 @@ export function createMarkdownTabDiskHost(runtime: MarkdownTabDiskRuntime): Mark
           runtime.callEnvironment,
           route.environmentId,
           route.pairingRevision,
-          worktreeId,
+          holderOfTabList(worktreeId).home,
           file,
           content,
           precondition
@@ -137,10 +140,7 @@ async function pairingRevisionOf(
   try {
     return await runtime.environmentPairingRevision(environmentId)
   } catch (error) {
-    throw new RemoteRuntimeClientError(
-      'remote_runtime_unavailable',
-      error instanceof Error ? error.message : String(error)
-    )
+    throw new RemoteRuntimeClientError('remote_runtime_unavailable', errorMessage(error))
   }
 }
 
@@ -160,10 +160,7 @@ async function callEnvironment(
     if (error instanceof OrchestrationError && error.code !== 'server_required') {
       throw error
     }
-    throw new RemoteRuntimeClientError(
-      'remote_runtime_unavailable',
-      error instanceof Error ? error.message : String(error)
-    )
+    throw new RemoteRuntimeClientError('remote_runtime_unavailable', errorMessage(error))
   }
 }
 

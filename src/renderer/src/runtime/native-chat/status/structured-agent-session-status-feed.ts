@@ -17,9 +17,11 @@ import {
   type AgentSessionStatusSnapshot
 } from '../../../../../shared/agent-session/view/agent-session-status-snapshot-fold'
 import { AGENT_SESSION_STATUS_FEED_RUNTIME_CAPABILITY } from '../../../../../shared/agent-session/view/agent-session-attention-capabilities'
+import { agentSessionStatusSleptAt } from '../../../../../shared/agent-session/view/agent-session-status-slept-at'
 import { runtimeEnvironmentSupportsCapability } from '../../rpc/compatibility/runtime-capability-proof'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { subscribeStructuredAgentSessionStatus } from '../requests/structured-agent-session-subscriptions'
+import { holdUntilRelayedHostFollowable } from '../../hosts/relayed-wsl-hosts/relayed-wsl-host-follow-hold'
 import {
   createStructuredAgentSessionStatusDispatch,
   membershipChanges,
@@ -72,6 +74,7 @@ function createOwner(target: RuntimeClientTarget): OwnedStatusFeed {
   let handle: { unsubscribe: () => void } | null = null
   let reconnectTimer: ReturnType<typeof setTimeout> | null = null
   let reconnectAttempt = 0
+  let held: (() => void) | null = null
 
   const applyEvent = (event: AgentSessionStatusEvent): void => {
     const touched = new Set<string>()
@@ -98,17 +101,11 @@ function createOwner(target: RuntimeClientTarget): OwnedStatusFeed {
       }
       for (const session of event.sessions) {
         confirmedSessions.add(session.sessionId)
-        knownSleep.set(
-          session.sessionId,
-          session.hostExecutionOwned ? null : (session.sleptAt ?? null)
-        )
+        knownSleep.set(session.sessionId, agentSessionStatusSleptAt(session))
       }
     } else if (event.type === 'status') {
       confirmedSessions.add(event.session.sessionId)
-      knownSleep.set(
-        event.session.sessionId,
-        event.session.hostExecutionOwned ? null : (event.session.sleptAt ?? null)
-      )
+      knownSleep.set(event.session.sessionId, agentSessionStatusSleptAt(event.session))
     } else if (event.type === 'removed' && Array.isArray(event.sessionIds)) {
       for (const sessionId of event.sessionIds) {
         confirmedSessions.delete(sessionId)
@@ -129,6 +126,8 @@ function createOwner(target: RuntimeClientTarget): OwnedStatusFeed {
   }
   const active = (candidate: number): boolean => activations.size > 0 && candidate === generation
   const clearReconnect = (): void => {
+    held?.()
+    held = null
     if (reconnectTimer) {
       clearTimeout(reconnectTimer)
       reconnectTimer = null
@@ -208,6 +207,17 @@ function createOwner(target: RuntimeClientTarget): OwnedStatusFeed {
       return
     }
     const environmentId = target.environmentId
+    held?.()
+    // Asleep on its machine: reopen once it is listed awake, not on a timer that is only refused.
+    held = holdUntilRelayedHostFollowable(environmentId, () => {
+      held = null
+      if (active(candidate)) {
+        open()
+      }
+    })
+    if (held) {
+      return
+    }
     void Promise.all([
       runtimeEnvironmentSupportsCapability(
         environmentId,

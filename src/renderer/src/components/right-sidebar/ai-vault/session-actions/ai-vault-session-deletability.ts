@@ -1,12 +1,14 @@
+import { resolveContinuedRuntimeEnvironmentRevision } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import {
+  isAiVaultDatabaseRowAgent,
   isAiVaultDeletableAgent,
   isAiVaultSyntheticSessionPath as isSyntheticAiVaultSessionPath
 } from '../../../../../../shared/ai-vault/contracts/ai-vault-session-deletion'
 import type { AiVaultSession } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
+import { pairingEnvironmentId } from '../../../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
 import { parseRoutableExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
-import '../session-list/ai-vault-session-filters'
 import { agentLabel } from '../../../../../../shared/ai-vault/session-display/ai-vault-session-filters'
 import { canUseLocalAiVaultSessionPathActions } from './ai-vault-session-path-actions'
 
@@ -22,6 +24,20 @@ export function aiVaultSessionRuntimeEnvironmentId(
 ): string | null {
   const host = parseRoutableExecutionHostId(session.executionHostId)
   return host?.kind === 'runtime' ? host.environmentId : null
+}
+
+export function aiVaultSessionDeleteTarget(
+  session: Pick<AiVaultSession, 'executionHostId' | 'hostPairingRevision'>
+) {
+  const environmentId = aiVaultSessionRuntimeEnvironmentId(session)
+  // Fence to the pairing that listed this row (or its same-host rotation), never a re-pair elsewhere.
+  const pairingRevision = environmentId
+    ? resolveContinuedRuntimeEnvironmentRevision(
+        pairingEnvironmentId(environmentId),
+        session.hostPairingRevision
+      )
+    : undefined
+  return { environmentId, pairingRevision }
 }
 
 export function aiVaultSessionHostUpdateRequiredReason(
@@ -48,17 +64,21 @@ export function aiVaultSessionDeleteBlockedReason(
       'Only sessions on this device can be deleted.'
     )
   }
-  if (isSyntheticAiVaultSessionPath(session.filePath)) {
-    return t(
-      'auto.components.right.sidebar.AiVaultSessionRow.deleteReasonSyntheticPath',
-      "This session can't be deleted from Orca."
-    )
-  }
   if (!isAiVaultDeletableAgent(session.agent)) {
     return t(
       'auto.components.right.sidebar.AiVaultSessionRow.deleteReasonUnsupportedAgent',
       "{{value0}} sessions can't be deleted from Orca.",
       { value0: agentLabel(session.agent) }
+    )
+  }
+  // OpenCode 2 rows may carry dbPath#sessionId or a hash in a directory; other synthetic paths are non-deletable.
+  if (
+    isSyntheticAiVaultSessionPath(session.filePath) &&
+    !isAiVaultDatabaseRowAgent(session.agent)
+  ) {
+    return t(
+      'auto.components.right.sidebar.AiVaultSessionRow.deleteReasonSyntheticPath',
+      "This session can't be deleted from Orca."
     )
   }
   if (runtimeHosted && host.deleteSupported === false) {

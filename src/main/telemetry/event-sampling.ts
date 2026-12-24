@@ -1,4 +1,5 @@
 import type { EventName } from '../../shared/telemetry/telemetry-event-classification'
+import type { TelemetrySettings } from '../../shared/telemetry/telemetry-settings-types'
 import type { Store } from '../persistence/loading-store/store'
 
 // Low-volume protected milestones: never sampled and exempt from the shared session ceiling.
@@ -13,7 +14,7 @@ export function isProtectedMilestoneEvent(name: string): boolean {
 
 // First chat send per client each UTC day stays exact for adoption and active-day counts.
 export type ChatClient = 'desktop' | 'mobile'
-const chatMessageSentDay = new Map<ChatClient, number>()
+const chatMessageSentDay = new Map<ChatClient | 'switch', number>()
 
 function chatClient(props: unknown): ChatClient {
   return props !== null &&
@@ -33,7 +34,8 @@ const TENTH_SAMPLED_EVENTS: ReadonlySet<string> = new Set<EventName>([
   'add_repo_nested_scan_result',
   'daemon_adopted',
   // Control group for the denied twin's rate; a tenth keeps rare folder classes readable.
-  'daemon_pty_cwd_readable'
+  'daemon_pty_cwd_readable',
+  'native_chat_reset_continue'
 ])
 
 // Diagnostic repeats add nothing after the first per reason in a session.
@@ -50,18 +52,18 @@ function stringProp(props: unknown, key: 'fallback_reason' | 'reason'): string |
   return typeof value === 'string' ? value : undefined
 }
 
-/** `savedChatDay` seeds the day cursor once per client per launch so restarts stay sampled. */
+/** The saved chat day seeds its cursor once per client per launch so restarts stay sampled. */
 export function telemetryEventSampleRate(
   name: EventName,
   props: unknown,
   now: number,
-  savedChatDay: (client: ChatClient) => number | undefined
+  savedTelemetry: () => TelemetrySettings | undefined
 ): 0.1 | 0.01 | 0.001 | 0 | 1 {
   if (name === 'native_chat_message_sent') {
     const client = chatClient(props)
     let day = chatMessageSentDay.get(client)
     if (day === undefined) {
-      day = savedChatDay(client) ?? -1
+      day = savedTelemetry()?.chatMessageSentDays?.[client] ?? -1
       chatMessageSentDay.set(client, day)
     }
     return day === utcDayNumber(now) ? 0.1 : 1
@@ -96,10 +98,10 @@ export function noteTelemetryEventQueued(
     unattributedHookReasonsSeen.add(stringProp(props, 'reason') ?? '')
     return
   }
-  if (name !== 'native_chat_message_sent') {
+  if (name !== 'native_chat_message_sent' && name !== 'native_chat_switch_outcome') {
     return
   }
-  const client = chatClient(props)
+  const client = name === 'native_chat_switch_outcome' ? 'switch' : chatClient(props)
   const day = utcDayNumber(now)
   if (chatMessageSentDay.get(client) === day) {
     return

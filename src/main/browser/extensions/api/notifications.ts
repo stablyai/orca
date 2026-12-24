@@ -30,13 +30,13 @@ const optionsSchema = lazyZodSchema(() =>
       title: z.string(),
       message: z.string(),
       contextMessage: z.string(),
-      buttons: z.array(z.object({ title: z.string() }).loose()).max(2),
+      // Chrome shows the first two buttons and ignores the rest.
+      buttons: z.array(z.object({ title: z.string() })).transform((buttons) => buttons.slice(0, 2)),
       requireInteraction: z.boolean(),
       silent: z.boolean(),
       priority: z.number().int()
     })
     .partial()
-    .loose()
 )
 
 type NotificationOptions = z.infer<typeof optionsSchema>
@@ -187,9 +187,12 @@ export function registerNotificationsNamespace(): void {
     permission: 'notifications',
     methods: {
       create: defineBrowserExtensionMethod(
-        z.union([z.tuple([optionsSchema]), z.tuple([z.string(), optionsSchema])]),
+        z.union([
+          z.tuple([optionsSchema]),
+          z.tuple([z.string().nullable().optional(), optionsSchema])
+        ]),
         (caller, ...args) =>
-          args.length === 2 ? create(caller, args[0], args[1]) : create(caller, '', args[0])
+          args.length === 2 ? create(caller, args[0] ?? '', args[1]) : create(caller, '', args[0])
       ),
       update: defineBrowserExtensionMethod(
         z.tuple([z.string(), optionsSchema]),

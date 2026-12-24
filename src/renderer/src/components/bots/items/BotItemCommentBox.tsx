@@ -11,10 +11,12 @@ import { useImeEnterGestureOwnership } from '@/lib/text-input/ime/ime-compositio
 import { NativeChatComposerPrimaryButton } from '../../native-chat/composer/controls/NativeChatComposerPrimaryButton'
 import { NativeChatAttachButton } from '../../native-chat/composer/controls/NativeChatAttachButton'
 import { NativeChatDictationButton } from '../../native-chat/composer/controls/NativeChatDictationButton'
+import { useSendAfterDictation } from '../../dictation/use-dictation-queued-send'
 import { useNativeChatDictation } from '../../native-chat/composer/editor/use-native-chat-dictation'
 import { NativeChatComposerNotices } from '../../native-chat/composer/controls/NativeChatComposerNotices'
 import { useNativeChatComposerNotice } from '../../native-chat/composer/controls/use-native-chat-composer-notice'
 import { NativeChatPromptEditor } from '../../native-chat/composer/editor/NativeChatPromptEditor'
+import { NativeChatTextAttachmentScope } from '../../native-chat/media/text/NativeChatTextAttachments'
 import { useNativeChatComposerKeyDown } from '../../native-chat/composer/editor/use-native-chat-composer-keydown'
 import { NativeChatComposerMenus } from '../../native-chat/composer/pickers/NativeChatComposerMenus'
 import { NativeChatComposerRoomProvider } from '../../native-chat/NativeChatComposerRoomProvider'
@@ -23,6 +25,7 @@ import { useNativeChatComposerHandle } from '../../native-chat/composer/editor/u
 import { useNativeChatDraftEvents } from '../../native-chat/composer/editor/use-native-chat-draft-events'
 import type { NativeChatComposerHandle } from '../../native-chat/composer/native-chat-composer-types'
 import { NativeChatImageAttachmentPreview } from '../../native-chat/attachments/chips/NativeChatImageAttachmentPreview'
+import { nativeChatImageSendBlock } from '../../native-chat/attachments/chips/native-chat-image-reattach'
 import { useNativeChatComposerAttachments } from '../../native-chat/attachments/chips/use-native-chat-composer-attachments'
 import { useNativeChatFileDrops } from '../../native-chat/attachments/intake/use-native-chat-file-drops'
 import type { NativeChatAttachmentOwner } from '../../native-chat/attachments/uploads/native-chat-attachment-owner'
@@ -38,6 +41,7 @@ import {
 import { imageReferencesToPromptMarkers } from '../../../../../shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
 import { botItemHeldAnswersLimitNotice } from './bot-item-held-answers'
 import {
+  focusBotItemCommentPaddingClick,
   useBotItemCommentBoxHandle,
   type BotItemCommentBoxHandle
 } from './use-bot-item-comment-box-handle'
@@ -49,6 +53,7 @@ import { BOT_ITEM_LIMITS, type BotItem } from '../../../../../shared/bots/bot-it
 import { botItemCommentDraftScope } from './bot-item-comment-draft'
 import { useKeepFloatingTerminalTriggerClear } from '../../floating-terminal/trigger/floating-terminal-trigger-keep-clear'
 import { BOT_ITEM_TOOL_ROW_TOUCH_FIT } from './BotItemStepper'
+import { BOT_ITEM_BOX_INSET, BOT_ITEM_BOX_PADDING } from './bot-item-gutter'
 import {
   BotItemReplyingTo,
   useBotItemReplyMark,
@@ -57,6 +62,7 @@ import {
 import { cn } from '@/lib/class-names'
 import { useBotItemCommentStacked } from './use-bot-item-comment-stacked'
 import { BotItemCommentRoom, useBotItemCommentPickers } from './bot-item-comment-pickers'
+import { useBotItemHostOffline } from './bot-item-offline-context'
 import type { useBotItemQuestionSteps } from './use-bot-item-question-steps'
 import {
   useBotItemCommentAttachments,
@@ -83,9 +89,10 @@ function BotItemCommentField({
   onSend,
   hidden = false,
   nav,
-  question,
+  question = null,
   replyMark = NO_REPLY_MARK,
   onShowQuestion,
+  onHeld,
   ref
 }: {
   bot: Bot
@@ -103,6 +110,8 @@ function BotItemCommentField({
   replyMark?: BotItemReplyMarkState
   /** Brings the comment that asks the question into view, by its event id. */
   onShowQuestion?: (eventId: string) => void
+  /** Shows where Enter held its answer: the ask's card, by its event id. */
+  onHeld?: (askId: string) => void
   /** The item pane's previous / next arrows, between the attach and mic buttons. */
   nav?: React.ReactNode
   ref?: Ref<BotItemCommentBoxHandle>
@@ -112,13 +121,20 @@ function BotItemCommentField({
   const ime = useImeEnterGestureOwnership()
   const { draft, setDraft, flushDraftAppends } = useNativeChatDraft(scopeKey, ime.isComposing)
   const [caret, setCaret] = useState(draft.length)
-  const { notices, setNotice } = useNativeChatComposerNotice()
+  const access = useBotItemCommentAttachments(bot, item, attachTo)
+  // An outage hides Attach; uploads already under way keep their owner.
+  const takesFiles = Boolean(access.session) && !access.hostNotice
+  const { notices, setNotice } = useNativeChatComposerNotice(
+    undefined,
+    access.hostNotice,
+    scopeKey,
+    draft
+  )
   const box = useRef<HTMLDivElement | null>(null)
   const input = useRef<NativeChatComposerInput | null>(null)
   const composer = useRef<NativeChatComposerHandle | null>(null)
   useKeepFloatingTerminalTriggerClear(box)
   const dictation = useNativeChatDictation(input, false)
-  const access = useBotItemCommentAttachments(bot, item, attachTo)
   const [activeSuggestion, setActiveSuggestion] = useState(0)
   const { picker, mentions, commentSkills } = useBotItemCommentPickers({
     bot,
@@ -212,33 +228,30 @@ function BotItemCommentField({
   }, [draft, ime])
 
   const field = useRef<HTMLDivElement | null>(null)
-  const reply = useBotItemReplyMark(
-    box,
-    field,
-    question ?? null,
-    scopeKey,
-    replyMark,
-    onShowQuestion
-  )
+  const reply = useBotItemReplyMark(box, field, question, scopeKey, replyMark, onShowQuestion)
   const images = attachments.imageAttachments
   const leads = !reply.quote && images.length + mentions.notices.length === 0
   const layout = useBotItemCommentStacked(draft, field, reply.crowded, leads)
+  const empty = !draft.trim() && images.length === 0
+  const holdEscape = reply.selected || !empty || mentions.autocomplete.mode !== 'none'
   const caretToEnd = useBotItemCommentBoxHandle(ref, {
     scopeKey,
+    box,
     input: () => input.current,
+    field,
     composer,
+    isComposing: ime.isComposing,
     reply,
-    setDraft
+    setDraft,
+    holdEscape
   })
   // The thumbnails' order numbers their pills, as in chat.
   const imageRow = useMemo(() => images.map(({ id }) => id), [images])
-  const pending = images.some((image) => image.pending) || attachments.pastedTextSaving
-  const empty = !draft.trim() && images.length === 0
-  const send = (): void => {
-    if (empty || pending || mentions.sendHeld) {
-      return
-    }
-    if (!admitNativeChatPastedText(scopeKey, draft, setNotice)) {
+  const pending = nativeChatImageSendBlock(images).holdsSend || attachments.pastedTextSaving
+  const offline = useBotItemHostOffline(bot.hostId)
+  const sendDisabled = offline || empty || pending || mentions.sendHeld
+  const sendComment = (): void => {
+    if (sendDisabled || !admitNativeChatPastedText(scopeKey, draft, setNotice)) {
       return
     }
     const submitted = readNativeChatComposerDraft(scopeKey)
@@ -254,16 +267,24 @@ function BotItemCommentField({
       return
     }
     // Refused, the comment stays in the box, saying why.
-    const limit = onSend(text, paths, reply.quote?.id ?? null, skills)
-    if (limit) {
-      setNotice(botItemHeldAnswersLimitNotice(t, limit))
+    const result = onSend(text, paths, reply.quote?.id ?? null, skills)
+    if (result && !('heldAskId' in result)) {
+      setNotice(botItemHeldAnswersLimitNotice(t, result))
       return
     }
     if (clearNativeChatComposerDraftIfUnchanged(scopeKey, submitted)) {
       attachments.clearImageAttachments()
+      if (result) {
+        // The next question must not undo the clear and inherit this answer.
+        input.current?.clearValueAndResetUndoHistory?.()
+      }
+    }
+    if (result) {
+      onHeld?.(result.heldAskId)
     }
     setNotice(null)
   }
+  const send = useSendAfterDictation(box, sendComment, scopeKey)
   // Stable identities let the memoized editor skip the per-keystroke render, as in chat.
   const editorChange = useLatestHandler((node: NativeChatComposerInput) => {
     shown.current = node.value
@@ -274,7 +295,7 @@ function BotItemCommentField({
   // Chat's keys: the `@` and `/` lists' arrows and picks, Enter sends, Shift+Enter adds a line.
   const keyDown = useNativeChatComposerKeyDown({
     autocomplete: mentions.autocomplete,
-    mentionFiles: mentions.mentionFiles,
+    mentionFiles: mentions.listed,
     completeMention: mentions.chooseMention,
     mentionKey: mentions.handleKey,
     activeSuggestion,
@@ -285,56 +306,36 @@ function BotItemCommentField({
     dispatchPickerCommand: picker.completeItem,
     dismissPicker: picker.dismiss,
     interrupt: undefined,
-    send: () => send(),
+    send: offline ? () => {} : () => send(),
     setActiveSuggestion: picker.navigateSuggestion,
     setDraft,
     setCaret
   })
   const editorKeyDown = useLatestHandler((event: React.KeyboardEvent<HTMLDivElement>) => {
-    // An empty box leaves Escape to the item pane, which goes back; with text or a list open it stays.
-    if (event.key === 'Escape' && empty && mentions.autocomplete.mode === 'none') {
+    // An empty box leaves Escape to the item pane, which goes back; with text, a list open or the mark
+    // selected it stays.
+    if (event.key === 'Escape' && !holdEscape) {
       return
     }
     // An IME's composing Enter commits its text, never the comment.
-    if (!ime.ownsKeyDown(event)) {
+    if (!reply.keyDown(event, input.current, ime.isComposing()) && !ime.ownsKeyDown(event)) {
       keyDown(event)
     }
   })
-  const settle = (): void => {
-    if (input.current) {
-      events.onImeSettled(input.current)
-    }
-  }
   const editorCompositionStart = useLatestHandler(() => ime.setComposing(true))
   const editorCompositionEnd = useLatestHandler(() => {
     ime.setComposing(false)
-    settle()
+    if (input.current) {
+      events.onImeSettled(input.current)
+    }
   })
   const editorBlur = useLatestHandler(() => {
     const composing = ime.isComposing()
     ime.reset()
-    if (composing) {
-      settle()
+    if (composing && input.current) {
+      events.onImeSettled(input.current)
     }
   })
-  const focusAtEnd = (event: React.MouseEvent<HTMLDivElement>): void => {
-    const target = event.target
-    const control =
-      target instanceof Element
-        ? target.closest(
-            '[contenteditable], textarea, button, a, input, select, [role="button"], [tabindex]'
-          )
-        : null
-    if (
-      !input.current ||
-      // Only controls inside the card keep the click; the item pane around it is focusable too.
-      (control && event.currentTarget.contains(control)) ||
-      window.getSelection()?.toString()
-    ) {
-      return
-    }
-    caretToEnd()
-  }
   return (
     // Click-to-focus for the padding; the editor itself stays the keyboard target.
     // The chat composer's surface: attach, the text, then mic and send at its foot.
@@ -342,9 +343,11 @@ function BotItemCommentField({
       <div
         ref={box}
         data-native-chat-composer-scope={scopeKey}
-        onClick={focusAtEnd}
+        onClick={(event) => focusBotItemCommentPaddingClick(event, input.current, caretToEnd)}
         className={cn(
-          'mx-3 mb-3 mt-2 flex shrink-0 cursor-text flex-col rounded-xl border border-chat-composer-border bg-chat-composer-surface p-2 shadow-xs',
+          BOT_ITEM_BOX_INSET,
+          BOT_ITEM_BOX_PADDING,
+          'mb-3 mt-2 flex shrink-0 cursor-text flex-col rounded-xl border border-chat-composer-border bg-chat-composer-surface shadow-xs',
           reply.glowing && 'native-chat-composer-glow'
         )}
       >
@@ -366,6 +369,7 @@ function BotItemCommentField({
               <NativeChatImageAttachmentPreview
                 key={attachment.id}
                 attachment={attachment}
+                notesScopeKey={scopeKey}
                 hostEnvironmentId={attachTo?.runtimeEnvironmentId ?? undefined}
                 number={index + 1}
                 onRemove={attachments.removeImageAttachment}
@@ -374,33 +378,35 @@ function BotItemCommentField({
           </div>
         ) : null}
         <div className={cn('flex flex-wrap items-end gap-0.5', nav && BOT_ITEM_TOOL_ROW_TOUCH_FIT)}>
-          {access.session ? <NativeChatAttachButton onAttach={fileDrops.pickAttachments} /> : null}
+          {takesFiles ? <NativeChatAttachButton onAttach={fileDrops.pickAttachments} /> : null}
           <div ref={field} className={cn('min-w-0 flex-1', layout.slot)}>
-            <NativeChatPromptEditor
-              key={scopeKey}
-              scopeKey={scopeKey}
-              imageRow={imageRow}
-              inputRef={input}
-              isComposing={ime.isComposing}
-              initialValue={draft}
-              disabled={false}
-              aria-label={t('bots.items.comment.label', 'Comment')}
-              aria-expanded={mentions.autocomplete.mode !== 'none'}
-              aria-controls={mentions.autocomplete.mode !== 'none' ? picker.listboxId : undefined}
-              placeholder={reply.placeholder}
-              onChange={editorChange}
-              onSelect={editorSelect}
-              onPasteCapture={editorPaste}
-              onKeyDownCapture={editorKeyDown}
-              onCompositionStart={editorCompositionStart}
-              onCompositionEnd={editorCompositionEnd}
-              onBlur={editorBlur}
-              className={cn(
-                'scrollbar-sleek block overflow-y-auto bg-transparent py-1.5 text-[13px] leading-5 text-chat-foreground-strong outline-none [&_p.is-editor-empty:only-child]:before:!h-auto [&_p.is-editor-empty:only-child]:before:mr-[-100%] [&_p.is-editor-empty:only-child]:before:w-full [&_p.is-editor-empty:only-child]:before:truncate',
-                layout.inset,
-                layout.height
-              )}
-            />
+            <NativeChatTextAttachmentScope enabled draftScopeKey={scopeKey}>
+              <NativeChatPromptEditor
+                key={scopeKey}
+                scopeKey={scopeKey}
+                imageRow={imageRow}
+                inputRef={input}
+                isComposing={ime.isComposing}
+                initialValue={draft}
+                disabled={false}
+                aria-label={t('bots.items.comment.label', 'Comment')}
+                aria-expanded={mentions.autocomplete.mode !== 'none'}
+                aria-controls={mentions.autocomplete.mode !== 'none' ? picker.listboxId : undefined}
+                placeholder={reply.placeholder}
+                onChange={editorChange}
+                onSelect={editorSelect}
+                onPasteCapture={editorPaste}
+                onKeyDownCapture={editorKeyDown}
+                onCompositionStart={editorCompositionStart}
+                onCompositionEnd={editorCompositionEnd}
+                onBlur={editorBlur}
+                className={cn(
+                  'scrollbar-sleek block overflow-y-auto bg-transparent py-1.5 text-[13px] leading-5 text-chat-foreground-strong outline-none [&_p.is-editor-empty:only-child]:before:!h-auto [&_p.is-editor-empty:only-child]:before:mr-[-100%] [&_p.is-editor-empty:only-child]:before:w-full [&_p.is-editor-empty:only-child]:before:truncate',
+                  layout.inset,
+                  layout.height
+                )}
+              />
+            </NativeChatTextAttachmentScope>
           </div>
           {/* The buttons' height, so the arrows center on + and send rather than on their trimmed margins. */}
           {nav ? (
@@ -420,8 +426,8 @@ function BotItemCommentField({
           </span>
           <NativeChatComposerPrimaryButton
             aria-label={t('bots.items.comment.submit', 'Comment')}
-            disabled={empty || pending || mentions.sendHeld}
-            onClick={send}
+            disabled={sendDisabled}
+            onClick={offline ? undefined : send}
           >
             <ArrowUp className="size-4" />
           </NativeChatComposerPrimaryButton>

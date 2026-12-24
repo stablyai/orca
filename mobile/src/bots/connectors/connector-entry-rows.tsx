@@ -3,24 +3,35 @@
 import { BOT_CONNECTOR_NAMES } from '../../../../src/shared/bots/bot-templates'
 import { Fragment, type ReactNode } from 'react'
 import { Blocks } from 'lucide-react-native'
-import { botLinearWorkspaces, botMembersFrom, botSlackApps } from '../../../../src/shared/bot-types'
+import {
+  botDiscordServers,
+  botLarkApps,
+  botLarkServiceName,
+  botLinearWorkspaces,
+  botMembersFrom,
+  botSlackApps,
+  botTelegramBots
+} from '../../../../src/shared/bot-types'
 import {
   botConnectorEntries,
   botToolAppSignsIn,
   type BotConnectorEntry
 } from '../../../../src/shared/bots/bot-connector-entries'
+import { CONNECTOR_SOURCE_NAMES } from '../../../../src/shared/connectors/external-conversation-link'
+import type { BotAccessConnector } from '../../../../src/shared/bots/bot-access-reach'
 import { botConnectorTitleLine } from '../../../../src/shared/bots/bot-connector-titles'
 import type { BotToolProblem } from '../../../../src/shared/bot-tools'
 import type { PhoneOwnTool } from '../tools/bot-tool-operations'
+import type { IMessageCard } from '../../../../src/shared/connector-imessage-contract'
 import type { ConnectorGitHubState } from '../../../../src/shared/connector-bot-github-contract'
 import type { BotUpdateParams } from '../../../../src/shared/rpc-contract/bots-params'
 import { ListRow } from '../../components/list/ListGroup'
 import type { Translate } from '../../i18n/mobile-i18n'
 import type { MobilePalette } from '../../theme/mobile-theme'
 import type { MobileComposio } from '../../session/native-chat/transcript/bot-cards/mobile-composio-store'
-import type { PhoneBot } from '../host-bots-operations'
-import { MobileBotTextButton } from '../MobileBotTextButton'
-import { MobileConnectorLogo } from '../MobileConnectorSourceIcon'
+import type { PhoneBot } from '../core/host-bots-operations'
+import { MobileBotTextButton } from '../core/MobileBotTextButton'
+import { MobileConnectorLogo } from './MobileConnectorSourceIcon'
 import { ToolRow } from '../tools/MobileBotToolsPage'
 import type { ConnectorPage } from './connector-pages'
 import { slackRowFace } from './mobile-slack-copy'
@@ -37,14 +48,23 @@ export type PhoneConnectorEntry = BotConnectorEntry<PhoneSignIn, PhoneOwnTool>
 
 /** The services the bot's own record says it has, for the Settings row. */
 export function connectorNames(bot: PhoneBot, hasHooks: boolean, t: Translate): string[] {
+  // A new connector fails the type check here until it is named.
+  const names: Record<BotAccessConnector, string[]> = {
+    slack:
+      botSlackApps(bot).length > 0 || botMembersFrom(bot.members, 'slack').length > 0
+        ? [BOT_CONNECTOR_NAMES.slack]
+        : [],
+    linear: botLinearWorkspaces(bot).map(() => BOT_CONNECTOR_NAMES.linear),
+    discord: botDiscordServers(bot).map(() => CONNECTOR_SOURCE_NAMES.discord),
+    telegram: botTelegramBots(bot).map(() => CONNECTOR_SOURCE_NAMES.telegram),
+    lark: botLarkApps(bot).map(botLarkServiceName),
+    github: bot.github ? [BOT_CONNECTOR_NAMES.github] : []
+  }
   return [
-    (botSlackApps(bot).length > 0 || botMembersFrom(bot.members, 'slack').length > 0) &&
-      BOT_CONNECTOR_NAMES.slack,
-    botLinearWorkspaces(bot).length > 0 && BOT_CONNECTOR_NAMES.linear,
-    bot.github !== null && BOT_CONNECTOR_NAMES.github,
-    bot.google === true && BOT_CONNECTOR_NAMES.google,
-    hasHooks && t('bots.webhooks.name', 'Webhooks')
-  ].filter((name): name is string => typeof name === 'string')
+    ...new Set(Object.values(names).flat()),
+    ...(bot.google === true ? [BOT_CONNECTOR_NAMES.google] : []),
+    ...(hasHooks ? [t('bots.webhooks.name', 'Webhooks')] : [])
+  ]
 }
 
 /** The orgs the bot answers in: installed where the host is linked, less the ones removed from it. */
@@ -64,6 +84,8 @@ export type ConnectorRowsInput = {
   githubState: ConnectorGitHubState | null
   /** The emails of the host's Google accounts read so far. */
   googleEmails: readonly string[]
+  /** iMessage's card when it answers for this bot; Needs you leaves it out. */
+  iMessage?: IMessageCard | null
   composio: MobileComposio
   /** The bot's tools and their check; null until read. */
   tools: { own: readonly PhoneOwnTool[]; problems: Record<string, BotToolProblem> | null } | null
@@ -87,6 +109,7 @@ export type PhoneConnectorSources = Pick<
   | 'githubState'
   | 'googleEmails'
   | 'composio'
+  | 'iMessage'
   | 'tools'
   | 'hostName'
   | 't'
@@ -118,6 +141,7 @@ export function phoneConnectorEntries(input: PhoneConnectorSources): PhoneConnec
       unread: input.composio.unread,
       connections: input.composio.connections?.connections ?? []
     },
+    imessage: input.iMessage,
     tools: input.tools ? { own: input.tools.own, problems: input.tools.problems ?? {} } : null,
     words: {
       webhooks: t('bots.webhooks.name', 'Webhooks'),
@@ -179,6 +203,7 @@ export function connectorRows(input: ConnectorRowsInput): ReactNode[] {
       )
     }
   }
+  const manageOn = t('bots.connectors.manageOn', 'Manage on {{host}}', { host: input.hostName })
   const rows: ReactNode[] = []
   for (const entry of phoneConnectorEntries(input)) {
     const title = botConnectorTitleLine(entry.title, separator)
@@ -194,7 +219,8 @@ export function connectorRows(input: ConnectorRowsInput): ReactNode[] {
             title={title}
             subtitle={face?.description}
             subtitleLines={1}
-            value={face?.status?.label}
+            // An unfinished setup's description says it already.
+            value={face?.next === 'finish' ? undefined : face?.status?.label}
             navigates
             onPress={() => setPage({ kind: 'slack', teamId: entry.teamId })}
           />
@@ -229,7 +255,7 @@ export function connectorRows(input: ConnectorRowsInput): ReactNode[] {
             subtitle={
               org
                 ? (org.repositories?.map((repository) => repository.fullName).join(', ') ??
-                  t('bots.github.allRepositoriesShort', 'all repositories'))
+                  t('bots.github.allRepositoriesShort', 'All repositories'))
                 : undefined
             }
             subtitleLines={1}
@@ -262,6 +288,33 @@ export function connectorRows(input: ConnectorRowsInput): ReactNode[] {
           rows.push(<Fragment key={entry.key}>{input.webhooksRow}</Fragment>)
         }
         break
+      case 'discord':
+      case 'telegram':
+      case 'lark':
+        rows.push(
+          <ListRow
+            key={entry.key}
+            leading={<MobileConnectorLogo source={entry.kind} size={ICON} />}
+            title={title}
+            subtitle={manageOn}
+            subtitleLines={1}
+            navigates
+            onPress={() => setPage({ kind: 'people', key: entry.key })}
+          />
+        )
+        break
+      case 'imessage':
+        // Only the owner can ask there, so it has no people to open.
+        rows.push(
+          <ListRow
+            key={entry.key}
+            leading={<MobileConnectorLogo source="imessage" size={ICON} />}
+            title={title}
+            subtitle={manageOn}
+            subtitleLines={1}
+          />
+        )
+        break
       case 'composio': {
         const { connection, problem } = entry
         const via = t('bots.composio.viaComposio', 'via Composio')
@@ -274,7 +327,9 @@ export function connectorRows(input: ConnectorRowsInput): ReactNode[] {
               problem
                 ? `${composioProblemLine(problem, t)}${separator}${via}`
                 : connection.status === 'active'
-                  ? [connection.label, via].filter(Boolean).join(separator)
+                  ? connection.label
+                    ? `${connection.label}${separator}${via}`
+                    : t('bots.composio.viaComposioLine', 'Via Composio')
                   : t('bots.composio.signedOut', 'Signed out · {{via}}', { via })
             }
             subtitleColor={problem ? colors.agentQuestion : undefined}
@@ -332,6 +387,9 @@ export function connectorRows(input: ConnectorRowsInput): ReactNode[] {
           />
         )
         break
+      // oxlint-disable-next-line typescript/switch-exhaustiveness-check -- a new connector must fail the type check here, not vanish.
+      default:
+        entry satisfies never
     }
   }
   return rows

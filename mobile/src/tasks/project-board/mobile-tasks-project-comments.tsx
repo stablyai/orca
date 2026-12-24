@@ -1,3 +1,4 @@
+import { hiddenCommentLabel } from '../../../../src/shared/github/comments/hidden-comment-label'
 import type { ConnectionPresentationModel } from '../screen-state/use-mobile-tasks-connection-presentation'
 import { View, Text, Pressable } from 'react-native'
 import type { ReactNode } from 'react'
@@ -96,15 +97,17 @@ export function renderMobileTasksProjectComments(model: ConnectionPresentationMo
                 <Text style={styles.resolvedCommentTitle} numberOfLines={1}>
                   {group.kind === 'thread'
                     ? t('tasks.projectComments.resolvedThreadBy', 'Resolved thread by {{author}}', {
-                        author: commentAuthor(root)
+                        author: commentAuthor(root, t)
                       })
-                    : t(
-                        'tasks.projectComments.resolvedCommentBy',
-                        'Resolved comment by {{author}}',
-                        {
-                          author: commentAuthor(root)
-                        }
-                      )}
+                    : root.hiddenReason
+                      ? hiddenCommentLabel(root.hiddenReason, commentAuthor(root, t), t)
+                      : t(
+                          'tasks.projectComments.resolvedCommentBy',
+                          'Resolved comment by {{author}}',
+                          {
+                            author: commentAuthor(root, t)
+                          }
+                        )}
                 </Text>
                 <Text style={styles.detailSectionMeta}>
                   {count > 1
@@ -132,10 +135,10 @@ export function renderMobileTasksProjectComments(model: ConnectionPresentationMo
                 ]}
               >
                 <Text style={styles.commentSource} numberOfLines={1}>
-                  {commentSourceLabel(comment)}
+                  {commentSourceLabel(comment, t)}
                 </Text>
                 <Text style={styles.commentMeta}>
-                  {commentAuthor(comment)}
+                  {commentAuthor(comment, t)}
                   {commentDate(comment.createdAt) ? ` · ${commentDate(comment.createdAt)}` : ''}
                 </Text>
                 {isEditingComment ? (
@@ -168,7 +171,7 @@ export function renderMobileTasksProjectComments(model: ConnectionPresentationMo
                   />
                 ) : (
                   <>
-                    <MobileMarkdown content={comment.body} />
+                    <MobileMarkdown content={comment.body} autoLoadRemoteImages />
                     {renderCommentReactions(styles, comment)}
                     {SHOW_MOBILE_COMMENT_THREAD_TOOLS ? (
                       <>

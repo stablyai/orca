@@ -11,10 +11,11 @@ import { ownerOnly } from './bots-caller-gates'
 
 // Requests to be let onto a bot's Who can ask list.
 export const BOT_ACCESS_METHODS = [
-  // Answered as this host's Orca account; any paired client may, behind its own confirm (decision D3).
+  // Answered as this host's Orca account; any paired client may, behind its own confirm.
   defineMethod({
     name: 'bots.access.list',
     permission: 'workspace',
+    share: 'not-shared',
     params: null,
     // From the host's store, so every window's and phone's re-read on botsChanged costs no cloud call.
     handler: async (_params, { runtime }) =>
@@ -25,6 +26,7 @@ export const BOT_ACCESS_METHODS = [
   defineMethod({
     name: 'bots.access.decide',
     permission: 'workspace',
+    share: 'not-shared',
     params: BotAccessDecide,
     handler: async (params, context) => {
       ownerOnly(context, 'Only your owner answers access requests, in Orca.')
@@ -44,6 +46,7 @@ export const BOT_ACCESS_METHODS = [
   defineMethod({
     name: 'bots.access.redeem',
     permission: 'workspace',
+    share: 'not-shared',
     params: BotAccessRedeem,
     handler: async (params, { runtime }) => {
       runtime.bots.assertEnabled()

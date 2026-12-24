@@ -3,10 +3,9 @@ import { OrcaRuntimeWithRestoreStructuredAgentSessionTabsOnce } from '../../sess
 import type { RuntimeWorktreeTerminalSleepResult } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import type {
   WorkspaceSleepNotice,
-  WorkspaceSleepOutcome,
-  WorkspaceSleepRequest
+  WorkspaceSleepOutcome
 } from '../../../../shared/workspace/lifecycle/workspace-sleep'
-import { WorkspaceSleepCoordinator } from './workspace-sleep-runtime'
+import { WorkspaceSleepCoordinator, type LocalSleepRequest } from './workspace-sleep-runtime'
 import type { WorkspaceChatStopAdmission } from '../../../native-chat/agent-session-wire/termination/structured-agent-session-workspace-sleep'
 import type { RecipeVmOpening, RecipeVmState } from './recipe-vm-operations'
 import { dropStrandedSleepRecord } from '../../terminal/stop/worktree-sleep-resume-records'
@@ -21,6 +20,7 @@ import {
 } from '../lifecycle/workspace-lifecycle-commands'
 import { getRuntimeWorktreeRemovalOptionsKey } from '../catalog/runtime-worktree-selection'
 import { parseExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import { worktreeIdsEqual } from '../../../../shared/worktree/id'
 import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../../../shared/sidebar-list/feed/sidebar-inputs-switch'
 import type {
   RecipeWorkspaceRemoval,
@@ -31,7 +31,11 @@ import type { RecipeEnvironmentDescription } from '../../../../shared/remote-run
 export type RecipeWorkspaceRemovalHooks = {
   owns: (params: RecipeWorkspaceRemoveParams) => boolean
   remove: (params: RecipeWorkspaceRemoveParams) => Promise<RecipeWorkspaceRemoval>
-  describe: (hostId: string) => ReadonlyMap<string, RecipeEnvironmentDescription>
+  describe: (
+    hostId: string
+  ) =>
+    | ReadonlyMap<string, RecipeEnvironmentDescription>
+    | Promise<ReadonlyMap<string, RecipeEnvironmentDescription>>
 }
 
 export abstract class RuntimeWorkspaceSleepOperations extends OrcaRuntimeWithRestoreStructuredAgentSessionTabsOnce {
@@ -58,7 +62,9 @@ export abstract class RuntimeWorkspaceSleepOperations extends OrcaRuntimeWithRes
   /** The recipe environments a phone's delete sheet names, by workspace id, for one host. */
   describeRecipeWorkspaceEnvironments(
     hostId: string
-  ): ReadonlyMap<string, RecipeEnvironmentDescription> {
+  ):
+    | ReadonlyMap<string, RecipeEnvironmentDescription>
+    | Promise<ReadonlyMap<string, RecipeEnvironmentDescription>> {
     return this.recipeWorkspaceRemoval?.describe(hostId) ?? new Map()
   }
 
@@ -76,10 +82,15 @@ export abstract class RuntimeWorkspaceSleepOperations extends OrcaRuntimeWithRes
   /** Sleeps workspaces on their own hosts, each through its lifecycle queue; the window follows.
    *  `admit` gets the last word on each of this host's chats, in its session lane. */
   sleepWorkspaces(
-    request: WorkspaceSleepRequest,
+    request: LocalSleepRequest,
     admit?: WorkspaceChatStopAdmission
   ): Promise<WorkspaceSleepOutcome[]> {
     return this.workspaceSleep.sleep(request, admit)
+  }
+
+  /** A project move's stop of a workspace's chats on this host, for one its Sleep could not reach. */
+  stopLocalWorkspaceChats(worktreeId: string) {
+    return this.workspaceSleep.stopOwnChats(worktreeId)
   }
 
   /** The window or a phone opened the workspace: a sleep still running leaves its VM up. */
@@ -181,8 +192,14 @@ export abstract class RuntimeWorkspaceSleepOperations extends OrcaRuntimeWithRes
   }
 
   /** The window opened a slept pane; main resumes it and the window attaches. */
-  resumeSleptPane(pane: RestoredPane, automatic?: boolean): Promise<boolean> {
-    return this.workspaceSleep.resumePane(pane, automatic)
+  async resumeSleptPane(pane: RestoredPane, automatic?: boolean): Promise<boolean | 'removing'> {
+    if (!automatic && !(pane.passive && this.isRemovingTabWorkspace(pane.worktreeId, pane.tabId))) {
+      this.workspaceSleep.noteReopened(pane.worktreeId)
+    }
+    const resumed = await this.workspaceSleep.resumePane(pane, automatic)
+    return !resumed && pane.passive && this.isRemovingTabWorkspace(pane.worktreeId, pane.tabId)
+      ? 'removing'
+      : resumed
   }
 
   /** The window reopened a slept agent whose tab is gone in a fresh tab; this record is spent. */
@@ -193,8 +210,18 @@ export abstract class RuntimeWorkspaceSleepOperations extends OrcaRuntimeWithRes
     )
   }
 
+  /** The window resumes only what main does not: panes in tabs whose layout main does not own. */
   wakeWindowHibernatedAgents(worktreeId: string): void {
-    this.notifier?.resumeSleepingAgents?.(worktreeId)
+    const records = this.getWorkspaceSessionForWorktree(worktreeId)?.sleepingAgentSessionsByPaneKey
+    if (
+      Object.values(records ?? {}).some(
+        (record) =>
+          worktreeIdsEqual(record.worktreeId, worktreeId) &&
+          !this.mainHoldsSleptPane(worktreeId, record.paneKey)
+      )
+    ) {
+      this.notifier?.resumeSleepingAgents?.(worktreeId)
+    }
   }
 
   notifyWorkspaceSleep(notice: WorkspaceSleepNotice): void {

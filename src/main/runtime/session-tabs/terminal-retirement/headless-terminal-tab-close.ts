@@ -1,8 +1,10 @@
 import type { RuntimeHeadlessTabProperties as HeadlessTabPropertiesMethods } from '../layout/headless-tab-properties'
 import type { RuntimeHeadlessTabGroups as HeadlessTabGroupsMethods } from '../layout/headless-tab-group-moves'
-import type { RuntimeHeadlessTerminalTabTitles as PersistHeadlessTerminalTitleMethods } from '../publication/headless-terminal-tab-titles'
+import {
+  RuntimeMobileSessionTabOrder,
+  resolveMobileSessionHostTabId
+} from '../layout/mobile-session-tab-order'
 import { OrcaRuntimeWithMainLayoutTabMoves } from '../layout/main-layout-session-tab-move'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import type {
   RuntimeMobileSessionTabMove,
   RuntimeMobileSessionTabMoveResult,
@@ -17,8 +19,15 @@ import { appendRetiredTerminalSurfaceProofs } from '../../../../shared/workspace
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
 import type { TerminalPaneLayoutNode } from '../../../../shared/workspace-layout/terminal-tab-types'
 import type { RuntimeTerminalRename } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
+import { windowOwns } from '../person/person-workspace-target'
 
 export abstract class OrcaRuntimeWithCloseHeadlessMobileTerminalTab extends OrcaRuntimeWithMainLayoutTabMoves {
+  protected readonly mobileSessionTabOrder = new RuntimeMobileSessionTabOrder({
+    isRendererOwnedMobileBrowserTab: (snapshot, tab) =>
+      this.isRendererOwnedMobileBrowserTab(snapshot, tab),
+    getListedBrowserTabsByPageId: (worktreeId) => this.getListedBrowserTabsByPageId(worktreeId)
+  })
+
   protected abstract applyHeadlessTerminalPaneLayoutToSnapshot(
     ...args: Parameters<HeadlessTabPropertiesMethods['applyHeadlessTerminalPaneLayoutToSnapshot']>
   ): ReturnType<HeadlessTabPropertiesMethods['applyHeadlessTerminalPaneLayoutToSnapshot']>
@@ -27,9 +36,9 @@ export abstract class OrcaRuntimeWithCloseHeadlessMobileTerminalTab extends Orca
     ...args: Parameters<HeadlessTabGroupsMethods['moveHeadlessMobileSessionTab']>
   ): ReturnType<HeadlessTabGroupsMethods['moveHeadlessMobileSessionTab']>
 
-  protected abstract normalizeMobileSessionTabOrder(
-    ...args: Parameters<PersistHeadlessTerminalTitleMethods['normalizeMobileSessionTabOrder']>
-  ): ReturnType<PersistHeadlessTerminalTitleMethods['normalizeMobileSessionTabOrder']>
+  protected abstract requireGroupedMobileSessionMoveTarget(
+    ...args: Parameters<HeadlessTabGroupsMethods['requireGroupedMobileSessionMoveTarget']>
+  ): ReturnType<HeadlessTabGroupsMethods['requireGroupedMobileSessionMoveTarget']>
 
   protected abstract persistHeadlessTerminalPaneLayout(
     ...args: Parameters<HeadlessTabPropertiesMethods['persistHeadlessTerminalPaneLayout']>
@@ -160,22 +169,14 @@ export abstract class OrcaRuntimeWithCloseHeadlessMobileTerminalTab extends Orca
     if (movedInMain) {
       return movedInMain
     }
-    if (!this.notifier?.moveSessionTab) {
+    if (!windowOwns(worktreeId) || !this.notifier?.moveSessionTab) {
       return this.moveHeadlessMobileSessionTab(worktreeId, snapshot, move)
     }
-    const hostTabId = this.resolveMobileSessionHostTabId(snapshot, move.tabId)
-    if (!hostTabId) {
-      throw new Error('tab_not_found')
-    }
-    const publicSnapshot = this.toMobileSessionTabsResult(snapshot)
-    const targetGroup = publicSnapshot.tabGroups?.find((group) => group.id === move.targetGroupId)
-    if (!targetGroup) {
-      throw new Error('target_group_not_found')
-    }
+    const { hostTabId, targetGroup } = this.requireGroupedMobileSessionMoveTarget(snapshot, move)
 
     // Clients address panes as tab::leaf; desktop groups use the outer tab id.
     if (move.kind === 'reorder') {
-      const tabOrder = this.normalizeMobileSessionTabOrder(snapshot, targetGroup, move.tabOrder)
+      const tabOrder = this.mobileSessionTabOrder.normalize(snapshot, targetGroup, move.tabOrder)
       if (!tabOrder.includes(hostTabId)) {
         throw new Error('invalid_tab_order')
       }
@@ -211,14 +212,14 @@ export abstract class OrcaRuntimeWithCloseHeadlessMobileTerminalTab extends Orca
     // Resolve legacy raw ids to the host tab id, matching tab-prop persistence.
     const snapshot = this.mobileSessionTabsByWorktree.get(worktreeId)
     const hostTabId = snapshot
-      ? (this.resolveMobileSessionHostTabId(snapshot, args.tabId) ?? args.tabId)
+      ? (resolveMobileSessionHostTabId(snapshot, args.tabId) ?? args.tabId)
       : args.tabId
     // Main owns pane renames; pass only geometry onward.
-    if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-      args = await this.nameMainPanes(worktreeId, hostTabId, args)
-    }
+
+    args = await this.nameMainPanes(worktreeId, hostTabId, args)
+
     // Attached renderers own geometry; forward only explicitly renamed panes so stale resent maps cannot overwrite host names.
-    if (this.hasAuthoritativeWindow()) {
+    if (windowOwns(worktreeId) && this.hasAuthoritativeWindow()) {
       // Why: only panes the client says it renamed; a resent map may predate the host's names.
       const renamed = new Set(args.renamedLeafIds)
       if (args.titlesByLeafId && renamed.size > 0 && this.notifier?.setPaneTitle) {
@@ -229,7 +230,7 @@ export abstract class OrcaRuntimeWithCloseHeadlessMobileTerminalTab extends Orca
         const forwarded = paneTitlesForDesktopWindow({ root, titlesByLeafId, tab })
         for (const { leafId, title } of forwarded.filter(({ leafId }) => renamed.has(leafId))) {
           // A failed send must fail the call, so the client retries rather than dropping it.
-          if (!this.notifier.setPaneTitle(hostTabId, leafId, title)) {
+          if (!this.notifier.setPaneTitle(hostTabId, leafId, title, worktreeId)) {
             throw new Error('runtime_unavailable')
           }
         }

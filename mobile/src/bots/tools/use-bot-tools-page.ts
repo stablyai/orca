@@ -5,6 +5,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { BotToolProblem } from '../../../../src/shared/bot-tools'
 import { isBotAppTool } from '../../../../src/shared/bots/bot-connector-entries'
+import { errorMessage } from '../../../../src/shared/errors/error-message'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import {
@@ -24,8 +25,10 @@ import {
 export type PhoneBotTools = {
   own: PhoneOwnTool[]
   inherited: { name: string; plugin?: true }[]
-  /** Whether its sessions also take the host's MCP servers; absent while the host's switch is off. */
+  /** Whether its sessions also take the host's MCP servers; absent from a host without MCP servers. */
   hostMcpServers?: boolean
+  /** The workspace key this host uses to scope host MCP servers for this bot. */
+  hostMcpWorkspaceKey?: string
 }
 
 type ToolProblems = Readonly<Record<string, BotToolProblem>>
@@ -112,9 +115,11 @@ export function useBotToolsPage(
   const runCheck = useCallback(
     (own: readonly PhoneOwnTool[]) => {
       stopCheck()
-      // Only URL servers Orca doesn't sign in to are checked: Orca's own sign-in has its own state.
+      // Only URL servers whose state isn't already known (sign-in or missing key) are checked.
       const checked =
-        scope === 'all' ? own : own.filter((tool) => isBotAppTool(tool) && !tool.signIn)
+        scope === 'all'
+          ? own
+          : own.filter((tool) => isBotAppTool(tool) && !tool.signIn && !tool.keyMissing)
       if (!client || checked.length === 0) {
         setProblems({})
         shareTools(hostKey, botId, { problems: {} })
@@ -132,17 +137,17 @@ export function useBotToolsPage(
         )
         .then((response) => botToolProblemsRead.interpret(response).problems)
         .catch(() =>
-          // Orca's own sign-ins aren't checked, so they never read as unconfirmed.
+          // Orca's own sign-ins and missing keys aren't checked, so they never read as unconfirmed.
           Object.fromEntries(
             checked
-              .filter((tool) => !tool.signIn)
+              .filter((tool) => !tool.signIn && !tool.keyMissing)
               .map((tool) => [
                 tool.name,
                 {
                   kind: 'unconfirmed' as const,
                   detail: t(
                     'bots.tools.checkUnfinished',
-                    'The native check did not finish. Check again to retry.'
+                    'The check did not finish. Check again to retry.'
                   )
                 }
               ])
@@ -182,7 +187,10 @@ export function useBotToolsPage(
           const next = {
             own: read.own ?? [],
             inherited: read.inherited ?? [],
-            ...(read.hostMcpServers === undefined ? {} : { hostMcpServers: read.hostMcpServers })
+            ...(read.hostMcpServers === undefined ? {} : { hostMcpServers: read.hostMcpServers }),
+            ...(read.hostMcpWorkspaceKey === undefined
+              ? {}
+              : { hostMcpWorkspaceKey: read.hostMcpWorkspaceKey })
           }
           setTools(next)
           shareTools(hostKey, botId, { own: next.own })
@@ -195,7 +203,7 @@ export function useBotToolsPage(
           if (gen !== lists.current.generation) {
             return lists.current.latest
           }
-          setError(caught instanceof Error ? caught.message : String(caught))
+          setError(errorMessage(caught))
         }
       })()
       lists.current.latest = settled

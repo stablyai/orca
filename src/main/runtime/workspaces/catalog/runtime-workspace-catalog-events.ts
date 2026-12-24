@@ -1,4 +1,8 @@
+import { markWorktreeCatalogRefreshAnnounced } from '../../../workspaces/catalog/repo-worktree-catalog-owner'
 import { onMcpHostListSignInChanged } from '../../../mcp-servers/mcp-host-list-sign-in'
+import { RuntimeWorkspaceNavigation } from '../startup/runtime-workspace-navigation'
+// Keeps the host list's epoch following sign-ins while chat MCP launch code stays lazy.
+import '../../../mcp-servers/mcp-host-list-epoch-sync'
 import { noteMcpHostListChanged } from '../../../mcp-servers/mcp-host-list-changes'
 import { getRepoRoutingConnectionId } from '../../../../shared/execution-host/execution-host'
 import type { Repo } from '../../../../shared/repository/repo-types'
@@ -8,6 +12,11 @@ import type { PullRequestChange } from '../../../github/pull-requests/refresh/pu
 import { OrcaRuntimeWithGetStatus } from '../../hosts/runtime-status'
 
 export abstract class RuntimeWorkspaceCatalogEvents extends OrcaRuntimeWithGetStatus {
+  protected readonly workspaceNavigation = new RuntimeWorkspaceNavigation({
+    getNotifier: () => this.notifier,
+    emitClientEvent: (event) => this.emitClientEvent(event)
+  })
+
   abstract invalidateResolvedWorktreeCache(): void
 
   abstract invalidateWorktreeScanCacheForRepo(repoId: string): void
@@ -22,16 +31,26 @@ export abstract class RuntimeWorkspaceCatalogEvents extends OrcaRuntimeWithGetSt
     this.emitClientEvent({ type: 'worktreesChanged', repoId })
   }
 
-  /** A background removal started or ended; every client refetches and reads the `removing` marker. */
+  /** A background removal started or ended; callers invalidate Git scans separately when Git mutated. */
   publishWorktreeRemovalChange(repoId: string): void {
     this.invalidateResolvedWorktreeCache()
-    this.notifyWorktreesChanged(repoId)
+    this.notifyWorktreesChanged(repoId, { invalidateGitScans: false })
   }
 
   // Catalog changes need fresh Git scans; metadata-only edits do not.
   notifyWorktreeCatalogChangedForRemoteClients(repoId: string): void {
     this.invalidateWorktreeScanCacheForRepo(repoId)
+    this.notifyPublishedCatalog(repoId)
+  }
+
+  notifyWorktreeHeadsPatchedForRemoteClients(repoId: string): void {
+    this.notifyPublishedCatalog(repoId)
+  }
+
+  // Keep freshly scanned rows and patched heads authoritative while clients refetch.
+  protected notifyPublishedCatalog(repoId: string): void {
     if (this.soleLocalRepo(repoId)) {
+      markWorktreeCatalogRefreshAnnounced(repoId)
       this.notifyWorktreesChangedForRemoteClients(repoId)
     }
   }
@@ -87,13 +106,15 @@ export abstract class RuntimeWorkspaceCatalogEvents extends OrcaRuntimeWithGetSt
   }
 
   // A sign-in finishing, failing to start or getting lost changes a row outside mcpServers.* calls.
-  protected readonly stopMcpServerSignInWatch = onMcpHostListSignInChanged(() =>
-    this.notifyMcpServersChanged()
+  protected readonly stopMcpServerSignInWatch = onMcpHostListSignInChanged((meta) =>
+    this.notifyMcpServersChanged(meta)
   )
 
   /** This host's MCP server list changed; its windows and every other client re-read it. */
-  notifyMcpServersChanged(): void {
-    noteMcpHostListChanged()
+  notifyMcpServersChanged(meta?: { displayOnly?: boolean }): void {
+    if (!meta?.displayOnly) {
+      noteMcpHostListChanged()
+    }
     this.notifier?.mcpServersChanged?.()
     this.emitClientEvent({ type: 'mcpServersChanged' })
   }

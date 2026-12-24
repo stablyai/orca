@@ -1,4 +1,5 @@
 import {
+  botFailure,
   botFailureText,
   readBotFailure,
   type BotFailure
@@ -21,6 +22,7 @@ import { useAppStore } from '@/store'
 import { GoogleAccountsNeedHostUpdate } from './google/set-bot-google'
 import type { AgentSessionRefusalReference } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import { BOT_MEMORY_NO_FACT } from '../../../../shared/bot-memory-quick-add'
+import { errorMessage } from '../../../../shared/errors/error-message'
 
 /** Bots name their agent as the product does ("Claude Code"); the shared catalog's "Claude" stays app-wide. */
 export function botAgentLabel(agent: TerminalAgent): string {
@@ -47,8 +49,15 @@ export function botRefusalText(refusal: AgentSessionRefusalReference, hostName?:
 /** The bot failure code the host sent with an error; null when it sent none. */
 export function botFailureOf(error: unknown): BotFailure | null {
   const data = error instanceof RuntimeRpcCallError ? error.response.error.data : undefined
-  return readBotFailure(
+  const failure = readBotFailure(
     typeof data === 'object' && data !== null && 'botFailure' in data ? data.botFailure : undefined
+  )
+  // Hosts from before the code sent only items_read_only.
+  return (
+    failure ??
+    (error instanceof RuntimeRpcCallError && error.code === 'items_read_only'
+      ? botFailure('itemsReadOnly')
+      : null)
   )
 }
 
@@ -60,10 +69,11 @@ export function botFailureMessage(error: unknown): string | null {
 
 /** The host's own words for a refusal, translated when it sent a code. */
 export function botErrorText(error: unknown): string {
-  return botFailureMessage(error) ?? (error instanceof Error ? error.message : String(error))
+  const text = botFailureMessage(error) ?? errorMessage(error)
+  return text.trim() || translate('bots.errors.generic', 'Something went wrong. Try again.')
 }
 
-// A sentence for people: capital first, end punctuation, and no snake_case code inside.
+// A sentence for people: capital first, end punctuation, and no snake_case code before any path.
 const HOST_SENTENCE = /^[A-Z][^\n]*\s[^\n]*[.!?]$/
 const CODE_TOKEN = /\b[a-z0-9]+_[a-z0-9_]+\b/
 
@@ -76,7 +86,9 @@ function hostSentenceOf(error: unknown): string | null {
   const text = error.message.trim()
   // A paired server's words call itself "this computer", which here would mean the Mac.
   const remote = error.target?.kind === 'environment' && /this computer/i.test(text)
-  return HOST_SENTENCE.test(text) && !CODE_TOKEN.test(text) && !remote ? text : null
+  // Folder names may hold underscores.
+  const beforePath = text.split(/[\\/]/, 1)[0]
+  return HOST_SENTENCE.test(text) && !CODE_TOKEN.test(beforePath) && !remote ? text : null
 }
 
 /** A create's refusal; an older host that checks the earlier purpose limit says so. */

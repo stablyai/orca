@@ -17,6 +17,43 @@ function capMarker(byteLength: number): string {
   return `\n… output truncated when saved, ${byteLength} bytes in total …\n`
 }
 
+/** Caps a finished tool output from its prefix and suffix slices without holding the whole text. */
+export function capJournalToolOutputEdges(
+  prefix: string,
+  suffix: string,
+  byteLength: number
+): string {
+  const marker = capMarker(byteLength)
+  const half = Math.floor((JOURNAL_TOOL_OUTPUT_CAP_BYTES - Buffer.byteLength(marker, 'utf8')) / 2)
+  return `${clampUtf8TextPrefix(prefix, half)}${marker}${clampUtf8TextTail(suffix, half).text}`
+}
+
+/** The cut copy this cap keeps of a whole output, byte-identical to a saved cut row's text. */
+export function capToolOutputText(
+  text: string,
+  byteLength = Buffer.byteLength(text, 'utf8')
+): string {
+  if (isUtf8ByteLengthWithinLimit(text, JOURNAL_TOOL_OUTPUT_CAP_BYTES)) {
+    return text
+  }
+  return capJournalToolOutputEdges(text, text, byteLength)
+}
+
+/** Pre-caps a finished tool output while preserving the original byteLength and digest. */
+export function capToolOutputPayload(text: string): AgentJournalBoundedPayload {
+  const byteLength = Buffer.byteLength(text, 'utf8')
+  const digest = digestPayload(text)
+  if (byteLength <= JOURNAL_TOOL_OUTPUT_CAP_BYTES) {
+    return { head: text, byteLength, digest, truncated: false }
+  }
+  return {
+    head: capToolOutputText(text, byteLength),
+    byteLength,
+    digest,
+    truncated: true
+  }
+}
+
 /**
  * The saved row keeps an output's first and last bytes; the middle is gone for good, as in a
  * terminal's scrollback. An output a previous revision already saved whole is never cut later.
@@ -43,9 +80,7 @@ export function capJournalToolOutput<T extends AgentJournalRenderItem>(
   ) {
     return item
   }
-  const marker = capMarker(output.byteLength)
-  const half = Math.floor((JOURNAL_TOOL_OUTPUT_CAP_BYTES - Buffer.byteLength(marker, 'utf8')) / 2)
-  const head = `${clampUtf8TextPrefix(output.head, half)}${marker}${clampUtf8TextTail(output.head, half).text}`
+  const head = capToolOutputText(output.head, output.byteLength)
   return { ...item, body: { ...body, output: { ...output, head, truncated: true } } }
 }
 
@@ -63,12 +98,17 @@ export function withUncappedToolOutput(
 }
 
 /** A payload this cap cut for good, not a running call's temporary preview, which completion replaces. */
-function isCapCut(payload: AgentJournalBoundedPayload): boolean {
+export function isCapCut(payload: AgentJournalBoundedPayload): boolean {
   return (
     payload.truncated &&
     payload.byteLength > JOURNAL_TOOL_OUTPUT_CAP_BYTES &&
     payload.head.includes(capMarker(payload.byteLength))
   )
+}
+
+export function matchesSavedPrefix(output: AgentJournalBoundedPayload, text: string) {
+  const cut = output.truncated ? output.head.indexOf(capMarker(output.byteLength)) : -1
+  return output.head.startsWith(text) || (cut > 0 && text.startsWith(output.head.slice(0, cut)))
 }
 
 /** Whether `text` is the whole output a saved cut payload was cut from: same length and digest. */
@@ -93,7 +133,19 @@ export function withSavedCutOutput(
     isCapCut(kept.output) &&
     body.output !== undefined &&
     // Rebuilt from the cut copy, or from the whole output it was cut from, of any tool.
-    (body.output.head === kept.output.head || isWholeOfCutOutput(body.output.head, kept.output))
+    ((!body.output.truncated && body.output.head === kept.output.head) ||
+      isWholeOfCutOutput(body.output.head, kept.output))
     ? { ...body, output: kept.output }
     : body
+}
+
+type Output = AgentJournalBoundedPayload | undefined
+export function lessOutput(a: Output, b: Output) {
+  if (!a || !b || a.byteLength <= b.byteLength) {
+    return !b
+  }
+  if (!a.truncated || !a.head || isCapCut(a)) {
+    return true
+  }
+  return Buffer.byteLength(b.head) <= Buffer.byteLength(a.head)
 }

@@ -1,34 +1,75 @@
-import { canShowRightSidebarForView } from '@/components/right-sidebar/visibility/right-sidebar-visibility'
+import { canShowRightSidebarForView } from '@/store/slices/right-sidebar/right-sidebar-visibility'
+import { tryFocusActiveBrowserAddressBar } from '@/components/browser-pane/assemble-chrome/address-bar/focus-active-browser-address-bar'
 import { runBuiltInOrReplacement } from '@/lib/plugins/commands/plugin-command-replacements'
+import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { showTerminalShortcutCaptureNotification } from '@/lib/notifications/terminal-shortcut-capture-notification'
 import { TOGGLE_FLOATING_TERMINAL_EVENT } from '@/components/floating-terminal/workspace/floating-workspace-open-intent'
+import { isFloatingWorkspacePanelFocused } from '@/components/floating-terminal/workspace/floating-workspace-terminal-actions'
 import { subscribeToUnpairedDeviceAuthNotification } from '../../components/mobile/pairing/unpaired-device-auth-notification'
+import { subscribeToDesktopPairingNotifications } from '../../components/mobile/pairing/desktop-pairing-notification-subscription'
 import { translate } from '@/i18n/i18n'
 import { toast } from 'sonner'
+import { isMainWindow } from '@/lib/workspace/ownership/window-ownership-client'
+import { reconcileAppRailPreview } from '@/store/slices/ui/app-rail-preview-preferences'
+import { openSkillsAfterSettings } from '@/runtime/window-ownership/open-skills-after-settings'
+import { appStoreActions } from '@/store/actions'
 import { useAppStore } from '../../store/index'
 import { showWorkspaceListThen } from '../../components/app-rail/app-rail-navigation'
 import { openPluginInstallLink } from '../../store/plugins/navigation/plugin-preview-request'
+import { emitProviderAccountOrderChanged } from '@/lib/provider-account-order-window-event'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
+import { registerMobilePairingIpcBridge } from '@/components/settings/mobile/pairing/mobile-qr-auto-generate'
+import { createLazyEventBridge } from '@/hooks/ipc-events/lazy-event-bridge'
 
-function getShortcutPlatform(): NodeJS.Platform {
-  if (navigator.userAgent.includes('Mac')) {
-    return 'darwin'
+export function openSettingsFromShortcut(): void {
+  useAppStore.getState().openSettingsPage()
+}
+
+export function toggleLeftSidebarFromShortcut(): void {
+  runBuiltInOrReplacement('sidebar.left.toggle', () => {
+    if (!showWorkspaceListThen(useAppStore)) {
+      useAppStore.getState().toggleSidebar()
+    }
+  })
+}
+
+export function toggleRightSidebarFromShortcut(options?: {
+  preferBrowserAddressBar?: boolean
+}): void {
+  const store = useAppStore.getState()
+  if (options?.preferBrowserAddressBar && tryFocusActiveBrowserAddressBar(store)) {
+    return
   }
-  if (navigator.userAgent.includes('Windows')) {
-    return 'win32'
+  if (!canShowRightSidebarForView(store.activeView)) {
+    return
   }
-  return 'linux'
+  runBuiltInOrReplacement('sidebar.right.toggle', () => store.toggleRightSidebar())
+}
+
+export function toggleWorktreePaletteFromShortcut(options?: { openOnly?: boolean }): void {
+  const store = useAppStore.getState()
+  if (store.activeModal === 'worktree-palette') {
+    if (!options?.openOnly) {
+      store.closeModal()
+    }
+    return
+  }
+  store.openModal('worktree-palette', {
+    floatingWorkspaceFocused: isFloatingWorkspacePanelFocused()
+  })
+}
+
+export function toggleFloatingTerminalFromShortcut(): void {
+  window.dispatchEvent(new CustomEvent(TOGGLE_FLOATING_TERMINAL_EVENT))
 }
 
 export function registerSettingsAndSidebarIpcBridge(unsubs: (() => void)[]): void {
-  unsubs.push(
-    window.api.ui.onOpenSettings(() => {
-      useAppStore.getState().openSettingsPage()
-    })
-  )
+  unsubs.push(window.api.ui.onOpenSettings(openSettingsFromShortcut))
+  registerMobilePairingIpcBridge(unsubs)
 
-  const unsubscribeOpenSkillShare = window.api.ui.onOpenSkillShare?.((shareId) => {
-    useAppStore.getState().openSkillShare(shareId)
-  })
+  const openSkillShare = (shareId: string): void =>
+    openSkillsAfterSettings(unsubs, () => appStoreActions.openSkillShare(shareId))
+  const unsubscribeOpenSkillShare = window.api.ui.onOpenSkillShare?.(openSkillShare)
   if (unsubscribeOpenSkillShare) {
     unsubs.push(unsubscribeOpenSkillShare)
   }
@@ -48,7 +89,7 @@ export function registerSettingsAndSidebarIpcBridge(unsubs: (() => void)[]): voi
     void pendingSkillShare
       .then((shareId) => {
         if (shareId) {
-          useAppStore.getState().openSkillShare(shareId)
+          openSkillShare(shareId)
         }
       })
       .catch(() => {})
@@ -101,6 +142,24 @@ export function registerSettingsAndSidebarIpcBridge(unsubs: (() => void)[]): voi
     })
   )
 
+  // The toast card loads with the first notice; main already handed each over, so none is dropped.
+  const pairingToast = createLazyEventBridge(
+    () => import('../../components/mobile/pairing/DesktopPairingNotificationToast'),
+    'desktop-pairing-notification-toast'
+  )
+  unsubs.push(
+    subscribeToDesktopPairingNotifications(window.api.mobile, (notification) =>
+      pairingToast.runConsumed(({ showDesktopPairingNotificationToast }) => {
+        const store = useAppStore.getState()
+        showDesktopPairingNotificationToast(notification, {
+          openSettingsPage: store.openSettingsPage,
+          openSettingsTarget: store.openSettingsTarget,
+          revokeDevice: window.api.mobile.revokeDevice
+        })
+      })
+    )
+  )
+
   unsubs.push(
     window.api.ui.onOpenFeatureTour(() => {
       useAppStore.getState().openModal('feature-wall', { source: 'help_menu' })
@@ -119,6 +178,12 @@ export function registerSettingsAndSidebarIpcBridge(unsubs: (() => void)[]): voi
         ? activeOwnerUpdates
         : updates
       useAppStore.setState({
+        ...(store.appRailPreview
+          ? {
+              appRailPreview: reconcileAppRailPreview(store, store.appRailPreview, settingsUpdates)
+                .appRailPreview
+            }
+          : {}),
         settings: {
           ...store.settings,
           ...settingsUpdates,
@@ -136,6 +201,9 @@ export function registerSettingsAndSidebarIpcBridge(unsubs: (() => void)[]): voi
             }
           : {})
       })
+      if ('providerAccountOrder' in updates) {
+        emitProviderAccountOrderChanged(LOCAL_EXECUTION_HOST_ID)
+      }
       if ('worktreeVisibilityDefaults' in updates) {
         void store.fetchAllWorktrees({ visibilityOwnerHostId: 'local' })
       }
@@ -145,7 +213,9 @@ export function registerSettingsAndSidebarIpcBridge(unsubs: (() => void)[]): voi
   // Why: UI view-state is shared with mobile via ui.set; re-hydrate so mobile changes reflect live in the desktop sidebar.
   unsubs.push(
     window.api.ui.onStateChanged((ui) => {
-      useAppStore.getState().hydratePersistedUI(ui, 'sync')
+      useAppStore
+        .getState()
+        .hydratePersistedUI(!isMainWindow() ? { ...ui, activeView: 'terminal' } : ui, 'sync')
     })
   )
 
@@ -157,44 +227,10 @@ export function registerSettingsAndSidebarIpcBridge(unsubs: (() => void)[]): voi
     )
   }
 
-  unsubs.push(
-    window.api.ui.onToggleLeftSidebar(() => {
-      runBuiltInOrReplacement('sidebar.left.toggle', () => {
-        if (!showWorkspaceListThen(useAppStore)) {
-          useAppStore.getState().toggleSidebar()
-        }
-      })
-    })
-  )
-
-  unsubs.push(
-    window.api.ui.onToggleRightSidebar(() => {
-      const store = useAppStore.getState()
-      if (!canShowRightSidebarForView(store.activeView)) {
-        return
-      }
-      runBuiltInOrReplacement('sidebar.right.toggle', () => store.toggleRightSidebar())
-    })
-  )
-
-  unsubs.push(
-    window.api.ui.onToggleWorktreePalette((options) => {
-      const store = useAppStore.getState()
-      if (store.activeModal === 'worktree-palette') {
-        if (!options?.openOnly) {
-          store.closeModal()
-        }
-        return
-      }
-      store.openModal('worktree-palette')
-    })
-  )
-
-  unsubs.push(
-    window.api.ui.onToggleFloatingTerminal(() => {
-      window.dispatchEvent(new CustomEvent(TOGGLE_FLOATING_TERMINAL_EVENT))
-    })
-  )
+  unsubs.push(window.api.ui.onToggleLeftSidebar(toggleLeftSidebarFromShortcut))
+  unsubs.push(window.api.ui.onToggleRightSidebar(toggleRightSidebarFromShortcut))
+  unsubs.push(window.api.ui.onToggleWorktreePalette(toggleWorktreePaletteFromShortcut))
+  unsubs.push(window.api.ui.onToggleFloatingTerminal(toggleFloatingTerminalFromShortcut))
 
   if (window.api.ui.onTerminalShortcutCaptured) {
     unsubs.push(

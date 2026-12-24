@@ -7,12 +7,10 @@ import type { AgentJournalItemBody } from '../../../../shared/agent-session/jour
 import type { AgentJournalAutomationRunNotStartedItem } from '../../../../shared/agent-journal-orca-card-items'
 import { readAutomationRunMessage } from '../../../../shared/automations/automation-run-message'
 import { runKeyedSerializedOperation } from '../../../../shared/concurrency/keyed-serialized-operations'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import type { StructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host'
-import {
-  requireStructuredHost,
-  runtimeBotChats,
-  type BotRunFields
-} from '../../../bots/bot-chat-session'
+import { requireStructuredHost, runtimeBotChats } from '../../../bots/bot-chat-session'
+import type { BotRunFields } from '../../../bots/bot-run-message-body'
 import { chatThatTookIt } from '../../../bots/bot-automation-sessions'
 import { automationRunMemoryLabel } from '../../../bots/bot-turn-source'
 import { ownerOnly } from './bots-caller-gates'
@@ -99,6 +97,7 @@ export function sendRunAgain(
 export const BOT_RUN_SEND_AGAIN_METHOD = defineMethod({
   name: 'bots.sendRunAgain',
   permission: 'workspace',
+  share: 'not-shared',
   params: BotRunSendAgainParams,
   handler: async ({ botId, sessionId, runId }, context) => {
     const { runtime } = context
@@ -120,7 +119,7 @@ export const BOT_RUN_SEND_AGAIN_METHOD = defineMethod({
                 .sessionId
             }
           } catch (error) {
-            throw new InvalidArgumentError(error instanceof Error ? error.message : String(error))
+            throw new InvalidArgumentError(errorMessage(error))
           }
         }
       },

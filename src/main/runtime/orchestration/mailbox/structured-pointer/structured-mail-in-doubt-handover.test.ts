@@ -112,7 +112,18 @@ function createHarness(
         isWhole: isWholeBody(input.body)
       }
       sends.push(record)
-      return await sendPlan(input)
+      const outcome = await sendPlan(input)
+      // A send the chat accepted is observed accepted, unless a test says otherwise.
+      const key = `${input.sessionId}:${input.operationId}`
+      if (outcome.kind === 'sent' && outcome.state === 'accepted' && !observations.has(key)) {
+        observations.set(key, {
+          epoch: '',
+          state: { kind: 'accepted' },
+          body: null,
+          withdrawal: 'unknown'
+        })
+      }
+      return outcome
     },
     observe: async (sessionId, operationId) => {
       const obs = observations.get(`${sessionId}:${operationId}`)
@@ -295,6 +306,19 @@ function expectPointerSend(send: RecordedSend, messageId: string, bodySnippet: s
   expect(send.text).not.toContain(bodySnippet)
 }
 
+/** A whole send in doubt while its owner still holds the mail: the owner is pointed at it, and the
+ *  pointer in doubt once more, never whole again. */
+function expectOwnerPointedTwice(sends: readonly RecordedSend[], owner: string, messageId: string) {
+  expect(sends.slice(0, 3).map((send) => [send.sessionId, send.isWhole])).toEqual([
+    [owner, true],
+    [owner, false],
+    [owner, false]
+  ])
+  for (const send of sends.slice(1, 3)) {
+    expectPointerSend(send, messageId, 'secret-whole-body-payload')
+  }
+}
+
 describe('STA-15763: an in-doubt whole send is never injected whole again', () => {
   it('move-first: A gets M whole (pending -> bindRun B -> settle unknown), B gets a pointer and check returns M', async () => {
     const db = openDb()
@@ -344,18 +368,17 @@ describe('STA-15763: an in-doubt whole send is never injected whole again', () =
 
     h.setSendPlan(() => ({ kind: 'sent', state: 'unknown' }))
     await h.drain(mailbox)
-    expect(h.sends).toHaveLength(1)
-    expect(h.sends[0]!.sessionId).toBe(SESSION_A)
-    expect(h.sends[0]!.isWhole).toBe(true)
+    expect(h.sends).toHaveLength(3)
+    expectOwnerPointedTwice(h.sends, SESSION_A, message.id)
     const firstOpId = h.sends[0]!.operationId
 
     expect(handOverCoordinatorChatRuns(db, SESSION_A, SESSION_B)).toBe(true)
     h.setSendPlan(() => ({ kind: 'sent', state: 'accepted' }))
     await h.drain(mailbox)
 
-    expect(h.sends).toHaveLength(2)
-    expect(h.sends[1]!.sessionId).toBe(SESSION_B)
-    expectPointerSend(h.sends[1]!, message.id, 'secret-whole-body-payload')
+    expect(h.sends).toHaveLength(4)
+    expect(h.sends[3]!.sessionId).toBe(SESSION_B)
+    expectPointerSend(h.sends[3]!, message.id, 'secret-whole-body-payload')
     expect(db.getMessageById(message.id)!.read).toBe(0)
     expect(await checkRunAsSession(db, SESSION_B, run.id)).toEqual([message.id])
     expect(readWholeOfferOpId(db, message.id)).toBe(firstOpId)
@@ -474,12 +497,13 @@ describe('STA-15763: an in-doubt whole send is never injected whole again', () =
       await h.drain(mailbox)
       const firstOpId = h.sends[0]!.operationId
 
+      expectOwnerPointedTwice(h.sends, SESSION_A, message.id)
       expect(handOverCoordinatorChatRuns(db, SESSION_A, SESSION_B)).toBe(true)
       h.setSendPlan(() => ({ kind: 'sent', state: 'pending' }))
       await h.drain(mailbox)
-      expect(h.sends).toHaveLength(2)
-      const bPointerOpId = h.sends[1]!.operationId
-      expectPointerSend(h.sends[1]!, message.id, 'secret-whole-body-payload')
+      expect(h.sends).toHaveLength(4)
+      const bPointerOpId = h.sends[3]!.operationId
+      expectPointerSend(h.sends[3]!, message.id, 'secret-whole-body-payload')
 
       h.setObservation(SESSION_B, bPointerOpId, {
         epoch: '',
@@ -494,9 +518,9 @@ describe('STA-15763: an in-doubt whole send is never injected whole again', () =
       await h.triggerJournal(SESSION_B, mailbox)
       await h.drain(mailbox)
 
-      expect(h.sends).toHaveLength(3)
-      expect(h.sends[2]!.sessionId).toBe(SESSION_B)
-      expectPointerSend(h.sends[2]!, message.id, 'secret-whole-body-payload')
+      expect(h.sends).toHaveLength(5)
+      expect(h.sends[4]!.sessionId).toBe(SESSION_B)
+      expectPointerSend(h.sends[4]!, message.id, 'secret-whole-body-payload')
       expect(readWholeOfferOpId(db, message.id)).toBe(firstOpId)
       expect(db.getMessageById(message.id)!.read).toBe(0)
     }
@@ -588,9 +612,12 @@ describe('STA-15763: an in-doubt whole send is never injected whole again', () =
     h.setSendPlan(() => ({ kind: 'sent', state: 'accepted' }))
     await h.drain(mailbox)
 
-    expect(h.sends).toHaveLength(1)
-    expect(h.sends[0]!.sessionId).toBe(SESSION_B)
-    expectPointerSend(h.sends[0]!, message.id, 'secret-whole-body-payload')
+    // A owned it while it was in doubt, so A is pointed at it, and once more for that pointer in
+    // doubt; then B, after the handover.
+    expect(h.sends.map((send) => send.sessionId)).toEqual([SESSION_A, SESSION_A, SESSION_B])
+    for (const send of h.sends) {
+      expectPointerSend(send, message.id, 'secret-whole-body-payload')
+    }
     expect(readWholeOfferOpId(db2, message.id)).toBe(inflightOpId)
   })
 
@@ -625,9 +652,8 @@ describe('STA-15763: an in-doubt whole send is never injected whole again', () =
     h.delivery.withdrawStale([mailbox])
     await h.drain(mailbox)
 
-    expect(h.sends).toHaveLength(1)
-    expect(h.sends[0]!.sessionId).toBe(SESSION_A)
-    expect(h.sends[0]!.isWhole).toBe(true)
+    expect(h.sends).toHaveLength(3)
+    expectOwnerPointedTwice(h.sends, SESSION_A, message.id)
     const wholeRetryOp = h.sends[0]!.operationId
     expect(readWholeOfferOpId(db, message.id)).toBe(wholeRetryOp)
 
@@ -635,9 +661,9 @@ describe('STA-15763: an in-doubt whole send is never injected whole again', () =
     expect(handOverCoordinatorChatRuns(db, SESSION_A, SESSION_B)).toBe(true)
     h.setSendPlan(() => ({ kind: 'sent', state: 'accepted' }))
     await h.drain(mailbox)
-    expect(h.sends).toHaveLength(2)
-    expect(h.sends[1]!.sessionId).toBe(SESSION_B)
-    expectPointerSend(h.sends[1]!, message.id, 'secret-whole-body-payload')
+    expect(h.sends).toHaveLength(4)
+    expect(h.sends[3]!.sessionId).toBe(SESSION_B)
+    expectPointerSend(h.sends[3]!, message.id, 'secret-whole-body-payload')
   })
 
   it('upgrade backfill preserves an in-flight send even when messages.to_handle moved to another mailbox', () => {

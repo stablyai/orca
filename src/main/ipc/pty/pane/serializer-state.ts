@@ -1,7 +1,7 @@
 import type { WebContents } from 'electron'
 import { abortWhenRendererGone } from '../../renderer-requests/renderer-lifetime-abort'
 import { RendererTerminalSerializerReadiness } from './renderer-terminal-serializer-readiness'
-import { isValidPaneKey, paneKeyPtyId } from './key-state'
+import { isValidPaneKey, paneKeyPtyId } from '../../../pty/pane/key-state'
 
 // Predeclare renderer serialization before spawn to suppress daemon seeding; generations fence pane-key reuse.
 export let pendingSerializerGenSeq = 0
@@ -69,6 +69,16 @@ export function settlePendingPaneSerializer(paneKey: string, gen: number): boole
   }
   pendingByPaneKey.delete(paneKey)
   return true
+}
+
+/** Delete a generation-to-PTY binding unless a different live pane declaration currently owns that generation. */
+export function deletePendingPtyIdIfUnowned(gen: number): void {
+  for (const pending of pendingByPaneKey.values()) {
+    if (pending.gen === gen) {
+      return
+    }
+  }
+  pendingPtyIdBySerializerGeneration.delete(gen)
 }
 
 export function hasPendingRendererSerializerForPaneKey(paneKey: string): boolean {

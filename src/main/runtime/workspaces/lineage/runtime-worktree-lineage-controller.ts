@@ -33,6 +33,8 @@ import { getCanonicalUserDataPath } from '../../../persistence/loading-store/use
 import { RuntimeLineageError, LINEAGE_PARENT_AMBIGUOUS } from './runtime-lineage-error'
 import { readHostBotWorkspacePlace } from '../../../bots/bot-workspace-place'
 import type { BotWorkspacePlace } from '../../../../shared/bots/bot-spawned-agent-mute'
+import type { WorkspaceBotOwner } from '../../../../shared/worktree/types'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import {
   formatAmbiguousCwdParentMessage,
   enforceCreateLineageHostBoundary,
@@ -108,7 +110,24 @@ export class RuntimeWorktreeLineageController {
     ) {
       throw new RuntimeLineageError(LINEAGE_PARENT_AMBIGUOUS, formatAmbiguousCwdParentMessage())
     }
-    return retained
+    const ctx = input?.orchestrationContext
+    return ctx?.taskId
+      ? {
+          ...retained,
+          orchestrationProvenance: {
+            taskId: ctx.taskId,
+            ...(ctx.orchestrationRunId ? { orchestrationRunId: ctx.orchestrationRunId } : {})
+          }
+        }
+      : retained
+  }
+
+  /** Durable bot ownership of an actor running in `workspaceId`; overridden by `BotWorktreeLineageController`. */
+  async resolveActorBotOwner(
+    _workspaceId: string,
+    _callerAgentSessionId?: string
+  ): Promise<WorkspaceBotOwner | undefined> {
+    return undefined
   }
 
   /** The parent a same-store create would infer from this caller context, as a ref for a child in
@@ -119,19 +138,25 @@ export class RuntimeWorktreeLineageController {
       WorktreeLineageInput,
       | 'envParentWorkspace'
       | 'callerTerminalHandle'
+      | 'callerAgentSessionId'
       | 'cwdParentWorktree'
       | 'cwdParentAmbiguous'
       | 'comment'
     >,
     installationId: string | undefined
   ): Promise<
-    { parent: CrossStoreParentRef; source: CrossStoreInferredSource } | { reason: string }
+    | {
+        parent: CrossStoreParentRef
+        source: CrossStoreInferredSource
+        botOwner?: WorkspaceBotOwner
+      }
+    | { reason: string }
   > {
     let resolution: WorktreeLineageResolution
     try {
       resolution = await this.resolveCreate(input)
     } catch (error) {
-      return { reason: error instanceof Error ? error.message : String(error) }
+      return { reason: errorMessage(error) }
     }
     if (resolution.kind !== 'lineage') {
       const conflict =
@@ -162,7 +187,14 @@ export class RuntimeWorktreeLineageController {
     const place = this.deps.readBotWorkspacePlace
       ? this.deps.readBotWorkspacePlace(parentWorkspaceId, parentHostId)
       : readHostBotWorkspacePlace(this.deps.getStore(), parentWorkspaceId, parentHostId)
-    return { parent: place !== null ? { ...ref, botOwned: true } : ref, source: capture.source }
+    const botOwner =
+      resolution.botOwner ??
+      (await this.resolveActorBotOwner(parentWorkspaceId, input.callerAgentSessionId))
+    return {
+      parent: place !== null ? { ...ref, botOwned: true } : ref,
+      source: capture.source,
+      ...(botOwner ? { botOwner } : {})
+    }
   }
 
   /** This store's identity; the published descriptor reads the same file at the canonical path. */

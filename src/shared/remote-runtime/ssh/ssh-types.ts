@@ -6,11 +6,11 @@ export const MIN_SSH_RELAY_GRACE_PERIOD_SECONDS = 60
 export const MAX_SSH_RELAY_GRACE_PERIOD_SECONDS = 7 * 24 * 60 * 60
 export const LEGACY_DEFAULT_SSH_RELAY_GRACE_PERIOD_SECONDS = 3 * 60 * 60
 
-/** pinned-node uses uploaded Node/prebuilt addons (D6 ladder/D5 design); opt-in legacy uses host Node/npm native deps. */
+/** pinned-node uses uploaded Node/prebuilt addons; opt-in legacy uses host Node/npm native deps. */
 export const SSH_REMOTE_RUNTIMES = ['legacy', 'pinned-node'] as const
 export type SshRemoteRuntime = (typeof SSH_REMOTE_RUNTIMES)[number]
 
-/** Where the design D6 fallback ladder landed; `legacy` is the opt-in host-npm path outside it. */
+/** Where the Node runtime fallback ladder landed; `legacy` is the opt-in host-npm path outside it. */
 export const SSH_REMOTE_RUNTIME_RUNGS = ['A', 'B', 'C', 'D', 'legacy'] as const
 export type SshRemoteRuntimeRung = (typeof SSH_REMOTE_RUNTIME_RUNGS)[number]
 
@@ -41,6 +41,10 @@ export type SshTarget = {
   username: string
   /** Path to private key file, if using key-based auth. */
   identityFile?: string
+  /** Every ssh_config key in order when there are several; read it through targetIdentityFiles. */
+  identityFiles?: string[]
+  /** True when ssh_config set IdentityFile none with no explicit key path. */
+  identityFileNone?: boolean
   /** SSH agent socket path from IdentityAgent, if configured. */
   identityAgent?: string
   /** Whether OpenSSH IdentitiesOnly should limit public-key auth attempts. */
@@ -79,6 +83,8 @@ export type SshTarget = {
   remoteRuntimeResolution?: SshRemoteRuntimeResolution
   /** Main-owned registration incarnation fences automation reuse after create/re-create/re-adopt; connect state never advances it. */
   generation?: number
+  /** Confirmed local cleanup may outlive its project, but never a new target registration. */
+  pendingWorkspaceCleanup?: { generation: number; worktreeIds: string[] }
   /** Main-owned provisioning intent; never fall back to a relay while it exists. */
   orcadProvisioning?: OrcadSshProvisioningIntent
   /** Main-owned: managed orcad can't run on this host; retried once this app version changes. */
@@ -103,6 +109,7 @@ export type SshTargetCreateInput = Omit<
   SshTarget,
   | 'id'
   | 'generation'
+  | 'pendingWorkspaceCleanup'
   | 'orcadProvisioning'
   | 'orcadFence'
   | 'managedServerUnavailable'
@@ -383,7 +390,7 @@ export function isLiveSshPtyLease(lease: Pick<SshRemotePtyLease, 'state'>): bool
   return lease.state === 'attached' || lease.state === 'detached'
 }
 
-/** Expired means lost client route, never proven remote exit (ssh-execution-boundary.md).
+/** Expired means lost client route, never proven remote exit (docs/agents-md-refs/ssh-execution-boundary.md).
  * Superseded/recycled marks prove this route unusable; unmarked orphans may reattach to discover whether the shell survived. */
 export function sshRemotePtyLeaseAllowsReattach(
   lease: Pick<SshRemotePtyLease, 'state' | 'supersededBy' | 'relayIdRecycled'>
@@ -405,10 +412,7 @@ export type SshPtyConsumerRecovery = {
   clientGeneration: number
   ownerGeneration: number
   ownerLease: string
-  outputFlowControl?: {
-    version: 1
-    windowSu: number
-  }
+  outputFlowControl?: { version: 1; windowSu: number }
 }
 
 export type PortForwardEntry = {
@@ -432,7 +436,5 @@ export type DetectedPort = {
 }
 
 /** Main maps terminal-advertised URLs onto relay scan rows for IPC/UI. */
-export type EnrichedDetectedPort = DetectedPort & {
-  advertisedUrl?: string
-  advertisedProtocol?: 'http' | 'https'
-}
+export type EnrichedDetectedPort = DetectedPort &
+  Pick<PortForwardEntry, 'advertisedUrl' | 'advertisedProtocol'>

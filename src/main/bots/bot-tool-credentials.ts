@@ -4,7 +4,6 @@
 import { BotFailureError } from '../../shared/bots/bot-failure-copy'
 import { createHash, randomBytes } from 'node:crypto'
 import { readFileSync, rmSync } from 'node:fs'
-import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { writeSecureFile } from '../../shared/secure-storage/secure-file'
 import { announceBotToolCredentialsEnded } from './bot-tool-credential-ended'
@@ -22,6 +21,7 @@ import {
   BotToolOAuthRecordSchema,
   type BotToolOAuthRecord
 } from './tool-oauth/bot-tool-oauth-record'
+import { orcaUserDir } from '../credentials/orca-user-directory'
 
 export type { BotToolOAuthRecord }
 
@@ -50,8 +50,7 @@ export function useBotToolCredentialsRoot(root: string | null): void {
   rootOverride = root
 }
 
-const credentialsRoot = (): string =>
-  rootOverride ?? join(homedir(), '.orca', 'bot-tool-credentials')
+const credentialsRoot = (): string => rootOverride ?? join(orcaUserDir(), 'bot-tool-credentials')
 
 export const botToolCredentialsPath = (folder: string): string =>
   join(
@@ -131,11 +130,13 @@ export function readBotToolOAuth(folder: string, id: string): BotToolOAuthEntry 
   return botToolCredentialsReader(folder).oauth(id)
 }
 
-type BotToolCredentialsReader = {
+export type BotToolCredentialsReader = {
   credential: (id: string) => BotToolCredential | null
   oauth: (id: string) => BotToolOAuthEntry | null
   /** An entry is stored under `id` but doesn't open here (sealed under another keychain, or moved). */
   unreadable: (id: string) => boolean
+  /** Anything is stored under `id`, opened or not. */
+  has: (id: string) => boolean
 }
 
 /**
@@ -149,7 +150,8 @@ export function botToolCredentialsReader(folder: string): BotToolCredentialsRead
   return {
     credential: (id) => credentialOf(entry(id)),
     oauth: (id) => oauthOf(entry(id)),
-    unreadable: (id) => Object.hasOwn(store(), id) && entry(id) === null
+    unreadable: (id) => Object.hasOwn(store(), id) && entry(id) === null,
+    has: (id) => Object.hasOwn(store(), id)
   }
 }
 

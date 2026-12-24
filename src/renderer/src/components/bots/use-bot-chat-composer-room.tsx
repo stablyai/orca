@@ -1,6 +1,6 @@
-import { useContext, useMemo, useSyncExternalStore, type ReactNode } from 'react'
-import { botRefKey, isSameBot, ownBotHost } from '@/lib/bot-hosts'
-import { readLiveBotHostIds, subscribeToBotChanges } from '@/lib/bot-catalog-snapshot'
+import { useContext, useMemo, type ReactNode } from 'react'
+import { botRefKey, isSameBot } from '@/lib/bot-hosts'
+import { useLiveBotHostIds } from '@/lib/bot-host-views'
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import {
   LOCAL_EXECUTION_HOST_ID,
@@ -8,16 +8,14 @@ import {
 } from '../../../../shared/execution-host/execution-host'
 import type { Bot } from '../../../../shared/bot-types'
 import { useTranslate } from '@/i18n/use-translate'
-import { useBots, useBotsEnabled } from '@/lib/bot-catalog'
+import { useBots, useBotsEnabled, useHostBots } from '@/lib/bot-catalog'
 import {
-  botClientMentionToken,
-  botMentionToken,
-  botMentionTokens
-} from '../../../../shared/bots/bot-mention-context'
-import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../../shared/agent-session/identity/orca-session-address-prefix'
-import { toast } from 'sonner'
-import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import { usePairedServerClientInstallation } from './use-paired-server-client-mentions'
+  botMentionServer,
+  crossHostBotMentionToken,
+  deriveBotMentionHostBadge,
+  orderActiveHostMentionBots
+} from '../../../../shared/bots/bot-mention-targets'
+import { usePairedServerClientHosts } from './use-paired-server-client-mentions'
 import {
   NativeChatBotChatTitleContext,
   NativeChatMentionEveryoneContext,
@@ -34,46 +32,53 @@ import {
 import { useBotChatPicker } from './use-bot-chat-picker'
 import { NativeChatVisualOwnerContext } from '../native-chat/media/visuals/native-chat-visual-owner'
 import { useBotForWorkspace } from './bot-workspace'
-import { BotAvatar } from './BotAvatar'
-import { refreshBotPurposes, useKnownBotPurposes } from './use-bot-purposes'
+import { BotAvatar } from './avatars/BotAvatar'
+import { refreshBotPurposes, useKnownBotPurposes } from './create/use-bot-purposes'
 import { useBotMentionTargets } from './use-bot-mention-targets'
 import { BotMentionHostBadge } from './BotMentionHostBadge'
 import { useBotHostLabels } from './use-bot-host-label'
-import { botMentionServer } from './bot-mention-server'
+import { isRelayedWslBotHost } from './bot-group-members-dialog-roster'
+import { useAppStore } from '@/store'
+import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
 
 /** `@` lists the owner's bots above files, each with what it is for, sent as `[Bot: <name>](bot:<id>)`
  *  so the host tells the agent how to ask them; in a bot's own chat that bot comes first, for its other
  *  chats, where chats can be picked. A chat on this computer lists its paired servers' bots too, after
- *  its own, with the server's pill, named `(bot:<id>@<server>)`, which this computer reaches with
- *  `--on`; a server that is down dims its bots in place. A chat on a server lists only that server's.
- *  Paused bots show but can't be picked. */
+ *  its own, with the server's pill, named `(bot:<id>@<encoded server>)`, which this computer reaches with
+ *  `--on`; a server that is down dims its bots in place. A chat on a server lists that server's, then
+ *  those of each host here paired to it (this computer, WSL, other servers), named for that host.
+ *  Paused bots, and bots this computer can't message, show but can't be picked. */
 export function useBotChatComposerRoom(
   workspaceId: string | undefined,
   hostId: ExecutionHostId | null,
   /** Where the chat's host reads chat picks, its bot's own chats list under it. */
-  selfChats = false,
-  /** The chat's session: sending a message that names an agent here in a paired server's chat
-   *  introduces it to that chat. */
-  sessionId: string | null = null
+  selfChats = false
 ): NativeChatBotChatRoom | undefined {
   const t = useTranslate()
-  const self = useBotForWorkspace(workspaceId ?? null)
-  const bots = useBots(useBotsEnabled() && workspaceId !== undefined && hostId !== null)
-  // On a paired server whose agents can message agents here: this computer's bots list after its own.
-  const clientInstallation = usePairedServerClientInstallation(hostId)
+  const self = useBotForWorkspace(workspaceId ?? null, hostId ?? undefined)
+  const bots = useBots(useBotsEnabled() && workspaceId !== undefined && hostId !== null, 'roster')
+  // On a paired server: the bots of every host here its agents can message list after its own.
+  const clientHosts = usePairedServerClientHosts(hostId)
   const listed = useMemo(() => {
     const here = bots.filter((bot) => bot.hostId === hostId)
-    const own = self ? here.find((bot) => isSameBot(bot, self)) : undefined
-    const others = here.filter((bot) => bot !== own)
-    const first = [...(own && selfChats ? [own] : []), ...others]
+    const first = orderActiveHostMentionBots(
+      here,
+      self && self.hostId === hostId ? self.id : null,
+      selfChats
+    )
     if (hostId === LOCAL_EXECUTION_HOST_ID) {
       return [...first, ...bots.filter(isOnPairedServer)]
     }
-    return clientInstallation ? [...first, ...bots.filter(isOnThisComputer)] : first
-  }, [bots, self, hostId, selfChats, clientInstallation])
-  const live = useSyncExternalStore(subscribeToBotChanges, readLiveBotHostIds, readLiveBotHostIds)
-  const hostLabels = useBotHostLabels(
-    listed.flatMap((bot) => (bot.hostId === hostId ? [] : [bot.hostId]))
+    return clientHosts.size > 0
+      ? [...first, ...bots.filter((bot) => clientHosts.has(bot.hostId))]
+      : first
+  }, [bots, self, hostId, selfChats, clientHosts])
+  const otherHosts = listed.flatMap((bot) => (bot.hostId === hostId ? [] : [bot.hostId]))
+  const live = useLiveBotHostIds(otherHosts.length > 0)
+  const hostLabels = useBotHostLabels(otherHosts)
+  // Badges are relative to the chat's computer, so this window's own agents take its name too.
+  const localLabel = useAppStore((state) =>
+    selectExecutionHostDisplayLabel(state, LOCAL_EXECUTION_HOST_ID, { t })
   )
   // What each is for is read once for every chat, and only when someone opens `@`.
   const purposes = useKnownBotPurposes()
@@ -88,6 +93,13 @@ export function useBotChatComposerRoom(
         const own = self !== null && isSameBot(bot, self)
         const detail = own ? undefined : purposes.get(botRefKey(bot))
         const elsewhere = bot.hostId !== hostId
+        const hostOffline = elsewhere && !live.includes(bot.hostId)
+        const hostBadge = deriveBotMentionHostBadge({
+          isRemoteHost: elsewhere,
+          hostLabel:
+            bot.hostId === LOCAL_EXECUTION_HOST_ID ? localLabel : hostLabels.get(bot.hostId),
+          hostOffline
+        })
         return {
           name: bot.name,
           // Keyed by bot and computer, so same-named bots on two computers both list.
@@ -96,24 +108,21 @@ export function useBotChatComposerRoom(
           recentKey: botRefKey(bot),
           icon: <BotAvatar bot={bot} className="size-5 shrink-0" />,
           ...(detail ? { detail } : {}),
-          ...(elsewhere
+          ...(hostBadge
             ? {
                 host: (
-                  <BotMentionHostBadge
-                    label={
-                      isOnThisComputer(bot)
-                        ? t('bots.groups.thisComputer', 'This computer')
-                        : hostLabels.get(bot.hostId)
-                    }
-                    inline
-                    offline={!live.includes(bot.hostId)}
-                  />
+                  <BotMentionHostBadge label={hostBadge.label} inline offline={hostBadge.offline} />
                 )
               }
             : {}),
-          ...(elsewhere && !live.includes(bot.hostId) ? { dimmed: true as const } : {}),
+          ...(hostOffline ? { dimmed: true as const } : {}),
           ...(own ? { note: t('bots.chat.mentionOwnChats', 'Your other chats') } : {}),
-          ...(bot.paused ? { unavailable: t('bots.chat.mentionPaused', 'Paused') } : {})
+          // Agent mail can't reach a paired computer's WSL host, so its agent would never be told.
+          ...(bot.paused
+            ? { unavailable: t('bots.chat.mentionPaused', 'Paused') }
+            : elsewhere && !clientHosts.has(bot.hostId) && isRelayedWslBotHost(bot.hostId)
+              ? { unavailable: t('bots.chat.mentionUnreachable', 'Unreachable') }
+              : {})
         }
       }),
       // Every chat, a bot's own too, names a picked bot by id, so one rule covers them all.
@@ -123,47 +132,23 @@ export function useBotChatComposerRoom(
           return undefined
         }
         if (bot.hostId === hostId) {
-          return botMentionToken(bot)
+          return crossHostBotMentionToken(bot)
         }
-        const server = hostId ? botMentionServer(hostId) : null
-        if (clientInstallation && server && sessionId && isOnThisComputer(bot)) {
-          return botClientMentionToken(bot, clientInstallation)
-        }
-        return botMentionToken(bot, undefined, botMentionServer(bot.hostId) ?? undefined)
+        // Names the agent so the server's agent can address it; delivery follows the server's switch.
+        const clientInstallation = clientHosts.get(bot.hostId)
+        return crossHostBotMentionToken(
+          bot,
+          clientInstallation
+            ? { client: clientInstallation }
+            : { server: botMentionServer(bot.hostId) ?? undefined }
+        )
       },
-      // Sent, not picked: a draft deleted unsent introduces no one.
-      sent: (text: string) => {
-        const server = hostId ? botMentionServer(hostId) : null
-        if (!clientInstallation || !server || !sessionId) {
-          return
-        }
-        for (const mention of botMentionTokens(text)) {
-          const bot = listed.find((entry) => entry.id === mention.id && isOnThisComputer(entry))
-          if (bot && mention.client === clientInstallation) {
-            introduceToServerChat(server, sessionId, bot.id)
-          }
-        }
-      },
-      placeholder: t(
-        'bots.chat.mentionPlaceholder',
-        'Ask anything, @ to mention bots or files, / for commands'
-      )
+      placeholder: t('bots.chat.mentionPlaceholder', 'Ask anything, @ or /')
     }
-  }, [listed, purposes, self, hostId, live, hostLabels, t, clientInstallation, sessionId])
+  }, [listed, purposes, self, hostId, live, hostLabels, localLabel, t, clientHosts])
 }
 
 const isOnPairedServer = (bot: Bot): boolean => botMentionServer(bot.hostId) !== null
-const isOnThisComputer = (bot: Bot): boolean => bot.hostId === LOCAL_EXECUTION_HOST_ID
-
-/** Sending a message that names an agent here in a paired server's chat lets that chat's agents ask
- *  it, each ask still waiting on a person's answer; recorded on this computer only. */
-function introduceToServerChat(environmentId: string, sessionId: string, botId: string): void {
-  callRuntimeRpc(ownBotHost().target, 'pairedServerAsks.introduce', {
-    environmentId,
-    rootSession: `${ORCA_SESSION_ADDRESS_PREFIX}${sessionId}`,
-    botId
-  }).catch((error: unknown) => toast.error(error instanceof Error ? error.message : String(error)))
-}
 
 /** `@` lists the owner's bots, which render as chips, as in a group room. */
 export function BotChatRoom({
@@ -205,17 +190,14 @@ export function BotWorkspaceChatRoom({
   sessionId: string | null
   children: ReactNode
 }): React.JSX.Element {
-  const self = useBotForWorkspace(workspaceId ?? null)
-  const bots = useBots(useBotsEnabled() && hostId !== null)
-  const hostBots = useMemo(() => bots.filter((bot) => bot.hostId === hostId), [bots, hostId])
+  const self = useBotForWorkspace(workspaceId ?? null, hostId ?? undefined)
+  const hostBots = useHostBots(
+    hostId ?? LOCAL_EXECUTION_HOST_ID,
+    useBotsEnabled() && hostId !== null
+  )
   const ownBot = (self && hostBots.find((bot) => isSameBot(bot, self))) || null
   const picker = useBotChatPicker(hostId, hostBots, ownBot, sessionId)
-  const room = useBotChatComposerRoom(
-    workspaceId ?? undefined,
-    hostId,
-    picker.selfId !== null,
-    sessionId
-  )
+  const room = useBotChatComposerRoom(workspaceId ?? undefined, hostId, picker.selfId !== null)
   // Bots a draft names show as they are now, room or not: deleted, paused or renamed.
   const mentionTargets = useBotMentionTargets(hostId)
   const chatTitle = useBotChatMentionTitle(hostId)

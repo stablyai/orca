@@ -23,6 +23,7 @@ export type AgentChildWorkLiveObservation = {
   handle: AgentChildWorkEvidenceHandle
   kind: AgentChildWorkKind
   residency: AgentChildWorkResidency
+  startUnsaved?: true
   state: Exclude<AgentChildWorkState, 'done'>
   name?: string
   description?: string
@@ -58,12 +59,22 @@ export type AgentChildWorkOperationEvidence = {
   model?: string
 }
 
+/** A spawn result can supply a missing model even after the child has settled. */
+export type AgentChildWorkResultModelEvidence = {
+  type: 'result-model'
+  observedAt: number
+  taskId: string
+  toolUseId: string
+  model: string
+}
+
 /** The child's own terminal frame. `unknown` is an ending whose status the provider did not say. */
 export type AgentChildWorkEndedEvidence = {
   type: 'ended'
   observedAt: number
   handle: AgentChildWorkEvidenceHandle
   outcome: AgentChildWorkOutcome
+  effort?: string
   lastMessage?: string
   totalTokens?: number
 }
@@ -95,6 +106,7 @@ export type AgentChildWorkRemovedEvidence = {
 export type AgentChildWorkEvidence =
   | AgentChildWorkLiveEvidence
   | AgentChildWorkOperationEvidence
+  | AgentChildWorkResultModelEvidence
   | AgentChildWorkEndedEvidence
   | AgentChildWorkRemovedEvidence
   | AgentChildWorkStopAcknowledgedEvidence

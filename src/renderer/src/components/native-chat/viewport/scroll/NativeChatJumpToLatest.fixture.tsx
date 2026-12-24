@@ -19,7 +19,7 @@ function Transcript({ settings }: { settings?: Partial<GlobalSettings> }): React
   const style = nativeChatAppearanceStyle({ theme, ...settings })
   return (
     <div
-      className={`${NATIVE_CHAT_APPEARANCE_ROOT_CLASS} relative h-56 overflow-hidden px-4 pt-3 text-sm text-chat-foreground`}
+      className={`${NATIVE_CHAT_APPEARANCE_ROOT_CLASS} ${style.colorScheme === 'dark' ? 'nc-d' : style.colorScheme === 'light' ? 'nc-l' : ''} relative h-56 overflow-hidden px-4 pt-3 text-sm text-chat-foreground`}
       style={style}
       data-native-chat-scheme={style.colorScheme}
     >

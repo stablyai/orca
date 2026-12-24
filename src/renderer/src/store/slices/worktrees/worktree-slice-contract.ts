@@ -1,3 +1,4 @@
+import type { ActivityStamps } from './session/workspace-activity-stamps'
 import type {
   WorktreeFetchOptions,
   DirectSshWorktreeFetchOptions
@@ -18,6 +19,7 @@ import type {
   CreatedWorktreeResult
 } from './create/worktree-create-payload'
 import type { WorktreeCatalogVersion } from '../../../../../shared/worktree/catalog/catalog-version'
+import type { PersonWorkspaceKey } from '../../../../../shared/workspace/identity/person-workspace-key'
 import type { WorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import type { WorkspaceSource as WorkspaceCreateTelemetrySource } from '../../../../../shared/workspace/creation/workspace-source'
@@ -46,6 +48,8 @@ import type {
 import type { WorktreeRemovalTarget } from '../../../../../shared/worktree/removal/removal'
 import type { TerminalGitHubPRLink } from '../../../../../shared/terminal/links/terminal-github-pr-link-detector'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import type { PreservedBranchCleanup } from '../../../../../shared/git/branches/preserved-branch-cleanup'
+import type { PreservedBranchForceDeleteFailure } from '../../../../../shared/git/branches/preserved-branch-force-delete-refusal'
 import type { TerminalPaneRecoveryOutcome } from '../../../../../shared/workspace-layout/terminal-tab-types'
 import type {
   TerminalRecoveryRemountRequest,
@@ -70,15 +74,25 @@ import type {
   WorktreeDeleteStateTarget
 } from './teardown/worktree-delete-state-types'
 
-import type { RendererRemoveWorktreeResult } from './teardown/renderer-remove-worktree-result'
+import type { WorktreeRemovalOutcome } from './teardown/renderer-remove-worktree-result'
+
+import type { PendingSidebarParents } from './metadata/pending-sidebar-parents'
 
 export type WorktreeSlice = {
+  pendingSidebarParents: PendingSidebarParents
+  withPendingSidebarParent: (
+    children: readonly Worktree[],
+    parent: Worktree | null,
+    save: () => Promise<void>
+  ) => Promise<void>
   worktreesByRepo: Record<string, Worktree[]>
   detectedWorktreesByRepo: Record<string, DetectedWorktreeListResult>
   /** Newest catalog version applied per repo and host; an older publication is never applied. */
   worktreeCatalogVersionByRepoHost: Record<string, WorktreeCatalogVersion>
   /** Host-qualified evidence from admitted Git listings, including empty results. */
   worktreeCatalogAuthorityByRepoHost: Partial<Record<string, WorktreeCatalogAuthority>>
+  /** True once any listing result has been applied; session-hydrated placeholder rows don't count. */
+  hasAppliedWorktreeListing: boolean
   worktreeLineageById: Readonly<Record<string, WorktreeLineage>>
   workspaceLineageByChildKey: Readonly<Record<WorkspaceKey, WorkspaceLineage>>
   /** Each store's saved cross-store parents as it keeps them, by lineage store key (OWN_LINEAGE_STORE_KEY or a paired environment id). */
@@ -86,7 +100,7 @@ export type WorktreeSlice = {
   /** This desktop store's installationId; undefined until its lineage list answers. */
   ownLineageInstallationId: string | undefined
   activeWorktreeId: string | null
-  activeWorkspaceKey: WorkspaceKey | null
+  activeWorkspaceKey: WorkspaceKey | PersonWorkspaceKey | null
   activeWorkspaceExecutionHostId: ExecutionHostId | null
   /** Session-only pending creates stay outside real worktree rows until git succeeds; fake rows would reach status, tabs, persistence and PTY spawn. */
   pendingWorktreeCreations: Record<string, PendingWorktreeCreation>
@@ -106,13 +120,19 @@ export type WorktreeSlice = {
   sortOrderEpoch: number
   /** Session-only first-activation set; tag click-driven PTY reattach/spawn to suppress activity bumps (counts cover split remounts). Later real work must count normally. */
   everActivatedWorktreeIds: Set<string>
-  /** Persisted user-visit recency for empty-query Cmd+J; mark only through user activation, never background/raw setActiveWorktree (cmd-j-empty-query-ordering.md). */
+  /** Persisted user-visit recency for empty-query Cmd+J; mark only through user activation, never background/raw setActiveWorktree. */
   /** New host-qualified rows use `${host}|${worktreeId}`; legacy bare ids remain readable. */
   lastVisitedAtByWorktreeId: Record<string, number>
-  /** One-shot authoritative purge after every repo detection succeeds and the union is nonempty; retire stale persisted tab keys only then (design §4.4). Session-only. */
+  /** Live worktree activity stamps; read through selectWorkspaceLastActivityAt, which falls back to the record. */
+  worktreeActivityStamps: ActivityStamps
+  /** Live folder activity stamps, apart so a folder stamp leaves worktree-only readers alone. */
+  folderActivityStamps: ActivityStamps
+  /** One-shot authoritative purge after every repo detection succeeds and the union is nonempty; retire stale persisted tab keys only then. Session-only. */
   hasHydratedWorktreePurge: boolean
   /** Startup owns the initial all-host refresh; sidebar repo-change refreshes stay gated until it finishes. */
   startupWorktreeRefreshCompleted: boolean
+  /** Session-only. False until startup applies the saved session; before then a null active workspace means not restored yet, not nothing to open. */
+  startupSessionHydrated: boolean
   fetchDetectedWorktrees: (repoId: string) => Promise<DetectedWorktreeListResult | null>
   fetchWorktrees: {
     (
@@ -192,9 +212,11 @@ export type WorktreeSlice = {
       status?: 'creating' | 'error'
       startedAt?: number
       error?: string
+      errorHelp?: string
       loaderVisible?: boolean
       request?: PendingWorktreeCreation['request']
       chatSessionOptions?: Readonly<Record<string, string>>
+      chatLaunchPick?: PendingWorktreeCreation['chatLaunchPick']
       provisioningLog?: string
       environmentCheck?: PendingWorktreeCreation['environmentCheck']
       checkoutProgress?: PendingWorktreeCreation['checkoutProgress']
@@ -202,6 +224,7 @@ export type WorktreeSlice = {
       heldChatMessage?: string
       heldChatAttachments?: PendingWorktreeCreation['heldChatAttachments']
       heldChatSkills?: PendingWorktreeCreation['heldChatSkills']
+      queuedChatMessages?: PendingWorktreeCreation['queuedChatMessages']
       chatInputHandedOff?: boolean
       chatHandedOffAt?: number
     }
@@ -217,7 +240,7 @@ export type WorktreeSlice = {
     target: WorktreeRemovalTarget,
     force?: boolean,
     options?: RemoveWorktreeOptions
-  ) => Promise<({ ok: true } & RendererRemoveWorktreeResult) | { ok: false; error: string }>
+  ) => Promise<WorktreeRemovalOutcome>
   markWorktreesDeleting: (worktrees: readonly (string | WorktreeDeleteStateTarget)[]) => void
   markWorktreesQueuedForDeletion: (
     worktrees: readonly (string | WorktreeDeleteStateTarget)[]
@@ -228,10 +251,11 @@ export type WorktreeSlice = {
     expectedHead: string,
     options?: {
       suppressToast?: boolean
+      confirmation?: PreservedBranchCleanup
       hostId?: ExecutionHostId
       runtimeEnvironmentId?: string
     }
-  ) => Promise<({ ok: true } & ForceDeleteWorktreeBranchResult) | { ok: false; error: string }>
+  ) => Promise<({ ok: true } & ForceDeleteWorktreeBranchResult) | PreservedBranchForceDeleteFailure>
   clearWorktreeDeleteState: (worktreeId: string, executionHostId?: ExecutionHostId) => void
   /** Never rejects — most callers fire-and-forget. Callers that own a surface
    *  the user is waiting on should read the result and say what went wrong. */
@@ -253,8 +277,8 @@ export type WorktreeSlice = {
     link: TerminalGitHubPRLink,
     context?: WorkspaceReferenceObservationContext
   ) => void
-  bumpWorktreeActivity: (worktreeId: string) => void
-  /** User-activation-only recency stamp; ignore non-increasing timestamps (cmd-j-empty-query-ordering.md). */
+  bumpWorktreeActivity: (worktreeId: string, at?: number) => void
+  /** User-activation-only recency stamp; ignore non-increasing timestamps. */
   markWorktreeVisited: (
     worktreeId: string,
     visitedAt?: number,
@@ -271,6 +295,10 @@ export type WorktreeSlice = {
       stateTransition?: ActiveWorktreeStateTransition
       /** Tabs the caller just created there: their first spawn is new work, not a wake. */
       createdTabIds?: readonly string[]
+      /** Set when main already resolved and delivered this activation to the owning window. */
+      fromOwnerRouting?: boolean
+      /** Restoring the previous workspace on exit from a teammate view must not respawn tabs. */
+      skipActivationSpawn?: boolean
     }
   ) => boolean
   /** Recovery remount detaches live PTY then reattaches/replays in fresh xterm. Update generation and row-owned admission ledger atomically; omitted request means external lifecycle remount without admission/ledger. */
@@ -285,14 +313,18 @@ export type WorktreeSlice = {
     generation: number,
     outcome: Exclude<TerminalPaneRecoveryOutcome, 'pending'>
   ) => void
-  setActiveFolderWorkspace: (folderWorkspaceId: string, executionHostId?: ExecutionHostId) => void
+  setActiveFolderWorkspace: (
+    folderWorkspaceId: string,
+    executionHostId?: ExecutionHostId,
+    options?: { stateTransition?: ActiveWorktreeStateTransition; fromOwnerRouting?: boolean }
+  ) => boolean
   setRenamingWorktreeId: (request: string | WorktreeRenameRequest | null) => void
   allWorktrees: () => Worktree[]
   getKnownWorktreeById: (
     worktreeId: string,
     executionHostId?: ExecutionHostId
   ) => Worktree | DetectedWorktree | undefined
-  /** Purge worktree/terminal maps on server deletion and once at hydration (design §4.4). */
+  /** Purge worktree/terminal maps on server deletion and once at hydration. */
   purgeWorktreeTerminalState: (worktreeTargets: WorktreePurgeTargets) => void
   /** Retire removed-runtime catalog/worktree/tab/PTY/browser/editor state only from saved-list removal diff. Serving-local runtime stamps never saved here must survive; empty/unmatched diff is inert (#8881). */
   purgeStaleRuntimeHostState: (removedEnvironmentIds: Iterable<string>) => void

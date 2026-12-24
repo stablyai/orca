@@ -1,6 +1,7 @@
-import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
+import { useAppStoreWithHostStatusesWhen } from '@/store/slices/runtime-status/views/use-runtime-status-view'
+import { useMemo } from 'react'
 import { useBots } from '@/lib/bot-catalog'
-import { isBotHome } from '../../../../shared/bots/bot-homes'
+import { createBotOwnerMatcher, isBotHome } from '../../../../shared/bots/bot-homes'
 import type { AppState } from '@/store/types'
 import type { RuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { selectFolderAncestorsByIdentity } from '@/store/slices/worktrees/metadata/folder-ancestors-by-identity'
@@ -8,22 +9,55 @@ import type { Bot } from '../../../../shared/bot-types'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
 import type { Worktree } from '../../../../shared/worktree/types'
 import { getWorktreeHostIdentity } from '../../../../shared/worktree/host-qualified-identity'
+import { useBotStoreInstallations } from './use-bot-worker-statuses'
 
 export { selectFolderAncestorsByIdentity }
 
-type BotWorkerRow = Pick<Worktree, 'id' | 'hostId'>
+/** Matches a workspace's `botOwner` against listed bots using the sidebar's `createBotOwnerMatcher`. */
+export function useBotOwnerMatcher(
+  enabled: boolean,
+  /** Limits the match to one owner, so a list row does not read every bot on each store write. */
+  onlyBotId?: string
+): ((row: Pick<Worktree, 'botOwner' | 'hostId'>) => { bot: Bot } | undefined) | undefined {
+  const listed = useBots(enabled)
+  const bots = useMemo(
+    () => (onlyBotId === undefined ? listed : listed.filter((bot) => bot.id === onlyBotId)),
+    [listed, onlyBotId]
+  )
+  const installations = useBotStoreInstallations(bots, (bot) => bot.hostId)
+  return useMemo(() => {
+    if (bots.length === 0) {
+      return undefined
+    }
+    return createBotOwnerMatcher(
+      bots.map((bot) => ({
+        bot,
+        botId: bot.id,
+        hostId: bot.hostId,
+        installationId: installations.get(bot.hostId)
+      }))
+    )
+  }, [bots, installations])
+}
+
+type BotWorkerRow = Pick<Worktree, 'id' | 'hostId' | 'botOwner'>
 
 const NO_FOLDERS: readonly FolderWorkspace[] = []
 
-/** The bot whose home this workspace sits under, while Hide bot workspaces is off and it shows in its project too. */
-export function useWorktreeBot(worktree: BotWorkerRow, botsEnabled: boolean): Bot | null {
-  // One subscription per card; absent reads as on, like the persisted default.
-  const folders = useAppStoreWithHostStatuses((s, statuses) =>
-    botsEnabled && s.hideBotCreatedWorkspaces === false
-      ? selectFolderAncestors(s, statuses, worktree)
-      : NO_FOLDERS
+/** A stamped owner can exist without a parent folder. */
+export function useWorktreeBot(worktree: BotWorkerRow, enabled: boolean): Bot | null {
+  const stamped = Boolean(worktree.botOwner)
+  const folders = useAppStoreWithHostStatusesWhen(
+    enabled && !stamped,
+    (s, statuses) => selectFolderAncestors(s, statuses, worktree),
+    NO_FOLDERS
   )
-  return botOfFolders(folders, useBots(folders.length > 0))
+  const matchOwner = useBotOwnerMatcher(
+    enabled && stamped && !worktree.botOwner?.released,
+    worktree.botOwner?.botId
+  )
+  const bots = useBots(enabled && folders.length > 0)
+  return stamped ? (matchOwner?.(worktree)?.bot ?? null) : botOfFolders(folders, bots)
 }
 
 /** The bot owning the nearest of `folders` that is a bot's home. */

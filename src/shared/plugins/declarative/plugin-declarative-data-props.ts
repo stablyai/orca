@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { isPluginJsonObject } from '../manifest/plugin-json-object'
+import { sliceAtCodeUnitLimit } from '../../text/surrogate-safe-text-slice'
 import { PLUGIN_DECLARATIVE_LIMITS as LIMITS } from './plugin-declarative-limits'
 import { pluginRelativeTimeCellSchema } from './plugin-declarative-relative-time'
 import {
@@ -138,7 +139,7 @@ function parseTreeItems(raw: unknown[]): PluginDeclarativeTreeItem[] | string {
       }
       const { children, ...fields } = parsed.data
       if (keys.has(fields.key)) {
-        return `duplicate item key ${JSON.stringify(fields.key.slice(0, 64))}`
+        return `duplicate item key ${JSON.stringify(sliceAtCodeUnitLimit(fields.key, 64))}`
       }
       keys.add(fields.key)
       const item: PluginDeclarativeTreeItem = fields

@@ -62,7 +62,7 @@ export async function runChipNameChecks({ check, scene, assert }) {
       const shape = await page.evaluate(() => {
         const title = document.querySelector('[data-worker-dock-pill-title]')
         const [lead, rest] = title.children
-        const chip = document.querySelector('[data-worker-dock-morph]').getBoundingClientRect()
+        const chip = document.querySelector('[data-worker-dock-chip]').getBoundingClientRect()
         const row = document.querySelector('[data-worker-dock-float]').getBoundingClientRect()
         return {
           parts: title.children.length,

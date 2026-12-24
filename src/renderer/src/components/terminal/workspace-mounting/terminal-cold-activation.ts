@@ -1,3 +1,4 @@
+import { reconcileTerminalProbeHolds } from './terminal-provider-probe-holds'
 import { useAppStore } from '../../../store/index'
 import {
   canAdmitTerminalTabsForStartup,
@@ -11,14 +12,75 @@ import {
   releaseStartupTerminalTabHold
 } from './startup-terminal-tab-hold'
 import { hasRegisteredRuntimeTerminalTab } from '../../../runtime/hosted-terminals/mounted-surfaces/mounted-terminal-tab-registry'
-import { anyMountedWorktreeHasLayout as computeAnyMountedWorktreeHasLayout } from './split-group-mount'
+import {
+  MountedTerminalWorktrees,
+  anyMountedWorktreeHasLayout as computeAnyMountedWorktreeHasLayout
+} from './split-group-mount'
 import { isParkRestorableTerminalPty } from '../../terminal-pane/parking/retention/terminal-hidden-view-parking'
-import '../../terminal-pane/parking/output-watchers/terminal-parked-tab-watchers'
 import { canWatcherCoverParkedTerminalTab } from '../../terminal-pane/parking/output-watchers/parked-terminal-tab-coverage'
 import { isRemoteRuntimePtyId } from '../../../../../shared/remote-runtime/remote-runtime-pty-id'
 import { terminalProviderAllowsParking } from '../provider-snapshots/terminal-provider-snapshot-capability'
+import type { Tab, TabGroup } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
+import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
+import type { ActivityTerminalPortalTarget } from '../../activity/terminal-portal/activity-terminal-portal'
 import type { TerminalParkingFoundation } from './use-terminal-parking-foundation'
-import { isUnboundRestoredTerminalTab } from './unbound-restored-terminal-tab'
+import {
+  isUnboundRestoredTerminalTab,
+  shouldDeferHiddenRestoredTab
+} from './unbound-restored-terminal-tab'
+import {
+  forgetMountedWorktreeRecency,
+  reconcileMountedWorktreeLruEviction,
+  touchMountedWorktreeRecency
+} from './mounted-worktree-lru-eviction'
+
+/** Terminal tabs that must mount immediately on workspace activation (visible terminal tabs, portals, or pending startups). */
+export function collectImmediateActivationTerminalTabIds(args: {
+  worktreeId: string
+  worktreeTabs: readonly Pick<TerminalTab, 'id'>[]
+  worktreeGroups: readonly Pick<TabGroup, 'activeTabId'>[]
+  unifiedTabs: readonly Pick<Tab, 'id' | 'contentType' | 'entityId'>[]
+  activeTabId: string | null
+  rememberedActiveTabId: string | null | undefined
+  activeTabType: string | undefined
+  activityTerminalPortals: readonly Pick<ActivityTerminalPortalTarget, 'worktreeId' | 'tabId'>[]
+  pendingStartupByTabId: Readonly<Record<string, unknown>>
+}): Set<string> {
+  const immediateTabIds = new Set<string>()
+  if (args.worktreeGroups.length > 0) {
+    const unifiedTabById = new Map(
+      args.unifiedTabs.map((unifiedTab) => [unifiedTab.id, unifiedTab])
+    )
+    for (const group of args.worktreeGroups) {
+      if (!group.activeTabId) {
+        continue
+      }
+      const activeUnifiedTab = unifiedTabById.get(group.activeTabId)
+      if (activeUnifiedTab?.contentType === 'terminal') {
+        immediateTabIds.add(group.activeTabId)
+        immediateTabIds.add(activeUnifiedTab.entityId)
+      }
+    }
+  } else if (args.activeTabType === 'terminal') {
+    if (args.activeTabId) {
+      immediateTabIds.add(args.activeTabId)
+    }
+    if (args.rememberedActiveTabId) {
+      immediateTabIds.add(args.rememberedActiveTabId)
+    }
+  }
+  for (const portal of args.activityTerminalPortals) {
+    if (portal.worktreeId === args.worktreeId) {
+      immediateTabIds.add(portal.tabId)
+    }
+  }
+  for (const tab of args.worktreeTabs) {
+    if (args.pendingStartupByTabId[tab.id] !== undefined) {
+      immediateTabIds.add(tab.id)
+    }
+  }
+  return immediateTabIds
+}
 
 export function applyTerminalColdActivation(controller: TerminalParkingFoundation) {
   const {
@@ -37,6 +99,7 @@ export function applyTerminalColdActivation(controller: TerminalParkingFoundatio
     mountedWorktreeIdsRef,
     pairedRuntimeParkingEnvironmentIds,
     pendingStartupByTabId,
+    probeHoldsByWorktreeRef,
     renderedActiveWorktreeId,
     startupTerminalTabHoldRef,
     startupWorktreeRefreshCompleted,
@@ -67,37 +130,23 @@ export function applyTerminalColdActivation(controller: TerminalParkingFoundatio
     const worktreeTabs = tabsByWorktree[renderedActiveWorktreeId] ?? []
     const coldActivationDeferralEnabled =
       terminalParkingEnabled && terminalTitleSnapshotAuthorityEnabled
-    const immediateTabIds = new Set<string>()
-    if (activeTabId) {
-      immediateTabIds.add(activeTabId)
-    }
-    const rememberedActiveTabId = activeTabIdByWorktree[renderedActiveWorktreeId]
-    if (rememberedActiveTabId) {
-      immediateTabIds.add(rememberedActiveTabId)
-    }
-    const unifiedTabById = new Map(
-      (useAppStore.getState().unifiedTabsByWorktree[renderedActiveWorktreeId] ?? []).map(
-        (unifiedTab) => [unifiedTab.id, unifiedTab]
-      )
-    )
-    for (const group of groupsByWorktree[renderedActiveWorktreeId] ?? []) {
-      if (!group.activeTabId) {
-        continue
-      }
-      immediateTabIds.add(group.activeTabId)
-      const activeUnifiedTab = unifiedTabById.get(group.activeTabId)
-      if (activeUnifiedTab?.contentType === 'terminal') {
-        immediateTabIds.add(activeUnifiedTab.entityId)
-      }
-    }
-    for (const portal of activityTerminalPortals) {
-      if (portal.worktreeId === renderedActiveWorktreeId) {
-        immediateTabIds.add(portal.tabId)
-      }
-    }
-    for (const tab of worktreeTabs) {
-      if (pendingStartupByTabId[tab.id] !== undefined) {
-        immediateTabIds.add(tab.id)
+    const storeState = useAppStore.getState()
+    const immediateTabIds = collectImmediateActivationTerminalTabIds({
+      worktreeId: renderedActiveWorktreeId,
+      worktreeTabs,
+      worktreeGroups: groupsByWorktree[renderedActiveWorktreeId] ?? [],
+      unifiedTabs: storeState.unifiedTabsByWorktree[renderedActiveWorktreeId] ?? [],
+      activeTabId,
+      rememberedActiveTabId: activeTabIdByWorktree[renderedActiveWorktreeId],
+      activeTabType: storeState.activeTabType,
+      activityTerminalPortals,
+      pendingStartupByTabId
+    })
+    const holds = probeHoldsByWorktreeRef.current
+    const hold = holds.get(renderedActiveWorktreeId)
+    if (hold) {
+      for (const id of immediateTabIds) {
+        hold.tabIds.delete(id)
       }
     }
     const activationHostSupportsDeferral = canDeferColdActivationTabsForHost({
@@ -105,7 +154,6 @@ export function applyTerminalColdActivation(controller: TerminalParkingFoundatio
       pairedRuntimeParkingEnvironmentIds
     })
     // Unbound saved tabs have no output to watch, so they wait regardless of parking support (#39166).
-    const storeState = useAppStore.getState()
     const heldUnboundTabIds = new Set(
       worktreeTabs
         .filter(
@@ -121,6 +169,7 @@ export function applyTerminalColdActivation(controller: TerminalParkingFoundatio
         : terminalProviderAllowsParking(ptyId)
     if (lastActivationWorktreeIdRef.current !== renderedActiveWorktreeId) {
       lastActivationWorktreeIdRef.current = renderedActiveWorktreeId
+      const waiting = hold?.tabIds ?? new Set<string>()
       const tabById = new Map(worktreeTabs.map((tab) => [tab.id, tab]))
       const installedDeferralPlan = planColdActivationTabDeferral({
         restrictions: backgroundMountTabIdsByWorktreeRef.current,
@@ -134,6 +183,9 @@ export function applyTerminalColdActivation(controller: TerminalParkingFoundatio
             return true
           }
           const tab = tabById.get(tabId)
+          if (tab && shouldDeferHiddenRestoredTab(tab, storeState)) {
+            waiting.add(tabId)
+          }
           return (
             coldActivationDeferralEnabled &&
             activationHostSupportsDeferral &&
@@ -147,6 +199,9 @@ export function applyTerminalColdActivation(controller: TerminalParkingFoundatio
         },
         immediateTabIds
       })
+      if (waiting.size && !hold) {
+        holds.set(renderedActiveWorktreeId, { tabIds: waiting })
+      }
       // Installing mutates refs only; advance a revision so the admission effect can drain the plan.
       if (installedDeferralPlan) {
         activationDeferralPlanRevisionRef.current += 1
@@ -183,6 +238,7 @@ export function applyTerminalColdActivation(controller: TerminalParkingFoundatio
       })
     }
     mountedWorktreeIdsRef.current.add(renderedActiveWorktreeId)
+    touchMountedWorktreeRecency(mountedWorktreeIdsRef.current, renderedActiveWorktreeId)
   } else {
     lastActivationWorktreeIdRef.current = null
   }
@@ -206,8 +262,11 @@ export function applyTerminalColdActivation(controller: TerminalParkingFoundatio
       mountedWorktreeIdsRef.current.delete(id)
       backgroundMountTabIdsByWorktreeRef.current.delete(id)
       activationDeferredMountTabIdsByWorktreeRef.current.delete(id)
+      forgetMountedWorktreeRecency(mountedWorktreeIdsRef.current, id)
     }
   }
+  reconcileMountedWorktreeLruEviction(controller, startupHeldWorktreeId)
+  reconcileTerminalProbeHolds(controller)
   const anyMountedWorktreeHasLayout = computeAnyMountedWorktreeHasLayout(
     workspaceSurfaceIds,
     mountedWorktreeIdsRef.current,
@@ -215,9 +274,14 @@ export function applyTerminalColdActivation(controller: TerminalParkingFoundatio
     groupsByWorktree,
     activeGroupIdByWorktree
   )
+  const mountedWorktreeMembershipRevision =
+    mountedWorktreeIdsRef.current instanceof MountedTerminalWorktrees
+      ? mountedWorktreeIdsRef.current.membershipRevision
+      : 0
   return {
     anyMountedWorktreeHasLayout,
     activationDeferralPlanRevision: activationDeferralPlanRevisionRef.current,
+    mountedWorktreeMembershipRevision,
     startupTerminalTabHold: startupTerminalTabHoldRef.current
   }
 }

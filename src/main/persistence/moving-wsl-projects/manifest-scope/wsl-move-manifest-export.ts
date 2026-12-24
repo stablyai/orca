@@ -40,7 +40,12 @@ import {
 } from '../../../../shared/wsl-move/wsl-mapped-drive-paths'
 import { createUncToLinuxPathRewriter } from './wsl-move-path-rewriter'
 import { withoutWindowsShellChoices } from '../desktop-state/wsl-move-windows-shell-choices'
-import { withoutDesktopFocus, withoutPtyBindings } from '../terminal-state/wsl-move-session-rewrite'
+import {
+  withoutChatTabs,
+  withoutDesktopFocus,
+  withoutPtyBindings
+} from '../terminal-state/wsl-move-session-rewrite'
+import { wslMoveChatCount } from './wsl-move-scope-counts'
 
 export type WslMoveManifestExportRequest = {
   migrationId: string
@@ -66,6 +71,10 @@ export type WslMoveManifestExport = {
   manifest: OrcadMigrationManifest
   /** User-facing reasons for state the manifest cannot carry. Non-empty: the driver refuses. */
   blockers: string[]
+  /** Unfinished runs whose automations move once they end: the move waits on them, never parks. */
+  inFlightAutomationRunIds: string[]
+  /** Native chats of the scope, whose records stay on this computer. */
+  chatCount: number
   /** What the Sleep relay takes: every worktree id and `folder:<id>` key in scope (UNC form). */
   workspaceIds: string[]
   /** The same workspaces as pty session ids mint them: worktree ids and `folder:<id>` keys. */
@@ -156,7 +165,13 @@ export function exportWslMoveManifest(
     request.daemonHistoryLeaf
   )
   blockers.push(...inspection.blockedSessionItems, ...inspection.leftBehindItems)
-  for (const [kind, count] of Object.entries(inspection.blockedCounts)) {
+  const inFlight = inspection.inFlightAutomations
+  const counts = {
+    ...inspection.blockedCounts,
+    automation: inspection.blockedCounts.automation - inFlight.automations,
+    'automation-run': inspection.blockedCounts['automation-run'] - inFlight.runs
+  }
+  for (const [kind, count] of Object.entries(counts)) {
     if (count > 0 && kind !== 'workspace-session') {
       blockers.push(
         `${count} ${DORMANT_KIND_WORDS[kind] ?? kind} can't move with this project yet.`
@@ -164,10 +179,17 @@ export function exportWslMoveManifest(
     }
   }
   // Desktop PTY ids name no host terminal: a moved pane bound to one never reads its history.
+  // Chats stay here with their records, so a tab for one on the host could never open. A folder
+  // keeps its tab: both sides share its key, so the host's tabs replace this computer's.
   const workspaceSession =
     inspection.payload.workspaceSession &&
     withoutDesktopFocus(
-      withoutWindowsShellChoices(withoutPtyBindings(inspection.payload.workspaceSession))
+      withoutWindowsShellChoices(
+        withoutChatTabs(
+          withoutPtyBindings(inspection.payload.workspaceSession),
+          (owner) => parseWorkspaceKey(owner)?.type === 'folder'
+        )
+      )
     )
   const dormantState = workspaceSession
     ? { ...inspection.payload, workspaceSession }
@@ -206,7 +228,7 @@ export function exportWslMoveManifest(
     )
   }
   const manifest: OrcadMigrationManifest = { ...normalized, manifestSha256 }
-  const worktreeIds = scopedWorktreeIds(repos, { ...catalog, dormantState })
+  const worktreeIds = scopedWorktreeIds(repos, { ...catalog, dormantState: inspection.payload })
   const workspaceKeys = [
     ...worktreeIds,
     ...folderWorkspaces.map((workspace) => `folder:${workspace.id}`).sort(compareKeys)
@@ -214,6 +236,8 @@ export function exportWslMoveManifest(
   return {
     manifest,
     blockers,
+    inFlightAutomationRunIds: inFlight.runIds,
+    chatCount: wslMoveChatCount(inspection.payload.workspaceSession),
     workspaceIds: workspaceKeys,
     workspaceKeys,
     worktrees: worktreeIds.map((sourceWorktreeId) => ({
