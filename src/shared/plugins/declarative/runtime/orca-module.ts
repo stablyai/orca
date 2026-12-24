@@ -1,6 +1,6 @@
 /**
  * Entry of the guest `orca` module (also `orca/jsx-runtime` and `orca/jsx-dev-runtime`). Bundled
- * to resources/plugins/declarative/orca-runtime.mjs by config/scripts/build-plugin-declarative-runtime.mjs.
+ * to resources/plugins/declarative/orca-runtime.mjs by config/scripts/plugin-build/declarative-runtime/build-plugin-declarative-runtime.mjs.
  * Orca's host page installs the runtime, imports the panel module and boots it.
  */
 import { installPluginSourceMapHook } from './declarative-source-maps'

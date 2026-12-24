@@ -123,6 +123,8 @@ export async function settleReadTurnEnd(input: {
   const turn = await readTurnWithoutShown(end.news, shownAsyncIds)
   if (linked.link.source === 'lark') {
     end.ended.answers = stampedRequests(turn.stamps ?? [], linked.link)
+  } else if (linked.link.source === 'telegram' && turn.stamps && turn.opener !== undefined) {
+    end.ended.answers = stampedRequests(turn.stamps, linked.link)
   }
   const originEnd = resolveOriginTurnEnd({ turn, linked, origin, paneKey, ended: end.ended })
   const reportLink = originEnd.reported ? () => deps.linkedFor(paneKey)?.link : undefined

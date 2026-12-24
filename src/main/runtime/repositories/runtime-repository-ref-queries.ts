@@ -71,7 +71,14 @@ export class RuntimeRepositoryRefQueries {
       ? []
       : await (
           await import('../../git/refs/resolution/repo-base-ref-search')
-        ).searchBaseRefDetails(repo.path, query, probeLimit, includeQualifiedRefs)
+        ).searchBaseRefDetails(
+          repo.path,
+          query,
+          probeLimit,
+          includeQualifiedRefs,
+          {},
+          { rejectOnFailure: true }
+        )
     const page = await forClient(refDetails.slice(0, effectiveLimit))
     return {
       refs: page.map((entry) => entry.refName),

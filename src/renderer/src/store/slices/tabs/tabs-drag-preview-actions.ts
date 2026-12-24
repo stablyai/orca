@@ -1,5 +1,5 @@
-import type { AppState } from '../../types'
-import type { TabDragActivationSnapshot, TabsSlice, TabsSliceSet } from './tabs-slice-contract'
+import type { AppState, AppStoreSet } from '../../types'
+import type { TabDragActivationSnapshot, TabsSlice } from './tabs-slice-contract'
 import { replaceRecordEntries } from '../../record-transitions/keyed-record-transitions'
 
 function previewActiveSurfacePatch(
@@ -139,7 +139,7 @@ export function restoreDragActivationSnapshotPatch(
 }
 
 export function createTabsDragPreviewActions(
-  set: TabsSliceSet
+  set: AppStoreSet
 ): Pick<
   TabsSlice,
   'previewDragActiveTab' | 'restoreDragActivationSnapshot' | 'restoreSourceGroupActiveTabAfterDrop'

@@ -21,6 +21,7 @@ function storeWithFloatingCwd(cwd: string, trusted: string[]): RuntimeStore {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: authorization reads only these members.
   return {
     getRepos: () => [],
+    getProjects: () => [],
     getProjectGroups: () => [],
     getFolderWorkspaces: () => [],
     getSettings: () => settings
