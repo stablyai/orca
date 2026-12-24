@@ -1,4 +1,6 @@
-# macOS dead-key menu routing
+# macOS key guards
+
+## Dead keys in menu routing
 
 On macOS 27, `-[NSMenu performKeyEquivalent:]` indexes character zero of
 `charactersIgnoringModifiers` for key-down events with `NSEventModifierFlagNumericPad`.
@@ -12,9 +14,32 @@ window creation, and survives menu rebuilds. It does not catch native exceptions
 or change signal handlers. Remove this workaround after the upstream AppKit fix
 is available on the supported macOS versions.
 
+## Ctrl+/ alert sound
+
+macOS binds Ctrl+/ to `insertRightToLeftSlash:`. Chromium passes each key-down to
+`interpretKeyEvents:`, where AppKit plays the alert sound for that command before the
+page gets its `keydown` (#28442), so renderer code cannot stop it.
+
+On every macOS version, the addon overrides `interpretKeyEvents:` on Chromium's
+`RenderWidgetHostViewCocoa` and returns early only for a single key-down of `/` with
+exactly Control held and no marked text. The page still gets the `keydown`, so the
+terminal sends `0x1F`. If an Electron upgrade drops the class or method, nothing is
+installed and main logs a warning. A custom `^/` binding in `~/Library/KeyBindings`
+does not run inside Orca.
+
+On 2026-12-24, m4air (macOS 27.2.1, arm64) ran the built addon in a hidden Electron
+45.8.2 window with xterm, sending native key events and counting system sound calls:
+Ctrl+/ went from 5 of 5 alerts to 0 of 5 and still sent `0x1F` each time, also in a
+window opened later. Caps Lock+Ctrl+/ and Ctrl+keypad `/` still play the alert. A
+physical key press in a focused Orca window was not tested.
+
+## Keyboard type
+
 The addon also exports `keyboardType()`, the physical type of the keyboard used last.
 Main reads it on window focus to reuse the cached keyboard layout only while the
 same type of keyboard (ANSI, ISO, JIS) is in use.
+
+## Checking the dead-key guard
 
 To reproduce the native fault without showing or focusing a window:
 

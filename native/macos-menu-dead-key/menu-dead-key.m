@@ -29,9 +29,39 @@ bool configureMenuDeadKeyGuard(void) {
   return true;
 }
 
+static void (*originalInterpretKeyEvents)(id, SEL, NSArray<NSEvent *> *);
+
+static void interpretKeyEvents(id receiver, SEL selector, NSArray<NSEvent *> *events) {
+  // AppKit binds Ctrl+/ to insertRightToLeftSlash: and beeps; Chromium still sends the page its keydown.
+  NSEvent *event = events.count == 1 ? events[0] : nil;
+  if (event.type == NSEventTypeKeyDown &&
+      (event.modifierFlags & NSEventModifierFlagDeviceIndependentFlagsMask) == NSEventModifierFlagControl &&
+      [event.charactersIgnoringModifiers isEqualToString:@"/"] &&
+      ![(id<NSTextInputClient>)receiver hasMarkedText]) {
+    return;
+  }
+  originalInterpretKeyEvents(receiver, selector, events);
+}
+
+bool configureControlSlashGuard(void) {
+  if (originalInterpretKeyEvents != NULL) return true;
+  if (!NSThread.isMainThread) return false;
+  Class view = NSClassFromString(@"RenderWidgetHostViewCocoa");
+  Method method = class_getInstanceMethod(view, @selector(interpretKeyEvents:));
+  if (method == NULL || ![view instancesRespondToSelector:@selector(hasMarkedText)]) return false;
+  originalInterpretKeyEvents =
+      (void (*)(id, SEL, NSArray<NSEvent *> *))method_getImplementation(method);
+  // Chromium inherits this method, so add the override to its view class and leave NSResponder alone.
+  class_replaceMethod(view, @selector(interpretKeyEvents:), (IMP)interpretKeyEvents,
+                      method_getTypeEncoding(method));
+  return true;
+}
+
 static napi_value configure(napi_env env, napi_callback_info info) {
+  bool menuGuarded = configureMenuDeadKeyGuard();
+  bool controlSlashGuarded = configureControlSlashGuard();
   napi_value result;
-  napi_get_boolean(env, configureMenuDeadKeyGuard(), &result);
+  napi_get_boolean(env, menuGuarded && controlSlashGuarded, &result);
   return result;
 }
 
