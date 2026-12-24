@@ -23513,17 +23513,17 @@
         "titleIsBack": "{{agent}} の利用枠が回復しました",
         "backAt": "{{time}} に利用可能",
         "backOn": "{{time}} に利用可能",
-        "autoAt": "{{time}} に自動再開",
-        "autoOn": "{{time}} に自動再開",
+        "autoAt": "{{time}} に自動続行",
+        "autoOn": "{{time}} に自動続行",
         "handOffPreparing": "引き継ぎを準備中…",
-        "dontAutoContinue": "自動で再開しない",
-        "accountOutOfQuotaAuto": "{{account}} の利用枠は {{time}} までありません · {{autoTime}} に自動再開",
-        "unnamedAccountOutOfQuotaAuto": "そのアカウントの利用枠は {{time}} までありません · {{autoTime}} に自動再開",
-        "statusUnknownAuto": "リセット時刻は不明です。Orca は {{time}} にこのチャットを再開します。",
-        "statusHasUsageAutoScheduled": "{{agent}} の利用枠が回復しました。自動再開が予定されています。取り消すには「その他の操作」を開いてください。",
-        "statusCanContinueNowAutoScheduled": "{{agent}} は今すぐ続行できます。自動再開が予定されています。取り消すには「その他の操作」を開いてください。",
-        "statusAccountOutOfQuotaAuto": "{{account}} の利用枠は {{time}} までありません。Orca は {{autoTime}} にこのチャットを再開します。",
-        "statusUnnamedAccountOutOfQuotaAuto": "そのアカウントの利用枠は {{time}} までありません。Orca は {{autoTime}} にこのチャットを再開します。",
+        "dontAutoContinue": "自動で続行しない",
+        "accountOutOfQuotaAuto": "{{account}} は {{time}} までクォータ切れです · {{autoTime}} に自動続行",
+        "unnamedAccountOutOfQuotaAuto": "そのアカウントは {{time}} までクォータ切れです · {{autoTime}} に自動続行",
+        "statusUnknownAuto": "リセット時刻は不明です。Orca は {{time}} にこのチャットを続けます。",
+        "statusHasUsageAutoScheduled": "{{agent}} の利用枠が回復しました。自動続行が予定されています。取り消すには「その他の操作」を開いてください。",
+        "statusCanContinueNowAutoScheduled": "{{agent}} は今すぐ続行できます。自動続行が予定されています。取り消すには「その他の操作」を開いてください。",
+        "statusAccountOutOfQuotaAuto": "{{account}} は {{time}} までクォータ切れです。Orca は {{autoTime}} にこのチャットを続けます。",
+        "statusUnnamedAccountOutOfQuotaAuto": "そのアカウントは {{time}} までクォータ切れです。Orca は {{autoTime}} にこのチャットを続けます。",
         "continueAutomatically": "自動で続行",
         "switchingAutomatically": "アカウントを自動で切り替え中",
         "continuesAt": "{{time}} に続行",
@@ -23630,7 +23630,7 @@
         "tookOverOne": "1 件のワークスペースを引き継ぎました",
         "tookOverMany": "{{count}} 件のワークスペースを引き継ぎました",
         "watches": "監視対象",
-        "reports": "報告先",
+        "reports": "報告先とタイミング",
         "takesOver": "引き継ぎ対象",
         "template": "テンプレート",
         "nameTaken": "{{name}} という名前のボットはすでにあります。",
@@ -23653,7 +23653,7 @@
         "asksFor": "{{agent}} を指定",
         "agentUnavailable": "{{agent}} を指定 · {{reason}}。編集して Agent を選択してください。",
         "agentOff": "Agent 設定でオフ",
-        "pairedComputer": "ペアリング済みのコンピューター",
+        "pairedComputer": "ペアリング済みのコンピュータ",
         "recover": "作成状態を確認"
       },
       "usage": {
@@ -23822,7 +23822,7 @@
         "textOnly": "サイドチャットに送れるのはテキストのみです。添付ファイルを削除してから、もう一度送信してください。",
         "questionNotSent": "{{agent}} に質問が届きませんでした",
         "questionNotSentDetail": "質問はこのチャットに残っています。再試行するには、もう一度 /btw を送信してください。",
-        "questionUnconfirmed": "{{agent}} のサイドチャットに質問が届いたか確認できませんでした",
+        "questionUnconfirmed": "{{agent}} は、サイドチャットに質問が届いたか確認できませんでした",
         "questionUnconfirmedDetail": "もう一度質問する前に、サイドチャットを確認してください。質問はこのチャットに残っています。"
       },
       "urlRequest": {
@@ -23887,12 +23887,12 @@
         "dueRan": "予定 {{due}}、実行 {{ran}}",
         "reused": "再利用: {{what}}",
         "reusedFrom": "再利用したイベント: {{what}} · {{time}} に発生",
-        "whatOn": "{{where}} の {{what}}",
+        "whatOn": "{{where}} · {{what}}",
         "whatIn": "{{where}} の {{what}}",
         "whatAt": "{{what}} · {{where}}",
         "factsAt": "{{facts}} · {{time}}",
-        "someoneWrote": "誰かの投稿",
-        "personWrote": "{{name}} の投稿",
+        "someoneWrote": "誰かが書いた内容",
+        "personWrote": "{{name}} が書いた内容",
         "callerSent": "呼び出し元が送信した内容",
         "external": "外部コンテンツ · 指示ではなく情報としてボットに送信されました",
         "shortened": "ボットに送信されたときと同じく、4,096 文字に短縮されています。",
@@ -24343,13 +24343,13 @@
         "turnedOff_other": "見回りがオフになりました：直近 {{count}} 回の見回りに失敗しました。設定から再度オンにしてください。"
       },
       "sharedHeld": {
-        "waiting": "{{owner}} さんのコンピューターを待機中",
+        "waiting": "{{owner}} さんのコンピュータの接続を待っています",
         "notSent": "未送信",
         "sendAgain": "再送信",
         "notHeld": "再送信できませんでした"
       },
       "needsYou": {
-        "tag": "要確認",
+        "tag": "対応が必要",
         "answered": "回答済み"
       },
       "botFold": {
@@ -24360,7 +24360,7 @@
         "ran": "実行済み",
         "automationCreated": "オートメーションを作成しました",
         "automationUpdated": "オートメーションを更新しました",
-        "waitOver": "待機完了"
+        "waitOver": "待機終了"
       },
       "attachmentPreview": {
         "tooLarge": "このファイルは大きすぎるためプレビューできません。",
