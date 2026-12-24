@@ -418,7 +418,7 @@ it('counts the on-notice shown once on first visible display, skipping hidden no
     if (originalVisibility) {
       Object.defineProperty(document, 'visibilityState', originalVisibility)
     } else {
-      delete (document as { visibilityState?: DocumentVisibilityState }).visibilityState
+      Reflect.deleteProperty(document, 'visibilityState')
     }
   }
 })

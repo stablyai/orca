@@ -125,6 +125,19 @@ function capturedEvents(): { event: string; props: Record<string, unknown> }[] {
   )
 }
 
+const CLEAR_ENV_VARS = [
+  'ORCA_TELEMETRY_DISABLED',
+  'DO_NOT_TRACK',
+  'CI',
+  'GITHUB_ACTIONS',
+  'GITLAB_CI',
+  'CIRCLECI',
+  'TRAVIS',
+  'BUILDKITE',
+  'JENKINS_URL',
+  'TEAMCITY_VERSION'
+] as const
+
 beforeEach(() => {
   vi.resetModules()
   fakeInstances.length = 0
@@ -133,11 +146,11 @@ beforeEach(() => {
   throwOnCapture = false
   tempDir = null
   closeStores = null
-  ;(globalThis as { ORCA_BUILD_IDENTITY?: string }).ORCA_BUILD_IDENTITY = 'stable'
-  ;(globalThis as { ORCA_POSTHOG_WRITE_KEY?: string }).ORCA_POSTHOG_WRITE_KEY = 'phc_local_sink'
-  delete process.env.ORCA_TELEMETRY_DISABLED
-  delete process.env.DO_NOT_TRACK
-  delete process.env.CI
+  vi.stubGlobal('ORCA_BUILD_IDENTITY', 'stable')
+  vi.stubGlobal('ORCA_POSTHOG_WRITE_KEY', 'phc_local_sink')
+  for (const envVar of CLEAR_ENV_VARS) {
+    vi.stubEnv(envVar, '')
+  }
 })
 
 afterEach(async () => {
@@ -148,8 +161,8 @@ afterEach(async () => {
   if (tempDir) {
     rmSync(tempDir, { recursive: true, force: true })
   }
-  delete (globalThis as { ORCA_BUILD_IDENTITY?: string }).ORCA_BUILD_IDENTITY
-  delete (globalThis as { ORCA_POSTHOG_WRITE_KEY?: string }).ORCA_POSTHOG_WRITE_KEY
+  vi.unstubAllGlobals()
+  vi.unstubAllEnvs()
 })
 
 describe('agent hook controls telemetry', () => {

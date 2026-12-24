@@ -11,7 +11,7 @@ function agentHookRpcSettingSource(): AgentHookSettingChangeSource | null {
       return 'command_line'
     case 'paired-device':
       return 'paired'
-    default:
+    case undefined:
       return null
   }
 }
