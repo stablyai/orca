@@ -9,6 +9,7 @@ export const BotLinkOpenTargetSchema = lazyZodSchema(() =>
   z
     .object({
       botId: Id,
+      runtimeId: Id.optional(),
       conversation: z.object({
         source: z.enum(CONNECTOR_SOURCES),
         externalId: z.string().min(1).max(512)

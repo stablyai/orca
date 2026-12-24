@@ -14,11 +14,11 @@ export async function openBotSessionLink(
   const deadline = performance.now() + 15_000
   let writes = 0
   let refusals = 0
-  const open = (session: LocatedBotSession) =>
+  const open = (session: LocatedBotSession, runtimeId?: string) =>
     openMobileStructuredSession({
       signal,
       timeoutMs: Math.max(0, deadline - performance.now()),
-      botLinkTarget: session.authority,
+      botLinkTarget: runtimeId ? { ...session.authority, runtimeId } : session.authority,
       client: session.client,
       current: session.current,
       onBeforeWrite: () => writes++,
@@ -31,16 +31,16 @@ export async function openBotSessionLink(
   const retry = writes === refusals && (refusals > 0 || !first.current())
   if (retry && id && first.runtimeId && !target.hostKey && !signal.aborted) {
     const twins = computers.filter((host) => host !== first.computer && botLinkRoute(host) === id)
-    const alternate = await locateBotSessionLink(target, twins, clientFor, signal, deadline)
+    const next = await locateBotSessionLink(target, twins, clientFor, signal, deadline)
     if (
-      alternate.kind === 'open' &&
-      first.runtimeId === alternate.session.runtimeId &&
-      alternate.session.sessionId === first.sessionId &&
-      alternate.session.worktreeId === first.worktreeId &&
-      alternate.session.authority.leadSessionId === first.authority.leadSessionId &&
-      alternate.session.authority.workerDispatchId === first.authority.workerDispatchId
+      next.kind === 'open' &&
+      first.runtimeId === next.session.runtimeId &&
+      next.session.sessionId === first.sessionId &&
+      next.session.worktreeId === first.worktreeId &&
+      next.session.authority.leadSessionId === first.authority.leadSessionId &&
+      next.session.authority.workerDispatchId === first.authority.workerDispatchId
     ) {
-      return { session: alternate.session, opened: await open(alternate.session) }
+      return { session: next.session, opened: await open(next.session, first.runtimeId) }
     }
   }
   return { session: first, opened }

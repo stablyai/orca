@@ -12,7 +12,7 @@ import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-h
 
 type AuthorityRuntime = Pick<
   OrcaRuntimeService,
-  'bots' | 'getExternalConversationSeam' | 'getOrchestrationDb'
+  'bots' | 'getExternalConversationSeam' | 'getOrchestrationDb' | 'getRuntimeId'
 >
 
 /** Run without an await immediately before publishing/selecting the caller's exact chat. */
@@ -25,6 +25,7 @@ export function assertBotLinkOpenAuthority(
     throw new InvalidArgumentError('bot_link_target_changed')
   }
   if (
+    (guard.runtimeId !== undefined && guard.runtimeId !== runtime.getRuntimeId()) ||
     actual.sessionId !== guard.sessionId ||
     actual.worktreeId !== guard.worktreeId ||
     !runtime.bots.list().some((bot) => bot.id === guard.botId)
