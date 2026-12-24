@@ -11,6 +11,7 @@ import {
   agentSessionStoreRowChanges,
   type AgentSessionStoreRowWrites
 } from '../../../native-chat/agent-session-journal/journal-writer-store-row-changes'
+import { addAgentSessionPastConversations } from './agent-session-past-conversations'
 import type { AgentSessionStoreState } from './agent-session-store-state'
 import { changesAgentSenderIdentity } from './agent-session-sender-identity-revision'
 import {
@@ -28,7 +29,14 @@ export function applyAgentSessionStoreCacheRows(
     if (!isReadableAgentSessionStoreRecord(id, saved)) {
       throw new Error('the writer returned an unreadable record')
     }
-    draft.records.set(id, decodePersistedAgentSessionRecord(saved).record)
+    const past = draft.records.get(id)?.pastConversations
+    draft.records.set(id, {
+      ...decodePersistedAgentSessionRecord(saved).record,
+      ...(past ? { pastConversations: past } : {})
+    })
+  }
+  for (const [id, added] of writes.pastConversations) {
+    draft.records.set(id, addAgentSessionPastConversations(draft.records.get(id)!, added))
   }
   for (const id of writes.records.remove) {
     draft.records.delete(id)
@@ -121,13 +129,6 @@ export function prepareAgentSessionStoreCachePatch(
   }
   for (const [id, row] of next.records) {
     const prior = before.records.get(id)
-    // A chat's past list only grows, so an equal length is the same list: keep the one already indexed.
-    if (
-      prior?.pastConversations &&
-      prior.pastConversations.length === row.pastConversations?.length
-    ) {
-      row.pastConversations = prior.pastConversations
-    }
     if (prior && isDeepStrictEqual(prior, row)) {
       next.records.set(id, prior)
     }

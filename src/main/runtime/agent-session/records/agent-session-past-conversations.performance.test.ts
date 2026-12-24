@@ -1,11 +1,16 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import {
   encodeAgentSessionRecord,
   type AgentSessionPastConversation
 } from '../../../../shared/agent-session/lifecycle/records/agent-session-record-stored-form'
+import { agentSessionLeaseFixture } from '../../../../shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
 import { historyRowsOfChatsNamed } from '../../../ai-vault/structured-sessions/structured-chat-name-search'
 import { findResumeOwnership } from '../../../ai-vault/structured-sessions/structured-session-ownership'
+import { applyJournalWriterStoreEffect } from '../../../native-chat/agent-session-journal/journal-writer-store-effect'
 import { setStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { DeletedChatConversation } from '../../../native-chat/chat-deletion/deleted-chats'
 import { deleteOrcaChat } from '../../../native-chat/chat-deletion/orca-chat-delete'
@@ -17,6 +22,10 @@ import {
   deleteRuntime,
   releasedChat
 } from './agent-session-past-conversations.test-fixture'
+import {
+  seedTestAgentSessionRecordStore,
+  withTestAgentSessionDatabase
+} from './agent-session-record-store-persistence.test-fixture'
 import { prepareAgentSessionStoreCachePatch } from './agent-session-store-cache'
 import {
   getAgentSessionConversation,
@@ -109,6 +118,7 @@ describe('past conversation work contracts', () => {
     const { next, writes } = prepareAgentSessionStoreCachePatch(saved, [
       {
         records: { upsert: [[chat.sessionId, json]], remove: [] },
+        pastConversations: [],
         operations: { upsert: [], remove: [] },
         retiredClaimKeys: null,
         sessionTabs: null
@@ -118,6 +128,49 @@ describe('past conversation work contracts', () => {
     expect(next.records.get(chat.sessionId)?.pastConversations).toBe(
       saved.records.get(chat.sessionId)?.pastConversations
     )
+  })
+
+  it('renews a chat with 1,000 past conversations by the bytes and rows of one with none', async () => {
+    const renewal = async (count: number) => {
+      const dir = mkdtempSync(join(tmpdir(), 'orca-past-renew-'))
+      try {
+        const lease = agentSessionLeaseFixture({
+          sessionId: 'chat-held',
+          runtimeFence: 2,
+          provenHandleLinkId: 'link-chat-held-0'
+        })
+        const chat = releasedChat('chat-held', 'claude', ['c-1'], {
+          lease,
+          pastConversations: pastIds(count)
+        })
+        await seedTestAgentSessionRecordStore(dir, { records: [chat] })
+        return await withTestAgentSessionDatabase(dir, (db) => {
+          const childProbe = { outcome: 'identity-matched', matchedOn: ['held-child'] } as const
+          const renew = { sessionId: chat.sessionId, fence: lease.runtimeFence, childProbe }
+          const before = Number(db.prepare('SELECT total_changes() AS n').get()?.n)
+          const { writes, value } = applyJournalWriterStoreEffect(db, {
+            kind: 'store',
+            mutation: {
+              input: {
+                kind: 'command',
+                command: { kind: 'renew', renewals: [{ ...renew, now: 40_000 }], leaseTtlMs: 9_000 }
+              }
+            }
+          })
+          return {
+            reply: JSON.stringify({ writes, value }).length,
+            links: writes.pastConversations.length,
+            rows: Number(db.prepare('SELECT total_changes() AS n').get()?.n) - before,
+            saved: db.prepare('SELECT length(record_json) AS n FROM agent_session_records').get()?.n
+          }
+        })
+      } finally {
+        rmSync(dir, { recursive: true, force: true })
+      }
+    }
+    const none = await renewal(0)
+    expect(none).toMatchObject({ links: 0, rows: 1 })
+    expect(await renewal(1_000)).toEqual(none)
   })
 
   it.each([100, 10_000])(

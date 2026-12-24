@@ -74,21 +74,15 @@ function decodeBotContextKeys(value: unknown): AgentSessionBotContextKeys | unde
   return Object.keys(out).length > 0 ? out : undefined
 }
 
-const isPastConversation = (value: unknown): value is AgentSessionPastConversation =>
+export const isAgentSessionPastConversation = (
+  value: unknown
+): value is AgentSessionPastConversation =>
   typeof value === 'object' &&
   value !== null &&
   'provider' in value &&
   isStructuredAgentId(value.provider) &&
   'nativeId' in value &&
   isAgentSessionProviderHandleField(value.nativeId)
-
-function decodePastConversations(value: unknown): AgentSessionPastConversation[] | undefined {
-  const valid = Array.isArray(value) ? value.filter(isPastConversation) : []
-  if (Array.isArray(value) && valid.length === value.length) {
-    return valid.length > 0 ? value : undefined
-  }
-  return valid.length > 0 ? valid : undefined
-}
 
 /** Report decode changes needing writeback; handle encoding alone is unchanged across builds and needs none. */
 export function decodePersistedAgentSessionRecord<L extends PersistedAgentSessionObservationLease>(
@@ -107,7 +101,7 @@ export function decodePersistedAgentSessionRecord<L extends PersistedAgentSessio
     instructionsKey,
     openedInstructionsKey,
     botContextKeys: rawContextKeys,
-    pastConversations: rawPastConversations,
+    pastConversations: _savedInOwnRows,
     asyncQuestionsSkippedThrough: skipped,
     pendingProviderSwitch: _retiredPendingProviderSwitch,
     ...rest
@@ -118,8 +112,6 @@ export function decodePersistedAgentSessionRecord<L extends PersistedAgentSessio
   const validKey = isKey(instructionsKey)
   const validOpenedKey = isKey(openedInstructionsKey)
   const botContextKeys = decodeBotContextKeys(rawContextKeys)
-  const pastConversations =
-    rawPastConversations === undefined ? undefined : decodePastConversations(rawPastConversations)
   const lease = normalizeLegacyHandoffLease(record.lease)
   return {
     record: {
@@ -129,7 +121,6 @@ export function decodePersistedAgentSessionRecord<L extends PersistedAgentSessio
       ...(validKey ? { instructionsKey } : {}),
       ...(validOpenedKey ? { openedInstructionsKey } : {}),
       ...(botContextKeys ? { botContextKeys } : {}),
-      ...(pastConversations ? { pastConversations } : {}),
       ...(isAgentSessionLastTurn(lastTurn) ? { lastTurn } : {}),
       ...(typeof skipped === 'string' && skipped ? { asyncQuestionsSkippedThrough: skipped } : {}),
       providerHandleChain,
@@ -142,13 +133,15 @@ export function decodePersistedAgentSessionRecord<L extends PersistedAgentSessio
       (instructionsKey !== undefined && !validKey) ||
       (openedInstructionsKey !== undefined && !validOpenedKey) ||
       (rawContextKeys !== undefined && botContextKeys === undefined) ||
-      (rawPastConversations !== undefined && pastConversations !== rawPastConversations) ||
       Object.hasOwn(record, 'pendingProviderSwitch')
   }
 }
 
 /** The record as a row stores it; Claude and Codex handles and death evidence keep the forms older builds read. */
-export function encodeAgentSessionRecord(record: AgentSessionRecord): PersistedAgentSessionRecord {
+export function encodeAgentSessionRecord({
+  pastConversations: _savedInOwnRows,
+  ...record
+}: AgentSessionRecord): PersistedAgentSessionRecord {
   return {
     ...record,
     lease: { ...record.lease, deathEvidence: encodeDeathEvidence(record.lease.deathEvidence) },

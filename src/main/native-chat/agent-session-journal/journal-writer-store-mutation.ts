@@ -34,6 +34,7 @@ import { retainAgentSessionPastConversations } from '../../runtime/agent-session
 export function emptyJournalWriterStoreRows(): AgentSessionStoreRowWrites {
   return {
     records: { upsert: [], remove: [] },
+    pastConversations: [],
     operations: { upsert: [], remove: [] },
     retiredClaimKeys: null,
     sessionTabs: null

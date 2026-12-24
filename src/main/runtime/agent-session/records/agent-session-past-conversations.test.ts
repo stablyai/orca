@@ -6,10 +6,7 @@ import {
   isPersistedAgentSessionRecord,
   type AgentSessionRecord
 } from '../../../../shared/agent-session/lifecycle/agent-session-record'
-import {
-  decodePersistedAgentSessionRecord,
-  encodeAgentSessionRecord
-} from '../../../../shared/agent-session/lifecycle/records/agent-session-record-stored-form'
+import { encodeAgentSessionRecord } from '../../../../shared/agent-session/lifecycle/records/agent-session-record-stored-form'
 import {
   historyRowOwnershipLookup,
   resumeCommandOwners
@@ -24,6 +21,7 @@ import {
   projectStructuredAiVaultSessions
 } from '../../../ai-vault/structured-sessions/structured-session-ownership'
 import { historySession } from '../../../ai-vault/structured-sessions/structured-session-ownership.test-support'
+import { runJournalTransaction } from '../../../native-chat/agent-session-journal/database/journal-database'
 import { applyJournalWriterStoreEffect } from '../../../native-chat/agent-session-journal/journal-writer-store-effect'
 import { setStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { buildProviderSwitchHandoff } from '../../../native-chat/agent-session-wire/operations/structured-agent-session-provider-handoff'
@@ -36,6 +34,8 @@ import {
   NOW,
   releasedChat
 } from './agent-session-past-conversations.test-fixture'
+import type { AgentSessionRecordCommand } from './agent-session-record-command'
+import { loadAgentSessionStoreRows } from './agent-session-record-rows'
 import {
   seedTestAgentSessionRecordStore,
   withTestAgentSessionDatabase
@@ -73,16 +73,20 @@ async function restarted(): Promise<Store> {
   return openStore()
 }
 
-/** Rewrites a chat's saved past list as another build or damage might have left it. */
-const savePast = (sessionId: string, pastConversations: unknown) =>
-  withTestAgentSessionDatabase(dir, (db) => {
-    db.prepare(
-      "UPDATE agent_session_records SET record_json = json_set(record_json, '$.pastConversations', json(?)) WHERE session_id = ?"
-    ).run(JSON.stringify(pastConversations), sessionId)
-  })
+/** The saved links as `chat:conversation`, oldest first. */
+const savedLinks = () =>
+  withTestAgentSessionDatabase(dir, (db) =>
+    db
+      .prepare('SELECT session_id, native_id FROM agent_session_past_conversations ORDER BY rowid')
+      .all()
+      .map((row) => `${row.session_id}:${row.native_id}`)
+  )
 
-function switchTo(store: Store, sessionId: string, provider: 'codex' | 'gemini', now = NOW) {
-  const record = store.getRecord(sessionId)!
+function switchCommand(
+  record: AgentSessionRecord,
+  provider: 'codex' | 'gemini',
+  now = NOW
+): Extract<AgentSessionRecordCommand, { kind: 'commit-provider-switch' }> {
   const switchBoundaryOperationId = `sw-${provider}-${now}`
   const handoff = buildProviderSwitchHandoff({
     record,
@@ -92,11 +96,14 @@ function switchTo(store: Store, sessionId: string, provider: 'codex' | 'gemini',
     switchBoundaryOperationId,
     now
   })
-  return store.updateRecord(sessionId, {
+  return {
     kind: 'commit-provider-switch',
     commit: { provider, accountHome: HOMES[provider], handoff, switchBoundaryOperationId, now }
-  })
+  }
 }
+
+const switchTo = (store: Store, sessionId: string, provider: 'codex' | 'gemini', now = NOW) =>
+  store.updateRecord(sessionId, switchCommand(store.getRecord(sessionId)!, provider, now))
 
 function clearChat(store: Store, sessionId: string, operationId: string) {
   const command = { command: 'clear', phase: 'committed', state: 'completed' } as const
@@ -206,11 +213,80 @@ describe('past conversations of a chat', () => {
     )
   })
 
-  it('still adds the conversation being left when the saved past list holds a duplicate', async () => {
+  it('saves the link with its switch, or not at all when the switch rolls back', async () => {
+    const chat = releasedChat('chat-switch', 'claude', ['c-1'])
+    await seedTestAgentSessionRecordStore(dir, { records: [chat] })
+    const commitSwitch = (fail: boolean) =>
+      withTestAgentSessionDatabase(dir, (db) =>
+        runJournalTransaction(db, () => {
+          const command = switchCommand(chat, 'codex')
+          applyJournalWriterStoreEffect(db, {
+            kind: 'store',
+            mutation: { input: { kind: 'record', sessionId: chat.sessionId, command } }
+          })
+          if (fail) {
+            throw new Error('disk full')
+          }
+        })
+      )
+    await expect(commitSwitch(true)).rejects.toThrow('disk full')
+    expect(await savedLinks()).toEqual([])
+    await commitSwitch(false)
+    expect(await savedLinks()).toEqual(['chat-switch:c-1'])
+  })
+
+  it('removes the links of a deleted or cleaned-up chat, and no other', async () => {
+    const chats = ['chat-deleted', 'chat-cleaned', 'chat-kept'].map((id) =>
+      releasedChat(id, 'codex', [`x-${id}`], { pastConversations: claudePast('shared', `c-${id}`) })
+    )
+    const store = await storeOf(...chats)
+    expect(await deleteOrcaChat(deleteRuntime, 'chat-deleted')).toEqual({ outcome: 'deleted' })
+    expect(await savedLinks()).toEqual([
+      'chat-cleaned:shared',
+      'chat-cleaned:c-chat-cleaned',
+      'chat-kept:shared',
+      'chat-kept:c-chat-kept'
+    ])
+    const { location } = chats[1]!
+    const forget = { sessionId: 'chat-cleaned', location, idleBefore: NOW }
+    expect(await store.forgetIdleChat(forget, async () => true)).toBe(true)
+    expect(await savedLinks()).toEqual(['chat-kept:shared', 'chat-kept:c-chat-kept'])
+  })
+
+  it('drops links an older build left behind, but keeps those of a chat it cannot read', async () => {
+    const records = ['deleted-by-older', 'chat-unreadable', 'chat-kept'].map((id) =>
+      releasedChat(id, 'codex', [], { pastConversations: claudePast(`c-${id}`) })
+    )
+    await seedTestAgentSessionRecordStore(dir, { records })
+    await withTestAgentSessionDatabase(dir, (db) => {
+      db.exec("DELETE FROM agent_session_records WHERE session_id = 'deleted-by-older'")
+      db.exec(
+        "UPDATE agent_session_records SET record_json = '{' WHERE session_id = 'chat-unreadable'"
+      )
+    })
+    await openStore()
+    expect(await savedLinks()).toEqual([
+      'chat-unreadable:c-chat-unreadable',
+      'chat-kept:c-chat-kept'
+    ])
+  })
+
+  it('opens every chat when its saved links are damaged, duplicated or missing', async () => {
     await seedTestAgentSessionRecordStore(dir, {
       records: [releasedChat('chat-dup', 'claude', ['c-new'])]
     })
-    await savePast('chat-dup', [...claudePast('c-old'), null, ...claudePast('c-old')])
+    await withTestAgentSessionDatabase(dir, (db) => {
+      db.exec('DROP TABLE agent_session_past_conversations')
+      const loaded = loadAgentSessionStoreRows(db).records.get('chat-dup')
+      expect(loaded?.providerHandleChain).toHaveLength(1)
+      expect(loaded?.pastConversations).toBeUndefined()
+      // No constraints, so it can hold what only damage could leave.
+      db.exec(`CREATE TABLE agent_session_past_conversations (session_id, provider, native_id);
+        INSERT INTO agent_session_past_conversations VALUES
+          ('chat-dup', 'claude', 'c-old'), ('chat-dup', 123, 'c-bad'), ('chat-dup', 'claude', NULL),
+          ('chat-dup', 'claude', x'00'), ('chat-dup', 'claude', ''), (NULL, NULL, NULL),
+          ('chat-dup', 'claude', 'c-old')`)
+    })
     const store = await openStore()
     // Builds the index first, so the switch has to update it.
     expect(opened('c-old')).toEqual(['c-old:chat-dup'])
@@ -222,17 +298,6 @@ describe('past conversations of a chat', () => {
       )
       expect(opened('c-new')).toEqual(['c-new:chat-dup'])
     }
-  })
-
-  it('ignores anything else saved on a past conversation', async () => {
-    await seedTestAgentSessionRecordStore(dir, {
-      records: [releasedChat('chat-extra', 'codex', ['x-1'])]
-    })
-    await savePast('chat-extra', [
-      { ...claudePast('c-old')[0], link: {}, providerSessionId: 'x', role: 'head' }
-    ])
-    await openStore()
-    expect(opened('c-old')).toEqual(['c-old:chat-extra'])
   })
 
   it('folds an old row into its chat, or keeps how its own file looks when it is alone', async () => {
@@ -350,26 +415,13 @@ describe('past conversations of a chat', () => {
     }
   })
 
-  it('leaves the saved form readable by older builds, and drops only damaged entries', () => {
-    const decode = (pastConversations: unknown) => {
-      const saved: unknown = JSON.parse(
-        JSON.stringify({
-          ...encodeAgentSessionRecord(releasedChat('chat-one', 'claude', ['c-1'])),
-          pastConversations
-        })
-      )
-      // The check older builds run before they accept a row.
-      if (!isPersistedAgentSessionRecord(saved)) {
-        throw new Error('expected a readable record')
-      }
-      const { record, normalized } = decodePersistedAgentSessionRecord(saved)
-      return { past: record.pastConversations, normalized }
-    }
-    expect(decode(claudePast('c-0'))).toEqual({ past: claudePast('c-0'), normalized: false })
-    expect(decode([...claudePast('ok'), { provider: 123 }, null])).toEqual({
-      past: claudePast('ok'),
-      normalized: true
+  it('keeps the list out of the saved record, which older builds still read', () => {
+    const chat = releasedChat('chat-one', 'claude', ['c-1'], {
+      pastConversations: claudePast('c-0')
     })
-    expect(decode('damaged')).toEqual({ past: undefined, normalized: true })
+    const saved: unknown = JSON.parse(JSON.stringify(encodeAgentSessionRecord(chat)))
+    // The check older builds run before they accept a row.
+    expect(isPersistedAgentSessionRecord(saved)).toBe(true)
+    expect(saved).not.toHaveProperty('pastConversations')
   })
 })

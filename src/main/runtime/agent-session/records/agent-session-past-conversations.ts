@@ -3,7 +3,17 @@ import type { AgentSessionPastConversation } from '../../../../shared/agent-sess
 
 const keyOf = ({ provider, nativeId }: AgentSessionPastConversation) => `${provider}\0${nativeId}`
 
-/** Record-commit rule: any conversation leaving the active chain joins `pastConversations`. */
+export function addAgentSessionPastConversations(
+  record: AgentSessionRecord,
+  added: readonly AgentSessionPastConversation[]
+): AgentSessionRecord {
+  const known = record.pastConversations ?? []
+  const held = new Set(known.map(keyOf))
+  const fresh = added.filter((pair) => !held.has(keyOf(pair)) && held.add(keyOf(pair)))
+  return fresh.length === 0 ? record : { ...record, pastConversations: [...known, ...fresh] }
+}
+
+/** Record-commit rule: any conversation leaving the active chain joins the chat's past ones. */
 export function retainAgentSessionPastConversations(
   before: AgentSessionRecord | undefined,
   after: AgentSessionRecord
@@ -13,14 +23,9 @@ export function retainAgentSessionPastConversations(
   }
   const conversations = ({ providerHandleChain }: AgentSessionRecord) =>
     providerHandleChain.map(({ handle }) => ({ provider: handle.agent, nativeId: handle.nativeId }))
-  const known = after.pastConversations ?? []
   const held = new Set(conversations(after).map(keyOf))
-  const left = conversations(before).filter((pair) => !held.has(keyOf(pair)))
-  if (left.length === 0) {
-    return after
-  }
-  // Append only: the store cache takes an equal length to mean the same list.
-  known.forEach((pair) => held.add(keyOf(pair)))
-  const added = left.filter((pair) => !held.has(keyOf(pair)) && held.add(keyOf(pair)))
-  return added.length === 0 ? after : { ...after, pastConversations: [...known, ...added] }
+  return addAgentSessionPastConversations(
+    after,
+    conversations(before).filter((pair) => !held.has(keyOf(pair)))
+  )
 }
