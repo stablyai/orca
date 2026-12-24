@@ -22438,7 +22438,7 @@
         "permissionAgentSettingsUsedHint": "{{agent}} の権限設定を使用します。",
         "permissionAgentSettingsUnnamedHint": "{{agent}} の権限設定を使用します。Orca ではこのモードを表示できません。",
         "permissionFromAgentSettings": "{{mode}}（{{agent}} の設定より）",
-        "permissionFullAccessDescription": "編集やコマンドの前に確認しません",
+        "permissionFullAccessDescription": "確認しません。チャットでは ask ルールやフックが求めても確認しません",
         "permissionFullAccessCodexDescription": "確認しません。任意のファイルを編集し、ネットワークを使用できます",
         "permissionFullAccessSharedDescription": "編集やコマンドの前に確認しません",
         "pasteFailed": "貼り付けに失敗しました。",
@@ -35576,7 +35576,6 @@
     "updateAllCount": "すべて更新 ({{count}})",
     "updateAllCount_one": "すべて更新 ({{count}})",
     "updateAllCount_other": "すべて更新 ({{count}})",
-    "updateFailedFallback": "更新に失敗しました。",
     "updateAvailable": "更新があります"
   },
   "backgroundWorkerPaused": {
