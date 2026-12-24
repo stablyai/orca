@@ -1,4 +1,4 @@
-import { SshHostNotServedError } from '../../providers/ssh-host-not-served-error'
+import { SshHostNotServedError } from '../providers/ssh-host-not-served-error'
 
 export type RemoteWindowsTerminalCapabilities = {
   wslAvailable: boolean

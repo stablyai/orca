@@ -1,6 +1,6 @@
-import type { CreateWorktreeArgs } from '../../../../shared/worktree/create-types'
-import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
-import { sliceAtCodeUnitLimit } from '../../../../shared/text/surrogate-safe-text-slice'
+import type { CreateWorktreeArgs } from '../../../shared/worktree/create-types'
+import type { WorktreeMeta } from '../../../shared/worktree/meta-types'
+import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
 
 type DisplayNameKind = CreateWorktreeArgs['displayNameKind']
 

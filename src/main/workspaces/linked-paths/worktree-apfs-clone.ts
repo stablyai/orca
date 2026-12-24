@@ -3,13 +3,13 @@ import { randomUUID } from 'node:crypto'
 import { mkdir, stat, rm, link, rmdir, chmod } from 'node:fs/promises'
 import { dirname, join, resolve, sep } from 'node:path'
 import { promisify } from 'node:util'
-import { WORKTREE_CREATE_PREPARATION_DIRECTORY } from '../../../../shared/worktree/creation/create-preparation'
+import { WORKTREE_CREATE_PREPARATION_DIRECTORY } from '../../../shared/worktree/creation/create-preparation'
 import {
   cloneTreeWithCowHelper,
   probeCowSupport,
   resolveWorktreeCowHelperPath
-} from '../../../git/worktrees/creation/worktree-cow-clone-helper'
-import { hasErrorCode } from '../../../../shared/errors/errno-code'
+} from '../../git/worktrees/creation/worktree-cow-clone-helper'
+import { hasErrorCode } from '../../../shared/errors/errno-code'
 
 type ExecFileAsync = (
   file: string,

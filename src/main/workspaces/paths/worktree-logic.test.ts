@@ -8,7 +8,7 @@ import { sanitizeWorktreeDisplayName } from '../creation/worktree-display-name'
 import {
   areWorktreePathsEqual,
   isWorktreePathDescendant
-} from '../../../git/worktrees/catalog/worktree-path-comparison'
+} from '../../git/worktrees/catalog/worktree-path-comparison'
 
 describe('sanitizeWorktreeName', () => {
   it('preserves non-ASCII letters and numbers', () => {

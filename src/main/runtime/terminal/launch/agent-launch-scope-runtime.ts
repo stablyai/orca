@@ -12,7 +12,7 @@ import { getRepoSshConnectionId } from '../../../../shared/execution-host/execut
 import { isFolderRepo } from '../../../../shared/repository/repo-kind'
 import { isWslUncPath } from '../../../../shared/file-access/wsl-paths'
 import { isWindowsGitBashShell } from '../../../../shared/shell/launch/windows-terminal-shell'
-import { getWorktreePathSettings } from '../../../ipc/worktrees/paths/worktree-logic'
+import { getWorktreePathSettings } from '../../../workspaces/paths/worktree-logic'
 import type { ProjectExecutionRuntimeResolution } from '../../../../shared/execution-host/project-execution-runtime'
 import {
   resolveLocalLaunchScopeRuntime,

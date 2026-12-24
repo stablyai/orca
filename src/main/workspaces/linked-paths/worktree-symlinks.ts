@@ -15,8 +15,8 @@ import {
   type SkippedWorktreeCopyPath,
   type WorktreeCopyBudget
 } from './worktree-include-copy-budget'
-import { getSafeRelativePath } from '../../../git/worktrees/content-paths/worktree-symlink-detection'
-import { copyPath } from '../../../../shared/copy-path'
+import { getSafeRelativePath } from '../../git/worktrees/content-paths/worktree-symlink-detection'
+import { copyPath } from '../../../shared/copy-path'
 
 type WorktreeLinkedPathOptions = {
   platform?: NodeJS.Platform

@@ -1,18 +1,18 @@
-import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
+import { quotePosixShell } from '../../shared/shell/launch/shell-argument-quoting'
 import { execFile } from 'node:child_process'
 import path from 'node:path'
 import { homedir } from 'node:os'
 import { promisify } from 'node:util'
-import { getSystemCliInstallDirectories } from '../../../shared/shell/command-resolution/system-cli-install-dirs'
+import { getSystemCliInstallDirectories } from '../../shared/shell/command-resolution/system-cli-install-dirs'
 import { runProcess } from '@orca/process-host'
 import {
   beginLocalCommandSelection,
   isCommandOnLocalPath,
   listLocalCommandPaths
-} from '../../command-path/command-path-resolver'
+} from '../command-path/command-path-resolver'
 import { buildLocalPreflightEnv } from './preflight-local-env'
-import { withWindowsDiscoveryPath } from '../../pty/environment/windows-app-path'
-import { withConfiguredProxyEnv } from '../../network/configured-proxy-child-env'
+import { withWindowsDiscoveryPath } from '../pty/environment/windows-app-path'
+import { withConfiguredProxyEnv } from '../network/configured-proxy-child-env'
 import { runPreflightCommandInWsl } from './preflight-wsl-command'
 import type { WslPreflightTarget } from './preflight-wsl-agent-detection'
 

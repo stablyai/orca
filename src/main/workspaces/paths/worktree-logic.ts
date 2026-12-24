@@ -1,18 +1,15 @@
 import { resolve, relative, isAbsolute, posix, sep, win32 } from 'node:path'
 import type { WorktreePathSettings } from './worktree-path-settings'
-import type { OrcaWorkspaceLayout } from '../../../../shared/worktree/paths/orca-workspace-layout'
-import type { Repo } from '../../../../shared/repository/repo-types'
+import type { OrcaWorkspaceLayout } from '../../../shared/worktree/paths/orca-workspace-layout'
+import type { Repo } from '../../../shared/repository/repo-types'
 import {
   isWindowsAbsolutePathLike,
   resolveRuntimePath
-} from '../../../../shared/file-access/cross-platform-path'
-import {
-  isWslUncPath,
-  resolveWslRepoWorktreeBasePath
-} from '../../../../shared/file-access/wsl-paths'
-import { splitWorktreeId } from '../../../../shared/worktree/id'
-import { getWslHome, getWslHomeAsync } from '../../../wsl/discovery/distro-catalog'
-import { parseWslPath } from '../../../wsl/filesystem/unc-path-access'
+} from '../../../shared/file-access/cross-platform-path'
+import { isWslUncPath, resolveWslRepoWorktreeBasePath } from '../../../shared/file-access/wsl-paths'
+import { splitWorktreeId } from '../../../shared/worktree/id'
+import { getWslHome, getWslHomeAsync } from '../../wsl/discovery/distro-catalog'
+import { parseWslPath } from '../../wsl/filesystem/unc-path-access'
 
 type WorktreeBasePathRepo = Pick<Repo, 'path' | 'worktreeBasePath'>
 

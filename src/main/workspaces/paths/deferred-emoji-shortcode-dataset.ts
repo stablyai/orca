@@ -1,12 +1,12 @@
 import { resolve } from 'node:path'
-import { installSiblingRequire } from '../../../../shared/runtime/install-sibling-require'
-import type { EmojiShortcodeDataset } from '../../../../shared/text/emoji-shortcode-catalog'
+import { installSiblingRequire } from '../../../shared/runtime/install-sibling-require'
+import type { EmojiShortcodeDataset } from '../../../shared/text/emoji-shortcode-catalog'
 
 // Defer the 166KB catalog; packaged require resolves the builder-copied file in Resources/node_modules outside app.asar.
 const requireFromMain = installSiblingRequire(__filename)
 
 const DEV_VENDORED_CANDIDATES = [
-  '../../../../shared/text/emojibase-en-shortcodes.json',
+  '../../../shared/text/emojibase-en-shortcodes.json',
   '../../src/shared/text/emojibase-en-shortcodes.json',
   '../../../src/shared/text/emojibase-en-shortcodes.json'
 ] as const

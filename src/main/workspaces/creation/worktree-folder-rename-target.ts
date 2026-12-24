@@ -1,6 +1,6 @@
 import { posix } from 'node:path'
-import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
-import { WORKTREE_ID_SEPARATOR } from '../../../../shared/terminal/pty/lifecycle/pty-session-id-format'
+import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
+import { WORKTREE_ID_SEPARATOR } from '../../../shared/terminal/pty/lifecycle/pty-session-id-format'
 import { computeWorktreePath } from '../paths/worktree-logic'
 
 type WorktreePathSettings = Pick<GlobalSettings, 'nestWorkspaces' | 'workspaceDir'>
