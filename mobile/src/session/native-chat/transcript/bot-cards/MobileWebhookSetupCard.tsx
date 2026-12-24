@@ -116,7 +116,7 @@ export function MobileWebhookSetupCard({
           },
           // A failed read leaves Copy URL on, whose tap says why; the refresh keeps trying meanwhile.
           () => {
-            if (current) {
+            if (current && ticket === asked) {
               setReadFailed(true)
             }
           }

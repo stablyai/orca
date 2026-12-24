@@ -139,7 +139,10 @@ export function MobileBotWebhookCard({
         })
         // What was read before stays.
         .catch(
-          () => live && setRead((now) => (now.status === 'ready' ? now : { status: 'failed' }))
+          () =>
+            live &&
+            ticket === asked &&
+            setRead((now) => (now.status === 'ready' ? now : { status: 'failed' }))
         )
     }
     // Listed from the start: a hook that is gone isn't asked for on every tick.
