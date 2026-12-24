@@ -188,7 +188,7 @@ async function launchWorkerAgent(
         createWorktree: async ({ startupAgent, promisedAgentChat, onWorkspaceCreated }) => {
           const launchPreferences =
             args.launch.preferences ??
-            (startupAgent !== undefined
+            (startupAgent !== undefined && args.launch.sessionDefaults?.agent === agent
               ? workerSessionLaunchPreferences(args.launch.sessionDefaults, agent, 'terminal', {
                   commandOverride: args.runtime.requireStore().getSettings().agentCmdOverrides?.[
                     agent

@@ -94,10 +94,12 @@ export function workerSurfaceFactory(
           : undefined
       const launchPreferences =
         args.launch.preferences ??
-        workerSessionLaunchPreferences(defaults, agent, 'terminal', {
-          openCodeModelLaunchSupported,
-          commandOverride: args.runtime.requireStore().getSettings().agentCmdOverrides?.[agent]
-        })
+        (defaults?.agent === agent
+          ? workerSessionLaunchPreferences(defaults, agent, 'terminal', {
+              openCodeModelLaunchSupported,
+              commandOverride: args.runtime.requireStore().getSettings().agentCmdOverrides?.[agent]
+            })
+          : undefined)
       const terminal = await createExistingWorktreeWorkerTerminal({
         runtime: args.runtime,
         worktreeId,
