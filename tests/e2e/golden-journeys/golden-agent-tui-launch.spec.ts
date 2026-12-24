@@ -1,3 +1,5 @@
+import { join } from 'node:path'
+import { quotePosixShell } from '../../../src/shared/shell/launch/shell-argument-quoting'
 import { test } from '../desktop/electron-fixtures/orca-app'
 import { expect } from '@stablyai/playwright-test'
 import {
@@ -35,3 +37,28 @@ test('launches an agent TUI with a live multiline composer', async ({ orcaPage }
     .toContain('> hello from e2e\r\n  second line')
   expect(await getTerminalContent(orcaPage)).not.toContain('GOLDEN_STUB_AGENT_SUBMITTED')
 })
+
+if (process.platform !== 'win32') {
+  test('launches Polytoken from the picker with a configured executable', async ({ orcaPage }) => {
+    await orcaPage.setViewportSize({ width: 1440, height: 900 })
+    await waitForSessionReady(orcaPage)
+    await waitForActiveWorktree(orcaPage)
+    await ensureTerminalVisible(orcaPage)
+    const executable = join(
+      process.cwd(),
+      'tests',
+      'e2e',
+      'fixtures',
+      'golden-stub-agent',
+      'polytoken'
+    )
+    await orcaPage.evaluate(async (command) => {
+      await window.__store?.getState().updateSettings({
+        defaultTuiAgent: 'polytoken',
+        agentCmdOverrides: { polytoken: command }
+      })
+    }, quotePosixShell(executable))
+    await launchGoldenStubAgentFromNewTab(orcaPage, /^Polytoken(?:\s|$)/i)
+    expect(await getTerminalContent(orcaPage)).toContain('Golden Stub Agent')
+  })
+}
