@@ -11,10 +11,10 @@ const STEP = 25
 const TEST_OR_GENERATED =
   /(?:^|\/)(?:__tests__|__fixtures__|test-support)\/|\.(?:test|spec|generated)\.|[.-](?:fixtures?|test-support|test-harness)\./
 
-/** Code lines per `file:function` over the cap; functions sharing a name share a row, so it holds the longest. */
-export function functionLengths(diagnostics) {
-  const lengths = new Map()
-  for (const { code, filename, message } of diagnostics) {
+/** Functions over the cap per `file:function`, longest first; oxlint leaves arrow functions unnamed, so a row can hold several. */
+function longFunctions(diagnostics) {
+  const rows = new Map()
+  for (const { code, filename, labels, message } of diagnostics) {
     const lines = Number(/too many lines \((\d+)\)/.exec(message)?.[1])
     if (code !== RULE || !lines) {
       throw new Error(`Unexpected oxlint diagnostic in ${filename}: ${code} ${message}`)
@@ -25,12 +25,15 @@ export function functionLengths(diagnostics) {
     }
     const name = /`([^`]+)`/.exec(message)?.[1].replace(/\s+/g, '_') ?? '(anonymous)'
     const key = `${file}:${name}`
-    lengths.set(key, Math.max(lengths.get(key) ?? 0, lines))
+    rows.set(key, [...(rows.get(key) ?? []), { lines, at: labels[0].span.line }])
   }
-  return lengths
+  for (const functions of rows.values()) {
+    functions.sort((a, b) => b.lines - a.lines)
+  }
+  return rows
 }
 
-function collectFunctionLengths(root) {
+function collectLongFunctions(root) {
   const { command, prefixArgs } = resolveOxlintInvocation(root)
   const args = ['--config', CONFIG_PATH, '--disable-nested-config', '--format', 'json']
   // Not execFileSync: oxlint exits 1 whenever it reports a function.
@@ -46,11 +49,11 @@ function collectFunctionLengths(root) {
   if (!result.stdout.startsWith('{')) {
     throw new Error(`oxlint produced no JSON: ${result.stdout}${result.stderr}`)
   }
-  return functionLengths(JSON.parse(result.stdout).diagnostics)
+  return longFunctions(JSON.parse(result.stdout).diagnostics)
 }
 
 export function functionLengthRatchet(root) {
-  const lengths = collectFunctionLengths(root)
+  const rows = collectLongFunctions(root)
   return {
     name: 'function-length',
     baselinePath: 'config/function-length-baseline.txt',
@@ -61,9 +64,13 @@ export function functionLengthRatchet(root) {
     ],
     // Rounded up, so a small fix fits and a small trim needs no baseline edit.
     collect: () =>
-      new Map([...lengths].map(([key, lines]) => [key, Math.ceil(lines / STEP) * STEP])),
+      new Map([...rows].map(([key, [longest]]) => [key, Math.ceil(longest.lines / STEP) * STEP])),
     unit: `lines (rounded up to ${STEP})`,
-    detail: (key) => `It has ${lengths.get(key)} code lines.`,
+    detail: (key) =>
+      `Code lines: ${rows
+        .get(key)
+        .map(({ lines, at }) => `${lines} (starts at line ${at})`)
+        .join(', ')}.`,
     fix: [
       'A function may have at most 200 code lines (no blanks or comments); one already longer may not',
       'outgrow its row. Extract a hook, section component or helper instead of raising the row.',
