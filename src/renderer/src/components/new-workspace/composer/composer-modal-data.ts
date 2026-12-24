@@ -11,6 +11,7 @@ import type { WorkspaceSource as WorkspaceCreateTelemetrySource } from '../../..
 import type { WorkspaceStatus } from '../../../../../shared/worktree/types'
 import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
 import type { WorkspaceCreationTargetHint } from '@/lib/workspace/creation/project-host-workspace-target'
+import type { WorktreeCreationRequest } from '@/lib/workspace/creation/pending-worktree-creation'
 
 export type ComposerModalData = {
   recovery?: {
@@ -30,6 +31,7 @@ export type ComposerModalData = {
   initialGitHubWorkItem?: GitHubWorkItem | null
   taskSourceContext?: TaskSourceContext | null
   initialWorkspaceTarget?: WorkspaceCreationTargetHint | null
+  botChat?: WorktreeCreationRequest['botChat']
   /** Fix the project (and host) in project windows so created workspaces always belong to this window. */
   lockProject?: boolean
   initialBaseBranch?: string

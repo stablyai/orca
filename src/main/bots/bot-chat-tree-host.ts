@@ -30,7 +30,6 @@ import {
 } from './bot-workspace-chat-placement'
 import { botChatUnreadForTree, type BotChatUnread } from './bot-chat-tree-rows'
 import { workerStatusEvidence, type BotChatTreeWorkerCache } from './bot-chat-tree-worker-cache'
-import { createSharedBotBuilds } from './shared-bot-builds'
 import {
   botStatusRowsByPaneKey,
   readBotHandedAgents,

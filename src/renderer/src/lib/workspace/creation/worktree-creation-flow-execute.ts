@@ -39,6 +39,10 @@ import { isDirectUserPairedRuntimeEnvironment } from '../../../../../shared/remo
 import { dispatchWorktreeCreationInOwnerWindow } from '@/lib/workspace/creation/worktree-creation-cross-window-launch'
 import { launchCreatedWorktreeInWindow } from '@/lib/workspace/creation/worktree-creation-flow-launch'
 import type { UISlice } from '@/store/slices/ui/ui-slice-contract'
+import { translate } from '@/i18n/i18n'
+import { callBotRpc } from '@/lib/bot-hosts'
+import { botErrorText } from '@/components/bots/bot-presentation'
+import { toast } from 'sonner'
 
 export async function executeWorktreeCreation(
   creationId: string,
@@ -63,6 +67,15 @@ export async function executeWorktreeCreation(
   let result: CreatedWorktreeResult
   try {
     const provisionedRoot = getProvisionedRootCreateOptions(preparedRequest)
+    if (
+      preparedRequest.botChat &&
+      normalizeExecutionHostId(creationHostId) !==
+        normalizeExecutionHostId(preparedRequest.botChat.hostId)
+    ) {
+      throw new Error(
+        translate('bots.chats.createHostRequired', 'Choose a repository on the bot’s host.')
+      )
+    }
     const backendStartup =
       provisionedRoot || deferAgentLaunch ? undefined : resolveBackendDraftStartup(preparedRequest)
     result = await useAppStore
@@ -148,6 +161,18 @@ export async function executeWorktreeCreation(
   }
 
   const worktree = result.worktree
+  const botChat = preparedRequest.botChat
+  if (botChat) {
+    try {
+      await callBotRpc(botChat, 'bots.chats.place', {
+        bot: botChat.bot,
+        worktreeId: worktree.id,
+        chatId: botChat.chatId
+      })
+    } catch (error) {
+      toast.error(botErrorText(error))
+    }
+  }
   // Why: cancellation can race a successful backend adoption; clean up again after it settles so an adopted workspace cannot outlive its destroyed VM.
   if (!useAppStore.getState().pendingWorktreeCreations[creationId]) {
     if (preparedRequest.ephemeralVmRuntimeId) {

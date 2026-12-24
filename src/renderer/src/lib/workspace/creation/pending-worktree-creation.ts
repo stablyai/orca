@@ -42,6 +42,8 @@ export type WorktreeCreationRequest = {
   repoId: string
   /** Execution owner retained after script preparation, including retries. */
   executionHostId?: ExecutionHostId
+  /** Place the created worktree beneath this Bot chat after its parent lineage is recorded. */
+  botChat?: { hostId: ExecutionHostId; bot: string; chatId: string }
   // Preserve linked-task source ownership separately from execution context so Retry never infers account from run host.
   taskSourceContext?: TaskSourceContext | null
   linkedWorkItem?: WorkspaceLinkedItem | null

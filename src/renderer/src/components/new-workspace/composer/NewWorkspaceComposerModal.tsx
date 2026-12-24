@@ -229,6 +229,7 @@ function QuickTabBody({
       return
     }
     await submitQuick(quickAgent, {
+      ...(modalData.botChat ? { botChat: modalData.botChat } : {}),
       // Blank Terminal is the setup-only create: no agent, and no extra shell beside setup.
       setupOnly: quickAgent === null,
       launchChoice: launchSelection.choice,

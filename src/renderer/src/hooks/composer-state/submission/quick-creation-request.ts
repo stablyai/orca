@@ -48,6 +48,7 @@ export function quickLaunchRoutes(
 
 export type QuickCreationRequestInput = {
   repoId: string
+  botChat?: WorktreeCreationRequest['botChat']
   ephemeralVmRecipe: WorktreeCreationRequest['ephemeralVmRecipe']
   indeterminateProgress: boolean
   taskSourceContext: TaskSourceContext | null
@@ -101,6 +102,7 @@ export type QuickCreationRequestInput = {
 }
 
 export type QuickSubmitOptions = {
+  botChat?: WorktreeCreationRequest['botChat']
   onLegacyPreparationFailure?: (error: unknown) => void
   setupOnly?: boolean
   launchChoice?: AgentLaunchChoice
@@ -120,6 +122,7 @@ export function buildQuickCreationRequest(
       : input.memberBaseBranches
   return {
     repoId: input.repoId,
+    ...(input.botChat ? { botChat: input.botChat } : {}),
     ...(input.ephemeralVmRecipe ? { ephemeralVmRecipe: input.ephemeralVmRecipe } : {}),
     worktreeCreateProgressMode: input.indeterminateProgress ? 'indeterminate' : 'stepped',
     ...(input.taskSourceContext ? { taskSourceContext: input.taskSourceContext } : {}),
