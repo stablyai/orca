@@ -195,6 +195,14 @@ export function resolveTerminalWorktreeRoute(
     : { runtimeEnvironmentId: ownership.runtimeEnvironmentId }
 }
 
+/** False when a paired server spawns the workspace's terminals, or when no owner is proven. */
+export function clientSpawnsTerminals(
+  state: AppState,
+  worktreeId: string | null | undefined
+): boolean {
+  return resolveTerminalHostOwnership(state, worktreeId, 'spawn').kind === 'local-or-ssh'
+}
+
 export function hasUnroutableTerminalWorktreeOwner(state: AppState, worktreeId: string): boolean {
   return resolveTerminalWorktreeRoute(state, worktreeId) === null
 }
