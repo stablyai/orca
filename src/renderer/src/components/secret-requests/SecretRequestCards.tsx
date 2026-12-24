@@ -119,6 +119,18 @@ export function SecretRequestCard({
             value={value}
             disabled={busy}
             onChange={(event) => setValue(event.target.value)}
+            // A password field turns line breaks into spaces, which silently breaks a key or certificate.
+            onPaste={(event) => {
+              if (/[\r\n]/.test(event.clipboardData.getData('text'))) {
+                event.preventDefault()
+                setFailure(
+                  t(
+                    'secretRequests.card.multiline',
+                    "The pasted value has line breaks, which this field would drop, so it wasn't pasted. Give a key or certificate on one line, such as base64-encoded."
+                  )
+                )
+              }
+            }}
           />
           {failure ? (
             <p className="text-xs text-destructive">{failure}</p>

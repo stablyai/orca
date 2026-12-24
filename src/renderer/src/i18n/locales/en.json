@@ -36137,7 +36137,8 @@
       "tryAgain": "That didn't match. Try again ({{left}} of {{total}} left).",
       "check": "Check",
       "setsVerifyValue": "Sealed on this host for agents to check your answers against later. They never receive it.",
-      "setTitle": "Set {{name}} to check later"
+      "setTitle": "Set {{name}} to check later",
+      "multiline": "The pasted value has line breaks, which this field would drop, so it wasn't pasted. Give a key or certificate on one line, such as base64-encoded."
     }
   },
   "orcaProfiles": {

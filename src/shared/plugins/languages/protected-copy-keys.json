@@ -2272,6 +2272,7 @@
     "secretRequests.card.from",
     "secretRequests.card.fromOnHost",
     "secretRequests.card.keptForProject",
+    "secretRequests.card.multiline",
     "secretRequests.card.onHost",
     "secretRequests.card.once",
     "secretRequests.card.privacy",
