@@ -30684,6 +30684,7 @@
     "runFailures": {
       "botProviderErrorNotSaved": "The bot's turn failed, but this run did not save the provider's error. The original Chat may contain more details.",
       "providerDetail": "Error: {{detail}}",
+      "precheckExitLine": "Exit {{exitCode}} · {{line}}",
       "noDispatchHost": "No Orca window was available to launch the automation.",
       "unevaluableSchedule": "Orca could not evaluate this automation and skipped the occurrence.",
       "noRunnableHost": "This automation has no host to run on.",
@@ -31159,7 +31160,15 @@
       "openUrl": "Open URL…",
       "shakeFailed": "Couldn't shake the device.",
       "screenshotFailed": "Couldn't take a screenshot.",
-      "openUrlFailed": "Couldn't open the link."
+      "openUrlFailed": "Couldn't open the link.",
+      "failed": "The device didn't respond. Try again.",
+      "back": "Back",
+      "recentApps": "Recent apps",
+      "rotateLeft": "Rotate left",
+      "rotateRight": "Rotate right",
+      "volumeUp": "Volume up",
+      "volumeDown": "Volume down",
+      "power": "Power button (lock or wake)"
     },
     "openUrl": {
       "label": "Web link or deep link",
