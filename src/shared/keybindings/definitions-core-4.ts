@@ -57,6 +57,28 @@ export const KEYBINDING_DEFINITION_CORE_4: readonly KeybindingDefinition[] = [
     defaultBindings: platformBindings(['Mod+F'])
   },
   {
+    id: 'chat.previousUserMessage',
+    title: 'Jump to previous user message',
+    group: 'Chat',
+    scope: 'chat',
+    conflictGroups: ['global', 'tabs', 'terminal', 'chat'],
+    implicitDefaultYields: true,
+    runsInChatPrompt: true,
+    searchKeywords: ['shortcut', 'agent chat', 'previous', 'prompt', 'message', 'up'],
+    defaultBindings: platformBindings(['Mod+Alt+ArrowUp'])
+  },
+  {
+    id: 'chat.nextUserMessage',
+    title: 'Jump to next user message',
+    group: 'Chat',
+    scope: 'chat',
+    conflictGroups: ['global', 'tabs', 'terminal', 'chat'],
+    implicitDefaultYields: true,
+    runsInChatPrompt: true,
+    searchKeywords: ['shortcut', 'agent chat', 'next', 'prompt', 'message', 'down'],
+    defaultBindings: platformBindings(['Mod+Alt+ArrowDown'])
+  },
+  {
     id: 'terminal.toggleNativeChat',
     title: 'Switch between Chat UI and terminal',
     group: 'Chat',

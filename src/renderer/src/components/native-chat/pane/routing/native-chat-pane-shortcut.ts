@@ -1,5 +1,7 @@
 import type { KeyboardEvent } from 'react'
+import type { KeyboardDoubleTapReader } from '@/hooks/app-commands/keyboard-double-tap-reader'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
+import { textFieldClaimsActionKey } from '@/lib/keyboard/text-field-shortcut-policy'
 import { isEditableTarget } from '@/lib/text-input/focus/editable-target'
 import { keybindingMatchesAction } from '../../../../../../shared/keybindings/matching'
 import {
@@ -23,6 +25,39 @@ export type NativeChatPaneShortcutInput = TextShortcutInput & {
 }
 type NativeChatPaneShortcutEvent = NativeChatPaneShortcutInput &
   Pick<KeyboardEvent, 'repeat' | 'preventDefault' | 'stopPropagation'>
+
+const MESSAGE_ACTIONS = ['chat.previousUserMessage', 'chat.nextUserMessage'] as const
+
+export function matchNativeChatMessageShortcut(
+  event: KeyboardEvent<HTMLDivElement>,
+  keybindings: KeybindingOverrides,
+  taps: KeyboardDoubleTapReader
+): -1 | 1 | null {
+  const input = event.nativeEvent
+  if (
+    event.defaultPrevented ||
+    input.keyCode === 229 ||
+    textInputOwnsComposition(input) ||
+    !(event.target instanceof Element) ||
+    event.target.closest('[data-native-chat-root]') !== event.currentTarget
+  ) {
+    taps.reset()
+    return null
+  }
+  const detected = taps.readKeyDown(input)
+  if (!detected && !input.ctrlKey && !input.metaKey && !input.altKey && !input.shiftKey) {
+    return null
+  }
+  const platform = getShortcutPlatform()
+  const shortcut = detected ? { doubleTapModifier: detected.modifier } : input
+  const action = MESSAGE_ACTIONS.find((id) =>
+    keybindingMatchesAction(id, shortcut, platform, keybindings)
+  )
+  if (!action || textFieldClaimsActionKey(input, action)) {
+    return null
+  }
+  return action === 'chat.previousUserMessage' ? -1 : 1
+}
 
 export function matchNativeChatPaneShortcut(
   input: NativeChatPaneShortcutInput,
