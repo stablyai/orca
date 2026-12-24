@@ -105,3 +105,17 @@ it('creates a workspace named with the emoji when Create lands before the datase
   await arriveAndSettle()
   await vi.waitFor(() => expect(created).toEqual(['ship 🚀']))
 })
+
+it('keeps the caret where the user is typing when the dataset lands', async () => {
+  const { input } = await startRename('Old name')
+  type(input, ':wink:')
+  type(input, ':wink: n old')
+  input.setSelectionRange(8, 8)
+  await arriveAndSettle()
+  expect([input.value, input.selectionStart]).toEqual(['😉 n old', 4])
+
+  // The next key lands before the browser paints; no later frame may move the caret back.
+  fireEvent.change(input, { target: { value: '😉 ne old', selectionStart: 5 } })
+  await new Promise((resolve) => requestAnimationFrame(resolve))
+  expect([input.value, input.selectionStart]).toEqual(['😉 ne old', 5])
+})

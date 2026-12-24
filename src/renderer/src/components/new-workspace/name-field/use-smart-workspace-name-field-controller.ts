@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef } from 'react'
 import {
-  completeWorkspaceEmojiShortcodesTypedBeforeLoad,
   getActiveWorkspaceEmojiShortcode,
   replaceCompletedWorkspaceEmojiShortcode,
   searchWorkspaceEmojiShortcodes,
@@ -11,6 +10,7 @@ import {
   loadWorkspaceEmojiShortcodeDataset,
   useWorkspaceEmojiShortcodeDataset
 } from '@/lib/workspace/display/workspace-emoji-shortcode-dataset'
+import { useCompleteShortcodesOnLoad } from '@/components/workspace-emoji/emoji-replacement-input'
 import type { StandardEmojiShortcodeEntry } from '../../../../../shared/text/emoji-shortcode-catalog'
 import type { SmartWorkspaceNameFieldProps } from './smart-workspace-name-field-model'
 import { useWorkItemSourceSearch } from '../source-search/use-work-item-source-search'
@@ -116,8 +116,12 @@ export function useSmartWorkspaceNameFieldController(props: SmartWorkspaceNameFi
   }
   const actions = useSmartWorkspaceNameFieldActions(foundation, { ...search, activeEmojiShortcode })
   const { applyEmojiReplacement } = actions
-  // An edit made before the dataset resolved skipped completion; re-run it once when the dataset lands.
-  const skippedEmojiCompletionRef = useRef(false)
+  const skippedEmojiCompletionRef = useCompleteShortcodesOnLoad({
+    applyReplacement: applyEmojiReplacement,
+    datasetReady: emojiDatasetReady,
+    inputRef: localInputRef,
+    value
+  })
   const completeEmojiShortcode = useCallback(
     (nextValue: string, nextCursor: number | null): WorkspaceEmojiReplacement | null => {
       if (!isWorkspaceEmojiShortcodeDatasetLoaded()) {
@@ -126,19 +130,8 @@ export function useSmartWorkspaceNameFieldController(props: SmartWorkspaceNameFi
       }
       return replaceCompletedWorkspaceEmojiShortcode(nextValue, nextCursor)
     },
-    []
+    [skippedEmojiCompletionRef]
   )
-  useEffect(() => {
-    if (!emojiDatasetReady || !skippedEmojiCompletionRef.current) {
-      return
-    }
-    skippedEmojiCompletionRef.current = false
-    const completedEmoji = completeWorkspaceEmojiShortcodesTypedBeforeLoad(value, emojiCursor)
-    if (completedEmoji) {
-      // The dataset can land after the user moved on; do not pull focus back.
-      applyEmojiReplacement(completedEmoji, document.activeElement === localInputRef.current)
-    }
-  }, [applyEmojiReplacement, emojiCursor, emojiDatasetReady, localInputRef, value])
   useJiraUrlAutoSelect({
     value,
     completedValue,
