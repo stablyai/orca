@@ -16,7 +16,8 @@ async function openOsRequestedDocuments(documents: FileDocument[]): Promise<void
   for (const document of documents) {
     // Isolate per-file failures so a multi-file selection still opens the remaining documents.
     try {
-      openDocumentInFloatingWorkspace(store.openFile, document)
+      // Opened from outside Orca: the floating workspace's shown row did not ask for it.
+      openDocumentInFloatingWorkspace(store.openFile, document, { tabFolder: null })
       opened += 1
     } catch (error) {
       reportOsRequestedDocumentFailure(error)

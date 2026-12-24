@@ -167,22 +167,57 @@ describe('unpairing a desktop', () => {
   })
 })
 
+/** The parts of the server a desktop-hosted page's opening uses. */
+function openingHost(runtime: OrcaRuntimeService) {
+  const registry = getRuntimeBrowserPageRegistry(runtime)
+  return {
+    serveBrowserTabs: runtime.serveBrowserTabs,
+    getRuntimeBrowserPageRegistry: () => registry,
+    getBrowserHostLeaseRegistry: () => getBrowserHostLeaseRegistry(runtime),
+    retireRuntimeOwnedBrowserSessionTab: (worktreeId: string, pageId: string) =>
+      runtime.retireRuntimeOwnedBrowserSessionTab(worktreeId, pageId),
+    notifyHeadlessBrowserSessionTabsChanged: () => {},
+    notifyBrowserPageList: () => {},
+    resolveBrowserWorkspace: async () => {
+      throw new Error('not resolved here')
+    }
+  }
+}
+
+describe('a desktop-hosted page opened from a grouped tab', () => {
+  it('joins the tab group of its source', async () => {
+    const { store, runtime } = await openServer()
+    const open = (page: string, openedFromTabId?: string) =>
+      openClientPageTabFirst(
+        openingHost(runtime),
+        {
+          page,
+          ...(openedFromTabId ? { openedFromTabId } : {}),
+          placement: { kind: 'client', browserHostClientId: 'host-a' }
+        },
+        { worktree: { id: WT }, caller: { pairedDeviceId: 'device-a' } },
+        async (browserPageId) => ({ browserPageId })
+      )
+    await open('source')
+    const grouped = await store.applyLayoutCommand!({
+      type: 'setTabFolder',
+      workspace: WT,
+      tabIds: ['source'],
+      folder: { name: 'Docs' }
+    })
+    expect(grouped.ok).toBe(true)
+    await open('ungrouped')
+    await open('followed', 'source')
+    const folders = store.getWorkspaceSession().tabGroups?.[WT]?.flatMap((g) => g.folders ?? [])
+    expect(folders?.map((folder) => folder.tabIds)).toEqual([['source', 'followed']])
+  })
+})
+
 describe('a desktop-hosted page whose tab closes while it starts', () => {
   it('is retired once its desktop publishes it, so no page outlives its tab', async () => {
     const { store, runtime } = await openServer()
     const registry = getRuntimeBrowserPageRegistry(runtime)
-    const host = {
-      serveBrowserTabs: runtime.serveBrowserTabs,
-      getRuntimeBrowserPageRegistry: () => registry,
-      getBrowserHostLeaseRegistry: () => getBrowserHostLeaseRegistry(runtime),
-      retireRuntimeOwnedBrowserSessionTab: (worktreeId: string, pageId: string) =>
-        runtime.retireRuntimeOwnedBrowserSessionTab(worktreeId, pageId),
-      notifyHeadlessBrowserSessionTabsChanged: () => {},
-      notifyBrowserPageList: () => {},
-      resolveBrowserWorkspace: async () => {
-        throw new Error('not resolved here')
-      }
-    }
+    const host = openingHost(runtime)
     const opening = openClientPageTabFirst(
       host,
       {

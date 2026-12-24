@@ -20,6 +20,7 @@ import {
   getGeneralCliSearchEntries,
   getGeneralNavigationSearchEntries,
   getGeneralPreviewTabsSearchEntry,
+  getGeneralTabFoldersSearchEntry,
   getGeneralUpdatesCardSearchEntries
 } from './general-search'
 import { isUpdateDelaySettingVisible } from '../updates/updates-search'
@@ -48,6 +49,7 @@ import { getGeneralSubPageTitle, type GeneralSubPage } from './general-sub-pages
 import { useOpenInMenuDraft } from './OpenInMenuSetting'
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import { appStoreActions } from '@/store/actions'
+import { areTabFoldersEnabled } from '../../../../../shared/workspace-layout/tab-groups/tab-folder-settings'
 
 export function getDesktopPlatformFromUserAgent(userAgent: string): 'darwin' | 'win32' | 'other' {
   if (userAgent.includes('Mac')) {
@@ -303,6 +305,26 @@ function GeneralRootSettings({
                 updateSettings({
                   editorPreviewTabsEnabled: !(settings.editorPreviewTabsEnabled ?? true)
                 })
+              }
+            />
+          </SearchableSetting>
+          <SearchableSetting
+            title={t('settings.general.tabFolders.title', 'Tab groups')}
+            description={t(
+              'settings.general.tabFolders.description',
+              'Show named, colored groups in the tab strip. Click a group label to collapse it. Off hides the labels and keeps the groups.'
+            )}
+            keywords={getGeneralTabFoldersSearchEntry().keywords}
+          >
+            <SettingsSwitchRow
+              label={t('settings.general.tabFolders.title', 'Tab groups')}
+              description={t(
+                'settings.general.tabFolders.description',
+                'Show named, colored groups in the tab strip. Click a group label to collapse it. Off hides the labels and keeps the groups.'
+              )}
+              checked={areTabFoldersEnabled({ settings })}
+              onChange={() =>
+                updateSettings({ tabFoldersEnabled: !areTabFoldersEnabled({ settings }) })
               }
             />
           </SearchableSetting>

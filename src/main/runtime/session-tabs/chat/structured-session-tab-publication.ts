@@ -21,6 +21,8 @@ import { isReopenedChatTabId } from '../../../../shared/agent-session/view/struc
 import type { MainSessionTabRows } from '../layout/main-session-tab-rows'
 import { withMainTabOrder } from '../layout/main-session-tab-order'
 
+import type { OpenTabFolder } from '../../../../shared/workspace-layout/tab-groups/tab-types'
+
 export type StructuredSessionTabPublicationInput = {
   workspaceId: string
   sessionId: string
@@ -42,6 +44,8 @@ export type StructuredSessionTabPublicationInput = {
   placedByWindow?: boolean
   /** Where the creating paired client opens the chat. */
   placement?: { groupId?: string; afterTabId?: string }
+  /** The folder its new tab joins as main opens it (a worker's, beside its coordinator). */
+  tabFolder?: OpenTabFolder
 }
 
 /** Caller opens require a committed lifetime; legacy opens retain their best-effort Retry surface. */

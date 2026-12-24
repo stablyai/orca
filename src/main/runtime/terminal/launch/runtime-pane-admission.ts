@@ -15,6 +15,7 @@ import type {
   TerminalPaneAdmissionOutcome
 } from '../../../persistence/terminal-topology/pane-admission/terminal-pane-admission'
 import type { LayoutRefusalCode } from '../../../../shared/workspace-layout/workspace-layout-command-types'
+import type { OpenTabFolder } from '../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { RuntimePtyController } from '../lifecycle/runtime-pty-controller-contract'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import type { PaneResumeOutcome } from '../../../../shared/workspace-layout/published-layout/workspace-layout-published'
@@ -47,6 +48,8 @@ type AdmittedSpawnArgs = Parameters<Spawn>[0] & {
   /** The group a new tab joins; a split stays in its parent's. */
   groupId?: string
   afterTabId?: string
+  /** The folder a new tab joins in that group. */
+  tabFolder?: OpenTabFolder
 }
 /** Spawn inputs looked up only once the pane is written, so main's frame shows it without waiting on them. */
 type AfterAdmission = () => Promise<Partial<Parameters<Spawn>[0]>>
@@ -74,6 +77,7 @@ function admissionFor(args: AdmittedSpawnArgs): TerminalPaneAdmission {
     leafId,
     ...(args.groupId ? { groupId: args.groupId } : {}),
     ...(args.afterTabId ? { afterTabId: args.afterTabId } : {}),
+    ...(args.tabFolder ? { tabFolder: args.tabFolder } : {}),
     ...(row?.viewMode ? { viewMode: row.viewMode } : {}),
     ...(row?.customTitle ? { title: row.customTitle } : {}),
     ...(args.cwd || args.launchAgent || args.launchRuntime?.pty.shellOverride
@@ -178,7 +182,7 @@ export async function spawnInAdmittedPane(
     ...args
   }: AdmittedSpawnArgs & PaneStartArgs & { afterAdmission?: AfterAdmission }
 ): ReturnType<Spawn> {
-  const { groupId: _groupId, afterTabId: _afterTabId, ...spawnArgs } = args
+  const { groupId: _groupId, afterTabId: _afterTabId, tabFolder: _tabFolder, ...spawnArgs } = args
   const paneKey = `${args.tabId}:${args.leafId}`
   let admittedAs: TerminalPaneAdmissionOutcome | undefined
   startStatus?.sink.set(paneKey, { status: 'starting' })

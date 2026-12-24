@@ -60,7 +60,9 @@ export function createRecentlyClosedEditorTabs(
         targetGroupId: placement?.groupId,
         placementWorkspaceId: worktreeId,
         reopenId,
-        ...(placement?.groupIndex !== undefined ? { groupIndex: placement.groupIndex } : {})
+        ...(placement?.groupIndex !== undefined ? { groupIndex: placement.groupIndex } : {}),
+        // A reopen restores a closed tab; it is no new tab of the row now shown.
+        tabFolder: null
       })
       const restore = (id: string) =>
         afterPendingEntityTabs(worktreeId, id, () => {

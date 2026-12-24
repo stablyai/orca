@@ -23,6 +23,7 @@ import type { WorkspaceLoadArgs } from './workspace-layout-load-types'
 import type { LayoutTab, LayoutTerminalTab, WorkspaceLayout } from '../workspace-layout-model'
 import { pruneGroupLayout } from '../../workspace-session/workspace-session-terminal-tab-close'
 import { placeHeldEmptyGroups } from '../tab-groups/held-empty-groups'
+import { normalizeTabFolders, renameTabFolderMembers } from '../tab-groups/tab-folders'
 
 function takeRows({ session, key, terminalHomes }: WorkspaceLoadArgs) {
   const rows: TerminalTab[] = []
@@ -176,11 +177,19 @@ export function loadWorkspace(
   if (storedGroups.length > 0) {
     readStoredGroupViews(storedGroups, aliases, childRecord(view.groups, key))
   }
+  const pinned = new Set(tabs.flatMap((tab) => (tab.isPinned ? [tab.id] : [])))
   const groups = resolveGroupOrder({
     storedGroups,
     candidates,
     workspaceKey: key,
     mintId: args.context.mintId
+  }).map((group) => {
+    // Members follow a folded duplicate to the tab that stands for it, as the window's restore does.
+    const folders =
+      group.folders && renameTabFolderMembers(group.folders, (tabId) => aliases.get(tabId) ?? tabId)
+    return normalizeTabFolders(folders ? { ...group, folders } : group, (tabId) =>
+      pinned.has(tabId)
+    )
   })
   const workspace: WorkspaceLayout = { worktreeId, tabs, groups }
   const groupLayout = pruneGroupLayout(

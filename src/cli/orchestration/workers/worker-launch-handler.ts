@@ -32,6 +32,7 @@ import { readTextOrFileFlag } from '../../arguments/command-body-input'
 import { resolveRecipientReference } from '../../tab-reference/copied-tab-reference'
 import { refuseAgentServerRoute } from '../identity/agent-server-route'
 import { readWorkerStartWakeNote } from './worker-start-wake-note'
+import { readGroupFlag, requireTabGroupSupport } from '../../terminals/tab-group-cli'
 
 export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler> = {
   'orchestration worker-start': async (ctx) => {
@@ -43,17 +44,27 @@ export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler>
     const terminalFlag = getPresentStringFlag(flags, 'terminal')
     const model = getOptionalStringFlag(flags, 'model')
     const effort = getOptionalStringFlag(flags, 'effort')
-    if (model || effort) {
+    const group = readGroupFlag(flags)
+    if (group !== undefined && (flags.has('on') || terminalFlag !== undefined)) {
+      throw new RuntimeClientError(
+        'invalid_argument',
+        "--group can't be combined with --on or --terminal: it groups the tab worker-start opens on this computer. Use `terminal set-group` for an existing tab."
+      )
+    }
+    if (model || effort || group !== undefined) {
       const status = await client.call<RuntimeStatus>('status.get')
+      const capabilities = status.result.capabilities ?? []
       if (
-        !status.result.capabilities?.includes(
-          ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY
-        )
+        (model || effort) &&
+        !capabilities.includes(ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY)
       ) {
         throw new RuntimeClientError(
           'incompatible_runtime',
           'The connected Orca runtime does not support worker model or effort overrides. Update or restart Orca and try again.'
         )
+      }
+      if (group !== undefined) {
+        requireTabGroupSupport(capabilities)
       }
     }
     const task = getPresentNonBlankStringFlag(flags, 'task')
@@ -97,6 +108,7 @@ export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler>
       retryOf: getPresentNonBlankStringFlag(flags, 'retry-of'),
       timeoutMs: getOptionalPositiveIntegerValueFlag(flags, 'timeout-ms'),
       run: getPresentNonBlankStringFlag(flags, 'run'),
+      ...(group !== undefined ? { group } : {}),
       from: await resolveCoordinatorTerminalHandle(flags, cwd, client),
       devMode: isDevCliInvocation()
     }

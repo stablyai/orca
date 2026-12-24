@@ -5,6 +5,7 @@ import type { CommandOf } from '../workspace-layout-command-types'
 import type { LayoutEditorFile, WorkspaceLayoutModel } from '../workspace-layout-model'
 import { withWorkspace } from '../commands/workspace-layout-removal'
 import { EDITOR_KINDS } from './workspace-layout-workspace-move'
+import { renameTabFolderMembers } from '../tab-groups/tab-folders'
 
 type Renames = CommandOf<'renameEditorFiles'>['renames']
 
@@ -77,7 +78,11 @@ function renameInWorkspace(
   )
   const groups = workspace.groups.map((group) =>
     group.tabOrder.some((id) => renamedTabIds.has(id))
-      ? { ...group, tabOrder: group.tabOrder.map(tabId) }
+      ? {
+          ...group,
+          tabOrder: group.tabOrder.map(tabId),
+          ...(group.folders ? { folders: renameTabFolderMembers(group.folders, tabId) } : {})
+        }
       : group
   )
   // A renamed tab's view follows its file to the new path.

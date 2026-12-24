@@ -16,6 +16,8 @@ import { CopyTabIdMenuItem } from '../pane-actions/CopyTabIdMenuItem'
 import { useAllowAutoClose } from './use-allow-auto-close'
 import { CloseSplitPaneMenuItem } from '../pane-actions/CloseSplitPaneMenuItem'
 import { TabColorPickerRow } from './TabColorPickerRow'
+import { TabFolderMenuSection } from '../folders/TabFolderMenuSection'
+import { keepFocusForTabFolderRename } from '../folders/tab-folder-commands'
 
 type SortableTabContextMenuProps = {
   tab: Pick<TerminalTab, 'id' | 'worktreeId' | 'color'>
@@ -98,7 +100,11 @@ export function SortableTabContextMenu({
   })
 
   return (
-    <ContextMenuContent animation="none" className="max-w-[calc(100vw-1rem)] whitespace-nowrap">
+    <ContextMenuContent
+      animation="none"
+      className="max-w-[calc(100vw-1rem)] whitespace-nowrap"
+      onCloseAutoFocus={keepFocusForTabFolderRename}
+    >
       <TerminalTabSplitMenuSection
         unifiedTabId={unifiedTabId}
         groupId={groupId}
@@ -132,6 +138,9 @@ export function SortableTabContextMenu({
         />
       ) : null}
       <ContextMenuSeparator />
+      {closable ? (
+        <TabFolderMenuSection unifiedTabId={unifiedTabId} groupId={groupId} isPinned={isPinned} />
+      ) : null}
       {closable && (canPin || isPinned) ? (
         <ContextMenuItem onSelect={onTogglePin}>
           {isPinned ? (

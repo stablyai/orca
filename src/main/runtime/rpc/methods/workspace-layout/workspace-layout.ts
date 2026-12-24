@@ -22,6 +22,7 @@ import type {
 } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-stream-frames'
 import { defineMethod, defineStreamingMethod } from '../../core'
 import { defineLayoutWriteMethod } from '../../layout-write-method'
+import { LAYOUT_SET_TAB_GROUP_METHOD } from './layout-set-tab-group-method'
 import { getAppEnvironment } from '../../../../../shared/app-lifecycle/app-environment'
 import { listEnvironments } from '../../../../../shared/remote-runtime/host-store/runtime-environment-store'
 import { openTeammateLayoutStream } from '../../../../bots/team-share/teammate-layout-stream'
@@ -263,6 +264,7 @@ export const LAYOUT_APPLY_METHODS = [
       )
     }
   }),
+  LAYOUT_SET_TAB_GROUP_METHOD,
   // Reopen held panes; main's frames, not the reply, show their start.
   defineMethod({
     name: 'layout.reopenHeldPanes',

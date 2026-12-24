@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import type { CommandOf, LayoutCommand } from '../workspace-layout-command-types'
 import type { WorkspaceLayoutModel } from '../workspace-layout-model'
 import { build, testContext, WS } from './workspace-layout-command.test-fixture'
+import { applyLayoutCommand } from '../workspace-layout-commands'
 import '../persistence/workspace-layout-save'
 
 const chat = (tabId: string, sessionId = `${tabId}-session`): CommandOf<'openAgentSessionTab'> => ({
@@ -68,5 +69,23 @@ describe('setTabProps with a lead chat', () => {
       ['b', 'home', 'a', terminal],
       ['elsewhere']
     ])
+  })
+})
+
+describe('tab folders with a lead chat', () => {
+  it("refuses a bot's Home and drops one a folder already names", () => {
+    const { ctx, model } = page((workspace) => (workspace === WS ? 'home-session' : null))
+    const group = (tabIds: string[]): LayoutCommand => ({
+      type: 'setTabFolder',
+      workspace: WS,
+      tabIds,
+      folder: { name: 'F' }
+    })
+    expect(applyLayoutCommand(model, group(['home', 'a']), ctx)).toMatchObject({ ok: false })
+    // Grouped before this window knew which chat is Home.
+    const stale = build(testContext(), [group(['home', 'a'])], model).model
+    expect(stale.workspaces[WS]!.groups[0]!.folders?.[0]?.tabIds).toEqual(['home', 'a'])
+    const next = build(ctx, [pin('b')], stale).model
+    expect(next.workspaces[WS]!.groups[0]!.folders?.[0]?.tabIds).toEqual(['a'])
   })
 })

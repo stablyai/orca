@@ -9,6 +9,7 @@ import type { TabBarProps } from '../tab-bar-props'
 import type { TabBarRuntimeModel } from './use-tab-bar-runtime-model'
 import type { TabBarItemActions } from './use-tab-bar-item-actions'
 import TabBarItemRow from './TabBarItemRow'
+import { TabFolderStripColor } from '../folders/tab-folder-strip-color'
 import { computeTabStripGapWidthPx, type TabStripSegment } from '../strip/tab-strip-window'
 
 export type TabBarItemSurfaceProps = Pick<
@@ -46,7 +47,9 @@ export function renderTabBarItems({
   disambiguatedTerminalTitles,
   activeClientHostedBrowserRowId,
   segments,
-  itemOffset = 0
+  itemOffset = 0,
+  folderColorByItemId,
+  renderFolderLabels
 }: {
   items: TabBarItem[]
   homeBotFor: ChatTabBotLookup | null
@@ -61,6 +64,10 @@ export function renderTabBarItems({
   dropIndicatorByVisibleId: Map<string, DropIndicator>
   disambiguatedTerminalTitles?: ReadonlyMap<string, PlainShellDisambiguatedLabel>
   activeClientHostedBrowserRowId: string | null
+  /** Colors of the tabs in folders, by item id. */
+  folderColorByItemId?: ReadonlyMap<string, string>
+  /** The labels of the folders that start at an item. */
+  renderFolderLabels?: (beforeItemId: string) => React.ReactNode[]
 }): React.ReactNode[] {
   const {
     worktreeId,
@@ -138,7 +145,6 @@ export function renderTabBarItems({
       item.type === 'terminal' ? disambiguatedTerminalTitles?.get(item.id) : undefined
     return (
       <TabBarItemRow
-        key={item.id}
         item={item}
         legacyOwner={
           item.type === 'agent-session' &&
@@ -192,7 +198,13 @@ export function renderTabBarItems({
       continue
     }
     for (let index = segment.start + itemOffset; index < segment.end + itemOffset; index++) {
-      rows.push(renderRow(items[index], index))
+      const item = items[index]
+      rows.push(
+        ...(renderFolderLabels?.(item.id) ?? []),
+        <TabFolderStripColor key={item.id} value={folderColorByItemId?.get(item.id) ?? null}>
+          {renderRow(item, index)}
+        </TabFolderStripColor>
+      )
     }
   }
   return rows

@@ -12,6 +12,7 @@ import {
   getPreviousRecentTab,
   type TypeCyclableTab
 } from '@/lib/workspace/tabs/tab-type-cycle'
+import { hiddenTabFolderTabs } from '@/components/tab-bar/folders/tab-folder-hidden-tabs'
 import type { AppState } from '@/store/types'
 import {
   selectEmptyFloatingWorkspacePanelVisible,
@@ -33,6 +34,7 @@ type FloatingWorkspaceTabSwitchStore = Pick<
   | 'groupsByWorktree'
   | 'openFiles'
   | 'setActiveTab'
+  | 'settings'
   | 'tabsByWorktree'
   | 'unifiedTabsByWorktree'
 >
@@ -72,6 +74,7 @@ function getFloatingWorkspaceVisibleTabs(
   const groupTabs = (store.unifiedTabsByWorktree[FLOATING_TERMINAL_WORKTREE_ID] ?? []).filter(
     (tab) => tab.groupId === group.id
   )
+  const hidden = hiddenTabFolderTabs(store, FLOATING_TERMINAL_WORKTREE_ID, group.id)
   return getGroupVisibleTabOrder(
     group,
     groupTabs,
@@ -85,7 +88,7 @@ function getFloatingWorkspaceVisibleTabs(
       (store.browserTabsByWorktree[FLOATING_TERMINAL_WORKTREE_ID] ?? []).map((tab) => tab.id)
     ),
     new Set(groupTabs.filter((tab) => tab.contentType === 'simulator').map((tab) => tab.id))
-  )
+  ).filter((tab) => !tab.tabId || !hidden.has(tab.tabId))
 }
 
 function getFloatingWorkspaceActiveEntry(

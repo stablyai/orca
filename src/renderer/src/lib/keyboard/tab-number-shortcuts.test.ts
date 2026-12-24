@@ -75,6 +75,25 @@ describe('resolveTabNumberShortcutTarget', () => {
     expect(resolveTabNumberShortcutTarget(otherView, 0, () => null)).toBeNull()
     expect(resolveTabNumberShortcutTarget(otherView, 1, () => null, WORKTREE)?.id).toBe('side-b')
   })
+  it('skips the tabs of a collapsed folder', () => {
+    const grouped = {
+      ...state,
+      groupsByWorktree: {
+        [WORKTREE]: [
+          {
+            ...state.groupsByWorktree[WORKTREE][0]!,
+            activeTabId: 'home',
+            folders: [
+              { id: 'f1', name: 'One', collapsed: true, tabIds: ['side-a', 'side-b'] },
+              { id: 'f2', name: 'Two', tabIds: ['home'] }
+            ]
+          }
+        ]
+      }
+    }
+    expect(resolveTabNumberShortcutTarget(grouped, 0, () => null)?.id).toBe('home')
+    expect(resolveTabNumberShortcutTarget(grouped, 1, () => null)).toBeNull()
+  })
 })
 
 describe('activateTabNumberShortcut', () => {

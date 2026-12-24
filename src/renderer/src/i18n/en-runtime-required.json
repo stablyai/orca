@@ -3252,6 +3252,7 @@
           "confirm": "Close tabs",
           "description": "The selected tabs will be closed. Pinned tabs will stay open.",
           "editors": "Close all editor tabs?",
+          "folder": "Close this tab group?",
           "left": "Close tabs to the left?",
           "others": "Close other tabs?",
           "right": "Close tabs to the right?"

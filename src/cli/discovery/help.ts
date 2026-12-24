@@ -244,6 +244,14 @@ function formatCommandFlagHelp(flag: string, commandPath: string[]): string {
   if (command.startsWith('account ') && flag === 'agent') {
     return '--agent <id>           Account provider: claude, codex, opencode, devin, or antigravity'
   }
+  if (flag === 'group') {
+    return command.endsWith('set-group')
+      ? '--group <name>        Tab group to put the tab in (omit to take it out of its group)'
+      : '--group <name>        Put the new tab in this tab group, made when the pane has none'
+  }
+  if (command === 'chat set-group' && flag === 'session') {
+    return '--session <id>        Chat session id (defaults to the chat this runs in)'
+  }
   if (command === 'chat rename' && flag === 'session') {
     return '--session <id>        Chat session id (defaults to the chat this runs in)'
   }

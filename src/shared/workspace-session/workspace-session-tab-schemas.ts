@@ -8,6 +8,7 @@ import { tabContentTypeSchema } from './workspace-session-tab-type-schema'
 import { isStructuredAgentId } from '../agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import { AI_VAULT_TITLE_AGENTS } from '../ai-vault/contracts/ai-vault-session-title'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
+import { salvagingArray } from '../validation/zod-salvage'
 
 export const executionHostIdSchema = lazyZodSchema(() =>
   z.custom<ExecutionHostId>(
@@ -101,7 +102,20 @@ export const tabGroupSchema = lazyZodSchema(() =>
     worktreeId: z.string(),
     activeTabId: z.string().nullable(),
     tabOrder: z.array(z.string()),
-    recentTabIds: z.array(z.string()).optional()
+    recentTabIds: z.array(z.string()).optional(),
+    // Why: a corrupt folder drops alone; a corrupt list must not discard the group and its tabs.
+    folders: salvagingArray(
+      z.object({
+        id: z.string().min(1),
+        name: z.string().min(1),
+        // A corrupt color drops alone; the folder goes back to its picked color.
+        color: z.string().min(1).optional().catch(undefined),
+        collapsed: z.boolean().optional().catch(undefined),
+        tabIds: z.array(z.string())
+      })
+    )
+      .optional()
+      .catch(undefined)
   })
 )
 

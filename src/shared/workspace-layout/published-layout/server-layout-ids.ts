@@ -4,6 +4,7 @@ import type { LayoutEditorView } from '../editor-tabs/layout-editor-view'
 import { toRuntimeExecutionHostId, type ExecutionHostId } from '../../execution-host/execution-host'
 import { toRemoteRuntimePtyId } from '../../remote-runtime/remote-runtime-pty-id'
 import type { TabContentType } from '../tab-groups/tab-types'
+import { withShownTabIds } from '../tab-groups/tab-folders'
 import {
   isWebTerminalSurfaceTabId,
   toHostSessionTabId,
@@ -80,7 +81,7 @@ export function filterUnknownServerTabKinds(
   // A group unknown-kind tabs alone filled goes too, or this desktop draws an empty pane for it.
   const groups = layout.groups.flatMap((group) => {
     const kept = group.tabIds.filter((id) => !droppedTabIds.has(id) || keptTabIds.has(id))
-    return kept.length === 0 && group.tabIds.length > 0 ? [] : [{ ...group, tabIds: kept }]
+    return kept.length === 0 && group.tabIds.length > 0 ? [] : [withShownTabIds(group, kept)]
   })
   const { groupLayout, ...rest } = layout
   const tree =
@@ -288,7 +289,18 @@ export function serverLayoutForDesktop(
   const resolveEditorEntityId = createDesktopEditorEntityIdResolver(known, environmentId)
   return {
     ...known,
-    groups: known.groups.map((group) => ({ ...group, tabIds: group.tabIds.map(tabId) })),
+    groups: known.groups.map((group) => ({
+      ...group,
+      tabIds: group.tabIds.map(tabId),
+      ...(group.folders
+        ? {
+            folders: group.folders.map((folder) => ({
+              ...folder,
+              tabIds: folder.tabIds.map(tabId)
+            }))
+          }
+        : {})
+    })),
     tabs: known.tabs.map((tab) =>
       desktopTab(tab, known, host, environmentId, awaitsHandle, resolveEditorEntityId)
     ),

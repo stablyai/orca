@@ -76,7 +76,9 @@ export function bindLivePtyToExactSurface(
     initialLeafId: pane.leafId,
     initialPtyId: terminal.ptyId,
     activate: false,
-    recordInteraction: false
+    recordInteraction: false,
+    // A live terminal found again, not a tab the user opened now.
+    tabFolder: null
   })
   return created.id === terminal.tabId
 }
@@ -257,7 +259,8 @@ export async function adoptLiveWorkspacePtySurfaces(
     getState().createTab(worktreeId, undefined, undefined, {
       initialPtyId: ptyId,
       activate: false,
-      recordInteraction: false
+      recordInteraction: false,
+      tabFolder: null
     })
   }
   return { surfaced, declinedPtyIds }

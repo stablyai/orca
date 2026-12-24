@@ -3,6 +3,10 @@
 import { sendLayoutApply, type WindowLayoutCommand } from '../commands/layout-apply-send'
 import { beginPendingTab } from './layout-owner-pending-tabs'
 import { expectTabFacts, type PendingTabFacts } from './layout-owner-pending-tab-facts'
+import {
+  openedTabFolder,
+  type OpenedTabFolder
+} from '@/components/tab-bar/folders/opened-tab-folder'
 
 type ContentTabOpenCommand = Extract<
   WindowLayoutCommand,
@@ -14,6 +18,8 @@ export type ContentTabOpen = {
   /** What the tab shows: a browser record, chat session, bot group or the simulator tab itself. */
   entityId: string
   command: ContentTabOpenCommand
+  /** Absent: a new tab of the user's own, in no folder (opened-tab-folder). */
+  tabFolder?: OpenedTabFolder
   facts: Omit<PendingTabFacts, 'worktreeId' | 'tabId'>
   /** Runs once main's frame drew the tab, with the id it shows. */
   shown: (tabId: string) => void
@@ -23,11 +29,15 @@ export type ContentTabOpen = {
 
 /** False when main is not asked (a paired server owns the workspace's layout); draw as today. */
 export function openContentTabThroughLayoutOwner(
-  state: Parameters<typeof sendLayoutApply>[0],
+  state: Parameters<typeof sendLayoutApply>[0] & Parameters<typeof openedTabFolder>[0],
   open: ContentTabOpen
 ): boolean {
-  const { worktreeId, command } = open
-  const groupId = command.groupId
+  const { worktreeId } = open
+  const groupId = open.command.groupId
+  const command: ContentTabOpenCommand = {
+    ...open.command,
+    ...openedTabFolder(state, worktreeId, groupId, open.tabFolder)
+  }
   const settle = beginPendingTab(command.tabId, worktreeId, open.entityId, {
     kind: 'open',
     groupId

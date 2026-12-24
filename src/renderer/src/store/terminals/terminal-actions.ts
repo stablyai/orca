@@ -39,6 +39,7 @@ import type {
   CodexRestartNotice,
   HydrateWorkspaceSessionOptions
 } from './terminal-contracts'
+import type { OpenedTabFolder } from '@/components/tab-bar/folders/opened-tab-folder'
 
 /** Main's answer to a sleep it ran; on success, the wake records it keeps (null: another host's). */
 export type HostTerminalStop =
@@ -106,6 +107,8 @@ export type TerminalActions = {
       forceHostRuntime?: boolean
       /** Force immediate local draw for callers that mutate the new tab synchronously right after createTab. */
       drawLocally?: boolean
+      /** Absent: a new tab of the user's own, in no folder (opened-tab-folder). */
+      tabFolder?: OpenedTabFolder
     }
   ) => TerminalTab
   openNewTerminalTabInActiveWorkspace: (groupId: string) => Promise<void>

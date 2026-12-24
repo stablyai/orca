@@ -8,6 +8,7 @@ import { useAppStore } from '@/store/index'
 import { openContentTabThroughLayoutOwner } from '@/runtime/workspace-layout/intents/layout-owner-content-tab-open'
 import { hasPendingEntityTab } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
 import { contentTabOpenPlacement } from '@/store/slices/tabs/content-tab-open-placement'
+import type { OpenedTabFolder } from '@/components/tab-bar/folders/opened-tab-folder'
 
 export type AgentSessionTabOpen = {
   worktreeId: string
@@ -19,6 +20,7 @@ export type AgentSessionTabOpen = {
   targetGroupId?: string
   afterTabId?: string
   activate: boolean
+  tabFolder?: OpenedTabFolder
   /** Today's draw, for a twin main may route to a paired server. */
   drawHere: () => Tab
 }
@@ -50,6 +52,7 @@ export function openAgentSessionTabThroughLayoutOwner(
     worktreeId,
     entityId: sessionId,
     command: { type: 'openAgentSessionTab', tabId, sessionId, agent: open.agent, ...placement },
+    tabFolder: open.tabFolder,
     facts: { label },
     shown: (shownId) => {
       if (!open.activate) {

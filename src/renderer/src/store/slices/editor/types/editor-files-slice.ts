@@ -36,6 +36,7 @@ import type {
   RestoredEditorOwnerMigration,
   RestoredEditorOwnerResult
 } from './restored-editor-owner'
+import type { OpenedTabFolder } from '@/components/tab-bar/folders/opened-tab-folder'
 
 export type OpenFileOptions = {
   placementWorkspaceId?: string
@@ -52,6 +53,8 @@ export type OpenFileOptions = {
   requireSelectionForResult?: boolean
   /** Where in its group a reopened tab goes back to, when the open makes a new tab. */
   groupIndex?: number
+  /** Absent: the user's own open, into the row its pane shows (opened-tab-folder). */
+  tabFolder?: OpenedTabFolder
 }
 
 export type EditorFilesSlice = {

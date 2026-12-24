@@ -8,6 +8,14 @@ import {
   pushRecentTabId,
   sanitizeRecentTabIds
 } from '../../../store/slices/tabs/tab-selection-history'
+import {
+  keptTabFolders,
+  renameTabFolderMembers
+} from '../../../../../shared/workspace-layout/tab-groups/tab-folders'
+
+function omitFolders({ folders: _folders, ...group }: TabGroup): Omit<TabGroup, 'folders'> {
+  return group
+}
 
 /** A snapshot tab the client has not placed yet, plus the group it should join. */
 export type ClientOwnedAdoptedTab = {
@@ -112,7 +120,8 @@ export function reconcileClientOwnedTabPlacement(
             ...group,
             tabOrder: dedupeOrder(group.tabOrder.map(rekeyTabId)),
             activeTabId: group.activeTabId ? rekeyTabId(group.activeTabId) : group.activeTabId,
-            recentTabIds: (group.recentTabIds ?? []).map(rekeyTabId)
+            recentTabIds: (group.recentTabIds ?? []).map(rekeyTabId),
+            ...(group.folders ? { folders: renameTabFolderMembers(group.folders, rekeyTabId) } : {})
           }
     const slots = structuredLaunchSlotIds(input.worktreeId, group.id)
     working.set(group.id, {
@@ -224,8 +233,10 @@ export function reconcileClientOwnedTabPlacement(
     const sanitizedRecent = sanitizeRecentTabIds(group.recentTabIds, realOrder)
     // Only explicit intent or close/move succession is a visit; retaining/filling active tabs must not change MRU.
     const recordsVisit = validActiveTabId === intentActive || displacedActive !== null
+    const folders = keptTabFolders(group.folders, tabOrder)
     reconciled.push({
-      ...group,
+      ...omitFolders(group),
+      ...(folders ? { folders } : {}),
       tabOrder,
       activeTabId: validActiveTabId,
       recentTabIds:

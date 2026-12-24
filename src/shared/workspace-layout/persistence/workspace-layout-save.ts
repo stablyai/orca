@@ -83,6 +83,7 @@ function saveWorkspace(
         worktreeId,
         activeTabId: activeTabId && group.tabOrder.includes(activeTabId) ? activeTabId : null,
         tabOrder: group.tabOrder,
+        ...(group.folders?.length ? { folders: group.folders } : {}),
         ...(selection?.recentTabIds
           ? {
               recentTabIds: selection.recentTabIds.filter((tabId) => group.tabOrder.includes(tabId))

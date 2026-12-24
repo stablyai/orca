@@ -47,6 +47,8 @@ export type TabBarItemActions = {
   activateFile: (fileId: string) => void
   activateBrowserTab: (tabId: string) => void
   activateAgentSession: (tabId: string) => void
+  /** Any item, by the activation its kind's row uses. */
+  activateItem: (item: TabBarItem) => void
   close: (tabId: string) => void
   closeFile: (fileId: string) => void
   closeBrowserTab: (tabId: string) => void
@@ -105,6 +107,23 @@ export function useTabBarItemActions(source: TabBarItemActionSource): TabBarItem
         activateRealTab(() => latest.current.props.onActivateBrowserTab?.(tabId)),
       activateAgentSession: (tabId) =>
         activateRealTab(() => latest.current.props.onActivateAgentSession?.(tabId)),
+      activateItem: (item) => {
+        switch (item.type) {
+          case 'terminal':
+            actions.activateTerminal(item.id)
+            return
+          case 'agent-session':
+          case 'room':
+            actions.activateAgentSession(item.id)
+            return
+          case 'browser':
+            actions.activateBrowserTab(item.id)
+            return
+          case 'editor':
+          case 'simulator':
+            actions.activateFile(item.id)
+        }
+      },
       close: (tabId) => latest.current.props.onClose(tabId),
       closeFile: (fileId) => latest.current.props.onCloseFile?.(fileId),
       closeBrowserTab: (tabId) => latest.current.props.onCloseBrowserTab?.(tabId),

@@ -5,9 +5,7 @@ import {
 } from '../../../../shared/browser/navigation/browser-url'
 import { checkedBrowserCommandSignal } from '../../desktop-browser-bridge/remote-cli-browser-scope'
 import { createBrowserTabInRenderer } from './browser-tab-renderer-create'
-import type { RuntimeNavigationTarget } from '../../../../shared/remote-runtime/session-graph/runtime-navigation'
-import type { BrowserPageCreationPlacement } from '../../../../shared/browser/client-hosting/browser-client-host-placement'
-import type { BrowserTabSplitDirection } from '../../../../shared/browser/workspaces/browser-tab-split-direction'
+import type { BrowserTabCreateCaller, BrowserTabCreateRequest } from './browser-tab-create-contract'
 import {
   publishCreatedBrowserSessionTab,
   resolveBrowserTabCreateFocus,
@@ -27,36 +25,6 @@ import {
   openBrowserUrlOnClient,
   opensOnPairedDesktop
 } from '../client-pages/server-agent-tab-placement'
-
-type BrowserTabCreateRequest = {
-  url?: string
-  worktree?: string
-  page?: string
-  profileId?: string
-  waitForRegistration?: boolean
-  activate?: boolean
-  navigation?: RuntimeNavigationTarget
-  targetGroupId?: string
-  placement?: BrowserPageCreationPlacement
-  split?: BrowserTabSplitDirection
-  splitFromTabId?: string
-  /** Layout owner: the server tab the new tab follows in its group. */
-  afterTabId?: string
-  /** Layout owner: an existing tab the page joins instead of opening a new tab. */
-  browserTabId?: string
-}
-
-type BrowserTabCreateCaller = {
-  pairedDeviceId?: string
-  clientKind?: 'mobile' | 'runtime'
-  selectsHostList?: boolean
-  agent?: true
-  opensPageLink?: boolean
-  /** Only screens showing this terminal tab follow the new tab; the rest just list it. */
-  followsFromTabId?: string
-  httpReferrer?: Electron.Referrer
-  signal?: AbortSignal
-}
 
 export class RuntimeBrowserTabCreation {
   constructor(
@@ -187,7 +155,14 @@ export class RuntimeBrowserTabCreation {
       params.split ? { direction: params.split, fromTabId: params.splitFromTabId } : undefined,
       undefined,
       // A window's page joins, or follows, the tab or group a paired desktop named.
-      { browserTabId, targetGroupId, afterTabId, hostId: worktree?.hostId, signal }
+      {
+        browserTabId,
+        targetGroupId,
+        afterTabId,
+        hostId: worktree?.hostId,
+        signal,
+        ...(caller?.openedFromTabId ? { openedFromTabId: caller.openedFromTabId } : {})
+      }
     )
 
     // Wait for operability, but retain the created id if mounting times out.
@@ -266,7 +241,8 @@ export class RuntimeBrowserTabCreation {
           ...(persistedId ? { profileId: persistedId } : {}),
           ...(params.targetGroupId ? { groupId: params.targetGroupId } : {}),
           ...(params.afterTabId ? { afterTabId: params.afterTabId } : {}),
-          ...(params.browserTabId ? { browserTabId: params.browserTabId } : {})
+          ...(params.browserTabId ? { browserTabId: params.browserTabId } : {}),
+          ...(caller?.openedFromTabId ? { tabFolder: { withTabId: caller.openedFromTabId } } : {})
         },
         () => startPage(pageId, resolvedId)
       )

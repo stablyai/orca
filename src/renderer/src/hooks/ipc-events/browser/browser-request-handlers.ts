@@ -188,7 +188,9 @@ export function createRequestedBrowserTab(
       sessionPartition,
       // This runtime asks for desktop-rendered pages, including managed-SSH workspaces; explicit null prevents streaming another host’s page.
       browserRuntimeEnvironmentId: null,
-      activate: data.activate === true
+      activate: data.activate === true,
+      // Main asked for it: it joins the folder of the tab the call came from, else none.
+      tabFolder: data.openedFromTabId ? { fromTabId: data.openedFromTabId } : null
     })
     // Why: registerGuest fires with the page ID, not the workspace ID; return it so waitForTabRegistration can correlate.
     const pages = useAppStore.getState().browserPagesByWorkspace[workspace.id] ?? []

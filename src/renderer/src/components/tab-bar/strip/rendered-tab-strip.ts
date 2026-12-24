@@ -22,12 +22,15 @@ export function resolveRenderedTabStrip({
   itemProjection,
   pinnedSortableIds,
   stripSortableIds,
-  clientHostedBrowserRows
+  clientHostedBrowserRows,
+  folderLabelCount = 0
 }: {
   itemProjection: Pick<TabBarItemProjection, 'orderedItems' | 'dropIndicatorByVisibleId'>
   pinnedSortableIds: string[]
   stripSortableIds: string[]
   clientHostedBrowserRows: readonly ClientHostedBrowserRow[]
+  /** Folder labels share the strip, and may be all it holds. */
+  folderLabelCount?: number
 }): RenderedTabStrip {
   const orderedItems = itemProjection.orderedItems
   const pinnedCount = pinnedSortableIds.length
@@ -42,7 +45,8 @@ export function resolveRenderedTabStrip({
     clientHostedBrowserRows,
     pinnedSortableIds,
     pinnedCount,
-    stripHasTabs: orderedItems.length + clientHostedBrowserRows.length > pinnedCount
+    stripHasTabs:
+      orderedItems.length + clientHostedBrowserRows.length + folderLabelCount > pinnedCount
   }
 }
 

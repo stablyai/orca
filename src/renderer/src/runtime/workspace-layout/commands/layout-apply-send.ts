@@ -26,6 +26,7 @@ import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-ag
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { SleepingAgentSessionRecord } from '../../../../../shared/agent-session/lifecycle/agent-session-resume'
 import type { SplitRatioIntent } from '../../../../../shared/workspace-layout/tab-groups/split-ratio-intents'
+import type { TabFolderCommand } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { PaneSide } from '../../../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
 import type { LayoutEditorFile } from '../../../../../shared/workspace-layout/workspace-layout-model'
 import type { LayoutEditorView } from '../../../../../shared/workspace-layout/editor-tabs/layout-editor-view'
@@ -57,14 +58,7 @@ export type WindowLayoutCommand =
   | Omit<CommandOf<'movePaneToTab'>, 'workspace'>
   | { type: 'setPaneRatios'; tabId: string; ratios: SplitRatioIntent[] }
   | { type: 'setChatPane'; tabId: string; leafId: string | null }
-  | {
-      type: 'moveTab'
-      tabId: string
-      toGroupId: string
-      index: number
-      afterTabId?: string | null
-      isPinned?: boolean
-    }
+  | Omit<CommandOf<'moveTab'>, 'workspace'>
   | Omit<CommandOf<'moveTabs'>, 'workspace'>
   | { type: 'splitGroup'; tabId: string; besideGroupId: string; direction: GroupSide }
   | { type: 'createEmptyGroup'; groupId: string; split: NewGroupSplit }
@@ -186,6 +180,7 @@ export type WindowLayoutCommand =
   | { type: 'wake'; tabId: string; paneKeys: string[]; recordOnly: true }
   | { type: 'setDefaultTabsApplied' }
   | (Omit<CommandOf<'createTerminalTab'>, 'workspace'> & { tabId: string; leafId: string })
+  | TabFolderCommand
 
 /** `call_failed`: the call threw, and a thrown write is rolled back. */
 export type WindowRefusalCode = Extract<LayoutApplyReply, { ok: false }>['code'] | 'call_failed'

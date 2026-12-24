@@ -8,6 +8,7 @@ import {
   type UniqueIdentifier
 } from '@dnd-kit/core'
 import { isPaneDropData, isTabDragData } from './tab-drag-data'
+import { isTabFolderChipDropData } from '../../tab-bar/folders/tab-folder-chip-drop'
 import {
   findTabGroupPanelUnderPointer,
   type TabGroupPanelGeometrySnapshot
@@ -70,12 +71,18 @@ export function resolveTabDragCollisions(
   for (const droppable of args.droppableContainers) {
     const data = droppable.data.current
     const isTab = isTabDragData(data)
-    if (panel && (isTab || isPaneDropData(data)) && data.groupId !== panel.groupId) {
+    if (
+      panel &&
+      (isTab || isPaneDropData(data) || isTabFolderChipDropData(data)) &&
+      data.groupId !== panel.groupId
+    ) {
       continue
     }
     const measured = args.droppableRects.get(droppable.id)
     const rect =
-      measured && isTab ? visibleTabRect(droppable.node.current, measured, scrollerRects) : measured
+      measured && (isTab || isTabFolderChipDropData(data))
+        ? visibleTabRect(droppable.node.current, measured, scrollerRects)
+        : measured
     if (!rect) {
       continue
     }

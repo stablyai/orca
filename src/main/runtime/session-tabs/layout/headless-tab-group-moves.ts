@@ -173,7 +173,12 @@ export abstract class RuntimeHeadlessTabGroups extends RuntimeHeadlessTabPropert
       return
     }
     const entries = session.unifiedTabs?.[worktreeId]
-    const savedGroups = savedTabGroupsFromLive(worktreeId, groups, entries)
+    const savedGroups = savedTabGroupsFromLive(
+      worktreeId,
+      groups,
+      entries,
+      session.tabGroups?.[worktreeId]
+    )
     const groupIdByTabId = new Map(
       savedGroups.flatMap((group) => group.tabOrder.map((tabId) => [tabId, group.id] as const))
     )

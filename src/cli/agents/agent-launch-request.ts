@@ -115,9 +115,18 @@ export const SURFACE_UNSUPPORTED_MESSAGE =
 export async function getAgentLaunchCapabilities(
   client: RuntimeClient
 ): Promise<readonly string[] | null> {
+  return (await getAgentLaunchStatus(client))?.capabilities ?? null
+}
+
+/** The launch capabilities and the runtime that reported them; null when it cannot launch. */
+export async function getAgentLaunchStatus(
+  client: RuntimeClient
+): Promise<{ capabilities: readonly string[]; runtimeId: string } | null> {
   const status = await client.call<RuntimeStatus>('status.get')
   const capabilities = status.result.capabilities ?? []
-  return capabilities.includes(AGENT_LAUNCH_RUNTIME_CAPABILITY) ? capabilities : null
+  return capabilities.includes(AGENT_LAUNCH_RUNTIME_CAPABILITY)
+    ? { capabilities, runtimeId: status.result.runtimeId }
+    : null
 }
 
 export async function callAgentLaunch(
@@ -125,7 +134,9 @@ export async function callAgentLaunch(
   launch: CliAgentLaunch,
   request: { target: CliAgentLaunchTarget; presentation?: 'focused' | 'background' },
   capabilities: readonly string[],
-  rawArgs?: readonly string[]
+  rawArgs?: readonly string[],
+  /** The runtime whose capabilities were checked: a local create fails rather than reach another. */
+  preflightRuntimeId?: string
 ): Promise<RuntimeRpcSuccess<AgentLaunchResult & { operationId?: string }>> {
   const replaySupported = capabilities.includes(AGENT_LAUNCH_REPLAY_REQUIRED_RUNTIME_CAPABILITY)
   if (launch.operationId && !replaySupported) {
@@ -183,8 +194,14 @@ export async function callAgentLaunch(
       operationId ? 'agent.launchReplay' : 'agent.launch',
       params,
       request.target.kind === 'create-worktree'
-        ? withMemberSelectionCheck(request.target.create, params)
-        : undefined
+        ? withMemberSelectionCheck(
+            request.target.create,
+            params,
+            preflightRuntimeId ? { preflightRuntimeId } : undefined
+          )
+        : preflightRuntimeId
+          ? { preflightRuntimeId }
+          : undefined
     ),
     { operationId, replayed: launch.operationId !== undefined, rawArgs, params }
   )

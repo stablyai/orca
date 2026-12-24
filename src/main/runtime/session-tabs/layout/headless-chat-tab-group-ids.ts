@@ -12,12 +12,17 @@ import type { Tab, TabGroup } from '../../../../shared/workspace-layout/tab-grou
 
 const LIVE_CHAT_TAB_PREFIX = structuredAgentSessionHostTabId('')
 
-/** Map live snapshot chat tab IDs (`agent-session:<id>`) to saved Store tab row IDs (`structured-agent-session-<id>`). */
+/** Map live snapshot chat tab IDs (`agent-session:<id>`) to saved Store tab row IDs (`structured-agent-session-<id>`).
+ *  Live groups carry no tab folders, so each keeps its stored folders; the Loader drops members that left it. */
 export function savedTabGroupsFromLive(
   worktreeId: string,
   groups: readonly RuntimeMobileSessionTabGroup[],
-  entries: readonly Tab[] | undefined
+  entries: readonly Tab[] | undefined,
+  stored: readonly TabGroup[] | undefined
 ): TabGroup[] {
+  const storedFolders = new Map(
+    (stored ?? []).flatMap((group) => (group.folders ? [[group.id, group.folders] as const] : []))
+  )
   const savedIdByLiveId = new Map<string, string>()
   for (const entry of entries ?? []) {
     if (entry.contentType === 'agent-session') {
@@ -38,7 +43,8 @@ export function savedTabGroupsFromLive(
     worktreeId,
     activeTabId: group.activeTabId ? toSavedId(group.activeTabId) : null,
     tabOrder: group.tabOrder.map(toSavedId),
-    ...(group.recentTabIds ? { recentTabIds: group.recentTabIds.map(toSavedId) } : {})
+    ...(group.recentTabIds ? { recentTabIds: group.recentTabIds.map(toSavedId) } : {}),
+    ...(storedFolders.has(group.id) ? { folders: storedFolders.get(group.id) } : {})
   }))
 }
 

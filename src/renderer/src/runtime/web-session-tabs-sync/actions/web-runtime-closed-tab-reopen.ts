@@ -130,7 +130,8 @@ function reopenOwnBrowserTab(worktreeId: string, tab: RuntimeReopenedClientBrows
     activate: true,
     browserRuntimeEnvironmentId: null,
     sessionProfileId: tab.profileId ?? null,
-    ...(tab.groupId ? { targetGroupId: tab.groupId } : {})
+    ...(tab.groupId ? { targetGroupId: tab.groupId } : {}),
+    tabFolder: null
   })
   afterPendingEntityTabs(worktreeId, created.id, () => {
     const latest = useAppStore.getState()

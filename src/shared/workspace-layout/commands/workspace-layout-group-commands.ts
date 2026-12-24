@@ -20,10 +20,15 @@ import {
   type Applied
 } from './workspace-layout-command-steps'
 import type { CommandOf, LayoutContext } from '../workspace-layout-command-types'
-import type { WorkspaceLayout, WorkspaceLayoutModel } from '../workspace-layout-model'
+import type { LayoutGroup, WorkspaceLayout, WorkspaceLayoutModel } from '../workspace-layout-model'
 import { withWorkspace } from './workspace-layout-removal'
 import { groupShowsTabFile } from '../editor-tabs/workspace-layout-workspace-move'
 import { withGroupSplitRatios } from '../tab-groups/split-ratio-intents'
+import {
+  tabFolderOf,
+  withDroppedTabFolderMembership,
+  withMovedTabFolderMembership
+} from '../tab-groups/tab-folders'
 
 function sourceGroupOf(workspace: WorkspaceLayout, tabId: string) {
   return findTab(workspace, tabId)
@@ -68,8 +73,11 @@ export function moveTab(
   if (source.id === command.toGroupId) {
     const tabOrder = source.tabOrder.filter((id) => id !== command.tabId)
     tabOrder.splice(Math.max(0, Math.min(index, tabOrder.length)), 0, command.tabId)
+    const previousFolderId = tabFolderOf(source, command.tabId)?.id
     const groups = workspace.groups.map((group) =>
-      group.id === source.id ? { ...group, tabOrder } : group
+      group.id === source.id
+        ? withMovedMembership({ ...group, tabOrder }, command, previousFolderId)
+        : group
     )
     return applied(
       withWorkspace(model, command.workspace, withMovedPin({ ...workspace, groups }, command))
@@ -89,16 +97,27 @@ export function moveTab(
   if (!moved) {
     return refuse('invalid_params')
   }
+  const groups = moved.groups.map((group) =>
+    group.id === command.toGroupId ? withMovedMembership(group, command, undefined) : group
+  )
   return applied(
     withWorkspace(
       model,
       command.workspace,
-      withMovedPin(
-        { ...workspace, groups: moved.groups, groupLayout: moved.layout ?? undefined },
-        command
-      )
+      withMovedPin({ ...workspace, groups, groupLayout: moved.layout ?? undefined }, command)
     )
   )
+}
+
+/** The folder the window dropped the tab in is its folder; without one, its new neighbors do. */
+function withMovedMembership(
+  group: LayoutGroup,
+  command: CommandOf<'moveTab'>,
+  previousFolderId: string | undefined
+): LayoutGroup {
+  return command.tabFolderId === undefined
+    ? withMovedTabFolderMembership(group, command.tabId, previousFolderId)
+    : withDroppedTabFolderMembership(group, command.tabId, command.tabFolderId)
 }
 
 /** Each step as its own `moveTab`, in order; any refusal refuses the whole reorder. */

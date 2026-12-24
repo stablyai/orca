@@ -8,7 +8,13 @@ import type { LiveTerminalAdoption } from './commands/workspace-layout-terminal-
 import type { SleepingAgentSessionRecord } from '../agent-session/lifecycle/agent-session-resume'
 import type { AgentType } from '../agent-status/contracts/agent-status-types'
 import type { AiVaultSessionTitle } from '../ai-vault/contracts/ai-vault-session-title'
-import type { TabContentType, TabGroupLayoutNode } from './tab-groups/tab-types'
+import type {
+  OpenTabFolder,
+  TabContentType,
+  TabFolderCommand,
+  TabGroupLayoutNode,
+  TabMoveStep
+} from './tab-groups/tab-types'
 import type {
   TerminalGrid,
   TerminalPaneLayoutNode,
@@ -20,6 +26,8 @@ import type * as Pane from './commands/workspace-layout-pane-outcomes'
 export type { LayoutEffects, LayoutStoppedPty } from './commands/workspace-layout-pane-outcomes'
 import type { LayoutEditorView } from './editor-tabs/layout-editor-view'
 import type * as LayoutModel from './workspace-layout-model'
+import type { LayoutRefusalCode } from './workspace-layout-refusal-codes'
+export type { LayoutRefusalCode } from './workspace-layout-refusal-codes'
 
 type On = { workspace: string }
 type PaneMove = { tabId: string; leafId: string; targetLeafId: string; side: PaneSide }
@@ -36,6 +44,8 @@ export type WindowPaneDetach = {
 export type LayoutCommand =
   | (On & {
       type: 'createTerminalTab'
+      /** The folder the opened tab joins in the same write; older mains drop it. */
+      tabFolder?: OpenTabFolder
       /** Ids the runtime minted before applying, e.g. a retried create's. */
       tabId?: string
       leafId?: string
@@ -94,6 +104,9 @@ export type LayoutCommand =
       afterTabId?: string | null
       /** Pins or unpins the tab where `index` puts it, in the same step. */
       isPinned?: boolean
+      /** The folder it was dropped in (null: none), which its membership follows instead
+       *  of its new neighbors'. Older mains drop it. */
+      tabFolderId?: string | null
     })
   /** One reorder of a group's tabs: `moveTab` steps applied in order as one write and one frame. */
   | (On & { type: 'moveTabs'; toGroupId: string; moves: TabMoveStep[] })
@@ -138,8 +151,11 @@ export type LayoutCommand =
       clearLaunchAgent?: true
     })
   | (On & { type: 'setChatPane'; tabId: string; leafId: string | null })
+  | (On & TabFolderCommand)
   | (On & {
       type: 'openEditorTab'
+      /** The folder the opened tab joins in the same write; older mains drop it. */
+      tabFolder?: OpenTabFolder
       /** The window's id for a tab it drew first; minted when absent. */
       tabId?: string
       /** Main-only opens may derive file ID; wire commands must still provide it. */
@@ -166,6 +182,8 @@ export type LayoutCommand =
   | (On & { type: 'clearEditorFileUntitled'; fileId: string })
   | (On & {
       type: 'openSimulatorTab'
+      /** The folder the opened tab joins in the same write; older mains drop it. */
+      tabFolder?: OpenTabFolder
       /** The window's id for the tab it drew; also the tab's entity. */
       tabId: string
       groupId?: string
@@ -193,7 +211,7 @@ export type LayoutCommand =
       /** Other workspaces' renames of the same disk move: all are applied, or none. */
       alsoIn?: { workspace: string; renames: EditorFileRename[] }[]
     })
-  | (On & { type: 'openBrowserTab' } & OpenBrowserTabFields)
+  | (On & { type: 'openBrowserTab'; tabFolder?: OpenTabFolder } & OpenBrowserTabFields)
   | (On & { type: 'openBrowserPage'; browserTabId: string; pageId: string })
   | (On & { type: 'closeBrowserPage'; browserTabId: string; pageId: string })
   /** Swaps what a tab shows; its id, group, order, pin and presentation stay. */
@@ -206,6 +224,8 @@ export type LayoutCommand =
     })
   | (On & {
       type: 'openAgentSessionTab'
+      /** The folder the opened tab joins in the same write; older mains drop it. */
+      tabFolder?: OpenTabFolder
       /** The chat's own tab id, which status and attention address; minted when absent. */
       tabId?: string
       sessionId: string
@@ -220,7 +240,13 @@ export type LayoutCommand =
       split?: NewGroupSplit
     })
   /** A bot group's room; `botGroupId` is the tab's entity: the group's id, or a thread's. */
-  | (On & DrawnTabPlacement & { type: 'openRoomTab'; tabId?: string; botGroupId: string })
+  | (On &
+      DrawnTabPlacement & {
+        type: 'openRoomTab'
+        tabId?: string
+        botGroupId: string
+        tabFolder?: OpenTabFolder
+      })
   | (On & { type: 'startPane'; paneKey: string; automatic?: true })
   | (On & { type: 'restartPane'; paneKey: string; launchAgent?: LayoutModel.LayoutLaunchAgent })
   | (On & {
@@ -280,9 +306,6 @@ export type TabTitle =
     }
   | { kind: 'aiVault'; title: AiVaultSessionTitle | null }
 
-/** One step of a `moveTabs` reorder, placed as a `moveTab` with the same fields. */
-export type TabMoveStep = { tabId: string; index: number; afterTabId?: string | null }
-
 /** One tab's agent-generated title in a `renameTabs` batch. */
 export type GeneratedTabTitle = {
   workspace: string
@@ -302,31 +325,6 @@ export type RenameTabsCommand = {
 export type UntitledTab = Omit<GeneratedTabTitle, 'title' | 'replaceExisting'> & {
   code: Extract<LayoutApplyReply, { ok: false }>['code']
 }
-
-export type LayoutRefusalCode =
-  | 'workspace_not_found'
-  | 'tab_not_found'
-  | 'pane_not_found'
-  | 'group_not_found'
-  | 'invalid_params'
-  | 'group_set_changed'
-  | 'pane_structure_changed'
-  | 'same_pane'
-  | 'last_pane'
-  /** Sent by older hosts only: a startPane of an unbound pane with a sleeping record. */
-  | 'pane_sleeping'
-  | 'pane_already_bound'
-  | 'workspace_exists'
-  | 'tab_exists'
-  /** A create under a tab id main recorded closed, or a pane id it closed: a resend after the close. */
-  | 'tab_closed'
-  | 'group_exists'
-  /** A window's drag-out: another tab holds the pane, or no copy binds the window's terminal. */
-  | 'pane_in_other_tab'
-  | 'pty_mismatch'
-  | 'page_exists'
-  /** A generated title without `replaceExisting` for a tab that has one: main keeps the first. */
-  | 'generated_title_kept'
 
 export type LayoutCommandResult = {
   tabId?: string

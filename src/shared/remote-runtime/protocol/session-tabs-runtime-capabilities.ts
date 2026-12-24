@@ -68,6 +68,17 @@ export const SESSION_TABS_PERSON_LIST_RUNTIME_CAPABILITY = 'session-tabs.person-
 export const SESSION_TABS_ACTIVATE_RESUME_HINT_RUNTIME_CAPABILITY =
   'session-tabs.activate-resume-hint.v1' as const
 
+// Why: hosts with this take the tab folder layout commands and serve layout.setTabGroup and
+// worker-start --group; the CLI checks it before creating a tab with --group, so an older host
+// refuses instead of leaving it outside its group, and a window sends folder commands only to such
+// a host.
+export const SESSION_TABS_FOLDERS_RUNTIME_CAPABILITY = 'session-tabs.folders.v1' as const
+
+// Why: hosts with this keep a folder's `collapsed` and the folder each `moveTabs` step names. An older
+// host strips both, so a dragged label would take its tabs out of their folder.
+export const SESSION_TABS_FOLDER_LABELS_RUNTIME_CAPABILITY =
+  'session-tabs.folder-labels.v1' as const
+
 export const SESSION_TABS_RUNTIME_CAPABILITIES = [
   QODER_OWNED_TERMINAL_CREATE_CAPABILITY,
   SESSION_TAB_CLOSE_INTENT_RUNTIME_CAPABILITY,
@@ -84,5 +95,7 @@ export const SESSION_TABS_RUNTIME_CAPABILITIES = [
   SESSION_TABS_MOVE_PANE_TO_NEW_TAB_RUNTIME_CAPABILITY,
   TERMINAL_AGENT_ID_RUNTIME_CAPABILITY,
   SESSION_TABS_PERSON_LIST_RUNTIME_CAPABILITY,
-  SESSION_TABS_ACTIVATE_RESUME_HINT_RUNTIME_CAPABILITY
+  SESSION_TABS_ACTIVATE_RESUME_HINT_RUNTIME_CAPABILITY,
+  SESSION_TABS_FOLDERS_RUNTIME_CAPABILITY,
+  SESSION_TABS_FOLDER_LABELS_RUNTIME_CAPABILITY
 ] as const

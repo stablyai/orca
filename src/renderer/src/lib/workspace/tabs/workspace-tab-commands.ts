@@ -28,6 +28,7 @@ import { TOGGLE_FLOATING_TERMINAL_EVENT } from '../../../components/floating-ter
 import { closeWorkspaceBrowserTab } from '../../browser/workspace/workspace-browser-tab-close'
 import { resolveBrowserWorkspaceOwner } from '../../browser/workspace/browser-workspace-source-resolution'
 import { isBotChatTab } from '@/components/bots/bot-workspace'
+import { hiddenTabFolderTabs } from '@/components/tab-bar/folders/tab-folder-hidden-tabs'
 import { displayedTabNavOrder } from '@/components/bots/bot-home-tab-order'
 import { reorderTabInGroup } from '@/runtime/workspace-layout/commands/tab-group-layout-owner-commands'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
@@ -161,8 +162,13 @@ export function moveActiveTab(worktreeId: string | null, direction: -1 | 1): boo
   }
   const index = refs.findIndex((ref) => ref.tabId === tabId)
   const neighbor = index === -1 ? undefined : refs[index + direction]
-  const neighborId = neighbor?.tabId
+  // A collapsed folder is one step: the move passes all of it rather than landing among hidden tabs.
+  const passed = hiddenTabFolderTabs(state, worktreeId, groupId).has(neighbor?.tabId ?? '')
+    ? group.folders?.find((folder) => folder.tabIds.includes(neighbor?.tabId ?? ''))
+    : undefined
+  const neighborId = passed ? passed.tabIds.at(direction === 1 ? -1 : 0) : neighbor?.tabId
   if (
+    !neighbor ||
     !neighborId ||
     neighborId === pinnedHomeTabId ||
     refs[index]?.isPinned !== neighbor.isPinned ||

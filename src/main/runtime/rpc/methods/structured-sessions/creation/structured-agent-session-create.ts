@@ -39,6 +39,7 @@ import { resolveUncommittedStructuredCreate } from './structured-agent-session-p
 import { structuredAgentSessionClosedBeforeCreate } from './structured-agent-session-close-before-create'
 import type { ChatTabPlacement } from '../../../../session-tabs/chat/agent-session-tab-layout'
 import { captureDesktopBrowserBridgeSessionCreatePin } from '../../../../desktop-browser-bridge/desktop-browser-bridge-requester'
+import type { OpenTabFolder } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
 
 export type PreparedStructuredAgentSessionCreate = {
   host: StructuredAgentSessionHost
@@ -181,6 +182,8 @@ export async function commitStructuredAgentSessionCreate(args: {
   placedByWindow?: boolean
   /** Where the creating client opens the chat, in this host's ids. */
   tabPlacement?: ChatTabPlacement
+  /** The folder the chat's new tab joins as main opens it. */
+  tabFolder?: OpenTabFolder
   /** Whom the chat's tab is for, named by the creator: a client's create the caller's
    *  (`callerTabPerson`), a system create whom it starts the chat for. No one: no tab anywhere. */
   person: NewChatTabPerson
@@ -192,11 +195,8 @@ export async function commitStructuredAgentSessionCreate(args: {
 }): Promise<AgentSessionMutationResult<AgentSessionAttachResult>> {
   const prepared = withCreateTabPerson(args.runtime, args.prepared, args.person, args)
   const tab = prepared.tab
-  const tabPlace = {
-    ...(args.capture ? { capture: args.capture } : {}),
-    ...(args.placedByWindow ? { placedByWindow: true } : {}),
-    ...(args.tabPlacement ? { placement: args.tabPlacement } : {})
-  }
+  const { capture, placedByWindow, tabPlacement: placement, tabFolder } = args
+  const tabPlace = { capture, placedByWindow, placement, tabFolder }
   const pin = captureDesktopBrowserBridgeSessionCreatePin(
     args.runtime,
     prepared.attachParams.envelope.sessionId
@@ -296,6 +296,7 @@ export async function createStructuredAgentSessionForWorktree(args: {
   atRest?: true
   /** Whom the chat's tab is for, decided by the creator (`commitStructuredAgentSessionCreate`). */
   person: NewChatTabPerson
+  tabFolder?: OpenTabFolder
   stampsActsFor?: true
   author?: ChatAuthor
   firstMessage?: StructuredAgentSessionFirstMessage

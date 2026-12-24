@@ -89,7 +89,9 @@ export const createRecentlyClosedTerminalTabsSlice: StateCreator<
     const tab = get().createTab(worktreeId, snapshot.position?.groupId, snapshot.shellOverride, {
       ...(snapshot.startupCwd ? { startupCwd: snapshot.startupCwd } : {}),
       ...(needsImmediateMutation ? { drawLocally: true } : {}),
-      activate: true
+      activate: true,
+      // A reopen restores a closed tab; it is no new tab of the row now shown.
+      tabFolder: null
     })
     if (snapshot.customTitle) {
       get().setTabCustomTitle(tab.id, snapshot.customTitle)

@@ -12,6 +12,7 @@ import {
   openEditorTabThroughLayoutOwner,
   sendReusedEditorTabToLayoutOwner
 } from './editor-tab-open-through-layout-owner'
+import type { OpenedTabFolder } from '@/components/tab-bar/folders/opened-tab-folder'
 
 export function openWorkspaceEditorItem(
   state: AppState,
@@ -23,7 +24,8 @@ export function openWorkspaceEditorItem(
   targetGroupId?: string,
   selection: EditorTabSelection = 'focus',
   /** Where in its group a reopened tab goes back to. */
-  index?: number
+  index?: number,
+  tabFolder?: OpenedTabFolder
 ): string {
   // A task workspace can show its own graph or PR alongside a companion's.
   const isWorktreeSingleton = contentType === 'git-graph' || contentType === 'pull-request'
@@ -93,6 +95,7 @@ export function openWorkspaceEditorItem(
     groupId: resolvedGroupId,
     selection,
     index,
+    tabFolder,
     drawHere
   })
   if (sent) {

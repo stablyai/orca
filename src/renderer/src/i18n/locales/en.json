@@ -2042,6 +2042,14 @@
         "title": "Preview tabs",
         "description": "Single-click to reuse a preview tab until you edit or pin it."
       },
+      "tabFolders": {
+        "title": "Tab groups",
+        "description": "Show named, colored groups in the tab strip. Click a group label to collapse it. Off hides the labels and keeps the groups.",
+        "keyword": {
+          "group": "group",
+          "folder": "folder"
+        }
+      },
       "autoSave": {
         "title": "Auto save",
         "description": "Save edits after a short pause."
@@ -25686,6 +25694,7 @@
           "right": "Close tabs to the right?",
           "left": "Close tabs to the left?",
           "editors": "Close all editor tabs?",
+          "folder": "Close this tab group?",
           "description": "The selected tabs will be closed. Pinned tabs will stay open.",
           "confirm": "Close tabs"
         },
@@ -25698,6 +25707,21 @@
         },
         "chatTab": {
           "newChat": "New Chat"
+        },
+        "TabFolder": {
+          "defaultName": "Group {{number}}",
+          "addToNew": "Add Tab to New Group",
+          "addTo": "Add Tab to Group",
+          "remove": "Remove Tab from Group",
+          "rename": "Rename Group",
+          "ungroup": "Ungroup",
+          "renameInput": "Group name",
+          "unavailable": "Tab groups aren't available for this workspace's host. Update Orca on that host.",
+          "failed": "Couldn't update the tab group",
+          "color": "Group Color",
+          "collapse": "Collapse Group",
+          "expand": "Expand Group",
+          "close": "Close Group"
         }
       }
     },

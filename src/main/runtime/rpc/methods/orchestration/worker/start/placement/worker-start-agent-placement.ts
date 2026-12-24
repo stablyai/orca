@@ -16,6 +16,7 @@ import type { WorkerStartInput } from '../worker-start-input'
 import type { WorkerEffect, WorkerSetupReceipt } from './worker-placement-topology'
 import { createWorkerWorktree, type WorkerWorktreeCreationTarget } from './worker-worktree-creation'
 import { workerSurfaceFactory, type WorkerStructuredSession } from './worker-surface-factory'
+import type { OpenTabFolder } from '../../../../../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { ReopenedWorker, WorkerFollowUp } from '../../follow-up/worker-follow-up-placement'
 import {
   joinWorkerStartWarnings,
@@ -74,6 +75,8 @@ type WorkerAgentPlacementArgs = {
   onStage: (stage: string) => void
   /** A follow-up continuing a worker; a closed one is brought back in place of a launch. */
   followUp?: WorkerFollowUp | undefined
+  /** The folder the worker's new tab joins (`workerTabFolder`). */
+  tabFolder?: OpenTabFolder
 }
 
 /** Setup evidence for existing placements and failures before placement creation. */
