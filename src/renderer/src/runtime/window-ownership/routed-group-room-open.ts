@@ -14,6 +14,7 @@ import { lastShownThread } from '@/lib/bot-group-room-tab'
 import { waitForWorkspaceSessionReady } from '@/lib/workspace/activation/worktree-agent-activation-gate'
 import { runFromOwnerRouting } from '@/lib/workspace/ownership/route-bot-open'
 import { useAppStore } from '@/store/index'
+import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
 import { findBotGroupRoom } from '../../../../shared/bots/bot-group'
 import type { BotOpenRequest } from '../../../../shared/window-ownership/bot-open-request'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
@@ -28,8 +29,24 @@ export async function openRoutedGroupRoom(
   cancelPendingBotThreadOpen()
   const links = botThreadOpenRevision()
   // A window main just opened takes this at boot: watch only afterwards, so its session restore is no navigation.
+  // A workspace the person picks during that wait keeps them there; the restore records no visit.
+  let movedOn = false
+  let previous = useAppStore.getState()
+  const stopWatching = subscribeAppStoreKeys(
+    ['worktreeNavHistory', 'worktreeNavHistoryIndex', 'startupSessionHydrated'],
+    () => {
+      const state = useAppStore.getState()
+      const front = state.worktreeNavHistory[state.worktreeNavHistoryIndex]
+      movedOn ||=
+        previous.startupSessionHydrated &&
+        front !== request.homeWorkspaceKey &&
+        front !== previous.worktreeNavHistory[previous.worktreeNavHistoryIndex]
+      previous = state
+    }
+  )
   const ready = await waitForWorkspaceSessionReady()
-  if (signal?.aborted || botThreadOpenRevision() !== links) {
+  stopWatching()
+  if (signal?.aborted || movedOn || botThreadOpenRevision() !== links) {
     return false
   }
   const intent = watchChatOpenIntent()

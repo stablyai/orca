@@ -14,6 +14,7 @@ import {
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import { watchChatOpenIntent } from '@/lib/agent-session/open/chat-open-intent'
 import { openBotGroupMemberRoom } from '@/lib/agent-session/open/open-bot-group-member-room'
+import { activateAndRevealFolderWorkspace } from '@/lib/workspace/activation/worktree-activation'
 import { applyBotOpenRequest } from '@/runtime/window-ownership/bot-open-routing-listener'
 import { useAppStore } from '@/store'
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
@@ -358,11 +359,16 @@ describe('the window main hands a room to', () => {
       drawsRoom: group.id
     })
     const reported = vi.spyOn(toast, 'error').mockReturnValue('toast')
-    useAppStore.setState({ workspaceSessionReady: false })
+    useAppStore.setState({ workspaceSessionReady: false, startupSessionHydrated: false })
 
     const opening = applyBotOpenRequest(requestFor(group.id))
     // The restore selects a workspace; that is no newer navigation.
-    useAppStore.setState({ activeWorktreeId: 'repo::/restored' })
+    useAppStore.setState({
+      activeWorktreeId: 'repo::/restored',
+      worktreeNavHistory: ['repo::/restored'],
+      worktreeNavHistoryIndex: 0
+    })
+    useAppStore.setState({ startupSessionHydrated: true })
     useAppStore.setState({ workspaceSessionReady: true })
     await opening
     expect(useAppStore.getState().activeWorktreeId).toBe(WS)
@@ -371,6 +377,19 @@ describe('the window main hands a room to', () => {
 
     await applyBotOpenRequest(requestFor('deleted-thread'))
     expect(reported).toHaveBeenCalledExactlyOnceWith('Something went wrong. Try again.')
+  })
+
+  it('stays with a workspace the person picks while it is still restoring', async () => {
+    openWindow({ snapshot: HOME_HERE, drawsRoom: group.id })
+    standOn('before')
+    useAppStore.setState({ workspaceSessionReady: false, startupSessionHydrated: true })
+
+    const opening = applyBotOpenRequest(requestFor(group.id))
+    activateAndRevealFolderWorkspace('picked')
+    useAppStore.setState({ workspaceSessionReady: true })
+    await opening
+
+    expect(useAppStore.getState().activeWorktreeId).toBe(folderWorkspaceKey('picked'))
   })
 
   it('selects the room tab in the third window showing it', async () => {
