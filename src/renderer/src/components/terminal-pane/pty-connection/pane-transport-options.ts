@@ -1,7 +1,10 @@
 import { measurePtyCellSize } from './geometry/pty-cell-size'
 import { useAppStore } from '@/store'
 import { resolveWindowsShellOverride } from '@/lib/pane-manager/terminal-protocol/windows-pty-compatibility'
-import { notifyTerminalTypingDiscardedBeforeBind } from '../input/terminal-input-not-sent-notice'
+import {
+  notifyTerminalInputNotSent,
+  notifyTerminalTypingDiscardedBeforeBind
+} from '../input/terminal-input-not-sent-notice'
 import { terminalShowsReplayedHistory } from '../snapshots/replayed-history-terminals'
 import { isWebTerminalSurfaceTabId } from '../../../../../shared/workspace-layout/terminal-surface-id'
 import { mirroredPaneResumeHint } from './startup/mirrored-pane-resume-hint'
@@ -156,6 +159,7 @@ export function buildPaneTransportOptions(session: ConnectPanePtySession): IpcPt
       session.interruptedLine.onTerminalReplaced()
       notifyTerminalTypingDiscardedBeforeBind(session.deps.tabId)
     },
+    onTypingDiscardedAtReplacement: () => notifyTerminalInputNotSent(session.deps.tabId),
     onTerminalReplaced: () => session.interruptedLine.onTerminalReplaced(),
     env: session.paneEnv,
     ...(session.paneStartup?.envToDelete ? { envToDelete: session.paneStartup.envToDelete } : {}),

@@ -378,6 +378,11 @@ export function createRemoteRuntimePtyTransport(
       if (!destroyed) {
         opts.onTypingDiscardedBeforeBind?.()
       }
+    },
+    onTypingDiscardedAtReplacement: () => {
+      if (!destroyed) {
+        opts.onTypingDiscardedAtReplacement?.()
+      }
     }
   })
   let isFirstConnect = true
@@ -1982,9 +1987,9 @@ export function createRemoteRuntimePtyTransport(
     return true
   }
 
-  function discardPendingInput(): void {
+  function discardPendingInput(replaced?: 'replaced'): void {
     heldInputRelease = null
-    recoveryInputHold.discard()
+    recoveryInputHold.discard(replaced)
     inputJournal.discard()
   }
 
@@ -2721,7 +2726,7 @@ export function createRemoteRuntimePtyTransport(
       inputJournal.discard()
       recoveryInputHold.retarget(handle, { handle: nextHandle, incarnationId: nextIncarnationId })
     } else if (changed) {
-      discardPendingInput()
+      discardPendingInput('replaced')
       opts.onTerminalReplaced?.()
     }
 

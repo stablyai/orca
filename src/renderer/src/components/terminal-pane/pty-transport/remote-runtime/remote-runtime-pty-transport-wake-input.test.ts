@@ -43,7 +43,10 @@ function sentText(): string {
     .join('')
 }
 
-type PaneOptions = { keepTypeAheadThroughWake?: () => boolean }
+type PaneOptions = {
+  keepTypeAheadThroughWake?: () => boolean
+  onTypingDiscardedAtReplacement?: () => void
+}
 
 async function createServerPaneTransport(options: PaneOptions = {}) {
   const { createRemoteRuntimePtyTransport } = await import('./remote-runtime-pty-transport')
@@ -458,4 +461,41 @@ describe('a server pane against a host that sleeps it', () => {
     await vi.advanceTimersByTimeAsync(1_000)
     expect(fake.received('terminal-2')).toBe('echo B\r')
   })
+})
+
+describe('a bound server pane whose terminal is replaced while it reconnects', () => {
+  beforeEach(resetRemoteRuntimeTransport)
+
+  it.each([
+    { typed: 'echo typed\r', successor: 'terminal-2', notices: 1, sent: '' },
+    { typed: '', successor: 'terminal-2', notices: 0, sent: '' },
+    { typed: 'echo typed\r', successor: 'terminal-1', notices: 0, sent: 'echo typed\r' }
+  ])(
+    'typing "$typed" and binding $successor reports $notices losses',
+    async ({ typed, successor, notices, sent }) => {
+      const onTypingDiscardedAtReplacement = vi.fn()
+      const transport = await createServerPaneTransport({ onTypingDiscardedAtReplacement })
+      resolvedPaneHandle = 'terminal-1'
+      transport.attach({
+        existingPtyId: toRemoteRuntimePtyId('terminal-1', 'env-1'),
+        cols: 80,
+        rows: 24,
+        callbacks: {}
+      })
+      await completeSubscribe(1)
+      await vi.waitFor(() => expect(transport.isConnected()).toBe(true))
+
+      resolvedPaneHandle = successor
+      subscriptionCallbacks?.onClose?.()
+      if (typed) {
+        transport.sendInput(typed, 'driving')
+      }
+      await completeSubscribe(2)
+      await vi.waitFor(() => expect(transport.hasUndeliveredInput?.()).toBe(false))
+      transport.sendInput('echo after\r', 'driving')
+
+      await vi.waitFor(() => expect(sentText()).toBe(`${sent}echo after\r`))
+      expect(onTypingDiscardedAtReplacement).toHaveBeenCalledTimes(notices)
+    }
+  )
 })
