@@ -1,6 +1,12 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { createAgentStatusExtensionHarness } from './agent-status-extension-test-harness'
-import { agentEndCount, endTurn, idle, posts } from './agent-status-subagent-event-fixtures'
+import {
+  agentEndCount,
+  childIds,
+  endTurn,
+  idle,
+  posts
+} from './agent-status-subagent-event-fixtures'
 
 afterEach(() => {
   vi.useRealTimers()
@@ -103,3 +109,60 @@ it.each([false, true])(
     expect(posts(harness).at(-1)).toMatchObject({ hook_event_name: 'agent_end', interrupted: true })
   }
 )
+
+it.each(['completed', 'failed', 'killed'])(
+  'holds the turn between workflow steps until the run settles as %s',
+  async (status) => {
+    vi.useFakeTimers()
+    const harness = createAgentStatusExtensionHarness({ kind: 'pi' })
+    await harness.callHook('agent_start')
+    harness.emitPiEvent('subagents:workflow_started', { id: 'wf-1', status: 'running' })
+    await endTurn(harness)
+    for (const id of ['step-1', 'step-2']) {
+      harness.emitPiEvent('subagents:started', { id, type: 'Explore' })
+      await vi.advanceTimersByTimeAsync(10_000)
+      harness.emitPiEvent('subagents:completed', { id, type: 'Explore', status: 'completed' })
+      await vi.advanceTimersByTimeAsync(10_000)
+      expect(agentEndCount(harness)).toBe(0)
+    }
+    harness.emitPiEvent('subagents:workflow_settled', { id: 'wf-1', status })
+    await vi.advanceTimersByTimeAsync(10_000)
+
+    expect(agentEndCount(harness)).toBe(1)
+    expect(harness.rosterSizes()).toEqual([0, 0, 0])
+    expect(new Set(posts(harness).flatMap((post) => childIds(post) ?? []))).toEqual(
+      new Set(['step-1', 'step-2'])
+    )
+  }
+)
+
+it.each(['quit', 'reload'])('posts no completion for late endings after %s', async (reason) => {
+  vi.useFakeTimers()
+  const harness = createAgentStatusExtensionHarness({ kind: 'pi' })
+  await harness.callHook('session_start', { reason: 'startup' })
+  await harness.callHook('agent_start')
+  harness.emitPiEvent('subagents:workflow_started', { id: 'wf-2', status: 'running' })
+  harness.emitPiEvent('subagents:started', { id: 'tw-5', type: 'Explore' })
+  await endTurn(harness)
+  const emitLateEndings = () => {
+    harness.emitPiEvent('subagents:failed', { id: 'tw-5', type: 'Explore', status: 'stopped' })
+    harness.emitPiEvent('subagents:workflow_settled', { id: 'wf-2', status: 'killed' })
+  }
+
+  if (reason === 'quit') {
+    await harness.callHook('session_shutdown', { reason })
+    const postsAtShutdown = posts(harness).length
+    emitLateEndings()
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(posts(harness)).toHaveLength(postsAtShutdown)
+    return
+  }
+  await harness.reloadPi(undefined, emitLateEndings)
+  await vi.advanceTimersByTimeAsync(10_000)
+  expect(agentEndCount(harness)).toBe(0)
+  await harness.callHook('session_start', { reason })
+  await vi.advanceTimersByTimeAsync(0)
+  expect(posts(harness).filter((post) => post.hook_event_name === 'agent_end')).toMatchObject([
+    { session_boundary: true }
+  ])
+})

@@ -291,7 +291,7 @@ export function getPiSubagentRosterEventSourceLines(kind: PiAgentKind, managed =
       '    const detail = subagentDetails.get(id)',
       '    const outsideWindow = detail?.nativePublished === false && !lifecycleState.nativeLive?.has(id)'
     ),
-    `    if (${kind === 'pi' ? '(nativeChatUi || lifecycleState.nativeLive?.has(id)) && !detail?.workflow && !outsideWindow' : 'nativeChatUi'}) nativeChatEndings.set(id, status !== 'completed' || record.success !== false ? status : record.state === 'stopped' || record.state === 'paused' ? 'aborted' : 'failed')`,
+    `    if (${kind === 'pi' ? "(nativeChatUi || lifecycleState.nativeLive?.has(id)) && !detail?.workflow && record.mode !== 'workflow' && !outsideWindow" : 'nativeChatUi'}) nativeChatEndings.set(id, status !== 'completed' || record.success !== false ? status : record.state === 'stopped' || record.state === 'paused' ? 'aborted' : 'failed')`,
     ...piOnly('    if (nativeChatEndings.has(id)) nativeChatRosterChanged()'),
     '    forgetSubagent(id)',
     // Reload loses old runner-exit delivery; finishing their parent must retire those children.
@@ -306,6 +306,8 @@ export function getPiSubagentRosterEventSourceLines(kind: PiAgentKind, managed =
     '    }',
     ...(managed
       ? [
+          // Shutdown already forgot this child, so its late ending must not complete the turn.
+          ...piOnly('    if (record.inProcess && !detail) return'),
           '    if (lifecycleState.waiting && postAgentEndOnce()) return',
           '    if (wasVisible) postSubagentsUpdate()'
         ]

@@ -287,6 +287,26 @@ it.each([
   }
 )
 
+it.each([
+  ['managed', getPiAgentStatusExtensionSource('pi')],
+  ['fallback', fallback]
+])('never reports a workflow run as a child (%s)', async (_, source) => {
+  const pi = rosterHarness(source)
+  const { chat, evidence, ctx } = await captureRoster(pi)
+  pi.emitPiEvent('subagents:workflow_started', { id: 'done', status: 'running' })
+  pi.emitPiEvent('subagents:workflow_started', { id: 'late', status: 'running' })
+  await Promise.resolve()
+  expect(pi.rosterSizes()).toEqual([2, 2, 0])
+  pi.emitPiEvent('subagents:workflow_settled', { id: 'done', status: 'completed' })
+  await Promise.resolve()
+  expect(pi.rosterSizes()).toEqual([1, 1, 0])
+  await pi.callHook('session_shutdown', { reason: 'quit' }, ctx)
+  pi.emitPiEvent('subagents:workflow_settled', { id: 'late', status: 'killed' })
+  await Promise.resolve()
+  expect(chat.liveIds()).toEqual([])
+  expect(evidence).toEqual([])
+})
+
 it('replaces the child handlers of an older build on reload', async () => {
   const pi = rosterHarness(await previousManagedSource())
   const { ctx } = await captureRoster(pi)
