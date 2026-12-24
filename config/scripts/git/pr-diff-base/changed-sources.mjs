@@ -1,4 +1,5 @@
 import { execFileSync, spawnSync } from 'node:child_process'
+import { lstatSync } from 'node:fs'
 import process from 'node:process'
 import { runProcessSync } from '@orca/process-host'
 import { resolvePullRequestDiffBase } from './git-pull-request-diff-base.mjs'
@@ -44,6 +45,11 @@ export function resolveComparisonBase(root, requestedBase) {
     resolvePullRequestDiffBase(root, null) ??
     runGit(root, ['merge-base', resolveBase(root, requestedBase), 'HEAD']).trim()
   )
+}
+
+/** False for symlinks, which may dangle or point at a directory. */
+export function isRegularFile(file) {
+  return lstatSync(file, { throwIfNoEntry: false })?.isFile() ?? false
 }
 
 /** Files the working tree changes: `file` is null when deleted, `basePath` when new; renames have both. */

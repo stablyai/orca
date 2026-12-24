@@ -5,6 +5,7 @@ import process from 'node:process'
 import { pathToFileURL } from 'node:url'
 import { scanAstGrep } from '../../static-analysis/structural-scan/ast-grep-scan.mjs'
 import {
+  isRegularFile,
   listChangedFiles,
   readChangedSources,
   resolveComparisonBase,
@@ -132,7 +133,7 @@ export function collectAddedLineRanges(
   const rangesByFile = new Map()
 
   for (const { file, basePath, untracked } of listChangedFiles(root, comparisonBase)) {
-    if (!file || !includePath(file) || !existsSync(path.join(root, file))) {
+    if (!file || !includePath(file) || !isRegularFile(path.join(root, file))) {
       continue
     }
     if (untracked) {

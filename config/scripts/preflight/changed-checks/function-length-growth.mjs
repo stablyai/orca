@@ -1,7 +1,8 @@
 import { spawnSync } from 'node:child_process'
-import { lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
+import { isRegularFile } from '../../git/pr-diff-base/changed-sources.mjs'
 
 const CONFIG_PATH = 'config/oxlint-function-length.json'
 const CAP = 200
@@ -113,10 +114,6 @@ function isRestored(root, comparisonBase, { filename, text }) {
   const result = spawnSync('git', args, { cwd: root, encoding: 'utf8', windowsHide: true })
   // A shallow clone, or a function too long for the command line, finds nothing.
   return result.status === 0 && result.stdout.trim() !== ''
-}
-
-function isRegularFile(file) {
-  return lstatSync(file, { throwIfNoEntry: false })?.isFile() ?? false
 }
 
 /** Lengths at the change's base come from linting a scratch copy of its base sources. */
