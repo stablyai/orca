@@ -93,27 +93,38 @@ export class SelectedAccountChats {
     }
   }
 
+  async prepare(ids: string[]) {
+    await this.context.cold.readUnread(ids)
+    this.context.holds.beginPass(this.context.deps.now())
+  }
+
   async list(
     provider: string,
     switchedAt: number,
     current: () => boolean,
-    assignment?: Selection['assignment']
+    assignment?: Selection['assignment'],
+    discovery?: { ids: string[]; reserved: Set<string>; auto: boolean }
   ) {
     const { deps, cold, activeCut, holds } = this.context
-    const open = this.open(provider)
-    await cold.readUnread(open)
-    holds.beginPass(deps.now())
+    const open = discovery?.ids ?? this.open(provider)
+    if (!discovery) {
+      await this.prepare(open)
+    }
     const chats: NonNullable<ReturnType<SelectedAccountChats['row']>>[] = []
     for (const id of open) {
       if (!current()) {
         break
       }
-      if (!deps.sessions.has(id) && !cold.has(id)) {
+      if (!deps.sessions.has(id) && !cold.has(id) && !(discovery && cold.isReady(id))) {
+        discovery?.reserved.add(id)
         continue
       }
-      const raw = await cold.readForSweep(id)
+      const raw = await cold.readForSweep(id, !!discovery)
       const read = raw !== 'unreadable' && activeCut(id, raw)
-      if (!read || !current()) {
+      if (discovery && (read || raw === 'unreadable')) {
+        discovery.reserved.add(id)
+      }
+      if (discovery?.auto || !read || !current()) {
         continue
       }
       await holds.attribute(id, deps.host, read, deps.now())

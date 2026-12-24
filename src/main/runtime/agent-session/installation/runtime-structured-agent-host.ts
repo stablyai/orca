@@ -242,6 +242,10 @@ export abstract class RuntimeStructuredAgentHost extends OrcaRuntimeWithStartTui
       }
     })
     return {
+      canNameCodex: () => {
+        const s = this.accounts.hostAccountSelection('codex')
+        return !!s && 'runtimeHomeService' in s && !!s.runtimeHomeService.prepareNamedCodexLaunch
+      },
       adapters,
       paneMover,
       accountSources,

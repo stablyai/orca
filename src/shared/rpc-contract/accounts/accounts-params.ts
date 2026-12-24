@@ -225,7 +225,7 @@ export const HostAccountSignInCodeParams = lazyZodSchema(() =>
   })
 )
 
-export const UsageLimitedAgentsParams = lazyZodSchema(() =>
+const LimitedSelection = lazyZodSchema(() =>
   z
     .object({
       provider: z.enum(['claude', 'codex', 'antigravity']),
@@ -234,9 +234,21 @@ export const UsageLimitedAgentsParams = lazyZodSchema(() =>
     .strict()
 )
 
-export const ContinueLimitedAgentsParams = lazyZodSchema(() =>
-  UsageLimitedAgentsParams.extend({
-    switchedAt: z.number().int().positive(),
-    cutIds: z.array(z.string().min(1)).min(1)
+const wholeSelection = () =>
+  z.strictObject({
+    version: z.literal(1),
+    provider: z.enum(['claude', 'codex']),
+    accountId: z.string().min(1).nullable()
   })
+export const UsageLimitedAgentsParams = lazyZodSchema(() =>
+  z.union([LimitedSelection, wholeSelection().extend({ manualSwitchId: z.uuid() })])
+)
+export const ContinueLimitedAgentsParams = lazyZodSchema(() =>
+  z.union([
+    LimitedSelection.extend({
+      switchedAt: z.number().int().positive(),
+      cutIds: z.array(z.string().min(1)).min(1)
+    }),
+    wholeSelection().extend({ offerId: z.uuid() })
+  ])
 )

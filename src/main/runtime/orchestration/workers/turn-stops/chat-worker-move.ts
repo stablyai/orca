@@ -58,6 +58,11 @@ function assignment(db: OrchestrationDb | null, sessionId: string) {
   }
 }
 
+export function chatMoveAssignment(db: OrchestrationDb | null, id: string) {
+  const owner = assignment(db, id)
+  return owner && owner.key
+}
+
 type Pending = { operationId: string; refusal?: () => void }
 
 export class ChatWorkerMoves {

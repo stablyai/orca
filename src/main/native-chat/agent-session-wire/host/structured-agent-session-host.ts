@@ -31,6 +31,8 @@ import { createStructuredAgentSessionRewindCheckpoints as createCheckpoints } fr
 import { moveAccount, type AccountMove } from './structured-agent-session-manual-account-move'
 
 export class StructuredAgentSessionHost {
+  moveSession = (id: string) => this.sessions.get(id)
+  moveSignal = () => this.lifetime.signal
   moveAccount = (input: AccountMove) => moveAccount(this, this.collaborators(), input)
   private readonly conversationCommands = new CommandController(() => this.mutationContext(), this)
   private readonly sessions = createStructuredAgentSessionPublicationWiring({

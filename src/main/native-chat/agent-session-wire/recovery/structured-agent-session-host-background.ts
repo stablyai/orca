@@ -1,3 +1,4 @@
+import { selectedMoveTarget } from './structured-agent-session-usage-limit-target'
 import { groupWaitOver } from './structured-agent-session-usage-limit-published'
 import type { StructuredAgentSessionMutationContext } from '../operations/structured-agent-session-mutation-context'
 import type { StructuredAgentSessionClientDelivery } from '../publication/subscribers/structured-agent-session-client-delivery'
@@ -107,6 +108,7 @@ export function start(
   const emptyCuts = new WeakSet<HostUsageLimitCut>()
   limit = new StructuredAgentSessionUsageLimitContinue({
     host: context.deps,
+    moveTarget: selectedMoveTarget(context.deps),
     sessions: context.sessions,
     readLoadedCut: readLoaded,
     readSavedCut: (id) => readSavedUsageLimitSweepCut(db, id),
