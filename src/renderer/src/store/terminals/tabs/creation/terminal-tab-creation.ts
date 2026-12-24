@@ -1,4 +1,4 @@
-import { warnIfZCodeCannotOpenSession } from '@/components/terminal-pane/provider-notices/zcode-capability/zcode-missing-tui-notice'
+import { warnIfZCodeCannotOpenSession } from '@/store/terminals/tabs/creation/zcode-missing-tui-notice'
 import { focusTerminalTabSurface } from '@/components/terminal-pane/input/focus/focus-terminal-tab-surface'
 import { clearWorktreeSleepIntent } from '@/lib/workspace/sleep/worktree-sleep-intent'
 import { singlePaneLayoutSnapshot } from '../../layout/terminal-single-pane-layout'
@@ -33,11 +33,12 @@ import {
   type ReservedTerminalTabIds
 } from './terminal-tab-draft'
 import type { TerminalTab } from '../../../../../../shared/workspace-layout/terminal-tab-types'
-import type { TerminalSlice, TerminalStoreGet, TerminalStoreSet } from '../../terminal-state'
+import type { TerminalSlice } from '../../terminal-state'
+import type { AppStoreGet, AppStoreSet } from '../../../types'
 
 export function createTerminalTabCreationActions(
-  set: TerminalStoreSet,
-  get: TerminalStoreGet
+  set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<TerminalSlice, 'createTab'> {
   return {
     createTab: (worktreeId, targetGroupId, shellOverride, options) => {

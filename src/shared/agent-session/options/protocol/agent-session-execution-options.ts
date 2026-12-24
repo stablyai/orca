@@ -23,15 +23,6 @@ export function readAgentSessionExecutionOptions(
   return parsed.success ? parsed.data : null
 }
 
-/** The `options` record a send and a saved row carry for these choices. */
-export function agentSessionExecutionOptionsRecord(
-  options: AgentSessionExecutionOptions
-): Record<string, string> {
-  return Object.fromEntries(
-    Object.entries(options).filter((entry): entry is [string, string] => entry[1] !== undefined)
-  )
-}
-
 /** Exact picker domain; personality remains host-captured. */
 export const AgentSessionSelectionSchema = lazyZodSchema(() =>
   AgentSessionExecutionOptionsSchema.omit({

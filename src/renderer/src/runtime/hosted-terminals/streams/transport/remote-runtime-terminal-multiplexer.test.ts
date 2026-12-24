@@ -55,7 +55,7 @@ it('pins WSL to its parent and refuses a re-registration during setup even at th
   expect(frames).not.toContain(TerminalStreamOpcode.Subscribe)
 })
 
-it.each(['end', 'early end', 'transport close'])(
+it.each(['end', 'early end', 'end on a shared channel', 'transport close'])(
   'releases the observer abort listener on %s in a teammate view without a catalog entry',
   async (termination) => {
     const { signal } = new AbortController()
@@ -72,6 +72,14 @@ it.each(['end', 'early end', 'transport close'])(
         end = () => {
           if (termination === 'transport close') {
             callbacks.onClose?.()
+          } else if (termination === 'end on a shared channel') {
+            callbacks.onResponse({
+              ok: true,
+              result: {
+                type: 'terminal-ended',
+                ended: { streamId: 1, verdict: 'exited' }
+              }
+            })
           } else {
             callbacks.onResponse({ ok: true, result: { type: 'end', streamId: 1 } })
           }
@@ -170,3 +178,87 @@ it.each(['end', 'error', 'close'])(
     ).rejects.toThrow(/ended|closed|lost output/)
   }
 )
+
+it('stops one ended terminal from cutting off the others again on a host that closes shared streams', async () => {
+  replaceRuntimeEnvironmentRevisions([{ id: 'server', createdAt: 1 }])
+  const streams: RecordedRuntimeSubscriptionCallbacks[] = []
+  stubRuntimeEnvironmentBridge({
+    subscribe: async (_args: unknown, callbacks: RecordedRuntimeSubscriptionCallbacks) => {
+      streams.push(callbacks)
+      callbacks.onResponse({ ok: true, result: { type: 'ready' } })
+      return { unsubscribe() {}, sendBinary() {} }
+    }
+  })
+  const heard: string[] = []
+  const watch = (terminal: string) =>
+    subscribeToRuntimeTerminalData(toRemoteRuntimePtyId(terminal, 'server'), 'observer', () => {}, {
+      onEnd: () => heard.push(`${terminal} ended`),
+      onTransportClose: ({ recoverable }) => heard.push(`${terminal} cut ${recoverable}`)
+    })
+  const endOneTerminal = (stream: RecordedRuntimeSubscriptionCallbacks, streamId: number) => {
+    stream.onResponse({ ok: true, result: { type: 'end', streamId, closedChannel: true } })
+    stream.onClose?.()
+  }
+  await watch('exited')
+  await watch('ended')
+  await watch('live')
+  // An older relay renumbers event ids; `subscribed` names the terminal each id stands for.
+  for (const [streamId, terminal] of [
+    [2, 'exited'],
+    [3, 'ended'],
+    [1, 'live']
+  ]) {
+    streams[0]!.onResponse({ ok: true, result: { type: 'subscribed', streamId, terminal } })
+  }
+  // A nested id is never renumbered.
+  streams[0]!.onResponse({
+    ok: true,
+    result: { type: 'terminal-ended', ended: { streamId: 1, verdict: 'exited' } }
+  })
+  expect(heard.splice(0)).toEqual(['exited ended'])
+  endOneTerminal(streams[0]!, 3)
+  expect(heard).toEqual(['ended ended', 'live cut true'])
+
+  await watch('live')
+  await watch('ended')
+  endOneTerminal(streams.at(-1)!, 77)
+  expect(heard).toEqual(['ended ended', 'live cut true', 'ended ended'])
+})
+
+it('drops closed pane references without losing a reassigned relay id', async () => {
+  const transport = recordRuntimeSubscription()
+  stubRuntimeEnvironmentBridge(transport)
+  const mux = new RemoteRuntimeTerminalMultiplexer('host', () => {})
+  const ended: string[] = []
+  const watch = (terminal: string) =>
+    mux.subscribeTerminal({
+      terminal,
+      client: { id: terminal, type: 'desktop' },
+      callbacks: {
+        onData: () => {},
+        onSnapshot: () => {},
+        onEnd: () => ended.push(terminal)
+      }
+    })
+  const first = watch('first')
+  transport.respond({ ok: true, result: { type: 'ready' } })
+  const pane = await first
+  await watch('second')
+  await watch('stalled')
+  const acknowledge = (streamId: number, terminal: string) =>
+    transport.respond({ ok: true, result: { type: 'subscribed', streamId, terminal } })
+  acknowledge(7, 'first')
+  acknowledge(1, 'first')
+  acknowledge(7, 'second')
+  acknowledge(9, 'stalled')
+  pane.close()
+  const ids = mux['eventStreamIds']
+  expect([...ids['learned'].keys()]).toEqual([7, 9])
+  expect(ids['idsByStream'].size).toBe(2)
+  transport.respond({ ok: true, result: { type: 'end', streamId: 7 } })
+  expect(ended).toEqual(['second'])
+  mux['recoverStalledStream'](mux['streams'].values().next().value!)
+  expect(ids['learned'].size).toBe(0)
+  expect(ids['idsByStream'].size).toBe(0)
+  expect(ids['streamsByTerminal'].size).toBe(0)
+})

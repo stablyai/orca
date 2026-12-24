@@ -64,11 +64,15 @@ export async function restoreReplacementModel(
   const entry = listed.find((model) => model.id === targetModel)
   const label =
     entry && targetEffort ? `${entry.label} (${targetEffort})` : (entry?.label ?? intended)
+  const lacksModel = !entry && listed.length > 0
   const unavailable = (cause?: unknown) =>
     new AgentSessionStartFailure(
       cause ?? new Error(`${launch.spec.agent} could not use ${label}`),
       'never',
-      agentSessionFailureFact('modelUnavailable', { detail: providerDiagnostic(label, 'log') })
+      agentSessionFailureFact('modelUnavailable', {
+        detail: providerDiagnostic(label, 'log'),
+        ...(lacksModel ? { modelConfirmedGone: true as const } : {})
+      })
     )
   if (!entry) {
     throw unavailable()
@@ -179,7 +183,7 @@ export async function applyAcpConfiguredModel(
     launch.allowUserOverrides === false ||
     launch.toolFree ||
     options.picked.has('model') ||
-    (pickedModel && pickedEffort)
+    (pickedModel && (pickedEffort || !spec.configuredModelNamesEffort))
   ) {
     return undefined
   }

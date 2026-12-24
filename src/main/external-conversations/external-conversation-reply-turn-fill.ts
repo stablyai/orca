@@ -44,7 +44,7 @@ export async function fillRecoveredTurn(
   )
   const stamps = connectorReplyTurnStamps(snapshot, opener, turn.itemId)
   if (!outcome) {
-    // Running or unverifiable: its requests stay unfilled and watched (O3). Cut by a restart or
+    // Running or unverifiable: its requests stay unfilled and watched. Cut by a restart or
     // an exit: owed to a continuation until this start's continuations settled.
     const verdict = turnVerdictOf(turn)
     return {

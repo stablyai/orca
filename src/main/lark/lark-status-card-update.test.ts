@@ -165,7 +165,7 @@ describe('LarkHostService in-place status card updates against FakeLarkServer', 
       vi.waitFor(() => {
         const card = svc.stateStore
           .listPendingStatusCards(APP_SCOUT)
-          .find((entry) => entry.deliveryIds.includes(deliveryId))
+          .find((entry) => entry.deliveryIds.includes(deliveryId) && !entry.unsent)
         expect(card).toBeDefined()
         return card!
       })
@@ -218,6 +218,44 @@ describe('LarkHostService in-place status card updates against FakeLarkServer', 
     }
   }
 
+  it('posts a refused card answer as text once, though the first ack is lost', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const prose = 'All checks passed.'
+    const refusal = {
+      msgType: 'interactive',
+      httpStatus: 400,
+      code: 230099,
+      msg: 'Failed to create card content, ext=ErrCode: 11310; ErrMsg: card table number over limit'
+    }
+    const sendErrors: (typeof refusal)[] = []
+    let acks = 0
+    const { server, service, waitForPendingCard, pushDm, pushFill, rows } = await createHarness({
+      sendErrors,
+      onJournalSent: () => {
+        acks += 1
+        if (acks === 1) {
+          throw new Error('journal_sent_failed')
+        }
+      }
+    })
+    await pushDm('oc_refused', 'om_refused', 'Run the checks')
+    await waitForPendingCard(service, 'om_refused')
+    sendErrors.push(refusal, refusal)
+    const start = server.ops.length
+    pushFill(larkConversationExternalId(APP_SCOUT, 'oc_refused'), 'om_refused', {
+      outcome: 'answered',
+      prose
+    })
+    service.repliesFilled()
+    await vi.waitFor(() => expect(rows).toHaveLength(0))
+    expect(acks).toBe(2)
+    expect(sendErrors).toEqual([])
+    const replies = server.ops.slice(start).filter((op) => op.kind === 'send')
+    expect(replies.map((op) => op.msgType)).toEqual(['text'])
+    expect(replies[0]!.content).toBe(JSON.stringify({ text: prose }))
+    expect(replies[0]!.uuid).toMatch(/^act:[0-9a-f]{32}:text$/)
+  })
+
   it('folds status cards and posts new messages on answered, failed, no_answer, >24KB, and group topic turns while keeping Stop in place', async () => {
     const { server, service, waitForPendingCard, pushDm, pushFill, starts, rows, emit } =
       await createHarness()
@@ -267,7 +305,7 @@ describe('LarkHostService in-place status card updates against FakeLarkServer', 
         op.messageId !== normCard.messageId &&
         op.content?.includes('Hello back!')
     )!
-    expect(normAnswer.content).toContain('<font color=\\"grey\\">Scout</font>')
+    expect(normAnswer.content).not.toContain('Scout')
     expect(server.ops.filter((op) => op.kind === 'delete')).toEqual([])
     expect(server.ops.filter((op) => op.kind === 'send')).toHaveLength(2)
 
@@ -724,14 +762,14 @@ describe('LarkHostService in-place status card updates against FakeLarkServer', 
         wide_screen_mode: true,
         update_multi: true,
         width_mode: 'compact',
-        summary: { content: 'Done · 4s' }
+        summary: expect.objectContaining({ content: 'Done · 4s' })
       },
       body: {
         elements: [
           {
             tag: 'div',
             icon: { tag: 'standard_icon', token: 'yes_outlined', color: 'green' },
-            text: { tag: 'plain_text', content: 'Done · 4s', lines: 1 }
+            text: expect.objectContaining({ tag: 'plain_text', content: 'Done · 4s', lines: 1 })
           }
         ]
       }
