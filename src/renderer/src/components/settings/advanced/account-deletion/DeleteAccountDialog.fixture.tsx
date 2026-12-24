@@ -224,7 +224,7 @@ export const errorAfterFreeze = defineFixture({
   setup: () => {
     stubAccountDeletionApi(
       async () => READY_PREVIEW,
-      async () => ({ status: 'started_with_problem' })
+      async () => ({ status: 'started_with_problem', userId: 'usr_1' })
     )
   },
   render: () => <DeleteAccountDialog open onOpenChange={noop} />,

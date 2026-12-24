@@ -26,8 +26,9 @@ export type AccountDeletionStartArgs = {
 }
 
 export type AccountDeletionStartResult =
-  | { status: 'deleting' }
-  | { status: 'started_with_problem' }
+  /** `userId` is the deleted account, so the follow-up sign-out cannot hit another one. */
+  | { status: 'deleting'; userId: string }
+  | { status: 'started_with_problem'; userId: string }
   | { status: 'blocked'; blockerReason?: AccountDeletionBlockerReason | null }
   | { status: 'failed'; error: string; errorCode?: string }
 

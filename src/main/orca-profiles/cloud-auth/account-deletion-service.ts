@@ -167,7 +167,7 @@ export async function startCurrentOrcaAccountDeletion(
       if (result.value.status === 'account_changed') {
         return { status: 'failed', error: 'reconnect_required', errorCode: 'reconnect_required' }
       }
-      return { status: result.value.status }
+      return { status: result.value.status, userId: trimmedUserId }
     }
     return mapStartRequestError(result.error)
   } catch (error) {

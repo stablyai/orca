@@ -10,6 +10,7 @@ import type {
   OrcaProfileAuthStatus,
   RefreshCurrentOrcaProfileAuthResult,
   SelectOrcaProfileOrgResult,
+  SignOutCurrentOrcaProfileArgs,
   SignOutCurrentOrcaProfileResult
 } from '../../shared/orca-profiles/orca-profiles'
 import { getProfileUserDataPath } from './profile-storage-paths'
@@ -203,7 +204,14 @@ export class OrcaAccountService {
     }
   }
 
-  async signOut(): Promise<SignOutCurrentOrcaProfileResult> {
+  async signOut(args?: SignOutCurrentOrcaProfileArgs): Promise<SignOutCurrentOrcaProfileResult> {
+    // Checked before anything stops or a pending sign-in is dropped: both may be the new account's.
+    if (args) {
+      const auth = this.getAuthStatus()
+      if (auth.cloud?.userId !== args.expectedUserId) {
+        return { status: 'account-changed', auth }
+      }
+    }
     for (const listener of this.signOutListeners) {
       listener()
     }
