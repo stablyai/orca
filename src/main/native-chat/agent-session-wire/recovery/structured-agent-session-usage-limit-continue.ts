@@ -14,7 +14,6 @@ import {
 import {
   resolveUsageLimitReadState,
   retainUsageLimitShown,
-  runUsageLimitContinueSweep,
   updateUsageLimitCancel
 } from './structured-agent-session-usage-limit-sweep'
 import * as limitTelemetry from '../../../telemetry/automatic-account-switch-limit-telemetry'
@@ -103,27 +102,25 @@ export class StructuredAgentSessionUsageLimitContinue {
       warn: this.warn,
       retainShown: (visible) => this.retainShown(visible),
       isSessionCachedOrLoaded: this.isSessionCachedOrLoaded,
-      sweep: async (candidates, scopedIds, onSwept) =>
-        runUsageLimitContinueSweep(
-          await this.fallback.pass({
-            deps: this.deps,
-            holds: this.holds,
-            cold: this.cold,
-            attempts: this.attempts,
-            restarts: this.restarts,
-            selected: this.selected,
-            candidates,
-            scopedIds,
-            onSwept,
-            activeCut: this.activeCut,
-            noteLimitReached: this.noteLimitReached,
-            noteLimitedCut: this.noteLimitedCut,
-            continuable: this.continuable,
-            eligible: this.eligible,
-            resetContinue: this.reset,
-            publishScheduled: this.publishScheduled
-          })
-        )
+      sweep: (candidates, scopedIds, onSwept) =>
+        this.fallback.sweep({
+          deps: this.deps,
+          holds: this.holds,
+          cold: this.cold,
+          attempts: this.attempts,
+          restarts: this.restarts,
+          selected: this.selected,
+          candidates,
+          scopedIds,
+          onSwept,
+          activeCut: this.activeCut,
+          noteLimitReached: this.noteLimitReached,
+          noteLimitedCut: this.noteLimitedCut,
+          continuable: this.continuable,
+          eligible: this.eligible,
+          resetContinue: this.reset,
+          publishScheduled: this.publishScheduled
+        })
     })
     deps.accountSwitch?.bind({
       running: () => !this.disposed,
