@@ -40,13 +40,10 @@ import { useShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
 import { isUnassignedShortcutLabel } from '@/i18n/unassigned-label'
 import { searchProjectEntries } from './project-filter-search'
 import {
-  buildProjectFilterEntries,
   projectFilterEntrySelection,
   type ProjectFilterEntry
 } from '../../../../../../shared/sidebar-list/sections/project-filter-entries'
-import { buildProjectGroupingIndex } from '../../../../../../shared/sidebar-list/sections/project-section-grouping'
-import { getProjectGroupingSettings } from '../../../../../../shared/project/grouping/project-grouping-settings'
-import { useProjectHostSetupProjection } from '@/store/projects/use-project-host-setup-projection'
+import { useProjectFilterEntries } from './use-project-filter-entries'
 import { useWorkspaceOptionsFilterBadge } from './use-workspace-options-filter-badge'
 import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
@@ -90,25 +87,9 @@ const SidebarFilter = React.memo(function SidebarFilter({
   const alwaysShowDefaultBranchWorkspace = useAppStoreKey('alwaysShowDefaultBranchWorkspace')
   const filterRepoIds = useAppStoreKey('filterRepoIds')
   const allRepos = useAppStoreKey('repos')
-  const projectHostSetupProjection = useProjectHostSetupProjection()
-  const settings = useAppStoreKey('settings')
-  const groupingSettings = useMemo(() => getProjectGroupingSettings(settings), [settings])
   const repos = useMemo(() => withoutHiddenRepos(allRepos), [allRepos])
-  // Why: group by the sidebar's own resolved projection and settings, or the filter splits what it shows joined.
-  const projectIndex = useMemo(
-    () =>
-      buildProjectGroupingIndex({
-        projects: projectHostSetupProjection.projects,
-        projectHostSetups: projectHostSetupProjection.setups,
-        groupingSettings
-      }),
-    [projectHostSetupProjection, groupingSettings]
-  )
   // Why: the sidebar lists one section per project, so this drawer's filter lists one row per project too.
-  const entries = useMemo(
-    () => buildProjectFilterEntries(repos, projectIndex),
-    [repos, projectIndex]
-  )
+  const entries = useProjectFilterEntries(repos)
   const {
     setHideDefaultBranchWorkspace,
     setHideAutomationGeneratedWorkspaces,
