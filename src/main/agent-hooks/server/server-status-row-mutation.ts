@@ -1,3 +1,4 @@
+import type { ParsedAgentStatusPayload } from '../../../shared/agent-status/contracts/agent-status-types'
 import type { AgentStatusObservationOrigin } from '../../../shared/agent-status/contracts/agent-status-observation'
 import { resumedAcceptedTurn } from './pane-agent-turn-continuity'
 import type { AgentHookEventPayload } from '../../../shared/agent-hook-listener/listener-event'
@@ -13,7 +14,10 @@ import {
   shouldKeepClaudePermissionVisible,
   withHeldChildWaitMainAgent
 } from './server-claude-status-rules'
-import { programBlockKeptByHook } from './program-status/hook-precedence'
+import {
+  programBlockKeptByHook,
+  programStartsTurnDuringWait
+} from './program-status/hook-precedence'
 import { AgentHookServerStatusApplication } from './server-status-application'
 
 export abstract class AgentHookServerStatusRowMutation extends AgentHookServerStatusApplication {
@@ -72,6 +76,20 @@ export abstract class AgentHookServerStatusRowMutation extends AgentHookServerSt
       this.emitEnrichedStatus(held)
     }
     return held
+  }
+
+  /** The hook row keeps the pane, but its wait is over; the new turn's prompt hook may land later or never. */
+  protected endWaitAtProgramTurn(
+    previous: EnrichedAgentHookEventPayload,
+    payload: ParsedAgentStatusPayload,
+    workingSince: number | undefined
+  ): void {
+    if (programStartsTurnDuringWait(previous, payload, workingSince)) {
+      const { passiveWaitReason: _ended, ...held } = previous.payload
+      this.refreshTerminalStatusEvidence({ ...previous, payload: held }, previous, {
+        restatesHookRow: true
+      })
+    }
   }
 
   /** A kept block stays the program's, so its next report settles it; an unnamed event opens no turn. */

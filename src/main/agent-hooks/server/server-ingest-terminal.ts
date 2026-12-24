@@ -10,6 +10,7 @@ import type { EnrichedAgentHookEventPayload } from './server-types'
 import { agentSubagentsEqual } from '../../../shared/agent-status/contracts/agent-status-subagent-snapshot'
 import { isAgentStatusHeldOpenByChildWork } from '../../../shared/agent-status/lifecycle/agent-lead-status-fold'
 import { AgentHookServerIngestLaunch } from './server-ingest-launch'
+import { withCarriedRowFacts } from './server-terminal-row-carry'
 import {
   antigravityRefusedDoneRetryMs,
   programStatusHookYieldEndsAt,
@@ -255,6 +256,7 @@ export abstract class AgentHookServerIngestTerminal extends AgentHookServerInges
       }
       if (hookOwnsAgent && previous) {
         this.settleClaudePromptBlocked(previous)
+        this.endWaitAtProgramTurn(previous, payload, workingSince)
       }
       return
     }
@@ -293,14 +295,6 @@ export abstract class AgentHookServerIngestTerminal extends AgentHookServerInges
         (!newRun && previous.providerSessionOnly !== true))
         ? previous.providerSession
         : undefined
-    // Without a new main-agent fact, preserve it only while the row's state and agent still match.
-    const preservedMainAgent =
-      payload.mainAgent ??
-      (previous?.payload.mainAgent &&
-      previous.payload.state === payload.state &&
-      (claimedAgentType === undefined || claimedAgentType === previous.payload.agentType)
-        ? previous.payload.mainAgent
-        : undefined)
     // Terminal observations cannot establish prompt-sent telemetry.
     this.applyNormalizedStatus(
       {
@@ -310,7 +304,7 @@ export abstract class AgentHookServerIngestTerminal extends AgentHookServerInges
         connectionId,
         ...(preservedProviderSession ? { providerSession: preservedProviderSession } : {}),
         ...(terminalHandle ? { terminalHandle } : {}),
-        payload: preservedMainAgent ? { ...payload, mainAgent: preservedMainAgent } : payload
+        payload: withCarriedRowFacts(previous, payload, newRun || disposition === 'restart')
       },
       undefined,
       event.origin ?? 'osc',
