@@ -2349,6 +2349,8 @@
         "showMoreFiles": "{{count}} tane daha göster"
       },
       "connectorAsker": {
+        "captionPlace": "{{place}} aracılığıyla",
+        "caption": "{{name}} · {{place}} aracılığıyla",
         "directMessage": "{{source}} özel mesajı",
         "groupMessage": "{{source}} grup mesajı",
         "you": "Siz",
@@ -2362,6 +2364,10 @@
         "via": "{{name}} · {{bot}} aracılığıyla"
       },
       "slackMirror": {
+        "copyText": "Metni kopyala",
+        "reasonEmpty": "Gönderilecek içerik yoktu.",
+        "reasonTooLong": "Mesaj Slack için çok uzun.",
+        "reasonFile": "Bir dosya Slack için çok büyük.",
         "switch": "Bu sohbeti Slack’te paylaş",
         "delete": "Slack’ten sil",
         "channel": "{{channel}} kanalındaki yazışmaya da gönderilir",

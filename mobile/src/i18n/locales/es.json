@@ -2435,6 +2435,8 @@
         "sentAsGoal": "Enviado como objetivo"
       },
       "connectorAsker": {
+        "captionPlace": "vía {{place}}",
+        "caption": "{{name}} vía {{place}}",
         "directMessage": "DM de {{source}}",
         "groupMessage": "DM de grupo de {{source}}",
         "you": "Tú",
@@ -2449,6 +2451,10 @@
         "via": "{{name}} mediante {{bot}}"
       },
       "slackMirror": {
+        "copyText": "Copiar texto",
+        "reasonEmpty": "No había nada que publicar.",
+        "reasonTooLong": "El mensaje es demasiado largo para Slack.",
+        "reasonFile": "Un archivo es demasiado grande para Slack.",
         "switch": "Publicar este chat en Slack",
         "delete": "Eliminar de Slack",
         "channel": "También se publica en el hilo de {{channel}}",

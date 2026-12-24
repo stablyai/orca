@@ -2469,6 +2469,8 @@
         "showMoreFiles": "Показать ещё {{count}}"
       },
       "connectorAsker": {
+        "captionPlace": "через {{place}}",
+        "caption": "{{name}} через {{place}}",
         "directMessage": "Личное сообщение в {{source}}",
         "groupMessage": "Групповое сообщение в {{source}}",
         "you": "Вы",
@@ -2484,6 +2486,10 @@
         "anApp": "Приложение"
       },
       "slackMirror": {
+        "copyText": "Копировать текст",
+        "reasonEmpty": "Нечего было публиковать.",
+        "reasonTooLong": "Сообщение слишком длинное для Slack.",
+        "reasonFile": "Файл слишком большой для Slack.",
         "switch": "Опубликовать этот чат в Slack",
         "delete": "Удалить из Slack",
         "channel": "Также публикуется в обсуждении в {{channel}}",

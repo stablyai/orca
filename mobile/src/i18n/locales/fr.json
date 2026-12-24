@@ -2449,6 +2449,10 @@
         "via": "{{name}} via {{bot}}"
       },
       "slackMirror": {
+        "copyText": "Copier le texte",
+        "reasonEmpty": "Il n’y avait rien à publier.",
+        "reasonTooLong": "Le message est trop long pour Slack.",
+        "reasonFile": "Un fichier est trop volumineux pour Slack.",
         "switch": "Publier ce chat dans Slack",
         "delete": "Supprimer de Slack",
         "channel": "Publie aussi dans le fil de {{channel}}",

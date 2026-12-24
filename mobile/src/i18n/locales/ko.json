@@ -2361,6 +2361,10 @@
         "files": "파일"
       },
       "slackMirror": {
+        "copyText": "텍스트 복사",
+        "reasonEmpty": "게시할 내용이 없었습니다.",
+        "reasonTooLong": "메시지가 너무 길어 Slack에 게시할 수 없습니다.",
+        "reasonFile": "파일이 너무 커서 Slack에 게시할 수 없습니다.",
         "switch": "이 채팅을 Slack에 게시",
         "delete": "Slack에서 삭제",
         "channel": "{{channel}} 스레드에도 게시",
@@ -2398,6 +2402,8 @@
         "sentAsGoal": "목표로 보냄"
       },
       "connectorAsker": {
+        "captionPlace": "{{place}} 경유",
+        "caption": "{{name}} · {{place}} 경유",
         "directMessage": "{{source}} DM",
         "groupMessage": "{{source}} 그룹 DM",
         "you": "나",
