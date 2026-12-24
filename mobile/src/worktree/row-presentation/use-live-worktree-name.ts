@@ -1,4 +1,5 @@
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useContext, useRef, useState } from 'react'
+import { BotHomeEntry } from '../../session/bot-home-entry'
 import { AppState } from 'react-native'
 import { useFocusEffect } from 'expo-router'
 import { getRepoIdFromWorktreeId } from '../../../../src/shared/worktree/id'
@@ -43,6 +44,7 @@ export function useLiveWorktreeName({
   worktreeId
 }: Params): LiveWorktreeName {
   const t = useMobileTranslation()
+  const initialRead = useRef(useContext(BotHomeEntry)?.read)
   // Floating workspaces have no worktree record; probing would keep fallback polling forever.
   const isFloatingWorkspace = isFloatingWorkspaceWorktreeId(worktreeId)
   const routeNameHint = routeName?.trim() ?? ''
@@ -100,9 +102,14 @@ export function useLiveWorktreeName({
         }
         refreshInFlight = true
         try {
-          const response = await sessionWorktreeRecordRead.request(client, {
-            worktree: `id:${worktreeId}`
-          })
+          const initial = initialRead.current
+          initialRead.current = undefined
+          const response =
+            initial?.client === client && initial.worktreeId === worktreeId
+              ? initial.response
+              : await sessionWorktreeRecordRead.request(client, {
+                  worktree: `id:${worktreeId}`
+                })
           if (stale || refreshSuperseded) {
             return
           }

@@ -20,6 +20,7 @@ export type MobileSessionRouteParams = {
   executionHost?: ExecutionHostId
   expectedPeerFingerprint?: string
   expectedBotRuntimeId?: string
+  expectedBotSourceId?: string
   /** Opens in place of the host's list, so Back returns to the opener. */
   standalone?: boolean
   /** Opens only to show its bot item or access request; Back from it returns to the opener. */
@@ -42,6 +43,7 @@ export function mobileSessionRouteTarget({
   executionHost,
   expectedPeerFingerprint,
   expectedBotRuntimeId,
+  expectedBotSourceId,
   standalone,
   itemOnly
 }: MobileSessionRouteParams): HostStackRouteTarget {
@@ -59,6 +61,7 @@ export function mobileSessionRouteTarget({
       ...(executionHost ? { executionHost } : {}),
       ...(expectedPeerFingerprint ? { expectedPeerFingerprint } : {}),
       ...(expectedBotRuntimeId ? { expectedBotRuntimeId } : {}),
+      ...(expectedBotSourceId ? { expectedBotSourceId } : {}),
       ...(standalone ? { [STANDALONE_SESSION_PARAM]: '1' } : {}),
       ...(itemOnly ? { [ITEM_ONLY_PARAM]: '1' } : {})
     }

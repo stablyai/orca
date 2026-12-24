@@ -35,6 +35,7 @@ export default function MobileSessionScreen() {
     hostId?: string | string[]
     executionHost?: string | string[]
     expectedBotRuntimeId?: string | string[]
+    expectedBotSourceId?: string | string[]
     worktreeId?: string | string[]
     name?: string | string[]
     created?: string | string[]
@@ -71,7 +72,11 @@ export default function MobileSessionScreen() {
       if (value === '' || value !== held[param]) {
         return
       }
-      router.setParams({ [param]: '' })
+      router.setParams(
+        param === 'expectedBotRuntimeId'
+          ? { expectedBotRuntimeId: '', expectedBotSourceId: '' }
+          : { [param]: '' }
+      )
     },
     [botItem, expectedBotRuntimeId, homeDraft, openIntent, paneKey, router]
   )
