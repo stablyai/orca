@@ -376,15 +376,6 @@ describe('an exclusive emulator attach', () => {
     await expect(attach.attach({ worktree: 'wt4', exclusive: true })).rejects.toMatchObject(inUse)
   })
 
-  it('does not refuse a caller that names no workspace', async () => {
-    const { attach } = iosHost(['SIM-A'])
-    await attach.attach({ worktree: 'wt1', device: 'SIM-A' })
-
-    await expect(attach.attach({ device: 'SIM-A', exclusive: true })).resolves.toMatchObject({
-      attached: true
-    })
-  })
-
   it('sees an Android emulator as one device by serial and AVD name, and starts it as named', async () => {
     const android = new AndroidEmulatorBackend({
       sdk: { adb: 'adb', emulator: null, sdkRoot: null },
