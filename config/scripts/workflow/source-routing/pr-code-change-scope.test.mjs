@@ -10,6 +10,8 @@ it.each([
 })
 
 it.each([
+  'src/main/persistence/tracking-repos/worktree-identity-migration.ts',
+  'src/main/persistence/tracking-repos/worktree-identity-session-migration.ts',
   'src/shared/workspace-layout/persistence/workspace-layout-save.ts',
   'src/shared/__fixtures__/layout-owner-written-session.json',
   'src/shared/workspace-session/workspace-session-state-types.ts',
@@ -21,6 +23,7 @@ it.each([
 })
 
 it.each([
+  'src/main/persistence/tracking-repos/worktree-identity-migration-field-coverage.test.ts',
   'src/shared/workspace-layout/workspace-layout-round-trip.test.ts',
   'src/shared/workspace-layout/persistence/workspace-layout-profile.test-fixture.ts',
   'src/shared/workspace-session/workspace-session-salvage.test.ts',

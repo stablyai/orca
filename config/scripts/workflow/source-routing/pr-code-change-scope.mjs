@@ -223,6 +223,8 @@ const CROSS_VERSION_WIRE_PREFIXES = [
   // An older app opening a newer orchestration database (orchestration-delivery-downgrade).
   'src/main/runtime/orchestration/db/',
   'src/main/runtime/orchestration/db/schema/orchestration-schema-version-skew',
+  // An older app opening persisted sessions after a worktree-identity migration (cross-version-worktree-identity-downgrade).
+  'src/main/persistence/tracking-repos/worktree-identity-',
   // Layout frames, layout.apply wire samples, and release-load saved-session compatibility (v1.4.304).
   'config/scripts/ci/layout-owner/check-wire-samples-with-release.mjs',
   'src/shared/workspace-layout/',
