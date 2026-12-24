@@ -1,7 +1,7 @@
 import { readAgentJournalTurn } from '../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
-import type { JournalSqlStatusContext } from './journal-sql-status-context'
+import type { JournalSqlStatusContext } from './status/journal-sql-status-context'
 import type { JournalSubmissionInput } from './journal-store-contracts'
-import type { JournalStatusItem } from './journal-status-items'
+import type { JournalStatusItem } from './status/journal-status-items'
 
 /** Whether a person picked an agent in the message that opened this turn, sent or queued; Orca's
  *  own continues and mail never count. A client send's model is the chat's saved one, not a pick of its own,
