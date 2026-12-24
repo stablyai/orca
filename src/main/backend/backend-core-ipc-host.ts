@@ -5,32 +5,15 @@ import {
   type BackendRuntimeCoreIpcInvokeParams,
   type BackendRuntimeCoreIpcNotifyParams
 } from '../../shared/backend/backend-runtime-contract'
-import { registerLazyIpcGroup, type IpcHandleListener } from '../ipc/lazy-ipc-group'
+import type { IpcHandleListener } from '../ipc/lazy-ipc-group'
 import type { AgentHookIpcRegistrar } from '../ipc/agent-hooks/agent-hooks'
 import type { AgentStatusNotifyListener } from '../ipc/agent-hooks/agent-pane-authority-ipc'
+
+export { registerLazyIpcGroup as registerLazyBackendIpcGroup } from '../ipc/lazy-ipc-group'
 
 type CoreIpcInvokeEvent = Parameters<IpcHandleListener>[0]
 type SyntheticSender = CoreIpcInvokeEvent['sender']
 type SyntheticSenderEntry = { emitter: EventEmitter; sender: SyntheticSender; destroyed: boolean }
-
-const ephemeralSenders = new WeakSet<SyntheticSender>()
-
-export const registerLazyBackendIpcGroup: typeof registerLazyIpcGroup = (
-  registrar,
-  channels,
-  load
-) =>
-  registerLazyIpcGroup(registrar, channels, (ipc) =>
-    load({
-      handle: (channel, listener) =>
-        ipc.handle(channel, (event, ...args) => {
-          if (event.sender.isDestroyed() && !ephemeralSenders.has(event.sender)) {
-            throw new Error('Core IPC call aborted')
-          }
-          return listener(event, ...args)
-        })
-    })
-  )
 
 export type BackendSyntheticSenderRegistry = {
   get(senderId: number): SyntheticSender
@@ -56,9 +39,9 @@ export function createBackendSyntheticSenderRegistry(options?: {
 }): BackendSyntheticSenderRegistry {
   const entries = new Map<number, SyntheticSenderEntry>()
   const sendToRenderer = options?.send
-  const createEphemeral = (senderId: number): SyntheticSender => {
+  const createEphemeral = (senderId: number): SyntheticSender =>
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Notify handlers only read sender.id or ignore event; ephemeral proxy never allocates cached listeners.
-    const sender = {
+    ({
       id: senderId,
       isDestroyed: () => true,
       send: noop,
@@ -66,10 +49,7 @@ export function createBackendSyntheticSenderRegistry(options?: {
       once: noop,
       off: noop,
       removeListener: noop
-    } as unknown as SyntheticSender
-    ephemeralSenders.add(sender)
-    return sender
-  }
+    }) as unknown as SyntheticSender
 
   const cleanup = (senderId: number): void => {
     const entry = entries.get(senderId)
@@ -89,6 +69,18 @@ export function createBackendSyntheticSenderRegistry(options?: {
         return existing.sender
       }
       const emitter = new EventEmitter()
+      const add = (method: 'on' | 'once', ev: string, fn: (...a: unknown[]) => void) => {
+        emitter[method](ev, fn)
+        if (entry.destroyed && ev === 'destroyed') {
+          queueMicrotask(() => {
+            if (emitter.listeners(ev).includes(fn)) {
+              emitter.off(ev, fn)
+              fn()
+            }
+          })
+        }
+        return emitter
+      }
       const entry: SyntheticSenderEntry = {
         emitter,
         destroyed: false,
@@ -101,8 +93,8 @@ export function createBackendSyntheticSenderRegistry(options?: {
               sendToRenderer?.(senderId, channel, args)
             }
           },
-          on: (ev: string, fn: (...a: unknown[]) => void) => emitter.on(ev, fn),
-          once: (ev: string, fn: (...a: unknown[]) => void) => emitter.once(ev, fn),
+          on: (ev: string, fn: (...a: unknown[]) => void) => add('on', ev, fn),
+          once: (ev: string, fn: (...a: unknown[]) => void) => add('once', ev, fn),
           off: (ev: string, fn: (...a: unknown[]) => void) => emitter.off(ev, fn),
           removeListener: (ev: string, fn: (...a: unknown[]) => void) =>
             emitter.removeListener(ev, fn)
