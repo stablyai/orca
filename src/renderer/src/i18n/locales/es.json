@@ -23799,7 +23799,6 @@
         "statusAccountOutOfQuotaAuto": "{{account}} no tiene cuota hasta {{time}}. Continuación automática de este chat por Orca: {{autoTime}}.",
         "statusUnnamedAccountOutOfQuotaAuto": "Esa cuenta no tiene cuota hasta {{time}}. Continuación automática de este chat por Orca: {{autoTime}}.",
         "continueAutomatically": "Continuar automáticamente",
-        "switchingAutomatically": "Cambiando de cuenta automáticamente",
         "continuesAt": "Continúa a las {{time}}",
         "switchAccountsAutomatically": "Cambiar de cuenta automáticamente",
         "resumeOnReset": "Reanudar cuando se reinicie el uso",

@@ -23525,7 +23525,6 @@
         "statusAccountOutOfQuotaAuto": "{{account}} の利用枠は {{time}} までありません。Orca は {{autoTime}} にこのチャットを再開します。",
         "statusUnnamedAccountOutOfQuotaAuto": "そのアカウントの利用枠は {{time}} までありません。Orca は {{autoTime}} にこのチャットを再開します。",
         "continueAutomatically": "自動で続行",
-        "switchingAutomatically": "アカウントを自動で切り替え中",
         "continuesAt": "{{time}} に続行",
         "switchAccountsAutomatically": "アカウントを自動で切り替え",
         "resumeOnReset": "使用量のリセット時に再開",

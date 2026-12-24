@@ -218,18 +218,11 @@ function UsageLimitResumeMenuTool({
   const label =
     auto.kind === 'cancelled'
       ? t('components.native-chat.usageLimitActions.wontContinue', "Won't continue automatically")
-      : !(switchingOn || autoContinueOn)
-        ? defaultLabel
-        : switchingOn
-          ? t(
-              'components.native-chat.usageLimitActions.switchingAutomatically',
-              'Switching accounts automatically'
-            )
-          : auto.kind === 'scheduled' && (autoTime ?? ownResetTime)
-            ? t('components.native-chat.usageLimitActions.continuesAt', 'Continues at {{time}}', {
-                time: autoTime ?? ownResetTime
-              })
-            : defaultLabel
+      : (switchingOn || autoContinueOn) && auto.kind === 'scheduled' && (autoTime ?? ownResetTime)
+        ? t('components.native-chat.usageLimitActions.continuesAt', 'Continues at {{time}}', {
+            time: autoTime ?? ownResetTime
+          })
+        : defaultLabel
   const resumeLabel = ownResetTime
     ? t(
         'components.native-chat.usageLimitActions.resumeOnResetAt',

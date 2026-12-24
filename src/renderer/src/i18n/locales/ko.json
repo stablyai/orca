@@ -23525,7 +23525,6 @@
         "statusAccountOutOfQuotaAuto": "{{account}}의 할당량이 소진되어 {{time}}까지 사용할 수 없습니다. Orca가 {{autoTime}}에 이 채팅을 계속합니다.",
         "statusUnnamedAccountOutOfQuotaAuto": "이 계정의 할당량이 소진되어 {{time}}까지 사용할 수 없습니다. Orca가 {{autoTime}}에 이 채팅을 계속합니다.",
         "continueAutomatically": "자동으로 계속",
-        "switchingAutomatically": "계정 자동 전환 중",
         "continuesAt": "{{time}}에 계속됨",
         "switchAccountsAutomatically": "계정 자동 전환",
         "resumeOnReset": "사용량 초기화 시 재개",

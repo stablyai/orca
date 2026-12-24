@@ -26245,7 +26245,6 @@
         "statusAccountOutOfQuotaAuto": "Квота {{account}} исчерпана до {{time}}. Автопродолжение этого чата в Orca: {{autoTime}}.",
         "statusUnnamedAccountOutOfQuotaAuto": "Квота этого аккаунта исчерпана до {{time}}. Автопродолжение этого чата в Orca: {{autoTime}}.",
         "continueAutomatically": "Продолжать автоматически",
-        "switchingAutomatically": "Автоматическое переключение учётных записей",
         "continuesAt": "Продолжится в {{time}}",
         "switchAccountsAutomatically": "Переключать учётные записи автоматически",
         "resumeOnReset": "Продолжить после сброса квоты",

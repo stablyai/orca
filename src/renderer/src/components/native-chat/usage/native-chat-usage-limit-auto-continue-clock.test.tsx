@@ -73,6 +73,25 @@ it('opens Settings for a cut Orca stopped retrying, which the chat cannot turn b
   expect(openSettingsPage).toHaveBeenCalledTimes(1)
 })
 
+it.each([
+  [
+    'a scheduled time',
+    { kind: 'scheduled', resetsAt: 1, cancel: () => {} },
+    'Continues at 3:00 PM'
+  ],
+  ['nothing scheduled', { kind: 'off' }, 'Continue automatically']
+] as const)('names when the chat goes on, not a switch, with %s', (_, auto, name) => {
+  useAppStore.setState({
+    settings: { ...getDefaultSettings('/home/test'), automaticAccountSwitching: true }
+  })
+  render(
+    <TooltipProvider>
+      <UsageLimitAutoContinueTool auto={auto} autoTime="3:00 PM" canAutoSwitch />
+    </TooltipProvider>
+  )
+  expect(screen.getByRole('button', { name })).toBeTruthy()
+})
+
 const team = {
   id: 'team',
   email: 'team@example.test',

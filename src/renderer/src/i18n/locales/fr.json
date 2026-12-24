@@ -24455,7 +24455,6 @@
         "statusAccountOutOfQuotaAuto": "Le quota du compte {{account}} est épuisé jusqu’à {{time}}. Reprise automatique de cette conversation par Orca : {{autoTime}}.",
         "statusUnnamedAccountOutOfQuotaAuto": "Le quota de ce compte est épuisé jusqu’à {{time}}. Reprise automatique de cette conversation par Orca : {{autoTime}}.",
         "continueAutomatically": "Continuer automatiquement",
-        "switchingAutomatically": "Changement de compte automatique",
         "continuesAt": "Reprend à {{time}}",
         "switchAccountsAutomatically": "Changer de compte automatiquement",
         "resumeOnReset": "Reprendre à la réinitialisation du quota",
