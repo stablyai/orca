@@ -91,9 +91,13 @@ function NativeChatFollowUpButton({
             variant="outline"
             size="sm"
             aria-describedby={descriptionId}
-            disabled={disabled}
-            onClick={(event) =>
-              onPress(event.currentTarget === event.currentTarget.ownerDocument.activeElement)
+            // Why aria-disabled: a natively disabled button takes no focus or hover, hiding the prompt.
+            aria-disabled={disabled || undefined}
+            onClick={
+              disabled
+                ? undefined
+                : (event) =>
+                    onPress(event.currentTarget === event.currentTarget.ownerDocument.activeElement)
             }
           >
             {label}

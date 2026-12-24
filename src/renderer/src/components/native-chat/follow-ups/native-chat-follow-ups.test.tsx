@@ -68,8 +68,8 @@ const transport: NativeChatFollowUpsInput['transport'] = {
   runtime: 'local'
 }
 const idle: NativeChatFollowUpsInput = {
-  agent: 'claude',
-  sessionId: SESSION,
+  pane: { agent: 'claude', sessionId: SESSION },
+  readOnly: false,
   transport,
   focusComposer: () => {},
   controller: {
@@ -174,7 +174,7 @@ it('offers the reply as last saved, though only its text changed', () => {
 
 const items = idle.controller.liveJournalItems
 it.each<[string, NativeChatFollowUpsInput]>([
-  ['another chat is open', chat({}, { sessionId: 'session-2' })],
+  ['another chat is open', chat({}, { pane: { agent: 'claude', sessionId: 'session-2' } })],
   ['the reply was revised', chat({ liveJournalItems: [turn, { ...reply, revision: 5 }] })],
   [
     'a newer message is in the chat',
@@ -208,6 +208,7 @@ it.each<[string, NativeChatFollowUpsInput]>([
   ['the agent is working', chat({ isWorking: true })],
   ['a question or approval waits', chat({ prompts: [{}] })],
   ['a message is queued', chat({ queuedMessages: { cards: [{}], agentMail: [] } })],
+  ['the chat turned out to be read-only here', chat({}, { readOnly: true })],
   ['the host takes no messages', chat({}, { transport: { ...transport, sendBlockedReason: 'x' } })]
 ])('sends nothing when, since the buttons were drawn, %s', async (_name, now) => {
   deferredCalls()

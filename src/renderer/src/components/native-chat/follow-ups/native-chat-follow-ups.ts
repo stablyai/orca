@@ -29,8 +29,9 @@ export type NativeChatFollowUps = {
 export const NativeChatFollowUpsContext = createContext<NativeChatFollowUps | null>(null)
 
 export type NativeChatFollowUpsInput = {
-  agent: AgentType
-  sessionId: string
+  pane: { agent: AgentType; sessionId: string }
+  /** The chat takes no messages here, such as a group member's, whose composer says where to write. */
+  readOnly: boolean
   transport: Pick<
     NativeChatStructuredComposerTransport,
     | 'send'
@@ -60,11 +61,12 @@ export type NativeChatFollowUpsInput = {
 /** Sends a finished reply's follow-up as the person's next message, only while that reply is the
  *  newest thing in an idle chat. */
 export function useNativeChatFollowUps(input: NativeChatFollowUpsInput): NativeChatFollowUps {
-  const { controller, transport, sessionId } = input
+  const { controller, transport, readOnly } = input
+  const { sessionId } = input.pane
   const asks = useNativeChatPairedAsksShown(sessionId)
   const { liveJournalItems, submissions, latestTurn } = controller
   // A running turn has no finished reply, so its streamed rows are never scanned.
-  const settled = !controller.isWorking && !controller.historyWindow.shown
+  const settled = !controller.isWorking && !controller.historyWindow.shown && !readOnly
   const latestReply = useMemo(
     () =>
       settled ? latestNativeChatCompletedReply(liveJournalItems, submissions, latestTurn) : null,
@@ -92,7 +94,8 @@ export function useNativeChatFollowUps(input: NativeChatFollowUpsInput): NativeC
   }, [input, ready, reply])
   const send = useCallback<NativeChatFollowUps['send']>((source, prompt, hadFocus = false) => {
     const { input, reply, ready } = latest.current
-    const { transport, sessionId } = input
+    const { transport } = input
+    const { agent, sessionId } = input.pane
     if (
       !ready ||
       source.sessionId !== sessionId ||
@@ -120,7 +123,7 @@ export function useNativeChatFollowUps(input: NativeChatFollowUpsInput): NativeC
       refused()
       return
     }
-    completeNativeChatStructuredUserAction(input.agent, transport, transport.onSubmitted)
+    completeNativeChatStructuredUserAction(agent, transport, transport.onSubmitted)
     if (hadFocus) {
       input.focusComposer()
     }
