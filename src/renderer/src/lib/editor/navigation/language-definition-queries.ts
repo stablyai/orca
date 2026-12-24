@@ -6,10 +6,14 @@ export const TS_COMMON_DEFINITIONS = `
   (interface_declaration name: (type_identifier) @name)
   (type_alias_declaration name: (type_identifier) @name)
   (enum_declaration name: (identifier) @name)
+  (enum_declaration body: (enum_body name: (property_identifier) @outline_name))
+  (enum_declaration body: (enum_body (enum_assignment name: (property_identifier) @outline_name)))
   (internal_module name: (identifier) @name)
   (method_definition name: (property_identifier) @name)
   (method_definition name: (private_property_identifier) @name)
   (abstract_method_signature name: (property_identifier) @name)
+  (interface_declaration body: (interface_body [(method_signature name: (property_identifier) @outline_name) (property_signature name: (property_identifier) @outline_name)]))
+  (type_alias_declaration value: (object_type [(method_signature name: (property_identifier) @outline_name) (property_signature name: (property_identifier) @outline_name)]))
   (public_field_definition name: (property_identifier) @name)
   (public_field_definition name: (private_property_identifier) @name)
   (variable_declarator name: (identifier) @name)
@@ -140,6 +144,11 @@ export const CPP_DEFINITIONS = `
   (field_declaration declarator: (pointer_declarator declarator: (pointer_declarator declarator: (field_identifier) @outline_name)))
   (field_declaration declarator: (pointer_declarator declarator: (array_declarator declarator: (field_identifier) @outline_name)))
   (field_declaration declarator: (array_declarator declarator: (array_declarator declarator: (field_identifier) @outline_name)))
+  (declaration declarator: (identifier) @outline_name)
+  (init_declarator declarator: (identifier) @outline_name)
+  (pointer_declarator declarator: (identifier) @outline_name)
+  (array_declarator declarator: (identifier) @outline_name)
+  (reference_declarator (identifier) @outline_name)
 `
 
 export const CSHARP_DEFINITIONS = `

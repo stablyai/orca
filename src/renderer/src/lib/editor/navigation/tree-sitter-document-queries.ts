@@ -9,6 +9,9 @@ import {
 import {
   classifyDocumentSymbolKind,
   isClassFieldDeclarator,
+  isContainerMemberDeclarator,
+  isCppLocalDeclarator,
+  isEnumMember,
   resolveDeclarationNode
 } from './tree-sitter-document-symbol-kinds'
 
@@ -65,15 +68,18 @@ export async function findAllDefinitionsInText(
     (tree, grammar) => {
       const seen = new Set<string>()
       const items: DocumentSymbolItem[] = []
-      // Class fields and Bash top-level assignments only fill capacity left by other declarations so they never displace functions or methods.
+      // Container members, C++ file-scope variables and Bash top-level assignments only fill capacity left by other declarations so they never displace functions or methods.
       const secondary: DocumentSymbolItem[] = []
-      // C++ enumerators fill only what is left after fields.
-      const enumerators: DocumentSymbolItem[] = []
+      // Enum members fill only what is left after fields.
+      const enumMembers: DocumentSymbolItem[] = []
       for (const capture of grammar.query.captures(tree.rootNode)) {
         if (capture.name !== 'name' && capture.name !== 'outline_name') {
           continue
         }
         const declNode = resolveDeclarationNode(capture.node)
+        if (isCppLocalDeclarator(capture.node, declNode)) {
+          continue
+        }
         // Ruby `attr_accessor :name` captures a `:name` symbol; list the attribute without the colon.
         const isRubySymbol = capture.node.type === 'simple_symbol'
         let name = isRubySymbol ? capture.node.text.slice(1) : capture.node.text
@@ -89,12 +95,13 @@ export async function findAllDefinitionsInText(
           continue
         }
         const isField = isClassFieldDeclarator(declNode)
-        const overflow =
-          declNode.type === 'enumerator'
-            ? enumerators
-            : isField || declNode.type === 'variable_assignment'
-              ? secondary
-              : null
+        const overflow = isEnumMember(declNode)
+          ? enumMembers
+          : isContainerMemberDeclarator(declNode) ||
+              declNode.type === 'variable_assignment' ||
+              declNode.type === 'declaration'
+            ? secondary
+            : null
         if (
           overflow
             ? overflow.length >= MAX_DOCUMENT_SYMBOLS
@@ -130,7 +137,7 @@ export async function findAllDefinitionsInText(
           break
         }
       }
-      return [...items, ...secondary, ...enumerators]
+      return [...items, ...secondary, ...enumMembers]
         .slice(0, MAX_DOCUMENT_SYMBOLS)
         .sort((a, b) => a.line - b.line || a.column - b.column)
     },

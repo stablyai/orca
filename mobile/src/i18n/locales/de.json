@@ -8080,7 +8080,8 @@
           "itemsDone_one": "{{count}} Eintrag erledigt",
           "itemsDone_other": "{{count}} Einträge erledigt",
           "itemsUpdated_one": "{{count}} Eintrag aktualisiert",
-          "itemsUpdated_other": "{{count}} Einträge aktualisiert"
+          "itemsUpdated_other": "{{count}} Einträge aktualisiert",
+          "fromChat": "Aus dem Chat „{{chat}}“"
         },
         "opensInItems": "Wird unter „Einträge“ geöffnet",
         "marked": "{{items}} als erledigt markiert",
