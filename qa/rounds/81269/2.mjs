@@ -1,2 +1,2 @@
 import { run } from '../../released.mjs'
-await run('auto')
+await run('auto', 'auto-known')

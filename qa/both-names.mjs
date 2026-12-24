@@ -2,6 +2,7 @@
 // v1.4.322 is not known to write this state, so a copy of a test profile is edited (assembled text is checked against Orca's own hash first).
 import * as q from './lib.mjs'
 import { app } from './repoint.mjs'
+import { saved } from './drafts.mjs'
 import { keys, rows, select, show, stop } from './spellings.mjs'
 import { createHash, randomUUID } from 'node:crypto'
 import { DatabaseSync } from 'node:sqlite'
@@ -16,29 +17,31 @@ export function duplicate(tag, names) {
   for (const n of names) {
     const ids = new Map(), re = /(?<!:)[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?!::)/g, tail = `::${C}\\${n}`
     const own = []; for (const [k, m] of Object.entries(v)) if (m && typeof m === 'object' && !Array.isArray(m)) for (const [e, x] of Object.entries(m)) if (e.endsWith(tail)) { own.push([k, e]); for (const u of JSON.stringify(x).match(re) ?? []) if (!ids.has(u)) ids.set(u, randomUUID()) }
+    for (const m of [v.terminalLayoutsByTabId ?? {}]) for (const [e, x] of Object.entries(m)) if (ids.has(e)) for (const u of JSON.stringify(x).match(re) ?? []) if (!ids.has(u)) ids.set(u, randomUUID())
     const slash = JSON.stringify(tail).slice(1, -1), conv = (x) => JSON.parse(JSON.stringify(x).replaceAll(slash, `::C:/trees8/${n}`).replace(re, (u) => ids.get(u) ?? u))
     for (const [k, e] of own) { const c = conv(v[k][e]); if (k === 'openFilesByWorktree') for (const x of c) { if (x.dirtyDraftContent) x.dirtyDraftContent = x.dirtyDraftContent.replace('DRAFT-one', 'DRAFT-two'); if (n === names[1]) x.filePath = x.filePath.replaceAll('\\', '/') } v[k][e.replace(tail, `::C:/trees8/${n}`)] = c; did.push(`${k} ${n}`) }
     for (const [k, m] of Object.entries(v)) if (m && typeof m === 'object' && !Array.isArray(m)) for (const [e, x] of Object.entries(m)) if (ids.has(e)) { m[ids.get(e)] = conv(x); did.push(`${k} (tab of ${n})`) }
   }
   const text = JSON.stringify(v), rev = Number(db.prepare("select value from profile_state_meta where key='revision'").get().value) + 1
-  db.exec('begin'); db.prepare("update profile_state_meta set value=? where key='revision'").run(String(rev)); db.prepare('update profile_state_documents set payload=?,revision=?,content_hash=?,updated_at=? where domain=?').run(text, rev, sha(text), Date.now(), D); db.exec('commit; pragma wal_checkpoint(truncate)'); db.close(); return did.join(', ')
+  db.exec('begin'); db.prepare("update profile_state_meta set value=? where key='revision'").run(String(rev)); db.prepare('update profile_state_documents set payload=?,revision=?,content_hash=?,updated_at=? where domain=?').run(text, rev, sha(text), Date.now(), D); db.exec('commit; pragma wal_checkpoint(truncate)'); db.close(); log('PLANTED ' + JSON.stringify(Object.entries(v.openFilesByWorktree).map(([k, l]) => [k.replace(/^.*?::/, ''), l.map((x) => [x.filePath, x.dirtyDraftContent])]))); return did.length + ' entries copied'
 }
 // every tab strip entry of the workspace, and the text each file tab shows when clicked
 const texts = async (n) => {
-  log(`open files: ${JSON.stringify(await js(`return (g().openFiles||[]).filter(f=>f.worktreeId.replace(/\\\\/g,'/').endsWith('/'+A.n)).map(f=>[f.worktreeId.replace(/^.*?::/,''),f.filePath,f.id?.slice(-60),f.isDirty,f.mode,f.label||f.displayName||f.relativePath])`, { n }))}`)
+  log(`stranded: ${JSON.stringify(await js(`return Object.entries(g().strandedEditorDrafts||{}).map(([k,v])=>[k,v.map(d=>[d.filePath,d.dirtyDraftContent])])`))}`); log(`open files: ${JSON.stringify(await js(`return (g().openFiles||[]).filter(f=>f.worktreeId.replace(/\\\\/g,'/').endsWith('/'+A.n)).map(f=>[f.worktreeId.replace(/^.*?::/,''),f.filePath,f.id?.slice(-60),f.isDirty,f.mode,f.label||f.displayName||f.relativePath])`, { n }))}`)
   const N = await js(`return [...document.querySelectorAll('[role=tab],[data-tab-id]')].filter(e=>e.offsetParent&&e.innerText.trim()).map(e=>e.innerText.trim().slice(0,60))`); log('tabs shown: ' + JSON.stringify(N))
-  for (let i = 0; i < Math.min(N.length, 14); i++) { if (!/a\.txt|ecover|Editor/.test(N[i])) continue; await q.click(`const e=[...document.querySelectorAll('[role=tab],[data-tab-id]')].filter(e=>e.offsetParent&&e.innerText.trim())[${i}];if(!e)return null;const r=e.getBoundingClientRect();return [r.x+r.width/3,r.y+r.height/2]`); await q.sleep(2500); log(`tab ${i} "${N[i]}" shows ${JSON.stringify(await js(`return [...document.querySelectorAll('.monaco-editor .view-lines')].filter(e=>e.offsetParent).map(e=>e.innerText.slice(0,120))`))}`); await q.shot(`${n}-tab-${i}-${Date.now() % 1e5}`) }
+  for (let i = 0; i < Math.min(N.length, 14); i++) { if (!/a\.txt|ecover|Editor/.test(N[i])) continue; await q.click(`const e=[...document.querySelectorAll('[role=tab],[data-tab-id]')].filter(e=>e.offsetParent&&e.innerText.trim())[${i}];if(!e)return null;e.scrollIntoView({block:'nearest',inline:'center'});await zz(400);const r=e.getBoundingClientRect();return [r.x+r.width/3,r.y+r.height/2]`); await q.sleep(2500); log(`tab ${i} "${N[i]}" shows ${JSON.stringify(await js(`return [...document.querySelectorAll('.monaco-editor .view-lines')].filter(e=>e.offsetParent).map(e=>e.innerText.slice(0,120))`))}`); await q.shot(`${n}-tab-${i}-${Date.now() % 1e5}`) }
 }
 const look = async (t, N, P) => { log(`=== ${t}`); await show(t); for (const n of N) { await step(`open ${n}`, () => select(P(n))); await texts(n) } }
+const texts2 = (tag) => log('UNSAVED TEXTS SAVED ' + JSON.stringify([...new Set((saved(tag, ['/trees8/']).match(/^TEXT.*/gm) ?? []))]))
 const files = (N) => log(q.ps(N.map((n) => `'${n}: ' + ((Get-Content ${C}\\${n}\\a.txt) -join ' / ')`).join(';')))
 export async function run({ tag = 'bn', move = false, w = 'w61', n1 = 'ba', n2 = 'bb' } = {}) {
   const N = [n1, n2], here = (n) => `${C}\\${n}`; app(); q.hold('qarun'); log(guest('qarun', 'guest-811.sh', w, 'trees8', N.join(' '), ''))
   use(OLD); await step('v1.4.322 start', () => q.startApp(tag)); await step('settings', q.basics)
   await step('add project', () => js(`const r=await g().addRepoPath(A.p,'git');await zz(2000);await g().updateRepo(r.id,{externalWorktreeVisibility:'show'});await g().updateProject('repo:'+r.id,{localWindowsRuntimePreference:{kind:'wsl',distro:'qarun'}});await zz(500);await g().fetchWorktrees(r.id);await zz(2500);return g().worktreesByRepo[r.id].map(w=>w.path)`, { p: `\\\\wsl.localhost\\qarun\\home\\u\\${w}\\cw` }))
-  for (const n of N) { const id = await step('open ' + n, () => select(here(n))); await step('a.txt', () => js(`await g().openFile({filePath:A.f,relativePath:'a.txt',worktreeId:A.id,language:'plaintext',mode:'edit'});await zz(3000);return 1`, { id, f: here(n) + '\\a.txt' })); log(await q.click(q.rect(`[...document.querySelectorAll('.monaco-editor .view-lines')].find(e=>e.offsetParent)`))); await q.type('DRAFT-one '); await q.sleep(1500) }
+  for (const n of N) { const id = await step('open ' + n, () => select(here(n))); await step('a.txt', () => js(`await g().openFile({filePath:A.f,relativePath:'a.txt',worktreeId:A.id,language:'plaintext',mode:'edit'});await zz(3000);return 1`, { id, f: here(n) + '\\a.txt' })); log(await q.click(q.rect(`[...document.querySelectorAll('.monaco-editor .view-lines')].find(e=>e.offsetParent)`))); await q.type(`DRAFT-one-${n} `); await q.sleep(1500) }
   await show('BEFORE'); await stop(); log('ROWS\n' + rows(tag)); await step('copy of the profile edited: the same worktrees also under C:/, with DRAFT-two', () => duplicate(tag, N)); log('KEYS\n' + keys(tag)); await q.sleep(1000)
   use(NEW); await step('start the build under test', () => q.startApp(tag)); await q.sleep(12000); await look('AFTER START', N, here); files(N)
   if (move) { await step('add host', () => q.addHost('qarun'), 300); await step('move', () => q.moveAll('qarun'), 2500); await q.leaveSettings(); await q.sleep(6000); await look('AFTER MOVE', N, (n) => `/mnt/c/trees8/${n}`) }
-  await stop(); log('KEYS\n' + keys(tag)); await step('start again', () => q.startApp(tag)); await q.sleep(12000); await look('AFTER ANOTHER START', N, move ? (n) => `/mnt/c/trees8/${n}` : here); files(N)
+  await stop(); log('KEYS\n' + keys(tag)); texts2(tag); await step('start again', () => q.startApp(tag)); await q.sleep(12000); await look('AFTER ANOTHER START', N, move ? (n) => `/mnt/c/trees8/${n}` : here); files(N)
   await step('kill', () => q.killApp().then((r) => r.slice(0, 60))); process.exit(0)
 }

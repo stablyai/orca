@@ -17,7 +17,7 @@ export async function dump(t, tag, w, live = true) {
 const names = () => js(`return [...document.querySelectorAll('[role=tab],[data-tab-id]')].filter(e=>e.offsetParent&&e.innerText.trim()).map(e=>e.innerText.trim().slice(0,50))`)
 const openTabs = async (p, tag) => { // clicks every file tab of a workspace and reads it
   await step('open ' + p, () => openIt(p)); const l = await names(); log(`tabs shown: ${JSON.stringify(l)}`)
-  for (let i = 0; i < l.length; i++) if (/txt|ntitled|ecover|Editor/i.test(l[i])) { log(await q.click(`const e=[...document.querySelectorAll('[role=tab],[data-tab-id]')].filter(e=>e.offsetParent&&e.innerText.trim())[${i}];if(!e)return null;const r=e.getBoundingClientRect();return [r.x+r.width/3,r.y+r.height/2]`)); await q.sleep(3000); log(`TAB ${p} "${l[i]}" shows ${JSON.stringify(await text())}`); await q.shot(`${tag}-${p.replace(/\W+/g, '-')}-${i}-${Date.now() % 1e5}`) }
+  for (let i = 0; i < l.length; i++) if (/txt|ntitled|ecover|Editor/i.test(l[i])) { log(await q.click(`const e=[...document.querySelectorAll('[role=tab],[data-tab-id]')].filter(e=>e.offsetParent&&e.innerText.trim())[${i}];if(!e)return null;e.scrollIntoView({block:'nearest',inline:'center'});await zz(400);const r=e.getBoundingClientRect();return [r.x+r.width/3,r.y+r.height/2]`)); await q.sleep(3000); log(`TAB ${p} "${l[i]}" shows ${JSON.stringify(await text())}`); await q.shot(`${tag}-${p.replace(/\W+/g, '-')}-${i}-${Date.now() % 1e5}`) }
 }
 async function begin(tag, w, connect = true) {
   log(`##### ${tag}`); q.hold('qarun'); log(guest('qarun', 'guest-811.sh', w, 't' + w, 'wt', '')); q.wsl('-d', 'qarun', '-u', 'u', '--', 'git', '-C', `/home/u/${w}/cw`, 'worktree', 'add', '-q', '-b', 'ord', `/home/u/${w}/ord`)
