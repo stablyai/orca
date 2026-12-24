@@ -10,7 +10,7 @@ import {
   CommandList
 } from '@/components/ui/command'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
-import { BotConnectorRowFrame } from '@/components/bots/BotConnectorRow'
+import { BotConnectorRowFrame } from '@/components/bots/connectors/BotConnectorRow'
 import { searchRepos } from '@/lib/workspace/catalog/repo-search'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { translate } from '@/i18n/i18n'

@@ -3,6 +3,7 @@ import { isAgentStatusHeldOpenByChildWork } from '../../../../shared/agent-statu
 import { AGENT_STATUS_STALE_AFTER_MS } from '../../../../shared/agent-status/contracts/agent-status-freshness'
 import { isPiCompatibleAgentType } from '../../../../shared/agent-launch/catalog/pi-agent-kind'
 import type { ProgramStatusFacet } from '../../../../shared/program-status/facet'
+import { isOpenCodeAgent } from '../../../../shared/program-status/opencode-program-status'
 import type { EnrichedAgentHookEventPayload } from '../server-types'
 
 // Long tool calls can be hook-silent; allow sustained disagreement before yielding to OSC 7501.
@@ -51,10 +52,6 @@ export function markAntigravityDoneRetried<T extends TerminalStatusEventIdentity
   return event
 }
 
-function isOpenCodeAgent(agentType: string | undefined): boolean {
-  return agentType === 'opencode' || agentType === 'opencode2'
-}
-
 /** OpenCode's OSC 7501 covers every session sharing its folder's tabs; its hook covers only the pane's own. */
 export function isOpenCodeHookRow(
   row: Pick<EnrichedAgentHookEventPayload, 'observation' | 'payload'>
@@ -74,7 +71,6 @@ export function programStatusLeaseRenewsHookRow(
     renewsProgramStatusLease === true &&
     previous.observation?.origin === 'hook' &&
     previous.restoredUnconfirmed !== true &&
-    // OpenCode's report can describe another session sharing the folder.
     !isOpenCodeAgent(previous.payload.agentType) &&
     payload.agentType === previous.payload.agentType &&
     payload.state === previous.payload.state &&
