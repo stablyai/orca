@@ -1,10 +1,5 @@
 import type { LinearTeam } from '../../../../../shared/linear/workspace-types'
-import type {
-  LinearFetchOptions,
-  LinearSlice,
-  LinearSliceGet,
-  LinearSliceSet
-} from './linear-slice-contract'
+import type { LinearFetchOptions, LinearSlice } from './linear-slice-contract'
 import { isIntegrationCredentialDecryptionError } from '../../../../../shared/secure-storage/integration-credential-errors'
 import { linearListTeams } from '@/runtime/linear/runtime-linear-project-client'
 import {
@@ -27,10 +22,11 @@ import {
   getLinearReadScope,
   scopedLinearCacheKey
 } from './linear-slice-scope'
+import type { AppStoreGet, AppStoreSet } from '../../types'
 
 export function createLinearTeamActions(
-  set: LinearSliceSet,
-  get: LinearSliceGet
+  set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<LinearSlice, 'getCachedLinearTeams' | 'listLinearTeams'> {
   return {
     getCachedLinearTeams: (workspaceId, options) => {

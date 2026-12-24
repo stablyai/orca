@@ -2,12 +2,7 @@ import type {
   LinearCustomViewModel,
   LinearCustomViewSummary
 } from '../../../../../shared/linear/project-types'
-import type {
-  LinearFetchOptions,
-  LinearSlice,
-  LinearSliceGet,
-  LinearSliceSet
-} from './linear-slice-contract'
+import type { LinearFetchOptions, LinearSlice } from './linear-slice-contract'
 import { isIntegrationCredentialDecryptionError } from '../../../../../shared/secure-storage/integration-credential-errors'
 import { linearGetCustomView } from '@/runtime/linear/runtime-linear-project-client'
 import {
@@ -28,10 +23,11 @@ import {
   getLinearReadScope,
   scopedLinearCacheKey
 } from './linear-slice-scope'
+import type { AppStoreGet, AppStoreSet } from '../../types'
 
 export function createLinearCustomViewDetailActions(
-  set: LinearSliceSet,
-  get: LinearSliceGet
+  set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<LinearSlice, 'fetchLinearCustomView'> {
   return {
     fetchLinearCustomView: async (

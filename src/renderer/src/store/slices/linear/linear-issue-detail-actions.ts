@@ -1,5 +1,5 @@
 import type { LinearIssue } from '../../../../../shared/linear/issue-types'
-import type { LinearSlice, LinearSliceGet, LinearSliceSet } from './linear-slice-contract'
+import type { LinearSlice } from './linear-slice-contract'
 import {
   credentialDecryptionMessage,
   isIntegrationCredentialDecryptionError
@@ -15,10 +15,11 @@ import { evictStaleEntries } from './linear-cache'
 import { openStoreLinearIssueRead } from './linear-issue-read-actions'
 import './linear-issue-read'
 import { mapLinearIssueRead, invalidateLinearIssueReads } from './linear-issue-read-lifecycle'
+import type { AppStoreGet, AppStoreSet } from '../../types'
 
 export function createLinearIssueDetailActions(
-  set: LinearSliceSet,
-  get: LinearSliceGet
+  set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<LinearSlice, 'fetchLinearIssue' | 'refreshLinearIssue'> {
   return {
     fetchLinearIssue: (id, workspaceId, options) => {

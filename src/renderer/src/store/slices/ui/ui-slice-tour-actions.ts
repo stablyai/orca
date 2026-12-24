@@ -1,4 +1,3 @@
-import type { UISlice, UISliceGet, UISliceSet } from './ui-slice-contract'
 import {
   hasContextualTourActionStep,
   isContextualTourStepDone
@@ -15,11 +14,12 @@ import {
   getPreviousVisibleContextualTourStepIndex
 } from '../../../components/contextual-tours/contextual-tour-gate'
 import { hasFeatureInteraction } from '../../../../../shared/feature-education/interactions/feature-interactions'
+import type { AppState, AppStoreGet, AppStoreSet } from '../../types'
 
 // An unfinished action tour waits for the user to act, so it sits outside the one-tour-per-session
 // limit: it neither blocks other tours nor is blocked by them until it is seen (final tip shown or closed).
 export function isPausedActionTour(
-  state: Pick<UISlice, 'contextualToursSeenIds'>,
+  state: Pick<AppState, 'contextualToursSeenIds'>,
   tourId: ContextualTourId | null
 ): tourId is ContextualTourId {
   return (
@@ -34,7 +34,7 @@ function isInformationalTour(tourId: ContextualTourId): boolean {
 }
 
 export function isContextualTourSessionConsumed(
-  state: Pick<UISlice, 'contextualToursSeenIds' | 'contextualToursStartedThisSession'>,
+  state: Pick<AppState, 'contextualToursSeenIds' | 'contextualToursStartedThisSession'>,
   tourId: ContextualTourId
 ): boolean {
   return (
@@ -48,7 +48,7 @@ export function isContextualTourSessionConsumed(
 // A step added ahead of actions the user already did must not reopen the tour for them; only a
 // run already started this session (or a forced replay) continues past those actions.
 export function isContextualTourStartBlockedByProgress(
-  state: Pick<UISlice, 'featureInteractions' | 'contextualToursStartedThisSession'>,
+  state: Pick<AppState, 'featureInteractions' | 'contextualToursStartedThisSession'>,
   tourId: ContextualTourId
 ): boolean {
   return (
@@ -59,7 +59,7 @@ export function isContextualTourStartBlockedByProgress(
   )
 }
 
-export function createUiTourActions(set: UISliceSet, get: UISliceGet): Partial<UISlice> {
+export function createUiTourActions(set: AppStoreSet, get: AppStoreGet): Partial<AppState> {
   return {
     contextualToursSeenIds: [],
     contextualToursAutoEligible: null,
