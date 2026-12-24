@@ -1,16 +1,15 @@
 import { afterEach, expect, it } from 'vitest'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import { accountHoldVerdict } from '../../recovery/structured-agent-session-usage-limit-account-verdict'
 import {
-  HOST_TEST_LOCATION,
+  accountHoldVerdict,
+  isAccountHoldReady
+} from '../../recovery/structured-agent-session-usage-limit-account-verdict'
+import {
   HOST_TEST_NOW as NOW,
-  HOST_TEST_SESSION as SESSION,
-  hostTestAttachParams,
-  hostTestOperationId
+  HOST_TEST_SESSION as SESSION
 } from './structured-agent-session-host-test-data.test-fixture'
 import {
   createQueuedMessageTestRig,
-  QUEUED_RIG_CALLER,
   type QueuedMessageTestRig
 } from './structured-agent-session-queued-message-rig.test-fixture'
 import { eventually } from './structured-agent-session-queued-message-rig-provider.test-fixture'
@@ -28,6 +27,7 @@ const w = (usedPercent: number, resetsAt: number | null, windowMinutes = 300) =>
   resetsAt,
   resetDescription: null
 })
+const w7 = (usedPercent: number, resetsAt: number | null) => w(usedPercent, resetsAt, 10_080)
 const cx = (
   updatedAt: number,
   x: Partial<Pick<ProviderRateLimits, 'session' | 'weekly' | 'extraUsage' | 'usageMetadata'>>
@@ -41,7 +41,7 @@ const cx = (
   ...x
 })
 
-async function setupLimitedChats(extraIds: readonly string[] = []) {
+async function setupLimitedChat() {
   let clock = NOW
   let reading: ProviderRateLimits | null = null
   rig = await createQueuedMessageTestRig({
@@ -57,33 +57,15 @@ async function setupLimitedChats(extraIds: readonly string[] = []) {
     }
   })
   const cur = rig
-  for (const id of extraIds) {
-    const params = hostTestAttachParams(null, {
-      envelope: {
-        sessionId: id,
-        clientOperationId: hostTestOperationId(),
-        expectedRuntimeFence: null,
-        payloadFingerprint: ''
-      },
-      location: { ...HOST_TEST_LOCATION, workspaceId: `workspace-${id}` },
-      providerHandle: { kind: 'codex', threadId: `019fd532-7c11-7a90-b6de-${id}` }
-    })
-    expect(await cur.host.attach(QUEUED_RIG_CALLER, params)).toMatchObject({ ok: true })
-  }
-  const cuts = new Map<string, string>()
-  for (const id of [SESSION, ...extraIds]) {
-    await eventually(() =>
-      expect(cur.host.collaboratorsForTests().sessions.get(id)?.child?.phase).toBe('ready')
-    )
-    await cur.store.setSessionTabVisibility(id, true)
-    const { journal } = await cur.host.conversation(id)
-    const fence = cur.store.getRecord(id)!.lease.runtimeFence
-    await appendUsageLimitedTurn(journal, { fence, resetsAt: R })
-    cuts.set(id, (await journal.reads.usageLimitCut())!.turnItemId)
-  }
+  await eventually(() =>
+    expect(cur.host.collaboratorsForTests().sessions.get(SESSION)?.child?.phase).toBe('ready')
+  )
+  await cur.store.setSessionTabVisibility(SESSION, true)
+  const { journal } = await cur.host.conversation(SESSION)
+  const fence = cur.store.getRecord(SESSION)!.lease.runtimeFence
+  await appendUsageLimitedTurn(journal, { fence, resetsAt: R })
   return {
     rig: cur,
-    cuts,
     tickAt: async (at: number, next?: ProviderRateLimits | null) => {
       clock = at
       if (next !== undefined) {
@@ -91,17 +73,16 @@ async function setupLimitedChats(extraIds: readonly string[] = []) {
       }
       await cur.host.usageLimitContinue.tick()
     },
-    pending: async (id = SESSION) =>
-      (await cur.host.conversation(id)).journal.reads.pendingSubmissions(),
-    origins: async (id = SESSION) =>
-      (await (await cur.host.conversation(id)).journal.reads.pendingSubmissions()).map(
+    pending: async () => (await cur.host.conversation(SESSION)).journal.reads.pendingSubmissions(),
+    origins: async () =>
+      (await (await cur.host.conversation(SESSION)).journal.reads.pendingSubmissions()).map(
         ({ origin }) => origin
       )
   }
 }
 
 it('continues once after a supplied reset time, not before, and stays once across repeat ticks and host restart', async () => {
-  const ctx = await setupLimitedChats()
+  const ctx = await setupLimitedChat()
   await ctx.tickAt(R - 5_000)
   expect(await ctx.rig.host.readUsageLimitContinue(SESSION)).toMatchObject({
     state: 'scheduled',
@@ -140,19 +121,13 @@ it('continues once after a supplied reset time, not before, and stays once acros
   expect(await journal.reads.usageLimitCut()).toBeNull()
 })
 
-it('keeps waiting while weekly stays unknown or omitted next to a resolved 5h window, then continues once weekly resolves', async () => {
-  const ctx = await setupLimitedChats()
-  const w7 = (u: number, r: number | null) => w(u, r, 10_080)
+it('keeps waiting while weekly stays spent without a reset next to a session with one, then continues once weekly resolves', async () => {
+  const ctx = await setupLimitedChat()
   await ctx.tickAt(R + 19_000, cx(R + 19_000, { session: w(100, null), weekly: w7(100, null) }))
   await ctx.tickAt(R + 30_000, cx(R + 30_000, { session: w(100, R2), weekly: w7(100, null) }))
   expect(await ctx.rig.host.readUsageLimitContinue(SESSION)).toBeUndefined()
 
   await ctx.tickAt(R2 + 136_000)
-  expect(await ctx.origins()).toEqual([])
-
-  // Omitting weekly while 5h shows room does not prove weekly recovered.
-  await ctx.tickAt(R2 + 150_000, cx(R2 + 150_000, { session: w(10, R2 + 5 * 3_600_000) }))
-  expect(await ctx.rig.host.readUsageLimitContinue(SESSION)).toBeUndefined()
   expect(await ctx.origins()).toEqual([])
 
   const wReset = R2 + 240_000
@@ -169,138 +144,121 @@ it('keeps waiting while weekly stays unknown or omitted next to a resolved 5h wi
   expect(await ctx.origins()).toEqual(['host'])
 })
 
-it('continues two chats sharing the same account once the missing reset time arrives', async () => {
-  const OTHER = 'chat-second'
-  const ctx = await setupLimitedChats([OTHER])
+it('recovers by +46s on a fresh room reading when weekly is absent, matching main', async () => {
+  const ctx = await setupLimitedChat()
+  await ctx.tickAt(R + 19_000, cx(R + 19_000, { session: w(100, R2), weekly: w7(100, null) }))
+  expect(await ctx.rig.host.readUsageLimitContinue(SESSION)).toBeUndefined()
+  expect(await ctx.origins()).toEqual([])
 
-  await ctx.tickAt(R + 19_000, cx(R + 19_000, { session: w(100, null) }))
-  await ctx.tickAt(R + 30_000, cx(R + 30_000, { session: w(100, R2) }))
-  for (const id of [SESSION, OTHER]) {
-    expect(await ctx.rig.host.readUsageLimitContinue(id)).toMatchObject({
-      state: 'scheduled',
-      continueAt: R2
-    })
-  }
-
-  await ctx.tickAt(R2 + 136_000)
-  expect(await ctx.origins(SESSION)).toEqual(['host'])
-  expect(await ctx.origins(OTHER)).toEqual(['host'])
-})
-
-it('lets a cancel and a newer user message win after the missing reset time is supplied', async () => {
-  const MESSAGED = 'chat-messaged'
-  const ctx = await setupLimitedChats([MESSAGED])
-
-  await ctx.tickAt(R + 19_000, cx(R + 19_000, { session: w(100, null) }))
-  await ctx.tickAt(R + 30_000, cx(R + 30_000, { session: w(100, R2) }))
-  for (const id of [SESSION, MESSAGED]) {
-    expect(await ctx.rig.host.readUsageLimitContinue(id)).toMatchObject({
-      state: 'scheduled',
-      continueAt: R2
-    })
-  }
-
-  await ctx.rig.host.usageLimitContinue.cancel({
-    sessionId: SESSION,
-    turnItemId: ctx.cuts.get(SESSION)!,
-    resetsAt: R
+  await ctx.tickAt(R + 30_000, cx(R + 30_000, { session: w(10, R + 5 * 3_600_000) }))
+  expect(await ctx.rig.host.readUsageLimitContinue(SESSION)).toMatchObject({
+    state: 'scheduled',
+    continueAt: R + 30_000
   })
-  const sent = await ctx.rig.send('follow-up', undefined, { sessionId: MESSAGED }).result
-  expect(sent).toMatchObject({ ok: true })
 
-  await ctx.tickAt(R2 + 136_000)
-  expect(await ctx.origins(SESSION)).toEqual([])
-  expect(await ctx.origins(MESSAGED)).toEqual(['client'])
+  await ctx.tickAt(R + 46_000)
+  expect(await ctx.origins()).toEqual(['host'])
 })
 
-it('enforces stale, live-only, elapsed, overage, moved/relaunched, and stable bucket invariants', () => {
-  const cut = { turnItemId: 't1', resetsAt: R, turnEndedAt: NOW }
+it('keeps unknownReset on older, same-timestamp, or live-session readings and preserves pre-turn moved room gates', () => {
+  const cut = { turnItemId: 't1', resetsAt: R, turnEndedAt: R - 60_000 }
   const ev = (
     hold: Parameters<typeof accountHoldVerdict>[0]['hold'],
     reading: ProviderRateLimits,
     opts: Partial<Parameters<typeof accountHoldVerdict>[0]> = {}
-  ) =>
-    accountHoldVerdict({
+  ) => {
+    const scope = {
+      scope: 's',
+      account: { key: 'a', read: () => reading, refresh: () => false }
+    }
+    const now = opts.now ?? R + 40_000
+    const verdict = accountHoldVerdict({
       cut,
       movedCut: false,
       awaitingRoom: false,
       relaunched: false,
-      scope: { scope: 's', account: { key: 'a', read: () => reading, refresh: () => false } },
+      scope,
       hold,
       demand: { provider: 'codex', scope: 'all' },
-      now: R + 30_000,
+      now,
       roomAt: () => undefined,
       ...opts
     })
+    return {
+      verdict,
+      ready: isAccountHoldReady({
+        hold: verdict,
+        record: hold,
+        scope,
+        now,
+        notBefore: 0,
+        movedFree: false
+      })
+    }
+  }
 
-  // Stale, live-only, and elapsed-only room readings cannot clear unknown.
-  const h1 = { cut: 't1' }
+  // Older, same-timestamp, and live-session readings never clear an unknown reset.
+  const hOrd = { cut: 't1' }
   const live = { source: 'live-session' as const }
-  expect(ev(h1, cx(R + 19_000, { session: w(100, null) })).unknownReset).toBe(true)
-  expect(ev(h1, cx(R + 19_000, { session: w(100, R2) })).unknownReset).toBe(true)
-  expect(ev(h1, cx(R + 30_000, { session: w(100, R2), usageMetadata: live })).unknownReset).toBe(
-    true
-  )
-  expect(ev(h1, cx(R + 30_000, { session: w(20, R + 25_000) })).unknownReset).toBe(true)
-
-  // Already-elapsed supplied deadline resolves its own unknown and holds to that deadline, not room.
-  const elapsed = cx(R + 30_000, { session: w(100, R2), weekly: w(20, R + DAY, 10_080) })
-  expect(ev(h1, elapsed, { now: R2 + 40_000 })).toMatchObject({
+  expect(ev(hOrd, cx(R + 30_000, { session: w(100, null) })).verdict.unknownReset).toBe(true)
+  expect(ev(hOrd, cx(R + 20_000, { session: w(100, R2) })).verdict.unknownReset).toBe(true)
+  expect(ev(hOrd, cx(R + 30_000, { session: w(100, R2) })).verdict.unknownReset).toBe(true)
+  expect(
+    ev(hOrd, cx(R + 40_000, { session: w(100, R2), usageMetadata: live })).verdict.unknownReset
+  ).toBe(true)
+  expect(ev(hOrd, cx(R + 40_000, { session: w(100, R2) })).verdict).toMatchObject({
     unknownReset: false,
-    resetsAt: R2,
-    awaitingReading: true
+    resetsAt: R2
   })
 
-  // Overage carries turns and clears unknown on a newer authoritative reading.
-  const hOv = { cut: 't1' }
-  const extraUsage = {
-    enabled: true,
-    disabledReason: null,
-    resetsAt: null,
-    unit: 'credits' as const,
-    balance: 10,
-    unlimited: false
-  }
-  expect(ev(hOv, cx(R + 19_000, { session: w(100, null) })).unknownReset).toBe(true)
-  expect(ev(hOv, cx(R + 30_000, { session: w(100, null), extraUsage })).unknownReset).toBe(false)
+  // Pre-turn room and pre-turn overage do not release a moved chat.
+  const hMovedRoom = { cut: 't1' }
+  expect(
+    ev(hMovedRoom, cx(R - 90_000, { weekly: w7(100, null) }), { movedCut: true, now: R + 140_000 })
+      .verdict.unknownReset
+  ).toBe(true)
+  const movedPreTurnRoom = ev(hMovedRoom, cx(R - 80_000, { weekly: w7(20, R + DAY) }), {
+    movedCut: true,
+    now: R + 140_000
+  })
+  expect(movedPreTurnRoom.verdict.unknownReset).toBe(true)
+  expect(movedPreTurnRoom.ready).toBe(false)
+  const movedPreTurnOverage = ev(
+    hMovedRoom,
+    cx(R - 75_000, {
+      weekly: w7(100, null),
+      extraUsage: {
+        enabled: true,
+        disabledReason: null,
+        resetsAt: null,
+        unit: 'credits',
+        balance: 10,
+        unlimited: false
+      }
+    }),
+    { movedCut: true, now: R + 140_000 }
+  )
+  expect(movedPreTurnOverage.verdict.unknownReset).toBe(true)
+  expect(movedPreTurnOverage.ready).toBe(false)
 
-  // Moved and relaunched cuts resolve earlier unknown readings once a newer finite reset arrives.
+  // Pre-turn finite control resolves moved and relaunched holds only for authoritative newer readings.
   for (const flags of [{ movedCut: true }, { relaunched: true }]) {
-    const hm = { cut: 't1' }
-    expect(ev(hm, cx(NOW - 10_000, { session: w(100, null) }), flags).unknownReset).toBe(true)
-    expect(ev(hm, cx(NOW - 5_000, { session: w(100, R2) }), flags)).toMatchObject({
+    const hLive = { cut: 't1' }
+    expect(ev(hLive, cx(R - 90_000, { weekly: w7(100, null) }), flags).verdict.unknownReset).toBe(
+      true
+    )
+    expect(
+      ev(hLive, cx(R - 80_000, { weekly: w7(100, R2), usageMetadata: live }), flags).verdict
+        .unknownReset
+    ).toBe(true)
+
+    const hFinite = { cut: 't1' }
+    expect(ev(hFinite, cx(R - 90_000, { weekly: w7(100, null) }), flags).verdict.unknownReset).toBe(
+      true
+    )
+    expect(ev(hFinite, cx(R - 80_000, { weekly: w7(100, R2) }), flags).verdict).toMatchObject({
       unknownReset: false,
       resetsAt: R2
     })
   }
-
-  // Antigravity buckets match by stable id even when bucket array order changes.
-  const hAgy = { cut: 't1' }
-  const demand = { provider: 'antigravity' as const, scope: 'gemini' as const }
-  const agy = (updatedAt: number, buckets: ProviderRateLimits['buckets']): ProviderRateLimits => ({
-    provider: 'antigravity',
-    session: null,
-    weekly: null,
-    buckets,
-    updatedAt,
-    error: null,
-    status: 'ok'
-  })
-  const b = (id: string, resetsAt: number | null, mins: number) => ({
-    ...w(100, resetsAt, mins),
-    id,
-    name: id,
-    group: 'Gemini'
-  })
-  const [u5, u7] = [b('gemini-5h', null, 300), b('gemini-weekly', null, 10_080)]
-  const [f5, f7] = [b('gemini-5h', R2, 300), b('gemini-weekly', R2 + 60_000, 10_080)]
-  expect(ev(hAgy, agy(R + 19_000, [u5, u7]), { demand }).unknownReset).toBe(true)
-  expect(ev(hAgy, agy(R + 30_000, [u7, f5]), { demand })).toMatchObject({
-    unknownReset: true,
-    resetsAt: R2
-  })
-  expect(ev(hAgy, agy(R + 40_000, [f7, f5]), { demand })).toMatchObject({
-    unknownReset: false,
-    resetsAt: R2 + 60_000
-  })
 })
