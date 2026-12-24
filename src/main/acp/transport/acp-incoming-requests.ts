@@ -94,7 +94,7 @@ export class AcpIncomingRequests {
         }
         // The agent may reuse the id as soon as it reads the response.
         retire()
-        await this.send({ jsonrpc: '2.0', id, result: result ?? null })
+        await this.sendResult(id, result)
       })
       .catch(async (error) => {
         if (request.closed) {
@@ -118,6 +118,14 @@ export class AcpIncomingRequests {
 
   refuse(id: string | number | null, error: AcpRpcError): void {
     void this.sendError(id, error)
+  }
+
+  private async sendResult(id: string | number | null, result: unknown): Promise<void> {
+    try {
+      await this.send({ jsonrpc: '2.0', id, result: result ?? null })
+    } catch (failure) {
+      this.onFailure(failure instanceof Error ? failure : new Error(String(failure)))
+    }
   }
 
   private async sendError(id: string | number | null, error: AcpRpcError): Promise<void> {
