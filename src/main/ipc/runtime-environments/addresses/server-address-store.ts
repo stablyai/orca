@@ -23,7 +23,7 @@ const SavedServerAddressesSchema = lazyZodSchema(() =>
       /** The server these belong to; one paired again as another server starts over. */
       hostPublicKeyB64: z.string().min(1),
       /** The paired address when this was written; the server may have been paired again since. */
-      pairedEndpoint: z.string().min(1),
+      pairedEndpoint: z.string().refine((endpoint) => URL.canParse(endpoint)),
       /** Best first. The paired address stays in the server record, so its entry has no endpoint. */
       addresses: z
         .array(z.object({ id: z.string().min(1), endpoint: z.string().min(1).optional() }))

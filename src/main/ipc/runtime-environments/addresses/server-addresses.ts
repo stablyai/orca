@@ -305,8 +305,9 @@ function moveServer(
   const moved = setRoute(server, addressId)
   redialServer(environmentId, { answer, moved, working, lost })
   if (moved) {
-    // On a working address the others can finish, and some miss events while they reopen.
-    reopenStreams(environmentId, working ? 'terminals' : 'all')
+    // On a working address the others can finish, and some miss events while they reopen. A pin or
+    // removal comes without an answer, and rules the old address out.
+    reopenStreams(environmentId, working && answer ? 'terminals' : 'all')
   }
   publish(environmentId, server)
   return true

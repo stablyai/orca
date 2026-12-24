@@ -67,13 +67,16 @@ function addressesAfterPairing(
       : { id: address.id, endpoint: address.endpoint }
   )
   const pinnedId = saved.pinnedId === PAIRED_ADDRESS_ID ? previousId : saved.pinnedId
+  const unpinned = known.filter(({ id }) => id !== pinnedId)
   const host = serverAddressHost(endpoint)
   const kind = addressKind(endpoint)
   const replaced =
     known.find((address) => serverAddressHost(address.endpoint) === host) ??
     known.find(({ id }) => id === previousId && addressKind(previousEndpoint) === kind) ??
     known.find((address) => addressKind(address.endpoint) === kind) ??
-    known.find(({ id }) => id === previousId && known.length >= MAX_SERVER_ADDRESSES)
+    (known.length < MAX_SERVER_ADDRESSES
+      ? undefined
+      : (unpinned.find(({ id }) => id === previousId) ?? unpinned.at(-1)))
   const paired: SavedServerAddresses['addresses'][number] = { id: PAIRED_ADDRESS_ID }
   if (replaced) {
     return {

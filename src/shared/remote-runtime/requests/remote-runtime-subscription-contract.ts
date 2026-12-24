@@ -9,8 +9,6 @@ import type {
 
 export type RemoteRuntimeTransportSubscription = {
   requestId: string
-  /** An old server needs a socket for this stream, which others get over the control connection. */
-  ownSocket?: true
   close: () => void
   sendBinary: (bytes: Uint8Array<ArrayBufferLike>) => boolean
   sendRequest?: (

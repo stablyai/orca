@@ -1,6 +1,10 @@
 import { expect, it, vi } from 'vitest'
 import { subscribeRuntimeEnvironmentForDocument } from './runtime-environment-document-subscription'
-import { closeSubscriptions } from './runtime-environment-subscription-close'
+import type { subscribeRuntimeEnvironment } from '../requests/runtime-environment-transport-routing'
+import {
+  closeStreamsLeftBehind,
+  closeSubscriptions
+} from './runtime-environment-subscription-close'
 import type { PendingRuntimeSubscription } from './runtime-environment-subscription-setup'
 
 vi.mock('../../../../shared/remote-runtime/host-store/runtime-environment-store', () => ({
@@ -15,11 +19,18 @@ vi.mock('../connectivity/runtime-environment-manual-disconnect', () => ({
   isRuntimeEnvironmentManuallyDisconnected: () => false
 }))
 vi.mock('../requests/runtime-environment-transport-routing', () => ({
-  subscribeRuntimeEnvironment: async () => ({
-    requestId: 'stream',
-    close() {},
-    sendBinary: () => true
-  })
+  subscribeRuntimeEnvironment: async (
+    ...[, , method, , , callbacks]: Parameters<typeof subscribeRuntimeEnvironment>
+  ) => {
+    // An old server, which needs a socket for each of these.
+    if (method !== 'terminal.multiplex') {
+      callbacks.onOwnSocket?.()
+    }
+    if (method === 'notifications.subscribe') {
+      await new Promise(() => {})
+    }
+    return { requestId: 'stream', close() {}, sendBinary: () => true }
+  }
 }))
 
 it('rejects a relayed terminal from revision 7 before opening its parent at revision 8', async () => {
@@ -78,3 +89,33 @@ it('tells the window to reopen a terminal whose stream was still opening', async
   ])
   expect(remoteRuntimeSubscriptions.size).toBe(0)
 })
+
+it.each([
+  ['open', 'files.watch', 0],
+  ['still opening', 'notifications.subscribe', 1]
+])(
+  'reopens a stream on an old server that is %s when its address dies',
+  async (_state, method, where) => {
+    const kept = [new Map(), new Map()]
+    const send = vi.fn()
+    void subscribeRuntimeEnvironmentForDocument(
+      {
+        getUserDataPath: () => '/data',
+        remoteRuntimeSubscriptions: kept[0],
+        pendingSubscriptions: kept[1],
+        recordLayoutFrame() {}
+      },
+      {
+        hostId: 1,
+        isCurrent: () => true,
+        isGone: () => false,
+        send,
+        watchRetirement: () => ({ signal: new AbortController().signal, dispose() {} })
+      },
+      { selector: 'server', subscriptionId: 'feed', method }
+    )
+    await vi.waitFor(() => expect(kept[where].get('feed')?.ownSocket).toBe(true))
+    closeStreamsLeftBehind(kept, 'server', 'all')
+    expect(send.mock.lastCall?.[1]).toEqual({ subscriptionId: 'feed', type: 'close' })
+  }
+)

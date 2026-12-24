@@ -5,7 +5,8 @@ import {
   resolveSubscriptionEnvironment,
   type RuntimeEnvironmentSubscribeArgs,
   type RuntimeEnvironmentSubscriptionHandlerDependencies,
-  assertSubscriptionPairingCurrent
+  assertSubscriptionPairingCurrent,
+  type PendingRuntimeSubscription
 } from './runtime-environment-subscription-setup'
 import type { RemoteRuntimeTransportSubscription } from '../../../../shared/remote-runtime/requests/remote-runtime-subscription-contract'
 import type { DocumentDeliveryEndpoint } from '../../../../shared/backend/document-delivery-endpoint'
@@ -48,7 +49,7 @@ export async function subscribeRuntimeEnvironmentForDocument(
       // The renderer is gone; there is no one left to tell.
     }
   }
-  const pending = {
+  const pending: PendingRuntimeSubscription = {
     ownerWebContentsId: document.hostId,
     environmentId: args.selector,
     method: args.method,
@@ -138,6 +139,9 @@ export async function subscribeRuntimeEnvironmentForDocument(
         args.params,
         args.timeoutMs,
         {
+          onOwnSocket: () => {
+            pending.ownSocket = true
+          },
           onEvent: (payload) => {
             if (
               rendererGone ||
@@ -251,7 +255,7 @@ export async function subscribeRuntimeEnvironmentForDocument(
         requestId: subscription.requestId,
         environmentId: environment.id,
         method: args.method,
-        ownSocket: subscription.ownSocket,
+        ownSocket: pending.ownSocket,
         ownerWebContentsId,
         disposeRendererLifetime,
         notifyClosed,

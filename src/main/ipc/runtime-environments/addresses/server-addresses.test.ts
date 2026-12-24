@@ -168,16 +168,19 @@ it('dials the chosen address only for the server whose key it was saved with', a
 
 it('falls back to the paired address when saved addresses are damaged or from another pairing', async () => {
   const damaged = await pair('damaged', key('a'))
+  const broken = await pair('broken', key('e'))
   const repaired = await pair('repaired', key('b'))
   const intact = await pair('intact', key('c'))
   saveAddresses({
     [damaged.id]: { ...pinnedToLan(damaged.connection.hostPublicKeyB64), pinnedId: 'gone' },
+    [broken.id]: { ...pinnedToLan(broken.connection.hostPublicKeyB64), pairedEndpoint: 'broken' },
     [repaired.id]: pinnedToLan(key('d')),
     [intact.id]: pinnedToLan(intact.connection.hostPublicKeyB64)
   })
   await start()
 
   expect(resolveDialEndpoint(damaged.connection)).toBe(PAIRED)
+  expect(resolveDialEndpoint(broken.connection)).toBe(PAIRED)
   expect(resolveDialEndpoint(repaired.connection)).toBe(PAIRED)
   expect(resolveDialEndpoint(intact.connection)).toBe(LAN)
 })
@@ -267,7 +270,7 @@ it('moves everything off an address that is removed while in use', async () => {
 
   expect(resolveDialEndpoint(connection)).toBe(PAIRED)
   expect(control.reconnectNow).toHaveBeenCalledOnce()
-  expect(reopened.mock.calls).toEqual([[id, 'terminals']])
+  expect(reopened.mock.calls).toEqual([[id, 'all']])
 })
 
 it('redials a dropped connection as soon as an address answers', async () => {

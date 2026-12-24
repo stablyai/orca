@@ -48,6 +48,8 @@ type SubscriptionCallbacks = {
       | { type: 'close' }
   ) => void
   onClose: () => void
+  /** Before dialing: an old server needs a socket for a stream the control connection carries. */
+  onOwnSocket?: () => void
 }
 
 export function shouldRouteCallBySupport(method: string, environmentId: string): boolean {
@@ -181,9 +183,10 @@ export async function subscribeSupportRoutedRuntimeEnvironment(args: {
         args.background ? { idlePassive: true } : undefined
       )
     },
-    unsupported: async (route) => {
+    unsupported: (route) => {
       supportOutcome = route.outcome
-      const subscription = await subscribeRemoteRuntimeTransport(
+      args.callbacks.onOwnSocket?.()
+      return subscribeRemoteRuntimeTransport(
         route.connection,
         args.method,
         args.params,
@@ -195,7 +198,6 @@ export async function subscribeSupportRoutedRuntimeEnvironment(args: {
           ...(args.background ? { idlePassive: true } : {})
         }
       )
-      return { ...subscription, ownSocket: true }
     }
   })
   return routed.subscription
