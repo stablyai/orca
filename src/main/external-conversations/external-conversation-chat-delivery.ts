@@ -18,6 +18,7 @@ import {
 import {
   chatPaneKey,
   watchChatNews,
+  type ChatNews,
   type ConversationChatHost,
   type ConversationSwitchRecord
 } from './external-conversation-chat'
@@ -89,7 +90,8 @@ export class ChatDeliveries {
       chat: LinkableChat,
       text: string,
       asker?: ConnectorAsker
-    ) => void
+    ) => void,
+    private readonly onReplyAdmitted?: (sessionId: string) => (() => void) | undefined
   ) {}
 
   /** A watch gap leaves no proof these deliveries still belong to the current turn. */
@@ -102,7 +104,13 @@ export class ChatDeliveries {
   }
 
   /** Unwatched, a delivered turn keeps its thread until it ends; an end or close no watch hears still ends it. */
-  followUnwatched(chats: ConversationChatHost | undefined): void {
+  followUnwatched(
+    chats: ConversationChatHost | undefined,
+    onTurnEnded?: (
+      news: Extract<ChatNews, { kind: 'turn-ended' }>,
+      origin: ConnectorTurnOrigin
+    ) => void
+  ): void {
     this.stopFollowing()
     if (!chats) {
       this.clear()
@@ -112,10 +120,13 @@ export class ChatDeliveries {
       chats,
       (news) => {
         if (news.kind !== 'prompt') {
-          this.origin(news.sessionId, null)
+          const origin = this.origin(news.sessionId, null)
+          if (news.kind === 'turn-ended') {
+            onTurnEnded?.(news, origin)
+          }
         }
       },
-      'external-conversations-unwatched',
+      undefined,
       // Unwatched, a held end isn't taken: the watch that comes back hears that turn's end.
       false
     )
@@ -234,7 +245,11 @@ export class ChatDeliveries {
       if (current()) {
         sent = this.admit(chat.sessionId, delivery.deliveryId)
       }
+      const undoReply = !delivery.answerAsyncQuestionId
+        ? this.onReplyAdmitted?.(chat.sessionId)
+        : undefined
       return () => {
+        undoReply?.()
         if (sent && current()) {
           this.unadmit(chat.sessionId, sent)
         }

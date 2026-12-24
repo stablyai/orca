@@ -1,3 +1,4 @@
+import '../markdown/native-chat-markdown.css'
 import type { NativeChatAppearanceSettings } from '../../../../../shared/native-chat/settings/native-chat-appearance-settings'
 import { setRendererUiLanguage } from '@/i18n/i18n'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
@@ -34,11 +35,8 @@ function WideChatPreview({
           <div className="native-chat-markdown space-y-2 text-sm text-chat-foreground">
             <p>
               With a custom max width, long architectural explanations, inline code references like{' '}
-              <code className="rounded border border-chat-inline-code-border bg-chat-inline-code-surface px-1 py-0.5 font-mono text-chat-code text-chat-foreground">
-                --chat-content-max-width
-              </code>
-              , and multi-column responses breathe comfortably on wide monitors without stretching
-              edge-to-edge across the entire viewport.
+              <code>--chat-content-max-width</code>, and multi-column responses breathe comfortably
+              on wide monitors without stretching edge-to-edge across the entire viewport.
             </p>
           </div>
         </NativeChatTranscriptColumn>

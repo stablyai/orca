@@ -36,7 +36,25 @@ export type JournalWriterPublication = {
   referencedUploads?: string[]
 }
 
+export function journalPlanWrite(
+  item: AgentJournalRenderItem,
+  epoch: string
+): NonNullable<JournalWriterCommit['planWrite']> {
+  return {
+    epoch,
+    turnItemId: item.turnScope?.kind === 'turn' ? item.turnScope.turnItemId : null,
+    revision: `${item.itemId}:${item.revision}`,
+    running: item.body.kind === 'tool-call' && item.body.state === 'running'
+  }
+}
+
 export type JournalWriterCommit = {
+  planWrite?: {
+    epoch: string
+    turnItemId: string | null
+    revision: string
+    running: boolean
+  }
   forkInstalled?: { epoch: string; boundary: { kind: 'start' } | { kind: 'item'; itemId: string } }
   openRecovery?: JournalOpenRecoveryResult
   requestEvents?: JournalRequestEvent[]

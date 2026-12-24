@@ -12,22 +12,27 @@ export const DEFAULT_TELEGRAM_API_BASE_URL = 'https://api.telegram.org'
 export const TELEGRAM_API_BASE_URL_ENV = 'ORCA_TELEGRAM_API_BASE_URL'
 export const TELEGRAM_MAX_INBOUND_FILE_BYTES = 20 * 1024 * 1024
 export const DEFAULT_TELEGRAM_REQUEST_TIMEOUT_MS = 30_000
+export const TELEGRAM_UPLOAD_TIMEOUT_MS = 120_000
 
 export type TelegramFetchFn = (input: string | URL, init?: RequestInit) => Promise<Response>
 
 export type TelegramReplyParameters = {
   message_id: number
-  allow_sending_without_reply: true
+  allow_sending_without_reply?: true
 }
 
-/** Private chats omit quote-replies; groups and supergroups keep the reply target. */
+/** Private chats omit quote-replies unless `explicitReply` is set (refused when that message is gone). */
 export function buildTelegramReplyParameters(params: {
   chatId: number | string
   chatType?: TelegramChatType
   replyToMessageId?: number
+  explicitReply?: boolean
 }): TelegramReplyParameters | undefined {
   if (params.replyToMessageId === undefined) {
     return undefined
+  }
+  if (params.explicitReply) {
+    return { message_id: params.replyToMessageId }
   }
   const isPrivate =
     params.chatType !== undefined
@@ -108,7 +113,7 @@ export class TelegramHttpTransport {
   callMultipart<T>(
     method: 'sendPhoto' | 'sendDocument',
     fieldName: 'photo' | 'document',
-    bytes: Uint8Array,
+    bytes: Uint8Array | Blob,
     params: {
       chatId: number | string
       chatType?: TelegramChatType
@@ -119,6 +124,7 @@ export class TelegramHttpTransport {
       messageThreadId?: number
       replyToMessageId?: number
       signal?: AbortSignal
+      timeoutMs?: number
     }
   ): Promise<T> {
     const form = new FormData()
@@ -136,11 +142,12 @@ export class TelegramHttpTransport {
     if (replyParameters !== undefined) {
       form.append('reply_parameters', JSON.stringify(replyParameters))
     }
-    const blob = new Blob([Buffer.from(bytes)], {
-      type: params.mimeType ?? 'application/octet-stream'
-    })
+    const blob =
+      bytes instanceof Blob
+        ? bytes
+        : new Blob([Buffer.from(bytes)], { type: params.mimeType ?? 'application/octet-stream' })
     form.append(fieldName, blob, params.filename)
-    return this.callFormData(method, form, params.signal)
+    return this.callFormData(method, form, params.signal, params.timeoutMs)
   }
 
   callFormData<T>(

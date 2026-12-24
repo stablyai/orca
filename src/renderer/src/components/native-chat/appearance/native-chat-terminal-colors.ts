@@ -15,7 +15,6 @@ export type NativeChatAppearanceStyle = CSSProperties &
     '--chat-prose-line-height': string
     '--chat-code-font-size': string
     '--chat-content-max-width': string
-    '--chat-inline-code-ratio': string
     '--chat-estimated-line-height': number
     '--chat-estimated-chars-per-line': number
     '--chat-estimated-spacing-scale': number
@@ -107,6 +106,9 @@ export function applyTerminalChatColors(
     '--chat-inline-code-mix': light ? '4%' : '6%',
     '--chat-inline-code-base': light ? 'var(--chat-canvas)' : 'transparent',
     '--chat-inline-code-border-mix': light ? '9%' : '8%',
+    '--chat-inline-code-fill-mix': light ? '6%' : '10%',
+    // The sentence is in the terminal font too, so code needs no size correction.
+    '--chat-inline-code-size': '1em',
     '--chat-composer-mix': light ? '0%' : '4%',
     '--chat-composer-base': light ? 'var(--chat-canvas)' : 'transparent',
     '--chat-composer-border-mix': light ? '11%' : '9%',

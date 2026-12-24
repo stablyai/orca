@@ -2,7 +2,7 @@ import React from 'react'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { UsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
-import { formatPrepaidBalanceSummary } from '../../../../../shared/agent-usage/display/prepaid-balance-format'
+import { formatBalanceOnlyLabel } from './format-compact-extra-usage'
 import {
   getTopScopedSection,
   getUrgentScopedSection,
@@ -14,6 +14,7 @@ import {
   formatResetsInCaption,
   validResetAt
 } from './usage-reset-caption'
+import { isSpendWithoutLimit } from '../../../../../shared/agent-usage/display/usage-provider-windows'
 import { getBlockedUsageWindows } from '../../../../../shared/agent-usage/rate-limits/rate-limit-spent-windows'
 import { formatBareUsagePercentage, formatScopedUsageTitle } from './usage-percentage-label'
 import { getUsageHealthTone } from './usage-health-tone'
@@ -60,13 +61,18 @@ export function UsageRosterRowSummary({
   const t = useTranslate()
   const intlLocale = useIntlLocale()
   const headline = getUsageHeadlineSection(p, t)
-  if (!headline && p.prepaidBalance) {
+  const showSpend = isSpendWithoutLimit(p.extraUsage)
+  if (!headline && (p.prepaidBalance || showSpend)) {
+    const scoped = showSpend ? getTopScopedSection(p, t) : null
     return (
-      <span
-        data-usage-balance
-        className="ml-auto shrink-0 text-right text-[12px] font-medium tabular-nums text-foreground"
-      >
-        {formatPrepaidBalanceSummary(p.prepaidBalance)}
+      <span className="ml-auto flex shrink-0 items-center gap-2">
+        {scoped ? <ScopedUsageFlag p={p} section={scoped} display={display} /> : null}
+        <span
+          data-usage-balance
+          className="text-right text-[12px] font-medium tabular-nums text-foreground"
+        >
+          {formatBalanceOnlyLabel(p, t)}
+        </span>
       </span>
     )
   }
@@ -86,7 +92,7 @@ export function UsageRosterRowSummary({
           </span>
         ) : (
           <span data-usage-not-checked className="text-[11px] text-muted-foreground">
-            {t('auto.components.status.bar.UsageRosterPanel.notChecked', 'Not checked')}
+            {t('auto.components.status.bar.UsageRosterPanel.notChecked', 'No reading yet')}
           </span>
         )}
       </span>

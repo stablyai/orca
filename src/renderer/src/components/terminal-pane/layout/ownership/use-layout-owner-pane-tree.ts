@@ -13,8 +13,12 @@ import {
 } from '@/runtime/workspace-layout/intents/layout-owner-pane-tree-holds'
 import type { TerminalLayoutSnapshot } from '../../../../../../shared/workspace-layout/terminal-tab-types'
 import { isHostAuthoritativeLayout } from '../reconciliation/terminal-live-layout-reconciliation'
-import { reconcileMountedPanesToLayout } from '../reconciliation/terminal-pane-frame-reconciliation'
+import {
+  detachMovedPane,
+  reconcileMountedPanesToLayout
+} from '../reconciliation/terminal-pane-frame-reconciliation'
 import { withoutLayoutPersist } from '../persistence/without-layout-persist'
+import { collectLeafIds } from '../../../../../../shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
 import {
   hasPendingPaneStart,
   resolveTerminalLayoutActiveLeafId
@@ -117,7 +121,29 @@ export function useLayoutOwnerPaneTree(controller: TerminalPaneMountedController
         return
       }
       const isExpanded = expandedPaneIdRef.current !== null || isZoomed
+      // A moved live pane never sends an exit. Detach only if another tab owns that exact binding.
+      const movedToAnotherTab = (paneId: number, leafId: string): boolean => {
+        const ptyId = paneTransportsRef.current.get(paneId)?.getPtyId()
+        return Boolean(
+          ptyId &&
+          state.tabsByWorktree[worktreeId]?.some(
+            (tab) =>
+              tab.id !== tabId &&
+              state.terminalLayoutsByTabId[tab.id]?.ptyIdsByLeafId?.[leafId] === ptyId
+          )
+        )
+      }
       if (hostOwnsPanes) {
+        if (layout.root) {
+          const shown = new Set(collectLeafIds(layout.root))
+          for (const pane of manager.getPanes()) {
+            if (!shown.has(pane.leafId) && movedToAnotherTab(pane.id, pane.leafId)) {
+              withoutLayoutPersist(suppressLayoutPersistRef, () =>
+                detachMovedPane(manager, pane.id, layout, true)
+              )
+            }
+          }
+        }
         if (layout.root && !isExpanded) {
           manager.applyLayoutGeometry(layout.root, true)
         }
@@ -128,6 +154,7 @@ export function useLayoutOwnerPaneTree(controller: TerminalPaneMountedController
             tabId,
             manager,
             layout,
+            movedToAnotherTab,
             closePane: (paneId, leafId, kind) => {
               if (kind === 'user') {
                 closePaneLocally(paneId, leafId, 'user')

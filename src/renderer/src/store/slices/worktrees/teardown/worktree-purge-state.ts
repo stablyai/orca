@@ -191,6 +191,9 @@ export function buildFullWorktreePurgeState(
     contestedPrimaryHostBySessionKey: omitWorkspaceSessionKeyByWorktree(
       s.contestedPrimaryHostBySessionKey
     ),
+    restoredRuntimeHostIdByWorkspaceSessionKey: omitWorkspaceSessionKeyByWorktree(
+      s.restoredRuntimeHostIdByWorkspaceSessionKey
+    ),
     deleteStateByWorktreeId: removeDeleteStatesForWorktreeIds(
       s.deleteStateByWorktreeId,
       worktreeIdSet

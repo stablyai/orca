@@ -10,8 +10,11 @@ import { selectActiveTabForWorktree } from '@/store/slices/tabs/active-tab-selec
 import { cancelPendingBotThreadOpen } from './agent-session/open/bot-thread-open-lifecycle'
 import { cancelPendingChatOpen, watchChatOpenIntent } from './agent-session/open/chat-open-intent'
 import { watchChatOpenPickFence } from './agent-session/open/chat-open-still-wanted'
-import { openSharedBotChat } from './agent-session/open/shared-bot-chat-open'
-import { sharedBotHostOf } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
+import { loadChunkWithRetry } from '@/app-shell/startup/lazy-with-retry'
+import {
+  dialSharedBotHostNow,
+  sharedBotHostOf
+} from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import {
   activateStructuredAgentSessionById,
   activateStructuredAgentSessionTabOnOwner
@@ -90,6 +93,7 @@ export async function openBotWorkspace(
   bot: Bot,
   options?: Omit<BotHomeOpenOptions, 'draft'>
 ): Promise<boolean> {
+  dialSharedBotHostNow(bot.hostId)
   // A shared agent its host hasn't listed yet has no home to open: it opens once listed.
   if (isSharedBotPlaceholder(bot)) {
     return rememberSharedBotOpen(bot, (listed, current) =>
@@ -144,6 +148,7 @@ export async function openBotWorkspace(
  * `draft` is added to Home's unsent message, never sent, and its composer takes focus.
  */
 export async function openBotHomeTab(bot: Bot, options?: BotHomeOpenOptions): Promise<boolean> {
+  dialSharedBotHostNow(bot.hostId)
   // A shared agent its host hasn't listed yet has no home to open: it opens once listed.
   if (isSharedBotPlaceholder(bot)) {
     return rememberSharedBotOpen(bot, (listed, current) =>
@@ -189,7 +194,9 @@ export async function openBotHomeTab(bot: Bot, options?: BotHomeOpenOptions): Pr
   let activatedSessionId: string | null = null
   if (callerCurrent() && useAppStore.getState().getKnownWorktreeById(worktreeId, bot.hostId)) {
     homeOpened = openHomeNow()
-    const knownSessionId = bot.chatSessionId
+    const current = readHostBots(bot.hostId).find((entry) => entry.id === bot.id)
+    const knownSessionId = (current && current.updatedAt > bot.updatedAt ? current : bot)
+      .chatSessionId
     if (
       homeOpened &&
       !shared &&
@@ -227,6 +234,11 @@ export async function openBotHomeTab(bot: Bot, options?: BotHomeOpenOptions): Pr
       if (shared) {
         pickFence.stop()
         intent.stop()
+        // Only a teammate's shared agent opens this way, so its reveal graph loads on demand.
+        const { openSharedBotChat } = await loadChunkWithRetry(
+          () => import('./agent-session/open/shared-bot-chat-open'),
+          { reloadKey: 'shared-bot-chat-open' }
+        )
         if (
           !(await openSharedBotChat(bot, worktreeId, chatSessionId, {
             current: callerCurrent

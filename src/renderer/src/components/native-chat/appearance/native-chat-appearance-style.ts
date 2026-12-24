@@ -173,7 +173,6 @@ export function nativeChatAppearanceStyle(
             ? '60rem'
             : `${wideWidth}px`
           : '46rem',
-    '--chat-inline-code-ratio': `${codeFontSize / fontSize}em`,
     '--chat-estimated-line-height':
       ((22 * fontSize) / DEFAULT_NATIVE_CHAT_FONT_SIZE) * (proseLineHeightPx / lineHeightPx),
     '--chat-estimated-chars-per-line': Math.max(

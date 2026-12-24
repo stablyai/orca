@@ -143,7 +143,7 @@ export function SettingsGroupHeader({
   )
 }
 
-/** Sub-rows under a parent row, one fixed step in; they draw their own rules since rows nested in a row draw none. */
+/** Sub-rows under a parent row, one fixed step in and grouped by spacing, with no rules between them. */
 export function SettingsGroupNestedRows({
   children,
   className
@@ -151,17 +151,7 @@ export function SettingsGroupNestedRows({
   children?: React.ReactNode
   className?: string
 }): React.JSX.Element {
-  return (
-    <div
-      className={cn(
-        SETTINGS_GROUP_NESTED_INSET_CLASS,
-        'divide-y divide-border border-t border-border',
-        className
-      )}
-    >
-      {children}
-    </div>
-  )
+  return <div className={cn(SETTINGS_GROUP_NESTED_INSET_CLASS, className)}>{children}</div>
 }
 
 // Past this many rows a per-item list scrolls inside its card instead of growing the page.

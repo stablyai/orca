@@ -1,3 +1,4 @@
+import { readAgentSessionUsageLimit } from '../../agent-session/failures/agent-session-usage-limit'
 // Normalize explicit hook/OSC status; a guarded interrupt fallback supplies done when the cancellation hook is missing.
 
 import type { ProgramStatusFacet } from '../../program-status/facet'
@@ -51,6 +52,15 @@ export type AgentStatusOrchestrationContext = {
   attention?: OrchestrationFleetAttention
 }
 
+/** True while a worker's Dispatch has not been runtime-confirmed settled (omitted status fails closed). */
+export function hasUnsettledOrchestrationDispatch(
+  orchestration: Pick<AgentStatusOrchestrationContext, 'dispatchStatus'> | null | undefined
+): boolean {
+  return orchestration
+    ? !['completed', 'failed', 'circuit_broken'].includes(orchestration.dispatchStatus ?? '')
+    : false
+}
+
 export type AgentStatusEntry = {
   paneSleep?: { ptyId: string; incarnationId?: string }
   /** Renderer-local status-feed confirmation for children; absent on hook rows. */
@@ -58,6 +68,8 @@ export type AgentStatusEntry = {
   state: AgentStatusState
   /** Ongoing work that does not require foreground agent execution. Only valid while working. */
   workingMode?: AgentWorkingMode
+  /** Working only for a conversation command (e.g. /compact), never a user request turn. */
+  commandOnly?: true
   /** Cache the latest prompt across tool events until a new prompt/reset; empty means unknown. */
   prompt: string
   /** Timestamp (ms) of the last status update. */
@@ -156,6 +168,8 @@ export type AgentStatusPayload = {
   state: AgentStatusState
   /** Ongoing work that does not require foreground agent execution. Only valid while working. */
   workingMode?: AgentWorkingMode
+  /** Working only for a conversation command (e.g. /compact), never a user request turn. Set only from a chat's session summary. */
+  commandOnly?: true
   prompt?: string
   agentType?: AgentType
   model?: string
@@ -265,15 +279,17 @@ function normalizeAgentTurnFailure(value: unknown): AgentTurnFailure | undefined
   if (typeof value !== 'object' || value === null) {
     return undefined
   }
-  const { error, message, resetsAt } = value as Record<string, unknown>
+  const { error, message, resetsAt, usageLimit } = value as Record<string, unknown>
   if (typeof error !== 'string' || !/^[a-z][a-z0-9_]{0,63}$/.test(error)) {
     return undefined
   }
   const text = normalizeOptionalMultilineField(message, MAX_PROVIDER_DIAGNOSTIC_CHARS)
   const reset =
     typeof resetsAt === 'number' && Number.isFinite(resetsAt) && resetsAt > 0 ? resetsAt : undefined
+  const limit = readAgentSessionUsageLimit(usageLimit)
   return {
     error,
+    ...(limit ? { usageLimit: limit } : {}),
     ...(text ? { message: text } : {}),
     ...(reset !== undefined ? { resetsAt: reset } : {})
   }

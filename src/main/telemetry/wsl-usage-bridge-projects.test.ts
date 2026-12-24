@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import { wslUsageSnapshotSchema } from '../../shared/telemetry/schemas/telemetry-wsl-usage-event-schemas'
 import type { Repo } from '../../shared/repository/repo-types'
+import type { FolderWorkspace } from '../../shared/folder-workspaces/folder-workspace-types'
 import type {
   WslMoveOrchestratorRecord,
   WslMoveOrchestratorState
 } from '../../shared/wsl-move/wsl-move-orchestrator-types'
-import { collectWslProjects } from './wsl-usage-reporter'
+import { collectWslProjects } from './wsl-usage-projects'
 import { buildWslUsageSnapshot, type WslUsageSnapshotInput } from './wsl-usage-snapshot'
 
 const record = (distro: string, state: WslMoveOrchestratorState): WslMoveOrchestratorRecord => ({
@@ -40,8 +41,42 @@ const repos: Repo[] = [
   })
 ]
 
+const folder = (folderPath: string, extra: Partial<FolderWorkspace> = {}): FolderWorkspace => ({
+  id: `folder-${++nextId}`,
+  projectGroupId: 'group',
+  name: 'f',
+  folderPath,
+  linkedTask: null,
+  comment: '',
+  isArchived: false,
+  isUnread: false,
+  isPinned: false,
+  sortOrder: 0,
+  lastActivityAt: 0,
+  createdAt: 0,
+  updatedAt: 0,
+  ...extra
+})
+
+const folderWorkspaces: FolderWorkspace[] = [
+  folder('\\\\wsl.localhost\\Ubuntu\\home\\dev\\h'),
+  folder('\\\\wsl.localhost\\Ubuntu\\mnt\\c\\src\\i'),
+  folder('\\\\wsl.localhost\\Ubuntu\\home\\dev\\j', {
+    orcadRetained: { migrationId: 'm2', environmentId: 'wsl:Ubuntu' }
+  }),
+  // An SSH folder is never a local bridge project.
+  folder('\\\\wsl.localhost\\Ubuntu\\home\\dev\\k', { connectionId: 'ssh-1' })
+]
+
 function snapshot(extra: Partial<WslUsageSnapshotInput>) {
-  const store = { getRepos: () => repos, getProjects: () => [], getSettings: () => ({}) }
+  const store = {
+    getRepos: () => repos,
+    getProjects: () => [],
+    getFolderWorkspaces: () => folderWorkspaces,
+    getProjectGroups: () => [],
+    getHostRepoCatalogSnapshots: () => ({}),
+    getSettings: () => ({})
+  }
   return buildWslUsageSnapshot({
     registeredDistroCount: 4,
     userDistros: [
@@ -75,8 +110,8 @@ describe('wsl_usage_snapshot bridge projects', () => {
     expect(props).toMatchObject({
       wsl_move_auto_move: 'rollout_in',
       wsl_bridge_offline: 'rollout_out',
-      bridge_projects: '2-5',
-      bridge_projects_moved: '1',
+      bridge_projects: '6-20',
+      bridge_projects_moved: '2-5',
       bridge_projects_wsl1: '1',
       bridge_projects_wsl2: '2-5',
       bridge_projects_move_none: '2-5',
@@ -88,11 +123,12 @@ describe('wsl_usage_snapshot bridge projects', () => {
     expect(wslUsageSnapshotSchema.parse(props)).toEqual(props)
   })
 
-  it('counts exactly the movable unmoved rows', () => {
-    // Five on distro paths, less the /mnt/c row and the retained one: two-to-five, never six.
+  it('counts exactly the movable unmoved rows, folder workspaces included', () => {
+    // Five repos and one folder; the /mnt/c, retained and SSH rows never count as unmoved.
     const props = snapshot({})
-    expect(props.bridge_projects).toBe('2-5')
+    expect(props.bridge_projects).toBe('6-20')
     expect(props.projects_wsl_distro_fs).toBe('6-20')
+    expect(props.projects_wsl_folder).toBe('2-5')
   })
 
   it('leaves the move states out, not all none, while the orchestrator is not running', () => {
