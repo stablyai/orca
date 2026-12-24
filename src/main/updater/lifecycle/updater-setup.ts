@@ -202,7 +202,7 @@ export class UpdaterSetup extends UpdaterDownloadInstall {
     }
 
     if (process.platform === 'win32') {
-      reportUpdateBlockedMarker()
+      void reportUpdateBlockedMarker()
     }
 
     const autoUpdater = this.getAutoUpdater()

@@ -15,8 +15,8 @@
 ; instead retries the terminate/scan cycle a bounded number of times (processes spawned during
 ; the restart window, e.g. CLI calls, are transient); if still blocked it leaves
 ; %LOCALAPPDATA%\Orca\update-blocked.txt naming the install-folder process still blocking it,
-; relaunches the installed app without elevation so the user is not left closed, and only then
-; quits. The uninstaller keeps its previous silent behavior.
+; relaunches the installed app without elevation when the updater asked for that (--force-run), and
+; only then quits. The uninstaller keeps its previous silent behavior.
 ; A process this non-elevated installer cannot open (UAC-elevated, or another user's) is skipped,
 ; as the stock check skipped one whose path it could not read; the uninstaller's rollback still
 ; guards the files it holds. Before scanning, the installer writes %LOCALAPPDATA%\Orca\install.lock
@@ -302,8 +302,10 @@
               !insertmacro ORCA_WRITE_UPDATE_BLOCKED_MARKER $7 $8
             ${EndIf}
             !insertmacro ORCA_RELEASE_OWNED_INSTALL_LOCK
-            ; Exec would inherit a per-machine installer's elevation; ask the shell to run as the user.
-            ${StdUtils.ExecShellAsUser} $0 "$INSTDIR\${APP_EXECUTABLE_FILENAME}" "open" ""
+            ; Relaunch only when a successful install would, unelevated even from a per-machine installer.
+            ${If} ${isForceRun}
+              ${StdUtils.ExecShellAsUser} $0 "$INSTDIR\${APP_EXECUTABLE_FILENAME}" "open" ""
+            ${EndIf}
             Quit
           ${EndIf}
 !else
