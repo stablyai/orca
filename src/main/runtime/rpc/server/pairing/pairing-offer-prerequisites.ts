@@ -1,9 +1,11 @@
 import type { DeviceRegistry } from './device-registry'
 import { resolveAdvertisedPairingEndpoint } from './network/pairing-endpoint'
+import { listensForClients } from '../own-desktop-access'
 import {
   DEVICE_REGISTRY_UNAVAILABLE_GUIDANCE,
   E2EE_KEY_UNAVAILABLE_GUIDANCE,
   pairingUnavailable,
+  remoteAccessDisabledOffer,
   type PairingOfferUnavailable
 } from '../runtime-rpc-pairing-types'
 
@@ -25,8 +27,14 @@ export type PairingOfferPrerequisites =
 
 export function validatePairingOfferPrerequisites(
   host: PairingOfferPrerequisitesHost,
-  args: { address?: string | null; createdByDeviceId?: string }
+  args: { address?: string | null; createdByDeviceId?: string; scope?: 'mobile' | 'runtime' }
 ): PairingOfferPrerequisites {
+  // The offer a WSL host publishes at startup; every requested one is refused before it gets here.
+  const ownDesktop = args.scope === 'runtime' && !args.createdByDeviceId
+  const disabled = ownDesktop && listensForClients() ? null : remoteAccessDisabledOffer()
+  if (disabled) {
+    return disabled
+  }
   if (host.pairingInitializationFailure) {
     return host.pairingInitializationFailure
   }

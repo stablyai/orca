@@ -1,3 +1,7 @@
+import {
+  remoteAccessDisabled,
+  RemoteAccessDisabledNotice
+} from '../remote-access/RemoteAccessDisabledNotice'
 import { useTranslate } from '@/i18n/use-translate'
 import type { PairingNetworkInterface } from '../../../../shared/remote-runtime/pairing/pairing-address-auto-selection'
 import { HeroFlow, type Platform, type StepIndex } from './MobileHero'
@@ -101,6 +105,7 @@ export function MobilePageContent({
   toggleMobileSidebarButton
 }: MobilePageContentProps): React.JSX.Element {
   const t = useTranslate()
+  const restricted = remoteAccessDisabled()
   return (
     <div className="mobile-page-root scrollbar-sleek">
       <MobilePageToolbar
@@ -110,12 +115,14 @@ export function MobilePageContent({
       />
       <section className="mp-hero">
         <div className="mp-hero-copy">
-          {stage === null ? null : stage === 'intro' ? (
+          {stage === null ? null : restricted && stage !== 'paired' ? (
+            <RemoteAccessDisabledNotice />
+          ) : stage === 'intro' ? (
             <HeroIntro onStart={enterFlow} />
           ) : stage === 'paired' ? (
             <HeroPaired
               devices={devices}
-              onPairAnother={pairAnotherDevice}
+              onPairAnother={restricted ? undefined : pairAnotherDevice}
               onRevoke={(id) => revokeDevice(id)}
               revokingDeviceIds={revokingDeviceIds}
             />

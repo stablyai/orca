@@ -14,6 +14,10 @@ import {
   DialogTitle,
   DialogTrigger
 } from '../../../ui/dialog'
+import {
+  remoteAccessDisabled,
+  RemoteAccessDisabledNotice
+} from '../../../remote-access/RemoteAccessDisabledNotice'
 import { MachineNameField } from '../../../machine-identity/MachineNameField'
 import { RuntimePairingUrlGenerator } from './RuntimePairingUrlGenerator'
 import { useThisComputerName } from '../../../machine-identity/use-published-machine-name'
@@ -33,6 +37,7 @@ export function RuntimeShareComputerSection({
   const mountedRef = useMountedRef()
   const accessGrantRequest = useRef(0)
   const publishedMachineName = useThisComputerName()
+  const restricted = remoteAccessDisabled()
 
   const loadRuntimeAccessGrants = useCallback(async () => {
     const request = ++accessGrantRequest.current
@@ -116,7 +121,7 @@ export function RuntimeShareComputerSection({
               ) : null}
             </div>
             {/* Loading and a failed grant list show no state; the dialog offers Retry. */}
-            {activeLinkCount === null ? null : (
+            {activeLinkCount === null || restricted ? null : (
               <div className="truncate text-xs text-muted-foreground">
                 {activeLinkCount === 0
                   ? t('auto.components.settings.serverList.notShared', 'Not shared')
@@ -131,33 +136,38 @@ export function RuntimeShareComputerSection({
               </div>
             )}
           </div>
-          <DialogTrigger asChild>
-            <Button type="button" variant="outline" size="xs" className="shrink-0">
-              {activeLinkCount
-                ? t('auto.components.settings.serverList.manageShare', 'Manage')
-                : t('auto.components.settings.serverList.share', 'Share')}
-            </Button>
-          </DialogTrigger>
+          {restricted && activeLinkCount === 0 ? null : (
+            <DialogTrigger asChild>
+              <Button type="button" variant="outline" size="xs" className="shrink-0">
+                {activeLinkCount || restricted
+                  ? t('auto.components.settings.serverList.manageShare', 'Manage')
+                  : t('auto.components.settings.serverList.share', 'Share')}
+              </Button>
+            </DialogTrigger>
+          )}
         </div>
+        {restricted ? <RemoteAccessDisabledNotice /> : null}
       </div>
       <DialogContent className="sm:max-w-xl" scrollable>
         <DialogHeader>
           <DialogTitle>
             {t('auto.components.settings.serverList.shareTitle', 'Share this computer')}
           </DialogTitle>
-          <DialogDescription>
+          <DialogDescription className={restricted ? 'sr-only' : undefined}>
             {t(
               'auto.components.settings.serverList.shareDialogDescriptionRuns',
               'Anyone with the link can run commands as you on this computer until you revoke it.'
             )}
           </DialogDescription>
         </DialogHeader>
+        {restricted ? <RemoteAccessDisabledNotice /> : null}
         {activeLinksLabel ? (
           <p className="text-xs text-muted-foreground">{activeLinksLabel}</p>
         ) : null}
         <RuntimePairingUrlGenerator
           framed={false}
           showHeader={false}
+          showGeneratorForm={!restricted}
           runtimeAccessGrants={runtimeAccessGrants ?? null}
           loadRuntimeAccessGrants={loadRuntimeAccessGrants}
           onAccessGrantRevoked={handleAccessGrantRevoked}

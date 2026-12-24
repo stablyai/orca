@@ -2,6 +2,8 @@ import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { SettingsSwitchRow } from '../form-controls/SettingsFormControls'
 import { MobilePane } from './MobilePane'
+import { RestrictedMobilePane, RestrictedRemoteMobilePane } from './RestrictedMobilePane'
+import { remoteAccessDisabled } from '../../remote-access/RemoteAccessDisabledNotice'
 import { RemoteMobilePairingPane } from './pairing/RemoteMobilePairingPane'
 import { SettingsHostScopeUnavailableNotice } from '../host-scope/SettingsHostScopePicker'
 import {
@@ -43,6 +45,21 @@ export function MobileSettingsPane({
     useAppStoreKey('orcaProfileAuthStatus', canPhonesSignInToOpen) &&
     remoteEnvironmentId === null &&
     !isPairedWebClientWindow()
+
+  if (remoteAccessDisabled()) {
+    return (
+      <SettingsGroup>
+        {remoteEnvironmentId === null ? (
+          <RestrictedMobilePane />
+        ) : (
+          <RestrictedRemoteMobilePane
+            key={remoteEnvironmentId}
+            environmentId={remoteEnvironmentId}
+          />
+        )}
+      </SettingsGroup>
+    )
+  }
 
   return (
     <div className="space-y-10">

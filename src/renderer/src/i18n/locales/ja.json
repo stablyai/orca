@@ -30005,6 +30005,7 @@
       "idNeedsNewerOrca": "この ID のサーバーは、新しいバージョンの Orca が必要な形式ですでに存在します。",
       "hostSaveFailed": "Orca はホストを検証しましたが、保存できませんでした。ローカル設定の保存先を確認し、もう一度お試しください。",
       "repairSaveFailed": "Orca はサーバーを検証しましたが、新しいペアリングを保存できませんでした。ローカル設定の保存先を確認し、もう一度お試しください。",
+      "remoteAccessDisabled": "リモートアクセスは管理者によって無効にされています。",
       "repairCloudWorkspace": "このサーバーはクラウドワークスペースに属しており、ワークスペースの再開時に再びペアリングされます。"
     }
   },
@@ -35942,6 +35943,7 @@
         "allowedOrgIdsWithoutSignIn": "requireSignIn が false の場合、allowedOrgIds は設定できません。",
         "invalidAllowedOrgIds": "管理ポリシーの allowedOrgIds の値が無効です。",
         "invalidDisableTelemetry": "管理ポリシーの disableTelemetry の値が無効です。",
+        "invalidDisableRemoteAccess": "管理ポリシーの disableRemoteAccess の値が無効です。",
         "invalidOfflineGraceHours": "offlineGraceHours は 1 から {{max}} までの整数である必要があります。",
         "invalidRequireSignIn": "管理ポリシーの requireSignIn の値が無効です。",
         "invalidSsoDomainHint": "管理ポリシーの ssoDomainHint の値が無効です。",

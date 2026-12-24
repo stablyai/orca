@@ -2,6 +2,8 @@
 // own store, else a paired device from the registry. Each is held to the Relay binding its outer
 // connection was authorized for, and only a whole read may answer unknown (the client erases its key).
 import type { DeviceRegistry } from '../server/pairing/device-registry'
+import { isRemoteAccessDisabledByPolicy } from '../../../../shared/remote-runtime/remote-access-policy'
+import { mayDeviceSignIn } from '../server/own-desktop-access'
 import type { BotShareDeviceStore } from '../server/pairing/bot-share-device-store'
 import { botSharePrincipalOf, toAuthenticatedDevice } from '../server/pairing/device-principal'
 import type { E2EEAuthenticatedDevice } from '../server/mobile-e2ee-authenticated-device'
@@ -53,6 +55,9 @@ export function resolveSocketDeviceKey(
   }
   const share = stores.shares?.lookupDeviceKey(deviceId) ?? { kind: 'unknown' }
   if (share.kind === 'found') {
+    if (isRemoteAccessDisabledByPolicy()) {
+      return { kind: 'refused' }
+    }
     // Outer Relay authorization cannot choose Orca identity, as for a phone.
     return metadata.transport === 'relay' && metadata.relayDeviceId !== share.device.deviceId
       ? { kind: 'refused' }
@@ -71,6 +76,10 @@ export function resolveSocketDeviceKey(
   }
   if (lookup.kind !== 'found') {
     return lookup
+  }
+  // Refused, never unknown, so the device keeps its key for when the policy is lifted.
+  if (!mayDeviceSignIn(lookup.device)) {
+    return { kind: 'refused' }
   }
   // Enforce token auth's Relay binding; forks inherit it. Never answer unknown for an existing device or the client deletes its key.
   if (

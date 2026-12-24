@@ -2,6 +2,7 @@ import '../pairing/pairing'
 import { pairedTeammateViewAuth } from '../pairing/paired-teammate-views'
 import { PAIRING_OFFER_VERSION, type PairingOffer } from '../pairing/mobile-relay-pairing-offer'
 import {
+  orcaDeployedConnectionFromOffer,
   pairedRuntimeConnectionFromOffer,
   type PairedRuntimeConnection
 } from '../pairing/paired-runtime-connection'
@@ -193,7 +194,8 @@ export function isListedRemoteServer(
 type PreferredEndpointSource = Pick<
   KnownRuntimeEnvironment,
   'name' | 'endpoints' | 'preferredEndpointId' | 'pairedDeviceId'
-> & { id?: string }
+> &
+  Partial<Pick<KnownRuntimeEnvironment, 'id' | 'orcadDeployment'>>
 
 export function preferredEndpoint(environment: PreferredEndpointSource) {
   const endpoint =
@@ -209,9 +211,12 @@ export function getPreferredPairedRuntimeConnection(
   environment: PreferredEndpointSource
 ): PairedRuntimeConnection {
   const endpoint = preferredEndpoint(environment)
+  const fromOffer = environment.orcadDeployment
+    ? orcaDeployedConnectionFromOffer
+    : pairedRuntimeConnectionFromOffer
   const connection =
     sharedHostConnection(endpoint, environment.pairedDeviceId) ??
-    pairedRuntimeConnectionFromOffer({
+    fromOffer({
       endpoint: endpoint.endpoint,
       deviceToken: endpoint.deviceToken,
       publicKeyB64: endpoint.publicKeyB64,

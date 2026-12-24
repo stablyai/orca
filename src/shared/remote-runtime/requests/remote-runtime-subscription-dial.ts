@@ -1,3 +1,4 @@
+import { remoteAccessRefusal } from '../remote-access-policy'
 import WebSocket from 'ws'
 import { abortSignalReason } from '../../concurrency/abort-signal-reason'
 import { closeRemoteRuntimeSocket } from '../remote-runtime-socket-close'
@@ -206,6 +207,11 @@ export function dialRemoteRuntimeSubscription<TResult>({
       },
       options?.connectTimeoutMs
     )
+    const refusal = remoteAccessRefusal(connection)
+    if (refusal) {
+      fail(refusal)
+      return
+    }
     try {
       ws = new WebSocket(connection.endpoint, connectOptions)
     } catch (error) {

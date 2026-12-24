@@ -1,3 +1,4 @@
+import { remoteAccessRefusal } from '../remote-access-policy'
 import WebSocket from 'ws'
 import type { PairedRuntimeConnection } from '../pairing/paired-runtime-connection'
 import type { PairedE2EEClientHandshake } from '../e2ee/paired-e2ee-client-handshake'
@@ -93,9 +94,9 @@ function createSocket(
 ):
   | { ok: true; ws: WebSocket; handshake: PairedE2EEClientHandshake }
   | { ok: false; error: RemoteRuntimeClientError } {
-  const relayOnly = relayOnlyEndpointRefusal(connection.endpoint)
-  if (relayOnly) {
-    return { ok: false, error: relayOnly }
+  const refusal = remoteAccessRefusal(connection) ?? relayOnlyEndpointRefusal(connection.endpoint)
+  if (refusal) {
+    return { ok: false, error: refusal }
   }
   let handshake: PairedE2EEClientHandshake
   try {

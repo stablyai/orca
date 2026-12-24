@@ -31293,6 +31293,7 @@
       "idNeedsNewerOrca": "Сервер с этим идентификатором уже существует в формате, для которого нужна более новая версия Orca.",
       "hostSaveFailed": "Orca проверила сервер, но не смогла сохранить его. Проверьте локальное хранилище настроек и повторите попытку.",
       "repairSaveFailed": "Orca проверила сервер, но не смогла сохранить новое сопряжение. Проверьте локальное хранилище настроек и повторите попытку.",
+      "remoteAccessDisabled": "Удалённый доступ отключён администратором.",
       "repairCloudWorkspace": "Этот сервер принадлежит облачному рабочему пространству, которое повторно сопрягает его при возобновлении работы."
     }
   },
@@ -37458,6 +37459,7 @@
         "allowedOrgIdsWithoutSignIn": "Параметр allowedOrgIds нельзя задать, если requireSignIn имеет значение false.",
         "invalidAllowedOrgIds": "Недопустимое значение allowedOrgIds в управляемой политике.",
         "invalidDisableTelemetry": "Недопустимое значение disableTelemetry в управляемой политике.",
+        "invalidDisableRemoteAccess": "Недопустимое значение disableRemoteAccess в управляемой политике.",
         "invalidOfflineGraceHours": "Параметр offlineGraceHours должен быть целым числом от 1 до {{max}}.",
         "invalidRequireSignIn": "Недопустимое значение requireSignIn в управляемой политике.",
         "invalidSsoDomainHint": "Недопустимое значение ssoDomainHint в управляемой политике.",

@@ -7,6 +7,8 @@ export const CLI_MAIN_ENTRY_NAMES = [
   'agent-hooks/installation/managed-agent-hook-controls',
   'gitlab/projects/project-ref-parser',
   'orca-profiles/profile-index-store',
+  // The CLI obeys the device's remote access policy before it connects to a server.
+  'orca-profiles/managed-policy/managed-policy-reader',
   'claude-accounts/runtime-auth/keychain',
   // The CLI checks a relocated runtime socket dir before it sends the auth token.
   'daemon/endpoint/publication/daemon-socket-endpoint-path',

@@ -42,6 +42,11 @@ export function managedPolicyErrorText(
         'orcaProfiles.managedPolicy.errors.invalidDisableTelemetry',
         'Invalid disableTelemetry value in managed policy.'
       )
+    case 'invalid-disable-remote-access':
+      return t(
+        'orcaProfiles.managedPolicy.errors.invalidDisableRemoteAccess',
+        'Invalid disableRemoteAccess value in managed policy.'
+      )
     case 'allowed-org-ids-without-sign-in':
       return t(
         'orcaProfiles.managedPolicy.errors.allowedOrgIdsWithoutSignIn',

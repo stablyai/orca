@@ -27,6 +27,7 @@ import {
   type EnvironmentAddResult,
   type EnvironmentRemoveResult
 } from '../runtime/pairing/environments'
+import { assertRemoteAccessAllowed } from '../runtime/pairing/remote-access-policy'
 import { probeCliPairingCode } from '../runtime/pairing/environment-pairing-exchange'
 import { exchangeSavedEnvironmentPairing } from '../../shared/remote-runtime/host-store/runtime-environment-pairing-exchange'
 import { refuseReservedEnvironmentName } from './local-environment-selector'
@@ -60,6 +61,7 @@ export const ENVIRONMENT_HANDLERS: Record<string, CommandHandler> = {
     const name = getRequiredStringFlag(flags, 'name', usage)
     refuseReservedEnvironmentName(name)
     const pairingCode = getRequiredStringFlag(flags, 'pairing-code', usage)
+    await assertRemoteAccessAllowed()
     const probe = await probeCliPairingCode(pairingCode)
     const userDataPath = getDefaultUserDataPath()
     // Only a host that just accepted this code may replace a saved pairing (#52599).

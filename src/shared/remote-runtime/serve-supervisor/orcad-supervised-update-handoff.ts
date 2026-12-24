@@ -188,6 +188,8 @@ export type OrcadCandidateBound = {
   runtimeId: string
   boundEndpoint: string | null
   health: OrcadHealth
+  /** Policy left it no listener on purpose. */
+  remoteAccessDisabled?: true
 }
 
 /** `arm` lets the candidate take the profile, `bound` reports it, `commit` lets it serve. */
@@ -227,7 +229,8 @@ export function parseOrcadSupervisorMessage(
     pid,
     runtimeId,
     boundEndpoint,
-    health
+    health,
+    remoteAccessDisabled
   }: Partial<Record<keyof OrcadCandidateBound, unknown>> = bound
   if (
     typeof pid !== 'number' ||
@@ -241,6 +244,12 @@ export function parseOrcadSupervisorMessage(
   return orcadSupervisorMessage(txn, {
     kind: 'bound',
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: evaluateOrcadActivation validates every health field it trusts before a commit.
-    bound: { pid, runtimeId, boundEndpoint, health: health as OrcadHealth }
+    bound: {
+      pid,
+      runtimeId,
+      boundEndpoint,
+      health: health as OrcadHealth,
+      ...(remoteAccessDisabled === true ? { remoteAccessDisabled } : {})
+    }
   })
 }

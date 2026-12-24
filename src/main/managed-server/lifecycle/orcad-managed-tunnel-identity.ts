@@ -1,7 +1,7 @@
 // Open forwards prove no identity; require an authenticated status call from the pinned server.
 import { parsePairingCode } from '../../../shared/remote-runtime/pairing/pairing'
 import {
-  pairedRuntimeConnectionFromOffer,
+  orcaDeployedConnectionFromOffer,
   type PairedRuntimeConnection
 } from '../../../shared/remote-runtime/pairing/paired-runtime-connection'
 import { ORCAD_MANAGED_REMOTE_PORT } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
@@ -216,7 +216,7 @@ export function deployedOrcadTunnelChecks(
     verify: async (localPort: number): Promise<OrcadTunnelIdentity> => {
       const pairing = parsePairingCode(tunneledOrcadPairingCode(readiness, localPort))
       return pairing
-        ? verifyOrcadPairingIdentity(pairedRuntimeConnectionFromOffer(pairing), {
+        ? verifyOrcadPairingIdentity(orcaDeployedConnectionFromOffer(pairing), {
             runtimeId: readiness.runtimeId || null
           })
         : { verdict: 'foreign', detail: 'This host’s Orca server published an invalid pairing.' }

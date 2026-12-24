@@ -7,6 +7,10 @@ export const ORCAD_WSL_HOST_ENV = 'ORCA_WSL_ORCAD_HOST'
 /** Desktop-provided registry ID; guests cannot read it themselves. */
 export const ORCAD_WSL_DISTRO_GUID_ENV = 'ORCA_WSL_DISTRO_GUID'
 
+/** The launching desktop's own policy disables remote access; a guest cannot read that machine's policy.
+ *  Unlike the keys below it stays in the server's shells, so the CLI and any orcad started there obey it. */
+export const ORCAD_DESKTOP_REMOTE_ACCESS_DISABLED_ENV = 'ORCA_DESKTOP_REMOTE_ACCESS_DISABLED'
+
 /** The AppImage file `orca serve` runs from: orcad's slot has no Electron, so its browser helper launches this. */
 export const ORCA_SERVE_APPIMAGE_ENV = 'ORCA_SERVE_APPIMAGE'
 

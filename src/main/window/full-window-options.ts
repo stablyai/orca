@@ -1,5 +1,6 @@
 // BrowserWindow options shared by every full desktop window: main and the secondary windows.
 
+import { isRemoteAccessDisabledByPolicy } from '../../shared/remote-runtime/remote-access-policy'
 import type { BrowserWindowConstructorOptions } from 'electron'
 import { formatBrowserClientHostIdArgument } from '../../shared/browser/client-hosting/browser-client-host-id-argument'
 import { formatHiddenWindowFramePumpArgument } from '../../shared/app-lifecycle/windows/hidden-window-frame-pump'
@@ -61,6 +62,7 @@ export function fullWindowPreloadArguments(
     formatWindowKeyArgument(windowKey),
     formatWindowKindArgument(kind),
     ...(isSignInRequiredByManagedPolicy() ? ['--orca-managed-device'] : []),
+    ...(isRemoteAccessDisabledByPolicy() ? ['--orca-remote-access-disabled'] : []),
     ...(hasNativeTitleBarOverlay ? ['--orca-title-bar-overlay'] : []),
     ...(windowMaterial === 'off' ? [] : [formatWindowMaterialArgument(windowMaterial)]),
     ...(pumpHiddenFrames ? [formatHiddenWindowFramePumpArgument()] : []),

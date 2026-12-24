@@ -21,6 +21,7 @@ import type { RuntimeDeviceGrant } from '../../callers/rpc-method-permission'
 import type { RuntimeRpcPairing } from '../runtime-rpc-pairing'
 import {
   pairingUnavailable,
+  remoteAccessDisabledOffer,
   type MobilePairingOffer,
   type MobilePairingOfferArgs,
   type MobilePairingOfferAvailable,
@@ -95,6 +96,10 @@ export async function requestMobilePairingOffer(
   | PairingOfferUnavailable
   | (Omit<MobilePairingOfferAvailable, 'endpoint'> & { endpoint: string | null })
 > {
+  const disabled = remoteAccessDisabledOffer()
+  if (disabled) {
+    return disabled
+  }
   const relayOnly = args.connectionMode !== 'local-only' && args.localPath === false
   const ip = relayOnly ? null : await pairingAddress(server, args.address, lookup)
   // Relay works without a direct candidate; LAN-only must refuse when none is usable.
@@ -132,6 +137,10 @@ export async function requestRuntimePairingOffer(
   },
   lookup: DefaultRouteInterfaceLookup = getWindowsDefaultRouteInterfaceNames
 ): Promise<ReturnType<PairingOfferServer['createPairingOffer']>> {
+  const disabled = remoteAccessDisabledOffer()
+  if (disabled) {
+    return disabled
+  }
   const ip = await pairingAddress(server, args.address, lookup)
   if (!ip) {
     return noPairingAddress(server, 'runtime')

@@ -7,6 +7,10 @@ import {
   DialogHeader,
   DialogTitle
 } from '../../../ui/dialog'
+import {
+  remoteAccessDisabled,
+  RemoteAccessDisabledNotice
+} from '../../../remote-access/RemoteAccessDisabledNotice'
 import { RuntimeHostAccessForm } from '../../../runtime-access/RuntimeHostAccessForm'
 import type { RuntimeHostAccessFailure } from '../../../runtime-access/RuntimeHostAccessFailureAlert'
 
@@ -37,6 +41,7 @@ export function RuntimeAddServerDialog({
 }: RuntimeAddServerDialogProps): React.JSX.Element {
   const t = useTranslate()
   const takenNames = useAppStoreKey('runtimeEnvironments')
+  const restricted = remoteAccessDisabled()
   return (
     <Dialog
       open={open}
@@ -51,24 +56,28 @@ export function RuntimeAddServerDialog({
           <DialogTitle>
             {t('auto.components.settings.serverList.addTitle', 'Add server')}
           </DialogTitle>
-          <DialogDescription>
+          <DialogDescription className={restricted ? 'sr-only' : undefined}>
             {t(
               'auto.components.settings.serverList.addDescriptionShort',
               'Paste the access link from Share this computer on the other machine.'
             )}
           </DialogDescription>
         </DialogHeader>
-        <RuntimeHostAccessForm
-          name={name}
-          takenNames={takenNames}
-          accessLink={accessLink}
-          busy={busy}
-          failure={failure}
-          onNameChange={onNameChange}
-          onAccessLinkChange={onAccessLinkChange}
-          onCancel={onClose}
-          onSubmit={onSubmit}
-        />
+        {restricted ? (
+          <RemoteAccessDisabledNotice />
+        ) : (
+          <RuntimeHostAccessForm
+            name={name}
+            takenNames={takenNames}
+            accessLink={accessLink}
+            busy={busy}
+            failure={failure}
+            onNameChange={onNameChange}
+            onAccessLinkChange={onAccessLinkChange}
+            onCancel={onClose}
+            onSubmit={onSubmit}
+          />
+        )}
       </DialogContent>
     </Dialog>
   )

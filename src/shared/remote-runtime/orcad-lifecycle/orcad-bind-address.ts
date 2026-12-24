@@ -1,4 +1,8 @@
 // SSH forwarding needs only loopback; network exposure must be an explicit operator choice.
+import {
+  isRemoteAccessDisabledByPolicy,
+  REMOTE_ACCESS_DISABLED_MESSAGE
+} from '../remote-access-policy'
 import { BlockList, isIP } from 'node:net'
 
 export const ORCAD_LOOPBACK_BIND_HOST = '127.0.0.1'
@@ -54,6 +58,9 @@ export function bindHostIsNetworkExposed(host: string): boolean {
 }
 
 export function describeOrcadBindExposure(host: string): string {
+  if (isRemoteAccessDisabledByPolicy()) {
+    return REMOTE_ACCESS_DISABLED_MESSAGE
+  }
   return bindHostIsNetworkExposed(host)
     ? `orcad is bound to ${host} and is reachable from the network. Anything that can reach ` +
         'this port can attempt pairing.'

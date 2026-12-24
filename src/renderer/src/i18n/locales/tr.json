@@ -29959,6 +29959,7 @@
       "idNeedsNewerOrca": "Bu kimliğe sahip bir sunucu, Orca'nın daha yeni bir sürümünü gerektiren bir biçimde zaten var.",
       "hostSaveFailed": "Orca sunucuyu doğruladı ancak sunucu kaydedilemedi. Yerel ayar depolamasını kontrol edip yeniden deneyin.",
       "repairSaveFailed": "Orca sunucuyu doğruladı ancak yeni eşleştirme kaydedilemedi. Yerel ayar depolamasını kontrol edip yeniden deneyin.",
+      "remoteAccessDisabled": "Uzaktan erişim yöneticiniz tarafından devre dışı bırakıldı.",
       "repairCloudWorkspace": "Bu sunucu, devam ettirildiğinde onu yeniden eşleştiren bir bulut çalışma alanına ait."
     }
   },
@@ -35959,6 +35960,7 @@
         "allowedOrgIdsWithoutSignIn": "requireSignIn değeri false olduğunda allowedOrgIds ayarlanamaz.",
         "invalidAllowedOrgIds": "Yönetilen ilkede geçersiz allowedOrgIds değeri.",
         "invalidDisableTelemetry": "Yönetilen ilkede geçersiz disableTelemetry değeri.",
+        "invalidDisableRemoteAccess": "Yönetilen ilkede geçersiz disableRemoteAccess değeri.",
         "invalidOfflineGraceHours": "offlineGraceHours, 1 ile {{max}} arasında bir tam sayı olmalıdır.",
         "invalidRequireSignIn": "Yönetilen ilkede geçersiz requireSignIn değeri.",
         "invalidSsoDomainHint": "Yönetilen ilkede geçersiz ssoDomainHint değeri.",

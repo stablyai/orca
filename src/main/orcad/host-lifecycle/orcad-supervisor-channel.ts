@@ -1,4 +1,5 @@
 /** A supervised foreground server's side of its supervisor's IPC channel. Losing the channel ends this process; a candidate serves nothing until its cutover commits. */
+import { isRemoteAccessDisabledByPolicy } from '../../../shared/remote-runtime/remote-access-policy'
 import {
   ORCA_SERVE_CANDIDATE_TXN_ENV,
   ORCA_SERVE_SUPERVISOR_IPC_ENV,
@@ -115,13 +116,17 @@ export function orcadCandidateUncommitted(): boolean {
 /** Holds a candidate until its commit and returns the health collector readiness must use: the verdict the supervisor judged is reused, so a launch collects health once either way. */
 export async function commitOrcadCandidateWithHealth(
   collect: () => Promise<OrcadCandidateBound['health']>,
-  endpoint: () => Omit<OrcadCandidateBound, 'health'>
+  endpoint: () => Omit<OrcadCandidateBound, 'health' | 'remoteAccessDisabled'>
 ): Promise<() => Promise<OrcadCandidateBound['health']>> {
   if (!candidate) {
     return collect
   }
   let health: OrcadCandidateBound['health'] | undefined
-  await candidate.commit(async () => ({ ...endpoint(), health: (health = await collect()) }))
+  await candidate.commit(async () => ({
+    ...endpoint(),
+    ...(isRemoteAccessDisabledByPolicy() ? { remoteAccessDisabled: true as const } : {}),
+    health: (health = await collect())
+  }))
   return async () => health ?? collect()
 }
 

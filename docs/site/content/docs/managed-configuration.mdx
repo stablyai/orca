@@ -3,7 +3,7 @@ title: Managed Configuration (MDM)
 description: Configure Orca Desktop, orcad, and the Orca CLI via OS-level managed policies on macOS, Windows, and Linux.
 ---
 
-By default, Orca is local-first and sign-in is optional. Administrators can optionally deploy a read-only OS-level managed configuration via MDM (Jamf Pro, Kandji, Microsoft Intune, Fleet, Group Policy, or Linux `/etc`) to disable telemetry or require signing in with an approved organization.
+By default, Orca is local-first and sign-in is optional. Administrators can optionally deploy a read-only OS-level managed configuration via MDM (Jamf Pro, Kandji, Microsoft Intune, Fleet, Group Policy, or Linux `/etc`) to disable telemetry, disable remote access, or require signing in with an approved organization.
 
 Unmanaged machines are unaffected and keep Orca's default local-first behavior.
 
@@ -19,15 +19,110 @@ For enterprise control over plugin sources, see [Centrally managed catalogs](/do
 
 ## Configuration keys
 
-| Key                 | Type                                 | Default                            | Behavior                                                                                                  |
-| ------------------- | ------------------------------------ | ---------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| `requireSignIn`     | Boolean (or DWORD `1`)               | `true` when `allowedOrgIds` is set | Requires signing in with an approved organization before using Orca Desktop, `orcad`, or `orca` CLI.      |
-| `allowedOrgIds`     | `string[]` or comma-separated string | _Optional_                         | Restricts sign-in and organization switching to specific organization IDs (`org_...`).                    |
-| `ssoDomainHint`     | Hostname string                      | _Optional_                         | Passed as `domain_hint` during sign-in to route directly to your identity provider.                       |
-| `offlineGraceHours` | Integer (`1`–`720`)                  | `72`                               | Hours a signed-in device may continue working offline before requiring an online refresh.                 |
-| `disableTelemetry`  | Boolean (or DWORD `1`)               | `false`                            | Forces desktop telemetry off regardless of local settings. Works standalone or alongside `requireSignIn`. |
+| Key                   | Type                                 | Default                            | Behavior                                                                                                                                                                             |
+| --------------------- | ------------------------------------ | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `requireSignIn`       | Boolean (or DWORD `1`)               | `true` when `allowedOrgIds` is set | Requires signing in with an approved organization before using Orca Desktop, `orcad`, or `orca` CLI.                                                                                 |
+| `allowedOrgIds`       | `string[]` or comma-separated string | _Optional_                         | Restricts sign-in and organization switching to specific organization IDs (`org_...`).                                                                                               |
+| `ssoDomainHint`       | Hostname string                      | _Optional_                         | Passed as `domain_hint` during sign-in to route directly to your identity provider.                                                                                                  |
+| `offlineGraceHours`   | Integer (`1`–`720`)                  | `72`                               | Hours a signed-in device may continue working offline before requiring an online refresh.                                                                                            |
+| `disableTelemetry`    | Boolean (or DWORD `1`)               | `false`                            | Forces desktop telemetry off regardless of local settings. Works standalone or alongside `requireSignIn`.                                                                            |
+| `disableRemoteAccess` | Boolean (or DWORD `1`)               | `false`                            | Turns off phone pairing, Orca Relay, and remote access links on this device. Works alone, offline, and without an Orca account. See [Disable remote access](#disable-remote-access). |
 
 Key names are matched case-insensitively (`RequireSignIn` and `requireSignIn` are both accepted).
+
+## Disable remote access
+
+`disableRemoteAccess` keeps Orca on the device where it is installed. It needs no Orca account or network connection, and it does not require sign-in.
+
+### What changes
+
+| Capability                                                              | With `disableRemoteAccess`                                      |
+| ----------------------------------------------------------------------- | --------------------------------------------------------------- |
+| Local agents, terminals, worktrees, and code review                     | Work as usual                                                   |
+| The `orca` CLI for this device                                          | Works as usual                                                  |
+| Pairing a phone, including on the same Wi-Fi or LAN                     | Off                                                             |
+| Orca Relay, and signing in from a phone                                 | Off                                                             |
+| Phones and computers that were already paired                           | Cannot connect. They stay listed, and you can still revoke them |
+| Sharing this computer, `orca serve` access links, and `orca pair`       | Off. Orca opens no network listener for other devices           |
+| Connecting from this device to a Remote Orca Server with an access link | Off                                                             |
+| Sharing agents with teammates                                           | Off                                                             |
+| Projects on your own SSH hosts and in WSL                               | Work as usual                                                   |
+| Model providers, Git, and integrations such as Slack or Linear          | Not affected                                                    |
+
+Orca shows **Remote access is disabled by your administrator** wherever these features appear. The policy overrides user settings and cannot be turned off from Orca.
+
+This is not an air gap. Agents still reach their model providers, and Git and SSH still use the network. To block those, use your firewall or endpoint controls.
+
+The policy covers the device it is installed on. Install it on every device you want to restrict, including Linux servers that run `orca serve`. On Windows, the policy also covers the servers Orca starts inside WSL. Those servers accept connections only from the same PC. Computers paired with one before the policy keep that local access until you revoke them.
+
+### Turn it on
+
+**Windows**, in an elevated terminal:
+
+```bat
+reg add "HKLM\SOFTWARE\Policies\StablyAI\Orca" /v DisableRemoteAccess /t REG_DWORD /d 1 /f
+```
+
+**macOS**, as a configuration profile deployed by your MDM:
+
+```xml
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>PayloadType</key><string>Configuration</string>
+  <key>PayloadVersion</key><integer>1</integer>
+  <key>PayloadScope</key><string>System</string>
+  <key>PayloadIdentifier</key><string>com.example.orca.remote-access</string>
+  <key>PayloadUUID</key><string>7D6F1B1E-52B0-4D6F-9E0B-3B1B9B0C6A01</string>
+  <key>PayloadDisplayName</key><string>Orca: disable remote access</string>
+  <key>PayloadContent</key>
+  <array>
+    <dict>
+      <key>PayloadType</key><string>com.stablyai.orca</string>
+      <key>PayloadVersion</key><integer>1</integer>
+      <key>PayloadIdentifier</key><string>com.example.orca.remote-access.settings</string>
+      <key>PayloadUUID</key><string>C1C0B4C4-0A5E-4E0B-8B0E-6A4B0C1D2E02</string>
+      <key>DisableRemoteAccess</key><true/>
+    </dict>
+  </array>
+</dict>
+</plist>
+```
+
+**Linux**, as root:
+
+```bash
+install -d -m 0755 /etc/orca
+printf '{"disableRemoteAccess":true}\n' > /etc/orca/managed-policy.json
+chown root:root /etc/orca/managed-policy.json
+chmod 0644 /etc/orca/managed-policy.json
+```
+
+If a policy already exists, add this key to it instead of replacing it.
+
+### Restart to apply
+
+Orca reads the policy when it starts, so sessions that are already open continue until then. Restart the device after installing the policy. This also restarts Orca servers that keep running in the background after the app closes, including `orca serve` and servers in WSL.
+
+If you cannot restart the device, quit Orca, stop every `orca serve` and `orcad` process, and run `wsl --shutdown` on Windows. Then open Orca again.
+
+### Check that it works
+
+1. Open **Settings → Mobile**. It shows **Remote access is disabled by your administrator** and no QR code.
+1. Run `orca pair`. It fails with the same message.
+1. Run `orca status`. It still succeeds.
+1. For a server, check that the `orca serve` or `orcad` process has no listening TCP port for other devices.
+
+### Remove it
+
+Delete the value, profile, or key, then restart the device. Orca keeps saved servers and paired devices while the policy is on, so **they can connect again after you remove it**. Revoke the ones you no longer want before removing the policy.
+
+### Older versions
+
+Versions of Orca released before this setting ignore it. Use your endpoint management to require an Orca version whose release notes include `disableRemoteAccess`, and check a device before relying on the policy.
+
+Update Orca before you install the policy. An `orca serve` still running an older version cannot switch itself to a restricted version, so update that server and restart it first.
 
 ## Security model
 

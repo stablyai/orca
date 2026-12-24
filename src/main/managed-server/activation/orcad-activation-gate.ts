@@ -6,6 +6,7 @@ type OrcadActivationRejectCode =
   | 'orcad_activation_no_health'
   | 'orcad_activation_build_mismatch'
   | 'orcad_activation_not_listening'
+  | 'orcad_activation_remote_access_disabled'
   | 'orcad_activation_daemon_absent'
   | 'orcad_activation_daemon_degraded'
   | 'orcad_activation_pty_self_test_failed'
@@ -27,7 +28,13 @@ export type OrcadActivationExpectation = {
 }
 
 export function evaluateOrcadActivation(
-  readiness: Pick<ServeReadiness, 'health' | 'boundEndpoint'> | null,
+  readiness:
+    | (Pick<ServeReadiness, 'health' | 'boundEndpoint'> &
+        Partial<Pick<ServeReadiness, 'pairing'>> & {
+          /** Only this machine's own `orca serve` reports it: an update there must not need a listener. */
+          remoteAccessDisabled?: true
+        })
+    | null,
   expected: OrcadActivationExpectation
 ): OrcadActivationVerdict {
   if (!readiness) {
@@ -61,7 +68,17 @@ export function evaluateOrcadActivation(
         'upload did not land. Nothing was activated.'
     }
   }
-  if (!readiness.boundEndpoint) {
+  if (!readiness.boundEndpoint && !readiness.remoteAccessDisabled) {
+    const { pairing } = readiness
+    if (pairing?.available === false && pairing.reason === 'disabled_by_policy') {
+      return {
+        decision: 'reject',
+        code: 'orcad_activation_remote_access_disabled',
+        reason:
+          'Remote access to that host is disabled by its administrator, so no client can reach ' +
+          'it. Nothing was activated.'
+      }
+    }
     return {
       decision: 'reject',
       code: 'orcad_activation_not_listening',

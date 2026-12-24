@@ -11,6 +11,7 @@ export type PairingOfferUnavailableReason =
   | 'invalid_advertised_endpoint'
   | 'relay_mint_failed'
   | 'network_exposure_failed'
+  | 'disabled_by_policy'
 
 export type OrcadDaemonHealthVerdict =
   | 'healthy'

@@ -31,6 +31,8 @@ import type {
 export type OrcaProfileApi = {
   /** True when main detected an OS managed policy at birth, before async authStatus resolves. */
   initialManagedDevice?: boolean
+  /** Device policy, fixed until Orca restarts. */
+  remoteAccessDisabled?: boolean
   list: () => Promise<OrcaProfileListResult>
   authStatus: () => Promise<OrcaProfileAuthStatus>
   /** Fires when main changed the stored auth status on its own (e.g. a revoked session). */

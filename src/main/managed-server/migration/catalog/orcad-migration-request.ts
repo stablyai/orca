@@ -1,5 +1,5 @@
 import { AUTOMATION_EXTRA_AGENT_ARGS_RUNTIME_CAPABILITY } from '../../../../shared/automations/automation-runtime-capabilities'
-import { pairedRuntimeConnectionFromOffer } from '../../../../shared/remote-runtime/pairing/paired-runtime-connection'
+import { orcaDeployedConnectionFromOffer } from '../../../../shared/remote-runtime/pairing/paired-runtime-connection'
 import type { parsePairingCode } from '../../../../shared/remote-runtime/pairing/pairing'
 import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '../../../../shared/remote-runtime/protocol/electron-remote-runtime-client-capabilities'
 import { ORCAD_MIGRATION_CATALOG_RUNTIME_CAPABILITY } from '../../../../shared/remote-runtime/protocol/orcad-runtime-capabilities'
@@ -32,7 +32,7 @@ export async function sendSupportedMigrationRequest(
   requiredSourceCapability: string | null = null,
   assertCapabilities: (capabilities: readonly string[]) => void = () => {}
 ): Promise<RuntimeRpcResponse<unknown>> {
-  const pairingConnection = pairedRuntimeConnectionFromOffer(pairing)
+  const pairingConnection = orcaDeployedConnectionFromOffer(pairing)
   const requestTimeoutMs = options.timeoutMs ?? 15_000
   const requestSignal = options.signal
   const response = await sendRemoteRuntimeRequestOnSocket<unknown>(

@@ -29960,6 +29960,7 @@
       "idNeedsNewerOrca": "具有此 ID 的服务器已存在，其格式需要更新版本的 Orca",
       "hostSaveFailed": "Orca 已验证主机，但无法保存。请检查本地设置存储并重试",
       "repairSaveFailed": "Orca 已验证服务器，但无法保存新的配对。请检查本地设置存储并重试",
+      "remoteAccessDisabled": "远程访问已被管理员禁用。",
       "repairCloudWorkspace": "此服务器属于一个云工作区，该工作区恢复运行时会再次与其配对"
     }
   },
@@ -36005,6 +36006,7 @@
         "allowedOrgIdsWithoutSignIn": "当 requireSignIn 为 false 时，无法设置 allowedOrgIds。",
         "invalidAllowedOrgIds": "托管策略中的 allowedOrgIds 值无效。",
         "invalidDisableTelemetry": "托管策略中的 disableTelemetry 值无效。",
+        "invalidDisableRemoteAccess": "托管策略中的 disableRemoteAccess 值无效。",
         "invalidOfflineGraceHours": "offlineGraceHours 必须是 1 到 {{max}} 之间的整数。",
         "invalidRequireSignIn": "托管策略中的 requireSignIn 值无效。",
         "invalidSsoDomainHint": "托管策略中的 ssoDomainHint 值无效。",

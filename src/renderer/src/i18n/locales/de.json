@@ -30349,6 +30349,7 @@
       "idNeedsNewerOrca": "Ein Server mit dieser ID ist bereits in einem Format vorhanden, das eine neuere Orca-Version erfordert.",
       "hostSaveFailed": "Orca hat den Host überprüft, konnte ihn aber nicht speichern. Den lokalen Einstellungsspeicher prüfen und erneut versuchen.",
       "repairSaveFailed": "Orca hat den Server überprüft, konnte die neue Kopplung aber nicht speichern. Den lokalen Einstellungsspeicher prüfen und erneut versuchen.",
+      "remoteAccessDisabled": "Der Fernzugriff wurde von Ihrem Administrator deaktiviert.",
       "repairCloudWorkspace": "Dieser Server gehört zu einem Cloud-Arbeitsbereich, der ihn beim Fortsetzen erneut koppelt."
     }
   },
@@ -35956,6 +35957,7 @@
         "allowedOrgIdsWithoutSignIn": "allowedOrgIds kann nicht festgelegt werden, wenn requireSignIn auf false gesetzt ist.",
         "invalidAllowedOrgIds": "Ungültiger Wert für allowedOrgIds in der verwalteten Richtlinie.",
         "invalidDisableTelemetry": "Ungültiger Wert für disableTelemetry in der verwalteten Richtlinie.",
+        "invalidDisableRemoteAccess": "Ungültiger Wert für disableRemoteAccess in der verwalteten Richtlinie.",
         "invalidOfflineGraceHours": "offlineGraceHours muss eine ganze Zahl zwischen 1 und {{max}} sein.",
         "invalidRequireSignIn": "Ungültiger Wert für requireSignIn in der verwalteten Richtlinie.",
         "invalidSsoDomainHint": "Ungültiger Wert für ssoDomainHint in der verwalteten Richtlinie.",

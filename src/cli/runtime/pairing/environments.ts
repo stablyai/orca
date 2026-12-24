@@ -2,8 +2,7 @@ import {
   addEnvironmentFromPairingCode as addEnvironmentFromPairingCodeInStore,
   addOrUpdateEnvironmentFromPairingCode as addOrUpdateEnvironmentFromPairingCodeInStore,
   removeEnvironment as removeEnvironmentFromStore,
-  resolveEnvironment as resolveEnvironmentFromStore,
-  resolveEnvironmentPairingOffer as resolveEnvironmentPairingOfferFromStore
+  resolveEnvironment as resolveEnvironmentFromStore
 } from '../../../shared/remote-runtime/host-store/runtime-environment-store'
 import {
   RuntimeEnvironmentStoreError,
@@ -14,7 +13,6 @@ import type {
   KnownRuntimeEnvironment,
   PublicKnownRuntimeEnvironment
 } from '../../../shared/remote-runtime/host-catalog/runtime-environments'
-import type { PairingOffer } from '../../../shared/remote-runtime/pairing/mobile-relay-pairing-offer'
 import { RuntimeClientError } from '../connection/types'
 
 export type EnvironmentAddResult = {
@@ -61,15 +59,6 @@ export async function resolveEnvironment(
 ): Promise<KnownRuntimeEnvironment> {
   return await translateStoreError(
     async () => await resolveEnvironmentFromStore(userDataPath, selector)
-  )
-}
-
-export async function resolveEnvironmentPairingOffer(
-  userDataPath: string,
-  selector: string
-): Promise<PairingOffer> {
-  return await translateStoreError(
-    async () => await resolveEnvironmentPairingOfferFromStore(userDataPath, selector)
   )
 }
 

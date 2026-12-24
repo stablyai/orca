@@ -2111,6 +2111,7 @@
     "localBuild.useButton",
     "orcaProfiles.managedPolicy.errors.allowedOrgIdsWithoutSignIn",
     "orcaProfiles.managedPolicy.errors.invalidAllowedOrgIds",
+    "orcaProfiles.managedPolicy.errors.invalidDisableRemoteAccess",
     "orcaProfiles.managedPolicy.errors.invalidDisableTelemetry",
     "orcaProfiles.managedPolicy.errors.invalidOfflineGraceHours",
     "orcaProfiles.managedPolicy.errors.invalidRequireSignIn",

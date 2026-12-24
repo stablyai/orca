@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { evaluateManagedAuthGate } from './orca-managed-auth-gate'
 import {
   DEFAULT_MANAGED_OFFLINE_GRACE_HOURS,
+  managedPolicyDisablesRemoteAccess,
   parseRawManagedPolicy,
   type OrcaManagedPolicyLoadState
 } from './orca-managed-policy'
@@ -59,6 +60,62 @@ describe('parseRawManagedPolicy', () => {
     })
     // Telemetry-only policies must not raise an auth gate (no sign-in copy, no gating).
     expect(evaluateManagedAuthGate(parsed, { state: 'local' })).toBeUndefined()
+  })
+
+  it('disables remote access on its own, without forcing sign-in', () => {
+    const parsed = parseRawManagedPolicy({ disableRemoteAccess: true }, 'linux-etc')
+    expect(parsed).toEqual({
+      status: 'active',
+      policy: {
+        requireSignIn: false,
+        offlineGraceHours: DEFAULT_MANAGED_OFFLINE_GRACE_HOURS,
+        disableRemoteAccess: true,
+        source: 'linux-etc'
+      }
+    })
+    expect(managedPolicyDisablesRemoteAccess(parsed)).toBe(true)
+    expect(evaluateManagedAuthGate(parsed, { state: 'local' })).toBeUndefined()
+  })
+
+  it('reads disableRemoteAccess in any casing and as a REG_DWORD', () => {
+    for (const raw of [
+      { DisableRemoteAccess: 1 },
+      { disableremoteaccess: true },
+      { DISABLEREMOTEACCESS: 'true' }
+    ]) {
+      expect(managedPolicyDisablesRemoteAccess(parseRawManagedPolicy(raw, 'macos-mdm'))).toBe(true)
+    }
+  })
+
+  it('leaves remote access alone when disableRemoteAccess is off or absent', () => {
+    for (const value of [false, 0, null, undefined]) {
+      expect(parseRawManagedPolicy({ disableRemoteAccess: value }, 'linux-etc')).toEqual({
+        status: 'none'
+      })
+    }
+    const telemetryOnly = parseRawManagedPolicy({ disableTelemetry: true }, 'linux-etc')
+    expect(managedPolicyDisablesRemoteAccess(telemetryOnly)).toBe(false)
+  })
+
+  it('combines disableRemoteAccess with the other settings', () => {
+    expect(
+      parseRawManagedPolicy(
+        { requireSignIn: true, disableTelemetry: true, disableRemoteAccess: true },
+        'macos-mdm'
+      )
+    ).toMatchObject({
+      status: 'active',
+      policy: { requireSignIn: true, disableTelemetry: true, disableRemoteAccess: true }
+    })
+  })
+
+  it('fails closed on an unreadable disableRemoteAccess', () => {
+    const parsed = parseRawManagedPolicy({ disableRemoteAccess: 'maybe' }, 'linux-etc')
+    expect(parsed).toMatchObject({
+      status: 'invalid',
+      errorCode: 'invalid-disable-remote-access'
+    })
+    expect(managedPolicyDisablesRemoteAccess(parsed)).toBe(true)
   })
 
   it('fails closed on contradictory or malformed policies', () => {

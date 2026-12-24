@@ -20,6 +20,8 @@ import type { E2EEKeypair } from './pairing/e2ee-keypair'
 import { UnpairedDeviceAuthThrottle } from '../mobile/unpaired-device-auth-throttle'
 import { MobileSocketWiring } from '../mobile/mobile-socket-wiring'
 import { createServeNetworkSourceGuard } from './serve-network-source-policy'
+import { isRemoteAccessDisabledByPolicy } from '../../../../shared/remote-runtime/remote-access-policy'
+import { assertListensForClients, listensForClients } from './own-desktop-access'
 import { RuntimeRpcWebSocketDispatch } from './runtime-rpc-websocket-dispatch'
 import { startRuntimeSocketTransport } from './runtime-rpc-socket-start'
 import {
@@ -105,6 +107,9 @@ export class RuntimeRpcLifecycle extends RuntimeRpcWebSocketDispatch {
         void this.phoneCredentialOutbox.drain()
         this.hostDescriptor = await loadHostDescriptor(this.userDataPath)
         publishHostDescriptor(this.runtime.getRuntimeId(), this.hostDescriptor)
+      }
+      // The registry above still loads under the policy, so paired devices stay listed and revocable.
+      if (pairingIdentity.ok && listensForClients()) {
         try {
           const host = this.resolveInitialWebSocketBindHost()
           this.webSocketSourceGuard = createServeNetworkSourceGuard({
@@ -160,8 +165,9 @@ export class RuntimeRpcLifecycle extends RuntimeRpcWebSocketDispatch {
 
   // Default to loopback until explicit network pairing or a connected network-reach grant; local-only browser grants (STA-2370) and Relay-only phones (#36632) must never trigger reconnect exposure.
   protected resolveInitialWebSocketBindHost(): string {
-    if (this.pinnedBindHost) {
-      return this.pinnedBindHost
+    const pinned = isRemoteAccessDisabledByPolicy() ? WS_BIND_HOST_LOOPBACK : this.pinnedBindHost
+    if (pinned) {
+      return pinned
     }
     if (this.exposeNetworkByDefault) {
       return WS_BIND_HOST_ALL_INTERFACES
@@ -181,6 +187,7 @@ export class RuntimeRpcLifecycle extends RuntimeRpcWebSocketDispatch {
     requirePinnedPort?: boolean
     fallbackPort?: number
   }): Promise<{ transport: WebSocketTransport; endpoint: string }> {
+    assertListensForClients()
     const deviceRegistry = this.deviceRegistry
     const e2eeKeypair = this.e2eeKeypair
     if (!deviceRegistry || !e2eeKeypair) {

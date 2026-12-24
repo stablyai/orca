@@ -1,3 +1,4 @@
+import { REMOTE_ACCESS_DISABLED_CODE } from '../remote-access-policy'
 import type { RemoteRuntimeClientError } from '../remote-runtime-client-error'
 import type { SharedControlSocketCloseCause } from './remote-runtime-shared-control-types'
 
@@ -58,12 +59,13 @@ export type AuthenticatedRuntimeChannelOpener = (
 
 /**
  * Opener refusals a redial cannot fix: no credential left, one link turned off, or Relay resumed
- * another credential. The connection stops retrying; the next call or a new pairing opens again.
+ * another credential, or policy disables remote access. The connection stops retrying; the next call or a new pairing opens again.
  */
 const CHANNEL_REFUSALS_THAT_END_RETRY = new Set([
   'relay_credential_unavailable',
   'relay_one_link_off',
-  'relay_credential_mismatch'
+  'relay_credential_mismatch',
+  REMOTE_ACCESS_DISABLED_CODE
 ])
 
 export function channelRefusalEndsRetry(error: RemoteRuntimeClientError): boolean {
