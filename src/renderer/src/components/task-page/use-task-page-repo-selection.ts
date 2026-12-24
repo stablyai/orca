@@ -1,4 +1,5 @@
 import type { TaskPageStoreBindingsModel } from './use-task-page-store-bindings'
+import { useTaskPageReentryRepoRequest } from './use-task-page-reentry-repo-request'
 import { useMemo, useState, useRef, useEffect, useCallback } from 'react'
 import {
   getTaskEligibleRepos,
@@ -53,6 +54,7 @@ export function useTaskPageRepoSelection(model: TaskPageStoreBindingsModel) {
     [eligibleRepos, pageData.preselectedRepoId, settings?.defaultRepoSelection]
   )
   const [repoSelection, setRepoSelection] = useState<ReadonlySet<string>>(resolvedInitialSelection)
+  useTaskPageReentryRepoRequest(pageData, resolvedInitialSelection, setRepoSelection)
   const taskPickerGroups = useMemo(
     () => getTaskProjectPickerGroups(eligibleRepos, repoSelection),
     [eligibleRepos, repoSelection]
