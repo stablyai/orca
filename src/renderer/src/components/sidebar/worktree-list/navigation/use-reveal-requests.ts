@@ -10,9 +10,13 @@ import {
 } from '@/lib/workspace/navigation/scroll-to-current-workspace-status'
 import type { FolderWorkspace } from '../../../../../../shared/folder-workspaces/folder-workspace-types'
 import type { Worktree } from '../../../../../../shared/worktree/types'
+import {
+  hiddenSidebarArchive,
+  isSidebarArchived
+} from '../../../../../../shared/sidebar-list/selection/sidebar-archive'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
-import { folderWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
+import { getFolderWorkspaceHostIdentity } from '../../../../../../shared/folder-workspaces/folder-workspace-worktree'
 import type { WorktreeGroupBy } from '../../../../../../shared/sidebar-list/row-types'
 import type { HostSectionRow } from '../../../../../../shared/sidebar-list/hosts/host-section-rows'
 import { hasRenderedSidebarRowKey } from '../listing/rendered-row-keys'
@@ -22,9 +26,13 @@ import { readBotHiddenWorktreeIdentities } from '@/components/bots/use-bot-liste
 import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { runWithFinally } from '@/lib/run-with-finally'
 
-function isHiddenByBotFilter(worktree: Worktree): boolean {
-  return readBotHiddenWorktreeIdentities(useAppStore.getState(), readRuntimeStatuses()).has(
-    getWorktreeHostIdentity(worktree)
+function isHiddenBySidebarPreference(worktree: Worktree): boolean {
+  const state = useAppStore.getState()
+  return (
+    isSidebarArchived(worktree, hiddenSidebarArchive(state)) ||
+    readBotHiddenWorktreeIdentities(state, readRuntimeStatuses()).has(
+      getWorktreeHostIdentity(worktree)
+    )
   )
 }
 
@@ -36,7 +44,7 @@ function workspacePassesFilters(
   const identity = getWorktreeHostIdentity(worktree)
   return (
     worktrees.some((candidate) => getWorktreeHostIdentity(candidate) === identity) ||
-    folderWorkspaces.some((workspace) => folderWorkspaceKey(workspace.id) === worktree.id)
+    folderWorkspaces.some((workspace) => getFolderWorkspaceHostIdentity(workspace) === identity)
   )
 }
 
@@ -100,7 +108,7 @@ export function useSidebarRevealRequests(args: {
         worktrees,
         currentSidebarExecutionHostId
       )
-      if (target && (hasFilters || isHiddenByBotFilter(target))) {
+      if (target && (hasFilters || isHiddenBySidebarPreference(target))) {
         revealWorkspaceFilters(target)
       }
     }
@@ -154,7 +162,7 @@ export function useSidebarRevealRequests(args: {
       }
       // Collapsed groups hide rows without excluding their workspaces from the filter results.
       if (
-        (hasFilters || isHiddenByBotFilter(activeWorktree)) &&
+        (hasFilters || isHiddenBySidebarPreference(activeWorktree)) &&
         !workspacePassesFilters(activeWorktree, visibleWorktrees, visibleFolderWorkspaces)
       ) {
         if (confirmationPending.current) {
@@ -187,7 +195,7 @@ export function useSidebarRevealRequests(args: {
           return
         }
         if (
-          (latest.hasFilters || isHiddenByBotFilter(activeWorktree)) &&
+          (latest.hasFilters || isHiddenBySidebarPreference(activeWorktree)) &&
           !workspacePassesFilters(
             activeWorktree,
             latest.visibleWorktrees,
