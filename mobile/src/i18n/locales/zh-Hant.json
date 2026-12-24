@@ -394,6 +394,11 @@
     }
   },
   "chat": {
+    "card": {
+      "savedForLater": "已儲存「{{what}}」，供稍後查看",
+      "moreOptions": "更多選項",
+      "notNow": "暫時不要"
+    },
     "botContext": {
       "soulUpdated": "靈魂已更新",
       "bothUpdated": "靈魂與記憶已更新",
@@ -1161,6 +1166,14 @@
       "hint": "將所選文字作為引用加入訊息"
     },
     "botCards": {
+      "step": {
+        "asks": "等待你處理",
+        "done": "已完成",
+        "current": "進行中",
+        "stopped": "已暫停",
+        "failed": "失敗",
+        "todo": "尚未開始"
+      },
       "request": {
         "notSentTo": "未傳送給",
         "asked": "已詢問",
@@ -8751,6 +8764,8 @@
       "generic": "出了點問題。請重試。"
     },
     "firstScreen": {
+      "settingUp": "正在設定 {{name}}",
+      "fewMoments": "這需要一點時間。",
       "stepCreate": "建立 bot",
       "stepReply": "第一則訊息",
       "retryFailed": "無法重試。請稍後再試。",

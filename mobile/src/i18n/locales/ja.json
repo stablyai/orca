@@ -394,6 +394,11 @@
     }
   },
   "chat": {
+    "card": {
+      "savedForLater": "{{what}} を後で確認できるように保存しました",
+      "moreOptions": "その他のオプション",
+      "notNow": "後で"
+    },
     "botContext": {
       "soulUpdated": "ソウルを更新しました",
       "bothUpdated": "ソウルとメモリーを更新しました",
@@ -1144,6 +1149,14 @@
       "hint": "選択したテキストを引用としてメッセージに追加します"
     },
     "botCards": {
+      "step": {
+        "asks": "あなたの操作待ち",
+        "done": "完了",
+        "current": "進行中",
+        "stopped": "一時停止中",
+        "failed": "失敗",
+        "todo": "未開始"
+      },
       "request": {
         "notSentTo": "未送信の依頼先",
         "asked": "質問先",
@@ -8639,6 +8652,8 @@
       "generic": "問題が発生しました。再試行してください。"
     },
     "firstScreen": {
+      "settingUp": "{{name}} を設定中",
+      "fewMoments": "少し時間がかかります。",
       "stepCreate": "ボットを作成",
       "startAgent": "{{agent}} を起動",
       "stepReply": "最初のメッセージ",
