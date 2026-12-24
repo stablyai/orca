@@ -207,3 +207,18 @@ it('rolls back a failed close reservation after a title and provider update', ()
   rows.set(session.key, { ...latest, pendingClose: { ...stop } })
   expect(rollbackReplacement(rows, before, marker)).toBeUndefined()
 })
+
+it('keeps a real saved title when a newer placeholder title arrives', () => {
+  const placeholder = { ...session, title: 'New thread', at: 300 }
+  expect(mergeThread(placeholder, session, undefined, 350, false).title).toBe('Question')
+  const localized = { ...session, title: '新对话', at: 300 }
+  expect(mergeThread(localized, session, undefined, 350, false).title).toBe('Question')
+  const named = { ...session, title: 'New thread', at: 300 }
+  expect(mergeThread(named, session, undefined, 350, true).title).toBe('New thread')
+})
+
+it('replaces a saved placeholder title with a real title', () => {
+  const placeholder = { ...session, title: 'New thread', at: 200 }
+  const named = { ...session, title: 'Updated question', at: 300 }
+  expect(mergeThread(named, placeholder, undefined, 350, false).title).toBe('Updated question')
+})

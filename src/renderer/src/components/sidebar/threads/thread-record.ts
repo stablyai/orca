@@ -13,6 +13,7 @@ import { isAgentStatusHeldOpenByChildWork } from '../../../../../shared/agent-st
 import type { Worktree } from '../../../../../shared/worktree/types'
 import type { AgentPaneThread } from '../../activity/threads/activity-thread-types'
 import type { ActivityThreadSnapshot } from '../../activity/threads/activity-thread-projection'
+import { mergeThreadTitle } from './thread-placeholder'
 
 export type PendingClose = { revision?: number } & (
   | { kind: 'chat'; tabId?: string }
@@ -251,8 +252,7 @@ export function mergeThread(
   const completionAt = newTurn ? undefined : prior?.completionAt
   const done = newTurn ? false : (prior?.done ?? prior?.archived ?? false)
   const at = Math.max(old?.at ?? 0, prior?.at ?? 0, row.at)
-  const keepsTitle = standInTitle || (!!prior && prior.at > row.at && !newTurn && !named)
-  const title = (keepsTitle && prior?.title) || row.title
+  const title = mergeThreadTitle(prior, row, newTurn, named, standInTitle)
   const reopenedAt = newTurn ? now : prior?.reopenedAt
   if (
     old &&
