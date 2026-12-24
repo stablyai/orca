@@ -1058,11 +1058,6 @@
       "switchAccount": "Сменить аккаунт",
       "accounts": "Учётные записи",
       "accountUnavailable": "Этот чат нельзя перенести в другую учётную запись. Передайте его другому агенту.",
-      "title": "Лимит использования",
-      "titleSession": "Лимит на сессию",
-      "titleWeekly": "Лимит на неделю",
-      "titleWeeklyModel": "Недельный лимит для модели",
-      "titleCredits": "Лимит дополнительного использования",
       "metaReset": "Лимит сброшен",
       "metaResets": "Сброс: {{time}}",
       "metaLimitedAccount": "{{account}} · {{time}}",
@@ -3646,7 +3641,8 @@
       "status": "Статус",
       "handOff": "Передать",
       "handOffToAgent": "Агенту",
-      "handOffToBot": "Боту"
+      "handOffToBot": "Боту",
+      "workspaceKept": "«{{name}}» сохранено"
     },
     "workspaceDetailsSheet": {
       "checksFailing": "Проверки: не пройдены",
@@ -3779,7 +3775,9 @@
       "removeHostFailed": "Не удалось удалить хост. Попробуйте ещё раз."
     },
     "worktreeDelete": {
-      "trustArchiveScriptFailed": "Не удалось добавить скрипт архивации в доверенные."
+      "trustArchiveScriptFailed": "Не удалось добавить скрипт архивации в доверенные.",
+      "keptUnconfirmed": "Не удалось выполнить проверку через Git, поэтому Orca сохранила рабочее пространство.",
+      "keptListed": "По данным Git, по этому пути есть рабочая копия, поэтому Orca сохранила рабочее пространство."
     }
   },
   "navigation": {
@@ -4364,27 +4362,6 @@
     "backgroundTask": {
       "agent": "Фоновый агент",
       "command": "Фоновая команда",
-      "countAgents_few": "{{count}} агента",
-      "countAgents_many": "{{count}} агентов",
-      "countAgents_one": "{{count}} агент",
-      "countAgents_other": "{{count}} агента",
-      "countMonitors_few": "{{count}} наблюдения",
-      "countMonitors_many": "{{count}} наблюдений",
-      "countMonitors_one": "{{count}} наблюдение",
-      "countMonitors_other": "{{count}} наблюдения",
-      "countShellCommandOne": "1 команда оболочки",
-      "countShell_few": "{{count}} оболочки",
-      "countShell_many": "{{count}} оболочек",
-      "countShell_one": "{{count}} оболочка",
-      "countShell_other": "{{count}} оболочки",
-      "countTasks_few": "{{count}} задачи",
-      "countTasks_many": "{{count}} задач",
-      "countTasks_one": "{{count}} задача",
-      "countTasks_other": "{{count}} задачи",
-      "countWorkflows_few": "{{count}} процесса",
-      "countWorkflows_many": "{{count}} процессов",
-      "countWorkflows_one": "{{count}} процесс",
-      "countWorkflows_other": "{{count}} процесса",
       "detailsUnavailable": "Подробности задач в этой сессии недоступны.",
       "outputFile": "Вывод: {{value0}}",
       "groupAgents": "Агенты",
@@ -4392,51 +4369,17 @@
       "groupShell": "Оболочка",
       "groupTasks": "Задачи",
       "groupWorkflows": "Процессы",
-      "headerTotalCount_few": "{{count}} фоновые задачи",
-      "headerTotalCount_many": "{{count}} фоновых задач",
-      "headerTotalCount_one": "{{count}} фоновая задача",
-      "headerTotalCount_other": "{{count}} фоновой задачи",
       "monitor": "Фоновое наблюдение",
-      "monitoring": "Наблюдает за фоновыми задачами",
       "reasonBlocked": "ошибка",
       "reasonWaiting": "нужно разрешение",
       "stateBlocked": "заблокировано",
-      "stateBlockedCount_few": "Заблокировано: {{value0}}",
-      "stateBlockedCount_many": "Заблокировано: {{value0}}",
-      "stateBlockedCount_one": "Заблокировано: {{value0}}",
-      "stateBlockedCount_other": "Заблокировано: {{value0}}",
       "stateDone": "готово",
-      "stateDoneCount_few": "Готово: {{value0}}",
-      "stateDoneCount_many": "Готово: {{value0}}",
-      "stateDoneCount_one": "Готово: {{value0}}",
-      "stateDoneCount_other": "Готово: {{value0}}",
       "stateIdle": "остановлено",
-      "stateIdleCount_few": "Остановлено: {{value0}}",
-      "stateIdleCount_many": "Остановлено: {{value0}}",
-      "stateIdleCount_one": "Остановлено: {{value0}}",
-      "stateIdleCount_other": "Остановлено: {{value0}}",
       "stateMonitoring": "наблюдает",
-      "stateMonitoringCount_few": "Наблюдение: {{value0}}",
-      "stateMonitoringCount_many": "Наблюдение: {{value0}}",
-      "stateMonitoringCount_one": "Наблюдение: {{value0}}",
-      "stateMonitoringCount_other": "Наблюдение: {{value0}}",
       "stateUnverifiable": "статус недоступен",
-      "stateUnverifiableCount_few": "Статус недоступен: {{value0}}",
-      "stateUnverifiableCount_many": "Статус недоступен: {{value0}}",
-      "stateUnverifiableCount_one": "Статус недоступен: {{value0}}",
-      "stateUnverifiableCount_other": "Статус недоступен: {{value0}}",
       "stateWaiting": "ожидает",
-      "stateWaitingCount_few": "В ожидании: {{value0}}",
-      "stateWaitingCount_many": "В ожидании: {{value0}}",
-      "stateWaitingCount_one": "В ожидании: {{value0}}",
-      "stateWaitingCount_other": "В ожидании: {{value0}}",
       "stateWorking": "в работе",
-      "stateWorkingCount_few": "В работе: {{value0}}",
-      "stateWorkingCount_many": "В работе: {{value0}}",
-      "stateWorkingCount_one": "В работе: {{value0}}",
-      "stateWorkingCount_other": "В работе: {{value0}}",
       "stop": "Остановить",
-      "stopAll": "Остановить фоновые задачи",
       "stopTask": "Остановить {{value0}}",
       "task": "Фоновая задача",
       "workflow": "Фоновый процесс"
@@ -4576,6 +4519,7 @@
       "historyTooLarge": "История разговора слишком велика для восстановления здесь.",
       "hostFault": "В Orca произошла ошибка, поэтому действие не выполнено.",
       "hostFaultTryAgain": "В Orca произошла ошибка, поэтому действие не выполнено. Повторите попытку.",
+      "hostDiskFull": "{{agent}} остановился, потому что на компьютере, где работает этот чат, закончилось место на диске.",
       "hostRestarted": "Orca перезапустилась до отправки сообщения.",
       "hostStopped": "{{agent}} не завершил запуск, поэтому Orca остановила его.",
       "interactiveAgentNotSignedIn": "Войдите в {{agent}}: запустите `{{loginCommand}}` и выполните `{{slashCommand}}` на компьютере с этим чатом.",
@@ -4660,6 +4604,7 @@
       "mcpServerFailed": "Не удалось подключиться к MCP-серверу {{server}}. Подключите его снова или удалите.",
       "codexSystemHomeMissing": "Папка «Системная по умолчанию» для Codex отсутствовала при попытке запуска этого чата. На компьютере, где работает чат, откройте терминал с тем же значением HOME и выполните `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server` с той же поддерживаемой установкой Codex. Когда Codex создаст ~/.codex, остановите команду и повторите попытку в чате.",
       "conversationOpenElsewhere": "Этот разговор открыт в другом окне, терминале или чате Codex. Закройте его там и повторите попытку.",
+      "conversationHeldByOrcaServer": "Собственный сервер Codex в Orca всё ещё удерживает этот разговор. Закройте другие чаты Codex, подождите около двух минут и повторите попытку.",
       "permissionCheckUnavailable": "Агент {{agent}} не смог проверить разрешения для инструментов. Некоторые действия не выполнены. Вы можете продолжить в этом чате.",
       "antigravityAuthUnreachable": "Antigravity не удалось связаться с Google, чтобы подтвердить ваш вход."
     },
@@ -7351,6 +7296,7 @@
       "workspaceHostAmbiguous": "Её рабочее пространство охватывает несколько хостов, поэтому у него нет единственного владельца."
     },
     "runFailures": {
+      "precheckExitLine": "Код выхода {{exitCode}} · {{line}}",
       "noDispatchHost": "Для запуска автоматизации не было доступного окна Orca.",
       "unevaluableSchedule": "Orca не удалось оценить эту автоматизацию, поэтому этот запуск был пропущен.",
       "noRunnableHost": "У этой автоматизации нет сервера выполнения.",
@@ -10055,7 +10001,8 @@
         "ask": "Запросить у администратора",
         "asked": "Администратор Slack уведомлён.",
         "check": "Проверить снова",
-        "denied": "Slack не разрешил это. Изменить это может только администратор Slack."
+        "denied": "Slack не разрешил это. Изменить это может только администратор Slack.",
+        "noAnswer": "Администратор Slack ещё не ответил."
       }
     },
     "cloudSignIn": {
@@ -11090,6 +11037,18 @@
       "placeholder": "Эл. почта",
       "title": "Введите рабочий email",
       "unknownCompany": "Этот адрес не настроен для корпоративного входа."
+    }
+  },
+  "github": {
+    "hiddenComment": {
+      "abuse": "Комментарий от {{author}} помечен как оскорбительный",
+      "duplicate": "Комментарий от {{author}} помечен как дубликат",
+      "lowQuality": "Комментарий от {{author}} помечен как некачественный",
+      "offTopic": "Комментарий от {{author}} помечен как не относящийся к теме",
+      "outdated": "Комментарий от {{author}} помечен как устаревший",
+      "resolved": "Комментарий от {{author}} помечен как решённый",
+      "spam": "Комментарий от {{author}} помечен как спам",
+      "hidden": "Скрытый комментарий от {{author}}"
     }
   }
 }

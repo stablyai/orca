@@ -5,6 +5,7 @@ import {
   useRef,
   useState,
   type PointerEvent,
+  type RefObject,
   type WheelEvent
 } from 'react'
 import {
@@ -12,7 +13,9 @@ import {
   resolveMirroredDisplayGeometry,
   resolveVisualStreamGeometry,
   resolveDeviceFrameKind,
+  type DeviceFrameStyle,
   type EmulatorDeviceVisualOrientation,
+  type EmulatorStreamOrientation,
   type StreamSize
 } from './emulator-device-frame-layout'
 import {
@@ -29,8 +32,10 @@ import { PhoneHardwareButtons } from './emulator-phone-hardware-buttons'
 import { EmulatorScreenSurface } from '../streaming/emulator-screen-surface'
 import { useEmulatorControlStream } from '../streaming/use-emulator-control-stream'
 import { scrcpyDeviceIdFromStreamUrl } from '../streaming/emulator-scrcpy-stream-url'
+import { cn } from '@/lib/class-names'
 import { useElementSize } from '@/hooks/use-element-size'
 import { useEmulatorScreenKeyboard } from '../input/use-emulator-screen-keyboard'
+import type { EmulatorKeyboardCapture } from '../input/emulator-keyboard-submenu'
 import { useWindowStreamVisible as useEmulatorStreamWindowVisible } from '../../../lib/window-activity/use-window-stream-visibility'
 import { createHeldTouchWheelGuard } from '../input/held-touch-wheel-guard'
 import { useEmulatorWheelGesture } from '../input/use-emulator-wheel-gesture'
@@ -45,6 +50,9 @@ type EmulatorDeviceFrameProps = {
   loading: boolean
   isLive: boolean
   visualOrientation: EmulatorDeviceVisualOrientation
+  reportedOrientationRef: RefObject<EmulatorStreamOrientation | null>
+  keyboardCaptureRef: RefObject<EmulatorKeyboardCapture | null>
+  frameStyle: DeviceFrameStyle
   /** False when backgrounded; parks the stream with the pane's visibility. */
   isActive: boolean
   onTap: (x: number, y: number) => void
@@ -69,6 +77,9 @@ export function EmulatorDeviceFrame({
   loading,
   isLive,
   visualOrientation,
+  reportedOrientationRef,
+  keyboardCaptureRef,
+  frameStyle,
   isActive,
   onTap,
   onGesture,
@@ -90,7 +101,12 @@ export function EmulatorDeviceFrame({
   }
   const canInteract = isLive && !loading && !streamError
   const scrcpyDeviceId = scrcpyDeviceIdFromStreamUrl(previewUrl)
-  const controlStream = useEmulatorControlStream(wsUrl, canInteract, scrcpyDeviceId)
+  const controlStream = useEmulatorControlStream(
+    wsUrl,
+    canInteract,
+    scrcpyDeviceId,
+    reportedOrientationRef
+  )
   const { connected, reportedOrientation, sendTouch } = controlStream
   const visualStreamGeometry = useMemo(
     () =>
@@ -110,7 +126,12 @@ export function EmulatorDeviceFrame({
     keyboardProxyRef,
     onKeyboardProxyCompositionEnd,
     onKeyboardProxyInput
-  } = useEmulatorScreenKeyboard({ ...controlStream, canInteract, worktreeId })
+  } = useEmulatorScreenKeyboard({
+    ...controlStream,
+    canInteract,
+    captureRef: keyboardCaptureRef,
+    worktreeId
+  })
 
   const mapEventToScreenPoint = useCallback(
     (event: ScreenCoordinateEvent): EmulatorScreenPoint | null =>
@@ -335,8 +356,8 @@ export function EmulatorDeviceFrame({
     [deviceName, streamAspectRatio]
   )
   const frameLayout = useMemo(
-    () => fitDeviceFrameToPane(paneSize, screenAspectRatio, frameKind),
-    [frameKind, screenAspectRatio, paneSize]
+    () => fitDeviceFrameToPane(paneSize, screenAspectRatio, frameKind, frameStyle),
+    [frameKind, frameStyle, screenAspectRatio, paneSize]
   )
 
   return (
@@ -352,10 +373,15 @@ export function EmulatorDeviceFrame({
           height: frameLayout ? `${frameLayout.height}px` : undefined
         }}
       >
-        {frameLayout?.kind === 'phone' ? <PhoneHardwareButtons layout={frameLayout} /> : null}
+        {frameLayout?.kind === 'phone' && frameStyle !== 'none' ? (
+          <PhoneHardwareButtons layout={frameLayout} />
+        ) : null}
         <div
           data-orca-emulator-frame="true"
-          className="relative overflow-hidden bg-black shadow-lg ring-1 ring-black/25"
+          className={cn(
+            'relative overflow-hidden bg-black',
+            frameStyle !== 'none' && 'shadow-lg ring-1 ring-black/25'
+          )}
           style={{
             left: frameLayout ? `${frameLayout.hardwareOutset}px` : undefined,
             width: frameLayout ? `${frameLayout.shellWidth}px` : '100%',
