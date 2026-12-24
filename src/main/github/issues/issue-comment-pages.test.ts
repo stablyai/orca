@@ -8,7 +8,8 @@ const repository = { owner: 'acme', repo: 'app', host: 'github.com' }
 const everyId = Array.from({ length: 250 }, (_, index) => index + 1)
 
 /** A fake GitHub serving 250 comments, oldest first, 100 per page. */
-function serveComments(options: { failFromPage?: number } = {}): void {
+function serveComments(options: { failFromPage?: number; bodyBytes?: number } = {}): void {
+  const body = 'x'.repeat(options.bodyBytes ?? 0)
   const pageOf = (page: number) => {
     if (options.failFromPage && page >= options.failFromPage) {
       throw new Error('connection reset')
@@ -21,7 +22,7 @@ function serveComments(options: { failFromPage?: number } = {}): void {
       const page = Number(cursor ?? 0) + 1
       const comments = {
         pageInfo: { hasNextPage: page < 3, endCursor: String(page) },
-        nodes: pageOf(page).map((id) => ({ id: `IC_${id}`, databaseId: id }))
+        nodes: pageOf(page).map((id) => ({ id: `IC_${id}`, databaseId: id, body }))
       }
       const issue = cursor ? { comments } : { body: 'Body', comments }
       return { stdout: JSON.stringify({ data: { repository: { issue } } }), stderr: '' }
@@ -29,7 +30,7 @@ function serveComments(options: { failFromPage?: number } = {}): void {
     const endpoint = args.at(-1) ?? ''
     if (endpoint.includes('/comments')) {
       const comments = pageOf(Number(/&page=(\d+)/.exec(endpoint)?.[1] ?? 1))
-      return { stdout: JSON.stringify(comments.map((id) => ({ id }))), stderr: '' }
+      return { stdout: JSON.stringify(comments.map((id) => ({ id, body }))), stderr: '' }
     }
     return {
       stdout: endpoint.endsWith('/issues/7') ? '{"body":"Body","comments":250}' : '',
@@ -65,6 +66,15 @@ it.each([
 ])('keeps the %s pages read before one that fails', async (_source, open) => {
   serveComments({ failFromPage: 3 })
   await expect(open()).resolves.toEqual(everyId.slice(0, 200))
+})
+
+it.each([
+  ['GraphQL', openViaGraphQL],
+  ['REST', openViaRest]
+])('opens over %s with the pages a paired client can receive', async (_source, open) => {
+  serveComments({ bodyBytes: 20_000 })
+  await expect(open()).resolves.toEqual(everyId.slice(0, 100))
+  await expect(open(true)).resolves.toEqual(everyId)
 })
 
 it('never refreshes an issue to a short thread', async () => {

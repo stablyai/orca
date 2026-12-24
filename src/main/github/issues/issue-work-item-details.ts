@@ -22,11 +22,14 @@ import {
 
 import { githubHostExecOptions } from '../repositories/github-repository-host'
 import type { GitHubRepositoryIdentity as GitHubApiRepository } from '../../../shared/github/repositories/repository-identity'
-import { laterCommentPageOptions, readRestIssueComments } from './issue-comment-pages'
+import {
+  collectIssueComments,
+  laterCommentPageOptions,
+  readRestIssueComments
+} from './issue-comment-pages'
 import { getIssueTimelineItems, withIssueClosers } from './issue-timeline'
 import { readViewerLogin } from '../client/fetch/authenticated-viewer'
 import { finishSource } from '../client/fetch/pr-conversation-pagination'
-import { viewerAuthorship } from '../../source-control/comment-viewer-authorship'
 import { noteRepositoryRateLimitSpend, repositoryRateLimitGuard } from '../api/rate-limit'
 
 export type CollapsedIssueDetails = {
@@ -80,9 +83,30 @@ export async function getIssueDetailsViaGraphQL(
     if (fresh && (typeof issue.body !== 'string' || !Array.isArray(issue.comments?.nodes))) {
       return null
     }
+    const toComments = (nodes: NonNullable<typeof issue.comments>['nodes']): Promise<PRComment[]> =>
+      Promise.all(
+        nodes
+          .filter(
+            (comment): comment is NonNullable<typeof comment> =>
+              typeof comment?.databaseId === 'number'
+          )
+          .map(async (comment) => ({
+            id: comment.databaseId as number,
+            author: comment.author?.login ?? 'ghost',
+            authorAvatarUrl: comment.author?.avatarUrl ?? '',
+            body: comment.body ?? '',
+            bodyImageUrls: await githubBodyImageUrls(comment.body, comment.bodyHTML),
+            createdAt: comment.createdAt ?? '',
+            url: comment.url ?? '',
+            isBot: comment.author?.__typename === 'Bot',
+            ...(comment.viewerDidAuthor === true ? { viewerDidAuthor: true } : {})
+          }))
+      )
+    const { comments, add } = collectIssueComments(fresh)
+    const hasRoom = add(await toComments(issue.comments?.nodes ?? []))
     try {
       await finishSource(issue.comments, async (cursor) => {
-        if (repositoryRateLimitGuard(repository, 'graphql', ghOptions).blocked) {
+        if (!hasRoom || repositoryRateLimitGuard(repository, 'graphql', ghOptions).blocked) {
           return undefined
         }
         const page = await queryIssue(
@@ -93,10 +117,12 @@ export async function getIssueDetailsViaGraphQL(
           '-f',
           `cursor=${cursor}`
         )
-        return page?.comments
+        return page?.comments && add(await toComments(page.comments.nodes))
+          ? page.comments
+          : undefined
       })
     } catch (error) {
-      // finishSource appends in place, so opening keeps the pages already read; a refresh must be complete.
+      // Opening keeps the pages already read; a refresh must be complete.
       if (fresh) {
         throw error
       }
@@ -105,24 +131,6 @@ export async function getIssueDetailsViaGraphQL(
     if (itemData?.success && itemData.data.number !== issueNumber) {
       return null
     }
-    const comments: PRComment[] = await Promise.all(
-      (issue.comments?.nodes ?? [])
-        .filter(
-          (comment): comment is NonNullable<typeof comment> =>
-            typeof comment?.databaseId === 'number'
-        )
-        .map(async (comment) => ({
-          id: comment.databaseId as number,
-          author: comment.author?.login ?? 'ghost',
-          authorAvatarUrl: comment.author?.avatarUrl ?? '',
-          body: comment.body ?? '',
-          bodyImageUrls: await githubBodyImageUrls(comment.body, comment.bodyHTML),
-          createdAt: comment.createdAt ?? '',
-          url: comment.url ?? '',
-          isBot: comment.author?.__typename === 'Bot',
-          ...(comment.viewerDidAuthor === true ? { viewerDidAuthor: true } : {})
-        }))
-    )
     const assigneeUsers: GitHubAssignableUser[] = (issue.assignees?.nodes ?? [])
       .filter((assignee): assignee is { login: string; avatarUrl?: string; name?: string | null } =>
         Boolean(assignee?.login)
@@ -156,7 +164,7 @@ export async function getIssueDetailsViaGraphQL(
         : {}),
       body: issue.body ?? '',
       bodyImageUrls: await githubBodyImageUrls(issue.body, issue.bodyHTML),
-      comments,
+      comments: [...comments.values()],
       assignees: assigneeUsers.map((assignee) => assignee.login),
       assigneeUsers,
       participants,
@@ -215,29 +223,22 @@ export async function getIssueBodyAndComments(
       )
         .then(({ stdout }): RestIssue => JSON.parse(stdout))
         .catch((error: unknown) => (fresh ? Promise.reject(error) : null))
-      const [issueResult, restComments, timelineItems, viewerLogin] = await Promise.all([
+      const [issueResult, comments, timelineItems] = await Promise.all([
         issueRead,
-        readRestIssueComments(repository, issueNumber, ghOptions, issueRead, fresh),
-        getIssueTimelineItems(repository, issueNumber, ghOptions, fresh),
-        readViewerLogin(ghOptions)
+        readRestIssueComments(
+          repository,
+          issueNumber,
+          ghOptions,
+          issueRead,
+          readViewerLogin(ghOptions),
+          fresh
+        ),
+        getIssueTimelineItems(repository, issueNumber, ghOptions, fresh)
       ])
       const issue: RestIssue = issueResult ?? {}
       if (fresh && !('body' in issue)) {
         throw new Error('GitHub details unavailable')
       }
-      const comments = await Promise.all(
-        restComments.map(async (comment): Promise<PRComment> => ({
-          id: comment.id,
-          author: comment.user?.login ?? 'ghost',
-          authorAvatarUrl: comment.user?.avatar_url ?? '',
-          body: comment.body ?? '',
-          bodyImageUrls: await githubBodyImageUrls(comment.body, comment.body_html),
-          createdAt: comment.created_at,
-          url: comment.html_url,
-          isBot: comment.user?.type === 'Bot',
-          ...viewerAuthorship(comment.user?.login, viewerLogin)
-        }))
-      )
       return {
         body: issue.body ?? '',
         ...(issueResult ? {} : { bodyUnavailable: true, commentsLoaded: true }),
