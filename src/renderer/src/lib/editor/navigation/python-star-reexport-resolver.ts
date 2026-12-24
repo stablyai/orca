@@ -43,7 +43,7 @@ export async function resolvePythonStarReexport(
       (match) => match[1]
     )
     // Later star imports override earlier bindings.
-    for (const specifier of specifiers.reverse()) {
+    for (const specifier of specifiers.toReversed()) {
       if (signal?.aborted || visited.size > MAX_STAR_MODULES) {
         return []
       }
