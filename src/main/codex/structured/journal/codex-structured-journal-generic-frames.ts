@@ -75,7 +75,7 @@ export class CodexJournalGenericFrames {
   ) {
     this.failures = new CodexTurnFailures({
       account: deps.account,
-      ...(deps.model ? { model: deps.model } : {}),
+      model: deps.model,
       localClock: deps.localClock === true,
       activeTurn,
       receivedAt: () => this.receiptTime(),
