@@ -11,6 +11,7 @@ import {
   steeredTurnChat,
   wokenSteerRoom
 } from './bot-group-woken-steer-room.test-fixture'
+import { journalSubmission, ORCA_SEND } from './bot-journal-submission.test-fixture'
 
 const journal = vi.hoisted(() => vi.fn())
 const operationSent = vi.hoisted(() => vi.fn(async () => true))
@@ -133,3 +134,75 @@ it.each([
   expect(room.store.message(LINE)).toBeNull()
   expect(latestText(room.store)).toBe('Post steer-post')
 })
+
+/** Turn `at` of `chat`, which Orca's continue opened and which answered `text`. */
+function carryOn(chat: ReturnType<typeof steeredTurnChat>, at: number, text: string): void {
+  const turnItemId = `turn-${at}`
+  const prompt = `${turnItemId}-prompt`
+  const add = (itemId: string, body: AgentJournalItemBody) =>
+    chat.snapshot.items.push({
+      itemId,
+      sequence: chat.snapshot.items.length + 1,
+      revision: 1,
+      observedAt: 40,
+      turnScope: { kind: 'turn', turnItemId },
+      body
+    })
+  add(prompt, { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'Continue' }] })
+  chat.snapshot.submissions.push(
+    journalSubmission({
+      clientMessageId: `continue-${at}`,
+      ...ORCA_SEND,
+      answeredInTurn: { turnItemId, via: 'start' }
+    })
+  )
+  add(turnItemId, { kind: 'turn', turnId: String(at), state: 'completed', userItemId: prompt })
+  add(`${turnItemId}-step-0`, say(text))
+}
+
+it.each([
+  ['no later post', false, 'The linter is clean too.'],
+  ['an owner’s post made after the turn ended', true, 'Post later']
+])(
+  'keeps the row right for carried on ends noted before their line was stored, with %s',
+  async (_, posted, shown) => {
+    const { groups, store, groupId } = wokenSteerRoom()
+    const chat = steeredTurnChat([tool], [])
+    chat.snapshot.items = chat.snapshot.items.map((item) =>
+      item.itemId === 'turn-1' && item.body.kind === 'turn'
+        ? { ...item, body: { ...item.body, outcome: 'failure' as const } }
+        : item
+    )
+    carryOn(chat, 2, 'The build is green.')
+    carryOn(chat, 3, 'The linter is clean too.')
+    journal.mockReset()
+    journal.mockResolvedValue(chat)
+    let place!: () => void
+    const placed = new Promise<void>((resolve) => {
+      place = resolve
+    })
+    const noted = ['2', '3'].map((turnId) =>
+      noteBotGroupMemberReply(groups.runtime, STEER_SESSION, turnId, undefined, placed)
+    )
+    await vi.waitFor(() => expect(store.pendingReplyIntents(0)).toHaveLength(2))
+    if (posted) {
+      // Stamped past every turn here, so the line stored next reads before it.
+      store.append(
+        {
+          id: 'later',
+          groupId,
+          author: { kind: 'owner' },
+          text: 'Post later',
+          createdAt: 9_999_999_999_999,
+          turns: []
+        },
+        undefined,
+        ({ text }) => text
+      )
+    }
+    place()
+    await Promise.all(noted)
+    expect(store.message(LINE)?.turns[0].reply).toBe('The linter is clean too.')
+    expect(latestText(store)).toBe(shown)
+  }
+)

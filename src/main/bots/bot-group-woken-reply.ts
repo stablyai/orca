@@ -240,7 +240,11 @@ export async function postWokenGroupReply(
       posted = continueWokenLine(groups.store, snapshot, saved, ended, finished.text, items)
       if (posted) {
         const latest = { authorName: bot.name, text: finished.text, at }
-        groups.store.setLatest(groupId, latest, { after: intent.after, reply: intent.reply })
+        // An end noted before the line was stored holds an older `after` than the line's own place.
+        // An owner's post the line reads before keeps the row, so `after` stays behind it then.
+        const later = ownerPostAfterWokenTurn(saved, groupOwnerPostsBefore(groups.store, saved))
+        const after = later ? intent.after : Math.max(intent.after, saved.sequence)
+        groups.store.setLatest(groupId, latest, { after, reply: intent.reply })
       }
       return
     }
