@@ -32,8 +32,8 @@ import { useIsFoldedComment } from './use-is-folded-comment'
 import { usePrThreadActions } from './use-mobile-pr-comment-actions'
 import { PrThreadScreen } from './PrThreadScreen'
 import { PRCommentComposer } from './PRCommentComposer'
-import { COMMENT_PAGE, PrCommentRows } from './PrCommentRows'
-import { useOwnPostInView } from './use-own-post-in-view'
+import { PrCommentRows } from './PrCommentRows'
+import { useOwnPostsInView } from './use-own-posts-in-view'
 import { NotReady, ScreenFrame, type ScreenProps } from '../pr-tab-screen-frame'
 import { livePrDetails, readyPrData } from '../use-mobile-pr-tab'
 import { formatReviewNumber } from '../mobile-gitlab-mr-adapter'
@@ -58,13 +58,13 @@ export function PrCommentsScreen({ tab, onBack, bottomInset = 0, onOpenFile }: S
   const [filterMenuOpen, setFilterMenuOpen] = useState(false)
   const filterRef = useRef<HostInstance>(null)
   const [showResolved, setShowResolved] = useState(false)
-  const [resolvedLimit, setResolvedLimit] = useState(COMMENT_PAGE)
+  const [resolvedPages, setResolvedPages] = useState(1)
   // A thread or comment pushes over the list like every drill-in; it keeps its id while it slides away.
   const threadPager = useOptionPager<'thread'>()
   const [openThreadId, setOpenThreadId] = useState<string | null>(null)
   const [focusReply, setFocusReply] = useState(false)
   const keyboardHeight = useKeyboardOcclusion()
-  const [limit, setLimit] = useState(COMMENT_PAGE)
+  const [pages, setPages] = useState(1)
   const threadShown = threadPager.page !== null && openThreadId !== null
   // A failed refresh leaves no details: drop the thread before paint so the list's error and Retry show.
   const { forget } = threadPager
@@ -85,17 +85,19 @@ export function PrCommentsScreen({ tab, onBack, bottomInset = 0, onOpenFile }: S
   )
   const notBot = (group: PRCommentGroup) =>
     !hideBots || !isBotPRComment(getPRCommentGroupRoot(group), tab.botAuthorOverrides)
-  const open = (filter === 'unresolved' ? unresolved : groups.filter((g) => !isFolded(g)))
-    .filter(notBot)
+  const { commentActions } = tab
+  const { scrollRef, isOwn, rowRef } = useOwnPostsInView(commentActions.postedIds)
+  // A comment just posted shows whatever the filter, or it would look unsent.
+  const justPosted = (group: PRCommentGroup) => isOwn(getPRCommentGroupRoot(group).id)
+  const open = groups
+    .filter(
+      (group) =>
+        justPosted(group) ||
+        ((filter === 'unresolved' ? isUnresolvedThread(group) : !isFolded(group)) && notBot(group))
+    )
     // Unresolved threads lead; conversation comments follow in timeline order.
     .sort((a, b) => Number(isUnresolvedThread(b)) - Number(isUnresolvedThread(a)))
   const resolved = filter === 'all' ? groups.filter(isFolded).filter(notBot) : []
-  const last = open.at(-1)
-  const { scrollRef, isSincePost, send, onLastLayout } = useOwnPostInView(
-    groups.map(getPRCommentGroupId),
-    last && getPRCommentGroupId(last)
-  )
-  const { commentActions } = tab
   const provider = data?.provider ?? tab.provider ?? 'github'
   const isGitLab = provider === 'gitlab'
   const isPr = details?.item.type === 'pr'
@@ -160,16 +162,8 @@ export function PrCommentsScreen({ tab, onBack, bottomInset = 0, onOpenFile }: S
     />
   )
   const pickFilter = (value: CommentsFilter) => {
-    setLimit(COMMENT_PAGE)
+    setPages(1)
     setFilter(value)
-  }
-  const postComment = async (body: string) => {
-    const posted = await send(() => commentActions.addRootComment(body))
-    if (posted) {
-      // The unresolved list holds only review threads, so it would hide the new comment.
-      setFilter('all')
-    }
-    return posted
   }
   const refLabel = data ? formatReviewNumber(provider, data.pr.number) : ''
   const subtitle = data
@@ -243,7 +237,7 @@ export function PrCommentsScreen({ tab, onBack, bottomInset = 0, onOpenFile }: S
                 submitLabel={t('pullRequest.commentsSection.comment', 'Comment')}
                 submitting={commentActions.isRootBusy}
                 draftKey={commentActions.draftKey(null)}
-                onSubmit={postComment}
+                onSubmit={commentActions.addRootComment}
                 inline
               />
             ) : null}
@@ -293,15 +287,10 @@ export function PrCommentsScreen({ tab, onBack, bottomInset = 0, onOpenFile }: S
           <PrCommentRows
             groups={open}
             row={row}
-            limit={limit}
-            setLimit={setLimit}
-            keep={(group) => isSincePost(getPRCommentGroupId(group))}
-            onLastLayout={onLastLayout}
-            onShowAll={
-              filter === 'unresolved' && groups.some((g) => !isUnresolvedThread(g) && notBot(g))
-                ? () => pickFilter('all')
-                : undefined
-            }
+            pages={pages}
+            onMore={() => setPages((value) => value + 1)}
+            keep={justPosted}
+            rowRef={(group) => rowRef(getPRCommentGroupRoot(group).id)}
           />
           {resolved.length > 0 ? (
             <View>
@@ -315,8 +304,8 @@ export function PrCommentsScreen({ tab, onBack, bottomInset = 0, onOpenFile }: S
                 <PrCommentRows
                   groups={resolved}
                   row={row}
-                  limit={resolvedLimit}
-                  setLimit={setResolvedLimit}
+                  pages={resolvedPages}
+                  onMore={() => setResolvedPages((value) => value + 1)}
                 />
               ) : null}
             </View>

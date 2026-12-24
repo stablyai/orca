@@ -1,5 +1,5 @@
-import type { ReactElement } from 'react'
-import { Pressable, Text, View, type LayoutChangeEvent } from 'react-native'
+import type { ReactElement, Ref } from 'react'
+import { Pressable, Text, View, type HostInstance } from 'react-native'
 import {
   getPRCommentGroupId,
   type PRCommentGroup
@@ -10,67 +10,53 @@ import { pressedStyle, type } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 
 // Each row parses Markdown; page so a long timeline cannot stall the JS thread.
-export const COMMENT_PAGE = 12
+const COMMENT_PAGE = 12
 
-/** One page of comment rows, with the button for the hidden ones where those belong. */
+/** One page of comment rows, with "Show more" where the hidden ones belong. */
 export function PrCommentRows({
   groups,
   row,
-  limit,
-  setLimit,
+  pages,
+  onMore,
   keep,
-  onLastLayout,
-  onShowAll
+  rowRef
 }: {
   groups: readonly PRCommentGroup[]
   row: (group: PRCommentGroup) => ReactElement
-  limit: number
-  setLimit: (limit: number) => void
-  /** Rows shown even past the limit. */
+  pages: number
+  onMore: () => void
+  /** Rows shown even past the page. */
   keep?: (group: PRCommentGroup) => boolean
-  onLastLayout?: (event: LayoutChangeEvent) => void
-  /** Offered at the end when the filter hides other comments. */
-  onShowAll?: () => void
+  rowRef?: (group: PRCommentGroup) => Ref<HostInstance> | undefined
 }) {
+  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
+  const limit = pages * COMMENT_PAGE
   const { visible, hiddenCount } = visibleWithOverflow(groups, limit, keep)
   const rows = visible.map((group) => (
-    <View
-      key={getPRCommentGroupId(group)}
-      onLayout={group === groups.at(-1) ? onLastLayout : undefined}
-    >
+    <View key={getPRCommentGroupId(group)} ref={rowRef?.(group)}>
       {row(group)}
     </View>
   ))
   if (hiddenCount > 0) {
-    const more = (
-      <MoreButton
+    rows.splice(
+      limit,
+      0,
+      <Pressable
         key="more"
-        label={t('pullRequest.commentsSection.showMore', 'Show {{count}} more', {
-          count: shownRowCount(hiddenCount, COMMENT_PAGE)
-        })}
-        onPress={() => setLimit(limit + COMMENT_PAGE)}
-      />
+        onPress={onMore}
+        accessibilityRole="button"
+        style={({ pressed }) => [styles.showMoreButton, pressed && pressedStyle]}
+      >
+        <Text style={styles.showMore}>
+          {t('pullRequest.commentsSection.showMore', 'Show {{count}} more', {
+            count: shownRowCount(hiddenCount, COMMENT_PAGE)
+          })}
+        </Text>
+      </Pressable>
     )
-    rows.splice(limit, 0, more)
-  } else if (onShowAll) {
-    const label = t('pullRequest.screens.showAll', 'Show all')
-    rows.push(<MoreButton key="all" label={label} onPress={onShowAll} />)
   }
   return rows
-}
-
-function MoreButton({ label, onPress }: { label: string; onPress: () => void }) {
-  const styles = useThemedStyles(stylesSheet)
-  return (
-    <Pressable
-      onPress={onPress}
-      accessibilityRole="button"
-      style={({ pressed }) => [styles.showMoreButton, pressed && pressedStyle]}
-    >
-      <Text style={styles.showMore}>{label}</Text>
-    </Pressable>
-  )
 }
 
 const stylesSheet = themedStyleSheet((colors) => ({

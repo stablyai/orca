@@ -14,7 +14,7 @@ import { isResolvableComment } from './pr-comment-actions'
 import { MobileStateView } from '../../../../components/feedback/MobileStateView'
 import { PrMarkdown } from '../PrMarkdown'
 import { PRCommentComposer } from './PRCommentComposer'
-import { useOwnPostInView } from './use-own-post-in-view'
+import { useOwnPostsInView } from './use-own-posts-in-view'
 import { PrCommentAvatar } from './PrCommentAvatar'
 import { NavBarButton } from '../../../../components/nav-bar/NavBarButton'
 import { PrThreadCode } from './PrThreadCode'
@@ -58,10 +58,7 @@ export function PrThreadScreen({
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const keyboardHeight = useKeyboardOcclusion()
-  const replies = thread?.kind === 'thread' ? thread.replies : []
-  const messages = thread ? [getPRCommentGroupRoot(thread), ...replies] : []
-  const messageIds = messages.map(({ id }) => String(id))
-  const { scrollRef, send, onLastLayout } = useOwnPostInView(messageIds, messageIds.at(-1))
+  const { scrollRef, rowRef } = useOwnPostsInView(actions?.postedIds)
   if (!thread) {
     return (
       <ScreenFrame
@@ -80,6 +77,8 @@ export function PrThreadScreen({
   }
   const root = getPRCommentGroupRoot(thread)
   const hunk = root.side === 'LEFT' ? root.originalDiffHunk : root.diffHunk
+  const replies = thread.kind === 'thread' ? thread.replies : []
+  const messages = [root, ...replies]
   const location = prCommentLocation(root)
   const filePath = root.path
   const canResolve = actions !== undefined && isResolvableComment(root)
@@ -135,7 +134,7 @@ export function PrThreadScreen({
               submitLabel={t('pullRequest.commentCard.reply', 'Reply')}
               submitting={actions.isReplyBusy(root.id)}
               draftKey={actions.draftKey(root.id)}
-              onSubmit={(body) => send(() => actions.reply(root, body))}
+              onSubmit={(body) => actions.reply(root, body)}
               autoFocus={focusReply}
               inline
             />
@@ -165,11 +164,7 @@ export function PrThreadScreen({
           <PrThreadCode lines={threadDiffLines(hunk, root.line, root.startLine, root.side)} />
         ) : null}
         {messages.map((comment) => (
-          <View
-            key={comment.id}
-            style={styles.message}
-            onLayout={comment === messages.at(-1) ? onLastLayout : undefined}
-          >
+          <View key={comment.id} ref={rowRef(comment.id)} style={styles.message}>
             <View style={styles.head}>
               <PrCommentAvatar login={comment.author} size={PR_COMMENT_AVATAR} />
               <View style={styles.byline}>

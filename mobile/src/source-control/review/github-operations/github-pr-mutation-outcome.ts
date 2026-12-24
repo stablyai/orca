@@ -4,7 +4,9 @@ import { refusedRpcMessageOrFallback } from '../../../transport/rpc/rpc-refusal-
 import type { RpcResponse } from '../../../transport/rpc/rpc-wire-types'
 import type { GitHubPrMutationStatus } from './github-pr-mutation-reply-schema'
 
-export type GitHubPrMutationOutcome = { ok: true } | { ok: false; error: string }
+export type GitHubPrMutationOutcome =
+  | { ok: true; commentId?: number }
+  | { ok: false; error: string }
 
 function requestFailedFallback(method: string): string {
   return translate('session.githubPrRpc.requestFailed', 'Request failed: {{method}}', { method })
@@ -55,8 +57,11 @@ export async function settleGithubPrMutation(
   } catch (error) {
     return { ok: false, error: refusedRpcMessageOrFallback(error, fallback) }
   }
-  if (!status.structured || status.ok === true) {
+  if (!status.structured) {
     return { ok: true }
+  }
+  if (status.ok === true) {
+    return { ok: true, commentId: status.commentId }
   }
   return { ok: false, error: extractMutationError(status.error, method) }
 }
