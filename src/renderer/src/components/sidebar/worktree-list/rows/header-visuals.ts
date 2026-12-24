@@ -5,6 +5,7 @@ import type { Translate } from '@/i18n/use-translate'
 import type { PRGroupKey } from '../../../../../../shared/workspace-view/workspace-pr-groups'
 import type { SidebarHeaderIcon } from '../../../../../../shared/sidebar-list/row-types'
 import {
+  FOLDERS_GROUP_KEY,
   OTHER_WINDOWS_GROUP_KEY,
   PINNED_GROUP_KEY
 } from '../../../../../../shared/sidebar-list/sections/group-keys'
@@ -132,6 +133,7 @@ export function canCollapseSectionHeader(
       Boolean(row.projectGroup) ||
       hasWorkspaceStatus ||
       row.key === PINNED_GROUP_KEY ||
+      row.key === FOLDERS_GROUP_KEY ||
       row.key === OTHER_WINDOWS_GROUP_KEY)
   )
 }

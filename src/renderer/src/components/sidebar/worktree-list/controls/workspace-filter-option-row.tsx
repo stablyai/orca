@@ -1,6 +1,7 @@
 import type React from 'react'
 import {
   CalendarClock,
+  FolderTree,
   GitBranch,
   GitCommitHorizontal,
   MonitorSmartphone,
@@ -138,6 +139,23 @@ export function WorkspaceFilterOptionRow({
       indented={row.indented}
       checked={checked}
       onChange={row.set}
+    />
+  )
+}
+
+export function ShowProjectGroupsFilterRow(): React.JSX.Element | null {
+  const t = useTranslate()
+  const hasGroups = useAppStoreKey('projectGroups', (groups) => groups.length > 0)
+  const show = useAppStoreKey('showProjectGroups')
+  if (!hasGroups) {
+    return null
+  }
+  return (
+    <FilterToggleRow
+      icon={<FolderTree className="size-3.5" />}
+      label={t('auto.components.sidebar.SidebarWorkspaceOptionsMenu.showGroups', 'Show groups')}
+      checked={show}
+      onChange={appStoreActions.setShowProjectGroups}
     />
   )
 }

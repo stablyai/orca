@@ -13,6 +13,7 @@ import type {
   WorktreeGroupBy
 } from '../../../../../../shared/sidebar-list/row-types'
 import type { SidebarOccurrencePlan } from '../../../../../../shared/sidebar-list/hosts/sidebar-row-host'
+import type { WorktreeOccurrence } from '../../../../../../shared/sidebar-list/lineage/worktree-occurrence-plan'
 import { planSidebarRows } from '../../../../../../shared/sidebar-list/sidebar-row-plan'
 import type { SidebarLineageParentIdentities } from '../../../../../../shared/sidebar-list/lineage/worktree-lineage-projection'
 import { createSidebarPRGroupReader } from '../grouping/pr-group-key'
@@ -68,6 +69,16 @@ export function getWorktreeRevealCollapsedGroupKeys(args: {
   if (!occurrence) {
     return []
   }
+  return occurrenceRevealKeys(plan, occurrence, args.hostScopedGroups).filter((key) =>
+    args.collapsedGroups.has(key)
+  )
+}
+
+export function occurrenceRevealKeys(
+  plan: SidebarOccurrencePlan,
+  occurrence: WorktreeOccurrence<Worktree>,
+  hostScopedGroups: boolean
+): string[] {
   const keys: string[] = []
   let root = occurrence
   while (root.parent) {
@@ -78,8 +89,8 @@ export function getWorktreeRevealCollapsedGroupKeys(args: {
   keys.push(`host:${hostId}`)
   let path: typeof occurrence.sectionPath | undefined = occurrence.sectionPath
   while (path) {
-    keys.push(args.hostScopedGroups ? getHostSectionCollapseKey(path.key, hostId) : path.key)
+    keys.push(hostScopedGroups ? getHostSectionCollapseKey(path.key, hostId) : path.key)
     path = path.parent
   }
-  return [...new Set(keys)].filter((key) => args.collapsedGroups.has(key))
+  return [...new Set(keys)]
 }

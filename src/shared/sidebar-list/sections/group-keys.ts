@@ -30,6 +30,8 @@ export function isProjectOrPinnedSectionGroupKey(key: string): boolean {
 
 export const ALL_GROUP_KEY = 'all'
 
+export const FOLDERS_GROUP_KEY = 'folder-workspaces'
+
 export const OTHER_WINDOWS_GROUP_KEY = 'other-windows'
 
 /** Headings that hold a window's whole list. */

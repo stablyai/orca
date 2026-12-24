@@ -106,7 +106,7 @@ export function useSidebarSectionRows(args: SectionRowsArgs) {
   const { repos, worktrees, repoMap, defaultHostId } = args
   const lineageParentIdentities = useAppStoreWithHostStatuses(selectSidebarLineageParentIdentities)
   const workspaceHostOrder = useAppStoreKey('workspaceHostOrder')
-  const { setWorkspaceHostOrder } = appStoreActions
+  const showProjectGroups = useAppStoreKey('showProjectGroups')
 
   // Why: manual header order is bound to state.repos; Recent/Smart derive order from the sorted worktree stream.
   const allRepoIds = useMemo(() => repos.map((r) => r.id), [repos])
@@ -153,6 +153,7 @@ export function useSidebarSectionRows(args: SectionRowsArgs) {
     () =>
       planSidebarRows({
         groupBy: args.groupBy,
+        showProjectGroups,
         sortBy: args.sortBy,
         worktrees,
         repoMap,
@@ -183,6 +184,7 @@ export function useSidebarSectionRows(args: SectionRowsArgs) {
       }),
     [
       args.groupBy,
+      showProjectGroups,
       args.sortBy,
       worktrees,
       repos,
@@ -253,14 +255,14 @@ export function useSidebarSectionRows(args: SectionRowsArgs) {
   const [hostDragActive, setHostDragActive] = useState(false)
   const handleReorderHostSections = useCallback(
     (orderedVisibleHostIds: ExecutionHostId[]) =>
-      setWorkspaceHostOrder(
+      appStoreActions.setWorkspaceHostOrder(
         mergeDraggedHostSectionOrder(
           orderedVisibleHostIds,
           workspaceHostOrder,
           orderedHostOptions.map((host) => host.id)
         )
       ),
-    [orderedHostOptions, setWorkspaceHostOrder, workspaceHostOrder]
+    [orderedHostOptions, workspaceHostOrder]
   )
   const sectionRows = useMemo(() => {
     const sectioned = addHostSectionRows({

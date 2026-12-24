@@ -1,5 +1,6 @@
 import React, { useCallback, useLayoutEffect, useReducer, useRef, useState } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { useWorktreeNativeDrag } from '../drag/use-native-drag'
 import { WorktreeViewportChunk as Viewport } from '../listing/worktree-list-chunks'
 import { usePendingSidebarReveal } from '../navigation/use-pending-reveal'
@@ -40,6 +41,7 @@ export const WorktreeViewport = React.memo(function WorktreeViewport({
   viewportContentRef: React.Ref<HTMLDivElement>
 }) {
   const t = useTranslate()
+  const showProjectGroups = useAppStoreKey('showProjectGroups')
   const scrollRef = useRef<HTMLDivElement>(null)
   const [scrollElement, setScrollElement] = useState<HTMLDivElement | null>(null)
   const setScrollRootRef = useCallback((node: HTMLDivElement | null) => {
@@ -62,6 +64,7 @@ export const WorktreeViewport = React.memo(function WorktreeViewport({
   usePendingSidebarReveal({
     ...props,
     ...reveal,
+    showProjectGroups,
     renderRows: props.rows,
     virtualizer: props.visible ? virtualizer : null,
     scrollRef,
