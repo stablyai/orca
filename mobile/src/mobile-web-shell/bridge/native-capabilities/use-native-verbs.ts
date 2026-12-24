@@ -55,6 +55,7 @@ export type NativeVerbs = {
   canPickMedia: boolean
   canNameMedia: boolean
   canReadMediaSkipped: boolean
+  canCaptureMedia: boolean
   writeClipboardText: (value: string) => Promise<boolean>
   readClipboardText: () => Promise<string>
   pickMedia: (source: BridgeMediaSource, multiple: boolean) => Promise<readonly BridgeMediaItem[]>
@@ -62,6 +63,7 @@ export type NativeVerbs = {
   releaseMedia: (handle: string) => Promise<boolean>
   nameMedia: (handle: string) => Promise<string | null>
   readMediaSkipped: () => Promise<BridgeMediaSkipped>
+  captureMedia: () => Promise<readonly BridgeMediaItem[]>
   startAudio: (sampleRate: number) => Promise<z.infer<typeof audioStartResultSchema>>
   readAudio: (maxBytes: number) => Promise<BridgeAudioChunk>
   // Stop carries final ring audio; stopped:false is normal after a repeated stop or an OS-ended capture.
@@ -187,6 +189,8 @@ export function useNativeVerbs(): NativeVerbs {
         has('native.media.pick') && has('native.media.read') && has('native.media.release'),
       canNameMedia: has('native.media.name'),
       canReadMediaSkipped: has('native.media.skipped'),
+      canCaptureMedia:
+        has('native.media.capture') && has('native.media.read') && has('native.media.release'),
       writeClipboardText: async (value) =>
         (await call('native.clipboard.write', { mime, value }, clipboardWriteResultSchema)).written,
       readClipboardText: async () =>
@@ -200,6 +204,8 @@ export function useNativeVerbs(): NativeVerbs {
       nameMedia: async (handle) =>
         (await call('native.media.name', { handle }, mediaNameResultSchema)).name,
       readMediaSkipped: () => call('native.media.skipped', {}, mediaSkippedResultSchema),
+      captureMedia: async () =>
+        (await call('native.media.capture', {}, mediaPickResultSchema)).items,
       startAudio: (sampleRate) =>
         call('native.audio.start', { sampleRate }, audioStartResultSchema),
       readAudio: (maxBytes) => call('native.audio.read', { maxBytes }, audioReadResultSchema),

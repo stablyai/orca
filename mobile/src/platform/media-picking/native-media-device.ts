@@ -72,6 +72,11 @@ export function nativeMediaDeviceDeps(
     // DocumentPicker has no selection cap; enforce remaining room again before staging and minting.
     launchFiles: ({ multiple }) =>
       DocumentPicker.getDocumentAsync({ type: '*/*', multiple, copyToCacheDirectory: true }),
+    requestCameraPermission: async () =>
+      (await ImagePicker.requestCameraPermissionsAsync()).granted,
+    // JPEG at quality < 1 so agents and the page can read every capture.
+    launchCamera: () =>
+      ImagePicker.launchCameraAsync({ mediaTypes: ['images'], base64: false, quality: 0.9 }),
     readClipboardImage: () => Clipboard.getImageAsync({ format: 'png' }),
     stageBase64: async (base64) => {
       const file = stagedMediaFile('png')

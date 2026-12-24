@@ -67,11 +67,8 @@ async function pickImageItems(
   source: MobileImageSource,
   multiple: boolean
 ): Promise<readonly BridgeMediaItem[]> {
-  if (source === 'camera') {
-    throw new Error('Camera capture is not available in the web shell')
-  }
   try {
-    return await verbs.pickMedia(source, multiple)
+    return await (source === 'camera' ? verbs.captureMedia() : verbs.pickMedia(source, multiple))
   } catch (error) {
     throw mapImageMediaVerbError(error)
   }
@@ -247,7 +244,8 @@ export function useMediaPicker(): MediaPicker {
           throwCapturedSkippedFileError(skipped)
         }
       }),
-      ...(verbs.canPickMedia ? { pickStagedFiles: () => stagedFiles(verbs) } : {})
+      ...(verbs.canPickMedia ? { pickStagedFiles: () => stagedFiles(verbs) } : {}),
+      canTakePhoto: verbs.canCaptureMedia
     }),
     [verbs]
   )

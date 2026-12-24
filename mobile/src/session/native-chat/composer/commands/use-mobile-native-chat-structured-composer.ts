@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import { Platform } from 'react-native'
+import { useMediaPicker } from '../../../../platform/media-picking/media-picker'
 import type { MobileImageSource } from '../../../../platform/media-picking/media-picker-contract'
 import type { AgentSessionConversationCommand } from '../../../../../../src/shared/agent-session/conversation-context/agent-session-conversation-command'
 import type { MobileNativeChatStructuredComposer } from './mobile-native-chat-structured-composer'
@@ -26,7 +26,7 @@ export function useMobileNativeChatStructuredComposer(args: {
 }): MobileNativeChatStructuredComposer | null {
   const { structured, acceptsFiles, compactInstructions, files, threadGoal, mcpPanel } = args
   const { accountUsage, conversationCommands, onCommandNotice } = args
-  const attachImage = Platform.OS === 'web' ? undefined : args.attachImage
+  const attachImage = useMediaPicker().canTakePhoto ? args.attachImage : undefined
   const { commands, onMenuOpen, setMenuOpen } = args.sessionCommands
   const { files: pendingFiles, attachFiles, attachPastedText, removeFiles } = files
   // Memoize commands separately so attachment changes cannot rebuild the menu catalog.

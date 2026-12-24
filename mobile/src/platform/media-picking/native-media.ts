@@ -1,8 +1,8 @@
 import { FileMode } from 'expo-file-system'
 import {
-  BRIDGE_MEDIA_NAME_MAX_CHARS,
   BRIDGE_MEDIA_READ_MAX_BYTES,
   mediaNameParamsSchema,
+  mediaCaptureParamsSchema,
   mediaPickParamsSchema,
   mediaReadParamsSchema,
   mediaReleaseParamsSchema,
@@ -12,7 +12,7 @@ import {
 } from '../../mobile-web-shell/bridge/native-capabilities/bridge-media-verbs'
 import type { BridgeNativeVerb } from '../../mobile-web-shell/bridge/native-capabilities/bridge-native-verbs'
 import { BridgeNativeVerbRefusedError } from '../../mobile-web-shell/host-bridge/bridge-host-errors'
-import { sliceAtCodeUnitLimit } from '../../../../src/shared/text/surrogate-safe-text-slice'
+import { pickedName, readAssets, type PickedAsset, type PickerResult } from './native-media-assets'
 import type {
   MediaHandleRegistry,
   StagedMedia
@@ -33,22 +33,13 @@ export type NativeMediaFile = {
   open: (mode?: FileMode) => NativeMediaFileHandle
 }
 
-type PickedAsset = {
-  readonly uri: string
-  readonly mimeType?: string | null
-  readonly width?: number
-  readonly height?: number
-  readonly name?: string | null
-  readonly fileName?: string | null
-}
-
-type PickerResult = { readonly canceled: boolean; readonly assets?: readonly PickedAsset[] | null }
-
 export type NativeMediaDeps = {
   readonly registry: MediaHandleRegistry
   // Bound selection by remaining registry room when the picker supports a limit.
   readonly launchLibrary: (options: { multiple: boolean; limit: number }) => Promise<PickerResult>
   readonly launchFiles: (options: { multiple: boolean; limit: number }) => Promise<PickerResult>
+  readonly requestCameraPermission: () => Promise<boolean>
+  readonly launchCamera: () => Promise<PickerResult>
   readonly readClipboardImage: () => Promise<{
     readonly data: string
     readonly size?: { readonly width: number; readonly height: number }
@@ -189,7 +180,7 @@ export function createNativeMediaVerbServer(
   }
 
   async function pickFrom(
-    source: BridgeMediaSource,
+    source: BridgeMediaSource | 'camera',
     multiple: boolean,
     isCurrent: () => boolean
   ): Promise<StageOutcome> {
@@ -233,11 +224,16 @@ export function createNativeMediaVerbServer(
       return assets
     }
 
-    // Expo’s OS library picker needs no permission preflight; an extra denial could block a pick the OS would allow.
+    // Expo’s OS library picker needs no permission preflight; an extra denial could block a pick the OS would allow. The camera does.
+    if (source === 'camera' && !(await deps.requestCameraPermission())) {
+      throw new BridgeNativeVerbRefusedError('native_media_permission_denied', 'camera denied')
+    }
     const assets = readAssets(
       await (source === 'library'
         ? deps.launchLibrary({ multiple, limit: room })
-        : deps.launchFiles({ multiple, limit: room }))
+        : source === 'camera'
+          ? deps.launchCamera()
+          : deps.launchFiles({ multiple, limit: room }))
     )
     if (!isCurrent()) {
       discardOwnedAssets(assets)
@@ -268,8 +264,16 @@ export function createNativeMediaVerbServer(
   }
 
   return async (verb, params) => {
-    if (verb === 'native.media.pick') {
-      const { source, multiple } = mediaPickParamsSchema.parse(params)
+    if (verb === 'native.media.pick' || verb === 'native.media.capture') {
+      // A capture is a single-item pick from the camera.
+      const { source, multiple } =
+        verb === 'native.media.pick'
+          ? mediaPickParamsSchema.parse(params)
+          : {
+              ...mediaCaptureParamsSchema.parse(params),
+              source: 'camera' as const,
+              multiple: false
+            }
       const generation = deps.registry.generation
       const isCurrent = (): boolean => deps.registry.generation === generation
       const tracksSkipped = multiple && source !== 'clipboard'
@@ -313,22 +317,4 @@ export function createNativeMediaVerbServer(
     const { handle } = mediaReleaseParamsSchema.parse(params)
     return { released: deps.registry.release(handle) }
   }
-}
-
-function pickedName(asset: PickedAsset): string | null {
-  const name = (asset.name ?? asset.fileName ?? '').trim()
-  if (name.length === 0) {
-    return null
-  }
-  if (name.length <= BRIDGE_MEDIA_NAME_MAX_CHARS) {
-    return name
-  }
-  // Keep a short extension because agents infer file type from it.
-  const dot = name.lastIndexOf('.')
-  const extension = dot > 0 && name.length - dot <= 16 ? name.slice(dot) : ''
-  return sliceAtCodeUnitLimit(name, BRIDGE_MEDIA_NAME_MAX_CHARS - extension.length) + extension
-}
-
-function readAssets(result: PickerResult): readonly PickedAsset[] {
-  return result.canceled ? [] : (result.assets ?? [])
 }
