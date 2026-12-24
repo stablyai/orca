@@ -6,7 +6,9 @@ import { generateId } from '../generated-id'
 import { handHelperMailToRun } from '../messages/helper-mailbox-hand-back'
 import { everyColumnOf } from '../row-column-lists'
 
-export const PEER_QUESTION_NOTICE_PAYLOAD = '{"questionNotice":true}'
+/** Names the asking Dispatch in the id, so settlement finds its notices in whichever mailbox took them. */
+export const peerQuestionNoticeIdPrefix = (dispatchId: string): string =>
+  `msg_question_notice_${dispatchId}`
 
 export function createQuestion(
   this: OrchestrationDb,
@@ -245,10 +247,8 @@ export function listPendingQuestionIdsForDispatch(
 export function closeQuestionsForDispatch(this: OrchestrationDb, dispatchId: string): string[] {
   // Unread automatic notices belong to the ended task; ordinary coordinator mail can start a follow-up.
   const notices = this.db
-    .prepare(`
-    SELECT id FROM messages WHERE to_handle = ? AND read = 0 AND reply_to IS NOT NULL AND payload = ?
-  `)
-    .all(`dispatch:${dispatchId}`, PEER_QUESTION_NOTICE_PAYLOAD)
+    .prepare("SELECT id FROM messages WHERE id > ?1 || '_' AND id < ?1 || '_~' AND read = 0")
+    .all(peerQuestionNoticeIdPrefix(dispatchId))
   if (notices.length > 0) {
     this.markAsReadAndDelivered(
       notices.flatMap(({ id }) => (typeof id === 'string' ? [id] : [])),

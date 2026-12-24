@@ -1,9 +1,12 @@
 import type { RpcContext } from '../../../core'
 import { readMessageSenderDispatch } from '../../../../orchestration/db/messages/message-sender-dispatch'
-import { PEER_QUESTION_NOTICE_PAYLOAD } from '../../../../orchestration/db/questions/question-threads'
+import { generateId } from '../../../../orchestration/db/generated-id'
+import { peerQuestionNoticeIdPrefix } from '../../../../orchestration/db/questions/question-threads'
 import { recordReceiptForPostCommitNudge } from './mutation-replay-nudge'
 import { exposeMessage } from './mailbox-message-receipt'
+import { resolveRunBoundDispatchRecipient } from './recipient-routing'
 import { questionNoticeRequestId } from './remote-ask-notices'
+import { armStrandedDispatchMailCheck } from './send-delivery-hold'
 
 /** Only the coordinator's automatic request uses this key; forwarded user sends have their own namespace. */
 export function peerQuestionNotice(
@@ -53,21 +56,28 @@ export function receivePeerQuestionNotice(
       recordMutationReceipt?.(expired)
       return { receipt: expired, nudge: undefined }
     }
+    const runBound = resolveRunBoundDispatchRecipient(runtime, db, dispatch.id)
     const message = db.insertMessage({
+      id: generateId(peerQuestionNoticeIdPrefix(dispatch.id)),
       from: caller.address,
-      to: `dispatch:${dispatch.id}`,
+      to: runBound?.to ?? `dispatch:${dispatch.id}`,
       type: 'status',
       subject: params.subject,
       body: params.body,
       threadId: questionId,
       replyTo: questionId,
-      runId: dispatch.run_id,
-      payload: PEER_QUESTION_NOTICE_PAYLOAD
+      runId: runBound?.runId ?? dispatch.run_id
     })
     return recordReceiptForPostCommitNudge(
       recordMutationReceipt,
       { message: exposeMessage(message) },
-      () => runtime.notifyMessageArrived(message.to_handle, message.type)
+      () => {
+        const takenByWaiter = runtime.hasMessageWaiterFor(message.to_handle, message.type)
+        runtime.notifyMessageArrived(message.to_handle, message.type)
+        if (!takenByWaiter) {
+          armStrandedDispatchMailCheck(runtime, db, message.to_handle, message.id)
+        }
+      }
     )
   })
   committed.nudge?.()

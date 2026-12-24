@@ -1,13 +1,20 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 import { ORCHESTRATION_CONTRACT_VERSION } from '../../../../../../shared/orchestration/orchestration-runtime-capabilities'
+import {
+  disposeStrandedWorkerMailMonitor,
+  STRANDED_WORKER_MAIL_BOUNCE_MS
+} from '../../../../orchestration/workers/reports/unread-worker-mail-bounce'
 import { RpcDispatcher } from '../../../dispatcher'
 import { ORCHESTRATION_METHODS } from '../orchestration'
 import { createOrchestrationRpcHarness } from '../rpc-test-harness'
 import { planWorkerFollowUp } from './worker-follow-up'
 
 const harness = createOrchestrationRpcHarness()
-afterEach(() => harness.cleanup())
+afterEach(() => {
+  vi.useRealTimers()
+  harness.cleanup()
+})
 
 function pairedWorker(source: 'ask' | 'send') {
   const { runtime, db } = harness.setup(false)
@@ -78,7 +85,7 @@ function pairedWorker(source: 'ask' | 'send') {
       })
     ).toMatchObject({ action: 'settled' })
   }
-  return { db, dispatch, run, to, send, finish, wake }
+  return { runtime, db, dispatch, run, to, send, finish, wake }
 }
 
 it.each(['ask', 'send'] as const)(
@@ -156,3 +163,59 @@ it('keeps an intentional status in the same thread eligible to continue the work
   expect(db.getDispatchContextById(dispatch.id)?.follow_up_mail_at).toBeTruthy()
   expect(planWorkerFollowUp(db, dispatch.id, 'status')?.kind).toBe('start')
 })
+
+it('reports a notice still unread behind a held terminal to the coordinator', async () => {
+  vi.useFakeTimers()
+  const { runtime, db, dispatch, run, send } = pairedWorker('ask')
+  db.markWorkerDispatchReady(dispatch.id)
+  vi.spyOn(runtime, 'readTerminalMailHold').mockReturnValue({ kind: 'busy-program' })
+  expect(await send()).toMatchObject({ ok: true })
+  await vi.advanceTimersByTimeAsync(STRANDED_WORKER_MAIL_BOUNCE_MS)
+  expect(db.getAllMessagesForHandle(`run:${run.run_id}`)).toContainEqual(
+    expect.objectContaining({
+      type: 'escalation',
+      subject: 'Queued mail has not reached the worker'
+    })
+  )
+  disposeStrandedWorkerMailMonitor(runtime)
+})
+
+it.each(['ask', 'send'] as const)(
+  'files a nested coordinator’s notice where its check waits and retires it on settlement (%s)',
+  async (source) => {
+    const { runtime, db, dispatch, to, send, finish, wake } = pairedWorker(source)
+    const paneKey = 'tab_worker:bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'
+    vi.mocked(runtime.getTerminalPaneKey).mockImplementation((handle) =>
+      handle === 'term_worker' ? paneKey : null
+    )
+    db.prepareStartingWorkerAuthority({
+      dispatchId: dispatch.id,
+      handle: 'term_worker',
+      paneKey,
+      processIncarnation: 'runtime_test:term_worker:1',
+      worktreeId: 'repo::/workspace',
+      setupState: 'not_applicable',
+      effects: []
+    })
+    const nested = db.createRun({
+      objective: 'Nested',
+      coordinatorHandle: 'term_worker',
+      coordinatorPaneKey: paneKey
+    })
+    const mailbox = `run:${nested.id}`
+    expect(await send()).toMatchObject({ ok: true })
+    expect(db.getUnreadMessages(mailbox)).toMatchObject([
+      { run_id: nested.id, body: 'Decide it yourself.' }
+    ])
+    expect(db.getAllMessagesForHandle(to)).toHaveLength(0)
+    expect(wake).toHaveBeenCalledWith(mailbox, 'status')
+    const ordinary = db.insertMessage({
+      from: 'term_helper',
+      to: mailbox,
+      subject: 'Helper update',
+      runId: nested.id
+    })
+    finish()
+    expect(db.getUnreadMessages(mailbox).map((message) => message.id)).toEqual([ordinary.id])
+  }
+)
