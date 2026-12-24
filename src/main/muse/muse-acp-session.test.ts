@@ -117,4 +117,40 @@ describe('Muse ACP session', () => {
       agent.close()
     }
   })
+
+  // Frames as Muse 1.5.5 sent them. A bot restates its changed files only after this row.
+  it('turns a compaction Muse ran by itself into a compaction row', () => {
+    const { agent, runtime, spec } = museSession()
+    const timeline = new AcpTimelineTranslator({ sessionId, dialect: spec.dialect })
+    const frame = (update: Record<string, unknown>) =>
+      timeline.notification(
+        'session/update',
+        {
+          sessionId,
+          update: {
+            toolCallId: 'c1',
+            title: 'Context compacted',
+            _meta: { 'dev.muse': { compaction: { trigger: 'auto', tokensBefore: 447211 } } },
+            ...update
+          }
+        },
+        2
+      )
+    try {
+      timeline.openPrompt('long', 1)
+      const started = frame({ sessionUpdate: 'tool_call', kind: 'other', status: 'in_progress' })
+      const ended = frame({ sessionUpdate: 'tool_call_update', status: 'completed' })
+      expect(started.some((event) => event.type.startsWith('item.'))).toBe(false)
+      expect(ended).toEqual([
+        expect.objectContaining({
+          type: 'item.close',
+          body: { kind: 'status', text: 'Context compacted', presentation: 'compaction' }
+        })
+      ])
+    } finally {
+      runtime.close()
+      timeline.dispose()
+      agent.close()
+    }
+  })
 })
