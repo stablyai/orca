@@ -1,6 +1,6 @@
 import { useCallback } from 'react'
 import { translate } from '@/i18n/i18n'
-import { readEditorPanelFileContent } from './editor-panel-file-reads'
+import { completeEditorPanelFileRead, readEditorPanelFileContent } from './editor-panel-file-reads'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import {
   getConnectionIdForFile,
@@ -262,13 +262,11 @@ export function useEditorPanelFileContentLoader({
         ) {
           state.setTerminalArtifactGrant(id, servedGrantId)
         }
-        // Why: a bytes custom editor pages a binary file on the same route, a granted one through the grant that served it.
-        const byteSource = result.isBinary
-          ? servedGrantId
-            ? { ...readArgs, terminalArtifactGrantId: servedGrantId }
-            : readArgs
-          : null
-        const loaded = byteSource ? { ...result, byteSource } : result
+        const loaded = completeEditorPanelFileRead(
+          result,
+          readArgs,
+          requestedFile?.fileContentReloadNonce
+        )
         setFileContents((prev) =>
           requestCurrent() ? { ...prev, [id]: keepShownCsvPreview(prev[id], loaded) } : prev
         )

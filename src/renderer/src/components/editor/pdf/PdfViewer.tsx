@@ -19,6 +19,7 @@ import type { EditorTabViewStateOwner } from '../model-lifetime/retention/editor
 import { createPdfViewerSession } from './pdf-viewer-session'
 import {
   consumePdfPageRequest,
+  isPdfPageRequestReady,
   subscribePdfPageRequests,
   type PdfPageRequest
 } from './pdf-page-request'
@@ -48,6 +49,7 @@ type PdfViewerProps = {
   src?: string
   /** The file's size, which pdf.js needs to read `src` by range. */
   byteSize?: number
+  fileContentReloadNonce?: number
   filePath: string
   // Persist zoom only with owner-qualified identity; diff/conflict callers must not use a path-only key.
   preferenceKey?: string | null
@@ -74,6 +76,7 @@ function PdfDocumentViewer({
   content,
   src,
   byteSize,
+  fileContentReloadNonce = 0,
   filePath,
   preferenceKey = null,
   scrollCacheKey = null,
@@ -102,6 +105,8 @@ function PdfDocumentViewer({
   const findControllerRef = useRef<InstanceType<typeof PDFFindController> | null>(null)
   const pdfViewerRef = useRef<InstanceType<typeof PdfJsViewer> | null>(null)
   const sessionRef = useRef<ReturnType<typeof createPdfViewerSession> | null>(null)
+  const sessionReloadNonceRef = useRef<number | null>(null)
+  const loadingReloadNonceRef = useRef(fileContentReloadNonce)
   const pageRequestRef = useRef<PdfPageRequest | null>(null)
   // Retain zoom through viewer rebuilds; durable preferences restore it after remount or restart.
   const scalePreferenceRef = useRef<PdfScalePreference>('page-width')
@@ -117,7 +122,11 @@ function PdfDocumentViewer({
     }
     return subscribePdfPageRequests(requestFileId, requestViewStateId, (request) => {
       pageRequestRef.current = request
-      sessionRef.current?.requestPage(request, () => {
+      const session = sessionRef.current
+      if (!session || !isPdfPageRequestReady(request, sessionReloadNonceRef.current)) {
+        return
+      }
+      session.requestPage(request, () => {
         if (pageRequestRef.current === request) {
           pageRequestRef.current = null
         }
@@ -168,8 +177,9 @@ function PdfDocumentViewer({
         findControllerRef.current = session.findController
         pdfViewerRef.current = session.viewer
         sessionRef.current = session
+        sessionReloadNonceRef.current = loadingReloadNonceRef.current
         const request = pageRequestRef.current
-        if (request?.canApply()) {
+        if (request && isPdfPageRequestReady(request, sessionReloadNonceRef.current)) {
           session.requestPage(request, () => {
             if (pageRequestRef.current === request) {
               pageRequestRef.current = null
@@ -185,6 +195,7 @@ function PdfDocumentViewer({
               findControllerRef.current = null
               pdfViewerRef.current = null
               sessionRef.current = null
+              sessionReloadNonceRef.current = null
               setFindOpen(false)
             }
           )
@@ -209,9 +220,19 @@ function PdfDocumentViewer({
   ])
 
   useEffect(() => {
+    loadingReloadNonceRef.current = fileContentReloadNonce
     loadFormDocument(src ? { url: src, length: byteSize } : { base64: cleanedContent })
     // Identical bytes still require reload when ownership changes.
-  }, [byteSize, cleanedContent, filePath, loadFormDocument, preferenceKey, scrollCacheKey, src])
+  }, [
+    byteSize,
+    cleanedContent,
+    filePath,
+    fileContentReloadNonce,
+    loadFormDocument,
+    preferenceKey,
+    scrollCacheKey,
+    src
+  ])
 
   const closeFindBar = useCallback(() => {
     const eventBus = eventBusRef.current

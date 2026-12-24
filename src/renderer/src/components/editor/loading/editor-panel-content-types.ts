@@ -35,6 +35,7 @@ export const USER_RETRY: ReloadContentOptions = { wakeWslDistro: true }
 export const HOST_STARTED: ReloadContentOptions = { onlyIfFailed: true }
 
 export type FileContent = {
+  fileContentReloadNonce?: number
   mediaUrl?: string
   size?: number
   csvPreview?: CsvFilePreview

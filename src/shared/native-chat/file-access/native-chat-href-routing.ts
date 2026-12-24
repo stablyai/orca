@@ -33,7 +33,7 @@ export function createNativeChatFileHref(
 ): string {
   const prefix =
     pathKind === 'literal' ? NATIVE_CHAT_LITERAL_FILE_HREF_PREFIX : NATIVE_CHAT_FILE_HREF_PREFIX
-  return `${prefix}${encodeWellFormedURIComponent(pathText)}${page ? `&page=${page}` : ''}`
+  return `${prefix}${encodeWellFormedURIComponent(pathText)}${pathKind === 'location' && page ? `&page=${page}` : ''}`
 }
 
 function decodeNativeChatFileHref(
@@ -113,16 +113,17 @@ export function routeNativeChatHref(href: string | null | undefined): NativeChat
       ? { kind: 'file', pathText, line: null, column: null, pathKind: 'literal' }
       : { kind: 'none' }
   }
-  const wrappedPage = /^#orca-native-chat-file=(.*?)&page=([1-9]\d*)$/.exec(trimmed)
+  const wrappedPage = /^#orca-native-chat-file=(.*?)&page=([^&]*)$/.exec(trimmed)
   if (wrappedPage) {
     const page = Number(wrappedPage[2])
     try {
       const pathText = decodeURIComponent(wrappedPage[1])
-      if (/\.pdf$/i.test(pathText) && Number.isSafeInteger(page)) {
-        return { kind: 'file', pathText, line: null, column: null, page }
+      if (/\.pdf$/i.test(pathText)) {
+        return Number.isSafeInteger(page) && page > 0 && /^\d+$/.test(wrappedPage[2])
+          ? { kind: 'file', pathText, line: null, column: null, page }
+          : { kind: 'file', pathText, line: null, column: null }
       }
     } catch {}
-    return { kind: 'none' }
   }
   let isLiteralFileLocation = false
   for (let depth = 0; depth < MAX_NATIVE_CHAT_FILE_HREF_DECODES; depth += 1) {

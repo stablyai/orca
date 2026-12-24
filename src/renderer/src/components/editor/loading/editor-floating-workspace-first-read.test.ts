@@ -5,10 +5,14 @@ import type { FileContent } from './editor-panel-content-types'
 import { useEditorPanelFileContentLoader } from './useEditorPanelFileContentLoader'
 import { useAppStore } from '@/store/index'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
+import type * as FileReads from './editor-panel-file-reads'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
 
 const readFile = vi.hoisted(() => vi.fn())
-vi.mock('./editor-panel-file-reads', () => ({ readEditorPanelFileContent: readFile }))
+vi.mock('./editor-panel-file-reads', async (importOriginal) => ({
+  ...(await importOriginal<typeof FileReads>()),
+  readEditorPanelFileContent: readFile
+}))
 
 const floatingDir = '/Users/me/floating'
 const filePath = `${floatingDir}/notes.md`

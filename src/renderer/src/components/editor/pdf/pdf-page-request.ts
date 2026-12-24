@@ -4,11 +4,19 @@ export type PdfPageRequest = {
   fileId: string
   viewStateId: string
   page: number
+  reloadNonce?: number
   canApply: () => boolean
 }
 
 let pending: PdfPageRequest | null = null
 const listeners = new Set<(request: PdfPageRequest) => void>()
+
+export function isPdfPageRequestReady(
+  request: PdfPageRequest,
+  reloadNonce: number | null
+): boolean {
+  return reloadNonce !== null && (request.reloadNonce ?? 0) <= reloadNonce && request.canApply()
+}
 
 subscribeLinkOpenRequests(() => {
   pending = null

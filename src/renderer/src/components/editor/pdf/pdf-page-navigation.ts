@@ -7,16 +7,21 @@ export function createPdfPageNavigation(
   container: HTMLDivElement,
   viewer: InstanceType<typeof PDFViewer>,
   doc: pdfjsLib.PDFDocumentProxy,
-  onApplied: () => void
+  onApplied: () => void,
+  onAbandoned: () => void
 ) {
   let initialized = false
   let disposed = false
   let pending: { request: PdfPageRequest; complete: () => void; loading: boolean } | null = null
   let observer: ResizeObserver | null = null
   const unsubscribe = subscribeLinkOpenRequests(() => {
+    const hadRequest = pending !== null
     pending = null
     observer?.disconnect()
     observer = null
+    if (hadRequest && !disposed) {
+      onAbandoned()
+    }
   })
 
   const apply = (): void => {
@@ -60,6 +65,10 @@ export function createPdfPageNavigation(
       .catch(() => {
         if (pending === current) {
           pending = null
+          current.complete()
+          if (!disposed) {
+            onAbandoned()
+          }
         }
       })
   }
@@ -72,6 +81,13 @@ export function createPdfPageNavigation(
     request: (request: PdfPageRequest, complete: () => void) => {
       pending = { request, complete, loading: false }
       apply()
+    },
+    cancel: () => {
+      const current = pending
+      pending = null
+      observer?.disconnect()
+      observer = null
+      current?.complete()
     },
     dispose: () => {
       disposed = true

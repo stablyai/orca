@@ -61,10 +61,12 @@ export function openLinkedFileInEditor(
       flashRevealedEditorView(shown.viewStateId)
     }
     if (position.pdfPage && isCurrentRequest()) {
+      const openedFile = useAppStore.getState().openFiles.find((entry) => entry.id === shown.fileId)
       requestPdfPage({
         fileId: shown.fileId,
         viewStateId: shown.viewStateId,
         page: position.pdfPage,
+        reloadNonce: openedFile?.isDirty ? undefined : openedFile?.fileContentReloadNonce,
         canApply: () => isCurrentRequest() && isOpenedEditorViewCurrent(file.worktreeId, shown)
       })
     }

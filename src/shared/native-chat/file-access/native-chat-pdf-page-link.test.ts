@@ -51,4 +51,32 @@ it('keeps PDF page fragments separate from encoded filename hashes through chat 
     line: 14,
     column: 3
   })
+  const literalPath = './한글 #draft.pdf&page=14'
+  expect(routeNativeChatHref(createNativeChatFileHref(literalPath, 'literal', 2))).toEqual({
+    kind: 'file',
+    pathText: literalPath,
+    line: null,
+    column: null,
+    pathKind: 'literal'
+  })
+  expect(routeNativeChatHref(createNativeChatFileHref(literalPath))).toEqual({
+    kind: 'file',
+    pathText: literalPath,
+    line: null,
+    column: null
+  })
+  for (const page of ['0', '-1', '1.5', '9007199254740992', 'invalid', '']) {
+    expect(routeNativeChatHref(`#orca-native-chat-file=.%2Freport.pdf&page=${page}`)).toEqual({
+      kind: 'file',
+      pathText: './report.pdf',
+      line: null,
+      column: null
+    })
+  }
+  expect(routeNativeChatHref('#orca-native-chat-file=.%2Fsource.ts&page=2')).toEqual({
+    kind: 'file',
+    pathText: './source.ts&page=2',
+    line: null,
+    column: null
+  })
 })

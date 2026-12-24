@@ -193,6 +193,7 @@ export function EditorEditFileSurface({
               content={fileContent.content}
               src={fileContent.mediaUrl}
               byteSize={fileContent.size}
+              fileContentReloadNonce={fileContent.fileContentReloadNonce ?? 0}
               filePath={activeFile.filePath}
               mimeType={fileContent.mimeType}
               preferenceKey={pdfPreferenceKey}
