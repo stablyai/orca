@@ -244,12 +244,13 @@ it('drops an edit whose file was saved to disk before the edits were handed over
 })
 
 /** A move to a host no window settled on: the seed put the edit in the host's saved session too. */
-async function moveBeforeFirstSettle(): Promise<void> {
+async function moveBeforeFirstSettle(): Promise<RemoteServerPureClientPartitions> {
   const partitions = await launch(false)
   keepEdits(partitions, 'move-1', [draft('v1')])
   committed.add('move-1')
   saveBeforeSettle([draft('v1', HOST_FILE)])
   expect(read(partitions)).toEqual([[HOST_FILE, 'v1']])
+  return partitions
 }
 
 function saveBeforeSettle(files: PersistedOpenFile[]): void {
@@ -276,6 +277,13 @@ it.each([
   expect(read(restarted)).toEqual(expected)
   restarted.setHandoverSettled(ENV, true, { [HOST_ID]: hostWorkspace }, savedOnHost, 'main')
   expect(read(restarted)).toEqual(expected)
+})
+
+it('takes the text along that was typed last before the first settle', async () => {
+  const partitions = await moveBeforeFirstSettle()
+  saveBeforeSettle([draft('v2', HOST_FILE)])
+  partitions.setHandoverSettled(ENV, true, { [HOST_ID]: hostWorkspace }, savedOnHost, 'main')
+  expect(read(partitions)).toEqual([[HOST_FILE, 'v2']])
 })
 
 it('lets a text the host already held keep the tab before the first settle', async () => {
