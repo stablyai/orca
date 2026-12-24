@@ -24,9 +24,8 @@ Windows, Linux, and macOS. Input uses
 `ORCA emulator exec --command "<adb shell command>"`, which runs
 `adb -s <serial> shell <command>` with the string unvalidated.
 
-`install`, `launch`, `permissions`, and `logcat` are Android-only and fail against an iOS
-device with `emulator_unsupported`. `tap`, `type`, `gesture`, `button`, `rotate`, `ax`, and
-`exec` work on both backends, with backend-specific output for `ax` — a `uiautomator` node
+`permissions` and `logcat` are Android-only and fail against an iOS device with
+`emulator_unsupported`. The other verbs work on both backends, with backend-specific output for `ax` — a `uiautomator` node
 tree on Android, a serve-sim node tree on iOS.
 
 Camera and sensor injection are not wrapped; Android virtual-scene is out of scope. Commands
@@ -66,7 +65,7 @@ device.
 | Shake                | `ORCA emulator shake --json`                                                    | Emulators only; physical phones fail with `emulator_unsupported`. Takes about 1.5 s.                                      |
 | Open a link          | `ORCA emulator open-url 'myapp://path?a=1' --json`                              | Web or deep link. Fails with `emulator_url_unhandled` when no app opens it.                                               |
 | Screenshot           | `ORCA emulator screenshot --json`                                               | Saves a full-resolution PNG where the CLI runs and returns `path`; `--out <path>` picks the file.                         |
-| Install an APK       | `ORCA emulator install ./app-debug.apk --reinstall --json`                      | `--reinstall` passes `-r`.                                                                                                |
+| Install an APK       | `ORCA emulator install ./app-debug.apk --reinstall --json`                      | `--reinstall` passes `-r`. On a paired host, pass an absolute path on that host.                                          |
 | Launch an app        | `ORCA emulator launch com.acme.app --activity .MainActivity --json`             | Omit `--activity` to launch the default LAUNCHER activity.                                                                |
 | Runtime permission   | `ORCA emulator permissions grant com.acme.app android.permission.CAMERA --json` | Positional order is `<grant\|revoke> <package> <permission>`; `reset` takes no positionals and clears all runtime grants. |
 | Accessibility tree   | `ORCA emulator ax --json`                                                       | `uiautomator dump` parsed to a node tree: `bounds` in pixels, `frame` normalized 0..1.                                    |

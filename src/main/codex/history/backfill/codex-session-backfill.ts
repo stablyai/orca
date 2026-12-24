@@ -26,6 +26,7 @@ import {
   type CodexSessionBackfillSummary
 } from './codex-session-backfill-types'
 import { linkCodexRolloutUnlessHeld } from '../rollouts/codex-rollout-deletion-guard'
+import { hasErrorCode, isFileMissing } from '../../../../shared/errors/errno-code'
 
 let backgroundBackfillTask: Promise<CodexSessionBackfillSummary | null> | null = null
 
@@ -199,7 +200,7 @@ async function checkManagedSessionsRoot(
     await lstat(paths.managedSessionsRoot)
     return true
   } catch (error) {
-    if (isNotFoundError(error)) {
+    if (isFileMissing(error)) {
       return false
     }
     // Access failures cannot count as absence and incorrectly certify completion.
@@ -257,7 +258,7 @@ async function backfillOneManagedSessionFile(
     summary.linkedFiles += 1
     await auditPass.recordPublished('hardlink', managedSessionFilePath, systemSessionFilePath)
   } catch (linkError) {
-    if (linkAttempted && isExistsError(linkError)) {
+    if (linkAttempted && hasErrorCode(linkError, 'EEXIST')) {
       // A concurrent publisher may have died before auditing; enqueue its existing target for healing.
       await auditPass.recordExisting(
         summary,
@@ -267,7 +268,7 @@ async function backfillOneManagedSessionFile(
       )
       return
     }
-    if (isNotFoundError(linkError)) {
+    if (isFileMissing(linkError)) {
       ensuredTargetDirectories.delete(dirname(systemSessionFilePath))
     }
     const sourceStat = await readCodexSessionTargetStat(managedSessionFilePath)
@@ -304,14 +305,6 @@ async function isSymbolicLink(filePath: string): Promise<boolean> {
   } catch {
     return false
   }
-}
-
-function isExistsError(error: unknown): boolean {
-  return (error as NodeJS.ErrnoException | null)?.code === 'EEXIST'
-}
-
-function isNotFoundError(error: unknown): boolean {
-  return (error as NodeJS.ErrnoException | null)?.code === 'ENOENT'
 }
 
 function isUnsupportedHardlinkError(error: unknown): boolean {

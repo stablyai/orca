@@ -3,10 +3,10 @@ name: orca-emulator
 description: >-
   iOS Simulator control from inside Orca, with the live device view in Orca's
   emulator pane. Use when driving a booted Apple Simulator on macOS: taps,
-  gestures, typing, hardware buttons, rotation, and the accessibility tree, or
-  when an iOS change needs simulator evidence. For an Android device or emulator
-  use the Android emulator skill; build and install the app with xcodebuild or
-  simctl first.
+  gestures, typing, hardware buttons, rotation, app install and launch, and the
+  accessibility tree, or when an iOS change needs simulator evidence. For an
+  Android device or emulator use the Android emulator skill; build the app with
+  xcodebuild first.
 license: Apache-2.0
 ---
 
@@ -20,9 +20,8 @@ license: Apache-2.0
 `ORCA emulator exec --command "<serve-sim command>"`, which forwards the string to serve-sim
 unvalidated with the active device injected.
 
-`install`, `launch`, `permissions`, and `logcat` are Android-only and fail against an iOS
-device with `emulator_unsupported`. `tap`, `type`, `gesture`, `button`, `rotate`, `ax`, and
-`exec` work on both backends.
+`permissions` and `logcat` are Android-only and fail against an iOS device with
+`emulator_unsupported`. The other verbs work on both backends.
 
 Commands drive devices on the host that runs the Orca runtime. Simulators need that host to
 be a Mac, so a Linux `orca serve` or SSH host can drive only Android devices.
@@ -55,6 +54,8 @@ device.
 | Type text                | `ORCA emulator type "text" --json`                          | Any text. US keyboard text on a US hardware layout is typed as keys; other text is pasted via the simulator pasteboard.                                               |
 | Hardware button          | `ORCA emulator button home --json`                          | `home` and `side_button` are documented by the CLI spec; other names such as `swipe_home`, `app_switcher`, `lock`, and `siri` are forwarded to serve-sim unvalidated. |
 | Rotate device            | `ORCA emulator rotate landscape_left --json`                | The orientation persists for subsequent gestures.                                                                                                                     |
+| Install an app           | `ORCA emulator install ./build/MyApp.app --json`            | A `.app` built for the simulator, not an `.ipa`. Replaces an installed copy and keeps its data. On a paired host, pass an absolute path on that host.                 |
+| Launch an app            | `ORCA emulator launch com.acme.app --json`                  | Takes the bundle id; `--activity` is Android-only.                                                                                                                    |
 | Shake                    | `ORCA emulator shake --json`                                | One real device shake.                                                                                                                                                |
 | Open a link              | `ORCA emulator open-url 'myapp://path?a=1' --json`          | Web or deep link. Fails with `emulator_url_unhandled` when no app opens it.                                                                                           |
 | Screenshot               | `ORCA emulator screenshot --json`                           | Saves a full-resolution PNG where the CLI runs and returns `path`; `--out <path>` picks the file.                                                                     |

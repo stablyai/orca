@@ -84,8 +84,9 @@ export type EmulatorBackend = {
   rotate(deviceId: string, orientation: string): Promise<void>
   exec(deviceId: string, command: string): Promise<unknown>
 
-  installApp?(deviceId: string, apkPath: string, options?: { reinstall?: boolean }): Promise<void>
-  launchApp?(deviceId: string, packageName: string, activity?: string): Promise<void>
+  installApp?(deviceId: string, appPath: string, options?: { reinstall?: boolean }): Promise<void>
+  /** `appId` is an Android package or an iOS bundle id. */
+  launchApp?(deviceId: string, appId: string, activity?: string): Promise<void>
   setPermission?(
     deviceId: string,
     op: 'grant' | 'revoke' | 'reset',
