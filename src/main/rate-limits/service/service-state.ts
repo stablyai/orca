@@ -25,6 +25,7 @@ import type { NormalizedCodexAccountSelectionTarget } from '../../../shared/agen
 import type { NormalizedClaudeAccountSelectionTarget } from '../../claude-accounts/selection/runtime-selection'
 import type { InactiveClaudeAccount } from '../providers/claude/claude-managed-account-usage'
 import type { ClaudeUsageProxySettings } from '../providers/claude/claude-settings-proxy'
+import { readGrokAuthSession } from '../providers/grok/grok-auth'
 import { CredentialChangeWatcher } from './credential-change-fingerprint'
 import type { AntigravityQueuedFetch } from './antigravity-reading-fetch'
 import { UsagePollScheduler } from './service-poll-scheduler'
@@ -48,6 +49,7 @@ export abstract class RateLimitServiceState {
     deepseek: null,
     mistralVibe: null
   }
+  protected readonly grokAuthConfiguredAtStart = readGrokAuthSession().status === 'ok'
   protected copilotAuthConfigured = false
   protected pollInterval: number = DEFAULT_POLL_MS
   protected readonly pollScheduler = new UsagePollScheduler()

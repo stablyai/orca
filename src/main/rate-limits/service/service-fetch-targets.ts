@@ -66,7 +66,10 @@ export abstract class RateLimitServiceFetchTargets extends RateLimitServiceResul
   }
   protected readonly cursorUsage = new CursorUsage(this.siblingProviderHost)
   protected readonly deepSeekUsage = new DeepSeekUsage(this.siblingProviderHost)
-  protected readonly grokUsage = new GrokUsage(this.siblingProviderHost)
+  protected readonly grokUsage = new GrokUsage(
+    this.siblingProviderHost,
+    this.grokAuthConfiguredAtStart
+  )
   protected readonly kimiUsage = new KimiUsage(this.siblingProviderHost)
   protected readonly miniMaxUsage = new MiniMaxUsage(this.siblingProviderHost)
   protected readonly openCodeGoUsage = new OpenCodeGoUsage(this.siblingProviderHost)
