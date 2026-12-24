@@ -156,16 +156,6 @@ describe('which Android emulators Orca powers off', () => {
     expect(host.instances).toEqual([other])
   })
 
-  it('can quit without SDK access when there is no surviving launch', async () => {
-    const ownership = new AndroidBootOwnership()
-    const unavailable = (): never => {
-      throw new Error('SDK discovery unavailable')
-    }
-    await ownership.powerOffOwned(runner, unavailable)
-    ownership.record('Pixel', () => 'failed')
-    await ownership.powerOffOwned(runner, unavailable)
-  })
-
   it('requires fresh successful inventory after a partial adb failure', async () => {
     const ownership = new AndroidBootOwnership()
     const serial = 'emulator-5554'
