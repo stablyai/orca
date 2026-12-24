@@ -1,10 +1,17 @@
-import { describe, expect, it, vi } from 'vitest'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
+import { afterAll, describe, expect, it, onTestFinished, vi } from 'vitest'
 import {
   createAcpModelCatalogProbe,
   type AcpModelCatalogProbeDeps
 } from '../acp/discovery/acp-model-catalog-probe'
-import type { SessionCapabilities } from '../acp/generated/acp-protocol.generated'
+import { acpListingNeedsChatFolder } from '../acp/discovery/acp-model-discovery-policy'
 import type { AcpSessionStartOptions } from '../acp/protocol/acp-session-setup'
+import { createAgentModelCatalogService } from '../native-chat/agent-model-catalog/agent-model-catalog-service'
+import { AgentModelCatalogStore } from '../native-chat/agent-model-catalog/agent-model-catalog-store'
+import { agentReadsProjectModelConfig } from '../native-chat/agent-model-catalog/agent-project-model-override'
+import { agentSessionRecordFixture } from '../native-chat/testing/agent-session-record-test-fixture'
 import { QWEN_CODE_LAUNCH_SPEC } from './qwen-code-acp-launch-spec'
 import { parseQwenCodeModelListing } from './qwen-code-model-listing'
 
@@ -57,6 +64,8 @@ describe('parseQwenCodeModelListing', () => {
 
 describe('QWEN_CODE_LAUNCH_SPEC model discovery', () => {
   const accountHome = { variable: 'QWEN_HOME', path: '/accounts/qwen' } as const
+  const dataDirectory = mkdtempSync(join(tmpdir(), 'orca-qwen-listing-'))
+  afterAll(() => rmSync(dataDirectory, { recursive: true, force: true }))
 
   function makeProbe(
     version: string,
@@ -64,7 +73,7 @@ describe('QWEN_CODE_LAUNCH_SPEC model discovery', () => {
     connectSession?: AcpModelCatalogProbeDeps['connectSession']
   ) {
     return createAcpModelCatalogProbe(QWEN_CODE_LAUNCH_SPEC, {
-      dataDirectory: '/tmp/orca-qwen-test',
+      dataDirectory,
       homePath: '/home/test',
       resolveEnvironment: async () => ({ PATH: '/usr/bin' }),
       resolveCommand: () => '/usr/bin/qwen',
@@ -94,41 +103,43 @@ describe('QWEN_CODE_LAUNCH_SPEC model discovery', () => {
     }
   )
 
-  function makeSession(sessionCapabilities: SessionCapabilities) {
-    const agent = {
-      start: vi.fn(async (_options: AcpSessionStartOptions) => ({
-        kind: 'new' as const,
+  function makeSession() {
+    const start = vi.fn(async (_options: AcpSessionStartOptions) => ({
+      kind: 'new' as const,
+      sessionId: 'listing',
+      response: {
         sessionId: 'listing',
-        response: {
-          sessionId: 'listing',
-          models: {
-            currentModelId: 'qwen4-max(openai)',
-            availableModels: [
-              { modelId: 'qwen4-max(openai)', name: 'Max', _meta: { baseModelId: 'qwen4-max' } },
-              { modelId: 'qwen4-max(anthropic)', name: 'Max', _meta: { baseModelId: 'qwen4-max' } }
-            ]
-          }
+        models: {
+          currentModelId: 'qwen4-max(openai)',
+          availableModels: [
+            { modelId: 'qwen4-max(openai)', name: 'Max', _meta: { baseModelId: 'qwen4-max' } },
+            { modelId: 'qwen4-max(anthropic)', name: 'Max', _meta: { baseModelId: 'qwen4-max' } }
+          ]
         }
-      })),
-      deleteSession: vi.fn(async (_sessionId: string) => ({}))
-    }
-    const connect: NonNullable<AcpModelCatalogProbeDeps['connectSession']> = () => ({
-      ...agent,
-      initialize: async () => ({ protocolVersion: 1, agentCapabilities: { sessionCapabilities } }),
+      }
+    }))
+    const deleteSession = vi.fn(async (_sessionId: string) => ({}))
+    const connect = vi.fn<NonNullable<AcpModelCatalogProbeDeps['connectSession']>>(() => ({
+      start,
+      deleteSession,
+      initialize: async () => ({
+        protocolVersion: 1,
+        agentCapabilities: { sessionCapabilities: { delete: {} } }
+      }),
       setConfigOption: async () => ({ configOptions: [] }),
       close: async () => true,
       isRunning: () => false,
       onExit: () => () => {},
       rootVerdict: Promise.resolve('spawned' as const)
-    })
-    return { ...agent, connect }
+    }))
+    return { start, deleteSession, connect }
   }
 
-  it.each(['0.30.9', '0.31.1', '0.31.1-nightly.20261220.1'])(
-    'lists the ids chats use from a deleted session in the chat folder on Qwen Code %s',
+  it.each(['0.30.8', '0.30.9-nightly.20261220.15911151', '0.31.1'])(
+    'lists the ids chats use from a deleted session in a private folder on Qwen Code %s',
     async (version) => {
       const runListing = vi.fn()
-      const session = makeSession({ delete: {} })
+      const session = makeSession()
 
       const result = await makeProbe(
         version,
@@ -140,22 +151,68 @@ describe('QWEN_CODE_LAUNCH_SPEC model discovery', () => {
         'qwen4-max(openai)',
         'qwen4-max(anthropic)'
       ])
-      expect(session.start.mock.calls[0]?.[0].cwd).toBe('/work/repo')
+      const folder = session.start.mock.calls[0]?.[0].cwd ?? ''
+      expect(dirname(folder)).toBe(join(dataDirectory, 'acp-listing-sessions', 'qwen-code'))
+      expect(session.connect.mock.calls[0]?.[0].env).toMatchObject({
+        QWEN_HOME: accountHome.path,
+        QWEN_RUNTIME_DIR: folder
+      })
       expect(session.deleteSession).toHaveBeenCalledExactlyOnceWith('listing')
       expect(runListing).not.toHaveBeenCalled()
     }
   )
 
-  it('opens no session on a release that could not delete it', async () => {
+  // The last one is the newest nightly that sorts below the first release with session/delete.
+  it.each([
+    '0.28.7',
+    '0.29.1-nightly.20261201.1948bd1f',
+    '0.30.0',
+    '0.30.6-nightly.20261219.ae885622'
+  ])('starts nothing on Qwen Code %s, which may keep the session', async (version) => {
     const runListing = vi.fn()
-    const session = makeSession({ list: {}, resume: {} })
-    const probe = makeProbe('0.30.0', runListing, session.connect)
+    const session = makeSession()
+    const probe = makeProbe(version, runListing, session.connect)
 
     await expect(probe(accountHome, { workspacePath: '/work/repo' })).rejects.toThrow(
-      'cannot delete a session'
+      'lists its models only through its chats'
     )
-    expect(session.start).not.toHaveBeenCalled()
+    expect(session.connect).not.toHaveBeenCalled()
     expect(runListing).not.toHaveBeenCalled()
+  })
+
+  it('offers the models a chat reported to every other folder of the account', async () => {
+    const session = makeSession()
+    const record = agentSessionRecordFixture({
+      sessionId: 'chat',
+      provider: 'qwen-code',
+      accountHome
+    })
+    const service = createAgentModelCatalogService({
+      store: new AgentModelCatalogStore(),
+      getConversation: () => undefined,
+      getRecord: () => record,
+      drivesRecord: () => true,
+      resolveAccountHome: async () => accountHome,
+      recordWorkspacePath: async () => '/work/a',
+      agentReadsProjectModelConfig,
+      workspaceMayOverrideDefaultModel: async () => false,
+      listsInChatFolder: new Set(
+        acpListingNeedsChatFolder(QWEN_CODE_LAUNCH_SPEC.modelDiscovery) ? ['qwen-code'] : []
+      ),
+      probes: { 'qwen-code': makeProbe('0.30.0', vi.fn(), session.connect) }
+    })
+    onTestFinished(() => service.stop())
+    service.recordLiveListing(record.sessionId, {
+      models: [{ id: 'qwen4-max(openai)', label: 'Max', isDefault: false, efforts: [] }]
+    })
+
+    for (const folder of [{ workspacePath: '/work/b' }, {}]) {
+      const read = await service.read({ agent: 'qwen-code', waitForListing: true, ...folder })
+      expect(read.origin === 'unknown' ? [] : read.models.map((model) => model.id)).toEqual([
+        'qwen4-max(openai)'
+      ])
+    }
+    expect(session.connect).not.toHaveBeenCalled()
   })
 
   it('fails cleanly when --list-models exits non-zero or returns no models', async () => {
