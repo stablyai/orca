@@ -6,6 +6,7 @@ import {
   listHostSimulators
 } from './runtime-emulator-inventory'
 import { RuntimeEmulatorAttach, type RuntimeEmulatorAttachParams } from './runtime-emulator-attach'
+import type { AxOrientation } from '../../emulator/serve-sim-ax-normalization'
 import type { EmulatorGesturePoint } from '../../emulator/emulator-gesture-sender'
 import { assertWorktreeInputNotShadowedByDeviceHub } from '../../emulator/emulator-pane-input-check'
 import type { EmulatorActiveSession } from '../../emulator/emulator-types'
@@ -61,20 +62,18 @@ export class RuntimeEmulatorCommands extends RuntimeEmulatorDeviceActions {
   private static readonly OK = { ok: true as const }
 
   async emulatorTap(
-    params: EmulatorTargetParams & { x: number; y: number }
+    params: EmulatorTargetParams & { x: number; y: number; axOrientation?: AxOrientation }
   ): Promise<{ ok: true }> {
     const bridge = this.requireEmulatorBridge()
     const worktreeId = await this.resolveWorktreeId(params.worktree)
-    await bridge.tap(params.x, params.y, { device: params.device ?? params.emulator, worktreeId })
+    const target = { device: params.device ?? params.emulator, worktreeId }
+    await bridge.tap(params.x, params.y, target, params.axOrientation)
     return RuntimeEmulatorCommands.OK
   }
 
-  async emulatorGesture(params: {
-    points: EmulatorGesturePoint[]
-    device?: string
-    emulator?: string
-    worktree?: string
-  }): Promise<{ ok: true }> {
+  async emulatorGesture(
+    params: EmulatorTargetParams & { points: EmulatorGesturePoint[] }
+  ): Promise<{ ok: true }> {
     const bridge = this.requireEmulatorBridge()
     const worktreeId = await this.resolveWorktreeId(params.worktree)
     await bridge.gesture(params.points, { device: params.device ?? params.emulator, worktreeId })
