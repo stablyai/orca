@@ -110,6 +110,49 @@ it.each(['hidden', 'remounted'])(
   }
 )
 
+it.each([true, false])(
+  'resumes a healthy search after a long look at a subagent sheet, question found: %s',
+  async (found) => {
+    const chat = mount(false, false)
+    chat.loadEarlier.mockReturnValueOnce(new Promise(() => {}))
+    const before = await begin(chat)
+    chat.rerender({ questionPresent: false, readCurrent: true })
+    await advance(0)
+    expect(chat.loadEarlier).toHaveBeenCalledOnce()
+    chat.rerender({ questionPresent: false, readCurrent: true, sheet: true })
+    await advance(60_000)
+    expect(activeTarget()).not.toBeNull()
+    expect(notice).not.toHaveBeenCalled()
+    chat.rerender({ questionPresent: found, readCurrent: true })
+    await advance(0)
+    if (found) {
+      expect(chat.result.current.request.railJump?.botQuestion?.questionId).toBe('question')
+      expect(notice).not.toHaveBeenCalled()
+    } else {
+      expect(chat.loadEarlier).toHaveBeenCalledTimes(2)
+      expect(activeTarget()).toBeNull()
+      expect(chat.result.current.history.state).toBe(before)
+      expect(notice).toHaveBeenCalledOnce()
+    }
+  }
+)
+
+it('restarts the deadline when a subagent sheet closes over a chat still behind', async () => {
+  const chat = mount(false, false)
+  const before = await begin(chat)
+  await advance(20_000)
+  chat.rerender({ questionPresent: false, readCurrent: false, sheet: true })
+  await advance(60_000)
+  chat.rerender({ questionPresent: false, readCurrent: false })
+  await advance(29_999)
+  expect(activeTarget()).not.toBeNull()
+  expect(notice).not.toHaveBeenCalled()
+  await advance(1)
+  expect(activeTarget()).toBeNull()
+  expect(chat.result.current.history.state).toBe(before)
+  expect(notice).toHaveBeenCalledOnce()
+})
+
 it('keeps searching when an unfinished bookmark restore becomes ready again', async () => {
   const chat = mount(false, true)
   chat.remount({ questionPresent: false, readCurrent: true, readPhase: 'loading' })

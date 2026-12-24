@@ -233,8 +233,9 @@ export function useNativeChatNavigation(options: NativeChatNavigationOptions) {
     scrollToBottom
   })
   useNativeChatBotQuestionJump({
-    isVisible,
-    ready: subagentId === null && readPhase === 'ready',
+    // Questions live in the conversation; a subagent's sheet over it only pauses the search.
+    isVisible: isVisible && subagentId === null,
+    ready: readPhase === 'ready',
     readCurrent: session.readCurrent,
     hostId,
     workspaceId,

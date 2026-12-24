@@ -138,14 +138,18 @@ export function mount(includeQuestionElement: boolean, readCurrent?: boolean) {
     transcriptKey,
     readCurrent,
     readPhase = 'ready',
-    visible = true
+    visible: shown = true,
+    sheet = false
   }: {
     questionPresent: boolean
     transcriptKey?: string
     readCurrent?: boolean
     readPhase?: 'loading' | 'ready'
     visible?: boolean
+    /** A subagent's sheet covers the conversation, which pauses under it. */
+    sheet?: boolean
   }) {
+    const visible = shown && !sheet
     const scrollRef = useRef<HTMLDivElement>(root)
     const history = useContext(SessionHistory)
     if (!history) {
@@ -185,6 +189,31 @@ export function mount(includeQuestionElement: boolean, readCurrent?: boolean) {
       scrollMessageToTop: align,
       readerLeavesEnd: noop,
       readerAtEnd: () => false,
+      scrollToBottom: noop
+    })
+    const sheetRef = useRef<HTMLDivElement>(null)
+    useNativeChatNavigation({
+      request: useNativeChatNavigationRequest(none, 'chat:agent', sheet),
+      rail: { items: [], onActivate: noop },
+      slots: none,
+      waitingSlots: none,
+      conversation,
+      subagentRows: new Map(),
+      roster: undefined,
+      journalItems: undefined,
+      subagentId: 'agent',
+      transcriptKey: 'chat:agent',
+      session: { sessionId: 'chat', readPhase, readCurrent },
+      hostId: LOCAL_EXECUTION_HOST_ID,
+      workspaceId: 'folder:home',
+      isVisible: sheet,
+      loadEarlier: async () => 'exhausted',
+      holdHistory: noop,
+      releaseHistory: noop,
+      scrollRef: sheetRef,
+      scrollMessageToTop: noop,
+      readerLeavesEnd: noop,
+      readerAtEnd: () => true,
       scrollToBottom: noop
     })
     return { history, request, navigation }
