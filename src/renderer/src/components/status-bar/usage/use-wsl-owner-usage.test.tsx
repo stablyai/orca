@@ -334,8 +334,8 @@ describe('WSL host owner usage', () => {
       codex: { accountId: null, reading: provider('codex', 6) }
     }
     const manual = {
-      claude: { ...skip, reading: claude },
-      codex: { ...skip, reading: provider('codex', 24) }
+      claude: { ...skip, reading: claude, login: 'claude-login' },
+      codex: { ...skip, reading: provider('codex', 24), login: 'codex-login' }
     }
     mocks.readUsageForRuntimeTarget.mockImplementation(
       async (_target: unknown, _providers: unknown, explicit?: boolean) =>
@@ -364,6 +364,21 @@ describe('WSL host owner usage', () => {
     expect(result.current.rateLimits.codex?.session?.usedPercent).toBe(24)
     // The session window reset at 150 s, so its old percentage must not outlive it.
     expect(result.current.rateLimits.claude?.session).toBeNull()
+
+    // The kept readings' logins go with the check, so main can say one was replaced.
+    expect(mocks.readUsageForRuntimeTarget.mock.lastCall?.[3]).toEqual({
+      claude: 'claude-login',
+      codex: 'codex-login'
+    })
+    automatic = { claude: { ...skip, heldLoginChanged: true }, codex: skip }
+    await automaticRead()
+    expect(result.current.rateLimits.claude).toBeNull()
+    expect(result.current.rateLimits.codex?.session?.usedPercent).toBe(24)
+    automatic = { claude: skip, codex: skip }
+    await automaticRead()
+    expect(result.current.rateLimits.claude).toBeNull()
+    await act(async () => result.current.refreshRemote?.())
+    expect(result.current.rateLimits.claude).not.toBeNull()
 
     // An unmarked null is main withdrawing the reading.
     automatic = { claude: { accountId: null, reading: null }, codex: skip }
