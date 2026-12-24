@@ -4,6 +4,7 @@ import type {
   HookCommandConfig,
   HooksConfig
 } from '../../agent-hooks/installation/configuration/hook-config-schema'
+import { claudeAcceptsExecFormHooks } from '../cli-capabilities/claude-hook-event-versions'
 import { getManagedEventHook, getPosixManagedEventHook } from './claude-managed-event-hook'
 import { getClaudeManagedHookPlan } from './claude-managed-hook-events'
 import {
@@ -13,6 +14,9 @@ import {
   removeManagedHooks,
   type ClaudeCompatibleHookSettings
 } from './hook-settings'
+
+const isHooksConfig = (value: unknown): value is HooksConfig =>
+  typeof value === 'object' && value !== null && !Array.isArray(value)
 
 const hostPlatform = Object.getOwnPropertyDescriptor(process, 'platform')
 const plan = getClaudeManagedHookPlan('2.1.139')
@@ -119,4 +123,118 @@ describe('POSIX Claude-compatible async PermissionRequest ownership', () => {
       })
     }
   )
+})
+
+describe('Claude UserPromptSubmit async across unknown version probes', () => {
+  afterEach(() => hostPlatform && Object.defineProperty(process, 'platform', hostPlatform))
+
+  it('keeps Orca async across unknown probes, clears it on an old version, and leaves fresh installs and user hooks alone', () => {
+    const userHook: HookCommandConfig = {
+      type: 'command',
+      command: '/home/dev/bin/prompt-log.sh',
+      async: true
+    }
+    const userDef = { hooks: [userHook] }
+    const targets = [
+      {
+        platform: 'linux' as const,
+        scriptFileName: 'claude-hook.sh',
+        posixCommands: true,
+        hookFor: (eventName: string) =>
+          getManagedEventHook(eventName, '/home/dev/.orca/agent-hooks/claude-hook.sh')
+      },
+      {
+        platform: 'linux' as const,
+        scriptFileName: 'claude-hook.sh',
+        posixCommands: true,
+        hookFor: (eventName: string) =>
+          getPosixManagedEventHook(eventName, '/home/dev/.orca/agent-hooks/claude-hook.sh')
+      },
+      ...['C:\\Users\\dev', 'C:\\Users\\Jane Doe', 'C:\\Users\\Jane %20 Doe'].flatMap((profile) =>
+        [true, false].map((hasExe) => {
+          const agentHooks = win32.join(profile, '.orca', 'agent-hooks')
+          const scriptPath = win32.join(agentHooks, 'claude-hook.cmd')
+          const exePath = hasExe ? win32.join(agentHooks, 'orca-agent-hook.exe') : null
+          return {
+            platform: 'win32' as const,
+            scriptFileName: 'claude-hook.cmd',
+            posixCommands: false,
+            hookFor: (eventName: string, version?: string) =>
+              getManagedEventHook(eventName, scriptPath, CLAUDE_HOOK_SETTINGS, exePath, {
+                execForm: claudeAcceptsExecFormHooks(version)
+              })
+          }
+        })
+      )
+    ]
+
+    for (const target of targets) {
+      Object.defineProperty(process, 'platform', { value: target.platform })
+      const merge = (config: HooksConfig, version?: string): HooksConfig =>
+        applyManagedHooks(
+          config,
+          (eventName) => target.hookFor(eventName, version),
+          target.scriptFileName,
+          getClaudeManagedHookPlan(version),
+          target.posixCommands
+        )
+      const promptHooks = (config: HooksConfig): HookCommandConfig[] =>
+        config.hooks?.UserPromptSubmit?.flatMap((definition) => definition.hooks ?? []) ?? []
+
+      const freshUnknown = merge({ hooks: { UserPromptSubmit: [userDef] } })
+      expect(promptHooks(freshUnknown)).toEqual([userHook, target.hookFor('UserPromptSubmit')])
+      expect(promptHooks(freshUnknown)[1]?.async).toBeUndefined()
+
+      const capable = merge(freshUnknown, '2.1.280')
+      expect(promptHooks(capable)).toEqual([
+        userHook,
+        { ...target.hookFor('UserPromptSubmit', '2.1.280'), async: true }
+      ])
+
+      const afterUnknown = merge(capable)
+      expect(promptHooks(afterUnknown)).toEqual([
+        userHook,
+        { ...target.hookFor('UserPromptSubmit'), async: true }
+      ])
+      expect(afterUnknown.hooks?.PermissionRequest).toEqual(capable.hooks?.PermissionRequest)
+
+      const downgraded = merge(afterUnknown, '2.1.279')
+      expect(promptHooks(downgraded)).toEqual([
+        userHook,
+        target.hookFor('UserPromptSubmit', '2.1.279')
+      ])
+      expect(promptHooks(downgraded)[1]?.async).toBeUndefined()
+
+      const explicitFalse = merge({
+        hooks: {
+          UserPromptSubmit: [
+            userDef,
+            { hooks: [{ ...target.hookFor('UserPromptSubmit', '2.1.280'), async: false }] }
+          ]
+        }
+      })
+      expect(promptHooks(explicitFalse)).toEqual([
+        userHook,
+        { ...target.hookFor('UserPromptSubmit'), async: false }
+      ])
+
+      const malformedInput: unknown = {
+        hooks: {
+          UserPromptSubmit: [
+            null,
+            { hooks: [null, { ...target.hookFor('UserPromptSubmit', '2.1.280'), async: true }] }
+          ]
+        }
+      }
+      if (!isHooksConfig(malformedInput)) {
+        throw new Error('Expected malformed hooks config')
+      }
+      const besideMalformed = merge(malformedInput)
+      expect(besideMalformed.hooks?.UserPromptSubmit).toEqual([
+        null,
+        { hooks: [null] },
+        { hooks: [{ ...target.hookFor('UserPromptSubmit'), async: true }] }
+      ])
+    }
+  })
 })

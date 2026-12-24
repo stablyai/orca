@@ -35,6 +35,7 @@ import {
   wslMoveTabTitle,
   wslMoveSleptSpoolRoot
 } from '../../persistence/moving-wsl-projects/terminal-state/wsl-move-slept-scrollback'
+import { wslMoveOpenableTabs } from '../../persistence/moving-wsl-projects/manifest-scope/wsl-move-openable-tabs'
 import { wslMoveSessionFocus } from '../../persistence/moving-wsl-projects/terminal-state/wsl-move-session-rewrite'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
 import { scheduleWslMoveRewriteRetry } from '../../persistence/moving-wsl-projects/cutover-recovery/wsl-move-rewrite-retry'
@@ -170,12 +171,13 @@ export function createWslMoveDriverDeps(
     readCatalog: () => ({
       repos: store.getRepos(),
       folderWorkspaces: store.getFolderWorkspaces(),
-      projectGroups: store.getProjectGroups()
+      projectGroups: store.getProjectGroups(),
+      savedTabs: wslMoveOpenableTabs(store)
     }),
     connectHost: (distro) => connectWslMoveHost(userDataPath, distro, hostConnect),
     isDistroRegistered: (distro, distroGuid) => isWslDistroRegistered(distro, distroGuid),
     exportManifest: (request) => exportWslMoveManifest(store, request),
-    ...wslMoveMappedDrivePorts(),
+    ...wslMoveMappedDrivePorts(store),
     gateInputs: (scope) => collectWslMoveGateInputs(facts, scope),
     refreshTerminals: () => runtime.refreshWslMoveLiveTerminals(),
     listPanes: (scope) => listWslMovePanes(facts, scope),
