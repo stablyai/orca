@@ -107,7 +107,7 @@ function isSessionGone(error: unknown): boolean {
   return error instanceof Error && /session with given id not found/i.test(error.message)
 }
 
-/** Chromium multiplies a frame session's points by the page's scale, but not the page session's. */
+/** Chromium scales every session's points by the page's scale; only the page itself undoes it. */
 function toFrameInput({ frames, pageScale }: PointerRoute, point: Point): Point {
   const at = toFrame(frames, point)
   return frames.length === 0 ? at : { x: at.x / pageScale, y: at.y / pageScale }
