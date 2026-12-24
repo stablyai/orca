@@ -1,4 +1,5 @@
 import '../../../../../shared/agent-session/view/agent-session-attention-capabilities'
+import type { RpcMethodName } from '../../../../../shared/rpc-contract/rpc-params-catalog.generated'
 import { AGENT_SESSION_REWIND_RUNTIME_CAPABILITY } from '../../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
 import '../../../../../shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
 import '../../../../../shared/agent-session/lifecycle/stopping/agent-session-stop-capabilities'
@@ -12,7 +13,7 @@ import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/h
 
 export async function callStructuredAgentSession<TResult>(
   target: RuntimeClientTarget,
-  method: string,
+  method: RpcMethodName,
   params?: unknown,
   /** For a caller that checked the remote host's compatibility itself, just before. */
   options: {
