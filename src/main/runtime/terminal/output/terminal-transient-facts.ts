@@ -121,6 +121,9 @@ export abstract class OrcaRuntimeWithEmitDaemonPtyTransientFact extends OrcaRunt
       case 'command-finished':
         this.noteCommandFinished(ptyId, fact.exitCode)
         return
+      case 'progress':
+        this.recordTerminalSideEffectFact(ptyId, { kind: 'progress', progress: fact.progress })
+        return
       case 'pr-link':
         this.recordTerminalSideEffectFact(ptyId, { kind: 'pr-link', link: fact.link })
         return

@@ -224,6 +224,7 @@ export function commitTerminalShutdownState({
     })
   }
   get().clearPaneForegroundAgentByWorktree(worktreeId)
+  get().clearTerminalProgressByTabIds(tabs.map((tab) => tab.id))
   const settledPtyIds = exitGuardPtyIds.filter((ptyId) => !get().isPtyShutdownPending(ptyId))
   markCommittedPtyShutdowns(settledPtyIds)
   settleDeferredPtyShutdownExits(settledPtyIds, 'committed')

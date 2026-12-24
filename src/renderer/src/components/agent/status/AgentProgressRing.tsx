@@ -1,7 +1,14 @@
 import React from 'react'
 import { cn } from '@/lib/class-names'
 
-export type AgentProgressRingTone = 'working' | 'attention'
+export type AgentProgressRingTone = 'working' | 'attention' | 'failed' | 'paused'
+
+const TONE_CLASS: Record<AgentProgressRingTone, string> = {
+  working: 'text-agent-working',
+  attention: 'text-agent-question',
+  failed: 'text-destructive',
+  paused: 'text-muted-foreground'
+}
 
 // Why a floor: a 1% arc on a small ring is invisible, which reads as "no progress shown".
 const MIN_VISIBLE_PERCENT = 8
@@ -35,11 +42,7 @@ export function AgentProgressRing({
       aria-valuenow={clamped}
       aria-label={label ?? formatAgentProgressPercent(clamped)}
       data-agent-progress-ring=""
-      className={cn(
-        'block shrink-0 -rotate-90',
-        tone === 'working' ? 'text-agent-working' : 'text-agent-question',
-        className
-      )}
+      className={cn('block shrink-0 -rotate-90', TONE_CLASS[tone], className)}
     >
       <circle
         cx="8"

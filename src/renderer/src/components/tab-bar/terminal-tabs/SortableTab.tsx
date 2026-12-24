@@ -29,6 +29,7 @@ import {
   terminalTabHasUnreadActivity
 } from './terminal-tab-activity-status'
 import { useTerminalTabActivity } from './use-terminal-tab-activity'
+import { selectTabTerminalProgress } from '@/store/slices/agent-status/pane-authority/terminal-progress'
 import { CLOSE_ALL_CONTEXT_MENUS_EVENT } from '@/lib/overlay-interaction/close-all-context-menus'
 
 import { useNativeChatNamingFailure } from '../session-actions/use-native-chat-naming-failure'
@@ -142,9 +143,16 @@ export default function SortableTab({
     groupId,
     isNativeChat: nativeChat !== undefined
   })
+  const showsPlainShell = !tabAgent && !identityIcon
+  const terminalProgress = useAppStoreFields(['terminalProgressByPaneKey'], (s) =>
+    showsPlainShell ? selectTabTerminalProgress(s.terminalProgressByPaneKey, tab.id) : null
+  )
   // Why: a live working/needs-input state is newer than a prior-turn unread, so it owns the icon until the turn ends.
   const showUnreadActivity =
-    hasUnreadActivity && !isEditing && !isTerminalTabActivityLive(activityStatus)
+    hasUnreadActivity &&
+    !isEditing &&
+    !isTerminalTabActivityLive(activityStatus) &&
+    !terminalProgress
 
   const leadingIcon: TabLeadingIconSpec = {
     kind: 'terminal',
@@ -153,6 +161,7 @@ export default function SortableTab({
     shell: shellForIcon,
     showUnreadActivity,
     progress: programProgress,
+    terminalProgress,
     identity: identityIcon
   }
   // Why: carry the tab's resolved leading icon into the drag overlay so dragged tabs match their resting avatar and status.

@@ -9,6 +9,7 @@ import { TerminalTabLeadingIcon } from '../terminal-tabs/TerminalTabLeadingIcon'
 import type { TerminalTabActivityStatus } from '../terminal-tabs/terminal-tab-activity-status'
 import type { TerminalAgent } from '../../../../../shared/agent-status/identity/terminal-agent'
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
+import type { TerminalProgress } from '../../../../../shared/terminal/output/terminal-progress'
 import type { OpenFile } from '../../../store/slices/editor/types/open-file'
 import type { TabDragItemData } from '../../tab-group/drag/tab-drag-data'
 
@@ -20,6 +21,7 @@ export type TabLeadingIconSpec =
       shell?: TerminalTab['shellOverride']
       showUnreadActivity: boolean
       progress?: number
+      terminalProgress?: TerminalProgress | null
       identity?: React.ReactNode
     }
   | {
@@ -73,6 +75,7 @@ export function TabLeadingIcon({
         showUnreadActivity={spec.showUnreadActivity}
         isActive={isActive}
         progress={spec.progress}
+        terminalProgress={spec.terminalProgress}
         identity={spec.identity}
       />
     )

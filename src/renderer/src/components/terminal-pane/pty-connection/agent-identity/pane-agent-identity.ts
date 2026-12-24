@@ -310,7 +310,8 @@ export function installPaneAgentIdentity(session: ConnectPanePtySession): void {
       // Typed aliases may widen confirmation timing but cannot supply routing evidence.
       session.paneForegroundAgentTracker.onCommandStarted(session.commandInferredPaneAgent)
     },
-    onCommandFinished: session.handleCommandFinished
+    onCommandFinished: session.handleCommandFinished,
+    onProgress: (progress) => useAppStore.getState().setTerminalProgress(session.cacheKey, progress)
   })
   // OSC 133 swallowing is rendering hygiene and stays installed under every side-effect authority.
   session.commandLifecycle.attachXtermConsumer(session.pane.terminal)

@@ -14,15 +14,18 @@ import {
   type AgentStatusTabPrefixDropState
 } from '../../slices/agent-status/retirement/agent-status-drop-reducer'
 import { buildPaneForegroundAgentTabPrefixClearPatch } from '../../slices/agent-status/pane-authority/pane-foreground-agent'
+import { buildTerminalProgressTabClearPatch } from '../../slices/agent-status/pane-authority/terminal-progress'
 
 export type RetiredTerminalTabSweepActions = Pick<
   AppState,
-  'dropAgentStatusByTabPrefix' | 'clearPaneForegroundAgentByTabPrefix'
+  | 'dropAgentStatusByTabPrefix'
+  | 'clearPaneForegroundAgentByTabPrefix'
+  | 'clearTerminalProgressByTabIds'
 >
 
 /** Narrow state lets non-store callers supply their own view. */
 export type RetiredTerminalTabSweepState = AgentStatusTabPrefixDropState &
-  Pick<AppState, 'paneForegroundAgentByPaneKey'>
+  Pick<AppState, 'paneForegroundAgentByPaneKey' | 'terminalProgressByPaneKey'>
 
 /** Shared retirement sweep prevents divergent cleanup (STA-4593); not full closeTab parity: callers still own other pane maps. Run after tabsByWorktree removal so completed-orphan detection works. */
 export function sweepRetiredTerminalTabState(
@@ -35,6 +38,7 @@ export function sweepRetiredTerminalTabState(
   // Worktree scope sweeps Pi’s completed missing-tab rows while preserving active pre-render children.
   actions.dropAgentStatusByTabPrefix(tabId, worktreeId ? { worktreeId } : undefined)
   actions.clearPaneForegroundAgentByTabPrefix(tabId)
+  actions.clearTerminalProgressByTabIds([tabId])
   forgetAgentHibernationTabOutput(tabId)
   forgetNativeChatPromptDismissalsForTab(tabId)
   forgetForegroundTerminalTabs([tabId])
@@ -85,7 +89,12 @@ export function buildRetiredTerminalTabStateSweepPatch(
       : buildPaneForegroundAgentTabPrefixClearPatch(swept.paneForegroundAgentByPaneKey, [
           `${tabId}:`
         ])
-    swept = { ...swept, ...patch, ...foreground }
+    const progress = opts?.paneKeys
+      ? {
+          terminalProgressByPaneKey: removePaneKeys(swept.terminalProgressByPaneKey, opts.paneKeys)
+        }
+      : buildTerminalProgressTabClearPatch(swept.terminalProgressByPaneKey, [tabId])
+    swept = { ...swept, ...patch, ...foreground, ...progress }
     if (!opts?.paneKeys) {
       forgetAgentHibernationTabOutput(tabId)
       forgetNativeChatPromptDismissalsForTab(tabId)

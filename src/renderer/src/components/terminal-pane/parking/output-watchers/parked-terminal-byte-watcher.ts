@@ -7,6 +7,10 @@ import { createTerminalGitHubPRLinkDetector } from '../../../../../../shared/ter
 import { createCommandCodeOutputStatusDetector } from '../../../../../../shared/agent-status/output/command-code-output-status'
 import { createOsc133CommandFinishedScanner } from '../../../../../../shared/terminal/output/terminal-osc133-command-finished'
 import {
+  createTerminalProgressScanner,
+  type TerminalProgress
+} from '../../../../../../shared/terminal/output/terminal-progress'
+import {
   createParkedTerminalCommandStatusPolicy,
   readInFlightCommandCodeTurn,
   resolveParkedPaneOwnerAgent
@@ -121,6 +125,12 @@ function startActiveParkedByteWatcherCycle(
           commandStatusPolicy.onCommandFinished(exitCode)
         }
       })
+  const progressScanner = factSideEffectAuthority ? null : createTerminalProgressScanner()
+  const applyProgress = (progress: TerminalProgress | null): void => {
+    if (cycleActive) {
+      useAppStore.getState().setTerminalProgress(paneKey, progress)
+    }
+  }
   // Seed Command Code’s in-flight turn: the banner is gone and the recreated detector otherwise misses return to idle.
   const commandCodeOutputStatusDetector = factSideEffectAuthority
     ? null
@@ -149,6 +159,7 @@ function startActiveParkedByteWatcherCycle(
               commandStatusPolicy.onCommandFinished(exitCode)
             }
           },
+          onProgress: applyProgress,
           onCommandCodeWorking: (prompt) => {
             if (cycleActive) {
               commandStatusPolicy.onCommandCodeWorking(prompt)
@@ -189,7 +200,10 @@ function startActiveParkedByteWatcherCycle(
       return
     }
     processor.processData(data, {})
-    commandFinishedScanner?.scan(data)
+    const progress = progressScanner?.scan(data, commandFinishedScanner?.scan(data) ?? -1)
+    if (progress !== undefined) {
+      applyProgress(progress)
+    }
     commandCodeOutputStatusDetector?.observe(data)
     if (observeTerminalGitHubPRLink) {
       for (const link of observeTerminalGitHubPRLink(data)) {
@@ -239,6 +253,7 @@ function startActiveParkedByteWatcherCycle(
         // Dispose old policy state before the revealed pane’s parsers take over.
         processor?.clearAccumulatedState()
         commandFinishedScanner?.reset()
+        progressScanner?.reset()
         commandStatusPolicy.dispose()
         sideEffects.clearTimers()
       }

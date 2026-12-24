@@ -1,4 +1,5 @@
 import type { TerminalGitHubPRLink } from '../../../shared/terminal/links/terminal-github-pr-link-detector'
+import type { TerminalProgress } from '../../../shared/terminal/output/terminal-progress'
 import type { PtyIncarnationId } from '../../../shared/terminal/pty/lifecycle/pty-incarnation'
 import type { TerminalExitCause } from '../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
 
@@ -57,6 +58,7 @@ export type DataGapEvent = {
 export type DaemonTransientFact =
   | { kind: 'bell' }
   | { kind: 'command-finished'; exitCode: number | null }
+  | { kind: 'progress'; progress: TerminalProgress | null }
   | { kind: 'pr-link'; link: TerminalGitHubPRLink }
   | { kind: '2031-subscribe' }
   | { kind: '2031-unsubscribe' }

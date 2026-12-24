@@ -175,6 +175,7 @@ export function buildRetractedMirroredTabSweepPatch(
     migrationUnsupportedByPtyId: state.migrationUnsupportedByPtyId ?? {},
     manuallyUnreadTurnsByPaneKey: state.manuallyUnreadTurnsByPaneKey ?? {},
     paneForegroundAgentByPaneKey: state.paneForegroundAgentByPaneKey ?? {},
+    terminalProgressByPaneKey: state.terminalProgressByPaneKey ?? {},
     recentlyClosedAgentStatusTabIds: state.recentlyClosedAgentStatusTabIds ?? {},
     recentlyRetiredAgentStatusPaneKeys: state.recentlyRetiredAgentStatusPaneKeys ?? {},
     sortEpoch: agentStatusPatch?.sortEpoch ?? state.sortEpoch,
