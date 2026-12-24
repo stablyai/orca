@@ -12,12 +12,9 @@
 1 src/main/acp/shared-server/acp-shared-server-process.ts # one-shot: spawns one shared ACP server per account/launch key via spawnManagedProviderProcess (sync existsSync runs only on ENOENT spawn failure)
 1 src/main/acp/text-task/acp-text-task.ts
 1 src/main/agent-hooks/first-work/first-work-generation-target.ts
-1 src/main/agent-hooks/installation/bare-shell-plugin-agent-presence.ts
 2 src/main/agent-hooks/installation/configuration/crash-nul-filled-hook-config-backup.ts # one-shot hook install/status read; the .bak is read only when a crash NUL-filled the hook config (#53927)
 3 src/main/agent-hooks/installation/configuration/hooks-json-read.ts # readCrashNulFilledHookConfigBackup: the .bak is read only when a crash NUL-filled the hook config (#53927)
 8 src/main/agent-hooks/installation/configuration/hooks-json-write.ts # renameFileWithWindowsRetry replaces bare renameSync (main-sync-fs 6 -> 5)
-2 src/main/agent-hooks/installation/local-agent-cli-presence.ts
-1 src/main/agent-hooks/installation/managed-agent-hook-controls.ts
 2 src/main/agent-hooks/installation/orca-root-trace.ts # one-shot at process entry, consent builds only: must read Orca's folders before this process writes into them
 4 src/main/agent-hooks/installation/scripts/locked-executable-rename.ts # renameFileWithWindowsRetry replaces bare renameSync (main-sync-fs 6 -> 2)
 6 src/main/agent-hooks/installation/scripts/managed-hook-script-write.ts
@@ -187,7 +184,6 @@
 2 src/main/claude-usage/transcript-file-discovery.ts
 11 src/main/claude/agent-view/agent-view-install.ts
 2 src/main/claude/agent-view/agent-view-plugin.ts
-1 src/main/claude/agent-view/agent-view-service.ts
 1 src/main/claude/child-process/claude-agent-sdk-process-spawn.ts
 1 src/main/claude/configuration/claude-folder-trust-file.ts
 1 src/main/claude/conversation-naming/claude-naming-invocation.ts
@@ -256,7 +252,7 @@
 2 src/main/codex/configuration/agent-state-file-reader.ts
 1 src/main/codex/configuration/codex-path-observation.ts
 23 src/main/codex/configuration/homes/codex-home-paths.ts # +1 once per Codex launch prep: holdsOnlyCodexSystemSkills lists a present skills dir (#64387)
-1 src/main/codex/configuration/homes/codex-managed-home-resource-copy-marker.ts
+2 src/main/codex/configuration/homes/codex-managed-home-resource-copy-marker.ts # writeFileAtomically replaces the same file's own writeFileSync (sync-fs row 6 -> 5): one small marker save per managed-home resource copy, never per keystroke or stream chunk
 3 src/main/codex/configuration/homes/codex-managed-home-rules.ts
 12 src/main/codex/configuration/homes/codex-pane-account-registry.ts
 3 src/main/codex/configuration/homes/codex-real-home-path.ts
@@ -508,7 +504,7 @@
 4 src/main/hang-watchdog/renderer-hang-records.ts
 4 src/main/hermes/hermes-acp-launch-spec.ts
 4 src/main/hermes/hermes-default-home.ts
-9 src/main/hermes/hermes-home-filesystem.ts # install-time profile enumeration (startup/hooks toggle/Hermes launch-settings change)
+10 src/main/hermes/hermes-home-filesystem.ts # install-time profile enumeration (startup/hooks toggle/Hermes launch-settings change); writeFileAtomically takes over two writeFileSync calls (sync-fs row 8 -> 7) and runs only when a plugin file changed
 2 src/main/hermes/hermes-transcript-import.ts
 29 src/main/hermes/hook-service.ts # install-time active-profile and Arguments-profile lookup (startup/hooks toggle/Arguments-profile change)
 2 src/main/host/deferred-secret-protection-report.ts
@@ -672,12 +668,13 @@
 6 src/main/managed-server/install/orcad-remote-deploy.ts
 3 src/main/managed-server/install/orcad-remote-install.ts
 1 src/main/managed-server/install/orcad-remote-rollback.ts
+3 src/main/managed-server/lifecycle/orcad-bun-deploy.ts # one deploy that offers Bun: the same deploy, install and artifact helpers orcad-runtime-deployment.ts already calls
 1 src/main/managed-server/lifecycle/orcad-idle-restart-stop.ts # moved from orcad-managed-launch-session.ts with the idle-restart stop (withOrcadActivationLock), now shared with the WSL host relaunch
 4 src/main/managed-server/lifecycle/orcad-managed-auto-update.ts
 1 src/main/managed-server/lifecycle/orcad-managed-runtime-context.ts
 1 src/main/managed-server/lifecycle/orcad-managed-stale-lock-reclaim.ts
 1 src/main/managed-server/lifecycle/orcad-managed-tunnel-transport.ts
-4 src/main/managed-server/lifecycle/orcad-managed-wake.ts
+3 src/main/managed-server/lifecycle/orcad-managed-wake.ts
 1 src/main/managed-server/lifecycle/orcad-runtime-conversion.ts
 1 src/main/managed-server/lifecycle/orcad-runtime-decommission.ts
 3 src/main/managed-server/lifecycle/orcad-runtime-deployment.ts
@@ -851,7 +848,8 @@
 6 src/main/orcad/serve-startup/orcad-cli-launcher.ts
 3 src/main/orcad/serve-startup/orcad-command-startup.ts
 2 src/main/orcad/serve-startup/orcad-ws-port-policy.ts
-4 src/main/orcad/updates/orcad-remote-updater-staging.ts # user-started update staging and its collector only, never startup or a poll: charged for installOrcadBundle (held-fence token file) and the per-generation daemon probes
+3 src/main/orcad/updates/orcad-remote-updater-staging.ts # user-started update staging and its collector only, never startup or a poll: charged for installOrcadBundle (held-fence token file) and the per-generation daemon probes, and the activation lock around the Bun pair record
+2 src/main/orcad/updates/orcad-standalone-slot-gc.ts # moved from orcad-remote-updater-staging.ts (its row went 4 to 2)
 1 src/main/orcad/updates/orcad-terminal-restart-safety.ts # user-started update install only, never startup or a poll: the per-generation daemon probe before the server stops
 1 src/main/persistence/atomic-snapshot-writer.ts # quit-time writeSync: renameFileWithWindowsRetry replaces bare renameSync (main-sync-fs 6 -> 5)
 7 src/main/persistence/loading-store/profile-loading/loaded-state-parsing.ts
@@ -956,6 +954,7 @@
 2 src/main/plugins/panels/plugin-source-transpile-client.ts
 2 src/main/plugins/storage/plugin-secrets-store.ts
 2 src/main/plugins/storage/plugin-storage-store.ts
+1 src/main/ports/darwin-listener-verify.ts # Targeted Darwin lsof runs in the port-scan worker; the only sync call is the worker client's one existsSync per lazy worker spawn
 2 src/main/ports/darwin-process-metadata.ts
 1 src/main/ports/linux-socket-owners.ts # Linux socket listing runs in the port-scan worker; the only sync call is the worker client's one existsSync per lazy worker spawn
 8 src/main/ports/local-workspace-platform-port-scanner.ts # Linux socket listing runs in the port-scan worker; the only sync call is the worker client's one existsSync per lazy worker spawn
@@ -1187,8 +1186,6 @@
 2 src/main/skills/providers/skill-provider-runtime-roots.ts
 1 src/main/skills/providers/skill-wsl-provider-detection.ts
 1 src/main/speech/dictation-cleanup-service.ts
-2 src/main/speech/model-cache-path.ts
-6 src/main/speech/model-manager.ts
 2 src/main/speech/speech-vad-model.ts
 4 src/main/speech/stt-gpu-failure-marker.ts
 2 src/main/speech/stt-service.ts
@@ -1339,7 +1336,7 @@
 2 src/main/worker-threads/worker-send-ledger.ts
 2 src/main/workspace-hooks/hook-orca-cli-env.ts
 4 src/main/workspace-hooks/hooks.ts
-4 src/main/workspace-hooks/issue-command-file.ts
+3 src/main/workspace-hooks/issue-command-file.ts
 6 src/main/workspaces/catalog/folder-repo-git-conversion.ts
 1 src/main/workspaces/catalog/folder-upgrade-worktree-path.ts
 2 src/main/workspaces/catalog/provisioned-root-ssh-adoption.ts

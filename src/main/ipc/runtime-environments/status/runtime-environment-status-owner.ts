@@ -7,6 +7,7 @@ import { REMOTE_RUNTIME_SHARED_CONTROL_CAPABILITY } from '../../../../shared/rem
 import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '../../../../shared/remote-runtime/protocol/electron-remote-runtime-client-capabilities'
 import {
   getPreferredPairedRuntimeConnection,
+  isWslHostRuntimeEnvironment,
   type KnownRuntimeEnvironment
 } from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import { managedOrcadRefusalNeedingUserCode } from '../../../managed-server/lifecycle/orcad-managed-tunnel-identity'
@@ -32,7 +33,10 @@ import { isRuntimeEnvironmentManuallyDisconnected } from '../connectivity/runtim
 import { runtimeEnvironmentChangedFailure } from '../requests/runtime-environment-revision-guard'
 import { resolveManagedRuntimeEnvironment } from '../managed-orcad/runtime-environment-managed-tunnel'
 import { isRecipeVmEnvironmentAsleep } from '../../../ephemeral-vm/recipe-vm-asleep'
-import { noteRuntimeEnvironmentStatusContact } from './runtime-environment-contact-loss'
+import {
+  isRuntimeEnvironmentUnanswered,
+  noteRuntimeEnvironmentStatusContact
+} from './runtime-environment-contact-loss'
 import {
   RUNTIME_ENVIRONMENT_ASLEEP_ERROR_CODE,
   RUNTIME_ENVIRONMENT_ASLEEP_MESSAGE
@@ -173,6 +177,10 @@ export function createRuntimeEnvironmentStatusOwner(
     pairingRevision: environment.pairingRevision ?? environment.createdAt,
     ...(!isTeammateViewOwner(environment.id) && sharedHostEnvironment(environment.id)
       ? { sharedHost: true }
+      : {}),
+    // A WSL host is dialed over loopback, so a lost network never reads as its silence.
+    ...(isWslHostRuntimeEnvironment(environment)
+      ? { isUnanswered: () => isRuntimeEnvironmentUnanswered(environment.id) }
       : {}),
     // Each probe's outcome is evidence for whether the server's host is still there (#34089).
     request: async (signal) => {
