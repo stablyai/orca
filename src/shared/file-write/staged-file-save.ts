@@ -1,3 +1,10 @@
+import { MOBILE_BRIDGE_MAX_FRAME_BYTES } from '../mobile-bridge/mobile-bridge-frame-bytes'
+
+export const MOBILE_STAGED_FILE_SAVE_RUNTIME_CAPABILITY = 'files.mobile-write-staged.v1' as const
+
+// Staging fixes JSON expansion without increasing the phone editor's raw write budget.
+export const MOBILE_STAGED_FILE_SAVE_MAX_BYTES = MOBILE_BRIDGE_MAX_FRAME_BYTES
+
 /** A remote text save larger than one request, sent in chunks to a temp in the host's staging folder. */
 export const STAGED_FILE_SAVE_RUNTIME_CAPABILITY = 'files.write.staged.v1' as const
 

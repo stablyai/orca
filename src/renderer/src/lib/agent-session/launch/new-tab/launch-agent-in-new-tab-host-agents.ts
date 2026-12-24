@@ -1,5 +1,3 @@
-import { launchAgentInWebHostTab } from './launch-agent-web-host-tab'
-import type { AgentLaunchExecutionContext } from './launch-agent-execution-context'
 import type { AgentStartupPlan } from '../../../../../../shared/agent-launch/startup/tui-agent-startup'
 import { useAppStore } from '@/store/index'
 import { agentTabLaunchStore } from '@/lib/agent-session/launch/new-tab/launch-agent-execution-context'
@@ -47,12 +45,6 @@ export type AgentTabLaunchOutcome =
       /** What to do instead, when the caller's visible surface presents the refusal itself. */
       recovery?: string
     }
-
-export function shouldQueueTerminalFocusAfterMenuClose(
-  result: NonNullable<LaunchAgentInNewTabResult>
-): boolean {
-  return result.surface.kind === 'host-published'
-}
 
 /** Bound host-fact waiting to the same deadline as local chat admission. */
 export const HOST_ANSWER_WAIT_MS = 3_000
@@ -149,42 +141,5 @@ export function launchOnceHostAnswered(
           )
         }
       : {})
-  }
-}
-
-export function launchTerminalOnHost(
-  args: LaunchAgentInNewTabArgs,
-  environmentId: string | null,
-  execution: AgentLaunchExecutionContext,
-  prompt: string
-): LaunchAgentInNewTabResult {
-  if (args.beforeSurfaceOpen?.({ kind: 'host-published' }) === false) {
-    return null
-  }
-  const delivery = launchAgentInWebHostTab({
-    agent: args.agent,
-    worktreeId: args.worktreeId,
-    environmentId,
-    workspaceExecutionHostId: args.workspaceExecutionHostId,
-    groupId: args.groupId,
-    cwd: args.initialCwd,
-    ...(args.trustWorktreeId ? { trustWorktreeId: args.trustWorktreeId } : {}),
-    sessionOptions: args.sessionOptions,
-    prompt,
-    promptDelivery: args.promptDelivery ?? 'auto-submit',
-    agentArgs: args.actionAgentArgs === undefined ? args.agentArgs : undefined,
-    actionAgentArgs: args.actionAgentArgs,
-    launchPlatform: execution.resolvedLaunchPlatform,
-    launchShell: execution.queuedShell,
-    viewMode: 'terminal',
-    ...(args.activate === false ? { activate: false } : {}),
-    autoFocus: args.autoFocus,
-    onPromptDelivered: args.onPromptDelivered
-  })
-  return {
-    surface: { kind: 'host-published' },
-    terminalCompletion: delivery,
-    pasteDraftAfterLaunch: false,
-    ...(prompt ? { promptDeliveryResult: delivery } : {})
   }
 }

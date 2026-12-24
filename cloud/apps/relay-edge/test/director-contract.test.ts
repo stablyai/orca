@@ -8,8 +8,8 @@ import { RelayHttpError, requestRelayAssignment } from '../../../../src/main/run
 import { RelayAssignRateGate } from '../../../../src/main/runtime/mobile-cloud-relay/director/relay-assign-rate-gate'
 import { fetchRelayRegionCatalog } from '../../../../src/main/runtime/mobile-cloud-relay/region-selection/relay-region-catalog-fetch'
 import { resolveRelayEndpoint } from '../../../../src/shared/remote-runtime/relay/client/relay-director-resolve'
-import { resolvePairingInviteThroughDirector } from '../../../../mobile/src/pairing/mobile-relay-invite-director'
-import { DIRECTOR_URL, DIRECTOR_VARS, EDGE_URL, FRONT_DOOR_URL, baseEnv, hostNamespace, phoneSocketFactory, relaySigner, stubObjectGlobals, stubUpgradeGlobals, type RelaySigner } from './director-fixture'
+import { RelayDirectorMoveNotNewerError, resolvePairingInviteThroughDirector } from '../../../../mobile/src/pairing/mobile-relay-invite-director'
+import { ALIAS_HOST, DIRECTOR_URL, DIRECTOR_VARS, EDGE_URL, FRONT_DOOR_URL, baseEnv, hostNamespace, phoneSocketFactory, relaySigner, stubObjectGlobals, stubUpgradeGlobals, type RelaySigner } from './director-fixture'
 
 vi.mock('cloudflare:workers', () => ({
   DurableObject: class {
@@ -155,6 +155,20 @@ describe('desktop: GET /v1/regions through the shipped catalog fetch', () => {
     const catalog = await fetchRelayRegionCatalog(DIRECTOR_URL, director().fetch, 1_000)
     expect(catalog.regions.map((r) => r.region)).toEqual(['us-central1', 'asia-east2'])
   })
+
+  it('accepts the catalog dialled on a director alias: its probe origins are under the alias', async () => {
+    const d = director({ DIRECTOR_HOSTNAME_ALIASES: ALIAS_HOST })
+    const catalog = await fetchRelayRegionCatalog(`https://${ALIAS_HOST}`, d.fetch, 1_000)
+    expect(catalog.regions.flatMap((r) => r.probeOrigins)).toEqual([`https://us.probe.${ALIAS_HOST}`, `https://asia.probe.${ALIAS_HOST}`])
+    // The primary's catalog is unchanged, and still accepted on the primary.
+    expect((await fetchRelayRegionCatalog(DIRECTOR_URL, d.fetch, 1_000)).regions.flatMap((r) => r.probeOrigins)).toEqual([`https://us.probe.${new URL(DIRECTOR_URL).hostname}`, `https://asia.probe.${new URL(DIRECTOR_URL).hostname}`])
+  })
+
+  it('assigns through a director alias with the same answer the primary gives', async () => {
+    const d = director({ DIRECTOR_HOSTNAME_ALIASES: ALIAS_HOST })
+    expect(await assign(d, { directorUrl: `https://${ALIAS_HOST}` })).toEqual({ v: 1, cellUrl: EDGE_URL, assignmentEpoch: 1, lease: expect.any(String) })
+    expect(await assign(d)).toEqual({ v: 1, cellUrl: EDGE_URL, assignmentEpoch: 1, lease: expect.any(String) })
+  })
 })
 
 describe('phone: POST /v1/resolve through the shipped client', () => {
@@ -254,5 +268,143 @@ describe('phone: invite move over WS /v1/connect/<host> through the shipped clie
     const d = director()
     await assign(d)
     await expect(resolvePairingInviteThroughDirector({ relay: pairing('I'.repeat(43)), createSocket: phoneSocketFactory(d.fetch) })).rejects.toThrow('invalid relay director move')
+  })
+})
+
+// Parity with the legacy director's frontDoor.hosts and alternates (cloud/apps/relay/src/
+// edge-relay-control.ts edgeFrontDoorFor, edge-relay-route.ts edgeAlternateCellUrls).
+describe('desktop and phone: a host listed in DIRECTOR_FRONT_DOOR_HOSTS', () => {
+  const LISTED = { DIRECTOR_FRONT_DOOR_HOSTS: HOST }
+  const endpoint: Parameters<typeof resolveRelayEndpoint>[0]['relay'] = { v: 1, directorUrl: DIRECTOR_URL, cellUrl: 'https://old.cell.example', assignmentEpoch: 0, relayHostId: HOST, e2eeFraming: 2 }
+
+  it('is answered the front door from outside the front door countries, its object not forced into apac', async () => {
+    const d = director(LISTED)
+    expect(await assign(d, { fetch: d.fetchFrom('US'), preferredRegion: 'us-central1' })).toEqual({ v: 1, cellUrl: FRONT_DOOR_URL, assignmentEpoch: 1, lease: expect.any(String) })
+    expect(d.hosts.hints.get(HOST)).toBe('enam')
+    // Another host is not listed: the edge.
+    const other = director({ DIRECTOR_FRONT_DOOR_HOSTS: 'ZZZZZZZZZZZZZZZZ' })
+    expect(await assign(other, { fetch: other.fetchFrom('US') })).toMatchObject({ cellUrl: EDGE_URL })
+  })
+
+  it('a listed host that also asks from a front door country is placed in apac, as by country', async () => {
+    const d = director(LISTED)
+    expect(await assign(d, { fetch: d.fetchFrom('CN'), preferredRegion: 'us-central1' })).toMatchObject({ cellUrl: FRONT_DOOR_URL })
+    expect(d.hosts.hints.get(HOST)).toBe('apac')
+  })
+
+  it('an invalid list never turns the director off: the bad entry is left out', async () => {
+    const d = director({ DIRECTOR_FRONT_DOOR_HOSTS: `not-an-id, ${HOST}` })
+    expect(await assign(d, { fetch: d.fetchFrom('US') })).toMatchObject({ cellUrl: FRONT_DOOR_URL })
+    const bad = director({ DIRECTOR_FRONT_DOOR_HOSTS: 'not-an-id' })
+    expect(await assign(bad, { fetch: bad.fetchFrom('US') })).toMatchObject({ cellUrl: EDGE_URL })
+  })
+
+  it('keeps its epoch wherever it asks from; listing and unlisting each bump it once and keep its phones', async () => {
+    const unlisted = director()
+    expect(await assign(unlisted, { fetch: unlisted.fetchFrom('US') })).toMatchObject({ cellUrl: EDGE_URL, assignmentEpoch: 1 })
+    await pairPhone(unlisted)
+    // The same object under a Worker with the host listed.
+    const env = { ...baseEnv(signer.jwks), ...DIRECTOR_VARS, ...LISTED, HOST_RELAY: unlisted.hosts.namespace }
+    const fetchListed = (country: string) => async (input: RequestInfo | URL, init?: RequestInit) => worker.fetch(Object.assign(new Request(input, init), { cf: { country } }), env)
+    for (const country of ['US', 'CN', 'DE']) {
+      expect(await assign(unlisted, { fetch: fetchListed(country) })).toMatchObject({ cellUrl: FRONT_DOOR_URL, assignmentEpoch: 2 })
+    }
+    // Its phone kept its credential and follows to the front door.
+    expect(await resolveRelayEndpoint({ relay: endpoint, resumeToken: RESUME_TOKEN, fetchImpl: fetchListed('US') })).toMatchObject({ cellUrl: FRONT_DOOR_URL, assignmentEpoch: 2 })
+    // Unlisted again: back to the edge through the changed-URL path, phones kept.
+    expect(await assign(unlisted, { fetch: unlisted.fetchFrom('US') })).toMatchObject({ cellUrl: EDGE_URL, assignmentEpoch: 3 })
+    expect(await resolveRelayEndpoint({ relay: endpoint, resumeToken: RESUME_TOKEN, fetchImpl: unlisted.fetch })).toMatchObject({ cellUrl: EDGE_URL, assignmentEpoch: 3 })
+  })
+
+  it('a row a legacy push left (no URL recorded): resolve answers the edge until the desktop assigns, which records the front door at its epoch, no wipe', async () => {
+    const d = director(LISTED)
+    await d.store().applyAssignment({ userId: USER, relayHostId: HOST, cellId: 'edge', assignmentEpoch: 4 })
+    await pairPhone(d)
+    // Before any edge assign: the edge URL, what the push placed (never a same-epoch move elsewhere).
+    expect(await resolveRelayEndpoint({ relay: endpoint, resumeToken: RESUME_TOKEN, fetchImpl: d.fetchFrom('US') })).toMatchObject({ cellUrl: EDGE_URL, assignmentEpoch: 4 })
+    expect(await assign(d, { fetch: d.fetchFrom('US') })).toMatchObject({ cellUrl: FRONT_DOOR_URL, assignmentEpoch: 4 })
+    expect(await resolveRelayEndpoint({ relay: endpoint, resumeToken: RESUME_TOKEN, fetchImpl: d.fetchFrom('US') })).toMatchObject({ cellUrl: FRONT_DOOR_URL, assignmentEpoch: 4 })
+  })
+
+  // A legacy push never clears the URL this endpoint recorded: until the next edge assign, resolve
+  // and invites answer that URL at the pushed epoch (both URLs reach this object). The next edge
+  // assign keeps the pushed epoch when it hands the same URL, and bumps it once when not.
+  it('a legacy push landing after the edge recorded a URL keeps that URL, and the pushed epoch', async () => {
+    const d = director(LISTED)
+    expect(await assign(d, { fetch: d.fetchFrom('US') })).toMatchObject({ cellUrl: FRONT_DOOR_URL, assignmentEpoch: 1 })
+    await d.store().applyAssignment({ userId: USER, relayHostId: HOST, cellId: 'edge', assignmentEpoch: 5 })
+    await pairPhone(d)
+    expect(await resolveRelayEndpoint({ relay: endpoint, resumeToken: RESUME_TOKEN, fetchImpl: d.fetch })).toMatchObject({ cellUrl: FRONT_DOOR_URL, assignmentEpoch: 5 })
+    expect(await assign(d, { fetch: d.fetchFrom('US') })).toMatchObject({ cellUrl: FRONT_DOOR_URL, assignmentEpoch: 5 })
+    // The same object under a Worker without the listing: the changed-URL path, phones kept.
+    const env = { ...baseEnv(signer.jwks), ...DIRECTOR_VARS, HOST_RELAY: d.hosts.namespace }
+    const unlisted = async (input: RequestInfo | URL, init?: RequestInit) => worker.fetch(Object.assign(new Request(input, init), { cf: { country: 'US' } }), env)
+    expect(await assign(d, { fetch: unlisted })).toMatchObject({ cellUrl: EDGE_URL, assignmentEpoch: 6 })
+    expect(await resolveRelayEndpoint({ relay: endpoint, resumeToken: RESUME_TOKEN, fetchImpl: unlisted })).toMatchObject({ cellUrl: EDGE_URL, assignmentEpoch: 6 })
+  })
+
+  // A pending invite naming the edge origin at the pushed epoch, for a host listed after the push
+  // (the cutover): the move echoes the phone's own assignment, which it keeps and redials. A
+  // same-epoch move naming the front door would be refused as not newer.
+  it('a pending invite naming the edge origin for a listed legacy-pushed host is echoed, never a same-epoch move', async () => {
+    const d = director(LISTED)
+    await d.store().applyAssignment({ userId: USER, relayHostId: HOST, cellId: 'edge', assignmentEpoch: 2 })
+    const relay: Omit<Parameters<typeof resolvePairingInviteThroughDirector>[0]['relay'], 'inviteToken'> = { v: 1, directorUrl: DIRECTOR_URL, cellUrl: EDGE_URL, assignmentEpoch: 2, relayHostId: HOST, inviteExpiresAt: Date.now() + 60_000 }
+    const invite = await d.credentials().createInvite({ userId: USER, relayHostId: HOST }, 'phone-1')
+    const answer = await resolvePairingInviteThroughDirector({ relay: { ...relay, inviteToken: invite.inviteToken }, createSocket: phoneSocketFactory(d.fetchFrom('US')) }).catch((e: unknown) => e)
+    expect(answer).toBeInstanceOf(RelayDirectorMoveNotNewerError)
+    expect(answer).toMatchObject({ cellUrl: EDGE_URL, assignmentEpoch: 2, currentCellUrl: EDGE_URL, currentAssignmentEpoch: 2 })
+  })
+
+  it('an invite for a listed host moves the phone to the front door once the desktop assigned', async () => {
+    const d = director(LISTED)
+    await d.store().applyAssignment({ userId: USER, relayHostId: HOST, cellId: 'edge', assignmentEpoch: 2 })
+    const relay: Omit<Parameters<typeof resolvePairingInviteThroughDirector>[0]['relay'], 'inviteToken'> = { v: 1, directorUrl: DIRECTOR_URL, cellUrl: 'https://old.cell.example', assignmentEpoch: 0, relayHostId: HOST, inviteExpiresAt: Date.now() + 60_000 }
+    const before = await d.credentials().createInvite({ userId: USER, relayHostId: HOST }, 'phone-1')
+    expect(await resolvePairingInviteThroughDirector({ relay: { ...relay, inviteToken: before.inviteToken }, createSocket: phoneSocketFactory(d.fetchFrom('US')) })).toMatchObject({ cellUrl: EDGE_URL, assignmentEpoch: 2 })
+    await assign(d, { fetch: d.fetchFrom('US') })
+    const after = await d.credentials().createInvite({ userId: USER, relayHostId: HOST }, 'phone-2')
+    expect(await resolvePairingInviteThroughDirector({ relay: { ...relay, inviteToken: after.inviteToken }, createSocket: phoneSocketFactory(d.fetchFrom('US')) })).toMatchObject({ cellUrl: FRONT_DOOR_URL, assignmentEpoch: 2 })
+  })
+
+  it('gets authOrigin with DIRECTOR_FRONT_DOOR_AUTH on, through the shipped client', async () => {
+    const d = director({ ...LISTED, DIRECTOR_FRONT_DOOR_AUTH: 'on' })
+    expect(await assign(d, { fetch: d.fetchFrom('US') })).toEqual({ v: 1, cellUrl: FRONT_DOOR_URL, assignmentEpoch: 1, lease: expect.any(String), authOrigin: FRONT_DOOR_URL })
+  })
+})
+
+describe('desktop: POST /v1/assign alternateCellUrls (DIRECTOR_ALTERNATES)', () => {
+  const rawAssign = async (d: Director, country: string, capabilities?: string) => {
+    const token = await signer.mint({ user: USER, host: HOST })
+    const headers: Record<string, string> = { authorization: `Bearer ${token}`, ...(capabilities ? { 'x-orca-host-capabilities': capabilities } : {}) }
+    const response = await d.fetchFrom(country)(`${DIRECTOR_URL}/v1/assign`, { method: 'POST', headers, body: JSON.stringify({ v: 1, relayHostId: HOST }) })
+    expect(response.status).toBe(200)
+    const body: Record<string, unknown> = await response.json()
+    return body
+  }
+
+  it('listed: a listed host gets the edge as its alternate, through the shipped client', async () => {
+    const d = director({ DIRECTOR_FRONT_DOOR_HOSTS: HOST, DIRECTOR_ALTERNATES: 'listed', DIRECTOR_FRONT_DOOR_AUTH: 'on' })
+    expect(await assign(d, { fetch: d.fetchFrom('US') })).toEqual({ v: 1, cellUrl: FRONT_DOOR_URL, assignmentEpoch: 1, lease: expect.any(String), alternateCellUrls: [EDGE_URL], authOrigin: FRONT_DOOR_URL })
+    // An unlisted host from a front door country: none under 'listed'.
+    const unlisted = director({ DIRECTOR_ALTERNATES: 'listed' })
+    expect(await rawAssign(unlisted, 'CN', 'origin-alternates-v1')).not.toHaveProperty('alternateCellUrls')
+  })
+
+  it('country: a host mapped by country gets them; one on the edge does not', async () => {
+    const d = director({ DIRECTOR_ALTERNATES: 'country' })
+    expect(await rawAssign(d, 'CN', 'origin-alternates-v1')).toMatchObject({ cellUrl: FRONT_DOOR_URL, alternateCellUrls: [EDGE_URL] })
+    expect(await rawAssign(director({ DIRECTOR_ALTERNATES: 'country' }), 'US', 'origin-alternates-v1')).not.toHaveProperty('alternateCellUrls')
+  })
+
+  it('no key without the capability, with the flag off, unset or invalid; the answer is otherwise unchanged', async () => {
+    const on = director({ DIRECTOR_FRONT_DOOR_HOSTS: HOST, DIRECTOR_ALTERNATES: 'country' })
+    expect(Object.keys(await rawAssign(on, 'US')).sort()).toEqual(['assignmentEpoch', 'cellUrl', 'lease', 'v'])
+    expect(await rawAssign(on, 'US', 'front-door-auth-v1')).not.toHaveProperty('alternateCellUrls')
+    for (const vars of [{}, { DIRECTOR_ALTERNATES: 'off' }, { DIRECTOR_ALTERNATES: 'yes' }]) {
+      const raw = await rawAssign(director({ DIRECTOR_FRONT_DOOR_HOSTS: HOST, ...vars }), 'US', 'origin-alternates-v1')
+      expect(raw).toMatchObject({ cellUrl: FRONT_DOOR_URL })
+      expect(raw).not.toHaveProperty('alternateCellUrls')
+    }
   })
 })

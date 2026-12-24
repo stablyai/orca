@@ -7,12 +7,16 @@ import type { BrowserWindow } from 'electron'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { BackendPortRpc, type BackendPort } from '../../../shared/backend/backend-port-rpc'
 import {
+  BACKEND_RUNTIME_CONTROL_INVOKE_METHOD,
+  BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD,
+  BackendRuntimeControlInvokeParamsSchema,
+  BackendRuntimeControlNotifyParamsSchema
+} from '../../../shared/backend/backend-control-lane'
+import {
   BACKEND_RUNTIME_CORE_IPC_HOST_METHOD,
   BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD,
-  BACKEND_RUNTIME_CORE_IPC_NOTIFY_METHOD,
   BACKEND_RUNTIME_RPC_LIMITS,
-  BackendRuntimeCoreIpcInvokeParamsSchema,
-  BackendRuntimeCoreIpcNotifyParamsSchema
+  BackendRuntimeCoreIpcInvokeParamsSchema
 } from '../../../shared/backend/backend-runtime-contract'
 import {
   LOCAL_EXECUTION_HOST_ID,
@@ -218,8 +222,11 @@ function attachBackend(args: {
       if (method === BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD) {
         return coreIpc.invoke(BackendRuntimeCoreIpcInvokeParamsSchema.parse(params), signal)
       }
-      if (method === BACKEND_RUNTIME_CORE_IPC_NOTIFY_METHOD) {
-        coreIpc.notify(BackendRuntimeCoreIpcNotifyParamsSchema.parse(params))
+      if (method === BACKEND_RUNTIME_CONTROL_INVOKE_METHOD) {
+        return coreIpc.invoke(BackendRuntimeControlInvokeParamsSchema.parse(params), signal)
+      }
+      if (method === BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD) {
+        coreIpc.notify(BackendRuntimeControlNotifyParamsSchema.parse(params))
       }
       return null
     },
@@ -430,6 +437,14 @@ describe('backend-mode Window menu, localized labels, live OS titles, and restar
         splitByWorkspace: { [ws1]: [{ windowKey: 'tab-win-1', tabIds: ['tab-1', 'tab-2'] }] }
       })
       expect(buildWindowMenuState().canMoveTabToNewWindow).toBe(true)
+      expect(buildWindowMenuState().moveBackLandsOnlyInMain).toBe(true)
+      const groupClaim = { kind: 'group', ...wsRef, groupId: 'g1' } as const
+      bridge.reader.update({
+        ...baseSnap,
+        claims: [...baseSnap.claims, { windowKey: 'tab-win-1', claims: [groupClaim] }],
+        ownerByWorkspace: { [ws1]: secKey }
+      })
+      expect(buildWindowMenuState().moveBackLandsOnlyInMain).toBe(false)
       bridge.reader.update(baseSnap)
       tabWin.destroy()
 

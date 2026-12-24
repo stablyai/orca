@@ -1,6 +1,5 @@
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import type { WorktreeOperationRouteState } from '@/lib/workspace/ownership/worktree-operation-route'
-import '@/lib/editor/file-operations/editor-file-operation-owner'
 import { resolveEditorOwnerRoute } from '@/lib/editor/file-operations/editor-file-operation-provenance'
 import {
   isDetachedEditorBufferId,
@@ -28,8 +27,12 @@ export function resolveEditorModelOwner(
     : file.runtimeEnvironmentId !== undefined
       ? file.runtimeEnvironmentId?.trim() || null
       : (route?.runtimeEnvironmentId ?? null)
+  const capturedAt = file.operationProvenance?.generation.authority?.at
+  // An endpoint-local `at` would read as this client; only a nested SSH host refines the route.
   const hostId = captured
-    ? (file.operationProvenance?.generation.authority?.at ?? captured.executionHostId)
+    ? capturedAt?.startsWith('ssh:')
+      ? capturedAt
+      : captured.executionHostId
     : file.externalSshTargetId
       ? toSshExecutionHostId(file.externalSshTargetId)
       : route &&

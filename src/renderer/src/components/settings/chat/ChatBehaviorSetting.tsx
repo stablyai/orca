@@ -11,16 +11,20 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { ChatPermissionSetting } from './ChatPermissionSetting'
 import { NativeChatShellEnvironmentSetting } from './NativeChatShellEnvironmentSetting'
 import { NativeChatIdleStopSetting } from './NativeChatIdleStopSetting'
+import { NativeChatSendShortcutSetting } from './NativeChatSendShortcutSetting'
+import { getNativeChatSendShortcutLabel } from '@/lib/keyboard/native-chat-send-shortcut-label'
+import { nativeChatSendShortcut } from '../../../../../shared/native-chat/input/composer/native-chat-send-shortcut'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { nativeChatQueueFollowUps } from '../../../../../shared/native-chat/input/composer/native-chat-follow-up-behavior'
 import {
   nativeChatMarksNewMessages,
-  nativeChatScrollsToLatestOnSend,
-  nativeChatShowsPromptSuggestions
+  nativeChatScrollsToLatestOnSend
 } from '../../../../../shared/native-chat/settings/native-chat-appearance-settings'
+import { ChatPromptSuggestionsSetting } from './ChatPromptSuggestionsSetting'
 import { SettingsSwitchRow } from '../form-controls/SettingsFormControls'
 import type { SettingsHostScope } from '../host-scope/settings-host-scope'
 import { NativeChatHostSwitchSetting } from './NativeChatHostSwitchSetting'
+import { ChatGentleSteerSetting } from './ChatGentleSteerSetting'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { getChatBehaviorEntriesByKey, getChatBehaviorTitle } from './chat-behavior-search'
 import { getChatPermissionSearchEntry } from './chat-permission-search'
@@ -67,6 +71,7 @@ export function ChatBehaviorSetting({
     entries.idleCompaction,
     entries.backgroundCompaction,
     entries.claudeArtifactTool,
+    entries.sendShortcut,
     ...(hostQueuesMessages ? [entries.queueFollowUps] : []),
     entries.gentleSteer,
     entries.scrollToLatestOnSend,
@@ -83,6 +88,7 @@ export function ChatBehaviorSetting({
     return null
   }
   const resumeOnRestartEnabled = settings.nativeChatResumeWorkOnRestart === true
+  const sendShortcut = nativeChatSendShortcut(settings)
   const queueFollowUps = nativeChatQueueFollowUps(settings)
   const scrollToLatestOnSend = nativeChatScrollsToLatestOnSend(settings)
   const markNewMessages = nativeChatMarksNewMessages(settings)
@@ -91,7 +97,6 @@ export function ChatBehaviorSetting({
   const composerMarkdownEnabled = settings.nativeChatComposerMarkdown !== false
   const composerDetailsShown = settings.nativeChatComposerDetails === true
   const continueInTerminalButtonShown = settings.nativeChatContinueInTerminalButton !== false
-  const promptSuggestions = nativeChatShowsPromptSuggestions(settings)
   return (
     <SettingsGroup id="chat-behavior" title={getChatBehaviorTitle(t)}>
       <ChatPermissionSetting
@@ -217,6 +222,19 @@ export function ChatBehaviorSetting({
           ariaLabel={entries.claudeArtifactTool.title}
         />
       </SearchableSetting>
+      <SearchableSetting
+        {...entries.sendShortcut}
+        id={entries.sendShortcut.targetSectionId}
+        forceVisible={forceVisible}
+        className="max-w-none"
+      >
+        <NativeChatSendShortcutSetting
+          settings={settings}
+          updateSettings={updateSettings}
+          title={entries.sendShortcut.title}
+          description={entries.sendShortcut.description}
+        />
+      </SearchableSetting>
       {hostQueuesMessages ? (
         <SearchableSetting
           {...entries.queueFollowUps}
@@ -226,31 +244,27 @@ export function ChatBehaviorSetting({
         >
           <SettingsSwitchRow
             label={entries.queueFollowUps.title}
-            description={entries.queueFollowUps.description}
+            description={
+              sendShortcut === 'enter'
+                ? entries.queueFollowUps.description
+                : t(
+                    'components.settings.nativeChat.followUpBehaviorShortcutCopy',
+                    'Hold messages and images until the turn ends. {{shortcut}} reverses this for one message. With an empty box, it sends the first queued message now.',
+                    { shortcut: getNativeChatSendShortcutLabel(sendShortcut, 'alternate') }
+                  )
+            }
             checked={queueFollowUps}
             ariaLabel={entries.queueFollowUps.title}
             onChange={() => updateSettings({ nativeChatQueueFollowUps: !queueFollowUps })}
           />
         </SearchableSetting>
       ) : null}
-      <SearchableSetting
-        {...entries.gentleSteer}
-        id={entries.gentleSteer.targetSectionId}
+      <ChatGentleSteerSetting
+        entry={entries.gentleSteer}
+        settings={settings}
+        hostScope={hostScope}
         forceVisible={forceVisible}
-        className="max-w-none"
-      >
-        <NativeChatHostSwitchSetting
-          settings={settings}
-          hostScope={hostScope}
-          settingKey="nativeChatGentleSteer"
-          label={entries.gentleSteer.title}
-          description={entries.gentleSteer.description}
-          ariaLabel={t(
-            'components.settings.nativeChat.gentleSteerToggleLabel',
-            'Toggle letting Claude finish its current step'
-          )}
-        />
-      </SearchableSetting>
+      />
       <SearchableSetting
         {...entries.scrollToLatestOnSend}
         id={entries.scrollToLatestOnSend.targetSectionId}
@@ -358,12 +372,12 @@ export function ChatBehaviorSetting({
         forceVisible={forceVisible}
         className="max-w-none"
       >
-        <SettingsSwitchRow
-          label={entries.promptSuggestions.title}
+        <ChatPromptSuggestionsSetting
+          settings={settings}
+          updateSettings={updateSettings}
+          hostScope={hostScope}
+          title={entries.promptSuggestions.title}
           description={entries.promptSuggestions.description}
-          checked={promptSuggestions}
-          ariaLabel={entries.promptSuggestions.title}
-          onChange={() => updateSettings({ nativeChatPromptSuggestions: !promptSuggestions })}
         />
       </SearchableSetting>
       <SearchableSetting

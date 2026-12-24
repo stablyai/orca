@@ -28,7 +28,8 @@ function advancesPastRunningExecute(update: SessionUpdate, dialect: AcpDialect):
   return (
     update.sessionUpdate === 'plan' ||
     (dialect.structuredPlanTasks === true && update.sessionUpdate === 'plan_update') ||
-    update.sessionUpdate === 'tool_call'
+    // Not `tool_call`: one step starts several calls at once, right after its usage_update.
+    (dialect.usageEndsModelStep === true && update.sessionUpdate === 'usage_update')
   )
 }
 
@@ -167,7 +168,6 @@ export function acpSessionUpdate(
     advancesPastRunningExecute(update, context.dialect)
       ? context.tools.background(turn, join.join, {
           executeOnly: true,
-          excludeCallId: update.sessionUpdate === 'tool_call' ? update.toolCallId : undefined,
           liveInTurn: true,
           at
         })
@@ -237,6 +237,9 @@ export function acpSessionUpdate(
       const tool = events[0]
       const body = tool && 'body' in tool && tool.body?.kind === 'tool-call' ? tool.body : null
       const call = body ? tools.wholeCall(update.toolCallId, body) : null
+      if (turn !== undefined && call && dialect.agentTaskKill?.isKill(call)) {
+        tools.backgrounded.noteAgentKill()
+      }
       if (call) {
         applyIdleWork(call)
       }
@@ -290,9 +293,12 @@ export function acpSessionUpdate(
       ]
     }
     case 'usage_update':
-      return context.usage
-        ? context.usage.update(acpWindowUsage(update, at), join.join)
-        : [{ type: 'context.usage', usage: acpWindowUsage(update, at), ...join }]
+      return [
+        ...prefix,
+        ...(context.usage
+          ? context.usage.update(acpWindowUsage(update, at), join.join)
+          : [{ type: 'context.usage' as const, usage: acpWindowUsage(update, at), ...join }])
+      ]
     case 'available_commands_update':
     case 'current_mode_update':
     case 'config_option_update':

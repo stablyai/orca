@@ -4,6 +4,7 @@ import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment
 import * as childSpawn from './daemon-launched-child-spawn'
 import { beginDaemonAdoption, holdDaemonAdoptionLease } from './daemon-endpoint-adoption'
 import * as preflightGuard from './daemon-preflight-guard'
+import { createLaunchGuard } from './daemon-guard-liveness'
 import type { DaemonClient } from '../transport/client/daemon-client'
 import { createPreservedDaemonHandle } from './daemon-preserved-handle'
 import { LOCAL_PTY_STARTUP_FAIL_OPEN_TIMEOUT_MS } from '../../startup/pty-startup/first-window-startup-services'
@@ -34,12 +35,12 @@ export function createOutOfProcessLauncher(
   policy: DaemonLaunchPolicy = {}
 ): DaemonLauncher {
   const { macosLoginSessionWatch = false, startupTimeoutMs, spawnAdmission } = policy
-  return (
+  return ({
     socketPath,
     tokenPath,
-    pid,
-    nonce,
-    callerSignal,
+    pidPath: requestedPidPath,
+    launchNonce: requestedLaunchNonce,
+    signal: callerSignal,
     restartOwner,
     isRestartCanceled,
     replaceReason,
@@ -47,15 +48,15 @@ export function createOutOfProcessLauncher(
     knownOwner,
     restartOwnerStopped,
     getKnownOwner
-  ) =>
+  }) =>
     runHostDaemonLaunch(async (signal) => {
       signal.throwIfAborted()
       const entryPath = getDaemonEntryPath(policy.entryFileName)
       // Adoption and preflight share one absolute recovery budget.
       const launchStartedAtMs = Date.now()
       const recoveryDeadlineMs = launchStartedAtMs + DAEMON_RECOVERY_BUDGET_MS
-      const pidPath = pid ?? getDaemonPidPath(runtimeDir)
-      const launchNonce = nonce ?? randomUUID()
+      const pidPath = requestedPidPath ?? getDaemonPidPath(runtimeDir)
+      const launchNonce = requestedLaunchNonce ?? randomUUID()
       // Prove endpoint directories private and ours before adoption or health probes.
       ensureDaemonSocketDir(socketPath)
       const onLiveOwnerObserved: NonNullable<Parameters<typeof beginDaemonAdoption>[4]> = (o) =>
@@ -103,9 +104,8 @@ export function createOutOfProcessLauncher(
           startupTimeoutMs,
           spawnAdmission
         }
-        const assertNoLiveGuard = () =>
-          preflightGuard.assertNoLiveGuardBeforeSpawn(getKnownOwner, onIncumbentReplaced)
-        const guardLive = (check?: boolean) => (check ? assertNoLiveGuard() : undefined)
+        const guard = createLaunchGuard(leaseBase, getKnownOwner, onIncumbentReplaced, signal)
+        const guardLive = (check?: boolean) => (check ? guard.assertNoLive() : undefined)
         const spawnDaemonProcess = async (
           overrides: Partial<typeof launchParams> & {
             macLabelSuffix?: string
@@ -135,7 +135,7 @@ export function createOutOfProcessLauncher(
               macLaunchdLabelSuffix: overrides.macLabelSuffix,
               stagedMacHandover: overrides.stagedMacHandover,
               entryFileName: policy.entryFileName,
-              beforeSpawn: overrides.checkLiveGuard ? assertNoLiveGuard : undefined,
+              beforeSpawn: overrides.checkLiveGuard ? guard.assertNoLive : undefined,
               onLiveOwnerObserved: overrides.stagedMacHandover ? undefined : onLiveOwnerObserved
             },
             overrides.macDeadlineMs,
@@ -159,7 +159,7 @@ export function createOutOfProcessLauncher(
             resolveDaemonFdClosingExec(),
             policy.entryFileName === 'daemon-relay-entry.js'
               ? undefined
-              : childSpawn.resolveAotDaemonRustPtyHostBin(relocatedHost?.execPath)
+              : childSpawn.resolveAotDaemonRustPtyHostBin(entryPath, relocatedHost?.execPath)
           ])
           signal?.throwIfAborted()
           const launched = await launchedChild.launchDaemonChild(
@@ -171,7 +171,7 @@ export function createOutOfProcessLauncher(
               extractedGeneration: overrides.gen ?? undefined,
               fdClosingExec,
               rustPtyHostBin,
-              beforeSpawn: overrides.checkLiveGuard ? assertNoLiveGuard : undefined
+              beforeSpawn: overrides.checkLiveGuard ? guard.assertNoLive : undefined
             },
             signal
           )
@@ -251,7 +251,7 @@ export function createOutOfProcessLauncher(
         if (preservedHandle) {
           return preservedHandle
         }
-        assertNoLiveGuard()
+        await guard.settle()
 
         const launchGeneration = await refreshAppImageGeneration()
         if (generation && 'fallback' in generation) {

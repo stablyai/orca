@@ -16,7 +16,9 @@ const reads = vi.hoisted(
     sleptUntil: number[]
     /** When set, the next read waits for it (a read still in flight). */
     hold: Promise<void> | null
-  } => ({ states: [], startedAfter: [], retries: [], sleptUntil: [], hold: null })
+    /** What a background spawn's fresh list read (no death to confirm) answers. */
+    fresh: 'running' | 'stopped' | 'unverifiable'
+  } => ({ states: [], startedAfter: [], retries: [], sleptUntil: [], hold: null, fresh: 'running' })
 )
 
 // The running list and the confirm-window sleep are faked: no wsl.exe, no wall-clock wait.
@@ -26,6 +28,9 @@ vi.mock('../discovery/wsl-background-distro-gate', async (importOriginal) => ({
     _distro: string,
     options: { startedAfter?: number; retryUnverifiable?: boolean } = {}
   ) => {
+    if (options.retryUnverifiable === undefined) {
+      return reads.fresh
+    }
     reads.startedAfter.push(options.startedAfter)
     reads.retries.push(options.retryUnverifiable)
     const hold = reads.hold
@@ -77,6 +82,7 @@ function reset(states: ('running' | 'stopped' | 'unverifiable')[]): void {
   reads.retries.length = 0
   reads.sleptUntil.length = 0
   reads.hold = null
+  reads.fresh = 'running'
 }
 
 const FIRST = { retryUnverifiable: true }
@@ -353,6 +359,86 @@ describe('an unasked death mark', () => {
       }
     }
   )
+
+  it.each(['holder', 'listener dial'] as const)(
+    'reads the running list before a no-boot %s, though no stop was heard',
+    async (entry) => {
+      reset([])
+      reads.fresh = 'stopped'
+      const distro = `UnheardStop-${entry}`
+      const started: string[] = []
+      const { gated, channels, fence } = gatedDials(distro)
+      const holder: WslDistroHolder = {
+        ensureHeld: async (_distro, options) => {
+          if (await options?.requireRunning?.()) {
+            started.push('holder')
+          }
+          throw new Error('no holder record in this test')
+        },
+        adoptHolders: async () => [],
+        release: async () => 'exited',
+        releaseAll: async () => [],
+        holderState: async () => 'exited'
+      }
+      const spawns = wslConnectDeploySpawns(
+        distro,
+        gated,
+        { holder },
+        { requireRunning: async () => true }
+      )
+      try {
+        const run = {
+          holder: () => spawns.options.holder!.ensureHeld(distro),
+          'listener dial': () => gated.exec('bridge')
+        }[entry]
+        await expect(run()).rejects.toBeInstanceOf(WslDistroConfirmedStoppedError)
+        expect(started).toEqual([])
+        expect(channels).toEqual([])
+      } finally {
+        spawns.dispose()
+        fence.dispose()
+      }
+    }
+  )
+
+  it("proves the distro runs after the caller's own holder re-check, right before the spawn", async () => {
+    reset([])
+    const distro = 'HolderProofLast'
+    const started: string[] = []
+    const holder: WslDistroHolder = {
+      ensureHeld: async (_distro, options) => {
+        if (await options?.requireRunning?.()) {
+          started.push('holder')
+        }
+        throw new Error('no holder record in this test')
+      },
+      adoptHolders: async () => [],
+      release: async () => 'exited',
+      releaseAll: async () => [],
+      holderState: async () => 'exited'
+    }
+    const { gated, fence } = gatedDials(distro)
+    const spawns = wslConnectDeploySpawns(
+      distro,
+      gated,
+      { holder },
+      { requireRunning: async () => true }
+    )
+    try {
+      // `wsl --terminate` lands while the caller's own re-check runs.
+      const callerCheck = async (): Promise<boolean> => {
+        reads.fresh = 'stopped'
+        return true
+      }
+      await expect(
+        spawns.options.holder!.ensureHeld(distro, { requireRunning: callerCheck })
+      ).rejects.toBeInstanceOf(WslDistroConfirmedStoppedError)
+      expect(started).toEqual([])
+    } finally {
+      spawns.dispose()
+      fence.dispose()
+    }
+  })
 
   it("treats an adopted holder's exit as an unproven stop, noted once", async () => {
     reset(['running', 'running'])

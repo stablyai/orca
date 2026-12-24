@@ -23,6 +23,7 @@ const GIT_DERIVED_BLOCKERS: ReadonlySet<WorkspaceCleanupBlocker> = new Set([
 // Targeted scans also refresh open-pr and bot holds without forcing Git reads for those filters.
 const EVIDENCE_REFRESHED_BLOCKERS: ReadonlySet<WorkspaceCleanupBlocker> = new Set([
   ...GIT_DERIVED_BLOCKERS,
+  'locked-by-git',
   'open-pr',
   'bot-work-active',
   'bot-workspace-shared',

@@ -12,7 +12,9 @@ import type {
   AntigravityAccountUsageRecorder,
   AntigravityRecorderSnapshot
 } from '../providers/antigravity/antigravity-account-usage'
+import type { BeforeAntigravityUsageResult } from '../providers/antigravity/antigravity-usage-credential-gate'
 import { withStrictMacOSProbeRunner } from '../../antigravity/native-macos-credentials'
+import { antigravityCredentialSlotOf } from '../../antigravity/native-credential-slot'
 import { runProcessSpecOnPosixWorkerStrict } from '../../git/command-runner/process-capture/strict-posix-worker-run'
 import { hostShellEnvironment } from '../../runtime/agent-session/environment/structured-agent-shell-environment'
 
@@ -22,7 +24,7 @@ export type AntigravityFetchOptions = {
   force?: boolean
   allowDisabled?: boolean
   origin?: AntigravityUsageRefreshOrigin
-  /** Re-read after a mid-fetch login switch; a second switch waits for the next poll. */
+  /** Re-read after a mid-fetch login switch; a second switch settles as an error. */
   switchRetry?: boolean
 }
 export type AntigravitySwitchOptions = {
@@ -30,6 +32,15 @@ export type AntigravitySwitchOptions = {
   awaitFetch?: boolean
   skipFetch?: boolean
   origin?: AntigravityUsageRefreshOrigin
+}
+
+export function outgoingAntigravityAccountId(
+  options: AntigravitySwitchOptions | undefined,
+  previous: ProviderRateLimits | null
+): string | null {
+  return options?.outgoingAccountId !== undefined
+    ? options.outgoingAccountId
+    : (previous?.usageMetadata?.account?.id ?? null)
 }
 
 export function mergeAntigravityQueuedFetch(
@@ -79,7 +90,7 @@ export function beforeUsage(
     return undefined
   }
   const { readDirect, isStillValid } = read
-  return async (target: LocalAccountRuntimeTarget) => {
+  return async (target: LocalAccountRuntimeTarget): Promise<BeforeAntigravityUsageResult> => {
     if (!isStillValid()) {
       return false
     }
@@ -94,7 +105,9 @@ export function beforeUsage(
     }
     read.login = direct.login
     read.recorder = direct.recorder
-    return true
+    return direct.login?.kind === 'credential'
+      ? { proceed: true, activeSlot: antigravityCredentialSlotOf(direct.login.credential) }
+      : true
   }
 }
 
@@ -175,8 +188,11 @@ export function sameAntigravityAccountList(
 export function stampAttributedAntigravityReading(
   limits: ProviderRateLimits,
   target: RateLimitRuntimeTarget,
-  account: { id: string | null; email: string | null }
+  account: { id: string | null; email: string | null } | null
 ): ProviderRateLimits {
+  if (!account) {
+    return limits
+  }
   const baseProvenance =
     limits.usageMetadata?.authProvenance ?? localAccountRuntimeTargetKey(target)
   const authProvenance = account.id
@@ -204,7 +220,7 @@ export function stampAttributedAntigravityReading(
 }
 
 export function fetchAntigravityReadingForTarget(options: {
-  beforeUsage?: (target: LocalAccountRuntimeTarget) => Promise<boolean | void>
+  beforeUsage?: (target: LocalAccountRuntimeTarget) => Promise<BeforeAntigravityUsageResult>
   signal: AbortSignal
   target: LocalAccountRuntimeTarget
   targetKey: string

@@ -1,10 +1,8 @@
 import { useEffect, useLayoutEffect, useRef } from 'react'
-import { toast } from 'sonner'
-import { translate } from '@/i18n/i18n'
 import { canRevealRightSidebar } from '@/components/right-sidebar/visibility/right-sidebar-visibility'
 import { getSelectedTextForFileSearch } from '../../lib/files/search/file-search-selection'
 import { registerAppCommandDispatcher } from '@/lib/app-commands/app-command-dispatch'
-import { executePluginCommand } from '@/lib/plugins/commands/plugin-command-execution'
+import { runPluginCommandFromKeybinding } from '@/lib/plugins/commands/plugin-command-execution'
 import { runBuiltInOrReplacement } from '@/lib/plugins/commands/plugin-command-replacements'
 import {
   findPluginCommandForKeybinding,
@@ -39,6 +37,7 @@ import {
   type ShortcutDispatchInput
 } from '../../lib/app-commands/app-command-handlers'
 import { useAppShortcutActions } from './use-app-shortcut-actions'
+import { shortcutDispatchInputFromKeyDown } from './shortcut-dispatch-input'
 import type { AppChromeLayout } from '../../app-shell/chrome/use-app-chrome-layout'
 import type { FloatingWorkspacePanelState } from '../../components/floating-terminal/workspace/use-floating-workspace-panel'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
@@ -245,11 +244,7 @@ export function useGlobalKeybindings(args: {
         )
         if (pluginCommand) {
           input.preventDefault()
-          void executePluginCommand(pluginCommand, 'plugin-keybinding').catch(() => {
-            toast.error(
-              translate('auto.App.pluginCommandFailed', 'Could not run the plugin command.')
-            )
-          })
+          runPluginCommandFromKeybinding(pluginCommand)
           return
         }
       }
@@ -265,11 +260,13 @@ export function useGlobalKeybindings(args: {
       }
 
       // Run this unbound alias after built-ins; claim it only when unsent review notes exist.
-      if (rightSidebarRevealable && matchAppShortcut('sourceControl.sendReviewNotes')) {
-        if (actions.openDiffNotesSendMenuForActiveWorktree()) {
-          input.preventDefault()
-          notifyCapture('sourceControl.sendReviewNotes')
-        }
+      if (
+        rightSidebarRevealable &&
+        matchAppShortcut('sourceControl.sendReviewNotes') &&
+        actions.openDiffNotesSendMenuForActiveWorktree()
+      ) {
+        input.preventDefault()
+        notifyCapture('sourceControl.sendReviewNotes')
       }
     }
 
@@ -292,19 +289,7 @@ export function useGlobalKeybindings(args: {
         })
         return
       }
-      dispatchShortcutInput({
-        isComposing: e.isComposing,
-        altGraph: e.getModifierState('AltGraph'),
-        key: e.key,
-        code: e.code,
-        altKey: e.altKey,
-        metaKey: e.metaKey,
-        ctrlKey: e.ctrlKey,
-        shiftKey: e.shiftKey,
-        target: e.target,
-        defaultPrevented: e.defaultPrevented,
-        preventDefault: () => e.preventDefault()
-      })
+      dispatchShortcutInput(shortcutDispatchInputFromKeyDown(e))
     }
 
     // Blur must disarm an unfinished gesture.

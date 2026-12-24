@@ -14,12 +14,37 @@ import {
 
 // Per Feishu send-message docs, any one of these three tenant scopes allows sending as an app.
 const SEND_AS_BOT_SCOPES = new Set(['im:message:send_as_bot', 'im:message', 'im:message:send'])
+// Feishu's receive-message docs: any one of these brings what other apps write in a group.
+const HEAR_APPS_SCOPES = new Set([
+  'im:message.group_at_msg.include_bot:readonly',
+  'im:message.group_msg.include_bot:read',
+  'im:message.group_bot_msg:readonly'
+])
 const SEND_SCOPE_IN_MSG = /(?:^|[\s,[\]('"])im:message(?::send(?:_as_bot)?)?(?:$|[\s,[\])'".])/
 
-// Documented non-permission send/reply refusals that can never recover on retry:
-// 230001 invalid request param; 230002 bot not in group; 230011 message recalled;
-// 230013 bot has no availability to user; 232009 chat already dissolved.
-const PERMANENT_SEND_CODES = new Set([230001, 230002, 230011, 230013, 232009])
+// Refusals that Lark's send and reply docs tie to the message or its place, so a retry gets the same:
+// https://open.feishu.cn/document/server-docs/im-v1/message/reply
+const PERMANENT_SEND_CODES = new Set([
+  230001, // invalid request parameter
+  230002, // bot not in the group
+  230011, // message recalled
+  230013, // bot not available to the user
+  230019, // topic does not exist
+  230022, // sensitive content
+  230025, // content too long
+  230028, // content failed the data-loss audit
+  230029, // user has resigned
+  230034, // invalid receive_id
+  230038, // direct chat across organizations
+  230050, // message not visible to the bot
+  230054, // message type not allowed in this chat
+  230075, // encrypted chat
+  230099, // card content refused; an answer was already tried as text
+  230111, // message about to self-destruct
+  232009 // chat dissolved
+])
+// Refusals that pass on their own: 230020 frequency limit; 230049 message is still being sent.
+const PASSING_SEND_CODES = new Set([230020, 230049])
 const inFlightOutcomeWrites = new Map<string, number>()
 
 export type LarkSendOutcome = 'sent' | 'missing_permission'
@@ -32,21 +57,35 @@ export function isLarkSendPermissionError(error: unknown): boolean {
   )
 }
 
-export function isLarkPermanentSendFailure(error: unknown): boolean {
-  return (
-    error instanceof LarkApiError &&
-    !isLarkTransientError(error) &&
-    !isLarkAuthError(error) &&
-    !isLarkTokenExpiredError(error) &&
-    (isLarkSendPermissionError(error) ||
-      (error.code !== null && PERMANENT_SEND_CODES.has(error.code)))
-  )
-}
+const hasLarkRefusalCode = (error: unknown): error is LarkApiError & { code: number } =>
+  error instanceof LarkApiError &&
+  error.code !== null &&
+  !isLarkTransientError(error) &&
+  !isLarkAuthError(error) &&
+  !isLarkTokenExpiredError(error)
+
+export const isLarkPermanentSendFailure = (error: unknown): boolean =>
+  hasLarkRefusalCode(error) &&
+  (isLarkSendPermissionError(error) || PERMANENT_SEND_CODES.has(error.code))
+
+/** A refusal likely to last until someone changes a setting, or one Orca doesn't know. */
+export const isLarkLastingRefusal = (error: unknown): boolean =>
+  hasLarkRefusalCode(error) && !PASSING_SEND_CODES.has(error.code)
+
+type ScopeClient = { authedGet: (path: string) => Promise<LarkRawRecord> }
+
+export const checkLarkSendAsBotPermission = (client: ScopeClient): Promise<boolean | undefined> =>
+  holdsLarkScope(client, SEND_AS_BOT_SCOPES)
+
+/** Whether the app may hear other apps in groups; undefined when Feishu/Lark didn't say. */
+export const checkLarkHearsApps = (client: ScopeClient): Promise<boolean | undefined> =>
+  holdsLarkScope(client, HEAR_APPS_SCOPES).catch(() => undefined)
 
 /** Side-effect-free check via GET /open-apis/application/v6/scopes (requires no extra scopes). */
-export async function checkLarkSendAsBotPermission(client: {
-  authedGet: (path: string) => Promise<LarkRawRecord>
-}): Promise<boolean | undefined> {
+async function holdsLarkScope(
+  client: ScopeClient,
+  wanted: ReadonlySet<string>
+): Promise<boolean | undefined> {
   try {
     const scopes = asLarkRecord(
       (await client.authedGet('/open-apis/application/v6/scopes')).data
@@ -57,9 +96,7 @@ export async function checkLarkSendAsBotPermission(client: {
     return scopes.some((entry) => {
       const rec = asLarkRecord(entry)
       const name = asLarkString(rec?.scope_name)
-      return (
-        name !== undefined && SEND_AS_BOT_SCOPES.has(name) && asLarkNumber(rec?.grant_status) === 1
-      )
+      return name !== undefined && wanted.has(name) && asLarkNumber(rec?.grant_status) === 1
     })
   } catch (error) {
     if (isLarkAuthError(error)) {

@@ -76,17 +76,13 @@ describe('intentional daemon replacement settlement invariants', () => {
         let step = 0
         const s = new DaemonSpawner({
           runtimeDir: subDir,
-          launcher: async (
+          launcher: async ({
             socketPath,
             tokenPath,
-            _pidPath,
             launchNonce,
-            _sig,
-            _owner,
-            _cancel,
             replaceReason,
             onIncumbentReplaced
-          ) => {
+          }) => {
             step++
             if (step === 1) {
               watchLaunchedDaemonExit(childA, idA)
@@ -185,7 +181,7 @@ describe('intentional daemon replacement settlement invariants', () => {
         let step = 0
         const s = new DaemonSpawner({
           runtimeDir: dir,
-          launcher: async (_s, _t, _p, _n, _sig, _owner, _cancel, _reason, onIncumbentReplaced) => {
+          launcher: async ({ onIncumbentReplaced }) => {
             step++
             if (step === 1) {
               watchLaunchedDaemonExit(childA, idA)
@@ -236,17 +232,13 @@ describe('intentional daemon replacement settlement invariants', () => {
           windowMs: 60_000,
           now: () => clockMs
         }),
-        launcher: async (
+        launcher: async ({
           socketPath,
           tokenPath,
-          _pidPath,
           launchNonce,
-          _sig,
-          _owner,
-          _cancel,
           replaceReason,
           onIncumbentReplaced
-        ) => {
+        }) => {
           ttlStep++
           if (ttlStep === 1) {
             watchLaunchedDaemonExit(childTtlA, idTtlA)
@@ -316,7 +308,7 @@ describe('intentional daemon replacement settlement invariants', () => {
         let step = 0
         const s = new DaemonSpawner({
           runtimeDir: dir,
-          launcher: async (_s, _t, _p, _n, _sig, _owner, _cancel, _reason, onIncumbentReplaced) => {
+          launcher: async ({ onIncumbentReplaced }) => {
             step++
             if (step === 1) {
               if (emitCleanCode0BeforeRetry) {
@@ -355,7 +347,7 @@ describe('intentional daemon replacement settlement invariants', () => {
         let step = 0
         const s = new DaemonSpawner({
           runtimeDir: dir,
-          launcher: async (_s, _t, _p, _n, _sig, _owner, _cancel, _reason, onIncumbentReplaced) => {
+          launcher: async ({ onIncumbentReplaced }) => {
             step++
             if (step === 1) {
               watchLaunchedDaemonExit(childA, idA)
@@ -529,7 +521,7 @@ describe('intentional daemon replacement settlement invariants', () => {
       let uncStep = 0
       const uncSpawner = new DaemonSpawner({
         runtimeDir: dir,
-        launcher: async (_s, _t, _p, _n, _sig, _owner, _cancel, _reason, onIncumbentReplaced) => {
+        launcher: async ({ onIncumbentReplaced }) => {
           uncStep++
           if (uncStep === 1) {
             watchLaunchedDaemonExit(childUncA, idUncA)
@@ -572,7 +564,7 @@ describe('intentional daemon replacement settlement invariants', () => {
         let qStep = 0
         const qSpawner = new DaemonSpawner({
           runtimeDir: dir,
-          launcher: async (_s, _t, _p, _n, _sig, _owner, _cancel, _reason, onIncumbentReplaced) => {
+          launcher: async ({ onIncumbentReplaced }) => {
             qStep++
             if (qStep === 1) {
               watchLaunchedDaemonExit(childQ, idQ)
@@ -692,7 +684,7 @@ describe('intentional daemon replacement settlement invariants', () => {
           windowMs: 60_000,
           now: () => clockMs
         }),
-        launcher: async (_s, _t, _p, _n, _sig, _owner, _cancel, _reason, onIncumbentReplaced) => {
+        launcher: async ({ onIncumbentReplaced }) => {
           vetoStep++
           if (vetoStep === 1) {
             watchLaunchedDaemonExit(childVetoA, idVetoA)
@@ -741,7 +733,7 @@ describe('intentional daemon replacement settlement invariants', () => {
       let releaseCancelFence!: () => void
       const cancelSpawner = new DaemonSpawner({
         runtimeDir: dir,
-        launcher: async (_s, _t, _p, _n, _sig, _owner, _cancel, _reason, onIncumbentReplaced) => {
+        launcher: async ({ onIncumbentReplaced }) => {
           cancelStep++
           if (cancelStep === 1) {
             watchLaunchedDaemonExit(childCancelA, idCancelA)

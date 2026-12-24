@@ -1,4 +1,7 @@
 import { z } from 'zod'
+import { EMULATOR_CAPTURE_CHUNK_BYTES } from '../../emulator/emulator-capture'
+import { EMULATOR_KEY_NAMES, normalizeEmulatorKeyName } from '../../emulator/emulator-key-name'
+import { parseEmulatorUrl } from '../../emulator/emulator-url'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 
 export const WorktreeParam = lazyZodSchema(() =>
@@ -9,6 +12,8 @@ export const TapParams = lazyZodSchema(() =>
   z.object({
     x: z.number().min(0).max(1),
     y: z.number().min(0).max(1),
+    /** x and y come from an `emulator.ax` frame of an app drawn this way up; iOS maps them to the device. */
+    axOrientation: z.enum(['portrait', 'landscape']).optional(),
     device: z.string().optional(),
     emulator: z.string().optional(),
     worktree: z.string().optional()
@@ -38,6 +43,17 @@ export const TypeParams = lazyZodSchema(() =>
     text: z.string(),
     // The pane's paste: one pasteboard insert that keeps newlines as text.
     paste: z.boolean().optional(),
+    device: z.string().optional(),
+    emulator: z.string().optional(),
+    worktree: z.string().optional()
+  })
+)
+
+export const KeyParams = lazyZodSchema(() =>
+  z.object({
+    key: z.string().refine((value) => normalizeEmulatorKeyName(value) !== null, {
+      message: `Unknown emulator key; expected one of: ${EMULATOR_KEY_NAMES.join(', ')}`
+    }),
     device: z.string().optional(),
     emulator: z.string().optional(),
     worktree: z.string().optional()
@@ -135,6 +151,27 @@ export const AxParams = lazyZodSchema(() =>
     device: z.string().optional(),
     emulator: z.string().optional(),
     worktree: z.string().optional()
+  })
+)
+
+export const OpenUrlParams = lazyZodSchema(() =>
+  z.object({
+    url: z.string().refine((value) => parseEmulatorUrl(value) === value, {
+      message: 'url must be a full link with a scheme and no spaces, such as myapp://path'
+    }),
+    device: z.string().optional(),
+    emulator: z.string().optional(),
+    worktree: z.string().optional()
+  })
+)
+
+export const ScreenshotParams = AxParams
+
+export const ReadCaptureParams = lazyZodSchema(() =>
+  z.object({
+    captureId: z.string().uuid(),
+    offset: z.number().int().min(0),
+    length: z.number().int().min(1).max(EMULATOR_CAPTURE_CHUNK_BYTES)
   })
 )
 

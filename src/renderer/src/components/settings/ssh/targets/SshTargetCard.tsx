@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState } from 'react'
-import { Loader2, MoreHorizontal, Pencil, PlugZap, Trash2 } from 'lucide-react'
+import { Check, Loader2, MoreHorizontal, Pencil, PlugZap, Trash2 } from 'lucide-react'
 import type {
   SshConnectionState,
   SshConnectionStatus,
@@ -78,12 +78,13 @@ type SshTargetCardProps = {
   target: SshTarget
   state: SshConnectionState | undefined
   testing: boolean
+  testPassed: boolean
   busyAction?: SshTargetBusyAction
   selected?: boolean
   onSelectClick?: (targetId: string, shiftKey: boolean) => void
   onConnect: (targetId: string) => void | Promise<void>
   onDisconnect: (targetId: string) => void | Promise<void>
-  onTest: (targetId: string) => void | Promise<void>
+  onTest: (targetId: string) => Promise<void>
   onEdit: (target: SshTarget) => void
   onRemove: (targetId: string) => void
   onServerChanged?: () => void
@@ -93,6 +94,7 @@ export function SshTargetCard({
   target,
   state,
   testing,
+  testPassed,
   busyAction,
   selected = false,
   onSelectClick,
@@ -252,6 +254,15 @@ export function SshTargetCard({
       </div>
 
       <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-2">
+        {testPassed && !testing && !hasActionInFlight ? (
+          <span
+            aria-hidden="true"
+            className="flex items-center gap-1.5 text-xs text-status-success"
+          >
+            <Check className="size-3.5" />
+            {t('auto.components.settings.SshPane.81d08bcddf', 'Connection successful')}
+          </span>
+        ) : null}
         {renderStatus()}
         {renderPrimaryAction()}
         <DropdownMenu modal={false}>
