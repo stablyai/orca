@@ -176,6 +176,7 @@ export function useBotTranscriptFollow({
     showJump: scroll.showJump,
     jumpToLatest: scroll.scrollToBottom,
     repinIfFollowing: scroll.repinIfFollowing,
+    isFollowingEnd: scroll.isFollowingEnd,
     readerAtEnd: scroll.readerAtEnd,
     leaveEnd: scroll.readerLeavesEnd,
     forwardedGesture: reader.forwardedGesture,

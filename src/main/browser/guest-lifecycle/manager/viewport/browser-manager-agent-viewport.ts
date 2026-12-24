@@ -93,15 +93,24 @@ export abstract class BrowserManagerAgentViewport extends BrowserManagerDevTools
               const identityPreset = transient
                 ? (held?.override ?? this.paneViewportByTabId.get(browserTabId) ?? null)
                 : requested
-              const finishPreset =
-                metrics === 'only' &&
-                (attempt.device || !!identityPreset?.mobile !== !!prior?.applied?.mobile)
+              const stale = prior?.stale
+              const finishLegacy = Boolean(
+                attempt.device || !!identityPreset?.mobile !== !!prior?.applied?.mobile
+              )
+              const finishPreset = metrics === 'only' && (finishLegacy || Boolean(stale))
+              const device = attempt.device ?? (stale?.device ? 'deferred' : undefined)
               return this.doSetViewportOverrideImpl(browserTabId, requested, guestId, {
                 metrics: finishPreset ? undefined : metrics,
-                keepUserAgent: !attempt.device && held?.keepUserAgent,
+                keepUserAgent: !device && held?.keepUserAgent,
                 restoreEpoch: appliedEpoch,
                 // A late retry can finish a newer desktop preset whose metrics timed out.
-                rollback: finishPreset ? { touch: start, identity: start, ...attempt } : attempt,
+                rollback: finishPreset
+                  ? finishLegacy
+                    ? { touch: start, identity: start, ...attempt, ...(device ? { device } : {}) }
+                    : { ...attempt, touch: stale?.touch, identity: stale?.identity, device }
+                  : device
+                    ? { ...attempt, device }
+                    : attempt,
                 identityPreset
               })
             }
@@ -117,7 +126,11 @@ export abstract class BrowserManagerAgentViewport extends BrowserManagerDevTools
             // A live device is already active even if the duplicate hold fails.
             if (revoked || attempt.device !== 'live') {
               late = () => runOutsideRemoteCliBrowserScope(retry)
-              if ((revoked || attempt.device) && (kind === 'held' || appliedEpoch !== undefined)) {
+              const mutated = attempt.touch !== undefined || attempt.identity !== undefined
+              if (
+                (revoked || attempt.device || mutated) &&
+                (kind === 'held' || appliedEpoch !== undefined)
+              ) {
                 await runOutsideRemoteCliBrowserScope(() =>
                   restore(ownsMetrics() ? undefined : 'preserve')
                 )
@@ -248,13 +261,7 @@ export abstract class BrowserManagerAgentViewport extends BrowserManagerDevTools
       if (!current()) {
         return false
       }
-      const previous = this.viewportPresetByTabId.get(browserTabId)
-      this.clearStaleScrollBounds(browserTabId, previous?.requested, override)
-      this.viewportPresetByTabId.set(browserTabId, {
-        guestWebContentsId,
-        requested: override,
-        applied: previous?.guestWebContentsId === guestWebContentsId ? previous.applied : null
-      })
+      this.recordTransientViewport(browserTabId, guestWebContentsId, override)
       this.transientAgentViewportTabIds.add(browserTabId)
       this.sendHeldAgentViewport(browserTabId, override)
       return true

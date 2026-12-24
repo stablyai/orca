@@ -115,6 +115,8 @@ export function journalSqlReads(
       const { items, canonical, consumed } = await read({ kind: 'acp-history-items', itemIds })
       return { items, canonical, consumed }
     },
+    acpBackgroundTasks: async (input) =>
+      (await read({ kind: 'acp-background-tasks', ...input })).items,
     hasProviderTurn: async (namespace, sinceFence) =>
       (
         await read({
