@@ -4,6 +4,8 @@ import {
 } from '../../../shared/app-lifecycle/identity/app-version'
 import { runProcess } from '@orca/process-host'
 import path from 'node:path'
+import { BACKGROUND_PROBE_NO_INSTALL_ENV } from '../../lib/background-probe-no-install-env'
+import { boundWindowsPathEnv } from '../../../shared/shell/launch/windows-path-budget'
 
 // Unknown hook events make older CLIs reject all settings, including user hooks.
 // Floors come from packed enums in __fixtures__/claude-hook-event-enums.json.
@@ -126,17 +128,22 @@ export async function probeClaudeCliVersion(
     const pathKey = process.platform === 'win32' && process.env.Path !== undefined ? 'Path' : 'PATH'
     const executableDir = path.dirname(executablePath)
     const inheritedPath = process.env[pathKey]
+    const probeEnv: NodeJS.ProcessEnv = launch?.env
+      ? { ...launch.env, ...BACKGROUND_PROBE_NO_INSTALL_ENV }
+      : {
+          ...process.env,
+          [pathKey]: inheritedPath
+            ? `${executableDir}${path.delimiter}${inheritedPath}`
+            : executableDir,
+          ...BACKGROUND_PROBE_NO_INSTALL_ENV
+        }
+    boundWindowsPathEnv(probeEnv)
     const result = await runProcess({
       program: executablePath,
       args: [...(launch?.prefixArgs ?? []), '--version'],
       terminationBarrier: true,
       // Keep the sibling runtime on PATH for version-manager shims using /usr/bin/env node.
-      env: launch?.env ?? {
-        ...process.env,
-        [pathKey]: inheritedPath
-          ? `${executableDir}${path.delimiter}${inheritedPath}`
-          : executableDir
-      },
+      env: probeEnv,
       ...(launch ? { cwd: launch.cwd } : {}),
       timeoutMs: launch?.timeoutMs ?? 5_000,
       maxOutputBytes: 4_096

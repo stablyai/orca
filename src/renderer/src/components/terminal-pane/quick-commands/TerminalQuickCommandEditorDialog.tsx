@@ -1,5 +1,5 @@
 import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
-import { useAppStore } from '../../../store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { getTerminalQuickCommandHostPromptMaxLength } from '@/lib/terminal/quick-commands/terminal-quick-command-host-prompt-limit'
 import {
   getRepoExecutionHostId,
@@ -21,7 +21,7 @@ export function TerminalQuickCommandEditorDialog({
   onSave: (command: TerminalQuickCommand) => Promise<boolean>
   onCloseAutoFocus?: (event: Event) => void
 }): React.JSX.Element {
-  const repos = useAppStore((store) => store.repos)
+  const repos = useAppStoreKey('repos')
   const agentPromptMaxLength = useAppStoreWithHostStatuses((_state, statuses) =>
     getTerminalQuickCommandHostPromptMaxLength(statuses, hostId)
   )

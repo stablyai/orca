@@ -119,7 +119,6 @@ export const LOCALE_VALUE_OVERRIDES = {
     'Restart Orca': 'Orca 다시 시작',
     'Hide sleeping': '절전 중인 항목 숨기기',
     'Open Linear tasks': 'Linear 작업 열기',
-    New: '새로 만들기',
     Waiting: '대기 중',
     Missing: '누락',
     'Listening for shortcut': '단축키 입력 대기 중',

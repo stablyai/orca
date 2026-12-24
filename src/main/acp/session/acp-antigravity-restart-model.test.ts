@@ -13,6 +13,7 @@ import {
 } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
 import { StructuredAgentSessionAdapterRouter } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-router'
 import { StructuredAgentRegistry } from '../../native-chat/agent-session-wire/providers/structured-agent-registry'
+import { ANTIGRAVITY_LOST_MODELS_MESSAGE } from '../acp-dialects/antigravity-executor-error'
 import type { ModelInfo, SessionConfigOption } from '../generated/acp-protocol.generated'
 import { FakeAcpChild } from '../process/testing/acp-scripted-connection.test-fixture'
 import { AcpScriptedAgent } from '../process/testing/acp-scripted-agent.test-support'
@@ -25,6 +26,7 @@ type StubOpenBehavior = {
   emptyCatalog?: boolean
   failResume?: boolean
   poisonOnPrompt?: number
+  mediaBudgetOnPrompt?: number
   initialModel?: { model: string; effort: string }
 }
 
@@ -221,7 +223,19 @@ async function createAntigravityRestartRig(input: {
         live.effort = behavior.initialModel?.effort ?? 'high'
         savedSessionModels.set(live.sessionId, { model: live.model, effort: live.effort })
         if (behavior.emptyCatalog) {
-          agent.reply(req, { sessionId: live.sessionId })
+          agent.reply(req, {
+            sessionId: live.sessionId,
+            configOptions: [
+              {
+                id: 'mode',
+                category: 'mode',
+                name: 'Permission mode',
+                type: 'select',
+                currentValue: 'default',
+                options: [{ value: 'default', name: 'Default' }]
+              }
+            ]
+          })
           return
         }
         agent.reply(req, {
@@ -270,7 +284,18 @@ async function createAntigravityRestartRig(input: {
           savedSessionModels.set(live.sessionId, { model: live.model, effort: live.effort })
         }
         agent.reply(req, {
-          configOptions: buildCatalog(live.model, live.effort, includeNeon).configOptions
+          configOptions: behavior.emptyCatalog
+            ? [
+                {
+                  id: 'mode',
+                  category: 'mode',
+                  name: 'Permission mode',
+                  type: 'select',
+                  currentValue: 'default',
+                  options: [{ value: 'default', name: 'Default' }]
+                }
+              ]
+            : buildCatalog(live.model, live.effort, includeNeon).configOptions
         })
       })
       agent.on('session/set_model', (req) => {
@@ -299,6 +324,21 @@ async function createAntigravityRestartRig(input: {
           agent.fail(req, -32603, 'Internal error', {
             details: 'INVALID_ARGUMENT (code 400): Corrupted thought signature'
           })
+          return
+        }
+        if (behavior.mediaBudgetOnPrompt === promptCount) {
+          // agy 1.5.31's own reply and ending once the chat's media passes its request budget.
+          agent.notify('session/update', {
+            sessionId: live.sessionId,
+            update: {
+              sessionUpdate: 'agent_message_chunk',
+              content: {
+                type: 'text',
+                text: '\n\u26a0 agent executor error: generating and executing: resolving message[13] media: mediaresolve: request inline media budget exceeded: request media exceeds limit 25165824\n'
+              }
+            }
+          })
+          agent.reply(req, { stopReason: 'end_turn' })
           return
         }
         promptExecutions.push({
@@ -592,11 +632,11 @@ describe('Antigravity keeps chat model across session restarts', () => {
       fence: chat.rig.store.getRecord(HOST_TEST_SESSION)!.lease.runtimeFence
     })
     expect(await poisonedTurn.result).toMatchObject({ ok: true })
-    await eventually(async () => {
+    await eventually(() => {
       expect(chat.agents).toHaveLength(2)
-      expect(
-        chat.rig.host.collaboratorsForTests().sessions.get(HOST_TEST_SESSION)?.child
-      ).toBeNull()
+      const session = chat.rig.host.collaboratorsForTests().sessions.get(HOST_TEST_SESSION)
+      expect(session?.lastEndedChild?.startedFor).toBe(poisonedTurn.id)
+      expect(session?.child).toBeNull()
     })
 
     await chat.sendAndComplete('Turn 3 after poisoned replacement')
@@ -608,7 +648,28 @@ describe('Antigravity keeps chat model across session restarts', () => {
     })
   })
 
-  it('fails closed with modelUnavailable when a replacement session returns an empty catalog', async () => {
+  it('continues in a new session after media passes the budget in one never reopened', async () => {
+    const chat = await createAntigravityRestartRig({
+      openBehavior: (openIndex) => (openIndex === 0 ? { mediaBudgetOnPrompt: 1 } : {})
+    })
+    const stuck = chat.rig.send('Turn 1 passes the media budget', undefined, {
+      fence: chat.rig.store.getRecord(HOST_TEST_SESSION)!.lease.runtimeFence
+    })
+    expect(await stuck.result).toMatchObject({ ok: true })
+    await eventually(async () => {
+      expect(
+        chat.rig.host.collaboratorsForTests().sessions.get(HOST_TEST_SESSION)?.child
+      ).toBeNull()
+    })
+    const stuckSession = chat.headLink()?.handle.nativeId
+
+    await chat.sendAndComplete('Turn 2 after replacement')
+    expect(chat.promptExecutions).toMatchObject([{ openIndex: 1 }])
+    expect(chat.headLink()?.replaces?.reason).toBe('poisoned')
+    expect(chat.headLink()?.handle.nativeId).not.toBe(stuckSession)
+  })
+
+  it('fails closed with startFailed when a replacement session returns an empty catalog', async () => {
     const chat = await createAntigravityRestartRig({
       initialMcpNames: ['docs_11111111'],
       openBehavior: (openIndex) =>
@@ -626,6 +687,7 @@ describe('Antigravity keeps chat model across session restarts', () => {
 
     const { items } = await chat.sendExpectReturned('Turn 2 empty catalog')
     expect(chat.promptExecutions).toHaveLength(1)
+    expect(chat.agents).toHaveLength(2)
     expect(chat.agents[1]!.frames.some(({ method }) => method === 'session/prompt')).toBe(false)
     expect(chat.headLink()?.handle.nativeId).toBe(turn1Head?.handle.nativeId)
     expect(items).toContainEqual(
@@ -633,7 +695,10 @@ describe('Antigravity keeps chat model across session restarts', () => {
         body: expect.objectContaining({
           kind: 'status',
           tone: 'error',
-          text: expect.stringContaining("Antigravity couldn't use gemini-3-flash-low")
+          failure: {
+            kind: 'startFailed',
+            detail: { text: ANTIGRAVITY_LOST_MODELS_MESSAGE, audience: 'person' }
+          }
         })
       })
     )

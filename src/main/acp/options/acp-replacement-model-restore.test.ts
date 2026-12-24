@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { ANTIGRAVITY_LAUNCH_SPEC } from '../../antigravity/antigravity-acp-launch-spec'
 import { AgentSessionStartFailure } from '../../native-chat/agent-session-wire/startup/structured-agent-session-start-failure'
+import { ANTIGRAVITY_LOST_MODELS_MESSAGE } from '../acp-dialects/antigravity-executor-error'
 import { initializeAcpStructuredSession } from '../session/start/acp-structured-handshake'
 import { AcpStructuredOptions } from './acp-structured-options'
 
@@ -233,7 +234,7 @@ describe('Antigravity backend-changed model restoration', () => {
     expect(opened.reportedOptions).toMatchObject({ model: 'gemini-3.1-pro', effort: 'high' })
   })
 
-  it('fails closed with modelUnavailable when the new session reports an empty model listing', async () => {
+  it('fails closed with startFailed when the new session reports an empty model listing', async () => {
     const pinnedFailure = await runSignInReplacement({
       cursor: '{"v":1,"auth":"agy-login","model":"gemini-4-neon-high","mcp":[]}',
       intendedOptions: { model: 'gemini-4-neon', effort: 'high' },
@@ -245,8 +246,8 @@ describe('Antigravity backend-changed model restoration', () => {
     }
     expect(pinnedFailure.retry).toBe('never')
     expect(pinnedFailure.fact).toEqual({
-      kind: 'modelUnavailable',
-      detail: { text: 'gemini-4-neon', audience: 'log' }
+      kind: 'startFailed',
+      detail: { text: ANTIGRAVITY_LOST_MODELS_MESSAGE, audience: 'person' }
     })
 
     const unpinnedFailure = await runSignInReplacement({
@@ -259,8 +260,8 @@ describe('Antigravity backend-changed model restoration', () => {
     }
     expect(unpinnedFailure.retry).toBe('never')
     expect(unpinnedFailure.fact).toEqual({
-      kind: 'modelUnavailable',
-      detail: { text: 'gemini-3-flash-low', audience: 'log' }
+      kind: 'startFailed',
+      detail: { text: ANTIGRAVITY_LOST_MODELS_MESSAGE, audience: 'person' }
     })
   })
 

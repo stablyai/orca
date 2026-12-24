@@ -1,4 +1,5 @@
 import { ipcRenderer } from 'electron'
+import { subscribeToIpc } from '../subscribe-to-ipc'
 import { NOTIFICATION_PLAY_SOUND_REQUESTED_CHANNEL } from '../../../shared/notifications/notification-channels'
 import type {
   NotificationAttentionAcknowledgement,
@@ -75,8 +76,7 @@ export const notificationsApi = {
         callback(input.soundId, input.volume)
       }
     }
-    ipcRenderer.on(NOTIFICATION_PLAY_SOUND_REQUESTED_CHANNEL, listener)
-    return () => ipcRenderer.removeListener(NOTIFICATION_PLAY_SOUND_REQUESTED_CHANNEL, listener)
+    return subscribeToIpc(NOTIFICATION_PLAY_SOUND_REQUESTED_CHANNEL, listener)
   },
   playSound: async (options?: {
     force?: boolean

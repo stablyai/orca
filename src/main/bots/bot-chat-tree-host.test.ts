@@ -24,6 +24,7 @@ import { makeTestBot } from './bot.test-fixture'
 import { searchBotChats } from './bot-chat-search-host'
 import { readBotChatTree, readBotChatTreeParts, type BotChatTreeHost } from './bot-chat-tree-host'
 import { createBotChatTreeIndex } from './bot-chat-tree-index'
+import { resolveVisibleWorkspaceOriginChats } from './bot-workspace-origin-chats'
 
 const CHAT = testOrcaSessionId('parent-chat')
 const KEPT = testOrcaSessionId('kept-worker')
@@ -33,8 +34,10 @@ let dir: string | undefined
 let db: OrchestrationDb | undefined
 afterEach(() => {
   db?.close()
+  db = undefined
   if (dir) {
     rmSync(dir, { recursive: true, force: true })
+    dir = undefined
   }
 })
 
@@ -98,6 +101,7 @@ it("drops a deleted chat's worker from its parent chat, keeping its workspace th
   expect(workers.map((worker) => worker.title)).toEqual([KEPT])
   expect(tree.chats.reduce((total, chat) => total + chat.finishedTotal, 0)).toBe(1)
   expect(tree.workspaceChats).toEqual({ 'wt-kept': '', 'wt-deleted': '' })
+  expect(tree.workspaceTasks).toEqual({ 'local\0wt-kept': { title: KEPT } })
 })
 
 it('tells the bot a deleted worker chat in its own workspace worked for', () => {
@@ -303,4 +307,23 @@ it('matches deduplicated home worker chats by chat title, preview, and transcrip
   // A worker chat that stays shown in the tree matches once as a chat row, not twice as a worker row.
   const shownWorkerHit = await searchWith('Parent worker chat', [parentWorker])
   expect(shownWorkerHit.matches).toEqual([{ chatId: parentWorker, workerKeys: null }])
+})
+
+it('remaps hidden worker origins and drops deleted origins from workspaceOriginChats', () => {
+  const resolved = resolveVisibleWorkspaceOriginChats(
+    {
+      'wt-from-hidden-worker': KEPT,
+      'wt-from-visible-chat': CHAT,
+      'wt-from-deleted-chat': testOrcaSessionId('gone-chat'),
+      'wt-from-orphan-hidden': DELETED
+    },
+    [{ chatId: CHAT }],
+    [{ chatId: KEPT }, { chatId: DELETED }],
+    [{ chatId: CHAT, dispatch: { workerSessionId: KEPT } }],
+    (sessionId) => sessionId
+  )
+  expect(resolved).toEqual({
+    'wt-from-hidden-worker': CHAT,
+    'wt-from-visible-chat': CHAT
+  })
 })

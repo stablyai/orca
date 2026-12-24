@@ -7,16 +7,20 @@ import type { WslDistroHolder } from '../discovery/wsl-distro-holder-types'
 import { isQuietConnectFailure, WslOrcadNotInstalledError } from './wsl-orcad-connection-errors'
 import { wslConnectDeploySpawns } from './wsl-orcad-connect-stop-fence'
 import { deployAndLaunchWslOrcad } from './wsl-orcad-deploy'
+import { OrcadLaunchBlockedError } from '../../managed-server/activation/orcad-launch-blocked'
+import { retryableConnectFailure } from '../host-lifecycle/wsl-host-connect-failure'
 
 type Steps = {
   held: 'spawned' | 'adopted'
   active: string | null
   materialize: ReturnType<typeof vi.fn>
+  recovery: object
 }
 const steps = vi.hoisted((): Steps => ({
   held: 'spawned',
   active: null,
-  materialize: vi.fn(async () => '/tmp/orcad')
+  materialize: vi.fn(async () => '/tmp/orcad'),
+  recovery: { outcome: 'none' }
 }))
 vi.mock('./wsl-orcad-held-context', () => ({
   holdWslDistroWithContext: async () => ({
@@ -33,7 +37,7 @@ vi.mock('./wsl-orcad-connect-state-snapshot', () => ({
   wslOrcadConnectStateHints: () => ({ instanceLock: () => undefined })
 }))
 vi.mock('../../managed-server/activation/orcad-activation-recovery', () => ({
-  recoverInterruptedOrcadActivation: async () => ({ outcome: 'none' })
+  recoverInterruptedOrcadActivation: async () => steps.recovery
 }))
 vi.mock('./wsl-orcad-instance-adoption', () => ({
   adoptUnrecordedWslOrcad: async () => ({ outcome: 'none' })
@@ -63,6 +67,23 @@ beforeEach(() => {
   steps.held = 'spawned'
   steps.active = null
   steps.materialize.mockClear()
+  steps.recovery = { outcome: 'none' }
+})
+
+describe('launch connect whose interrupted-activation relaunch the slot guard refuses', () => {
+  it('rethrows the typed refusal, so a lasting one ends the reconnect ladder at once', async () => {
+    const launchBlocked = new OrcadLaunchBlockedError('S2', false, { context: 'recovery' })
+    steps.recovery = {
+      outcome: 'refused',
+      verdict: 'unverifiable',
+      code: 'orcad_recovery_launch_blocked',
+      reason: launchBlocked.message,
+      launchBlocked
+    }
+    const error = await deploy(holder().holder).catch((caught: unknown) => caught)
+    expect(error).toBe(launchBlocked)
+    expect(retryableConnectFailure('Ubuntu', error)).toBe(launchBlocked)
+  })
 })
 
 describe('launch connect install refusal', () => {

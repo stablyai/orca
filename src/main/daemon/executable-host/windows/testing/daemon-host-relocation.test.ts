@@ -332,19 +332,16 @@ describe('executeManifest', () => {
 })
 
 describe('executeManifest mixed revisions', () => {
-  it('rejects a fresh copy when a code file it already copied changes mid-copy', async () => {
+  it('rejects a fresh copy when a code file changes after it is staged', async () => {
     const codeDir = join(tempDir, 'code')
     mkdirSync(codeDir)
     for (const name of ['a.js', 'b.js', 'c.js']) {
       writeFileSync(join(codeDir, name), `revision-a ${name}`)
     }
-    let calls = 0
     const isCode = (rel: string): boolean => {
-      calls += 1
-      // Calls 1-3 come from listing and 4-6 from copying; the copy of the third file starts only after another finished.
-      if (calls === 6) {
+      // Directory validation runs after every file is staged, regardless of listing or worker order.
+      if (rel === 'code') {
         writeFileSync(join(codeDir, 'a.js'), 'revision-b, a longer a.js')
-        writeFileSync(join(codeDir, 'b.js'), 'revision-b, a longer b.js')
       }
       return rel.startsWith('code/')
     }
@@ -845,7 +842,7 @@ describe('collectPinnedDaemonVersions', () => {
     })
   })
 
-  it('pins the relocated version referenced by pty-host-v1.pid across profile and legacy layouts', async () => {
+  it('pins the relocated versions referenced by pty-host-v1.pid and pty-host-v2.pid across profile and legacy layouts', async () => {
     const runtimeDir = join(userDataDir, 'daemon')
     mkdirSync(runtimeDir, { recursive: true })
     writeFileSync(
@@ -856,9 +853,20 @@ describe('collectPinnedDaemonVersions', () => {
           'C:\\Users\\user\\AppData\\Local\\Orca\\daemon-host-profiles\\0123456789abcdef\\1.4.307\\build-abc\\resources\\bin\\orca-terminal-host.exe'
       })
     )
+    writeFileSync(
+      join(runtimeDir, 'pty-host-v2.pid'),
+      JSON.stringify({
+        pid: process.pid,
+        binaryPath:
+          'C:\\Users\\user\\AppData\\Local\\Orca\\daemon-host\\1.4.315\\build-xyz\\resources\\bin\\orca-terminal-host.exe'
+      })
+    )
     expect(collectPinnedDaemonVersions(runtimeDir)).toEqual({
       status: 'complete',
-      versionLiveness: new Map([['1.4.307', { status: 'live' }]])
+      versionLiveness: new Map([
+        ['1.4.307', { status: 'live' }],
+        ['1.4.315', { status: 'live' }]
+      ])
     })
     writeFileSync(
       join(runtimeDir, 'pty-host-v1.pid'),
@@ -870,7 +878,10 @@ describe('collectPinnedDaemonVersions', () => {
     )
     expect(collectPinnedDaemonVersions(runtimeDir)).toEqual({
       status: 'complete',
-      versionLiveness: new Map([['1.4.306', { status: 'live' }]])
+      versionLiveness: new Map([
+        ['1.4.306', { status: 'live' }],
+        ['1.4.315', { status: 'live' }]
+      ])
     })
   })
 })
