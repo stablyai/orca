@@ -81,8 +81,17 @@ naming that daemon as their responsible process, and Local Network access looks 
 process up by PID on every connection, so once the daemon exited (an update, a crash) every terminal
 under that host lost the local network until the host itself exited (#63342).
 
-So on macOS the detached host restarts itself in place, with the same PID, files and environment, as its
-own responsible process (`native/orca-terminal-host/src/mac_responsibility.rs`).
+Settings > Experimental > "Keep local network access in terminals" fixes that and is off by default. When
+it is on, the detached host restarts itself in place, with the same PID, files and environment, as its own
+responsible process (`native/orca-terminal-host/src/mac_responsibility.rs`). When it is off, the daemon
+stays responsible, as before.
+
+- **How the choice travels.** The app saves it in the daemon's runtime directory and the daemon reads it
+  each time it starts a host (`mac-terminal-host-identity.ts`), then passes `--own-terminal-identity`.
+  An argument or variable given to the daemon would go stale, because daemons outlive the app. A missing
+  or unreadable choice means off.
+- **A running host never changes.** Handovers and updates keep the host and its mode. A change applies to
+  the next host, so the setting offers a terminal restart; quitting Orca keeps a host that has terminals.
 
 - **Same identity.** macOS then judges terminals by the host's signature, so it is signed with the app's
   identifier, the app's privacy entitlements and its executable UUID. It sits in the helper's

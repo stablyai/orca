@@ -1696,6 +1696,18 @@
       "waitingOnTasks_other": "Warten auf {{count}} Hintergrundaufgaben"
     },
     "question": {
+      "fromChat": "Aus dem Chat „{{chat}}“",
+      "saved": "Frage unter „Einträge“ gespeichert",
+      "answer": "Antworten",
+      "notSent": "Antwort konnte nicht gesendet werden. Erneut versuchen.",
+      "movedOn": "Diese Frage wurde bereits beantwortet.",
+      "typeAnswer": "Antwort eingeben",
+      "answering": "Antwort auf „{{question}}“",
+      "stopAnswering": "Antworten abbrechen",
+      "ownWords": "Mit eigenen Worten antworten",
+      "readMore": "Zum Weiterlesen tippen",
+      "wordsOnly": "Nur Text möglich. Zum Senden von Dateien im Chat diese Leiste schließen.",
+      "noLongerOpen": "Keine Antwort mehr nötig. Leiste schließen, um zum Chat zurückzukehren.",
       "openInItems": "Unter „Einträge“ öffnen"
     }
   },
