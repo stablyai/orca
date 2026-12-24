@@ -1,4 +1,4 @@
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { DaemonPtyAdapter } from '../../../daemon/providers/adapter/daemon-pty-adapter'
 import { stopConfirmedOlderHostSessions } from './daemon-session-stop'
 
@@ -34,24 +34,29 @@ const confirm = (sessionId: string, protocolVersion: number) => ({
   incarnationId: 'a'
 })
 
+beforeEach(() => vi.useFakeTimers())
 afterEach(() => vi.useRealTimers())
+
+async function stopOlderHostSessions(
+  ...args: Parameters<typeof stopConfirmedOlderHostSessions>
+): ReturnType<typeof stopConfirmedOlderHostSessions> {
+  const stopping = stopConfirmedOlderHostSessions(...args)
+  await vi.runAllTimersAsync()
+  return stopping
+}
 
 it('stops only confirmed terminals an older host still owns', async () => {
   const current = host(75, { reused: 'a', moved: 'a' })
   const older = host(71, { reused: 'a', respawned: 'b', unconfirmed: 'a' })
   const silent = host(18, { hidden: 'a' }, 'silent')
 
-  const result = await stopConfirmedOlderHostSessions(
-    [current.adapter, older.adapter, silent.adapter],
-    75,
-    [
-      confirm('reused', 71),
-      confirm('respawned', 71),
-      confirm('moved', 71),
-      confirm('moved', 75),
-      confirm('hidden', 18)
-    ]
-  )
+  const result = await stopOlderHostSessions([current.adapter, older.adapter, silent.adapter], 75, [
+    confirm('reused', 71),
+    confirm('respawned', 71),
+    confirm('moved', 71),
+    confirm('moved', 75),
+    confirm('hidden', 18)
+  ])
 
   expect(Object.keys(current.live)).toEqual(['reused', 'moved'])
   expect(Object.keys(older.live)).toEqual(['respawned', 'unconfirmed'])
@@ -60,20 +65,18 @@ it('stops only confirmed terminals an older host still owns', async () => {
 })
 
 it('counts a terminal as stopped when its emptied host retires', async () => {
-  vi.useFakeTimers()
   const retiring = host(71, { last: 'a' }, 'retiresWhenEmpty')
 
-  const stopping = stopConfirmedOlderHostSessions([retiring.adapter], 75, [confirm('last', 71)])
-  await vi.runAllTimersAsync()
+  const result = await stopOlderHostSessions([retiring.adapter], 75, [confirm('last', 71)])
 
-  expect(await stopping).toEqual({ killedCount: 1, remainingCount: 0 })
+  expect(result).toEqual({ killedCount: 1, remainingCount: 0 })
 })
 
 it('reports an older host that could not list its terminals', async () => {
   const answering = host(74, { shown: 'a' })
   const silent = host(70, { neverShown: 'a' }, 'silent')
 
-  const result = await stopConfirmedOlderHostSessions([answering.adapter, silent.adapter], 75, [
+  const result = await stopOlderHostSessions([answering.adapter, silent.adapter], 75, [
     confirm('shown', 74)
   ])
 
