@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { claudeModelListing } from '../../../agent-session/options/model-catalog/claude-model-list.test-fixture'
+import { getCommitMessageAgentSpec } from './commit-message-agent-spec'
 import { parseClaudeModels } from './commit-message-model-parsers'
 
 describe('parseClaudeModels', () => {
@@ -20,5 +21,22 @@ describe('parseClaudeModels', () => {
       ['claude-opus-5-5', undefined],
       ['claude-sonnet-5', true]
     ])
+  })
+})
+
+describe('OpenAI effort levels', () => {
+  it('lists them only where the model has them and the agent can send them', () => {
+    const listedEfforts = (agentId: 'opencode' | 'cursor' | 'jcode', modelId: string) => {
+      const discovery = getCommitMessageAgentSpec(agentId)?.modelDiscovery
+      const models = discovery && 'parse' in discovery ? discovery.parse(modelId) : []
+      return models.map((model) => model.thinkingLevels?.map((level) => level.id))
+    }
+
+    expect(listedEfforts('opencode', 'opencode-go/gpt-6-luna')).toEqual([
+      ['low', 'medium', 'high', 'xhigh']
+    ])
+    expect(listedEfforts('opencode', 'azure/gpt-35-turbo')).toEqual([undefined])
+    expect(listedEfforts('cursor', 'gpt-5.3-codex-high')).toEqual([undefined])
+    expect(listedEfforts('jcode', 'gpt-6-luna')).toEqual([undefined])
   })
 })

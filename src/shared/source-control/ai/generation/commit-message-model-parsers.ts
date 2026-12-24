@@ -58,7 +58,7 @@ function* iterateModelOutputLines(output: string): Generator<string> {
 export function withOpenAiThinking(
   id: string
 ): Pick<CommitMessageModel, 'thinkingLevels' | 'defaultThinkingLevel'> {
-  return /(?:gpt-5|codex)/i.test(id)
+  return /(?:gpt-[5-9]|codex)/i.test(id)
     ? { thinkingLevels: OPENAI_THINKING_LEVELS, defaultThinkingLevel: 'low' }
     : {}
 }
@@ -194,8 +194,7 @@ export function parseCursorModels(stdout: string): CommitMessageModel[] {
     models.push({
       id: match[1],
       label: match[2] ?? match[1],
-      ...(/default/i.test(match[3] ?? '') ? { isDefault: true } : {}),
-      ...withOpenAiThinking(match[1])
+      ...(/default/i.test(match[3] ?? '') ? { isDefault: true } : {})
     })
   }
   return uniqueModels(models)
