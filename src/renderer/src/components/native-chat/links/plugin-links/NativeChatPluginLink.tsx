@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/ui/hover-card'
@@ -122,24 +122,32 @@ export function NativeChatPluginLink({
   })
   const cardState = keyedCard.key === cardKey ? keyedCard.state : IDLE
   const setCardFor = (key: string, state: CardState): void =>
-    setKeyedCard((previous) =>
-      previous.key === key || state.status === 'loading' ? { key, state } : previous
-    )
+    setKeyedCard((previous) => (previous.key === key ? { key, state } : previous))
   const [busy, setBusy] = useState<string | null>(null)
   const anchor = useRef<HTMLAnchorElement>(null)
   const [side, setSide] = useState<'top' | 'bottom'>('bottom')
-  if (known !== 'yes') {
-    return <>{children}</>
-  }
+  const [previewOpen, setPreviewOpen] = useState(false)
 
-  const loadCard = (): void => {
-    const key = cardKey
-    setCardFor(key, { status: 'loading' })
+  // Why an effect and not the open event: an open preview reports no second open, so a card whose
+  // text grows under it (streaming) is asked for here too.
+  const status = cardState.status
+  useEffect(() => {
+    if (!previewOpen || known !== 'yes' || status !== 'idle') {
+      return
+    }
+    const key = `${workspaceId ?? ''}\u0000${text}`
+    const settle = (state: CardState): void =>
+      setKeyedCard((previous) => (previous.key === key ? { key, state } : previous))
+    setKeyedCard({ key, state: { status: 'loading' } })
     requestPluginChatLink(pluginKey, { link: linkId, kind: 'card', text, workspaceId })
       .then((answer) =>
-        setCardFor(key, { status: 'ready', card: answer.kind === 'card' ? answer.card : null })
+        settle({ status: 'ready', card: answer.kind === 'card' ? answer.card : null })
       )
-      .catch(() => setCardFor(key, { status: 'failed' }))
+      .catch(() => settle({ status: 'failed' }))
+  }, [previewOpen, known, status, pluginKey, linkId, text, workspaceId])
+
+  if (known !== 'yes') {
+    return <>{children}</>
   }
 
   const press = (button: string): void => {
@@ -214,13 +222,15 @@ export function NativeChatPluginLink({
       openDelay={350}
       closeDelay={150}
       onOpenChange={(next) => {
+        setPreviewOpen(next)
         // Why measured: a card with buttons needs the taller side, or its answers scroll out of view.
         const box = next ? anchor.current?.getBoundingClientRect() : undefined
         if (box) {
           setSide(box.top > window.innerHeight - box.bottom ? 'top' : 'bottom')
         }
-        if (next && cardState.status !== 'ready' && cardState.status !== 'loading') {
-          loadCard()
+        // Why: a failed card gets another try each time the preview opens.
+        if (next && cardState.status === 'failed') {
+          setCardFor(cardKey, IDLE)
         }
       }}
     >
