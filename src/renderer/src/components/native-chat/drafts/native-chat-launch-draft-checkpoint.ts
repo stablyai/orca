@@ -57,7 +57,8 @@ export function confirmLaunchDraftWrite(scope: string, receipt: string | null | 
 
 export async function withIdleLaunchDraft(
   scope: string,
-  apply: () => Promise<void>
+  apply: () => Promise<void>,
+  busy: () => void
 ): Promise<void> {
   if (local.has(scope)) {
     return
@@ -67,7 +68,7 @@ export async function withIdleLaunchDraft(
     return apply()
   }
   await manager.request(`orca:${scope}`, { ifAvailable: true }, (lock) =>
-    lock && !local.has(scope) ? apply() : undefined
+    lock && !local.has(scope) ? apply() : busy()
   )
 }
 

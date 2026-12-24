@@ -16,15 +16,14 @@ type PickableWorktree = {
 /** A workspace to show a plugin beside when none is: this machine's most recently active
  *  worktree, else its first folder workspace. */
 export function pickWorkspaceToShow(
-  worktreesByRepo: Readonly<Record<string, readonly PickableWorktree[]>> | undefined,
+  worktrees: readonly PickableWorktree[],
   folderWorkspaces:
     | readonly Pick<FolderWorkspace, 'id' | 'executionHostId' | 'connectionId' | 'isArchived'>[]
     | undefined
 ): string | null {
   const isLocal = (hostId: string | undefined): boolean =>
     hostId === undefined || hostId === LOCAL_EXECUTION_HOST_ID
-  const worktree = Object.values(worktreesByRepo ?? {})
-    .flat()
+  const worktree = worktrees
     .filter((each) => !each.isArchived && !isWorktreeRetiredByRemoval(each) && isLocal(each.hostId))
     .reduce<PickableWorktree | null>(
       (best, each) =>

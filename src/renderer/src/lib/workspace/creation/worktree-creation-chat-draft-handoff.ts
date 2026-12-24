@@ -8,6 +8,7 @@ import {
 } from '@/components/native-chat/composer/focus/native-chat-composer-mount'
 import { captureNativeChatComposerFocusIntent } from '@/components/native-chat/composer/focus/native-chat-composer-focus-intent'
 
+import { draftHost } from '@/components/native-chat/drafts/native-chat-draft-owner'
 import * as scopes from '@/components/native-chat/drafts/native-chat-draft-scope'
 import * as recovery from '@/components/native-chat/drafts/native-chat-launch-draft-recovery'
 import { withTimeout } from '../../../../../shared/concurrency/promise-timeout-fallback'
@@ -29,7 +30,9 @@ export async function handOffWorktreeCreationChatDraft(args: {
   if (tab?.contentType !== 'agent-session') {
     return
   }
-  const executionHostId = tab.executionHostId ?? getStructuredAgentSessionLaunchOwner(tab.entityId)
+  const executionHostId = tab.executionHostId
+    ? draftHost(useAppStore.getState(), args.worktreeId, tab.executionHostId)
+    : getStructuredAgentSessionLaunchOwner(tab.entityId)
   if (!executionHostId || args.abandonedSignal.aborted) {
     return
   }

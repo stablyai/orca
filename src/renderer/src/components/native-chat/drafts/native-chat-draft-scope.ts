@@ -1,3 +1,4 @@
+import { isPlainRecord } from '../../../../../shared/validation/plain-record'
 import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
 import { parseExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type { NativeChatComposerDraftOwner } from './native-chat-composer-draft-storage'
@@ -53,17 +54,12 @@ export type LaunchMoveTarget = {
 }
 
 export function parseDraftOwner(value: unknown): NativeChatComposerDraftOwner | undefined {
-  if (
-    !value ||
-    typeof value !== 'object' ||
-    !('workspaceId' in value) ||
-    !('executionHostId' in value)
-  ) {
+  if (!isPlainRecord(value)) {
     return undefined
   }
   const { workspaceId, executionHostId } = value
   const host = typeof executionHostId === 'string' ? parseExecutionHostId(executionHostId) : null
-  const panePtyId = 'panePtyId' in value ? value.panePtyId : undefined
+  const panePtyId = value.panePtyId
   return typeof workspaceId === 'string' && host
     ? {
         workspaceId,
@@ -74,16 +70,15 @@ export function parseDraftOwner(value: unknown): NativeChatComposerDraftOwner | 
 }
 
 export function parseLaunchMoveTarget(value: unknown): LaunchMoveTarget | undefined {
-  if (!value || typeof value !== 'object' || !('destinationScope' in value)) {
+  if (!isPlainRecord(value)) {
     return
   }
   const { destinationScope } = value
-  const owner = 'owner' in value ? parseDraftOwner(value.owner) : undefined
+  const owner = parseDraftOwner(value.owner)
   if (
     typeof destinationScope !== 'string' ||
     !structuredAgentSessionIdOfDraftScope(destinationScope) ||
     !owner ||
-    !('transferId' in value) ||
     typeof value.transferId !== 'string'
   ) {
     return

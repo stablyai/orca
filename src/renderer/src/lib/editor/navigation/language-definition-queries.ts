@@ -101,6 +101,7 @@ export const RUST_DEFINITIONS = `
   (macro_invocation) @import
   (macro_definition) @import
   (struct_item (field_declaration_list (field_declaration name: (field_identifier) @outline_name)))
+  (enum_variant name: (identifier) @outline_name)
 `
 
 export const JAVA_DEFINITIONS = `
@@ -115,6 +116,7 @@ export const JAVA_DEFINITIONS = `
   (compact_constructor_declaration name: (identifier) @outline_name)
   (field_declaration declarator: (variable_declarator name: (identifier) @name))
   (constant_declaration declarator: (variable_declarator name: (identifier) @name))
+  (enum_constant name: (identifier) @outline_name)
 `
 
 export const CPP_DEFINITIONS = `
@@ -170,6 +172,7 @@ export const CSHARP_DEFINITIONS = `
   (conversion_operator_declaration type: (_) @outline_name)
   (namespace_declaration name: (_) @outline_name)
   (file_scoped_namespace_declaration name: (_) @outline_name)
+  (enum_member_declaration name: (identifier) @outline_name)
 `
 
 export const RUBY_DEFINITIONS = `
@@ -199,6 +202,7 @@ export const PHP_DEFINITIONS = `
   (property_promotion_parameter name: (variable_name) @outline_name)
   (namespace_use_declaration) @import
   (use_declaration) @import
+  (enum_case name: (name) @outline_name)
 `
 
 export const BASH_DEFINITIONS = `

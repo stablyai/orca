@@ -1,24 +1,7 @@
 import * as launches from '@/lib/agent-session/launch/structured-agent-session-launch-persistence'
 import { savedForm } from './native-chat-composer-draft-saved-form'
-import {
-  dirtyScopes,
-  hasLocalChange,
-  installNativeChatDraftRecord,
-  load,
-  nextSavedAt,
-  notifyDraftAppend,
-  notifyScope,
-  reconcileRestoredImageChecks,
-  records,
-  resolveNativeChatComposerDraftOwner,
-  unconfirmed
-} from './native-chat-composer-draft-memory'
-import {
-  broadcastDraft,
-  flushNativeChatComposerDrafts,
-  nativeChatComposerDraftWriteSettled,
-  persistNativeChatComposerDraft
-} from './native-chat-composer-draft-persistence'
+import * as memory from './native-chat-composer-draft-memory'
+import * as persistence from './native-chat-composer-draft-persistence'
 import {
   nativeChatComposerDraftStorage,
   parseStoredNativeChatComposerDraft as parseDraft,
@@ -39,13 +22,7 @@ import {
   type LaunchMoveTarget
 } from './native-chat-draft-scope'
 import { joinPaneDrafts } from './native-chat-pane-draft-rebase'
-import {
-  holdPendingCreationDraft,
-  pendingLaunchReceipts,
-  launchTargets,
-  recoveringChats,
-  withIdleLaunchDraft
-} from './native-chat-launch-draft-checkpoint'
+import * as checkpoint from './native-chat-launch-draft-checkpoint'
 
 function sameOwner(a: Owner | undefined, b: Owner): boolean {
   return a?.executionHostId === b.executionHostId && a.workspaceId === b.workspaceId
@@ -59,22 +36,22 @@ export function preparePendingLaunchDraftMove(
   if (!pendingCreationId(from) || !sessionId(to) || !owner) {
     return
   }
-  holdPendingCreationDraft(from)
-  const draft = records.get(from)
+  checkpoint.holdPendingCreationDraft(from)
+  const draft = memory.records.get(from)
   const target = { destinationScope: to, owner, transferId: launchTransferId(from, to) }
-  launchTargets.set(from, target)
+  checkpoint.launchTargets.set(from, target)
   if (draft) {
     const prior = draft.launchMoveTarget
     if (prior?.transferId !== target.transferId || !sameOwner(prior.owner, owner)) {
-      installNativeChatDraftRecord(from, {
+      memory.installNativeChatDraftRecord(from, {
         ...draft,
         launchMoveTarget: target,
-        savedAt: nextSavedAt(draft.savedAt)
+        savedAt: memory.nextSavedAt(draft.savedAt)
       })
-      dirtyScopes.add(from)
+      memory.dirtyScopes.add(from)
     }
-    if (dirtyScopes.has(from)) {
-      persistNativeChatComposerDraft(from, 'immediate')
+    if (memory.dirtyScopes.has(from)) {
+      persistence.persistNativeChatComposerDraft(from, 'immediate')
     }
   }
   return target
@@ -87,9 +64,9 @@ function merge(destination: Draft | null, source: Draft, target: LaunchMoveTarge
   })
   return {
     ...merged,
-    savedAt: nextSavedAt(merged.savedAt),
+    savedAt: memory.nextSavedAt(merged.savedAt),
     targetSelection: destination?.targetSelection ?? source.targetSelection,
-    owner: destination?.owner ?? target.owner ?? source.owner
+    owner: destination?.owner ?? target.owner
   }
 }
 
@@ -97,26 +74,40 @@ function live(target: LaunchMoveTarget): boolean {
   const id = sessionId(target.destinationScope)
   return (
     !!id &&
-    !launches.hasStructuredAgentLaunchCancellationTombstonePersisted(id) &&
-    sameOwner(resolveNativeChatComposerDraftOwner(target.destinationScope), target.owner)
+    sameOwner(memory.resolveNativeChatComposerDraftOwner(target.destinationScope), target.owner) &&
+    !launches.hasStructuredAgentLaunchCancellationTombstonePersisted(id)
   )
 }
 
 async function commit(from: string, target: LaunchMoveTarget, journal?: Draft): Promise<void> {
   const { destinationScope: to, owner, transferId } = target
-  const source = records.get(from)
-  if (!live(target) || recoveringChats.has(to) || unconfirmed.has(to) || hasLocalChange(from)) {
+  const writes = await Promise.all([from, to].map(persistence.nativeChatComposerDraftWriteSettled))
+  if (!writes.every(Boolean)) {
+    waiting.add(target)
+    return
+  }
+  const source = memory.records.get(from)
+  if (
+    !live(target) ||
+    checkpoint.recoveringChats.has(to) ||
+    memory.unconfirmed.has(to) ||
+    memory.hasLocalChange(from)
+  ) {
+    waiting.add(target)
     return
   }
   // Hold subsequent writes until the transaction has incorporated the latest local edit.
   let contribution: Draft | undefined
-  recoveringChats.set(to, {
+  checkpoint.recoveringChats.set(to, {
     owner,
     save(changes) {
-      const edit = records.get(to) ?? null
+      const edit = memory.records.get(to) ?? null
       const merged = contribution && merge(edit, contribution, target)
       const draft = merged ? { ...merged, launchReceipt: transferId } : edit
-      changes.set(to, { draft: draft && savedForm(draft), at: draft?.savedAt ?? nextSavedAt() })
+      changes.set(to, {
+        draft: draft && savedForm(draft),
+        at: draft?.savedAt ?? memory.nextSavedAt()
+      })
     }
   })
   try {
@@ -128,16 +119,16 @@ async function commit(from: string, target: LaunchMoveTarget, journal?: Draft): 
         const saved = parseDraft(sources.get(from))
         const destination = parseDraft(stored)
         if (
-          !recoveringChats.get(to) ||
+          !checkpoint.recoveringChats.get(to) ||
           !live(target) ||
-          records.get(from) !== source ||
+          memory.records.get(from) !== source ||
           saved?.savedAt !== source?.savedAt ||
           (destination?.owner && !sameOwner(destination.owner, owner))
         ) {
           return
         }
-        base = records.get(to)
-        const latest = hasLocalChange(to) ? (base ?? null) : destination
+        base = memory.records.get(to)
+        const latest = memory.hasLocalChange(to) ? (base ?? null) : destination
         if (committed.has(transferId) || destination?.launchReceipt === transferId) {
           result = latest
         } else {
@@ -156,54 +147,54 @@ async function commit(from: string, target: LaunchMoveTarget, journal?: Draft): 
       () => true,
       () => false
     )
-    if (!recoveringChats.get(to)) {
+    if (!checkpoint.recoveringChats.get(to)) {
       return
     }
-    if (!durable && (!contribution || !live(target) || records.get(from) !== source)) {
+    if (!durable && (!contribution || !live(target) || memory.records.get(from) !== source)) {
       waiting.add(target)
       return
     }
     if (result === undefined) {
       return
     }
-    const current = records.get(to)
+    const current = memory.records.get(to)
     if (current === base) {
-      dirtyScopes.delete(to)
+      memory.dirtyScopes.delete(to)
     } else {
-      const pending = hasLocalChange(to) && contribution
+      const pending = memory.hasLocalChange(to) && contribution
       result = pending ? merge(current ?? null, pending, target) : (current ?? null)
     }
     if (!durable) {
       // The read proved ownership. Keep the unsaved merge visible and the source recoverable.
-      pendingLaunchReceipts.set(to, transferId)
-      dirtyScopes.add(to)
-    } else if (records.get(from) === source) {
-      installNativeChatDraftRecord(from)
+      checkpoint.pendingLaunchReceipts.set(to, transferId)
+      memory.dirtyScopes.add(to)
+    } else if (memory.records.get(from) === source) {
+      memory.installNativeChatDraftRecord(from)
       noteRestoredNativeChatDraft(from)
-      reconcileRestoredImageChecks(from, [])
+      memory.reconcileRestoredImageChecks(from, [])
       if (source) {
         prune(from, source.savedAt)
       }
-      notifyScope(from)
-      broadcastDraft(from)
+      memory.notifyScope(from)
+      persistence.broadcastDraft(from)
     }
     if (durable && journal) {
       prune(to, journal.savedAt, [transferId])
     }
     noteRestoredNativeChatDraft(to, result ?? undefined)
-    reconcileRestoredImageChecks(to, result?.images ?? [], current?.images ?? [])
-    installNativeChatDraftRecord(to, result ?? undefined)
+    memory.reconcileRestoredImageChecks(to, result?.images ?? [], current?.images ?? [])
+    memory.installNativeChatDraftRecord(to, result ?? undefined)
     if (current && contribution && result?.text !== current.text) {
-      notifyDraftAppend(to, { ...contribution, transferId }, current)
+      memory.notifyDraftAppend(to, { ...contribution, transferId }, current)
     }
-    notifyScope(to)
+    memory.notifyScope(to)
     if (durable) {
-      broadcastDraft(to)
+      persistence.broadcastDraft(to)
     }
   } finally {
-    recoveringChats.delete(to)
-    if (dirtyScopes.has(to)) {
-      flushNativeChatComposerDrafts()
+    checkpoint.recoveringChats.delete(to)
+    if (memory.dirtyScopes.has(to)) {
+      persistence.flushNativeChatComposerDrafts()
     }
   }
 }
@@ -213,13 +204,18 @@ const waiting = new Set<LaunchMoveTarget>()
 // A refused source checkpoint can leave the journal as the only link to a removed workspace.
 export function discardLaunchAdditions(owner: Owner): Map<string, number> {
   const removed = new Map<string, number>()
-  if (load.hydrated && !waiting.size && !recoveringChats.size && !pendingLaunchReceipts.size) {
+  if (
+    memory.load.hydrated &&
+    !waiting.size &&
+    !checkpoint.recoveringChats.size &&
+    !checkpoint.pendingLaunchReceipts.size
+  ) {
     return removed
   }
-  for (const [to, active] of recoveringChats) {
+  for (const [to, active] of checkpoint.recoveringChats) {
     if (active && sameOwner(active.owner, owner)) {
-      recoveringChats.set(to, null)
-      dirtyScopes.add(to)
+      checkpoint.recoveringChats.set(to, null)
+      memory.dirtyScopes.add(to)
     }
   }
   for (const entry of snapshotNativeChatComposerDraftJournal(true)) {
@@ -234,7 +230,7 @@ export function discardLaunchAdditions(owner: Owner): Map<string, number> {
     ) {
       removed.set(from, entry.at)
       prune(from, entry.at, [transferId])
-      if (!records.has(from)) {
+      if (!memory.records.has(from)) {
         journalNativeChatComposerDraftChanges(new Map([[from, { draft: null, at: entry.at }]]))
       }
     }
@@ -242,9 +238,18 @@ export function discardLaunchAdditions(owner: Owner): Map<string, number> {
   return removed
 }
 
+// While another window holds the draft lock, coalesce tab updates into a single trailing retry.
+const retry = { queued: false, nextAttempt: 0 }
 export function retryReadyLaunchDrafts(): void {
-  if (waiting.size && [...waiting].some(live)) {
-    void recoverLoadedLaunchDrafts()
+  if (waiting.size && !retry.queued && [...waiting].some(live)) {
+    retry.queued = true
+    setTimeout(() => {
+      retry.queued = false
+      if ([...waiting].some(live)) {
+        retry.nextAttempt = performance.now() + 500
+        void recoverLoadedLaunchDrafts()
+      }
+    }, retry.nextAttempt - performance.now())
   }
 }
 
@@ -253,12 +258,12 @@ export async function recoverLoadedLaunchDrafts(
   entries: NativeChatComposerDraftJournalSnapshot = snapshotNativeChatComposerDraftJournal(),
   expiring?: Map<string, number>
 ): Promise<void> {
-  if (!load.hydrated) {
+  if (!memory.load.hydrated) {
     return
   }
   waiting.clear()
   const moves = new Map<string, { target: LaunchMoveTarget; journal?: Draft }>()
-  for (const [from, { launchMoveTarget: target }] of records) {
+  for (const [from, { launchMoveTarget: target }] of memory.records) {
     if (
       target &&
       pendingCreationId(from) &&
@@ -276,7 +281,7 @@ export async function recoverLoadedLaunchDrafts(
     if (!from || !owner || transferId !== launchTransferId(from, to) || !sessionId(to)) {
       continue
     }
-    const saved = records.get(from)
+    const saved = memory.records.get(from)
     if (
       saved &&
       (saved.savedAt > entry.at ||
@@ -292,20 +297,15 @@ export async function recoverLoadedLaunchDrafts(
     }
   }
   for (const [from, { target, journal }] of moves) {
-    const to = target.destinationScope
     // An unresolved source may outlive the normal receipt retention window.
     expiring?.delete(target.transferId)
     if (!live(target)) {
       waiting.add(target)
       continue
     }
-    const saved = await Promise.all([from, to].map(nativeChatComposerDraftWriteSettled))
-    if (!saved.every(Boolean)) {
-      waiting.add(target)
-      continue
-    }
-    await withIdleLaunchDraft(from, () => commit(from, target, journal)).catch(() =>
-      waiting.add(target)
-    )
+    const defer = () => waiting.add(target)
+    await checkpoint
+      .withIdleLaunchDraft(from, () => commit(from, target, journal), defer)
+      .catch(defer)
   }
 }

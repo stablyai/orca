@@ -27,13 +27,7 @@ const priorRun = () => localStorage.getItem(journal)!.replace(/"run":"[^"]+"/g, 
 const image = { id: 'shot', path: '/images/diagram.png' }
 const selection = { agent: 'codex', options: { model: 'small' } } as const
 const launch = { text: 'Launch', images: [image], targetSelection: selection }
-const source = {
-  text: 'Note 1: move the arrow',
-  images: [image],
-  targetSelection: selection,
-  savedAt: 1,
-  launchMoveTarget
-}
+const source = { ...launch, text: 'Note 1: move the arrow', savedAt: 1, launchMoveTarget }
 type Storage = ReturnType<typeof memory>
 
 async function start(storage: Storage, live: Owner | null = owner): Promise<void> {
