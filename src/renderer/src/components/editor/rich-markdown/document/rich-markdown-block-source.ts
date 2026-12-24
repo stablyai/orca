@@ -22,7 +22,7 @@ function widestSeparator(blocks: SourceBlock[]): string {
   return (blocks.find((block) => block.separator.includes('\n\n')) ?? blocks[0]).separator
 }
 
-// The merge blocks Save; up to here dense Markdown stays within a 16 ms frame.
+// The merge blocks Save; this keeps it near one 16 ms frame even for dense Markdown.
 const MERGE_SIZE_CAP_CODE_UNITS = 5_000
 
 /** A text an editor was given, and what the editor made of it. */
