@@ -66,6 +66,8 @@ export function createUiPreferenceActions(set: AppStoreSet, get: AppStoreGet): P
 
     sortBy: 'recent',
     setSortBy: (s) => set({ sortBy: s }),
+    reverseWorkspaceSort: false,
+    setReverseWorkspaceSort: (value) => set({ reverseWorkspaceSort: value }),
 
     // Why: bare set — persists only via the debounced window.api.ui.set writer in App.tsx, not on its own.
     projectOrderBy: 'manual',

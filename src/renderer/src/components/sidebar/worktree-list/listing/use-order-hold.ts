@@ -5,7 +5,8 @@ import {
 } from '../../../../../../shared/sidebar-list/feed/sidebar-feed-index'
 import type { WorkspaceSortBy as SortBy } from '../../../../../../shared/workspace-view/workspace-row-sort'
 import type { ProjectOrderBy } from '../../../../../../shared/ui-chrome/ui-chrome-types'
-import { mergeHeldOrder } from './held-order'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { mergeHeldOrder, workspaceDisplayOrder } from './held-order'
 import { reuseArrayIfEqual } from '../../workspace-card/activity/worktree-agent-row-selectors'
 
 /** The lists that hold their order; each holds only while engaged with itself. */
@@ -182,6 +183,12 @@ export function useOrderHeldWhileEngaged(
     setShown(next)
   }
   return next.ids
+}
+
+export function useSidebarWorkspaceOrder(ids: string[], sortBy: SortBy): string[] {
+  const held = useOrderHeldWhileEngaged(ids, sortBy)
+  const reverse = useAppStoreKey('reverseWorkspaceSort')
+  return useMemo(() => workspaceDisplayOrder(held, sortBy, reverse), [held, sortBy, reverse])
 }
 
 /** As above for project sections in Recent order: they keep the stamps they had at engagement. */

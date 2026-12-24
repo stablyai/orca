@@ -98,6 +98,7 @@ export const UI_STATE_GLOBAL_FIELDS = [
   'combinedDiffFileTreeWidth',
   'groupBy',
   'sortBy',
+  'reverseWorkspaceSort',
   'projectOrderBy',
   'showActiveOnly',
   'hideSleepingWorkspaces',

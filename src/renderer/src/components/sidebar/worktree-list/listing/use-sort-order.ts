@@ -7,6 +7,11 @@ import {
   type PersistedSortOrderByHost
 } from '@/lib/workspace/persistence/worktree-sort-order-persistence'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
+import {
+  rankSidebarFeedDoneLane,
+  rankSidebarFeedWorktrees,
+  type SidebarFeedIndex
+} from '../../../../../../shared/sidebar-list/feed/sidebar-feed-index'
 import { rankWorktreesForSort } from '../../../../../../shared/sidebar-list/sorting/smart-sort'
 import {
   rankDoneLane,
@@ -41,6 +46,18 @@ type SidebarSortOrder = {
   sortedIds: string[]
   /** The Done lane's own order from the same sort; `sortedIds` alone is saved. */
   doneLaneOrder: string[]
+}
+
+export function useSidebarFeedSortOrder(
+  index: SidebarFeedIndex,
+  { groupBy, sortBy, workspaceStatuses }: StatusLaneView
+): SidebarSortOrder {
+  const ranked = useMemo(() => rankSidebarFeedWorktrees(index, sortBy), [index, sortBy])
+  const doneLaneOrder = useMemo(
+    () => rankSidebarFeedDoneLane(index, { groupBy, sortBy, workspaceStatuses }),
+    [index, groupBy, sortBy, workspaceStatuses]
+  )
+  return { sortedIds: useReusedArrayIdentity(ranked), doneLaneOrder }
 }
 
 function useDoneLaneOrder(

@@ -143,6 +143,7 @@ export const UiUpdateFields = lazyZodSchema(() =>
       groupBy: z.enum(['none', 'workspace-status', 'repo', 'pr-status']).optional(),
       showWorkspaceLineage: z.boolean().optional(),
       sortBy: z.enum(['name', 'smart', 'recent', 'repo', 'manual']).optional(),
+      reverseWorkspaceSort: z.boolean().optional(),
       projectOrderBy: z.enum(['manual', 'recent']).optional(),
       showActiveOnly: z.boolean().optional(),
       hideSleepingWorkspaces: z.boolean().optional(),

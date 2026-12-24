@@ -119,6 +119,7 @@ export function createUiHydrationActions(set: AppStoreSet, _get: AppStoreGet): P
           ...sanitizeActivityBarArrangement(ui, s),
           groupBy: (ui.groupBy as UISlice['groupBy'] | 'parent') === 'parent' ? 'repo' : ui.groupBy,
           sortBy,
+          reverseWorkspaceSort: ui.reverseWorkspaceSort === true,
           // Why: main-process getUI() already normalized this (defaulting to 'manual'); read it through without migrating.
           projectOrderBy: ui.projectOrderBy,
           // Why: Active-only was retired; force the old flag off so an old profile can't invisibly narrow the workspace list.

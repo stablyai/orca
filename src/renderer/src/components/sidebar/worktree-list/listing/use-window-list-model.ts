@@ -15,7 +15,7 @@ import { useSidebarExternalWorktreeCards } from './use-external-worktree-cards'
 import { useSidebarHostVisibleScope } from './use-host-visible-scope'
 import { useSidebarSectionRows } from './use-section-rows'
 import { useSidebarWorktreeSortOrder } from './use-sort-order'
-import { useOrderHeldWhileEngaged, useProjectRecencyHeldWhileEngaged } from './use-order-hold'
+import { useSidebarWorkspaceOrder, useProjectRecencyHeldWhileEngaged } from './use-order-hold'
 import { getWindowSidebarFilters } from '../controls/sidebar-filter-actions'
 import { useVisibleSidebarWorktrees } from './use-visible-worktrees'
 import { indexWorktreesByIdentity, overlayWindowSectionRows } from './window-record-overlay'
@@ -42,8 +42,8 @@ export function useWindowSidebarListModel(args: SidebarListModelArgs): SidebarLi
     groupBy: args.groupBy,
     workspaceStatuses: args.workspaceStatuses
   })
-  const sortedIds = useOrderHeldWhileEngaged(sortOrder.sortedIds, sortBy)
-  const doneLaneOrder = useOrderHeldWhileEngaged(sortOrder.doneLaneOrder, sortBy)
+  const sortedIds = useSidebarWorkspaceOrder(sortOrder.sortedIds, sortBy)
+  const doneLaneOrder = useSidebarWorkspaceOrder(sortOrder.doneLaneOrder, sortBy)
   const {
     visibleWorktrees: rawVisibleWorktrees,
     pairedDeviceIdsByEnvironment,

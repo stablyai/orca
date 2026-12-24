@@ -1,4 +1,4 @@
-import type { JSX } from 'react'
+import type { JSX, ReactNode } from 'react'
 import {
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
@@ -20,12 +20,14 @@ export function OptionChoiceSubmenu<Id extends string>({
   choices,
   value,
   onChange,
+  children,
   preserveWorkspaceBoardOpen = false
 }: {
   label: string
   choices: readonly OptionChoice<Id>[]
   value: Id
   onChange: (next: Id) => void
+  children?: ReactNode
   preserveWorkspaceBoardOpen?: boolean
 }): JSX.Element {
   const valueLabel = choices.find((choice) => choice.id === value)?.label ?? label
@@ -74,6 +76,7 @@ export function OptionChoiceSubmenu<Id extends string>({
             )
           })}
         </DropdownMenuRadioGroup>
+        {children}
       </DropdownMenuSubContent>
     </DropdownMenuSub>
   )
