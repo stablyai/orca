@@ -80,13 +80,10 @@ export function selectStampedBotWorktrees(
   return rows
 }
 
-// Read both fields even without a bot so an inactive row releases the previous catalog.
 const stampFields = ['worktreesByRepo', 'folderWorkspaces'] as const
 
 export function useStampedBotWorktrees(enabled: boolean): readonly Worktree[] {
-  return useAppStoreFields(stampFields, (state) =>
-    enabled ? selectStampedBotWorktrees(state) : EMPTY_STAMPED_ROWS
-  )
+  return useAppStoreFieldsWhen(enabled, stampFields, selectStampedBotWorktrees, EMPTY_STAMPED_ROWS)
 }
 
 const stampsByRows = new WeakMap<
@@ -132,20 +129,22 @@ export function selectBotStoreInstallationId(
     : undefined
 }
 
+const lineageFields = [
+  ...installationFields,
+  'worktreesByRepo',
+  'worktreeLineageById',
+  'crossStoreLineageByStoreKey',
+  'workspaceLineageByChildKey',
+  'pendingSidebarParents',
+  'folderWorkspaces'
+] as const
+
 const NO_CHILDREN: ReadonlyMap<string, readonly Worktree[]> = new Map()
 
 export function useBotLineageChildren(enabled: boolean): ReadonlyMap<string, readonly Worktree[]> {
   return useAppStoreFieldsWhen(
     enabled,
-    [
-      ...installationFields,
-      'worktreesByRepo',
-      'worktreeLineageById',
-      'crossStoreLineageByStoreKey',
-      'workspaceLineageByChildKey',
-      'pendingSidebarParents',
-      'folderWorkspaces'
-    ],
+    lineageFields,
     (s) => selectSidebarChildrenByParentIdentity(s, s.runtimeStatusByEnvironmentId),
     NO_CHILDREN
   )
@@ -195,13 +194,17 @@ export function useBotWorkerWorkspaces(
   bot: BotRef | null,
   home: FolderWorkspace
 ): ReturnType<typeof getBotWorkerWorktrees> {
-  const childrenByParent = useBotLineageChildren(true)
-  const installationId = useAppStoreFieldsWhen(
-    bot !== null,
-    installationFields,
-    (s) =>
-      bot ? selectBotStoreInstallationId(s, s.runtimeStatusByEnvironmentId, bot.hostId) : undefined,
-    undefined
+  const [childrenByParent, installationId] = useAppStoreFields(
+    lineageFields,
+    useShallow(
+      (s) =>
+        [
+          selectSidebarChildrenByParentIdentity(s, s.runtimeStatusByEnvironmentId),
+          bot
+            ? selectBotStoreInstallationId(s, s.runtimeStatusByEnvironmentId, bot.hostId)
+            : undefined
+        ] as const
+    )
   )
   const owner = useMemo(
     () => (bot ? { botId: bot.id, hostId: bot.hostId, installationId } : null),
