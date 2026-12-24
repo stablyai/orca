@@ -134,8 +134,8 @@ type CommentMarkdownProps = React.ComponentPropsWithoutRef<'div'> & {
   renderMermaid?: boolean
   /** Keeps a fence's source until its diagram is drawn, then draws this under the diagram. */
   renderDrawnMermaidSource?: MermaidDrawnSourceRenderer
-  /** Wraps each drawn diagram. */
-  mermaidFrame?: MermaidDiagramFrame
+  /** Wraps each drawn diagram; null draws it bare. */
+  mermaidFrame?: MermaidDiagramFrame | null
   /** The content is still being appended to: render it block by block, so each
    *  append re-renders only the last block, and close markup its end leaves open.
    *  The block-by-block render stays on once seen. */

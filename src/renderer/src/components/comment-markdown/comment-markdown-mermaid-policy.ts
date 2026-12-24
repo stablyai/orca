@@ -9,6 +9,6 @@ export const CommentMarkdownMermaidSourceContext = createContext<MermaidDrawnSou
   null
 )
 /** Set, wraps each drawn diagram and the placeholder that holds its place. */
-export const CommentMarkdownMermaidFrameContext = createContext<MermaidDiagramFrame | undefined>(
-  undefined
-)
+export const CommentMarkdownMermaidFrameContext = createContext<
+  MermaidDiagramFrame | null | undefined
+>(undefined)

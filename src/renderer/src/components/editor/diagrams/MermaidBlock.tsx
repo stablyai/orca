@@ -40,7 +40,7 @@ type MermaidBlockProps = {
   renderEnabled?: boolean
   /** Shown under the block only while a diagram stands in for its source. */
   drawnSource?: React.ReactNode
-  frame?: MermaidDiagramFrame
+  frame?: MermaidDiagramFrame | null
   onRenderComplete?: () => void
   onExpand?: (diagram: RenderedMermaidDiagram) => void
 }

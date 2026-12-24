@@ -403,6 +403,7 @@ export function NativeChatMarkdown({
         value={!renderImages ? false : renderNativeChatCarouselImage}
       >
         <CommentMarkdown
+          {...NATIVE_CHAT_MERMAID_PROPS}
           {...props}
           variant={variant}
           growing={contentGrowing}
@@ -421,7 +422,6 @@ export function NativeChatMarkdown({
           fileLinkRootName={fileLinkRootName}
           fadeFrom={shown.fadeFrom}
           renderMermaid={!streaming}
-          {...NATIVE_CHAT_MERMAID_PROPS}
           unknownHtmlAsText
           singleTildeStrikethrough={false}
           data-word-fade={wordFadeArmed ? '' : undefined}

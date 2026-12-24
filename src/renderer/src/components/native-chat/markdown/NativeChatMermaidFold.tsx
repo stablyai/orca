@@ -55,9 +55,11 @@ export function NativeChatMermaidFold({
       viewport &&
       clip.getBoundingClientRect().top < viewport.getBoundingClientRect().top
     ) {
+      // A chat still held at its end would scroll straight back there.
+      transcriptScroll?.readerLeavesEnd()
       clip.scrollIntoView({ block: 'start' })
     }
-  }, [folded])
+  }, [folded, transcriptScroll])
 
   return (
     <>

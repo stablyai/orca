@@ -77,20 +77,35 @@ function Conversation(): React.JSX.Element {
   )
 }
 
-const drawn = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 1_500))
+/** Mermaid loads on demand, so the fold control appears only once the tall diagram is drawn. */
+async function foldControl(frame: HTMLElement, open: boolean): Promise<HTMLButtonElement> {
+  const deadline = performance.now() + 15_000
+  while (performance.now() < deadline) {
+    const control = frame.querySelector<HTMLButtonElement>(
+      `button[aria-expanded="${open}"][aria-controls]`
+    )
+    if (control) {
+      return control
+    }
+    await new Promise((resolve) => requestAnimationFrame(resolve))
+  }
+  throw new Error(`The ${open ? 'expanded' : 'folded'} diagram never appeared`)
+}
 
 export const folded = defineFixture({
   width: 720,
   render: () => <Conversation />,
-  interact: drawn
+  interact: async (frame) => {
+    await foldControl(frame, false)
+  }
 })
 
 export const expanded = defineFixture({
   width: 720,
   render: () => <Conversation />,
   interact: async (frame) => {
-    await drawn()
-    frame.querySelector<HTMLButtonElement>('button[aria-expanded="false"][aria-controls]')?.click()
-    await drawn()
+    const control = await foldControl(frame, false)
+    control.click()
+    await foldControl(frame, true)
   }
 })
