@@ -71,6 +71,7 @@ jobs:
       e2e_layout_cache_oracle: ${{ steps.e2e_filter.outputs.layout_cache_oracle }}
       wsl_source_changed: ${{ steps.e2e_filter.outputs.wsl_source_changed }}
       unit_shards: ${{ steps.unit_matrix.outputs.shards }}
+      unit_shard_count: ${{ steps.unit_matrix.outputs.count }}
     steps:
       - name: Checkout
         uses: actions/checkout@v6
@@ -214,7 +215,11 @@ jobs:
           steps.filter.outputs.test == 'true' &&
           !(vars.ORCA_UNIT_SELECTION_MODE == 'selected' && github.event.pull_request.draft == true)
         env:
-          ORCA_UNIT_FULL_SHARD_COUNT: ${{ vars.ORCA_UNIT_FULL_SHARD_COUNT || '32' }}
+          # Approved fork runs can lack both shard-count settings.
+          ORCA_UNIT_FULL_SHARD_COUNT: >-
+            ${{ steps.filter.outputs.package == 'false' && steps.filter.outputs.package_windows == 'false' &&
+            (vars.ORCA_UNIT_NO_PACKAGE_SHARD_COUNT || vars.ORCA_UNIT_FULL_SHARD_COUNT || '40') ||
+            vars.ORCA_UNIT_FULL_SHARD_COUNT || '32' }}
         run: node config/scripts/ci/unit-selection/ci-unit-matrix.mjs
 
   preflight:
@@ -289,6 +294,12 @@ jobs:
       - wait: full-source
 
       # Run gate scripts directly to avoid repeated package-manager startup.
+      - name: Start shipped WSL helpers and verify account settings
+        if: needs.code_paths.outputs.should_run == 'true'
+        run: |
+          node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON config/scripts/remote-host-build/wsl-guest/build-wsl-guest.mjs
+          node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON config/scripts/remote-host-build/wsl-guest/smoke-wsl-accounts.mjs
+
       - name: Check process-host imports
         if: '!cancelled()'
         id: process-host-imports
@@ -420,7 +431,7 @@ jobs:
         env:
           ORCA_UNIT_SELECTION_MODE: shadow
           ORCA_PULL_REQUEST_DRAFT: ${{ github.event.pull_request.draft }}
-          ORCA_UNIT_FULL_SHARD_COUNT: ${{ vars.ORCA_UNIT_FULL_SHARD_COUNT || '32' }}
+          ORCA_UNIT_FULL_SHARD_COUNT: ${{ needs.code_paths.outputs.unit_shard_count || vars.ORCA_UNIT_FULL_SHARD_COUNT || '32' }}
         run: node config/scripts/ci/unit-selection/ci-unit-plan.mjs
 
       - name: Share shadow unit selection
@@ -675,7 +686,9 @@ jobs:
         if: steps.orcad-smoke-scope.outputs.run == 'true'
         env:
           ORCA_BACKGROUND_LAUNCH: '1'
-        run: pnpm run smoke:orcad-terminal
+        run: |
+          pnpm run smoke:orcad-terminal
+          node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON config/scripts/runtime-verification/packaged-main/smoke-helper-entries.mjs
 
   xterm_patch_sync:
     name: xterm patch sync
@@ -769,7 +782,6 @@ jobs:
     uses: ./.github/workflows/unit-tests.yml
     with:
       node_versions: '["24"]'
-      # Free hosted ARM: 32 shards cut per-shard wall-clock while keeping runner cost free.
       runner: ubuntu-24.04-arm
       module_cache: shared
       phase_diagnostics: true
@@ -778,11 +790,12 @@ jobs:
 
   # Keep advisory evidence sibling to tests and outside verify.needs; reusable-workflow dependency otherwise added ~36s after last shard.
   unit_selection_evidence:
-    needs: [unit_plan, test, preflight]
+    needs: [code_paths, unit_plan, test, preflight]
     if: ${{ !cancelled() && (needs.test.result == 'success' || needs.test.result == 'failure') }}
     uses: ./.github/workflows/unit-selection-evidence.yml
     with:
       rebuild_plan: ${{ needs.unit_plan.outputs.selection_planned != 'true' }}
+      full_shard_count: ${{ needs.code_paths.outputs.unit_shard_count }}
 
   # Build and verify the shipped mobile web bundle.
   mobile_web_app:

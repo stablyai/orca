@@ -21,7 +21,11 @@ const CASES: [line: string, url: string][] = [
   ['http://[::1]:4200#!/projects/42.', 'http://[::1]:4200#!/projects/42'],
   ['https://example.com/a_(b!)', 'https://example.com/a_(b!)'],
   ['**Done: https://x.com/pr/1!**', 'https://x.com/pr/1'],
-  ['see https://x.com!Next', 'https://x.com']
+  ['see https://x.com!Next', 'https://x.com'],
+  ['see https://example.com; next', 'https://example.com'],
+  ['curl https://example.com/a; echo done', 'https://example.com/a'],
+  ['export URL=https://example.com/a; curl $URL', 'https://example.com/a'],
+  ['https://example.com/a;b', 'https://example.com/a;b']
 ]
 
 const MARKDOWN_LINK_CASES: [line: string, urls: string[]][] = [

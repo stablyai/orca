@@ -5,11 +5,10 @@ import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-sc
 import { captureFolderWorkspaceReads } from '../persistence/restoring-sessions/folder-workspace-write-options'
 import { retryBotGroupWrite, type ReplyOwnerVerified } from './bot-group-write-retry'
 import type { BotGroupRoomOfSession } from '../runtime/agent-session/lifecycle/structured-agent-session-mobile-attention'
-import type { BotRecentChatsSection } from './bot-recent-chats'
-import type { BotTurnNoteRead } from './bot-active-work'
+import type { BotTurnNoteRead } from './bot-idle-items-note'
 import { isRegisteredLookOpening } from './bot-look-around-runtime'
 import { createBotTurnAudience } from './bot-turn-audience'
-import { createBotTurnNotes } from './bot-turn-notes'
+import { type BotTurnNotes, createBotTurnNotes } from './bot-turn-notes'
 import type { Bot } from '../../shared/bot-types'
 import { createBotLookupIndex } from '../../shared/bots/bot-lookup-index'
 import type { BotChatRow } from '../../shared/bots/bot-chat-row'
@@ -45,7 +44,12 @@ export function botTurnEnded(
 }
 
 /** A bot session's reply is final: raise its group room and note the reply there. */
-function botTurnReplied(runtime: OrcaRuntimeService, sessionId: string, turnId: string): void {
+function botTurnReplied(
+  runtime: OrcaRuntimeService,
+  sessionId: string,
+  turnId: string,
+  placed?: Promise<void>
+): void {
   if (!isBotGroupMemberSession(sessionId)) {
     return
   }
@@ -98,7 +102,7 @@ function botTurnReplied(runtime: OrcaRuntimeService, sessionId: string, turnId: 
       .catch((error: unknown) => console.warn('[bot-groups] could not mark a room unread', error))
       .finally(() => views?.dispose())
   }
-  void noteBotGroupMemberReply(runtime, sessionId, turnId, note)
+  void noteBotGroupMemberReply(runtime, sessionId, turnId, note, placed)
     .catch((error: unknown) =>
       console.warn('[bot-groups] could not note a reply for the sidebar', error)
     )
@@ -112,12 +116,12 @@ function botTurnReplied(runtime: OrcaRuntimeService, sessionId: string, turnId: 
 /** Bot session work the runtime base needs but only the whole runtime can do. */
 export type BotSessionHooks = {
   turnEnded: (sessionId: string, turnId: string, ended?: TurnEndedVerdict) => void
-  turnReplied: (sessionId: string, turnId: string) => void
+  turnReplied: (sessionId: string, turnId: string, placed?: Promise<void>) => void
   /** A chat's request failed; only a bot's tells its senders why. */
   requestFailed: (failure: StructuredAgentSessionRequestFailure) => void
   groupRoomOf: (sessionId: string) => BotGroupRoomOfSession | null
   /** What a bot's other chats did lately, for a turn of one of its chats the owner may hear it in. */
-  recentChats: (botId: string, sessionId: string) => Promise<BotRecentChatsSection | null>
+  recentChats: BotTurnNotes['recentChats']
   /** The turn's own notes (`BotTurnNotes.turnNote`), for a turn starting now. */
   unansweredQuestionNote: BotTurnNoteRead
   /** A bot's chats on this host, closed ones too, each with whether it takes mail. */
@@ -150,9 +154,9 @@ export function botSessionHooks(runtime: OrcaRuntimeService): BotSessionHooks {
       import('./bot-recent-chats').then(({ readBotRecentChats }) =>
         readBotRecentChats(runtime, botId, sessionId, agent)
       ),
-    activeWork: (botId, scope, agent) =>
+    activeWork: (botId, scope, turn) =>
       import('./bot-active-work-read').then(({ readBotActiveWork }) =>
-        readBotActiveWork(runtime, botId, scope, agent)
+        readBotActiveWork(runtime, botId, scope, turn)
       ),
     bot: (botId) => runtime.bots.list().find((bot) => bot.id === botId) ?? null,
     routeIdleItems: (botId, sessionId, candidates) => {
@@ -167,7 +171,7 @@ export function botSessionHooks(runtime: OrcaRuntimeService): BotSessionHooks {
   })
   return {
     turnEnded: (sessionId, turnId, ended) => botTurnEnded(runtime, sessionId, turnId, ended),
-    turnReplied: (sessionId, turnId) => botTurnReplied(runtime, sessionId, turnId),
+    turnReplied: (sessionId, turnId, placed) => botTurnReplied(runtime, sessionId, turnId, placed),
     requestFailed: (failure) =>
       void import('../runtime/rpc/methods/orchestration/messaging/bot-request-outcome')
         .then(({ settleBotRequestFailure }) => settleBotRequestFailure(runtime, failure))
@@ -179,7 +183,7 @@ export function botSessionHooks(runtime: OrcaRuntimeService): BotSessionHooks {
     unansweredQuestionNote: notes.turnNote,
     chatsOf: async (bot, sessionId) => {
       const { readBotChats } = await import('../runtime/rpc/methods/bots-chats')
-      return readBotChats(runtime, bot, sessionId, true)
+      return readBotChats(runtime, bot, sessionId, true, 'sessions')
     },
     sendItemMail: async (mail) => {
       const { sendBotItemMail } = await import('../runtime/rpc/methods/bots-items-mail')

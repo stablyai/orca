@@ -12,7 +12,7 @@ ORCA orchestration worker-start --task <task_id> --retry-of <dispatch_id> --work
 
 An attempt that ran on a paired server may be retried on that server, or here
 once it is settled, and nowhere else. Choose between the two with "Which
-machine" in `references/placement-and-remote.md`, which also covers a machine
+machine" in the `placement-and-remote` reference, which also covers a machine
 the user named earlier. A retry or a fresh start here carries
 `--environment local`; one on a server carries `--on <server>` instead.
 
@@ -58,6 +58,8 @@ For explicit intentional abandonment, use
 `ORCA orchestration worker-abandon --dispatch <dispatch_id>` to fence and
 settle the assignment while retaining possibly-live resources. This does not
 cancel physical work or prove exit; never silently substitute it for cancellation.
+Afterwards `worker-stop` cannot stop that agent, which may keep changing files;
+the receipt's `warning` says how to check it and stop it by hand.
 A same-runtime in-flight stop must finish first. Reopen only after the Dispatch
 is settled; never reuse an unproven or still-busy predecessor.
 

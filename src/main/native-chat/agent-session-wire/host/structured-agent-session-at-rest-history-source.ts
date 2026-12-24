@@ -9,7 +9,7 @@ import { isMissingTranscriptPathError } from '../../../ai-vault/discovery/sessio
 export const AT_REST_HISTORY_SOURCE_CACHE_MAX_ENTRIES = 256
 export const AT_REST_HISTORY_NEGATIVE_COOLDOWN_MS = 30_000
 
-export type AtRestHistoryProofStatus = 'clean' | 'declined'
+export type AtRestHistoryProofStatus = 'clean' | 'declined' | 'advanced'
 
 export type AtRestHistoryFileProof = {
   transcriptPath: string
@@ -220,12 +220,14 @@ export function createAtRestHistorySourceCache(options?: {
       sessionId,
       identityKey,
       boundary,
+      advanceBoundary,
       signal,
       assertCurrent
     }: {
       sessionId: string
       identityKey: string
       boundary?: string
+      advanceBoundary?: string
       signal?: AbortSignal
       assertCurrent?: () => void
     }): Promise<AtRestHistoryProbeResult> {
@@ -248,7 +250,9 @@ export function createAtRestHistorySourceCache(options?: {
       }
       if (
         isAtRestHistoryProofEqual(cached.proof, checked.proof) &&
-        (boundary === undefined || cached.boundary === boundary)
+        (cached.status === 'advanced'
+          ? cached.boundary === advanceBoundary
+          : boundary === undefined || cached.boundary === boundary)
       ) {
         return { kind: 'unchanged', status: cached.status, proof: cached.proof }
       }
@@ -262,6 +266,10 @@ export function createAtRestHistorySourceCache(options?: {
     statAdmittedFile,
     commitClean: (token: AtRestHistorySourceToken, input: AtRestHistoryWriteInput) =>
       recordFound('clean', token, input),
+    recordAdvance: (
+      token: AtRestHistorySourceToken,
+      input: AtRestHistoryWriteInput & { boundary: string }
+    ) => recordFound('advanced', token, input),
     recordDeclined: (token: AtRestHistorySourceToken, input: AtRestHistoryWriteInput) =>
       recordFound('declined', token, input),
     recordMissing: (

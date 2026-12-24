@@ -1,3 +1,4 @@
+import { readOrcadUpdateConsent } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
 import type {
   WslHostConnectIntent,
   WslHostPastLiveTerminals
@@ -26,7 +27,7 @@ export function wslHostConnectOptions(request: {
   withdrawPendingRemoval?: unknown
   acceptReplacedDistro?: unknown
 }): WslHostConnectRequest & { withdrawPendingRemoval: boolean } {
-  const pastLive = readPastLiveTerminals(request.pastLiveTerminals)
+  const pastLive = readOrcadUpdateConsent(request.pastLiveTerminals)
   return {
     ...(request.acceptReplacedDistro === true ? { acceptReplacedDistro: true } : {}),
     // The Settings Connect is the user's own: it keeps a host whose Remove didn't finish. A caller
@@ -41,15 +42,4 @@ export function wslHostConnectOptions(request: {
         ? { intent: request.intent }
         : {})
   }
-}
-
-function readPastLiveTerminals(value: unknown): WslHostPastLiveTerminals | null {
-  if (typeof value !== 'object' || value === null || !('incumbentVersion' in value)) {
-    return null
-  }
-  const { incumbentVersion } = value
-  const uncounted = 'uncounted' in value && value.uncounted === true
-  return typeof incumbentVersion === 'string' || incumbentVersion === null
-    ? { incumbentVersion, ...(uncounted ? { uncounted: true as const } : {}) }
-    : null
 }

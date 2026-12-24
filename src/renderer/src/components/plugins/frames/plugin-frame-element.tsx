@@ -12,7 +12,9 @@ export { moveFocusOutOfPluginFrames, refuseFocusWhile } from './plugin-frame-foc
 /** A mounted plugin frame: a srcdoc `<iframe>` (browser clients) or an isolated `<webview>` guest. */
 export type PluginFrameElement = HTMLElement
 
-type GuestElement = HTMLElement & { send: (channel: string, ...args: unknown[]) => void }
+type GuestElement = HTMLElement & {
+  send: (channel: string, ...args: unknown[]) => Promise<void> | void
+}
 
 function isGuestElement(element: HTMLElement): element is GuestElement {
   return element.tagName === 'WEBVIEW' && 'send' in element && typeof element.send === 'function'

@@ -23,6 +23,7 @@ import {
   readAgentSessionRecordStore,
   type AgentSessionRecordReader
 } from '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
+import { releasedChatPanesOf } from './workspace-cleanup-bot-open-agents'
 import {
   queryBotOrchestrationRows,
   type BotOrchestrationRawRows
@@ -52,7 +53,12 @@ export type BotOrchestrationWorktreeEvidence = {
 export type BotOrchestrationSnapshot =
   | { status: 'absent' }
   | { status: 'unverified' }
-  | { status: 'ok'; byWorktreeId: ReadonlyMap<string, BotOrchestrationWorktreeEvidence> }
+  | {
+      status: 'ok'
+      byWorktreeId: ReadonlyMap<string, BotOrchestrationWorktreeEvidence>
+      /** Release time by chat pane: a released chat worker's chat stays open but is finished. */
+      releasedChatPanes?: ReadonlyMap<string, number>
+    }
 
 export function hasBotOrchestrationHold(
   evidence: BotOrchestrationWorktreeEvidence | undefined
@@ -139,20 +145,15 @@ function botOrchestrationSnapshotOf(
 ): BotOrchestrationSnapshot {
   return {
     status: 'ok',
-    byWorktreeId: raw
-      ? aggregateBotOrchestrationRows(
-          raw,
-          args.bots,
-          args.records === undefined ? readAgentSessionRecordStore() : args.records
-        )
-      : new Map()
+    byWorktreeId: raw ? aggregateBotOrchestrationRows(raw, args.bots, args.records) : new Map(),
+    ...(raw ? { releasedChatPanes: releasedChatPanesOf(raw) } : {})
   }
 }
 
 function aggregateBotOrchestrationRows(
   raw: BotOrchestrationRawRows,
   bots: BotOrchestrationSnapshotArgs['bots'],
-  records: AgentSessionRecordReader | null
+  records: AgentSessionRecordReader | null = readAgentSessionRecordStore()
 ): Map<string, BotOrchestrationWorktreeEvidence> {
   const terminalOrigins = new Set<string>()
   const startedAtByOrigin = new Map<string, number>()

@@ -70,16 +70,22 @@ export async function loadCredential(workspaceId: string): Promise<LinearCredent
   refreshLinearLoginIfDue(workspaceId, login)
   let current = login.accessToken
   const reauthorize = async (): Promise<string | null> => {
+    const refused = current
     // Another call may already have refreshed it; refresh only a token that is still the refused one.
-    if ((await readWorkspaceLogin(workspaceId))?.accessToken === current) {
-      await refreshLinearLogin(workspaceId, undefined, true)
-    }
+    const outcome =
+      (await readWorkspaceLogin(workspaceId))?.accessToken === refused
+        ? await refreshLinearLogin(workspaceId, undefined, true)
+        : undefined
     const next = (await readWorkspaceLogin(workspaceId))?.accessToken
-    if (!next || next === current) {
-      return null
+    if (next && next !== refused) {
+      current = next
+      return `Bearer ${next}`
     }
-    current = next
-    return `Bearer ${next}`
+    if (outcome === 'offline') {
+      // Null would surface Linear's 401, and callers clear the saved login on that.
+      throw new Error('Linear token refresh temporarily unavailable. Please try again.')
+    }
+    return null
   }
   return { accessToken: login.accessToken, reauthorize }
 }
