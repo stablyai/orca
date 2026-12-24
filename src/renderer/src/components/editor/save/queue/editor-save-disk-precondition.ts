@@ -170,34 +170,59 @@ export function writeEditorSave(
   return writeRuntimeFile(context, filePath, content, access, precondition, beforeSend)
 }
 
-// Release both markers when the pending Keep My Edits read settles.
 const pendingBaselineRestamps = new Map<string, Promise<void>>()
-const supersededBaselineRestamps = new Set<string>()
 
 /** Prevent an older Keep My Edits read from restamping a newer write’s baseline. */
 export function noteEditorBaselineWrite(fileId: string): void {
-  if (pendingBaselineRestamps.has(fileId)) {
-    supersededBaselineRestamps.add(fileId)
+  pendingBaselineRestamps.delete(fileId)
+}
+
+export function isEditorBaselineRestampCurrent(fileId: string, restamp: Promise<void>): boolean {
+  return pendingBaselineRestamps.get(fileId) === restamp
+}
+
+/** Undo must not clear a draft against the old disk text while Keep is fetching the new one. */
+export function isEditorBaselineRestampPending(state: AppState, fileId: string): boolean {
+  return (
+    pendingBaselineRestamps.size > 0 &&
+    editorBufferSiblingViewIds(state, fileId).some((id) => pendingBaselineRestamps.has(id))
+  )
+}
+
+/** A newer Keep in any sibling supersedes the previous read for the shared draft. */
+export function trackEditorBaselineRestamp(
+  state: AppState,
+  fileId: string,
+  restamp: Promise<void>,
+  onViewsChanged: (prune: (open: readonly OpenFile[]) => void) => () => void
+): void {
+  const views = editorBufferSiblingViewIds(state, fileId)
+  for (const id of views) {
+    pendingBaselineRestamps.set(id, restamp)
   }
-}
-
-export function isEditorBaselineRestampSuperseded(fileId: string): boolean {
-  return supersededBaselineRestamps.has(fileId)
-}
-
-/** Registers Keep My Edits' disk read so saves of that tab wait for its new baseline. */
-export function trackEditorBaselineRestamp(fileId: string, restamp: Promise<void>): void {
-  const tracked = restamp.catch(() => undefined)
-  pendingBaselineRestamps.set(fileId, tracked)
-  supersededBaselineRestamps.delete(fileId)
-  void tracked.then(() => {
-    if (pendingBaselineRestamps.get(fileId) === tracked) {
-      pendingBaselineRestamps.delete(fileId)
-      supersededBaselineRestamps.delete(fileId)
+  const prune = (open?: readonly OpenFile[]): void => {
+    let pending = false
+    for (const id of views) {
+      if (!isEditorBaselineRestampCurrent(id, restamp)) {
+        continue
+      }
+      if (open?.some((tab) => tab.id === id)) {
+        pending = true
+      } else {
+        pendingBaselineRestamps.delete(id)
+      }
     }
-  })
+    if (!pending) {
+      unsubscribe()
+    }
+  }
+  const unsubscribe = onViewsChanged(prune)
+  const release = (): void => prune()
+  void restamp.then(release, release)
 }
 
-export function waitForEditorBaselineRestamp(fileId: string): Promise<void> {
-  return pendingBaselineRestamps.get(fileId) ?? Promise.resolve()
+export async function waitForEditorBaselineRestamp(fileId: string): Promise<void> {
+  while (pendingBaselineRestamps.has(fileId)) {
+    await pendingBaselineRestamps.get(fileId)?.catch(() => undefined)
+  }
 }

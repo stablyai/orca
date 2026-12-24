@@ -35,8 +35,11 @@ function isEditorContentUnchanged(
 type EditorContentBaseline = FileContent | DiffContent
 
 function getBaselineText(baseline: EditorContentBaseline): string {
+  if (baseline.cleanKeepComparison !== undefined) {
+    return baseline.cleanKeepComparison
+  }
   if ('kind' in baseline) {
-    return baseline.kind === 'text' ? baseline.modifiedContent : ''
+    return baseline.kind === 'text' ? (baseline.keptDiskText ?? baseline.modifiedContent) : ''
   }
   return baseline.content
 }
@@ -170,6 +173,9 @@ export function isEditorContentAtBaseline(
   baseline: EditorContentBaseline | undefined,
   ignoreTrailingWhitespace: boolean
 ): boolean {
+  if (baseline?.keepReadFailed) {
+    return false
+  }
   const original = baseline ? getBaselineText(baseline) : ''
   if (isEditorContentUnchanged(content, original, ignoreTrailingWhitespace)) {
     return true
