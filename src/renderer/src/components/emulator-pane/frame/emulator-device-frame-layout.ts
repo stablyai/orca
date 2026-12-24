@@ -54,13 +54,6 @@ export function resolveDeviceFrameKind(
   return screenAspectRatio > 0.62 && screenAspectRatio < 1.62 ? 'tablet' : 'phone'
 }
 
-export function resolveVisualScreenAspectRatio(
-  streamSize: StreamSize | null,
-  visualOrientation: EmulatorDeviceVisualOrientation
-): number {
-  return resolveVisualStreamGeometry(streamSize, visualOrientation).aspectRatio
-}
-
 export function resolveVisualStreamGeometry(
   streamSize: StreamSize | null,
   visualOrientation: EmulatorDeviceVisualOrientation,
@@ -99,6 +92,16 @@ export function resolveVisualStreamGeometry(
     size: streamSize ? visualSize : null,
     streamRotation
   }
+}
+
+/** scrcpy frames are always upright, so their size, not the last Rotate request, is the orientation. */
+export function resolveMirroredDisplayGeometry(
+  streamSize: StreamSize | null,
+  visualOrientation: EmulatorDeviceVisualOrientation
+): VisualStreamGeometry {
+  return streamSize
+    ? { aspectRatio: streamSize.width / streamSize.height, size: streamSize, streamRotation: 0 }
+    : resolveVisualStreamGeometry(null, visualOrientation)
 }
 
 function fitScreenToPane(paneSize: PaneSize | null, aspectRatio: number): PaneSize | null {

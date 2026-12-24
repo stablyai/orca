@@ -180,12 +180,13 @@ export async function cleanupCompanionMembersForWorktree(args: {
           const liveGitDir = rawLiveGitDir ? path.resolve(member.checkoutPath, rawLiveGitDir) : null
           const liveStat = await fs.lstat(path.join(member.checkoutPath, '.git')).catch(() => null)
 
-          if (member.gitdirPath) {
-            if (!liveGitDir || liveGitDir !== path.resolve(member.gitdirPath)) {
-              throw new Error(
-                `Checkout identity mismatch for companion "${member.displayName}"; preserving replacement checkout`
-              )
-            }
+          if (
+            member.gitdirPath &&
+            (!liveGitDir || liveGitDir !== path.resolve(member.gitdirPath))
+          ) {
+            throw new Error(
+              `Checkout identity mismatch for companion "${member.displayName}"; preserving replacement checkout`
+            )
           }
           if (!liveStat || !companionMarkerInodeMatches(member.gitMarkerInode, liveStat.ino)) {
             throw new Error(

@@ -1,4 +1,3 @@
-import { protocol } from 'electron'
 import type { Store } from '../persistence/loading-store/store'
 import { MEDIA_PREVIEW_SCHEME } from '../../shared/file-preview/media-preview-scheme'
 import {
@@ -240,8 +239,4 @@ export async function handleMediaPreviewRequest(request: Request): Promise<Respo
   } catch {
     return new Response(null, { status: 404 })
   }
-}
-
-export function installMediaPreviewProtocolHandler(): void {
-  protocol.handle(MEDIA_PREVIEW_SCHEME, handleMediaPreviewRequest)
 }

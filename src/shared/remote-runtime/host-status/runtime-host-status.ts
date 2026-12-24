@@ -83,7 +83,7 @@ export function lastVerifiedRuntimeStatus<Status = RuntimeStatus>(
 }
 
 /** Only explicit retirement or auth/protocol refusal withdraws prior host facts; transport loss cannot prove them gone
- * (docs/reference/ssh-execution-boundary.md). */
+ * (docs/agents-md-refs/ssh-execution-boundary.md). */
 export function isRuntimeHostContactRevoked(
   entry:
     | { snapshot?: Pick<RuntimeHostStatusSnapshot, 'verification' | 'retired'> | null }
