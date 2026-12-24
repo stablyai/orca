@@ -3794,6 +3794,8 @@
           "cleanup": {
             "9d6e531da6": "Der Arbeitsbereich existiert nicht mehr.",
             "changedSinceConfirmation": "Der Arbeitsbereich wurde nach der Bestätigung geändert. Vor dem Entfernen aktualisieren und erneut prüfen.",
+            "hostCollisionUpdateNamedServer": "Dieser Arbeitsbereich ist auf mehreren Hosts unter demselben Pfad vorhanden. Aktualisiere Orca auf {{server}}, um den Arbeitsbereich sicher zu entfernen.",
+            "hostCollisionUpdateServer": "Dieser Arbeitsbereich ist auf mehreren Hosts unter demselben Pfad vorhanden. Aktualisiere Orca auf dem gekoppelten Server, um den Arbeitsbereich sicher zu entfernen.",
             "hostCollision": "Fehler: Dieser Arbeitsbereich existiert auf mehreren Hosts unter demselben Pfad",
             "hostUnresolved": "Orca kann nicht ermitteln, zu welchem Host dieser Arbeitsbereich gehört. Die Projekte aktualisieren und erneut prüfen.",
             "gitStatusUnavailable": "Orca konnte den Git-Status dieses Arbeitsbereichs nicht prüfen. Erneut versuchen oder den Arbeitsbereich über die Seitenleiste oder Projektliste des jeweiligen Hosts löschen.",
@@ -35823,6 +35825,7 @@
           "nestedWorkspaceFailed": "Verschachtelter Arbeitsbereich konnte nicht entfernt werden",
           "workspaceMissing": "Arbeitsbereich existiert nicht mehr",
           "forceNeedsApproval": "Bestätigung vor erzwungenem Löschen erforderlich",
+          "pairedServerUpdateRequired": "Gekoppelter Server benötigt ein Update",
           "hostOwnerUnclear": "Host-Zugehörigkeit unklar",
           "removalFailed": "Entfernen fehlgeschlagen"
         }
