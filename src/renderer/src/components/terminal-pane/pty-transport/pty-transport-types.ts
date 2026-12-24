@@ -75,7 +75,6 @@ export type PtyBufferSnapshot = {
 
 /** Metadata for one authoritative replay payload. */
 export type PtyReplayDataMeta = {
-  clearBeforeReplay?: boolean
   pendingEscapeTailAnsi?: string
   /** Owner-proven Kitty flags at snapshotSeq; omission remains unknown rather than known zero. */
   kittyKeyboardFlags?: number
@@ -141,7 +140,7 @@ export type PtyConnectResult = TerminalLaunchResult & {
   pendingEscapeTailAnsi?: string
 }
 
-type PtyCallbacks = {
+export type PtyCallbacks = {
   onLaunchResult?: (result: TerminalAttachmentLaunchResult) => void
   /** Called before an adopted PTY can publish buffered/live bytes. */
   onReattachDetermined?: () => void
@@ -230,7 +229,6 @@ export type PtyTransport = {
     existingPtyId: string
     cols?: number
     rows?: number
-    isAlternateScreen?: boolean
     callbacks: PtyCallbacks
   }) => void
   disconnect: () => void

@@ -13,9 +13,34 @@ import {
   type MobileBotQuestionLive
 } from './mobile-bot-question-reads'
 
+const { appStateListeners, mockAppState } = vi.hoisted(() => {
+  const listeners = new Set<(state: string) => void>()
+  return {
+    appStateListeners: listeners,
+    mockAppState: {
+      currentState: 'active',
+      addEventListener: (_event: string, listener: (state: string) => void) => {
+        listeners.add(listener)
+        return {
+          remove() {
+            listeners.delete(listener)
+          }
+        }
+      }
+    }
+  }
+})
+
 vi.mock('react-native', () => ({
-  AppState: { currentState: 'active', addEventListener: () => ({ remove() {} }) }
+  AppState: mockAppState
 }))
+
+function setMockAppState(state: string): void {
+  mockAppState.currentState = state
+  for (const listener of appStateListeners) {
+    listener(state)
+  }
+}
 
 const event = (id: string, kind: 'bot' | 'owner', data: Record<string, unknown>): BotItemEvent => ({
   id,
@@ -107,6 +132,8 @@ let renderer: ReactTestRenderer | undefined
 afterEach(() => {
   act(() => renderer?.unmount())
   renderer = undefined
+  mockAppState.currentState = 'active'
+  appStateListeners.clear()
   vi.useRealTimers()
 })
 
@@ -321,4 +348,163 @@ it('does not drop a botsChanged notice that arrives while a read is in flight', 
     kind: 'answered',
     answers: [{ key: 'e2', requestId: 'req-1', text: 'Yes', images: [] }]
   })
+})
+
+it('scopes direct-host fallback retries to failed items while keeping full refreshes on reconnect, foreground, stream loss, and unscoped notices', async () => {
+  vi.useFakeTimers()
+  const hostKey = hostBotsKey('mac-scoped-retry')
+  const uids = ['item-fail', 'item-healthy-1', 'item-healthy-2'] as const
+  let failReply: RpcResponse = openShow('item-fail')
+  const requested: string[] = []
+  const stub = makeFakeClient(async (_method, params) => {
+    const uid =
+      typeof params === 'object' && params !== null && 'item' in params ? String(params.item) : ''
+    requested.push(uid)
+    if (uid === 'item-fail') {
+      return failReply
+    }
+    return openShow(uid)
+  })
+
+  const states = new Map<string, MobileBotQuestionLive>()
+  function Row({ uid }: { uid: string }): null {
+    states.set(
+      uid,
+      useMobileBotQuestion({
+        client: stub.client,
+        hostKey,
+        botId: 'b1',
+        uid,
+        questionId: 'e1'
+      })
+    )
+    return null
+  }
+  act(() => {
+    renderer = create(
+      createElement(
+        'root',
+        null,
+        uids.map((uid) => createElement(Row, { key: uid, uid }))
+      )
+    )
+  })
+  act(() => stub.emit({ type: 'ready' }))
+  await flushMicrotasks()
+  requested.length = 0
+
+  // One item's notified refresh fails transiently while siblings stay healthy.
+  failReply = failedShow()
+  act(() =>
+    stub.emit({
+      type: 'botsChanged',
+      botIds: ['b1'],
+      kinds: ['items'],
+      itemUids: { b1: ['item-fail'] }
+    })
+  )
+  await flushMicrotasks()
+  expect(requested).toEqual(['item-fail'])
+  requested.length = 0
+
+  // Two fallback ticks retry only the failed item; healthy siblings receive zero reloads.
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(HOST_REFRESH_FALLBACK_MS * 2)
+  })
+  await flushMicrotasks()
+  expect(requested).toEqual(['item-fail', 'item-fail'])
+  requested.length = 0
+
+  // Recovery settles the failed item on the next tick without touching siblings.
+  failReply = answeredShow('item-fail')
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(HOST_REFRESH_FALLBACK_MS)
+  })
+  await flushMicrotasks()
+  expect(requested).toEqual(['item-fail'])
+  expect(states.get('item-fail')).toMatchObject({ kind: 'answered' })
+  requested.length = 0
+
+  // Reconnect (replayed ready) still refreshes all remaining watched items.
+  act(() => stub.emit({ type: 'ready' }))
+  await flushMicrotasks()
+  expect(requested).toEqual(['item-healthy-1', 'item-healthy-2'])
+  requested.length = 0
+
+  // Foreground resume still refreshes all remaining watched items.
+  act(() => {
+    setMockAppState('background')
+    setMockAppState('active')
+  })
+  await flushMicrotasks()
+  expect(requested).toEqual(['item-healthy-1', 'item-healthy-2'])
+  requested.length = 0
+
+  // Unscoped botsChanged from an older host still refreshes all remaining watched items.
+  act(() => stub.emit({ type: 'botsChanged', botIds: ['b1'], kinds: ['items'] }))
+  await flushMicrotasks()
+  expect(requested).toEqual(['item-healthy-1', 'item-healthy-2'])
+  requested.length = 0
+
+  // Stream loss falls back to polling all remaining watched items.
+  act(() => stub.emit({ type: 'end' }))
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(HOST_REFRESH_FALLBACK_MS)
+  })
+  await flushMicrotasks()
+  expect(requested).toEqual(['item-healthy-1', 'item-healthy-2'])
+})
+
+it('does not queue a duplicate follow-up read or reload healthy siblings when an unlisted tick fires during an in-flight initial read', async () => {
+  vi.useFakeTimers()
+  const hostKey = hostBotsKey('mac-inflight-unlisted')
+  let resolveSlow!: (res: RpcResponse) => void
+  const requested: string[] = []
+  const stub = makeFakeClient((_method, params) => {
+    const uid =
+      typeof params === 'object' && params !== null && 'item' in params ? String(params.item) : ''
+    requested.push(uid)
+    if (uid === 'item-slow' && requested.filter((id) => id === 'item-slow').length === 1) {
+      return new Promise<RpcResponse>((resolve) => {
+        resolveSlow = resolve
+      })
+    }
+    return Promise.resolve(openShow(uid))
+  })
+
+  function Row({ uid }: { uid: string }): null {
+    useMobileBotQuestion({
+      client: stub.client,
+      hostKey,
+      botId: 'b1',
+      uid,
+      questionId: 'e1'
+    })
+    return null
+  }
+  act(() => {
+    renderer = create(
+      createElement(
+        'root',
+        null,
+        ['item-slow', 'item-ready'].map((uid) => createElement(Row, { key: uid, uid }))
+      )
+    )
+  })
+  act(() => stub.emit({ type: 'ready' }))
+  await flushMicrotasks()
+  expect(requested).toEqual(['item-slow', 'item-ready'])
+  requested.length = 0
+
+  // Fallback tick fires while item-slow's first read is still in flight.
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(HOST_REFRESH_FALLBACK_MS)
+  })
+  await flushMicrotasks()
+  expect(requested).toEqual([])
+
+  // When item-slow finishes, it must not trigger a redundant queued follow-up read.
+  resolveSlow(openShow('item-slow'))
+  await flushMicrotasks()
+  expect(requested).toEqual([])
 })

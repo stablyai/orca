@@ -56,7 +56,7 @@ function FailedDialog({ request }: { request: AgentCliUpdateFailureRequest }): R
               host,
               product,
               installedVersion: update.installedVersion,
-              latestVersion: update.latestVersion
+              latestVersion: failed.latestVersion ?? update.latestVersion
             }}
             components={{ code, strong }}
           />

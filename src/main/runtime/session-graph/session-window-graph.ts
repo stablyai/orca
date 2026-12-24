@@ -219,10 +219,12 @@ export abstract class OrcaRuntimeWithSyncWindowGraph extends OrcaRuntimeWithIncr
             owns = this.captureMainOwnership() // The record can move its workspace's partition.
           }
 
-          if (existing && (existing.ptyId !== ptyId || existing.ptyGeneration !== ptyGeneration)) {
-            if (!this.retainLeafHandle(nextLeaf, existing.ptyId, ptyId, ptyGeneration)) {
-              this.invalidateLeafHandle(leafKey)
-            }
+          if (
+            existing &&
+            (existing.ptyId !== ptyId || existing.ptyGeneration !== ptyGeneration) &&
+            !this.retainLeafHandle(nextLeaf, existing.ptyId, ptyId, ptyGeneration)
+          ) {
+            this.invalidateLeafHandle(leafKey)
           }
         }
         if (reusedOldLeafCount < this.leaves.size) {

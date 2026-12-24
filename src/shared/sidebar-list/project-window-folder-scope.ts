@@ -151,6 +151,45 @@ function lineageParentOf(
   return parentId ? workspaceIdentityOf(hostId, parentId) : null
 }
 
+function createLineageMatcher(
+  matches: Map<string, boolean>,
+  worktreeLineageById: WorktreeLineageById | undefined,
+  lineageParentIdentities: ReadonlyMap<string, string> | undefined,
+  included?: ReadonlySet<string>
+): (identity: string) => boolean {
+  const lookup = (id: string): boolean | undefined => included?.has(id) || matches.get(id)
+  return (identity) => {
+    const path: string[] = []
+    let cursor = identity
+    let found = lookup(cursor)
+    while (found === undefined) {
+      const parent = lineageParentOf(cursor, worktreeLineageById, lineageParentIdentities)
+      if (!parent || parent === cursor) {
+        if (path.length > 0) {
+          matches.set(cursor, false)
+        }
+        return false
+      }
+      found = lookup(parent)
+      if (found !== undefined && path.length === 0) {
+        return found
+      }
+      // A cycle returns to a provisional false. Reaching a match updates the entire path.
+      matches.set(cursor, found ?? false)
+      if (found === undefined) {
+        path.push(cursor)
+        cursor = parent
+      }
+    }
+    if (found) {
+      for (const id of path) {
+        matches.set(id, true)
+      }
+    }
+    return found
+  }
+}
+
 /** Collect host-qualified identities in a tab window's workspace lineage subtree (including cross-host and folder-nested children). */
 export function collectTabSubtreeIdentities(
   scope: Extract<ProjectWindowScope, { kind: 'workspace' | 'tab' }>,
@@ -162,18 +201,17 @@ export function collectTabSubtreeIdentities(
 ): Set<string> {
   const rootIdentity = workspaceIdentityOf(scope.hostId, scope.workspaceKey)
   const included = new Set<string>([rootIdentity])
+  const inSubtree = createLineageMatcher(
+    new Map(),
+    worktreeLineageById,
+    lineageParentIdentities,
+    included
+  )
   for (const worktree of allWorktrees) {
     const resolvedHostId = getWorktreeExecutionHostId(worktree, repoOf(worktree), defaultHostId)
     const wtIdentity = workspaceIdentityOf(resolvedHostId, worktree.id)
-    let cursor: string | null = wtIdentity
-    const seen = new Set<string>()
-    while (cursor && !seen.has(cursor)) {
-      if (cursor === rootIdentity || included.has(cursor)) {
-        included.add(wtIdentity)
-        break
-      }
-      seen.add(cursor)
-      cursor = lineageParentOf(cursor, worktreeLineageById, lineageParentIdentities)
+    if (inSubtree(wtIdentity)) {
+      included.add(wtIdentity)
     }
   }
   return included
@@ -188,26 +226,12 @@ export function createWindowBotClaimExcluder(
   if (scope.kind !== 'workspace' || !scope.botHomeIdentities?.length) {
     return null
   }
-  const botHomeIdentities = new Set(scope.botHomeIdentities)
+  const excluded = new Map(scope.botHomeIdentities.map((id) => [id, true]))
   const targets = scope.workspaceTargets ?? [
     { hostId: scope.hostId, workspaceKey: scope.workspaceKey }
   ]
-  const directWorkspaceIdentities = new Set<string>(
-    targets.map((target) => workspaceIdentityOf(target.hostId, target.workspaceKey))
-  )
-  return (identity) => {
-    let cursor: string | null = identity
-    const seen = new Set<string>()
-    while (cursor && !seen.has(cursor)) {
-      if (directWorkspaceIdentities.has(cursor)) {
-        return false
-      }
-      if (botHomeIdentities.has(cursor)) {
-        return true
-      }
-      seen.add(cursor)
-      cursor = lineageParentOf(cursor, worktreeLineageById, lineageParentIdentities)
-    }
-    return false
+  for (const target of targets) {
+    excluded.set(workspaceIdentityOf(target.hostId, target.workspaceKey), false)
   }
+  return createLineageMatcher(excluded, worktreeLineageById, lineageParentIdentities)
 }

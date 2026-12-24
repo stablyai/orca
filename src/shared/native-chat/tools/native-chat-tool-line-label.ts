@@ -1,4 +1,3 @@
-import { isRecord } from '../../agent-status/child-work/agent-status-child-work-value-guards'
 import { getRuntimePathBasename } from '../../file-access/cross-platform-path'
 import { firstMarkdownPlainLine } from '../../markdown/markdown-plain-line'
 import { clipAtWord, sliceAtCodeUnitLimit } from '../../text/surrogate-safe-text-slice'
@@ -17,6 +16,7 @@ import {
 } from './native-chat-subagent-tool-rows'
 import { isCodexCollabToolRowName } from '../../agent-hook-listener/providers/codex/codex-collab-agent-tools'
 import type { NativeChatToolCallBlock, NativeChatToolResultBlock } from '../native-chat-types'
+import { isPlainRecord } from '../../validation/plain-record'
 
 /** Shared desktop/mobile tool verbs; desktop translates the English record. */
 export const NATIVE_CHAT_TOOL_ROW_VERB_COPY = {
@@ -105,7 +105,7 @@ function currentPlanStep(input: Record<string, unknown>): string | null {
   if (Array.isArray(steps)) {
     let firstUnfinished: string | null = null
     for (const entry of steps) {
-      if (!isRecord(entry)) {
+      if (!isPlainRecord(entry)) {
         continue
       }
       const status = entry.status
@@ -217,9 +217,9 @@ export function nativeChatToolLineLabel(
 
   if (taskRow) {
     const input = normalizeToolInput(call.input)
-    const verbs = (isRecord(input) && taskRow.verbs?.(input)) || taskRow
+    const verbs = (isPlainRecord(input) && taskRow.verbs?.(input)) || taskRow
     const verb = running ? verbs.running : completed ? verbs.completed : null
-    const taskTarget = isRecord(input) ? taskRow.target(input) : null
+    const taskTarget = isPlainRecord(input) ? taskRow.target(input) : null
     if (taskTarget !== null) {
       const target = taskTarget ? clipAtWord(taskTarget, MAX_TOOL_PREVIEW_LENGTH) : ''
       return {
