@@ -41,7 +41,7 @@ import { repairDuplicatePtyPanesOnStart } from '../runtime/terminal/identity/mov
 import { agentHookServer } from '../agent-hooks/server/agent-hook-server'
 import { installHookStatusSessionTabsRepublish } from '../agent-hooks/runtime/hook-status-session-tabs-republish'
 import { installRepoMaintenanceIdleGate } from '../workspaces/catalog/repo-maintenance-idle-gate'
-import { recoverPendingSkillTransactionsLazy } from '../skills/transaction-state/lazy-skill-transaction-startup-recovery'
+import { startSkillTransactionRecovery } from '../skills/transaction-state/lazy-skill-transaction-startup-recovery'
 import { initCohortClassifier } from '../telemetry/cohort-classifier'
 import { initOnboardingCohortClassifier } from '../telemetry/onboarding-cohort-classifier'
 import { StatsCollector } from '../stats/collector'
@@ -72,27 +72,7 @@ function startCoreObservers(core: DesktopCore, store: Store, deps: DesktopCoreCo
     agentHookServer,
     () => core.runtime
   )
-  core.skillTransactionRecovery = recoverPendingSkillTransactionsLazy(
-    join(paths.userData, 'skill-installs')
-  )
-  void core.skillTransactionRecovery
-    .then((report) => {
-      const { scanned, recovered, failures, truncated } = report as {
-        scanned: number
-        recovered: number
-        failures: { code: string }[]
-        truncated: boolean
-      }
-      if (scanned || failures.length || truncated) {
-        console.info('[skills] startup transaction recovery:', {
-          scanned,
-          recovered,
-          failures: failures.map((failure) => failure.code),
-          truncated
-        })
-      }
-    })
-    .catch((error) => console.warn('[skills] startup transaction recovery failed:', error))
+  core.skillTransactionRecovery = startSkillTransactionRecovery(paths.userData)
   // Hydrate repo count before IPC/window tracking; cohort classification reads it synchronously.
   initCohortClassifier(store)
   initOnboardingCohortClassifier(store)

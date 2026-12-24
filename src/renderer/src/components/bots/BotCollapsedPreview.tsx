@@ -51,18 +51,24 @@ import {
 
 const EMPTY_WORKER_STATUSES: readonly WorktreeStatus[] = []
 
+const HOST_DOWN_MARKS = { offline: 'o', connecting: 'c', full: 'f' } as const
+
+function botHostDownOfMark(mark: string | undefined): BotHostDown {
+  return mark === 'o' ? 'offline' : mark === 'c' ? 'connecting' : mark === 'f' ? 'full' : null
+}
+
 export function useBotPreviewFacts(
   rows: { bot: Bot; home: FolderWorkspace }[],
   homeWorkersByHostIdentity: ReadonlyMap<string, BotHomeWorkersEntry>
 ) {
   // Per row: 'a' for a live, unpaused bot with Needs you items, 'p' for one whose paired server asks,
-  // 'o'/'c' for an offline/connecting host. Only 'a' marks the folded faces; the others rank the list.
+  // 'o'/'c'/'f' for an offline/connecting/full host. Only 'a' marks the folded faces; the others rank the list.
   const readHostMarks = (): string =>
     rows
       .map(({ bot }) => {
         const down = readBotHostDown(bot.hostId)
         if (down) {
-          return down === 'connecting' ? 'c' : 'o'
+          return HOST_DOWN_MARKS[down]
         }
         if (bot.paused || readBotHostState(bot.hostId) !== 'live') {
           return '-'
@@ -88,7 +94,7 @@ export function useBotPreviewFacts(
         })
         const attention = facts.attention || mark === 'a'
         // Agent Activity ranks what the row shows: a down host's cached marks rank as quiet.
-        const hostDown: BotHostDown = mark === 'o' ? 'offline' : mark === 'c' ? 'connecting' : null
+        const hostDown = botHostDownOfMark(mark)
         const sortSignal: BotPreviewSignal = hostDown
           ? null
           : mark === 'p'
@@ -101,7 +107,7 @@ export function useBotPreviewFacts(
 }
 
 type BotPreviewFact = ReturnType<typeof useBotPreviewFacts>[number]
-function botPreviewLabel(fact: BotPreviewFact, t: Translate): string {
+function botPreviewLabel(fact: BotPreviewFact, t: Translate, inSplit?: boolean): string {
   const status = fact.hostDown
     ? botHostDownText(t, fact.hostDown)
     : botPreviewSignal(fact) === 'attention'
@@ -114,7 +120,8 @@ function botPreviewLabel(fact: BotPreviewFact, t: Translate): string {
   return [
     fact.bot.name,
     status,
-    ...(fact.unread && !fact.hostDown ? [t('bots.chats.unread', 'Unread')] : [])
+    ...(fact.unread && !fact.hostDown ? [t('bots.chats.unread', 'Unread')] : []),
+    ...(inSplit ? [t('workspaceChatSplit.visibleLabel', 'Chat visible in split view')] : [])
   ].join(' · ')
 }
 
@@ -296,7 +303,6 @@ export function BotCollapsedPreview({
                 (pane) =>
                   pane.isActive && pane.worktreeId === workspaceId && pane.owner === fact.bot.hostId
               )
-              const name = botPreviewLabel(fact, t)
               const cardOpen = key === openCardKey && openMenuKey === null
               return (
                 <ContextMenu
@@ -322,11 +328,7 @@ export function BotCollapsedPreview({
                       <ContextMenuTrigger asChild>
                         <button
                           type="button"
-                          aria-label={
-                            inSplit
-                              ? `${name} · ${t('workspaceChatSplit.visibleLabel', 'Chat visible in split view')}`
-                              : name
-                          }
+                          aria-label={botPreviewLabel(fact, t, inSplit)}
                           aria-current={isCurrent || undefined}
                           className={botPreviewFaceClassName(fact, signal, isCurrent)}
                           style={{ left: botPreviewFaceStart(index) }}

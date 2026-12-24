@@ -97,6 +97,8 @@ export type RuntimeOrchestrationEnvelope = {
   executionHost?: `runtime:${string}`
   /** Nobody asked for it (a probe): the host relayed to neither wakes for it nor counts it as use. */
   idlePassive?: true
+  /** A person asked for it: the paired machine may reconnect its running host for it. */
+  personAsked?: true
 }
 
 /** Which runtime a request is meant for; a host that is not that runtime refuses it before any handler. */
