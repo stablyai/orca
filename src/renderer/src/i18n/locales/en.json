@@ -29683,8 +29683,6 @@
       "savedStateBlocked": "Orca can’t move some of its saved data yet, so it stays on this computer.",
       "sharedAutomationBlocked": "It shares an automation with another project, and Orca can’t move some of their saved data yet, so they stay on this computer.",
       "savedStateClash": "Its saved data clashes with another project in this move, so it stays on this computer.",
-      "outsideShareTabsMore": "It has open tabs in folders the WSL host can’t open ({{paths}} and {{more}} more). Close the terminals, files and browser tabs in those workspaces, then Check again. Chats can stay open.",
-      "outsideShareTabs": "It has open tabs in a folder the WSL host can’t open ({{paths}}). Close the terminals, files and browser tabs there, then Check again. Chats can stay open.",
       "outsideWorkspaceTabsMore": "It has open tabs in folders this distro can’t reach ({{paths}} and {{more}} more). Mount their drives in WSL, or close the terminals, files and browser tabs in those workspaces, then Check again. Chats can stay open.",
       "outsideWorkspaceTabs": "It has open tabs in a folder this distro can’t reach ({{paths}}). Mount its drive in WSL, or close the terminals, files and browser tabs there, then Check again. Chats can stay open."
     },

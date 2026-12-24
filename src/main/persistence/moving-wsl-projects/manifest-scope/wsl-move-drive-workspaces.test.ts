@@ -54,7 +54,9 @@ const HERE = 'app::C:\\trees\\App-wt'
 /** Added by hand with Git: tabs, but no saved details. */
 const BY_HAND = 'app::C:\\trees\\by-hand'
 const BY_HAND_ON_HOST = 'app::/mnt/c/trees/by-hand'
+/** Folders the host can't open, which Git no longer lists. */
 const ON_NAS = 'app::\\\\nas\\share\\wt'
+const ON_DEBIAN = 'app::\\\\wsl.localhost\\Debian\\home\\me\\wt'
 const GONE = 'app::C:\\trees\\gone'
 const ON_HOST = 'app::/mnt/c/trees/App-wt'
 
@@ -127,12 +129,20 @@ describe('a move of a project with a workspace on a Windows drive', () => {
       language: 'typescript',
       dirtyDraftContent: 'theirs'
     }
+    const unsavedAt = (worktreeId: string) => ({
+      ...windowsFile,
+      filePath: `${worktreeId.slice('app::'.length)}\\b.ts`,
+      worktreeId,
+      dirtyDraftContent: 'stays here'
+    })
     const session: WorkspaceSessionState = {
       ...getDefaultWorkspaceSession(),
       tabsByWorktree: {
         [HERE]: [terminal(HERE, 'kept')],
         [BY_HAND]: [terminal(BY_HAND, 'by-hand')],
         [GONE]: [terminal(GONE, 'stale')],
+        [ON_NAS]: [terminal(ON_NAS, 'nas')],
+        [ON_DEBIAN]: [terminal(ON_DEBIAN, 'debian')],
         [windowsId]: [terminal(windowsId, 'theirs')]
       },
       activeTabIdByWorktree: { [HERE]: 'kept' },
@@ -148,6 +158,8 @@ describe('a move of a project with a workspace on a Windows drive', () => {
           },
           { filePath: notes, relativePath: notes, worktreeId: HERE, language: 'plaintext' }
         ],
+        [ON_NAS]: [unsavedAt(ON_NAS)],
+        [ON_DEBIAN]: [unsavedAt(ON_DEBIAN)],
         [windowsId]: [windowsFile]
       },
       activeFileIdByWorktree: { [HERE]: file },
@@ -172,8 +184,7 @@ describe('a move of a project with a workspace on a Windows drive', () => {
       {},
       await read(
         session,
-        guest({ '/home/me/app': true, '/mnt/c/trees/App-wt': true, '/mnt/c/trees/by-hand': true }),
-        { savedWorktreeIds: () => [...Object.keys(session.tabsByWorktree), ON_NAS] }
+        guest({ '/home/me/app': true, '/mnt/c/trees/App-wt': true, '/mnt/c/trees/by-hand': true })
       )
     )
     if (planned.outcome !== 'ready') {
@@ -209,12 +220,12 @@ describe('a move of a project with a workspace on a Windows drive', () => {
     const host = getDefaultPersistedState('/tmp')
     applyPreparedOrcadMigrationDormantState(prepareOrcadMigrationDormantState(manifest, host), host)
     expect(host.worktreeMeta).toMatchObject({ [ON_HOST]: { displayName: 'My fix' } })
-    expect(host.worktreeMeta).not.toHaveProperty([ON_NAS])
     expect(host.workspaceSession).toMatchObject({
       tabsByWorktree: { [ON_HOST]: [{ id: 'kept', startupCwd: '/mnt/c/trees/App-wt' }] },
       activeTabIdByWorktree: { [ON_HOST]: 'kept' }
     })
-    // The folder nothing lists stays in this computer's copy.
+    expect(JSON.stringify(manifest)).not.toMatch(/nas|Debian|stays here/)
+    // The folders nothing lists stay in this computer's copy.
     expect(Object.keys(host.workspaceSession.tabsByWorktree)).toEqual([ON_HOST, BY_HAND_ON_HOST])
 
     journalWslMove({ userDataPath, plan, manifest, destinationName: 'Ubuntu' })
@@ -361,30 +372,18 @@ describe('readWslMoveDriveWorkspaces', () => {
     })
   })
 
-  it.each(['\\\\nas\\share\\wt', '\\\\wsl.localhost\\Debian\\home\\me\\wt'])(
-    'keeps a project here while %s has open tabs, without looking at it',
-    async (path) => {
-      const id = `app::${path}`
-      const look = vi.fn(async () => true)
-      const guestWorktrees = vi.fn(async () => null)
-      const ports = {
-        savedWorktreeIds: () => [id, HERE],
-        windowsFolderExists: look,
-        guestWorktrees
-      }
-      expect((await read(tabs(id), null, ports)).get('app')).toEqual({
-        refusal: { reason: 'outside-workspace-tabs', outsideWorkspaces: [path] }
-      })
-      expect([look, guestWorktrees].flatMap((port) => port.mock.calls)).toEqual([])
+  it.each([ON_NAS, ON_DEBIAN])('moves a project without looking at its open %s', async (id) => {
+    const look = vi.fn(async () => true)
+    const guestWorktrees = vi.fn(async () => null)
+    const planned = await read(tabs(id), null, { windowsFolderExists: look, guestWorktrees })
 
-      const closed = await read(tabs(HERE), guest({ '/mnt/c/trees/App-wt': true }), {
-        savedWorktreeIds: () => [id, HERE]
-      })
-      expect(closed.get('app')).toMatchObject({ unmovedPaths: [path] })
-      const settled = settledWslMoveDrivePaths(closed)
-      expect(hasUnsettledWslMoveDriveTabs(tabs(id), 'Ubuntu', [], ['app'], settled)).toBe(true)
-    }
-  )
+    expect(planned.get('app')).toMatchObject({ unmovedPaths: [id.slice('app::'.length)] })
+    expect([look, guestWorktrees].flatMap((port) => port.mock.calls)).toEqual([])
+    const settled = settledWslMoveDrivePaths(planned)
+    expect(hasUnsettledWslMoveDriveTabs(tabs(id), 'Ubuntu', [], ['app'], settled)).toBe(false)
+    // First opened after the plan, which left out no such path: the move starts over.
+    expect(hasUnsettledWslMoveDriveTabs(tabs(id), 'Ubuntu', [], ['app'])).toBe(true)
+  })
 
   it('reports tabs opened after the check in a folder it never settled', () => {
     const settled = new Map([['app', ['C:\\trees\\App-wt']]])

@@ -77,20 +77,6 @@ export function wslMoveScopeRefusalReason(
 function outsideWorkspaceTabsReason(workspaces: readonly string[], t: Translate): string {
   const paths = workspaces.slice(0, NAMED_WORKSPACES).join(', ')
   const more = workspaces.length - NAMED_WORKSPACES
-  // No drive in WSL reaches another share under the name these were saved with.
-  if (workspaces.some((path) => /^[\\/]{2}/.test(path))) {
-    return more > 0
-      ? t(
-          'wslMove.scopeRefused.outsideShareTabsMore',
-          'It has open tabs in folders the WSL host can’t open ({{paths}} and {{more}} more). Close the terminals, files and browser tabs in those workspaces, then Check again. Chats can stay open.',
-          { paths, more }
-        )
-      : t(
-          'wslMove.scopeRefused.outsideShareTabs',
-          'It has open tabs in a folder the WSL host can’t open ({{paths}}). Close the terminals, files and browser tabs there, then Check again. Chats can stay open.',
-          { paths }
-        )
-  }
   return more > 0
     ? t(
         'wslMove.scopeRefused.outsideWorkspaceTabsMore',

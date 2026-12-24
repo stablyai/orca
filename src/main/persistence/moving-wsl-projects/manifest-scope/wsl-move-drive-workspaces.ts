@@ -169,16 +169,12 @@ export async function readWslMoveDriveWorkspaces(
           return [repo.id, { driveFolders: [], unmovedPaths: here, settledPaths: here }] as const
         }
         const openPaths = new Set(open.get(repo.id))
-        // Never looked at: a read could start another distro, or hang on a share that is gone.
-        const openOnShare = onShare.filter((path) => openPaths.has(path))
-        if (openOnShare.length > 0) {
+        // Shares are never looked at: a read could start another distro, or hang on one that is gone.
+        if (onDrive.length === 0) {
           return [
             repo.id,
-            { refusal: { reason: 'outside-workspace-tabs', outsideWorkspaces: openOnShare } }
+            { driveFolders: [], unmovedPaths: onShare, settledPaths: onShare }
           ] as const
-        }
-        if (onDrive.length === 0) {
-          return [repo.id, { driveFolders: [], unmovedPaths: onShare, settledPaths: [] }] as const
         }
         const letters = [...new Set(onDrive.map((path) => path[0].toUpperCase()))].sort()
         const guest = await ports.guestWorktrees(distro, linuxPath, letters).catch(() => null)
@@ -211,7 +207,6 @@ async function settleDriveWorkspaces(
     mappedDrives: readonly WslMappedDrive[]
     paths: readonly string[]
     onDrive: readonly string[]
-    /** On another share, with nothing open. */
     onShare: readonly string[]
     openPaths: ReadonlySet<string>
     shownPath: (linuxPath: string) => string
@@ -233,7 +228,7 @@ async function settleDriveWorkspaces(
   const carried = new Map<string, string>()
   const unmoved = new Set(project.onShare)
   const unreachable: string[] = []
-  const settled = new Set(project.onDrive)
+  const settled = new Set([...project.onDrive, ...project.onShare])
   for (const path of project.onDrive) {
     const linux = toLinux(path)
     if (linux && reachable.has(linux)) {
