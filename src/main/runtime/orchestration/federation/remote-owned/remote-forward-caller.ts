@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import type { RpcContext } from '../../../rpc/core'
 import type { OrchestrationDb } from '../../db/orchestration-db'
@@ -59,39 +58,47 @@ export function holdsLocalMutationReceipt(
 }
 
 /**
- * Resolve the forwarded key for `orchestration.requestShow --on <server>`: callers with a session
- * or terminal env derive their exact namespace directly; a local shell caller that started
- * `worker-start --on <server> --from <handle>` outside that pane matches its recorded placement key
- * so `request-show` looks up the same key the start sent.
+ * The key a start went out under, for `request-show --on <server>`. A shell outside any terminal may
+ * have started it with `--from <handle>`, which the lookup does not carry, so its placement names the pane.
  */
 export function resolveRequestShowForwardKey(
   runtime: Pick<OrcaRuntimeService, 'getOrchestrationDb' | 'getTerminalPaneKey'>,
-  db: OrchestrationDb,
   ctx: Pick<RpcContext, 'orchestrationCaller' | 'orchestrationCompatibilityEvidence'>,
   environmentId: string,
-  requestId: string | undefined
+  requestId: string
 ): RemoteForwardKey {
-  const id = requestId ?? randomUUID()
-  const direct = remoteForwardKey(runtime, ctx, undefined, id)!
-  if (
-    ctx.orchestrationCaller?.orcaSessionId ||
-    ctx.orchestrationCompatibilityEvidence?.paneKey ||
-    ctx.orchestrationCompatibilityEvidence?.terminalHandle
-  ) {
-    return direct
+  const evidence = ctx.orchestrationCompatibilityEvidence
+  const identified =
+    ctx.orchestrationCaller?.orcaSessionId || evidence?.paneKey || evidence?.terminalHandle
+  return {
+    key:
+      (identified
+        ? undefined
+        : paneScopedPlacementKey(runtime.getOrchestrationDb(), environmentId, requestId)) ??
+      remoteForwardRequestId(remoteForwardCallerNamespace(runtime, ctx, undefined), requestId),
+    requestId
   }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SELECT returns the two non-null string columns from remote_placements.
-  const rows = db.db
+}
+
+function paneScopedPlacementKey(
+  db: OrchestrationDb,
+  environmentId: string,
+  requestId: string
+): string | undefined {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SELECT names exactly these two columns, and the filter drops null panes.
+  const placements = db.db
     .prepare(
       `SELECT request_key, creator_pane_key FROM remote_placements
-       WHERE environment_id = ? AND creator_pane_key IS NOT NULL`
+       WHERE environment_id = ? AND creator_pane_key IS NOT NULL ORDER BY rowid DESC`
     )
     .all(environmentId) as { request_key: string; creator_pane_key: string }[]
-  for (const row of rows) {
-    const candidate = remoteForwardRequestId(`pane:${row.creator_pane_key}`, id)
-    if (candidate === row.request_key) {
-      return { key: candidate, requestId: id }
+  const keyByPane = new Map<string, string>()
+  for (const { request_key, creator_pane_key: pane } of placements) {
+    const key = keyByPane.get(pane) ?? remoteForwardRequestId(`pane:${pane}`, requestId)
+    if (key === request_key) {
+      return key
     }
+    keyByPane.set(pane, key)
   }
-  return direct
+  return undefined
 }

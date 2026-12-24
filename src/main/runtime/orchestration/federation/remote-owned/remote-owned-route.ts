@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import type { RpcContext, RpcMethod, RpcRequest } from '../../../rpc/core'
 import {
@@ -230,7 +231,12 @@ async function routeServerCall(
     }
   }
   // The server keyed the request by this caller's scoped key, as the forward that sent it did.
-  const forward = resolveRequestShowForwardKey(runtime, db, ctx, server.environmentId, requestId)
+  const forward = resolveRequestShowForwardKey(
+    runtime,
+    ctx,
+    server.environmentId,
+    requestId ?? randomUUID()
+  )
   const answer = await runtime.callOrchestrationWorkerServer(
     server.environmentId,
     request.method,

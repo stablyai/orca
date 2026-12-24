@@ -18,8 +18,13 @@ export function orchestrationMutationRecoveryError(
   error: unknown,
   {
     unsent = false,
-    flags
-  }: { unsent?: boolean; flags?: ReadonlyMap<string, string | boolean> } = {}
+    flags,
+    method
+  }: {
+    unsent?: boolean
+    flags?: ReadonlyMap<string, string | boolean>
+    method?: string
+  } = {}
 ): unknown {
   if (!(error instanceof RuntimeClientError) || !isUnknownMutationOutcomeCode(error.code)) {
     return error
@@ -44,10 +49,10 @@ export function orchestrationMutationRecoveryError(
   const executable = originalCommand?.[0] ?? resolveOrchestrationCliExecutable()
   // A command forwarded to a paired server keeps its receipt there; else ask the Orca it chose.
   const receiptServer =
-    typeof data?.server === 'string' && data.server.length > 0
+    typeof data?.server === 'string'
       ? data.server
-      : !unsent
-        ? forwardedWorkerStartServer(originalCommand, flags)
+      : method === 'orchestration.workerStart' && !unsent
+        ? forwardedWorkerStartServer(flags)
         : undefined
   const target = recoveryTargetArgs(flags)
   const receiptTarget = receiptServer ? [...target, '--on', receiptServer] : target
