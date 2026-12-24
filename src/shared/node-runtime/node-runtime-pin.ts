@@ -1,4 +1,4 @@
-/** Pinned external Node runtime (docs/reference/node-runtime-design.html D1). Keep erasable TypeScript only:
+/** Pinned external Node runtime. Keep erasable TypeScript only:
  * Node build scripts import via type stripping, which rejects enums/namespaces/parameter properties. */
 
 export const SERVER_TARGETS = [
