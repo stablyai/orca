@@ -12,6 +12,8 @@ const VIBE_UPDATE_HEADING_RE = /new\s*vibe\s*release/g
 const VIBE_UPDATE_NOW_RE = /update\s*now/
 // Why the key row: a reply quoting the menu's wording must not read as the menu.
 const VIBE_UPDATE_KEY_ROW_RE = /\u2190\u2192\s*navigate/
+// Why the composer (`>` under its rule): every first main frame paints it, only once the menu is answered.
+const VIBE_COMPOSER_RE = /\u2500\s*>/
 // Claude 2.1.316 menus shown before its first prompt; mid-session pickers share the key row, not these headings.
 const CLAUDE_STARTUP_MENU_HEADING_RE =
   /new\s*mcp\s*servers?\s*found|detected\s*a\s*custom\s*api\s*key|running\s*in\s*bypass\s*permissions\s*mode|allow\s*external\s*claude\.md\s*file\s*imports/g
@@ -25,6 +27,11 @@ function lastMatchIndex(text: string, row: RegExp): number {
     index = match.index
   }
   return index
+}
+
+function sliceFromMatch(text: string, row: RegExp): string {
+  const index = text.search(row)
+  return index === -1 ? '' : text.slice(index)
 }
 
 // Use the last match because answered dialogs persist in text; include pre-0.157 Press enter wording.
@@ -58,9 +65,9 @@ export function findStartupDialogBlockedSignals(
   // Vibe's ratatui diff skips blank cells, so tail text loses spaces; VIBE_ENABLE_UPDATE_CHECKS cannot skip this menu.
   const vibeUpdateIndex = lastMatchIndex(normalized, VIBE_UPDATE_HEADING_RE)
   if (vibeUpdateIndex !== -1) {
-    const vibeMenu = normalized.slice(vibeUpdateIndex)
-    const updateNowIndex = vibeMenu.search(VIBE_UPDATE_NOW_RE)
-    if (updateNowIndex !== -1 && VIBE_UPDATE_KEY_ROW_RE.test(vibeMenu.slice(updateNowIndex))) {
+    const options = sliceFromMatch(normalized.slice(vibeUpdateIndex), VIBE_UPDATE_NOW_RE)
+    const fromKeyRow = sliceFromMatch(options, VIBE_UPDATE_KEY_ROW_RE)
+    if (fromKeyRow !== '' && !VIBE_COMPOSER_RE.test(fromKeyRow)) {
       candidates.push({ reason: 'agent-update-prompt', index: vibeUpdateIndex })
     }
   }

@@ -22,24 +22,41 @@ const VIBE_UPDATE_MENU_40_COLUMNS = [
   'Nmw='
 ].join('')
 
+const VIBE_UPDATE_MENU = Buffer.from(VIBE_UPDATE_MENU_40_COLUMNS, 'base64').toString('utf8')
+
+// A resumed Vibe mid-turn in a narrow pane: no banner, and an empty `ctx` gauge.
+const VIBE_MID_TURN_SCREEN = [
+  '\x1b[2J\x1b[?1049l\x1b[?1049h\x1b[2J',
+  '\x1b[35;2H\u2847\x1b[35;4HGenerating\u2026\x1b[35;16H(12s\x1b[35;21HEsc/Ctrl+C\x1b[35;32Hto\x1b[35;35Hinter',
+  `\x1b[37;1H${'\u2500'.repeat(24)}\x1b[37;26Haccept\x1b[37;33Hedits\x1b[37;39H\u2500`,
+  `\x1b[38;1H>\x1b[39;1H${'\u2500'.repeat(40)}`,
+  '\x1b[40;1H~/repo\x1b[40;36Hctx'
+].join('')
+
+function detectAfterOutput(...chunks: string[]) {
+  let lines: Parameters<typeof appendNormalizedToTailBuffer>[0] = EMPTY_TAIL_LINE_RING
+  let partialLine = ''
+  for (const chunk of chunks) {
+    const { text, hasVerticalControl } = normalizeTerminalChunk(chunk)
+    const tail = appendNormalizedToTailBuffer(lines, partialLine, text, null, hasVerticalControl)
+    lines = tail.lines
+    partialLine = tail.partialLine
+  }
+  return detectTerminalWaitBlockedReason(
+    readTerminalWaitText({ tailBuffer: lines, tailPartialLine: partialLine, tailPreview: null })
+  )
+}
+
 describe('detectTerminalWaitBlockedReason', () => {
   it('reports the Vibe update menu from the tail Orca builds out of its raw bytes', () => {
-    const normalized = normalizeTerminalChunk(
-      Buffer.from(VIBE_UPDATE_MENU_40_COLUMNS, 'base64').toString('utf8')
+    expect(detectAfterOutput(VIBE_UPDATE_MENU)).toBe('agent-update-prompt')
+  })
+
+  it('drops an answered Vibe update menu once the main screen paints, until a new menu opens', () => {
+    expect(detectAfterOutput(VIBE_UPDATE_MENU, VIBE_MID_TURN_SCREEN)).toBeNull()
+    expect(detectAfterOutput(VIBE_UPDATE_MENU, VIBE_MID_TURN_SCREEN, VIBE_UPDATE_MENU)).toBe(
+      'agent-update-prompt'
     )
-    const tail = appendNormalizedToTailBuffer(
-      EMPTY_TAIL_LINE_RING,
-      '',
-      normalized.text,
-      null,
-      normalized.hasVerticalControl
-    )
-    const text = readTerminalWaitText({
-      tailBuffer: tail.lines,
-      tailPartialLine: tail.partialLine,
-      tailPreview: null
-    })
-    expect(detectTerminalWaitBlockedReason(text)).toBe('agent-update-prompt')
   })
 
   it('does not take a reply quoting the Vibe update menu for the menu', () => {
