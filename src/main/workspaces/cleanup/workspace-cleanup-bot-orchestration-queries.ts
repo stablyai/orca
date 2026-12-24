@@ -5,7 +5,12 @@ import {
 } from '../../../shared/agent-session/identity/orca-session-address'
 import type { OrchestrationDbConnection } from '../../runtime/orchestration/db/orchestration-db'
 import type { WorkerDispatchState } from '../../runtime/orchestration/db/orchestration-records'
-import { WORKER_DISPATCH_WORKTREE_EXPR } from '../../runtime/orchestration/db/worker-dispatch/worker-created-worktrees'
+import {
+  WORKER_DISPATCH_WORKTREE_EXPR,
+  WORKER_TERMINAL_HOLD_COLUMNS_SQL,
+  type WorkerTerminalHoldRow
+} from '../../runtime/orchestration/db/worker-dispatch/worker-created-worktrees'
+import { findUnheldExternalWorkerTerminalIds } from '../../runtime/orchestration/db/worker-dispatch/external-worker-terminal-holds'
 
 export type LocalDispatchRow = {
   dispatch_id: string
@@ -27,16 +32,6 @@ export type RemoteAttachmentRow = {
   terminal_handle: string | null
 }
 
-export type TerminalResourceRow = {
-  origin_dispatch_id: string
-  owner_dispatch_id: string
-  prior_owner_dispatch_ids: string
-  created_at: string
-  host_scope: string | null
-  worktree_id: string | null
-  release_state: string
-}
-
 export type DispatchMetaRow = {
   id: string
   run_id: string
@@ -54,13 +49,14 @@ export type DispatchMetaRow = {
 export type BotOrchestrationRawRows = {
   localDispatches: LocalDispatchRow[]
   remoteAttachments: RemoteAttachmentRow[]
-  worktreeTerminals: TerminalResourceRow[]
-  dispatchTerminals: TerminalResourceRow[]
+  worktreeTerminals: WorkerTerminalHoldRow[]
+  dispatchTerminals: WorkerTerminalHoldRow[]
   dispatchMetaById: Map<string, DispatchMetaRow>
   dispatchIdsByWorktree: Map<string, Set<string>>
   pendingQuestionDispatches: Set<string>
   unreadReportDispatches: Set<string>
   unreadReportHandles: Set<string>
+  unheldExternalTerminalIds: Set<string>
 }
 
 const UNREAD_REPORT_TYPES_SQL = `('worker_done', 'escalation', 'merge_ready', 'handoff', 'decision_gate', 'question')`
@@ -95,13 +91,12 @@ export function queryBotOrchestrationRows(
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: query selects these exact columns.
   const worktreeTerminals = db.db
     .prepare(
-      `SELECT t.origin_dispatch_id, t.owner_dispatch_id, t.prior_owner_dispatch_ids,
-              t.created_at, t.host_scope, t.worktree_id, t.release_state
+      `SELECT ${WORKER_TERMINAL_HOLD_COLUMNS_SQL}
          FROM json_each(?) AS target
          CROSS JOIN worker_terminal_resources AS t
            ON t.worktree_id = target.value`
     )
-    .all(worktreeJson) as TerminalResourceRow[]
+    .all(worktreeJson) as WorkerTerminalHoldRow[]
 
   if (
     localDispatches.length === 0 &&
@@ -136,24 +131,22 @@ export function queryBotOrchestrationRows(
   }
 
   const dispatchJson = JSON.stringify([...allDispatchIds])
-  let dispatchTerminals: TerminalResourceRow[] = []
+  let dispatchTerminals: WorkerTerminalHoldRow[] = []
   if (allDispatchIds.size > 0) {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: query selects these exact columns.
     dispatchTerminals = db.db
       .prepare(
-        `SELECT t.origin_dispatch_id, t.owner_dispatch_id, t.prior_owner_dispatch_ids,
-                t.created_at, t.host_scope, t.worktree_id, t.release_state
+        `SELECT ${WORKER_TERMINAL_HOLD_COLUMNS_SQL}
            FROM json_each(?) AS target
            CROSS JOIN worker_terminal_resources AS t
              ON t.owner_dispatch_id = target.value
          UNION
-         SELECT t.origin_dispatch_id, t.owner_dispatch_id, t.prior_owner_dispatch_ids,
-                t.created_at, t.host_scope, t.worktree_id, t.release_state
+         SELECT ${WORKER_TERMINAL_HOLD_COLUMNS_SQL}
            FROM json_each(?) AS target
            CROSS JOIN worker_terminal_resources AS t
              ON t.origin_dispatch_id = target.value`
       )
-      .all(dispatchJson, dispatchJson) as TerminalResourceRow[]
+      .all(dispatchJson, dispatchJson) as WorkerTerminalHoldRow[]
   }
 
   const dispatchMetaById = new Map<string, DispatchMetaRow>()
@@ -241,6 +234,11 @@ export function queryBotOrchestrationRows(
     }
   }
 
+  const unheldExternalTerminalIds = findUnheldExternalWorkerTerminalIds(db, [
+    ...worktreeTerminals,
+    ...dispatchTerminals
+  ])
+
   return {
     localDispatches,
     remoteAttachments,
@@ -250,7 +248,8 @@ export function queryBotOrchestrationRows(
     dispatchIdsByWorktree,
     pendingQuestionDispatches,
     unreadReportDispatches,
-    unreadReportHandles
+    unreadReportHandles,
+    unheldExternalTerminalIds
   }
 }
 

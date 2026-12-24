@@ -1,9 +1,6 @@
+import { usageLimitAsleep } from '../../../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-disposition'
 import { structuredAgentSessionSendBlock } from '../../../../native-chat/agent-session-wire/operations/structured-agent-session-send-preparation'
-import {
-  canResumeEvictedIdleChat,
-  restoredMailNeedsRunningAgent,
-  wakeStructuredMailQueue
-} from './restored-mail-admission'
+import { mailStartBlock, wakeStructuredMailQueue } from './restored-mail-admission'
 import type {
   ChatMailAdmitFacts,
   UsageLimitContinueOff
@@ -107,9 +104,9 @@ async function readFailedTurnHold(
     if (!cut) {
       return {}
     }
-    const state = host.usageLimitContinue.readState(sessionId, cut)
-    if (!state) {
-      return { usageLimit: { state: 'none' } }
+    const state = host.usageLimitContinue.readState(sessionId, cut) ?? { state: 'none' as const }
+    if (state.state === 'failed' && host.deps.usageLimitAutoContinue?.isEnabled() === false) {
+      return { usageLimit: { ...state, state: 'off', off: 'setting' } }
     }
     return state.state === 'off'
       ? { usageLimit: { ...state, off: usageLimitContinueOff(host, sessionId) } }
@@ -129,8 +126,7 @@ function usageLimitContinueOff(
   if (continues?.isEnabled() !== true) {
     return 'setting'
   }
-  const workspaceId = host.deps.store.getRecord(sessionId)?.location.workspaceId
-  return workspaceId !== undefined && continues.isWorkspaceAsleep(workspaceId) ? 'asleep' : 'other'
+  return usageLimitAsleep(continues, host.deps.store.getRecord(sessionId)) ? 'asleep' : 'other'
 }
 
 export function createStructuredMailboxPointerHost(
@@ -142,6 +138,14 @@ export function createStructuredMailboxPointerHost(
     agentReady(sessionId) {
       const host = getStructuredAgentSessionHost()
       return !!host && host.agentRunning(sessionId) && !host.reads.agentStarting(sessionId)
+    },
+    chatGone(sessionId) {
+      const host = getStructuredAgentSessionHost()
+      return (
+        !!host &&
+        !host.agentRunning(sessionId) &&
+        mailStartBlock(host, sessionId) === 'launchFolderMissing'
+      )
     },
     async observeMail(attempt) {
       const host = getStructuredAgentSessionHost()
@@ -283,13 +287,11 @@ export function createStructuredMailboxPointerHost(
             beforeRun: () => {
               const running =
                 host.agentRunning(input.sessionId) && !host.reads.agentStarting(input.sessionId)
-              if (
-                input.mailboxHandle &&
-                restoredMailNeedsRunningAgent(input.mailboxHandle) &&
-                !running &&
-                !canResumeEvictedIdleChat(host, input.sessionId, input.mailboxHandle)
-              ) {
-                throw new StructuredMailNoRunningAgentError()
+              const block = running
+                ? null
+                : mailStartBlock(host, input.sessionId, input.mailboxHandle)
+              if (block) {
+                throw new StructuredMailNoRunningAgentError(block === 'launchFolderMissing')
               }
               if (!input.stillOwed()) {
                 throw new StructuredMailObsoleteError()
@@ -304,7 +306,7 @@ export function createStructuredMailboxPointerHost(
           return { kind: 'obsolete' }
         }
         if (error instanceof StructuredMailNoRunningAgentError) {
-          return { kind: 'refused' }
+          return error.final ? { kind: 'refused', final: true } : { kind: 'refused' }
         }
         throw error
       }
@@ -325,4 +327,8 @@ export function createStructuredMailboxPointerHost(
 }
 
 class StructuredMailObsoleteError extends Error {}
-class StructuredMailNoRunningAgentError extends Error {}
+class StructuredMailNoRunningAgentError extends Error {
+  constructor(readonly final: boolean) {
+    super()
+  }
+}

@@ -3,7 +3,7 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { UsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
-import { formatPrepaidBalanceSummary } from '../../../../../shared/agent-usage/display/prepaid-balance-format'
+import { formatBalanceOnlyLabel } from './format-compact-extra-usage'
 import {
   shortUsageLabel,
   getTopScopedSection,
@@ -16,6 +16,7 @@ import {
   formatResetsInCaption,
   validResetAt
 } from './usage-reset-caption'
+import { isSpendWithoutLimit } from '../../../../../shared/agent-usage/display/usage-provider-windows'
 import { getBlockedUsageWindows } from '../../../../../shared/agent-usage/rate-limits/rate-limit-spent-windows'
 import { formatBlockedUsageReason } from './usage-blocked-reason'
 import { formatBareUsagePercentage, formatScopedUsageTitle } from './usage-percentage-label'
@@ -64,13 +65,18 @@ export function UsageRosterRowSummary({
   const intlLocale = useIntlLocale()
   const quota = useAppStoreKey('usageQuotaWindow')
   const headline = getUsageHeadlineSection(p, t, 'primary', quota)
-  if (!headline && p.prepaidBalance) {
+  const showSpend = isSpendWithoutLimit(p.extraUsage)
+  if (!headline && (p.prepaidBalance || showSpend)) {
+    const scoped = showSpend ? getTopScopedSection(p, t) : null
     return (
-      <span
-        data-usage-balance
-        className="ml-auto shrink-0 text-right text-[12px] font-medium tabular-nums text-foreground"
-      >
-        {formatPrepaidBalanceSummary(p.prepaidBalance)}
+      <span className="ml-auto flex shrink-0 items-center gap-2">
+        {scoped ? <ScopedUsageFlag p={p} section={scoped} display={display} /> : null}
+        <span
+          data-usage-balance
+          className="text-right text-[12px] font-medium tabular-nums text-foreground"
+        >
+          {formatBalanceOnlyLabel(p, t)}
+        </span>
       </span>
     )
   }
@@ -90,18 +96,18 @@ export function UsageRosterRowSummary({
           </span>
         ) : (
           <span data-usage-not-checked className="text-[11px] text-muted-foreground">
-            {t('auto.components.status.bar.UsageRosterPanel.notChecked', 'Not checked')}
+            {t('auto.components.status.bar.UsageRosterPanel.notChecked', 'No reading yet')}
           </span>
         )}
       </span>
     )
   }
-  const poolLabel =
-    quota !== 'auto' &&
+  const poolGroupLabel = formatSummaryPoolGroupLabel(p, headline.window)
+  const windowLabel =
     headline.window.windowMinutes > 0 &&
     !p.buckets?.some((bucket) => bucket === headline.window && !bucket.group)
       ? shortUsageLabel(p, headline, false, t)
-      : formatSummaryPoolGroupLabel(p, headline.window)
+      : poolGroupLabel
   const headlineUrgent = getUsageHealthTone(headline.window.usedPercent) === 'urgent'
   // Show Antigravity's secondary pool whenever either pool is urgent; other providers keep reset when primary is urgent.
   const scoped = headlineUrgent
@@ -126,9 +132,9 @@ export function UsageRosterRowSummary({
             p={p}
             section={scoped}
             display={display}
-            className={poolLabel ? '@max-[380px]:hidden' : undefined}
+            className={poolGroupLabel ? '@max-[380px]:hidden' : undefined}
           />
-          {poolLabel ? (
+          {windowLabel ? (
             <span
               aria-hidden="true"
               className="text-2xs text-muted-foreground/50 @max-[380px]:hidden"
@@ -146,9 +152,9 @@ export function UsageRosterRowSummary({
           {resetLabel}
         </span>
       ) : null}
-      {poolLabel ? (
-        <span className="max-w-24 truncate text-2xs text-muted-foreground" title={poolLabel}>
-          {poolLabel}
+      {windowLabel ? (
+        <span className="max-w-24 truncate text-2xs text-muted-foreground" title={windowLabel}>
+          {windowLabel}
         </span>
       ) : null}
       <UsageBar

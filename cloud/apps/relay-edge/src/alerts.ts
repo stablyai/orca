@@ -8,10 +8,12 @@
 // below that volume), the reconnect surge floor and the synthetic probes (EDGE_PROBE_URL,
 // alerts-probe.ts: the router's 401 and a canary object's storage read) also cover a quiet edge.
 // Optional: Worker/Durable Object errors from Cloudflare's GraphQL API (alerts-cloudflare.ts).
+// The edge director's counts are a query of their own (DIRECTOR_SQL): when it fails, the other
+// rules still run and the failure is posted hourly.
 // Rules, thresholds and their env vars: alerts-rules.ts.
 import { probeEdge, probeObject } from './alerts-probe'
 import { cloudflareErrors } from './alerts-cloudflare'
-import { DB_P95_SQL, RULES, SQL, WINDOW_MIN, thresholds, type AlertsEnv, type Counts } from './alerts-rules'
+import { DB_P95_SQL, DIRECTOR_SQL, RULES, SQL, WINDOW_MIN, thresholds, type AlertsEnv, type Counts } from './alerts-rules'
 
 export { ADMIN_SUCCESS_LABELS, RULES, type AlertsEnv } from './alerts-rules'
 
@@ -65,6 +67,22 @@ async function withCloudflare(env: AlertsEnv, now: Counts, before: Counts, hourl
   }
 }
 
+// The director's counts merged into each window; an unreadable query leaves its rules without
+// counts (none breaches) and says so hourly.
+async function withDirector(env: AlertsEnv, now: Counts, before: Counts, hourly: boolean): Promise<string | null> {
+  try {
+    const [current, previous] = await Promise.all([
+      query(env, DIRECTOR_SQL(env.DATASET, WINDOW_MIN + LAG_MIN, LAG_MIN)),
+      query(env, DIRECTOR_SQL(env.DATASET, 2 * WINDOW_MIN + LAG_MIN, WINDOW_MIN + LAG_MIN))
+    ])
+    Object.assign(now, current)
+    Object.assign(before, previous)
+    return null
+  } catch (error) {
+    return hourly ? `alerts cannot read director metrics: ${(error as Error).message}` : null
+  }
+}
+
 export async function evaluate(env: AlertsEnv, scheduledTime: number): Promise<string[]> {
   if (!env.AE_READ_TOKEN || !env.ALERT_WEBHOOK_URL) {
     console.warn('relay-edge alerts: secrets not set; skipping')
@@ -83,8 +101,8 @@ export async function evaluate(env: AlertsEnv, scheduledTime: number): Promise<s
     return [...probeAlerts, text]
   }
   const hourly = new Date(scheduledTime).getUTCMinutes() < 5
-  const unreadable = await withCloudflare(env, now, before, hourly)
-  const fired: string[] = unreadable ? [unreadable] : []
+  const unreadable = (await Promise.all([withCloudflare(env, now, before, hourly), withDirector(env, now, before, hourly)])).filter((text) => text !== null)
+  const fired: string[] = [...unreadable]
   for (const rule of RULES) {
     if (!rule.breach(now, limits, before)) { continue }
     const started = !rule.breach(before, limits)

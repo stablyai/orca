@@ -66,17 +66,20 @@ export type StructuredMailboxPointerHost = {
   mailHeld?: StructuredMailOwner['mailHeld']
   /** The chat's agent is running, not still starting. */
   agentReady?: (sessionId: string) => boolean
+  /** No agent runs in this chat and Orca removed its workspace: mail can never start it. */
+  chatGone?: (sessionId: string) => boolean
 }
 
 /** A session owner's rules for the mail it receives: what one turn carries, and admitting it. */
 export type StructuredMailOwner = {
   narrowBatch: (
     sessionId: string,
-    messages: MessageRow[]
-  ) => { messages: MessageRow[]; ended: string[] }
+    messages: MessageRow[],
+    mailboxHandle?: string
+  ) => { messages: MessageRow[]; ended: string[]; held?: true }
   beforeSend: (input: Parameters<StructuredMailboxPointerHost['send']>[0]) => void
   /** The session takes no mail now (a paused bot's chat): it stays unread, and waiting cards stay queued. */
-  mailHeld: (sessionId: string) => boolean
+  mailHeld: (sessionId: string, mailboxHandle?: string) => boolean
 }
 
 export type StructuredMailFollowUp = (
