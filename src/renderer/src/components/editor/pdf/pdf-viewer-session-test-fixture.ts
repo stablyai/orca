@@ -137,7 +137,10 @@ export async function setup(numPages = 20, seedPosition = true, onUserNavigation
       })
   )
   const container = document.createElement('div')
-  Object.defineProperties(container, { clientHeight: { value: 600 }, clientWidth: { value: 800 } })
+  Object.defineProperties(container, {
+    clientHeight: { value: 600, configurable: true },
+    clientWidth: { value: 800 }
+  })
   if (seedPosition) {
     pdfViewPositionCache.set('synthetic-pdf', { pageNumber: 3, top: 40, left: 0 })
   }

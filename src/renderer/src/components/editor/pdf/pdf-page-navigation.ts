@@ -16,6 +16,7 @@ export function createPdfPageNavigation(
   let observer: ResizeObserver | null = null
   const unsubscribe = subscribeLinkOpenRequests(() => {
     const hadRequest = pending !== null
+    pending?.request.releaseClaim?.()
     pending = null
     observer?.disconnect()
     observer = null
@@ -43,15 +44,34 @@ export function createPdfPageNavigation(
     current.loading = true
     void doc
       .getPage(pageNumber)
-      .then((page) => {
+      .then(async (page) => {
         if (disposed || pending !== current || !current.request.canApply()) {
           return
+        }
+        if (!container.clientHeight) {
+          current.request.releaseClaim?.()
+          current.loading = false
+          apply()
+          return
+        }
+        if (current.request.claim) {
+          const allowed = await current.request.claim()
+          if (disposed || pending !== current || !current.request.canApply()) {
+            return
+          }
+          if (!allowed) {
+            pending = null
+            current.complete()
+            onAbandoned()
+            return
+          }
         }
         const pageView = viewer.getPageView(pageNumber - 1)
         if (pageView && !pageView.pdfPage) {
           pageView.setPdfPage(page)
         }
         if (!container.clientHeight) {
+          current.request.releaseClaim?.()
           current.loading = false
           apply()
           return
@@ -59,11 +79,13 @@ export function createPdfPageNavigation(
         onApplied()
         viewer.scrollPageIntoView({ pageNumber })
         viewer.update()
+        current.request.finishClaim?.()
         pending = null
         current.complete()
       })
       .catch(() => {
         if (pending === current) {
+          current.request.releaseClaim?.()
           pending = null
           current.complete()
           if (!disposed) {
@@ -79,11 +101,13 @@ export function createPdfPageNavigation(
     },
     hasRequest: () => Boolean(pending?.request.canApply()),
     request: (request: PdfPageRequest, complete: () => void) => {
+      pending?.request.releaseClaim?.()
       pending = { request, complete, loading: false }
       apply()
     },
     cancel: () => {
       const current = pending
+      current?.request.releaseClaim?.()
       pending = null
       observer?.disconnect()
       observer = null
@@ -91,6 +115,7 @@ export function createPdfPageNavigation(
     },
     dispose: () => {
       disposed = true
+      pending?.request.releaseClaim?.()
       pending = null
       observer?.disconnect()
       unsubscribe()

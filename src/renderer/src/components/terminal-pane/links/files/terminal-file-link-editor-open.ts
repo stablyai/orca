@@ -13,6 +13,7 @@ import type {
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { requestPdfPage } from '@/components/editor/pdf/pdf-page-request'
 import type { PdfReaderIntent } from '@/components/editor/pdf/pdf-reader-intent'
+import type { createOwnedPdfPageClaim } from '@/components/editor/pdf/pdf-owner-page-claim'
 
 /** An explicit group request may only end in an editor in the scope it was captured from. */
 export function isExplicitEditorScopeKept(
@@ -44,7 +45,12 @@ function isOpenedEditorViewCurrent(worktreeId: string, opened: EditorOpenResult)
 export function openLinkedFileInEditor(
   file: Omit<OpenFile, 'id' | 'isDirty' | 'language' | 'mode'>,
   intent: EditorOpenLinkIntent | null,
-  position: { line: number | null; column: number | null; pdfPage?: number },
+  position: {
+    line: number | null
+    column: number | null
+    pdfPage?: number
+    pdfPageClaim?: ReturnType<typeof createOwnedPdfPageClaim>
+  },
   isCurrentRequest: () => boolean,
   pdfReaderIntent?: PdfReaderIntent
 ) {
@@ -71,6 +77,7 @@ export function openLinkedFileInEditor(
         fileId: shown.fileId,
         viewStateId: shown.viewStateId,
         page: position.pdfPage,
+        ...position.pdfPageClaim,
         reloadNonce: openedFile?.isDirty ? undefined : openedFile?.fileContentReloadNonce,
         canApply: () => isCurrentRequest() && isOpenedEditorViewCurrent(file.worktreeId, shown)
       })

@@ -3,6 +3,10 @@ import { cancelPendingEditorLineRevealFrames } from '@/store/slices/editor/focus
 let latestRequestId = 0
 const listeners = new Set<() => void>()
 
+export function currentLinkOpenTurn(): number {
+  return latestRequestId || ++latestRequestId
+}
+
 export function subscribeLinkOpenRequests(listener: () => void): () => void {
   listeners.add(listener)
   return () => {

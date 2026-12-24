@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { registerAppWindow } from '../app-window-registry'
 import {
   consumePendingBotOpen,
+  registerBotOpenRoutingIpc,
   resetBotOpenRoutingState,
   routeBotOpenInMain
 } from './bot-open-routing'
@@ -11,7 +12,7 @@ import {
 vi.mock('electron', () => ({ app: {} }))
 vi.mock('../app-window-routing', () => ({ ownerOf: () => 'main' }))
 vi.mock('./workspace-selection', () => ({}))
-vi.mock('../activation/focus-existing-window', () => ({}))
+vi.mock('../activation/focus-existing-window', () => ({ safelyRevealWindow: () => {} }))
 const request = {
   hostId: 'local',
   homeWorkspaceKey: 'folder:home',
@@ -20,17 +21,82 @@ const request = {
 } as const
 
 let owner: BrowserWindow
+let delivered: unknown[]
 
 beforeEach(() => {
+  delivered = []
   const webContents = Object.assign(new EventEmitter(), {
     id: 1,
     isDestroyed: () => false,
-    isLoadingMainFrame: () => false
+    isLoadingMainFrame: () => false,
+    getURL: () => 'app://synthetic',
+    send: (_channel: string, value: unknown) => delivered.push(value)
   })
   const window = Object.assign(new EventEmitter(), { isDestroyed: () => false, webContents })
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only registry events and window liveness are needed for background routing.
   owner = window as unknown as BrowserWindow
   registerAppWindow(owner, { kind: 'main', restore: 'none' })
+})
+
+it('revokes buffered and delivered PDF turns without affecting a later turn', async () => {
+  const handlers = new Map<
+    string,
+    (event: Electron.IpcMainInvokeEvent, ...args: unknown[]) => unknown
+  >()
+  registerBotOpenRoutingIpc(
+    (channel, handler) => {
+      handlers.set(channel, handler)
+    },
+    () => {}
+  )
+  const sender = Object.assign(new EventEmitter(), { id: 42 })
+  const call = (channel: string, source: object, ...args: unknown[]): unknown => {
+    const handler = handlers.get(channel)
+    if (!handler) {
+      throw new Error('Missing handler')
+    }
+    return Reflect.apply(handler, undefined, [{ sender: source }, ...args])
+  }
+  const file = {
+    ...request,
+    target: { kind: 'file', path: '/synthetic/report.pdf', pdfPage: 14, confined: true }
+  }
+  call('ownership:cancelPdfPageOpen', sender, 1)
+  expect(await call('ownership:botOpen', sender, file, 1)).toEqual({ ok: false })
+  expect(await call('ownership:botOpen', sender, file, 2)).toEqual({ ok: true })
+  call('ownership:cancelPdfPageOpen', sender, 2)
+  expect(consumePendingBotOpen(owner.webContents)).toBeNull()
+  expect(await call('ownership:botOpen', sender, file, 3)).toEqual({ ok: true })
+  const live = delivered.at(-1)
+  expect(live).toMatchObject({ target: { pdfPage: 14 } })
+  if (
+    !live ||
+    typeof live !== 'object' ||
+    !('pdfPageHandle' in live) ||
+    typeof live.pdfPageHandle !== 'string'
+  ) {
+    throw new Error('Expected main-issued handle')
+  }
+  call('ownership:cancelPdfPageOpen', sender, 2)
+  expect(call('ownership:claimPdfPageOpen', owner.webContents, live.pdfPageHandle)).toBe(true)
+  expect(call('ownership:claimPdfPageOpen', owner.webContents, live.pdfPageHandle)).toBe(false)
+  expect(await call('ownership:botOpen', sender, file, 4)).toEqual({ ok: true })
+  const revoked = delivered.at(-1)
+  if (
+    !revoked ||
+    typeof revoked !== 'object' ||
+    !('pdfPageHandle' in revoked) ||
+    typeof revoked.pdfPageHandle !== 'string'
+  ) {
+    throw new Error('Expected main-issued handle')
+  }
+  call('ownership:cancelPdfPageOpen', sender, 4)
+  expect(call('ownership:claimPdfPageOpen', owner.webContents, revoked.pdfPageHandle)).toBe(false)
+  owner.webContents.isLoadingMainFrame = () => true
+  expect(await call('ownership:botOpen', sender, file, 5)).toEqual({ ok: true })
+  owner.webContents.emit('did-start-navigation', {}, 'app://synthetic', false, true)
+  owner.webContents.isLoadingMainFrame = () => false
+  expect(consumePendingBotOpen(owner.webContents)).toBeNull()
 })
 
 afterEach(() => {

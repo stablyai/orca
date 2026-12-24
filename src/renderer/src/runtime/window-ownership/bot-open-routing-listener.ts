@@ -190,7 +190,9 @@ export async function applyBotOpenRequest(request: BotOpenRequest): Promise<void
       }
       return
     }
-    runFromOwnerRouting(() => openRoutedBotItemFile(bot, target, home.folderPath, pdfReaderIntent))
+    runFromOwnerRouting(() =>
+      openRoutedBotItemFile(bot, target, home.folderPath, pdfReaderIntent, request.pdfPageHandle)
+    )
     return
   }
   if (target.kind === 'home' || target.kind === 'item') {

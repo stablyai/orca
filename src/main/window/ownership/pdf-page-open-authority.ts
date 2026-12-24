@@ -1,13 +1,41 @@
 import { randomUUID } from 'node:crypto'
 import { abortWhenRendererGone } from '../../ipc/renderer-requests/renderer-lifetime-abort'
-import type { FanoutEventSource } from '../../runtime/events/event-listener-fanout'
+import {
+  addFanoutListener,
+  addFanoutListeners,
+  type FanoutEventSource
+} from '../../runtime/events/event-listener-fanout'
 
 type Renderer = FanoutEventSource & { id: number }
+
+function ownerLifetime(owner: Renderer) {
+  const controller = new AbortController()
+  const stop = addFanoutListeners(owner, ['destroyed', 'render-process-gone'], () =>
+    controller.abort()
+  )
+  const stopNavigation = addFanoutListener(
+    owner,
+    'did-start-navigation',
+    (_event, _url, inPlace, mainFrame) => {
+      if (!inPlace && mainFrame) {
+        controller.abort()
+      }
+    }
+  )
+  return {
+    signal: controller.signal,
+    dispose: () => {
+      stop()
+      stopNavigation()
+    }
+  }
+}
 type Slot = {
   senderId: number
   turn: number
   handle: string | null
   ownerId: number | null
+  claimed: boolean
   expires: number
   senderLifetime: ReturnType<typeof abortWhenRendererGone>
   ownerLifetime: ReturnType<typeof abortWhenRendererGone> | null
@@ -25,6 +53,7 @@ export function createPdfPageOpenAuthority() {
     slot.ownerLifetime?.dispose()
     slot.ownerLifetime = null
     slot.ownerId = null
+    slot.claimed = false
   }
   const drop = (slot: Slot): void => {
     if (senders.get(slot.senderId) !== slot) {
@@ -46,6 +75,7 @@ export function createPdfPageOpenAuthority() {
       turn,
       handle: null,
       ownerId: null,
+      claimed: false,
       expires: Date.now() + 30_000,
       senderLifetime,
       ownerLifetime: null,
@@ -87,11 +117,17 @@ export function createPdfPageOpenAuthority() {
         return false
       }
       slot.ownerId = owner.id
-      slot.ownerLifetime = abortWhenRendererGone(owner)
+      slot.ownerLifetime = ownerLifetime(owner)
       slot.ownerLifetime.signal.addEventListener('abort', () => releaseHandle(slot), { once: true })
       return true
     },
     active,
+    retire: (handle: string): void => {
+      const slot = handles.get(handle)
+      if (slot) {
+        releaseHandle(slot)
+      }
+    },
     cancel: (sender: Renderer, turn: number): void => {
       if (!Number.isSafeInteger(turn) || turn < 1) {
         return
@@ -108,11 +144,23 @@ export function createPdfPageOpenAuthority() {
     },
     claim: (owner: Renderer, handle: string): boolean => {
       const slot = handles.get(handle)
-      if (!active(handle) || !slot || slot.ownerId !== owner.id) {
+      if (!active(handle) || !slot || slot.ownerId !== owner.id || slot.claimed) {
         return false
       }
-      releaseHandle(slot)
+      slot.claimed = true
       return true
+    },
+    unclaim: (owner: Renderer, handle: string): void => {
+      const slot = handles.get(handle)
+      if (active(handle) && slot && slot.ownerId === owner.id) {
+        slot.claimed = false
+      }
+    },
+    finish: (owner: Renderer, handle: string): void => {
+      const slot = handles.get(handle)
+      if (active(handle) && slot && slot.ownerId === owner.id && slot.claimed) {
+        releaseHandle(slot)
+      }
     },
     reset: (): void => {
       for (const slot of senders.values()) {

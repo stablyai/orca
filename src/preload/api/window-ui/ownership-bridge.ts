@@ -79,7 +79,11 @@ export const ownershipApi: WindowOwnershipApi = {
     return subscribeToIpc(OWNERSHIP_CREATED_ELSEWHERE_CHANNEL, listener)
   },
   select: (workspace, options) => ipcRenderer.invoke('ownership:select', workspace, options),
-  openBot: (request) => ipcRenderer.invoke('ownership:botOpen', request),
+  openBot: (request, pdfTurn) => ipcRenderer.invoke('ownership:botOpen', request, pdfTurn),
+  cancelPdfPageOpen: (turn) => ipcRenderer.invoke('ownership:cancelPdfPageOpen', turn),
+  claimPdfPageOpen: (handle) => ipcRenderer.invoke('ownership:claimPdfPageOpen', handle),
+  releasePdfPageClaim: (handle) => ipcRenderer.invoke('ownership:releasePdfPageClaim', handle),
+  finishPdfPageClaim: (handle) => ipcRenderer.invoke('ownership:finishPdfPageClaim', handle),
   onBotOpen: (callback) => {
     const listener = (_event: Electron.IpcRendererEvent, request: BotOpenRequest): void =>
       callback(request)

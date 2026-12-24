@@ -1,10 +1,11 @@
 // @vitest-environment happy-dom
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { pdfViewPositionCache } from '@/components/editor/model-lifetime/retention/editor-view-state-cache'
 import { beginLinkOpenRequest } from '@/lib/links/link-open-request'
 import { isPdfPageRequestReady, pdfPageSessionNonceAfterLoad } from './pdf-page-request'
 import { setup, settle } from './pdf-viewer-session-test-fixture'
 import { createPendingPdfPageRequest } from './pdf-pending-page-request'
+import { createOwnedPdfPageClaim } from './pdf-owner-page-claim'
 import { requestPdfPage } from './pdf-page-request'
 
 it('restores and records after a cancelled or failed pending jump', async () => {
@@ -219,6 +220,47 @@ it('cancels a waiting citation when Find moves the reader', async () => {
   session.dispose()
 })
 
+it('waits for an owner claim and never applies a denied or superseded jump', async () => {
+  for (const outcome of ['deny', 'allow', 'input', 'dispose']) {
+    const { session, viewer, requests, container } = await setup()
+    const claim = Promise.withResolvers<boolean>()
+    const target = {
+      fileId: 'file',
+      viewStateId: 'view',
+      page: 14,
+      canApply: beginLinkOpenRequest(),
+      claim: () => claim.promise
+    }
+    let completed = 0
+    session.requestPage(target, () => {
+      completed += 1
+    })
+    session.eventBus.dispatch('pagesinit', {})
+    requests[0].resolve()
+    await settle()
+    expect(viewer.destinations).toEqual([])
+    if (outcome === 'input') {
+      container.dispatchEvent(new Event('wheel'))
+    }
+    if (outcome === 'dispose') {
+      session.dispose()
+    }
+    claim.resolve(outcome !== 'deny')
+    await settle()
+    if (outcome === 'allow') {
+      expect(viewer.destinations).toEqual([14])
+      expect(completed).toBe(1)
+    } else if (outcome === 'deny') {
+      expect(viewer.destinations).toEqual([3])
+      expect(completed).toBe(1)
+    } else {
+      expect(viewer.destinations).toEqual([])
+      expect(completed).toBe(outcome === 'input' ? 1 : 0)
+    }
+    session.dispose()
+  }
+})
+
 it('ignores an old link service after session disposal', async () => {
   let navigations = 0
   const { session, viewer } = await setup(20, true, () => {
@@ -227,4 +269,114 @@ it('ignores an old link service after session disposal', async () => {
   session.dispose()
   await viewer.linkService.goToDestination('section')
   expect(navigations).toBe(0)
+})
+
+it('releases a claimed page while hidden and reclaims once visible', async () => {
+  let wake = () => {}
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      constructor(callback: () => void) {
+        wake = callback
+      }
+      observe() {}
+      disconnect() {}
+    }
+  )
+  try {
+    const { session, viewer, requests, container } = await setup()
+    const approval = Promise.withResolvers<boolean>()
+    let claims = 0
+    let releases = 0
+    let finishes = 0
+    const lease = createOwnedPdfPageClaim('synthetic', {
+      claimPdfPageOpen: () => {
+        claims += 1
+        return claims === 1 ? approval.promise : Promise.resolve(true)
+      },
+      releasePdfPageClaim: async () => {
+        releases += 1
+      },
+      finishPdfPageClaim: async () => {
+        finishes += 1
+      }
+    })
+    const target = {
+      fileId: 'file',
+      viewStateId: 'view',
+      page: 14,
+      canApply: beginLinkOpenRequest(),
+      ...lease
+    }
+    session.requestPage(target, () => {})
+    session.eventBus.dispatch('pagesinit', {})
+    requests[0].resolve()
+    await settle()
+    Object.defineProperty(container, 'clientHeight', { value: 0, configurable: true })
+    approval.resolve(true)
+    await settle()
+    await settle()
+    expect(viewer.destinations).toEqual([])
+    Object.defineProperty(container, 'clientHeight', { value: 600, configurable: true })
+    wake()
+    requests[1].resolve()
+    await settle()
+    await settle()
+    await settle()
+    expect(viewer.destinations).toEqual([14])
+    expect({ claims, releases, finishes }).toEqual({ claims: 2, releases: 1, finishes: 1 })
+    session.dispose()
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
+
+it('releases an in-flight claim before a replacement session claims', async () => {
+  const outgoing = await setup()
+  const approval = Promise.withResolvers<boolean>()
+  let claims = 0
+  let releases = 0
+  let finishes = 0
+  const lease = createOwnedPdfPageClaim('synthetic', {
+    claimPdfPageOpen: () => {
+      claims += 1
+      return claims === 1 ? approval.promise : Promise.resolve(true)
+    },
+    releasePdfPageClaim: async () => {
+      releases += 1
+    },
+    finishPdfPageClaim: async () => {
+      finishes += 1
+    }
+  })
+  const target = {
+    fileId: 'file',
+    viewStateId: 'view',
+    page: 14,
+    canApply: beginLinkOpenRequest(),
+    ...lease
+  }
+  let completed = 0
+  outgoing.session.requestPage(target, () => {
+    completed += 1
+  })
+  outgoing.session.eventBus.dispatch('pagesinit', {})
+  outgoing.requests[0].resolve()
+  await settle()
+  outgoing.session.dispose()
+  const incoming = await setup()
+  incoming.session.requestPage(target, () => {
+    completed += 1
+  })
+  incoming.session.eventBus.dispatch('pagesinit', {})
+  incoming.requests[0].resolve()
+  approval.resolve(true)
+  await settle()
+  await settle()
+  await settle()
+  expect(outgoing.viewer.destinations).toEqual([])
+  expect(incoming.viewer.destinations).toEqual([14])
+  expect({ claims, releases, finishes }).toEqual({ claims: 2, releases: 1, finishes: 1 })
+  expect(completed).toBe(1)
+  incoming.session.dispose()
 })

@@ -320,7 +320,7 @@ export function openDetectedFilePath(
           : {})
       },
       linkIntent,
-      { line, column, pdfPage: deps.pdfPage },
+      { line, column, pdfPage: deps.pdfPage, pdfPageClaim: deps.pdfPageClaim },
       isCurrentRequest,
       pdfReaderIntent
     )

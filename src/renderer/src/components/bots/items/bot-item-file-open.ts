@@ -25,6 +25,7 @@ import {
 } from '@/components/terminal-pane/links/files/terminal-file-link-actions'
 import { openDetectedFilePath } from '@/components/terminal-pane/links/files/terminal-file-open-routing'
 import type { PdfReaderIntent } from '@/components/editor/pdf/pdf-reader-intent'
+import { createOwnedPdfPageClaim } from '@/components/editor/pdf/pdf-owner-page-claim'
 import type {
   ConfinedFolder,
   TerminalFileOpenDeps
@@ -245,8 +246,12 @@ export function openRoutedBotItemFile(
   bot: Bot,
   target: BotOpenFileTarget,
   worktreePath: string,
-  pdfReaderIntent?: PdfReaderIntent
+  pdfReaderIntent?: PdfReaderIntent,
+  pdfPageHandle?: string
 ): void {
+  const pdfPageClaim = pdfPageHandle
+    ? createOwnedPdfPageClaim(pdfPageHandle, window.api?.ownership)
+    : undefined
   const worktreeId = folderWorkspaceKey(bot.folderWorkspaceId)
   const runtimeTarget = botTarget(bot)
   const fileLinkContext: NativeChatFileLinkContext = {
@@ -277,6 +282,7 @@ export function openRoutedBotItemFile(
       ...nativeChatFileOpenDeps(link, fileLinkContext),
       ...(target.pdfPage ? { pdfPage: target.pdfPage } : {}),
       pdfReaderIntent,
+      pdfPageClaim,
       ...destination
     })
     return
@@ -294,6 +300,7 @@ export function openRoutedBotItemFile(
     ...botItemFileDeps(target.path, resolved, context),
     ...(target.pdfPage ? { pdfPage: target.pdfPage } : {}),
     pdfReaderIntent,
+    pdfPageClaim,
     ...destination
   })
 }

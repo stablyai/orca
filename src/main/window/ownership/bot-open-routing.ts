@@ -14,6 +14,7 @@ import type { AppWindowEntry } from '../app-window-registry'
 import { appWindowByKey, isAppWindowRendererCrashed } from '../app-window-registry'
 import { ownerOf, ownerOfTab } from '../app-window-routing'
 import { openMainWindowIfAvailable, selectWorkspace } from './workspace-selection'
+import { createPdfPageOpenAuthority } from './pdf-page-open-authority'
 
 export const OWNERSHIP_BOT_OPEN_CHANNEL = 'ownership:botOpen'
 export const OWNERSHIP_CONSUME_PENDING_BOT_OPEN_CHANNEL = 'ownership:consumePendingBotOpen'
@@ -21,27 +22,55 @@ export const OWNERSHIP_CONSUME_PENDING_BOT_OPEN_CHANNEL = 'ownership:consumePend
 const PENDING_BOT_OPEN_TTL_MS = 30_000
 
 const readyWebContentsIds = new Set<number>()
+const trackedContents = new WeakSet<WebContents>()
+const pdfAuthority = createPdfPageOpenAuthority()
 const pendingByWebContentsId = new Map<
   number,
-  { readonly request: BotOpenRequest; readonly until: number }
+  { readonly request: BotOpenRequest; readonly until: number; ignoreNextStart: boolean }
 >()
 
 function trackWebContentsDisposal(contents: WebContents): void {
   const id = contents.id
-  if (readyWebContentsIds.has(id) || pendingByWebContentsId.has(id)) {
+  if (trackedContents.has(contents)) {
     return
   }
+  trackedContents.add(contents)
   contents.once('destroyed', () => {
     readyWebContentsIds.delete(id)
+    const handle = pendingByWebContentsId.get(id)?.request.pdfPageHandle
+    if (handle) {
+      pdfAuthority.retire(handle)
+    }
+    pendingByWebContentsId.delete(id)
+  })
+  contents.on('did-start-navigation', (_event, _url, inPlace, mainFrame) => {
+    const pending = pendingByWebContentsId.get(id)
+    if (!pending?.request.pdfPageHandle || inPlace || !mainFrame) {
+      return
+    }
+    if (pending.ignoreNextStart) {
+      pending.ignoreNextStart = false
+      return
+    }
+    pdfAuthority.retire(pending.request.pdfPageHandle)
     pendingByWebContentsId.delete(id)
   })
 }
 
-function setPendingBotOpen(contents: WebContents, request: BotOpenRequest): void {
+function setPendingBotOpen(
+  contents: WebContents,
+  request: BotOpenRequest,
+  ignoreNextStart: boolean
+): void {
   trackWebContentsDisposal(contents)
+  const previous = pendingByWebContentsId.get(contents.id)?.request.pdfPageHandle
+  if (previous && previous !== request.pdfPageHandle) {
+    pdfAuthority.retire(previous)
+  }
   pendingByWebContentsId.set(contents.id, {
     request,
-    until: Date.now() + PENDING_BOT_OPEN_TTL_MS
+    until: Date.now() + PENDING_BOT_OPEN_TTL_MS,
+    ignoreNextStart
   })
 }
 
@@ -52,6 +81,12 @@ export function consumePendingBotOpen(sender: WebContents): BotOpenRequest | nul
   const entry = pendingByWebContentsId.get(sender.id)
   pendingByWebContentsId.delete(sender.id)
   if (!entry || Date.now() > entry.until) {
+    if (entry?.request.pdfPageHandle) {
+      pdfAuthority.retire(entry.request.pdfPageHandle)
+    }
+    return null
+  }
+  if (entry.request.pdfPageHandle && !pdfAuthority.bind(entry.request.pdfPageHandle, sender)) {
     return null
   }
   return entry.request
@@ -59,6 +94,7 @@ export function consumePendingBotOpen(sender: WebContents): BotOpenRequest | nul
 
 /** Reset pending/ready tracking when the IPC handler is disposed (tests/shutdown). */
 export function resetBotOpenRoutingState(): void {
+  pdfAuthority.reset()
   readyWebContentsIds.clear()
   pendingByWebContentsId.clear()
 }
@@ -100,6 +136,9 @@ async function deliverBotOpenToOwner(
     return false
   }
   const { window, created } = resolved
+  if (request.pdfPageHandle && !pdfAuthority.active(request.pdfPageHandle)) {
+    return false
+  }
   if (options.focus) {
     if (process.platform === 'darwin' && !isBackgroundLaunch()) {
       try {
@@ -120,10 +159,21 @@ async function deliverBotOpenToOwner(
     window.webContents.isLoadingMainFrame() ||
     !readyWebContentsIds.has(webContentsId)
   ) {
-    setPendingBotOpen(window.webContents, request)
+    setPendingBotOpen(
+      window.webContents,
+      request,
+      created && !window.webContents.isLoadingMainFrame() && !window.webContents.getURL()
+    )
     return true
   }
+  const previous = pendingByWebContentsId.get(webContentsId)?.request.pdfPageHandle
+  if (previous && previous !== request.pdfPageHandle) {
+    pdfAuthority.retire(previous)
+  }
   pendingByWebContentsId.delete(webContentsId)
+  if (request.pdfPageHandle && !pdfAuthority.bind(request.pdfPageHandle, window.webContents)) {
+    return false
+  }
   options.beforeOpen?.(window)
   window.webContents.send(OWNERSHIP_BOT_OPEN_CHANNEL, request)
   return true
@@ -185,10 +235,49 @@ export function registerBotOpenRoutingIpc(
   ) => void,
   assertFullTrust: (channel: string, sender: WebContents) => void
 ): void {
-  bindHandler(OWNERSHIP_BOT_OPEN_CHANNEL, async (event, rawRequest: unknown) => {
+  bindHandler(OWNERSHIP_BOT_OPEN_CHANNEL, async (event, rawRequest: unknown, rawTurn: unknown) => {
     assertFullTrust(OWNERSHIP_BOT_OPEN_CHANNEL, event.sender)
     const parsed = parseBotOpenRequest(rawRequest)
-    return { ok: parsed ? await routeBotOpenInMain(parsed) : false }
+    if (!parsed) {
+      return { ok: false }
+    }
+    if (parsed.target.kind !== 'file' || !parsed.target.pdfPage) {
+      return { ok: await routeBotOpenInMain(parsed) }
+    }
+    if (typeof rawTurn !== 'number') {
+      return { ok: false }
+    }
+    const handle = pdfAuthority.begin(event.sender, rawTurn)
+    if (!handle) {
+      return { ok: false }
+    }
+    const ok = await routeBotOpenInMain({ ...parsed, pdfPageHandle: handle })
+    if (!ok) {
+      pdfAuthority.retire(handle)
+    }
+    return { ok }
+  })
+  bindHandler('ownership:cancelPdfPageOpen', (event, turn: unknown) => {
+    assertFullTrust('ownership:cancelPdfPageOpen', event.sender)
+    if (typeof turn === 'number') {
+      pdfAuthority.cancel(event.sender, turn)
+    }
+  })
+  bindHandler('ownership:claimPdfPageOpen', (event, handle: unknown) => {
+    assertFullTrust('ownership:claimPdfPageOpen', event.sender)
+    return typeof handle === 'string' && pdfAuthority.claim(event.sender, handle)
+  })
+  bindHandler('ownership:releasePdfPageClaim', (event, handle: unknown) => {
+    assertFullTrust('ownership:releasePdfPageClaim', event.sender)
+    if (typeof handle === 'string') {
+      pdfAuthority.unclaim(event.sender, handle)
+    }
+  })
+  bindHandler('ownership:finishPdfPageClaim', (event, handle: unknown) => {
+    assertFullTrust('ownership:finishPdfPageClaim', event.sender)
+    if (typeof handle === 'string') {
+      pdfAuthority.finish(event.sender, handle)
+    }
   })
   bindHandler(OWNERSHIP_CONSUME_PENDING_BOT_OPEN_CHANNEL, (event) => {
     assertFullTrust(OWNERSHIP_CONSUME_PENDING_BOT_OPEN_CHANNEL, event.sender)

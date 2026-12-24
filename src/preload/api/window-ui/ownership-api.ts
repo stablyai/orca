@@ -45,7 +45,11 @@ export type WindowOwnershipApi = {
     workspace: WindowWorkspaceRef,
     options?: { focus?: boolean; tabId?: string; portUrl?: string; revealFolderPath?: string }
   ) => Promise<{ ok: boolean }>
-  openBot?: (request: BotOpenRequest) => Promise<{ ok: boolean }>
+  openBot?: (request: BotOpenRequest, pdfTurn?: number) => Promise<{ ok: boolean }>
+  cancelPdfPageOpen?: (turn: number) => Promise<void>
+  claimPdfPageOpen?: (handle: string) => Promise<boolean>
+  releasePdfPageClaim?: (handle: string) => Promise<void>
+  finishPdfPageClaim?: (handle: string) => Promise<void>
   onBotOpen?: (callback: (request: BotOpenRequest) => void) => () => void
   consumePendingBotOpen?: () => Promise<BotOpenRequest | null>
   onMoveRemoteFolderToNewWindow?: (callback: (ref: WindowWorkspaceRef) => void) => () => void
