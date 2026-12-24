@@ -259,7 +259,7 @@ export abstract class DaemonPtySessionSpawn extends DaemonPtySpawnResult {
       effectiveRows,
       shellReadySupported: barrier.shellReadySupported,
       shellReadyTimeoutMs: undefined,
-      historySeedSegments: resolveHistorySeedSegments(restoreInfo, opts, minted, effectiveRows),
+      historySeedSegments: resolveHistorySeedSegments(restoreInfo, opts, minted),
       detectColdRestore
     }
     activeSpawnContext = context

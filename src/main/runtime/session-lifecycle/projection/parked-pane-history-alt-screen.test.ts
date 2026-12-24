@@ -20,6 +20,7 @@ import { installParkedTabHistory } from './parked-pane-history-installer'
 
 const TAB_ID = 'tab-alt-only'
 const LEAF_ID = '11111111-1111-4111-8111-111111111111'
+const OTHER_LEAF_ID = '22222222-2222-4222-8222-222222222222'
 const ALT_ONLY_SNAPSHOT = '\x1b[?1049h\x1b[HClaude fullscreen frame\x1b[?25l'
 
 describe('parked pane history installer alternate-screen snapshots', () => {
@@ -59,6 +60,7 @@ describe('parked pane history installer alternate-screen snapshots', () => {
       historyRoot,
       worktreeId: 'wt',
       tabId: TAB_ID,
+      leafId: LEAF_ID,
       session: sessionWithInline(inline),
       resolveLocalCwd: async () => join(tempDir, 'repo'),
       readRefPaths: () => []
@@ -112,6 +114,7 @@ describe('parked pane history installer alternate-screen snapshots', () => {
       historyRoot,
       worktreeId: 'wt',
       tabId: TAB_ID,
+      leafId: LEAF_ID,
       session,
       resolveLocalCwd: async () => join(tempDir, 'repo'),
       readRefPaths: () => [join(tempDir, 'missing.bin')]
@@ -136,5 +139,23 @@ describe('parked pane history installer alternate-screen snapshots', () => {
 
     await expect(install(ALT_ONLY_SNAPSHOT)).rejects.toThrow('parked_pane_history_not_restorable')
     expect(readFileSync(join(destDir, 'scrollback.bin'), 'utf8')).toBe(realOutput)
+  })
+
+  it("still refuses a start while a closed pane's history is unusable, as a save would drop its record", async () => {
+    seedStaleDestination(ALT_ONLY_SNAPSHOT, ['output.log', 'kept-output'])
+    const session = sessionWithInline('closed pane output\r\n')
+    session.terminalLayoutsByTabId[TAB_ID].root = { type: 'leaf', leafId: OTHER_LEAF_ID }
+
+    await expect(
+      installParkedTabHistory({
+        historyRoot,
+        worktreeId: 'wt',
+        tabId: TAB_ID,
+        leafId: OTHER_LEAF_ID,
+        session,
+        resolveLocalCwd: async () => join(tempDir, 'repo'),
+        readRefPaths: () => []
+      })
+    ).rejects.toThrow('parked_pane_history_not_restorable')
   })
 })
