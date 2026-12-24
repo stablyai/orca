@@ -1,22 +1,17 @@
 import type { WorktreeCreateBaseFallback } from '../../../../../../shared/worktree/create-types'
+import { createListenerSet } from '../../../../../../shared/collections/listener-set'
 
 const notices: WorktreeCreateBaseFallback[] = []
-const listeners = new Set<() => void>()
-
-function notifyListeners(): void {
-  for (const listener of listeners) {
-    listener()
-  }
-}
+const listeners = createListenerSet()
 
 export function requestWorktreeBaseFallbackNotice(notice: WorktreeCreateBaseFallback): void {
   notices.push(notice)
-  notifyListeners()
+  listeners.notify()
 }
 
 export function dismissWorktreeBaseFallbackNotice(): void {
   if (notices.shift()) {
-    notifyListeners()
+    listeners.notify()
   }
 }
 
@@ -24,7 +19,4 @@ export function getWorktreeBaseFallbackNotice(): WorktreeCreateBaseFallback | nu
   return notices[0] ?? null
 }
 
-export function subscribeWorktreeBaseFallbackNotice(listener: () => void): () => void {
-  listeners.add(listener)
-  return () => listeners.delete(listener)
-}
+export const subscribeWorktreeBaseFallbackNotice = listeners.subscribe

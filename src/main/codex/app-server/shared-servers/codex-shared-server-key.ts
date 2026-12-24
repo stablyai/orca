@@ -12,12 +12,14 @@ import {
 } from '../../../native-chat/conversation-files/native-chat-visuals-delivery'
 import { compareAppVersions } from '../../../../shared/app-lifecycle/identity/app-version'
 import { parseCodexCliVersion } from '../../../../shared/agent-launch/startup/codex-cli-installation'
+import { CODEX_DISABLE_PLUGINS_ARGS } from '../../../codex-cli/codex-read-only-app-server-args'
 import type { CodexSharedServerPool } from './codex-shared-server-pool'
 import type { CodexLaunchAccountBinding } from '../codex-app-server-connection-types'
 import type { CodexAppServerLaunch } from '../codex-app-server-connection'
 import { parseTomlKeyPath } from '../../configuration/toml/config-toml-key-path'
 
 const THREAD_UNLOAD_DELAY = 'thread_unload_delay_secs'
+const DISABLE_PLUGINS = CODEX_DISABLE_PLUGINS_ARGS[1]
 
 /** Per-chat keys: each thread gets them through shell_environment_policy.set, never the shared env. */
 const PER_CHAT_ENV_KEYS = [
@@ -162,7 +164,7 @@ export async function codexSharedServerSpec(
       ? [...launch.args.slice(0, -1), '-c', `${THREAD_UNLOAD_DELAY}=0`, 'app-server']
       : launch.args
   // A --config value may be a path Codex resolves from its folder, so such a launch keeps its own.
-  const cwd = configs.some((value) => !isOrcaHooksState(value))
+  const cwd = configs.some((value) => value !== DISABLE_PLUGINS && !isOrcaHooksState(value))
     ? launch.cwd
     : sharedServerFolder(launch)
   const env = { ...launch.env }

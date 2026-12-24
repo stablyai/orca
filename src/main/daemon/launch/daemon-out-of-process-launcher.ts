@@ -35,12 +35,12 @@ export function createOutOfProcessLauncher(
   policy: DaemonLaunchPolicy = {}
 ): DaemonLauncher {
   const { macosLoginSessionWatch = false, startupTimeoutMs, spawnAdmission } = policy
-  return (
+  return ({
     socketPath,
     tokenPath,
-    pid,
-    nonce,
-    callerSignal,
+    pidPath: requestedPidPath,
+    launchNonce: requestedLaunchNonce,
+    signal: callerSignal,
     restartOwner,
     isRestartCanceled,
     replaceReason,
@@ -48,15 +48,15 @@ export function createOutOfProcessLauncher(
     knownOwner,
     restartOwnerStopped,
     getKnownOwner
-  ) =>
+  }) =>
     runHostDaemonLaunch(async (signal) => {
       signal.throwIfAborted()
       const entryPath = getDaemonEntryPath(policy.entryFileName)
       // Adoption and preflight share one absolute recovery budget.
       const launchStartedAtMs = Date.now()
       const recoveryDeadlineMs = launchStartedAtMs + DAEMON_RECOVERY_BUDGET_MS
-      const pidPath = pid ?? getDaemonPidPath(runtimeDir)
-      const launchNonce = nonce ?? randomUUID()
+      const pidPath = requestedPidPath ?? getDaemonPidPath(runtimeDir)
+      const launchNonce = requestedLaunchNonce ?? randomUUID()
       // Prove endpoint directories private and ours before adoption or health probes.
       ensureDaemonSocketDir(socketPath)
       const onLiveOwnerObserved: NonNullable<Parameters<typeof beginDaemonAdoption>[4]> = (o) =>
