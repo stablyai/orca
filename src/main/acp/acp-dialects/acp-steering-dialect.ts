@@ -15,7 +15,7 @@ type SteeringSupport =
     }
 
 export type AcpSessionSteering = SteeringSupport & {
-  /** Starts queue-only until initialize confirms support, for CLIs whose older versions lack steering. */
+  /** Starts queue-only until the running agent confirms support, for CLIs whose older versions lack it. */
   live?: true
   /** Undefined when the reply proves nothing. */
   steer(

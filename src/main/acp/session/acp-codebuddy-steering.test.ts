@@ -17,13 +17,20 @@ const TEXT = 'Also check the print layout.'
 const FOLLOW_UP = { clientMessageId: 'follow-up' }
 const DELIVERED = { ...FOLLOW_UP, providerIdentity: expect.anything() }
 
+type ScriptedRun = NonNullable<Parameters<typeof acquireScriptedAcpRun>[0]['script']>
+
 /** `steers`: false for a CLI before 2.134.0, which has no `session/steer`. */
-async function openCodeBuddy(steers: boolean) {
+async function openCodeBuddy(
+  steers: boolean,
+  prepare?: (child: Parameters<ScriptedRun>[0]) => void
+) {
   const steerFrames: FakeFrame[] = []
-  const { session, opened, agent, settled } = await acquireScriptedAcpRun({
+  const { session, opened, agent, settled, lifecycleEvents } = await acquireScriptedAcpRun({
     toolFree: false,
     spec: CODEBUDDY_LAUNCH_SPEC,
-    script: (scripted) =>
+    script: (child) => {
+      const scripted = child.agent
+      prepare?.(child)
       scripted.on(STEER, (frame) => {
         if (!steers) {
           scripted.fail(frame, -32601, '"Method not found": session/steer', { method: STEER })
@@ -33,6 +40,7 @@ async function openCodeBuddy(steers: boolean) {
           steerFrames.push(frame)
         }
       })
+    }
   })
   if (!isAcpReadySession(session)) {
     throw new Error('Session did not open')
@@ -49,6 +57,7 @@ async function openCodeBuddy(steers: boolean) {
     agent,
     steerFrames,
     settled,
+    lifecycleEvents,
     send,
     prompts: () => frames('session/prompt'),
     cancels: () => frames('session/cancel')
@@ -128,3 +137,36 @@ it.each(['idle', 'refused', 'error'] as const)(
     expect(cancels()).toHaveLength(0)
   }
 )
+
+it('confirms steering on a kept agent only after its held output is released', async () => {
+  const order: string[] = []
+  const { session, opened, lifecycleEvents, send, steerFrames, cancels } = await openCodeBuddy(
+    true,
+    (child) => {
+      child.probeSteerSession = async () => {
+        order.push('probe')
+        return true
+      }
+      Object.assign(child, {
+        kept: {
+          agentExited: false,
+          openWork: () => [],
+          openWorkUntracked: () => false,
+          releaseOutput: () => order.push('release')
+        }
+      })
+    }
+  )
+  await tick()
+  expect(order).toEqual(['release', 'probe'])
+  expect(opened.steering).toBeUndefined()
+  expect(lifecycleEvents).toContainEqual(
+    expect.objectContaining({ type: 'options-reported', steering: 'inject' })
+  )
+  expect((await readAcpLiveOptions(session)).steering).toBe('inject')
+  send('primary', 'Keep working')
+  send('follow-up', TEXT)
+  await tick()
+  expect(steerFrames).toHaveLength(1)
+  expect(cancels()).toHaveLength(0)
+})
