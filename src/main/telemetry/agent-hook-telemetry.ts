@@ -58,12 +58,17 @@ export const firstHookHeardObserver: {
     | null
 } = { onHook: null }
 
-function syncFirstHookHeardListener(): void {
-  firstHookHeardObserver.onHook =
-    session?.isEnabled() &&
-    session.store.getSettings().telemetry?.agentHookMilestones?.firstHookHeard !== true
-      ? handleFirstHookHeard
-      : null
+export function syncFirstHookHeardListener(): void {
+  firstHookHeardObserver.onHook = null
+  try {
+    firstHookHeardObserver.onHook =
+      session?.isEnabled() &&
+      session.store.getSettings().telemetry?.agentHookMilestones?.firstHookHeard !== true
+        ? handleFirstHookHeard
+        : null
+  } catch {
+    // Settings read errors never reach telemetry startup or later listeners.
+  }
 }
 
 export function bindAgentHookTelemetrySession(
@@ -77,7 +82,6 @@ export function bindAgentHookTelemetrySession(
   firstStart = null
   firstStartChecked = false
   sentFailures.clear()
-  firstHookHeardObserver.onHook = null
   session = store && trackEvent ? { store, track: trackEvent, isEnabled } : null
   setAgentHookFailureSink(
     session
@@ -94,8 +98,8 @@ export function bindAgentHookTelemetrySession(
   )
   if (session) {
     unsubscribeAvailable = onTelemetryAvailable?.(syncFirstHookHeardListener) ?? null
-    syncFirstHookHeardListener()
   }
+  syncFirstHookHeardListener()
 }
 
 export const agentHookProfile = (settings: AgentStatusHooksSettings) =>

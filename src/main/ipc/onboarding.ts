@@ -12,12 +12,13 @@ import { isChatUiLaunchTipDeferredForConsent } from '../telemetry/chat-ui-launch
 import { recordAgentHookSetupEnded } from '../telemetry/agent-hook-telemetry'
 
 export function registerOnboardingHandlers(store: Store, ipc: IpcHandleRegistrar): void {
-  let firstSetupRecorded = store.getOnboarding().closedAt != null
+  let firstSetupRecorded: boolean | null = null
 
   ipc.handle('onboarding:get', (): OnboardingState => store.getOnboarding())
   // Sanitize untyped IPC keys and values before persisting onboarding state.
   ipc.handle('onboarding:update', (_event, updates: unknown): OnboardingState => {
     const wasClosed = store.getOnboarding().closedAt != null
+    firstSetupRecorded ??= wasClosed
     const wasWaiting = readAgentHookAdmissionPhase(store.getSettings()) === 'waiting'
     const state = store.updateOnboarding(sanitizeOnboardingUpdate(updates))
     const pending = advanceAgentHookAdmission(store) ?? pendingAgentHookBirthProof()

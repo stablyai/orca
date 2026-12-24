@@ -2,6 +2,7 @@ import '../agent-hooks/server/testing/memory-agent-identity-store.test-fixture'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import type { IpcMainInvokeEvent } from 'electron'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { getDefaultPersistedState } from '../../shared/orca-profiles/constants'
 import type { GlobalSettings } from '../../shared/settings/global-settings-types'
@@ -20,7 +21,7 @@ import {
   PANE,
   postHookEvent
 } from '../agent-hooks/server/testing/server.test-fixtures'
-import type { IpcHandleRegistrar } from '../ipc/lazy-ipc-handle-group'
+import type { IpcHandleListener, IpcHandleRegistrar } from '../ipc/lazy-ipc-handle-group'
 import { registerOnboardingHandlers } from '../ipc/onboarding'
 import { registerTelemetryHandlers } from '../ipc/telemetry'
 import { publishCommittedPtySpawn } from '../ipc/pty/spawn/spawn-commit-publication'
@@ -29,20 +30,27 @@ import type { AsyncProfileStateAuthority } from '../persistence/loading-store/pr
 import { Store } from '../persistence/loading-store/store'
 import { firstHookHeardObserver } from './agent-hook-telemetry'
 import { consumeBurstToken } from './burst-cap'
-import { initTelemetry, setOptIn, shutdownTelemetry, trackAppOpenedOnce } from './client'
+import {
+  initTelemetry,
+  onTelemetryAvailable,
+  setOptIn,
+  shutdownTelemetry,
+  trackAppOpenedOnce
+} from './client'
 
 type Captured = { distinctId: string; event: string; properties: Record<string, unknown> }
-type IpcHandler = (event: never, ...args: unknown[]) => unknown
 
 const captured: Captured[] = []
-const ipcHandlers = new Map<string, IpcHandler>()
+const ipcHandlers = new Map<string, IpcHandleListener>()
 let sinkInstances = 0
 vi.hoisted(() =>
   Object.assign(globalThis, { ORCA_BUILD_IDENTITY: 'stable', ORCA_POSTHOG_WRITE_KEY: 'phc_test' })
 )
 const ipcRegistrar: IpcHandleRegistrar = {
-  handle: (ch, fn) => void ipcHandlers.set(ch, fn as IpcHandler)
+  handle: (ch, fn) => void ipcHandlers.set(ch, fn)
 }
+// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Onboarding and telemetry IPC handlers tested here ignore the invoke event parameter.
+const dummyIpcEvent = {} as IpcMainInvokeEvent
 
 class LocalSinkPostHog {
   optedOut = false
@@ -61,7 +69,7 @@ vi.mock('posthog-node', () => ({ PostHog: LocalSinkPostHog }))
 vi.mock('electron', () => ({
   app: { isPackaged: false },
   BrowserWindow: { fromWebContents: () => null },
-  ipcMain: { handle: (ch: string, fn: IpcHandler) => ipcHandlers.set(ch, fn) }
+  ipcMain: { handle: (ch: string, fn: IpcHandleListener) => ipcHandlers.set(ch, fn) }
 }))
 vi.mock('../../shared/app-lifecycle/app-environment', () => ({
   getAppEnvironment: () => ({
@@ -82,6 +90,7 @@ const makeTempDir = (prefix: string) => {
 }
 
 const INSTALL_ID = '11111111-1111-4111-8111-111111111111'
+const CLOSED_AT = 1_700_000_000_000
 const newTerminalSettings: Partial<GlobalSettings> = {
   agentStatusHooksEnabled: true,
   agentHookAdmission: { version: 3, phase: 'awaiting_launch' }
@@ -152,7 +161,7 @@ type SpawnOpts = {
 function spawnTerminalAgent(store: Store, opts: SpawnOpts) {
   const agent = opts.launchAgent ?? 'claude'
   const [tabId, leafId = null] = opts.paneKey.split(':')
-  publishCommittedPtySpawn({
+  const input = {
     state: {
       deps: { getSettings: () => store.getSettings(), sendPtySpawnedToRenderer: () => {} },
       args: {
@@ -188,7 +197,9 @@ function spawnTerminalAgent(store: Store, opts: SpawnOpts) {
     paneKey: opts.paneKey,
     hiddenDelivery: 'runtime-owned',
     response: { id: `pty-${opts.paneKey}` }
-  } as unknown as PtySpawnCommitInput)
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Fixture populates every field read by publishCommittedPtySpawn and spawn-telemetry.
+  publishCommittedPtySpawn(input as unknown as PtySpawnCommitInput)
 }
 
 async function createServer(endpointDir?: string) {
@@ -393,7 +404,6 @@ describe('hooks telemetry on the real hook server', () => {
 
     wslServer.ingestRemote(buildRelayHookEnvelope(baseEvent, 'claude'), 'wsl:Ubuntu')
     expect(firstHookHeardObserver.onHook).toBeNull()
-    wslServer.ingestRemote(buildRelayHookEnvelope(baseEvent, 'claude'), 'wsl:Ubuntu')
     expectFirstHeard({ agent: 'claude', host: 'wsl', hook_profile: 'new', first_run: 'yes' })
   })
 
@@ -411,9 +421,11 @@ describe('hooks telemetry on the real hook server', () => {
     await startTelemetry(createTestStore({ savedState: saved }))
     const spoolRoot = makeTempDir('orca-hook-spool-')
     mkdirSync(join(spoolRoot, 'agent-hooks', 'spool'), { recursive: true })
+    // ast-grep-ignore: test-no-wall-clock -- the spool drops records older than a week by the real clock
+    const receivedAt = Date.now()
     writeFileSync(
       join(spoolRoot, 'agent-hooks', 'spool', 'pane.jsonl'),
-      `${JSON.stringify({ source: 'claude', paneKey: PANE, tabId: 'tab-1', worktreeId: 'wt-1', receivedAt: Date.now(), payload: { hook_event_name: 'SessionStart', source: 'startup', session_id: 's-r' } })}\n`
+      `${JSON.stringify({ source: 'claude', paneKey: PANE, tabId: 'tab-1', worktreeId: 'wt-1', receivedAt, payload: { hook_event_name: 'SessionStart', source: 'startup', session_id: 's-r' } })}\n`
     )
     const server = await createServer(spoolRoot)
     await server.whenRestoredOwnersChecked()
@@ -444,12 +456,51 @@ describe('hooks telemetry on the real hook server', () => {
     expect(optOut.getSettings().telemetry?.agentHookMilestones).toBeUndefined()
 
     await setOptIn('settings', true)
+    expect(firstHookHeardObserver.onHook).not.toBeNull()
+    const optOutAgain = setOptIn('settings', false)
+    expect(firstHookHeardObserver.onHook).toBeNull()
+    await optOutAgain
+    await postLocal(server, {
+      hook_event_name: 'UserPromptSubmit',
+      session_id: 's-o',
+      prompt: 'hi'
+    })
+    expect(eventsNamed('agent_hook_first_heard')).toEqual([])
+
+    await setOptIn('settings', true)
+    expect(firstHookHeardObserver.onHook).not.toBeNull()
     await postLocal(server, {
       hook_event_name: 'UserPromptSubmit',
       session_id: 's-o',
       prompt: 'hi'
     })
     expectFirstHeard({ agent: 'claude', host: 'local', hook_profile: 'new', first_run: 'unknown' })
+  })
+
+  it('clears the first-heard listener and isolates settings read errors at startup and notify', async () => {
+    const store = createTestStore({ savedState: serializedProfile(newTerminalSettings) })
+    const origGetSettings = store.getSettings.bind(store)
+    let failSyncRead = true
+    vi.spyOn(store, 'getSettings').mockImplementation(() => {
+      if (failSyncRead && new Error('stack').stack?.includes('syncFirstHookHeardListener')) {
+        throw new Error('observer settings')
+      }
+      return origGetSettings()
+    })
+    expect(() => initTelemetry(store, () => {})).not.toThrow()
+    expect(firstHookHeardObserver.onHook).toBeNull()
+
+    failSyncRead = false
+    await startTelemetry(store)
+    expect(firstHookHeardObserver.onHook).not.toBeNull()
+
+    const laterListener = vi.fn()
+    const stopLater = onTelemetryAvailable(laterListener)
+    failSyncRead = true
+    await setOptIn('settings', true)
+    expect(firstHookHeardObserver.onHook).toBeNull()
+    expect(laterListener).toHaveBeenCalledTimes(1)
+    stopLater()
   })
 })
 
@@ -489,8 +540,8 @@ describe('setup_ended check outcomes, pending app_opened, failed save, and IPC g
       await startAgentHookBirthProof(store, { active: true, isServeMode: false, ...options })
     }
     registerOnboardingHandlers(store, ipcRegistrar)
-    ipcHandlers.get('onboarding:update')!({} as never, {
-      closedAt: Date.now(),
+    ipcHandlers.get('onboarding:update')!(dummyIpcEvent, {
+      closedAt: CLOSED_AT,
       outcome: 'completed'
     })
     await vi.waitFor(() => expect(eventsNamed('agent_hook_setup_ended')).toHaveLength(1))
@@ -520,7 +571,7 @@ describe('setup_ended check outcomes, pending app_opened, failed save, and IPC g
     registerOnboardingHandlers(store, ipcRegistrar)
     store.updateSettings({ agentDefaultSurface: 'chat' })
     const update = ipcHandlers.get('onboarding:update')!
-    update({} as never, { closedAt: Date.now(), outcome: 'completed' })
+    update(dummyIpcEvent, { closedAt: CLOSED_AT, outcome: 'completed' })
     releaseRead('absent')
     await proof
     await vi.waitFor(() => expect(eventsNamed('agent_hook_setup_ended')).toHaveLength(1))
@@ -531,8 +582,8 @@ describe('setup_ended check outcomes, pending app_opened, failed save, and IPC g
       check: 'new',
       check_reason: 'clean'
     })
-    update({} as never, { closedAt: null, outcome: null })
-    update({} as never, { closedAt: Date.now(), outcome: 'completed' })
+    update(dummyIpcEvent, { closedAt: null, outcome: null })
+    update(dummyIpcEvent, { closedAt: CLOSED_AT + 1, outcome: 'completed' })
     await flushMicrotasks()
     expect(eventsNamed('agent_hook_setup_ended')).toHaveLength(1)
   })
@@ -555,8 +606,8 @@ describe('setup_ended check outcomes, pending app_opened, failed save, and IPC g
     })
     registerOnboardingHandlers(store, ipcRegistrar)
     failWrites = true
-    ipcHandlers.get('onboarding:update')!({} as never, {
-      closedAt: Date.now(),
+    ipcHandlers.get('onboarding:update')!(dummyIpcEvent, {
+      closedAt: CLOSED_AT,
       outcome: 'dismissed'
     })
     await vi.waitFor(() => expect(eventsNamed('agent_hook_setup_ended')).toHaveLength(1))
@@ -582,9 +633,9 @@ describe('setup_ended check outcomes, pending app_opened, failed save, and IPC g
     })
     await startTelemetry(existing)
     registerOnboardingHandlers(existing, ipcRegistrar)
-    ipcHandlers.get('onboarding:update')!({} as never, { closedAt: null, outcome: null })
-    ipcHandlers.get('onboarding:update')!({} as never, {
-      closedAt: Date.now(),
+    ipcHandlers.get('onboarding:update')!(dummyIpcEvent, { closedAt: null, outcome: null })
+    ipcHandlers.get('onboarding:update')!(dummyIpcEvent, {
+      closedAt: CLOSED_AT + 1,
       outcome: 'completed'
     })
     await flushMicrotasks()
@@ -624,7 +675,7 @@ describe('setup_ended check outcomes, pending app_opened, failed save, and IPC g
       ]
     ]
     for (const [name, props] of forged) {
-      expect(trackIpc({} as never, name, props)).toBe(false)
+      expect(trackIpc(dummyIpcEvent, name, props)).toBe(false)
     }
     expect(captured).toEqual([])
     expect(agentHookSetupEndedSchema.safeParse(forged[1][1]).success).toBe(true)
