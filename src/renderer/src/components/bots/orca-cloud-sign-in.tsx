@@ -10,6 +10,8 @@ import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import { pairedWebServerSignInLine } from '../../../../shared/bots/paired-web-sign-in-copy'
+import { usePairedWebServerLabel, usePairedWebSignInCommand } from './use-bot-host-label'
 import { useOrcaCloudSignedOut } from './orca-cloud-signed-out'
 import { appStoreActions } from '@/store/actions'
 
@@ -126,6 +128,15 @@ export function OrcaCloudSignInDialogBody({
 }): React.JSX.Element {
   const t = useTranslate()
   const { start, busy } = useSignInThen(onSignedIn, onSignInStart)
+  const server = usePairedWebServerLabel()
+  const command = usePairedWebSignInCommand()
+  const [continuing, setContinuing] = useState(false)
+  const continueAfterServerSignIn = (): void => {
+    if (!onSignedIn) {
+      return
+    }
+    void whileBusy(setContinuing, async () => onSignedIn())
+  }
   return (
     <>
       <DialogHeader>
@@ -137,14 +148,39 @@ export function OrcaCloudSignInDialogBody({
         ) : (
           <DialogTitle>{title}</DialogTitle>
         )}
-        <DialogDescription>{reason}</DialogDescription>
+        <DialogDescription>
+          {server
+            ? t(
+                'bots.host.signIn.pairedWeb',
+                pairedWebServerSignInLine('{{host}}', '{{command}}'),
+                {
+                  host: server,
+                  command
+                }
+              )
+            : reason}
+        </DialogDescription>
       </DialogHeader>
-      <OrcaSignInWaitNotice />
+      {server ? null : <OrcaSignInWaitNotice />}
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onCancel}>
           {t('bots.cloudSignIn.cancel', 'Cancel')}
         </Button>
-        <SignInButton autoFocus busy={busy} onClick={start} />
+        {server ? (
+          onSignedIn ? (
+            <Button
+              type="button"
+              autoFocus
+              disabled={continuing}
+              onClick={continueAfterServerSignIn}
+            >
+              {continuing ? <Loader2 className="animate-spin" aria-hidden /> : null}
+              {t('bots.cloudSignIn.pairedWebContinue', "I've signed in")}
+            </Button>
+          ) : null
+        ) : (
+          <SignInButton autoFocus busy={busy} onClick={start} />
+        )}
       </DialogFooter>
     </>
   )

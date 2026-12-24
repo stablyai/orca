@@ -5,6 +5,8 @@ import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/executi
 import { useAppStore } from '@/store'
 import type { AppState } from '@/store/types'
 import { useTranslate } from '@/i18n/use-translate'
+import { useBotHostConnectorStatus } from '@/lib/bot-catalog'
+import { serverSignInCommand } from '../../../../shared/bots/paired-web-sign-in-copy'
 import { recomputeOn } from '@/lib/recompute-on'
 import { useSharedBotHostOf } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import {
@@ -113,4 +115,15 @@ export function useBotHostLabels(
         : new Map(remote.map((hostId, index) => [hostId, labels[index] ?? ''])),
     [remote, labels]
   )
+}
+
+/** The command that signs a paired web window's own server in, by why Orca Cloud waits on it. */
+export function usePairedWebSignInCommand(): string {
+  return serverSignInCommand(useBotHostConnectorStatus(LOCAL_EXECUTION_HOST_ID))
+}
+
+/** The one server a paired web window is signed into; null on the desktop. */
+export function usePairedWebServerLabel(): string | null {
+  const label = useBotComputerLabel(LOCAL_EXECUTION_HOST_ID)
+  return label?.trim() || null
 }

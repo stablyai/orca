@@ -22,10 +22,14 @@ import { BOTS_CONNECTORS_RUNTIME_CAPABILITY } from '../../../../shared/bot-runti
 import { botHasConnector, type Bot } from '../../../../shared/bot-types'
 import { botLinkOwners } from '../../../../shared/bot-link-owners'
 import { orcaCloudNeedsSignIn } from '../../../../shared/bots/host-orca-sign-in'
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '../../../../shared/execution-host/execution-host'
 import type { OrcaAccountServerStatus } from '../../../../shared/orca-account-server-sign-in'
 import { joinSentences } from '../../../../shared/text/sentence-joining'
-import { useBotHostLabel } from './use-bot-host-label'
+import { pairedWebSignedOutNotice } from '../../../../shared/bots/paired-web-sign-in-copy'
+import { useBotHostLabel, usePairedWebServerLabel } from './use-bot-host-label'
 import { BotHostSignInBlocked, useBotHostSignInFromHere } from './bot-host-sign-in-from-here'
 import { openBotConnectorsTab } from './bot-settings-open'
 
@@ -240,11 +244,14 @@ export function useServerNoticeState(
 function ServerNotice({
   hostId,
   host,
-  bot
+  bot,
+  pairedWeb = false
 }: {
   hostId: ExecutionHostId
   host: string
   bot: Bot | null
+  /** This window is the paired web client, so sign-in is `orca auth login` on the server. */
+  pairedWeb?: boolean
 }): React.JSX.Element | null {
   const t = useTranslate()
   const signInFromHere = useBotHostSignInFromHere(hostId)
@@ -269,6 +276,24 @@ function ServerNotice({
   const line = (text: string): React.JSX.Element => (
     <p>{lead ? joinSentences([lead, text]) : text}</p>
   )
+  const linkedTo = state.kind === 'signed-out' ? state.linkedTo : null
+  const withLinkedAccount = (text: string): string => {
+    if (!linkedTo || linkedTo.email === '') {
+      return text
+    }
+    const owner =
+      linkedTo.email === null
+        ? t(
+            'bots.host.notice.linksBelongElsewhere',
+            '{{name}}’s connectors belong to another Orca account.',
+            { name }
+          )
+        : t('bots.host.notice.linksBelong', '{{name}}’s connectors belong to {{email}}.', {
+            name,
+            email: linkedTo.email
+          })
+    return joinSentences([text, owner])
+  }
   const signInButton = (label: string): React.JSX.Element | null =>
     signInFromHere === null ? null : signInFromHere !== 'start' ? (
       <BotHostSignInBlocked hostId={hostId} host={host} why={signInFromHere} />
@@ -339,27 +364,21 @@ function ServerNotice({
           </>
         )
       case 'signed-out':
+        if (pairedWeb) {
+          return line(
+            withLinkedAccount(
+              t('bots.host.notice.pairedWebSignedOut', pairedWebSignedOutNotice('{{host}}'), {
+                host
+              })
+            )
+          )
+        }
         return (
           <>
             {lead
               ? line(
-                  joinSentences(
-                    [
-                      t('bots.host.notice.signedOut', '{{host}} is signed out of Orca.', { host }),
-                      state.linkedTo?.email === null
-                        ? t(
-                            'bots.host.notice.linksBelongElsewhere',
-                            '{{name}}’s connectors belong to another Orca account.',
-                            { name }
-                          )
-                        : state.linkedTo?.email
-                          ? t(
-                              'bots.host.notice.linksBelong',
-                              '{{name}}’s connectors belong to {{email}}.',
-                              { name, email: state.linkedTo.email }
-                            )
-                          : ''
-                    ].filter(Boolean)
+                  withLinkedAccount(
+                    t('bots.host.notice.signedOut', '{{host}} is signed out of Orca.', { host })
                   )
                 )
               : line(
@@ -392,8 +411,13 @@ function ServerNotice({
 
 /** A server bot's notice; a bot on this computer has BotCloudSignInNotice. */
 export function BotConnectorsHostNotice({ bot }: { bot: Bot }): React.JSX.Element | null {
-  const host = useBotHostLabel(bot.hostId)
-  return host ? <ServerNotice hostId={bot.hostId} host={host} bot={bot} /> : null
+  const listed = useBotHostLabel(bot.hostId)
+  const server = usePairedWebServerLabel()
+  // The server's name is only this window's own host; an unlisted other host stays unnamed.
+  const host = listed ?? (bot.hostId === LOCAL_EXECUTION_HOST_ID ? server : null)
+  return host ? (
+    <ServerNotice hostId={bot.hostId} host={host} bot={bot} pairedWeb={listed === null} />
+  ) : null
 }
 
 /** Settings › Bots: why a server's bots aren't reached, and its sign-in, for all of its bots. */

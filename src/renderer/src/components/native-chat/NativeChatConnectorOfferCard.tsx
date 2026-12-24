@@ -3,7 +3,7 @@
 import { Button } from '@/components/ui/button'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
-import { useCardBot } from '@/lib/bot-catalog'
+import { useBotHostConnectorStatus, useCardBot } from '@/lib/bot-catalog'
 import { useBotGitHub } from '@/lib/bot-github-state'
 import { slackTeamState, useBotSlack } from '@/lib/bot-slack-state'
 import { connectorDescription } from '../bots/bot-connector-descriptions'
@@ -18,6 +18,8 @@ import {
   type ConnectorOfferSource,
   type LinkedOfferSource
 } from '../../../../shared/bots/bot-connector-offer'
+import { serverSignInCommand } from '../../../../shared/bots/paired-web-sign-in-copy'
+import { orcaCloudNeedsSignIn } from '../../../../shared/bots/host-orca-sign-in'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import {
   NativeChatCardActions,
@@ -27,10 +29,11 @@ import {
 import { NativeChatOfferActions, useNativeChatOffer } from './NativeChatOfferActions'
 import { NativeChatGoogleOfferCard } from './NativeChatGoogleOfferCard'
 import { notReaching, ServerSignInOffer, SignInOffer } from './NativeChatSignInOffer'
+import { NativeChatPairedWebSignInOffer } from './NativeChatPairedWebSignInOffer'
 import { OrcaCloudSignInLine, orcaCloudSignInReason } from '../bots/orca-cloud-sign-in'
 import { useOrcaCloudNeedsSignIn } from '../bots/orca-cloud-signed-out'
 import { BotConnectorsHostNotice, useServerNoticeState } from '../bots/BotConnectorsHostNotice'
-import { useBotHostLabel } from '../bots/use-bot-host-label'
+import { useBotHostLabel, usePairedWebServerLabel } from '../bots/use-bot-host-label'
 import { GhSignedOutLine, useGhSignedOutHost } from '../bots/github/GhSignedOutLine'
 
 type OfferProps = {
@@ -251,10 +254,27 @@ export function NativeChatConnectorOfferCard({
   /** The host's line, for a bot this window doesn't list. */
   fallback: string
 }): React.JSX.Element {
+  const pairedServer = usePairedWebServerLabel()
+  const localNeedsSignIn = useOrcaCloudNeedsSignIn()
   // The bot on the host this chat runs on: ids are random per host, so another host's may match.
   const { bot } = useCardBot(offer.botId)
+  const hostConnectorStatus = useBotHostConnectorStatus(bot?.hostId ?? LOCAL_EXECUTION_HOST_ID)
   if (!bot) {
     return <p className="text-sm text-chat-foreground-faint">{fallback}</p>
+  }
+  // The paired server's name and sign-in command only fit the bots on that server.
+  const server = bot.hostId === LOCAL_EXECUTION_HOST_ID ? pairedServer : null
+  // Paired web reads the server's bots.list state; desktop still reads this computer's sign-in state.
+  const needsSignIn = server ? orcaCloudNeedsSignIn(hostConnectorStatus) : localNeedsSignIn
+  if (server && needsSignIn && (offer.signIn || offer.source === 'webhook')) {
+    return (
+      <NativeChatPairedWebSignInOffer
+        bot={bot}
+        source={offer.source}
+        server={server}
+        command={serverSignInCommand(hostConnectorStatus)}
+      />
+    )
   }
   if (offer.signIn || offer.source === 'webhook') {
     // Sign in here signs in only this desktop; another host's bot keeps the host's own line.

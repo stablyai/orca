@@ -1,11 +1,17 @@
 import React from 'react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
-import { useBotHostLabel } from './use-bot-host-label'
+import { pairedWebServerSignInLine } from '../../../../shared/bots/paired-web-sign-in-copy'
+import {
+  useBotHostLabel,
+  usePairedWebServerLabel,
+  usePairedWebSignInCommand
+} from './use-bot-host-label'
 import { startBotHostSignIn } from '@/lib/bot-host-orca-account'
 import { showSignInBesidePage } from './BotConnectorsHostNotice'
 import { BotHostSignInBlocked, useBotHostSignInFromHere } from './bot-host-sign-in-from-here'
 import type { Bot } from '../../../../shared/bot-types'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { appStoreActions } from '@/store/actions'
 
 /**
@@ -22,6 +28,8 @@ export function BotHostSignInButton({
 }): React.JSX.Element | null {
   const t = useTranslate()
   const host = useBotHostLabel(bot.hostId)
+  const server = usePairedWebServerLabel()
+  const command = usePairedWebSignInCommand()
   const openSettingsTarget = appStoreActions.openSettingsTarget
   const openSettingsPage = appStoreActions.openSettingsPage
   const signInFromHere = useBotHostSignInFromHere(bot.hostId)
@@ -30,6 +38,16 @@ export function BotHostSignInButton({
       <div className="flex flex-col gap-1 text-sm text-muted-foreground">
         <BotHostSignInBlocked hostId={bot.hostId} host={host} why={signInFromHere} />
       </div>
+    )
+  }
+  if (!host && server && bot.hostId === LOCAL_EXECUTION_HOST_ID) {
+    return (
+      <p className="text-sm text-muted-foreground">
+        {t('bots.host.signIn.pairedWeb', pairedWebServerSignInLine('{{host}}', '{{command}}'), {
+          host: server,
+          command
+        })}
+      </p>
     )
   }
   if (host) {
