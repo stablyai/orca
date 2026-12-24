@@ -263,5 +263,3 @@ export function useMarkdownPreviewSourceFoundation({
     resolvedSourceRuntimeEnvironmentId
   }
 }
-
-export type MarkdownPreviewSourceFoundation = ReturnType<typeof useMarkdownPreviewSourceFoundation>

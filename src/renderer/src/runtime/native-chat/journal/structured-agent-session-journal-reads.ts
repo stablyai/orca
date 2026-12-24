@@ -11,6 +11,7 @@ import '../requests/structured-agent-session-request-timeouts'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { AgentSessionConversationOutline } from '../../../../../shared/agent-session/view/messages/agent-session-conversation-outline'
 import { structuredAgentSessionHostSupports } from '../host-capabilities/structured-agent-session-host-support'
+import type { AgentSessionItemResult } from '../../../../../shared/agent-session/view/agent-session-item-result'
 import type { AgentJournalRenderItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 
 /** Null when the host predates the outline, without calling it. A failed read
@@ -41,10 +42,22 @@ export async function readStructuredAgentSessionItem(
   sessionId: string,
   itemId: string
 ): Promise<AgentJournalRenderItem | null> {
-  const result = await callRuntimeRpc<{ item: AgentJournalRenderItem | null }>(
-    target,
+  const result = await callRuntimeRpc<AgentSessionItemResult>(target, 'agentSession.item', {
+    sessionId,
+    itemId
+  })
+  return result?.item ?? null
+}
+
+/** The saved account a not-signed-in failure on this computer ran on; null when it isn't known. */
+export async function readLocalFailureLaunchedAccountId(
+  sessionId: string,
+  itemId: string
+): Promise<string | null> {
+  const result = await callRuntimeRpc<AgentSessionItemResult>(
+    { kind: 'local' },
     'agentSession.item',
     { sessionId, itemId }
   )
-  return result?.item ?? null
+  return result?.launchedAccountId ?? null
 }

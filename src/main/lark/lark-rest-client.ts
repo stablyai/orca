@@ -1,6 +1,7 @@
 // Typed Feishu/Lark Open API client built on plain fetch transport.
-import { randomUUID } from 'node:crypto'
 import type { LarkGroupMsgStatus, LarkRegion } from '../../shared/connector-bot-lark-contract'
+import { larkIdempotencyUuid } from './lark-message-text'
+export { larkIdempotencyUuid }
 import {
   asLarkNumber,
   asLarkRecord,
@@ -126,7 +127,7 @@ export class LarkRestClient {
       receive_id: input.receiveId,
       msg_type: input.msgType,
       content: toContent(input.content),
-      uuid: input.uuid ?? randomUUID()
+      uuid: larkIdempotencyUuid(input.uuid)
     }
     return parseMessageResult(
       asLarkRecord((await this.transport.authedJson('POST', path, body)).data)
@@ -145,17 +146,24 @@ export class LarkRestClient {
       msg_type: input.msgType,
       content: toContent(input.content),
       ...(input.replyInThread ? { reply_in_thread: true } : {}),
-      uuid: input.uuid ?? randomUUID()
+      uuid: larkIdempotencyUuid(input.uuid)
     }
     return parseMessageResult(
       asLarkRecord((await this.transport.authedJson('POST', path, body)).data)
     )
   }
 
-  async patchCardMessage(messageId: string, card: string | LarkRawRecord): Promise<void> {
-    await this.transport.authedJson('PATCH', `/open-apis/im/v1/messages/${enc(messageId)}`, {
-      content: toContent(card)
-    })
+  async patchCardMessage(
+    messageId: string,
+    card: string | LarkRawRecord,
+    options?: { maxRateLimitRetries?: number }
+  ): Promise<void> {
+    await this.transport.authedJson(
+      'PATCH',
+      `/open-apis/im/v1/messages/${enc(messageId)}`,
+      { content: toContent(card) },
+      options
+    )
   }
 
   async deleteMessage(messageId: string): Promise<void> {

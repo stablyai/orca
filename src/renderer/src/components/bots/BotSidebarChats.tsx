@@ -61,6 +61,7 @@ export function BotSidebarChats({
   showOlder,
   onToggleOlder,
   onOpen,
+  onFrontRowShown,
   onShortcutWorkersChange
 }: {
   bot: Bot
@@ -78,6 +79,8 @@ export function BotSidebarChats({
   showOlder: boolean
   onToggleOlder: () => void
   onOpen: () => void
+  /** Whether one of the rows drawn here is the chat in front. */
+  onFrontRowShown?: (shown: boolean) => void
   onShortcutWorkersChange?: BotWindowEntryWorkersHandler
 }): React.JSX.Element | null {
   const { chats, workspaceChats, workspaceChatsByHost: byHost } = tree
@@ -153,9 +156,21 @@ export function BotSidebarChats({
     activeLineId: activeLine?.id ?? null,
     reveal: revealHeld,
     front,
-    fresh: tree.state === 'ready' && tree.landed && !tree.refreshFailed && !tree.changeUnread,
+    fresh: tree.state === 'ready' && tree.landed && !tree.refreshFailed,
+    changes: tree.changes,
     held
   })
+  const frontRowShown =
+    front !== null &&
+    (showOlder ? [...recent, ...older] : recent).some(({ chat }) => chat.chatId === front.entityId)
+  // Before paint, so the bot's card and the row never both draw as current.
+  useLayoutEffect(() => {
+    if (!frontRowShown || !onFrontRowShown) {
+      return
+    }
+    onFrontRowShown(true)
+    return () => onFrontRowShown(false)
+  }, [frontRowShown, onFrontRowShown])
   useLayoutEffect(() => {
     const ids = new Set(older.map((chatView) => chatView.chat.chatId))
     // A chat that leaves the older list no longer counts as a focused older row, even if it folds again.
@@ -258,14 +273,16 @@ export function BotSidebarChats({
     <div ref={holdRef} className="contents" {...holdHandlers}>
       {rows}
       {view.stray.length > 0 ? (
-        <AttachedWorktreeCards
-          roots={view.stray}
-          lineageChildrenByParentIdentity={lineageChildrenByParentIdentity}
-          compactLine
-          lineOwnerHostId={bot.hostId}
-          {...workerLines}
-          onOpen={onOpen}
-        />
+        <div className="-ml-1 flex flex-col gap-1">
+          <AttachedWorktreeCards
+            roots={view.stray}
+            lineageChildrenByParentIdentity={lineageChildrenByParentIdentity}
+            compactLine
+            lineOwnerHostId={bot.hostId}
+            {...workerLines}
+            onOpen={onOpen}
+          />
+        </div>
       ) : null}
     </div>
   )
@@ -389,7 +406,7 @@ function BotSidebarChat({
         </div>
       </BotChatContextMenu>
       {open ? (
-        <div className="ml-3 flex flex-col gap-1">
+        <div className="-ml-1 flex flex-col gap-1">
           <AttachedWorktreeCards
             roots={lines}
             lineageChildrenByParentIdentity={lineageChildrenByParentIdentity}
@@ -410,7 +427,7 @@ function BotSidebarChat({
                 : []
             }
             onFewer={steps > 0 ? () => onStep(0) : null}
-            className="pr-2 pb-1 pl-4.75"
+            className="pr-2 pb-1 pl-8.75"
           />
         </div>
       ) : null}

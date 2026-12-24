@@ -6,6 +6,10 @@ import { useLatchedOpen } from '@/app-shell/root-surfaces/use-latched-open'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { DropdownMenu, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import {
+  DropdownMenuPointAnchor,
+  type MenuAnchorPoint
+} from '@/components/ui/dropdown-menu-point-anchor'
 import { keepPaneFocusPressProps } from '@/lib/overlay-interaction/focus-keeping-press'
 import { useTranslate } from '@/i18n/use-translate'
 import type { ProjectGroup } from '../../../../../../shared/project/groups/project-group-types'
@@ -14,6 +18,7 @@ import type {
   WorktreeVisibilityDefaults
 } from '../../../../../../shared/repository/repo-types'
 import { isEventTargetInsideCurrentTarget } from '../../workspace-card/controller/worktree-card-dom-events'
+import { orderHoldListOf } from '../listing/use-order-hold'
 import { REPO_HEADER_ACTION_BUTTON_CLASS } from './repo-header-action-button-class'
 import { getRepoHeaderCreateState } from './repo-header-create-state'
 import {
@@ -69,14 +74,14 @@ export function RepoHeaderMenuScope({
   children: React.ReactNode
 }): React.JSX.Element {
   const [open, setOpen] = useState(false)
-  const [anchorPoint, setAnchorPoint] = useState<{ x: number; y: number } | null>(null)
+  const [anchorPoint, setAnchorPoint] = useState<MenuAnchorPoint | null>(null)
   const [resolvedWindowEntries, setResolvedWindowEntries] = useState<
     readonly ResolvedProjectWindowEntry[] | null
   >(null)
   const hasOpenedContextMenu = useLatchedOpen(open && anchorPoint !== null)
 
   const requestOpen = useCallback(
-    (point: { x: number; y: number } | null): void => {
+    (point: MenuAnchorPoint | null): void => {
       if (!repo) {
         return
       }
@@ -126,8 +131,11 @@ export function RepoHeaderMenuScope({
       requestOpen(null)
       return
     }
-    const bounds = event.currentTarget.getBoundingClientRect()
-    requestOpen({ x: event.clientX - bounds.left, y: event.clientY - bounds.top })
+    requestOpen({
+      x: event.clientX,
+      y: event.clientY,
+      orderHoldList: orderHoldListOf(event.currentTarget)
+    })
   }
 
   return (
@@ -136,14 +144,7 @@ export function RepoHeaderMenuScope({
         {children}
         {anchorPoint !== null ? (
           <DropdownMenu modal={false} open={open} onOpenChange={handleOpenChange}>
-            <DropdownMenuTrigger asChild>
-              <button
-                aria-hidden
-                tabIndex={-1}
-                className="pointer-events-none absolute size-px opacity-0"
-                style={{ left: anchorPoint.x, top: anchorPoint.y }}
-              />
-            </DropdownMenuTrigger>
+            <DropdownMenuPointAnchor {...anchorPoint} />
             {hasOpenedContextMenu ? (
               <React.Suspense fallback={null}>
                 <LazyRepoHeaderProjectActionsMenuContent

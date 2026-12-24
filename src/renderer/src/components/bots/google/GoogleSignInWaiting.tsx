@@ -3,8 +3,8 @@ import { finishGoogleSignInWithAddress, openGoogleSignInAgain } from './google-c
 import { ExternalLink } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
-import { ConnectWaiting } from '../connector-connect-parts'
-import { SignInAddressPaste } from '../SignInAddressPaste'
+import { ConnectWaiting } from '../connectors/connector-connect-parts'
+import { SignInAddressPaste } from '../tools/SignInAddressPaste'
 import { GoogleAccessBlockedLine } from './GoogleSignInTrouble'
 import type { GoogleSignInState } from './use-google-sign-in'
 

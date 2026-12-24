@@ -6,7 +6,14 @@ vi.mock('@/runtime/source-control/git/runtime-git-status-client', () => ({
   getRuntimeGitHistory
 }))
 vi.mock('@/store', () => ({
-  useAppStore: { getState: () => ({ openFiles: [], gitGraphFiltersByWorktree: {} }) }
+  useAppStore: {
+    getState: () => ({
+      openFiles: [],
+      gitGraphFiltersByWorktree: {},
+      repos: [],
+      worktreesByRepo: {}
+    })
+  }
 }))
 vi.mock('@/lib/source-control/graph/git-graph-tab', () => ({
   gitGraphScope: () => ({
