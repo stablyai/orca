@@ -26,7 +26,7 @@ export type ScopedExternalAutomationManager = {
   manager: ExternalAutomationManager
 }
 
-/** A scope that answered with neither a manager nor a denial: it was not checked. */
+/** A scope that could not be checked; its manager, if any, holds only what could still be read. */
 export type ScopedExternalAutomationFailure = {
   scope: ExternalAutomationScope
   message: string
@@ -100,6 +100,9 @@ export async function listScopedExternalAutomationManagers(
     }
     if (!result.manager) {
       continue
+    }
+    if (result.manager.status === 'unavailable' && result.manager.error) {
+      failures.push({ scope, message: result.manager.error })
     }
     managers.push({ scope, manager: result.manager })
   }

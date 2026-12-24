@@ -11,6 +11,7 @@ import type { AutomationOwnerRef } from '../../../../../shared/automations/owner
 import { ownerKey } from '../../../../../shared/automations/ownership/automation-owner-key'
 import type { HostRemovalTarget } from '../../sidebar/host-lifecycle/host-rename-remove'
 import type { AutomationHostCatalogEntry } from '../hosts/automation-host-catalog-types'
+import { getExternalAutomationErrorMessage } from './external-automation-error-copy'
 import type { ScopedExternalAutomationFailure } from './external-automation-scope-client'
 
 export type ExternalAutomationUncheckedHostRemoval = {
@@ -94,10 +95,11 @@ export function externalAutomationUncheckedHosts(
   // Per host, not per provider: two failed providers are still one unchecked host.
   for (const failure of failures) {
     const key = ownerKey(failure.scope.owner)
+    const reason = getExternalAutomationErrorMessage(failure.message, t)
     const existing = hosts.get(key)
     if (existing) {
-      if (failure.message && !existing.reasons.includes(failure.message)) {
-        existing.reasons.push(failure.message)
+      if (reason && !existing.reasons.includes(reason)) {
+        existing.reasons.push(reason)
       }
       continue
     }
@@ -105,7 +107,7 @@ export function externalAutomationUncheckedHosts(
     hosts.set(key, {
       key,
       label: entry?.label ?? t('auto.components.automations.emptyState.unknownHost', 'this host'),
-      reasons: failure.message ? [failure.message] : [],
+      reasons: reason ? [reason] : [],
       entry,
       removal: externalAutomationUncheckedHostRemoval(failure.scope.owner, entry)
     })

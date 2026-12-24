@@ -81,6 +81,14 @@ export function AutomationsPageListPanel({
       hostCatalog.selectHost({ kind: 'all' })
     }
   }
+  // A user's own refresh must probe a failed host again, not replay its cached failure.
+  const refreshUncheckedHosts = (): void => {
+    void pageRefresh.refresh({
+      refreshExternalScopeKeys: list.scopedExternal.failures.map((failure) =>
+        externalAutomationScopeKey(failure.scope)
+      )
+    })
+  }
   return (
     <>
       <RailPageHeader
@@ -98,7 +106,7 @@ export function AutomationsPageListPanel({
                 busy={isLoading}
                 onRefresh={() => {
                   hostCatalog.refreshHosts()
-                  void pageRefresh.refresh()
+                  refreshUncheckedHosts()
                 }}
               />
               <RailPagePrimaryButton
@@ -140,11 +148,7 @@ export function AutomationsPageListPanel({
                     hostCatalog.recover('retry', host.entry)
                   }
                 }
-                void pageRefresh.refresh({
-                  refreshExternalScopeKeys: list.scopedExternal.failures.map((failure) =>
-                    externalAutomationScopeKey(failure.scope)
-                  )
-                })
+                refreshUncheckedHosts()
               }}
             />
           )}

@@ -1609,7 +1609,7 @@
       "errors": {
         "incompleteInventory": "OpenClaw returned an incomplete automation job list. Manage these jobs in OpenClaw.",
         "invalidInventory": "OpenClaw returned an invalid automation job list.",
-        "localGatewayRequired": "OpenClaw must resolve to a local loopback Gateway to manage automations on this computer."
+        "localGatewayRequired": "OpenClaw on this computer uses a Gateway on another machine. Manage its automations there."
       }
     },
     "extraAgentArgs": {

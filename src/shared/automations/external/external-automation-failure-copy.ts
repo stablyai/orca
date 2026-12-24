@@ -4,5 +4,5 @@ export const OPENCLAW_AUTOMATION_FAILURE_COPY = {
   incompleteInventory:
     'OpenClaw returned an incomplete automation job list. Manage these jobs in OpenClaw.',
   localGatewayRequired:
-    'OpenClaw must resolve to a local loopback Gateway to manage automations on this computer.'
+    'OpenClaw on this computer uses a Gateway on another machine. Manage its automations there.'
 } as const
