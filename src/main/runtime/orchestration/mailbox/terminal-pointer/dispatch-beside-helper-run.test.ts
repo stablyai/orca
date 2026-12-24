@@ -288,7 +288,7 @@ describe('a worker terminal that also coordinates a helper Run', () => {
   })
 
   it.each(['local', 'remote'] as const)(
-    'tells a worker its completed %s Dispatch has nothing to read, not to stop',
+    'tells a worker its completed %s Dispatch is finished, not to stop',
     async (kind) => {
       const db = createDatabase('orca-completed-dispatch-check-')
       const { runtime } = await createRuntime(db)

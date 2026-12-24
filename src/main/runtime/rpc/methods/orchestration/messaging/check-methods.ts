@@ -31,7 +31,8 @@ import {
   dispatchFenced,
   findCheckedDispatch,
   findCompletedDispatchMailbox,
-  isSupersededDispatch
+  isSupersededDispatch,
+  namedDispatchRefused
 } from './dispatch-mailbox-fence'
 
 export const ORCHESTRATION_CHECK_METHODS = [
@@ -209,7 +210,7 @@ export const ORCHESTRATION_CHECK_METHODS = [
             params.dispatch
           )
           if (!completed) {
-            throw dispatchFenced()
+            throw namedDispatchRefused(params.dispatch)
           }
           return finishedDispatchReceipt(
             completed,

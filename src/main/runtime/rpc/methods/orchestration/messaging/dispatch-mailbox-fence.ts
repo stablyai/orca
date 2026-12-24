@@ -11,6 +11,14 @@ export function dispatchFenced(): OrchestrationError {
   return new OrchestrationError('consumer_fenced', DISPATCH_FENCED_MESSAGE)
 }
 
+/** The caller of a named check may be a worker that lost the Dispatch, or one that never held it. */
+export function namedDispatchRefused(dispatchId: string): OrchestrationError {
+  return new OrchestrationError(
+    'consumer_fenced',
+    `Dispatch ${dispatchId} is not an active Dispatch of this terminal, so nothing was read. If this process was its worker, the Attempt was re-attached to another worker or settled: stop, do not send worker_done and do not retry the check. Otherwise run check without --dispatch.`
+  )
+}
+
 /** Delivery fencing is generic; a worker needs to hear that it lost the Dispatch, not the Run. */
 export function asDispatchFence(error: unknown): unknown {
   return error instanceof OrchestrationError && error.code === 'consumer_fenced'
