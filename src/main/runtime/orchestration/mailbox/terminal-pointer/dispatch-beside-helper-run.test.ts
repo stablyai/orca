@@ -157,6 +157,23 @@ describe('a worker terminal that also coordinates a helper Run', () => {
     db.close()
   })
 
+  it('keeps the plain wake for a worker without a helper Run', async () => {
+    vi.useFakeTimers()
+    const db = createDatabase('orca-dispatch-without-helper-')
+    const harness = await createRuntime(db)
+    const dispatch = parentDispatch(db, TERMINAL_HANDLE, PANE_KEY)
+    insertDispatchReply(db, dispatch.id, dispatch.run_id)
+
+    await driveToLiveIdle(harness.runtime)
+    await vi.advanceTimersByTimeAsync(500)
+
+    expect(harness.write).toHaveBeenCalledWith(
+      PTY_ID,
+      expect.stringContaining(`orchestration check --terminal ${TERMINAL_HANDLE}`)
+    )
+    db.close()
+  })
+
   it('does not type a pointer for a Dispatch owned by another terminal', async () => {
     vi.useFakeTimers()
     const db = createDatabase('orca-foreign-dispatch-')
