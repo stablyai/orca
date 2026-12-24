@@ -95,23 +95,15 @@ export function EmulatorDeviceFrame({
   const controlStream = useEmulatorControlStream(wsUrl, canInteract, scrcpyDeviceId, onDuoChange)
   const { connected, config, sendTouch } = controlStream
   const reportedOrientation = config?.orientation
-  const hinge = config?.hingeDegrees
-  const view = config?.duoViewOrientation
   const visualStreamGeometry = useMemo(
-    () =>
-      resolveVisualStreamGeometry(
-        streamSize,
-        visualOrientation,
-        reportedOrientation,
-        hinge !== undefined && view ? { hingeDegrees: hinge, view } : undefined
-      ),
-    [hinge, reportedOrientation, streamSize, view, visualOrientation]
+    () => resolveVisualStreamGeometry(streamSize, visualOrientation, config),
+    [config, streamSize, visualOrientation]
   )
   // serve-sim takes touches in raw panel coordinates, so input undoes the picture's turn.
   const inputRotation = scrcpyDeviceId ? 0 : visualStreamGeometry.streamRotation
   // A locked app keeps its home indicator on the UI bottom even when the device turns.
   const homeRotation =
-    hinge !== undefined && view && reportedOrientation
+    visualStreamGeometry.duo && reportedOrientation
       ? orientationDegrees[reportedOrientation]
       : inputRotation
   const {

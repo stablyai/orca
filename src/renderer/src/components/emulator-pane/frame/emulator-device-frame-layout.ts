@@ -1,5 +1,4 @@
-import type { z } from 'zod'
-import type { RotateOrientation } from '../../../../../shared/rpc-contract/emulator/emulator-params'
+import type { ServeSimConfig } from '../streaming/serve-sim-config'
 
 export type DeviceFrameKind = 'phone' | 'tablet'
 
@@ -9,7 +8,7 @@ export type StreamSize = {
 }
 
 // The UI orientation serve-sim reports; its frames stay in the raw panel's portrait layout.
-export type EmulatorStreamOrientation = z.infer<typeof RotateOrientation>
+export type EmulatorStreamOrientation = ServeSimConfig['orientation']
 
 export type EmulatorDeviceVisualOrientation = 'portrait' | 'landscape'
 
@@ -33,6 +32,7 @@ export type DeviceFrameLayout = {
 
 export type VisualStreamGeometry = {
   aspectRatio: number
+  duo?: boolean
   size: StreamSize | null
   streamRotation: -90 | 0 | 90 | 180
 }
@@ -90,14 +90,15 @@ function duoRotation(
 export function resolveVisualStreamGeometry(
   streamSize: StreamSize | null,
   visualOrientation: EmulatorDeviceVisualOrientation,
-  reportedOrientation?: EmulatorStreamOrientation | null,
-  duo?: { hingeDegrees: number; view: EmulatorStreamOrientation }
+  config?: ServeSimConfig | null
 ): VisualStreamGeometry {
-  if (streamSize && reportedOrientation) {
+  if (streamSize && config) {
     const { width, height } = streamSize
+    const { orientation: reportedOrientation, hingeDegrees, duoViewOrientation } = config
+    const duo = hingeDegrees !== undefined && duoViewOrientation !== undefined
     // Landscape-sized frames already carry upright pixels, matching serve-sim's own preview.
     const streamRotation = duo
-      ? duoRotation(streamSize, duo.hingeDegrees, duo.view)
+      ? duoRotation(streamSize, hingeDegrees, duoViewOrientation)
       : reportedOrientation === 'portrait_upside_down'
         ? 180
         : width <= height && reportedOrientation === 'landscape_left'
@@ -107,7 +108,7 @@ export function resolveVisualStreamGeometry(
             : 0
     const quarterTurn = Math.abs(streamRotation) === 90
     const size = quarterTurn ? { width: height, height: width } : { width, height }
-    return { aspectRatio: size.width / size.height, size, streamRotation }
+    return { aspectRatio: size.width / size.height, size, streamRotation, duo }
   }
   // The physical frame/input rect must follow successful rotation even when serve-sim retains the old canvas dimensions.
   const width = streamSize?.width ?? 9
