@@ -1,10 +1,5 @@
 import { RuntimePreallocatedTerminalHandles } from '../identity/preallocated-terminal-handles'
 import type { PtyIncarnationId } from '../../../../shared/terminal/pty/lifecycle/pty-incarnation'
-import { getPtyExecutionHost } from '../../../../shared/terminal/pty/lifecycle/terminal-execution-host'
-import {
-  getConnectionExecutionHostId,
-  parseExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
 import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
 
 export abstract class OrcaRuntimeWithInvalidateAllHandlesForPty extends RuntimePreallocatedTerminalHandles {
@@ -130,19 +125,9 @@ export abstract class OrcaRuntimeWithInvalidateAllHandlesForPty extends RuntimeP
 
   protected invalidatePtyControllerInventoryForLifecycle(
     ptyId: string,
-    connectionId?: string | null
+    connectionId = this.ptysById.get(ptyId)?.connectionId
   ): void {
-    const generation = ++this.ptyControllerInventorySequence
-    const hostId = getPtyExecutionHost(ptyId)
-    if (hostId === 'foreign' || (hostId && parseExecutionHostId(hostId)?.kind === 'runtime')) {
-      this.ptyControllerAggregateInventoryGeneration = generation
-      return
-    }
-    const connection =
-      connectionId === undefined ? this.ptysById.get(ptyId)?.connectionId : connectionId
-    const providerKey = hostId ?? getConnectionExecutionHostId(connection)
-    // A pending census predates this admission or exit, including legacy IDs without an incarnation.
-    this.ptyControllerInventoryGenerationByProvider.set(providerKey, generation)
+    this.ptyControllerListings.invalidateForPty(ptyId, connectionId)
   }
 
   isPtyRegistrationPending(ptyId: string): boolean {

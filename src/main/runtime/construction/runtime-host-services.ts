@@ -1,3 +1,4 @@
+import { PtyControllerListings } from '../terminal/lifecycle/pty-controller-listings'
 import { RuntimeAgentStatusSources } from './runtime-agent-status-sources'
 import type { WorkspaceSessionPartitionId } from '../../../shared/workspace-session/teammate-homes-session-partition'
 import type { ClaudeAccountSelectedHandler } from '../../../shared/agent-accounts/managed-account-types'
@@ -235,11 +236,7 @@ export abstract class OrcaRuntimeWithPreservedBranchCleanup extends RuntimeAgent
     CompatibilityAuthority.RestoredOrchestrationAuthorityReceipt
   >()
 
-  protected ptyControllerInventorySequence = 0
-
-  protected ptyControllerAggregateInventoryGeneration = 0
-
-  protected ptyControllerInventoryGenerationByProvider = new Map<string, number>()
+  protected readonly ptyControllerListings = new PtyControllerListings(() => this.ptyController)
 
   protected readonly accounts = new RuntimeAccountController((change) =>
     this.onClaudeAccountSelected(change)
