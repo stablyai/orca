@@ -1,3 +1,4 @@
+import type { StoreApi } from 'zustand'
 import type { RepoSlice } from './repos/repo-state'
 import type { SparsePresetsSlice } from './slices/worktrees/create/sparse-presets'
 import type { WorktreeSlice } from './slices/worktrees/worktree-slice-contract'
@@ -109,3 +110,6 @@ export type AppState = RepoSlice &
   WorkspaceAttentionSlice &
   EphemeralVmLifecycleSlice &
   TeammateViewSlice
+
+export type AppStoreSet = StoreApi<AppState>['setState']
+export type AppStoreGet = StoreApi<AppState>['getState']
