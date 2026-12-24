@@ -76,7 +76,7 @@ export default function SortableTab({
   canContinueInTerminal = true,
   identityIcon,
   identityDetail,
-  unread = false,
+  unread,
   fork
 }: SortableTabProps): React.JSX.Element {
   const t = useTranslate()
@@ -86,10 +86,9 @@ export default function SortableTab({
   // A chat's status and unread rows name it by its conversation's pane address.
   const statusTabId = nativeChat ? chatPaneAddressTabId(nativeChat.sessionId) : tab.id
   // Why: agent-completion unread exists even with terminal-attention off; collapse both sources to one primitive so unrelated tabs don't re-render.
-  const hasUnreadActivity = useAppStoreFields(
+  const ownsUnreadMarker = useAppStoreFields(
     ['unreadTerminalTabs', 'unreadAgentCompletionPanes'],
     (s) =>
-      unread ||
       terminalTabHasUnreadActivity({
         terminalTabId: tab.id,
         completionTabId: statusTabId,
@@ -97,6 +96,7 @@ export default function SortableTab({
         unreadAgentCompletionPanes: s.unreadAgentCompletionPanes
       })
   )
+  const hasUnreadActivity = unread === true || ownsUnreadMarker
   const { activityStatus, programProgress } = useTerminalTabActivity({
     id: statusTabId,
     title: signalTitle ?? tab.title,
@@ -383,6 +383,7 @@ export default function SortableTab({
             onRenameOpen={handleRenameOpen}
             onSetTabColor={onSetTabColor}
             onTogglePin={onTogglePin}
+            isUnread={unread === undefined ? ownsUnreadMarker : undefined}
             canToggleViewMode={canToggleViewMode}
             isChatView={isChatView}
             onToggleViewMode={onToggleViewMode}

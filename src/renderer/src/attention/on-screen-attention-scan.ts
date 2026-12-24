@@ -30,7 +30,10 @@ import {
   isWorkspaceFlagSet,
   onScreenHostId
 } from '@/store/slices/workspace-attention/workspace-unread-flag-reads'
-import { paneKeyTabId } from '@/store/slices/workspace-attention/workspace-live-markers'
+import {
+  isTabMarkedUnreadByUser,
+  paneKeyTabId
+} from '@/store/slices/workspace-attention/workspace-live-markers'
 import { chatPaneAddressTabId } from '../../../shared/agent-session/view/structured-agent-session-projection'
 import { isOrcaWindowForegroundFocused } from '@/attention/orca-window-foreground-focus'
 import type { ClientWorkspaceViewReporter } from './client-workspace-view-report'
@@ -54,7 +57,11 @@ export type OnScreenAttentionEnvironment = {
   viewReporter?: ClientWorkspaceViewReporter
 }
 
-function hasMarkersOnScreen(s: AppState, targets: readonly AutoAckTabTarget[]): boolean {
+function hasMarkersOnScreen(
+  s: AppState,
+  targets: readonly AutoAckTabTarget[],
+  arrived: boolean
+): boolean {
   // A chat's pane keys name its conversation address; its tab id may be another chat's address.
   const paneTabIds = new Set(
     targets.map(({ tabId, sessionId }) =>
@@ -63,8 +70,10 @@ function hasMarkersOnScreen(s: AppState, targets: readonly AutoAckTabTarget[]): 
   )
   const onScreen = (paneKey: string): boolean => paneTabIds.has(paneKeyTabId(paneKey) ?? '')
   return (
-    targets.some(({ tabId }) => Boolean(s.unreadTerminalTabs[tabId])) ||
-    Object.keys(s.unreadAgentCompletionPanes).some(onScreen)
+    targets.some(
+      ({ tabId }) =>
+        Boolean(s.unreadTerminalTabs[tabId]) && (arrived || !isTabMarkedUnreadByUser(s, tabId))
+    ) || Object.keys(s.unreadAgentCompletionPanes).some(onScreen)
   )
 }
 
@@ -179,7 +188,7 @@ export function startOnScreenAttentionScan(
     if (!options?.presenceConfirmed && !isPresenceConfirmed()) {
       const records = readAgentAttentionTurnRecords(s)
       const hasAttention =
-        hasMarkersOnScreen(s, targets) ||
+        hasMarkersOnScreen(s, targets, arrived) ||
         (arrived &&
           workspaceIds.some((workspaceId) =>
             isWorkspaceFlagSet(s, workspaceId, onScreenHostId(s, workspaceId))
@@ -226,7 +235,7 @@ export function startOnScreenAttentionScan(
       }
     }
 
-    const markersRead = hasMarkersOnScreen(store.getState(), targets)
+    const markersRead = hasMarkersOnScreen(store.getState(), targets, arrived)
     for (const target of targets) {
       // Reread after each acknowledgement: synchronous store re-entry may already have handled later targets.
       acknowledgeViewedAutoAckTarget(store.getState(), target, {
