@@ -1,4 +1,4 @@
-// Per-session authorization for Claude Read calls into the shared attachment store (#53896).
+// Allows a chat's own attachment Reads (#53896) where the CLI was not given their folders.
 import { lstat, realpath } from 'node:fs/promises'
 import { isAbsolute, join } from 'node:path'
 import { isAgentSessionAttachmentStorePath } from '../../../../shared/agent-session/agent-session-attachments'

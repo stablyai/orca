@@ -4,7 +4,12 @@ import { basename, dirname, join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import type { CanUseTool } from '@anthropic-ai/claude-agent-sdk'
 import { REPLY_ONLY_REFUSAL, type ReadOnlySessionMode } from '../../../bots/bot-look-around-policy'
+import { ensureAgentSessionAttachmentClaimTables } from '../../../native-chat/agent-session-attachments/agent-session-attachment-claims'
 import { AgentSessionAttachmentStore } from '../../../native-chat/agent-session-attachments/agent-session-attachment-store'
+import { setAgentSessionAttachmentStore } from '../../../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
+import { readJournalSqlAttachmentClaims } from '../../../native-chat/agent-session-journal/journal-sql-attachment-claim-reads'
+import Database from '../../../sqlite/sync-database'
+import { grantClaudeAttachmentFolders } from './claude-attachment-folder-grant'
 import { ClaudePromptRegistry } from './claude-prompt-registry'
 import { claudeLaunchPermissions } from './claude-structured-inbound-control'
 import { CLAUDE_AGENT_ENDED_ABORT } from '../../claude-agent-ended-abort'
@@ -91,6 +96,62 @@ describe('Claude permission requests the SDK aborts', () => {
 })
 
 describe('Claude reads of the shared attachment store (#53896)', () => {
+  it("gives Claude every upload folder the chat claims, never the store or another chat's", async () => {
+    const root = join(tmpdir(), 'agent-session-attachments')
+    const own = '11111111-1111-4111-8111-111111111111'
+    const later = '22222222-2222-4222-8222-222222222222'
+    const other = '33333333-3333-4333-8333-333333333333'
+    const db = new Database(':memory:')
+    ensureAgentSessionAttachmentClaimTables(db)
+    const claim = (uploadId: string, sessionId: string) =>
+      db
+        .prepare('INSERT INTO agent_session_attachment_claims VALUES (?, ?, 0)')
+        .run(uploadId, sessionId)
+    setAgentSessionAttachmentStore(
+      new AgentSessionAttachmentStore(root, {
+        hasSession: () => true,
+        claimedUploads: async (sessionId) => {
+          const read = readJournalSqlAttachmentClaims(db, {
+            kind: 'session-attachments',
+            sessionId
+          })
+          return read.kind === 'session-attachments' ? read.uploadIds : []
+        }
+      })
+    )
+    try {
+      claim(own, 's1')
+      claim(other, 's2')
+      claim('.', 's1')
+      const given: unknown[] = []
+      const session: Parameters<typeof grantClaudeAttachmentFolders>[0] = {
+        flagSettingsControl: 'supported',
+        connection: {
+          closed: false,
+          applyFlagSettings: async (settings) => {
+            given.push(settings.permissions?.additionalDirectories)
+          }
+        }
+      }
+      const send = (text: string) =>
+        grantClaudeAttachmentFolders(session, {
+          sessionId: 's1',
+          blocks: [{ type: 'text', text }]
+        })
+
+      // A resumed chat's earlier claims go first, whatever its message names.
+      await send(`read ${join(root, other, 'secret.txt')}`)
+      expect(given).toEqual([[join(root, own)]])
+
+      claim(later, 's1')
+      await send(`read ${join(root, later, 'new.txt')}`)
+      expect(given.at(-1)).toEqual([join(root, own), join(root, later)])
+    } finally {
+      setAgentSessionAttachmentStore(null)
+      db.close()
+    }
+  })
+
   it("allows only the real file of the chat's own claimed attachment", async () => {
     const dir = await mkdtemp(join(tmpdir(), 'orca-claude-attachments-'))
     try {

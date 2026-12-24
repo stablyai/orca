@@ -28,6 +28,7 @@ import {
 import { ChunkedUploadRegistry, nextChunkedUploadLength } from './chunked-upload-registry'
 import {
   AGENT_SESSION_ATTACHMENT_PART_FILE,
+  isAgentSessionAttachmentUploadId,
   parseAgentSessionAttachmentStorePath
 } from './agent-session-attachment-references'
 
@@ -41,6 +42,8 @@ export type AgentSessionAttachmentStoreOptions = {
   hasSession: (sessionId: string) => boolean
   /** The chats whose messages claim an upload; absent where no journal holds claims. */
   claimingSessions?: (uploadId: string) => Promise<readonly string[]>
+  /** The uploads a chat's messages claim; absent where no journal holds claims. */
+  claimedUploads?: (sessionId: string) => Promise<readonly string[]>
 }
 
 export class AgentSessionAttachmentStore {
@@ -283,6 +286,11 @@ export class AgentSessionAttachmentStore {
   async messageClaims(filePath: string): Promise<readonly string[]> {
     const stored = parseAgentSessionAttachmentStorePath(this.rootDir, filePath)
     return (stored && (await this.options.claimingSessions?.(stored.uploadId))) ?? []
+  }
+
+  async claimedUploads(sessionId: string): Promise<readonly string[]> {
+    const uploadIds = (await this.options.claimedUploads?.(sessionId)) ?? []
+    return uploadIds.filter(isAgentSessionAttachmentUploadId)
   }
 
   /** The chats `messageClaims` gives, and the one the file was uploaded for this launch. */

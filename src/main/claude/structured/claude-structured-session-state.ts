@@ -179,6 +179,9 @@ export type ClaudeSession = {
   backgroundCompactionSync?: Promise<void>
   /** Value for which `applyFlagSettings` last failed, preventing per-turn retry stalls until toggled. */
   backgroundCompactionFailedFor?: boolean
+  /** The uploads whose folders this process was last given, once its writes so far settle; null
+   *  until one has read the chat's claims. */
+  attachmentGrant?: Promise<ReadonlySet<string> | null>
   /** Claude is compacting the conversation: set by a root `compacting` status, cleared by the
    *  next root status, a result or idle. */
   compacting?: boolean
