@@ -47,7 +47,6 @@ Each list is `config/<list>-baseline.txt`.
 | `direct-link-open`                                                    | web links that skip the user's link setting                                                               | [script](ratchets/renderer-state/check-direct-link-open-ratchet.mjs)           |
 | `flaky-test-pattern`                                                  | sleeps, wall-clock reads and other flaky-test patterns (checked by `lint:ast-grep-gates`)                 | [script](ratchets/test-quality/check-flaky-test-pattern-ratchet.mjs)           |
 | `focus-setting-read`                                                  | renderer routing by the focused server instead of the row's owner                                         | [script](ratchets/renderer-state/check-focus-read-ratchet.mjs)                 |
-| `function-length`                                                     | functions over 200 code lines; each row allows the length rounded up to 25                                | [script](ratchets/source-budget/check-function-length-ratchet.mjs)             |
 | `host-list-render`                                                    | unbounded host lists, which crash with thousands of SSH hosts                                             | [script](ratchets/renderer-state/check-host-list-render-ratchet.mjs)           |
 | `id-only-store-write`                                                 | store writes by bare id, which can edit another host's copy                                               | [script](ratchets/renderer-state/check-id-only-store-write-ratchet.mjs)        |
 | `legacy-relay-compat-tags`, `legacy-relay-importers`                  | code outside the legacy SSH relay folder that its retirement must edit                                    | [script](process-boundaries/check-legacy-relay-fence-ratchet.mjs)              |
@@ -71,3 +70,10 @@ Each list is `config/<list>-baseline.txt`.
 | `workspace-record-read`                                               | raw workspace record reads outside the selectors                                                          | [script](ratchets/renderer-state/check-workspace-record-read-ratchet.mjs)      |
 | `worktree-id-composer`                                                | hand-built worktree ids                                                                                   | [script](ratchets/renderer-state/check-worktree-id-composer-ratchet.mjs)       |
 | `zod-prefer-lazy`                                                     | schemas built at startup even when never used                                                             | [script](ratchets/main-startup/check-zod-prefer-lazy-ratchet.mjs)              |
+
+## Function length
+
+Not a ratchet, so it has no list. The changed-code check
+([script](../preflight/changed-checks/function-length-growth.mjs)) compares the change with its base and
+fails when a function over 200 code lines is new or grew by more than 25. Splitting, shrinking, renaming
+or moving one passes. Tests, fixtures and generated files are skipped.

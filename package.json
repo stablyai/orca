@@ -53,7 +53,6 @@
     "check:reliability-gates": "node config/scripts/static-analysis/reliability-policy/check-reliability-gates.mjs",
     "check:ratchets": "node config/scripts/static-analysis/ratchet-runner/run-ratchets.mjs",
     "check:max-lines-ratchet": "node config/scripts/static-analysis/ratchets/source-budget/check-max-lines-ratchet.mjs",
-    "check:function-length-ratchet": "node config/scripts/static-analysis/ratchets/source-budget/check-function-length-ratchet.mjs",
     "check:ts-nocheck-ratchet": "node config/scripts/static-analysis/ratchets/source-budget/check-ts-nocheck-ratchet.mjs",
     "check:vague-module-name-ratchet": "node config/scripts/static-analysis/ratchets/source-budget/check-vague-module-name-ratchet.mjs",
     "check:host-list-render-ratchet": "node config/scripts/static-analysis/ratchets/renderer-state/check-host-list-render-ratchet.mjs",

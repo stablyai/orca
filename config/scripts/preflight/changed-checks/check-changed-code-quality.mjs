@@ -8,6 +8,7 @@ import { scanAstGrep } from '../../static-analysis/structural-scan/ast-grep-scan
 import { resolvePullRequestDiffBase } from '../../git/pr-diff-base/git-pull-request-diff-base.mjs'
 import { resolveOxlintInvocation } from '../../tool-invocation/oxlint-cli-invocation.mjs'
 import { createExistingTypeAssertionMatcher } from '../../static-analysis/type-assertion-budget/existing-type-assertions.mjs'
+import { scanFunctionGrowth } from './function-length-growth.mjs'
 import {
   JS_PLUGINS_CONFIG,
   JS_PLUGIN_DISABLE_PATTERN,
@@ -299,13 +300,16 @@ function readBaseSourceBatch(root, comparisonBase, files) {
   }
 }
 
+/** Every tracked source path the change touches, including deletions and both sides of a rename. */
+function listTouchedSources(root, comparisonBase) {
+  return splitNullDelimited(
+    runGit(root, ['diff', '--name-only', '--no-renames', '-z', comparisonBase, '--'])
+  ).filter((file) => SOURCE_FILE_PATTERN.test(file))
+}
+
 function collectBaseSources(root, comparisonBase, files = null) {
-  // Read all touched base paths including deletions/rename sources; split code may no longer exist under current paths.
-  const paths =
-    files ??
-    splitNullDelimited(
-      runGit(root, ['diff', '--name-only', '--no-renames', '-z', comparisonBase, '--'])
-    ).filter((file) => SOURCE_FILE_PATTERN.test(file))
+  // Split code may no longer exist under current paths.
+  const paths = files ?? listTouchedSources(root, comparisonBase)
   const records = []
   for (let start = 0; start < paths.length; start += 32) {
     const batch = paths.slice(start, start + 32)
@@ -539,10 +543,10 @@ function isSuppressedDiagnostic(diagnostic, root) {
   return files?.has(normalizedDiagnosticPath(root, diagnostic.filename)) ?? false
 }
 
-function runOxlintScan(root, scan, files) {
+function runOxlintScan(root, scan, files, cwd = root) {
   const { command, prefixArgs } = resolveOxlintInvocation(root)
   const result = spawnSync(command, [...prefixArgs, ...scan.args, '--format', 'json', ...files], {
-    cwd: root,
+    cwd,
     encoding: 'utf8',
     maxBuffer: 128 * 1024 * 1024,
     windowsHide: true
@@ -620,25 +624,29 @@ export function main(
     )
   }
 
-  const astGrepFindings = runAstGrepScan(root, files).filter((diagnostic) =>
-    diagnosticTouchesAddedLines(diagnostic, rangesByFile, root, baseBlocks, movedCodeMatcher)
-  )
-  for (const diagnostic of astGrepFindings) {
-    printDiagnostic(diagnostic, root)
+  // Pure renames and deletion-only edits add no lines, but still move or cut functions.
+  const touchedFiles = [...new Set([...files, ...listTouchedSources(root, comparisonBase)])]
+  const otherFindings = {
+    'ast-grep': runAstGrepScan(root, files).filter((diagnostic) =>
+      diagnosticTouchesAddedLines(diagnostic, rangesByFile, root, baseBlocks, movedCodeMatcher)
+    ),
+    'function length': scanFunctionGrowth({
+      root,
+      files: touchedFiles.filter(isRootCodeQualityPath),
+      baseSources,
+      runOxlintScan
+    }),
+    'casting SAFETY: rationale': findCastingDirectivesMissingSafety(root, rangesByFile)
   }
-  failures += astGrepFindings.length
-  console.log(
-    `ast-grep: ${astGrepFindings.length} new finding(s) across ${files.length} changed file(s).`
-  )
-
-  const missingSafety = findCastingDirectivesMissingSafety(root, rangesByFile)
-  for (const diagnostic of missingSafety) {
-    printDiagnostic(diagnostic, root)
+  for (const [label, diagnostics] of Object.entries(otherFindings)) {
+    for (const diagnostic of diagnostics) {
+      printDiagnostic(diagnostic, root)
+    }
+    failures += diagnostics.length
+    console.log(
+      `${label}: ${diagnostics.length} new finding(s) across ${files.length} changed file(s).`
+    )
   }
-  failures += missingSafety.length
-  console.log(
-    `casting SAFETY: rationale: ${missingSafety.length} new finding(s) across ${files.length} changed file(s).`
-  )
 
   if (failures > 0) {
     console.error(

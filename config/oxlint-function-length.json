@@ -5,7 +5,7 @@
   "rules": {
     "max-lines-per-function": [
       "error",
-      { "max": 200, "skipBlankLines": true, "skipComments": true, "IIFEs": true }
+      { "max": 0, "skipBlankLines": true, "skipComments": true, "IIFEs": true }
     ]
   },
   "ignorePatterns": ["**/node_modules", "**/dist", "**/out"]
