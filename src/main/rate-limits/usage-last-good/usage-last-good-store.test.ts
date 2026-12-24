@@ -50,11 +50,13 @@ vi.mock('../../zcode/zcode-plan-api-key-store', () => ({ hasZcodePlanApiKey: asy
 
 const HOUR = 3_600_000
 const dirs: string[] = []
+const services: RateLimitService[] = []
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] })
   vi.setSystemTime(now)
 })
-afterEach(() => {
+afterEach(async () => {
+  await Promise.all(services.splice(0).map((service) => service.stop()))
   vi.useRealTimers()
   for (const dir of dirs.splice(0)) {
     rmSync(dir, { recursive: true, force: true })
@@ -89,12 +91,14 @@ async function persistThenRestart(
     copilot: null,
     zcode: null,
     muse: null,
-    deepseek: null
+    deepseek: null,
+    mistralVibe: null
   })
   await before.whenSaved()
 
   // A new process: nothing in memory but the file.
   const service = new RateLimitService()
+  services.push(service)
   await service.setUsageLastGoodStore(new UsageLastGoodStore(file))
   return service
 }
