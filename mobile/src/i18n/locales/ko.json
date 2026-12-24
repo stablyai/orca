@@ -859,7 +859,7 @@
     },
     "notice": {
       "configurationWarning": "{{agent}} 설정 경고. 세부 정보 보기.",
-      "deprecationNotice": "{{agent}}: 지원 중단 예정 알림. 세부 정보 보기.",
+      "deprecationNotice": "{{agent}}에서 보낸 사용 중단 권고 알림. 세부 정보 보기.",
       "compaction": "컨텍스트가 압축됨",
       "contextCleared": "컨텍스트 지워짐",
       "plan": "계획",
