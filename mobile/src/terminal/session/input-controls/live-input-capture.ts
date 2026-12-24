@@ -1,11 +1,12 @@
 import { useSyncExternalStore } from 'react'
+import { createListenerSet } from '../../../../../src/shared/collections/listener-set'
 
 export type LiveInputCapture = ReturnType<typeof createLiveInputCapture>
 
 // Held outside React state so a keystroke re-renders only the field that reads it, not the session.
 export function createLiveInputCapture() {
   let text = ''
-  const listeners = new Set<() => void>()
+  const listeners = createListenerSet()
   return {
     get: () => text,
     set: (next: string) => {
@@ -13,16 +14,9 @@ export function createLiveInputCapture() {
         return
       }
       text = next
-      for (const listener of listeners) {
-        listener()
-      }
+      listeners.notify()
     },
-    subscribe: (listener: () => void) => {
-      listeners.add(listener)
-      return () => {
-        listeners.delete(listener)
-      }
-    }
+    subscribe: listeners.subscribe
   }
 }
 

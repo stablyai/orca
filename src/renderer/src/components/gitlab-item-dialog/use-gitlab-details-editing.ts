@@ -163,6 +163,7 @@ export function useGitLabDetailsEditing(
       const res = await gitLabApiFor(repoSelector).updateMR({
         ...repoSelector,
         iid: item.number,
+        projectRef: item.projectRef,
         updates
       })
       if (res.ok) {

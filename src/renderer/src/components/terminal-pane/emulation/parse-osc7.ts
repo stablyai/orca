@@ -46,11 +46,13 @@ export function parseOsc7(data: string, options: ParseOsc7Options = {}): string 
     return uncHost && isSameUncHost(uncHost, options.uncHost) ? uncCandidate : null
   }
   const isWindowsDrivePath = /^\/[A-Za-z]:/.test(path)
-  if (options.uncHost && !isWindowsDrivePath) {
-    // Only the launch UNC server is a known Windows file host; other hosts may name POSIX shells.
-    if (host.toLowerCase() === options.uncHost.toLowerCase()) {
-      return `\\\\${host}${path.replace(/\//g, '\\')}`
-    }
+  // Only the launch UNC server is a known Windows file host; other hosts may name POSIX shells.
+  if (
+    options.uncHost &&
+    !isWindowsDrivePath &&
+    host.toLowerCase() === options.uncHost.toLowerCase()
+  ) {
+    return `\\\\${host}${path.replace(/\//g, '\\')}`
   }
   // Strip the URI’s leading slash from drive paths; sandboxed renderers lack process.platform, so detect Windows paths by shape.
   if (isWindowsDrivePath) {
