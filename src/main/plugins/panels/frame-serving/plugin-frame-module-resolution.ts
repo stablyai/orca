@@ -113,5 +113,13 @@ export function resolvePluginModuleSpecifierSync(
   exists: (relativePath: string) => boolean
 ): PluginModuleSpecifierResolution {
   const target = pluginModuleSpecifierTarget(fromPath, specifier)
-  return target.kind === 'find' ? target.resolved(target.candidates.find(exists)) : target
+  if (target.kind !== 'find') {
+    return target
+  }
+  for (const candidate of target.candidates) {
+    if (exists(candidate)) {
+      return target.resolved(candidate)
+    }
+  }
+  return target.resolved(undefined)
 }

@@ -23,21 +23,11 @@ const runtimeAsSibling = {
   }
 }
 
-/** The register shim imports the shipped hooks bundle beside it, so it stays sync for `--require`. */
-const hooksAsSibling = {
-  name: 'orca-test-hooks-as-sibling',
-  setup(builder) {
-    builder.onResolve({ filter: /^\.\/plugin-test-hooks$/ }, () => ({
-      path: './orca-test-hooks.mjs',
-      external: true
-    }))
-  }
-}
-
 const SNAPSHOT_BUILTINS = {
   'node:fs':
     `import * as m from 'node:fs'\n` +
-    `export const { existsSync, readFileSync, realpathSync, statSync, createReadStream } = m\n`,
+    `export const { existsSync, readFileSync, realpathSync, statSync, createReadStream } = m\n` +
+    `export default m.default\n`,
   'node:path':
     `import * as m from 'node:path'\n` +
     `export const posix = { ...m.posix }\n` +
@@ -87,8 +77,7 @@ const BUNDLES = [
     file: 'orca-test-register.mjs',
     entry: path.join(TESTING, 'plugin-test-register.ts'),
     source: 'src/main/plugins/testing/',
-    platform: 'node',
-    plugins: [hooksAsSibling]
+    platform: 'node'
   }
 ]
 

@@ -1,6 +1,5 @@
-/** `node --require`/`--import orca-test-register.mjs`: installs the plugin test hooks shipped beside it. */
+/** `node --import orca-test-register.mjs`: installs the plugin test hooks shipped beside it. */
 import * as nodeModule from 'node:module'
-import { load, resolve } from './plugin-test-hooks'
 
 type NextHook<Context, Result> = (target: string, context?: Partial<Context>) => Result
 
@@ -34,14 +33,8 @@ function asSyncImportHook<Context extends { conditions: string[] }, Result>(
 }
 
 if (registerIsDeprecated) {
-  nodeModule.registerHooks({
-    resolve: asSyncImportHook<nodeModule.ResolveHookContext, nodeModule.ResolveFnOutput>(
-      (specifier, context, next) => resolve(specifier, context, next)
-    ),
-    load: asSyncImportHook<nodeModule.LoadHookContext, nodeModule.LoadFnOutput>(
-      (url, context, next) => load(url, context, next)
-    )
-  })
+  const { resolve, load } = await import(hooksUrl)
+  nodeModule.registerHooks({ resolve: asSyncImportHook(resolve), load: asSyncImportHook(load) })
 } else {
   nodeModule.register(hooksUrl)
 }
