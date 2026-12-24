@@ -78,7 +78,7 @@ export function cutMarks(
       continue
     }
     const [, at, key, until] = /^renewed:(\d+):(v1:.+):(\d+)$/.exec(id) ?? []
-    if (cut.turnEndedAt < Number(at) && updates.explicit[key] === Number(until)) {
+    if (cut.turnEndedAt < Number(at) && updates.explicit[key] <= Number(until)) {
       delete updates.explicit[key]
     }
   }

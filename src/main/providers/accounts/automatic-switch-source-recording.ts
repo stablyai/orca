@@ -111,7 +111,6 @@ export async function recordManagedSourceCooldowns<T extends RecS>(
     settings: () => T
     saveState: (patch: AccountSwitchStatePatch) => void
     rateLimits?: Pick<RateLimitService, 'cachedAccountUsage'> | null
-    replayed?: Set<string>
     skipHome?: (homePath: string) => Promise<boolean>
     hasRecoveredAfter?: (key: string, since: number, now: number) => boolean
   }
@@ -160,11 +159,7 @@ export async function recordManagedSourceCooldowns<T extends RecS>(
     const valid = !readHandledSwitchRoot(liveH, cid).present && isCurrent(e) && (sys || (ok && m))
     const payer = valid ? codec.hostCooldownPayer(provider, key, sys) : undefined
     if (payer) {
-      const marks = cutMarks(provider, payer, e.cut, now, liveH)
-      if (!Object.keys(marks.explicit).length && !Object.keys(marks.guessed).length) {
-        deps.replayed?.add(cid)
-      }
-      codec.mergeCooldownUpdates(upd, marks)
+      codec.mergeCooldownUpdates(upd, cutMarks(provider, payer, e.cut, now, liveH))
     }
   }
   const guessedEntries = Object.entries(guessedUpdates)
@@ -299,6 +294,6 @@ export function nextManagedSwitchState(
     delete marks.accountCooldowns[p]![key]
     return `renewed:${at}:${recoveryTrackerKey(p, key)}:${before.accountCooldowns![p]![key]}`
   })
-  const h = nextAutomaticAccountSwitchState(before, p, undefined, 0, [...ids, ...handledIds], at)
+  const h = nextAutomaticAccountSwitchState(before, p, undefined, 0, [...handledIds, ...ids], at)
   return { automaticAccountSwitchHandledCuts: h.automaticAccountSwitchHandledCuts, ...marks }
 }
