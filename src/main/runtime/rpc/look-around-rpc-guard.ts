@@ -6,7 +6,7 @@ import {
 import type { BotLookAroundStore } from '../../bots/bot-look-around-store'
 import { InvalidArgumentError } from './core'
 
-/** Posts whose handlers don't check for a look-around run; the other connector calls do. */
+/** Posts whose own handlers don't refuse a look-around run. */
 const CONNECTOR_POSTS_REFUSED_HERE: ReadonlySet<string> = new Set([
   'connector.postOwner',
   'connector.reply'
