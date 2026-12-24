@@ -239,6 +239,7 @@ export async function openAgyAttempt<E extends Entry>(
   return {
     due,
     settle,
+    keychainBlocked: () => stop === 'keychain',
     cacheOnly: (entry: E) => deferral.cacheOnly(entry),
     /** Whether a failed selection ends quietly; one stopped before it published ends the attempt. */
     swallows(error: unknown, unpublished: boolean) {

@@ -206,20 +206,15 @@ async function createCodexSwitchRig(opts: {
     expect(rig.host.collaboratorsForTests().sessions.get(SESSION)?.child?.phase).toBe('ready')
   )
   await rig.host.setSessionTabVisibility(SESSION, true)
-  return { ...rig, moveHost }
-}
-
-async function limitChat(
-  rig: Awaited<ReturnType<typeof createCodexSwitchRig>>,
-  duration = 3_600_000,
-  id = SESSION
-) {
-  const { journal } = await rig.host.conversation(id)
-  await appendUsageLimitedTurn(journal, {
-    resetsAt: NOW + duration,
-    fence: rig.store.getRecord(id)!.lease.runtimeFence,
-    at: NOW
-  })
+  const limitChat = async (duration = 3_600_000, id = SESSION) => {
+    const { journal } = await rig.host.conversation(id)
+    await appendUsageLimitedTurn(journal, {
+      resetsAt: NOW + duration,
+      fence: rig.store.getRecord(id)!.lease.runtimeFence,
+      at: NOW
+    })
+  }
+  return { ...rig, moveHost, limitChat }
 }
 
 function attempts(calls: TrackedCall[]) {
@@ -235,7 +230,7 @@ it('records a held follower moving during unchanged backoff', async () => {
     switchFn: async ({ stop }) => stop?.('source_unknown')
   })
   rig.moveHost()
-  await limitChat(rig)
+  await rig.limitChat()
   await rig.host.usageLimitContinue.tick()
   now += 21_000
   await rig.host.usageLimitContinue.tick()
@@ -259,7 +254,7 @@ it('keeps an internal wait silent until timeout', async () => {
     now: () => now,
     switchFn: async ({ stop }) => stop?.(now === NOW ? 'waiting' : 'timeout')
   })
-  await limitChat(rig)
+  await rig.limitChat()
   await rig.host.usageLimitContinue.tick()
   expect(await rig.host.usageLimitContinue.awaitLimitSwitch(SESSION, turn)).toBe('stays')
   expect(attempts(tracked)).toEqual([])
@@ -299,7 +294,7 @@ it('sends one timeout across 300 passes and remembers it on move', async () => {
       return switchCalls <= 300 ? stop?.('timeout') : { ...cuts[0]!, movedTo: 'B' }
     }
   })
-  await limitChat(rig, 48 * 3_600_000)
+  await rig.limitChat(48 * 3_600_000)
   for (let target = 1; target <= 300; target++) {
     await eventually(async () => {
       await rig.host.usageLimitContinue.tick()
@@ -307,9 +302,8 @@ it('sends one timeout across 300 passes and remembers it on move', async () => {
     })
     now += 301_000
   }
-  expect(tracked.filter((c) => c.event === 'automatic_account_switch_limit_reached')).toHaveLength(
-    1
-  )
+  const limits = tracked.filter((c) => c.event === 'automatic_account_switch_limit_reached')
+  expect(limits).toHaveLength(1)
   expect(attempts(tracked)).toHaveLength(1)
   await eventually(async () => {
     await rig.host.usageLimitContinue.tick()
@@ -330,7 +324,7 @@ it('reports enabled limits from opt-in until reset', async () => {
     autoContinue: () => false,
     switchFn: async ({ cuts }) => ({ reasons: [{ cut: cuts[0]!, reason: 'no-other-account' }] })
   })
-  await limitChat(rig, 600_000)
+  await rig.limitChat(600_000)
   const switchEvents = () => tracked.filter((c) => c.event.startsWith('automatic_account_switch_'))
   await rig.host.usageLimitContinue.tick()
   expect(switchEvents()).toEqual([])
@@ -359,7 +353,7 @@ it.each(['continue', 'close'] as const)(
       targetHold: () => (holdUntil > now ? holdUntil : undefined),
       switchFn: async ({ cuts }) => ({ ...cuts[0]!, movedTo: 'B' })
     })
-    await limitChat(rig)
+    await rig.limitChat()
     await rig.host.usageLimitContinue.tick()
     expect(await rig.host.usageLimitContinue.awaitLimitSwitch(SESSION, turn)).toBe('stays')
     expect(continued(tracked)).toEqual([])
@@ -421,14 +415,12 @@ it('records per-chat reasons in a batch and ignores deferred cuts', async () => 
   }
   attachKey = 'acct-a'
   for (const id of [SESSION, 'chat-cool', 'chat-defer', 'chat-ext']) {
-    await limitChat(batchRig, 3_600_000, id)
+    await batchRig.limitChat(3_600_000, id)
   }
   await batchRig.host.usageLimitContinue.tick()
   await batchRig.host.usageLimitContinue.tick()
-  const reasons = attempts(trackedBatch)
-    .map((c) => c.reason)
-    .sort()
-  expect(reasons).toEqual(['all-cooling-down', 'all-paused', 'external_login'])
+  const reasons = attempts(trackedBatch).map((c) => c.reason)
+  expect(reasons.sort()).toEqual(['all-cooling-down', 'all-paused', 'external_login'])
 })
 
 it('records one ineligible decision when the chat cannot enter a batch', async () => {
@@ -439,7 +431,7 @@ it('records one ineligible decision when the chat cannot enter a batch', async (
       throw new Error('unexpected switch')
     }
   })
-  await limitChat(rig, 600_000)
+  await rig.limitChat(600_000)
   await rig.host.usageLimitContinue.tick()
   await rig.host.usageLimitContinue.tick()
   expect(attempts(tracked).map((c) => c.reason)).toEqual(['not_eligible'])

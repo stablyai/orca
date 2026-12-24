@@ -62,7 +62,6 @@ export async function createAgyHarness(
   root: string,
   options: {
     accounts?: ReturnType<typeof storedAccount>[]
-    stop?: HostAutomaticAccountSwitchRequest['stop']
     selectedAccountId?: string
     failWrite?: boolean
     conflictAfterBeforeWrite?: boolean
@@ -191,11 +190,14 @@ export async function createAgyHarness(
       }
     }
   }
+  const stops: string[] = []
   const runSwitch = async (cuts: HostAutomaticAccountSwitchRequest['cuts'], now = NOW) =>
     switchAntigravityAfterLimit(
       {
         provider: 'antigravity',
-        stop: options.stop,
+        stop: (reason) => {
+          stops.push(reason)
+        },
         hostId: cuts[0].record?.location.executionHostId ?? 'local',
         cuts,
         isCurrent: () => true,
@@ -228,6 +230,7 @@ export async function createAgyHarness(
     rateLimits,
     makeCut,
     runSwitch,
+    stops,
     settleRateLimits: async () => {
       // Drain the post-switch active fetch so its late finish() op cannot race the next switch.
       await rateLimits?.refreshForAntigravityAccountChange(undefined, { awaitFetch: true })

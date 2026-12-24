@@ -825,14 +825,25 @@ it('walks GCP prediction denials and quota failures across saved order past 3 ho
   expect(pick('gemini', new Set(['a', 'b']))).toMatchObject({ candidate: { accountId: 'c' } })
 })
 
-it('names a cut from a different selected account', async () => {
-  const reasons: string[] = []
-  const h = await createAgyHarness({
-    stop: (reason) => {
-      reasons.push(reason)
-    }
+it('names a locked Keychain on the second hop without issuing another skip', async () => {
+  let locked = false
+  const h = await createAgyHarness({ automaticSelection: async () => !locked })
+  const cut = await h.makeCut('hop', 'a', 'gemini-4-neon-high')
+  expect(await h.runSwitch([cut])).toMatchObject({ movedTo: 'b@example.invalid' })
+  locked = true
+  const onward = { accountId: 'b', signedOutAt: NOW }
+  expect(await h.runSwitch([{ ...cut, onward }])).toBeUndefined()
+  expect(h.stops).toEqual(['could-not-check'])
+})
+
+it('names a different source alongside a named skip', async () => {
+  const h = await createAgyHarness()
+  const other = await h.makeCut('other', 'b', 'gemini-4-neon-high')
+  expect(await h.runSwitch([other])).toBeUndefined()
+  const active = await h.makeCut('active', 'a', 'gemini-4-neon-high')
+  h.setPaused(['b', 'c'])
+  expect(await h.runSwitch([active, other])).toEqual({
+    reasons: [{ cut: active, reason: 'all-paused' }]
   })
-  const cut = await h.makeCut('other', 'b', 'gemini-4-neon-high')
-  expect(await h.runSwitch([cut])).toBeUndefined()
-  expect(reasons).toEqual(['source_unknown'])
+  expect(h.stops).toEqual(['source_unknown', 'source_unknown'])
 })
