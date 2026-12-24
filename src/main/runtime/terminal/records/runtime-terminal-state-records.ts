@@ -166,6 +166,8 @@ export type RuntimePtyWorktreeRecord = RuntimeTerminalTailState & {
   disconnectedAt: number | null
   lastExitCode: number | null
   lastExitCause: TerminalExitCause | null
+  /** Orca ended that process unasked, so its `operator_close` is no close someone asked for. */
+  lastExitUnasked?: boolean
   /** What the last command printed before the incarnation's PTY exited. */
   lastExitOutput?: { incarnationId: PtyIncarnationId | null; text: string }
   lastAgentStatus: AgentStatus | null
@@ -203,7 +205,7 @@ export type RuntimePtyWorktreeRecord = RuntimeTerminalTailState & {
   titleUpdatedAt: number | null
   /** Wall clock for the recorded title; absent on older or unobserved records. */
   titleObservedAtEpochMs?: number | null
-  /** The name a rename gave this terminal: display only, never title evidence (#20626). */
+  /** The name a launch or a rename gave this terminal: display only, never title evidence (#20626). */
   manualTitle?: string | null
   lastOutputAt: number | null
   /** When main began receiving a stream that had printed nothing yet; silence since then is measured quiet. */

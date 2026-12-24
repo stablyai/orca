@@ -8,6 +8,7 @@ import { extractString } from '../../../shared/text/trimmed-string'
 import { parseJsonObject } from '../../ai-vault/parsing/session-json-object'
 import { timestampMs } from '../../ai-vault/parsing/session-record-time'
 import { decodeClaudeTranscriptLine } from './transcript-line-decoders-claude'
+import { decodeMuseTurnLifecycle } from './transcript-turn-lifecycle-muse'
 import { claudeMessageWithoutSyntheticText } from '../../../shared/agent-hook-listener/providers/claude/transcripts/claude-synthetic-message'
 import {
   claudeInterruptedMessageId,
@@ -30,6 +31,9 @@ export function nativeChatTurnLifecycleDecoderForAgent(
   }
   if (transcriptAgent === 'claude') {
     return decodeClaudeTurnLifecycle
+  }
+  if (transcriptAgent === 'muse') {
+    return decodeMuseTurnLifecycle
   }
   return null
 }

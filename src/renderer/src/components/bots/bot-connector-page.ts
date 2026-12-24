@@ -9,14 +9,10 @@ import {
   useSyncExternalStore
 } from 'react'
 import { botRefKey, type BotRef } from '@/lib/bot-hosts'
+import { createListenerSet } from '../../../../shared/collections/listener-set'
 
 let openPage: string | null = null
-const listeners = new Set<() => void>()
-
-function subscribe(listener: () => void): () => void {
-  listeners.add(listener)
-  return () => listeners.delete(listener)
-}
+const listeners = createListenerSet()
 
 /** A connector row's key: its host, bot and connector entry. */
 export function botConnectorRowKey(bot: BotRef, entryKey: string): string {
@@ -29,7 +25,7 @@ export function openBotConnectorPage(rowKey: string | null): void {
     return
   }
   openPage = rowKey
-  listeners.forEach((listener) => listener())
+  listeners.notify()
 }
 
 /** Moves a page to its connector's new key, unless another page was opened since. */
@@ -64,7 +60,7 @@ export function useBotConnectorPage(
   unresolved: readonly string[]
 ): string | null {
   useResetOtherBotConnectorPage(bot)
-  const selected = useSyncExternalStore(subscribe, readPage, readPage)
+  const selected = useSyncExternalStore(listeners.subscribe, readPage, readPage)
   const prefix = botConnectorRowKey(bot, '')
   const key = selected?.startsWith(prefix) ? selected.slice(prefix.length) : null
   const page = key && entries.some((entry) => entry.key === key) ? selected : null

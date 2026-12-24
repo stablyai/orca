@@ -11,10 +11,13 @@ export type UiActivateWorktreePayload = {
   executionHostId?: ExecutionHostId
   allowRuntimeEnvironment?: true
   tabId?: string
+  leafId?: string
   portUrl?: string
   revealFolderPath?: string
   setup?: WorktreeSetupLaunch
   startup?: WorktreeStartupLaunch
   defaultTabs?: WorktreeDefaultTabsLaunch
   providesInitialSurface?: boolean
+  /** It just moved here: scroll to it, but open no folded heading. */
+  keepFolds?: boolean
 }
