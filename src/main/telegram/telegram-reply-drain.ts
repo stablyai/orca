@@ -101,8 +101,7 @@ export type DrainTelegramOutboxParams = {
   getBot: () => Bot | null
   finishSlot: (
     id: string,
-    count: number,
-    deliveryIds?: readonly string[]
+    deliveryIds: readonly string[]
   ) => Promise<TelegramFinishedSlot | undefined>
   clearAckReactions?: (deliveryIds: readonly string[]) => Promise<void>
   progress: TelegramAnswerProgress
@@ -216,7 +215,6 @@ async function drainAnswer(
   if (fresh.length > 0) {
     const slot = await p.finishSlot(
       externalId,
-      fresh.length,
       fresh.map((r) => r.deliveryId)
     )
     progress.slot ??= slot
