@@ -9,6 +9,7 @@ type FailureKind =
   | 'host-name'
   | 'unreachable'
   | 'timeout'
+  | 'proxy'
 
 const NEXT_STEPS: Record<FailureKind, string> = {
   'host-key':
@@ -21,8 +22,13 @@ const NEXT_STEPS: Record<FailureKind, string> = {
   unreachable:
     'There’s no network route to the host. Check your network or VPN, then connect again.',
   timeout:
-    'The connection didn’t finish in time. Check that the host is reachable from this computer (network, VPN, firewall), then connect again.'
+    'The connection didn’t finish in time. Check that the host is reachable from this computer (network, VPN, firewall), then connect again.',
+  proxy:
+    'SSH couldn’t connect through this host’s ProxyCommand or jump host. Check that the command it runs is installed and on your PATH, or use its full path, then connect again.'
 }
+
+// Windows OpenSSH reports a ProxyCommand it can't start only as posix_spawnp; a proxied peer has no address, hence UNKNOWN.
+const PROXY_FAILURE = /^posix_spawnp: |\bUNKNOWN port 65535\b/m
 
 // SSH's own wording, raw or through system ssh, names the failure; match it, not exact codes alone.
 function classify(error: Error): FailureKind | null {
@@ -55,6 +61,10 @@ function classify(error: Error): FailureKind | null {
   }
   if (/etimedout|timed out/.test(text)) {
     return 'timeout'
+  }
+  // Last: a network reason the proxy printed is more specific.
+  if (PROXY_FAILURE.test(error.message)) {
+    return 'proxy'
   }
   return null
 }
