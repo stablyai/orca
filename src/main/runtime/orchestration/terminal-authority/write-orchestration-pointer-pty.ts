@@ -60,7 +60,7 @@ export abstract class OrcaRuntimeWithWriteOrchestrationPointerPty extends OrcaRu
           {
             getDb: () => this.getExistingOrchestrationDb(),
             getProcessIncarnation: (handle) => this.getTerminalProcessIncarnation(handle),
-            readScreen: (handle) => this.readUnsubmittedWorkerScreen(handle),
+            readScreen: (handle) => this.unconfirmedWorkerStarts.readScreen(handle),
             reportDeps: this.workerTurnStopReportDeps
           },
           terminal,

@@ -128,7 +128,7 @@ export abstract class OrcaRuntimeWithTerminalWorkerRestartResume extends OrcaRun
     resumeWorkOnRestart: () => this.store?.getSettings?.()?.nativeChatResumeWorkOnRestart === true,
     reportResting: (paneKey) => this.terminalWorkerTurnStops.reportRestingPane(paneKey, true),
     reportContinueWithheld: (dispatchId, handle, hold) =>
-      this.reportWithheldRestartContinue(dispatchId, handle, hold),
+      this.unconfirmedWorkerStarts.reportWithheldContinue(dispatchId, handle, hold),
     decideHeldRest: (dispatchId) =>
       reconsiderRestAfterWait(`dispatch:${dispatchId}`, this.workerTurnStopReportDeps),
     // One notice per sweep, however many workers it offered.

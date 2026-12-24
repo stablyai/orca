@@ -305,8 +305,6 @@ export abstract class OrcaRuntimeWithRepositoryCommands extends OrcaRuntimeWithF
     this.clientHostedBrowserRows.publishAll()
   }
 
-  protected readonly persistedClientHostedBrowserWorktreeIds = new Set<string>()
-
   private readonly linearCommandsLoader = new RuntimeLinearCommandsLoader({
     getStore: () => this.store,
     showTerminal: (handle) => this.showTerminal(handle),

@@ -171,7 +171,7 @@ export abstract class OrcaRuntimeWithCloseStructuredAgentSessionTab extends Orca
       : this.serveBrowserTabs.closed(worktreeId, browserPageId)
     // Retract client-page rows before the snapshot guard; worktree removal may already have dropped the snapshot.
     this.clientHostedBrowserRows.publish(worktreeId)
-    this.persistClientHostedBrowserPagesForWorktree(worktreeId)
+    this.clientBrowserPageSaves.save(worktreeId)
     const snapshot = this.mobileSessionTabsByWorktree.get(worktreeId)
     if (!snapshot) {
       return savedTabClosed

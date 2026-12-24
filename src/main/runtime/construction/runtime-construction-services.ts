@@ -1,3 +1,4 @@
+import type { AutomationsChangedPayload } from '../../../shared/remote-runtime/session-graph/runtime-client-events'
 import type { TabListRef } from '../../bots/team-share/teammate-rules'
 import { RuntimeAgentStatusReadContract } from './runtime-agent-status-read-contract'
 import type { TerminalIdentityReadContext as IdentityRead } from '../terminal/query/terminal-identity-read-context'
@@ -58,6 +59,9 @@ export abstract class RuntimeConstructionServices extends RuntimeAgentStatusRead
   abstract invalidateWorktreeScanCacheForRepo(repoId: string): void
   abstract notifyWorktreesChanged(repoId: string, options?: { invalidateGitScans?: boolean }): void
   protected abstract notifyReposChanged(): void
+  abstract notifyAutomationsChanged(payload: AutomationsChangedPayload): void
+  /** A serve or orcad host (session-window-graph.ts), whose signed-out copy names it. */
+  abstract servesWithoutWindow: () => boolean
   protected abstract isPtyKnownExited(ptyId: string): boolean
   protected abstract onPtyStopSettled(ptyId: string, stopped: boolean): void
 

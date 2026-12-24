@@ -1,6 +1,7 @@
 import type { RuntimeLeafRecord } from '../terminal/records/runtime-terminal-state-records'
 import { hostWorkerTurnStopDeps } from '../orchestration/workers/turn-stops/worker-turn-stop-host-deps'
 import { CrewChanges } from '../orchestration/crew/crew-changes'
+import { CrewDatabaseWatch } from '../orchestration/crew/crew-database-watch'
 import { OrchestrationStructuredMailboxPointerDelivery } from '../orchestration/mailbox/structured-pointer/structured-mailbox-pointer-delivery'
 
 import { createStructuredMailboxPointerHost } from '../orchestration/mailbox/structured-pointer/structured-mailbox-pointer-host'
@@ -199,6 +200,8 @@ export abstract class OrcaRuntimeWithStopRequestedPtyIds extends OrcaRuntimeWith
   })
 
   readonly crewChanges = new CrewChanges()
+  // Here because the database can bind while an outer class is still constructing.
+  protected readonly crewDatabaseWatch = new CrewDatabaseWatch(this.crewChanges)
   /** Hook rows whose clocks moved with no row change (repeated waits); only crew reads note them. */
   readonly crewStatusFreshness = new CrewChanges()
   protected _orchestrationDb: OrchestrationDb | null = null
