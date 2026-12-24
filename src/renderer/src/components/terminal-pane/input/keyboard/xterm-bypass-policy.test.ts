@@ -25,6 +25,27 @@ function bypasses(event: XtermBypassEvent, overrides?: KeybindingOverrides): boo
   })
 }
 
+describe('shouldBypassXtermKeyboardEvent on macOS', () => {
+  it('bypasses xterm for Ctrl+Home and Ctrl+End so native window tiling works (#80054)', () => {
+    for (const key of ['Home', 'End']) {
+      const event: XtermBypassEvent = {
+        ...noModifiers,
+        key,
+        code: key,
+        keyCode: key === 'Home' ? 36 : 35,
+        ctrlKey: true
+      }
+      expect(
+        shouldBypassXtermKeyboardEvent(event, {
+          isMac: true,
+          hasSelection: false,
+          matchesPasteBinding: () => false
+        })
+      ).toBe(true)
+    }
+  })
+})
+
 describe('shouldBypassXtermKeyboardEvent on Windows/Linux', () => {
   it('bypasses xterm for a paste chord only while terminal.paste binds it (#63107)', () => {
     for (const event of pasteChords) {
