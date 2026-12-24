@@ -163,10 +163,8 @@ export function BotItemsList(props: BotItemsListProps): React.JSX.Element {
   const act = useLatestHandler((item: BotItem, action: BotItemRowAction): void => {
     if (action.kind === 'open') {
       onOpen(item)
-    } else if (action.kind === 'done') {
-      void move([item], 'done')
     } else {
-      void move([item], 'canceled')
+      void move([item], action.kind === 'done' ? 'done' : 'canceled')
     }
   })
 
@@ -180,7 +178,10 @@ export function BotItemsList(props: BotItemsListProps): React.JSX.Element {
       ref={listRef}
       className="flex flex-col gap-2"
       style={numberColumn}
-      onKeyDown={(event) => event.key === 'Escape' && setSelected(new Set())}
+      // The menus and dialogs inside bubble here through their portals; one that took this Escape prevented it.
+      onKeyDown={(event) =>
+        event.key === 'Escape' && !event.defaultPrevented && setSelected(new Set())
+      }
     >
       {BOT_ITEM_GROUP_IDS.map((id) => (
         <BotItemGroup
@@ -426,7 +427,7 @@ function BotItemGroup({
           {more > 0 ? (
             <button
               type="button"
-              disabled={reading}
+              disabled={reading || (!onMoreClosed && listed === items.length)}
               className="self-start py-0.5 pl-8 pr-2 text-xs text-muted-foreground hover:text-foreground"
               onClick={() => void showMore()}
             >

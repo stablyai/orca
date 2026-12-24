@@ -24,6 +24,7 @@ import {
 } from '../item-detail/mobile-tasks-item-mapping'
 import { sortLinearIssues } from '../item-detail/mobile-tasks-reviewer-linear'
 import type { TaskListSnapshot } from '../screen-state/task-queries'
+import { initialGitHubStreamPagination } from './task-stream-pagination'
 import {
   shouldWakeWslForRepo,
   type ProviderLoadActionsModel,
@@ -135,6 +136,7 @@ export async function readTaskListRows(
         countedTotalPages: null
       },
       incompleteRepoIds: page.incompleteRepoIds,
+      pagination: initialGitHubStreamPagination(page.items, repos.length),
       notice: failedCount > 0 ? buildPartialRepositoryNotice(failedCount, repos.length) : ''
     }
   }
