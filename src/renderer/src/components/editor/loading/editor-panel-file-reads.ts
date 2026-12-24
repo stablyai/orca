@@ -87,28 +87,31 @@ export function observeExternalReadError(
     const t = opts?.externalEventGeneration !== undefined ? s.settings?.telemetry : undefined
     const ok = wo.hasEditorExternalRefreshSlot(t, op, 'success')
     const fail = wo.hasEditorExternalRefreshSlot(t, op, 'failed')
-    if ((!ok && !fail) || !isCleanLiveTab(s, id)) {
+    if (!ok && !fail) {
       return
     }
     const rep = toRemoteRuntimeClientErrorLike(err)
     const code = (loadCode ?? rep.code ?? '').toLowerCase()
     const raw = unwrapIpcErrorMessage(rep.message) ?? rep.message
-    const isSize = /^(?:diff|file)_too_large$/.test(code) || UNSUP_RE.test(raw)
-    if (isSize || raw === REMOTE_FILE_PAGED_READ_UNSUPPORTED_MESSAGE) {
-      return ok ? wo.recordEditorRefresh(t, op, 'unsupported') : undefined
+    const unsup =
+      /^(?:diff|file)_too_large$/.test(code) ||
+      UNSUP_RE.test(raw) ||
+      raw === REMOTE_FILE_PAGED_READ_UNSUPPORTED_MESSAGE
+    if (!(unsup ? ok : fail) || !isCleanLiveTab(s, id)) {
+      return
     }
-    if (fail) {
-      const off = raw === WORKTREE_OWNER_NOT_READY_ERROR || raw === WORKTREE_OWNER_UNREACHABLE_ERROR
-      const miss = /^(?:enoent|not_found|selector_not_found)$/.test(code) || MISSING_RE.test(raw)
-      const r =
-        wo.classifyTransportError(err, raw, code) || (off && 'offline') || (miss && 'missing')
-      wo.recordEditorRefresh(
-        t,
-        ...(op === 'content'
-          ? (['content', 'failed', r || 'read_failed'] as const)
-          : (['diff', 'failed', r || 'diff_failed'] as const))
-      )
+    if (unsup) {
+      return wo.recordEditorRefresh(t, op, 'unsupported')
     }
+    const off = raw === WORKTREE_OWNER_NOT_READY_ERROR || raw === WORKTREE_OWNER_UNREACHABLE_ERROR
+    const miss = /^(?:enoent|not_found|selector_not_found)$/.test(code) || MISSING_RE.test(raw)
+    const r = wo.classifyTransportError(err, raw, code) || (off && 'offline') || (miss && 'missing')
+    wo.recordEditorRefresh(
+      t,
+      ...(op === 'content'
+        ? (['content', 'failed', r || 'read_failed'] as const)
+        : (['diff', 'failed', r || 'diff_failed'] as const))
+    )
   } catch {}
 }
 export function observeExternalReadSuccess(
@@ -118,14 +121,11 @@ export function observeExternalReadSuccess(
   id: string,
   res: FileContent | DiffContent
 ) {
-  if (opts?.externalEventGeneration === undefined) {
-    return
-  }
   if (res.loadError !== undefined) {
     const code = 'loadErrorCode' in res ? res.loadErrorCode : undefined
     return observeExternalReadError(op, opts, s, id, res.loadError, code)
   }
-  const t = s.settings?.telemetry
+  const t = opts?.externalEventGeneration !== undefined ? s.settings?.telemetry : undefined
   if (wo.hasEditorExternalRefreshSlot(t, op, 'success') && isCleanLiveTab(s, id)) {
     const unsup =
       op === 'diff' &&

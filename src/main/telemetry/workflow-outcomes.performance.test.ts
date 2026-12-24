@@ -57,10 +57,12 @@ describe('workflow outcome telemetry performance contracts', () => {
       isDirty: false
     }))
     const targetId = `f${tabs - 1}`
+    const enoent = new Error('ENOENT')
+    const tooLarge = new Error('file_too_large')
     const unsampled = { openFiles, settings: mkSettings(UNSAMPLED) }
     const gen1 = { externalEventGeneration: 1 }
     reads.observeExternalReadSuccess('content', gen1, unsampled, targetId, {})
-    reads.observeExternalReadError('diff', gen1, unsampled, targetId, new Error('ENOENT'))
+    reads.observeExternalReadError('diff', gen1, unsampled, targetId, enoent)
     expect(visited).toBe(0)
 
     const sampled = { openFiles, settings: mkSettings(SAMPLED) }
@@ -70,12 +72,25 @@ describe('workflow outcome telemetry performance contracts', () => {
       Array.from({ length: tabs }, () => reads.readEditorPanelFileContent('k', opts, startRead))
     )
     expect(startRead).toHaveBeenCalledTimes(1)
-    reads.observeExternalReadSuccess('content', opts, sampled, targetId, first)
-    expect(tracked).toHaveLength(1)
-    visited = 0
-    for (let i = 0; i < tabs; i++) {
-      reads.observeExternalReadSuccess('content', opts, sampled, targetId, first)
+    const repeat = (fn: () => void, count: number) => {
+      visited = 0
+      for (let i = 0; i < tabs; i++) {
+        fn()
+      }
+      expect([visited, tracked.length]).toEqual([0, count])
     }
-    expect([visited, tracked.length]).toEqual([0, 1])
+    reads.observeExternalReadError('content', opts, sampled, targetId, enoent)
+    repeat(() => reads.observeExternalReadError('content', opts, sampled, targetId, enoent), 1)
+    reads.observeExternalReadSuccess('content', opts, sampled, targetId, first)
+    repeat(() => reads.observeExternalReadSuccess('content', opts, sampled, targetId, first), 2)
+    reads.observeExternalReadError('diff', opts, sampled, targetId, tooLarge)
+    repeat(() => reads.observeExternalReadError('diff', opts, sampled, targetId, tooLarge), 3)
+    reads.observeExternalReadError('diff', opts, sampled, targetId, enoent)
+    expect(tracked.map((e) => [e.props.operation, e.props.result, e.props.reason])).toEqual([
+      ['content', 'failed', 'missing'],
+      ['content', 'success', undefined],
+      ['diff', 'unsupported', undefined],
+      ['diff', 'failed', 'missing']
+    ])
   })
 })
