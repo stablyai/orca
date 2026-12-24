@@ -8,16 +8,20 @@ import {
   type HookDefinition
 } from '../agent-hooks/installation/configuration/hook-config-schema'
 import {
+  hasNonEmptySiblingArgs,
   hookDefinitionHasManagedCommand,
   removeManagedCommands
 } from '../agent-hooks/installation/commands/managed-hook-command-matching'
 import { getSharedManagedScriptPath } from '../agent-hooks/installation/scripts/managed-hook-script-path'
 import {
-  isPlainObject,
   parseHooksJsonText,
-  readHooksJson
+  hooksJsonErrorStatus,
+  readHooksJsonWithRaw
 } from '../agent-hooks/installation/configuration/hooks-json-read'
-import { writeHooksJson } from '../agent-hooks/installation/configuration/hooks-json-write'
+import {
+  withoutManagedHooks,
+  writeHooksJson
+} from '../agent-hooks/installation/configuration/hooks-json-write'
 import { writeManagedScript } from '../agent-hooks/installation/scripts/managed-hook-script-write'
 import {
   refreshManagedScriptIfPresent,
@@ -40,6 +44,7 @@ import {
   isCursorManagedCommand,
   stripManagedCursorHookEntries
 } from './hook-script'
+import { isPlainRecord } from '../../shared/validation/plain-record'
 
 function getConfigPath(): string {
   return join(homedir(), '.cursor', 'hooks.json')
@@ -90,15 +95,7 @@ async function scanManagedEntries(
   return scan
 }
 
-function parseErrorStatus(configPath: string, detail: string): AgentHookInstallStatus {
-  return {
-    agent: 'cursor',
-    state: 'error',
-    configPath,
-    managedHooksPresent: false,
-    detail
-  }
-}
+const PARSE_ERROR_DETAIL = 'Could not parse Cursor hooks.json'
 
 export class CursorHookService {
   async refreshManagedScripts(): Promise<void> {
@@ -120,9 +117,9 @@ export class CursorHookService {
   getStatus(): AgentHookInstallStatus {
     const configPath = getConfigPath()
     const scriptPath = getManagedScriptPath()
-    const config = readHooksJson(configPath)
+    const { config, unparsable } = readHooksJsonWithRaw(configPath)
     if (!config) {
-      return parseErrorStatus(configPath, 'Could not parse Cursor hooks.json')
+      return hooksJsonErrorStatus('cursor', configPath, PARSE_ERROR_DETAIL, unparsable)
     }
 
     const expectedByEvent = new Map<string, string>(
@@ -135,10 +132,13 @@ export class CursorHookService {
       // Accept both Cursor's direct command and legacy nested Claude-shaped definitions.
       const hasCommand = definitions.some(
         (definition) =>
-          isPlainObject(definition) &&
-          (definition.command === command ||
+          isPlainRecord(definition) &&
+          ((!hasNonEmptySiblingArgs(definition) && definition.command === command) ||
             (Array.isArray(definition.hooks) &&
-              definition.hooks.some((hook) => isPlainObject(hook) && hook.command === command)))
+              definition.hooks.some(
+                (hook) =>
+                  isPlainRecord(hook) && !hasNonEmptySiblingArgs(hook) && hook.command === command
+              )))
       )
       if (hasCommand) {
         presentCount += 1
@@ -173,9 +173,9 @@ export class CursorHookService {
   ): AgentHookInstallStatus {
     const configPath = getConfigPath()
     const scriptPath = getManagedScriptPath()
-    const config = readHooksJson(configPath)
+    const { config, unparsable } = readHooksJsonWithRaw(configPath)
     if (!config) {
-      return parseErrorStatus(configPath, 'Could not parse Cursor hooks.json')
+      return hooksJsonErrorStatus('cursor', configPath, PARSE_ERROR_DETAIL, unparsable)
     }
 
     const nextHooks = { ...config.hooks }
@@ -233,7 +233,11 @@ export class CursorHookService {
     try {
       const config = await readHooksJsonRemote(sftp, remoteConfigPath)
       if (!config) {
-        return parseErrorStatus(remoteConfigPath, 'Could not parse remote Cursor hooks.json')
+        return hooksJsonErrorStatus(
+          'cursor',
+          remoteConfigPath,
+          'Could not parse remote Cursor hooks.json'
+        )
       }
 
       const nextHooks = { ...config.hooks }
@@ -265,21 +269,25 @@ export class CursorHookService {
         detail: null
       }
     } catch (err) {
-      return parseErrorStatus(remoteConfigPath, err instanceof Error ? err.message : String(err))
+      return hooksJsonErrorStatus(
+        'cursor',
+        remoteConfigPath,
+        err instanceof Error ? err.message : String(err)
+      )
     }
   }
 
   remove(): AgentHookInstallStatus {
     const configPath = getConfigPath()
-    const config = readHooksJson(configPath)
+    const { config, raw, unparsable } = readHooksJsonWithRaw(configPath)
     if (!config) {
-      return parseErrorStatus(configPath, 'Could not parse Cursor hooks.json')
+      return hooksJsonErrorStatus('cursor', configPath, PARSE_ERROR_DETAIL, unparsable)
     }
 
-    const nextHooks = { ...config.hooks }
-    stripManagedCursorHookEntries(nextHooks)
-    const nextConfig = { ...config, hooks: nextHooks }
-    writeHooksJson(configPath, nextConfig)
+    const next = withoutManagedHooks(config, raw, isCursorManagedCommand)
+    if (next) {
+      writeHooksJson(configPath, next)
+    }
     return this.getStatus()
   }
 }

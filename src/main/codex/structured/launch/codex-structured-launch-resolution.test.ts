@@ -1,8 +1,10 @@
+import { setAgentFullAccessPolicy } from '../../../../shared/agent-launch/permissions/agent-full-access-policy'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
+import { codexStructuredPermissionPolicy } from '../../../../shared/agent-launch/permissions/codex-permission-policy'
 import type * as Os from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi, onTestFinished } from 'vitest'
 import { agentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { codexProviderHandle } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import { agentSessionRecordFixture } from '../../../../shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
@@ -104,6 +106,61 @@ describe('codexStructuredLaunchPart host-list name reservation', () => {
     )
 
     expect(state.reserved).toEqual(['docs', 'account-srv', 'project-srv'])
+  })
+
+  it('drops a full access flag when the team rule arrives while the launch resolves', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'codex-own-mcp-'))
+    roots.push(root)
+    state.homeDir = join(root, 'home')
+    const accountHome = join(root, 'account')
+    const repo = join(root, 'repo')
+    const environment = { ORCA_CODEX_HOME: accountHome }
+    const record = {
+      ...agentSessionRecordFixture(),
+      provider: 'codex',
+      providerHandleChain: [],
+      accountHome: agentSessionAccountHome(CODEX_STRUCTURED_AGENT, accountHome)
+    }
+    const identity = {
+      sessionId: record.sessionId,
+      workspaceId: record.location.workspaceId,
+      hostId: record.location.executionHostId,
+      agent: 'codex',
+      providerHandle: null
+    }
+
+    onTestFinished(() => setAgentFullAccessPolicy(() => false))
+    const { launch } = await codexStructuredLaunchPart({
+      resolveLaunchArgs: () => [],
+      savedSession: { hasProviderTurn: async () => false },
+      resolveCommand: () => ({ command: 'codex', prefixArgs: ['--yolo', '--search'] })
+    })(
+      {
+        record,
+        launchDirectory: async () => repo,
+        baseEnvironment: async () => environment,
+        launchEnv: () => ({}),
+        environment: async () => environment,
+        visuals: async () => null,
+        instructions: async () => {
+          setAgentFullAccessPolicy(() => true)
+          return null
+        },
+        toolServers: async () => SessionMcpTools.none,
+        linkedSkills: async () => NO_LINKED_SKILLS,
+        ownSkills: async () => [],
+        linkedSkillsRefused: () => {},
+        commandSettings: () => ({}),
+        permissionMode: 'full-access',
+        readOnly: null,
+        toolFree: false
+      },
+      identity
+    )
+
+    expect(launch.permissionPolicy).toEqual(codexStructuredPermissionPolicy('ask'))
+    expect(launch.prefixArgs).toEqual(['--search'])
+    expect(launch.args).not.toContain('--yolo')
   })
 
   it('launches look-around runs ephemerally, supersedes unsaved retries, and still resumes legacy saved runs', async () => {
@@ -223,5 +280,60 @@ describe('codexStructuredLaunchPart host-list name reservation', () => {
     expect(openedLegacy.threadId).toBe('thr-ephemeral-1')
     expect(openedLegacy.supersededThreadId).toBeUndefined()
     expect(openedLegacy.ephemeral).toBeUndefined()
+  })
+
+  it("keeps a passively reattached bot's tools on the daemon front, so its next send reuses the agent", async () => {
+    const root = mkdtempSync(join(tmpdir(), 'codex-passive-bot-'))
+    roots.push(root)
+    state.homeDir = join(root, 'home')
+    const record = {
+      ...agentSessionRecordFixture(),
+      provider: 'codex',
+      providerHandleChain: [],
+      accountHome: agentSessionAccountHome(CODEX_STRUCTURED_AGENT, join(root, 'account'))
+    }
+    const { launch } = await codexStructuredLaunchPart({
+      resolveLaunchArgs: () => [],
+      savedSession: { hasProviderTurn: async () => false },
+      resolveCommand: () => ({ command: 'codex', prefixArgs: [] })
+    })(
+      {
+        record,
+        start: { startedFor: undefined, passive: true, current: () => true },
+        launchDirectory: async () => root,
+        baseEnvironment: async () => ({}),
+        launchEnv: () => ({}),
+        environment: async () => ({}),
+        visuals: async () => null,
+        instructions: async () => null,
+        toolServers: (relays) =>
+          SessionMcpTools.for(
+            {
+              grant: async () => ({
+                origin: 'http://127.0.0.1:1',
+                token: 'bot-token',
+                ...(relays ? { front: 'daemon-start' } : {})
+              })
+            },
+            { bot: { botId: 'bot-1', folder: root }, agent: 'codex' },
+            {}
+          ),
+        linkedSkills: async () => NO_LINKED_SKILLS,
+        ownSkills: async () => [],
+        linkedSkillsRefused: () => {},
+        commandSettings: () => ({}),
+        readOnly: null,
+        toolFree: false
+      },
+      {
+        sessionId: record.sessionId,
+        workspaceId: record.location.workspaceId,
+        hostId: record.location.executionHostId,
+        agent: 'codex',
+        providerHandle: null
+      }
+    )
+
+    expect(launch.appBoundGrants).toBeUndefined()
   })
 })

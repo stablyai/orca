@@ -1,3 +1,5 @@
+import type { SwitchProvider } from '../../../../shared/agent-accounts/usage-limited-switch'
+import { withTimeoutResult } from '../../../../shared/concurrency/promise-timeout-fallback'
 import type {
   ProviderRateLimits,
   AntigravityAccountUsage
@@ -5,11 +7,14 @@ import type {
 import * as dE from '../../../../shared/agent-accounts/next-account-in-order'
 import * as codec from '../../../../shared/agent-accounts/account-cooldown-codec'
 import { getObservedAccountUsage } from '../../../../shared/agent-usage/rate-limits/account-usage-observations'
+import { overageCarriesTurns } from '../../../../shared/agent-usage/rate-limits/rate-limit-spent-windows'
 import { effectiveProviderCooldowns } from '../../../../shared/settings/account-fallback-cooldowns'
 import type { AccountSwitchSettings } from '../../../providers/accounts/automatic-account-switch'
 import type { RateLimitService } from '../../../rate-limits/service/rate-limit-service'
 import { STALE_THRESHOLD_MS } from '../../../rate-limits/service/service-types'
 
+type Observations = ReturnType<RateLimitService['cachedAccountUsage']>
+const readers = new WeakMap<object, (service: RateLimitService) => Observations | undefined>()
 export function switchTargetHold(
   provider: 'claude' | 'codex' | 'antigravity',
   settings: () => Partial<AccountSwitchSettings>,
@@ -33,10 +38,21 @@ export function switchTargetHold(
         observations: ReturnType<RateLimitService['cachedAccountUsage']>
       }
     | undefined
+  let authById: Map<string, { lastAuthenticatedAt: number }> | undefined
+  let previousRoster: unknown
   type CM = codec.CooldownMap
   type Grp = string | dE.AccountQuotaDemand | undefined
-  let eff: { raw?: CM; fb?: CM; obs?: unknown; cd?: CM } | undefined
-  return (account: string | null | undefined, group: Grp, now: number) => {
+  let eff: { raw?: CM; fb?: CM; obs?: unknown; cd?: CM; at: number; nextReset: number } | undefined
+  const observations = (service: ReturnType<typeof rateLimits>) => {
+    if (service && provider !== 'antigravity') {
+      const revision = service.cachedUsageRevision()
+      if (cached?.service !== service || cached.revision !== revision) {
+        cached = { service, revision, observations: service.cachedAccountUsage(provider, true) }
+      }
+    }
+    return service ? cached?.observations : undefined
+  }
+  const hold = (account: string | null | undefined, group: Grp, now: number) => {
     const [service, s] = [rateLimits(), settings()]
     const [raw, fb] = [s.accountCooldowns?.[provider], s.accountFallbackCooldowns?.[provider]]
     const dIn = (g?: string) => (provider === 'antigravity' ? { group: g } : { model: g })
@@ -73,25 +89,99 @@ export function switchTargetHold(
       return evalHold(account, agy.reading)
     }
     const selected = account === undefined ? (launchAccount?.() ?? null) : account
-    let reading: ProviderRateLimits | null = null
-    if (service) {
-      const revision = service.cachedUsageRevision()
-      if (cached?.service !== service || cached.revision !== revision) {
-        cached = { service, revision, observations: service.cachedAccountUsage(provider, true) }
+    const obs = observations(service)
+    const reading = obs
+      ? getObservedAccountUsage(obs, { accountId: selected, runtime: 'host', wslDistro: null })
+      : null
+    if (
+      !eff ||
+      eff.raw !== raw ||
+      eff.fb !== fb ||
+      eff.obs !== obs ||
+      now < eff.at ||
+      now >= eff.nextReset
+    ) {
+      let nextReset = Infinity
+      const trackReset = (r: ProviderRateLimits, until: number) => {
+        for (const window of [r.session, r.weekly, r.fableWeekly, r.monthly]) {
+          const at = window?.resetsAt
+          if (at != null && at > now && at < until) {
+            nextReset = Math.min(nextReset, at)
+          }
+        }
       }
-      reading = getObservedAccountUsage(cached.observations, {
-        accountId: selected,
-        runtime: 'host',
-        wslDistro: null
-      })
-    }
-    const obs = service ? cached?.observations : undefined
-    if (!eff || eff.raw !== raw || eff.fb !== fb || eff.obs !== obs) {
-      const cd = obs ? effectiveProviderCooldowns(s, provider, obs, -Infinity) : raw
-      eff = { raw, fb, obs, cd }
+      const cd = obs ? effectiveProviderCooldowns(s, provider, obs, now, trackReset) : raw
+      eff = { raw, fb, obs, cd, at: now, nextReset }
     }
     const roster = provider === 'claude' ? s.claudeManagedAccounts : s.codexManagedAccounts
-    const auth = roster?.find((a) => a.id === selected)
+    if (previousRoster !== roster) {
+      authById = new Map<string, { lastAuthenticatedAt: number }>()
+      for (const account of roster ?? []) {
+        authById.set(account.id, account)
+      }
+      previousRoster = roster
+    }
+    const auth = selected ? authById?.get(selected) : undefined
     return evalHold(selected, reading, eff.cd, auth)
   }
+  readers.set(hold, observations)
+  return hold
+}
+
+export async function selectedAccountRoom(
+  service: RateLimitService,
+  { provider, accountId }: { provider: SwitchProvider; accountId: string | null },
+  current: () => boolean,
+  hold?: object
+) {
+  const account = { accountId, runtime: 'host' as const, wslDistro: null }
+  const read = () =>
+    provider === 'antigravity'
+      ? service.cachedAntigravityAccounts()?.find((a) => a.accountId === accountId)?.rateLimits
+      : getObservedAccountUsage(
+          (hold && readers.get(hold)?.(service)) ?? service.cachedAccountUsage(provider, true),
+          account
+        )
+  let revision = service.cachedUsageRevision()
+  let reading = read()
+  const fresh = () => {
+    if (revision !== service.cachedUsageRevision()) {
+      revision = service.cachedUsageRevision()
+      reading = read()
+    }
+    return reading?.status === 'ok' && Date.now() - reading.updatedAt <= STALE_THRESHOLD_MS
+  }
+  const ready = () => {
+    if (!fresh() || !reading) {
+      return false
+    }
+    const { updatedAt, session, weekly, monthly, fableWeekly, buckets, extraUsage } = reading
+    if (overageCarriesTurns(extraUsage)) {
+      return true
+    }
+    const now = Date.now()
+    const windows =
+      provider === 'antigravity' ? (buckets ?? []) : [session, weekly, monthly, fableWeekly]
+    // A spent window that reset since this reading needs the selection's refreshed usage.
+    return !windows.some(
+      (window) =>
+        window &&
+        window.usedPercent >= 100 &&
+        window.resetsAt !== null &&
+        updatedAt < window.resetsAt &&
+        window.resetsAt <= now
+    )
+  }
+  if (!ready()) {
+    const { promise, resolve } = Promise.withResolvers<void>()
+    const off = service.onUsageRevision(() => {
+      if (!current() || ready()) {
+        resolve()
+      }
+    })
+    await withTimeoutResult(promise, 10_000).finally(off)
+  }
+  return (demand: dE.AccountQuotaDemand, now: number) =>
+    fresh() &&
+    dE.evaluatePayerDemand(demand, reading, now, { staleMs: STALE_THRESHOLD_MS }).status === 'room'
 }

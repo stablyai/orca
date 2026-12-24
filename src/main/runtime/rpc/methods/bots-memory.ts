@@ -15,13 +15,15 @@ import {
 } from '../../../../shared/rpc-contract/bots-params'
 import {
   canUndoBotMemoryHistoryRow,
+  type BotMemoryAuthor,
   type BotMemoryHistoryRow,
   type BotMemoryHistoryView
 } from '../../../../shared/bots/bot-memory-history'
 import { botHomeFolder } from '../../../bots/bot-home'
 import { namedOrCallerBot } from './bots-caller-bot'
 import { readBotChats } from './bots-chats'
-import { defineMethod, InvalidArgumentError } from '../core'
+import { isAgentRpcCaller } from '../callers/rpc-caller-identity'
+import { defineMethod, InvalidArgumentError, type RpcContext } from '../core'
 
 // Requests waiting on one history read share one view: a stalled disk holds no work per request.
 const historyViews = new WeakMap<
@@ -36,13 +38,18 @@ async function historyView(
 ): Promise<BotMemoryHistoryView[]> {
   const rows = await listed
   const titles = new Map(
-    (await readBotChats(runtime, bot, null, true)).map((chat) => [chat.id, chat.title])
+    (await readBotChats(runtime, bot, null, true, 'sessions')).map((chat) => [chat.id, chat.title])
   )
   return rows.map((row) => ({
     ...row,
     undoable: canUndoBotMemoryHistoryRow(row),
     chat: 'sessionId' in row.by ? (titles.get(row.by.sessionId) ?? null) : null
   }))
+}
+
+/** Who asked for a change that names no chat: the owner in Settings, or an `orca` command. */
+function unnamedAuthor({ caller }: Pick<RpcContext, 'caller'>): BotMemoryAuthor {
+  return isAgentRpcCaller(caller) ? { kind: 'owner', via: 'cli' } : { kind: 'owner' }
 }
 
 export const BOT_MEMORY_METHODS = [
@@ -60,7 +67,7 @@ export const BOT_MEMORY_METHODS = [
         bot.id,
         botHomeFolder(bot),
         params.exactLine ?? params.fact,
-        caller ? { kind: 'bot', sessionId: caller } : { kind: 'owner' },
+        caller ? { kind: 'bot', sessionId: caller } : unnamedAuthor(context),
         exact ? { exactLine: true } : undefined
       )
       return {
@@ -85,7 +92,7 @@ export const BOT_MEMORY_METHODS = [
       await context.runtime.bots.memory.change(
         bot.id,
         botHomeFolder(bot),
-        { kind: 'owner' },
+        unnamedAuthor(context),
         (file) => {
           if (params.fact === undefined) {
             const asked = quickAddBotMemoryChange(file, params.text, botMemoryDate(new Date()))

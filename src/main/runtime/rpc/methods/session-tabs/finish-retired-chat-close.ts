@@ -42,7 +42,9 @@ export async function finishRetiredChatClose(
     structuredSessionCloseSettled(sessionId)
   if (!stopped()) {
     // Recheck in the session's serialized close, after any concurrent reopen.
-    await host.close(sessionId, 'user-close', (work) => work.sessionId === sessionId && retired())
+    await host.close(sessionId, 'user-close', {
+      admit: (work) => work.sessionId === sessionId && retired()
+    })
   }
   return retired() && stopped()
     ? { closed: true, retirementConfirmed: true, agentStopped: true }

@@ -5,7 +5,7 @@ import { relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { isPluginWorkerSourcePath } from '../../../../shared/plugins/frames/plugin-frame-source-modules'
 import { pluginModuleCandidatePaths } from '../../source-loading/plugin-module-candidate-paths'
-import { transformPluginSource } from '../../source-loading/plugin-source-sucrase-transform'
+import type { transformPluginSource as TransformPluginSource } from '../../source-loading/plugin-source-sucrase-transform'
 import { isOrcaSpecifier, pluginWorkerOrcaImportMessage } from './plugin-worker-orca-import'
 
 // Plain-Node entry code: runs in the plugin host process, so no Electron imports.
@@ -39,7 +39,10 @@ function isFile(url: URL): boolean {
  * `util.ts`). Only files under `pluginRoot` are affected; everything Node resolves on its own
  * (builtins, packages, exact paths) resolves exactly as it does for a JavaScript worker.
  */
-export function createPluginWorkerSourceHooks(pluginRoot: string): PluginWorkerSourceHooks {
+export function createPluginWorkerSourceHooks(
+  pluginRoot: string,
+  transformPluginSource: typeof TransformPluginSource
+): PluginWorkerSourceHooks {
   // Why both: Node's resolver reports real paths, and a root may sit behind a symlink (macOS /var).
   const roots = [...new Set([resolve(pluginRoot), realpathOrSelf(resolve(pluginRoot))])]
   const rootOf = (path: string): string | undefined =>
@@ -137,12 +140,15 @@ function getBunPluginApi(): BunPluginApi | null {
 }
 
 /** Installs the hooks for this host process's one plugin; stack traces map back to `.ts` lines. */
-export function registerPluginWorkerSourceHooks(pluginRoot: string): void {
+export async function registerPluginWorkerSourceHooks(pluginRoot: string): Promise<void> {
   if (typeof nodeModule.setSourceMapsSupport === 'function') {
     nodeModule.setSourceMapsSupport(true)
   }
   if (typeof nodeModule.registerHooks === 'function') {
-    nodeModule.registerHooks(createPluginWorkerSourceHooks(pluginRoot))
+    // Bun transpiles TypeScript itself, so only Node hosts load sucrase.
+    const { transformPluginSource } =
+      await import('../../source-loading/plugin-source-sucrase-transform')
+    nodeModule.registerHooks(createPluginWorkerSourceHooks(pluginRoot, transformPluginSource))
     return
   }
   const bunApi = getBunPluginApi()

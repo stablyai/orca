@@ -27,6 +27,7 @@ function deliveryTo(window: { visible: boolean; minimized: boolean; focused: boo
     findActiveWindow: () => browserWindow,
     // Main's rule (isMainWindowVisible): shown and not minimized.
     isWindowVisible: (target) => target === browserWindow && window.visible && !window.minimized,
+    isAppFocused: () => window.focused,
     setTrayAttention: () => {},
     isNotificationSupported: () => true,
     dispatchMobileNotification: () => {},
