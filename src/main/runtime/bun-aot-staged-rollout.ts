@@ -141,7 +141,9 @@ export async function prepareStagedBunAotHelpers(options: {
     ]),
     ...roles.map(async ({ helper, role }) => {
       const breaker = new BunAotCircuitBreaker({
-        tripped: await hasBunAotDisabledAfterFailureMarker(userDataPath, appVersion, helper)
+        tripped: await hasBunAotDisabledAfterFailureMarker(userDataPath, appVersion, helper),
+        // Daemons start about once per session, and a hanging one costs over 20 s before Node starts.
+        ...(role === 'jit_daemon' ? { threshold: 1 } : {})
       })
       breakers.set(helper, breaker)
       if (!role) {

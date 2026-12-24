@@ -2,7 +2,10 @@ import { constants } from 'node:fs'
 import { access, readdir, rm, rmdir } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
-import { isValidAppVersion } from '../../shared/app-lifecycle/identity/app-version'
+import {
+  compareAppVersions,
+  isValidAppVersion
+} from '../../shared/app-lifecycle/identity/app-version'
 import {
   DAEMON_JIT_HELPERS,
   DAEMON_JIT_RUNTIME_NAME
@@ -160,6 +163,11 @@ export function startDaemonJitDelivery(): void {
       )
       return
     }
+    // After an update the previous version's daemon kept its file; by now it has handed over.
+    await removeUnselectedDaemonJitRuntimes(
+      { userDataPath, appVersion },
+      (version) => compareAppVersions(version, current) < 0
+    )
     const installPath = daemonJitInstallPath(userDataPath, current)
     await installOnce(current, () => daemonJitSelection() === 'on')
     if (!stop.signal.aborted && (await isPresent(installPath))) {
