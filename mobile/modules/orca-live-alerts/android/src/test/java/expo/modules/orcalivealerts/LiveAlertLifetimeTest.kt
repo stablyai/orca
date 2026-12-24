@@ -45,6 +45,25 @@ class LiveAlertLifetimeTest {
   }
 
   @Test
+  fun `a delayed start after finish keeps the final card instead of a placeholder`() {
+    // A queued ACTION_SHOW can arrive after finish(final). The start still owes startForeground,
+    // but satisfying it with a placeholder and then finish(null) would delete the final card.
+    val final = LiveAlertPayload.parse("""{"phase":"final","title":"Done","text":"Created it."}""")!!
+    val decision = LiveAlertLifetime.startAfterFinish(final, alreadyForeground = false)
+    assertEquals(LiveAlertLifetime.StartAfterFinish.Keep(final), decision)
+    // Already foreground: this start owes nothing, so the card must not be touched.
+    assertEquals(
+      LiveAlertLifetime.StartAfterFinish.Nothing,
+      LiveAlertLifetime.startAfterFinish(final, alreadyForeground = true)
+    )
+    // No final card kept: a placeholder satisfies the obligation and is then removed.
+    assertEquals(
+      LiveAlertLifetime.StartAfterFinish.Placeholder,
+      LiveAlertLifetime.startAfterFinish(null, alreadyForeground = false)
+    )
+  }
+
+  @Test
   fun `the start sweep cancels a stale ongoing card and leaves a final one`() {
     assertTrue(LiveAlertLifetime.sweepsOnStartup(owned = false, notificationOngoing = true))
     // A final card owns its own timeout.

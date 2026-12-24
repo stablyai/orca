@@ -37,6 +37,29 @@ internal object LiveAlertLifetime {
     !owned && notificationOngoing
 
   /**
+   * What a queued ACTION_SHOW must do when it arrives after the session finished. The start still
+   * owes startForeground, so it has to post something; the card `finish` left behind is the right
+   * thing, because posting a placeholder and then removing it would delete that card.
+   */
+  fun startAfterFinish(keptFinal: LiveAlertPayload?, alreadyForeground: Boolean): StartAfterFinish =
+    when {
+      alreadyForeground -> StartAfterFinish.Nothing
+      keptFinal != null -> StartAfterFinish.Keep(keptFinal)
+      else -> StartAfterFinish.Placeholder
+    }
+
+  sealed interface StartAfterFinish {
+    /** The service is already foreground; this start owes nothing. */
+    data object Nothing : StartAfterFinish
+
+    /** Post this final payload as the foreground obligation and finish with it. */
+    data class Keep(val payload: LiveAlertPayload) : StartAfterFinish
+
+    /** No final card was kept: a placeholder satisfies the obligation and is then removed. */
+    data object Placeholder : StartAfterFinish
+  }
+
+  /**
    * A foreground-service notification is exempt from the platform's REASON_TIMEOUT cancellation
    * (NotificationManagerService excludes FLAG_FOREGROUND_SERVICE), so the builder timeout never
    * removes the card the service owns. The service therefore needs its own deadline: the last

@@ -39,6 +39,8 @@ class LiveAgentService : Service() {
         if (LiveAlertLifetime.serviceExpired(lastHeartbeatAt, nowUptime())) {
           Log.w(TAG, "fgs=stale heartbeat")
           finish(null)
+          // The card is gone but JavaScript may come back believing it is still posted.
+          LiveAlertBridge.emit(EVENT_EXPIRED)
           return
         }
         LiveAlertBridge.emit(EVENT_TICK)
@@ -62,9 +64,24 @@ class LiveAgentService : Service() {
         val payload = LiveAlertBridge.latestPayload
         if (payload != null) {
           show(payload)
-        } else if (!foreground && startInForeground(placeholderNotification())) {
-          // The session finished before this start arrived; the start still owed startForeground.
-          finish(null)
+        } else {
+          // The session finished before this start arrived, so this start still owes
+          // startForeground. Satisfy it with the card that finish left behind rather than a
+          // placeholder: a placeholder post followed by finish(null) would delete that card.
+          when (val decision = LiveAlertLifetime.startAfterFinish(LiveAlertBridge.finalPayload, foreground)) {
+            LiveAlertLifetime.StartAfterFinish.Nothing -> Unit
+            is LiveAlertLifetime.StartAfterFinish.Keep -> {
+              val kept = decision.payload
+              if (startInForeground(LiveAlertNotificationFactory.build(this, kept))) {
+                finish(kept)
+              }
+            }
+            LiveAlertLifetime.StartAfterFinish.Placeholder -> {
+              if (startInForeground(placeholderNotification())) {
+                finish(null)
+              }
+            }
+          }
         }
       }
       ACTION_HIDE,
@@ -214,6 +231,8 @@ class LiveAgentService : Service() {
     const val ACTION_DISMISSED = "expo.modules.orcalivealerts.DISMISSED"
     const val EVENT_TICK = "onTick"
     const val EVENT_DISMISSED = "onDismissed"
+    /** The watchdog ended the session; the card is gone and the controller's cache is stale. */
+    const val EVENT_EXPIRED = "onExpired"
     const val TAG = "OrcaLiveAlerts"
     private const val TICK_MS = 3_000L
   }

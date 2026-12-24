@@ -21,6 +21,13 @@ internal object LiveAlertBridge {
   /** The newest payload the module was asked to show; null once the session finished. */
   @Volatile var latestPayload: LiveAlertPayload? = null
 
+  /**
+   * The card the session left behind, kept after `finish`. A queued ACTION_SHOW can arrive after
+   * the session finished; that start still owes startForeground, and satisfying it with a
+   * placeholder would replace this card and then remove it.
+   */
+  @Volatile var finalPayload: LiveAlertPayload? = null
+
   val service: LiveAgentService?
     get() = serviceRef?.get()
 
