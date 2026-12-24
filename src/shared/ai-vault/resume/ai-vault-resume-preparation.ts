@@ -89,7 +89,7 @@ export function aiVaultSessionNeedsResumePreparation(
   }
   // Only local sessions may repin from this client’s account selection; remote sessions retain their recorded home.
   return (
-    (session.codexHome === null || isPerAccountManagedCodexHome(session.codexHome)) &&
+    isPerAccountManagedCodexHome(session.codexHome) &&
     (!session.executionHostId || session.executionHostId === LOCAL_EXECUTION_HOST_ID)
   )
 }

@@ -13,6 +13,7 @@ import {
 } from '../../../../../../shared/ai-vault/resume/ai-vault-resume-preparation'
 import {
   LOCAL_EXECUTION_HOST_ID,
+  isLocalExecutionHost,
   parseExecutionHostId,
   parseRoutableExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
@@ -27,7 +28,13 @@ import { agentForksThroughChat } from '../../../../../../shared/agent-launch/sta
 import { translate } from '@/i18n/i18n'
 
 export function prepareAiVaultSessionForResume(session: AiVaultSession): Promise<AiVaultSession> {
-  return session.structuredSession || !aiVaultSessionNeedsResumePreparation(session)
+  // A copied command has no launch step to pick the account, so ask for system-home rows too.
+  const followsSelectedAccount =
+    session.agent === 'codex' &&
+    session.codexHome === null &&
+    isLocalExecutionHost(session.executionHostId)
+  return session.structuredSession ||
+    !(followsSelectedAccount || aiVaultSessionNeedsResumePreparation(session))
     ? Promise.resolve(session)
     : prepareAiVaultSessionHome(session, false)
 }

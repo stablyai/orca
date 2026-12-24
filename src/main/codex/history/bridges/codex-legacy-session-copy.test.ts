@@ -184,10 +184,10 @@ describe('shared Codex history resume', () => {
 
     rmSync(target)
     linkSync(sourcePath, target)
-    expect(aiVaultTerminalResumeResult(row, await prepare())).toEqual({
-      useRealCodexHome: false,
-      substituteCodexHome: home
-    })
+    const prepared = await prepare()
+    expect(prepared).toEqual({ useRealCodexHome: false, substituteCodexHome: home })
+    // A terminal launch picks the account itself; a typed CODEX_HOME would override it.
+    expect(aiVaultTerminalResumeResult(row, prepared)).toEqual({ useRealCodexHome: false })
   })
 
   it('uses the selected system home only when it already holds the managed rollout', async () => {
