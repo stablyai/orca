@@ -220,26 +220,8 @@ export function MobileBrowserSurface({ hostId, ...paneProps }: Props): React.JSX
       fullScreen: toggleFullScreen
     })
   }
-  const openFullScreen = shell.openFullScreen
-  return (
-    <MobileBrowserPane
-      {...paneProps}
-      drawing={
-        openFullScreen && drawable
-          ? {
-              onDrawingChange: (next) => {
-                if (next !== 'stream') {
-                  void openFullScreen({ worktreeId, url: tab.url }).catch((error: unknown) =>
-                    onToast(failureMessage(error))
-                  )
-                }
-              },
-              fullScreen: null
-            }
-          : undefined
-      }
-    />
-  )
+  // A shell that cannot place views cannot honour the user's network pick, so the tab only streams.
+  return <MobileBrowserPane {...paneProps} />
 }
 
 // The native app reads the browser settings itself; a served page leaves that to the shell.

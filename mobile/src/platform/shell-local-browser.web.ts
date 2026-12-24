@@ -7,7 +7,6 @@ export function useShellLocalBrowser(): ShellLocalBrowser {
   const verbs = useNativeVerbs()
   return useMemo(
     () => ({
-      openFullScreen: verbs.canOpenLocalBrowser ? verbs.openLocalBrowser : null,
       placed: verbs.canPlaceLocalBrowser
         ? {
             show: verbs.placeLocalBrowser,
