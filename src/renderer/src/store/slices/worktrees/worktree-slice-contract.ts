@@ -277,7 +277,7 @@ export type WorktreeSlice = {
     link: TerminalGitHubPRLink,
     context?: WorkspaceReferenceObservationContext
   ) => void
-  bumpWorktreeActivity: (worktreeId: string) => void
+  bumpWorktreeActivity: (worktreeId: string, at?: number) => void
   /** User-activation-only recency stamp; ignore non-increasing timestamps. */
   markWorktreeVisited: (
     worktreeId: string,
