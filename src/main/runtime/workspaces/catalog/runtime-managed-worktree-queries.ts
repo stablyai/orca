@@ -149,10 +149,12 @@ export class RuntimeManagedWorktreeQueries {
     const { observationOnly = false, verifyNow = false } = options
     const pending = observationOnly ? pendingWorktreeRemovals.snapshotForRepo(repo.id) : undefined
     // Observers share Git results but leave cleanup claims to the host.
-    const maintenanceStore = observationOnly ? undefined : store
     const scanOptions = { claimsHygiene: !observationOnly, observationOnly, verifyNow }
-    const scan = await scanRuntimeWorktreesUntilNotOvertaken(maintenanceStore, repo, (owner) =>
-      this.deps.scanRepo(owner, scanOptions)
+    const scan = await scanRuntimeWorktreesUntilNotOvertaken(
+      observationOnly ? undefined : store,
+      repo,
+      (owner) => this.deps.scanRepo(owner, scanOptions),
+      observationOnly && verifyNow ? options.ambiguousImportKeys : undefined
     )
     if (!observationOnly && scan.ok && !scan.superseded && scan.authorityCurrent()) {
       if (scan.metadataPruneExpectation && canPruneAuthoritativeLocalMetadata(store)) {

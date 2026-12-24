@@ -1,4 +1,9 @@
+import { createHash } from 'node:crypto'
+import { join } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
+import { mapWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
+import { lstatBigInt } from '../../../filesystem/asar-transparent-fs'
+import { isLocalWorktreeScanGenerationCurrent } from '../../../workspaces/catalog/local-worktree-scan-generation'
 import { isRepoOnCatalogHost } from '../../../../shared/execution-host/execution-host'
 import {
   PLUGIN_HOST_API,
@@ -22,7 +27,7 @@ import type {
   DetectedWorktreeListResult
 } from '../../../../shared/worktree/types'
 import {
-  areExternalWorktreeInboxPathsEqual,
+  normalizeExternalWorktreeInboxPath,
   isExplicitlyImportedExternalWorktreePath
 } from '../../../../shared/worktree/visibility/external-worktree-inbox'
 import { isLegacyRepoForExternalWorktreeVisibility } from '../../../../shared/worktree/visibility/external-worktree-visibility'
@@ -42,7 +47,10 @@ export type PluginExternalWorktrees = {
     GlobalSettings,
     'workspaceDir' | 'nestWorkspaces' | 'workspaceDirHistory' | 'worktreeVisibilityDefaults'
   >
-  detect(repo: Repo, options: { verifyNow: boolean }): Promise<DetectedWorktreeListResult>
+  detect(
+    repo: Repo,
+    options: { verifyNow: boolean; ambiguousImportKeys?: Set<string> }
+  ): Promise<DetectedWorktreeListResult>
   setImported(repo: Repo, path: string, imported: boolean): Repo
 }
 
@@ -69,6 +77,9 @@ type Catalog = {
   source: PluginExternalWorktrees
   repo: Repo
   rows: DetectedWorktreeListResult['worktrees']
+  entries: { row: DetectedWorktree; id: string }[]
+  externalCount: number
+  ambiguousImportKeys: ReadonlySet<string>
   defaults: WorktreeVisibilityDefaults | undefined
 }
 
@@ -88,7 +99,7 @@ function eligible(row: DetectedWorktree, repo: Repo): boolean {
 async function withCatalog<T>(
   project: Project,
   ctx: PluginHostMethodContext,
-  mode: 'list' | 'write',
+  requestedId: string | undefined,
   apply: (catalog: Catalog) => T
 ): Promise<T> {
   const source = ctx.services.externalWorktrees
@@ -104,7 +115,37 @@ async function withCatalog<T>(
       original,
       before.worktreeVisibilityDefaults
     )
-    const result = await source.detect(original, { verifyNow: mode === 'write' })
+    const ambiguousImportKeys = new Set<string>()
+    const result = await source.detect(original, {
+      verifyNow: requestedId !== undefined,
+      ambiguousImportKeys
+    })
+    ctx.scope.signal?.throwIfAborted()
+    ctx.scope.assertActive()
+    if (
+      !result.authoritative ||
+      result.source !== 'git' ||
+      result.repoId !== original.id ||
+      result.repoKind !== 'git'
+    ) {
+      throw new PluginHostCallError(
+        'conflict',
+        'could not confirm the current worktrees; refresh the project'
+      )
+    }
+    const external = result.worktrees.filter((row) => eligible(row, original))
+    const candidates =
+      requestedId === undefined
+        ? external
+            .filter((row) => row.path.length <= PLUGIN_HOST_ID_MAX_LENGTH)
+            .slice(0, PLUGIN_WORKSPACE_LIST_LIMIT)
+        : external.filter(
+            (row) => row.id === requestedId || requestedId.startsWith(`${savedId(row)}#`)
+          )
+    const entries = await mapWithConcurrency(candidates, 8, async (row) => ({
+      row,
+      id: await checkoutId(row)
+    }))
     ctx.scope.signal?.throwIfAborted()
     ctx.scope.assertActive()
     // Re-read after the scan and keep the decision and write synchronous.
@@ -112,10 +153,8 @@ async function withCatalog<T>(
     const current = source.settings()
     const defaults = current.worktreeVisibilityDefaults
     if (
-      !result.authoritative ||
-      result.source !== 'git' ||
-      result.repoId !== repo.id ||
-      result.repoKind !== 'git' ||
+      (result.catalogVersion &&
+        !isLocalWorktreeScanGenerationCurrent(repo.id, result.catalogVersion.sequence)) ||
       repo.path !== path ||
       repo.worktreeBasePath !== worktreeBasePath ||
       !isDeepStrictEqual(layouts, buildKnownOrcaWorkspaceLayouts(current, repo)) ||
@@ -126,18 +165,43 @@ async function withCatalog<T>(
         'could not confirm the current worktrees; refresh the project'
       )
     }
-    return apply({ source, repo, rows: result.worktrees, defaults })
+    return apply({
+      source,
+      repo,
+      rows: result.worktrees,
+      entries,
+      externalCount: external.length,
+      ambiguousImportKeys,
+      defaults
+    })
   } catch (error) {
     throw pluginRuntimeFailure(error)
   }
 }
 
-function idFor(row: DetectedWorktree): string {
+function savedId(row: DetectedWorktree): string {
   // Older local metadata can carry an instance id without the host stamp.
   const identityKey =
     row.identity?.key ??
     worktreeMetaIdentityKey(row.id, { instanceId: row.instanceId, hostId: 'local' })
   return pluginWorkspaceId({ id: row.id, identityKey })
+}
+
+// Saved metadata can outlive a checkout that Git recreates at the same path.
+async function checkoutId(row: DetectedWorktree): Promise<string> {
+  const id = savedId(row)
+  if (id === row.id) {
+    return id
+  }
+  // An unavailable marker can only yield a path ID, never match a previous instance ID.
+  const marker = await lstatBigInt(join(row.path, '.git')).catch(() => undefined)
+  if (!marker?.ino || !marker.birthtimeNs || (!marker.isFile() && !marker.isDirectory())) {
+    return row.id
+  }
+  const stamp = createHash('sha256')
+    .update(`${marker.dev}:${marker.ino}:${marker.birthtimeNs}`)
+    .digest('base64url')
+  return `${id}#${stamp}`
 }
 
 function visibility(
@@ -162,18 +226,10 @@ export const PLUGIN_EXTERNAL_WORKTREE_HANDLERS = {
   'workspace.listExternalWorktrees': bind(
     PLUGIN_HOST_API['workspace.listExternalWorktrees'],
     (params, ctx) =>
-      withCatalog(params, ctx, 'list', ({ repo, rows, defaults }) => {
+      withCatalog(params, ctx, undefined, ({ repo, entries, externalCount, defaults }) => {
         const worktrees: PluginHostResult<'workspace.listExternalWorktrees'>['worktrees'] = []
-        const external = rows.filter((row) => eligible(row, repo))
-        for (const row of external) {
-          if (worktrees.length === PLUGIN_WORKSPACE_LIST_LIMIT) {
-            break
-          }
-          const id = idFor(row)
-          if (
-            id.length > PLUGIN_HOST_ID_MAX_LENGTH ||
-            row.path.length > PLUGIN_HOST_ID_MAX_LENGTH
-          ) {
+        for (const { row, id } of entries) {
+          if (id.length > PLUGIN_HOST_ID_MAX_LENGTH) {
             continue
           }
           worktrees.push({
@@ -185,37 +241,43 @@ export const PLUGIN_EXTERNAL_WORKTREE_HANDLERS = {
             ...visibility(repo, row, defaults)
           })
         }
-        return { worktrees, truncated: worktrees.length < external.length }
+        return { worktrees, truncated: worktrees.length < externalCount }
       })
   ),
   'workspace.setExternalWorktreeImported': bind(
     PLUGIN_HOST_API['workspace.setExternalWorktreeImported'],
     (params, ctx) =>
-      withCatalog(params, ctx, 'write', ({ source, repo, rows, defaults }) => {
-        const matches = rows.filter(
-          (row) => eligible(row, repo) && idFor(row) === params.worktreeId
-        )
-        if (matches.length !== 1) {
-          throw new PluginHostCallError(
-            'conflict',
-            'no unique external worktree with this id; refresh the project'
-          )
+      withCatalog(
+        params,
+        ctx,
+        params.worktreeId,
+        ({ source, repo, rows, entries, ambiguousImportKeys, defaults }) => {
+          const matches = entries.filter(({ id }) => id === params.worktreeId)
+          if (matches.length !== 1) {
+            throw new PluginHostCallError(
+              'conflict',
+              'no unique external worktree with this id; refresh the project'
+            )
+          }
+          const [{ row }] = matches
+          const key = normalizeExternalWorktreeInboxPath(row.path)
+          // Cover both the raw Git registrations and any aliases projected by the catalog.
+          if (
+            ambiguousImportKeys.has(key) ||
+            rows.some(
+              (other) => other !== row && normalizeExternalWorktreeInboxPath(other.path) === key
+            )
+          ) {
+            throw new PluginHostCallError('conflict', 'multiple checkouts share this import path')
+          }
+          const changed =
+            isExplicitlyImportedExternalWorktreePath(row.path, repo) !== params.imported
+          // Confirming an import protects it from an earlier sidebar batch's rollback.
+          const saved =
+            changed || params.imported ? source.setImported(repo, row.path, params.imported) : repo
+          const { imported, visible } = visibility(saved, row, defaults)
+          return { changed, imported, visible }
         }
-        const [row] = matches
-        // The store compares import paths more broadly than Git, even for rows omitted from the list.
-        if (
-          rows.some(
-            (other) => other !== row && areExternalWorktreeInboxPathsEqual(other.path, row.path)
-          )
-        ) {
-          throw new PluginHostCallError('conflict', 'multiple checkouts share this import path')
-        }
-        const changed = isExplicitlyImportedExternalWorktreePath(row.path, repo) !== params.imported
-        // Confirming an import protects it from an earlier sidebar batch's rollback.
-        const saved =
-          changed || params.imported ? source.setImported(repo, row.path, params.imported) : repo
-        const { imported, visible } = visibility(saved, row, defaults)
-        return { changed, imported, visible }
-      })
+      )
   )
 } satisfies Record<string, BoundPluginHostMethod>

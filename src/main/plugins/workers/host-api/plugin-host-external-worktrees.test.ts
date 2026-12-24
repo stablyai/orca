@@ -1,7 +1,11 @@
 import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdir, rename, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
+import { PLUGIN_HOST_API } from '../../../../shared/plugins/workers/plugin-host-api'
+import { hostWorktreeTarget } from '../../../../shared/worktree/host-qualified-identity'
+import { holdInFlightWorktreeCreate } from '../../../workspaces/creation/worktree-create-in-flight'
 import { scanLocalRepoWorktreesForResolution } from '../../../runtime/workspaces/catalog/repo-worktree-resolution-scan'
 import { invalidateWorktreeCatalogForRepo } from '../../../workspaces/catalog/repo-worktree-catalog-owner'
 import {
@@ -165,6 +169,46 @@ it('refuses a checkout removed outside Orca even when the listing is cached', as
   expect(store.getRepo('r1')?.importedExternalWorktreePaths).toEqual(['/wt/other', '/wt/task'])
 })
 
+it('rejects a saved instance ID after a checkout is recreated between scans', async () => {
+  const { call, store, repo, git, main } = fixture()
+  const path = join(repo.path, 'task')
+  const createCheckout = async () => {
+    await mkdir(path)
+    await writeFile(join(path, '.git'), 'gitdir: ../.git/worktrees/task\n')
+  }
+  await createCheckout()
+  const id = `r1::${path}`
+  store.setWorktreeMeta(hostWorktreeTarget({ id, hostId: 'local' }), { instanceId: 'original' })
+  git.mockResolvedValue({ ok: true, worktrees: [main, { ...main, path, isMainWorktree: false }] })
+  const readId = async () => {
+    const result = await executePluginHostCall({
+      ...call,
+      method: 'workspace.listExternalWorktrees',
+      params: { projectId: 'r1' }
+    })
+    if (!result.ok) {
+      throw new Error(result.error)
+    }
+    const { worktrees } = PLUGIN_HOST_API['workspace.listExternalWorktrees'].result.parse(
+      result.value
+    )
+    expect(worktrees).toMatchObject([{ path, idScope: 'instance' }])
+    return worktrees[0].id
+  }
+  const add = (worktreeId: string) =>
+    executePluginHostCall({
+      ...call,
+      params: { projectId: 'r1', worktreeId, imported: true }
+    })
+  const original = await readId()
+  await rename(path, join(repo.path, 'previous'))
+  expect(await add(original)).toMatchObject({ ok: false, code: 'conflict' })
+  await createCheckout()
+  expect(await add(original)).toMatchObject({ ok: false, code: 'conflict' })
+  expect(store.getRepo('r1')?.importedExternalWorktreePaths).toEqual(['/wt/other', '/wt/task'])
+  expect(await add(await readId())).toMatchObject({ ok: true, value: { changed: true } })
+})
+
 it('rejects changes when two Git paths share one saved import key', async () => {
   const { call, store, git, main } = fixture()
   const paths = ['/wt/caf\u00e9', '/wt/cafe\u0301']
@@ -183,6 +227,16 @@ it('rejects changes when two Git paths share one saved import key', async () => 
       ok: false,
       code: 'conflict'
     })
+  }
+  const release = await holdInFlightWorktreeCreate('r1', paths[1])
+  try {
+    const params = { projectId: 'r1', worktreeId: `r1::${paths[0]}`, imported: true }
+    expect(await executePluginHostCall({ ...call, params })).toMatchObject({
+      ok: false,
+      code: 'conflict'
+    })
+  } finally {
+    release()
   }
   expect(store.getRepo('r1')?.importedExternalWorktreePaths).toEqual(['/wt/other', '/wt/task'])
 })

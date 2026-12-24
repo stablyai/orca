@@ -12,6 +12,8 @@ export type DetectedWorktreeQueryOptions = {
   acceptRepoCatalogKind?: boolean
   observationOnly?: boolean
   verifyNow?: boolean
+  /** Write verification reports shared import keys without listing withheld checkouts. */
+  ambiguousImportKeys?: Set<string>
 }
 
 export type RuntimeManagedWorktreeQueryDependencies = {

@@ -1,4 +1,5 @@
 import type { Repo } from '../../../../shared/repository/repo-types'
+import { normalizeExternalWorktreeInboxPath } from '../../../../shared/worktree/visibility/external-worktree-inbox'
 import { scanUntilNotOvertaken } from '../../../ipc/worktrees/listing/overtaken-scan-rerun'
 import type { NativeLocalWorktreeMetadataScanExpectation } from '../../../persistence/tracking-repos/local-worktree-metadata-scan-expectation'
 import {
@@ -49,7 +50,8 @@ function captureLocalMetadataPruneExpectation(
 async function scanRuntimeWorktreesWithMutationWitness(
   maintenanceStore: RuntimeStore | undefined,
   repo: Repo,
-  scanRepo: (repo: Repo) => Promise<RuntimeWorktreeScanResult>
+  scanRepo: (repo: Repo) => Promise<RuntimeWorktreeScanResult>,
+  ambiguousImportKeys?: Set<string>
 ): Promise<WitnessedRuntimeWorktreeScan> {
   // Capture before listing can mutate metadata synchronously; pruning revalidates the original rows.
   let scanGeneration = getLocalWorktreeScanGeneration(repo.id)
@@ -80,12 +82,24 @@ async function scanRuntimeWorktreesWithMutationWitness(
     metadataPruneExpectation = captureLocalMetadataPruneExpectation(maintenanceStore, repo)
     lineagePrune = { scanGeneration }
   }
+  const superseded =
+    scan.ok &&
+    (!isLocalWorktreeScanGenerationCurrent(repo.id, scanGeneration) || !authorityCurrent())
+  if (ambiguousImportKeys && scan.ok && !superseded && observation?.outcome.kind === 'rows') {
+    // A creation hold can hide a registration from the listing without freeing its import key.
+    const seen = new Set<string>()
+    ambiguousImportKeys.clear()
+    for (const { path } of observation.outcome.worktrees) {
+      const key = normalizeExternalWorktreeInboxPath(path)
+      if (seen.has(key)) {
+        ambiguousImportKeys.add(key)
+      }
+      seen.add(key)
+    }
+  }
   return {
     ...scan,
-    // Failed scans are already non-authoritative.
-    superseded:
-      scan.ok &&
-      (!isLocalWorktreeScanGenerationCurrent(repo.id, scanGeneration) || !authorityCurrent()),
+    superseded,
     scanGeneration,
     metadataPruneExpectation,
     lineagePrune,
@@ -97,11 +111,18 @@ async function scanRuntimeWorktreesWithMutationWitness(
 export function scanRuntimeWorktreesUntilNotOvertaken(
   maintenanceStore: RuntimeStore | undefined,
   repo: Repo,
-  scanRepo: (repo: Repo) => Promise<RuntimeWorktreeScanResult>
+  scanRepo: (repo: Repo) => Promise<RuntimeWorktreeScanResult>,
+  ambiguousImportKeys?: Set<string>
 ): Promise<WitnessedRuntimeWorktreeScan> {
   return scanUntilNotOvertaken(
     repo.id,
-    () => scanRuntimeWorktreesWithMutationWitness(maintenanceStore, repo, scanRepo),
+    () =>
+      scanRuntimeWorktreesWithMutationWitness(
+        maintenanceStore,
+        repo,
+        scanRepo,
+        ambiguousImportKeys
+      ),
     () => true
   )
 }

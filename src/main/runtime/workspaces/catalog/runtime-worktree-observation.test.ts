@@ -12,6 +12,7 @@ import {
   testState
 } from '../../../persistence/persistence-test-harness'
 import { invalidateWorktreeCatalogForRepo } from '../../../workspaces/catalog/repo-worktree-catalog-owner'
+import { holdInFlightWorktreeCreate } from '../../../workspaces/creation/worktree-create-in-flight'
 import {
   pendingWorktreeRemovals,
   recordedWorktreeRemovals
@@ -111,6 +112,30 @@ it('marks registered removals on cached observations even without write verifica
     expect((await read()).worktrees.find((row) => row.id === worktreeId)?.removing).toBe(true)
   } finally {
     pendingWorktreeRemovals.delete(worktreeId)
+  }
+})
+
+it('checks import keys before excluding worktrees still being created', async () => {
+  const { repo, runtime, task } = fixture()
+  const existing = { ...task, path: '/wt/caf\u00e9' }
+  const creating = { ...task, path: '/wt/cafe\u0301' }
+  vi.mocked(scanLocalRepoWorktreesForResolution).mockResolvedValue({
+    ok: true,
+    worktrees: [existing, creating, task]
+  })
+  const release = await holdInFlightWorktreeCreate(repo.id, creating.path)
+  try {
+    const ambiguousImportKeys = new Set<string>()
+    const result = await runtime.listDetectedWorktreesForResolvedRepo(repo, {
+      observationOnly: true,
+      verifyNow: true,
+      ambiguousImportKeys
+    })
+    expect(result.authoritative).toBe(true)
+    expect(result.worktrees.map((row) => row.path)).toEqual([existing.path, task.path])
+    expect([...ambiguousImportKeys]).toEqual([existing.path])
+  } finally {
+    release()
   }
 })
 
