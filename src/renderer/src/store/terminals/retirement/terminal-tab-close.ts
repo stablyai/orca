@@ -144,7 +144,6 @@ export function createTerminalTabCloseActions(
           const nextPendingReconnectPtyIdByTabId = omitAddressedByTabId(
             s.pendingReconnectPtyIdByTabId
           )
-          // Same pane-key/tab match as removeSleepingAgentSessionsForTab, as delete operations.
           const sleepingDraft = recordDraft(s.sleepingAgentSessionsByPaneKey)
           if (retiresSession) {
             for (const [paneKey, record] of Object.entries(s.sleepingAgentSessionsByPaneKey)) {

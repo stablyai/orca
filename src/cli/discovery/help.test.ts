@@ -62,4 +62,13 @@ describe('formatCommandHelp', () => {
       .map((spec) => spec.path.join(' '))
     expect(bareForce).toEqual([])
   })
+
+  it('lists valid --types names in orchestration check help', () => {
+    const spec = findCommandSpec(COMMAND_SPECS, ['orchestration', 'check'])
+    expect(spec).toBeDefined()
+    const help = formatCommandHelp(spec!)
+    expect(help).toContain(
+      'status, dispatch, worker_done, merge_ready, escalation, handoff, decision_gate, question, heartbeat'
+    )
+  })
 })

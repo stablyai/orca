@@ -397,6 +397,32 @@ describe('another bot asking on Feishu/Lark', () => {
     }
   )
 
+  it('keeps arrival order in a topic while it looks up whom our own bot asks for', async () => {
+    const { h, card } = await pipAnswersFor({ om_ask: 'ou_owner_ada' })
+    const scout = h.service['clients'].get(APP_SCOUT)!
+    const getMessage = scout.getMessage.bind(scout)
+    let release = () => {}
+    const held = new Promise<void>((resolve) => (release = resolve))
+    const lookup = vi.spyOn(scout, 'getMessage').mockImplementation(async (...args) => {
+      await held
+      return getMessage(...args)
+    })
+    const answer = { appId: APP_PIP, botName: 'Pip', requests: ['om_ask'] }
+    await sendOwnLarkAnswer(answer, async () => 'om_second')
+    await ask(h, card)
+    await ask(h, { ...card, id: 'om_second' })
+    // Both are looked up at once, so a later message never waits for their sum.
+    await vi.waitFor(() => expect(lookup).toHaveBeenCalledTimes(2))
+    const { threadId, rootId } = card
+    await h.push(APP_SCOUT, { id: 'om_later', text: '@_user_1 no, wait', threadId, rootId })
+    await h.push(APP_SCOUT, { id: 'om_elsewhere', text: '@_user_1 hi', threadId: 'omt_other' })
+    const heard = () => h.fake.turns.slice(1).map((turn) => turn.deliveryId)
+    await vi.waitFor(() => expect(heard()).toContain('om_elsewhere'))
+    release()
+    await vi.waitFor(() => expect(heard()).toHaveLength(4))
+    expect(heard()).toEqual(['om_elsewhere', card.id, 'om_second', 'om_later'])
+  })
+
   it('never lets a bot ask itself through another app of its own', async () => {
     const { h, card } = await pipAnswersFor({ om_ask: 'ou_owner_ada' })
     const { getApp } = h.service.router['deps']

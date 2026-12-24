@@ -5,6 +5,7 @@ import process from 'node:process'
 import { pathToFileURL } from 'node:url'
 import { isDeepStrictEqual } from 'node:util'
 import {
+  BUN_AOT_HELPERS_OFF_WITHOUT_POLICY,
   BUN_AOT_POLICY_MAX_BYTES,
   BUN_AOT_ROLLOUT_PLATFORMS,
   parseBunAotRolloutPolicy,
@@ -58,11 +59,13 @@ export function validateBunAotPolicyChange({ channel, baseRaw, candidateRaw }) {
   if (isStagedHelpers && !isDeepStrictEqual(candidateParsed.policy, JSON.parse(candidateRaw))) {
     throw new Error(`${relPath} has a helper or field that apps would ignore`)
   }
-  const terminalDaemon = candidateParsed.policy.helpers?.['terminal-daemon']
-  if (isStagedHelpers && terminalDaemon && terminalDaemon.killSwitch !== true) {
-    throw new Error(
-      `${relPath} must keep terminal-daemon killed: the apps that read it have the slow Bun daemon. Give a fixed build a new helper name.`
-    )
+  for (const helper of isStagedHelpers ? BUN_AOT_HELPERS_OFF_WITHOUT_POLICY : []) {
+    const entry = candidateParsed.policy.helpers[helper]
+    if (entry && entry.killSwitch !== true) {
+      throw new Error(
+        `${relPath} must keep ${helper} killed: the apps that read it have the slow Bun daemon. Give a fixed build a new helper name.`
+      )
+    }
   }
   if (!isStagedHelpers && !channel.startsWith('v2/')) {
     if (candidateParsed.policy.platforms?.['darwin-pre-14.6'] !== undefined) {
