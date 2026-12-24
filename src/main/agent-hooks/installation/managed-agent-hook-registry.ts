@@ -195,7 +195,6 @@ export async function runInstaller(
     if (
       isAgentHookInstallFailure(status) &&
       status.failureKind !== 'version' &&
-      options.userInitiated !== false &&
       options.shouldContinue?.() !== false
     ) {
       reportAgentHookFailure('setup', agent, status)

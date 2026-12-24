@@ -158,7 +158,6 @@ async function installHooks(
             isAgentStatusHooksEnabledForAgent(settings, agent)
         )
       : []
-  const { shouldContinue, userInitiated } = options
   let presenceByAgent
   try {
     presenceByAgent =
@@ -168,7 +167,7 @@ async function installHooks(
             shouldHydrateShellPath: options.shouldHydrateShellPath
           })
   } catch (error) {
-    if (userInitiated !== false && targets.some((t) => shouldContinue?.(t.agent) !== false)) {
+    if (targets.some((t) => options.shouldContinue?.(t.agent) !== false)) {
       reportAgentHookFailure('setup', 'none', error)
     }
     const detail = errorMessage(error)
@@ -181,7 +180,8 @@ async function installHooks(
     return skipped
   }
 
-  const results = installPluginAgents(plugins, shouldContinue, userInitiated !== false)
+  const { shouldContinue } = options
+  const results = installPluginAgents(plugins, shouldContinue)
   for (const entry of installers) {
     const [agent] = entry
     if (disabled.has(agent)) {

@@ -179,7 +179,7 @@ async function runUntilSettled(): Promise<HookResult> {
     } catch (error) {
       console.warn('[codex-hook-reconcile] Codex hook reconcile failed:', error)
       result = errorStatus('codex', error)
-      if (config?.isEnabled() && (realHomeLaunch || resolveHome(config).kind === 'real')) {
+      if (config?.isEnabled()) {
         reportAgentHookFailure('setup', 'codex', result)
       }
     }
@@ -219,12 +219,7 @@ async function reconcileOnce(realHomeLaunch: boolean, previous: HookStatus): Pro
     isEnabled: () => current.isEnabled(),
     convertOlderForms
   })
-  if (
-    status &&
-    isAgentHookInstallFailure(status) &&
-    current.isEnabled() &&
-    (realHomeLaunch || resolveHome(current).kind === 'real')
-  ) {
+  if (status && isAgentHookInstallFailure(status) && current.isEnabled()) {
     reportAgentHookFailure('setup', 'codex', status)
   }
   return status

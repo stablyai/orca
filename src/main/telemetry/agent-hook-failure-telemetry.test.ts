@@ -166,18 +166,6 @@ describe('agent_hook_failed', () => {
     await supersededInstall
     expectFailed()
 
-    // Non-explicit surface transitions do not report when superseded back to Chat.
-    vi.spyOn(claudeHookService, 'install').mockReturnValueOnce({
-      agent: 'claude',
-      state: 'error',
-      configPath: '',
-      managedHooksPresent: false,
-      errorCode: 'ENOSPC',
-      detail: 'full'
-    })
-    await installManagedAgentHooks(store.getSettings(), { ...opts, userInitiated: false })
-    expectFailed()
-
     vi.spyOn(cliPresence, 'detectLocalManagedAgentCliPresence').mockRejectedValueOnce(
       Object.assign(new Error('probe timed out'), { code: 'ETIMEDOUT' })
     )
@@ -236,7 +224,7 @@ describe('agent_hook_failed', () => {
     await removeManagedAgentHooksAsync({ agents: ['grok'] })
     expectFailed({ step: 'remove', agent: 'grok', reason: 'permission' })
 
-    // Codex reconciliation reports real-home errors while active; refused versions and switched homes stay silent.
+    // Codex reconciliation reports real-home errors while active; refused versions stay silent.
     captured.length = 0
     vi.spyOn(codexHashLookup, 'resolveAppCodexPath').mockResolvedValue('/usr/bin/codex')
     const codexAnswer = vi.spyOn(codexHashLookup, 'resolveCodexHookAnswer').mockResolvedValue({
@@ -245,42 +233,14 @@ describe('agent_hook_failed', () => {
       failure: 'old codex'
     })
     let codexOn = true
-    let codexHome: string | null = null
     codexReconcile.startCodexHooks({
       pathReady: Promise.resolve(),
       isEnabled: () => codexOn,
-      resolveLaunchHome: () => codexHome
+      resolveLaunchHome: () => null
     })
     await codexReconcile._internals.settledForTesting()
     expectFailed()
 
-    const realHomeStarted = Promise.withResolvers<void>()
-    let finishRealHome!: (
-      status: Awaited<ReturnType<typeof codexRealHome.reconcileRealHomeCodexHookEntries>>
-    ) => void
-    codexAnswer.mockResolvedValueOnce({ kind: 'hashes', codexVersion: '0.1.0', hashes: {} })
-    vi.spyOn(codexRealHome, 'reconcileRealHomeCodexHookEntries').mockImplementationOnce(
-      () =>
-        new Promise((r) => {
-          finishRealHome = r
-          realHomeStarted.resolve()
-        })
-    )
-    const switchedHome = codexReconcile.reconcileCodexHooks()
-    await realHomeStarted.promise
-    codexHome = join(testHome, 'codex-managed')
-    finishRealHome({
-      agent: 'codex',
-      state: 'error',
-      configPath: '',
-      managedHooksPresent: false,
-      errorCode: 'EACCES',
-      detail: 'denied'
-    })
-    await switchedHome
-    expectFailed()
-
-    codexHome = null
     codexAnswer.mockResolvedValueOnce({ kind: 'hashes', codexVersion: '0.1.0', hashes: {} })
     vi.spyOn(codexRealHome, 'reconcileRealHomeCodexHookEntries').mockResolvedValueOnce({
       agent: 'codex',
