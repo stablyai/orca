@@ -6,7 +6,10 @@ import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { CsvViewer, ImageViewer, MediaViewer } from '@/components/editor/editor-lazy-views'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import { AGENT_SESSION_ATTACHMENT_MAX_BYTES } from '../../../../../../shared/agent-session/agent-session-attachments'
+import {
+  AGENT_SESSION_ATTACHMENT_MAX_BYTES,
+  AGENT_SESSION_ATTACHMENT_UPLOAD_MAX_BYTES
+} from '../../../../../../shared/agent-session/agent-session-attachments'
 import {
   ATTACHMENT_RANGE_BASE64_CHARS,
   attachmentBase64Ranges,
@@ -238,7 +241,7 @@ function FilePreviewDialog({
         : storedRanges(
             path,
             target,
-            AGENT_SESSION_ATTACHMENT_MAX_BYTES,
+            AGENT_SESSION_ATTACHMENT_UPLOAD_MAX_BYTES,
             signal,
             undefined,
             stagedScope
@@ -295,7 +298,8 @@ function FilePreviewDialog({
           title={name}
           save={{
             onSave: save,
-            disabled: saving || (viewable && !loaded),
+            // A preview that failed (too large to view, say) still saves from the host.
+            disabled: saving || (viewable && state.status === 'loading'),
             saving
           }}
           menu={menu}

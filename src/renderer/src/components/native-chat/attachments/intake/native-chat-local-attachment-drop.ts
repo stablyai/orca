@@ -4,7 +4,7 @@ import {
 } from '@/lib/files/drop/browser-attachment-files'
 import { basename } from '@/lib/path'
 import { userNamedFileAccess } from '@/lib/files/access/local-file-access'
-import { AGENT_SESSION_ATTACHMENT_MAX_BYTES } from '../../../../../../shared/agent-session/agent-session-attachments'
+import { AGENT_SESSION_ATTACHMENT_UPLOAD_MAX_BYTES } from '../../../../../../shared/agent-session/agent-session-attachments'
 import {
   addIntakeRefusals,
   type IntakeRefusalInput
@@ -172,7 +172,10 @@ export async function attachNativeChatLocalAttachmentPaths(args: {
             }
             continue
           }
-          if (owner.kind === 'runtime-session' && stats.size > AGENT_SESSION_ATTACHMENT_MAX_BYTES) {
+          if (
+            owner.kind === 'runtime-session' &&
+            stats.size > AGENT_SESSION_ATTACHMENT_UPLOAD_MAX_BYTES
+          ) {
             outcomes[index] = {
               kind: 'refused',
               refusal: { kind: 'over-limit', name: basename(entry.path) },
