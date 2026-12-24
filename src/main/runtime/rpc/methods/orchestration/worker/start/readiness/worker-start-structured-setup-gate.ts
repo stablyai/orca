@@ -3,6 +3,7 @@
 
 import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
 import type { WorkerEffect, WorkerSetupReceipt } from '../placement/worker-placement-topology'
+import { errorMessage } from '../../../../../../../../shared/errors/error-message'
 
 export type StructuredWorkerSetupGate = {
   satisfied: boolean
@@ -42,7 +43,7 @@ export function watchStructuredWorkerSetup(args: {
       status: 'exited'
     }),
     (error: unknown): StructuredWorkerSetupGate => {
-      const reason = error instanceof Error ? error.message : String(error)
+      const reason = errorMessage(error)
       if (!stop.signal.aborted) {
         // A taken wait that throws loses observation: recorded, and never read as Setup having finished.
         args.effects.push({ kind: 'setup', action: 'wait_unevaluated', state: reason })
