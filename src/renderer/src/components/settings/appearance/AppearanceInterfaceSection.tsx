@@ -4,7 +4,9 @@ import type { GlobalSettings } from '../../../../../shared/settings/global-setti
 import { UIZoomControl } from './UIZoomControl'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { ReduceVisualEffectsSetting } from './ReduceVisualEffectsSetting'
+import { RoundedWorkspaceCornersSetting } from './RoundedWorkspaceCornersSetting'
 import { getReduceVisualEffectsEntries } from './appearance-reduce-visual-effects-search'
+import { getRoundedWorkspaceCornersEntries } from './appearance-rounded-workspace-corners-search'
 import { SettingsGroupDisclosure } from '../section-layout/SettingsGroupDisclosure'
 import { SettingsSearchableSelect } from '../form-controls/SettingsSearchableSelect'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
@@ -107,9 +109,11 @@ export function AppearanceInterfaceSection({
   const typographyEntry = getTypographyEntries()[0]
   const zoomEntry = getZoomEntries()[0]
   const reduceVisualEffectsEntry = getReduceVisualEffectsEntries()[0]
+  const roundedWorkspaceCornersEntry = getRoundedWorkspaceCornersEntries()[0]
   const advancedEntries = [
     ...getTitlebarEntries(),
     ...getReduceVisualEffectsEntries(),
+    ...getRoundedWorkspaceCornersEntries(),
     ...getSystemTrayEntries({ showSystemTray: supportsSystemTray }),
     ...getMenuBarIconEntries({ showMenuBarIcon: isDesktopMac })
   ]
@@ -307,6 +311,12 @@ export function AppearanceInterfaceSection({
           <ReduceVisualEffectsSetting
             entry={reduceVisualEffectsEntry}
             enabled={settings.reduceVisualEffects === true}
+            updateSettings={updateSettings}
+          />
+
+          <RoundedWorkspaceCornersSetting
+            entry={roundedWorkspaceCornersEntry}
+            enabled={settings.roundedWorkspaceCorners !== false}
             updateSettings={updateSettings}
           />
 
