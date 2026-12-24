@@ -18,26 +18,6 @@ export class SafeStorageWithheldError extends Error {
   }
 }
 
-const ROUND_TRIP_PROBE = 'orca-safe-storage-probe'
-let asyncRoundTripVerified = false
-
-// Why: Electron reports async encryption available even when the OS refused the key (electron#55433).
-async function isAsyncRoundTripWorking(): Promise<boolean> {
-  if (!(await safeStorage.isAsyncEncryptionAvailable())) {
-    return false
-  }
-  if (!asyncRoundTripVerified) {
-    try {
-      const sealed = await safeStorage.encryptStringAsync(ROUND_TRIP_PROBE)
-      const opened = await safeStorage.decryptStringAsync(sealed)
-      asyncRoundTripVerified = opened.result === ROUND_TRIP_PROBE
-    } catch {
-      return false
-    }
-  }
-  return asyncRoundTripVerified
-}
-
 /** `safeStorage` behind the run-wide withhold; use this, never `electron.safeStorage`. */
 export const guardedSafeStorage = {
   isEncryptionAvailable(): boolean {
@@ -48,7 +28,7 @@ export const guardedSafeStorage = {
       return false
     }
     return typeof safeStorage.isAsyncEncryptionAvailable === 'function'
-      ? await isAsyncRoundTripWorking()
+      ? await safeStorage.isAsyncEncryptionAvailable()
       : safeStorage.isEncryptionAvailable()
   },
   encryptString(plainText: string): Buffer {
@@ -89,7 +69,7 @@ export const guardedSafeStorage = {
     ) {
       return false
     }
-    return await isAsyncRoundTripWorking()
+    return await safeStorage.isAsyncEncryptionAvailable()
   },
   async encryptStringStrictAsync(plainText: string): Promise<Buffer> {
     if (withheldReason !== null) {
