@@ -16,6 +16,7 @@ export type BotOwnerNoticeDeps = {
   /** The runtime's owner notice: a banner and a phone push, under the notifications switch. */
   notify(notice: OwnerNotice): void
   dismissPriorQuestions?: (itemUid: string, beforeEventId: number) => void
+  reconcileItemQuestions?: (itemUid: string) => void
   isOwnerAutomation?: (target: Automation['bot']) => boolean
 }
 
@@ -38,6 +39,7 @@ export function runtimeBotOwnerNotice(runtime: OrcaRuntimeService): BotOwnerNoti
     },
     dismissPriorQuestions: (itemUid, beforeEventId) =>
       runtime.botItems.dismissPriorQuestionNotifications(itemUid, beforeEventId),
+    reconcileItemQuestions: (itemUid) => runtime.botItems.reconcileQuestionNotifications(itemUid),
     isOwnerAutomation: (target) => isOwnerWork(workPersonOfAutomation(runtime, target))
   }
 }

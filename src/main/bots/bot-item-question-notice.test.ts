@@ -68,6 +68,7 @@ function wrapStore(
   const remote = {
     viewRows: async (...args: Parameters<BotItemsStore['viewRows']>) =>
       hooks?.viewRows ? hooks.viewRows(...args) : store.viewRows(...args),
+    events: async (...args: Parameters<BotItemsStore['events']>) => store.events(...args),
     forgetBot: async (...args: Parameters<BotItemsStore['forgetBot']>) => store.forgetBot(...args),
     owedMail: async () => ({ mails: [], through: null })
   }
@@ -123,7 +124,8 @@ function sendAskNotice(
     {
       notify: (notice) => controller.dispatchOwnerNotice(notice, SETTINGS),
       dismissPriorQuestions: (uid, beforeEventId) =>
-        host.dismissPriorQuestionNotifications(uid, beforeEventId)
+        host.dismissPriorQuestionNotifications(uid, beforeEventId),
+      reconcileItemQuestions: (uid) => host.reconcileQuestionNotifications(uid)
     },
     bot,
     itemView,
@@ -464,4 +466,114 @@ it('does not retire a newer ask dispatched while an earlier reconciliation read 
       .liveDeliveriesWithPrefix(BOT_ITEM_QUESTION_NOTIFICATION_PREFIX)
       .map((entry) => entry.notificationId)
   ).toEqual([`bot-item-ask:${item.uid}:${nextId!}`])
+})
+
+it('retires a persisted replaced ask on recovery even when the replacement produced no push', async () => {
+  const store = BotItemsStore.open(':memory:')
+  cleanupFns.push(() => store.dispose())
+  const firstItem = addItemWithQuestion(store, { structured: true })
+  const first = makeController(state.directory)
+  const firstHost = makeHost(first.controller, wrapStore(store))
+  sendAskNotice(firstHost, first.controller, firstItem.record, firstItem.askedId)
+  const delivered = first.sent[0]!
+  const priorEpoch = first.controller.getEpoch()
+  await first.controller.closeDismissals()
+  firstHost.dispose()
+
+  const second = makeController(state.directory, { configure: false })
+  const secondHost = makeHost(second.controller, wrapStore(store))
+  secondHost.startRecovery()
+  await flushAsync()
+
+  const { eventId: replacementId } = store.set(
+    firstItem.uid,
+    {
+      status: 'needs_you',
+      ask: { questions: [{ prompt: 'Ship v2?', options: [{ label: 'Yes' }, { label: 'No' }] }] }
+    },
+    BOT_ACTOR
+  )
+  const mutedBot = { ...BOT, notifications: { ...BOT.notifications, needsPermission: false } }
+  sendAskNotice(secondHost, second.controller, firstItem.record, replacementId!, mutedBot)
+  expect(second.sent).toEqual([])
+
+  second.controller.configureDismissalStore(state.directory)
+  await flushAsync()
+
+  const notificationId = `bot-item-ask:${firstItem.uid}:${firstItem.askedId}`
+  expect(second.dismissed).toEqual([
+    {
+      type: 'dismiss',
+      notificationId,
+      notificationEpoch: second.controller.getEpoch(),
+      notificationSeq: 1,
+      dismissedDelivery: {
+        notificationId,
+        notificationEpoch: priorEpoch,
+        notificationSeq: delivered.notificationSeq!
+      }
+    }
+  ])
+})
+
+it('retires an answered single-question ask staying in needs_you without falsely retiring reopened asks', async () => {
+  const store = BotItemsStore.open(':memory:')
+  cleanupFns.push(() => store.dispose())
+  const { controller, dismissed } = makeController(state.directory)
+  const host = makeHost(controller, wrapStore(store))
+  host.store(false)
+
+  const answered = addItemWithQuestion(store, { structured: true, title: 'Stay in needs_you' })
+  sendAskNotice(host, controller, answered.record, answered.askedId)
+  store.ownerStatus({ uids: [answered.uid], to: 'needs_you', comment: 'Yes' }, OWNER_ACTOR)
+  host.changed([answered.record])
+  await flushAsync()
+  expect(store.get(answered.uid)?.status).toBe('needs_you')
+  expect(dismissed.map((event) => event.notificationId)).toEqual([
+    `bot-item-ask:${answered.uid}:${answered.askedId}`
+  ])
+
+  const reopened = addItemWithQuestion(store, { structured: true, title: 'Reopened' })
+  store.set(reopened.uid, { status: 'done' }, BOT_ACTOR)
+  store.set(reopened.uid, { status: 'working' }, BOT_ACTOR)
+  const { eventId: reopenStatusId } = store.set(
+    reopened.uid,
+    {
+      status: 'needs_you',
+      ask: { questions: [{ prompt: 'Retry?', options: [{ label: 'Yes' }, { label: 'No' }] }] }
+    },
+    BOT_ACTOR
+  )
+  // Add a trailing bot comment so lastEventId > reopenStatusId without any new status event.
+  store.comment(reopened.uid, 'Extra context', BOT_ACTOR)
+  sendAskNotice(host, controller, store.get(reopened.uid)!, reopenStatusId!)
+  await flushAsync()
+  expect(dismissed.map((event) => event.notificationId)).toEqual([
+    `bot-item-ask:${answered.uid}:${answered.askedId}`
+  ])
+})
+
+it('reconciles immediately after dispatching a push so an ask answered before dispatch is retired', async () => {
+  const store = BotItemsStore.open(':memory:')
+  cleanupFns.push(() => store.dispose())
+  const { controller, sent, dismissed } = makeController(state.directory)
+  const host = makeHost(controller, wrapStore(store))
+  host.store(false)
+
+  const item = addItemWithQuestion(store, { structured: true })
+  store.ownerComment(item.uid, 'Yes', OWNER_ACTOR)
+  host.changed([item.record])
+  await flushAsync()
+  expect(sent).toEqual([])
+  expect(dismissed).toEqual([])
+
+  sendAskNotice(host, controller, item.record, item.askedId)
+  await flushAsync()
+
+  expect(sent.map((event) => event.notificationId)).toEqual([
+    `bot-item-ask:${item.uid}:${item.askedId}`
+  ])
+  expect(dismissed.map((event) => event.notificationId)).toEqual([
+    `bot-item-ask:${item.uid}:${item.askedId}`
+  ])
 })

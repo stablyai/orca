@@ -2,9 +2,9 @@
 // whose tap opens the item's page.
 import type { Bot } from '../../shared/bot-types'
 import type { BotChangeScope } from '../../shared/bots/bot-change-scope'
-import { botItemQuestionLine } from '../../shared/bots/bot-item-ask'
+import { botItemQuestionLine, botItemQuestionShape } from '../../shared/bots/bot-item-ask'
 import { botItemPaneKey } from '../../shared/bots/bot-notification-pane-keys'
-import { formatBotItemNumber, type BotItem } from '../../shared/bots/bot-items'
+import { formatBotItemNumber, parseBotItemEventId, type BotItem } from '../../shared/bots/bot-items'
 import type { DeliveredNotificationIdentity } from '../../shared/notifications/mobile-notification-identity'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import type { BotOwnerNoticeDeps } from './bot-could-not-finish'
@@ -44,6 +44,28 @@ export type BotItemQuestionNotificationsController = {
   liveDeliveriesWithPrefix(prefix: string): readonly DeliveredNotificationIdentity[]
   retireLiveDelivery(delivery: DeliveredNotificationIdentity): void
   onDismissalStoreRecovered?(listener: () => void): () => void
+}
+
+async function hasStatusEventAfter(
+  store: BotItemsRemote,
+  itemUid: string,
+  afterEventId: number
+): Promise<boolean> {
+  let cursor = afterEventId
+  for (;;) {
+    const page = await store.events(itemUid, cursor, 50)
+    if (page.some((event) => event.kind === 'status')) {
+      return true
+    }
+    if (page.length < 50) {
+      return false
+    }
+    const next = page.at(-1)!.id
+    if (next <= cursor) {
+      return false
+    }
+    cursor = next
+  }
 }
 
 export function createBotItemQuestionNotificationReconciler(deps: {
@@ -96,7 +118,12 @@ export function createBotItemQuestionNotificationReconciler(deps: {
       return
     }
     const candidateUids = [...new Set(candidates.map((candidate) => candidate.itemUid))]
-    const { items } = await store.viewRows(candidateUids, false, undefined, false)
+    const { items, questions, waitingAsks } = await store.viewRows(
+      candidateUids,
+      true,
+      undefined,
+      false
+    )
     if (disposed || controller !== activeController) {
       return
     }
@@ -124,7 +151,30 @@ export function createBotItemQuestionNotificationReconciler(deps: {
         item.snoozedUntil !== null &&
         item.snoozedUntil > now &&
         askedEventId <= item.lastEventId
-      if (superseded || settled || snoozed) {
+      const questionRecord = questions[itemUid]
+      const waitingAskId = waitingAsks[itemUid] ? parseBotItemEventId(waitingAsks[itemUid]) : null
+      const structuredAskAnswered =
+        item.status === 'needs_you' &&
+        askedEventId <= item.lastEventId &&
+        questionRecord !== undefined &&
+        questionRecord.actor.kind !== 'owner' &&
+        botItemQuestionShape(questionRecord.data).decisions.length > 0 &&
+        waitingAskId === null
+      let supersededInStore = false
+      if (
+        !(superseded || settled || snoozed || structuredAskAnswered) &&
+        item.status === 'needs_you' &&
+        item.lastEventId > askedEventId
+      ) {
+        supersededInStore = await hasStatusEventAfter(store, itemUid, askedEventId)
+        if (disposed || controller !== activeController) {
+          return
+        }
+        if (uids !== undefined && deps.openedStore() !== store) {
+          return
+        }
+      }
+      if (superseded || settled || snoozed || structuredAskAnswered || supersededInStore) {
         activeController.retireLiveDelivery(delivery)
       }
     }
@@ -186,4 +236,5 @@ export function notifyBotItemQuestion(
     paneKey: botItemPaneKey(item.uid),
     botId: bot.id
   })
+  deps.reconcileItemQuestions?.(item.uid)
 }

@@ -42,6 +42,7 @@ export function runtimeBotItems(runtime: {
   refreshPrState: (ref: string, signal?: AbortSignal) => Promise<LivePrCheckResult | null>
   setQuestionNotifications: (controller: BotItemQuestionNotificationsController | null) => void
   dismissPriorQuestionNotifications: (itemUid: string, beforeEventId: number) => void
+  reconcileQuestionNotifications: (itemUid: string) => void
 } {
   const readSlackQuestionCards = () =>
     runtime.store()?.getSettings?.()?.experimentalSlackQuestionCards === true
@@ -127,6 +128,8 @@ export function runtimeBotItems(runtime: {
     setQuestionNotifications: (controller: BotItemQuestionNotificationsController | null) =>
       questionNotices.attach(controller),
     dismissPriorQuestionNotifications: (itemUid: string, beforeEventId: number) =>
-      questionNotices.dismissPrior(itemUid, beforeEventId)
+      questionNotices.dismissPrior(itemUid, beforeEventId),
+    reconcileQuestionNotifications: (itemUid: string) =>
+      void questionNotices.reconcile([itemUid]).catch(warn)
   })
 }
