@@ -18,11 +18,10 @@ import { createPdfDocumentLoader, type PdfDocumentLoader } from './pdf-document-
 import type { EditorTabViewStateOwner } from '../model-lifetime/retention/editor-view-state-cache'
 import { createPdfViewerSession } from './pdf-viewer-session'
 import {
-  consumePdfPageRequest,
   isPdfPageRequestReady,
+  isPdfPageRequestReadyForLiveSession,
   pdfPageSessionNonceAfterLoad,
-  subscribePdfPageRequests,
-  type PdfPageRequest
+  subscribePdfPageRequests
 } from './pdf-page-request'
 import { useViewerPendingFocus, type ViewerFocusPane } from '../commands/use-viewer-pending-focus'
 import { usePdfFormEditing } from './use-pdf-form-editing'
@@ -35,6 +34,8 @@ import { readPdfScalePreference, writePdfScalePreference } from './pdf-scale-pre
 import { EditorCommandOwnerContext } from '../commands/editor-command-owner-context'
 import { listenForViewerZoomRequests } from '../viewer-viewport/viewer-zoom-request'
 import { runSyncWithFinally } from '@/lib/run-with-finally'
+import { createPendingPdfPageRequest } from './pdf-pending-page-request'
+import { canReusePdfDocument, type PdfViewerSource } from './pdf-document-source-identity'
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = workerUrl
 
@@ -108,7 +109,8 @@ function PdfDocumentViewer({
   const sessionRef = useRef<ReturnType<typeof createPdfViewerSession> | null>(null)
   const sessionReloadNonceRef = useRef<number | null>(null)
   const loadingReloadNonceRef = useRef(fileContentReloadNonce)
-  const pageRequestRef = useRef<PdfPageRequest | null>(null)
+  const pageRequestRef = useRef<ReturnType<typeof createPendingPdfPageRequest> | null>(null)
+  const loadedSourceRef = useRef<PdfViewerSource | null>(null)
   // Retain zoom through viewer rebuilds; durable preferences restore it after remount or restart.
   const scalePreferenceRef = useRef<PdfScalePreference>('page-width')
 
@@ -116,25 +118,47 @@ function PdfDocumentViewer({
   const cleanedContent = useMemo(() => content.replace(/\s/g, ''), [content])
   const requestFileId = focusPane?.file.id
   const requestViewStateId = focusPane?.viewStateId
+  const isDirty = useAppStoreKey('openFiles', (files) =>
+    files.some((file) => file.id === requestFileId && file.isDirty)
+  )
+  const isDirtyRef = useRef(isDirty)
+
+  useEffect(() => {
+    isDirtyRef.current = isDirty
+  }, [isDirty])
 
   useEffect(() => {
     if (!requestFileId || !requestViewStateId) {
       return
     }
-    return subscribePdfPageRequests(requestFileId, requestViewStateId, (request) => {
-      pageRequestRef.current = request
-      const session = sessionRef.current
-      if (!session || !isPdfPageRequestReady(request, sessionReloadNonceRef.current)) {
+    const unsubscribe = subscribePdfPageRequests(requestFileId, requestViewStateId, (original) => {
+      pageRequestRef.current?.detach()
+      const container = containerRef.current
+      if (!container) {
         return
       }
-      session.requestPage(request, () => {
-        if (pageRequestRef.current === request) {
+      const pending = createPendingPdfPageRequest(original, container, (request) => {
+        if (pageRequestRef.current?.request === request) {
           pageRequestRef.current = null
         }
-        consumePdfPageRequest(request)
       })
+      pageRequestRef.current = pending
+      const { request, complete } = pending
+      const session = sessionRef.current
+      if (
+        !session ||
+        !isPdfPageRequestReadyForLiveSession(request, sessionReloadNonceRef.current, isDirty)
+      ) {
+        return
+      }
+      session.requestPage(request, complete)
     })
-  }, [requestFileId, requestViewStateId])
+    return () => {
+      unsubscribe()
+      pageRequestRef.current?.detach()
+      pageRequestRef.current = null
+    }
+  }, [requestFileId, requestViewStateId, isDirty])
 
   // All zoom entry points must record preferences so content reloads restore the chosen scale.
   const recordScalePreference = useCallback(
@@ -179,14 +203,16 @@ function PdfDocumentViewer({
         pdfViewerRef.current = session.viewer
         sessionRef.current = session
         sessionReloadNonceRef.current = loadingReloadNonceRef.current
-        const request = pageRequestRef.current
-        if (request && isPdfPageRequestReady(request, sessionReloadNonceRef.current)) {
-          session.requestPage(request, () => {
-            if (pageRequestRef.current === request) {
-              pageRequestRef.current = null
-            }
-            consumePdfPageRequest(request)
-          })
+        const pending = pageRequestRef.current
+        if (
+          pending &&
+          isPdfPageRequestReadyForLiveSession(
+            pending.request,
+            sessionReloadNonceRef.current,
+            isDirtyRef.current
+          )
+        ) {
+          session.requestPage(pending.request, pending.complete)
         }
         return () => {
           runSyncWithFinally(
@@ -207,6 +233,7 @@ function PdfDocumentViewer({
     loaderRef.current = loader
     return () => {
       loaderRef.current = null
+      loadedSourceRef.current = null
       resetFormEditing()
       loader.dispose()
     }
@@ -222,11 +249,20 @@ function PdfDocumentViewer({
 
   useEffect(() => {
     loadingReloadNonceRef.current = fileContentReloadNonce
-    const skipped = loadFormDocument(
-      src ? { url: src, length: byteSize } : { base64: cleanedContent }
-    )
     const session = sessionRef.current
-    const request = pageRequestRef.current
+    const previous = loadedSourceRef.current
+    const unchanged = canReusePdfDocument(
+      previous,
+      { content: cleanedContent, src, byteSize },
+      Boolean(session)
+    )
+    const skipped =
+      unchanged ||
+      loadFormDocument(src ? { url: src, length: byteSize } : { base64: cleanedContent })
+    if (!skipped) {
+      loadedSourceRef.current = { content: cleanedContent, src, byteSize }
+    }
+    const pending = pageRequestRef.current
     sessionReloadNonceRef.current = pdfPageSessionNonceAfterLoad(
       sessionReloadNonceRef.current,
       fileContentReloadNonce,
@@ -235,15 +271,10 @@ function PdfDocumentViewer({
     if (
       skipped &&
       session &&
-      request &&
-      isPdfPageRequestReady(request, sessionReloadNonceRef.current)
+      pending &&
+      isPdfPageRequestReady(pending.request, sessionReloadNonceRef.current)
     ) {
-      session.requestPage(request, () => {
-        if (pageRequestRef.current === request) {
-          pageRequestRef.current = null
-        }
-        consumePdfPageRequest(request)
-      })
+      session.requestPage(pending.request, pending.complete)
     }
     // Identical bytes still require reload when ownership changes.
   }, [

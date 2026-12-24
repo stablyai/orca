@@ -1,12 +1,42 @@
 const USER_SCROLL_INPUT_EVENTS = ['wheel', 'touchstart', 'keydown', 'pointerdown'] as const
 
 export function watchUserScrollInput(container: HTMLElement, onInput: () => void): () => void {
+  const handle = (event: Event): void => {
+    if (event.type === 'pointerdown' && event.target !== container) {
+      return
+    }
+    if (event instanceof KeyboardEvent) {
+      const target = event.target
+      if (
+        target instanceof HTMLElement &&
+        (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))
+      ) {
+        return
+      }
+      if (
+        ![
+          'ArrowUp',
+          'ArrowDown',
+          'ArrowLeft',
+          'ArrowRight',
+          'PageUp',
+          'PageDown',
+          'Home',
+          'End',
+          ' '
+        ].includes(event.key)
+      ) {
+        return
+      }
+    }
+    onInput()
+  }
   for (const type of USER_SCROLL_INPUT_EVENTS) {
-    container.addEventListener(type, onInput, { passive: true })
+    container.addEventListener(type, handle, { passive: true })
   }
   return () => {
     for (const type of USER_SCROLL_INPUT_EVENTS) {
-      container.removeEventListener(type, onInput)
+      container.removeEventListener(type, handle)
     }
   }
 }

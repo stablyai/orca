@@ -18,6 +18,16 @@ export function isPdfPageRequestReady(
   return reloadNonce !== null && (request.reloadNonce ?? 0) <= reloadNonce && request.canApply()
 }
 
+export function isPdfPageRequestReadyForLiveSession(
+  request: PdfPageRequest,
+  reloadNonce: number | null,
+  isDirty: boolean
+): boolean {
+  return isDirty
+    ? reloadNonce !== null && request.canApply()
+    : isPdfPageRequestReady(request, reloadNonce)
+}
+
 export function pdfPageSessionNonceAfterLoad(
   sessionNonce: number | null,
   completedNonce: number,
