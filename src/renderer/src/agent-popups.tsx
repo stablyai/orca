@@ -1,8 +1,12 @@
 import './assets/main.css'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { Bell, CircleAlert, CircleCheck, MessageCircleQuestion } from 'lucide-react'
+import { Bell, CircleAlert, CircleCheck } from 'lucide-react'
 import type { AgentPopup, AgentPopupHost } from '../../shared/notifications/agent-popup'
+import { AgentTypeIcon } from './components/agent/icons/agent-type-icon'
+import { AgentQuestionIcon } from './components/agent/status/AgentQuestionIcon'
+import { OrcaLogoSettingsIcon } from './components/settings/page/orca-logo-settings-icon'
+import { cn } from './lib/class-names'
 import { Card } from './components/ui/card'
 import { NoticeCloseButton } from './components/ui/notice-close-button'
 
@@ -42,25 +46,49 @@ function Popup({ card }: { card: AgentPopup }): React.JSX.Element {
       <NoticeCloseButton label={card.closeLabel} onClick={() => host.dismiss(card.id)} />
       <button
         type="button"
-        className="flex w-full cursor-pointer flex-col gap-1 rounded-xl px-4 py-3 text-left hover:bg-(--notice-accent)"
+        className="flex w-full cursor-pointer flex-col gap-1.5 rounded-xl px-4 py-3 text-left hover:bg-(--notice-accent)"
         onClick={() => host.open(card.id)}
       >
-        <span className="flex w-full items-center gap-2 text-xs text-(--notice-description)">
-          {card.state === 'input' ? (
-            <MessageCircleQuestion className="size-4 shrink-0 text-(--status-warning-text)" />
-          ) : card.state === 'failed' ? (
-            <CircleAlert className="size-4 shrink-0 text-destructive" />
-          ) : card.state === 'complete' ? (
-            <CircleCheck className="size-4 shrink-0 text-(--status-success)" />
+        <span className="flex w-full items-center gap-1.5">
+          {card.agentType ? (
+            <AgentTypeIcon agentType={card.agentType} size={16} className="shrink-0" />
           ) : (
-            <Bell className="size-4 shrink-0" />
+            <Bell className="size-4 shrink-0 text-muted-foreground" />
           )}
-          <span className="shrink-0 font-semibold">{card.appLabel}</span>
-          <span className="truncate">{card.label}</span>
+          <span className="truncate text-sm font-semibold">{card.title}</span>
+          {card.status && (
+            <span
+              className={cn(
+                'ml-auto flex max-w-1/2 shrink-0 items-center gap-1 text-xs font-medium',
+                card.state === 'input' && 'text-agent-question-text',
+                card.state === 'failed' && 'text-destructive',
+                card.state === 'complete' && 'text-status-success',
+                card.state === 'other' && 'text-muted-foreground'
+              )}
+            >
+              {card.state === 'input' && <AgentQuestionIcon className="size-3.5 shrink-0" />}
+              {card.state === 'failed' && <CircleAlert className="size-3.5 shrink-0" />}
+              {card.state === 'complete' && <CircleCheck className="size-3.5 shrink-0" />}
+              <span className="truncate">{card.status}</span>
+            </span>
+          )}
         </span>
-        <span className="line-clamp-2 w-full text-sm font-medium wrap-anywhere">{card.title}</span>
-        <span className="line-clamp-2 w-full text-xs text-(--notice-description) wrap-anywhere">
+        <span className="line-clamp-2 w-full text-[13px] leading-[1.45] break-keep text-(--notice-description) wrap-anywhere">
           {card.body}
+        </span>
+        <span className="mt-0.5 flex w-full items-center gap-1.5 text-xs text-muted-foreground">
+          <OrcaLogoSettingsIcon className="size-3.5 shrink-0 opacity-80" />
+          <span className="shrink-0">{card.appLabel}</span>
+          {card.agentLabel && (
+            <span className="max-w-2/5 truncate border-l border-(--notice-border) pl-2">
+              {card.agentLabel}
+            </span>
+          )}
+          {card.workspace && (
+            <span className="truncate border-l border-(--notice-border) pl-2">
+              {card.workspace}
+            </span>
+          )}
         </span>
       </button>
     </Card>

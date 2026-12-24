@@ -93,6 +93,20 @@ function fillNotificationPlaceholders(
   })
 }
 
+export function agentNotificationDetails(
+  args: NotificationDispatchRequest,
+  translate: NotificationTranslator
+) {
+  const agentType = normalizeNotificationText(args.agentType, NOTIFICATION_AGENT_LABEL_MAX_LENGTH)
+  const agentLabel = formatAgentTypeLabel(
+    agentType,
+    translate('notifications.agentFallback', 'Agent')
+  )
+  const worktreeContext = formatNotificationWorktreeContext(args, translate)
+  const statusText = formatAgentNotificationStatusText(args, translate)
+  return { agentType, agentLabel, worktreeContext, statusText }
+}
+
 function buildAgentTaskCompleteNotificationOptions(
   args: NotificationDispatchRequest,
   translate: NotificationTranslator
@@ -101,12 +115,7 @@ function buildAgentTaskCompleteNotificationOptions(
     return null
   }
 
-  const agentLabel = formatAgentTypeLabel(
-    normalizeNotificationText(args.agentType, NOTIFICATION_AGENT_LABEL_MAX_LENGTH),
-    translate('notifications.agentFallback', 'Agent')
-  )
-  const worktreeContext = formatNotificationWorktreeContext(args, translate)
-  const statusText = formatAgentNotificationStatusText(args, translate)
+  const { agentLabel, worktreeContext, statusText } = agentNotificationDetails(args, translate)
 
   return {
     title: `${worktreeContext} - ${agentLabel} ${statusText}`,

@@ -1,8 +1,13 @@
+import type { AgentType } from '../agent-status/contracts/agent-status-types'
+
 export type AgentPopup = {
   id: number
   title: string
   body: string
-  label: string
+  agentType?: AgentType
+  agentLabel?: string
+  workspace?: string
+  status?: string
   appLabel: string
   closeLabel: string
   state: 'input' | 'complete' | 'failed' | 'other'

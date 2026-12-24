@@ -14,7 +14,8 @@ import {
   scopeSharedFolderWorkspaceKey,
   shareIdOfSharedHostId
 } from '../../../shared/workspace/identity/shared-folder-workspace-id'
-import { type buildNotificationOptions, normalizeNotificationText } from './notification-options'
+import type { buildNotificationOptions } from './notification-options'
+import { buildAgentPopup } from './agent-popup-content'
 import { macosNotificationIdentity } from './macos-notification-center'
 import {
   activeNotificationsById,
@@ -71,19 +72,8 @@ export function deliverNativeNotification(
   }
   if (usePopup) {
     const target = findNotificationTargetWindow(args, runtime)
-    const needsInput = args.agentState === 'blocked' || args.agentState === 'waiting'
-    const failed = args.agentTurnOutcome === 'failure' || args.agentTurnOutcome === 'interruption'
-    const completed =
-      args.agentState === 'done' && (!args.agentTurnOutcome || args.agentTurnOutcome === 'success')
     return showAgentPopup(
-      {
-        title: normalizeNotificationText(notificationOptions.title),
-        body: normalizeNotificationText(notificationOptions.body),
-        label: normalizeNotificationText(args.terminalTitle, 80),
-        appLabel: translateMain('statusBar.attention.orca', 'Orca'),
-        closeLabel: translateMain('agentCliUpdate.toastClose', 'Close'),
-        state: needsInput ? 'input' : failed ? 'failed' : completed ? 'complete' : 'other'
-      },
+      buildAgentPopup(args, notificationOptions, translateMain),
       target?.isMinimized() ? target.getNormalBounds() : target?.getBounds(),
       openTarget,
       (dismiss) => trackDesktopNotification(notificationId, dismiss)
