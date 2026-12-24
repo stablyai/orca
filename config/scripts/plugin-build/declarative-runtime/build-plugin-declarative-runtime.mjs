@@ -21,6 +21,35 @@ const runtimeAsSibling = {
   }
 }
 
+const SNAPSHOT_BUILTINS = {
+  'node:fs':
+    `import * as m from 'node:fs'\n` +
+    `export const { existsSync, readFileSync, realpathSync, statSync, createReadStream } = m\n` +
+    `export default m.default\n`,
+  'node:path':
+    `import * as m from 'node:path'\n` +
+    `export const posix = { ...m.posix }\n` +
+    `export const { sep, isAbsolute, relative, extname, resolve } = m\n`,
+  'node:url':
+    `import * as m from 'node:url'\n` + `export const { fileURLToPath, pathToFileURL } = m\n`
+}
+
+/** Snapshot `node:fs`, `node:path`, `node:url` at load so test mocks cannot break sync hooks. */
+const snapshotBuiltins = {
+  name: 'snapshot-node-builtins',
+  setup(builder) {
+    builder.onResolve({ filter: /^node:(?:fs|path|url)$/ }, (args) =>
+      args.namespace === 'snapshot-builtin'
+        ? { path: args.path, external: true }
+        : { path: args.path, namespace: 'snapshot-builtin' }
+    )
+    builder.onLoad({ filter: /.*/, namespace: 'snapshot-builtin' }, ({ path: id }) => ({
+      contents: SNAPSHOT_BUILTINS[id],
+      loader: 'js'
+    }))
+  }
+}
+
 const BUNDLES = [
   {
     file: 'orca-runtime.mjs',
@@ -39,7 +68,8 @@ const BUNDLES = [
     file: 'orca-test-hooks.mjs',
     entry: path.join(TESTING, 'plugin-test-hooks.ts'),
     source: 'src/main/plugins/testing/',
-    platform: 'node'
+    platform: 'node',
+    plugins: [snapshotBuiltins]
   },
   {
     file: 'orca-test-register.mjs',
