@@ -1,6 +1,7 @@
 import type { CommandSpec } from '../discovery/command-spec'
 import { CLI_GLOBAL_FLAGS as GLOBAL_FLAGS } from '../../shared/cli/cli-argument-boundary'
 
+const TARGET_FLAGS = [...GLOBAL_FLAGS, 'device', 'emulator', 'worktree'] as const
 const CLOSE_TAB_NOTE =
   '--close-tab closes the emulator tab of every worktree using the device. If any is pinned, the command is refused with tab_pinned and nothing stops.'
 
@@ -65,7 +66,7 @@ export const EMULATOR_COMMAND_SPECS: CommandSpec[] = [
     rootHelp: { section: 'Mobile Emulator (iOS Simulator / Android)', args: '<x> <y>' },
     usage:
       'orca emulator tap <x> <y> [--device <id>] [--worktree <selector>] [--json]\n       orca emulator tap --label <text> [--device <id>] [--worktree <selector>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'device', 'emulator', 'worktree', 'x', 'y', 'label'],
+    allowedFlags: [...TARGET_FLAGS, 'x', 'y', 'label'],
     positionalArgs: ['x', 'y']
   },
   {
@@ -78,15 +79,7 @@ export const EMULATOR_COMMAND_SPECS: CommandSpec[] = [
     },
     usage:
       'orca emulator wait --label <text> [--gone] [--timeout-ms <ms>] [--device <id>] [--worktree <selector>] [--json]',
-    allowedFlags: [
-      ...GLOBAL_FLAGS,
-      'device',
-      'emulator',
-      'worktree',
-      'label',
-      'gone',
-      'timeout-ms'
-    ],
+    allowedFlags: [...TARGET_FLAGS, 'label', 'gone', 'timeout-ms'],
     notes: ['Waits 10000 ms by default.']
   },
   {
@@ -138,7 +131,7 @@ export const EMULATOR_COMMAND_SPECS: CommandSpec[] = [
     summary: 'Hardware button (home, side_button, etc.)',
     rootHelp: { section: 'Mobile Emulator (iOS Simulator / Android)', args: '<name>' },
     usage: 'orca emulator button <name> [--device <id>] [--worktree <selector>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'device', 'emulator', 'worktree', 'name'],
+    allowedFlags: [...TARGET_FLAGS, 'name'],
     positionalArgs: ['name']
   },
   {
@@ -150,7 +143,7 @@ export const EMULATOR_COMMAND_SPECS: CommandSpec[] = [
       summary: 'Rotate device (portrait|landscape_left|...)'
     },
     usage: 'orca emulator rotate <orientation> [--device <id>] [--worktree <selector>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'device', 'emulator', 'worktree', 'orientation'],
+    allowedFlags: [...TARGET_FLAGS, 'orientation'],
     positionalArgs: ['orientation']
   },
   {
@@ -158,7 +151,7 @@ export const EMULATOR_COMMAND_SPECS: CommandSpec[] = [
     summary: 'Shake the device (iOS simulators and Android emulators)',
     rootHelp: { section: 'Mobile Emulator (iOS Simulator / Android)', summary: 'Shake the device' },
     usage: 'orca emulator shake [--device <id>] [--worktree <selector>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'device', 'emulator', 'worktree']
+    allowedFlags: [...TARGET_FLAGS]
   },
   {
     path: ['emulator', 'open-url'],
@@ -205,7 +198,7 @@ export const EMULATOR_COMMAND_SPECS: CommandSpec[] = [
     summary: 'Stop helper for device',
     rootHelp: { section: 'Mobile Emulator (iOS Simulator / Android)' },
     usage: 'orca emulator kill [--device <id>] [--worktree <selector>] [--close-tab] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'device', 'emulator', 'worktree', 'close-tab'],
+    allowedFlags: [...TARGET_FLAGS, 'close-tab'],
     booleanFlags: ['close-tab'],
     notes: [CLOSE_TAB_NOTE]
   },
@@ -215,7 +208,7 @@ export const EMULATOR_COMMAND_SPECS: CommandSpec[] = [
     summary: 'Stop helper and shut down the simulator device',
     usage:
       'orca emulator shutdown [--device <id>] [--emulator <id>] [--worktree <selector>] [--close-tab] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'device', 'emulator', 'worktree', 'close-tab'],
+    allowedFlags: [...TARGET_FLAGS, 'close-tab'],
     booleanFlags: ['close-tab'],
     notes: [CLOSE_TAB_NOTE]
   },
@@ -253,23 +246,14 @@ export const EMULATOR_COMMAND_SPECS: CommandSpec[] = [
     booleanFlags: ['on-client', 'upload'],
     usage:
       'orca emulator install <path> [--upload --environment <device-host-or-hub> --device <id>] [--on-client --environment <build-host> --worktree <selector> --device <id>] [--reinstall] [--device <id>] [--json]',
-    allowedFlags: [
-      ...GLOBAL_FLAGS,
-      'device',
-      'emulator',
-      'worktree',
-      'path',
-      'reinstall',
-      'on-client',
-      'upload'
-    ],
+    allowedFlags: [...TARGET_FLAGS, 'path', 'reinstall', 'on-client', 'upload'],
     positionalArgs: ['path']
   },
   {
     path: ['emulator', 'launch'],
     summary: 'Launch an app by Android package (and optional activity) or iOS bundle id',
     usage: 'orca emulator launch <package|bundleId> [--activity <name>] [--device <id>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'device', 'emulator', 'worktree', 'package', 'activity'],
+    allowedFlags: [...TARGET_FLAGS, 'package', 'activity'],
     positionalArgs: ['package']
   },
   {
@@ -277,27 +261,19 @@ export const EMULATOR_COMMAND_SPECS: CommandSpec[] = [
     summary: 'Grant/revoke an Android runtime permission, or reset all runtime grants',
     usage:
       'orca emulator permissions <grant|revoke> <package> <permission> [--device <id>] [--json]\n       orca emulator permissions reset [--device <id>] [--json]',
-    allowedFlags: [
-      ...GLOBAL_FLAGS,
-      'device',
-      'emulator',
-      'worktree',
-      'op',
-      'package',
-      'permission'
-    ],
+    allowedFlags: [...TARGET_FLAGS, 'op', 'package', 'permission'],
     positionalArgs: ['op', 'package', 'permission']
   },
   {
     path: ['emulator', 'ax'],
     summary: 'Dump the accessibility tree with 0..1 frames (Android uiautomator; iOS serve-sim AX)',
     usage: 'orca emulator ax [--device <id>] [--worktree <selector>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'device', 'emulator', 'worktree']
+    allowedFlags: [...TARGET_FLAGS]
   },
   {
     path: ['emulator', 'logcat'],
     summary: 'Capture a one-shot logcat dump from the Android device',
     usage: 'orca emulator logcat [--lines <n>] [--device <id>] [--worktree <selector>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'device', 'emulator', 'worktree', 'lines']
+    allowedFlags: [...TARGET_FLAGS, 'lines']
   }
 ]

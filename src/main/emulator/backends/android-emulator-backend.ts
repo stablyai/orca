@@ -85,9 +85,6 @@ export class AndroidEmulatorBackend implements EmulatorBackend {
   private readonly bootTimeoutMs: number
   private readonly pollIntervalMs: number
   private readonly sleep: (ms: number) => Promise<void>
-  private readonly ensureJar: () => Promise<string>
-  private readonly startStreamSession: StartAndroidStream
-  private readonly streamMaxSize: number
   private readonly streams: AndroidStreamController
   private readonly input: AndroidDeviceInput
   // A second launch of a booting AVD exits on its lock, so concurrent attaches share one boot.
@@ -100,15 +97,12 @@ export class AndroidEmulatorBackend implements EmulatorBackend {
     this.bootTimeoutMs = options.bootTimeoutMs ?? ANDROID_AVD_BOOT_TIMEOUT_MS
     this.pollIntervalMs = options.pollIntervalMs ?? DEFAULT_POLL_INTERVAL_MS
     this.sleep = options.sleep ?? defaultSleep
-    this.ensureJar = options.ensureJar ?? ensureScrcpyServerJar
-    this.startStreamSession = options.startStreamSession ?? startAndroidStreamSession
-    this.streamMaxSize = options.streamMaxSize ?? 1280
     this.streams = new AndroidStreamController({
       runner: this.runner,
       sdk: () => this.requireSdk(),
-      ensureJar: this.ensureJar,
-      startStreamSession: this.startStreamSession,
-      maxSize: this.streamMaxSize
+      ensureJar: options.ensureJar ?? ensureScrcpyServerJar,
+      startStreamSession: options.startStreamSession ?? startAndroidStreamSession,
+      maxSize: options.streamMaxSize ?? 1280
     })
     this.input = new AndroidDeviceInput({
       runner: this.runner,
