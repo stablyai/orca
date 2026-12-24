@@ -22,7 +22,11 @@ function getLiveCore(terminal: Terminal): Record<string, unknown> | null {
   return core
 }
 
-type AttachedTerminalRenderer = { _gl?: { isContextLost?: () => boolean } }
+type AttachedTerminalRenderer = {
+  _gl?: { isContextLost?: () => boolean }
+  _rowContainer?: HTMLElement
+  renderRows?: (start: number, end: number) => void
+}
 
 export function getAttachedTerminalRenderer(terminal: Terminal): AttachedTerminalRenderer | null {
   const service = getLiveCore(terminal)?._renderService
@@ -32,6 +36,62 @@ export function getAttachedTerminalRenderer(terminal: Terminal): AttachedTermina
     return null
   }
   return isRecord(renderer._store) && renderer._store._isDisposed === true ? null : renderer
+}
+
+const resumeDomRows = new WeakMap<AttachedTerminalRenderer, () => void>()
+
+/** Only defer DOM assembly. xterm still owns parsing, resize, render events and synchronized output. */
+export function setDomChatCoverOccluded(terminal: Terminal, covered: boolean): void {
+  const renderer = getAttachedTerminalRenderer(terminal)
+  if (!renderer || renderer._gl !== undefined) {
+    return
+  }
+  if (!covered) {
+    const resume = resumeDomRows.get(renderer)
+    resumeDomRows.delete(renderer)
+    resume?.()
+    return
+  }
+  const service = getLiveCore(terminal)?._renderService
+  if (
+    resumeDomRows.has(renderer) ||
+    !renderer._rowContainer?.classList?.contains('xterm-rows') ||
+    !renderer.renderRows ||
+    !isRecord(service) ||
+    typeof service.refreshRows !== 'function'
+  ) {
+    return
+  }
+  const refresh = service.refreshRows
+  const original = renderer.renderRows
+  const hadOwn = Object.hasOwn(renderer, 'renderRows')
+  let first = Infinity
+  let last = -1
+  const defer = (start: number, end: number): void => {
+    first = Math.min(first, start)
+    last = Math.max(last, end)
+  }
+  if (!Reflect.set(renderer, 'renderRows', defer)) {
+    return
+  }
+  resumeDomRows.set(renderer, () => {
+    if (renderer.renderRows !== defer) {
+      return
+    }
+    if (hadOwn) {
+      renderer.renderRows = original
+    } else {
+      delete renderer.renderRows
+    }
+    if (first <= last) {
+      // Refresh synchronously before reveal, respecting observer pause and DEC 2026.
+      try {
+        refresh.call(service, first, last, true)
+      } catch {
+        terminal.refresh(0, terminal.rows - 1)
+      }
+    }
+  })
 }
 
 function getInternalRendererControl(terminal: Terminal): InternalRendererControl | null {
