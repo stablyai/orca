@@ -221,27 +221,26 @@ describe('Feishu/Lark cards as their sender wrote them', () => {
   it('keeps every message, with the names read so far, when the member list is slow', async () => {
     vi.useFakeTimers()
     try {
+      const lastPage = Promise.withResolvers<object>()
       const { senders } = setup(
         [
           { ...PEOPLE_CARD, from: 'ou_first' },
           { ...TEMPLATE_CARD, from: 'ou_last' }
         ],
         undefined,
-        async (pageToken) => {
-          await new Promise((resolve) => setTimeout(resolve, 1_500))
-          return pageToken
-            ? { users: [{ member_id: 'ou_last', name: 'Lin' }], has_more: false }
+        async (pageToken) =>
+          pageToken
+            ? lastPage.promise
             : {
                 users: [{ member_id: 'ou_first', name: 'Kim' }],
                 has_more: true,
                 page_token: 'p2'
               }
-        }
       )
       const first = senders()
       await vi.advanceTimersByTimeAsync(2_000)
       expect(await first).toEqual(['Kim', 'ou_last'])
-      await vi.advanceTimersByTimeAsync(1_000)
+      lastPage.resolve({ users: [{ member_id: 'ou_last', name: 'Lin' }], has_more: false })
       expect(await senders()).toEqual(['Kim', 'Lin'])
     } finally {
       vi.useRealTimers()
