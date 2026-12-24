@@ -160,9 +160,8 @@ export type AcpLaunchSpec = AcpToolFreeStore & {
     env: Readonly<Record<string, string>>,
     antigravityChatAuth?: AntigravityChatAuthConfig
   ): Promise<string | undefined>
-  /** The ACP model option cannot name every selection the CLI resolves, so the launch line carries it;
-   *  a predicate carries only the models it names and leaves the rest to the session's option. */
-  launchesWithModel?: true | ((model: string) => boolean)
+  /** The ACP model option cannot name every selection the CLI resolves, so the launch line carries it. */
+  launchesWithModel?: true
   /** Applied after the account and user environment. */
   env: Readonly<Record<string, string>>
   /** Applied after scrubbing, only when `fullAccess` is granted at launch. Never set on a spec with `sharedServer` or `sharedToolProcess`. */

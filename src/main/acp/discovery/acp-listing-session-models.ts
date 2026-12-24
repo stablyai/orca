@@ -1,4 +1,3 @@
-import { acpCatalogModels } from '../options/acp-catalog-models'
 import { retryAcpRequest } from '../protocol/acp-request-retry'
 import { observeAcpForkSupport } from '../capabilities/acp-fork-support'
 import {
@@ -146,8 +145,7 @@ export async function readSessionModels(
     (spec.configuredModel || listing.listingNamesConfiguredModel) && launchedModel === undefined
       ? options.configuredDefault()
       : undefined
-  // prettier-ignore
-  let models = applyConfigModelEfforts(acpCatalogModels(spec.dialect, options), configEfforts, 'unknown-only')
+  let models = applyConfigModelEfforts(options.read().models, configEfforts, 'unknown-only')
   const attemptedModels: string[] = []
   const snapshot = () => ({ models: [...models], attemptedModels: [...attemptedModels] })
   const partial = () => {
