@@ -201,34 +201,29 @@ export function observeChatSwitch(
   }
 }
 
+const REJECTED_RESULTS: Partial<Record<string, SwitchResult>> = {
+  cancelled: 'cancelled',
+  chatClosed: 'cancelled',
+  usageLimitReached: 'usage_limit',
+  notSignedIn: 'no_account'
+}
+
 function rejectedResult(rejection: unknown): SwitchResult {
   const fact = readAgentSessionFailureFact(rejection)
-  switch (fact?.kind) {
-    case 'cancelled':
-    case 'chatClosed':
-      return 'cancelled'
-    case 'usageLimitReached':
-      return 'usage_limit'
-    case 'notSignedIn':
-      return 'no_account'
-    case 'agentSwitchFailed':
-      return fact.agentSwitch?.cause === 'noAccount' ? 'no_account' : 'switch_refused'
-    default:
-      return 'start_failed'
+  if (fact?.kind === 'agentSwitchFailed') {
+    return fact.agentSwitch?.cause === 'noAccount' ? 'no_account' : 'switch_refused'
   }
+  return REJECTED_RESULTS[fact?.kind ?? ''] ?? 'start_failed'
 }
 
 function turnResult(current: SwitchAttempt, turn: AgentJournalTurnLifecycle): SwitchResult {
   const outcome = turnRecord.readAgentJournalTurnOutcome(turn)
-  switch (agentTurnVerdict({ state: turn.state, outcome })) {
-    case 'success':
-      return current.contextMissing ? 'context_missing' : current.replied ? 'success' : 'no_reply'
-    case 'cancellation':
-      return 'cancelled'
-    case 'failure':
-    case 'interruption':
-      return current.limited ? 'usage_limit' : 'turn_failed'
-    default:
-      return 'unconfirmed'
+  const verdict = agentTurnVerdict({ state: turn.state, outcome })
+  if (verdict === 'success') {
+    return current.contextMissing ? 'context_missing' : current.replied ? 'success' : 'no_reply'
   }
+  if (verdict === 'failure' || verdict === 'interruption') {
+    return current.limited ? 'usage_limit' : 'turn_failed'
+  }
+  return verdict === 'cancellation' ? 'cancelled' : 'unconfirmed'
 }

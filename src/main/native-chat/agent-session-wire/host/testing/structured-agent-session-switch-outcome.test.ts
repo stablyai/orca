@@ -439,10 +439,13 @@ describe('sends the host refuses', () => {
     await first.result
     await answer(1, 'new')
     day += 1
-    expect(await pick('Go on', { id: first.id }).result).toMatchObject({ ok: true, replayed: true })
     await pick('Back', { agent: 'claude' }).result
     await answer(2, 'back')
-    expect(results()).toEqual(['success', 'success'])
+    day += 1
+    expect(await pick('Go on', { id: first.id }).result).toMatchObject({ ok: true, replayed: true })
+    await pick('Again').result
+    await answer(3, 'again')
+    expect(results()).toEqual(['success', 'success', 'success'])
   })
 
   it('never lets broken telemetry reach the sender', async () => {
