@@ -4977,7 +4977,9 @@
         "urlOnComputer": "Copy its URL from Orca on a computer",
         "ready": "{{name}} is ready",
         "gettingLink": "Getting its link…",
-        "pasteLink": "Paste its link into the service that calls it."
+        "pasteLink": "Paste its link into the service that calls it.",
+        "linkTitle": "Webhook link",
+        "keyHidden": "Its key is hidden here. Copy link includes it."
       },
       "memory": {
         "added": "Added",

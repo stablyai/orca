@@ -1,7 +1,7 @@
 // The ::orca-webhook card: a webhook to point a service at. Copy fetches the key-bearing link from the bot's host. Only in the hook's own
 // bot's chats; anywhere else, the line that says where the URL is. Rotating stays in Settings.
 import { useContext, useEffect, useState } from 'react'
-import { AppState, View } from 'react-native'
+import { AppState, Text, View } from 'react-native'
 import { Webhook } from 'lucide-react-native'
 import {
   webhookCardShows,
@@ -30,6 +30,11 @@ import {
   type MobileNativeChatCardProps
 } from '../kit/MobileNativeChatCard'
 import {
+  MobileNativeChatDetailsSheet,
+  MobileNativeChatSheetNote,
+  useMobileNativeChatDetailsSheet
+} from '../kit/MobileNativeChatDetailsSheet'
+import {
   MobileNativeChatNotificationRow,
   NOTIFICATION_MARK
 } from '../kit/MobileNativeChatNotificationRow'
@@ -38,7 +43,13 @@ import { mobileWebhookCardSay } from './mobile-bot-card-copy'
 import { useMobileBotCardHost } from './mobile-bot-card-host'
 import { webhookCardRead } from './mobile-bot-card-operations'
 import { copyPhoneWebhookUrl } from '../../../../bots/webhooks/mobile-webhook-url-copy'
+import { typography } from '../../../../theme/mobile-theme'
+import { useThemedStyles } from '../../../../theme/themed-styles'
+import { scaledType } from '../messages/mobile-native-chat-message-styles'
+import { toolStylesSheet } from '../tool-results/mobile-native-chat-tool-styles'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
+
+const URL_KEY_MASK = '••••••••'
 
 type HookRead =
   | { status: 'loading' }
@@ -88,6 +99,8 @@ export function MobileBotWebhookCard({
   const clipboard = useClipboardWriter()
   const [read, setRead] = useState<HookRead>({ status: 'loading' })
   const [copy, setCopy] = useState<MobileWebhookCopy>('idle')
+  const sheet = useMobileNativeChatDetailsSheet()
+  const toolStyles = useThemedStyles(toolStylesSheet)
   // Until its first call it reads again on its bot's notices and back in the app, so it settles then.
   const uncalled =
     read.status === 'loading' ||
@@ -195,14 +208,31 @@ export function MobileBotWebhookCard({
     )
   }
   return (
-    <MobileWebhookReadyCard
-      name={hook.automationName}
-      fact={webhookStatusFact(hook)}
-      copy={copy}
-      onCopy={copyUrl}
-      fontScale={fontScale}
-      testID={`bot-webhook-card:${directive.hookId}`}
-    />
+    <>
+      <MobileWebhookReadyCard
+        name={hook.automationName}
+        fact={webhookStatusFact(hook)}
+        copy={copy}
+        onCopy={copyUrl}
+        onOpen={sheet.show}
+        fontScale={fontScale}
+        testID={`bot-webhook-card:${directive.hookId}`}
+      />
+      <MobileNativeChatDetailsSheet
+        sheet={sheet}
+        title={t('chat.botCards.webhook.linkTitle', 'Webhook link')}
+        subtitle={hook.automationName}
+      >
+        <View style={toolStyles.codeBox}>
+          <Text selectable style={[toolStyles.codeText, scaledType(typography.metaSize, 1)]}>
+            {`${hook.url}/${URL_KEY_MASK}`}
+          </Text>
+        </View>
+        <MobileNativeChatSheetNote>
+          {t('chat.botCards.webhook.keyHidden', 'Its key is hidden here. Copy link includes it.')}
+        </MobileNativeChatSheetNote>
+      </MobileNativeChatDetailsSheet>
+    </>
   )
 }
 
