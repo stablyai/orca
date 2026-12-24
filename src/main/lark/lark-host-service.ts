@@ -92,6 +92,7 @@ export class LarkHostService {
       stateStore: this.stateStore,
       getApp: (appId) => this.appsCache.get(appId) ?? null,
       getBot: (botId) => this.deps.getBots().find((b) => b.id === botId) ?? null,
+      asAsker: (event) => this.bridge.asAsker(event),
       onAuthorizedMessage: (routed) => {
         this.recheck(routed.app)
         return this.bridge.dispatchInbound(routed)
@@ -102,8 +103,7 @@ export class LarkHostService {
         replyLarkNote(this.clients.get(app.appId), event.messageId, text),
       onOwnerPaired: (app, ownerOpenId, chatId) =>
         completeLarkOwnerPairing(this, app, ownerOpenId, chatId, this.deps.onOwnerPaired),
-      onPromptAnswer: (prompt, optionId, actorOpenId) =>
-        this.bridge.answerPrompt(prompt, optionId, actorOpenId),
+      onPromptAnswer: (...answer) => this.bridge.answerPrompt(...answer),
       onStopRequested: (appId, externalId, openMessageId, turnId) =>
         this.bridge.cancelConversation(appId, externalId, openMessageId, turnId),
       now: deps.now
@@ -120,7 +120,7 @@ export class LarkHostService {
           }
           this.deps.onStateChanged?.()
         },
-        onMessage: async (event) => this.router.handleMessage(await this.bridge.asAsker(event)),
+        onMessage: (event) => this.router.handleMessage(event),
         onCardAction: (event) => this.router.handleCardAction(event),
         onBotChat: (event) => invalidateLarkDirectory(event.appId)
       }
