@@ -6,7 +6,7 @@
 // Answered, a one-question ask folds to "Answered <question>", which opens the whole comment again;
 // the owner's answer stays its own card.
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { ChevronRight, CircleAlert, CornerDownRight } from 'lucide-react'
+import { ArrowDown, ChevronRight, CircleAlert, CornerDownRight } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
@@ -66,7 +66,7 @@ export function BotItemCommentCard({
   onRetry,
   onDiscard,
   quickReplies,
-  latest = false,
+  latestBotCommentId,
   grows = false
 }: {
   bot: Bot
@@ -82,14 +82,15 @@ export function BotItemCommentCard({
   onDiscard?: () => void
   /** On the question the item waits on, until the owner replies. */
   quickReplies?: BotItemQuickReplyActions
-  /** The newest bot comment in the Activity: shows in full without clamping. */
-  latest?: boolean
+  /** The newest bot comment shows in full and is the jump target for an earlier open question. */
+  latestBotCommentId?: string | null
   /** The answer a waiting card stood in for. */
   grows?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   const { event, replyTo } = entry
   const waiting = entry.waiting === true
+  const latest = event.id === latestBotCommentId
   const [unfolded, setUnfolded] = useState(false)
   const images = botItemCommentImages(event.data)
   const shape = botItemQuestionShape(event.data)
@@ -264,6 +265,19 @@ export function BotItemCommentCard({
         ) : (
           <BotItemCommentFiles paths={files} />
         )}
+        {waiting && event.actor.kind === 'bot' && !latest && latestBotCommentId && onJump ? (
+          <button
+            type="button"
+            className={cn(
+              'mt-1.5 flex items-center gap-1 text-left text-xs text-muted-foreground',
+              jump
+            )}
+            onClick={() => onJump(latestBotCommentId)}
+          >
+            <ArrowDown className="size-3 shrink-0" />
+            {t('bots.items.ask.newerBotComment', 'View newer bot comment')}
+          </button>
+        ) : null}
         {shape.decisions.length > 0 ? (
           <BotItemQuestionLines
             shape={shape}

@@ -263,7 +263,7 @@ export function BotItemActivityList({
           onJump={jump}
           liveAskId={liveAskId}
           quickReplies={quickReplies}
-          latest={entry.key === latestBotCommentKey}
+          latestBotCommentId={latestBotCommentKey}
           grows={entry.event.id === grownId}
         />
       )
