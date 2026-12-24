@@ -87,6 +87,9 @@ type GeneralPaneProps = {
   wslCapabilitiesLoading?: boolean
   subPage?: GeneralSubPage | null
   onSelectSubPage: (page: GeneralSubPage, sectionId?: string) => void
+  /** Sections with their own page, listed last. */
+  nestedSections: readonly { id: string; title: string; description?: string }[]
+  onOpenSection: (id: string) => void
   /** The host whose workspace creates read Folder per project. */
   hostScope?: SettingsHostScope
 }
@@ -174,6 +177,8 @@ function GeneralRootSettings({
   settings,
   updateSettings,
   onSelectSubPage,
+  nestedSections,
+  onOpenSection,
   wslSupportedPlatform,
   wslAvailable,
   wslCapabilitiesLoading,
@@ -339,6 +344,18 @@ function GeneralRootSettings({
           wslAvailable={wslAvailable}
           wslCapabilitiesLoading={wslCapabilitiesLoading}
         />
+      ) : null}
+      {showNavigation && nestedSections.length > 0 ? (
+        <SettingsGroup>
+          {nestedSections.map(({ id, title, description }) => (
+            <SettingsNavigationRow
+              key={id}
+              title={title}
+              description={description}
+              onClick={() => onOpenSection(id)}
+            />
+          ))}
+        </SettingsGroup>
       ) : null}
       {window.api.settings.getFileStatus &&
       isSettingsFileActive(settings.settingsFileState) &&
