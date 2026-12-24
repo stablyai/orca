@@ -8,9 +8,11 @@ import type { BotSidebarSelectionEntry as Entry } from './use-bot-sidebar-select
 import type { BotSidebarTree } from './use-bot-sidebar-tree'
 
 export function BotTreeFolderFaces({
+  folderId,
   members,
   tree
 }: {
+  folderId: string
   members: readonly Entry[]
   tree: BotSidebarTree
 }) {
@@ -61,7 +63,7 @@ export function BotTreeFolderFaces({
                 onContextMenu={(event) => event.stopPropagation()}
                 onClick={(event) => {
                   event.stopPropagation()
-                  tree.revealEntry(id)
+                  tree.revealEntry(bot, folderId)
                 }}
               >
                 <span aria-hidden className={cn('flex rounded-full', hostDown && 'opacity-60')}>

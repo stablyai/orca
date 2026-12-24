@@ -77,7 +77,7 @@ export function BotTreeFolderHeading({
       {folder.folded && (
         <div className={cn('contents', hideInDragPreview)}>
           <TreeFolderAttention members={members} permissions={permissions} onReview={onReview} />
-          <BotTreeFolderFaces members={members} tree={tree} />
+          <BotTreeFolderFaces folderId={folder.id} members={members} tree={tree} />
         </div>
       )}
       <div className="shrink-0 can-hover:w-0 can-hover:overflow-hidden can-hover:group-hover/bot-tree-folder:w-auto can-hover:focus-within:w-auto can-hover:has-[[data-state=open]]:w-auto">

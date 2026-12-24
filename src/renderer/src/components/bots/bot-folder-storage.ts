@@ -137,6 +137,27 @@ export async function saveFolders(
 
 export const readBotFolders = (): readonly BotFolder[] => read().layout.folders
 
+function findEntryFolder(
+  folders: readonly BotFolder[],
+  entryId: string,
+  folderId?: string
+): BotFolder | undefined {
+  return folders.find(
+    ({ id, keys }) => (folderId === undefined || id === folderId) && keys.includes(entryId)
+  )
+}
+
+function isFolded(folder: BotFolder): boolean {
+  return isSecondaryAppWindow()
+    ? useAppStore.getState().collapsedGroups.has(botFolderFoldKey(folder.id))
+    : folder.folded
+}
+
+export function readBotFolderEntryFolded(entryId: string, folderId: string): boolean | undefined {
+  const folder = findEntryFolder(readBotFolders(), entryId, folderId)
+  return folder && isFolded(folder)
+}
+
 /** Main's fold is part of the shared layout; every other window folds for itself. */
 export function toggleBotFolder({ id, folded }: BotFolder): void {
   if (isSecondaryAppWindow()) {
@@ -156,26 +177,27 @@ export function toggleBotFolder({ id, folded }: BotFolder): void {
 export function unfoldBotFolder(
   entryId: string,
   current: () => boolean,
-  onFailure?: () => void
+  expectedFolder?: { id: string; onFailure: () => void }
 ): boolean {
-  if (isSecondaryAppWindow()) {
-    const { collapsedGroups } = useAppStore.getState()
-    const folder = read().layout.folders.find(
-      ({ id, keys }) => keys.includes(entryId) && collapsedGroups.has(botFolderFoldKey(id))
-    )
-    if (folder) {
-      toggleBotFolder(folder)
-    }
-    return folder !== undefined
-  }
-  const containsEntry = (f: BotFolder) => f.folded && f.keys.includes(entryId)
-  const original = read().layout.folders.find(containsEntry)
-  if (!original) {
+  const original = findEntryFolder(readBotFolders(), entryId, expectedFolder?.id)
+  if (!original || (expectedFolder && !current())) {
+    expectedFolder?.onFailure()
     return false
   }
+  if (!isFolded(original)) {
+    return false
+  }
+  if (isSecondaryAppWindow()) {
+    toggleBotFolder(original)
+    return true
+  }
   void saveFolders((layout) => {
-    const folder = layout.folders.find(containsEntry)
-    if (!current() || !folder || folder.id !== original.id) {
+    const folder = findEntryFolder(layout.folders, entryId, original.id)
+    if (!folder || !current()) {
+      expectedFolder?.onFailure()
+      return layout
+    }
+    if (!folder.folded) {
       return layout
     }
     return {
@@ -183,11 +205,12 @@ export function unfoldBotFolder(
       folders: layout.folders.map((f) => (f === folder ? { ...f, folded: false } : f))
     }
   }).then((saved) => {
-    if (!saved && onFailure) {
-      const snapshot = read()
-      if (snapshot === unavailable || snapshot.layout.folders.some(containsEntry)) {
-        onFailure()
-      }
+    if (
+      !saved &&
+      expectedFolder &&
+      readBotFolderEntryFolded(entryId, expectedFolder.id) !== false
+    ) {
+      expectedFolder.onFailure()
     }
   })
   return true

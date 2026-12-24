@@ -1,6 +1,9 @@
 import { useLayoutEffect, useRef, useState, type RefCallback } from 'react'
+import { readHostBots } from '@/lib/bot-catalog-snapshot'
+import type { BotRef } from '@/lib/bot-hosts'
 import { hasLayoutBox } from '@/lib/list-interaction/virtualized-hidden-row-measurement'
-import { unfoldBotFolder } from './bot-folder-storage'
+import { readBotFolderEntryFolded, unfoldBotFolder } from './bot-folder-storage'
+import { botSidebarEntryKey } from './bot-sidebar-entry-keys'
 import { showBotSidebarRow } from './reveal-bot-sidebar-row'
 import type { useBotSidebarList } from './use-bot-sidebar-list'
 
@@ -30,13 +33,16 @@ export function useBotTreeAvatarReveal(
       : undefined
   useLayoutEffect(() => request?.onLayout(targetFolder?.folded))
 
-  const revealEntry = (entryId: string): void => {
+  const revealEntry = (bot: BotRef, folderId: string): void => {
+    const entryId = botSidebarEntryKey(bot)
     const element = getList()
     const parent = list?.grouped?.byKey.get(entryId)
-    if (!element || !parent || !hasLayoutBox(element)) {
+    pending.current?.abort()
+    if (!element || parent?.id !== folderId || !hasLayoutBox(element)) {
+      pending.current = null
+      setRequest(null)
       return
     }
-    pending.current?.abort()
     const controller = new AbortController()
     pending.current = controller
     const { signal } = controller
@@ -46,7 +52,8 @@ export function useBotTreeAvatarReveal(
       !signal.aborted &&
       getList() === element &&
       hasLayoutBox(element) &&
-      (doc.activeElement === origin || doc.activeElement === doc.body)
+      (doc.activeElement === origin || doc.activeElement === doc.body) &&
+      readHostBots(bot.hostId).some(({ id }) => id === bot.id)
     const cancel = (): void => {
       controller.abort()
       if (pending.current === controller) {
@@ -72,7 +79,7 @@ export function useBotTreeAvatarReveal(
     let sawUnfolded = !parent.folded
     setRequest({
       entryId,
-      folderId: parent.id,
+      folderId,
       onLayout: (folded) => {
         if (folded === undefined || (sawUnfolded && folded) || !isCurrent()) {
           cancel()
@@ -84,14 +91,14 @@ export function useBotTreeAvatarReveal(
         if (!row) {
           return
         }
-        const moveFocus = isCurrent()
+        const moveFocus = isCurrent() && readBotFolderEntryFolded(entryId, folderId) === false
         cancel()
         if (moveFocus) {
           showBotSidebarRow(element, row, true)
         }
       }
     })
-    unfoldBotFolder(entryId, isCurrent, cancel)
+    unfoldBotFolder(entryId, isCurrent, { id: folderId, onFailure: cancel })
   }
 
   return { focusRequest: targetFolder && !targetFolder.folded ? request : null, revealEntry }
