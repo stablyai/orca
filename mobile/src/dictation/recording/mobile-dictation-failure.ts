@@ -1,8 +1,5 @@
-import { errorMessage } from '../../../src/shared/errors/error-message'
-import {
-  isDictationSetupRequiredError,
-  isSpeechlessServerError
-} from '../dictation/mobile-dictation-setup'
+import { errorMessage } from '../../../../src/shared/errors/error-message'
+import { isDictationSetupRequiredError, isSpeechlessServerError } from '../mobile-dictation-setup'
 import type { MobileDictationEngine } from './mobile-dictation-device-engine'
 import type { MobileDictationRecording } from './mobile-dictation-recording'
 import type { MobileDictationRun } from './mobile-dictation-engine-run'

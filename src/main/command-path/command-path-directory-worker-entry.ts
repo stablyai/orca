@@ -4,7 +4,7 @@ import type {
   DetectionDirectoryRequest,
   DetectionDirectoryResponse
 } from './command-path-directory-worker-protocol'
-import { installWorkerSendLedger } from '../../worker-threads/worker-send-ledger'
+import { installWorkerSendLedger } from '../worker-threads/worker-send-ledger'
 
 installWorkerSendLedger('orca-command-path-directory')
 

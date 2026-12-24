@@ -1,4 +1,4 @@
-import { openDirectory, type DirectoryHandle } from '../../../shared/open-directory'
+import { openDirectory, type DirectoryHandle } from '../../shared/open-directory'
 
 const MAX_DETECTION_DIRECTORY_ENTRIES = 128
 
