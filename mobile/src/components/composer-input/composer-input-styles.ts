@@ -137,6 +137,9 @@ export const composerInputStylesSheet = themedStyleSheet((colors) => ({
     paddingTop: MESSAGE_PADDING_VERTICAL,
     paddingBottom: MESSAGE_PADDING_VERTICAL
   },
+  actionSpacer: {
+    flex: 1
+  },
   actionRow: {
     marginTop: spacing.sm,
     flexDirection: 'row',
