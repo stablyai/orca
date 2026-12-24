@@ -9,15 +9,15 @@ export abstract class RateLimitServiceCursorRefresh extends RateLimitServiceInac
   protected cursorRefresh?: Promise<RateLimitState>
 
   async getCursorAccountStatus(): Promise<CursorAccountStatus | null> {
-    const [{ readCursorAuthSession }, { cursorAccountStatus }] = await Promise.all([
-      import('../providers/cursor/cursor-auth'),
-      import('../../cursor-accounts/status')
-    ])
     // All windows share the status of this reading, even when usage polling is enabled.
     const cached = this.state.cursor && this.cursorStatuses.get(this.state.cursor)
     if (cached || !this.isProviderUsageEnabled('cursor')) {
       return cached ?? null
     }
+    const [{ readCursorAuthSession }, { cursorAccountStatus }] = await Promise.all([
+      import('../providers/cursor/cursor-auth'),
+      import('../../cursor-accounts/status')
+    ])
     return cursorAccountStatus(await readCursorAuthSession())
   }
 

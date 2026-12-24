@@ -1,4 +1,7 @@
-import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type {
+  CursorAccountStatus,
+  ProviderRateLimits
+} from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { ZCODE_PLAN_SITE_BASE_URLS } from '../../../shared/agent-accounts/usage-credentials/zcode-plan-sites'
 import { RateLimitServiceProviderCycles } from './service-provider-cycles'
 import { runCopilotOnlyUsageCycle } from './service-copilot-usage-fetch'
@@ -21,6 +24,10 @@ function hasKnownProvenanceChange(
 
 /** Dedicated single-provider explicit refreshes (used by Settings > Accounts) that bypass hidden-surface gating when forced. */
 export abstract class RateLimitServiceExplicitProviderCycles extends RateLimitServiceProviderCycles {
+  /** The sign-in each explicit reading came from, so panels never reopen credentials. */
+  protected readonly cursorStatuses = new WeakMap<ProviderRateLimits, CursorAccountStatus>()
+  protected cursorStatusRevision = 0
+
   protected async runFetchCursorOnlyCycle(
     signal: AbortSignal,
     options?: { force?: boolean }

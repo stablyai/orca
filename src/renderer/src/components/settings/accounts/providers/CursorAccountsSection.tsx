@@ -185,7 +185,7 @@ export function CursorAccountsSection(): React.JSX.Element {
                     )}
               </p>
             </>
-          ) : (
+          ) : status.error ? null : (
             <>
               <p className="text-xs font-medium">
                 {t(
