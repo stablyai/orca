@@ -57,8 +57,9 @@ function projectGroupHeaders(
   projectGroups: ProjectGroup[],
   repos: Repo[],
   folderWorkspaces: FolderWorkspace[] = [],
-  view: Pick<RowPlanInputs, 'hostScoped' | 'projectGrouping'> = {}
+  view: Pick<RowPlanInputs, 'hostScoped' | 'projectGrouping'> & { pinnedRepoIds?: string[] } = {}
 ): string[] {
+  const { pinnedRepoIds = [], ...planView } = view
   const rows = planSidebarRows({
     groupBy: 'repo',
     sortBy: 'manual',
@@ -72,8 +73,12 @@ function projectGroupHeaders(
     nestLineage: false,
     projectGroups,
     repos,
-    // A listed project without workspaces shows as a placeholder header; a hidden one never does.
-    placeholderRepoIds: new Set(repos.filter((entry) => !entry.hiddenAt).map((entry) => entry.id)),
+    // A listed project without workspaces shows as a placeholder header; a hidden or fully pinned one never does.
+    placeholderRepoIds: new Set(
+      repos
+        .filter((entry) => !entry.hiddenAt && !pinnedRepoIds.includes(entry.id))
+        .map((entry) => entry.id)
+    ),
     importedWorktreesByRepo: new Map(),
     newExternalWorktreesInboxByRepo: new Map(),
     pendingCreations: [],
@@ -82,7 +87,7 @@ function projectGroupHeaders(
     pinnedDisplayPolicy: 'single-location',
     filterRepoIds: [],
     hiddenProjects: indexHiddenProjects(repos, LOCAL_EXECUTION_HOST_ID),
-    ...view
+    ...planView
   }).render(new Set())
   return rows.flatMap((row) =>
     row.type === 'header' && row.projectGroup?.id ? [row.projectGroup.id] : []
@@ -138,28 +143,13 @@ describe('project groups whose projects are all hidden', () => {
   })
 })
 
-it("leaves out a paired host's group only while its twin shows all its projects (#22022)", () => {
+describe("a paired host's group (#22022)", () => {
   const onPeer = <T extends Repo | ProjectGroup>(entry: T) => ({
     ...entry,
     executionHostId: 'runtime:peer' as const
   })
   const peerGroup = (id: string, name: string, parentGroupId: string | null = null) =>
     onPeer({ ...group(id, parentGroupId), name })
-  const groups = [
-    group('work'),
-    group('tools', 'work'),
-    peerGroup('peer-work', 'work'),
-    peerGroup('peer-tools', 'tools', 'peer-work'),
-    // Same name as a shown group, under another parent.
-    peerGroup('peer-root-tools', 'tools'),
-    peerGroup('peer-new', 'work')
-  ]
-  const repos = [
-    repo('app', 'tools'),
-    onPeer(repo('peer-app', 'peer-tools')),
-    repo('lib', 'tools'),
-    onPeer(repo('peer-lib', 'peer-root-tools'))
-  ]
   const project = (name: string): NonNullable<RowPlanInputs['projectGrouping']> => ({
     projects: [{ id: name, displayName: name }],
     projectHostSetups: [name, `peer-${name}`].map((repoId) => ({
@@ -177,9 +167,45 @@ it("leaves out a paired host's group only while its twin shows all its projects 
     projects: [...app.projects, ...lib.projects],
     projectHostSetups: [...app.projectHostSetups, ...lib.projectHostSetups]
   }
-  const headers = (view: Pick<RowPlanInputs, 'hostScoped'>) =>
-    projectGroupHeaders(groups, repos, [], { projectGrouping, ...view }).toSorted()
 
-  expect(headers({})).toEqual(['peer-new', 'peer-root-tools', 'tools', 'work'])
-  expect(headers({ hostScoped: true })).toEqual(groups.map(({ id }) => id).toSorted())
+  it('is left out only while its twin shows all its projects', () => {
+    const groups = [
+      group('work'),
+      group('tools', 'work'),
+      peerGroup('peer-work', 'work'),
+      peerGroup('peer-tools', 'tools', 'peer-work'),
+      // Same name as a shown group, under another parent.
+      peerGroup('peer-root-tools', 'tools'),
+      peerGroup('peer-new', 'work')
+    ]
+    const repos = [
+      repo('app', 'tools'),
+      onPeer(repo('peer-app', 'peer-tools')),
+      repo('lib', 'tools'),
+      onPeer(repo('peer-lib', 'peer-root-tools'))
+    ]
+    const headers = (view: Pick<RowPlanInputs, 'hostScoped'>) =>
+      projectGroupHeaders(groups, repos, [], { projectGrouping, ...view }).toSorted()
+
+    expect(headers({})).toEqual(['peer-new', 'peer-root-tools', 'tools', 'work'])
+    expect(headers({ hostScoped: true })).toEqual(groups.map(({ id }) => id).toSorted())
+  })
+
+  it('stays left out while pinned projects have no row in either group', () => {
+    const groups = [peerGroup('peer-tools', 'tools'), group('tools')]
+    const shared = [
+      repo('app', 'tools'),
+      repo('lib', 'tools'),
+      onPeer(repo('peer-app', 'peer-tools')),
+      onPeer(repo('peer-lib', 'peer-tools'))
+    ]
+    const headers = (repos: Repo[], pinnedRepoIds: string[]) =>
+      projectGroupHeaders(groups, repos, [], { projectGrouping, pinnedRepoIds }).toSorted()
+
+    expect(headers(shared, ['lib', 'peer-lib'])).toEqual(['tools'])
+    expect(headers(shared, ['app', 'peer-app', 'lib', 'peer-lib'])).toEqual(['tools'])
+    // A pinned project only the peer has keeps the peer's group.
+    const withPeerOnly = [...shared, onPeer(repo('peer-only', 'peer-tools'))]
+    expect(headers(withPeerOnly, ['peer-only'])).toContain('peer-tools')
+  })
 })

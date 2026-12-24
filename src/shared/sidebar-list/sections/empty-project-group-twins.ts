@@ -1,6 +1,9 @@
 import { groupedBy } from '../../collections/grouped-by'
 import type { ExecutionHostId } from '../../execution-host/execution-host'
-import { fullyHiddenProjectGroupIds, isRepoHidden } from '../../project/catalog/hidden-projects'
+import {
+  fullyHiddenProjectGroupIds,
+  isRepoHiddenFromProjects
+} from '../../project/catalog/hidden-projects'
 import type { ProjectGroup } from '../../project/groups/project-group-types'
 import { getDistinctProjectGroups } from '../../project/groups/project-groups'
 import type { Repo } from '../../repository/repo-types'
@@ -9,19 +12,20 @@ import type { SidebarRowPlanInputs } from '../sidebar-row-plan'
 import { getProjectGroupingForRepo, type ProjectGroupingIndex } from './project-grouping-index'
 import type { OrderedGroupEntry } from './worktree-group-entry'
 
-/** Groups whose every project already shows under another host's group with the same name and parents: a merged
+/** Groups an other-host group with the same name and parents stands in for, holding all their projects: a merged
  *  project row joins only one host's group (#22022). A group left empty on purpose is not one. */
 function projectGroupTwinIds(args: {
   projectGroups: readonly ProjectGroup[]
   repos: readonly Repo[]
-  /** The group whose header a repo's project row sits under; undefined while no row shows it. */
-  shownGroupIdOf: (repo: Repo) => string | null | undefined
+  orderedGroups: readonly OrderedGroupEntry[]
+  projectKeyOf: (repo: Repo) => string
   defaultHostId: ExecutionHostId
 }): ReadonlySet<string> {
+  const { defaultHostId, projectKeyOf } = args
   const groups = getDistinctProjectGroups(args.projectGroups)
   const groupById = new Map(groups.map((group) => [group.id, group]))
   const hostOf = (group: ProjectGroup): ExecutionHostId =>
-    getProjectGroupExecutionHostIdForRows(group, args.defaultHostId)
+    getProjectGroupExecutionHostIdForRows(group, defaultHostId)
   const twins = new Set<string>()
   if (new Set(groups.map(hostOf)).size < 2) {
     return twins
@@ -38,35 +42,54 @@ function projectGroupTwinIds(args: {
     return !a && !b
   }
 
-  // The one other-host group showing each group's projects; null once any project shows elsewhere.
-  const shownUnder = new Map<string, string | null>()
-  for (const repo of args.repos) {
-    const own = repo.projectGroupId ? groupById.get(repo.projectGroupId) : undefined
-    if (!own || isRepoHidden(repo) || shownUnder.get(own.id) === null) {
-      continue
-    }
-    const shown = groupById.get(args.shownGroupIdOf(repo) ?? '')
-    const shownByTwin =
-      shown !== undefined &&
-      (shownUnder.get(own.id) ?? shown.id) === shown.id &&
-      hostOf(shown) !== hostOf(own) &&
-      samePlace(shown, own)
-    shownUnder.set(own.id, shownByTwin ? shown.id : null)
+  const members = args.repos.flatMap((repo) => {
+    const group = repo.projectGroupId ? groupById.get(repo.projectGroupId) : undefined
+    return group && !isRepoHiddenFromProjects(repo) ? [{ group, project: projectKeyOf(repo) }] : []
+  })
+  // A drawn project sits under one group; one with no row (all pinned) counts in every group it belongs to.
+  const groupIdsByProject = new Map(
+    args.orderedGroups.map(([key, { repo }]) => [key, new Set([repo?.projectGroupId])])
+  )
+  const undrawn = members.filter(({ project }) => !groupIdsByProject.has(project))
+  for (const [project, checkouts] of groupedBy(undrawn, (member) => member.project)) {
+    groupIdsByProject.set(project, new Set(checkouts.map(({ group }) => group.id)))
   }
+
+  // The other-host groups holding every project of a group.
+  const standIns = new Map<string, readonly ProjectGroup[]>()
+  for (const { group, project } of members) {
+    const groupIds = groupIdsByProject.get(project)
+    const candidates =
+      standIns.get(group.id) ??
+      [...(groupIds ?? [])]
+        .flatMap((id) => groupById.get(id ?? '') ?? [])
+        .filter((other) => hostOf(other) !== hostOf(group) && samePlace(other, group))
+    standIns.set(
+      group.id,
+      candidates.filter(({ id }) => groupIds?.has(id))
+    )
+  }
+  // Of two groups that stand in for each other, the default host's stays, else the first host's. By host, so
+  // nested groups all stay on one side.
+  const staysOver = (other: ProjectGroup, group: ProjectGroup): boolean =>
+    !standIns.get(other.id)?.includes(group) ||
+    hostOf(other) === defaultHostId ||
+    (hostOf(group) !== defaultHostId && hostOf(other) < hostOf(group))
 
   const childrenById = groupedBy(groups, (group) => group.parentGroupId)
   const judged = new Set<string>()
-  const isTwin = ({ id }: ProjectGroup): boolean => {
+  const isTwin = (group: ProjectGroup): boolean => {
     // Marked before recursing so a malformed parent cycle cannot loop forever.
-    if (!judged.has(id)) {
-      judged.add(id)
-      const children = childrenById.get(id) ?? []
-      const twinId = shownUnder.get(id)
-      if (twinId !== null && (twinId || children.length > 0) && children.every(isTwin)) {
-        twins.add(id)
+    if (!judged.has(group.id)) {
+      judged.add(group.id)
+      const children = childrenById.get(group.id) ?? []
+      const replaced =
+        standIns.get(group.id)?.some((other) => staysOver(other, group)) ?? children.length > 0
+      if (replaced && children.every(isTwin)) {
+        twins.add(group.id)
       }
     }
-    return twins.has(id)
+    return twins.has(group.id)
   }
   groups.forEach(isTwin)
   return twins
@@ -86,13 +109,11 @@ export function projectGroupIdsHiddenWhenEmpty(
   if (inputs.groupBy !== 'repo' || inputs.hostScoped) {
     return hidden
   }
-  const sectionByKey = new Map(orderedGroups)
   const twins = projectGroupTwinIds({
     projectGroups,
     repos,
-    shownGroupIdOf: ({ id }) =>
-      sectionByKey.get(getProjectGroupingForRepo(id, repoMap, projectIndex).key)?.repo
-        ?.projectGroupId,
+    orderedGroups,
+    projectKeyOf: ({ id }) => getProjectGroupingForRepo(id, repoMap, projectIndex).key,
     defaultHostId
   })
   return twins.size > 0 ? new Set([...hidden, ...twins]) : hidden
