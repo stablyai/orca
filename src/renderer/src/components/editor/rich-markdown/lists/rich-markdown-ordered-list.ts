@@ -67,7 +67,7 @@ export const RichMarkdownOrderedList = OrderedList.extend({
     return (this.parent?.() ?? []).map((rule) => {
       const { handler } = rule
       rule.handler = (props) => {
-        // `[1](url). ` is a link and a full stop, and a list would drop the link.
+        // `[1](url). ` is a link and a full stop. A number typed before a link joins it and still starts a list.
         const number = props.state.doc.nodeAt(props.range.from)
         const linked = number?.marks.some((mark) => mark.type.name === 'link')
         return linked && number?.text === props.match[1] ? null : handler(props)

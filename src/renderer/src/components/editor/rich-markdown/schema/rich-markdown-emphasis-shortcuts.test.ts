@@ -84,12 +84,23 @@ describe('rich markdown emphasis shortcuts', () => {
 
   it('keeps typed text that a link or list rule would drop, and a snippet inserted in one go', () => {
     expect(typed('[1](docs/a.md). first')).toBe('[1](docs/a.md). first')
-    expect(typed('a _b [c](docs/d_e.md) first')).toBe('a *b \\[c\\](docs/d*e.md) first')
+    expect(typed('[_id](docs/id.md) and user_id first')).toBe(
+      '[\\_id](docs/id.md) and user_id first'
+    )
     expect(typed('see [a](docs\\) first')).toBe('see \\[a\\](docs\\\\) first')
     expect(typed('see [a](u<b>) first')).toBe('see \\[a\\](u&lt;b&gt;) first')
     expect(typed([' **bold**', ' [a](docs/a.md)', ' end'])).toBe(
       ' \\*\\*bold\\*\\* \\[a\\](docs/a.md) end'
     )
+  })
+
+  it('links a typed label to a pasted url', () => {
+    const markdown = withEditor((editor) => {
+      type(editor, 'see [docs](')
+      editor.view.pasteText('https://example.com/a_b')
+      type(editor, ') first')
+    }, readMarkdown)
+    expect(markdown).toBe('see [docs](https://example.com/a_b) first')
   })
 
   it('applies the same rule to pasted text', () => {

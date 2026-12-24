@@ -1,12 +1,10 @@
 import {
   getExtensionField,
   mergeAttributes,
-  type InputRule,
   type PasteRuleFinder,
   type PasteRuleMatch
 } from '@tiptap/core'
 import Link from '@tiptap/extension-link'
-import type { MarkType } from '@tiptap/pm/model'
 import { Plugin, PluginKey } from '@tiptap/pm/state'
 import { find as findLinks } from 'linkifyjs'
 import {
@@ -14,6 +12,7 @@ import {
   splitAtProseUrlTerminators
 } from '../../../../../../shared/text/prose-url-boundary'
 import { encodeMarkdownLinkDestination } from '../../markdown/source-scanning/markdown-link-destination'
+import { typedLinkStaysText } from './rich-markdown-typed-link'
 import { correctMarkInputRule } from '../schema/rich-markdown-mark-input-rule'
 
 function isFileUri(href: unknown): href is string {
@@ -53,48 +52,6 @@ function findBetweenProseTerminators(find: PasteRuleFinder): PasteRuleFinder {
     })
     return matches
   }
-}
-
-// Edge spaces move out of a link, and a label that is only math loses it.
-const UNSTABLE_LABEL = /^\[(?:\s|[^\]]*\$[^\]]*\$)|\s\]\(/
-// Escapes, HTML, code, doc links and a scheme written with an entity mean something else in Markdown, as does a title
-// that runs on into a later quote.
-const UNSTABLE_TARGET = /\]\((?:.*(?:[\\<`]|\[\[)|[^/?#\s]*&|\S+\s+(["']).*\1.*\1\)$)/
-// After these at the start of a line, the next space or Enter would start a block and drop the link.
-const BLOCK_MARKER_LABEL = /^\s*\[(?:[-—+*>_~`]+|#+|\d+\.|\[x)$/
-const INDEXED_VALUE = /(?:[\p{Script=Latin}\d$)\]]_*|\?\.)$/u
-
-function staysText(
-  { state, range, match }: Parameters<InputRule['handler']>[0],
-  type: MarkType
-): boolean {
-  if (UNSTABLE_LABEL.test(match[0]) || UNSTABLE_TARGET.test(match[0])) {
-    return true
-  }
-  const { doc } = state
-  const labelStart = doc.resolve(range.from)
-  const labelEnd = range.from + match[0].indexOf('](')
-  const line = doc.textBetween(labelStart.start(), labelEnd)
-  // An odd number of `$$` leaves a formula open.
-  if (BLOCK_MARKER_LABEL.test(line) || line.split('$$').length % 2 === 0) {
-    return true
-  }
-  let targetRuns = 0
-  doc.nodesBetween(labelEnd, range.to, (node) => {
-    targetRuns += node.isText ? 1 : 0
-  })
-  // Formatting inside the address already removed characters from it, and a link in the label would be replaced.
-  if (targetRuns > 1 || doc.rangeHasMark(range.from, labelEnd, type)) {
-    return true
-  }
-  // Text like `handlers[0](event)` is code, unless a link or a full address shows otherwise.
-  const before = labelStart.nodeBefore
-  return (
-    before !== null &&
-    INDEXED_VALUE.test(before.text ?? '') &&
-    !type.isInSet(before.marks) &&
-    !/^[a-z]+:/i.test(match.data?.href)
-  )
 }
 
 export const RichMarkdownLink = Link.extend({
@@ -167,7 +124,7 @@ export const RichMarkdownLink = Link.extend({
     )
     return markdownRules().map((rule) => {
       const { handler } = rule
-      rule.handler = (props) => (staysText(props, this.type) ? null : handler(props))
+      rule.handler = (props) => (typedLinkStaysText(props, this.type) ? null : handler(props))
       return correctMarkInputRule(rule, this.type)
     })
   },
