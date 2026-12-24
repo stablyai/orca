@@ -15,14 +15,16 @@ export async function copyClipboardText(args: {
   failureMessage: string
   successMessage?: string
 }): Promise<boolean> {
-  latestCopy++
+  const isCurrent = beginAsyncClipboardCopy()
   try {
     await window.api.ui.writeClipboardText(args.text)
   } catch (error) {
-    toast.error(args.failureMessage, { description: describeClipboardWriteFailure(error) })
+    if (isCurrent()) {
+      toast.error(args.failureMessage, { description: describeClipboardWriteFailure(error) })
+    }
     return false
   }
-  if (args.successMessage) {
+  if (args.successMessage && isCurrent()) {
     toast.success(args.successMessage)
   }
   return true

@@ -42,6 +42,7 @@ export function FirstPromptCard({
   const loadPromiseRef = useRef<Promise<string | null> | null>(null)
   // Bumped on unmount/cleanup so a late response cannot write into a dead card.
   const generationRef = useRef(0)
+  const mountedRef = useRef(false)
 
   const { agent, codexHome, executionHostId, filePath, sessionId } = session
 
@@ -114,13 +115,23 @@ export function FirstPromptCard({
 
   // List payloads omit full prompts; load on mount, with session.id keys resetting state on switches.
   useEffect(() => {
+    mountedRef.current = true
     void loadFullPrompt()
     return () => {
+      mountedRef.current = false
       generationRef.current += 1
       // Drop the stale dedupe handle so StrictMode remounts/prop changes start a request that can clear loading.
       loadPromiseRef.current = null
     }
   }, [loadFullPrompt])
+
+  useEffect(() => {
+    if (!copied) {
+      return
+    }
+    const timer = window.setTimeout(() => setCopied(false), 1400)
+    return () => window.clearTimeout(timer)
+  }, [copied])
 
   const previewText = preview?.text ?? ''
   const displayText = (fullText ?? previewText).trim()
@@ -128,6 +139,7 @@ export function FirstPromptCard({
   const showEmpty = !loading && !displayText
 
   const copyFirstPrompt = (): void => {
+    const generation = generationRef.current
     const isCurrent = beginAsyncClipboardCopy()
     setCopying(true)
     // Wait for the full body before falling back to the 220-character list preview.
@@ -138,24 +150,25 @@ export function FirstPromptCard({
           return
         }
         return window.api.ui.writeClipboardText(copyText).then(() => {
-          setCopied(true)
-          window.setTimeout(() => {
-            setCopied(false)
-          }, 1400)
+          if (isCurrent() && generationRef.current === generation) {
+            setCopied(true)
+          }
         })
       })
       .catch(() => {
         // Clipboard / load failures leave the button idle so the user can retry.
       })
       .finally(() => {
-        setCopying(false)
+        if (mountedRef.current) {
+          setCopying(false)
+        }
       })
   }
 
   return (
     <section className="space-y-1.5">
       <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.05em] text-muted-foreground">
-        <span className="text-muted-foreground/80">
+        <span className="text-muted-foreground opacity-80 forced-colors:opacity-100">
           <TextCursorInput className="size-3" />
         </span>
         <span>{promptSectionLabel(displaySource, t)}</span>

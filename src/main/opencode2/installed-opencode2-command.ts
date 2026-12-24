@@ -5,20 +5,21 @@ import type {
 } from '../../shared/ai-vault/resume/ai-vault-resume-preparation'
 import type { AiVaultSearchResponse } from '../../shared/ai-vault/search/ai-vault-search-types'
 import { buildAiVaultResumeCommand } from '../../shared/ai-vault/resume/ai-vault-resume-command'
-import { resolveCommandOnLocalPath } from '../ipc/command-path/command-path-resolver'
+import { resolveCommandOnLocalPath } from '../command-path/command-path-resolver'
 import { probeOpenCodeLaunchCapabilities } from '../opencode/model-launch/opencode-launch-capabilities'
 import { blockedWslDistroForPath, wslDistroForPath } from '../wsl/filesystem/wsl-unc-access-gate'
 
 /** OpenCode 2 also installs as plain `opencode`; undefined when `opencode2` exists or `opencode` is not 2.x. */
 export async function installedOpenCode2Command(
-  wslDistro: string | null
+  wslDistro: string | null,
+  cachedWslOnly = false
 ): Promise<string | undefined> {
   const pluginApi = async (command: string) =>
     (
       await probeOpenCodeLaunchCapabilities({
         command,
         env: process.env,
-        ...(wslDistro ? { wsl: { distro: wslDistro } } : {})
+        ...(wslDistro ? { wsl: { distro: wslDistro, cachedOnly: cachedWslOnly } } : {})
       })
     )?.pluginApi
   const hasOpenCode2 = wslDistro
@@ -33,14 +34,25 @@ export async function withInstalledOpenCode2Command(
   args: Pick<AiVaultPrepareSessionResumeArgs, 'agent' | 'filePath'> | AiVaultCopyCommandRequest,
   result: AiVaultPrepareSessionResumeResult
 ): Promise<AiVaultPrepareSessionResumeResult> {
-  if (
-    args.agent !== 'opencode2' ||
-    ('copyCommandOnly' in args &&
-      (await blockedWslDistroForPath(args.filePath, undefined, { leaseMs: 0, fresh: true })))
-  ) {
+  if (args.agent !== 'opencode2') {
     return result
   }
-  const installedAgentCommand = await installedOpenCode2Command(wslDistroForPath(args.filePath))
+  const copying = 'copyCommandOnly' in args
+  if (copying) {
+    // A cold or inconclusive version cache needs no running-distro check.
+    const distro = wslDistroForPath(args.filePath)
+    if (distro && !(await installedOpenCode2Command(distro, true))) {
+      return result
+    }
+    if (await blockedWslDistroForPath(args.filePath, undefined, { leaseMs: 0, fresh: true })) {
+      return result
+    }
+  }
+  // Read the current host and cache again after the gate without starting a guest.
+  const installedAgentCommand = await installedOpenCode2Command(
+    wslDistroForPath(args.filePath),
+    copying
+  )
   return installedAgentCommand ? { ...result, installedAgentCommand } : result
 }
 
