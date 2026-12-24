@@ -2,11 +2,11 @@ import {
   OFFICIAL_MARKETPLACE_GIT_SOURCE,
   isMarketplaceListingSupported,
   isOfficialMarketplaceGitSource,
-  isSameMarketplaceSource,
   pluginMarketplaceGitSourceSchema,
   type PluginMarketplaceEntry,
   type PluginMarketplaceGitSource
 } from '../../../shared/plugins/catalog/plugin-marketplace'
+import { repeatedCatalogSource } from '../../../shared/plugins/catalog/plugin-installed-catalog'
 import type { PluginMarketplaceFetchResult } from './plugin-marketplace-fetch'
 import {
   marketplaceSourceId,
@@ -110,9 +110,8 @@ export class PluginMarketplaceService {
     if (!this.teamPolicy.allows(parsedSource)) {
       throw new Error('This plugin catalog is turned off by your team.')
     }
-    // Why: same repository at one branch is the same source, however its URL or ref is spelled.
-    const sources = await this.store.listSources()
-    const existing = sources.find(({ source }) => isSameMarketplaceSource(source, parsedSource))
+    const allowed = await this.teamPolicy.savedSources(this.store)
+    const existing = repeatedCatalogSource(parsedSource, allowed)
     const candidate: PluginMarketplaceRegisteredSource = existing ?? {
       id: marketplaceSourceId(parsedSource),
       source: parsedSource,

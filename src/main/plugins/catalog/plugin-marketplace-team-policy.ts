@@ -104,6 +104,11 @@ export class PluginMarketplaceTeamPolicy {
     )
   }
 
+  /** The user's saved catalogs the team allows, without the ones the team itself adds. */
+  async savedSources(store: PluginMarketplaceStore): Promise<PluginMarketplaceRegisteredSource[]> {
+    return (await store.listSources()).filter(({ source }) => this.allows(source))
+  }
+
   async list(store: PluginMarketplaceStore): Promise<PluginMarketplaceRegisteredSource[]> {
     const capabilities = this.getCapabilities?.()
     const sources = await store.listSources()
