@@ -67,6 +67,7 @@ export const ORCAD_ADDON_NAPI_VERSION = 8
 export const ORCAD_NODE_PTY_DIR = 'node_modules/node-pty'
 export const ORCAD_CLI_ENTRY_FILENAME = 'out/cli/index.js'
 export const ORCAD_CLI_MAIN_FILENAME = 'out/cli/cli-main.js'
+export const ORCAD_CLI_MCP_FILENAME = 'out/cli/cli-mcp.js'
 export const ORCAD_CLI_PACKAGE_FILENAME = 'out/package.json'
 // Test files and sources stay out; these are every module the runtime path requires.
 export const ORCAD_NODE_PTY_JS_ARTIFACTS = [
@@ -250,6 +251,7 @@ export type OrcadArtifact = {
 export const ORCAD_ARTIFACTS: readonly OrcadArtifact[] = [
   { filename: ORCAD_CLI_ENTRY_FILENAME },
   { filename: ORCAD_CLI_MAIN_FILENAME },
+  { filename: ORCAD_CLI_MCP_FILENAME },
   { filename: ORCAD_CLI_PACKAGE_FILENAME },
   { filename: ORCAD_LAUNCHER_FILENAME },
   { filename: ORCAD_SERVER_ENTRY_FILENAME },

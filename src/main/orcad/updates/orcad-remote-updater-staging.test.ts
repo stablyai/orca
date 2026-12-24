@@ -1,6 +1,5 @@
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process'
 import { createServer } from 'node:net'
-import { createHash } from 'node:crypto'
 import { getEventListeners, once } from 'node:events'
 import { constants, existsSync } from 'node:fs'
 import {
@@ -21,7 +20,6 @@ import { dirname, join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { OrcadTerminalCensus } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
 import { RELAY_INSTALL_LOCK_NAME } from '../../../shared/remote-runtime/relay/relay-install-lock-name'
-import { ORCAD_TARBALL_CORE_ARTIFACTS } from '../../../shared/remote-runtime/serve-supervisor/orcad-supervised-update-handoff'
 import { daemonRuntimeDirFor } from '../../daemon/endpoint/publication/daemon-runtime-dir'
 import {
   ensureDaemonSocketDirAsync,
@@ -44,7 +42,15 @@ import { getRemoteHostPlatform } from '../../ssh/remote-host/ssh-remote-platform
 import type { ExtractedOrcadRelease } from './orcad-release-archive'
 import { stageAndPreflightOrcadRelease } from './orcad-remote-updater-staging'
 import { gcStandaloneOrcadSlots } from './orcad-standalone-slot-gc'
-import { cliCacheStates, prepareCachedCli, withSplitCli } from './testing/orcad-cli-release'
+import { probeOrcadSlotComplete } from './orcad-staged-slots'
+import {
+  DAEMON_SOURCE,
+  answer,
+  extractedRelease,
+  cliCacheStates,
+  prepareCachedCli,
+  withSplitCli
+} from './testing/orcad-cli-release'
 import { untilAborted } from './orcad-terminal-restart-safety'
 
 const host = getRemoteHostPlatform('linux-x64')
@@ -58,12 +64,6 @@ afterEach(async () => {
     await cleanups.pop()!()
   }
 })
-
-const DAEMON_SOURCE = `
-const net = require('node:net')
-const server = net.createServer((socket) => socket.on('error', () => {}))
-server.listen(process.argv[process.argv.indexOf('--socket') + 1], () => process.stdout.write('ready'))
-`
 
 type Profile = Awaited<ReturnType<typeof makeProfile>>
 
@@ -630,47 +630,6 @@ describe.skipIf(process.platform === 'win32')('standalone slot collection', () =
   })
 })
 
-const NODE_VERSION = '24.99.1'
-
-/** A release as the verified archive step hands it over, with a stand-in runtime that answers the preflight. */
-async function extractedRelease(
-  profile: Profile,
-  fullVersion: string,
-  preflightBody: string
-): Promise<ExtractedOrcadRelease> {
-  const stagingDir = await mkdtemp(join(profile.remoteRoot, '.staging-'))
-  const orcadDir = join(stagingDir, 'orca-server', 'orcad')
-  const node = join(stagingDir, 'node')
-  const script = `#!/bin/sh\n# ${fullVersion}\nif [ "$2" != --orcad-profile-state-preflight ]; then echo v${NODE_VERSION}; exit 0; fi\n${preflightBody}\n`
-  await writeFile(node, script, { mode: 0o755 })
-  const nodeSha256 = createHash('sha256').update(script).digest('hex')
-  for (const artifact of ORCAD_TARBALL_CORE_ARTIFACTS) {
-    await mkdir(dirname(join(orcadDir, artifact)), { recursive: true })
-    await writeFile(join(orcadDir, artifact), artifact === 'daemon-entry.js' ? DAEMON_SOURCE : '')
-  }
-  await writeFile(join(orcadDir, 'out', 'package.json'), '{}')
-  await writeFile(join(orcadDir, '.version'), fullVersion)
-  await writeFile(join(orcadDir, '.runtime-node'), `${nodeSha256}\n`)
-  return {
-    runtime: 'node',
-    stagingDir,
-    topDir: join(stagingDir, 'orca-server'),
-    orcadDir,
-    appVersion: '1.4.301',
-    fullVersion,
-    nodeVersion: NODE_VERSION,
-    nodeSha256,
-    bundledNodeExecutablePath: node
-  }
-}
-
-/** What a candidate prints; `commit` is the declaration a build makes only if it waits for its cutover's commit. */
-const answer = (
-  fullVersion: string,
-  commit = '"candidateCommit":{"supervisorIpc":"1","heldIngress":true},'
-): string =>
-  `printf '{"type":"orca_profile_state_ready","nonce":"%s","runtime":"node","runtimeVersion":"${NODE_VERSION}","artifactVersion":"${fullVersion}","sqliteVersion":"3.0.0","revision":1,${commit}"liveDaemonProtocols":[9001],"daemonProtocol":{"protocolVersion":9001,"previousProtocolVersions":[]}}\\n' "$3"`
-
 function stage(
   profile: Profile,
   release: ExtractedOrcadRelease,
@@ -710,16 +669,47 @@ describe.skipIf(process.platform !== 'linux')('staging a release on a real profi
     const profile = await makeProfile()
     const restage = async () => {
       const build = await extractedRelease(profile, D, answer(D))
-      return stage(profile, state.startsWith('legacy') ? build : await withSplitCli(build))
+      return stage(profile, await withSplitCli(build, state))
     }
     const { remoteDir } = await restage()
-    const { main, sentinel, pkg, original } = await prepareCachedCli(remoteDir, state)
+    const { entry, main, mcp, sentinel, pkg, original } = await prepareCachedCli(remoteDir, state)
+    if (/^(missing|empty|changed)-/.test(state)) {
+      expect(await probeOrcadSlotComplete(remoteDir, host, new AbortController().signal)).toBe(
+        false
+      )
+    }
     await restage()
-    expect(existsSync(sentinel)).toBe(state === 'intact' || state === 'legacy')
+    expect(existsSync(sentinel)).toBe(['intact', 'two', 'legacy'].includes(state))
     expect(await readFile(pkg, 'utf8')).toBe(original)
     if (!state.startsWith('legacy')) {
       expect(await readFile(main, 'utf8')).toBe('module.exports = 1')
     }
+    if (!state.startsWith('legacy') && !state.startsWith('two')) {
+      expect(await readFile(entry, 'utf8')).toBe('module.exports = 0')
+      expect(await readFile(mcp, 'utf8')).toBe('module.exports = 2')
+    }
+    await writeFile(sentinel, 'repaired')
+    await restage()
+    expect(await readFile(sentinel, 'utf8')).toBe('repaired')
+  })
+
+  it('retries an interrupted Node publication without replacing the active slot', async () => {
+    const profile = await makeProfile()
+    const active = await profile.slot(C, sha('c'))
+    await profile.record(C, null)
+    const record = join(profile.remoteRoot, 'orcad-active.json')
+    const before = await readFile(record, 'utf8')
+    const broken = await extractedRelease(profile, D, answer(D))
+    await rm(join(broken.orcadDir, 'daemon-entry.js'))
+    await expect(stage(profile, broken)).rejects.toThrow()
+    expect(existsSync(join(profile.slotDir(D), '.install-complete'))).toBe(false)
+    const staged = await stage(
+      profile,
+      await withSplitCli(await extractedRelease(profile, D, answer(D)), 'intact')
+    )
+    expect(existsSync(join(staged.remoteDir, '.install-complete'))).toBe(true)
+    expect(existsSync(active)).toBe(true)
+    expect(await readFile(record, 'utf8')).toBe(before)
   })
 
   it('stages D beside a live daemon from A, and a refused D leaves A, B and C untouched', async () => {

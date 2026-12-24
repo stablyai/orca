@@ -20,6 +20,7 @@ import process from 'node:process'
 import { build } from 'esbuild'
 import {
   buildOrcadCli,
+  writeOrcadCliPackage,
   ORCAD_BUNDLE_PLUGINS,
   ORCAD_CHILD_ENTRY_POINTS,
   ORCAD_COMMONJS_MODULE_OPTIONS,
@@ -30,7 +31,6 @@ import {
 } from './orcad-entry-build.mjs'
 import {
   ORCAD_CLI_ENTRY_FILENAME,
-  ORCAD_CLI_PACKAGE_FILENAME,
   ORCAD_COMPUTER_USE_RUNTIME_ARTIFACTS,
   ORCAD_EMOJI_SHORTCODE_DATASET,
   ORCAD_SERVER_TARGET_FILENAME,
@@ -51,7 +51,6 @@ import { stageOrcadWindowsCliLauncher } from './orcad-windows-cli-launcher.mjs'
 import { stageOrcadWindowsProcessTree } from './orcad-windows-process-tree.mjs'
 import { stageOrcadWindowsSecurity } from './orcad-windows-security.mjs'
 import { stageOrcadWindowsRegistry } from './orcad-windows-registry.mjs'
-import { resolveBuildSourceCommit } from '../../build-identity/build-source-commit.mjs'
 import { verifyNativeBinaryFormat } from '../../native-build/native-binary-format.mjs'
 import { windowsConptyRuntimeDir } from '../prebuilds/orcad-prebuild-slot-contents.mjs'
 import { recordOrcadAotOrderProfile, resolveOrcadAotOrderConfig } from './orcad-aot-order.mjs'
@@ -343,13 +342,7 @@ await Promise.all([
   ),
   buildOrcadCli(join(outDir, ORCAD_CLI_ENTRY_FILENAME))
 ])
-const { version: cliVersion } = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'))
-const cliPackagePath = join(outDir, ORCAD_CLI_PACKAGE_FILENAME)
-mkdirSync(dirname(cliPackagePath), { recursive: true })
-writeFileSync(
-  cliPackagePath,
-  `${JSON.stringify({ type: 'commonjs', private: true, version: cliVersion, commit: resolveBuildSourceCommit() })}\n`
-)
+writeOrcadCliPackage(outDir)
 writeFileSync(join(outDir, ORCAD_SERVER_TARGET_FILENAME), `${serverTarget}\n`)
 
 // 3b. On Windows targets, stage N-API addons, `bin/orca.exe`, and bundled ConPTY (`bin/conpty/{conpty.dll,OpenConsole.exe}`).

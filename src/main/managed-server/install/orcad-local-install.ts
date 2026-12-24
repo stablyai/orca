@@ -1,10 +1,10 @@
-import { createHash, randomUUID } from 'node:crypto'
+import { randomUUID } from 'node:crypto'
 import { open, readFile, rm, writeFile, type FileHandle } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { runProcess } from '@orca/process-host'
 import type { NodeRuntimeTarget } from '../../../shared/node-runtime/node-runtime-pin'
+import { matchesLocalNodeCli } from '../../../shared/remote-runtime/serve-supervisor/orcad-node-cli'
 import {
-  ORCAD_CLI_MAIN_FILENAME,
   ORCAD_CLI_PACKAGE_FILENAME,
   ORCAD_NODE_RUNTIME_MARKER_FILENAME
 } from '../../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
@@ -35,37 +35,6 @@ import { probeRemoteInstallCompleteCommand } from './remote-install-completeness
 import type { RemoteInstallModel } from './remote-install-model'
 import { uploadRemoteInstallDirectory, writeRemoteInstallFile } from './remote-install-transfers'
 import { withRuntimeStoreLock } from './remote-node-runtime-store-lock'
-
-async function cliMainDigest(dir: string): Promise<string | undefined> {
-  const pkg: unknown = JSON.parse(await readFile(join(dir, ORCAD_CLI_PACKAGE_FILENAME), 'utf8'))
-  if (!pkg || typeof pkg !== 'object' || Array.isArray(pkg)) {
-    throw new Error('Invalid Orca CLI package metadata.')
-  }
-  if (!('cliMainSha256' in pkg)) {
-    return undefined
-  }
-  if (typeof pkg.cliMainSha256 !== 'string' || !/^[a-f0-9]{64}$/.test(pkg.cliMainSha256)) {
-    throw new Error('Invalid Orca CLI digest.')
-  }
-  return pkg.cliMainSha256
-}
-
-export async function matchesLocalNodeCli(source: string, slot: string): Promise<boolean> {
-  // Only the incoming release can distinguish a legacy CLI from a stripped cache.
-  const expected = await cliMainDigest(source)
-  try {
-    if ((await cliMainDigest(slot)) !== expected) {
-      return false
-    }
-    if (expected === undefined) {
-      return true
-    }
-    const main = await readFile(join(slot, ORCAD_CLI_MAIN_FILENAME))
-    return createHash('sha256').update(main).digest('hex') === expected
-  } catch {
-    return false
-  }
-}
 
 export async function fenceLocalInstall(
   conn: OrcadHostTransport,
@@ -201,6 +170,18 @@ async function lockLocalUpload(slot: string, marker: string, signal?: AbortSigna
   }
 }
 
+export async function matchesInstallCli(
+  source: string,
+  dir: string,
+  standalone: boolean,
+  required?: readonly string[]
+): Promise<boolean> {
+  if (!standalone && required && !required.includes(ORCAD_CLI_PACKAGE_FILENAME)) {
+    return true
+  }
+  return matchesLocalNodeCli(source, dir, standalone)
+}
+
 export async function publishLocalOrcadInstall(options: {
   conn: OrcadHostTransport
   host: RemoteHostPlatform
@@ -249,6 +230,11 @@ export async function publishLocalOrcadInstall(options: {
       })
     }
     await verifyLocalInstallArtifacts(conn, host, stage, model, signal)
+    if (
+      !(await matchesInstallCli(source, stage, standalone, model.requiredArtifacts(host, target)))
+    ) {
+      throw new Error('Incomplete staged Orca CLI.')
+    }
     const runtimeMarker = quotePosixShell(ORCAD_NODE_RUNTIME_MARKER_FILENAME)
     await execCommand(
       conn,

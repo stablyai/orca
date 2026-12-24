@@ -22,7 +22,7 @@ export async function probeOrcadSlotComplete(
   const installed = installedOrcadRuntime()
   // A Bun server may have staged the release's Node build instead of its own kind.
   if (installed === 'standalone-bun' && (await holds(installed))) {
-    return true
+    return hasCompleteNodeCli(remoteDir, true)
   }
   return (await holds('node')) && (await hasCompleteNodeCli(remoteDir))
 }

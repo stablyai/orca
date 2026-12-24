@@ -100,20 +100,30 @@ describe.skipIf(process.platform === 'win32')('supervised standalone boot select
     expect(logs).toContainEqual(expect.stringContaining('outranks older base tarball 1.4.290'))
   })
 
-  it('rolls back a damaged split CLI to its complete single-file predecessor', async () => {
-    const profile = await createProfile()
-    const main = join(profile.activeDir, 'out', 'cli', 'cli-main.js')
-    const cliMainSha256 = createHash('sha256').update('complete').digest('hex')
-    await writeFile(
-      join(profile.activeDir, 'out', 'package.json'),
-      JSON.stringify({ cliMainSha256 })
-    )
-    await writeFile(main, 'complete')
-    expect(await profile.select()).toMatchObject({ kind: 'active', slot: { version: ACTIVE } })
-    await rm(main)
-    expect(await profile.select()).toMatchObject({ kind: 'active', slot: { version: PREVIOUS } })
-    expect(JSON.parse(await readFile(profile.recordPath, 'utf8')).active).toBe(PREVIOUS)
-  })
+  it.each(['index.js', 'cli-main.js', 'cli-mcp.js'])(
+    '%s: rolls back a damaged split CLI to its complete single-file predecessor',
+    async (file) => {
+      const profile = await createProfile()
+      const cli = join(profile.activeDir, 'out', 'cli')
+      const cliMainSha256 = createHash('sha256').update('complete').digest('hex')
+      await writeFile(
+        join(profile.activeDir, 'out', 'package.json'),
+        JSON.stringify({
+          cliEntrySha256: cliMainSha256,
+          cliMainSha256,
+          cliMcpSha256: cliMainSha256
+        })
+      )
+      await writeFile(join(cli, 'index.js'), 'complete')
+      await writeFile(join(cli, 'cli-main.js'), 'complete')
+      await writeFile(join(cli, 'cli-mcp.js'), 'complete')
+      const damaged = join(cli, file)
+      expect(await profile.select()).toMatchObject({ kind: 'active', slot: { version: ACTIVE } })
+      await rm(damaged)
+      expect(await profile.select()).toMatchObject({ kind: 'active', slot: { version: PREVIOUS } })
+      expect(JSON.parse(await readFile(profile.recordPath, 'utf8')).active).toBe(PREVIOUS)
+    }
+  )
 
   it('rolls back to the exact previous slot when the pinned Node is gone and state is unchanged', async () => {
     const profile = await createProfile()

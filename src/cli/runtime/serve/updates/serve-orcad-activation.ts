@@ -246,7 +246,7 @@ export async function executeSupervisedOrcadCutover(options: {
           commit: () =>
             (commit = journaling.then(async () => {
               // The candidate can bind without ever loading the supervisor's CLI sibling.
-              if (!runtime.isStandalone && !(await hasCompleteNodeCli(candidateDir))) {
+              if (!(await hasCompleteNodeCli(candidateDir, runtime.isStandalone))) {
                 cliFailure = 'The candidate CLI became incomplete during startup.'
                 throw new Error(cliFailure)
               }

@@ -55,6 +55,9 @@ export async function resolveOrcadSlotRuntime(
 ): Promise<ResolvedSlotRuntime | null> {
   const standalone = join(dir, ORCAD_STANDALONE_POSIX_EXECUTABLE)
   if (await isExecutableFile(standalone)) {
+    if (!(await hasCompleteNodeCli(dir, true))) {
+      return null
+    }
     return {
       isStandalone: true,
       runtime: standalone,
