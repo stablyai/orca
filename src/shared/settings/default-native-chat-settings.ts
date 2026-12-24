@@ -20,6 +20,7 @@ export function getDefaultNativeChatSettings() {
     nativeChatTurnDiffSummary: true,
     nativeChatInheritShellEnvironment: true,
     nativeChatShellEnvironmentVariables: [],
+    nativeChatPinnedPrompts: [],
     nativeChatSessionOptions: {},
     // New chats of agents on their own settings; others start in their agent permission.
     nativeChatPermissionMode: 'full-access'
