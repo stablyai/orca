@@ -249,7 +249,11 @@ export function createTerminalTitleTracker(
       const commandFinishedEnd = commandFinishedScanner?.scan(data) ?? -1
       if (transientSideEffectScanningEnabled && progressScanner) {
         const progress = progressScanner.scan(data, commandFinishedEnd)
-        if (progress !== undefined && !terminalProgressEqual(progress, lastProgress)) {
+        // A consumer clears its progress at the finish mark, so a report after it is news even if equal.
+        if (
+          progress !== undefined &&
+          ((progress && commandFinishedEnd >= 0) || !terminalProgressEqual(progress, lastProgress))
+        ) {
           lastProgress = progress
           onProgress?.(progress)
         }
