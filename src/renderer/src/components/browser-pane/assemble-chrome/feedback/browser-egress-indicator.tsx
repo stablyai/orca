@@ -2,7 +2,8 @@ import { useState, useSyncExternalStore } from 'react'
 import { Globe, Monitor, Server } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
+import { recomputeOn } from '@/lib/recompute-on'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -23,7 +24,10 @@ import {
   relayedWslHostOf,
   subscribeRelayedWslHosts
 } from '../../../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
-import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
+import {
+  EXECUTION_HOST_LABEL_FIELDS,
+  selectExecutionHostDisplayLabel
+} from '@/runtime/hosts/display/execution-host-display-label'
 import {
   useClientHostViewer,
   type ClientHostViewerAnswer
@@ -34,10 +38,12 @@ import { appStoreActions } from '@/store/actions'
 function useRuntimeHostLabel(environmentId: string | null): string | null {
   const t = useTranslate()
   const hostId = environmentId === null ? null : toRuntimeExecutionHostId(environmentId)
-  // The label reads this list outside the store.
-  useSyncExternalStore(subscribeRelayedWslHosts, () => relayedWslHostOf(hostId))
-  return useAppStore((state) =>
-    hostId === null ? null : selectExecutionHostDisplayLabel(state, hostId, { t })
+  const relayedHost = useSyncExternalStore(subscribeRelayedWslHosts, () => relayedWslHostOf(hostId))
+  return useAppStoreFields(EXECUTION_HOST_LABEL_FIELDS, (state) =>
+    // The label reads the relayed hosts' list outside the store.
+    recomputeOn([relayedHost], () =>
+      hostId === null ? null : selectExecutionHostDisplayLabel(state, hostId, { t })
+    )
   )
 }
 
