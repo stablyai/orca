@@ -335,7 +335,7 @@ export default function EditorFileTab({
             handleMenuOpenChange(true)
           }}
         >
-          <TabShortcutDigitBadge tabId={file.tabId ?? file.id} />
+          <TabShortcutDigitBadge tabId={dragData.unifiedTabId} />
           {isRenaming || menuOpen ? (
             tabRoot
           ) : (

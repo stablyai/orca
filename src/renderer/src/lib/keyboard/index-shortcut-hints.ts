@@ -13,7 +13,10 @@ type HeldModifiers = Pick<KeyboardEvent, 'metaKey' | 'ctrlKey' | 'altKey' | 'shi
 // Why a delay: a quick Cmd+C or Ctrl+click must not flash numbers over the sidebar and the tabs.
 const SHOW_DELAY_MS = 400
 const MODIFIER_KEYS = new Set(['Meta', 'Control', 'Alt', 'Shift', 'OS'])
-const DIGIT_KEY = /^Digit[1-9]$/
+// A digit by its physical row position or its typed character (numpad), as the shared digit matcher accepts.
+function isDigitKey({ code, key }: { code: string; key: string }): boolean {
+  return /^Digit[1-9]$/.test(code) || /^[1-9]$/.test(key)
+}
 const HIDDEN: IndexShortcutHints = { 'workspace.selectByIndex': false, 'tab.selectByIndex': false }
 
 /** Which "select 1–9" shortcuts the held modifiers would fire with a digit, from the user's own bindings. */
@@ -98,7 +101,7 @@ function onModifiersChanged(event: KeyboardEvent): void {
 function onKeyDown(event: KeyboardEvent): void {
   if (MODIFIER_KEYS.has(event.key)) {
     onModifiersChanged(event)
-  } else if (!DIGIT_KEY.test(event.code)) {
+  } else if (!isDigitKey(event)) {
     // Why digits keep the hints: the user is stepping through numbers with the modifier still held.
     hide()
   }
@@ -134,7 +137,7 @@ function releaseUnheld(held: HeldModifiers): void {
 function onMainKeyInput(input: MainKeyInput): void {
   if (input.type === 'modifierUp') {
     releaseUnheld(input.held)
-  } else if (!DIGIT_KEY.test(input.code)) {
+  } else if (!isDigitKey(input)) {
     hide()
   }
 }

@@ -4,4 +4,4 @@ export type MainKeyInput =
       type: 'modifierUp'
       held: { metaKey: boolean; ctrlKey: boolean; altKey: boolean; shiftKey: boolean }
     }
-  | { type: 'consumedKeyDown'; code: string }
+  | { type: 'consumedKeyDown'; code: string; key: string }

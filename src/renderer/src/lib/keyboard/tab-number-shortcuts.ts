@@ -68,7 +68,7 @@ export function resolveTabNumberShortcutTarget(
   return tabById.get(orderedIds[index] ?? '') ?? null
 }
 
-/** The 1–9 digit whose tab shortcut reaches this tab (unified or entity id), if any. */
+/** The 1–9 digit whose tab shortcut reaches this unified tab, if any; split copies share an entity id. */
 export function tabNumberShortcutDigit(
   state: TabNumberShortcutState,
   tabId: string
@@ -78,7 +78,7 @@ export function tabNumberShortcutDigit(
     if (!target) {
       return undefined
     }
-    if (target.id === tabId || target.entityId === tabId) {
+    if (target.id === tabId) {
       return String(index + 1)
     }
   }

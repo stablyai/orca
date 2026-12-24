@@ -232,7 +232,7 @@ export default function BrowserTab({
             handleMenuOpenChange(true)
           }}
         >
-          <TabShortcutDigitBadge tabId={tab.id} />
+          <TabShortcutDigitBadge tabId={dragData.unifiedTabId} />
           {menuOpen ? (
             tabRoot
           ) : (
