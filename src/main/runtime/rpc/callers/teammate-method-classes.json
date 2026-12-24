@@ -648,6 +648,7 @@
   ],
   "refused": [
     "accounts.addClaudeFromConfigDir",
+    "accounts.addClaudeSetupToken",
     "accounts.addCodexFromHome",
     "accounts.addDataFromHome",
     "accounts.antigravityAddCurrent",

@@ -18,7 +18,7 @@ export function ClaudeAccountRowActions({
   t
 }: {
   identity: string
-  signIn: AccountRowSignIn
+  signIn: AccountRowSignIn & { hidden?: boolean }
   /** Absent where Claude's sign-in link cannot be copied. */
   signInLink?: { disabled: boolean; onCopyLink: () => void }
   menu: AccountRowMenuItems
@@ -62,7 +62,7 @@ export function ClaudeAccountRowActions({
         {...menu}
         t={t}
         signInAgain={
-          signIn.required
+          signIn.required || signIn.hidden
             ? undefined
             : {
                 label: signInLabel,

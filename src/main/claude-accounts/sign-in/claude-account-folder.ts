@@ -4,6 +4,7 @@ import { lstat, readdir, rm, rmdir, stat, unlink } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { z } from 'zod'
+import type { ClaudeLoginIdentity } from '../../../shared/claude-account-identity'
 import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import { resolveClaudeGlobalConfigFile } from '../../claude/configuration/claude-folder-trust-file'
@@ -98,12 +99,11 @@ function isSignatureReusable(entry: CachedLoginEntry, signature: string, now: nu
   return entry.signature === signature && (entry.retryAfter === undefined || now < entry.retryAfter)
 }
 
-/** Missing organization IDs permit an email-only match. */
-export function isSameClaudeLogin(
-  left: { email: string; organizationUuid?: string | null },
-  right: { email: string; organizationUuid?: string | null }
-): boolean {
+/** Missing organization IDs permit an email-only match; a setup token's label never matches. */
+export function isSameClaudeLogin(left: ClaudeLoginIdentity, right: ClaudeLoginIdentity): boolean {
   return (
+    !left.setupTokenAddedAt &&
+    !right.setupTokenAddedAt &&
     left.email.trim().toLowerCase() === right.email.trim().toLowerCase() &&
     (!left.organizationUuid ||
       !right.organizationUuid ||

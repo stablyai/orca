@@ -539,6 +539,14 @@ orca account add --agent codex
 
 `account add` runs `claude login` / `codex login` in **this** terminal on the host, then registers the captured credentials with the local runtime. Codex uses device authorization so the browser can finish on another machine. Run these on the machine that owns the accounts — not through a client-only remote session.
 
+To add a Claude account without a browser, pipe a token from `claude setup-token` and name it. Orca stores the token in that account's own folder, readable only by you:
+
+```bash
+pbpaste | orca account add --token-stdin --label work
+```
+
+Such an account cannot report usage, and its token lasts a year. Run the command again with the same `--label` to replace the token.
+
 Switch which saved account new agents launch with, for any provider with saved accounts (Claude, Codex, OpenCode, Devin, Antigravity):
 
 ```bash

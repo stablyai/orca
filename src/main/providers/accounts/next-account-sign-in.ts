@@ -11,6 +11,8 @@ import {
   isSameClaudeLogin,
   readClaudeFolderLoginAsync
 } from '../../claude-accounts/sign-in/claude-account-folder'
+import { hasClaudeSetupToken } from '../../claude-accounts/sign-in/claude-setup-token-settings'
+import { claudeSetupTokenAge } from '../../../shared/agent-accounts/claude/claude-setup-token'
 import { isClaudeFolderLoginForAccount } from '../../claude-accounts/selection/observed-claude-managed-login'
 import { CodexManagedHomePath } from '../../codex-accounts/managed-homes/codex-managed-home-path'
 import {
@@ -88,6 +90,16 @@ export function claudeRecoveryLogin(
   let systemCredentials: Promise<boolean> | undefined
   return async (account: ClaudeManagedAccount) => {
     const profileHome = router.accountHome(account.id)
+    const { setupTokenAddedAt } = account
+    if (setupTokenAddedAt) {
+      return {
+        home: profileHome,
+        covered: false,
+        checkLogin: async () =>
+          claudeSetupTokenAge(setupTokenAddedAt) !== 'expired' &&
+          (await hasClaudeSetupToken(profileHome))
+      }
+    }
     const login = await readIdentity(profileHome)
     const home = login ? profileHome : systemHome
     const identity = login ?? (await (systemLogin ??= readIdentity(systemHome)))

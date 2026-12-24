@@ -4,6 +4,7 @@ import { ACCOUNT_SUBSCRIPTION_METHOD } from './account-subscription-method'
 import { ACCOUNT_RENAME_METHODS } from './account-rename-methods'
 import { DATA_ACCOUNT_METHODS } from './data-account-methods'
 import { CLAUDE_RESET_GRANT_METHOD } from './claude-reset-grant-method'
+import { CLAUDE_SETUP_TOKEN_METHOD } from './claude-setup-token-method'
 import type { OrcadFeature } from '../../startup/orcad-readiness'
 import { rpcCallerOperationKey } from '../../callers/rpc-caller-identity'
 import { HostAccountSignInFlows } from '../../../agent-session/environment/host-account-sign-in-flows'
@@ -168,6 +169,7 @@ const ACCOUNT_METHOD_DEFINITIONS = [
       return {}
     }
   }),
+  CLAUDE_SETUP_TOKEN_METHOD,
   ...DATA_ACCOUNT_METHODS,
   defineMethod({
     name: 'accounts.list',

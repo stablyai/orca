@@ -88,6 +88,8 @@ export type ClaudeManagedAccount = {
   updatedAt: number
   lastAuthenticatedAt: number
   signedOutAt?: number
+  /** Runs on a `claude setup-token` token saved then; `email` holds the label the user typed. */
+  setupTokenAddedAt?: number
 }
 
 export type ClaudeMismatchedFolderLogin = {
@@ -109,6 +111,8 @@ export type ClaudeManagedAccountSummary = {
   createdAt: number
   updatedAt: number
   lastAuthenticatedAt: number
+  /** Runs on a `claude setup-token` token saved then; `email` holds the label the user typed. */
+  setupTokenAddedAt?: number
   /** Its folder holds no login yet, e.g. an account saved by an older Orca; it needs a sign-in. */
   needsSignIn?: true
   /** Its folder holds a login for another identity; the saved account stays untouched until re-signed in. */

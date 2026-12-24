@@ -192,12 +192,13 @@ export function renderClaudeAccountRow(
           identity={copy.identity}
           signIn={{
             required: needsSignIn,
+            hidden: account.setupTokenAddedAt !== undefined,
             disabled: isBusy,
             pending: isReauthing,
             onSignIn: () => void reauthenticate(false)
           }}
           signInLink={
-            canOfferClaudeSignInLink(accountRuntimeView.runtime)
+            !account.setupTokenAddedAt && canOfferClaudeSignInLink(accountRuntimeView.runtime)
               ? {
                   disabled: isRemoteAccountScope || isBusy,
                   onCopyLink: () => void reauthenticate(true)

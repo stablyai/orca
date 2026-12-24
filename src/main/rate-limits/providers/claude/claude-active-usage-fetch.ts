@@ -20,6 +20,7 @@ import {
 } from './claude-usage-result'
 import { CLAUDE_PROFILE_MISSING_MESSAGE } from '../../../../shared/agent-accounts/claude/claude-profile-routing'
 import { CLAUDE_ACCOUNT_NEEDS_SIGN_IN_MESSAGE } from '../../../../shared/agent-accounts/claude/claude-sign-in-link'
+import { claudeSetupTokenUsageMessage } from '../../../../shared/agent-accounts/claude/claude-setup-token'
 import { withUsageReadingAccount } from '../usage-reading-account'
 import { resolveLoginShellEnvironment } from '../../../startup/shell-environment/login-shell-environment'
 import { findCopiedSystemDefaultMismatch } from './claude-copied-system-default'
@@ -53,6 +54,14 @@ async function readActiveClaudeRateLimits(
         usageError === CLAUDE_ACCOUNT_NEEDS_SIGN_IN_MESSAGE
           ? 'missing-credentials'
           : 'usage-unavailable',
+      attemptedSources: []
+    })
+  }
+  const setupTokenAddedAt = options?.authPreparation?.setupTokenAddedAt
+  if (setupTokenAddedAt) {
+    return makeClaudeUsageResult('error', claudeSetupTokenUsageMessage(setupTokenAddedAt), {
+      authProvenance: options?.authPreparation?.provenance,
+      failureKind: 'missing-scope',
       attemptedSources: []
     })
   }

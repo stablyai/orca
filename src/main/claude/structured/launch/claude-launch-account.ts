@@ -118,7 +118,9 @@ async function claudeTargetId(
     }
     return saved
   }
-  requireSaved()
+  if (requireSaved().setupTokenAddedAt) {
+    return accountId
+  }
   const read = async (dir: string | null) => {
     const observe = async () =>
       readClaudeFolderLoginAsync(await claudeStateFileAsync(dir ?? undefined, router.userHome))

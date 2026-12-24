@@ -3,6 +3,7 @@ import type {
   ClaudeMismatchedFolderLogin,
   ManagedDataAccountsState
 } from '../../shared/agent-accounts/managed-account-types'
+import { claudeSetupTokenAge } from '../../shared/agent-accounts/claude/claude-setup-token'
 import {
   getClaudeOrganizationLabel,
   getManagedAccountInlineLabel,
@@ -15,6 +16,7 @@ type AccountsBlock = {
     email: string
     displayName?: string
     needsSignIn?: true
+    setupTokenAddedAt?: number
     mismatchedLogin?: ClaudeMismatchedFolderLogin
     organizationName?: string | null
     organizationUuid?: string | null
@@ -61,16 +63,27 @@ export function formatAccountsBlock(label: string, block: AccountsBlock): string
         ? `${account.mismatchedLogin.email} (${mismatchedOrg})`
         : account.mismatchedLogin.email
       : null
-    const signInHint = mismatched
-      ? ` (signed in as ${mismatched} instead; sign in again in Orca Settings > AI Provider Accounts)`
-      : account.needsSignIn
-        ? ' (sign in again in Orca Settings > AI Provider Accounts)'
-        : ''
+    const signInHint = account.setupTokenAddedAt
+      ? setupTokenHint(account.setupTokenAddedAt)
+      : mismatched
+        ? ` (signed in as ${mismatched} instead; sign in again in Orca Settings > AI Provider Accounts)`
+        : account.needsSignIn
+          ? ' (sign in again in Orca Settings > AI Provider Accounts)'
+          : ''
     return `  ${account.id}  ${getManagedAccountInlineLabel(account)}${
       organization ? `  ${organization}` : ''
     }${activeAccountIds.has(account.id) ? ' (active)' : ''}${signInHint}`
   })
   return `Managed ${label} accounts (${block.accounts.length}):\n${system}\n${lines.join('\n')}`
+}
+
+function setupTokenHint(addedAt: number): string {
+  const age = claudeSetupTokenAge(addedAt)
+  if (age === 'current') {
+    return ' (setup token)'
+  }
+  const state = age === 'expiring' ? 'expires within 30 days' : age
+  return ` (setup token ${state}; replace it with \`orca account add --token-stdin\` and the same --label)`
 }
 
 /** Antigravity has no system default: one saved account always owns the native login. */

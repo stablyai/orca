@@ -9,10 +9,9 @@ import { withClaudeSystemDefaultSignInStatus } from './selection/claude-system-d
 import {
   ClaudeAccountSelection,
   type ClaudeAccountRuntime,
-  type ClaudeAccountSettings,
-  type ClaudeAccountStore,
   type ClaudeAccountUsage
 } from './selection/claude-account-selection'
+import type { ClaudeAccountServiceStore } from './claude-account-service-store'
 import { runClaudeCommandProcess } from './sign-in/claude-command-process'
 import { runClaudeLoginSession } from './sign-in/claude-login-session'
 import { runClaudePastedCodeLogin } from './sign-in/claude-pasted-code-login'
@@ -23,13 +22,7 @@ import {
   HostAccountMutationQueue,
   markManagedAccountSignedOut
 } from '../providers/accounts/host-account-mutation-queue'
-import type { NetworkProxySettings } from '../../shared/network/network-proxy'
 import type { ClaudeSelectionOutcome } from './selection/claude-account-selection-sync'
-
-// Sign-in only reads the proxy, so selection and registration never see network fields.
-type ClaudeAccountServiceStore = Omit<ClaudeAccountStore, 'getSettings'> & {
-  getSettings: () => ClaudeAccountSettings & NetworkProxySettings
-}
 
 export class ClaudeAccountService {
   private readonly mutations: HostAccountMutationQueue
@@ -176,6 +169,10 @@ export class ClaudeAccountService {
     signIn: Omit<ClaudeAccountSignIn, 'configDir'>
   ): Promise<ClaudeRateLimitAccountsState> {
     return this.mutateAccounts(() => this.registration.finish(signIn))
+  }
+
+  addSetupTokenAccount(label: string, token: string): Promise<ClaudeRateLimitAccountsState> {
+    return this.mutateAccounts(() => this.registration.addSetupToken(label, token))
   }
 
   /** Preserve saved accounts when cancelling sign-in. */

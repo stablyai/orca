@@ -97,6 +97,7 @@ import { MobileRelayHostWorktreesParamsSchema } from '../remote-runtime/relay/mo
 import {
   AccountsUnsubscribeParams,
   AddClaudeFromConfigDirParams,
+  AddClaudeSetupTokenParams,
   AddCodexFromHomeParams,
   AddDataAccountParams,
   BeginClaudeSignInParams,
@@ -1310,6 +1311,7 @@ import { NetworkPortForwardAttachParams } from '../workspace/ports/port-forward-
 // schema client-side runs the coercing transforms and rewrites the wire bytes.
 export const RPC_PARAMS_BY_METHOD = {
   'accounts.addClaudeFromConfigDir': AddClaudeFromConfigDirParams,
+  'accounts.addClaudeSetupToken': AddClaudeSetupTokenParams,
   'accounts.addCodexFromHome': AddCodexFromHomeParams,
   'accounts.addDataFromHome': AddDataAccountParams,
   'accounts.antigravityAddCurrent': AntigravityAccountTargetParams,

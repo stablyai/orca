@@ -7,11 +7,21 @@ export const ACCOUNT_COMMAND_SPECS: CommandSpec[] = [
     path: ['account', 'add'],
     summary: 'Add a managed agent account by signing in on this Orca host',
     usage:
-      'orca account add [--agent claude|codex|opencode|devin] [--label <name>] [--integration <id>] [--method <id>] [--answer <key=value>]... [--json]',
-    allowedFlags: [...LOCAL_COMMAND_FLAGS, 'agent', 'label', 'integration', 'method', 'answer'],
+      'orca account add [--agent claude|codex|opencode|devin] [--label <name>] [--integration <id>] [--method <id>] [--answer <key=value>]... [--token-stdin] [--json]',
+    allowedFlags: [
+      ...LOCAL_COMMAND_FLAGS,
+      'agent',
+      'label',
+      'integration',
+      'method',
+      'answer',
+      'token-stdin'
+    ],
+    booleanFlags: ['token-stdin'],
     repeatableFlags: ['answer'],
     notes: [
       'Runs the agent login (`claude login` / `codex login`) in this terminal, then registers the account with the local Orca runtime.',
+      'Use --token-stdin with --label <name> to add a Claude account from a `claude setup-token` token piped on stdin, without a browser. Such an account cannot report usage and expires after a year; run the command again with the same --label to replace its token.',
       'Codex uses device authorization so the browser can complete sign-in from a different machine.',
       'OpenCode 2 uses `opencode auth login --standalone` in private XDG directories. Devin uses `devin auth login --force-manual-token-flow`.',
       'Use --integration <id> to skip the OpenCode integration picker; --label names the saved OpenCode or Devin profile.',
@@ -24,6 +34,7 @@ export const ACCOUNT_COMMAND_SPECS: CommandSpec[] = [
     examples: [
       'orca account add',
       'orca account add --agent codex',
+      'pbpaste | orca account add --token-stdin --label work',
       'orca account add --agent opencode --integration github-copilot --method <id> --answer <key=value>'
     ]
   },
