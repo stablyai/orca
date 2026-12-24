@@ -33010,7 +33010,6 @@
         "ownApproval": "Slack 要求單獨核准 {{name}}。"
       },
       "admin": {
-        "isMe": "我是管理員",
         "ask": "請求管理員核准",
         "denied": "Slack 未允許此操作。只有你的 Slack 管理員才能更改。",
         "waiting": "正在等待你的 Slack 管理員…"

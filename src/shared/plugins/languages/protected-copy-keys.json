@@ -1384,7 +1384,6 @@
     "bots.share.whereLine",
     "bots.slack.admin.ask",
     "bots.slack.admin.denied",
-    "bots.slack.admin.isMe",
     "bots.slack.admin.waiting",
     "bots.slack.approve.copied",
     "bots.slack.approve.copyFailed",

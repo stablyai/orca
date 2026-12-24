@@ -5,7 +5,6 @@ import { ListRow } from '../../components/list/ListGroup'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { SettingsNote, SettingsSection } from '../../settings/settings-screen-frame'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
-import { SlackConnectOnly } from './MobileSlackSetupSteps'
 import type { usePhoneSlackSetup } from './use-phone-slack-setup'
 
 export function SlackAdminStep({
@@ -17,7 +16,7 @@ export function SlackAdminStep({
   step: AdminStep
   botName: string
   online: boolean
-  setup: Pick<ReturnType<typeof usePhoneSlackSetup>, 'askAdmin' | 'connectOnly' | 'setUp'>
+  setup: Pick<ReturnType<typeof usePhoneSlackSetup>, 'askAdmin' | 'setUp'>
 }) {
   const colors = useMobileColors()
   const t = useMobileTranslation()
@@ -57,15 +56,6 @@ export function SlackAdminStep({
           onPress={() => (denied ? setup.setUp(teamId) : setup.askAdmin(teamId))}
         />
       </SettingsSection>
-      {denied ? null : (
-        // Slack's own page: an admin allows the bot there at once.
-        <SlackConnectOnly
-          botName={botName}
-          label={t('bots.slack.admin.isMe', 'I’m the admin')}
-          disabled={disabled}
-          onPress={() => setup.connectOnly(teamId)}
-        />
-      )}
     </>
   )
 }

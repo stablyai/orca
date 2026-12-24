@@ -5,7 +5,6 @@ import { Button } from '@/components/ui/button'
 import { DialogFooter } from '@/components/ui/dialog'
 import { useTranslate } from '@/i18n/use-translate'
 import type { SlackAdminStep as SlackAdminStepState } from '../../../../../shared/bots/slack-orca-setup'
-import { SlackConnectOnlyButton } from './SlackOrcaStep'
 import type { useBotSlackSetup } from './use-bot-slack-setup'
 
 export function SlackAdminStep({
@@ -16,7 +15,7 @@ export function SlackAdminStep({
 }: {
   botName: string
   step: SlackAdminStepState
-  setup: Pick<ReturnType<typeof useBotSlackSetup>, 'askAdmin' | 'connectOnly' | 'setUp'>
+  setup: Pick<ReturnType<typeof useBotSlackSetup>, 'askAdmin' | 'setUp'>
   onClose: () => void
 }): React.JSX.Element {
   const t = useTranslate()
@@ -36,32 +35,23 @@ export function SlackAdminStep({
         {approval === 'requested' ? <Loader2 className="size-4 animate-spin" /> : null}
         {words[approval]}
       </p>
-      {approval === 'needed' ? (
-        <DialogFooter className="items-center">
-          {/* Slack's own page: an admin allows the bot there at once. */}
-          <SlackConnectOnlyButton
-            botName={botName}
-            label={t('bots.slack.admin.isMe', 'I’m the admin')}
-            disabled={busy}
-            onClick={() => void setup.connectOnly(teamId)}
-          />
-          {/* Not focused first: a stray Enter would message the admin. */}
+      <DialogFooter>
+        {approval === 'needed' ? (
+          // Not focused first: a stray Enter would message the admin.
           <Button disabled={busy} onClick={() => void setup.askAdmin(teamId)}>
             {t('bots.slack.admin.ask', 'Ask your admin')}
           </Button>
-        </DialogFooter>
-      ) : (
-        <DialogFooter>
+        ) : (
           <Button variant="ghost" onClick={onClose}>
             {t('bots.slack.setup.close', 'Close')}
           </Button>
-          {approval === 'denied' ? (
-            <Button variant="outline" onClick={() => void setup.setUp(teamId)}>
-              {t('bots.slack.setup.retry', 'Try again')}
-            </Button>
-          ) : null}
-        </DialogFooter>
-      )}
+        )}
+        {approval === 'denied' ? (
+          <Button variant="outline" onClick={() => void setup.setUp(teamId)}>
+            {t('bots.slack.setup.retry', 'Try again')}
+          </Button>
+        ) : null}
+      </DialogFooter>
     </div>
   )
 }

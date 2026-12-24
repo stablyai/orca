@@ -33635,7 +33635,6 @@
         "ownApproval": "Slack, {{name}} için ayrı onay istiyor."
       },
       "admin": {
-        "isMe": "Yönetici benim",
         "ask": "Yöneticinize sorun",
         "denied": "Slack buna izin vermedi. Bunu yalnızca Slack yöneticiniz değiştirebilir.",
         "waiting": "Slack yöneticiniz bekleniyor…"

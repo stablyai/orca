@@ -9037,7 +9037,6 @@
         "ownApproval": "Slack 要求单独批准 {{name}}。"
       },
       "admin": {
-        "isMe": "我是管理员",
         "ask": "请求管理员批准",
         "denied": "Slack 未允许此操作。只有你的 Slack 管理员才能更改。",
         "waiting": "正在等待你的 Slack 管理员…"

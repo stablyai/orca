@@ -9608,7 +9608,6 @@
         "ownApproval": "Slack verlangt für {{name}} eine eigene Genehmigung."
       },
       "admin": {
-        "isMe": "Ich bin der Admin",
         "ask": "Admin fragen",
         "denied": "Slack hat das nicht erlaubt. Nur dein Slack-Admin kann das ändern.",
         "waiting": "Warten auf deinen Slack-Admin…"

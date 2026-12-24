@@ -8,12 +8,10 @@ import type { SlackOrcaStep as SlackOrcaStepState } from '../../../../../shared/
 
 export function SlackConnectOnlyButton({
   botName,
-  label,
   disabled,
   onClick
 }: {
   botName: string
-  label?: string
   disabled?: boolean
   onClick: () => void
 }): React.JSX.Element {
@@ -26,7 +24,7 @@ export function SlackConnectOnlyButton({
       disabled={disabled}
       onClick={onClick}
     >
-      {label ?? t('bots.slack.orca.only', 'Connect only {{name}}', { name: botName })}
+      {t('bots.slack.orca.only', 'Connect only {{name}}', { name: botName })}
     </Button>
   )
 }

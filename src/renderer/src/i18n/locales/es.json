@@ -33759,7 +33759,6 @@
         "ownApproval": "Slack pide aprobar {{name}} por separado."
       },
       "admin": {
-        "isMe": "Soy el administrador",
         "ask": "Pedir al administrador",
         "denied": "Slack no lo permitió. Solo tu administrador de Slack puede cambiarlo.",
         "waiting": "Esperando a tu administrador de Slack…"
