@@ -1,11 +1,16 @@
 // In main-owned layouts, phone row closes use main's pane/tab close with or without a window.
 import { browserPopupPageWebContentsId } from '../../../browser/guest-lifecycle/popups/browser-popup-page-id'
-import { OrcaRuntimeWithRefuseUnattributedMobileSessionTabClose } from './refuse-unattributed-mobile-session-tab-close'
+import { OrcaRuntimeWithMcpStaleTerminals } from '../projection/mcp-stale-terminal-restart'
+import {
+  UnattributedSessionTabClose,
+  type SessionTabCloseTarget
+} from './refuse-unattributed-mobile-session-tab-close'
 import type {
   RuntimeMobileSessionBrowserTab,
   RuntimeMobileSessionTerminalTab
 } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import type {
+  RuntimeMobileSessionTabCloseResult,
   RuntimeMobileSessionTabsSnapshot,
   RuntimeSessionTabCloseReason
 } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
@@ -27,7 +32,23 @@ import {
 } from './close-mobile-editor-session-tab'
 import { retireTerminalSurfacesFromSnapshot } from '../../terminal/surface/mobile-session-terminal-retirement'
 
-export abstract class OrcaRuntimeWithCloseMobileRowInMainLayout extends OrcaRuntimeWithRefuseUnattributedMobileSessionTabClose {
+export abstract class OrcaRuntimeWithCloseMobileRowInMainLayout extends OrcaRuntimeWithMcpStaleTerminals {
+  private readonly unattributedTabClose = new UnattributedSessionTabClose({
+    homeTabListOf: (person, worktreeId) => this.homeTabListOf(person, worktreeId),
+    ownProjectedFrame: (worktreeId, clientNavigationId) =>
+      this.ownSessionTabListFrame(worktreeId, clientNavigationId, false, true),
+    emitToClient: (frame, clientNavigationId) =>
+      this.emitMobileSessionTabsSnapshotToClient(frame, clientNavigationId),
+    republish: (worktreeId) => this.republishMobileSessionTabsSnapshot(worktreeId)
+  })
+
+  refuseUnattributedMobileSessionTabClose(
+    tabId: string,
+    caller: SessionTabCloseTarget
+  ): Promise<RuntimeMobileSessionTabCloseResult> {
+    return this.unattributedTabClose.refuse(tabId, caller)
+  }
+
   protected abstract stopExplicitlyClosedTabPtys(
     ptyIds: readonly string[],
     addressedPtyId: string
