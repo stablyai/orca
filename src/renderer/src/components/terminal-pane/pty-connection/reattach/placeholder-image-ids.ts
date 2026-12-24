@@ -1,50 +1,83 @@
 const PLACEHOLDER = '\u{10EEEE}'
-const SGR_AFTER_CSI = /([\d;:]*)m/y
+const CSI = '\x1b['
+const COLON = 0x3a
+const SEMICOLON = 0x3b
+const FINAL_M = 0x6d
 
 export function hasPlaceholderCells(ansi: string): boolean {
   return ansi.includes(PLACEHOLDER)
 }
 
-/** The image id a foreground colour spells, 0 for the default colour; undefined when unchanged. */
-function foregroundAfter(params: string): number | undefined {
-  const fields = params.split(';')
-  let foreground: number | undefined
-  for (let index = 0; index < fields.length; index++) {
-    const colonForm = fields[index].includes(':')
-    const [code, ...colonArgs] = fields[index].split(':').map(Number)
-    if (code === 0 || code === 39) {
-      foreground = 0
-    } else if (code >= 30 && code <= 37) {
-      foreground = code - 30
-    } else if (code >= 90 && code <= 97) {
-      foreground = code - 82
-    } else if (code === 38 || code === 48 || code === 58) {
-      const args = colonForm
-        ? colonArgs
-        : fields.slice(index + 1, index + (fields[index + 1] === '2' ? 5 : 3)).map(Number)
-      index += colonForm ? 0 : args.length
-      if (code === 38) {
-        const channels = args[0] === 2 ? args.slice(1).slice(-3) : args.slice(1, 2)
-        foreground = channels.reduce((id, channel) => id * 256 + channel, 0)
-      }
-    }
+function basicForeground(code: number): number | undefined {
+  if (code === 0 || code === 39) {
+    return 0
   }
-  return foreground
+  if (code >= 30 && code <= 37) {
+    return code - 30
+  }
+  return code >= 90 && code <= 97 ? code - 82 : undefined
+}
+
+/**
+ * The image id left in the foreground colour by the SGR whose parameters start at `index`, 0 for the
+ * default colour; undefined when it sets none. Read in place: a replay can hold a million of them.
+ */
+function foregroundAfterSgr(ansi: string, index: number): number | undefined {
+  let foreground: number | undefined
+  let value = 0
+  let separator = SEMICOLON
+  /** The 38, 48 or 58 whose arguments are being read. */
+  let colour = 0
+  let colonForm = false
+  let argument = 0
+  let mode = 0
+  let spelled = 0
+  for (; index < ansi.length; index++) {
+    const char = ansi.charCodeAt(index)
+    if (char >= 0x30 && char <= 0x39) {
+      value = value * 10 + char - 0x30
+      continue
+    }
+    if (char !== COLON && char !== SEMICOLON && char !== FINAL_M) {
+      return undefined
+    }
+    if (colour !== 0) {
+      argument++
+      if (argument === 1) {
+        mode = value
+      } else {
+        // The mask drops the colon form's colour-space field, which precedes the channels.
+        spelled = ((spelled << 8) | value) & 0xffffff
+      }
+      if (colonForm ? char !== COLON : argument === (mode === 2 ? 4 : 2)) {
+        foreground = colour === 38 ? spelled : foreground
+        colour = 0
+      }
+    } else if (value === 38 || value === 48 || value === 58) {
+      colour = value
+      colonForm = char === COLON
+      argument = 0
+      spelled = 0
+    } else if (separator !== COLON) {
+      foreground = basicForeground(value) ?? foreground
+    }
+    if (char === FINAL_M) {
+      return foreground
+    }
+    separator = char
+    value = 0
+  }
+  return undefined
 }
 
 function lastForeground(ansi: string): number | undefined {
-  for (let end = ansi.length; end > 0;) {
-    const start = ansi.lastIndexOf('\x1b[', end - 1)
-    if (start === -1) {
-      return undefined
-    }
-    SGR_AFTER_CSI.lastIndex = start + 2
-    const params = SGR_AFTER_CSI.exec(ansi)?.[1]
-    const foreground = params === undefined ? undefined : foregroundAfter(params)
+  let start = ansi.lastIndexOf(CSI)
+  while (start !== -1) {
+    const foreground = foregroundAfterSgr(ansi, start + CSI.length)
     if (foreground !== undefined) {
       return foreground
     }
-    end = start
+    start = start === 0 ? -1 : ansi.lastIndexOf(CSI, start - 1)
   }
   return undefined
 }

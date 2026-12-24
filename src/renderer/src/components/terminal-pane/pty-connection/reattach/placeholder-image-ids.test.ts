@@ -12,7 +12,7 @@ it('reads the image id each placeholder run takes from its foreground colour', (
   expect(idsIn(`\x1b[38:2::0:255:0m${CELL}\x1b[38:5:42m${CELL}`)).toEqual([65280, 42])
   // Background, underline colour, cursor moves and other attributes leave the foreground alone.
   expect(
-    idsIn(`\x1b[38;5;7m\x1b[4:3;58:2::1:1:1m\x1b[48;5;38m\x1b[58;5;30m\x1b[31C${CELL}`)
+    idsIn(`\x1b[38;5;7m\x1b[4:3;58:2::1:1:1m\x1b[48;5;38m\x1b[58;5;30m\x1b[4:0m\x1b[31C${CELL}`)
   ).toEqual([7])
   // The default colour names no image, and colours without placeholder cells name none either.
   expect(idsIn(`\x1b[38;5;7m\x1b[m${CELL}\x1b[38;5;8m\x1b[39m${CELL}\x1b[38;5;9mtext`)).toEqual([])
