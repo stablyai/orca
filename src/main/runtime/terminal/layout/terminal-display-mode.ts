@@ -87,7 +87,7 @@ export abstract class OrcaRuntimeWithApplyMobileDisplayMode extends OrcaRuntimeW
     this.refreshRendererGeometry(ptyId, cols, rows)
   }
 
-  // Fresh pane measurements update restore baselines without resizing, bypassing cascade suppression and override-echo filtering (docs/mobile-fit-hold.md).
+  // Fresh pane measurements update restore baselines without resizing, bypassing cascade suppression and override-echo filtering.
   recordRendererGeometry(ptyId: string, cols: number, rows: number): void {
     if (cols <= 0 || rows <= 0) {
       return

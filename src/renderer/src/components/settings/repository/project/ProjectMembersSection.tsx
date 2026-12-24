@@ -254,11 +254,11 @@ export function ProjectMembersSection({
       description={sectionDescription}
       keywords={searchKeywords(
         [
-          { key: 'auto.components.settings.repository.search.6469de5368', fallback: 'project' },
-          { key: 'settings.project.search.multiRepo', fallback: 'multi-repo' },
-          { key: 'settings.project.search.members', fallback: 'members' },
-          { key: 'settings.project.search.repositories', fallback: 'repositories' },
-          { key: 'settings.project.search.folders', fallback: 'folders' }
+          ['auto.components.settings.repository.search.6469de5368', 'project'],
+          ['settings.project.search.multiRepo', 'multi-repo'],
+          ['settings.project.search.members', 'members'],
+          ['settings.project.search.repositories', 'repositories'],
+          ['settings.project.search.folders', 'folders']
         ],
         t
       )}

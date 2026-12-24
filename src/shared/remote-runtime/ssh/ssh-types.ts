@@ -390,7 +390,7 @@ export function isLiveSshPtyLease(lease: Pick<SshRemotePtyLease, 'state'>): bool
   return lease.state === 'attached' || lease.state === 'detached'
 }
 
-/** Expired means lost client route, never proven remote exit (ssh-execution-boundary.md).
+/** Expired means lost client route, never proven remote exit (docs/agents-md-refs/ssh-execution-boundary.md).
  * Superseded/recycled marks prove this route unusable; unmarked orphans may reattach to discover whether the shell survived. */
 export function sshRemotePtyLeaseAllowsReattach(
   lease: Pick<SshRemotePtyLease, 'state' | 'supersededBy' | 'relayIdRecycled'>
