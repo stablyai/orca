@@ -2138,6 +2138,7 @@
       },
       "dockUnreadBadge": {
         "label": "Dock simgesinde okunmamış sayısı",
+        "taskbarLabel": "Görev çubuğu simgesinde okunmamış sayısı",
         "description": "Okunmamış etkinliği olan çalışma alanlarını sayın. Varsayılan olarak kapalıdır.",
         "search": {
           "dock": "dock",
@@ -28843,6 +28844,13 @@
     "itemLabel": "{{number}} — {{title}}"
   },
   "projectViews": {
+    "hiddenByRepoScope": "Repo kapsamı nedeniyle gizlenen: {{count}}",
+    "empty": {
+      "unmatchedRepos_one": "Repo Orca'ya eklenmediği veya bir GitHub remote'u ile eşleştirilemediği için {{count}} öğe gizlendi.",
+      "unmatchedRepos_other": "Repolar Orca'ya eklenmediği veya bir GitHub remote'u ile eşleştirilemediği için {{count}} öğe gizlendi.",
+      "unselectedRepos_one": "Repo Orca'da seçili olmadığı için {{count}} öğe gizlendi.",
+      "unselectedRepos_other": "Repolar Orca'da seçili olmadığı için {{count}} öğe gizlendi."
+    },
     "layout": {
       "board": "Pano",
       "roadmap": "Yol haritası",

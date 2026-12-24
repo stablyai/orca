@@ -1107,6 +1107,7 @@
       },
       "dockUnreadBadge": {
         "label": "Recuento de no leídos en el icono del Dock",
+        "taskbarLabel": "Recuento de no leídos en el icono de la barra de tareas",
         "description": "Cuenta los espacios de trabajo con actividad sin leer. Desactivado de forma predeterminada.",
         "search": {
           "dock": "dock",
@@ -29484,6 +29485,15 @@
     "itemLabel": "{{number}} — {{title}}"
   },
   "projectViews": {
+    "hiddenByRepoScope": "Ocultos por el ámbito de repositorios: {{count}}",
+    "empty": {
+      "unmatchedRepos_one": "Se oculta {{count}} elemento porque su repositorio no se ha añadido a Orca o no se ha podido asociar a un remoto de GitHub.",
+      "unmatchedRepos_many": "Se ocultan {{count}} elementos porque sus repositorios no se han añadido a Orca o no se han podido asociar a un remoto de GitHub.",
+      "unmatchedRepos_other": "Se ocultan {{count}} elementos porque sus repositorios no se han añadido a Orca o no se han podido asociar a un remoto de GitHub.",
+      "unselectedRepos_one": "Se oculta {{count}} elemento porque su repositorio no está seleccionado en Orca.",
+      "unselectedRepos_many": "Se ocultan {{count}} elementos porque sus repositorios no están seleccionados en Orca.",
+      "unselectedRepos_other": "Se ocultan {{count}} elementos porque sus repositorios no están seleccionados en Orca."
+    },
     "layout": {
       "board": "Tablero",
       "roadmap": "Hoja de ruta",
