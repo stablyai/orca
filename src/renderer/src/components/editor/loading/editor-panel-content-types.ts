@@ -57,6 +57,8 @@ export type FileContent = {
 }
 
 export type DiffContent = GitDiffResult & {
+  /** Keep My Edits advances the disk text without replacing the modified model’s undo stack. */
+  keptModelContent?: string
   encodingKey?: string
   /** Set when the diff read failed; the cache must not keep it. */
   loadError?: string
