@@ -74,7 +74,7 @@ export async function recordPrivacy(state: 'node' | 'bun-jit' | 'fallback'): Pro
   const status = await session.shell('privacy', `"${probe}" > "${answer}"; echo $?`)
   check(status === '0', `the terminal's probe ran (${status})`)
   let asked = privacyLogBetween(askedAt)
-  while (asked.length === 0 && Date.now() - askedAt.getTime() < 180_000) {
+  while (asked.length === 0 && Date.now() - askedAt.getTime() < 20_000) {
     await delay(1000)
     asked = privacyLogBetween(askedAt)
   }
