@@ -1,12 +1,21 @@
 import {
   findEnvironmentEphemeralVmRuntime,
-  isEphemeralVmSuspended
+  isEphemeralVmSuspended,
+  isRecipeVmRuntimeEnvironment
 } from '../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-environment-sleep'
+import { listEphemeralVmRuntimesCachedAsync } from '../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtime-store-async'
+import { onEphemeralVmRuntimesChanged } from '../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtime-store-events'
+import type { EphemeralVmHostLifecycle } from '../../shared/execution-host/execution-host-health'
+import type { ManagedOrcadDeploymentSummary } from '../../shared/execution-host/managed-orcad-execution-host'
+import type { RuntimeEnvironmentSource } from '../../shared/remote-runtime/host-catalog/runtime-environments'
 import { listEphemeralVmRuntimes } from '../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtime-store'
 import type { EphemeralVmRuntimeRecord } from '../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtimes'
 import { isRuntimeOwnedSshTargetId } from '../../shared/execution-host/execution-host'
 import { resolveEnvironment } from '../../shared/remote-runtime/host-store/runtime-environment-store'
-import { getRecipeVmWaker } from '../runtime/workspaces/sleep/recipe-vm-waker-registry'
+import {
+  getRecipeVmWaker,
+  onRecipeVmWakeStateChanged
+} from '../runtime/workspaces/sleep/recipe-vm-waker-registry'
 import { getRuntimeOwnedSshTargetId } from '../ssh/targets/ssh-target-runtime-ownership'
 
 /**
@@ -89,4 +98,55 @@ export function isRecipeVmSshTargetAsleep(userDataPath: string, targetId: string
       entry.status !== 'cleanup_pending'
   )
   return vm?.workspaceId ? isVmAsleep({ ...vm, workspaceId: vm.workspaceId }) : false
+}
+
+export function onRecipeVmHostStateChanged(listener: () => void): () => void {
+  const stops = [onEphemeralVmRuntimesChanged(listener), onRecipeVmWakeStateChanged(listener)]
+  return () => stops.forEach((stop) => stop())
+}
+
+/** Async cached VM lifecycle states for relayable environments; skips store reads if none are recipe VMs. */
+export async function ephemeralVmHostLifecyclesFor(
+  userDataPath: string,
+  environments: readonly {
+    id: string
+    source?: RuntimeEnvironmentSource
+    orcadDeployment?: ManagedOrcadDeploymentSummary | null
+  }[]
+): Promise<EphemeralVmHostLifecycle[] | undefined> {
+  const vmIds = new Set(environments.filter(isRecipeVmRuntimeEnvironment).map((e) => e.id))
+  if (vmIds.size === 0) {
+    return undefined
+  }
+  try {
+    const waker = getRecipeVmWaker()
+    const seen = new Set<string>()
+    const lifecycles = (await listEphemeralVmRuntimesCachedAsync(userDataPath)).flatMap((r) => {
+      if (
+        !r.runtimeEnvironmentId ||
+        !vmIds.has(r.runtimeEnvironmentId) ||
+        r.status === 'cleaned' ||
+        r.status === 'cleanup_pending' ||
+        seen.has(r.runtimeEnvironmentId)
+      ) {
+        return []
+      }
+      // Records are newest-first; match findEnvironmentEphemeralVmRuntime so older uncleaned records cannot override newer ones.
+      seen.add(r.runtimeEnvironmentId)
+      const waking =
+        r.workspaceId !== undefined &&
+        waker?.state(r.workspaceId, isEphemeralVmSuspended(r)) === 'waking'
+      return [
+        {
+          runtimeEnvironmentId: r.runtimeEnvironmentId,
+          status: r.status,
+          waking,
+          updatedAt: r.updatedAt
+        }
+      ]
+    })
+    return lifecycles.length > 0 ? lifecycles : undefined
+  } catch {
+    return undefined
+  }
 }

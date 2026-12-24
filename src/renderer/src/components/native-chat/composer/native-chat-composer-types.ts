@@ -40,9 +40,14 @@ export function nativeChatMentionValue(mention: NativeChatRoomMention): string {
 }
 
 export type NativeChatComposerRoom = {
-  replies?: (draft: string) => React.ReactNode
+  replies?: {
+    label: (draft: string) => string
+    render: (label: string) => React.ReactNode
+  }
   mentions: readonly NativeChatRoomMention[]
   placeholder: string
+  /** Keeps the context ring's place while its session has nothing to report. */
+  holdsContextUsage?: true
   withFiles?: true
 }
 
@@ -100,7 +105,7 @@ export type NativeChatComposerProps = {
   structuredTransport?: NativeChatStructuredComposerTransport
   /** Compose against the source checkout until the new workspace and session exist. */
   workspacePending?: true
-  /** The first prompt in an agent's launch panel: one line that grows, Attach as its only control,
+  /** The first prompt in an agent's launch panel: two lines that grow, Attach and dictation as its only controls,
    *  no /resume, the launch workspace's skills, and a draft kept in memory until the launch. */
   launchPrompt?: { placeholder: string; onEmptySubmit: () => void }
   /** Cmd/Ctrl+Shift+Enter steers the head queued card; false when it can't. */

@@ -90,6 +90,8 @@ export type WslOrcadConnectIntent = {
   pastLiveTerminals?: WslHostPastLiveTerminals
   /** E9: only reconnect a distro confirmed running; a runtime call must never boot one. */
   noBoot?: boolean
+  /** A poll or runtime call, not the user's act: never launches past a held lasting refusal. */
+  background?: boolean
   /** #49559: the launch connect never installs a server the distro lacks. */
   requireInstalled?: boolean
   /** How a no-boot connect confirms the distro runs (set by the connector). */
@@ -106,7 +108,7 @@ export type WslOrcadConnectIntent = {
 export function wslConnectFailedStatus(
   reason: string,
   deferral: WslHostDeferredUpdate | null
-): WslOrcadConnectionStatus {
+): Extract<WslOrcadConnectionStatus, { state: 'failed' }> {
   if (!deferral) {
     return { state: 'failed', reason, terminals: 'unverifiable' }
   }
@@ -118,6 +120,9 @@ export function wslConnectFailedStatus(
     code,
     reason: why,
     forceable,
+    ...(deferral.firstBlockingChatTitle
+      ? { firstBlockingChatTitle: deferral.firstBlockingChatTitle }
+      : {}),
     ...(incumbentVersion !== undefined ? { incumbentVersion } : {}),
     ...(countedNoChats ? { countedNoChats } : {}),
     ...(incumbentStopped ? { incumbentStopped } : {})

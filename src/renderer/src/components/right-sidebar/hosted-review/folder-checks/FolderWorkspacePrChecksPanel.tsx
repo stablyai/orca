@@ -1,8 +1,10 @@
 import { selectWorkspaceLastActivityAt } from '@/store/slices/worktrees/session/workspace-activity-stamps'
+import type { CheckDetailsReadOptions } from '../../checks-panel/refresh/use-checks-list-state'
 import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { RefreshCw } from 'lucide-react'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/class-names'
@@ -33,14 +35,14 @@ export default function FolderWorkspacePrChecksPanel({
   isVisible = true
 }: FolderWorkspacePrChecksPanelProps): React.JSX.Element {
   const t = useTranslate()
-  const activeWorktreeId = useAppStore((s) => s.activeWorktreeId)
-  const activeWorkspaceKey = useAppStore((s) => s.activeWorkspaceKey)
+  const activeWorktreeId = useAppStoreKey('activeWorktreeId')
+  const activeWorkspaceKey = useAppStoreKey('activeWorkspaceKey')
   const folderWorkspaces = useAppStore((s) => selectFolderWorkspaces(s))
   const childrenByParentIdentity = useAppStoreWithHostStatuses(
     selectSidebarChildrenByParentIdentity
   )
-  const repos = useAppStore((s) => s.repos)
-  const settings = useAppStore((s) => s.settings)
+  const repos = useAppStoreKey('repos')
+  const settings = useAppStoreKey('settings')
   const fetchHostedReviewForBranch = appStoreActions.fetchHostedReviewForBranch
   const fetchPRChecks = appStoreActions.fetchPRChecks
   const fetchPRCheckDetails = appStoreActions.fetchPRCheckDetails
@@ -181,7 +183,11 @@ export default function FolderWorkspacePrChecksPanel({
   }, [])
 
   const loadCheckDetails = useCallback(
-    (row: ParentPrChecksRow, check: PRCheckDetail): Promise<PRCheckRunDetails | null> => {
+    (
+      row: ParentPrChecksRow,
+      check: PRCheckDetail,
+      options?: CheckDetailsReadOptions
+    ): Promise<PRCheckRunDetails | null> => {
       if (!row.repo) {
         return Promise.resolve(null)
       }
@@ -194,7 +200,7 @@ export default function FolderWorkspacePrChecksPanel({
           url: check.url,
           prRepo: row.githubRepository ?? null
         },
-        { repoId: row.repo.id }
+        { repoId: row.repo.id, ...(options?.wakeWslDistro ? { wakeWslDistro: true } : {}) }
       )
     },
     [fetchPRCheckDetails]
@@ -273,7 +279,7 @@ export default function FolderWorkspacePrChecksPanel({
                 row={row}
                 expanded={expandedRowIds.has(row.id)}
                 onToggle={() => toggleRowExpanded(row.id)}
-                onLoadCheckDetails={(check) => loadCheckDetails(row, check)}
+                onLoadCheckDetails={(check, options) => loadCheckDetails(row, check, options)}
               />
             ))}
           </div>

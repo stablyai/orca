@@ -39,7 +39,7 @@ export function collectRuleTargets(rawTarget: unknown, mode: PackageSubpathMode)
   return targets
 }
 
-/** Collects `./` targets in Node condition order; stops array fallbacks on `null` and ignores keys after `default`. */
+/** Collects `./` targets in Node condition order; array entries skip `null` fallbacks and keys after `default` are ignored. */
 function collectLocalTargets(
   value: unknown,
   out: string[],
@@ -61,15 +61,16 @@ function collectLocalTargets(
   }
   if (Array.isArray(value)) {
     const startLen = out.length
+    let excluded = value.length === 0
     for (const item of value) {
       if (out.length >= MAX_TARGETS_PER_RULE) {
         break
       }
       if (collectLocalTargets(item, out, moduleConditions, depth + 1)) {
-        return out.length === startLen
+        excluded = true
       }
     }
-    return value.length === 0
+    return excluded && out.length === startLen
   }
   if (isPlainRecord(value)) {
     const startLen = out.length

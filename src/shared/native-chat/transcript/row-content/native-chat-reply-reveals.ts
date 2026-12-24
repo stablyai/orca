@@ -55,18 +55,26 @@ export function nativeChatReplyRevealTrackerFor(
 export function trackNativeChatReplyRows(
   state: NativeChatReplyRevealTracker,
   rowKeys: readonly string[],
-  loadedMessageIds: ReadonlySet<string>,
+  // Null means the loaded IDs match the row keys exactly.
+  loadedMessageIds: ReadonlySet<string> | null,
   heldDrawnCount = 0
 ): NativeChatReplyReveals {
   const caughtUp = state.heldDrawnCount !== undefined && state.heldDrawnCount !== heldDrawnCount
   if (state.rowKeys !== rowKeys || state.loadedMessageIds !== loadedMessageIds || caughtUp) {
-    const present = new Set(rowKeys)
     const lastKey = rowKeys.at(-1)
     const { begun, drawn } = state.reveals
+    const loaded = loadedMessageIds ?? new Set(rowKeys)
     // Progress belongs to the row that made it: a later row carrying the key starts its own.
-    for (const key of [...begun, ...drawn.keys()]) {
-      if (!present.has(key)) {
+    // A reply can be both begun and drawn. Build an index only for more than two lookups.
+    const present =
+      loadedMessageIds === null ? loaded : begun.size + drawn.size > 2 ? new Set(rowKeys) : null
+    for (const key of begun) {
+      if (present ? !present.has(key) : !rowKeys.includes(key)) {
         begun.delete(key)
+      }
+    }
+    for (const key of drawn.keys()) {
+      if (present ? !present.has(key) : !rowKeys.includes(key)) {
         drawn.delete(key)
       }
     }
@@ -77,7 +85,7 @@ export function trackNativeChatReplyRows(
     }
     // Only message rows reveal, and only loaded ones can return, so nothing else is kept.
     for (const key of state.known) {
-      if (!loadedMessageIds.has(key)) {
+      if (!loaded.has(key)) {
         state.known.delete(key)
       }
     }

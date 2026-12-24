@@ -54,7 +54,7 @@ function NativeChatDockBox({
         scrolls ? t('components.native-chat.dock.label', 'Message box and prompts') : undefined
       }
       // Once the transcript gives up its floor, the dock reaches the pane top: clear the pane's title actions.
-      className="scrollbar-sleek pointer-events-none relative z-20 flex min-h-0 shrink flex-col focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring [[data-native-chat-dock-fit~=transcript]_&]:pt-[var(--orca-pane-title-height,calc(var(--spacing)*6))] [[data-native-chat-dock-fit~=dock]_&]:pointer-events-auto [[data-native-chat-dock-fit~=dock]_&]:mx-[var(--native-chat-scrollbar-track-reserve,0px)] [[data-native-chat-dock-fit~=dock]_&]:overflow-y-auto [&[data-native-chat-dock-scrolls]>*]:shrink-0!"
+      className="scrollbar-sleek flex min-h-0 shrink flex-col focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring [[data-native-chat-dock-fit~=transcript]_&]:pt-[var(--orca-pane-title-height,calc(var(--spacing)*6))] [[data-native-chat-dock-fit~=dock]_&]:overflow-y-auto [&[data-native-chat-dock-scrolls]>*]:shrink-0!"
     >
       {children}
     </div>
@@ -62,7 +62,8 @@ function NativeChatDockBox({
 }
 
 /** The transcript above a fitted dock: keeps a readable share of the pane visible above tall
- *  prompt cards until the last-resort transcript fallback gives it up (preserving any worker chip). */
+ *  prompt cards, less when the card would hide its choices, until the last-resort transcript
+ *  fallback gives it up (preserving any worker chip). */
 export function NativeChatDockTranscript({
   children
 }: {
@@ -70,8 +71,8 @@ export function NativeChatDockTranscript({
 }): React.JSX.Element {
   return (
     <div
-      data-native-chat-dock-transcript=""
-      className="relative flex min-h-[clamp(calc(var(--spacing)*20),40%,calc(var(--spacing)*65))] flex-1 flex-col [[data-native-chat-dock-fit~=transcript]_&]:min-h-[var(--native-chat-worker-chip-floor,0px)]"
+      data-native-chat-dock-transcript
+      className="relative flex min-h-[clamp(calc(var(--spacing)*20),40%,calc(var(--spacing)*65))] flex-1 flex-col [[data-native-chat-dock-fit$=history]_&]:min-h-[calc(var(--spacing)*20)] [[data-native-chat-dock-fit~=transcript]_&]:min-h-[var(--native-chat-worker-chip-floor,0px)]"
     >
       {children}
     </div>

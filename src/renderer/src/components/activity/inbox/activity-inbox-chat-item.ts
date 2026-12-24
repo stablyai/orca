@@ -10,7 +10,7 @@ import {
 import type { AgentPaneThread } from '../threads/activity-thread-types'
 
 /** The chat session a tab shows: a local chat tab's id, or a paired server's (`agent-session:<id>`). */
-function chatSessionIdOfTab(tabId: string): string | null {
+export function chatSessionIdOfTab(tabId: string): string | null {
   const local = structuredAgentSessionIdOfTab(tabId)
   if (local) {
     return local

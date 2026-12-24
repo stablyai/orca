@@ -7,7 +7,7 @@ import {
   ANNOUNCEMENT_DISMISS_KEY,
   MAX_ANNOUNCEMENT_DISMISS_ATTEMPTS
 } from './antigravity-announcement-dismiss'
-import type { AntigravityMailAdmissionDeps } from './antigravity-mail-readiness'
+import type { StatuslessMailAdmissionDeps } from './statusless-agent-mail-readiness'
 import { hasAntigravityAnnouncementBanner } from './antigravity-readiness-screen'
 import type { LaunchedAgentForeground } from './launched-agent-foreground'
 import type { PtyDeliveryHold } from './terminal-delivery-hold'
@@ -81,7 +81,7 @@ export class AntigravityMailAnnouncementDismissals {
 }
 
 export type AntigravityMailAnnouncementDismissDeps = Pick<
-  AntigravityMailAdmissionDeps,
+  StatuslessMailAdmissionDeps,
   'getPty' | 'getPaneTerminalAgent' | 'hasDeliverableMail' | 'readCaughtUpRuledScreen'
 > & {
   getController: () => RuntimePtyController | null | undefined
