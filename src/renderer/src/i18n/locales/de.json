@@ -19084,6 +19084,7 @@
           "description": "Es wird von Orca abgemeldet und kann deine Computer nicht mehr öffnen.",
           "remove": "Entfernen",
           "removedHere": "Von diesem Computer entfernt",
+          "signOutUnsaved": "Orca konnte das Smartphone noch nicht abmelden, daher kann es deine anderen Computer weiterhin öffnen. Orca versucht es weiter, aber nur, bis du Orca beendest.",
           "stillSignedIn": "Orca konnte das Smartphone noch nicht abmelden, daher kann es deine anderen Computer weiterhin öffnen. Orca versucht es weiter.",
           "pairedDescription": "Es kann sich erst wieder verbinden, wenn du es erneut koppelst.",
           "removed": "Smartphone entfernt",

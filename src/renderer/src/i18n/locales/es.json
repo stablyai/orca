@@ -18270,6 +18270,7 @@
           "description": "Se cerrará su sesión de Orca y ya no podrá abrir tus equipos.",
           "remove": "Quitar",
           "removedHere": "Quitado de este equipo",
+          "signOutUnsaved": "Orca aún no pudo cerrar la sesión del teléfono, así que todavía puede abrir tus otros equipos. Orca lo seguirá intentando, pero solo hasta que cierres Orca.",
           "stillSignedIn": "Orca aún no pudo cerrar la sesión del teléfono, así que todavía puede abrir tus otros equipos. Orca lo seguirá intentando.",
           "pairedDescription": "No podrá conectarse hasta que lo emparejes de nuevo.",
           "removed": "Teléfono quitado",
