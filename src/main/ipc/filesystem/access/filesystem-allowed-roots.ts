@@ -28,6 +28,10 @@ import type { ProjectGroup } from '../../../../shared/project/groups/project-gro
 import type { Repo } from '../../../../shared/repository/repo-types'
 import { hasRemoteFilesystemOwner } from './remote-filesystem-owner'
 import { getLocalTaskFolderRoots } from './local-task-folder-roots'
+import { isDeviceNamespacePath, isNetworkSharePath } from './automatic-load-path-text'
+import { isWindowsReservedDeviceName } from '../../../filesystem/windows-entry-name'
+import { extractUncShareHost } from '../../../../shared/file-access/unc-host'
+import { getUncHostApprovalRevision, isApprovedUncHost } from './unc-host-approval'
 
 function filterLocalRepos(repos: readonly Repo[]): Repo[] {
   return repos.filter((repo) => !hasRemoteFilesystemOwner(repo))
@@ -123,6 +127,38 @@ export function resolveUnanchoredWorkspaceRoot(
 // A broken distro must not hold every file check; the probe keeps running past this and caches.
 const ALLOWED_ROOT_WSL_HOME_DEADLINE_MS = 5_000
 
+function getLocalBotManagedFolderRoots(store: RuntimeStore): string[] {
+  const roots: string[] = []
+  const allowedUncHosts = store.getSettings().allowedUncHosts
+  for (const bot of store.getBots?.() ?? []) {
+    if (bot.hostId !== LOCAL_EXECUTION_HOST_ID || !bot.managedFolders?.length) {
+      continue
+    }
+    for (const folderPath of bot.managedFolders) {
+      if (
+        !folderPath ||
+        !isAbsolute(folderPath) ||
+        isDeviceNamespacePath(folderPath) ||
+        isWindowsReservedDeviceName(folderPath)
+      ) {
+        continue
+      }
+      const resolved = resolve(folderPath)
+      if (isDeviceNamespacePath(resolved) || isWindowsReservedDeviceName(resolved)) {
+        continue
+      }
+      if (isNetworkSharePath(resolved)) {
+        const host = extractUncShareHost(resolved)
+        if (!host || !isApprovedUncHost(host, allowedUncHosts)) {
+          continue
+        }
+      }
+      roots.push(resolved)
+    }
+  }
+  return roots
+}
+
 /** Async because a root mirrored into WSL needs the distro's home, and a synchronous probe blocks main. */
 export async function getAllowedRoots(store: RuntimeStore): Promise<readonly string[]> {
   const cache = getStoreAllowedRootsCache(store)
@@ -130,7 +166,15 @@ export async function getAllowedRoots(store: RuntimeStore): Promise<readonly str
   const platform = process.platform
   const cwd = process.cwd()
   const wslRevision = getWslDiscoveryRevision()
-  const cachedRoots = readValidCachedAllowedRoots(cache, settings, platform, cwd, wslRevision)
+  const uncApprovalRevision = getUncHostApprovalRevision()
+  const cachedRoots = readValidCachedAllowedRoots(
+    cache,
+    settings,
+    platform,
+    cwd,
+    wslRevision,
+    uncApprovalRevision
+  )
   if (cachedRoots) {
     return cachedRoots
   }
@@ -160,7 +204,8 @@ export async function getAllowedRoots(store: RuntimeStore): Promise<readonly str
     ...localRepos.map((repo) => resolve(repo.path)),
     ...getLocalFolderScopeRoots(store, repos),
     ...localProjectMemberRoots,
-    ...getLocalTaskFolderRoots(store)
+    ...getLocalTaskFolderRoots(store),
+    ...getLocalBotManagedFolderRoots(store)
   ]
   let uncachedWslMirror = false
   let usedDeadlineFallback = false
@@ -222,6 +267,7 @@ export async function getAllowedRoots(store: RuntimeStore): Promise<readonly str
       platform,
       cwd,
       wslRevision,
+      uncApprovalRevision,
       wslHomes: mirroredWslHomes,
       roots: frozenRoots
     })

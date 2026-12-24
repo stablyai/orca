@@ -44,6 +44,7 @@ const BOT_FIELD_WAKE_CLASSIFICATION: Record<keyof Bot, 'wake' | 'other'> = {
   googleAccounts: 'other',
   hostMcpServers: 'other',
   skillProjects: 'other',
+  managedFolders: 'other',
   projectId: 'other',
   projectSecretGrants: 'other',
   sidebarOrder: 'other',

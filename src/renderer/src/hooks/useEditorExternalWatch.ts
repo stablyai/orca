@@ -158,20 +158,21 @@ export function useEditorExternalWatch(): void {
             return
           }
           const targets = findTargets(worktreePath, null, undefined)
-          if (targets.length === 0) {
-            return
-          }
           const payload = markWorktreeCatchUpPayload({
             worktreePath,
             events: [{ kind: 'overflow', absolutePath: worktreePath }],
             resync: true
           })
+          // Publish root-scoped catch-up even when only auxiliary UI (e.g. Bot Files) holds this root.
           if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
             window.dispatchEvent(
               new CustomEvent<WorktreeFileChangeEventDetail>(ORCA_WORKTREE_FILE_CHANGE_EVENT, {
-                detail: { payload, runtimeEnvironmentId: targets[0].runtimeEnvironmentId }
+                detail: { payload, runtimeEnvironmentId: targets[0]?.runtimeEnvironmentId ?? null }
               })
             )
+          }
+          if (targets.length === 0) {
+            return
           }
           symlinkedFiles.withLinkEvents(payload, null)
           for (const target of targets) {
