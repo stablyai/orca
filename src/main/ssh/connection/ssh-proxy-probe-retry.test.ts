@@ -1,5 +1,9 @@
 import { EventEmitter } from 'node:events'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import type { SshTarget } from '../../../shared/remote-runtime/ssh/ssh-types'
 import { SshConnection } from './ssh-connection'
 
 const { spawnProbe } = vi.hoisted(() => ({ spawnProbe: vi.fn() }))
@@ -7,16 +11,19 @@ vi.mock('./channels/ssh-connection-session-channels', () => ({
   spawnTrackedSystemSshChannel: spawnProbe
 }))
 vi.mock('../config/ssh-g-config-resolution', () => ({ resolveWithSshG: async () => null }))
-const askpass = vi.hoisted((): { prompt?: () => void } => ({}))
+const askpass = vi.hoisted((): { prompt?: () => void; unsupported?: boolean } => ({}))
 vi.mock('../system-transport/system-ssh-askpass', () => ({
-  createSystemSshAskpassBridge: async () => ({
-    beginProbe: (hooks?: { onInteractionStart?: () => void }) => {
-      askpass.prompt = hooks?.onInteractionStart
-    },
-    markConnected: () => undefined,
-    wasCancelled: () => false,
-    dispose: async () => undefined
-  })
+  createSystemSshAskpassBridge: async () =>
+    askpass.unsupported
+      ? null
+      : {
+          beginProbe: (hooks?: { onInteractionStart?: () => void }) => {
+            askpass.prompt = hooks?.onInteractionStart
+          },
+          markConnected: () => undefined,
+          wasCancelled: () => false,
+          dispose: async () => undefined
+        }
 }))
 
 const proxyClosed = 'Connection closed by UNKNOWN port 65535'
@@ -27,7 +34,11 @@ const closedAfterPrompt = 'closed after prompt'
 const forwardingDenied = `${channelDenied}\n${proxyClosed}`
 const deniedDuringHandshake = `${channelDenied}\nkex_exchange_identification: Connection closed by remote host\n${proxyClosed}`
 
-function connectionWithProbes(outcomes: string[], reuseConnections = false): SshConnection {
+function connectionWithProbes(
+  outcomes: string[],
+  reuseConnections = false,
+  identity: Pick<SshTarget, 'identityFile' | 'identityFileNone'> = { identityFileNone: true }
+): SshConnection {
   spawnProbe.mockClear()
   spawnProbe.mockImplementation(() => {
     const channel = Object.assign(new EventEmitter(), { stderr: new EventEmitter() })
@@ -59,7 +70,7 @@ function connectionWithProbes(outcomes: string[], reuseConnections = false): Ssh
       proxyCommand: 'test-proxy',
       systemSshConnectionReuse: reuseConnections,
       // Skip host ~/.ssh default scans during fake-timer probes when ssh -G returns null.
-      identityFileNone: true
+      ...identity
     },
     { onStateChange: () => undefined, onCredentialRequest: async () => null }
   )
@@ -123,3 +134,27 @@ it('does not ask again when a reconnect closes after a prompt', async () => {
   expect(connection.getState().status).toBe('error')
   expect(spawnProbe).toHaveBeenCalledTimes(2)
 })
+
+it.each([proxyClosed, proxyClosedBefore95])(
+  'does not repeat a security key touch that Windows cannot report after %j',
+  async (closed) => {
+    const dir = mkdtempSync(join(tmpdir(), 'orca-ssh-security-key-'))
+    const identityFile = join(dir, 'id_ed25519_sk')
+    writeFileSync(
+      identityFile,
+      'sk-ssh-ed25519@openssh.com AAAAGnNrLXNzaC1lZDI1NTE5QG9wZW5zc2guY29tAAAAIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABHNzaDo='
+    )
+    vi.stubEnv('ORCA_SYSTEM_SSH_PATH', process.execPath)
+    vi.useRealTimers()
+    askpass.unsupported = true
+    try {
+      const connection = connectionWithProbes([closed], true, { identityFile })
+      await expect(connection.connect()).rejects.toThrow('Connection closed by UNKNOWN port 65535')
+      expect(spawnProbe).toHaveBeenCalledTimes(1)
+    } finally {
+      askpass.unsupported = false
+      vi.unstubAllEnvs()
+      rmSync(dir, { recursive: true, force: true })
+    }
+  }
+)
