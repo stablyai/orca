@@ -114,7 +114,7 @@ export async function writeContinuationContext({
     projectSavedChatContextItems
   )
   const continued = context.continued.length > 0
-  const formatted = messages.map(formatWorkerTranscriptMessage)
+  const formatted = messages.flatMap((message) => formatWorkerTranscriptMessage(message) ?? [])
   const text = continued ? '' : formatted.join('\n\n')
   if (!continued && !text.trim()) {
     return { status: 'current', capturedText: '' }

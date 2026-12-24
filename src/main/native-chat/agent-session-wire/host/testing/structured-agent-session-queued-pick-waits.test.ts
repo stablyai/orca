@@ -40,8 +40,8 @@ it('leaves a pick unclaimed while its chat owes work, then switches once the wor
   expect(picked).toMatchObject({ ok: true, value: { queued: {} } })
   // ast-grep-ignore: test-no-real-time-wait -- proving no claim happens needs a window for one to.
   await new Promise((resolve) => setTimeout(resolve, 300))
-  // No switch staged that the open work would have to wait behind.
-  expect(current.store.getRecord(SESSION)?.pendingProviderSwitch).toBeUndefined()
+  // No switch happens while open work is still owed.
+  expect(current.store.getRecord(SESSION)?.provider).toBe('claude')
   expect(current.dispatch.mock.calls).toHaveLength(before)
 
   dispatchOpen = false

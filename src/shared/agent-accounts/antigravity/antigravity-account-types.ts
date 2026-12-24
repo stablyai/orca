@@ -91,6 +91,12 @@ export type AntigravityChatSignInState = {
   /** agy launched the browser on this host; only a local desktop client skips opening `url`. */
   hostOpenedBrowser?: true
   error?: string
+  /** Set when `error` is Orca's own HOST_COPY text; absent from older hosts. */
+  errorCode?: string
+  /** Google requires account verification before this account can sign in. */
+  verificationRequired?: true
+  /** Short-lived Google verification challenge URL; only sent to the client that started the flow. */
+  verificationUrl?: string
 }
 
 /** The server's latest answer on this host: a chat session started, or it asked to sign in.
@@ -103,6 +109,9 @@ export type AntigravityChatSignInStatus = {
   auth: AntigravityChatAuth
   /** The latest flow; an ended one stays readable until the next starts. */
   flow: AntigravityChatSignInState | null
+  /** Monotonic count of credential removals (e.g. API-key clear, external logout) that refresh
+   *  detection and catalogs without counting as a sign-in. Absent on older hosts. */
+  invalidation?: number
 }
 
 /** A live agy in one of the host's own terminals, on a saved account other than the selected one. */

@@ -35,7 +35,7 @@ export function readCursorProfile(dbPath: string): CursorDesktopProfileReadResul
   let db: SyncDatabase | null = null
   try {
     db = new SyncDatabase(dbPath, {
-      readonly: true,
+      foreignReadOnly: true,
       fileMustExist: true,
       timeout: OPEN_TIMEOUT_MS
     })

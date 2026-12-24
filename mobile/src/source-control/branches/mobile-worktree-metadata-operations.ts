@@ -7,6 +7,7 @@ import { worktreeSummaryReplySchema } from './worktree-metadata-reply-schema'
 export type MobileWorktreeSummary = {
   readonly baseRef: string | null
   readonly linkedPR: number | null
+  readonly linkedGitLabMR: number | null
   readonly suppressedGitHubPR: number | null
   readonly pushTarget: GitPushTarget | null
   // Guard a stale-link clear against a worktree that moved since the lookup.
@@ -24,6 +25,7 @@ const worktreeSummarySchema: z.ZodType<MobileWorktreeSummary | null, unknown> =
         ? {
             baseRef: value.worktree.baseRef ?? null,
             linkedPR: value.worktree.linkedPR ?? null,
+            linkedGitLabMR: value.worktree.linkedGitLabMR ?? null,
             suppressedGitHubPR: value.worktree.suppressedGitHubPR ?? null,
             pushTarget: value.worktree.pushTarget ?? null,
             branch: value.worktree.branch ?? '',

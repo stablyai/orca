@@ -164,7 +164,7 @@ describe('RelayedBinaryLanes', () => {
     })
     expect(frame0).toBeNull()
     expect(sent).toEqual([])
-    expect(opening.link.replies.takeOpenRequestIds()).toEqual([])
+    expect(opening.link.replies.takeOpenRequests()).toEqual([])
   })
 
   it('drops a closed channel’s late frames rather than handing them to this desktop', () => {

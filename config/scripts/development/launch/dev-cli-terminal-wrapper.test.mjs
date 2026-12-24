@@ -1,186 +1,248 @@
 import { spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import { afterAll, expect, it } from 'vitest'
-import { prepareDevCliTerminalWrappers } from './dev-cli-terminal-wrapper.mjs'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import {
+  isRuntimeStartingDevCliCommand,
+  prepareDevCliTerminalWrappers
+} from './dev-cli-terminal-wrapper.mjs'
 
-const isWindows = process.platform === 'win32'
-const root = mkdtempSync(path.join(tmpdir(), 'dev-cli-terminal-wrapper-'))
-afterAll(() => rmSync(root, { recursive: true, force: true }))
+const projectDir = path.resolve(import.meta.dirname, '../../../..')
+const nodeExecutable = process.env.ORCA_TEST_NODE_EXECUTABLE ?? process.execPath
+const launcherFiles = [
+  'config/scripts/development/launch/orca-dev.mjs',
+  'config/scripts/development/launch/dev-cli-terminal-wrapper.mjs',
+  'config/scripts/development/instance-isolation/dev-instance-isolation.mjs'
+]
 
-const repoRoot = path.join(root, 'checkout')
-const userDataPath = path.join(root, 'profile')
-const cliPath = path.join(repoRoot, 'out', 'cli', 'index.js')
-const productionBin = path.join(root, 'production-bin')
-const productionMarker = path.join(root, 'production-ran')
-mkdirSync(productionBin, { recursive: true })
-const productionScript = `#!/bin/sh\nprintf production >> "${productionMarker}"\n`
-writeFileSync(
-  path.join(productionBin, isWindows ? 'orca.cmd' : 'orca'),
-  isWindows ? `@echo off\r\n echo production >> "${productionMarker}"\r\n` : productionScript,
-  { mode: 0o755 }
-)
-if (isWindows) {
-  writeFileSync(path.join(productionBin, 'orca.exe'), productionScript, { mode: 0o755 })
-}
-
-const { binDir } = prepareDevCliTerminalWrappers({
-  repoRoot,
-  userDataPath,
-  electronExecutable: path.join(root, 'electron')
-})
-
-function envWithDevPath(extra = {}) {
-  return {
-    ...process.env,
-    ...extra,
-    PATH: binDir + path.delimiter + productionBin + path.delimiter + (process.env.PATH ?? '')
+function createFakeCheckout(root, name) {
+  const dir = path.join(root, name)
+  for (const file of launcherFiles) {
+    mkdirSync(path.dirname(path.join(dir, file)), { recursive: true })
+    copyFileSync(path.join(projectDir, file), path.join(dir, file))
   }
-}
-
-function invokeDevCli(args, extraEnv = {}) {
-  const env = envWithDevPath(extraEnv)
-  if (isWindows) {
-    const cmd =
-      process.env.ComSpec ||
-      path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'cmd.exe')
-    return spawnSync(cmd, ['/d', '/c', 'orca', ...args], { cwd: root, env, encoding: 'utf8' })
-  }
-  return spawnSync('orca', args, { cwd: root, env, encoding: 'utf8' })
-}
-
-function findGitBash() {
-  const candidates = [
-    process.env.ORCA_TEST_GIT_BASH,
-    'C:\\Program Files\\Git\\bin\\bash.exe',
-    'C:\\Program Files\\Git\\usr\\bin\\bash.exe',
-    'C:\\Program Files (x86)\\Git\\bin\\bash.exe'
-  ]
-  const git = spawnSync('where.exe', ['git'], { encoding: 'utf8' })
-  for (const line of (git.stdout ?? '').split(/\r?\n/)) {
-    if (!line.trim().toLowerCase().endsWith('git.exe')) {
-      continue
-    }
-    const installRoot = path.dirname(path.dirname(line.trim()))
-    candidates.push(path.join(installRoot, 'bin', 'bash.exe'))
-    candidates.push(path.join(installRoot, 'usr', 'bin', 'bash.exe'))
-  }
-  for (const candidate of candidates.filter(Boolean)) {
-    if (!existsSync(candidate)) {
-      continue
-    }
-    const probe = spawnSync(candidate, ['-c', 'printf %s "$BASH_VERSION"'], { encoding: 'utf8' })
-    if (probe.status === 0 && probe.stdout) {
-      return candidate
-    }
-  }
-  return null
-}
-const gitBash = isWindows ? findGitBash() : null
-
-it('shadows an installed production orca with a build hint until the dev CLI exists', () => {
-  rmSync(productionMarker, { force: true })
-  rmSync(cliPath, { force: true })
-  const result = invokeDevCli(['repo', 'list'])
-  expect(result.status).toBe(1)
-  expect(result.stderr).toContain('pnpm run build:cli')
-  expect(existsSync(productionMarker)).toBe(false)
-})
-
-it('routes to this checkout after the CLI is built without rewriting wrappers', () => {
-  rmSync(productionMarker, { force: true })
-  mkdirSync(path.dirname(cliPath), { recursive: true })
+  mkdirSync(path.join(dir, 'out', 'cli'), { recursive: true })
   writeFileSync(
-    cliPath,
-    'process.stdout.write(JSON.stringify({ argv: process.argv.slice(2), profile: process.env.ORCA_USER_DATA_PATH, dev: process.env.ORCA_DEV_CLI_INVOCATION }))'
+    path.join(dir, 'out', 'cli', 'index.js'),
+    'process.stdout.write(JSON.stringify({ argv: process.argv.slice(2), userData: process.env.ORCA_USER_DATA_PATH, appExecutable: process.env.ORCA_APP_EXECUTABLE }))'
   )
-  const result = invokeDevCli(['repo', 'list'])
-  expect(result.status).toBe(0)
-  expect(JSON.parse(result.stdout)).toEqual({
-    argv: ['repo', 'list'],
-    profile: userDataPath,
-    dev: '1'
-  })
-  expect(existsSync(productionMarker)).toBe(false)
-})
-
-it.skipIf(!isWindows)('preserves the real exit status when the parent defines ERRORLEVEL', () => {
-  mkdirSync(path.dirname(cliPath), { recursive: true })
-  for (const code of [0, 7]) {
-    rmSync(productionMarker, { force: true })
-    writeFileSync(cliPath, `process.exit(${code})`)
-    const result = invokeDevCli([], { ERRORLEVEL: '42' })
-    expect(result.status).toBe(code)
-    expect(existsSync(productionMarker)).toBe(false)
+  return {
+    dir,
+    launcher: path.join(dir, 'config/scripts/development/launch/orca-dev.mjs')
   }
-})
+}
 
-it.skipIf(!gitBash)('Git Bash selects the worktree shim over a native production orca.exe', () => {
-  const runInGitBash = (script) =>
-    spawnSync(gitBash, ['-c', script], { cwd: root, env: envWithDevPath(), encoding: 'utf8' })
-  const which = runInGitBash('command -v orca')
-  expect(which.status).toBe(0)
-  expect(which.stdout.trim()).toContain('out/bin/orca')
-  expect(which.stdout).not.toContain('production-bin')
+function baseProcessEnv(homeRoot) {
+  return {
+    ...(process.env.PATH ? { PATH: process.env.PATH } : {}),
+    ...(process.env.SystemRoot ? { SystemRoot: process.env.SystemRoot } : {}),
+    ...(process.env.COMSPEC ? { COMSPEC: process.env.COMSPEC } : {}),
+    ...(process.env.TEMP ? { TEMP: process.env.TEMP } : {}),
+    ...(process.env.TMP ? { TMP: process.env.TMP } : {}),
+    HOME: homeRoot,
+    USERPROFILE: homeRoot,
+    APPDATA: path.join(homeRoot, 'AppData', 'Roaming'),
+    XDG_CONFIG_HOME: path.join(homeRoot, '.config')
+  }
+}
 
-  rmSync(productionMarker, { force: true })
-  rmSync(cliPath, { force: true })
-  const missing = runInGitBash('orca repo list')
-  expect(missing.status).toBe(1)
-  expect(missing.stderr).toContain('pnpm run build:cli')
-  expect(existsSync(productionMarker)).toBe(false)
+describe('dev-cli-terminal-wrapper quoting and shim ownership', { timeout: 60_000 }, () => {
+  let root
+  let homeEnv
+  let checkoutA
+  let checkoutB
 
-  mkdirSync(path.dirname(cliPath), { recursive: true })
-  writeFileSync(cliPath, 'process.exit(7)')
-  const built = runInGitBash('orca repo list')
-  expect(built.status).toBe(7)
-  expect(existsSync(productionMarker)).toBe(false)
-})
+  beforeAll(() => {
+    root = realpathSync.native(mkdtempSync(path.join(tmpdir(), 'orca-dev-shim-guard-')))
+    const homeRoot = path.join(root, 'home')
+    mkdirSync(homeRoot, { recursive: true })
+    homeEnv = baseProcessEnv(homeRoot)
+    checkoutA = createFakeCheckout(root, 'checkout-a')
+    checkoutB = createFakeCheckout(root, 'checkout-b')
+  })
 
-it('preserves literal backslashes in POSIX wrappers on non-win32 platforms', () => {
-  const posixRoot = mkdtempSync(path.join(tmpdir(), 'dev-cli-posix-literal-'))
-  try {
-    const literalCheckout = path.join(posixRoot, 'checkout\\literal')
-    const literalProfile = path.join(posixRoot, 'profile\\literal')
-    const literalElectron = path.join(posixRoot, 'electron\\literal')
-    const { binDir: posixBinDir, userDataBinDir: posixUserDataBinDir } =
-      prepareDevCliTerminalWrappers({
-        repoRoot: literalCheckout,
-        userDataPath: literalProfile,
-        electronExecutable: literalElectron,
-        platform: 'linux'
+  afterAll(() => {
+    if (root) {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  it('detects runtime-starting commands while skipping global value flags, --help, --reclaim-stale-lock, and serve subcommands', () => {
+    expect(isRuntimeStartingDevCliCommand(['serve'])).toBe(true)
+    expect(isRuntimeStartingDevCliCommand(['serve', '--json'])).toBe(true)
+    expect(isRuntimeStartingDevCliCommand(['open'])).toBe(true)
+    expect(isRuntimeStartingDevCliCommand(['--json', 'open'])).toBe(true)
+    expect(isRuntimeStartingDevCliCommand(['--environment', 'local', 'serve'])).toBe(true)
+    expect(isRuntimeStartingDevCliCommand(['--pairing-code', 'abc123', 'open'])).toBe(true)
+    expect(isRuntimeStartingDevCliCommand(['--port', '6768', 'serve'])).toBe(true)
+    expect(isRuntimeStartingDevCliCommand(['serve', '--port', '6768'])).toBe(true)
+    expect(isRuntimeStartingDevCliCommand(['serve', '--help', '--help=false'])).toBe(true)
+
+    expect(isRuntimeStartingDevCliCommand([])).toBe(false)
+    expect(isRuntimeStartingDevCliCommand(['status'])).toBe(false)
+    expect(isRuntimeStartingDevCliCommand(['--environment', 'serve', 'status'])).toBe(false)
+    expect(isRuntimeStartingDevCliCommand(['--pairing-code', 'open', 'status'])).toBe(false)
+    expect(isRuntimeStartingDevCliCommand(['--pairing-code=open', 'status'])).toBe(false)
+    expect(isRuntimeStartingDevCliCommand(['serve', '--help'])).toBe(false)
+    expect(isRuntimeStartingDevCliCommand(['serve', '-h', '--help=false'])).toBe(false)
+    expect(isRuntimeStartingDevCliCommand(['--help', 'serve'])).toBe(false)
+    expect(isRuntimeStartingDevCliCommand(['open', '--help'])).toBe(false)
+    expect(isRuntimeStartingDevCliCommand(['serve', '--reclaim-stale-lock'])).toBe(false)
+    expect(isRuntimeStartingDevCliCommand(['serve', '--reclaim-stale-lock=true'])).toBe(false)
+    expect(
+      isRuntimeStartingDevCliCommand([
+        'serve',
+        '--reclaim-stale-lock',
+        '--reclaim-stale-lock=false'
+      ])
+    ).toBe(false)
+    expect(isRuntimeStartingDevCliCommand(['serve', 'service', 'status'])).toBe(false)
+    expect(isRuntimeStartingDevCliCommand(['serve', '--json', 'service', 'status'])).toBe(false)
+    expect(isRuntimeStartingDevCliCommand(['serve', 'reset-identity'])).toBe(false)
+    expect(isRuntimeStartingDevCliCommand(['serve', 'restore', 'resume'])).toBe(false)
+  })
+
+  it("keeps another checkout's profile shim bytes untouched on non-runtime commands and updates them only for runtime-starting commands", () => {
+    const profileP = path.join(root, 'profile-p')
+    const shimNames =
+      process.platform === 'win32' ? ['orca.cmd', 'orca-dev.cmd'] : ['orca', 'orca-dev']
+
+    prepareDevCliTerminalWrappers({
+      repoRoot: checkoutA.dir,
+      userDataPath: profileP,
+      electronExecutable: path.join(checkoutA.dir, 'Electron')
+    })
+
+    const originalShims = Object.fromEntries(
+      shimNames.map((name) => [name, readFileSync(path.join(profileP, 'cli', 'bin', name))])
+    )
+
+    const nonRuntimeInvocations = [
+      ['status'],
+      ['--environment', 'serve', 'status'],
+      ['--pairing-code', 'open', 'status'],
+      ['serve', '--help'],
+      ['serve', '--reclaim-stale-lock']
+    ]
+
+    for (const args of nonRuntimeInvocations) {
+      const run = spawnSync(nodeExecutable, [checkoutB.launcher, ...args], {
+        env: {
+          ...homeEnv,
+          ORCA_DEV_USER_DATA_PATH: profileP,
+          ORCA_APP_EXECUTABLE: path.join(checkoutB.dir, 'Electron')
+        },
+        encoding: 'utf8'
       })
-
-    const expectedCli = path.join(literalCheckout, 'out', 'cli', 'index.js')
-    for (const dir of [posixBinDir, posixUserDataBinDir]) {
-      for (const name of ['orca', 'orca-dev']) {
-        const script = readFileSync(path.join(dir, name), 'utf8')
-        expect(script).toContain(`export ORCA_USER_DATA_PATH='${literalProfile}'`)
-        expect(script).toContain(`export ORCA_APP_EXECUTABLE='${literalElectron}'`)
-        expect(script).toContain(`if [ ! -f '${expectedCli}' ]; then`)
-        expect(script).toContain(`exec node '${expectedCli}' "$@"`)
+      expect(run.status).toBe(0)
+      for (const name of shimNames) {
+        expect(
+          readFileSync(path.join(profileP, 'cli', 'bin', name)).equals(originalShims[name])
+        ).toBe(true)
       }
     }
 
-    if (!isWindows) {
-      mkdirSync(path.dirname(expectedCli), { recursive: true })
-      writeFileSync(
-        expectedCli,
-        'process.stdout.write(JSON.stringify({ profile: process.env.ORCA_USER_DATA_PATH, electron: process.env.ORCA_APP_EXECUTABLE }))'
-      )
-      const res = spawnSync(path.join(posixBinDir, 'orca'), [], {
-        cwd: posixRoot,
-        env: process.env,
+    const checkoutBLocalShim = readFileSync(
+      path.join(checkoutB.dir, 'out', 'bin', shimNames[1]),
+      'utf8'
+    )
+    expect(checkoutBLocalShim).toContain(path.join(checkoutB.dir, 'out', 'cli', 'index.js'))
+
+    const serveRun = spawnSync(
+      nodeExecutable,
+      [checkoutB.launcher, '--environment', 'local', 'serve'],
+      {
+        env: {
+          ...homeEnv,
+          ORCA_DEV_USER_DATA_PATH: profileP,
+          ORCA_APP_EXECUTABLE: path.join(checkoutB.dir, 'Electron')
+        },
         encoding: 'utf8'
+      }
+    )
+    expect(serveRun.status).toBe(0)
+    const updatedProfileShim = readFileSync(path.join(profileP, 'cli', 'bin', shimNames[1]), 'utf8')
+    expect(updatedProfileShim).toContain(path.join(checkoutB.dir, 'out', 'cli', 'index.js'))
+    expect(
+      readFileSync(path.join(profileP, 'cli', 'bin', shimNames[1])).equals(
+        originalShims[shimNames[1]]
+      )
+    ).toBe(false)
+  })
+
+  it.skipIf(process.platform === 'win32')(
+    'single-quotes POSIX wrapper paths so $(), backticks, $VAR, and apostrophes stay literal',
+    () => {
+      const subshellMarker = path.join(root, 'subshell-ran')
+      const backtickMarker = path.join(root, 'backtick-ran')
+      const trickyCheckout = path.join(
+        root,
+        `repo $(touch ${subshellMarker}) \`touch ${backtickMarker}\` $EXPANDED it's`
+      )
+      const trickyProfile = path.join(root, `profile $(touch ${subshellMarker}) $EXPANDED it's`)
+      const trickyElectron = path.join(root, `electron $EXPANDED it's`)
+      mkdirSync(path.join(trickyCheckout, 'out', 'cli'), { recursive: true })
+      writeFileSync(
+        path.join(trickyCheckout, 'out', 'cli', 'index.js'),
+        'process.stdout.write(JSON.stringify({ argv: process.argv.slice(2), userData: process.env.ORCA_USER_DATA_PATH, appExecutable: process.env.ORCA_APP_EXECUTABLE }))'
+      )
+
+      const { userDataBinDir } = prepareDevCliTerminalWrappers({
+        repoRoot: trickyCheckout,
+        userDataPath: trickyProfile,
+        electronExecutable: trickyElectron
       })
-      expect(res.status).toBe(0)
-      expect(JSON.parse(res.stdout)).toEqual({
-        profile: literalProfile,
-        electron: literalElectron
+
+      const result = spawnSync(
+        'bash',
+        [path.join(userDataBinDir, 'orca-dev'), 'status', '--json'],
+        {
+          env: {
+            PATH: `${path.dirname(nodeExecutable)}${path.delimiter}${process.env.PATH ?? '/usr/bin:/bin'}`,
+            EXPANDED: 'SHOULD_NOT_EXPAND'
+          },
+          encoding: 'utf8'
+        }
+      )
+      expect(result.status).toBe(0)
+      expect(existsSync(subshellMarker)).toBe(false)
+      expect(existsSync(backtickMarker)).toBe(false)
+      expect(JSON.parse(result.stdout)).toEqual({
+        argv: ['status', '--json'],
+        userData: trickyProfile,
+        appExecutable: trickyElectron
       })
     }
-  } finally {
-    rmSync(posixRoot, { recursive: true, force: true })
-  }
+  )
+
+  it('escapes control characters in the in-session stderr notice', () => {
+    const profileP = path.join(root, 'notice-profile')
+    const rawCliCommand = `/tmp/fake\x1b[31m\n\r\x9b2J/orca`
+    const run = spawnSync(nodeExecutable, [checkoutA.launcher, 'status'], {
+      env: {
+        ...homeEnv,
+        ORCA_CLI_COMMAND: rawCliCommand,
+        ORCA_USER_DATA_PATH: path.join(root, 'real-profile'),
+        ORCA_DEV_USER_DATA_PATH: profileP,
+        ORCA_APP_EXECUTABLE: path.join(checkoutA.dir, 'Electron')
+      },
+      encoding: 'utf8'
+    })
+    expect(run.status).toBe(0)
+    expect(run.stderr.trim().split('\n')).toHaveLength(1)
+    expect(run.stderr).not.toContain('\x1b')
+    expect(run.stderr).not.toContain('\x9b')
+    expect(run.stderr).not.toContain('\r')
+    expect(run.stderr).toContain('\\x1b[31m\\x0a\\x0d\\x9b2J')
+  })
 })

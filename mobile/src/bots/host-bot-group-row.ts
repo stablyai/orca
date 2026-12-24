@@ -1,7 +1,6 @@
 import type { BotGroup } from '../../../src/shared/bots/bot-group'
-import { botStatusNeedsAttention } from '../../../src/shared/bots/bot-collapsed-preview'
+import { botPreviewFacts, botPreviewSignal } from '../../../src/shared/bots/bot-collapsed-preview'
 import { botGroupStatusOf } from '../../../src/shared/bots/bot-group-status'
-import { botGroupMemberBots } from '../../../src/shared/bots/bot-sidebar-entries'
 import type { BotSidebarEntryActivity } from '../../../src/shared/bots/bot-sidebar-view'
 import {
   LOCAL_EXECUTION_HOST_ID,
@@ -9,7 +8,7 @@ import {
 } from '../../../src/shared/execution-host/execution-host'
 import { getWorktreeDotStatus } from '../worktree/workspace-list/workspace-list-ordering'
 import type { WorkspaceListItem, Worktree } from '../worktree/workspace-list/workspace-list-types'
-import { mobileBotAvatarSource } from './host-bot-row-facts'
+import { mobileBotGroupFaces } from './host-bot-row-facts'
 import type { ListedBot } from './host-bots-operations'
 
 type AgentRow = NonNullable<Worktree['agents']>[number]
@@ -36,11 +35,6 @@ export function listedHostBotGroups(
   }))
 }
 
-/** O(1) lookup table for a listing's bots when building multiple group rows. */
-export function hostBotsById(bots: readonly ListedBot[]): ReadonlyMap<string, ListedBot> {
-  return new Map(bots.map((bot) => [bot.id, bot]))
-}
-
 /** Draws a group sidebar entry with its live and activity metadata for the Bots section. */
 export function drawHostBotGroupEntry(
   input: Parameters<typeof hostBotGroupRow>[0] & {
@@ -61,7 +55,18 @@ export function drawHostBotGroupEntry(
     live: !input.offline && (dot === 'working' || dot === 'permission'),
     activity: {
       asleep: Boolean(input.offline),
-      needsYou: !input.offline && botStatusNeedsAttention(getWorktreeDotStatus(input.homeRow)),
+      // Its home, its room's members and its home's unread. The desktop also counts the home's
+      // worker workspaces, which a phone's group entry doesn't list.
+      signal: input.offline
+        ? null
+        : botPreviewSignal(
+            botPreviewFacts({
+              own: getWorktreeDotStatus(input.homeRow),
+              workspaces: dot ? [dot] : [],
+              homeUnread: input.homeRow.unread,
+              paused: false
+            })
+          ),
       activityAt: Math.max(input.homeActivityAt, input.group.latest?.at ?? 0)
     }
   }
@@ -72,12 +77,13 @@ export function hostBotGroupRow(input: {
   group: BotGroup
   /** The host the room runs on, named on its row when it is a server rather than the paired computer. */
   hostId: ExecutionHostId
+  hostKey?: string
   hostLabel: string
   /** The server's down word while offline; dims the row and hides live status. */
   offline?: string
   drawnHome: WorkspaceListItem
   sectionListKey: string
-  bots: readonly ListedBot[] | ReadonlyMap<string, ListedBot>
+  bots: readonly ListedBot[]
   agentByPaneKey: ReadonlyMap<string, AgentRow>
 }): WorkspaceListItem {
   const { group, drawnHome } = input
@@ -92,11 +98,7 @@ export function hostBotGroupRow(input: {
       ...(input.offline ? { dimmed: true as const } : {}),
       botGroupFacts: {
         group,
-        members: botGroupMemberBots(group, input.bots).map((bot) => ({
-          id: bot.id,
-          name: bot.name,
-          avatar: mobileBotAvatarSource(bot)
-        })),
+        members: mobileBotGroupFaces(group, input.bots, input.hostKey),
         dot: input.offline
           ? null
           : botGroupStatusOf(group, (paneKey) => input.agentByPaneKey.get(paneKey)),

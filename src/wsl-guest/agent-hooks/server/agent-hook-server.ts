@@ -4,8 +4,10 @@ import {
   inferRelayClaudeInterrupt,
   type RelayInterruptHost
 } from '../status/agent-hook-interrupt-reconciliation'
-import { applyRelayHookEvent } from '../status/agent-hook-event-admission'
-import type { RelayHookAdmissionOptions } from '../status/agent-hook-event-admission'
+import {
+  applyRelayHookEvent,
+  type RelayHookAdmissionOptions
+} from '../status/agent-hook-event-admission'
 import { RelayProviderHookNormalization } from '../status/agent-hook-provider-normalization'
 import { RelayAgentHookCanonicalStatus } from '../status/agent-hook-canonical-status'
 import type {
@@ -37,16 +39,14 @@ import {
   createHookTransportInterferenceTracker,
   describeHookTransportInterference
 } from '../../../shared/agent-hook-listener/transport/agent-hook-transport-interference'
-import { REMOTE_AGENT_HOOK_ENV } from '../../../shared/agent-hook-listener/transport/agent-hook-relay'
-import type { AgentHookSource } from '../../../shared/agent-hook-listener/transport/agent-hook-relay'
-import { buildRelayHookPtyEnv, defaultEndpointDir } from './agent-hook-endpoint-coordinates'
-import { drainRelayHookSpool } from './agent-hook-spool-ingest'
-import { AgentHookResultRetryScheduler } from '../results/agent-hook-result-retry-scheduler'
 import {
-  buildCachedPaneReplayEnvelope,
-  selectReplayableCachedPanes,
-  type CachedPaneEnvelopeMeta
-} from '../status/agent-hook-cached-pane-status'
+  REMOTE_AGENT_HOOK_ENV,
+  type AgentHookSource
+} from '../../../shared/agent-hook-listener/transport/agent-hook-relay'
+import { buildRelayHookPtyEnv, defaultEndpointDir } from './agent-hook-endpoint-coordinates'
+import { RelaySpoolBacklog } from './agent-hook-spool-ingest'
+import { AgentHookResultRetryScheduler } from '../results/agent-hook-result-retry-scheduler'
+import type { CachedPaneEnvelopeMeta } from '../status/agent-hook-cached-pane-status'
 import { createRelayClaudeTerminalInterrupts } from '../status/claude-terminal-interrupt-status'
 
 export class RelayAgentHookServer extends RelayAgentHookCanonicalStatus {
@@ -66,6 +66,7 @@ export class RelayAgentHookServer extends RelayAgentHookCanonicalStatus {
   // Why: retain envelope metadata so replays match live POSTs.
   // Invariant: keys mirror state.lastStatusByPaneKey, populated/cleared in lockstep.
   private lastEnvelopeMetaByPaneKey = new Map<string, CachedPaneEnvelopeMeta>()
+  private readonly spoolBacklog = new RelaySpoolBacklog()
   private forward: RelayHookForward
   private readonly forwardClaudeAgentView: RelayHookServerOptions['forwardClaudeAgentView']
   private isPaneSurfaceRetired: (paneKey: string) => boolean
@@ -126,17 +127,20 @@ export class RelayAgentHookServer extends RelayAgentHookCanonicalStatus {
     this.token = this.fixedToken ?? randomUUID()
     this.endpointFileWritten = false
     this.portFallbackApplied = false
-    await drainRelayHookSpool(this.endpointDir, this.state, this.env, (record) => ({
+    await this.spoolBacklog.drain(this.endpointDir, this.state, this.env, (record) => ({
       providerNormalization: this.providerNormalization,
       checkAgentPresence: (paneKey) => this.checkAgentPresence(paneKey),
       readHookRootEvidence: this.readHookRootEvidence,
       isCurrent,
       apply: (...args) => this.applyEvent(...args),
-      onAccepted: (row) => this.retryScheduler.observeClaudeHook(row, record.receivedAt),
+      ...this.retryScheduler.expiryTimers.spoolHandlers(this.lastEnvelopeMetaByPaneKey, (row) =>
+        this.retryScheduler.observeClaudeHook(row, record.receivedAt)
+      ),
       isPaneSurfaceRetired: this.isPaneSurfaceRetired,
       getAgentLaunchToken: this.getAgentLaunchToken
     }))
     if (!isCurrent()) {
+      this.spoolBacklog.reset()
       return
     }
     await bindRelayHookServer({
@@ -209,22 +213,22 @@ export class RelayAgentHookServer extends RelayAgentHookCanonicalStatus {
     this.providerNormalization.clear()
     this.claudeTerminalInterrupts.clear()
     this.lastEnvelopeMetaByPaneKey.clear()
+    this.spoolBacklog.reset()
   }
 
   // Emit cached replays before returning so the response follows every replay notification.
   replayCachedPayloadsForPanes(): number {
-    const cachedSnapshot = new Map(this.state.lastStatusByPaneKey)
-    const replayable = selectReplayableCachedPanes({
-      cachedByPaneKey: cachedSnapshot,
-      metaByPaneKey: this.lastEnvelopeMetaByPaneKey,
-      isPaneSurfaceRetired: this.isPaneSurfaceRetired,
-      dropPane: (paneKey) => this.clearPaneState(paneKey)
-    })
-    for (const { event, meta } of replayable) {
-      void this.checkAgentPresence(event.paneKey)
-      this.forward(buildCachedPaneReplayEnvelope({ event, meta }))
-    }
-    return replayable.length + this.replayCanonicalHooks()
+    const { state, lastEnvelopeMetaByPaneKey: metaByPaneKey, isPaneSurfaceRetired, forward } = this
+    return (
+      this.spoolBacklog.replayAll({
+        state,
+        metaByPaneKey,
+        isPaneSurfaceRetired,
+        dropPane: (paneKey) => this.clearPaneState(paneKey),
+        checkAgentPresence: (paneKey) => this.checkAgentPresence(paneKey),
+        forward
+      }) + this.replayCanonicalHooks()
+    )
   }
 
   inferInterrupt(request: unknown): boolean {
@@ -242,12 +246,7 @@ export class RelayAgentHookServer extends RelayAgentHookCanonicalStatus {
       apply: (event, meta) =>
         this.applyEvent(event, meta.source, meta.env, meta.version, { checkPresence: false }),
       armExpiry: (paneKey, meta) =>
-        this.retryScheduler.armClaudeOwedNotificationExpiry(
-          meta.source,
-          paneKey,
-          meta.env,
-          meta.version
-        )
+        this.retryScheduler.expiryTimers.arm(meta.source, paneKey, meta.env, meta.version)
     }
   }
 
@@ -269,11 +268,11 @@ export class RelayAgentHookServer extends RelayAgentHookCanonicalStatus {
     if (!preserveTmuxInnerSubjects) {
       this.clearCanonicalPane(paneKey)
     }
-    this.retryScheduler.clearAssistantMessageRetry(paneKey)
-    this.retryScheduler.clearTranscriptPoll(paneKey)
+    this.retryScheduler.clearPane(paneKey)
     clearPaneCacheState(this.state, paneKey)
     this.providerNormalization.clearPane(paneKey)
     this.lastEnvelopeMetaByPaneKey.delete(paneKey)
+    this.spoolBacklog.clearPane(paneKey)
   }
 
   /** Env vars to inject into relay-spawned PTYs so the hook script/plugin POSTs back to this loopback server. */
@@ -307,7 +306,7 @@ export class RelayAgentHookServer extends RelayAgentHookCanonicalStatus {
         clearPaneState: (paneKey) => this.clearPaneState(paneKey),
         clearAssistantMessageRetry: (paneKey) =>
           this.retryScheduler.clearAssistantMessageRetry(paneKey),
-        forward: this.forward,
+        forward: this.spoolBacklog.forwardFor(this.forward, incoming.paneKey, options.spooledAt),
         checkAgentPresence: (paneKey) => this.checkAgentPresence(paneKey),
         cancelPresence: (paneKey) => this.presenceChecks.cancel(paneKey)
       },

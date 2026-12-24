@@ -27,7 +27,7 @@ import { continueMobileTerminalInChat } from './mobile-terminal-chat-continuatio
 import { useWorkspaceOnPairedHost } from '../navigation/workspace-execution-host'
 import { isTerminalPhoneDisplayMode } from '../terminal/session/pane-layout/terminal-phone-display-mode'
 import { getMobileTerminalActionSheetActions } from '../terminal/session/tab-actions/mobile-terminal-action-sheet-actions'
-import { useMobileAllowAutoCloseActions, workerSubjectOf } from './tabs/mobile-worker-auto-close'
+import { useMobileWorkerKeepOpenActions, workerSubjectOf } from './tabs/mobile-worker-auto-close'
 import type { MobileSessionTab } from './tabs/mobile-session-tabs'
 import {
   mobileSessionHeaderMenuScopeKey,
@@ -35,6 +35,7 @@ import {
 } from './mobile-header-menu-target'
 import { AGENT_SESSION_PHONE_RENAME_RUNTIME_CAPABILITY } from '../../../src/shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
 import { useRouteCapability } from '../worktree/execution-hosts/use-route-capability'
+import { isOwnBotHome } from '../../../src/shared/bots/bot-home-of'
 
 type Props = {
   controller: MobileSessionController
@@ -89,7 +90,7 @@ export function MobileSessionHeaderMoreMenu({ controller, anchorRef, align }: Pr
   const renamesChats = useRouteCapability(AGENT_SESSION_PHONE_RENAME_RUNTIME_CAPABILITY)
   const tabActionsDisabled = createTabBusy || connState !== 'connected'
   // Asked only while the menu shows, as the sheet it replaced asked only once opened.
-  const workerActions = useMobileAllowAutoCloseActions(
+  const workerActions = useMobileWorkerKeepOpenActions(
     controller.client,
     menu.visible ? workerSubjectOf(menu.tab ?? undefined) : null
   )
@@ -272,6 +273,11 @@ export function MobileSessionHeaderMoreMenu({ controller, anchorRef, align }: Pr
           : []
     }
   }
+  // A bot's Home stays open, as desktop's tab menu keeps it; the others still close from it.
+  const closeActions = (tab: MobileSessionTab) =>
+    tab.type === 'agent-session' && isOwnBotHome(controller.routeBot?.bot ?? null, tab.sessionId)
+      ? controller.bulkCloseActions(tab.id)
+      : controller.closeWithBulkActions(tab)
   return (
     <PullDownMenu
       visible={menu.visible}
@@ -282,7 +288,7 @@ export function MobileSessionHeaderMoreMenu({ controller, anchorRef, align }: Pr
       groups={() => [
         [...tabRows(), ...workerActions],
         workspace,
-        menuTab ? controller.closeWithBulkActions(menuTab) : []
+        menuTab ? closeActions(menuTab) : []
       ]}
       onClose={() => setHeaderMoreActionsTarget(null)}
     />

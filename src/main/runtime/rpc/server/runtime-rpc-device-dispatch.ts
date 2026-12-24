@@ -18,12 +18,6 @@ import {
   type DevicePrincipal
 } from './pairing/device-principal'
 import type { BotShareDevice } from './pairing/bot-share-device-store'
-import type {
-  ConnectorDelivery,
-  ConnectorDeliveryResult
-} from '../../../../shared/connectors/connector-cloud-contract'
-import { deliverBotShareHeldMessage } from '../../../bots/team-share/bot-share-held-messages'
-import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '../../../../shared/remote-runtime/protocol/electron-remote-runtime-client-capabilities'
 import { remoteRuntimeClientCapabilities } from '../../../../shared/remote-runtime/remote-runtime-client-capabilities'
 import { registerSocketDeviceKey } from './runtime-rpc-device-key-registration'
@@ -51,10 +45,12 @@ type PairedDeviceContext = Pick<
   RpcDispatchStreamingOptions,
   | 'updateClientCapabilities'
   | 'deviceSelf'
+  | 'renewPhonePass'
   | 'mobileRelayHosts'
   | 'peerDesktops'
   | 'delegatedMobileDevices'
   | 'delegatedPhoneServerOffers'
+  | 'pairedDesktopMobileOffers'
   | 'pairingDirectEndpoints'
 >
 
@@ -67,6 +63,13 @@ export class RuntimeRpcDeviceDispatch extends RuntimeRpcBotShareDevices {
   protected delegatedPhoneServerOffers(
     _device: DeviceEntry
   ): RpcDispatchStreamingOptions['delegatedPhoneServerOffers'] {
+    return undefined
+  }
+
+  protected pairedDesktopMobileOffers(
+    _device: DeviceEntry,
+    _authenticatedSocket: AuthenticatedMobileSocket | undefined
+  ): RpcDispatchStreamingOptions['pairedDesktopMobileOffers'] {
     return undefined
   }
 
@@ -96,6 +99,9 @@ export class RuntimeRpcDeviceDispatch extends RuntimeRpcBotShareDevices {
               ...this.desktopAccountSelf(device, authenticatedSocket.connectionId)
             }
           : undefined,
+      renewPhonePass: authenticatedSocket
+        ? (token) => this.accountPhones.renew(device.accountPhone, token)
+        : undefined,
       pairingDirectEndpoints:
         authenticatedSocket && device.scope === 'mobile'
           ? this.readPairingDirectEndpoints
@@ -124,7 +130,8 @@ export class RuntimeRpcDeviceDispatch extends RuntimeRpcBotShareDevices {
           clientInstanceId: id
         })
       ),
-      delegatedPhoneServerOffers: this.delegatedPhoneServerOffers(device)
+      delegatedPhoneServerOffers: this.delegatedPhoneServerOffers(device),
+      pairedDesktopMobileOffers: this.pairedDesktopMobileOffers(device, authenticatedSocket)
     }
   }
 
@@ -149,14 +156,7 @@ export class RuntimeRpcDeviceDispatch extends RuntimeRpcBotShareDevices {
       /** Stamped on this connection's status.get, beside the runtime's own capabilities. */
       connectionCapabilities?: readonly string[]
     },
-    paired: Pick<
-      RpcDispatchStreamingOptions,
-      | 'updateClientCapabilities'
-      | 'deviceSelf'
-      | 'mobileRelayHosts'
-      | 'peerDesktops'
-      | 'delegatedMobileDevices'
-    > = {}
+    paired: Partial<PairedDeviceContext> = {}
   ): Promise<void> {
     const { principal, callerScope } = device
 
@@ -275,28 +275,6 @@ export class RuntimeRpcDeviceDispatch extends RuntimeRpcBotShareDevices {
       request.binaryChannel,
       sendBinary,
       capabilities
-    )
-  }
-
-  /** A teammate's message held while this host was away: see `deliverBotShareHeldMessage`. */
-  async deliverBotShareHeldMessage(
-    delivery: Extract<ConnectorDelivery, { kind: 'share_send' }>
-  ): Promise<ConnectorDeliveryResult> {
-    const devices = this.botShareDevices
-    if (!devices) {
-      return { outcome: 'refused', reason: 'unknown_device' }
-    }
-    return await deliverBotShareHeldMessage(
-      {
-        hostKeypair: this.e2eeKeypair,
-        bots: this.runtime.bots,
-        devices,
-        call: (device, method, params) => this.callAsBotShareDevice(device, method, params),
-        fence: (sessionId) =>
-          getStructuredAgentSessionHost()?.deps.store.getConversation(sessionId)?.currentFence ??
-          null
-      },
-      delivery
     )
   }
 

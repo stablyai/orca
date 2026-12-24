@@ -1,3 +1,4 @@
+import { settleAllOrThrowFirst } from '../../../../../../shared/concurrency/map-with-concurrency'
 import type { WorktreeSlice } from '../worktree-slice-contract'
 import type { WorktreeSliceGet, WorktreeSliceSet } from '../listing/worktree-slice-types'
 import {
@@ -155,7 +156,7 @@ export function createAssignCrossStoreWorktreeParent(
           )
         }))
       )
-      await Promise.all(
+      await settleAllOrThrowFirst(
         prepared.map(({ child, target, crossStoreParent }) =>
           callRuntimeRpc(
             target,

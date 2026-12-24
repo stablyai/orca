@@ -13,17 +13,9 @@ import type { PluginMarketplaceInstaller } from '../../plugins/catalog/plugin-ma
 import type { PluginMarketplaceService } from '../../plugins/catalog/plugin-marketplace-service'
 import { PLUGIN_MARKETPLACE_SOURCE_ID_PATTERN } from '../../plugins/catalog/plugin-marketplace-store'
 import type { PluginService } from '../../plugins/plugin-service'
-import {
-  PLUGIN_AUTO_UPDATE_INTERVAL_MS,
-  type PluginAutoUpdater
-} from '../../plugins/catalog/plugin-auto-updater'
+import { PLUGIN_AUTO_UPDATE_INTERVAL_MS } from '../../plugins/catalog/plugin-auto-updater'
 import { createStaleMarketplaceRefresh } from '../../plugins/catalog/plugin-marketplace-stale-refresh'
-import type { PluginInstallStatsService } from '../../plugins/catalog/plugin-install-stats-service'
-import type { PluginUpdateReviewNotices } from '../../plugins/catalog/plugin-update-review-notices'
-import type {
-  PluginAutoUpdateState,
-  PluginUpdateReviewNotice
-} from '../../../shared/plugins/catalog/plugin-update-policy'
+import { pluginViewListing } from '../../plugins/catalog/plugin-marketplace-projection'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import { pluginFileTypeSchema } from '../../../shared/plugins/contributions/plugin-file-type'
 import { findPluginFileTypeSuggestion } from '../../plugins/catalog/plugin-file-type-suggestion'
@@ -32,9 +24,6 @@ import { refreshInstalledPluginCatalog } from '../../plugins/catalog/plugin-mark
 export type PluginMarketplaceHandlerServices = {
   marketplace: PluginMarketplaceService
   installer: PluginMarketplaceInstaller
-  autoUpdater?: Pick<PluginAutoUpdater, 'getState'>
-  reviewNotices?: Pick<PluginUpdateReviewNotices, 'take'>
-  installStats?: Pick<PluginInstallStatsService, 'getInstallCounts'>
 }
 
 /** The consent write path (applyPluginConsent), bound to the store by the caller. */
@@ -144,7 +133,7 @@ export function registerPluginMarketplaceHandlers(
   })
   ipc.handle('plugins:listMarketplacePlugins', async (_event, args: unknown) => {
     await ensureOfficialSeed(listMarketplaceSchema.parse(args).waitForRefresh === true)
-    return services.marketplace.listPlugins()
+    return (await services.marketplace.listPlugins()).map(pluginViewListing)
   })
   ipc.handle('plugins:previewMarketplacePlugin', async (_event, args: unknown) => {
     const parsed = marketplacePluginSchema.parse(args)
@@ -166,8 +155,8 @@ export function registerPluginMarketplaceHandlers(
   })
   ipc.handle('plugins:previewMarketplaceUpdate', async (_event, args: unknown) => {
     const { pluginKey } = installedPluginSchema.parse(args)
-    // Why refresh: the review is the user checking for updates, so a stale cached catalog would
-    // offer the installed version back ("2.3.1 → 2.3.1, already installed").
+    // Why refresh: when the cache offers nothing newer, the review is the user checking for
+    // updates, and a stale catalog would offer the installed version back ("2.3.1 → 2.3.1").
     await refreshInstalledPluginCatalog(services, pluginKey)
     const preview = await services.installer.previewInstalledUpdate(pluginKey)
     const installed = pluginService.findValidPlugin(pluginKey)
@@ -176,21 +165,6 @@ export function registerPluginMarketplaceHandlers(
     }
     return { ...preview, accessGrowth: await readPreviewAccessGrowth(installed, preview) }
   })
-  ipc.handle(
-    'plugins:getAutoUpdateState',
-    (): PluginAutoUpdateState =>
-      services.autoUpdater?.getState() ?? { updated: {}, needsReview: {} }
-  )
-  ipc.handle(
-    'plugins:takeUpdateReviewNotices',
-    (): Promise<PluginUpdateReviewNotice[]> => services.reviewNotices?.take() ?? Promise.resolve([])
-  )
-  // Why never rejects: counts are decoration; a failure just hides them.
-  ipc.handle(
-    'plugins:getInstallCounts',
-    (): Promise<Record<string, number>> =>
-      services.installStats?.getInstallCounts().catch(() => ({})) ?? Promise.resolve({})
-  )
   ipc.handle('plugins:getRollbackVersion', (_event, args: unknown) => {
     const { pluginKey } = installedPluginSchema.parse(args)
     return services.installer.rollbackVersion(pluginKey)

@@ -30,6 +30,18 @@ export type AttachMobileImageDeps = {
   readonly isCurrent?: () => boolean
 }
 
+export class PartialMobileImageAttachmentError extends Error {
+  readonly attachedCount: number
+  override readonly cause: unknown
+
+  constructor(attachedCount: number, cause: unknown) {
+    super(cause instanceof Error ? cause.message : String(cause))
+    this.name = 'PartialMobileImageAttachmentError'
+    this.attachedCount = attachedCount
+    this.cause = cause
+  }
+}
+
 export async function attachMobileImageToTerminal(
   source: MobileImageSource,
   {
@@ -105,22 +117,31 @@ export async function attachMobileImageToTerminal(
     imagePaths.map((path) => buildMobileTerminalImagePastePayload(path, normalizedAgent)),
     true
   )
+  let pastedCount = 0
   for (const text of writes) {
     if (!isCurrent()) {
       return false
     }
-    const response = await nativeChatTerminalWrite.request(client, {
-      terminal,
-      text,
-      enter: false,
-      ...(deviceToken ? { client: { id: deviceToken, type: 'mobile' as const } } : {})
-    })
-    if (nativeChatTerminalWrite.interpret(response) !== true) {
-      throw new Error('Terminal input was not accepted')
+    try {
+      const response = await nativeChatTerminalWrite.request(client, {
+        terminal,
+        text,
+        enter: false,
+        ...(deviceToken ? { client: { id: deviceToken, type: 'mobile' as const } } : {})
+      })
+      if (nativeChatTerminalWrite.interpret(response) !== true) {
+        throw new Error('Terminal input was not accepted')
+      }
+      pastedCount += 1
+    } catch (error) {
+      if (pastedCount > 0) {
+        throw new PartialMobileImageAttachmentError(pastedCount, error)
+      }
+      throw error
     }
   }
   if (uploadFailure) {
-    throw uploadFailure.error
+    throw new PartialMobileImageAttachmentError(pastedCount, uploadFailure.error)
   }
   return true
 }
