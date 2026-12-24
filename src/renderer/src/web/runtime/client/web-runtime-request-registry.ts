@@ -55,6 +55,7 @@ export class WebRuntimeRequestRegistry {
       signal?: AbortSignal
       expectedConnectionEpoch?: number
       executionHost?: string
+      idlePassive?: boolean
       beforeSend?: () => void
       onDispatched?: () => void
     }
@@ -111,6 +112,7 @@ export class WebRuntimeRequestRegistry {
           method,
           params,
           ...(callOptions?.executionHost ? { executionHost: callOptions.executionHost } : {}),
+          ...(callOptions?.idlePassive ? { idlePassive: true } : {}),
           ...orchestrationEnvelope
         })
       ) {

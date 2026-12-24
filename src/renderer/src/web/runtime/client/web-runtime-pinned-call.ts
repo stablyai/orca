@@ -46,12 +46,14 @@ async function probeRuntimeStatus(
   timeoutMs: number | undefined,
   force?: true,
   signal?: AbortSignal,
-  executionHost?: string
+  executionHost?: string,
+  idlePassive?: boolean
 ): Promise<RuntimeRpcResponse<unknown>> {
   const epoch = client.connectionEpoch
   const response = await client.call('status.get', params, {
     timeoutMs,
     signal,
+    idlePassive,
     ...(force ? { force } : {}),
     ...(executionHost ? { executionHost } : {})
   })
@@ -75,6 +77,7 @@ export async function callPinnedToRuntime(
     onDispatched?: () => void
     responseTimeoutMs?: number
     executionHost?: string
+    idlePassive?: boolean
   }
 ): Promise<RuntimeRpcResponse<unknown>> {
   const executionHost = callOptions?.executionHost
@@ -85,7 +88,8 @@ export async function callPinnedToRuntime(
       timeoutMs,
       forceStatusProbe,
       callOptions?.signal,
-      executionHost
+      executionHost,
+      callOptions?.idlePassive
     )
   }
   if (expectedEnvironmentRuntimeId === undefined) {
@@ -96,6 +100,7 @@ export async function callPinnedToRuntime(
         : {}),
       ...(executionHost ? { executionHost } : {}),
       signal: callOptions?.signal,
+      idlePassive: callOptions?.idlePassive,
       onDispatched: callOptions?.onDispatched
     })
   }
@@ -110,7 +115,8 @@ export async function callPinnedToRuntime(
       timeoutMs,
       undefined,
       callOptions?.signal,
-      executionHost
+      executionHost,
+      callOptions?.idlePassive
     )
     if (!probe.ok || !responseRuntimeId(probe)) {
       probedConnections.get(client)?.delete(executionHost ?? '')
@@ -131,6 +137,7 @@ export async function callPinnedToRuntime(
       : {}),
     ...(executionHost ? { executionHost } : {}),
     signal: callOptions?.signal,
+    idlePassive: callOptions?.idlePassive,
     expectedConnectionEpoch: probed.epoch,
     onDispatched: callOptions?.onDispatched
   })

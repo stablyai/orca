@@ -100,7 +100,12 @@ export async function callEnvironmentEnvelope<TResult = unknown>(
   expectedEnvironmentPairingRevision?: number,
   expectedEnvironmentRuntimeId?: string,
   forceStatusProbe?: true,
-  callOptions?: { signal?: AbortSignal; onDispatched?: () => void; responseTimeoutMs?: number }
+  callOptions?: {
+    signal?: AbortSignal
+    onDispatched?: () => void
+    responseTimeoutMs?: number
+    idlePassive?: boolean
+  }
 ): Promise<RuntimeRpcResponse<TResult>> {
   const relayed = parseRelayedWslHostEnvironmentId(selector)
   const environment = resolveEnvironment(relayed ? relayed.pairedEnvironmentId : selector)
@@ -217,6 +222,7 @@ export const callWebRuntimeEnvironment: PreloadApi['runtimeEnvironments']['call'
   params,
   timeoutMs,
   responseTimeoutMs,
+  background,
   expectedEnvironmentPairingRevision,
   expectedEnvironmentRuntimeId
 }) =>
@@ -228,7 +234,7 @@ export const callWebRuntimeEnvironment: PreloadApi['runtimeEnvironments']['call'
     expectedEnvironmentPairingRevision,
     expectedEnvironmentRuntimeId,
     undefined,
-    responseTimeoutMs !== undefined ? { responseTimeoutMs } : undefined
+    { responseTimeoutMs, idlePassive: background }
   )
 
 export const getWebRuntimeStatus: PreloadApi['runtimeEnvironments']['getStatus'] = ({
