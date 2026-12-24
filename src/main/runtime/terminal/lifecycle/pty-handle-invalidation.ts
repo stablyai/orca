@@ -1,4 +1,4 @@
-import { OrcaRuntimeWithResolveKnownWorkspaceFileTarget } from '../../workspaces/known-workspace-file-target'
+import { RuntimePreallocatedTerminalHandles } from '../identity/preallocated-terminal-handles'
 import type { PtyIncarnationId } from '../../../../shared/terminal/pty/lifecycle/pty-incarnation'
 import { getPtyExecutionHost } from '../../../../shared/terminal/pty/lifecycle/terminal-execution-host'
 import {
@@ -7,7 +7,7 @@ import {
 } from '../../../../shared/execution-host/execution-host'
 import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
 
-export abstract class OrcaRuntimeWithInvalidateAllHandlesForPty extends OrcaRuntimeWithResolveKnownWorkspaceFileTarget {
+export abstract class OrcaRuntimeWithInvalidateAllHandlesForPty extends RuntimePreallocatedTerminalHandles {
   protected abstract getOrCreatePtyWorktreeRecord(ptyId: string): RuntimePtyWorktreeRecord | null
 
   protected retirePredecessorPtyExitEvidence(pty: RuntimePtyWorktreeRecord): void {
@@ -143,6 +143,10 @@ export abstract class OrcaRuntimeWithInvalidateAllHandlesForPty extends OrcaRunt
     const providerKey = hostId ?? getConnectionExecutionHostId(connection)
     // A pending census predates this admission or exit, including legacy IDs without an incarnation.
     this.ptyControllerInventoryGenerationByProvider.set(providerKey, generation)
+  }
+
+  isPtyRegistrationPending(ptyId: string): boolean {
+    return this.pendingPtyRegistrationIncarnations.has(ptyId)
   }
 
   onPtySpawned(

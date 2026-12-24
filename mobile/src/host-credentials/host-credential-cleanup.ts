@@ -1,4 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage'
+import { createListenerSet } from '../../../src/shared/collections/listener-set'
 
 const PENDING_STORAGE_KEY = 'orca:pending-host-credential-cleanups'
 const CLEANUP_CONFIRM_TIMEOUT_MS = 3_000
@@ -15,29 +16,23 @@ export type PendingHostCredentialCleanup = {
 }
 
 let pendingMutation: Promise<void> = Promise.resolve()
-const pendingListeners = new Set<() => void>()
+const pendingListeners = createListenerSet()
 // Coalesce native deletes until confirmation or timeout; later user retries may start another.
 const inflightDeletes = new Map<string, Promise<void>>()
 // Keep session recovery ids when durable intent fails; clear only after confirmed native deletion.
 const unrecordedPendingIds = new Set<string>()
-
-function notifyPendingListeners(): void {
-  for (const listener of pendingListeners) {
-    listener()
-  }
-}
 
 function markUnrecordedPending(hostId: string): void {
   if (unrecordedPendingIds.has(hostId)) {
     return
   }
   unrecordedPendingIds.add(hostId)
-  notifyPendingListeners()
+  pendingListeners.notify()
 }
 
 function clearUnrecordedPending(hostId: string): void {
   if (unrecordedPendingIds.delete(hostId)) {
-    notifyPendingListeners()
+    pendingListeners.notify()
   }
 }
 
@@ -96,7 +91,7 @@ async function mutatePendingIds(update: (ids: string[]) => string[]): Promise<vo
       return
     }
     await AsyncStorage.setItem(PENDING_STORAGE_KEY, JSON.stringify(next))
-    notifyPendingListeners()
+    pendingListeners.notify()
   })
   pendingMutation = mutation.catch(() => {})
   return mutation
@@ -191,14 +186,7 @@ export async function loadPendingHostCredentialCleanup(): Promise<PendingHostCre
   return loadPendingCleanupState()
 }
 
-export async function loadPendingHostCredentialCleanupIds(): Promise<string[]> {
-  return (await loadPendingCleanupState()).ids
-}
-
-export function subscribePendingHostCredentialCleanup(listener: () => void): () => void {
-  pendingListeners.add(listener)
-  return () => pendingListeners.delete(listener)
-}
+export const subscribePendingHostCredentialCleanup = pendingListeners.subscribe
 
 export async function cancelPendingHostCredentialCleanup(hostId: string): Promise<void> {
   clearUnrecordedPending(hostId)

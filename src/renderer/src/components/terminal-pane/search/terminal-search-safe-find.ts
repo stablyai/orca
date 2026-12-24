@@ -34,6 +34,11 @@ const CAPITAL_BY_LOWERCASE = new Map(
   ])
 )
 
+// Without the `u` flag, `i` folds no letter outside the basic plane (Deseret, Osage).
+function unfoldedCapital(letter: string, lowercase: string): string | undefined {
+  return letter.length > 1 ? letter.toUpperCase() : CAPITAL_BY_LOWERCASE.get(lowercase)
+}
+
 // macOS prints many file names decomposed (NFD), but keyboards type them composed (NFC).
 function matchEitherNormalForm(term: string, options?: SearchOptions): [string, SearchOptions] {
   const composed = term.normalize('NFC')
@@ -44,7 +49,7 @@ function matchEitherNormalForm(term: string, options?: SearchOptions): [string, 
   const letters = Array.from(composed, (letter) => {
     const variants = new Set([letter, letter.normalize('NFD')])
     const lowercase = letter.toLowerCase()
-    const capital = options?.caseSensitive ? undefined : CAPITAL_BY_LOWERCASE.get(lowercase)
+    const capital = options?.caseSensitive ? undefined : unfoldedCapital(letter, lowercase)
     if (capital) {
       variants.add(letter === capital ? lowercase : capital)
     }

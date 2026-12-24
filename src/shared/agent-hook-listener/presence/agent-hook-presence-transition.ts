@@ -156,7 +156,13 @@ export function previewHookPresence<T extends AgentHookEventPayload>(
       }
     : refused
       ? undefined
-      : transitionHookPresence(event, previousBinding, fromHook, context.continuesOwnerSession)
+      : transitionHookPresence(
+          event,
+          previousBinding,
+          fromHook,
+          context.continuesOwnerSession,
+          context.continuesFromSession
+        )
   const matched = Boolean(
     fromHook &&
     scopedSource &&
@@ -168,9 +174,20 @@ export function previewHookPresence<T extends AgentHookEventPayload>(
       (incoming.agentPresence?.process &&
         isSameAgentProcess(owner.process, incoming.agentPresence.process)))
   )
+  // A verified process-less continuation advances the owner's session for identity checks too.
+  const effectiveOwner =
+    owner &&
+    !owner.process &&
+    context.continuesOwnerSession &&
+    transitioned?.agentPresence &&
+    !transitioned.agentPresence.ended &&
+    transitioned.agentPresence.agent === owner.agent &&
+    transitioned.agentPresence.session === context.event.providerSession?.id
+      ? transitioned.agentPresence
+      : owner
   return {
     ...context,
-    owner,
+    owner: effectiveOwner,
     statusAdmissionSession,
     acquired,
     transitioned,
@@ -191,7 +208,8 @@ function transitionHookPresence(
   incoming: AgentHookEventPayload,
   previous: AgentHookEventPayload | undefined,
   fromHook: boolean,
-  continuesOwnerSession = false
+  continuesOwnerSession = false,
+  continuesFromSession?: string
 ): AgentHookEventPayload | undefined {
   const recorded = previous?.agentPresence
   const sender = incoming.agentPresence?.process
@@ -238,15 +256,20 @@ function transitionHookPresence(
       }
     }
     // Without a recorded process, only an explicit continuation (e.g. Claude /clear)
-    // advances the owner session; arbitrary same-type hooks with a new session leave it unchanged.
+    // replacing the owning session advances it; arbitrary hooks or another Claude clearing do not.
+    const replacedSession =
+      continuesFromSession ??
+      (previous?.payload.agentType === owner.agent ? previous.providerSession?.id : undefined)
     if (
       !owner.process &&
       continuesOwnerSession &&
       (!incoming.connectionId || !incoming.agentPresence?.process) &&
       owner.agent === incoming.payload.agentType &&
       !hasSeparateHookSessionAdmission(owner.agent) &&
+      owner.session !== undefined &&
       incoming.providerSession?.id &&
-      incoming.providerSession.id !== owner.session
+      incoming.providerSession.id !== owner.session &&
+      replacedSession === owner.session
     ) {
       return {
         ...incoming,

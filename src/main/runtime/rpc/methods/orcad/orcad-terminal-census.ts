@@ -1,4 +1,5 @@
 import type { z } from 'zod'
+import { withTimeout } from '../../../../../shared/concurrency/promise-timeout-fallback'
 import { defineMethod } from '../../core'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import {
@@ -22,12 +23,27 @@ export const ORCAD_TERMINAL_CENSUS_METHODS = [
     params: OrcadTerminalCensusParamsSchema,
     handler: async (params, { runtime }) => {
       if (params.closeAdmissionForMs === undefined) {
-        return withChatSessions(await countTerminals(params, runtime))
+        return withChatSessions(
+          runtime,
+          await countTerminals(params, runtime),
+          params.assessChatRestart ? 'preview' : undefined
+        )
       }
       // Before counting: a terminal admitted after the count would die with the stop, uncounted.
       const drained = await runtime.terminalUpdateAdmission.closeAndCount(
-        { durationMs: params.closeAdmissionForMs, fenceId: params.admissionFenceId },
-        async () => withChatSessions(await countTerminals(params, runtime))
+        {
+          durationMs: params.closeAdmissionForMs,
+          fenceId: params.admissionFenceId,
+          pauseChatSends: params.assessChatRestart || params.pauseChatSends
+        },
+        async (stillFenced, recheckBeforeStop) =>
+          withChatSessions(
+            runtime,
+            await countTerminals(params, runtime),
+            params.assessChatRestart && params.closeAdmissionForMs
+              ? { stillFenced, recheckBeforeStop }
+              : undefined
+          )
       )
       return drained.settled
         ? { ...drained.value, admissionClosedUntil: drained.closedUntil }
@@ -36,15 +52,60 @@ export const ORCAD_TERMINAL_CENSUS_METHODS = [
   })
 ]
 
-/** Chats are not terminals, but their providers run inside orcad and end with its stop. */
-function withChatSessions(census: OrcadTerminalCensus): OrcadTerminalCensus {
-  let chatSessions: number | null
+async function withChatSessions(
+  runtime: OrcaRuntimeService,
+  census: OrcadTerminalCensus,
+  mode?:
+    | 'preview'
+    | { stillFenced: () => boolean; recheckBeforeStop: (check: () => boolean) => void }
+): Promise<OrcadTerminalCensus> {
+  const host = getStructuredAgentSessionHost()
+  let active = true
   try {
-    chatSessions = getStructuredAgentSessionHost()?.chatSessionCount() ?? 0
+    if (!mode) {
+      return { ...census, chatSessions: host?.chatSessionCount() ?? 0 }
+    }
+    const stillFenced = mode === 'preview' ? undefined : () => active && mode.stillFenced()
+    const resumeEnabled = () =>
+      runtime.requireStore().getSettings().nativeChatResumeWorkOnRestart === true
+    const assessment = host
+      ? await withTimeout(host.assessUpdateChats(stillFenced, resumeEnabled()), 5_000, null)
+      : { blockedIds: [], needsRelay: false }
+    const chatSessions = host?.chatSessionCount() ?? 0
+    if (
+      !assessment ||
+      host !== getStructuredAgentSessionHost() ||
+      (assessment.needsRelay && !census.liveRelays)
+    ) {
+      return { ...census, chatSessions, updateBlockingChats: null }
+    }
+    const blockers = assessment.blockedIds
+    if (mode !== 'preview') {
+      // Providers can wake or ask for approval while the desktop journals the stop.
+      mode.recheckBeforeStop(
+        () =>
+          !blockers.length &&
+          host === getStructuredAgentSessionHost() &&
+          (assessment.recheckBeforeStop?.(resumeEnabled()) ?? true)
+      )
+    }
+    const title = blockers.length
+      ? host?.reads
+          .agentsStoppedByQuit()
+          .find((chat) => chat.title && blockers.includes(chat.sessionId))?.title
+      : null
+    return {
+      ...census,
+      chatSessions,
+      updateBlockingChats: blockers.length,
+      ...(title ? { firstBlockingChatTitle: title } : {})
+    }
   } catch {
-    chatSessions = null
+    return { ...census, chatSessions: null, updateBlockingChats: mode ? null : undefined }
+  } finally {
+    // A timed-out request must not start a recovery write probe.
+    active = false
   }
-  return { ...census, chatSessions }
 }
 
 async function countTerminals(

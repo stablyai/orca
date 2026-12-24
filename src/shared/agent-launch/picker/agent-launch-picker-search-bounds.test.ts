@@ -250,7 +250,7 @@ it("shares tied matches so wide catalogs don't hide another agent's models", () 
   expect(rows[0].model.id).toBe('gemini-0')
 })
 
-it("keeps the default agent's tied setups first in the launch menu", () => {
+it('keeps the default agent first among tied current setups and lists older releases last', () => {
   // Entries arrive default agent first, so Claude leads the ties.
   const entries = [
     catalog(
@@ -276,13 +276,13 @@ it("keeps the default agent's tied setups first in the launch menu", () => {
   expect(
     searchAgentPickerSetups(entries, 'opus').map(({ entry, model }) => `${entry.agent} ${model.id}`)
   ).toEqual([
-    'claude claude-opus-4-1',
-    'claude claude-opus-4-5',
     'claude claude-opus-5-5',
     'opencode anthropic/claude-opus-4-1',
     'opencode anthropic/claude-opus-4-5',
     'opencode anthropic/claude-opus-5-5',
     'opencode openrouter/anthropic/claude-opus-5-5',
-    'copilot claude-opus-4.1'
+    'copilot claude-opus-4.1',
+    'claude claude-opus-4-1',
+    'claude claude-opus-4-5'
   ])
 })
