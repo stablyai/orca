@@ -1,4 +1,5 @@
 import { usageReadError } from './target-usage-read-error'
+import { attributeTargetUsage, type ProviderRead } from './target-usage-attribution'
 import {
   normalizeCodexAccountSelectionTarget,
   type NormalizedCodexAccountSelectionTarget
@@ -31,8 +32,6 @@ const TARGET_USAGE_READ_TIMEOUT_MS = 30_000
 const ANTIGRAVITY_TARGET_KEY_RESOLVE_TIMEOUT_MS = 10_000
 
 const PROVIDERS: readonly TargetUsageReadProvider[] = ['claude', 'codex', 'copilot']
-
-type ProviderRead = { reading: ProviderRateLimits | null; readingAccountId?: string | null }
 
 export abstract class RateLimitServiceTargetUsageRead extends RateLimitServiceAccountRefresh {
   private selectedHostClaudeAccountIdResolver: (() => string | null) | null = null
@@ -102,6 +101,7 @@ export abstract class RateLimitServiceTargetUsageRead extends RateLimitServiceAc
     // Why: the list arrives over IPC, so only known providers are read.
     const wanted = PROVIDERS.filter((p) => Array.isArray(providers) && providers.includes(p))
     const before = readSelection()
+    const automaticUsageOff = wanted.map((provider) => !this.isProviderUsageEnabled(provider))
     const signal = AbortSignal.timeout(TARGET_USAGE_READ_TIMEOUT_MS)
     const readOne = (provider: TargetUsageReadProvider): Promise<ProviderRead> =>
       this.readProviderForTarget(provider, target, signal, explicit).catch(
@@ -111,21 +111,16 @@ export abstract class RateLimitServiceTargetUsageRead extends RateLimitServiceAc
       )
     // Each provider fails alone: one resolver's rejection must not discard the other's reading.
     const reads = await Promise.all(wanted.map(readOne))
-    const after = readSelection()
+    const selection = { before, after: readSelection() }
+    const claudeOAuthUsageEnabled = this.isClaudeOAuthUsageEnabled()
     const result: RuntimeTargetUsageRead = {}
     wanted.forEach((provider, index) => {
-      const { reading, readingAccountId } = reads[index]
-      // Why: the resolver's own account wins; otherwise only an unchanged selection proves whose reading it is.
-      const accountId =
-        readingAccountId !== undefined
-          ? readingAccountId
-          : provider === 'copilot'
-            ? null
-            : before[provider] === after[provider]
-              ? after[provider]
-              : undefined
-      if (accountId !== undefined) {
-        result[provider] = { accountId, reading }
+      const attributed = attributeTargetUsage(provider, reads[index], selection, {
+        automaticUsageOff: automaticUsageOff[index],
+        claudeOAuthUsageEnabled
+      })
+      if (attributed) {
+        result[provider] = attributed
       }
     })
     return result
