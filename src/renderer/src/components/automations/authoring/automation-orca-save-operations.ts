@@ -106,8 +106,9 @@ export function resolveAutomationEditDestination(
       notice: {
         message: t(
           'auto.components.automations.createDestination.projectStale',
-          '{host} changed while this form was open. Choose the project again before saving.'
-        ).replace('{host}', revalidated.entry.label),
+          '{{host}} changed while this form was open. Choose the project again before saving.',
+          { host: revalidated.entry.label }
+        ),
         recovery: 'retry',
         severity: 'owner'
       }
@@ -283,8 +284,9 @@ export function showAutomationSavedToast(
     moveTarget
       ? translate(
           'auto.components.automations.AutomationsPage.moved',
-          'Automation moved to {host}.'
-        ).replace('{host}', () => moveTarget.entry.authorityLabel)
+          'Automation moved to {{host}}.',
+          { host: moveTarget.entry.authorityLabel }
+        )
       : editingAutomationId !== null
         ? translate('auto.components.automations.AutomationsPage.244727e655', 'Automation updated.')
         : translate('auto.components.automations.AutomationsPage.2a20596d6b', 'Automation saved.')

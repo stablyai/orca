@@ -146,8 +146,9 @@ export function useAutomationCreateDestination(
           notice: {
             message: translate(
               'auto.components.automations.createDestination.stale',
-              '{host} changed while this form was open. Choose it again before saving.'
-            ).replace('{host}', revalidated.entry.label),
+              '{{host}} changed while this form was open. Choose it again before saving.',
+              { host: revalidated.entry.label }
+            ),
             recovery: 'retry',
             severity: 'owner'
           }
