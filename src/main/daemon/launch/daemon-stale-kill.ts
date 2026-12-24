@@ -107,16 +107,15 @@ export async function killStaleDaemon(
     )
   }
   const inspectOwner = (owner: NonNullable<ReturnType<typeof parseDaemonPidOwner>>) =>
-    pidIdentity.inspectDaemonProcessIdentity(
-      owner.pid,
+    pidIdentity.inspectDaemonProcessIdentity(owner.pid, {
       socketPath,
       tokenPath,
-      owner,
-      owner.launchSocketPath,
-      owner.launchTokenPath,
-      options?.requiredLaunchNonce,
-      owner.launchNonce ?? undefined
-    )
+      recorded: owner,
+      launchSocketPath: owner.launchSocketPath,
+      launchTokenPath: owner.launchTokenPath,
+      requiredLaunchNonce: options?.requiredLaunchNonce,
+      expectedLaunchNonce: owner.launchNonce ?? undefined
+    })
   let killedDaemon = false
   let confirmedAbsent = false
   let liveOwnerSurvived = false
@@ -152,11 +151,13 @@ export async function killStaleDaemon(
       if (parsedPid && identity === 'mismatch') {
         notifyOwnerAbsent()
       }
-      if (options?.requiredLaunchNonce !== undefined && identity !== 'match') {
-        if (!parsedPid || identity !== 'mismatch' || !isPidExited(parsedPid.pid)) {
-          notifyOwnerAbsentIfExited(parsedPid?.pid)
-          return survived()
-        }
+      if (
+        options?.requiredLaunchNonce !== undefined &&
+        identity !== 'match' &&
+        (!parsedPid || identity !== 'mismatch' || !isPidExited(parsedPid.pid))
+      ) {
+        notifyOwnerAbsentIfExited(parsedPid?.pid)
+        return survived()
       }
       if (parsedPid && identity === 'unknown' && (await unprovableOwnerBlocks())) {
         // Inconclusive inspection proves nothing while the endpoint may still be served.
