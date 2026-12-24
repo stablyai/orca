@@ -1320,7 +1320,10 @@
           "doIt": "Benim için yap",
           "guideHere": "Burada bana yol göster",
           "guideBrowser": "Tarayıcımda bana yol göster",
-          "doItNote": "{{bot}} adımları uygular"
+          "doItNote": "{{bot}} adımları uygular",
+          "guideBrowserHow": "Buradan adım adım izleyerek siz tıklarsınız",
+          "guideHereHow": "Orca içinden siz tıklarsınız",
+          "stays": "Oturum bilgileriniz bilgisayarınızda kalır."
         },
         "progress": {
           "heading": "Google bağlantısı kuruluyor",
@@ -1328,7 +1331,12 @@
         },
         "continue": "Devam et",
         "connect": {
-          "signIn": "Google’da oturum aç"
+          "signIn": "Google’da oturum aç",
+          "finish": "Tamamlamak için oturum açın",
+          "inOrca": "Bilgisayarınızdaki Orca’da",
+          "orOnComputer": "{{email}} hesabını kullanmak için bilgisayarınızda oturum açın.",
+          "signedInAs": "{{email}} olarak oturum açtınız.",
+          "whichAccount": "{{bot}} hangi hesabı kullanmalı?"
         },
         "connected": {
           "heading": "Google bağlandı"
@@ -1346,7 +1354,8 @@
           "copyForAdmin": "Yöneticinize göndermek için kopyalayın",
           "checkAgain": "Yeniden kontrol et",
           "continue": "Devam et",
-          "startOver": "Baştan başla"
+          "startOver": "Baştan başla",
+          "orOnComputer": "Bilgisayarınızdaki Orca’da {{action}}"
         },
         "otherAccount": "Hesap değiştir",
         "letMe": "Bu işlemi ben yapayım",
@@ -1388,6 +1397,15 @@
             "type": "Application type olarak <b>Desktop app</b> seçin, ardından <b>Create</b> düğmesine tıklayın.",
             "agent": "<b>Use this client for an AI-powered agent</b> seçeneği görünüyorsa işaretleyin.",
             "download": "<b>Download JSON</b> düğmesine tıklayın. Orca anahtarı kaydeder."
+          },
+          "branding": {
+            "accept": "<b>I agree</b> kutusunu işaretleyin, ardından <b>Create</b> düğmesine tıklayın",
+            "app": "Uygulama adı <b>Orca</b>",
+            "begin": "<b>Get started</b> düğmesine tıklayın",
+            "emails": "<b>support</b> ve <b>contact</b> için kendi e-posta adresiniz",
+            "isEither": "Audience olarak Gmail için <b>External</b>, iş için <b>Internal</b>",
+            "isExternal": "Audience <b>External</b>",
+            "isInternal": "Audience <b>Internal</b>"
           }
         },
         "blocker": {
@@ -1402,9 +1420,33 @@
           "needsPermission": "Son adım: {{services}} hizmetlerine izin verin. Google her hizmet için bir kutu gösterir; hepsini işaretleyin.",
           "apiOff": "{{services}} hizmetleri Google Cloud’da kapalı.",
           "adminBlocked": "Şirketinizin Google yöneticisi şu hizmetleri engelledi: {{services}}.",
-          "checkFailed": "Orca şu hizmetleri kontrol edemedi: {{services}}."
+          "checkFailed": "Orca şu hizmetleri kontrol edemedi: {{services}}.",
+          "pausedHere": "Burada duraklatıldı. Şu ana kadarki işlemler kaydedildi."
         },
-        "adminRequest": "Lütfen Admin console’da (Security › API controls › Manage third-party app access) bu Google uygulamasını Trusted olarak işaretleyin: {{clientId}}"
+        "adminRequest": "Lütfen Admin console’da (Security › API controls › Manage third-party app access) bu Google uygulamasını Trusted olarak işaretleyin: {{clientId}}",
+        "account": {
+          "which": "Hangi Google hesabı?"
+        },
+        "capsule": {
+          "stopped": "Google kurulumu durduruldu"
+        },
+        "changeAccount": "Başka bir Google hesabı kullan",
+        "changeServices": "{{bot}} için nelerin kullanılabileceğini değiştir",
+        "connectHow": "{{bot}}, Google Cloud’da sizin yerinize kurar.",
+        "connectTitle": "Google’a bağlan",
+        "dontSetUp": "Google’ı kurma",
+        "endedCapsule": "Google kurulumu sona erdi",
+        "fallbackTitle": "Google kurulumu",
+        "keepChatting": "Sohbete devam edebilirsiniz.",
+        "letBot": "{{bot}} yapsın",
+        "paused": "Google kurulumu duraklatıldı",
+        "savedSoFar": "Şu ana kadarki işlemler kaydedildi.",
+        "services": {
+          "canUse": "{{bot}} neleri kullanabilir?",
+          "changesToo": "Seçtiklerinizi okuyabilir ve değiştirebilir.",
+          "findsNames": "Kişilerinizde adları da arar."
+        },
+        "stopSetup": "Kurulumu durdur"
       },
       "importDone": {
         "title": "{{name}}, {{app}} uygulamasından aktarıldı",
@@ -1446,7 +1488,8 @@
         "signingSecret": "İmzalama sırrı",
         "sampleCall": "Örnek çağrı",
         "send": "Gönder"
-      }
+      },
+      "finishOnComputer": "Bilgisayarınızdaki Orca’da tamamlayın"
     },
     "eventRow": {
       "running": "Çalışıyor",
