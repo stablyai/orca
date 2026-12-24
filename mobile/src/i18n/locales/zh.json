@@ -5238,6 +5238,7 @@
         "keptMany": "保留了被其他聊天覆盖的 {{count}} 行",
         "keptOne": "保留了被另一个聊天覆盖的一行",
         "owner": "你，在设置中",
+        "cli": "来自 Orca CLI",
         "secret": "{{author}} · 无法撤销：其中包含机密信息",
         "tidied_other": "整理了 {{count}} 行",
         "tidied_one": "整理了 {{count}} 行",

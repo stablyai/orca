@@ -3649,6 +3649,7 @@
         "chatFrom": "{{chat}} · de {{source}}",
         "kept": "Orca · {{chat}} sobrescreveu",
         "owner": "Você, em Configurações",
+        "cli": "Pela CLI do Orca",
         "bot": "Esquecer, de {{chat}}",
         "undo": "Desfazer",
         "tidyUp": "Arrumação · Desfazer restaura todas as alterações dela no MEMORY.md",
