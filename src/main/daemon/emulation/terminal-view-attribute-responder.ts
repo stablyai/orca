@@ -14,6 +14,10 @@ import {
   type TerminalOscSpecialColorSlot
 } from '../../../shared/terminal/protocol/queries/terminal-osc-appearance-query'
 import { installProgramStatusQueryResponder } from '../../../shared/program-status/query-responder'
+import {
+  MODE_2031,
+  mode2031StatusReport
+} from '../../../shared/terminal/protocol/queries/terminal-color-scheme-protocol'
 
 type ViewAttributeParser = Pick<Terminal['parser'], 'registerOscHandler' | 'registerCsiHandler'>
 
@@ -151,6 +155,25 @@ export function installTerminalViewAttributeResponder(
         )
       )
     }
+    return true
+  })
+
+  // xterm reports 2031 as unrecognized; track the subscription in parse order (seeds included) and answer DECRQM like the pane does.
+  let mode2031Subscribed = false
+  const trackMode2031 = (subscribed: boolean) => (params: (number | number[])[]) => {
+    if (params.includes(MODE_2031)) {
+      mode2031Subscribed = subscribed
+    }
+    // Fall through so xterm still applies every other mode in the sequence.
+    return false
+  }
+  deps.parser.registerCsiHandler({ prefix: '?', final: 'h' }, trackMode2031(true))
+  deps.parser.registerCsiHandler({ prefix: '?', final: 'l' }, trackMode2031(false))
+  deps.parser.registerCsiHandler({ prefix: '?', intermediates: '$', final: 'p' }, (params) => {
+    if (params[0] !== MODE_2031) {
+      return false
+    }
+    deps.emitReply(mode2031StatusReport(mode2031Subscribed))
     return true
   })
 

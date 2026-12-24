@@ -322,6 +322,50 @@ describe('view-attribute bridge replies (after renderer push)', () => {
   })
 })
 
+describe('mode 2031 DECRQM', () => {
+  const DECRQM_2031 = '\x1b[?2031$p'
+
+  it('reports the subscription in parse order and leaves other modes to xterm', async () => {
+    const { runtime, replies } = createResponderRuntime()
+    markHiddenRendererPty('pty-2031')
+
+    for (const chunk of [
+      DECRQM_2031,
+      '\x1b[?2031h',
+      DECRQM_2031,
+      '\x1b[?2031l',
+      `${DECRQM_2031}\x1b[?2026$p`,
+      `\x1b[?1049;2031h${DECRQM_2031}`
+    ]) {
+      runtime.onPtyData('pty-2031', chunk, Date.now())
+    }
+    await settle(runtime, 'pty-2031')
+
+    expect(replies.map((reply) => reply.data)).toEqual([
+      '\x1b[?2031;2$y',
+      '\x1b[?2031;1$y',
+      '\x1b[?2031;2$y',
+      '\x1b[?2026;2$y',
+      '\x1b[?2031;1$y'
+    ])
+  })
+
+  it('stays silent while a viewer owns the queries, yet keeps the subscription it saw', async () => {
+    const { runtime, replies } = createResponderRuntime()
+    markHiddenRendererPty('pty-2031-view')
+    const release = runtime.registerRemoteTerminalViewSubscriber('pty-2031-view')
+
+    runtime.onPtyData('pty-2031-view', `\x1b[?2031h${DECRQM_2031}`, Date.now())
+    await settle(runtime, 'pty-2031-view')
+    expect(replies).toEqual([])
+
+    release()
+    runtime.onPtyData('pty-2031-view', DECRQM_2031, Date.now())
+    await settle(runtime, 'pty-2031-view')
+    expect(replies.map((reply) => reply.data)).toEqual(['\x1b[?2031;1$y'])
+  })
+})
+
 describe('per-PTY OSC color SET layering', () => {
   it('layers an OSC 4 SET over the pushed base, isolated per PTY', async () => {
     const { runtime, replies } = createResponderRuntime()

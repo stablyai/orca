@@ -12,6 +12,10 @@ import { guardParserHandler } from './terminal-parser-handler-guard'
 import { parseSgrMouseReport } from '../input/pointer/terminal-pointer-input-sequences'
 import { installProgramStatusQueryResponder } from '../../../../../shared/program-status/query-responder'
 import { terminalThemeColorSchemeReport } from '../appearance/terminal-view-attributes-publisher'
+import {
+  MODE_2031,
+  mode2031StatusReport
+} from '../../../../../shared/terminal/protocol/queries/terminal-color-scheme-protocol'
 
 export const DEFAULT_DA1_RESPONSE = '\x1b[?1;2c'
 
@@ -38,6 +42,8 @@ type TerminalCapabilityRepliesDeps = {
   skipOscColorQueryReplies?: () => boolean
   /** False while the pane's execution host cannot read OSC 7501 (see PROGRAM_STATUS_RUNTIME_CAPABILITY). */
   answerProgramStatusQueries?: () => boolean
+  /** The pane's mode-2031 subscription, the same state that gates `?997` flips. */
+  isMode2031Subscribed?: () => boolean
 }
 
 // Adds Sixel to a DA1 response so DA1-detecting image tools emit Sixel; idempotent.
@@ -262,6 +268,19 @@ export function installTerminalCapabilityReplyHandlers(
         }
         if (!deps.isReplaying()) {
           deps.sendInput(terminalThemeColorSchemeReport(deps.terminal.options.theme))
+        }
+        return true
+      })
+    ),
+    // xterm reports 2031 as unrecognized even though panes implement it; answer DECRQM from the pane's subscription.
+    deps.parser.registerCsiHandler(
+      { prefix: '?', intermediates: '$', final: 'p' },
+      guardParserHandler('csi-mode-2031-status-query', (params) => {
+        if (params[0] !== MODE_2031) {
+          return false
+        }
+        if (!deps.isReplaying()) {
+          deps.sendInput(mode2031StatusReport(deps.isMode2031Subscribed?.() === true))
         }
         return true
       })

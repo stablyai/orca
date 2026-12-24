@@ -11,6 +11,13 @@ export function mode2031SequenceFor(mode: TerminalColorSchemeMode): string {
   return mode === 'dark' ? '\x1b[?997;1n' : '\x1b[?997;2n'
 }
 
+export const MODE_2031 = 2031
+
+// DECRPM for DECRQM `CSI ?2031$p`: 1 set, 2 reset. xterm reports 0 (unrecognized), which tells spec-following apps never to subscribe.
+export function mode2031StatusReport(subscribed: boolean): string {
+  return `\x1b[?${MODE_2031};${subscribed ? 1 : 2}$y`
+}
+
 export function resolveTerminalColorSchemeMode(
   settings: Pick<GlobalSettings, 'theme'> | null | undefined,
   systemPrefersDark: boolean
