@@ -1,5 +1,11 @@
 // Capture the authority's SSH generation so it can reject removed or re-registered targets at write time.
 
+import type {
+  Automation,
+  AutomationCreateInput
+} from '../../shared/automations/automation-definition'
+import { hasExtraAgentArgs } from '../../shared/agent-launch/startup/automation-extra-agent-args'
+import { AUTOMATION_LAUNCH_SETUP_RUNTIME_CAPABILITY } from '../../shared/automations/automation-runtime-capabilities'
 import {
   AUTOMATION_OWNER_CONFLICT_CODES,
   AutomationOwnerConflictError
@@ -14,9 +20,25 @@ import type { AutomationShowPayload } from './automation-format'
 import { listEnvironments } from '../../shared/remote-runtime/host-store/runtime-environment-store'
 import { RuntimeClient } from '../runtime/client'
 import { fetchSshTargetSummaries } from '../hosts/host-selector-alternatives'
+import { callerChat } from './automation-caller-chat'
+import {
+  assertAutomationFieldsSupported,
+  readAutomationHostCapabilities
+} from './automation-host-support'
 
 /** Empty selectors mean the execution host cannot change. */
 export type AutomationDestinationTarget = { repo?: string; workspace?: string }
+
+export type AutomationCreateParams = Omit<
+  AutomationCreateInput,
+  'projectId' | 'setupDecision' | 'timezone'
+> & {
+  destination?: AutomationDestination
+  repo?: string
+  setupDecision?: 'run' | 'skip'
+  timezone?: string
+  workspace?: string
+}
 
 async function resolveTargetRepo(
   client: RuntimeClient,
@@ -90,13 +112,11 @@ export async function resolveAutomationDestination(
 }
 
 /** A local CLI creates a managed SSH host's automation on its Orca server (#24863), by the ids both share. */
-export async function routeAutomationCreate<
-  TCreate extends { repo?: string; workspace?: string; runContext?: unknown }
->(
+async function routeAutomationCreate(
   client: RuntimeClient,
   target: AutomationDestinationTarget,
-  create: TCreate
-): Promise<{ writer: RuntimeClient; params: TCreate & { destination?: AutomationDestination } }> {
+  create: AutomationCreateParams
+): Promise<{ writer: RuntimeClient; params: AutomationCreateParams }> {
   const { destination, repo, worktreeId } = await resolveAutomationWriteTarget(client, target)
   const here = { writer: client, params: { ...create, ...(destination ? { destination } : {}) } }
   const connectionId = repo ? getRepoRoutingConnectionId(repo) : null
@@ -133,4 +153,27 @@ export async function resolveAutomationMutationState(
 ): Promise<AutomationShowPayload> {
   const result = await client.call<AutomationShowPayload>('automation.show', { id })
   return result.result
+}
+
+export async function createRepoAutomation(
+  client: RuntimeClient,
+  target: AutomationDestinationTarget,
+  create: AutomationCreateParams
+) {
+  const clientCapabilities = await assertAutomationFieldsSupported(client, create)
+  const { writer, params } = await routeAutomationCreate(client, target, create)
+  const writerCapabilities =
+    writer === client ? clientCapabilities : await assertAutomationFieldsSupported(writer, create)
+  // The host rejects requests that combine a launch patch with legacy extra arguments.
+  const useTerminalPatch =
+    !hasExtraAgentArgs(create.extraAgentArgs) &&
+    (writerCapabilities ?? (await readAutomationHostCapabilities(writer))).includes(
+      AUTOMATION_LAUNCH_SETUP_RUNTIME_CAPABILITY
+    )
+  const { extraAgentArgs: _blank, ...rest } = params
+  // The caller's chat lives on this client's host, so only a local write names it.
+  return writer.call<{ automation: Automation }>('automation.create', {
+    ...(useTerminalPatch ? { ...rest, launchSetupPatch: { surface: 'terminal' } } : params),
+    ...(writer === client ? callerChat() : {})
+  })
 }

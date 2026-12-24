@@ -1,5 +1,6 @@
 import { ImeInput } from '@/lib/text-input/ime/ime-text-field'
 import React, { useState } from 'react'
+import { flushSync } from 'react-dom'
 import { Plus } from 'lucide-react'
 import { Input } from '@/components/ui/input'
 import type {
@@ -112,7 +113,8 @@ export function ProjectDateCell({
           event.currentTarget.blur()
         } else if (event.key === 'Escape') {
           event.preventDefault()
-          setDraft(value)
+          // Why: blur() runs onBlur at once; without the flush it saves the edit.
+          flushSync(() => setDraft(value))
           event.currentTarget.blur()
         }
       }}

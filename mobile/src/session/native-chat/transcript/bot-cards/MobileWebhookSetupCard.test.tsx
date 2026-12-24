@@ -164,6 +164,7 @@ it('turns Copy URL on when the hook cannot be read, with no key panel to open', 
 
 it('resolves remote webhook targets to the relayed server client or marks offline cleanly', () => {
   const pairedHostClient = createFakeRpcClient()
+  const disconnected = createFakeRpcClient({ getState: () => 'disconnected' })
   const ready = resolveMobileWebhookRemoteTarget({
     remoteHost: {
       environmentId: 'env-orca-ha',
@@ -174,7 +175,11 @@ it('resolves remote webhook targets to the relayed server client or marks offlin
     pairedHostId: 'mac-studio',
     pairedHostClient,
     hostCapabilities: [MOBILE_DESKTOP_RELAY_RUNTIME_CAPABILITY],
-    directPairings: new Map([['mac-studio', { installationId: 'inst-mac-studio' }]]),
+    directPairings: new Map([
+      ['mac-studio', { installationId: 'inst-mac-studio' }],
+      ['orca-ha', { installationId: 'inst-orca-ha' }]
+    ]),
+    directClients: [{ hostId: 'orca-ha', client: disconnected }],
     relayHosts: [
       {
         hostId: 'runtime:env-orca-ha',
@@ -188,6 +193,7 @@ it('resolves remote webhook targets to the relayed server client or marks offlin
   })
   expect(ready.offline).toBe(false)
   expect(ready.client).not.toBeNull()
+  expect(ready.client).not.toBe(disconnected)
   expect(ready.botName).toBe('Alert Triage')
 
   const unavailable = resolveMobileWebhookRemoteTarget({

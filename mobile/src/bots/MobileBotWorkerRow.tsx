@@ -3,7 +3,7 @@ import { View } from 'react-native'
 import { CircleX } from 'lucide-react-native'
 import { AGENT_FAILURE_COLOR, AgentStateDot } from '../agents/presentation/AgentStateDot'
 import { ListRow } from '../components/list/ListGroup'
-import { useNow } from '../hooks/use-now'
+import { useSharedNowSnapshot } from '../hooks/use-now'
 import type { Translate } from '../i18n/mobile-i18n'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { spacing } from '../theme/mobile-theme'
@@ -77,8 +77,7 @@ export function MobileBotWorkerRow({
   const t = useMobileTranslation()
   const idle = worker.idle || worker.waitsOnBackground
   const counting = worker.state === 'running' && !idle
-  const now = useNow(1_000, counting)
-  const end = counting ? now : worker.settledAt
+  const end = useSharedNowSnapshot(1_000, (now) => (counting ? now : worker.settledAt), counting)
   const workerState = idle
     ? workerActivityBadgeLabel('idle', t)
     : botWorkerStateWord(worker.state, t)

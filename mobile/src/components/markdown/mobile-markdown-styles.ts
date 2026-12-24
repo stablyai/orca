@@ -8,6 +8,8 @@ export const MOBILE_MARKDOWN_DOCUMENT_SCALE = 14 / 13
 // Typed as number so the chat ramp can set its own gaps.
 const BLOCK_GAP: number = spacing.lg
 const LIST_GAP: number = spacing.sm
+const INLINE_CODE_RADIUS: number = radii.mark
+const TABLE_RADIUS: number = radii.surface
 
 // Typed as numbers, not the spacing tokens' literals, so the chat ramp can pad its cells more and still
 // share this sheet's type.
@@ -37,9 +39,9 @@ export const stylesSheet = themedStyleSheet((colors) => ({
     fontSize: 18,
     lineHeight: 25
   },
+  // Weight alone: a brighter colour on top would make it louder than the headings.
   bold: {
-    fontWeight: '700',
-    color: colors.textPrimary
+    fontWeight: '600'
   },
   italic: {
     fontStyle: 'italic'
@@ -47,19 +49,18 @@ export const stylesSheet = themedStyleSheet((colors) => ({
   strike: {
     textDecorationLine: 'line-through'
   },
-  // In the text's own colour, told apart by a muted underline rather than the accent.
+  // In the text's own colour, told apart by a faint underline rather than the accent.
   link: {
     textDecorationLine: 'underline',
-    textDecorationColor: colors.textMuted
+    textDecorationColor: colors.markdownRule
   },
-  // A soft fill without an edge, a step smaller than the text around it; translucent so it reads in
-  // your bubble, quotes and tables too.
+  // A faint tint in the text's own colour, a step smaller than the text around it; translucent so it
+  // reads in your bubble, quotes and tables too.
   inlineCode: {
     fontFamily: typography.monoFamily,
     fontSize: 11,
-    color: colors.textPrimary,
-    backgroundColor: colors.translucentFill,
-    borderRadius: radii.mark,
+    backgroundColor: colors.markdownCodeFill,
+    borderRadius: INLINE_CODE_RADIUS,
     paddingHorizontal: 4
   },
   // GitHub's inline tags: raised and lowered small text, a key cap, an insertion.
@@ -79,25 +80,19 @@ export const stylesSheet = themedStyleSheet((colors) => ({
     backgroundColor: 'transparent',
     paddingHorizontal: 0
   },
+  // A GitHub alert as GitHub draws it: a bar in its kind's colour and a coloured title, no box.
   callout: {
-    borderLeftWidth: 2,
-    borderTopRightRadius: radii.surface,
-    borderBottomRightRadius: radii.surface,
-    backgroundColor: colors.chatPanel,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
+    borderLeftWidth: 3,
+    paddingLeft: 14,
     gap: spacing.sm
   },
-  calloutTitle: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
-  calloutTitleText: { fontSize: 13, fontWeight: '600' },
+  calloutTitle: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  calloutTitleText: { fontSize: 13, fontWeight: '500' },
+  // A bar and quieter words, as GitHub draws it: no box around a quote.
   quote: {
-    borderLeftWidth: 2,
-    borderLeftColor: colors.borderSubtle,
-    borderTopRightRadius: radii.surface,
-    borderBottomRightRadius: radii.surface,
-    backgroundColor: colors.chatPanel,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
+    borderLeftWidth: 3,
+    borderLeftColor: colors.markdownRule,
+    paddingLeft: 14,
     gap: spacing.sm
   },
   quoteText: {
@@ -105,11 +100,10 @@ export const stylesSheet = themedStyleSheet((colors) => ({
     lineHeight: 21,
     color: colors.textSecondary
   },
-  // Unclipped, so the header's 44 pt targets reach past its 32 pt line; the code scrolls in its own view.
+  // One quiet fill, no edge. Unclipped, so the copy button's 44 pt target reaches past its 36 pt line;
+  // the code scrolls in its own view.
   codeBlock: {
-    backgroundColor: colors.chatPanel,
-    borderWidth: 1,
-    borderColor: colors.borderSubtle,
+    backgroundColor: colors.markdownCodeBlock,
     borderRadius: radii.surface
   },
   codeHeader: {
@@ -118,8 +112,8 @@ export const stylesSheet = themedStyleSheet((colors) => ({
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: spacing.sm,
-    minHeight: 32,
-    paddingLeft: spacing.md,
+    minHeight: 36,
+    paddingLeft: 14,
     paddingRight: spacing.xs
   },
   codeLanguage: {
@@ -128,21 +122,15 @@ export const stylesSheet = themedStyleSheet((colors) => ({
     color: colors.textMuted
   },
   codeBody: {
-    flexDirection: 'row',
-    paddingTop: spacing.xxs,
-    paddingBottom: spacing.md
-  },
-  // Wrapped mode drops line numbers; column flow avoids web flex-row min-width:auto overflow on Text.
-  codeBodyWrapped: { flexDirection: 'column' },
-  codeLineNumbers: {
-    paddingHorizontal: spacing.sm,
-    color: colors.textMuted,
-    textAlign: 'right'
+    paddingBottom: 14
   },
   codeLines: {
-    paddingRight: spacing.md
+    paddingHorizontal: 14
   },
-  codeLinesWrapped: { minWidth: 0, paddingLeft: spacing.md },
+  // The ground a long line fades into at the scroll's edge; GitHub surfaces vary, so only chat sets one.
+  codeFade: { backgroundColor: 'transparent' },
+  // Column flow avoids web flex-row min-width:auto overflow on wrapped Text.
+  codeLinesWrapped: { minWidth: 0 },
   // 32 pt boxes 12 apart, so their 44 pt targets meet without overlapping.
   codeActions: {
     flexDirection: 'row',
@@ -199,6 +187,15 @@ export const stylesSheet = themedStyleSheet((colors) => ({
     fontSize: 11,
     color: colors.textSecondary
   },
+  // The table's frame and the ground its overflow fades into: framed like GitHub here, open in chat.
+  tableFrame: {
+    borderWidth: 1,
+    borderColor: colors.borderSubtle,
+    borderRadius: TABLE_RADIUS,
+    overflow: 'hidden',
+    backgroundColor: colors.chatPanel
+  },
+  tableFade: { backgroundColor: colors.chatPanel },
   tableScroll: {
     minWidth: '100%'
   },
@@ -224,7 +221,9 @@ export const stylesSheet = themedStyleSheet((colors) => ({
   tableCellLastColumn: { borderRightWidth: 0 },
   tableCellLastRow: { borderBottomWidth: 0 },
   tableHeader: {
-    fontWeight: '700',
+    fontSize: 12,
+    lineHeight: 17,
+    fontWeight: '600',
     backgroundColor: colors.bgRaised
   },
   list: { gap: LIST_GAP },
@@ -233,15 +232,19 @@ export const stylesSheet = themedStyleSheet((colors) => ({
     alignItems: 'flex-start',
     gap: spacing.sm
   },
+  // A bullet's column holds its own space before the words.
+  listItemBullet: { gap: 0 },
   listItemRtl: { flexDirection: 'row-reverse' },
+  // An ordered item's number, right-aligned in its column (listNumberColumn).
   listMarker: {
-    // A floor, not a width: "10." would wrap inside a fixed 16.
-    minWidth: 16,
     fontSize: 13,
     lineHeight: 21,
-    color: colors.textMuted,
-    textAlign: 'center'
+    color: colors.textSecondary,
+    textAlign: 'right'
   },
+  // A drawn bullet, hung close to its words; the colour stays visible beside the text.
+  bulletMark: { backgroundColor: colors.textSecondary },
+  bulletRing: { borderColor: colors.textSecondary },
   // A footnote in an RTL row reads "2." right to left, its dot beside the text, as listNumberColumn does for ordered items.
   listMarkerRtl: { writingDirection: 'rtl' },
   listItemBody: {
@@ -322,13 +325,12 @@ export const markdownTonesSheet = themedStyles(
     muted: { ...DEFAULT_MARKDOWN_TONE, text: { color: colors.textMuted } },
     // Text under the heading it follows, such as an item's description under its title.
     quiet: { ...DEFAULT_MARKDOWN_TONE, text: { color: colors.textSecondary } },
-    // An agent's reply in the chat: desktop's softer strong chat foreground, headings at full strength.
+    // An agent's reply in the chat: desktop's softer strong chat foreground; headings rise by weight alone.
     reply: {
       text: { color: colors.chatForegroundStrong },
       secondary: null,
       link: null,
-      inlineCode: null,
-      heading: { color: colors.textPrimary }
+      inlineCode: null
     },
     // Desktop's user bubble only strengthens the text; links and code keep their chat colors.
     userMessage: { ...DEFAULT_MARKDOWN_TONE, text: { color: colors.chatForegroundStrong } }

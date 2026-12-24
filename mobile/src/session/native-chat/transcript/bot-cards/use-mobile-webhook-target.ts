@@ -51,11 +51,14 @@ export function resolveMobileWebhookRemoteTarget(args: {
   const botName = remoteHost.botName ?? remoteHost.label ?? chatBotName
   if (remoteHost.installationId) {
     const pairedInstallationId = directPairings.get(pairedHostId)?.installationId
-    if (pairedHostClient && pairedInstallationId === remoteHost.installationId) {
+    if (
+      pairedHostClient?.getState() === 'connected' &&
+      pairedInstallationId === remoteHost.installationId
+    ) {
       return {
         client: pairedHostClient,
         botName,
-        offline: pairedHostClient.getState() !== 'connected',
+        offline: false,
         loading: false
       }
     }
@@ -64,19 +67,21 @@ export function resolveMobileWebhookRemoteTarget(args: {
         if (pairing.installationId !== remoteHost.installationId) {
           continue
         }
-        const match = directClients.find((entry) => entry.hostId === hostId)
+        const match = directClients.find(
+          (entry) => entry.hostId === hostId && entry.client.getState() === 'connected'
+        )
         if (match) {
           return {
             client: match.client,
             botName,
-            offline: match.client.getState() !== 'connected',
+            offline: false,
             loading: false
           }
         }
       }
     }
   }
-  if (!pairedHostClient) {
+  if (pairedHostClient?.getState() !== 'connected') {
     return { client: null, botName, offline: true, loading: false }
   }
   if (relayHosts === null) {
