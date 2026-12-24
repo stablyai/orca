@@ -14,7 +14,7 @@ import { buildKnownOrcaWorkspaceLayouts } from '../../../../shared/worktree/visi
 import {
   computeWorktreePath,
   getWorktreePathSettings
-} from '../../../ipc/worktrees/paths/worktree-logic'
+} from '../../../workspaces/paths/worktree-logic'
 import { buildDetectedCatalogWorktrees } from '../../../ipc/worktrees/listing/ssh-worktree-fallback'
 
 vi.mock('electron', () => ({
