@@ -200,7 +200,7 @@ it('keeps text the window hands over as it closes after the commit request', () 
   createRendererShutdownCheckpointService(store).stage({
     sessions: [
       {
-        state: getDefaultWorkspaceSession(),
+        state: { ...getDefaultWorkspaceSession(), activeWorktreeId: STAYING },
         view: viewOf(file(MOVING, 'a.md', 'new'), file(STAYING, 'c.md', 'new'))
       }
     ],
@@ -208,6 +208,7 @@ it('keeps text the window hands over as it closes after the commit request', () 
   })
   expect(draftsOf(MOVING)).toEqual({ 'a.md': 'new', 'b.md': undefined })
   expect(draftsOf(STAYING)).toEqual({ 'c.md': 'new' })
+  expect(store.getWorkspaceSession().activeWorktreeId).toBeNull()
 })
 
 it.each(['destination-committed', 'retained'] as const)(
@@ -220,7 +221,8 @@ it.each(['destination-committed', 'retained'] as const)(
   }
 )
 
-it('keeps the text of a project given back from its old host', async () => {
+it('keeps the text and visit of a project given back from its old host', async () => {
+  store.patchWorkspaceSession({ lastVisitedAtByWorktreeId: { [MOVING]: 5 } })
   seedMove('retained')
   onLock = saveChatsOnlyPage
   const release = await releaseWslMovesForNewHost(root, 'Ubuntu', {
@@ -239,6 +241,7 @@ it('keeps the text of a project given back from its old host', async () => {
     reloadWindow: reloadWslMoveWindowsNow
   })
   expect(release.kind).toBe('released')
+  expect(store.getWorkspaceSession().lastVisitedAtByWorktreeId).toMatchObject({ [MOVING]: 5 })
   expect(draftsOf(MOVING)).toEqual({ 'a.md': 'old', 'b.md': undefined })
   expect(draftsOf(STAYING)).toEqual({ 'c.md': 'new' })
 })

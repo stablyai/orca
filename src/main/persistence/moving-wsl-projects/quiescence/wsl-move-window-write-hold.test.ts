@@ -123,3 +123,9 @@ it('reloads every window, and resumes saves once all have loaded', async () => {
   project.finishLoad()
   expect(isWslMoveWindowWriteHeld()).toBe(false)
 })
+
+it('unlocks after a rewrite pass that rewrote no window state', async () => {
+  await lockWslMoveWindows()
+  reloadWslMoveWindowWithWritesHeld()
+  expect(main.state).toEqual({ locked: false, reloads: 0 })
+})

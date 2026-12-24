@@ -11,6 +11,17 @@ afterEach(async () => {
   vi.unstubAllGlobals()
 })
 
+const fileId = '/w/a.md'
+const openFile = {
+  id: fileId,
+  filePath: fileId,
+  relativePath: 'a.md',
+  worktreeId: 'repo-1::/w',
+  language: 'markdown',
+  isDirty: false,
+  mode: 'edit' as const
+}
+
 function typeInto(input: HTMLElement): boolean {
   return input.dispatchEvent(new Event('beforeinput', { bubbles: true, cancelable: true }))
 }
@@ -18,21 +29,10 @@ function typeInto(input: HTMLElement): boolean {
 it('stops input until unlocked, and saves text an editor had not handed over yet', async () => {
   const set = async () => ({ status: 'applied' })
   vi.stubGlobal('api', { session: { set, flush: async () => {} } })
-  const fileId = '/w/a.md'
   useAppStore.setState({
     workspaceSessionReady: true,
     hydrationSucceeded: true,
-    openFiles: [
-      {
-        id: fileId,
-        filePath: fileId,
-        relativePath: 'a.md',
-        worktreeId: 'repo-1::/w',
-        language: 'markdown',
-        isDirty: false,
-        mode: 'edit'
-      }
-    ]
+    openFiles: [openFile]
   })
   const release = registerPendingEditorFlush(fileId, () => {
     useAppStore.getState().setEditorDraft(fileId, 'last words')
@@ -62,3 +62,22 @@ it('reports a save main did not store as failed', async () => {
   await followWslMoveTypingLock({ phase: 'lock', requestId: 'r1', reason: 'move' }, respond)
   expect(respond).toHaveBeenCalledWith({ requestId: 'r1', saved: false, unsavedFiles: [] })
 })
+
+it.each(['lock', 'check'] as const)(
+  'names unsaved files on %s when the window saves nothing, as after a failed session load',
+  async (phase) => {
+    useAppStore.setState({
+      workspaceSessionReady: true,
+      hydrationSucceeded: false,
+      openFiles: [{ ...openFile, isDirty: true }],
+      editorDrafts: { [fileId]: 'typed' }
+    })
+    const respond = vi.fn()
+    await followWslMoveTypingLock({ phase, requestId: 'r1', reason: 'move' }, respond)
+    expect(respond).toHaveBeenCalledWith(
+      expect.objectContaining({
+        unsavedFiles: [expect.objectContaining({ path: 'a.md', inSession: false })]
+      })
+    )
+  }
+)

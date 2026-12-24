@@ -51,10 +51,11 @@ function setLocked(reason: WslMoveTypingLockReason | null): void {
   flushSync(() => useWslMoveTypingLock.setState({ reason }))
 }
 
-function unsavedFilesOf(payload: WorkspaceSessionState): WslMoveUnsavedFile[] {
+/** `payload`: what the window saves; null when it saves nothing, as after a failed load of its session. */
+function unsavedFilesOf(payload: WorkspaceSessionState | null): WslMoveUnsavedFile[] {
   return filesWithUnsavedEdits(useAppStore.getState()).flatMap((file) => {
     const fileKey = editorFileKey(file)
-    const inSession = (payload.openFilesByWorktree?.[file.worktreeId] ?? []).some(
+    const inSession = (payload?.openFilesByWorktree?.[file.worktreeId] ?? []).some(
       (row) => row.dirtyDraftContent !== undefined && editorFileKey(row) === fileKey
     )
     return inSession && file.runtimeEnvironmentId
@@ -66,7 +67,7 @@ function unsavedFilesOf(payload: WorkspaceSessionState): WslMoveUnsavedFile[] {
 async function saveTypedText(): Promise<WslMoveWindowSave> {
   const opened = useAppStore.getState()
   if (!shouldPersistWorkspaceSession(opened)) {
-    return { saved: true, unsavedFiles: [] }
+    return { saved: true, unsavedFiles: unsavedFilesOf(null) }
   }
   await new Promise((resolve) => setTimeout(resolve, 0))
   const fileIds = opened.openFiles.map((file) => file.id)
@@ -95,9 +96,9 @@ export async function followWslMoveTypingLock(
   }
   if (request.phase === 'check') {
     const state = useAppStore.getState()
-    const unsavedFiles = shouldPersistWorkspaceSession(state)
-      ? unsavedFilesOf(buildWorkspaceSessionPayload(state))
-      : []
+    const unsavedFiles = unsavedFilesOf(
+      shouldPersistWorkspaceSession(state) ? buildWorkspaceSessionPayload(state) : null
+    )
     respond({ requestId: request.requestId, saved: true, unsavedFiles })
     return
   }
