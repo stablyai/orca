@@ -23,19 +23,17 @@ export function createLatestBlobDpapiUnprotect(): (blobBase64: string) => Promis
   return (blobBase64) => {
     if (latest?.blobBase64 !== blobBase64) {
       const entry = { blobBase64, result: unprotectWindowsDpapiCurrentUser(blobBase64) }
-      void entry.result.then(
-        (plaintext) => {
-          // Why: a transient CryptUnprotectData refusal must not pin Cursor usage until restart.
-          if (plaintext === null && latest === entry) {
-            latest = null
-          }
-        },
-        () => {
-          if (latest === entry) {
-            latest = null
-          }
+      const evict = (): void => {
+        if (latest === entry) {
+          latest = null
         }
-      )
+      }
+      // A null can be a transient CryptUnprotectData refusal, so it must not stick until restart.
+      void entry.result.then((plaintext) => {
+        if (plaintext === null) {
+          evict()
+        }
+      }, evict)
       latest = entry
     }
     return latest.result

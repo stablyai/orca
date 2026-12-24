@@ -21,7 +21,8 @@ it('retries the same DPAPI blob after a null refusal and still caches a later su
   const unprotect = createLatestBlobDpapiUnprotect()
   const blob = 'AQIDBAUGBwgJCgsMDQ4PEA=='
 
-  expect(await unprotect(blob)).toBeNull()
+  expect(await Promise.all([unprotect(blob), unprotect(blob)])).toEqual([null, null])
+  expect(calls).toBe(1)
   expect(await unprotect(blob)).toEqual(Buffer.from('cursor-cli-secret'))
   expect(await unprotect(blob)).toEqual(Buffer.from('cursor-cli-secret'))
   expect(calls).toBe(2)
