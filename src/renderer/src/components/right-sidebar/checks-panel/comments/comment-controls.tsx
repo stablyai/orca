@@ -33,16 +33,24 @@ import { copyClipboardText } from '@/lib/clipboard/copy-clipboard-text'
 
 export function CopyButton({
   text,
-  title: titleOverride
+  title: titleOverride,
+  ariaLabel,
+  copiedLabel,
+  disabled = false
 }: {
   text: string
   title?: string
+  ariaLabel?: string
+  copiedLabel?: string
+  disabled?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   const title =
     titleOverride ??
     t('auto.components.right.sidebar.checks.panel.content.copyComment', 'Copy comment')
-  const [copied, setCopied] = useState(false)
+  // Track what was copied, so new text (e.g. another filter) never reads as already copied.
+  const [copiedText, setCopiedText] = useState<string | null>(null)
+  const copied = copiedText === text
   const copiedResetTimerRef = useRef<number | null>(null)
   // Clipboard IPC may settle after unmount; do not start a reset timer then.
   const isMountedRef = useRef(false)
@@ -75,21 +83,27 @@ export function CopyButton({
           return
         }
         clearCopiedResetTimer()
-        setCopied(true)
+        setCopiedText(text)
         copiedResetTimerRef.current = window.setTimeout(() => {
           copiedResetTimerRef.current = null
-          setCopied(false)
+          setCopiedText(null)
         }, 1500)
       })
     },
     [clearCopiedResetTimer, t, text]
   )
 
+  const idleLabel = ariaLabel ?? title
+  const announcedLabel = copied && copiedLabel ? copiedLabel : idleLabel
+
   return (
     <button
+      type="button"
       ref={setCopyButtonRef}
-      className="p-1 rounded hover:bg-accent text-muted-foreground/40 hover:text-foreground transition-colors shrink-0"
+      className="p-1 rounded hover:bg-accent text-muted-foreground/40 hover:text-foreground transition-colors shrink-0 disabled:cursor-not-allowed disabled:opacity-40"
+      aria-label={announcedLabel}
       title={title}
+      disabled={disabled}
       onClick={handleCopy}
     >
       {copied ? <Check className="size-3" /> : <Copy className="size-3" />}
