@@ -1,4 +1,4 @@
-import React, { createContext, useContext } from 'react'
+import React, { useContext } from 'react'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -11,23 +11,15 @@ import {
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { normalizeUsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
-import { ProviderPanel } from './provider-usage-panel'
-import { UsageRefreshButton } from './UsageRefreshButton'
-import { getProviderDisplayName } from '../../../../../shared/agent-usage/display/usage-provider-windows'
-import { ProviderIdentityCard } from '../accounts/ProviderIdentityCard'
-import { UsageDisplayToggle } from './usage-meter'
+import { hasUsageData } from '../../../../../shared/agent-usage/display/usage-provider-windows'
+import { AccountUsageList, UnlistedAccountUsage } from '../accounts/AccountUsageList'
+import { ProviderUsageHeader } from '../accounts/ProviderUsageHeader'
+import { UsageProviderRefreshContext } from './UsageRefreshButton'
 import { ProviderLetterBadge, ProviderSegment } from './StatusBarProviderSegment'
 import { STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS } from '../composition/status-bar-context-menu-policy'
 import { canRefreshProviderUsage } from './usage-row-actions'
 import { appStoreActions } from '@/store/actions'
 import { isUsageDialogTarget, useStatusBarMenuFocusHandoff } from './status-bar-menu-handoff'
-
-export type UsageProviderRefresh = {
-  onRefreshProvider: (provider: ProviderRateLimits['provider']) => void
-  isProviderRefreshing: (provider: ProviderRateLimits['provider']) => boolean
-}
-
-export const UsageProviderRefreshContext = createContext<UsageProviderRefresh | null>(null)
 
 export function ProviderDetailsMenu({
   provider,
@@ -40,12 +32,8 @@ export function ProviderDetailsMenu({
   asSubmenu = false,
   triggerContent,
   trigger,
-  accountLabel,
-  panelFooter,
-  usageSignInHint,
-  accountStatus,
-  dialog,
-  variant = 'default'
+  signedOut = false,
+  dialog
 }: {
   provider: ProviderRateLimits | null
   iconOnly?: boolean
@@ -53,18 +41,16 @@ export function ProviderDetailsMenu({
   topContent?: React.ReactNode
   open?: boolean
   onOpenChange?: (open: boolean) => void
+  /** The accounts; without them the provider's own reading fills the panel. */
   children?: React.ReactNode
   // Drill into this provider from UsageRosterPanel using a full-width trigger row.
   asSubmenu?: boolean
   triggerContent?: React.ReactNode
   trigger?: React.ReactElement
-  accountLabel?: string
-  accountStatus?: React.ReactNode
-  panelFooter?: React.ReactNode
-  usageSignInHint?: string
+  /** The account in use needs a sign-in, so there is nothing to show as Used or Left. */
+  signedOut?: boolean
   /** Rendered outside the submenu content so a confirmation opened from the row stays mounted. */
   dialog?: React.ReactNode
-  variant?: 'default' | 'account'
 }): React.JSX.Element {
   const recordFeatureInteraction = appStoreActions.recordFeatureInteraction
   const usagePercentageDisplay = normalizeUsagePercentageDisplay(
@@ -96,44 +82,21 @@ export function ProviderDetailsMenu({
     <>
       {topContent}
       {provider ? (
-        <div className="p-2">
-          {variant === 'account' ? (
-            <ProviderIdentityCard
-              p={provider}
-              accountLabel={accountLabel}
-              footer={panelFooter}
-              usageSignInHint={usageSignInHint}
-              statusContent={accountStatus}
-              usagePercentageDisplay={usagePercentageDisplay}
-              onRefresh={providerRefresh}
-              isRefreshing={isRefreshing}
-              inMenu
-            />
-          ) : (
-            <ProviderPanel
-              p={provider}
-              usagePercentageDisplay={usagePercentageDisplay}
-              headerAction={<UsageDisplayToggle asMenuItem />}
-              refreshButton={
-                providerRefresh ? (
-                  <UsageRefreshButton
-                    providerName={getProviderDisplayName(provider.provider)}
-                    isRefreshing={isRefreshing}
-                    onRefresh={providerRefresh}
-                  />
-                ) : undefined
-              }
-            />
-          )}
-        </div>
+        <ProviderUsageHeader
+          p={provider}
+          onRefresh={providerRefresh}
+          isRefreshing={isRefreshing}
+          hideToggle={signedOut || (!children && !hasUsageData(provider))}
+        />
+      ) : children ? (
+        <DropdownMenuSeparator />
       ) : null}
-      {children ? (
-        <>
-          {/* Why: the account card is already bordered, so a rule under it is redundant. */}
-          {variant === 'account' && provider ? null : <DropdownMenuSeparator />}
-          {children}
-        </>
-      ) : null}
+      {children ??
+        (provider ? (
+          <AccountUsageList readings={[provider]}>
+            <UnlistedAccountUsage limits={provider} showResetCredits />
+          </AccountUsageList>
+        ) : null)}
     </>
   )
 
@@ -147,7 +110,7 @@ export function ProviderDetailsMenu({
           {...STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS}
           collisionPadding={{ top: 8, bottom: 32, left: 8, right: 8 }}
           scrollable
-          className="w-[440px] max-w-(--radix-dropdown-menu-content-available-width)"
+          className="flex w-[392px] max-w-(--radix-dropdown-menu-content-available-width) flex-col"
           onInteractOutside={(event) => {
             if (isUsageDialogTarget(event.target)) {
               event.preventDefault()

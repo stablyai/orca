@@ -225,7 +225,7 @@ function cardFixture(preset: Preset, display: UsagePercentageDisplay) {
           <DropdownMenuTrigger>Claude</DropdownMenuTrigger>
           <DropdownMenuContent align="start" className="w-[440px] max-w-[calc(100vw-1rem)]">
             <div className="p-2">
-              <LiveIdentityCard p={claude} accountLabel="alpha@example.com" inMenu />
+              <LiveIdentityCard p={claude} accountLabel="alpha@example.com" />
             </div>
             <FixtureAccountList>
               {accounts.map((account) => (
@@ -357,7 +357,6 @@ export const cardExtraUsageLeft = defineFixture({
                 }
               }}
               accountLabel="alpha@example.com"
-              inMenu
             />
           </div>
         </DropdownMenuContent>

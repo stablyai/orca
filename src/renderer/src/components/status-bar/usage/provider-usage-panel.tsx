@@ -39,10 +39,9 @@ import { FullSpentBarContext, UsageBar, UsageValue } from './usage-meter'
 import { isUsageDimmed } from './usage-health-tone'
 import { formatUsageReading } from './usage-percentage-label'
 import { UsageReadingTooltip } from './UsageReadingTooltip'
+import { UsageLimitLines, UsageListContext } from './UsageLimitLines'
 import { formatBlockedUsageReason } from './usage-blocked-reason'
 import { getBlockedUsageWindows } from '../../../../../shared/agent-usage/rate-limits/rate-limit-spent-windows'
-
-// Tooltips invert the theme; use background text tokens for legible primary and secondary content.
 
 function ProviderRateLimitWindowSection({
   p,
@@ -114,17 +113,14 @@ function ProviderRateLimitWindowSection({
 
 export function ProviderPanel({
   p,
-  inverted = false,
   className,
   showResetCredits = true,
   usagePercentageDisplay = 'used',
   embedded = false,
   headerAction,
-  refreshButton,
   usageSignInHint
 }: {
   p: ProviderRateLimits | null
-  inverted?: boolean
   className?: string
   showResetCredits?: boolean
   usagePercentageDisplay?: UsagePercentageDisplay
@@ -132,7 +128,6 @@ export function ProviderPanel({
   embedded?: boolean
   /** Rendered at the right of the provider name line, e.g. the Used/Left column toggle. */
   headerAction?: React.ReactNode
-  refreshButton?: React.ReactNode
   usageSignInHint?: string
 }): React.JSX.Element {
   const t = useTranslate()
@@ -140,12 +135,17 @@ export function ProviderPanel({
   const signInRequired = p?.status === 'error' && isCodexUsageSignInRequired(p)
   const windowSections = p && !signInRequired ? getWindowSections(p, t) : []
   const blocked = p ? getBlockedUsageWindows(p) : null
-  const now = useResetCountdownClock(windowSections.map((section) => section.window?.resetsAt))
-  const textClass = inverted ? 'text-background' : 'text-foreground'
-  const mutedClass = inverted ? 'text-background/60' : 'text-muted-foreground'
-  const faintClass = inverted ? 'text-background/50' : 'text-muted-foreground/80'
-  const dividerClass = inverted ? 'border-background/15' : 'border-border/70'
-  const emptyBarClass = inverted ? 'bg-background/20' : embedded ? 'bg-foreground/10' : 'bg-muted'
+  // Why: an account list ticks every row on its own clock and lines the limits up across accounts.
+  const list = useContext(UsageListContext)
+  const inList = list !== null
+  const resetTimes = windowSections.map((s) => s.window?.resetsAt)
+  const ownNow = useResetCountdownClock(resetTimes, !inList)
+  const now = list?.now ?? ownNow
+  const bodyClass = `text-xs ${inList ? 'col-[2/-1]' : ''} ${className ?? 'w-full'}`
+  const textClass = 'text-foreground'
+  const mutedClass = 'text-muted-foreground'
+  const faintClass = 'text-muted-foreground/80'
+  const emptyBarClass = embedded ? 'bg-foreground/10' : 'bg-muted'
 
   if (!p) {
     return (
@@ -156,16 +156,17 @@ export function ProviderPanel({
   }
 
   const name = getProviderDisplayName(p.provider)
+  const title = embedded ? null : (
+    <div className={`flex items-center gap-1.5 font-medium ${textClass}`}>
+      <ProviderIcon provider={p.provider} />
+      {name}
+    </div>
+  )
 
   if (p.status === 'unavailable') {
     return (
-      <div className={`text-xs ${className ?? 'w-full'}`}>
-        {embedded ? null : (
-          <div className={`flex items-center gap-1.5 font-medium ${textClass}`}>
-            <ProviderIcon provider={p.provider} />
-            {name}
-          </div>
-        )}
+      <div className={bodyClass}>
+        {title}
         <div className={mutedClass}>
           {antigravityChatBillingSource(p.usageMetadata?.chatBilledMethod, t)?.detail ||
             formatRateLimitUserFacingError(p.error, t) ||
@@ -177,22 +178,13 @@ export function ProviderPanel({
 
   if (p.status === 'error' && (signInRequired || !hasUsageData(p))) {
     return (
-      <div className={`text-xs ${className ?? 'w-full'}`}>
-        {embedded ? null : (
-          <div className="flex items-center justify-between gap-2">
-            <div className={`flex items-center gap-1.5 font-medium ${textClass}`}>
-              <ProviderIcon provider={p.provider} />
-              {name}
-            </div>
-            {refreshButton}
-          </div>
-        )}
+      <div className={bodyClass}>
+        {title}
         <div className={embedded ? undefined : 'mt-2'}>
           <ProviderUsageErrorMessage
             label={getProviderUsageStatusLabel(p, t)}
             message={usageSignInHint ?? getProviderUsageErrorMessage(p, t)}
             detail={signInRequired ? (p.error ?? undefined) : undefined}
-            inverted={inverted}
           />
         </div>
       </div>
@@ -225,21 +217,24 @@ export function ProviderPanel({
         )
       : null
 
-  return (
-    <div className={`${className ?? 'w-full'} space-y-3 text-xs`}>
-      {!embedded ? (
+  const body = (
+    <div className={`${bodyClass} ${inList ? 'space-y-2 pt-1 empty:hidden' : 'space-y-3'}`}>
+      {!embedded || (inList && resetCreditCount !== null) ? (
         <div>
-          <div className="flex items-center justify-between gap-2">
-            <div className={`flex items-center gap-1.5 text-[13px] font-medium ${textClass}`}>
-              <ProviderIcon provider={p.provider} />
-              {name}
-            </div>
-            {headerAction}
-          </div>
-          <div className={`flex items-center gap-1 ${faintClass}`}>
-            {getEarlierReadingLabel(p, t, intlLocale) ?? updatedAgo}
-            {refreshButton}
-          </div>
+          {embedded ? null : (
+            <>
+              <div className="flex items-center justify-between gap-2">
+                <div className={`flex items-center gap-1.5 text-[13px] font-medium ${textClass}`}>
+                  <ProviderIcon provider={p.provider} />
+                  {name}
+                </div>
+                {headerAction}
+              </div>
+              <div className={`flex items-center gap-1 ${faintClass}`}>
+                {getEarlierReadingLabel(p, t, intlLocale) ?? updatedAgo}
+              </div>
+            </>
+          )}
           {resetCreditCount !== null ? (
             <div className={mutedClass}>
               {resetCreditUnsupported
@@ -258,9 +253,9 @@ export function ProviderPanel({
         </div>
       ) : null}
 
-      {embedded ? null : <div className={`border-t ${dividerClass}`} />}
+      {embedded ? null : <div className="border-t border-border/70" />}
 
-      {windowSections.map((s) => (
+      {(inList ? [] : windowSections).map((s) => (
         <ProviderRateLimitWindowSection
           key={s.label}
           p={p}
@@ -309,9 +304,16 @@ export function ProviderPanel({
               : formatRateLimitUserFacingError(p.error, t)
           }
           stale={hasUsageData(p)}
-          inverted={inverted}
         />
       ) : null}
     </div>
+  )
+  return (
+    <>
+      {inList ? (
+        <UsageLimitLines limits={p} sections={windowSections} className={className} />
+      ) : null}
+      {body}
+    </>
   )
 }
