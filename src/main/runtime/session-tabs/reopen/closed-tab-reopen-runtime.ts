@@ -66,7 +66,11 @@ export abstract class OrcaRuntimeWithClosedTabReopen extends OrcaRuntimeWithRela
   protected readonly layoutFollowUps: WindowLayoutCommandFollowUps = {
     isPaneReplacing: (...args) => this.isPaneReplacing(...args),
     pendingPaneMove: (...args) => this.pendingPaneMove(...args),
-    onUserPaneClose: (close, { stoppedPtys }) => {
+    onUserPaneClose: (close, { stoppedPtys }, { alreadyClosed }) => {
+      // A stale close removed nothing: the pane may live on in another tab or workspace.
+      if (alreadyClosed) {
+        return
+      }
       const pty = stoppedPtys?.[0]
       if (pty && this.intentionalPtyStops.claimExit(pty.ptyId, pty.incarnationId).length > 0) {
         return
