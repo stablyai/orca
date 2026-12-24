@@ -10,6 +10,8 @@ import type { Store } from '../../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type * as AppWindowRegistry from '../../window/app-window-registry'
 import { pauseWslMoveScope } from '../../persistence/moving-wsl-projects/execution/wsl-move-driver-pause'
+import { quiesceWslMove } from '../../persistence/moving-wsl-projects/quiescence/wsl-move-quiesce'
+import type { WslMoveCutover } from '../../../shared/wsl-move/wsl-move-cutover'
 
 let rig: QueuedMessageTestRig
 let beforeSleep: () => Promise<unknown>
@@ -51,7 +53,7 @@ const { createWslMoveDriverDeps } = await import('./wsl-move-driver-wiring')
 beforeEach(async () => {
   beforeSleep = async () => {}
   sleeps = 0
-  rig = await createQueuedMessageTestRig()
+  rig = await createQueuedMessageTestRig({ restartable: true })
   setStructuredAgentSessionHost(rig.host)
 })
 afterEach(async () => {
@@ -70,7 +72,7 @@ async function finishATurn(): Promise<void> {
   )
 }
 
-function pause(use: 'move' | 'pause-only') {
+function driverDeps(use: 'move' | 'pause-only') {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a pause reads only these.
   const store = {
     getRepos: () => [],
@@ -85,11 +87,14 @@ function pause(use: 'move' | 'pause-only') {
     getExistingOrchestrationDb: () => null
   } as unknown as OrcaRuntimeService
   const deps = createWslMoveDriverDeps(store, runtime, use === 'move' ? 'automatic' : 'user', use)
-  return pauseWslMoveScope(
-    { ...deps, quiesce: { ...deps.quiesce, wait: async () => {} } },
-    { workspaceIds: [workspaceId()], workspaceKeys: new Set([workspaceId()]) }
-  )
+  return { ...deps, quiesce: { ...deps.quiesce, wait: async () => {} } }
 }
+
+const scope = () => ({
+  workspaceIds: [workspaceId()],
+  workspaceKeys: new Set([workspaceId()])
+})
+const pause = (use: 'move' | 'pause-only') => pauseWslMoveScope(driverDeps(use), scope())
 
 const blockedByChat = () => ({
   code: 'wsl_move_terminals_blocked',
@@ -126,4 +131,62 @@ it('pauses a chat whose agent is running but idle', async () => {
   expect(agent()).toBeTruthy()
   await expect(pause('move')).resolves.toEqual({ panes: [] })
   expect(agent()).toBeFalsy()
+})
+
+it('waits for a chat whose agent is still starting', async () => {
+  await finishATurn()
+  await expect(pause('move')).resolves.toEqual({ panes: [] })
+  expect(agent()).toBeFalsy()
+  const started = rig.starts.mock.calls.length
+  const release = rig.holdNextStart()
+  try {
+    await rig.send('work on this').result
+    await vi.waitFor(() => expect(rig.starts).toHaveBeenCalledTimes(started + 1))
+    await expect(pause('move')).resolves.toMatchObject(blockedByChat())
+    expect(sleeps).toBe(1)
+  } finally {
+    release()
+  }
+})
+
+it('refuses when the chats cannot be read', async () => {
+  setStructuredAgentSessionHost(null)
+  await expect(pause('move')).resolves.toMatchObject({
+    code: 'wsl_move_terminals_blocked',
+    blockers: [{ kind: 'unverifiable', actions: ['wait', 'skip-project'] }]
+  })
+  expect(sleeps).toBe(0)
+})
+
+it('does not call the move paused when a message restarts a chat after its Sleep', async () => {
+  await finishATurn()
+  const deps = driverDeps('move')
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a refused quiesce reads only these.
+  const prepared = {
+    phase: 'prepared',
+    migrationId: 'm-1',
+    journalKey: 'chat-after-sleep',
+    manifest: { source: { distro: 'Ubuntu' } }
+  } as unknown as WslMoveCutover
+  const result = await quiesceWslMove(
+    prepared,
+    { ...scope(), panes: [] },
+    {
+      ...deps.quiesce,
+      gateInputs: () => deps.gateInputs(scope()),
+      captureRestoreHints: async () => {
+        await rig.workingSend()
+        return { hints: [], unreadablePaneKeys: [], noCwdPaneKeys: [], staleCwdPaneKeys: [] }
+      },
+      proveExited: async () => ({ verdict: 'exited' }),
+      writeCutover: () => {},
+      removeCutover: () => {},
+      now: () => new Date(0)
+    }
+  )
+  expect(result).toMatchObject({
+    outcome: 'refused',
+    reason: 'terminals-blocked',
+    blockers: blockedByChat().blockers
+  })
 })

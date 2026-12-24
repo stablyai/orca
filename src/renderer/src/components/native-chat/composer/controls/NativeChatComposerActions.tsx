@@ -157,9 +157,9 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
             shortcut: alternateShortcut
           })
       : null
-  // Enter sending is what people expect; only the other choice needs saying.
+  // Enter sending is what people expect; only the other choices need saying.
   const plainHint =
-    sendShortcut === 'mod-enter' && !stops && !editSession
+    sendShortcut !== 'enter' && !stops && !editSession
       ? t('components.native-chat.composer.sendShortcutHint', '{{shortcut}} to send', {
           shortcut: getNativeChatSendShortcutLabel(sendShortcut)
         })

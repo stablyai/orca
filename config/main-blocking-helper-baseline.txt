@@ -505,7 +505,7 @@
 4 src/main/hang-watchdog/renderer-hang-records.ts
 4 src/main/hermes/hermes-acp-launch-spec.ts
 4 src/main/hermes/hermes-default-home.ts
-9 src/main/hermes/hermes-home-filesystem.ts # install-time profile enumeration (startup/hooks toggle/Hermes launch-settings change)
+10 src/main/hermes/hermes-home-filesystem.ts # install-time profile enumeration (startup/hooks toggle/Hermes launch-settings change); writeFileAtomically takes over two writeFileSync calls (sync-fs row 8 -> 7) and runs only when a plugin file changed
 2 src/main/hermes/hermes-transcript-import.ts
 29 src/main/hermes/hook-service.ts # install-time active-profile and Arguments-profile lookup (startup/hooks toggle/Arguments-profile change)
 2 src/main/host/deferred-secret-protection-report.ts
@@ -955,6 +955,7 @@
 2 src/main/plugins/panels/plugin-source-transpile-client.ts
 2 src/main/plugins/storage/plugin-secrets-store.ts
 2 src/main/plugins/storage/plugin-storage-store.ts
+1 src/main/ports/darwin-listener-verify.ts # Targeted Darwin lsof runs in the port-scan worker; the only sync call is the worker client's one existsSync per lazy worker spawn
 2 src/main/ports/darwin-process-metadata.ts
 1 src/main/ports/linux-socket-owners.ts # Linux socket listing runs in the port-scan worker; the only sync call is the worker client's one existsSync per lazy worker spawn
 8 src/main/ports/local-workspace-platform-port-scanner.ts # Linux socket listing runs in the port-scan worker; the only sync call is the worker client's one existsSync per lazy worker spawn
@@ -1194,8 +1195,6 @@
 2 src/main/skills/providers/skill-provider-runtime-roots.ts
 1 src/main/skills/providers/skill-wsl-provider-detection.ts
 1 src/main/speech/dictation-cleanup-service.ts
-2 src/main/speech/model-cache-path.ts
-6 src/main/speech/model-manager.ts
 2 src/main/speech/speech-vad-model.ts
 4 src/main/speech/stt-gpu-failure-marker.ts
 2 src/main/speech/stt-service.ts
