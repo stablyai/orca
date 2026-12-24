@@ -177,7 +177,6 @@ export function AiVaultSessionVirtualList({
     keyboardRef !== undefined,
     JSON.stringify([query, resultsKey ?? null])
   )
-  const { selectedIndex } = selection
   const insetScrollbar = insetGroupScrollbar && stickyHeaderIndexes.length > 0
 
   const virtualizer = useVirtualizer({
@@ -363,11 +362,7 @@ export function AiVaultSessionVirtualList({
 
         {vaultRows.length > 0 ? (
           <div
-            className={cn(
-              'relative w-full',
-              stale && 'opacity-60',
-              insetScrollbar && '[&>.ai-vault-session-row]:pe-3'
-            )}
+            className={cn('relative w-full', stale && 'opacity-60')}
             aria-busy={stale || undefined}
             style={{ height: virtualizer.getTotalSize() }}
           >
@@ -418,7 +413,7 @@ export function AiVaultSessionVirtualList({
                   onOpenCwd={onOpenCwd}
                   onRevealArtifacts={onRevealArtifacts}
                   onRequestDelete={onRequestDelete}
-                  selected={keyboardRef ? virtualRow.index === selectedIndex : undefined}
+                  selected={keyboardRef ? virtualRow.index === selection.selectedIndex : undefined}
                   onSelect={keyboardRef ? selectRow : undefined}
                   onPickSession={resumeHere ? pickSession : undefined}
                 />
