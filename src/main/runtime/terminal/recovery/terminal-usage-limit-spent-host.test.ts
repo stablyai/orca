@@ -95,6 +95,7 @@ async function setup(o: {
   paneCount?: number
   accounts?: readonly string[]
   models?: readonly string[]
+  resets?: readonly number[]
   noReset?: boolean
   spent?: readonly string[]
   extraCd?: Record<string, number>
@@ -103,6 +104,7 @@ async function setup(o: {
   cannotFollow?: boolean
   onSelect?: () => Promise<void> | void
   onSwitchStart?: () => Promise<void> | void
+  onMoveCheck?: () => Promise<void> | void
 }) {
   const { provider } = o
   const isAgy = provider === 'antigravity'
@@ -203,6 +205,8 @@ async function setup(o: {
         }
     paneAccts.set(pty.ptyId, acct)
     const model = isAgy ? 'gemini-4-neon-high' : o.models?.[i]
+    const paneFailure =
+      o.resets?.[i] !== undefined ? { ...failure, resetsAt: o.resets[i] } : failure
     rows.set(
       paneKey,
       makeRow({
@@ -211,7 +215,12 @@ async function setup(o: {
         ...(model ? { model } : {}),
         ...(isAgy ? { providerSession: session } : {}),
         stateStartedAt: at(i),
-        mainAgent: { state: 'done', outcome: 'failure', stateStartedAt: at(i), failure }
+        mainAgent: {
+          state: 'done',
+          outcome: 'failure',
+          stateStartedAt: at(i),
+          failure: paneFailure
+        }
       })
     )
     return {
@@ -318,7 +327,10 @@ async function setup(o: {
       paneAccount: (p) => paneAccts.get(p.pty.ptyId),
       hostAccount,
       noteOffHostLimit,
-      paneStillMoves: () => true,
+      paneStillMoves: async () => {
+        await o.onMoveCheck?.()
+        return true
+      },
       noteRestarted: (ptyId, acct) => paneAccts.set(ptyId, acct)
     }
   }
@@ -439,7 +451,7 @@ describe('terminal limit when host is already on a spent account', () => {
     }
   })
 
-  it('terminal on another model does not join a different group selection or get its out-of-usage error', async () => {
+  it('join rules isolate scopes, avoid stranding peers on host A, and record limits on B itself', async () => {
     const gate = Promise.withResolvers<void>()
     const h = await setup({
       provider: 'claude',
@@ -453,6 +465,44 @@ describe('terminal limit when host is already on a spent account', () => {
     expect(reasonOf(rFable)).toContain('out of usage')
     expect(rOpus).toEqual(MOVED)
     expect([h.hostAccount(), h.paneAccount(1)]).toEqual(['c', 'c'])
+
+    const hostAGate = Promise.withResolvers<void>()
+    const hostA = await setup({
+      provider: 'claude',
+      order: ['a', 'c', 'd'],
+      host: 'a',
+      spent: [],
+      paneCount: 2,
+      models: ['claude-opus-5-6', 'claude-fable-5-2'],
+      extraCd: { 'v1:m:c:c.fableWeekly': B_CD },
+      onSwitchStart: () => hostAGate.promise,
+      onMoveCheck: async () => {
+        await tick()
+        await hostA.switchSpy.mock.results[1]?.value
+      }
+    })
+    expect(await staggerTwo(hostA, hostAGate)).toEqual([MOVED, UNMOVED])
+    expect([hostA.hostAccount(), hostA.paneAccount(0), hostA.paneAccount(1)]).toEqual([
+      'c',
+      'c',
+      'a'
+    ])
+
+    const bGate = Promise.withResolvers<void>()
+    const bLater = NOW + 5 * HOUR
+    const onB = await setup({
+      provider: 'codex',
+      order: ['a', 'b', 'c', 'd'],
+      host: 'b',
+      spent: ['b', 'c', 'd'],
+      paneCount: 2,
+      accounts: ['a', 'b'],
+      resets: [A_RESET, bLater],
+      onSwitchStart: () => bGate.promise
+    })
+    const [rOff, rOnB] = await staggerTwo(onB, bGate)
+    expect([reasonOf(rOff), reasonOf(rOnB)].every((t) => t.includes('out of usage'))).toBe(true)
+    expect(onB.settings().accountCooldowns?.codex?.['v1:m:b:all']).toBe(bLater)
   })
 
   it('manual pick moves terminal to D on normal and spent-host selections; disabling and guards stay unmoved', async () => {

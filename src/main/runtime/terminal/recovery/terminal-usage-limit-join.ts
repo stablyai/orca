@@ -1,3 +1,4 @@
+import { deriveAccountQuotaDemand } from '../../../../shared/agent-accounts/next-account-in-order'
 import type { PaneRestartWorker } from '../lifecycle/pane-restart-worker'
 import { awaitWithinDeadline } from '../../../../shared/concurrency/promise-timeout-fallback'
 import { cutCooldownResetAt } from '../../../../shared/settings/host-owned-settings'
@@ -29,6 +30,7 @@ import {
 export type InFlightTerminalSwitch = {
   account: string | null
   group?: string
+  spentHost: boolean
   promise: Promise<AutomaticAccountSwitchResult | undefined>
 }
 
@@ -78,6 +80,8 @@ async function joinOrRunTerminalSwitch(
     onward !== undefined ||
     resetAt > now ||
     spent(account, now)
+  const scopeOf = (g?: string) =>
+    provider === 'claude' ? deriveAccountQuotaDemand({ provider, model: g }).scope : g
   for (let attempt = 0; attempt < 2; attempt++) {
     const now = deps.now()
     const host = terminal.hostAccount()
@@ -96,7 +100,11 @@ async function joinOrRunTerminalSwitch(
       const joined = await awaitWithinDeadline(inFlight.promise, deadline, deps.now)
       if (
         !joined.ok ||
-        (inFlight.account === host && inFlight.group === limit.group && joined.value !== undefined)
+        (inFlight.account === host &&
+          joined.value !== undefined &&
+          (!('reasons' in joined.value) ||
+            (scopeOf(inFlight.group) === scopeOf(limit.group) &&
+              (spentHost || !inFlight.spentHost))))
       ) {
         return joined.ok ? { ...joined, switchedFrom: inFlight.account } : joined
       }
@@ -136,7 +144,7 @@ async function joinOrRunTerminalSwitch(
       hostLaunchHome: deps.hostLaunchHome,
       isCurrent: () => active && isCurrent()
     })
-    shared?.set(provider, { account: host, group: limit.group, promise })
+    shared?.set(provider, { account: host, group: limit.group, spentHost, promise })
     const release = () => {
       if (shared?.get(provider)?.promise === promise) {
         shared.delete(provider)
