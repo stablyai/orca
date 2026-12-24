@@ -17,7 +17,20 @@ const SUBCOMMANDS = new Set([
   'help'
 ])
 const EXIT_OPTIONS = new Set(['-p', '--print', '-h', '--help', '-V', '--version'])
+/** Text, paths and JSON: values that may contain spaces. */
+const SPACED_VALUE_OPTIONS = new Set([
+  '--system-prompt',
+  '--append-system-prompt',
+  '--image',
+  // From here on: hidden in `maki --help`, accepted for Claude Code compatibility.
+  '--tools',
+  '--settings',
+  '--add-dir',
+  '--mcp-config',
+  '--json-schema'
+])
 const VALUE_OPTIONS = new Set([
+  ...SPACED_VALUE_OPTIONS,
   '-m',
   '--model',
   '-r',
@@ -25,35 +38,26 @@ const VALUE_OPTIONS = new Set([
   '--resume',
   '--session',
   '--session-id',
-  '--image',
   '--input-format',
   '--output-format',
   '--allowed-tools',
   '--allowedTools',
   '--disallowed-tools',
   '--disallowedTools',
-  '--system-prompt',
-  '--append-system-prompt',
   '--max-turns',
   '--max-budget-usd',
   '--permission-mode',
   '--background-timeout',
-  // Hidden in `maki --help`; accepted for Claude Code compatibility.
+  // From here on: hidden, as above.
   '--permission-prompt-tool',
   '--fallback-model',
-  '--settings',
   '--setting-sources',
-  '--add-dir',
-  '--mcp-config',
-  '--tools',
   '--betas',
   '--max-thinking-tokens',
   '--effort',
-  '--json-schema',
   '--thinking',
   '--thinking-display'
 ])
-const FREE_TEXT_OPTIONS = new Set(['--system-prompt', '--append-system-prompt'])
 
 export function isMakiNonInteractiveCommand(tokens: readonly string[]): boolean {
   let expectsSubcommand = true
@@ -67,9 +71,9 @@ export function isMakiNonInteractiveCommand(tokens: readonly string[]): boolean 
     }
     if (token.startsWith('-')) {
       index += VALUE_OPTIONS.has(token) ? 1 : 0
-      // Why: `ps` drops quotes, so words after a one-word value may be the rest of that prose, not a subcommand.
+      // Why: `ps` drops quotes, so in `--add-dir /tmp/AI models` the second word may belong to the value, not name a subcommand.
       expectsSubcommand &&=
-        !FREE_TEXT_OPTIONS.has(optionName(token)) || /\s/.test(tokens[index] ?? '')
+        !SPACED_VALUE_OPTIONS.has(optionName(token)) || /\s/.test(tokens[index] ?? '')
       continue
     }
     if (expectsSubcommand && SUBCOMMANDS.has(token)) {
