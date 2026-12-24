@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { botItemsSummary } from '../bots/mobile-bot-sheet-copy'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ScrollView, View } from 'react-native'
 import { Inbox, ListFilter } from 'lucide-react-native'
 import { BOT_ITEM_GROUP_IDS, type BotItemGroupId } from '../../../src/shared/bots/bot-item-groups'
@@ -13,6 +14,8 @@ import {
 } from '../bots/items/MobileBotItemsAllClear'
 import { ItemGroup, ReadFailed } from '../bots/items/MobileBotItemsTab'
 import { MobileBotNeedsYouGroup } from '../bots/items/MobileBotNeedsYouGroup'
+import { HeldWorkerApprovalStreams } from '../bots/items/MobileBotWorkerApprovalAnswers'
+import { createWorkerApprovalScope } from '../bots/items/worker-approval-stream-store'
 import { openPhoneAsk } from '../bots/items/phone-needs-you-asks'
 import { usePhoneBotItemWalk } from '../bots/items/use-phone-bot-item-walk'
 import { BottomDrawer, OptionPager, useOptionPager } from '../components/bottom-drawer/BottomDrawer'
@@ -125,6 +128,8 @@ export function RailBotItemsSheet({
     openers.openChat(target ?? undefined, item.chat.id, item.chat.kind === 'home')
   }
 
+  const client = shownTargets[0]?.client ?? null
+  const workerApprovals = useMemo(() => createWorkerApprovalScope(client), [client])
   const showOwners = targets.length > 1
   const askTargets = new Map(asks.map(({ ask, target }) => [ask.key, target]))
   const working = groups.working.length
@@ -258,7 +263,8 @@ export function RailBotItemsSheet({
                   access: () => {}
                 })
               }}
-              client={shownTargets[0]?.client ?? null}
+              client={client}
+              workerApprovals={workerApprovals}
               clientOf={(ask) => askTargets.get(ask.key)?.client ?? null}
               clientOfItem={(item) => itemOwner(item)?.client ?? null}
               hostName={shownTargets.length === 1 ? shownTargets[0]!.hostName : bots.hostName}
@@ -290,16 +296,7 @@ export function RailBotItemsSheet({
     )
   }
 
-  const summary = [
-    needsYouShown > 0
-      ? t('bots.groups.items.needsYouCount', '{{count}} needs you', { count: needsYouShown })
-      : null,
-    working > 0
-      ? t('bots.groups.items.workingCount', '{{count}} working', { count: working })
-      : null
-  ]
-    .filter(Boolean)
-    .join(' · ')
+  const summary = botItemsSummary(needsYouShown, working, t)
 
   const main = (
     <View style={styles.root} testID="rail-bot-items-sheet">
@@ -324,6 +321,7 @@ export function RailBotItemsSheet({
       >
         {allRead && failed && bots.online ? <ReadFailed onRetry={retry} /> : null}
         {body}
+        {visible && <HeldWorkerApprovalStreams scope={workerApprovals} disabled={!bots.online} />}
       </ScrollView>
     </View>
   )

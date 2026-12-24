@@ -46,6 +46,7 @@ export type Owner = {
   active: Set<Batch>
   opening: boolean
   failed: boolean
+  canceled?: boolean
 }
 export const refused = (terminal: string): RpcResponse => ({
   id: 'terminal-input-retired',
@@ -54,6 +55,15 @@ export const refused = (terminal: string): RpcResponse => ({
 })
 export const epoch = (client: RpcClient) =>
   `${client.getGeneration?.() ?? 0}:${client.getLastConnectedAt() ?? 0}`
+
+export const isTerminalInputOwnerConnected = (owner: Owner): boolean =>
+  owner.client.getState() === 'connected' && owner.epoch === epoch(owner.client)
+
+export const isTerminalInputOwnerCurrent = (owner: Owner): boolean =>
+  !owner.failed && isTerminalInputOwnerConnected(owner)
+
+export const isTerminalInputBatchCurrent = (batch: Batch): boolean =>
+  batch.callers.every(({ options }) => !options.signal?.aborted && options.isCurrent?.() !== false)
 
 export function canMergeTerminalInputBatch(
   tail: Batch | undefined,

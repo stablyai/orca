@@ -41,6 +41,8 @@ export function projectAgentConversationList(
         kind: structuredAgentSessionIdFromTabId(row.paneKey) === null ? 'terminal' : 'chat',
         agent: row.agentType,
         state: row.state,
+        ...(row.mainAgent ? { mainAgentState: row.mainAgent.state } : {}),
+        ...(row.workingMode ? { workingMode: row.workingMode } : {}),
         worktreeId: worktree.worktreeId,
         workspace: worktree.displayName,
         ...(worktree.repo && worktree.workspaceKind !== 'folder-workspace'
@@ -121,6 +123,8 @@ export async function agentConversationPlaces(
       kind: resolved.kind,
       agent: status.agentType ?? null,
       state: status.state,
+      ...(status.mainAgent ? { mainAgentState: status.mainAgent.state } : {}),
+      ...(status.workingMode ? { workingMode: status.workingMode } : {}),
       worktreeId,
       ...(runtime.getWorkspaceLabel(worktreeId, hostId) ?? { workspace: worktreeId }),
       hostId,

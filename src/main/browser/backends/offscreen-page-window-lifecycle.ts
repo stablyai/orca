@@ -3,7 +3,6 @@ import { BrowserWindow } from 'electron'
 import { resolveMainBundleDir } from '../../worker-threads/worker-thread-entry-path'
 import { redactBrowserMetadata } from '../../../shared/browser/browser-metadata-redaction'
 import { redactKagiSessionToken } from '../../../shared/browser/navigation/browser-url'
-import { browserPageAttachFailureReason } from '../../../shared/browser/guest-lifecycle/browser-guest-discard-protection'
 import { ORCA_BROWSER_GUEST_WEB_PREFERENCES } from '../../../shared/browser/guest-lifecycle/browser-guest-web-preferences'
 import { BrowserError } from '../browser-error'
 import type { BrowserSessionProfile } from '../../../shared/browser/workspaces/browser-workspace-types'
@@ -138,21 +137,6 @@ export async function prepareOffscreenProfile<T>(
         assertOffscreenSessionReady(profile.partition)
         break
       } catch (error) {
-        const reason = browserPageAttachFailureReason(error)
-        if (reason === 'keychain_locked') {
-          throw new BrowserError(
-            'browser_session_cookie_restore_unread',
-            'Cannot read saved cookies. Unlock the host’s keychain and try again.'
-          )
-        }
-        if (reason === 'keychain_unavailable') {
-          throw new BrowserError(
-            'browser_session_cookie_restore_unread',
-            process.platform === 'linux'
-              ? 'Cannot read saved cookies. Set up and unlock GNOME Keyring or KWallet on the host, restart Orca with the matching --password-store setting, then try again.'
-              : 'Cannot read saved cookies. Unlock the host’s login keychain, restart orca serve from a signed-in desktop session, then try again.'
-          )
-        }
         if (!(error instanceof CookieClearInProgress)) {
           throw error
         }
@@ -295,9 +279,10 @@ export function startOffscreenPageLoad(args: {
   win: BrowserWindow
   requestedUrl: string
   freed: OffscreenFreedPage | undefined
+  httpReferrer?: Electron.Referrer
   requestedUrlByWindow: WeakMap<BrowserWindow, string>
 }): void {
-  const { win, requestedUrl, freed, requestedUrlByWindow } = args
+  const { win, requestedUrl, freed, httpReferrer, requestedUrlByWindow } = args
   const url = requestedUrl || 'about:blank'
   // A woken page comes back with its back/forward list; a failed or superseded restore still
   // left that history, so only an empty page needs the saved URL.
@@ -310,7 +295,7 @@ export function startOffscreenPageLoad(args: {
               ? undefined
               : loadOffscreenPageUrl(win, url)
           )
-      : loadOffscreenPageUrl(win, url)
+      : loadOffscreenPageUrl(win, url, httpReferrer)
   void load()
     .catch((error) => {
       console.warn(

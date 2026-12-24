@@ -12,11 +12,12 @@ native `macos-15` (`arm64`) and `macos-15-intel` (`x64`) runners so `afterPack`
 boots each packaged terminal host natively and notarization runs in parallel; an
 `ubuntu-24.04` job merges both slices into `latest-mac.yml`.
 
-PR unit tests run on `ubuntu-24.04-arm`. The default matrix has 32 shards.
-`ORCA_UNIT_FULL_SHARD_COUNT` sets the regular count. Full PR runs that skip
-both Linux and Windows packaging can use `ORCA_UNIT_NO_PACKAGE_SHARD_COUNT`
-to finish sooner. Both variables accept 2 through 40. Removing the override
-restores the regular count. The full matrix reads one shared transform archive.
+PR unit tests run on `ubuntu-24.04-arm`. `ORCA_UNIT_FULL_SHARD_COUNT` sets
+the regular count. For full PR runs that skip both Linux and Windows packaging,
+`ORCA_UNIT_NO_PACKAGE_SHARD_COUNT` takes precedence. Both accept 2 through 40.
+When neither variable is available, full PRs use 40 shards if both package
+checks are skipped and 32 otherwise. All shards in a full matrix read one
+shared transform archive.
 
 Preflight runs lint and typechecking on hosted ARM in parallel with unit
 tests, packaging and the layout oracle. The layout oracle and advisory E2E
