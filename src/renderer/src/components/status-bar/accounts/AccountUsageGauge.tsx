@@ -1,6 +1,8 @@
 import React from 'react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { usageResetTimes } from '../../../../../shared/agent-usage/rate-limits/without-reset-windows'
+import { usageAfterReset } from '../../../../../shared/agent-usage/display/usage-after-reset'
 import { normalizeUsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import { normalizeStatusBarUsageMode } from '../../../../../shared/status-bar/status-bar-usage-mode'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
@@ -91,7 +93,7 @@ export function isClaudeAccountNotChecked(limits: ProviderRateLimits | null | un
 
 /** One mini bar and value per account, or all windows in Detailed switcher rows. */
 export function AccountUsageGauge({
-  limits,
+  limits: reading,
   isFetching,
   detailed = false
 }: {
@@ -104,6 +106,8 @@ export function AccountUsageGauge({
   const intlLocale = useIntlLocale()
   const display = normalizeUsagePercentageDisplay(useAppStoreKey('usagePercentageDisplay'))
   const usageMode = normalizeStatusBarUsageMode(useAppStoreKey('statusBarUsageMode'))
+  const now = useResetCountdownClock(usageResetTimes(reading))
+  const limits = usageAfterReset(reading, now)
   // Keep Fable-only accounts on the unchecked fallback; Detailed rows expand only when primary windows exist.
   const hasPrimaryInlineWindows = Boolean(
     !limits.buckets?.length && (limits.session || limits.weekly || limits.monthly)
@@ -113,7 +117,6 @@ export function AccountUsageGauge({
     (detailed && usageMode === 'verbose' && hasPrimaryInlineWindows)
   const headline = showInlineBars ? null : getTightestUsageSection(limits, t)
   const resetAt = headline ? getTightestUsageResetAt(limits, headline, t) : null
-  const now = useResetCountdownClock([resetAt])
   if (showInlineBars) {
     return <InlineUsageBars limits={limits} isFetching={isFetching} />
   }

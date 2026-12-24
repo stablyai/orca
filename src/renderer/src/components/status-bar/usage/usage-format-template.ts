@@ -144,7 +144,9 @@ export function buildUsageFormatValues(
     // Why: Intl date formatting throws on an unrepresentable time; treat it as a missing reset.
     const resetsAt = window ? validResetAt(window.resetsAt) : null
     values[`${key}.reset`] =
-      resetsAt != null ? formatCompactResetDuration(resetsAt - now, options.t) : ''
+      resetsAt != null && resetsAt > now
+        ? formatCompactResetDuration(resetsAt - now, options.t)
+        : ''
     values[`${key}.resetAt`] = resetsAt != null ? resetClock(resetsAt, options) : ''
   }
   values.buckets = (p.buckets ?? [])

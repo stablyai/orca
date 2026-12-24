@@ -36,7 +36,7 @@ describe('buildUsageFormatValues reset placeholders', () => {
 
   it('keeps epoch 0 as an expired reset', () => {
     const values = buildUsageFormatValues(limits(0), OPTIONS)
-    expect(values['5h.reset']).toBe('now')
+    expect(values['5h.reset']).toBe('')
     expect(values['5h.resetAt']).toBe('00:00')
   })
 
