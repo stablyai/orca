@@ -1149,6 +1149,7 @@
         "chatFrom": "{{chat}} · desde {{source}}",
         "kept": "Orca · {{chat}} la sobrescribió",
         "owner": "Tú, en Ajustes",
+        "cli": "Desde la CLI de Orca",
         "bot": "Olvidar, desde {{chat}}",
         "undo": "Deshacer",
         "tidyUp": "Limpieza · Deshacer restaura todos sus cambios en MEMORY.md",

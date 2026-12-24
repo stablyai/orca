@@ -1390,6 +1390,7 @@
         "chatFrom": "{{chat}} · 来自 {{source}}",
         "kept": "Orca · 被 {{chat}} 覆盖",
         "owner": "你，在设置中",
+        "cli": "来自 Orca CLI",
         "bot": "“忘记”，来自 {{chat}}",
         "undo": "撤销",
         "tidyUp": "整理 · 撤销会还原它对 MEMORY.md 的全部更改",

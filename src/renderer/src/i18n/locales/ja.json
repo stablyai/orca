@@ -1326,6 +1326,7 @@
         "chatFrom": "{{chat}} · {{source}} から",
         "kept": "Orca · {{chat}} が上書きしました",
         "owner": "あなた（設定から）",
+        "cli": "Orca CLI から",
         "bot": "メモリーから削除 · {{chat}} で実行",
         "undo": "元に戻す",
         "tidyUp": "整理 · 元に戻すと、この整理で行った MEMORY.md の変更をすべて取り消します",

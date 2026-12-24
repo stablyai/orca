@@ -5246,6 +5246,7 @@
         "keptMany": "{{count}} Zeilen behalten, die von anderen Chats überschrieben wurden",
         "keptOne": "Eine Zeile behalten, die ein anderer Chat überschrieben hat",
         "owner": "Du, in den Einstellungen",
+        "cli": "Über die Orca-CLI",
         "secret": "{{author}} · Kann nicht rückgängig gemacht werden: Die Änderung enthielt vertrauliche Daten",
         "tidied_one": "{{count}} Zeile aufgeräumt",
         "tidied_other": "{{count}} Zeilen aufgeräumt",
