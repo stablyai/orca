@@ -12,6 +12,8 @@ export type PaneForegroundAgentEntry = {
   /** Where `agent` came from. Only 'process-read' is a live read; absent counts as unconfirmed,
    *  so a writer that omits it cannot make a sidebar row look process-backed. */
   agentEvidence?: PaneForegroundAgentEvidence
+  /** The program runs a typed management command (`openclaw logs`): no agent logo or sidebar row; other readers ignore it. */
+  managementCommand?: true
   /** True only when fresh provider evidence is safe for input-byte routing. */
   routingTrusted?: boolean
   /** True after exit/input evidence revokes routing until provider confirmation. */
@@ -48,6 +50,7 @@ export const createPaneForegroundAgentSlice: StateCreator<
         current &&
         current.agent === entry.agent &&
         current.agentEvidence === entry.agentEvidence &&
+        current.managementCommand === entry.managementCommand &&
         current.routingTrusted === entry.routingTrusted &&
         current.routingRevoked === entry.routingRevoked &&
         current.routingConfirmationPending === entry.routingConfirmationPending &&
@@ -97,7 +100,9 @@ export const createPaneForegroundAgentSlice: StateCreator<
 export function foregroundProcessAgent(
   entry: PaneForegroundAgentEntry | undefined
 ): TerminalAgent | null {
-  return entry?.agentEvidence === 'launch-record' ? null : (entry?.agent ?? null)
+  return entry?.agentEvidence === 'launch-record' || entry?.managementCommand
+    ? null
+    : (entry?.agent ?? null)
 }
 
 /** Daemon reattach launch identity; tab precedence ranks it below completed hooks and launch intent. */

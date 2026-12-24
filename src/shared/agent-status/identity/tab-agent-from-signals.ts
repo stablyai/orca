@@ -1,4 +1,5 @@
 import { titleShowsNoAgent } from '../process/shell-process-detection'
+import { agentOfManagementTitle } from '../title/agent-management-command'
 import { resolveExplicitTerminalTitleAgentType } from '../title/terminal-title-agent-type'
 import {
   resolveCompatibleAgentTypeForOwner,
@@ -106,7 +107,9 @@ export function resolveTabAgentFromSignals(args: {
   const sleepingSessionAgent = args.sleepingSessionAgent ?? null
 
   /** Titles identify only different-group reuse or legacy hookless agents; same-group titles (OMP wrapping Pi) defer to durable records. */
-  const rawTitleAgent = resolveExplicitTerminalTitleAgentType(args.title)
+  // Decided here for the logo only: notifications and key handling keep the title reader's answer.
+  const managementAgent = agentOfManagementTitle(args.title)
+  const rawTitleAgent = managementAgent ? null : resolveExplicitTerminalTitleAgentType(args.title)
   const explicitTitleAgent = resolveSignalAgentForLaunchOwner(rawTitleAgent, owner, ownerIsLaunch)
   const priorIdentity = idleFocusedIdentity ?? launchAgent
   const nativeOpenCodeTitle = explicitTitleAgent === 'opencode' && isOpenCodeNativeTitle(args.title)
@@ -144,7 +147,10 @@ export function resolveTabAgentFromSignals(args: {
   const activeLaunchAgent = launchedAgentExited ? null : launchAgent
   const activeReattachLaunchAgent = launchedAgentExited ? null : (args.reattachLaunchAgent ?? null)
   // Why: re-own the foreground process within its title-identity group so OMP's nested pi (shell → omp → pi) can't flip an OMP-owned tab's icon.
-  const processAgent = resolveSignalAgentForLaunchOwner(args.processAgent, owner, ownerIsLaunch)
+  const processAgent =
+    managementAgent !== null && managementAgent === args.processAgent
+      ? null
+      : resolveSignalAgentForLaunchOwner(args.processAgent, owner, ownerIsLaunch)
   return (
     liveFocusedIdentity ??
     processAgent ??

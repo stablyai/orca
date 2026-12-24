@@ -45,6 +45,7 @@ type ShellCommandInferenceSession = PaneSessionBase &
     ConnectPanePtySession,
     | 'requestKnownWindowsShiftEnterReconfirmation'
     | 'commandInferredPaneAgent'
+    | 'managementCommandMark'
     | 'hasFreshPaneAgentSurface'
     | 'resetPendingShellCommandLine'
     | 'rememberCommandInferredPaneAgent'
@@ -74,6 +75,9 @@ export function installShellCommandInference(session: ShellCommandInferenceSessi
       session.requestKnownWindowsShiftEnterReconfirmation()
     }
     if (session.commandInferredPaneAgent) {
+      if (/[\r\n]/.test(data)) {
+        session.managementCommandMark.noteFurtherInput()
+      }
       return
     }
     // Why: bytes typed inside a live agent TUI are prompt text, not shell

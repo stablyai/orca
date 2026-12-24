@@ -22,6 +22,7 @@ type PaneSideEffectFactsSession = PaneSessionBase &
     | 'mainSideEffectAuthority'
     | 'getAuthoritativePaneAgent'
     | 'handleCommandFinished'
+    | 'managementCommandMark'
     | 'agentCompletionCoordinator'
     | 'hiddenDeliveryGateActive'
     | 'remoteOutputFactConsumerPtyId'
@@ -47,6 +48,8 @@ export function bindPaneSideEffectFacts(session: PaneSideEffectFactsSession): vo
         onAgentBecameIdle: session.onAgentBecameIdle,
         onAgentBecameWorking: session.onAgentBecameWorking,
         onAgentExited: session.onAgentExited,
+        // Why not the whole lifecycle hook: under main authority Enter already starts the foreground read.
+        onCommandStarted: () => session.managementCommandMark.noteCommandStarted(),
         onCommandFinished: session.handleCommandFinished,
         onForegroundChanged: () => session.agentCompletionCoordinator.observeForegroundChange(),
         onRuntimeInput: () => session.agentCompletionCoordinator.observeInputActivity(),

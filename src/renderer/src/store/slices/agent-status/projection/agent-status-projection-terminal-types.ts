@@ -39,7 +39,10 @@ export function stageTerminalLeafAgentTypes(
     const foreground = state.paneForegroundAgentByPaneKey[key]
     const agent =
       state.agentStatusByPaneKey.get(key)?.agentType ??
-      (foreground && !foreground.shellForeground && !foreground.routingRevoked
+      (foreground &&
+      !foreground.shellForeground &&
+      !foreground.routingRevoked &&
+      !foreground.managementCommand
         ? (foreground.agent ?? undefined)
         : undefined)
     if (data.terminalTypes.get(tabId)?.leaves.get(leafId) !== agent) {

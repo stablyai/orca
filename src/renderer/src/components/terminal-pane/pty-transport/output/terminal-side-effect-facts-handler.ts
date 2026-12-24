@@ -70,6 +70,8 @@ export type TerminalSideEffectFactConsumerCallbacks = {
   onAgentBecameIdle?: (title: string, meta?: AgentIdleEdgeMeta) => void
   onAgentBecameWorking?: () => void
   onAgentExited?: () => void
+  /** OSC 133;C — the shell started a command. */
+  onCommandStarted?: () => void
   /** OSC 133;D — same policy hook the byte-mode commandLifecycle drove
    *  (stale agent-status row drop + interrupt-inference coordination). */
   onCommandFinished?: (bestEffortExitCode: number | null) => void
@@ -120,6 +122,9 @@ function applyLiveNonTitleFact(
       return
     case 'agent-exited':
       entry.callbacks.onAgentExited?.()
+      return
+    case 'command-started':
+      entry.callbacks.onCommandStarted?.()
       return
     case 'command-finished':
       entry.callbacks.onCommandFinished?.(fact.exitCode)

@@ -30,6 +30,7 @@ export type CommandInferredPaneAgentSession = PaneSessionBase &
   Pick<
     ConnectPanePtySession,
     | 'shellCommandInferenceSuspendedUntilCommandEnd'
+    | 'managementCommandMark'
     | 'startAcceptedInferredCommand'
     | 'requestKnownWindowsShiftEnterReconfirmation'
     | 'suppressNativeWindowsIdleCodexFocusReports'
@@ -66,6 +67,7 @@ export function installCommandInferredPaneAgent(session: CommandInferredPaneAgen
       isTuiAgent(registeredLaunchAgent)
     const nextAgent = hasStrongerAgentOwnership ? null : candidateAgent
     session.commandInferredPaneAgent = nextAgent
+    session.managementCommandMark.noteTypedCommand(commandLine, nextAgent !== null)
     session.commandInferredPaneAgentGeneration += 1
     if (nextAgent) {
       session.startAcceptedInferredCommand(nextAgent)

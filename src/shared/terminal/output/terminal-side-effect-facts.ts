@@ -17,6 +17,8 @@ export type TerminalSideEffectFact =
       status?: AgentIdleStatus
     }
   | { kind: 'agent-exited' }
+  /** OSC 133;C — the shell started a command. */
+  | { kind: 'command-started' }
   /** OSC 133;D — foreground shell command exited (exit code best-effort). */
   | { kind: 'command-finished'; exitCode: number | null }
   /** Carry the parsed URL to avoid renderer parse drift breaking per-PTY dedupe. */

@@ -25,6 +25,7 @@ import {
   type PaneLaunchAgentPaneSlice
 } from './pane-launch-agent-candidate'
 import type { PaneAgentIdentitySession } from './pane-agent-identity-session'
+import { createManagementCommandMark } from './management-command-mark'
 import { clearStaleAgentTabTitleOnConfirmedShell } from './confirmed-shell-agent-title'
 import {
   agentUsesWindowsConptyCsiURouting,
@@ -157,6 +158,8 @@ export function installPaneAgentIdentity(session: PaneAgentIdentitySession): voi
       session.isForegroundTrackingAllowed(ptyId)
     )
   }
+  const managementMark = createManagementCommandMark(session.cacheKey, currentBindingKey)
+  session.managementCommandMark = managementMark
   session.paneForegroundAgentTracker = createPaneForegroundAgentTracker({
     getPtyId: () => session.transport.getPtyId(),
     isTrackablePtyId: session.isForegroundTrackingAllowed,
@@ -170,7 +173,7 @@ export function installPaneAgentIdentity(session: PaneAgentIdentitySession): voi
         : window.api.pty.confirmForegroundProcess(id),
     isRemotePtyId: isRemoteExecutionHostPtyId,
     getExpectedIncarnationId: () => session.remotePtyIncarnationId ?? null,
-    publish: (entry) => useAppStore.getState().setPaneForegroundAgent(session.cacheKey, entry),
+    publish: managementMark.publish,
     getPublishedEntry: () => useAppStore.getState().paneForegroundAgentByPaneKey[session.cacheKey],
     // Why lazy: the completion coordinator is installed after this tracker.
     onAgentProcessRead: (process) =>
@@ -200,8 +203,7 @@ export function installPaneAgentIdentity(session: PaneAgentIdentitySession): voi
       session.visibleForegroundSampleSettled = settled
     },
     getForeground: () => useAppStore.getState().paneForegroundAgentByPaneKey[session.cacheKey],
-    setForeground: (entry) =>
-      useAppStore.getState().setPaneForegroundAgent(session.cacheKey, entry),
+    setForeground: managementMark.publish,
     hasLiveHookAgentIcon: () => session.paneHasLiveHookAgentIcon(useAppStore.getState()),
     getHookAgent: () =>
       agentTypeToIconAgent(
@@ -214,6 +216,7 @@ export function installPaneAgentIdentity(session: PaneAgentIdentitySession): voi
   })
   // Bytes and main facts share command-finished policy to preserve drop/interrupt semantics across authority modes.
   session.handleCommandFinished = (bestEffortExitCode: number | null): void => {
+    managementMark.noteCommandFinished()
     session.clearCommandInferredPaneAgentAfterPtySideEffects()
     session.visibleForegroundSamplePending = false
     const shouldDeferStatusDrop = session.paneForegroundAgentTracker.onCommandFinished()
@@ -276,7 +279,7 @@ export function installPaneAgentIdentity(session: PaneAgentIdentitySession): voi
       return
     }
     // No-OSC shells retain display hints but require fresh provider evidence before byte routing.
-    useAppStore.getState().setPaneForegroundAgent(session.cacheKey, {
+    managementMark.publish({
       agent: foreground.agent,
       agentEvidence: foreground.agentEvidence,
       routingRevoked: true,
@@ -290,7 +293,7 @@ export function installPaneAgentIdentity(session: PaneAgentIdentitySession): voi
     // while letting Ctrl+Enter-only agents drop pending authority immediately on agent exit.
     const keepPending = usesShiftEnter || retainPending
     if (keepPending && session.paneForegroundAgentTracker.hasReadInFlight()) {
-      useAppStore.getState().setPaneForegroundAgent(session.cacheKey, {
+      managementMark.publish({
         agent: foreground.agent,
         agentEvidence: foreground.agentEvidence,
         routingRevoked: true,
@@ -307,6 +310,7 @@ export function installPaneAgentIdentity(session: PaneAgentIdentitySession): voi
       session.visibleForegroundSamplePending = false
       session.visibleForegroundSampleSettled = false
       visibleForegroundSampler.noteCommandBinding()
+      managementMark.noteCommandStarted()
       // Typed aliases may widen confirmation timing but cannot supply routing evidence.
       session.paneForegroundAgentTracker.onCommandStarted(session.commandInferredPaneAgent)
     },

@@ -217,6 +217,7 @@ export abstract class OrcaRuntimeWithGetUnpersistedTrackedTitleForPty extends Or
         },
         onCommandStarted: () => {
           this.shellCommandMarks.noteStarted(ptyId)
+          this.terminalSideEffects.record(ptyId, { kind: 'command-started' })
           this.openCodeRunLifetime.onCommandStarted(ptyId)
         },
         onCommandFinished: (exitCode: number | null) => {
