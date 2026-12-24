@@ -81,7 +81,7 @@ const NO_IMAGES: DraftImages = []
 
 /** The field's side of `value`: what it shows, its caret, and its edits and selection in the
  *  draft's terms. */
-export function useBotMentionField(value: string, images = NO_IMAGES) {
+export function useBotMentionField(value: string, images = NO_IMAGES, draft: string | null = null) {
   const display = useMemo(() => botMentionDisplay(value), [value])
   // Null until the field reports a selection.
   const [selected, setSelected] = useState<Selection | null>(null)
@@ -97,11 +97,16 @@ export function useBotMentionField(value: string, images = NO_IMAGES) {
   }, [])
   const place = useCallback((at: number) => select({ start: at, end: at }), [select])
   // A removed image takes its `[Image #N]` out of the draft; the selection stays on its words.
-  const drawn = useRef({ value, images })
+  const drawn = useRef({ value, images, draft })
   useLayoutEffect(() => {
     const before = drawn.current
-    drawn.current = { value, images }
-    if (!selected || value === before.value || images.length >= before.images.length) {
+    drawn.current = { value, images, draft }
+    if (
+      !selected ||
+      draft !== before.draft ||
+      value === before.value ||
+      images.length >= before.images.length
+    ) {
       return
     }
     const from = before.images.map(({ id }) => id)
@@ -110,7 +115,7 @@ export function useBotMentionField(value: string, images = NO_IMAGES) {
       const moved = (at: number) => queuedEditOffsetForKeptImages(before.value, at, from, to)
       select({ start: moved(selected.start), end: moved(selected.end) })
     }
-  }, [value, images, selected, select])
+  }, [value, images, draft, selected, select])
   return {
     display,
     cursor: selected?.end ?? 0,
