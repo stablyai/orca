@@ -13,14 +13,12 @@ import type {
 } from './emulator-backend'
 import type { AndroidSdkPaths } from '../android/android-sdk-discovery'
 import { AndroidSdkState } from '../android/android-sdk-state'
-import { emuKillArgs } from '../android/avd-manager'
 import { androidExec, androidRotate } from '../android/android-input-commands'
 import { AndroidDeviceInput } from '../android/android-device-input'
 import {
   execFileAndroidCommandRunner,
   type AndroidCommandRunner
 } from '../android/android-command-runner'
-import { ensureAdbOk } from '../android/android-adb-result'
 import {
   findRunningAvdSerial,
   listAndroidDevices,
@@ -194,25 +192,16 @@ export class AndroidEmulatorBackend implements EmulatorBackend {
     this.streams.stop(deviceId)
   }
 
-  async shutdownDevice(deviceId: string, options: EmulatorShutdownOptions = {}): Promise<void> {
-    const sdk = this.requireSdk()
-    const serial = await this.resolveDeviceId(deviceId)
-    if (
-      options.onlyIfBootedByOrca &&
-      !(await this.bootOwnership.ownedSerials(this.runner, sdk)).includes(serial)
-    ) {
-      return
-    }
-    ensureAdbOk(await this.runner(sdk.adb, emuKillArgs(serial)), 'adb emulator shutdown')
-    this.bootOwnership.forget(serial)
+  async shutdownDevice(deviceId: string, options?: EmulatorShutdownOptions): Promise<void> {
+    await this.withSerial(deviceId, (sdk, serial) =>
+      this.bootOwnership.powerOff(this.runner, sdk, serial, options)
+    )
   }
 
-  /** At quit: Orca boots without a window, so one it no longer streams would run on unseen. */
   async shutdownDevicesBootedByOrca(): Promise<void> {
     const sdk = this.sdkState.resolve()
     if (sdk) {
-      const serials = await this.bootOwnership.ownedSerials(this.runner, sdk)
-      await Promise.all(serials.map((serial) => this.runner(sdk.adb, emuKillArgs(serial))))
+      await this.bootOwnership.powerOffOwned(this.runner, sdk)
     }
   }
 

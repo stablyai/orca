@@ -1,6 +1,9 @@
 import type { AndroidCommandRunner } from './android-command-runner'
 import type { AndroidSdkPaths } from './android-sdk-discovery'
 import { adbConnectionKey, type AndroidAdbDevice } from './adb-devices'
+import { ensureAdbOk } from './android-adb-result'
+import { emuKillArgs } from './avd-manager'
+import type { EmulatorShutdownOptions } from '../backends/emulator-backend'
 import { listRunningAdbDevices, resolveRunningAvdNames } from './android-device-inventory'
 
 /** What became of an emulator process Orca started. */
@@ -29,12 +32,30 @@ export class AndroidBootOwnership {
     }
   }
 
-  /** After a power off: an exiting emulator can stall adb for seconds, so quit must not ask it again. */
-  forget(serial: string): void {
+  async powerOff(
+    runner: AndroidCommandRunner,
+    sdk: AndroidSdkPaths,
+    serial: string,
+    options: EmulatorShutdownOptions = {}
+  ): Promise<void> {
+    if (options.onlyIfBootedByOrca && !(await this.ownedSerials(runner, sdk)).includes(serial)) {
+      return
+    }
+    ensureAdbOk(await runner(sdk.adb, emuKillArgs(serial)), 'adb emulator shutdown')
+    // An exiting emulator can stall adb for seconds, so quit must not ask it again.
     this.launches = this.launches.filter((launch) => launch.device?.serial !== serial)
   }
 
-  async ownedSerials(runner: AndroidCommandRunner, sdk: AndroidSdkPaths): Promise<string[]> {
+  /** At quit: Orca boots without a window, so one it no longer streams would run on unseen. */
+  async powerOffOwned(runner: AndroidCommandRunner, sdk: AndroidSdkPaths): Promise<void> {
+    const serials = await this.ownedSerials(runner, sdk)
+    await Promise.all(serials.map((serial) => runner(sdk.adb, emuKillArgs(serial))))
+  }
+
+  private async ownedSerials(
+    runner: AndroidCommandRunner,
+    sdk: AndroidSdkPaths
+  ): Promise<string[]> {
     if (this.launches.length === 0) {
       return []
     }
