@@ -1,16 +1,21 @@
-import { getTerminalWindowsShellSearchEntry } from './terminal-windows-search'
+import {
+  getTerminalWindowsPowershellImplementationSearchEntry,
+  getTerminalWindowsShellSearchEntry
+} from './terminal-windows-search'
 import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
 import { WINDOWS_GIT_BASH_SHELL } from '../../../../../../shared/shell/launch/windows-terminal-shell'
 import { SettingsRow, SettingsSegmentedControl } from '../../form-controls/SettingsFormControls'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { useTranslate } from '@/i18n/use-translate'
+import { openAppHttpLinkFromAnchor } from '@/lib/browser/navigation/app-http-link-open'
 import { ShellIcon } from '../../../terminal/shells/ShellIcon'
 import { SettingsGroup } from '../../section-layout/SettingsGroup'
 
 type TerminalWindowsShellSectionProps = {
   updateSettings: (updates: Partial<GlobalSettings>) => void
   windowsShell: string
-  usesPwsh: boolean
+  powerShellImplementation?: GlobalSettings['terminalWindowsPowerShellImplementation']
+  pwshAvailable?: boolean
   gitBashAvailable: boolean
 }
 
@@ -26,11 +31,14 @@ function windowsShellLabel(shell: string, label: string): React.JSX.Element {
 export function TerminalWindowsShellSection({
   updateSettings,
   windowsShell,
-  usesPwsh,
+  powerShellImplementation = 'auto',
+  pwshAvailable = false,
   gitBashAvailable
 }: TerminalWindowsShellSectionProps): React.JSX.Element {
   const t = useTranslate()
+  const windowsPowerShellEntries = getTerminalWindowsPowershellImplementationSearchEntry()
   const powerShell = t('auto.components.settings.TerminalPane.eb7fc4d98a', 'PowerShell')
+  const usesPwsh = pwshAvailable && powerShellImplementation !== 'powershell.exe'
   const powerShellLabel = usesPwsh ? `${powerShell} (pwsh)` : powerShell
   const showGitBashOption = gitBashAvailable || windowsShell === WINDOWS_GIT_BASH_SHELL
   // New WSL choices need a distro; retain only existing WSL defaults here.
@@ -117,6 +125,79 @@ export function TerminalWindowsShellSection({
           }
         />
       </SearchableSetting>
+      {windowsShell === 'powershell.exe' ? (
+        <SearchableSetting
+          title={t('auto.components.settings.TerminalPane.1be0263c55', 'PowerShell version')}
+          description={t(
+            'auto.components.settings.TerminalPane.3d88af864d',
+            'Choose Windows PowerShell or PowerShell 7+ for new PowerShell panes.'
+          )}
+          keywords={windowsPowerShellEntries[0]?.keywords}
+        >
+          <SettingsRow
+            alignTop
+            label={t('auto.components.settings.TerminalPane.1be0263c55', 'PowerShell version')}
+            description={
+              pwshAvailable ? (
+                t(
+                  'auto.components.settings.TerminalPane.5ed5c95344',
+                  'Choose between Windows PowerShell and PowerShell 7+ for new terminal panes.'
+                )
+              ) : (
+                <>
+                  {t(
+                    'auto.components.settings.TerminalPane.a016ffbeed',
+                    'Auto uses PowerShell 7+ if installed, otherwise Windows PowerShell.'
+                  )}{' '}
+                  <a
+                    href="https://github.com/PowerShell/PowerShell/releases/latest"
+                    target="_blank"
+                    onClick={openAppHttpLinkFromAnchor}
+                    rel="noopener noreferrer"
+                    className="underline hover:text-foreground"
+                  >
+                    {t(
+                      'auto.components.settings.TerminalPane.822f62ddcd',
+                      'Download PowerShell 7+'
+                    )}
+                  </a>
+                  .
+                </>
+              )
+            }
+            control={
+              <SettingsSegmentedControl
+                ariaLabel={t(
+                  'auto.components.settings.TerminalPane.1be0263c55',
+                  'PowerShell version'
+                )}
+                value={powerShellImplementation}
+                onChange={(value) =>
+                  updateSettings({ terminalWindowsPowerShellImplementation: value })
+                }
+                options={[
+                  {
+                    value: 'auto',
+                    label: t('auto.components.settings.TerminalPane.43c2ff7b0e', 'Auto')
+                  },
+                  {
+                    value: 'powershell.exe',
+                    label: t(
+                      'auto.components.settings.TerminalPane.d26174e1dd',
+                      'Windows PowerShell'
+                    )
+                  },
+                  {
+                    value: 'pwsh.exe',
+                    label: t('auto.components.settings.TerminalPane.96be03b8eb', 'PowerShell 7+'),
+                    disabled: !pwshAvailable
+                  }
+                ]}
+              />
+            }
+          />
+        </SearchableSetting>
+      ) : null}
     </SettingsGroup>
   )
 }

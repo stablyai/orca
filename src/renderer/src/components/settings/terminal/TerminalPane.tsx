@@ -73,8 +73,6 @@ export function TerminalPane({
   const showWindowsShellSettings = !showPosixShellSettings || isWindowsTerminalHost
   const isMac = isMacUserAgent()
   const windowsShell = settings.terminalWindowsShell ?? 'powershell.exe'
-  const showWindowsPowerShellImplementation =
-    showWindowsShellSettings && windowsShell === 'powershell.exe'
 
   const [shellValidationError, setShellValidationError] = useState<string | null>(null)
   const configuredShell = settings.terminalDefaultShell?.trim() ?? ''
@@ -290,15 +288,18 @@ export function TerminalPane({
       </SettingsGroup>
     ) : null,
     showWindowsShellSettings &&
-    matchesSettingsSearch(searchQuery, getTerminalWindowsShellSearchEntry()) ? (
+    (matchesSettingsSearch(searchQuery, getTerminalWindowsShellSearchEntry()) ||
+      (windowsShell === 'powershell.exe' &&
+        matchesSettingsSearch(
+          searchQuery,
+          getTerminalWindowsPowershellImplementationSearchEntry()
+        ))) ? (
       <TerminalWindowsShellSection
         key="windows-shell"
         updateSettings={updateSettings}
         windowsShell={windowsShell}
-        usesPwsh={
-          pwshAvailable === true &&
-          settings.terminalWindowsPowerShellImplementation !== 'powershell.exe'
-        }
+        powerShellImplementation={settings.terminalWindowsPowerShellImplementation}
+        pwshAvailable={pwshAvailable}
         gitBashAvailable={gitBashAvailable}
       />
     ) : null,
@@ -322,11 +323,6 @@ export function TerminalPane({
       <ManageSessionsSection key="manage-sessions" />
     ) : null,
     matchesSettingsSearch(searchQuery, getTerminalAdvancedSearchEntries()) ||
-    (showWindowsPowerShellImplementation &&
-      matchesSettingsSearch(
-        searchQuery,
-        getTerminalWindowsPowershellImplementationSearchEntry()
-      )) ||
     (isMac &&
       (matchesSettingsSearch(searchQuery, getTerminalMacOptionSearchEntries()) ||
         matchesSettingsSearch(searchQuery, getTerminalMacYenSearchEntries()))) ? (
@@ -337,9 +333,6 @@ export function TerminalPane({
         updateSettings={updateSettings}
         scrollbackMode={scrollbackMode}
         setScrollbackMode={setScrollbackMode}
-        searchQuery={searchQuery}
-        showWindowsPowerShellImplementation={showWindowsPowerShellImplementation}
-        pwshAvailable={pwshAvailable}
         isMac={isMac}
       />
     ) : null
