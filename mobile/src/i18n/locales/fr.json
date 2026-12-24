@@ -589,6 +589,8 @@
       "unavailable": "Visualisation indisponible"
     },
     "notice": {
+      "configurationWarning": "{{agent}} : avertissement de configuration. Voir les détails.",
+      "deprecationNotice": "{{agent}} : avis de dépréciation. Voir les détails.",
       "compaction": "Contexte compacté",
       "contextCleared": "Contexte effacé",
       "plan": "Plan",
