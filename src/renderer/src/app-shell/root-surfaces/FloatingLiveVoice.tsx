@@ -1,6 +1,7 @@
-import { lazy, Suspense } from 'react'
+import { lazyWithRetry } from '../startup/lazy-with-retry'
+import { LazyBackgroundService } from '../LazyBackgroundService'
 
-const LiveVoiceCallChip = lazy(() =>
+const LiveVoiceCallChip = lazyWithRetry(() =>
   import('../../components/native-chat/live-voice/LiveVoiceCallChip').then((module) => ({
     default: module.LiveVoiceCallChip
   }))
@@ -9,8 +10,8 @@ const LiveVoiceCallChip = lazy(() =>
 /** Keeps End on screen in windows without a status bar. */
 export function FloatingLiveVoice(): React.JSX.Element {
   return (
-    <Suspense fallback={null}>
+    <LazyBackgroundService boundaryId="overlay.live-voice">
       <LiveVoiceCallChip floating />
-    </Suspense>
+    </LazyBackgroundService>
   )
 }

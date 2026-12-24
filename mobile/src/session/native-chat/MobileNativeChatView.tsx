@@ -7,7 +7,7 @@ import { MobileBotCardContexts } from './transcript/bot-cards/MobileBotCardConte
 import type { MobileNativeChatViewAllProps } from './mobile-native-chat-view-props'
 import { useMobileNativeChatItemNavigation } from './transcript/viewport/use-mobile-native-chat-item-navigation'
 import { MobileStateView } from '../../components/feedback/MobileStateView'
-import { useCallback, useContext, useMemo } from 'react'
+import { createElement, useCallback, useContext, useMemo } from 'react'
 import { MobileNativeChatBotIdentityContext } from './mobile-native-chat-bot-identity'
 import { nativeChatTaskListPredecessors } from '../../../../src/shared/native-chat/input/task-lists/native-chat-task-list-history'
 import {
@@ -357,7 +357,7 @@ export function MobileNativeChatView({
   )
 
   if (readFailedFinally && emptyStateView) {
-    return <View style={rootStyle}>{emptyStateView}</View>
+    return createElement(View, { style: rootStyle }, emptyStateView, liveVoiceControls)
   }
 
   const body =

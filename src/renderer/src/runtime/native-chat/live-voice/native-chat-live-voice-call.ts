@@ -7,7 +7,7 @@ import {
 } from '../../../../../shared/agent-session/live-voice'
 import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
-import { stopVoiceOnHost } from './native-chat-live-voice-stop'
+import { retryUnconfirmedVoiceStop, stopVoiceOnHost } from './native-chat-live-voice-stop'
 import { RuntimeRpcCallError } from '../../rpc/calls/runtime-rpc-result'
 
 import type {
@@ -224,6 +224,10 @@ export function createNativeChatLiveVoiceCall({
       CONNECT_TIMEOUT_MS
     )
     try {
+      await retryUnconfirmedVoiceStop(target)
+      if (closed) {
+        return
+      }
       const offer = await peer.createOffer()
       await peer.setLocalDescription(offer)
       const sdp = peer.localDescription?.sdp
