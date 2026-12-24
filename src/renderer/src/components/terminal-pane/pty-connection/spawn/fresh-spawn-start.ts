@@ -85,6 +85,9 @@ export function bindStartFreshSpawn(session: ConnectPanePtySession): void {
           paneClosed = true
           return
         }
+        if (options.onPassiveWslHold?.(message)) {
+          return
+        }
         ownerRefused ||= isPaneOwnerRefusal(message)
         paneClosed ||= codexRestart.handleWindowsCodexRestartError(
           message,
@@ -129,6 +132,7 @@ export function bindStartFreshSpawn(session: ConnectPanePtySession): void {
           }
         : {}),
       ...(session.shouldDeclareHiddenAtSpawn() ? { initiallyHidden: true } : {}),
+      ...(options.onPassiveWslHold ? { wslPassiveRestore: true as const } : {}),
       // Why: a restart swaps one live session for one, and main stops the old PTY before admission.
       resumeSpawnIntent:
         visibleAtSpawn || session.userRestart ? 'user-resume' : 'automatic-restore',

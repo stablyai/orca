@@ -23,6 +23,7 @@ import { relayedClaudeChildTree } from './claude-relayed-child-tree'
 import { claudeKeptLaunchOutgrown, feedClaudeKeptModeLines } from './claude-relay-kept-mode'
 import { createClaudeKeptLinePump } from './claude-kept-line-pump'
 import { DaemonProtocolError } from '../../daemon/protocol/daemon-errors'
+import { isPlainRecord } from '../../../shared/validation/plain-record'
 
 /** Present on a connection to an agent that kept running while Orca was closed. */
 export type ClaudeKeptAgentRelay = {
@@ -76,10 +77,6 @@ function isKeptConnection(
   return 'kept' in connection
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
 /** The kept agent's answer to the first app's `initialize`. */
 function keptInitialization(line: string | null): unknown {
   if (line === null) {
@@ -87,7 +84,8 @@ function keptInitialization(line: string | null): unknown {
   }
   try {
     const message: unknown = JSON.parse(line)
-    const response = isRecord(message) && isRecord(message.response) ? message.response : null
+    const response =
+      isPlainRecord(message) && isPlainRecord(message.response) ? message.response : null
     return response && 'response' in response ? response.response : {}
   } catch {
     return {}
@@ -216,7 +214,7 @@ export async function openKeptClaudeAgentConnection(
     } catch {
       return
     }
-    if (!isRecord(message) || responder.observe(message) || keptQuery.observe(message)) {
+    if (!isPlainRecord(message) || responder.observe(message) || keptQuery.observe(message)) {
       return
     }
     if (typeof message.type === 'string' && TRANSPORT_TYPES.has(message.type)) {

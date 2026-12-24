@@ -1,6 +1,9 @@
 import type { DaemonReplaceReason } from '../../../../shared/telemetry/daemon-lifecycle-telemetry'
 import type { DaemonPidOwner } from '../../endpoint/identity/daemon-endpoint-incarnation'
-import { takeDaemonAdoptionLeaseRelease } from '../../launch/daemon-endpoint-adoption'
+import {
+  DaemonEndpointOwnershipError,
+  takeDaemonAdoptionLeaseRelease
+} from '../../launch/daemon-endpoint-adoption'
 import {
   getDaemonExitClassification,
   takeLastDaemonExit,
@@ -31,6 +34,7 @@ import {
 import {
   isStrictlyOlderIncarnation,
   markIncarnationProvenStopped,
+  noteRespawnOutcome,
   noteUnprovenLiveOwner,
   pickNewerCandidate,
   recordUncertainPredecessor,
@@ -233,6 +237,7 @@ export async function runIntentionalDaemonReplacement(params: {
     )
     if (isNormalFailure) {
       markPendingEligibleForFlush(tracker)
+      noteRespawnOutcome(tracker, error instanceof DaemonEndpointOwnershipError)
     }
     if (spawner.getShutdownGeneration() === entryShutdownGen) {
       flushOrDeferEligibleTelemetry(tracker)
@@ -249,6 +254,7 @@ export async function runIntentionalDaemonReplacement(params: {
   }
   const nextInc = incarnationFromHandle(nextHandle)
   tracker.completedRecoverySeq++
+  noteRespawnOutcome(tracker, false)
   dropReadoptedSurvivor(tracker, nextHandle, nextInc)
   reconcilePendingRestartStops(tracker)
   promoteConfirmedUncertainPredecessors(tracker)

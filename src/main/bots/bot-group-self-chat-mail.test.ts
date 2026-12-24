@@ -9,8 +9,22 @@ import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { reserveGroupMailTurn } from './bot-group-peer-requests'
 import { runtimeBotGroups, type BotGroupRuntime } from './bot-group-runtime'
 
+const { HOME, ALICE_CHAT, ALICE_SHARE } = vi.hoisted(() => ({
+  HOME: '00000000-0000-4000-8000-000000000001',
+  ALICE_CHAT: '00000000-0000-4000-8000-000000000002',
+  ALICE_SHARE: {
+    kind: 'account',
+    shareId: 'share-alice',
+    accountId: 'acct-alice',
+    name: 'Alice',
+    email: 'alice@example.com',
+    addedAt: 1,
+    acceptedAt: 2
+  }
+}))
 vi.mock('./bot-session-tabs', () => ({
-  botOfSession: (_bots: unknown, id: string) => (id === 'home' ? { id: 'bot-0' } : { id: 'bot-1' })
+  botOfSession: (_bots: unknown, id: string) =>
+    id === HOME || id === ALICE_CHAT ? { id: 'bot-0', shares: [ALICE_SHARE] } : { id: 'bot-1' }
 }))
 
 // Kept beside the follow-up suite: that file is at the test line cap after main's reply coverage.
@@ -29,7 +43,13 @@ function open() {
       { id: 'bot-1', name: 'Writer', avatar: null, agent: 'claude' }
     ]
   }
-  const runtime = { getOrchestrationDb: () => db, bots, notifyBotGroupsChanged: () => {} }
+  const runtime = {
+    getOrchestrationDb: () => db,
+    getExistingOrchestrationDb: () => db,
+    listAutomationRuns: () => [],
+    bots,
+    notifyBotGroupsChanged: () => {}
+  }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: room reads only the runtime ports above.
   const groups = runtimeBotGroups(runtime as unknown as OrcaRuntimeService)
   return { store: groups.store, groups }
@@ -94,7 +114,7 @@ describe("a bot's request from its other chats to its own room seat", () => {
       depth: 1,
       record: JSON.stringify({ ...record, purpose: 'handoff' }),
       message: {
-        from: 'orca_session_id:home',
+        from: `orca_session_id:${HOME}`,
         to: `orca_session_id:${SESSION}`,
         subject: 'Notes are in',
         type: 'handoff',
@@ -131,7 +151,7 @@ describe("a bot's request from its other chats to its own room seat", () => {
 
   it("carries a reply on the bot's own request thread, but not a reply on another bot's", () => {
     const groups = room()
-    const reply = (threadId: string, from = 'orca_session_id:home') =>
+    const reply = (threadId: string, from = `orca_session_id:${HOME}`) =>
       db.insertMessage({
         from,
         to: `orca_session_id:${SESSION}`,
@@ -148,5 +168,20 @@ describe("a bot's request from its other chats to its own room seat", () => {
     // Another sender naming the bot's own thread is not the bot's other chat.
     const forged = reply(request('bot-0'), 'orca_session_id:stranger')
     expect(() => reserve(groups, forged.id, 'op-forged')).toThrow(refused)
+    // Nor is a teammate's chat of the same shared bot.
+    db.recordBotConversationActsFor(ALICE_CHAT, {
+      actsFor: [
+        {
+          kind: 'person',
+          source: 'orca',
+          userId: 'acct-alice',
+          name: 'Alice',
+          workspaceId: null,
+          role: 'member'
+        }
+      ]
+    })
+    const teammate = reply(request('bot-0'), `orca_session_id:${ALICE_CHAT}`)
+    expect(() => reserve(groups, teammate.id, 'op-teammate')).toThrow(refused)
   })
 })

@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { testOrcaSessionId } from '../../../../../../shared/agent-session/identity/orca-session-address-test-fixture'
 import { BotItemsStore } from '../../../../../bots/bot-items-store'
 import { createOrchestrationRpcHarness } from '../rpc-test-harness'
 import type * as RecipientRouting from './recipient-routing'
@@ -10,6 +11,7 @@ import {
   journals,
   memoryBotItemsRemote,
   RANGER_CHAT,
+  RANGER_THREAD,
   sessionsOf,
   setupBotMail
 } from './bot-recipient.test-fixture'
@@ -227,6 +229,47 @@ describe('mail to a room member from outside the room', () => {
     await expect(toSeat(from)).rejects.toThrow(refusal)
     expect(requests()).toEqual([])
     expect(mail.runtime.notifyMessageArrived).not.toHaveBeenCalled()
+  })
+
+  it("is refused from a teammate's chat of the same shared bot", async () => {
+    mail.bots[0]!.shares = [
+      {
+        kind: 'account',
+        shareId: 'share-alice',
+        accountId: 'acct-alice',
+        name: 'Alice',
+        email: 'alice@example.com',
+        addedAt: 1,
+        acceptedAt: 2
+      }
+    ]
+    mail.db.recordBotConversationActsFor(RANGER_THREAD, {
+      actsFor: [
+        {
+          kind: 'person',
+          source: 'orca',
+          userId: 'acct-alice',
+          name: 'Alice',
+          workspaceId: null,
+          role: 'member'
+        }
+      ]
+    })
+    await expect(toSeat(RANGER_THREAD)).rejects.toThrow(/own chats with its owner/)
+    expect(requests()).toEqual([])
+  })
+
+  it("is refused from another bot by the address of a Run the seat's chat coordinates", async () => {
+    const run = mail.db.createRun({
+      objective: 'room work',
+      coordinatorHandle: null,
+      coordinatorPaneKey: null,
+      coordinatorOrcaSessionId: testOrcaSessionId(RANGER_A1)
+    })
+    await expect(
+      mail.send(DOCS_CHAT, { type: 'handoff', body: 'b', to: `run:${run.id}` })
+    ).rejects.toThrow(/accept peer requests only from current members/)
+    expect(requests()).toEqual([])
   })
 
   it('is refused when the bot leaves the room while the send is being admitted', async () => {

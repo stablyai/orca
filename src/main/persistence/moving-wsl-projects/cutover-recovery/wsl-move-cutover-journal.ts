@@ -5,7 +5,6 @@ import {
   parseWslMoveCutover,
   type WslMoveCutover
 } from '../../../../shared/wsl-move/wsl-move-cutover'
-import { isRecord } from '../../../../shared/orcad-migration/orcad-migration-manifest-fields'
 import { assertOrcadMigrationManifestDigest } from '../../../orcad/migration/orcad-migration-manifest-digest'
 import {
   createMigrationJournalDirectory,
@@ -16,6 +15,7 @@ import {
   isWslMoveDesktopRewriteRegistryComplete,
   pendingWslMoveDesktopRewriteStores
 } from '../desktop-state/wsl-move-desktop-rewrite-stores'
+import { isPlainRecord } from '../../../../shared/validation/plain-record'
 
 export class WslMoveJournalUnreadableError extends Error {
   constructor(detail: string) {
@@ -64,7 +64,7 @@ export function scanWslMoveCutovers(userDataPath: string): readonly Readonly<Wsl
 function parseVerifiedWslMoveCutover(value: unknown): WslMoveCutover {
   const cutover = parseWslMoveCutover(value)
   // Verify raw fields: parsing drops fields signed by newer builds.
-  assertOrcadMigrationManifestDigest(isRecord(value) ? value.manifest : undefined)
+  assertOrcadMigrationManifestDigest(isPlainRecord(value) ? value.manifest : undefined)
   return cutover
 }
 
@@ -114,6 +114,9 @@ export function writeWslMoveCutover(userDataPath: string, cutover: WslMoveCutove
   if (!existing && parsed.terminalRestoreHints !== undefined) {
     throw new Error('wsl_move_restore_hints_changed')
   }
+  if (!existing && parsed.released !== undefined) {
+    throw new Error('wsl_move_ledger_changed')
+  }
   if (!existing) {
     // New moves only: a record already on disk must stay resumable whatever its size.
     assertWslMoveManifestFits(parsed.manifest)
@@ -162,6 +165,23 @@ function assertWslMoveUpdate(
   assertWslMoveLedgerUpdate(existing, next)
   assertWslMoveRestoreHintsUpdate(existing, next)
   assertWslMoveAutomationsUpdate(existing, next)
+  assertWslMoveReleasedUpdate(existing, next)
+}
+
+/** Released projects only grow, and only on a finished move, so a stale writer never re-fences one. */
+function assertWslMoveReleasedUpdate(existing: WslMoveCutover, next: WslMoveCutover): void {
+  const ids = (cutover: WslMoveCutover): string[] => [
+    ...(cutover.released?.repoIds ?? []).map((id) => `repo:${id}`),
+    ...(cutover.released?.folderWorkspaceIds ?? []).map((id) => `folder:${id}`)
+  ]
+  const before = ids(existing)
+  const after = new Set(ids(next))
+  if (
+    !before.every((id) => after.has(id)) ||
+    (after.size > before.length && !isWslMoveCutoverFinished(next))
+  ) {
+    throw new Error('wsl_move_ledger_changed')
+  }
 }
 
 /** Written once, with the `quiesced` record that captured them, and never changed after. */

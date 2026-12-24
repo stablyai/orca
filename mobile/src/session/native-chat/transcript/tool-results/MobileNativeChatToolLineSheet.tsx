@@ -31,6 +31,7 @@ export function MobileNativeChatToolLineSheet({
   outputLoading = false,
   openFile,
   copyOutputLabel,
+  subtitle: subtitleOverride,
   children
 }: {
   visible: boolean
@@ -46,8 +47,10 @@ export function MobileNativeChatToolLineSheet({
   /** Copy waits while the whole output is still being read. */
   outputLoading?: boolean
   openFile?: () => void
-  /** "Copy output" by default; a subagent's sheet copies its answer. */
+  /** "Copy output" by default; a subagent's sheet copies its answer, an edit's its diff. */
   copyOutputLabel?: string
+  /** In place of the status line: an edit says its folder and counts. */
+  subtitle?: string
   /** The step's command, output, diff or search results. */
   children: ReactNode
 }): React.JSX.Element {
@@ -56,24 +59,28 @@ export function MobileNativeChatToolLineSheet({
   const clipboard = useClipboardWriter()
   const failingExitCode = mobileNativeChatStepExitCode(exitCode)
   // Only a failing exit code is news; a clean one is the norm.
-  const subtitle = [
-    status === 'failed'
-      ? t('chat.toolSheet.failed', 'Failed')
-      : status === 'running'
-        ? t('chat.eventRow.running', 'Running')
-        : status === 'stopped'
-          ? t('chat.toolSheet.stopped', 'Stopped')
-          : status === 'done'
-            ? t('chat.toolSheet.done', 'Done')
-            : null,
-    failingExitCode !== undefined
-      ? t('chat.toolSheet.exitCode', 'exit {{value0}}', { value0: failingExitCode })
-      : null,
-    duration
-  ]
-    .filter(Boolean)
-    .join(' · ')
+  const subtitle =
+    subtitleOverride ??
+    [
+      status === 'failed'
+        ? t('chat.toolSheet.failed', 'Failed')
+        : status === 'running'
+          ? t('chat.eventRow.running', 'Running')
+          : status === 'stopped'
+            ? t('chat.toolSheet.stopped', 'Stopped')
+            : status === 'done'
+              ? t('chat.toolSheet.done', 'Done')
+              : null,
+      failingExitCode !== undefined
+        ? t('chat.toolSheet.exitCode', 'exit {{value0}}', { value0: failingExitCode })
+        : null,
+      duration
+    ]
+      .filter(Boolean)
+      .join(' · ')
   const colors = useMobileColors()
+  // A file step's sheet only opens the file; an edit's copies its diff beside that.
+  const copies = !openFile || copyOutputLabel !== undefined
   // Which copy just landed: its button says "Copied" with a green check for a moment, with a tap.
   const [copied, setCopied] = useState<'command' | 'output' | null>(null)
   const settle = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -111,21 +118,9 @@ export function MobileNativeChatToolLineSheet({
       <BottomDrawer visible={visible} onClose={onClose} onAfterClose={onAfterClose}>
         <SheetHeader title={title} subtitle={subtitle} onClose={onClose} />
         {children}
-        {openFile ? (
+        {(copies && (command || output)) || openFile ? (
           <View style={styles.actions}>
-            <View style={styles.action}>
-              <SheetPrimaryButton
-                label={t('chat.toolSheet.openFile', 'Open file')}
-                onPress={() => {
-                  onClose()
-                  openFile()
-                }}
-              />
-            </View>
-          </View>
-        ) : command || output ? (
-          <View style={styles.actions}>
-            {command ? (
+            {copies && command ? (
               <View style={styles.action}>
                 <SheetSecondaryButton
                   icon={copied === 'command' ? Check : Copy}
@@ -139,7 +134,7 @@ export function MobileNativeChatToolLineSheet({
                 />
               </View>
             ) : null}
-            {output ? (
+            {copies && output ? (
               <View style={styles.action}>
                 <SheetSecondaryButton
                   icon={copied === 'output' ? Check : Copy}
@@ -154,6 +149,18 @@ export function MobileNativeChatToolLineSheet({
                 />
               </View>
             ) : null}
+            {/* Opening the file is the sheet's one primary action, after its copies. */}
+            {openFile ? (
+              <View style={styles.action}>
+                <SheetPrimaryButton
+                  label={t('chat.toolSheet.openFile', 'Open file')}
+                  onPress={() => {
+                    onClose()
+                    openFile()
+                  }}
+                />
+              </View>
+            ) : null}
           </View>
         ) : null}
       </BottomDrawer>
@@ -162,10 +169,10 @@ export function MobileNativeChatToolLineSheet({
 }
 
 const stylesSheet = themedStyleSheet(() => ({
+  // On the drawer's own 16 inset, as the detail above them.
   actions: {
     flexDirection: 'row',
     gap: spacing.sm,
-    paddingHorizontal: spacing.lg,
     paddingTop: spacing.md,
     paddingBottom: spacing.lg
   },

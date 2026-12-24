@@ -25,6 +25,8 @@ export type WorkspaceRevealOptions = WorktreeActivationSurfaceSelection & {
   executionHostId?: ExecutionHostId
   sidebarRevealBehavior?: PendingSidebarWorktreeReveal['behavior']
   revealInSidebar?: boolean
+  /** Reveal without opening a folded heading. */
+  keepFolds?: boolean
   showWorkspaceList?: boolean
   clearSidebarFilters?: boolean
   /** Main already routed this activation to the owning window; skip renderer ownership re-routing (F7). */

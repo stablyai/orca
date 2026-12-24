@@ -73,7 +73,10 @@ export async function sendToBot(
   }
   const receiving = mail.newChat ? { ...found, newChat: true } : found
   const callerSessionId = sessionCallerOf(context.orchestrationCaller)?.sessionId
-  assertOwnGroupSeat(runtime, callerSessionId, receiving, mail.to)
+  await loadGroupMember(runtime, receiving.chat)
+  if (mail.to.includes('bot-group-member-')) {
+    assertOwnGroupSeat(runtime, callerSessionId, receiving)
+  }
   const acting = await readActingSender(runtime, db, callerSessionId, mail, receiving)
   if (!acting) {
     return null
@@ -119,7 +122,10 @@ async function admitBotRequestMail(
   const inGroup = isBotGroupMemberSession(acting.sessionId)
   /** Checked now and again just before storing, after every wait, against the bot as it is then. */
   const check = (landsInOtherChat: boolean) => {
-    assertOwnGroupSeat(runtime, acting.sessionId ?? undefined, receiving, args.to)
+    // A Run's address can name a seat too, so this goes by the chat.
+    if (isBotGroupMemberSession(receiving.chat)) {
+      assertOwnGroupSeat(runtime, acting.worker ? null : acting.sessionId, receiving)
+    }
     const bot = runtime.bots.list().find((entry) => entry.id === receiving.bot.id)
     const refusal = bot
       ? botRequestRefusal({
@@ -167,7 +173,7 @@ async function admitBotRequestMail(
         }
       : {}),
     ...(item ? { item: item.uid } : {}),
-    ...botRequestSender(acting.bot, args.pairedSender),
+    ...botRequestSender(acting, args),
     ...(acting.worker ? { fromWorker: true } : {}),
     toBotId: target.id,
     toBotName: target.name,

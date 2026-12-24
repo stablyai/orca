@@ -20,6 +20,7 @@ import type {
 } from '../../../../../shared/composio/composio-apps'
 import type { ComposioSetupApp } from '../../../../../shared/composio/composio-setup-card'
 import type { COMPOSIO_SETUP_STARTED_FROM } from '../../../../../shared/rpc-contract/bots-composio-params'
+import { createListenerSet } from '../../../../../shared/collections/listener-set'
 
 export type ComposioBotView = {
   status: ComposioStatus | null
@@ -37,15 +38,9 @@ const EMPTY: ComposioBotView = { status: null, connections: null, error: null }
 type Entry = { bot: BotRef; view: ComposioBotView; readers: number; reading: number }
 // By botRefKey.
 const entries = new Map<string, Entry>()
-const listeners = new Set<() => void>()
+const listeners = createListenerSet()
 let attached = 0
 let stopListening: (() => void) | null = null
-
-function emit(): void {
-  for (const listener of listeners) {
-    listener()
-  }
-}
 
 async function read(ref: BotRef): Promise<void> {
   const key = botRefKey(ref)
@@ -74,7 +69,7 @@ async function read(ref: BotRef): Promise<void> {
     return
   }
   entry.view = { status, connections, error }
-  emit()
+  listeners.notify()
 }
 
 /** Re-reads the shown bots of one host, or of every host. */
@@ -114,18 +109,16 @@ function attach(bot: BotRef): () => void {
   }
 }
 
-function subscribe(listener: () => void): () => void {
-  listeners.add(listener)
-  return () => listeners.delete(listener)
-}
-
 /** Null reads nothing, for a surface that shows a bot only sometimes. */
 export function useComposioBot(bot: BotRef | null): ComposioBotView {
   const hostId = bot?.hostId ?? null
   const botId = bot?.id ?? null
   const key = bot ? botRefKey(bot) : null
   useEffect(() => (hostId && botId ? attach({ hostId, id: botId }) : undefined), [hostId, botId])
-  return useSyncExternalStore(subscribe, () => (key ? entries.get(key)?.view : null) ?? EMPTY)
+  return useSyncExternalStore(
+    listeners.subscribe,
+    () => (key ? entries.get(key)?.view : null) ?? EMPTY
+  )
 }
 
 /** Reads one bot's Composio again, for a row's Check again. */

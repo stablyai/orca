@@ -14,10 +14,8 @@ import {
 } from '../runtime/rpc/callers/rpc-caller-identity'
 import { BrowserExpectedUrlMismatch } from '../../shared/browser/client-hosting/browser-expected-url'
 import { BrowserClientPageCommandError } from '../browser/client-pages/execution/browser-client-page-command-failure'
-import { startCodexHooks } from '../codex/hooks/reconciliation/codex-hook-reconcile'
-import { hydrateAgentCliShellPath } from '../agent-hooks/installation/local-agent-cli-presence'
-import { isAgentStatusHooksEnabledForAgent } from '../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
-import { reconcileStartupManagedAgentHooks } from '../agent-hooks/installation/managed-agent-hook-startup'
+import { startDesktopAgentHooks } from '../agent-hooks/installation/managed-agent-hook-startup'
+import { bindFirstCliLaunch } from '../agent-hooks/installation/first-cli-launch-hook-notice'
 import { shouldInstallManagedHooks } from '../startup/configure-process'
 import { installFirstWorkRenameHookSubscription } from '../agent-hooks/first-work/first-work-rename-hook-subscription'
 import { installAgentTurnWorktreeActivity } from '../agent-hooks/runtime/agent-turn-worktree-activity'
@@ -43,7 +41,7 @@ import { repairDuplicatePtyPanesOnStart } from '../runtime/terminal/identity/mov
 import { agentHookServer } from '../agent-hooks/server/agent-hook-server'
 import { installHookStatusSessionTabsRepublish } from '../agent-hooks/runtime/hook-status-session-tabs-republish'
 import { installRepoMaintenanceIdleGate } from '../workspaces/catalog/repo-maintenance-idle-gate'
-import { recoverPendingSkillTransactionsLazy } from '../skills/transaction-state/lazy-skill-transaction-startup-recovery'
+import { startSkillTransactionRecovery } from '../skills/transaction-state/lazy-skill-transaction-startup-recovery'
 import { initCohortClassifier } from '../telemetry/cohort-classifier'
 import { initOnboardingCohortClassifier } from '../telemetry/onboarding-cohort-classifier'
 import { StatsCollector } from '../stats/collector'
@@ -74,27 +72,7 @@ function startCoreObservers(core: DesktopCore, store: Store, deps: DesktopCoreCo
     agentHookServer,
     () => core.runtime
   )
-  core.skillTransactionRecovery = recoverPendingSkillTransactionsLazy(
-    join(paths.userData, 'skill-installs')
-  )
-  void core.skillTransactionRecovery
-    .then((report) => {
-      const { scanned, recovered, failures, truncated } = report as {
-        scanned: number
-        recovered: number
-        failures: { code: string }[]
-        truncated: boolean
-      }
-      if (scanned || failures.length || truncated) {
-        console.info('[skills] startup transaction recovery:', {
-          scanned,
-          recovered,
-          failures: failures.map((failure) => failure.code),
-          truncated
-        })
-      }
-    })
-    .catch((error) => console.warn('[skills] startup transaction recovery failed:', error))
+  core.skillTransactionRecovery = startSkillTransactionRecovery(paths.userData)
   // Hydrate repo count before IPC/window tracking; cohort classification reads it synchronously.
   initCohortClassifier(store)
   initOnboardingCohortClassifier(store)
@@ -292,24 +270,22 @@ export async function composeDesktopCore(
   native.startThemeAndSpeech(WORKTREE_TRASH_SWEEP_FALLBACK_MS)
   startDeferredProviderSync(providerMaintenanceReady, deps)
   // Register launch reconciliation now; defer background probes and scratch cleanup until first paint.
-  startCodexHooks({
-    startAfter: providerMaintenanceReady,
-    pathReady: paths.isPackaged ? hydrateAgentCliShellPath() : Promise.resolve(),
-    isEnabled: () => isAgentStatusHooksEnabledForAgent(store.getSettings(), 'codex'),
-    resolveLaunchHome: () => {
+  startDesktopAgentHooks({
+    store,
+    providerMaintenanceReady,
+    isPackaged: paths.isPackaged,
+    installManagedHooks: shouldInstallManagedHooks(!paths.isPackaged),
+    isQuitting: native.isQuitting,
+    resolveCodexAccountHomes: () =>
+      core.codexRuntimeHome?.getManagedHostAccountHomesForSessionDiscovery() ?? [],
+    resolveCodexLaunchHome: () => {
       if (!core.codexRuntimeHome) {
         throw new Error('Codex runtime home service is not initialized')
       }
       return core.codexRuntimeHome.resolveHostCodexHomePathForLaunchReadOnly()
     }
   })
-  if (shouldInstallManagedHooks(!paths.isPackaged)) {
-    reconcileStartupManagedAgentHooks({
-      getSettings: () => store.getSettings(),
-      isQuitting: native.isQuitting,
-      shouldHydrateShellPath: paths.isPackaged
-    })
-  }
+  bindFirstCliLaunch({ store, sendToPty: runtime.sendAgentHookNotice })
   native.startCrashObservers()
   // Await duplicate-pane repair behind queued writes; all later phases must read the repaired tree.
   await repairDuplicatePtyPanesOnStart(store, runtime)

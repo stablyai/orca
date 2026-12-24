@@ -4,7 +4,8 @@ import { isBotGroupMemberSession } from '../../../../../../shared/bots/bot-group
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import { botOfSession } from '../../../../../bots/bot-session-tabs'
-import { runtimeBotGroups } from '../../../../../bots/bot-group-runtime'
+import { loadedBotGroups } from '../../../../../bots/bot-group-runtime-registry'
+import { botHomeOfChat } from '../../../../../bots/bot-conversation-acts-for'
 import { toOtherChat } from './bot-chat-self-mail'
 import type { ReceivingBot } from './bot-recipient'
 
@@ -36,26 +37,30 @@ export function groupRequestChat(
   return groupScope.target.sessionId
 }
 
-/** From outside a room, a member's session takes mail only from the same bot's other chats: how a
- *  bot speaks in its own seat. Another bot, a terminal or an outside process stays out. Checked as
- *  the send starts and again just before it is stored, so a bot that left meanwhile is refused. */
+/** From outside a room, a member's session takes mail only from the same bot's own owner chats: how a
+ *  bot speaks in its own seat. Another bot, a teammate's chat, a worker, a terminal or an outside
+ *  process stays out. `loadGroupMember` for the seat comes first, so its room can be read here. */
 export function assertOwnGroupSeat(
   runtime: OrcaRuntimeService,
-  callerSessionId: string | undefined,
-  receiving: Pick<ReceivingBot, 'bot' | 'chat' | 'via'>,
-  to: string
+  callerSessionId: string | null | undefined,
+  { bot, chat, via }: Pick<ReceivingBot, 'bot' | 'chat' | 'via'>
 ): void {
-  if (!to.includes('bot-group-member-') || isBotGroupMemberSession(callerSessionId)) {
+  if (isBotGroupMemberSession(callerSessionId)) {
     return
   }
   const callerBot = callerSessionId ? botOfSession(runtime.bots, callerSessionId) : null
-  if (callerBot?.id !== receiving.bot.id || receiving.via !== 'address') {
+  if (
+    !callerSessionId ||
+    callerBot?.id !== bot.id ||
+    via !== 'address' ||
+    botHomeOfChat(runtime, callerBot, callerSessionId) !== 'owner'
+  ) {
     throw new Error(
-      "Group bot sessions accept peer requests only from current members of their own group, or from that same bot's other chats. To post into a room on a schedule, make an automation with --runs-in chat:<member chat>."
+      "Group bot sessions accept peer requests only from current members of their own group, or from that same bot's own chats with its owner. To post into a room on a schedule, make an automation with --runs-in chat:<member chat>."
     )
   }
-  const seat = receiving.chat ? runtimeBotGroups(runtime).store.memberOf(receiving.chat) : null
-  if (seat?.member.botId !== callerBot.id) {
+  const seat = chat ? loadedBotGroups(runtime)?.store.memberOf(chat) : null
+  if (seat?.member.botId !== bot.id) {
     throw new Error('This bot is no longer a member of the group.')
   }
 }

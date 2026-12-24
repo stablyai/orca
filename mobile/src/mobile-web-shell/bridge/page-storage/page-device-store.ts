@@ -26,13 +26,18 @@ export type PageDeviceStoreWriteResult =
 // memory as they did before the store existed.
 export type PageDeviceStore = {
   readonly available: () => boolean
+  readonly startEarlyWrite?: (
+    key: string,
+    write: (claim: () => AbortSignal) => Promise<void>
+  ) => void
   // A key the store can't hold reads as a miss.
   read(table: PageDeviceStoreTable, keys: readonly string[]): Promise<PageDeviceStoreRead>
   // A bad key or a value over the store's cap refuses the call before anything is written. A large call
   // goes in several batches; on a refusal, batches other than the refused one may still have been written.
   write(
     table: PageDeviceStoreTable,
-    ops: readonly PageDeviceStoreWriteOp[]
+    ops: readonly PageDeviceStoreWriteOp[],
+    signal?: AbortSignal
   ): Promise<PageDeviceStoreWriteResult>
 }
 
@@ -42,6 +47,7 @@ const WRITE_FRAME_BUDGET_CHARS = BRIDGE_MAX_MESSAGE_BYTES - 40 * 1024
 const OP_ENVELOPE_CHARS = 32
 // A quarter of the bridge's 64 request slots: every batch of a typical flush still goes out at once.
 const STORE_CALLS_IN_FLIGHT = 16
+const MAX_EARLY_WRITES = 4
 // Attach Photos and its cleanup must still get through when desktop calls hold the rest.
 const NATIVE_ROOM_LEFT_FOR_OTHER_VERBS = 2
 const CAP_RETRY_MS = 50
@@ -92,21 +98,23 @@ function readsDeferred(deferred: readonly number[], values: readonly (string | n
 function createStoreLane(client: Pick<BridgeRpcClient, 'callNativeVerb' | 'nativeRequestRoom'>) {
   const waiting: {
     readonly params: BridgeStoreParams
+    readonly signal?: AbortSignal
     readonly settle: (result: unknown) => void
   }[] = []
   let inFlight = 0
   let retry: ReturnType<typeof setTimeout> | null = null
+  const hasRoom = (spare = 0) =>
+    inFlight + spare < STORE_CALLS_IN_FLIGHT &&
+    client.nativeRequestRoom() > NATIVE_ROOM_LEFT_FOR_OTHER_VERBS + spare
   const drain = (): void => {
-    while (
-      waiting.length > 0 &&
-      inFlight < STORE_CALLS_IN_FLIGHT &&
-      client.nativeRequestRoom() > NATIVE_ROOM_LEFT_FOR_OTHER_VERBS
-    ) {
-      const { params, settle } = waiting.shift()!
+    while (waiting.length > 0 && hasRoom()) {
+      const { params, settle, signal } = waiting.shift()!
       inFlight += 1
-      void (async () => (await client.callNativeVerb(BRIDGE_STORE_VERB, params)).result)()
+      void (async () => (await client.callNativeVerb(BRIDGE_STORE_VERB, params, signal)).result)()
         .catch((error: unknown) => {
-          console.warn('[device-store] the shell did not answer a store call', error)
+          if (!signal?.aborted) {
+            console.warn('[device-store] the shell did not answer a store call', error)
+          }
           return null
         })
         .then((result) => {
@@ -116,18 +124,37 @@ function createStoreLane(client: Pick<BridgeRpcClient, 'callNativeVerb' | 'nativ
         })
     }
     // Other calls free room without telling the store, so a lane blocked by them looks again shortly.
-    if (waiting.length > 0 && inFlight === 0) {
+    if (waiting.length > 0 && inFlight < STORE_CALLS_IN_FLIGHT) {
       retry ??= setTimeout(() => {
         retry = null
         drain()
       }, CAP_RETRY_MS)
     }
   }
-  return (params: BridgeStoreParams): Promise<unknown> =>
+  const call = (params: BridgeStoreParams, signal?: AbortSignal): Promise<unknown> =>
     new Promise((settle) => {
-      waiting.push({ params, settle })
+      waiting.push({ params, settle, signal })
       drain()
     })
+  // A lost reply holds this key until a newer save or the bridge timeout. Keep the last slot free.
+  const early = new Map<string, AbortController>()
+  const startEarlyWrite: NonNullable<PageDeviceStore['startEarlyWrite']> = (key, write) => {
+    if (early.size >= MAX_EARLY_WRITES || early.has(key) || waiting.length || !hasRoom(1)) {
+      return
+    }
+    const request = new AbortController()
+    const done = () => {
+      if (early.get(key) === request) {
+        early.delete(key)
+      }
+    }
+    // Oversized and unchanged rows can decline synchronously. Only a real write takes a slot.
+    void write(() => {
+      early.set(key, request)
+      return request.signal
+    }).then(done, done)
+  }
+  return { call, startEarlyWrite, early }
 }
 
 export function createPageDeviceStore(
@@ -135,10 +162,11 @@ export function createPageDeviceStore(
 ): PageDeviceStore {
   const available = (): boolean =>
     client.getShellSession()?.grants.native.includes(BRIDGE_STORE_VERB) === true
-  const call = createStoreLane(client)
+  const { call, startEarlyWrite, early } = createStoreLane(client)
 
   return {
     available,
+    startEarlyWrite,
     // Up to 64 keys a call; keys past the shell's reply budget come back deferred and go out again.
     // A refusal or a dropped frame reads as unavailable: callers have one fallback, memory.
     async read(table, keys) {
@@ -173,7 +201,7 @@ export function createPageDeviceStore(
       }
       return { status: 'ok', values }
     },
-    async write(table, ops) {
+    async write(table, ops, signal) {
       if (!available()) {
         return WRITE_UNAVAILABLE
       }
@@ -185,8 +213,10 @@ export function createPageDeviceStore(
       if (ops.some((op) => op.value !== null && op.value.length > DEVICE_STORE_MAX_VALUE_LENGTH)) {
         return { written: false, refusal: 'too-large' }
       }
+      const previous =
+        table === 'draft' && !signal && early.size ? ops.map((op) => early.get(op.key)) : null
       const replies = await Promise.all(
-        writeBatches(ops).map((batch) => call({ action: 'write', table, ops: batch }))
+        writeBatches(ops).map((batch) => call({ action: 'write', table, ops: batch }, signal))
       )
       for (const result of replies) {
         const reply = storeWriteResultSchema.safeParse(result)
@@ -194,6 +224,8 @@ export function createPageDeviceStore(
           return reply.success ? reply.data : WRITE_UNAVAILABLE
         }
       }
+      // The native queue committed this write after the earlier one. Its missing reply must not veto a reload.
+      previous?.forEach((request) => request?.abort())
       return { written: true }
     }
   }

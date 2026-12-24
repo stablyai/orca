@@ -5,6 +5,7 @@ import {
   resolveCodexCommandForDelete,
   resolveOpenCodeCommandForDelete
 } from '../../codex-cli/command'
+import { installedManagedAgentCommand } from '../../managed-agent-cli/managed-agent-cli-registry'
 import {
   buildWslExecArgs,
   buildWslLoginShellCommand
@@ -124,12 +125,14 @@ async function runNativeDelete(
       ? await resolveCodexCommandForDelete()
       : await resolveOpenCodeCommandForDelete()
   signal?.throwIfAborted()
+  // Orca's copy must not leave its background service running from the release folder.
+  const privateServer = standalone || program === installedManagedAgentCommand('opencode2')
   const childEnv = buildNativeDeleteEnv(process.env, env, clearInheritedEnv)
   try {
     const result = await runProcess(
       {
         program,
-        args: deleteArgs(agent, sessionId, standalone),
+        args: deleteArgs(agent, sessionId, privateServer),
         env: childEnv,
         timeoutMs: CLI_TIMEOUT_MS,
         maxOutputBytes: MAX_OUTPUT_BYTES,

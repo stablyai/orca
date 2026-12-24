@@ -525,23 +525,22 @@ describe('shared Codex app-servers', () => {
     expect(connB.closed).toBe(false)
   })
 
-  it('never shares a server with the switch off, for a custom Codex command, or on Windows', () => {
+  it('never shares a server with the switch off or for a custom Codex command, and shares on Windows when on', () => {
     const sharingOn = { sharedServers: () => true }
-    // On macOS and Linux the chat's own server is relayed on purpose; it is never a shared one.
+    // A custom Codex command always gets its own server on every platform.
     for (const platform of ['linux', 'darwin', 'win32'] as const) {
       const opener = codexConnectionOpener(sharingOn, 's', { customCommand: true }, {}, platform)
       expect(opensSharedCodexServer(opener)).toBe(false)
+      expect(
+        opensSharedCodexServer(
+          codexConnectionOpener({ sharedServers: () => false }, 's', {}, {}, platform)
+        )
+      ).toBe(false)
     }
-    // Windows can't attribute a process to one chat, so a shared server's Stop couldn't prove it.
     const pool = () => ({ open: () => Promise.reject(new Error('shared')) })
     expect(
       opensSharedCodexServer(codexConnectionOpener(sharingOn, 's', {}, {}, 'win32', pool))
-    ).toBe(false)
-    expect(
-      opensSharedCodexServer(
-        codexConnectionOpener({ sharedServers: () => false }, 's', {}, {}, 'linux')
-      )
-    ).toBe(false)
+    ).toBe(true)
   })
 
   it("marks a shared opener, so a chat's recovery never signals the server it shares", () => {

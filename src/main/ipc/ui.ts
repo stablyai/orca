@@ -1,5 +1,10 @@
 import { ipcMain, type WebContents } from 'electron'
 import { resolveNativeChatAppearanceSettings } from '../../shared/native-chat/settings/native-chat-appearance-settings'
+import {
+  APP_MENU_SELECTION_ACTION_METHODS,
+  isAppMenuSelectionAction
+} from '../../shared/ui-chrome/app-menu-selection-action'
+import { persistedUIValuesEqual } from '../../shared/collections/persisted-ui-equality'
 import { MAIN_WINDOW_KEY } from '../../shared/window-ownership/window-claims'
 import {
   hasSharedPersistedUIChange,
@@ -30,6 +35,11 @@ import {
 import { registerLazyIpcHandleGroup } from './lazy-ipc-handle-group'
 import { consumePendingNativePaste } from '../window/editing/app-menu-paste-request'
 import { activityMarkRegistryFor } from '../runtime/client/activity-marks/activity-mark-registry'
+import {
+  onCommittedStoreTrustedOrcaHooks,
+  updateStoreUIWithHookTrust,
+  withCommittedStoreTrustedOrcaHooks
+} from '../runtime/client/mutate-trusted-orca-hooks'
 import type { ActivityMarkPatch } from '../../shared/agent-status/activity-marks/activity-mark-patch'
 
 const UI_JIRA_FILTER_IPC_CHANNELS = [
@@ -68,11 +78,19 @@ export function registerUIHandlers(
   options?: { windowUIStore?: SecondaryWindowUIStore }
 ): void {
   const windowUIStore = options?.windowUIStore ?? appWindowList.ui
-  let lastBroadcastUI: PersistedUIState = store.getUI()
+  let lastBroadcastUI: PersistedUIState = withCommittedStoreTrustedOrcaHooks(store, store.getUI())
 
-  store.onUIChanged((ui) => {
+  const broadcastUI = (rawUI: PersistedUIState): void => {
+    const ui = withCommittedStoreTrustedOrcaHooks(store, rawUI)
     const previousUI = lastBroadcastUI
     lastBroadcastUI = ui
+    // No window reads the phone's folder copy, and each send makes a window rebuild its repo state.
+    if (
+      previousUI.botSidebarFolders !== ui.botSidebarFolders &&
+      persistedUIValuesEqual({ ...previousUI, botSidebarFolders: ui.botSidebarFolders }, ui)
+    ) {
+      return
+    }
     sendToMainWindow('ui:stateChanged', ui)
     // Secondary windows own their chrome state; skip broadcasts that only touched main's chrome fields.
     if (!hasSharedPersistedUIChange(previousUI, ui)) {
@@ -94,14 +112,16 @@ export function registerUIHandlers(
         // Ignore send to a closing secondary window.
       }
     }
-  })
+  }
+  store.onUIChanged(broadcastUI)
+  onCommittedStoreTrustedOrcaHooks(store, broadcastUI)
 
   registerLazyIpcHandleGroup(UI_JIRA_FILTER_IPC_CHANNELS, async (ipc) => {
     const { registerUiJiraFilterHandlers } = await import('./ui-jira-filters-ipc')
     registerUiJiraFilterHandlers(store, ipc)
   })
   ipcMain.handle('ui:get', (event) => {
-    const sharedUI = store.getUI()
+    const sharedUI = withCommittedStoreTrustedOrcaHooks(store, store.getUI())
     const senderWindow = windowOfSender(event.sender)
     if (senderWindow && senderWindow.windowKey !== MAIN_WINDOW_KEY) {
       const windowUI = windowUIStore.seed(
@@ -139,11 +159,19 @@ export function registerUIHandlers(
           }
         }
         if (Object.keys(shared).length > 0) {
-          store.updateUI(shared)
+          if (shared.trustedOrcaHooks !== undefined) {
+            await updateStoreUIWithHookTrust(store, shared)
+          } else {
+            store.updateUI(shared)
+          }
         }
         return
       }
-      store.updateUI(args)
+      if (args.trustedOrcaHooks !== undefined) {
+        await updateStoreUIWithHookTrust(store, args)
+      } else {
+        store.updateUI(args)
+      }
       if (args.appRailIntroSeen === true) {
         await store.flushPendingOrThrowAsync({ drainToStableGeneration: false, trackedOnly: true })
       }
@@ -168,6 +196,11 @@ export function registerUIHandlers(
     return store.recordFeatureInteraction(id)
   })
 
+  registerNativeUIHandlers()
+}
+
+/** Registers Store-free native paste and selection IPC handlers shared by main and backend modes. */
+export function registerNativeUIHandlers(): () => void {
   // A popout's native paste can reach images and files, so it may only answer a paste main requested.
   const canRunNativePaste = (sender: WebContents): boolean =>
     isFullTrustUIRenderer(sender) ||
@@ -191,7 +224,7 @@ export function registerUIHandlers(
   ipcMain.handle('ui:performNativeSelectionAction', (event, action: unknown): boolean => {
     try {
       if (
-        (action !== 'copy' && action !== 'select-all') ||
+        !isAppMenuSelectionAction(action) ||
         event.sender.isDestroyed() ||
         (!isFullTrustUIRenderer(event.sender) && !senderIs(event.sender, 'dashboard'))
       ) {
@@ -201,16 +234,17 @@ export function registerUIHandlers(
       if (!window || window.isDestroyed() || window.webContents.isDestroyed()) {
         return false
       }
-      if (action === 'copy') {
-        window.webContents.copy()
-      } else {
-        window.webContents.selectAll()
-      }
+      window.webContents[APP_MENU_SELECTION_ACTION_METHODS[action]]()
       return true
     } catch {
       return false
     }
   })
+
+  return () => {
+    ipcMain.removeAllListeners?.('ui:performNativePaste')
+    ipcMain.removeHandler?.('ui:performNativeSelectionAction')
+  }
 }
 
 /** True for any full-trust app window renderer (main, workspace, project, tab). */
