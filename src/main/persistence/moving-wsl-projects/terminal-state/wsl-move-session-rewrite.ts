@@ -162,12 +162,10 @@ export function withoutDesktopFocus(session: WorkspaceSessionState): WorkspaceSe
   return { ...rest, activeRepoId: null, activeWorktreeId: null, activeTabId: null }
 }
 
-/** Every local PTY binding (item 36): the host starts its own terminals. */
+/** Every local PTY binding (item 36): the host starts its own terminals. `generation` counts this window's remounts. */
 export function withoutPtyBindings(session: WorkspaceSessionState): WorkspaceSessionState {
   const {
     remoteSessionIdsByTabId: _remoteSessions,
-    desktopRelayOwnerByTabId: _relayOwners,
-    desktopRelayAdoptionVersion: _relayAdoption,
     terminalPtyIncarnationsByPaneKey: _incarnations,
     ...rest
   } = session
@@ -176,7 +174,7 @@ export function withoutPtyBindings(session: WorkspaceSessionState): WorkspaceSes
     tabsByWorktree: Object.fromEntries(
       Object.entries(session.tabsByWorktree).map(([owner, tabs]) => [
         owner,
-        tabs.map((tab) => ({ ...tab, ptyId: null }))
+        tabs.map(({ generation: _remounts, ...tab }) => ({ ...tab, ptyId: null }))
       ])
     ),
     terminalLayoutsByTabId: Object.fromEntries(

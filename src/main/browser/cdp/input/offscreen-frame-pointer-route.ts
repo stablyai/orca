@@ -3,11 +3,9 @@ import {
   crossSiteFrameTargets,
   forgetFrameSession,
   frameSessionFor,
-  isCrossSiteFrameTarget,
   onForgetGuestFrameSessions,
   sendFrameSessionInput,
   settle,
-  type CrossSiteFrameTargets,
   type GuestSessionCdpSender
 } from './guest-frame-input-sessions'
 import {
@@ -27,20 +25,13 @@ import {
   type Point
 } from './cross-site-frame-geometry'
 import { coverFrameSessionWithFileChooserInterception } from './file-chooser-frame-coverage'
-import {
-  assertFrameAnswered,
-  assertFrameResponsive,
-  crossSiteFrameAt,
-  isRecord,
-  pageHostsCrossSiteFrame
-} from './cross-site-frame-hit-test'
+import { assertFrameAnswered, assertFrameResponsive } from './cross-site-frame-hit-test'
+import { PAGE_ROUTE, resolvePointerRoute } from './cross-site-frame-pointer-route'
+import { isPlainRecord } from '../../../../shared/validation/plain-record'
 
 // Why: Chromium can't hit-test out-of-process frames on offscreen pages, so page-level CDP mouse
 // input over a cross-site frame lands in its parent. Send it to the frame's own session instead.
 
-const PAGE_ROUTE: PointerRoute = { frameIds: [], sessions: [], frames: [] }
-// Same bound as focused-frame key routing; deeper frames fall back to their parent.
-const MAX_FRAME_DEPTH = 6
 // A press keeps its frame until release, as Chromium's mouse capture does for a drag.
 const pressedRouteByGuest = new WeakMap<WebContents, PointerRoute>()
 const hoveredRouteByGuest = new WeakMap<WebContents, PointerRoute>()
@@ -68,6 +59,7 @@ async function reattachRoute(
     sessions.push(sessionId)
   }
   return {
+    ...route,
     frameIds: route.frameIds.slice(0, sessions.length),
     sessions,
     frames: route.frames.slice(0, sessions.length)
@@ -90,7 +82,7 @@ async function remapCapturedRoute(
     const owner = await settle(send('DOM.getFrameOwner', { frameId }, parentSessionId))
     assertFrameAnswered(owner.outcome, parentSessionId)
     const backendNodeId =
-      owner.outcome === 'ok' && isRecord(owner.value) ? owner.value.backendNodeId : undefined
+      owner.outcome === 'ok' && isPlainRecord(owner.value) ? owner.value.backendNodeId : undefined
     const box =
       typeof backendNodeId === 'number'
         ? await frameOwnerMapping(send, parentSessionId, backendNodeId)
@@ -99,80 +91,6 @@ async function remapCapturedRoute(
     frames.push(box?.mapping ?? route.frames[level])
   }
   return { ...route, frames }
-}
-
-function hasNoCrossSiteChildFrames(webContents: WebContents): boolean {
-  const mainFrame = webContents.mainFrame
-  const frames = mainFrame?.framesInSubtree
-  if (!Array.isArray(frames)) {
-    return false
-  }
-  if (frames.length <= 1) {
-    return true
-  }
-  const mainProcessId = mainFrame.processId
-  if (
-    typeof mainProcessId === 'number' &&
-    mainProcessId > 0 &&
-    frames.every((frame) => frame.processId === mainProcessId)
-  ) {
-    return true
-  }
-  const mainOrigin = mainFrame.origin
-  if (!mainOrigin || mainOrigin === 'null') {
-    return false
-  }
-  return frames.every((frame) => frame.origin === mainOrigin)
-}
-
-async function resolvePointerRoute(
-  webContents: WebContents,
-  send: GuestSessionCdpSender,
-  point: Point,
-  { pressing }: { pressing: boolean }
-): Promise<PointerRoute> {
-  // Synchronous main-process frame-tree check skips 3 renderer-blocking CDP hit-test calls when no cross-site iframes exist.
-  if (hasNoCrossSiteChildFrames(webContents)) {
-    return PAGE_ROUTE
-  }
-  let known: CrossSiteFrameTargets | null = null
-  if (!pressing) {
-    // Moves and wheels skip the hit test on a page that hosted no cross-site frame a second ago; a
-    // press hit-tests anyway, so a frame that loaded since then still gets the click.
-    known = await crossSiteFrameTargets(webContents, send, { refresh: false })
-    if (known.size === 0 || !(await pageHostsCrossSiteFrame(send, known))) {
-      return PAGE_ROUTE
-    }
-  }
-  let route = PAGE_ROUTE
-  for (let depth = 0; depth < MAX_FRAME_DEPTH; depth += 1) {
-    const frame = await crossSiteFrameAt(
-      webContents,
-      send,
-      route.sessions.at(-1),
-      toFrame(route.frames, point)
-    )
-    if (!frame) {
-      return route
-    }
-    // The gate's list still answers if this event's probes outlasted its cache lifetime.
-    if (
-      !known?.has(frame.frameId) &&
-      !(await isCrossSiteFrameTarget(webContents, send, frame.frameId))
-    ) {
-      return route
-    }
-    const sessionId = await frameSessionFor(webContents, send, frame.frameId)
-    if (!sessionId) {
-      return route
-    }
-    route = {
-      frameIds: [...route.frameIds, frame.frameId],
-      sessions: [...route.sessions, sessionId],
-      frames: [...route.frames, frame.mapping]
-    }
-  }
-  return route
 }
 
 function isButtonHeld(params: Record<string, unknown>): boolean {
@@ -188,6 +106,12 @@ function isChordPress(params: Record<string, unknown>): boolean {
 // Chromium's reply when a frame navigated away or the debugger reattached since the session opened.
 function isSessionGone(error: unknown): boolean {
   return error instanceof Error && /session with given id not found/i.test(error.message)
+}
+
+/** Chromium scales every session's points by the page's scale; only the page itself undoes it. */
+function toFrameInput({ frames, pageScale }: PointerRoute, point: Point): Point {
+  const at = toFrame(frames, point)
+  return frames.length === 0 ? at : { x: at.x / pageScale, y: at.y / pageScale }
 }
 
 /**
@@ -218,7 +142,7 @@ async function moveHover(
     }
   }
   for (let level = 0; level < route.sessions.length; level += 1) {
-    const at = toFrame(route.frames.slice(0, level), point)
+    const at = toFrameInput({ ...route, frames: route.frames.slice(0, level) }, point)
     await settle(
       send('Input.dispatchMouseEvent', { type: 'mouseMoved', ...at }, route.sessions[level - 1])
     )
@@ -252,7 +176,7 @@ async function sendToRoute(
   if (!sessionId) {
     return await sendInput('Input.dispatchMouseEvent', params)
   }
-  const at = point.x < 0 || point.y < 0 ? OFF_FRAME_POINT : toFrame(route.frames, point)
+  const at = point.x < 0 || point.y < 0 ? OFF_FRAME_POINT : toFrameInput(route, point)
   const frameParams = {
     ...params,
     // Off the page (a leave, or cleanup's cancelling release) stays off the frame too.

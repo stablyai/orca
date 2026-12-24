@@ -87,7 +87,7 @@ export function selectIsSleepingWorktree(state: SleepStateInput, worktreeId: str
 }
 
 const SEAM_BROWSER_TAB_FIELDS = ['browserTabsByWorktree'] as const
-const SLEEP_INPUTS = [
+export const WORKTREE_SLEEP_FIELDS = [
   'agentStatusByPaneKey',
   'agentStatusEpoch',
   ...SEAM_TAB_MAP_FIELDS,
@@ -97,5 +97,7 @@ const SLEEP_INPUTS = [
 ] as const satisfies readonly (keyof SleepStateInput)[]
 
 export function useIsSleepingWorktree(worktreeId: string): boolean {
-  return useAppStoreFields(SLEEP_INPUTS, (state) => selectIsSleepingWorktree(state, worktreeId))
+  return useAppStoreFields(WORKTREE_SLEEP_FIELDS, (state) =>
+    selectIsSleepingWorktree(state, worktreeId)
+  )
 }
