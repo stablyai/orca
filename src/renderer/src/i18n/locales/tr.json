@@ -27996,6 +27996,7 @@
   "terminal": {
     "codexRestart": {
       "sharedWindowsHistory": "Orca, Windows'ta paylaşılan geçmişle Codex'i güvenli şekilde yeniden başlatamıyor. “Yeniden Başlat” seçeneğini tekrar deneyin veya seçili hesapla yeni bir Codex bölmesi açın.",
+      "tryAgain": "Yeniden deneyin",
       "title": "Codex hesabı değiştirildi",
       "keepOld": "Koru",
       "cancel": "İptal",

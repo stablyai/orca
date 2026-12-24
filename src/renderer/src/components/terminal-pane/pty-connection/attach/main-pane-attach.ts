@@ -23,6 +23,7 @@ import {
 } from './routed-pane-restart-reattach'
 import { writeStartupCwdFallbackNotice } from '../startup/startup-cwd-fallback-notice'
 import { armPaneOwnerRetry, isPaneOwnerRefusal } from '../host-ownership/pane-owner-recovery'
+import { notifyKeptOldAccount } from '@/lib/agent-session/accounts/windows-codex-restart-refusal'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 
 /**
@@ -102,11 +103,13 @@ export function restartMainStartedPane(
     null
   // One Restart sends one restartPane; a later connect of this session attaches.
   session.deps.restartsPane = undefined
+  session.mainRestartReplacedPtyId = replaced
   const today = asToday
     ? () => {
         if (session.disposed) {
           return
         }
+        session.mainRestartReplacedPtyId = null
         session.pendingReplacedPtyId = replaced
         session.deps.restartsPane = true
         asToday()
@@ -236,6 +239,18 @@ async function connectMainStartedPane(session: ConnectPanePtySession): Promise<b
       outputCallbacks.launchContext
     )
     if (accepted && isCurrent()) {
+      const replacedPtyId = session.mainRestartReplacedPtyId ?? null
+      const keptOldAccount =
+        typeof result === 'object' &&
+        result !== null &&
+        'codexRestartKeptOldAccount' in result &&
+        result.codexRestartKeptOldAccount === true
+      if (replacedPtyId !== null && ptyId) {
+        session.mainRestartReplacedPtyId = null
+        if (keptOldAccount) {
+          notifyKeptOldAccount(ptyId, true, session.paneStartup, session.transportOptions)
+        }
+      }
       writeStartupCwdFallbackNotice(session, result)
       // The startup this pane captured seeds what its own start would have shown, unless the agent
       // already reported a status of its own; main's published status covers a later mount.

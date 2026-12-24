@@ -12,6 +12,7 @@ import {
   awaitWslAgentPluginGuestReadiness,
   loadWslHookRelayManager
 } from '../../../agent-hooks/wsl-relay/lazy-wsl-hook-relay'
+import type { CodexSessionResumePreparation } from '../../../codex/history/resume/codex-session-resume-home'
 import { isSafePtySessionId } from '../../../daemon/sessions/pty-session-id'
 import { stampWslOrchestrationCompatibilityHost } from '../../../pty/shell-startup/wsl-orca-env'
 import { getRuntimeSourceStamp } from '../../../runtime/hosts/platform-probe/host-descriptor'
@@ -49,6 +50,23 @@ export async function resolvePtySpawnHostEnv(args: PtySpawnHostEnvArgs): Promise
 }
 
 async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<PtySpawnHostEnv> {
+  let releaseWindowsWriterHold: (() => Promise<void>) | undefined
+  try {
+    return await resolvePtySpawnHostEnvForActBody(args, (home) => {
+      releaseWindowsWriterHold = home?.releaseWindowsWriterHold
+    })
+  } catch (error) {
+    await releaseWindowsWriterHold?.().catch(() => {})
+    throw error
+  }
+}
+
+async function resolvePtySpawnHostEnvForActBody(
+  args: PtySpawnHostEnvArgs,
+  onCodexResumeHome: (
+    home: Extract<CodexSessionResumePreparation, { outcome: 'resume' }> | null
+  ) => void
+): Promise<PtySpawnHostEnv> {
   const { deps, codexSelectionTarget: target } = args
   const skipPrepCheck = shouldSkipCodexResumePrep(args)
   const skipResumePrep = skipPrepCheck instanceof Promise ? await skipPrepCheck : skipPrepCheck
@@ -68,6 +86,7 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
   // Time provenance/hook repair, auth selection and env assembly separately to attribute their different costs.
   args.mark?.('codex_resume')
   const codexResumeHome = codexResumeLaunch.codexResumeHome
+  onCodexResumeHome(codexResumeHome)
   const launchCommand = codexResumeLaunch.command
   const baseEnv = deps.stripSequencedStartupResumeArgv(args.env, codexResumeLaunch)
   const launchesCodex = args.launchAgent === 'codex'

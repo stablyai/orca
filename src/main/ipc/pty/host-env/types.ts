@@ -71,7 +71,11 @@ export type PrepareCodexSessionResume = (args: {
   accountRestart?: {
     ptyId: string
     homeRoute?: CodexPaneHomeRoute
+    /** Original homes captured before the old terminal exited; the registry record may be gone by then. */
+    originalHomePaths?: readonly string[]
     allowIdlePreStopCheck?: boolean
+    /** The old process's exit was already certified; an idle probe proves no other writer holds the thread. */
+    certifiedExited?: boolean
     stop: () => Promise<void>
   }
 }) => Promise<CodexSessionResumePreparation | null>

@@ -36,6 +36,7 @@ export type PublishedTreePane = Omit<
   | 'exitCode'
   | 'resumeOutcome'
   | 'launchStatus'
+  | 'codexRestartKeptOldAccount'
 >
 
 export type PublishedPaneTree = Pick<PublishedTerminal, 'root' | 'chatLeafId'> & {
@@ -56,6 +57,7 @@ export type PublishedPaneBinding = Pick<
   | 'exitCode'
   | 'resumeOutcome'
   | 'launchStatus'
+  | 'codexRestartKeptOldAccount'
 >
 
 export type PublishedRecordKinds = {

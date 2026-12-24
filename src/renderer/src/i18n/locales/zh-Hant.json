@@ -28058,6 +28058,7 @@
   "terminal": {
     "codexRestart": {
       "sharedWindowsHistory": "在 Windows 上共用歷史記錄時，Orca 無法安全地重新啟動 Codex。請再試一次「重新啟動」，或用選取的帳戶開啟新的 Codex 窗格。",
+      "tryAgain": "再試一次",
       "title": "已切換 Codex 帳戶",
       "keepOld": "保留舊帳戶",
       "cancel": "取消",

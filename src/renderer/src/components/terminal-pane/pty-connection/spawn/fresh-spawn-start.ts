@@ -253,9 +253,9 @@ export function bindStartFreshSpawn(session: ConnectPanePtySession): void {
             sampleVisibleForegroundAgent: true
           })
         }
-        void codexRestart.notifyKeptOldAccount(
+        codexRestart.notifyKeptOldAccount(
           resolvedPtyId,
-          claimedReplacedPtyId,
+          connectResult?.codexRestartKeptOldAccount === true,
           activeStartup,
           session.transportOptions
         )

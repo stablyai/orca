@@ -1,4 +1,4 @@
-import { link, mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
+import { link, mkdir, mkdtemp, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -357,6 +357,163 @@ describe('R1490 real-start Codex resume routing', () => {
       target: { runtime: 'host' }
     })
     expect(manual).toMatchObject({ outcome: 'resume', codexHomePath: env.homeA })
+  })
+
+  it('uses homes captured before exit for a certified Windows layout account move', async () => {
+    const env = await setupSeededHomes()
+    await mkdir(join(env.homeA, writerLocks.WRITER_LOCKS), { recursive: true })
+    vi.spyOn(writerLocks, 'startCodexThreadLockProbe')
+      .mockResolvedValueOnce({ answer: 'idle' })
+      .mockResolvedValueOnce({ answer: 'idle' })
+    const releaseHold = vi.fn(async () => {})
+    const holdLock = vi
+      .spyOn(writerLocks, 'holdThreadLockFolders')
+      .mockResolvedValue({ stillHeld: () => true, release: releaseHold })
+    const { prepareCodexSessionResumeForLaunch } = createCodexSessionResumeLaunchPreparation({
+      getRuntimeHome: () => ({
+        ...env.runtimeHome,
+        // The stopped pane's registry record is gone before its replacement prepares.
+        getRetainedHostCodexHookHomePaths: () => []
+      }),
+      getSettings: env.getSettings,
+      now: () => NOW
+    })
+    let stopped = 0
+    const realPlatform = process.platform
+    try {
+      Object.defineProperty(process, 'platform', { configurable: true, value: 'win32' })
+      const prepared = await prepareCodexSessionResumeForLaunch({
+        providerSession: { key: 'session_id', id: THREAD_ID, transcriptPath: env.rolloutA },
+        target: { runtime: 'host' },
+        useSelectedAccount: true,
+        accountRestart: {
+          ptyId: 'pty-old',
+          homeRoute: 'account-home',
+          originalHomePaths: [env.homeA],
+          certifiedExited: true,
+          stop: async () => {
+            stopped += 1
+          }
+        }
+      })
+      expect(prepared).toMatchObject({ outcome: 'resume', codexHomePath: env.homeB })
+      expect(stopped).toBe(1)
+      expect(holdLock).toHaveBeenCalledWith(
+        expect.arrayContaining([
+          await realpath(join(env.homeA, writerLocks.WRITER_LOCKS)),
+          await realpath(join(env.homeB, writerLocks.WRITER_LOCKS))
+        ]),
+        undefined,
+        [THREAD_ID]
+      )
+      expect(prepared?.outcome === 'resume' && prepared.releaseWindowsWriterHold).toBeTypeOf(
+        'function'
+      )
+      if (prepared?.outcome === 'resume') {
+        await prepared.releaseWindowsWriterHold?.()
+      }
+      expect(releaseHold).toHaveBeenCalledTimes(1)
+    } finally {
+      Object.defineProperty(process, 'platform', { configurable: true, value: realPlatform })
+    }
+  })
+
+  it('binds an automatic Windows account restart to the destination selected before its writer probe', async () => {
+    const env = await setupSeededHomes()
+    await mkdir(join(env.homeA, writerLocks.WRITER_LOCKS), { recursive: true })
+    vi.spyOn(writerLocks, 'startCodexThreadLockProbe')
+      .mockResolvedValueOnce({ answer: 'idle' })
+      .mockResolvedValueOnce({ answer: 'idle' })
+    const releaseHold = vi.fn(async () => {})
+    const holdLock = vi
+      .spyOn(writerLocks, 'holdThreadLockFolders')
+      .mockResolvedValue({ stillHeld: () => true, release: releaseHold })
+    const { prepareCodexSessionResumeForLaunch } = createCodexSessionResumeLaunchPreparation({
+      getRuntimeHome: () => env.runtimeHome,
+      getSettings: env.getSettings,
+      now: () => NOW
+    })
+    let stopped = 0
+    const realPlatform = process.platform
+    try {
+      Object.defineProperty(process, 'platform', { configurable: true, value: 'win32' })
+      await expect(
+        prepareCodexSessionResumeForLaunch({
+          providerSession: { key: 'session_id', id: THREAD_ID, transcriptPath: env.rolloutA },
+          target: { runtime: 'host' },
+          useSelectedAccount: true,
+          accountRestart: {
+            ptyId: 'pty-old',
+            homeRoute: 'account-home',
+            originalHomePaths: [env.homeA],
+            allowIdlePreStopCheck: true,
+            stop: async () => {
+              stopped += 1
+              env.setSettings({
+                activeCodexManagedAccountId: 'acc-c',
+                activeCodexManagedAccountIdsByRuntime: { host: 'acc-c', wsl: {} }
+              })
+            }
+          }
+        })
+      ).rejects.toThrow(CODEX_RESUME_AUTH_UNAVAILABLE_MESSAGE)
+      expect(stopped).toBe(1)
+      expect(holdLock).toHaveBeenCalledWith(
+        expect.arrayContaining([
+          await realpath(join(env.homeA, writerLocks.WRITER_LOCKS)),
+          await realpath(join(env.homeB, writerLocks.WRITER_LOCKS))
+        ]),
+        undefined,
+        [THREAD_ID]
+      )
+      expect(releaseHold).toHaveBeenCalledTimes(1)
+      await expect(stat(join(env.homeC, 'sessions', DAY_REL))).rejects.toThrow()
+    } finally {
+      Object.defineProperty(process, 'platform', { configurable: true, value: realPlatform })
+    }
+  })
+
+  it('does not keep the abandoned destination expectation when a post-stop fallback stays on the old account', async () => {
+    const env = await setupSeededHomes()
+    await mkdir(join(env.homeA, writerLocks.WRITER_LOCKS), { recursive: true })
+    vi.spyOn(writerLocks, 'startCodexThreadLockProbe')
+      .mockResolvedValueOnce({ answer: 'held' })
+      .mockResolvedValueOnce(null)
+    const { prepareCodexSessionResumeForLaunch } = createCodexSessionResumeLaunchPreparation({
+      getRuntimeHome: () => env.runtimeHome,
+      getSettings: env.getSettings,
+      now: () => NOW
+    })
+    const realPlatform = process.platform
+    try {
+      Object.defineProperty(process, 'platform', { configurable: true, value: 'win32' })
+      const prepared = await prepareCodexSessionResumeForLaunch({
+        providerSession: { key: 'session_id', id: THREAD_ID, transcriptPath: env.rolloutA },
+        target: { runtime: 'host' },
+        useSelectedAccount: true,
+        accountRestart: {
+          ptyId: 'pty-old',
+          homeRoute: 'account-home',
+          originalHomePaths: [env.homeA],
+          stop: async () => {
+            env.setSettings({
+              activeCodexManagedAccountId: 'acc-c',
+              activeCodexManagedAccountIdsByRuntime: { host: 'acc-c', wsl: {} }
+            })
+          }
+        }
+      })
+      expect(prepared).toMatchObject({
+        outcome: 'resume',
+        codexHomePath: env.homeA,
+        windowsRestartKeptOldAccount: true
+      })
+      if (prepared?.outcome === 'resume') {
+        expect(() => prepared.validateDispatch?.(env.homeA)).not.toThrow()
+      }
+    } finally {
+      Object.defineProperty(process, 'platform', { configurable: true, value: realPlatform })
+    }
   })
 
   it('refuses blocked Windows old-home fallback after stop so failedStart preserves the saved thread', async () => {

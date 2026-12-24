@@ -358,6 +358,8 @@ export type RuntimeMobileSessionCreateTerminalResult = {
   warning?: 'desktop-tab-not-shown'
   /** The saved folder was gone, so the terminal started at the workspace root. */
   startupCwdFallback?: 'workspace-root'
+  /** The Windows Codex restart could not move and kept the pane's old account. */
+  codexRestartKeptOldAccount?: true
 }
 
 /** Activation's reply: the fallback rides this one answer and is never stored on the snapshot. */

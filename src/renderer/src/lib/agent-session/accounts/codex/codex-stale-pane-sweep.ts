@@ -1,6 +1,12 @@
 import { markRestoredStaleCodexSessionsForRestart } from './codex-session-restart'
 import type { CodexPaneScanResult } from './codex-session-restart'
-import { isForeignMachineCodexPtyId } from '../codex-pane-selection-lane'
+import {
+  isForeignMachineCodexPtyId,
+  resolveCodexPaneSelectionLaneKey
+} from '../codex-pane-selection-lane'
+import { useAppStore } from '@/store/index'
+import { ownWorkspaceEntries } from '@/lib/workspace/ownership/own-workspace-entries'
+import type { AppState } from '@/store/types'
 
 // Coalesce startup binds, then retry reattach beyond the measured 5.8s Windows tail; keep retries bounded so unresolved panes cannot become polling loops.
 const SWEEP_ATTEMPT_DELAYS_MS = [300, 1500, 4000, 10_000, 20_000] as const
@@ -9,8 +15,65 @@ const SWEEP_ATTEMPT_DELAYS_MS = [300, 1500, 4000, 10_000, 20_000] as const
 const dueAtByPtyId = new Map<string, number>()
 const attemptsByPtyId = new Map<string, number>()
 const notifiedPtyIds = new Set<string>()
+const keptOldAnswersByPtyId = new Map<string, string>()
+const MAX_KEPT_OLD_ANSWERS = 256
 let flushTimer: ReturnType<typeof setTimeout> | null = null
 let flushTimerDueAt: number | null = null
+
+/** Remember the selection that answered a kept-old toast so its queued sweep cannot repeat the prompt. */
+export function suppressCodexPaneStaleSweepForKeptOldAccount(ptyId: string): void {
+  const selection = paneSelectionSnapshot(useAppStore.getState(), ptyId)
+  if (selection === undefined) {
+    return
+  }
+  keptOldAnswersByPtyId.delete(ptyId)
+  keptOldAnswersByPtyId.set(ptyId, selection)
+  if (keptOldAnswersByPtyId.size > MAX_KEPT_OLD_ANSWERS) {
+    const oldest = keptOldAnswersByPtyId.keys().next().value
+    if (oldest !== undefined) {
+      keptOldAnswersByPtyId.delete(oldest)
+    }
+  }
+}
+
+function paneSelectionSnapshot(state: AppState, ptyId: string): string | undefined {
+  for (const [, tabs] of ownWorkspaceEntries(state.tabsByWorktree ?? {})) {
+    for (const tab of tabs) {
+      const leafPtyIds = state.terminalLayoutsByTabId?.[tab.id]?.ptyIdsByLeafId
+      if (
+        tab.ptyId !== ptyId &&
+        !(state.ptyIdsByTabId?.[tab.id] ?? []).includes(ptyId) &&
+        !(leafPtyIds !== undefined && Object.values(leafPtyIds).includes(ptyId))
+      ) {
+        continue
+      }
+      try {
+        const laneKey = resolveCodexPaneSelectionLaneKey({ state, tab, ptyId })
+        const byRuntime = state.settings?.activeCodexManagedAccountIdsByRuntime
+        const accountId =
+          laneKey === 'host'
+            ? (byRuntime?.host ?? state.settings?.activeCodexManagedAccountId ?? null)
+            : (byRuntime?.wsl?.[laneKey.slice('wsl:'.length)] ?? null)
+        return `${laneKey}\0${accountId ?? ''}`
+      } catch {
+        return undefined
+      }
+    }
+  }
+  return undefined
+}
+
+function isKeptOldAnswerCurrent(ptyId: string): boolean {
+  const answer = keptOldAnswersByPtyId.get(ptyId)
+  if (answer === undefined) {
+    return false
+  }
+  if (paneSelectionSnapshot(useAppStore.getState(), ptyId) === answer) {
+    return true
+  }
+  keptOldAnswersByPtyId.delete(ptyId)
+  return false
+}
 
 /** Queue on real pane/PTY binding; startup hydration alone has no attached PTYs to inspect and would never retry. */
 export function notifyCodexPaneBoundForStaleSweep(ptyId: string): void {
@@ -107,7 +170,13 @@ function queueNextRung(ptyId: string): void {
 }
 
 async function flush(): Promise<void> {
-  const ptyIds = takeDuePtyIds()
+  const ptyIds = takeDuePtyIds().filter((ptyId) => {
+    if (!isKeptOldAnswerCurrent(ptyId)) {
+      return true
+    }
+    attemptsByPtyId.delete(ptyId)
+    return false
+  })
   if (ptyIds.length === 0) {
     // Why: a timer can fire a hair early; re-aim it rather than dropping the queue.
     armForEarliestDue()
@@ -116,7 +185,10 @@ async function flush(): Promise<void> {
 
   let scans: CodexPaneScanResult[]
   try {
-    scans = await markRestoredStaleCodexSessionsForRestart({ ptyIds })
+    scans = await markRestoredStaleCodexSessionsForRestart({
+      ptyIds,
+      isSuppressed: isKeptOldAnswerCurrent
+    })
   } catch (err) {
     console.warn('Codex stale-pane restart sweep failed:', err)
     // Treat throws as inconclusive retry attempts and re-arm untouched later panes so no queue entry is stranded.

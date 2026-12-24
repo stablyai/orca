@@ -23,6 +23,7 @@ import {
   markRuntimeWindowsFallbackSpawn,
   type RuntimeCodexRestartEntry
 } from '../host-env/codex-restart-runtime'
+import { prepareWindowsCodexAccountRestartAfterExit } from '../host-env/windows-codex-restart-after-exit'
 import { ptySpawnPaneFromIds, stampPtySpawnPaneEnv } from '../host-env/spawn-pane-env'
 import { getConnectionExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import {
@@ -35,6 +36,7 @@ export async function prepareRuntimePtySpawn(
   codexAccountRestart?: RuntimeCodexRestartEntry
 ): Promise<PtySpawnResult | null> {
   const args = ctx.args
+  ctx.codexRestartKeptOldAccount = undefined
   if (!ctx.preAdoptedStablePane) {
     const admission = ctx.deps.assertWorkspaceAcceptsNewPty(
       args.worktreeId,
@@ -152,6 +154,45 @@ export async function prepareRuntimePtySpawn(
       jcodeRuntimeDir: jcodeEnv?.[JCODE_RUNTIME_DIR_ENV_KEY]
     })
   }
+  let runtimeCodexAccountRestart = codexAccountRestart
+  if (process.platform === 'win32' && runtimeCodexAccountRestart?.windowsExitedRestart) {
+    const windowsRestart = runtimeCodexAccountRestart.windowsExitedRestart
+    if (!args.resumeProviderSession && windowsRestart.providerSession) {
+      args.resumeProviderSession = windowsRestart.providerSession
+    }
+    const settings = ctx.deps.getSettings?.()
+    let preparedResult = ctx.windowsExitedCodexRestartPrepared?.result
+    const reusable =
+      preparedResult !== undefined &&
+      (preparedResult === null || preparedResult.releaseWindowsWriterHold !== undefined)
+    if (!reusable) {
+      preparedResult = await prepareWindowsCodexAccountRestartAfterExit({
+        restart: windowsRestart,
+        resumeProviderSession: args.resumeProviderSession,
+        command: args.command,
+        launchEnv: ctx.env,
+        shareHistoryAcrossAccounts: settings?.codexShareHistoryAcrossAccounts !== false,
+        settings,
+        prepareCodexResumeHome: ctx.deps.prepareCodexResumeHome
+      })
+      ctx.windowsExitedCodexRestartPrepared =
+        preparedResult === null || preparedResult.releaseWindowsWriterHold
+          ? { result: preparedResult }
+          : undefined
+    }
+    runtimeCodexAccountRestart = preparedResult
+      ? {
+          resumeOnSelectedAccount: preparedResult.keptOldAccount !== true,
+          prepared: preparedResult.prepared
+        }
+      : { resumeOnSelectedAccount: false }
+    if (preparedResult?.keptOldAccount === true) {
+      ctx.codexRestartKeptOldAccount = true
+    }
+    if (preparedResult?.releaseWindowsWriterHold) {
+      ctx.releaseWindowsWriterHold = preparedResult.releaseWindowsWriterHold
+    }
+  }
   const hostEnv = await resolvePtySpawnHostEnv({
     launchAgent: args.launchAgent,
     command: args.command,
@@ -169,19 +210,24 @@ export async function prepareRuntimePtySpawn(
     sessionId: ctx.sessionId,
     callerNamedSession: ctx.callerRequestedSessionId !== undefined,
     mintedSessionId: ctx.requestedSessionId === undefined,
-    resumeOnSelectedAccount: codexAccountRestart?.resumeOnSelectedAccount === true,
+    resumeOnSelectedAccount: runtimeCodexAccountRestart?.resumeOnSelectedAccount === true,
     emptySessionIdSkipsHostEnv: true,
     // The distro may stop after the hold read: a background start's prep must not wake it (E9).
     wslPassiveRestore: args.wslUserAct !== true,
     requestedAgentTeamsPath: ctx.requestedAgentTeamsPath,
     provider: ctx.provider,
     deps:
-      codexAccountRestart && 'prepared' in codexAccountRestart
-        ? { ...ctx.deps, prepareCodexResumeHome: () => codexAccountRestart.prepared ?? null }
+      runtimeCodexAccountRestart && 'prepared' in runtimeCodexAccountRestart
+        ? { ...ctx.deps, prepareCodexResumeHome: () => runtimeCodexAccountRestart.prepared ?? null }
         : ctx.deps
   })
   if (hostEnv.codexResumeLaunch.codexResumeHome?.windowsRestartKeptOldAccount === true) {
     markRuntimeWindowsFallbackSpawn(ctx)
+    ctx.codexRestartKeptOldAccount = true
+  }
+  if (hostEnv.codexResumeLaunch.codexResumeHome?.releaseWindowsWriterHold) {
+    ctx.releaseWindowsWriterHold =
+      hostEnv.codexResumeLaunch.codexResumeHome.releaseWindowsWriterHold
   }
   ctx.agentResumeUnavailable = hostEnv.codexResumeLaunch.notifyResumeUnavailable
   if (hostEnv.codexResumeLaunch.droppedResumeArgv && args.launchConfig) {

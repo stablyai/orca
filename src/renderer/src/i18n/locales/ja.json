@@ -28416,6 +28416,7 @@
   "terminal": {
     "codexRestart": {
       "sharedWindowsHistory": "Windows では履歴を共有している Codex を安全に再起動できません。もう一度「再起動」を選ぶか、選択中のアカウントで新しい Codex ペインを開いてください。",
+      "tryAgain": "再試行",
       "title": "Codex アカウントを切り替えました",
       "keepOld": "以前のまま",
       "cancel": "キャンセル",

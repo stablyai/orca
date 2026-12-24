@@ -7,6 +7,7 @@ import { paneStartOwner } from '@/store/terminals/tabs/creation/pane-start-owner
 import { tabStartRunsInMain } from '@/store/terminals/tabs/creation/window-tab-start-in-main'
 import { makePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
 import { releaseReplacedCodexPanePty } from './detached-pane-restart-pty-release'
+import { notifyWindowsCodexRestartKeptOldAccount } from '@/lib/agent-session/accounts/windows-codex-restart-refusal'
 import type { AccountRestartAgent } from '@/store/terminals/terminal-contracts'
 import type { AppState } from '@/store/types'
 import type { TerminalTab } from '../../../../../../shared/workspace-layout/terminal-tab-types'
@@ -74,7 +75,7 @@ export async function restartsDetachedPaneInMain(
   } else if (outcome === 'restarted') {
     releaseReplacedCodexPanePty(replacedPtyId)
     useAppStore.getState().clearCodexRestartNotice(replacedPtyId)
-    adoptMainReplacement(tab.worktreeId, tab.id, leafId, replacedPtyId)
+    adoptMainReplacement(tab.worktreeId, tab.id, leafId, replacedPtyId, agent)
   }
   return outcome !== 'as-today'
 }
@@ -84,7 +85,8 @@ function adoptMainReplacement(
   worktreeId: string,
   tabId: string,
   leafId: string,
-  replacedPtyId: string
+  replacedPtyId: string,
+  agent?: AccountRestartAgent
 ): void {
   const adopt = (): boolean => {
     const pane = layoutFrameTerminalTab(worktreeId, tabId)?.terminal?.panes?.find(
@@ -102,6 +104,9 @@ function adoptMainReplacement(
     }
     // Rebinding migrates the old notice onto the replacement.
     useAppStore.getState().clearCodexRestartNotice(pane.ptyId)
+    if (agent === 'codex' && pane.codexRestartKeptOldAccount === true) {
+      notifyWindowsCodexRestartKeptOldAccount(pane.ptyId, 'codex', true)
+    }
     return true
   }
   if (adopt()) {

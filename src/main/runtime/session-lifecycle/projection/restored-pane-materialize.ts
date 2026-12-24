@@ -31,6 +31,7 @@ import { reopenNewerDaemonTerminals } from '../../../daemon/providers/routing/da
 import type { NewerDaemonReopenResult } from '../../../../shared/terminal/daemon/newer-daemon-hold'
 import type { WorkspaceLayoutStream } from '../../terminal/surface/workspace-layout-stream'
 import { makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
+import { startedPtyResult } from '../../terminal/recovery/started-pty-result'
 
 export abstract class OrcaRuntimeWithRestoredPaneStart extends OrcaRuntimeWithBuildHeadlessMobileSessionBrowserTabs {
   protected abstract resolveAgentLaunchRuntime(
@@ -58,7 +59,7 @@ export abstract class OrcaRuntimeWithRestoredPaneStart extends OrcaRuntimeWithBu
   ): void
 
   /** Drops a `starting` status no bind or failure replaced (layout-owner build). */
-  protected abstract endRestoredPaneStarting(paneKey: string): void
+  protected abstract endRestoredPaneStarting(pane: RestoredPane, pty?: StartedPty): void
 
   /** Whether the pane is held on `boundPtyId` (layout-owner build). */
   protected abstract isRestoredPaneHeld(paneKey: string, boundPtyId: string | undefined): boolean
@@ -117,7 +118,7 @@ export abstract class OrcaRuntimeWithRestoredPaneStart extends OrcaRuntimeWithBu
         this.showRestoredPaneStart(`${target.tabId}:${target.leafId}`, 'starting'),
       failed: (target, error) =>
         this.showRestoredPaneStart(`${target.tabId}:${target.leafId}`, { failed: error }),
-      startEnded: (target) => this.endRestoredPaneStarting(`${target.tabId}:${target.leafId}`),
+      startEnded: (target, pty) => this.endRestoredPaneStarting(target, pty),
       clearStatus: (target) =>
         this.showRestoredPaneStart(`${target.tabId}:${target.leafId}`, 'clear'),
       start: (...args) => this.startRestoredPaneTerminal(...args)
@@ -159,7 +160,7 @@ export abstract class OrcaRuntimeWithRestoredPaneStart extends OrcaRuntimeWithBu
     if (!started.tab.ptyId || !this.ptysById.has(started.tab.ptyId)) {
       throw new Error('terminal_not_started')
     }
-    return { id: started.tab.ptyId, startupCwdFallback: started.startupCwdFallback }
+    return startedPtyResult(started.tab.ptyId, started)
   }
 
   /** Resume slept agents in their own panes and await every start; tabs closed in the meantime start nothing. */

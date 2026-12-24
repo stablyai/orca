@@ -82,6 +82,7 @@ export function installPtyRuntimeController(deps: PtyRuntimeControllerDeps): voi
       const prepared = await prepareWindowsCodexAccountRestart({
         ...args,
         shareHistoryAcrossAccounts: isSharing(),
+        settings: deps.getSettings?.(),
         prepareCodexResumeHome: deps.prepareCodexResumeHome
       })
       const keptOldAccount = prepared?.keptOldAccount === true || !isSharing()
@@ -96,7 +97,12 @@ export function installPtyRuntimeController(deps: PtyRuntimeControllerDeps): voi
               prepared: prepared.prepared
             })
           : () => {}
-      return { release, ...(keptOldAccount ? { keptOldAccount: true } : {}) }
+      const releaseRestart = () => {
+        release()
+        // A restart that ends before spawn must not leave the writer-exclusion helper holding the lock.
+        void prepared?.releaseWindowsWriterHold?.().catch(() => {})
+      }
+      return { release: releaseRestart, ...(keptOldAccount ? { keptOldAccount: true } : {}) }
     },
     adoptStablePane: async (args) => {
       if (args.signal?.aborted) {

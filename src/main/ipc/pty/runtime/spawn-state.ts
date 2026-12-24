@@ -39,6 +39,7 @@ import type { PaneResumeOutcome } from '../../../../shared/workspace-layout/publ
 import type { StartupCwdFallback } from '../../../../shared/shell/launch/startup-cwd-fallback'
 import type { SessionOptionValue } from '../../../../shared/native-chat/input/native-chat-session-options'
 import type { TerminalWorkspaceLaunchScope } from '../../../runtime/orchestration/terminal-authority/structured-sessions/runtime-legacy-worker-terminal-recovery-types'
+import type { WindowsCodexRestartAfterExitResult } from '../host-env/windows-codex-restart-after-exit'
 
 export type RuntimePtySpawnState = {
   deps: PtyRuntimeControllerDeps
@@ -98,6 +99,10 @@ export type RuntimePtySpawnState = {
   skipCodexHomeEnv: boolean
   stripInheritedOrcaCodexHome: boolean
   validateCodexResumeDispatch?: () => void
+  /** Holds a prepared after-exit restart, including its writer exclusion, across provider-change retries. */
+  windowsExitedCodexRestartPrepared?: { result: WindowsCodexRestartAfterExitResult | null }
+  codexRestartKeptOldAccount?: true
+  releaseWindowsWriterHold?: () => Promise<void>
   spawnOptions: PtySpawnOptions
   applyTeamRules?: (spawnOptions: PtySpawnOptions) => void
   provisionalPtySize: PtySpawnSizeSeed | undefined

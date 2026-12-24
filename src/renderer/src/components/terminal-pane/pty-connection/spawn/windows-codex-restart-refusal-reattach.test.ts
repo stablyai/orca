@@ -10,6 +10,8 @@ const { storeState, toastError, requestTerminalPaneRecovery } = vi.hoisted(() =>
     projectGroups: unknown[]
     runtimeEnvironments: unknown[]
     terminalPaneResumeOutcomesByPaneKey: Record<string, unknown>
+    agentLaunchConfigByPaneKey: Record<string, unknown>
+    agentStatusByPaneKey: Map<string, unknown>
     deleteStateByWorktreeId: Record<string, unknown>
     tabsByWorktree: Record<string, TabEntry[]>
     terminalLayoutsByTabId: Record<
@@ -35,6 +37,7 @@ const { storeState, toastError, requestTerminalPaneRecovery } = vi.hoisted(() =>
     reopenCodexRestartPrompt: ReturnType<typeof vi.fn>
     dismissCodexRestartNotices: ReturnType<typeof vi.fn>
     replaceTerminalLayoutPanePtyId: ReturnType<typeof vi.fn>
+    queuePaneAccountRestarts: ReturnType<typeof vi.fn>
   } = {
     repos: [],
     worktreesByRepo: {},
@@ -43,6 +46,8 @@ const { storeState, toastError, requestTerminalPaneRecovery } = vi.hoisted(() =>
     projectGroups: [],
     runtimeEnvironments: [],
     terminalPaneResumeOutcomesByPaneKey: {},
+    agentLaunchConfigByPaneKey: {},
+    agentStatusByPaneKey: new Map(),
     deleteStateByWorktreeId: {},
     tabsByWorktree: {},
     terminalLayoutsByTabId: {},
@@ -88,9 +93,20 @@ const { storeState, toastError, requestTerminalPaneRecovery } = vi.hoisted(() =>
       if (layout) {
         layout.ptyIdsByLeafId = { ...layout.ptyIdsByLeafId, [leafId]: ptyId }
       }
-    })
+    }),
+    queuePaneAccountRestarts: vi.fn()
   }
-  return { storeState: state, toastError: vi.fn(), requestTerminalPaneRecovery: vi.fn() }
+  return {
+    storeState: state,
+    toastError:
+      vi.fn<
+        (
+          message: string,
+          options: { id?: string; action?: { label?: string; onClick?: () => void } }
+        ) => void
+      >(),
+    requestTerminalPaneRecovery: vi.fn()
+  }
 })
 
 vi.mock('@/store/index', () => ({ useAppStore: { getState: () => storeState } }))
@@ -122,7 +138,7 @@ const TAB_ID = 'tab-1'
 const LEAF_ID = '11111111-1111-4111-8111-111111111111'
 const OLD_PTY_ID = 'repo::/wt@@old-codex'
 
-function makeSession() {
+function makeSession(setup: { registerExit?: () => boolean } = {}) {
   let callbacks: Parameters<PtyTransport['connect']>[0]['callbacks'] = {}
   let boundPtyId: string | null = null
   let replacedPtyId: string | null = OLD_PTY_ID
@@ -208,7 +224,7 @@ function makeSession() {
         transportOptions: session.transportOptions,
         handlers: {
           registerData: noop,
-          registerExit: () => true,
+          registerExit: setup.registerExit ?? (() => true),
           unregisterData: noop,
           unregisterAll: noop,
           clearAccumulatedState: noop
@@ -260,6 +276,7 @@ describe('Windows Codex restart refusal recovery', () => {
     storeState.markCodexRestartNotices.mockClear()
     storeState.reopenCodexRestartPrompt.mockClear()
     storeState.dismissCodexRestartNotices.mockClear()
+    storeState.queuePaneAccountRestarts.mockClear()
     storeState.tabsByWorktree = { [WORKTREE_ID]: [{ id: TAB_ID, generation: 1, ptyId: null }] }
     storeState.terminalLayoutsByTabId = { [TAB_ID]: { ptyIdsByLeafId: {} } }
     storeState.codexRestartNoticeByPtyId = { [OLD_PTY_ID]: { restartRequested: true } }
@@ -364,60 +381,33 @@ describe('Windows Codex restart refusal recovery', () => {
     expect(requestTerminalPaneRecovery).not.toHaveBeenCalled()
   })
 
-  it('restores the restart prompt and shows the refusal toast when a Windows replacement stays on the old account', async () => {
+  it('shows a retry toast without restoring the prompt when a Windows replacement stays on the old account', async () => {
     const replacementPtyId = 'repo::/wt@@replacement-old-account'
-    spawnMock.mockResolvedValueOnce({ id: replacementPtyId })
-    listStalePanesMock.mockResolvedValueOnce([
-      { ptyId: replacementPtyId, launchAccountId: 'acc-old', activeAccountId: 'acc-new' }
-    ])
-    listAccountsMock.mockResolvedValueOnce({
-      accounts: [
-        { id: 'acc-old', email: 'old@example.test' },
-        { id: 'acc-new', email: 'new@example.test' }
-      ]
-    })
+    spawnMock.mockResolvedValueOnce({ id: replacementPtyId, codexRestartKeptOldAccount: true })
     storeState.codexRestartNoticeByPtyId = {}
-    const session = makeSession()
+    const session = makeSession({ registerExit: () => false })
     await expect(session.startFreshSpawn()).resolves.toBe(replacementPtyId)
-    await vi.waitFor(() =>
-      expect(storeState.codexRestartNoticeByPtyId[replacementPtyId]).toEqual({
-        previousAccountLabel: 'old@example.test',
-        nextAccountLabel: 'new@example.test',
-        previousAccountId: 'acc-old',
-        nextAccountId: 'acc-new'
-      })
-    )
-    expect(listStalePanesMock).toHaveBeenCalledWith({ ptyIds: [replacementPtyId] })
-    expect(toastError).toHaveBeenCalledWith(windowsCodexRestartRefusalText(), {
-      id: 'codex-restart-shared-windows-history'
-    })
+    expect(storeState.markCodexRestartNotices).not.toHaveBeenCalled()
+    expect(listStalePanesMock).not.toHaveBeenCalled()
+    expect(storeState.codexRestartNoticeByPtyId[replacementPtyId]).toBeUndefined()
+    expect(toastError).toHaveBeenCalledTimes(1)
+    const [message, options] = toastError.mock.calls[0]!
+    expect(message).toBe(windowsCodexRestartRefusalText())
+    expect(options.id).toBe('codex-restart-shared-windows-history')
+    expect(options.action?.label).toBe('Try again')
+    options.action?.onClick?.()
+    expect(storeState.queuePaneAccountRestarts).toHaveBeenCalledWith([replacementPtyId], 'codex')
   })
 
-  it('skips restoring the restart prompt and toast if the tab closes while listing accounts', async () => {
-    const replacementPtyId = 'repo::/wt@@replacement-closed-mid-list'
-    let resolveList!: (value: { accounts: { id: string; email: string }[] }) => void
+  it('shows no kept-old toast when the replacement does not report that outcome', async () => {
+    const replacementPtyId = 'repo::/wt@@replacement-moved-account'
     spawnMock.mockResolvedValueOnce({ id: replacementPtyId })
-    listStalePanesMock.mockResolvedValueOnce([
-      { ptyId: replacementPtyId, launchAccountId: 'acc-old', activeAccountId: 'acc-new' }
-    ])
-    listAccountsMock.mockImplementationOnce(() => new Promise((resolve) => (resolveList = resolve)))
     storeState.codexRestartNoticeByPtyId = {}
-    const session = makeSession()
+    const session = makeSession({ registerExit: () => false })
     await expect(session.startFreshSpawn()).resolves.toBe(replacementPtyId)
-    await vi.waitFor(() => expect(listAccountsMock).toHaveBeenCalledTimes(1))
-    // Simulate closeTab while api.list() is pending.
-    storeState.tabsByWorktree[WORKTREE_ID] = []
-    storeState.terminalLayoutsByTabId = {}
-    resolveList({
-      accounts: [
-        { id: 'acc-old', email: 'old@example.test' },
-        { id: 'acc-new', email: 'new@example.test' }
-      ]
-    })
-    await Promise.resolve()
-    await Promise.resolve()
     expect(storeState.codexRestartNoticeByPtyId[replacementPtyId]).toBeUndefined()
     expect(storeState.markCodexRestartNotices).not.toHaveBeenCalled()
+    expect(listStalePanesMock).not.toHaveBeenCalled()
     expect(toastError).not.toHaveBeenCalled()
   })
 })

@@ -61,6 +61,7 @@ import type { PeerServerAnswerStatus } from './orchestration/federation/peer-mai
 import { LazyPeerMailRelay } from './orchestration/federation/peer-mail/lazy-peer-mail-relay'
 import { watchPairedServerAskListening } from './orchestration/federation/paired-server-asks/paired-server-ask-listening'
 import { createBotHomeTabGuard } from './window-ownership/window-bot-home-tab-lock'
+import { warmCodexPaneAccounts } from '../codex/configuration/homes/codex-pane-account-registry'
 
 // oxlint-disable-next-line typescript/no-unsafe-declaration-merging -- SAFETY: The existing Linear installer supplies the canonical prototype surface.
 class OrcaRuntimeService extends OrcaRuntimeWithWindowOwnership {
@@ -317,6 +318,9 @@ class OrcaRuntimeService extends OrcaRuntimeWithWindowOwnership {
     command: Layout.WindowLayoutCommand,
     run?: Layout.RuntimeLayoutApplyRun
   ): Promise<LayoutApplyReply> {
+    if (command.type === 'restartPane' && process.platform === 'win32') {
+      await warmCodexPaneAccounts().catch(() => {})
+    }
     // Wait for live terminal placement before creating the first workspace surface.
     const placing = this.livePlacementSettledFor(command)
     const apply = (): Promise<LayoutApplyReply> =>

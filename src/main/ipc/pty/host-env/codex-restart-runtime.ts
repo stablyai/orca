@@ -16,9 +16,12 @@ import {
   type PrepareCodexResumeHomeArgs,
   type PreparedCodexResumeHome
 } from './codex-resume'
+import { isWindowsCodexRestartFallbackOldAccount } from './windows-codex-restart-after-exit'
+import type { WindowsExitedCodexRestart } from './windows-codex-restart-after-exit'
 export type RuntimeCodexRestartEntry = {
   resumeOnSelectedAccount: boolean
   prepared?: PreparedCodexResumeHome | null
+  windowsExitedRestart?: WindowsExitedCodexRestart
 }
 const windowsFallbackLockProvenPtyIds = new Set<string>()
 const pendingRuntimeCodexAccountRestarts = new Map<string, RuntimeCodexRestartEntry>()
@@ -36,8 +39,6 @@ export function armRuntimeCodexAccountRestart(
   }
 }
 
-/** Windows keeps the old account: moving its shared history needs the writer-lock proof. */
-export const canMoveReplacementCodexAccount = (): boolean => process.platform !== 'win32'
 export const takeRuntimeCodexAccountRestart = (paneKey: string | undefined) => {
   const key = paneKey && (parsePaneKey(paneKey)?.leafId ?? paneKey)
   const entry = key ? pendingRuntimeCodexAccountRestarts.get(key) : undefined
@@ -78,11 +79,16 @@ export async function prepareWindowsCodexAccountRestart(args: {
   command: string | undefined
   launchEnv?: NodeJS.ProcessEnv
   shareHistoryAcrossAccounts: boolean
+  settings?: Parameters<typeof isWindowsCodexRestartFallbackOldAccount>[0]['settings']
   prepareCodexResumeHome: (args: PrepareCodexResumeHomeArgs) => PreparedCodexResumeHome | null
   beforeStop?: () => void
   stop: () => Promise<void>
   hasStopResult: () => boolean
-}): Promise<{ prepared: PreparedCodexResumeHome | null; keptOldAccount?: boolean } | null> {
+}): Promise<{
+  prepared: PreparedCodexResumeHome | null
+  keptOldAccount?: boolean
+  releaseWindowsWriterHold?: () => Promise<void>
+} | null> {
   let stopStarted = false
   const runStop = async () => {
     stopStarted = true
@@ -137,17 +143,31 @@ export async function prepareWindowsCodexAccountRestart(args: {
     if (!fallback || fallbackResolved?.outcome !== 'resume') {
       throw new Error(CODEX_WINDOWS_RESTART_UNAVAILABLE)
     }
-    return { keptOldAccount: true as const, prepared: fallback }
+    const keptOldAccount = isWindowsCodexRestartFallbackOldAccount({
+      ...owner.record,
+      settings: args.settings,
+      effectiveCodexHomePath: fallbackResolved.codexHomePath
+    })
+    return { prepared: fallback, ...(keptOldAccount ? { keptOldAccount: true as const } : {}) }
   }
   try {
     const resolved = prepared ? await prepared.preparation : null
+    const releaseWindowsWriterHold =
+      resolved?.outcome === 'resume' ? resolved.releaseWindowsWriterHold : undefined
     if (!prepared || resolved?.outcome !== 'resume' || !args.hasStopResult()) {
+      if (releaseWindowsWriterHold) {
+        await releaseWindowsWriterHold().catch(() => {})
+      }
       if (stopStarted && args.hasStopResult()) {
         return await fallbackOldSession()
       }
       throw new Error(CODEX_WINDOWS_RESTART_KEPT_RUNNING)
     }
-    return { prepared, ...(resolved.windowsRestartKeptOldAccount && { keptOldAccount: true }) }
+    return {
+      prepared,
+      ...(resolved.windowsRestartKeptOldAccount && { keptOldAccount: true }),
+      ...(releaseWindowsWriterHold ? { releaseWindowsWriterHold } : {})
+    }
   } catch (error) {
     if (stopStarted && args.hasStopResult()) {
       return await fallbackOldSession()

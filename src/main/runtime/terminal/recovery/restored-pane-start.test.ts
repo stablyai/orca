@@ -255,6 +255,24 @@ describe('PaneStarter restart during a start', () => {
   )
 })
 
+it('publishes a started terminal outcome with the start that settled', async () => {
+  const events: string[] = []
+  const starter = new PaneStarter({
+    boundPtyId: () => undefined,
+    isLive: () => false,
+    starting: () => events.push('starting'),
+    startEnded: (_pane, pty) =>
+      events.push(pty?.codexRestartKeptOldAccount === true ? 'ended:kept' : 'ended:moved'),
+    start: async () => ({ id: 'pty-kept', codexRestartKeptOldAccount: true })
+  })
+
+  await expect(starter.ensureStarted(pane, { byLayoutCommand: true })).resolves.toEqual({
+    id: 'pty-kept',
+    codexRestartKeptOldAccount: true
+  })
+  expect(events).toEqual(['starting', 'ended:kept'])
+})
+
 it('shares a start across Windows spellings of the same worktree', async () => {
   const { starter, starts } = heldPaneStarter()
   const opened = await Promise.all(

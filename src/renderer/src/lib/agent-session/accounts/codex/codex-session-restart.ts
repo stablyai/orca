@@ -261,6 +261,7 @@ async function publishLiveCodexSessionRestartNotices(
 /** Restore notices lost across app restart while daemon PTYs retain old account env. Return inspected outcomes for bounded retries; only local host/WSL spawns can appear in the registry, which checks each recorded lane. */
 export async function markRestoredStaleCodexSessionsForRestart(args?: {
   ptyIds?: readonly string[]
+  isSuppressed?: (ptyId: string) => boolean
 }): Promise<CodexPaneScanResult[]> {
   const state = useAppStore.getState()
   const scans = await scanCodexPanes(state, {
@@ -280,8 +281,9 @@ export async function markRestoredStaleCodexSessionsForRestart(args?: {
 
   const laneByPtyId = new Map(scans.map((scan) => [scan.ptyId, scan.laneKey]))
   const resolveAccountLabel = await createCodexAccountLabelResolver()
+  const activeStalePanes = stalePanes.filter((pane) => !args?.isSuppressed?.(pane.ptyId))
   const noticedPtyIds = useAppStore.getState().markCodexRestartNotices(
-    stalePanes.map((pane) => {
+    activeStalePanes.map((pane) => {
       const laneKey = laneByPtyId.get(pane.ptyId)
       return {
         ptyId: pane.ptyId,

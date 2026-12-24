@@ -10,14 +10,15 @@ import { worktreeIdentityKey } from '../../../../shared/worktree/id'
 import type { ResumedAgentSession } from '../../session-lifecycle/projection/agent-session-resume-claims'
 import type { RuntimeTerminalCreate } from '../../../../shared/terminal/runtime/runtime-terminal-create-contract'
 import { isPtyIdMintedForAnotherWorkspace } from './foreign-pane-bindings'
-import type { RuntimeMobileSessionCreateTerminalResult as CreatedTerminal } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { withTimeoutResult } from '../../../../shared/concurrency/promise-timeout-fallback'
 import { SPLIT_PANE_START_TIMEOUT_MS } from '../launch/terminal-split-wait-timeout'
 import { makePaneKey, parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import type { PaneResumeHint } from '../../../../shared/agent-session/lifecycle/resume/pane-resume-hint'
 import { NEWER_DAEMON_HOLD_ERROR } from '../../../../shared/terminal/daemon/newer-daemon-hold'
+import type { WindowsExitedCodexRestart } from '../../../ipc/pty/host-env/windows-codex-restart-after-exit'
 
-export type StartedPty = Pick<CreatedTerminal, 'startupCwdFallback'> & { id: string }
+import type { StartedPty } from './started-pty-result'
+export type { StartedPty } from './started-pty-result'
 export type RestoredPane = { worktreeId: string; tabId: string; leafId: string }
 
 export type RestoredPaneStartPlan = {
@@ -33,10 +34,7 @@ export type PreKillPaneResumeLaunchConfig = {
 
 export type PreKillPaneResume =
   | { refused: true }
-  | {
-      rows: readonly AgentStatusIpcPayload[]
-      launchConfig?: PreKillPaneResumeLaunchConfig
-    }
+  | { rows: readonly AgentStatusIpcPayload[]; launchConfig?: PreKillPaneResumeLaunchConfig }
 
 /** Who asked, which the start keeps: an automatic probe is refused for a slept worktree. */
 export type RestoredPaneTrigger = {
@@ -55,6 +53,7 @@ export type RestoredPaneTrigger = {
   trackAsWindowStart?: true
   /** The local Codex terminal a Restart stopped: its replacement moves accounts only after its exit. */
   replacesPtyId?: string
+  windowsExitedCodexRestart?: WindowsExitedCodexRestart
   /** A user open's client-held conversation, resumed only when the host holds no record. */
   resumeHint?: PaneResumeHint
   /** Resume facts captured before restartPane killed the old PTY (whose exit clears live hook rows). */
@@ -78,7 +77,7 @@ export type RestoredPaneStartPorts = {
   /** Shows a start that failed, with its reason; the pane keeps what it restores from. */
   failed?: (pane: RestoredPane, error: unknown) => void
   /** A start that ended without binding or failing the pane (a closed pane) stops showing it starting. */
-  startEnded?: (pane: RestoredPane) => void
+  startEnded?: (pane: RestoredPane, pty?: StartedPty) => void
   /** The pane already has a live terminal or is no longer held: clear any stale start status. */
   clearStatus?: (pane: RestoredPane) => void
   /** Starts the pane in place, resuming its recorded agent; resolves to the terminal bound to it. */
@@ -166,10 +165,12 @@ export class PaneStarter {
       return Promise.reject(new Error(NEWER_DAEMON_HOLD_ERROR))
     }
     this.ports.starting?.(pane)
+    let startedOutcome: StartedPty | undefined
     const start = Promise.resolve()
       .then(() => this.ports.start(pane, restoredPaneStartPlan(pane, bound), trigger))
       .then((pty) => {
         if (pty && !this.replaced.has(pty.id)) {
+          startedOutcome = pty
           this.started.set(key, pty)
           if (trigger.trackAsWindowStart) {
             remember(this.windowStarts, key, pty.id)
@@ -194,7 +195,7 @@ export class PaneStarter {
       })
       .finally(() => {
         if (this.inFlight.get(ownerKey)?.result === start) {
-          this.ports.startEnded?.(pane)
+          this.ports.startEnded?.(pane, startedOutcome)
           this.inFlight.delete(ownerKey)
         }
       })

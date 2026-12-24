@@ -58,7 +58,8 @@ export function projectIpcPtyConnectResult(
     spawnResult.savedResumeDecision ||
     spawnResult.refusedResume ||
     spawnResult.launchToken ||
-    spawnResult.antigravityAccountNotice
+    spawnResult.antigravityAccountNotice ||
+    spawnResult.codexRestartKeptOldAccount
   ) {
     return {
       ...facts,

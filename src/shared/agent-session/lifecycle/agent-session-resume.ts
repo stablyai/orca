@@ -314,6 +314,8 @@ export type TerminalLaunchResult = {
   launchToken?: string
   resumeProviderSession?: AgentProviderSessionMetadata
   antigravityAccountNotice?: AntigravityTerminalAccountNotice
+  /** The Windows restart on shared history could not move and kept the pane's old account. */
+  codexRestartKeptOldAccount?: true
 }
 
 /** Runtime-only source shared by copies of one saved startup. Never persisted or sent to a host. */
@@ -340,6 +342,9 @@ export function terminalLaunchFacts(result: TerminalLaunchResult): TerminalLaunc
       : {}),
     ...(result.antigravityAccountNotice
       ? { antigravityAccountNotice: result.antigravityAccountNotice }
+      : {}),
+    ...(result.codexRestartKeptOldAccount
+      ? { codexRestartKeptOldAccount: result.codexRestartKeptOldAccount }
       : {})
   }
 }
