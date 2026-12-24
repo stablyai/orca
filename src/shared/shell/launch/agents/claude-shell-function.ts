@@ -136,6 +136,8 @@ set -e __orca_claude_type
  * PowerShell wrapper: normalizes Windows path separators when comparing user config dir,
  * preserves pane-local overrides, attaches Orca's hook plugin when absent, and restores env via
  * `Remove-Item` (on .NET 9+, setting `$null` writes `""` instead of deleting the env var).
+ * A batch file ends its arguments at the first newline, so a multi-line prompt skips npm's `claude.cmd`
+ * for the program it wraps.
  */
 export function getPowerShellClaudeShellFunction(): string {
   return `if (($env:ORCA_CLAUDE_PROFILE_POINTER -or $env:${CLAUDE_HOOK_PLUGIN_DIR_ENV} -or $env:${ORCA_IMAGE_PROTOCOL_ENV} -ceq '${ORCA_IMAGE_PROTOCOL_VALUE}') -and
@@ -148,40 +150,45 @@ function Global:claude {
         if ($env:${ORCA_IMAGE_PROTOCOL_ENV} -ceq '${ORCA_IMAGE_PROTOCOL_VALUE}' -and -not (Test-Path Env:CLAUDE_CODE_FORCE_TERMINAL_IMAGES)) {
             $env:CLAUDE_CODE_FORCE_TERMINAL_IMAGES = '1'
         }
-        $orcaPointer = $env:ORCA_CLAUDE_PROFILE_POINTER
-        $orcaClaudeHome = ''
-        if ($orcaPointer -and (Test-Path -LiteralPath $orcaPointer -PathType Leaf)) {
-            $orcaClaudeHome = [IO.File]::ReadAllText($orcaPointer).TrimEnd()
+        $pointer = $env:ORCA_CLAUDE_PROFILE_POINTER
+        $account = ''
+        if ([IO.File]::Exists($pointer)) {
+            $account = [IO.File]::ReadAllText($pointer).TrimEnd()
         }
         $own = ("$env:ORCA_CLAUDE_USER_CONFIG_DIR" -replace '/', '\\').TrimEnd('\\')
-        if (-not $orcaPointer -or (
+        if (-not $pointer -or (
             $env:CLAUDE_CONFIG_DIR -and $env:CLAUDE_CONFIG_DIR -ne $env:ORCA_CLAUDE_INJECTED_CONFIG_DIR -and
             (-not $own -or ("$env:CLAUDE_CONFIG_DIR" -replace '/', '\\').TrimEnd('\\') -ne $own))) {
-        } elseif (-not $orcaClaudeHome) {
+        } elseif (-not $account) {
             Remove-Item Env:ORCA_CLAUDE_INJECTED_CONFIG_DIR -ea 0
             if ($env:CLAUDE_CONFIG_DIR -and $env:ORCA_CLAUDE_USER_CONFIG_DIR) { $env:CLAUDE_CONFIG_DIR = $env:ORCA_CLAUDE_USER_CONFIG_DIR }
             else { Remove-Item Env:CLAUDE_CONFIG_DIR -ea 0 }
-        } elseif (-not [IO.Path]::IsPathRooted($orcaClaudeHome)) {
+        } elseif (-not [IO.Path]::IsPathRooted($account)) {
             $global:LASTEXITCODE = 1
             return
         } else {
-            if (-not [IO.Directory]::Exists($orcaClaudeHome)) { $null = New-Item -ItemType Directory -Path $orcaClaudeHome -Force -ea 0 }
+            if (-not [IO.Directory]::Exists($account)) { $null = New-Item -ItemType Directory -Path $account -Force -ea 0 }
             Remove-Item Env:CLAUDE_CODE_OAUTH_TOKEN -ea 0
-            $env:CLAUDE_CONFIG_DIR = $orcaClaudeHome
-            $env:ORCA_CLAUDE_INJECTED_CONFIG_DIR = $orcaClaudeHome
+            $env:CLAUDE_CONFIG_DIR = $account
+            $env:ORCA_CLAUDE_INJECTED_CONFIG_DIR = $account
         }
-        $orcaPlugin = $env:${CLAUDE_HOOK_PLUGIN_DIR_ENV}
-        $orcaConfig = $env:CLAUDE_CONFIG_DIR
+        $plugin = $env:${CLAUDE_HOOK_PLUGIN_DIR_ENV}
+        $config = $env:CLAUDE_CONFIG_DIR
         $sep = [IO.Path]::PathSeparator
         $plugins = @("$env:CLAUDE_CODE_PLUGIN_DIRS".Split($sep) | Where-Object { $_ })
-        if ($orcaPlugin -and $orcaConfig -and $orcaConfig -ne $env:ORCA_CLAUDE_INJECTED_CONFIG_DIR -and $plugins -notcontains $orcaPlugin -and
-            (Test-Path -LiteralPath (Join-Path $orcaPlugin 'hooks/hooks.json') -PathType Leaf) -and
-            -not (Select-String -Quiet -Pattern '${CLAUDE_MANAGED_HOOK_COMMAND_PATTERN}' -LiteralPath (Join-Path $orcaConfig 'settings.json') -ea 0)) {
-            $env:CLAUDE_CODE_PLUGIN_DIRS = (@($plugins) + $orcaPlugin) -join $sep
+        if ($plugin -and $config -and $config -ne $env:ORCA_CLAUDE_INJECTED_CONFIG_DIR -and $plugins -notcontains $plugin -and
+            [IO.File]::Exists("$plugin/hooks/hooks.json") -and
+            -not (Select-String -Quiet -Pattern '${CLAUDE_MANAGED_HOOK_COMMAND_PATTERN}' -LiteralPath "$config/settings.json" -ea 0)) {
+            $env:CLAUDE_CODE_PLUGIN_DIRS = ($plugins + $plugin) -join $sep
         }
-        $binary = Get-Command claude -CommandType Application,ExternalScript -ea Stop | Select-Object -First 1
-        $claudeArgs = @(__OrcaEscapeNativeArgs $binary.Source $args)
-        if ($MyInvocation.ExpectingInput) { $input | & $binary.Source @claudeArgs } else { & $binary.Source @claudeArgs }
+        $exe = (Get-Command claude -CommandType Application,ExternalScript -ea Stop | Select-Object -First 1).Source
+        if ($exe -match '\\.(bat|cmd)$' -and $args -match '[\\r\\n]') {
+            $dir = Split-Path $exe
+            $exe = "$dir/node_modules/@anthropic-ai/claude-code/bin/claude.exe", "$dir/claude.ps1" | Where-Object { [IO.File]::Exists($_) } | Select-Object -First 1
+            if (-not $exe) { throw "The claude batch file in $dir cuts multi-line prompts" }
+        }
+        $argv = @(__OrcaEscapeNativeArgs $exe $args)
+        if ($MyInvocation.ExpectingInput) { $input | & $exe @argv } else { & $exe @argv }
         $global:LASTEXITCODE = $LASTEXITCODE
     } catch { $global:LASTEXITCODE = 1; Write-Error $_ -ea Continue }
     finally {
