@@ -66,7 +66,11 @@ export function useTabBarCreateMenuShell(): TabBarCreateMenuShell {
       const { activeTabId, activeTabType } = useAppStore.getState()
       const shouldFocus = (): boolean => {
         const latest = useAppStore.getState()
-        if (latest.activeTabType !== activeTabType || latest.activeTabId !== activeTabId) {
+        const reachedTab = latest.activeTabType === 'terminal' && latest.activeTabId === tabId
+        const switchedTab =
+          latest.activeTabType !== activeTabType || latest.activeTabId !== activeTabId
+        // A remote host can activate the new tab a moment late.
+        if (switchedTab && !reachedTab) {
           return false
         }
         if (!isTabCreateMenuOpen() && !isFocusInOverlayOwner()) {
