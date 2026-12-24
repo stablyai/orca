@@ -127,7 +127,7 @@ export abstract class OrcaRuntimeWithInvalidateAllHandlesForPty extends RuntimeP
     ptyId: string,
     connectionId = this.ptysById.get(ptyId)?.connectionId
   ): void {
-    this.ptyControllerInventory.invalidateForPty(ptyId, connectionId)
+    this.ptyControllerListings.invalidateForPty(ptyId, connectionId)
   }
 
   isPtyRegistrationPending(ptyId: string): boolean {

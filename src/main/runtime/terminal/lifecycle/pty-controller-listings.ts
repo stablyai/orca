@@ -27,7 +27,7 @@ type HostScopedPtyProcesses = { processes: PtyProcessInfo[]; hostIds: ExecutionH
 export type PtyInventoryListing = HostScopedPtyProcesses & { stale: boolean }
 
 /** The controller's running terminals, refusing a listing that a newer one or a lifecycle change outdated. */
-export class PtyControllerInventory {
+export class PtyControllerListings {
   private sequence = 0
   private aggregateGeneration = 0
   private readonly generationByProvider = new Map<string, number>()

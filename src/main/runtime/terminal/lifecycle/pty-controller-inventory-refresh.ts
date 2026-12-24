@@ -69,7 +69,7 @@ export abstract class OrcaRuntimeWithRefreshPtyWorktreeRecordsWithControllerInve
       }
     }
     const livenessObservationAtStart = this.ptyLivenessObservationSequence
-    const listing = await this.ptyControllerInventory.list(
+    const listing = await this.ptyControllerListings.list(
       targetWorktreeId !== null,
       deadline,
       connectionId,
