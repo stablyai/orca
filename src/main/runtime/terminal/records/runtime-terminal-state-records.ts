@@ -136,7 +136,7 @@ export type RuntimePtyWorktreeRecord = RuntimeTerminalTailState & {
   readonly tabId?: string | null
   /** Stripped when recorded; read the pane through paneOfPty (L80). */
   readonly paneKey?: string | null
-  /** The graphSequence (L80) when paneKey was recorded; newer surfaces have no graph statement that could contradict them (pty-recorded-surface-topology.ts). */
+  /** Stripped when recorded; paneOfPty answers recordedAtGraphSequence instead (L80). */
   readonly surfaceRecordedAtGraphSequence?: number
   savedTerminalLaunchResult?: {
     incarnationId: PtyIncarnationId | null

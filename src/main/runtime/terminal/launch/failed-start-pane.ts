@@ -207,7 +207,7 @@ export abstract class OrcaRuntimeWithFailedStartPanes extends OrcaRuntimeWithCre
     }
   })
 
-  // Not async: with the switch off this adds no await to every create.
+  // Not async, so a plain create gains no extra await.
   override createTerminal(
     worktreeSelector?: string,
     opts: TerminalCreateOptions = {},
@@ -227,7 +227,7 @@ export abstract class OrcaRuntimeWithFailedStartPanes extends OrcaRuntimeWithCre
     return super.createTerminal(worktreeSelector, opts, ...evidence)
   }
 
-  /** Start the window's saved first pane under its ids; host_not_owned preserves window starts when the switch is off or main does not own the tab. */
+  /** Start the window's saved first pane under its ids; host_not_owned leaves the start to the window when main does not own the tab. */
   startWindowTabTerminal(
     // The launch lifecycle runs as main's agent launches do, against the whole service.
     this: OrcaRuntimeService,
