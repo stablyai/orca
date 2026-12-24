@@ -40,8 +40,12 @@ function historySession(overrides: Partial<AiVaultSession>): AiVaultSession {
   }
 }
 
-function runningPane(sessionId: string, title: string): SessionForkPane {
-  return { title, session: { agent: 'claude', sessionId, cwd: null, codexHome: undefined } }
+function runningPane(
+  sessionId: string,
+  title: string,
+  agent: SessionForkPane['session']['agent'] = 'claude'
+): SessionForkPane {
+  return { title, session: { agent, sessionId, cwd: null, codexHome: undefined } }
 }
 
 function pickerGroups(args: {
@@ -70,8 +74,8 @@ function pickerRows(args: Parameters<typeof pickerGroups>[0]): string[] {
 }
 
 describe('typedForkSessionId', () => {
-  it('accepts only a whole UUID, in any case and with surrounding space', () => {
-    expect(typedForkSessionId(`  ${ID_UNKNOWN.toUpperCase()}\n`)).toBe(ID_UNKNOWN)
+  it('accepts only a whole UUID and keeps its letter case', () => {
+    expect(typedForkSessionId(`  ${ID_UNKNOWN.toUpperCase()}\n`)).toBe(ID_UNKNOWN.toUpperCase())
     expect(typedForkSessionId('7c1e09ab')).toBeNull()
     expect(typedForkSessionId(`${ID_UNKNOWN} again`)).toBeNull()
     expect(typedForkSessionId(`${ID_UNKNOWN}0`)).toBeNull()
@@ -94,6 +98,31 @@ describe('session fork picker groups', () => {
       `running-here claude ${ID_A}`,
       `this-workspace claude ${ID_B}`,
       `elsewhere claude ${ID_C}`
+    ])
+  })
+
+  it('matches a running pane to its record by agent and exact id', () => {
+    expect(
+      pickerRows({
+        sessions: [
+          historySession({ sessionId: 'TaskA', agent: 'grok' }),
+          historySession({
+            sessionId: 'ses_1',
+            agent: 'opencode2',
+            structuredSession: { sessionId: 'chat', workspaceId: 'workspace' }
+          })
+        ],
+        panes: [
+          runningPane('taska', 'Another Grok session', 'grok'),
+          runningPane('TaskA', 'Another agent'),
+          runningPane('ses_1', 'OpenCode 2 reports itself as opencode', 'opencode')
+        ]
+      })
+    ).toEqual([
+      'running-here grok taska',
+      'running-here claude TaskA',
+      'running-here opencode2 ses_1',
+      'this-workspace grok TaskA'
     ])
   })
 
@@ -145,7 +174,10 @@ describe('session fork picker groups', () => {
     const elsewhere = historySession({ sessionId: ID_UNKNOWN, executionHostId: 'ssh:devbox' })
     expect(pickerRows({ sessions: [elsewhere], query: ID_UNKNOWN })).toEqual([])
     expect(
-      pickerRows({ sessions: [historySession({ sessionId: ID_UNKNOWN })], query: ID_UNKNOWN })
+      pickerRows({
+        sessions: [historySession({ sessionId: ID_UNKNOWN })],
+        query: ID_UNKNOWN.toUpperCase()
+      })
     ).toEqual([`this-workspace claude ${ID_UNKNOWN}`])
   })
 })

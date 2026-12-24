@@ -1,5 +1,6 @@
 import {
   AI_VAULT_AGENTS,
+  aiVaultHistoryAgents,
   isAiVaultSessionResumableContent,
   type AiVaultSession
 } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
@@ -51,7 +52,7 @@ type SessionForkCandidates = {
   knownSessionIds: ReadonlySet<string>
 }
 
-const FULL_UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/
+const FULL_UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
 
 export function aiVaultSessionForkable(
   session: Pick<AiVaultSession, 'agent' | 'sessionId' | 'structuredSession'> & { filePath?: string }
@@ -65,8 +66,9 @@ export function aiVaultSessionForkable(
     : getAgentForkArgv(session.agent, providerSession) !== null
 }
 
+/** Keeps the pasted case: Claude names the session file by it. */
 export function typedForkSessionId(query: string): string | null {
-  const id = query.trim().toLowerCase()
+  const id = query.trim()
   return FULL_UUID.test(id) ? id : null
 }
 
@@ -88,9 +90,12 @@ export function collectSessionForkCandidates(
 ): SessionForkCandidates {
   const { scopePaths, ...resumeTarget } = target
   const inScope = createAiVaultScopeCwdMatcher(scopePaths)
-  const idOf = (session: { sessionId: string }) => session.sessionId.toLowerCase()
-  const paneById = new Map(panes.map((pane) => [idOf(pane.session), pane]))
-  const listedIds = new Set(sessions.map(idOf))
+  const paneByKey = new Map(
+    panes.map((pane) => [`${pane.session.agent}:${pane.session.sessionId}`, pane])
+  )
+  const rowKeys = ({ agent, sessionId }: AiVaultSession) =>
+    aiVaultHistoryAgents(agent).map((paneAgent) => `${paneAgent}:${sessionId}`)
+  const listedKeys = new Set(sessions.flatMap(rowKeys))
   const groupBySession = new Map<AiVaultSession, SessionForkGroupKind>()
   for (const session of sessions) {
     if (
@@ -105,7 +110,7 @@ export function collectSessionForkCandidates(
     ) {
       groupBySession.set(
         session,
-        paneById.has(idOf(session))
+        rowKeys(session).some((key) => paneByKey.has(key))
           ? 'running-here'
           : aiVaultSessionInScope(inScope, session)
             ? 'this-workspace'
@@ -115,10 +120,14 @@ export function collectSessionForkCandidates(
   }
   return {
     groupBySession,
-    unlistedPanes: [...paneById.values()].filter(
-      ({ session }) => !listedIds.has(idOf(session)) && aiVaultSessionForkable(session)
-    ),
-    knownSessionIds: new Set([...listedIds, ...paneById.keys()])
+    unlistedPanes: [...paneByKey]
+      .filter(([key, { session }]) => !listedKeys.has(key) && aiVaultSessionForkable(session))
+      .map(([, pane]) => pane),
+    knownSessionIds: new Set(
+      [...sessions, ...panes.map(({ session }) => session)].map(({ sessionId }) =>
+        sessionId.toLowerCase()
+      )
+    )
   }
 }
 
@@ -159,7 +168,7 @@ export function sessionForkPickerGroups(
     }
   }
   const typedId = typedForkSessionId(query)
-  if (typedId && typedIdAgents && !candidates.knownSessionIds.has(typedId)) {
+  if (typedId && typedIdAgents && !candidates.knownSessionIds.has(typedId.toLowerCase())) {
     for (const agent of AI_VAULT_AGENTS) {
       const session: UnlistedForkSession = {
         agent,
