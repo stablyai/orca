@@ -58,12 +58,11 @@ import { WorktreeCreateCollisionError } from '../../../shared/new-workspace/work
 import { resolveLocalGitUsername } from '../../git/repositories/git-username'
 import {
   hasLocalWorktreeBaseRef,
-  isTrackingCandidateFallbackUsable,
   probeLocalExactCommitRef,
   probeLocalWorktreeBaseRef,
   resolveExactLocalBranchRef
 } from '../../git/worktrees/creation/worktree-base-ref-probe'
-import { resolveWorktreeCreateBase } from '../../workspaces/creation/worktree-create-base'
+import { resolveLocalWorktreeCreateBase } from '../../workspaces/creation/local-worktree-create-base'
 import { validateGitPushTarget } from '../../git/remotes/push-target-validation'
 import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
@@ -909,48 +908,21 @@ async function performLocalWorktreeCreate(
     anchorMemberPlan?.anchor,
     args.memberBaseBranches
   )
-  const resolvedTrackingBaseProbes = new Map<string, RemoteTrackingBase>()
-  const baseBranchPromise = resolveWorktreeCreateBase({
+  const chosenBasePromise = resolveLocalWorktreeCreateBase({
+    repoPath: repo.path,
     requestedBaseBranch: anchorOverrideBase ?? args.baseBranch,
     repoWorktreeBaseRef: anchorDefaultBase ?? repo.worktreeBaseRef,
     resolveDefaultBaseRef: () => readDefaultBaseRefWithLocalGit(localGitExecOptions),
-    isBaseUsable: async (baseBranchCandidate) => {
-      if (runtime) {
-        const candidateRemoteBase = await runtime.resolveRemoteTrackingBase(
-          repo.path,
-          baseBranchCandidate,
-          ...localWorktreeGitOptionArgs
-        )
-        if (candidateRemoteBase) {
-          if (
-            await runtime.hasRemoteTrackingRef(
-              repo.path,
-              candidateRemoteBase,
-              ...localWorktreeGitOptionArgs
-            )
-          ) {
-            // Only cache positive tracking hits so transient misses never suppress a refresh.
-            resolvedTrackingBaseProbes.set(baseBranchCandidate, candidateRemoteBase)
-            return true
-          }
-          return isTrackingCandidateFallbackUsable(
-            repo.path,
-            baseBranchCandidate,
-            candidateRemoteBase.ref,
-            localGitExecOptions
-          )
-        }
-      }
-      return hasLocalWorktreeBaseRef(repo.path, baseBranchCandidate, localGitExecOptions)
-    }
+    gitOptions: localWorktreeGitOptions,
+    probes: runtime
   })
-  const [username, resolvedBaseBranch] = await Promise.all([usernamePromise, baseBranchPromise])
-  if (!resolvedBaseBranch) {
+  const [username, chosenBase] = await Promise.all([usernamePromise, chosenBasePromise])
+  if (!chosenBase) {
     throw new Error(
       'Could not resolve a default base ref for this repo. Pick a base branch explicitly and try again.'
     )
   }
-  let baseBranch: string = resolvedBaseBranch
+  let { baseBranch } = chosenBase
 
   let remoteTrackingBase: RemoteTrackingBase | null = null
   let baseFallback: WorktreeCreateBaseFallback | undefined
@@ -963,7 +935,7 @@ async function performLocalWorktreeCreate(
   let verifiedBase: VerifiedWorktreeBase | undefined
 
   if (runtime) {
-    const reusedTrackingBase = resolvedTrackingBaseProbes.get(baseBranch)
+    const reusedTrackingBase = chosenBase.trackingBase
     remoteTrackingBase =
       reusedTrackingBase ??
       (await runtime.resolveRemoteTrackingBase(
