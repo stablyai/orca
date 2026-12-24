@@ -42,6 +42,8 @@ export type MobileNativeChatSendPin<
   easeToEnd: (s: S) => void
   /** Reader input stops any ease where it is; returns which glide was stopped, if any. */
   interrupt: () => 'row' | 'end' | null
+  /** The sent row that has room below it for its reply. */
+  pinnedRow: () => string | null
   /** An ease is moving the scroll, so its offsets are not the reader's distance from the end. */
   easing: () => boolean
   /** At rest, drops the room once its empty part is off screen; true if it did. */
@@ -100,10 +102,26 @@ export function createMobileNativeChatSendPin<S extends MobileNativeChatPinScrol
     return newest && swapped ? { key: newest, el: swapped } : null
   }
 
+  const clearRoom = (): void => {
+    if (room) {
+      room.content.style.minHeight = ''
+      room = null
+    }
+  }
+
   const fitRoom = (s: S): void => {
     const box = deps.rowBox()
-    const found = room && box ? find(box, room.key) : null
-    if (!room || !found) {
+    if (!room || !box) {
+      return
+    }
+    const found = find(box, room.key)
+    if (!found) {
+      // Cut from above the window: the room was measured with rows no longer drawn, and would show empty.
+      const { keys, rowKeys, first } = deps.latest()
+      const at = keys.indexOf(rowKeys.current(room.key) ?? room.key)
+      if (at !== -1 && at < first) {
+        clearRoom()
+      }
       return
     }
     room.key = found.key
@@ -112,13 +130,6 @@ export function createMobileNativeChatSendPin<S extends MobileNativeChatPinScrol
     const next = `${Math.round(top + s.clientHeight - topPadding(content))}px`
     if (content.style.minHeight !== next) {
       content.style.minHeight = next
-    }
-  }
-
-  const clearRoom = (): void => {
-    if (room) {
-      room.content.style.minHeight = ''
-      room = null
     }
   }
 
@@ -319,6 +330,7 @@ export function createMobileNativeChatSendPin<S extends MobileNativeChatPinScrol
       }
       return stopped
     },
+    pinnedRow: () => room?.key ?? null,
     easing: () => ease !== null,
     dropRoom,
     dispose: reset
