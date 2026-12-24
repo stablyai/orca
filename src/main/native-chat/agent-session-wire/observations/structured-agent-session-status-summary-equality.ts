@@ -63,6 +63,8 @@ export function structuredStatusSummariesEqual(
     a.namingError?.failedAt === b.namingError?.failedAt &&
     a.turnOutcome === b.turnOutcome &&
     a.stopping === b.stopping &&
+    a.compacting === b.compacting &&
+    a.replyItemEvents?.join() === b.replyItemEvents?.join() &&
     a.awaitsAnswer === b.awaitsAnswer &&
     a.awaitsQuestion?.itemId === b.awaitsQuestion?.itemId &&
     a.awaitsQuestion?.text === b.awaitsQuestion?.text &&

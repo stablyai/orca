@@ -169,10 +169,12 @@ export async function preflightWorkspaceCleanupCandidates(
   const identitiesByWorktreeId = new Map<string, Set<string>>()
   const scanErrors: WorkspaceCleanupScanError[] = []
   const worktreeIds = targets.map((target) => target.worktreeId)
+  const catalogPassId =
+    worktreeIds.length >= WORKSPACE_CLEANUP_TARGET_BATCH_LIMIT ? createBrowserUuid() : undefined
   for (let start = 0; start < worktreeIds.length; start += WORKSPACE_CLEANUP_TARGET_BATCH_LIMIT) {
     const chunk = worktreeIds.slice(start, start + WORKSPACE_CLEANUP_TARGET_BATCH_LIMIT)
     const scan = await scanWorkspaceCleanupHosts(
-      { worktreeIds: [...chunk], scanId: createBrowserUuid(), refreshActivity: true },
+      { worktreeIds: chunk, scanId: createBrowserUuid(), catalogPassId, refreshActivity: true },
       getState()
     )
     const enriched = await enrich(scan.candidates, getState())

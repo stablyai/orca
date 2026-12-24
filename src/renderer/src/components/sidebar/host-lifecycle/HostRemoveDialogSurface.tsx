@@ -46,10 +46,7 @@ export type HostRemoveDialogProps = {
   target: NonNullable<HostRemovalTarget> | { kind: 'wsl'; environmentId: string }
   /** Opened from a menu item there is no dialog trigger to refocus; the caller names one. */
   onCloseAutoFocus?: (event: Event) => void
-  /**
-   * False hides "Also remove these workspaces". Main checks a plain host removal atomically, but workspace cleanup runs
-   * here first and cannot be undone if main then refuses the host; callers that may hold a stale host view opt out.
-   */
+  /** False hides "Also remove these workspaces" for callers with a potentially stale host view. */
   allowWorkspaceCleanup?: boolean
 }
 
@@ -190,7 +187,8 @@ function HostRemoveDialogBody({
                   'auto.components.sidebar.HostRemoveDialog.workspacesFailed',
                   'Could not remove {{count}} of this host’s workspaces. The host was kept so you can retry.',
                   { count: result.failedIds.length }
-                )
+                ),
+                { description: result.cleanupError }
               )
               return
             }

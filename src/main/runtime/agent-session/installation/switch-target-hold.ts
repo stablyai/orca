@@ -7,6 +7,7 @@ import type {
 import * as dE from '../../../../shared/agent-accounts/next-account-in-order'
 import * as codec from '../../../../shared/agent-accounts/account-cooldown-codec'
 import { getObservedAccountUsage } from '../../../../shared/agent-usage/rate-limits/account-usage-observations'
+import { overageCarriesTurns } from '../../../../shared/agent-usage/rate-limits/rate-limit-spent-windows'
 import { effectiveProviderCooldowns } from '../../../../shared/settings/account-fallback-cooldowns'
 import type { AccountSwitchSettings } from '../../../providers/accounts/automatic-account-switch'
 import type { RateLimitService } from '../../../rate-limits/service/rate-limit-service'
@@ -41,7 +42,7 @@ export function switchTargetHold(
   let previousRoster: unknown
   type CM = codec.CooldownMap
   type Grp = string | dE.AccountQuotaDemand | undefined
-  let eff: { raw?: CM; fb?: CM; obs?: unknown; cd?: CM } | undefined
+  let eff: { raw?: CM; fb?: CM; obs?: unknown; cd?: CM; at: number; nextReset: number } | undefined
   const observations = (service: ReturnType<typeof rateLimits>) => {
     if (service && provider !== 'antigravity') {
       const revision = service.cachedUsageRevision()
@@ -92,9 +93,25 @@ export function switchTargetHold(
     const reading = obs
       ? getObservedAccountUsage(obs, { accountId: selected, runtime: 'host', wslDistro: null })
       : null
-    if (!eff || eff.raw !== raw || eff.fb !== fb || eff.obs !== obs) {
-      const cd = obs ? effectiveProviderCooldowns(s, provider, obs, -Infinity) : raw
-      eff = { raw, fb, obs, cd }
+    if (
+      !eff ||
+      eff.raw !== raw ||
+      eff.fb !== fb ||
+      eff.obs !== obs ||
+      now < eff.at ||
+      now >= eff.nextReset
+    ) {
+      let nextReset = Infinity
+      const trackReset = (r: ProviderRateLimits, until: number) => {
+        for (const window of [r.session, r.weekly, r.fableWeekly, r.monthly]) {
+          const at = window?.resetsAt
+          if (at != null && at > now && at < until) {
+            nextReset = Math.min(nextReset, at)
+          }
+        }
+      }
+      const cd = obs ? effectiveProviderCooldowns(s, provider, obs, now, trackReset) : raw
+      eff = { raw, fb, obs, cd, at: now, nextReset }
     }
     const roster = provider === 'claude' ? s.claudeManagedAccounts : s.codexManagedAccounts
     if (previousRoster !== roster) {
@@ -134,10 +151,31 @@ export async function selectedAccountRoom(
     }
     return reading?.status === 'ok' && Date.now() - reading.updatedAt <= STALE_THRESHOLD_MS
   }
-  if (!fresh()) {
+  const ready = () => {
+    if (!fresh() || !reading) {
+      return false
+    }
+    const { updatedAt, session, weekly, monthly, fableWeekly, buckets, extraUsage } = reading
+    if (overageCarriesTurns(extraUsage)) {
+      return true
+    }
+    const now = Date.now()
+    const windows =
+      provider === 'antigravity' ? (buckets ?? []) : [session, weekly, monthly, fableWeekly]
+    // A spent window that reset since this reading needs the selection's refreshed usage.
+    return !windows.some(
+      (window) =>
+        window &&
+        window.usedPercent >= 100 &&
+        window.resetsAt !== null &&
+        updatedAt < window.resetsAt &&
+        window.resetsAt <= now
+    )
+  }
+  if (!ready()) {
     const { promise, resolve } = Promise.withResolvers<void>()
     const off = service.onUsageRevision(() => {
-      if (!current() || fresh()) {
+      if (!current() || ready()) {
         resolve()
       }
     })
