@@ -1,4 +1,8 @@
 import {
+  commitMobileInputFloorClaim,
+  type MobileInputFloorClaimHolder
+} from './terminal-mobile-input-floor'
+import {
   isTerminalInputPaused,
   TerminalInputPausedError,
   type TerminalInputSource
@@ -196,27 +200,6 @@ function streamInputOutcome(result: RuntimeTerminalSend): TerminalStreamInputOut
   return result.accepted ? 'delivered' : 'rejected'
 }
 
-export type MobileInputFloorClaimHolder = {
-  current: ReturnType<OrcaRuntimeService['beginMobileInputFloor']>
-}
-
-export async function commitMobileInputFloorClaim(
-  claim: MobileInputFloorClaimHolder
-): Promise<void> {
-  const current = claim.current
-  if (!current) {
-    return
-  }
-  try {
-    await current.commit()
-  } finally {
-    // After runtime yields, reserve again if desktop reclaimed the floor before the next write.
-    if (claim.current === current) {
-      claim.current = null
-    }
-  }
-}
-
 export function getTerminalSendGuardRefusedReason(
   error: unknown
 ): 'no-agent' | 'permission' | 'approval-unseen' | undefined {
@@ -310,25 +293,4 @@ export function assertTerminalSendExactPtyBinding(
     // Fall through to the stable guarded-send result below.
   }
   throw new Error('terminal_guard_not_writable')
-}
-
-export function reserveTerminalSendInput(
-  runtime: Pick<OrcaRuntimeService, 'beginMobileInputFloor'>,
-  claim: MobileInputFloorClaimHolder,
-  mobileClientId: string | null | undefined,
-  reserveReply?: (ptyId: string) => void
-): ((ptyId: string) => void) | undefined {
-  if (!reserveReply && !mobileClientId) {
-    return undefined
-  }
-  return (ptyId) => {
-    reserveReply?.(ptyId)
-    if (mobileClientId) {
-      const next = runtime.beginMobileInputFloor(ptyId, mobileClientId)
-      if (!next) {
-        throw new Error('mobile_input_floor_unavailable')
-      }
-      claim.current = next
-    }
-  }
 }
