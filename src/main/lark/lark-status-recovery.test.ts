@@ -164,12 +164,14 @@ describe('Lark connector status recovery through real FakeLarkServer and RPC wir
     const link = () => larkChatActions.capabilities(bots[0]!, ctx.runtime)
     const until = (state: string) =>
       vi.waitFor(async () => expect((await readApp(APP_OLD))?.wsState).toBe(state))
-    server.wsClientConfig = { ...server.wsClientConfig, ReconnectNonce: 0.5 }
     await host.start()
     await until('connected')
+    // Refused until cleared, so the link cannot reconnect before it is read.
+    server.endpointOverrides.push(...Array.from({ length: 1_000 }, () => ({ httpStatus: 500 })))
     server.forceDisconnect(APP_OLD)
     await until('reconnecting')
     expect(await link()).toMatchObject({ available: true })
+    server.endpointOverrides.length = 0
     await until('connected')
 
     server.endpointOverrides.push({ code: 1000040345, msg: 'app secret invalid' })
