@@ -5,7 +5,10 @@ import {
   unchangedReview,
   unchangedUpstream
 } from '../panel/verify-member-proof'
-import { bulkStageRuntimeGitPaths } from '@/runtime/source-control/git/runtime-git-working-tree-client'
+import {
+  bulkStageRuntimeGitPaths,
+  stageRuntimeGitWorktreeScope
+} from '@/runtime/source-control/git/runtime-git-working-tree-client'
 import { operationGitContext } from '../listing/operation-target'
 import type { GitStatusEntry } from '../../../../../../shared/git/status/git-status-types'
 import { isStageableStatusEntry } from '../../../../../../shared/source-control/listing/source-control-discard-all-sequence'
@@ -54,6 +57,7 @@ export function createCreatePrIntentRunSnapshot({
   token: CreatePrIntentRunToken
 }): CreatePrIntentRunSnapshot {
   let latestStatusEntries = initialEntries
+  let listingIsCapped = false
   let firstRead = true
   let latestUpstreamStatus = initialUpstreamStatus
   let abortedByStaleTarget = false
@@ -115,6 +119,7 @@ export function createCreatePrIntentRunSnapshot({
       throw memberReviewChangedError()
     }
     latestStatusEntries = refreshed.status.entries
+    listingIsCapped = refreshed.status.didHitLimit === true
     latestUpstreamStatus = refreshed.upstreamStatus
     return true
   }
@@ -124,12 +129,16 @@ export function createCreatePrIntentRunSnapshot({
       unstaged: latestStatusEntries.filter((entry) => entry.area === 'unstaged'),
       untracked: latestStatusEntries.filter((entry) => entry.area === 'untracked')
     })
-    if (stagePaths.length === 0) {
+    if (stagePaths.length === 0 && !listingIsCapped) {
       return true
     }
     setIsExecutingBulk(true)
     try {
-      await bulkStageRuntimeGitPaths(operationGitContext(operationTarget), stagePaths)
+      const context = operationGitContext(operationTarget)
+      // A capped listing cannot name every change, so the host stages what it sees.
+      await (listingIsCapped
+        ? stageRuntimeGitWorktreeScope(context, 'all')
+        : bulkStageRuntimeGitPaths(context, stagePaths))
     } finally {
       setIsExecutingBulk(false)
     }
