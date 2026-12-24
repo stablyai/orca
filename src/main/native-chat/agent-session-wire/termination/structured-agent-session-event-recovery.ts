@@ -6,6 +6,7 @@ import {
   structuredAgentSessionHandingOver,
   finalizingStructuredAgentSessionInput
 } from '../delivery/structured-agent-session-handing-over'
+import { structuredAgentSessionUnrunContext } from '../operations/structured-agent-session-unrun-context'
 import { stopAgentSessionProviderRoot } from './structured-agent-session-provider-exit-proof'
 import type {
   StructuredAgentSessionHostDeps,
@@ -62,6 +63,15 @@ export class StructuredAgentSessionEventRecovery {
     return {
       ...this.context,
       logger: deps.logger,
+      unrunContext: (id) =>
+        structuredAgentSessionUnrunContext(
+          {
+            deps,
+            deliveryOrder: runtimeState.deliveryOrder,
+            serialize: this.context.serialize
+          },
+          id
+        ),
       providerDisconnected: (id) => deps.turnContext?.providerDisconnected?.(id),
       startupAttempts: runtimeState.startupAttempts,
       startFlights: runtimeState.startFlights,

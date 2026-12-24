@@ -162,7 +162,11 @@ export function useMobileSessionDocumentReaders(scope: MobileSessionTabApplicati
   )
 
   const readFileTab = useCallback(
-    async (tab: Extract<MobileSessionTab, { type: 'file' }>) => {
+    async (
+      tab: Extract<MobileSessionTab, { type: 'file' }>,
+      /** Set for a tap or Refresh; a restored or landed-on tab stays passive (E9). */
+      wakeWslDistro = false
+    ) => {
       if (!client) {
         return
       }
@@ -195,6 +199,7 @@ export function useMobileSessionDocumentReaders(scope: MobileSessionTabApplicati
           diffSource: tab.diffSource,
           ...(tab.oldPath ? { oldPath: tab.oldPath } : {}),
           ignoreTrimWhitespace: shouldIgnoreTrimWhitespace(diffShowWhitespace),
+          wakeWslDistro,
           isCurrent: () =>
             documentReadIsCurrent(fileReadSeqRef.current, tab.id, seq) &&
             sessionTabsRef.current.some((open) => open.id === tab.id)

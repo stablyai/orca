@@ -275,7 +275,7 @@ export async function collectWorkspaceCleanupWorkspaces(args: {
       preGit
     })
 
-    const sessionOf = readCleanupSessions(store, runtime)
+    const sessionOf = readCleanupSessions(store, runtime, summaries.length)
     const scanned = new Set(gitTargets)
     const reviewAt = args.reviewNow ? args.reviewNow() : now
     return summaries.map((summary, index) => {
