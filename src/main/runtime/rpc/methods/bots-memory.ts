@@ -13,10 +13,11 @@ import {
   BotMemoryForget,
   BotMemoryUndo
 } from '../../../../shared/rpc-contract/bots-params'
-import type {
-  BotMemoryAuthor,
-  BotMemoryHistoryRow,
-  BotMemoryHistoryView
+import {
+  canUndoBotMemoryHistoryRow,
+  type BotMemoryAuthor,
+  type BotMemoryHistoryRow,
+  type BotMemoryHistoryView
 } from '../../../../shared/bots/bot-memory-history'
 import { botHomeFolder } from '../../../bots/bot-home'
 import { namedOrCallerBot } from './bots-caller-bot'
@@ -41,6 +42,7 @@ async function historyView(
   )
   return rows.map((row) => ({
     ...row,
+    undoable: canUndoBotMemoryHistoryRow(row),
     chat: 'sessionId' in row.by ? (titles.get(row.by.sessionId) ?? null) : null
   }))
 }
@@ -60,13 +62,17 @@ export const BOT_MEMORY_METHODS = [
     handler: async (params, context) => {
       context.runtime.bots.assertEnabled()
       const { bot, caller } = namedOrCallerBot(params, context)
+      const exact = params.exactLine !== undefined
+      const forgot = await context.runtime.bots.memory.forget(
+        bot.id,
+        botHomeFolder(bot),
+        params.exactLine ?? params.fact,
+        caller ? { kind: 'bot', sessionId: caller } : unnamedAuthor(context),
+        exact ? { exactLine: true } : undefined
+      )
       return {
-        forgot: await context.runtime.bots.memory.forget(
-          bot.id,
-          botHomeFolder(bot),
-          params.fact,
-          caller ? { kind: 'bot', sessionId: caller } : unnamedAuthor(context)
-        )
+        forgot,
+        ...(exact ? { status: forgot ? 'removed' : 'not_found' } : {})
       }
     }
   }),

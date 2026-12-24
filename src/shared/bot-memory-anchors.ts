@@ -17,7 +17,7 @@ function isAnchorLine(openers: readonly number[] | null, index: number): boolean
 export function botMemoryPutBack(
   lines: string[],
   keyOf?: (raw: string) => string | null
-): (line: string, after: string | null) => void {
+): (line: string, after: string | null) => number {
   const found = botMemoryFenceOpeners(lines)
   // A fact line is no fence, so a file with none keeps none and needs no tracking.
   const openers = found.some((opener) => opener !== -1) ? found : null
@@ -74,5 +74,6 @@ export function botMemoryPutBack(
         byKey.set(lineKey, at)
       }
     }
+    return at
   }
 }

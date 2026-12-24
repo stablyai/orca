@@ -77,9 +77,20 @@ export const BotChatReset = lazyZodSchema(() =>
 /** A fact to take out of a bot's MEMORY.md, by its words; from a bot's own chat with no botId,
  *  that bot's. */
 export const BotMemoryForget = lazyZodSchema(() =>
-  BotChatReset.extend({
-    fact: requiredString('Missing fact')
-  })
+  z.union([
+    BotChatReset.extend({
+      fact: requiredString('Missing fact'),
+      exactLine: z.never().optional()
+    }),
+    // No fact field: an older host must reject instead of widening an exact deletion.
+    BotChatReset.extend({
+      fact: z.never().optional(),
+      exactLine: z
+        .string()
+        .min(1)
+        .regex(/^[^\r\n]+$/, 'Pass one exact line')
+    })
+  ])
 )
 
 /** From Settings: a new fact, or `fact` (its words as they are) reworded to `text`. */
