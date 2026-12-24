@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import type * as NodeOs from 'node:os'
 import { join } from 'node:path'
@@ -70,6 +70,27 @@ it.each([
   syncSystemCodexResourcesIntoManagedHome(targetAccount)
 
   expect(readFileSync(join(targetAccount, 'AGENTS.md'), 'utf-8')).toBe('default instructions\n')
+})
+
+it('allows a linked global home but rejects a link into unmarked account storage', () => {
+  const account = join(userDataDir, 'codex-accounts', 'b', 'home')
+  const privateHome = join(userDataDir, 'codex-accounts', 'a', 'home')
+  const globalHome = join(fakeHomeDir, 'global')
+  mkdirSync(privateHome, { recursive: true })
+  mkdirSync(globalHome)
+  writeFileSync(join(privateHome, 'AGENTS.md'), 'private instructions\n')
+  writeFileSync(join(globalHome, 'AGENTS.md'), 'shared instructions\n')
+  const linkType = process.platform === 'win32' ? 'junction' : 'dir'
+  symlinkSync(globalHome, join(fakeHomeDir, 'shared-link'), linkType)
+  symlinkSync(privateHome, join(fakeHomeDir, 'private-link'), linkType)
+
+  vi.stubEnv('CODEX_HOME', join(fakeHomeDir, 'shared-link'))
+  syncSystemCodexResourcesIntoManagedHome(account)
+  expect(readFileSync(join(account, 'AGENTS.md'), 'utf8')).toBe('shared instructions\n')
+
+  vi.stubEnv('CODEX_HOME', join(fakeHomeDir, 'private-link'))
+  syncSystemCodexResourcesIntoManagedHome(account)
+  expect(readFileSync(join(account, 'AGENTS.md'), 'utf8')).toBe('default instructions\n')
 })
 
 it('refreshes Orca-owned instruction copies when the configured home changes and keeps account-owned files', () => {

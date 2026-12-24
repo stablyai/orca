@@ -5,6 +5,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { syncSystemConfigIntoManagedCodexHome } from '../settings/codex-config-mirror'
 import { listStaleCodexPanes } from './codex-stale-pane-accounts'
+import { syncSystemCodexResourcesIntoManagedHome } from './codex-home-paths'
+import { readCopiedResourceSourcePath } from './codex-managed-home-resource-copy-marker'
 import type { CodexTrustEntry } from '../../trust/toml/config-toml-trust'
 import { createCodexAccountSettings } from '../../../codex-accounts/account-management/codex-account-settings-fixture'
 
@@ -72,6 +74,10 @@ vi.mock('node:fs', async (importOriginal) => {
   }
   const patched: Record<string, unknown> = {
     ...actual,
+    cpSync: (...args: Parameters<typeof actual.cpSync>) => {
+      denials.check(args[0], 'copyfile', true)
+      actual.cpSync(...args)
+    },
     readFileSync: Object.assign((...args: unknown[]): unknown => {
       denials.check(args[0], 'read', true)
       return callReal(actual.readFileSync, args)
@@ -163,6 +169,35 @@ afterEach(() => {
     process.env.ORCA_USER_DATA_PATH = previousUserDataPath
   }
   vi.clearAllMocks()
+})
+
+it('keeps the previous instructions and owner until the new home is readable', () => {
+  const previous = join(fakeHomeDir, 'previous')
+  const next = join(fakeHomeDir, 'next')
+  const target = join(runtimeHomePath, 'AGENTS.md')
+  realFs.mkdirSync(previous)
+  realFs.mkdirSync(next)
+  realFs.writeFileSync(join(previous, 'AGENTS.md'), 'original')
+  realFs.writeFileSync(join(next, 'AGENTS.md'), 'replacement')
+  try {
+    vi.stubEnv('ORCA_CODEX_HOME', undefined)
+    vi.stubEnv('CODEX_HOME', previous)
+    syncSystemCodexResourcesIntoManagedHome(runtimeHomePath)
+    vi.stubEnv('CODEX_HOME', next)
+    denials.denyReads(join(next, 'AGENTS.md'))
+    syncSystemCodexResourcesIntoManagedHome(runtimeHomePath)
+    expect(realFs.readFileSync(target, 'utf8')).toBe('original')
+    expect(readCopiedResourceSourcePath(runtimeHomePath, 'AGENTS.md')).toBe(
+      join(previous, 'AGENTS.md')
+    )
+
+    denials.release(join(next, 'AGENTS.md'))
+    syncSystemCodexResourcesIntoManagedHome(runtimeHomePath)
+    expect(realFs.readFileSync(target, 'utf8')).toBe('replacement')
+    expect(readCopiedResourceSourcePath(runtimeHomePath, 'AGENTS.md')).toBe(join(next, 'AGENTS.md'))
+  } finally {
+    vi.unstubAllEnvs()
+  }
 })
 
 describe('STA-4823 — an unreadable config.toml must not become a trust-only stub', () => {

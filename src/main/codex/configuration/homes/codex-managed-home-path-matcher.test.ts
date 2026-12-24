@@ -11,7 +11,8 @@ it.each([
     matchesManagedCodexHomePath(
       source,
       String.raw`C:\orca\codex-accounts\b\home`,
-      String.raw`C:\orca\codex-accounts`
+      String.raw`C:\orca\codex-accounts`,
+      () => ({ kind: 'absent' })
     )
   ).toBe(expected)
 })
