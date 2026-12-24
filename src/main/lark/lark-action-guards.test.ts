@@ -677,7 +677,8 @@ describe('lark action review guards', () => {
     ).toMatchObject({ ok: true })
 
     // When owner's dmChatId is unknown, chat refs are not fail-closed (they may be legitimate groups),
-    // while direct user ref for the waking owner is still refused.
+    // direct user ref for the waking owner is still refused, and message refs still fail closed on
+    // unresolvable lookups while allowing resolvable group messages.
     const unknownDm = makeRig({ wakingTarget: ownerWaking })
     expect(
       await larkChatActions.act(
@@ -691,5 +692,43 @@ describe('lark action review guards', () => {
         unknownDm.context
       )
     ).toMatchObject({ ok: false, refusal: 'use_reply' })
+
+    unknownDm.client.authedGet.mockResolvedValueOnce({ data: { items: [] } })
+    expect(
+      await larkChatActions.act(
+        { verb: 'post', ref: `lark:${APP_ID}:oc_other_group::om_missing`, args: { text: 'hi' } },
+        unknownDm.context
+      )
+    ).toMatchObject({
+      ok: false,
+      refusal: 'refused',
+      message: expect.stringContaining("Couldn't verify")
+    })
+
+    unknownDm.client.authedGet.mockRejectedValueOnce(new Error('network blip'))
+    expect(
+      await larkChatActions.act(
+        { verb: 'post', ref: `lark:${APP_ID}:oc_other_group::om_err`, args: { text: 'hi' } },
+        unknownDm.context
+      )
+    ).toMatchObject({
+      ok: false,
+      refusal: 'refused',
+      message: expect.stringContaining("Couldn't verify")
+    })
+    expect(unknownDm.client.replyMessage).not.toHaveBeenCalled()
+
+    unknownDm.client.authedGet.mockResolvedValueOnce({
+      data: {
+        items: [{ message_id: 'om_group_ok', chat_id: 'oc_other_group', msg_type: 'text' }]
+      }
+    })
+    expect(
+      await larkChatActions.act(
+        { verb: 'post', ref: `lark:${APP_ID}:oc_other_group::om_group_ok`, args: { text: 'ok' } },
+        unknownDm.context
+      )
+    ).toMatchObject({ ok: true })
+    expect(unknownDm.client.replyMessage).toHaveBeenCalledTimes(1)
   })
 })

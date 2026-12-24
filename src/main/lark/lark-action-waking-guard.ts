@@ -39,8 +39,8 @@ export async function checkNotLarkWaking(
         .listSeenPeople(parsed.appId)
         .find((person) => person.openId === wakingOwner && person.dmChatId)?.dmChatId
     : undefined
-  // Without a recorded dmChatId, chat/thread/message refs may target legitimate groups, so do not fail closed.
-  if (wakingOwner && !ownerDmChatId) {
+  // Without a recorded dmChatId, chat/thread refs may target legitimate groups, so do not fail closed.
+  if (wakingOwner && !ownerDmChatId && dest.kind !== 'message') {
     return null
   }
   const wakingContainerId = ownerDmChatId ?? parsed.containerId
