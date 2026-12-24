@@ -44,6 +44,7 @@ import { AddToChatSubmenu } from '../../native-chat/selection-quotes/AddToChatMe
 import type { TerminalPaneAgentIdCopy } from './terminal-pane-context-menu-types'
 import { CopyOrcaIdMenuItem } from '../../native-chat/pane/actions/NativeChatCopyOrcaSessionIdMenuItem'
 import { ChatMoveToHostMenuItem } from '../../native-chat/pane/move/ChatMoveToHostMenuItem'
+import { CliChatResumeMenuItem } from '../../tab-bar/session-actions/CliChatResumeMenuItem'
 
 type TerminalContextMenuProps = {
   open: boolean
@@ -283,10 +284,7 @@ function TerminalContextMenuItems({
           ) : null}
         </DropdownMenuItem>
       ) : canResumeInNewNativeChat ? (
-        <DropdownMenuItem onSelect={onResumeInNewNativeChat}>
-          <MessageSquare />
-          {t('components.tab.bar.SortableTabContextMenu.switchToChatView', 'Continue in chat')}
-        </DropdownMenuItem>
+        <CliChatResumeMenuItem Item={DropdownMenuItem} onSelect={onResumeInNewNativeChat} />
       ) : null}
       <DropdownMenuSeparator />
       <DropdownMenuItem className="whitespace-nowrap" onSelect={onSplitRight}>

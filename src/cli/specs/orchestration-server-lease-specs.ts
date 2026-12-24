@@ -5,6 +5,7 @@ export const ORCHESTRATION_SERVER_LEASE_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['orchestration', 'server-list'],
     summary: 'List paired servers with the lease on each',
+    rootHelp: { section: 'Orchestration' },
     usage: 'orca orchestration server-list [--json]',
     allowedFlags: [...GLOBAL_FLAGS],
     notes: [
@@ -19,6 +20,7 @@ export const ORCHESTRATION_SERVER_LEASE_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['orchestration', 'server-lost'],
     summary: 'Mark a silent paired server lost so its work is re-placed',
+    rootHelp: { section: 'Orchestration' },
     usage: 'orca orchestration server-lost --server <server> [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'server'],
     notes: [
@@ -30,6 +32,7 @@ export const ORCHESTRATION_SERVER_LEASE_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['orchestration', 'server-away'],
     summary: 'Expect a paired server to go away (sleep, planned downtime)',
+    rootHelp: { section: 'Orchestration' },
     usage: 'orca orchestration server-away --server <server> [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'server'],
     notes: [
@@ -41,6 +44,7 @@ export const ORCHESTRATION_SERVER_LEASE_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['orchestration', 'server-back'],
     summary: 'Expect a paired server to stay up again, or rejoin one that left',
+    rootHelp: { section: 'Orchestration', summary: 'Expect a paired server to stay up again' },
     usage: 'orca orchestration server-back --server <server> [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'server'],
     notes: [
@@ -50,6 +54,7 @@ export const ORCHESTRATION_SERVER_LEASE_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['orchestration', 'server-left'],
     summary: 'Remove a paired server from the fleet',
+    rootHelp: { section: 'Orchestration' },
     usage: 'orca orchestration server-left --server <server> [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'server'],
     notes: [
@@ -60,6 +65,7 @@ export const ORCHESTRATION_SERVER_LEASE_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['orchestration', 'lease-resolve'],
     summary: 'Settle a lost or restarted dispatch lease',
+    rootHelp: { section: 'Orchestration' },
     usage:
       'orca orchestration lease-resolve --dispatch <dispatch_id> --resolution <replaced|resumed|moving|abandoned> [--replacement <dispatch_id>] [--operation <id>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'dispatch', 'resolution', 'replacement', 'operation'],

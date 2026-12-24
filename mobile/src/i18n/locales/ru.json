@@ -2534,7 +2534,8 @@
         "permissionAcceptEditsDescription": "Разрешает правки и команды для работы с файлами; для остального спрашивает",
         "permissionAutoDescription": "Проверяет запросы разрешений за вас",
         "permissionFullAccessCodexDescription": "Не спрашивает разрешение; может менять любые файлы и использовать сеть",
-        "permissionFullAccessDescription": "Не спрашивает перед правками и командами",
+        "permissionFullAccessDescription": "Не спрашивает; в чатах — даже если этого требуют ваши правила ask или хуки",
+        "permissionFullAccessSharedDescription": "Не спрашивает перед правками и командами",
         "backToBots": "Назад к ботам",
         "loadingBotChats": "Загрузка чатов {{name}}…",
         "noOtherChats": "Других чатов нет",
@@ -4035,8 +4036,7 @@
       "stateClosed": "Закрыт",
       "stateDraft": "Черновик",
       "stateMerged": "Слит",
-      "stateOpen": "Открыт",
-      "unavailable": "Проверки недоступны"
+      "stateOpen": "Открыт"
     },
     "prSidebarCreateEmptyState": {
       "branchNotLinked": "Ветка {{branch}} не связана с открытым PR.",
@@ -4724,7 +4724,7 @@
       "workspaceFile": "Файл рабочего пространства"
     },
     "nativeChatCliFork": {
-      "continueInTerminal": "Продолжить в терминале"
+      "continueInTerminal": "Открыть копию в терминале"
     },
     "nativeChatFloatingControls": {
       "scrollToLatest": "Прокрутить к последним сообщениям"
@@ -5341,7 +5341,7 @@
     },
     "terminalChatContinuation": {
       "busy": "Открывается другой чат или терминал. Подождите и повторите попытку.",
-      "continueInChat": "Продолжить в чате",
+      "continueInChat": "Продолжить в новом чате",
       "failed": "Не удалось продолжить в чате. {{detail}}",
       "failedAfterClose": "Не удалось продолжить в чате. {{detail}} Разговор находится в истории агентов.",
       "otherJob": "В этом терминале работает {{process}}. Завершите его, затем продолжите в чате.",
@@ -5351,11 +5351,6 @@
       "uncheckable": "Orca не удалось проверить, что запущено в этом терминале. Повторите попытку.",
       "unconfirmed": "Orca не удалось подтвердить, что чат открылся. Проверьте вкладки, прежде чем пробовать снова.",
       "workerTaskOpen": "В этом терминале ещё открыта задача воркера. Повторите попытку после её завершения."
-    },
-    "textSizeSheet": {
-      "chatTitle": "Текст чата",
-      "size": "Размер",
-      "moreChat": "Другие настройки текста"
     },
     "terminalToolbar": {
       "directionPad": "Крестовина",
