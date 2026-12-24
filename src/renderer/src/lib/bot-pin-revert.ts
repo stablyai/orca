@@ -29,7 +29,7 @@ export type PinSaveTicket = { key: string; seq: number }
 
 /** Each bot's pin saves still out, so a failed one puts back the last pin its host confirmed, never
  *  a pin another save only showed, and only when no newer pin change owns the row. */
-export function createPinSaves() {
+function createPinSaves() {
   const byBot = new Map<
     string,
     { latest: number; inFlight: number; confirmed: number | undefined }
@@ -61,3 +61,5 @@ export function createPinSaves() {
     }
   }
 }
+
+export const pinSaves = createPinSaves()

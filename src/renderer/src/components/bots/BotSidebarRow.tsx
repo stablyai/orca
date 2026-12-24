@@ -12,6 +12,7 @@ import type { WorktreeStatus } from '../../../../shared/worktree/row-display/wor
 import { cn } from '@/lib/class-names'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { selectDrawsWorktreeCardV2 } from '@/store/appearance/worktree-card-style'
+import { getWorktreeStatusLabel } from '@/lib/workspace/activity/worktree-status'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import {
   BotAvatarStatusBadge,
@@ -21,9 +22,16 @@ import {
 import { BotBatchContextMenuContent } from './BotBatchContextMenu'
 import { BotSidebarRowMenuContent } from './BotRowContextMenu'
 import type { BotSidebarRowPin } from './use-bot-row-pin'
-import { BOT_ROW_END_CLASS_NAME, BotRowText, type BotRowFold, type BotRowMark } from './BotRowText'
+import {
+  BOT_ROW_END_CLASS_NAME,
+  BotRowMarkGlyph,
+  BotRowText,
+  type BotRowFold,
+  type BotRowMark
+} from './BotRowText'
 import type { BotSidebarRowSelection, BotSidebarSelectionEntry } from './use-bot-sidebar-selection'
 import type { UsageLimitStopBadgeTip } from './BotUsageLimitMark'
+import { BOT_NAME_MAX_LENGTH } from '../../../../shared/bot-types'
 
 export type { BotSidebarRowSelection }
 
@@ -33,12 +41,14 @@ export type BotSidebarRowProps = {
   /** The row's picture: a bot's avatar, or a group's member faces. */
   avatar: React.ReactNode
   name: string
-  /** A mark right before the time, such as a shared agent's people icon. */
+  /** A mark right after the name, such as a shared agent's people icon. */
   nameMark?: React.ReactNode
   /** A window ownership icon rendered in the timestamp slot on popped-out bot marker rows. */
   windowBadge?: React.ReactNode
   /** Set when this row is a marker for a bot owned by another window. */
   windowMarkerKey?: string | null
+  /** What the row's end shows beside the window icon: its own work, or its folded workspaces' state. */
+  windowMarkerStatus?: BotRowMark | null
   /** Its home's key: the status and unread mark are the home's. */
   workspaceId: string
   hostId: ExecutionHostId
@@ -69,7 +79,7 @@ export type BotSidebarRowProps = {
   fold?: BotRowFold | null
   /** What the hover card shows, rendered only while it is open. */
   hoverDetails: (keyboardFocus: boolean) => React.ReactNode
-  /** Pin or Unpin after Rename, and the pin mark before the time while pinned. */
+  /** Pin or Unpin after Rename, and the pin mark after the name while pinned. */
   pin?: BotSidebarRowPin
   /** Optional top-of-menu items (e.g. window actions) rendered before Rename. */
   menuHeader?: React.ReactNode
@@ -102,11 +112,13 @@ export function BotSidebarRowPicture({
   windowMarker?: boolean
 }): React.JSX.Element {
   return (
-    <span
-      data-window-marker-avatar={windowMarker ? '' : undefined}
-      className="relative mr-2 shrink-0"
-    >
-      <span className={cn('flex', pictureClassName)} style={pictureStyle}>
+    <span className="relative mr-2 shrink-0">
+      {/* Only the picture greys out in another window's row; its mark keeps its colour. */}
+      <span
+        data-window-marker-avatar={windowMarker ? '' : undefined}
+        className={cn('flex', pictureClassName)}
+        style={pictureStyle}
+      >
         {picture}
       </span>
       {mark}
@@ -121,6 +133,7 @@ export function BotSidebarRow({
   windowBadge = null,
   entryKey,
   windowMarkerKey = null,
+  windowMarkerStatus = null,
   workspaceId,
   hostId,
   status,
@@ -258,17 +271,19 @@ export function BotSidebarRow({
                   {...(renaming
                     ? null
                     : {
-                        beforeEnd: pin?.pinned ? (
-                          <span className="flex items-center gap-1.5">
-                            {nameMark}
-                            <BotRowPinnedMark />
-                          </span>
-                        ) : (
-                          nameMark
-                        ),
                         // The icon's box is 3px wider than its ink.
                         value: windowBadge ? (
-                          <span className="-mr-0.75 flex">{windowBadge}</span>
+                          <span className="-mr-0.75 flex items-center gap-1.5">
+                            {windowMarkerStatus ? (
+                              <span
+                                role="img"
+                                aria-label={getWorktreeStatusLabel(windowMarkerStatus)}
+                              >
+                                <BotRowMarkGlyph mark={windowMarkerStatus} />
+                              </span>
+                            ) : null}
+                            {windowBadge}
+                          </span>
                         ) : (
                           age
                         ),
@@ -278,12 +293,13 @@ export function BotSidebarRow({
                 >
                   <WorktreeTitleInlineRename
                     displayName={name}
-                    showUnreadEmphasis={!isWindowMarker && isUnread}
+                    showUnreadEmphasis={isUnread}
                     dimReadTitle={!isWindowMarker}
                     className="text-[13px] leading-5"
                     editingClassName="flex-1"
                     editingPresentation="field"
                     inputClassName="h-5 focus-visible:ring-inset"
+                    maxLength={BOT_NAME_MAX_LENGTH}
                     onEditingChange={(editing) => {
                       setRenaming(editing)
                       if (editing) {
@@ -301,7 +317,11 @@ export function BotSidebarRow({
                     }}
                   />
                   {renaming ? null : (
-                    <WorktreeCardNotificationsMutedBadge worktreeId={workspaceId} />
+                    <>
+                      {nameMark}
+                      {pin?.pinned ? <BotRowPinnedMark /> : null}
+                      <WorktreeCardNotificationsMutedBadge worktreeId={workspaceId} />
+                    </>
                   )}
                 </BotRowText>
               </div>
@@ -344,7 +364,6 @@ export function BotSidebarRow({
   )
 }
 
-/** Before the time, so a long name truncates short of it. */
 function BotRowPinnedMark(): React.JSX.Element {
   const t = useTranslate()
   const label = t('bots.row.pinned', 'Pinned')

@@ -14,7 +14,7 @@ import {
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { useShallow } from '@/store/shallow'
 import { useAppStore } from '@/store'
-import type { AppState } from '@/store/types'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { selectBotsEnabled } from './bots-enabled'
 import {
   publishBots as publish,
@@ -30,14 +30,14 @@ import {
   readHasBot,
   readHasSyncedBot,
   readBotHostIds,
+  readBotRoster,
   readHostBots,
   stampBotHost,
   subscribeToBotChanges
 } from './bot-catalog-snapshot'
 import { withKeptBotHomes } from './bot-host-kept-homes'
-import { createPinSaves, withFailedPinReverted } from './bot-pin-revert'
+import { pinSaves, withFailedPinReverted } from './bot-pin-revert'
 import type { FolderWorkspace } from '../../../shared/folder-workspaces/folder-workspace-types'
-import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 import {
   beginBotHostUpdate,
   botHostReadsLanded,
@@ -46,10 +46,13 @@ import {
   refreshBots
 } from './bot-host-refresh'
 import { botHostTarget, botRefKey, callBotRpc, ownBotHost, type BotRef } from './bot-hosts'
-import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
+import {
+  getRepoExecutionHostId,
+  type ExecutionHostId
+} from '../../../shared/execution-host/execution-host'
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import { NativeChatVisualOwnerContext } from '@/components/native-chat/media/visuals/native-chat-visual-owner'
-import { isHome, type BotHomeOwner } from '../../../shared/bots/bot-homes'
+import { isBotHome, isHome, type BotHomeOwner } from '../../../shared/bots/bot-homes'
 
 export {
   openBotChat,
@@ -82,14 +85,25 @@ const useCatalogRead = <T>(read: () => T): T => useSyncExternalStore(subscribe, 
 const subscribeToNothing = (): (() => void) => () => {}
 const readNoBots = (): readonly Bot[] => NO_BOTS
 
-/** Every listed host's bots; `enabled: false` reads nothing, for shared surfaces that only need bots on a bot's page. */
-export function useBots(enabled = true): readonly Bot[] {
-  const read = enabled ? readBots : readNoBots
+/** Roster readers follow the bots in order and observe host availability and activity separately. */
+export function useBots(
+  enabled = true,
+  updates: 'catalog' | 'roster' = 'catalog',
+  select?: (bots: readonly Bot[]) => readonly Bot[]
+): readonly Bot[] {
+  const source = updates === 'roster' ? readBotRoster : readBots
+  const active = select ? () => select(source()) : source
+  const read = enabled ? active : readNoBots
   return useSyncExternalStore(enabled ? subscribe : subscribeToNothing, read, read)
 }
 
 const readHasAnyBot = (): boolean => readBots().length > 0
 const readFalse = (): boolean => false
+
+/** Starts the listing, like useBots, and follows whether it contains any bots. */
+export function useBotPresence(): boolean {
+  return useCatalogRead(readHasAnyBot)
+}
 
 /** Whether any listed bot is synced to Slack, GitHub or Discord. Passive: follows bots another
  *  surface listed and starts no listing itself; reads nothing while disabled. */
@@ -111,7 +125,7 @@ export function useBotHomeWorkspaces(
   groups: readonly BotHomeOwner[]
 ): readonly FolderWorkspace[] {
   const selectHomes = useMemo(() => createBotHomesSelector([...bots, ...groups]), [bots, groups])
-  const homes = useAppStore(useShallow(selectHomes))
+  const homes = useAppStoreKey('folderWorkspaces', useShallow(selectHomes))
   // The listed hosts change when a server is first listed from its kept read.
   const hostIds = useSyncExternalStore(subscribe, readBotHostIds, readBotHostIds)
   return useMemo(() => withKeptBotHomes(homes, hostIds, bots), [homes, hostIds, bots])
@@ -122,15 +136,53 @@ const NO_FOLDERS: readonly FolderWorkspace[] = []
 /** The owners' homes among the store's folder workspaces, filtered again only when that list changes. */
 function createBotHomesSelector(
   owners: readonly BotHomeOwner[]
-): (state: AppState) => FolderWorkspace[] {
-  let last: { folders: readonly FolderWorkspace[]; homes: FolderWorkspace[] } | null = null
-  return (state) => {
-    const folders = selectFolderWorkspaces(state) ?? NO_FOLDERS
-    if (!last || last.folders !== folders) {
-      last = { folders, homes: folders.filter((folder) => isHome(folder, owners)) }
-    }
-    return last.homes
+): (folders: readonly FolderWorkspace[]) => readonly FolderWorkspace[] {
+  if (!owners.length) {
+    return () => NO_FOLDERS
   }
+  const only = owners.length === 1 ? owners[0] : undefined
+  const selected = new WeakMap<readonly FolderWorkspace[], FolderWorkspace[]>()
+  let indexed: ((folder: FolderWorkspace) => boolean) | undefined
+  return (folders) => {
+    if (!folders?.length) {
+      return NO_FOLDERS
+    }
+    const previous = selected.get(folders)
+    if (previous) {
+      return previous
+    }
+    // Short lists are cheaper to scan directly.
+    if (owners.length >= 2 && folders.length >= 16) {
+      indexed ??= homeFilter(owners)
+    }
+    const homes: FolderWorkspace[] = []
+    for (const folder of folders) {
+      const matches = only
+        ? isBotHome(folder, only)
+        : indexed
+          ? indexed(folder)
+          : isHome(folder, owners)
+      if (matches) {
+        homes.push(folder)
+      }
+    }
+    selected.set(folders, homes)
+    return homes
+  }
+}
+
+function homeFilter(owners: readonly BotHomeOwner[]): (folder: FolderWorkspace) => boolean {
+  const hosts = new Map<string, Set<ExecutionHostId>>()
+  for (const owner of owners) {
+    const { folderWorkspaceId: id, hostId } = owner
+    const known = hosts.get(id)
+    if (known) {
+      known.add(hostId)
+    } else {
+      hosts.set(id, new Set([hostId]))
+    }
+  }
+  return (folder) => hosts.get(folder.id)?.has(getRepoExecutionHostId(folder)) ?? false
 }
 
 /** One host's bots, for what belongs to that computer, such as its own accounts in Settings › Bots;
@@ -206,16 +258,12 @@ export function useBotHostConnectorStatus(
 
 /** Settings › Bots › Enable bots, on unless turned off. Off hides every bot surface; the bots and their folders stay. */
 export function useBotsEnabled(): boolean {
-  return useAppStore(botsEnabled)
+  return useAppStoreFields(['settings', 'orcaProfileAuthStatus'], selectBotsEnabled)
 }
 
 /** `useBotsEnabled` for code outside React. */
 export function readBotsEnabled(): boolean {
-  return botsEnabled(useAppStore.getState())
-}
-
-function botsEnabled(state: AppState): boolean {
-  return selectBotsEnabled(state)
+  return selectBotsEnabled(useAppStore.getState())
 }
 
 type BotRpcOptions = Parameters<typeof callRuntimeRpc>[3]
@@ -276,8 +324,6 @@ export async function setBotPinnedAt(target: Bot, pinnedAt: number | null): Prom
     throw error
   }
 }
-
-const pinSaves = createPinSaves()
 
 /** Takes every line stating the words of the fact on `line` out of the bot's MEMORY.md on its
  *  host, so no turn end puts them back. */

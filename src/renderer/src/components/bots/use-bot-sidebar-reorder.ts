@@ -1,246 +1,233 @@
-import { dropInBotFolders, useBotFolderDrag, type FolderDrag } from './use-bot-folder-drag'
-import { dropOutsideWindow } from '@/lib/workspace/ownership/window-drop'
+import { dropInBotFolders, saveFolderDrop, useBotFolderDrag } from './use-bot-folder-drag'
+import { useBotMultiDrag, type FolderListDrag } from './use-bot-multi-drag'
 import {
-  claimWindowItem,
-  currentWindowKey,
-  isMainWindow,
-  ownerWindowKeyOfWorkspace,
-  releaseWindowItem
-} from '@/lib/workspace/ownership/window-ownership-client'
-import {
-  MAIN_WINDOW_KEY,
-  type BotWindowClaim
-} from '../../../../shared/window-ownership/window-claims'
+  dispatchWindowDropClaims,
+  dropOutsideWindow,
+  type WindowDropHighlightSource,
+  type WindowDropPayload
+} from '@/lib/workspace/ownership/window-drop'
+import { windowDropLabel } from '@/lib/workspace/ownership/window-drop-label'
+import { getWindowOwnershipIndex } from '@/lib/workspace/ownership/window-ownership-index'
+import type { BotWindowClaim } from '../../../../shared/window-ownership/window-claims'
+import type { WindowDropHighlightItem } from '../../../../shared/window-ownership/window-ownership-contracts'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { startTransition, useCallback, useMemo, useRef, useState } from 'react'
-import { settleAllOrThrowFirst } from '../../../../shared/concurrency/map-with-concurrency'
 import type React from 'react'
-import { toast } from 'sonner'
+import type { ProjectGroupDragState } from '@/components/sidebar/worktree-list/drag/project-group-header-drag-contract'
+import type { DragStart } from '@/components/sidebar/worktree-list/drag/worktree-sidebar-drag-autoscroll'
 import { useFloatingProjectGroupHeaderDrag } from '@/components/sidebar/worktree-list/drag/use-floating-project-group-header-drag'
-import {
-  ROOT_PROJECT_GROUP_HEADER_BUCKET,
-  type ProjectGroupHeaderDragItem
-} from '@/components/sidebar/worktree-list/drag/project-group-header-drop'
-import { readBotHostState } from '@/lib/bot-catalog-snapshot'
-import { isSharedBotHost } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
-import {
-  captureBotSortSwitchGuard,
-  switchBotSortToManualAfterDrop,
-  type BotSortSwitchGuard
-} from './bot-manual-sort-switch'
-import { botErrorMessage } from './bot-presentation'
-import { botOrderWritable, writeBotOrder } from './bot-sidebar-order-write'
+import { ROOT_PROJECT_GROUP_HEADER_BUCKET } from '@/components/sidebar/worktree-list/drag/project-group-header-drop'
+import { readBotHostState, readLiveBotHostIds } from '@/lib/bot-catalog-snapshot'
+import { poppedOutBotEntryKeys } from './bot-sidebar-entry-keys'
+import { captureBotSortSwitchGuard } from './bot-manual-sort-switch'
+import { previewBotOrder } from './bot-order-preview'
+import { canSaveBotOrder, saveBotOrder } from './bot-order-save'
 import { PINNED_BOTS_BUCKET, PINNED_BOTS_PARENT } from './bot-sidebar-pinned-bucket'
-import type { BotSidebarEntryDrag } from './BotSidebarDragFrame'
 import { isPinnedBotSidebarEntry } from '../../../../shared/bots/bot-sidebar-view'
 import type { BotSidebarSelectionEntry } from './use-bot-sidebar-selection'
 
-type Batch = { writes: Promise<unknown>[]; ranks: Map<string, number> }
-
-async function previewBotOrder(
-  pending: Batch,
-  sortGuard: BotSortSwitchGuard,
-  showOrder: (ids: readonly string[]) => void
-): Promise<void> {
-  try {
-    if (sortGuard.shouldSwitch()) {
-      showOrder([...pending.ranks].sort((a, b) => a[1] - b[1]).map(([key]) => key))
-    }
-    await settleAllOrThrowFirst(pending.writes)
-    if (sortGuard.shouldSwitch()) {
-      switchBotSortToManualAfterDrop()
-    }
-  } catch (error) {
-    toast.error(botErrorMessage(error))
-  } finally {
-    sortGuard.release()
-  }
-}
+const NO_KEYS: readonly string[] = []
 
 /** The Bots section's drag. Pinned and unpinned rows are two buckets, so a drag never moves a row
- *  across the pin; `entries` come pinned first. */
+ *  across the pin; `entries` come pinned first. Over another window a pinned row moves as any other. */
 export function useBotSidebarReorder(
   entries: readonly BotSidebarSelectionEntry[],
   listRef: React.RefObject<HTMLDivElement | null>,
   canReorder: boolean,
   manual: boolean,
   showOrder: (ids: readonly string[]) => void,
-  groupedDrag?: FolderDrag
+  groupedDrag?: FolderListDrag,
+  selection?: Pick<FolderListDrag, 'selectedEntries' | 'clearSelection'>,
+  /** In saved order, also what other windows hold, so a drop keeps their places. */
+  everyEntry = entries
 ) {
-  const pinnedCount = useMemo(() => {
-    const firstUnpinned = entries.findIndex((entry) => !isPinnedBotSidebarEntry(entry))
-    return firstUnpinned === -1 ? entries.length : firstUnpinned
+  const { pinnedIds, unpinnedIds } = useMemo(() => {
+    const pinnedIds = new Set(entries.filter(isPinnedBotSidebarEntry).map(({ id }) => id))
+    const unpinnedIds = entries.flatMap(({ id }) => (pinnedIds.has(id) ? [] : [id]))
+    return { pinnedIds, unpinnedIds }
   }, [entries])
   const botIdsByBucket = useMemo(
     () =>
       new Map([
-        [PINNED_BOTS_BUCKET, entries.slice(0, pinnedCount).map(({ id }) => id)],
-        [ROOT_PROJECT_GROUP_HEADER_BUCKET, entries.slice(pinnedCount).map(({ id }) => id)]
+        [PINNED_BOTS_BUCKET, [...pinnedIds]],
+        [ROOT_PROJECT_GROUP_HEADER_BUCKET, unpinnedIds]
       ]),
-    [entries, pinnedCount]
+    [pinnedIds, unpinnedIds]
   )
+  // A pin or unpin landing mid-drag (another device) moves rows between the parts; that drop writes nothing.
+  const pinnedKey = [...pinnedIds].toSorted().join('\n')
+  const pinnedKeyAtStart = useRef<string | null>(null)
   const folders = groupedDrag?.layout.folders
   const folderDrag = canReorder ? groupedDrag : undefined
+  const listedEntries = groupedDrag?.visibleEntries
   const dragItemById = useMemo(() => {
-    const items = new Map<string, ProjectGroupHeaderDragItem>(
-      // Outside Manual, emit every entry on a real move so switching to Manual stays in sync even if old slots match.
-      entries.map((entry, index) => [
-        entry.id,
-        {
-          parentGroupId: index < pinnedCount ? PINNED_BOTS_PARENT : null,
-          tabOrder: manual
-            ? ((entry.kind === 'bot' ? entry.bot : entry.group).sidebarOrder ?? -1)
-            : -1
-        }
-      ])
-    )
+    const folderIds = folders?.map(({ id }) => `folder:${id}`) ?? []
     // The drag keys a bucket by a parent it knows.
-    items.set(PINNED_BOTS_PARENT, { parentGroupId: null, tabOrder: -1 })
-    for (const folder of folders ?? []) {
-      items.set(`folder:${folder.id}`, { parentGroupId: null, tabOrder: -1 })
-    }
-    return items
-  }, [entries, folders, manual, pinnedCount])
-  // Which rows were pinned when the drag began: a pin or unpin landing mid-drag (another device) moves
-  // rows between the parts, so that drop writes nothing rather than a part's order into the other.
-  const pinnedIds = entries
-    .slice(0, pinnedCount)
-    .map(({ id }) => id)
-    .toSorted()
-    .join('\n')
-  const pinnedAtDragStart = useRef<string | null>(null)
-  const isPinnedId = (id: string): boolean =>
-    entries.slice(0, pinnedCount).some((entry) => entry.id === id)
+    const ids = [PINNED_BOTS_PARENT, ...entries.map(({ id }) => id), ...folderIds]
+    return new Map(
+      ids.map((id) => [id, { parentGroupId: pinnedIds.has(id) ? PINNED_BOTS_PARENT : null }])
+    )
+  }, [entries, folders, pinnedIds])
   const draggedIdRef = useRef<string | null>(null)
-  const pendingWritesRef = useRef<Batch | null>(null)
+  const restingHeightRef = useRef(0)
+  const startRef = useRef<DragStart>({ y: 0, scrollTop: 0, scrolled: 0 })
   const commitOrder = useCallback(
-    (id: string, sidebarOrder: number) => {
-      if (pinnedAtDragStart.current !== pinnedIds) {
+    (part: readonly string[], draggedId: string) => {
+      // Folders file the unpinned rows on this device; the pinned keep their host's order.
+      if (pinnedKeyAtStart.current !== pinnedKey || (folderDrag && !pinnedIds.has(draggedId))) {
         return
       }
-      const draggedId = draggedIdRef.current
-      if (draggedId) {
-        const dragged = entries.find((candidate) => candidate.id === draggedId)
-        if (!dragged) {
-          return
-        }
-        const draggedOwner = dragged.kind === 'bot' ? dragged.bot : dragged.group
-        const draggedShared = dragged.kind === 'bot' && isSharedBotHost(dragged.bot.hostId)
-        if (!draggedShared && readBotHostState(draggedOwner.hostId) !== 'live') {
-          return
-        }
-      }
-      const entry = entries.find((candidate) => candidate.id === id)
-      if (!entry) {
+      const dragged = entries.find(({ id }) => id === draggedIdRef.current)
+      if (dragged && !canSaveBotOrder(dragged)) {
         return
       }
-      if (!botOrderWritable(entry)) {
-        return
-      }
-      // Each part counts from 0, so the unpinned part's preview ranks sit after the pinned part's.
-      const pinnedKeys = new Set(entries.slice(0, pinnedCount).map((candidate) => candidate.id))
-      const rankBase = (key: string): number => (pinnedKeys.has(key) ? 0 : pinnedCount)
-      if (!pendingWritesRef.current) {
-        const pending: Batch = {
-          writes: [],
-          ranks: new Map(entries.map((entry, i) => [entry.id, i]))
+      // Outside Manual the drop switches to it, so the other part is saved as shown too.
+      const order =
+        manual || folderDrag
+          ? part
+          : pinnedIds.has(draggedId)
+            ? [...part, ...unpinnedIds]
+            : [...pinnedIds, ...part]
+      const sortGuard = captureBotSortSwitchGuard()
+      const saved = saveBotOrder(order, everyEntry, manual ? dragged?.id : undefined)
+      startTransition(() => previewBotOrder(order, saved, sortGuard, showOrder))
+    },
+    [entries, everyEntry, folderDrag, manual, pinnedIds, pinnedKey, showOrder, unpinnedIds]
+  )
+  const [draggedKeys, setDraggedKeys] = useState<string[]>([])
+  // The list as it was let go over another window, held until that drop is answered.
+  const [windowDrop, setWindowDrop] = useState<{
+    state: ProjectGroupDragState
+    keys: readonly string[]
+  } | null>(null)
+  const batchRef = useRef<{ keys: string[]; clearSelection?: () => void }>({ keys: [] })
+
+  const buildBotDrop = useCallback(
+    (draggedIds: readonly string[]): WindowDropPayload | null => {
+      const items: WindowDropHighlightItem[] = []
+      let firstName: string | undefined
+      let of: 'bots' | 'items' = 'bots'
+      // A folder stays here and sends what is still in this window, folded rows too, but not its
+      // pinned members, which are listed outside it.
+      const folder = folders?.find(({ id }) => draggedIds.includes(`folder:${id}`))
+      const members =
+        folder &&
+        listedEntries?.filter(
+          (entry) => folder.keys.includes(entry.id) && !isPinnedBotSidebarEntry(entry)
+        )
+      const elsewhere = members && poppedOutBotEntryKeys(members, getWindowOwnershipIndex())
+      const dragged = members
+        ? members.filter(({ id }) => !elsewhere?.has(id))
+        : draggedIds.map((id) => entries.find((candidate) => candidate.id === id))
+      for (const entry of dragged) {
+        if (!entry) {
+          return null
         }
-        pendingWritesRef.current = pending
-        const sortGuard = captureBotSortSwitchGuard()
-        queueMicrotask(() => {
-          pendingWritesRef.current = null
-          startTransition(() => previewBotOrder(pending, sortGuard, showOrder))
-        })
-        if (manual && pinnedCount > 0) {
-          // A row whose slot is already its new place gets no update, so rank it by that slot.
-          for (const other of entries) {
-            const slot = (other.kind === 'bot' ? other.bot : other.group).sidebarOrder
-            if (typeof slot === 'number' && pinnedKeys.has(other.id) === pinnedKeys.has(id)) {
-              pending.ranks.set(other.id, slot + rankBase(other.id))
-            }
+        const item = entry.kind === 'bot' ? entry.bot : entry.group
+        if (items.length === 0) {
+          firstName = item.name
+        }
+        if (entry.kind !== 'bot') {
+          of = 'items'
+        }
+        const claim: BotWindowClaim = {
+          kind: 'bot',
+          hostId: item.hostId,
+          homeWorkspaceKey: folderWorkspaceKey(entry.home.id),
+          botId: item.id
+        }
+        items.push({
+          claim,
+          availability: {
+            available: readBotHostState(item.hostId) === 'live',
+            allowReleaseWhenUnavailable: true
           }
-        }
-        if (!manual && !folderDrag) {
-          // The drop switches to Manual, where the part not dragged would fall back to its old order.
-          const rest = pinnedKeys.has(draggedId ?? '')
-            ? entries.slice(pinnedCount)
-            : entries.slice(0, pinnedCount)
-          rest.forEach((other, index) => {
-            const saved = writeBotOrder(other, index)
-            if (saved) {
-              pending.writes.push(saved)
-            }
-          })
-        }
+        })
       }
-      const { writes, ranks } = pendingWritesRef.current
-      ranks.set(id, sidebarOrder + rankBase(id))
-      const saved = writeBotOrder(entry, sidebarOrder)
-      if (saved) {
-        writes.push(saved)
+      return items.length > 0
+        ? {
+            items,
+            label: windowDropLabel(folder ? 1 : items.length, of, folder?.name ?? firstName)
+          }
+        : null
+    },
+    [entries, folders, listedEntries]
+  )
+
+  const draggedIdsFor = useCallback(
+    (id: string): readonly string[] =>
+      batchRef.current.keys.includes(id) ? batchRef.current.keys : [id],
+    []
+  )
+
+  const getBotDropSource = useCallback(
+    (id: string): WindowDropHighlightSource => {
+      const draggedIds = draggedIdsFor(id)
+      return {
+        deps: [
+          draggedIds,
+          entries,
+          folders,
+          listedEntries,
+          readLiveBotHostIds(),
+          getWindowOwnershipIndex()
+        ],
+        build: () => buildBotDrop(draggedIds)
       }
     },
-    [entries, folderDrag, manual, pinnedCount, pinnedIds, showOrder]
+    [buildBotDrop, draggedIdsFor, entries, folders, listedEntries]
   )
+
   function outside(event: PointerEvent, id: string) {
-    return dropOutsideWindow(event, (target, dropPoint) => {
-      const entry = entries.find((candidate) => candidate.id === id)
-      if (entry?.kind !== 'bot' || readBotHostState(entry.bot.hostId) !== 'live') {
-        return
-      }
-      const { bot, home } = entry
-      const claim: BotWindowClaim = {
-        kind: 'bot',
-        hostId: bot.hostId,
-        homeWorkspaceKey: folderWorkspaceKey(home.id),
-        botId: bot.id
-      }
-      if (ownerWindowKeyOfWorkspace(claim.homeWorkspaceKey, claim.hostId) !== currentWindowKey()) {
-        return
-      }
-      if (target === null && isMainWindow()) {
-        return claimWindowItem(claim, 'new-window', { dropPoint })
-      }
-      if (target === MAIN_WINDOW_KEY && !isMainWindow()) {
-        return releaseWindowItem(currentWindowKey(), claim)
-      }
-      return undefined
+    // Capture the batch reference synchronously before awaiting dropTarget; new drags replace the array.
+    const draggedIds = draggedIdsFor(id)
+    const clearSelection = batchRef.current.clearSelection
+    const drop = dropOutsideWindow(event, (target, dropPoint, deadline) => {
+      const items = buildBotDrop(draggedIds)?.items ?? []
+      const options = { onSuccess: clearSelection, deadline }
+      return dispatchWindowDropClaims(items, target, dropPoint, options)
     })
+    if (drop) {
+      const held = { state: drag.state, keys: draggedIds }
+      setWindowDrop(held)
+      void drop.settled.then(() => setWindowDrop((current) => (current === held ? null : current)))
+    }
+    return drop
   }
 
-  const [batch, setBatch] = useState<{ keys: string[]; clearSelection?: () => void }>({ keys: [] })
   const drag = useFloatingProjectGroupHeaderDrag({
     sidebarProjectGroupHeaderIdsByBucket: botIdsByBucket,
     projectGroupById: dragItemById,
-    // Folders file unpinned rows on this device; pinned rows sit outside them and keep the host order.
-    onCommitProjectGroupTabOrder: (updates) => {
-      for (const { groupId, tabOrder } of updates) {
-        if (canReorder && (!folderDrag || isPinnedId(groupId))) {
-          commitOrder(groupId, tabOrder)
-        }
-      }
+    onCommitHeaderOrder: canReorder ? commitOrder : () => {},
+    getWindowDropSource: getBotDropSource,
+    placeDrag: (point) => {
+      setWindowDrop(null)
+      return multi.placeDrag(point)
     },
     onWindowDrop:
       folderDrag || window.api?.ownership?.dropTarget
         ? (event, id) => {
-            if (folderDrag && isPinnedId(id)) {
-              return window.api?.ownership?.dropTarget ? outside(event, id) : false
-            }
-            if (folderDrag) {
-              if (
-                !id.startsWith('folder:') &&
-                window.api?.ownership?.dropTarget &&
-                outside(event, id)
-              ) {
+            if (folderDrag && !pinnedIds.has(id)) {
+              const drop = window.api?.ownership?.dropTarget && outside(event, id)
+              if (drop) {
+                return drop
+              }
+              const keys = batchRef.current.keys
+              if (multiId) {
+                const target = multi.dropAt(event)
+                if (target) {
+                  const clearSelection = batchRef.current.clearSelection ?? (() => {})
+                  const filed = multiKeys.filter((key) => !pinnedIds.has(key))
+                  saveFolderDrop(target, { ...folderDrag, clearSelection }, filed, manual)
+                }
                 return true
               }
-              const keys = batch.keys
-              if (batch.clearSelection && keys.every((key) => dragItemById.has(key))) {
+              if (batchRef.current.clearSelection && keys.every((key) => dragItemById.has(key))) {
                 dropInBotFolders(
                   event,
                   id,
                   listRef.current,
-                  { ...folderDrag, clearSelection: batch.clearSelection },
+                  { ...folderDrag, clearSelection: batchRef.current.clearSelection },
                   keys,
                   canReorder,
                   manual
@@ -248,50 +235,68 @@ export function useBotSidebarReorder(
               }
               return true
             }
-            return outside(event, id)
+            return window.api?.ownership?.dropTarget ? outside(event, id) : false
           }
         : undefined,
     getScrollContainer: () => listRef.current
   })
-  const draggingId = drag.state.draggingGroupId
-  const draggingPinned = draggingId !== null && isPinnedId(draggingId)
-  const filing = Boolean(folderDrag) && !draggingPinned
-  useBotFolderDrag(listRef, filing ? draggingId : null, drag.sessionRef, canReorder)
+  const liveId = drag.state.draggingGroupId
+  const heldId = windowDrop?.state.draggingGroupId
+  // Once the grabbed row has left the list there is nothing to hold a place for.
+  const held = liveId === null && heldId && dragItemById.has(heldId) ? windowDrop : null
+  const state = held?.state ?? drag.state
+  const shownKeys = held?.keys ?? draggedKeys
+  // Entries can leave the catalog mid-drag; the rest still move.
+  const multiKeys =
+    shownKeys.length > 1 ? shownKeys.filter((key) => dragItemById.has(key)) : NO_KEYS
+  const draggingId = state.draggingGroupId
+  const multiId = draggingId !== null && multiKeys.length > 0 ? draggingId : null
+  // A pinned row only reorders here, as every row does without folders.
+  const filing = draggingId !== null && pinnedIds.has(draggingId) ? undefined : folderDrag
+  const multi = useBotMultiDrag({
+    listRef,
+    restingHeightRef,
+    startRef,
+    grabbedId: multiId,
+    keys: multiKeys,
+    pinnedIds,
+    folderDrag: filing,
+    manual
+  })
+  useBotFolderDrag(listRef, filing && !multiId ? liveId : null, drag.sessionRef, canReorder)
   function onHandlePointerDown(event: React.PointerEvent<HTMLElement>, id: string) {
-    // A pinned row drags alone: it only reorders among the pinned.
-    const selected = isPinnedId(id) ? undefined : folderDrag?.selectedEntries
+    const selected = selection?.selectedEntries ?? folderDrag?.selectedEntries
+    const clearSelection = selection?.clearSelection ?? folderDrag?.clearSelection
     const keys = selected?.some((entry) => entry.id === id)
       ? selected.map((entry) => entry.id)
       : [id]
-    pinnedAtDragStart.current = pinnedIds
-    const session = drag.onHandlePointerDown(event, id, keys.length, listRef.current)
+    const draggedCount = folderDrag || window.api?.ownership?.dropTarget ? keys.length : 1
+    pinnedKeyAtStart.current = pinnedKey
+    const files = folderDrag && !pinnedIds.has(id)
+    const session = drag.onHandlePointerDown(event, id, draggedCount, !files)
     if (session) {
+      batchRef.current = { keys, clearSelection }
       draggedIdRef.current = id
-      setBatch({ keys, clearSelection: folderDrag?.clearSelection })
-    }
-  }
-  const offsets = canReorder && !filing ? drag.state.previewOffsetsById : undefined
-  /** The drag props of the row at `index`, counted from the top of the list. */
-  const entryDrag = (id: string, index: number): BotSidebarEntryDrag => {
-    const pinned = index < pinnedCount
-    return {
-      bucket: pinned ? PINNED_BOTS_BUCKET : undefined,
-      index: pinned ? index : index - pinnedCount,
-      dragging: draggingId === id,
-      settling: draggingId !== null,
-      offset: offsets?.get(id) ?? 0,
-      onPointerDown: (event) => onHandlePointerDown(event, id)
+      restingHeightRef.current = listRef.current?.offsetHeight ?? 0
+      startRef.current = {
+        y: event.clientY,
+        scrollTop: listRef.current?.scrollTop ?? 0,
+        scrolled: 0
+      }
+      setDraggedKeys(keys)
     }
   }
   return {
-    entryDrag,
-    state: drag.state,
+    state,
     isDragArmed: () => drag.sessionRef.current !== null,
-    draggedKeys: batch.keys,
+    /** What a drop here could move out of a folder. */
+    draggedKeys: filing ? shownKeys : NO_KEYS,
     /** How many rows lead the list pinned. */
-    pinnedCount,
+    pinnedCount: pinnedIds.size,
     onHandlePointerDown,
+    listDrag: multi.listDrag,
+    offsets: canReorder && !filing && !multi.outside ? state.previewOffsetsById : undefined,
     // The line marks a reorder gap, not a drop that files into a folder.
-    dropIndicatorY: canReorder && !filing ? drag.state.dropIndicatorY : null
+    dropIndicatorY: canReorder && !filing && !multi.outside ? state.dropIndicatorY : null
   }
 }

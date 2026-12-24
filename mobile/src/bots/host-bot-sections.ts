@@ -1,14 +1,13 @@
-import { isHome } from '../../../src/shared/bots/bot-homes'
 import {
   arrangeBotSidebarEntries,
   DEFAULT_BOT_SIDEBAR_VIEW
 } from '../../../src/shared/bots/bot-sidebar-view'
+import { groupedBy } from '../../../src/shared/collections/grouped-by'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '../../../src/shared/execution-host/execution-host'
 import { BOTS_GROUP_KEY } from '../../../src/shared/sidebar-list/sections/group-keys'
-import { parseWorkspaceKey } from '../../../src/shared/workspace/identity/workspace-scope'
 import { composeWorktreeHostIdentity } from '../../../src/shared/worktree/host-qualified-identity'
 import type {
   BotsListEndLine,
@@ -24,6 +23,7 @@ import {
 } from './host-bot-listing'
 import {
   drawHostBotEntries,
+  hostGroupHomeIdentities,
   type BotHostNames,
   type DrawnBotEntry,
   type HostBotSectionInputs
@@ -76,15 +76,27 @@ export function buildHostBotSections(inputs: HostBotSectionInputs): HostBotSecti
   const hostOf = (row: Worktree) => resolveWorktreeHostId(row, inputs.repoHostIdByRepoId)
   const listedIdentities = new Set<string>()
   const endLines: BotsListEndLine[] = []
+  let markedHomesByHost: Map<ExecutionHostId, Worktree[]> | undefined
   /** A host whose bots don't list keeps the homes it marks out of its folders, and says why in one
    *  line. A host too old to mark them can't be told apart from real folders. */
   const unlisted = (hostId: ExecutionHostId, text: string, always: boolean): void => {
     let hid = false
-    for (const row of inputs.rows) {
-      if (row.botHome === true && hostOf(row) === hostId) {
-        listedIdentities.add(composeWorktreeHostIdentity(hostId, row.worktreeId))
-        hid = true
+    const hide = (row: Worktree): void => {
+      listedIdentities.add(composeWorktreeHostIdentity(hostId, row.worktreeId))
+      hid = true
+    }
+    if (listings.length === 1 || botsOff) {
+      for (const row of inputs.rows) {
+        if (row.botHome === true && hostOf(row) === hostId) {
+          hide(row)
+        }
       }
+    } else {
+      markedHomesByHost ??= groupedBy(
+        inputs.rows.filter((row) => row.botHome === true),
+        hostOf
+      )
+      markedHomesByHost.get(hostId)?.forEach(hide)
     }
     if (hid || always) {
       endLines.push({ key: `unlisted:${hostId}`, text })
@@ -92,10 +104,10 @@ export function buildHostBotSections(inputs: HostBotSectionInputs): HostBotSecti
   }
   const searching = inputs.search.trim().length > 0
   if (botsOff) {
-    groupHomes(
-      local,
-      inputs.rows.filter((row) => hostOf(row) === LOCAL_EXECUTION_HOST_ID)
-    ).forEach((identity) => listedIdentities.add(identity))
+    if (local.groups?.length) {
+      const rows = inputs.rows.filter((row) => hostOf(row) === LOCAL_EXECUTION_HOST_ID)
+      hostGroupHomeIdentities(local, rows).forEach((identity) => listedIdentities.add(identity))
+    }
     unlisted(
       LOCAL_EXECUTION_HOST_ID,
       t('bots.list.offEnd', 'Bots are off on {{host}}.', { host: local.hostLabel }),
@@ -114,6 +126,10 @@ export function buildHostBotSections(inputs: HostBotSectionInputs): HostBotSecti
       listings.flatMap((listing) =>
         listing.kind === 'listed' ? [[listing.hostId, listing.workspaceLineage] as const] : []
       )
+    ),
+    listings.reduce(
+      (count, listing) => count + (listing.kind === 'listed' ? listing.bots.length : 0),
+      0
     )
   )
   const hosts: BotHostNames = new Map(
@@ -125,6 +141,7 @@ export function buildHostBotSections(inputs: HostBotSectionInputs): HostBotSecti
       }
     ])
   )
+  let rowsByHost: Map<ExecutionHostId, Worktree[]> | undefined
   const drawn: DrawnBotEntry[] = []
   let total = 0
   for (const listing of listings) {
@@ -154,12 +171,16 @@ export function buildHostBotSections(inputs: HostBotSectionInputs): HostBotSecti
       unlisted(listing.hostId, hostBotUnreachableLine(listing.reason, host, t), true)
       continue
     }
-    const hostRows = inputs.rows.filter((row) => hostOf(row) === listing.hostId)
+    if (listing.bots.length === 0 && !listing.groups?.length) {
+      continue
+    }
+    rowsByHost ??= groupedBy(inputs.rows, hostOf)
+    const hostRows = rowsByHost.get(listing.hostId) ?? []
     const drawnHost = drawHostBotEntries(listing, hostRows, inputs, lineageOf, hosts)
     drawn.push(...drawnHost.drawn)
     drawnHost.listed.forEach((identity) => listedIdentities.add(identity))
     total += drawnHost.total
-    groupHomes(listing, hostRows).forEach((identity) => listedIdentities.add(identity))
+    hostGroupHomeIdentities(listing, hostRows).forEach((identity) => listedIdentities.add(identity))
   }
   if (discoveryFailed) {
     endLines.push({
@@ -184,13 +205,7 @@ export function buildHostBotSections(inputs: HostBotSectionInputs): HostBotSecti
     { pinnedFirst: !searching }
   ).map(({ drawn: entry }) => entry)
   // Matching paused bots the options hide are counted, as the desktop's search does; a pinned one shows.
-  const pausedMatches =
-    searching && view.hidePausedBots
-      ? drawn.filter(
-          ({ entry }) =>
-            entry.kind === 'bot' && entry.bot.paused && entry.bot.pinnedAt === undefined
-        ).length
-      : 0
+  const pausedMatches = searching && view.hidePausedBots ? drawn.filter(isUnpinnedPaused).length : 0
   // Nothing shown matches: the section goes, so the list's no-match view shows (with Show paused
   // when paused bots matched) unless a workspace matches.
   if (searching && arranged.length === 0) {
@@ -208,10 +223,8 @@ export function buildHostBotSections(inputs: HostBotSectionInputs): HostBotSecti
       ]
   // Paused bots fold into one section after the rest; a search lists its matches in place. A pinned
   // one stays on top with the pinned, as the desktop's Hide paused never drops it.
-  const isPaused = ({ entry }: DrawnBotEntry) =>
-    entry.kind === 'bot' && entry.bot.paused && entry.bot.pinnedAt === undefined
-  const paused = searching ? [] : arranged.filter(isPaused)
-  const active = paused.length > 0 ? arranged.filter((entry) => !isPaused(entry)) : arranged
+  const paused = searching ? [] : arranged.filter(isUnpinnedPaused)
+  const active = paused.length > 0 ? arranged.filter((entry) => !isUnpinnedPaused(entry)) : arranged
   const sectionFolded = inputs.collapsedGroups.has(BOTS_GROUP_KEY)
   const entryRows = sectionFolded ? [] : withBotDividers(active)
   const pausedOpen = inputs.pausedOpen === true
@@ -301,19 +314,8 @@ function botsSection(
   }
 }
 
-/** The host rows that are its groups' homes, which list as rooms, never as folders. */
-function groupHomes(listing: ListedHostBots, hostRows: readonly Worktree[]): string[] {
-  const homes = (listing.groups ?? []).map((group) => ({
-    folderWorkspaceId: group.folderWorkspaceId,
-    hostId: listing.hostId
-  }))
-  return hostRows.flatMap((row) => {
-    const scope = parseWorkspaceKey(row.worktreeId)
-    return scope?.type === 'folder' &&
-      isHome({ id: scope.folderWorkspaceId, executionHostId: listing.hostId }, homes)
-      ? [composeWorktreeHostIdentity(listing.hostId, row.worktreeId)]
-      : []
-  })
+function isUnpinnedPaused({ entry }: DrawnBotEntry): boolean {
+  return entry.kind === 'bot' && entry.bot.paused && entry.bot.pinnedAt === undefined
 }
 
 function pausedMatchesLine(count: number, t: Translate): string {

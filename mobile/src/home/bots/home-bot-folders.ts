@@ -4,6 +4,7 @@ import {
 } from '../../../../src/shared/bots/bot-folder-mirror'
 import { isPinnedBotSidebarEntry } from '../../../../src/shared/bots/bot-sidebar-view'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../src/shared/execution-host/execution-host'
+import { mobileBotAvatarSource, type MobileBotAvatarSource } from '../../bots/host-bot-row-facts'
 import { hostBotsKey } from '../../bots/host-bots-read'
 import type { HomeBotRow } from './home-bot-row-views'
 import type { HomeComputerEntry } from './home-computer-record'
@@ -101,4 +102,43 @@ export function placeHomeBotRows(
   // Newest first as the list under them, not Home's needs-you order: these rows show no count.
   const pinned = rest.filter(isPinnedHomeBotRow).sort(newestHomeBotRowFirst)
   return { pinned, loose, folders: filed }
+}
+
+export const HOME_FOLDER_FACES = 3
+
+type FolderFace = { key: string; avatar: MobileBotAvatarSource }
+
+export type HomeBotFolderSummary = {
+  count: number
+  hasGroup: boolean
+  unread: boolean
+  faces: readonly FolderFace[]
+}
+
+// Keep folded rows out of the memo comparison. Rooms without faces still count as items.
+export function homeBotFolderSummary(
+  rows: readonly HomeBotRow[],
+  folded: boolean
+): HomeBotFolderSummary {
+  const shown: FolderFace[] = []
+  for (const row of rows) {
+    const avatar =
+      row.kind === 'bot'
+        ? mobileBotAvatarSource(row.bot, row.computerKey)
+        : row.kind === 'shared'
+          ? row.avatar
+          : row.faces[0]?.avatar
+    if (avatar) {
+      shown.push({ key: row.key, avatar })
+      if (shown.length === HOME_FOLDER_FACES) {
+        break
+      }
+    }
+  }
+  return {
+    count: rows.length,
+    hasGroup: rows.some((row) => row.kind === 'group'),
+    unread: folded && rows.some((row) => row.unread),
+    faces: shown
+  }
 }

@@ -36,12 +36,14 @@ export function useBotSidebarRename(
     setPendingRenameKey(null)
   })
   const revealId = pendingRenameKey ?? focusId ?? reveal.request?.target.entryKey
+  const keepsFolds =
+    reveal.request?.keepFolds === true && revealId === reveal.request.target.entryKey
   // A pinned row sits outside its folder, so revealing it opens none.
   const revealsPinned = savedEntries.some(
     (entry) => entry.id === revealId && isPinnedBotSidebarEntry(entry)
   )
   useLayoutEffect(() => {
-    if (revealId && foldersEnabled && !revealsPinned) {
+    if (revealId && foldersEnabled && !keepsFolds && !revealsPinned) {
       let current = true
       unfoldBotFolder(revealId, () => current)
       return () => {
@@ -49,7 +51,7 @@ export function useBotSidebarRename(
       }
     }
     return undefined
-  }, [revealId, foldersEnabled, revealsPinned])
+  }, [revealId, foldersEnabled, keepsFolds, revealsPinned])
   const handleRenameEntry = (entryKey: string) => {
     cancelWorkerRename(reveal.request)
     endForReveal()

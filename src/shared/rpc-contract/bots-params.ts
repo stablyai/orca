@@ -132,6 +132,16 @@ export const BotChatOpen = lazyZodSchema(() =>
   })
 )
 
+/** Some of a bot's chats, by the ids `orca bot chats` prints, closed with their history kept. */
+export const BotChatsClose = lazyZodSchema(() =>
+  z.object({
+    /** The bot by id or name, resolved by the host from its roster alone. */
+    bot: OptionalString,
+    callerSessionId: OptionalString,
+    chatIds: z.array(z.string().min(1)).min(1).max(100)
+  })
+)
+
 /** Every bot with what it is for; run from a bot's chat, that bot is marked as itself. */
 /** `allComputers`: the paired servers' bots too, after this host's own; `withoutChats`: no Chats
  *  line, so no bot's chats are read. */
@@ -172,6 +182,7 @@ export type BotHostUpdates = Omit<BotUpdateParams['updates'], 'setupEdit'> &
   Pick<
     Bot,
     | 'acceptedOffers'
+    | 'codeWorkTip'
     | 'handedPairedWorkspaces'
     | 'itemsSeen'
     | 'itemsCleared'

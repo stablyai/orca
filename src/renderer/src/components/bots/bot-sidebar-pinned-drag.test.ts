@@ -40,7 +40,7 @@ it('files nothing into a folder when a drag ends on a pinned row', async () => {
       list,
       {
         layout: saved(),
-        savedEntries: [],
+        order: [],
         visibleEntries: [],
         selectedEntries: [],
         clearSelection: cleared

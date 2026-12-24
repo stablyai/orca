@@ -6,7 +6,6 @@ import {
   isPinnedBotSidebarEntry
 } from '../../../../shared/bots/bot-sidebar-view'
 import {
-  applyFolderReorderDrop,
   arrangeFolders,
   deleteBotFolder,
   moveToFolder,
@@ -14,6 +13,7 @@ import {
   reorderFolder,
   snapshotVisibleOrder
 } from './bot-sidebar-folders'
+import { applyFolderReorderDrop } from './bot-folder-reorder-drop'
 
 it('keeps a disconnected host’s placement through a partial roster move and reload', () => {
   const saved = readFolderLayout(
