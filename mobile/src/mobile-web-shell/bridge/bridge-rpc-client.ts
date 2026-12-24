@@ -7,12 +7,12 @@ import {
   createPageConnectorReturnClaims,
   emitPageConnectorReturn
 } from './page-lifecycle/bridge-connector-return'
+import { createPageChatDismissZoneClaims } from './page-geometry/bridge-chat-dismiss-zone'
 import { createBridgeAppPresence } from './page-lifecycle/page-swap-safety'
 import type { SendRequestOptions } from '../../transport/rpc/unvalidated-rpc-request-port'
 import type { ConnectionState } from '../../transport/connection/connection-state'
 import type { RpcResponse } from '../../transport/rpc/rpc-wire-types'
 import {
-  BRIDGE_MAX_SUBSCRIPTIONS,
   bridgePendingRequestCap,
   isBridgeFrameWithinCap,
   utf8ByteLength
@@ -155,6 +155,7 @@ export function createBridgeRpcClient(options: BridgeRpcClientOptions): BridgeRp
       back.reassert()
       terminalKeys.reassert()
       connectorReturnClaims.reassert()
+      dismissZone.reassert()
     },
     acceptState: (connection) => acceptState(cache.apply(connection)),
     acceptConnectionPath: (connection) => acceptState(cache.applyPath(connection)),
@@ -226,12 +227,8 @@ export function createBridgeRpcClient(options: BridgeRpcClientOptions): BridgeRp
     subscribeOptions?: Parameters<RpcClient['subscribe']>[3]
   ): () => void {
     requireSession()
-    if (closed) {
+    if (closed || subscriptions.refuseIfFull(onData)) {
       return () => undefined
-    }
-    // Subscribe returns only cleanup, so local refusal throws; asynchronous shell refusal instead reports through the stream diagnostic.
-    if (subscriptions.size >= BRIDGE_MAX_SUBSCRIPTIONS) {
-      throw new BridgeClientCapExceededError(`over ${BRIDGE_MAX_SUBSCRIPTIONS} subscriptions`)
     }
     const { onBinaryFrame, envelope: fields } = subscribeOptions ?? {}
     const envelope = readBridgeRpcEnvelope(fields, hasGrant)
@@ -258,6 +255,7 @@ export function createBridgeRpcClient(options: BridgeRpcClientOptions): BridgeRp
     handshake.stop()
     back.clear()
     connectorReturnClaims.clear()
+    dismissZone.clear()
     appPresence.disarm()
     subscriptions.closeAll()
     sendFrame({ v: BRIDGE_PROTOCOL_VERSION, type: 'close' })
@@ -277,6 +275,7 @@ export function createBridgeRpcClient(options: BridgeRpcClientOptions): BridgeRp
   const connectorReturnClaims = createPageConnectorReturnClaims(
     notifications.notifyConnectorReturnClaim
   )
+  const dismissZone = createPageChatDismissZoneClaims(notifications.notifyChatDismissZone)
 
   const unsubscribeFromMessages = options.onMessage(receive)
   handshake.start()
@@ -329,6 +328,7 @@ export function createBridgeRpcClient(options: BridgeRpcClientOptions): BridgeRp
     },
     claimBack: back.claim,
     claimConnectorReturns: connectorReturnClaims.set,
+    publishChatDismissZone: dismissZone.set,
     close,
     ...shellSessionListeners(shellSession),
     claimTerminalKeyRail: terminalKeys.claim,

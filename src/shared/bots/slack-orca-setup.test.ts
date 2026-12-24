@@ -6,6 +6,7 @@ import {
   slackCloudFailure
 } from '../connector-bot-slack-contract'
 import {
+  inAnySlackWorkspace,
   settleSlackSetup,
   slackOrcaLimit,
   slackOrcaShown,
@@ -48,10 +49,18 @@ it('goes on where a setup was left, also after its link ended or the app restart
   expect(slackOrcaStart(at('waiting', created), 'T1')).toBeNull()
 })
 
-it('leaves the wait once Slack answered: added by Orca, or approved by itself', () => {
+it('leaves the wait once Slack answered: Orca adds the bot, or asks how it stands', () => {
   expect(slackOrcaShown(waiting, at('waiting'))).toBe(waiting)
   expect(slackOrcaShown(waiting, at('ready'))).toEqual({ kind: 'adding', teamId: 'T1' })
-  expect(slackOrcaShown(waiting, at('ready', created))).toMatchObject({ ownApproval: true })
+  expect(slackOrcaShown(waiting, at('ready', created))).toEqual({ kind: 'adding', teamId: 'T1' })
+})
+
+it('keeps the wait for Orca, and a link nobody used, though the bot has an app', () => {
+  const fresh = { ...waiting, link }
+  expect(slackOrcaShown(fresh, at('waiting', created))).toBe(fresh)
+  expect(slackOrcaShown(fresh, at('ready', created))).toBe(fresh)
+  expect(slackOrcaShown(waiting, at('waiting', created))).toBe(waiting)
+  expect(slackOrcaShown(waiting, at('allow', created))).toBe(waiting)
 })
 
 type Answer = [status: number, body: { [field: string]: unknown; error?: string; message?: string }]
@@ -107,6 +116,20 @@ it('ends every answer in a step, today’s link, or a refusal the screens know',
   }
 })
 
+it('names the admin step only when the cloud does, else goes today’s way', async () => {
+  for (const approval of ['needed', 'requested', 'denied']) {
+    const step = { kind: 'admin', teamId: 'T1', approval }
+    const answer: Answer = [200, { ...today, adminApproval: approval }]
+    expect((await settle([answer])).settled).toEqual({ step })
+    expect((await settle([answer], true)).settled).toEqual({ step })
+  }
+  const later: Answer = [200, { ...today, adminApproval: 'a later word' }]
+  expect((await settle([later])).settled).toEqual({ app: today })
+  expect((await settle([later], true)).settled).toMatchObject({
+    step: { kind: 'prepare', ownApproval: true }
+  })
+})
+
 it('asks again while Orca adds this bot or another one, until it is in', async () => {
   const busy: Answer = [200, { state: 'busy' }]
   const adding: Answer = [200, { state: 'adding' }]
@@ -122,4 +145,25 @@ it('gives up on an endless wait with a refusal the screens know', async () => {
   const settled = settleSlackSetup('T1', send, { current: () => true, onAdding: () => {} })
   await vi.advanceTimersByTimeAsync(6 * 60_000)
   expect(await settled).toEqual({ ok: false, error: 'slack_unavailable' })
+})
+
+it('counts the bot as in Slack by where it is installed, and by its record only while that is unread', () => {
+  const second = {
+    state: 'installed',
+    teamId: 'T2',
+    appId: 'A3',
+    botUserId: 'UB',
+    installerUserId: 'U1'
+  }
+  const read = (state: object) =>
+    ({ status: 'ready', slack: ConnectorBotSlackStateResponse.parse(state) }) as const
+  // The record lists the app from when it is made.
+  expect(inAnySlackWorkspace(read({ ...created, teams: [created] }), true)).toBe(false)
+  expect(inAnySlackWorkspace(read({ ...created, teams: [created, second] }), false)).toBe(true)
+  // An older cloud sends no teams.
+  expect(inAnySlackWorkspace(read(second), false)).toBe(true)
+  for (const status of ['loading', 'failed'] as const) {
+    expect(inAnySlackWorkspace({ status }, true)).toBe(true)
+    expect(inAnySlackWorkspace({ status }, false)).toBe(false)
+  }
 })

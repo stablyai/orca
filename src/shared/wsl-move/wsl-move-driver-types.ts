@@ -10,6 +10,7 @@ import type {
   WslMoveInitiator
 } from './wsl-move-cutover'
 import type { WslMappedDrive } from './wsl-mapped-drive-paths'
+import type { WslMoveOtherDaemon } from './wsl-move-other-daemon'
 import type { WslMovePauseReason } from './wsl-move-pause-reason'
 
 /** Which projects of a distro to move; omitted ids mean every project in the distro. */
@@ -41,11 +42,18 @@ export type WslMoveBlockerKind =
 
 export type WslMoveBlockerAction = 'wait' | 'end' | 'skip-project' | 'clear-scrollback'
 
+/** Stands in for the chats when Orca could not read any of them, so it names none to open. */
+export const WSL_MOVE_UNREAD_CHATS_ID = 'native-chats'
+
+export type WslMoveBlockingChat = { sessionId: string; workspaceId: string; title: string | null }
+
 /** One reason the move cannot start now, with the ids it names (pane keys, run or dispatch ids). */
 export type WslMoveBlocker = {
   kind: WslMoveBlockerKind
   ids: string[]
   actions: WslMoveBlockerAction[]
+  /** Set when the ids are native chats. A field, not a kind: an older Orca reads the saved list. */
+  chats?: WslMoveBlockingChat[]
 }
 
 export type WslMoveRefusalCode =
@@ -97,7 +105,7 @@ export type WslMovePreview =
       refused: { kind: 'repo' | 'folder-workspace'; id: string; reason: string }[]
       /** Empty when the move can start now. */
       blockers: WslMoveBlocker[]
-      /** Set when the host's browser would start signed out; listed, never a blocker (R44). */
+      /** Set when the host's browser would start signed out; listed, never a blocker. */
       browserLoginsNotCarried?: WslMoveBrowserCookieFreshPartitionReason
       /** Drive letters mapped into the distro that this preview read; the start sends them back. */
       mappedDrives?: WslMappedDrive[]
@@ -119,6 +127,10 @@ export type WslMoveRefusal = {
   detail?: string
   /** With `wsl_move_pause_failed`, for telemetry; absent when no fixed code fits. */
   pauseReason?: WslMovePauseReason
+  /** With `wsl_move_pause_failed`: the tabs of the terminals in the way, for the user only. */
+  terminalNames?: string[]
+  /** With `exit_other_daemon`. */
+  otherDaemon?: WslMoveOtherDaemon
   /** With `wsl_move_nothing_new`: the projects that can't move, and why. */
   refused?: { kind: 'repo' | 'folder-workspace'; id: string; reason: string }[]
 }

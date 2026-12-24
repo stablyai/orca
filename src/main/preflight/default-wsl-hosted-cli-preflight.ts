@@ -1,5 +1,5 @@
-import { isCommandAvailable } from '../ipc/preflight/preflight-command-exec'
-import type { WslPreflightTarget } from '../ipc/preflight/preflight-wsl-agent-detection'
+import { isCommandAvailable } from './preflight-command-exec'
+import type { WslPreflightTarget } from './preflight-wsl-agent-detection'
 import { prunePreflightWslCache } from '../wsl/discovery/preflight-wsl-cache'
 import { assertWslDistroRunningForExec } from '../wsl/discovery/wsl-background-exec-gate'
 import type { PreflightStatus, ProviderCliStatus } from './preflight-status'

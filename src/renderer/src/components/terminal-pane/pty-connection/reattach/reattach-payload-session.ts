@@ -10,7 +10,6 @@ export type ReattachPayloadSession = Pick<
   | 'buildColdRestoreAgentResumeStartup'
   | 'chooseReattachReplayReset'
   | 'keepResumeRecordAfterColdRestoreSpawn'
-  | 'consumeRestoredViewportBlankingMarker'
   | 'createReattachGridPush'
   | 'deps'
   | 'isPaneOnAlternateScreen'

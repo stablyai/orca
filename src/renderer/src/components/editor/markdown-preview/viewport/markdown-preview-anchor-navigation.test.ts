@@ -54,3 +54,16 @@ it('resolves rendered fragments the same way in the small and large preview path
     false
   ])
 })
+
+it('sends an encoded link to the decoded id, not an id spelled with the escapes', () => {
+  const content =
+    '<h2 id="user-content-café">Decoded</h2>\n\n<h2 id="caf%C3%A9">Escaped</h2>\n\n[go](#user-content-caf%C3%A9)\n'
+  const host = document.createElement('div')
+  host.innerHTML = renderToStaticMarkup(
+    createElement(MarkdownPreviewBody, { content, components: {} })
+  )
+  const fragment = host.querySelector('a')?.getAttribute('href')?.slice(1) ?? ''
+
+  expect(findMarkdownPreviewAnchorElement(host, fragment)?.textContent).toBe('Decoded')
+  expect(findMarkdownPreviewAnchorElement(host, 'caf%25C3%25A9')?.textContent).toBe('Escaped')
+})
