@@ -16,6 +16,10 @@ import {
 } from '../../../../pty/scrollback/terminal-scrollback-snapshots'
 import { compareKeys } from '../catalog/orcad-source-key-order'
 
+/** The whole move's limit, not one tab's. */
+export const ORCAD_MIGRATION_SCROLLBACK_OVER_LIMIT =
+  'more saved terminal history than one move carries: close some terminal tabs'
+
 export type ProjectedOrcadMigrationScrollback = {
   session: WorkspaceSessionState
   snapshots: OrcadMigrationTerminalScrollbackSnapshot[]
@@ -118,7 +122,7 @@ export function projectOrcadMigrationSessionScrollback(
     snapshots.length > MAX_ORCAD_MIGRATION_SCROLLBACK_SNAPSHOTS ||
     totalBytes > MAX_ORCAD_MIGRATION_SCROLLBACK_TOTAL_BYTES
   ) {
-    blockedItems.push('more saved terminal history than one move carries: close some terminal tabs')
+    blockedItems.push(ORCAD_MIGRATION_SCROLLBACK_OVER_LIMIT)
   }
   snapshots.sort((left, right) =>
     compareKeys(`${left.tabId}\0${left.leafId}`, `${right.tabId}\0${right.leafId}`)

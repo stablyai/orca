@@ -17,13 +17,20 @@ import {
 import { wslMoveVisibleNotice } from '../../../../shared/wsl-move/wsl-move-orchestrator-notice'
 import { useAppStore } from '@/store'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
+import { selectFolderWorkspaceOnHost } from '@/store/folder-workspaces/folder-workspace-record-index'
+import {
+  getRepoExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID
+} from '../../../../shared/execution-host/execution-host'
 
-/** A skipped project's name for the auto-move notice, from the lists this window holds. */
+/** A skipped project's name, from this computer's row: another host's can carry the same id. */
 const projectName: WslAutoMoveNoticeProjectName = (id, kind) => {
   const state = useAppStore.getState()
   return kind === 'folder'
-    ? selectFolderWorkspaces(state).find((folder) => folder.id === id)?.name
-    : state.repos.find((repo) => repo.id === id)?.displayName
+    ? selectFolderWorkspaceOnHost(state, id, LOCAL_EXECUTION_HOST_ID)?.name
+    : state.repos.find(
+        (repo) => repo.id === id && getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID
+      )?.displayName
 }
 
 /** `choicesLoaded`: main read the saved choices, so a missing record means none, not one unread. */
@@ -118,6 +125,7 @@ export function followWslMoveOrchestratorStatus(): () => void {
       live &&
       loaded &&
       (state.repos !== previous.repos ||
+        state.projectGroups !== previous.projectGroups ||
         selectFolderWorkspaces(state) !== selectFolderWorkspaces(previous)) &&
       wslAutoMoveNoticesGainNames(projectName)
     ) {

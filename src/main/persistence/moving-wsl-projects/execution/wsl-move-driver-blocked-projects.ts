@@ -6,6 +6,11 @@ import type { Automation } from '../../../../shared/automations/automation-defin
 import type { AutomationRun } from '../../../../shared/automations/history/automation-run'
 import { getAutomationRunRepoId } from '../../../../shared/automations/history/automation-run-identity'
 import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
+import {
+  getExecutionHostIdFromWorktreeHostIdentity,
+  isWorktreeHostIdentity
+} from '../../../../shared/worktree/host-qualified-identity'
 import { getRepoIdFromWorktreeId } from '../../../../shared/worktree/id'
 import { unqualifyOrcadMigrationOwnerKey } from '../../migrating-orcad-catalog/source/catalog/orcad-source-scope'
 import { wslMoveRowKey, type WslMoveRowRef } from '../cutover-recovery/wsl-move-retained-source'
@@ -29,7 +34,14 @@ export type WslMoveExportCheck<T> = { exported: T } | { reasons: readonly string
 
 type OwnerFields = Pick<Automation, 'workspaceId' | 'runContext' | 'sourceContext'>
 
-function rowKeyOfWorkspace(workspaceId: string): string {
+/** Undefined for another host's workspace: it can carry a moving project's id. */
+function rowKeyOfWorkspace(workspaceId: string): string | undefined {
+  if (
+    isWorktreeHostIdentity(workspaceId) &&
+    getExecutionHostIdFromWorktreeHostIdentity(workspaceId) !== LOCAL_EXECUTION_HOST_ID
+  ) {
+    return undefined
+  }
   const id = unqualifyOrcadMigrationOwnerKey(workspaceId)
   const parsed = parseWorkspaceKey(id)
   return parsed?.type === 'folder'
@@ -49,7 +61,7 @@ export function wslMoveLinkedProjects(
   const own = wslMoveRowKey(ref)
   const linked = new Set(
     lineage.flatMap(({ child, parent }) => {
-      const ends = [rowKeyOfWorkspace(child), rowKeyOfWorkspace(parent)]
+      const ends = [child, parent].flatMap((end) => rowKeyOfWorkspace(end) ?? [])
       return ends.includes(own) ? ends : []
     })
   )
@@ -57,13 +69,13 @@ export function wslMoveLinkedProjects(
 }
 
 function rowKeysOf({ workspaceId, runContext, sourceContext }: OwnerFields): string[] {
-  const keys = [runContext?.repoId, sourceContext?.repoId].flatMap((id) =>
-    id ? [wslMoveRowKey({ kind: 'repo', id })] : []
+  const keys = [runContext, sourceContext].flatMap((context) =>
+    context?.repoId && (context.hostId ?? LOCAL_EXECUTION_HOST_ID) === LOCAL_EXECUTION_HOST_ID
+      ? [wslMoveRowKey({ kind: 'repo', id: context.repoId })]
+      : []
   )
-  if (workspaceId) {
-    keys.push(rowKeyOfWorkspace(workspaceId))
-  }
-  return keys
+  const workspaceKey = workspaceId ? rowKeyOfWorkspace(workspaceId) : undefined
+  return workspaceKey ? [...keys, workspaceKey] : keys
 }
 
 /** The projects in groups that export only together: an automation and its runs move whole. */

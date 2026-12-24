@@ -10,6 +10,7 @@ import { exportWslMoveManifest } from '../manifest-scope/wsl-move-manifest-expor
 import type { WslMoveDriverDeps, WslMoveHost } from './wsl-move-driver-ports'
 import { exportPlannedWslMove } from './wsl-move-driver-plan-export'
 
+const LEAF = '11111111-1111-4111-8111-111111111111'
 const root = (id: string) => `\\\\wsl.localhost\\Ubuntu\\home\\dev\\${id}`
 
 /** The real exporter over saved state holding these projects. */
@@ -218,6 +219,23 @@ describe('a planned move whose saved state can not all be exported', () => {
     })
   })
 
+  it("moves a project beside a blocked one that names another machine's copy of it", async () => {
+    const { state, run } = setup(['a', 'b'])
+    const broken = automation('broken', 'b', false)
+    broken.sourceContext = {
+      kind: 'task-source',
+      provider: 'github',
+      projectId: 'a',
+      hostId: 'ssh:box',
+      repoId: 'a'
+    }
+    state.automations = [broken]
+    state.automationRuns = [{ ...runIn('broken', 'b'), workspaceId: `ssh:box|a::${root('a')}` }]
+    expect(await run()).toMatchObject({
+      plan: { repoIds: ['a'], refused: [{ id: 'b', reason: 'saved-state-blocked' }] }
+    })
+  })
+
   it('moves one of two projects that only clash with each other', async () => {
     const { exportManifest, run } = setup(['a', 'b', 'c'])
     const real = exportManifest.getMockImplementation()!
@@ -281,6 +299,37 @@ describe('a planned move whose saved state can not all be exported', () => {
     expect(await run({}, { previewMoving })).toEqual({
       outcome: 'refused',
       code: 'wsl_move_scope_changed'
+    })
+  })
+
+  it('refuses the whole move over its terminal history limit', async () => {
+    const { state, run } = setup(['a', 'b'])
+    for (const id of ['a', 'b']) {
+      const workspaceId = `${id}::${root(id)}`
+      const tabIds = Array.from({ length: 300 }, (_, index) => `${id}-${index}`)
+      state.workspaceSession.tabsByWorktree[workspaceId] = tabIds.map((tabId) => ({
+        id: tabId,
+        ptyId: null,
+        worktreeId: workspaceId,
+        title: tabId,
+        customTitle: null,
+        color: null,
+        sortOrder: 0,
+        createdAt: 0
+      }))
+      for (const tabId of tabIds) {
+        state.workspaceSession.terminalLayoutsByTabId[tabId] = {
+          root: { type: 'leaf', leafId: LEAF },
+          activeLeafId: LEAF,
+          expandedLeafId: null,
+          buffersByLeafId: { [LEAF]: 'x' }
+        }
+      }
+    }
+    expect(await run()).toEqual({
+      outcome: 'refused',
+      code: 'wsl_move_export_incomplete',
+      reasons: ['more saved terminal history than one move carries: close some terminal tabs']
     })
   })
 

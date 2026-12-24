@@ -56,10 +56,10 @@ function skippedText(
   const skipped = notice.skipped ?? []
   const conflicts = skipped.filter(isPathConflict)
   const blocked = skipped.filter((project) => !isPathConflict(project))
-  const more = notice.skippedMore ?? 0
   const parts = [
-    pathConflictText(distro, conflicts, blocked.length > 0 ? 0 : more, nameOf),
-    savedStateText(distro, blocked, more, nameOf)
+    pathConflictText(distro, conflicts, nameOf),
+    savedStateText(distro, blocked, nameOf),
+    unlistedText(distro, notice.skippedMore ?? 0)
   ].filter((part) => part !== null)
   return parts.length > 0 ? parts.join(' ') : null
 }
@@ -85,16 +85,31 @@ function namesText(
     : shown.join(', ')
 }
 
+/** Projects past the stored list: only their number was kept, not why each stayed. */
+function unlistedText(distro: string, count: number): string | null {
+  return count > 0
+    ? translate(
+        'wslMove.orchestrator.autoMovedNoticeUnlisted',
+        '{{count}} more projects also stayed on this computer. Move projects on the {{distro}} host in Settings says why.',
+        {
+          count,
+          distro,
+          defaultValue_one:
+            '{{count}} more project also stayed on this computer. Move projects on the {{distro}} host in Settings says why.'
+        }
+      )
+    : null
+}
+
 function savedStateText(
   distro: string,
   skipped: readonly WslMoveNoticeSkipped[],
-  more: number,
   nameOf: WslAutoMoveNoticeProjectName
 ): string | null {
   if (skipped.length === 0) {
     return null
   }
-  const count = skipped.length + more
+  const count = skipped.length
   const names = namesText(skipped, count, skipped.length, nameOf)
   return names
     ? translate(
@@ -127,13 +142,12 @@ function savedStateText(
 function pathConflictText(
   distro: string,
   skipped: readonly WslMoveNoticeSkipped[],
-  more: number,
   nameOf: WslAutoMoveNoticeProjectName
 ): string | null {
   if (skipped.length === 0) {
     return null
   }
-  const count = skipped.length + more
+  const count = skipped.length
   const names = namesText(skipped, count, NAMES_SHOWN, nameOf)
   return names
     ? translate(

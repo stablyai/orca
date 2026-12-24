@@ -4,6 +4,7 @@ import type {
   WslMoveRequest
 } from '../../../../shared/wsl-move/wsl-move-driver-types'
 import { CrossStoreLinkedWorkspaceMoveError } from '../../../../shared/worktree/lineage/cross-store-lineage-move-refusal'
+import { ORCAD_MIGRATION_SCROLLBACK_OVER_LIMIT } from '../../migrating-orcad-catalog/source/scrollback/orcad-source-scrollback-state'
 import type { WslMovePlan } from '../manifest-scope/wsl-move-delta-plan'
 import { assertWslMoveManifestFits } from '../manifest-scope/wsl-move-manifest-budget'
 import {
@@ -75,12 +76,21 @@ export function exportRequestOf(
   }
 }
 
+/** A blocker of the whole move's size: leaving some projects out would only hide it. */
+class WholeWslMoveBlockedError extends Error {
+  constructor(readonly reasons: string[]) {
+    super(ORCAD_MIGRATION_SCROLLBACK_OVER_LIMIT)
+  }
+}
+
 type FailedCheck = { reasons: readonly string[]; error?: unknown }
 
 /** Size limits belong to the whole move, and a stale plan is planned again: neither is one project's. */
 function isWholeMoveFailure(error: unknown): boolean {
   return (
-    isWslMoveScopeChanged(error) || (error instanceof Error && /_too_large\b/.test(error.message))
+    isWslMoveScopeChanged(error) ||
+    error instanceof WholeWslMoveBlockedError ||
+    (error instanceof Error && /_too_(large|many)\b/.test(error.message))
   )
 }
 
@@ -100,6 +110,9 @@ export async function exportPlannedWslMove(
   const check = (plan: WslMovePlan): WslMoveExportCheck<WslMoveManifestExport> & FailedCheck => {
     try {
       const exported = deps.exportManifest(exportRequestOf({ plan, host }, migrationId, startedAt))
+      if (exported.blockers.includes(ORCAD_MIGRATION_SCROLLBACK_OVER_LIMIT)) {
+        throw new WholeWslMoveBlockedError([...exported.blockers])
+      }
       return exported.blockers.length > 0
         ? { reasons: exported.blockers }
         : { exported, reasons: [] }
@@ -145,6 +158,9 @@ export async function exportPlannedWslMove(
     assertWslMoveManifestFits(exported.manifest)
     return { plan, exported }
   } catch (error) {
+    if (error instanceof WholeWslMoveBlockedError) {
+      return refusal('wsl_move_export_incomplete', { reasons: error.reasons })
+    }
     const tooLarge = manifestTooLargeRefusal(error)
     if (tooLarge) {
       return tooLarge
