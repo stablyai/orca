@@ -69,6 +69,8 @@ export type HomeBotRow =
       dot: BotRowStatus | null
       /** What `preview` says, which a usage-limit stop takes the place of while it is quiet. */
       line: BotRowLine | null
+      /** Its own side chats and group chat seats, for how a usage-limit stop is named; absent on a kept row. */
+      chats?: readonly BotRowLineChat[]
       /** `preview` lists what waits on the owner. */
       asking: boolean
       /** What its line says without that list, for a list that says the asks in words instead. */
@@ -123,7 +125,11 @@ const NO_REPO_HOSTS: ReadonlyMap<string, ExecutionHostId> = new Map()
 
 /** One paired computer's bots' own workers' counts by home worktree id, from Home's worktree read.
  *  Passes lineage stores so stamped and cross-machine workers match the phone's Bots list. */
-export function workersByHome(info: HostWorktreeInfo | undefined, ownInstallationId?: string) {
+export function workersByHome(
+  info: HostWorktreeInfo | undefined,
+  botCount: number,
+  ownInstallationId?: string
+) {
   const rows = info?.rows ?? []
   const hostOf = (row: Worktree) => resolveWorktreeHostId(row, NO_REPO_HOSTS)
   const homes = new Map(
@@ -133,7 +139,8 @@ export function workersByHome(info: HostWorktreeInfo | undefined, ownInstallatio
     rows,
     ownInstallationId ? { ownInstallationId, servers: [] } : undefined,
     hostOf,
-    new Map([[LOCAL_EXECUTION_HOST_ID, info?.workspaceLineage ?? {}]])
+    new Map([[LOCAL_EXECUTION_HOST_ID, info?.workspaceLineage ?? {}]]),
+    botCount
   )
   return (homeWorktreeId: string, bot: PhoneBot, others?: BotOthersWork) => {
     const home = homes.get(homeWorktreeId)
@@ -225,6 +232,7 @@ export function botRow(
     bot,
     dot: botDot(rows, bot.paused, now),
     line,
+    ...(asks.own?.chats ? { chats: asks.own.chats } : {}),
     asking,
     itemsNeedingYou: answer.needsYou[bot.id] ?? 0,
     accessRequests,

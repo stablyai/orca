@@ -31,6 +31,12 @@ describe('tab create entry file:// classification', () => {
       kind: 'file-url',
       filePath: '/tmp/example.html'
     })
+    expect(classifyTabEntryQuery('file://localhost/tmp/example.pdf#page=2', EMPTY_FILES)).toEqual({
+      kind: 'file-url',
+      filePath: '/tmp/example.pdf',
+      hash: '#page=2'
+    })
+    expect(htmlFilePathFromUrl('file://localhost/tmp/example.html')).toBe('/tmp/example.html')
     expect(classifyTabEntryQuery('file:///tmp/my%20folder/', EMPTY_FILES)).toEqual({
       kind: 'file-url',
       filePath: '/tmp/my folder/'
@@ -166,6 +172,7 @@ describe('tab create entry file:// classification', () => {
 
   it('shares local file:// classification with Cmd+J browser navigation', () => {
     expect(buildCmdJBrowserNavigationAction('file:///tmp/my%20report.pdf#page=2')).not.toBeNull()
+    expect(buildCmdJBrowserNavigationAction('file://localhost/tmp/report.pdf')).not.toBeNull()
     expect(buildCmdJBrowserNavigationAction('file:///C:/Users/example/report.pdf')).not.toBeNull()
     expect(buildCmdJBrowserNavigationAction('file://C:/Users/example/page.html')).not.toBeNull()
 

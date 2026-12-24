@@ -28,7 +28,7 @@ function combinedRows(history: History) {
 const empty = new Map<string, SavedThread>()
 
 export function useThreadHistory(
-  live: AgentPaneThread[],
+  live: SidebarThread[],
   store: ActivityThreadSnapshot['storeData'],
   isBot: (worktree: Worktree) => boolean,
   allThreads: AgentPaneThread[]
@@ -78,7 +78,7 @@ export function useThreadHistory(
                 tab.worktreeId === row.workspace &&
                 (!tab.executionHostId || tab.executionHostId === row.host)
             )
-          : row.pane !== deleted.pane
+          : row.pane !== deleted.pane || (row.resumedAt ?? 0) > (deleted.resumedAt ?? deleted.at)
         if (!reopened && !(row.turn && row.turn > (deleted.turn || deleted.at))) {
           if (deleted.key !== row.key) {
             updates.set(row.key, { ...deleted, key: row.key, provider: row.provider })
@@ -101,7 +101,14 @@ export function useThreadHistory(
         // Let the pending completion commit or roll back before retiring its key.
         if (saving.has(provisional)) {
           const incoming = { ...row, key: provisional }
-          const pending = mergeThread(incoming, prior, undefined, now, !!thread.tab.customTitle)
+          const pending = mergeThread(
+            incoming,
+            prior,
+            undefined,
+            now,
+            !!thread.tab.customTitle,
+            thread.standInTitle
+          )
           if (pending !== prior) {
             updates.set(provisional, pending)
           }
@@ -112,7 +119,7 @@ export function useThreadHistory(
         }
         removed.push(provisional)
       }
-      let record = mergeThread(row, old, prior, now, !!thread.tab.customTitle)
+      let record = mergeThread(row, old, prior, now, !!thread.tab.customTitle, thread.standInTitle)
       const launch = pendingLaunchForPane(row, thread.tab, lookup)
       if (launch && !record.pendingClose) {
         visible.add(launch.key)

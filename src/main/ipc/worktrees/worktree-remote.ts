@@ -1,5 +1,6 @@
 import { readableWslDistroHoldText } from '../../../shared/remote-runtime/wsl-hosts/wsl-distro-stopped-hold'
 import { canCheckoutExistingLocalBranch } from '../../runtime/workspaces/creation/runtime-worktree-create-git'
+import { resolveTaskFolderForCheckout } from '../../runtime/workspaces/task-folder/task-folder-initial-commits'
 import { assertTaskFolderGitMembersShareRootFilesystem } from '../../runtime/workspaces/task-folder/task-folder-wsl-member-placement'
 /* eslint-disable max-lines */
 
@@ -89,6 +90,7 @@ import { getProjectHostSetupWorktreeMeta } from '../../../shared/project/host-se
 import { getEffectiveHooksAsync, loadHooksAsync } from '../../workspace-hooks/hooks'
 import {
   createSetupRunnerScript,
+  resolveSetupScriptRunner,
   resolveSetupRunnerShellAsync
 } from '../../workspace-hooks/worktree-runner-script'
 import {
@@ -205,6 +207,7 @@ import {
 import {
   getBranchNameOverrideCandidate,
   getGeneratedWorktreeCreateCandidate,
+  getSuffixAfterHighestTakenBranch,
   getWorktreeCreateCandidate,
   WORKTREE_CREATE_MAX_SUFFIX_ATTEMPTS
 } from '../../workspaces/creation/worktree-create-candidates'
@@ -1243,11 +1246,17 @@ async function performLocalWorktreeCreate(
             base,
             ...localWorktreeGitOptionArgs
           )
+        const originFetch = runtime
+          .fetchRemoteWithCache(repo.path, 'origin', ...localWorktreeGitOptionArgs)
+          .then(() => undefined)
+          .catch(() => undefined)
+        legacyFetchPromise = originFetch
         remoteTrackingBase = await resolveRemoteOnlyBase(
           repo.path,
           baseBranch,
           localGitExecOptions,
-          refreshBase
+          refreshBase,
+          () => originFetch
         )
         if (remoteTrackingBase) {
           baseBranch = remoteTrackingBase.base
@@ -1256,12 +1265,6 @@ async function performLocalWorktreeCreate(
             hadLocalBaseRef: true,
             promise: refreshBase(remoteTrackingBase)
           }
-        } else {
-          // Local bases retain best-effort origin refresh; verified review SHAs already have their objects.
-          legacyFetchPromise = runtime
-            .fetchRemoteWithCache(repo.path, 'origin', ...localWorktreeGitOptionArgs)
-            .then(() => undefined)
-            .catch(() => undefined)
         }
       }
     }
@@ -1427,14 +1430,22 @@ async function performLocalWorktreeCreate(
       const isRetiredName = retiredNameRegistry
         ? createRetiredNameLookup(retiredNameRegistry)
         : null
+      const maxAttempts =
+        shouldRetireGeneratedName || selectedReuseBranchName || args.branchNameOverride
+          ? WORKTREE_CREATE_MAX_SUFFIX_ATTEMPTS
+          : WORKTREE_CREATE_MAX_SUFFIX_ATTEMPTS * 2
       // Existing review branches need matching branch/path suffixes rather than blocking creation.
-      for (
-        let suffix = 1, attempts = 0;
-        attempts < WORKTREE_CREATE_MAX_SUFFIX_ATTEMPTS;
-        suffix += 1
-      ) {
+      for (let suffix = 1, attempts = 0; attempts < maxAttempts; suffix += 1) {
         if (exactName && suffix > 1) {
           throw exactNameTakenError(requestedName)
+        }
+        if (attempts === WORKTREE_CREATE_MAX_SUFFIX_ATTEMPTS) {
+          suffix = await getSuffixAfterHighestTakenBranch(
+            repo.path,
+            branchName,
+            suffix - 1,
+            localWorktreeGitOptions
+          )
         }
         effectiveSanitizedName = shouldRetireGeneratedName
           ? getGeneratedWorktreeCreateCandidate(
@@ -1746,8 +1757,7 @@ async function performLocalWorktreeCreate(
       await legacyFetchPromise
     })
   }
-  const materializationPlan = resolveProjectPrimaryMembersForWorktree(store, repo, args)
-  const multiMemberPlan = materializationPlan?.companions.length ? materializationPlan : null
+  const multiMemberPlan = await resolveTaskFolderForCheckout(store, repo, args)
   const taskFolderRootPath = multiMemberPlan ? worktreePath : undefined
   if (multiMemberPlan && taskFolderRootPath) {
     worktreePath = joinPath(taskFolderRootPath, multiMemberPlan.anchor.segment)
@@ -2108,6 +2118,7 @@ async function performLocalWorktreeCreate(
   // Created branch hooks are authoritative; benign divergence from primary must not disable setup (#1280).
   let setup: CreateWorktreeResult['setup']
   let defaultTabs: CreateWorktreeResult['defaultTabs']
+  const companionSetupWarnings: string[] = []
   let setupTrustMismatch: SetupTrustMismatch | undefined
   let setupApprovalWarning: string | undefined
   await timing.time('prepare_setup', async () => {
@@ -2145,50 +2156,63 @@ async function performLocalWorktreeCreate(
         : undefined
     }
     const anchorSetupScript = createdEffectiveHooks?.scripts.setup
-    const companionSetup =
-      materializedTaskFolder && !setupTrustMismatch && !lacksApproval
+    if (setupTrustMismatch || lacksApproval || (!anchorSetupScript && !materializedTaskFolder)) {
+      return
+    }
+    try {
+      if (!shouldRunSetupForCreate(repo, setupDecision)) {
+        return
+      }
+    } catch (error) {
+      console.warn(`[hooks] setup hook skipped for ${worktreePath}:`, error)
+      return
+    }
+    try {
+      const setupShell = await resolveSetupRunnerShellAsync(settings)
+      const companionSetup = materializedTaskFolder
         ? await resolveTrustedCompanionSetupSteps({
             anchorRepo: repo,
             anchorCheckoutPath: created.path,
             members: materializedTaskFolder.members,
             setupDecision,
-            approved: args,
-            getRegisteredMemberRepo: (memberRepoId) => store.getRepo(memberRepoId)
+            approvals: args.companionSetupApprovals,
+            getCommittedTrust: () => ({
+              repos: store.getRepos(),
+              trustedOrcaHooks: getCommittedStoreTrustedOrcaHooks(store)
+            })
           })
         : { steps: [] }
-    if (companionSetup.untrustedMismatch && !setupTrustMismatch) {
-      setupTrustMismatch = companionSetup.untrustedMismatch
-    }
-    const setupScript =
-      setupTrustMismatch || lacksApproval
-        ? undefined
-        : buildChainedTaskFolderSetupScript({
-            anchorScript: anchorSetupScript,
-            companionSteps: companionSetup.steps
-          })
-    let shouldLaunchSetup = false
-    if (setupScript) {
-      try {
-        shouldLaunchSetup = shouldRunSetupForCreate(repo, setupDecision)
-      } catch (error) {
-        // Target branch can add unseen hooks; skip unapproved setup without failing the existing workspace.
-        console.warn(`[hooks] setup hook skipped for ${worktreePath}:`, error)
-      }
-    }
-    if (setupScript && shouldLaunchSetup) {
-      try {
-        // Main generates setup scripts without executing them; generation failure leaves the created workspace usable.
-        setup = await createSetupRunnerScript(
-          repo,
-          worktreePath,
-          setupScript,
-          localWorktreeGitOptionArgs[0],
-          await resolveSetupRunnerShellAsync(settings),
-          createdYamlHooks?.setupAgentStartupPolicy
+      if (companionSetup.unapprovedMembers?.length) {
+        companionSetupWarnings.push(
+          `Skipped unapproved orca.yaml setup for ${companionSetup.unapprovedMembers.join(', ')}. Review setup in each linked repository before running it.`
         )
-      } catch (error) {
-        console.error(`[hooks] Failed to prepare setup runner for ${worktreePath}:`, error)
       }
+      if (companionSetup.skippedByPolicy?.length) {
+        companionSetupWarnings.push(
+          `Setup is not automatic for ${companionSetup.skippedByPolicy.join(', ')}. Run setup in each linked repository if needed.`
+        )
+      }
+      const setupScript = buildChainedTaskFolderSetupScript({
+        anchorRepo: repo,
+        anchorScript: anchorSetupScript,
+        companionSteps: companionSetup.steps,
+        resolveRunner: (script) =>
+          resolveSetupScriptRunner(worktreePath, script, localWorktreeGitOptionArgs[0], setupShell)
+      })
+      if (!setupScript) {
+        return
+      }
+      // Main generates setup scripts without executing them; generation failure leaves the created workspace usable.
+      setup = await createSetupRunnerScript(
+        repo,
+        worktreePath,
+        setupScript,
+        localWorktreeGitOptionArgs[0],
+        setupShell,
+        createdYamlHooks?.setupAgentStartupPolicy
+      )
+    } catch (error) {
+      console.error(`[hooks] Failed to prepare setup runner for ${worktreePath}:`, error)
     }
   })
 
@@ -2238,6 +2262,7 @@ async function performLocalWorktreeCreate(
     staleBaseWarning,
     materializedTaskFolder?.staleBaseWarning,
     includeCopyWarning,
+    ...companionSetupWarnings,
     addResult.upstreamWarning,
     setupApprovalWarning,
     stagedStartup.warning
