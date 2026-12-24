@@ -34,7 +34,9 @@ function decode(raw: string | null): Pins {
 }
 
 function publish(): void {
-  shown = pending.reduce((pins, change) => change(pins), saved ?? EMPTY)
+  const next = pending.reduce((pins, change) => change(pins), saved ?? EMPTY)
+  // Replaying or saving an order that was already showing isn't a new order.
+  shown = areStructurallyEqual(next.keys, shown.keys) ? { ...next, keys: shown.keys } : next
   listeners.notify()
 }
 
@@ -54,10 +56,7 @@ export function editHomeBotPins(
   computers: Computers,
   edit: PinEdit
 ): Promise<readonly string[] | null> {
-  const change = (pins: Pins) => {
-    const next = edit({ ...pins, keys: resolvedPins(pins.keys, computers) })
-    return areStructurallyEqual(next.keys, pins.keys) ? { ...next, keys: pins.keys } : next
-  }
+  const change = (pins: Pins) => edit({ ...pins, keys: resolvedPins(pins.keys, computers) })
   pending = [...pending, change]
   publish()
   const write = writeChain.then(async () => {

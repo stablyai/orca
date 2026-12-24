@@ -181,6 +181,7 @@ export const MobileHomeBotsList = memo(function MobileHomeBotsList(props: {
     return rows.map((row) => botRow(row))
   }
   const { asking, pinned, pinnedAsks, entries } = arranged
+  const shownPins = pinsFolded ? [] : pinned
   const askCount = props.askCount - pinnedAsks
   const fresh = (row: HomeBotRow) => row.unread && botFaceState(row, props.askingBotIds) !== 'ask'
   const pinsUnread =
@@ -245,8 +246,9 @@ export const MobileHomeBotsList = memo(function MobileHomeBotsList(props: {
           first={!props.underInvites}
         />
       ) : null}
-      {[...(pinsFolded ? [] : pinned), null, ...entries].map((entry) => {
-        if (entry === null) {
+      {Array.from({ length: shownPins.length + 1 + entries.length }, (_, at) => {
+        const entry = shownPins[at] ?? entries[at - shownPins.length - 1]
+        if (!entry) {
           return <Fragment key="needsYou">{needsYou}</Fragment>
         }
         if (entry.kind === 'bot') {

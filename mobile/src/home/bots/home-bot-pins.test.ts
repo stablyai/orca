@@ -88,6 +88,13 @@ const unpin = (key: string) =>
 const move = (key: string, by: number) =>
   store.editHomeBotPins(NONE, (pins) => store.withPinMoved(pins, key, by, new Set(ABC)))
 
+function holdWrites(...writes: ('ok' | 'fail')[]): () => void {
+  let release = () => {}
+  storage.hold = new Promise((done) => (release = done))
+  storage.writes = writes
+  return release
+}
+
 async function start(keys: readonly string[], folded = false) {
   storage.value = JSON.stringify({ keys, folded })
   store.seedHomeBotPins(Promise.resolve(storage.value))
@@ -189,14 +196,26 @@ it('opens the fold for the first pin that shows, and no later one', async () => 
   expect(disk()).toBe('xab')
 })
 
-it('keeps the same key list through a fold, so nothing that reads the order runs again', async () => {
-  await start([A, 'gone\nlocal\nbot:x', B])
-  const { keys } = store.readHomeBotPins()
-  store.foldHomeBotPins(true)
-  expect(store.readHomeBotPins()).toEqual({ keys, folded: true })
-  expect(store.readHomeBotPins().keys).toBe(keys)
-  await vi.waitFor(() => expect(JSON.parse(storage.value!).folded).toBe(true))
-  expect(store.readHomeBotPins().keys).toBe(keys)
+it.each([
+  { writes: ['ok'], folds: false, order: 'acb' },
+  { writes: ['ok', 'ok'], folds: true, order: 'acb' },
+  { writes: ['fail', 'ok'], folds: true, order: 'abc' }
+] as const)('shows one key list per order while a move saves: %j', async (held) => {
+  await start(ABC)
+  const release = holdWrites(...held.writes)
+  const moved = move(C, -1)
+  const preview = store.readHomeBotPins()
+  expect(shown()).toBe('acb')
+  if (held.folds) {
+    store.foldHomeBotPins(true)
+    expect(store.readHomeBotPins()).toEqual({ keys: preview.keys, folded: true })
+    expect(store.readHomeBotPins().keys).toBe(preview.keys)
+  }
+  release()
+  await moved
+  await vi.waitFor(() => expect(JSON.parse(storage.value!).folded).toBe(held.folds))
+  expect([shown(), disk()]).toEqual([held.order, held.order])
+  expect(store.readHomeBotPins().keys === preview.keys).toBe(held.order === 'acb')
 })
 
 // The hook below runs with the real store and message timers; only what it draws is captured.
@@ -244,11 +263,11 @@ it('offers no Undo for a pin that storage already had when the first read failed
 it('undoes an unpin to its saved place, not one that a failed move only showed', async () => {
   await start(ABC)
   await mount()
-  storage.writes = ['fail', 'ok', 'ok']
-  await press(() => {
-    pins.onPin.run(C, 'up')
-    pins.onPin.run(C, 'unpin')
-  })
+  const release = holdWrites('fail', 'ok', 'ok')
+  act(() => pins.onPin.run(C, 'up'))
+  expect(shown()).toBe('acb')
+  act(() => pins.onPin.run(C, 'unpin'))
+  await press(release)
   expect(disk()).toBe('ab')
   await press(() => toast().action!.onPress())
   expect(disk()).toBe('abc')
@@ -270,9 +289,7 @@ it('drops a failure as soon as that pin saves, in the sheet and after it closes'
 it('shows a late failure only for its own pin, and a late success does not hide it', async () => {
   await start(ABC)
   await mount()
-  let release = () => {}
-  storage.hold = new Promise((done) => (release = done))
-  storage.writes = ['fail', 'ok']
+  const release = holdWrites('fail', 'ok')
   act(() => pins.onPin.open(C))
   act(() => choose('up'))
   act(() => sheet().onClose())

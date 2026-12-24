@@ -442,24 +442,31 @@ describe('pinned bots perf contract', () => {
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the mocked sections read no other props.
       createElement(MobileHomeFeedTab, { data, active } as never)
     const faces = (): readonly HomeBotRow[] => stripRowsSpy.mock.lastCall![0]
-    const leading = () => faces().flatMap((row) => (row.kind === 'bot' ? row.bot.id : []))
-    show(feed(true, dataAt(0, ['bot-5'])))
-    expect(faces()).toBe(rows)
-
-    const keys = ['install:mac\nbot:bot-9', 'host-1\nbot:bot-7']
+    const leading = () => faces().map((row) => row.key.slice(row.key.indexOf(':') + 1))
+    // Neither pin is listed until the computer says who it is, so who asks doesn't matter yet.
+    const keys = ['install:mac\nbot:bot-9', 'install:mac\nbot:bot-7']
     await act(async () => {
       seedHomeBotPins(Promise.resolve(JSON.stringify({ keys, folded: false })))
     })
-    expect(leading().slice(0, 4)).toEqual(['bot-5', 'bot-7', 'bot-0', 'bot-1'])
-    show(feed(true, dataAt(1, ['bot-5'], 'mac')))
-    const settled = faces()
-    expect(leading().slice(0, 4)).toEqual(['bot-5', 'bot-9', 'bot-7', 'bot-0'])
+    for (const asking of [['bot-5'], ['bot-6', 'bot-5']]) {
+      show(feed(true, dataAt(0, asking)))
+      expect(faces()).toBe(rows)
+    }
+    show(feed(true, dataAt(1, [], 'mac')))
+    expect(leading().slice(0, 4)).toEqual(['bot-9', 'bot-7', 'bot-0', 'bot-1'])
 
+    show(feed(true, dataAt(2, ['bot-5', 'bot-7'], 'mac')))
+    const settled = faces()
+    expect(leading().slice(0, 4)).toEqual(['bot-5', 'bot-7', 'bot-9', 'bot-0'])
     for (const [tick, active] of [true, false, false, true].entries()) {
-      show(feed(active, dataAt(tick + 2, ['bot-5'], 'mac')))
+      const asking = tick % 2 === 0 ? ['bot-7', 'bot-5'] : ['bot-5', 'bot-7']
+      show(feed(active, dataAt(tick + 3, asking, 'mac')))
       expect(faces()).toBe(settled)
     }
-    show(feed(true, dataAt(6, ['bot-5', 'bot-7'], 'mac')))
-    expect(leading().slice(0, 4)).toEqual(['bot-5', 'bot-7', 'bot-9', 'bot-0'])
+
+    const last = dataAt(7, ['bot-5'], 'mac')
+    const room = { ...rows[0], kind: 'group', key: 'host-1\ngroup:room', dot: 'permission' }
+    show(feed(true, { ...last, bots: { ...last.bots, rows: [...rows, room as never] } }))
+    expect(leading().slice(0, 4)).toEqual(['bot-5', 'room', 'bot-9', 'bot-7'])
   })
 })

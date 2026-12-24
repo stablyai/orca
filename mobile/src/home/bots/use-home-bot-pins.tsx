@@ -153,20 +153,28 @@ export function useHomeBotPins(
   return { folders, titles, places, pinsFolded, onPin, overlay }
 }
 
+const NOBODY: ReadonlySet<string> = new Set()
+
 /** Feed's faces: bots that ask, as Home sorts them, then pins in their order, then the rest. */
 export function useHomeBotFaces(
   { rows, folderSource: { routes } }: HomeBots,
   askingBotIds: ReadonlySet<string>
 ): readonly HomeBotRow[] {
   const keys = store.useHomeBotPinKeys()
-  // Clock ticks rebuild both of these; only a change in what they say reorders the faces.
+  // Clock ticks rebuild the routes and the asks; only a change in what they say reorders the faces.
   const named = store.homeComputers(keys.length > 0 ? routes : [])
   const computers = useKeptByKey([...named].join(), named)
-  const asking = useKeptByKey([...askingBotIds].join(), askingBotIds)
   const places = useMemo(() => {
     const listed = keys.length > 0 ? rows.map((row) => row.key) : []
     return store.homeBotPlaces(keys, listed, computers)
   }, [keys, rows, computers])
+  const askers = places.size > 0 ? askingBotIds : NOBODY
+  const [kept, setKept] = useState(askers)
+  const same = kept.size === askers.size && [...askers].every((id) => kept.has(id))
+  if (!same) {
+    setKept(askers)
+  }
+  const asking = same ? kept : askers
   return useMemo(() => {
     const rank = (row: HomeBotRow) =>
       botFaceState(row, asking) === 'ask' ? 0 : (places.get(row.key)?.position ?? rows.length + 1)
