@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
-import { isWslUncPath } from '../../../shared/file-access/wsl-paths'
+import { isAbsentTrustPath } from './agent-trust-path-absence'
 import { resolve } from 'node:path'
 import { parseJsonWithoutByteOrderMark } from '../../../shared/text/byte-order-mark'
 import { writeFileAtomically } from '../../filesystem/atomic-file-publication'
@@ -32,8 +32,7 @@ export function removeOrcaCreatedAntigravityTrust(
   try {
     content = readFileSync(settingsPath, 'utf-8')
   } catch (error) {
-    // An unavailable WSL share can also report ENOENT.
-    if (!isDefinitiveAbsence(error) || isWslUncPath(settingsPath)) {
+    if (!isDefinitiveAbsence(error) || !isAbsentTrustPath(settingsPath)) {
       throw error
     }
     ownership.forget(settingsPath, workspacePath)

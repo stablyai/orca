@@ -6,7 +6,10 @@ import { runExclusivelyForCodexTrustConfig } from '../toml/codex-trust-config-mu
 import { spawnCodexProjectTrustWorker } from './codex-project-trust-worker-spawn'
 import { wslStopTripwireForPath } from '../../../wsl/filesystem/wsl-unc-access-gate'
 import { outsideWslUserAct } from '../../../wsl/discovery/wsl-user-act-scope'
-import { blockedWslDistroForPath } from '../../../wsl/filesystem/wsl-path-blocked-distro'
+import {
+  blockedWslDistroForPath,
+  WSL_UNC_RUNNING_LEASE_MS
+} from '../../../wsl/filesystem/wsl-path-blocked-distro'
 import { getAntigravityTrustLedgerPath } from '../../../agent-launch/trust/antigravity-workspace-trust-ownership'
 import type {
   CodexHookPassWorkerRequest,
@@ -30,7 +33,7 @@ const IDLE_TEARDOWN_MS = 10_000
 // The callback stays on the host. Only the account and home evidence cross the worker boundary.
 const dispatchChecks = new WeakMap<
   NamedCodexHomeGuard | CodexProjectTrustWorkerRequest,
-  () => void
+  () => void | boolean
 >()
 
 export function guardCodexHomeWrites(
@@ -43,8 +46,8 @@ export function guardCodexHomeWrites(
 
 function stillWanted(request: CodexProjectTrustWorkerRequest): boolean {
   try {
-    dispatchChecks.get('guard' in request && request.guard ? request.guard : request)?.()
-    return true
+    const key = 'guard' in request && request.guard ? request.guard : request
+    return dispatchChecks.get(key)?.() !== false
   } catch {
     return false
   }
@@ -139,28 +142,43 @@ export async function grantCodexProjectTrustOffMain(
   }))
 }
 
+export type CheckoutRemovalGuard = {
+  checkoutPath: string
+  startedAt: number
+  check: () => void
+  sameOwner: () => boolean
+}
+
 // A drive checkout can have settings in a different, stopped WSL distribution.
 async function removeIfCurrent(
   path: string,
-  stillRemoved: (() => Promise<boolean>) | undefined,
+  guard: CheckoutRemovalGuard | undefined,
   build: Parameters<typeof request>[0]
 ): Promise<void> {
   // Only the extra cleanup after a failed removal needs a background WSL probe.
-  if (!stillRemoved) {
+  if (!guard) {
     await request(build)
     return
   }
-  const blocked = await outsideWslUserAct(() => blockedWslDistroForPath(path, null, { leaseMs: 0 }))
-  if (blocked) {
-    return
-  }
   const check = wslStopTripwireForPath(path)
-  if (!(await stillRemoved())) {
+  // Reuse one running-list read across configs, never one from before this cleanup.
+  const leaseMs = Math.min(WSL_UNC_RUNNING_LEASE_MS, performance.now() - guard.startedAt)
+  if (
+    (await blockedWslDistroForPath(path, null, { leaseMs })) ||
+    (leaseMs === WSL_UNC_RUNNING_LEASE_MS &&
+      (await blockedWslDistroForPath(guard.checkoutPath, null, { leaseMs })))
+  ) {
     return
   }
   await request((id, ledgerPath) => {
-    const removal = build(id, ledgerPath)
-    dispatchChecks.set(removal, () => outsideWslUserAct(check))
+    const removal = { ...build(id, ledgerPath), absentCheckout: guard.checkoutPath }
+    dispatchChecks.set(removal, () =>
+      outsideWslUserAct(() => {
+        check()
+        guard.check()
+        return guard.sameOwner()
+      })
+    )
     return removal
   })
 }
@@ -173,7 +191,7 @@ async function removeIfCurrent(
  */
 export async function removeOrcaCreatedProjectTrustEntries(
   projectPath: string,
-  stillRemoved?: () => Promise<boolean>
+  guard?: CheckoutRemovalGuard
 ): Promise<void> {
   let configFiles: string[]
   try {
@@ -192,7 +210,7 @@ export async function removeOrcaCreatedProjectTrustEntries(
   for (const configPath of configFiles) {
     await runExclusivelyForCodexTrustConfig(configPath, async () => {
       try {
-        await removeIfCurrent(configPath, stillRemoved, (id, ledgerPath) => ({
+        await removeIfCurrent(configPath, guard, (id, ledgerPath) => ({
           id,
           kind: 'removeOwned',
           configPath,
@@ -212,7 +230,7 @@ export async function removeOrcaCreatedProjectTrustEntries(
  */
 export function removeOrcaCreatedAntigravityTrustOffMain(
   workspacePath: string,
-  stillRemoved?: () => Promise<boolean>
+  guard?: CheckoutRemovalGuard
 ): Promise<void> {
   const ledgerPath = getAntigravityTrustLedgerPath()
   return runExclusivelyForCodexTrustConfig(ledgerPath, async () => {
@@ -231,7 +249,7 @@ export function removeOrcaCreatedAntigravityTrustOffMain(
     }
     for (const settingsPath of settingsFiles) {
       try {
-        await removeIfCurrent(settingsPath, stillRemoved, (id) => ({
+        await removeIfCurrent(settingsPath, guard, (id) => ({
           id,
           kind: 'removeAntigravityOwned',
           workspacePath,

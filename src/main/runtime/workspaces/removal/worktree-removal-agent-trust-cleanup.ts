@@ -3,6 +3,7 @@ import {
   splitWorktreeId
 } from '../../../../shared/worktree/id'
 import {
+  type CheckoutRemovalGuard,
   removeOrcaCreatedAntigravityTrustOffMain,
   removeOrcaCreatedProjectTrustEntries
 } from '../../../codex/trust/project-trust/codex-project-trust-worker-client'
@@ -22,15 +23,15 @@ import {
  */
 export function dropOrcaCreatedAgentTrustForRemovedWorktree(
   worktreeId: string,
-  stillRemoved?: () => Promise<boolean>
+  guard?: CheckoutRemovalGuard
 ): Promise<void> {
   const worktreePath = splitWorktreeId(worktreeId)?.worktreePath
   if (!worktreePath || worktreePath.includes(FOLDER_WORKSPACE_INSTANCE_SEPARATOR)) {
     return Promise.resolve()
   }
   return Promise.all([
-    removeOrcaCreatedAntigravityTrustOffMain(worktreePath, stillRemoved),
-    removeOrcaCreatedProjectTrustEntries(worktreePath, stillRemoved).catch((error) => {
+    removeOrcaCreatedAntigravityTrustOffMain(worktreePath, guard),
+    removeOrcaCreatedProjectTrustEntries(worktreePath, guard).catch((error) => {
       console.warn('[codex-config] Failed to drop an Orca-created project trust entry:', error)
     })
   ]).then(() => undefined)

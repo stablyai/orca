@@ -1,3 +1,4 @@
+import { isAbsentTrustPath } from '../../../agent-launch/trust/agent-trust-path-absence'
 import { hasCustomCodexHomeOverrideForLaunch } from '../../configuration/homes/codex-real-home-path'
 import { syncSystemCodexResourcesIntoManagedHome } from '../../configuration/homes/codex-home-paths'
 import { assertNamedCodexHome } from './codex-project-trust-home-guard'
@@ -25,6 +26,14 @@ export function handleCodexProjectTrustRequest(
   request: CodexProjectTrustWorkerRequest
 ): CodexProjectTrustWorkerResponse | Promise<CodexProjectTrustWorkerResponse> {
   try {
+    // The checkout can be recreated while removal waits behind another worker request.
+    if (
+      'absentCheckout' in request &&
+      request.absentCheckout &&
+      !isAbsentTrustPath(request.absentCheckout)
+    ) {
+      return { id: request.id, ok: true }
+    }
     switch (request.kind) {
       case 'homeOverride':
         return {

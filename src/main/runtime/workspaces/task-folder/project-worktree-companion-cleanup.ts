@@ -1,7 +1,10 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { outsideWslUserAct } from '../../../wsl/discovery/wsl-user-act-scope'
-import { blockedWslDistroForPath } from '../../../wsl/filesystem/wsl-unc-access-gate'
+import {
+  blockedWslDistroForPath,
+  wslStopTripwireForPath
+} from '../../../wsl/filesystem/wsl-unc-access-gate'
 import { readCheckoutRootState } from '../../../workspaces/removal/worktree-removal-gitdir-identity'
 import { dropOrcaCreatedAgentTrustForRemovedWorktree } from '../removal/worktree-removal-agent-trust-cleanup'
 import {
@@ -121,18 +124,26 @@ export async function cleanupStoredWorktreeCompanions(
       const owner = store.getWorktreeMeta?.(worktreeId)?.hostId
       return !owner || owner === hostId
     }
-    await dropOrcaCreatedAgentTrustForRemovedWorktree(worktreeId, async () => {
-      if (!sameOwner()) {
-        return false
+    await outsideWslUserAct(async () => {
+      const startedAt = performance.now()
+      const check = wslStopTripwireForPath(anchorCheckoutPath)
+      if (
+        !sameOwner() ||
+        (await blockedWslDistroForPath(anchorCheckoutPath, null, { leaseMs: 0 }))
+      ) {
+        return
       }
-      const blocked = await outsideWslUserAct(() =>
-        blockedWslDistroForPath(anchorCheckoutPath, null, { leaseMs: 0 })
-      )
-      if (blocked || !sameOwner()) {
-        return false
+      check()
+      if (!sameOwner() || (await readCheckoutRootState(anchorCheckoutPath)).kind !== 'absent') {
+        return
       }
-      return (await readCheckoutRootState(anchorCheckoutPath)).kind === 'absent' && sameOwner()
-    })
+      await dropOrcaCreatedAgentTrustForRemovedWorktree(worktreeId, {
+        checkoutPath: anchorCheckoutPath,
+        startedAt,
+        check,
+        sameOwner
+      })
+    }).catch((cause) => console.warn('[worktree] Failed to clear removed checkout trust:', cause))
     throw error
   })
 }

@@ -21,11 +21,19 @@ export type CodexProjectTrustWorkerRequest =
       ledgerPath: string
     }
   | { id: number; kind: 'listOwnedConfigs'; projectPath: string; ledgerPath: string }
-  | { id: number; kind: 'removeOwned'; configPath: string; projectPath: string; ledgerPath: string }
+  | {
+      id: number
+      kind: 'removeOwned'
+      absentCheckout?: string
+      configPath: string
+      projectPath: string
+      ledgerPath: string
+    }
   | { id: number; kind: 'listAntigravityOwned'; workspacePath: string; ledgerPath: string }
   | {
       id: number
       kind: 'removeAntigravityOwned'
+      absentCheckout?: string
       workspacePath: string
       ledgerPath: string
       settingsPath: string
