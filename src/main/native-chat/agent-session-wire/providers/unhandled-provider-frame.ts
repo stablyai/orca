@@ -18,9 +18,9 @@ import {
   codexThreadGoalState
 } from '../../../codex/structured/journal/codex-goal-journal-rows'
 import { readCodexAutoReviewDenial } from '../../../../shared/agent-session/requests/approvals/codex-auto-review-denial'
-import { isProviderRecord } from '../../../provider-process/provider-json-record'
 import { classifyProviderFrame } from './provider-frame-disposition'
 import { hookOutcomeRowBody } from '../../../../shared/agent-session/journal/agent-session-hook-outcome'
+import { isPlainRecord } from '../../../../shared/validation/plain-record'
 
 export type UnhandledProviderFrameJournalItem = {
   body: AgentJournalPlainStatusItem
@@ -92,11 +92,11 @@ function hookText(value: unknown): string | null {
 
 /** Prompt-hook refusals need rows; other hooks already surface through tool results. */
 function codexHookOutcomeRow(payload: unknown): AgentJournalPlainStatusItem | null {
-  const run = isProviderRecord(payload) && isProviderRecord(payload.run) ? payload.run : null
+  const run = isPlainRecord(payload) && isPlainRecord(payload.run) ? payload.run : null
   const status = run?.eventName === 'userPromptSubmit' ? run.status : null
   const entries: unknown[] = Array.isArray(run?.entries) ? run.entries : []
   const details = entries.flatMap((entry) => {
-    const text = isProviderRecord(entry) && entry.kind !== 'context' ? hookText(entry.text) : null
+    const text = isPlainRecord(entry) && entry.kind !== 'context' ? hookText(entry.text) : null
     return text ? [text] : []
   })
   return status === 'blocked' || status === 'stopped' ? hookOutcomeRowBody(status, details) : null

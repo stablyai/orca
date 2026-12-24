@@ -29,7 +29,9 @@ import type { MobileSessionHeaderMenuTarget } from './mobile-header-menu-target'
 import type { MobileSessionFoundationModel } from './use-mobile-session-foundation'
 import { createBotItemsPageSlot } from '../bots/bot-items-page-host'
 
-export function useMobileSessionScreenState(scope: MobileSessionFoundationModel) {
+export function useMobileSessionScreenState(
+  scope: Pick<MobileSessionFoundationModel, 'worktreeId' | 'initialCreateWarning'>
+) {
   const { worktreeId, initialCreateWarning } = scope
   const [botItemsPageSlot] = useState(createBotItemsPageSlot)
   const terminalSplitLayout = useTerminalSplitLayout()

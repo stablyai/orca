@@ -4,7 +4,7 @@ import {
   getPRCommentGroupId,
   type PRCommentGroup
 } from '../../../../../../src/shared/source-control/review-comments/pr-comment-groups'
-import { visibleWithOverflow } from '../../../../../../src/shared/list-overflow'
+import { shownRowCount, visibleWithOverflow } from '../../../../../../src/shared/list-overflow'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { pressedStyle, type } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
@@ -47,7 +47,7 @@ export function PrCommentRows({
       <MoreButton
         key="more"
         label={t('pullRequest.commentsSection.showMore', 'Show {{count}} more', {
-          count: Math.min(hiddenCount, COMMENT_PAGE)
+          count: shownRowCount(hiddenCount, COMMENT_PAGE)
         })}
         onPress={() => setLimit(limit + COMMENT_PAGE)}
       />

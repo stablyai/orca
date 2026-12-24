@@ -144,10 +144,25 @@ export function useTerminalPaneFoundation(props: TerminalPaneProps) {
     Record<number, PaneProcessExit>
   >({})
   const handlePaneProcessDied = useCallback((processExit: PaneProcessExit) => {
-    setPaneProcessExitsByPaneId((current) => ({
-      ...current,
-      [processExit.paneId]: processExit
-    }))
+    setPaneProcessExitsByPaneId((current) => {
+      const shown = current[processExit.paneId]
+      // Every refused keystroke reports closed input again.
+      if (shown && processExit.reason === 'input-closed' && shown.ptyId === processExit.ptyId) {
+        return current
+      }
+      return { ...current, [processExit.paneId]: processExit }
+    })
+  }, [])
+  const clearPaneProcessExit = useCallback((paneId: number, ptyId?: string) => {
+    setPaneProcessExitsByPaneId((current) => {
+      const shown = current[paneId]
+      if (!shown || (ptyId !== undefined && shown.ptyId !== ptyId)) {
+        return current
+      }
+      const next = { ...current }
+      delete next[paneId]
+      return next
+    })
   }, [])
   const [ptyRecoveryStatesByPaneId, setPtyRecoveryStatesByPaneId] = useState<
     Record<number, VisiblePtyRecoveryState>
@@ -236,6 +251,7 @@ export function useTerminalPaneFoundation(props: TerminalPaneProps) {
     paneProcessExitsByPaneId,
     setPaneProcessExitsByPaneId,
     handlePaneProcessDied,
+    clearPaneProcessExit,
     setTerminalError,
     ptyRecoveryStatesByPaneId,
     setPtyRecoveryStatesByPaneId,

@@ -129,6 +129,7 @@ export type RepositoryApi = {
     wakeWslDistro?: boolean
   }) => Promise<string[]>
   searchBaseRefDetails: (args: {
+    wakeWslDistro?: boolean
     repoId: string
     query: string
     limit?: number

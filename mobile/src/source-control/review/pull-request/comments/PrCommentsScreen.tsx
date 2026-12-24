@@ -28,6 +28,7 @@ import {
   MobileStateView
 } from '../../../../components/feedback/MobileStateView'
 import { PrThreadRow, type PrAskToFix } from './PrThreadRow'
+import { useIsFoldedComment } from './use-is-folded-comment'
 import { usePrThreadActions } from './use-mobile-pr-comment-actions'
 import { PrThreadScreen } from './PrThreadScreen'
 import { PRCommentComposer } from './PRCommentComposer'
@@ -47,6 +48,7 @@ export function PrCommentsScreen({ tab, onBack, bottomInset = 0, onOpenFile }: S
   const details = livePrDetails(data?.details ?? null)
   const now = useNow(60_000)
   const groups = useMemo(() => groupPRComments(details?.comments ?? []), [details])
+  const isFolded = useIsFoldedComment(groups)
   const unresolved = groups.filter(isUnresolvedThread)
   const [defaultFilter] = useState<CommentsFilter>(() =>
     unresolved.length > 0 ? 'unresolved' : 'all'
@@ -83,11 +85,11 @@ export function PrCommentsScreen({ tab, onBack, bottomInset = 0, onOpenFile }: S
   )
   const notBot = (group: PRCommentGroup) =>
     !hideBots || !isBotPRComment(getPRCommentGroupRoot(group), tab.botAuthorOverrides)
-  const open = (filter === 'unresolved' ? unresolved : groups.filter((g) => !isResolvedGroup(g)))
+  const open = (filter === 'unresolved' ? unresolved : groups.filter((g) => !isFolded(g)))
     .filter(notBot)
     // Unresolved threads lead; conversation comments follow in timeline order.
     .sort((a, b) => Number(isUnresolvedThread(b)) - Number(isUnresolvedThread(a)))
-  const resolved = filter === 'all' ? groups.filter(isResolvedGroup).filter(notBot) : []
+  const resolved = filter === 'all' ? groups.filter(isFolded).filter(notBot) : []
   const last = open.at(-1)
   const { scrollRef, isSincePost, send, onLastLayout } = useOwnPostInView(
     groups.map(getPRCommentGroupId),
@@ -394,10 +396,6 @@ export function PrCommentsScreen({ tab, onBack, bottomInset = 0, onOpenFile }: S
 
 function isUnresolvedThread(group: PRCommentGroup): boolean {
   return group.kind === 'thread' && group.root.isResolved !== true
-}
-
-function isResolvedGroup(group: PRCommentGroup): boolean {
-  return getPRCommentGroupRoot(group).isResolved === true
 }
 
 const stylesSheet = themedStyleSheet((colors) => ({
