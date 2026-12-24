@@ -71,7 +71,10 @@ export class ProfileStateWriterReopenPolicy {
   }
 
   recordFailure(error: unknown, firstStart = false): { retryInMs: number } | null {
-    if (isTerminalOpenFailure(error) || (firstStart && !isRetryableStartFailure(error))) {
+    if (
+      isTerminalOpenFailure(error, firstStart) ||
+      (firstStart && !isRetryableStartFailure(error))
+    ) {
       this.failure = undefined
       this.reportDelay(false)
       return null
@@ -123,11 +126,13 @@ export function reportTerminalReopenFailure(
   }
 }
 
-function isTerminalOpenFailure(error: unknown): boolean {
+function isTerminalOpenFailure(error: unknown, firstStart: boolean): boolean {
   return (
     typeof error === 'object' &&
     error !== null &&
     'code' in error &&
-    (error.code === 'profile-state-revision-conflict' || error.code === 'wal-shm-unsupported')
+    (error.code === 'profile-state-revision-conflict' ||
+      // An earlier open proved shared memory works here; a full disk raises the same error.
+      (firstStart && error.code === 'wal-shm-unsupported'))
   )
 }
