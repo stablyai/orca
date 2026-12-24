@@ -4,6 +4,9 @@ import { WorkerThreadRequestQueue } from '../../../worker-threads/worker-thread-
 import { getOrcaUserDataPath } from '../../configuration/homes/codex-home-paths'
 import { runExclusivelyForCodexTrustConfig } from '../toml/codex-trust-config-mutation-queue'
 import { spawnCodexProjectTrustWorker } from './codex-project-trust-worker-spawn'
+import { wslStopTripwireForPath } from '../../../wsl/filesystem/wsl-unc-access-gate'
+import { outsideWslUserAct } from '../../../wsl/discovery/wsl-user-act-scope'
+import { blockedWslDistroForPath } from '../../../wsl/filesystem/wsl-path-blocked-distro'
 import { getAntigravityTrustLedgerPath } from '../../../agent-launch/trust/antigravity-workspace-trust-ownership'
 import type {
   CodexHookPassWorkerRequest,
@@ -25,22 +28,22 @@ const REQUEST_TIMEOUT_MS = 60_000
 const IDLE_TEARDOWN_MS = 10_000
 
 // The callback stays on the host. Only the account and home evidence cross the worker boundary.
-const homeChecks = new WeakMap<NamedCodexHomeGuard, () => void>()
+const dispatchChecks = new WeakMap<
+  NamedCodexHomeGuard | CodexProjectTrustWorkerRequest,
+  () => void
+>()
 
 export function guardCodexHomeWrites(
   guard: NamedCodexHomeGuard,
   check: () => void
 ): NamedCodexHomeGuard {
-  homeChecks.set(guard, check)
+  dispatchChecks.set(guard, check)
   return guard
 }
 
 function stillWanted(request: CodexProjectTrustWorkerRequest): boolean {
-  if (!('guard' in request) || !request.guard) {
-    return true
-  }
   try {
-    homeChecks.get(request.guard)?.()
+    dispatchChecks.get('guard' in request && request.guard ? request.guard : request)?.()
     return true
   } catch {
     return false
@@ -136,6 +139,27 @@ export async function grantCodexProjectTrustOffMain(
   }))
 }
 
+// A drive checkout can have settings in a different, stopped WSL distribution.
+async function removeIfCurrent(
+  path: string,
+  stillRemoved: (() => Promise<boolean>) | undefined,
+  build: Parameters<typeof request>[0]
+): Promise<void> {
+  const blocked = await outsideWslUserAct(() => blockedWslDistroForPath(path, null, { leaseMs: 0 }))
+  if (blocked) {
+    return
+  }
+  const check = wslStopTripwireForPath(path)
+  if (stillRemoved && !(await stillRemoved())) {
+    return
+  }
+  await request((id, ledgerPath) => {
+    const removal = build(id, ledgerPath)
+    dispatchChecks.set(removal, () => outsideWslUserAct(check))
+    return removal
+  })
+}
+
 /**
  * Removes every Orca-created project trust entry for `projectPath`, wherever
  * recorded. Never throws: removal rides the worktree-removal path, which must
@@ -163,10 +187,7 @@ export async function removeOrcaCreatedProjectTrustEntries(
   for (const configPath of configFiles) {
     await runExclusivelyForCodexTrustConfig(configPath, async () => {
       try {
-        if (stillRemoved && !(await stillRemoved())) {
-          return
-        }
-        await request((id, ledgerPath) => ({
+        await removeIfCurrent(configPath, stillRemoved, (id, ledgerPath) => ({
           id,
           kind: 'removeOwned',
           configPath,
@@ -190,13 +211,31 @@ export function removeOrcaCreatedAntigravityTrustOffMain(
 ): Promise<void> {
   const ledgerPath = getAntigravityTrustLedgerPath()
   return runExclusivelyForCodexTrustConfig(ledgerPath, async () => {
+    let settingsFiles: string[]
     try {
-      if (stillRemoved && !(await stillRemoved())) {
-        return
-      }
-      await request((id) => ({ id, kind: 'removeAntigravityOwned', workspacePath, ledgerPath }))
+      const listed = await request((id) => ({
+        id,
+        kind: 'listAntigravityOwned',
+        workspacePath,
+        ledgerPath
+      }))
+      settingsFiles = listed.configFiles ?? []
     } catch (error) {
-      console.warn('[antigravity-trust] Failed to remove an Orca-created trust entry:', error)
+      console.warn('[antigravity-trust] Failed to list owned settings:', error)
+      return
+    }
+    for (const settingsPath of settingsFiles) {
+      try {
+        await removeIfCurrent(settingsPath, stillRemoved, (id) => ({
+          id,
+          kind: 'removeAntigravityOwned',
+          workspacePath,
+          ledgerPath,
+          settingsPath
+        }))
+      } catch (error) {
+        console.warn('[antigravity-trust] Failed to remove an Orca-created trust entry:', error)
+      }
     }
   })
 }

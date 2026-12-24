@@ -12,7 +12,10 @@ import {
   listCodexProjectTrustOwnedConfigs,
   removeOrcaCreatedProjectTrust
 } from './codex-project-trust-transaction'
-import { removeOrcaCreatedAntigravityTrust } from '../../../agent-launch/trust/antigravity-workspace-trust-removal'
+import {
+  listAntigravityTrustOwnedConfigs,
+  removeOrcaCreatedAntigravityTrust
+} from '../../../agent-launch/trust/antigravity-workspace-trust-removal'
 import type {
   CodexProjectTrustWorkerRequest,
   CodexProjectTrustWorkerResponse
@@ -50,8 +53,18 @@ export function handleCodexProjectTrustRequest(
       case 'removeOwned':
         removeOrcaCreatedProjectTrust(request.configPath, request.projectPath, request.ledgerPath)
         return { id: request.id, ok: true }
+      case 'listAntigravityOwned':
+        return {
+          id: request.id,
+          ok: true,
+          configFiles: listAntigravityTrustOwnedConfigs(request.ledgerPath, request.workspacePath)
+        }
       case 'removeAntigravityOwned':
-        removeOrcaCreatedAntigravityTrust(request.ledgerPath, request.workspacePath)
+        removeOrcaCreatedAntigravityTrust(
+          request.ledgerPath,
+          request.workspacePath,
+          request.settingsPath
+        )
         return { id: request.id, ok: true }
     }
   } catch (error) {
