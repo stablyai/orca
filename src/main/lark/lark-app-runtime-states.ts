@@ -40,15 +40,21 @@ export async function listLarkAppStates(
   })
 }
 
-/** Why an app is dead, from the state its connector card shows; null while it works or reconnects. */
-export function larkProblem(live: LarkAppRuntimeState | undefined): string | null {
-  if (live?.wsState === 'failed') {
-    const service = botLarkServiceName(live)
-    return live.wsFailureReason === 'auth_error'
-      ? `${service} rejected the saved credentials. Ask your owner to update them under Connectors → ${service}.`
-      : (live.wsFailureDetail ?? `${service} is disconnected; Orca keeps retrying.`)
+/** What is wrong with an app, from the state its card shows; null while it works, reconnects or can't be read. */
+export function larkProblem(live: LarkAppRuntimeState | undefined, hasClient: boolean) {
+  if (!hasClient) {
+    return { dead: true, text: live?.wsFailureDetail }
   }
-  return live && live.wsState !== 'disconnected'
-    ? null
-    : 'Feishu / Lark connection is starting or offline.'
+  if (live?.wsState !== 'failed' && live?.wsState !== 'disconnected') {
+    return null
+  }
+  const service = botLarkServiceName(live)
+  const place = live.tenantName || live.botName || live.appId
+  if (live.wsFailureReason === 'auth_error') {
+    const text = `${service} rejected the saved credentials for ${place}. Ask your owner to update them under Connectors → ${service}.`
+    return { dead: true, text }
+  }
+  return {
+    text: `${service} messages from ${place} do not arrive right now; Orca keeps retrying. Sending may still work.`
+  }
 }

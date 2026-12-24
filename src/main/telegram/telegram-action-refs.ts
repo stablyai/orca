@@ -188,23 +188,20 @@ const isTelegramHost = (v: unknown): v is TelegramActionHost =>
 export const resolveTelegramHost = (runtime: LocalChatActionRuntime) =>
   resolveLocalActionHost(runtime.telegramHost, runtime.telegramHostLifecycle, isTelegramHost)
 
-/** Why a link is dead, from the state its connector card shows; null while it works or reconnects. */
-export function telegramLinkProblem(
-  host: TelegramActionHost | null,
-  bot: Bot,
-  id: string
-): string | null {
+/** What is wrong with a link, from the state its card shows; null while it works or reconnects. */
+export function telegramLinkProblem(host: TelegramActionHost | null, bot: Bot, id: string) {
   const cred = host?.getCredential(id)
   const live = host?.getClient(id) && cred?.botId === bot.id ? host.toStatus(cred) : null
+  const handle = live && botTelegramHandle(live)
   if (live?.pollState === 'auth_error') {
-    return `Telegram rejected the token for ${botTelegramHandle(live)}. Ask your owner to reconnect it under Connectors → Telegram.`
+    const text = `Telegram rejected the token for ${handle}. Ask your owner to reconnect it under Connectors → Telegram.`
+    return { dead: true, text }
   }
-  if (live?.pollState === 'conflict') {
-    return `Another app or computer is polling ${botTelegramHandle(live)}. Ask your owner to stop it, then click Retry under Connectors → Telegram.`
+  if (!live?.ownerTelegramUserId) {
+    return { dead: true }
   }
-  return live?.ownerTelegramUserId && !['disconnected', 'failed'].includes(live.pollState)
-    ? null
-    : 'Telegram connection is starting, offline, or unclaimed.'
+  const text = `${handle} can send but not receive: another app, computer or webhook gets its messages. Ask your owner to stop it, then click Retry under Connectors → Telegram.`
+  return live.pollState === 'conflict' ? { text } : null
 }
 
 /** Validates text, enforces waking-conversation refusal, and posts one message to Telegram. */

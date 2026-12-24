@@ -5,11 +5,8 @@ import type {
   LocalChatConnectorState
 } from '../../shared/bots/bot-connectors-view'
 import type { ConnectorActionResponse } from '../../shared/connector-action-contract'
-import {
-  linksAvailability,
-  type LocalChatActionRuntime,
-  type LocalChatActions
-} from '../local-connectors/chat-actions'
+import type { LocalChatActionRuntime, LocalChatActions } from '../local-connectors/chat-actions'
+import { localLinksState } from '../local-connectors/local-links-state'
 import { larkProblem } from './lark-app-runtime-states'
 import { listLarkDirectory } from './lark-people-directory'
 import { abortedLarkAction, resolveLarkHost, type LarkActionHost } from './lark-action-context'
@@ -226,13 +223,21 @@ export const larkChatActions: LocalChatActions = {
       source: 'lark',
       tool: 'orca lark',
       actsAs: 'bot',
-      ...linksAvailability(apps.map((a) => larkProblem(states.find((s) => s.appId === a.appId)))),
       verbs: ['find', 'read', 'post', 'attach', 'react', 'edit', 'delete'],
-      restrictions: [
-        'find lists groups & known people',
-        'edit/delete own messages only',
-        ...(!allGroupReadActive ? ['read: group read needs im:message.group_msg approval'] : [])
-      ]
+      ...localLinksState(
+        apps.map(({ appId }) =>
+          larkProblem(
+            states.find((s) => s.appId === appId),
+            Boolean(host?.getRestClient(appId))
+          )
+        ),
+        'Feishu / Lark connection is starting or offline.',
+        [
+          'find lists groups & known people',
+          'edit/delete own messages only',
+          ...(!allGroupReadActive ? ['read: group read needs im:message.group_msg approval'] : [])
+        ]
+      )
     }
   },
 

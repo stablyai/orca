@@ -160,30 +160,54 @@ describe('Lark connector status recovery through real FakeLarkServer and RPC wir
     return res.value?.apps.find((a) => a.appId === appId)
   }
 
-  it('says why a rejected app is not connected for `orca bot connectors`, but rides out a dropped socket', async () => {
+  it('is not connected in `orca bot connectors` only when the credentials are rejected, and says when it can only send', async () => {
     const link = () => larkChatActions.capabilities(bots[0]!, ctx.runtime)
     const until = (state: string) =>
       vi.waitFor(async () => expect((await readApp(APP_OLD))?.wsState).toBe(state))
+    const reconnect = async () => {
+      await host.connectApp((await store.getApp(APP_OLD))!)
+      await until('connected')
+    }
     await host.start()
     await until('connected')
+    const healthy = await link()
+    expect(healthy).toMatchObject({ available: true })
+
+    // One failed read of the saved credentials says nothing about the live connection.
+    vi.spyOn(store, 'getAppsForBot').mockRejectedValueOnce(new Error('EACCES'))
+    expect(await link()).toMatchObject({ available: true })
+    expect(await link()).toEqual(healthy)
+
     // Refused until cleared, so the link cannot reconnect before it is read.
     server.endpointOverrides.push(...Array.from({ length: 1_000 }, () => ({ httpStatus: 500 })))
     server.forceDisconnect(APP_OLD)
     await until('reconnecting')
-    expect(await link()).toMatchObject({ available: true })
+    expect(await link()).toEqual(healthy)
     server.endpointOverrides.length = 0
     await until('connected')
+
+    server.endpointOverrides.push({ code: 1, msg: 'system busy' })
+    server.forceDisconnect(APP_OLD)
+    await until('failed')
+    expect(await link()).toEqual({
+      ...healthy,
+      restrictions: [
+        ...(healthy?.restrictions ?? []),
+        'Feishu messages from Northstar Labs do not arrive right now; Orca keeps retrying. Sending may still work.'
+      ]
+    })
+    await reconnect()
 
     server.endpointOverrides.push({ code: 1000040345, msg: 'app secret invalid' })
     server.forceDisconnect(APP_OLD)
     await until('failed')
     expect(await link()).toMatchObject({
       available: false,
-      unavailableReason: expect.stringContaining('Feishu rejected the saved credentials.')
+      unavailableReason:
+        'Feishu rejected the saved credentials for Northstar Labs. Ask your owner to update them under Connectors → Feishu.'
     })
-    await host.connectApp((await store.getApp(APP_OLD))!)
-    await until('connected')
-    expect(await link()).toMatchObject({ available: true })
+    await reconnect()
+    expect(await link()).toEqual(healthy)
   })
 
   it('classifies WS auth errors (1000040345) vs non-auth failures (code 1), refuses App ID/region changes on update, and reconnects on secret rotation', async () => {

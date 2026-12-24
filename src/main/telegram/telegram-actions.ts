@@ -4,11 +4,8 @@ import type { ConnectorActionResponse } from '../../shared/connector-action-cont
 import { normalizeTelegramUsername } from '../../shared/connector-bot-telegram-contract'
 import { inlineUntrusted } from '../../shared/quoted-text-fence'
 import { localGroupAllowed, localSenderRole } from '../local-connectors/sender-role'
-import {
-  abortedLocalAction,
-  linksAvailability,
-  type LocalChatActions
-} from '../local-connectors/chat-actions'
+import { abortedLocalAction, type LocalChatActions } from '../local-connectors/chat-actions'
+import { localLinksState } from '../local-connectors/local-links-state'
 import { isPrivateTelegramChatId } from './telegram-addressing'
 import type { TelegramBotApiClient } from './telegram-bot-api'
 import { handleTelegramRead } from './telegram-action-read-download'
@@ -262,9 +259,12 @@ export const telegramChatActions: LocalChatActions = {
     const host = await resolveTelegramHost(runtime)
     return {
       ...base,
-      ...linksAvailability(bots.map((link) => telegramLinkProblem(host, bot, link.telegramBotId))),
-      verbs: ['find', 'read', 'post'],
-      restrictions: ['read: --download only (no history)', 'find lists owner & seen Who can ask']
+      ...localLinksState(
+        bots.map((link) => telegramLinkProblem(host, bot, link.telegramBotId)),
+        'Telegram connection is starting, offline, or unclaimed.',
+        ['read: --download only (no history)', 'find lists owner & seen Who can ask']
+      ),
+      verbs: ['find', 'read', 'post']
     }
   },
   async act({ verb, ref, args }, context) {
