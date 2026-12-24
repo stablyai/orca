@@ -121,20 +121,17 @@ export class ToolRelayFronts {
     }
   }
 
-  /** Answers every daemon start's front, from each hello on (agents kept by older ones too). */
-  async serveAll(): Promise<void> {
-    const route = providerRelayRoute()
-    if (!route || this.closed) {
-      return
+  /** Answers every daemon start's front; returns true only when every start served cleanly. */
+  async serveAll(): Promise<boolean> {
+    const route = this.closed ? null : providerRelayRoute()
+    const all = route ? await route.all().catch(() => null) : null
+    let complete = all !== null
+    for (const client of all ?? []) {
+      const ok = !isNewerDaemonRelayClient(client) && (this.watch(client), await connected(client))
+      complete =
+        ok && (await this.serveOnce(client).then(Boolean.bind(null, true), () => false)) && complete
     }
-    for (const client of (await route.all().catch(() => [])).filter(
-      (c) => !isNewerDaemonRelayClient(c)
-    )) {
-      this.watch(client)
-      if (await connected(client)) {
-        await this.serveOnce(client).catch(() => {})
-      }
-    }
+    return complete
   }
 
   /**

@@ -9,10 +9,10 @@ import {
 import { formatContextTokenCount } from '../../../../../shared/native-chat/native-chat-context-usage-summary'
 import type { UsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import { getProviderDisplayName } from '../../../../../shared/agent-usage/display/usage-provider-windows'
-import { formatPrepaidBalanceSummary } from '../../../../../shared/agent-usage/display/prepaid-balance-format'
 import type { Translate } from '@/i18n/use-translate'
 import type { StatusBarUsageSection } from '../composition/status-bar-usage-sections'
 import { formatUsagePercentageLabel } from './usage-percentage-label'
+import { formatBalanceOnlyLabel } from './format-compact-extra-usage'
 
 /**
  * What a compact chip stands for, named in full: "Claude Fable 96% used", "Cursor Models 64% used".
@@ -26,14 +26,20 @@ export function formatUsageChipTitle(
 ): string {
   const providerName = getProviderDisplayName(p.provider)
   if (!headline) {
-    return p.prepaidBalance
-      ? `${providerName} ${formatPrepaidBalanceSummary(p.prepaidBalance)}`
-      : providerName
+    const balance = formatBalanceOnlyLabel(p, t)
+    return balance ? `${providerName} ${balance}` : providerName
   }
   const name = headline.label
   const subject =
     !name || name.startsWith(providerName) ? name || providerName : `${providerName} ${name}`
   return `${subject} ${formatUsagePercentageLabel(headline.window.usedPercent, display, t)}`
+}
+
+/** OpenCode's spend covers every provider it bills, not only Go, so it drops "Go". */
+export function getUsageRowProviderName(p: ProviderRateLimits): string {
+  return p.provider === 'opencode-go' && p.apiSpend
+    ? 'OpenCode'
+    : getProviderDisplayName(p.provider)
 }
 
 /** The muted label after an API-key chip's amount; the narrow bar keeps only "tok" for tokens. */
@@ -66,7 +72,7 @@ export function formatApiSpendChipTitle(
   t: Translate,
   locale: string
 ): string {
-  const providerName = getProviderDisplayName(p.provider)
+  const providerName = getUsageRowProviderName(p)
   const display = formatApiSpend(spend, locale)
   const heading = t('auto.components.status.bar.usageChipTitle.apiKey', '{{provider}} · API key', {
     provider: providerName

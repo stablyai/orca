@@ -174,8 +174,9 @@ export function supportedLegacyHints(
   ) {
     return []
   }
+  const quoting = `(The legacy relay accepts inline --body only. In cmd.exe use plain words in double quotes, as in --body "Ready to review". In fish, double literal backslashes first. Write an apostrophe as '\\'' in Bash, zsh or fish. In PowerShell double each apostrophe, including curly ones ('I''m ready' or 'I’’m ready'). Avoid embedded quotes and trailing backslashes in Windows PowerShell 5.1.)`
   return [
-    `${cliCommand} orchestration reply --id ${message.id} --from ${principal.terminal_handle} --body "..."`
+    `\`${cliCommand} orchestration reply --id ${message.id} --from ${principal.terminal_handle} --body '...'\` ${quoting}`
   ]
 }
 

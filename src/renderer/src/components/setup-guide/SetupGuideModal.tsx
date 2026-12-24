@@ -13,16 +13,17 @@ import {
   DialogTitle
 } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { FeatureWallSetupChecklist } from '../feature-wall/setup/FeatureWallSetupChecklist'
 import { useSetupGuideProgress } from './use-setup-guide-progress'
 import { useSetupGuideOpenCloseTelemetry } from './use-setup-guide-telemetry'
 import { useTranslate } from '@/i18n/use-translate'
+import { appStoreActions } from '@/store/actions'
 
 const SETUP_GUIDE_CLOSE_LINGER_MS = 300
 
 export default function SetupGuideModal(): JSX.Element | null {
-  const open = useAppStore((s) => s.activeModal === 'setup-guide')
+  const open = useAppStoreKey('activeModal', (activeModal) => activeModal === 'setup-guide')
   const [lingering, setLingering] = useState(open)
   useEffect(() => {
     if (open) {
@@ -47,10 +48,10 @@ function SetupGuideModalContent({
   lingering: boolean
 }): JSX.Element {
   const t = useTranslate()
-  const modalData = useAppStore((s) => s.modalData)
-  const closeModal = useAppStore((s) => s.closeModal)
-  const setupGuideSidebarDismissed = useAppStore((s) => s.setupGuideSidebarDismissed)
-  const setSetupGuideSidebarDismissed = useAppStore((s) => s.setSetupGuideSidebarDismissed)
+  const modalData = useAppStoreKey('modalData')
+  const closeModal = appStoreActions.closeModal
+  const setupGuideSidebarDismissed = useAppStoreKey('setupGuideSidebarDismissed')
+  const setSetupGuideSidebarDismissed = appStoreActions.setSetupGuideSidebarDismissed
   const setupSteps = useMemo(() => getFeatureWallSetupSteps(), [])
   const [userSelectedStep, setUserSelectedStep] = useState(false)
   const [orchestrationSkillInstalled, setOrchestrationSkillInstalled] = useState(false)

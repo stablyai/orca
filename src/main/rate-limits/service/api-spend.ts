@@ -12,13 +12,26 @@ import { hostUsageCacheFile, invokeHostUsageAnalytics } from '../../usage/host-u
 const API_SPEND_SOURCES = {
   claude: { key: 'claudeUsage', cacheFile: 'orca-claude-usage.json' },
   codex: { key: 'codexUsage', cacheFile: 'orca-codex-usage.json' },
+  'opencode-go': { key: 'openCodeUsage', cacheFile: 'orca-opencode-usage.json' },
   muse: { key: 'museUsage', cacheFile: 'orca-muse-usage.json' }
 } as const satisfies Partial<
   Record<ProviderRateLimits['provider'], { key: UsageProviderKey; cacheFile: string }>
 >
 
 export type ApiSpendProvider = keyof typeof API_SPEND_SOURCES
-export const API_SPEND_PROVIDERS: readonly ApiSpendProvider[] = ['claude', 'codex', 'muse']
+/** The rate-limit state slot each provider's reading lives in. */
+export const API_SPEND_SLOTS = {
+  claude: 'claude',
+  codex: 'codex',
+  'opencode-go': 'opencodeGo',
+  muse: 'muse'
+} as const satisfies Record<ApiSpendProvider, string>
+export const API_SPEND_PROVIDERS: readonly ApiSpendProvider[] = [
+  'claude',
+  'codex',
+  'opencode-go',
+  'muse'
+]
 
 // A first scan after tracking is turned on can be slow; a later poll asks again.
 const API_SPEND_READ_TIMEOUT_MS = 60_000
@@ -50,10 +63,15 @@ export async function readApiSpend(
 ): Promise<ProviderApiSpend | null | undefined> {
   const { cacheFile } = API_SPEND_SOURCES[provider]
   const path = hostUsageCacheFile(cacheFile)
-  const file = path ? await stat(path).catch(() => null) : null
-  // No cache file: tracking was never turned on here.
-  if (!path || !file) {
+  if (!path) {
     return null
+  }
+  // No cache file means tracking was never turned on here; any other stat failure is unknown.
+  const file = await stat(path).catch((error: NodeJS.ErrnoException) =>
+    error.code === 'ENOENT' ? null : undefined
+  )
+  if (!file) {
+    return file
   }
   if (trackingOffAt.get(provider) === file.mtimeMs) {
     return null

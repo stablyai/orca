@@ -13,6 +13,8 @@ export type MobileE2EEOutboundMemoryBudget = {
   registerBufferedAmount: (
     readBufferedAmount: () => number
   ) => MobileE2EEOutboundSocketMemory | null
+  /** Whether the process may hold this many more bytes in its sockets. */
+  canSend: (bytes: number) => boolean
   evidence: () => {
     bufferedBytes: number
     queuedBytes: number
@@ -50,7 +52,11 @@ export function createMobileE2EEOutboundMemoryBudget(options?: {
     return total
   }
 
+  const canSend = (bytes: number): boolean =>
+    Number.isFinite(bytes) && bytes >= 0 && bytes <= maxBufferedBytes - bufferedBytes()
+
   return {
+    canSend,
     claimQueuedBytes(bytes): (() => void) | null {
       if (
         !Number.isFinite(bytes) ||
@@ -74,11 +80,7 @@ export function createMobileE2EEOutboundMemoryBudget(options?: {
       bufferedSources.add(readBufferedAmount)
       let registered = true
       return {
-        canSend: (bytes) =>
-          registered &&
-          Number.isFinite(bytes) &&
-          bytes >= 0 &&
-          bytes <= maxBufferedBytes - bufferedBytes(),
+        canSend: (bytes) => registered && canSend(bytes),
         release: createRelease(() => {
           registered = false
           bufferedSources.delete(readBufferedAmount)
@@ -91,6 +93,16 @@ export function createMobileE2EEOutboundMemoryBudget(options?: {
       queuedFrames,
       sockets: bufferedSources.size
     })
+  }
+}
+
+/** For lanes: their bytes wait in a socket their link already counts, so they take no place of their own. */
+export function laneOutboundMemoryBudget(
+  budget: MobileE2EEOutboundMemoryBudget
+): MobileE2EEOutboundMemoryBudget {
+  return {
+    ...budget,
+    registerBufferedAmount: () => ({ canSend: budget.canSend, release: () => {} })
   }
 }
 

@@ -1,6 +1,7 @@
 import type { OrchestrationDb } from '../orchestration-db'
 import type { RunRow } from '../orchestration-records'
 import { stampQuestionTakes } from '../messages/mail-taker'
+import { noteRunQuestionTakers } from './run-question-takers'
 import { runCoordinatorKey } from '../../addressing/orchestration-caller-identity'
 
 /** A Run no one reads mail for: no coordinator, or one that is the chat `retiredChat` names. */
@@ -23,6 +24,7 @@ export function dropReaderlessRunQuestions(
   if (!run || !readerless(run, retiredChat)) {
     return
   }
+  noteRunQuestionTakers(db, runId)
   const ids = db.db
     .prepare(
       `SELECT q.message_id FROM question_threads q JOIN messages m ON m.id = q.message_id

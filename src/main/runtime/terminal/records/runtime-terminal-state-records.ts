@@ -8,7 +8,7 @@ import type {
 } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import type { PtyIncarnationId } from '../../../../shared/terminal/pty/lifecycle/pty-incarnation'
 import type { RuntimeSyncedLeaf } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import type { RuntimeTerminalRowMetadata } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
+import type { RuntimeTerminalProjection } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import type { TerminalOscLinkRange } from '../../../../shared/terminal/links/terminal-osc-link-ranges'
 import type { TerminalSideEffectFact } from '../../../../shared/terminal/output/terminal-side-effect-facts'
 import type { TerminalTitleTracker } from '../../../../shared/terminal/output/terminal-output-side-effects'
@@ -54,10 +54,14 @@ export type PtyRegistrationClaim = {
   exitedIncarnations: Set<PtyIncarnationId | null>
 }
 
+export type ChatWorkerRelease = { stopped: boolean; count?: () => boolean }
+
 export type RuntimeWorktreeTerminalSleepState = {
   worktreeId: string
   generation: number
   phase: 'stopping' | 'partial' | 'sleeping'
+  /** A chat-only worker release holds the slept chat, never a new worker in that workspace. */
+  workerRelease?: ChatWorkerRelease
   ptyIds: string[]
   terminalHandles: string[]
   terminalHandlesByPtyId: Record<string, string[]>
@@ -256,10 +260,7 @@ export type RuntimeHeadlessTerminal = {
   }
 }
 
-export type RuntimeVisibleTerminalState = {
-  lines: string[]
-  tailRows?: RuntimeTerminalRowMetadata[]
-  draft?: string
+export type RuntimeVisibleTerminalState = RuntimeTerminalProjection & {
   isAlternateScreen: boolean
   sequence: number
   generation: number

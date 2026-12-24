@@ -44,6 +44,18 @@ describe('assertWorktreeCleanForRemoval with tolerated shared links', () => {
       blocking: ['?? mine.txt']
     },
     {
+      name: 'keeps tracked moves and copies together even when an origin looks like an ignored link',
+      rows: [
+        'RM new.ts',
+        '?? docs-local/old.ts',
+        'C  copy.ts',
+        'a.ts',
+        '?? mine.txt',
+        '?? docs-local'
+      ],
+      blocking: ['RM ?? docs-local/old.ts -> new.ts', 'C  a.ts -> copy.ts', '?? mine.txt']
+    },
+    {
       name: 'matches Windows separators and a leading slash in the tolerated path',
       rows: ['?? docs-local/f1.txt'],
       blocking: [],

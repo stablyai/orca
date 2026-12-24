@@ -1,16 +1,18 @@
 import path from 'node:path'
 import { worktreeCreateGit } from '../../../git/worktrees/creation/worktree-create-git-executor'
 import { resolveProjectPrimaryMembersForWorktree } from '../task-folder/project-worktree-companion-members'
-import { qualifyRefWithRemote } from '../task-folder/task-folder-git'
+import { resolveTaskFolderForCheckout } from '../task-folder/task-folder-initial-commits'
+import { assertTaskFolderGitMembersShareRootFilesystem } from '../task-folder/task-folder-wsl-member-placement'
+import { taskFolderAnchorBases } from '../task-folder/task-folder-git'
 import { shouldRunSetupForCreate } from '../../../workspace-hooks/effective-hook-config'
-import { getEffectiveHooks } from '../../../workspace-hooks/hooks'
+import { getEffectiveHooksAsync } from '../../../workspace-hooks/hooks'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { Worktree } from '../../../../shared/worktree/types'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import {
   getLocalProjectGitExecOptions,
   getLocalProjectWorktreeGitOptions,
-  getWorktreeMirrorDistro
+  getWorktreeCreationMirrorDistro
 } from '../../../workspaces/execution-host/project-runtime-git-options'
 import {
   readDefaultBaseRefWithLocalGit,
@@ -29,7 +31,11 @@ import type {
   RemoteTrackingBase
 } from '../../repositories/runtime-remote-fetch-controller'
 import type { HostedReviewExecutionOptions } from '../../../source-control/hosted-review-git-options'
-import { hasLocalWorktreeBaseRef } from '../../../git/worktrees/creation/worktree-base-ref-probe'
+import {
+  hasLocalWorktreeBaseRef,
+  isTrackingCandidateFallbackUsable
+} from '../../../git/worktrees/creation/worktree-base-ref-probe'
+import { canCheckoutExistingLocalBranch } from './runtime-worktree-create-git'
 import { resolveRuntimeLocalWorktreeCreateCandidate } from './runtime-local-worktree-create-candidate'
 import {
   createRuntimeLocalGitWorktree,
@@ -101,12 +107,13 @@ async function performRuntimeLocalWorktreeCreate<T>(
     localBaseRefSuggestionDismissed:
       request.localBaseRefSuggestionDismissed ?? hostSettings.localBaseRefSuggestionDismissed
   }
-  const pathSettings = getWorktreePathSettings(repo, settings, getWorktreeMirrorDistro(store, repo))
+  const mirrorDistro = getWorktreeCreationMirrorDistro(store, repo)
+  const pathSettings = getWorktreePathSettings(repo, settings, mirrorDistro)
   const gitExecOptions = getLocalProjectGitExecOptions(store, repo)
   const worktreeGitOptions = getLocalProjectWorktreeGitOptions(store, repo)
   args.timing.recordExecutionHost(localWorktreeCreateExecutionHost(gitExecOptions))
   // Resolve ask setup before Git work; checking after add formerly orphaned refused worktrees.
-  if (getEffectiveHooks(repo)?.scripts.setup) {
+  if ((await getEffectiveHooksAsync(repo))?.scripts.setup) {
     try {
       shouldRunSetupForCreate(repo, resolveRuntimeSetupDecision(request))
     } catch (error) {
@@ -124,19 +131,17 @@ async function performRuntimeLocalWorktreeCreate<T>(
     !request.branchNameOverride && settings.branchPrefix === 'git-username'
       ? resolveLocalGitUsername(repo.path)
       : Promise.resolve('')
-  const anchorMemberPlan = resolveProjectPrimaryMembersForWorktree(args.store, repo)
-  const anchorOverrideBase = anchorMemberPlan
-    ? qualifyRefWithRemote(
-        request.memberBaseBranches?.[anchorMemberPlan.anchor.memberId],
-        anchorMemberPlan.anchor.defaultRemote
-      )
-    : undefined
-  const anchorDefaultBase = anchorMemberPlan
-    ? qualifyRefWithRemote(
-        anchorMemberPlan.anchor.defaultBaseBranch,
-        anchorMemberPlan.anchor.defaultRemote
-      )
-    : undefined
+  const anchorMemberPlan = resolveProjectPrimaryMembersForWorktree(store, repo, request)
+  assertTaskFolderGitMembersShareRootFilesystem(
+    anchorMemberPlan,
+    () => computeWorkspaceRoot(repo.path, pathSettings),
+    gitExecOptions.wslDistro
+  )
+  const { anchorOverrideBase, anchorDefaultBase } = taskFolderAnchorBases(
+    anchorMemberPlan?.anchor,
+    request.memberBaseBranches
+  )
+  const resolvedTrackingBaseProbes = new Map<string, RemoteTrackingBase>()
   const baseBranchPromise = resolveWorktreeCreateBase({
     requestedBaseBranch: anchorOverrideBase ?? request.baseBranch,
     repoWorktreeBaseRef: anchorDefaultBase ?? repo.worktreeBaseRef,
@@ -148,11 +153,18 @@ async function performRuntimeLocalWorktreeCreate<T>(
         candidate,
         worktreeGitOptions
       )
-      if (
-        remoteBase &&
-        (await args.hasRemoteTrackingRef(repo.path, remoteBase, worktreeGitOptions))
-      ) {
-        return true
+      if (remoteBase) {
+        if (await args.hasRemoteTrackingRef(repo.path, remoteBase, worktreeGitOptions)) {
+          // Only cache positive tracking hits so transient misses never suppress a refresh.
+          resolvedTrackingBaseProbes.set(candidate, remoteBase)
+          return true
+        }
+        return isTrackingCandidateFallbackUsable(
+          repo.path,
+          candidate,
+          remoteBase.ref,
+          worktreeGitOptions
+        )
       }
       return hasLocalWorktreeBaseRef(repo.path, candidate, worktreeGitOptions)
     }
@@ -163,41 +175,69 @@ async function performRuntimeLocalWorktreeCreate<T>(
       'Could not resolve a default base ref for this repo. Pass an explicit --base-branch and try again.'
     )
   }
+  const reusedTrackingBase = resolvedTrackingBaseProbes.get(baseBranch)
   const base = await resolveRuntimeLocalWorktreeCreateBase({
     repoPath: repo.path,
     baseBranch,
     localWorktreeGitOptions: worktreeGitOptions,
     allowLocalBaseFallback: request.allowLocalBaseFallback === true,
+    preprobed: reusedTrackingBase ? { remoteTrackingBase: reusedTrackingBase } : undefined,
     resolveRemoteTrackingBase: args.resolveRemoteTrackingBase,
     hasRemoteTrackingRef: args.hasRemoteTrackingRef,
     refreshRemoteTrackingBase: args.refreshRemoteTrackingBase,
+    fetchRemote: args.fetchRemote,
     timing: args.timing
   })
   const baseRefRefresh = startRuntimeLocalBaseRefRefresh({
     repoPath: repo.path,
     base,
+    allowLocalBaseFallback: request.allowLocalBaseFallback === true,
     localWorktreeGitOptions: worktreeGitOptions,
+    hasRemoteTrackingRef: args.hasRemoteTrackingRef,
     refreshRemoteTrackingBase: args.refreshRemoteTrackingBase,
     fetchRemote: args.fetchRemote,
     timing: args.timing
   })
-  const candidate = await args.timing.time('resolve_name', () =>
-    resolveRuntimeLocalWorktreeCreateCandidate({
-      request,
-      repo,
-      settings,
-      worktreePathSettings: pathSettings,
-      workspaceRoot: computeWorkspaceRoot(repo.path, pathSettings),
-      username,
-      store,
-      baseBranch: base.baseBranch,
-      remoteTrackingBase: base.remoteTrackingBase,
-      localWorktreeGitOptions: worktreeGitOptions,
-      hostedReviewExecutionContext: args.hostedReviewExecutionContext,
-      pathClaim
-    })
-  )
-  const multiMemberPlan = resolveProjectPrimaryMembersForWorktree(store, repo)
+  const resolveCandidate = () =>
+    args.timing.time('resolve_name', () =>
+      resolveRuntimeLocalWorktreeCreateCandidate({
+        request,
+        repo,
+        settings,
+        worktreePathSettings: pathSettings,
+        workspaceRoot: computeWorkspaceRoot(repo.path, pathSettings),
+        username,
+        store,
+        baseBranch: base.remoteTrackingBase ? base.remoteTrackingBase.ref : base.baseBranch,
+        remoteTrackingBase: base.remoteTrackingBase,
+        localWorktreeGitOptions: worktreeGitOptions,
+        hostedReviewExecutionContext: args.hostedReviewExecutionContext,
+        pathClaim
+      })
+    )
+  const hadTrackingBaseBeforeRefresh = base.remoteTrackingBase !== null
+  let candidate = await resolveCandidate()
+  await baseRefRefresh.finish(candidate.checkoutExistingBranch, {
+    skipRequiredBaseSettlement:
+      request.branchIntent === 'open-existing-v2' && candidate.checkoutExistingBranch
+  })
+  const settledNamingBase = base.remoteTrackingBase ? base.remoteTrackingBase.ref : base.baseBranch
+  if (
+    hadTrackingBaseBeforeRefresh &&
+    request.branchIntent !== 'open-existing-v2' &&
+    candidate.checkoutExistingBranch &&
+    !(await canCheckoutExistingLocalBranch(
+      repo.path,
+      candidate.branchName,
+      settledNamingBase,
+      worktreeGitOptions
+    ))
+  ) {
+    // Re-run naming against the settled exact base so implicit branch reuse never opens a branch at the wrong commit.
+    pathClaim.release()
+    candidate = await resolveCandidate()
+  }
+  const multiMemberPlan = await resolveTaskFolderForCheckout(store, repo, request)
   const taskFolderRootPath = multiMemberPlan ? candidate.worktreePath : undefined
   const effectiveWorktreePath =
     multiMemberPlan && taskFolderRootPath
@@ -251,12 +291,15 @@ async function performRuntimeLocalWorktreeCreate<T>(
       },
       timing: args.timing
     })
+    const staleBaseWarning = [git.staleBaseWarning, materialized.staleBaseWarning]
+      .filter(Boolean)
+      .join(' ')
     return {
       ...materialized,
       worktreePath: effectiveWorktreePath,
       created: git.created,
       addResult: git.addResult,
-      ...(git.staleBaseWarning ? { staleBaseWarning: git.staleBaseWarning } : {}),
+      ...(staleBaseWarning ? { staleBaseWarning } : {}),
       ...(base.baseFallback ? { baseFallback: base.baseFallback } : {})
     }
   } finally {

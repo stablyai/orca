@@ -20,6 +20,27 @@ function reportedBooleanSettingReader<Variant extends string>(
   }
 }
 
+export const botQueueFollowUpsRead = connectionHostSettingsRead(
+  bindDeferredRpcOperation(
+    defineRpcOperation({
+      name: 'settings.bot-follow-up-behavior-or-skip',
+      method: 'settings.get',
+      acceptance: 'success-result-or-skip',
+      barrier: 'after-caller-barrier',
+      read: (raw: unknown) => {
+        const settings = raw == null ? undefined : settingsMember(raw)
+        const value = settings == null ? undefined : settingsField(settings, 'botFollowUps')
+        return {
+          compatible: true as const,
+          variant: 'bot-follow-up-behavior' as const,
+          value: value === 'queue' || value === 'steer' ? value === 'queue' : null,
+          salvage: { droppedPaths: [], droppedCount: 0 }
+        }
+      }
+    })
+  )
+)
+
 const rawQueueFollowUpsRead = bindDeferredRpcOperation(
   defineRpcOperation({
     name: 'settings.native-chat-follow-up-behavior-or-skip',

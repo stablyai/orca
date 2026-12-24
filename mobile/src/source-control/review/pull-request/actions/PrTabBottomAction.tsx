@@ -7,7 +7,11 @@ import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { resolveGitHubPRMergeMethods } from '../../../../../../src/shared/github/pull-requests/merge/pull-request-merge-methods'
 import { resolveGitHubPRMergeState } from '../../../../../../src/shared/github/pull-requests/merge/pull-request-merge-state'
-import { MOBILE_GITHUB_MARK_PR_READY_RUNTIME_CAPABILITY } from '../../../../../../src/shared/source-control/runtime/source-control-runtime-capabilities'
+import { resolveGitLabMRMergeState } from '../../../../../../src/shared/gitlab/gitlab-mr-merge-state'
+import {
+  GITLAB_READY_FOR_REVIEW_RUNTIME_CAPABILITY,
+  MOBILE_GITHUB_MARK_PR_READY_RUNTIME_CAPABILITY
+} from '../../../../../../src/shared/source-control/runtime/source-control-runtime-capabilities'
 import { useRouteCapability } from '../../../../worktree/execution-hosts/use-workspace-client'
 import { buildResolveConflictsPrompt } from '../../agent-launch/pr-ai-triage-prompt'
 import { useMobileLaunchAgentLabel } from '../../../../session/agent-launch/use-mobile-launch-agent-label'
@@ -26,10 +30,22 @@ export function PrTabBottomAction({ tab, bottomInset }: { tab: MobilePrTab; bott
   const colors = useMobileColors()
   const t = useMobileTranslation()
   const { state, actions } = tab
-  const canMarkReady = useRouteCapability(MOBILE_GITHUB_MARK_PR_READY_RUNTIME_CAPABILITY)
+  const isGitLab =
+    state.kind === 'ready' ? state.data.provider === 'gitlab' : tab.provider === 'gitlab'
+  const canMarkGitHubReady = useRouteCapability(MOBILE_GITHUB_MARK_PR_READY_RUNTIME_CAPABILITY)
+  const canMarkGitLabReady = useRouteCapability(GITLAB_READY_FOR_REVIEW_RUNTIME_CAPABILITY)
+  const canMarkReady = isGitLab ? canMarkGitLabReady : canMarkGitHubReady
   const footerStyle = [styles.footer, { paddingBottom: Math.max(bottomInset, spacing.md) }]
   const conflicting =
-    state.kind === 'ready' && resolveGitHubPRMergeState(state.data.pr).kind === 'conflicts'
+    state.kind === 'ready' &&
+    (isGitLab
+      ? resolveGitLabMRMergeState({
+          state: state.data.pr.state,
+          status: state.data.pr.checksStatus,
+          mergeable: state.data.pr.mergeable,
+          mergeStateStatus: state.data.pr.mergeStateStatus
+        }).kind === 'conflicts'
+      : resolveGitHubPRMergeState(state.data.pr).kind === 'conflicts')
   const { hostCapabilities } = useHostProtocolGates()
   const agent = useMobileLaunchAgentLabel({
     client: tab.client,
@@ -45,7 +61,11 @@ export function PrTabBottomAction({ tab, bottomInset }: { tab: MobilePrTab; bott
         <ActionButton
           tone="primary"
           icon={GitPullRequest}
-          label={t('pullRequest.tab.createPullRequest', 'Create pull request')}
+          label={
+            isGitLab
+              ? t('pullRequest.tab.createMergeRequest', 'Create merge request')
+              : t('pullRequest.tab.createPullRequest', 'Create pull request')
+          }
           onPress={tab.openCreatePrSheet}
           disabled={!tab.client || !tab.gitBranch}
         />
@@ -97,11 +117,19 @@ export function PrTabBottomAction({ tab, bottomInset }: { tab: MobilePrTab; bott
   const autoMerge = actions.resolveAutoMerge(pr.autoMergeEnabled ?? false)
   const effective = { ...pr, state: prState, autoMergeEnabled: autoMerge }
   const { defaultMethod } = resolveGitHubPRMergeMethods(pr.mergeMethodSettings ?? null)
-  const merge = presentPrMerge(effective, defaultMethod, t)
-  const decision = resolveGitHubPRMergeState(effective)
+  const merge = presentPrMerge(effective, defaultMethod, t, isGitLab ? 'gitlab' : 'github')
+  const githubDecision = isGitLab ? null : resolveGitHubPRMergeState(effective)
+  const isConflict = isGitLab
+    ? resolveGitLabMRMergeState({
+        state: effective.state,
+        status: effective.checksStatus,
+        mergeable: effective.mergeable,
+        mergeStateStatus: effective.mergeStateStatus
+      }).kind === 'conflicts'
+    : githubDecision?.kind === 'conflicts'
   const autoMergeBusy = actions.isBusy({ kind: 'autoMerge' })
   // The dock has no bar, so conflicts get the bar's own fix here, named by the button rather than a reason line.
-  if (decision.kind === 'conflicts') {
+  if (isConflict) {
     const notice = tab.triage.noticeFor('resolve-conflicts')
     return (
       <View style={footerStyle}>
@@ -126,6 +154,7 @@ export function PrTabBottomAction({ tab, bottomInset }: { tab: MobilePrTab; bott
             void tab.triage.launch('resolve-conflicts', () =>
               buildResolveConflictsPrompt({
                 prNumber: pr.number,
+                provider: isGitLab ? 'gitlab' : 'github',
                 baseRef: pr.conflictSummary?.baseRef ?? pr.baseRefName ?? null,
                 files: pr.conflictSummary?.files ?? [],
                 worktreeId: tab.worktreeId
@@ -158,7 +187,7 @@ export function PrTabBottomAction({ tab, bottomInset }: { tab: MobilePrTab; bott
         busy={actions.isBusy({ kind: 'merge' })}
       />
     )
-  } else if (decision.autoMergeAction === 'disable_auto_merge') {
+  } else if (githubDecision?.autoMergeAction === 'disable_auto_merge') {
     action = (
       <View style={styles.actionRow}>
         <ActionButton
@@ -176,7 +205,7 @@ export function PrTabBottomAction({ tab, bottomInset }: { tab: MobilePrTab; bott
         />
       </View>
     )
-  } else if (decision.autoMergeAction !== null && merge.showAutoMerge) {
+  } else if (githubDecision && githubDecision.autoMergeAction !== null && merge.showAutoMerge) {
     action = (
       <ActionButton
         tone="secondary"

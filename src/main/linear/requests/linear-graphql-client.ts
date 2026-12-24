@@ -1,7 +1,11 @@
+import { mainSessionFetch } from '../../network/main-session-fetch'
 import {
   AuthenticationLinearError,
   LinearError,
+  RateLimitedLinearError,
+  ResponseUnreadableLinearError,
   isAuthFailurePayload,
+  isRateLimitPayload,
   isRecord,
   normalizeGraphQLErrors,
   parseLinearError
@@ -106,7 +110,7 @@ export class LinearGraphQLClient {
     }
     let response: Response
     try {
-      response = await fetch(this.apiUrl, {
+      response = await mainSessionFetch(this.apiUrl, {
         ...this.requestInit,
         method: this.requestInit.method ?? 'POST',
         headers: mergedHeaders,
@@ -125,7 +129,7 @@ export class LinearGraphQLClient {
     } catch (parseError) {
       if (response.ok) {
         const message = parseError instanceof Error ? parseError.message : String(parseError)
-        throw new LinearError(`Linear API response parse failed: ${message}`, {
+        throw new ResponseUnreadableLinearError(`Linear API response parse failed: ${message}`, {
           status: response.status,
           cause: parseError
         })
@@ -140,6 +144,9 @@ export class LinearGraphQLClient {
       const details = { status: response.status, errors, data, raw: payload }
       if (isAuthFailurePayload(response.status, errors)) {
         throw new AuthenticationLinearError(message, details)
+      }
+      if (isRateLimitPayload(response.status, errors)) {
+        throw new RateLimitedLinearError(message, details, response.headers)
       }
       throw new LinearError(message, details)
     }

@@ -114,6 +114,8 @@ function createFakeJournal() {
 
   const journal = {
     isClosed: false,
+    identity: { sessionId: 'chat-1' },
+    commitsInFlight: 0,
     cursor: () => ({ epoch: 'epoch-1', sequence }),
     physicalCursor: () => ({ epoch: 'epoch-1', sequence }),
     openingCursor: () => ({ epoch: 'epoch-1', sequence: 0 }),
@@ -273,6 +275,72 @@ describe('status observer and work read coalescing', () => {
     expect(fake.observerReadCount()).toBe(2)
   })
 
+  it('re-reads when botSession flips at the same cursor and re-evaluates quietEnd on cache hits', async () => {
+    const fake = createFakeJournal()
+    const projections = new StructuredAgentSessionJournalProjections()
+    const capture = () => ({ authority: makeAuthority(), contextId: null })
+    fake.setSequence(1)
+
+    const p1 = projections.readSql(fake.journal, capture, () => {}, undefined, {
+      botSession: false,
+      quietEnd: () => false
+    })
+    await vi.waitFor(() => expect(fake.observerReadCount()).toBe(1))
+    const first = fake.observerDeferreds[0]!
+    expect(first.input.botSession).toBeUndefined()
+    const base = makeObserverResult(1, first.input.authority)
+    first.deferred.resolve({
+      ...base,
+      state: {
+        ...base.state,
+        latestRequest: {
+          kind: 'turn',
+          id: 't1',
+          turnState: 'completed',
+          outcome: 'success',
+          settledAt: 1
+        },
+        summary: { ...base.state.summary, lastAssistantMessage: 'NO_REPLY', turnOutcome: 'success' }
+      }
+    })
+    const nonBot = await p1
+    expect(nonBot?.state.quiet).toBeUndefined()
+
+    let quietEnd = false
+    const p2 = projections.readSql(fake.journal, capture, () => {}, undefined, {
+      botSession: true,
+      quietEnd: () => quietEnd
+    })
+    await vi.waitFor(() => expect(fake.observerReadCount()).toBe(2))
+    const second = fake.observerDeferreds[1]!
+    expect(second.input.botSession).toBe(true)
+    const botBase = makeObserverResult(1, second.input.authority)
+    second.deferred.resolve({
+      ...botBase,
+      state: {
+        ...botBase.state,
+        latestRequest: {
+          kind: 'turn',
+          id: 't1',
+          turnState: 'completed',
+          outcome: 'success',
+          settledAt: 1
+        },
+        summary: { ...botBase.state.summary, turnOutcome: 'success' }
+      }
+    })
+    const botNormal = await p2
+    expect(botNormal?.state.quiet).toBeUndefined()
+
+    quietEnd = true
+    const botQuiet = await projections.readSql(fake.journal, capture, () => {}, undefined, {
+      botSession: true,
+      quietEnd: () => quietEnd
+    })
+    expect(fake.observerReadCount()).toBe(2)
+    expect(botQuiet?.state.quiet).toBe(true)
+  })
+
   it('single-flights concurrent readWorkSql calls and aborts only once every waiter aborts', async () => {
     const fake = createFakeJournal()
     const projections = new StructuredAgentSessionJournalProjections()
@@ -365,5 +433,59 @@ describe('status observer and work read coalescing', () => {
     stale.deferred.resolve(makeObserverResult(1, stale.input.authority))
     await oldPublish
     expect(feed.readPublished('chat-reopen')?.status).toBe('idle')
+  })
+
+  it('stops publishing a status whose journal position was lost, and logs it once', async () => {
+    const fake = createFakeJournal()
+    // Saved one row past the handle: its acknowledgement is pending for three reads, then lost.
+    fake.journal.commitsInFlight = 1
+    const observer = vi.fn(async (input: JournalObserverRead) => {
+      if (observer.mock.calls.length === 4) {
+        fake.journal.commitsInFlight = 0
+      }
+      // Ends the endless retry this guards against.
+      if (observer.mock.calls.length > 4) {
+        fake.setSequence(2)
+      }
+      return makeObserverResult(2, input.authority)
+    })
+    fake.journal.reads.observer = observer
+    const warn = vi.fn()
+    const feed = new StructuredAgentSessionStatusFeed({
+      sessions: new Map<string, StatusFeedSession>([
+        [
+          'chat-1',
+          {
+            journal: fake.journal,
+            params: {
+              provider: 'claude',
+              location: {
+                executionHostId: 'local',
+                wslDistro: null,
+                workspaceId: 'ws-1',
+                workspaceKind: 'git-worktree'
+              }
+            }
+          }
+        ]
+      ]),
+      getConversation: () => null,
+      now: () => 10_000,
+      logger: { warn, error: vi.fn() }
+    })
+
+    await feed.publish('chat-1', fake.journal)
+
+    expect(observer).toHaveBeenCalledTimes(4)
+    expect(warn.mock.calls).toEqual([
+      [
+        'reading chat status failed',
+        {
+          scope: 'status-read',
+          sessionId: 'chat-1',
+          error: expect.objectContaining({ code: 'journal_position_lost' })
+        }
+      ]
+    ])
   })
 })
