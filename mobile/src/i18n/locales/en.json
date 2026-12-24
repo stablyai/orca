@@ -4079,6 +4079,7 @@
     "useImageUpload": {
       "imageCountLimit": "Up to {{max}} images per message. Remove other images or split the screenshot.",
       "disconnected": "Attach failed (disconnected)",
+      "cameraPermissionDenied": "Camera permission denied",
       "permissionDenied": "Photo permission denied",
       "imageTooLarge": "Image too large to attach",
       "attachFailed": "Attach failed"

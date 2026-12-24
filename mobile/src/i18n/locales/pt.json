@@ -1053,6 +1053,7 @@
       "imageCountLimit": "Você pode anexar até {{max}} imagens por mensagem. Remova outras imagens ou divida a captura de tela.",
       "disconnected": "Falha ao anexar (desconectado)",
       "imageTooLarge": "Imagem grande demais para anexar",
+      "cameraPermissionDenied": "Permissão da câmera negada",
       "permissionDenied": "Permissão de acesso às fotos negada"
     },
     "textAttachmentPreview": {

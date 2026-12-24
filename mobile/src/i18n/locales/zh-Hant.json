@@ -1018,6 +1018,7 @@
       "imageCountLimit": "每則訊息最多可附加 {{max}} 張圖片。請移除其他圖片或分割螢幕截圖。",
       "disconnected": "附加失敗（連線已中斷）",
       "imageTooLarge": "圖片太大，無法附加",
+      "cameraPermissionDenied": "相機權限遭拒",
       "permissionDenied": "照片存取權限遭拒"
     },
     "textAttachmentPreview": {

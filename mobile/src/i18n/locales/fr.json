@@ -1061,6 +1061,7 @@
       "imageCountLimit": "Vous pouvez joindre jusqu’à {{max}} images par message. Retirez d’autres images ou scindez la capture d’écran.",
       "disconnected": "Échec de l'ajout (déconnecté)",
       "imageTooLarge": "Image trop volumineuse pour être jointe",
+      "cameraPermissionDenied": "Accès à l'appareil photo refusé",
       "permissionDenied": "Accès aux photos refusé"
     },
     "textAttachmentPreview": {

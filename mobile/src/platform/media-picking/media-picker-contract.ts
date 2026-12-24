@@ -75,6 +75,15 @@ export class ImageLibraryPermissionError extends Error {
   }
 }
 
+/** A subclass so every existing permission check still catches a camera denial. */
+export class CameraPermissionError extends ImageLibraryPermissionError {
+  constructor() {
+    super()
+    this.message = 'Camera permission denied'
+    this.name = 'CameraPermissionError'
+  }
+}
+
 // A hook supplies the page’s bridge context. Cancellation returns null/empty; refusal rejects so callers can show failure.
 export type MediaPicker = {
   pickImage: (source: MobileImageSource) => Promise<PickedMobileImage | null>

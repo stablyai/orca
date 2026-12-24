@@ -1014,6 +1014,7 @@
       "imageCountLimit": "1 メッセージにつき画像は {{max}} 枚までです。他の画像を削除するか、スクリーンショットを分割してください。",
       "disconnected": "添付に失敗しました（接続切断）。",
       "imageTooLarge": "画像が大きすぎて添付できません。",
+      "cameraPermissionDenied": "カメラへのアクセスが拒否されました",
       "permissionDenied": "写真へのアクセスが拒否されました。"
     },
     "textAttachmentPreview": {

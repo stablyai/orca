@@ -1019,6 +1019,7 @@
       "attachFailed": "添加失败",
       "disconnected": "添加失败（连接已断开）",
       "imageTooLarge": "图片过大，无法添加",
+      "cameraPermissionDenied": "相机权限被拒绝",
       "permissionDenied": "照片访问权限被拒绝"
     },
     "textAttachmentPreview": {

@@ -1019,6 +1019,7 @@
       "imageCountLimit": "Pro Nachricht sind bis zu {{max}} Bilder möglich. Entferne andere Bilder oder teile den Screenshot auf.",
       "disconnected": "Anhängen fehlgeschlagen (nicht verbunden)",
       "imageTooLarge": "Bild zum Anhängen zu groß",
+      "cameraPermissionDenied": "Kamerazugriff verweigert",
       "permissionDenied": "Zugriff auf Fotos verweigert"
     },
     "textAttachmentPreview": {

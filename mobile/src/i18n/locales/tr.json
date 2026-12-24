@@ -1005,6 +1005,7 @@
       "imageCountLimit": "Mesaj başına en fazla {{max}} görsel eklenebilir. Diğer görselleri kaldırın veya ekran görüntüsünü bölün.",
       "disconnected": "Eklenemedi (bağlantı yok)",
       "imageTooLarge": "Görsel eklenemeyecek kadar büyük",
+      "cameraPermissionDenied": "Kamera izni reddedildi",
       "permissionDenied": "Fotoğraf erişim izni reddedildi"
     },
     "textAttachmentPreview": {
