@@ -215,6 +215,7 @@ export const WINDOWS_BOUNDARY_TESTS = [
   'src/main/windows/windows-native-registry.test.ts',
   'src/main/windows-dpapi/current-user-unprotect.win32.test.ts',
   'src/main/power/windows-power-request.win32.test.ts',
+  'src/main/wsl/filesystem/windows-drive-connections.win32.test.ts',
   'src/main/daemon/provider-relay/testing/provider-relay-windows-exit.win32.test.ts',
   'src/main/git/worktrees/removal/worktree-removal-real-git.test.ts',
   'src/main/git/worktrees/removal/detached-worktree-removal-real-git.test.ts',
