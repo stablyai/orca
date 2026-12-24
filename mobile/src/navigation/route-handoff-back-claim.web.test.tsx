@@ -153,7 +153,7 @@ it('prevents a hidden underlying screen from claiming Back over the pushed scree
       </BackClaimScopeContext>
       {pushed ? (
         <BackClaimScopeContext value="pushed">
-          <RouteShownContext value={true}>
+          <RouteShownContext value>
             <LateRouteHandoffChild />
           </RouteShownContext>
         </BackClaimScopeContext>

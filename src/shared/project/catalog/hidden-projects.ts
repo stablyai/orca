@@ -4,6 +4,8 @@ import {
   normalizeExecutionHostId,
   type ExecutionHostId
 } from '../../execution-host/execution-host'
+import { groupedBy } from '../../collections/grouped-by'
+import type { ProjectGroup } from '../groups/project-group-types'
 import type { Repo } from '../../repository/repo-types'
 import { getWorktreeIdFromHostIdentity } from '../../worktree/host-qualified-identity'
 import { parseWorkspaceKey } from '../../workspace/identity/workspace-scope'
@@ -231,6 +233,44 @@ export function withoutHiddenRepos<R extends HostedRepoRow>(repos: readonly R[])
   return repos.some(isRepoHiddenFromProjects)
     ? repos.filter((repo) => !isRepoHiddenFromProjects(repo))
     : repos
+}
+
+/** Groups whose subtree holds projects, all of them hidden; a group with no projects yet is not one (#38214). */
+export function fullyHiddenProjectGroupIds(
+  groups: readonly Pick<ProjectGroup, 'id' | 'parentGroupId'>[],
+  repos: readonly (Pick<Repo, 'projectGroupId'> & HostedRepoRow)[]
+): ReadonlySet<string> {
+  const listedGroupIds = new Set<string>()
+  const hiddenGroupIds = new Set<string>()
+  for (const repo of repos) {
+    if (repo.projectGroupId) {
+      const groupIds = isRepoHiddenFromProjects(repo) ? hiddenGroupIds : listedGroupIds
+      groupIds.add(repo.projectGroupId)
+    }
+  }
+  const fullyHidden = new Set<string>()
+  if (hiddenGroupIds.size === 0) {
+    return fullyHidden
+  }
+  const childrenById = groupedBy(groups, (group) => group.parentGroupId)
+  const judged = new Set<string>()
+  const isFullyHidden = ({ id }: Pick<ProjectGroup, 'id'>): boolean => {
+    // Marked before recursing so a malformed parent cycle cannot loop forever.
+    if (!judged.has(id)) {
+      judged.add(id)
+      const children = childrenById.get(id) ?? []
+      if (
+        !listedGroupIds.has(id) &&
+        (hiddenGroupIds.has(id) || children.length > 0) &&
+        children.every(isFullyHidden)
+      ) {
+        fullyHidden.add(id)
+      }
+    }
+    return fullyHidden.has(id)
+  }
+  groups.forEach(isFullyHidden)
+  return fullyHidden
 }
 
 /** Filter ids whose every copy is hidden select nothing visible; drop them rather than show an empty list. */

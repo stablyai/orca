@@ -1,7 +1,6 @@
 import { withoutBlockedFullAccess } from '../permissions/agent-full-access-args'
 import { withFreshOmpLaunch, isFreshOmpLaunchCommand } from './omp-fresh-launch'
 import { withOmpDraftCleanup } from './omp-draft-launch'
-import '../../agent-status/process/shell-process-detection'
 import type { SleepingAgentLaunchConfig } from '../../agent-session/lifecycle/agent-session-resume'
 import {
   clearEnvCommand,
@@ -135,7 +134,10 @@ function planAgentStartup(args: AgentStartupPlanArgs): AgentStartupPlan | null {
   const windowsUnsafeInlinePrompt =
     (shell === 'cmd' || shell === 'powershell') && hasControlByte(quotedPrompt)
   if (config.promptInjectionMode === 'argv' && !windowsUnsafeInlinePrompt) {
-    const promptSeparator = argvPromptSeparator(agent, baseCommand.command, args.agentArgs, shell)
+    const promptSeparator =
+      config.argvPromptSeparatorDashPromptsOnly && !trimmedPrompt.startsWith('-')
+        ? ''
+        : argvPromptSeparator(agent, baseCommand.command, args.agentArgs, shell)
     return {
       agent,
       launchCommand:

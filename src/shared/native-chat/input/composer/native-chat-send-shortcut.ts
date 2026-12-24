@@ -1,16 +1,18 @@
-/** Which key sends a chat message; with `mod-enter`, plain Enter adds a line. */
-export type NativeChatSendShortcut = 'enter' | 'mod-enter'
+/** Which key sends a chat message; with any but `enter`, plain Enter adds a line. */
+export type NativeChatSendShortcut = 'enter' | 'mod-enter' | 'shift-enter'
 
 export function nativeChatSendShortcut(
   settings: { readonly nativeChatSendShortcut?: unknown } | null | undefined
 ): NativeChatSendShortcut {
-  return settings?.nativeChatSendShortcut === 'mod-enter' ? 'mod-enter' : 'enter'
+  const shortcut = settings?.nativeChatSendShortcut
+  return shortcut === 'mod-enter' || shortcut === 'shift-enter' ? shortcut : 'enter'
 }
 
 /** `alternate` sends the other way than the follow-up setting; its chord moves aside when Mod+Enter sends. */
 export const NATIVE_CHAT_SEND_BINDINGS = {
   enter: { send: 'Enter', alternate: 'Mod+Enter' },
-  'mod-enter': { send: 'Mod+Enter', alternate: 'Mod+Alt+Enter' }
+  'mod-enter': { send: 'Mod+Enter', alternate: 'Mod+Alt+Enter' },
+  'shift-enter': { send: 'Shift+Enter', alternate: 'Mod+Enter' }
 } as const satisfies Record<NativeChatSendShortcut, { send: string; alternate: string }>
 
 export type NativeChatEnterAction = 'send' | 'alternate' | 'steer-head' | 'newline'
@@ -26,7 +28,13 @@ export function nativeChatEnterAction(
   }
   const mod = isMac ? event.metaKey : event.ctrlKey
   if (event.shiftKey) {
-    return mod ? 'steer-head' : 'newline'
+    if (mod) {
+      return 'steer-head'
+    }
+    return shortcut === 'shift-enter' ? 'send' : 'newline'
+  }
+  if (event.altKey && !event.ctrlKey && !event.metaKey) {
+    return 'newline'
   }
   if (shortcut === 'enter') {
     return mod ? 'alternate' : 'send'
@@ -34,5 +42,5 @@ export function nativeChatEnterAction(
   if (!mod) {
     return 'newline'
   }
-  return event.altKey ? 'alternate' : 'send'
+  return shortcut === 'shift-enter' || event.altKey ? 'alternate' : 'send'
 }

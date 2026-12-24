@@ -20,6 +20,7 @@ import {
   deleteOwnedAutomation,
   listOwnedAutomationRuns,
   listOwnedAutomationRunsPage,
+  rerunOwnedAutomation,
   runOwnedAutomationNow,
   showOwnedAutomation,
   updateOwnedAutomation,
@@ -157,6 +158,21 @@ export async function dispatchAutomationRunNow(
     row,
     'run',
     (availability) => runOwnedAutomationNow(availability, row.automationId),
+    legacy
+  )
+}
+
+export async function dispatchAutomationRerun(
+  context: AutomationDispatchContext,
+  row: AutomationDispatchRow,
+  runId: string,
+  legacy: () => Promise<AutomationRun>
+): Promise<AutomationDispatchResult<AutomationRun>> {
+  return await dispatch(
+    context,
+    row,
+    'run',
+    (availability) => rerunOwnedAutomation(availability, row.automationId, runId),
     legacy
   )
 }

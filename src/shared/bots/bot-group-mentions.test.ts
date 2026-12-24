@@ -44,6 +44,20 @@ it.each(['@Alice/@Bob please check', '@Alice#@Bob'])('%j reads a glued mention',
   )
 })
 
+it.each([
+  ['thanks~~~ @Alice can you check?', 'bot-alice'],
+  ['안녕~~~ @Alice 확인해줘', 'bot-alice'],
+  ['~~~\n@Alice\n~~~\nplease check', 'bot-bob'],
+  ['  ~~~ts\n@Alice\n  ~~~\nplease check', 'bot-bob'],
+  ['1. - ~~~\n@Alice\n~~~\nplease check', 'bot-bob'],
+  ['~~~\n@Alice', 'bot-bob'],
+  ['~~~ nice ~~~ @Alice', 'bot-alice'],
+  ['note~~~\n~~~~~\n~~~\n@Alice\n~~~~~\n@Bob', 'bot-bob'],
+  ['note~~~\n~~~\nfoo ~~~ bar\n@Alice\n~~~\n@Bob', 'bot-bob']
+])('only a line-leading ~~~ hides a mention: %j reaches %s', (text, reached) => {
+  expect(botGroupAudience(text, group, bots)).toEqual([reached])
+})
+
 describe('file references beside quoted prose', () => {
   it.each([
     ['Check `@/src/app.ts` and ask @Alice to run `pnpm test`'],
