@@ -1,8 +1,5 @@
 import { applyRemoteViewerLaunchEnv } from './remote-viewer-launch-env'
-import type { MobileTerminalCommandOptions, MobileTerminalCommand } from './mobile-terminal-startup'
 import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
-import type { TerminalWorkspaceLaunchScope } from '../../orchestration/terminal-authority/structured-sessions/runtime-legacy-worker-terminal-recovery-types'
-import { OrcaRuntimeWithMobileChatForkCreate } from './mobile-terminal-chat-fork-create'
 import type { RuntimeMobileSessionCreateTerminalResult } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { getRuntimeDesktopSurface } from '../../construction/runtime-desktop-surface'
 import {
@@ -16,16 +13,14 @@ import {
   listMobileTerminalShellChoices
 } from './mobile-terminal-shell-refusal'
 import { anchorTabOfCreate, mainPlacedAfter } from './mobile-terminal-create-anchor'
-import type { MobileTerminalCreateOptions } from './mobile-terminal-create'
+import {
+  OrcaRuntimeWithCreateMobileSessionTerminal,
+  type MobileTerminalCreateOptions
+} from './mobile-terminal-create'
 import { windowOwns } from '../../session-tabs/person/person-workspace-target'
 import { noteCallerOpenedTerminal } from '../../rpc/server/pairing/paired-terminal-creators'
 
-export abstract class OrcaRuntimeWithRunCreateMobileSessionTerminal extends OrcaRuntimeWithMobileChatForkCreate {
-  protected abstract resolveMobileSessionTerminalCommand(
-    workspace: TerminalWorkspaceLaunchScope,
-    opts: MobileTerminalCommandOptions
-  ): Promise<MobileTerminalCommand>
-
+export abstract class OrcaRuntimeWithRunCreateMobileSessionTerminal extends OrcaRuntimeWithCreateMobileSessionTerminal {
   protected abstract ensurePtyBackedMobileSurfaceForRendererTab(
     worktreeId: string,
     tabId: string
@@ -90,7 +85,7 @@ export abstract class OrcaRuntimeWithRunCreateMobileSessionTerminal extends Orca
         ? undefined
         : requestedAfterTabId
     if (opts.sourceChatFork) {
-      return this.createMobileChatForkTerminal({
+      return this.mobileChatForks.create({
         workspace,
         worktreeId,
         list,
