@@ -5,6 +5,13 @@ import {
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import type { StructuredAgentId } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import { assertCliConversationWritersExited } from '../../agent-session/lifecycle/structured-agent-cli-writers'
+import { agentProviderSessionsEqual } from '../../../../shared/agent-session/lifecycle/resume/agent-provider-session-equality'
+import type {
+  AgentStatusIpcPayload,
+  RefusedPaneResume
+} from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
+import { isEquivalentPaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
+import { mainSurfacesPtysForPane } from '../../terminal/surface/main-terminal-surfaces'
 import type { EnrichedAgentHookEventPayload } from '../../../agent-hooks/server/server-types'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import { CLI_CONVERSATION_ADOPTING_AGENTS } from '../../../../shared/agent-session/view/structured-agent-cli-conversation-adoption'
@@ -62,6 +69,51 @@ export abstract class OrcaRuntimeWithStructuredSessionCliWriterHost extends Orca
       launchToken: pty.launchToken ?? undefined,
       launchConfig: pty.launchConfig ?? undefined
     })
+  }
+
+  /** Whether another local pane's terminal may still run this conversation. */
+  async mayRunInAnotherTerminal(session: RefusedPaneResume, ownPaneKey: string): Promise<boolean> {
+    const rows = this.getAgentRowsForProviderSession(session.agent, session.providerSession).filter(
+      (row) =>
+        !row.connectionId &&
+        !row.structuredHost &&
+        !row.paneSleep &&
+        !isEquivalentPaneKey(row.paneKey, ownPaneKey)
+    )
+    const held = await Promise.all(rows.map((row) => this.terminalMayRunRowSession(row, session)))
+    return held.includes(true)
+  }
+
+  /** The terminal decides, not the row, which outlives its agent. */
+  private async terminalMayRunRowSession(
+    row: AgentStatusIpcPayload,
+    session: RefusedPaneResume
+  ): Promise<boolean> {
+    const pty = this.getPtyRecordForPaneKey(row.paneKey)
+    // The saved layout names a surviving terminal before its pane reattaches after a restart.
+    const ptyId = pty?.ptyId ?? mainSurfacesPtysForPane(this, row.paneKey)?.[0]
+    if (!ptyId) {
+      return false
+    }
+    const startedAt = this.terminalRunFacts.readProcessStartedAt(ptyId, pty?.incarnationId)
+    const resumed = this.getTerminalLaunchResult(ptyId)?.savedResumeDecision
+    if (
+      startedAt !== null &&
+      (row.evidenceObservedAt ?? row.receivedAt) < startedAt &&
+      !(
+        resumed?.verdict === 'admitted' &&
+        resumed.agent === session.agent &&
+        agentProviderSessionsEqual(session.agent, resumed.providerSession, session.providerSession)
+      )
+    ) {
+      // The row describes the process this shell replaced.
+      return false
+    }
+    if ((await this.ptyController?.probePtyLiveness?.(ptyId)) === false) {
+      return false
+    }
+    const presence = await this.checkHookAgentPresenceFn?.(row.paneKey, 0).catch(() => null)
+    return presence !== 'exited'
   }
 
   /** A local hook that names its agent process supersedes the launch result saved for this PTY. */
