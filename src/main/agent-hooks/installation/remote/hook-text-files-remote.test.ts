@@ -1,4 +1,5 @@
 import {
+  chmodSync,
   lstatSync,
   mkdirSync,
   mkdtempSync,
@@ -35,7 +36,8 @@ describe.skipIf(process.platform === 'win32')('writing a linked remote config', 
   })
 
   it('updates the target and keeps the link', async () => {
-    writeFileSync(target, 'old', { mode: 0o640 })
+    writeFileSync(target, 'old')
+    chmodSync(target, 0o640)
 
     expect(
       await writeTextFileRemoteAtomic(localDiskSftp({ home: root }), link, 'new', {
