@@ -5,7 +5,10 @@ import {
 } from '../../../src/shared/bots/bot-homes'
 import type { WorkspaceLineage } from '../../../src/shared/worktree/lineage-types'
 import { workspaceKeyOfRow } from '../../../src/shared/workspace/identity/workspace-scope'
-import type { Worktree as HostWorktree } from '../../../src/shared/worktree/types'
+import type {
+  WorkspaceBotOwner,
+  Worktree as HostWorktree
+} from '../../../src/shared/worktree/types'
 import type { WorkspaceListItem, Worktree } from '../worktree/workspace-list/workspace-list-types'
 import { isWorktreeActive } from '../worktree/workspace-list/workspace-row-filtering'
 import {
@@ -148,7 +151,12 @@ export function hostBotWorkerCounts(
 }
 
 /** One worker's workspace by its id, and its lines: its own first, then its children's. */
-export type HostBotWorkerBranch = { id: string; lines: WorkspaceListItem[] }
+export type HostBotWorkerBranch = {
+  id: string
+  /** Only whether the bot made it: its chat comes from the host's `workspaceChats`. */
+  botOwner: Pick<WorkspaceBotOwner, 'how'> | undefined
+  lines: WorkspaceListItem[]
+}
 
 /** A bot's worker lines under its row, each worker followed by its own children. */
 export function hostBotWorkerLines(args: {
@@ -244,6 +252,10 @@ export function hostBotWorkerLines(args: {
     ),
     allLines: byRoot.flatMap(({ lines }) => lines),
     lines: shown.flatMap(({ lines }) => lines),
-    branches: shown.flatMap(({ root, lines }) => (root ? [{ id: root.worktreeId, lines }] : []))
+    branches: shown.flatMap(({ root, lines }) =>
+      root
+        ? [{ id: root.worktreeId, botOwner: root.botOwner && { how: root.botOwner.how }, lines }]
+        : []
+    )
   }
 }
