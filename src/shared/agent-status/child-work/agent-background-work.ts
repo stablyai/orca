@@ -6,7 +6,7 @@ import type { AgentJournalCursor } from '../../agent-session/journal/agent-sessi
 import type { AgentChildWorkRecord } from './agent-status-child-work'
 import { isLiveChildWork } from './agent-status-child-work-liveness'
 
-/** `newestStart` is the journal position the newest blocking work was first seen at; absent when any is unknown, as for a restarted run. */
+/** `newestStart` is the journal position the newest blocking work was first seen at; absent when any is unknown, as for a restarted run or a start not saved yet. */
 export type LiveBackgroundWorkSummary = {
   count: number
   blocking: boolean
@@ -24,7 +24,8 @@ export function summarizeLiveBackgroundWork(
   let blocking = false
   let newestStart: AgentJournalCursor | undefined
   const block = (r: AgentChildWorkRecord): void => {
-    const start = r.previousInvocations?.length ? undefined : firstSeen?.get(r.childWorkId)
+    const start =
+      r.startUnsaved || r.previousInvocations?.length ? undefined : firstSeen?.get(r.childWorkId)
     if (!blocking || !start || newestStart?.epoch !== start.epoch) {
       newestStart = blocking ? undefined : start
     } else if (start.sequence > newestStart.sequence) {
@@ -98,7 +99,7 @@ export class LiveBackgroundWorkSignal {
     return () => void this.listeners.delete(entry)
   }
 
-  /** Runs after the evidence's journal rows land, so new work is placed after the turn that started it. */
+  /** Runs after the evidence's journal rows land, so new work follows the turn that started it; restated work may not (`startUnsaved`). */
   private place(id: string, records: readonly AgentChildWorkRecord[]): FirstSeen {
     const prev = this.firstSeen.get(id)
     const placed = new Map<string, AgentJournalCursor>()

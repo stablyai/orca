@@ -94,7 +94,7 @@ async function readRunTurn(
 ): Promise<BotTurnEnd | { waitingSince: AgentJournalCursor | undefined } | null> {
   const liveWork = () => host.reads?.readBackgroundWork?.(send.sessionId)
   // Work that ends during the journal read may open a follow-up turn that read missed.
-  const liveBefore = liveWork()
+  const liveBefore = waitForBackground ? liveWork() : undefined
   // Omit tool output so long chats do not decode tool payloads while keeping unsettled sends for soleInput.
   const observed = await observeStructuredSend(host, send, { withoutToolOutput: true }, { signal })
   const queued = observed.card !== null

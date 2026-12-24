@@ -1,10 +1,8 @@
 import { rmSync } from 'node:fs'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AgentChildWorkEvidence } from '../../shared/agent-status/child-work/agent-status-child-work-evidence'
-import { createClaudeJournalTranslator } from '../claude/structured/journal/claude-structured-journal-translation'
 import { ClaudeChildWorkDecoder } from '../claude/child-work/claude-child-work-decoder'
 import { drainClaudeChildWork } from '../claude/child-work/claude-child-work-evidence'
-import { readJournalDomainClaudeIdentities } from '../native-chat/agent-session-journal/journal-sql-claude-identities'
 import { restateKeptClaudeBackgroundTasks } from '../claude/relay/claude-kept-background-tasks'
 import { keptClaudeSubagentLaunches } from '../claude/relay/claude-kept-turn'
 import { claudeTurnLifecycleIdentity } from '../claude/structured/turns/claude-turn-lifecycle-item'
@@ -21,6 +19,7 @@ import {
   taskNotif,
   taskStarted
 } from './bot-run-background-work.test-fixture'
+import { openRunTranslator } from './bot-run-claude-translator.test-fixture'
 
 const cleanups: (() => void)[] = []
 afterEach(() => {
@@ -35,11 +34,8 @@ function createRunHarness(provider: 'claude' | 'codex' | 'acp' = 'claude') {
   let clock = NOW
   const tick = () => clock++
   const sessionId = 'chat-example-1'
-  const { dir, db, epoch, reads, cursor, admitPrompt, writeItem } = openRunJournal(
-    sessionId,
-    provider,
-    tick
-  )
+  const journal = openRunJournal(sessionId, provider, tick)
+  const { dir, db, reads, cursor, admitPrompt, writeItem } = journal
   let childWork = new ClaudeChildWorkDecoder()
   const statusFeed = runStatusFeed({
     sessionId,
@@ -59,21 +55,7 @@ function createRunHarness(provider: 'claude' | 'codex' | 'acp' = 'claude') {
   }) => void = () => {}
   let emitSub: (event: Record<string, unknown>) => void = () => {}
 
-  const openTranslator = () => {
-    const snapshot = {
-      ...readJournalDomainClaudeIdentities(db, [sessionId, epoch]),
-      threadGoal: { goal: null, row: null }
-    }
-    return createClaudeJournalTranslator({
-      sink: {
-        appendItem: (id, body, opts) => writeItem(id, body, opts),
-        appendTombstone: () => {},
-        publish: () => {},
-        journalSnapshot: () => snapshot
-      }
-    })
-  }
-  let translator = openTranslator()
+  let translator = openRunTranslator(journal, sessionId)
 
   cleanups.push(() => {
     translator.dispose()
@@ -202,7 +184,7 @@ function createRunHarness(provider: 'claude' | 'codex' | 'acp' = 'claude') {
       await statusFeed.drainChildWork(sessionId)
       statusFeed.forget(sessionId)
       translator.dispose()
-      translator = openTranslator()
+      translator = openRunTranslator(journal, sessionId)
       childWork = new ClaudeChildWorkDecoder(translator.taskInvocations)
       restateKeptClaudeBackgroundTasks(
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: restateKeptClaudeBackgroundTasks only calls backgroundTasks.restate here
@@ -544,6 +526,28 @@ describe('automation runs with late Claude background work', () => {
     await vi.waitFor(() =>
       expect(own.ended).toEqual({ outcome: 'success', message: 'All checks passed.' })
     )
+  })
+
+  it('holds for its own command when Orca restarts before the journal has the start', async () => {
+    const h = createRunHarness()
+    await h.restartOrca(['bash_own'])
+
+    // The kept agent's replay brings the run's turn and the start.
+    const send = h.openRunPrompt('run-replayed-1', 'Run checks', 'u-run-1')
+    h.launchCommand('own')
+    h.frame(assistantText('a-run-1', 'Checks running.'))
+    h.frame(successResult('r-run-1'))
+    vi.useFakeTimers()
+    const run = watchRun(h, send)
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(run.ended).toBeUndefined()
+
+    h.frame(taskNotif('tn-own', 'bash_own', 'toolu_own', 'Checks passed'))
+    h.frame(assistantText('a-run-2', 'All checks passed.'))
+    h.frame(successResult('r-run-2'))
+    h.notifyTurnEnd()
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(run.ended).toEqual({ outcome: 'success', message: 'All checks passed.' })
   })
 
   it('waits to the limit for earlier work when Orca restarts during the run', async () => {
