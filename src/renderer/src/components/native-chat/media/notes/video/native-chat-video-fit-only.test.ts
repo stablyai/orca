@@ -29,7 +29,8 @@ function viewport(): { full: PanZoomViewport; zoom: () => number; set: (zoom: nu
     },
     showActualSize: () => {
       zoom = 4
-    }
+    },
+    cancelGesture: () => {}
   }
   return {
     full,
