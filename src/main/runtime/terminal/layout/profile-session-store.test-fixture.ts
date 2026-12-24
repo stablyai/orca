@@ -7,7 +7,7 @@ import { applyCommandToSession } from '../../../persistence/terminal-topology/pa
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 
-export type SessionStore = {
+type SessionStore = {
   getWorkspaceSession?: (hostId?: string) => WorkspaceSessionState | null | undefined
   setWorkspaceSession?: (session: WorkspaceSessionState, hostId?: string) => void
   getWorkspaceSessionHostIds?: () => readonly string[]
@@ -48,27 +48,6 @@ export function announceSessionWrites(store: SessionStore & Pick<RuntimeStore, '
 function announceWrite(store: SessionStore, hostId: string | undefined): void {
   for (const listener of writeListenersByStore.get(store) ?? []) {
     listener(resolveHostId(hostId))
-  }
-}
-
-/** Drops the in-memory session bindPaneFirst gave a store shared across tests, so none leaks. */
-export function forgetInstalledPaneSession(
-  store: SessionStore & Pick<RuntimeStore, 'getRepos'>
-): void {
-  if (installedLayoutApplies.delete(store)) {
-    delete store.applyLayoutCommand
-  }
-  if (writeListenersByStore.delete(store)) {
-    delete store.onWorkspaceSessionWritten
-  }
-  if (!installedSessionStores.delete(store)) {
-    return
-  }
-  delete store.getWorkspaceSession
-  delete store.setWorkspaceSession
-  delete store.retireTerminalSurfaceRows
-  if (boundHostIdsByStore.delete(store)) {
-    delete store.getWorkspaceSessionHostIds
   }
 }
 
@@ -130,12 +109,4 @@ export function asProfileSessionStore(
     get: (host) => store.getWorkspaceSession?.(host) ?? getDefaultWorkspaceSession(),
     set: (session, host) => store.setWorkspaceSession?.(session, host)
   }
-}
-
-/** The session main's layout reads from the runtime's store, as bindPaneFirst left it. */
-export function boundSessionOf(
-  runtime: OrcaRuntimeService,
-  hostId = 'local'
-): WorkspaceSessionState {
-  return storeOf(runtime)?.getWorkspaceSession?.(hostId) ?? getDefaultWorkspaceSession()
 }
