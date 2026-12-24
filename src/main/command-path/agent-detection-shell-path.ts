@@ -1,12 +1,12 @@
 import {
   hydrateShellPath,
   mergePathSegments
-} from '../../startup/shell-environment/hydrate-shell-path'
-import { mergePersistedWindowsPathAsync } from '../../pty/environment/windows-environment-path'
+} from '../startup/shell-environment/hydrate-shell-path'
+import { mergePersistedWindowsPathAsync } from '../pty/environment/windows-environment-path'
 import {
   getPreflightWslTarget,
   type PreflightRuntimeContext
-} from '../preflight/preflight-runtime-target'
+} from '../ipc/preflight/preflight-runtime-target'
 
 export async function hydrateShellPathForAgentDetection(
   context?: PreflightRuntimeContext,

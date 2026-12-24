@@ -13,14 +13,14 @@ Shared code is in [`ratchet-baseline.mjs`](ratchet-baseline/ratchet-baseline.mjs
 
 ```sh
 pnpm check:ratchets                          # every ratchet CI's ratchets job runs
-pnpm check:<name>-ratchet                    # one
-pnpm check:<name>-ratchet --prune            # drop what you fixed, then commit the list
-node config/scripts/static-analysis/<script> --prune   # scripts without a pnpm alias
+pnpm check:ratchets <name>                   # one: `max-lines` runs check-max-lines-ratchet.mjs
+pnpm check:ratchets <name> --prune           # drop what you fixed, then commit the list
 ```
 
 `--prune` never adds an allowance. In count lists it also carries a renamed file's row to its new path.
 
-CI finds scripts by name (`check-*-ratchet.mjs` or `check-*-ratchets.mjs`), so a new one needs no workflow step.
+CI and `pnpm lint` find scripts by name (`check-*-ratchet.mjs` or `check-*-ratchets.mjs`), so a new one needs no
+workflow step or `package.json` script.
 
 ## Strict checks
 

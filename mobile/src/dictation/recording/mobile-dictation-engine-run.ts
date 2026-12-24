@@ -1,11 +1,11 @@
-import { translate } from '../i18n/mobile-i18n'
+import { translate } from '../../i18n/mobile-i18n'
 import type { RefObject } from 'react'
-import { dictationSessionErrorMessage } from '../dictation/mobile-dictation-setup'
-import type { DictationCapture } from '../platform/audio-capture/dictation-capture-contract'
-import type { OnDeviceSpeech } from '../platform/speech/on-device-speech-contract'
+import { dictationSessionErrorMessage } from '../mobile-dictation-setup'
+import type { DictationCapture } from '../../platform/audio-capture/dictation-capture-contract'
+import type { OnDeviceSpeech } from '../../platform/speech/on-device-speech-contract'
 import { openMobileDictationCapture } from './mobile-dictation-capture-open'
 import { createMobileDictationId, type DictationStatus } from './mobile-dictation-session-state'
-import type { RpcClient } from '../transport/rpc/rpc-client-contract'
+import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type {
   MobileDictationAudioPhase,
   MobileDictationTranscriptSoFar

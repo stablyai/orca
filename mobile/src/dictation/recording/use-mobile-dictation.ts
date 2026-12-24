@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { useDictationCapture } from '../platform/audio-capture/dictation-capture'
-import { useOnDeviceSpeech } from '../platform/speech/on-device-speech'
-import { dictationSessionErrorMessage } from '../dictation/mobile-dictation-setup'
+import { useDictationCapture } from '../../platform/audio-capture/dictation-capture'
+import { useOnDeviceSpeech } from '../../platform/speech/on-device-speech'
+import { dictationSessionErrorMessage } from '../mobile-dictation-setup'
 import { useMobileDictationMeter } from './mobile-dictation-meter'
 import { useMobileDictationEngineShown } from './mobile-dictation-engine-shown'
 import { useMobileDictationInterruptions } from './use-mobile-dictation-interruptions'
@@ -17,7 +17,7 @@ import { failActiveMobileDictation, retryMobileDictationOnHost } from './mobile-
 import { mobileDictationFailureRetryable } from './mobile-dictation-failure'
 import { finishMobileDictation } from './mobile-dictation-finish'
 import type { MobileDictationEngine } from './mobile-dictation-device-engine'
-import type { RpcClient } from '../transport/rpc/rpc-client-contract'
+import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import {
   releaseMobileDictationEngine,
   startMobileDictation,
