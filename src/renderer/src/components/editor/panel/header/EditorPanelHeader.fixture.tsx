@@ -46,6 +46,7 @@ function Header({ dirty = false }: { dirty?: boolean }): React.JSX.Element {
         copiedPathVisible={false}
         isSingleDiff={false}
         isDiffSurface={false}
+        canToggleEditorMinimap={false}
         isMarkdown
         isCsv={false}
         isNotebook={false}
