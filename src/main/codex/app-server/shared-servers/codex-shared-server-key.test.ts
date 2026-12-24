@@ -21,6 +21,16 @@ describe('shared Codex server key', () => {
     expect(a.key).toBe(b.key)
   })
 
+  it('shares plugin-free read-only chats across folders without pinning a worktree', async () => {
+    const pluginsOff = ['-c', 'features.plugins=false']
+    const a = await codexSharedServerSpec(launch('/repo/wt-a', pluginsOff), [], VERSION)
+    const b = await codexSharedServerSpec(launch('/repo/wt-b', pluginsOff), [], VERSION)
+    const normal = await codexSharedServerSpec(launch('/repo/wt-a', []), [], VERSION)
+    expect(a.key).toBe(b.key)
+    expect(a.launch.cwd).toBe('/home/a/.codex')
+    expect(a.key).not.toBe(normal.key)
+  })
+
   // Codex skips only CODEX_HOME's own .codex, so a server in home would load ~/.codex as a project.
   it('starts the server in its CODEX_HOME, never home', async () => {
     const a = await codexSharedServerSpec(launch('/repo/wt-a', []), [], VERSION)

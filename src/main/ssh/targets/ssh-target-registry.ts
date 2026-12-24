@@ -99,7 +99,7 @@ export function setSshConnectionManagerResolver(
   registeredGetSshConnectionManager = resolve
 }
 
-/** Null means no registered SSH stack, never a connection exit (docs/reference/ssh-execution-boundary.md). Resolve each call because handlers may replace the manager. */
+/** Null means no registered SSH stack, never a connection exit (docs/agents-md-refs/ssh-execution-boundary.md). Resolve each call because handlers may replace the manager. */
 export function getSshConnectionManager(): SshConnectionManager | null {
   return registeredGetSshConnectionManager?.() ?? null
 }

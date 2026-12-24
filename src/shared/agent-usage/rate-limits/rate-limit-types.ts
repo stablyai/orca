@@ -80,6 +80,8 @@ export type UsageRateLimitFailureKind =
   | 'rate-limited'
   | 'cli-unavailable'
   | 'usage-unavailable'
+  /** Muse: signed in, but nothing was used in the current window, so there is no reading. */
+  | 'usage-not-reported'
   | 'unknown'
 
 /** Renderer-only: why a provider set up on this device shows no usage under the owning host. */
@@ -99,6 +101,8 @@ export type UsageRateLimitMetadata = {
   source?: UsageRateLimitSource
   attemptedSources?: UsageRateLimitSource[]
   failureKind?: UsageRateLimitFailureKind
+  /** Copilot: an ok CLI-cache reading that refreshes only once `gh` is set up; not a failure. Older hosts omit it. */
+  refreshNeedsGhSetup?: boolean
   credentialSource?: string
   authProvenance?: string
   lastSuccessfulSource?: UsageRateLimitSource
@@ -156,6 +160,7 @@ export type ProviderRateLimits = {
     | 'zcode'
     | 'muse'
     | 'deepseek'
+    | 'mistral-vibe'
   /** 5-hour session window, null if not available. */
   session: RateLimitWindow | null
   /** 7-day weekly window, null if not available. */
@@ -189,7 +194,7 @@ export type ProviderRateLimits = {
   planType?: string | null
   /** Unix ms timestamp of the last successful data update. */
   updatedAt: number
-  /** Human-readable error message, null when status is 'ok'. */
+  /** Human-readable error message; an 'ok' reading sets it only when it is a cached copy that could not refresh. */
   error: string | null
   status: ProviderRateLimitStatus
   usageMetadata?: UsageRateLimitMetadata
@@ -295,6 +300,7 @@ export type RateLimitState = {
   zcode: ProviderRateLimits | null
   muse: ProviderRateLimits | null
   deepseek: ProviderRateLimits | null
+  mistralVibe: ProviderRateLimits | null
   /** Cookie is stored outside GlobalSettings; this durable flag keeps MiniMax visible across reloads/snapshot refreshes. */
   minimaxCookieConfigured: boolean
   /** Expose API-key presence only; main retains the secret. Combined with cookie presence, keeps MiniMax visible across reloads. */
@@ -305,6 +311,8 @@ export type RateLimitState = {
   grokAuthConfigured: boolean
   /** Presence of Cursor Keychain/legacy auth/IDE login only; tokens never leave main. */
   cursorAuthConfigured: boolean
+  /** Explicit checks can change sign-in status while stale usage keeps its timestamp. */
+  cursorStatusRevision?: number
   /** Presence of GitHub Copilot CLI login or verified allowance only; no OAuth tokens are used. */
   copilotAuthConfigured: boolean
   /** Expose GLM Coding Plan key presence only; retain secret in main and keep ZCode visible across reloads/refreshes. */

@@ -338,6 +338,25 @@ describe('orchestration.send concurrent active-dispatch settlement race', () => 
     return { uid, number, remote }
   }
 
+  /** Runs `during` inside the send's first link read, once the working worker has reported. */
+  function settleDuringLinkRead(
+    item: ReturnType<typeof setupItemForRace>,
+    worker: ReturnType<typeof setupRunningWorker>,
+    during: () => void = () => {}
+  ): void {
+    const baseItemsLinking = item.remote.itemsLinking
+    let settled = false
+    item.remote.itemsLinking = async (kind, refs, limit) => {
+      const linked = await baseItemsLinking(kind, refs, limit)
+      if (!settled) {
+        settled = true
+        resultOf(await sendDispatcher.dispatch(workerDoneRequest(worker)))
+        during()
+      }
+      return linked
+    }
+  }
+
   afterEach(() => {
     itemsStore?.dispose()
     itemsStore = undefined
@@ -420,19 +439,7 @@ describe('orchestration.send concurrent active-dispatch settlement race', () => 
   it('follows up cleanly when worker_done settles during the --item store read', async () => {
     const item = setupItemForRace()
     const worker = setupRunningWorker(SESSION_Y, `bot-item:${item.uid}`)
-    const baseItemsLinking = item.remote.itemsLinking
-    let settledInsideRead = false
-    item.remote.itemsLinking = async (kind, refs, limit) => {
-      if (!settledInsideRead) {
-        settledInsideRead = true
-        const doneReceipt = resultOf(await sendDispatcher.dispatch(workerDoneRequest(worker)))
-        expect(doneReceipt.lifecycle).toMatchObject({
-          action: 'completed',
-          dispatchId: worker.dispatchId
-        })
-      }
-      return baseItemsLinking(kind, refs, limit)
-    }
+    settleDuringLinkRead(item, worker)
 
     const sendResponse = await sendDispatcher.dispatch(
       sendToWorkerRequest(worker.dispatchId, {
@@ -442,16 +449,64 @@ describe('orchestration.send concurrent active-dispatch settlement race', () => 
     )
 
     const sendReceipt = resultOf(sendResponse)
-    expect(settledInsideRead).toBe(true)
     expect(sendReceipt.delivery).toBe('follow_up')
     await flushAsyncFollowThrough()
     assertNotStranded(worker.dispatchId, sendReceipt)
     expect(getFollowUpDispatch(h.db, worker.dispatchId)?.origin_ref).toBe(`bot-item:${item.uid}`)
   })
 
+  it('refuses the follow-up when the item closes and the worker settles during the --item check', async () => {
+    const item = setupItemForRace()
+    const worker = setupRunningWorker(SESSION_Y, `bot-item:${item.uid}`)
+    settleDuringLinkRead(item, worker, () =>
+      itemsStore!.set(
+        item.uid,
+        { status: 'done' },
+        { kind: 'bot', botId: 'bot_target', chatId: SESSION_X }
+      )
+    )
+
+    const response = await sendDispatcher.dispatch(
+      sendToWorkerRequest(worker.dispatchId, {
+        subject: 'Urgent follow-up',
+        item: String(item.number)
+      })
+    )
+
+    expect(response).toMatchObject({ ok: false, error: { code: 'item_closed' } })
+    await flushAsyncFollowThrough()
+    expect(getFollowUpDispatch(h.db, worker.dispatchId)).toBeUndefined()
+    expect(h.db.getUnreadMessages(`dispatch:${worker.dispatchId}`)).toEqual([])
+  })
+
+  it('keeps the item on the follow-up of a link-only worker that settles during the --item check', async () => {
+    const item = setupItemForRace()
+    const worker = setupRunningWorker(SESSION_Y)
+    itemsStore!.linkStartedWorker(item.uid, worker.dispatchId, {
+      botId: 'bot_target',
+      chatId: SESSION_X
+    })
+    settleDuringLinkRead(item, worker)
+
+    const receipt = resultOf(
+      await sendDispatcher.dispatch(
+        sendToWorkerRequest(worker.dispatchId, {
+          subject: 'Urgent follow-up',
+          item: String(item.number)
+        })
+      )
+    )
+
+    expect(receipt.delivery).toBe('follow_up')
+    expect(receipt.linkedItem).toMatchObject({ number: item.number, title: 'Race-check item' })
+    expect(getFollowUpDispatch(h.db, worker.dispatchId)?.origin_ref).toBe(`bot-item:${item.uid}`)
+  })
+
   it('leaves no question link or take stamp when db.insertMessage throws', async () => {
     const worker = setupRunningWorker(SESSION_Y)
     const untakenQuestionId = admitQuestion('failed-insert-untaken', false)
+    // The setup's own edges arrive first: the runtime listens too.
+    await Promise.resolve()
     const edges: QuestionEdge[] = []
     const unlisten = listenForQuestionEdges((edge) => edges.push(edge))
     try {

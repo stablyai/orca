@@ -26,6 +26,7 @@ import {
   replaceDaemonProvider,
   installDaemonProvider
 } from '../providers/lifecycle/daemon-provider-state'
+import { findUnlistedLiveDaemon } from '../providers/lifecycle/unlisted-live-daemon'
 import {
   adoptRetainedRelay,
   connectRetainedRelays,
@@ -497,7 +498,10 @@ it
         await expect(req(old, 'createOrAttach', { ...session, sessionId: 'new' })).rejects.toThrow(
           /temporarily unavailable/
         )
-        expect(await spawn('new')).toEqual({ refused: 'unavailable' })
+        expect(await spawn('new')).toEqual({
+          refused: 'unavailable',
+          noSpawn: 'daemon-pre-spawn-refusal'
+        })
         expect(await oldExport(currentV)).toEqual(declined('handover_already_in_progress'))
         expect(await req(old, 'shutdownIfIdle')).toEqual({ retiring: false })
         await next.ensureConnectedWithin(3000)
@@ -516,6 +520,7 @@ it
           installDaemonProvider(null, new DaemonPtyAdapter(current), retained)
           try {
             await checkRetainedRelay('inventory', 'before\nafter\ninventory')
+            await expect(findUnlistedLiveDaemon(dir)).resolves.toBeNull()
           } finally {
             await disconnectDaemon()
           }

@@ -40,6 +40,7 @@ export function useSharedAgentDictation(args: {
     connState: args.connState,
     activeHandle: null,
     activeHandleRef: terminalRef,
+    showDictationSetup: showSetup,
     setShowDictationSetup: setShowSetup,
     dictationRouteContextRef: routeContextRef,
     flushPendingLiveInputBeforeExternalSend: nothingPending,
