@@ -1,7 +1,6 @@
 import ts from 'typescript-api'
-import { wasInFileBefore } from '../../git/pr-diff-base/changed-sources.mjs'
-import { isTestOnlySourcePath } from '../../static-analysis/process-boundaries/test-only-source-path.mjs'
 import { readTrackedSourcesMatching } from '../../static-analysis/ratchet-baseline/ratchet-baseline.mjs'
+import { isGrowthExempt } from './growth-rule-scope.mjs'
 
 // A long `extends` chain is one class spread over many files: every link sees every field above it.
 // Links are matched by class name. Lower bound: mixin calls, exported aliases and package classes end a chain.
@@ -10,9 +9,7 @@ const WAY_OUT = 'class-chain-ok:'
 const SCAN_ROOTS = ['src/main/', 'src/shared/']
 
 const isScannedPath = (file) =>
-  SCAN_ROOTS.some((root) => file.startsWith(root)) &&
-  /\.tsx?$/.test(file) &&
-  !isTestOnlySourcePath(file)
+  SCAN_ROOTS.some((root) => file.startsWith(root)) && /\.tsx?$/.test(file) && !isGrowthExempt(file)
 
 const identifierText = (node) => (node && ts.isIdentifier(node) ? node.text : null)
 
@@ -123,7 +120,7 @@ function findChainGrowth(before, now) {
   return [...growthByLink.values()]
 }
 
-export function scanClassChainGrowth({ root, comparisonBase, changes }) {
+export function scanClassChainGrowth(root, changes) {
   const linksBefore = new Set(
     readClasses(changes.map(({ basePath, baseSource }) => [basePath, baseSource])).map(linkKey)
   )
@@ -133,15 +130,11 @@ export function scanClassChainGrowth({ root, comparisonBase, changes }) {
     return []
   }
   const { before, now } = readTrees(root, changes)
-  return findChainGrowth(before, now)
-    .filter(
-      ({ newLinks }) =>
-        !newLinks.every(({ file, header }) => wasInFileBefore(root, comparisonBase, file, header))
-    )
-    .map(({ added, name, depth, was }) => ({
-      filename: added.file,
-      code: 'class-chain',
-      message: `\`${linkKey(added)}\` makes the inheritance chain of \`${name}\` ${depth} classes long, ${was ? `was ${was}` : 'new in this change'}. A chain over ${MAX_FREE_DEPTH} may not grow. Write a collaborator that takes a narrow host interface in its constructor and hold it in a field, as in src/main/runtime/integrations/git/runtime-git-staging-commands.ts. If it must extend, put \`// ${WAY_OUT} <reason>\` on the line above the class.`,
-      labels: [{ span: { line: added.line } }]
-    }))
+  return findChainGrowth(before, now).map(({ added, newLinks, name, depth, was }) => ({
+    filename: added.file,
+    code: 'class-chain',
+    message: `\`${linkKey(added)}\` makes the inheritance chain of \`${name}\` ${depth} classes long, ${was ? `was ${was}` : 'new in this change'}. A chain over ${MAX_FREE_DEPTH} may not grow. Write a collaborator that takes a narrow host interface in its constructor and hold it in a field, as in src/main/runtime/integrations/git/runtime-git-staging-commands.ts. If it must extend, put \`// ${WAY_OUT} <reason>\` on the line above the class.`,
+    labels: [{ span: { line: added.line } }],
+    restores: newLinks.map(({ file, header }) => ({ file, text: header }))
+  }))
 }

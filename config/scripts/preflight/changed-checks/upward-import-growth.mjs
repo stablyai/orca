@@ -1,7 +1,6 @@
 import ts from 'typescript-api'
 import { sourceImportPath } from '../../workspace/source-imports/source-import-path.mjs'
-import { isTestOnlySourcePath } from '../../static-analysis/process-boundaries/test-only-source-path.mjs'
-import { wasInFileBefore } from '../../git/pr-diff-base/changed-sources.mjs'
+import { isGrowthExempt } from './growth-rule-scope.mjs'
 
 const WAY_OUT = 'upward-import-ok:'
 // A lower layer that imports the layer above it cannot be loaded, tested or reused without it.
@@ -9,13 +8,14 @@ const WAY_OUT = 'upward-import-ok:'
 const LAYERS = [
   {
     lower: /^src\/renderer\/src\/(?:lib|store|hooks|runtime)\//,
-    upper: 'src/renderer/src/components/',
+    // components/ui holds the primitives every layer may use.
+    upper: /^src\/renderer\/src\/components\/(?!ui\/)/,
     advice:
       'Renderer lib/, store/, hooks/ and runtime/ sit below components/. Move what you need down into the lower layer and import it from the component.'
   },
   {
     lower: /^src\/main\/runtime\//,
-    upper: 'src/main/ipc/',
+    upper: /^src\/main\/ipc\//,
     advice:
       'src/main/runtime also runs without a window. Move the logic out of the IPC handler into its own src/main/<domain> folder and call it from both.'
   }
@@ -31,7 +31,7 @@ function hasWayOut(lines, pathLine) {
 
 /** Imports from `file` into the layer above; one module counts once per file. */
 function upwardImports(file, source, { lower, upper }) {
-  if (!file || source === null || !lower.test(file) || isTestOnlySourcePath(file)) {
+  if (!file || source === null || !lower.test(file) || isGrowthExempt(file)) {
     return []
   }
   const imports = new Map()
@@ -39,7 +39,7 @@ function upwardImports(file, source, { lower, upper }) {
   for (const { fileName: specifier, pos } of ts.preProcessFile(source, true, true).importedFiles) {
     const target = sourceImportPath(file, specifier)
     const line = source.slice(0, pos).split('\n').length - 1
-    if (target?.startsWith(upper) && !imports.has(target) && !hasWayOut(lines, line)) {
+    if (target && upper.test(target) && !imports.has(target) && !hasWayOut(lines, line)) {
       imports.set(target, { file, specifier, target, line: line + 1 })
     }
   }
@@ -47,29 +47,28 @@ function upwardImports(file, source, { lower, upper }) {
 }
 
 /**
- * New imports into the layer above, when the change's files together hold more of them than before.
- * Comparing totals lets an import move between files or follow a renamed module.
+ * Imports of modules above that no changed file of the layer imported before, when they outnumber the ones dropped.
+ * So an import may move to another file, as in a split, or follow a renamed module.
  */
-export function scanUpwardImportGrowth({ root, comparisonBase, changes }) {
+export function scanUpwardImportGrowth(changes) {
   return LAYERS.flatMap((layer) => {
-    const files = changes.map(({ file, source, basePath, baseSource }) => {
-      const before = upwardImports(basePath, baseSource, layer)
-      const known = new Set(before.map(({ target }) => target))
-      const now = upwardImports(file, source, layer)
-      return { before, now, added: now.filter(({ target }) => !known.has(target)) }
-    })
-    const growth = files.reduce((sum, { before, now }) => sum + now.length - before.length, 0)
-    if (growth <= 0) {
+    const now = changes.flatMap(({ file, source }) => upwardImports(file, source, layer))
+    const before = changes.flatMap(({ basePath, baseSource }) =>
+      upwardImports(basePath, baseSource, layer)
+    )
+    const targetsNow = new Set(now.map(({ target }) => target))
+    const targetsBefore = new Set(before.map(({ target }) => target))
+    if (targetsNow.size <= targetsBefore.size) {
       return []
     }
-    return files
-      .flatMap(({ added }) => added)
-      .filter(({ file, specifier }) => !wasInFileBefore(root, comparisonBase, file, specifier))
+    return now
+      .filter(({ target }) => !targetsBefore.has(target))
       .map(({ file, specifier, line }) => ({
         filename: file,
         code: 'upward-import',
         message: `New import of \`${specifier}\`, which is in the layer above. ${layer.advice} If the lower layer has to call up, take a narrow host interface that the upper layer implements. If neither works, put \`// ${WAY_OUT} <reason>\` on the line above the import.`,
-        labels: [{ span: { line } }]
+        labels: [{ span: { line } }],
+        restores: [{ file, text: specifier }]
       }))
   })
 }
