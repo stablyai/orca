@@ -221,6 +221,7 @@ import {
   hostWorktreeTarget,
   type HostWorktreeTarget
 } from '../../../shared/worktree/host-qualified-identity'
+import { errorMessage } from '../../../shared/errors/error-message'
 import {
   hostWorktreeTargetForRepo,
   readAllWorktreeMetaForHost,
@@ -502,9 +503,7 @@ async function spawnLocalStartupAndSetupTerminals(args: {
       surface: terminal.surface
     }
   } catch (error) {
-    const message = readableWslDistroHoldText(
-      error instanceof Error ? error.message : String(error)
-    )
+    const message = readableWslDistroHoldText(errorMessage(error))
     warning = `Failed to create the startup terminal for ${worktree.path}: ${message}`
     console.warn(`[worktree-create] ${warning}`)
     return { didSpawnSetup: false, warning }
@@ -537,9 +536,7 @@ async function spawnLocalStartupAndSetupTerminals(args: {
       )
       didSpawnSetup = true
     } catch (error) {
-      const message = readableWslDistroHoldText(
-        error instanceof Error ? error.message : String(error)
-      )
+      const message = readableWslDistroHoldText(errorMessage(error))
       const nextWarning = `failed to create the setup terminal for ${worktree.path}: ${message}`
       warning = appendWorktreeCreateWarning(warning, nextWarning)
       console.warn(`[worktree-create] ${warning}`)
