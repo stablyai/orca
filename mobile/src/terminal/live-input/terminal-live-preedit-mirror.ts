@@ -3,6 +3,8 @@ export const TERMINAL_LIVE_HELD_PREEDIT_COMMIT_DELAY_MS = 300
 
 const TERMINAL_DEL_BYTE = '\x7f'
 const LAST_ASCII_CODE_POINT = 0x7f
+const FIRST_HANGUL_SYLLABLE = 0xac00
+const LAST_HANGUL_SYLLABLE = 0xd7a3
 
 export type TerminalLiveMirrorStep = {
   readonly eraseCount: number
@@ -38,7 +40,8 @@ function heldTrailingConjoiningJamoLength(
 
 // Reported marked-text ranges define preedit, including ASCII; the one script rule is trailing conjoining jamo,
 // which iOS 10-Key rewrites without marked text.
-// Platforms without ranges hold trailing non-ASCII runs, preserving immediate ASCII echo but unable to detect ASCII preedit.
+// Platforms without ranges hold the trailing non-ASCII run, back to its last Hangul syllable: ASCII echoes at once,
+// but ASCII preedit goes undetected.
 function heldPreeditLength(
   fieldCodePoints: readonly string[],
   stableLength: number,
@@ -50,12 +53,16 @@ function heldPreeditLength(
       : heldTrailingConjoiningJamoLength(fieldCodePoints, stableLength)
   }
   let held = 0
-  while (
-    held < fieldCodePoints.length &&
-    (fieldCodePoints[fieldCodePoints.length - 1 - held]?.codePointAt(0) ?? 0) >
-      LAST_ASCII_CODE_POINT
-  ) {
+  while (held < fieldCodePoints.length) {
+    const codePoint = fieldCodePoints[fieldCodePoints.length - 1 - held]?.codePointAt(0) ?? 0
+    if (codePoint <= LAST_ASCII_CODE_POINT) {
+      break
+    }
     held += 1
+    // The next key can rewrite only the last syllable and the jamo after it (안ㅅ to 않).
+    if (codePoint >= FIRST_HANGUL_SYLLABLE && codePoint <= LAST_HANGUL_SYLLABLE) {
+      break
+    }
   }
   // Bound holds by stableLength so later keystrokes cannot erase and retype text already delivered by a settle commit.
   return Math.min(held, fieldCodePoints.length - stableLength)
