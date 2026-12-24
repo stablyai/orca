@@ -7,6 +7,12 @@ const CLONE_HOST_NOTE =
   'The clone runs non-interactively (BatchMode=yes) on the machine that will hold the repository, using the SSH keys and agent on that machine rather than the ones on this computer.'
 const CLONE_KEY_HINT = `${CLONE_HOST_NOTE} A passphrase-protected key cannot prompt there, so load it into an agent on that machine (ssh-add) and retry.`
 const CLONE_HOST_KEY_HINT = `${CLONE_HOST_NOTE} It has not trusted this host key yet — connect once from a shell on that machine to record it in its known_hosts.`
+const CLONE_HTTPS_SIGN_IN_HINT =
+  "This clone can't ask you to sign in, so Git needs a saved credential for this host on the machine doing the clone (for GitHub, gh auth setup-git). If several accounts are saved, put the one to use in the URL: https://<username>@<host>/<owner>/<repo>.git"
+
+/** Git's or GCM's refusal to prompt for an HTTPS sign-in under the clone's prompt guard. */
+const HTTPS_SIGN_IN_PROMPT_REFUSED =
+  /could not read (?:username|password) for '[^']*': terminal prompts disabled|cannot prompt because user interactivity has been disabled/i
 
 /** An ssh(1) diagnostic, i.e. a line only the SSH transport can have produced. */
 const SSH_TRANSPORT_DIAGNOSTIC =
@@ -34,6 +40,9 @@ function appendCloneTransportGuidance(message: string, scrubbedStderr: string): 
   }
   if (/permission denied \(([^)]*publickey[^)]*)\)/i.test(scrubbedStderr)) {
     return `${message} ${CLONE_KEY_HINT}`
+  }
+  if (HTTPS_SIGN_IN_PROMPT_REFUSED.test(scrubbedStderr)) {
+    return `${message} ${CLONE_HTTPS_SIGN_IN_HINT}`
   }
   // Git’s HTTP helper shares this diagnostic; append key/agent guidance only with independent SSH evidence.
   return /could not read from remote repository/i.test(scrubbedStderr) &&

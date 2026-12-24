@@ -4,6 +4,7 @@ import {
   createNormalizedPathInsideOrEqualMatcher,
   normalizeRuntimePathForComparison
 } from '../../../../shared/file-access/cross-platform-path'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import { isTransientSqliteContention } from '../../../sqlite/sqlite-read-failure'
 import { publishSessionMarker } from '../codex-session-marker-publication'
 import {
@@ -301,7 +302,7 @@ export async function readCodexThreadForIndexHeal(
     await rpc.request('thread/read', { threadId }, { timeoutMs })
     return 'healed'
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error)
+    const message = errorMessage(error)
     // Transport errors, unsupported RPC and SQLite contention leave this read unreported for retry.
     if (
       isCodexAppServerUnsupportedError(error) ||
