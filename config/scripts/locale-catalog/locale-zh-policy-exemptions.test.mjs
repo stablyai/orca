@@ -109,6 +109,18 @@ test('zh 检测到 repair fires only where 检测到 opens a clause', () => {
     ),
     '已检测 Git 仓库，已将 {{name}} 作为 Git 成员添加'
   )
+  assert.equal(
+    repairZh('devices.found', 'Connected. New device detected', '连接成功，检测到新设备'),
+    '连接成功，已检测新设备'
+  )
+  assert.equal(
+    repairZh(
+      'devices.state',
+      'Connected. The detected device is ready',
+      '连接成功，检测到的设备已就绪'
+    ),
+    '连接成功，检测到的设备已就绪'
+  )
 })
 
 test('zh "New" badges and tags keep their label; the 新建 action word stays for buttons', () => {
