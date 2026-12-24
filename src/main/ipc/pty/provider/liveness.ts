@@ -4,8 +4,12 @@ import { errorMessage } from '../../../../shared/errors/error-message'
 import { addNodePtyRecoveryHint } from '../../../daemon/pty-subprocess/node-pty-error-hints'
 import type { Store } from '../../../persistence/loading-store/store'
 import type { IPtyProvider } from '../../../providers/pty/provider-contract'
-import { isCurrentPtyExit, ptyIncarnationById, ptyOwnership } from './ownership-state'
-import { getRelayPtyId, tryGetProviderForPty } from './registry'
+import {
+  isCurrentPtyExit,
+  ptyIncarnationById,
+  ptyOwnership
+} from '../../../providers/pty/ownership-state'
+import { getRelayPtyId, tryGetProviderForPty } from '../../../providers/pty/registry'
 import {
   KEEP_HISTORY_STOP_POLL_MS,
   KEEP_HISTORY_STOP_SETTLE_MS

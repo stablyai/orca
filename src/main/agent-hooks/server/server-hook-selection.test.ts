@@ -15,7 +15,7 @@ import {
 } from './testing/server.test-fixtures'
 import { lookupOpenCodeSessionPane } from '../../../shared/agent-hook-listener/opencode-session-registry'
 import type { SpoolRecord } from '../../../shared/agent-hook-listener/transport/agent-hook-spool'
-import { paneKeyPtyId } from '../../ipc/pty/pane/key-state'
+import { paneKeyPtyId } from '../../pty/pane/key-state'
 import {
   applyHookSettings,
   hookServerSettings,

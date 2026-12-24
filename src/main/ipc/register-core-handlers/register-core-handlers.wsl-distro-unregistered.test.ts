@@ -75,7 +75,7 @@ vi.mock('../accounts/lazy-codex-accounts-handlers', () => ({
   registerLazyCodexAccountHandlers: vi.fn()
 }))
 vi.mock('../agent-hooks/agent-hooks', () => ({ registerAgentHookHandlers: vi.fn() }))
-vi.mock('../pty/pane/key-state', () => ({ getPtyIdForPaneKey: vi.fn() }))
+vi.mock('../../pty/pane/key-state', () => ({ getPtyIdForPaneKey: vi.fn() }))
 vi.mock('../accounts/lazy-claude-accounts-handlers', () => ({
   registerLazyClaudeAccountHandlers: vi.fn()
 }))

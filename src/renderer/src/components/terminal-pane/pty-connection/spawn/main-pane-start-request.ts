@@ -115,7 +115,7 @@ export function startPaneThroughMain(
   return sent || fallback()
 }
 
-/** Bounded wait for a paired server startPane to deliver a handle before surfacing failure (S3). */
+/** Bounded wait for a paired server startPane to deliver a handle before surfacing failure. */
 export const ROUTED_START_WAIT_TIMEOUT_MS = 15_000
 
 /** Delegate window-initiated wake/restart/missing-reattach starts to main; today handles panes outside main’s ownership. */
@@ -163,7 +163,7 @@ export function startPaneThroughMainThenAttach(
       if (resolved || session.runtimeEnvironmentId === null) {
         return
       }
-      // Do not count time the server actively reports the pane as starting/resuming (R3-1).
+      // Do not count time the server actively reports the pane as starting/resuming.
       if (status === 'starting' || status === 'resuming') {
         clearTimer()
         return
@@ -197,8 +197,8 @@ export function startPaneThroughMainThenAttach(
         }
         const ptyId = session.deps.restoredPtyIdByLeafId?.[session.pane.leafId] ?? null
         if (ptyId) {
-          // Even after the bounded wait surfaced failure, a late-resolving start still attaches its terminal (R3-1)
-          // and clears the timeout failure card (S7).
+          // Even after the bounded wait surfaced failure, a late-resolving start still attaches its terminal
+          // and clears the timeout failure card.
           attached = true
           if (timedOut) {
             clearPaneStartFailure(session, 'terminal_not_started')

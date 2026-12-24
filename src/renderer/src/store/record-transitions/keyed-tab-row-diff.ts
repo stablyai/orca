@@ -1,12 +1,33 @@
 type KeyedSnapshot = Readonly<Record<string, unknown>>
 type Keyed = KeyedSnapshot | ReadonlyMap<string, unknown>
 type Row = { id: string }
+type TabOwner = { continues(before: Row, after: Row): boolean }
 export type TabRowChange<T extends Row> = {
   before: T | undefined
   after: T | undefined
 }
 export type TabRowChanges<T extends Row> = ReadonlyMap<string, ReadonlyMap<string, TabRowChange<T>>>
 const rowsBySnapshot = new WeakMap<Keyed, TabRowChanges<Row> | 'unknown'>()
+// Follow a guarded row through edits only. Snapshots and delete/recreate start a new owner.
+const guardedOwners = new WeakMap<Row, TabOwner | undefined>()
+const guardedRows = new WeakSet<readonly Row[]>()
+
+export function trackTabOwners<T extends Row>(tabs: readonly T[], same: (a: T, b: T) => boolean) {
+  guardedRows.add(tabs)
+  const owners = new Set<TabOwner | undefined>()
+  for (const tab of tabs) {
+    const owner = guardedOwners.get(tab) ?? { continues: same }
+    guardedOwners.set(tab, owner)
+    owners.add(owner)
+  }
+  return (tab: T) => owners.has(guardedOwners.get(tab))
+}
+
+export function carryTabOwner<T extends Row>(tab: T, next: T): T {
+  // A reordered duplicate with no guard must not inherit one from its new position.
+  guardedOwners.set(next, guardedOwners.get(tab))
+  return next
+}
 
 function rows(record: KeyedSnapshot, key: string): readonly Row[] | undefined {
   const value = Object.hasOwn(record, key) ? record[key] : undefined
@@ -27,10 +48,16 @@ export function recordTabRowChanges(
     if (previousRows === nextRows) {
       continue
     }
-    const before = new Map((previousRows ?? []).map((tab, index) => [tab.id, index]))
+    const guarded = previousRows && guardedRows.has(previousRows)
+    if (guarded && nextRows?.length) {
+      guardedRows.add(nextRows)
+    }
+    const before = new Map<string, number>()
+    previousRows?.forEach((tab, index) => before.set(tab.id, index))
     const changes = new Map<string, TabRowChange<Row>>()
     let lastPosition = -1
-    for (const tab of nextRows ?? []) {
+    for (let index = 0; nextRows && index < nextRows.length; index++) {
+      const tab = nextRows[index]
       const position = before.get(tab.id)
       const previousTab = position === undefined ? undefined : previousRows?.[position]
       if (position !== undefined) {
@@ -38,6 +65,12 @@ export function recordTabRowChanges(
         lastPosition = position
       }
       if (previousTab !== tab) {
+        const atIndex = previousRows?.[index]
+        const prior = guarded && (atIndex?.id === tab.id ? atIndex : previousTab)
+        const owner = prior && guardedOwners.get(prior)
+        if (prior && owner && owner.continues(prior, tab) && !guardedOwners.has(tab)) {
+          guardedOwners.set(tab, owner)
+        }
         tabIds.add(tab.id)
         changes.set(tab.id, { before: previousTab, after: tab })
       }
