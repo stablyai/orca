@@ -1,5 +1,5 @@
 import { useCallback, type RefObject } from 'react'
-import type { ActivityInboxBulkAction } from './ActivityInboxToolbar'
+import type { ActivityInboxBulkAction } from './ActivityInboxBulkActions'
 
 /** The toolbar's bulk action; clearing every row takes the toolbar with it, so focus stays in Activity. */
 export function useActivityInboxBulk(

@@ -7,16 +7,9 @@ import {
   isLarkTransientError,
   LarkApiError
 } from './lark-http-transport'
+import { decodeURIComponentOrOriginal } from '../../shared/text/lenient-uri-decoding'
 
 const enc = encodeURIComponent
-const dec = (segment: string): string => {
-  try {
-    return decodeURIComponent(segment)
-  } catch {
-    return segment
-  }
-}
-
 export type ParsedLarkRef =
   | { kind: 'workspace'; appId: string }
   | { kind: 'user'; appId: string; openId: string }
@@ -30,7 +23,7 @@ export function parseLarkRef(raw: string): ParsedLarkRef | null {
   if (!trimmed.startsWith('lark:')) {
     return null
   }
-  const parts = trimmed.split(':').map(dec)
+  const parts = trimmed.split(':').map(decodeURIComponentOrOriginal)
   if (parts.length < 3 || parts[0] !== 'lark' || !parts[1]) {
     return null
   }

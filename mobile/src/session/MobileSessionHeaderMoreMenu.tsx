@@ -159,7 +159,7 @@ export function MobileSessionHeaderMoreMenu({ controller, anchorRef, align }: Pr
     if (!tab) {
       return []
     }
-    // Continue in terminal for a chat, in chat for a terminal: [] for any other tab.
+    // Open a copy in terminal for a chat, resume in new chat for a terminal: [] for any other tab.
     const continueIn: ActionSheetAction[] = [
       ...getMobileNativeChatCliForkActions({
         controller,
@@ -255,7 +255,7 @@ export function MobileSessionHeaderMoreMenu({ controller, anchorRef, align }: Pr
             onPress: () =>
               tab.type === 'markdown'
                 ? controller.discardMarkdownLocalContent(tab)
-                : void controller.readFileTab(tab)
+                : void controller.readFileTab(tab, true)
           }
         ]
       }

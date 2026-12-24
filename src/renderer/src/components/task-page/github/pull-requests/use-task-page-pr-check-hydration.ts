@@ -86,7 +86,9 @@ export function useTaskPagePRCheckHydration(
           model.selectedReposKey,
           model.taskRefreshNonce,
           model.workItemsInvalidationNonce,
-          model.appliedTaskSearch
+          model.appliedTaskSearch,
+          // Applying the resume state raises the pagination generation, which drops in-flight reads.
+          model.taskResumeApplied
         ],
         () => new Map<string, PRCheckContract>()
       ),
@@ -94,7 +96,8 @@ export function useTaskPagePRCheckHydration(
       model.selectedReposKey,
       model.taskRefreshNonce,
       model.workItemsInvalidationNonce,
-      model.appliedTaskSearch
+      model.appliedTaskSearch,
+      model.taskResumeApplied
     ]
   )
   const checkReplays = useTaskPRCheckReplays(model)
