@@ -22,6 +22,11 @@ export function parseNativeChatCommandEnvelope(text: string): NativeChatCommandE
   return { name, args: COMMAND_ARGS.exec(trimmed)?.[1]?.trim() ?? '' }
 }
 
+/** Claude records a plugin skill the same way whether it was sent as /plugin:name or /name, so compare by the short name. */
+export function shortenPluginSkillName(text: string): string {
+  return text.replace(/^\/(?:[^\s/:]+:)+(?=[^\s/:])/, '/')
+}
+
 /** Restore skill /name args for visible user turns and optimistic-echo matching. Keep catalog command envelopes hidden behind local Ran markers. */
 export function surfaceSkillInvocationUserTurns(
   messages: readonly NativeChatMessage[],
@@ -38,9 +43,7 @@ export function surfaceSkillInvocationUserTurns(
     if (!envelope || catalogCommandNames.has(envelope.name.replace(/^\//, ''))) {
       return message
     }
-    // Plugin envelopes canonicalize /plugin:name; restore the picked short name so the bubble matches typed input and prunes its optimistic echo.
-    const shortName = envelope.name.replace(/^\//, '').split(':').at(-1) ?? ''
-    const token = `/${shortName}`
+    const token = shortenPluginSkillName(`/${envelope.name.replace(/^\//, '')}`)
     changed = true
     return {
       ...message,
