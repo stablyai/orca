@@ -90,20 +90,36 @@ export function sessionWithWorkspaceAliases(
   ) {
     return session
   }
-  let physical = cwd
-  let closest = Infinity
-  for (const { scopePath, realPath } of scope.links) {
-    const suffix = relativePathInsideRoot(scopePath, cwd)
-    if (suffix !== null && suffix.length < closest) {
-      physical = suffix ? join(realPath, suffix) : realPath
-      closest = suffix.length
-    }
-  }
+  const physical = resolveRegisteredCwd(cwd, scope.links)
   const aliases = scopeAliasesFor(physical, scope.links)
   if (physical !== cwd) {
     aliases.push(physical)
   }
   return aliases.length ? { ...session, cwdAliases: aliases } : session
+}
+
+function resolveRegisteredCwd(cwd: string, links: readonly AiVaultScopeLink[]): string {
+  let path = cwd
+  let remaining = Infinity
+  for (;;) {
+    let closest: { realPath: string; suffix: string } | undefined
+    for (const { scopePath, realPath } of links) {
+      const suffix = relativePathInsideRoot(scopePath, path)
+      if (suffix !== null && (!closest || suffix.length < closest.suffix.length)) {
+        closest = { realPath, suffix }
+      }
+    }
+    if (!closest) {
+      return path
+    }
+    // realpath resolved the entire prefix, so a nested link must consume more of the suffix.
+    const { realPath, suffix } = closest
+    if (suffix.length >= remaining) {
+      throw new Error('Inconsistent workspace links')
+    }
+    remaining = suffix.length
+    path = suffix ? join(realPath, suffix) : realPath
+  }
 }
 
 function scopeAliasesFor(cwd: string, links: readonly AiVaultScopeLink[]): string[] {

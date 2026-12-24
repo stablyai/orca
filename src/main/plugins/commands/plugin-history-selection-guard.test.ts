@@ -100,6 +100,38 @@ it('rejects substituted, replaced and deleted Cline metadata without cache inval
   }
 })
 
+it('rejects a stale owner when a changed cwd crosses two registered links', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'orca-history-links-'))
+  try {
+    const root = await realpath(dir)
+    const sourcePath = join(root, 'task', 'task.json')
+    const outer = { id: 'folder:a', repoId: '', displayName: 'A', path: join(root, 'link') }
+    const inner = { ...outer, id: 'folder:b', path: join(root, 'real', 'sub') }
+    const child = { ...outer, id: 'folder:c', path: join(root, 'target', 'deep') }
+    const type = process.platform === 'win32' ? 'junction' : 'dir'
+    await mkdir(join(root, 'task'))
+    await mkdir(join(root, 'real'))
+    await mkdir(child.path, { recursive: true })
+    await symlink(join(root, 'real'), outer.path, type)
+    await symlink(join(root, 'target'), inner.path, type)
+    const selected = selection('cline', sourcePath, 'task')
+    const guard = (workspaceId: string) =>
+      historySelectionGuard(
+        { ...selected, session: { ...selected.session, workspaceId } },
+        { prepare: async () => () => [outer, inner, child] }
+      )
+    const save = (cwd: string) => writeFile(sourcePath, JSON.stringify({ session_id: 'task', cwd }))
+    const original = guard(inner.id)
+    await save(inner.path)
+    await original.verifySource()
+    await save(join(outer.path, 'sub', 'deep'))
+    await expect(original.verifySource()).rejects.toThrow(/no longer current/)
+    await guard(child.id).verifySource()
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
 it('requires a unique current owner for a workspace even when the Cline row ID is unchanged', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'orca-history-owner-'))
   try {

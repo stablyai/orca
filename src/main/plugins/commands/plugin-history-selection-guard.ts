@@ -101,7 +101,7 @@ export function historySelectionGuard(
       if (row?.agent !== agent || pluginHistorySessionId(row) !== sessionId) {
         unavailable()
       }
-      checkOwner?.(row)
+      await checkOwner?.(row)
     } catch {
       unavailable()
     }
@@ -134,11 +134,11 @@ async function prepareOwnerCheck(
   const initial = current()
   const root = aiVaultWorkspaceScopeRoot(selected(initial))
   const roots = new Set(initial.flatMap(workspaceRoots))
-  const scope = await resolveAiVaultScopeRealPaths([...roots])
-  return (row: AiVaultSession) => {
+  return async (row: AiVaultSession) => {
+    // A link can change targets while the source is being read without changing its root string.
+    const scope = await resolveAiVaultScopeRealPaths([...roots])
     const worktrees = current()
     const workspace = selected(worktrees)
-    // The alias table is valid only for the roots checked before reading the row.
     const liveRoots = new Set(worktrees.flatMap(workspaceRoots))
     if (liveRoots.size !== roots.size || [...liveRoots].some((path) => !roots.has(path))) {
       unavailable()
