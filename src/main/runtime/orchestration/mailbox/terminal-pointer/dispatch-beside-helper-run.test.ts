@@ -4,6 +4,8 @@ import { ORCHESTRATION_CONTRACT_VERSION } from '../../../../../shared/orchestrat
 import { createRootDispatch } from '../../db/root-dispatch-test-fixture'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import { RpcDispatcher } from '../../../rpc/dispatcher'
+import { receiptMailboxOwnershipHold } from '../delivery-hold/receipt-mailbox-ownership'
+import { sendDeliveryHoldWarning } from '../../../rpc/methods/orchestration/messaging/send-delivery-hold'
 import { ORCHESTRATION_METHODS } from '../../../rpc/methods/orchestration/orchestration'
 import {
   createBoundRun,
@@ -33,7 +35,8 @@ describe('a worker terminal that also coordinates a helper Run', () => {
   function parentDispatch(
     db: ReturnType<typeof createDatabase>,
     assigneeHandle: string,
-    assigneePane: string
+    assigneePane: string,
+    processIncarnation?: string
   ) {
     const parent = db.createRun({
       objective: 'parent',
@@ -41,7 +44,14 @@ describe('a worker terminal that also coordinates a helper Run', () => {
       coordinatorPaneKey: PARENT_PANE
     })
     const task = db.createTask({ spec: 'worker task', runId: parent.id })
-    return createRootDispatch(db, task.id, assigneeHandle, assigneePane)
+    return createRootDispatch(
+      db,
+      task.id,
+      assigneeHandle,
+      assigneePane,
+      undefined,
+      processIncarnation
+    )
   }
 
   /** This host runs the worker for another Orca's Run; no local Dispatch row exists here. */
@@ -258,6 +268,83 @@ describe('a worker terminal that also coordinates a helper Run', () => {
     expect(db.getMessageById(next.id)?.read).toBe(0)
     db.close()
   })
+
+  it('reports no held delivery for the parent Dispatch, only for a foreign one', async () => {
+    const db = createDatabase('orca-dispatch-receipt-')
+    const { runtime } = await createRuntime(db)
+    const parent = parentDispatch(db, TERMINAL_HANDLE, PANE_KEY)
+    const foreign = parentDispatch(db, 'term_other', FOREIGN_PANE)
+    const helper = createBoundRun(db, 'helper')
+    await driveToLiveIdle(runtime)
+
+    expect(await sendDeliveryHoldWarning(runtime, db, `dispatch:${parent.id}`)).toBeNull()
+    const terminal = { handle: TERMINAL_HANDLE, paneKeys: [PANE_KEY] }
+    expect(receiptMailboxOwnershipHold(db, terminal, `dispatch:${foreign.id}`)).toEqual({
+      kind: 'not-read',
+      terminal: TERMINAL_HANDLE,
+      reads: `run:${helper.id}`
+    })
+    db.close()
+  })
+
+  it.each(['local', 'remote'] as const)(
+    'tells a worker its completed %s Dispatch has nothing to read, not to stop',
+    async (kind) => {
+      const db = createDatabase('orca-completed-dispatch-check-')
+      const { runtime } = await createRuntime(db)
+      let dispatchId = REMOTE_DISPATCH
+      if (kind === 'local') {
+        const process = runtime.getTerminalProcessIncarnation(TERMINAL_HANDLE)!
+        dispatchId = parentDispatch(db, TERMINAL_HANDLE, PANE_KEY, process).id
+        db.completeDispatch(dispatchId)
+      } else {
+        attachRemoteDispatch(db, runtime)
+        db.settleRemoteAttachmentInRelayTransaction(REMOTE_DISPATCH, 'succeeded')
+      }
+      const helper = createBoundRun(db, 'helper')
+      const helperMail = db.insertMessage({
+        from: 'term_helper',
+        to: `run:${helper.id}`,
+        subject: 'helper report',
+        type: 'status',
+        runId: helper.id
+      })
+
+      expect(await check(runtime, { dispatch: dispatchId })).toMatchObject({
+        ok: true,
+        result: { dispatchId, count: 0, next: expect.stringContaining('is finished') }
+      })
+      expect(db.getMessageById(helperMail.id)?.read).toBe(0)
+      db.close()
+    }
+  )
+
+  it.each(['failed', 'completed by an earlier process'] as const)(
+    'still stops a worker whose named Dispatch was %s',
+    async (ending) => {
+      const db = createDatabase('orca-superseded-dispatch-check-')
+      const { runtime } = await createRuntime(db)
+      const process = runtime.getTerminalProcessIncarnation(TERMINAL_HANDLE)!
+      const parent = parentDispatch(
+        db,
+        TERMINAL_HANDLE,
+        PANE_KEY,
+        ending === 'failed' ? process : 'earlier-process'
+      )
+      if (ending === 'failed') {
+        db.failDispatch(parent.id, 'worker lost')
+      } else {
+        db.completeDispatch(parent.id)
+      }
+      createBoundRun(db, 'helper')
+
+      expect(await check(runtime, { dispatch: parent.id })).toMatchObject({
+        ok: false,
+        error: { code: 'consumer_fenced' }
+      })
+      db.close()
+    }
+  )
 
   it('refuses a named Dispatch this terminal does not own', async () => {
     const db = createDatabase('orca-foreign-dispatch-check-')

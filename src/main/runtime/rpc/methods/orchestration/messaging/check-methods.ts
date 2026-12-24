@@ -10,6 +10,7 @@ import { CheckMailReconciliation } from './check-mail-reconciliation'
 import { callerMailTaker } from '../../../../orchestration/db/messages/mail-taker'
 import {
   checkedMailboxes,
+  finishedDispatchReceipt,
   handsOverBatch,
   withReplyFollowUps,
   withReportItems
@@ -29,6 +30,7 @@ import {
   callerHoldsDispatchPane,
   dispatchFenced,
   findCheckedDispatch,
+  findCompletedDispatchMailbox,
   isSupersededDispatch
 } from './dispatch-mailbox-fence'
 
@@ -200,7 +202,19 @@ export const ORCHESTRATION_CHECK_METHODS = [
           !activeDispatch &&
           remoteAttachment?.dispatch_id !== params.dispatch
         ) {
-          throw dispatchFenced()
+          // A wake queued mid-turn can run after worker_done; its worker may still coordinate a helper Run.
+          const completed = findCompletedDispatchMailbox(
+            db,
+            { ...caller, processIncarnation: () => reporter.processIncarnation() ?? undefined },
+            params.dispatch
+          )
+          if (!completed) {
+            throw dispatchFenced()
+          }
+          return finishedDispatchReceipt(
+            completed,
+            params.format === true || params.inject === true
+          )
         }
         if (
           remoteAttachment &&

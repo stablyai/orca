@@ -2,6 +2,7 @@ import type { DispatchContextRow } from '../../../../orchestration/db/orchestrat
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import { isEquivalentPaneKey } from '../../../../orchestration/db/pane-key-match'
+import { finishedWorkerDispatch } from './finished-worker-mail'
 
 export const DISPATCH_FENCED_MESSAGE =
   'This process no longer owns its Dispatch: the Attempt was re-attached to another worker or settled. Stop; do not send worker_done and do not retry the check.'
@@ -39,6 +40,30 @@ export function findCheckedDispatch(
     : db
         .getActiveDispatchMailboxOwners(caller.handle, caller.paneKey)
         .find((dispatch) => dispatch.id === caller.named)
+}
+
+/** The mailbox of a Dispatch this same caller completed, here or for another Orca. */
+export function findCompletedDispatchMailbox(
+  db: OrchestrationDb,
+  caller: Parameters<typeof finishedWorkerDispatch>[1],
+  dispatchId: string
+): { runId: string; dispatchId: string } | undefined {
+  const dispatch = db.getDispatchContextById(dispatchId)
+  if (dispatch) {
+    const routing = { run: undefined, dispatchId, dispatch }
+    return finishedWorkerDispatch(db, caller, routing, undefined)?.status === 'completed'
+      ? { runId: dispatch.run_id, dispatchId }
+      : undefined
+  }
+  const attachment = db.getRemoteDispatchAttachment(dispatchId)
+  return attachment?.state === 'succeeded' &&
+    db.isRemoteAttachmentProcessCurrent({
+      dispatchId,
+      paneKey: caller.paneKey,
+      processIncarnation: caller.processIncarnation() ?? null
+    })
+    ? { runId: attachment.home_run_id, dispatchId }
+    : undefined
 }
 
 /** Refuse consuming reads after abandoned/stopped/failed Attempts; an empty checkpoint would let the loser keep working.

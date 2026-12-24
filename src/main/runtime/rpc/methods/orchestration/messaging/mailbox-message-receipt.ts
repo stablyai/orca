@@ -102,6 +102,17 @@ export function acknowledgedOnlyReceipt(
   }
 }
 
+/** A check that names a Dispatch its caller completed: nothing to read, and no reason to stop. */
+export function finishedDispatchReceipt(
+  mailbox: { runId: string; dispatchId: string },
+  format: boolean
+) {
+  return {
+    ...deliveryReceipt({ mailbox, batch: undefined, acknowledged: undefined, format }),
+    next: `Dispatch ${mailbox.dispatchId} is finished and has nothing to read. Run check without --dispatch for your other mail.`
+  }
+}
+
 // A check ends the moment it hands over a batch: that batch's receipt is already final.
 export function handsOverBatch(result: unknown): boolean {
   return (
