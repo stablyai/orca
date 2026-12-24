@@ -48,6 +48,8 @@ export type MobileNativeChatSendIntent = {
   goal?: true
   /** Words as typed, never read as a command (an approval's reply). */
   message?: true
+  /** Steer immediately instead of following the queue setting (e.g. approval decline reply). */
+  delivery?: 'immediate'
   /** Continues this usage-limit cut; the host refuses it once the chat has moved on. */
   usageLimitContinuationOfTurnItemId?: string
   /** A structured send's journal id, minted by the caller so it can be saved before the send leaves. */

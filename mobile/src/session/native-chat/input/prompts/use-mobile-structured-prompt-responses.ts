@@ -85,7 +85,10 @@ export function useMobileStructuredPromptResponses(args: {
       if (result.status === 'accepted' && text !== undefined && feedback === undefined) {
         // Left running: the accepted decline clears notices, which must not take this send's.
         void composer
-          ?.send(text, undefined, undefined, undefined, undefined, { message: true })
+          ?.send(text, undefined, undefined, undefined, undefined, {
+            message: true,
+            delivery: 'immediate'
+          })
           .then((outcome) => {
             if (outcome === 'rejected') {
               handBack?.(text)
