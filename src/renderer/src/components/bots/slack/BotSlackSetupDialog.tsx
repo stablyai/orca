@@ -43,6 +43,7 @@ import { SlackWaitingStep } from './SlackWaitingStep'
 import { useBotHostLabel } from '../use-bot-host-label'
 import {
   SlackSetupDialogSurface,
+  useSlackSetupTitle,
   type SlackSetupDialogProps,
   type SlackSetupFlowProps
 } from './SlackSetupDialogSurface'
@@ -59,7 +60,6 @@ const SLACK = { id: 'slack', Icon: SlackIcon } as const
 function BotSlackSetupFlow({
   bot,
   teamId,
-  title,
   onClose,
   aside,
   tokenBrowser,
@@ -69,6 +69,7 @@ function BotSlackSetupFlow({
   const hostName = useBotHostLabel(bot.hostId)
   const setup = useBotSlackSetup(bot, teamId, aside.stepAside, tokenBrowser.draft !== undefined)
   const { step, view, retry, setUp, pasteToken, desktopTeamNames } = setup
+  const title = useSlackSetupTitle(bot, teamId, view)
   const handOff = (teamId: string): Promise<void> => {
     forgetTokenDraft()
     return setup.handOff(teamId)
