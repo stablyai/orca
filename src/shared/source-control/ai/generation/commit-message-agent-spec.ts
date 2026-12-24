@@ -75,6 +75,8 @@ export type CommitMessageAgentSpec = {
       toolFree?: boolean
       systemPrompt?: string
       userArgs?: readonly string[]
+      prefixArgs?: readonly string[]
+      recipeArgs?: readonly string[]
     }
   ) => (string | T)[]
   /** User recipe args replace generated singleton alias groups; repeats make yargs parse arrays and crash. Default: model flag only. */

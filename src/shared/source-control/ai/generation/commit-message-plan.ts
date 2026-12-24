@@ -181,7 +181,9 @@ export function planCommitMessageGeneration(
     thinkingLevel: input.thinkingLevel,
     toolFree: input.toolFree,
     systemPrompt: input.systemPrompt,
-    userArgs: [...prefixArgs, ...recipeArgs]
+    userArgs: [...prefixArgs, ...recipeArgs],
+    prefixArgs,
+    recipeArgs
   })
   // Replace singleton values rather than stack them: yargs arrays crash CLIs such as OpenCode model.split.
   const merged = applySingletonOptionOverrides({

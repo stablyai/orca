@@ -106,21 +106,28 @@ export function buildPrimaryCommitMessageAgentSpecs({
       binary: 'codex',
       // codex exec reads stdin without prompt argv, avoiding Windows/SSH/POSIX size limits for staged diffs.
       promptDelivery: 'stdin',
-      buildArgs: ({ model, thinkingLevel, userArgs }) => [
-        'exec',
-        // Text generation needs no persisted session or workspace writes; use ephemeral read-only mode.
-        '--ephemeral',
-        '--skip-git-repo-check',
-        '-s',
-        'read-only',
-        // The default sentinel lets codex exec inherit the execution host's ~/.codex/config.toml model.
-        ...(model && model !== 'default' && !findCodexConfigKeyOccurrence(userArgs, 'model')
-          ? ['--model', model]
-          : []),
-        ...(thinkingLevel && !findCodexConfigKeyOccurrence(userArgs, 'model_reasoning_effort')
-          ? ['-c', `model_reasoning_effort=${thinkingLevel}`]
-          : [])
-      ],
+      buildArgs: ({ model, thinkingLevel, userArgs, prefixArgs, recipeArgs }) => {
+        const hasConfig = (key: string): boolean =>
+          prefixArgs || recipeArgs
+            ? Boolean(
+                findCodexConfigKeyOccurrence(prefixArgs, key) ||
+                findCodexConfigKeyOccurrence(recipeArgs, key)
+              )
+            : Boolean(findCodexConfigKeyOccurrence(userArgs, key))
+        return [
+          'exec',
+          // Text generation needs no persisted session or workspace writes; use ephemeral read-only mode.
+          '--ephemeral',
+          '--skip-git-repo-check',
+          '-s',
+          'read-only',
+          // The default sentinel lets codex exec inherit the execution host's ~/.codex/config.toml model.
+          ...(model && model !== 'default' && !hasConfig('model') ? ['--model', model] : []),
+          ...(thinkingLevel && !hasConfig('model_reasoning_effort')
+            ? ['-c', `model_reasoning_effort=${thinkingLevel}`]
+            : [])
+        ]
+      },
       // `-c` is intentionally absent: Codex accepts repeated overrides.
       singletonOptions: [['--model', '-m']],
       modelSource: 'dynamic',
