@@ -165,7 +165,8 @@ export async function publishNewFileExclusive(
 }
 
 async function renameOpenSsh(sftp: SFTPWrapper, src: string, dst: string): Promise<void> {
-  await sftpOperation<void>(`openssh_rename ${src}`, (callback) => {
+  // No path in the label: a timeout naming an "unsupported" folder must not look like a missing extension.
+  await sftpOperation<void>('openssh_rename', (callback) => {
     sftp.ext_openssh_rename(src, dst, callback)
   })
 }

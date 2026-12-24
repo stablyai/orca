@@ -422,6 +422,30 @@ describe.skipIf(process.platform === 'win32')('registerWslHookFsHandlers (WSL fs
     }
   })
 
+  it('merges a competing file that appears as the hard link fails busy', async () => {
+    const hooksJsonPath = posix.join(home, '.gemini', 'config', 'hooks.json')
+    const userHooks = { Stop: [{ type: 'command', command: 'echo user-antigravity-hook' }] }
+    const link = fsPromises.link.bind(fsPromises)
+    const linkSpy = vi.spyOn(fsPromises, 'link').mockImplementation(async (src, dst) => {
+      if (dst !== hooksJsonPath) {
+        return await link(src, dst)
+      }
+      writeFileSync(hooksJsonPath, JSON.stringify({ 'user-hooks': userHooks }))
+      throw Object.assign(new Error('EBUSY: link failed'), { code: 'EBUSY' })
+    })
+    try {
+      const status = await antigravityHookService.installRemote(createBridgeSftp(home), home)
+
+      expect(status.state).toBe('installed')
+      const saved = JSON.parse(readFileSync(hooksJsonPath, 'utf8')) as Record<string, unknown>
+      expect(saved['user-hooks']).toEqual(userHooks)
+      expect(JSON.stringify(saved['orca-status'])).toContain('antigravity-hook.sh')
+      expect(readdirSync(posix.dirname(hooksJsonPath))).toEqual(['hooks.json'])
+    } finally {
+      linkSpy.mockRestore()
+    }
+  })
+
   it('leaves only one name for a newly published file if the connection drops immediately after publish', async () => {
     const hooksJsonPath = posix.join(home, '.gemini', 'config', 'hooks.json')
     let disconnected = false
