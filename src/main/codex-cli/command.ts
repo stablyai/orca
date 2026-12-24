@@ -2,7 +2,10 @@ import {
   resolveCliCommandAsync,
   type AsyncResolveCommandOptions
 } from '../../shared/shell/command-resolution/node-cli-command-async-resolution'
-import { resolveCliCommand } from '../../shared/shell/command-resolution/node-cli-command-resolution'
+import {
+  resolveCliCommand,
+  splitPath as splitCliPath
+} from '../../shared/shell/command-resolution/node-cli-command-resolution'
 import { isCodexAppFallback } from '../../shared/shell/command-resolution/codex-app-launcher'
 import {
   readGuestWindowsDriveMountsAsync,
@@ -10,7 +13,7 @@ import {
   resolveGuestNativeProgramAsync
 } from '../wsl/filesystem/wsl-guest-windows-drive-path'
 import { WINDOWS_ONLY_AGENT_CLI_DIR } from './windows-only-agent-cli'
-import { isAbsolute } from 'node:path'
+import { delimiter, isAbsolute, resolve } from 'node:path'
 import {
   installedManagedAgentCommand,
   managedAgentCommand,
@@ -121,11 +124,15 @@ export async function resolveCodexCommandForDelete(): Promise<string> {
 /** Async guest-native OpenCode 2 CLI lookup; prefers `opencode2` when installed alongside v1 `opencode`. */
 export async function resolveOpenCodeCommandForDelete(): Promise<string> {
   const mounts = await readGuestWindowsDriveMountsAsync()
-  const lookupOptions = withDefaultWindowsDiscoveryPath({})
-  const lookup = (name: string) =>
-    mounts.length > 0
-      ? resolveGuestNativeProgramAsync(name, lookupOptions, mounts)
-      : resolveCliCommandAsync(name, lookupOptions)
+  // A relative PATH hit must be distinct from the bare name returned for a missing CLI.
+  const pathEnv = splitCliPath(
+    readWindowsDiscoveryPath(process.env) ?? process.env.Path,
+    process.platform
+  )
+    .map((dir) => resolve(dir))
+    .filter((dir) => !dir.includes(delimiter))
+    .join(delimiter)
+  const lookup = (name: string) => resolveGuestNativeProgramAsync(name, { pathEnv }, mounts)
   const opencode2 = await lookup('opencode2')
   if (opencode2 && isAbsolute(opencode2)) {
     return opencode2
