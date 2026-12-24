@@ -6,6 +6,8 @@ import { getByLabelText, getByRole, queryByLabelText, queryByRole } from '@testi
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { NativeChatQuestionCard, type NativeChatQuestionCardProps } from './NativeChatQuestionCard'
 import { TooltipProvider } from '@/components/ui/tooltip'
+import { useNativeChatComposerMount } from '../composer/focus/native-chat-composer-mount'
+import type { NativeChatComposerInput } from '../composer/editor/native-chat-composer-input'
 import {
   NATIVE_CHAT_DOCK_FIT_ATTRIBUTE,
   runNativeChatDockFit
@@ -54,6 +56,23 @@ function pressKey(init: KeyboardEventInit, target: EventTarget = document.body):
     target.dispatchEvent(event)
   })
   return event
+}
+
+const draftInput: NativeChatComposerInput = {
+  value: 'now rename step',
+  selectionStart: 0,
+  selectionEnd: 0,
+  disabled: false,
+  focus: () => {},
+  select: () => {},
+  setSelectionRange: () => {},
+  contains: (node) => node instanceof HTMLTextAreaElement
+}
+const notComposing = (): boolean => false
+
+function ComposerWithDraft(): React.JSX.Element {
+  useNativeChatComposerMount('scope', draftInput, notComposing, false)
+  return <textarea autoFocus />
 }
 
 const tabsOrSpaces: AskPrompt = {
@@ -300,6 +319,42 @@ describe('NativeChatQuestionCard', () => {
       { indices: [1], other: '' },
       { indices: [0], other: '' }
     ])
+  })
+
+  // The wrong option would go to the agent, with no way to take it back.
+  it('does not answer with a digit of the draft it interrupted, only with one meant for the card', () => {
+    vi.useFakeTimers()
+    const onAnswer = vi.fn()
+    const type = (text: string): void => {
+      for (const key of text) {
+        pressKey({ key }, document.activeElement!)
+        act(() => vi.advanceTimersByTime(300))
+      }
+    }
+    const openOverDraft = (): void => {
+      container.setAttribute('data-native-chat-root', 'true')
+      act(() => root.render(<ComposerWithDraft />))
+      renderCard({ prompt: tabsOrSpaces, onAnswer })
+      expect(document.activeElement).toBe(card())
+    }
+    openOverDraft()
+    type('2 to setup')
+    act(() => vi.advanceTimersByTime(2000))
+    type('2 and 1')
+    expect(onAnswer).not.toHaveBeenCalled()
+    act(() => vi.advanceTimersByTime(3000))
+    type('2')
+    expect(onAnswer.mock.calls).toEqual([[[{ indices: [1], other: '' }]]])
+
+    openOverDraft()
+    pressKey({ key: 'ArrowDown' }, card())
+    type('2')
+    expect(onAnswer).toHaveBeenCalledTimes(2)
+
+    openOverDraft()
+    act(() => card().dispatchEvent(new Event('pointerdown', { bubbles: true })))
+    type('2')
+    expect(onAnswer).toHaveBeenCalledTimes(3)
   })
 
   it('steps with the header arrows, marks an answered step and moves back from step 2', () => {
