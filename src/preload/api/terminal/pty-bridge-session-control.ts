@@ -61,6 +61,7 @@ export const ptySessionControlApi = {
   spawn: (opts: {
     cols: number
     rows: number
+    cell?: PtyCellSize
     cwd?: string
     env?: Record<string, string>
     envToDelete?: string[]
@@ -93,6 +94,7 @@ export const ptySessionControlApi = {
   }): Promise<{
     id: string
     incarnationId?: string
+    appliedCell?: PtyCellSize
     launchConfig?: SleepingAgentLaunchConfig
     launchAgent?: TuiAgent
     snapshot?: string

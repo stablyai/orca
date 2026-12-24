@@ -25,7 +25,7 @@ const CONNECT_TIMEOUT: Duration = Duration::from_millis(500);
 const TOTAL_TIMEOUT: Duration = Duration::from_millis(1500);
 const ENDPOINT_FILE_BYTE_LIMIT: u64 = 64 * 1024;
 // Same cap as src/shared/agent-hook-listener/request-body.ts HOOK_REQUEST_MAX_BYTES.
-const REQUEST_BYTE_LIMIT: usize = 1_000_000;
+const REQUEST_BYTE_LIMIT: usize = 1280 * 1024;
 // agy writes its payload at spawn and kills the hook at 10 s, so stdin plus the post must
 // stay far below that even when a loaded host delays this process (#41298).
 const ANTIGRAVITY_STDIN_LIMITS: Limits = Limits {
@@ -46,6 +46,8 @@ struct Agent {
     reply: &'static [u8],
     /// Set means the event is not this pane's to report: exit without owning stdin.
     exit_vars: &'static [&'static str],
+    /// Same veto when the env var holds exactly this value.
+    exit_values: &'static [(&'static str, &'static str)],
     /// Some when the caller may hold stdin open after writing one JSON value.
     stdin_limits: Option<&'static Limits>,
     /// The env var naming the event, posted as `hook_event_name`.
@@ -73,6 +75,8 @@ fn agent(name: &str) -> Option<Agent> {
             // Background sessions inherit pane env (#9236); Grok/Devin replay Claude hooks.
             // Exit before draining: callers may hold stdin open indefinitely (#24907).
             exit_vars: &["CLAUDE_JOB_DIR", "GROK_HOOK_EVENT", "DEVIN_PROJECT_DIR"],
+            // A VS Code extension session can inherit the launching Orca pane's hook credentials.
+            exit_values: &[("CLAUDE_CODE_ENTRYPOINT", "claude-vscode")],
             reply: CLAUDE_REPLY,
             stdin_limits: None,
             event_var: None,
@@ -89,6 +93,7 @@ fn agent(name: &str) -> Option<Agent> {
             source: "antigravity",
             reply: b"",
             exit_vars: &[],
+            exit_values: &[],
             stdin_limits: Some(&ANTIGRAVITY_STDIN_LIMITS),
             event_var: Some("ORCA_ANTIGRAVITY_EVENT"),
             exit_code: ANTIGRAVITY_HANDLED_EXIT_CODE,
@@ -134,8 +139,7 @@ fn run(agent: &Agent) {
     if port.is_empty() || token.is_empty() || pane_key.is_empty() {
         return;
     }
-    let is_set = |name: &&str| !var(name).is_empty();
-    if agent.exit_vars.iter().any(is_set) {
+    if vetoes_reporting(agent, var) {
         return;
     }
     let payload = match agent.stdin_limits {
@@ -171,6 +175,11 @@ fn var(name: &str) -> String {
     env::var_os(name)
         .map(|value| value.to_string_lossy().into_owned())
         .unwrap_or_default()
+}
+
+fn vetoes_reporting(agent: &Agent, lookup: impl Fn(&str) -> String) -> bool {
+    agent.exit_vars.iter().any(|name| !lookup(name).is_empty())
+        || agent.exit_values.iter().any(|(name, value)| lookup(name) == *value)
 }
 
 /// The canonical value, else (when restoring) its alias, as the script prologue does.
@@ -298,7 +307,9 @@ fn append_form_field(body: &mut Vec<u8>, name: &str, value: &[u8]) {
 
 #[cfg(test)]
 mod tests {
-    use super::{agent, append_form_field, identity_value, PANE_KEY, REQUEST_BYTE_LIMIT};
+    use super::{
+        agent, append_form_field, identity_value, vetoes_reporting, PANE_KEY, REQUEST_BYTE_LIMIT,
+    };
 
     #[test]
     fn only_claude_restores_a_scrubbed_pane_key_from_its_alias() {
@@ -310,6 +321,21 @@ mod tests {
         assert_eq!(resolve("antigravity"), "");
         let both = |name: &str| if name == "ORCA_PANE_KEY" { "live" } else { "alias" }.into();
         assert_eq!(identity_value(PANE_KEY, true, both), "live");
+    }
+
+    #[test]
+    fn claude_vscode_entrypoint_vetoes_only_claude_reporting() {
+        let entrypoint = |value: &'static str| {
+            move |name: &str| -> String {
+                if name == "CLAUDE_CODE_ENTRYPOINT" { value } else { "" }.into()
+            }
+        };
+        let claude = agent("claude").unwrap();
+        assert!(vetoes_reporting(&claude, entrypoint("claude-vscode")));
+        assert!(!vetoes_reporting(&claude, entrypoint("cli")));
+        assert!(!vetoes_reporting(&agent("antigravity").unwrap(), entrypoint("claude-vscode")));
+        let job = |name: &str| if name == "CLAUDE_JOB_DIR" { "job" } else { "" }.into();
+        assert!(vetoes_reporting(&claude, job));
     }
 
     #[test]

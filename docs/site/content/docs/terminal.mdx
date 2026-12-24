@@ -50,6 +50,8 @@ For a slow SSH or remote Orca Server connection, open **Settings → Terminal �
 
 ## Link actions
 
+Hover over an HTTP or HTTPS link in terminal output to preview it. GitHub pull requests and issues show details in the preview; web pages can show a preview too. Press `Tab` to reach available preview controls or scroll long content, and `Escape` to return to the terminal.
+
 A plain click on a terminal link (HTTP/OSC 8 URL, file path, workspace, terminal, or task handle) opens a compact action popover instead of navigating immediately. Local web links and links owned by a capability-verified paired runtime offer **Orca Browser** and **System Browser**; links from older runtimes stay system-only. SSH links whose host is routed follow [link routing](/docs/browser/overview#link-routing). When the host's SSH browsing is set to **This device**, they open in an Orca tab that browses from this device only while links open in Orca; otherwise they stay system-browser only. Web links also get **Copy link**, which copies the resolved URL (including hidden OSC 8 destinations) without closing the popover — file and workspace destinations stay unchanged. `Cmd`-click (macOS) / `Ctrl`-click (Windows / Linux) still opens directly, and `Shift+Cmd` / `Shift+Ctrl`-click still uses the [link-routing](/docs/browser/overview#link-routing) alternate.
 
 Under [Settings → Browser → Terminal URL clicks](/docs/settings), choose whether a plain URL click opens the action menu, opens directly, or waits for a modifier. Set the middle-click URL behavior separately. Modifier-clicks remain available for one-off alternate routing.
