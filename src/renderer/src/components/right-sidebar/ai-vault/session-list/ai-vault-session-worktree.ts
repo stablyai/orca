@@ -5,8 +5,6 @@ import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import { createAiVaultSessionWorktreeResolver } from '../../../../../../shared/ai-vault/session-display/ai-vault-session-worktree'
 
-import './ai-vault-session-worktree-affordances'
-
 /** Include worktrees and folder: rows; put git first to win equal-path ties in the stable sort. */
 export function aiVaultSessionOwnerWorkspaces(
   worktrees: readonly Worktree[],

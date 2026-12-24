@@ -244,6 +244,7 @@ export const ORCHESTRATION_FEDERATION_ATTACH_METHODS = [
           runtime,
           handle: terminalHandle,
           ...(briefGuard ? { beforeWrite: briefGuard.beforeWrite } : {}),
+          refuseComposerDraft: Boolean(params.terminal),
           turn: {
             purpose: 'dispatch-preamble',
             operationId: orchestrationMutation.requestId,
