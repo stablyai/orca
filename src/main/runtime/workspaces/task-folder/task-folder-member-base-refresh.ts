@@ -1,5 +1,4 @@
 import { sourceRefForTarget } from '../../../../shared/git/branches/git-branch-cleanup-fetch'
-import { resolveRemoteHeadBranchViaExec } from '../../../../shared/git/refs/git-default-base-ref'
 import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
 import { resolveRemoteTrackingBase } from '../../repositories/remote-tracking-base-resolution'
 import { RuntimeRemoteFetchController } from '../../repositories/runtime-remote-fetch-controller'
@@ -8,22 +7,15 @@ import { runTaskFolderGit } from './task-folder-git'
 const remoteFetches = new RuntimeRemoteFetchController()
 
 async function inferredRemoteBase(repoPath: string, remote: string): Promise<string | undefined> {
-  const prefix = `refs/remotes/${remote}/`
-  const branch = await resolveRemoteHeadBranchViaExec(
-    async (argv) => ({ stdout: await runTaskFolderGit(repoPath, argv) }),
-    remote
+  const advertised = await runTaskFolderGit(
+    repoPath,
+    ['ls-remote', '--symref', '--', remote, 'HEAD'],
+    30_000
   )
-  if (branch) {
-    return `${prefix}${branch}`
-  }
-  // Older clones may not record the remote's symbolic HEAD; match the standard default refs only.
-  for (const name of ['main', 'master']) {
-    const ref = `${prefix}${name}`
-    try {
-      await runTaskFolderGit(repoPath, ['show-ref', '--verify', '--quiet', ref])
-      return ref
-    } catch {
-      // The clone does not have this remote-tracking ref.
+  for (const line of advertised.split(/\r?\n/)) {
+    const match = /^ref:\s+refs\/heads\/(.+?)\s+HEAD$/.exec(line.trim())
+    if (match?.[1]) {
+      return `refs/remotes/${remote}/${match[1]}`
     }
   }
   return undefined
@@ -44,7 +36,10 @@ async function ownsInferredTrackingRef(
   return sourceRefForTarget(refspecs, ref) === `refs/heads/${branch}`
 }
 
-export async function refreshInferredTaskFolderBase(repoPath: string): Promise<string | undefined> {
+export async function refreshInferredTaskFolderBase(
+  repoPath: string,
+  startingCommit: string
+): Promise<string | undefined> {
   const wslDistro = parseWslUncPath(repoPath)?.distro
   const options = wslDistro ? { wslDistro } : {}
   try {
@@ -74,7 +69,12 @@ export async function refreshInferredTaskFolderBase(repoPath: string): Promise<s
       '--verify',
       `${remote.ref}^{commit}`
     ])
-    await runTaskFolderGit(repoPath, ['merge-base', '--is-ancestor', 'HEAD', refreshedCommit])
+    await runTaskFolderGit(repoPath, [
+      'merge-base',
+      '--is-ancestor',
+      startingCommit,
+      refreshedCommit
+    ])
     return refreshedCommit
   } catch {
     // Inference is advisory; keep the original local HEAD when no refresh succeeds.

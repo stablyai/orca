@@ -51,7 +51,11 @@ export async function rollbackTaskFolderItems(
   }
 }
 
-export async function runTaskFolderGit(cwd: string, args: readonly string[]): Promise<string> {
+export async function runTaskFolderGit(
+  cwd: string,
+  args: readonly string[],
+  timeout?: number
+): Promise<string> {
   // Every member worktree (plain-folder and Git-anchored) is added here; a WSL host's Windows
   // drive never gets one, whatever the catalog says.
   if (args[0] === 'worktree' && args[1] === 'add') {
@@ -60,6 +64,7 @@ export async function runTaskFolderGit(cwd: string, args: readonly string[]): Pr
   const wslDistro = parseWslUncPath(cwd)?.distro
   const result = await gitExecFileAsync([...args], {
     cwd,
+    ...(timeout === undefined ? {} : { timeout }),
     ...(wslDistro ? { wslDistro } : {})
   })
   return result.stdout.trim()
@@ -233,7 +238,10 @@ export async function addTaskFolderGitMember(
   args: MemberBase & {
     branchName: string
     checkoutPath: string
-    refreshUnconfiguredBase?: (repoPath: string) => Promise<string | undefined>
+    refreshUnconfiguredBase?: (
+      repoPath: string,
+      startingCommit: string
+    ) => Promise<string | undefined>
   }
 ): Promise<string | undefined> {
   const branch = assertSafeGitArg(args.branchName, 'branch')
@@ -249,11 +257,17 @@ export async function addTaskFolderGitMember(
     !args.requestedBaseBranch?.trim() &&
     !args.memberDefaultBase?.trim() &&
     !args.memberDefaultRemote?.trim()
-  const base =
-    selectedBase ??
-    (args.refreshRemoteBase && unconfigured
-      ? await args.refreshUnconfiguredBase?.(args.repoPath)
-      : undefined)
+  let base = selectedBase
+  if (!base && args.refreshRemoteBase && unconfigured && args.refreshUnconfiguredBase) {
+    const startingCommit = await runTaskFolderGit(args.repoPath, [
+      'rev-parse',
+      '--verify',
+      'HEAD^{commit}'
+    ])
+    base =
+      (await args.refreshUnconfiguredBase(args.repoPath, startingCommit).catch(() => undefined)) ||
+      startingCommit
+  }
   await runTaskFolderGit(args.repoPath, [
     'worktree',
     'add',
@@ -276,5 +290,5 @@ export async function addTaskFolderGitMember(
       { ...options, remoteTrackingBase: remoteTrackingBase ?? undefined }
     )
   }
-  return base
+  return selectedBase
 }

@@ -18,6 +18,8 @@ import {
   writeDataFile
 } from '../../../persistence/persistence-test-harness'
 import { maybeMaterializePlainFolderTaskFolder } from './plain-folder-task-folder-plan'
+import { addTaskFolderGitMember } from './task-folder-git'
+import { refreshInferredTaskFolderBase } from './task-folder-member-base-refresh'
 
 const tempRoots: string[] = []
 
@@ -102,7 +104,8 @@ async function createTask(
   refresh: boolean,
   requestedName: string,
   memberBaseBranches?: Record<string, string>,
-  entry: 'planner' | 'desktop' = 'planner'
+  entry: 'planner' | 'desktop' = 'planner',
+  verifyInferredBaseMetadata = false
 ) {
   const repo: Repo = {
     id: 'fixture-folder',
@@ -204,6 +207,10 @@ async function createTask(
   if (!members) {
     throw new Error('Fixture did not materialize a TaskFolder')
   }
+  if (verifyInferredBaseMetadata) {
+    // Checkout pins are not integration targets; allow future project bases to be discovered.
+    expect(members.every((member) => member.baseRef === undefined)).toBe(true)
+  }
   return new Map(
     members.map((member) => [member.memberId, git(member.checkoutPath, 'rev-parse', 'HEAD')])
   )
@@ -285,7 +292,15 @@ describe('plain-folder TaskFolder base refresh', () => {
     const readme = path.join(checkedOut.folder, 'README.md')
     const sourceBefore = await fs.readFile(readme)
 
-    const heads = await createTask(project, [checkedOut], true, 'fresh-task')
+    const heads = await createTask(
+      project,
+      [checkedOut],
+      true,
+      'fresh-task',
+      undefined,
+      'planner',
+      true
+    )
     expect(Object.fromEntries(heads)).toEqual({ 'checked-out': checkedOut.remote })
     expect(git(checkedOut.folder, 'symbolic-ref', 'HEAD')).toBe(`refs/heads/${checkedOut.branch}`)
     expect(git(checkedOut.folder, 'status', '--porcelain')).toBe('')
@@ -299,7 +314,10 @@ describe('plain-folder TaskFolder base refresh', () => {
     [
       ['+refs/heads/release:refs/remotes/origin/main'],
       ['+refs/heads/*:refs/remotes/origin/*', '^refs/heads/main'],
-      ['+refs/heads/*:refs/remotes/origin/*', '+refs/heads/release:refs/remotes/origin/main']
+      ['+refs/heads/*:refs/remotes/origin/*', '+refs/heads/release:refs/remotes/origin/main'],
+      ['+refs/heads/main:refs/remotes/origin/main', '+release:refs/remotes/origin/main'],
+      ['+refs/heads/*:refs/remotes/origin/*', '+release:refs/remotes/origin/main'],
+      ['+refs/heads/*:refs/remotes/origin/*', '+refs/heads/release:remotes/origin/main']
     ].map((refspecs) => ({ refspecs }))
   )(
     'preserves inferred tracking ref when configured sources do not uniquely own it: $refspecs',
@@ -318,6 +336,70 @@ describe('plain-folder TaskFolder base refresh', () => {
       expect(ref(member, 'refs/remotes/origin/main')).toBe(member.initial)
     }
   )
+
+  it('starts from the advertised default rather than a stale origin HEAD', async () => {
+    const project = await fixture()
+    const member = await staleClone(project, 'renamed', 'master')
+    const writer = path.join(project.root, 'renamed-writer')
+    git(writer, 'switch', '-c', 'main', member.initial)
+    await fs.writeFile(path.join(writer, 'renamed.txt'), 'New default branch\n')
+    git(writer, 'add', 'renamed.txt')
+    const newDefault = commit(writer, 'New default commit')
+    git(writer, 'push', member.bare, 'main')
+    git(member.bare, 'symbolic-ref', 'HEAD', 'refs/heads/main')
+
+    const heads = await createTask(project, [member], true, 'renamed-task')
+    expect(heads.get(member.name)).toBe(newDefault)
+    expect(ref(member, 'refs/remotes/origin/master')).toBe(member.initial)
+    expect(git(member.folder, 'symbolic-ref', 'refs/remotes/origin/HEAD')).toBe(
+      'refs/remotes/origin/master'
+    )
+  })
+
+  it.each(['inferred', 'failed', 'empty'])(
+    'preserves the starting commit if source HEAD changes during %s refresh',
+    async (refresh) => {
+      const project = await fixture()
+      const member = await staleClone(project, 'concurrent')
+      await fs.writeFile(path.join(member.folder, 'local.txt'), 'Local-only change\n')
+      git(member.folder, 'add', 'local.txt')
+      const startingCommit = commit(member.folder, 'Local task start')
+      git(member.folder, 'branch', 'other', member.initial)
+      const checkoutPath = path.join(project.root, 'concurrent-task')
+      const base = await addTaskFolderGitMember({
+        repoPath: member.folder,
+        memberDisplayName: member.name,
+        checkoutPath,
+        branchName: 'concurrent-task',
+        refreshRemoteBase: true,
+        refreshUnconfiguredBase: async (repoPath, head) => {
+          git(repoPath, 'switch', 'other')
+          if (refresh === 'failed') {
+            throw new Error('Optional refresh failed')
+          }
+          if (refresh === 'empty') {
+            return ''
+          }
+          return refreshInferredTaskFolderBase(repoPath, head)
+        }
+      })
+
+      expect(git(checkoutPath, 'rev-parse', 'HEAD')).toBe(startingCommit)
+      expect(ref(member, 'HEAD')).toBe(member.initial)
+      expect(ref(member, member.branch)).toBe(startingCommit)
+      expect(base).toBeUndefined()
+    }
+  )
+
+  it('keeps local HEAD if the remote default cannot be read', async () => {
+    const project = await fixture()
+    const member = await staleClone(project, 'offline')
+    git(member.folder, 'remote', 'set-url', 'origin', path.join(project.root, 'missing.git'))
+
+    const heads = await createTask(project, [member], true, 'offline-task')
+    expect(heads.get(member.name)).toBe(member.initial)
+    expect(ref(member, 'refs/remotes/origin/main')).toBe(member.initial)
+  })
 
   it('does not fetch when opted out or when refusing an existing task branch', async () => {
     const project = await fixture()

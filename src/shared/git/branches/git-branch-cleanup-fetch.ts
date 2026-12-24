@@ -59,6 +59,25 @@ export function sourceRefsForTarget(
 }
 
 export function sourceRefForTarget(refspecs: string[], target: string): string | undefined {
+  for (const refspec of refspecs) {
+    if (refspec.startsWith('^')) {
+      continue
+    }
+    const parts = refspec.replace(/^\+/, '').split(':')
+    const [source, destination] = parts
+    if (!destination) {
+      continue
+    }
+    const qualified = destination.startsWith('refs/') ? destination : `refs/${destination}`
+    // Abbreviated mappings can compete for the target even when their source is unknown.
+    if (
+      matchRefPattern(qualified, target) !== null &&
+      (parts.length !== 2 || !source?.startsWith('refs/') || destination !== qualified)
+    ) {
+      return undefined
+    }
+  }
+  // Keep the cleanup policy conservative: require unique ownership before exclusions.
   const sources = sourceRefsForTarget(
     refspecs.filter((spec) => !spec.startsWith('^')),
     target
