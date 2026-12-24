@@ -89,6 +89,16 @@ describe('getRemoteFileUrl for slashed branches with unpushed commits (real Git)
     await expect(getRemoteFileUrl(repoPath, 'file.ts', 1)).resolves.toBe(expected)
   })
 
+  it('keeps a tracked branch whose name ends in a non-ASCII character', async () => {
+    const { repoPath, pushedSha, git } = createRepo('git@github.com:team/repo.git', 'feature/登录')
+    git('update-ref', 'refs/remotes/origin/main', pushedSha)
+
+    // Why: Git's [x] wildcard matches one byte, so it never matched a multibyte last character.
+    await expect(getRemoteFileUrl(repoPath, 'file.ts', 1)).resolves.toBe(
+      'https://github.com/team/repo/blob/feature%2F%E7%99%BB%E5%BD%95/file.ts#L1'
+    )
+  })
+
   it.skipIf(process.platform === 'win32')(
     'links a POSIX file whose name has a backslash to that file, not a folder',
     async () => {
