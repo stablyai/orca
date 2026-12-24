@@ -1,15 +1,14 @@
 import type { Tab, TabGroup } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { AppState } from '@/store/types'
+import { getWorktreeVisitTimestamp, type WorktreeVisitOwner } from './worktree-visit-recency'
 
 type StructuredChatActivationState = Pick<
   AppState,
-  | 'activeBrowserTabIdByWorktree'
-  | 'activeFileIdByWorktree'
   | 'activeGroupIdByWorktree'
-  | 'activeTabIdByWorktree'
-  | 'activeTabTypeByWorktree'
   | 'everActivatedWorktreeIds'
   | 'groupsByWorktree'
+  | 'lastVisitedAtByWorktreeId'
+  | 'tabsByWorktree'
   | 'unifiedTabsByWorktree'
 >
 
@@ -24,13 +23,11 @@ function activeGroupFor(
   )
 }
 
-function hasRememberedSurface(state: StructuredChatActivationState, worktreeId: string): boolean {
+/** Only signals a user visit writes: a background shell sets activeTabIdByWorktree by itself. */
+function wasVisited(state: StructuredChatActivationState, worktree: WorktreeVisitOwner): boolean {
   return (
-    state.everActivatedWorktreeIds.has(worktreeId) ||
-    state.activeTabIdByWorktree[worktreeId] != null ||
-    state.activeTabTypeByWorktree[worktreeId] != null ||
-    state.activeFileIdByWorktree[worktreeId] != null ||
-    state.activeBrowserTabIdByWorktree[worktreeId] != null
+    state.everActivatedWorktreeIds.has(worktree.id) ||
+    getWorktreeVisitTimestamp(state.lastVisitedAtByWorktreeId, worktree) !== undefined
   )
 }
 
@@ -47,11 +44,12 @@ function orderedTabs(state: StructuredChatActivationState, worktreeId: string): 
 /** A chat already running in an untouched Git worktree is its opening surface, not the seeded shell. */
 export function structuredChatTabForWorktreeActivation(
   state: StructuredChatActivationState,
-  worktreeId: string
+  worktree: WorktreeVisitOwner
 ): Tab | null {
-  if (hasRememberedSurface(state, worktreeId)) {
+  if (wasVisited(state, worktree)) {
     return null
   }
+  const worktreeId = worktree.id
   const tabs = state.unifiedTabsByWorktree[worktreeId] ?? []
   if (
     !tabs.some((tab) => tab.contentType === 'agent-session') ||
@@ -68,7 +66,8 @@ export function structuredChatTabForWorktreeActivation(
   const terminals = tabs.filter((tab) => tab.contentType === 'terminal')
   if (
     terminals.length > 1 ||
-    terminals.some((tab) => tab.customLabel != null || tab.color != null)
+    terminals.some((tab) => tab.customLabel != null || tab.color != null) ||
+    (state.tabsByWorktree[worktreeId] ?? []).some((tab) => tab.launchAgent)
   ) {
     return null
   }

@@ -75,7 +75,7 @@ export function activateAndRevealWorktreeWithOutcome(
     !opts?.backendStartupTerminalSpawned &&
     opts?.createNewTerminalForStartup !== true &&
     opts?.agent === undefined
-      ? structuredChatTabForWorktreeActivation(state, worktreeId)
+      ? structuredChatTabForWorktreeActivation(state, wt)
       : null
   const providesInitialSurface =
     activationProvidesInitialSurface(opts) || structuredChatTab !== null
