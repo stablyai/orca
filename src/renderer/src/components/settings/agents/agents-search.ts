@@ -135,6 +135,7 @@ const getAllAgentsPaneSearchEntries = createLocalizedCatalog(() => [
   {
     title: translate('auto.components.settings.agents.search.1523c4190f', 'Agent runtime'),
     id: AGENT_RUNTIME_SEARCH_ENTRY_ID,
+    thisComputerOnly: true,
     description: translate(
       'auto.components.settings.agents.search.agentRuntimeDescription',
       'Choose Windows or WSL for agent detection and launch.'
@@ -201,6 +202,7 @@ const getAllAgentsPaneSearchEntries = createLocalizedCatalog(() => [
   {
     title: getAgentWorkspaceTrustTitle(),
     id: AGENT_WORKSPACE_TRUST_SEARCH_ENTRY_ID,
+    thisComputerOnly: true,
     description: getAgentWorkspaceTrustDescription(),
     keywords: getAgentWorkspaceTrustSearchKeywords()
   },
@@ -214,16 +216,18 @@ const getAllAgentsPaneSearchEntries = createLocalizedCatalog(() => [
   {
     title: getCodexTerminalServerIsolationTitle(),
     id: CODEX_TERMINAL_SERVER_ISOLATION_SEARCH_ENTRY_ID,
+    thisComputerOnly: true,
     description: getCodexTerminalServerIsolationDescription(),
     keywords: getCodexTerminalServerIsolationSearchKeywords()
   },
   {
     title: getAgentGeneratedTabTitlesTitle(),
+    thisComputerOnly: true,
     description: getAgentGeneratedTabTitlesDescription(),
     keywords: getAgentGeneratedTabTitlesSearchKeywords()
   },
-  getAgentAwakeSearchEntry(),
-  getKeepScreenOnSearchEntry(),
+  { ...getAgentAwakeSearchEntry(), thisComputerOnly: true },
+  { ...getKeepScreenOnSearchEntry(), thisComputerOnly: true },
   getDefaultAgentSearchEntry(),
   {
     targetSectionId: AGENT_PERMISSIONS_SECTION_ID,
@@ -244,10 +248,11 @@ const getAllAgentsPaneSearchEntries = createLocalizedCatalog(() => [
       ['auto.components.settings.agents.search.checks', 'checks']
     ])
   },
-  ...getAgentCacheTimerSearchEntries(),
+  ...getAgentCacheTimerSearchEntries().map((entry) => ({ ...entry, thisComputerOnly: true })),
   {
     ...getAgentCacheTimerDurationSearchEntry(),
-    id: AGENT_CACHE_TIMER_DURATION_SEARCH_ENTRY_ID
+    id: AGENT_CACHE_TIMER_DURATION_SEARCH_ENTRY_ID,
+    thisComputerOnly: true
   }
 ])
 

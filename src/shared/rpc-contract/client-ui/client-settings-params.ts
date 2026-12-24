@@ -148,8 +148,6 @@ export const SettingsUpdate = lazyZodSchema(() =>
       worktreeCardDetailsRow: z.boolean().optional(),
       /** The host-side switch for bots, so a headless server can turn them on. */
       botsEnabled: z.boolean().optional(),
-      agentStatusHooksEnabled: z.boolean().optional(),
-      claudeSubagentNavigationEnabled: z.boolean().optional(),
       defaultRepoSelection: z.array(z.string()).nullable().optional(),
       defaultLinearTeamSelection: z.array(z.string()).nullable().optional(),
       compactWorktreeCards: z.boolean().optional(),

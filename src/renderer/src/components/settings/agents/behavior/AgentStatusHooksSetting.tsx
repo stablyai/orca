@@ -19,19 +19,34 @@ import { isTuiAgentEnabled } from '../../../../../../shared/agent-launch/catalog
 import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
 import { SettingsSwitchRow } from '../../form-controls/SettingsFormControls'
 import { SettingsGroupNestedRows } from '../../section-layout/SettingsGroup'
+import type { SettingsHostScope } from '../../host-scope/settings-host-scope'
 import { getAgentStatusHooksDescription, getAgentStatusHooksTitle } from './agent-status-hooks-copy'
+import { useAgentHostSwitch } from './use-agent-host-switch'
 
 export function AgentStatusHooksSetting({
   settings,
-  updateSettings
+  updateSettings,
+  hostScope
 }: {
   settings: GlobalSettings
   updateSettings: (updates: Partial<GlobalSettings>) => void | Promise<void>
+  /** The host whose agents' hooks the switch installs or removes. */
+  hostScope: SettingsHostScope
 }): React.JSX.Element {
   const t = useTranslate()
-  const enabled = settings.agentStatusHooksEnabled !== false
+  const hostSwitch = useAgentHostSwitch({
+    settingKey: 'agentStatusHooksEnabled',
+    settings,
+    updateSettings,
+    hostScope,
+    description: getAgentStatusHooksDescription(t)
+  })
+  const enabled = hostSwitch.checked
   // Only a profile born on this desktop edits hooks per agent; every other profile keeps main's one switch.
-  const perAgent = readAgentHookAdmission(settings) !== undefined && !isPairedWebClientWindow()
+  const perAgent =
+    hostScope.target.kind === 'local' &&
+    readAgentHookAdmission(settings) !== undefined &&
+    !isPairedWebClientWindow()
   const listed = enabled && perAgent
   const [open, setOpen] = useState(false)
   const title = getAgentStatusHooksTitle(t)
@@ -60,14 +75,15 @@ export function AgentStatusHooksSetting({
             title
           )
         }
-        description={getAgentStatusHooksDescription(t)}
-        checked={enabled}
+        {...hostSwitch}
         onChange={() => {
           // Turning the switch back on starts with the list closed.
           setOpen(false)
-          void (perAgent
-            ? setAllAgentHooks(!enabled)
-            : updateSettings({ agentStatusHooksEnabled: !enabled }))
+          if (perAgent) {
+            void setAllAgentHooks(!enabled)
+          } else {
+            hostSwitch.onChange()
+          }
         }}
         ariaLabel={title}
       />

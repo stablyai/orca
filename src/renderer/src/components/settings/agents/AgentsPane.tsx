@@ -40,6 +40,7 @@ import {
   getAgentGeneratedTabTitlesTitle
 } from './behavior/agent-generated-tab-title-copy'
 import { AgentStatusHooksSetting } from './behavior/AgentStatusHooksSetting'
+import { useAgentHostSwitch } from './behavior/use-agent-host-switch'
 import {
   getAgentCliUpdateCheckDescription,
   getAgentCliUpdateCheckSearchKeywords,
@@ -56,7 +57,11 @@ import {
   AgentPermissionsSetting,
   type AgentPermissionsSettingProps
 } from './permissions/AgentPermissionsSetting'
-import type { SettingsHostScope } from '../host-scope/settings-host-scope'
+import {
+  LOCAL_SETTINGS_HOST_SCOPE,
+  type SettingsHostScope
+} from '../host-scope/settings-host-scope'
+import { usePickedSettingsHostName } from '../host-scope/setting-scope-label'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { useTranslate } from '@/i18n/use-translate'
 import { AgentWorkspaceTrustSetting } from './behavior/AgentWorkspaceTrustSetting'
@@ -88,6 +93,10 @@ export function AgentsPane({
   wslCapabilitiesLoading
 }: AgentsPaneProps): React.JSX.Element {
   const t = useTranslate()
+  // Null without a picker (a web page, the composer's dialog), where this computer's rows stay.
+  const otherComputerPicked = usePickedSettingsHostName() !== null
+  const showThisComputerDesktopRows = !otherComputerPicked && !isPairedWebClientWindow()
+  const hookScope = otherComputerPicked ? hostScope : LOCAL_SETTINGS_HOST_SCOPE
   return (
     <div className="space-y-10">
       <AgentLaunchSettingsSection
@@ -120,27 +129,33 @@ export function AgentsPane({
           <DeleteAgentHistoryWithWorkspaceSetting settings={settings} hostScope={hostScope} />
         ) : null}
       </SettingsGroup>
-      <SettingsGroup title={translateLocalExecutionHostLabel()}>
-        <AgentRuntimeSetting
+      <SettingsGroup title={otherComputerPicked ? undefined : translateLocalExecutionHostLabel()}>
+        {otherComputerPicked ? null : (
+          <AgentRuntimeSetting
+            settings={settings}
+            updateSettings={updateSettings}
+            refresh={() =>
+              useAppStore
+                .getState()
+                .refreshDetectedAgents(undefined, { wakeWslDistro: true, userInitiated: true })
+            }
+            wslSupportedPlatform={wslSupportedPlatform}
+            wslAvailable={wslAvailable}
+            wslDistros={wslDistros}
+            wslCapabilitiesLoading={wslCapabilitiesLoading}
+          />
+        )}
+        <AgentStatusHooksSetting
           settings={settings}
           updateSettings={updateSettings}
-          refresh={() =>
-            useAppStore
-              .getState()
-              .refreshDetectedAgents(undefined, { wakeWslDistro: true, userInitiated: true })
-          }
-          wslSupportedPlatform={wslSupportedPlatform}
-          wslAvailable={wslAvailable}
-          wslDistros={wslDistros}
-          wslCapabilitiesLoading={wslCapabilitiesLoading}
+          hostScope={hookScope}
         />
-        <AgentStatusHooksSetting settings={settings} updateSettings={updateSettings} />
         <ClaudeSubagentNavigationSetting
           settings={settings}
           updateSettings={updateSettings}
-          hostScope={hostScope}
+          hostScope={hookScope}
         />
-        {!isPairedWebClientWindow() ? (
+        {showThisComputerDesktopRows ? (
           <>
             <AgentWorkspaceTrustSetting settings={settings} updateSettings={updateSettings} />
             <CodexTerminalServerIsolationSetting
@@ -149,15 +164,19 @@ export function AgentsPane({
             />
           </>
         ) : null}
-        <AgentGeneratedTabTitlesSetting settings={settings} updateSettings={updateSettings} />
-        {!isPairedWebClientWindow() ? (
+        {otherComputerPicked ? null : (
+          <AgentGeneratedTabTitlesSetting settings={settings} updateSettings={updateSettings} />
+        )}
+        {showThisComputerDesktopRows ? (
           <>
             <AgentAwakeSetting settings={settings} updateSettings={updateSettings} />
             <KeepScreenOnSetting settings={settings} updateSettings={updateSettings} />
           </>
         ) : null}
       </SettingsGroup>
-      <AgentCacheTimerSection settings={settings} updateSettings={updateSettings} />
+      {otherComputerPicked ? null : (
+        <AgentCacheTimerSection settings={settings} updateSettings={updateSettings} />
+      )}
     </div>
   )
 }
@@ -205,11 +224,18 @@ export function ClaudeSubagentNavigationSetting({
     }
   }, [targetKind, targetEnvironmentId, hostAvailable, configuredClaudeDir])
 
+  const hostSwitch = useAgentHostSwitch({
+    settingKey: 'claudeSubagentNavigationEnabled',
+    settings,
+    updateSettings,
+    hostScope,
+    description: getClaudeSubagentNavigationDescription(t)
+  })
   const title = getClaudeSubagentNavigationTitle(t)
   return (
     <SettingsSwitchRow
       label={title}
-      description={getClaudeSubagentNavigationDescription(t)}
+      {...hostSwitch}
       labelAccessory={
         <Tooltip>
           <TooltipTrigger asChild>
@@ -241,12 +267,6 @@ export function ClaudeSubagentNavigationSetting({
             </span>
           </div>
         ) : null
-      }
-      checked={settings.claudeSubagentNavigationEnabled !== false}
-      onChange={() =>
-        updateSettings({
-          claudeSubagentNavigationEnabled: settings.claudeSubagentNavigationEnabled === false
-        })
       }
       ariaLabel={title}
     />

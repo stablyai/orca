@@ -1,3 +1,7 @@
+import type { AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS } from '../agent-accounts/automatic-switch-providers'
+
+type AutomaticAccountSwitchProvider = (typeof AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS)[number]
+
 export const MAX_HANDLED_SWITCH_CUTS = 64
 
 export function finiteTimestamp(value: unknown): number {
@@ -168,4 +172,18 @@ export function mergeAutomaticAccountSwitchHandledCuts(
     }
   }
   return entries.slice(-MAX_HANDLED_SWITCH_CUTS)
+}
+
+export function restoreAutomaticAccountSwitchProviderMap<T>(
+  current: Partial<Record<AutomaticAccountSwitchProvider, T>> | undefined,
+  provider: AutomaticAccountSwitchProvider,
+  previous: T | undefined
+): Partial<Record<AutomaticAccountSwitchProvider, T>> | undefined {
+  const next = { ...current }
+  if (previous === undefined) {
+    delete next[provider]
+  } else {
+    next[provider] = previous
+  }
+  return Object.keys(next).length > 0 ? next : undefined
 }

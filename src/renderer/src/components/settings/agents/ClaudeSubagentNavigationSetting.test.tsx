@@ -108,7 +108,11 @@ describe('ClaudeSubagentNavigationSetting', () => {
         />
       </TooltipProvider>
     )
-    expect(callSpy).toHaveBeenCalledTimes(2)
+    // The row also reads the switch itself from that host.
+    const policyReads = callSpy.mock.calls.filter(
+      ([, method]) => String(method) === 'agentHooks.getClaudeSideloadPolicy'
+    )
+    expect(policyReads).toHaveLength(2)
     expect(screen.queryByText('Skipped automatically.')).toBeNull()
     resolveSecond({ blocked: false })
   })

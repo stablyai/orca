@@ -1,0 +1,43 @@
+import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
+import { useTranslate } from '@/i18n/use-translate'
+import type { SettingsHostScope } from '../../host-scope/settings-host-scope'
+import {
+  getHostSettingUnsupportedNote,
+  getHostSettingUpdateFailedMessage,
+  useHostSetting,
+  useSettingsHostLabel
+} from '../../host-scope/use-host-setting'
+
+/** One on/off agent setting of the picked host, as the props its row needs. */
+export function useAgentHostSwitch(args: {
+  settingKey: 'agentStatusHooksEnabled' | 'claudeSubagentNavigationEnabled'
+  settings: GlobalSettings
+  updateSettings: (updates: Partial<GlobalSettings>) => void | Promise<void>
+  hostScope: SettingsHostScope
+  description: string
+}): { checked: boolean; disabled: boolean; description: string; onChange: () => void } {
+  const { settingKey, settings, updateSettings, hostScope, description } = args
+  const t = useTranslate()
+  const hostLabel = useSettingsHostLabel(hostScope.target)
+  // `readOnly` is ignored: hosts accepted both keys before they listed them in `hostSettingWrites`.
+  const { setting, update } = useHostSetting({
+    owner: hostScope.target,
+    available: hostScope.available,
+    settingKey,
+    localSettings: settings,
+    updateLocalSettings: updateSettings,
+    updateFailedMessage: getHostSettingUpdateFailedMessage(hostLabel, t)
+  })
+  const checked = setting.state === 'ready' ? setting.value : true
+  return {
+    checked,
+    disabled: setting.state !== 'ready' || !hostScope.available,
+    description:
+      setting.state === 'error'
+        ? t('components.settings.hostScope.loadFailed', 'Could not load settings for this host.')
+        : setting.state === 'unsupported'
+          ? getHostSettingUnsupportedNote(hostLabel, t)
+          : description,
+    onChange: () => void update(!checked)
+  }
+}
