@@ -15,14 +15,26 @@ import {
 import { withDurableRuntimeStore } from '../../construction/test-context/runtime-durable-store-fixture'
 import { noteAgyTerminalAuthority } from '../../../antigravity/agy-terminal-authority'
 import { registerBoundPty } from '../../terminal/layout/bind-first-pane.test-fixture'
+import { makeRow } from '../../terminal/recovery/terminal-usage-limit.test-fixture'
 
 const WORKSPACE = 'folder:ws'
 const TAB = 'tab-1'
 const LEAF = '11111111-1111-4111-8111-111111111111'
 const AGY = 'pty-agy'
 
+class AgyTerminalTestRuntime extends OrcaRuntimeService {
+  pruneDisconnectedPty(ptyId: string): void {
+    this.dropDisconnectedPtyRecord(ptyId)
+  }
+}
+
 let folder: string
+const createdRuntimes: OrcaRuntimeService[] = []
 afterEach(() => {
+  for (const runtime of createdRuntimes.splice(0)) {
+    runtime.onPtyExit(AGY, 0)
+  }
+  AGY_HOST_SELECTION.note({ selectedAccountId: null, accounts: [] })
   vi.restoreAllMocks()
   rmSync(folder, { recursive: true, force: true })
 })
@@ -98,7 +110,8 @@ async function runtimeWithAgyTerminal(
         : {})
     })
   )
-  const runtime = new OrcaRuntimeService(store)
+  const runtime = new AgyTerminalTestRuntime(store)
+  createdRuntimes.push(runtime)
   const events: string[] = []
   runtime.setPtyController({
     write: () => true,
@@ -177,6 +190,35 @@ it('never restarts under Keep', async () => {
   expect(await runtime.onAntigravityAccountSwitched({ from: 'prev', to: 'next' })).toEqual({})
   await settled()
   expect({ restarts: restarts.mock.calls.length, events }).toEqual({ restarts: 0, events: [] })
+})
+
+it('uses existing foreground identity for an automatic switch even when the preference is Restart', async () => {
+  const { runtime, restarts } = await runtimeWithAgyTerminal({
+    settings: { antigravityAccountSwitchRunningSessions: 'restart' },
+    conversation: null
+  })
+  runtime.attachWindow(1)
+  const accountSelectedElsewhere = vi.fn()
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the switch calls only this notice.
+  runtime.setNotifier({ accountSelectedElsewhere } as never)
+  const confirmForegroundProcess = vi.fn(async () => 'agy')
+  runtime.setPtyController({
+    write: () => true,
+    kill: () => true,
+    getForegroundProcess: async () => 'node',
+    confirmForegroundProcess
+  })
+  selectHostAccount('next')
+  await runtime.onAntigravityAccountSwitched({ from: 'prev', to: 'next', keepRunning: true })
+  expect(confirmForegroundProcess).not.toHaveBeenCalled()
+  expect(restarts).not.toHaveBeenCalled()
+  expect(accountSelectedElsewhere).toHaveBeenCalledWith(
+    'antigravity',
+    expect.objectContaining({
+      keepRunning: true,
+      terminals: [{ ptyId: AGY, accountId: 'prev' }]
+    })
+  )
 })
 
 it('leaves a windowless host’s terminals under Ask until the switching client answers', async () => {
@@ -333,3 +375,186 @@ it('never lists a terminal whose agy reads another credential authority’s logi
     noteAgyTerminalAuthority(`${TAB}:${LEAF}`, process.env)
   }
 })
+
+it('signals old logins gone when a kept old-account PTY exits so the selected login can be restored', async () => {
+  const { runtime } = await runtimeWithAgyTerminal()
+  const gone = vi.fn()
+  const unsubscribe = AGY_HOST_SELECTION.onOldLoginsGone(gone)
+  try {
+    expect(await listedForWindow(runtime, 'prev', 'next')).toEqual([
+      { ptyId: AGY, accountId: 'prev' }
+    ])
+    expect(gone).not.toHaveBeenCalled()
+    runtime.onPtyExit(AGY, 0)
+    expect(gone).toHaveBeenCalledTimes(1)
+  } finally {
+    unsubscribe()
+  }
+})
+
+it('restarts terminals previously noted on a removed account during drift recovery without disturbing kept saved-account terminals', async () => {
+  const { runtime, events } = await runtimeWithAgyTerminal({
+    settings: { antigravityAccountSwitchRunningSessions: 'restart' }
+  })
+  const gone = vi.fn()
+  const unsubscribe = AGY_HOST_SELECTION.onOldLoginsGone(gone)
+  try {
+    AGY_HOST_SELECTION.note({
+      selectedAccountId: 'b',
+      accounts: [
+        { id: 'a', email: 'a@example.com' },
+        { id: 'b', email: 'b@example.com' },
+        { id: 'c', email: 'c@example.com' }
+      ]
+    })
+    // Terminal was noted on account 'a' during an earlier switch to 'b' under Keep.
+    expect(
+      await runtime.onAntigravityAccountSwitched({ from: 'a', to: 'b', runningSessions: 'keep' })
+    ).toEqual({})
+
+    // Removing 'a' from the vault keeps the existing process tracking disposer intact (no premature onOldLoginsGone).
+    AGY_HOST_SELECTION.note({
+      selectedAccountId: 'b',
+      accounts: [
+        { id: 'b', email: 'b@example.com' },
+        { id: 'c', email: 'c@example.com' }
+      ]
+    })
+    expect(gone).not.toHaveBeenCalled()
+
+    // Window listing maps removed-account terminals to accountId: null so renderer matches previousAccountId: null.
+    const listed = await runtime.onAntigravityAccountSwitched({
+      from: null,
+      to: 'b',
+      movesRunningSessions: true
+    })
+    expect(listed.runningTerminals).toMatchObject({
+      previousAccountId: null,
+      accountId: 'b',
+      terminals: [{ ptyId: AGY, accountId: null }]
+    })
+
+    // Headless drift recovery under Restart moves the removed-account terminal.
+    const moved = await runtime.onAntigravityAccountSwitched({ from: null, to: 'b' })
+    expect(moved).toEqual({ runningSessions: { restarting: 1, notMoved: 0 } })
+    await vi.waitFor(() => expect(events).toHaveLength(3))
+    expect(events[0]).toBe(`stop ${AGY}`)
+  } finally {
+    unsubscribe()
+  }
+})
+
+it('spares a terminal deliberately kept on another still-saved account during unsaved drift recovery', async () => {
+  const { runtime, events, restarts } = await runtimeWithAgyTerminal({
+    settings: { antigravityAccountSwitchRunningSessions: 'restart' }
+  })
+  AGY_HOST_SELECTION.note({
+    selectedAccountId: 'b',
+    accounts: [
+      { id: 'b', email: 'b@example.com' },
+      { id: 'c', email: 'c@example.com' }
+    ]
+  })
+  await runtime.onAntigravityAccountSwitched({ from: 'c', to: 'b', runningSessions: 'keep' })
+
+  const listed = await runtime.onAntigravityAccountSwitched({
+    from: null,
+    to: 'b',
+    movesRunningSessions: true
+  })
+  expect(listed.runningTerminals?.terminals).toEqual([{ ptyId: AGY, accountId: 'c' }])
+  expect(await runtime.onAntigravityAccountSwitched({ from: null, to: 'b' })).toEqual({})
+  await settled()
+  expect({ restarts: restarts.mock.calls.length, events }).toEqual({ restarts: 0, events: [] })
+})
+
+it('does not mislabel an unnoted healthy B terminal as A during a same-selection repair from saved A', async () => {
+  const { runtime, events, restarts } = await runtimeWithAgyTerminal({
+    settings: { antigravityAccountSwitchRunningSessions: 'restart' }
+  })
+  AGY_HOST_SELECTION.note({
+    selectedAccountId: 'b',
+    accounts: [
+      { id: 'a', email: 'a@example.com' },
+      { id: 'b', email: 'b@example.com' }
+    ]
+  })
+  const listed = await runtime.onAntigravityAccountSwitched({
+    from: 'a',
+    to: 'b',
+    repair: true,
+    movesRunningSessions: true
+  })
+  expect(listed.runningTerminals?.terminals).toEqual([])
+  expect(await runtime.onAntigravityAccountSwitched({ from: 'a', to: 'b', repair: true })).toEqual(
+    {}
+  )
+  await settled()
+  expect({ restarts: restarts.mock.calls.length, events }).toEqual({ restarts: 0, events: [] })
+})
+
+it('releases noteAntigravityTerminalLaunched tracker when a disconnected PTY is pruned without onPtyExit', async () => {
+  const { runtime } = await runtimeWithAgyTerminal()
+  const gone = vi.fn()
+  const unsubscribe = AGY_HOST_SELECTION.onOldLoginsGone(gone)
+  try {
+    AGY_HOST_SELECTION.note({ selectedAccountId: 'a', accounts: [] })
+    runtime.noteAntigravityTerminalLaunched(AGY, 'a', null)
+    AGY_HOST_SELECTION.note({ selectedAccountId: 'b', accounts: [] })
+    runtime.pruneDisconnectedPty(AGY)
+    expect(gone).toHaveBeenCalledTimes(1)
+  } finally {
+    unsubscribe()
+  }
+})
+
+it.each([
+  ['restart', 'recovery', 1],
+  ['restart', 'no recovery', 1],
+  ['keep', 'recovery', 0]
+] as const)(
+  'restarts a limited terminal recovery left behind, unless a later switch chose otherwise (%s, %s)',
+  async (later, laterRecovery, launches) => {
+    const { runtime, events, restarts } = await runtimeWithAgyTerminal()
+    runtime.noteAntigravityTerminalLaunched(AGY, 'prev', 'conv')
+    vi.spyOn(runtime, 'getAgentStatusRowsForPane').mockReturnValue([
+      makeRow({
+        paneKey: `${TAB}:${LEAF}`,
+        agentType: 'antigravity',
+        providerSession: { key: 'conversation_id', id: 'conv' },
+        mainAgent: {
+          state: 'done',
+          outcome: 'failure',
+          stateStartedAt: 1,
+          failure: { error: 'error', message: 'Individual quota reached. Resets in 2h30m0s.' }
+        }
+      })
+    ])
+    const terminal = runtime.getAutomaticSwitchRuntime().adapters.get('antigravity')!.terminal!
+    const recovery = [Promise.withResolvers<void>(), Promise.withResolvers<void>()]
+    const pick = (from: string, to: string, runningSessions: 'restart' | 'keep', done: number) => {
+      selectHostAccount(to)
+      return runtime.onAntigravityAccountSwitched({
+        from,
+        to,
+        runningSessions,
+        ...(done === 0 || laterRecovery === 'recovery'
+          ? { recoverLimited: { terminal, done: recovery[done].promise } }
+          : {})
+      })
+    }
+    const moved = { runningSessions: { restarting: 1, notMoved: 0 } }
+
+    expect(await pick('prev', 'next', 'restart', 0)).toEqual(moved)
+    expect(await pick('next', 'last', later, 1)).toEqual(later === 'restart' ? moved : {})
+    recovery[0].resolve()
+    await new Promise(setImmediate)
+    expect(restarts).toHaveBeenCalledTimes(laterRecovery === 'recovery' ? 0 : 1)
+    recovery[1].resolve()
+    await new Promise(setImmediate)
+    expect(restarts).toHaveBeenCalledTimes(launches)
+    await vi.waitFor(() =>
+      expect(events.filter((event) => event.startsWith('launch'))).toHaveLength(launches)
+    )
+  }
+)

@@ -1,46 +1,24 @@
 import { statSync } from 'node:fs'
-import { lstat, mkdir, stat } from 'node:fs/promises'
+import { lstat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import {
   claimCloneTarget,
   cleanupClaimedCloneTarget,
   deriveCloneOwnerFromUrl,
-  ensureCloneDestination
+  deriveCloneRepoNameFromUrl
 } from './repo-clone-path'
 
 vi.mock('node:fs/promises', () => ({
   lstat: vi.fn(),
   mkdir: vi.fn(),
-  rm: vi.fn(),
-  stat: vi.fn()
+  rm: vi.fn()
 }))
 
 function fsError(code: string): NodeJS.ErrnoException {
   return Object.assign(new Error(code), { code })
 }
-
-describe('ensureCloneDestination', () => {
-  afterEach(() => {
-    vi.resetAllMocks()
-  })
-
-  it('accepts an existing directory when mkdir rejects, as Windows does for a drive root', async () => {
-    vi.mocked(mkdir).mockRejectedValue(fsError('EPERM'))
-    vi.mocked(stat).mockResolvedValue(statSync(tmpdir()))
-
-    await expect(ensureCloneDestination('C:\\')).resolves.toBeUndefined()
-  })
-
-  it('rethrows the original mkdir error when the destination does not exist', async () => {
-    const mkdirError = fsError('EPERM')
-    vi.mocked(mkdir).mockRejectedValue(mkdirError)
-    vi.mocked(stat).mockRejectedValue(fsError('ENOENT'))
-
-    await expect(ensureCloneDestination('Q:\\missing')).rejects.toBe(mkdirError)
-  })
-})
 
 describe('deriveCloneOwnerFromUrl', () => {
   it('names the Azure DevOps project, not the _git route marker', () => {
@@ -72,5 +50,14 @@ it('reports an inaccessible clone target in strict cleanup', async () => {
 
   await expect(cleanupClaimedCloneTarget(target, claimed, true)).rejects.toMatchObject({
     code: 'EACCES'
+  })
+})
+
+describe('Windows clone source path parsing', () => {
+  it('strips .git followed by trailing backslashes on drive and UNC clone paths', () => {
+    expect(deriveCloneRepoNameFromUrl('C:\\Users\\team\\my-app.git\\')).toBe('my-app')
+    expect(deriveCloneRepoNameFromUrl('\\\\server\\share\\team\\my-app.git\\')).toBe('my-app')
+    expect(deriveCloneRepoNameFromUrl('C:\\Users\\team\\my-app\\.git\\')).toBe('my-app')
+    expect(deriveCloneOwnerFromUrl('C:\\Users\\team\\my-app\\.git\\')).toBe('team')
   })
 })

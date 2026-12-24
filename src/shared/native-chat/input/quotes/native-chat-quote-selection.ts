@@ -5,11 +5,16 @@ import {
   trimZeroOverlapFormulaEndpoints
 } from '../../../markdown/markdown-math-selection'
 import {
+  selectedTextEntersListItem,
+  type SelectionTextOptions
+} from '../../../markdown/selection-list-markers'
+import {
   clampSelectionForCopy,
   trimmedOvershootSelectionText
 } from './selection-boundary-overshoot'
 import {
   boundedRangeInRoot,
+  clampRangeTo,
   selectedTextEdges,
   selectionContentBelongsToRoot
 } from './selection-edge-walker'
@@ -73,7 +78,11 @@ export const NATIVE_CHAT_SECRET_PROPS = {
 const SECRET_SELECTOR = '[data-native-chat-secret]'
 
 /** The selection's text as the transcript reads it, with any secret-bearing control left out. */
-export function nativeChatSelectionText(selection: Selection, root: Element): string {
+export function nativeChatSelectionText(
+  selection: Selection,
+  root: Element,
+  options: SelectionTextOptions = {}
+): string {
   const range = selection.rangeCount > 0 ? selection.getRangeAt(0) : null
   const common = range?.commonAncestorContainer
   const commonElement = common instanceof Element ? common : (common?.parentElement ?? null)
@@ -84,11 +93,12 @@ export function nativeChatSelectionText(selection: Selection, root: Element): st
   const secrets = range
     ? [...root.querySelectorAll(SECRET_SELECTOR)].filter((node) => range.intersectsNode(node))
     : []
-  if (range && secrets.length > 0) {
+  // The selection's own text has no list markers; CSS draws them.
+  if (range && (options.listMarkers || secrets.length > 0)) {
     const bounded = root.contains(range.commonAncestorContainer)
       ? range
       : (boundedRangeInRoot(range, root) ?? range)
-    return serializeVisibleRangeText(bounded, root)
+    return serializeVisibleRangeText(bounded, root, options)
   }
   if (!range) {
     return selection.toString()
@@ -162,28 +172,98 @@ export function copyNativeChatSelection(
   }
 }
 
+/**
+ * A selection inside an open shadow root (a desktop diff card's rows) shows on the document as
+ * collapsed at its host. Its real range lives in the shadow tree; null for any other selection.
+ */
+export function shadowTreeSelection(selection: Selection): { host: Element; range: Range } | null {
+  // Cheap checks first: this runs on every caret move, and most selections have no shadow host.
+  if (!selection.isCollapsed || selection.rangeCount !== 1) {
+    return null
+  }
+  const anchor = selection.anchorNode
+  const host =
+    anchor instanceof Element && anchor.shadowRoot
+      ? anchor
+      : anchor?.childNodes[selection.anchorOffset]
+  const shadowRoot = host instanceof Element ? host.shadowRoot : null
+  if (
+    !(host instanceof Element) ||
+    !shadowRoot ||
+    typeof selection.getComposedRanges !== 'function'
+  ) {
+    return null
+  }
+  const [composed] = selection.getComposedRanges({ shadowRoots: [shadowRoot] })
+  // A selection running out of the card into the transcript has no range inside it alone.
+  if (
+    !composed ||
+    composed.collapsed ||
+    composed.startContainer.getRootNode() !== shadowRoot ||
+    composed.endContainer.getRootNode() !== shadowRoot
+  ) {
+    return null
+  }
+  const range = host.ownerDocument.createRange()
+  range.setStart(composed.startContainer, composed.startOffset)
+  range.setEnd(composed.endContainer, composed.endOffset)
+  return { host, range }
+}
+
 export function readNativeChatQuotableSelection(
   root: HTMLElement
 ): { text: string; range: Range } | null {
   const selection = window.getSelection()
+  const shadow = selection ? shadowTreeSelection(selection) : null
+  if (selection && shadow) {
+    if (!root.contains(shadow.host) || !shadow.host.closest(QUOTE_SOURCE_SELECTOR)) {
+      return null
+    }
+    const text = selection.toString().trim()
+    return text ? { text, range: shadow.range } : null
+  }
   if (!selection || selection.isCollapsed || selection.rangeCount !== 1) {
     return null
   }
   const range = selection.getRangeAt(0)
-  if (!root.contains(range.commonAncestorContainer)) {
+  if (!root.contains(range.startContainer)) {
     return null
   }
   const edges = selectedTextEdges(range)
   const source = edges?.first.parentElement?.closest(QUOTE_SOURCE_SELECTOR)
-  if (!edges || !source || !source.contains(edges.last)) {
+  if (!edges || !source || !root.contains(source)) {
     return null
   }
-  const text = nativeChatSelectionText(selection, root).trim()
-  return text === '' ? null : { text, range }
+  if (!source.contains(edges.last)) {
+    if (reachesAnotherReply(source, edges.last)) {
+      return null
+    }
+  } else if (root.contains(range.commonAncestorContainer)) {
+    const text = nativeChatSelectionText(selection, root, {
+      listMarkers: selectedTextEntersListItem(edges)
+    }).trim()
+    return text === '' ? null : { text, range }
+  }
+  const clamped = clampRangeTo(range, source)
+  const text = serializeVisibleRangeText(clamped, source, {
+    listMarkers: selectedTextEntersListItem(selectedTextEdges(clamped))
+  }).trim()
+  return text === '' ? null : { text, range: clamped }
+}
+
+/** Clamping a selection that ends in or crosses another reply would drop reply text the user selected. */
+function reachesAnotherReply(source: Element, lastSelected: Text): boolean {
+  const replies = [...source.ownerDocument.querySelectorAll(QUOTE_SOURCE_SELECTOR)]
+  const next = replies[replies.indexOf(source) + 1]
+  return (
+    next !== undefined &&
+    (next.compareDocumentPosition(lastSelected) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0
+  )
 }
 
 export function formatNativeChatQuote(text: string): string {
-  const lines = text.trim().split(/\r?\n/)
+  // Every line break, so a Unicode paragraph separator cannot carry text out of the quote.
+  const lines = text.trim().split(/\r\n|[\r\n\u2028\u2029]/)
   return `${lines.map((line) => (line.trim() ? `> ${line}` : '>')).join('\n')}\n\n`
 }
 

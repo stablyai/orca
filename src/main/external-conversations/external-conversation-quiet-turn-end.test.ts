@@ -46,6 +46,7 @@ async function endTurn(
     workLinks: async () => [],
     promptsAudience: () => true,
     turnOpener: () => null,
+    asyncQuestionOpener: () => null,
     keepAdoptedTurn: () => {},
     ...(fill ? { replyFill: () => fill } : {})
   })
@@ -85,6 +86,15 @@ it('ends a quiet turn with no words, whatever turns came before it', async () =>
   // A turn that said something still says it.
   const [answered] = await endTurn({ ...quiet, lastAssistantMessage: 'The fix is in.' })
   expect(answered?.lastAssistantMessage).toBe('The fix is in.')
+})
+
+it('ends a turn whose marker has stray characters glued on with no words', async () => {
+  const [ended] = await endTurn({
+    lastAssistantMessage: 'NO_REPLYgm\n',
+    opener: workerMail,
+    stamps: []
+  })
+  expect(ended?.lastAssistantMessage).toBeUndefined()
 })
 
 it.each(['NO_REPLY The fix is in.', 'The fix is in.\n\nNO_REPLY'])(

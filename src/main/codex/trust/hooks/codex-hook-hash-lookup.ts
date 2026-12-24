@@ -20,6 +20,7 @@ import {
 import {
   memoizeCodexHookAnswer,
   readEveryMemoizedCodexHookHashes,
+  readEveryMemoizedCodexHookHashesAsync,
   readMemoizedCodexHookAnswer,
   readMemoizedCodexHookAnswerSync,
   readMemoizedVersionAnswer
@@ -222,7 +223,12 @@ export function readEveryKnownCodexHookHashes(): CodexHookHashes[] {
   return [...readAnsweredCodexHookHashes(), ...readEveryMemoizedCodexHookHashes()]
 }
 
-/** Only the answers held in this process's memory; a worker reads the memo file itself. */
+export async function readEveryKnownCodexHookHashesAsync(): Promise<CodexHookHashes[]> {
+  const memoized = await readEveryMemoizedCodexHookHashesAsync()
+  return [...readAnsweredCodexHookHashes(), ...memoized]
+}
+
+/** Only the answers held in this process's memory. */
 export function readAnsweredCodexHookHashes(): CodexHookHashes[] {
   return [...answers.values()].flatMap(({ answer }) =>
     answer.kind === 'hashes' ? [answer.hashes] : []

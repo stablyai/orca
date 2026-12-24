@@ -1,4 +1,9 @@
 import { resolvePassthroughFrameScopeEffect } from '../../../browser/agent-browser/observation/agent-browser-snapshot-dom-fallback'
+import {
+  agentBrowserOfflineChange,
+  type AgentBrowserOfflineState,
+  unconfirmedOfflineWrite
+} from '../../../browser/agent-browser/protocol/agent-browser-offline'
 import type { ExternalChromiumBrowserSession } from './external-chromium-browser-session'
 import {
   updateHeldButtonsFromPassthroughExec,
@@ -7,6 +12,7 @@ import {
 import { withExternalChromiumPageCdp } from './external-chromium-page-cdp'
 import type { PageInputSession } from './external-chromium-page-input'
 import { readMainFrameDoc } from './external-chromium-snapshot-fallback'
+import { maskExternalChromiumExecSnapshotResult } from './external-chromium-password-mask'
 import type { ExternalChromiumPageRecord } from './external-chromium-tab-projection'
 
 const FRAME_LOADER_CDP_BUDGET_MS = 2_000
@@ -84,17 +90,40 @@ export async function runExternalChromiumCommandTrackingFrame(
   heldButtons: ExternalChromiumHeldButtonsState,
   agentPageId: string,
   method: string,
-  command: string[]
+  command: string[],
+  recordOfflineChange: (offline: AgentBrowserOfflineState) => void
 ): Promise<unknown> {
   const isExec = method === 'browserExec'
+  // The URL guard can time out before dispatch, and snapshot masking can time out after the reply.
+  let awaitingReply = false
+  let firstCurrentStep = 0
   try {
-    const result = await session.run(command, { cliArgv: isExec })
+    const result = await session.run(command, {
+      cliArgv: isExec,
+      onDispatch: () => {
+        awaitingReply = true
+      },
+      onFreshLaunch: (step) => {
+        // A fresh helper loses earlier writes in the same batch. A browser-only relaunch retains them.
+        firstCurrentStep = step
+      }
+    })
+    awaitingReply = false
+    // A snapshot masking probe can launch a new helper and reset emulation.
+    const offline = await agentBrowserOfflineChange(command, result, firstCurrentStep)
+    if (offline !== undefined) {
+      recordOfflineChange(offline)
+    }
     if (isExec) {
       updateExternalChromiumChildFrameScope(scopedPages, agentPageId, command, result)
       updateHeldButtonsFromPassthroughExec(heldButtons, command, result)
+      return await maskExternalChromiumExecSnapshotResult(session, method, command, result)
     }
     return result
   } catch (error) {
+    if (awaitingReply && (await unconfirmedOfflineWrite(command, error))) {
+      recordOfflineChange('unknown')
+    }
     if (isExec) {
       updateExternalChromiumChildFrameScope(scopedPages, agentPageId, command, undefined, true)
     }

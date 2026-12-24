@@ -58,6 +58,14 @@ export function deleteWorktreeLossLine(
   return only ? t('worktree.delete.loss.one', '{{what}} will be lost', { what: only }) : null
 }
 
+/** Unsaved editor text is discarded even when the folder on disk is kept, so every summary says so. */
+export function deleteWorktreeUnsavedLossText(
+  unsavedFileCount: number,
+  t: Translate = translate
+): string | null {
+  return deleteWorktreeLossLine(undefined, unsavedFileCount, t)
+}
+
 /** Memoized so status, scan and focus updates of the line never rebuild a long list. */
 export const DeleteWorktreeChangesFileList = memo(function DeleteWorktreeChangesFileList({
   preview,

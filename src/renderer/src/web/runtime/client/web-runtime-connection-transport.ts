@@ -10,6 +10,7 @@ import {
   handleRejectedWebRuntimeAuth,
   type WebRuntimeConnectionLifecycle
 } from './web-runtime-connection-auth'
+import type { WebRuntimeClientError } from './web-runtime-client-error'
 import type { WebRuntimeAuthPlan } from '../security/web-runtime-credential-source'
 import { WebRuntimeConnectionTimers } from './web-runtime-connection-timers'
 import type { PairedE2EEClientHandshake } from '../../../../../shared/remote-runtime/e2ee/paired-e2ee-client-handshake'
@@ -23,6 +24,7 @@ import {
   closeWebRuntimeSocket
 } from './web-runtime-connection-socket'
 import { WebRuntimeConnectionWaiters } from './web-runtime-connection-waiters'
+import { pairedRuntimeConnectionToken } from '../../../../../shared/remote-runtime/pairing/paired-runtime-connection'
 
 const RECONNECT_DELAYS_MS = [500, 1000, 2000, 4000, 8000, 15_000]
 
@@ -48,7 +50,8 @@ export class WebRuntimeConnectionTransport {
   ) {
     this.auth = new WebRuntimeConnectionAuth(connection, {
       ...lifecycle,
-      retryLater: () => this.scheduleReconnect()
+      retryLater: () => this.scheduleReconnect(),
+      failAuth: (error) => this.failAuth(error)
     })
     this.connectionWaiters = new WebRuntimeConnectionWaiters({
       endpoint: connection.endpoint,
@@ -57,13 +60,13 @@ export class WebRuntimeConnectionTransport {
       isIntentionallyClosed: () => this.intentionallyClosed
     })
     this.subscriptionRegistry = new WebRuntimeSubscriptionRegistry({
-      deviceToken: connection.credential.deviceToken,
+      deviceToken: pairedRuntimeConnectionToken(connection),
       nextId: () => this.nextId(),
       sendEncrypted: (message) => this.sendEncrypted(message)
     })
     this.subscriptions = this.subscriptionRegistry.subscriptions
     this.requestRegistry = new WebRuntimeRequestRegistry({
-      deviceToken: connection.credential.deviceToken,
+      deviceToken: pairedRuntimeConnectionToken(connection),
       nextId: () => this.nextId(),
       waitForConnected: (timeoutMs, signal) => this.connectionWaiters.wait(timeoutMs, signal),
       sendEncrypted: (message) => this.sendEncrypted(message)
@@ -76,7 +79,7 @@ export class WebRuntimeConnectionTransport {
       sendProbe: () =>
         this.sendEncrypted({
           id: `web-heartbeat-${this.nextId()}`,
-          deviceToken: this.connection.credential.deviceToken,
+          deviceToken: pairedRuntimeConnectionToken(this.connection),
           method: 'status.get'
         }),
       handleDeadSocket: (socket) => this.handleSocketClosed(socket)
@@ -148,13 +151,15 @@ export class WebRuntimeConnectionTransport {
       auth: this.auth,
       lifecycle: this.lifecycle,
       getSocket: () => this.ws,
-      failAuth: (error) => {
-        this.intentionallyClosed = true
-        this.setState('auth-failed')
-        this.requestRegistry.rejectAll(error)
-        this.subscriptionRegistry.notifyError('unauthorized', error.message)
-      }
+      failAuth: (error) => this.failAuth(error)
     })
+  }
+
+  private failAuth(error: WebRuntimeClientError): void {
+    this.intentionallyClosed = true
+    this.setState('auth-failed')
+    this.requestRegistry.rejectAll(error)
+    this.subscriptionRegistry.notifyError('unauthorized', error.message)
   }
 
   handleSocketClosed(closedWs: WebSocket, closeCode?: number): void {

@@ -13,11 +13,15 @@ import { useEditorGroupFileDropOwner } from '../editor/file-drop/use-editor-grou
 import {
   findBotByWorkspace,
   useBotGroupForWorkspace,
-  useHostlessChatsAreLocal
+  useHostlessChatsAreLocal,
+  useWorkspaceAgents
 } from '../bots/bot-workspace'
 import { homeBotLookupFor } from '../bots/bot-home-tab-order'
-import { useBots, useBotsEnabled } from '@/lib/bot-catalog'
-import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+import {
+  useSharedBotHostShells,
+  useSharedBotOwnerAgents
+} from '../bots/sharing/use-shared-bot-menu-reads'
+import { useIsSharedBotHost } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { useTranslate } from '@/i18n/use-translate'
 import { useTabStripScrollMemory } from './strip/tab-strip-scroll-memory'
 import type { ClientHostedBrowserRow } from '../../../../shared/browser/client-hosting/client-hosted-browser-rows'
@@ -65,10 +69,12 @@ function TabBarInner(props: TabBarProps): React.JSX.Element {
     generatedTabTitlesEnabled: runtime.generatedTabTitlesEnabled,
     statusByRelativePath: runtime.statusByRelativePath
   })
-  const botsEnabled = useBotsEnabled()
-  const bots = useBots(botsEnabled && parseWorkspaceKey(worktreeId)?.type === 'folder')
-  // One catalog subscription: the page's bot (as useBotForWorkspace finds it) and each chat's Home lookup.
+  const bots = useWorkspaceAgents(worktreeId)
+  // One catalog subscription: the page's agent (as useBotForWorkspace finds it) and each chat's Home lookup.
   const bot = findBotByWorkspace(bots, worktreeId)
+  const sharedBot = useIsSharedBotHost(bot?.hostId)
+  const ownerAgents = useSharedBotOwnerAgents(bot, sharedBot, createMenu.newTabMenuOpen)
+  const hostShells = useSharedBotHostShells(bot, sharedBot, createMenu.newTabMenuOpen, worktreeId)
   // Each chat asks for the bot on its own host, as its row does, so a mixed-host group never borrows another's Home.
   // Null on a strip no bot calls home (any Git worktree, bots off), which then skips the walk over its tabs.
   // A tab saved without a host joins the lookup only once this app's records own the workspace.
@@ -122,6 +128,8 @@ function TabBarInner(props: TabBarProps): React.JSX.Element {
   }
   const itemActions = useTabBarItemActions({
     props,
+    orderedItems,
+    pinnedHomeId,
     togglePinned,
     toggleTabViewMode: runtime.toggleTabViewMode
   })
@@ -185,6 +193,7 @@ function TabBarInner(props: TabBarProps): React.JSX.Element {
       itemActions,
       surfaceRef,
       bot,
+      sharedBot: sharedBot ? { ownerAgents, hostShells } : null,
       botGroup
     },
     t

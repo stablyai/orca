@@ -5,12 +5,12 @@
 // approval opens for the same worker.
 import { useEffect, useMemo, useSyncExternalStore } from 'react'
 import { AppState } from 'react-native'
-import { recomputeOn } from '../../hooks/recompute-on'
 import {
   getWorkerApprovalStreamsVersion,
   openWorkerApprovalsForDispatch,
   subscribeWorkerApprovalStreams
 } from './worker-approval-stream-store'
+import { createListenerSet } from '../../../../src/shared/collections/listener-set'
 
 /** What went wrong ('' when the send said so itself); null once the host took it. */
 export type NeedsYouSend = () => Promise<string | null>
@@ -58,7 +58,7 @@ const EMPTY_STRING_SET: ReadonlySet<string> = new Set()
 const entries = new Map<string, Entry>()
 let heldSnapshot: HeldSnapshot = { direct: new Set(), workerApprovals: new Map() }
 let heldCoordinators: readonly string[] = []
-const listeners = new Set<() => void>()
+const listeners = createListenerSet()
 const inFlight = new Set<Promise<void>>()
 let appState: unknown
 let pendingOpen: (() => void) | null = null
@@ -113,7 +113,7 @@ function changed(): void {
   ) {
     heldCoordinators = nextCoordinators
   }
-  listeners.forEach((listener) => listener())
+  listeners.notify()
 }
 
 function drop(entryKey: string, entry: Entry): boolean {
@@ -203,14 +203,6 @@ export function holdNeedsYouAnswer(
   }
 }
 
-function subscribe(listener: () => void): () => void {
-  listeners.add(listener)
-  return () => listeners.delete(listener)
-}
-
-const noopSubscribe = (): (() => void) => () => {}
-const zeroVersion = (): number => 0
-const readHeld = (): HeldSnapshot => heldSnapshot
 const readHeldCoordinators = (): readonly string[] => heldCoordinators
 
 /** True while an ask is hidden by a held/sent answer; a worker with another open approval shows immediately. */
@@ -233,39 +225,80 @@ export function isNeedsYouAskHidden(
   return !open.some(({ approval }) => !heldIds.has(approval.approvalId))
 }
 
+function subscribeWithWorkers(listener: () => void): () => void {
+  const stop = listeners.subscribe(listener)
+  const stopWorkers = subscribeWorkerApprovalStreams(() => {
+    if (heldSnapshot.workerApprovals.size) {
+      listener()
+    }
+  })
+  return () => {
+    stop()
+    stopWorkers()
+  }
+}
+
+// A prompt can change without changing which rows are visible.
+function createUnansweredReader<T>(
+  list: readonly T[],
+  keyOf: (entry: T) => string,
+  workerOf?: (entry: T) => NeedsYouWorkerTarget | null
+): () => readonly T[] {
+  let previous: HeldSnapshot | undefined
+  let workerVersion: number | undefined
+  let visible = list
+  return () => {
+    const held = heldSnapshot
+    if (
+      previous === held &&
+      (workerVersion === undefined || workerVersion === getWorkerApprovalStreamsVersion())
+    ) {
+      return visible
+    }
+
+    let watchesWorker = false
+    const shown =
+      held.direct.size === 0 && held.workerApprovals.size === 0
+        ? list
+        : list.filter((entry) => {
+            const key = keyOf(entry)
+            const worker = workerOf && held.workerApprovals.has(key) ? workerOf(entry) : null
+            watchesWorker ||= worker !== null
+            return !isNeedsYouAskHidden(key, worker, held)
+          })
+    previous = held
+    workerVersion = watchesWorker ? getWorkerApprovalStreamsVersion() : undefined
+    if (shown.length === list.length) {
+      visible = list
+    } else if (
+      shown.length !== visible.length ||
+      shown.some((entry, i) => !Object.is(entry, visible[i]))
+    ) {
+      visible = shown
+    }
+    return visible
+  }
+}
+
 /** `list` less the asks answered here; the same array while none of them is. */
 export function useNeedsYouUnanswered<T>(
   list: readonly T[],
   keyOf: (entry: T) => string,
   workerOf?: (entry: T) => NeedsYouWorkerTarget | null
 ): readonly T[] {
-  const answered = useSyncExternalStore(subscribe, readHeld, readHeld)
-  const streamVersion = useSyncExternalStore(
-    workerOf ? subscribeWorkerApprovalStreams : noopSubscribe,
-    workerOf ? getWorkerApprovalStreamsVersion : zeroVersion,
-    workerOf ? getWorkerApprovalStreamsVersion : zeroVersion
-  )
-  return useMemo(
-    () =>
-      recomputeOn([streamVersion], () => {
-        const shown = list.filter(
-          (entry) => !isNeedsYouAskHidden(keyOf(entry), workerOf?.(entry) ?? null, answered)
-        )
-        return shown.length === list.length ? list : shown
-      }),
-    [list, keyOf, workerOf, answered, streamVersion]
-  )
+  const read = useMemo(() => createUnansweredReader(list, keyOf, workerOf), [list, keyOf, workerOf])
+  return useSyncExternalStore(workerOf ? subscribeWithWorkers : listeners.subscribe, read, read)
 }
 
 /** Approval ids currently held or recently sent for a worker row's ask key. */
 export function useHeldWorkerApprovalIds(askKey: string): ReadonlySet<string> {
-  const answered = useSyncExternalStore(subscribe, readHeld, readHeld)
-  return answered.workerApprovals.get(askKey) ?? EMPTY_STRING_SET
+  const read = () => heldSnapshot.workerApprovals.get(askKey) ?? EMPTY_STRING_SET
+  return useSyncExternalStore(listeners.subscribe, read, read)
 }
 
 /** Coordinator sessions with an active held/sent worker approval, so a follow-up prompt is seen at once. */
 export function useHeldWorkerApprovalCoordinators(): readonly string[] {
-  return useSyncExternalStore(subscribe, readHeldCoordinators, readHeldCoordinators)
+  return useSyncExternalStore(listeners.subscribe, readHeldCoordinators, readHeldCoordinators)
 }
 
 /** Opens what a row asked once the answers held or going have gone, so it never shows one answered

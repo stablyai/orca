@@ -21,6 +21,9 @@ import type {
   EmulatorTargetOpts
 } from './backends/emulator-backend'
 
+/** The device whose session ended, and the worktrees that had it active. */
+export type EmulatorEndedSession = { deviceUdid: string; worktreeIds: string[] }
+
 export class EmulatorBridge {
   private readonly sessionRegistry = new EmulatorSessionRegistry()
   private readonly startLeases = new EmulatorStartLeaseRegistry()
@@ -58,6 +61,10 @@ export class EmulatorBridge {
 
   async checkServeSimAvailable(): Promise<void> {
     return this.iosBackend.checkServeSimAvailable()
+  }
+
+  isDeviceOccupiedByOther(worktreeId: string | undefined, deviceId: string): boolean {
+    return this.sessionRegistry.hasActiveWorktreeForSession(deviceId, worktreeId)
   }
 
   registerActiveEmulator(
@@ -102,13 +109,6 @@ export class EmulatorBridge {
       }
     }
     return (await backend.isSessionReusable(active)) ? active : null
-  }
-
-  async stopActiveForWorktree(
-    worktreeId: string,
-    options: { shutdownDevice?: boolean } = {}
-  ): Promise<string | null> {
-    return this.stopActiveForWorktreeInternal(worktreeId, options)
   }
 
   async stopActiveManagedForWorktree(
@@ -246,25 +246,23 @@ export class EmulatorBridge {
     )
   }
 
-  async kill(device?: string, worktreeId?: string): Promise<string> {
+  async kill(device?: string, worktreeId?: string): Promise<EmulatorEndedSession> {
     const { backend, udid } = await this.resolveTargetUdid({ device, worktreeId })
     await backend.stopHelperForDevice(udid, {
       helperPid: this.sessionRegistry.getSession(udid)?.pid,
       includeOrphaned: true
     })
-    this.sessionRegistry.clearSessionAndWorktrees(udid)
-    return udid
+    return { deviceUdid: udid, worktreeIds: this.sessionRegistry.clearSessionAndWorktrees(udid) }
   }
 
-  async shutdown(device?: string, worktreeId?: string): Promise<string> {
+  async shutdown(device?: string, worktreeId?: string): Promise<EmulatorEndedSession> {
     const { backend, udid } = await this.resolveTargetUdid({ device, worktreeId })
     await backend.stopHelperForDevice(udid, {
       helperPid: this.sessionRegistry.getSession(udid)?.pid,
       includeOrphaned: true
     })
     await backend.shutdownDevice(udid)
-    this.sessionRegistry.clearSessionAndWorktrees(udid)
-    return udid
+    return { deviceUdid: udid, worktreeIds: this.sessionRegistry.clearSessionAndWorktrees(udid) }
   }
 
   hasLiveManagedSessions(): Promise<boolean> {
@@ -283,7 +281,9 @@ export class EmulatorBridge {
         await backend
           ?.stopHelperForDevice(session.deviceUdid, { helperPid: session.pid })
           .catch(() => {})
-        await backend?.shutdownDevice(session.deviceUdid).catch(() => {})
+        await backend
+          ?.shutdownDevice(session.deviceUdid, { onlyIfBootedByOrca: true })
+          .catch(() => {})
       })
     )
     this.sessionRegistry.clear()

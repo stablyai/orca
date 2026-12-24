@@ -1,8 +1,21 @@
 import { getAgentPromptLabel } from './agent-row-primary-text'
 import { sliceAtCodeUnitLimit } from '../../text/surrogate-safe-text-slice'
+import { foldWhitespace } from '../../text/whitespace-folding'
 
 export const GENERATED_TAB_TITLE_MAX_LENGTH = 40
 export const GENERATED_TAB_TITLE_SOURCE_SCAN_LIMIT = 512
+
+export const LEADING_CLAUSE_PUNCT_RE = /^[\s.!?;,\u3002\uFF61\uFF01\uFF1F\uFF1B]+/u
+// A dot before a lowercase letter, digit or path slash belongs to a file name or version.
+const CLAUSE_SPLIT_RE =
+  /\.(?![\p{Ll}\p{N}]|\.?[/\\])|[!?;\u3002\uFF61\uFF01\uFF1F\uFF1B\n\r\u2028\u2029]/u
+// Outside these scripts quote marks often touch words, so an apostrophe there counts as a quote mark.
+const WORD_LETTER_SOURCE = String.raw`[\p{Script=Latin}\p{Script=Greek}\p{Script=Cyrillic}]`
+// Keeps the apostrophe in "don't" and "l'app"; other punctuation and stray marks become spaces.
+const TITLE_SCRUB_RE = new RegExp(
+  String.raw`\.(?![\p{Ll}\p{N}])|[^\p{L}\p{M}\p{N}\s.](?<!(?:${WORD_LETTER_SOURCE}|\p{N})\p{M}*['\u2019](?=${WORD_LETTER_SOURCE}))\p{M}*|(?:^|\s)\p{M}+`,
+  'gu'
+)
 
 const LEADING_FILLER_PATTERNS: RegExp[] = [
   /^(?:can|could|would)\s+you(?:\s+please)?\s+/i,
@@ -10,7 +23,7 @@ const LEADING_FILLER_PATTERNS: RegExp[] = [
   /^i\s+(?:want|need)\s+(?:you\s+)?to\s+/i,
   /^help\s+me(?:\s+to)?\s+/i,
   /^help\s+/i,
-  /^let'?s\s+/i,
+  /^let['\u2019]?s\s+/i,
   /^we\s+need\s+to\s+/i,
   /^need\s+to\s+/i
 ]
@@ -25,49 +38,14 @@ function truncateAtWordBoundary(value: string, maxLength: number): string {
   }
   const rawSlice = sliceAtCodeUnitLimit(value, maxLength)
   const sliced = rawSlice.trim()
-  if (sliced.length < rawSlice.length) {
+  if (sliced.length < rawSlice.length || value[rawSlice.length] === ' ') {
     return sliced
   }
   const lastSpace = sliced.lastIndexOf(' ')
   if (lastSpace >= Math.floor(maxLength * 0.55)) {
     return sliced.slice(0, lastSpace).trim()
   }
-  return sliced
-}
-
-// Collapse pasted-prompt whitespace without a regex pass on renderer state paths.
-function foldGeneratedTabTitleWhitespace(value: string): string {
-  let normalized = ''
-  let pendingWhitespace = false
-  for (let index = 0; index < value.length; index += 1) {
-    const code = value.charCodeAt(index)
-    if (isGeneratedTabTitleWhitespace(code)) {
-      pendingWhitespace = normalized.length > 0
-      continue
-    }
-    if (pendingWhitespace) {
-      normalized += ' '
-      pendingWhitespace = false
-    }
-    normalized += value.charAt(index)
-  }
-  return normalized
-}
-
-function isGeneratedTabTitleWhitespace(code: number): boolean {
-  return (
-    code === 32 ||
-    (code >= 9 && code <= 13) ||
-    code === 160 ||
-    code === 5760 ||
-    (code >= 8192 && code <= 8202) ||
-    code === 8232 ||
-    code === 8233 ||
-    code === 8239 ||
-    code === 8287 ||
-    code === 12288 ||
-    code === 65279
-  )
+  return sliced.replace(/[.'\u2019\s]+$/u, '')
 }
 
 export function deriveGeneratedTabTitle(prompt: string): string | null {
@@ -77,10 +55,12 @@ export function deriveGeneratedTabTitle(prompt: string): string | null {
     // Strip URLs before punctuation: underscores in /merge_requests would leak fragments. Avoid a word boundary so _https://…_ also matches.
     .replace(/https?:\/\/\S+/gi, ' ')
     .replace(/[`*_~#>[\]{}()]/g, ' ')
-    .replace(/^(?:issue|task|bug|feature|pr)\s*(?:#?\d+)?\s*[:-]\s*/i, '')
-    // A leading full-width mark would otherwise leave the first clause empty.
-    .replace(/^[\s\u3002\uFF61\uFF01\uFF1F\uFF1B]*[\u3002\uFF61\uFF01\uFF1F\uFF1B]/u, '')
-    .split(/[.!?;\u3002\uFF61\uFF01\uFF1F\uFF1B\n\r\u2028\u2029]/u)[0]
+    // Leading URLs, blank lines, or sentence marks would otherwise leave the first clause empty.
+    .replace(LEADING_CLAUSE_PUNCT_RE, '')
+    // A '-' separates only when it does not join a word, so 'feature-flags' keeps its prefix.
+    .replace(/^(?:issue|task|bug|feature|pr)\s*(?:#?\d+)?\s*(?::|\s-|-\s)\s*/i, '')
+    .replace(LEADING_CLAUSE_PUNCT_RE, '')
+    .split(CLAUSE_SPLIT_RE)[0]
     ?.trim()
 
   if (!firstClause) {
@@ -99,9 +79,7 @@ export function deriveGeneratedTabTitle(prompt: string): string | null {
     }
   }
 
-  candidate = foldGeneratedTabTitleWhitespace(
-    candidate.replace(/[^\p{L}\p{M}\p{N}\s]\p{M}*|(?:^|\s)\p{M}+/gu, ' ')
-  )
+  candidate = foldWhitespace(candidate.replace(TITLE_SCRUB_RE, ' '))
 
   if (!candidate) {
     return null

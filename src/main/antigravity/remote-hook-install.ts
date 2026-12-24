@@ -8,20 +8,16 @@ import { writeManagedScriptRemote } from '../agent-hooks/installation/scripts/ma
 import type { AntigravityEvent } from './hook-events'
 import { getManagedScript } from './hook-script'
 import { buildInstalledConfig, createAntigravityManagedCommandMatcher } from './hooks-json-bundle'
+import { installRemoteAntigravityTuiStateSettings } from './tui-state-settings'
 
 const MAX_REMOTE_INSTALL_CAS_ATTEMPTS = 3
 
-function remoteErrorStatus(
-  configPath: string,
-  detail: string,
-  failureKind?: AgentHookInstallStatus['failureKind']
-): AgentHookInstallStatus {
+function remoteErrorStatus(configPath: string, detail: string): AgentHookInstallStatus {
   return {
     agent: 'antigravity',
     state: 'error',
     configPath,
     managedHooksPresent: false,
-    ...(failureKind ? { failureKind } : {}),
     detail
   }
 }
@@ -39,11 +35,7 @@ export async function installAntigravityHooksRemote(
     for (let attempt = 0; attempt < MAX_REMOTE_INSTALL_CAS_ATTEMPTS; attempt++) {
       const snapshot = await readHooksJsonRemoteWithRaw(sftp, remoteConfigPath)
       if (!snapshot.config) {
-        return remoteErrorStatus(
-          remoteConfigPath,
-          'Could not parse remote Antigravity hooks.json',
-          snapshot.failureKind
-        )
+        return remoteErrorStatus(remoteConfigPath, 'Could not parse remote Antigravity hooks.json')
       }
       if (attempt === 0) {
         await writeManagedScriptRemote(sftp, remoteScriptPath, getManagedScript('posix'))
@@ -59,6 +51,7 @@ export async function installAntigravityHooksRemote(
         computedFrom: snapshot.raw
       })
       if (wrote) {
+        await installRemoteAntigravityTuiStateSettings(sftp, remoteHome)
         return {
           agent: 'antigravity',
           state: 'installed',
@@ -70,8 +63,7 @@ export async function installAntigravityHooksRemote(
     }
     return remoteErrorStatus(
       remoteConfigPath,
-      `${remoteConfigPath} kept changing while Orca updated it`,
-      'race'
+      `${remoteConfigPath} kept changing while Orca updated it`
     )
   } catch (err) {
     return remoteErrorStatus(remoteConfigPath, err instanceof Error ? err.message : String(err))

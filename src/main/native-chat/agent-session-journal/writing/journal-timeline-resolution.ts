@@ -20,12 +20,7 @@ export type JournalResolvedItem = {
 import type { JournalTimelineView } from './journal-timeline-view'
 import { requiresTerminalSettlement } from '../item-lifecycle/journal-terminal-settlement'
 import { relightsProviderTimelineBackgroundTask } from '../../agent-session-timeline/provider-timeline-background-tasks'
-import {
-  resolveProviderTimelineRequestOpen,
-  resolveProviderTimelineTurnOpen,
-  resolveProviderTimelineTurnOpener,
-  type ProviderTimelineRequest
-} from '../../agent-session-timeline/provider-timeline-writer-resolution'
+import * as timeline from '../../agent-session-timeline/provider-timeline-writer-resolution'
 import {
   resolveAgentJournalTurnRowWrite,
   type AgentJournalTurnRowTarget,
@@ -38,6 +33,7 @@ import {
 } from '../../agent-session-timeline/agent-journal-turn-failure-revision'
 import { resolveClaudeBackgroundTaskIdentity } from '../../../claude/background-tasks/claude-background-task-identity'
 import { isBackgroundTaskBlock } from '../../../../shared/native-chat/native-chat-types'
+import { nativeChatToolSavedImages } from '../../../../shared/native-chat/tools/native-chat-tool-viewed-images'
 import { backgroundTaskJournalBody } from '../../../../shared/native-chat/input/task-lists/native-chat-background-task-row'
 import {
   resolveCodexGoalIdentity,
@@ -59,6 +55,8 @@ type TimelineItemResolution =
       keepsSavedCall?: true
     }
   | { kind: 'literal'; identity: AgentJournalItemIdentity; body: AgentJournalItemBody }
+  /** Written only over its own row still there: a late addition that a rewind since may have cut. */
+  | { kind: 'literal-if-present'; identity: AgentJournalItemIdentity; body: AgentJournalItemBody }
   /** Written only where row `absentItemId` doesn't show: a repeat of what that row reports. */
   | {
       kind: 'literal-if-absent'
@@ -66,10 +64,11 @@ type TimelineItemResolution =
       body: AgentJournalItemBody
       absentItemId: string
     }
+  | timeline.UrlApprovalSubjectResolution
   | { kind: 'acp-loss-warning'; identity: AgentJournalItemIdentity; body: AgentJournalItemBody }
   | {
       kind: 'request-open'
-      request: ProviderTimelineRequest
+      request: timeline.ProviderTimelineRequest
       body: AgentJournalItemBody
       turnItemId: string | null
       outlivesTurn?: true
@@ -119,6 +118,7 @@ export type JournalTimelineItemResult = (
   | { kind: 'resolved'; item: JournalResolvedItem }
   | { kind: 'dropped'; reason: 'turn-settled'; turnItemId: string }
   | { kind: 'dropped'; reason: 'item-settled' }
+  | { kind: 'dropped'; reason: 'request-pending' }
   | { kind: 'dropped' }
 ) & { stopped?: true }
 
@@ -158,10 +158,14 @@ function resolveTimelineItem(
   switch (resolution.kind) {
     case 'literal':
       return resolved({ identity: resolution.identity, body: resolution.body })
+    case 'literal-if-present':
+      return resolved(view.item(agentJournalItemKey(resolution.identity)) ? resolution : null)
     case 'literal-if-absent':
       return view.item(resolution.absentItemId)
         ? nothing
         : resolved({ identity: resolution.identity, body: resolution.body })
+    case 'approval-subject':
+      return resolved(timeline.resolveUrlApprovalSubject(view, resolution))
     case 'acp-loss-warning': {
       const identity = parseAgentJournalItemKey(agentJournalItemKey(resolution.identity))
       const key =
@@ -178,18 +182,15 @@ function resolveTimelineItem(
           )
     }
     case 'request-open':
-      return resolveProviderTimelineRequestOpen(view, {
+      return timeline.resolveProviderTimelineRequestOpen(view, {
         ...resolution,
         turnItemId: placement.kind === 'turn' ? placement.turnItemId : null
       })
     case 'turn-open':
-      return resolveProviderTimelineTurnOpen(view, {
-        identity: resolution.identity,
-        body: resolution.body
-      })
+      return timeline.resolveProviderTimelineTurnOpen(view, resolution)
     case 'turn-opener':
       return resolved(
-        resolveProviderTimelineTurnOpener(view, resolution.identity, resolution.message)
+        timeline.resolveProviderTimelineTurnOpener(view, resolution.identity, resolution.message)
       )
     case 'turn-row':
       return resolved(
@@ -265,16 +266,17 @@ function withSavedCall<T extends { body: AgentJournalItemBody; keepsSavedCall?: 
   if (!resolution.keepsSavedCall || saved?.kind !== 'tool-call' || body.kind !== 'tool-call') {
     return resolution
   }
-  const output = body.output ?? saved.output
+  const { outputImagePaths, readImagePaths = outputImagePaths, ...given } = body
   // Its name is a fallback, but a given input stands.
-  const input = body.input ?? saved.input
-  const images = body.outputImagePaths ?? saved.outputImagePaths
+  const call = { ...given, name: saved.name, input: body.input ?? saved.input }
+  const images = readImagePaths ?? saved.readImagePaths ?? saved.outputImagePaths
+  const output = body.output ?? saved.output
+  const mcpApp = body.mcpApp ?? saved.mcpApp
   const merged = {
-    ...body,
-    name: saved.name,
-    input,
+    ...call,
     ...(output ? { output } : {}),
-    ...(images ? { outputImagePaths: images } : {})
+    ...nativeChatToolSavedImages(call, images),
+    ...(mcpApp ? { mcpApp } : {})
   }
   return { ...resolution, body: merged }
 }

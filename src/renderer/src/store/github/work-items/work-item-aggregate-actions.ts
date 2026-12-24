@@ -1,21 +1,17 @@
 import { githubTaskBinding } from '@/lib/work-items/github/github-task-observation'
 import { knownUnreachableRuntimeHostError } from '@/runtime/hosts/connections/runtime-host-connection-state'
 import { getWorkItemPageErrorTypes } from '../../../../../shared/github/work-items/work-item-page-errors'
-import type { StateCreator } from 'zustand'
-import type { AppState } from '../../types'
-import type { GitHubSlice } from '../github-slice-contract'
+import type { AppState, AppStoreGet } from '../../types'
+import type { GitHubSlice, GitHubWorkItemRepoArg } from '../github-slice-contract'
 import type { ClassifiedError } from '../../../../../shared/errors/classified-error'
 import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
 import { isGitHubWorkItemsSshRemoteRequiredError } from '../../../../../shared/github/work-items/work-item-ssh-error'
 import { sortWorkItemsByRecency } from '../../../../../shared/work-items/work-item-order'
-import { PER_REPO_FETCH_LIMIT } from '../../../../../shared/work-items/work-item-pagination'
 import { getTaskSourceCacheScope } from '../../../../../shared/work-items/task-source-context'
 import { isGitHubWorkItemsQueryTooLarge } from '../../../../../shared/github/work-items/work-items-query-bounds'
-import { workItemsCacheKey, workItemsInflightRequestKey } from '../cache/cache-identity'
-import { isFresh, WORK_ITEMS_CACHE_TTL } from '../cache/cache-policy'
+import { workItemsCacheKey } from '../cache/cache-identity'
 import {
   acquireProviderRequestSlot as acquireWorkItemSlot,
-  inflightWorkItemsRequests,
   releaseProviderRequestSlot as releaseWorkItemSlot
 } from '../requests/request-coordination'
 import {
@@ -28,17 +24,28 @@ import {
   getGitHubWorkItemRowHostId
 } from './work-item-routing'
 
+// Avoid pinning the full renderer snapshot while queued or waiting for GitHub.
+function capturePageRequest(requestState: AppState, r: GitHubWorkItemRepoArg) {
+  const repo = findGitHubWorkItemRepo(requestState, r.repoId, r.path, r.sourceContext)
+  const requestContext = getGitHubWorkItemRequestContext(
+    requestState,
+    getGitHubSourceTarget(requestState, repo, r.sourceContext),
+    r.repoId,
+    r.path,
+    r.sourceContext
+  )
+  const attempt = requestState.githubSourceCollections.capture(repo, r.sourceContext)
+  return { requestContext, attempt, requestRepos: requestState.repos }
+}
+
 export const createWorkItemAggregateActions = (
-  get: Parameters<StateCreator<AppState>>[1]
-): Pick<
-  GitHubSlice,
-  'fetchWorkItemsAcrossRepos' | 'fetchWorkItemsNextPage' | 'prefetchWorkItems'
-> => ({
+  get: AppStoreGet
+): Pick<GitHubSlice, 'fetchWorkItemsAcrossRepos' | 'fetchWorkItemsNextPage'> => ({
   fetchWorkItemsAcrossRepos: async (repos, perRepoLimit, displayLimit, query, options) => {
     if (isGitHubWorkItemsQueryTooLarge(query)) {
       return { items: [], failedCount: 0, githubUnavailable: false }
     }
-    const state = get()
+    const { fetchWorkItems } = get()
     let failedCount = 0
     let requestFailureCount = 0
     let unavailableFailureCount = 0
@@ -49,7 +56,7 @@ export const createWorkItemAggregateActions = (
           if (r.hostUnreachable) {
             throw knownUnreachableRuntimeHostError('github.listWorkItems')
           }
-          return await state.fetchWorkItems(r.repoId, r.path, perRepoLimit, query, {
+          return await fetchWorkItems(r.repoId, r.path, perRepoLimit, query, {
             ...options,
             sourceContext: r.sourceContext ?? options?.sourceContext
           })
@@ -120,16 +127,7 @@ export const createWorkItemAggregateActions = (
     const errorTypes: ClassifiedError['type'][] = []
     const perProjectResults = await Promise.all(
       repos.map(async (r) => {
-        const requestState = get()
-        const repo = findGitHubWorkItemRepo(requestState, r.repoId, r.path, r.sourceContext)
-        const requestContext = getGitHubWorkItemRequestContext(
-          requestState,
-          getGitHubSourceTarget(requestState, repo, r.sourceContext),
-          r.repoId,
-          r.path,
-          r.sourceContext
-        )
-        const attempt = requestState.githubSourceCollections.capture(repo, r.sourceContext)
+        const { requestContext, attempt, requestRepos } = capturePageRequest(get(), r)
         if (r.hostUnreachable) {
           failedCount += 1
           return [] as GitHubWorkItem[]
@@ -168,7 +166,7 @@ export const createWorkItemAggregateActions = (
             return [] as GitHubWorkItem[]
           }
           const repoHostId = getGitHubWorkItemRowHostId(
-            requestState,
+            { repos: requestRepos },
             r.repoId,
             r.path,
             r.sourceContext
@@ -205,38 +203,5 @@ export const createWorkItemAggregateActions = (
       (item) => item
     ).slice(0, displayLimit)
     return { items: merged, failedCount, errorTypes }
-  },
-
-  prefetchWorkItems: (repoId, repoPath, limit = PER_REPO_FETCH_LIMIT, query = '', options) => {
-    if (isGitHubWorkItemsQueryTooLarge(query)) {
-      return
-    }
-    const requestState = get()
-    const repo = findGitHubWorkItemRepo(requestState, repoId, repoPath, options?.sourceContext)
-    const key =
-      options?.sourceContext?.provider === 'github'
-        ? workItemsCacheKey(
-            repoId,
-            limit,
-            query,
-            getTaskSourceCacheScope(options.sourceContext),
-            repo && githubTaskBinding(repo)
-          )
-        : getWorkItemsCacheKeyForOwner(requestState, repoId, limit, query, repoPath)
-    const cached = get().workItemsCache[key]
-    const requestContext = getGitHubWorkItemRequestContext(
-      requestState,
-      getGitHubSourceTarget(requestState, repo, options?.sourceContext),
-      repoId,
-      repoPath,
-      options?.sourceContext
-    )
-    const inflightKey = workItemsInflightRequestKey(key, requestContext.target)
-    if (isFresh(cached, WORK_ITEMS_CACHE_TTL) || inflightWorkItemsRequests.has(inflightKey)) {
-      return
-    }
-    void get()
-      .fetchWorkItems(repoId, repoPath, limit, query, { sourceContext: options?.sourceContext })
-      .catch(() => {})
   }
 })

@@ -8,7 +8,12 @@ import type {
 import type { IssueSourcePreference } from '../../../shared/repository/repo-types'
 import { mapIssueToWorkItem, mapMRToWorkItem } from '../requests/gitlab-response-mapping'
 import { acquire, release } from '../requests/glab-request-admission'
-import { classifyListFetchError } from '../requests/glab-error-classification'
+import {
+  classifyListFetchError,
+  isGlabSignedOutFailure,
+  isRejectedGlabToken
+} from '../requests/glab-error-classification'
+import { isWslDistroNotRunningRefusal } from '../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 import { getGlabKnownHosts, type LocalGitExecOptions } from '../projects/gitlab-known-host-probe'
 import {
   getProjectRef,
@@ -21,6 +26,7 @@ import { resolveIssueSource } from '../issues/gitlab-issue-source-resolution'
 import type { ProjectRef } from '../projects/project-ref-parser'
 import { encodedProject } from '../projects/project-path-encoding'
 import type { IssueListState } from '../issues/gitlab-issue-queries'
+import { gitLabSearchParam } from '../requests/gitlab-search-param'
 import { listMergeRequests } from '../merge-requests/merge-request-list'
 
 export async function getWorkItemByProjectRef(
@@ -48,8 +54,11 @@ export async function getWorkItemByProjectRef(
       return mapMRToWorkItem(data, projectRef.path, projectRef)
     }
     return mapIssueToWorkItem(data, projectRef.path, projectRef)
-  } catch {
-    return null
+  } catch (error) {
+    if (classifyListFetchError(error).type === 'not_found') {
+      return null
+    }
+    throw error
   } finally {
     release()
   }
@@ -67,6 +76,26 @@ function mrStateToIssueState(state: MRListState): IssueListState | null {
     case 'merged':
       return null
   }
+}
+
+// Projects can disable issues or merge requests individually (HTTP 403/404) while the token stays valid.
+function isGitLabFeatureUnavailableError(error: ClassifiedError): boolean {
+  return (
+    error.type === 'not_found' ||
+    (error.type === 'permission_denied' && !isRejectedGlabToken(error.message))
+  )
+}
+
+function combineWorkItemErrors(
+  issueState: IssueListState | null,
+  mrError: ClassifiedError | undefined,
+  issueError: ClassifiedError | undefined
+): ClassifiedError | undefined {
+  if (issueState === null || (mrError && issueError)) {
+    return mrError
+  }
+  const partialError = mrError ?? issueError
+  return partialError && !isGitLabFeatureUnavailableError(partialError) ? partialError : undefined
 }
 
 export async function listWorkItems(
@@ -132,8 +161,7 @@ export async function listWorkItems(
   const merged = [...mrs.items, ...issues.items].sort((a, b) =>
     (b.updatedAt ?? '').localeCompare(a.updatedAt ?? '')
   )
-  // Prefer MR failures because projects can legitimately disable issues.
-  const error: ClassifiedError | undefined = mrs.error ?? issues.error
+  const error = combineWorkItemErrors(issueState, mrs.error, issues.error)
   return {
     items: merged,
     page,
@@ -143,16 +171,6 @@ export async function listWorkItems(
     totalPages: mrs.totalPages,
     ...(error ? { error } : {})
   }
-}
-
-function issueSearchParam(query?: string): string {
-  const trimmed = query?.trim()
-  if (!trimmed) {
-    return ''
-  }
-  // GitLab text search does not interpret issue-reference syntax; use the IID filter for #N.
-  const iid = /^#(\d+)$/.exec(trimmed)?.[1]
-  return iid ? `&iids[]=${iid}` : `&search=${encodeURIComponent(trimmed)}`
 }
 
 export async function fetchIssuesAsWorkItems(
@@ -168,7 +186,7 @@ export async function fetchIssuesAsWorkItems(
   await acquire()
   try {
     const stateParam = state === 'all' ? '' : `&state=${state}`
-    const searchParam = issueSearchParam(query)
+    const searchParam = gitLabSearchParam(query, '#')
     const { stdout } = await glabExecFileAsync(
       [
         'api',
@@ -233,7 +251,7 @@ export async function listTodos(
       updated_at?: string
       state?: string
     }
-    const data = JSON.parse(stdout) as RESTTodo[]
+    const data = parseGlabJsonList<RESTTodo>(stdout)
     return data.map<GitLabTodo>((t) => ({
       id: t.id ?? 0,
       actionName: t.action_name ?? '',
@@ -247,9 +265,15 @@ export async function listTodos(
       updatedAt: t.updated_at ?? '',
       state: t.state === 'done' ? 'done' : 'pending'
     }))
-  } catch {
-    // Compatibility behavior returns []; callers own connectivity presentation.
-    return []
+  } catch (err) {
+    // Signed out still reads as no todos; anything else must not pass for "all caught up".
+    if (isGlabSignedOutFailure(err)) {
+      return []
+    }
+    // A stopped-distro refusal keeps its text: it is the contract the Retry copy rests on (E9).
+    throw isWslDistroNotRunningRefusal(err)
+      ? err
+      : new Error(classifyListFetchError(err, 'todos').message)
   } finally {
     release()
   }

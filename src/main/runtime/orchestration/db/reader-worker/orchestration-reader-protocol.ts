@@ -5,9 +5,38 @@ import type {
   WorkerTerminalListPageReadResult,
   WorkerTerminalListRow
 } from '../worker-terminal/worker-terminal-list-page-read'
+import type { WorkerCreatedWorktree } from '../worker-dispatch/worker-created-worktrees'
+import type { BatchedDispatchWorkerRows } from '../dispatch-context/batch-worker-lineage'
+import type {
+  DispatchWorkerListing,
+  DispatchWorkerSelector,
+  WorkerLineageRows
+} from '../dispatch-context/dispatch-worker-reads'
+import type { CreatedDispatch } from '../dispatch-context/dispatches-created-by-any-read'
+import type { WorkerAttentionInput } from '../worker-terminal/worker-terminal-attention-query'
+import type { BotOrchestrationRawRows } from '../../../../workspaces/cleanup/workspace-cleanup-bot-orchestration-queries'
+import type {
+  LinkedWorkerPrintEntry,
+  PrintedRows
+} from '../../../../bots/bot-items-linked-worker-print-reads'
+import type { LinkedWorkerState } from '../../../../bots/bot-items-linked-worker-states'
+import type { ServerOwnedWorkerRow } from '../../../../bots/bot-work-server-owned-worker-rows'
+import type {
+  readPeerWorkerReportPage,
+  readConsumedWorkerReports
+} from '../peer-runs/peer-worker-report-queries'
+import type { InboxReplyArgs, InboxReplyPage } from '../messages/inbox-reply-read'
 
 /** Each read the thread runs, by name, with its arguments and answer. */
 export type OrchestrationReads = {
+  peerWorkerReportPage: {
+    args: Parameters<typeof readPeerWorkerReportPage>[1]
+    value: ReturnType<typeof readPeerWorkerReportPage>
+  }
+  consumedWorkerReports: {
+    args: Parameters<typeof readConsumedWorkerReports>[1]
+    value: ReturnType<typeof readConsumedWorkerReports>
+  }
   connectorWorkerCandidates: {
     args: { sessionIds: readonly string[]; now: number }
     value: ConnectorWorkerCandidates
@@ -19,6 +48,56 @@ export type OrchestrationReads = {
   workerReportWaitRows: {
     args: { runId: string }
     value: WorkerTerminalListRow[][]
+  }
+  workerCreatedWorktrees: {
+    args: { worktreeIds?: readonly string[] }
+    value: Map<string, WorkerCreatedWorktree>
+  }
+  botOrchestrationRows: {
+    args: { worktreeIds: readonly string[] }
+    value: BotOrchestrationRawRows | null
+  }
+  dispatchesCreatedByAny: {
+    args: {
+      creators: { orcaSessionIds: readonly string[]; paneKeys: readonly string[] }
+      recentLimit: number
+    }
+    value: CreatedDispatch[]
+  }
+  dispatchWorkerListing: {
+    args: DispatchWorkerSelector & { now: number }
+    value: DispatchWorkerListing
+  }
+  dispatchWorkerRows: {
+    args: { dispatchIds: readonly string[]; structuredHandles?: readonly string[] }
+    value: BatchedDispatchWorkerRows
+  }
+  workerLineageRows: {
+    args: { dispatchIds: readonly string[] }
+    value: WorkerLineageRows
+  }
+  serverOwnedWorkerRows: {
+    args: { dispatchIds: readonly string[] }
+    value: ServerOwnedWorkerRow[]
+  }
+  workerAttentionInputs: {
+    args: { dispatchIds: readonly string[] }
+    value: Map<string, WorkerAttentionInput>
+  }
+  linkedWorkerPrints: {
+    args: { kept: readonly PrintedRows[] }
+    value: Map<string, LinkedWorkerPrintEntry>
+  }
+  linkedWorkerReportsAndReasons: {
+    args: { reportDispatchIds: readonly string[]; reasonDispatchIds: readonly string[] }
+    value: {
+      reports: Map<string, LinkedWorkerState['report']>
+      reasons: Map<string, string>
+    }
+  }
+  inboxReply: {
+    args: InboxReplyArgs
+    value: InboxReplyPage
   }
 }
 

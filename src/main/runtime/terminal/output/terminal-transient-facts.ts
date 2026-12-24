@@ -1,5 +1,6 @@
 import { TerminalCommandPaint, type CommandPaintMarks } from '../input/terminal-command-paint'
 import { CommandFinishArbiter, commandMarkAgent } from './command-finish-arbiter'
+import { isUserQuitExitStatus } from '../../../../shared/terminal/shell/user-quit-exit-status'
 import { notifyWorktreeActivity } from '../../../ipc/worktrees/git/worktree-activity-signal'
 import type { LaunchedAgentForeground } from '../wait/launched-agent-foreground'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
@@ -27,11 +28,13 @@ import type { TerminalTitleFactMeta } from '../../../../shared/terminal/output/t
 
 export abstract class OrcaRuntimeWithEmitDaemonPtyTransientFact extends OrcaRuntimeWithScheduleWaitBlockedCheck {
   protected abstract retirePtyAgentLaunchAuthority(ptyId: string, confirmedExit?: boolean): void
+  protected abstract clearAgentTitleAtShell(ptyId: string): Promise<void>
   abstract readCommandMarkForeground(
     ptyId: string,
     agent: TuiAgent
   ): Promise<LaunchedAgentForeground>
   abstract launchedAgentHostProvesAgent(ptyId: string): boolean
+  protected abstract collectAgentStatusPaneKeysForPty(ptyId: string): Set<string>
   protected abstract recheckHookAgentPresenceForPty(
     ptyId: string,
     exitedSince?: number
@@ -69,7 +72,12 @@ export abstract class OrcaRuntimeWithEmitDaemonPtyTransientFact extends OrcaRunt
 
   protected noteCommandStarted(ptyId: string): void {
     this.commandFinishes.noteCommandStarted(ptyId, 'authority')
+    // After the settle above: a mark it releases belongs to the command before this one.
+    this.commandStartedAtByPtyId.set(ptyId, Date.now())
   }
+
+  /** When each PTY's running command started (OSC 133;C), until its finish mark or exit. */
+  protected readonly commandStartedAtByPtyId = new Map<string, number>()
 
   protected noteCommandPaintMarks(ptyId: string, marks: CommandPaintMarks): void {
     if (marks.heldFinishStarted) {
@@ -81,9 +89,24 @@ export abstract class OrcaRuntimeWithEmitDaemonPtyTransientFact extends OrcaRunt
   }
 
   private applyShellCommandFinished(ptyId: string, exitCode: number | null): void {
+    // Before the probe the mark starts: its status tells a user's quit from a signal (#9827).
+    const commandStartedAt = this.commandStartedAtByPtyId.get(ptyId)
+    this.commandStartedAtByPtyId.delete(ptyId)
+    if (isUserQuitExitStatus(exitCode)) {
+      for (const paneKey of this.collectAgentStatusPaneKeysForPty(ptyId)) {
+        this.retireAgentHookCompatibilityAuthorityFn?.(paneKey, {
+          userEnded: commandStartedAt ?? 0
+        })
+      }
+    }
+    // Why the agent: a title the shell or user set can name one too, and it must stay.
+    if (this.getPaneTerminalAgent(ptyId) !== null) {
+      void this.clearAgentTitleAtShell(ptyId)
+    }
     // A backgrounded pane's mark proves its agent's exit as a foreground pane's does.
     void this.recheckHookAgentPresenceForPty(ptyId)
     this.retirePtyAgentLaunchAuthority(ptyId, true)
+    this.releaseScreenIdle(ptyId, null)
     this.recordTerminalSideEffectFact(ptyId, { kind: 'command-finished', exitCode })
     this.openCodeRunLifetime.onCommandFinished(ptyId, exitCode)
   }
@@ -144,6 +167,20 @@ export abstract class OrcaRuntimeWithEmitDaemonPtyTransientFact extends OrcaRunt
     this.disposeHeadlessTerminal(ptyId)
   }
 
+  // A backend-owned desktop retains a headless graph even with live document ports.
+  private desktopTerminalConsumer?: boolean
+
+  setDesktopTerminalConsumerAvailable(available: boolean): void {
+    this.desktopTerminalConsumer = available
+    this.setTerminalSideEffectConsumerAvailable(available)
+  }
+
+  protected setTerminalSideEffectConsumerAvailable(available: boolean): void {
+    this.terminalSideEffectLocalConsumerAvailable =
+      (this.desktopTerminalConsumer ?? available) && this.onTerminalSideEffects !== null
+    this.refreshTerminalSideEffectConsumerAvailability()
+  }
+
   /** Record one derived side-effect fact: batched per chunk while applying
    *  bytes, emitted immediately for between-chunk facts (stale-title timer). */
   protected recordTerminalSideEffectFact(ptyId: string, fact: TerminalSideEffectFact): void {
@@ -173,7 +210,8 @@ export abstract class OrcaRuntimeWithEmitDaemonPtyTransientFact extends OrcaRunt
       ...(options.replay ? { replay: true } : {}),
       ...this.resolveTerminalSideEffectAttribution(ptyId)
     }
-    if (this.terminalSideEffectLocalConsumerAvailable) {
+    // The window's own feed carries no teammate's own terminal.
+    if (this.terminalSideEffectLocalConsumerAvailable && this.isOwnerPtyId(ptyId)) {
       try {
         this.onTerminalSideEffects?.(batch)
       } catch (err) {

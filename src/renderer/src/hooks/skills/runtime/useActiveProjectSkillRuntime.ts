@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { useShallow } from 'zustand/react/shallow'
+import { useShallow } from '@/store/shallow'
 import { useActiveSkillDiscoveryRuntimeTarget } from '../discovery/use-active-skill-discovery-runtime-target'
 import { useWindowsTerminalCapabilities } from '@/runtime/hosts/capabilities/windows-terminal-capabilities'
 import { servingExecutionHostId } from '@/lib/skills/runtime/bundled-skill-target'
@@ -15,6 +15,7 @@ import {
   selectWorktreesByRepo
 } from '@/store/workspaces/catalog/workspace-record-fields'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { getSkillCommandPlatform } from '@/lib/skills/runtime/skill-runtime-command'
 
 // Compare the full serialized Windows resolution so equal store-driven reconstructions retain discovery identity, including future fields.
 function activeProjectSkillRuntimeIdentity(runtime: ProjectSkillRuntime): string {
@@ -41,7 +42,7 @@ export function useActiveProjectSkillRuntime(hostId?: ExecutionHostId): ProjectS
       state.runtimeEnvironments
     )
   )
-  const currentPlatform = getCurrentPlatform()
+  const currentPlatform = getSkillCommandPlatform()
   const windowsCapabilities = useWindowsTerminalCapabilities(currentPlatform === 'win32')
   const runtimeTarget = useActiveSkillDiscoveryRuntimeTarget()
   const webClientEnvironmentId = useAppStore(getPairedWebClientEnvironmentId)
@@ -78,21 +79,4 @@ export function useActiveProjectSkillRuntime(hostId?: ExecutionHostId): ProjectS
     setStable(resolved)
   }
   return stableIdentity === resolvedIdentity ? stable : resolved
-}
-
-function getCurrentPlatform(): NodeJS.Platform {
-  const platform =
-    typeof window === 'undefined' ? undefined : window.api?.platform?.get?.()?.platform
-  if (platform) {
-    return platform
-  }
-
-  const userAgent = typeof navigator === 'undefined' ? '' : navigator.userAgent
-  if (userAgent.includes('Windows')) {
-    return 'win32'
-  }
-  if (userAgent.includes('Mac')) {
-    return 'darwin'
-  }
-  return 'linux'
 }

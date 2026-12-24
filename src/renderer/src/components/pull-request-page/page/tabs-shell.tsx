@@ -94,6 +94,11 @@ export function PullRequestPageTabs({
 }): React.JSX.Element {
   const t = useTranslate()
   const brokenChecksCount = getBrokenChecks(checks).length
+  const hasFiles = files.length > 0
+  const prRepo = React.useMemo(
+    () => (hasFiles ? resolvePullRequestRepo(workItem, projectOrigin) : null),
+    [hasFiles, workItem, projectOrigin]
+  )
   return (
     <Tabs
       value={tab}
@@ -108,7 +113,11 @@ export function PullRequestPageTabs({
       {/* Why: the line variant already underlines the active tab via ::after; a second border would box the trigger. */}
       <div className="flex h-[38px] shrink-0 items-end border-b border-border/60 px-6">
         {/* Why: pull the list left by its own padding so the first tab's box, and its underline, start on the page edge. */}
-        <TabsList variant="line" className="-ml-[3px]">
+        <TabsList
+          variant="line"
+          aria-label={t('pullRequestTab.title', 'Pull Request')}
+          className="-ml-[3px]"
+        >
           <TabsTrigger value="conversation">
             <MessageSquare className="size-3.5" />
             {t('auto.components.PullRequestPage.9e8d45700e', 'Conversation')}
@@ -156,6 +165,7 @@ export function PullRequestPageTabs({
             repoId={effectiveRepoId}
             sourceContext={sourceContext}
             body={body}
+            bodyUnavailable={details?.bodyUnavailable}
             bodyImageUrls={bodyImageUrls}
             comments={comments}
             files={files}
@@ -249,7 +259,7 @@ export function PullRequestPageTabs({
               repoId={effectiveRepoId ?? ''}
               sourceContext={sourceContext}
               prNumber={workItem.number}
-              prRepo={resolvePullRequestRepo(workItem, projectOrigin)}
+              prRepo={prRepo}
               prUrl={workItem.url}
               headSha={details?.headSha}
               baseSha={details?.baseSha}

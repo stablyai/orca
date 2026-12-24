@@ -6,7 +6,16 @@ import type { Bot } from '../../../../shared/bot-types'
 import type { HostlessChatsAreLocal } from '../../../../shared/bots/bot-home-tab'
 import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
 import { findBotByWorkspace, findBotForChatTab } from './bot-workspace'
-import { withBotHomeFirstTabIds, type HomeBotLookup } from '../tab-bar/model/pinned-home-tab'
+import {
+  findBotHomeTab,
+  pinnedFirst,
+  withBotHomeFirstTabIds,
+  type HomeBotLookup
+} from '../tab-bar/model/pinned-home-tab'
+import {
+  getActiveTabNavOrder,
+  type VisibleTabRef
+} from '@/lib/workspace/tabs/order/group-tab-order'
 
 const NO_HOSTLESS_CHATS: HostlessChatsAreLocal = () => false
 
@@ -38,21 +47,46 @@ export function readHomeBotLookup(worktreeId: string): HomeBotLookup | null {
     : null
 }
 
-/**
- * `tabOrder` as the tab bar shows it, for shortcuts, drops and side closes: tabs the stored order misses follow it, as
- * the bar appends them, and the pinned Home leads wherever it is stored (or missing).
- */
+export function reconciledTabOrder(tabOrder: string[], groupTabs: readonly Tab[]): string[] {
+  const listed = new Set(tabOrder)
+  const unlisted = groupTabs.filter((tab) => !listed.has(tab.id)).map((tab) => tab.id)
+  return unlisted.length === 0 ? tabOrder : [...tabOrder, ...unlisted]
+}
+
+/** Match the strip for number shortcuts and directional closes, including tabs missing from storage. */
 export function displayedTabOrder(
   tabOrder: string[],
   groupTabs: readonly Tab[],
   worktreeId: string,
   homeBotFor: HomeBotLookup | null = readHomeBotLookup(worktreeId)
 ): string[] {
-  const listed = new Set(tabOrder)
-  const unlisted = groupTabs.filter((tab) => !listed.has(tab.id)).map((tab) => tab.id)
-  return withBotHomeFirstTabIds(
-    unlisted.length === 0 ? tabOrder : [...tabOrder, ...unlisted],
-    groupTabs,
-    homeBotFor
+  return withBotHomeFirstTabIds(reconciledTabOrder(tabOrder, groupTabs), groupTabs, homeBotFor)
+}
+
+/**
+ * The active group's keyboard order as the tab bar draws it: the pinned Home first, wherever its group stores it. Next,
+ * previous and move then step to the visually adjacent tab; `pinnedHomeTabId` names the Home that never moves.
+ */
+export function displayedTabNavOrder(
+  state: Parameters<typeof getActiveTabNavOrder>[0],
+  worktreeId: string,
+  homeBotFor: HomeBotLookup | null = readHomeBotLookup(worktreeId)
+): { refs: VisibleTabRef[]; pinnedHomeTabId: string | null } {
+  const refs = pinnedFirst(getActiveTabNavOrder(state, worktreeId), (ref) => ref.isPinned === true)
+  if (homeBotFor === null) {
+    return { refs, pinnedHomeTabId: null }
+  }
+  const tabsById = new Map(
+    (state.unifiedTabsByWorktree[worktreeId] ?? []).map((tab) => [tab.id, tab])
   )
+  const drawnTabs = refs.flatMap((ref) => (ref.tabId ? (tabsById.get(ref.tabId) ?? []) : []))
+  const home = findBotHomeTab(drawnTabs, homeBotFor)
+  if (!home) {
+    return { refs, pinnedHomeTabId: null }
+  }
+  const homeRef = refs.find((ref) => ref.tabId === home.id)
+  return {
+    refs: homeRef ? [homeRef, ...refs.filter((ref) => ref !== homeRef)] : refs,
+    pinnedHomeTabId: home.id
+  }
 }

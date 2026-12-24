@@ -46,7 +46,8 @@ export async function createBrowserHostClientPage(
   dependencies: {
     selectLease(
       browserHostClientId: string,
-      requiredCapabilities: readonly string[]
+      requiredCapabilities: readonly string[],
+      pairedDeviceId: string
     ): BrowserHostLease
     requireLeaseState(lease: BrowserHostLease): BrowserHostLeaseState
     pagePlacements: BrowserHostPagePlacementRegistry
@@ -70,10 +71,11 @@ export async function createBrowserHostClientPage(
   let modern = false
   try {
     request.current()
-    const lease = dependencies.selectLease(options.browserHostClientId, [
-      BROWSER_HOST_WEBVIEW_CAPABILITY,
-      ...(options.requiredCapabilities ?? [])
-    ])
+    const lease = dependencies.selectLease(
+      options.browserHostClientId,
+      [BROWSER_HOST_WEBVIEW_CAPABILITY, ...(options.requiredCapabilities ?? [])],
+      options.pairedDeviceId
+    )
     if (lease.pairedDeviceId !== options.pairedDeviceId) {
       throw new Error('browser_host_lease_stale')
     }

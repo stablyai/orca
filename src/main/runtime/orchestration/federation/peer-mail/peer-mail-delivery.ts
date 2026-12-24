@@ -3,7 +3,8 @@ import {
   ORCHESTRATION_PEER_BOT_MAIL_RUNTIME_CAPABILITY,
   ORCHESTRATION_PEER_MAIL_FILES_RUNTIME_CAPABILITY,
   ORCHESTRATION_PEER_MAIL_RUNTIME_CAPABILITY,
-  ORCHESTRATION_PEER_MAIL_TYPES_RUNTIME_CAPABILITY
+  ORCHESTRATION_PEER_MAIL_TYPES_RUNTIME_CAPABILITY,
+  ORCHESTRATION_TEAMMATE_PEER_MAIL_RUNTIME_CAPABILITY
 } from '../../../../../shared/orchestration/orchestration-runtime-capabilities'
 import type {
   PeerMailMessageType,
@@ -16,6 +17,7 @@ import type { BotRequestAsker } from '../../../../../shared/bots/bot-acts-for'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../../../shared/schema/lazy-zod-schema'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
+import { getPublishedHostDescriptor } from '../../../hosts/platform-probe/host-descriptor'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import type { PeerMailConversationRow } from '../../db/federation/peer-mail-store'
 import { generateId } from '../../db/generated-id'
@@ -24,6 +26,7 @@ import type { OrchestrationWorkerServer } from '../environment-transport'
 
 export type PeerMailRuntime = Pick<
   OrcaRuntimeService,
+  | 'getRuntimeId'
   | 'getOrchestrationDb'
   | 'resolveOrchestrationWorkerServer'
   | 'callOrchestrationWorkerServer'
@@ -61,10 +64,13 @@ export function peerMailSender(runtime: PeerMailRuntime, address: string): PeerM
   const named = runtime.orchestrationSenderNames.sender(address)
   const sessionId = named.party.orcaSessionId ?? parseOrcaSessionAddress(address)
   const bot = sessionId ? botOfSession(runtime.bots, sessionId) : null
+  const runtimeId = typeof runtime.getRuntimeId === 'function' ? runtime.getRuntimeId() : undefined
+  const hostId = runtimeId ? getPublishedHostDescriptor(runtimeId)?.installationId : undefined
   return {
     name: named.name,
     ...(named.agent ? { agent: named.agent } : {}),
     computer: runtime.readMachineName(),
+    ...(hostId ? { hostId } : {}),
     ...(bot ? { bot: { id: bot.id, name: bot.name, avatar: bot.avatar } } : {})
   }
 }
@@ -80,6 +86,18 @@ export function peerMailMessageId(
     .update(`${mutation.callerFingerprint}\0${mutation.requestId}`)
     .digest('hex')
   return `msg_${digest.slice(0, 12)}`
+}
+
+/** A shared agent's host takes peer mail from this computer only when it says so; an older one
+ *  refuses every peer-mail call from a teammate. */
+export function takesPeerMailFromHere(
+  server: Pick<OrchestrationWorkerServer, 'sharedHost'>,
+  capabilities: readonly string[] | undefined
+): boolean {
+  return (
+    !server.sharedHost ||
+    capabilities?.includes(ORCHESTRATION_TEAMMATE_PEER_MAIL_RUNTIME_CAPABILITY) === true
+  )
 }
 
 /** Refuses before any effect when the server's Orca cannot receive mail or queue its replies. */
@@ -100,6 +118,13 @@ export async function requirePeerMailServer(
       { expectedEnvironmentPairingRevision: server.pairingRevision }
     )
   )
+  if (status.success && !takesPeerMailFromHere(server, status.data.capabilities)) {
+    throw new OrchestrationError(
+      'server_mail_unsupported',
+      `${server.name} is shared with you from a computer running an older Orca, which can't take mail from your agents. Ask its owner to update Orca, then send again. Nothing was sent.`,
+      { ...NOTHING_SENT, server: server.name }
+    )
+  }
   if (
     !status.success ||
     !status.data.capabilities?.includes(ORCHESTRATION_PEER_MAIL_RUNTIME_CAPABILITY)

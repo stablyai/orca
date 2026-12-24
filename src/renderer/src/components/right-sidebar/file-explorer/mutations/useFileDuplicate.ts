@@ -7,15 +7,8 @@ import { runtimePathExists } from '@/runtime/files/metadata/runtime-file-metadat
 import { captureFileExplorerOperationGuard } from '../navigation/file-explorer-operation-owner'
 import { translate } from '@/i18n/i18n'
 import { copyNameCandidate } from '../../../../../../shared/file-import/import-copy-name'
-
-/** Strip Electron invoke error wrappers before showing the underlying message. */
-function extractIpcErrorMessage(err: unknown, fallback: string): string {
-  if (!(err instanceof Error)) {
-    return fallback
-  }
-  const match = err.message.match(/Error invoking remote method '[^']*': (?:Error: )?(.+)/)
-  return match ? match[1] : err.message
-}
+import { dropFileExplorerHistoryThrough, getFileExplorerHistoryMark } from './fileExplorerUndoRedo'
+import { stripIpcInvokeWrapper } from '@/runtime/errors/ipc-invoke-wrapper'
 
 type UseFileDuplicateParams = {
   activeWorktreeId: string | null
@@ -37,6 +30,7 @@ export function useFileDuplicate({
       const name = basename(node.path)
 
       const run = async (): Promise<void> => {
+        const historyMark = getFileExplorerHistoryMark()
         const operationGuard = captureFileExplorerOperationGuard(
           activeWorktreeId,
           node.operationOwner
@@ -80,6 +74,8 @@ export function useFileDuplicate({
           }
         }
 
+        dropFileExplorerHistoryThrough(historyMark)
+
         // Refresh failures must not report an already-successful copy as failed.
         try {
           await refreshDir(dir)
@@ -87,7 +83,7 @@ export function useFileDuplicate({
       }
       run().catch((err: unknown) => {
         toast.error(
-          extractIpcErrorMessage(
+          stripIpcInvokeWrapper(
             err,
             translate(
               'components.toastFallbacks.fileDuplicateFailed',

@@ -1,4 +1,7 @@
-import { JournalLegacyIneligibleError } from './journal-legacy-retention-error'
+import {
+  JournalLegacyIneligibleError,
+  legacyProofFailureOutcome
+} from './journal-legacy-retention-error'
 import { ownsOrcadProfileDirectory } from '../../orcad/instance-lock/orcad-instance-lock-hold'
 import {
   journalDatabasePath,
@@ -8,10 +11,9 @@ import {
 import {
   legacyDestinationIdentity,
   legacyFilePresent,
-  legacyCompanionsPresent,
-  removeLeftoverLegacyCompanions as removeLeftovers
+  legacyCompanionsPresent
 } from './journal-legacy-retirement-files'
-import type { LegacySourceHeld, LegacySourceRetiring } from './journal-legacy-retirement-state'
+import type { LegacySourceRetiring } from './journal-legacy-retirement-state'
 import {
   acquireJournalLegacyFileLock,
   createJournalLegacyFileEligibility
@@ -20,14 +22,16 @@ import type { JournalSqlOwner } from './journal-sql-owner'
 import {
   LegacyJournalRetirementReporter,
   LegacyJournalRetirementLaunchReport,
-  legacyProofFailureOutcome,
   type LegacyJournalRetirementOutcome
 } from './journal-legacy-retirement-outcome'
+import { journalRetirementDesktop } from './journal-legacy-retirement-desktop'
 import { legacyJournalRetirementDeletes } from './journal-legacy-retirement-rollout'
 import type { JournalSqlReaderPool } from './journal-sql-reader-pool'
 import type { JournalSqlConversions } from './journal-sql-conversions'
 import { JournalLegacyProof, type LegacyProofObservation } from './journal-legacy-proof'
 import * as legacy from './journal-legacy-retirement-held'
+
+type DeleteAttempt = { step: NonNullable<LegacyJournalRetirementOutcome['delete_step']> }
 
 /**
  * Deletes the original journal once this store provably holds all of it, read from content: on a
@@ -54,8 +58,6 @@ export class JournalLegacyRetirement {
   private observed: (LegacyProofObservation & { walBytes: string }) | undefined
   // The first finished walk this launch: a retry walks only from saved progress, so counts less.
   private finishedWalk: legacy.FinishedWalk | undefined
-  // Removing the side files a removal cut short left, after the main file was gone.
-  private leftovers = false
   /** This install's rollout cohort, read again at each attempt and right before deleting. */
   private readonly resolveDeletes: () => boolean
   private deletes: boolean
@@ -72,12 +74,13 @@ export class JournalLegacyRetirement {
     conversions: Pick<JournalSqlConversions, 'ensure'>,
     boundary: () => Promise<boolean>,
     private readonly report: (error: unknown) => void,
-    private readonly ownsProfile = () => ownsOrcadProfileDirectory(directory),
+    private readonly ownsProfile = () =>
+      ownsOrcadProfileDirectory(directory, journalRetirementDesktop()),
     private readonly lock = acquireJournalLegacyFileLock,
     rest: (started: number) => Promise<void> = async () => {},
     private readonly eligibility = createJournalLegacyFileEligibility(),
     private readonly version = journalRunningOrcaVersion(),
-    deletes: boolean | (() => boolean) = legacyJournalRetirementDeletes
+    deletes: boolean | (() => boolean) = () => legacyJournalRetirementDeletes(directory)
   ) {
     this.filename = journalDatabasePath(directory)
     this.resolveDeletes = typeof deletes === 'function' ? deletes : () => deletes
@@ -99,21 +102,21 @@ export class JournalLegacyRetirement {
   }
 
   async run(): Promise<void> {
+    const failure: DeleteAttempt = { step: 'revalidate' }
     try {
-      await this.attempt()
+      await this.attempt(failure)
     } catch (error) {
       // Unsupported storage or file identity doesn't change while this process runs.
       if (error instanceof JournalLegacyIneligibleError && !this.done) {
         this.done = true
         await this.outcome({ outcome: 'deferred', defer: 'unsupported_storage' }).catch(() => {})
-      } else if (this.leftovers) {
-        await this.outcome({ outcome: 'deferred', defer: 'leftover_files' }).catch(() => {})
       } else {
         const failed = legacyProofFailureOutcome(
           error,
           legacy.walkedFor(this.finishedWalk, this.observed) ?? this.proof.walked,
           this.proof.finished && this.deletes,
-          this.stopped.signal.aborted
+          this.stopped.signal.aborted,
+          failure.step
         )
         failed.sourceBytes = this.observed ? legacy.sourceBytes(this.observed) : null
         failed.activeMs = this.activeMs
@@ -128,7 +131,7 @@ export class JournalLegacyRetirement {
     }
   }
 
-  private async attempt(): Promise<void> {
+  private async attempt(failure: DeleteAttempt): Promise<void> {
     if (this.done && this.kept && !this.stopped.signal.aborted && this.resolveDeletes()) {
       this.done = this.kept = false
       this.proof.forgetFinished()
@@ -148,32 +151,12 @@ export class JournalLegacyRetirement {
     if ((!present || this.version !== null) && !this.ownsProfile()) {
       return this.launchReport.defer('not_owner', this.deletes)
     }
-    // No other Orca runs this profile while we hold its lock, so an absent original stays absent.
     if (!present) {
       const { reported, retirement } = await legacy.readRetirementState(this.writer)
       this.reporter.saved(reported)
       if (await legacyCompanionsPresent(this.filename)) {
-        // Finishing a removal cut short deletes too, so a cohort that keeps the file keeps these.
-        this.deletes = this.resolveDeletes()
-        if (!this.deletes) {
-          this.done = this.kept = true
-          return this.outcome({ outcome: 'deferred', defer: 'leftover_files' })
-        }
-        this.leftovers = true
-        let paused = false
-        await removeLeftovers(this.filename, legacy.absorbedWal(retirement), () => {
-          if (this.resolveDeletes()) {
-            return true
-          }
-          paused = true
-          return false
-        })
-        // A WAL this store never proved absorbed stays, so the file isn't fully gone.
-        if (await legacyCompanionsPresent(this.filename)) {
-          this.done = true
-          this.kept = paused || !this.resolveDeletes()
-          return this.outcome({ outcome: 'deferred', defer: 'leftover_files' })
-        }
+        this.done = true
+        return this.outcome({ outcome: 'deferred', defer: 'leftover_files' })
       }
       this.done = true
       return this.outcome({
@@ -230,19 +213,16 @@ export class JournalLegacyRetirement {
     }
     const walked = legacy.walkedFor(this.finishedWalk, observation) ?? this.proof.walked
     this.finishedWalk = { proof: observation.proof, store: observation.store, walked }
-    const proven: LegacySourceHeld = {
-      version: 2,
-      phase: 'held',
-      layout: this.proof.layout,
-      proof: observation.proof,
-      store: observation.store,
-      counts: walked.counts,
-      whole: walked.whole
-    }
+    const proven = legacy.createLegacyRetirementHold(this.proof.layout, observation, walked)
     this.deletes = this.resolveDeletes() // a kill switch during the walk stops before any commit
     if (!this.deletes) {
-      return this.hold(proven, observation, walked.resumed)
+      await legacy.saveLegacyRetirementHold(this.writer, proven)
+      this.done = this.kept = true
+      return this.outcome(
+        legacy.provenOutcome('proof_complete', proven, observation, this.activeMs, walked.resumed)
+      )
     }
+    failure.step = 'readers'
     const recycled = await this.readers.recycleSourceReaders()
     if (!recycled) {
       return this.later()
@@ -251,7 +231,7 @@ export class JournalLegacyRetirement {
     let lease: Awaited<ReturnType<typeof acquireJournalLegacyFileLock>> | undefined
     let removal: Partial<LegacyJournalRetirementOutcome>
     try {
-      // One full-sync commit makes every converted row durable before the original goes.
+      failure.step = 'revalidate'
       const destination = await legacyDestinationIdentity(journalDomainDatabasePath(this.directory))
       if (destination.main !== observation.store) {
         return this.later()
@@ -263,6 +243,8 @@ export class JournalLegacyRetirement {
         proof: observation.proof,
         store: observation.store
       }
+      // One full-sync commit makes every converted row durable before the original goes.
+      failure.step = 'commit'
       if (
         (await this.writer.maintain({
           kind: 'legacy-retirement-save',
@@ -273,16 +255,19 @@ export class JournalLegacyRetirement {
       ) {
         throw new Error('legacy retirement commit was not acknowledged')
       }
+      failure.step = 'lock'
       lease = await this.lock(this.filename, signal)
       // Checked again while held: from here no SQLite connection can open or write the original.
+      failure.step = 'revalidate'
       if (
-        !lease.held() ||
-        !this.ownsProfile() ||
         !(await legacy.legacySourceUnchanged(this.filename, this.directory, observation)) ||
-        !this.resolveDeletes() // last: nothing awaited between it and the delete
+        !lease.held() ||
+        !this.resolveDeletes() ||
+        !this.ownsProfile()
       ) {
         return this.later()
       }
+      failure.step = 'helper'
       this.done = await lease.retire(observation.walBytes)
       if (!this.done) {
         this.later()
@@ -303,20 +288,10 @@ export class JournalLegacyRetirement {
       }
     }
     // Reported once the lock and the reader gate are released: reporting waits on the writer.
+    if (this.done && (await legacyCompanionsPresent(this.filename))) {
+      return this.outcome({ ...removal, outcome: 'deferred', defer: 'leftover_files' })
+    }
     await this.outcome(removal)
-  }
-
-  /** The proof finished and this build keeps the file: saved, so later launches don't walk again. */
-  private async hold(
-    proven: LegacySourceHeld,
-    observation: LegacyProofObservation & { walBytes: string },
-    resumed: boolean
-  ): Promise<void> {
-    await legacy.saveLegacyRetirementHold(this.writer, proven)
-    this.done = this.kept = true
-    await this.outcome(
-      legacy.provenOutcome('proof_complete', proven, observation, this.activeMs, resumed)
-    )
   }
 
   private outcome(fields: Partial<LegacyJournalRetirementOutcome>): Promise<void> {

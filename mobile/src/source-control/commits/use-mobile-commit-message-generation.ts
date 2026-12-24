@@ -62,8 +62,8 @@ export function useMobileCommitMessageGeneration(params: Params) {
         return
       }
       if (result.success) {
-        // Text typed during generation wins over the generated message.
-        setCommitMessage((current) => (current.length > 0 ? current : result.message))
+        // Non-whitespace text typed during generation wins over the generated message.
+        setCommitMessage((current) => (current.trim().length > 0 ? current : result.message))
       } else if (!result.canceled) {
         triggerError()
         setActionError(textGenerationErrorText(result))

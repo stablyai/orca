@@ -16,7 +16,7 @@ import { dropUnattachedProviderRelaySpawn } from './provider-relay-unattached-sp
 export async function stopListedDedicatedProviderRelay(chatKey: string): Promise<boolean> {
   let relay = keptProviderRelay(chatKey)
   if (!relay) {
-    const verdict = await providerRelayRunGate(chatKey, 'gone')
+    const verdict = await providerRelayRunGate(chatKey, 'gone', { requireTreeCloseProof: true })
     if (verdict === 'gone') {
       return true
     }
@@ -38,16 +38,15 @@ export async function stopListedDedicatedProviderRelay(chatKey: string): Promise
   } catch {
     closeFailed = true
   }
-  if (!closeFailed) {
-    // Require explicit affirmative tree-close proof; older daemons returning `{}` fail closed.
-    if (
-      typeof closeResult !== 'object' ||
+  // Require explicit affirmative tree-close proof; older daemons returning `{}` fail closed.
+  if (
+    !closeFailed &&
+    (typeof closeResult !== 'object' ||
       closeResult === null ||
       !('closed' in closeResult) ||
-      closeResult.closed !== true
-    ) {
-      return false
-    }
+      closeResult.closed !== true)
+  ) {
+    return false
   }
   const remaining = await relay.channel.list(undefined, [relay.info.relayId]).catch(() => null)
   if (!remaining) {
@@ -56,7 +55,7 @@ export async function stopListedDedicatedProviderRelay(chatKey: string): Promise
     }
     // Stale snapshot against a restarted/unreachable daemon: drop stale row and re-ask the run gate.
     forgetKeptProviderRelay(chatKey, relay)
-    const verdict = await providerRelayRunGate(chatKey, 'gone')
+    const verdict = await providerRelayRunGate(chatKey, 'gone', { requireTreeCloseProof: true })
     if (verdict !== 'gone') {
       return false
     }

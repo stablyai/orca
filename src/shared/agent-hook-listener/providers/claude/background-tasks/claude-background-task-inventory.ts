@@ -49,18 +49,24 @@ function isClaudeAmbientArtifactMonitor(taskType: string, description: unknown):
   )
 }
 
+/** One running shell-like entry; `id` and `command` are absent when Claude's row cannot name them. */
+export type ClaudeRunningNonAgentTask = {
+  id?: string
+  /** What it runs (its command, else its description), except worker waits. */
+  command?: string
+}
+
 /** Absent/malformed inventory on older Claude builds means retain the tracked roster; never clear it. */
 export function readClaudeBackgroundAgentTasks(hookPayload: Record<string, unknown>): {
   present: boolean
   tasks: ClaudeBackgroundAgentTask[]
   truncated: boolean
-  hasRunningNonAgentTask: boolean
   /** Ids of the running shell-like entries; one without an id is counted but not listed. */
   runningNonAgentTaskIds: string[]
   /** Running shells blocked on `orca orchestration check --wait`, which recovers them after a listener restart. */
   runningAgentWaitIds: string[]
-  /** What each running shell-like entry runs (its command, else its description), except worker waits. */
-  runningNonAgentTaskCommands: string[]
+  /** Every entry that holds the pane; one that cannot be identified is counted without an id. */
+  runningNonAgentTasks: ClaudeRunningNonAgentTask[]
 } {
   const raw = hookPayload['background_tasks']
   if (!Array.isArray(raw)) {
@@ -68,22 +74,20 @@ export function readClaudeBackgroundAgentTasks(hookPayload: Record<string, unkno
       present: false,
       tasks: [],
       truncated: false,
-      hasRunningNonAgentTask: false,
       runningNonAgentTaskIds: [],
       runningAgentWaitIds: [],
-      runningNonAgentTaskCommands: []
+      runningNonAgentTasks: []
     }
   }
   const tasks: ClaudeBackgroundAgentTask[] = []
   let truncated = false
-  let hasRunningNonAgentTask = false
   const runningNonAgentTaskIds: string[] = []
   const runningAgentWaitIds: string[] = []
-  const runningNonAgentTaskCommands: string[] = []
+  const runningNonAgentTasks: ClaudeRunningNonAgentTask[] = []
   for (const item of raw) {
     if (typeof item !== 'object' || item === null) {
       truncated = true
-      hasRunningNonAgentTask = true
+      runningNonAgentTasks.push({})
       continue
     }
     const obj = item as Record<string, unknown>
@@ -93,7 +97,9 @@ export function readClaudeBackgroundAgentTasks(hookPayload: Record<string, unkno
       taskStatus.length > 0 && CLAUDE_TERMINAL_BACKGROUND_TASK_STATUSES.has(taskStatus)
     if (taskType.length === 0) {
       truncated = true
-      hasRunningNonAgentTask ||= !isTerminal
+      if (!isTerminal) {
+        runningNonAgentTasks.push({})
+      }
       continue
     }
     if (isClaudeAmbientArtifactMonitor(taskType, obj.description)) {
@@ -102,7 +108,6 @@ export function readClaudeBackgroundAgentTasks(hookPayload: Record<string, unkno
     const isAgentTask = isAgentChildWorkKind(classifyClaudeBackgroundTaskKind(taskType))
     // Why: future non-agent types and nonterminal labels must fail active; only typed agent rows or explicit terminal states can safely retire work.
     if (!isAgentTask && !isTerminal) {
-      hasRunningNonAgentTask = true
       const id = typeof obj.id === 'string' ? obj.id.trim() : ''
       if (id.length > 0) {
         runningNonAgentTaskIds.push(id)
@@ -113,10 +118,13 @@ export function readClaudeBackgroundAgentTasks(hookPayload: Record<string, unkno
       const command = [obj.command, obj.description].find(
         (text): text is string => typeof text === 'string' && text.trim().length > 0
       )
-      if (!runsOrcaOrchestrationWait(obj.command)) {
+      runningNonAgentTasks.push({
+        ...(id.length > 0 ? { id } : {}),
         // Why: these reach worker status, the CLI and the orchestration DB, so credentials never leave here.
-        runningNonAgentTaskCommands.push(command ? redactString(command.trim()) : 'background task')
-      }
+        ...(runsOrcaOrchestrationWait(obj.command)
+          ? {}
+          : { command: command ? redactString(command.trim()) : 'background task' })
+      })
     }
     if (!isAgentTask) {
       continue
@@ -137,9 +145,8 @@ export function readClaudeBackgroundAgentTasks(hookPayload: Record<string, unkno
     present: true,
     tasks,
     truncated,
-    hasRunningNonAgentTask,
     runningNonAgentTaskIds,
     runningAgentWaitIds,
-    runningNonAgentTaskCommands
+    runningNonAgentTasks
   }
 }

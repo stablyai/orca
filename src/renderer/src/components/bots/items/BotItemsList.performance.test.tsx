@@ -9,22 +9,22 @@ import { TooltipProvider } from '@/components/ui/tooltip'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotItem } from '../../../../../shared/bots/bot-items'
 import { groupBotItems } from '../../../../../shared/bots/bot-item-groups'
+import { createBotItemsSearchIndex } from '../../../../../shared/bots/bot-items-search'
 import { makeTestBotItem } from '../../../../../shared/bots/bot-item.test-fixture'
 import { reuseEqualJson } from '../../../../../shared/reuse-equal-json'
+import type { formatShortTimeAgo } from '../../../../../shared/time-format/short-time-ago'
 
 // Each row works out its age line once per render of its item; the activity time names the row.
 const rowRenders = vi.hoisted((): { at: number[] } => ({ at: [] }))
 
 vi.mock('./use-bot-items', () => ({ setBotItemsStatus: vi.fn() }))
 vi.mock('../../../../../shared/time-format/short-time-ago', async (importOriginal) => {
-  const actual = await importOriginal<{
-    formatShortTimeAgo: (ts: number, now?: number) => string
-  }>()
+  const actual = await importOriginal<{ formatShortTimeAgo: typeof formatShortTimeAgo }>()
   return {
     ...actual,
-    formatShortTimeAgo: (ts: number, now?: number) => {
-      rowRenders.at.push(ts)
-      return actual.formatShortTimeAgo(ts, now)
+    formatShortTimeAgo: (...args: Parameters<typeof actual.formatShortTimeAgo>) => {
+      rowRenders.at.push(args[0])
+      return actual.formatShortTimeAgo(...args)
     }
   }
 })
@@ -57,13 +57,17 @@ const PANEL_PX = 400
 
 function Panel({
   items,
-  allClear = false
+  allClear = false,
+  query = ''
 }: {
   items: readonly BotItem[]
   allClear?: boolean
+  query?: string
 }): React.JSX.Element {
   const scroller = useRef<HTMLDivElement | null>(null)
   const groups = useMemo(() => groupBotItems(items, null, NOW, 'e10'), [items])
+  const runSearch = useMemo(() => createBotItemsSearchIndex(groups), [groups])
+  const search = useMemo(() => (query ? runSearch(query) : null), [runSearch, query])
   return (
     <div
       ref={scroller}
@@ -74,7 +78,7 @@ function Panel({
       <BotItemsList
         allClear={allClear ? <div role="status" /> : null}
         bot={BOT}
-        groups={groups}
+        groups={search?.groups ?? groups}
         seenEventId="e10"
         closedTotal={0}
         onMoreClosed={null}
@@ -82,6 +86,8 @@ function Panel({
         now={NOW}
         onOpen={() => {}}
         scroller={scroller}
+        searchMatches={search?.matches ?? null}
+        numberItems={items}
       />
     </div>
   )
@@ -215,3 +221,29 @@ it.each([
     expect(lastGridRow()).toBe(initialEnd + rowShift)
   }
 )
+
+// Perf contract (STA-31826, Needs you search windowing): searching a large Needs you list mounted
+// every matching row and re-rendered every match per keystroke. Active Needs you search now mounts
+// only the viewport window and skips re-rendering rows whose highlight ranges did not change.
+it('windows Needs you search rows to the viewport and skips re-renders on unchanged ranges', async () => {
+  const items = Array.from({ length: 200 }, (_, index) =>
+    makeTestBotItem(index + 1, {
+      status: 'needs_you',
+      title: `Review billing policy ${index + 1}`,
+      lastActivityAt: NOW - (index + 1) * 1000
+    })
+  )
+  const view = render(<Panel items={items} query="r" />, { wrapper: TooltipProvider })
+  const mounted = document.querySelectorAll('[data-bot-item]').length
+  expect(mounted).toBeGreaterThan(0)
+  expect(mounted).toBeLessThanOrEqual(40)
+
+  rowRenders.at = []
+  await act(async () => view.rerender(<Panel items={items} query="re" />))
+  expect(document.querySelectorAll('[data-bot-item]').length).toBeLessThanOrEqual(40)
+  expect(rowRenders.at.length).toBeLessThanOrEqual(40)
+
+  rowRenders.at = []
+  await act(async () => view.rerender(<Panel items={items} query="re " />))
+  expect(rowRenders.at).toEqual([])
+})

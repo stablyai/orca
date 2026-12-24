@@ -20,6 +20,8 @@ import {
   type CommitMessageModelDiscoveryLocalOptions
 } from './models/commit-message-model-discovery'
 import { discoverModelsWithHostCache } from './models/model-discovery-host-cache'
+import { hideModelsOutsideOmpScope } from './models/omp-enabled-models-discovery'
+import { assertWslDistroRunningForExec } from '../wsl/discovery/wsl-background-exec-gate'
 import { spawnSourceControlAgent } from './execution/source-control-agent-launch'
 import { generateConversationName } from './requests/conversation-name-generation-request'
 import { cancelLocalGeneration } from './execution/source-control-generation-lanes'
@@ -60,26 +62,38 @@ export function resolveCommitMessageSettings(
   return resolved.ok ? { ok: true, params: resolved.value.params } : resolved
 }
 
-export function discoverCommitMessageModelsLocal(
+export async function discoverCommitMessageModelsLocal(
   agentId: TuiAgent,
   env: NodeJS.ProcessEnv | undefined,
   agentCommandOverride?: string,
   options: CommitMessageModelDiscoveryLocalOptions = {}
 ): Promise<DiscoverCommitMessageModelsResult> {
-  return discoverModelsWithHostCache({ agentId, agentCommandOverride, env, options }, () =>
-    discoverModelsLocal({
-      agentId,
-      env,
-      agentCommandOverride,
-      options,
-      backslash: commandBackslashMode({
-        kind: 'local',
-        cwd: options.cwd ?? '',
-        wslDistro: options.wslDistro
-      }),
-      spawnAgent: spawnSourceControlAgent
-    })
+  const { cwd, wslDistro } = options
+  const probe = {
+    env,
+    agentCommandOverride,
+    backslash: commandBackslashMode({ kind: 'local', cwd: cwd ?? '', wslDistro }),
+    spawnAgent: spawnSourceControlAgent
+  }
+  // Pickers list models on open, which is not a start: a stopped distro keeps its seed list (E9).
+  const refusal = async () => (wslDistro ? wslDiscoveryRefusal(wslDistro) : null)
+  const readsOmpScope = agentId === 'omp' && cwd !== undefined && !(await refusal())
+  const listing = discoverModelsWithHostCache(
+    { agentId, agentCommandOverride, env, options },
+    async () => (await refusal()) ?? discoverModelsLocal({ agentId, options, ...probe })
   )
+  return readsOmpScope ? hideModelsOutsideOmpScope(listing, { cwd, wslDistro, ...probe }) : listing
+}
+
+async function wslDiscoveryRefusal(
+  wslDistro: string
+): Promise<DiscoverCommitMessageModelsResult | null> {
+  try {
+    await assertWslDistroRunningForExec(wslDistro)
+    return null
+  } catch (error) {
+    return { success: false, error: error instanceof Error ? error.message : String(error) }
+  }
 }
 
 export function cancelGenerateCommitMessageLocal(cwd: string): void {
