@@ -14240,7 +14240,7 @@
           "description": "Abre enlaces web en Orca. Las páginas de inicio de sesión y {{shortcut}} usan el navegador del sistema.",
           "descriptionBase": "Abre enlaces web en Orca. Las páginas de inicio de sesión siguen usando el navegador del sistema.",
           "shortcutMac": "⇧⌘-clic",
-          "shortcutOther": "Shift+Ctrl+clic"
+          "shortcutOther": "⇧+Ctrl+clic"
         },
         "BrowserLinkRoutingModifierSetting": {
           "titleSystem": "Mantenga presionada la tecla Mayús para abrir en su navegador web",

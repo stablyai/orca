@@ -15631,7 +15631,7 @@
           "description": "Открывать веб-ссылки в Orca. Страницы входа и {{shortcut}} используют системный браузер.",
           "descriptionBase": "Открывать веб-ссылки в Orca. Страницы входа по-прежнему используют системный браузер.",
           "shortcutMac": "⇧⌘-клик",
-          "shortcutOther": "Shift+Ctrl+клик"
+          "shortcutOther": "⇧+Ctrl+клик"
         },
         "BrowserLinkRoutingModifierSetting": {
           "titleSystem": "Удерживайте Shift для открытия в системном браузере",

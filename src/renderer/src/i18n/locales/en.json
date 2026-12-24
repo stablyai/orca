@@ -15173,7 +15173,7 @@
           "description": "Open web links in Orca. Sign-in pages and {{shortcut}} use your system browser.",
           "descriptionBase": "Open web links in Orca. Sign-in pages still use your system browser.",
           "shortcutMac": "⇧⌘-click",
-          "shortcutOther": "Shift+Ctrl+click"
+          "shortcutOther": "⇧+Ctrl+click"
         },
         "BrowserLinkRoutingModifierSetting": {
           "titleSystem": "Hold Shift to open in your web browser",

@@ -8276,7 +8276,8 @@
           "itemsDone_many": "{{count}} itens concluídos",
           "itemsUpdated_one": "{{count}} item atualizado",
           "itemsUpdated_other": "{{count}} itens atualizados",
-          "itemsUpdated_many": "{{count}} itens atualizados"
+          "itemsUpdated_many": "{{count}} itens atualizados",
+          "fromChat": "Do chat “{{chat}}”"
         },
         "opensInItems": "Abre em Itens",
         "marked": "Marcou {{items}} como Concluído",
