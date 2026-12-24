@@ -41,7 +41,7 @@ export async function resolveRunningAvdNames(
       .filter((device) => device.isEmulator)
       .map(async (device) => {
         const out = await runner(sdk.adb, ['-s', device.serial, 'emu', 'avd', 'name'])
-        const name = firstNonStatusLine(out.stdout)
+        const name = out.code === 0 ? firstNonStatusLine(out.stdout) : null
         if (name) {
           names.set(device.serial, name)
         }

@@ -277,9 +277,10 @@ export class EmulatorBridge {
         await backend
           ?.stopHelperForDevice(session.deviceUdid, { helperPid: session.pid })
           .catch(() => {})
-        await backend
-          ?.shutdownDevice(session.deviceUdid, { onlyIfBootedByOrca: true })
-          .catch(() => {})
+        // The backend sweep below covers both active and detached devices in one inventory.
+        if (!backend?.shutdownDevicesBootedByOrca) {
+          await backend?.shutdownDevice(session.deviceUdid, { onlyIfBootedByOrca: true })
+        }
       })
     )
     await Promise.allSettled(

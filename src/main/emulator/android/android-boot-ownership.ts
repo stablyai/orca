@@ -4,7 +4,7 @@ import { adbConnectionKey, type AndroidAdbDevice } from './adb-devices'
 import { ensureAdbOk } from './android-adb-result'
 import { emuKillArgs } from './avd-manager'
 import type { EmulatorShutdownOptions } from '../backends/emulator-backend'
-import { listRunningAdbDevices, resolveRunningAvdNames } from './android-device-inventory'
+import { listConfirmedAdbDevices, resolveRunningAvdNames } from './android-device-inventory'
 
 /** What became of an emulator process Orca started. */
 export type AvdProcessState = 'running' | 'exited' | 'failed'
@@ -47,7 +47,17 @@ export class AndroidBootOwnership {
   }
 
   /** At quit: Orca boots without a window, so one it no longer streams would run on unseen. */
-  async powerOffOwned(runner: AndroidCommandRunner, sdk: AndroidSdkPaths): Promise<void> {
+  async powerOffOwned(
+    runner: AndroidCommandRunner,
+    resolveSdk: () => AndroidSdkPaths | null
+  ): Promise<void> {
+    if (!this.launches.some((launch) => launch.state() !== 'failed')) {
+      return
+    }
+    const sdk = resolveSdk()
+    if (!sdk) {
+      return
+    }
     const serials = await this.ownedSerials(runner, sdk)
     await Promise.all(serials.map((serial) => runner(sdk.adb, emuKillArgs(serial))))
   }
@@ -59,20 +69,29 @@ export class AndroidBootOwnership {
     if (this.launches.length === 0) {
       return []
     }
-    const devices = await listRunningAdbDevices(runner, sdk)
+    const devices = (await listConfirmedAdbDevices(runner, sdk))?.filter(
+      (device) => device.state === 'device'
+    )
+    if (!devices) {
+      return []
+    }
     const avdNames = await resolveRunningAvdNames(runner, sdk, devices)
     return devices
       .filter((device) =>
         this.launches.some((launch) => {
           const state = launch.state()
-          // A live process holds its AVD's lock, so the running instance is its own. One that exited
-          // cleanly may have handed off to qemu, which only its adb connection can prove.
+          if (launch.avdName !== avdNames.get(device.serial) || state === 'failed') {
+            return false
+          }
+          // Before adb registration only a live process holding the AVD lock proves ownership.
+          if (!launch.device) {
+            return (
+              state === 'running' &&
+              [...avdNames.values()].filter((name) => name === launch.avdName).length === 1
+            )
+          }
           return (
-            launch.avdName === avdNames.get(device.serial) &&
-            (state === 'running' ||
-              (state === 'exited' &&
-                launch.device !== null &&
-                adbConnectionKey(launch.device) === adbConnectionKey(device)))
+            !!device.transportId && adbConnectionKey(launch.device) === adbConnectionKey(device)
           )
         })
       )

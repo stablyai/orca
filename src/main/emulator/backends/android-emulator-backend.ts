@@ -201,10 +201,7 @@ export class AndroidEmulatorBackend implements EmulatorBackend {
   }
 
   async shutdownDevicesBootedByOrca(): Promise<void> {
-    const sdk = this.sdkState.resolve()
-    if (sdk) {
-      await this.bootOwnership.powerOffOwned(this.runner, sdk)
-    }
+    await this.bootOwnership.powerOffOwned(this.runner, () => this.sdkState.resolve())
   }
 
   async isSessionReusable(info: EmulatorSessionInfo): Promise<boolean> {
