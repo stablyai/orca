@@ -1,6 +1,7 @@
 import { providerGroupAbsent } from '../../provider-process/provider-group-orphan-guard'
 import type { ManagedProviderProcess } from '../../provider-process/managed-provider-process'
 import type { ProviderRelay } from './provider-relay'
+import type { ProviderRelayHost } from './provider-relay-host'
 import type {
   ProviderProcessCloseResult,
   ProviderProcessTree
@@ -137,11 +138,20 @@ export type RelayCloseRemovalOutcome = {
   result: ProviderProcessCloseResult | null
 }
 
+export type RelayCloseMode = boolean | 'preserve-unread'
+
+/** The bar `ProviderRelay.finished` uses: exits have no ack, so one written to a client counts as read. */
+function outcomeRead(relay: ProviderRelay): boolean {
+  const { exitDelivered, ackedSeq, nextSeq, pendingCount } = relay.info()
+  return exitDelivered === true && ackedSeq === nextSeq - 1 && pendingCount === 0
+}
+
 export async function closeRelayForRemoval(
   relay: ProviderRelay,
   grace: unknown,
-  finishedOnly: boolean
+  mode: RelayCloseMode
 ): Promise<RelayCloseRemovalOutcome> {
+  const finishedOnly = mode === true
   if (finishedOnly && !relay.reclaimable) {
     return { closed: false, result: null }
   }
@@ -152,20 +162,25 @@ export async function closeRelayForRemoval(
   }
   const removable = (): boolean =>
     finishedOnly ? relay.reclaimable : !relay.live && relay.closeState.canRemove(wasLive, result)
-  const closed = removable() && (await relay.drainExitForClose()) && removable()
+  const preserveUnread = mode === 'preserve-unread'
+  const closed =
+    removable() &&
+    (await relay.drainExitForClose(preserveUnread)) &&
+    (!preserveUnread || outcomeRead(relay)) &&
+    removable()
   return { closed, result }
 }
 
 export async function closeAndLogProviderRelay(
   relay: ProviderRelay,
   grace: unknown,
-  finishedOnly: boolean,
+  mode: RelayCloseMode,
   log: (event: string, details?: Record<string, unknown>) => void
 ): Promise<boolean> {
   const startedAt = Date.now()
   const { pid, agent } = relay.info()
-  const { closed, result } = await closeRelayForRemoval(relay, grace, finishedOnly)
-  if (finishedOnly && result === null) {
+  const { closed, result } = await closeRelayForRemoval(relay, grace, mode)
+  if (mode === true && result === null) {
     return false
   }
   const elapsedMs = Math.max(0, Date.now() - startedAt)
@@ -173,11 +188,19 @@ export async function closeAndLogProviderRelay(
     relayId: relay.relayId,
     pid,
     agent,
-    finishedOnly,
+    finishedOnly: mode === true,
     elapsedMs,
     root: result?.root ?? null,
     tree: result?.tree ?? null,
     ...(closed ? {} : { treeCloseUnproven: relay.closeState.treeCloseUnproven })
   })
   return closed
+}
+
+export async function stopProviderRelaysForCompleteQuit(
+  host: Pick<ProviderRelayHost, 'list' | 'close'>
+): Promise<void> {
+  await Promise.all(
+    host.list().relays.map(async ({ relayId }) => host.close(relayId, 'brief', 'preserve-unread'))
+  )
 }

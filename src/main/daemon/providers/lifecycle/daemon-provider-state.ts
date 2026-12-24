@@ -192,9 +192,9 @@ export function replaceDaemonProvider(newAdapter: DaemonProvider): void {
 }
 
 // Preserve warm sessions and unclean history so crashes while Orca is closed remain recoverable.
-export async function disconnectDaemon(): Promise<void> {
+export async function disconnectDaemon(mode: 'detach' | 'dispose' = 'detach'): Promise<void> {
   await cancelDeferredDaemonProviderInit('disconnect')
-  await adapter?.disconnectOnly()
+  await (mode === 'dispose' ? adapter?.dispose() : adapter?.disconnectOnly())
   adapter = null
   disconnectRetainedRelays()
   await Promise.all([shutdownLazyRelayClient(), checkpointTerminalPaneAccounts()])

@@ -288,6 +288,7 @@ export abstract class DaemonPtyRuntimeState {
   getHistoryManager = (): HistoryManager | null => this.historyManager
   getLastAuthenticatedDaemonIdentity = (): DaemonEndpointIdentity | null =>
     this.lastAuthenticatedIdentity ? { ...this.lastAuthenticatedIdentity } : null
+  getDaemonEndpoint = () => ({ socketPath: this.socketPath, tokenPath: this.tokenPath })
   isPermanentlyClosed = (): boolean => this.permanentlyClosed
   getLastAuditObservation = (): DaemonAuditObservation | null => this.lastAuditObservation
   onDaemonIdentityChanged(listener: (event: DaemonIdentityChangeEvent) => void): () => void {

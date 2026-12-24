@@ -168,6 +168,8 @@ export type ListSessionsRequest = {
 export type ShutdownIfIdleRequest = {
   id: string
   type: 'shutdownIfIdle'
+  /** Stop provider agents while keeping everything still needed for replay. */
+  payload?: { stopProviderRelays?: true }
 }
 
 export type DetachRequest = {

@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import type * as protocol from '../protocol/daemon-provider-relay-protocol'
 import { ProviderRelay } from './provider-relay'
 import { closeAndLogProviderRelay, countProviderRelayStates } from './provider-relay-close-state'
+import type { RelayCloseMode } from './provider-relay-close-state'
 import { ProviderRelayDetachedCap } from './provider-relay-detached-cap'
 import { ProviderRelayEndedRetention } from './provider-relay-ended-retention'
 import type { ProviderRelayStream } from './provider-relay-attachment'
@@ -255,13 +256,11 @@ export class ProviderRelayHost {
   }
 
   /** Remove only when root+tree exit is proven (or already exited cleanly) and exit delivery drained. */
-  async close(relayId: unknown, grace: unknown, finishedOnly = false): Promise<boolean> {
+  async close(relayId: unknown, grace: unknown, mode: RelayCloseMode = false): Promise<boolean> {
     const relay = this.requireRelay(relayId)
-    if (!(await closeAndLogProviderRelay(relay, grace, finishedOnly, this.options.log))) {
-      return false
-    }
-    this.remove(relay)
-    return true
+    const closed = await closeAndLogProviderRelay(relay, grace, mode, this.options.log)
+    void (closed && this.remove(relay))
+    return closed
   }
 
   async detach(clientId: string, relayId: unknown, policy?: unknown): Promise<void> {

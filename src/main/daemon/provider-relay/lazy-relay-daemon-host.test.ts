@@ -3,6 +3,11 @@ import net from 'node:net'
 import os from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { daemonRuntimeDirFor } from '../endpoint/publication/daemon-runtime-dir'
+import {
+  endpointIsProvenDead,
+  probeSocketConnect
+} from '../endpoint/publication/daemon-endpoint-probe'
 import { getDaemonSocketPath, getDaemonTokenPath } from '../launch/daemon-spawner'
 import {
   PREVIOUS_DAEMON_PROTOCOL_VERSIONS,
@@ -12,6 +17,8 @@ import {
   DrainedLegacyRetirementMonitor,
   LEGACY_RELAY_RECHECK_MS
 } from '../providers/routing/daemon-legacy-idle-retirement'
+import { disconnectAndStopLocalTerminalDaemons } from '../launch/complete-quit-daemon-stop'
+import { DaemonRelayServer } from '../server/daemon-relay-server'
 import {
   adoptExistingLazyRelayClients,
   ensureLazyRelayClient,
@@ -425,6 +432,44 @@ describeUnix('lazy-relay-daemon-host', () => {
 
     await expect(inFlight).resolves.toBeNull()
     expect(shutdownCalled).toBe(true)
+  })
+
+  it('joins a launch in progress before complete quit can do its final daemon sweep', async () => {
+    const profile = await mkdtemp(join(os.tmpdir(), 'orca-lazy-relay-quit-'))
+    const primaryDir = daemonRuntimeDirFor(profile)
+    tempDirs.push(profile)
+    const launcherStarted = Promise.withResolvers<void>()
+    const allowEndpoint = Promise.withResolvers<void>()
+    let leaseReleased = false
+    const launch = ensureLazyRelayClient(
+      primaryDir,
+      () => async (socketPath, tokenPath, _pidPath, _launchNonce, signal) => {
+        signal?.addEventListener('abort', () => allowEndpoint.resolve(), { once: true })
+        launcherStarted.resolve()
+        await allowEndpoint.promise
+        const server = new DaemonRelayServer({ socketPath, tokenPath })
+        await server.start()
+        closers.push(() => server.shutdown())
+        return {
+          releaseAdoptionLease: () => {
+            leaseReleased = true
+          },
+          shutdown: () => server.shutdown()
+        }
+      }
+    )
+
+    await launcherStarted.promise
+    const joined = disconnectAndStopLocalTerminalDaemons(
+      profile,
+      // ast-grep-ignore: test-no-wall-clock -- The relay binds a real socket during desktop quit.
+      Date.now() + 5_000
+    ).then(() => leaseReleased)
+
+    await expect(joined).resolves.toBe(true)
+    await expect(launch).resolves.toBeNull()
+    const endpoint = getDaemonSocketPath(relayRuntimeDirFor(primaryDir))
+    expect(endpointIsProvenDead(await probeSocketConnect(endpoint))).toBe(true)
   })
 
   it('releases the temporary adoption lease once ensureLazyRelayClient connects', async () => {

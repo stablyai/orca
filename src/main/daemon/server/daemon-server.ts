@@ -302,7 +302,7 @@ export class DaemonServer {
         answerProviderRelayRequest(request, this.connections.get(clientId), socket, this.relays) ??
         answerAutomaticWorkRequest(request, this.automaticWork, this.endpoint, this.daemonNonce) ??
         this.handover.answer(request, clientId, this.handoverCtx) ??
-        this.requestRouter.route(clientId, request),
+        this.requestRouter.route(clientId, request, socket),
       () => this.lifecycle.startPendingShutdownReply(clientId, request.id)
     )
   }

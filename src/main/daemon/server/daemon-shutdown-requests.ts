@@ -1,4 +1,8 @@
+import type { Socket } from 'node:net'
+import type { ConnectedDaemonClient } from './daemon-client-connections'
 import type { DaemonRequestRouterOptions } from './daemon-request-router'
+import type { ShutdownIfIdleRequest } from '../protocol/daemon-rpc-contract'
+import { stopProviderRelaysForCompleteQuit } from '../provider-relay/provider-relay-close-state'
 
 type ShutdownOptions = Pick<
   DaemonRequestRouterOptions,
@@ -14,6 +18,20 @@ export function isSoleConnectedDaemonClient(
   return client !== undefined && connections.size === 1 && connections.hasOnlyTransportsFor(client)
 }
 
+export function originalDaemonTransportStillConnected(
+  connections: ShutdownOptions['connections'],
+  client: ConnectedDaemonClient,
+  stream: Socket | null
+): boolean {
+  return (
+    stream !== null &&
+    client.streamSocket === stream &&
+    !stream.destroyed &&
+    !client.controlSocket.destroyed &&
+    connections.get(client.clientId) === client
+  )
+}
+
 /** Live-handover admission fence: only the requesting client, no in-flight spawns, no relays. */
 export function daemonIdleExceptSessions(options: ShutdownOptions, clientId: string): boolean {
   const client = options.connections.get(clientId)
@@ -27,18 +45,33 @@ export function daemonIdleExceptSessions(options: ShutdownOptions, clientId: str
 }
 
 /** A daemon still owning any terminal or chat agent never retires on request. */
-export function answerShutdownIfIdle(
+export async function answerShutdownIfIdle(
   options: ShutdownOptions,
   clientId: string,
-  requestId: string
-): { retiring: boolean } {
+  request: ShutdownIfIdleRequest,
+  sender?: Socket
+): Promise<{ retiring: boolean }> {
   const client = options.connections.get(clientId)
+  if (sender && client?.controlSocket !== sender) {
+    return { retiring: false }
+  }
+  const stream = client?.streamSocket ?? null
+  if (
+    request.payload?.stopProviderRelays === true &&
+    stream &&
+    isSoleConnectedDaemonClient(options.connections, clientId) &&
+    options.admission.inFlight === 0 &&
+    options.host.listSessions().length === 0
+  ) {
+    await stopProviderRelaysForCompleteQuit(options.relays)
+  }
   const retiring =
     client !== undefined &&
+    originalDaemonTransportStillConnected(options.connections, client, stream) &&
     daemonIdleExceptSessions(options, clientId) &&
     options.host.listSessions().length === 0
   if (retiring) {
-    options.lifecycle.retireAfterIdleReply(clientId, requestId, client.controlSocket)
+    options.lifecycle.retireAfterIdleReply(clientId, request.id, client.controlSocket)
   }
   return { retiring }
 }

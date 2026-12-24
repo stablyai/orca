@@ -2226,6 +2226,7 @@
     "profileState.writeFailure.title",
     "quitAndStopAllSessions.cancel",
     "quitAndStopAllSessions.confirm",
+    "quitAndStopAllSessions.daemonStopUnconfirmed",
     "quitAndStopAllSessions.detail",
     "quitAndStopAllSessions.message",
     "quitAndStopAllSessions.ok",

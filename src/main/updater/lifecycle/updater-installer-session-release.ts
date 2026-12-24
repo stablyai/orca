@@ -1,6 +1,7 @@
 import { BrowserWindow } from 'electron'
 import { killAllPty } from '../../ipc/pty/provider/kill-all'
 import { mainProcessState } from '../../startup/main-process-state'
+import { clearDeferredCompleteQuit } from '../../startup/quit/host-shutdown-state'
 import {
   freezeWindowOwnershipForQuit,
   resumeWindowOwnershipAfterQuitAborted
@@ -18,6 +19,7 @@ export function freezeWindowListForInstaller(): void {
 
 /** Resume window-list tracking only when this installer owns the freeze and a real app quit is not underway. */
 export function resumeWindowListAfterInstallerAbort(): void {
+  clearDeferredCompleteQuit()
   if (!frozenByInstaller) {
     return
   }
