@@ -106,6 +106,10 @@ export abstract class OrcaRuntimeWithMainLayoutRenames extends OrcaRuntimeWithMa
       kind: 'custom',
       title: written
     })
+    // The handle names this terminal even in a split, whose panes take no name from their tab.
+    if (pane.pty?.manualTitle !== undefined) {
+      pane.pty.manualTitle = written
+    }
     return { handle, tabId: pane.tabId, title }
   }
 

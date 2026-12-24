@@ -17,7 +17,7 @@ export type TerminalLeafMoveResult =
   | {
       status: 'moved'
       ptyId: string | null
-      /** The new tab's id when main named it (layout-owner builds); else the request's. */
+      /** The new tab's id when main named it; else the request's. */
       tabId?: string
     }
   /** Main's session never held the leaf, so there is nothing to move there. */
