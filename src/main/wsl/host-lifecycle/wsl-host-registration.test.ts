@@ -30,12 +30,17 @@ afterEach(() => {
 type Harness = {
   calls: string[]
   progress: WslOrcadConnectionStatus[]
-  add: (args?: { startIfStopped?: boolean }) => ReturnType<typeof registerWslHost>
+  connectOptions: unknown[]
+  add: (args?: {
+    startIfStopped?: boolean
+    setAsideLeftovers?: boolean
+  }) => ReturnType<typeof registerWslHost>
 }
 
 function harness(state: WslHostDistro['state'], options: { startFails?: boolean } = {}): Harness {
   const calls: string[] = []
   const progress: WslOrcadConnectionStatus[] = []
+  const connectOptions: unknown[] = []
   const unused = async (): Promise<never> => {
     throw new Error('not used by Add')
   }
@@ -52,8 +57,9 @@ function harness(state: WslHostDistro['state'], options: { startFails?: boolean 
       return null
     },
     // Ends the Add after the steps under test; the connect is covered elsewhere.
-    connect: async () => {
+    connect: async (_distro, options) => {
       calls.push('connect')
+      connectOptions.push(options)
       throw new Error('connect not under test')
     },
     get: () => null,
@@ -82,6 +88,7 @@ function harness(state: WslHostDistro['state'], options: { startFails?: boolean 
   return {
     calls,
     progress,
+    connectOptions,
     add: (args = {}) =>
       registerWslHost(
         {
@@ -137,4 +144,15 @@ describe('adding a WSL host whose distro is stopped', () => {
     expect(result).toMatchObject({ ok: false, kind: 'ssh-managed' })
     expect(h.calls).toEqual(['startForAdd', 'readOrcadPublicKey', 'disconnect', 'releaseHolder'])
   })
+})
+
+it.each([
+  ['a confirmed click', true, true],
+  ['no flag', undefined, undefined],
+  ['a truthy value that is not true', 'true', undefined]
+])('adds with set-aside only for true: %s', async (_label, sent, passed) => {
+  const h = harness('running')
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the request crosses from the renderer unchecked
+  await h.add({ setAsideLeftovers: sent as boolean | undefined })
+  expect(h.connectOptions).toEqual([passed ? { setAsideLeftovers: true } : {}])
 })
