@@ -88,9 +88,10 @@ function antigravitySandboxLine(cli: string, runsInAntigravity: boolean | undefi
   }
   return `Run only these \`${cli} orchestration\` commands (\`check\`, \`ask\`, \`send\`, \`task-update\`, \`reply\`)
 with the terminal sandbox bypassed (\`BypassSandbox: true\`); Antigravity's sandbox blocks Orca runtime access.
-Never pass \`--body-file\` or \`--note-file\`, whatever the quoting rule below says: each one stops to ask the user.
-Keep \`--body\` and \`--note\` to one plain line. For a longer report, write a file and add \`--report-path <path>\` to
-worker_done, but keep the key results in \`--body\`: a coordinator on another computer cannot open that file.
+\`--body-file\` and \`--note-file\` can stop to ask the user, so keep \`--body\` and \`--note\` to one plain line without
+apostrophes, backslashes, $, % or backticks. On Windows, put values and paths in double quotes, not single quotes.
+For a longer report, write a file and add \`--report-path <path>\` to worker_done, with the key results in \`--body\`.
+Only if your coordinator is on another computer, where it cannot open that path, send the report with \`--body-file <path>\`.
 
 `
 }
