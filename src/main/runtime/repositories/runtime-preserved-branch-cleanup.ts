@@ -12,6 +12,13 @@ import type { PreservedBranchCleanupTarget } from './runtime-preserved-branch-fo
 // Keep the original error and its structured refusal through the RPC dispatcher.
 export const retiredBranchCleanupErrors = new WeakSet<Error>()
 
+export function rejectRetiredBranchCleanup(error: unknown): never {
+  if (error instanceof Error) {
+    retiredBranchCleanupErrors.add(error)
+  }
+  throw error
+}
+
 export class RuntimePreservedBranchCleanup {
   private readonly targets = new Map<string, PreservedBranchCleanupTarget>()
 
@@ -82,8 +89,8 @@ export class RuntimePreservedBranchCleanup {
           throw error
         },
       reject: (error: unknown) => {
-        if (error instanceof Error && (retireOnRelease || this.targets.get(key) !== target)) {
-          retiredBranchCleanupErrors.add(error)
+        if (retireOnRelease || this.targets.get(key) !== target) {
+          rejectRetiredBranchCleanup(error)
         }
         throw error
       },

@@ -59,6 +59,7 @@ export async function callRuntimeEnvelope<TResult = unknown>(
       }
       beforeSend?.()
       return getClientForEnvironment(environment).call(method, params, {
+        beforeSend,
         timeoutMs,
         ...(responseTimeoutMs !== undefined ? { responseTimeoutMs } : {})
       })

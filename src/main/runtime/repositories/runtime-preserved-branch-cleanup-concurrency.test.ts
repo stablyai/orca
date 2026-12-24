@@ -21,28 +21,15 @@ it('keeps the replacement ref when an earlier confirmation is queued for update-
   const run = (args: string[]) => execute(args, { cwd: path })
   try {
     await run(['init', '-q', '-b', 'main'])
-    await run([
-      '-c',
-      'user.name=Orca',
-      '-c',
-      'user.email=test@example.invalid',
-      'commit',
-      '--allow-empty',
-      '-qm',
-      'seed'
-    ])
+    const author = ['-c', 'user.name=Orca', '-c', 'user.email=test@example.invalid']
+    await run([...author, 'commit', '--allow-empty', '-qm', 'seed'])
     await run(['branch', 'feature'])
     const head = (await run(['rev-parse', 'feature'])).stdout.trim()
     const removed: RemoveWorktreeResult = { preservedBranch: { branchName: 'feature', head } }
     cleanup.remember(worktreeId, undefined, removed, head, undefined)
+    const selector = `id:${worktreeId}`
     const forceDelete = () =>
-      cleanup.forceDelete(
-        `id:${worktreeId}`,
-        'feature',
-        head,
-        undefined,
-        removed.preservedBranch?.cleanupId
-      )
+      cleanup.forceDelete(selector, 'feature', head, undefined, removed.preservedBranch?.cleanupId)
     let retirement: Promise<void> | undefined
     const pending = vi.spyOn(git, 'gitExecFileAsync').mockImplementation((args, options) => {
       if (args[0] === 'update-ref' && args.includes('-d')) {

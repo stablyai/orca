@@ -56,19 +56,15 @@ export function captureBranchOwner(target: RuntimeClientTarget, runtimeId?: stri
   }
 }
 
-export const preservedBranchRuntimeTargetByScope = new Map<
-  string,
-  {
-    cleanup: PreservedBranchCleanup
-    target: PreservedBranchTarget
-    cleanupId?: string
-  }
->()
+type BranchReceipt = {
+  cleanup: PreservedBranchCleanup
+  target: PreservedBranchTarget
+  cleanupId?: string
+}
+export const preservedBranchRuntimeTargetByScope = new Map<string, BranchReceipt>()
 
-const removals = new Map<
-  string,
-  { issued: number; settled: number; active: number; pending: Set<number> }
->()
+type PendingRemovals = { issued: number; settled: number; active: number; pending: Set<number> }
+const removals = new Map<string, PendingRemovals>()
 
 export function hasPendingRemoval(scope: string): boolean {
   return !!removals.get(scope)?.pending.size

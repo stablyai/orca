@@ -8,6 +8,7 @@ import {
   parseExecutionHostId,
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
+import { rejectRetiredBranchCleanup } from '../../repositories/runtime-preserved-branch-cleanup'
 import { preservedBranchCleanupScopeKey } from '../../../../shared/git/branches/preserved-branch-cleanup'
 import {
   getRuntimeWorktreeRemovalOptionsKey,
@@ -83,10 +84,11 @@ export abstract class OrcaRuntimeWithRemoveManagedWorktree extends RuntimeWorksp
       assertWslMoveWorkspaceWritable(store, removalTarget.id)
     }
     // Why: a retry or a second client asking while Git still deletes joins that removal.
+    const wait = options.waitForBackgroundRemoval
     const pending = this.joinPendingWorktreeRemoval(removalTarget.id, options)
     if (pending) {
       await mods.waitForWorktreeRemovalAcceptance(removalTarget.id, cleanupHostId)
-      return options.waitForBackgroundRemoval ? await pending : { removing: true }
+      return wait ? pending.catch(rejectRetiredBranchCleanup) : { removing: true }
     }
     // Identity read now: the purge drops the row before listeners hear `removed`.
     const removed = {
@@ -99,13 +101,16 @@ export abstract class OrcaRuntimeWithRemoveManagedWorktree extends RuntimeWorksp
     const scope = { worktreeId: removed.worktreeId, hostId: removed.hostId ?? 'local' } as const
     const scopeKey = preservedBranchCleanupScopeKey(scope)
     const key = options.beforeCallerStop ? null : getRuntimeWorktreeRemovalOptionsKey(options)
+    const finish = (accepted: RemoveWorktreeResult) =>
+      mods
+        .finishAcceptedWorktreeRemoval(accepted, removalTarget.id, cleanupHostId)
+        .catch(rejectRetiredBranchCleanup)
     const inFlightRemoval = this.removeManagedWorktreeInFlight.get(scopeKey, removalTarget.id, key)
     if (inFlightRemoval) {
-      return options.waitForBackgroundRemoval
-        ? mods.finishAcceptedWorktreeRemoval(await inFlightRemoval, removalTarget.id, cleanupHostId)
-        : inFlightRemoval
+      return wait ? finish(await inFlightRemoval) : inFlightRemoval
     }
-    const cleanup = this.preservedBranchCleanup.suspend(scope.worktreeId, scope.hostId)
+    const branches = this.preservedBranchCleanup
+    const cleanup = branches.suspend(scope.worktreeId, scope.hostId)
     const removal = (async (): Promise<RemoveWorktreeResult & { warning?: string }> =>
       withWorktreeSpan({ stage: 'remove', path: removalTarget.path }, async () => {
         if (repoOwner.kind === 'ambiguous') {
@@ -204,13 +209,7 @@ export abstract class OrcaRuntimeWithRemoveManagedWorktree extends RuntimeWorksp
           })
         }
         const remember = (result: RemoveWorktreeResult | undefined, head?: string) =>
-          this.preservedBranchCleanup.remember(
-            removalTarget.id,
-            cleanupHostId,
-            result,
-            head,
-            removedPushTarget
-          )
+          branches.remember(removalTarget.id, cleanupHostId, result, head, removedPushTarget)
         const deleteBranch = options.deleteBranch ?? removedMeta?.preserveBranchOnDelete !== true
         const verifyRefusal = cleanup?.onRefusal(registeredWorktree, async () => {
           const { registeredWorktrees: rows, localWorktreeGitOptions: git } =
@@ -298,11 +297,11 @@ export abstract class OrcaRuntimeWithRemoveManagedWorktree extends RuntimeWorksp
       if (!accepted.removing && !accepted.replacementCheckoutAtPath) {
         emitRemoved()
       }
-      if (!options.waitForBackgroundRemoval) {
+      if (!wait) {
         return accepted
       }
       // oxlint-disable-next-line typescript/return-await -- the in-flight entry covers acceptance only, not the background wait
-      return mods.finishAcceptedWorktreeRemoval(accepted, removalTarget.id, cleanupHostId)
+      return finish(accepted)
     } finally {
       cleanup?.release()
       this.removeManagedWorktreeInFlight.release(scopeKey, removal)
