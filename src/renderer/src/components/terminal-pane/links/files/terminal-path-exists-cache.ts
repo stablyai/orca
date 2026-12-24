@@ -3,7 +3,8 @@ import {
   writeRecentPathAnswer
 } from '../../../../../../shared/file-links/recent-path-answers'
 
-const NEGATIVE_PATH_EXISTS_TTL_MS = 10_000
+const EXPIRING_PATH_ANSWER_TTL_MS = 10_000
+const REPO_MARKER_CACHE_KEY_SUFFIX = '\0repo-marker'
 
 export type TerminalPathExistsProbe = { checkedAt: number; sequence: number }
 type TerminalPathExistsCacheEntry = TerminalPathExistsProbe & { exists: boolean }
@@ -28,7 +29,10 @@ export function readTerminalPathExistence(
     return undefined
   }
   // Keep expired entries to reject older probes that complete after a newer result.
-  if (!entry.exists && now - entry.checkedAt >= NEGATIVE_PATH_EXISTS_TTL_MS) {
+  if (
+    (!entry.exists || isTerminalRepoMarkerCacheKey(key)) &&
+    now - entry.checkedAt >= EXPIRING_PATH_ANSWER_TTL_MS
+  ) {
     return undefined
   }
   return readRecentPathAnswer(cache, key)?.exists
@@ -41,7 +45,15 @@ export function readTerminalPathExistenceOrExpiry(
   now: number = Date.now()
 ): boolean | 'expired-missing' | undefined {
   const exists = readTerminalPathExistence(cache, key, now)
-  return exists === undefined && cache.has(key) ? 'expired-missing' : exists
+  return exists === undefined && cache.get(key)?.exists === false ? 'expired-missing' : exists
+}
+
+/** For callers that reuse the last known answer, such as a click after the hover refreshed it. */
+export function readTerminalPathExistenceIgnoringTtl(
+  cache: TerminalPathExistsCache,
+  key: string
+): boolean | undefined {
+  return readRecentPathAnswer(cache, key)?.exists
 }
 
 export function writeTerminalPathExistence(
@@ -78,4 +90,13 @@ export function getTerminalPathExistsCacheKey({
     return `ssh:${sshConnectionId}\0${absolutePath}`
   }
   return `${runtimeId || 'active'}\0${absolutePath}`
+}
+
+function isTerminalRepoMarkerCacheKey(key: string): boolean {
+  return key.endsWith(REPO_MARKER_CACHE_KEY_SUFFIX)
+}
+
+/** A `.git` marker shares the path cache but has its own namespace and positive-answer lifetime. */
+export function getTerminalRepoMarkerCacheKey(cacheKey: string): string {
+  return `${cacheKey}${REPO_MARKER_CACHE_KEY_SUFFIX}`
 }

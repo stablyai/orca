@@ -1,8 +1,14 @@
 import type { KeybindingOverrides } from '../../../shared/keybindings/types'
 import {
   MAIN_WINDOW_KEY,
-  workspaceIdentityOf
+  workspaceIdentityOf,
+  type WindowFolds,
+  type WindowOwnershipSnapshot
 } from '../../../shared/window-ownership/window-claims'
+import { movedWorkspaces } from '../../../shared/window-ownership/window-ownership-snapshot-reader'
+import { getRepoIdFromWorktreeId } from '../../../shared/worktree/id'
+import { isFloatingWorkspaceId } from '../../../shared/workspace/identity/floating-workspace-worktree'
+import { parseWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import type { NativeSettingsProjection } from '../../core-desktop/native-settings-projection'
 import { translateMain } from '../../i18n/main-i18n'
 import type {
@@ -10,6 +16,7 @@ import type {
   WindowOwnershipPersistencePort,
   WindowOwnershipWindowPort
 } from '../../runtime/window-ownership/window-ownership-ports'
+import { workspaceRefForClaim } from '../../runtime/window-ownership/window-arrival-front'
 import {
   appWindowByKey,
   fullAppWindows,
@@ -18,9 +25,11 @@ import {
 } from '../app-window-registry'
 import { sendToAllFullWindows } from '../app-window-routing'
 import { appWindowList } from '../window-list/app-window-list-coordinator'
-import { carryOverMovedBotFolds, notifyLiveSecondaryWindowUI } from './bot-fold-carryover-sync'
+import { foldsForNewWindow, readWindowFolds } from './window-folds'
 import type { DesktopWindowOwnershipCore } from './desktop-window-ownership-core'
 import { installDesktopWindowOwnershipIpc } from './desktop-window-ownership-ipc'
+import { installFloatingDragRow } from './floating-drag-row-window'
+import { registerWindowDropHighlightIpc } from './window-drop-highlight'
 import { registerDesktopWindowOwnershipRestore } from './desktop-window-ownership-restore'
 import {
   createSecondaryFullWindowOpener,
@@ -31,10 +40,6 @@ import {
   createSecondaryWindowCrashWatcher,
   focusRegisteredDesktopWindow
 } from './secondary-window-crash-recovery'
-import {
-  hasProtectedClientPagesInRenderer,
-  hasSyncProtectedClientPagesInRenderer
-} from '../../browser/client-pages/lifecycle/browser-client-page-memory-registry'
 import { openMainWindowIfAvailable } from './workspace-selection'
 
 export type DesktopWindowHostDeps = {
@@ -79,7 +84,13 @@ export function createDesktopWindowHost(deps: DesktopWindowHostDeps): DesktopWin
     }
   }
 
+  // A window closes before its last move is broadcast.
+  const closedWindowFolds = new Map<string, WindowFolds>()
+  let owners: WindowOwnershipSnapshot['ownerByWorkspace'] = {}
+
   const ipc = installDesktopWindowOwnershipIpc({ core })
+  const floatingRow = installFloatingDragRow()
+  const dropHighlight = registerWindowDropHighlightIpc(core, floatingRow?.view)
 
   const windows: DesktopWindowHostWindowPort = {
     isLive: (windowKey) => {
@@ -104,13 +115,9 @@ export function createDesktopWindowHost(deps: DesktopWindowHostDeps): DesktopWin
       return entry ? entry.window.isFocused() : false
     },
     getWindowId: (windowKey) => appWindowByKey(windowKey)?.window.id ?? null,
-    hasProtectedClientPages: (windowKey) =>
-      hasProtectedClientPagesInRenderer(appWindowByKey(windowKey)?.webContentsId),
-    hasSyncProtectedClientPages: (windowKey) =>
-      hasSyncProtectedClientPagesInRenderer(appWindowByKey(windowKey)?.webContentsId),
-    openMainWindow: async () => {
+    openMainWindow: async (options) => {
       try {
-        return await openMainWindowIfAvailable()
+        return await openMainWindowIfAvailable(options)
       } catch (error) {
         console.warn('[window-ownership] Failed to reopen main window:', error)
         return false
@@ -120,6 +127,11 @@ export function createDesktopWindowHost(deps: DesktopWindowHostDeps): DesktopWin
       key === 'mainWindow'
         ? translateMain('menu.mainWindow', 'Main Window')
         : translateMain('sidebar.windowMenu.floatingTerminal', 'Floating Terminal'),
+    formatClaimsOverflow: (count) =>
+      translateMain('sidebar.windowMenu.andMore', 'and {{count}} more', {
+        count,
+        defaultValue_one: 'and {{count}} more'
+      }),
     openWindow: (request, titleOverride) => {
       try {
         const claims = request.claims ?? [request.primaryClaim]
@@ -127,9 +139,16 @@ export function createDesktopWindowHost(deps: DesktopWindowHostDeps): DesktopWin
           ...request,
           requestedBounds: request.bounds,
           nativeSettings,
-          claims,
-          resolveBotSourceWindowKey: (claim) =>
-            core.ownerOf(workspaceIdentityOf(claim.hostId, claim.homeWorkspaceKey))
+          folds: foldsForNewWindow(
+            claims,
+            (claim) => {
+              const ref = workspaceRefForClaim(claim)
+              return ref
+                ? core.ownerOf(workspaceIdentityOf(ref.hostId, ref.workspaceKey))
+                : MAIN_WINDOW_KEY
+            },
+            (key) => readWindowFolds(key, nativeSettings)
+          )
         })
         const label =
           titleOverride !== undefined ? titleOverride : (core.describeClaimsTitle?.(claims) ?? null)
@@ -165,6 +184,7 @@ export function createDesktopWindowHost(deps: DesktopWindowHostDeps): DesktopWin
       if (!entry) {
         return
       }
+      closedWindowFolds.set(windowKey, readWindowFolds(windowKey, nativeSettings))
       // Quiesce already flushed drafts before commit; destroy directly so no unload prompt can trap a released pop-out.
       bypassCloseKeys.add(windowKey)
       try {
@@ -179,26 +199,53 @@ export function createDesktopWindowHost(deps: DesktopWindowHostDeps): DesktopWin
       focusRegisteredDesktopWindow(windowKey, mode, (deadKey, webContentsId) => {
         void core.handleWindowRendererGone(deadKey, webContentsId)
       }),
+    selectWorkspace: (windowKey, ref, options) => {
+      const worktreeId = ref.workspaceKey
+      const isFolder = parseWorkspaceKey(worktreeId)?.type === 'folder'
+      const isFloating = isFloatingWorkspaceId(worktreeId)
+      const repoId =
+        !isFolder && !isFloating && worktreeId.includes('::')
+          ? getRepoIdFromWorktreeId(worktreeId)
+          : undefined
+      if (repoId !== undefined || isFolder || isFloating) {
+        sendToWindow(windowKey, 'ui:activateWorktree', {
+          ...(repoId !== undefined ? { repoId } : {}),
+          worktreeId,
+          executionHostId: ref.hostId,
+          keepFolds: true,
+          ...(options?.tabId ? { tabId: options.tabId } : {}),
+          ...(options?.leafId ? { leafId: options.leafId } : {}),
+          ...(options?.providesInitialSurface ? { providesInitialSurface: true } : {})
+        })
+      }
+    },
     requestRelease: ipc.requestWindowRelease,
     notifyReleaseAborted: (windowKey, transferId) => {
       sendToWindow(windowKey, 'ownership:releaseAborted', { transferId })
     },
     broadcastChanged: (snapshot) => {
-      sendToAllFullWindows('ownership:changed', snapshot)
+      dropHighlight.claimsChanged()
+      const left = new Set(
+        movedWorkspaces(owners, snapshot.ownerByWorkspace).map(({ from }) => from)
+      )
+      owners = snapshot.ownerByWorkspace
+      const foldsByWindow = Object.fromEntries(
+        [...left].map((key) => [
+          key,
+          closedWindowFolds.get(key) ?? readWindowFolds(key, nativeSettings)
+        ])
+      )
+      closedWindowFolds.clear()
+      sendToAllFullWindows(
+        'ownership:changed',
+        left.size > 0 ? { ...snapshot, foldsByWindow } : snapshot
+      )
     },
     sendMoved: (windowKey, notice) => {
       sendToWindow(windowKey, 'ownership:moved', notice)
     },
     sendMoveFailed: (windowKey, notice) => {
       sendToWindow(windowKey, 'ownership:moveFailed', notice)
-    },
-    onBotMovesCommitted: (moves) => {
-      carryOverMovedBotFolds({
-        moves,
-        nativeSettings,
-        windowUIStore: appWindowList.ui,
-        notifySecondaryWindow: notifyLiveSecondaryWindowUI
-      })
     },
     getBounds: (windowKey) => {
       const entry = appWindowByKey(windowKey)
@@ -246,6 +293,8 @@ export function createDesktopWindowHost(deps: DesktopWindowHostDeps): DesktopWin
     windows,
     persistence,
     dispose: () => {
+      dropHighlight.dispose()
+      floatingRow?.dispose()
       ipc.dispose()
       unregisterRestore()
       unsubscribeRegistry()

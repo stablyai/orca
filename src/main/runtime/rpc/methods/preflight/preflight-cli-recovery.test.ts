@@ -3,11 +3,11 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, onTestFinished, vi } from 'vitest'
 import { quotePosixShell } from '../../../../../shared/shell/launch/shell-argument-quoting'
+import { resolveSelectedLocalCommand } from '../../../../command-path/command-path-resolver'
 import {
   clearGhRateLimitBlock,
   recordGhPrimaryRateLimit
 } from '../../../../git/command-runner/hosted-cli/gh-rate-limit-breaker'
-import { resolveSelectedLocalCommand } from '../../../../ipc/command-path/command-path-resolver'
 import * as preflightCommands from '../../../../ipc/preflight/preflight-command-exec'
 import * as keychain from '../../../../macos-keychain/lock-state'
 import { _resetPreflightCache, runPreflightCheck } from '../../../../preflight/agent-detection'

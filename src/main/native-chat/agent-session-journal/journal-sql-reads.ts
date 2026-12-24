@@ -115,6 +115,8 @@ export function journalSqlReads(
       const { items, canonical, consumed } = await read({ kind: 'acp-history-items', itemIds })
       return { items, canonical, consumed }
     },
+    acpBackgroundTasks: async (input) =>
+      (await read({ kind: 'acp-background-tasks', ...input })).items,
     hasProviderTurn: async (namespace, sinceFence) =>
       (
         await read({
@@ -164,6 +166,8 @@ export function journalSqlReads(
     latestPrompt: async () => (await read({ kind: 'latest-prompt' })).prompt,
     restartProgress: async (cursor) => (await read({ kind: 'restart-progress', cursor })).progress,
     outgrownChild: async (input) => (await read({ kind: 'outgrown-child', input })).child,
+    executionOutputMatches: async (probe, signal) =>
+      (await read({ kind: 'execution-output-matches', probe }, { signal })).matchedIndices,
     contextFloor: async () => (await read({ kind: 'context-floor' })).floor,
     cursor: async () => (await metadata()).cursor,
     physicalCursor: async (signal) => (await metadata(signal)).physicalCursor,
@@ -171,6 +175,8 @@ export function journalSqlReads(
     historyOrigin: async (signal) => (await metadata(signal)).historyOrigin,
     item,
     itemDetail: async (itemId) => (await read({ kind: 'item-detail', itemId })).item,
+    itemLaunchAccount: async (itemId) =>
+      (await read({ kind: 'item-launch-account', itemId })).account,
     itemBody: async (itemId) => (await item(itemId))?.body ?? null,
     itemFence: async (itemId) => {
       const { executionOwner, ownerFence } = await provenance(itemId)

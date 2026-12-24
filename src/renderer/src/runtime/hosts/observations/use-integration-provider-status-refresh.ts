@@ -61,7 +61,7 @@ export function useIntegrationProviderStatusRefresh(
     (pickedIdentity === null || !providerRuntimeContextKey.startsWith(`${pickedIdentity}#`))
 
   useEffect(() => {
-    // A carried-forward login still needs a fresh answer when Integrations reopens.
+    // Recheck a provisional gh login, a signed-out CLI or an early Gitea read on reopen.
     const status = useAppStore.getState().preflightStatus
     if (
       usesStorePreflight &&
@@ -69,7 +69,8 @@ export function useIntegrationProviderStatusRefresh(
       (!status.gh.authenticated ||
         status.gh.authUnconfirmed ||
         status.gh.authRetryAt !== undefined ||
-        (status.glab?.installed && !status.glab.authenticated))
+        (status.glab?.installed && !status.glab.authenticated) ||
+        status.gitea?.loginShellPending)
     ) {
       void refreshPreflightStatus({ force: status.gh.authUnconfirmed === true })
     }

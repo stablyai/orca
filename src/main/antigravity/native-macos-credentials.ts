@@ -2,7 +2,7 @@ import { AsyncLocalStorage } from 'node:async_hooks'
 import { createHash } from 'node:crypto'
 import { runProcessSpecOnPosixWorkerStrict } from '../git/command-runner/process-capture/strict-posix-worker-run'
 import { runProcess } from '@orca/process-host'
-import { readMacOSKeychainLock } from '../macos-keychain/lock-state'
+import { readMacOSKeychainLock as probeMacOSKeychainLock } from '../macos-keychain/lock-state'
 import {
   decodeAntigravityKeychainValue,
   encodeAntigravityKeychainValue,
@@ -149,6 +149,19 @@ function stableFrom(attributes: string): number {
   return modified === null ? Number.POSITIVE_INFINITY : modified + 1000
 }
 
+/** The default keychain unless given a path. */
+export async function readMacOSKeychainLock(
+  keychainPath?: string,
+  signal?: AbortSignal
+): Promise<'unlocked' | 'locked' | 'timeout'> {
+  const lock = await probeMacOSKeychainLock(
+    keychainPath,
+    signal,
+    strictProbeRunner.getStore() ? runProcessSpecOnPosixWorkerStrict : runProcess
+  )
+  return lock === 'unknown' ? 'locked' : lock
+}
+
 const attributeArgs = ({ service, account, keychainPath }: AntigravityMacOSCredentialTarget) => [
   'find-generic-password',
   '-s',
@@ -234,13 +247,8 @@ export async function readAntigravityMacOSCredentialPresenceDetail(
   }
   // Attribute lookups succeed even when the keychain is locked; verify unlock state non-interactively.
   const keychainPath = KEYCHAIN_PATH.exec(result.stdout)?.[1] ?? target.keychainPath
-  const lock = await readMacOSKeychainLock(
-    keychainPath,
-    signal,
-    strictProbeRunner.getStore() ? runProcessSpecOnPosixWorkerStrict : runProcess
-  )
-  const presence = lock === 'unlocked' ? 'present' : lock === 'timeout' ? 'timeout' : 'locked'
-  return detail(presence, modifiedAtMs(result.stdout))
+  const lock = await readMacOSKeychainLock(keychainPath, signal)
+  return detail(lock === 'unlocked' ? 'present' : lock, modifiedAtMs(result.stdout))
 }
 
 /** Whether agy's keychain item exists and its keychain is unlocked, without raising any dialog.
@@ -250,11 +258,6 @@ export async function readAntigravityMacOSCredentialPresence(
   options?: { signal?: AbortSignal }
 ): Promise<'present' | 'absent' | 'locked' | 'timeout'> {
   return (await readAntigravityMacOSCredentialPresenceDetail(target, options)).presence
-}
-
-/** Whether agy's keychain item exists, read from its attributes so macOS asks for no access. */
-export async function hasAntigravityMacOSCredential(target = nativeTarget): Promise<boolean> {
-  return (await readAntigravityMacOSCredentialRevision(target)) !== null
 }
 
 export async function readAntigravityMacOSCredential(
