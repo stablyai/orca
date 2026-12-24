@@ -49,7 +49,7 @@ import {
 } from './session-search-retrieval'
 import { sessionRowFilter } from './session-search-row-filter'
 import { ensureSessionSearchQuerySchema } from '../storage/session-search-query-schema'
-import { EMPTY_SNIPPET, sessionSearchSnippet } from './session-search-snippet'
+import { EMPTY_SNIPPET, sessionSearchHitSnippet } from './session-search-snippet'
 import { sessionSourcePresence } from './session-search-source-presence'
 
 /** Candidate-limit tuning and measurements: docs/reference/agent-session-search-query-tuning.md. */
@@ -279,7 +279,7 @@ export class SessionSearchEngine {
     const { session, message } = entry
     const snippet =
       message && retrieved
-        ? sessionSearchSnippet(this.db, scope, message.rowid, retrieved.plan, retrieved.route)
+        ? sessionSearchHitSnippet(this.db, scope, message.rowid, retrieved.plan, retrieved.route)
         : EMPTY_SNIPPET
     return {
       ...sessionFields(session),

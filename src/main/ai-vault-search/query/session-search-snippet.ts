@@ -6,10 +6,10 @@ import {
 import {
   andExpression,
   orExpression,
-  phraseExpression,
   scopedExpression,
   type SessionSearchQueryPlan
 } from './session-search-query-planner'
+import { sentencePhraseExpression } from './session-search-inner-words'
 import type { SessionSearchRoute, SessionSearchScope } from './session-search-engine-types'
 
 // Private markers avoid treating literal transcript brackets as highlights.
@@ -82,12 +82,24 @@ function isSnippetRow(value: unknown): value is Record<string, string> {
 
 function routeExpression(plan: SessionSearchQueryPlan, route: SessionSearchRoute): string {
   if (route.endsWith('phrase')) {
-    return phraseExpression(plan.phrase)
+    return sentencePhraseExpression(plan.phrase)
   }
   if (route.endsWith('and')) {
     return andExpression(plan.phrase)
   }
   return orExpression(plan.terms)
+}
+
+/** A word found inside a longer one has no match of its own, so its pieces are marked instead. */
+export function sessionSearchHitSnippet(
+  db: SyncDatabase,
+  scope: SessionSearchScope,
+  rowid: number,
+  plan: SessionSearchQueryPlan,
+  route: SessionSearchRoute
+): SessionSearchSnippet {
+  const snippet = sessionSearchSnippet(db, scope, rowid, plan, route)
+  return snippet.text ? snippet : sessionSearchSnippet(db, 'all', rowid, plan, 'or')
 }
 
 type SnippetPiece = { kind: 'text'; value: string } | { kind: 'mark'; value: string }
