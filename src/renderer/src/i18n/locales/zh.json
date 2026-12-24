@@ -1077,6 +1077,7 @@
       },
       "dockUnreadBadge": {
         "label": "程序坞图标上的未读数",
+        "taskbarLabel": "任务栏图标上的未读数",
         "description": "统计有未读活动的工作区数量。默认关闭。",
         "search": {
           "dock": "程序坞",
@@ -28818,6 +28819,11 @@
     "itemLabel": "{{number}} — {{title}}"
   },
   "projectViews": {
+    "hiddenByRepoScope": "因仓库范围限制隐藏了 {{count}} 项",
+    "empty": {
+      "unmatchedRepos_other": "有 {{count}} 个事项被隐藏，因为对应的仓库尚未添加到 Orca，或无法与 GitHub 远程仓库匹配。",
+      "unselectedRepos_other": "有 {{count}} 个事项被隐藏，因为未在 Orca 中选中对应的仓库。"
+    },
     "layout": {
       "board": "看板",
       "roadmap": "路线图",
