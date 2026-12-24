@@ -69,7 +69,8 @@ export type BotShareOfferMint = (input: {
   botId: string
   accountId: string
   devicePublicKey: string
-  chatOnly?: true
+  /** From a phone's own sign-in: its pass, which must be for this account and key. */
+  signedInPhone?: { phonePass: string | undefined; phoneKey: string }
 }) => Promise<BotTeamShareOffer>
 
 /** Marks the teammate's answer on the owner's list (the Share dialog shows it); false once the share
@@ -161,7 +162,9 @@ export async function acceptBotShare(
     botId: delivery.botId,
     accountId: share.accountId,
     devicePublicKey: delivery.devicePublicKey,
-    ...(delivery.phone ? { chatOnly: true } : {})
+    ...(delivery.phone
+      ? { signedInPhone: { phonePass: delivery.phonePass, phoneKey: delivery.sealKey } }
+      : {})
   })
   // A remove that landed during the mint found no row to end; end the one just minted.
   if (!currentShare()) {

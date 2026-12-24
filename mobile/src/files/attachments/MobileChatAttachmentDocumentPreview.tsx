@@ -281,7 +281,8 @@ export function MobileChatAttachmentDocumentPreview({
         <MobileMarkdown
           content={withFrontMatterAsCode(state.content)}
           textScale={MOBILE_MARKDOWN_DOCUMENT_SCALE}
-          onOpenFile={params.confined === '1' ? undefined : openFile}
+          onOpenFile={openFile}
+          authoredFileLinksOnly={params.confined === '1'}
         />
       </ScrollView>
     )

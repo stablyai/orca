@@ -49,7 +49,7 @@ function isTimestamp(value: unknown): value is number {
 }
 
 // Damaged, it matches no pass, so the phone stays out rather than counting as paired by QR.
-function validAccountPhone(value: unknown): AccountPhone {
+export function validAccountPhone(value: unknown): AccountPhone {
   const read = (field: unknown): string => (typeof field === 'string' ? field : '')
   const phone = isRecord(value) ? value : {}
   return {

@@ -86,24 +86,6 @@ export function getPiCompatibleTitleSeparatorStatus(
   return match[2] === '!' ? 'permission' : 'idle'
 }
 
-/** Pi emits "brand marker [session - ]cwd". Strip only a verified folder suffix. */
-export function parsePiCompatibleTitleLabel(
-  title: string,
-  folderName: string
-): { label: string; folderOnly: boolean } | null {
-  const prefix = PI_COMPATIBLE_SEPARATOR_RE.exec(title) ?? PI_IDLE_COMPACTION_TITLE_RE.exec(title)
-  if (!prefix || getPiCompatibleSyntheticAgentLabel(title)) {
-    return null
-  }
-  const body = title.slice(prefix[0].length).trim()
-  if (!body) {
-    return null
-  }
-  const suffix = ` - ${folderName}`
-  const session = folderName && body.endsWith(suffix) ? body.slice(0, -suffix.length).trim() : ''
-  return { label: session || body, folderOnly: body === folderName }
-}
-
 /** Brand a π/Pi/OMP title leads with, so owner-rebranded frames (`⠋ OMP - session - cwd`) keep their identity. */
 export function getPiCompatibleTitleBrand(title: string): PiCompatibleSyntheticAgentLabel | null {
   const brand =

@@ -23,10 +23,12 @@ function readStatusCopySource(limits: ProviderRateLimits): UsageStatusCopySource
     'credentialSource' in metadata && typeof metadata.credentialSource === 'string'
       ? metadata.credentialSource
       : undefined
+  const refreshNeedsGhSetup =
+    'refreshNeedsGhSetup' in metadata && metadata.refreshNeedsGhSetup === true
   return {
     provider: limits.provider,
     error: limits.error,
-    usageMetadata: { failureKind, credentialSource }
+    usageMetadata: { failureKind, credentialSource, refreshNeedsGhSetup }
   }
 }
 

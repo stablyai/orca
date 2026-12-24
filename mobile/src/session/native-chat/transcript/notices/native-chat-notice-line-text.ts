@@ -23,9 +23,14 @@ import {
 } from '../../../../../../src/shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import { mobileTuiAgentLabel } from '../../../../agents/mobile-tui-agents'
 
-const BOT_CONTEXT_WORDS: Record<BotContextChange, (t: Translate) => string> = {
-  soul: (t) => t('chat.botContext.soul', 'Updated soul applied'),
-  memory: (t) => t('chat.botContext.memory', 'Memory edited outside this chat')
+/** What a turn carried to a bot: its edited soul, its edited memory, or both, in one phrase. */
+export function botContextWords(changed: readonly BotContextChange[], t: Translate): string {
+  if (!changed.includes('memory')) {
+    return t('chat.botContext.soulUpdated', 'Soul updated')
+  }
+  return changed.includes('soul')
+    ? t('chat.botContext.bothUpdated', 'Soul and memory updated')
+    : t('chat.botContext.memoryUpdated', 'Memory updated')
 }
 
 /** A system row with no notice block, e.g. a provider fallback row, read as one quiet line. */
@@ -43,7 +48,7 @@ export function noticeLineText(
   t: Translate
 ): string {
   if (notice.botContext) {
-    return notice.botContext.changed.map((change) => BOT_CONTEXT_WORDS[change](t)).join(' · ')
+    return botContextWords(notice.botContext.changed, t)
   }
   if (notice.tidyUp) {
     const changes = t('chat.tidyUp.changes', '{{count}} changes', {

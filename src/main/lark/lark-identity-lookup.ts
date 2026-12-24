@@ -9,7 +9,7 @@ import type { LarkRestClient } from './lark-rest-client'
 import type { LarkStateStore } from './lark-state-store'
 
 /** How Who can ask names someone on this app: a person, or another bot. */
-export function larkMemberName(
+function larkMemberName(
   bot: Pick<Bot, 'members'> | undefined,
   appId: string,
   openId: string
@@ -39,11 +39,8 @@ export function findLarkPersonName(
   if (memberName) {
     return memberName
   }
-  const seen = stateStore.listSeenPeople(appId).find((p) => p.openId === openId)
-  if (seen?.name && seen.name !== openId) {
-    return seen.name
-  }
-  return null
+  const seenName = stateStore.findSeenPersonName(appId, openId)
+  return seenName && seenName !== openId ? seenName : null
 }
 
 /** Resolves a display name from local metadata/chat-member data only; never returns a raw open_id. */

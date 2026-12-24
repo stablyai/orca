@@ -1,17 +1,21 @@
 // How long each phone opened by sign-in may stay connected: until its newest pass runs out. One paired
-// by QR code has no accountPhone, and nothing here applies to it.
+// by QR code has no accountPhone, and nothing here applies to it. One instance keeps the owner's own
+// phones and another the teammates' phones, each only its own devices and passes.
 import {
   RENEW_PHONE_PASS_METHOD,
   type RenewPhonePassResult
 } from '../../../../../shared/phone-pass-contract'
 import type { PhoneAccountAccess } from '../../../../phone-account-access/phone-account-access'
 import type { AuthenticatedMobileSocket } from '../../mobile/mobile-socket-wiring'
+import type { PhonePass } from '../../../../phone-account-access/phone-pass-verifier'
 import type { AccountPhone, DeviceEntry } from './device-entry'
 
 // A phone whose pass doesn't count has one to two of these to show a newer one.
 const CHECK_MS = 30_000
 
-export class AccountPhoneSessions {
+type SignedInDevice = Pick<DeviceEntry, 'deviceId' | 'accountPhone' | 'forkedFrom'>
+
+export class AccountPhoneSessions<Device extends SignedInDevice = DeviceEntry> {
   // Until when, by sign-in; in memory, so after a restart each phone shows its pass again.
   private readonly passes = new Map<string, number>()
   private readonly warned = new WeakSet<AuthenticatedMobileSocket>()
@@ -21,14 +25,16 @@ export class AccountPhoneSessions {
     private readonly deps: {
       phoneOf: (deviceId: string) => AccountPhone | undefined
       closeSockets: (ended: (socket: AuthenticatedMobileSocket) => boolean) => void
-      access: () => Pick<PhoneAccountAccess, 'renew' | 'phones'> | null
-      devices: () => readonly DeviceEntry[]
-      revoke: (device: DeviceEntry) => boolean
+      access: () => Pick<PhoneAccountAccess, 'phones'> | null
+      /** What a newer pass proves for this phone, or why it doesn't count. */
+      check: (phone: AccountPhone, token: string) => Promise<PhonePass | string> | undefined
+      devices: () => readonly Device[]
+      revoke: (device: Device) => boolean
     }
   ) {}
 
   async renew(phone: AccountPhone | undefined, token: string): Promise<RenewPhonePassResult> {
-    const pass = phone ? ((await this.deps.access()?.renew(phone, token)) ?? 'try_again') : 'failed'
+    const pass = phone ? ((await this.deps.check(phone, token)) ?? 'try_again') : 'failed'
     if (typeof pass === 'string') {
       return { v: 1, state: 'refused', reason: pass }
     }
@@ -88,7 +94,7 @@ export class AccountPhoneSessions {
 
   /** Remove, as a person asks for it: a phone opened by sign-in is signed out of Orca too, which
    *  `signedOut` tells once tried. */
-  remove(device: DeviceEntry): { revoked: boolean; signedOut?: Promise<boolean> } {
+  remove(device: Device): { revoked: boolean; signedOut?: Promise<boolean> } {
     const { access, devices, revoke } = this.deps
     const { accountPhone, deviceId } = device
     // A damaged record names no sign-in to end.
