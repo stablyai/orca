@@ -6,6 +6,7 @@ import { agyCooldownUntil } from '../../antigravity/agy-quota-group'
 import { createHostAccountRecovery } from '../../runtime/agent-session/installation/account-recovery-turn-feed'
 import { switchTargetHold } from '../../runtime/agent-session/installation/switch-target-hold'
 import { usageLimitAutoContinueSwitchDeps } from '../../runtime/agent-session/installation/usage-limit-account-usage'
+import { limitProjector } from '../../runtime/terminal/recovery/terminal-limit-eligibility'
 import type {
   ClaudeManagedAccount as A,
   CodexManagedAccount
@@ -169,12 +170,41 @@ describe('cooldown scale contract (N=10 vs 10N=100)', () => {
       const idxBeforeBack = indexes
       expect(recovery.activeCooldownKeys('codex', NOW - 1)).toHaveLength(n + 1)
       const afterBack = [indexes - idxBeforeBack, tracked.c.ownKeys]
+      // Cold limitProjector with active Codex all marks builds one usage index and shares it.
+      let projIndexes = 0
+      const projCd = track(
+        Object.fromEntries(
+          roster.map(({ id }) => [enc('codex', { kind: 'managed', id }, 'all')!, u])
+        )
+      )
+      const projS: Partial<S> = { ...s, accountCooldowns: { codex: projCd.proxy } }
+      const projSvc = {
+        cachedUsageRevision: () => rev,
+        cachedAccountUsage: () => ((projIndexes += 1), idxObs(rows[0].rateLimits, rows.slice(1))),
+        cachedAntigravityAccounts: () => [],
+        onStateChange: () => () => {},
+        onUsageChange: () => () => {}
+      }
+      limitProjector(
+        projS,
+        projSvc,
+        NOW
+      )('codex', {
+        provider: 'codex',
+        label: 'codex',
+        after: () => 0,
+        idle: () => true,
+        stateKey: () => '',
+        switch: async () => undefined
+      })
+      const coldProjector = [projIndexes, projCd.c.ownKeys]
       return {
         unchanged,
         afterResetsPasses,
         afterSlot,
         afterMark,
-        afterBack
+        afterBack,
+        coldProjector
       }
     }
     const expected = {
@@ -182,7 +212,8 @@ describe('cooldown scale contract (N=10 vs 10N=100)', () => {
       afterResetsPasses: 1,
       afterSlot: [1, 2],
       afterMark: [1, 1],
-      afterBack: [1, 2]
+      afterBack: [1, 2],
+      coldProjector: [1, 1]
     }
     expect(run(10)).toEqual(expected)
     expect(run(100)).toEqual(expected)

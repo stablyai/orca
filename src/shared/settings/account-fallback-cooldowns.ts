@@ -157,15 +157,22 @@ export const effectiveProviderCooldowns = (
     : Object.fromEntries(
         entries.filter(([k, markUntil]) => {
           const reading = hostReading(obs, p, k)
-          if (reading && markUntil > now && fb?.[k] === markUntil) {
-            for (const w of [
-              reading.session,
-              reading.weekly,
-              reading.fableWeekly,
-              reading.monthly
-            ]) {
-              if (fin(w?.resetsAt) && w.resetsAt > now) {
-                until = Math.min(until, w.resetsAt)
+          if (reading && isActive(markUntil, now)) {
+            const ws = [reading.session, reading.weekly, reading.monthly]
+            if (fb?.[k] === markUntil) {
+              for (const w of [...ws, reading.fableWeekly]) {
+                if (fin(w?.resetsAt) && w.resetsAt > now) {
+                  until = Math.min(until, w.resetsAt)
+                }
+              }
+            } else if (p === 'codex' && decodeKey(p, k)?.bucket === 'all') {
+              for (const w of ws) {
+                if (w && w.windowMinutes > 0) {
+                  const at = markUntil - w.windowMinutes * 60_000 - MARGIN_MS
+                  if (at > now) {
+                    until = Math.min(until, at)
+                  }
+                }
               }
             }
           }

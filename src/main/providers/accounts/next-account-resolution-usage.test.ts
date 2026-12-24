@@ -18,6 +18,8 @@ import {
   spentUntilKnownReset,
   usageRejectsLogin
 } from './next-account-resolution'
+import { switchTargetHold } from '../../runtime/agent-session/installation/switch-target-hold'
+import { earliestOtherCoolingDownAccountResetAt } from '../../runtime/agent-session/installation/usage-limit-account-usage'
 
 const now = 1_800_000_000_000
 const hostReading = {
@@ -206,6 +208,104 @@ it('picks an early-reset Codex account in saved order when two accounts are spen
       candidate: { id: 'alpha', label: 'alpha@example.test' }
     })
     expect(cooldowns).toEqual(savedCopy)
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
+it('agrees across picker, target hold, and next-reset lookup 1ms before and at unnamed Codex window plausibility', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'orca-resolver-codex-plausibility-'))
+  installFakeAppEnvironment({ getPath: () => root })
+  const MIN = 60_000
+  const HOUR = 60 * MIN
+  const DAY = 24 * HOUR
+  const until = now + 6 * HOUR
+  const at = now + 50 * MIN
+  const before = at - 1
+  const jwt = (payload: Record<string, unknown>) =>
+    [encodeJwtPart({ alg: 'none' }), encodeJwtPart(payload), ''].join('.')
+  const mkCodex = (id: string) =>
+    createCodexAccountRecord(
+      id,
+      `${id}@example.test`,
+      id,
+      createManagedAuth(
+        root,
+        id,
+        JSON.stringify({
+          auth_mode: 'chatgpt',
+          tokens: {
+            account_id: id,
+            access_token: jwt({ exp: (now + DAY) / 1000 }),
+            refresh_token: 'fixture-refresh',
+            id_token: jwt({
+              email: `${id}@example.test`,
+              'https://api.openai.com/auth': { chatgpt_account_id: id, workspace_account_id: id }
+            })
+          }
+        })
+      )
+    )
+  const [a, b] = ['a', 'b'].map(mkCodex)
+  const reading: ProviderRateLimits = {
+    provider: 'codex',
+    updatedAt: now,
+    status: 'ok',
+    error: null,
+    session: {
+      windowMinutes: 300,
+      usedPercent: 0,
+      resetsAt: now + 4 * HOUR,
+      resetDescription: null
+    },
+    weekly: {
+      windowMinutes: 10_080,
+      usedPercent: 8,
+      resetsAt: now + 6 * DAY,
+      resetDescription: null
+    },
+    usageMetadata: { readingAccount: { accountId: 'a', runtime: 'host', wslDistro: null } }
+  }
+  const observations = indexAccountUsageObservations<ProviderRateLimits>(reading, [])
+  const settings = {
+    automaticAccountSwitching: true,
+    activeCodexManagedAccountId: 'b',
+    codexManagedAccounts: [b, a],
+    accountCooldowns: { codex: { 'v1:m:a:all': until } }
+  }
+  const service = {
+    cachedAccountUsage: () => observations,
+    cachedAntigravityAccounts: () => [],
+    cachedUsageRevision: () => 1
+  }
+  const hold = switchTargetHold(
+    'codex',
+    () => settings,
+    () => service
+  )
+  const pick = (t: number) =>
+    resolveNextHostAccount({
+      provider: 'codex',
+      settings,
+      observations,
+      cooldowns: settings.accountCooldowns.codex,
+      launchEnv: {},
+      activeAccount: { id: 'b', home: b.managedHomePath },
+      affectedChats: [],
+      skipHistoryCheck: true,
+      now: t
+    })
+  try {
+    expect(hold('a', undefined, before)).toBeUndefined()
+    expect(
+      earliestOtherCoolingDownAccountResetAt('codex', settings, before, service)
+    ).toBeUndefined()
+    await expect(pick(before)).resolves.toEqual({
+      candidate: { id: 'a', label: 'a@example.test' }
+    })
+    expect(hold('a', undefined, at)).toBe(until)
+    expect(earliestOtherCoolingDownAccountResetAt('codex', settings, at, service)).toBe(until)
+    await expect(pick(at)).resolves.toMatchObject({ reason: 'all-cooling-down' })
   } finally {
     rmSync(root, { recursive: true, force: true })
   }
