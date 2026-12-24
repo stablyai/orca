@@ -6,6 +6,8 @@ export const TS_COMMON_DEFINITIONS = `
   (interface_declaration name: (type_identifier) @name)
   (type_alias_declaration name: (type_identifier) @name)
   (enum_declaration name: (identifier) @name)
+  (enum_declaration body: (enum_body name: (property_identifier) @outline_name))
+  (enum_declaration body: (enum_body (enum_assignment name: (property_identifier) @outline_name)))
   (internal_module name: (identifier) @name)
   (method_definition name: (property_identifier) @name)
   (method_definition name: (private_property_identifier) @name)
