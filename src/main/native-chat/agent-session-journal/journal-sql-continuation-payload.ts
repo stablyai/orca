@@ -1,4 +1,5 @@
 import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
+import { ACP_TASK_LIST_PLAN_PROVIDERS } from '../../../shared/native-chat/input/task-lists/native-chat-task-list-frames'
 import type { JournalContinuedPayload } from './journal-reads'
 
 // Rows under this size carry their whole text; a larger tool output or patch streams in byte chunks.
@@ -70,10 +71,11 @@ export const ITEM_CLIPPED_SQL = `CASE WHEN octet_length(payload_json)>${CONTINUE
         WHERE json_type(value,'$.text')='text' AND octet_length(json_extract(value,'$.text'))>${CONTINUED_TEXT_BYTES}))
   )
   THEN 1 ELSE 0 END`
+const PLAN_PROVIDERS_SQL = ACP_TASK_LIST_PLAN_PROVIDERS.map((name) => `'${name}'`).join(',')
 export const TASK_LIST_STATUS_FRAME = `(root=1 AND kind='status' AND (
   (json_extract(payload_json,'$.body.providerFrame.provider')='codex'
     AND json_extract(payload_json,'$.body.providerFrame.kind')='notification:turn/plan/updated')
-  OR (json_extract(payload_json,'$.body.providerFrame.provider')='antigravity'
+  OR (json_extract(payload_json,'$.body.providerFrame.provider') IN (${PLAN_PROVIDERS_SQL})
     AND json_extract(payload_json,'$.body.providerFrame.kind') IN ('plan','plan_update','plan_removed'))
 ))`
 

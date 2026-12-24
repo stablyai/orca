@@ -752,32 +752,46 @@ it('projects Codex turn/plan/updated status frame into handoff state while keepi
   expect(handoff).not.toContain('notification:turn/plan/updated')
 })
 
-it('applies ACP plan_removed status frame so a removed update_steps plan is omitted from handoff state', async () => {
-  const handoff = await providerHandoff([
-    userPrompt('submission:p1', 1, 'Work through the plan.'),
-    {
-      itemId: 'tool:steps-1',
-      sequence: 2,
-      revision: 1,
-      observedAt: 2,
-      body: {
-        kind: 'tool-call',
-        name: 'update_steps',
-        callId: 'c1',
-        state: 'completed',
-        input: { planId: 'acp-plan:p1', steps: [{ title: 'Old step', status: 'in_progress' }] }
-      }
-    },
-    statusFrame('antigravity:rm-1', 3, 'antigravity', 'plan_removed', {
-      sessionUpdate: 'plan_removed',
-      planId: 'p1'
-    })
-  ])
-  expect(handoff).not.toContain('[Current state of this chat')
-  expect(handoff).not.toContain('Task list:')
-  expect(handoff).not.toContain('antigravity · plan_removed')
-  expect(handoff).toContain('[user] Work through the plan.')
-})
+it.each([
+  {
+    provider: 'antigravity',
+    kind: 'plan_removed',
+    payload: { sessionUpdate: 'plan_removed', planId: 'p1' },
+    planId: 'acp-plan:p1'
+  },
+  // OMP clears its todo list by sending an empty standard plan.
+  {
+    provider: 'omp',
+    kind: 'plan',
+    payload: { sessionUpdate: 'plan', entries: [] },
+    planId: 'acp-plan-default'
+  }
+])(
+  'omits a removed update_steps plan from handoff state when $provider clears it',
+  async ({ provider, kind, payload, planId }) => {
+    const handoff = await providerHandoff([
+      userPrompt('submission:p1', 1, 'Work through the plan.'),
+      {
+        itemId: 'tool:steps-1',
+        sequence: 2,
+        revision: 1,
+        observedAt: 2,
+        body: {
+          kind: 'tool-call',
+          name: 'update_steps',
+          callId: 'c1',
+          state: 'completed',
+          input: { planId, steps: [{ title: 'Old step', status: 'in_progress' }] }
+        }
+      },
+      statusFrame(`${provider}:rm-1`, 3, provider, kind, payload)
+    ])
+    expect(handoff).not.toContain('[Current state of this chat')
+    expect(handoff).not.toContain('Task list:')
+    expect(handoff).not.toContain(`${provider} · ${kind}`)
+    expect(handoff).toContain('[user] Work through the plan.')
+  }
+)
 
 it('ignores child-agent task-list status frames in favor of the root plan', async () => {
   const handoff = await providerHandoff([
