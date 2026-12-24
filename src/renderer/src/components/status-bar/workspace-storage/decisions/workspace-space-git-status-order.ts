@@ -9,9 +9,7 @@ export function getWorkspaceSpaceGitStatusRefreshCandidates(
     visibleWorktreeIdentities?: ReadonlySet<string>
   } = {}
 ): WorkspaceSpaceWorktree[] {
-  const candidates = rows.filter(
-    (worktree) => worktree.canDelete && worktree.status === 'ok' && !worktree.isMainWorktree
-  )
+  const candidates = rows.filter((worktree) => worktree.status === 'ok' && !worktree.isMainWorktree)
   const rank = (worktree: WorkspaceSpaceWorktree): number => {
     const isActive =
       worktree.worktreeId === options.activeWorktreeId &&

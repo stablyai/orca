@@ -2,6 +2,7 @@ import { existsSync, readdirSync, statSync } from 'node:fs'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { basename, dirname, join, resolve } from 'node:path'
 import { parsePluginManifest } from '../../../shared/plugins/manifest/plugin-manifest'
+import { foldLatinAccents } from '../../../shared/text/latin-accent-folding'
 import { pluginDisplayNameFromId } from './plugin-display-name'
 import { PLUGIN_TEMPLATE_NAMES, type PluginTemplateName } from './plugin-template-names'
 import { pluginTemplateKey } from './plugin-template-files'
@@ -21,7 +22,7 @@ export class PluginCreateError extends Error {}
 
 /** A manifest id from a folder name: lowercase words joined by `-`. */
 export function pluginIdFromFolder(folder: string): string {
-  return basename(folder)
+  return foldLatinAccents(basename(folder))
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '')

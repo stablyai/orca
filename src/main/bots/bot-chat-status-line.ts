@@ -31,15 +31,17 @@ export async function writeInChatThrough(
   host: ChatStatusLineHost,
   sessionId: string,
   body: AgentJournalPlainStatusItem,
-  messageIdPrefix: string
-): Promise<void> {
+  messageIdPrefix: string,
+  id: string = randomUUID()
+): Promise<boolean> {
   try {
     const destination = await host.captureAgentStartDestination(sessionId)
     if (destination) {
-      const line = { body, messageId: `${messageIdPrefix}${randomUUID()}` }
-      await host.appendAgentStart(destination, line, Date.now())
+      const line = { body, messageId: `${messageIdPrefix}${id}` }
+      return await host.appendAgentStart(destination, line, Date.now())
     }
   } catch (error) {
     console.warn('[bots] chat status line failed', error)
   }
+  return false
 }

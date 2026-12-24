@@ -59,6 +59,8 @@ export type CatalogModel = {
   contextWindowTokens?: number
   /** The listing says the model runs Approve for me; absent is unknown, which offers it nowhere. */
   supportsAutoMode?: boolean
+  /** The agent's own config leaves this model out of its picker in this workspace. */
+  hidden?: boolean
   options: CatalogOption[]
 }
 

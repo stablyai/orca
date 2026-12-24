@@ -1,12 +1,22 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Platform, type LayoutChangeEvent } from 'react-native'
 import { forgetMobileNativeChatPlace } from './use-mobile-native-chat-place-keeper'
-import {
-  createMobileNativeChatTailViewport,
-  type MobileNativeChatTailViewport
-} from './mobile-native-chat-tail-viewport'
+import { useMobileNativeChatPinnedTurn } from './use-mobile-native-chat-pinned-turn'
+import { useMobileNativeChatSendWithPin } from './use-mobile-native-chat-send-with-pin'
+import { createMobileNativeChatTailViewport } from './mobile-native-chat-tail-viewport'
+import type {
+  MobileNativeChatListHandle,
+  MobileNativeChatTailFollow,
+  MobileScrollTailEvent,
+  MobileScrollTailMetrics
+} from './mobile-native-chat-tail-contract'
+export type {
+  MobileNativeChatListHandle,
+  MobileNativeChatTailFollow,
+  MobileScrollTailMetrics
+} from './mobile-native-chat-tail-contract'
 
-const AT_TAIL_SLOP = 80
+export const AT_TAIL_SLOP = 80
 
 /** The page's list is anchored at its end, so it reports the reader's distance from it itself. */
 function listReportsGestures(): boolean {
@@ -21,16 +31,6 @@ export function mobileNativeChatRowAnchor(hasHeader: boolean): { minIndexForVisi
   return hasHeader ? ANCHOR_BELOW_HEADER : ANCHOR_AT_FIRST_ROW
 }
 
-/** The scroll metrics the tail reads; a native scroll event carries them. */
-export type MobileScrollTailMetrics = {
-  contentOffset: { y: number }
-  contentSize: { height: number }
-  layoutMeasurement: { height: number }
-}
-
-/** A scroll event as the tail reads it. */
-type MobileScrollTailEvent = { nativeEvent: MobileScrollTailMetrics }
-
 export function distanceFromTail(event: MobileScrollTailMetrics): number {
   const { contentOffset, contentSize, layoutMeasurement } = event
   return contentSize.height - (contentOffset.y + layoutMeasurement.height)
@@ -40,51 +40,16 @@ export function isAtTail(event: MobileScrollTailMetrics): boolean {
   return distanceFromTail(event) <= AT_TAIL_SLOP
 }
 
-export type MobileNativeChatListHandle = {
-  scrollToOffset: (params: { animated: boolean; offset: number }) => void
-  scrollToEnd: (params: { animated: boolean }) => void
-  hasPreviousMessage?: (keys: readonly string[]) => boolean
-  revealPreviousMessage?: (keys: readonly string[], animated: boolean) => void
-  /** Puts the drawn row `key`'s start at the top of the view; only the page list draws row keys. */
-  scrollRowToTop?: (key: string) => void
-}
-
-export type MobileNativeChatTailFollow = {
-  listProps: { ref: (list: MobileNativeChatListHandle | null) => void }
-  pageListProps: {
-    ref: (list: MobileNativeChatListHandle | null) => void
-    isFollowing: () => boolean
-    onEndDistance: (fromEnd: number, byReader: boolean) => void
-    onPlaceRestored: (scope: string) => void
-  }
-  showJumpToTail: boolean
-  showPreviousMessage: boolean
-  /** Latest user and assistant row keys, in document order. The view writes this during render. */
-  previousStopsRef: { current: readonly string[] }
-  jumpToPreviousMessage: (animated: boolean) => void
-  refreshPreviousMessage: () => void
-  pinToTail: (event?: LayoutChangeEvent) => void
-  pinToTailAfterContentResize: (_width: number, height: number) => void
-  jumpToTail: () => void
-  releaseFollow: () => void
-  beginUserScroll: () => void
-  endUserDrag: (event: MobileScrollTailEvent) => void
-  beginMomentum: () => void
-  endMomentum: (event: MobileScrollTailEvent) => void
-  scrollMayLoadEarlier: () => boolean
-  recordScrollMetrics: (event: MobileScrollTailMetrics) => void
-  /** The on-screen part of the list's end, for footer rows that pause work while scrolled away. */
-  viewport: MobileNativeChatTailViewport
-}
-
 // Use one non-animated follower: competing animated endpoints drift backward during streaming.
 // Reader gestures and explicit jumps own follow intent; correction metrics must not change it.
 export function useMobileNativeChatTailFollow(args: {
   hasItems: boolean
   /** The chat shown; another one opens following unless the list puts back where the reader left it. */
   scopeKey: string
+  /** The agent's turn runs; a pinned send holds the view until it settles. */
+  turnLive?: boolean
 }): MobileNativeChatTailFollow {
-  const { hasItems, scopeKey } = args
+  const { hasItems, scopeKey, turnLive = false } = args
   const listRef = useRef<MobileNativeChatListHandle | null>(null)
   const [showJumpToTail, setShowJumpToTail] = useState(false)
   // Event handlers read intent at event time, before a re-render lands.
@@ -113,6 +78,10 @@ export function useMobileNativeChatTailFollow(args: {
       syncJumpToTail()
     },
     [syncJumpToTail]
+  )
+  const pinned = useMobileNativeChatPinnedTurn(
+    turnLive,
+    useCallback(() => setFollowing(true), [setFollowing])
   )
 
   const setAtTail = useCallback(
@@ -179,26 +148,36 @@ export function useMobileNativeChatTailFollow(args: {
   // Detach even on one-point reader moves; programmatic corrections must not alter intent.
   const onEndDistance = useCallback(
     (fromEnd: number, byReader: boolean) => {
+      pinned.sawEnd(fromEnd)
       setAtTail(fromEnd <= AT_TAIL_SLOP)
       if (byReader && !programmaticRef.current) {
-        setFollowing(fromEnd <= 1)
+        setFollowing(fromEnd <= 1 && !pinned.active())
       }
       if (programmaticRef.current && fromEnd > 1) {
         programmaticRef.current = false
       }
       refreshPreviousMessage()
     },
-    [refreshPreviousMessage, setAtTail, setFollowing]
+    [pinned, refreshPreviousMessage, setAtTail, setFollowing]
   )
 
-  const followTail = useCallback(() => {
-    clearUserScrollSettle()
-    programmaticRef.current = false
-    userScrollActiveRef.current = false
-    setAtTail(true)
-    setFollowing(true)
-    pinToTail()
-  }, [clearUserScrollSettle, pinToTail, setAtTail, setFollowing])
+  const followTail = useCallback(
+    (eased = false) => {
+      clearUserScrollSettle()
+      programmaticRef.current = false
+      userScrollActiveRef.current = false
+      pinned.clear()
+      setAtTail(true)
+      setFollowing(true)
+      const list = listRef.current
+      if (eased && list?.easeToEnd && hasItems) {
+        list.easeToEnd()
+      } else {
+        pinToTail()
+      }
+    },
+    [clearUserScrollSettle, hasItems, pinned, pinToTail, setAtTail, setFollowing]
+  )
 
   const jumpToPreviousMessage = useCallback(
     (animated: boolean) => {
@@ -216,8 +195,23 @@ export function useMobileNativeChatTailFollow(args: {
   // The reader chose the tail (send, jump to latest), even while the chat's rows are still loading.
   const jumpToTail = useCallback(() => {
     forgetMobileNativeChatPlace(scopeKeyRef.current)
-    followTail()
+    followTail(true)
   }, [followTail])
+
+  const { sendWithPin, notePinned, chatChanged } = useMobileNativeChatSendWithPin({
+    listRef,
+    pinned,
+    jumpToTail
+  })
+
+  const onSendPinned = useCallback(() => {
+    forgetMobileNativeChatPlace(scopeKeyRef.current)
+    clearUserScrollSettle()
+    userScrollActiveRef.current = false
+    pinned.pin()
+    notePinned()
+    setFollowing(false)
+  }, [clearUserScrollSettle, notePinned, pinned, setFollowing])
 
   // Before Orca scrolls to a row the reader asked for, so new rows cannot pull it away.
   const releaseFollow = useCallback(() => {
@@ -300,19 +294,28 @@ export function useMobileNativeChatTailFollow(args: {
     }
     scopeKeyRef.current = scopeKey
     viewport.reset()
+    pinned.clear()
+    chatChanged()
     const restored = restoredScopeRef.current === scopeKey
     restoredScopeRef.current = null
     // Rows still loading keep the chat's saved place, for the list to put back once they draw.
     if (!restored) {
       followTail()
     }
-  }, [scopeKey, followTail, viewport])
+  }, [scopeKey, chatChanged, followTail, pinned, viewport])
 
   useEffect(() => clearUserScrollSettle, [clearUserScrollSettle])
 
   return {
     listProps: { ref: attachList },
-    pageListProps: { ref: attachList, isFollowing, onEndDistance, onPlaceRestored },
+    pageListProps: {
+      ref: attachList,
+      isFollowing,
+      onEndDistance,
+      onPlaceRestored,
+      pinnedTurn: pinned.active,
+      onSendPinned
+    },
     showJumpToTail,
     showPreviousMessage,
     previousStopsRef,
@@ -321,6 +324,7 @@ export function useMobileNativeChatTailFollow(args: {
     pinToTail,
     pinToTailAfterContentResize,
     jumpToTail,
+    sendWithPin,
     releaseFollow,
     beginUserScroll,
     endUserDrag,
