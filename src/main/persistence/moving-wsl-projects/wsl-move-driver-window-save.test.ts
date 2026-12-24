@@ -59,12 +59,15 @@ beforeEach(() => {
   unlock.mockClear()
 })
 
-function openWindow(save: WslMoveWindowSave, atStart: WslMoveUnsavedFile[] = []): void {
+function openWindow(
+  save: WslMoveWindowSave | (() => Promise<WslMoveWindowSave>),
+  atStart: WslMoveUnsavedFile[] = []
+): void {
   setWslMoveReloadableWindows(() => [
     {
       isDestroyed: () => false,
       reload: () => {},
-      lockAndSave: async () => save,
+      lockAndSave: async () => (typeof save === 'function' ? save() : save),
       unsavedFiles: async () => atStart,
       unlock,
       allowUnload: () => () => {},
@@ -148,4 +151,21 @@ it('goes back, naming the files, when unsaved text would not outlive the reload'
   })
   expect(commitWslMove).not.toHaveBeenCalled()
   expect(unlock).toHaveBeenCalled()
+})
+
+it("keeps the edits for the host from the windows' last save, before the commit request", async () => {
+  const steps: string[] = []
+  openWindow(async () => {
+    steps.push('saved')
+    return { saved: true, unsavedFiles: [] }
+  })
+  commitWslMove.mockImplementationOnce(async () => {
+    steps.push('commit requested')
+    throw new Error('no answer')
+  })
+  await moveProjectsToWslHost(
+    { ...driverDeps(), keepUnsavedEdits: () => steps.push('kept') },
+    { distro: 'Ubuntu' }
+  )
+  expect(steps).toEqual(['saved', 'kept', 'commit requested'])
 })

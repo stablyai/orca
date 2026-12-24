@@ -1,5 +1,5 @@
 // Text typed while a project moves, through the real session handlers, unload checkpoint and Store.
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -24,6 +24,8 @@ import type {
   WorkspaceSessionState
 } from '../../../../shared/workspace-session/workspace-session-state-types'
 import { editorFileKey } from '../../../../shared/workspace-layout/editor-tabs/workspace-layout-editor-tab-file'
+import { pickStoredFields } from '../../../../shared/workspace-layout/persistence/stored-record-fields'
+import { EDITOR_DRAFT_FIELDS } from '../../../../shared/workspace-layout/persistence/workspace-layout-beside'
 import { windowViewRecordOf } from '../../../../shared/workspace-layout/persistence/window-view-record'
 import type { WslMoveCutover } from '../../../../shared/wsl-move/wsl-move-cutover'
 import { wslMoveCutoverFixture } from '../../__fixtures__/wsl-mover/wsl-move-cutover-fixture'
@@ -31,7 +33,13 @@ import { seedWslMoveCutover } from '../../__fixtures__/wsl-mover/wsl-move-journa
 import type { Store } from '../../loading-store/store'
 import { closeTestStores, createStore, testState } from '../../persistence-test-harness'
 import { releaseWslMovesForNewHost } from '../cutover-recovery/wsl-move-new-host-release'
-import { runWslMoveDesktopRewritePass } from '../desktop-state/wsl-move-desktop-rewrite'
+import {
+  runWslMoveDesktopRewritePass,
+  setWslMoveSavedTextKeeper
+} from '../desktop-state/wsl-move-desktop-rewrite'
+import { keepWslMoveUnsavedEdits } from '../desktop-state/wsl-move-unsaved-edits'
+import { REMOTE_SERVER_DESKTOP_OVERLAY_FILE_NAME } from '../../../runtime/workspace-layout/remote-server-desktop-overlay-store'
+import { RemoteServerPureClientPartitions } from '../../../runtime/workspace-layout/remote-server-pure-client-partitions'
 import {
   registerWslMoveDesktopRewriteStore,
   resetWslMoveDesktopRewriteStoresForTests
@@ -80,7 +88,7 @@ const viewOf = (...files: PersistedOpenFile[]) => {
         Object.fromEntries(
           rows
             .filter((row) => row.dirtyDraftContent !== undefined)
-            .map((row) => [editorFileKey(row), { dirtyDraftContent: row.dirtyDraftContent }])
+            .map((row) => [editorFileKey(row), pickStoredFields(row, EDITOR_DRAFT_FIELDS)])
         )
       ])
     )
@@ -264,4 +272,47 @@ it('takes the last text of a page from before the commit, ahead of a late rewrit
 
   saveFromWindow({}, file(MOVING, 'a.md', 'too late'))
   expect(draftsOf(MOVING)).toEqual({ 'a.md': 'new', 'b.md': 'first' })
+})
+
+it('carries text typed after the commit request to the host in place of what the commit kept', async () => {
+  const partitions = new RemoteServerPureClientPartitions()
+  partitions.initialize(root, {})
+  await partitions.ready()
+  const keep = (cutover: WslMoveCutover) =>
+    keepWslMoveUnsavedEdits(store, partitions.overlay, root, cutover)
+  const cutover = wslMoveCutoverFixture('m1', 'destination-committed', {}, { repoIds: ['repo-1'] })
+  loadWslMoveFence(root)
+  seedWslMoveCutover(root, cutover)
+  keep(cutover)
+  const onDisk = () => readFileSync(join(root, REMOTE_SERVER_DESKTOP_OVERLAY_FILE_NAME), 'utf8')
+  expect(onDisk()).toContain('"dirtyDraftContent":"old"')
+
+  setWslMoveSavedTextKeeper(keep)
+  onLock = () => saveFromWindow({}, file(MOVING, 'a.md', 'typed late'), file(MOVING, 'b.md'))
+  let staged = ''
+  registerWslMoveDesktopRewriteStore({
+    id: 'host-session-seed',
+    side: 'main',
+    windowState: true,
+    run: () => {
+      staged = onDisk()
+    },
+    flush: async () => {}
+  })
+  await runWslMoveDesktopRewritePass({ userDataPath: root })
+  setWslMoveSavedTextKeeper(() => {})
+  partitions.dispose()
+
+  expect(staged).toContain('"dirtyDraftContent":"typed late"')
+  expect(staged).not.toContain('"dirtyDraftContent":"old"')
+})
+
+it('takes the other unsaved copies of a file along with its text', () => {
+  startCopying()
+  const other = file(MOVING, 'a.md', 'other copy')
+  saveFromWindow({}, { ...file(MOVING, 'a.md', 'new'), strandedDrafts: [other] })
+  expect(store.getWorkspaceSession().openFilesByWorktree?.[MOVING]?.[0]).toMatchObject({
+    dirtyDraftContent: 'new',
+    strandedDrafts: [{ dirtyDraftContent: 'other copy' }]
+  })
 })

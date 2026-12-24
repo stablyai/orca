@@ -1,4 +1,10 @@
 /** Unsaved editor text a window saves while a move keeps the rest of the stored session as it is. */
+import {
+  omitStoredFields,
+  pickStoredFields
+} from '../../../../shared/workspace-layout/persistence/stored-record-fields'
+import { EDITOR_DRAFT_FIELDS } from '../../../../shared/workspace-layout/persistence/workspace-layout-beside'
+import { holdsUnsavedText as fileHoldsUnsavedText } from '../../../../shared/workspace-session/repeated-editor-files'
 import { editorFileKey } from '../../../../shared/workspace-layout/editor-tabs/workspace-layout-editor-tab-file'
 import type { WslMoveUnsavedFile } from '../../../../shared/wsl-move/wsl-move-typing-lock'
 import type {
@@ -20,18 +26,12 @@ function filesWithUnsavedText(
   const writtenByKey = new Map(written.map((file) => [editorFileKey(file), file]))
   return kept.map((held) => {
     const file = writtenByKey.get(editorFileKey(held))
-    if (!file || (taken === 'new' && file.dirtyDraftContent === undefined)) {
+    if (!file || (taken === 'new' && !fileHoldsUnsavedText(file))) {
       return held
     }
-    const { dirtyDraftContent: _text, lastKnownDiskSignature: _base, ...row } = held
     return {
-      ...row,
-      ...(file.dirtyDraftContent !== undefined
-        ? { dirtyDraftContent: file.dirtyDraftContent }
-        : {}),
-      ...(file.lastKnownDiskSignature !== undefined
-        ? { lastKnownDiskSignature: file.lastKnownDiskSignature }
-        : {})
+      ...omitStoredFields(held, EDITOR_DRAFT_FIELDS),
+      ...pickStoredFields(file, EDITOR_DRAFT_FIELDS)
     }
   })
 }
