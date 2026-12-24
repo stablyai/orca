@@ -11,11 +11,11 @@ import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
 } from '../../../shared/execution-host/execution-host'
+import { ensureDirectory } from '../../filesystem/ensure-directory'
 import { probeGitAvailability } from '../../git/command-runner/host-routing/git-availability'
 import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
 import { inspectGitRepoForRegistrationAsync } from '../../git/repositories/discovery/repo-detection'
 import {
-  ensureCloneDestination,
   getClonePathComparisonKey,
   getSavedProjectPathKeys
 } from '../../git/repositories/cloning/repo-clone-path'
@@ -123,7 +123,7 @@ export function registerRepoCreationHandlers(
       let targetExists = false
       try {
         // Fresh installs may lack the default project parent.
-        await ensureCloneDestination(parentPath)
+        await ensureDirectory(parentPath)
         await access(targetPath)
         targetExists = true
       } catch (err) {

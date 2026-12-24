@@ -17,8 +17,10 @@ import {
 } from '@/components/file-actions/file-path-cursor-tooltip'
 import {
   parseQuickOpenQueryTarget,
+  preferListedQuickOpenTarget,
   isQuickOpenAbsolutePath
 } from '../../../../../shared/quick-open/quick-open-query-target'
+import { errorMessage } from '../../../../../shared/errors/error-message'
 import { openQuickOpenFile } from './quick-open-file-navigation'
 import { rankQuickOpenFilesWithHistory } from './quick-open-history-ranking'
 import { useQuickOpenHistory } from '@/lib/files/search/quick-open-file-history'
@@ -123,13 +125,10 @@ function QuickOpenContent({ visible }: { visible: boolean }): React.JSX.Element 
     }
   }
 
-  const effectiveTarget = useMemo(() => {
-    const trimmed = deferredQuery.trim()
-    if (parsedTarget.pathQuery === trimmed) {
-      return parsedTarget
-    }
-    return files.includes(trimmed) ? { pathQuery: trimmed } : parsedTarget
-  }, [files, deferredQuery, parsedTarget])
+  const effectiveTarget = useMemo(
+    () => preferListedQuickOpenTarget(deferredQuery, parsedTarget, files),
+    [files, deferredQuery, parsedTarget]
+  )
   const filtered = useMemo(() => {
     if (isSymbolMode) {
       return []
@@ -172,7 +171,7 @@ function QuickOpenContent({ visible }: { visible: boolean }): React.JSX.Element 
         closeModal()
       } catch (error) {
         if (interaction.isCurrent()) {
-          setOpenError(error instanceof Error ? error.message : String(error))
+          setOpenError(errorMessage(error))
         }
       } finally {
         interaction.finish()

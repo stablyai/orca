@@ -3,8 +3,7 @@ import type {
   KeybindingInput,
   KeybindingActionId,
   KeybindingMatchOptions,
-  KeybindingOverrides,
-  TerminalShortcutPolicy
+  KeybindingOverrides
 } from '../../../../../../shared/keybindings/types'
 import {
   encodeModifyOtherKeysEnter,
@@ -13,14 +12,9 @@ import {
   TERMINAL_CTRL_BACKSPACE_INPUT,
   TERMINAL_WINDOWS_CMD_CTRL_BACKSPACE_INPUT
 } from '../../../../../../shared/terminal/protocol/input-modes/terminal-modified-enter-encoding'
-import type { WindowsShiftEnterEncoding } from './terminal-windows-shift-enter'
-import type { CtrlDeleteEncoding } from './terminal-ctrl-delete'
-import { encodeCommandArrow, type KittyCmdArrowEncoding } from './terminal-command-arrow'
-import {
-  resolveTerminalOptionShortcutAction,
-  type MacOptionAsAlt
-} from './terminal-option-shortcut-policy'
-import type { OptionKeyLocationState } from '../../../../lib/keyboard-layout/option-key-location-state'
+import { encodeCommandArrow } from './terminal-command-arrow'
+import { resolveTerminalOptionShortcutAction } from './terminal-option-shortcut-policy'
+import type { TerminalShortcutContext } from './terminal-shortcut-context'
 import type { TerminalOptionKittyRelease } from './terminal-option-kitty-release'
 
 export type TerminalShortcutEvent = {
@@ -76,35 +70,25 @@ export type TerminalShortcutAction =
 /** Resolve platform-aware Orca shortcuts and byte fallbacks before xterm encoding. */
 export function resolveTerminalShortcutAction(
   event: TerminalShortcutEvent,
-  isMac: boolean,
-  macOptionAsAlt: MacOptionAsAlt = 'false',
-  optionKeyLocations: OptionKeyLocationState = 0,
-  isWindows: boolean = false,
-  keybindings?: KeybindingOverrides,
-  // Why: lazy so local ConPTY lookup runs only for Ctrl/Alt+Arrow and Ctrl+Enter.
-  isLocalWindowsConptyPane?: () => boolean,
-  // Why: exact flags distinguish ordinary kitty negotiation from report-all mode.
-  getKittyKeyboardFlagsActivePane?: () => number,
-  // Why: composition is the difference between event.key and the current layout with Option absent.
-  layoutCharacterForCode?: (code: string, shifted: boolean) => string | undefined,
-  // Why: lazy so agent-state lookup for the pane's Windows encoding runs only on Shift+Enter, not every keystroke.
-  getWindowsShiftEnterEncoding?: () => WindowsShiftEnterEncoding,
-  // Why: keybindings follow the client OS, but byte protocols follow the PTY host — they differ for macOS clients on Windows runtimes.
-  isWindowsTerminalHost: () => boolean = () => isWindows,
-  // Why: terminal-first yields editing and TUI chords before xterm encodes them.
-  terminalShortcutPolicy: TerminalShortcutPolicy = 'orca-first',
-  // Why: query-only Droid/Grok consumers need CSI-u even when the live kitty flags remain inactive.
-  hasCtrlEnterCsiUAuthority?: () => boolean,
-  // Why: pi arms modifyOtherKeys when its kitty query goes unanswered; see encodeModifyOtherKeysEnter.
-  getModifyOtherKeysActivePane?: () => number,
-  // Why: vim/nano treat ESC d as Escape + d, so a non-agent full-screen app keeps xterm's CSI 3;3~.
-  isActivePaneNonAgentFullScreen?: () => boolean,
-  // Why: cmd.exe echoes \x17 literally and expects \x08 (ConPTY Ctrl+VK_BACK) for Ctrl+Backspace (#40325).
-  isWindowsCmdPromptPane?: () => boolean,
-  // Why: lazy so the pane's agent lookup runs only on Ctrl+Delete.
-  getActivePaneCtrlDeleteEncoding?: () => CtrlDeleteEncoding | null,
-  // Why: lazy so the pane's agent lookup runs only on Cmd+Left/Right under kitty flags.
-  getActivePaneKittyCmdArrowEncoding?: () => KittyCmdArrowEncoding | null
+  {
+    isMac,
+    macOptionAsAlt = 'false',
+    optionKeyLocations = 0,
+    isWindows = false,
+    keybindings,
+    isLocalWindowsConptyPane,
+    getKittyKeyboardFlagsActivePane,
+    layoutCharacterForCode,
+    getWindowsShiftEnterEncoding,
+    isWindowsTerminalHost = () => isWindows,
+    terminalShortcutPolicy = 'orca-first',
+    hasCtrlEnterCsiUAuthority,
+    getModifyOtherKeysActivePane,
+    isActivePaneNonAgentFullScreen,
+    isWindowsCmdPromptPane,
+    getActivePaneCtrlDeleteEncoding,
+    getActivePaneKittyCmdArrowEncoding
+  }: TerminalShortcutContext
 ): TerminalShortcutAction | null {
   const platform: NodeJS.Platform = isMac ? 'darwin' : isWindows ? 'win32' : 'linux'
   const matchOptions: KeybindingMatchOptions = { context: 'terminal', terminalShortcutPolicy }

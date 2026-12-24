@@ -49,7 +49,6 @@ export function BotRowMarkGlyph({ mark }: { mark: BotRowMark }): React.JSX.Eleme
  *  controls lie over the ends of both, always in the middle. */
 export function BotRowText({
   children,
-  beforeEnd = null,
   value = null,
   mark = null,
   secondLine = null,
@@ -58,8 +57,6 @@ export function BotRowText({
   menu = null
 }: {
   children: React.ReactNode
-  /** Right before the time, such as a shared bot's people icon. */
-  beforeEnd?: React.ReactNode
   /** The time, or what stands in for it. */
   value?: React.ReactNode
   mark?: BotRowMark | null
@@ -86,10 +83,7 @@ export function BotRowText({
       <div className={cn('flex flex-col', controls && covered)}>
         <div className={cn('flex min-w-0 items-center gap-1.5', !controls && covered)}>
           <span className="flex min-w-0 flex-1 items-center gap-1.5">{children}</span>
-          {beforeEnd ? (
-            <span className={cn('flex shrink-0', underControls)}>{beforeEnd}</span>
-          ) : null}
-          {value || mark || beforeEnd ? (
+          {value || mark ? (
             <span
               className={cn(
                 CARD_TIME_SLOT_CLASS_NAME,
@@ -126,7 +120,13 @@ export function BotRowText({
           {menu ? (
             <span className="flex not-can-hover:not-has-focus-visible:sr-only">{menu}</span>
           ) : null}
-          {fold ? <BotRowChevron fold={fold} describedBy={mark ? markId : undefined} /> : null}
+          {fold ? (
+            <BotRowChevron
+              fold={fold}
+              describedBy={mark ? markId : undefined}
+              besideMenu={menu !== null}
+            />
+          ) : null}
         </span>
       ) : null}
     </div>
@@ -135,10 +135,12 @@ export function BotRowText({
 
 export function BotRowChevron({
   fold,
-  describedBy
+  describedBy,
+  besideMenu = false
 }: {
   fold: BotRowFold | { open: boolean }
   describedBy: string | undefined
+  besideMenu?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   const icon = (
@@ -157,7 +159,11 @@ export function BotRowChevron({
   return (
     <button
       type="button"
-      className="relative flex h-5 cursor-pointer items-center rounded-sm text-muted-foreground outline-none before:absolute before:-inset-x-3 before:-inset-y-1 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+      className={cn(
+        'relative flex h-5 cursor-pointer items-center rounded-sm text-muted-foreground outline-none before:absolute before:-inset-x-3 before:-inset-y-1 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring',
+        // Stops at the gap, off the menu button. Touch hides that button, so it keeps the full reach.
+        besideMenu && 'can-hover:before:-left-1.5'
+      )}
       aria-label={
         fold.open
           ? t('bots.chats.fold', 'Fold {{name}}', { name: fold.name })

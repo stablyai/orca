@@ -15,14 +15,12 @@ import {
   withAntigravitySlotTurn
 } from './antigravity-session-store'
 import { isAgyLoginArtifactFileName } from './native-credential-slot'
+import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
 
 const MCP_TOKENS_FILE = 'mcp_oauth_tokens.json'
 
-const hasCode = (e: unknown, ...c: readonly string[]) =>
-  typeof e === 'object' && e !== null && 'code' in e && c.includes(String(e.code))
-
 const lstatSafe = (path: string) =>
-  fs.lstat(path).catch((e: unknown) => (hasCode(e, 'ENOENT', 'ENOTDIR') ? null : Promise.reject(e)))
+  fs.lstat(path).catch((e: unknown) => (isDefinitiveAbsence(e) ? null : Promise.reject(e)))
 
 function antigravitySlotDirsForSession(
   dataDir: string,
@@ -55,7 +53,7 @@ export function stripAntigravitySessionSlotDir(
     }
     const names = await fs
       .readdir(slotDir)
-      .catch((e: unknown) => (hasCode(e, 'ENOENT', 'ENOTDIR') ? null : Promise.reject(e)))
+      .catch((e: unknown) => (isDefinitiveAbsence(e) ? null : Promise.reject(e)))
     if (!names) {
       return false
     }

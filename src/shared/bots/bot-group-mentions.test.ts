@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { blankMarkdown } from '../markdown/blank-markdown'
 import { formatNativeChatFileReference } from '../native-chat/input/composer/agent-image-paste'
 import {
   botGroupAudience,
@@ -43,6 +44,20 @@ it.each(['@Alice/@Bob please check', '@Alice#@Bob'])('%j reads a glued mention',
   expect(() => botGroupAudience(text, group, bots)).toThrow(
     new BotFailureError('groupMentionUnavailable')
   )
+})
+
+it.each([
+  ['thanks~~~ @Alice can you check?', 'bot-alice'],
+  ['안녕~~~ @Alice 확인해줘', 'bot-alice'],
+  ['~~~\n@Alice\n~~~\nplease check', 'bot-bob'],
+  ['  ~~~ts\n@Alice\n  ~~~\nplease check', 'bot-bob'],
+  ['1. - ~~~\n@Alice\n~~~\nplease check', 'bot-bob'],
+  ['~~~\n@Alice', 'bot-bob'],
+  ['~~~ nice ~~~ @Alice', 'bot-alice'],
+  ['note~~~\n~~~~~\n~~~\n@Alice\n~~~~~\n@Bob', 'bot-bob'],
+  ['note~~~\n~~~\nfoo ~~~ bar\n@Alice\n~~~\n@Bob', 'bot-bob']
+])('only a line-leading ~~~ hides a mention: %j reaches %s', (text, reached) => {
+  expect(botGroupAudience(text, group, bots)).toEqual([reached])
 })
 
 describe('file references beside quoted prose', () => {
@@ -110,13 +125,22 @@ it('keeps a header reply addressed to the shorter name without losing extra ment
   expect(botGroupAudience(extra, group, roster)).toEqual(['bot-alice', 'bot-bob'])
 })
 
-it.each([
-  'Heads up ``@everyone`` about this, @Bob can you take it?',
-  'Ask @Bob about ``run `git status` with @Alice please``'
-])('only addresses mentions outside inline code in %s', (text) => {
+it('reads a double-backtick span as code and names beside it as mentions', async () => {
   const room = { ...group, replyMode: { kind: 'all' as const } }
-  expect(botGroupDraftAudience(text, room, bots)).toEqual({ ids: ['bot-bob'], addressed: true })
-  expect(botGroupAudience(text, room, bots)).toEqual(['bot-bob'])
+  const reached = {
+    'Heads up ``@everyone`` x, @Bob y': ['bot-bob'],
+    'Ask @Bob about ``run `git status` with @Alice please``': ['bot-bob'],
+    '`x ``y` @Alice `` @Bob': ['bot-alice', 'bot-bob'],
+    '@"/a ``b/x.txt" @Alice see ``y``': ['bot-alice']
+  }
+  for (const [text, ids] of Object.entries(reached)) {
+    expect(botGroupAudience(text, room, bots), text).toEqual(ids)
+    expect(botGroupDraftAudience(text, room, bots), text).toEqual({ ids, addressed: true })
+  }
+  const reply = await blankMarkdown('`x` @Alice please check')
+  expect(botGroupReplyMentions(reply, room, bots, 'bot-bob')).toEqual([
+    { id: 'bot-alice', start: 4 }
+  ])
 })
 
 describe('botGroupQuotedReplyDraft', () => {

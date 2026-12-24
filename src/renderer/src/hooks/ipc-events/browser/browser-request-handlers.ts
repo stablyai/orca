@@ -186,7 +186,7 @@ export function createRequestedBrowserTab(
     })
     // Why: registerGuest fires with the page ID, not the workspace ID; return it so waitForTabRegistration can correlate.
     const pages = useAppStore.getState().browserPagesByWorkspace[workspace.id] ?? []
-    // A layout-owner build draws the page once main's frame lands: answer the id it was opened under.
+    // The page is drawn once main's frame lands: answer the id it was opened under.
     const browserPageId =
       naming.browserPageId ?? pages[0]?.id ?? workspace.activePageId ?? workspace.id
     acquireBrowserAutomationBootstrapLease(worktreeId, browserPageId)

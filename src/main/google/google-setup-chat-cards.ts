@@ -7,19 +7,18 @@ import {
 } from '../../shared/google/google-setup-card'
 import {
   GOOGLE_SETUP_STEPS,
-  googleSetupAwaitsPath,
   googleSetupStepIsPersonsTurn,
   type GoogleSetupRun,
   type GoogleSetupStep
 } from '../../shared/google/google-setup-run'
+import {
+  googleSetupAnswered as answered,
+  googleSetupWaitingCard
+} from '../../shared/google/google-setup-waiting-card'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { writeInChatThrough } from '../bots/bot-chat-status-line'
 import { writeReservedSetupCards } from './google-setup-card-delivery'
 import { googleSetupRuns } from './google-setup-runs'
-
-function answered(run: GoogleSetupRun | null, card: 'path' | 'services' | 'account'): boolean {
-  return run?.answers[card] !== undefined
-}
 
 /** The cards `next` calls for that `prev` did not; `prev` is null for a new run. */
 export function googleSetupCardsDue(
@@ -86,46 +85,6 @@ export function googleSetupCardsDue(
     due.push(ref('progress'))
   }
   return due
-}
-
-/** The card that holds what the owner must press now, or null while the setup isn't waiting on them. */
-export function googleSetupWaitingCard(run: GoogleSetupRun): GoogleSetupCardRef | null {
-  if (run.state !== 'running') {
-    return null
-  }
-  const ref = { botId: run.botId, runId: run.id }
-  const client = run.steps.client?.status
-  const clientDone = client === 'done' || client === 'skipped'
-  // A missed key's Make a new key and Import a key file are on the progress card, never a step card,
-  // even while the key step is the person's own.
-  if (run.keyMissed && !clientDone) {
-    return { ...ref, card: 'progress' }
-  }
-  const handed = GOOGLE_SETUP_STEPS.find(
-    (step) => googleSetupStepIsPersonsTurn(run, step) && step !== 'connect'
-  )
-  if (
-    (!handed || handed === 'account') &&
-    !clientDone &&
-    !googleSetupAwaitsPath(run) &&
-    !run.account &&
-    !answered(run, 'account') &&
-    (run.accounts?.length ?? 0) > 1
-  ) {
-    return { ...ref, card: 'account' }
-  }
-  if (handed) {
-    return { ...ref, card: 'step', step: handed }
-  }
-  if (clientDone) {
-    return { ...ref, card: 'connect' }
-  }
-  if (googleSetupAwaitsPath(run)) {
-    return { ...ref, card: 'path' }
-  }
-  return !answered(run, 'services') && run.cardCopies?.services !== undefined
-    ? { ...ref, card: 'services' }
-    : null
 }
 
 // A replacement Home needs its own copy even when the setup has not advanced.
