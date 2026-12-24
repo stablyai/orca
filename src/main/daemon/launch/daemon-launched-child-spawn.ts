@@ -33,6 +33,7 @@ import {
 } from '../executable-host/linux/daemon-appimage-generation-launch'
 import { daemonLogArgs } from './daemon-launch-paths'
 import {
+  JIT_DAEMON_MEMORY_ENV,
   isWindowsBundledInstallTreeAotPath,
   resolveAotDaemonExecutablePath,
   resolveDaemonBunAotRuntimePath,
@@ -41,7 +42,7 @@ import {
 import { TERMINAL_SPAWN_ADMISSION_ARG } from '../admission/terminal-spawn-admission-mode'
 import { FD_CLOSING_EXEC_ARGS } from './daemon-fd-closing-exec'
 
-export { resolveAotDaemonExecutablePath }
+export { JIT_DAEMON_MEMORY_ENV, resolveAotDaemonExecutablePath }
 
 // Cap young generation so idle polling does not grow into a 32-64 MB semi-space pair.
 export const DAEMON_V8_FLAGS = ['--max-semi-space-size=4'] as const
@@ -209,6 +210,9 @@ export function usesBunAotForDaemonChild(
 export function daemonBunAotRole(
   options: Parameters<typeof usesBunAotForDaemonChild>[0]
 ): 'daemon' | 'jit_daemon' | null {
+  if (options.extractedGeneration?.jitRuntimePath) {
+    return 'jit_daemon'
+  }
   if (!usesBunAotForDaemonChild(options)) {
     return null
   }
@@ -255,8 +259,7 @@ export function spawnDaemonChildProcess(
     if (internalChild) {
       daemonEnv.BUN_OPTIONS = '--smol'
       if (daemonBunAotRole(options) === 'jit_daemon') {
-        // Makes the JIT heap collect sooner; the daemon entry removes it before any terminal starts.
-        daemonEnv.BUN_JSC_forceRAMSize = String(256 * 1024 * 1024)
+        Object.assign(daemonEnv, JIT_DAEMON_MEMORY_ENV)
       }
     }
   }
@@ -283,13 +286,7 @@ export function spawnDaemonChildProcess(
   }
   const scopeArgs = useDurableScope ? ['--fresh-daemon-scope'] : []
   const direct = extractedGeneration
-    ? withDaemonV8Flags(
-        buildAppImageGenerationDaemonCommand(
-          extractedGeneration,
-          [...scriptArgs, ...scopeArgs],
-          daemonEnv
-        )
-      )
+    ? buildExtractedDaemonCommand(extractedGeneration, [...scriptArgs, ...scopeArgs], daemonEnv)
     : appImage
       ? buildAppImageDaemonCommand(appImage, [...scriptArgs, ...scopeArgs], daemonEnv)
       : internalChild
@@ -323,6 +320,16 @@ export function spawnDaemonChildProcess(
 }
 
 // The AppImage `-e` bootstrap path is left alone: AppRun owns that argv shape.
-function withDaemonV8Flags<T extends { args: string[] }>(command: T): T {
+function buildExtractedDaemonCommand(
+  launch: AppImageGenerationDaemonLaunch,
+  args: string[],
+  env: NodeJS.ProcessEnv
+): ReturnType<typeof buildAppImageGenerationDaemonCommand> {
+  if (launch.jitRuntimePath) {
+    const jitEnv = { ...env, ...JIT_DAEMON_MEMORY_ENV }
+    deleteEnvKeys(jitEnv, ['BUN_BE_BUN'])
+    return buildAppImageGenerationDaemonCommand(launch, args, jitEnv)
+  }
+  const command = buildAppImageGenerationDaemonCommand(launch, args, env)
   return { ...command, args: [...DAEMON_V8_FLAGS, ...command.args] }
 }

@@ -18,6 +18,7 @@ import {
   spawnDaemonChildProcess,
   type DaemonChildSpawnOptions
 } from './daemon-launched-child-spawn'
+import { appImageLaunchRungs } from './daemon-appimage-launch-rungs'
 import { recordClassifiedDaemonBunAotFallback } from '../../runtime/bun-aot-circuit-breaker'
 import { markDaemonReady, startDaemonHealthProbe } from '../observability/daemon-runtime-health'
 import { parseDaemonReadyIdentity } from '../endpoint/identity/daemon-ready-identity'
@@ -67,20 +68,14 @@ export async function launchDaemonChild(
   // Probe once: the systemd-run check need not repeat for AppImage fallbacks.
   const scopeSupported = await isDurableDaemonScopeSupported({ signal })
   signal?.throwIfAborted()
-  const appImageRungs = [
-    ...(options.extractedGeneration
-      ? [{ from: 'the extracted AppImage copy', options: { ...options, appImage: undefined } }]
-      : []),
-    ...(options.appImage
-      ? [{ from: 'the AppImage', options: { ...options, extractedGeneration: undefined } }]
-      : [])
-  ]
+  const appImageRungs = appImageLaunchRungs(options)
   const isTerminal = (e: unknown): boolean =>
     e instanceof DaemonEndpointUnavailableError ||
     e instanceof DaemonStartupCleanupError ||
     e instanceof DaemonEndpointOwnershipError
   for (const rung of appImageRungs) {
     signal?.throwIfAborted()
+    const attemptStartedAt = performance.now()
     try {
       // A fresh scope nonce avoids colliding with a failed attempt's lingering FUSE server.
       return await launchDaemonChildAttempt(
@@ -91,6 +86,14 @@ export async function launchDaemonChild(
     } catch (error) {
       if (signal?.aborted || isTerminal(error)) {
         throw error
+      }
+      if (rung.options.extractedGeneration?.jitRuntimePath) {
+        recordClassifiedDaemonBunAotFallback(
+          error,
+          attemptStartedAt,
+          options.forkEntryPath,
+          'jit_daemon'
+        )
       }
       // Try the next launch source; the current mount remains available while this window lives.
       console.warn(
