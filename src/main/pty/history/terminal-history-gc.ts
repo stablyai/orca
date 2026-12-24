@@ -1,3 +1,11 @@
+import {
+  canDrainWslHistory,
+  refreshedFishHashes,
+  resolveHistoryGcOwners,
+  createHistoryGcScan,
+  type LoadOwners,
+  type GcScan
+} from './terminal-history-gc-owners'
 import { physicalWorkspaceOf } from '../../../shared/workspace/identity/person-workspace-key'
 import { join } from 'node:path'
 import type { Dirent } from 'node:fs'
@@ -38,13 +46,7 @@ let historyGcCancelled = false
 let activeHistoryGc: Promise<void> | null = null
 let activeHistoryGcAbort: AbortController | null = null
 
-export type HistoryGcOwners = {
-  liveWorktreeIds: Set<string>
-  localRepoPaths: ReadonlyMap<string, string>
-  referencedSessionIds: SessionFolderGcOwners['referencedSessionIds']
-  /** Null when the daemon inventory is unknown; session folders are then kept. */
-  liveSessionIds?: ReadonlySet<string> | null
-}
+export type { HistoryGcOwners } from './terminal-history-gc-owners'
 
 type GcRootScan = {
   totalDirs: number
@@ -56,8 +58,7 @@ type GcRootScan = {
 async function gcScanEntry(
   root: string,
   entry: Dirent,
-  liveWorktreeIds: Set<string>,
-  sessionFolders: SessionFolderGcScan | null,
+  scan: GcScan,
   now: number,
   result: GcRootScan
 ): Promise<void> {
@@ -78,9 +79,16 @@ async function gcScanEntry(
       result.fishHistoryDirs.add(meta.fishHistoryDir)
     }
     if (!meta?.worktreeId) {
-      const owner = sessionFolders && sessionFolderOwner(entry.name)
+      const owner = sessionFolderOwner(entry.name)
+      if (!owner || scan.liveWorktreeIds.has(owner.worktreeId)) {
+        return
+      }
+      if (scan.refresh) {
+        await scan.refresh()
+      }
+      const { sessionFolders } = scan
       if (
-        owner &&
+        sessionFolders &&
         (await isSessionFolderOfGoneWorktree(entryPath, owner, sessionFolders)) &&
         now - (await stat(entryPath)).mtimeMs >= GC_MIN_AGE_MS
       ) {
@@ -89,7 +97,8 @@ async function gcScanEntry(
       return
     }
 
-    if (!liveWorktreeIds.has(physicalWorkspaceOf(meta.worktreeId))) {
+    const worktreeId = physicalWorkspaceOf(meta.worktreeId)
+    if (!scan.liveWorktreeIds.has(worktreeId)) {
       if (meta.createdAt) {
         const ageMs = now - new Date(meta.createdAt).getTime()
         if (ageMs < GC_MIN_AGE_MS) {
@@ -97,9 +106,15 @@ async function gcScanEntry(
         }
       }
 
+      if (scan.refresh) {
+        await scan.refresh()
+        if (scan.liveWorktreeIds.size === 0 || scan.liveWorktreeIds.has(worktreeId)) {
+          return
+        }
+      }
       result.orphaned++
       // Tombstone before async removal to avoid a recursive walk on the main thread.
-      if (scheduleWorktreeHistoryTreeDeletion(entryPath, root)) {
+      if (scheduleWorktreeHistoryTreeDeletion(entryPath, root, scan.wslOwners)) {
         result.pruned++
         console.log(`[pty:history:gc] Pruned orphaned history: ${meta.worktreeId}`)
       }
@@ -109,12 +124,7 @@ async function gcScanEntry(
   }
 }
 
-async function gcScanRoot(
-  root: string,
-  liveWorktreeIds: Set<string>,
-  sessionFolders: SessionFolderGcScan | null,
-  signal: AbortSignal
-): Promise<GcRootScan> {
+async function gcScanRoot(root: string, scan: GcScan, signal: AbortSignal): Promise<GcRootScan> {
   const result: GcRootScan = {
     totalDirs: 0,
     orphaned: 0,
@@ -139,7 +149,7 @@ async function gcScanRoot(
       if (signal.aborted) {
         return
       }
-      await gcScanEntry(root, entry, liveWorktreeIds, sessionFolders, now, result)
+      await gcScanEntry(root, entry, scan, now, result)
       if (index % HISTORY_GC_YIELD_EVERY === HISTORY_GC_YIELD_EVERY - 1) {
         await yieldToEventLoop()
       }
@@ -150,39 +160,36 @@ async function gcScanRoot(
 
 async function executeHistoryGc(
   liveWorktreeIds: Set<string>,
-  sessionFolderOwners: SessionFolderGcOwners | null,
+  sessionFolderOwners: SessionFolderGcOwners | LoadOwners | null,
   signal: AbortSignal
 ): Promise<void> {
   try {
     // Previously tombstoned entries are safe to drain even if the live set below is unavailable.
     await schedulePendingHistoryTreeRemovals(getHistoryRoot())
     // An empty live set may mean state loading failed; do not delete recoverable history.
-    if (liveWorktreeIds.size === 0) {
+    if (liveWorktreeIds.size === 0 && typeof sessionFolderOwners !== 'function') {
       console.log('[pty:history:gc] Skipped: live worktree set is empty')
       return
     }
     // Shared across roots so each gone-worktree check stats its paths once.
-    const sessionFolders: SessionFolderGcScan | null = sessionFolderOwners && {
-      ...sessionFolderOwners,
-      liveWorktreeIds,
-      goneByWorktreeId: new Map(),
-      candidates: []
-    }
-    const main = await gcScanRoot(getHistoryRoot(), liveWorktreeIds, sessionFolders, signal)
+    const scan = createHistoryGcScan(liveWorktreeIds, sessionFolderOwners, signal)
+    const main = await gcScanRoot(getHistoryRoot(), scan, signal)
 
     const wslTotals = { totalDirs: 0, orphaned: 0, pruned: 0 }
-    const liveFishHistoryDirs = new Set(main.fishHistoryDirs)
+    const fishDirs = main.fishHistoryDirs
     for (const distroRoot of await listWslHistoryRootsAsync()) {
       if (signal.aborted) {
         break
       }
-      await schedulePendingHistoryTreeRemovals(distroRoot)
-      const r = await gcScanRoot(distroRoot, liveWorktreeIds, sessionFolders, signal)
+      if ((await canDrainWslHistory(scan, distroRoot)) && !signal.aborted) {
+        await schedulePendingHistoryTreeRemovals(distroRoot, scan.wslOwners)
+      }
+      const r = await gcScanRoot(distroRoot, scan, signal)
       wslTotals.totalDirs += r.totalDirs
       wslTotals.orphaned += r.orphaned
       wslTotals.pruned += r.pruned
       for (const dir of r.fishHistoryDirs) {
-        liveFishHistoryDirs.add(dir)
+        fishDirs.add(dir)
       }
     }
 
@@ -191,6 +198,7 @@ async function executeHistoryGc(
       return
     }
 
+    const { sessionFolders } = scan
     const sessionTotals = sessionFolders
       ? await pruneGoneWorktreeSessionFolders(sessionFolders, signal)
       : { orphaned: 0, pruned: 0 }
@@ -200,14 +208,13 @@ async function executeHistoryGc(
     }
 
     // Fish files can outlive their metadata; include recorded dirs in case XDG_DATA_HOME changed.
-    const fishDirs = new Set([resolveFishHistoryDir()])
-    for (const dir of liveFishHistoryDirs) {
-      fishDirs.add(dir)
-    }
+    fishDirs.add(resolveFishHistoryDir())
     const fishOrphans = await sweepOrphanedFishHistoryFiles(
-      new Set([...liveWorktreeIds].map(hashWorktreeId)),
+      scan.wslOwners?.hashes() ?? new Set([...scan.liveWorktreeIds].map(hashWorktreeId)),
       fishDirs,
-      GC_MIN_AGE_MS
+      GC_MIN_AGE_MS,
+      Date.now(),
+      scan.refresh && !scan.wslOwners ? () => refreshedFishHashes(scan) : undefined
     )
     if (fishOrphans > 0) {
       console.log(`[pty:history:gc] Swept ${fishOrphans} orphaned fish history file(s)`)
@@ -267,7 +274,7 @@ async function pruneGoneWorktreeSessionFolders(
 
 export function runHistoryGc(
   liveWorktreeIds: Set<string>,
-  sessionFolderOwners: SessionFolderGcOwners | null = null
+  sessionFolderOwners: SessionFolderGcOwners | LoadOwners | null = null
 ): Promise<void> {
   // Concurrent passes would race each other's tombstone renames.
   if (activeHistoryGc) {
@@ -297,7 +304,10 @@ export function cancelHistoryGc(): void {
 }
 
 /** Use already-known worktree IDs; do not probe repo paths. */
-export function scheduleHistoryGc(getOwners: () => Promise<HistoryGcOwners>): void {
+export function scheduleHistoryGc(
+  getOwners: LoadOwners,
+  getWindowsPreview?: () => Promise<Set<string>>
+): void {
   if (scheduledHistoryGcTimer !== null || historyGcStarting || activeHistoryGc !== null) {
     return
   }
@@ -307,14 +317,10 @@ export function scheduleHistoryGc(getOwners: () => Promise<HistoryGcOwners>): vo
     scheduledHistoryGcTimer = null
     historyGcStarting = true
     try {
-      const { liveWorktreeIds, liveSessionIds, ...sessionFolderOwners } = await getOwners()
-      if (historyGcCancelled) {
-        return
+      const { liveWorktreeIds, owners } = await resolveHistoryGcOwners(getOwners, getWindowsPreview)
+      if (!historyGcCancelled) {
+        await runHistoryGc(liveWorktreeIds, owners)
       }
-      await runHistoryGc(
-        liveWorktreeIds,
-        liveSessionIds ? { ...sessionFolderOwners, liveSessionIds } : null
-      )
     } catch (err) {
       console.warn(
         `[pty:history:gc] Failed to enumerate live worktrees for GC: ${err instanceof Error ? err.message : String(err)}`

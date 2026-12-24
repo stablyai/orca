@@ -24,6 +24,13 @@ vi.mock('../../filesystem/host-tree-removal', () => ({
   removeHostTree: removeHostTreeMock
 }))
 
+vi.mock('../../wsl/history/wsl-fish-history-cleanup', () => ({
+  deleteWslFishHistoryFile: async (_distro: string, session: string) => {
+    rmSync(join(userDataDir, session))
+    return 'deleted'
+  }
+}))
+
 import * as eventLoopYield from '../../../shared/concurrency/event-loop-yield'
 import {
   cancelPendingHistoryTreeRemovalRetries,
@@ -215,6 +222,84 @@ describe('history GC live owners', () => {
 })
 
 describe('history GC daemon session folders', () => {
+  it('retains a WSL tombstone and reused fish history until its owner is gone', async () => {
+    const pending = join(userDataDir, 'terminal-history-wsl', 'fixture', PENDING_DELETE_DIR_NAME)
+    const hostOnly = join(pending, `${hashWorktreeId(LIVE_WORKTREE_ID)}.3.4`)
+    mkdirSync(hostOnly, { recursive: true })
+    writeFileSync(join(hostOnly, 'meta.json'), JSON.stringify({ worktreeId: LIVE_WORKTREE_ID }))
+    const files = [LIVE_WORKTREE_ID, DEAD_WORKTREE_ID].map((id) => {
+      const hash = hashWorktreeId(id)
+      const fishSession = `orca_${hash}`
+      const dir = join(pending, `${hash}.1.2`)
+      mkdirSync(dir, { recursive: true })
+      writeFileSync(join(dir, 'meta.json'), JSON.stringify({ fishSession, worktreeId: id }))
+      const file = join(userDataDir, fishSession)
+      writeFileSync(file, 'commands')
+      return file
+    })
+
+    await runHistoryGc(new Set(), async () => knownOwners([LIVE_WORKTREE_ID]))
+    await flushPendingWorktreeHistoryDeletions()
+    expect(readdirSync(pending)).toEqual([`${hashWorktreeId(LIVE_WORKTREE_ID)}.1.2`])
+    expect(files.map((file) => existsSync(file))).toEqual([true, false])
+
+    await runHistoryGc(new Set(), async () => knownOwners(['repo-1::/other']))
+    await flushPendingWorktreeHistoryDeletions()
+    expect(readdirSync(pending)).toEqual([])
+    expect(files.map((file) => existsSync(file))).toEqual([false, false])
+  })
+
+  it('leaves pending WSL history untouched when the full catalog is unreadable', async () => {
+    const pending = join(
+      userDataDir,
+      'terminal-history-wsl',
+      'fixture',
+      PENDING_DELETE_DIR_NAME,
+      'old'
+    )
+    mkdirSync(pending, { recursive: true })
+    await runHistoryGc(new Set([LIVE_WORKTREE_ID]), async () => knownOwners([]))
+    expect(existsSync(pending)).toBe(true)
+  })
+
+  it('keeps tagged history rediscovered while the daemon inventory was pending', async () => {
+    seedDir('rediscovered', { 'meta.json': meta(DEAD_WORKTREE_ID, OLD) })
+    seedDir('gone', { 'meta.json': meta('repo-1::/gone', OLD) })
+    await runHistoryGc(new Set([LIVE_WORKTREE_ID]), async () => ({
+      liveWorktreeIds: new Set([LIVE_WORKTREE_ID, DEAD_WORKTREE_ID]),
+      localRepoPaths: new Map(),
+      liveSessionIds: null,
+      referencedSessionIds: () => new Set()
+    }))
+    expect([...survivingDirs()]).toEqual(['rediscovered'])
+  })
+
+  it('keeps history on unknown inventory and checks again on the next scan', async () => {
+    const repo = join(userDataDir, 'repo')
+    mkdirSync(repo)
+    const gone = `repo-1::${join(userDataDir, 'gone')}`
+    const dirs = ['stopped1', 'running1'].map((suffix) => {
+      const dir = seedDir(encodeURIComponent(`${gone}@@${suffix}`), { 'scrollback.bin': suffix })
+      const old = new Date(Date.now() - OLD)
+      utimesSync(dir, old, old)
+      return dir
+    })
+    let inventory: Set<string> | null = null
+    const scan = () =>
+      runHistoryGc(new Set([`repo-1::${repo}`]), async () => ({
+        liveWorktreeIds: new Set([`repo-1::${repo}`]),
+        localRepoPaths: new Map([['repo-1', repo]]),
+        liveSessionIds: inventory,
+        referencedSessionIds: () => new Set()
+      }))
+
+    await scan()
+    expect(dirs.map((dir) => existsSync(dir))).toEqual([true, true])
+    inventory = new Set([`${gone}@@running1`])
+    await scan()
+    expect(dirs.map((dir) => existsSync(dir))).toEqual([false, true])
+  })
+
   it('prunes only stopped sessions of forgotten worktrees whose folder is gone', async () => {
     const workspaces = join(userDataDir, 'workspaces')
     const repoPath = join(userDataDir, 'repo')
