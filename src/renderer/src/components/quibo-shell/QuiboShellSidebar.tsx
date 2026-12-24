@@ -29,7 +29,7 @@ export function QuiboShellSidebar({
   agents: { standing, openStanding },
   sessionsReadings,
   sessionVisible,
-  view: { showSession, showList },
+  showSession,
   apps,
   openApp
 }: {
@@ -43,7 +43,7 @@ export function QuiboShellSidebar({
   agents: ReturnType<typeof useQuiboStandingSessions>
   sessionsReadings: readonly QuiboSessionsReading[]
   sessionVisible: boolean
-  view: Pick<QuiboWorkspaceView, 'showSession' | 'showList'>
+  showSession: QuiboWorkspaceView['showSession']
   apps: QuiboOrgApps
   openApp: QuiboOpenApp
 }): React.JSX.Element {
@@ -70,11 +70,6 @@ export function QuiboShellSidebar({
         : undefined,
     [activeComputer, activeOrg, snapshot, fleet, workItems]
   )
-  const openAgentsWith = (show: () => void): void => {
-    show()
-    goToSection('agents')
-  }
-
   return (
     <>
       <QuiboSidebar
@@ -92,10 +87,7 @@ export function QuiboShellSidebar({
           onInvite: inviter && activeOrg ? () => setInvitesTo(activeOrg.name) : undefined
         }}
         section={state.section}
-        onSelectSection={(section) => {
-          showList()
-          goToSection(section)
-        }}
+        onSelectSection={goToSection}
         onOpenAccounts={() => openSettings('accounts')}
         health={state.health}
         healthChecking={state.healthChecking}
@@ -113,8 +105,11 @@ export function QuiboShellSidebar({
             sessionsReadings={sessionsReadings}
             sessionVisible={sessionVisible}
             onOpenStanding={openStanding}
-            onBotOpened={() => openAgentsWith(showSession)}
-            onOpenAgents={() => openAgentsWith(showList)}
+            onBotOpened={() => {
+              goToSection('agents')
+              showSession()
+            }}
+            onOpenAgents={() => goToSection('agents')}
           />
         }
       >

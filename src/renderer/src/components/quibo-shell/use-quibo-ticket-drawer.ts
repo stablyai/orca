@@ -51,10 +51,7 @@ const LISTS: ReadonlySet<QuiboSectionId> = new Set(['tasks', 'factory', 'apps'])
 const scopeKey = ({ computerId, orgName, section }: DrawerScope): string =>
   JSON.stringify([computerId, orgName, section])
 
-export function useQuiboTicketDrawer({
-  setSection,
-  ...at
-}: DrawerScope & { setSection: (section: QuiboSectionId) => void }) {
+export function useQuiboTicketDrawer(at: DrawerScope) {
   const [opened, setOpened] = useState<Opened | null>(null)
   const requests = useRef(0)
   const surfaceRef = useRef<HTMLDivElement>(null)
@@ -92,12 +89,6 @@ export function useQuiboTicketDrawer({
       resolvePaletteFocusRestoreTarget(row)?.focus({ preventScroll: true })
     }
     setOpened(null)
-  }
-
-  /** A ticket covers its section, so going to that same section closes it too. */
-  const goToSection = (section: QuiboSectionId): void => {
-    close()
-    setSection(section)
   }
 
   const onKeyDown = (event: React.KeyboardEvent): void => {
@@ -140,7 +131,6 @@ export function useQuiboTicketDrawer({
     list,
     opened,
     openIn,
-    goToSection,
     change,
     /** For the element around the lists and the drawer; it can take the focus so Escape works there. */
     surface: { ref: surfaceRef, onKeyDown, tabIndex: LISTS.has(at.section) ? -1 : undefined }

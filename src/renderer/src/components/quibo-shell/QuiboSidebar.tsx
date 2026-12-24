@@ -65,6 +65,13 @@ function syncedLabel(t: Translate, lastSyncedAt: number | null): string {
   })
 }
 
+const navRowClass = (active: boolean): string =>
+  `flex w-full items-center gap-2 rounded-md px-2.5 py-[7px] text-left text-[13px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring ${
+    active
+      ? 'bg-accent font-medium text-foreground'
+      : 'text-muted-foreground hover:bg-accent hover:text-foreground'
+  }`
+
 export function QuiboSidebar({
   activeOrg,
   header,
@@ -86,7 +93,7 @@ export function QuiboSidebar({
     runningSessionsCount
   )
   const [moreOpen, setMoreOpen] = useQuiboSidebarMore()
-  const moreActive = section === 'automations'
+  const moreHidesActive = section === 'automations' && !moreOpen
 
   const navItems: NavItem[] = [
     {
@@ -165,11 +172,7 @@ export function QuiboSidebar({
         data-testid={`quibo-nav-${id}`}
         aria-current={isActive ? 'page' : undefined}
         onClick={() => (id === 'accounts' ? onOpenAccounts() : onSelectSection(id))}
-        className={`flex w-full items-center gap-2 rounded-md px-2.5 py-[7px] text-left text-[13px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring ${
-          isActive
-            ? 'bg-accent font-medium text-foreground'
-            : 'text-muted-foreground hover:bg-accent hover:text-foreground'
-        }`}
+        className={navRowClass(isActive)}
       >
         {icon}
         <span className="min-w-0 flex-1 truncate">{label}</span>
@@ -189,17 +192,13 @@ export function QuiboSidebar({
         {top}
         <nav aria-label={t('quibo.shell.nav.label', 'Sections')} className="flex flex-col gap-0.5">
           {navItems.map(renderItem)}
-          {/* The active section stays visible, so More cannot close over it. */}
-          <Collapsible
-            open={moreOpen || moreActive}
-            onOpenChange={setMoreOpen}
-            disabled={moreActive}
-          >
+          <Collapsible open={moreOpen} onOpenChange={setMoreOpen}>
             <CollapsibleTrigger asChild>
               <button
                 type="button"
                 data-testid="quibo-nav-more"
-                className="group flex w-full items-center gap-2 rounded-md px-2.5 py-[7px] text-left text-[13px] text-muted-foreground outline-none transition-colors enabled:hover:bg-accent enabled:hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+                aria-current={moreHidesActive ? 'true' : undefined}
+                className={`group ${navRowClass(moreHidesActive)}`}
               >
                 <ChevronRight className="size-3.5 shrink-0 transition-transform group-data-[state=open]:rotate-90" />
                 {t('quibo.shell.nav.more', 'More')}

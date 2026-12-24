@@ -1,5 +1,5 @@
 import type React from 'react'
-import { useCallback, useEffect, useMemo } from 'react'
+import { useCallback, useMemo } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { toggleWorktreePaletteFromShortcut } from '@/hooks/app-commands/settings-sidebar-ipc-bridge'
 import { appStoreActions } from '@/store/actions'
@@ -39,6 +39,8 @@ import { useQuiboNotices } from './use-quibo-notices'
 import { useQuiboOrgBadges } from './use-quibo-org-badges'
 import { useQuiboOrgNotion } from './use-quibo-org-notion'
 import { useQuiboOrgWork } from './use-quibo-org-work'
+import { useQuiboSectionRoot } from './use-quibo-section-root'
+import { useQuiboSessionRepaint } from './use-quibo-session-repaint'
 import { useQuiboSettingsWindow } from './use-quibo-settings-window'
 import { useQuiboShellCommands } from './use-quibo-shell-commands'
 import { useQuiboShellState } from './use-quibo-shell-state'
@@ -128,10 +130,8 @@ export function QuiboShell({
   const drawer = useQuiboTicketDrawer({
     computerId: state.activeComputer.id,
     orgName: state.activeOrg?.name ?? null,
-    section: state.section,
-    setSection
+    section: state.section
   })
-  useQuiboShellCommands(state, drawer.goToSection, settingsWindow)
   const cloudSessions = useQuiboCloudSessions(
     state.computers,
     agentsVisible || state.section === 'factory' || drawer.opened !== null
@@ -179,22 +179,7 @@ export function QuiboShell({
   const orgDataBusy =
     !state.orgsError && (state.orgsLoading || (Boolean(state.activeOrg) && !state.snapshot))
 
-  // Trigger a fit/paint pass after a session becomes visible so xterm paints immediately on first open.
-  useEffect(() => {
-    if (!sessionVisible) {
-      return
-    }
-    let frame2 = 0
-    const frame1 = window.requestAnimationFrame(() => {
-      frame2 = window.requestAnimationFrame(() => {
-        window.dispatchEvent(new Event('resize'))
-      })
-    })
-    return () => {
-      window.cancelAnimationFrame(frame1)
-      window.cancelAnimationFrame(frame2)
-    }
-  }, [sessionVisible, activeWorktreeId])
+  useQuiboSessionRepaint(sessionVisible, activeWorktreeId)
 
   const runningAgentsCount = resolveLiveAgentCount(
     state.activeOrg?.runningAgentsCount ?? 0,
@@ -205,10 +190,21 @@ export function QuiboShell({
     ownTabs.filter((tab) => tab.waiting).length
   )
 
-  const { attention, factoryRequest, needsYouRequest, openFactory, openItem } = useQuiboAttention(
-    state,
-    drawer
-  )
+  const {
+    attention,
+    factoryRequest,
+    needsYouRequest,
+    openFactory,
+    openItem,
+    forgetFactoryRequest
+  } = useQuiboAttention(state, drawer)
+  const { visit, goToSection } = useQuiboSectionRoot(setSection, [
+    drawer.list.close,
+    openApp.close,
+    showList,
+    forgetFactoryRequest
+  ])
+  useQuiboShellCommands(state, goToSection, settingsWindow)
   useQuiboNotices(state, drawer.list.close)
   const orgBadges = useQuiboOrgBadges(state, attention, otherOrgs)
 
@@ -255,7 +251,7 @@ export function QuiboShell({
         {!sidebarCollapsed ? (
           <QuiboShellSidebar
             state={state}
-            goToSection={drawer.goToSection}
+            goToSection={goToSection}
             settings={settingsWindow}
             notionConnected={notionConnected}
             tasksCount={tasksCount}
@@ -264,7 +260,7 @@ export function QuiboShell({
             agents={standingAgents}
             sessionsReadings={sessionsReadings}
             sessionVisible={sessionVisible}
-            view={{ showSession, showList }}
+            showSession={showSession}
             apps={orgApps}
             openApp={openApp}
           />
@@ -287,6 +283,7 @@ export function QuiboShell({
             onOpenCloudSession={openCloudSession}
           >
             <QuiboShellContent
+              key={visit}
               state={state}
               needsYouRequest={needsYouRequest}
               addActions={addOrganisation.actions}
@@ -364,7 +361,7 @@ export function QuiboShell({
               onSelectOrg={state.selectOrg}
               onSelectSession={handleSelectSession}
               onNewSession={handleNewSession}
-              onNavigate={drawer.goToSection}
+              onNavigate={goToSection}
               visible={agentsVisible}
               sessionOpen={sessionOpen}
               onShowSession={showSession}
@@ -396,7 +393,7 @@ export function QuiboShell({
           runningAgentsCount === 0 && state.activeOrg?.online === false ? null : runningAgentsCount
         }
         waitingAgentsCount={waitingAgentsCount}
-        onNavigate={drawer.goToSection}
+        onNavigate={goToSection}
         onOpenAccounts={() => openSettings('accounts')}
         onRefresh={() => void state.refreshAll()}
       />

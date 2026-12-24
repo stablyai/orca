@@ -1,5 +1,10 @@
-import { expect, test } from '@stablyai/playwright-test'
-import { createRestartSession } from '../desktop/electron-fixtures/orca-restart'
+import { expect, test, type Locator } from '@stablyai/playwright-test'
+import {
+  attachRepoAndOpenTerminal,
+  createRestartSession
+} from '../desktop/electron-fixtures/orca-restart'
+import { cleanupTestRepository } from '../global-teardown'
+import { createSeededTestRepo } from '../workspaces/repository-fixtures/seeded-test-repo'
 
 test('Layout B: control room, launch and resume in the ticket drawer, approve in Needs you @golden', async () => {
   const testInfo = test.info()
@@ -7,6 +12,7 @@ test('Layout B: control room, launch and resume in the ticket drawer, approve in
   const { SMOKE_ENGINE_TOKEN, startSmokeEngine, writeSmokeProfile } =
     await import('../../../config/scripts/quibo-cdp-smoke-engine.mjs')
   const engine = await startSmokeEngine(0)
+  const repoPath = createSeededTestRepo({ publishPath: false })
   // The restart session is the fixture that exposes its profile before the app reads it.
   const session = createRestartSession(testInfo, { ORCA_BACKGROUND_LAUNCH: '1' })
   let app: Awaited<ReturnType<typeof session.launch>>['app'] | undefined
@@ -442,8 +448,95 @@ test('Layout B: control room, launch and resume in the ticket drawer, approve in
       await expect(settings).toBeHidden()
       await expect(orgMenu).toBeFocused()
     })
+
+    await test.step('Every sidebar section goes to its root from its own sub-page', async () => {
+      const nav = (id: string) => page.getByTestId(`quibo-nav-${id}`)
+      const pipeline = page.getByTestId('quibo-pipeline')
+      const apps = page.getByTestId('quibo-apps-view')
+      const agentsBack = page.getByTestId('quibo-agents-back')
+      const agentsList = page.getByTestId('quibo-agents-list')
+      const openFullTicket = async (list: Locator): Promise<Locator> => {
+        await list.getByRole('button', { name: 'Add retry budget to the sync worker' }).click()
+        await drawer.getByRole('button', { name: 'Open full view' }).click()
+        await expect(list).toBeHidden()
+        return page.locator('[data-quibo-ticket-drawer="full"]')
+      }
+      const openRuns = async (): Promise<Locator> => {
+        await content.getByRole('button', { name: 'Runs', exact: true }).click()
+        return content.getByRole('textbox', { name: 'Search runs' })
+      }
+      const sections: { id: string; root: Locator; openSubPage?: () => Promise<Locator> }[] = [
+        { id: 'home', root: content.getByRole('heading', { level: 1, name: 'Control room' }) },
+        { id: 'tasks', root: tasks, openSubPage: () => openFullTicket(tasks) },
+        {
+          id: 'agents',
+          root: agentsList,
+          openSubPage: async () => {
+            await attachRepoAndOpenTerminal(page, repoPath)
+            await agentsList.getByRole('button', { name: 'Open terminal' }).click()
+            return agentsBack
+          }
+        },
+        { id: 'factory', root: pipeline, openSubPage: () => openFullTicket(pipeline) },
+        { id: 'workflows', root: page.getByTestId('quibo-workflows-view') },
+        {
+          id: 'apps',
+          root: apps.getByRole('heading', { level: 1, name: 'Apps' }),
+          openSubPage: async () => {
+            await apps.getByText('acme-api', { exact: true }).first().click()
+            return apps.getByRole('heading', { level: 1, name: 'acme-api' })
+          }
+        },
+        {
+          id: 'automations',
+          root: content.getByText('Start from a template'),
+          openSubPage: openRuns
+        }
+      ]
+      await nav('more').click()
+      const ids = await page
+        .locator('nav [data-testid^="quibo-nav-"]')
+        .evaluateAll((items) => items.map((item) => item.getAttribute('data-testid')))
+      // More only folds, and Accounts opens Settings.
+      expect(ids.filter((id) => !/-(more|accounts)$/.test(id ?? ''))).toEqual(
+        sections.map(({ id }) => `quibo-nav-${id}`)
+      )
+      for (const { id, root, openSubPage } of sections) {
+        await nav(id).click()
+        await expect(root).toBeVisible()
+        const subPage = await openSubPage?.()
+        if (subPage) {
+          await expect(subPage).toBeVisible()
+          await expect(root).toBeHidden()
+        }
+        await expect(nav(id)).toHaveAttribute('aria-current', 'page')
+        await nav(id).click()
+        await expect(root).toBeVisible()
+        if (subPage) {
+          await expect(subPage).toBeHidden()
+        }
+      }
+
+      await nav('factory').click()
+      await page.getByRole('tab', { name: 'Costs', exact: true }).click()
+      await nav('factory').click()
+      await expect(pipeline).toBeVisible()
+    })
+
+    await test.step('More closes and opens while Automations shows', async () => {
+      const more = page.getByTestId('quibo-nav-more')
+      const automations = page.getByTestId('quibo-nav-automations')
+      await automations.click()
+      await more.click()
+      await expect(automations).toBeHidden()
+      await expect(more).toHaveAttribute('aria-current', 'true')
+      await more.click()
+      await expect(automations).toHaveAttribute('aria-current', 'page')
+      await expect(more).not.toHaveAttribute('aria-current')
+    })
   } finally {
     await session.dispose(app)
+    cleanupTestRepository(repoPath)
     engine.closeAllConnections()
     await new Promise((resolve) => engine.close(resolve))
   }

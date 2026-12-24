@@ -59,5 +59,12 @@ export function useQuiboAttention(state: QuiboShellState, drawer: QuiboTicketDra
       setSection('needs-you')
     }
   }
-  return { attention, factoryRequest, needsYouRequest, openFactory, openItem }
+  return {
+    attention,
+    factoryRequest,
+    needsYouRequest,
+    openFactory,
+    openItem,
+    forgetFactoryRequest: () => setFactoryRequest(NO_FACTORY_REQUEST)
+  }
 }
