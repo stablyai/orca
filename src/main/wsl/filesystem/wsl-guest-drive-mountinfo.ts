@@ -21,8 +21,10 @@ function isWindowsDriveMount(type: string, superOptions: string): boolean {
   return type === '9p' && /(?:^|[,;])aname=drvfs(?:[,;]|$)/.test(superOptions)
 }
 
-export function parseWindowsDriveMountInfo(mountInfo: string): WindowsDriveMount[] {
-  const mounts: WindowsDriveMount[] = []
+type MountEntry = WindowsDriveMount & { windowsDrive: boolean }
+
+function parseMountInfo(mountInfo: string): MountEntry[] {
+  const mounts: MountEntry[] = []
   for (const line of mountInfo.split('\n')) {
     const fields = line.trim().split(/\s+/)
     const separator = fields.indexOf('-')
@@ -32,12 +34,41 @@ export function parseWindowsDriveMountInfo(mountInfo: string): WindowsDriveMount
     const root = decodeField(fields[3])
     const mountPoint = decodeField(fields[4]).replace(/\/+$/, '')
     const [type, source, superOptions = ''] = fields.slice(separator + 1).map(decodeField)
-    if (!mountPoint || !isWindowsDriveMount(type, superOptions)) {
+    if (!mountPoint) {
       continue
     }
+    const windowsDrive = isWindowsDriveMount(type, superOptions)
     // A wrong prefill is worse than none: only a whole drive named by letter maps to `X:\`.
-    const letter = root === '/' ? /^([A-Za-z]):\\?$/.exec(source)?.[1] : undefined
-    mounts.push({ mountPoint, windowsRoot: letter ? `${letter.toUpperCase()}:\\` : null })
+    const letter = windowsDrive && root === '/' ? /^([A-Za-z]):\\?$/.exec(source)?.[1] : undefined
+    mounts.push({
+      mountPoint,
+      windowsRoot: letter ? `${letter.toUpperCase()}:\\` : null,
+      windowsDrive
+    })
   }
   return mounts
+}
+
+const withoutKind = ({ mountPoint, windowsRoot }: MountEntry): WindowsDriveMount => ({
+  mountPoint,
+  windowsRoot
+})
+
+export function parseWindowsDriveMountInfo(mountInfo: string): WindowsDriveMount[] {
+  return parseMountInfo(mountInfo)
+    .filter((mount) => mount.windowsDrive)
+    .map(withoutKind)
+}
+
+/** Also the Linux mounts at or inside a drive mount (`windowsRoot: null`), whose files aren't on it. */
+export function parseWindowsDriveMountInfoWithNested(mountInfo: string): WindowsDriveMount[] {
+  const mounts = parseMountInfo(mountInfo)
+  const drives = mounts.filter((mount) => mount.windowsDrive)
+  return mounts
+    .filter(
+      (mount) =>
+        mount.windowsDrive ||
+        drives.some(({ mountPoint }) => `${mount.mountPoint}/`.startsWith(`${mountPoint}/`))
+    )
+    .map(withoutKind)
 }

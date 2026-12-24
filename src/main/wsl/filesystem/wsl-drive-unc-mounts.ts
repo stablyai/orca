@@ -8,7 +8,10 @@ import { buildPosixStdoutFence } from '../../../shared/shell/launch/posix-stdout
 import { normalizeRuntimePathForComparison } from '../../../shared/file-access/cross-platform-path'
 import { buildWslExecArgs } from '../../../shared/shell/wsl/wsl-login-shell-command'
 import { wslUncPathToLinux } from '../../../shared/file-access/wsl-paths'
-import { parseWindowsDriveMountInfo, type WindowsDriveMount } from './wsl-guest-drive-mountinfo'
+import {
+  parseWindowsDriveMountInfoWithNested,
+  type WindowsDriveMount
+} from './wsl-guest-drive-mountinfo'
 import { resolveWslInteropSpawnCwd } from '../execution/wsl-interop-spawn-directory'
 import { resolveWslExecutablePath } from '../execution/wsl-executable-path'
 import { signalWslDistroLaunched } from '../discovery/wsl-distro-launch-signal'
@@ -30,7 +33,7 @@ export async function readWslDistroDriveMounts(
   })
   signalWslDistroLaunched(distro)
   const mountInfo = result.timedOut || result.code !== 0 ? null : fence.readStdout(result.stdout)
-  return mountInfo === null ? null : parseWindowsDriveMountInfo(mountInfo)
+  return mountInfo === null ? null : parseWindowsDriveMountInfoWithNested(mountInfo)
 }
 
 /** True when the innermost mount holding `path`'s folder is the whole drive `windowsPath` names. */
@@ -41,15 +44,23 @@ export function wslUncPathIsWindowsDriveFolder(
   mounts: readonly WindowsDriveMount[]
 ): boolean {
   const linux = wslUncPathToLinux(path, distro)
-  if (!linux) {
-    return false
-  }
-  const normalized = posix.normalize(linux.replace(/\\/g, '/')).replace(/(.)\/+$/, '$1')
+  return linux !== null && linuxPathIsWindowsDriveFolder(linux, windowsPath, mounts)
+}
+
+/** `wslUncPathIsWindowsDriveFolder` for a path as the distro spells it. */
+export function linuxPathIsWindowsDriveFolder(
+  linuxPath: string,
+  windowsPath: string,
+  mounts: readonly WindowsDriveMount[]
+): boolean {
+  const normalized = posix.normalize(linuxPath.replace(/\\/g, '/')).replace(/(.)\/+$/, '$1')
   // Linux paths are case-sensitive: a real /mnt/C directory is not the /mnt/c drive mount.
   const mount = mounts
     .filter(
       ({ mountPoint }) => normalized === mountPoint || normalized.startsWith(`${mountPoint}/`)
     )
+    // Of two mounts on one folder, the later covers the earlier.
+    .toReversed()
     .sort((a, b) => b.mountPoint.length - a.mountPoint.length)[0]
   if (!mount?.windowsRoot) {
     return false
