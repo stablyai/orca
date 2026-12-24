@@ -111,6 +111,12 @@ export function createJiraCollectionReadActions(
             throw error
           }
           console.warn('[jira] searchJiraIssues failed:', error)
+          if (
+            options?.rejectCredentialError &&
+            (isIntegrationCredentialDecryptionError(error) || looksLikeJiraAuthError(error))
+          ) {
+            throw error
+          }
           return handleJiraCollectionReadError(
             error,
             scope,
