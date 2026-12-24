@@ -60,8 +60,8 @@ export type WorkerTurnStop = {
   /** A start that never got a terminal has no output to read. */
   neverStarted?: true
   /** For `start-blocked`: the screen a person must answer, and when the start fails if its agent
-   *  is still not ready. */
-  blockedStart?: { screen: string; readyBy: number }
+   *  is still not ready; a reused terminal's start waits however long the person takes. */
+  blockedStart?: { screen: string; readyBy?: number }
   /** For `start-unconfirmed`: where the brief waits, which decides how to check it. */
   startSurface?: 'terminal' | 'chat'
   /** For `start-unconfirmed`: when the brief and its Enter went in, and what the terminal showed since. */

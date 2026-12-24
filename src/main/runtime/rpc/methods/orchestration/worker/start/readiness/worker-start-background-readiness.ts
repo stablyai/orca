@@ -20,25 +20,19 @@ import {
 } from '../../../../../../terminal/wait/launched-agent-composer-readiness'
 import type { WorkerSetupReceipt } from '../placement/worker-placement-topology'
 import type { SetupEndWatch } from './worker-setup-end-watch'
+import {
+  deadlineText,
+  readyClock,
+  workerStartReadyDeadlineMs,
+  type ReadyClock
+} from './worker-start-ready-clock'
 import { watchStructuredSetup, type StructuredSetupWait } from './structured-setup-background-wait'
 import { registerWorkerStartWait } from './worker-start-waits'
+import { readReusedTerminalPersonHold } from './reused-terminal-person-hold'
 import { TUI_IDLE_QUIESCENCE_MS } from '../../../../../../terminal/wait/terminal-idle-policy'
 import { WORKER_AWAITING_AGENT_STAGE } from '../../../../../../orchestration/db/worker-dispatch/worker-awaiting-agent-stage'
 
-const READY_DEADLINE_MS = 10 * 60_000
 const QUIET_READ_MARGIN_MS = 500
-
-/** How long after launch (after Setup) an agent may take to become ready before its start fails. */
-export function workerStartReadyDeadlineMs(): number {
-  const override = Number(process.env.ORCA_WORKER_START_READY_DEADLINE_MS)
-  return Number.isFinite(override) && override > 0 ? override : READY_DEADLINE_MS
-}
-
-/** The deadline as a person reads it. */
-export function deadlineText(): string {
-  const ms = workerStartReadyDeadlineMs()
-  return ms % 60_000 === 0 ? `${ms / 60_000} min` : `${Math.round(ms / 1000)} s`
-}
 
 export type WorkerReadinessWaitArgs = Omit<
   Parameters<typeof waitForWorkerAgentReady>[2],
@@ -138,23 +132,37 @@ async function watch(start: AwaitingWorkerStart, signal: AbortSignal, clock: Rea
     return
   }
   const ptyId = () => workerPanePtyId(runtime, terminalHandle, start.readiness)
-  // The clock ran out, or Setup failed and no agent will start: either way the start ends here.
-  const expire = async () => {
-    await (clock.setupFailed()
-      ? start.fail(new Error('Setup failed, so its agent never started.'), 'setup_wait')
-      : failNeverReady(start))
+  const reportBlocked = (reason: RuntimeTerminalWaitBlockedReason) =>
+    reportBlockedWorkerStart(
+      runtime,
+      db,
+      dispatchId,
+      terminalHandle,
+      reason,
+      start.readiness.reusesTerminal ? undefined : clock.readyBy()
+    )
+  // The clock ran out, or Setup failed and no agent will start: the start ends here, unless only a
+  // person's question or draft holds the reused terminal's running agent. False: it waits on.
+  const expire = async (shown?: RuntimeTerminalWaitBlockedReason): Promise<boolean> => {
+    if (clock.setupFailed()) {
+      await start.fail(new Error('Setup failed, so its agent never started.'), 'setup_wait')
+      return true
+    }
+    const hold = await readReusedTerminalPersonHold(runtime, terminalHandle, start.readiness, shown)
+    if (!hold) {
+      await failNeverReady(start)
+      return true
+    }
+    clock.restart()
+    if (awaiting()) {
+      await reportBlocked(hold)
+    }
+    return false
   }
   try {
     let blocked = start.blockedReason
     if (blocked) {
-      await reportBlockedWorkerStart(
-        runtime,
-        db,
-        dispatchId,
-        terminalHandle,
-        blocked,
-        clock.readyBy()
-      )
+      await reportBlocked(blocked)
     }
     for (;;) {
       if (blocked) {
@@ -192,8 +200,10 @@ async function watch(start: AwaitingWorkerStart, signal: AbortSignal, clock: Rea
         return
       }
       if (clock.expired.aborted) {
-        await expire()
-        return
+        if (await expire(blocked)) {
+          return
+        }
+        continue
       }
       let wait: RuntimeTerminalWait
       try {
@@ -207,10 +217,14 @@ async function watch(start: AwaitingWorkerStart, signal: AbortSignal, clock: Rea
           return
         }
         // Time ran out (a screen a person must answer resolves the wait instead); else it failed.
-        await (clock.expired.aborted || readinessStillPending({ error })
-          ? expire()
-          : start.fail(error, 'agent_readiness'))
-        return
+        if (!clock.expired.aborted && !readinessStillPending({ error })) {
+          await start.fail(error, 'agent_readiness')
+          return
+        }
+        if (await expire()) {
+          return
+        }
+        continue
       }
       if (!awaiting()) {
         return
@@ -228,64 +242,12 @@ async function watch(start: AwaitingWorkerStart, signal: AbortSignal, clock: Rea
         return
       }
       if (!blocked) {
-        await reportBlockedWorkerStart(
-          runtime,
-          db,
-          dispatchId,
-          terminalHandle,
-          wait.blockedReason,
-          clock.readyBy()
-        )
+        await reportBlocked(wait.blockedReason)
       }
       blocked = wait.blockedReason
     }
   } finally {
     clock.dispose()
-  }
-}
-
-type ReadyClock = {
-  /** Aborts when the deadline passes, or when Setup fails. */
-  expired: AbortSignal
-  setupFailed: () => boolean
-  /** The deadline; while Setup runs, the latest it could be. */
-  readyBy: () => number
-  dispose: () => void
-}
-
-/** Runs from launch, or for a launch behind Setup from the moment its wrapper printed that Setup
- *  ended; until then only the wrapper's own 2-hour limit bounds it. */
-function readyClock(setupEnd: SetupEndWatch | null, launchedAt: number): ReadyClock {
-  const expire = new AbortController()
-  let deadline = 0
-  let timer: ReturnType<typeof setTimeout> | undefined
-  let failed = false
-  const arm = (at: number): void => {
-    deadline = at
-    clearTimeout(timer)
-    timer = setTimeout(() => expire.abort(), Math.max(0, at - Date.now()))
-  }
-  if (!setupEnd) {
-    arm(launchedAt + workerStartReadyDeadlineMs())
-  } else {
-    arm(Date.now() + SETUP_WAIT_GATE_MAX_MS + workerStartReadyDeadlineMs())
-    setupEnd.onEnd((end) => {
-      if (end.failed) {
-        failed = true
-        expire.abort()
-      } else {
-        arm(end.at + workerStartReadyDeadlineMs())
-      }
-    })
-  }
-  return {
-    expired: expire.signal,
-    setupFailed: () => failed,
-    readyBy: () => deadline,
-    dispose: () => {
-      clearTimeout(timer)
-      setupEnd?.dispose()
-    }
   }
 }
 

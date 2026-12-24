@@ -5,9 +5,9 @@ import type { OrchestrationWorkerLaunchReceipt } from '../launch/worker-launch-p
 import type { WorkerEffect } from '../placement/worker-placement-topology'
 import {
   awaitWorkerAgentInBackground,
-  deadlineText,
   type AwaitingWorkerStart
 } from './worker-start-background-readiness'
+import { deadlineText } from './worker-start-ready-clock'
 import { SETUP_WAIT_GATE_MAX_MS } from '../../../../../../../../shared/agent-launch/startup/setup-wait-output-gate'
 import { WORKER_AWAITING_AGENT_STAGE } from '../../../../../../orchestration/db/worker-dispatch/worker-awaiting-agent-stage'
 
@@ -37,7 +37,10 @@ export async function continueWorkerStartInBackground(
     awaited.readyBy === null || args.waitForStructuredSetup
       ? null
       : new Date(awaited.readyBy).toISOString()
-  const by = readyBy ? `by ${readyBy}` : `within ${deadlineText()} of Setup ending`
+  const extended = args.readiness.reusesTerminal
+    ? ' (longer while an unsent draft or open question holds that terminal)'
+    : ''
+  const by = readyBy ? `by ${readyBy}${extended}` : `within ${deadlineText()} of Setup ending`
   return {
     runId: args.runId,
     taskId: args.taskId,
