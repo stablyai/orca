@@ -4,11 +4,7 @@ import { getWorktreeRemovalAmbiguousError } from './worktree-slice-constants'
 import { translate } from '@/i18n/i18n'
 import type { WorktreeSlice } from '../worktree-slice-contract'
 import { isStaleWorktreeCatalogPublication } from './worktree-catalog-version-state'
-import type {
-  WorktreeSliceGet,
-  WorktreeSliceSet,
-  WorktreeCatalogAuthority
-} from './worktree-slice-types'
+import type { WorktreeCatalogAuthority } from './worktree-slice-types'
 import {
   getRepoExecutionHostId,
   getRepoSshConnectionId,
@@ -35,10 +31,11 @@ import {
 } from '../../../workspaces/catalog/workspace-record-fields'
 import { purgeHydratedWorktrees } from './hydrated-worktree-purge'
 import { isCurrentRefreshFailure, type WorktreeRefreshResult } from './worktree-refresh-result'
+import type { AppStoreGet, AppStoreSet } from '../../../types'
 
 export function createFetchAllWorktrees(
-  set: WorktreeSliceSet,
-  get: WorktreeSliceGet
+  set: AppStoreSet,
+  get: AppStoreGet
 ): WorktreeSlice['fetchAllWorktrees'] {
   return async (options) => {
     const repos = options?.visibilityOwnerHostId
@@ -99,7 +96,7 @@ export function createFetchAllWorktrees(
             executionHostId: hostId,
             repoKind,
             waitForStartupBatch:
-              requestStartedWorktrees === undefined ? waitForStartupBatch : undefined,
+              requestStartedDetectedWorktrees === undefined ? waitForStartupBatch : undefined,
             reuseRecentCompatibilityFailure: true,
             directSshAuthority,
             connectionId: repo.connectionId,

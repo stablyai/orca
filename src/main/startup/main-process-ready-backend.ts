@@ -9,7 +9,10 @@ import { createDetachedNativeSettingsProjection } from '../core-desktop/native-s
 import { installMainThreadHangWatchdog } from '../hang-watchdog/main-thread-hang-watchdog'
 import { preservePreviousHangDetection } from '../hang-watchdog/previous-hang-detection'
 import { registerLazyDocPreviewGrantHandlers } from '../ipc/register-lazy-doc-preview-grant-handlers'
-import { registerLazyWorkspaceSpaceWindowHandlers } from '../ipc/register-core-handlers/lazy-secondary-ipc-handlers'
+import {
+  registerLazyPetWindowHandlers,
+  registerLazyWorkspaceSpaceWindowHandlers
+} from '../ipc/register-core-handlers/lazy-secondary-ipc-handlers'
 import { registerRendererShutdownCheckpointHandler } from '../ipc/renderer-shutdown-checkpoint'
 import { routeAppRestartRequest } from '../ipc/renderer-requests/app-restart-request'
 import { isFullTrustRendererSender } from '../ipc/renderer-requests/main-renderer-sender-trust'
@@ -17,6 +20,7 @@ import { registerSettingsGetSyncHandler } from '../ipc/settings/settings-get-syn
 import { scheduleWindowsToastActivatorRegistration } from '../ipc/notifications/windows-toast-activator-registration'
 import { setDesktopSettingsSnapshotHandler } from '../ipc/runtime-client/backend-desktop-host-actions'
 import { createBackendShutdownCheckpointService } from '../ipc/runtime-client/backend-shutdown-checkpoint'
+import { installBackendWindowGraphLifecycle } from '../ipc/runtime-client/backend-window-graph-lifecycle'
 import { installBackendWorktreeVisibility } from '../ipc/runtime-client/backend-worktree-visibility'
 import {
   installBackendNativeSettingsEffects,
@@ -163,17 +167,18 @@ export async function initializeBackendOwnedMainProcessReady(
     getMainWindow: () => mainWindow() ?? undefined,
     trackSender: (sender) => forwarder.trackSender(sender)
   })
+  const backendCheckpoints = createBackendShutdownCheckpointService(backend)
   const windowHostBridge = createBackendWindowHostBridge({
     backend,
     nativeSettings,
     isQuitting: () => state.isQuitting,
     onQuitAborted: abortMainProcessQuit,
-    getKeybindings: () => state.core.keybindings?.getOverrides()
+    getKeybindings: () => state.core.keybindings?.getOverrides(),
+    onWindowUnregistered: (windowKey) => backendCheckpoints.onWindowClosed(windowKey)
   })
   const windowListReady = appWindowList.initialize(profile.profileDirectory)
   setDesktopSettingsSnapshotHandler((next) => nativeSettings.applySettings(next))
   const disposeSettingsGetSync = registerSettingsGetSyncHandler(() => nativeSettings.getSettings())
-  const backendCheckpoints = createBackendShutdownCheckpointService(backend)
   const disposeShutdownCheckpoint = registerRendererShutdownCheckpointHandler(backendCheckpoints)
   state.awaitPendingBackendShutdownCheckpoint = () => backendCheckpoints.awaitPending()
   handleRuntimeControl = forwarder.handleRuntimeControl
@@ -190,6 +195,7 @@ export async function initializeBackendOwnedMainProcessReady(
   registerLazyWorkspaceSpaceWindowHandlers(nativeSettings, () =>
     state.core.keybindings?.getOverrides()
   )
+  registerLazyPetWindowHandlers(() => Promise.resolve(nativeSettings))
   terminalForwarder.register()
   ipcMain.handle('app:restart', async (event) => {
     if (!isFullTrustRendererSender(event.sender)) {
@@ -207,8 +213,10 @@ export async function initializeBackendOwnedMainProcessReady(
     }
   }
   const visibility = installBackendWorktreeVisibility(backend)
+  const windowGraphLifecycle = installBackendWindowGraphLifecycle(backend)
   const publishConnection = (connected: boolean, incarnation?: string | null) => {
     visibility.connectionChanged(connected, forwarder.onCatalogConnectionChanged(connected))
+    windowGraphLifecycle.connectionChanged(connected)
     windowHostBridge.onBackendConnectionChanged(connected, incarnation)
   }
   const initialConnection = backend.getConnectionState()
@@ -250,6 +258,7 @@ export async function initializeBackendOwnedMainProcessReady(
     disposeShutdownCheckpoint()
     jiraImages.clear()
     unsubscribeBackendState()
+    windowGraphLifecycle.dispose()
     visibility.dispose()
     windowHostBridge.dispose()
     app.off('browser-window-focus', onAiVaultWindowFocus)

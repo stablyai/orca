@@ -3,8 +3,6 @@ import { chatReadingSize } from '../../../../theme/chat-reading-size'
 import { feedback, radii, spacing, type, typography } from '../../../../theme/mobile-theme'
 import { themedStyleSheet } from '../../../../theme/themed-styles'
 
-export const CHAT_PROSE_SCALE = 1.25
-
 /** Pinch-zoomed type keeps its leading, so zoomed lines never overlap. */
 export function scaledType(size: number, fontScale: number, leading = 6) {
   return { fontSize: size * fontScale, lineHeight: (size + leading) * fontScale }
@@ -59,6 +57,8 @@ export const stylesSheet = themedStyleSheet((colors) => ({
   rowUser: {
     alignItems: 'flex-end'
   },
+  // The turn line brings its own inset, so inside a row it steps back out of the row's.
+  statusWithin: { marginHorizontal: -spacing.lg },
   content: {
     maxWidth: '100%'
   },
@@ -160,7 +160,8 @@ export const stylesSheet = themedStyleSheet((colors) => ({
   },
   imageThumb: {
     width: 200,
-    height: 150,
+    maxWidth: '100%',
+    aspectRatio: 4 / 3,
     borderRadius: radii.surface,
     backgroundColor: colors.bgRaised,
     borderWidth: StyleSheet.hairlineWidth,

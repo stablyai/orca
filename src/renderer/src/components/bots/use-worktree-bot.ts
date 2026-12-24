@@ -9,35 +9,35 @@ import type { Bot } from '../../../../shared/bot-types'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
 import type { Worktree } from '../../../../shared/worktree/types'
 import { getWorktreeHostIdentity } from '../../../../shared/worktree/host-qualified-identity'
-import { selectBotStoreInstallationId } from './use-bot-worker-statuses'
+import { useBotStoreInstallations } from './use-bot-worker-statuses'
 
 export { selectFolderAncestorsByIdentity }
 
 /** Matches a workspace's `botOwner` against listed bots using the sidebar's `createBotOwnerMatcher`. */
 export function useBotOwnerMatcher(
-  enabled: boolean
+  enabled: boolean,
+  /** Limits the match to one owner, so a list row does not read every bot on each store write. */
+  onlyBotId?: string
 ): ((row: Pick<Worktree, 'botOwner' | 'hostId'>) => { bot: Bot } | undefined) | undefined {
-  const bots = useBots(enabled)
-  const installationKey = useAppStoreWithHostStatusesWhen(
-    bots.length > 0,
-    (s, statuses) =>
-      bots.map((bot) => selectBotStoreInstallationId(s, statuses, bot.hostId) ?? '').join('\n'),
-    ''
+  const listed = useBots(enabled)
+  const bots = useMemo(
+    () => (onlyBotId === undefined ? listed : listed.filter((bot) => bot.id === onlyBotId)),
+    [listed, onlyBotId]
   )
+  const installations = useBotStoreInstallations(bots, (bot) => bot.hostId)
   return useMemo(() => {
     if (bots.length === 0) {
       return undefined
     }
-    const installationIds = installationKey.split('\n')
     return createBotOwnerMatcher(
-      bots.map((bot, index) => ({
+      bots.map((bot) => ({
         bot,
         botId: bot.id,
         hostId: bot.hostId,
-        installationId: installationIds[index] || undefined
+        installationId: installations.get(bot.hostId)
       }))
     )
-  }, [bots, installationKey])
+  }, [bots, installations])
 }
 
 type BotWorkerRow = Pick<Worktree, 'id' | 'hostId' | 'botOwner'>
@@ -52,7 +52,10 @@ export function useWorktreeBot(worktree: BotWorkerRow, enabled: boolean): Bot | 
     (s, statuses) => selectFolderAncestors(s, statuses, worktree),
     NO_FOLDERS
   )
-  const matchOwner = useBotOwnerMatcher(enabled && stamped && !worktree.botOwner?.released)
+  const matchOwner = useBotOwnerMatcher(
+    enabled && stamped && !worktree.botOwner?.released,
+    worktree.botOwner?.botId
+  )
   const bots = useBots(enabled && folders.length > 0)
   return stamped ? (matchOwner?.(worktree)?.bot ?? null) : botOfFolders(folders, bots)
 }

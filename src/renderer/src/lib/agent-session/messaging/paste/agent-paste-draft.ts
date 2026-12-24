@@ -4,8 +4,6 @@ import { TUI_AGENT_CONFIG } from '../../../../../../shared/agent-launch/catalog/
 import { resolveDraftPasteReadyTimeoutMs } from '../../../../../../shared/agent-launch/startup/readiness/draft-paste-ready-timeout'
 import { resolvePasteReadySignal } from '../../../../../../shared/agent-launch/startup/readiness/draft-paste-ready-scanner'
 import { sendRuntimePtyInputVerified } from '@/runtime/hosted-terminals/input/runtime-terminal-verified-input'
-import '@/components/terminal-pane/input/paste/terminal-bracketed-paste'
-import '../../../../../../shared/terminal/input/terminal-bracketed-paste-text'
 import { runTerminalPtyInputTransaction } from '@/components/terminal-pane/input/paste/terminal-pty-input-transaction'
 import { waitForAgentReady } from './agent-ready-wait'
 import { sendAgentDraftPasteContentNow } from './agent-draft-paste-content'
@@ -172,13 +170,6 @@ export async function submitPromptToAgentPty(args: {
     submit: true,
     inputKind: 'driving'
   })
-}
-
-export async function sendBracketedPasteToRunningAgent(args: {
-  ptyId: string
-  content: string
-}): Promise<boolean> {
-  return await sendBracketedPasteToAgent({ ...args, submit: true, inputKind: 'driving' })
 }
 
 async function sendBracketedPasteToAgent(args: {

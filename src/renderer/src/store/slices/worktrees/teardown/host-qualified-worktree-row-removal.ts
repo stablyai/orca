@@ -10,10 +10,10 @@ import { worktreeHostMatchOptions, worktreeMatchesHost } from '../listing/worktr
 import { composeWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
 import { retireWorkspaceActivityStamps } from '../session/workspace-activity-stamps'
 import { getWorktreeDeleteStateKey } from './worktree-delete-state'
-import type { WorktreeSliceGet, WorktreeSliceSet } from '../listing/worktree-slice-types'
+import type { AppState, AppStoreSet } from '../../../types'
 
 export function resolveSameIdSurvivingHostId(
-  state: ReturnType<WorktreeSliceGet>,
+  state: AppState,
   worktreeId: string,
   requiredExecutionHostId: ExecutionHostId | null,
   ignoreWorkspaceCleanupScanSurvivors = false
@@ -37,28 +37,19 @@ export function resolveSameIdSurvivingHostId(
   if (ignoreWorkspaceCleanupScanSurvivors) {
     return null
   }
-  return (
-    state.workspaceCleanupScan?.candidates
-      .map((candidate) => ({ candidate, hostId: resolveWorkspaceCleanupRemovalHostId(candidate) }))
-      .find(
-        ({ candidate, hostId }) =>
-          candidate.worktreeId === worktreeId &&
-          hostId !== null &&
-          hostId !== requiredExecutionHostId
-      )?.hostId ?? null
-  )
-}
-
-export function preservesSameIdRendererState(
-  state: ReturnType<WorktreeSliceGet>,
-  worktreeId: string,
-  requiredExecutionHostId: ExecutionHostId | null
-): boolean {
-  return resolveSameIdSurvivingHostId(state, worktreeId, requiredExecutionHostId) !== null
+  for (const candidate of state.workspaceCleanupScan?.candidates ?? []) {
+    if (candidate.worktreeId === worktreeId) {
+      const hostId = resolveWorkspaceCleanupRemovalHostId(candidate)
+      if (hostId && hostId !== requiredExecutionHostId) {
+        return hostId
+      }
+    }
+  }
+  return null
 }
 
 export function dropConfirmedHostRow(
-  set: WorktreeSliceSet,
+  set: AppStoreSet,
   worktreeId: string,
   requiredExecutionHostId: ExecutionHostId,
   fallbackSurvivingHostId: ExecutionHostId | null = null,
@@ -156,7 +147,7 @@ export function dropConfirmedHostRow(
 }
 
 export function prepareHostScopedRemovalCompletion(
-  set: WorktreeSliceSet,
+  set: AppStoreSet,
   worktreeId: string,
   requiredExecutionHostId: ExecutionHostId,
   fallbackSurvivingHostId: ExecutionHostId | null,

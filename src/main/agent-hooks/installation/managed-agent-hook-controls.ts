@@ -1,4 +1,7 @@
-import { readAgentHookAdmissionPhase } from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
+import {
+  readAgentHookAdmissionPhase,
+  type AgentHookWriteTarget
+} from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
 import type {
   AgentHookInstallStatus,
   AgentHookTarget
@@ -12,9 +15,9 @@ import type { GlobalSettings } from '../../../shared/settings/global-settings-ty
 import type { AgentLaunchProfileSettings } from '../../../shared/agent-launch/choices/tui-agent-launch-defaults'
 import {
   type AgentStatusHooksSettings,
-  isAgentStatusHooksEnabled,
   isAgentStatusHooksEnabledForAgent
 } from '../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
+import { errorMessage } from '../../../shared/errors/error-message'
 import { probeClaudeCliVersion } from '../../claude/cli-capabilities/claude-hook-event-versions'
 import { detectLocalManagedAgentCliPresence } from './local-agent-cli-presence'
 import {
@@ -27,6 +30,8 @@ import {
   type ManagedAgentHookScriptRefreshOptions
 } from './managed-agent-hook-registry'
 import {
+  pluginAgents,
+  installPluginAgents,
   clearManagedAgentHookOutcomes,
   errorStatus,
   managedAgentHookEvents,
@@ -45,8 +50,9 @@ type InstallOptions = {
   userInitiated?: boolean
   shouldHydrateShellPath?: boolean
   onInstallError?: (agent: AgentHookTarget, error: unknown) => void
-  shouldContinue?: (agent: AgentHookTarget) => boolean
-  agents?: readonly AgentHookTarget[]
+  birthProof?: boolean
+  shouldContinue?: (agent: AgentHookWriteTarget) => boolean
+  agents?: readonly AgentHookWriteTarget[]
   skipCliCheck?: boolean
 }
 
@@ -56,27 +62,9 @@ type ApplyOptions = InstallOptions & {
   keepSharedEntries?: boolean | (() => Promise<boolean>)
 }
 
-type RemoveOptions = {
-  agents?: readonly AgentHookTarget[]
+type RemoveOptions = Pick<InstallOptions, 'agents'> & {
   /** Removes the copies installs made where these launch settings run an agent, too. */
-  launchSettings?: AgentLaunchProfileSettings & Pick<GlobalSettings, 'agentHookAdmission'>
-}
-
-export type StartupManagedHookAction = 'install' | 'skip'
-
-// Settings are per profile but hooks are user-global; startup removal would break other instances.
-export function resolveStartupManagedHookAction(
-  settings: ManagedHookSettings
-): StartupManagedHookAction {
-  return isAgentStatusHooksEnabled(settings) ? 'install' : 'skip'
-}
-
-export function shouldContinueManagedHookStartup(
-  isQuitting: boolean,
-  settings: ManagedHookSettings,
-  agent: AgentHookTarget
-): boolean {
-  return !isQuitting && isAgentStatusHooksEnabledForAgent(settings, agent)
+  launchSettings?: NonNullable<ManagedHookSettings>
 }
 
 let managedWork = Promise.resolve()
@@ -109,7 +97,7 @@ export function refreshManagedAgentHookScripts(
 function eligibleForInstall(
   settings: ManagedHookSettings,
   options: RefreshOptions,
-  agent: AgentHookTarget
+  agent: AgentHookWriteTarget
 ): boolean {
   return (
     readAgentHookAdmissionPhase(settings) === null ||
@@ -152,7 +140,7 @@ async function installHooks(
   await refreshScripts(options, settings)
   const disabled = new Set(normalizeDisabledTuiAgents(settings?.disabledTuiAgents))
   const admitted = readAgentHookAdmissionPhase(settings) !== null
-  const requested = selectedInstallers(options)
+  const requested = selectedInstallers({ agents: options.agents?.filter(isManagedAgentHookTarget) })
   const installers = admitted
     ? requested.filter(
         ([agent]) => disabled.has(agent) || eligibleForInstall(settings, options, agent)
@@ -161,6 +149,14 @@ async function installHooks(
   const targets = installers.flatMap(([agent]) =>
     disabled.has(agent) ? [] : (getManagedAgentHookTarget(agent) ?? [])
   )
+  const plugins =
+    admitted || options.birthProof
+      ? pluginAgents.filter(
+          (agent) =>
+            (!options.agents || options.agents.includes(agent)) &&
+            isAgentStatusHooksEnabledForAgent(settings, agent)
+        )
+      : []
   let presenceByAgent
   try {
     presenceByAgent =
@@ -170,7 +166,7 @@ async function installHooks(
             shouldHydrateShellPath: options.shouldHydrateShellPath
           })
   } catch (error) {
-    const detail = error instanceof Error ? error.message : String(error)
+    const detail = errorMessage(error)
     const skipped = installers.map(([agent]) =>
       disabled.has(agent)
         ? skippedStatus(agent, 'agent_disabled', 'Agent is disabled in Settings.')
@@ -181,7 +177,7 @@ async function installHooks(
   }
 
   const { shouldContinue } = options
-  const results: AgentHookInstallStatus[] = []
+  const results = installPluginAgents(plugins, shouldContinue)
   for (const entry of installers) {
     const [agent] = entry
     if (disabled.has(agent)) {

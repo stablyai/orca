@@ -1,5 +1,8 @@
 import { homedir } from 'node:os'
 import path, { isAbsolute, join, posix, resolve } from 'node:path'
+import type { AgentType } from '../../../shared/agent-status/contracts/agent-status-types'
+import { normalizedOmpProfile } from '../../../shared/agent-launch/startup/omp-profile'
+import { readEnvironmentVariable } from '../../../shared/shell/launch/environment-overlay'
 import { SKILL_INSTALL_PROVIDERS } from '../../../shared/skills/installation/skill-install-providers'
 import { buildWslCapturedLoginShellCommand } from '../../../shared/shell/wsl/wsl-login-shell-command'
 import { toWindowsWslPath } from '../../../shared/file-access/wsl-paths'
@@ -7,6 +10,7 @@ import {
   type DefaultHermesHomeInput,
   resolveDefaultHermesHome
 } from '../../hermes/hermes-default-home'
+import { expandLeadingHomePath } from '../../filesystem/home-path-expansion'
 import { qwenTrustConfigDir } from '../../qwen-code/qwen-config-dir'
 import { runWslProcess } from '../../wsl/execution/wsl-runner'
 import type { SkillProviderRootOverrides } from './skill-provider-destinations'
@@ -73,6 +77,94 @@ export function resolveEnvironmentHomeSkillsRoot(
 ): string | null {
   const agentHome = normalizedRoot(env[variable])
   return agentHome ? join(agentHome, 'skills') : null
+}
+
+// Pi and Prime Agent expand a leading `~` themselves; Copilot and Droid read it as a relative path.
+const HOME_SKILL_ENV_OVERRIDES: Readonly<
+  Partial<
+    Record<AgentType, { variable: string; subSegments: readonly string[]; expandsHome?: true }>
+  >
+> = {
+  copilot: { variable: 'COPILOT_HOME', subSegments: ['skills'] },
+  droid: { variable: 'FACTORY_HOME_OVERRIDE', subSegments: ['.factory', 'skills'] },
+  dsh: { variable: 'DSH_HOME', subSegments: ['skills'] },
+  pi: { variable: 'PI_CODING_AGENT_DIR', subSegments: ['skills'], expandsHome: true },
+  'prime-agent': {
+    variable: 'PRIME_AGENT_CODING_AGENT_DIR',
+    subSegments: ['skills'],
+    expandsHome: true
+  }
+}
+
+function usableOmpConfigDirName(value: string | undefined): string {
+  const trimmed = value?.trim()
+  if (
+    !trimmed ||
+    trimmed.length > PROVIDER_ROOT_MAX_LENGTH ||
+    trimmed.includes('\0') ||
+    isAbsolute(trimmed) ||
+    /^[a-z]:/i.test(trimmed) ||
+    trimmed.split(/[\\/]/).includes('..')
+  ) {
+    return '.omp'
+  }
+  return trimmed
+}
+
+/** Resolve OMP's home skill root, matching OMP's profile, PI_CODING_AGENT_DIR, and PI_CONFIG_DIR precedence. */
+export function resolveOmpSkillsRoot(
+  homeDir: string = homedir(),
+  env: NodeJS.ProcessEnv = process.env
+): string {
+  const defaultRoot = join(homeDir, '.omp', 'agent', 'skills')
+  const resolvedHome = resolve(homeDir)
+  const configDirName = usableOmpConfigDirName(readEnvironmentVariable(env, 'PI_CONFIG_DIR'))
+  const ompProfile = readEnvironmentVariable(env, 'OMP_PROFILE')
+  const piProfile = readEnvironmentVariable(env, 'PI_PROFILE')
+  const profile = normalizedOmpProfile(ompProfile !== undefined ? ompProfile : piProfile)
+  if (profile === null) {
+    return defaultRoot
+  }
+  const agentDirOf = (name: string) => resolve(homeDir, configDirName, 'profiles', name, 'agent')
+  if (profile) {
+    const profileAgentDir = agentDirOf(profile)
+    return isUsableProviderHome(profileAgentDir, resolvedHome, path)
+      ? join(profileAgentDir, 'skills')
+      : defaultRoot
+  }
+  const rawAgentDir = readEnvironmentVariable(env, 'PI_CODING_AGENT_DIR')?.trim()
+  // OMP ignores a folder a parent run derived from the PI_PROFILE that OMP_PROFILE now overrides.
+  const inheritedProfile = normalizedOmpProfile(piProfile)
+  if (rawAgentDir && !(inheritedProfile && rawAgentDir === agentDirOf(inheritedProfile))) {
+    const relocated = normalizedRoot(expandLeadingHomePath(rawAgentDir, homeDir))
+    if (relocated && isUsableProviderHome(relocated, resolvedHome, path)) {
+      return join(relocated, 'skills')
+    }
+  }
+  const defaultAgentDir = resolve(homeDir, configDirName, 'agent')
+  return isUsableProviderHome(defaultAgentDir, resolvedHome, path)
+    ? join(defaultAgentDir, 'skills')
+    : defaultRoot
+}
+
+/** Resolve an agent's own home skill folder, honoring its host env override when valid. */
+export function resolveHomeSkillFolderRoot(
+  owner: AgentType,
+  homeDir: string,
+  defaultSegments: readonly string[],
+  env: NodeJS.ProcessEnv = process.env
+): string {
+  if (owner === 'omp') {
+    return resolveOmpSkillsRoot(homeDir, env)
+  }
+  const override = HOME_SKILL_ENV_OVERRIDES[owner]
+  const value = override ? env[override.variable]?.trim() : undefined
+  const relocated = normalizedRoot(
+    value && override?.expandsHome ? expandLeadingHomePath(value, homeDir) : value
+  )
+  return relocated && override
+    ? join(relocated, ...override.subSegments)
+    : join(homeDir, ...defaultSegments)
 }
 
 export function resolveDefaultHermesSkillsRoot(input: DefaultHermesHomeInput): string {

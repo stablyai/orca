@@ -543,7 +543,7 @@ const agyLines = (...items: string[]) =>
     t.startsWith('> ') ? agyReplyLine(i, t.slice(2), i + 1) : agyUserLine(i, t, i + 1)
   )
 
-it('preserves output-less unrecorded failures while rewinding output-bearing failures and genuine rewinds', async () => {
+it('keeps omitted failures and their retries without hiding a genuine rewind', async () => {
   const s = 'session-sta-29572-failures'
   const h = await setupHarness(s)
   type Live = Awaited<ReturnType<typeof h.openForWrite>>
@@ -615,7 +615,50 @@ it('preserves output-less unrecorded failures while rewinding output-bearing fai
     input: {},
     state: 'completed'
   })
+  await ok(l0, 'retry', 'Tool', 'Done.', 4)
+  await fail(l0, 'first', 'Read', 'failed', {
+    kind: 'message',
+    role: 'assistant',
+    blocks: [{ type: 'text', text: 'Yes.' }]
+  })
+  await ok(l0, 'again', 'Read', 'Yes.', 6)
   await l0.close()
+  await h.writeTranscript(
+    agyLines(
+      'Check',
+      '> OK.',
+      'Analyze',
+      'Tool',
+      '> Done.',
+      'Read',
+      '> Yes.',
+      'Outside',
+      '> Imported.'
+    ),
+    4
+  )
+  const retry = await h.openAtRest()
+  expect((await itemsOf(retry.journal)).slice(-18)).toEqual([
+    'user:Tool',
+    'turn:failure',
+    'status:failed',
+    'tool:bash',
+    'user:Tool',
+    'turn:success',
+    'assistant:Done.',
+    'user:Read',
+    'turn:failure',
+    'status:failed',
+    'assistant:Yes.',
+    'user:Read',
+    'turn:success',
+    'assistant:Yes.',
+    'status:continued-outside',
+    'user:Outside',
+    'turn:',
+    'assistant:Imported.'
+  ])
+  await retry.journal.close()
   await h.writeTranscript(agyLines('Check', '> OK.'), 5)
   const o0 = await h.openAtRest()
   expect(await itemsOf(o0.journal)).toEqual(kept.slice(0, 3))

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, vi, type Mock } from 'vitest'
-import type * as WorktreeLogic from '../ipc/worktrees/paths/worktree-logic'
+import type * as WorktreeLogic from '../workspaces/paths/worktree-logic'
 import type { Store } from '../persistence/loading-store/store'
 import type { Repo } from '../../shared/repository/repo-types'
 import { resolveWorktreeAddBaseRef } from '../../shared/worktree/base-refs/base-ref'
@@ -67,7 +67,7 @@ vi.mock('../workspaces/execution-host/project-runtime-git-options', () => ({
   getWorktreeMirrorDistro: () => undefined,
   getWorktreeCreationMirrorDistro: () => undefined
 }))
-vi.mock('../ipc/worktrees/paths/worktree-logic', async (importOriginal) => ({
+vi.mock('../workspaces/paths/worktree-logic', async (importOriginal) => ({
   isOrphanedWorktreeError: (await importOriginal<typeof WorktreeLogic>()).isOrphanedWorktreeError,
   computeWorkspaceRoot: mocks.computeWorkspaceRoot,
   computeWorkspaceRootAsync: mocks.computeWorkspaceRootAsync,
@@ -78,11 +78,6 @@ vi.mock('../ipc/worktrees/paths/worktree-logic', async (importOriginal) => ({
 }))
 
 import { _resetWorktreeCreatePreparationsForTests } from '../workspaces/creation/preparation/worktree-create-preparation'
-
-// Evictions and retries are fire-and-forget, so let them settle before asserting.
-export function flushBackgroundWork(ms = 0): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms))
-}
 
 const EXISTING_REFS = new Set([
   'refs/heads/main',

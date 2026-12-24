@@ -137,6 +137,20 @@ function gitCommandVariant(args: readonly string[]): string {
   }
 }
 
+// stderr stays out: it can hold paths and branch names.
+function describeGitFailure(cause: unknown): string {
+  const details: string[] = []
+  if (cause && typeof cause === 'object') {
+    if ('code' in cause && typeof cause.code === 'number') {
+      details.push(`exit ${cause.code}`)
+    }
+    if ('signal' in cause && typeof cause.signal === 'string') {
+      details.push(`signal ${cause.signal}`)
+    }
+  }
+  return details.length > 0 ? `Git command failed (${details.join(', ')})` : 'Git command failed'
+}
+
 function safeGitSpan(span: ActiveSpan): ActiveSpan {
   return {
     ...span,
@@ -147,7 +161,7 @@ function safeGitSpan(span: ActiveSpan): ActiveSpan {
           ? 'Git command cancelled'
           : name === 'GitCommandTimeoutError'
             ? 'Git command timed out'
-            : 'Git command failed'
+            : describeGitFailure(cause)
       )
     },
     interrupt() {
