@@ -23,7 +23,7 @@ import {
   botSharePrincipalOf
 } from '../../runtime/rpc/server/pairing/device-principal'
 import { OrcaRuntimeRpcServer } from '../../runtime/rpc/server/runtime-rpc'
-import { acceptBotShare } from '../bot-team-share-deliveries'
+import { acceptBotShare } from '../sharing/bot-team-share-deliveries'
 import { O, OTHER, rig, settleTeammateRig, SHARED, TEAMMATE } from './teammate-tabs.test-support'
 import { withTeamSharingOn } from './team-sharing-switch.test-fixture'
 

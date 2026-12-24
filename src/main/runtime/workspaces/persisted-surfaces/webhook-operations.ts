@@ -1,6 +1,6 @@
 import type { WebhookHostService } from '../../../webhooks/webhook-host-service'
 import { OrcaRuntimeWithOrchestrationDatabaseBinding } from './orchestration-database-binding'
-import { orcaSignInServer } from '../../../bots/orca-sign-in-server'
+import { orcaSignInServer } from '../../../bots/hosts/orca-sign-in-server'
 
 export abstract class OrcaRuntimeWithWebhookOperations extends OrcaRuntimeWithOrchestrationDatabaseBinding {
   private webhooks: WebhookHostService | null = null
