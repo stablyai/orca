@@ -129,6 +129,12 @@ export function BotSidebarOptionsMenu({
         value={view.sortBy}
         onChange={(sortBy) => setView({ sortBy })}
       />
+      <FilterToggleRow
+        icon={<GitBranch className="size-3.5" />}
+        label={t('bots.options.showWorktreeDetails', 'Show worktree details')}
+        checked={view.showWorktreeDetails === true}
+        onChange={(showWorktreeDetails) => setView({ showWorktreeDetails })}
+      />
       <DropdownMenuSeparator />
       <SectionHeading section="filters" />
       <FilterToggleRow

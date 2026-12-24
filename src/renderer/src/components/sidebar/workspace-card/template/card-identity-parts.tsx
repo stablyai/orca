@@ -93,6 +93,7 @@ function CardTitle({
         quietLine && !unread && !card.isActiveSurface && 'text-muted-foreground'
       )}
       editingClassName="flex-1"
+      wrapTitle={Boolean(card.workerDetails)}
       titleWrapper={props.tooltip === false ? withoutTitleTooltip : undefined}
       onEditingChange={affiliateListMode ? undefined : card.setTitleRenaming}
       onRename={card.handleRenameTitle}

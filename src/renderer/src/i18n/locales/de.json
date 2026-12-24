@@ -31898,6 +31898,7 @@
       "activeFilters_one": "Bot-Optionen ({{count}} Filter aktiv)",
       "activeFilters_other": "Bot-Optionen ({{count}} Filter aktiv)",
       "sortBy": "Sortieren nach",
+      "showWorktreeDetails": "Worktree-Details anzeigen",
       "sortManual": "Manuell",
       "sortSmart": "Agentenaktivität",
       "sortRecent": "Zuletzt aktiv",

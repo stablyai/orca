@@ -1,4 +1,5 @@
 import { useCallback, useState } from 'react'
+import { botWorktreeDetails } from '../identity/bot-worktree-details'
 import { useWorkspaceReferenceDetails } from '../review/use-workspace-reference-details'
 import { getReadonlyWorkspaceAttachments } from '../../../../../../shared/workspace-attachments/workspace-attachments'
 import { summarizeWorkspaceReviewChecks } from '../../../../../../shared/workspace-attachments/workspace-review-checks'
@@ -194,6 +195,11 @@ export function useWorktreeCardController(props: ResolvedWorktreeCardProps) {
     settings: foundation.settings
   })
 
+  const workerDetails =
+    compactLine && props.showWorktreeDetails && !review.isFolder
+      ? botWorktreeDetails(props, review.branch, linked.visibleCardTitle)
+      : null
+
   return {
     ...props,
     isActive: effectiveIsActive,
@@ -201,6 +207,8 @@ export function useWorktreeCardController(props: ResolvedWorktreeCardProps) {
     ...foundation,
     ...review,
     ...linked,
+    workerDetails,
+    visibleCardTitle: workerDetails?.title ?? linked.visibleCardTitle,
     setTitleRenaming,
     detailsHoverControl,
     reportReferenceHoverOpen,

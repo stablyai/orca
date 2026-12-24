@@ -32093,6 +32093,7 @@
       "title": "ボットのオプション",
       "activeFilters_other": "ボットのオプション（{{count}} 件のフィルターが有効）",
       "sortBy": "並べ替え",
+      "showWorktreeDetails": "ワークツリーの詳細を表示",
       "sortManual": "手動",
       "sortSmart": "Agent のアクティビティ",
       "sortRecent": "最近",

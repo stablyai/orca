@@ -32125,6 +32125,7 @@
       "title": "Bot 選項",
       "activeFilters_other": "Bot 選項（已啟用 {{count}} 個篩選條件）",
       "sortBy": "排序方式",
+      "showWorktreeDetails": "顯示工作樹詳情",
       "sortManual": "手動",
       "sortSmart": "代理程式活動",
       "sortRecent": "最近活動",
