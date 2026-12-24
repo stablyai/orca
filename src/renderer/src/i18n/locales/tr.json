@@ -35155,6 +35155,34 @@
     "checkAction": "Uyumluluğu kontrol et",
     "settingsStatus": "Orca {{version}}, macOS {{macos}} veya sonraki bir sürümü gerektirir. Bu, Mac’iniz için en son sürümdür."
   },
+  "scriptDebug": {
+    "example": "KEY=değer",
+    "panel": "Çalıştır ve hata ayıkla",
+    "debug": "Hata ayıkla",
+    "stop": "Durdur",
+    "continue": "Devam et",
+    "next": "Üzerinden geç",
+    "in": "İçine gir",
+    "out": "Dışarı çık",
+    "breakpoint": "Kesme noktasını değiştir",
+    "cwd": "Çalışma dizini",
+    "env": "Ortam değişkenleri",
+    "save": "Çalıştırmadan önce dosyayı kaydedin.",
+    "invalid": "Argümanları, çalışma dizinini ve KEY=value satırlarını kontrol edin.",
+    "variables": "Yerel değişkenler",
+    "stack": "Çağrı yığını",
+    "exit": "Çıkış kodu {{code}}"
+  },
+  "runConfiguration": {
+    "example": "--name \"Merhaba dünya\"",
+    "title": "Çalıştırma yapılandırması",
+    "runtime": "Çalışma zamanı",
+    "file": "Betik yolu",
+    "args": "Argümanlar",
+    "run": "Çalıştır",
+    "debug": "Terminalde hata ayıkla",
+    "invalid": "Betik uzantısını ve argümanları kontrol edin. Kabuk ifadeleri desteklenmez."
+  },
   "gitGraph": {
     "copyHash": "Commit karmasını kopyala",
     "parents": "Üst commitler",

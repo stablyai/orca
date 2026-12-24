@@ -31133,6 +31133,34 @@
     "checkAction": "互換性を確認",
     "settingsStatus": "Orca {{version}} には macOS {{macos}} 以降が必要です。この Mac ではこのバージョンが最新です。"
   },
+  "scriptDebug": {
+    "example": "KEY=値",
+    "panel": "実行とデバッグ",
+    "debug": "デバッグ",
+    "stop": "停止",
+    "continue": "続行",
+    "next": "ステップオーバー",
+    "in": "ステップイン",
+    "out": "ステップアウト",
+    "breakpoint": "ブレークポイントを切り替え",
+    "cwd": "作業ディレクトリ",
+    "env": "環境変数",
+    "save": "実行前にファイルを保存してください。",
+    "invalid": "引数、作業ディレクトリ、KEY=value の各行を確認してください。",
+    "variables": "ローカル変数",
+    "stack": "呼び出し履歴",
+    "exit": "終了コード {{code}}"
+  },
+  "runConfiguration": {
+    "example": "--name \"こんにちは 世界\"",
+    "title": "実行構成",
+    "runtime": "ランタイム",
+    "file": "スクリプトのパス",
+    "args": "引数",
+    "run": "実行",
+    "debug": "ターミナルでデバッグ",
+    "invalid": "スクリプトの拡張子と引数を確認してください。シェル式は使用できません。"
+  },
   "gitGraph": {
     "copyHash": "コミットハッシュをコピー",
     "parents": "親コミット",

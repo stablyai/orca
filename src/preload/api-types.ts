@@ -1,3 +1,4 @@
+import type { ScriptDebugApi } from '../shared/editor/script-debug'
 import type {
   AntigravityAccountsApi,
   ClaudeAccountsApi,
@@ -106,6 +107,7 @@ import type {
 type Merged<T> = { [K in keyof T]: T[K] }
 
 export type PreloadApi = {
+  scriptDebug?: ScriptDebugApi
   app: AppApi
   orcaProfiles: OrcaProfileApi
   platform: PlatformApi
