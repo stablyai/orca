@@ -19,6 +19,8 @@ export type RestoredHandlePanesHost = {
   /** Throws for a stale, not-ready or structured-worker handle. */
   getLiveLeaf(handle: string): RuntimeLeafRecord
   mainShowsWorkspace(worktreeId: string): boolean
+  /** Its checkout is being removed and no start of the pane is live or pending. */
+  isHeldByRemoval(pane: RestoredPane): boolean
 }
 
 /** Starts the saved pane a handle names, for a caller about to write to it or wait on it. */
@@ -26,13 +28,14 @@ export class RestoredHandlePanes {
   constructor(private readonly host: RestoredHandlePanesHost) {}
 
   /** Return null synchronously unless main must start this saved pane or wake its slept agent; use the started terminal's handle until binding/adoption catches up. */
-  start(handle: string, bounds: CallerBounds = {}): Promise<string> | null {
+  start(handle: string, bounds: CallerBounds & { passive?: true } = {}): Promise<string> | null {
     const slept = this.host.wakeSleptAgentHandle(handle, bounds)
     if (slept) {
       return slept
     }
     const pane = this.paneToStart(handle)
-    if (!pane) {
+    // A wait can join a pending start without reopening a leftover.
+    if (!pane || (bounds.passive && this.host.isHeldByRemoval(pane))) {
       return null
     }
     return withinCallerBounds(this.host.ensurePaneStarted(pane), {

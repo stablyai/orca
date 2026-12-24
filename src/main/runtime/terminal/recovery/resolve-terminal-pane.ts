@@ -18,7 +18,7 @@ import type {
 } from '../records/runtime-terminal-state-records'
 import type { ResolvedWorktree } from '../../workspaces/catalog/runtime-worktree-path-identity'
 import { InFlightPromiseDedupe } from '../../../../shared/concurrency/in-flight-promise-dedupe'
-import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
+import { makePaneKey, parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import {
   buildVisibleSnapshotReadFallback,
   labelTerminalReadSource,
@@ -50,7 +50,10 @@ export abstract class OrcaRuntimeWithResolveTerminalPane extends OrcaRuntimeWith
     hasLivePty: (handle) => Boolean(this.getLivePtyForHandle(handle)),
     getLiveLeaf: (handle) => this.getLiveLeafForHandle(handle).leaf,
     mainShowsWorkspace: (worktreeId) =>
-      startedMainTerminalSurfaces(this)?.ownsWorkspace(worktreeId) ?? false
+      startedMainTerminalSurfaces(this)?.ownsWorkspace(worktreeId) ?? false,
+    isHeldByRemoval: ({ worktreeId, tabId, leafId }) =>
+      this.isRemovingTabWorkspace(worktreeId, tabId) &&
+      !this.paneStarter().hasLiveOrPendingStart(worktreeId, makePaneKey(tabId, leafId))
   })
 
   /** Resume an Agent-slept pane in place; null when the handle names no slept agent. */
