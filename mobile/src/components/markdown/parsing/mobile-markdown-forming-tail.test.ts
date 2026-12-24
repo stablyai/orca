@@ -150,6 +150,8 @@ describe('forming tail while a reply grows', () => {
       ['- $$\n  [0\n  $$\n- **partial', true, '[0\npartial\n'],
       ['$20~25$ **partial', true, '20~25\n \npartial\n'],
       ['Costs $5 and **partial', true, 'Costs $5 and \npartial\n'],
+      ['1. If i<n, \\(a\\) **b**\n2. ', true, 'If i<n, \na\n \nb\n'],
+      ['[^1]: $$x$$\n\nText[^1] **partial', true, 'Text\n \npartial\nx\n'],
       // A formula still arriving stays as typed; bold opened before it does not turn raw again.
       [String.raw`**Cost \(x_i`, true, 'Cost\n (x_i\n'],
       [String.raw`Earlier \(x_i **partial`, false, 'Earlier (x_i **partial\n'],
