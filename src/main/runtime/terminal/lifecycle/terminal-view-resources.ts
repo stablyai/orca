@@ -286,7 +286,7 @@ export abstract class OrcaRuntimeWithFitOverrideListeners extends OrcaRuntimeWit
 
   protected terminalFileUriHostnameByPtyId = new Map<string, string>()
 
-  // Guard one hydration per PTY: pending serializes live writes, done includes skipped attempts (docs/mobile-prefer-renderer-scrollback.md).
+  // Guard one hydration per PTY: pending serializes live writes, done includes skipped attempts.
   protected headlessHydrationState = new Map<string, 'pending' | 'done'>()
 
   // Key transient fit overrides by stable PTY, not reissued handle; restart must drop them.
@@ -306,7 +306,7 @@ export abstract class OrcaRuntimeWithFitOverrideListeners extends OrcaRuntimeWit
   // Desktop mode prevents mobile fit until a deliberate gesture; 'desktop-restore-hold' is cleared by explicit mobile open.
   protected mobileDisplayModes = new Map<string, 'auto' | 'desktop' | 'desktop-restore-hold'>()
 
-  // Keep independent client records per PTY; subscribedAt selects restore baseline, lastActedAt selects the active viewport (docs/mobile-presence-lock.md).
+  // Keep independent client records per PTY; subscribedAt selects restore baseline, lastActedAt selects the active viewport.
   protected mobileSubscribers = new Map<string, Map<string, PendingSoftLeaverEntry['record']>>()
 
   protected readonly mainDaemonAttachments = new MainDaemonAttachments({
@@ -326,6 +326,7 @@ export abstract class OrcaRuntimeWithFitOverrideListeners extends OrcaRuntimeWit
     getController: () => this.ptyController,
     getPty: (ptyId) => this.ptysById.get(ptyId) ?? null,
     touchSnapshot: (ptyId) => this.touchMobileSessionSnapshotsForPty(ptyId),
+    releaseScreenIdle: (ptyId, inFront) => this.releaseScreenIdle(ptyId, inFront),
     pendingAttach: (ptyId) => this.mainDaemonAttachments.pending(ptyId),
     finishDelayedSnapshot: (ptyId, changed) => {
       if (this.mobileSessionTabListeners.size > 0) {
@@ -337,7 +338,7 @@ export abstract class OrcaRuntimeWithFitOverrideListeners extends OrcaRuntimeWit
     }
   })
 
-  // Remote xterms own query replies; ref-count streams and retain suppression through mobile soft-leave grace (terminal-query-authority.md).
+  // Remote xterms own query replies; ref-count streams and retain suppression through mobile soft-leave grace.
   protected readonly terminalViewSubscribers = new RuntimeTerminalViewSubscribers({
     notifyPresenceChanged: (ptyId) => this.notifyRemoteTerminalViewPresenceChanged(ptyId),
     hasMobileSubscribers: (ptyId) => (this.mobileSubscribers.get(ptyId)?.size ?? 0) > 0,
