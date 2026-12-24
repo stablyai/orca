@@ -62,7 +62,8 @@ export async function deliverLarkTurnReply(params: {
   appId: string
   target: LarkDeliveryTarget
   fill: { outcome: string; answerDeliveryId: string; tookMs?: number; filledAt: number }
-  markdown: string
+  /** Null when the turn left nothing to say: only its card folds. */
+  markdown: string | null
   replyInThreadDisabled: Set<string>
   claimed?: ClaimedLarkStatusCard
   persistPatch?: boolean
@@ -92,7 +93,9 @@ export async function deliverLarkTurnReply(params: {
   }
   // Before the fold, so the answer follows it at once.
   const answer =
-    outcome === 'no_answer' ? undefined : await larkMentionText(client, target, markdown)
+    outcome === 'no_answer' || markdown === null
+      ? undefined
+      : await larkMentionText(client, target, markdown)
   let folded = false
   if (claimed && !claimed.alreadyPatched) {
     folded = await updater(true)!(
@@ -101,6 +104,12 @@ export async function deliverLarkTurnReply(params: {
         ...resolveLarkSettledTurnFields(fill, claimed)
       })
     )
+    if (markdown === null && !folded && stateStore.hasPendingStatusCard(appId, claimed.messageId)) {
+      throw new Error('the status card may still show Working')
+    }
+  }
+  if (markdown === null) {
+    return
   }
   const legacyInPlace = claimed?.alreadyPatched
     ? { statusCardMessageId: claimed.messageId, updateStatusCard: updater() }
@@ -150,7 +159,7 @@ export async function deliverDirectLarkTurnEnd(params: {
   if (ended) {
     ended.statusMessageId = undefined
   }
-  if (!target || !direct || direct.markdown === null) {
+  if (!target || !direct) {
     if (cardId && ended) {
       await deletePendingStatusCard(client, stateStore, ended.appId, cardId)
     }
@@ -182,7 +191,7 @@ export async function deliverDirectLarkTurnEnd(params: {
       claimed,
       persistPatch: false
     })
-    if (!ended) {
+    if (!ended && direct.markdown !== null) {
       params.onSendOutcome?.(appId, 'sent')
     }
   } catch (err: unknown) {
