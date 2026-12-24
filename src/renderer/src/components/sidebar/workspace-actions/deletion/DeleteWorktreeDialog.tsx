@@ -36,6 +36,7 @@ import { useConfirmedWorktreeDeleteTargets } from './use-confirmed-worktree-dele
 import { runLineageDeleteAll } from './delete-worktree-lineage-delete-all'
 import { runDialogForceDelete } from './delete-worktree-dialog-force-delete'
 import { getDeleteStateForWorktreeHost } from './worktree-delete-state-host-match'
+import { useSidebarHostScopeOptions } from '../../worktree-list/controls/use-sidebar-host-scope-options'
 import { useDeleteWorktreeHostLabels } from './use-delete-worktree-host-labels'
 import { confirmUnsavedDiscard } from '@/store/slices/worktrees/teardown/removed-workspace-unsaved-files'
 import { useDeleteWorktreeDialogTargets } from './use-delete-worktree-dialog-targets'
@@ -54,7 +55,8 @@ const DeleteWorktreeDialog = React.memo(function DeleteWorktreeDialog() {
   const allWorktrees = useAllWorktrees()
   const repos = useAppStoreKey('repos')
   const worktreeLineageById = useAppStoreKey('worktreeLineageById')
-  const hostLabelById = useDeleteWorktreeHostLabels()
+  const { hostOptions } = useSidebarHostScopeOptions()
+  const hostLabelById = useDeleteWorktreeHostLabels(hostOptions)
   const isOpen = activeModal === 'delete-worktree'
   const worktreeId = typeof modalData.worktreeId === 'string' ? modalData.worktreeId : ''
   const worktreeIds = useMemo(
