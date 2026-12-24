@@ -1,8 +1,9 @@
 // One-pass tokenization for the resume guard’s limited shell syntax.
-const BLANKS = /[^\S\r\n]+/y
+// Runs are capped to keep each step short; a longer word or blank run takes several.
+const BLANKS = /[^\S\r\n]{1,65536}/y
 // Unquoted text (preserving `\(` / `\)` / `\\` and stopping before `$(`, `<(`, `>(`) or a redirection.
 const WORD_PIECE =
-  /(?:\\(?:\\|[()$<>])|\$(?!\()|[^\s&|;"'<>()$\\]+|\\(?![\\()$<>]))+|[<>]&|&>|[<>](?!\()/y
+  /(?:\\(?:\\|[()$<>])|\$(?!\()|[^\s&|;"'<>()$\\]{1,1024}|\\(?![\\()$<>])){1,64}|[<>]&|&>|[<>](?!\()/y
 const SEPARATOR = /&&|\|\||[$<>]\(|[&|;()]|\r\n|\r|\n/y
 const GROUP_OPEN = new Set(['(', '$(', '<(', '>('])
 const LINE_BREAKS = new Set(['\r\n', '\r', '\n'])
@@ -10,21 +11,11 @@ const LINE_BREAKS = new Set(['\r\n', '\r', '\n'])
 const CONTINUATION_MARKS = new Set(['\\', '`', '^'])
 const COMMAND_PREFIXES = new Set(['{', '}', '!'])
 
-// Splitting runs on the main thread. Only an unquoted wall of text nears this; a long quoted prompt is one part.
-const MAX_PARTS = 50_000
-
-type PartsLeft = { count: number }
+/** `index` counts the commands of a line in the order their first words appear. */
+export type ShellCommand = { words: string[]; index: number }
 type ShellToken =
   | { word: string; continuesLine: boolean; joined: boolean; quoted: boolean }
   | { separator: string; joined: boolean }
-
-function pushWord(words: string[], text: string, joined: boolean): void {
-  if (joined && words.length > 0) {
-    words[words.length - 1] += text
-  } else {
-    words.push(text)
-  }
-}
 
 /** Bash and zsh read `{` and `!` as syntax only where a command, or one timed by `time`, starts. */
 function isCommandPrefix(words: readonly string[], word: string): boolean {
@@ -35,94 +26,115 @@ function isCommandPrefix(words: readonly string[], word: string): boolean {
   )
 }
 
-/** Split commands into unquoted words, in start order; a nested command leaves `()` in its outer command.
- *  Null when the line has too many parts to split, so nothing is known about it. */
-export function shellCommands(text: string): string[][] | null {
-  const left: PartsLeft = { count: MAX_PARTS }
-  let words: string[] = []
-  const commands = [words]
-  const enclosing: string[][] = []
+/** Split commands into unquoted words, each as it ends; a nested command leaves `()` in its outer command.
+ *  Null marks a short step without a finished command, so the caller can bound or slice a long line. */
+export function* shellCommands(text: string): Generator<ShellCommand | null> {
+  let command: ShellCommand = { words: [], index: -1 }
+  let started = 0
+  const enclosing: ShellCommand[] = []
   let continuesLine = false
-  for (const token of shellTokens(text, left)) {
+  const pushWord = (word: string, joined: boolean): void => {
+    const { words } = command
+    if (joined && words.length > 0) {
+      words[words.length - 1] += word
+      return
+    }
+    if (command.index < 0) {
+      command.index = started++
+    }
+    words.push(word)
+  }
+  for (const token of shellTokens(text)) {
+    if (!token) {
+      yield null
+      continue
+    }
     if ('word' in token) {
-      if (token.quoted || token.joined || !isCommandPrefix(words, token.word)) {
-        pushWord(words, token.word, token.joined)
+      if (token.quoted || token.joined || !isCommandPrefix(command.words, token.word)) {
+        pushWord(token.word, token.joined)
       }
       continuesLine = token.continuesLine
       continue
     }
     const { separator, joined } = token
+    let ended: ShellCommand | null = null
     if (continuesLine && LINE_BREAKS.has(separator)) {
-      const continued = words.pop()!.slice(0, -1)
+      const continued = command.words.pop()!.slice(0, -1)
       if (continued) {
-        words.push(continued)
+        command.words.push(continued)
       }
     } else if (separator === ')') {
       const outer = enclosing.pop()
       if (outer) {
-        words = outer
+        ended = command
+        command = outer
       } else {
-        pushWord(words, separator, joined)
+        pushWord(separator, joined)
       }
     } else {
       if (GROUP_OPEN.has(separator)) {
-        if (separator !== '(' || words.length > 0) {
-          pushWord(words, `${separator})`, joined)
+        if (separator !== '(' || command.words.length > 0) {
+          pushWord(`${separator})`, joined)
         }
-        enclosing.push(words)
+        enclosing.push(command)
+      } else {
+        ended = command
       }
-      words = []
-      commands.push(words)
+      command = { words: [], index: -1 }
     }
     continuesLine = false
+    yield ended?.words.length ? ended : null
   }
-  return left.count < 0 ? null : commands.filter((command) => command.length > 0)
+  for (const unclosed of [...enclosing, command]) {
+    yield unclosed.words.length > 0 ? unclosed : null
+  }
 }
 
-function* shellTokens(text: string, left: PartsLeft): Generator<ShellToken> {
+/** Yields null after each part of a word, a run of blanks, and each escaped quote. */
+function* shellTokens(text: string): Generator<ShellToken | null> {
   // Once a quote of a kind has no closing quote, no later one of that kind has either.
   const unclosedFrom = { '"': text.length, "'": text.length }
   const lastClose = text.lastIndexOf(')')
   let index = 0
   let joined = false
   let inComment = false
-  while (index < text.length && left.count-- > 0) {
+  while (index < text.length) {
     BLANKS.lastIndex = index
     if (BLANKS.test(text)) {
       index = BLANKS.lastIndex
       joined = false
+      yield null
       continue
     }
     // A word joins unquoted text and quoted runs: `--session="a b"` is one word.
-    const pieces: string[] = []
-    let continuesLine = false
+    const wordStart = index
+    let word = ''
+    let unquotedEnd = false
     let quoted = false
     inComment ||= !joined && text[index] === '#'
-    while (index < text.length && left.count-- > 0) {
+    while (index < text.length) {
       WORD_PIECE.lastIndex = index
       const quote = text[index]
       if (WORD_PIECE.test(text)) {
-        pieces.push(text.slice(index, WORD_PIECE.lastIndex))
+        word += text.slice(index, WORD_PIECE.lastIndex)
         index = WORD_PIECE.lastIndex
-        continuesLine = endsWithContinuation(text, index)
+        unquotedEnd = true
       } else if (quote === '"' || quote === "'") {
-        const close = index < unclosedFrom[quote] ? closingQuote(text, index, left) : -1
+        const close = index < unclosedFrom[quote] ? yield* closingQuote(text, index) : -1
         if (close === -1) {
           unclosedFrom[quote] = index
         }
-        pieces.push(close === -1 ? quote : text.slice(index + 1, close))
+        word += close === -1 ? quote : text.slice(index + 1, close)
         quoted = true
-        continuesLine = false
+        unquotedEnd = false
         index = close === -1 ? index + 1 : close + 1
       } else {
         break
       }
+      yield null
     }
-    if (left.count < 0) {
-      return
-    }
-    if (pieces.length > 0) {
-      const word = pieces.length === 1 ? pieces[0]! : pieces.join('')
+    if (index > wordStart) {
+      const continuesLine = unquotedEnd && endsWithContinuation(text, index)
       yield { word, continuesLine, joined, quoted }
       joined = true
       continue
@@ -133,6 +145,7 @@ function* shellTokens(text: string, left: PartsLeft): Generator<ShellToken> {
     // zsh and cmd pass on what follows `#`, so a comment only makes its parentheses plain text.
     // cmd also passes on a lone `(`.
     if ((inComment && /[()]/.test(separator)) || (separator === '(' && index > lastClose)) {
+      yield null
       yield { word: separator, continuesLine: false, joined, quoted: false }
       joined = true
       continue
@@ -156,13 +169,14 @@ function endsWithContinuation(text: string, end: number): boolean {
   return last === '\\' ? trailingBackslashes(text, end) % 2 === 1 : CONTINUATION_MARKS.has(last)
 }
 
-function closingQuote(text: string, open: number, left: PartsLeft): number {
+function* closingQuote(text: string, open: number): Generator<null, number> {
   const quote = text[open]!
   let at = text.indexOf(quote, open + 1)
-  while (at !== -1 && left.count-- > 0) {
+  while (at !== -1) {
     if (quote !== '"' || trailingBackslashes(text, at) % 2 === 0) {
       return at
     }
+    yield null
     at = text.indexOf(quote, at + 1)
   }
   return -1

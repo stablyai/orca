@@ -5,6 +5,7 @@ import {
 } from '../../native-chat/conversation-adoption/structured-agent-cli-conversations'
 import type { StructuredAgentRuntimeMetadata } from '../../runtime/agent-session/installation/structured-agent-runtime-registration-types'
 import { ORCA_CLI_BASENAME } from '../../../shared/cli/orca-cli-invocations'
+import { yieldToEventLoop } from '../../../shared/concurrency/event-loop-yield'
 import { shellCommands } from './shell-command-splitting'
 import { commandName, commandProgramIndex } from './shell-command-words'
 import type { StructuredAgentId } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
@@ -258,7 +259,11 @@ function sameIdInAnyCase(target: string, rowSessionId: string): boolean {
   return target.toLowerCase() === rowSessionId.toLowerCase()
 }
 
-/** A line that could not be read may resume any session, from any folder. */
+// Callers that cannot wait stop here. Only an unquoted wall of text nears it; a long quoted prompt is one step.
+const MAX_SYNC_STEPS = 50_000
+const PARSE_SLICE_MS = 8
+
+/** A line too long to read at once may resume any session, from any folder. */
 function possibleResume({
   definition,
   sessionHistory
@@ -272,11 +277,41 @@ function possibleResume({
   }
 }
 
+/** For callers that cannot wait: a line past the step limit is reported as a possible resume. */
 export function parseResumeInvocations(command: string | readonly string[]): ResumeInvocation[] {
-  const commands = typeof command === 'string' ? shellCommands(command) : [command]
-  if (!commands) {
-    return STRUCTURED_AGENT_RUNTIME_METADATA.map(possibleResume)
+  const steps = resumeInvocationSteps(command)
+  for (let count = 0; count < MAX_SYNC_STEPS; count += 1) {
+    const step = steps.next()
+    if (step.done) {
+      return step.value
+    }
   }
+  return STRUCTURED_AGENT_RUNTIME_METADATA.map(possibleResume)
+}
+
+/** Reads a line of any length, in slices that leave the event loop free. */
+export async function readResumeInvocations(
+  command: string | readonly string[]
+): Promise<ResumeInvocation[]> {
+  const steps = resumeInvocationSteps(command)
+  let sliceStart = performance.now()
+  for (;;) {
+    const step = steps.next()
+    if (step.done) {
+      return step.value
+    }
+    if (performance.now() - sliceStart >= PARSE_SLICE_MS) {
+      await yieldToEventLoop()
+      sliceStart = performance.now()
+    }
+  }
+}
+
+function* resumeInvocationSteps(
+  command: string | readonly string[]
+): Generator<void, ResumeInvocation[]> {
+  const commands =
+    typeof command === 'string' ? shellCommands(command) : [{ words: command, index: 0 }]
   // One binary can run the chats of several agents; a resume of it is checked against each.
   const binaries = new Map<string, StructuredAgentRuntimeMetadata[]>()
   for (const registration of STRUCTURED_AGENT_RUNTIME_METADATA) {
@@ -286,9 +321,12 @@ export function parseResumeInvocations(command: string | readonly string[]): Res
   }
   // Match programs only; agent names in arguments and prompts cannot resume sessions.
   const invocations: ResumeInvocation[] = []
-  let commandIndex = 0
-  for (const words of commands) {
-    const index = commandIndex++
+  for (const parsed of commands) {
+    yield
+    if (!parsed) {
+      continue
+    }
+    const { words, index: commandIndex } = parsed
     const program = commandProgramIndex(words, process.platform === 'win32')
     if (program < 0) {
       continue
@@ -308,7 +346,7 @@ export function parseResumeInvocations(command: string | readonly string[]): Res
           ...invocation,
           provider: registration.definition.agent,
           history,
-          commandIndex: index,
+          commandIndex,
           launcherWords
         })
       }

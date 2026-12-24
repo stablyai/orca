@@ -9,6 +9,7 @@ import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-w
 import { partialRuntimeStore } from '../../runtime/construction/test-context/runtime-store-partial-fixture'
 import { createScopedWorktreeReads } from '../../runtime/workspaces/catalog/scoped-worktree-row-resolution'
 import { createStoreWorkspaceDirectoryReader } from '../../runtime/workspaces/catalog/store-workspace-directory-resolution'
+import { parseResumeInvocations } from './history-row-ownership-lookup'
 import {
   assertLegacyAiVaultResumeCommandAllowed,
   OPENS_EVERY_STRUCTURED_CHAT,
@@ -38,16 +39,18 @@ it.each([
   ).rejects.toThrow('agent_session_conflict')
 })
 
-it('refuses a line with too many commands to read, but not a long quoted prompt', async () => {
+it('reads a line of any length: refuses an owned resume at its end, allows long prose', async () => {
   installOwnership()
   const ensure = async () => undefined
-  await expect(
-    assertLegacyAiVaultResumeCommandAllowed(
-      `${'echo a; '.repeat(20_000)}codex resume ${PROVIDER_SESSION}`,
-      ensure
-    )
-  ).rejects.toThrow('agent_session_conflict')
-  await assertLegacyAiVaultResumeCommandAllowed(`codex "${'fix (this) '.repeat(20_000)}"`, ensure)
+  const resumeAtEnd = `${'echo a; '.repeat(20_000)}codex resume ${PROVIDER_SESSION}`
+  // The bounded read cannot reach the resume, so it must not report the line as clear.
+  expect(parseResumeInvocations(resumeAtEnd)).not.toEqual([])
+  await expect(assertLegacyAiVaultResumeCommandAllowed(resumeAtEnd, ensure)).rejects.toThrow(
+    'agent_session_conflict'
+  )
+  const prose = 'please look at the log (below) and fix it. '.repeat(5_000)
+  await assertLegacyAiVaultResumeCommandAllowed(prose, ensure)
+  await assertLegacyAiVaultResumeCommandAllowed(`codex "${prose}"`, ensure)
 })
 
 it('blocks an Agent Teams lead from writing a chat-owned Claude session but allows a fork', async () => {

@@ -10,7 +10,7 @@ import {
 } from '../../native-chat/agent-session-wire/host/structured-provider-session-ownership'
 import { ensureStructuredAgentSessionHostUnlessRefused } from '../../runtime/agent-session/installation/structured-agent-session-host-refusal'
 import {
-  parseResumeInvocations,
+  readResumeInvocations,
   resumeCommandOwners,
   resumesOwnedSession
 } from './history-row-ownership-lookup'
@@ -54,7 +54,7 @@ export async function assertLegacyAiVaultResumeCommandAllowed(
   if (typeof scope === 'object' && scope?.remote) {
     return
   }
-  const invocations = parseResumeInvocations(command)
+  const invocations = await readResumeInvocations(command)
   if (invocations.length === 0) {
     return
   }
