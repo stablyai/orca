@@ -47,7 +47,9 @@ export abstract class OrcaRuntimeWithAgentPromptRequestCorrelation extends OrcaR
   ): RuntimeTerminalPromptDelivery | undefined {
     try {
       const binding = this.getTerminalPromptRequestBinding(handle)
-      const settlementAgent = isTerminalSendSettlementAgent(agent) ? agent : null
+      const settlementAgent = isTerminalSendSettlementAgent(agent, this.store?.getSettings())
+        ? agent
+        : null
       if (settlementAgent) {
         this.registerAgentPromptRequest(binding.ptyId, binding.generation, requestId, 0, null)
       }

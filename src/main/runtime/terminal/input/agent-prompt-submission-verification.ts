@@ -1,4 +1,8 @@
 import { AGENT_PROMPT_EFFECT_TIMEOUT_MS } from '../../../../shared/orchestration/orchestration-timing-budgets'
+import {
+  isAgentStatusHooksEnabledForAgent,
+  type AgentStatusHooksSettings
+} from '../../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import type { TerminalAgent } from '../../../../shared/agent-status/identity/terminal-agent'
 import type {
   RuntimeTerminalPromptDelivery,
@@ -53,11 +57,16 @@ export function resolveAgentPromptEffectTimeoutMs(agent: TerminalAgent | null | 
     : AGENT_PROMPT_EFFECT_TIMEOUT_MS
 }
 
-export type TerminalSendSettlementAgent = 'antigravity' | 'claude' | 'codex' | 'dsh'
+export type TerminalSendSettlementAgent = 'antigravity' | 'claude' | 'codex' | 'dsh' | 'kimi'
 
 export function isTerminalSendSettlementAgent(
-  agent: TerminalAgent | null | undefined
+  agent: TerminalAgent | null | undefined,
+  settings: AgentStatusHooksSettings
 ): agent is TerminalSendSettlementAgent {
+  // With its hooks off, Kimi may report no turn start, so a delivered brief would read as unobserved.
+  if (agent === 'kimi') {
+    return isAgentStatusHooksEnabledForAgent(settings, 'kimi')
+  }
   // dsh's turn start arrives as its UserPromptSubmit hook or its terminal status; a brief it never takes stays unobserved.
   return agent === 'antigravity' || agent === 'claude' || agent === 'codex' || agent === 'dsh'
 }
@@ -70,13 +79,14 @@ export function buildAcceptedAgentPromptDelivery(args: {
   generation: number
   baseline: AgentPromptActivity
   submit: RuntimeTerminalPromptSubmit
+  settings: AgentStatusHooksSettings
 }): {
   settlementAgent: TerminalSendSettlementAgent | null
   inputAccepted: RuntimeTerminalPromptDelivery
 } {
-  const settlementAgent = isTerminalSendSettlementAgent(args.foregroundAgent)
+  const settlementAgent = isTerminalSendSettlementAgent(args.foregroundAgent, args.settings)
     ? args.foregroundAgent
-    : isTerminalSendSettlementAgent(args.launchAgent)
+    : isTerminalSendSettlementAgent(args.launchAgent, args.settings)
       ? args.launchAgent
       : null
   return {

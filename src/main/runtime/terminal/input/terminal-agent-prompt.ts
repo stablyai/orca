@@ -269,9 +269,8 @@ export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntim
       processIncarnation: this.getTerminalPromptRequestBinding(handle).processIncarnation,
       generation,
       baseline,
-      submit: withheldFor
-        ? { pastedAt, renderWait, withheldFor }
-        : { pastedAt, renderWait, enteredAt }
+      submit: { pastedAt, renderWait, ...(withheldFor ? { withheldFor } : { enteredAt }) },
+      settings: this.store?.getSettings()
     })
     options.onInputAccepted?.({ handle, accepted: true, bytesWritten, prompt: inputAccepted })
     // Without a lifecycle verifier, report accepted input; inability to prove submission must not fail Dispatch.
