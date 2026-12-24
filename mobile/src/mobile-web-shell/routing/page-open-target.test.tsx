@@ -9,7 +9,7 @@ vi.mock('../../navigation/restore/launch-place-session', () => ({
 }))
 
 const SESSION = '/h/h1/session/w1'
-const TRAIL = [`${SESSION}?standalone=1`, '/h/h1/session/w2']
+const TRAIL: string[] = [`${SESSION}?standalone=1`, '/h/h1/session/w2']
 
 const mounted: ReturnType<typeof create>[] = []
 afterEach(() => mounted.splice(0).forEach((renderer) => act(() => renderer.unmount())))
@@ -56,14 +56,12 @@ describe('the stack a replacement page rebuilds', () => {
     expect(shell.route().trail).toBeUndefined()
   })
 
-  it.each<Record<string, string>>([
-    { paneKey: 'chat:1', paneIntent: 'i2' },
-    { open: '/h/h1/session/w3' }
-  ])('gives way to a tap waiting for the page: %o', (tap) => {
+  it('waits behind a tap for the bottom screen, which it would cover', () => {
     const shell = mountShell({ pathname: SESSION })
     shell.act((target) => target.recordLocation(TRAIL[1], TRAIL))
-    shell.render({ sessionId: 'doc-2', route: { pathname: SESSION, params: tap } })
-    expect(shell.route()).toEqual({ pathname: SESSION, params: tap })
+    const route = { pathname: SESSION, params: { paneKey: 'chat:1', paneIntent: 'i2' } }
+    shell.render({ sessionId: 'doc-2', route })
+    expect(shell.route()).toEqual(route)
   })
 
   it('is dropped when the page itself failed', () => {

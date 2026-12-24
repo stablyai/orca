@@ -11,10 +11,7 @@ import { useWorkspacePeerRouteSupport } from './use-workspace-peer-route-support
 // Tell the shell which session this document shows, so it can treat a notification for it as already seen,
 // and the stack that led there, so a document that replaces this one can rebuild it.
 // Nothing is reported while `opening`: the stack to rebuild isn't in yet, and the shell would forget it.
-export function useReportedPageLocation(
-  trail: readonly string[] | undefined,
-  opening: boolean
-): void {
+export function useReportedPageLocation(trail: string[] | undefined, opening: boolean): void {
   const client = usePageBridgeClient()
   const supportsPeerRoutes = useWorkspacePeerRouteSupport()
   const segments = useSegments()

@@ -18,10 +18,10 @@ import {
   type BridgeClearableRouteParam
 } from '../bridge/page-lifecycle/bridge-route-update'
 
-type PageLocation = Readonly<{ sessionId: string; href: string; trail?: readonly string[] }>
+type PageLocation = Readonly<{ sessionId: string; href: string; trail?: string[] }>
 
-// A tap the page has not taken yet; `paneIntent` outlives the tap it names.
-function namesTap(route: BridgeInitRoute): boolean {
+// A tap for the document's own screen, not taken yet; `paneIntent` outlives the tap it names.
+function asksOwnScreen(route: BridgeInitRoute): boolean {
   return SESSION_REQUEST_PARAMS.some(
     (param) => param !== SESSION_PANE_INTENT_PARAM && route.params?.[param]
   )
@@ -53,7 +53,7 @@ export function usePageOpenTarget(args: {
 }): {
   pageRoute: BridgeInitRoute
   /** Keeps where the page is, and returns it without its spent open intent. */
-  recordLocation: (href: string, trail?: readonly string[]) => string
+  recordLocation: (href: string, trail?: string[]) => string
   /** The next document starts without the stack: a screen on it may be what failed. */
   forgetTrail: () => void
   onRouteParamClear: (param: BridgeClearableRouteParam, value: string) => void
@@ -89,9 +89,8 @@ export function usePageOpenTarget(args: {
 
   const trail = located?.trail
   const pageRoute = useMemo(() => {
-    // A tap names its own screen, which beats the stack.
     const withTrail = (next: BridgeInitRoute): BridgeInitRoute =>
-      trail && requested === undefined && !namesTap(next) ? { ...next, trail: [...trail] } : next
+      trail && !asksOwnScreen(next) ? { ...next, trail } : next
     if (open === requested && !dropOpenIntent) {
       return withTrail(route)
     }
