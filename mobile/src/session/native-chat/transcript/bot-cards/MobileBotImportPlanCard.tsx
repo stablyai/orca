@@ -82,6 +82,9 @@ export function MobileBotImportPlanCard({
     )
   const ready = answer.ready && sent === null
   const names = chosen.map((item) => item.what)
+  const bringing = t('chat.botCards.importPlan.bringing', 'Bringing {{name}} over', {
+    name: plan.name
+  })
   const mark = (size: number, color: string) => (
     <Download size={size} color={color} strokeWidth={2} />
   )
@@ -130,9 +133,9 @@ export function MobileBotImportPlanCard({
           // A request the bot may not have heard keeps the card, which says so.
           sent !== null && !answer.error ? (
             <MobileNativeChatSettledLine
-              label={t('chat.botCards.importPlan.bringing', 'Bringing {{name}} over', {
-                name: plan.name
-              })}
+              label={bringing}
+              // What was asked for stays readable, with nothing left to change.
+              onPress={sheet.show}
               fontScale={fontScale}
               testID={testID}
             />
@@ -143,11 +146,13 @@ export function MobileBotImportPlanCard({
       />
       <MobileNativeChatDetailsSheet
         sheet={sheet}
-        title={t('chat.botCards.importPlan.pick', 'Pick what comes over')}
+        title={
+          sent === null ? t('chat.botCards.importPlan.pick', 'Pick what comes over') : bringing
+        }
       >
         <MobileNativeChatSheetGroups>
           <ListGroup>
-            {bringable.map((item) => {
+            {(sent === null ? bringable : chosen).map((item) => {
               const on = !leftOut.has(item.index)
               return (
                 <ListRow
@@ -156,17 +161,28 @@ export function MobileBotImportPlanCard({
                   wrapTitle
                   subtitle={[item.to ? `→ ${item.to}` : null, item.why].filter(Boolean).join('. ')}
                   subtitleLines={4}
-                  accessibilityRole="checkbox"
-                  checked={on}
-                  selected={on}
-                  disabled={sent !== null}
-                  onPress={() => toggle(item.index)}
+                  {...(sent === null
+                    ? {
+                        accessibilityRole: 'checkbox' as const,
+                        checked: on,
+                        selected: on,
+                        onPress: () => toggle(item.index)
+                      }
+                    : {})}
                 />
               )
             })}
           </ListGroup>
           <MobileNativeChatSheetNote>
             {[
+              sent !== null && leftOut.size > 0
+                ? t('chat.botCards.importPlan.leftOut', 'Left out: {{things}}.', {
+                    things: bringable
+                      .filter((item) => leftOut.has(item.index))
+                      .map((item) => item.what)
+                      .join(', ')
+                  })
+                : null,
               left('already'),
               left('stays'),
               t('chat.botCards.importPlan.neverCopied', 'Keys and logins are never copied.')

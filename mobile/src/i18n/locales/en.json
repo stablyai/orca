@@ -5227,7 +5227,8 @@
         "pick": "Pick what comes over",
         "bringOver": "Bring it over",
         "bringing": "Bringing {{name}} over",
-        "neverCopied": "Keys and logins are never copied."
+        "neverCopied": "Keys and logins are never copied.",
+        "leftOut": "Left out: {{things}}."
       }
     },
     "eventRow": {
