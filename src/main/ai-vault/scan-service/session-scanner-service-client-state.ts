@@ -1,3 +1,4 @@
+import { unwatchBunAotHelperMemory } from '../../runtime/bun-aot-helper-session-health'
 import { recordRelayedSpan } from '../../observability/tracer'
 import type { SessionSearchScanRoots } from '../../ai-vault-search/discovery/session-search-scan-roots'
 import type { ChildProcess } from 'node:child_process'
@@ -101,6 +102,7 @@ export class AiVaultServiceInvalidations {
 }
 
 export function retireAiVaultServiceChild(child: ChildProcess): void {
+  unwatchBunAotHelperMemory(child)
   child.removeAllListeners('message')
   child.removeAllListeners('disconnect')
   child.removeAllListeners('error')
@@ -118,6 +120,7 @@ export function stopAiVaultServiceChild(child: ChildProcess, retire: boolean): v
     retireAiVaultServiceChild(child)
     return
   }
+  unwatchBunAotHelperMemory(child)
   child.removeAllListeners()
   child.kill()
 }

@@ -18410,7 +18410,7 @@
             "resumeInNewNativeChat": "在新聊天中恢復",
             "resumeInNewCli": "在新終端機中恢復",
             "resumeInNewCliTooltipFork": "使用此對話的副本，啟動新的終端機代理程式工作階段。",
-            "resumeInNewCliTooltipChat": "此聊天會維持不變。"
+            "resumeInNewCliTooltipChat": "此聊天會保留自己的工作階段和執行中的工作。"
           },
           "AiVaultSessionDeleteDialog": {
             "description": "「{{value0}}」將被刪除。刪除後，也將無法透過 {{value1}} 自身的命令列恢復。",
@@ -25669,6 +25669,7 @@
     "tab": {
       "bar": {
         "SortableTabContextMenu": {
+          "openTerminalCopy": "在終端機中開啟副本",
           "switchToTerminalView": "在終端機中繼續",
           "switchToChatView": "在聊天中繼續",
           "allowAutoClose": "允許自動關閉",
@@ -26126,7 +26127,7 @@
         "claudeArtifactToolSearchPublish": "發佈",
         "claudeArtifactToolSearchTokens": "權杖",
         "claudeArtifactToolTitle": "Claude Artifacts",
-        "continueInTerminalButtonTitle": "顯示「在終端機中繼續」按鈕",
+        "continueInTerminalButtonTitle": "顯示「在終端機中開啟副本」按鈕",
         "continueInTerminalButtonSearchCli": "CLI"
       },
       "voice": {
@@ -27608,8 +27609,8 @@
         "stackRegistrationFailed": "PR 已建立，但 GitHub 無法將其加入堆疊。請重試以完成堆疊註冊。"
       },
       "baseHeadTitleRequired": "必須提供基底分支、來源分支和標題。",
-      "authRequiredGitea": "Gitea 尚未通過身分驗證。下一步：在此環境中，於「設定 > 整合」設定 ORCA_GITEA_TOKEN 和你的 Gitea 伺服器 URL（或 ORCA_GITEA_API_BASE_URL）。",
-      "signInHintGitea": "在「設定 > 整合」中設定 ORCA_GITEA_TOKEN 和你的 Gitea 伺服器 URL",
+      "authRequiredGitea": "Gitea 尚未通過身分驗證。下一步：在此環境中（在 macOS 與 Linux 上為 shell 設定檔）設定 ORCA_GITEA_TOKEN，並重新啟動 Orca。在「設定 > 整合」中僅輸入你的 Gitea 伺服器 URL（或設定 ORCA_GITEA_API_BASE_URL）。",
+      "signInHintGitea": "在此環境中設定 ORCA_GITEA_TOKEN，並在「設定 > 整合」中設定你的 Gitea 伺服器 URL",
       "baseAndTitleRequired": "必須提供基底分支和標題。",
       "authRequiredAzureDevOps": "Azure DevOps 尚未通過身分驗證。下一步：在此環境中設定 ORCA_AZURE_DEVOPS_TOKEN（自行架設的伺服器還需設定 ORCA_AZURE_DEVOPS_API_BASE_URL）。",
       "signInHintAzureDevOps": "設定 ORCA_AZURE_DEVOPS_TOKEN（自行架設的伺服器還需設定 ORCA_AZURE_DEVOPS_API_BASE_URL）"
@@ -35681,7 +35682,6 @@
     "updateAllCount": "全部更新 ({{count}})",
     "updateAllCount_one": "全部更新 ({{count}})",
     "updateAllCount_other": "全部更新 ({{count}})",
-    "updateFailedFallback": "更新失敗。",
     "updateAvailable": "有可用更新"
   },
   "backgroundWorkerPaused": {
