@@ -160,6 +160,12 @@ export function secondaryAgentCatalogEntries(): AgentCatalogEntry[] {
       cmd: 'reasonix',
       searchAliases: ['deepseek'],
       homepageUrl: 'https://github.com/esengine/DeepSeek-Reasonix'
+    },
+    {
+      id: 'maki',
+      label: translate('auto.lib.agent.catalog.maki_label', 'Maki'),
+      cmd: 'maki',
+      homepageUrl: 'https://maki.sh'
     }
   ]
 }

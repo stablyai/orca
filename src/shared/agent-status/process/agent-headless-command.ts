@@ -7,6 +7,7 @@ import { isDsbHeadlessOneShotCommand } from './dsb-headless-command'
 import { isZCodeHeadlessOneShotCommand } from './zcode-headless-command'
 import { isPrimeAgentHeadlessOneShotCommand } from './prime-agent-headless-command'
 import { isReasonixHeadlessOneShotCommand } from './reasonix-headless-command'
+import { isMakiNonInteractiveCommand } from './maki-non-interactive-command'
 import { isMiniMaxCodeNonInteractiveCommand } from './minimax-code-non-interactive-command'
 import { isOpenClaudeHeadlessCommand } from './openclaude-headless-command'
 import { isPrintModeHeadlessOneShotCommand } from './print-mode-headless-command'
@@ -28,6 +29,7 @@ const HEADLESS_ONE_SHOT_MATCHERS: Partial<
   codebuddy: isCodebuddyNonInteractiveCommand,
   trae: isPrintModeHeadlessOneShotCommand,
   'prime-agent': isPrimeAgentHeadlessOneShotCommand,
+  maki: isMakiNonInteractiveCommand,
   'minimax-code': isMiniMaxCodeNonInteractiveCommand,
   ante: isAnteHeadlessOneShotCommand,
   muse: isMuseHeadlessOneShotCommand,

@@ -195,14 +195,8 @@ const TUI_AGENT_CONFIG_SOURCE: Record<TuiAgent, TuiAgentConfigSource> = {
     suppressOscColorQueryReplies: true
   },
   aider: { detectCmd: 'aider', promptInjectionMode: 'stdin-after-start' },
-  goose: {
-    detectCmd: 'goose',
-    promptInjectionMode: 'stdin-after-start'
-  },
-  amp: {
-    detectCmd: 'amp',
-    promptInjectionMode: 'stdin-after-start'
-  },
+  goose: { detectCmd: 'goose', promptInjectionMode: 'stdin-after-start' },
+  amp: { detectCmd: 'amp', promptInjectionMode: 'stdin-after-start' },
   kilo: {
     detectCmd: 'kilo',
     promptInjectionMode: 'stdin-after-start'
@@ -349,7 +343,15 @@ const TUI_AGENT_CONFIG_SOURCE: Record<TuiAgent, TuiAgentConfigSource> = {
   jcode: { detectCmd: 'jcode', launchCmd: 'jcode', expectedProcess: 'jcode', promptInjectionMode: 'stdin-after-start', suppressOscColorQueryReplies: true },
   // Bare `reasonix` opens its interactive TUI; `-p`/`run` are headless one-shots.
   // prettier-ignore
-  reasonix: { detectCmd: 'reasonix', promptInjectionMode: 'stdin-after-start' }
+  reasonix: { detectCmd: 'reasonix', promptInjectionMode: 'stdin-after-start' },
+  maki: {
+    detectCmd: 'maki',
+    promptInjectionMode: 'argv',
+    // Why: without it a one-word prompt like `update` runs the maki subcommand.
+    argvPromptSeparator: '--',
+    // Why: the splash animation never goes render-quiet; the composer draws `❯` on the alt screen, as Grok's does.
+    draftPasteReadySignal: 'grok-composer-prompt'
+  }
 }
 
 export const TUI_AGENT_CONFIG: Record<TuiAgent, TuiAgentConfig> = Object.fromEntries(

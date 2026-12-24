@@ -37,5 +37,6 @@ export const EXTRA_FULL_ACCESS_FORMS: Partial<Record<TuiAgent, readonly FullAcce
   devin: [['--permission-mode', 'dangerous']],
   kiro: [['-a']],
   crush: [['-y']],
+  maki: [['--dangerously-skip-permissions']],
   'mistral-vibe': [['--yolo'], ['--auto-approve'], ['--approval-policy', 'auto-approve']]
 }
