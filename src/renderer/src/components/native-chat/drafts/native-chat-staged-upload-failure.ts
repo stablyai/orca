@@ -115,3 +115,18 @@ export function enrichPrepareFailure(
     .find((s) => sameTarget(s, scope, owner) && Boolean(s.unreachable))
   return st?.status === 'failed' ? unreachableUploadError(st.reason, owner.environmentId) : err
 }
+export function failPaths(
+  store: { scope: string; paths: ReadonlySet<string> },
+  states: ReadonlyMap<string, NativeChatStagedUploadState>,
+  setState: (path: string, next: NativeChatStagedUploadState) => void,
+  owner: Owner,
+  paths: readonly string[],
+  reason: string,
+  cause?: unknown
+): void {
+  for (const p of paths) {
+    if (store.paths.has(p) && states.get(p)?.status !== 'uploading') {
+      setState(p, failedState(reason, store.scope, owner, cause))
+    }
+  }
+}

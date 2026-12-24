@@ -3,7 +3,9 @@ import type { NativeChatRuntimeSessionAttachmentOwner } from '../attachments/upl
 import type { NativeChatComposerDraft } from './native-chat-composer-draft-storage'
 import { releaseBrowserAttachmentFiles } from '@/lib/files/drop/browser-attachment-files'
 import * as stagedUploads from './native-chat-staged-uploads'
+import { prepareStagedInputUploads } from './native-chat-staged-upload-prepare'
 import * as queue from './native-chat-staged-upload-queue'
+import { registerStagedUploadRetry } from './native-chat-staged-upload-retry-owner'
 
 export {
   addRestoredNativeChatDraftImages,
@@ -239,9 +241,7 @@ export function startNativeChatStagedUploads(
     : Promise.resolve()
 }
 
-stagedUploads.setNativeChatStagedUploadRetryHandler(
-  (s, o, p) => void startNativeChatStagedUploads(s, o, [p])
-)
+registerStagedUploadRetry(startNativeChatStagedUploads)
 
 /** Keep the submitted files across draft moves, and retain successful uploads after a partial failure. */
 export function captureNativeChatStagedInput(scope: string, input?: NativeChatStagedInput) {
@@ -271,7 +271,7 @@ export function captureNativeChatStagedInput(scope: string, input?: NativeChatSt
     prepare: async <T extends NativeChatStagedInput>(
       input: T,
       session: { sessionId: string; runtimeEnvironmentId: string | null; worktreeId?: string },
-      controls?: stagedUploads.StagedUploadPrepareControls
+      controls?: Parameters<typeof prepareStagedInputUploads>[4]
     ): Promise<T> => {
       if (!session.runtimeEnvironmentId) {
         return input
@@ -311,7 +311,7 @@ export function captureNativeChatStagedInput(scope: string, input?: NativeChatSt
         )
       }
       const { sessionId, runtimeEnvironmentId } = session
-      return stagedUploads.prepareStagedInputUploads(
+      return prepareStagedInputUploads(
         () => currentFiles(captured),
         input,
         [...combined],

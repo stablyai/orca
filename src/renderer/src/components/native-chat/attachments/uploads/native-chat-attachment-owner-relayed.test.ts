@@ -4,6 +4,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { toRelayedWslHostEnvironmentId } from '../../../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
 import { replaceRuntimeEnvironmentRevisions } from '../../../../runtime/rpc/environment-revisions/runtime-environment-revision'
+import { getRuntimeEnvironmentRegistration } from '../../../../runtime/rpc/environment-revisions/runtime-environment-revision'
 import { resolveNativeChatRuntimeSessionAttachmentOwner } from './native-chat-attachment-owner'
 import { nativeChatAttachmentOwnerUnchanged } from './native-chat-resolved-path-ownership'
 
@@ -25,7 +26,8 @@ describe('a structured chat’s attachment owner on a relayed WSL host', () => {
       kind: 'runtime-session',
       environmentId: relayedId,
       pairingRevision: 4,
-      sessionId: 'session-1'
+      sessionId: 'session-1',
+      registration: getRuntimeEnvironmentRegistration('q10')
     })
     // The drop re-resolves the owner between files; the same chat stays the same owner.
     const again = resolveNativeChatRuntimeSessionAttachmentOwner({
