@@ -309,7 +309,7 @@ export async function beforeSend(
     }
     session.restartSelection = {
       messageId: params.envelope.clientOperationId,
-      targetAccount: bindTarget(session, target)
+      ...bindTarget(session, target)
     }
   } else if (session && current) {
     session.restartSelection = { messageId: params.envelope.clientOperationId, current }

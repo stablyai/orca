@@ -50,7 +50,7 @@ describe('send admission', () => {
 it('keeps one acquisition authority through a queued handoff and settles only its submission', () => {
   const targetAccount = { accountId: null, current: () => true }
   const session: Pick<StructuredAgentSessionHostSession, 'restartSelection'> = {
-    restartSelection: { messageId: 'card', targetAccount }
+    restartSelection: { messageId: 'card', targetAccount, verifiedSuccessor: () => true }
   }
   followRestartSelection(session, {
     origin: 'host',
