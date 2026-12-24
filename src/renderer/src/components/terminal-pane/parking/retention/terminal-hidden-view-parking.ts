@@ -87,8 +87,6 @@ export type TerminalParkRestorePolicy = {
   pairedRuntimeParkingEnvironmentIds?: ReadonlySet<string>
 }
 
-import './paired-runtime-parking-capabilities'
-
 // SSH uses local main’s model; paired PTYs require their exact host’s bounded-restore capability.
 export function isParkRestorableTerminalPty(
   ptyId: string | null,

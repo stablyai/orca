@@ -2011,6 +2011,9 @@
         "remoteHostUnsupported": "このホストの Orca を更新するか、<baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv> を設定して Gitea サーバー URL を構成してください。",
         "loadFailed": "このホストに保存されている Gitea サーバー URL を読み込めませんでした。",
         "retryLoad": "再試行"
+      },
+      "azureDevOps": {
+        "selfHostedBaseUrlHint": "セルフホスト版の Azure DevOps Server を使用する場合は、ORCA_AZURE_DEVOPS_API_BASE_URL も設定してください。"
       }
     },
     "shareSkills": {
@@ -27449,7 +27452,9 @@
         "stackRegistrationFailed": "PR は作成されましたが、GitHub がスタックに追加できませんでした。再試行してスタックへの登録を完了してください。"
       },
       "baseHeadTitleRequired": "ベースブランチ、ヘッドブランチ、タイトルは必須です。",
-      "baseAndTitleRequired": "ベースブランチとタイトルは必須です。"
+      "baseAndTitleRequired": "ベースブランチとタイトルは必須です。",
+      "authRequiredAzureDevOps": "Azure DevOps が認証されていません。次の手順: この環境で ORCA_AZURE_DEVOPS_TOKEN を設定してください（セルフホストのサーバーでは ORCA_AZURE_DEVOPS_API_BASE_URL も設定してください）。",
+      "signInHintAzureDevOps": "ORCA_AZURE_DEVOPS_TOKEN を設定してください（セルフホストのサーバーでは ORCA_AZURE_DEVOPS_API_BASE_URL も設定）"
     },
     "model": {
       "auto": "自動",
@@ -30870,7 +30875,9 @@
       "avdBootTimeout": "AVD「{{avdName}}」の起動が時間内に完了しませんでした。",
       "avdExitedBeforeBoot": "AVD「{{avdName}}」は起動が完了する前に停止しました: {{detail}}",
       "scrcpyDownloadFailed": "scrcpy サーバーをダウンロードできませんでした: {{detail}}",
-      "scrcpyServerInvalid": "ダウンロードした scrcpy サーバーは無効または不完全でした。"
+      "scrcpyServerInvalid": "ダウンロードした scrcpy サーバーは無効または不完全でした。",
+      "simulatorNotResponding": "シミュレーターが応答しなくなりました（simctl {{command}} がタイムアウトしました）。シミュレーターを再起動してから、もう一度お試しください。",
+      "noAppForUrl": "このデバイスには、このリンクを開けるアプリがありません。"
     },
     "pane": {
       "listDevicesFailed": "エミュレータのデバイス一覧を取得できませんでした。",
@@ -30918,6 +30925,34 @@
       "keywordClipboard": "クリップボード",
       "keywordCopy": "コピー",
       "keywordAndroid": "Android"
+    },
+    "control": {
+      "updateServer": "この機能を使うには、{{host}} の Orca を更新してください。",
+      "updateOrca": "この機能を使うには、Orca を再起動してください。"
+    },
+    "actions": {
+      "more": "その他の操作",
+      "shake": "シェイク",
+      "screenshot": "スクリーンショットを撮る",
+      "openUrl": "URL を開く…",
+      "shakeFailed": "デバイスをシェイクできませんでした。",
+      "screenshotFailed": "スクリーンショットを撮れませんでした。",
+      "openUrlFailed": "リンクを開けませんでした。",
+      "failed": "デバイスが応答しませんでした。もう一度お試しください。",
+      "back": "戻る",
+      "recentApps": "最近使ったアプリ",
+      "rotateLeft": "左に回転",
+      "rotateRight": "右に回転",
+      "volumeUp": "音量を上げる",
+      "volumeDown": "音量を下げる",
+      "power": "電源ボタン（ロックまたは復帰）"
+    },
+    "openUrl": {
+      "label": "Web リンクまたはディープリンク",
+      "submit": "開く",
+      "recent": "最近のリンク",
+      "clearRecent": "クリア",
+      "invalid": "https://example.com や myapp://path のように、スペースを含まない完全なリンクを入力してください。"
     }
   },
   "ephemeralVm": {

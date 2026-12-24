@@ -24,10 +24,6 @@ import {
   isTerminalOwnerPartition,
   type TerminalSessionPartition
 } from '../pane-ownership/terminal-topology-membership'
-import {
-  changedRelayKeys,
-  forgetDesktopRelayKeys
-} from '../../../../shared/workspace-session/desktop-relay-ownership'
 
 type PlannedTerminalLeafMove = {
   result: TerminalLeafMoveResult
@@ -143,13 +139,7 @@ function moveLeafInPartition(
   }
   return advanceTerminalTopologyRevision(
     {
-      ...forgetDesktopRelayKeys(
-        session,
-        changedRelayKeys(session.remoteSessionIdsByTabId, remoteSessionIdsByTabId, [
-          sourceTabId,
-          targetTabId
-        ])
-      ),
+      ...session,
       tabsByWorktree: { ...session.tabsByWorktree, [worktreeId]: [...nextTabs, targetTab] },
       terminalLayoutsByTabId,
       ...(session.remoteSessionIdsByTabId ? { remoteSessionIdsByTabId } : {}),

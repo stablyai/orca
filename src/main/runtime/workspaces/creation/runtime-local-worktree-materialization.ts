@@ -98,7 +98,7 @@ export async function materializeRuntimeLocalWorktree<T>(args: {
           request,
           source: 'runtime',
           repo,
-          projectHostSetups: store.getProjectHostSetups?.() ?? [],
+          projectHostSetups: store.getProjectHostSetups(),
           settings,
           createdAt: now,
           taskFolder: materializedTaskFolder,
