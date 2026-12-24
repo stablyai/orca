@@ -17,7 +17,12 @@ import type { BotTurnSkills } from './bot-turn-linked-skills'
 import type { BotTurnCarried } from './bot-turn-carried'
 import type { BotTurnMemorySnapshot } from './bot-turn-memory-receipt'
 import type { BotHomeFilesystem } from './bot-home'
-import { readBotHomeFiles, type BotHomeFiles } from './bot-preamble'
+import {
+  botMemoryGuide,
+  botMemoryOnDemand,
+  readBotHomeFiles,
+  type BotHomeFiles
+} from './bot-preamble'
 import type { Held } from './bot-turn-context-types'
 import {
   botLaunchedTurnRules,
@@ -33,6 +38,7 @@ export type BotTurnGiven = BotTurnSkills & {
   /** What the agent knows of MEMORY.md (`botMemoryKnown`), so a change sends only its lines; null:
    *  unknown. */
   memoryText: string | null
+  memoryOnDemand: boolean
   /** The files as the chat last had them, so a post-compaction or post-rewind resend names only a
    *  file that actually changed. */
   lastHad: { soul: string | null; memory: string | null }
@@ -90,6 +96,7 @@ export function launchedBotTurnGiven(launch: {
   heldKeys?: AgentSessionBotContextKeys
 }): BotTurnGiven {
   const { files, delivered, prior, resumed, recordedKeys } = launch
+  const memoryOnDemand = botMemoryOnDemand(files.soul)
   const lastKeys = resumed ? (recordedKeys ?? launch.heldKeys) : undefined
   const launchedHomeKeys = { soul: fingerprint(files.soul), memory: fingerprint(files.memory) }
   // A rewind wipes the record's rules receipt; ignore in-memory `prior` from before the rewind.
@@ -105,11 +112,14 @@ export function launchedBotTurnGiven(launch: {
     folder: launch.folder,
     soul,
     memory,
-    memoryText: delivered
-      ? botMemoryKnown(null, files.memory)
-      : memory !== null && kept?.memory === memory
-        ? kept.memoryText
-        : null,
+    memoryOnDemand,
+    memoryText: memoryOnDemand
+      ? null
+      : delivered
+        ? botMemoryKnown(null, files.memory)
+        : memory !== null && kept?.memory === memory
+          ? kept.memoryText
+          : null,
     lastHad: {
       soul: prior?.soul ?? prior?.lastHad.soul ?? lastKeys?.soul ?? null,
       memory: prior?.memory ?? prior?.lastHad.memory ?? lastKeys?.memory ?? null
@@ -200,8 +210,15 @@ export function botTurnHomeUpdate(
   const soul = files.soul === undefined ? entry.soul : fingerprint(files.soul)
   const memory = files.memory === undefined ? entry.memory : fingerprint(files.memory)
   const memoryNow =
-    memory !== entry.memory ? botMemoryUpdateText(entry.memoryText, files.memory ?? null) : null
-  const topicsNow = entry.topics && topics ? botMemoryTopicsUpdateText(entry.topics, topics) : null
+    memory === entry.memory
+      ? null
+      : entry.memoryOnDemand
+        ? `[Orca: Refresh your MEMORY.md index. Recheck earlier facts before relying on them.]\n${botMemoryGuide(files.memory ?? null)}`
+        : botMemoryUpdateText(entry.memoryText, files.memory ?? null)
+  const topicsNow =
+    entry.topics && topics
+      ? botMemoryTopicsUpdateText(entry.topics, topics, entry.memoryOnDemand)
+      : null
   const soulNow = soul !== entry.soul ? botSoulUpdateText(files.soul, personTurn) : null
   // The row names only a file that differs from what the chat last had, not a resume's resend.
   const hadSoul = entry.soul ?? entry.lastHad.soul
@@ -244,7 +261,9 @@ export function botTurnHomeUpdate(
         ? {}
         : {
             memory,
-            memoryText: botMemoryKnown(entry.memoryText, files.memory),
+            memoryText: entry.memoryOnDemand
+              ? null
+              : botMemoryKnown(entry.memoryText, files.memory),
             memoryRecord,
             topics: topicsRead
           })
