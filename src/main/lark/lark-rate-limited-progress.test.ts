@@ -31,8 +31,7 @@ async function setup(resetSec?: number) {
       if (init?.method !== 'PATCH') {
         return json({ code: 0, data: { message_id: CARD } })
       }
-      const { content } = JSON.parse(String(init.body)) as { content: string }
-      const line = /Reading [a-z]+/.exec(content)?.[0] ?? 'answer'
+      const line = /Reading [a-z]+/.exec(String(init.body))?.[0] ?? 'answer'
       patches.push(`${Date.now() - startedAt} ${limited ? 429 : 200} ${line}`)
       return limited
         ? json(
