@@ -46,24 +46,19 @@ export function shouldClearSubmittedDraft(
   return submittedRevision === currentRevision
 }
 
+const ESCAPED_CONTROL: Record<number, string> = { 0x09: '\\t', 0x0a: '\\n', 0x0d: '\\r' }
+
 function sanitizeSingleLinePath(value: string): string {
   if (value.trim().length === 0) {
     return ''
   }
   let out = ''
-  for (let i = 0; i < value.length; i += 1) {
-    const code = value.charCodeAt(i)
-    if (code === 0x0d) {
-      out += '\\r'
-    } else if (code === 0x0a) {
-      out += '\\n'
-    } else if (code === 0x09) {
-      out += '\\t'
-    } else if (code <= 0x1f || code === 0x7f) {
-      out += `\\x${code.toString(16).padStart(2, '0')}`
-    } else {
-      out += value[i]
-    }
+  for (const ch of value) {
+    const code = ch.charCodeAt(0)
+    out +=
+      code <= 0x1f || code === 0x7f
+        ? (ESCAPED_CONTROL[code] ?? `\\x${code.toString(16).padStart(2, '0')}`)
+        : ch
   }
   return out
 }
@@ -95,30 +90,22 @@ export function formatCustomEditorPrompt({
     return { prompt: '', selectionLabel: '', hasInstruction: false, hiddenCharactersRemoved }
   }
 
-  const contextLines: string[] = []
-  if (cleanPath) {
-    contextLines.push(`File: ${cleanPath}`)
-  }
-  if (cleanLabel) {
-    contextLines.push(`Selected: ${cleanLabel}`)
-  }
-  if (cleanDetails) {
-    contextLines.push(cleanDetails)
-  }
-
-  const context = contextLines.join('\n')
-  if (!cleanInstruction) {
-    return {
-      prompt: context,
-      selectionLabel: cleanLabel,
-      hasInstruction: false,
-      hiddenCharactersRemoved
-    }
-  }
+  const context = [
+    cleanPath && `File: ${cleanPath}`,
+    cleanLabel && `Selected: ${cleanLabel}`,
+    cleanDetails
+  ]
+    .filter(Boolean)
+    .join('\n')
+  const hasInstruction = cleanInstruction.length > 0
   return {
-    prompt: context ? `${context}\n\n${cleanInstruction}` : cleanInstruction,
+    prompt: hasInstruction
+      ? context
+        ? `${context}\n\n${cleanInstruction}`
+        : cleanInstruction
+      : context,
     selectionLabel: cleanLabel,
-    hasInstruction: true,
+    hasInstruction,
     hiddenCharactersRemoved
   }
 }

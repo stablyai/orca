@@ -171,6 +171,34 @@ export function readCustomEditorSelection(payload: unknown): CustomEditorSelecti
   return { valid: true, selection: { id, label } }
 }
 
+export const customEditorPromptOutcomeSchema = lazyZodSchema(() => {
+  const base = { action: z.enum(['send', 'add_to_chat']), target: z.enum(['existing', 'new']) }
+  return z.discriminatedUnion('result', [
+    z.object({ ...base, result: z.literal('success') }).strict(),
+    z
+      .object({
+        ...base,
+        result: z.literal('failed'),
+        failure_reason: z.enum([
+          'target_unavailable',
+          'delivery_rejected',
+          'empty',
+          'no-active-terminal',
+          'no-agent',
+          'permission',
+          'approval-unseen',
+          'host-update-required',
+          'status-unavailable',
+          'not-ready',
+          'not-writable',
+          'partial-submit-failed',
+          'unconfirmed'
+        ])
+      })
+      .strict()
+  ])
+})
+
 export function sameCustomEditorSelection(
   a: CustomEditorSelection | null,
   b: CustomEditorSelection | null

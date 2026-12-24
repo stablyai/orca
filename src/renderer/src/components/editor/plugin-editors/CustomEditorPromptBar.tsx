@@ -1,7 +1,7 @@
 import React, { Suspense, useMemo, useRef, useState } from 'react'
 import { EyeOff, Quote, Send, X } from 'lucide-react'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
-import { useAppStore } from '@/store/index'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '@/components/ui/button'
 import {
@@ -9,6 +9,8 @@ import {
   DropdownMenuContent,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
+import { track } from '@/diagnostics/telemetry/telemetry'
+import type { NotesSendDeliveryOutcome } from '@/components/editor/review-note-delivery/ReviewNotesSendMenuContent'
 import { preventAgentSendTargetOutsideDismiss } from '@/components/browser-pane/annotate/delivery/prevent-agent-send-target-outside-dismiss'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { hiddenCharacterRemovalNotice } from '../../../../../shared/text/prompt-hidden-characters'
@@ -21,12 +23,17 @@ const ReviewNotesSendMenuContent = lazy(() =>
   }))
 )
 
-type CustomEditorPromptBarProps = {
-  worktreeId: string
-  relativePath: string
-  selection: CustomEditorSelection | null
-  onClearSelection: () => void
-}
+const trackOutcome =
+  (action: 'send' | 'add_to_chat'): NotesSendDeliveryOutcome =>
+  (target, status) =>
+    track(
+      'custom_editor_prompt_outcome',
+      status === 'sent'
+        ? { action, target, result: 'success' }
+        : { action, target, result: 'failed', failure_reason: status }
+    )
+const reportAddOutcome = trackOutcome('add_to_chat')
+const reportSendOutcome = trackOutcome('send')
 
 /** Host-owned prompt bar below an opted-in custom editor (`agentPrompt: true`). */
 export function CustomEditorPromptBar({
@@ -34,7 +41,12 @@ export function CustomEditorPromptBar({
   relativePath,
   selection,
   onClearSelection
-}: CustomEditorPromptBarProps): React.JSX.Element {
+}: {
+  worktreeId: string
+  relativePath: string
+  selection: CustomEditorSelection | null
+  onClearSelection: () => void
+}): React.JSX.Element {
   const t = useTranslate()
   const [instruction, setInstruction] = useState('')
   const [draftRevision, setDraftRevision] = useState(0)
@@ -48,7 +60,8 @@ export function CustomEditorPromptBar({
     setInstruction(next)
   }
 
-  const groupId = useAppStore(
+  const groupId = useAppStoreFields(
+    ['activeGroupIdByWorktree', 'groupsByWorktree'],
     (state) =>
       state.activeGroupIdByWorktree[worktreeId] ?? state.groupsByWorktree[worktreeId]?.[0]?.id ?? ''
   )
@@ -60,6 +73,43 @@ export function CustomEditorPromptBar({
 
   const canSend = hasInstruction && prompt.length > 0
   const canAddToChat = prompt.length > 0
+  const placeholder = t(
+    'auto.components.editor.CustomEditorPromptBar.placeholder',
+    'Describe a change...'
+  )
+  const renderMenuContent = (
+    mode: 'add-to-chat' | 'send',
+    onDeliveryOutcome: NotesSendDeliveryOutcome,
+    onPromptDelivered?: () => void
+  ): React.JSX.Element => (
+    <DropdownMenuContent
+      align="end"
+      side="top"
+      sideOffset={6}
+      className="min-w-[220px]"
+      onInteractOutside={preventAgentSendTargetOutsideDismiss}
+      onPointerDownOutside={preventAgentSendTargetOutsideDismiss}
+    >
+      {hiddenCharactersRemoved ? (
+        <p className="flex max-w-[320px] items-start gap-2 px-2 py-1.5 text-xs text-muted-foreground">
+          <EyeOff aria-hidden className="mt-0.5 size-3.5 shrink-0" />
+          {hiddenCharacterRemovalNotice(hiddenCharactersRemoved, t)}
+        </p>
+      ) : null}
+      <Suspense fallback={null}>
+        <ReviewNotesSendMenuContent
+          worktreeId={worktreeId}
+          groupId={groupId}
+          prompt={prompt}
+          mode={mode}
+          promptDelivery={mode === 'send' ? 'submit-after-ready' : undefined}
+          launchSource="notes_send"
+          onDeliveryOutcome={onDeliveryOutcome}
+          onPromptDelivered={onPromptDelivered}
+        />
+      </Suspense>
+    </DropdownMenuContent>
+  )
 
   return (
     <div
@@ -90,22 +140,18 @@ export function CustomEditorPromptBar({
         value={instruction}
         onChange={(event) => updateInstruction(event.target.value)}
         onKeyDown={(event) => {
-          if (isImeOwnedKeyboardEvent(event)) {
-            return
-          }
-          if (event.key === 'Enter' && !event.shiftKey && canSend) {
+          if (
+            !isImeOwnedKeyboardEvent(event) &&
+            event.key === 'Enter' &&
+            !event.shiftKey &&
+            canSend
+          ) {
             event.preventDefault()
             setSendMenuOpen(true)
           }
         }}
-        placeholder={t(
-          'auto.components.editor.CustomEditorPromptBar.placeholder',
-          'Describe a change...'
-        )}
-        aria-label={t(
-          'auto.components.editor.CustomEditorPromptBar.placeholder',
-          'Describe a change...'
-        )}
+        placeholder={placeholder}
+        aria-label={placeholder}
         className="h-7 min-w-[160px] flex-1 rounded-sm bg-transparent px-1 text-xs text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
       />
       <div className="flex shrink-0 items-center gap-1">
@@ -116,32 +162,7 @@ export function CustomEditorPromptBar({
               {t('components.native-chat.addSelectionToChat', 'Add to chat')}
             </Button>
           </DropdownMenuTrigger>
-          {addMenuOpen ? (
-            <DropdownMenuContent
-              align="end"
-              side="top"
-              sideOffset={6}
-              className="min-w-[220px]"
-              onInteractOutside={preventAgentSendTargetOutsideDismiss}
-              onPointerDownOutside={preventAgentSendTargetOutsideDismiss}
-            >
-              {hiddenCharactersRemoved ? (
-                <p className="flex max-w-[320px] items-start gap-2 px-2 py-1.5 text-xs text-muted-foreground">
-                  <EyeOff aria-hidden className="mt-0.5 size-3.5 shrink-0" />
-                  {hiddenCharacterRemovalNotice(hiddenCharactersRemoved, t)}
-                </p>
-              ) : null}
-              <Suspense fallback={null}>
-                <ReviewNotesSendMenuContent
-                  worktreeId={worktreeId}
-                  groupId={groupId}
-                  prompt={prompt}
-                  mode="add-to-chat"
-                  launchSource="notes_send"
-                />
-              </Suspense>
-            </DropdownMenuContent>
-          ) : null}
+          {addMenuOpen ? renderMenuContent('add-to-chat', reportAddOutcome) : null}
         </DropdownMenu>
         <DropdownMenu modal={false} open={sendMenuOpen} onOpenChange={setSendMenuOpen}>
           <DropdownMenuTrigger asChild>
@@ -150,38 +171,13 @@ export function CustomEditorPromptBar({
               {t('auto.components.editor.CustomEditorPromptBar.send', 'Send')}
             </Button>
           </DropdownMenuTrigger>
-          {sendMenuOpen ? (
-            <DropdownMenuContent
-              align="end"
-              side="top"
-              sideOffset={6}
-              className="min-w-[220px]"
-              onInteractOutside={preventAgentSendTargetOutsideDismiss}
-              onPointerDownOutside={preventAgentSendTargetOutsideDismiss}
-            >
-              {hiddenCharactersRemoved ? (
-                <p className="flex max-w-[320px] items-start gap-2 px-2 py-1.5 text-xs text-muted-foreground">
-                  <EyeOff aria-hidden className="mt-0.5 size-3.5 shrink-0" />
-                  {hiddenCharacterRemovalNotice(hiddenCharactersRemoved, t)}
-                </p>
-              ) : null}
-              <Suspense fallback={null}>
-                <ReviewNotesSendMenuContent
-                  worktreeId={worktreeId}
-                  groupId={groupId}
-                  prompt={prompt}
-                  mode="send"
-                  promptDelivery="submit-after-ready"
-                  launchSource="notes_send"
-                  onPromptDelivered={() => {
-                    if (shouldClearSubmittedDraft(draftRevision, draftRevisionRef.current)) {
-                      updateInstruction('')
-                    }
-                  }}
-                />
-              </Suspense>
-            </DropdownMenuContent>
-          ) : null}
+          {sendMenuOpen
+            ? renderMenuContent('send', reportSendOutcome, () => {
+                if (shouldClearSubmittedDraft(draftRevision, draftRevisionRef.current)) {
+                  updateInstruction('')
+                }
+              })
+            : null}
         </DropdownMenu>
       </div>
     </div>

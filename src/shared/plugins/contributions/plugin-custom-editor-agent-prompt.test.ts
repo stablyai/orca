@@ -8,6 +8,7 @@ import { PLUGIN_SCHEMA_NEWEST_SINCE } from '../installation/plugin-host-version'
 import { satisfiesOrcaEngineRange } from '../manifest/plugin-manifest-engine-range'
 import { pluginEngineFloor } from '../manifest/plugin-engine-floor'
 import { parsePluginManifest } from '../manifest/plugin-manifest'
+import { eventSchemas } from '../../telemetry/telemetry-event-registry'
 
 const baseEditor = {
   id: 'model-viewer',
@@ -81,5 +82,51 @@ describe('custom editor agentPrompt', () => {
       manifestWith([{ ...baseEditor, agentPrompt: true }], '>=1.4.302')
     )
     expect(floorTooLow).toMatchObject({ ok: false })
+  })
+
+  it('custom editor prompt outcomes reject content and inconsistent reasons', () => {
+    expect(
+      eventSchemas.custom_editor_prompt_outcome.safeParse({
+        action: 'send',
+        target: 'existing',
+        result: 'success'
+      }).success
+    ).toBe(true)
+
+    expect(
+      eventSchemas.custom_editor_prompt_outcome.safeParse({
+        action: 'add_to_chat',
+        target: 'existing',
+        result: 'failed',
+        failure_reason: 'permission'
+      }).success
+    ).toBe(true)
+
+    const rejected = [
+      { action: 'send', target: 'existing', result: 'failed' },
+      { action: 'send', target: 'existing', result: 'success', failure_reason: 'permission' },
+      {
+        action: 'send',
+        target: 'existing',
+        result: 'failed',
+        failure_reason: 'Error: ENOENT /Users/alice/model.step'
+      },
+      {
+        action: 'send',
+        target: 'existing',
+        result: 'success',
+        prompt: 'change the bracket thickness'
+      },
+      {
+        action: 'add_to_chat',
+        target: 'existing',
+        result: 'failed',
+        failure_reason: 'permission',
+        prompt: 'change the bracket thickness'
+      }
+    ]
+    for (const payload of rejected) {
+      expect(eventSchemas.custom_editor_prompt_outcome.safeParse(payload).success).toBe(false)
+    }
   })
 })
