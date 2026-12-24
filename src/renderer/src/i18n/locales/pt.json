@@ -26802,6 +26802,11 @@
         "minutesSeconds": "{{minutes}}m {{seconds}}s",
         "seconds": "{{seconds}}s"
       },
+      "readAloud": {
+        "start": "Ler em voz alta",
+        "stop": "Parar leitura",
+        "codeBlock": "Bloco de código."
+      },
       "groupMember": {
         "sendInRoom": "Envie mensagens no chat em grupo."
       }
@@ -27481,7 +27486,25 @@
           "removeLabel": "Remover provedor compatível com OpenAI",
           "setUp": "Configurar"
         },
-        "localOnlyNotice": "Dite em qualquer painel neste computador. {{host}} mantém suas próprias configurações."
+        "localOnlyNotice": "Dite em qualquer painel neste computador. {{host}} mantém suas próprias configurações.",
+        "readAloud": {
+          "title": "Ler em voz alta",
+          "description": "Como o Orca lê as respostas do agente quando você pressiona Ler em voz alta.",
+          "voiceLabel": "Voz",
+          "voiceDescription": "Usa as vozes do seu sistema. Segue o padrão do sistema, a menos que você escolha uma.",
+          "voiceMissing": "{{voice}} não está instalada. Usando o padrão do sistema até que volte.",
+          "voiceUnavailable": "{{voice}} (indisponível)",
+          "systemDefault": "Padrão do sistema",
+          "preview": "Ouvir",
+          "stopPreview": "Parar",
+          "previewText": "É assim que as respostas do agente vão soar.",
+          "rateLabel": "Velocidade",
+          "rateDescription": "Quão rápido as respostas são lidas.",
+          "searchDescription": "Escolha a voz e a velocidade para ler em voz alta as respostas do agente.",
+          "searchKeywordSpeak": "falar",
+          "searchKeywordTts": "texto para fala",
+          "searchKeywordSpeed": "velocidade"
+        }
       },
       "advanced": {
         "localOnlyNotice": "Configurações de compatibilidade valem apenas para este computador. {{host}} mantém suas próprias configurações."
@@ -28290,7 +28313,9 @@
     "sidebar": {
       "agentRowMenu": {
         "open": "Abrir",
-        "copyId": "Copiar ID"
+        "copyId": "Copiar ID",
+        "readReplyAloud": "Ler resposta em voz alta",
+        "stopReading": "Parar leitura"
       },
       "ForgetSshWorkspaceDialog": {
         "removeFromOrcaTitle": "Remover {{name}} do Orca?",

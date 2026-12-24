@@ -17,6 +17,7 @@ import {
   installDevParentWatchdog,
   patchPackagedProcessPath
 } from './configure-process'
+import { enableLinuxSpeechSynthesis } from './linux-speech-synthesis'
 import * as serveUpdateHandoff from '../updater/serve-update-handoff'
 import {
   installUncaughtExceptionQuitGuard,
@@ -314,6 +315,7 @@ function initializeMainProcessPreflight(options: MainProcessPreflightOptions): b
   })
   // GPU fallback launches need the same disabled features.
   configureDisabledChromiumFeatures()
+  enableLinuxSpeechSynthesis()
   configureElectronNetworkCompatibility()
   configureLinuxDevShmUsage()
   maybeApplyGpuFallbackForThisLaunch()

@@ -47,8 +47,12 @@ export function buildAgentStatusLiveEntry(
     return { entry: null, reason: 'stale' }
   }
   const effectiveTitle = terminalTitle ?? existing?.terminalTitle
-  const { history, lastCompletedAssistantMessage, stateObservedAt } =
-    resolveAgentStatusLiveEntryStateHistory(existing, payload, updatedAt)
+  const {
+    history,
+    lastCompletedAssistantMessage,
+    lastCompletedAssistantMessageIsToolOutput,
+    stateObservedAt
+  } = resolveAgentStatusLiveEntryStateHistory(existing, payload, updatedAt)
   // Structured sessions are host-owned rather than terminal PTYs, so provider switches never trigger terminal child suppression.
   const identity =
     metadata?.terminalResumeEligible === false && payload.agentType
@@ -230,6 +234,9 @@ export function buildAgentStatusLiveEntry(
     lastAssistantMessage: payload.lastAssistantMessage,
     lastAssistantMessageIsToolOutput: payload.lastAssistantMessageIsToolOutput,
     ...(lastCompletedAssistantMessage ? { lastCompletedAssistantMessage } : {}),
+    ...(lastCompletedAssistantMessageIsToolOutput
+      ? { lastCompletedAssistantMessageIsToolOutput }
+      : {}),
     orchestration,
     ...(payload.subagentObservation ? { subagentObservation: payload.subagentObservation } : {}),
     ...liveEntryChildFields(existing, payload),

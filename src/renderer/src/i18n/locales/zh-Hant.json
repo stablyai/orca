@@ -25618,6 +25618,11 @@
         "minutesSeconds": "{{minutes}} 分 {{seconds}} 秒",
         "hoursMinutesSeconds": "{{hours}} 小時 {{minutes}} 分 {{seconds}} 秒"
       },
+      "readAloud": {
+        "start": "朗讀",
+        "stop": "停止朗讀",
+        "codeBlock": "程式碼區塊。"
+      },
       "groupMember": {
         "sendInRoom": "請在群組聊天中傳送訊息。"
       }
@@ -26289,6 +26294,24 @@
           "description": "模型保持載入時，聽寫會立即開始。",
           "always": "一律",
           "never": "永不"
+        },
+        "readAloud": {
+          "title": "朗讀",
+          "description": "按下「朗讀」時 Orca 如何朗讀代理程式的回覆。",
+          "voiceLabel": "語音",
+          "voiceDescription": "使用系統語音。除非你另行選擇，否則跟隨系統預設。",
+          "voiceMissing": "{{voice}} 未安裝。在其恢復前使用系統預設語音。",
+          "voiceUnavailable": "{{voice}}（無法使用）",
+          "systemDefault": "系統預設",
+          "preview": "試聽",
+          "stopPreview": "停止",
+          "previewText": "代理程式的回覆聽起來會是這樣。",
+          "rateLabel": "語速",
+          "rateDescription": "朗讀回覆的快慢。",
+          "searchDescription": "選擇朗讀代理程式回覆所用的語音與語速。",
+          "searchKeywordSpeak": "說話",
+          "searchKeywordTts": "文字轉語音",
+          "searchKeywordSpeed": "語速"
         }
       },
       "advanced": {
@@ -27086,7 +27109,9 @@
     "sidebar": {
       "agentRowMenu": {
         "open": "開啟",
-        "copyId": "複製 ID"
+        "copyId": "複製 ID",
+        "readReplyAloud": "朗讀回覆",
+        "stopReading": "停止朗讀"
       },
       "ForgetSshWorkspaceDialog": {
         "removeFromOrcaTitle": "要從 Orca 中移除 {{name}}？",

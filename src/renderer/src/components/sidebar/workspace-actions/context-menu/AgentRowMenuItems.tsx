@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Bell, BellOff, Folder, SquareArrowOutUpRight, X } from 'lucide-react'
+import { Bell, BellOff, Folder, Square, SquareArrowOutUpRight, Volume2, X } from 'lucide-react'
 import {
   DropdownMenuContent,
   DropdownMenuItem,
@@ -14,6 +14,14 @@ import { useTranslate } from '@/i18n/use-translate'
 import { isAgentRowUnvisited } from '@/components/sidebar/workspace-card/activity/worktree-card-agent-ack-inputs'
 import { CopyTabIdMenuItem } from '@/components/tab-bar/pane-actions/CopyTabIdMenuItem'
 import { NativeChatCliForkMenuItems } from '@/components/tab-bar/session-actions/NativeChatCliForkMenuItems'
+import {
+  readAloudSupported,
+  startReadingAloud,
+  stopReadingAloud,
+  useReadingAloud
+} from '@/lib/speech/read-aloud-player'
+import { agentReplySpeechText } from '../../../../../../shared/speech/read-aloud/agent-reply-speech-text'
+import type { DashboardAgentRow } from '@/lib/agent-status/presentation/dashboard-agent-row'
 import { resolveAgentRowMenuTab, type AgentRowMenuTarget } from './agent-row-menu-target'
 
 export function AgentRowAwareMenuContent({
@@ -122,6 +130,7 @@ function AgentRowMenuItems({
             : t('auto.components.sidebar.WorktreeContextMenu.f50603c6b2', 'Mark Unread')}
         </DropdownMenuItem>
       ) : null}
+      <AgentRowReadAloudMenuItem agent={target.agent} />
       {tab ? (
         <CopyTabIdMenuItem
           reference={tab.reference}
@@ -149,5 +158,57 @@ function AgentRowMenuItems({
         </DropdownMenuItem>
       ) : null}
     </>
+  )
+}
+
+/** The reply the row shows, as long as it is the agent's prose: tool stdout and sub-agent rows have none to read. */
+function agentRowReplyText(agent: DashboardAgentRow): string {
+  if (agent.rowSource === 'subagent') {
+    return ''
+  }
+  const { entry } = agent
+  const lastCompleted = entry.lastCompletedAssistantMessageIsToolOutput
+    ? undefined
+    : entry.lastCompletedAssistantMessage
+  const reply = entry.lastAssistantMessageIsToolOutput
+    ? lastCompleted
+    : (entry.lastAssistantMessage ?? lastCompleted)
+  return reply?.trim() ?? ''
+}
+
+function AgentRowReadAloudMenuItem({
+  agent
+}: {
+  agent: DashboardAgentRow
+}): React.JSX.Element | null {
+  const t = useTranslate()
+  const sourceId = `agent-row:${agent.paneKey}`
+  const reading = useReadingAloud(sourceId)
+  // Read once per open: the menu is keyed per open, so a later reply needs a new menu.
+  const [reply] = useState(() => agentRowReplyText(agent))
+  if (!readAloudSupported() || (!reading && !reply)) {
+    return null
+  }
+  return (
+    <DropdownMenuItem
+      onSelect={() => {
+        if (reading) {
+          stopReadingAloud()
+          return
+        }
+        startReadingAloud(
+          sourceId,
+          agentReplySpeechText(
+            reply,
+            t('components.native-chat.readAloud.codeBlock', 'Code block.')
+          )
+        )
+      }}
+    >
+      {reading ? <Square className="size-3.5" /> : <Volume2 className="size-3.5" />}
+      {reading
+        ? t('components.sidebar.agentRowMenu.stopReading', 'Stop reading')
+        : t('components.sidebar.agentRowMenu.readReplyAloud', 'Read reply aloud')}
+    </DropdownMenuItem>
   )
 }

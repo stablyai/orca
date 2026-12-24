@@ -26539,6 +26539,11 @@
         "minutesSeconds": "{{minutes}} мин {{seconds}} с",
         "seconds": "{{seconds}} с"
       },
+      "readAloud": {
+        "start": "Прочитать вслух",
+        "stop": "Остановить чтение",
+        "codeBlock": "Блок кода."
+      },
       "groupMember": {
         "sendInRoom": "Отправляйте сообщения в групповом чате."
       },
@@ -27262,6 +27267,24 @@
           "description": "Пока модель загружена, диктовка начинается сразу.",
           "always": "Всегда",
           "never": "Никогда"
+        },
+        "readAloud": {
+          "title": "Чтение вслух",
+          "description": "Как Orca читает ответы агента, когда вы нажимаете «Прочитать вслух».",
+          "voiceLabel": "Голос",
+          "voiceDescription": "Использует голоса вашей системы. Следует системному голосу по умолчанию, если вы не выберете другой.",
+          "voiceMissing": "{{voice}} не установлен. Пока используется системный голос по умолчанию.",
+          "voiceUnavailable": "{{voice}} (недоступен)",
+          "systemDefault": "Системный по умолчанию",
+          "preview": "Прослушать",
+          "stopPreview": "Стоп",
+          "previewText": "Так будут звучать ответы агента.",
+          "rateLabel": "Скорость",
+          "rateDescription": "Как быстро читаются ответы.",
+          "searchDescription": "Выберите голос и скорость чтения ответов агента вслух.",
+          "searchKeywordSpeak": "говорить",
+          "searchKeywordTts": "синтез речи",
+          "searchKeywordSpeed": "скорость"
         }
       },
       "advanced": {
@@ -28089,7 +28112,9 @@
     "sidebar": {
       "agentRowMenu": {
         "open": "Открыть",
-        "copyId": "Копировать ID"
+        "copyId": "Копировать ID",
+        "readReplyAloud": "Прочитать ответ вслух",
+        "stopReading": "Остановить чтение"
       },
       "ForgetSshWorkspaceDialog": {
         "removeFromOrcaTitle": "Убрать {{name}} из Orca?",

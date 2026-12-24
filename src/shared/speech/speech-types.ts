@@ -147,6 +147,12 @@ export type VoiceSettings = {
   aiCleanupInstructions?: string
   /** Said to take back what came just before it; only AI cleanup acts on it. Absent = "scratch that". */
   dictationCorrectionWord?: string
+  /** System voice that reads agent replies aloud, by SpeechSynthesisVoice.voiceURI. Absent or null = system default. */
+  readAloudVoiceURI?: string | null
+  /** Cached voice name, shown when the saved voice is no longer installed. */
+  readAloudVoiceName?: string | null
+  /** Speaking rate for read-aloud, 0.5 to 2. Absent = 1. */
+  readAloudRate?: number
 }
 
 /** Where a dictation goes: an engine in the desktop's own process takes repoTerms, a host resolves worktreeId itself. */

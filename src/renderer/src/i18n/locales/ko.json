@@ -24401,6 +24401,11 @@
         "minutesSeconds": "{{minutes}}분 {{seconds}}초",
         "seconds": "{{seconds}}초"
       },
+      "readAloud": {
+        "start": "소리 내어 읽기",
+        "stop": "읽기 중지",
+        "codeBlock": "코드 블록."
+      },
       "groupMember": {
         "sendInRoom": "그룹 채팅에서 메시지를 보내세요."
       }
@@ -25068,6 +25073,24 @@
           "description": "로드되어 있는 동안 받아쓰기가 바로 시작됩니다.",
           "always": "항상",
           "never": "안 함"
+        },
+        "readAloud": {
+          "title": "소리 내어 읽기",
+          "description": "소리 내어 읽기를 누르면 Orca가 에이전트 답변을 읽는 방식입니다.",
+          "voiceLabel": "음성",
+          "voiceDescription": "시스템 음성을 사용합니다. 직접 고르지 않으면 시스템 기본값을 따릅니다.",
+          "voiceMissing": "{{voice}}이(가) 설치되어 있지 않습니다. 다시 설치될 때까지 시스템 기본값을 사용합니다.",
+          "voiceUnavailable": "{{voice}}(사용 불가)",
+          "systemDefault": "시스템 기본값",
+          "preview": "미리 듣기",
+          "stopPreview": "중지",
+          "previewText": "에이전트 답변은 이렇게 들립니다.",
+          "rateLabel": "속도",
+          "rateDescription": "답변을 읽는 속도입니다.",
+          "searchDescription": "에이전트 답변을 소리 내어 읽을 음성과 속도를 고릅니다.",
+          "searchKeywordSpeak": "말하기",
+          "searchKeywordTts": "텍스트 음성 변환",
+          "searchKeywordSpeed": "속도"
         }
       },
       "advanced": {
@@ -25870,7 +25893,9 @@
     "sidebar": {
       "agentRowMenu": {
         "open": "열기",
-        "copyId": "ID 복사"
+        "copyId": "ID 복사",
+        "readReplyAloud": "답변 소리 내어 읽기",
+        "stopReading": "읽기 중지"
       },
       "ForgetSshWorkspaceDialog": {
         "removeFromOrcaTitle": "{{name}}을(를) Orca에서 제거할까요?",

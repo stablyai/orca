@@ -24351,6 +24351,11 @@
         "minutesSeconds": "{{minutes}} 分 {{seconds}} 秒",
         "seconds": "{{seconds}} 秒"
       },
+      "readAloud": {
+        "start": "朗读",
+        "stop": "停止朗读",
+        "codeBlock": "代码块。"
+      },
       "groupMember": {
         "sendInRoom": "请在群聊中发送消息。"
       }
@@ -25138,7 +25143,25 @@
           "correctionWordDescription": "说出这个词即可撤回刚说的内容：“四点，{{word}}，五点”",
           "correctionWordOff": "无"
         },
-        "localOnlyNotice": "在此电脑的任意窗格中听写。{{host}} 保留自己的设置。"
+        "localOnlyNotice": "在此电脑的任意窗格中听写。{{host}} 保留自己的设置。",
+        "readAloud": {
+          "title": "朗读",
+          "description": "按下“朗读”时 Orca 如何朗读智能体回复。",
+          "voiceLabel": "语音",
+          "voiceDescription": "使用系统语音。除非你选择其他语音，否则跟随系统默认。",
+          "voiceMissing": "{{voice}} 未安装。在其恢复前使用系统默认语音。",
+          "voiceUnavailable": "{{voice}}（不可用）",
+          "systemDefault": "系统默认",
+          "preview": "试听",
+          "stopPreview": "停止",
+          "previewText": "智能体的回复听起来会是这样。",
+          "rateLabel": "语速",
+          "rateDescription": "朗读回复的快慢。",
+          "searchDescription": "选择朗读智能体回复所用的语音和语速。",
+          "searchKeywordSpeak": "说话",
+          "searchKeywordTts": "文字转语音",
+          "searchKeywordSpeed": "语速"
+        }
       },
       "advanced": {
         "localOnlyNotice": "兼容性设置仅适用于此电脑。{{host}} 保留自己的设置。"
@@ -25951,7 +25974,9 @@
     "sidebar": {
       "agentRowMenu": {
         "open": "打开",
-        "copyId": "复制 ID"
+        "copyId": "复制 ID",
+        "readReplyAloud": "朗读回复",
+        "stopReading": "停止朗读"
       },
       "ForgetSshWorkspaceDialog": {
         "removeFromOrcaTitle": "要从 Orca 中移除 {{name}}？",
