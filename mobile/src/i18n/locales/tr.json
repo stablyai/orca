@@ -980,6 +980,14 @@
       "providerAccounts": "{{agent}} hesabı",
       "providerAccountsNote": "Bu bilgisayardaki tüm {{agent}} sohbetlerinde kullanılan hesabı değiştirir.",
       "accountOutUntil": "Sınır doldu · Yenilenme: {{time}}",
+      "continuesAt": "Devam edecek · {{time}}",
+      "continueAt": "Devam et · {{time}}",
+      "continueOnReset": "Sınır sıfırlanınca devam et",
+      "sessionReached": "Oturum sınırına ulaşıldı",
+      "weeklyReached": "Haftalık sınıra ulaşıldı",
+      "weeklyModelReached": "Haftalık model sınırına ulaşıldı",
+      "creditsReached": "Ek kullanım sınırına ulaşıldı",
+      "limitReached": "Kullanım sınırına ulaşıldı",
       "accountPercentUsed": "%{{value}} kullanıldı"
     },
     "useImageUpload": {
@@ -1724,6 +1732,9 @@
       "waitingOnCommands_other": "{{count}} komutun tamamlanması bekleniyor",
       "waitingOnTasks_one": "{{count}} arka plan görevinin tamamlanması bekleniyor",
       "waitingOnTasks_other": "{{count}} arka plan görevinin tamamlanması bekleniyor"
+    },
+    "question": {
+      "openInItems": "Öğeler bölümünde aç"
     }
   },
   "common": {

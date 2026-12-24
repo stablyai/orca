@@ -1027,6 +1027,14 @@
       "providerAccounts": "Conta do {{agent}}",
       "providerAccountsNote": "Altera a conta de todos os chats com {{agent}} neste computador.",
       "accountOutUntil": "Cota esgotada até {{time}}",
+      "continuesAt": "Retomada prevista · {{time}}",
+      "continueAt": "Continuar · {{time}}",
+      "continueOnReset": "Continuar após a redefinição",
+      "sessionReached": "Limite da sessão atingido",
+      "weeklyReached": "Limite semanal atingido",
+      "weeklyModelReached": "Limite semanal do modelo atingido",
+      "creditsReached": "Limite de uso extra atingido",
+      "limitReached": "Limite de uso atingido",
       "accountPercentUsed": "{{value}}% usado"
     },
     "useImageUpload": {
@@ -1775,6 +1783,9 @@
       "waitingOnTasks_one": "Aguardando a conclusão de {{count}} tarefa em segundo plano",
       "waitingOnTasks_other": "Aguardando a conclusão de {{count}} tarefas em segundo plano",
       "waitingOnTasks_many": "Aguardando a conclusão de {{count}} tarefas em segundo plano"
+    },
+    "question": {
+      "openInItems": "Abrir em Itens"
     }
   },
   "common": {

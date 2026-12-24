@@ -983,6 +983,14 @@
       "providerAccounts": "{{agent}} 帳戶",
       "providerAccountsNote": "這會變更此電腦上所有 {{agent}} 聊天使用的帳戶。",
       "accountOutUntil": "已用完，{{time}} 恢復",
+      "continuesAt": "將於 {{time}} 繼續",
+      "continueAt": "於 {{time}} 繼續",
+      "continueOnReset": "重設後繼續",
+      "sessionReached": "已達工作階段上限",
+      "weeklyReached": "已達每週上限",
+      "weeklyModelReached": "已達模型每週上限",
+      "creditsReached": "已達額外用量上限",
+      "limitReached": "已達用量上限",
       "accountPercentUsed": "已用 {{value}}%"
     },
     "useImageUpload": {
@@ -1737,6 +1745,9 @@
       "waitingOnCommands_other": "正在等待 {{count}} 個命令完成",
       "waitingOnTasks_one": "正在等待 {{count}} 個背景任務完成",
       "waitingOnTasks_other": "正在等待 {{count}} 個背景任務完成"
+    },
+    "question": {
+      "openInItems": "在「項目」中開啟"
     }
   },
   "common": {
