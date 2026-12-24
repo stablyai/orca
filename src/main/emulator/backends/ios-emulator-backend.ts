@@ -7,6 +7,12 @@ import {
   resolveSimulatorUdid,
   type SimulatorDevice
 } from '../simctl-simulator-devices'
+import { installSimulatorApp, launchSimulatorApp } from '../simulator-app-control'
+import {
+  captureSimulatorScreenshot,
+  openSimulatorUrl,
+  shakeSimulator
+} from '../simctl-device-actions'
 import { SimulatorBootOwnership } from '../simulator-boot-ownership'
 import {
   assertServeSimHostSupported,
@@ -26,12 +32,16 @@ import {
 import type { EmulatorBridgeOptions } from '../emulator-bridge-types'
 import { sendEmulatorGestureSequence, type EmulatorGesturePoint } from '../emulator-gesture-sender'
 import { parseServeSimDetachedSession } from '../serve-sim-detached-session'
+import type { AxOrientation } from '../serve-sim-ax-normalization'
+import { deviceTapPointForAxPoint } from '../serve-sim-ax-tap-point'
 import { requestServeSimAccessibilityTree } from '../serve-sim-accessibility-tree'
 import { hideNativeSimulatorApp } from '../simulator-app-visibility'
 import { assertSimulatorInputNotShadowedByDeviceHub } from '../simulator-device-hub-input'
 import { syncServeSimOrientation } from '../simulator-orientation'
 import { SimulatorHardwareKeyboardSync } from '../simulator-hardware-keyboard-layout'
 import { typeSimulatorText } from '../simulator-text-input'
+import { checkIosToolsAvailability } from './ios-emulator-availability'
+import { toEmulatorDevice } from './ios-emulator-device'
 import type {
   BackendAvailability,
   EmulatorBackend,
@@ -44,11 +54,13 @@ export class IosEmulatorBackend implements EmulatorBackend {
   readonly kind = 'ios' as const
   readonly streamCodec = 'mjpeg' as const
   readonly capabilities: EmulatorBackendCapabilities = {
-    install: false,
-    launch: false,
+    install: true,
+    launch: true,
     permissions: false,
     accessibilityTree: true,
-    logcat: false
+    logcat: false,
+    openUrl: true,
+    screenshot: true
   }
 
   private cachedServeSimExecutable: ServeSimExecutable | undefined
@@ -92,8 +104,7 @@ export class IosEmulatorBackend implements EmulatorBackend {
   }
 
   async listDevices(): Promise<EmulatorDevice[]> {
-    const devices = await listSimulatorDevices()
-    return devices.map((device) => toEmulatorDevice(device))
+    return (await listSimulatorDevices()).map(toEmulatorDevice)
   }
 
   async listSimulators(): Promise<SimulatorDevice[]> {
@@ -109,40 +120,17 @@ export class IosEmulatorBackend implements EmulatorBackend {
     if (!this.isSupportedOnHost()) {
       return { available: false, devices: [], message: 'iOS Simulator requires macOS.' }
     }
-    let devices: EmulatorDevice[] = []
-    try {
-      devices = await this.listDevices()
-    } catch (error) {
-      return {
-        available: false,
-        devices: [],
-        message: error instanceof Error ? error.message : 'xcrun simctl is unavailable.'
-      }
-    }
-    if (devices.length === 0) {
-      return {
-        available: false,
-        devices,
-        message: 'No iOS simulators found. Add one in Xcode Settings > Platforms.'
-      }
-    }
-    try {
-      await this.checkServeSimAvailable()
-    } catch (error) {
-      return {
-        available: false,
-        devices,
-        message: error instanceof Error ? error.message : 'serve-sim is unavailable.'
-      }
-    }
-    return { available: true, devices, message: 'Ready' }
+    return checkIosToolsAvailability(this)
   }
 
-  async tap(deviceId: string, x: number, y: number): Promise<void> {
+  async tap(deviceId: string, x: number, y: number, axOrientation?: AxOrientation): Promise<void> {
     const udid = await this.resolveDeviceId(deviceId)
     await assertSimulatorInputNotShadowedByDeviceHub(udid)
     // Why: like gestures, taps are in the native portrait frame; serve-sim 0.1.49+ remaps landscape without --raw.
-    await this.execServeSim(['tap', x.toString(), y.toString(), '--raw', '-d', udid])
+    const point = axOrientation
+      ? await deviceTapPointForAxPoint({ x, y }, axOrientation, udid)
+      : { x, y }
+    await this.execServeSim(['tap', `${point.x}`, `${point.y}`, '--raw', '-d', udid])
   }
 
   async gesture(
@@ -183,7 +171,9 @@ export class IosEmulatorBackend implements EmulatorBackend {
 
   async button(deviceId: string, name: string): Promise<void> {
     const udid = await this.resolveDeviceId(deviceId)
-    await this.execServeSim(['button', name, '-d', udid])
+    await (name === 'shake'
+      ? shakeSimulator(udid)
+      : this.execServeSim(['button', name, '-d', udid]))
   }
 
   async rotate(deviceId: string, orientation: string): Promise<void> {
@@ -195,6 +185,22 @@ export class IosEmulatorBackend implements EmulatorBackend {
     const udid = await this.resolveDeviceId(deviceId)
     const rawArgs = stripEmulatorTargetArgs(parseServeSimCommandArgs(command.trim()))
     return this.execServeSim([...rawArgs, '-d', udid], { json: true })
+  }
+
+  async installApp(deviceId: string, appPath: string): Promise<void> {
+    await installSimulatorApp(await this.resolveDeviceId(deviceId), appPath)
+  }
+
+  async launchApp(deviceId: string, bundleId: string, activity?: string): Promise<void> {
+    await launchSimulatorApp(await this.resolveDeviceId(deviceId), bundleId, activity)
+  }
+
+  async openUrl(deviceId: string, link: string): Promise<void> {
+    await openSimulatorUrl(await this.resolveDeviceId(deviceId), link)
+  }
+
+  async screenshot(deviceId: string): Promise<Buffer> {
+    return captureSimulatorScreenshot(await this.resolveDeviceId(deviceId))
   }
 
   async accessibilityTree(_deviceId: string, axUrl?: string): Promise<unknown> {
@@ -320,19 +326,5 @@ export class IosEmulatorBackend implements EmulatorBackend {
     options?: { json?: boolean; timeoutMs?: number }
   ): Promise<unknown> {
     return execServeSimCommand(this.serveSimExecutable, args, options)
-  }
-}
-
-function toEmulatorDevice(device: SimulatorDevice): EmulatorDevice {
-  return {
-    backend: 'ios',
-    id: device.udid,
-    name: device.name,
-    state:
-      device.state === 'Booted' ? 'booted' : device.state === 'Booting' ? 'booting' : 'shutdown',
-    detail: device.runtime,
-    lastUsedAt: device.lastUsedAt,
-    availabilityError: device.availabilityError,
-    isAvailable: device.isAvailable !== false
   }
 }

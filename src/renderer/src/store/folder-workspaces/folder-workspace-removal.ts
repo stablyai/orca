@@ -37,6 +37,7 @@ import {
 } from '@/lib/workspace/ownership/folder-workspace-runtime-owner'
 import { folderWorkspaceOwnerTarget } from './folder-workspace-routing'
 import { getFolderWorkspaceHostId } from '../../../../shared/folder-workspaces/folder-workspace-host-id'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import { forgetNativeChatCliForkOriginsForWorktree } from '@/lib/agent-session/resume/cli-fork/native-chat-cli-fork-origins'
 
 export function createFolderWorkspaceDeleteAction(
@@ -122,7 +123,7 @@ export function createFolderWorkspaceDeleteAction(
       return true
     } catch (err) {
       console.error('Failed to delete folder workspace:', err)
-      const error = readIpcErrorDetail(err) ?? (err instanceof Error ? err.message : String(err))
+      const error = readIpcErrorDetail(err) ?? errorMessage(err)
       if (!options?.remove && isArchiveHookRemovalError(error)) {
         const { showDeleteWorktreeFailureToast } =
           await import('@/components/sidebar/workspace-actions/deletion/delete-worktree-failure-toast')

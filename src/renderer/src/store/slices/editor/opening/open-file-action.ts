@@ -76,7 +76,7 @@ export function createOpenFileAction(
         )
       ) ?? scratch.editorItemFileId
     const settled: { ran: boolean; result: EditorOpenResult | null } = { ran: false, result: null }
-    // Why after: a layout-owner build draws a new tab only with main's frame; today's is drawn already.
+    // Why after: a new tab is drawn only with main's frame.
     afterPendingTab(editorItemViewStateId, (shownId) => {
       settled.ran = true
       if (shownId === null) {
@@ -195,7 +195,8 @@ export function createOpenFileAction(
       })
     },
     openFileForLink: (file, options, intent, onShown, isCurrentRequest) => {
-      pendingOpens.delete(options?.placementWorkspaceId ?? file.worktreeId)
+      const workspaceId = options?.placementWorkspaceId ?? file.worktreeId
+      pendingOpens.delete(workspaceId)
       const candidates = editorFileAliasCandidates(get(), file, options)
       const show = (alias?: OpenFile) =>
         open(
@@ -214,10 +215,17 @@ export function createOpenFileAction(
       if (!candidates) {
         return show()
       }
-      const isCurrent = isCurrentRequest ?? (() => true)
-      return findEditorFileAlias(file, candidates, isCurrent, isStillOpen).then((alias) =>
-        isCurrent() ? show(alias) : null
-      )
+      const request = Symbol()
+      pendingOpens.set(workspaceId, request)
+      const isCurrent = () =>
+        pendingOpens.get(workspaceId) === request && (isCurrentRequest?.() ?? true)
+      return findEditorFileAlias(file, candidates, isCurrent, isStillOpen).then((alias) => {
+        const current = isCurrent()
+        if (pendingOpens.get(workspaceId) === request) {
+          pendingOpens.delete(workspaceId)
+        }
+        return current ? show(alias) : undefined
+      })
     }
   }
 }
