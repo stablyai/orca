@@ -2,26 +2,15 @@ import { useId, useState } from 'react'
 import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
 import { appStoreActions } from '@/store/actions'
-import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { Checkbox } from '../../../ui/checkbox'
 import { Label } from '../../../ui/label'
+import { createDirectRouteWriter } from './direct-route-writer'
 
-let pendingWrite: Promise<void> = Promise.resolve()
-
-function setDirectRoute(environmentId: string, direct: boolean): Promise<void> {
-  const write = pendingWrite.then(async () => {
-    const ids = new Set(useAppStore.getState().settings?.pairedRuntimeDirectServerIds ?? [])
-    if (direct) {
-      ids.add(environmentId)
-    } else {
-      ids.delete(environmentId)
-    }
-    await appStoreActions.updateSettingsOrThrow({ pairedRuntimeDirectServerIds: [...ids] })
-  })
-  pendingWrite = write.catch(() => {})
-  return write
-}
+const setDirectRoute = createDirectRouteWriter(
+  async () => (await window.api.settings.get()).pairedRuntimeDirectServerIds ?? [],
+  (ids) => appStoreActions.updateSettingsOrThrow({ pairedRuntimeDirectServerIds: ids })
+)
 
 export function RuntimeServerProxyPreference({
   environmentId

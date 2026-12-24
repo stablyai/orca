@@ -135,6 +135,10 @@ export async function startDesktopBackendRuntimeHost(args: {
         )
       },
       prepareFirstRunEducation: async (store) => {
+        // Activation can start paired federation pulls before it exposes the runtime.
+        setNetworkProxySettingsSource(() => store.getSettings())
+        registerCleanup(() => setNetworkProxySettingsSource(null))
+        registerCleanup(installBackendPairedProxy(callHost))
         // First desktop callback after store load, before worktree recovery can launch Git.
         if (process.platform === 'win32') {
           registerCleanup(await installBackendWindowsGitEnvironment(store, config.isPackaged))
@@ -167,9 +171,6 @@ export async function startDesktopBackendRuntimeHost(args: {
   const store = activatedStore
   // Reseed initial or replacement save-delay state so a restarted backend clears stale delay banners.
   void notifyHost({ op: 'profileSaveDelay', delayed: profileSaveDelayed })
-  setNetworkProxySettingsSource(() => store.getSettings())
-  registerCleanup(installBackendPairedProxy(callHost))
-  registerCleanup(() => setNetworkProxySettingsSource(null))
   registerCleanup(installBackendJiraBridge(control, abortSignal))
   terminalIpcHost.attachRuntime(runtime)
   const previews = new BackendTerminalPreview(runtime)

@@ -13,6 +13,16 @@ import {
   type ConnectRequestOptions
 } from './http-connect-tunnel'
 
+export function parseSocks5Credentials(proxy: URL): { userId: string; password: string } | null {
+  const userId = decodeURIComponentOrOriginal(proxy.username)
+  const password = decodeURIComponentOrOriginal(proxy.password)
+  // SOCKS5 prefixes each UTF-8 field with a single byte.
+  if (Buffer.byteLength(userId) > 255 || Buffer.byteLength(password) > 255) {
+    return null
+  }
+  return { userId, password }
+}
+
 export function openSocks5Tunnel(
   proxy: URL,
   target: URL,
@@ -59,6 +69,12 @@ export function openSocks5Tunnel(
     return
   }
 
+  const credentials = parseSocks5Credentials(proxy)
+  if (!credentials) {
+    fail('Invalid SOCKS5 proxy credentials')
+    return
+  }
+
   const tunnel = (destination: string): void => {
     if (settled) {
       return
@@ -78,8 +94,7 @@ export function openSocks5Tunnel(
           host: proxyHost,
           port: proxyPort,
           type: 5,
-          userId: decodeURIComponentOrOriginal(proxy.username),
-          password: decodeURIComponentOrOriginal(proxy.password)
+          ...credentials
         },
         destination: { host: destination, port: targetPort },
         existing_socket: rawSocket,

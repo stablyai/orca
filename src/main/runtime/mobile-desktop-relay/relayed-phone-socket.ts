@@ -24,6 +24,7 @@ export async function openRelayedPhoneSocket(
     const socket = await openRemoteRuntimePassthroughSocket(
       {
         ...pairedRuntimeConnectionFromOffer(host.pairing),
+        localEnvironmentId: host.environmentId,
         credential: { kind: 'token', deviceToken: grant.token },
         pairedDeviceId: grant.deviceId
       },
