@@ -125,6 +125,31 @@ it.each([
   }
 )
 
+it('still lets a newer open wake the host after the create it replaced fails', async () => {
+  const { transport } = await createPane(wsl)
+  onTestFinished(() => transport.destroy?.())
+  const answers: Record<string, PromiseWithResolvers<unknown>> = {
+    'terminal.create': Promise.withResolvers(),
+    'terminal.resolvePane': Promise.withResolvers()
+  }
+  const calls: [string, boolean][] = []
+  bridge.runtimeCall.mockImplementation(async ({ method, background }) => {
+    calls.push([method, background !== true])
+    return answers[method]?.promise
+  })
+  const fail = (code: string) => ({ ok: false, error: { code, message: code } })
+  const replaced = transport.connect({ url: '', callbacks: {} })
+  await vi.waitFor(() => expect(calls).toHaveLength(1))
+  void transport.connect({ url: '', sessionId: 'pty-on-host', callbacks: {} })
+  await vi.waitFor(() => expect(calls).toHaveLength(2))
+  answers['terminal.create']!.resolve(fail('remote_runtime_unavailable'))
+  await replaced
+  answers['terminal.create'] = Promise.withResolvers()
+  answers['terminal.resolvePane']!.resolve(fail('terminal_not_found'))
+  await vi.waitFor(() => expect(calls.length).toBeGreaterThan(2))
+  expect(calls.slice(2).filter(([, wakes]) => !wakes)).toEqual([])
+})
+
 it.each([
   ['destroyed', 7],
   ['destroyed then rotated', 8],

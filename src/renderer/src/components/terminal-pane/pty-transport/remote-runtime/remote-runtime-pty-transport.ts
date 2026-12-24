@@ -1587,6 +1587,10 @@ export function createRemoteRuntimePtyTransport(
           if (!isRecoverableRemoteRuntimeConnectionError(statusClientError)) {
             throw statusError
           }
+          // Why first: a newer open owns the recovery and the user's wake by now.
+          if (destroyed || lifecycleEpoch !== expectedLifecycleEpoch) {
+            break
+          }
           setAwaitingSshSignIn(false)
           clearUserWake()
           const startsRecovery = recoveryDeadlineAt === null
@@ -1633,9 +1637,6 @@ export function createRemoteRuntimePtyTransport(
         if (!isRecoverableRemoteRuntimeConnectionError(clientError)) {
           throw error
         }
-        setAwaitingSshSignIn(false)
-        // This loop repeats without a phase change, so the user's wake ends here with its attempt.
-        clearUserWake()
         if (kind === 'agent-session') {
           agentSessionRequiresHostAuthorityReplay = true
         } else {
@@ -1643,13 +1644,16 @@ export function createRemoteRuntimePtyTransport(
         }
         terminalCreateUnknownOutcomeError ??= error
         reconcileExisting = true
+        if (destroyed || lifecycleEpoch !== expectedLifecycleEpoch) {
+          break
+        }
+        setAwaitingSshSignIn(false)
+        // This loop repeats without a phase change, so the user's wake ends here with its attempt.
+        clearUserWake()
         const startsRecovery = recoveryDeadlineAt === null
         recoveryDeadlineAt ??= Date.now() + REMOTE_RUNTIME_AUTO_RECOVERY_TIMEOUT_MS
         if (startsRecovery && !recovery.isActive) {
           recovery.begin()
-        }
-        if (destroyed || lifecycleEpoch !== expectedLifecycleEpoch) {
-          break
         }
         const remainingMs = recoveryDeadlineAt - Date.now()
         if (remainingMs <= 0 || terminalCreateRecoveryCutoffReached()) {
