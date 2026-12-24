@@ -1001,6 +1001,7 @@
     "jira.addIssueComment",
     "jira.attachmentImage",
     "jira.cancelGenerateIssueSummary",
+    "jira.configureDescriptionField",
     "jira.connect",
     "jira.createIssue",
     "jira.disconnect",

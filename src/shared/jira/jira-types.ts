@@ -11,6 +11,7 @@ export type JiraSite = {
   authType?: JiraAuthType
   // REST gateway for scoped Cloud tokens; siteUrl remains the browse-link origin.
   apiBaseUrl?: string
+  descriptionField?: string
 }
 
 export type JiraViewer = {
@@ -62,6 +63,8 @@ export type JiraCreateField = {
   key: string
   name: string
   required: boolean
+  // The site's mapped textarea uses the existing issue-body editor.
+  isDescription?: boolean
   schema?: {
     type?: string
     items?: string

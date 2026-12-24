@@ -4,6 +4,7 @@ export const JIRA_HANDLER_GROUP: HandlerGroup = {
   name: 'jira',
   keys: [
     'jira connection',
+    'jira configure',
     'jira issue',
     'jira list',
     'jira search',

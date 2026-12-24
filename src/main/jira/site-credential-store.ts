@@ -14,6 +14,7 @@ import { createIntegrationStateFileCache } from '../credentials/integration-stat
 import { isJiraGatewayBaseUrl } from './gateway-base-url'
 import { resolveJiraAuthType } from './site-identity'
 import { createIntegrationTokenFileCache } from '../credentials/integration-token-file-cache'
+import { isJiraDescriptionField } from '../../shared/jira/jira-description-field'
 
 export type JiraSiteFile = {
   version: 1
@@ -92,6 +93,9 @@ function normalizeSite(input: unknown): JiraSite | null {
   if (record.apiBaseUrl !== undefined && !isJiraGatewayBaseUrl(record.apiBaseUrl)) {
     return null
   }
+  if (record.descriptionField !== undefined && !isJiraDescriptionField(record.descriptionField)) {
+    return null
+  }
   // An emailless server record is a PAT site; coercing it to Cloud would drop it and orphan its token.
   const authType =
     record.authType === 'server' && !record.email
@@ -109,6 +113,9 @@ function normalizeSite(input: unknown): JiraSite | null {
     authType,
     ...(authType !== 'server' && isJiraGatewayBaseUrl(record.apiBaseUrl)
       ? { apiBaseUrl: record.apiBaseUrl }
+      : {}),
+    ...(typeof record.descriptionField === 'string'
+      ? { descriptionField: record.descriptionField }
       : {})
   }
 }

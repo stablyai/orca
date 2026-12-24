@@ -66,6 +66,7 @@ export function TaskPageJiraIssueDialog({
     availableJiraIssueTypes,
     jiraIssueTypesLoading,
     jiraCreateFieldsLoading,
+    jiraCreateFields,
     jiraCreateFieldsError,
     newJiraIssueCustomFieldValues,
     setNewJiraIssueCustomFieldValues,
@@ -82,6 +83,7 @@ export function TaskPageJiraIssueDialog({
     handleNewJiraIssueProjectTriggerKeyDown,
     handleCreateNewJiraIssue
   } = model
+  const descriptionField = jiraCreateFields.find((field) => field.isDescription)
   return (
     <Dialog
       open={newJiraIssueOpen}
@@ -239,11 +241,14 @@ export function TaskPageJiraIssueDialog({
               htmlFor={descriptionFieldId}
               className="text-[11px] font-medium text-muted-foreground"
             >
-              {t('auto.components.TaskPage.f161bf9ede', 'Description (optional)')}
+              {descriptionField?.required
+                ? `${descriptionField.name} *`
+                : t('auto.components.TaskPage.f161bf9ede', 'Description (optional)')}
             </label>
             <textarea
               id={descriptionFieldId}
               value={newJiraIssueBody}
+              aria-required={descriptionField?.required || undefined}
               onChange={(e) => setNewJiraIssueBody(e.target.value)}
               placeholder={t('auto.components.TaskPage.34d97ca682', "What's going on?")}
               rows={6}

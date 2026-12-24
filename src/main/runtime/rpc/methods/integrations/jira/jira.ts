@@ -3,14 +3,13 @@ import {
   JIRA_PAYLOAD_MAX_CHARS
 } from '../../../../../../shared/jira/jira-payload-stream'
 import { notShared, defineMethod, defineStreamingMethod, type RpcContext } from '../../../core'
-import { assertIntegrationCredentialCaller } from '../../../callers/integration-credential-caller'
 import { JIRA_ATTACHMENT_IMAGE_METHODS } from './jira-attachment-image'
+import { JIRA_CONNECTION_METHODS } from './jira-connection-methods'
 import { JiraFavouriteFilterParams } from '../../../../../../shared/rpc-contract/jira/jira-favourite-filter-params'
 import {
   AssignableUsers,
   GenerateIssueSummary,
   CancelGenerateIssueSummary,
-  Connect,
   CreateIssue,
   IssueComment,
   IssueKey,
@@ -20,7 +19,6 @@ import {
   ProjectIssueTypes,
   ProjectStatusOrder,
   SearchIssues,
-  SelectSite,
   SiteSelection,
   UserSearch
 } from '../../../../../../shared/rpc-contract/jira/jira-params'
@@ -52,11 +50,9 @@ function generationOwner(context: Pick<RpcContext, 'pairedDeviceId' | 'caller'>)
   throw new Error('A title generation request needs an authenticated connection.')
 }
 
-const JIRA_ACCESS_CHANGE_REFUSAL =
-  "An agent's CLI cannot change this server's Jira access over a pairing. Change Jira access in Orca Settings > Integrations."
-
 export const JIRA_METHODS = [
   ...JIRA_ATTACHMENT_IMAGE_METHODS,
+  ...JIRA_CONNECTION_METHODS,
   defineMethod({
     name: 'jira.generateIssueSummary',
     ...notShared('workspace'),
@@ -70,38 +66,6 @@ export const JIRA_METHODS = [
     params: CancelGenerateIssueSummary,
     handler: (params, context) =>
       context.runtime.jiraCancelGenerateIssueSummary(params, generationOwner(context))
-  }),
-  defineMethod({
-    name: 'jira.connect',
-    ...notShared('accounts-admin'),
-    params: Connect,
-    handler: async (params, context) => {
-      assertIntegrationCredentialCaller(context, JIRA_ACCESS_CHANGE_REFUSAL)
-      return context.runtime.jiraConnect({
-        siteUrl: params.siteUrl.trim(),
-        email: params.email?.trim() ?? '',
-        apiToken: params.apiToken.trim(),
-        authType: params.authType
-      })
-    }
-  }),
-  defineMethod({
-    name: 'jira.disconnect',
-    ...notShared('accounts-admin'),
-    params: SiteSelection,
-    handler: async (params, context) => {
-      assertIntegrationCredentialCaller(context, JIRA_ACCESS_CHANGE_REFUSAL)
-      return context.runtime.jiraDisconnect(params?.siteId)
-    }
-  }),
-  defineMethod({
-    name: 'jira.selectSite',
-    ...notShared('accounts-admin'),
-    params: SelectSite,
-    handler: async (params, context) => {
-      assertIntegrationCredentialCaller(context, JIRA_ACCESS_CHANGE_REFUSAL)
-      return context.runtime.jiraSelectSite(params.siteId.trim())
-    }
   }),
   defineMethod({
     name: 'jira.status',

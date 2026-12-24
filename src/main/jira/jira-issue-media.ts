@@ -28,14 +28,15 @@ export type MediaRequest = {
 /** Pooled: HTML/ADF selection only — no binary downloads. */
 export function collectIssueMediaRequest(
   raw: JiraRecord,
-  mediaFormat?: JiraMediaFormat
+  mediaFormat?: JiraMediaFormat,
+  descriptionField = 'description'
 ): MediaRequest | undefined {
   const fields = asRecord(raw.fields)
   const renderedFields = asRecord(raw.renderedFields)
   const htmlIds = extractAttachmentContentIdsFromHtml(
-    asString(renderedFields.description) || undefined
+    asString(renderedFields[descriptionField]) || undefined
   )
-  const mediaAttrs = collectAdfMediaAttrs(fields.description)
+  const mediaAttrs = collectAdfMediaAttrs(fields[descriptionField])
   const selection = selectPreferredAttachmentIds({
     renderedHtmlIds: htmlIds,
     attachmentField: fields.attachment,

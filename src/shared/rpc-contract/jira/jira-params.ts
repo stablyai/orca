@@ -1,6 +1,7 @@
 import { JiraIssueListFiltersParam } from './jira-quick-filter-params'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
+import { isJiraDescriptionField } from '../../jira/jira-description-field'
 import {
   OptionalFiniteNumber,
   OptionalPlainString,
@@ -32,6 +33,16 @@ export const Connect = lazyZodSchema(() =>
 export const SelectSite = lazyZodSchema(() =>
   z.object({
     siteId: requiredString('Site ID is required')
+  })
+)
+
+export const ConfigureDescriptionField = lazyZodSchema(() =>
+  z.object({
+    siteId: requiredString('Site ID is required'),
+    descriptionField: z
+      .string()
+      .trim()
+      .refine(isJiraDescriptionField, 'Use description or a customfield_<number> ID.')
   })
 )
 

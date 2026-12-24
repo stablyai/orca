@@ -46,7 +46,12 @@ export async function getIssue(
       await acquire()
       held = true
       const params = new URLSearchParams({
-        fields: [...ISSUE_DETAIL_FIELDS, ...agileFieldIdList(agileFields)].join(','),
+        fields: [
+          ...ISSUE_DETAIL_FIELDS.map((field) =>
+            field === 'description' ? (entry.site.descriptionField ?? field) : field
+          ),
+          ...agileFieldIdList(agileFields)
+        ].join(','),
         expand: 'renderedFields'
       })
       issue = await jiraRequest<JiraRecord>(
@@ -54,7 +59,7 @@ export async function getIssue(
         `${apiBasePath(entry.site)}/issue/${encodeURIComponent(key)}?${params.toString()}`
       )
       // Release the API pool before downloading binary media.
-      mediaRequest = collectIssueMediaRequest(issue, mediaFormat)
+      mediaRequest = collectIssueMediaRequest(issue, mediaFormat, entry.site.descriptionField)
     } catch (error) {
       if (isAuthError(error)) {
         await clearToken(entry)

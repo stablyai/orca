@@ -19,7 +19,8 @@ export function useTaskPageJiraCreationMetadata(model: TaskPageJiraCreationState
     setJiraCreateFieldsError,
     setNewJiraIssueCustomFieldValues,
     newJiraIssueTargetProject,
-    newJiraIssueTargetType
+    newJiraIssueTargetType,
+    newJiraIssueDescriptionField
   } = model
   // Why: the lists depend on the default host, not on every setting. Keying the effects on the
   // whole settings object reset the chosen issue type and the typed fields on any setting change.
@@ -114,7 +115,7 @@ export function useTaskPageJiraCreationMetadata(model: TaskPageJiraCreationState
         }
       })
     return () => {
-      // Why: create fields are scoped to project + issue type; ignore late responses after switching either selector.
+      // Ignore late responses after the project, issue type, or description mapping changes.
       cancelled = true
     }
   }, [
@@ -123,6 +124,7 @@ export function useTaskPageJiraCreationMetadata(model: TaskPageJiraCreationState
     newJiraIssueOpen,
     newJiraIssueTargetProject,
     newJiraIssueTargetType,
+    newJiraIssueDescriptionField,
     jiraTaskSourceContext,
     setNewJiraIssueCustomFieldValues,
     setJiraCreateFieldsLoading,
