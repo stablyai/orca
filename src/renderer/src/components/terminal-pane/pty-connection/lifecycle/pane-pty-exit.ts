@@ -23,6 +23,12 @@ import { noteHiddenAgentResumePtyEnded } from '../spawn/hidden-agent-resume-defe
 import { expectExitedSolePaneClose, expectExitedSplitPaneClose } from './exited-split-pane-close'
 import { handlePaneWslDistroNotFoundExit } from './pane-wsl-distro-not-found'
 
+export type PanePtyExit = {
+  handledExitPtyId: string | null
+  onExit: (ptyId: string, exitCode?: number, opts?: { preserveRendererBinding?: boolean }) => void
+  focusSurvivingPtyPaneAfterKeptExit: () => void
+}
+
 export function initializePanePtyExit(session: ConnectPanePtySession): void {
   session.focusSurvivingPtyPaneAfterKeptExit = (): void => {
     if (session.manager.getActivePane()?.id !== session.pane.id) {
@@ -219,7 +225,7 @@ export function bindPanePtyExit(session: ConnectPanePtySession): void {
       exitCode !== 0 &&
       session.spawnedFreshPtyId === ptyId &&
       !processExitState.inputAttempt.attempted &&
-      processExitState.detector.detected()
+      processExitState.detector?.detected()
     if (gitBashConsoleCapacityFailure && session.deps.onPaneProcessDied) {
       session.deps.onPaneProcessDied({
         paneId: session.pane.id,

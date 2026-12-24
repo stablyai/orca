@@ -58,9 +58,10 @@ export abstract class AgentHookServerStatusApplication extends AgentHookServerSt
   protected refreshTerminalStatusEvidence(
     previous: EnrichedAgentHookEventPayload,
     mutationBefore?: EnrichedAgentHookEventPayload,
-    emitEnrichedStatus = false,
-    newRun = false
+    /** restatesHookRow: a program lease renews and republishes only a hook row's evidence clock; receivedAt stays the last hook's time for precedence. */
+    options: { emitEnrichedStatus?: boolean; newRun?: boolean; restatesHookRow?: boolean } = {}
   ): void {
+    const { emitEnrichedStatus = false, newRun = false, restatesHookRow = false } = options
     if (!this.canWriteLegacyStatusRow(previous)) {
       return
     }
@@ -83,14 +84,16 @@ export abstract class AgentHookServerStatusApplication extends AgentHookServerSt
     const refreshed = deriveCliWriterTopology(
       {
         ...payload,
-        receivedAt: now,
+        receivedAt: restatesHookRow ? previous.receivedAt : now,
         evidenceObservedAt: now,
         stateStartedAt,
-        observation: this.stampObservation(
-          payload,
-          previous.observation?.origin === 'launch' && !newRun ? 'launch' : 'osc',
-          now
-        )
+        observation: restatesHookRow
+          ? this.stampObservation({ ...payload, isReplay: true }, 'hook', now)
+          : this.stampObservation(
+              payload,
+              previous.observation?.origin === 'launch' && !newRun ? 'launch' : 'osc',
+              now
+            )
       },
       mutationBefore ?? previous,
       this.cliWriterExecutionMatches,
@@ -113,12 +116,12 @@ export abstract class AgentHookServerStatusApplication extends AgentHookServerSt
     this.emitStatusFreshnessObservation({
       paneKey: refreshed.paneKey,
       state: refreshed.payload.state,
-      receivedAt: refreshed.receivedAt,
+      receivedAt: now,
       observedInCurrentRuntime: true,
       ...(refreshed.worktreeId ? { worktreeId: refreshed.worktreeId } : {}),
       ...(refreshed.terminalHandle ? { terminalHandle: refreshed.terminalHandle } : {})
     })
-    if (emitEnrichedStatus) {
+    if (emitEnrichedStatus || restatesHookRow) {
       this.emitEnrichedStatus(refreshed)
     }
   }
@@ -295,11 +298,12 @@ export abstract class AgentHookServerStatusApplication extends AgentHookServerSt
     }
   }
 
-  /** Sequence every ingress with runtime provenance, including hook/OSC precedence. */
+  /** Sequence every ingress with runtime provenance; `evidence` is what arrived when the row keeps another origin. */
   protected stampObservation(
     payload: AgentHookEventPayload,
     origin: AgentStatusObservationOrigin,
-    observedAt: number
+    observedAt: number,
+    evidence = origin
   ): AgentStatusObservation {
     return this.observations.observe(payload.paneKey, {
       origin,
@@ -311,7 +315,7 @@ export abstract class AgentHookServerStatusApplication extends AgentHookServerSt
       kind: payload.providerSessionOnly
         ? 'identity-only'
         : // Replay and OSC restate status rather than establish a fresh transition.
-          payload.isReplay === true || origin === 'osc'
+          payload.isReplay === true || evidence === 'osc'
           ? 'snapshot'
           : 'transition'
     })

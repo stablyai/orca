@@ -14,7 +14,10 @@ import type {
   BrowserNetworkLogResult
 } from '../../../shared/browser/runtime/runtime-browser-contracts'
 import { BrowserError } from '../browser-error'
-import { parseShellArgs } from '../../../shared/shell-args'
+import { parseShellArgs, UnclosedShellQuoteError } from '../../../shared/shell-args'
+import { getActiveRpcCaller } from '../../runtime/rpc/callers/active-call'
+import { isAgentRpcCaller } from '../../runtime/rpc/callers/rpc-caller-identity'
+import { isTeamBrowserAgentCookieAccessBlocked } from '../browser-team-policy'
 import { assertAgentBrowserPassthroughStaysOnPage } from './protocol/agent-browser-passthrough-arguments'
 import {
   resolveCallerPassthroughPaths,
@@ -29,6 +32,7 @@ import {
   type AgentBrowserConsoleOutput,
   type AgentBrowserNetworkOutput
 } from './observation/agent-browser-log-entries'
+import type { ResolvedBrowserCommandTarget } from './session-routing/agent-browser-command-target'
 import { BrowserWindow } from 'electron'
 import { applyAgentViewport } from './commands/agent-browser-viewport'
 
@@ -85,17 +89,18 @@ export class AgentBrowserBridge extends AgentBrowserBridgeInteractionCommands {
     browserPageId?: string,
     hold = false
   ): Promise<BrowserViewportResult> {
-    return this.enqueueTargetedCommand(worktreeId, browserPageId, async (_sessionName, target) => {
-      const wc = this.getWebContents(target.webContentsId)
-      if (!wc) {
-        throw new BrowserError('browser_tab_not_found', 'Tab is no longer available')
-      }
+    const run = async (_sessionName: string, target: ResolvedBrowserCommandTarget) => {
+      const wc = this.requireTargetWebContents(target)
       const override = { width, height, deviceScaleFactor: scale, mobile }
       // The preset path: metrics, touch and the matching user agent, queued with the pane's own writes.
       await applyAgentViewport(this.browserManager, wc, target, override, { hold })
       // Metrics-only resize can leave the compositor at its old size and crop remote screencasts.
       await sendGuestCdpCommand(wc, 'Emulation.setVisibleSize', { width, height }).catch(() => {})
       return override
+    }
+    // Transient sizes and popups outside the pane rely on the helper's debugger lease.
+    return this.enqueueTargetedCommand(worktreeId, browserPageId, run, {
+      ensureSession: hold ? 'popup' : true
     })
   }
 
@@ -104,11 +109,8 @@ export class AgentBrowserBridge extends AgentBrowserBridgeInteractionCommands {
     worktreeId?: string,
     browserPageId?: string
   ): Promise<BrowserViewportResetResult> {
-    return this.enqueueTargetedCommand(worktreeId, browserPageId, async (_sessionName, target) => {
-      const wc = this.getWebContents(target.webContentsId)
-      if (!wc) {
-        throw new BrowserError('browser_tab_not_found', 'Tab is no longer available')
-      }
+    const run = async (_sessionName: string, target: ResolvedBrowserCommandTarget) => {
+      const wc = this.requireTargetWebContents(target)
       await applyAgentViewport(this.browserManager, wc, target, null, { hold: true })
       // No pane box resizes an offscreen page back, so undo setViewport's visible size here.
       const [width, height] = wc.isOffscreen()
@@ -117,8 +119,9 @@ export class AgentBrowserBridge extends AgentBrowserBridgeInteractionCommands {
       if (width && height) {
         await sendGuestCdpCommand(wc, 'Emulation.setVisibleSize', { width, height }).catch(() => {})
       }
-      return { reset: true }
-    })
+    }
+    await this.enqueueTargetedCommand(worktreeId, browserPageId, run, { ensureSession: 'popup' })
+    return { reset: true }
   }
 
   async setGeolocation(
@@ -261,8 +264,22 @@ export class AgentBrowserBridge extends AgentBrowserBridgeInteractionCommands {
     browserPageId?: string,
     caller?: AgentBrowserPassthroughCaller
   ): Promise<unknown> {
-    const parsed = parseShellArgs(command.trim())
-    assertAgentBrowserPassthroughStaysOnPage(parsed)
+    let parsed: string[]
+    try {
+      parsed = parseShellArgs(command.trim())
+    } catch (error) {
+      if (error instanceof UnclosedShellQuoteError) {
+        throw new BrowserError(
+          'invalid_argument',
+          'Browser command has an unclosed quote. \\" is a literal quote; put a value that ends in a backslash in single quotes, or end it with \\\\.'
+        )
+      }
+      throw error
+    }
+    assertAgentBrowserPassthroughStaysOnPage(parsed, {
+      blockCookies:
+        isTeamBrowserAgentCookieAccessBlocked() && isAgentRpcCaller(getActiveRpcCaller())
+    })
     const args = resolveCallerPassthroughPaths(parsed, caller)
     return this.enqueueTargetedCommand(
       worktreeId,

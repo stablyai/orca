@@ -9,6 +9,7 @@ import {
   botHomeOffers,
   botAgentsNotRunnable,
   botNewChatAgents,
+  hostBotSideChatAgents,
   hostNewChatAgents,
   newBotAgent,
   readyBotDefaultAgent,
@@ -227,5 +228,93 @@ describe('botAgentsNotRunnable', () => {
     expect(missing.claude).toBeUndefined()
     expect(missing.grok).toBe('not-installed')
     expect(missing.codex).toBe('off')
+  })
+
+  it('offers an installed chat-only agent under terminal default only when opted in', () => {
+    const args: Parameters<typeof buildNewTabAgentMenuRows>[0] = {
+      settings: { agentDefaultSurface: 'terminal' },
+      detectedOnHost: [],
+      chatAgents: ['claude', 'dsh'],
+      hostChatAnswer: () => 'yes',
+      chatProgram: (agent) => (agent === 'dsh' ? 'available' : 'missing'),
+      offerAgentSetup: true,
+      hostPlatform: 'linux'
+    }
+    expect(buildNewTabAgentMenuRows(args)).toContainEqual({
+      kind: 'chat',
+      agent: 'claude',
+      setup: true
+    })
+    expect(buildNewTabAgentMenuRows(args).map((row) => row.agent)).not.toContain('dsh')
+    // The chat-only install is the host's agent: no install-first fallback joins it.
+    const rows = buildNewTabAgentMenuRows({ ...args, includeChatOnlyInstalled: true })
+    expect(rows).toEqual([{ kind: 'chat', agent: 'dsh' }])
+    expect(readyBotDefaultAgent(settled(rows, []), undefined)).toBe('dsh')
+    // A refused chat-only install still leaves the host the chats that set up a first agent.
+    const refused = buildNewTabAgentMenuRows({
+      ...args,
+      chatAgents: ['claude', 'codex', 'dsh'],
+      includeChatOnlyInstalled: true,
+      hostChatAnswer: (agent) => (agent === 'dsh' ? 'too-old' : 'yes')
+    })
+    expect(refused).toEqual([
+      { kind: 'chat', agent: 'claude', setup: true },
+      { kind: 'chat', agent: 'codex', setup: true }
+    ])
+  })
+
+  it('says an installed CLI is too old for a bot under either default, and never offers it', () => {
+    for (const agentDefaultSurface of ['terminal', 'chat'] as const) {
+      const rows = buildNewTabAgentMenuRows({
+        settings: { agentDefaultSurface },
+        detectedOnHost: ['claude', 'devin'],
+        chatAgents: ['claude', 'devin'],
+        hostChatAnswer: (agent) => (agent === 'devin' ? 'too-old' : 'yes'),
+        chatProgram: () => 'available',
+        includeChatOnlyInstalled: true
+      })
+      const model = settled(rows, ['claude', 'devin'])
+      expect(rows).toContainEqual({ kind: 'chat-unavailable', agent: 'devin', reason: 'too-old' })
+      expect(botAgentChoices(model)).toEqual(['claude'])
+      expect(botAgentsNotRunnable(model).devin).toBe('too-old')
+      expect(hostNewChatAgents(model)).toContainEqual({ agent: 'devin', unavailable: 'too-old' })
+      expect(botNewChatAgents({ agent: 'claude' }, model)).toContainEqual({
+        agent: 'devin',
+        unavailable: 'too-old'
+      })
+    }
+  })
+
+  it('still says why the bot’s own agent can’t run when only a too-old one is installed', () => {
+    for (const agentDefaultSurface of ['terminal', 'chat'] as const) {
+      const rows = buildNewTabAgentMenuRows({
+        settings: { agentDefaultSurface },
+        detectedOnHost: ['devin'],
+        chatAgents: ['claude', 'devin'],
+        hostChatAnswer: (agent) => (agent === 'devin' ? 'too-old' : 'yes'),
+        chatProgram: (agent) => (agent === 'devin' ? 'available' : 'missing'),
+        includeChatOnlyInstalled: true
+      })
+      const model = settled(rows, ['devin'])
+      expect(botNewChatAgents({ agent: 'claude' }, model)).toEqual([
+        { agent: 'claude', unavailable: 'not-installed' },
+        { agent: 'devin', unavailable: 'too-old' }
+      ])
+      expect(hostBotSideChatAgents({ agent: 'claude' }, hostNewChatAgents(model))).toEqual([
+        { agent: 'claude' },
+        { agent: 'devin', unavailable: 'too-old' }
+      ])
+    }
+  })
+
+  it('keeps one CLI row for a too-old agent in the workspace + menu under a terminal default', () => {
+    const rows = buildNewTabAgentMenuRows({
+      settings: { agentDefaultSurface: 'terminal' },
+      detectedOnHost: ['devin'],
+      chatAgents: ['devin'],
+      hostChatAnswer: () => 'too-old',
+      chatProgram: () => 'available'
+    })
+    expect(rows).toEqual([{ kind: 'cli', agent: 'devin' }])
   })
 })

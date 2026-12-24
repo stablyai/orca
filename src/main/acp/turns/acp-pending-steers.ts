@@ -1,3 +1,4 @@
+import { AgentSessionOptionRejectedError } from '../../native-chat/agent-session-wire/options/structured-agent-session-option-error'
 import type { AcpStructuredSession } from '../session/acp-structured-session-contract'
 import { acpSteerCommandText } from '../../../shared/agent-session/requests/acp-command-text'
 import {
@@ -18,6 +19,15 @@ import type {
   AcpTurnSend
 } from './acp-turn-dispatch-contract'
 
+function undelivered() {
+  return agentSessionFailureFact('notDelivered', { neverReachedAgent: true })
+}
+
+/** A /model prompt takes the steering slot by cancelling the running prompt. */
+export function refuseLiveModelCommand(): never {
+  throw new AgentSessionOptionRejectedError('notDelivered', 'optionRejected', undelivered())
+}
+
 export function acpSteerCommand(session: AcpStructuredSession, body: AgentJournalMessageItem) {
   const { options, connection } = session
   const text =
@@ -26,7 +36,7 @@ export function acpSteerCommand(session: AcpStructuredSession, body: AgentJourna
     return undefined
   }
   return () => {
-    if (!options.hasSteerCommand || !connection.steerCommand) {
+    if (!options.hasSteerCommand || !connection.sideCommand) {
       return undefined
     }
     const receipt = options.dialect.steerCommand?.receipt(text)
@@ -37,7 +47,7 @@ export function acpSteerCommand(session: AcpStructuredSession, body: AgentJourna
       }
     }
     try {
-      return connection.steerCommand(text, clear).finally(clear)
+      return connection.sideCommand(`/steer ${text}`, 30_000, clear).finally(clear)
     } catch (error) {
       clear()
       throw error
@@ -62,7 +72,7 @@ export class AcpPendingSteers {
   constructor(
     private readonly deps: Pick<
       AcpStructuredTurnsDeps,
-      'connection' | 'steering' | 'dialect' | 'settle' | 'agentName'
+      'connection' | 'steering' | 'dialect' | 'settle' | 'agentName' | 'lane'
     >,
     private readonly turns: {
       /** A prompt runs, or a model command owns the prompt slot. */
@@ -98,13 +108,20 @@ export class AcpPendingSteers {
     }
   }
 
+  /** The opened turn may be the one a held steer waited to join. */
+  turnOpened(): void {
+    if (this.deps.steering && this.held && this.turns.joinableTurn()) {
+      this.advance()
+    }
+  }
+
   advance(): void {
     while (this.queue.length > 0 && !this.inFlight && !this.ended) {
       const next = this.queue[0]!
       if (!this.turns.busy()) {
         this.clearPromptRequiredTimer()
         this.queue.shift()
-        if (this.rejectIfBlocked(next.send)) {
+        if (this.rejectIfBlocked(next.send, next.mode)) {
           continue
         }
         this.turns.start(next.send)
@@ -143,8 +160,12 @@ export class AcpPendingSteers {
     }
   }
 
-  private rejectIfBlocked(send: AcpTurnSend): boolean {
-    const refusal = send.rejectBeforeStart?.()
+  private rejectIfBlocked(send: AcpTurnSend, starting?: Steer['mode']): boolean {
+    // Only an interrupt-only send intentionally starts a prompt after the named turn ends.
+    const changed =
+      send.liveTurnId !== undefined &&
+      (starting ? starting !== 'cancel' : send.liveTurnId !== this.deps.lane.openTurnId)
+    const refusal = changed ? undelivered() : send.rejectBeforeStart?.()
     if (!refusal) {
       return false
     }
@@ -247,14 +268,16 @@ export class AcpPendingSteers {
     } else if (outcome === 'unknown') {
       // Resending could deliver it twice.
       this.unknown(clientMessageId, 'ACP steering delivery could not be confirmed')
+    } else if (send.liveTurnId !== undefined) {
+      this.reject(clientMessageId, undelivered())
     } else if (stop !== this.stopped) {
       this.reject(
         clientMessageId,
         agentSessionFailureFact('cancelled', { neverReachedAgent: true })
       )
     } else {
-      // Keep the same submission ahead of newer steers. Mail waits uncancelled; a refused Steer
-      // cancels immediately; promptRequired waits out a short settle grace before cancelling.
+      // Keep the same submission ahead of newer steers. Mail and turnEndRequired wait uncancelled; a
+      // refused Steer cancels immediately; promptRequired waits out a short settle grace first.
       const entry: Steer = {
         send,
         mode: mode === 'steer' && outcome === 'failed' ? 'cancel' : 'wait'

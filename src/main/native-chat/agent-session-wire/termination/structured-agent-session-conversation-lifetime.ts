@@ -1,6 +1,7 @@
 import {
   admitClosingStructuredAgentSession,
-  type StructuredAgentSessionCloseWork
+  type StructuredAgentSessionCloseWork,
+  type StructuredAgentSessionHostCloseOptions
 } from './structured-agent-session-close-work'
 import {
   createStructuredAgentSessionStopStartingChild,
@@ -52,7 +53,7 @@ import { structuredAgentSessionFailureWordsContext } from '../operations/structu
 export function createStructuredAgentSessionConversationLifetime(
   host: StructuredAgentSessionConversationLifetimeHost
 ) {
-  let disposed = false
+  const shutdown = new AbortController()
   const { sessions, serialize } = host
   const deps = () => host.context().deps
   const readRefusals = createJournalOpenReadRefusals(
@@ -81,13 +82,6 @@ export function createStructuredAgentSessionConversationLifetime(
   }
 
   const closeContext = { sessions, serialize, closeConversation, deps }
-
-  const hasOpenDispatch = (sessionId: string): boolean => {
-    const record = deps().store.getConversation(sessionId)
-    return record !== null && deps().hasOpenDispatch?.(record) === true
-  }
-  const providerHoldsDispatch = (sessionId: string): boolean =>
-    deps().adapter.holdsDispatch?.(sessionId) === true
 
   const holdStopClose = async <T>(
     sessionId: string,
@@ -183,7 +177,7 @@ export function createStructuredAgentSessionConversationLifetime(
     sessions,
     serialize,
     now: () => host.context().now(),
-    isDisposed: () => disposed,
+    isDisposed: () => shutdown.signal.aborted,
     deliveryActive: host.deliveryActive,
     childWorkOpen: host.childWorkOpen,
     viewed: host.viewed,
@@ -191,16 +185,21 @@ export function createStructuredAgentSessionConversationLifetime(
       getConversation: (sessionId) => deps().store.getConversation(sessionId),
       replacedRuntime: (sessionId) => deps().store.replacedRuntime(sessionId)
     },
-    hasOpenDispatch,
-    providerHoldsDispatch,
+    hasOpenDispatch: (id) => {
+      const record = deps().store.getConversation(id)
+      return (
+        !!record && !!deps().hasOpenDispatch?.(record, sessions.get(id)?.lastProviderTurnCommit)
+      )
+    },
+    providerHoldsDispatch: (id) => deps().adapter.holdsDispatch?.(id) === true,
     confirmIdle: (sessionId) => deps().adapter.confirmIdle?.(sessionId),
     reconcileStaleChildWork: (sessionId) =>
       deps().adapter.reconcileStaleChildWork?.(sessionId) ?? false,
     drainProviderEvidence: (sessionId) =>
       drainStructuredAgentSessionProviderEvidence(host.context().runtimeState, sessionId),
     // Host eviction is reportable interruption, not personal cancellation.
-    stopAgent: (sessionId, onlyIf) =>
-      stopAgent(sessionId, { cause: 'evict', resting: true, onlyIf }),
+    stopAgent: (sessionId, evictedBy, onlyIf) =>
+      stopAgent(sessionId, { cause: 'evict', evictedBy, resting: true, onlyIf }),
     // Word handed-over and queued startup failures from the same hostStopped fact.
     stopStartingAgent: (sessionId) => stopAgent(sessionId, { cause: 'host-stop' }),
     startTimed: (id, child) => host.context().runtimeState.startupAttempts.onClock(id, child),
@@ -269,35 +268,31 @@ export function createStructuredAgentSessionConversationLifetime(
         }
       }),
     dispose: (): void => {
-      disposed = true
+      shutdown.abort(new AgentSessionRefusalError(AGENT_SESSION_NOT_ATTACHED))
       idleSweep.dispose()
       host.context().runtimeState.startupAttempts.dispose()
     },
+    signal: shutdown.signal,
     /** Reuse open handles without waiting for startup; serialize new opens. Use before await because close may drop them. */
     conversation: async (sessionId: string): Promise<StructuredAgentSessionHostSession> => {
+      shutdown.signal.throwIfAborted()
       const open = sessions.get(sessionId)
       if (open) {
         readRefusals.forget(sessionId)
         return open
       }
-      const record = deps().store.getConversation(sessionId)
-      if (!record) {
-        throw agentSessionRefusalError('agent_session_identity_required', {
-          reason: 'recordMissing'
-        })
+      if (!deps().store.getConversation(sessionId)) {
+        throw missingRecord()
       }
       return serialize(sessionId, async () => {
         // Recheck at execution: queued reads may run after quit.
-        if (disposed) {
-          throw new AgentSessionRefusalError(AGENT_SESSION_NOT_ATTACHED)
-        }
+        shutdown.signal.throwIfAborted()
         const session = await host.open(sessionId).catch((error: unknown) => {
           throw readRefusals.refusal(sessionId, error)
         })
+        shutdown.signal.throwIfAborted()
         if (!session) {
-          throw agentSessionRefusalError('agent_session_identity_required', {
-            reason: 'recordMissing'
-          })
+          throw missingRecord()
         }
         readRefusals.forget(sessionId)
         return session
@@ -307,8 +302,7 @@ export function createStructuredAgentSessionConversationLifetime(
     close: (
       sessionId: string,
       cause: StructuredAgentSessionCloseCause,
-      admit?: (work: StructuredAgentSessionCloseWork) => boolean,
-      keepPersonInputAfter?: number
+      { admit, keepPersonInputAfter, evictedBy }: StructuredAgentSessionHostCloseOptions = {}
     ) => {
       if (!admit) {
         cutClosingStructuredAgentSession(host, sessionId)
@@ -321,8 +315,14 @@ export function createStructuredAgentSessionConversationLifetime(
         if (deps().store.selectWritableRecord(sessionId).kind !== 'unreadable') {
           host.context().runtimeState.acquireAborts.abort(sessionId, 'closed while starting')
         }
-        await holdStopClose(sessionId, () => stopClosedChat(host.context(), sessionId, cause))
+        await holdStopClose(sessionId, () =>
+          stopClosedChat(host.context(), sessionId, cause, evictedBy)
+        )
       })
     }
   }
+}
+
+function missingRecord(): AgentSessionRefusalError {
+  return agentSessionRefusalError('agent_session_identity_required', { reason: 'recordMissing' })
 }

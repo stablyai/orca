@@ -178,6 +178,9 @@ export abstract class OrcaRuntimeWithSplitPaneInMain extends OrcaRuntimeWithSpli
         )
         launch.workspace = workspace
         const cwd = opts.cwd ?? (await this.inheritedSplitCwd(source, opts.inheritCwd))
+        await this.checkFreshTerminalStart(workspace, cwd || workspace.path, source.tabId, {
+          command: opts.command
+        })
         return {
           cwd: cwd || workspace.path,
           env: this.buildTerminalWorkspaceEnv(workspace, {

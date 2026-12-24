@@ -1,4 +1,4 @@
-import { useEffect, useRef, useCallback, useMemo, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useCallback, useMemo, useState } from 'react'
 import { startRuntimeCapabilityProbe } from '../../transport/connection/runtime-capability-probe'
 import { readRuntimeStatusProbe } from '../../transport/connection/runtime-status-probe'
 import { supportsMobileQuickCommands } from '../../terminal/quick-commands/quick-commands'
@@ -21,8 +21,9 @@ import {
   mobileBrowserHostSupport,
   NO_MOBILE_BROWSER_HOST_SUPPORT
 } from '../../browser/mobile-browser-host-support'
+import type { MobileSessionTabReconciliationScope } from './mobile-session-tab-reconciliation-scope'
 
-export function useMobileSessionTabReconciliation(scope: MobileSessionMarkdownActionsModel) {
+export function useMobileSessionTabReconciliation(scope: MobileSessionTabReconciliationScope) {
   const {
     hostId,
     worktreeId,
@@ -34,12 +35,14 @@ export function useMobileSessionTabReconciliation(scope: MobileSessionMarkdownAc
     terminalsRef,
     appliedSessionTabsRevisionRef,
     closedTabTombstonesRef,
+    orphanedMarkdownTabIdsRef,
     setMarkdownDocs,
     setShowQuickCommands,
     terminalGestureInputQueuesRef,
     terminalGestureInputInFlightRef,
     terminalDiagnosticsRef,
     pendingBrowserFocusPageIdRef,
+    openingLinkPageId,
     switchSessionTabRef,
     setBrowserScreencastSupported,
     setBrowserHostSupport,
@@ -72,8 +75,10 @@ export function useMobileSessionTabReconciliation(scope: MobileSessionMarkdownAc
       effectiveTabs: readonly MobileSessionTab[],
       source: SessionTabsStreamSource
     ): void => {
-      // Only host-accepted strips; the controller is per worktree, so the key is always this snapshot's.
-      rememberLastSessionTabs(effectiveTabs)
+      // Only host-accepted strips; exclude synthetic orphaned draft tabs so discarded drafts never flash on reopen.
+      rememberLastSessionTabs(
+        effectiveTabs.filter((tab) => !orphanedMarkdownTabIdsRef?.current.has(tab.id))
+      )
       runAcceptedMobileSessionTabsEffects<MobileSessionTab>({
         effectiveTabs,
         source,
@@ -97,10 +102,16 @@ export function useMobileSessionTabReconciliation(scope: MobileSessionMarkdownAc
     },
     [rememberLastSessionTabs]
   )
+  // While creation is in flight, follow the live strip without polling for registration.
+  const openingPageRef = useRef(openingLinkPageId)
+  useLayoutEffect(() => {
+    openingPageRef.current = openingLinkPageId
+  }, [openingLinkPageId])
   const hasSessionTabsRecoveryNeed = useCallback(
     () =>
       closedTabTombstonesRef.current.size > 0 ||
-      pendingBrowserFocusPageIdRef.current !== null ||
+      (pendingBrowserFocusPageIdRef.current !== null &&
+        pendingBrowserFocusPageIdRef.current !== openingPageRef.current) ||
       hasConnectedTerminalAbsentFromSessionTabs(terminalsRef.current, sessionTabsRef.current) ||
       hasSenderSyncNeed() ||
       // Exhausted/absent chat handles need a fresh tab snapshot to discover the graph reload’s replacement.

@@ -239,3 +239,18 @@ it("on web, a centring scroll begun on one item does not claim the next item's s
   grow(view, 2300)
   expect(view.y).toBe(900)
 })
+
+it('keeps following a sent comment on the page when an earlier scroll is told after it grew', () => {
+  platform.OS = 'web'
+  const view = open()
+  // The comment is in the page before the scroll event of the last jump to its end.
+  view.contentHeight = 2074
+  settle(view)
+  grow(view, 2074)
+  expect(view.y).toBe(2074 - VIEW_HEIGHT)
+
+  view.y = 900
+  settle(view)
+  grow(view, 2300)
+  expect(view.y).toBe(900)
+})

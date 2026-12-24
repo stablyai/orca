@@ -36,7 +36,7 @@ export type WorkspaceTrustHost = {
   guestWorkspacePath?: string
   /** KIMI_CODE_HOME for the launched Kimi; unset means `<agentHome>/.kimi-code`. */
   kimiHome?: string
-  /** The launched agent's env, for agents whose config root an env var moves (Qwen). */
+  /** The launched agent's env, for agents whose config root an env var moves (Copilot, Qoder, Qwen). */
   agentEnv?: Record<string, string | undefined>
   deadlineMs: number
 }
@@ -131,9 +131,9 @@ async function writePreset(
     case 'copilot':
       return markCopilotFolderTrusted(storedPath, host.agentHome, host.agentEnv)
     case 'qoder-cn':
-      return markQoderWorkspaceTrusted(storedPath, host.agentHome, '.qoder-cn')
+      return markQoderWorkspaceTrusted(storedPath, host.agentEnv ?? {}, host.agentHome, '.qoder-cn')
     case 'qoder':
-      return markQoderWorkspaceTrusted(storedPath, host.agentHome)
+      return markQoderWorkspaceTrusted(storedPath, host.agentEnv ?? {}, host.agentHome, '.qoder')
     case 'qwen-code':
       return markQwenWorkspaceTrusted(storedPath, host.agentEnv ?? {}, host.agentHome)
     case 'antigravity':
@@ -155,10 +155,11 @@ export async function applyWorkspaceTrustOnThisHost(
   try {
     const host = describeHost()
     const homes = host.homes.filter((home): home is string => Boolean(home))
-    if (AGENT_TRUST_INHERITS_FROM_A_HOME[preset] || AGENT_TRUST_UNSAFE_AT_A_HOME.has(preset)) {
-      if (homes.length === 0 || (await wouldTrustAHomeAsync(workspacePath, homes))) {
-        return
-      }
+    if (
+      (AGENT_TRUST_INHERITS_FROM_A_HOME[preset] || AGENT_TRUST_UNSAFE_AT_A_HOME.has(preset)) &&
+      (homes.length === 0 || (await wouldTrustAHomeAsync(workspacePath, homes)))
+    ) {
+      return
     }
     // Why: removals edit the same Antigravity files on the worker; the deadline bounds the wait
     // behind them, and a late grant still runs in queue order.

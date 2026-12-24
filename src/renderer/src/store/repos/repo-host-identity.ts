@@ -1,4 +1,5 @@
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
+import { getRepoKind } from '../../../../shared/repository/repo-kind'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import {
   getRepoExecutionHostId,
@@ -27,6 +28,15 @@ export function isSameRepoRow(left: RepoIdentityParts, right: RepoIdentityParts)
   return (
     getRepoHostIdentity(left) === getRepoHostIdentity(right) &&
     normalizeHostPart(left.connectionId) === normalizeHostPart(right.connectionId)
+  )
+}
+
+export function isSameRepoTarget(left: Repo, right: Repo): boolean {
+  return (
+    isSameRepoRow(left, right) &&
+    left.path === right.path &&
+    left.addedAt === right.addedAt &&
+    getRepoKind(left) === getRepoKind(right)
   )
 }
 
