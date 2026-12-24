@@ -63,6 +63,30 @@ it('retires the handle and all one-shot writes when a WSL parent reuses its revi
   expect(transport.getPtyId()).toBeNull()
 })
 
+it('lets only the user, not its own reattach, wake an idle-stopped host', async () => {
+  const { transport } = await createPane(wsl, true, 'web-terminal-host-tab-1')
+  onTestFinished(() => transport.destroy?.())
+  transport.attach({ existingPtyId: toRemoteRuntimePtyId('terminal-1', wsl), callbacks: {} })
+  await vi.waitFor(() => expect(bridge.subscribeFrameCount()).toBe(1))
+  const { streamId } = bridge.latestSubscribePayload()
+  callbacks?.onResponse({ ok: true, result: { type: 'subscribed', streamId, capabilities: {} } })
+  bridge.emitSnapshot(streamId, 'prompt$ ')
+  await vi.waitFor(() => expect(transport.isConnected()).toBe(true))
+
+  const wakes: boolean[] = []
+  bridge.runtimeCall.mockImplementation(async ({ background }) => {
+    wakes.push(background !== true)
+    return { ok: false, error: { code: 'remote_runtime_unavailable', message: 'asleep' } }
+  })
+  callbacks?.onClose?.()
+  await vi.waitFor(() => expect(wakes).not.toEqual([]))
+  expect(wakes).not.toContain(true)
+
+  transport.wakeForUse?.()
+  transport.retryRecovery?.(true)
+  await vi.waitFor(() => expect(wakes).toContain(true))
+})
+
 it.each([
   ['', 0],
   [' after a failed exit check', 1]

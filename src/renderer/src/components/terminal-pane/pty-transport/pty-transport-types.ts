@@ -270,7 +270,7 @@ export type PtyTransport = {
   isConnected: () => boolean
   getRecoveryState?: () => PtyTransportRecoveryState
   /** Starts a fresh connection epoch while preserving the authoritative remote PTY identity. */
-  retryRecovery?: () => boolean
+  retryRecovery?: (askedByUser?: boolean) => boolean
   /** A held pane's Retry; null when none is armed. */
   retryPaneOwner?: () => Promise<PaneOwnerRetryOutcome> | null
   /**
