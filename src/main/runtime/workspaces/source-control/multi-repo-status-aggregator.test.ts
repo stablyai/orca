@@ -66,7 +66,7 @@ describe('multi-repo Source Control & nested .git discovery', () => {
     expect(await read()).toMatchObject({ upstream: 'base', ahead: 0, upstreamCompared: true })
   })
 
-  it('requires a host grant for separate Git storage when checking a task anchor', async () => {
+  it('checks separate Git storage against the anchor grant or recorded companion identity', async () => {
     const root = await fs.mkdtemp(path.join(os.tmpdir(), 'orca-task-storage-'))
     tempDirs.push(root)
     const workspaceRoot = path.join(root, 'workspace')
@@ -78,7 +78,7 @@ describe('multi-repo Source Control & nested .git discovery', () => {
     await execFileAsync('git', ['worktree', 'add', '-b', 'topic', checkoutPath], {
       cwd: sourcePath
     })
-    const read = async (authorizedRoots: string[]) =>
+    const read = async (authorizedRoots: string[], gitdirPath?: string) =>
       (
         await collectMultiRepoWorkspaceStatus({
           workspaceRoot,
@@ -88,6 +88,7 @@ describe('multi-repo Source Control & nested .git discovery', () => {
               kind: 'git',
               displayName: 'Source',
               relativePath: 'task',
+              gitdirPath,
               sourcePath,
               checkoutPath
             }
@@ -100,6 +101,16 @@ describe('multi-repo Source Control & nested .git discovery', () => {
     const workspace = await fs.realpath(workspaceRoot)
     expect((await read([workspace]))?.error).toMatch(/outside authorized workspace roots/)
     expect(await read([workspace, await fs.realpath(storage)])).toMatchObject({ branch: 'topic' })
+
+    const { stdout } = await execFileAsync('git', ['rev-parse', '--absolute-git-dir'], {
+      cwd: checkoutPath
+    })
+    const gitdirPath = stdout.trim()
+    expect(await read([workspace], gitdirPath)).toMatchObject({ branch: 'topic' })
+    const other = path.join(root, 'other')
+    await initGitRepo(other, 'main', 'other.txt')
+    await fs.writeFile(path.join(gitdirPath, 'commondir'), `${path.join(other, '.git')}\n`)
+    expect((await read([workspace], gitdirPath))?.error).toMatch(/checkout has been replaced/)
   })
 
   it('retains both rename paths without consuming the following porcelain record', async () => {

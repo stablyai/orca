@@ -28,6 +28,10 @@ async function commonDirectory(checkout: string, roots: readonly string[]): Prom
     entry.isDirectory() ? marker : await resolveGitDir(root),
     roots
   )
+  return checkedCommonDirectory(gitDir, roots)
+}
+
+async function checkedCommonDirectory(gitDir: string, roots?: readonly string[]): Promise<string> {
   try {
     const pointer = await fs.lstat(path.join(gitDir, 'commondir'))
     if (!pointer.isFile()) {
@@ -63,16 +67,27 @@ export async function assertStatusMemberCheckout(
   if (gitMarkerInode && !companionMarkerInodeMatches(gitMarkerInode, marker.ino)) {
     throw changed
   }
-  // A companion's recorded gitdir grants that exact directory, even for external Git storage.
-  const [expected, actual] = gitdirPath
-    ? await Promise.all([
-        canonicalDirectory(gitdirPath),
-        resolveGitDir(checkoutPath).then(canonicalDirectory)
-      ])
-    : await Promise.all([
-        commonDirectory(sourcePath, overviewRoots),
-        commonDirectory(checkoutPath, overviewRoots)
-      ])
+  if (gitdirPath) {
+    const [recorded, actual] = await Promise.all([
+      canonicalDirectory(gitdirPath),
+      resolveGitDir(checkoutPath).then(canonicalDirectory)
+    ])
+    if (recorded !== actual) {
+      throw changed
+    }
+    // Git creates a companion at <common>/worktrees/<id>. The recorded path pins its
+    // common directory even when the host keeps Git storage outside the workspace.
+    const parent = path.dirname(recorded)
+    const expected = path.basename(parent) === 'worktrees' ? path.dirname(parent) : recorded
+    if ((await checkedCommonDirectory(recorded)) !== expected) {
+      throw changed
+    }
+    return
+  }
+  const [expected, actual] = await Promise.all([
+    commonDirectory(sourcePath, overviewRoots),
+    commonDirectory(checkoutPath, overviewRoots)
+  ])
   if (expected !== actual) {
     throw changed
   }
