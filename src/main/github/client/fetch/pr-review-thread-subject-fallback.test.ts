@@ -54,11 +54,12 @@ function threadsPage(databaseId: number, endCursor: string | null) {
 it('keeps every review thread when an Enterprise schema has no subjectType', async () => {
   const gh = vi.mocked(ghExecFileAsync)
   gh.mockImplementation(async (args) => {
-    if (args.some((arg) => arg.includes('subjectType'))) {
+    if (args.some((arg) => /subjectType|isMinimized/.test(arg))) {
       throw Object.assign(new Error('gh: GraphQL error'), {
         stdout: JSON.stringify({
           errors: [
-            { message: "Field 'subjectType' doesn't exist on type 'PullRequestReviewThread'" }
+            { message: "Field 'subjectType' doesn't exist on type 'PullRequestReviewThread'" },
+            { message: "Field 'isMinimized' doesn't exist on type 'PullRequestReview'" }
           ]
         }),
         stderr: ''

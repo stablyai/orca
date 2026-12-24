@@ -5,6 +5,7 @@ import {
   AccordionItem,
   AccordionTrigger
 } from '@/components/ui/accordion'
+import { HiddenCommentFold } from '@/components/github/HiddenCommentFold'
 import {
   getPRCommentGroupCount,
   getPRCommentGroupId,
@@ -80,6 +81,14 @@ export function ConversationCommentGroup({
         ]
       : [<ConversationCommentCard key={group.comment.id} comment={group.comment} {...cardProps} />]
 
+  const root = getPRCommentGroupRoot(group)
+  if (root.hiddenReason) {
+    return (
+      <HiddenCommentFold hiddenReason={root.hiddenReason} author={root.author}>
+        {cards}
+      </HiddenCommentFold>
+    )
+  }
   if (!isResolvedPRCommentGroup(group)) {
     return (
       <div key={getPRCommentGroupId(group)} className="flex min-w-0 flex-col gap-3">
@@ -88,7 +97,6 @@ export function ConversationCommentGroup({
     )
   }
 
-  const root = getPRCommentGroupRoot(group)
   const count = getPRCommentGroupCount(group)
   return (
     <Accordion key={getPRCommentGroupId(group)} type="single" collapsible>

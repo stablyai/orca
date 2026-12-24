@@ -7,7 +7,7 @@ type ReviewThreadsRead = { stdout: string; failed: boolean }
 // Why: a GitHub Enterprise schema without these fields rejects the whole query, which would lose every thread.
 const hostsWithoutThreadSubject = new Set<string>()
 const MISSING_THREAD_SUBJECT_FIELD =
-  /^Field '(?:isOutdated|subjectType)' doesn't exist on type 'PullRequestReviewThread'$/
+  /^Field '(?:isOutdated|subjectType|isMinimized|minimizedReason)' doesn't exist on type 'PullRequestReview(?:Thread)?'$/
 
 function lacksThreadSubject({ stdout, failed }: ReviewThreadsRead): boolean {
   // gh exits nonzero whenever the response carries GraphQL errors.
