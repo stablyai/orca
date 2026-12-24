@@ -1,6 +1,6 @@
 import { toast } from 'sonner'
 import type { AppStoreGet, AppStoreSet } from '../types'
-import type { Project } from '../../../../shared/project/project-types'
+import type { Project, ProjectUpdateArgs } from '../../../../shared/project/project-types'
 import { callRuntimeRpc } from '../../runtime/rpc/calls/runtime-rpc-call'
 import { notifyInstalledAgentSkillsChanged } from '@/hooks/skills/discovery/installed-agent-skill-discovery'
 import type { RepoSlice } from '../repos/repo-state'
@@ -21,6 +21,35 @@ import {
 } from '../../../../shared/project/catalog/endpoint-catalog-adoption'
 import { translate } from '@/i18n/i18n'
 
+async function writeProject(
+  target: ReturnType<typeof getProjectSetupRuntimeTarget>,
+  projectId: string,
+  updates: ProjectUpdateArgs['updates'],
+  background = false
+) {
+  if (target.kind === 'local') {
+    return window.api.projects.update({ projectId, updates })
+  }
+  const result = await callRuntimeRpc<{ project: Project; appliedNewTabAgent?: boolean }>(
+    target,
+    'project.update',
+    { projectId, updates },
+    { timeoutMs: background ? 10_000 : 15_000, background }
+  )
+  const requested =
+    updates.newTabAgent !== undefined
+      ? updates.newTabAgent
+      : updates.config?.agentDefaults?.newTabAgent
+  if (
+    (updates.newTabAgent !== undefined && !result.appliedNewTabAgent) ||
+    (requested !== undefined &&
+      (result.project?.config?.agentDefaults?.newTabAgent ?? null) !== requested)
+  ) {
+    throw new Error('The project host did not save the requested new-tab agent.')
+  }
+  return result.project
+}
+
 export function createProjectUpdateActions(
   set: AppStoreSet,
   get: AppStoreGet
@@ -34,17 +63,7 @@ export function createProjectUpdateActions(
           target.kind !== 'local' && updates.members
             ? { ...updates, members: translateProjectMembersForEndpoint(target, updates.members) }
             : updates
-        const updatedProject =
-          target.kind === 'local'
-            ? await window.api.projects.update({ projectId, updates })
-            : (
-                await callRuntimeRpc<{ project: Project }>(
-                  target,
-                  'project.update',
-                  { projectId, updates: outboundUpdates },
-                  { timeoutMs: 15_000 }
-                )
-              ).project
+        const updatedProject = await writeProject(target, projectId, outboundUpdates)
         if (!updatedProject) {
           return false
         }
@@ -74,7 +93,7 @@ export function createProjectUpdateActions(
           notifyInstalledAgentSkillsChanged()
         }
         // Mirror portable project config (e.g. secretConnectors, secretDeclarations) to other paired non-SSH hosts.
-        if (updates.config) {
+        if (updates.config || updates.newTabAgent !== undefined) {
           const primaryHostId = hostId ?? LOCAL_EXECUTION_HOST_ID
           const siblingHostIds = new Set(
             get()
@@ -92,14 +111,21 @@ export function createProjectUpdateActions(
             const mirrorResults = await Promise.allSettled(
               siblingList.map((siblingHostId) => {
                 const siblingTarget = getProjectSetupRuntimeTarget(siblingHostId)
-                return siblingTarget.kind === 'local'
-                  ? window.api.projects.update({ projectId, updates: { config: updates.config } })
-                  : callRuntimeRpc<{ project: Project }>(
-                      siblingTarget,
-                      'project.update',
-                      { projectId, updates: { config: updates.config } },
-                      { timeoutMs: 10_000, background: true }
-                    )
+                return writeProject(
+                  siblingTarget,
+                  projectId,
+                  {
+                    ...(updates.config ? { config: updates.config } : {}),
+                    ...(updates.newTabAgent !== undefined
+                      ? { newTabAgent: updates.newTabAgent }
+                      : {})
+                  },
+                  true
+                ).then((saved) => {
+                  if (!saved) {
+                    throw new Error('Project not found on sibling host.')
+                  }
+                })
               })
             )
             const failedLabels: string[] = []

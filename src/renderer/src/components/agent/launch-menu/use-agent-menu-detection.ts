@@ -81,15 +81,18 @@ export function useAgentMenuDetection(input: {
     input.open,
     input.terminalOffered
   )
-  const worktreeId = detectionTarget?.kind === 'local' ? detectionTarget.worktreeId : undefined
+  const scope =
+    detectionTarget?.kind === 'local'
+      ? (detectionTarget.project ?? detectionTarget.worktreeId)
+      : undefined
   const local = detectionTarget?.kind === 'local'
   const revalidateStale = input.revalidateStaleInventory !== false
   useEffect(() => {
     if (!input.open || !local || unresolvedTarget || !revalidateStale) {
       return
     }
-    void useAppStore.getState().refreshDetectedAgentsIfStale(worktreeId)
-  }, [input.open, local, unresolvedTarget, revalidateStale, worktreeId])
+    void useAppStore.getState().refreshDetectedAgentsIfStale(scope)
+  }, [input.open, local, unresolvedTarget, revalidateStale, scope])
   return {
     ...acquired,
     detectedIds: unresolvedTarget ? [] : stoppedReason ? null : (acquired.detectedIds ?? storedIds),

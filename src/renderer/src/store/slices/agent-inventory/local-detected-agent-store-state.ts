@@ -71,7 +71,7 @@ export type LocalDetectedAgentState = {
   ) => Promise<TuiAgent[]>
   /** Background-refreshes a cached local inventory once it ages past the freshness window, never waking WSL. */
   refreshDetectedAgentsIfStale: (
-    worktreeId?: string | null,
+    scope?: LocalAgentInventoryScope,
     includeDisabled?: boolean
   ) => Promise<void>
   clearLocalDetectedAgentContextsForProjects: (projectIds: readonly string[]) => void

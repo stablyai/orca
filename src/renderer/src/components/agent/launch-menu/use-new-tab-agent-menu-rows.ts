@@ -14,7 +14,7 @@ import {
 import { nativeChatPreferenceFor } from '../../../../../shared/agent-launch/choices/structured-native-chat-launch-route'
 import type { AgentMenuRowsTarget, NewTabAgentMenuModel } from './new-tab-agent-menu-model'
 
-import { projectNewTabAgent } from '@/lib/agent-session/launch/shortcuts/project-new-tab-agent'
+import { projectNewTabAgentForHost } from '@/lib/agent-session/launch/shortcuts/project-new-tab-agent'
 import { useMemo } from 'react'
 import { readRuntimeStatusesForView } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { useAppStateValueWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
@@ -226,8 +226,9 @@ export function useAgentMenuObservation(
     includeChatOnlyInstalled: options?.includeChatOnlyInstalled,
     hostPlatform: facts.hostPlatform
   }).map((row) => ({ ...row, executionHostId }))
-  const preferred = useAppStoreFields(['projects', 'projectHostSetups'], (s) =>
-    projectNewTabAgent(s, options?.projectNewTabDefault ? worktreeId : undefined)
+  const preferredWorkspace = options?.projectNewTabDefault ? worktreeId : undefined
+  const preferred = useAppStoreFields(['projects', 'projectHostSetups', 'repos'], (s) =>
+    projectNewTabAgentForHost(s, preferredWorkspace, executionHostId)
   )
   const projectDefault = rows.some((row) => row.agent === preferred && agentMenuRowReady(row))
     ? preferred

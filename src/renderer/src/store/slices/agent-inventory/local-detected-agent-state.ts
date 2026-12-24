@@ -224,8 +224,8 @@ export const createLocalDetectedAgentState: LocalDetectedAgentStateCreator = (se
     refreshDetectedAgents: (scope?: LocalAgentInventoryScope, options?: LocalAgentRefreshOptions) =>
       refreshLocalAgentInventory(set, get, lifecycle, scope, false, options),
 
-    refreshDetectedAgentsIfStale: (worktreeId?: string | null, includeDisabled = false) =>
-      refreshStaleLocalAgentInventory(set, get, lifecycle, worktreeId, includeDisabled),
+    refreshDetectedAgentsIfStale: (scope?: LocalAgentInventoryScope, includeDisabled = false) =>
+      refreshStaleLocalAgentInventory(set, get, lifecycle, scope, includeDisabled),
 
     clearLocalDetectedAgentContextsForProjects: (projectIds: readonly string[]) => {
       const eviction = contextEviction.getLocalAgentContextEviction({

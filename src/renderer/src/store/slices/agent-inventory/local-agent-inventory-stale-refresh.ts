@@ -1,6 +1,9 @@
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { isTuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent-config'
-import { getLocalAgentPreflightContext } from '@/runtime/hosts/preflight/local-preflight-context'
+import {
+  getLocalAgentPreflightContext,
+  type LocalAgentInventoryScope
+} from '@/runtime/hosts/preflight/local-preflight-context'
 import {
   LOCAL_NATIVE_HOST_SCOPE_KEY,
   localAgentInventoryContextKey,
@@ -35,14 +38,14 @@ export function refreshStaleLocalAgentInventory(
   set: AppStoreSet,
   get: AppStoreGet,
   lifecycle: LocalAgentInventoryLifecycle,
-  worktreeId?: string | null,
+  scope?: LocalAgentInventoryScope,
   includeDisabled = false
 ): Promise<void> {
   // Paired web clients route window.api.preflight over remote RPC with an empty-array fallback; skip local revalidation there.
   if (isPairedWebClientWindow()) {
     return Promise.resolve()
   }
-  const context = getLocalAgentPreflightContext(get(), undefined, undefined, worktreeId)
+  const context = getLocalAgentPreflightContext(get(), undefined, undefined, scope)
   const contextKey = localAgentInventoryContextKey(context, includeDisabled)
   const enabledContextKey = localAgentInventoryContextKey(context)
   const hostScopeKey = localAgentInventoryHostScopeKey(context, includeDisabled)

@@ -58,7 +58,8 @@ export function ProjectDefaultAgentRow({
     true,
     detectionTarget?.kind === 'local'
       ? { ...detectionTarget, project: scope, contextKey }
-      : detectionTarget
+      : detectionTarget,
+    { includeChatOnlyInstalled: true }
   )
   const agents = model.state === 'settled' ? readyAgentIds(model.rows) : []
   const inheritLabel = t('settings.project.hub.followGlobal', 'Follow global')
@@ -71,15 +72,9 @@ export function ProjectDefaultAgentRow({
       ? saved
       : null
   const change = async (value: string) => {
-    const agentDefaults = { ...project.config?.agentDefaults }
-    if (isTuiAgent(value)) {
-      agentDefaults.newTabAgent = value
-    } else {
-      delete agentDefaults.newTabAgent
-    }
     setSaving(true)
     const result = await Promise.resolve()
-      .then(() => save(project.id, { config: { ...project.config, agentDefaults } }))
+      .then(() => save(project.id, { newTabAgent: isTuiAgent(value) ? value : null }))
       .catch(() => false)
       .finally(() => setSaving(false))
     if (result === false) {
