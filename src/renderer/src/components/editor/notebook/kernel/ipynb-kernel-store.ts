@@ -148,14 +148,7 @@ export function runningCellKey(session: NotebookKernelSession): string | null {
 /** Queues cells. One already waiting or executing keeps its place and reruns only with new code. */
 export function queueCells(session: NotebookKernelSession, cells: QueuedCell[]): QueuedCell[] {
   const running = runningCellKey(session)
-  const queue = session.queue.map((queued) => {
-    // Hand-copied cells can share an id, so a rerun of one must not replace the other.
-    if (session.queue.some((other) => other !== queued && other.key === queued.key)) {
-      return queued
-    }
-    const again = cells.filter(({ key }) => key === queued.key)
-    return again.find(({ code }) => code === queued.code) ?? again[0] ?? queued
-  })
+  const queue = session.queue.map((queued) => cells.find(({ key }) => key === queued.key) ?? queued)
   const fresh = cells.filter(({ key }) => !queue.some((queued) => queued.key === key))
   const edited = fresh.filter(({ key, code }) => key === running && code !== session.runs[key].code)
   return [...edited, ...queue, ...fresh.filter(({ key }) => key !== running)]
