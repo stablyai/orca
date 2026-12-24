@@ -3,24 +3,24 @@ import {
   MOBILE_DICTATION_CONNECTION_SLOW_ERROR_MESSAGE,
   MOBILE_DICTATION_PCM_SAMPLE_RATE
 } from './mobile-dictation-pending-audio-budget'
-import { encodeBase64Bytes } from '../transport/encryption/base64-byte-codec'
-import { dictationAudioChunkSend } from '../dictation/mobile-dictation-operations'
-import { MOBILE_DICTATION_RECONNECT_GRACE_MS } from '../../../src/shared/rpc-contract/speech/speech-params'
-import { isRpcDeliveryUnknown } from '../transport/rpc/rpc-delivery-ambiguity'
-import { rpcPayloadMember } from '../transport/rpc/rpc-reader-payload'
-import { waitForRpcClientReconnected } from '../transport/rpc/rpc-client-reconnect-wait'
-import { probeLivenessWhileWaiting } from '../transport/rpc/rpc-liveness-probe-while-waiting'
-import { isLogicalClientCutoverError } from '../transport/connection/logical-client-cutover-error'
-import { isLogicalClientSuspendedError } from '../transport/connection/logical-client-suspended-error'
-import { dictationSessionErrorMessage } from '../dictation/mobile-dictation-setup'
+import { encodeBase64Bytes } from '../../transport/encryption/base64-byte-codec'
+import { dictationAudioChunkSend } from '../mobile-dictation-operations'
+import { MOBILE_DICTATION_RECONNECT_GRACE_MS } from '../../../../src/shared/rpc-contract/speech/speech-params'
+import { isRpcDeliveryUnknown } from '../../transport/rpc/rpc-delivery-ambiguity'
+import { rpcPayloadMember } from '../../transport/rpc/rpc-reader-payload'
+import { waitForRpcClientReconnected } from '../../transport/rpc/rpc-client-reconnect-wait'
+import { probeLivenessWhileWaiting } from '../../transport/rpc/rpc-liveness-probe-while-waiting'
+import { isLogicalClientCutoverError } from '../../transport/connection/logical-client-cutover-error'
+import { isLogicalClientSuspendedError } from '../../transport/connection/logical-client-suspended-error'
+import { dictationSessionErrorMessage } from '../mobile-dictation-setup'
 import type {
   DictationCapture,
   DictationCaptureChunk
-} from '../platform/audio-capture/dictation-capture-contract'
+} from '../../platform/audio-capture/dictation-capture-contract'
 import type { MobileDictationPendingAudioBudget } from './mobile-dictation-pending-audio-budget'
 import type { MobileDictationHeldAudio } from './mobile-dictation-held-audio'
 import type { MobileDictationRecording } from './mobile-dictation-recording'
-import type { RpcClient } from '../transport/rpc/rpc-client-contract'
+import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { MobileDictationRun } from './mobile-dictation-engine-run'
 
 type MobileDictationAudioChunkQueue = {
