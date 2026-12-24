@@ -33,6 +33,7 @@ import {
 import { describeRuntimeCompatBlock } from '@/runtime/hosts/display/runtime-host-copy'
 import { startWslHostAndReloadProjects } from '@/runtime/hosts/wsl/wsl-host-user-start'
 import { clearRuntimeCompatibilityCache } from '@/runtime/rpc/compatibility/runtime-compatibility-cache'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { unwrapRuntimeRpcResult } from '@/runtime/rpc/calls/runtime-rpc-result'
 import type { RuntimeStatus } from '../../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { HostHeaderRow } from '../../../../../../shared/sidebar-list/hosts/host-section-rows'
@@ -221,12 +222,11 @@ export function HostSectionHeaderMenuBody({
             return
           }
           toast.error(
-            err instanceof Error
-              ? err.message
-              : translate(
-                  'auto.components.sidebar.HostSectionHeaderMenu.2c29e2de68',
-                  'Connection failed'
-                )
+            readIpcErrorDetail(err) ??
+              translate(
+                'auto.components.sidebar.HostSectionHeaderMenu.2c29e2de68',
+                'Connection failed'
+              )
           )
         }
       },

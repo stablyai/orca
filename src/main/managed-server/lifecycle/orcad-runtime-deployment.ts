@@ -26,7 +26,6 @@ import { recoverInterruptedOrcadActivation } from '../activation/orcad-activatio
 import { wakeAlreadyActiveOrcad } from './orcad-already-active-wake'
 import { readOrcadActivationRecord } from '../activation/orcad-activation-record-store'
 import { resolveOrcadRemoteContext, type OrcadRemoteContext } from '../install/orcad-remote-context'
-import { deployOrcad } from '../install/orcad-remote-deploy'
 import { holdWslForSshUpgrade } from '../../wsl/execution/wsl-ssh-upgrade-hold'
 import {
   adoptRunningOrcadVersion,
@@ -35,6 +34,7 @@ import {
 import { readLocalFullVersion } from '../install/remote-versioned-install'
 
 import { ORCAD_ACTIVATION_POLICY_REFUSED_CODE } from '../activation/orcad-installed-activation'
+import { deployOrcadForHost } from './orcad-bun-deploy'
 import { pruneManagedOrcadVersions } from './orcad-managed-version-gc'
 import { tunneledOrcadPairingCode } from './orcad-tunneled-pairing'
 import { resolveOrcadMigrationFence } from '../../ssh/migration-source/orcad-migration-source-fence'
@@ -199,7 +199,7 @@ async function deployHeldOrcad(
   args: { force?: boolean; signal?: AbortSignal }
 ): Promise<DeployedOrcad | OrcadManagedDeferral> {
   const appVersion = getAppEnvironment().getVersion()
-  const deployResult = await deployOrcad({
+  const { result: deployResult, localOrcadDir: deployedDir } = await deployOrcadForHost({
     ...slot,
     localOrcadDir,
     target: context.serverTarget,
@@ -225,7 +225,7 @@ async function deployHeldOrcad(
     await wakeAlreadyActiveOrcad(slot)
   }
   const reprobe = () =>
-    probeManagedOrcadReadiness(context, localOrcadDir, deployResult.fullVersion, args.signal)
+    probeManagedOrcadReadiness(context, deployedDir, deployResult.fullVersion, args.signal)
   const readiness = await reprobe()
   await pruneManagedOrcadVersions({
     slot,

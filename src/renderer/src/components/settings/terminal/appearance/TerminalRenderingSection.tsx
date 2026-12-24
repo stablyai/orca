@@ -11,6 +11,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { resolveTerminalInlineImagesEnabled } from '../../../../../../shared/terminal/images/terminal-inline-images-settings'
 import { resolveTerminalBoldBrightColors } from '@/lib/pane-manager/pane-terminal-options'
 import { getTerminalBoldBrightSearchEntry } from './terminal-typography-search'
+import { getTerminalImageSearchEntries } from './terminal-image-search'
 import { SettingsGroup } from '../../section-layout/SettingsGroup'
 
 type TerminalRenderingSectionProps = {
@@ -24,6 +25,7 @@ export function TerminalRenderingSection({
 }: TerminalRenderingSectionProps): React.JSX.Element {
   const t = useTranslate()
   const [boldBright] = getTerminalBoldBrightSearchEntry()
+  const [inlineImages, imagePreviews] = getTerminalImageSearchEntries()
   return (
     <SettingsGroup
       key="rendering"
@@ -116,35 +118,10 @@ export function TerminalRenderingSection({
           }
         />
       </SearchableSetting>
-      <SearchableSetting
-        title={t('auto.components.settings.TerminalRenderingSection.08db7947d8', 'Inline images')}
-        description={t(
-          'auto.components.settings.TerminalRenderingSection.fffab5890b',
-          'Display SIXEL, iTerm2 (IIP) and Kitty graphics in terminals.'
-        )}
-        keywords={searchKeywords(
-          [
-            { key: 'auto.components.settings.terminal.search.f66a7cf715', fallback: 'terminal' },
-            { key: 'components.settings.terminal.search.image', fallback: 'image' },
-            { key: 'components.settings.terminal.search.images', fallback: 'images' },
-            {
-              key: 'components.settings.terminal.search.inline',
-              fallback: 'inline',
-              aliases: ['sixel', 'iterm', 'iip', 'kitty']
-            },
-            { key: 'auto.components.settings.terminal.search.7d924d870d', fallback: 'graphics' },
-            { key: 'components.settings.terminal.search.picture', fallback: 'picture' }
-          ],
-          t
-        )}
-        className="py-2"
-      >
+      <SearchableSetting {...inlineImages} className="py-2">
         <SettingsSwitchRow
-          label={t('auto.components.settings.TerminalRenderingSection.08db7947d8', 'Inline images')}
-          description={t(
-            'auto.components.settings.TerminalRenderingSection.fffab5890b',
-            'Display SIXEL, iTerm2 (IIP) and Kitty graphics in terminals.'
-          )}
+          label={inlineImages.title}
+          description={inlineImages.description}
           checked={resolveTerminalInlineImagesEnabled(settings.terminalInlineImages)}
           onChange={() =>
             updateSettings({
@@ -155,33 +132,10 @@ export function TerminalRenderingSection({
           }
         />
       </SearchableSetting>
-      <SearchableSetting
-        title={t('terminal.recentImages.setting', 'Image previews in pane headers')}
-        description={t(
-          'terminal.recentImages.settingDescription',
-          'Show recent local images you paste or drop.'
-        )}
-        keywords={searchKeywords(
-          [
-            { key: 'auto.components.settings.terminal.search.f66a7cf715', fallback: 'terminal' },
-            {
-              key: 'auto.components.settings.terminal.clipboard.search.5fb3512e8c',
-              fallback: 'paste'
-            },
-            { key: 'components.settings.terminal.search.drop', fallback: 'drop' },
-            { key: 'components.settings.terminal.search.image', fallback: 'image' },
-            { key: 'auto.components.settings.terminal.search.7718d70356', fallback: 'preview' }
-          ],
-          t
-        )}
-        className="py-2"
-      >
+      <SearchableSetting {...imagePreviews} className="py-2">
         <SettingsSwitchRow
-          label={t('terminal.recentImages.setting', 'Image previews in pane headers')}
-          description={t(
-            'terminal.recentImages.settingDescription',
-            'Show recent local images you paste or drop.'
-          )}
+          label={imagePreviews.title}
+          description={imagePreviews.description}
           checked={settings.terminalDroppedImagesPreview !== false}
           onChange={() =>
             updateSettings({

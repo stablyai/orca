@@ -13,6 +13,7 @@ import {
 } from '@/components/ui/dialog'
 import { ImeInput } from '@/lib/text-input/ime/ime-text-field'
 import { cn } from '@/lib/class-names'
+import { isSecondaryAppWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { useTranslate } from '@/i18n/use-translate'
 import { BotFolderIconPicker } from './BotFolderIconPicker'
 import { BotFolderIconPopover } from './BotFolderIconPopover'
@@ -25,19 +26,22 @@ import {
   type BotFolder,
   type FolderLayout
 } from './bot-sidebar-folders'
-import { saveFolders } from './bot-folder-storage'
+import { saveFolders, toggleBotFolder } from './bot-folder-storage'
 import type { BotSidebarSelectionEntry as Entry } from './use-bot-sidebar-selection'
 
 export function BotFolderDialog({
   action,
   layout,
   entries,
+  order,
   onClose,
   onSaved
 }: {
   action: FolderAction
   layout: FolderLayout
   entries: readonly Entry[]
+  /** Every entry's id, also of those in other windows. */
+  order: readonly string[]
   onClose: () => void
   onSaved: (folderId: string | null) => void
 }) {
@@ -95,8 +99,8 @@ export function BotFolderDialog({
       return
     }
     setSavingLayout(layout)
+    const unfoldsHere = isSecondaryAppWindow()
     const id = folder?.id ?? createNonSecureContextUuid()
-    const entryIds = entries.map((entry) => entry.id)
     let saved = false
     try {
       saved = await saveFolders((value) => {
@@ -109,7 +113,7 @@ export function BotFolderDialog({
             { ...value, folders: [next, ...value.folders] },
             chosen,
             { folder: id },
-            entryIds
+            order
           )
         }
         const current = value.folders.find((f) => f.id === id)
@@ -136,19 +140,22 @@ export function BotFolderDialog({
             f.id !== id
               ? f
               : adding
-                ? { ...f, folded: false }
+                ? { ...f, folded: unfoldsHere ? f.folded : false }
                 : action.kind === 'icon'
                   ? { ...f, ...appearance }
                   : { ...f, name: name.trim() }
           )
         }
-        return adding ? moveToFolder(updated, chosen, { folder: id }, entryIds) : updated
+        return adding ? moveToFolder(updated, chosen, { folder: id }, order) : updated
       }, creating)
     } catch {
       setSavingLayout(null)
       return
     }
     if (saved) {
+      if (unfoldsHere && adding && folder?.folded) {
+        toggleBotFolder(folder)
+      }
       onSaved(deleting ? null : id)
     } else {
       setSavingLayout(null)
