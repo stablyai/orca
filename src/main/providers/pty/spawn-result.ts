@@ -63,6 +63,8 @@ export type PtySpawnResult = TerminalLaunchResult & {
   snapshotSeq?: number
   /** Ordered ownership evidence proven by the provider snapshot. */
   snapshotTerminalOwner?: TerminalOwner
+  /** The daemon's emulator holds a DECSET 2031 subscription, so a restarted main can re-seed viewers. */
+  snapshotMode2031Subscribed?: true
   /** Fresh-spawn cwd provenance only; in-process and never sent over the wire. */
   startupCwdSource?: 'request' | 'recovered-history'
   isReattach?: boolean

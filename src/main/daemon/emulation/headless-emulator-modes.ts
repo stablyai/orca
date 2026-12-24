@@ -236,6 +236,8 @@ export function readTerminalModes(terminal: Terminal): TerminalModes {
   const mouseTrackingMode = terminal.modes.mouseTrackingMode
   const mouseEncoding = readTerminalMouseEncoding(terminal)
   const modifyOtherKeys = modifyOtherKeysByTerminal.get(terminal)
+  // xterm tracks DECSET 2031 (HeadlessEmulator enables colorSchemeQuery), RIS and DECSTR included.
+  const colorSchemeUpdates = asModeCore(terminal)?.coreService?.decPrivateModes?.colorSchemeUpdates
   return {
     bracketedPaste: terminal.modes.bracketedPasteMode,
     mouseTracking: mouseTrackingMode !== 'none',
@@ -245,6 +247,7 @@ export function readTerminalModes(terminal: Terminal): TerminalModes {
     applicationCursor: buffer.type === 'normal' ? terminal.modes.applicationCursorKeysMode : false,
     alternateScreen: buffer.type === 'alternate',
     kittyKeyboardFlags: readKittyKeyboardFlags(terminal),
-    ...(modifyOtherKeys?.armed ? { modifyOtherKeys: modifyOtherKeys.level } : {})
+    ...(modifyOtherKeys?.armed ? { modifyOtherKeys: modifyOtherKeys.level } : {}),
+    ...(typeof colorSchemeUpdates === 'boolean' ? { colorSchemeUpdates } : {})
   }
 }

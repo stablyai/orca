@@ -30,6 +30,7 @@ export function decodeSnapshotInfo(
     alternateScreen?: unknown
     terminalOwner?: unknown
     lastTitle?: unknown
+    mode2031Subscribed?: unknown
     scrollbackRows?: unknown
   }>(payload)
   if (!raw) {
@@ -48,6 +49,11 @@ export function decodeSnapshotInfo(
         : undefined,
     terminalOwner: raw.terminalOwner === 'shell' ? raw.terminalOwner : undefined,
     lastTitle: typeof raw.lastTitle === 'string' ? raw.lastTitle : undefined,
+    // Owner state at this image's seq; unsequenced images prove nothing, like kitty flags.
+    mode2031Subscribed:
+      typeof raw.seq === 'number' && typeof raw.mode2031Subscribed === 'boolean'
+        ? raw.mode2031Subscribed
+        : undefined,
     requestId: typeof raw.requestId === 'number' ? raw.requestId : undefined,
     truncated: raw.truncated === true,
     unavailable: parseTerminalSnapshotUnavailableReason(raw.unavailable),

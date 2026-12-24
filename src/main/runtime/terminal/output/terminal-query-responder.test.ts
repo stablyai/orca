@@ -21,6 +21,7 @@ import type {
 } from '../../../../shared/terminal/protocol/queries/terminal-view-attributes'
 import type { TerminalInputKind } from '../../../../shared/terminal/input/terminal-input-kind'
 import type { TerminalSideEffectFact } from '../../../../shared/terminal/output/terminal-side-effect-facts'
+import { seedHeadlessTerminalFromSpawnResult } from '../../../ipc/pty/pane/terminal-spawn-restore'
 
 const QUERY_BATCH = '\x1b[c\x1b]11;?\x07\x1b[?996n'
 
@@ -394,6 +395,21 @@ describe('mode 2031 DECRQM', () => {
     release()
     runtime.onPtyData('pty-2031-view', DECRQM_2031, Date.now())
     await settle(runtime, 'pty-2031-view')
+    expect(replies.map((reply) => reply.data)).toEqual(['\x1b[?2031;1$y'])
+  })
+
+  it('answers set from a model seeded after a restart, whose snapshot omits the DECSET', async () => {
+    const { runtime, replies } = createResponderRuntime()
+    markHiddenRendererPty('pty-2031-restart')
+
+    seedHeadlessTerminalFromSpawnResult(runtime, {
+      id: 'pty-2031-restart',
+      isReattach: true,
+      snapshot: 'restored prompt',
+      snapshotMode2031Subscribed: true
+    })
+    runtime.onPtyData('pty-2031-restart', DECRQM_2031, Date.now())
+    await settle(runtime, 'pty-2031-restart')
     expect(replies.map((reply) => reply.data)).toEqual(['\x1b[?2031;1$y'])
   })
 })

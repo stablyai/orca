@@ -212,6 +212,11 @@ export function bindDeferredColdRestoreAndSnapshot(session: ConnectPanePtySessio
       ...(meta.carriesNormalBuffer ? { carriesNormalBuffer: true } : {}),
       ...(meta.carriesHistory ? { carriesHistory: true } : {})
     }
+    const ptyId = session.transport.getPtyId()
+    if (meta.mode2031Subscribed !== undefined && ptyId) {
+      // The image is stream-ordered ahead of the live bytes the 2031 scan reads next, so its owner state is authoritative here.
+      session.restoreMode2031Subscription(ptyId, meta.mode2031Subscribed)
+    }
     session.scheduleReplayDataDrain()
   }
 

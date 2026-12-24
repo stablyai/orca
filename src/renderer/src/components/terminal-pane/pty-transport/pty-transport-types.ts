@@ -86,6 +86,8 @@ export type PtyReplayDataMeta = {
   terminalOwner?: 'shell'
   /** The host's tracked title when this image was taken, so live-agent judgement cannot race a separate title publication. */
   lastTitle?: string
+  /** The program's DECSET 2031 subscription at this image's seq; absent from older hosts. */
+  mode2031Subscribed?: boolean
   /** Grid the payload was serialized at. Present only when the producer proved
    *  it; the drain replays there and fits back to the pane afterwards. */
   snapshotCols?: number

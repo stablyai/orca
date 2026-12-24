@@ -68,6 +68,7 @@ export function installMultiplexFlowControl(state: TerminalMultiplexConnection):
           alternateScreen: serialized.alternateScreen,
           terminalOwner: serialized.terminalOwner,
           lastTitle: serialized.lastTitle,
+          mode2031Subscribed: serialized.mode2031Subscribed,
           truncatedByByteBudget: serialized.truncatedByByteBudget,
           scrollbackRows: serialized.scrollbackRows,
           data: serialized.data

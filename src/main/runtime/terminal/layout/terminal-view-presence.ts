@@ -314,11 +314,12 @@ export abstract class OrcaRuntimeWithNotifyRemoteTerminalViewPresenceChanged ext
     notifyRuntimeListeners(listeners, (listener) => listener({ mode, cols, rows }), 'fit-override')
   }
 
-  serializeTerminalBuffer(
+  async serializeTerminalBuffer(
     ptyId: string,
     opts: { scrollbackRows?: number } = {}
   ): Promise<RuntimeTerminalBufferSnapshot | null> {
-    return this.serializeTerminalBufferFromAvailableState(ptyId, opts)
+    const snapshot = await this.serializeTerminalBufferFromAvailableState(ptyId, opts)
+    return snapshot && { ...snapshot, mode2031Subscribed: this.isPtyMode2031Subscribed(ptyId) }
   }
 
   async serializeAuthoritativeTerminalBuffer(

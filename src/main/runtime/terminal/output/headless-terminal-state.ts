@@ -76,6 +76,10 @@ export abstract class OrcaRuntimeWithCreatePtyHeadlessTerminalState extends Orca
     if (isNativeWindowsConptyPty(ptyId)) {
       emulator.installConptyPrimaryDeviceAttributesOverride()
     }
+    // Seeds and snapshots omit DECSET 2031; a replacement model starts from the PTY's record so DECRQM keeps answering set.
+    if (this.isPtyMode2031Subscribed(ptyId)) {
+      emulator.writeSync('\x1b[?2031h')
+    }
     // Read latest viewer attributes at parse time; remain silent before the first push.
     emulator.installViewAttributeResponder(() => getTerminalViewAttributes())
     const viewAttributes = getTerminalViewAttributes()

@@ -5,6 +5,7 @@ import {
 
 import type { PtyTransport } from '../pty-transport/pty-transport-types'
 import { getFitOverrideForPty } from '@/lib/pane-manager/terminal-fit/mobile-fit-overrides'
+import { notePtyMode2031Delivered } from './pty-mode-2031-delivery'
 
 type Mode2031ReplyTransport = Pick<PtyTransport, 'isConnected' | 'sendInputImmediate' | 'getPtyId'>
 
@@ -19,6 +20,7 @@ function sendMode2031Reply(
 }
 
 // Appearance updates include non-color changes; report only color-mode flips while mode 2031 remains enabled.
+// A skipped report leaves lastThemeMode stale, which is what catchUpMode2031 later delivers.
 export function maybePushMode2031Flip(
   paneId: number,
   mode: TerminalColorSchemeMode,
@@ -44,5 +46,6 @@ export function maybePushMode2031Flip(
     return false
   }
   paneLastThemeMode.set(paneId, mode)
+  notePtyMode2031Delivered(ptyId, mode)
   return true
 }

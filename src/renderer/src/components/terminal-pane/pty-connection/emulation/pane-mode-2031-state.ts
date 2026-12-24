@@ -9,6 +9,11 @@ import { maybePushMode2031Flip } from '../../emulation/terminal-mode-2031-replie
 import { flushTerminalOutput } from '@/lib/pane-manager/terminal-output/pane-terminal-output-scheduler'
 import { isTerminalWritePipelineCertifiedDead } from '@/lib/pane-manager/terminal-output/terminal-write-pipeline-health'
 import { writeXtermParseBarrier } from '@/lib/pane-manager/terminal-output/xterm-parse-barrier'
+import {
+  forgetPtyMode2031Delivered,
+  getPtyMode2031Delivered,
+  notePtyMode2031Delivered
+} from '../../emulation/pty-mode-2031-delivery'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 
 export function bindLivePaneMode2031Observation(session: ConnectPanePtySession): void {
@@ -23,6 +28,7 @@ export function bindLivePaneMode2031Observation(session: ConnectPanePtySession):
     if (result.decision === 'unsubscribed') {
       session.deps.paneMode2031Ref.current.delete(session.pane.id)
       session.deps.paneLastThemeModeRef.current.delete(session.pane.id)
+      forgetPtyMode2031Delivered(session.transport.getPtyId())
     }
     // A repeated DECSET must not overwrite a report still owed after a hold or outage.
     if (
@@ -31,13 +37,45 @@ export function bindLivePaneMode2031Observation(session: ConnectPanePtySession):
     ) {
       return
     }
-    const settings = useAppStore.getState().settings
+    const mode = resolveTerminalColorSchemeMode(
+      useAppStore.getState().settings,
+      getSystemPrefersDark()
+    )
     // Seed the current mode so unrelated appearance reapply cannot masquerade as a theme flip.
     session.deps.paneMode2031Ref.current.set(session.pane.id, true)
-    session.deps.paneLastThemeModeRef.current.set(
-      session.pane.id,
-      resolveTerminalColorSchemeMode(settings, getSystemPrefersDark())
-    )
+    session.deps.paneLastThemeModeRef.current.set(session.pane.id, mode)
+    notePtyMode2031Delivered(session.transport.getPtyId(), mode)
+  }
+}
+
+function bindPaneMode2031Restore(session: ConnectPanePtySession): void {
+  // Reattach, remount, reveal and reload start from an empty registry; the PTY owner's state, which saw every byte, re-seeds it.
+  session.restoreMode2031Subscription = function (ptyId: string, subscribed: boolean): void {
+    if (session.disposed || session.transport.getPtyId() !== ptyId) {
+      return
+    }
+    const paneId = session.pane.id
+    // A remounted xterm never parsed the subscribe bytes; its DECRQM answer follows the owner's state.
+    session.terminalCapabilityRepliesDisposable?.setMode2031Subscribed(subscribed)
+    if (!subscribed) {
+      session.deps.paneMode2031Ref.current.delete(paneId)
+      session.deps.paneLastThemeModeRef.current.delete(paneId)
+      forgetPtyMode2031Delivered(ptyId)
+      return
+    }
+    if (!session.deps.paneMode2031Ref.current.get(paneId)) {
+      session.deps.paneMode2031Ref.current.set(paneId, true)
+      // Not a new subscribe (#9993 stays silent for those): a flip may have passed while unseen.
+      // Unknown delivery (reload, subscribed out of this window's sight) reads as owed.
+      const delivered = getPtyMode2031Delivered(ptyId)
+      if (delivered) {
+        session.deps.paneLastThemeModeRef.current.set(paneId, delivered)
+      } else {
+        session.deps.paneLastThemeModeRef.current.delete(paneId)
+      }
+    }
+    // Gated (disconnected, another viewer's fit) leaves the report owed for connect/release.
+    session.catchUpMode2031()
   }
 }
 
@@ -89,6 +127,9 @@ export function bindHiddenPaneMode2031Facts(session: ConnectPanePtySession): voi
       useAppStore.getState().settings,
       getSystemPrefersDark()
     )
+    if (!session.deps.paneMode2031Ref.current.get(session.pane.id)) {
+      notePtyMode2031Delivered(ptyId, mode)
+    }
     session.deps.recordPaneMode2031Subscription?.(session.pane.id, mode)
     // This xterm never parses gated bytes, so its DECRQM answer learns the subscription from the fact.
     session.mode2031StatusFacts += 1
@@ -116,6 +157,7 @@ export function bindHiddenPaneMode2031Facts(session: ConnectPanePtySession): voi
     session.deps.paneMode2031Ref.current.delete(session.pane.id)
     session.deps.paneLastThemeModeRef.current.delete(session.pane.id)
     session.terminalCapabilityRepliesDisposable?.setMode2031Subscribed(false)
+    forgetPtyMode2031Delivered(ptyId)
   }
   // Main read another process in front of the subscriber (it exited or the shell took over); its bytes never withdrew.
   session.handleMode2031RetiredFact = (): void => {
@@ -130,4 +172,5 @@ export function bindHiddenPaneMode2031Facts(session: ConnectPanePtySession): voi
     session.terminalCapabilityRepliesDisposable?.setMode2031Subscribed(false)
     retireMode2031StatusAfterQueuedOutput(session)
   }
+  bindPaneMode2031Restore(session)
 }

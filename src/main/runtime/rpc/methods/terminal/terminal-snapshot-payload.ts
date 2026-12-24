@@ -27,6 +27,10 @@ export function buildSnapshotFrameMeta(options: SnapshotFrameOptions): Record<st
     ...(typeof options.seq === 'number' && options.lastTitle
       ? { lastTitle: options.lastTitle }
       : {}),
+    // Ordered by the image's seq like the flags above; absence (older hosts) means unknown.
+    ...(typeof options.seq === 'number' && options.mode2031Subscribed !== undefined
+      ? { mode2031Subscribed: options.mode2031Subscribed }
+      : {}),
     // Consumers do not recheck terminalOwner; ungated alternateScreen changes mouse-reset selection on live TUI reattach.
     ...(typeof options.seq === 'number' &&
     options.terminalOwner &&

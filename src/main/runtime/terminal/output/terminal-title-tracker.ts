@@ -243,7 +243,8 @@ export abstract class OrcaRuntimeWithGetUnpersistedTrackedTitleForPty extends Or
       commandCodeDetector: this.createTerminalSideEffectCommandCodeDetector(ptyId),
       programActivity: null,
       // The persisted title is already normalized, so it stands for both forms.
-      lastTitle: initialTitle !== null ? { raw: initialTitle, normalized: initialTitle } : null
+      lastTitle: initialTitle !== null ? { raw: initialTitle, normalized: initialTitle } : null,
+      mode2031Subscribed: false
     }
     this.ptyTitleTrackersByPtyId.set(ptyId, entry)
     return entry

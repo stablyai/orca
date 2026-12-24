@@ -229,6 +229,7 @@ async function publishSnapshot(
     alternateScreen: serialized?.alternateScreen,
     terminalOwner: serialized?.terminalOwner,
     lastTitle: serialized?.lastTitle,
+    mode2031Subscribed: serialized?.mode2031Subscribed,
     data: (serialized?.data ?? '') + escapeTail
   })
   console.log('[mobile-terminal-stream] snapshot', {

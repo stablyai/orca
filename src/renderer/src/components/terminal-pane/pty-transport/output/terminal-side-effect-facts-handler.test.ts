@@ -53,6 +53,37 @@ describe('foreground-changed facts', () => {
   })
 })
 
+describe('mode-2031 state in (re)attach snapshots', () => {
+  it('re-seeds from the snapshot until a live 2031 fact outdates it', () => {
+    const onMode2031Restore = vi.fn()
+    const onMode2031Unsubscribe = vi.fn()
+    const unregister = registerTerminalSideEffectFactConsumer({
+      ptyId: 'pty-2031-stale',
+      callbacks: { onMode2031Restore, onMode2031Unsubscribe }
+    })
+    const snapshot = {
+      ptyId: 'pty-2031-stale',
+      seq: 4,
+      replay: true,
+      facts: [],
+      mode2031Subscribed: true as const
+    }
+    dispatchTerminalSideEffectBatch(snapshot)
+    expect(onMode2031Restore).toHaveBeenCalledTimes(1)
+
+    // The program withdrew after main took a snapshot; that slower reply must not re-subscribe it.
+    dispatchTerminalSideEffectBatch({
+      ptyId: 'pty-2031-stale',
+      seq: 5,
+      facts: [{ kind: '2031-unsubscribe' }]
+    })
+    dispatchTerminalSideEffectBatch(snapshot)
+    expect(onMode2031Unsubscribe).toHaveBeenCalledTimes(1)
+    expect(onMode2031Restore).toHaveBeenCalledTimes(1)
+    unregister()
+  })
+})
+
 type ReplayEvent =
   | { type: 'working'; ptyId: string }
   | { type: 'idle'; ptyId: string; title: string; status?: string; staleClear?: boolean }

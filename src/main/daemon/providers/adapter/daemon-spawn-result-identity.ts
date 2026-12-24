@@ -43,6 +43,10 @@ export function daemonReattachSnapshotFields(
     ...(reattachSnapshot.terminalOwner
       ? { snapshotTerminalOwner: reattachSnapshot.terminalOwner }
       : {}),
+    // Only a proven subscription: an older daemon's silence is unknown, not a withdrawal.
+    ...(reattachSnapshot.modes.colorSchemeUpdates === true
+      ? { snapshotMode2031Subscribed: true as const }
+      : {}),
     isAlternateScreen: isAltScreen,
     ...(reattachSnapshot.lastTitle ? { lastTitle: reattachSnapshot.lastTitle } : {}),
     ...(reattachSnapshot.pendingEscapeTailAnsi

@@ -20,6 +20,8 @@ export type RemoteRuntimeMultiplexedTerminalCallbacks = {
       terminalOwner?: 'shell'
       /** The host's tracked title when this image was taken; absent from older hosts. */
       lastTitle?: string
+      /** The program's DECSET 2031 subscription at `seq`; absent from older hosts. */
+      mode2031Subscribed?: boolean
       /** Grid the host serialized this image at. Absent from hosts that omit
        *  it, which must read as unknown so replay keeps the pane's own grid. */
       cols?: number

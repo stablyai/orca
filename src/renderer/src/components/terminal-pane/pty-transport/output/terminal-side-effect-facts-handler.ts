@@ -85,6 +85,9 @@ export type TerminalSideEffectFactConsumerCallbacks = {
   onMode2031Unsubscribe?: () => void
   /** Main saw the subscribing program leave the foreground; visible or gated, the pane drops the subscription. */
   onMode2031Retired?: () => void
+  /** The (re)attach snapshot reports a standing subscription the pane's registry lost; never a
+   *  new subscribe, so the pane may owe the program a catch-up report. */
+  onMode2031Restore?: () => void
   /** The host saw the tracked foreground agent exit, which may print nothing. */
   onForegroundChanged?: () => void
   onRuntimeInput?: () => void
@@ -95,6 +98,8 @@ type ConsumerEntry = {
   getOwnerAgentType?: () => AgentType | undefined
   /** Last applied live-title sequence; snapshots at/before it cannot regress title state. */
   lastLiveTitleSeq: number | null
+  /** A live 2031 fact reached this registration, so the slower snapshot's state is older. */
+  liveMode2031FactSeen: boolean
 }
 
 const consumersByPtyId = new Map<string, ConsumerEntry>()
@@ -136,9 +141,11 @@ function applyLiveNonTitleFact(
       entry.callbacks.onCommandCodeDone?.(fact.prompt)
       return
     case '2031-subscribe':
+      entry.liveMode2031FactSeen = true
       entry.callbacks.onMode2031Subscribe?.()
       return
     case '2031-unsubscribe':
+      entry.liveMode2031FactSeen = true
       entry.callbacks.onMode2031Unsubscribe?.()
       return
     case '2031-retired':
@@ -195,6 +202,9 @@ function applyBatches(
         continue
       }
       if (batch.replay) {
+        if (batch.mode2031Subscribed && !entry.liveMode2031FactSeen) {
+          entry.callbacks.onMode2031Restore?.()
+        }
         // Replay restores only titles, never historical attention; reject titles older than the latest live sequence.
         if (entry.lastLiveTitleSeq !== null && batch.seq <= entry.lastLiveTitleSeq) {
           continue
@@ -297,11 +307,14 @@ export function registerTerminalSideEffectFactConsumer(
   const entry: ConsumerEntry = {
     callbacks: options.callbacks,
     getOwnerAgentType: options.getOwnerAgentType,
-    lastLiveTitleSeq: null
+    lastLiveTitleSeq: null,
+    liveMode2031FactSeen: false
   }
   consumersByPtyId.set(options.ptyId, entry)
   // Why before the snapshot request: draining live facts sets lastLiveTitleSeq, so the async title replay is correctly dropped as stale.
   drainHandoffFactBuffer(options.ptyId, entry)
+  // Handoff facts predate the snapshot requested below, so they cannot outdate its 2031 state.
+  entry.liveMode2031FactSeen = false
 
   if (options.restoreTitleOnRegister) {
     const getSnapshot = (globalThis as { window?: Window }).window?.api?.pty?.getSideEffectSnapshot

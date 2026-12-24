@@ -39,6 +39,8 @@ export function bindPaneSideEffectFacts(session: ConnectPanePtySession): void {
         onCommandCodeWorking: session.seedCommandCodeOutputWorkingStatus,
         onCommandCodeDone: session.scheduleCommandCodeOutputDoneStatus,
         onMode2031Retired: session.handleMode2031RetiredFact,
+        // Every registration follows a reattach/remount that wiped the pane's 2031 registry.
+        onMode2031Restore: () => session.restoreMode2031Subscription(ptyId, true),
         ...(session.shouldOwnAgentStatusInRenderer
           ? { onAgentStatus: (payload) => session.handleRendererOwnedAgentStatus(payload) }
           : {}),

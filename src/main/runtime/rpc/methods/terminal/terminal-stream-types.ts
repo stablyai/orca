@@ -33,6 +33,8 @@ export type SnapshotFrameOptions = {
   terminalOwner?: 'shell'
   /** The host's tracked title when this image was taken. */
   lastTitle?: string
+  /** The program's DECSET 2031 subscription, so a viewer re-seeds what its reattach wiped. */
+  mode2031Subscribed?: boolean
 }
 
 export type SerializedSnapshot = {
@@ -51,6 +53,7 @@ export type SerializedSnapshot = {
   alternateScreen?: boolean
   terminalOwner?: 'shell'
   lastTitle?: string
+  mode2031Subscribed?: boolean
 } | null
 
 export type TerminalViewportClient = {

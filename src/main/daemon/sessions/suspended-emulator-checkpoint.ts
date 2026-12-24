@@ -264,6 +264,10 @@ export function rehydrateHeadlessEmulatorFromCheckpoint(
     if (!extraState?.kitty && Number.isInteger(kittyFlags) && kittyFlags > 0) {
       writeRequired(`\x1b[=${kittyFlags};1u`)
     }
+    // Rehydrate sequences omit DECSET 2031, which reattach results report to a restarted main.
+    if (snapshot.modes.colorSchemeUpdates) {
+      writeRequired('\x1b[?2031h')
+    }
     emulator.setCwd(snapshot.cwd)
     if (snapshot.lastTitle !== undefined) {
       emulator.setLastTitle(snapshot.lastTitle)

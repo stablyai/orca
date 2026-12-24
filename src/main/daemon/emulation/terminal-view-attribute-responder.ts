@@ -159,8 +159,8 @@ export function installTerminalViewAttributeResponder(
     return true
   })
 
-  // xterm reports 2031 as unrecognized though it tracks the mode. That state comes only from live bytes this model parsed:
-  // no seed or snapshot carries ?2031h, so a replaced model answers reset until the program subscribes again.
+  // xterm reports 2031 as unrecognized though it tracks the mode. Seeds and snapshots omit ?2031h, so whoever
+  // replaces a model writes it back from the PTY's subscription record (runtime) or reattach modes (checkpoint).
   parser.registerCsiHandler({ prefix: '?', intermediates: '$', final: 'p' }, (params) => {
     if (params[0] !== MODE_2031) {
       return false

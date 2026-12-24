@@ -5,6 +5,7 @@ import {
 } from '@/lib/pane-manager/terminal-fit/mobile-fit-overrides'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 import { isPassiveTerminalInputReport } from '../../input/terminal-passive-input-report'
+import { forgetPtyMode2031Delivered } from '../../emulation/pty-mode-2031-delivery'
 
 export function installPaneViewportClaim(session: ConnectPanePtySession): void {
   session.claimViewportForUserActivity = (input?: string): void => {
@@ -67,6 +68,7 @@ export function installPaneViewportClaim(session: ConnectPanePtySession): void {
     } else {
       // The holder may have reported its own appearance; re-send ours once on release.
       session.deps.paneLastThemeModeRef.current.delete(session.pane.id)
+      forgetPtyMode2031Delivered(event.ptyId)
     }
     if (!isRemoteRuntimePtyId(event.ptyId)) {
       return

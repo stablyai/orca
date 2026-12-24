@@ -10,4 +10,6 @@ export type TerminalModes = {
   kittyKeyboardFlags?: number
   /** XTMODKEYS level; absent until first set, including an explicit disable. */
   modifyOtherKeys?: number
+  /** DECSET 2031 color-scheme subscription; absent from older daemons (unknown, not withdrawn). */
+  colorSchemeUpdates?: boolean
 }

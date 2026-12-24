@@ -42,6 +42,9 @@ export type TerminalSideEffectBatch = {
   /** True for (re)attach snapshots. Replay batches restore title state only —
    *  attention facts (bell, agent transitions) never replay. */
   replay?: boolean
+  /** Replay batches only: the program holds a DECSET 2031 subscription, so a viewer that
+   *  lost its registry on reattach re-seeds it instead of starting unsubscribed. */
+  mode2031Subscribed?: true
   /** Main resolves attribution from runtime leaf/PTY bindings; absent until a binding is known. */
   worktreeId?: string
   tabId?: string

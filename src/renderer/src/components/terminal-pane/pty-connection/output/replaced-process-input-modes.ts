@@ -1,4 +1,5 @@
 import { PROCESS_BOUNDARY_GROUND } from '../../../../../../shared/terminal/protocol/input-modes/terminal-mode-reset-profiles'
+import { forgetPtyMode2031Delivered } from '../../emulation/pty-mode-2031-delivery'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 
 /** A replaced process must not inherit the old one's input modes (#35559). */
@@ -11,6 +12,7 @@ export function bindReplacedProcessInputModes(session: ConnectPanePtySession): v
     session.writeInputModeGround(PROCESS_BOUNDARY_GROUND)
     // The new process never subscribed to mode 2031; a reconnect catch-up would land in its input.
     session.clearPaneMode2031State()
+    forgetPtyMode2031Delivered(session.transport.getPtyId())
   }
 
   // Call before the process's replay is written, so its own bytes re-arm only what it set.

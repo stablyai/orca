@@ -255,10 +255,12 @@ export abstract class OrcaRuntimeWithEmitDaemonPtyTransientFact extends OrcaRunt
     return {}
   }
 
-  /** Title-only replay batch for renderer (re)attach — the no-attention-replay
-   *  rule: snapshots restore title state, never historical bells/completions. */
+  /** Replay batch for renderer (re)attach — the no-attention-replay rule: snapshots restore
+   *  title and mode-2031 state, never historical bells/completions. */
   getTerminalSideEffectSnapshot(ptyId: string): TerminalSideEffectBatch | null {
-    const tracker = this.ptyTitleTrackersByPtyId.get(ptyId)?.tracker
+    const entry = this.ptyTitleTrackersByPtyId.get(ptyId)
+    const tracker = entry?.tracker
+    const mode2031Subscribed = entry?.mode2031Subscribed === true
     const recordTitle = this.ptysById.get(ptyId)?.lastOscTitle
     const normalizedTitle = tracker?.getLastNormalizedTitle() ?? null
     // Why: a record-fallback snapshot must not replay the bare cursor-agent literal over a
@@ -268,20 +270,24 @@ export abstract class OrcaRuntimeWithEmitDaemonPtyTransientFact extends OrcaRunt
       recordTitle && (normalizedTitle === null || !isCursorNativeAgentTitle(recordTitle))
         ? recordTitle
         : null
-    if (normalizedTitle === null && !rawTitle) {
+    const hasTitle = normalizedTitle !== null || Boolean(rawTitle)
+    if (!hasTitle && !mode2031Subscribed) {
       return null
     }
     return {
       ptyId,
       seq: this.ptyOutputSequenceById.get(ptyId) ?? 0,
       replay: true,
-      facts: [
-        {
-          kind: 'title',
-          normalizedTitle: normalizedTitle ?? normalizeTerminalTitle(rawTitle!),
-          rawTitle: rawTitle ?? normalizedTitle!
-        }
-      ],
+      facts: hasTitle
+        ? [
+            {
+              kind: 'title',
+              normalizedTitle: normalizedTitle ?? normalizeTerminalTitle(rawTitle!),
+              rawTitle: rawTitle ?? normalizedTitle!
+            }
+          ]
+        : [],
+      ...(mode2031Subscribed ? { mode2031Subscribed: true as const } : {}),
       ...this.resolveTerminalSideEffectAttribution(ptyId)
     }
   }

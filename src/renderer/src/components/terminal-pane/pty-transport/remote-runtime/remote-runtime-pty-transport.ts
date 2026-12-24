@@ -3315,6 +3315,9 @@ export function createRemoteRuntimePtyTransport(
               ...(meta?.lastTitle !== undefined && meta.seq !== undefined
                 ? { lastTitle: meta.lastTitle }
                 : {}),
+              ...(meta?.mode2031Subscribed !== undefined && meta.seq !== undefined
+                ? { mode2031Subscribed: meta.mode2031Subscribed }
+                : {}),
               ...(meta?.alternateScreen !== undefined && meta.seq !== undefined
                 ? { alternateScreen: meta.alternateScreen }
                 : {}),

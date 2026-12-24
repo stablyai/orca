@@ -234,6 +234,7 @@ export function installMultiplexSlotFrames(state: TerminalMultiplexConnection): 
         alternateScreen: serialized?.alternateScreen,
         terminalOwner: serialized?.terminalOwner,
         lastTitle: serialized?.lastTitle,
+        mode2031Subscribed: serialized?.mode2031Subscribed,
         oscLinks: serialized?.oscLinks,
         pendingEscapeTailAnsi: serialized?.pendingEscapeTailAnsi,
         truncated: false,

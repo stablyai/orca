@@ -48,6 +48,7 @@ export type ProcessPtyOutputOptions = {
   alternateScreen?: boolean
   terminalOwner?: 'shell'
   lastTitle?: string
+  mode2031Subscribed?: boolean
   snapshotCols?: number
   snapshotRows?: number
   carriesNormalBuffer?: boolean
@@ -215,6 +216,9 @@ export function createPtyOutputProcessor({
           : {}),
         ...(options.terminalOwner ? { terminalOwner: options.terminalOwner } : {}),
         ...(options.lastTitle !== undefined ? { lastTitle: options.lastTitle } : {}),
+        ...(options.mode2031Subscribed !== undefined
+          ? { mode2031Subscribed: options.mode2031Subscribed }
+          : {}),
         ...(options.snapshotCols !== undefined && options.snapshotRows !== undefined
           ? { snapshotCols: options.snapshotCols, snapshotRows: options.snapshotRows }
           : {}),

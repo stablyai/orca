@@ -91,7 +91,8 @@ export type TerminalTitleTracker = {
   getLastNormalizedTitle: () => string | null
   /** A thinning transport owns transient scans while bytes may be gapped. Keep title scans; reset transient carries when authority returns. */
   setTransientFactScanningSuppressed: (suppressed: boolean) => void
-  /** Enable consumer-only bell, PR-link, and mode-2031 scans without resetting title state. */
+  /** Enable consumer-only bell and PR-link scans without resetting title state; mode-2031 scans
+   *  stay on so the owner's subscription state survives viewer-less spans. */
   setTransientSideEffectScanningEnabled: (enabled: boolean) => void
   /** The subscriber was retired: a DECSET 2031 still deferred on an unfinished tail must not resolve later.
    *  The tail stays, so a 2031 sequence split across chunks still resolves. */
@@ -239,7 +240,8 @@ export function createTerminalTitleTracker(
           onPrLink?.(link)
         }
       }
-      if (transientSideEffectScanningEnabled && (onMode2031Subscribe || onMode2031Unsubscribe)) {
+      // Not consumer-gated: a subscription made while no viewer listens must still be known on reattach.
+      if (onMode2031Subscribe || onMode2031Unsubscribe) {
         const previousMode2031ReplyScanState = options.mode2031PendingSubscribe
           ? { ...mode2031ReplyScanState, pendingSubscribe: true }
           : mode2031ReplyScanState
@@ -321,7 +323,6 @@ export function createTerminalTitleTracker(
       bellDetector?.reset()
       bellDetector = enabled && onBell ? createBellDetector() : null
       prLinkDetector = enabled && onPrLink ? createTerminalGitHubPRLinkDetector() : null
-      mode2031ReplyScanState = INITIAL_MODE_2031_REPLY_SCAN_STATE
     },
     cancelPendingMode2031Subscribe(): void {
       mode2031ReplyScanState = { ...mode2031ReplyScanState, pendingSubscribe: false }

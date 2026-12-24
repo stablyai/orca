@@ -91,6 +91,19 @@ export class Mode2031SubscriberWatch {
     this.subscriptions.set(ptyId, { subscriber: this.read(ptyId) })
   }
 
+  /** A restarted main learns of a standing subscription without having seen who made it. Whoever is in front is
+   *  taken for the subscriber, except a shell: that is what a subscriber killed during the restart leaves behind. */
+  noteRestored(ptyId: string): void {
+    const subscription = { subscriber: this.read(ptyId) }
+    this.subscriptions.set(ptyId, subscription)
+    void subscription.subscriber.then((current) => {
+      if (current?.foregroundKind === 'shell' && this.subscriptions.get(ptyId) === subscription) {
+        this.subscriptions.delete(ptyId)
+        this.deps.retire(ptyId)
+      }
+    })
+  }
+
   forget(ptyId: string): void {
     this.subscriptions.delete(ptyId)
   }

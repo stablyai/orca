@@ -172,6 +172,11 @@ export abstract class OrcaRuntimeWithInvalidateAllHandlesForPty extends OrcaRunt
       if (incarnationId) {
         this.retirePredecessorPtyExitEvidence(existingPty)
       }
+      // The child never subscribed to mode 2031; a viewer re-seeding from the predecessor's state would push theme reports into it.
+      const titleTracker = this.ptyTitleTrackersByPtyId.get(ptyId)
+      if (titleTracker) {
+        titleTracker.mode2031Subscribed = false
+      }
     }
     if (this.ptyLivenessVerdictByPtyId.delete(ptyId)) {
       this.terminalIdentity.handleTouches.touchPty(ptyId)
