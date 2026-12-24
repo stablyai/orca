@@ -92,8 +92,6 @@ export function runConsentTransition(
   const run = (async (): Promise<void> => {
     const prev = store.getSettings().telemetry
     const alreadyOptedOut = !optedIn && (prev?.optedIn === false || priorPersistFailed)
-    const write = (telemetry: NonNullable<typeof prev>, notifyListeners = true) =>
-      store.updateSettings({ telemetry }, { notifyListeners })
     hooks.setPending(!optedIn)
     let persistFailed = false
     try {
@@ -104,16 +102,21 @@ export function runConsentTransition(
         }
       }
       const next = telemetryWithOptIn(store.getSettings(), optedIn)
-      write(next, optedIn)
+      store.updateSettings({ telemetry: next }, { notifyListeners: optedIn })
       try {
         await persistOptOut(store, optedIn)
-        if (!optedIn && generation === consentGeneration) {
-          write(store.getSettings().telemetry ?? next, true)
-        }
       } catch {
         persistFailed = true
         if (generation === consentGeneration && !optedIn && prev) {
-          write({ ...prev, sharingWasOff: prev.sharingWasOff, mobileOutcomes: next.mobileOutcomes })
+          const telemetry = { ...prev, mobileOutcomes: next.mobileOutcomes }
+          store.updateSettings({ telemetry }, { notifyListeners: true })
+        }
+      }
+      if (!optedIn && !persistFailed && generation === consentGeneration) {
+        try {
+          store.notifySettingsChanged?.({ telemetry: store.getSettings().telemetry ?? next })
+        } catch {
+          console.warn('[telemetry] failed to notify telemetry opt-out')
         }
       }
     } finally {
@@ -122,8 +125,7 @@ export function runConsentTransition(
       }
     }
     const ownsSdk = () => generation === consentGeneration && !isConsentEnvOverridden()
-    const liveClient = () => (isConsentEnvOverridden() ? null : hooks.getClient())
-    const client = generation === consentGeneration ? liveClient() : null
+    const client = ownsSdk() ? hooks.getClient() : null
     if (client) {
       await (optedIn
         ? client.optIn()
@@ -132,7 +134,7 @@ export function runConsentTransition(
           : captureOptOutThenOptOutSdk(client, hooks.getCommon(), via ?? 'settings', ownsSdk))
     }
     if (generation !== consentGeneration) {
-      const live = liveClient()
+      const live = isConsentEnvOverridden() ? null : hooks.getClient()
       const enabled = resolveConsent(store.getSettings()).effective === 'enabled'
       if (live && enabled !== !live.optedOut) {
         await (enabled ? live.optIn() : live.optOut())
