@@ -19,6 +19,13 @@ export const QuiboDecideApprovalParams = lazyZodSchema(() =>
   })
 )
 
+export const QuiboCancelTicketParams = lazyZodSchema(() =>
+  z.object({
+    orgName: z.string().min(1),
+    ticketId: z.string().min(1)
+  })
+)
+
 export const QuiboLaunchTicketParams = lazyZodSchema(() =>
   z.object({
     orgName: z.string().min(1),

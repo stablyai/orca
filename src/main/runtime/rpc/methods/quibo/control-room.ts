@@ -1,4 +1,5 @@
 import {
+  QuiboCancelTicketParams,
   QuiboCreateTicketParams,
   QuiboDecideApprovalParams,
   QuiboDeleteSecretParams,
@@ -23,6 +24,7 @@ import {
   QuiboStartEvaluationParams
 } from '../../../../../shared/rpc-contract/quibo/control-room-params'
 import {
+  cancelQuiboTicket,
   decideQuiboApproval,
   getQuiboMachineHealth,
   getQuiboOrgSnapshot,
@@ -148,6 +150,13 @@ export const QUIBO_CONTROL_ROOM_METHODS = [
     share: 'not-shared',
     params: QuiboLaunchTicketParams,
     handler: async (params) => launchQuiboTicket(params)
+  }),
+  defineMethod({
+    name: 'quibo.cancelTicket',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: QuiboCancelTicketParams,
+    handler: async (params) => cancelQuiboTicket(params)
   }),
   defineMethod({
     name: 'quibo.createTicket',

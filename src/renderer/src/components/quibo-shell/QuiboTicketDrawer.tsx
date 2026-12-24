@@ -15,6 +15,7 @@ import { checkedHttpsUrl } from './quibo-https-url'
 import { COLUMNS } from './quibo-pipeline-plugin'
 import { pipelinePhaseLabel, type QuiboPipelineRowActions } from './QuiboPipelineRow'
 import { QuiboTicketActions } from './QuiboTicketActions'
+import { QuiboTicketMenu } from './QuiboTicketMenu'
 import { QuiboTicketChanges } from './QuiboTicketChanges'
 import { drawerWidthStyle, QuiboTicketDrawerResizeHandle } from './QuiboTicketDrawerResizeHandle'
 import type { QuiboStandingAgents } from './QuiboTicketAgents'
@@ -159,6 +160,13 @@ function OpenTicket({
     onOpenCloudSession: data.onOpenCloudSession
   }
 
+  const menu = (
+    <QuiboTicketMenu
+      ticket={ticket}
+      actorRole={computer?.snapshot?.actorRole ?? null}
+      onCancelTicket={state.cancelTicket}
+    />
+  )
   const actionBar = (
     <QuiboTicketActions detail={detail} state={state}>
       {card?.task.url ? (
@@ -222,6 +230,7 @@ function OpenTicket({
               <QuiboMissingTicket detail={detail} />
             ) : (
               <div className="mx-auto max-w-4xl pt-4">
+                <div className="flex justify-end px-4">{menu}</div>
                 {actionBar}
                 <QuiboTicketSummary
                   detail={detail}
@@ -310,6 +319,7 @@ function OpenTicket({
                 )}
               </>
             )}
+            {menu}
             <IconAction label={t('quibo.shell.drawer.close', 'Close')} onClick={drawer.list.close}>
               <X />
             </IconAction>

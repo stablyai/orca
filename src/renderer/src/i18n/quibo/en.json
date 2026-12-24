@@ -5401,7 +5401,8 @@
         "reportUnavailable": "Could not read this from {{computer}}.",
         "noCosts": "The engine recorded no agent session for this ticket.",
         "evaluation": "Evaluation",
-        "noOutcome": "The engine has no result for this ticket yet."
+        "noOutcome": "The engine has no result for this ticket yet.",
+        "moreActions": "More actions"
       },
       "limits": {
         "read": "read {{age}}",
@@ -5501,6 +5502,11 @@
         "label": "Keep credentials away from agents",
         "on": "On: new terminals and agents are not given tokens, keys, secrets or passwords from here, and agents on tickets also lose those of the shell profile. Quibo pushes and opens pull requests for them, only while it is open on {{computer}}. Ones already open keep what they started with.",
         "off": "Off: agents receive these secrets. To turn it on, first save GITHUB_TOKEN here; Quibo tries it on every repository before it changes anything."
+      },
+      "cancelTicket": {
+        "menu": "Cancel ticket…",
+        "failed": "The ticket could not be cancelled.",
+        "needsUpdate": "Update Quibo on the computer of this ticket to cancel it from here."
       }
     },
     "ticket": {

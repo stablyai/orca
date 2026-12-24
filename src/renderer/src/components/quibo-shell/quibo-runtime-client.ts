@@ -176,6 +176,23 @@ export async function launchQuiboTicketRpc(
   )
 }
 
+/** Null when the computer's Quibo is too old to cancel. */
+export async function cancelQuiboTicketRpc(
+  target: RuntimeClientTarget,
+  args: { orgName: string; ticketId: string }
+): Promise<QuiboActionResult | null> {
+  try {
+    return QuiboActionResultSchema.parse(
+      await callRuntimeRpc<unknown>(target, 'quibo.cancelTicket', args, WRITE_TIMEOUT)
+    )
+  } catch (error) {
+    if (hasRuntimeRpcErrorCode(error, 'method_not_found')) {
+      return null
+    }
+    throw error
+  }
+}
+
 export async function startQuiboEvaluationRpc(
   target: RuntimeClientTarget,
   args: { orgName: string; ticketId: string }

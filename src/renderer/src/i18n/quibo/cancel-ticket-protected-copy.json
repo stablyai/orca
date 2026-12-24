@@ -1,0 +1,8 @@
+{
+  "title": "Cancel this ticket?",
+  "running": "Its agent is stopped, and no other agent will pick it up. Its branch and pull request stay as they are.",
+  "idle": "No agent will pick it up. Its branch and pull request, if it has them, stay as they are.",
+  "keep": "Keep ticket",
+  "busy": "Cancelling…",
+  "action": "Cancel ticket"
+}

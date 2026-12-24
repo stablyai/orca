@@ -303,6 +303,32 @@ test('Layout B: control room, launch and resume in the ticket drawer, approve in
       await expect(row).toBeFocused()
     })
 
+    await test.step('Cancel ticket asks first, then cancels the ticket', async () => {
+      const row = taskGroup('Internal').getByRole('button', {
+        name: 'Check the secrets of every app'
+      })
+      const dialog = page.getByTestId('quibo-cancel-ticket-dialog')
+      const ask = async () => {
+        await drawer.getByRole('button', { name: 'More actions' }).click()
+        await page.getByRole('menuitem', { name: 'Cancel ticket…' }).click()
+      }
+      await page.keyboard.press('Enter')
+      await ask()
+      await expect(dialog.getByRole('button', { name: 'Keep ticket' })).toBeFocused()
+      await page.keyboard.press('Escape')
+      await expect(dialog).toBeHidden()
+      await expect(drawer.getByRole('button', { name: 'More actions' })).toBeFocused()
+      await expect(row).toBeVisible()
+      await ask()
+      await dialog.getByRole('button', { name: 'Cancel ticket', exact: true }).click()
+      await expect(dialog).toBeHidden()
+      await expect(drawer).toContainText('Cancelled')
+      await expect(drawer.getByRole('button', { name: 'More actions' })).toBeHidden()
+      await page.keyboard.press('Escape')
+      await expect(drawer).toBeHidden()
+      await expect(taskGroup('Internal')).toContainText('Cancelled')
+    })
+
     await test.step('Approving the pending approval empties Needs you', async () => {
       await page.getByTestId('quibo-bell').click()
       await page.getByTestId('quibo-bell-see-all').click()

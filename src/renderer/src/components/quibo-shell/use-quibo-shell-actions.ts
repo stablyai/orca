@@ -2,7 +2,11 @@ import { useCallback, useState } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import type { QuiboActionResult } from '../../../../shared/quibo/control-room-types'
 import type { QuiboActedItem } from './quibo-affected-computers'
-import { decideQuiboApprovalRpc, launchQuiboTicketRpc } from './quibo-runtime-client'
+import {
+  cancelQuiboTicketRpc,
+  decideQuiboApprovalRpc,
+  launchQuiboTicketRpc
+} from './quibo-runtime-client'
 import type { QuiboSourcedApproval, QuiboSourcedTicket } from './quibo-work-items'
 
 // Module-level because React Compiler skips functions containing try/finally.
@@ -92,5 +96,37 @@ export function useQuiboShellActions(refreshItem: (item: QuiboActedItem) => Prom
     [refreshItem, t]
   )
 
-  return { busyActionId, actionNotice, decideApproval, launchTicket }
+  /** Answers what went wrong, for the dialog that asked; null when the engine took it. */
+  const cancelTicket = useCallback(
+    async ({ id: ticketId, key, source }: QuiboSourcedTicket): Promise<string | null> => {
+      if (!source) {
+        return t(
+          'quibo.shell.pickComputerFirst',
+          'Pick the computer this came from in the status bar, then try again.'
+        )
+      }
+      setActionNotice(null)
+      return runWithBusyId(key, setBusyActionId, async () => {
+        const failed = t('quibo.shell.cancelTicket.failed', 'The ticket could not be cancelled.')
+        const result = await cancelQuiboTicketRpc(source.target, {
+          orgName: source.orgName,
+          ticketId
+        }).catch(() => ({ ok: false, error: failed }))
+        if (!result) {
+          return t(
+            'quibo.shell.cancelTicket.needsUpdate',
+            'Update Quibo on the computer of this ticket to cancel it from here.'
+          )
+        }
+        if (!result.ok) {
+          return result.error ?? failed
+        }
+        await refreshItem({ computerId: source.computerId, ticketId })
+        return null
+      })
+    },
+    [refreshItem, t]
+  )
+
+  return { busyActionId, actionNotice, decideApproval, launchTicket, cancelTicket }
 }

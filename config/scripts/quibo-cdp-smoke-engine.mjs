@@ -124,6 +124,9 @@ const ACTIONS = {
   'dispatcher.launch': (state, [ticketId]) => {
     state.tickets.set(ticketId, { status: 'running', reason: null, awaitingLaunch: false })
   },
+  'recovery.cancel': (state, [ticketId]) => {
+    state.tickets.set(ticketId, { status: 'cancelled', reason: 'Cancelled', awaitingLaunch: false })
+  },
   'members.add': (state, [name, role]) => {
     const member = { id: `m${state.members.length + 10}`, kind: 'human', name, role }
     state.members.push(member)

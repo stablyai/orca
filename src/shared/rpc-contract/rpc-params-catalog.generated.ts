@@ -953,6 +953,7 @@ import {
   RepoUpdate
 } from './projects/repo-params'
 import {
+  QuiboCancelTicketParams,
   QuiboCreateTicketParams,
   QuiboDecideApprovalParams,
   QuiboDeleteSecretParams,
@@ -2469,6 +2470,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'projectHostSetup.list': null,
   'projectHostSetup.setupExistingFolder': ProjectHostSetupExistingFolder,
   'projectHostSetup.update': ProjectHostSetupUpdate,
+  'quibo.cancelTicket': QuiboCancelTicketParams,
   'quibo.createTicket': QuiboCreateTicketParams,
   'quibo.decideApproval': QuiboDecideApprovalParams,
   'quibo.deleteSecret': QuiboDeleteSecretParams,

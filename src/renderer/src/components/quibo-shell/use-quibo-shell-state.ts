@@ -213,7 +213,7 @@ export function useQuiboShellState() {
     refreshFleetComputer,
     refreshLoaded: refreshSelected
   })
-  const { busyActionId, actionNotice, decideApproval, launchTicket } =
+  const { busyActionId, actionNotice, decideApproval, launchTicket, cancelTicket } =
     useQuiboShellActions(refreshItem)
 
   // Why: orgs failing to load proves the computer is unreachable before its status catches up.
@@ -277,7 +277,8 @@ export function useQuiboShellState() {
     lastSyncedAt: allMachines ? (targetEntry?.orgsReadAt ?? null) : lastSyncedAt,
     refreshAll,
     decideApproval,
-    launchTicket
+    launchTicket,
+    cancelTicket
   }
 }
 

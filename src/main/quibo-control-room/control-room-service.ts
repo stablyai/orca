@@ -264,8 +264,11 @@ export async function decideQuiboApproval(
   }
 }
 
-export async function launchQuiboTicket(
-  args: { orgName: string; ticketId: string },
+type TicketRef = { orgName: string; ticketId: string }
+
+async function callOnTicket(
+  method: 'dispatcher.launch' | 'recovery.cancel',
+  args: TicketRef,
   userDataPath?: string
 ): Promise<QuiboActionResult> {
   const org = await resolveOrg(args.orgName, userDataPath)
@@ -277,12 +280,23 @@ export async function launchQuiboTicket(
     return { ok: false, error: 'This organisation engine is not connected yet.' }
   }
   try {
-    await engineRpc(org.engineUrl, token, 'dispatcher.launch', z.unknown(), [args.ticketId])
+    await engineRpc(org.engineUrl, token, method, z.unknown(), [args.ticketId])
     return { ok: true }
   } catch (error) {
     return { ok: false, error: friendlyEngineError(error) }
   }
 }
+
+export const launchQuiboTicket = (
+  args: TicketRef,
+  userDataPath?: string
+): Promise<QuiboActionResult> => callOnTicket('dispatcher.launch', args, userDataPath)
+
+/** The engine stops the ticket's agent first; until it is gone the ticket is `stopping`. */
+export const cancelQuiboTicket = (
+  args: TicketRef,
+  userDataPath?: string
+): Promise<QuiboActionResult> => callOnTicket('recovery.cancel', args, userDataPath)
 
 export async function getQuiboMachineHealth(
   runtime: OrcaRuntimeService,
