@@ -19,7 +19,7 @@ export const LOOPBACK_OWNER_GONE_SCRIPT =
   'let own=false;for(const f of ["/proc/net/tcp","/proc/net/tcp6"]){let r;try{r=R(f);}catch(x){if(f.endsWith("6")&&x.code==="ENOENT")continue;return false;}' +
   'const [h,...ls]=r.trim().split("\\n");if(!/\\blocal_address\\b.*\\bst\\b/.test(h))return false;' +
   'for(const l of ls){const c=/^\\s*\\d+: [\\dA-F]+:([\\dA-F]{4}) [\\dA-F]+:([\\dA-F]{4}) ([\\dA-F]{2}) /i.exec(l);' +
-  'if(!c||(parseInt(c[1],16)===p&&c[3]!=="06"))return false;own||=parseInt(c[2],16)===p&&c[3]==="02";}}if(!own)return false;' +
+  'if(!c||(parseInt(c[1],16)===p&&c[3]!=="06"))return false;if(parseInt(c[2],16)===p&&c[3]==="02")own=true;}}if(!own)return false;' +
   // Without PID 1 in the list, /proc hides other users' processes.
   'const me=N("/proc/self"),ids=fs.readdirSync("/proc").filter((d)=>/^\\d+$/.test(d));if(!ids.includes("1"))return false;' +
   'for(const i of ids){const d="/proc/"+i;try{const u=fs.statSync(d).uid;if(u!==0&&u!==process.getuid())continue;' +
