@@ -13,12 +13,20 @@ import type { AgentHookEventPayload } from '../../../shared/agent-hook-listener/
 import { structuredStatusLegacyEvent } from './server-structured-status-row'
 import { normalizeAgentHookWriteTarget } from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
 import type { AgentHookSource } from '../../../shared/agent-hook-listener/transport/agent-hook-relay'
-import { AgentHookServerOpenCodeBinder } from './server-opencode-binder'
+import { AgentHookServerPersistence } from './server-persistence'
+import { OpenCodeSessionBindingLoop } from './opencode-session-binding-loop'
 import { tmuxCliWriterEvent } from './cli-writer-observation'
 import { agentSightingOf } from '../identity/pane-agent-identities'
 import { isPlainRecord } from '../../../shared/validation/plain-record'
+import { firstHookHeardObserver } from '../../telemetry/agent-hook-telemetry'
 
-export abstract class AgentHookServerTmuxStatus extends AgentHookServerOpenCodeBinder {
+export abstract class AgentHookServerTmuxStatus extends AgentHookServerPersistence {
+  protected allowLocalHook: HookServerStartOptions['allowLocalHook']
+  protected readonly openCodeSessionBinding = new OpenCodeSessionBindingLoop({
+    hookState: () => this.state,
+    localHookFilter: () => this.allowLocalHook
+  })
+
   /** Unset in tests and embedders without a process table: every acquisition reads as unknown. */
   protected readHookRootEvidence: HookRootEvidenceReader | undefined
 
@@ -114,6 +122,9 @@ export abstract class AgentHookServerTmuxStatus extends AgentHookServerOpenCodeB
       const agent =
         normalizeAgentHookWriteTarget(event.source ?? after.payload.agentType ?? '') ?? undefined
       this.firstLocalHook(event.paneKey, agent)
+    }
+    if (firstHookHeardObserver.onHook && event.isReplay !== true) {
+      firstHookHeardObserver.onHook(after.payload.agentType, 'local', event.paneKey)
     }
   }
 

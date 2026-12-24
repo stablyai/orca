@@ -10,6 +10,7 @@ import { toast } from 'sonner'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import type { BotAgent } from '../../../../../shared/bot-types'
 import type { BotOwnTool, BotToolProblem } from '../../../../../shared/bot-tools'
+import { botToolSignInFailureWords } from '../../../../../shared/bot-tool-sign-in'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
@@ -20,6 +21,7 @@ import {
 } from '../../../../../shared/bots/bot-tool-sign-in-face'
 import {
   botToolErrorMessage,
+  botToolSignInFailure,
   useBotToolCliLoopbackRelayed,
   useBotToolHostSignIn,
   connectBotTool,
@@ -142,6 +144,12 @@ export function useBotToolSignInAction(
   const run = (destination?: ConnectorBrowser): void => {
     setBusy(true)
     void connectBotTool(bot, tool.name, owned, destination)
+      .then(() => {
+        // The connect resolves with this failure, and the row alone would look untouched.
+        if (botToolSignInFailure(bot, tool.name) === 'no-keyring') {
+          toast.error(botToolSignInFailureWords('no-keyring', hostName ?? '', t))
+        }
+      })
       .catch((error: unknown) => toast.error(botToolErrorMessage(error)))
       .finally(() => setBusy(false))
   }
