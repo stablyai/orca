@@ -372,13 +372,15 @@ describe('WSL host owner usage', () => {
     })
     automatic = { claude: { ...skip, heldLoginChanged: true }, codex: skip }
     await automaticRead()
-    expect(result.current.rateLimits.claude).toBeNull()
+    // The row stays without a number, or Refresh all could no longer reach the new login.
+    const replaced = { status: 'error', session: null, weekly: null }
+    expect(result.current.rateLimits.claude).toMatchObject(replaced)
     expect(result.current.rateLimits.codex?.session?.usedPercent).toBe(24)
     automatic = { claude: skip, codex: skip }
     await automaticRead()
-    expect(result.current.rateLimits.claude).toBeNull()
+    expect(result.current.rateLimits.claude).toMatchObject(replaced)
     await act(async () => result.current.refreshRemote?.())
-    expect(result.current.rateLimits.claude).not.toBeNull()
+    expect(result.current.rateLimits.claude?.weekly?.usedPercent).toBe(17)
 
     // An unmarked null is main withdrawing the reading.
     automatic = { claude: { accountId: null, reading: null }, codex: skip }

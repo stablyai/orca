@@ -7,17 +7,48 @@ import type {
 } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { WslProviderUsageEntry } from './wsl-owner-usage-store'
 
-/** The manual reading an automatic policy skip leaves in place, minus windows that have since reset. */
-export function manualReadingKeptOnSkip(
+type ManualUsage = { reading: ProviderRateLimits; login: string | null }
+
+/** The manual reading minus windows that have since reset, while its login is still in the distro. */
+function heldManualReading(
   entry: WslProviderUsageEntry | undefined,
   now: number
-): ProviderRateLimits | null {
-  const reading = entry?.manualLogin && entry.usage.kind === 'read' ? entry.usage.reading : null
-  if (reading?.status !== 'ok') {
+): { reading: ProviderRateLimits; login: string } | null {
+  const reading = entry?.usage.kind === 'read' ? entry.usage.reading : null
+  if (!entry?.manualLogin || reading?.status !== 'ok') {
     return null
   }
   const current = withoutResetWindows(reading, now)
-  return current === reading || hasUsageData(current) ? current : null
+  return current === reading || hasUsageData(current)
+    ? { reading: current, login: entry.manualLogin }
+    : null
+}
+
+/** What an automatic policy skip leaves in place of a manual reading. */
+export function manualUsageAfterSkip(
+  provider: TargetUsageReadProvider,
+  entry: WslProviderUsageEntry | undefined,
+  loginChanged: boolean,
+  now: number
+): ManualUsage | null {
+  if (entry?.manualLogin === null && entry.usage.kind === 'read' && entry.usage.reading) {
+    return { reading: entry.usage.reading, login: null }
+  }
+  const held = heldManualReading(entry, now)
+  return held && loginChanged ? { reading: replacedLoginReading(provider, now), login: null } : held
+}
+
+// Why not null: an absent provider leaves the status bar, and Refresh all skips it.
+function replacedLoginReading(provider: TargetUsageReadProvider, now: number): ProviderRateLimits {
+  return {
+    provider,
+    session: null,
+    weekly: null,
+    updatedAt: now,
+    error: 'Usage unavailable',
+    status: 'error',
+    usageMetadata: { failureKind: 'usage-unavailable' }
+  }
 }
 
 /** The logins main must still find in the distro for these kept readings to stay. */
@@ -28,9 +59,9 @@ export function manualLoginsHeld(
 ): HeldTargetUsageLogins | null {
   const held: HeldTargetUsageLogins = {}
   for (const [provider, key] of due) {
-    const entry = entries.get(key)
-    if (provider !== 'copilot' && manualReadingKeptOnSkip(entry, now)) {
-      held[provider] = entry?.manualLogin
+    const login = heldManualReading(entries.get(key), now)?.login
+    if (provider !== 'copilot' && login) {
+      held[provider] = login
     }
   }
   return Object.keys(held).length > 0 ? held : null

@@ -3,7 +3,7 @@ import type {
   ProviderRateLimits,
   TargetUsageReadProvider
 } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import { manualLoginsHeld, manualReadingKeptOnSkip } from './wsl-manual-usage-reading'
+import { manualLoginsHeld, manualUsageAfterSkip } from './wsl-manual-usage-reading'
 
 /** One provider's distro reading, or why this desktop has none for it. */
 export type WslProviderUsage =
@@ -21,8 +21,8 @@ export type WslProviderUsageEntry = {
   /** Consecutive transient errors (Copilot backoff); doubles wait up to MAX_COPILOT_ERROR_BACKOFF_MS. */
   errorStreak?: number
   /** Set on an explicit reading taken while automatic usage was off: its login. Automatic skips keep
-   *  the reading only while the distro still holds that login. */
-  manualLogin?: string
+   *  the reading only while the distro still holds that login; null once another replaced it. */
+  manualLogin?: string | null
 }
 
 /** The account each wanted provider currently has selected for the distro. */
@@ -152,14 +152,14 @@ function storeAttributed(
   force: boolean,
   touched: Set<string>
 ): number {
-  const existing = entries.get(key)
   const kept =
-    automaticUsageOff && !force && !loginChanged && reading === null
-      ? manualReadingKeptOnSkip(existing, Date.now())
+    automaticUsageOff && !force && reading === null
+      ? manualUsageAfterSkip(provider, entries.get(key), loginChanged, Date.now())
       : null
   const forcedLogin = automaticUsageOff && force ? login : undefined
-  const manualLogin = kept ? existing?.manualLogin : forcedLogin
-  return store(provider, key, { kind: 'read', reading: kept ?? reading }, touched, manualLogin)
+  const manualLogin = kept ? kept.login : forcedLogin
+  const usage = { kind: 'read', reading: kept?.reading ?? reading } as const
+  return store(provider, key, usage, touched, manualLogin)
 }
 
 function store(
@@ -167,7 +167,7 @@ function store(
   key: string,
   usage: WslProviderUsage,
   touched: Set<string>,
-  manualLogin?: string
+  manualLogin?: string | null
 ): number {
   const now = Date.now()
   const retryAt = boundedRetryAt(usage, now)
