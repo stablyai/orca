@@ -1,6 +1,7 @@
 import React from 'react'
 import { formatAgentTypeLabel } from '../../../../../../shared/agent-status/presentation/agent-type-label'
 import { lastEnteredDoneAt } from '@/components/dashboard/rows/agent-finished-timestamp'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { AgentMarkIcon } from '../activity/AgentMarkIcon'
 import type { WorktreeCardController } from '../controller/use-worktree-card-controller'
 import type { SlotAgentLine } from '../slots/worktree-card-slot-agent-signals'
@@ -41,7 +42,11 @@ export function WorktreeCardLineAgent({
 }: {
   card: WorktreeCardController
   status: TitleStatus
-}): React.JSX.Element {
+}): React.JSX.Element | null {
+  const shown = useAppStoreKey('botSidebarView', (view) => view.workerDisplay.agentIcon)
+  if (!shown) {
+    return null
+  }
   const line = lineAgent(status.slotAgentSignals.lines)
   const agentType = line?.agent.agentType ?? card.worktree.createdWithAgent
   const label = agentType && formatAgentTypeLabel(agentType)

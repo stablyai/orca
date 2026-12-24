@@ -33,16 +33,12 @@ export abstract class AgentBrowserBridgeState {
   protected readonly watchedPopupWebContentsIds = new Set<number>()
   protected readonly sessions = new Map<string, SessionState>()
   protected readonly commandQueues = new Map<string, QueuedCommand[]>()
-  protected readonly processingQueues = new Set<string>()
+  protected readonly processingQueues = new Map<string, QueuedCommand>()
   protected readonly agentBrowserBin: string
   protected readonly agentBrowserEnv: NodeJS.ProcessEnv
   // Startup spawns await it; agent commands come long after it lands.
   protected readonly agentBrowserConfigReady: Promise<void>
   protected readonly ownsAgentBrowserSocketDirectory: boolean
-  // Null disables idle-replacement detection when daemon lifetime is unbounded.
-  protected readonly agentBrowserIdleTimeoutMs: number | null
-  // Restore routes after a process swap destroys the session.
-  protected readonly pendingInterceptRestore = new Map<string, string[]>()
   protected readonly pendingSessionCreation = new Map<string, Promise<void>>()
   // Await the old close before reusing its session name, or it can close the replacement.
   protected readonly pendingSessionDestruction = new Map<string, Promise<void>>()
@@ -67,8 +63,6 @@ export abstract class AgentBrowserBridgeState {
       userDataPath
     ).catch(() => {})
     this.ownsAgentBrowserSocketDirectory = processEnvironment.ownsSocketDirectory
-    const idleTimeoutMs = Number(this.agentBrowserEnv.AGENT_BROWSER_IDLE_TIMEOUT_MS)
-    this.agentBrowserIdleTimeoutMs = idleTimeoutMs > 0 ? idleTimeoutMs : null
   }
 
   protected recordRefPage(browserPageId: string): void {
@@ -194,14 +188,6 @@ export abstract class AgentBrowserBridgeState {
     return this.browserManager
       .getPopupPages()
       .find((popup) => popup.webContentsId === webContentsId)
-  }
-
-  // The daemon exits after this much idle time, taking its routes and delta baseline.
-  protected isDaemonIdledOut(session: SessionState): boolean {
-    return (
-      this.agentBrowserIdleTimeoutMs !== null &&
-      Date.now() - session.lastCommandAt >= this.agentBrowserIdleTimeoutMs
-    )
   }
 
   protected getWebContents(webContentsId: number): Electron.WebContents | null {

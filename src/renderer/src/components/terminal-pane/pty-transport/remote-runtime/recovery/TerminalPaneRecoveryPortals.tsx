@@ -22,6 +22,7 @@ import {
 } from '@/runtime/hosts/wsl/wsl-host-awaiting-user-connect'
 import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { hasLeftoverServerFiles } from '@/runtime/hosts/wsl/wsl-host-set-aside'
 import { paneShowsWslHostStoppedCard } from '@/runtime/hosts/wsl/wsl-host-stopped-status'
 import { withoutWslHostRefusalLines } from '../../../../../../../shared/remote-runtime/wsl-hosts/wsl-host-stopped-message'
 import { mapPaneTerminalErrors } from '../../../errors/terminal-error-accumulation'
@@ -35,6 +36,12 @@ const RemoteServerOutageNotice = lazy(() =>
 const WslHostStoppedCard = lazy(() =>
   import('../../recovery/wsl/WslHostStoppedCard').then((module) => ({
     default: module.WslHostStoppedCard
+  }))
+)
+
+const WslHostSetAsideCard = lazy(() =>
+  import('../../recovery/wsl/WslHostSetAsideCard').then((module) => ({
+    default: module.WslHostSetAsideCard
   }))
 )
 
@@ -106,6 +113,7 @@ export function TerminalPaneRecoveryPortals({
     ownerEnvironmentId ? wslHostStatuses[ownerEnvironmentId] : undefined
   )
   const stoppedWslDistro = ownerWslHost?.state === 'distro-stopped' ? ownerWslHost.distro : null
+  const distroToSetAside = hasLeftoverServerFiles(ownerWslHost) ? ownerWslHost?.distro : undefined
   // Switch off: only the user's Connect makes a WSL host's first connect, so Reconnect asks for one.
   const awaitingConnect = useAppStore((s) =>
     selectWslHostAwaitingUserConnect(s, ownerEnvironmentId)
@@ -129,7 +137,8 @@ export function TerminalPaneRecoveryPortals({
   useRetryPanesWhenWslHostReturns(
     ownerEnvironmentId,
     ownerWslHost?.state,
-    refusingUntilReady,
+    // A host held back by leftover files dead-ends its panes until it is ready too.
+    refusingUntilReady || distroToSetAside !== undefined,
     paneTransportsRef,
     clearHostRefusalErrors
   )
@@ -148,6 +157,7 @@ export function TerminalPaneRecoveryPortals({
     !wslHostUnavailable &&
     // Why: "retrying automatically" would be false; each pane offers Start instead.
     stoppedWslDistro === null &&
+    distroToSetAside === undefined &&
     pairingRefusedEnvironmentId === null
   const serverDown = retryingOutageEnvironmentId !== null
   const notice = useRemoteServerNoticeClaim(ownerEnvironmentId, serverDown, canSpeak)
@@ -216,6 +226,24 @@ export function TerminalPaneRecoveryPortals({
             </Suspense>,
             pane.container,
             `wsl-host-stopped-${pane.id}`
+          )
+        }
+        if (
+          distroToSetAside !== undefined &&
+          ownerEnvironmentId !== null &&
+          paneShowsWslHostStoppedCard({
+            wslHostUnavailable: wslHostUnavailable !== null,
+            stoppedWslDistro: distroToSetAside,
+            ownerEnvironmentId,
+            paneEnvironmentId
+          })
+        ) {
+          return createPortal(
+            <Suspense fallback={null}>
+              <WslHostSetAsideCard environmentId={ownerEnvironmentId} distro={distroToSetAside} />
+            </Suspense>,
+            pane.container,
+            `wsl-host-set-aside-${pane.id}`
           )
         }
         // Why mounted with no recovery: the banner's minimum time and hold outlive the recovery itself.

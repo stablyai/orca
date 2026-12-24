@@ -78,7 +78,13 @@ function nextOperation(
   if (reported === null) {
     return current?.basis === 'open' ? undefined : current
   }
-  return reported
+  // A progress report names only the tool, so the call it echoes keeps what it runs on.
+  return reported.basis === 'reported' &&
+    reported.input === undefined &&
+    current?.input !== undefined &&
+    reported.toolName === current.toolName
+    ? { ...reported, input: current.input }
+    : reported
 }
 
 /** Resolve a handle as the current run (including no stored handle), an ended run or a new provider run. */
