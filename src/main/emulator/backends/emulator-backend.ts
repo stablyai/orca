@@ -28,6 +28,8 @@ export type EmulatorBackendCapabilities = {
   permissions: boolean
   accessibilityTree: boolean
   logcat: boolean
+  openUrl: boolean
+  screenshot: boolean
 }
 
 export type BackendAvailability = EmulatorCodedMessage & {
@@ -42,7 +44,7 @@ export type EmulatorTargetOpts = {
   worktreeId?: string
 }
 
-/** `onlyIfBootedByOrca` leaves a device the user booted running; backends that cannot tell ignore it. */
+/** `onlyIfBootedByOrca` leaves a device the user booted running. */
 export type EmulatorShutdownOptions = { onlyIfBootedByOrca?: boolean }
 
 // The bridge owns active-workspace state; backends own device, helper, and input operations.
@@ -66,6 +68,8 @@ export type EmulatorBackend = {
     options?: { helperPid?: number; includeOrphaned?: boolean }
   ): Promise<void>
   shutdownDevice(deviceId: string, options?: EmulatorShutdownOptions): Promise<void>
+  /** Powers off what Orca booted without a window, whether or not a session still streams it. */
+  shutdownDevicesBootedByOrca?(): Promise<void>
   isSessionReusable(info: EmulatorSessionInfo): Promise<boolean>
 
   tap(deviceId: string, x: number, y: number): Promise<void>
@@ -80,14 +84,18 @@ export type EmulatorBackend = {
   rotate(deviceId: string, orientation: string): Promise<void>
   exec(deviceId: string, command: string): Promise<unknown>
 
-  installApp?(deviceId: string, apkPath: string, options?: { reinstall?: boolean }): Promise<void>
-  launchApp?(deviceId: string, packageName: string, activity?: string): Promise<void>
+  installApp?(deviceId: string, appPath: string, options?: { reinstall?: boolean }): Promise<void>
+  /** `appId` is an Android package or an iOS bundle id. */
+  launchApp?(deviceId: string, appId: string, activity?: string): Promise<void>
   setPermission?(
     deviceId: string,
     op: 'grant' | 'revoke' | 'reset',
     packageName: string,
     permission?: string
   ): Promise<void>
+  openUrl?(deviceId: string, link: string): Promise<void>
+  /** PNG bytes at the device's own resolution. */
+  screenshot?(deviceId: string): Promise<Buffer>
   accessibilityTree?(deviceId: string, axUrl?: string): Promise<unknown>
   logcat?(
     deviceId: string,

@@ -1,8 +1,14 @@
 import { detectAgentStatusFromTitle as detectAgentStatusFromTitleDefault } from '../../../../../../shared/agent-status/title/agent-title-status'
 import { useAppStore } from '@/store/index'
 import type { AgentStatusEntry } from '../../../../../../shared/agent-status/contracts/agent-status-types'
-import { createAgentInterruptInference } from '../../agent-status/input-inference/agent-interrupt-inference'
-import { createAgentQuestionAnsweredInference } from '../../agent-status/input-inference/agent-question-answered-inference'
+import {
+  createAgentInterruptInference,
+  type AgentInterruptInference
+} from '../../agent-status/input-inference/agent-interrupt-inference'
+import {
+  createAgentQuestionAnsweredInference,
+  type AgentQuestionAnsweredInference
+} from '../../agent-status/input-inference/agent-question-answered-inference'
 import { routeQuestionAnsweredInference } from '../../agent-status/input-inference/agent-question-inference-route'
 import type { AgentInterruptInputIntent } from '../../../../../../shared/agent-status/lifecycle/agent-interrupt-intent'
 import { markTerminalBracketedPasteInterrupted } from '../../input/paste/terminal-bracketed-paste'
@@ -15,6 +21,29 @@ import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 import { installPaneAgentIdentity } from './pane-agent-identity'
 
 const REATTACH_IDLE_AGENT_CURSOR_RESET_DELAY_MS = 250
+
+export type InterruptInputIntent = {
+  pendingTerminalInputWrite: Promise<boolean | null> | null
+  reattachIdleAgentCursorResetTimer: ReturnType<typeof setTimeout> | null
+  scheduleReattachIdleAgentCursorReset: () => void
+  interruptInference: AgentInterruptInference
+  questionAnsweredInference: AgentQuestionAnsweredInference
+  dropCommandFinishedStatusIfSameTurn: (
+    entry: AgentStatusEntry | undefined,
+    options?: { allowInferredInterrupt?: boolean }
+  ) => void
+  pendingTerminalInputIntent: AgentInterruptInputIntent | null
+  clearPendingTerminalInputIntentTimer: ReturnType<typeof setTimeout> | null
+  clearPendingTerminalInputIntent: () => void
+  setPendingTerminalInputIntent: (intent: AgentInterruptInputIntent) => void
+  pendingTerminalInputIntentFor: (data: string) => AgentInterruptInputIntent | null
+  inputMatchesIntent: (intent: AgentInterruptInputIntent, data: string) => boolean
+  inferIntentFromExactTerminalInput: (data: string) => AgentInterruptInputIntent | null
+  observeSentTerminalInputIntent: (data: string, intent?: AgentInterruptInputIntent | null) => void
+  observeAcceptedTerminalInput: (data: string, intent?: AgentInterruptInputIntent | null) => void
+  setPendingTerminalInputWrite: (promise: Promise<boolean | null>) => void
+  flushPendingInterruptInference: () => boolean | Promise<boolean>
+}
 
 export function installInterruptInputIntent(session: ConnectPanePtySession): void {
   const detectAgentStatusFromTitle =

@@ -4,6 +4,7 @@
 // - `daemon-entry` & `daemon-relay-entry`
 // - `session-scanner-service-entry`
 // - `computer-sidecar`
+// `--core` builds a separate dev-only binary that also holds the desktop core and its workers.
 import { spawn, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import {
@@ -42,14 +43,22 @@ function argValue(flag) {
 }
 
 const bunExecutable = process.env.ORCAD_BUN_EXECUTABLE || 'bun'
+const includeCore = argv.includes('--core')
 const outDir = resolve(
-  argValue('--out-dir') ?? argValue('--out') ?? join(ROOT, 'out', 'desktop-bun-aot')
+  argValue('--out-dir') ??
+    argValue('--out') ??
+    join(ROOT, 'out', includeCore ? 'desktop-bun-aot-core' : 'desktop-bun-aot')
 )
 const shouldSmoke = argv.includes('--smoke')
 const disableTrim = argv.includes('--no-trim')
 const keepFunctionSource = argv.includes('--keep-function-source')
 const isReleaseAsset = argv.includes('--release-asset')
 const recordOrder = argv.includes('--record-order')
+if (includeCore && (isReleaseAsset || recordOrder)) {
+  throw new Error(
+    '--core is a development build; it cannot be released or record an order profile.'
+  )
+}
 const disableAotOrder = argv.includes('--no-aot-order')
 const defaultOrderFilePath = join(ROOT, 'config/scripts/desktop-build/orca-runtime-aot.order')
 const hasExplicitOrderFlag = argv.includes('--aot-order')
@@ -79,7 +88,7 @@ if (recordOrder && !bunSupportsOrder) {
 const exeSuffix = process.platform === 'win32' ? '.exe' : ''
 const binaryFileName = isReleaseAsset
   ? `orca-runtime-${process.platform}-${process.arch}${exeSuffix}`
-  : `orca-runtime${exeSuffix}`
+  : `orca-runtime${includeCore ? '-core' : ''}${exeSuffix}`
 const runtimeBinPath = join(outDir, binaryFileName)
 const entryPoint = join(ROOT, 'config/scripts/desktop-build/orca-runtime-bun-entry.ts')
 const bundledWorkerEntries = [
@@ -91,6 +100,13 @@ const bundledWorkerEntries = [
   join(ROOT, 'src/main/workspaces/space-analysis/workspace-space-scan-worker-entry.ts'),
   join(ROOT, 'src/main/claude/transcripts/claude-conversation-fork-worker-entry.ts')
 ]
+
+const core = includeCore
+  ? (await import('./desktop-core-aot-entries.mjs')).desktopCoreBuildArgs(
+      bundledWorkerEntries,
+      ROOT
+    )
+  : { entries: [], externalModules: [], defineArgs: [] }
 
 const { version: rootPackageVersion } = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'))
 const cliVersion = resolveBundledBunAotCliVersion(rootPackageVersion)
@@ -112,11 +128,19 @@ const stageDir =
   shouldSmoke || recordOrder ? mkdtempSync(join(tmpdir(), 'orca-desktop-bun-aot-stage-')) : null
 const buildBinPath = stageDir ? join(stageDir, binaryFileName) : runtimeBinPath
 
-const externalModules = ['electron', 'node-pty', '@parcel/watcher', 'fsevents', 'cpu-features']
+const externalModules = [
+  'electron',
+  'node-pty',
+  '@parcel/watcher',
+  'fsevents',
+  'cpu-features',
+  ...core.externalModules
+]
 const bunArgs = [
   'build',
   entryPoint,
   ...bundledWorkerEntries,
+  ...core.entries,
   '--compile',
   '--minify',
   '--no-compile-autoload-dotenv',
@@ -134,7 +158,8 @@ const bunArgs = [
   '--define',
   '__ORCA_BUNDLED_AOT_WORKERS__=true',
   '--define',
-  '__ORCA_DESKTOP_AOT_USAGE_ONLY__=true',
+  `__ORCA_DESKTOP_AOT_USAGE_ONLY__=${String(!includeCore)}`,
+  ...core.defineArgs,
   '--outfile',
   buildBinPath,
   ...externalModules.flatMap((mod) => ['--external', mod])

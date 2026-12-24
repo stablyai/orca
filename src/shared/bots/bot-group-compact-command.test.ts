@@ -54,7 +54,8 @@ it.each([
   '/compact/notes.md',
   '/compacted',
   '/clear /compact',
-  '@Nobody /compact'
+  '@Nobody /compact',
+  '? /compact or /clear @Sage Bot'
 ])('%j stays words', (text) => {
   expect(compact(text)).toBeNull()
 })

@@ -12,7 +12,8 @@ export function pairingAuthorizationForContext(
   if (context.transport.relayHostId !== relayHostId) {
     throw new Error('stale_relay_connection')
   }
-  return context.transport.credentialKind === 'invite'
+  // A lane's connection was admitted for another share's device: never a basis to install on.
+  return context.transport.credentialKind === 'invite' && !context.transport.carrier
     ? { mode: 'relay-basis', basisConnId: context.transport.basisConnId }
     : null
 }

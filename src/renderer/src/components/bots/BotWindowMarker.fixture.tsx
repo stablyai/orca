@@ -195,7 +195,7 @@ export const markerRowBeforeAfter = defineFixture({
             <BotRow
               bot={layoutOwner}
               home={makeHome(layoutOwner)}
-              isActive={true}
+              isActive
               fold={FOLD}
               onOpen={() => {}}
             />
