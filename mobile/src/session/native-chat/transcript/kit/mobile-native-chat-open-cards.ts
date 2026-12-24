@@ -10,6 +10,7 @@ import {
   useState,
   useSyncExternalStore
 } from 'react'
+import { createListenerSet } from '../../../../../../src/shared/collections/listener-set'
 
 export const mobileNativeChatCardKey = (row: string, card: string): string => `card:${row}:${card}`
 
@@ -24,7 +25,7 @@ export type MobileNativeChatOpenCards = {
 
 export function createMobileNativeChatOpenCards(): MobileNativeChatOpenCards {
   const cards = new Map<string, number>()
-  const listeners = new Set<() => void>()
+  const listeners = createListenerSet()
   let newest: string | null = null
   const changed = (): void => {
     let next: string | null = null
@@ -37,7 +38,7 @@ export function createMobileNativeChatOpenCards(): MobileNativeChatOpenCards {
     }
     if (next !== newest) {
       newest = next
-      listeners.forEach((listener) => listener())
+      listeners.notify()
     }
   }
   return {
@@ -61,12 +62,7 @@ export function createMobileNativeChatOpenCards(): MobileNativeChatOpenCards {
       changed()
     },
     newest: () => newest,
-    subscribe: (listener) => {
-      listeners.add(listener)
-      return () => {
-        listeners.delete(listener)
-      }
-    }
+    subscribe: listeners.subscribe
   }
 }
 
