@@ -102,8 +102,7 @@ export default function WorktreeContextMenuView({
     setOpenedFromAgentRow(fromPortal || isFromWorkspaceAgentRow(event.currentTarget, event.target))
     setOpenEvent(event.nativeEvent)
     setContextWorktrees(nextWorktrees)
-    const bounds = event.currentTarget.getBoundingClientRect()
-    setMenuPoint({ x: event.clientX - bounds.left, y: event.clientY - bounds.top })
+    setMenuPoint({ x: event.clientX, y: event.clientY })
 
     if (nextWorktrees.length > 1 || worktree.isArchived) {
       setOpenedWorkspaceClaim(null)

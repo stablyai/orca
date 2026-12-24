@@ -6,6 +6,7 @@ import { useLatchedOpen } from '@/app-shell/root-surfaces/use-latched-open'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { DropdownMenu, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { DropdownMenuPointAnchor } from '@/components/ui/dropdown-menu-point-anchor'
 import { keepPaneFocusPressProps } from '@/lib/overlay-interaction/focus-keeping-press'
 import { useTranslate } from '@/i18n/use-translate'
 import type { ProjectGroup } from '../../../../../../shared/project/groups/project-group-types'
@@ -126,8 +127,7 @@ export function RepoHeaderMenuScope({
       requestOpen(null)
       return
     }
-    const bounds = event.currentTarget.getBoundingClientRect()
-    requestOpen({ x: event.clientX - bounds.left, y: event.clientY - bounds.top })
+    requestOpen({ x: event.clientX, y: event.clientY })
   }
 
   return (
@@ -136,14 +136,7 @@ export function RepoHeaderMenuScope({
         {children}
         {anchorPoint !== null ? (
           <DropdownMenu modal={false} open={open} onOpenChange={handleOpenChange}>
-            <DropdownMenuTrigger asChild>
-              <button
-                aria-hidden
-                tabIndex={-1}
-                className="pointer-events-none absolute size-px opacity-0"
-                style={{ left: anchorPoint.x, top: anchorPoint.y }}
-              />
-            </DropdownMenuTrigger>
+            <DropdownMenuPointAnchor {...anchorPoint} />
             {hasOpenedContextMenu ? (
               <React.Suspense fallback={null}>
                 <LazyRepoHeaderProjectActionsMenuContent
