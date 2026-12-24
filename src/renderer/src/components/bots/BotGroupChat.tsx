@@ -338,7 +338,15 @@ export function BotGroupChat({
                           stalled: pendingRow.stalled,
                           onRetry: retryPendingPost,
                           onDismiss: discardPendingPost
-                        }) ?? { sending: true }
+                        }) ??
+                        (pendingRow.savingPick
+                          ? {
+                              sending: true,
+                              waiting: true,
+                              text: t('bots.items.ask.sending', 'Sending…'),
+                              onDismiss: discardPendingPost
+                            }
+                          : { sending: true })
                       }
                     />
                   ) : null}

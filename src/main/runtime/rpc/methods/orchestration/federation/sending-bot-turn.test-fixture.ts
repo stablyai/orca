@@ -92,6 +92,7 @@ export function receiveBotHomeMail(
     deps: {
       store: {
         getConversation: (id: string) => chats.find((chat) => chat.sessionId === id) ?? null,
+        getRecord: () => null,
         listConversations: () => [home.record],
         ...(retired ? { isSessionTabRetired: (id: string) => id === retired } : {})
       }

@@ -1,5 +1,6 @@
 import { memo, startTransition, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import { useNativeChatHarnessSwitch } from '../native-chat/session/options/structured/use-native-chat-harness-switch'
 import { useStructuredAgentSession } from '../native-chat/session/structured/use-structured-agent-session'
 import { useNativeChatAsyncQuestions } from '../native-chat/prompts/use-native-chat-async-questions'
 import { useStructuredAgentSessionAsyncQuestionSkip } from '../native-chat/prompts/use-structured-agent-session-async-question-skip'
@@ -32,7 +33,9 @@ export type BotGroupMemberAsyncQuestion = {
 }
 
 export type BotGroupSession = ReturnType<typeof useStructuredAgentSession> & {
+  sessionId: string
   agent: string
+  harnessSwitch: ReturnType<typeof useNativeChatHarnessSwitch>
   groupTurnItems: BotGroupLiveReader
   asyncQuestion: BotGroupMemberAsyncQuestion | null
   /** What still queues a posted answer: the member's queue cards and the steers its host holds. */
@@ -170,6 +173,16 @@ export const BotGroupSessionReader = memo(function BotGroupSessionReader({
     retainHistory: controller.retainHistory,
     trimHistory: controller.trimHistory
   })
+  const harnessSwitch = useNativeChatHarnessSwitch({
+    sessionId: turn.sessionId,
+    target,
+    activeAgent,
+    fence: controller.fence,
+    stagedTargetSelection: hostExecution.stagedTargetSelection,
+    transportEnabled: true,
+    needsStagedTarget: true,
+    queuedCards: controller.queuedMessages.cards
+  })
   const { asyncQuestion, answerCards, announcement } = useMemberAsyncQuestion(
     target,
     turn.sessionId,
@@ -179,12 +192,14 @@ export const BotGroupSessionReader = memo(function BotGroupSessionReader({
   const session = useMemo(
     () => ({
       ...controller,
+      sessionId: turn.sessionId,
       agent: activeAgent,
+      harnessSwitch,
       groupTurnItems: journal,
       asyncQuestion,
       answerCards
     }),
-    [controller, activeAgent, journal, asyncQuestion, answerCards]
+    [controller, turn.sessionId, activeAgent, harnessSwitch, journal, asyncQuestion, answerCards]
   )
   useEffect(() => {
     report(turn.sessionId, session)

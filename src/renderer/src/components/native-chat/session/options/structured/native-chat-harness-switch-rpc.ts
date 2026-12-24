@@ -9,7 +9,10 @@ import {
   structuredAgentSessionPayloadFingerprint
 } from '../../../../../../../shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
 import type { StructuredAgentSessionTargetSelection } from '../../../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
-import type { StructuredAgentSessionStagedTargetSelection } from '../../../../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
+import {
+  harnessSwitchModelLabel,
+  type StructuredAgentSessionStagedTargetSelection
+} from '../../../../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import type { RuntimeClientTarget } from '../../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { NativeChatComposerPickedSwitch } from '../controls/native-chat-harness-switcher-options'
 import type { NativeChatComposerTargetSelection } from '../../../drafts/native-chat-composer-draft-storage'
@@ -55,6 +58,17 @@ export function pickedSwitchSummary(
   }
 }
 
+export function pickedSwitchModelLabel(
+  picked: NativeChatComposerTargetSelection
+): string | undefined {
+  return (
+    picked.modelLabel ??
+    (picked.options?.model
+      ? harnessSwitchModelLabel(picked.agent, picked.options.model)
+      : undefined)
+  )
+}
+
 export type OptimisticHarnessSwitchState = {
   scopeKey: string
   fromAgent: string
@@ -94,6 +108,19 @@ export function resolveHarnessSwitchCurrent(args: {
     return { ...hostStaged, ...(modelLabel ? { modelLabel } : {}), pickedFromAgent: activeAgent }
   }
   return stagedTargetSupported && stagedTargetSelection !== undefined ? undefined : localCurrent
+}
+
+/** The host's kept pick, else the running agent: a pick still being saved, or never saved, is left out. */
+export function confirmedHarnessSwitchAgent(
+  state: Parameters<typeof resolveHarnessSwitchCurrent>[0]
+): string {
+  const { activeAgent, activeOptimistic } = state
+  const confirmed = resolveHarnessSwitchCurrent({
+    ...state,
+    picked: undefined,
+    activeOptimistic: activeOptimistic?.pending ? null : activeOptimistic
+  })
+  return confirmed?.agent ?? activeAgent
 }
 
 export function sendableTargetSelection(

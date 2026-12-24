@@ -340,9 +340,10 @@ it('derives pendingSwitch from statusSummary.stagedTargetSelection across window
     model: 'gemini-4-neon-medium'
   })
   expect(hook.result.current?.selectedAgent).toBe('antigravity')
+  expect(hook.result.current?.confirmedAgent).toBe('antigravity')
 })
 
-it('falls back to local draft without calling setTargetSelection on older .v2 remote hosts', async () => {
+function connectV2Host() {
   remoteCapability.mockImplementation((_target, capability) =>
     capability === AGENT_SESSION_SWITCH_PROVIDER_CAPABILITY
       ? 'supported'
@@ -350,12 +351,32 @@ it('falls back to local draft without calling setTargetSelection on older .v2 re
         ? 'unsupported'
         : 'unknown'
   )
+}
+
+it('falls back to local draft without calling setTargetSelection on older .v2 remote hosts', async () => {
+  connectV2Host()
   const hook = renderHook(() => useNativeChatHarnessSwitch(remoteArgs))
   await act(async () => {
     expect(await hook.result.current?.switchTo('codex', CODEX.options, 'GPT-6.2 Sol')).toBe(true)
   })
   expect(callSession).not.toHaveBeenCalled()
   expect(hook.result.current?.targetSelection).toEqual(CODEX)
+})
+
+it('locks switching on an older .v2 host where sends cannot carry the pick', async () => {
+  connectV2Host()
+  const hook = renderHook(() =>
+    useNativeChatHarnessSwitch({ ...remoteArgs, needsStagedTarget: true })
+  )
+  await act(async () => {
+    expect(await hook.result.current?.switchTo('codex', CODEX.options)).toBe(false)
+  })
+  expect(hook.result.current).toMatchObject({
+    unavailable: { reason: 'host-unsupported' },
+    selectedAgent: 'claude',
+    pendingSwitch: null
+  })
+  expect(readNativeChatComposerDraft(scope).targetSelection).toBeUndefined()
 })
 
 it('treats authoritative stagedTargetSelection: null as ground truth over stale localStorage on mount and clears it', async () => {
