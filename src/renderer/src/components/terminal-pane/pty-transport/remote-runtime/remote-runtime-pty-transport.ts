@@ -383,12 +383,14 @@ export function createRemoteRuntimePtyTransport(
   let isFirstConnect = true
   // A reveal or key on a pane whose terminal is gone is the user's wake; recovery alone never wakes a slept one.
   let userWakeRequested = false
+  let userAskedReconnect = false
   let resubscribeWokeForUse = false
   // The terminal the user's wake started from, when the host slept it: only its successor gets held keys.
   let sleptWakeHandle: string | null = null
   // Why: a wake is spent once a terminal binds or recovery settles; a leftover one would wake the next sleep.
   const clearUserWake = (): void => {
     userWakeRequested = false
+    userAskedReconnect = false
     resubscribeWokeForUse = false
     sleptWakeHandle = null
   }
@@ -884,7 +886,7 @@ export function createRemoteRuntimePtyTransport(
   ): Promise<boolean> {
     const rebindWatch = startHostRebindWatch({ surfaceRetired: true })
     const [exited, stillRetired] = await Promise.all([
-      callRuntime<{ terminal?: RuntimeTerminalShow }>('terminal.show', {
+      callRuntimeForRecovery<{ terminal?: RuntimeTerminalShow }>('terminal.show', {
         terminal: retired.retiredHandle
       }).then(
         ({ terminal }) => (hostRecordsTerminalExit(terminal) ? terminal : undefined),
@@ -915,10 +917,11 @@ export function createRemoteRuntimePtyTransport(
     hostTabId: string,
     worktree: string,
     intent: TabActivationIntent,
-    timeoutMs?: number
+    timeoutMs?: number,
+    call = callRuntime
   ): Promise<RuntimeMobileSessionTabsResult> {
     const hintParams = hostActivationResumeHintParams(intent, opts.resumeHintForUserOpen)
-    return callRuntime<RuntimeMobileSessionTabsResult>(
+    return call<RuntimeMobileSessionTabsResult>(
       'session.tabs.activate',
       {
         worktree,
@@ -1157,7 +1160,7 @@ export function createRemoteRuntimePtyTransport(
                   environmentId: currentRuntimeEnvironmentId,
                   worktreeId,
                   load: async () => ({
-                    snapshot: await callRuntime<RuntimeMobileSessionTabsResult>(
+                    snapshot: await callRuntimeForRecovery<RuntimeMobileSessionTabsResult>(
                       'session.tabs.list',
                       {
                         worktree
@@ -1172,7 +1175,8 @@ export function createRemoteRuntimePtyTransport(
                 hostTabId,
                 worktree,
                 userWakeRequested ? 'user' : 'automatic',
-                requestRemainingMs
+                requestRemainingMs,
+                callRuntimeForRecovery
               )
         lastRequestError = null
         const nextHandle = findReadyHostSessionHandle(listed, hostTabId)
@@ -1440,13 +1444,15 @@ export function createRemoteRuntimePtyTransport(
     environmentId: string,
     method: string,
     params?: unknown,
-    timeoutMs = 15_000
+    timeoutMs = 15_000,
+    background = false
   ): Promise<TResult> {
     const response = await window.api.runtimeEnvironments.call({
       selector: environmentId,
       method,
       params,
       timeoutMs,
+      ...(background ? { background } : {}),
       expectedEnvironmentPairingRevision: pairing.requireCurrentRevision()
     })
     pairing.requireCurrentRevision()
@@ -1465,6 +1471,22 @@ export function createRemoteRuntimePtyTransport(
     timeoutMs = 15_000
   ): Promise<TResult> {
     return callRuntimeForEnvironment(currentRuntimeEnvironmentId, method, params, timeoutMs)
+  }
+
+  // Recovery on its own must not start a WSL host Orca stopped idle; only the user's gesture may.
+  async function callRuntimeForRecovery<TResult>(
+    method: string,
+    params?: unknown,
+    timeoutMs?: number
+  ): Promise<TResult> {
+    const background = !userWakeRequested && !userAskedReconnect
+    return callRuntimeForEnvironment(
+      currentRuntimeEnvironmentId,
+      method,
+      params,
+      timeoutMs,
+      background
+    )
   }
 
   function cancelTerminalCreateRetryWait(): void {
@@ -1629,7 +1651,9 @@ export function createRemoteRuntimePtyTransport(
     return null
   }
 
-  async function resolvePersistedHostPane(): Promise<PersistedHostPaneResolution> {
+  async function resolvePersistedHostPane(
+    call = callRuntime
+  ): Promise<PersistedHostPaneResolution> {
     if (!tabId || !leafId || !worktreeId) {
       return { kind: 'unavailable' }
     }
@@ -1639,7 +1663,7 @@ export function createRemoteRuntimePtyTransport(
     }
     let terminal: RuntimeTerminalResolvePane
     try {
-      const resolved = await callRuntime<{ terminal: RuntimeTerminalResolvePane }>(
+      const resolved = await call<{ terminal: RuntimeTerminalResolvePane }>(
         'terminal.resolvePane',
         { paneKey, worktreeId }
       )
@@ -1673,7 +1697,7 @@ export function createRemoteRuntimePtyTransport(
         environmentId: currentRuntimeEnvironmentId,
         worktreeId,
         load: async () => ({
-          snapshot: await callRuntime<RuntimeMobileSessionTabsResult>('session.tabs.list', {
+          snapshot: await call<RuntimeMobileSessionTabsResult>('session.tabs.list', {
             worktree
           })
         })
@@ -1807,7 +1831,7 @@ export function createRemoteRuntimePtyTransport(
       connected = false
       connecting = true
       try {
-        const resolution = await resolvePersistedHostPane()
+        const resolution = await resolvePersistedHostPane(callRuntimeForRecovery)
         if (!current()) {
           return
         }
@@ -2587,9 +2611,12 @@ export function createRemoteRuntimePtyTransport(
       sameWhenBothKnown(authoritativePtyIncarnationId, exited.incarnationId)
     let rebindWatch = startHostRebindWatch()
     void (async () => {
-      const { terminal } = await callRuntime<{ terminal?: RuntimeTerminalShow }>('terminal.show', {
-        terminal: targetHandle
-      })
+      const { terminal } = await callRuntimeForRecovery<{ terminal?: RuntimeTerminalShow }>(
+        'terminal.show',
+        {
+          terminal: targetHandle
+        }
+      )
       if (!terminal || !hostRecordsTerminalExit(terminal) || !stillHolds(terminal)) {
         return
       }
@@ -2672,9 +2699,12 @@ export function createRemoteRuntimePtyTransport(
           environmentId: currentRuntimeEnvironmentId,
           worktreeId,
           load: async () => ({
-            snapshot: await callRuntime<RuntimeMobileSessionTabsResult>('session.tabs.list', {
-              worktree: toRuntimeWorktreeSelector(worktreeId)
-            })
+            snapshot: await callRuntimeForRecovery<RuntimeMobileSessionTabsResult>(
+              'session.tabs.list',
+              {
+                worktree: toRuntimeWorktreeSelector(worktreeId)
+              }
+            )
           })
         })
         // Why: a stopped surface the host still publishes is re-created on activation, not ended.
@@ -2685,7 +2715,7 @@ export function createRemoteRuntimePtyTransport(
           return false
         }
       }
-      const resolved = await callRuntime<{ terminal?: RuntimeTerminalResolvePane }>(
+      const resolved = await callRuntimeForRecovery<{ terminal?: RuntimeTerminalResolvePane }>(
         'terminal.resolvePane',
         { paneKey: `${paneTabId}:${leafId}`, worktreeId }
       )
@@ -3072,7 +3102,7 @@ export function createRemoteRuntimePtyTransport(
       )
       return
     } else if (tabId && leafId && worktreeId) {
-      const resolution = await resolvePersistedHostPane()
+      const resolution = await resolvePersistedHostPane(callRuntimeForRecovery)
       const resolved = resolution.kind === 'resolved' ? resolution.terminal : null
       if (
         destroyed ||
@@ -4499,7 +4529,8 @@ export function createRemoteRuntimePtyTransport(
       return replayLastTransportEntryPoint()
     },
 
-    retryRecovery() {
+    retryRecovery(askedByUser) {
+      userAskedReconnect ||= askedByUser === true
       if (recovery.hasOwnerRefresh || surfacedErrorMessages.has(ownerChanged)) {
         return recovery.retryNow()
       }
