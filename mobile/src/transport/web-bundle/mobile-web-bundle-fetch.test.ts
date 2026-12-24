@@ -4,10 +4,12 @@ import { computeMobileWebBundleId } from '../../../../src/shared/mobile-web-bund
 import { createFakeGenerationFileSystem } from '../../mobile-web-shell/generations/generation-file-system-fake'
 import { createGenerationStore } from '../../mobile-web-shell/generations/generation-store'
 import { deriveHostCacheKey } from '../../mobile-web-shell/generations/host-cache-key'
+import { LogicalClientCutoverError } from '../connection/logical-client-cutover-error'
 import { createStableLogicalRpcClient } from '../connection/stable-logical-rpc-client'
 import { markRpcDeliveryUnknown } from '../rpc/rpc-delivery-ambiguity'
 import { fetchMobileWebBundle } from './mobile-web-bundle-fetch'
 import { MobileWebBundleFetchError } from './mobile-web-bundle-fetch-refusal'
+import { readBundleAcrossCutover } from './mobile-web-bundle-operations'
 
 import type { RpcClient } from '../rpc/rpc-client-contract'
 import type { RpcResponse } from '../rpc/rpc-wire-types'
@@ -137,6 +139,54 @@ async function refusalOf(failed: Promise<unknown>): Promise<string | null> {
   )
   return error instanceof MobileWebBundleFetchError ? error.refusal : null
 }
+
+describe('readBundleAcrossCutover', () => {
+  function interruptedRead(...errors: LogicalClientCutoverError[]) {
+    return async () => {
+      const error = errors.shift()
+      if (error) {
+        throw error
+      }
+      return bytesOf('orca')
+    }
+  }
+
+  it.each(['caller', 'fetch'] as const)(
+    'does not resume a read stopped by the %s',
+    async (source) => {
+      const { client } = bundleHost({ 'index.html': 'orca' })
+      const controllers = { caller: new AbortController(), fetch: new AbortController() }
+      const cutover = new LogicalClientCutoverError()
+      const pending = readBundleAcrossCutover(
+        client,
+        interruptedRead(cutover),
+        controllers.caller.signal,
+        controllers.fetch.signal
+      )
+      controllers[source].abort()
+      await expect(pending).rejects.toBe(cutover)
+    }
+  )
+
+  it('propagates the cutover if the replacement disconnects before the retry', async () => {
+    const { client } = bundleHost({ 'index.html': 'orca' })
+    const logical = createStableLogicalRpcClient(client, 'lan')
+    const cutover = new LogicalClientCutoverError()
+    const pending = readBundleAcrossCutover(logical, interruptedRead(cutover))
+    logical.suspendActiveSession()
+    await expect(pending).rejects.toBe(cutover)
+    logical.close()
+  })
+
+  it('propagates a second cutover rather than reading on a third connection', async () => {
+    const { client } = bundleHost({ 'index.html': 'orca' })
+    const first = new LogicalClientCutoverError()
+    const second = new LogicalClientCutoverError()
+    await expect(readBundleAcrossCutover(client, interruptedRead(first, second))).rejects.toBe(
+      second
+    )
+  })
+})
 
 describe('fetchMobileWebBundle', () => {
   it.each(['mobileWeb.bundle.manifest', 'mobileWeb.bundle.chunk'])(

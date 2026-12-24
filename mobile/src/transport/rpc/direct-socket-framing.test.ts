@@ -177,6 +177,20 @@ describe('direct E2EE v2 handshake error routing', () => {
     logical.close()
   })
 
+  it('keeps v2 after a bare 4001 before ready on an unverified LAN address', async () => {
+    const client = connect('ws://desktop.invalid', 'device-token', desktopPublicKeyB64, {
+      discoveredLan: true
+    })
+    const socket = sockets[0]!
+    socket.open()
+    socket.onclose?.({ code: 4001 })
+    const retry = await nextSocket()
+    expect(retry).not.toBe(socket)
+    retry.open()
+    expect(JSON.parse(String(retry.sent[0]))).toMatchObject({ type: 'e2ee_hello', v: 2 })
+    client.close()
+  })
+
   it('does not revoke a pairing on a bare 4001 after ready from an unverified LAN address', async () => {
     const client = connect('ws://desktop.invalid', 'device-token', desktopPublicKeyB64, {
       discoveredLan: true
