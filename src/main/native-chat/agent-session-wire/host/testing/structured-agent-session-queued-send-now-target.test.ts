@@ -5,8 +5,14 @@ import {
   createQueuedMessageTestRig,
   type QueuedMessageTestRig
 } from './structured-agent-session-queued-message-rig.test-fixture'
-import { HOST_TEST_SESSION as SESSION } from './structured-agent-session-host-test-data.test-fixture'
+import {
+  HOST_TEST_NOW as NOW,
+  hostTestOperationId,
+  HOST_TEST_SESSION as SESSION
+} from './structured-agent-session-host-test-data.test-fixture'
 import { eventually } from './structured-agent-session-queued-message-rig-provider.test-fixture'
+import { structuredAgentSessionCompactBody } from '../../operations/structured-agent-session-command-turn'
+import { stageTarget } from './structured-agent-session-staged-target.test-fixture'
 
 const gate = vi.hoisted(() => ({ released: true }))
 vi.mock(
@@ -42,6 +48,42 @@ async function queueCodexPick(
     throw new Error('expected the pick to queue')
   }
   return { current, running, messageId: queued.value.queued.messageId }
+}
+
+function runtimeFence(current: QueuedMessageTestRig) {
+  return current.store.getRecord(SESSION)!.lease.runtimeFence
+}
+
+async function restClaudeWithOpenFailure(): Promise<QueuedMessageTestRig> {
+  const current = await createQueuedMessageTestRig({
+    agent: 'claude',
+    restartable: true,
+    hostDeps: {
+      isProviderSwitchReleased: () => gate.released,
+      resolveSwitchAccountHome: async () => codexHome
+    }
+  })
+  rig = current
+  await current.host.serialize(SESSION, () =>
+    current.host.collaboratorsForTests().lifetime.stopAgent(SESSION, {
+      cause: 'evict',
+      resting: true
+    })
+  )
+  vi.spyOn(current.adapter, 'open').mockRejectedValueOnce(new Error('temporary open failure'))
+  return current
+}
+
+async function returnFailedClaudeSend(
+  text: string
+): Promise<{ current: QueuedMessageTestRig; id: string }> {
+  const current = await restClaudeWithOpenFailure()
+  const { id } = current.send(text, undefined, {
+    carried: { model: 'claude-opus-4-8' },
+    fence: runtimeFence(current)
+  })
+  await eventually(async () => expect(await card(current, id)).toMatchObject({ state: 'returned' }))
+  return { current, id }
 }
 
 function card(current: QueuedMessageTestRig, messageId: string) {
@@ -148,4 +190,101 @@ it('sends a saved picked card now with its own options once switching is off, as
   await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(before + 1))
   expect(current.dispatch.mock.calls[before]![0].executionOptions?.model).toBe('claude-opus-4-8')
   expect(current.store.getRecord(SESSION)?.provider).toBe('claude')
+})
+
+it('keeps a queued compaction on the current agent through an open failure and retry', async () => {
+  const current = await restClaudeWithOpenFailure()
+  await current.journal().queuedMessages.insert({
+    messageId: 'compact',
+    body: structuredAgentSessionCompactBody(),
+    targetSelection: { agent: 'codex', options: {} }
+  })
+  expect((await card(current, 'compact'))?.targetSelection).toBeUndefined()
+  await current.sendNow('compact')
+  await eventually(async () => expect((await card(current, 'compact'))?.state).toBe('returned'))
+  expect(await stageTarget(current, { agent: 'codex' })).toMatchObject({ ok: true })
+
+  const operation = hostTestOperationId()
+  expect(await current.sendNow('compact', operation)).toMatchObject({ ok: true })
+  const retry = await current.handoff('compact')
+  expect(retry?.clientMessageId).toBe(operation)
+  expect(retry?.targetSelection).toBeUndefined()
+})
+
+it('uses the newly switched provider and model when retrying a returned Claude card after switching to Codex', async () => {
+  const { current, id } = await returnFailedClaudeSend('Retry me on Codex')
+
+  // Switch from Claude to Codex in the composer (stages targetSelection on the session), then Retry.
+  const staged = await stageTarget(current, { agent: 'codex', options: { model: 'gpt-6.2-sol' } })
+  expect(staged).toMatchObject({ ok: true })
+
+  const before = current.dispatch.mock.calls.length
+  expect(await current.sendNow(id)).toMatchObject({ ok: true })
+  await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(before + 1))
+  expect(current.store.getRecord(SESSION)?.provider).toBe('codex')
+  expect(current.dispatch.mock.calls[before]![0].executionOptions?.model).toBe('gpt-6.2-sol')
+})
+
+it('uses the newly selected same-provider model when retrying a returned card after a non-modelUnavailable failure', async () => {
+  const { current, id } = await returnFailedClaudeSend('Retry me on Sonnet')
+
+  await current.store.replaceSessionOptions({
+    sessionId: SESSION,
+    fence: runtimeFence(current),
+    options: { model: 'claude-sonnet-5-5' },
+    now: NOW + 1_000
+  })
+
+  const before = current.dispatch.mock.calls.length
+  expect(await current.sendNow(id)).toMatchObject({ ok: true })
+  await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(before + 1))
+  expect(current.store.getRecord(SESSION)?.provider).toBe('claude')
+  expect(current.dispatch.mock.calls[before]![0].executionOptions?.model).toBe('claude-sonnet-5-5')
+})
+
+it('refuses retrying a returned Codex card after a model switch while a turn is active instead of returning a no-op queued receipt', async () => {
+  const current = await createQueuedMessageTestRig({
+    restartable: true,
+    hostDeps: { isProviderSwitchReleased: () => gate.released }
+  })
+  rig = current
+
+  // Create a returned Codex card, then start an active turn on the old model and switch the session model.
+  const first = await current.workingSend({ carried: { model: 'gpt-6.2-sol' } })
+  const queuedCard = await current.send('Returned Codex card', 'queue-if-active', {
+    carried: { model: 'gpt-6.2-sol' },
+    targetSelection: { agent: 'codex', options: { model: 'gpt-6.2-sol' } }
+  }).result
+  if (!queuedCard.ok || !('queued' in queuedCard.value)) {
+    throw new Error('expected the Codex card to queue')
+  }
+  const returnedId = queuedCard.value.queued.messageId
+  await current.host
+    .collaboratorsForTests()
+    .sessions.get(SESSION)!
+    .journal.queuedMessages.returnStopped([returnedId])
+  expect(await card(current, returnedId)).toMatchObject({ state: 'returned' })
+
+  await current.store.replaceSessionOptions({
+    sessionId: SESSION,
+    fence: runtimeFence(current),
+    options: { model: 'gpt-6.3-luna' },
+    now: NOW + 1_000
+  })
+
+  // While the old-model turn is still active, retrying the returned card on the new model must refuse cleanly.
+  expect(await current.sendNow(returnedId)).toMatchObject({
+    ok: false,
+    refusal: {
+      code: 'agent_session_operation_invalid',
+      message: 'Send this message again once the current turn ends.'
+    }
+  })
+
+  // Once the active turn ends, retrying succeeds and dispatches with the switched model.
+  const before = current.dispatch.mock.calls.length
+  await current.settleAccepted(first, 'running')
+  expect(await current.sendNow(returnedId)).toMatchObject({ ok: true })
+  await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(before + 1))
+  expect(current.dispatch.mock.calls[before]![0].executionOptions?.model).toBe('gpt-6.3-luna')
 })

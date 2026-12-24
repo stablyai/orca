@@ -1,5 +1,6 @@
 import { setBrowserGuestVisible } from '../browser-guest-activity'
 import { OFFSCREEN_ANIMATION_ATTRIBUTE } from '@/lib/window-activity/offscreen-animation-pause'
+import { notifyBrowserAgentPageRevealed } from '../../agent-cursor/browser-agent-activity-state'
 import {
   getBrowserPageChromeInsetHeight,
   rememberBrowserPageChromeInsetHeight
@@ -183,7 +184,7 @@ export function ensureBrowserPageViewport(
 
   const content = document.createElement('div')
   content.dataset.browserPageContent = ''
-  content.className = 'relative mx-auto'
+  content.className = 'relative mx-auto overflow-clip'
 
   scroller.appendChild(content)
   container.appendChild(scroller)
@@ -321,6 +322,9 @@ export function applyBrowserPageViewportLayout(
   viewport.shell.toggleAttribute(OFFSCREEN_ANIMATION_ATTRIBUTE, !layout.active)
   viewport.shell.style.pointerEvents = layout.active ? 'auto' : 'none'
   viewport.shell.style.zIndex = layout.active ? '1' : '0'
+  if (layout.active) {
+    notifyBrowserAgentPageRevealed(browserPageId)
+  }
 }
 
 export function syncBrowserPageChromeInset(browserPageId: string, heightPx: number): void {

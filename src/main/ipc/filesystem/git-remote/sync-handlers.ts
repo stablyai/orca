@@ -70,6 +70,7 @@ export function registerGitRemoteSyncHandlers(
         worktreeId?: string
         connectionId?: string
         pushTarget?: GitPushTarget
+        forSync?: boolean
       }
     ): Promise<void> => {
       requireReachableGitRoute(getConnectionExecutionHostId(args.connectionId))
@@ -95,10 +96,15 @@ export function registerGitRemoteSyncHandlers(
           admissionTier: 'interactive'
         })
       }
-      await gitFetch(worktreePath, materializedPushTarget, {
-        ...gitOptions,
-        admissionTier: 'interactive'
-      })
+      await gitFetch(
+        worktreePath,
+        materializedPushTarget,
+        {
+          ...gitOptions,
+          admissionTier: 'interactive'
+        },
+        args.forSync
+      )
     }
   )
 
@@ -110,18 +116,26 @@ export function registerGitRemoteSyncHandlers(
         worktreePath: string
         connectionId?: string
         expectedUpstream: GitForkSyncExpectedUpstream
+        background?: boolean
       }
     ): Promise<GitForkSyncResult> => {
       const expectedUpstream = validateGitForkSyncExpectedUpstream(args.expectedUpstream, {
         required: true
       })
       requireReachableGitRoute(getConnectionExecutionHostId(args.connectionId))
+      // Safe-auto sync runs on catalog load, not a user act: never start a stopped WSL distro (E9).
+      if (args.background === true) {
+        await assertWslUncPathRunning(args.worktreePath)
+      }
       const worktreePath = await resolveRegisteredWorktreePath(args.worktreePath, store)
       const gitOptions = getLocalGitOptionsForRegisteredWorktree(
         store,
         args.worktreePath,
         worktreePath
       )
+      if (args.background === true) {
+        await assertWslUncPathRunning(worktreePath, gitOptions.wslDistro)
+      }
       const syncGitOptions = {
         ...gitOptions,
         admissionTier: 'interactive' as const

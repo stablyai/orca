@@ -30,6 +30,7 @@ import {
   BROWSER_SITE_FIT_WIDTH_RUNTIME_CAPABILITY,
   BROWSER_STOP_HARD_RELOAD_RUNTIME_CAPABILITY
 } from '../../../shared/browser/runtime/browser-runtime-capabilities'
+import { AGENT_CLI_UPDATE_FINISH_EVENT_CLIENT_CAPABILITY } from '../../../shared/agent-launch/installation/agent-cli-update'
 import { RUNTIME_RPC_STAGED_REPLY_CLIENT_CAPABILITY } from '../../../shared/remote-runtime/rpc/runtime-rpc-staged-reply'
 import {
   declareRelayedPhoneCapabilities,
@@ -65,6 +66,7 @@ describe('rewriteRelayedPhoneRequest', () => {
       id: 'r1',
       deviceToken: DESKTOP_TOKEN,
       executionHost: 'runtime:env-1',
+      personAsked: true,
       method: 'terminal.unsubscribe',
       params: {
         subscriptionId: `terminal-1:${DESKTOP_TOKEN}`,
@@ -125,6 +127,26 @@ describe('relayed phone capabilities', () => {
     expect(
       JSON.parse(declareRelayedPhoneCapabilities(update)).params.clientCapabilities
     ).not.toContain(RUNTIME_RPC_STAGED_REPLY_CLIENT_CAPABILITY)
+  })
+
+  it('strips agent-cli-update.finish-event.v1 because runtime.clientEvents.subscribe is desktop-local', () => {
+    const phone = [
+      'agent-session.turn-item.v1',
+      AGENT_CLI_UPDATE_FINISH_EVENT_CLIENT_CAPABILITY,
+      COMPRESSED_FRAMES_CLIENT_CAPABILITY
+    ]
+    const update = JSON.stringify({
+      id: 'r3',
+      method: 'runtime.clientCapabilities.update',
+      params: { clientCapabilities: phone }
+    })
+
+    expect(relayedPhoneCapabilities(phone)).not.toContain(
+      AGENT_CLI_UPDATE_FINISH_EVENT_CLIENT_CAPABILITY
+    )
+    expect(
+      JSON.parse(declareRelayedPhoneCapabilities(update)).params.clientCapabilities
+    ).not.toContain(AGENT_CLI_UPDATE_FINISH_EVENT_CLIENT_CAPABILITY)
   })
 })
 
@@ -209,7 +231,7 @@ describe('RelayedPhoneReplies', () => {
     )
     expect(endReply?.method).toBeUndefined()
     expect(relay.binary(output(1))).toBeNull()
-    expect(relay.takeOpenRequestIds()).toEqual([])
+    expect(relay.takeOpenRequests()).toEqual([])
   })
 
   it('reports unfinished requests, and swallows replies to requests the relay sent itself', () => {
@@ -218,7 +240,7 @@ describe('RelayedPhoneReplies', () => {
     relay.noteForwarded('mine', { swallowReplies: true })
     expect(relay.text('{"id":"mine","ok":true,"result":{},"_meta":{"runtimeId":"h"}}')).toBeNull()
     relay.noteForwarded('mine-2', { swallowReplies: true })
-    expect(relay.takeOpenRequestIds()).toEqual(['open'])
+    expect(relay.takeOpenRequests().map(([id]) => id)).toEqual(['open'])
   })
 
   it('bounds swallow tombstones with a FIFO cap when a host silently drops internal replies (STA-21589)', async () => {

@@ -225,6 +225,28 @@ describe('fetchWorkItemPreview', () => {
     await expect(fetchWorkItemPreview('/repo', repo, 412, 'pr')).resolves.toBeNull()
   })
 
+  it('preserves the issue close reason in a GraphQL preview', async () => {
+    vi.mocked(ghExecFileAsync).mockResolvedValueOnce(
+      graphqlResult({
+        __typename: 'Issue',
+        number: 701,
+        title: 'Closed issue',
+        url: 'https://github.com/acme/demo/issues/701',
+        updatedAt: '2026-12-12T10:00:00Z',
+        author: null,
+        labels: { nodes: [], pageInfo: { hasNextPage: false } },
+        assignees: { nodes: [], pageInfo: { hasNextPage: false } },
+        issueState: 'CLOSED',
+        stateReason: 'NOT_PLANNED',
+        comments: { totalCount: 2 }
+      })
+    )
+
+    const item = await fetchWorkItemPreview('/repo', repo, 701, 'issue')
+
+    expect(item).toMatchObject({ state: 'closed', stateReason: 'not_planned' })
+  })
+
   it('falls back to REST on GitHub Enterprise hosts without checksStatus', async () => {
     vi.mocked(ghExecFileAsync).mockResolvedValueOnce({
       stdout: JSON.stringify({
@@ -249,5 +271,33 @@ describe('fetchWorkItemPreview', () => {
     expect(item?.title).toBe('GHES PR')
     expect(item?.checksStatus).toBeUndefined()
     expect(item?.checksSummary).toBeUndefined()
+  })
+
+  it('preserves GraphQL issue label colors in preview items', async () => {
+    vi.mocked(ghExecFileAsync).mockResolvedValueOnce(
+      graphqlResult({
+        __typename: 'Issue',
+        number: 36062,
+        title: 'Show GitHub label colors',
+        url: 'https://github.com/acme/demo/issues/36062',
+        updatedAt: '2026-12-15T10:00:00Z',
+        author: { __typename: 'User', login: 'octocat', avatarUrl: 'https://example.com/a.png' },
+        labels: {
+          nodes: [
+            { name: 'bug', color: 'd73a4a' },
+            { name: 'enhancement', color: 'a2eeef' }
+          ],
+          pageInfo: { hasNextPage: false }
+        },
+        assignees: { nodes: [], pageInfo: { hasNextPage: false } },
+        issueState: 'OPEN',
+        comments: { totalCount: 1 }
+      })
+    )
+
+    const item = await fetchWorkItemPreview('/repo', repo, 36062, 'issue')
+
+    expect(item?.labels).toEqual(['bug', 'enhancement'])
+    expect(item?.labelColors).toEqual({ bug: 'd73a4a', enhancement: 'a2eeef' })
   })
 })

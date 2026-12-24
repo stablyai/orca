@@ -4,6 +4,7 @@ import { isStructuredTab } from '../../../../shared/agent-session/view/structure
 import { useAppStore } from '../../store/index'
 import type { AppState } from '../../store/types'
 import {
+  observeTitleBarDialogs,
   resolveTitleBarOverlaySurface,
   syncTitleBarOverlayColors
 } from './sync-title-bar-overlay-colors'
@@ -78,25 +79,22 @@ export function TitleBarOverlaySync({
     surface === 'tab-strip' ? selectTopRightTabStripKey(state) : null
   )
   const topRightGroupId = tabStripKey ? tabStripKey.slice(0, tabStripKey.lastIndexOf(':')) : null
-  const leftSidebarTint =
-    surface === 'left-titlebar' ? layout.leftSidebarStyle?.['--worktree-sidebar'] : undefined
+  const leftSidebarTint = layout.leftSidebarStyle?.['--worktree-sidebar']
+
+  useEffect(observeTitleBarDialogs, [])
 
   useEffect(() => {
     syncTitleBarOverlayColors({ surface, topRightGroupId })
   }, [surface, topRightGroupId, tabStripKey, leftSidebarTint])
 
   useEffect(() => {
-    // Re-sync when root theme, plugin palette, terminal pane surface, window backdrop or modal scrim changes.
+    // Re-sync when root theme, plugin palette, terminal pane surface, or window backdrop attributes change.
     const observer = new MutationObserver(() => {
       syncTitleBarOverlayColors()
     })
     observer.observe(document.documentElement, {
       attributes: true,
       attributeFilter: ROOT_THEME_ATTRIBUTES
-    })
-    observer.observe(document.body, {
-      attributes: true,
-      attributeFilter: ['data-modal-overlay-open']
     })
     return () => observer.disconnect()
   }, [])

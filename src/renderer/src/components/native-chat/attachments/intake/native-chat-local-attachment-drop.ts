@@ -2,8 +2,15 @@ import {
   readBrowserAttachmentFile,
   releaseBrowserAttachmentFiles
 } from '@/lib/files/drop/browser-attachment-files'
+import { basename } from '@/lib/path'
 import { userNamedFileAccess } from '@/lib/files/access/local-file-access'
+import { AGENT_SESSION_ATTACHMENT_MAX_BYTES } from '../../../../../../shared/agent-session/agent-session-attachments'
 import {
+  addIntakeRefusals,
+  type IntakeRefusalInput
+} from '../uploads/native-chat-upload-refusal-copy'
+import {
+  nativeChatAttachFailedNotice,
   nativeChatAttachmentOwnerChangedNotice,
   nativeChatAttachmentUnreadableNotice
 } from './native-chat-attachment-notices'
@@ -17,6 +24,7 @@ import {
   BOT_ITEM_COMMENT_DRAFT_SCOPE_PREFIX,
   structuredAgentSessionDraftScopeKey
 } from '../../drafts/native-chat-draft-scope'
+import { DRAG_TEMP_COPY_TIMEOUT_MS } from '../../../../../../shared/file-import/native-file-drop-preparation'
 import { isAgentInlineImagePath } from '../../../../../../shared/native-chat/input/composer/agent-inline-image-types'
 import { nativeChatPendingAttachmentScope } from '../chips/native-chat-pending-attachment-scopes'
 import type {
@@ -29,6 +37,18 @@ import {
   type NativeChatReservedAttachment
 } from './native-chat-session-attachment-drop'
 
+// Matches libuv's default pool per batch; main queues concurrent batches beyond its 8 active slots.
+const LOCAL_ATTACHMENT_INTAKE_CONCURRENCY = 4
+
+type LocalAttachmentEntryOutcome =
+  | { kind: 'readable'; entry: NativeChatReservedAttachment }
+  | {
+      kind: 'refused'
+      refusal: Exclude<IntakeRefusalInput, { kind: 'old-host' }>
+      entry: NativeChatReservedAttachment
+    }
+  | { kind: 'failed'; name: string; entry: NativeChatReservedAttachment }
+
 export async function attachNativeChatLocalAttachmentPaths(args: {
   reserved: NativeChatReservedAttachment[]
   owner: NativeChatAttachmentOwner
@@ -36,6 +56,7 @@ export async function attachNativeChatLocalAttachmentPaths(args: {
   chips: NativeChatPendingAttachmentChips
   options?: NativeChatAttachmentFocusOptions
   claimedPaths: Set<string>
+  alreadyStoredChatImagePaths?: ReadonlySet<string>
   isAbandoned: () => boolean
   ownerStillCurrent: () => boolean
   attachResolvedPaths: (
@@ -52,6 +73,7 @@ export async function attachNativeChatLocalAttachmentPaths(args: {
     chips,
     options,
     claimedPaths,
+    alreadyStoredChatImagePaths,
     isAbandoned,
     ownerStillCurrent,
     attachResolvedPaths,
@@ -89,24 +111,88 @@ export async function attachNativeChatLocalAttachmentPaths(args: {
       return
     }
     const readable: typeof pending = []
-    for (const entry of pending) {
-      if (isAbandoned()) {
-        return
-      }
-      if (!ownerStillCurrent()) {
-        setNotice(nativeChatAttachmentOwnerChangedNotice())
-        return
-      }
-      try {
-        if (!readBrowserAttachmentFile(entry.path)) {
-          await window.api.fs.stat({ filePath: entry.path, access: userNamedFileAccess() })
+    const refused: Exclude<IntakeRefusalInput, { kind: 'old-host' }>[] = []
+    const failedNames: string[] = []
+    let imageDeadline: number | undefined
+    const outcomes = Array.from<LocalAttachmentEntryOutcome | undefined>({ length: pending.length })
+    let nextIndex = 0
+    const workerCount = Math.min(LOCAL_ATTACHMENT_INTAKE_CONCURRENCY, pending.length)
+    const runWorker = async (): Promise<void> => {
+      while (nextIndex < pending.length) {
+        if (isAbandoned() || !ownerStillCurrent()) {
+          return
         }
-        readable.push(entry)
-      } catch {
-        // Skip unreadable paths, matching workspace composer drops.
-        chips.drop(entry.chipId)
+        const index = nextIndex
+        nextIndex += 1
+        const entry = pending[index]
+        if (!entry) {
+          continue
+        }
+        const browserFile = readBrowserAttachmentFile(entry.path)
+        const localImage =
+          !browserFile &&
+          owner.kind === 'local' &&
+          Boolean(owner.structuredSessionId) &&
+          isAgentInlineImagePath(entry.path)
+        if (localImage) {
+          if (alreadyStoredChatImagePaths?.has(entry.path)) {
+            outcomes[index] = { kind: 'readable', entry }
+            continue
+          }
+          imageDeadline ??= performance.now() + DRAG_TEMP_COPY_TIMEOUT_MS
+          const remainingMs = Math.ceil(imageDeadline - performance.now())
+          const result =
+            remainingMs > 0
+              ? await window.api.fs
+                  .storeLocalChatImage(entry.path, remainingMs)
+                  .catch(() => ({ ok: false as const, reason: 'failed' as const }))
+              : { ok: false as const, reason: 'failed' as const }
+          if (result.ok) {
+            outcomes[index] = { kind: 'readable', entry: { ...entry, path: result.path } }
+          } else if (result.reason === 'failed') {
+            outcomes[index] = { kind: 'failed', name: basename(entry.path), entry }
+          } else {
+            outcomes[index] = {
+              kind: 'refused',
+              refusal: { kind: result.reason, name: basename(entry.path) },
+              entry
+            }
+          }
+          continue
+        }
+        try {
+          const stats = browserFile
+            ? { size: browserFile.size, isDirectory: false, mode: undefined }
+            : await window.api.fs.stat({ filePath: entry.path, access: userNamedFileAccess() })
+          if (stats.mode !== undefined && !stats.isDirectory && (stats.mode & 0o444) === 0) {
+            outcomes[index] = {
+              kind: 'refused',
+              refusal: { kind: 'permission-denied', name: basename(entry.path) },
+              entry
+            }
+            continue
+          }
+          if (owner.kind === 'runtime-session' && stats.size > AGENT_SESSION_ATTACHMENT_MAX_BYTES) {
+            outcomes[index] = {
+              kind: 'refused',
+              refusal: { kind: 'over-limit', name: basename(entry.path) },
+              entry
+            }
+            continue
+          }
+          outcomes[index] = { kind: 'readable', entry }
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : String(err ?? '')
+          const kind = /\bENOENT\b|no such file/i.test(msg) ? 'missing' : 'permission-denied'
+          outcomes[index] = {
+            kind: 'refused',
+            refusal: { kind, name: basename(entry.path) },
+            entry
+          }
+        }
       }
     }
+    await Promise.all(Array.from({ length: workerCount }, () => runWorker()))
     if (isAbandoned()) {
       return
     }
@@ -114,8 +200,32 @@ export async function attachNativeChatLocalAttachmentPaths(args: {
       setNotice(nativeChatAttachmentOwnerChangedNotice())
       return
     }
+    for (const outcome of outcomes) {
+      if (!outcome) {
+        continue
+      }
+      if (outcome.kind === 'readable') {
+        readable.push(outcome.entry)
+      } else if (outcome.kind === 'refused') {
+        refused.push(outcome.refusal)
+        chips.drop(outcome.entry.chipId)
+        releaseBrowserAttachmentFiles([outcome.entry.path])
+      } else {
+        failedNames.push(outcome.name)
+        chips.drop(outcome.entry.chipId)
+      }
+    }
+    if (draftScopeKey) {
+      if (refused.length > 0) {
+        addIntakeRefusals(draftScopeKey, refused)
+      }
+    } else {
+      refused.forEach(({ name }) => failedNames.push(name))
+    }
     if (readable.length === 0) {
-      setNotice(nativeChatAttachmentUnreadableNotice())
+      if (failedNames.length > 0) {
+        setNotice(nativeChatAttachFailedNotice(failedNames))
+      }
       return
     }
     const prepared = pending.splice(0)
@@ -158,6 +268,9 @@ export async function attachNativeChatLocalAttachmentPaths(args: {
             }
             if (owner.kind === 'runtime-session') {
               uploads.forEach((paths, s) => void startNativeChatStagedUploads(s, owner, paths))
+            }
+            if (failedNames.length > 0) {
+              queueMicrotask(() => setNotice(nativeChatAttachFailedNotice(failedNames)))
             }
             return attached
           },
