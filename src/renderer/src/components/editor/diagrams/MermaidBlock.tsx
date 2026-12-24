@@ -27,6 +27,12 @@ import { useTranslate } from '@/i18n/use-translate'
 /** A diagram with the page background it was themed against. */
 export type RenderedMermaidDiagram = { svg: string; background?: string }
 
+/** Wraps a drawn diagram, and first the placeholder that holds its place. */
+export type MermaidDiagramFrame = React.ComponentType<{
+  source: string
+  children: React.ReactNode
+}>
+
 type MermaidBlockProps = {
   content: string
   className?: string
@@ -34,6 +40,7 @@ type MermaidBlockProps = {
   renderEnabled?: boolean
   /** Shown under the block only while a diagram stands in for its source. */
   drawnSource?: React.ReactNode
+  frame?: MermaidDiagramFrame
   onRenderComplete?: () => void
   onExpand?: (diagram: RenderedMermaidDiagram) => void
 }
@@ -51,6 +58,7 @@ export default function MermaidBlock({
   pendingContent,
   renderEnabled = true,
   drawnSource,
+  frame: Frame,
   onRenderComplete,
   onExpand
 }: MermaidBlockProps): React.JSX.Element {
@@ -130,10 +138,12 @@ export default function MermaidBlock({
   ) : (
     <DrawnDiagram svg={result?.svg} />
   )
+  const drawn = view === 'diagram' || view === 'placeholder'
+  const framed = Frame && drawn ? <Frame source={content}>{diagram}</Frame> : diagram
   return (
     <>
-      {className ? <div className={className}>{diagram}</div> : diagram}
-      {view === 'diagram' || view === 'placeholder' ? drawnSource : null}
+      {className ? <div className={className}>{framed}</div> : framed}
+      {drawn ? drawnSource : null}
     </>
   )
 }
