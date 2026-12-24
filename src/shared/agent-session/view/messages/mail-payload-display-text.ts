@@ -69,3 +69,178 @@ function fencedText(payload: string, language = ''): string {
   const fence = '`'.repeat(length)
   return `${fence}${language}\n${payload}\n${fence}`
 }
+
+const UNORDERED_LIST_MARKER = /^[-+*](?=[ \t]|$)/
+const ORDERED_LIST_MARKER = /^\d{1,9}[.)](?=[ \t]|$)/
+const THEMATIC_BREAK = /^(?:(?:-[ \t]*){3,}|(?:\*[ \t]*){3,}|(?:_[ \t]*){3,})$/
+const ATX_HEADING = /^#{1,6}(?=[ \t]|$)/
+
+function leadingIndent(line: string): { indent: number; offset: number } {
+  let indent = 0
+  let offset = 0
+  while (offset < line.length) {
+    const ch = line.charCodeAt(offset)
+    if (ch === 32) {
+      indent += 1
+      offset += 1
+    } else if (ch === 9) {
+      indent += 4 - (indent % 4)
+      offset += 1
+    } else {
+      break
+    }
+  }
+  return { indent, offset }
+}
+
+function listContentIndent(line: string, indent: number, offset: number): number | null {
+  if (indent > 3) {
+    return null
+  }
+  const rest = line.slice(offset)
+  if (THEMATIC_BREAK.test(rest)) {
+    return null
+  }
+  const marker = UNORDERED_LIST_MARKER.exec(rest)?.[0] ?? ORDERED_LIST_MARKER.exec(rest)?.[0]
+  if (!marker) {
+    return null
+  }
+  let col = indent + marker.length
+  let index = offset + marker.length
+  let spaces = 0
+  while (index < line.length) {
+    const ch = line.charCodeAt(index)
+    if (ch === 32) {
+      col += 1
+      spaces += 1
+      index += 1
+    } else if (ch === 9) {
+      const step = 4 - (col % 4)
+      col += step
+      spaces += step
+      index += 1
+    } else {
+      break
+    }
+  }
+  if (index === line.length || spaces >= 5) {
+    return indent + marker.length + 1
+  }
+  return col
+}
+
+function openingFence(
+  line: string,
+  indent: number,
+  offset: number
+): { char: string; length: number } | null {
+  if (indent > 3 || offset >= line.length) {
+    return null
+  }
+  const char = line[offset]
+  if (char !== '`' && char !== '~') {
+    return null
+  }
+  let end = offset
+  while (end < line.length && line[end] === char) {
+    end += 1
+  }
+  const length = end - offset
+  if (length < 3) {
+    return null
+  }
+  if (char === '`' && line.includes('`', end)) {
+    return null
+  }
+  return { char, length }
+}
+
+function isClosingFence(
+  line: string,
+  indent: number,
+  offset: number,
+  open: { char: string; length: number }
+): boolean {
+  if (indent > 3) {
+    return false
+  }
+  let end = offset
+  while (end < line.length && line[end] === open.char) {
+    end += 1
+  }
+  if (end - offset < open.length) {
+    return false
+  }
+  for (let i = end; i < line.length; i += 1) {
+    if (line[i] !== ' ' && line[i] !== '\t') {
+      return false
+    }
+  }
+  return true
+}
+
+function interruptsParagraph(line: string, indent: number, offset: number): boolean {
+  if (indent > 3) {
+    return false
+  }
+  const rest = line.slice(offset)
+  return (
+    rest.startsWith('>') ||
+    THEMATIC_BREAK.test(rest) ||
+    ATX_HEADING.test(rest) ||
+    openingFence(line, indent, offset) !== null ||
+    listContentIndent(line, indent, offset) !== null
+  )
+}
+
+function unclosedTopLevelFence(markdown: string): string | null {
+  let open: { char: string; length: number } | null = null
+  let listIndent: number | null = null
+  let afterBlank = false
+
+  for (const line of markdown.split(/\r\n|\n|\r/)) {
+    const { indent, offset } = leadingIndent(line)
+    if (open) {
+      if (isClosingFence(line, indent, offset, open)) {
+        open = null
+      }
+      continue
+    }
+    if (offset === line.length) {
+      afterBlank = true
+      continue
+    }
+    if (listIndent !== null) {
+      if (indent >= listIndent) {
+        afterBlank = false
+        continue
+      }
+      if (!afterBlank && !interruptsParagraph(line, indent, offset)) {
+        continue
+      }
+      listIndent = null
+    }
+    afterBlank = false
+    const nextListIndent = listContentIndent(line, indent, offset)
+    if (nextListIndent !== null) {
+      listIndent = nextListIndent
+      continue
+    }
+    open = openingFence(line, indent, offset)
+  }
+
+  return open ? open.char.repeat(open.length) : null
+}
+
+/** Closes any unclosed top-level Markdown code fence in `preceding` so `payload` renders as its own block. */
+export function joinMailBodyAndPayload(preceding: string, payload: string): string {
+  if (!preceding) {
+    return payload
+  }
+  const fence = unclosedTopLevelFence(preceding)
+  if (!fence) {
+    return `${preceding}\n\n${payload}`
+  }
+  const breakBeforeFence = preceding.endsWith('\n') || preceding.endsWith('\r') ? '' : '\n'
+  return `${preceding}${breakBeforeFence}${fence}\n\n${payload}`
+}

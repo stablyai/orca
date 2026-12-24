@@ -1,6 +1,6 @@
 import type { OrchestrationMailMessage } from '../../journal/agent-session-message-source'
 import { collapseRepeatedReplyPrefixes } from '../../../orchestration/mailbox/reply-subject'
-import { mailPayloadDisplayText } from './mail-payload-display-text'
+import { joinMailBodyAndPayload, mailPayloadDisplayText } from './mail-payload-display-text'
 
 const SUBJECT_PREFIX = 'Subject: '
 const BANNER_TYPE_RE = /\(([a-z_]+)\) ────$/
@@ -88,6 +88,9 @@ export function orchestrationMailDisplayText(
           )
         : value
     if (shown) {
+      if (field === 'payload' && parts.length > 0) {
+        return joinMailBodyAndPayload(parts.join('\n\n'), shown) + (shortened ? '\n\n…' : '')
+      }
       parts.push(shown)
     }
   }
