@@ -28,11 +28,13 @@ const STANDALONE_COMMON_FILES: readonly string[] = [
   'github-cache-writer-worker-entry.js',
   'codex-rollout-history-references-worker-entry.js',
   'orchestration-reader-entry.js',
+  'page-metadata-worker-entry.js',
   'port-scan-command-worker-entry.js',
   'session-scanner-service-entry.js',
   'wsl-transcript-fs-process-entry.js',
   'session-search-worker-entry.js',
   'worker-thread-child-process-entry.js',
+  'speech-migration-worker-entry.js',
   'claude-profile-setup-worker-entry.js',
   'claude-conversation-fork-worker-entry.js',
   'usage-scan-worker-entry.js',
@@ -90,7 +92,7 @@ export function orcadStandaloneTargetNativeArtifacts(target: string): string[] {
   } else {
     files.push('bin/orca-provider-exec')
     if (target.startsWith('darwin-')) {
-      files.push('bin/orca-process-query')
+      files.push('bin/orca-process-query', 'orcad.libsqlite3.dylib')
     }
   }
   return files

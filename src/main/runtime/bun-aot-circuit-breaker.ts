@@ -198,7 +198,12 @@ export function recordScannerBunAotPreReadyFault(child: ChildProcess, error: Err
     trackBunAotStartupDiagnostic(
       recorded.role,
       code !== null ? 'exit_before_ready' : 'disconnect_before_ready',
-      { elapsedMs: recorded.elapsedMs, exitCode: code, enrollment: recorded.enrollment }
+      {
+        elapsedMs: recorded.elapsedMs,
+        exitCode: code,
+        enrollment: recorded.enrollment,
+        runtimeMode: recorded.runtimeMode
+      }
     )
   }
   child.once('close', emit)
