@@ -137,7 +137,9 @@ export type PtyApi = PtyPaneAttachApi &
       inputKind: TerminalInputKind,
       enter: boolean
     ) => Promise<{ allowed: true; text: string; enter: boolean } | { allowed: false }>
-    onWriteUnavailable?: (callback: (payload: { id: string }) => void) => () => void
+    onWriteUnavailable?: (
+      callback: (payload: { id: string; inputClosed?: true }) => void
+    ) => () => void
     resize: (id: string, cols: number, rows: number, cell?: PtyCellSize) => void
     claimViewport: (id: string, cols: number, rows: number) => void
     /** Who besides this window is viewing or typing into these PTYs; empty for unknown ids. */
