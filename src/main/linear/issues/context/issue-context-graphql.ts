@@ -198,9 +198,10 @@ export function childrenPageSize(depth: number): number {
 }
 
 export function CHILDREN_QUERY(depth: number): string {
-  let fields = ISSUE_FIELDS
+  const childFields = `${ISSUE_FIELDS} parent { id }`
+  let fields = childFields
   for (let level = 1; level < depth; level += 1) {
-    fields = `${ISSUE_FIELDS}
+    fields = `${childFields}
       children(first: 1) {
         nodes { ${fields} }
         pageInfo { hasNextPage endCursor }
