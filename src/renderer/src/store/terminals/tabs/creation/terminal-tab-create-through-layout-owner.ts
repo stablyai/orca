@@ -17,7 +17,10 @@ import type {
 import type { AppState } from '../../../types'
 import { findPendingWorktreeCreationId } from '@/lib/workspace/creation/pending-worktree-creation'
 import { hasStructuredAgentLaunchInWorktree } from '@/lib/agent-session/launch/structured-agent-session-launch-status'
-import { isEmptyWorkspaceDefaultSurfacePending } from '@/lib/workspace/activation/initial-surface/empty-workspace-default-surface-claims'
+import {
+  isEmptyWorkspaceDefaultSurfacePending,
+  trackWorkspaceSurfaceLoad
+} from '@/lib/workspace/activation/initial-surface/empty-workspace-default-surface-claims'
 import { hasRecordIndependentRenderableTab } from '../../../slices/tabs/tabs-reconciliation'
 import { makePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
 import {
@@ -189,6 +192,7 @@ export function createInitialTerminalThroughLayoutOwner(
   }
   // Kept until the frame bringing main's tab takes it, even one an owed write holds back.
   const release = expectTabRowFields(tabId, ACTIVATION_ROW_FIELDS)
+  const finishLoad = trackWorkspaceSurfaceLoad(worktreeId)
   // Main starts its first terminal; the pane's connect waits for that, then attaches. SSH and WSL
   // keep the window's start, which carries the user's act for a stopped distro.
   const paneKey = makePaneKey(tabId, leafId)
@@ -210,6 +214,7 @@ export function createInitialTerminalThroughLayoutOwner(
       (reply) =>
         // After the frame with main's tab: the stream may end first, and the window draws it then.
         afterLayoutFrame(reply.frameSeq, () => {
+          finishLoad()
           if (reply.ok && reply.result.tabId === tabId) {
             if (startsInMain) {
               startInitialTerminalInMain(getState(), worktreeId, tabId, paneKey)
@@ -228,12 +233,14 @@ export function createInitialTerminalThroughLayoutOwner(
       (error: unknown) => {
         settlePaneStartOwner(paneKey, 'window')
         release()
+        finishLoad()
         // Why as today: a thrown write is rolled back, so main holds no such tab.
         console.warn('[layout-owner] initial createTerminalTab failed:', errText(error))
         createAsToday()
       }
     )
     .catch((error: unknown) => {
+      finishLoad()
       console.warn('[layout-owner] initial terminal create threw:', errText(error))
     })
   return true
