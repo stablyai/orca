@@ -16,6 +16,8 @@ import {
 import { composedCommandFilter } from '@/components/ui/command-composed-filter'
 import { RepoMark } from '@/components/repo/RepoMark'
 import { useTranslate } from '@/i18n/use-translate'
+import { useAppStore } from '@/store'
+import { withWorkspaceActivityStamps } from '@/store/slices/worktrees/session/workspace-activity-stamps'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { getIndexedAllWorktrees } from '@/store/slices/worktrees/listing/worktree-catalog-index'
 import { findIndexedRepoOwnerForHost } from '@/lib/workspace/ownership/repo-owner-index'
@@ -98,6 +100,10 @@ function matchDestination(_id: string, search: string, keywords: string[] = []) 
   return composedCommandFilter(name, query) * 0.5
 }
 
+/** Read as the list is built, not subscribed: background work must not move rows under the pointer. */
+const withLiveActivity = (rows: Worktree[]): Worktree[] =>
+  withWorkspaceActivityStamps(rows, useAppStore.getState())
+
 export function ThreadDestinationPicker({ store, busy, isBot, launch }: Props) {
   const t = useTranslate()
   const [open, setOpen] = useState(false)
@@ -132,7 +138,7 @@ export function ThreadDestinationPicker({ store, busy, isBot, launch }: Props) {
           ]
         : []
     })
-    for (const workspace of [...getIndexedAllWorktrees(worktrees), ...folders]) {
+    for (const workspace of withLiveActivity([...getIndexedAllWorktrees(worktrees), ...folders])) {
       if (
         workspace.isArchived ||
         workspace.isBare ||
