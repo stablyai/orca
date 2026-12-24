@@ -18,6 +18,13 @@ import {
   type Download,
   type Stage2Harness
 } from './wsl-move-orchestrator-stage2.test-support'
+import { PACKAGED } from '../../../wsl/host-lifecycle/wsl-move-auto-move-install.test-support'
+
+// A fixed percent keeps an install outside the rollout to test with.
+vi.mock('../../../../shared/wsl-move/wsl-move-rollout-stage', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  WSL_MOVE_STAGE2_DEFAULT_ROLLOUT_PERCENT: 50
+}))
 
 const ON = { policy: { autoMoveStage2Hardened: true }, revision: 1 } as const
 
@@ -151,7 +158,7 @@ describe('the Stage 2 kill switch', () => {
     const PRERELEASE = '1.4.305-rc.1'
     const launchWith = async (appVersion: string): Promise<void> => {
       vi.stubEnv('ORCA_QA_WSL_AUTO_MOVE_STAGE2', 'on')
-      await configureWslHostsGateFromDisk(h.userDataPath, appVersion)
+      await configureWslHostsGateFromDisk(h.userDataPath, appVersion, PACKAGED)
     }
 
     it('turns Stage 2 on for a prerelease with no published policy', async () => {

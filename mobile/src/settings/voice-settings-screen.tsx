@@ -16,7 +16,9 @@ import { useDictationSetupPoller } from '../dictation/use-dictation-setup-poller
 import {
   DictationHostUpdateError,
   dictationModelLabel,
+  dictationSetupErrorMessage,
   isModelInFlight,
+  modelPolling,
   type MobileSpeechModel,
   type MobileSpeechSetup
 } from '../dictation/mobile-dictation-setup'
@@ -45,7 +47,7 @@ function voiceSettingsErrorMessage(t: Translate, error: VoiceSettingsError | nul
     return null
   }
   if (typeof error === 'object') {
-    return error.message
+    return dictationSetupErrorMessage(error.message, t)
   }
   switch (error) {
     case 'loadFailed':
@@ -94,7 +96,7 @@ export default function VoiceSettingsScreen({
   const rereadWhenSettled = useRef(false)
   const [modelDrawerOpen, setModelDrawerOpen] = useState(false)
   const [modePickerOpen, setModePickerOpen] = useState(false)
-  const refresh = useCallback(async (): Promise<boolean | undefined> => {
+  const refresh = useCallback(async () => {
     if (!operations) {
       return false
     }
@@ -113,7 +115,7 @@ export default function VoiceSettingsScreen({
       setSetup(next)
       setLoadError(null)
       setHostTooOld(false)
-      return next.models.some(isModelInFlight)
+      return modelPolling(next.models)
     } catch (err) {
       if (epoch === requestEpoch.current) {
         setLoadError(err instanceof Error ? { message: err.message } : 'loadFailed')

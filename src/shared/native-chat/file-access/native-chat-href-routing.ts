@@ -52,7 +52,7 @@ function decodeNativeChatFileHref(
   }
 }
 
-function parseLineFragment(hash: string): LineHashLocation | null {
+export function parseNativeChatLineFragment(hash: string): LineHashLocation | null {
   let decoded = hash
   try {
     decoded = decodeURIComponent(hash)
@@ -76,7 +76,7 @@ function stripQueryAndHash(value: string): { pathText: string; hash: string } {
 
 /** The `#L` fragment wins for line and column, so a `:line(:col)` path suffix leaves the path. */
 function toFileRoute(pathText: string, hash: string): NativeChatHrefRoute {
-  const fragment = parseLineFragment(hash)
+  const fragment = parseNativeChatLineFragment(hash)
   if (!fragment) {
     return { kind: 'file', pathText, line: null, column: null }
   }
@@ -127,6 +127,10 @@ export function routeNativeChatHref(href: string | null | undefined): NativeChat
   }
   if (WEB_SCHEME_PATTERN.test(trimmed)) {
     return { kind: 'web', url: trimmed }
+  }
+  // Codex links files as `sandbox:/abs/path`; read it as the file: URL it names.
+  if (/^sandbox:\/(?!\/)/i.test(trimmed)) {
+    trimmed = `file://${trimmed.slice('sandbox:'.length)}`
   }
   if (/^file:/i.test(trimmed)) {
     let url: URL

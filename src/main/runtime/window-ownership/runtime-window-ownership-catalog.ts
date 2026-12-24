@@ -34,18 +34,21 @@ import {
 } from './runtime-window-ownership-bot-catalog'
 import {
   collectUnfilteredCatalogRows,
+  findCatalogWorkspaceRow,
   indexCatalogRowsByIdentity,
   lookupCatalogWorkspaceRow,
-  rowHostOf
+  rowHostOf,
+  type WindowMembershipScan
 } from './runtime-window-ownership-catalog-rows'
 
 export type RuntimeWindowOwnershipCatalogDeps = {
+  readonly membershipScan?: WindowMembershipScan
   readonly getStore: () => RuntimeStore | null
   readonly getWorkspaceRows: () => WorkspaceRowsProducer | null
   readonly getPairedServerRows: () => PairedServerRowsProducer | null
   readonly getRemoteServerLayouts?: () => RemoteServerCatalogLookup | null
   readonly getCachedResolvedWorktrees: () => readonly ResolvedWorktree[] | undefined
-  readonly refreshResolvedWorktrees?: () => Promise<void>
+  readonly refreshResolvedWorktrees?: () => Promise<unknown>
   readonly getPendingCreatedWorktrees?: () => ReadonlyMap<WorkspaceIdentity, Worktree>
   readonly getOwnInstallationId: () => string | undefined
   readonly areBotsEnabled?: () => boolean
@@ -66,8 +69,8 @@ export function createRuntimeWindowOwnershipCatalog(
 
   return {
     getMembershipInput() {
-      const { store, rows, installationIdByStoreKey, pairedMetaByIdentity } =
-        collectUnfilteredCatalogRows(deps)
+      const { store, rows, installationIdByStoreKey, pairedMetaByIdentity, unavailableWorktrees } =
+        collectUnfilteredCatalogRows(deps, deps.membershipScan)
       const lineageById = store?.getAllWorktreeLineage?.() ?? {}
       const ownCrossStore = store?.getAllCrossStoreWorkspaceLineage?.() ?? {}
       const ownWorkspaceLineage = store?.getAllWorkspaceLineage?.() ?? {}
@@ -85,6 +88,7 @@ export function createRuntimeWindowOwnershipCatalog(
       )
       return {
         rows,
+        unavailableWorktrees,
         lineageById,
         crossStoreLineage,
         folderRecordOf: (row) => {
@@ -200,9 +204,7 @@ export function createRuntimeWindowOwnershipCatalog(
 
     findWorkspaceRow: (hostId, workspaceKey) =>
       lookupCatalogWorkspaceRow(deps, hostId, workspaceKey, () =>
-        collectUnfilteredCatalogRows(deps).rows.find(
-          (row) => rowHostOf(row.hostId) === hostId && row.id === workspaceKey
-        )
+        findCatalogWorkspaceRow(deps, hostId, workspaceKey)
       ),
 
     createWorkspaceRowLookup() {

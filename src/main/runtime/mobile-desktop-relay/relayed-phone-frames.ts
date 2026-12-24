@@ -5,6 +5,7 @@ import {
   COMPRESSED_FRAMES_CLIENT_CAPABILITY,
   compressedFramesDisabled
 } from '../../../shared/remote-runtime/e2ee/paired-e2ee-compressed-frame'
+import { AGENT_CLI_UPDATE_FINISH_EVENT_CLIENT_CAPABILITY } from '../../../shared/agent-launch/installation/agent-cli-update'
 import { RUNTIME_RPC_STAGED_REPLY_CLIENT_CAPABILITY } from '../../../shared/remote-runtime/rpc/runtime-rpc-staged-reply'
 import { IDLE_PASSIVE_CONTROL_CLIENT_CAPABILITY } from '../../../shared/remote-runtime/protocol/orcad-runtime-capabilities'
 import { RUNTIME_COMMIT_MESSAGE_HOST_KEY_PREFIX } from '../../../shared/source-control/ai/generation/commit-message-host-key'
@@ -15,7 +16,12 @@ import {
 
 export { RelayedPhoneReplies } from './relayed-phone-replies'
 
-const STRIPPED_ENVELOPE_FIELDS = new Set(['deviceToken', 'executionHost'])
+const STRIPPED_ENVELOPE_FIELDS = new Set([
+  'deviceToken',
+  'executionHost',
+  'expectedPeerFingerprint',
+  'personAsked'
+])
 
 // Swap every desktop-token occurrence, including composite subscription ids; field lists silently rot.
 export function rewriteRelayedPhoneRequest(
@@ -38,20 +44,24 @@ export function rewriteRelayedPhoneRequest(
 // Servers expose client-placed tabs only with this capability; mobile scope still cannot host them.
 // The passthrough socket inflates compressed v2 frames before rewriting, so the server->desktop hop stays compressed.
 // Strip rpc.staged-reply.v1: MobileDesktopRelay does not route rpc.readStagedReply back to execution servers.
+// Strip agent-cli-update.finish-event.v1: runtime.clientEvents.subscribe is desktop-local, so relayed phones
+// never receive a remote server's agentCliUpdateFinished events.
 // A relayed desktop/web client keeps exactly what it declares: the desktop app hosts client-placed
 // pages itself, and a browser tab cannot, so the relay never claims hosting on its behalf.
 export function relayedPhoneCapabilities(
   capabilities: readonly string[],
   addBrowserClientHost = true
 ): readonly string[] {
-  const withoutStagedReply = capabilities.filter(
-    (capability) => capability !== RUNTIME_RPC_STAGED_REPLY_CLIENT_CAPABILITY
+  const withoutUnrouted = capabilities.filter(
+    (capability) =>
+      capability !== RUNTIME_RPC_STAGED_REPLY_CLIENT_CAPABILITY &&
+      capability !== AGENT_CLI_UPDATE_FINISH_EVENT_CLIENT_CAPABILITY
   )
   const withCompression = compressedFramesDisabled()
-    ? withoutStagedReply.filter((capability) => capability !== COMPRESSED_FRAMES_CLIENT_CAPABILITY)
-    : withoutStagedReply.includes(COMPRESSED_FRAMES_CLIENT_CAPABILITY)
-      ? withoutStagedReply
-      : [...withoutStagedReply, COMPRESSED_FRAMES_CLIENT_CAPABILITY]
+    ? withoutUnrouted.filter((capability) => capability !== COMPRESSED_FRAMES_CLIENT_CAPABILITY)
+    : withoutUnrouted.includes(COMPRESSED_FRAMES_CLIENT_CAPABILITY)
+      ? withoutUnrouted
+      : [...withoutUnrouted, COMPRESSED_FRAMES_CLIENT_CAPABILITY]
   return !addBrowserClientHost || withCompression.includes(BROWSER_CLIENT_HOST_RUNTIME_CAPABILITY)
     ? withCompression
     : [...withCompression, BROWSER_CLIENT_HOST_RUNTIME_CAPABILITY]

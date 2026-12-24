@@ -3,7 +3,9 @@
 // lives in the store (and is what persists), so a restart or an unmounted sidebar cannot lose it.
 import { useEffect, useRef } from 'react'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { isTabWindow } from '@/lib/workspace/ownership/window-ownership-client'
+import { selectRightSidebarOwnerWorktreeId } from '@/lib/workspace/creation/worktree-creation-surface'
 import { useBotForWorkspace } from './bot-workspace'
 import type { ActiveRightSidebarTab } from '../../../../shared/ui-chrome/ui-chrome-types'
 
@@ -106,13 +108,14 @@ export function botTabStep(
 }
 
 export function useBotPanelMemory(): void {
-  const bot = useBotForWorkspace(useAppStore((s) => s.activeWorktreeId))
+  // Creation is no bot's page: the panel from before bots shows there, and a cancel re-enters the bot's page.
+  const bot = useBotForWorkspace(useAppStore(selectRightSidebarOwnerWorktreeId))
   useResetOtherBotConnectorPage(bot)
   // Popped-out single-tab windows own their right sidebar per window without bot-panel auto-open.
   const botId = isTabWindow() ? null : (bot?.id ?? null)
-  const open = useAppStore((s) => s.rightSidebarOpen)
-  const tab = useAppStore((s) => s.rightSidebarTab)
-  const routeRequestId = useAppStore((s) => s.rightSidebarRouteRequestId)
+  const open = useAppStoreKey('rightSidebarOpen')
+  const tab = useAppStoreKey('rightSidebarTab')
+  const routeRequestId = useAppStoreKey('rightSidebarRouteRequestId')
   const last = useRef<BotPanelFrame>({ botId: null, open, tab, routeRequestId })
 
   // Why an effect: the panel follows navigation, which arrives from many places outside this hook.

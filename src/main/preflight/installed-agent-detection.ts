@@ -28,8 +28,8 @@ export type InstalledAgentDetectionOptions = {
   agentCmdOverrides?: Partial<Record<TuiAgent, string>> | null
   /** Probe only this agent, for a caller that checks one agent rather than listing them all. */
   onlyTuiAgent?: TuiAgent
-  /** Atomically refresh cached WSL login PATH without evicting live callers. */
-  refreshWslGuestEnv?: boolean
+  /** Passive revalidation: reuse already-hydrated Windows registry PATH and Codex app dirs without new queries. */
+  useCachedPathOnly?: boolean
 }
 
 function activeDetectionCommands(
@@ -118,7 +118,7 @@ export async function detectInstalledAgents(
   ]
   const found = await detectAgentCommandsOnHost(probeCommands, {
     context,
-    refreshWslGuestEnv: options?.refreshWslGuestEnv
+    ...(options?.useCachedPathOnly ? { useCachedPathOnly: true } : {})
   })
   const detected = resolveDetectedTuiAgentIds(commands, found, runtime)
   // Orca's own copies live on this host, not in a WSL guest; terminals get their folders on PATH.

@@ -1,4 +1,12 @@
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -16,10 +24,12 @@ import {
 } from './bot-tool-credentials'
 import { readBotToolDetails } from './bot-tool-details'
 import { addBotTool, updateBotTool, type BotToolsHome } from './bot-tools-host'
+import { removeBotTool } from './bot-tools-removal'
 import { sessionMcpLaunchTools } from '../mcp-servers/session-mcp-launch'
 import {
   botOwnTools,
   botToolsPath,
+  changeBotToolEntries,
   changeBotToolServers,
   currentBotToolsRevision,
   readBotToolServers,
@@ -59,6 +69,42 @@ const relay = {
 }
 
 describe("a bot's tools file", () => {
+  it('never remakes a home that is gone, while the host list still makes its own folder', async () => {
+    const root = tempDir('bot-tools-gone-')
+    const home = join(root, 'home')
+    await expect(
+      changeBotToolServers(home, () => [{ ...notion, headers: { authorization: SECRET } }])
+    ).rejects.toThrow("This bot's folder was moved or deleted.")
+    expect(existsSync(home)).toBe(false)
+    expect(existsSync(botToolCredentialsPath(home))).toBe(false)
+
+    const hostList = join(root, 'host-list')
+    await changeBotToolEntries(hostList, () => [{ server: notion }])
+    expect(await readBotToolServers(hostList)).toEqual([notion])
+  })
+
+  it('signs no tool out when its removal is refused because the home is gone', async () => {
+    const root = tempDir('bot-tools-gone-')
+    const script = join(root, 'cli.cjs')
+    const ran = join(root, 'ran')
+    writeFileSync(script, `require("node:fs").writeFileSync(${JSON.stringify(ran)}, "")`)
+    const cli: BotToolsHome = {
+      agent: 'claude',
+      botId: 'scout',
+      folder: join(root, 'home'),
+      signInFolder: root,
+      otherBotFolders: [],
+      command: process.execPath,
+      prefixArgs: [script],
+      env: {},
+      accountHome: null
+    }
+    await expect(removeBotTool(cli, 'notion')).rejects.toThrow(
+      "This bot's folder was moved or deleted."
+    )
+    expect(existsSync(ran)).toBe(false)
+  })
+
   it("gives a session in the bot's home its servers and the bot's token", async () => {
     const folder = tempDir('bot-tools-file-')
     await writeBotToolServers(folder, [notion])
