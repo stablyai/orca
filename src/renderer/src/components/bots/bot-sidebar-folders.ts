@@ -10,9 +10,12 @@ import {
 } from '../../../../shared/bots/bot-folder-tree'
 import { readFolderSlots, rootOrder, unplacedRootKeys } from './bot-folder-ops'
 
-export { botFolderPath, indexBotFolders } from '../../../../shared/bots/bot-folder-tree'
 export {
-  applyFolderReorderDrop,
+  botFolderPath,
+  indexBotFolders,
+  isBotFolderKey as isFolderKey
+} from '../../../../shared/bots/bot-folder-tree'
+export {
   createBotFolder,
   deleteBotFolder,
   moveToFolder,

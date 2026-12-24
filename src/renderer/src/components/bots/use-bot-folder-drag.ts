@@ -4,24 +4,27 @@ import {
   matchesDragPointerMove,
   type DragPointerSession
 } from '@/components/sidebar/worktree-list/drag/drag-pointer-match'
+import { isSecondaryAppWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { saveFolders } from './bot-folder-storage'
 import { botFolderKey, isBotFolderKey } from '../../../../shared/bots/bot-folder-tree'
 import {
-  applyFolderReorderDrop,
   botFolderPath,
   indexBotFolders,
+  listBotFolders,
   moveToFolder,
-  snapshotVisibleOrder,
   type BotFolder,
   type FolderPlacement,
   type FolderLayout
 } from './bot-sidebar-folders'
+import { applyFolderReorderDrop, manualDropBase, type DropOrder } from './bot-folder-reorder-drop'
+import { folderOf, planFolderDrop } from './bot-folder-drop-plan'
 import { captureBotSortSwitchGuard, switchBotSortToManualAfterDrop } from './bot-manual-sort-switch'
 import type { BotSidebarSelectionEntry as Entry } from './use-bot-sidebar-selection'
 
 export type FolderDrag = {
   layout: FolderLayout
-  savedEntries: readonly Entry[]
+  /** The entries a drop may place, also those in other windows, so it keeps their places. */
+  order: readonly string[]
   visibleEntries: readonly Entry[]
   selectedEntries: readonly Entry[]
   clearSelection: () => void
@@ -161,6 +164,16 @@ function restoreFolderLayout(before: FolderLayout, after: FolderLayout): () => P
   }
 }
 
+function dropOrder({ layout, order, visibleEntries }: FolderDrag): DropOrder {
+  const partial = isSecondaryAppWindow()
+  const folders = partial ? listBotFolders(layout).map(({ folder }) => botFolderKey(folder.id)) : []
+  return {
+    savedOrder: order,
+    visibleOrder: [...folders, ...visibleEntries.map(({ id }) => id)],
+    partial
+  }
+}
+
 export function dropInBotFolders(
   event: PointerEvent,
   id: string,
@@ -177,41 +190,49 @@ export function dropInBotFolders(
   if (!target) {
     return
   }
-  const savedIds = drag.savedEntries.map((e) => e.id)
-  const visibleIds = drag.visibleEntries.map((e) => e.id)
-  const folderDrag = isBotFolderKey(id)
+  saveFolderDrop(target, drag, keys, manual)
+}
+
+export function saveFolderDrop(
+  target: Parameters<typeof planFolderDrop>[1],
+  drag: FolderDrag,
+  keys: readonly string[],
+  manual: boolean
+): void {
+  const [first] = keys
   const { folder, relativeTo, after } = target
-  if (relativeTo && keys.includes(relativeTo)) {
+  if (!first || (relativeTo && keys.includes(relativeTo))) {
     return
   }
+  const folderDrag = isBotFolderKey(first)
   const sortGuard = captureBotSortSwitchGuard()
   let switchesToManual = false
   let beforeLayout: FolderLayout | null = null
   let afterLayout: FolderLayout | null = null
   void saveFolders((layout) => {
-    const { byKey } = indexBotFolders(layout.folders)
-    const parentOf = (key: string) => byKey.get(key)?.id ?? null
-    if (relativeTo !== undefined && parentOf(relativeTo) !== folder) {
+    if (
+      relativeTo !== undefined &&
+      folder !== undefined &&
+      folderOf(layout, relativeTo) !== folder
+    ) {
       return layout
     }
     if (folderDrag && relativeTo !== undefined && after !== undefined) {
-      const result = applyFolderReorderDrop(layout, id, relativeTo, after, {
+      const result = applyFolderReorderDrop(layout, first, relativeTo, after, {
         manual,
-        savedOrder: savedIds,
-        visibleOrder: visibleIds
+        ...dropOrder(drag)
       })
       switchesToManual = result.switchesToManual
       beforeLayout = layout
       afterLayout = result.layout
       return result.layout
     }
-    // Moving agents into or out of a folder keeps the active sort; only same-container positional drops switch to Manual.
-    const changesMembership = keys.some((key) => parentOf(key) !== folder)
-    switchesToManual =
-      !manual && !changesMembership && relativeTo !== undefined && after !== undefined
-    const base = switchesToManual ? snapshotVisibleOrder(layout, visibleIds) : layout
-    const placement = !manual && changesMembership ? { folder } : { folder, relativeTo, after }
-    const moved = moveToFolder(base, keys, placement, switchesToManual ? visibleIds : savedIds)
+    const plan = planFolderDrop(layout, target, keys, manual)
+    switchesToManual = plan.switchesToManual
+    const { base, order } = switchesToManual
+      ? manualDropBase(layout, dropOrder(drag))
+      : { base: layout, order: drag.order }
+    const moved = moveToFolder(base, keys, plan.place, order)
     if (moved === base) {
       switchesToManual = false
       return layout

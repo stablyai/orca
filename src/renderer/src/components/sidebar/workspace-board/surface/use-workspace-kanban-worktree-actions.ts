@@ -1,5 +1,7 @@
 import { useCallback } from 'react'
 import { useAppStore } from '@/store'
+import { translate } from '@/i18n/i18n'
+import { toast } from 'sonner'
 import '../../workspace-status/presentation/workspace-status'
 import { getWorkspaceStatus } from '../../../../../../shared/workspace/status/workspace-statuses'
 import { switchSortToManualAfterDrop } from '../../worktree-list/listing/manual-sort-switch-toast'
@@ -108,12 +110,29 @@ export function useWorkspaceKanbanWorktreeActions(args: {
     }) => {
       // Cards that can't take this status (another paired host's column) aren't re-ranked either.
       const state = useAppStore.getState()
-      const rows = drop.worktreeKeys.flatMap((key) => {
+      const rows: Worktree[] = []
+      let refusedByHost = false
+      for (const key of drop.worktreeKeys) {
         const current = args.worktreeByKey.get(key)
-        return current && isWorkspaceStatusAllowedOnHost(state, current, drop.status)
-          ? [current]
-          : []
-      })
+        if (current && isWorkspaceStatusAllowedOnHost(state, current, drop.status)) {
+          rows.push(current)
+        } else if (current) {
+          refusedByHost = true
+        }
+      }
+      if (refusedByHost) {
+        toast.warning(
+          rows.length === 0
+            ? translate(
+                'auto.components.sidebar.WorkspaceKanbanDrawer.statusDropRefused',
+                'This status belongs to a different host.'
+              )
+            : translate(
+                'auto.components.sidebar.WorkspaceKanbanDrawer.statusDropPartiallyRefused',
+                'Some workspaces cannot use a status from another host.'
+              )
+        )
+      }
       if (rows.length === 0) {
         return
       }

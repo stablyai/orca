@@ -17,7 +17,7 @@ import type {
   AgentSessionThreadGoalResult
 } from '../../../../shared/agent-session/thread-goals/agent-session-thread-goal-wire'
 import type { AgentSessionPromptRequest } from './structured-agent-session-turns-prompt'
-import { refuseThreadGoalUnsupported, threadGoalPlan } from './structured-agent-session-thread-goal'
+import { prepareThreadGoalAgent, threadGoalPlan } from './structured-agent-session-thread-goal'
 import {
   mutateStructuredAgentSession,
   runStructuredAgentSessionMutation,
@@ -107,11 +107,12 @@ export function sendStructuredAgentSessionTurn(
               caller.telemetryOwnerKey
             )
           }
+          const admission = { ...params, readsAgent: caller.readsAgent }
           try {
             const sent = await sendTellingAdmitted(context.deps, record, params, ctx, () =>
               params.body.command
-                ? admitStructuredAgentSessionCommandSend(context, ctx, params)
-                : admitStructuredAgentSessionSend(context, ctx, params)
+                ? admitStructuredAgentSessionCommandSend(context, ctx, admission)
+                : admitStructuredAgentSessionSend(context, ctx, admission)
             )
             if (sent.ok) {
               await params.admitted?.()
@@ -308,8 +309,7 @@ export async function changeStructuredAgentSessionThreadGoal(
       ),
     {
       goal: true,
-      beforeAgent: (record) =>
-        refuseThreadGoalUnsupported(context.deps.adapter, context.deps.agents, record?.provider)
+      beforeAgent: (record) => prepareThreadGoalAgent(context, params, record?.provider)
     }
   )
 }

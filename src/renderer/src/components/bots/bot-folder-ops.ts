@@ -40,7 +40,7 @@ export function unplacedRootKeys(
   return entries.filter((key) => !isBotFolderKey(key) && !known.has(key) && !byKey.has(key))
 }
 
-function withRootOrder(folders: BotFolder[], order: string[]): FolderLayout {
+export function withRootOrder(folders: BotFolder[], order: string[]): FolderLayout {
   const byKey = new Map(folders.map((folder) => [botFolderKey(folder.id), folder]))
   const roots = order.flatMap((key) => {
     const folder = byKey.get(key)
@@ -79,18 +79,15 @@ export function createBotFolder(
     return layout
   }
   const key = botFolderKey(folder.id)
-  return unfoldFolderPath(
-    {
-      ...layout,
-      folders: [
-        ...layout.folders.map((item) =>
-          item === parent ? { ...item, keys: [...item.keys, key] } : item
-        ),
-        folder
-      ]
-    },
-    key
-  )
+  return {
+    ...layout,
+    folders: [
+      ...layout.folders.map((item) =>
+        item === parent ? { ...item, keys: [...item.keys, key] } : item
+      ),
+      folder
+    ]
+  }
 }
 
 export function deleteBotFolder(
@@ -250,35 +247,4 @@ export function reorderFolder(
     folders: [...roots, ...layout.folders.filter((folder) => byKey.has(botFolderKey(folder.id)))],
     loose: readFolderSlots(roots, layout.loose)
   }
-}
-
-// Reordering a folder among folders stays in the active sort; placing it among loose bots switches to Manual.
-export function applyFolderReorderDrop(
-  layout: FolderLayout,
-  id: string,
-  target: string,
-  after: boolean,
-  options: {
-    manual: boolean
-    savedOrder: readonly string[]
-    visibleOrder: readonly string[]
-  }
-): { layout: FolderLayout; switchesToManual: boolean } {
-  const switchesToManual = !options.manual && !isBotFolderKey(target)
-  const base = switchesToManual ? snapshotVisibleOrder(layout, options.visibleOrder) : layout
-  const order = options.manual
-    ? options.savedOrder
-    : switchesToManual
-      ? options.visibleOrder
-      : undefined
-  const { byKey } = indexBotFolders(base.folders)
-  const parent = byKey.get(target)
-  const moved =
-    byKey.get(id) === parent
-      ? reorderFolder(base, id, target, after, order)
-      : moveToFolder(base, [id], { folder: parent?.id ?? null, relativeTo: target, after }, order)
-  if (moved === base) {
-    return { layout, switchesToManual: false }
-  }
-  return { layout: moved, switchesToManual }
 }

@@ -85,8 +85,8 @@ export function MobileBotGroupPost({
           folderId={botFolderById.get(turn.botId)}
           session={sessions.get(turn.sessionId)}
           fontScale={fontScale}
-          onStop={() => onStop(turn.botId)}
-          onReply={() => onReply(turn.botId)}
+          onStop={onStop}
+          onReply={onReply}
         />
       ))}
       {message.remoteAsks?.map((ask) => (

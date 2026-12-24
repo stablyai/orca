@@ -1,9 +1,15 @@
 // @vitest-environment happy-dom
-import { expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
+import type { BotFolderMirror } from '../../../../shared/bots/bot-folder-mirror'
 import { normalizeBotFolderMirror } from '../../../../shared/bots/bot-folder-mirror'
 import { BOT_FOLDER_KEY } from './bot-folder-preference'
-import { saveFolders } from './bot-folder-storage'
+import { readBotFolders, saveFolders, toggleBotFolder } from './bot-folder-storage'
 import { listBotFolders, readFolderLayout } from './bot-sidebar-folders'
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+  localStorage.removeItem(BOT_FOLDER_KEY)
+})
 
 it('keeps the tree, manual slots and direct members after an older client saves a fold', async () => {
   const originalLocks = Object.getOwnPropertyDescriptor(navigator, 'locks')
@@ -73,4 +79,24 @@ it('keeps the tree, manual slots and direct members after an older client saves 
       Reflect.deleteProperty(navigator, 'locks')
     }
   }
+})
+
+it('tells main the saved fold again when a new one could not be saved', async () => {
+  const folds: unknown[] = []
+  vi.stubGlobal('api', {
+    ui: {
+      set: async ({ botSidebarFolders }: { botSidebarFolders: BotFolderMirror }) =>
+        void folds.push(botSidebarFolders.folders.map(({ folded }) => folded))
+    }
+  })
+  vi.stubGlobal('navigator', { locks: { request: async (_: string, run: () => boolean) => run() } })
+  await saveFolders((layout) => ({
+    ...layout,
+    folders: [
+      { id: 'f', name: 'Release', icon: { type: 'emoji', emoji: '🚀' }, keys: ['a'], folded: false }
+    ]
+  }))
+  vi.stubGlobal('navigator', { locks: { request: () => Promise.reject(new Error('full')) } })
+  toggleBotFolder(readBotFolders()[0]!)
+  await vi.waitFor(() => expect(folds).toEqual([[true], [false]]))
 })

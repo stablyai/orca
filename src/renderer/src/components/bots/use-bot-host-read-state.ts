@@ -49,5 +49,9 @@ export function useBotHostReadState(
 export function useBotHostReadPending(read: BotHostRead<unknown>, bot: Bot | null): boolean {
   const key = bot ? botRefKey(bot) : null
   const getPending = useCallback((): boolean => (key ? read.pending(key) : false), [read, key])
-  return useSyncExternalStore(key ? read.subscribePending : NO_SUBSCRIPTION, getPending, getPending)
+  const subscribe = useCallback(
+    (listener: () => void) => (key ? read.subscribePending(key, listener) : NO_SUBSCRIPTION()),
+    [read, key]
+  )
+  return useSyncExternalStore(subscribe, getPending, getPending)
 }

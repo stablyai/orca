@@ -2,6 +2,7 @@ import { OrcaRuntimeWithTitlelessPaneAgentIdentity } from '../wait/titleless-pan
 import type { RuntimeAgentPromptWriteOptions } from './agent-prompt-write-options'
 import {
   AGENT_PROMPT_SUBMIT,
+  cursorCollapsesPaste,
   isHeldAgentPromptDraft,
   openCodeCollapsesPaste
 } from '../../../../shared/agent-launch/startup/agent-prompt-injection'
@@ -18,6 +19,7 @@ import {
   verifyDeferredPointerOnProviderScreen,
   type DeferredPointerComposerState
 } from './agent-composer-draft-reader'
+import { readCursorAgentPasteDraft } from '../../../../shared/terminal/input/cursor-agent-composer-draft'
 
 /** How often a held prompt is re-read when the agent sets no blind-retry delay. */
 const HELD_PROMPT_RECHECK_MS = 1000
@@ -60,8 +62,12 @@ export abstract class OrcaRuntimeWithResubmitHeldAgentPrompt extends OrcaRuntime
   ): Promise<number> {
     const agent = this.getPtyAgent(ptyId)
     const retriesAfterSend = agent === 'opencode' || agent === 'opencode2' || agent === 'omp'
-    // Why: a busy Pi, OMP or OpenCode steers or queues the send, with no new turn edge to end the wait on.
-    if ((retriesAfterSend || agent === 'pi') && held.baseline.status === 'working') {
+    // Why: a busy Pi, OMP, OpenCode or Cursor steers or queues the send, with no new turn edge to end the wait on.
+    const queuesWhileBusy = retriesAfterSend || agent === 'pi' || agent === 'cursor'
+    if (queuesWhileBusy && held.baseline.status === 'working') {
+      return Promise.resolve(0)
+    }
+    if (agent === 'cursor' && !this.mayCursorHoldPaste(ptyId, held.prompt)) {
       return Promise.resolve(0)
     }
     if (!retriesAfterSend) {
@@ -76,6 +82,17 @@ export abstract class OrcaRuntimeWithResubmitHeldAgentPrompt extends OrcaRuntime
       options.onHeldPromptRetry?.(retry)
     }
     return Promise.resolve(0)
+  }
+
+  /** Whether Cursor may hold `prompt` unsent: it drops only an Enter it reads along with the paste,
+   *  so its chip already on screen means Enter came after. Call in Enter's event-loop turn, before
+   *  the PTY can answer it. */
+  private mayCursorHoldPaste(ptyId: string, prompt: string | undefined): boolean {
+    if (prompt === undefined || !cursorCollapsesPaste(prompt)) {
+      return false
+    }
+    const draft = readCursorAgentPasteDraft(this.readRuledScreen(ptyId)?.lines ?? [])
+    return !isHeldAgentPromptDraft(draft ?? undefined, prompt, 0)
   }
 
   /** Arms, before a typed mailbox notice's Enter, the same held-prompt retry a send gets: at most one
@@ -146,7 +163,7 @@ export abstract class OrcaRuntimeWithResubmitHeldAgentPrompt extends OrcaRuntime
   }
 
   /** Retry blind Enter and drafts held by Windows input-record pastes, starting dsh launchpads and
-   *  chat composers or OpenCode's async paste; retries cannot fail a submitted prompt. */
+   *  chat composers or OpenCode's and Cursor's late pastes; retries cannot fail a submitted prompt. */
   private async resubmitHeldAgentPrompt(
     ptyId: string,
     generation: number,

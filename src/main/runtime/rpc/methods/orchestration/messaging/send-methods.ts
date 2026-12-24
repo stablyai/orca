@@ -69,7 +69,7 @@ export const ORCHESTRATION_SEND_METHODS = [
       const reporter = resolveWorkerReporterIdentity(runtime, db, {
         from,
         authority: orchestrationCompatibilityCallerAuthority,
-        hasSessionCaller: Boolean(orchestrationCaller),
+        sessionCaller: orchestrationCaller,
         evidence: orchestrationCompatibilityEvidence
       })
       const sender = orchestrationCallerIdentity(runtime, {

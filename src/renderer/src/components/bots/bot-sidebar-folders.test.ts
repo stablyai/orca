@@ -1,6 +1,5 @@
 import { expect, it } from 'vitest'
 import {
-  applyFolderReorderDrop,
   arrangeFolders,
   createBotFolder,
   deleteBotFolder,
@@ -10,6 +9,7 @@ import {
   snapshotVisibleOrder,
   unfoldFolderPath
 } from './bot-sidebar-folders'
+import { applyFolderReorderDrop } from './bot-folder-reorder-drop'
 
 it('keeps a disconnected host’s placement through a partial roster move and reload', () => {
   const saved = readFolderLayout(

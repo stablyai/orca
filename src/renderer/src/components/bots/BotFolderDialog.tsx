@@ -13,6 +13,7 @@ import {
 } from '@/components/ui/dialog'
 import { ImeInput } from '@/lib/text-input/ime/ime-text-field'
 import { cn } from '@/lib/class-names'
+import { isSecondaryAppWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { useTranslate } from '@/i18n/use-translate'
 import { BotFolderIconPicker } from './BotFolderIconPicker'
 import { BotFolderIconPopover } from './BotFolderIconPopover'
@@ -29,19 +30,22 @@ import {
   type BotFolder,
   type FolderLayout
 } from './bot-sidebar-folders'
-import { saveFolders } from './bot-folder-storage'
+import { saveFolders, unfoldBotFolder } from './bot-folder-storage'
 import type { BotSidebarSelectionEntry as Entry } from './use-bot-sidebar-selection'
 
 export function BotFolderDialog({
   action,
   layout,
   entries,
+  order,
   onClose,
   onSaved
 }: {
   action: FolderAction
   layout: FolderLayout
   entries: readonly Entry[]
+  /** Every entry's id, also of those in other windows. */
+  order: readonly string[]
   onClose: () => void
   onSaved: (folderId: string | null) => void
 }) {
@@ -105,8 +109,9 @@ export function BotFolderDialog({
       return
     }
     setSavingLayout(layout)
+    const unfoldsHere = isSecondaryAppWindow()
     const id = folder?.id ?? createNonSecureContextUuid()
-    const entryIds = entries.map((entry) => entry.id)
+    const revealKey = adding ? chosen[0] : subfolder ? botFolderKey(id) : undefined
     let saved = false
     try {
       saved = await saveFolders((value) => {
@@ -116,7 +121,10 @@ export function BotFolderDialog({
         if (creating) {
           const next: BotFolder = { id, name: name.trim(), ...appearance, folded: false, keys: [] }
           const created = createBotFolder(value, next, action.parentId ?? null)
-          return chosen.length ? moveToFolder(created, chosen, { folder: id }, entryIds) : created
+          const moved = chosen.length
+            ? moveToFolder(created, chosen, { folder: id }, order)
+            : created
+          return revealKey && !unfoldsHere ? unfoldFolderPath(moved, revealKey) : moved
         }
         const current = value.folders.find((f) => f.id === id)
         if (!current || !folder || current.name !== folder.name) {
@@ -134,7 +142,7 @@ export function BotFolderDialog({
           if (current.keys.some((key) => !original.has(key))) {
             return value
           }
-          return deleteBotFolder(value, id, entryIds)
+          return deleteBotFolder(value, id, order)
         }
         const updated = {
           ...value,
@@ -142,24 +150,23 @@ export function BotFolderDialog({
             f.id !== id
               ? f
               : adding
-                ? { ...f, folded: false }
+                ? { ...f, folded: unfoldsHere ? f.folded : false }
                 : action.kind === 'icon'
                   ? { ...f, ...appearance }
                   : { ...f, name: name.trim() }
           )
         }
-        return adding
-          ? unfoldFolderPath(
-              moveToFolder(updated, chosen, { folder: id }, entryIds),
-              botFolderKey(id)
-            )
-          : updated
+        const moved = adding ? moveToFolder(updated, chosen, { folder: id }, order) : updated
+        return revealKey && !unfoldsHere ? unfoldFolderPath(moved, revealKey) : moved
       }, creating && !subfolder)
     } catch {
       setSavingLayout(null)
       return
     }
     if (saved) {
+      if (unfoldsHere && revealKey) {
+        unfoldBotFolder(revealKey, () => true)
+      }
       onSaved(deleting ? null : id)
     } else {
       setSavingLayout(null)

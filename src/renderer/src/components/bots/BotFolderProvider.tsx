@@ -13,7 +13,8 @@ import { lazyWithPreload } from '@/app-shell/startup/lazy-with-retry'
 import { FolderMenuContext, type FolderAction } from './BotFolderMenu'
 import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
-import { saveFolders } from './bot-folder-storage'
+import { isSecondaryAppWindow } from '@/lib/workspace/ownership/window-ownership-client'
+import { saveFolders, unfoldBotFolder } from './bot-folder-storage'
 import { botFolderKey } from '../../../../shared/bots/bot-folder-tree'
 import {
   indexBotFolders,
@@ -34,6 +35,7 @@ export function BotFolderProvider({
   enabled,
   layout,
   manual,
+  order,
   savedEntries,
   selectionForEntry,
   listRef,
@@ -44,6 +46,8 @@ export function BotFolderProvider({
   enabled: boolean
   manual: boolean
   layout: FolderLayout
+  /** The entries a write may place, also those in other windows, so it keeps their places. */
+  order: readonly string[]
   savedEntries: readonly BotSidebarSelectionEntry[]
   selectionForEntry: (entry: BotSidebarSelectionEntry) => BotSidebarRowSelection
   listRef: RefObject<HTMLDivElement | null>
@@ -101,7 +105,7 @@ export function BotFolderProvider({
     if (!enabled) {
       return null
     }
-    const order = savedEntries.map((entry) => entry.id)
+    const unfoldsHere = isSecondaryAppWindow()
     const move = (keys: readonly string[], id: string | null, from?: string) => {
       const ticket = ++revision.current
       let target = id
@@ -118,18 +122,21 @@ export function BotFolderProvider({
           return current
         }
         const moved = moveToFolder(current, keys, { folder: target }, order)
-        return moved !== current && target !== null
+        return moved !== current && target !== null && !unfoldsHere
           ? unfoldFolderPath(moved, botFolderKey(target))
           : moved
       }).then((saved) => {
         if (saved && ticket === revision.current) {
+          if (unfoldsHere && target !== null) {
+            unfoldBotFolder(botFolderKey(target), () => true)
+          }
           finishFolderEdit(target)
         }
       })
     }
     return {
       layout,
-      manualOrder: manual ? order : undefined,
+      manualOrder: manual || unfoldsHere ? order : undefined,
       edit: (action: FolderAction) => {
         revision.current++
         setFolderAction(action)
@@ -137,7 +144,7 @@ export function BotFolderProvider({
       move,
       moveUp: (keys: readonly string[], parentId: string) => move(keys, null, parentId)
     }
-  }, [enabled, layout, manual, savedEntries, finishFolderEdit, t])
+  }, [enabled, layout, manual, order, finishFolderEdit, t])
   return (
     <FolderMenuContext.Provider value={menu}>
       {children}
@@ -147,6 +154,7 @@ export function BotFolderProvider({
             action={folderAction}
             entries={savedEntries}
             layout={layout}
+            order={order}
             onClose={() => setFolderAction(null)}
             onSaved={(id) => {
               setFolderAction(null)

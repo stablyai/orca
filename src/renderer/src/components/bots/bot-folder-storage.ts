@@ -1,15 +1,19 @@
 import { committedTransaction, indexedDbConnection } from '@/app-shell/storage/indexeddb-connection'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
-import { botFolderMirrorOf } from '../../../../shared/bots/bot-folder-mirror'
+import { botFolderFoldKey, botFolderMirrorOf } from '../../../../shared/bots/bot-folder-mirror'
 import { useEffect, useSyncExternalStore } from 'react'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
+import { appStoreActions } from '@/store/actions'
+import { useAppStore } from '@/store'
+import { isSecondaryAppWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import {
   botFolderPath,
   decodeFolderLayout,
   indexBotFolders,
   serializeFolderLayout,
   unfoldFolderPath,
+  type BotFolder,
   type FolderLayout
 } from './bot-sidebar-folders'
 import {
@@ -157,8 +161,37 @@ export function saveFolders(
     return true
   })
 }
+
+export const readBotFolders = (): readonly BotFolder[] => read().layout.folders
+
+/** Main's fold is part of the shared layout; every other window folds for itself. */
+export function toggleBotFolder({ id, folded }: BotFolder): void {
+  if (isSecondaryAppWindow()) {
+    appStoreActions.toggleCollapsedGroup(botFolderFoldKey(id))
+    return
+  }
+  const edit = (layout: FolderLayout): FolderLayout => ({
+    ...layout,
+    folders: layout.folders.map((f) => (f.id === id ? { ...f, folded: !folded } : f))
+  })
+  // Saving waits for a lock; a move started right after this click must already find the fold.
+  const mirror = (layout: FolderLayout) => !isWebClientLocation() && void mirrorFolders(layout)
+  mirror(edit(read().layout))
+  void saveFolders(edit).then((saved) => saved || mirror(read().layout))
+}
+
 export function unfoldBotFolder(entryId: string, current: () => boolean): boolean {
   const original = botFolderPath(indexBotFolders(read().layout.folders).byKey, entryId)
+  if (isSecondaryAppWindow()) {
+    const { collapsedGroups } = useAppStore.getState()
+    const path = new Set(original.map(({ id }) => botFolderFoldKey(id)))
+    const open = new Set([...collapsedGroups].filter((key) => !path.has(key)))
+    if (open.size === collapsedGroups.size || !current()) {
+      return false
+    }
+    appStoreActions.setCollapsedGroups(open)
+    return true
+  }
   if (!original.some((folder) => folder.folded)) {
     return false
   }

@@ -1,4 +1,4 @@
-import { memo, useMemo, useState } from 'react'
+import { type ComponentProps, memo, useCallback, useMemo, useState } from 'react'
 import { View } from 'react-native'
 import {
   arrangeByFolders,
@@ -7,7 +7,7 @@ import {
 import { Presence } from '../../components/motion/AutoHeight'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { MobileHomeSectionHeading } from '../MobileHomeSectionHeading'
-import type { HomeBotFolder } from './home-bot-folders'
+import { homeBotFolderSummary, type HomeBotFolder } from './home-bot-folders'
 import type { HomeBotRow } from './home-bot-rows'
 import { botFaceState } from './MobileHomeBotFace'
 import { MobileHomeBotFolderRow } from './MobileHomeBotFolderRow'
@@ -109,6 +109,9 @@ export const MobileHomeBotsList = memo(function MobileHomeBotsList(props: {
     return keys
   }, [narrowed, rows, listedRows, props.query])
   const [folds, setFolds] = useState<ReadonlyMap<string, boolean>>(() => new Map())
+  const setFolded = useCallback((id: string, folded: boolean) => {
+    setFolds((prev) => new Map(prev).set(id, folded))
+  }, [])
   // Seed once per folder so a refresh cannot change the phone's disclosure state.
   let seeded: Map<string, boolean> | undefined
   for (const folder of folders) {
@@ -119,6 +122,7 @@ export const MobileHomeBotsList = memo(function MobileHomeBotsList(props: {
   }
   if (seeded) {
     setFolds(seeded)
+    return null
   }
   if (rows.length === 0) {
     return null
@@ -156,18 +160,34 @@ export const MobileHomeBotsList = memo(function MobileHomeBotsList(props: {
           name={title}
           icon={folder.icon}
           color={folder.color}
-          rows={descendants}
+          id={folder.id}
+          {...homeBotFolderSummary(descendants, folded)}
           folded={folded}
           t={t}
-          onToggle={() => setFolds((prev) => new Map(prev).set(folder.id, !folded))}
+          onFoldChange={setFolded}
         />
-        <Presence>
-          {folded
-            ? null
-            : children.map((child, at) =>
-                renderEntry(child, depth + 1, at === children.length - 1 ? 'last' : 'middle')
-              )}
-        </Presence>
+        {folder.children.length ? (
+          <Presence>
+            {folded
+              ? null
+              : children.map((child, at) =>
+                  renderEntry(child, depth + 1, at === children.length - 1 ? 'last' : 'middle')
+                )}
+          </Presence>
+        ) : (
+          <FolderMembers
+            items={
+              folded
+                ? null
+                : descendants.map((row) => ({
+                    row,
+                    state: botFaceState(row, props.askingBotIds),
+                    nameComputer: named.has(row.key)
+                  }))
+            }
+            onOpen={props.onOpen}
+          />
+        )}
       </View>
     )
   }
@@ -204,3 +224,50 @@ export const MobileHomeBotsList = memo(function MobileHomeBotsList(props: {
     </>
   )
 })
+
+type RowProps = ComponentProps<typeof MobileHomeBotListRow>
+type FolderMembersProps = {
+  items: readonly Pick<RowProps, 'row' | 'state' | 'nameComputer'>[] | null
+  onOpen: RowProps['onOpen']
+}
+
+// Home keeps unchanged rows by reference. Leave deep comparisons to the individual rows.
+function sameFolderMembers(a: FolderMembersProps, b: FolderMembersProps): boolean {
+  if (a.onOpen !== b.onOpen) {
+    return false
+  }
+  const next = b.items
+  if (!a.items || !next) {
+    return a.items === next
+  }
+  return (
+    a.items.length === next.length &&
+    a.items.every((item, index) => {
+      const other = next[index]!
+      return (
+        item.row === other.row &&
+        item.state === other.state &&
+        item.nameComputer === other.nameComputer
+      )
+    })
+  )
+}
+
+function FolderMembersComponent({ items, onOpen }: FolderMembersProps) {
+  return (
+    <Presence>
+      {items?.map(({ row, state, nameComputer }, at) => (
+        <MobileHomeBotListRow
+          key={row.key}
+          row={row}
+          state={state}
+          nameComputer={nameComputer}
+          nested={at === items.length - 1 ? 'last' : 'middle'}
+          onOpen={onOpen}
+        />
+      )) ?? null}
+    </Presence>
+  )
+}
+
+const FolderMembers = memo(FolderMembersComponent, sameFolderMembers)
