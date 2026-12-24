@@ -25,6 +25,7 @@ import {
   filesystemPathToFileUri
 } from '../../../../../../shared/file-links/file-uri-path'
 import { toSameFolderFileLinkHref } from '../../../../../../shared/file-links/file-link-location'
+import { rehypeProseDirection } from '@/lib/markdown/rehype-prose-direction'
 
 const WINDOWS_DRIVE_PATH_PATTERN = /^[A-Za-z]:[\\/]/
 
@@ -172,7 +173,8 @@ export const MARKDOWN_REMARK_PLUGINS: MarkdownPluginList = [
 export const MARKDOWN_REHYPE_NORMALIZATION_PLUGINS: MarkdownPluginList = [
   rehypeNamedAnchorIds,
   [rehypeSanitize, markdownPreviewSanitizeSchema],
-  rehypeSlug
+  rehypeSlug,
+  rehypeProseDirection
 ]
 export const MARKDOWN_REHYPE_EXPANSION_PLUGINS: MarkdownPluginList = [
   rehypePierreHighlight,

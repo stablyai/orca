@@ -22,6 +22,8 @@ import {
   insertNativeChatPromptSuggestion
 } from './native-chat-prompt-suggestion-accept'
 import { NativeChatPromptSuggestionBadge } from './NativeChatPromptSuggestionBadge'
+import { useNativeChatTextDirection } from '../controls/native-chat-text-direction-preference'
+import { nativeChatProseDirection } from '../../native-chat-prose-direction'
 import { useNativeChatDockJoinedCard } from '../../pane/dock/native-chat-dock-joined-card'
 
 function noop(): void {}
@@ -98,6 +100,7 @@ export function NativeChatComposerField({
   const saveReason = editSession && sendButtonDisabled ? editSession.saveBlockedReason : undefined
   const draftNotSaved = useNativeChatComposerDraftUnsaved(draftScopeKey)
   const glowing = useNativeChatComposerGlow(draftScopeKey)
+  const [textDirection] = useNativeChatTextDirection()
   const optionCount =
     autocomplete.mode === 'slash'
       ? autocomplete.items.length
@@ -345,7 +348,7 @@ export function NativeChatComposerField({
                 className={cn(
                   'w-full bg-transparent px-2 py-1 text-sm outline-none',
                   launch
-                    ? 'min-h-12 max-h-[calc(10lh+0.5rem)] text-foreground placeholder:text-muted-foreground [&_p.is-editor-empty:only-child]:before:!h-auto [&_p.is-editor-empty:only-child]:before:w-full [&_p.is-editor-empty:only-child]:before:mr-[-100%]'
+                    ? 'min-h-12 max-h-[calc(10lh+0.5rem)] text-foreground placeholder:text-muted-foreground [&_p.is-editor-empty:only-child]:before:!h-auto [&_p.is-editor-empty:only-child]:before:w-full [&_p.is-editor-empty:only-child]:before:me-[-100%]'
                     : [
                         editSession
                           ? 'max-h-[calc(8lh+0.5rem)]'
@@ -375,6 +378,11 @@ export function NativeChatComposerField({
               {placeholderSuggestion ? (
                 <NativeChatPromptSuggestionBadge
                   suggestion={placeholderSuggestion}
+                  direction={
+                    textDirection === 'auto'
+                      ? nativeChatProseDirection(placeholderSuggestion)
+                      : textDirection
+                  }
                   onAccept={acceptSuggestion}
                 />
               ) : null}
