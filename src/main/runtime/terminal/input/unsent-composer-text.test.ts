@@ -18,7 +18,6 @@ const CODEX_TALL_DRAFT =
   '\x1b[?25h\x1b[H\x1b[2J\x1b[10;1H\x1b[1m›\x1b[22m fourth line\x1b[10;97H\x1b[2m↑\x1b[22m' +
   '\x1b[11;1H  fifth line'
 
-const CONVERSATION = { key: 'session_id' as const, id: 'conv' }
 const at = (accountId: string) => ({
   state: { accounts: [], activeAccountId: accountId },
   accountId
@@ -46,13 +45,12 @@ class ComposerRuntime extends OrcaRuntimeService {
   }
 
   runClaudeConversation(ptyId: string, accountId: string): void {
-    this.restartedClaudePanes.set(ptyId, { session: CONVERSATION, accountId })
+    this.restartedClaudePanes.set(ptyId, { session: { key: 'session_id', id: ptyId }, accountId })
   }
 
   protected claudePaneOf(pty: RuntimePtyWorktreeRecord) {
-    return this.restartedClaudePanes.has(pty.ptyId)
-      ? { pty, paneKey: pty.ptyId, session: CONVERSATION }
-      : null
+    const running = this.restartedClaudePanes.get(pty.ptyId)
+    return running ? { pty, paneKey: pty.ptyId, session: running.session } : null
   }
 }
 
@@ -153,23 +151,34 @@ it('names the Claude terminals that may have unsent text when the CLI or a phone
 })
 
 it('keeps text typed while a terminal waits for the host to restart it, unless a person chose to', async () => {
-  const panes = await runtimeShowing([['waiting', 'claude', CLAUDE_EMPTY]])
-  panes.runClaudeConversation('waiting', 'a')
+  const panes = await runtimeShowing([
+    ['typed', 'claude', CLAUDE_EMPTY],
+    ['mid-frame', 'claude', CLAUDE_EMPTY]
+  ])
+  panes.runClaudeConversation('typed', 'a')
+  panes.runClaudeConversation('mid-frame', 'a')
   panes.showSelectedClaudeAccount('b')
-  const wouldStop: boolean[] = []
+  const wouldStop: [ptyId: string, stops: boolean][] = []
   vi.spyOn(panes, 'restartAgentPaneInPlace').mockImplementation(
     async (ptyId, _session, stillCurrent, beforeStop) => {
-      panes.onPtyData(ptyId, CLAUDE_DRAFT, 2)
+      panes.onPtyData(ptyId, ptyId === 'typed' ? CLAUDE_DRAFT : '\x1b[?2026h', 2)
       const current = await stillCurrent?.()
-      wouldStop.push(!!current && !!beforeStop?.(panes['ptysById'].get(ptyId)!))
+      wouldStop.push([ptyId, !!current && !!beforeStop?.(panes['ptysById'].get(ptyId)!)])
       return { ok: false, reason: 'busy' }
     }
   )
 
   await panes.moveRunningClaudePanes({ ...A_TO_B, runningSessions: 'restart' })
-  await vi.waitFor(() => expect(wouldStop).toEqual([false]))
-  // Under Ask, the switch leaves the same terminal running until a person answers.
-  expect(await panes.moveRunningClaudePanes(A_TO_B)).toMatchObject({ canRestart: 1 })
+  // The plan read both prompts as empty, so one unreadable by now still moves as announced.
+  const switched = [
+    ['typed', false],
+    ['mid-frame', true]
+  ]
+  await vi.waitFor(() => expect(wouldStop).toEqual(switched))
+  // Under Ask, the switch leaves the same terminals running until a person answers.
+  expect(await panes.moveRunningClaudePanes(A_TO_B)).toMatchObject({ canRestart: 2 })
   await panes.moveRunningClaudePanes({ ...A_TO_B, answersAskFor: 'b' })
-  await vi.waitFor(() => expect(wouldStop).toEqual([false, true]))
+  await vi.waitFor(() =>
+    expect(wouldStop).toEqual([...switched, ['typed', true], ['mid-frame', true]])
+  )
 })

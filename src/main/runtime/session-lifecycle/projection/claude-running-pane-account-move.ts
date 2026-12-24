@@ -16,21 +16,12 @@ import {
   claudeHostAccountSwitch,
   countClaudeSessionHolders,
   resolveHostClaudePaneFolder,
-  type AskedClaudeMove
+  type AskedClaudeMove,
+  type ClaudePane,
+  type ClaudePaneRestart
 } from './claude-host-account-switch'
 import type { ClaudeHostRunningSessionsMove } from '../../../../shared/agent-accounts/managed-account-types'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
-
-type ClaudePane = {
-  pty: RuntimePtyWorktreeRecord
-  paneKey: string
-  session: AgentProviderSessionMetadata | null
-}
-type ClaudePaneRestart = ClaudePane & {
-  session: AgentProviderSessionMetadata
-  /** Only a person's answer to Ask may discard what is typed in the prompt. */
-  keepsUnsentText: boolean
-}
 
 /** The host moves its own running Claude terminals when its account switches: all of them on a host
  *  with no window (serve, orcad), and on a desktop the ones its window doesn't hold. */
@@ -269,19 +260,14 @@ export abstract class OrcaRuntimeWithClaudeRunningPaneAccountMove extends OrcaRu
     }
     const host = this.accounts.getClaudeAccountsSnapshot()
     const saved = this.store?.getSettings().claudeManagedAccounts ?? []
-    if (
-      isClaudePaneOnAccount(
-        resolveHostClaudePaneFolder(
-          this.restartedClaudePanes.get(pane.pty.ptyId),
-          pane.session?.transcriptPath,
-          saved,
-          host,
-          process.platform
-        ),
-        claudeLaunchAccountId(host, host.activeAccountId),
-        host
-      )
-    ) {
+    const folder = resolveHostClaudePaneFolder(
+      this.restartedClaudePanes.get(pane.pty.ptyId),
+      pane.session?.transcriptPath,
+      saved,
+      host,
+      process.platform
+    )
+    if (isClaudePaneOnAccount(folder, claudeLaunchAccountId(host, host.activeAccountId), host)) {
       return false
     }
     return (
@@ -297,16 +283,29 @@ export abstract class OrcaRuntimeWithClaudeRunningPaneAccountMove extends OrcaRu
     for (let attempt = 0; attempt < 3; attempt += 1) {
       const epoch = this.claudeSelectionEpoch
       const restarting = ptyId
+      let heldForUnsentText = false
       const result = await this.restartAgentPaneInPlace(
         restarting,
         { agent: 'claude', providerSession: session },
-        // Read again here: earlier restarts take seconds, long enough to type a prompt.
-        async () =>
-          (await this.claudePaneStillMoves(restarting, session, attempt > 0)) &&
-          (!keepsUnsentText || (await this.readUnsentText(restarting)) === false),
-        () => !(keepsUnsentText && this.composerHoldsUnsentText(restarting))
+        async () => {
+          const moves = await this.claudePaneStillMoves(restarting, session, attempt > 0)
+          // The switch already said this restarts, so only text surely typed since holds it.
+          heldForUnsentText =
+            moves && keepsUnsentText && (await this.readUnsentText(restarting)) === true
+          return moves && !heldForUnsentText
+        },
+        () => {
+          heldForUnsentText = keepsUnsentText && this.composerHoldsUnsentText(restarting)
+          return !heldForUnsentText
+        }
       )
       if (!result.ok) {
+        if (heldForUnsentText) {
+          this.notifier?.agentHeldForUnsentText?.(restarting, {
+            agent: 'claude',
+            worktreeId: pane.pty.worktreeId
+          })
+        }
         // After a stop (create_failed) the pane shows a failed start; a view or Start resumes it.
         console.warn('[runtime] a Claude terminal did not move to the selected account', {
           ptyId: restarting,
