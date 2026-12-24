@@ -2,7 +2,11 @@
 // bot carries (secrets, risky setup commands, hidden characters). A flag is a reason to look; no flag
 // never means the text is safe.
 import { redactString } from '../observability/redactor'
-import { getCommandTokenPathBasename } from '../shell/command-resolution/command-token-scanner'
+import {
+  COMMAND_TOKEN_SCAN_MAX_CHARS,
+  getCommandTokenPathBasename
+} from '../shell/command-resolution/command-token-scanner'
+import { splitCommandLists } from '../shell/command-resolution/command-list-split'
 
 // "password: x", "API key is x", "Authorization: Bearer x": a secret word, then a value. Matched against
 // the line with camelCase and snake_case split, so accessToken and DATABASE_PASSWORD read as words.
@@ -188,26 +192,71 @@ function commandName(word: string): string {
     .replace(/\.(?:exe|cmd|bat|ps1)$/, '')
 }
 
-function pipesToShell(words: readonly string[], line: string): boolean {
-  if (FETCH_SUBSTITUTION.test(line)) {
-    return true
-  }
+/** Whether a word `isSource` picks is later piped into something that runs its input. */
+function pipesSourceToShell(
+  words: readonly string[],
+  isSource: (word: string) => boolean,
+  runsInput: (words: readonly string[], index: number) => boolean
+): boolean {
   let fetched = false
   for (let index = 0; index < words.length; index++) {
-    const word = words[index]
-    const name = commandName(word)
-    if (FETCH_TOOLS.has(name)) {
-      fetched = true
-    } else if (word === '&&' || word === '||' || word === ';') {
-      fetched = false
-    } else if (fetched && word === '|') {
+    if (words[index] !== '|') {
+      fetched ||= isSource(words[index])
+    } else if (fetched) {
       let next = index + 1
       while (next < words.length && commandName(words[next]) === 'sudo') {
         next++
       }
-      if (next < words.length && SHELLS.has(commandName(words[next]))) {
+      if (next < words.length && runsInput(words, next)) {
         return true
       }
+    }
+  }
+  return false
+}
+
+const isFetchTool = (word: string): boolean => FETCH_TOOLS.has(commandName(word))
+
+const isShell = (words: readonly string[], index: number): boolean =>
+  SHELLS.has(commandName(words[index]))
+
+/** `node -e …` and `python3 -m …` read piped input as data; a shell's `-e` still runs it. */
+function runsFileInput(words: readonly string[], index: number): boolean {
+  const inlineProgram =
+    /^(?:python3?|node|perl|ruby)$/.test(commandName(words[index])) &&
+    /^(?:-[cem]|--eval)$/.test(words[index + 1] ?? '')
+  return isShell(words, index) && !inlineProgram
+}
+
+/** The file a word names, also when attached to its option or redirect: `-oi.sh`, `--output=i.sh`, `>i.sh`. */
+function fileNameOf(word: string): string {
+  return getCommandTokenPathBasename(word.replace(/^(?:-[oO]|--[\w-]+=|\d?>+)/, ''))
+}
+
+function pipesToShell(words: readonly string[], line: string): boolean {
+  if (FETCH_SUBSTITUTION.test(line)) {
+    return true
+  }
+  if (!pipesSourceToShell(words, isFetchTool, isShell)) {
+    return false
+  }
+  if (line.length > COMMAND_TOKEN_SCAN_MAX_CHARS) {
+    return true
+  }
+  // A later command is unrelated to the download unless it names a file the download touched.
+  const downloaded = new Set<string>()
+  const isDownloaded = (word: string): boolean => downloaded.has(fileNameOf(word))
+  for (const list of splitCommandLists(line)) {
+    const listWords = commandWords(list)
+    if (
+      pipesSourceToShell(listWords, isFetchTool, isShell) ||
+      pipesSourceToShell(listWords, isDownloaded, runsFileInput)
+    ) {
+      return true
+    }
+    if (listWords.some((word) => isFetchTool(word) || isDownloaded(word))) {
+      listWords.forEach((word) => downloaded.add(fileNameOf(word)))
+      downloaded.delete('')
     }
   }
   return false
