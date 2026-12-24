@@ -333,7 +333,7 @@ describe('terminal_end_all_finished telemetry', () => {
       asked_first: false
     })
 
-    // 3. Delayed check + last terminal moved to another workspace + refreshing list -> no event.
+    // 3. Delayed check + last terminal moved to another workspace + unreadable list -> no event.
     const singleInWt1 = {
       tabsByWorktree: { [wt1.id]: [makeTab('tab-p1', 'p1', wt1.id)], [wt2.id]: [] },
       ptyIdsByTabId: { 'tab-p1': ['p1'] },
@@ -349,12 +349,13 @@ describe('terminal_end_all_finished telemetry', () => {
     inventory = makeInventory([session])
     view.rerender(<Harness active inv={inventory} bindings={singleInWt1} worktrees={[wt1, wt2]} />)
     fireEvent.click(getEndAllButton())
-    inventory = makeInventory([session], { rereading: true })
+    inventory = makeInventory([session], { sessionsError: true })
     view.rerender(<Harness active inv={inventory} bindings={movedToWt2} worktrees={[wt1, wt2]} />)
     await finishInspect('idle')
     expect(tracked).toHaveLength(2)
 
-    // 4. Delayed check + one terminal moved away, one left in group + refreshing list -> one list_refreshing.
+    // 4. Delayed check + one terminal moved away, one left in group + refreshing list: waits without
+    // sending list_refreshing, then sends list_unreadable if the reread ends in an error.
     const twoInWt1 = {
       tabsByWorktree: {
         [wt1.id]: [makeTab('tab-p1', 'p1', wt1.id), makeTab('tab-p2', 'p2', wt1.id)],
@@ -379,10 +380,14 @@ describe('terminal_end_all_finished telemetry', () => {
     inventory = makeInventory([session, session2], { rereading: true })
     view.rerender(<Harness active inv={inventory} bindings={oneLeftInWt1} worktrees={[wt1, wt2]} />)
     await finishInspect('idle', 2)
+    expect(tracked).toHaveLength(2)
+    inventory = makeInventory([session, session2], { sessionsError: true })
+    view.rerender(<Harness active inv={inventory} bindings={oneLeftInWt1} worktrees={[wt1, wt2]} />)
     await waitFor(() => expect(tracked).toHaveLength(3))
+    expect(killFencedMock).not.toHaveBeenCalled()
     expect(tracked[2]?.props).toEqual({
       result: 'not_started',
-      reason: 'list_refreshing',
+      reason: 'list_unreadable',
       asked_first: false
     })
 
