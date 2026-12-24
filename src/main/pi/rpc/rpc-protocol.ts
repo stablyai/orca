@@ -112,7 +112,9 @@ export const piRpcToolEventSchema = lazyZodSchema(() =>
     args: z.unknown().optional(),
     partialResult: z.unknown().optional(),
     result: z.unknown().optional(),
-    isError: z.boolean().optional()
+    isError: z.boolean().optional(),
+    durationMs: z.number().nonnegative().optional(),
+    parentToolCallId: z.string().optional()
   })
 )
 export type PiRpcToolEvent = z.infer<typeof piRpcToolEventSchema>

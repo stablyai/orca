@@ -1,4 +1,4 @@
-import { useContext, useMemo } from 'react'
+import { Fragment, useContext, useMemo } from 'react'
 import { NativeChatExpandable } from '../../messages/disclosure/NativeChatExpandable'
 import { useNativeChatDisclosure } from '../../messages/disclosure/native-chat-disclosure-store'
 import { NativeChatTranscriptScrollContext } from '../../viewport/scroll/native-chat-transcript-scroll-context'
@@ -20,6 +20,8 @@ import { NATIVE_CHAT_TOOL_ACTIVITY_COPY } from '../../../../../../shared/native-
 import { truncateToolDetail } from '../../../../../../shared/native-chat/tools/native-chat-tool-summary'
 import { nativeChatLoneRunCommand } from '../../../../../../shared/native-chat/tools/native-chat-tool-run-sentence'
 import { nativeChatToolLineLabel } from '../../../../../../shared/native-chat/tools/native-chat-tool-line-label'
+import { NativeChatCodemodeCard } from '../codemode/NativeChatCodemodeCard'
+import { asidesForBlocks, partitionCodemodeRun } from './native-chat-codemode-run'
 import { nativeChatToolRunHeader } from '../../../../../../shared/native-chat/tools/native-chat-tool-run-header'
 import { nativeChatAskRunSubject } from '../../../../../../shared/native-chat/input/questions/native-chat-ask-row'
 import { NativeChatAwaitingInputRow } from '../../prompts/NativeChatAwaitingInputRow'
@@ -50,23 +52,7 @@ const WORK_ROWS_CLASS = 'flex flex-col gap-2'
 const NO_SUBAGENT_GROUPS: NativeChatSubagentGroupBlock[] = []
 const NO_BACKGROUND_TASKS: NativeChatBackgroundTaskBlock[] = []
 
-export function NativeChatToolRun({
-  blocks,
-  previousTodoWrite,
-  previousUpdatePlan,
-  revealedDiff,
-  onRevealDiff,
-  subagentGroups = NO_SUBAGENT_GROUPS,
-  onOpenSubagent,
-  backgroundTasks = NO_BACKGROUND_TASKS,
-  followsProse = true,
-  expandSignal,
-  activeTurnIsWorking,
-  trailing,
-  disclosureId,
-  asides,
-  runtimeContext
-}: {
+type NativeChatToolRunProps = {
   blocks: NativeChatBlock[]
   previousTodoWrite?: NativeChatToolCallBlock
   previousUpdatePlan?: NativeChatToolCallBlock
@@ -90,7 +76,120 @@ export function NativeChatToolRun({
   disclosureId?: string
   asides?: NativeChatToolRunAsides
   runtimeContext?: RuntimeFileOperationArgs | null
-}): React.JSX.Element | null {
+}
+
+/** Codemode scripts get their own transcript cards; other calls keep the generic run. */
+export function NativeChatToolRun(props: NativeChatToolRunProps): React.JSX.Element | null {
+  const segments = useMemo(() => partitionCodemodeRun(props.blocks), [props.blocks])
+  if (segments === null) {
+    return <NativeChatToolRunBody {...props} />
+  }
+  const hasWork = segments.some((segment) => segment.kind === 'work')
+  const hasStandalone =
+    (props.subagentGroups ?? NO_SUBAGENT_GROUPS).length > 0 ||
+    (props.backgroundTasks ?? NO_BACKGROUND_TASKS).length > 0
+  if (!hasWork && !hasStandalone) {
+    return (
+      <div className={cn(props.followsProse === false ? undefined : 'mt-2', 'flex flex-col gap-2')}>
+        {segments.map((segment) => {
+          if (segment.kind === 'codemode') {
+            return (
+              <Fragment key={segment.key}>
+                {props.asides?.before.get(segment.call)?.map((element) => (
+                  <Fragment key={String(element.key)}>{element}</Fragment>
+                ))}
+                <NativeChatCodemodeCard
+                  call={segment.call}
+                  result={segment.result}
+                  disclosureKey={
+                    props.disclosureId === undefined
+                      ? undefined
+                      : `codemode:${props.disclosureId}:${segment.lineIdentity}`
+                  }
+                />
+              </Fragment>
+            )
+          }
+          return null
+        })}
+        {props.asides?.after.map((element) => (
+          <Fragment key={String(element.key)}>{element}</Fragment>
+        ))}
+      </div>
+    )
+  }
+  const firstWorkIndex = segments.findIndex((segment) => segment.kind === 'work')
+  return (
+    <div className={cn(props.followsProse === false ? undefined : 'mt-2', 'flex flex-col gap-2')}>
+      {segments.map((segment, index) => {
+        const isLast = index === segments.length - 1
+        if (segment.kind === 'codemode') {
+          return (
+            <Fragment key={segment.key}>
+              {props.asides?.before.get(segment.call)?.map((element) => (
+                <Fragment key={String(element.key)}>{element}</Fragment>
+              ))}
+              <NativeChatCodemodeCard
+                call={segment.call}
+                result={segment.result}
+                disclosureKey={
+                  props.disclosureId === undefined
+                    ? undefined
+                    : `codemode:${props.disclosureId}:${segment.lineIdentity}`
+                }
+              />
+              {isLast
+                ? props.asides?.after.map((element) => (
+                    <Fragment key={String(element.key)}>{element}</Fragment>
+                  ))
+                : null}
+            </Fragment>
+          )
+        }
+        const firstWork = index === firstWorkIndex
+        return (
+          <NativeChatToolRunBody
+            key={segment.key}
+            {...props}
+            blocks={segment.blocks}
+            followsProse={false}
+            disclosureId={
+              props.disclosureId === undefined
+                ? undefined
+                : firstWork
+                  ? props.disclosureId
+                  : `${props.disclosureId}:${segment.key}`
+            }
+            asides={asidesForBlocks(props.asides, segment.blocks, isLast)}
+            subagentGroups={firstWork ? props.subagentGroups : undefined}
+            backgroundTasks={firstWork ? props.backgroundTasks : undefined}
+          />
+        )
+      })}
+      {!hasWork && hasStandalone ? (
+        <NativeChatToolRunBody {...props} blocks={[]} followsProse={false} />
+      ) : null}
+    </div>
+  )
+}
+
+function NativeChatToolRunBody({
+  blocks,
+  previousTodoWrite,
+  previousUpdatePlan,
+  revealedDiff,
+  onRevealDiff,
+  subagentGroups = NO_SUBAGENT_GROUPS,
+  onOpenSubagent,
+  backgroundTasks = NO_BACKGROUND_TASKS,
+  followsProse = true,
+  expandSignal,
+  activeTurnIsWorking,
+  trailing,
+  disclosureId,
+  asides,
+  runtimeContext
+}: NativeChatToolRunProps): React.JSX.Element | null {
   const t = useTranslate()
   const spacing = followsProse ? 'mt-2' : undefined
   // Key reader overrides by controlling disclosure state so returning restores them without mid-render store writes.

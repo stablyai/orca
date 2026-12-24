@@ -14,6 +14,14 @@ import { MobileSyntaxSegments } from '../../../../components/code-presentation/M
 import { MarkdownLinkHandlerContext } from '../../../../components/markdown/links/markdown-link-handler'
 import { INLINE_TEXT_SELECTION } from '../../../../platform/text-selection/inline-text-selection'
 import { highlightMobileCode } from '../../../../files/session-documents/mobile-file-syntax'
+import {
+  codemodeArgsPreview,
+  codemodeMetadataOf,
+  codemodeScriptText,
+  isNativeChatCodemodeToolName,
+  type NativeChatCodemodeNestedCall
+} from '../../../../../../src/shared/native-chat/tools/native-chat-codemode'
+import { formatToolDuration } from '../../../../../../src/shared/native-chat/tools/native-chat-tool-identity'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileNativeChatOpenedDetail } from '../../visual/mobile-native-chat-opened-detail'
@@ -21,6 +29,7 @@ import { MobileNativeChatToolOutput } from '../message-content/MobileNativeChatF
 import { MobileNativeChatOwnedScrollView } from '../viewport/MobileNativeChatOwnedScrollView'
 import { toolStylesSheet, toolType } from './mobile-native-chat-tool-styles'
 import type { MobileNativeChatFullToolOutput } from './use-mobile-native-chat-full-tool-output'
+import { codemodeStyleSheet } from './mobile-native-chat-codemode-styles'
 
 function SearchResults({
   results,
@@ -74,6 +83,119 @@ function DiffView({ lines, fontScale }: { lines: NativeChatDiffLine[]; fontScale
   )
 }
 
+function codemodeStatusGlyph(status: string): string {
+  if (status === 'running') {
+    return '…'
+  }
+  if (status === 'ok') {
+    return '✓'
+  }
+  if (status === 'error') {
+    return '✗'
+  }
+  if (status === 'cancelled' || status === 'unfinished') {
+    return '⊘'
+  }
+  return '·'
+}
+
+function CodemodeCalls({
+  calls,
+  fontScale
+}: {
+  calls: readonly NativeChatCodemodeNestedCall[]
+  fontScale: number
+}): React.JSX.Element {
+  const styles = useThemedStyles(codemodeStyleSheet)
+  const toolStyles = useThemedStyles(toolStylesSheet)
+  const t = useMobileTranslation()
+  const type = toolType(fontScale).meta
+  return (
+    <View style={styles.calls}>
+      {calls.map((call, index) => {
+        const args = codemodeArgsPreview(call.args, 120)
+        const duration = formatToolDuration(call.durationMs, t)
+        const failed = call.status === 'error'
+        return (
+          <View key={`${call.id ?? call.name}:${index}`} style={styles.callRow}>
+            <Text style={[styles.callStatus, type, failed && toolStyles.errorText]}>
+              {codemodeStatusGlyph(call.status)}
+            </Text>
+            <View style={styles.callBody}>
+              <Text style={[toolStyles.codeText, type]} numberOfLines={1}>
+                {call.name}
+                {args ? <Text style={styles.callArgs}>{` ${args}`}</Text> : null}
+              </Text>
+              {call.error ? (
+                <Text style={[toolStyles.codeText, type, toolStyles.errorText]}>{call.error}</Text>
+              ) : null}
+            </View>
+            {duration ? <Text style={[type, styles.callDuration]}>{duration}</Text> : null}
+          </View>
+        )
+      })}
+    </View>
+  )
+}
+
+function CodemodeDetail({
+  call,
+  body,
+  fontScale,
+  memberId,
+  disclosureKey
+}: {
+  call: NativeChatToolCallBlock
+  body: NativeChatToolResultBlock | undefined
+  fontScale: number
+  memberId?: string
+  disclosureKey?: string
+}): React.JSX.Element | null {
+  const styles = useThemedStyles(toolStylesSheet)
+  const t = useMobileTranslation()
+  const metadata = codemodeMetadataOf(call, body)
+  const script = codemodeScriptText(call.input)
+  const scriptCode = script?.code ?? null
+  const type = toolType(fontScale).code
+  const segments = useMemo(
+    () => (scriptCode ? highlightMobileCode(scriptCode, 'javascript').segments : null),
+    [scriptCode]
+  )
+  if (!script && (metadata?.calls.length ?? 0) === 0) {
+    return null
+  }
+  return (
+    <>
+      {script ? (
+        <>
+          <Text style={[styles.sheetSection, toolType(fontScale).meta]}>
+            {t('chat.toolSheet.script', 'Script')}
+          </Text>
+          <MobileNativeChatOwnedScrollView
+            rootIdentity={`${memberId ?? call.callId ?? 'codemode'}:script`}
+            positionKey={`${disclosureKey ?? call.callId ?? 'codemode'}:script`}
+            style={[styles.codeBox, styles.codeScroll]}
+            nestedScrollEnabled
+            keyboardShouldPersistTaps="handled"
+          >
+            <Text selectable={INLINE_TEXT_SELECTION} style={[styles.codeText, type]}>
+              {segments ? <MobileSyntaxSegments segments={segments} /> : script.code}
+            </Text>
+          </MobileNativeChatOwnedScrollView>
+        </>
+      ) : null}
+      {metadata && metadata.calls.length > 0 ? (
+        <>
+          <Text style={[styles.sheetSection, toolType(fontScale).meta]}>
+            {t('chat.toolSheet.toolCalls', 'Tool calls')}
+          </Text>
+          <CodemodeCalls calls={metadata.calls} fontScale={fontScale} />
+        </>
+      ) : null}
+    </>
+  )
+}
+
 // Defer output diff/highlight work until its row opens.
 export function ToolLineDetail({
   call,
@@ -115,9 +237,19 @@ export function ToolLineDetail({
   )
   const type = toolType(fontScale).code
   const onLayout = useMobileNativeChatOpenedDetail()
+  const codemode = call && isNativeChatCodemodeToolName(call.name)
   return (
     <View style={[styles.detail, inSheet && styles.detailInSheet]} onLayout={onLayout}>
       {results.length > 0 ? <SearchResults results={results} fontScale={fontScale} /> : null}
+      {codemode && call ? (
+        <CodemodeDetail
+          call={call}
+          body={body}
+          fontScale={fontScale}
+          memberId={memberId}
+          disclosureKey={disclosureKey}
+        />
+      ) : null}
       {diff ? <DiffView lines={diff} fontScale={fontScale} /> : null}
       {inSheet && !diff && fullCommand ? (
         <Text style={[styles.sheetSection, toolType(fontScale).meta]}>

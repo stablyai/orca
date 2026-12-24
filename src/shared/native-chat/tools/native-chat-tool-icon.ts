@@ -6,6 +6,7 @@ import { isCommandToolName } from './native-chat-tool-activity'
 import { toolInputCommand } from './native-chat-tool-summary'
 import { nativeChatFullCommand } from './native-chat-tool-input-text'
 import { parseOrcaBrowserCommand } from '../../browser/automation/orca-browser-cli-commands'
+import { isNativeChatCodemodeToolName } from './native-chat-codemode'
 
 export type NativeChatToolCategory =
   | 'read'
@@ -35,6 +36,7 @@ export type NativeChatToolIconName =
   | 'bot'
   | 'list-checks'
   | 'wrench'
+  | 'code'
   /** Pending-question glyph shares the aligned slot but names no tool category. */
   | 'message-square-more'
   /** The reasoning row's glyph, carried for the same aligned slot; it names no tool category. */
@@ -151,6 +153,9 @@ export function nativeChatToolIconName(
   mcpIdentity?: NativeChatMcpIdentity,
   input?: unknown
 ): NativeChatToolIconName {
+  if (isNativeChatCodemodeToolName(rowWord)) {
+    return 'code'
+  }
   return NATIVE_CHAT_TOOL_ICON_NAMES[nativeChatToolCategory(rowWord, mcpIdentity, input) ?? 'other']
 }
 

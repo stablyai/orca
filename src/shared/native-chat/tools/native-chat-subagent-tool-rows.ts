@@ -1,7 +1,8 @@
 // Antigravity's subagent tools: invoke_subagent starts one, manage_subagents lists or stops them.
 import { firstMarkdownPlainLine } from '../../markdown/markdown-plain-line'
 import { extractString } from '../../text/trimmed-string'
-import type { NativeChatTaskRow, NativeChatToolRowVerb } from './native-chat-tool-line-label'
+import type { NativeChatTaskRow } from './native-chat-task-row'
+import type { NativeChatToolRowVerb } from './native-chat-tool-line-label'
 import { normalizeToolInput, summarizeToolInput } from './native-chat-tool-summary'
 import { isPlainRecord } from '../../validation/plain-record'
 

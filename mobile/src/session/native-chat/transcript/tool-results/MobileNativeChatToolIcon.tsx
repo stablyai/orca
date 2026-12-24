@@ -2,6 +2,7 @@ import {
   Bot,
   Brain,
   CircleAlert,
+  Code,
   Eye,
   Folder,
   Globe,
@@ -32,7 +33,8 @@ const GLYPHS: Record<MobileNativeChatToolGlyphName, LucideIcon> = {
   'list-checks': ListChecks,
   wrench: Wrench,
   'message-square-more': MessageSquareMore,
-  brain: Brain
+  brain: Brain,
+  code: Code
 }
 
 export function MobileNativeChatToolGlyph({

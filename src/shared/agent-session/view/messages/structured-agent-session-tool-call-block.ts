@@ -48,6 +48,7 @@ export function structuredAgentSessionToolCallBlock(
     ...(action.endedAs !== undefined ? { endedAs: action.endedAs } : {}),
     callId: action.callId ?? itemId,
     ...(action.mcpIdentity !== undefined ? { mcpIdentity: action.mcpIdentity } : {}),
+    ...(action.codemode !== undefined ? { codemode: action.codemode } : {}),
     ...(action.exitCode !== undefined ? { exitCode: action.exitCode } : {}),
     ...(action.durationMs !== undefined ? { durationMs: action.durationMs } : {}),
     ...(action.webSearchResults !== undefined ? { webSearchResults: action.webSearchResults } : {}),

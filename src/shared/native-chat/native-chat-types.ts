@@ -138,6 +138,7 @@ export type NativeChatToolResultBlock = {
   callId?: string
   /** Present only for edit tools whose result reported resolved hunks. */
   editPatch?: NativeChatEditPatch
+  codemode?: NativeChatToolCallBlockMetadata['codemode']
   /** The journal item to fetch when `output` is only a head of what the tool returned. */
   fullOutputItemId?: string
 }

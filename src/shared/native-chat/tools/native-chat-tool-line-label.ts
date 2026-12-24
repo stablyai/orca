@@ -1,19 +1,18 @@
 import { getRuntimePathBasename } from '../../file-access/cross-platform-path'
-import { firstMarkdownPlainLine } from '../../markdown/markdown-plain-line'
-import { clipAtWord, sliceAtCodeUnitLimit } from '../../text/surrogate-safe-text-slice'
-import { extractString } from '../../text/trimmed-string'
 import { nativeChatCommandLanguage } from './native-chat-command-language'
 import { isNativeChatFileCountPath } from './native-chat-edit-patch-files'
 import { nativeChatToolCategory } from './native-chat-tool-icon'
 import { nativeChatCommandRow } from './native-chat-command-row'
 import { nativeChatPlainCommandInput, nativeChatToolInputText } from './native-chat-tool-input-text'
 import { createNormalizedToolInputDisplay, normalizeToolInput } from './native-chat-tool-summary'
-import { MAX_TOOL_PREVIEW_LENGTH } from './native-chat-tool-preview-prefix'
+import { ANTIGRAVITY_TASK_ROWS } from './native-chat-task-row'
+import { clipAtWord } from '../../text/surrogate-safe-text-slice'
 import {
   ANTIGRAVITY_SUBAGENT_ROW_NAMES,
-  ANTIGRAVITY_SUBAGENT_ROWS,
   withoutSerializedInput
 } from './native-chat-subagent-tool-rows'
+import { codemodeScriptPreview, isNativeChatCodemodeToolName } from './native-chat-codemode'
+import { MAX_TOOL_PREVIEW_LENGTH } from './native-chat-tool-preview-prefix'
 import { isCodexCollabToolRowName } from '../../agent-hook-listener/providers/codex/codex-collab-agent-tools'
 import type { NativeChatToolCallBlock, NativeChatToolResultBlock } from '../native-chat-types'
 import { isPlainRecord } from '../../validation/plain-record'
@@ -202,6 +201,25 @@ export function nativeChatToolLineLabel(
   call: NativeChatToolCallBlock,
   result?: NativeChatToolResultBlock
 ): NativeChatToolLineLabel {
+  if (isNativeChatCodemodeToolName(call.name)) {
+    const running = call.state === 'running'
+    const completed =
+      call.state !== 'failed' &&
+      !result?.isError &&
+      (call.state === 'completed' || result !== undefined)
+    const preview = codemodeScriptPreview(call.input)
+    return {
+      verb: running ? 'running' : completed ? 'ran' : null,
+      target: preview,
+      title: preview || 'codemode',
+      command: false,
+      filePath: null,
+      fullCommand: null,
+      commandDetail: null,
+      commandLanguage: null
+    }
+  }
+
   const category = nativeChatToolCategory(call.name, call.mcpIdentity)
   const command = category === 'unknown'
   const taskRow =

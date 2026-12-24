@@ -18,10 +18,11 @@ const PRIMARY_ARG_KEYS = [
   'directory',
   'command',
   'cmd',
+  'code',
   'url',
   'description'
 ] as const
-const BRIEF_ARG_KEYS = ['query', 'pattern', 'directory', 'command', 'cmd'] as const
+const BRIEF_ARG_KEYS = ['query', 'pattern', 'directory', 'command', 'cmd', 'code'] as const
 const COMMAND_ARG_KEYS = ['command', 'cmd'] as const
 export const MAX_TOOL_DETAIL_LENGTH = 4000
 

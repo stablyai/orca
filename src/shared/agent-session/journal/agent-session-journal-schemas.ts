@@ -30,6 +30,7 @@ import { unwrapLazyZodSchema } from '../../schema/lazy-zod-schema'
 import { FreeTextInput } from './agent-session-journal-free-text-input-schema'
 import { BlockMcpApp, JournalMcpApp } from './agent-session-journal-mcp-app-schema'
 import { toolMetadataFields } from './agent-session-journal-tool-metadata-schema'
+import { CodemodeMetadataSchema } from './agent-session-journal-codemode-schema'
 
 /** Provider IDs are opaque; reject all-whitespace values without rewriting valid IDs. */
 const ProviderCallId = z
@@ -58,7 +59,8 @@ const Block = openDiscriminatedUnion(
     z.object({
       type: z.literal('tool-result'),
       output: z.string(),
-      isError: z.boolean().optional()
+      isError: z.boolean().optional(),
+      codemode: CodemodeMetadataSchema.optional()
     }),
     z.object({
       type: z.literal('image-ref'),

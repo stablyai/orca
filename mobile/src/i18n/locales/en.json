@@ -5385,6 +5385,8 @@
     },
     "toolSheet": {
       "failed": "Failed",
+      "script": "Script",
+      "toolCalls": "Tool calls",
       "done": "Done",
       "stopped": "Stopped",
       "exitCode": "exit {{value0}}",
