@@ -293,7 +293,6 @@ export function createReattachPayloadHandlers(
       }
       // Why: cold-restore spawned a fresh shell; reset mode bytes a crashed TUI (e.g. Claude's \e[?1004h) left in scrollback that no live TUI now consumes.
       session.writeInputModeGround(POST_REPLAY_MODE_RESET)
-      session.consumeRestoredViewportBlankingMarker()
       const shellPosition = ctx.connectResult.coldRestore.shellPositionAnsi
       if (shellPosition !== undefined) {
         session.writeReplayData(shellPosition)

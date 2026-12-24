@@ -1,6 +1,7 @@
 import type React from 'react'
 import { useCallback, useMemo, useRef, useState } from 'react'
 import type { EditorTabViewStateOwner } from '../model-lifetime/retention/editor-view-state-cache'
+import { snapToDevicePixels } from './snap-to-device-pixels'
 import { usePanZoomManualView } from './use-pan-zoom-manual-view'
 import {
   type PanZoomCursor,
@@ -145,7 +146,10 @@ export function usePanZoomViewport({
         ? fittedPanZoomView(geometry)
         : (manualView ?? (content ? getFittedPanZoomView(content) : null))
   const scale = geometry && view ? geometry.fitScale * view.zoom : 0
-  const offset = geometry && view ? getPanZoomViewOffset(view, geometry.viewport, scale) : null
+  const offset =
+    geometry && view
+      ? snapToDevicePixels(getPanZoomViewOffset(view, geometry.viewport, scale), scale)
+      : null
 
   usePanZoomWheel(canvas, geometry, setManualView, metaWheelZooms)
 
