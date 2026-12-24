@@ -15,6 +15,7 @@ import { ORCHESTRATION_TASK_HANDLERS } from './tasks/task-handlers'
 import { ORCHESTRATION_WORKER_LAUNCH_HANDLER } from './workers/worker-launch-handler'
 import { ORCHESTRATION_WORKER_OBSERVATION_HANDLERS } from './workers/worker-observation-handlers'
 import { ORCHESTRATION_WORKER_TERMINAL_HANDLERS } from './workers/worker-terminal-handlers'
+import { ORCHESTRATION_WORKER_RELEASE_STUCK_HANDLER } from './workers/release-stuck/release-stuck-handler'
 
 export const ORCHESTRATION_HANDLERS: Record<string, CommandHandler> = {
   ...ORCHESTRATION_RUN_HANDLERS,
@@ -25,6 +26,7 @@ export const ORCHESTRATION_HANDLERS: Record<string, CommandHandler> = {
   ...ORCHESTRATION_WORKER_LAUNCH_HANDLER,
   ...ORCHESTRATION_WORKER_OBSERVATION_HANDLERS,
   ...ORCHESTRATION_WORKER_TERMINAL_HANDLERS,
+  ...ORCHESTRATION_WORKER_RELEASE_STUCK_HANDLER,
   ...ORCHESTRATION_DISPATCH_HANDLER,
   ...ORCHESTRATION_QUESTION_HANDLER,
   ...ORCHESTRATION_DISPATCH_INSPECTION_HANDLERS,
