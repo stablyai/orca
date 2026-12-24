@@ -4,15 +4,13 @@ import type {
   BrowserDataImportRequest,
   BrowserDataImportResult
 } from '../../../shared/browser/import/browser-data-import-types'
+import { parseCookieImportSites } from '../../../shared/browser/cookies/cookie-import-sites'
 import { isTrustedBrowserRenderer } from './browser-renderer-trust'
+import { isPlainRecord } from '../../../shared/validation/plain-record'
 
 async function isRegisteredSshTarget(targetId: string): Promise<boolean> {
   const { getSshConnectionStore } = await import('../ssh/ssh')
   return getSshConnectionStore()?.getTarget(targetId) !== undefined
-}
-
-function isPlainRecord(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === 'object' && !Array.isArray(value)
 }
 
 export function registerBrowserDataImportHandlers(ipc: IpcHandleRegistrar = ipcMain): void {
@@ -68,6 +66,11 @@ export function registerBrowserDataImportHandlers(ipc: IpcHandleRegistrar = ipcM
         return { ok: false, reason: 'Select at least one data category to import.' }
       }
 
+      const sites = parseCookieImportSites(args.sites)
+      if (!sites.ok) {
+        return { ok: false, reason: sites.reason }
+      }
+
       const controller = new AbortController()
       const abort = (): void => controller.abort()
       event.sender.once('destroyed', abort)
@@ -81,7 +84,8 @@ export function registerBrowserDataImportHandlers(ipc: IpcHandleRegistrar = ipcM
             browserFamily: args.browserFamily,
             browserProfile: args.browserProfile,
             sshTargetId: args.sshTargetId,
-            categories
+            categories,
+            ...(sites.sites ? { sites: sites.sites } : {})
           },
           {
             renderer: event.sender,

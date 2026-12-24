@@ -3,7 +3,6 @@ import type { JournalWriterCommit } from '../../native-chat/agent-session-journa
 // between the call and its verification loses nothing and nothing older is ever replayed.
 
 import type { AgentJournalItemBody } from '../../../shared/agent-session/journal/agent-session-journal-types'
-import type { JournalRow } from '../../native-chat/agent-session-journal/durable-rows/journal-row-schema'
 import type { SqliteRow } from '../../sqlite/sqlite-statement'
 import type Database from '../../sqlite/sync-database'
 import type { GitPushUpdate } from './git-push-update-lines'
@@ -39,22 +38,6 @@ export type PRPendingActionRow = {
 
 type ItemWrite = { itemId: string; revision: number; body: AgentJournalItemBody }
 
-/** Item writes a live batch makes: plain item rows, and the item mutations a lifecycle batch
- *  commits (a turn's end settling a tool call). Recovered writes are history. */
-function liveItemWrites(rows: readonly JournalRow[]): ItemWrite[] {
-  return rows.flatMap((row): ItemWrite[] => {
-    if (row.recovered) {
-      return []
-    }
-    if (row.kind === 'item') {
-      return [row]
-    }
-    return row.kind === 'lifecycle-batch'
-      ? row.mutations.flatMap((mutation) => (mutation.kind === 'item' ? [mutation] : []))
-      : []
-  })
-}
-
 /** A committed batch that finished a call, so it may have captured work to resume. */
 export function finishesPRActionCall(commit: JournalWriterCommit | undefined): boolean {
   return (
@@ -79,31 +62,6 @@ function obligationsOf(chatId: string, item: ItemWrite, finishedAt: number): PRP
       evidence
     }))
   ]
-}
-
-/**
- * Runs in the journal writer's transaction for every write. Only a live finish counts: a batch that
- * starts or replaces an epoch (imports, forks, context rewinds), a recovered row, or a revision of a
- * call that had already finished (a rewind restating it) is history, not a call this build just saw. Never throws: a detector
- * bug must not roll back the agent's own row.
- */
-export function capturePRPendingActions(
-  db: Database.Database,
-  sessionId: string,
-  rows: readonly JournalRow[],
-  committedAt: number,
-  previous: (itemId: string) => AgentJournalItemBody | undefined
-): void {
-  try {
-    if (rows.some((row) => row.kind === 'epoch')) {
-      return
-    }
-    for (const row of liveItemWrites(rows)) {
-      capturePRPendingAction(db, sessionId, row, committedAt, previous(row.itemId))
-    }
-  } catch (error) {
-    console.warn('[pr-watch] capturing a pull request action failed', error)
-  }
 }
 
 /** Row-local capture runs in the live item's savepoint, never during history installation. */
@@ -179,6 +137,9 @@ function rowFromStored(row: SqliteRow): PRPendingActionRow[] {
   ]
 }
 
+const PR_PENDING_ACTION_COLUMNS =
+  'chat_id, anchor_item_id, anchor_revision, evidence_json, finished_at, resolve_deadline_at, verify_deadline_at, attempts'
+
 /** Rows due now and not already running (`chat\0anchor` keys), oldest attempt first. */
 export function readDuePRPendingActions(
   db: Database.Database,
@@ -188,7 +149,7 @@ export function readDuePRPendingActions(
 ): PRPendingActionRow[] {
   const rows = db
     .prepare(
-      `SELECT * FROM pr_pending_actions WHERE next_attempt_at <= ?
+      `SELECT ${PR_PENDING_ACTION_COLUMNS} FROM pr_pending_actions WHERE next_attempt_at <= ?
         AND chat_id || char(0) || anchor_item_id NOT IN (SELECT value FROM json_each(?))
         ORDER BY next_attempt_at LIMIT ?`
     )

@@ -9,7 +9,7 @@ import type {
 import { acquire, release } from './request-queue'
 import { apiBasePath, jiraRequest } from './authenticated-request'
 import { clearToken, getClients, isAuthError } from './client'
-import { issueUrl, toBodyText } from './jira-issue-mapping'
+import { issueUrl, toBodyText, toCustomFieldValue } from './jira-issue-mapping'
 import type { JiraRecord } from './jira-record-pages'
 
 /** Cloud uses accountId; Server/DC uses username, stored in mapUser's accountId slot. */
@@ -64,7 +64,9 @@ export async function createIssue(args: JiraCreateIssueArgs): Promise<JiraCreate
       if (fieldKey === 'description' && typeof value === 'string') {
         fields[fieldKey] = await toBodyText(entry.site, value)
       } else {
-        fields[fieldKey] = userFieldKeys.has(fieldKey) ? toUserFieldValue(entry.site, value) : value
+        fields[fieldKey] = userFieldKeys.has(fieldKey)
+          ? toUserFieldValue(entry.site, value)
+          : toCustomFieldValue(entry.site, fieldKey, value)
       }
     }
     const created = await jiraRequest<{ id: string; key: string; self: string }>(

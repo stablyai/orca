@@ -14,6 +14,7 @@ import type {
 } from './durable-rows/journal-row-schema'
 import type { JournalReplacementItem } from './context-epochs/journal-epoch-replacement'
 import type { QueuedMessageHoldReason } from './queued-messages/queued-message-table'
+import type { JournalQueueReopenCause } from './queued-messages/queued-message-pause-marks'
 import type { AgentJournalDispatchRejection } from '../../../shared/agent-session/failures/agent-session-failure-words'
 import type { JournalSubmissionSelector } from './journal-submission-selector'
 import type { QueuedMessageUpdate } from './queued-messages/queued-message-update'
@@ -29,6 +30,7 @@ import type {
   JournalDeadGenerationSettlementInput,
   JournalStaleSettlementInput,
   JournalPromptMutationInput,
+  JournalPromptDeliveredInput,
   JournalUnheldTurnsSettlementInput,
   JournalStartFailureSettlementInput,
   JournalItemAppendInput,
@@ -63,7 +65,7 @@ export type JournalWriterCoreOperation =
   | { kind: 'dispatch'; input: ResolveDispatchInput; onlyIfUnsettled?: true }
   | { kind: 'stop'; event: Omit<JournalStopEvent, 'at'>; fence: number }
   | { kind: 'queue-resume'; fence: number; onlyRestarted?: true }
-  | { kind: 'queue-reopen'; fence: number; since?: number }
+  | { kind: 'queue-reopen'; fence: number; since?: number; cause: JournalQueueReopenCause }
 
 export type JournalWriterOperation =
   | JournalWriterCoreOperation
@@ -73,6 +75,30 @@ export type JournalWriterOperation =
       steps: readonly JournalWriterStep[]
       dropped?: boolean
     }
+
+function assistantOutput(body: JournalItemAppendInput['body']): boolean {
+  return body.kind === 'message' && (body.role === 'assistant' || body.role === 'reasoning')
+}
+
+/** Unknown resolutions may open a prompt, settle a turn or change its inputs. */
+export function isAssistantOutputWrite(operation: JournalWriterOperation): boolean {
+  if (operation.kind === 'item') {
+    return assistantOutput(operation.body)
+  }
+  return (
+    operation.kind === 'steps' &&
+    operation.steps.every((step) => {
+      if (step.kind === 'item') {
+        return assistantOutput(step.body)
+      }
+      return (
+        step.kind === 'resolved-item' &&
+        (step.resolution.kind === 'text-snapshot' || step.resolution.kind === 'literal') &&
+        assistantOutput(step.resolution.body)
+      )
+    })
+  )
+}
 
 /** No callbacks, pre-folded outcomes, assigned revisions or host-chosen durability cross this port. */
 export type JournalWriterCommand = {
@@ -126,11 +152,12 @@ export type JournalWriterInputOperation =
     }
   | { kind: 'queue-update'; input: QueuedMessageUpdate }
   | { kind: 'queue-hold'; messageIds: readonly string[]; reason: QueuedMessageHoldReason }
+  | { kind: 'queue-return'; messageIds: readonly string[] }
   | { kind: 'queue-withdraw'; messageIds: readonly string[] }
   | { kind: 'queue-move'; input: { messageId: string } & AgentSessionQueuedMessageMoveAnchor }
   /** keepQueued releases a hold only: a card picked for another agent never joins the running turn. */
   | { kind: 'queue-steer'; messageId: string; keepQueued?: true }
-  | { kind: 'queue-reopen-mark'; fence: number; since?: number }
+  | { kind: 'queue-reopen-mark'; fence: number; since?: number; cause: JournalQueueReopenCause }
   | { kind: 'pending-unknown'; fence: number; reason?: string }
   | { kind: 'pending-reject'; fence: number; rejection: AgentJournalDispatchRejection }
   | {
@@ -200,4 +227,4 @@ export type JournalWriterSettlementOperation =
   | { kind: 'dead-generation-settle'; input: JournalDeadGenerationSettlementInput }
   | { kind: 'unheld-turns-settle'; input: JournalUnheldTurnsSettlementInput }
   | { kind: 'start-failure-settle'; input: JournalStartFailureSettlementInput }
-  | { kind: 'prompt-mutate'; input: JournalPromptMutationInput }
+  | { kind: 'prompt-mutate'; input: JournalPromptMutationInput | JournalPromptDeliveredInput }

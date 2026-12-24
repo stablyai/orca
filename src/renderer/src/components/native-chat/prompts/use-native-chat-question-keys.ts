@@ -28,7 +28,9 @@ export function useNativeChatQuestionKeys(
     ) {
       return
     }
-    const rows = Array.from(card?.querySelectorAll<HTMLButtonElement>('button[aria-pressed]') ?? [])
+    const rows = Array.from(
+      card?.querySelectorAll<HTMLButtonElement>('[data-native-chat-question-option]') ?? []
+    )
     const focusedIndex = rows.findIndex((row) => row.contains(target))
     if (
       event.repeat ||
@@ -76,11 +78,10 @@ export function useNativeChatQuestionKeys(
       // The card itself holds focus as it opens, so ←/→ step from there too.
       (focusedIndex !== -1 ||
         target === card ||
-        target?.closest('[data-native-chat-question-step]'))
+        target?.closest('[data-native-chat-question-step]')) &&
+      onStep(event.key === 'ArrowRight' ? 1 : -1)
     ) {
-      if (onStep(event.key === 'ArrowRight' ? 1 : -1)) {
-        event.preventDefault()
-      }
+      event.preventDefault()
     }
   })
   useEffect(() => {

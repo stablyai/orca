@@ -2,17 +2,17 @@
 // marked inline, and the doc's exact text with its positions, so edits name text instead of indexes.
 import { z } from 'zod'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
+import {
+  ParagraphElementSchema,
+  renderParagraphElement,
+  type ParagraphElement
+} from './google-docs-paragraph-element'
 
-type TextRun = {
-  content?: string
-  suggestedInsertionIds?: string[]
-  suggestedDeletionIds?: string[]
-}
 type Element = {
   startIndex?: number
   endIndex?: number
   paragraph?: {
-    elements?: { startIndex?: number; textRun?: TextRun }[]
+    elements?: ParagraphElement[]
     paragraphStyle?: { namedStyleType?: string }
     bullet?: { listId?: string; nestingLevel?: number }
   }
@@ -25,20 +25,7 @@ const ElementSchema: z.ZodType<Element> = lazyZodSchema(() =>
       endIndex: z.number().optional(),
       paragraph: z
         .object({
-          elements: z
-            .array(
-              z.object({
-                startIndex: z.number().optional(),
-                textRun: z
-                  .object({
-                    content: z.string().optional(),
-                    suggestedInsertionIds: z.array(z.string()).optional(),
-                    suggestedDeletionIds: z.array(z.string()).optional()
-                  })
-                  .optional()
-              })
-            )
-            .optional(),
+          elements: z.array(ParagraphElementSchema).optional(),
           paragraphStyle: z.object({ namedStyleType: z.string().optional() }).optional(),
           bullet: z
             .object({ listId: z.string().optional(), nestingLevel: z.number().optional() })
@@ -104,7 +91,8 @@ export const DocumentSchema = lazyZodSchema(() =>
     revisionId: z.string().optional(),
     title: z.string().default(''),
     tabs: z.array(TabSchema).default([]),
-    body: Segment.optional()
+    body: Segment.optional(),
+    footnotes: z.record(z.string(), Segment).optional()
   })
 )
 export type GoogleDocument = z.infer<typeof DocumentSchema>
@@ -118,7 +106,8 @@ export function flatTabs(doc: GoogleDocument): Tab[] {
       walk(tab.childTabs ?? [])
     }
   }
-  walk(doc.tabs.length ? doc.tabs : [{ documentTab: { body: doc.body } }])
+  const legacy = { documentTab: { body: doc.body, footnotes: doc.footnotes } }
+  walk(doc.tabs.length ? doc.tabs : [legacy])
   return all
 }
 
@@ -128,25 +117,26 @@ const NUMBERED = /DECIMAL|ALPHA|ROMAN/
 export function renderDocument(doc: GoogleDocument): { text: string; suggestions: number } {
   const suggestions = new Set<string>()
   const tabs = flatTabs(doc)
-  const parts = tabs.map((tab) => {
+  const parts = tabs.map((tab, tabIndex) => {
     const lists = tab.documentTab?.lists ?? {}
-    const runText = (run: TextRun) => {
-      const content = (run.content ?? '').replace(/\n$/, '')
-      for (const id of [
-        ...(run.suggestedInsertionIds ?? []),
-        ...(run.suggestedDeletionIds ?? [])
-      ]) {
-        suggestions.add(id)
-      }
-      return run.suggestedDeletionIds?.length
-        ? `[-${content}-]`
-        : run.suggestedInsertionIds?.length
-          ? `[+${content}+]`
-          : content
-    }
+    const footnotes = new Map<string, string>()
     const paragraphText = (element: Element) =>
       (element.paragraph?.elements ?? [])
-        .map((part) => (part.textRun ? runText(part.textRun) : ''))
+        .map((part) => {
+          const reference = part.footnoteReference
+          const id = reference?.footnoteId
+          if (!id || !reference || part.textRun) {
+            return renderParagraphElement(part, suggestions)
+          }
+          const label =
+            footnotes.get(id) ??
+            `${tabs.length > 1 ? `${tabIndex + 1}-` : ''}${reference.footnoteNumber || footnotes.size + 1}`
+          footnotes.set(id, label)
+          return renderParagraphElement(
+            { textRun: { ...reference, content: `[^${label}]` } },
+            suggestions
+          )
+        })
         .join('')
         .replaceAll(String.fromCharCode(11), '\n')
     const render = (content: Element[]): string[] =>
@@ -187,8 +177,19 @@ export function renderDocument(doc: GoogleDocument): { text: string; suggestions
         ]
       })
     const body = render(tab.documentTab?.body?.content ?? []).join('\n')
+    const notes = [...footnotes].map(([id, label]) => {
+      const content = tab.documentTab?.footnotes?.[id]?.content
+      const lines = (content ? render(content).join('\n') : '(footnote content unavailable)').split(
+        '\n'
+      )
+      return [
+        `[^${label}]: ${lines[0] ?? ''}`,
+        ...lines.slice(1).map((line) => `    ${line}`)
+      ].join('\n')
+    })
+    const text = [body, ...notes].join('\n\n')
     const title = tab.tabProperties?.title
-    return tabs.length > 1 && title ? `=== Tab: ${title} ===\n${body}` : body
+    return tabs.length > 1 && title ? `=== Tab: ${title} ===\n${text}` : text
   })
   return {
     text: parts

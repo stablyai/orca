@@ -72,5 +72,25 @@ const SPLIT_GROUP_FRAME: TabGroupPaneFrameAttributes = {
   'data-flush-edges': ''
 }
 
+export type TabGroupOuterEdgeAttributes = {
+  'data-edge-top': '' | undefined
+  'data-edge-right': '' | undefined
+  'data-edge-bottom': '' | undefined
+  'data-edge-left': '' | undefined
+}
+
+/** Mark outer card edges so below-header card mode clips only the pane corners touching the outer frame. */
+export function tabGroupOuterEdgeAttributes(
+  edges: TabGroupEdgeTouch,
+  suppressTop = false
+): TabGroupOuterEdgeAttributes {
+  return {
+    'data-edge-top': edges.top && !suppressTop ? '' : undefined,
+    'data-edge-right': edges.right ? '' : undefined,
+    'data-edge-bottom': edges.bottom ? '' : undefined,
+    'data-edge-left': edges.left ? '' : undefined
+  }
+}
+
 /** A pane toolbar (browser address row, emulator bar) takes the pane color so it reads as part of the pane. */
 export const STRIP_TINTED_TOOLBAR_CLASS = 'border-b border-strip-border bg-(--pane-header)'

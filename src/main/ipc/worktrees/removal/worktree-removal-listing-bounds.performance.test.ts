@@ -38,7 +38,7 @@ import {
   type ActiveWatch
 } from '../creation/worktree-base-directory-watch-events'
 import { registerSparseCheckoutCacheInvalidation } from '../listing/register-sparse-checkout-cache-invalidation'
-import { notifyWorktreesChanged } from '../worktree-remote'
+import { notifyWorktreesChanged } from '../worktree-change-notifications'
 import type { WorktreeIpcContext } from '../worktree-ipc-context'
 import { deleteBranchAfterWorktreeRemoval } from '../../../git/worktrees/removal/worktree-branch-removal'
 import { runSerializedWorktreeRemovalAcceptance } from '../../../workspaces/removal/worktree-removal-acceptance-queue'
@@ -91,9 +91,10 @@ vi.mock('../../../workspace-hooks/hooks', async (importOriginal) => {
   const actual = await importOriginal<typeof WorkspaceHooks>()
   return {
     ...actual,
-    getEffectiveHooks: () =>
+    getEffectiveHooksAsync: async () =>
       hookState.archiveScript ? { scripts: { archive: hookState.archiveScript } } : null,
-    runHook: async () => {
+    runHook: async (...args: Parameters<typeof WorkspaceHooks.runHook>) => {
+      await args[5]?.verifyCheckout?.()
       await hookState.onRun?.()
       return { success: true, output: '', exitCode: 0 }
     }

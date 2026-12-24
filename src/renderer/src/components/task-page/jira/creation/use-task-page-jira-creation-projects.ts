@@ -201,5 +201,3 @@ export function useTaskPageJiraCreationProjects(model: TaskPageJiraCreationState
     newJiraIssueDescriptionField
   })
 }
-
-export type TaskPageJiraCreationProjectsModel = ReturnType<typeof useTaskPageJiraCreationProjects>

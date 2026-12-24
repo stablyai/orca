@@ -20,6 +20,8 @@ export type ResumeToastRow = Readonly<{
   failure?: ResumeFailure
   /** The host refused it without filing a failure: nothing to retry or dismiss, only to open. */
   openOnly?: true
+  /** Its chat is in the resume in flight: only Open is available until that resume settles. */
+  held?: true
 }>
 
 export type ResumeToastView = Readonly<{
@@ -81,11 +83,17 @@ function resumableByDefault(failure: ResumeFailure | undefined): boolean {
   return guidance.primary === 'retry' || guidance.secondary === 'retry'
 }
 
+/** A server's own launch resume reports only the agents it did not bring back. */
+export function resumeToastLeftOnServer(view: ResumeToastView, remote: boolean): boolean {
+  return remote && view.phase === 'finished' && view.startedBy === 'launch'
+}
+
 /** "Resumed" only for a chat the host confirmed continued; anything unproven needs the person. */
 export function resumeToastView(
   run: ResumeRun | null,
   candidates: readonly ResumeCandidate[],
-  failureBySession: ReadonlyMap<string, ResumeFailure>
+  failureBySession: ReadonlyMap<string, ResumeFailure>,
+  remote = false
 ): ResumeToastView {
   const listed = [...candidates, ...[...failureBySession.values()].filter(notIn(candidates))]
   const failureFor = (sessionId: string) => failureBySession.get(sessionId)
@@ -93,22 +101,26 @@ export function resumeToastView(
   const phase = run === null ? 'offer' : run.inFlight ? 'resuming' : 'finished'
   // One pass over the run, so a large settled run stays linear.
   const refused = refusedWithoutRecord(run)
-  const rows = (view?.rows ?? listed).map((candidate): ResumeToastRow => {
+  let rows = (view?.rows ?? listed).map((candidate): ResumeToastRow => {
     const failure = failureFor(candidate.sessionId)
     if (!failure && refused.has(candidate.sessionId)) {
       return { candidate, state: 'needs-you', openOnly: true }
     }
     const status = view?.statusBySession.get(candidate.sessionId)
+    // While chats resume, one outside their run still needs the person and keeps its own Resume.
     const state: ResumeToastRowState =
       status?.kind === 'resumed'
         ? 'resumed'
         : status?.kind === 'in-flight'
           ? 'resuming'
-          : failure || status || phase === 'finished'
+          : failure || status || phase !== 'offer'
             ? 'needs-you'
             : 'stopped'
+    const held = phase === 'resuming' && status !== undefined && state === 'needs-you'
     // A failure record describes the last attempt; once a chat is resuming or resumed it is stale.
-    return failure && state === 'needs-you' ? { candidate, state, failure } : { candidate, state }
+    const row =
+      failure && state === 'needs-you' ? { candidate, state, failure } : { candidate, state }
+    return held ? { ...row, held: true } : row
   })
   if (refused.size > 0) {
     const shown = new Set(rows.map((row) => row.candidate.sessionId))
@@ -126,6 +138,9 @@ export function resumeToastView(
       reported.add(candidate.sessionId)
       rows.push({ candidate, state: 'resumed' })
     }
+  }
+  if (remote && run?.startedBy === 'launch' && phase === 'finished') {
+    rows = rows.filter((row) => row.state !== 'resumed')
   }
   rows.sort((a, b) => ORDER[a.state] - ORDER[b.state])
   const count = (state: ResumeToastRowState) => rows.filter((row) => row.state === state).length

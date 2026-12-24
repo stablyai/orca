@@ -1,4 +1,6 @@
+import { stripAnsiEscapeSequences } from '../../terminal/protocol/escape/ansi-escape-sequences'
 import { stripCredentialsFromMessage } from './git-remote-error'
+import { iterateLinesFromEnd } from '../../text/line-iteration'
 
 // Noninteractive clones cannot prompt and use keys on the destination host; users may otherwise compare failures to successful client-local clones.
 const CLONE_HOST_NOTE =
@@ -14,9 +16,11 @@ export function getGitCloneFailureMessage(
   stderr: string,
   options: { clonePath?: string | null } = {}
 ): string {
+  // Strip escapes before redacting: an escape inside a URL would otherwise hide its credentials from the scrubber.
+  const scrubbedStderr = stripCredentialsFromMessage(stripAnsiEscapeSequences(stderr))
   return appendCloneTransportGuidance(
-    getGitCloneFailureLine(stderr, options),
-    stripCredentialsFromMessage(stderr)
+    getGitCloneFailureLine(scrubbedStderr, options),
+    scrubbedStderr
   )
 }
 
@@ -39,16 +43,13 @@ function appendCloneTransportGuidance(message: string, scrubbedStderr: string): 
 }
 
 function getGitCloneFailureLine(
-  stderr: string,
-  options: { clonePath?: string | null } = {}
+  scrubbedStderr: string,
+  options: { clonePath?: string | null }
 ): string {
   let fallbackLine: string | null = null
 
-  // Clone errors commonly echo credential-bearing URLs; redact before every return path, matching normalizeGitErrorMessage.
-  const scrubbedStderr = stripCredentialsFromMessage(stderr)
-
   for (const rawLine of iterateLinesFromEnd(scrubbedStderr)) {
-    const line = stripAnsi(rawLine).trim()
+    const line = rawLine.trim()
     if (!line) {
       continue
     }
@@ -64,31 +65,6 @@ function getGitCloneFailureLine(
   }
 
   return formatGitCloneFailureLine(fallbackLine ?? 'unknown error', options)
-}
-
-function* iterateLinesFromEnd(value: string): Generator<string> {
-  let lineEnd = value.length
-  let index = value.length - 1
-
-  while (index >= 0) {
-    const code = value.charCodeAt(index)
-    if (code !== 10 && code !== 13) {
-      index--
-      continue
-    }
-
-    const delimiterStart =
-      code === 10 && index > 0 && value.charCodeAt(index - 1) === 13 ? index - 1 : index
-    yield value.slice(index + 1, lineEnd)
-    lineEnd = delimiterStart
-    index = delimiterStart - 1
-  }
-
-  yield value.slice(0, lineEnd)
-}
-
-function stripAnsi(value: string): string {
-  return value.replace(new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, 'g'), '')
 }
 
 function formatGitCloneFailureLine(line: string, options: { clonePath?: string | null }): string {

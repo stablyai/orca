@@ -6,6 +6,7 @@ import type {
   JiraViewer
 } from '../../../../shared/jira/jira-types'
 import type { SecretAtRestProtection } from '../../../../shared/secure-storage/secret-at-rest-protection'
+import { isPlainRecord } from '../../../../shared/validation/plain-record'
 
 // Coverage records: tsc fails when the shared union gains or loses an arm.
 const JIRA_AUTH_TYPES = { cloud: true, server: true } as const satisfies Readonly<
@@ -18,10 +19,6 @@ const SECRET_AT_REST_PROTECTIONS = { sealed: true, plaintext: true } as const sa
 // Every key of the status, site and viewer must be listed, so a newly added field cannot be dropped silently.
 type EveryKey<T> = { [K in keyof Required<T>]: T[K] }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
 function isJiraAuthType(value: unknown): value is JiraAuthType {
   return typeof value === 'string' && Object.hasOwn(JIRA_AUTH_TYPES, value)
 }
@@ -32,7 +29,7 @@ function isSecretAtRestProtection(value: unknown): value is SecretAtRestProtecti
 
 function parseJiraViewer(value: unknown): JiraViewer | null {
   if (
-    !isRecord(value) ||
+    !isPlainRecord(value) ||
     typeof value.accountId !== 'string' ||
     typeof value.displayName !== 'string'
   ) {
@@ -49,7 +46,7 @@ function parseJiraViewer(value: unknown): JiraViewer | null {
 
 function parseJiraSite(value: unknown): JiraSite | null {
   if (
-    !isRecord(value) ||
+    !isPlainRecord(value) ||
     typeof value.id !== 'string' ||
     typeof value.siteUrl !== 'string' ||
     typeof value.displayName !== 'string' ||
@@ -87,7 +84,7 @@ function parseOptionalSiteId(value: unknown): string | null | undefined {
 
 // Why: a missing reply (the paired web client's fallback) or a malformed nested field from another host version must not crash readers or hide a real connection.
 export function parseJiraConnectionStatus(value: unknown): JiraConnectionStatus {
-  if (!isRecord(value) || typeof value.connected !== 'boolean') {
+  if (!isPlainRecord(value) || typeof value.connected !== 'boolean') {
     return { connected: false, viewer: null }
   }
   const status: EveryKey<JiraConnectionStatus> = {

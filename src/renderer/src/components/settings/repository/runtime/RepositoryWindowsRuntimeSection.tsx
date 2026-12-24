@@ -4,6 +4,7 @@ import type { Repo } from '../../../../../../shared/repository/repo-types'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 
 import { type SettingsSearchEntry, matchesSettingsSearch } from '../../search/settings-search'
+import { searchKeywords } from '../../search/settings-search-keywords'
 import { ProjectWindowsRuntimeSetting } from './ProjectWindowsRuntimeSetting'
 import type { ProjectRuntimeSessionSummary } from './repository-runtime-session-summary'
 import { useTranslate } from '@/i18n/use-translate'
@@ -13,6 +14,7 @@ import { WslDriveProjectGitRow } from '../../../wsl-drive-project/WslDriveProjec
 import { WslDriveUncConversionRow } from '../../../wsl-drive-project/WslDriveUncConversionRow'
 import { useWslHostsAcceptNewWork } from '../../../../runtime/hosts/wsl/use-wsl-hosts-enabled'
 import { resolveProjectExecutionRuntime } from '../../../../../../shared/execution-host/project-execution-runtime'
+import { projectRunsWindowsGit } from '../../../../../../shared/execution-host/project-runtime-preference'
 import { isGitRepoKind } from '../../../../../../shared/repository/repo-kind'
 
 type RepositoryWindowsRuntimeSectionProps = {
@@ -69,16 +71,19 @@ export function RepositoryWindowsRuntimeSection({
         'auto.components.settings.RepositoryPane.projectRuntimeDescription',
         'Choose whether this project runs on Windows or WSL.'
       )}
-      keywords={[
-        repoDisplayName,
-        'runtime',
-        'execution',
-        'windows host',
-        'wsl',
-        'distro',
-        'agent runtime',
-        'skill runtime'
-      ]}
+      keywords={searchKeywords(
+        [
+          repoDisplayName,
+          ['auto.components.settings.repository.search.runtime', 'runtime'],
+          ['auto.components.settings.repository.search.execution', 'execution'],
+          ['auto.components.settings.repository.search.windowsHost', 'windows host'],
+          ['auto.components.settings.repository.search.wsl', 'wsl'],
+          ['auto.components.settings.repository.search.distro', 'distro'],
+          ['auto.components.settings.repository.search.agentRuntime', 'agent runtime'],
+          ['auto.components.settings.repository.search.skillRuntime', 'skill runtime']
+        ],
+        t
+      )}
       className="space-y-3"
       forceVisible={forceVisible || matchesSettingsSearch(searchQuery, searchEntries)}
     >
@@ -102,6 +107,7 @@ export function RepositoryWindowsRuntimeSection({
           repoIds={project.sourceRepoIds}
           repoPath={repo.path}
           acceptsNewWork={d1cAvailable}
+          runsWindowsGit={projectRunsWindowsGit(project)}
           resolution={resolveProjectExecutionRuntime({
             appPlatform: 'win32',
             projectId: project.id,

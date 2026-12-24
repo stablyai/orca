@@ -2,7 +2,7 @@
 // event run recorded before runs acted for their creator alone, when its automation proves that safe.
 import type { Automation } from '../../shared/automations/automation-definition'
 import type { AutomationRun } from '../../shared/automations/history/automation-run'
-import type { BotRequestAsker } from '../../shared/bots/bot-acts-for'
+import { actsForOwner, type BotRequestAsker } from '../../shared/bots/bot-acts-for'
 import type { BotConversationActsFor } from '../runtime/orchestration/db/bot-requests/bot-conversation-acts-for-store'
 import type { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import type { Bot } from '../../shared/bot-types'
@@ -18,6 +18,8 @@ import { chatWorkPerson } from './team-share/chat-work-person'
 
 export type BotConversationActsForSources = {
   getOrchestrationDb: () => OrchestrationDb
+  /** Readers use this: no database yet reads as one with no records, and never creates one. */
+  getExistingOrchestrationDb: () => OrchestrationDb | null
   listAutomationRuns: () => readonly AutomationRun[]
   /** Throws when the automation is gone. */
   showAutomation: (id: string) => Automation
@@ -28,17 +30,20 @@ const isUnknown = (asker: BotRequestAsker) => asker.kind === 'unknown'
 /** `root` is the conversation's /clear root, which its record is keyed by. */
 export function readBotConversationActsFor(
   sources: BotConversationActsForSources,
-  root: string
+  root: string,
+  db = sources.getExistingOrchestrationDb()
 ): BotConversationActsFor | undefined {
-  return readBotConversationActsForMany(sources, [root]).get(root)
+  return readBotConversationActsForMany(sources, [root], db).get(root)
 }
 
 /** Many roots' records in one database read; one without a record is absent. */
 export function readBotConversationActsForMany(
   sources: BotConversationActsForSources,
-  roots: readonly string[]
+  roots: readonly string[],
+  db = sources.getExistingOrchestrationDb()
 ): Map<string, BotConversationActsFor> {
-  const recorded = sources.getOrchestrationDb().listBotConversationActsFor(roots)
+  const recorded =
+    db?.listBotConversationActsFor(roots) ?? new Map<string, BotConversationActsFor>()
   for (const [root, record] of recorded) {
     recorded.set(root, withoutLegacyRunUnknown(sources, root, record))
   }
@@ -114,4 +119,24 @@ export function automationHome(
   return target
     ? automationHomeOf(target, (sessionId) => botHomeOfChat(sources, bot, sessionId))
     : 'owner'
+}
+
+/** `automationHome` for acting as that person: null when its chat's record does not prove who that
+ *  is, where a run's message still goes to the owner's Home. */
+export function recordedAutomationHome(
+  sources: BotConversationActsForSources,
+  bot: Pick<Bot, 'shares'>,
+  target: Pick<AutomationBotTarget, 'home' | 'chat'>
+): BotHomeOf | null {
+  if (!target.home && target.chat) {
+    const root = createChatOrcaSessionIdResolver()(target.chat.sessionId)
+    const recorded = readBotConversationActsFor(sources, root)
+    const person = chatWorkPerson(recorded)
+    const proven =
+      person === 'owner' ? actsForOwner(recorded?.actsFor ?? []) : botHomeOpenable(bot, person)
+    if (!proven) {
+      return null
+    }
+  }
+  return automationHome(sources, bot, target)
 }

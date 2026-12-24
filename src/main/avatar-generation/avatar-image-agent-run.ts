@@ -12,7 +12,10 @@ import {
   resolveGrokSessionsDir
 } from '../../shared/agent-hook-listener/providers/grok/grok-session-paths'
 import { removeTree } from '../../shared/file-write/windows-transient-lock-removal'
-import { spawnSourceControlAgent } from '../text-generation/execution/source-control-agent-launch'
+import {
+  findSourceControlAgentBinary,
+  spawnSourceControlAgent
+} from '../text-generation/execution/source-control-agent-launch'
 import { killSourceControlAgentProcess } from '../text-generation/execution/source-control-agent-termination'
 import {
   cleanupOwnedAntigravityConversations,
@@ -29,9 +32,8 @@ import {
   readContainedAvatarImage
 } from './avatar-image-file-read'
 import {
-  agentErrorText,
   agentReplyText,
-  classifyAvatarAgentFailure,
+  avatarRunFailure,
   codexThreadId,
   grokImagePaths
 } from './avatar-image-agent-output'
@@ -201,20 +203,27 @@ export async function runAvatarImageAgent(input: {
         return { ok: false, error: 'failed' }
       }
     }
-    // An abort while the folder or snapshot was made has no listener to hear it.
+    const launch = { cwd, env, useCwdForNative: true }
+    const binary = await findSourceControlAgentBinary({
+      ...launch,
+      binary: AGENT_BINARIES[agent],
+      signal
+    }).catch((error: unknown) => (signal.aborted ? null : Promise.reject(error)))
+    // An abort before the spawn has no listener to hear it.
     if (signal.aborted) {
       return { ok: false, error: 'canceled' }
+    }
+    if (!binary) {
+      return { ok: false, error: 'failed' }
     }
     const exit = await new Promise<AgentExit>((resolve) => {
       let child: ReturnType<typeof spawnSourceControlAgent>
       try {
         child = spawnSourceControlAgent({
-          binary: AGENT_BINARIES[agent],
+          ...launch,
+          binary,
           args: agentArgs(agent, cwd, prompt),
-          cwd,
-          env,
-          stdinMode: agent === 'codex' ? 'pipe' : 'ignore',
-          useCwdForNative: true
+          stdinMode: agent === 'codex' ? 'pipe' : 'ignore'
         })
       } catch (error) {
         console.error('[avatar-generation] Failed to start the image agent:', error)
@@ -299,14 +308,13 @@ export async function runAvatarImageAgent(input: {
     if (image) {
       return { ok: true, image }
     }
-    const errorText = `${agentErrorText(exit.stdout)}\n${exit.stderr}`
+    const failure = avatarRunFailure(agent, exit)
     if (exit.code !== 0) {
-      return { ok: false, error: classifyAvatarAgentFailure(errorText) }
+      return { ok: false, error: failure }
     }
     if (/\bREFUSED\b/.test(agentReplyText(exit.stdout))) {
       return { ok: false, error: 'no-image' }
     }
-    const failure = classifyAvatarAgentFailure(errorText)
     return { ok: false, error: failure === 'failed' ? 'no-image' : failure }
   } finally {
     if (agent === 'antigravity' && antigravitySnapshot && antigravityOwnedIds.length > 0) {
