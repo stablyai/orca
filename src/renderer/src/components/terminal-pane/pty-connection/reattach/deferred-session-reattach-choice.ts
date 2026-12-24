@@ -7,6 +7,7 @@ import { pendingSpawnByPaneKey, pendingSpawnGenerationByPaneKey } from '../spawn
 import { recordPtyConnectDiagnostic } from '../instrumentation/pty-connect-diagnostics'
 import { canRestorePairedParkedTerminal } from './paired-parked-terminal-restore'
 import { isPtySessionIdOwnedByWorktree as isSessionOwnedByWorktree } from '../../../../../../shared/terminal/pty/lifecycle/pty-session-id-format'
+import { errorMessage } from '../../../../../../shared/errors/error-message'
 import { startDeferredSessionReattachUnlessHiddenAgentResume } from '../spawn/hidden-agent-resume-deferral'
 
 import { isPureClientPairedPane, mainStartsLocalPane } from '../spawn/main-starts-pane'
@@ -44,7 +45,7 @@ export function attachExistingLivePanePty(
       session.registerPaneSerializerFor(attachedPtyId)
     }
   } catch (err) {
-    session.reportError(err instanceof Error ? err.message : String(err))
+    session.reportError(errorMessage(err))
     session.deps.clearTabPtyId(session.deps.tabId, attachPtyId)
     session.startFreshSpawn()
   }
@@ -204,27 +205,25 @@ export function runDeferredSessionReattachChoice(session: ConnectPanePtySession)
           })
         })
         .catch((err) => {
-          session.reportError(err instanceof Error ? err.message : String(err))
+          session.reportError(errorMessage(err))
         })
+    } else if (sleptRemoteColdRestoreStartup || resumesFromSleepingNote) {
+      recordPtyConnectDiagnostic(`pane=${session.pane.id} -> FRESH SPAWN`)
+      const startup = sleptRemoteColdRestoreStartup ?? undefined
+      session.startFreshColdRestoreAgentResume(
+        startup,
+        restoredStartOptions(() => session.startFreshColdRestoreAgentResume(startup))
+      )
+    } else if (mainStartsLocalPane(session)) {
+      // An unbound pane main holds (restored, reloaded, main's first tab): main starts it.
+      attachMainStartedPane(session)
+    } else if (isPureClientPairedPane(session)) {
+      // Unbound server pane (e.g. dead persisted PTY after server reboot): ask server main to start it;
+      // falls back to startFreshSpawn when the tab is a local placeholder not yet held by the server.
+      void startPaneThroughMainThenAttach(session, () => session.startFreshSpawn())
     } else {
-      if (sleptRemoteColdRestoreStartup || resumesFromSleepingNote) {
-        recordPtyConnectDiagnostic(`pane=${session.pane.id} -> FRESH SPAWN`)
-        const startup = sleptRemoteColdRestoreStartup ?? undefined
-        session.startFreshColdRestoreAgentResume(
-          startup,
-          restoredStartOptions(() => session.startFreshColdRestoreAgentResume(startup))
-        )
-      } else if (mainStartsLocalPane(session)) {
-        // An unbound pane main holds (restored, reloaded, main's first tab): main starts it.
-        attachMainStartedPane(session)
-      } else if (isPureClientPairedPane(session)) {
-        // Unbound server pane (e.g. dead persisted PTY after server reboot): ask server main to start it;
-        // falls back to startFreshSpawn when the tab is a local placeholder not yet held by the server.
-        void startPaneThroughMainThenAttach(session, () => session.startFreshSpawn())
-      } else {
-        recordPtyConnectDiagnostic(`pane=${session.pane.id} -> FRESH SPAWN`)
-        session.startFreshSpawn(undefined, restoredStartOptions())
-      }
+      recordPtyConnectDiagnostic(`pane=${session.pane.id} -> FRESH SPAWN`)
+      session.startFreshSpawn(undefined, restoredStartOptions())
     }
   }
   scheduleRuntimeGraphSync()

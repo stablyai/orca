@@ -237,16 +237,14 @@ export function normalizeClaudeEvent(
     })
   }
 
-  if (isTurnBoundary && eventAgentId === undefined) {
-    // Teammates can report running while idle; trust only unambiguous background_tasks entries and retain tracking for older builds.
-    if (backgroundTasks.present) {
-      foldClaudeBackgroundTasksIntoRoster(
-        getOrCreateClaudeSubagentRoster(state, paneKey),
-        backgroundTasks.tasks,
-        Date.now(),
-        { inventoryComplete: !backgroundTasks.truncated }
-      )
-    }
+  // Teammates can report running while idle; trust only unambiguous background_tasks entries and retain tracking for older builds.
+  if (isTurnBoundary && eventAgentId === undefined && backgroundTasks.present) {
+    foldClaudeBackgroundTasksIntoRoster(
+      getOrCreateClaudeSubagentRoster(state, paneKey),
+      backgroundTasks.tasks,
+      Date.now(),
+      { inventoryComplete: !backgroundTasks.truncated }
+    )
   }
   const stateBeforeWait = claudeStateBeforeWait(
     eventName,

@@ -108,6 +108,7 @@ describe('hosted detected git listing stale-refresh and worker-death recovery', 
     }
     const metadata: Record<string, ReturnType<typeof mergeWorktreeMetaForWrite>> = {}
     const fixtureStore = partialRuntimeStore({
+      getProjects: () => [],
       getRepos: () => [repo],
       getRepo: (id) => (id === repo.id ? repo : undefined),
       getRepoRegistrations: (id) => (id === repo.id ? [repo] : []),
@@ -317,6 +318,7 @@ describe('hosted detected git listing stale-refresh and worker-death recovery', 
     }
     const metadata: Record<string, ReturnType<typeof mergeWorktreeMetaForWrite>> = {}
     const policyStore = partialRuntimeStore({
+      getProjects: () => [],
       getRepos: () => [currentRepo],
       getRepo: (id) => (id === currentRepo.id ? currentRepo : undefined),
       getRepoRegistrations: (id) => (id === currentRepo.id ? [currentRepo] : []),

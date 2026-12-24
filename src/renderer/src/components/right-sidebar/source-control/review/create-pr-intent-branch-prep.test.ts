@@ -25,7 +25,7 @@ function taskReviewSnapshot(didHitLimit = false) {
     operationTarget: { worktreeId: 'wt', worktreePath: '/repo', target: { kind: 'local' } },
     memberProof: { token: 'reviewed', refresh: async () => 'new' },
     runIsCurrent: () => true,
-    setIsExecutingBulk: () => {},
+    bulkOperation: { begin: () => null, finish: () => {}, clearSelection: () => {} },
     token: {
       repoId: 'repo',
       worktreeId: 'wt',
@@ -88,7 +88,7 @@ it('stages every change when the status listing stops at its limit', async () =>
       initialUpstreamStatus: upstreamStatus,
       operationTarget: { worktreeId: 'wt', worktreePath: repo, target: { kind: 'local' } },
       runIsCurrent: () => true,
-      setIsExecutingBulk: () => {},
+      bulkOperation: { begin: () => null, finish: () => {}, clearSelection: () => {} },
       token: {
         repoId: 'repo',
         worktreeId: 'wt',

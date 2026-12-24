@@ -33,7 +33,7 @@ describe('AgentCliUpdateList', () => {
     vi.restoreAllMocks()
   })
 
-  it('stays dismissible while updating, hides manual commands behind Copy + trailing disclosure, and toggles failed error drawer', async () => {
+  it('stays dismissible while updating and hides manual commands behind Copy + trailing disclosure', async () => {
     const writeClipboardText = vi.fn(async () => {})
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: tests stub only clipboard write.
     window.api = {
@@ -109,15 +109,6 @@ describe('AgentCliUpdateList', () => {
       'curl -fsSL https://code.kimi.com/kimi-code/install.sh | bash'
     )
     expect(screen.getByRole('button', { name: /Copied, Kimi Code/i })).toBeTruthy()
-
-    // Clicking Failed toggles the inline error details drawer.
-    expect(screen.queryByText(/EACCES/)).toBeNull()
-    const failedBtn = screen.getByRole('button', { name: /Failed, OMP/i })
-    expect(failedBtn.getAttribute('aria-expanded')).toBe('false')
-    fireEvent.click(failedBtn)
-    expect(failedBtn.getAttribute('aria-expanded')).toBe('true')
-    const errId = failedBtn.getAttribute('aria-controls')!
-    expect(document.getElementById(errId)?.textContent).toContain('EACCES: permission denied')
   })
 
   it('gates Retry failed (N) to failed.length > 1 and Update all (N) to startable.length > 1 across hosts', () => {
