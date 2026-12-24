@@ -17,6 +17,7 @@ export const WAIT_FOR_BACKGROUND_TASKS = 'Wait for the background tasks to finis
 export const AGENT_STARTING = 'The agent is still starting.'
 export const WAIT_FOR_START = 'Wait for the agent to finish starting.'
 export const AGENT_STILL_WORKING = 'The agent is still working.'
+export const FREE_DISK_SPACE = 'Free up space on that disk, then try again.'
 
 /** Whole translatable pieces; the host fills agent (name or theAgent) and command (conversation command name) in English. */
 export const AGENT_SESSION_FAILURE_COPY = {
@@ -201,6 +202,8 @@ export const AGENT_SESSION_FAILURE_COPY = {
   answerUnconfirmed: 'Your answer was recorded but the agent did not confirm it.',
   hostFault: "Orca ran into a problem, so this didn't go through.",
   hostFaultTryAgain: "Orca ran into a problem, so this didn't go through. Try again.",
+  hostDiskFull: '{{agent}} stopped because the disk on the computer running this chat was full.',
+  freeDiskSpace: FREE_DISK_SPACE,
   hostStopped: '{{agent}} never finished starting, so Orca stopped it.',
   providerRateLimited: '{{agent}} is rate-limited and retrying.',
   providerRetrying: '{{agent}} hit a temporary problem and is retrying.',

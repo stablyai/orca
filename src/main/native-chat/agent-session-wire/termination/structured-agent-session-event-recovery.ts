@@ -1,3 +1,4 @@
+import { classifyJournalOpenFailure } from '../../agent-session-journal/replay/journal-open-failure'
 import { agentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
 import type { StructuredAgentSessionLifecycleEvent } from '../providers/structured-agent-session-adapter'
 import type { JournalWriterSettled } from '../../agent-session-journal/journal-sql-failure'
@@ -126,7 +127,17 @@ export class StructuredAgentSessionEventRecovery {
         if (!session || session.child !== child) {
           return
         }
-        const failure = agentSessionFailureFact('hostFault')
+        // An agent that already exited, or was being closed on request, did not stop for the disk.
+        const observed = child.exitObservation?.()
+        const endedOtherwise =
+          observed?.rootExited ||
+          observed?.observedAt !== undefined ||
+          (child.close !== undefined && child.close.failure?.kind !== 'hostDiskFull')
+        const failure = agentSessionFailureFact(
+          !endedOtherwise && classifyJournalOpenFailure(error) === 'journalStorageFull'
+            ? 'hostDiskFull'
+            : 'hostFault'
+        )
         const reason = `journal sink failure: ${error instanceof Error ? error.message : String(error)}`
         child.close = {
           ...(child.close ?? {

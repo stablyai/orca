@@ -4323,6 +4323,7 @@
       "historyTooLarge": "El historial de esta conversación es demasiado grande para restaurarlo aquí.",
       "hostFault": "Orca tuvo un problema, así que esto no se completó.",
       "hostFaultTryAgain": "Orca tuvo un problema, así que esto no se completó. Vuelva a intentarlo.",
+      "hostDiskFull": "{{agent}} se detuvo porque el disco del equipo que ejecuta este chat estaba lleno.",
       "hostRestarted": "Orca se reinició antes de que se enviara este mensaje.",
       "hostStopped": "{{agent}} no terminó de iniciarse, así que Orca lo detuvo.",
       "interactiveAgentNotSignedIn": "Inicia sesión en {{agent}} ejecutando `{{loginCommand}}` y usando `{{slashCommand}}` en el equipo donde se ejecuta este chat.",
