@@ -1,7 +1,7 @@
 import React, { createContext, useCallback, useContext, useMemo, useSyncExternalStore } from 'react'
 
 import type { DashboardAgentRow } from '@/lib/agent-status/presentation/dashboard-agent-row'
-import { buildAgentRowLineageTree } from '@/components/dashboard/rows/agent-row-lineage-model'
+import { buildAgentRowLineageTree } from '@/lib/agent-status/presentation/agent-row-lineage-model'
 import { useAppStore } from '@/store'
 import {
   useAppStoreFields,
