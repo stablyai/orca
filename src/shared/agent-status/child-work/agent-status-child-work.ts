@@ -92,8 +92,6 @@ export type AgentChildWorkInput = {
   parentChildWorkId?: AgentChildWorkId
   /** Host-only: settlement consults it; never projected to a view. */
   residency?: AgentChildWorkResidency
-  /** Host-only: the root turn whose call started this run; absent when the producer can't say. */
-  originTurnItemId?: string
   /** Only while live and working, waiting or blocked. */
   operation?: AgentChildWorkOperation
   /** Newest thing the child said; `outcome` says whether it is a result or an error. */

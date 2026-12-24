@@ -5,16 +5,16 @@ import {
 import type { AgentChildWorkRecord } from './agent-status-child-work'
 import { isLiveChildWork } from './agent-status-child-work-liveness'
 
-export type LiveBackgroundWorkSummary = { count: number; blocking: boolean }
+/** `newestStart` is when the newest blocking work was first seen; Infinity for a restarted run, whose own start isn't kept. */
+export type LiveBackgroundWorkSummary = { count: number; blocking: boolean; newestStart?: number }
 export type LiveBackgroundWorkListener = (id: string, summary: LiveBackgroundWorkSummary) => void
+export const EMPTY_LIVE_BACKGROUND_WORK: LiveBackgroundWorkSummary = { count: 0, blocking: false }
 
-type LiveBackgroundWork = { count: number; blockingOrigins: Set<string | undefined> }
-
-function collectLiveBackgroundWork(
+export function summarizeLiveBackgroundWork(
   records: readonly AgentChildWorkRecord[] | undefined
-): LiveBackgroundWork {
+): LiveBackgroundWorkSummary {
   let count = 0
-  const blockingOrigins = new Set<string | undefined>()
+  let newestStart: number | undefined
   for (const r of records ?? []) {
     if (
       r.provider !== 'claude' ||
@@ -26,8 +26,9 @@ function collectLiveBackgroundWork(
     ) {
       continue
     }
+    const start = r.previousInvocations?.length ? Infinity : r.firstObservedAt
     if (r.kind === 'workflow') {
-      blockingOrigins.add(r.originTurnItemId)
+      newestStart = Math.max(newestStart ?? 0, start)
       continue
     }
     if (
@@ -37,7 +38,7 @@ function collectLiveBackgroundWork(
     ) {
       continue
     }
-    blockingOrigins.add(r.originTurnItemId)
+    newestStart = Math.max(newestStart ?? 0, start)
     if (
       r.kind === 'agent' ||
       (!runsOrcaOrchestrationWait(r.operation?.input) && !runsOrcaOrchestrationWait(r.description))
@@ -45,25 +46,20 @@ function collectLiveBackgroundWork(
       count += 1
     }
   }
-  return { count, blockingOrigins }
+  return { count, blocking: newestStart !== undefined, newestStart }
 }
 
-/** With turns, only work they started, or whose turn is unknown, is `blocking`. */
-export function summarizeLiveBackgroundWork(
-  records: readonly AgentChildWorkRecord[] | undefined,
-  originTurnItemIds?: readonly string[]
-): LiveBackgroundWorkSummary {
-  const { count, blockingOrigins } = collectLiveBackgroundWork(records)
-  const blocking =
-    originTurnItemIds === undefined
-      ? blockingOrigins.size > 0
-      : [undefined, ...originTurnItemIds].some((origin) => blockingOrigins.has(origin))
-  return { count, blocking }
+/** Whether work that may have started since `startedAt` is still live; an unknown time on either side counts. */
+export function hasBackgroundWorkSince(
+  work: LiveBackgroundWorkSummary | undefined,
+  startedAt = 0
+): boolean {
+  return work?.blocking === true && (work.newestStart ?? Infinity) >= startedAt
 }
 
-/** Edge-triggered per-chat live background-work signal; wakes listeners only when count or the turns with blocking work change. */
+/** Edge-triggered per-chat live background-work signal; wakes listeners only when count or the newest blocking work changes. */
 export class LiveBackgroundWorkSignal {
-  private readonly state = new Map<string, LiveBackgroundWork>()
+  private readonly state = new Map<string, LiveBackgroundWorkSummary>()
   private readonly listeners = new Set<{ id?: string; fn: LiveBackgroundWorkListener }>()
 
   constructor(
@@ -71,8 +67,8 @@ export class LiveBackgroundWorkSignal {
     private readonly onError?: (id: string, error: unknown) => void
   ) {}
 
-  read = (id: string, originTurnItemIds?: readonly string[]): LiveBackgroundWorkSummary =>
-    summarizeLiveBackgroundWork(this.readRecords(id), originTurnItemIds)
+  read = (id: string): LiveBackgroundWorkSummary =>
+    summarizeLiveBackgroundWork(this.readRecords(id))
 
   subscribe = (fn: LiveBackgroundWorkListener, id?: string): (() => void) => {
     const entry = { fn, id }
@@ -81,26 +77,20 @@ export class LiveBackgroundWorkSignal {
   }
 
   sync = (id: string): void => {
-    const next = collectLiveBackgroundWork(this.readRecords(id))
-    const prev = this.state.get(id)
-    if (next.count === 0 && next.blockingOrigins.size === 0) {
+    const next = this.read(id)
+    const prev = this.state.get(id) ?? EMPTY_LIVE_BACKGROUND_WORK
+    if (next.count === 0 && !next.blocking) {
       this.state.delete(id)
     } else {
       this.state.set(id, next)
     }
-    const prevOrigins = prev?.blockingOrigins ?? new Set()
-    if (
-      (prev?.count ?? 0) === next.count &&
-      prevOrigins.size === next.blockingOrigins.size &&
-      [...next.blockingOrigins].every((origin) => prevOrigins.has(origin))
-    ) {
+    if (prev.count === next.count && prev.newestStart === next.newestStart) {
       return
     }
-    const summary = { count: next.count, blocking: next.blockingOrigins.size > 0 }
     for (const { id: target, fn } of Array.from(this.listeners)) {
       if (target === undefined || target === id) {
         try {
-          fn(id, summary)
+          fn(id, next)
         } catch (error) {
           this.onError?.(id, error)
         }

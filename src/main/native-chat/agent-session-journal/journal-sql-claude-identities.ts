@@ -53,30 +53,6 @@ export function readJournalDomainClaudeIdentities(
     GROUP BY name.subagent_id ORDER BY MIN(item.ordinal)`)
     .all(...prefix)
     .map((row) => String(row.subagent_id))
-  const readTool = db.prepare(
-    `SELECT turn_item_id, json_extract(payload_json,'$.body.name') AS name, json_extract(payload_json,'$.body.input') AS input
-     FROM journal_items WHERE session_id=? AND epoch=? AND item_id=? AND hidden=0`
-  )
-  const toolCallRow = (turnItemId: unknown, toolUseId?: string) => {
-    const parsed =
-      turnItemId != null && toolUseId ? parseAgentJournalItemKey(String(turnItemId)) : null
-    return parsed?.provider === 'legacy' && parsed.agent === 'claude'
-      ? readTool.get(
-          ...prefix,
-          agentJournalItemKey(claudeToolIdentity(parsed.sessionId, toolUseId!))
-        )
-      : undefined
-  }
-  const isWorkerStart = (turnItemId: unknown, toolUseId?: string): boolean => {
-    const row = toolCallRow(turnItemId, toolUseId)
-    try {
-      return (
-        typeof row?.input === 'string' && isOrcaWorkerStartTool(row.name, JSON.parse(row.input))
-      )
-    } catch {
-      return false
-    }
-  }
   // Only items that already name a subagent, each payload read once, so this never walks the journal.
   const backgroundSubagents = new Set<string>()
   const launchTurnByKey = new Map<string, string>()
@@ -106,10 +82,7 @@ export function readJournalDomainClaudeIdentities(
       backgroundSubagents.add(subagentId)
     }
     const runId = row.run_id === null ? undefined : String(row.run_id)
-    // The row keeps its first run's turn, so a resumed run's turn comes from its own call.
-    const call = runId !== undefined && runId !== subagentId ? runId : undefined
-    const turn = call ? toolCallRow(row.turn_item_id, call)?.turn_item_id : row.turn_item_id
-    noteLaunch(turn, subagentId, call)
+    noteLaunch(row.turn_item_id, subagentId, runId !== subagentId ? runId : undefined)
   }
   const parents = new Map<string, Map<string | undefined, AgentJournalProducerLinkage>>()
   for (const row of db
@@ -130,6 +103,28 @@ export function readJournalDomainClaudeIdentities(
     const runs = parents.get(linkage.agentId) ?? new Map()
     runs.set(linkage.providerParentRef, linkage)
     parents.set(linkage.agentId, runs)
+  }
+  const readTool = db.prepare(
+    `SELECT json_extract(payload_json,'$.body.name') AS name, json_extract(payload_json,'$.body.input') AS input
+     FROM journal_items WHERE session_id=? AND epoch=? AND item_id=? AND hidden=0`
+  )
+  const isWorkerStart = (turnItemId: unknown, toolUseId?: string): boolean => {
+    const parsed =
+      turnItemId != null && toolUseId ? parseAgentJournalItemKey(String(turnItemId)) : null
+    const row =
+      parsed?.provider === 'legacy' && parsed.agent === 'claude'
+        ? readTool.get(
+            ...prefix,
+            agentJournalItemKey(claudeToolIdentity(parsed.sessionId, toolUseId!))
+          )
+        : undefined
+    try {
+      return (
+        typeof row?.input === 'string' && isOrcaWorkerStartTool(row.name, JSON.parse(row.input))
+      )
+    } catch {
+      return false
+    }
   }
   const backgrounds = new Map<string, ClaudeBackgroundTaskIndex>()
   const keyPrefix = agentJournalItemKey(claudeBackgroundTaskIdentity(''))
@@ -159,9 +154,7 @@ export function readJournalDomainClaudeIdentities(
     )
     backgrounds.set(taskId, index)
     if (!isWorkerStart(row.turn_item_id, toolUseId)) {
-      // A task's row can first be saved in a later turn than its call.
-      const callTurn = toolCallRow(row.turn_item_id, toolUseId)?.turn_item_id
-      noteLaunch(callTurn ?? row.turn_item_id, taskId, toolUseId)
+      noteLaunch(row.turn_item_id, taskId, toolUseId)
     }
   }
   const readOrigin = launchTurnByKey.size

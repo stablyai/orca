@@ -1,12 +1,25 @@
+import { mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import Database from '../sqlite/sync-database'
+import { migrateJournalDomainSchema } from '../native-chat/agent-session-journal/journal-domain-schema'
+import { ensureAgentSessionAttachmentClaimTables } from '../native-chat/agent-session-attachments/agent-session-attachment-claims'
+import { runJournalSqlCommand } from '../native-chat/agent-session-journal/journal-sql-command-dispatch'
+import { readJournalSqlPoint } from '../native-chat/agent-session-journal/journal-sql-point-read'
+import { journalSqlReads } from '../native-chat/agent-session-journal/journal-sql-reads'
+import type { JournalItemAppendOptions } from '../native-chat/agent-session-journal/journal-store-contracts'
+import {
+  AGENT_JOURNAL_THREAD_SCOPE,
+  type AgentJournalItemBody,
+  type AgentJournalMessageItem
+} from '../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalItemIdentity } from '../../shared/agent-session/journal/agent-session-journal-identity'
+import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
 import { AgentHookServer } from '../agent-hooks/server/agent-hook-server'
 import { createStructuredAgentSessionHostStatusFeed } from '../native-chat/agent-session-wire/observations/structured-agent-session-host-status-feed'
-import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
 import type { AgentJournalTurnScope } from '../../shared/agent-session/journal/agent-session-journal-turn-scope'
-import type Database from '../sqlite/sync-database'
 import { applyJournalDomainSubmission } from '../native-chat/agent-session-journal/journal-domain-submission-admission'
 import { applyJournalDomainDispatch } from '../native-chat/agent-session-journal/journal-domain-dispatch'
-import type { AgentJournalItemIdentity } from '../../shared/agent-session/journal/agent-session-journal-identity'
-import type { AgentJournalMessageItem } from '../../shared/agent-session/journal/agent-session-journal-types'
 import { agentSessionSendBodyFingerprint } from '../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import {
   deliverBotRunResult,
@@ -104,7 +117,7 @@ export function makeDeliveryDeps() {
   return { posted, deliver }
 }
 
-export function inJournalTransaction<T>(db: Database.Database, fn: () => T): T {
+function inJournalTransaction<T>(db: Database.Database, fn: () => T): T {
   db.exec('BEGIN IMMEDIATE')
   try {
     const value = fn()
@@ -118,7 +131,7 @@ export function inJournalTransaction<T>(db: Database.Database, fn: () => T): T {
   }
 }
 
-export function promptAdmission({
+function promptAdmission({
   db,
   dir,
   target,
@@ -240,4 +253,55 @@ export function runStatusFeed({
       }
     })
   })
+}
+
+export function openRunJournal(
+  sessionId: string,
+  provider: 'claude' | 'codex' | 'acp',
+  tick: () => number
+) {
+  const dir = mkdtempSync(join(tmpdir(), 'orca-bot-bg-work-'))
+  const db = new Database(join(dir, 'journal.sqlite'))
+  migrateJournalDomainSchema(db)
+  ensureAgentSessionAttachmentClaimTables(db)
+  const epoch = 'e1'
+  const target = { sessionId, epoch, ownerToken: 'owner-1' }
+  const identity = {
+    sessionId,
+    workspaceId: 'ws-example-1',
+    hostId: LOCAL_EXECUTION_HOST_ID,
+    agent: provider,
+    providerHandle: null
+  }
+  db.prepare(
+    `INSERT INTO journal_chat_state(workspace_id,session_id,epoch,last_sequence,highest_fence) VALUES(?,?,?,0,1)`
+  ).run('ws-example-1', sessionId, epoch)
+
+  const reads = journalSqlReads({ point: async (req) => readJournalSqlPoint(db, req) }, sessionId)
+  const admitPrompt = promptAdmission({ db, dir, target, identity, tick })
+  const writeItem = (
+    itemIdentity: AgentJournalItemIdentity,
+    body: AgentJournalItemBody,
+    opts?: Partial<JournalItemAppendOptions>
+  ) => {
+    const at = typeof opts?.observedAt === 'number' ? opts.observedAt : tick()
+    inJournalTransaction(db, () =>
+      runJournalSqlCommand(
+        db,
+        dir,
+        {
+          target,
+          savedAt: at,
+          operation: {
+            kind: 'item',
+            identity: itemIdentity,
+            body,
+            options: { turnScope: AGENT_JOURNAL_THREAD_SCOPE, ...opts, fence: 1, observedAt: at }
+          }
+        },
+        at
+      )
+    )
+  }
+  return { dir, db, epoch, reads, admitPrompt, writeItem }
 }

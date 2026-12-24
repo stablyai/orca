@@ -29,7 +29,6 @@ import {
   parseAgentChildWorkProviderTiming
 } from './agent-status-child-work-codec'
 import {
-  isBoundedString,
   isChildWorkTokenCount,
   normalizeChildWorkText
 } from './agent-status-child-work-value-guards'
@@ -188,9 +187,6 @@ function parseObservationFacts(
       ? request.parentChildWorkId
       : undefined,
     residency: isAgentChildWorkResidency(request.residency) ? request.residency : undefined,
-    originTurnItemId: isBoundedString(request.originTurnItemId)
-      ? request.originTurnItemId
-      : undefined,
     operation: parseObservedOperation(request, host.firstObservedAt),
     lastMessage: normalizeChildWorkText(
       request.lastMessage,
@@ -220,7 +216,6 @@ function mergeObservationFacts(
         : (said.totalTokens ?? prior?.totalTokens),
     // Whoever started this run owns it; a restart names its own spawner, or none for the main agent.
     parentChildWorkId: said.parentChildWorkId ?? run?.parentChildWorkId,
-    originTurnItemId: said.originTurnItemId ?? run?.originTurnItemId,
     lastMessage: said.lastMessage ?? run?.lastMessage,
     // The provider's start and end of this run: a restart has not completed.
     providerTiming: said.providerTiming ?? run?.providerTiming,

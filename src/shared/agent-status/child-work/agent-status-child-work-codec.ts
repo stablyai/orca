@@ -167,7 +167,6 @@ export function parseAgentChildWorkInput(value: unknown): AgentChildWorkInput | 
         'providerTiming',
         'parentChildWorkId',
         'residency',
-        'originTurnItemId',
         'operation',
         'lastMessage',
         'settledAt',

@@ -254,7 +254,9 @@ function createWatchHarness(
     reads: {
       readBackgroundWork: (id: string) => {
         const summary = statusFeed.backgroundWork.read(id)
-        opts?.onReadBackgroundWork?.()
+        if (summary.blocking) {
+          opts?.onReadBackgroundWork?.()
+        }
         return summary
       },
       subscribeBackgroundWork: statusFeed.backgroundWork.subscribe
@@ -282,7 +284,8 @@ describe('background-work watch race guards, stalled delivery lane, and Claude-o
     const dropped = createWatchHarness('claude', {
       onReadBackgroundWork: () => {
         readCalls += 1
-        if (readCalls === 1) {
+        // The run looks before and after reading the chat; clear after the second look.
+        if (readCalls === 2) {
           dropped.publishChildWork([endedEdge('child-1a-drop')])
         }
       }
@@ -314,7 +317,8 @@ describe('background-work watch race guards, stalled delivery lane, and Claude-o
     const h = createWatchHarness('claude', {
       onReadBackgroundWork: () => {
         readCalls += 1
-        if (readCalls === 1) {
+        // The run looks before and after reading the chat; clear after the second look.
+        if (readCalls === 2) {
           queueMicrotask(() => h.publishChildWork([endedEdge('child-1b')]))
         }
       }

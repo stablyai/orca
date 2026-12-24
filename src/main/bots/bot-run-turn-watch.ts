@@ -21,6 +21,7 @@ import { createKeyedTrailingEdgeCoalescer } from '../runtime/client/events/keyed
 import { observeStructuredSend } from '../native-chat/agent-session-wire/delivery/structured-agent-session-send-observation'
 import type { BackgroundRunPower } from './bot-background-run'
 import { createBackgroundWait, resolveRunBackgroundWork } from './bot-run-background-work'
+import { hasBackgroundWorkSince } from '../../shared/agent-status/child-work/agent-background-work'
 import { followCarriedSend } from './bot-run-send-follow'
 import { chatClosedOnItsOwnTurn, watchChatClosingOnItsOwnTurn } from './bot-run-chat-own-close'
 
@@ -90,7 +91,10 @@ async function readRunTurn(
   signal: AbortSignal,
   waitForBackground: boolean,
   capExpired: boolean
-): Promise<BotTurnEnd | { waitingTurnItemIds: string[] } | null> {
+): Promise<BotTurnEnd | { waitingSince: number | undefined } | null> {
+  const liveWork = () => host.reads?.readBackgroundWork?.(send.sessionId)
+  // Work that ends during the journal read may open a follow-up turn that read missed.
+  const liveBefore = liveWork()
   // Omit tool output so long chats do not decode tool payloads while keeping unsettled sends for soleInput.
   const observed = await observeStructuredSend(host, send, { withoutToolOutput: true }, { signal })
   const queued = observed.card !== null
@@ -148,7 +152,7 @@ async function readRunTurn(
     return resolveRunBackgroundWork(
       observed.journal,
       sent,
-      (turns) => host.reads?.readBackgroundWork?.(send.sessionId, turns).blocking ?? false,
+      (since) => [liveBefore, liveWork()].some((work) => hasBackgroundWorkSince(work, since)),
       capExpired
     )
   }
@@ -266,7 +270,7 @@ function watchSession(host: BotTurnHost, options?: WatchOptions): BotTurnWatch {
         changes += 1
         wake()
       }, JOURNAL_WAKE)
-      const bgWait = createBackgroundWait(host.reads, send.sessionId, {
+      const bgWait = createBackgroundWait(host.reads?.subscribeBackgroundWork, send.sessionId, {
         enabled: waitForBackground,
         limitMs: bgLimitMs,
         power: options?.power,
@@ -319,10 +323,9 @@ function watchSession(host: BotTurnHost, options?: WatchOptions): BotTurnWatch {
             waitForBackground,
             bgWait.expired()
           ).catch(() => unavailable('unread'))
-          const waiting = end !== null && 'waitingTurnItemIds' in end
-          bgWait.waitFor(waiting ? end.waitingTurnItemIds : undefined)
-          // Work that cleared during the read may have opened a follow-up turn the journal read missed.
-          if (end && !waiting && !ended && (!waitForBackground || seen() === before)) {
+          if (end && 'waitingSince' in end) {
+            bgWait.arm(end.waitingSince)
+          } else if (end && !ended) {
             return end
           }
           while (!ended && seen() === before) {
