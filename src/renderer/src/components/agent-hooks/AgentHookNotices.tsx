@@ -40,7 +40,8 @@ type AgentHookFailure = Omit<AgentHookEdit, 'agents'> & { failed: FailedAgentHoo
 // The agents each unanswered edit still speaks for: a newer edit takes its agents, a newly saved choice takes all.
 const pendingEdits = new Set<Set<TuiAgent>>()
 
-let shownFailure: (AgentHookFailure & { id: string | number }) | null = null
+let failureCount = 0
+let shownFailure: (AgentHookFailure & { id: string | number; failureKey: number }) | null = null
 let activeNoticeClaim: (() => boolean) | null = null
 
 function dismissNotice(): void {
@@ -49,8 +50,8 @@ function dismissNotice(): void {
 }
 
 // Updates the toast on screen; a new one gets its own id, since sonner drops an id reshown while it closes.
-function showFailure(failure: AgentHookFailure): void {
-  const id = toast.custom(() => <FailedCard {...failure} />, {
+function showFailure(failure: AgentHookFailure, failureKey = ++failureCount): void {
+  const id = toast.custom(() => <FailedCard {...failure} failureKey={failureKey} />, {
     ...CARD_TOAST,
     id: shownFailure?.id,
     onDismiss: (dismissed) => {
@@ -59,13 +60,13 @@ function showFailure(failure: AgentHookFailure): void {
       }
     }
   })
-  shownFailure = { ...failure, id }
+  shownFailure = { ...failure, id, failureKey }
 }
 
 // Sonner measures a toast only when it is shown.
 function remeasureFailure(): void {
   if (shownFailure) {
-    showFailure(shownFailure)
+    showFailure(shownFailure, shownFailure.failureKey)
   }
 }
 
@@ -84,7 +85,7 @@ function retireFailure(agents: readonly TuiAgent[]): void {
     if (left.length === 0) {
       dismissFailure()
     } else if (left.length < failed.length) {
-      showFailure({ ...shownFailure, failed: left })
+      showFailure({ ...shownFailure, failed: left }, shownFailure.failureKey)
     }
   }
 }
@@ -291,7 +292,7 @@ const DETAILS_MAX_CHARS = 500
 
 /** One block per agent: its name, then the code unless the detail already carries it, then the detail. */
 function failureDetails(failed: FailedAgentHook[]): string | null {
-  if (!failed.some(({ errorCode, detail }) => errorCode || detail)) {
+  if (!failed.some(({ errorCode, detail }) => errorCode || detail?.trim())) {
     return null
   }
   const text = failed
@@ -306,8 +307,8 @@ function failureDetails(failed: FailedAgentHook[]): string | null {
     : text
 }
 
-function FailedCard(failure: AgentHookFailure): React.JSX.Element {
-  const { failed, enabled } = failure
+function FailedCard(failure: AgentHookFailure & { failureKey: number }): React.JSX.Element {
+  const { failed, enabled, failureKey } = failure
   const t = useTranslate()
   const agent = new Intl.ListFormat(getIntlLocaleForCopy('agentHooks.liveStatusFailedTitle'), {
     type: 'conjunction'
@@ -348,7 +349,9 @@ function FailedCard(failure: AgentHookFailure): React.JSX.Element {
         </div>
         {/* pl-6 = icon + gap, so the body starts at the title's edge. */}
         {body ? <p className={`pl-6 ${BODY_CLASS}`}>{body}</p> : null}
-        {details ? <AgentHookFailureDetails text={details} onResize={remeasureFailure} /> : null}
+        {details ? (
+          <AgentHookFailureDetails key={failureKey} text={details} onResize={remeasureFailure} />
+        ) : null}
         <div className="mt-3 flex justify-end">
           <Button type="button" size="sm" onClick={() => tryAgain(failure)}>
             {t('agentHooks.tryAgain', 'Try again')}

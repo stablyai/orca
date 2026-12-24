@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { StrictMode } from 'react'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import { Toaster } from 'sonner'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import type {
@@ -23,6 +23,8 @@ const detect = (agents: AgentHookEdit['agents'], all = true) =>
 
 afterEach(() => {
   cleanup()
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
   Object.defineProperty(window, 'api', { value: originalApi, configurable: true, writable: true })
 })
 
@@ -149,21 +151,47 @@ it.each<[Partial<AgentHookInstallStatus>, string]>([
   )
 })
 
-it('copies exactly the shown details of an unnamed error, and offers none once the cause is named', async () => {
+it('copies exactly the shown details of an unnamed error, closed for each new failure and absent when named or blank', async () => {
+  const resized: (() => void)[] = []
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      constructor(callback: () => void) {
+        resized.push(callback)
+      }
+      observe(): void {}
+      unobserve(): void {}
+      disconnect(): void {}
+    }
+  )
   const { copied, fail } = mount()
   const long = `EBUSY: resource busy or locked, rename '/qa/${'x'.repeat(600)}'`
   await fail([
     failedWith('claude', { errorCode: 'EIO', detail: 'read failed' }),
     failedWith('codex', { errorCode: 'EBUSY', detail: long })
   ])
-  await act(async () =>
-    fireEvent.click(await screen.findByRole('button', { name: 'Show details' }))
-  )
+  await screen.findByRole('alertdialog', { name: /Claude and Codex/ })
+  await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Show details' })))
   const shown = screen.getByRole('region', { name: 'Details' }).textContent ?? ''
   expect(shown).toMatch(/^Claude\nEIO\nread failed\n\nCodex\nEBUSY: resource busy .*x…$/)
   expect(shown).toHaveLength(500)
   await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Copy details' })))
   expect(copied).toEqual([shown])
+
+  // The box grew, so the same failure is shown again to be measured.
+  vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(80)
+  await act(async () => resized.forEach((callback) => callback()))
+  await act(() => new Promise<void>((resolve) => setTimeout(resolve)))
+  expect(screen.getByRole('region', { name: 'Details' }).textContent).toBe(shown)
+
+  await fail([failedWith('codex', { errorCode: 'EBUSY', detail: long })])
+  await screen.findByRole('alertdialog', { name: 'Couldn’t turn on live status for Codex' })
+  expect(screen.getByRole('button', { name: 'Show details' })).toBeTruthy()
+  expect(screen.queryByRole('region', { name: 'Details' })).toBeNull()
+
+  await fail([failedWith('claude', { detail: '  ' })])
+  await screen.findByRole('alertdialog', { name: 'Couldn’t turn on live status for Claude' })
+  expect(screen.queryByRole('button', { name: /details/ })).toBeNull()
 
   await fail([failedWith('codex', { errorCode: 'EACCES', detail: long })])
   await screen.findByText(/Orca doesn’t have permission/)
