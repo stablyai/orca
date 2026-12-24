@@ -24,10 +24,10 @@ export class AgentBrowserStorageCommands {
     browserPageId?: string
   ): Promise<BrowserCookieGetResult> {
     return this.executor.enqueueTargetedCommand(worktreeId, browserPageId, async (sessionName) => {
-      return (await this.executor.execAgentBrowser(sessionName, [
+      return await this.executor.execAgentBrowser<BrowserCookieGetResult>(sessionName, [
         'cookies',
         'get'
-      ])) as BrowserCookieGetResult
+      ])
     })
   }
 
@@ -38,7 +38,7 @@ export class AgentBrowserStorageCommands {
   ): Promise<BrowserCookieSetResult> {
     return this.executor.enqueueTargetedCommand(worktreeId, browserPageId, async (sessionName) => {
       const args = agentBrowserCookieSetArguments(cookie)
-      return (await this.executor.execAgentBrowser(sessionName, args)) as BrowserCookieSetResult
+      return await this.executor.execAgentBrowser<BrowserCookieSetResult>(sessionName, args)
     })
   }
 

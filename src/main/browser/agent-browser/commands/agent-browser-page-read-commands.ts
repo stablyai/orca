@@ -62,8 +62,7 @@ export class AgentBrowserPageReadCommands {
         wc.on('did-navigate', onDocNavigate)
         let liveTarget = target
         try {
-          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: agent-browser's snapshot --json answers the snapshot and refs of BrowserSnapshotResult; page fields are set below.
-          const result = (await runPageRead(target.browserPageId, async () => {
+          const result = await runPageRead(target.browserPageId, async () => {
             // A process swap while the read waited its turn replaces the guest and drops its session.
             liveTarget = this.executor.resolveCommandTarget(worktreeId, target.browserPageId)
             await this.executor.ensureSession(
@@ -71,8 +70,11 @@ export class AgentBrowserPageReadCommands {
               liveTarget.browserPageId,
               liveTarget.webContentsId
             )
-            return this.executor.execAgentBrowser(sessionName, agentBrowserSnapshotArgs(options))
-          })) as BrowserSnapshotResult
+            return this.executor.execAgentBrowser<BrowserSnapshotResult>(
+              sessionName,
+              agentBrowserSnapshotArgs(options)
+            )
+          })
           // The agent now holds this tree, so its next action diffs against a fresh baseline.
           this.executor.forgetDeltaBaseline(sessionName)
           // Re-check liveness and admission: the page may have closed or navigated to an unpermitted document while the snapshot ran.
@@ -208,11 +210,10 @@ export class AgentBrowserPageReadCommands {
               : { ...options, timeout: Math.min(remaining, LONG_SELECTOR_WAIT_SLICE_MS) }
           )
           try {
-            // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: agent-browser's wait --json answers the BrowserWaitResult shape.
-            return (await this.executor.execAgentBrowser(sessionName, args, {
+            return await this.executor.execAgentBrowser<BrowserWaitResult>(sessionName, args, {
               timeoutMs: processTimeoutMs,
               timeoutError: conditionTimeoutMs === undefined ? undefined : timeoutError
-            })) as BrowserWaitResult
+            })
           } catch (error) {
             if (
               remaining === undefined ||

@@ -30,10 +30,10 @@ export class AgentBrowserNetworkCommands {
     return this.executor.enqueueTargetedCommand(worktreeId, browserPageId, async (sessionName) => {
       const urlPattern = patterns?.[0] ?? '**/*'
       const args = ['network', 'route', urlPattern]
-      const result = (await this.executor.execAgentBrowser(
+      const result = await this.executor.execAgentBrowser<BrowserInterceptEnableResult>(
         sessionName,
         args
-      )) as BrowserInterceptEnableResult
+      )
       const session = this.executor.sessions.get(sessionName)
       if (session) {
         this.executor.pendingInterceptRestore.delete(sessionName)
@@ -48,10 +48,10 @@ export class AgentBrowserNetworkCommands {
     browserPageId?: string
   ): Promise<BrowserInterceptDisableResult> {
     return this.executor.enqueueTargetedCommand(worktreeId, browserPageId, async (sessionName) => {
-      const result = (await this.executor.execAgentBrowser(sessionName, [
-        'network',
-        'unroute'
-      ])) as BrowserInterceptDisableResult
+      const result = await this.executor.execAgentBrowser<BrowserInterceptDisableResult>(
+        sessionName,
+        ['network', 'unroute']
+      )
       const session = this.executor.sessions.get(sessionName)
       if (session) {
         this.executor.pendingInterceptRestore.delete(sessionName)
@@ -66,9 +66,9 @@ export class AgentBrowserNetworkCommands {
     browserPageId?: string
   ): Promise<{ requests: unknown[] }> {
     return this.executor.enqueueTargetedCommand(worktreeId, browserPageId, async (sessionName) => {
-      return (await this.executor.execAgentBrowser(sessionName, ['network', 'requests'])) as {
+      return await this.executor.execAgentBrowser<{
         requests: unknown[]
-      }
+      }>(sessionName, ['network', 'requests'])
     })
   }
 
@@ -79,11 +79,11 @@ export class AgentBrowserNetworkCommands {
     browserPageId?: string
   ): Promise<BrowserCaptureStartResult> {
     return this.executor.enqueueTargetedCommand(worktreeId, browserPageId, async (sessionName) => {
-      const result = (await this.executor.execAgentBrowser(sessionName, [
+      const result = await this.executor.execAgentBrowser<BrowserCaptureStartResult>(sessionName, [
         'network',
         'har',
         'start'
-      ])) as BrowserCaptureStartResult
+      ])
       const session = this.executor.sessions.get(sessionName)
       if (session) {
         session.activeCapture = true
@@ -97,11 +97,11 @@ export class AgentBrowserNetworkCommands {
     browserPageId?: string
   ): Promise<BrowserCaptureStopResult> {
     return this.executor.enqueueTargetedCommand(worktreeId, browserPageId, async (sessionName) => {
-      const result = (await this.executor.execAgentBrowser(sessionName, [
+      const result = await this.executor.execAgentBrowser<BrowserCaptureStopResult>(sessionName, [
         'network',
         'har',
         'stop'
-      ])) as BrowserCaptureStopResult
+      ])
       const session = this.executor.sessions.get(sessionName)
       if (session) {
         session.activeCapture = false
@@ -116,10 +116,9 @@ export class AgentBrowserNetworkCommands {
     browserPageId?: string
   ): Promise<BrowserConsoleResult> {
     return this.executor.enqueueTargetedCommand(worktreeId, browserPageId, async (sessionName) => {
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: agent-browser's `console --json` data has this shape.
-      const output = (await this.executor.execAgentBrowser(sessionName, [
+      const output = await this.executor.execAgentBrowser<AgentBrowserConsoleOutput>(sessionName, [
         'console'
-      ])) as AgentBrowserConsoleOutput
+      ])
       return toBrowserConsoleResult(output, limit)
     })
   }
@@ -130,11 +129,10 @@ export class AgentBrowserNetworkCommands {
     browserPageId?: string
   ): Promise<BrowserNetworkLogResult> {
     return this.executor.enqueueTargetedCommand(worktreeId, browserPageId, async (sessionName) => {
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: agent-browser's `network requests --json` data has this shape.
-      const output = (await this.executor.execAgentBrowser(sessionName, [
+      const output = await this.executor.execAgentBrowser<AgentBrowserNetworkOutput>(sessionName, [
         'network',
         'requests'
-      ])) as AgentBrowserNetworkOutput
+      ])
       return toBrowserNetworkLogResult(output, limit)
     })
   }

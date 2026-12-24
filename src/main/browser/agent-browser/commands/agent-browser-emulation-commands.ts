@@ -81,12 +81,12 @@ export class AgentBrowserEmulationCommands {
     browserPageId?: string
   ): Promise<BrowserGeolocationResult> {
     return this.executor.enqueueTargetedCommand(worktreeId, browserPageId, async (sessionName) => {
-      return (await this.executor.execAgentBrowser(sessionName, [
+      return await this.executor.execAgentBrowser<BrowserGeolocationResult>(sessionName, [
         'set',
         'geo',
         String(lat),
         String(lon)
-      ])) as BrowserGeolocationResult
+      ])
     })
   }
 

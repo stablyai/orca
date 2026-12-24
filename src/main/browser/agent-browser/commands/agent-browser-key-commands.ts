@@ -66,10 +66,7 @@ export class AgentBrowserKeyCommands {
           // Unknown keys need the helper; create its session only on this fallback path.
           await this.executor.ensureSession(sessionName, target.browserPageId, target.webContentsId)
           const runFallback = async (): Promise<BrowserKeypressResult> =>
-            (await this.executor.execAgentBrowser(sessionName, [
-              'press',
-              key
-            ])) as BrowserKeypressResult
+            await this.executor.execAgentBrowser<BrowserKeypressResult>(sessionName, ['press', key])
           const activeWc = this.executor.getWebContents(target.webContentsId)
           return activeWc && !activeWc.isDestroyed()
             ? runWithViewerClipboardCapture(activeWc, captureClipboard, runFallback)

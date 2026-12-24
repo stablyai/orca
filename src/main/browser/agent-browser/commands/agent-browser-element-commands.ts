@@ -41,10 +41,10 @@ export class AgentBrowserElementCommands {
       worktreeId,
       browserPageId,
       async (sessionName) => {
-        return (await this.executor.execAgentBrowser(sessionName, [
+        return await this.executor.execAgentBrowser<BrowserClickResult>(sessionName, [
           'click',
           element
-        ])) as BrowserClickResult
+        ])
       },
       { elements: [element] }
     )
@@ -59,11 +59,10 @@ export class AgentBrowserElementCommands {
       worktreeId,
       browserPageId,
       async (sessionName) => {
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: agent-browser's dblclick --json answers the BrowserClickResult shape.
-        return (await this.executor.execAgentBrowser(sessionName, [
+        return await this.executor.execAgentBrowser<BrowserClickResult>(sessionName, [
           'dblclick',
           element
-        ])) as BrowserClickResult
+        ])
       },
       { elements: [element] }
     )
@@ -78,10 +77,10 @@ export class AgentBrowserElementCommands {
       worktreeId,
       browserPageId,
       async (sessionName) => {
-        return (await this.executor.execAgentBrowser(sessionName, [
+        return await this.executor.execAgentBrowser<BrowserHoverResult>(sessionName, [
           'hover',
           element
-        ])) as BrowserHoverResult
+        ])
       },
       { elements: [element] }
     )
@@ -97,11 +96,11 @@ export class AgentBrowserElementCommands {
       worktreeId,
       browserPageId,
       async (sessionName) => {
-        return (await this.executor.execAgentBrowser(sessionName, [
+        return await this.executor.execAgentBrowser<BrowserDragResult>(sessionName, [
           'drag',
           from,
           to
-        ])) as BrowserDragResult
+        ])
       },
       { elements: [from, to] }
     )
@@ -190,11 +189,11 @@ export class AgentBrowserElementCommands {
           'select an option in',
           SELECT_OPTION_TARGET_FUNCTION
         )
-        return (await this.executor.execAgentBrowser(sessionName, [
+        return await this.executor.execAgentBrowser<BrowserSelectResult>(sessionName, [
           'select',
           element,
           value
-        ])) as BrowserSelectResult
+        ])
       },
       { elements: [element] }
     )
@@ -239,7 +238,7 @@ export class AgentBrowserElementCommands {
       browserPageId,
       async (sessionName) => {
         const args = checked ? ['check', element] : ['uncheck', element]
-        return (await this.executor.execAgentBrowser(sessionName, args)) as BrowserCheckResult
+        return await this.executor.execAgentBrowser<BrowserCheckResult>(sessionName, args)
       },
       { elements: [element] }
     )
@@ -256,7 +255,7 @@ export class AgentBrowserElementCommands {
       if (amount != null) {
         args.push(String(amount))
       }
-      return (await this.executor.execAgentBrowser(sessionName, args)) as BrowserScrollResult
+      return await this.executor.execAgentBrowser<BrowserScrollResult>(sessionName, args)
     })
   }
 

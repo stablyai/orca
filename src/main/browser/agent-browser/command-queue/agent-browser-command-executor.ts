@@ -22,11 +22,12 @@ export type AgentBrowserCommandExecutor = {
   enqueueTargetedCommand: EnqueueCommand
   enqueuePageAction: EnqueueCommand
   enqueueInertAction: EnqueueCommand
-  execAgentBrowser: (
+  /** `Reply` is the shape agent-browser documents for the command's `--json` data. */
+  execAgentBrowser: <Reply>(
     sessionName: string,
     commandArgs: string[],
     execOptions?: AgentBrowserExecOptions
-  ) => Promise<unknown>
+  ) => Promise<Reply>
   ensureSession: (
     sessionName: string,
     browserPageId: string,

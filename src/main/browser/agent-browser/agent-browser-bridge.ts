@@ -25,7 +25,11 @@ export class AgentBrowserBridge extends AgentBrowserBridgeQueue {
     enqueueTargetedCommand: (...args) => this.enqueueTargetedCommand(...args),
     enqueuePageAction: (...args) => this.enqueuePageAction(...args),
     enqueueInertAction: (...args) => this.enqueueInertAction(...args),
-    execAgentBrowser: (...args) => this.execAgentBrowser(...args),
+    execAgentBrowser: <Reply>(
+      ...args: Parameters<AgentBrowserCommandExecutor['execAgentBrowser']>
+    ) =>
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: agent-browser fixes each command's --json data; the group that sends the command names its shape.
+      this.execAgentBrowser(...args) as Promise<Reply>,
     ensureSession: (...args) => this.ensureSession(...args),
     connectDeviceSession: (...args) => this.connectDeviceSession(...args),
     assertCommandAdmission: (...args) => this.assertCommandAdmission(...args),
