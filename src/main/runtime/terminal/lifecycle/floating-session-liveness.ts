@@ -129,7 +129,7 @@ export abstract class OrcaRuntimeWithRefreshFloatingWorkspacePtyLiveness extends
       void this.windowsAntigravityPromptFiles.discardForPty(ptyId)
     }
     this.advancePtyLifecycleGeneration(ptyId)
-    this.forgetAgyInvocation(ptyId)
+    this.antigravityPaneMoves.forget(ptyId)
     this.pairedRendererTerminals.setOwned(ptyId, false)
     this.terminalIdentity.removePty(ptyId)
     this.pendingPtyHandleReplacementFences.delete(ptyId)
