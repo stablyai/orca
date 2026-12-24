@@ -34,7 +34,12 @@ export function useNativeChatComposerInterrupt(
   const t = useTranslate()
   const noticeId = useId()
   const pending = useRef<NativeChatEscapeConfirmPending | null>(null)
+  const confirmTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const clearConfirmation = useCallback(() => {
+    if (confirmTimer.current !== null) {
+      clearTimeout(confirmTimer.current)
+      confirmTimer.current = null
+    }
     pending.current = null
     toast.dismiss(noticeId)
   }, [noticeId])
@@ -72,14 +77,17 @@ export function useNativeChatComposerInterrupt(
         now: Date.now()
       })
       if (decision.action === 'ignore') {
-        pending.current = decision.pending
         if (!decision.pending) {
-          toast.dismiss(noticeId)
+          clearConfirmation()
+        } else {
+          pending.current = decision.pending
         }
         return
       }
       if (decision.action === 'arm') {
+        clearConfirmation()
         pending.current = decision.pending
+        confirmTimer.current = setTimeout(clearConfirmation, NATIVE_CHAT_ESCAPE_CONFIRM_MS)
         toast.message(
           t('components.native-chat.composer.confirmEscapeStop', 'Press Esc again to stop'),
           { id: noticeId, duration: NATIVE_CHAT_ESCAPE_CONFIRM_MS }
@@ -88,7 +96,18 @@ export function useNativeChatComposerInterrupt(
       }
       interrupt()
     },
-    [inert, behavior, isWorking, hasPendingSends, scopeKey, draft, noticeId, t, interrupt]
+    [
+      inert,
+      behavior,
+      isWorking,
+      hasPendingSends,
+      scopeKey,
+      draft,
+      clearConfirmation,
+      noticeId,
+      t,
+      interrupt
+    ]
   )
   return { interrupt, handleEscape }
 }
