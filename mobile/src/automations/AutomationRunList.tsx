@@ -1,5 +1,5 @@
 import { memo, useMemo, useState } from 'react'
-import { StyleSheet, View } from 'react-native'
+import { StyleSheet, Text, View } from 'react-native'
 import { History, SlidersHorizontal } from 'lucide-react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { intlLocaleFor } from '../i18n/ui-intl-locale'
@@ -17,7 +17,8 @@ import { SheetHeader } from '../components/nav-bar/SheetHeader'
 import { SettingsEmptyRow, SettingsNote, SettingsSection } from '../settings/settings-screen-frame'
 import { useNow } from '../hooks/use-now'
 import { createMobileUsageLimitClock } from '../bots/core/mobile-usage-limit-copy'
-import { spacing } from '../theme/mobile-theme'
+import { spacing, type } from '../theme/mobile-theme'
+import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import type { MobileAutomationRow, MobileAutomationRun } from './automation-reply-schema'
 import type { AutomationRunObservation, AutomationRunScope } from './use-automation-runs'
 import { toAutomationOwnerPrecondition } from '../../../src/shared/automations/ownership/automation-owner-precondition'
@@ -32,6 +33,7 @@ const AutomationRunRow = memo(function AutomationRunRow(props: {
   onSelect: (run: MobileAutomationRun) => void
 }) {
   const t = useMobileTranslation()
+  const runStyles = useThemedStyles(runStylesSheet)
   const { run, time } = props
   const status = automationRunStatusLabel(run.status, t)
   const trigger =
@@ -50,8 +52,15 @@ const AutomationRunRow = memo(function AutomationRunRow(props: {
   return (
     <ListRow
       title={props.ownPage ? status : run.title}
-      subtitle={precheck ? `${summary}\n${precheck}` : summary}
-      subtitleLines={precheck ? 2 : 1}
+      subtitle={summary}
+      subtitleLines={1}
+      detail={
+        precheck ? (
+          <Text style={runStyles.precheck} numberOfLines={1}>
+            {precheck}
+          </Text>
+        ) : undefined
+      }
       value={time}
       navigates
       accessibilityLabel={precheck ? `${label}, ${precheck}` : label}
@@ -326,3 +335,7 @@ function AutomationRunsFilterSheet(props: {
 }
 
 const styles = StyleSheet.create({ header: { marginBottom: spacing.xs } })
+
+const runStylesSheet = themedStyleSheet((colors) => ({
+  precheck: { ...type.rowSubtitle, color: colors.textSecondary }
+}))
