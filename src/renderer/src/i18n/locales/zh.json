@@ -3601,6 +3601,7 @@
           "museApiKeySignIn": "无法获取 Muse 用量。Muse 当前使用 API 密钥登录，而非订阅。",
           "museNoAllowance": "无法获取 Muse 用量。此账户没有 Muse 订阅额度。",
           "museAllowanceNotReported": "无法获取 Muse 用量。Muse 未返回订阅额度。",
+          "museUsageNotReported": "Muse 尚未报告此窗口的用量。下次使用 Muse 后会显示。",
           "opencodeGoFailedStatus": "OpenCode Go 用量请求失败（{{status}}）",
           "opencodeGoFailedNetwork": "OpenCode Go 用量请求失败（网络错误）",
           "opencodeGoFailedErrorName": "OpenCode Go 用量请求失败（{{errorName}}）",
@@ -6720,6 +6721,11 @@
                 "message": "Codex 用量将在下次运行 Codex 时更新"
               }
             },
+            "muse": {
+              "notReported": {
+                "label": "此窗口暂无用量"
+              }
+            },
             "remoteOwnerNotConfigured": "未配置",
             "remoteOwnerSignInSavedHere": "其登录信息仅保存在此电脑上",
             "claudeNoUsageFromHost": "{{server}} 无用量数据",
@@ -6792,6 +6798,7 @@
             "detailed": "详细",
             "compact": "精简",
             "notChecked": "暂无用量数据",
+            "earlierReading": "较早的读数：{{time}}",
             "modelWeeklyLimit": "{{model}} 每周上限：{{usage}}",
             "resetsIn": "{{duration}}后重置",
             "resetsNow": "现在重置",

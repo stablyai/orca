@@ -19,6 +19,7 @@ import {
   getProviderUsageErrorMessage,
   getProviderUsageStatusLabel
 } from '../../../../../shared/agent-usage/status-copy/usage-error-copy'
+import { isMuseUsageNotReported } from '../../../../../shared/agent-usage/status-copy/usage-waiting-for-cli'
 import type { UsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import { useResetCountdownClock } from '@/components/status-bar/usage/useResetCountdownClock'
 import { recomputeOn } from '@/lib/recompute-on'
@@ -32,6 +33,7 @@ import {
   ProviderIcon
 } from './provider-usage-labels'
 import { formatResetsInCaption } from './usage-reset-caption'
+import { getEarlierReadingLabel } from './usage-roster-row-state'
 import { UsageBar, UsageValue } from './usage-meter'
 import { formatBlockedUsageReason } from './usage-blocked-reason'
 import { getBlockedUsageWindows } from '../../../../../shared/agent-usage/rate-limits/rate-limit-spent-windows'
@@ -184,6 +186,7 @@ export function ProviderPanel({
 
   const hasOwnStatusCopy =
     p.usageMetadata?.refreshNeedsGhSetup ||
+    isMuseUsageNotReported(p) ||
     (p.provider === 'deepseek' && p.usageMetadata?.failureKind === 'stale-token')
   const updatedAt = p.updatedAt
   // Why: both labels read Date.now(); recomputeOn ties React Compiler's cache to the clock tick.
@@ -219,7 +222,7 @@ export function ProviderPanel({
             {headerAction}
           </div>
           <div className={`flex items-center gap-1 ${faintClass}`}>
-            {updatedAgo}
+            {getEarlierReadingLabel(p, t) ?? updatedAgo}
             {refreshButton}
           </div>
           {resetCreditCount !== null ? (

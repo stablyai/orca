@@ -24,6 +24,7 @@ import {
   type InactiveCodexAccountInfo
 } from './service-types'
 import { providerDisabledUsageSnapshot } from './disabled-usage-snapshot'
+import { withoutExpiredMuseWeekly } from './service-muse-usage-fetch'
 import {
   localAccountRuntimeTargetKey,
   type LocalAccountRuntimeTarget
@@ -280,6 +281,7 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
     this.resolveAndClearFetchIdleWaiters()
     this.stopTimer()
     this.clearDeferredStartupRefresh()
+    this.museWeeklyExpiry.stop()
     this.detachWindowListeners?.()
     this.detachWindowListeners = null
     this.mainWindow = null
@@ -298,6 +300,7 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
       usageRevision: this.usagePublication.revision,
       rateLimits: {
         ...this.state,
+        muse: withoutExpiredMuseWeekly(this.state.muse),
         antigravity: this.publishedAntigravity(),
         ...persisted,
         opencodeGoApiKeyConfigured: this.openCodeGoApiKeyConfigured,

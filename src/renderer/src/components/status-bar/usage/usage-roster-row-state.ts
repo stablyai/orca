@@ -6,11 +6,31 @@ import {
   getOwnerNotSetUpNote
 } from '../../../../../shared/agent-usage/status-copy/owner-not-set-up-copy'
 import { getProviderUsageStatusLabel } from '../../../../../shared/agent-usage/status-copy/usage-error-copy'
+import { isMuseUsageNotReported } from '../../../../../shared/agent-usage/status-copy/usage-waiting-for-cli'
 import type { StatusBarUsageMode } from '../../../../../shared/status-bar/status-bar-usage-mode'
 import { formatApiSpend } from '../../../../../shared/agent-usage/display/api-spend-format'
 import { formatContextTokenCount } from '../../../../../shared/native-chat/native-chat-context-usage-summary'
 import { formatApiSpendText } from './usage-chip-title'
 import { antigravityChatBillingSource } from '@/components/provider-accounts/antigravity-chat-billing-words'
+
+/** Dates a kept figure that is not from the current window; null for a current reading. */
+export function getEarlierReadingLabel(p: ProviderRateLimits, t: Translate): string | null {
+  if (!isMuseUsageNotReported(p) || !p.weekly) {
+    return null
+  }
+  return t(
+    'auto.components.status.bar.UsageRosterPanel.earlierReading',
+    'Earlier reading from {{time}}',
+    {
+      time: new Date(p.updatedAt).toLocaleString(getIntlLocale(), {
+        month: 'short',
+        day: 'numeric',
+        hour: 'numeric',
+        minute: '2-digit'
+      })
+    }
+  )
+}
 
 export type UsageRosterRowState = {
   kind: 'usage' | 'loading' | 'sign-in' | 'unavailable' | 'error' | 'empty'
@@ -72,7 +92,7 @@ export function getUsageRosterRowState(
   mode?: StatusBarUsageMode
 ): UsageRosterRowState {
   if (hasUsage) {
-    return { kind: 'usage', statusLabel: null }
+    return { kind: 'usage', statusLabel: null, detail: getEarlierReadingLabel(provider, t) }
   }
   const placeholder = provider.usageMetadata?.ownerNotSetUp
   if (placeholder) {

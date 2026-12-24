@@ -12,6 +12,11 @@ import { inheritWindowsDiscoveryPath } from '../../../pty/environment/windows-ap
 import { BACKGROUND_PROBE_NO_INSTALL_ENV } from '../../../lib/background-probe-no-install-env'
 import { resolveHiddenProbeCwd, withHiddenProbeCwdRecovery } from '../../../lib/hidden-probe-cwd'
 import { parseMuseUsageStdout } from './muse-usage-response'
+import {
+  MUSE_ACCOUNT_ARGS,
+  MUSE_ACCOUNT_INPUT,
+  parseMuseLoginIdentity
+} from './muse-login-identity'
 import { readMuseVersionFile, resolveMuseInstall } from './muse-install-layout'
 
 // `muse usage --json` reads the subscription allowance without a model turn (Muse 1.4.13+).
@@ -120,7 +125,7 @@ export async function fetchMuseRateLimits(
     }
     const install = await resolveMuseInstall(program)
     let cwd = (options.resolveCwd ?? resolveHiddenProbeCwd)()
-    const runMuseCommand = (args: readonly string[], timeoutMs: number) =>
+    const runMuseCommand = (args: readonly string[], timeoutMs: number, input?: string) =>
       withHiddenProbeCwdRecovery(
         cwd,
         (probeCwd) => {
@@ -132,7 +137,8 @@ export async function fetchMuseRateLimits(
             maxOutputBytes: MUSE_MAX_OUTPUT_BYTES,
             signal: options.signal,
             args,
-            timeoutMs
+            timeoutMs,
+            input
           })
         },
         { signal: options.signal }
@@ -174,7 +180,13 @@ export async function fetchMuseRateLimits(
       }
     }
 
-    const result = await runMuseCommand(MUSE_USAGE_ARGS, MUSE_USAGE_TIMEOUT_MS)
+    const [result, authProvenance] = await Promise.all([
+      runMuseCommand(MUSE_USAGE_ARGS, MUSE_USAGE_TIMEOUT_MS),
+      runMuseCommand(MUSE_ACCOUNT_ARGS, MUSE_USAGE_TIMEOUT_MS, MUSE_ACCOUNT_INPUT).then(
+        (account) => parseMuseLoginIdentity(account.stdout),
+        () => undefined
+      )
+    ])
     if (options.signal?.aborted) {
       return cancelled()
     }
@@ -222,9 +234,19 @@ export async function fetchMuseRateLimits(
         now()
       )
     }
-    return reading.kind === 'ok'
-      ? reading.limits
-      : failure('unavailable', reading.failureKind, reading.message, now(), reading.apiKeyBilling)
+    const limits =
+      reading.kind === 'ok'
+        ? reading.limits
+        : failure(
+            reading.failureKind === 'usage-not-reported' ? 'error' : 'unavailable',
+            reading.failureKind,
+            reading.message,
+            now(),
+            reading.apiKeyBilling
+          )
+    return authProvenance
+      ? { ...limits, usageMetadata: { ...limits.usageMetadata, authProvenance } }
+      : limits
   } catch (error) {
     if (options.signal?.aborted) {
       return cancelled()
