@@ -78,6 +78,19 @@ export function slackSetupTeamIds(
   return [...new Set([...known, ...orca.filter((id) => slackOrcaWorkspace(state, id))])]
 }
 
+/** Whether a bot is in Slack somewhere. `listed`: its record has an app, which it gets when the app is
+ *  made, before it is in Slack; that only stands in for a state that isn't read. */
+export function inAnySlackWorkspace(
+  view:
+    | { status: 'ready'; slack: ConnectorBotSlackStateResponse }
+    | { status: 'loading' | 'failed' },
+  listed: boolean
+): boolean {
+  return view.status === 'ready'
+    ? [view.slack, ...(view.slack.teams ?? [])].some((team) => team.state === 'installed')
+    : listed
+}
+
 /** Where a setup opened now begins; null: today's way. */
 export function slackOrcaStart(
   state: ConnectorBotSlackStateResponse,

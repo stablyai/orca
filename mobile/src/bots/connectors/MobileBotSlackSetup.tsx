@@ -10,7 +10,7 @@ import {
   slackConfigTokenKind,
   slackTeamState
 } from '../../../../src/shared/connector-bot-slack-contract'
-import { slackOrcaLimit } from '../../../../src/shared/bots/slack-orca-setup'
+import { inAnySlackWorkspace, slackOrcaLimit } from '../../../../src/shared/bots/slack-orca-setup'
 import { TextField } from '../../components/composer-input/TextField'
 import { MobileStateView } from '../../components/feedback/MobileStateView'
 import { LIST_LEADING_INSET, LIST_ROW_PADDING, ListRow } from '../../components/list/ListGroup'
@@ -37,7 +37,7 @@ import {
   SlackProblemStep,
   SlackUncertainStep
 } from './MobileSlackSetupSteps'
-import { inSlackAnywhere, type PhoneSlackView } from './use-phone-bot-slack'
+import type { PhoneSlackView } from './use-phone-bot-slack'
 import { usePhoneSlackSetup } from './use-phone-slack-setup'
 
 // Where Slack lists "Your App Configuration Tokens".
@@ -150,7 +150,7 @@ export function MobileBotSlackSetup(props: {
   const header = (
     <SheetHeader
       title={
-        props.teamId === undefined && inSlackAnywhere(props.slack.view, props.inSlack)
+        props.teamId === undefined && inAnySlackWorkspace(props.slack.view, props.inSlack)
           ? t('bots.slack.setup.connectAnother', 'Connect another Slack workspace')
           : t('bots.slack.setup.connect', 'Connect Slack')
       }
