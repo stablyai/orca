@@ -5,6 +5,7 @@ import {
   WORKER_TERMINAL_AUTO_RELEASE_LIVE_SQL
 } from '../../terminal-authority/release/worker-terminal-ownership'
 import { WORKER_AUTO_CLOSE_GRACE_MS } from '../../../../../shared/orchestration/workers/worker-auto-close'
+import { isStructuredWorkerHandle } from '../../../../../shared/orchestration/workers/structured-worker-handle'
 import type { OrchestrationDb } from '../orchestration-db'
 import { paneIdentityKey } from '../../../../../shared/workspace-layout/stable-pane-id'
 import { WORKER_TERMINAL_RESOURCE_COLUMN_LIST } from '../row-column-lists'
@@ -118,18 +119,19 @@ export function suspendWorkerTerminalAutoRelease(this: OrchestrationDb, paneKey:
 export function restartWorkerTerminalAutoRelease(
   this: OrchestrationDb,
   paneKey: string,
-  nowMs = Date.now()
+  nowMs = Date.now(),
+  resetRetry = false
 ): void {
   setArmedPaneCountdown(
     this,
     paneKey,
-    'auto_release_at IS NULL',
+    resetRetry ? '1' : 'auto_release_at IS NULL',
     toSqliteUtcTimestamp(nowMs + WORKER_AUTO_CLOSE_GRACE_MS)
   )
 }
 
 /** The automatic counterpart of a release request: it never overrides retention, keep or transfer.
- *  An agent in a turn when its deadline comes is suspended instead of claimed.
+ *  A busy chat may exit without another status event, so give it another deadline.
  *  The kept deadline marks the request automatic until an explicit request clears it. */
 export function claimDueWorkerTerminalAutoReleases(
   this: OrchestrationDb,
@@ -150,7 +152,20 @@ export function claimDueWorkerTerminalAutoReleases(
   let claimed = 0
   for (const resource of due) {
     if (inTurn(resource)) {
-      if (resource.pane_key) {
+      if (isStructuredWorkerHandle(resource.terminal_handle)) {
+        this.db
+          .prepare(
+            `UPDATE worker_terminal_resources SET auto_release_at = ?, updated_at = datetime('now')
+              WHERE id = ? AND owner_dispatch_id = ? AND ${WORKER_TERMINAL_AUTO_RELEASE_LIVE_SQL}
+                AND auto_release_at <= ?`
+          )
+          .run(
+            toSqliteUtcTimestamp(nowMs + WORKER_AUTO_CLOSE_GRACE_MS),
+            resource.id,
+            resource.owner_dispatch_id,
+            toSqliteUtcTimestamp(nowMs)
+          )
+      } else if (resource.pane_key) {
         this.suspendWorkerTerminalAutoRelease(resource.pane_key)
       }
       continue
@@ -170,29 +185,37 @@ export function claimDueWorkerTerminalAutoReleases(
   return claimed
 }
 
-/** A claimed close found its agent working again: back to suspended, output reference dropped. */
+/** A claimed close found its agent working again: drop its output reference and retry chats even if no rest is reported. */
 export function deferWorkerTerminalAutoRelease(this: OrchestrationDb, resourceId: string): void {
+  let rearm = false
   this.db.exec('BEGIN IMMEDIATE')
   try {
     const resource = this.getWorkerTerminalResource(resourceId)
+    const retryAt = isStructuredWorkerHandle(resource?.terminal_handle)
+      ? toSqliteUtcTimestamp(Date.now() + WORKER_AUTO_CLOSE_GRACE_MS)
+      : null
     const { changes } = this.db
       .prepare(
         `UPDATE worker_terminal_resources
-            SET release_state = 'not_requested', auto_release_at = NULL, archive_source = NULL,
+            SET release_state = 'not_requested', auto_release_at = ?, archive_source = NULL,
                 archive_status = NULL, release_requested_at = NULL, updated_at = datetime('now')
           WHERE id = ? AND ownership_state = 'owned' AND release_state IN ('requested', 'releasing')
             AND auto_release_at IS NOT NULL AND auto_release_dispatch_id = owner_dispatch_id`
       )
-      .run(resourceId)
+      .run(retryAt, resourceId)
     if (changes > 0 && resource) {
       this.db
         .prepare('DELETE FROM worker_terminal_archives WHERE dispatch_id = ?')
         .run(resource.owner_dispatch_id)
     }
     this.db.exec('COMMIT')
+    rearm = changes > 0 && retryAt !== null
   } catch (error) {
     this.db.exec('ROLLBACK')
     throw error
+  }
+  if (rearm) {
+    this.workerTerminalAutoReleaseListener?.()
   }
 }
 
@@ -202,8 +225,7 @@ export function deferWorkerTerminalAutoRelease(this: OrchestrationDb, resourceId
 export function admitWorkerChatReleaseClose(
   this: OrchestrationDb,
   resourceId: string,
-  inTurn: (resource: WorkerTerminalResourceRow) => boolean,
-  retryUnknown = false
+  inTurn: (resource: WorkerTerminalResourceRow) => boolean
 ): boolean {
   const current = this.getWorkerTerminalResource(resourceId)
   if (
@@ -212,18 +234,6 @@ export function admitWorkerChatReleaseClose(
     inTurn(current)
   ) {
     this.deferWorkerTerminalAutoRelease(resourceId)
-    if (retryUnknown && current.pane_key) {
-      const deferred = this.getWorkerTerminalResource(resourceId)
-      if (
-        deferred?.owner_dispatch_id === current.owner_dispatch_id &&
-        deferred.terminal_handle === current.terminal_handle &&
-        deferred.process_incarnation === current.process_incarnation &&
-        deferred.pane_key === current.pane_key &&
-        deferred.release_state === 'not_requested'
-      ) {
-        this.restartWorkerTerminalAutoRelease(current.pane_key)
-      }
-    }
     return false
   }
   const { changes } = this.db
