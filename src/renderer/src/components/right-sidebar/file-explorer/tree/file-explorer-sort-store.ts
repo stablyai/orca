@@ -149,16 +149,22 @@ export function useFileExplorerSortTimestampRefresh(
   const attemptedPathsRef = useRef<Set<string>>(new Set())
   const timestampedCountByDirRef = useRef<Map<string, number>>(new Map())
   const lastRootRef = useRef<string | null>(null)
+  const prevSortByRef = useRef<FileExplorerSortBy>(sortBy)
   useEffect(() => {
+    const timeSort = isTimeSortBy(sortBy)
+    const enteredTimeSort = timeSort && !isTimeSortBy(prevSortByRef.current)
+    prevSortByRef.current = sortBy
     if (lastRootRef.current !== displayRootPath) {
       lastRootRef.current = displayRootPath
       attemptedPathsRef.current.clear()
       timestampedCountByDirRef.current.clear()
+    } else if (enteredTimeSort) {
+      // Allow one retry when re-entering a time sort after a failed or superseded backfill.
+      attemptedPathsRef.current.clear()
     }
     if (!displayRootPath) {
       return
     }
-    const timeSort = isTimeSortBy(sortBy)
     const coverageSortBy: FileExplorerSortBy = timeSort ? sortBy : 'created'
     let needsRefresh = false
     for (const [dirPath, entry] of Object.entries(dirCache)) {

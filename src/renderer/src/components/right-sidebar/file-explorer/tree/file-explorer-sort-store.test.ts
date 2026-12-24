@@ -287,4 +287,46 @@ describe('file-explorer-sort-store', () => {
     expect(refreshTree).toHaveBeenCalledTimes(2)
     unmount()
   })
+
+  it('retries once when re-entering time sort after a failed backfill without looping while staying in time sort', async () => {
+    const { useFileExplorerSortTimestampRefresh } = await loadSortStore()
+    const refreshTree = vi.fn().mockResolvedValue(undefined)
+    const emptyMetaCache: Record<string, DirCache> = {
+      '/r': {
+        children: [
+          { name: 'a.ts', path: '/r/a.ts', relativePath: 'a.ts', isDirectory: false, depth: 0 }
+        ]
+      }
+    }
+    const initialProps: { sortBy: 'modified' | 'name'; dirCache: Record<string, DirCache> } = {
+      sortBy: 'modified',
+      dirCache: emptyMetaCache
+    }
+    const { rerender, unmount } = renderHook(
+      ({ sortBy, dirCache }: { sortBy: 'modified' | 'name'; dirCache: Record<string, DirCache> }) =>
+        useFileExplorerSortTimestampRefresh(sortBy, '/r', dirCache, refreshTree),
+      { initialProps }
+    )
+    expect(refreshTree).toHaveBeenCalledTimes(1)
+
+    // Staying in Modified after a failed/superseded backfill must not loop.
+    rerender({
+      sortBy: 'modified',
+      dirCache: { '/r': { children: [...emptyMetaCache['/r'].children] } }
+    })
+    expect(refreshTree).toHaveBeenCalledTimes(1)
+
+    // Switching away to Name and back to Modified clears the prior attempt for one retry.
+    rerender({ sortBy: 'name', dirCache: emptyMetaCache })
+    rerender({ sortBy: 'modified', dirCache: emptyMetaCache })
+    expect(refreshTree).toHaveBeenCalledTimes(2)
+
+    // Repeated rerenders while staying in Modified still do not loop.
+    rerender({
+      sortBy: 'modified',
+      dirCache: { '/r': { children: [...emptyMetaCache['/r'].children] } }
+    })
+    expect(refreshTree).toHaveBeenCalledTimes(2)
+    unmount()
+  })
 })
