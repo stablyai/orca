@@ -67,7 +67,14 @@ export function useEffectiveCollapsedGroups(args: {
         agentSendTargetWorktreeId,
         folderWorkspaces,
         projectGroups,
-        { groupBy, pinnedDisplayPolicy, workspaceStatuses, defaultHostId, hostScopedGroups }
+        {
+          occurrencePlan,
+          groupBy,
+          pinnedDisplayPolicy,
+          workspaceStatuses,
+          defaultHostId,
+          hostScopedGroups
+        }
       )
       if (folderKeys.length === 0) {
         return collapsedGroups

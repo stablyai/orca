@@ -1,3 +1,4 @@
+import type { FolderWorkspace } from '../../../../../../shared/folder-workspaces/folder-workspace-types'
 import React from 'react'
 import type { VirtualItem } from '@tanstack/react-virtual'
 import type { AppState } from '@/store/types'
@@ -52,10 +53,7 @@ export type FolderWorkspaceRowContext = {
   childrenByParentIdentity: ReadonlyMap<string, readonly Worktree[]>
   prCache: AppState['prCache'] | null
   hostedReviewCache: AppState['hostedReviewCache'] | null
-  getCachedFolderWorkspacePathStatus: (request: {
-    scope: 'folder-workspace'
-    folderWorkspaceId: string
-  }) => FolderWorkspacePathStatus | null
+  getCachedFolderWorkspacePathStatus: (row: FolderWorkspace) => FolderWorkspacePathStatus | null
   onSelectionGesture: (event: React.MouseEvent<HTMLElement>, worktree: Worktree) => boolean
   onContextMenuSelect: (
     event: React.MouseEvent<HTMLElement>,
@@ -119,10 +117,7 @@ export function renderFolderWorkspaceOption(args: {
       worktreeId: ctx.activeWorktreeId,
       hostId: ctx.activeWorkspaceExecutionHostId ?? null
     })
-  const pathStatus = ctx.getCachedFolderWorkspacePathStatus({
-    scope: 'folder-workspace',
-    folderWorkspaceId: row.folderWorkspace.id
-  })
+  const pathStatus = ctx.getCachedFolderWorkspacePathStatus(row.folderWorkspace)
   const activationDisabled =
     pathStatus?.exists === false &&
     (isConfirmedStaleFolderPathStatus(pathStatus) || pathStatus.reason === 'ambiguous-connection')
@@ -137,7 +132,7 @@ export function renderFolderWorkspaceOption(args: {
   const geometry = getFolderWorkspaceRowGeometry({
     experimentalNewWorktreeCardStyle: ctx.newCardStyle,
     isFolderBackedWorkspaceChild:
-      !pinned && ctx.groupBy === 'repo' && row.projectGroup.createdFrom === 'folder-scan',
+      !pinned && ctx.groupBy === 'repo' && row.projectGroup?.createdFrom === 'folder-scan',
     isGrouped: ctx.groupBy !== 'none',
     groupDepth: row.groupDepth,
     lineageDepth: row.depth
@@ -189,7 +184,7 @@ export function renderFolderWorkspaceOption(args: {
           activationRowKey={rowKey}
           renameRowKey={rowKey}
           inPinnedSection={pinned}
-          pinnedFolderGroupName={pinned ? row.projectGroup.name : undefined}
+          pinnedFolderGroupName={pinned ? row.projectGroup?.name : undefined}
           activeSurfaceVariant={isActiveWorktree ? ctx.getActiveSurfaceVariant(row) : 'primary'}
           onSelectionGesture={(event) => ctx.onSelectionGesture(event, folderWorktree)}
           onContextMenuSelect={ctx.onContextMenuSelect}

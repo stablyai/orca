@@ -38,6 +38,7 @@ export const compareProjectGroups = (left: ProjectGroup, right: ProjectGroup): n
 export function walkProjectGroupTree<V extends GroupedProjectEntry>(
   args: {
     entries: readonly [string, V][]
+    repoGroupId?: (repo: NonNullable<V['repo']>) => string | null | undefined
     projectGroups: readonly ProjectGroup[]
     /** Folder workspaces per group; they count toward its header. */
     folderCountByGroupId: ReadonlyMap<string, number>
@@ -61,7 +62,9 @@ export function walkProjectGroupTree<V extends GroupedProjectEntry>(
 
   const groupByProjectGroupId = new Map<string | null, [string, V][]>()
   for (const entry of entries) {
-    const projectGroupId = entry[1].repo?.projectGroupId ?? null
+    const repo = entry[1].repo
+    const projectGroupId =
+      (repo && args.repoGroupId ? args.repoGroupId(repo) : repo?.projectGroupId) ?? null
     const list = groupByProjectGroupId.get(projectGroupId) ?? []
     list.push(entry)
     groupByProjectGroupId.set(projectGroupId, list)

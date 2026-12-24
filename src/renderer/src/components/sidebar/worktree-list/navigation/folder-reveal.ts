@@ -1,4 +1,8 @@
+import { indexHostProjectGroups } from '../../../../../../shared/sidebar-list/hosts/host-project-groups'
+import { getFolderWorkspaceHostId as getCatalogFolderHostId } from '../../../../../../shared/folder-workspaces/folder-workspace-host-id'
 import type { FolderWorkspace } from '../../../../../../shared/folder-workspaces/folder-workspace-types'
+import { isFolderLaneSectionKey } from '../../../../../../shared/sidebar-list/folders/folder-workspace-occurrences'
+import type { WorktreeOccurrencePlan } from '../../../../../../shared/sidebar-list/lineage/worktree-occurrence-plan'
 import type { ProjectGroup } from '../../../../../../shared/project/groups/project-group-types'
 import type { WorkspaceStatusDefinition, Worktree } from '../../../../../../shared/worktree/types'
 import {
@@ -93,6 +97,7 @@ export function getFolderWorkspaceRevealGroupKeys(
   folderWorkspaces: readonly FolderWorkspace[],
   projectGroups: readonly ProjectGroup[],
   options?: {
+    occurrencePlan?: WorktreeOccurrencePlan<Worktree>
     groupBy?: WorktreeGroupBy
     pinnedDisplayPolicy?: PinnedWorktreeDisplayPolicy
     workspaceStatuses?: readonly WorkspaceStatusDefinition[]
@@ -106,6 +111,32 @@ export function getFolderWorkspaceRevealGroupKeys(
     folderWorkspaces,
     options?.executionHostId
   )
+  // A filtered folder can still have host-qualified ancestors from the full catalog.
+  if (options?.occurrencePlan && parseWorkspaceKey(worktreeId)?.type === 'folder') {
+    const host =
+      options.executionHostId ??
+      (folderWorkspace && getCatalogFolderHostId(folderWorkspace, projectGroups))
+    const occurrence =
+      host &&
+      options.occurrencePlan.preferredByIdentity.get(composeWorktreeHostIdentity(host, worktreeId))
+    if (occurrence) {
+      const keys: string[] = []
+      if (!isFolderLaneSectionKey(occurrence.sectionKey)) {
+        keys.push(
+          options.hostScopedGroups
+            ? getHostSectionCollapseKey(occurrence.sectionKey, host)
+            : occurrence.sectionKey
+        )
+      }
+      for (let path = occurrence.sectionPath.parent; path; path = path.parent) {
+        keys.unshift(path.key)
+      }
+      if (options.defaultHostId) {
+        keys.push(`host:${host}`)
+      }
+      return keys
+    }
+  }
   if (!folderWorkspace) {
     return []
   }
@@ -135,12 +166,16 @@ export function getFolderWorkspaceRevealGroupKeys(
       `host:${hostId}`
     ]
   }
-  // Resolve parents from the unfiltered last same-ID group copy, matching the hostless headers the sidebar renders.
-  const renderedGroupsById = new Map(projectGroups.map((group) => [group.id, group]))
+  const index = indexHostProjectGroups({
+    projectGroups,
+    defaultHostId: options?.defaultHostId ?? 'local',
+    hostGroupCatalog: options?.hostScopedGroups ? projectGroups : undefined
+  })
+  const renderedGroupsById = new Map(index.groups.map((group) => [group.id, group]))
   const keys: string[] = []
   const seen = new Set<string>()
   let groupId: string | null = groupsById.has(folderWorkspace.projectGroupId)
-    ? folderWorkspace.projectGroupId
+    ? index.folderGroupId(folderWorkspace)
     : null
   while (groupId && !seen.has(groupId)) {
     seen.add(groupId)
@@ -155,7 +190,7 @@ export function getFolderWorkspaceRevealGroupKeys(
   // Non-repo modes hide folders behind lane/host headers; derive their reveal keys from the grouping function.
   if (options?.groupBy && options.groupBy !== 'repo' && owningGroup) {
     const laneKey = getFolderWorkspaceLaneKey(
-      { folderWorkspace, projectGroup: owningGroup },
+      folderWorkspace,
       options.groupBy,
       options.workspaceStatuses ?? []
     )

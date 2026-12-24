@@ -120,7 +120,7 @@ export function buildLineageRowProjection(
           isFolderBackedWorkspaceChild:
             !isPinnedWorktreeRow(row) &&
             groupBy === 'repo' &&
-            row.projectGroup.createdFrom === 'folder-scan',
+            row.projectGroup?.createdFrom === 'folder-scan',
           isGrouped,
           groupDepth: row.groupDepth,
           lineageDepth: row.depth

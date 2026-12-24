@@ -48,6 +48,7 @@ export function getWorktreeRevealCollapsedGroupKeys(args: {
   const plan =
     args.occurrencePlan ??
     planSidebarRows({
+      hostGroupCatalog: args.hostScopedGroups ? args.projectGroups : undefined,
       groupBy: args.groupBy,
       sortBy: 'smart',
       worktrees: [...(args.visibleWorktrees ?? args.worktrees)],

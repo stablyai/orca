@@ -125,7 +125,7 @@ export type FolderWorkspaceRow = {
   key: string
   pinnedRowKey?: string
   folderWorkspace: FolderWorkspace
-  projectGroup: ProjectGroup
+  projectGroup: ProjectGroup | undefined
   depth: number
   groupDepth: number
   hostContextLabel?: string

@@ -1,59 +1,41 @@
 import {
-  getConnectionExecutionHostId,
-  normalizeExecutionHostId,
-  parseExecutionHostId,
-  type ExecutionHostId
+  getRepoExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID,
+  parseExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
 import type { FolderWorkspacePathStatusRequest } from '../../../../../../shared/folder-workspaces/folder-workspace-path-status'
 import type { FolderWorkspace } from '../../../../../../shared/folder-workspaces/folder-workspace-types'
+import { getFolderWorkspaceHostId } from '../../../../../../shared/folder-workspaces/folder-workspace-host-id'
 import type { ProjectGroup } from '../../../../../../shared/project/groups/project-group-types'
-import { getFolderWorkspaceExecutionHostIdForRows } from '../../../../../../shared/sidebar-list/hosts/host-filtering'
+import { catalogOwnsHost } from '@/store/project-groups/project-group-owner-routing'
 
-export function getRuntimeEnvironmentIdForFolderPathStatusHost(
-  hostId: ExecutionHostId
-): string | null {
-  const parsed = parseExecutionHostId(hostId)
-  return parsed?.kind === 'runtime' ? parsed.environmentId : null
-}
-
-function getProjectGroupExecutionHostIdForFolderPathStatus(
-  group: Pick<ProjectGroup, 'connectionId' | 'executionHostId'>
-): ExecutionHostId {
-  const executionHostId = normalizeExecutionHostId(group.executionHostId)
-  if (executionHostId) {
-    return executionHostId
-  }
-  return getConnectionExecutionHostId(group.connectionId)
-}
-
-export function getFolderPathStatusRouteOptionsForRows({
-  request,
-  projectGroupsById,
-  folderWorkspacesById
-}: {
+export type RoutedRequest = {
   request: FolderWorkspacePathStatusRequest
-  projectGroupsById: ReadonlyMap<string, ProjectGroup>
-  folderWorkspacesById: ReadonlyMap<string, FolderWorkspace>
-}): { runtimeEnvironmentId: string | null } | undefined {
-  const folderWorkspace =
-    request.scope === 'folder-workspace'
-      ? folderWorkspacesById.get(request.folderWorkspaceId)
-      : undefined
-  const group =
-    request.scope === 'project-group'
-      ? projectGroupsById.get(request.projectGroupId)
-      : projectGroupsById.get(folderWorkspace?.projectGroupId ?? '')
-  if (!group) {
-    return undefined
+  options: { runtimeEnvironmentId: string | null }
+}
+
+export function folderPathStatusRequestForRow(
+  row: FolderWorkspace | ProjectGroup,
+  groupsById: ReadonlyMap<string, readonly ProjectGroup[]>
+): RoutedRequest | null {
+  if ('folderPath' in row) {
+    const groups = groupsById.get(row.projectGroupId) ?? []
+    const host = parseExecutionHostId(getFolderWorkspaceHostId(row, groups))
+    // A stamped folder owns its path even while its group is loading.
+    if (!parseExecutionHostId(row.executionHostId) && !row.connectionId) {
+      const owner = host?.kind === 'runtime' ? host.id : LOCAL_EXECUTION_HOST_ID
+      if (!groups.some((group) => catalogOwnsHost(owner, getRepoExecutionHostId(group)))) {
+        return null
+      }
+    }
+    return {
+      request: { scope: 'folder-workspace', folderWorkspaceId: row.id },
+      options: { runtimeEnvironmentId: host?.kind === 'runtime' ? host.environmentId : null }
+    }
   }
-  const hostId =
-    request.scope === 'project-group'
-      ? getProjectGroupExecutionHostIdForFolderPathStatus(group)
-      : getFolderWorkspaceExecutionHostIdForRows({
-          folderWorkspace: folderWorkspace ?? { connectionId: null, executionHostId: null },
-          projectGroup: group,
-          defaultHostId: getProjectGroupExecutionHostIdForFolderPathStatus(group)
-        })
-  const runtimeEnvironmentId = getRuntimeEnvironmentIdForFolderPathStatusHost(hostId)
-  return { runtimeEnvironmentId }
+  const host = parseExecutionHostId(getRepoExecutionHostId(row))
+  return {
+    request: { scope: 'project-group', projectGroupId: row.id },
+    options: { runtimeEnvironmentId: host?.kind === 'runtime' ? host.environmentId : null }
+  }
 }

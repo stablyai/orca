@@ -103,7 +103,7 @@ export function buildOrderedGroups(args: {
   }
   // Folder workspaces bypass the worktree loop; create their lanes even when they are the only occupants (#15362).
   for (const pair of folderWorkspaces) {
-    const key = getFolderWorkspaceLaneKey(pair, groupBy, workspaceStatuses)
+    const key = getFolderWorkspaceLaneKey(pair.folderWorkspace, groupBy, workspaceStatuses)
     if (!grouped.has(key)) {
       grouped.set(key, {
         label: '',

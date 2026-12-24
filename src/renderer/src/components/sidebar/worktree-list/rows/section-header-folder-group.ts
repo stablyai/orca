@@ -22,7 +22,5 @@ export function folderBackedProjectGroupPathStatus(
   ctx: Pick<SectionHeaderRowContext, 'getCachedFolderWorkspacePathStatus'>,
   group: ProjectGroup | null
 ): FolderWorkspacePathStatus | null {
-  return group
-    ? ctx.getCachedFolderWorkspacePathStatus({ scope: 'project-group', projectGroupId: group.id })
-    : null
+  return group ? ctx.getCachedFolderWorkspacePathStatus(group) : null
 }

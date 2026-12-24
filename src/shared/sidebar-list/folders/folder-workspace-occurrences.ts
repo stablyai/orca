@@ -17,8 +17,8 @@ const returnEmptyWorktrees = (): Worktree[] => EMPTY_WORKTREES
 const returnNull = (): null => null
 
 /** A project group's folder workspaces and the rows nested under them, under that group's header. */
-export function getFolderLaneSectionKey(projectGroupId: string): string {
-  return `${FOLDER_LANE_SECTION_PREFIX}${projectGroupId}`
+export function getFolderLaneSectionKey(projectGroupId: string | null): string {
+  return `${FOLDER_LANE_SECTION_PREFIX}${projectGroupId ?? ''}`
 }
 
 export function isFolderLaneSectionKey(key: string): boolean {
@@ -127,11 +127,11 @@ export function getSidebarFolderOccurrences(
   const rowOf = (pair: RenderableFolderWorkspace): Worktree =>
     getFolderWorkspaceWorktree(pair.folderWorkspace)
   const pairByIdentity = new Map<string, RenderableFolderWorkspace>()
-  const groupIdByIdentity = new Map<string, string>()
+  const groupIdByIdentity = new Map<string, string | null>()
   for (const pair of sorted) {
     const identity = getWorktreeHostIdentity(rowOf(pair))
     pairByIdentity.set(identity, pair)
-    groupIdByIdentity.set(identity, pair.projectGroup.id)
+    groupIdByIdentity.set(identity, pair.placementGroupId)
   }
   const isFolder = (row: Worktree): boolean => pairByIdentity.has(getWorktreeHostIdentity(row))
   const folderRows = sorted.map(rowOf)
@@ -161,16 +161,17 @@ export function getSidebarFolderOccurrences(
       childrenByParentIdentity: ReadonlyMap<string, readonly Worktree[]>
     ): {
       bound: Set<Worktree>
-      sectionItemsByGroupId: Map<string, Worktree[]>
+      sectionItemsByGroupId: Map<string | null, Worktree[]>
       groupingRootByIdentity: ReadonlyMap<string, Worktree>
     } | null {
-      const sectionItemsByGroupId = new Map<string, Worktree[]>()
+      const sectionItemsByGroupId = new Map<string | null, Worktree[]>()
       for (const pair of sorted) {
-        const items = sectionItemsByGroupId.get(pair.projectGroup.id)
+        const groupId = pair.placementGroupId
+        const items = sectionItemsByGroupId.get(groupId)
         if (items) {
           items.push(rowOf(pair))
         } else {
-          sectionItemsByGroupId.set(pair.projectGroup.id, [rowOf(pair)])
+          sectionItemsByGroupId.set(groupId, [rowOf(pair)])
         }
       }
       const bound = new Set<Worktree>()
@@ -234,7 +235,7 @@ export function getNaturalFolderOccurrences(
 
 /** Project grouping: one natural section per project group's folders and their nested rows. */
 export function getFolderLaneSections(
-  folderBound: { sectionItemsByGroupId: ReadonlyMap<string, Worktree[]> } | null,
+  folderBound: { sectionItemsByGroupId: ReadonlyMap<string | null, Worktree[]> } | null,
   projectGroupPaths: ReadonlyMap<string, OccurrenceSectionPath>
 ) {
   if (!folderBound || folderBound.sectionItemsByGroupId.size === 0) {
@@ -254,7 +255,7 @@ export function getFolderLaneSections(
       group: { label: '', items: [], repoIds: new Set<string>() },
       placement: 'natural' as const,
       items,
-      revealPath: { key, parent: projectGroupPaths.get(groupId) }
+      revealPath: { key, parent: groupId === null ? undefined : projectGroupPaths.get(groupId) }
     })
   }
   return sections
