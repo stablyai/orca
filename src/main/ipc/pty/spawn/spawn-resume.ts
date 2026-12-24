@@ -40,7 +40,9 @@ export async function prepareSavedPtyResume(
         ctx.deps.runtime,
         args,
         ctx.expectedWslDistro,
-        ctx.spawnOptions
+        ctx.spawnOptions,
+        // A restart is the user's own resume, even of a conversation open twice.
+        args.replacesPtyId === undefined ? (facts.savedResumePaneKey ?? null) : null
       ))
     if (captured && ctx.resumeAdmission) {
       ctx.resumeAdmission = {

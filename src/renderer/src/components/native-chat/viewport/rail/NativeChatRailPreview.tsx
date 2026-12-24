@@ -219,6 +219,7 @@ function PreviewReel({
   const item = items[index]!
   const date = item.timestamp == null ? null : new Date(item.timestamp)
   const t = useTranslate()
+  const [hovered, setHovered] = useState(false)
   const [slides, setSlides] = useState<Slide[]>(() => [{ item, index, reply, position: 0 }])
   const current = slides.at(-1)!
   if (current.item.id !== item.id) {
@@ -313,7 +314,12 @@ function PreviewReel({
           </div>
         )
       })}
-      <Tooltip delayDuration={450}>
+      {/* Focus stays in the search input, so keys can't open this by focusing the row. */}
+      <Tooltip
+        delayDuration={450}
+        open={hovered || search?.keyboard === true}
+        onOpenChange={setHovered}
+      >
         <TooltipTrigger asChild>
           <button
             type="button"

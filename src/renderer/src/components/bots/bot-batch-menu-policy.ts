@@ -8,7 +8,11 @@ import {
   type WindowOwnershipSnapshot
 } from '../../../../shared/window-ownership/window-claims'
 import { poppedBatchClaims } from '../../../../shared/window-ownership/window-claim-batch-mutations'
-import { planWindowMoveDestinations } from '../../../../shared/window-ownership/window-move-planner'
+import { indexWindowClaims } from '../../../../shared/window-ownership/window-claim-conflicts'
+import {
+  planWindowMoveDestinations,
+  resolveWindowLabel
+} from '../../../../shared/window-ownership/window-move-planner'
 import type { WindowMoveDestination } from '../../../../shared/window-ownership/window-ownership-contracts'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import type { BotSidebarSelectionEntry } from './use-bot-sidebar-selection'
@@ -47,15 +51,14 @@ function resolveBatchMoveDestinations(args: {
   if (claims.length === 0) {
     return []
   }
+  const claimIndex = indexWindowClaims(snapshot.claims)
   const perClaimPlans = claims.map((claim) =>
     planWindowMoveDestinations({
       item: claim,
       windows: snapshot.claims,
+      claimIndex,
       ownerByWorkspace: snapshot.ownerByWorkspace,
-      releaseOwnerByWorkspace: snapshot.releaseOwnerByWorkspace,
-      describeClaim,
-      formatOverflow,
-      fallbackWindowLabel
+      releaseOwnerByWorkspace: snapshot.releaseOwnerByWorkspace
     })
   )
   const candidatesByKey = new Map<string, WindowMoveDestination>()
@@ -81,7 +84,16 @@ function resolveBatchMoveDestinations(args: {
         )
     )
     if (allCompatible) {
-      shared.push(destination)
+      // Named here, not per claim: describing a window's bots is the expensive part.
+      const entry = snapshot.claims.find((candidate) => candidate.windowKey === windowKey)
+      shared.push(
+        entry
+          ? {
+              ...destination,
+              ...resolveWindowLabel(entry, describeClaim, formatOverflow, fallbackWindowLabel)
+            }
+          : destination
+      )
     }
   }
   return shared

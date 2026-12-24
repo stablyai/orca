@@ -79,7 +79,7 @@ export function isUnsupportedMoveItem(
   return false
 }
 
-function resolveWindowLabel(
+export function resolveWindowLabel(
   entry: WindowClaims,
   describeClaim: WindowMovePlanInput['describeClaim'],
   formatOverflow: WindowMovePlanInput['formatOverflow'],
