@@ -4,6 +4,7 @@ import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../../../../../shared/orca-prof
 import { useOrcaTeamFeatureBlocked } from '@/lib/orca-team-policy'
 import { useTranslate } from '../../../../i18n/use-translate'
 import { SettingsSwitchRow } from '../../form-controls/SettingsFormControls'
+import { KEEP_SCREEN_ON_ROW_ID } from '../agents-search'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import {
   getKeepScreenOnDescription,
@@ -35,6 +36,7 @@ export function KeepScreenOnSetting({
 
   return (
     <SearchableSetting
+      id={KEEP_SCREEN_ON_ROW_ID}
       title={title}
       description={description}
       keywords={getKeepScreenOnSearchKeywords(t)}

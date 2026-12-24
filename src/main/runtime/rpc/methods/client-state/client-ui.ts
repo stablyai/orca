@@ -166,8 +166,10 @@ export const CLIENT_UI_METHODS = [
       if (params.botsEnabled !== undefined) {
         assertTeamAllowsBots()
       }
+      const { settings, ...hookReport } = await runtime.updateClientSettings(params)
       return {
-        settings: projectSettingsForCaller(await runtime.updateClientSettings(params), context),
+        ...hookReport,
+        settings: projectSettingsForCaller(settings, context),
         ...(botsBlockedByTeam() ? { botsBlockedByTeam: true } : {})
       }
     }
@@ -209,11 +211,8 @@ export const CLIENT_UI_METHODS = [
     permission: 'settings-write',
     share: 'not-shared',
     params: PRBotAuthorOverrideUpdate,
-    handler: (params, context) => ({
-      settings: projectSettingsForCaller(
-        context.runtime.updateClientPRBotAuthorOverride(params),
-        context
-      )
+    handler: (params, ctx) => ({
+      settings: projectSettingsForCaller(ctx.runtime.updateClientPRBotAuthorOverride(params), ctx)
     })
   }),
   defineMethod({

@@ -22,27 +22,29 @@ afterEach(() => {
   useAppStore.setState(initial, true)
 })
 
-/** Settings > Agents with a server picked whose hooks can be left behind by a switch-off. */
-function renderPicked(picked: Record<string, unknown>, statuses: unknown[] = []) {
+/** Settings > Agents with a server picked; `hooksLeft` holds and fills its replies to a switch-off. */
+function renderPicked(
+  picked: Record<string, unknown>,
+  hooksLeft?: () => Promise<string[] | undefined>
+) {
   const savedTo: unknown[] = []
   vi.spyOn(rpc, 'callRuntimeRpc').mockImplementation(
     async (target: unknown, method: unknown, params?: unknown) => {
       if (method === 'settings.update') {
         savedTo.push(target)
         Object.assign(picked, params)
+        const hooksLeftOnAgents = await hooksLeft?.()
+        return { settings: { ...picked }, hooksLeftOnAgents }
       }
-      if (method === 'settings.get' || method === 'settings.update') {
+      if (method === 'settings.get') {
         return { settings: { ...picked } }
-      }
-      if (method === 'agentHooks.status') {
-        return { enabled: picked.agentStatusHooksEnabled, statuses }
       }
       throw new Error('not served')
     }
   )
   const saveHere = vi.fn(async () => {})
   useAppStore.setState({ updateSettings: saveHere, updateSettingsOrThrow: saveHere })
-  render(
+  const pane = (environmentId: string) => (
     <TooltipProvider>
       <PickedSettingsHostProvider value="Build server">
         <AgentsPane
@@ -53,14 +55,16 @@ function renderPicked(picked: Record<string, unknown>, statuses: unknown[] = [])
           })}
           updateSettings={saveHere}
           hostScope={{
-            target: { kind: 'environment', environmentId: 'server' },
+            target: { kind: 'environment', environmentId },
             available: true
           }}
         />
       </PickedSettingsHostProvider>
     </TooltipProvider>
   )
-  return { savedTo, saveHere }
+  const view = render(pane('server'))
+  const pick = (environmentId: string) => view.rerender(pane(environmentId))
+  return { savedTo, saveHere, pick }
 }
 
 it('saves the hooks and subagent switches on the picked computer, never on this one', async () => {
@@ -85,21 +89,51 @@ it('saves the hooks and subagent switches on the picked computer, never on this 
   expect(saveHere).not.toHaveBeenCalled()
 })
 
-it('names the agents whose hooks the picked computer could not remove', async () => {
+it('names what a switch-off left behind only while that switch-off is the latest one shown', async () => {
   const failed = vi.spyOn(toast, 'error')
-  const row = { configPath: '', detail: null }
-  renderPicked({ agentStatusHooksEnabled: true, claudeSubagentNavigationEnabled: true }, [
-    { ...row, agent: 'gemini', state: 'error', managedHooksPresent: false },
-    { ...row, agent: 'cursor', state: 'partial', managedHooksPresent: true },
-    { ...row, agent: 'claude', state: 'skipped', managedHooksPresent: false }
+  const replies: (() => void)[] = []
+  const picked = { agentStatusHooksEnabled: true, claudeSubagentNavigationEnabled: true }
+  const { pick } = renderPicked(picked, async () => {
+    await new Promise<void>((resolve) => replies.push(resolve))
+    return picked.agentStatusHooksEnabled ? undefined : ['gemini', 'cursor']
+  })
+  const flip = async (checked: boolean) => {
+    const hooks = await screen.findByRole('switch', { name: 'Agent status hooks', checked })
+    await waitFor(() => expect(hooks.hasAttribute('disabled')).toBe(false))
+    await act(async () => {
+      fireEvent.click(hooks)
+    })
+  }
+  const answer = (reply: number) => act(async () => replies[reply]())
+
+  await flip(true)
+  await flip(false)
+  await answer(0)
+  await answer(1)
+  expect(failed).not.toHaveBeenCalled()
+
+  await flip(true)
+  pick('other')
+  pick('server')
+  await answer(2)
+  expect(failed).not.toHaveBeenCalled()
+  await flip(false)
+  await answer(3)
+
+  await flip(true)
+  await answer(4)
+  expect(failed.mock.calls).toEqual([
+    [
+      'Couldn’t remove CLI hooks for Gemini and Cursor',
+      // Its own id, so a failed save on that computer never merges with it.
+      { id: 'agent-hooks-left:server' }
+    ]
   ])
 
-  const hooks = await screen.findByRole('switch', { name: 'Agent status hooks', checked: true })
-  await waitFor(() => expect(hooks.hasAttribute('disabled')).toBe(false))
-  await act(async () => {
-    fireEvent.click(hooks)
-  })
-
-  await waitFor(() => expect(failed).toHaveBeenCalledOnce())
-  expect(failed.mock.calls[0][0]).toBe('Couldn’t remove CLI hooks for Gemini and Cursor')
+  await flip(false)
+  await answer(5)
+  await flip(true)
+  cleanup()
+  await answer(6)
+  expect(failed).toHaveBeenCalledOnce()
 })

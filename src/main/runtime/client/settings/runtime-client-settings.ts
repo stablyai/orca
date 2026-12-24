@@ -41,6 +41,7 @@ import {
   type RuntimeClientSettingsUpdate,
   type RuntimeHostDisplayLabelOverrides
 } from './runtime-client-settings-shape'
+import type { AgentHookInstallStatus } from '../../../../shared/agent-hook-listener/configuration/agent-hook-types'
 import { normalizeNewTabMenuLayout } from '../../../../shared/new-tab-menu/new-tab-menu-layout'
 import { projectSourceControlLaunchRecipes } from './runtime-client-source-control-ai-projection'
 import * as hookReconcile from './runtime-client-settings-hook-reconcile'
@@ -55,7 +56,7 @@ export type RuntimeSharingServicePresence = {
 
 export class RuntimeClientSettingsController {
   private reconciliationGeneration = 0
-  private reconciliationTail: Promise<void> = Promise.resolve()
+  private reconciliationTail: Promise<unknown> = Promise.resolve()
 
   constructor(
     private readonly store: hookReconcile.SettingsStore | null,
@@ -159,7 +160,7 @@ export class RuntimeClientSettingsController {
     }
   }
 
-  async update(updates: RuntimeClientSettingsUpdate) {
+  async update(updates: RuntimeClientSettingsUpdate, hookStatuses: AgentHookInstallStatus[] = []) {
     if (!this.store?.getSettings || !this.store.updateSettings) {
       throw new Error('runtime_unavailable')
     }
@@ -186,7 +187,7 @@ export class RuntimeClientSettingsController {
       const saved = await hooks.saveAgentHookEdit(this.store, patch)
       beforeSettings = saved.before
       if (!hookReconcile.isModeOnlyHookEdit(updates)) {
-        await saved.hookResult
+        hookStatuses.push(...(await saved.hookResult))
       }
     } else {
       this.store.updateSettings(patch, { notifyListeners: true })
@@ -200,7 +201,8 @@ export class RuntimeClientSettingsController {
     }
     const reconcile = hookReconcile.settingsUpdateHookReconcile(beforeSettings, settings, updates)
     if (reconcile) {
-      await this.reconcileManagedAgentHooks({ hermesOnly: reconcile === 'hermes', heldProof })
+      const hermesOnly = reconcile === 'hermes'
+      hookStatuses.push(...(await this.reconcileManagedAgentHooks({ hermesOnly, heldProof })))
     }
     return projectRuntimeClientSettingsUpdateReply(this.get(), updates)
   }
@@ -306,7 +308,7 @@ export class RuntimeClientSettingsController {
   private reconcileManagedAgentHooks({
     hermesOnly = false,
     heldProof = hookReconcile.pendingBirthProof()
-  }: { hermesOnly?: boolean; heldProof?: Promise<void> | null } = {}): Promise<void> {
+  }: { hermesOnly?: boolean; heldProof?: Promise<void> | null } = {}) {
     const generation = hermesOnly ? this.reconciliationGeneration : ++this.reconciliationGeneration
     const run = () =>
       hookReconcile.runManagedHookReconcile({

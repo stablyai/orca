@@ -6,6 +6,7 @@ import {
   getAgentAwakeSearchKeywords,
   getAgentAwakeTitle
 } from './agent-awake-copy'
+import { AGENT_AWAKE_ROW_ID } from '../agents-search'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { SettingsSegmentedControl } from '../../form-controls/SettingsFormControls'
 import {
@@ -47,6 +48,7 @@ export function AgentAwakeSetting({
 
   return (
     <SearchableSetting
+      id={AGENT_AWAKE_ROW_ID}
       title={title}
       description={description}
       keywords={getAgentAwakeSearchKeywords(undefined, t)}

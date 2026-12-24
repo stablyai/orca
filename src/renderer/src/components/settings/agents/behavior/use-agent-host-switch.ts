@@ -3,6 +3,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import type { SettingsHostScope } from '../../host-scope/settings-host-scope'
 import { usePickedSettingsHostName } from '../../host-scope/setting-scope-label'
 import { getLocalExecutionHostLabel } from '../../../../../../shared/execution-host/execution-host'
+import type { HostSettings } from '../../host-scope/host-settings-read'
 import {
   getHostSettingUnsupportedNote,
   getHostSettingUpdateFailedMessage,
@@ -16,6 +17,7 @@ export function useAgentHostSwitch(args: {
   updateSettings: (updates: Partial<GlobalSettings>) => void | Promise<void>
   hostScope: SettingsHostScope
   description: string
+  onReply?: (reply: HostSettings) => void
 }): { checked: boolean; disabled: boolean; description: string; onChange: () => Promise<void> } {
   const { settingKey, settings, updateSettings, hostScope, description } = args
   const t = useTranslate()
@@ -27,7 +29,8 @@ export function useAgentHostSwitch(args: {
     settingKey,
     localSettings: settings,
     updateLocalSettings: updateSettings,
-    updateFailedMessage: getHostSettingUpdateFailedMessage(hostLabel, t)
+    updateFailedMessage: getHostSettingUpdateFailedMessage(hostLabel, t),
+    onReply: args.onReply
   })
   const checked = setting.state === 'ready' ? setting.value : true
   return {

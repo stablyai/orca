@@ -1,14 +1,16 @@
 import { useEffect, useRef, useState } from 'react'
 import { ChevronRight } from 'lucide-react'
+import { toast } from 'sonner'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import { editAgentHooks, setAllAgentHooks } from '@/components/agent-hooks/AgentHookNotices'
 import { Switch } from '@/components/ui/switch'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
+import { getIntlLocaleForCopy } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { appStoreActions } from '@/store/actions'
 import { useAppStoreEntry } from '@/store/use-app-store-keys'
 import { localAgentInventoryContextKey } from '@/runtime/hosts/preflight/local-preflight-context-key'
-import { getAgentCatalog } from '@/lib/agent-catalog/agent-catalog'
+import { getAgentCatalog, getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import { cn } from '@/lib/class-names'
 import {
   normalizeAgentHookWriteTarget,
@@ -21,7 +23,6 @@ import { SettingsSwitchRow } from '../../form-controls/SettingsFormControls'
 import { SettingsGroupNestedRows } from '../../section-layout/SettingsGroup'
 import type { SettingsHostScope } from '../../host-scope/settings-host-scope'
 import { getAgentStatusHooksDescription, getAgentStatusHooksTitle } from './agent-status-hooks-copy'
-import { reportHooksLeftOnHost } from './report-hooks-left-on-host'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import { useAgentHostSwitch } from './use-agent-host-switch'
 
@@ -36,12 +37,29 @@ export function AgentStatusHooksSetting({
   hostScope: SettingsHostScope
 }): React.JSX.Element {
   const t = useTranslate()
+  const environmentId = runtimeTargetEnvironmentId(hostScope.target)
   const hostSwitch = useAgentHostSwitch({
     settingKey: 'agentStatusHooksEnabled',
     settings,
     updateSettings,
     hostScope,
-    description: getAgentStatusHooksDescription(t)
+    description: getAgentStatusHooksDescription(t),
+    onReply: ({ hooksLeftOnAgents: left }) => {
+      if (left?.length) {
+        const names = new Intl.ListFormat(getIntlLocaleForCopy('agentHooks.removeFailedTitle'))
+        const vars = { agent: names.format(left.map(getAgentLabel)), n: left.length }
+        toast.error(
+          vars.n > 2
+            ? t(
+                'agentHooks.removeFailedTitleCount',
+                'Couldn’t remove CLI hooks for {{n}} agents',
+                vars
+              )
+            : t('agentHooks.removeFailedTitle', 'Couldn’t remove CLI hooks for {{agent}}', vars),
+          { id: `agent-hooks-left:${environmentId}` }
+        )
+      }
+    }
   })
   const enabled = hostSwitch.checked
   // Only a profile born on this desktop edits hooks per agent; every other profile keeps main's one switch.
@@ -50,11 +68,6 @@ export function AgentStatusHooksSetting({
     readAgentHookAdmission(settings) !== undefined &&
     !isPairedWebClientWindow()
   const listed = enabled && perAgent
-  const environmentId = runtimeTargetEnvironmentId(hostScope.target)
-  const latestEdit = useRef(0)
-  useEffect(() => {
-    latestEdit.current += 1
-  }, [environmentId])
   const [open, setOpen] = useState(false)
   const title = getAgentStatusHooksTitle(t)
   return (
@@ -89,12 +102,7 @@ export function AgentStatusHooksSetting({
           if (perAgent) {
             void setAllAgentHooks(!enabled)
           } else {
-            const edit = ++latestEdit.current
-            const saving = hostSwitch.onChange()
-            if (enabled && environmentId) {
-              const isLatest = () => edit === latestEdit.current
-              void saving.then(() => reportHooksLeftOnHost(environmentId, isLatest, t))
-            }
+            void hostSwitch.onChange()
           }
         }}
         ariaLabel={title}

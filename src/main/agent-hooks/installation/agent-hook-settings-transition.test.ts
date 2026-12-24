@@ -39,6 +39,7 @@ import {
   updateAgentHookSettingsInProfileState
 } from '../../persistence/profile-state/offline-access/profile-state-offline-settings'
 import { RuntimeClientSettingsController } from '../../runtime/client/settings/runtime-client-settings'
+import { updateNamingHooksLeft } from '../../runtime/client/settings/runtime-client-settings-hook-reconcile'
 import { agentHookTransportEnabled } from './agent-hook-host-settings'
 import { disableHooksForUninstall } from './agent-hook-uninstall'
 import { readAgentHookRows, setAgentHookRow } from './agent-hook-enable-result'
@@ -564,6 +565,27 @@ it('keeps a Grok opt-out file through a switch to CLI until Grok is turned on', 
   await setAgentHookRow(store, { agents: ['grok'], enabled: true })
   expect(grokHookService.getStatus().state).toBe('installed')
 })
+
+it.each([undefined, { version: 3, phase: 'settled' }] as const)(
+  'names only the agent whose hooks a switch-off left behind, unless a later on replaced it (%o)',
+  async (agentHookAdmission) => {
+    vi.stubEnv('PATH', '')
+    const store = createStore()
+    store.updateSettings({ agentStatusHooksEnabled: true, agentHookAdmission })
+    expect(cursorHookService.install().state).toBe('installed')
+    const cursorConfig = join(home.path, '.cursor', 'hooks.json')
+    writeFileSync(cursorConfig, `${readFileSync(cursorConfig, 'utf8')}{`)
+    // Broken as well, but Orca never wrote to it.
+    mkdirSync(join(home.path, '.gemini'))
+    writeFileSync(join(home.path, '.gemini', 'settings.json'), '{')
+    const runtime = new RuntimeClientSettingsController(store)
+    const flip = async (agentStatusHooksEnabled: boolean) =>
+      (await updateNamingHooksLeft(runtime, { agentStatusHooksEnabled })).hooksLeftOnAgents
+
+    expect(await Promise.all([flip(false), flip(true)])).toEqual([undefined, undefined])
+    expect(await flip(false)).toEqual(['cursor'])
+  }
+)
 
 it('reports Kimi as uninstalled immediately after an online master off reply', async () => {
   const store = installedKimiStore()

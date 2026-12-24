@@ -1,8 +1,13 @@
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { getRuntimeEnvironmentRevision } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
+import type { AgentHookWriteTarget } from '../../../../../shared/agent-hook-listener/configuration/agent-hook-consent'
 import type { HostSettingsReply } from './use-host-setting'
 
-export type HostSettings = { settings: HostSettingsReply }
+export type HostSettings = {
+  settings: HostSettingsReply
+  /** After settings.update turned CLI hooks off: agents whose hooks that host could not remove. */
+  hooksLeftOnAgents?: AgentHookWriteTarget[]
+}
 
 export const HOST_SETTINGS_TIMEOUT_MS = 15_000
 type SharedHostSettingsRead = {

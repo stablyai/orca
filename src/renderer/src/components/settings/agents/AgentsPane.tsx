@@ -62,6 +62,7 @@ import {
   type SettingsHostScope
 } from '../host-scope/settings-host-scope'
 import { usePickedSettingsHostName } from '../host-scope/setting-scope-label'
+import { AGENT_TAB_NAMES_ROW_ID } from './agents-search'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { useTranslate } from '@/i18n/use-translate'
 import { AgentWorkspaceTrustSetting } from './behavior/AgentWorkspaceTrustSetting'
@@ -393,6 +394,7 @@ function AgentGeneratedTabTitlesSetting({ settings, updateSettings }: AgentSetti
   const enabled = settings.tabAutoGenerateTitle === true
   return (
     <SettingsSwitchRow
+      id={AGENT_TAB_NAMES_ROW_ID}
       label={getAgentGeneratedTabTitlesTitle(t)}
       description={getAgentGeneratedTabTitlesDescription(t)}
       checked={enabled}
