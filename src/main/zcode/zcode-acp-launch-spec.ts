@@ -79,10 +79,17 @@ export const ZCODE_LAUNCH_SPEC: AcpLaunchSpec = {
   command: 'zcode',
   // Preserve wrapper/script prefix args (e.g. `node zcode.cjs`) while dropping terminal flags.
   commandSettingArgs: zcodeAppServerPrefixArgs,
-  // The bridge exposes Ask only; no launch flag grants access or selects a model.
   args: () => ['app-server', '--stdio'],
   env: {},
   dialect: ZCODE_ACP_DIALECT,
+  permissionModeConfig: {
+    values: {
+      ask: 'build',
+      'accept-edits': 'edit',
+      'full-access': 'yolo'
+    },
+    reopenReportsEnforcedMode: true
+  },
   loginCommand: agentSessionSetupFor('zcode')?.loginCommand ?? [],
   account: directoryAccountBinding('ZCODE_DATA_BASE_DIR', (homePath) => homePath),
   installDirectories: ({ homePath }) => [join(homePath, '.local', 'bin')],

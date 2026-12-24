@@ -34,7 +34,7 @@ const FALLBACKS: Partial<
   'mimo-code': { 'accept-edits': 'ask', auto: 'ask' },
   gemini: { 'accept-edits': 'ask', auto: 'ask' },
   cline: { 'accept-edits': 'ask', auto: 'ask' },
-  zcode: { 'accept-edits': 'ask', auto: 'ask', 'full-access': 'ask', own: 'ask' },
+  zcode: { auto: 'ask' },
   dsh: { 'accept-edits': 'ask', auto: 'ask' },
   'qoder-cn': { 'accept-edits': 'ask', auto: 'ask' }
 }

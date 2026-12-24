@@ -18,7 +18,7 @@ export function acpSpecRelays(
     AcpLaunchSpec,
     'privateTempDirectory' | 'signIn' | 'launchAccount' | 'sharedServer'
   > & {
-    dialect?: Pick<AcpDialect, 'promptSteers'>
+    dialect?: Pick<AcpDialect, 'promptSteers' | 'bridge'>
   }
 ): boolean {
   return (
@@ -26,7 +26,8 @@ export function acpSpecRelays(
     !spec.signIn &&
     !spec.launchAccount &&
     !spec.sharedServer &&
-    !spec.dialect?.promptSteers
+    !spec.dialect?.promptSteers &&
+    !spec.dialect?.bridge
   )
 }
 

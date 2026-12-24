@@ -27,7 +27,6 @@ import { withUnlistedEffort } from '../model-catalog/structured-agent-session-un
 import { unlistedModelLabel } from '../model-catalog/model-id-label'
 import { listedModelDescribing } from '../model-catalog/structured-agent-session-listed-model'
 import { structuredAgentSessionPermissionDescriptor } from '../permissions/structured-agent-session-permission-option'
-import { agentChatPermissionModes } from '../../../agent-launch/permissions/agent-chat-permission-support'
 import { structuredAgentSessionInteractionDescriptor } from '../permissions/agent-session-interaction-mode'
 import type { StructuredAgentSessionOptionState } from '../structured-agent-session-options'
 import { modelPlaceholder } from './structured-agent-session-model-placeholder'
@@ -304,8 +303,7 @@ export function canSetStructuredAgentSessionOption(
       descriptor?.settable === true &&
       descriptor.kind.type === 'select' &&
       (value === 'own'
-        ? state.permissionOwnSupported === true &&
-          agentChatPermissionModes(state.record.agent)?.allowOwn !== false
+        ? state.permissionOwnSupported === true
         : descriptor.kind.choices.some((choice) => choice.value === value))
     )
   }

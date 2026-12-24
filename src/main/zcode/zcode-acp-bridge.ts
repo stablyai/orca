@@ -82,7 +82,7 @@ export function zcodeAcpBridge(
     onClose: shutdown
   })
   const server = new AcpJsonRpcPeer(fromServer, toServer, {
-    onRequest: (method, params) => chat.serverRequest(method, params),
+    onRequest: (method, params, context) => chat.serverRequest(method, params, context.signal),
     onNotification: (method, params) => chat.event(method, params),
     onClose: shutdown
   })

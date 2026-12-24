@@ -9,19 +9,21 @@ describe('ZCode model selection', () => {
   const model = 'account:bigmodel-individual-coding-plan/GLM-5.4'
   const chat = { agent: 'zcode', surface: 'chat', model } as const
 
-  it('preserves the ACP account route without emitting terminal arguments', () => {
+  it('preserves the ACP account route and effort without emitting terminal arguments', () => {
     expect(parseZcodeModelOption(model)).toEqual({
       providerId: 'account:bigmodel-individual-coding-plan',
       modelId: 'GLM-5.4'
     })
-    expect(checkAgentLaunchModelPreferences(chat)).toEqual({ preferences: { model } })
-    expect(resolveAgentSessionOptionLaunch('zcode', { model }).args).toEqual([])
+    expect(checkAgentLaunchModelPreferences({ ...chat, effort: 'high' })).toEqual({
+      preferences: { model, effort: 'high' }
+    })
+    expect(resolveAgentSessionOptionLaunch('zcode', { model, effort: 'high' }).args).toEqual([])
   })
 
-  it('rejects invalid routes, terminal overrides and effort', () => {
+  it('rejects invalid routes, terminal overrides and unknown effort', () => {
     for (const request of [
       { ...chat, surface: 'terminal' as const },
-      { ...chat, effort: 'high' },
+      { ...chat, effort: 'ultra' },
       ...['GLM-5.4', '/model', 'provider/', 'provider//id', 'a/b c'].map((id) => ({
         ...chat,
         model: id

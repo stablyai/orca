@@ -180,17 +180,17 @@ export function AgentLaunchSettingsCatalog({
     }
     const resolved = resolveAgentPermission(agent, permissionSettings)
     const chatSupport = agentChatPermissionModes(agent)
-    const savedChatChoice = chatSupport
-      ? savedChatPermissionMode(chatSupport, resolved.choice)
-      : null
     return {
       choices,
-      chatOwnSupported: chatOwnSupported && chatSupport?.allowOwn !== false,
+      chatOwnSupported,
       ...resolved,
       terminalChoice: agentPermissionHasTerminalChoice(agent, resolved.choice)
         ? resolved.choice
         : 'own',
-      chatChoice: savedChatChoice && savedChatChoice !== 'own' ? savedChatChoice : null,
+      chatChoice:
+        chatSupport && resolved.choice !== 'own'
+          ? savedChatPermissionMode(chatSupport, resolved.choice)
+          : null,
       defaultChoice: resolveAgentPermission(agent, {
         agentPermissionDefault: permissionSettings.agentPermissionDefault
       }).choice,

@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { z } from 'zod'
 import { AcpSessionRuntime } from '../acp/protocol/acp-session-runtime'
 import { acpConnectionProtocolOptions } from '../acp/launch/acp-client-info'
+import { acpSpecRelays } from '../acp/process/acp-relay-work-markers'
 import { ZCODE_LAUNCH_SPEC } from './zcode-acp-launch-spec'
 import { createIncrementalNdjsonFramer } from '../../shared/json-stream/main-process-ndjson-framer'
 
@@ -10,19 +11,14 @@ const ref = { providerId: 'account:bigmodel-individual-coding-plan', modelId: 'G
 const id = `${ref.providerId}/${ref.modelId}`
 const sessionId = 'test-session'
 
-function fixture(options: { resumeMode?: string; denyPermission?: boolean } = {}) {
+function fixture(options: { resumeMode?: string; malformedCompletion?: boolean } = {}) {
   const input = new PassThrough()
   const output = new PassThrough()
   const frames: Record<string, unknown>[] = []
   const events: unknown[] = []
   const client = new AcpSessionRuntime(input, output, {
     ...acpConnectionProtocolOptions(ZCODE_LAUNCH_SPEC),
-    onPermission: () => ({
-      outcome: {
-        outcome: 'selected',
-        optionId: options.denyPermission ? 'deny' : 'allow'
-      }
-    })
+    onPermission: () => ({ outcome: { outcome: 'selected', optionId: 'allow' } })
   })
   client.subscribe((event) => events.push(event))
   const send = (value: unknown) => input.write(`${JSON.stringify(value)}\n`)
@@ -50,10 +46,25 @@ function fixture(options: { resumeMode?: string; denyPermission?: boolean } = {}
             result: {
               snapshot: {
                 settings: {
-                  mode: { current: options.resumeMode ?? 'build' },
+                  ...(options.resumeMode !== undefined
+                    ? { mode: { current: options.resumeMode } }
+                    : {}),
                   model: {
-                    current: ref,
-                    available: [{ ref, label: 'GLM 5.4', reasoning: { defaultLevel: 'high' } }]
+                    current: { ...ref, options: { reasoningLevel: 'high' } },
+                    available: [
+                      {
+                        ref,
+                        label: 'GLM 5.4',
+                        reasoning: {
+                          defaultLevel: 'high',
+                          levels: [
+                            { value: 'low', label: 'low' },
+                            { value: 'high', label: 'high' },
+                            { value: 'max', label: 'max' }
+                          ]
+                        }
+                      }
+                    ]
                   }
                 }
               }
@@ -63,6 +74,10 @@ function fixture(options: { resumeMode?: string; denyPermission?: boolean } = {}
         case 'session/send':
           send({ id: frameId, result: { accepted: true, turnId: 'turn-1' } })
           event('turn.started', { turnNumber: 1, input: 'test' }, 'turn-1')
+          if (options.malformedCompletion) {
+            event('turn.completed', null, 'turn-1')
+            break
+          }
           event(
             'tool.updated',
             { kind: 'scheduled', toolCallId: 'tc-1', toolName: 'Read', input: { path: 'a' } },
@@ -105,28 +120,49 @@ function fixture(options: { resumeMode?: string; denyPermission?: boolean } = {}
 }
 
 describe('ZCode app-server bridge', () => {
-  it('enforces build mode, omits outbound jsonrpc, ignores stdout noise, and bridges tools and approvals', async () => {
-    const f = fixture()
+  it('excludes bridged specs from ACP daemon relay', () => {
+    expect(acpSpecRelays(ZCODE_LAUNCH_SPEC)).toBe(false)
+  })
+
+  it('bridges model, thought level, permission mode, tools, and approvals without outbound jsonrpc', async () => {
+    const f = fixture({ resumeMode: 'build' })
     try {
       const opened = await f.client.start({ cwd: '/workspace/demo', mcpServers: [] })
       expect(opened.response.models?.currentModelId).toBe(id)
       expect(f.frames.every((frame) => !('jsonrpc' in frame))).toBe(true)
+      expect(opened.response.configOptions).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ id: 'model', category: 'model', currentValue: id }),
+          expect.objectContaining({ id: 'mode', category: 'mode', currentValue: 'build' }),
+          expect.objectContaining({
+            id: 'thought_level',
+            category: 'thought_level',
+            currentValue: 'high'
+          })
+        ])
+      )
+      await expect(f.client.setModel('unknown/model')).rejects.toThrow('Unknown ZCode model')
+      await f.client.setConfigOption('thought_level', 'max')
       expect(f.frames).toContainEqual({
         id: expect.any(Number),
-        method: 'session/create',
-        params: {
-          workspace: { workspaceKey: '/workspace/demo', workspacePath: '/workspace/demo' },
-          persistence: 'deferred',
-          mode: 'build',
-          titleGenerationEnabled: false
-        }
+        method: 'session/setThoughtLevel',
+        params: { sessionId, thoughtLevel: 'max', persistAsWorkspaceLastUsed: false }
       })
-      await expect(f.client.setModel('unknown/model')).rejects.toThrow('Unknown ZCode model')
+      await f.client.setConfigOption('mode', 'edit')
+      expect(f.frames).toContainEqual({
+        id: expect.any(Number),
+        method: 'session/setMode',
+        params: { sessionId, mode: 'edit' }
+      })
       await f.client.setModel(id)
       expect(f.frames).toContainEqual({
         id: expect.any(Number),
         method: 'session/setModel',
-        params: { sessionId, model: { ...ref, options: { reasoningLevel: 'high' } } }
+        params: {
+          sessionId,
+          model: { ...ref, options: { reasoningLevel: 'max' } },
+          persistAsWorkspaceLastUsed: false
+        }
       })
       expect(await f.client.prompt([{ type: 'text', text: 'test' }])).toMatchObject({
         stopReason: 'end_turn'
@@ -169,41 +205,18 @@ describe('ZCode app-server bridge', () => {
     }
   })
 
-  it('preserves saved plan mode on resume and downgrades yolo mode to build', async () => {
-    const planSession = fixture({ resumeMode: 'plan' })
+  it('reports unknown mode when omitted on resume and rejects malformed turn completion', async () => {
+    const f = fixture({ malformedCompletion: true })
     try {
-      await planSession.client.start({
-        cwd: '/workspace/demo',
-        mcpServers: [],
-        sessionId
-      })
-      expect(planSession.frames).toContainEqual({
-        id: expect.any(Number),
-        method: 'session/resume',
-        params: {
-          sessionId,
-          workspace: { workspaceKey: '/workspace/demo', workspacePath: '/workspace/demo' }
-        }
-      })
-      expect(planSession.frames.some((frame) => frame.method === 'session/setMode')).toBe(false)
+      const opened = await f.client.start({ cwd: '/workspace/demo', mcpServers: [], sessionId })
+      expect(opened.response.configOptions).toContainEqual(
+        expect.objectContaining({ id: 'mode', category: 'mode', currentValue: 'unknown' })
+      )
+      await expect(f.client.prompt([{ type: 'text', text: 'test' }])).rejects.toThrow(
+        'malformed turn completion'
+      )
     } finally {
-      planSession.close()
-    }
-
-    const yoloSession = fixture({ resumeMode: 'yolo' })
-    try {
-      await yoloSession.client.start({
-        cwd: '/workspace/demo',
-        mcpServers: [],
-        sessionId
-      })
-      expect(yoloSession.frames).toContainEqual({
-        id: expect.any(Number),
-        method: 'session/setMode',
-        params: { sessionId, mode: 'build' }
-      })
-    } finally {
-      yoloSession.close()
+      f.close()
     }
   })
 })

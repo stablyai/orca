@@ -38,8 +38,7 @@ export function isStructuredOnlyWorkerLaunchPreferences(agent: TuiAgent): boolea
 }
 
 export function structuredOnlyModelLaunchRefusal(agent: TuiAgent): string {
-  const flags = agent === 'zcode' ? '--model' : '--model and --effort'
-  return `Agent ${agent} only supports ${flags} in Chat mode. Switch ${agent} to Chat mode (or pass --surface chat), or omit --model.`
+  return `Agent ${agent} only supports --model and --effort in Chat mode. Switch ${agent} to Chat mode (or pass --surface chat), or omit --model.`
 }
 
 export function checkAgentLaunchModelPreferences(args: {

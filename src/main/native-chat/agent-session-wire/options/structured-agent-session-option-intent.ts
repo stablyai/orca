@@ -9,10 +9,7 @@ import { agentSessionFailureSentence } from '../../../../shared/agent-session/fa
 import { refuse } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import type { AgentSessionOptionResult } from '../../../../shared/agent-session/agent-session-wire'
 import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
-import {
-  agentChatPermissionModes,
-  savedChatPermissionMode
-} from '../../../../shared/agent-launch/permissions/agent-chat-permission-support'
+import { agentChatPermissionModes } from '../../../../shared/agent-launch/permissions/agent-chat-permission-support'
 import type { AgentSessionRecordStore } from '../../../runtime/agent-session/records/agent-session-record-store'
 import type { StructuredAgentRegistry } from '../providers/structured-agent-registry'
 import type {
@@ -34,16 +31,13 @@ function acceptsOptionPick(
   value: string
 ): boolean {
   const definition = agents.definition(provider)
-  if (key === AGENT_CHAT_PERMISSION_MODE_OPTION_ID) {
-    const support = agentChatPermissionModes(provider)
-    return (
-      definition !== null && support !== null && savedChatPermissionMode(support, value) === value
-    )
-  }
-  return (
-    definition?.restingOptions.acceptsKey(key) === true &&
-    (key !== 'interactionMode' || isAgentSessionInteractionMode(value))
-  )
+  return key === AGENT_CHAT_PERMISSION_MODE_OPTION_ID
+    ? definition !== null &&
+        agentChatPermissionModes(provider) !== null &&
+        (value === 'own' ||
+          agentChatPermissionModes(provider)?.modes.some((mode) => mode === value) === true)
+    : definition?.restingOptions.acceptsKey(key) === true &&
+        (key !== 'interactionMode' || isAgentSessionInteractionMode(value))
 }
 
 export function structuredAgentSessionOptionOverridesRefusal(
