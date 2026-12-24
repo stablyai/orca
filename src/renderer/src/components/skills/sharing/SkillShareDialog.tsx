@@ -83,18 +83,30 @@ export function SkillShareDialog({
   const openSettingsPage = appStoreActions.openSettingsPage
   const openSettingsTarget = appStoreActions.openSettingsTarget
 
+  const resetTransientState = (): void => {
+    cancellationRequested.current = false
+    setPreview(null)
+    setHasCloudAccount(false)
+    setReleaseNotes('')
+    setProgress(null)
+    setShareUrl(null)
+    setError(null)
+    setPreparing(false)
+    setPublishing(false)
+    setCancelling(false)
+    setPublishingNewVersion(false)
+  }
+
   useEffect(() => {
     if (!open || selectedSkills.length === 0) {
+      resetTransientState()
       return
     }
     const current = ++generation.current
     let disposed = false
     let retainedPreparationId: string | null = null
-    setPreview(null)
-    setShareUrl(null)
-    setProgress(null)
-    setError(null)
-    setPublishingNewVersion(false)
+    const isStale = (): boolean => disposed || generation.current !== current
+    resetTransientState()
     setPreparing(true)
     const bundleName = derivedBundleName(selectedSkills)
     void (async () => {
@@ -107,6 +119,9 @@ export function SkillShareDialog({
       } catch (cause) {
         console.warn('[skills] managed install lookup failed during share:', cause)
       }
+      if (isStale()) {
+        return null
+      }
       const nextPreview = await window.api.skills.prepareShare({
         skillIds: selectedSkills.map((skill) => skill.id),
         // Only these folders' roots may start a stopped WSL distro.
@@ -114,12 +129,29 @@ export function SkillShareDialog({
         bundleName,
         ...(managedInstall ? { packageId: managedInstall.packageId } : {})
       })
+      if (isStale()) {
+        await window.api.skills.releaseShare(nextPreview.preparationId).catch((releaseCause) => {
+          console.warn('[skills] share preparation cleanup failed:', releaseCause)
+        })
+        return null
+      }
       retainedPreparationId = nextPreview.preparationId
       const auth = await window.api.orcaProfiles.authStatus()
+      if (isStale()) {
+        retainedPreparationId = null
+        await window.api.skills.releaseShare(nextPreview.preparationId).catch((releaseCause) => {
+          console.warn('[skills] share preparation cleanup failed:', releaseCause)
+        })
+        return null
+      }
       return { nextPreview, auth, managedInstall }
     })()
-      .then(async ({ nextPreview, auth, managedInstall }) => {
-        if (disposed || generation.current !== current) {
+      .then(async (prepared) => {
+        if (!prepared) {
+          return
+        }
+        const { nextPreview, auth, managedInstall } = prepared
+        if (isStale()) {
           await window.api.skills.releaseShare(nextPreview.preparationId)
           return
         }
@@ -138,7 +170,7 @@ export function SkillShareDialog({
           })
         }
         console.warn('[skills] share preparation failed:', cause)
-        if (generation.current === current) {
+        if (!isStale()) {
           setError(
             nameTakenError(cause, bundleName) ??
               translate(
@@ -149,7 +181,7 @@ export function SkillShareDialog({
         }
       })
       .finally(() => {
-        if (!disposed && generation.current === current) {
+        if (!isStale()) {
           setPreparing(false)
         }
       })
@@ -188,11 +220,13 @@ export function SkillShareDialog({
 
   const close = async (): Promise<void> => {
     generation.current += 1
+    const preparationId = !shareUrl ? preview?.preparationId : null
+    resetTransientState()
     onOpenChange(false)
-    if (!preview || shareUrl) {
+    if (!preparationId) {
       return
     }
-    await window.api.skills.releaseShare(preview.preparationId).catch((cause) => {
+    await window.api.skills.releaseShare(preparationId).catch((cause) => {
       console.warn('[skills] share preparation cleanup failed:', cause)
     })
   }

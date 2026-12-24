@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { SkillShareDialog } from './sharing/SkillShareDialog'
 import { SkillInstallDialog } from './installation/SkillInstallDialog'
 import { SkillInstallManagementDialog } from './installation/SkillInstallManagementDialog'
@@ -20,6 +21,7 @@ export function SkillsPageDialogs({
   onInstallOpenChange: (open: boolean) => void
   onManagementOpenChange: (open: boolean) => void
 }): React.JSX.Element {
+  const [manualInstallKey, setManualInstallKey] = useState(0)
   return (
     <>
       <SkillShareDialog
@@ -32,10 +34,15 @@ export function SkillsPageDialogs({
         }}
       />
       <SkillInstallDialog
-        key={installLink || 'manual-install'}
+        key={installLink || `manual-install-${manualInstallKey}`}
         open={installOpen}
         initialLink={installLink}
-        onOpenChange={onInstallOpenChange}
+        onOpenChange={(nextOpen) => {
+          if (!nextOpen && !installLink) {
+            setManualInstallKey((current) => current + 1)
+          }
+          onInstallOpenChange(nextOpen)
+        }}
       />
       <SkillInstallManagementDialog open={managementOpen} onOpenChange={onManagementOpenChange} />
     </>

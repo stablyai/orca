@@ -8882,7 +8882,8 @@
           "agentCount_other": "{{count}} agents",
           "namesAndMore": "{{names}} +{{count}} more",
           "runnableWarningOfSelected_other": "{{affectedCount}} of {{count}} selected skills include scripts or binary files: {{affected}}.",
-          "runnableWarningOfSelected_one": "{{affectedCount}} of {{count}} selected skill include scripts or binary files: {{affected}}."
+          "runnableWarningOfSelected_one": "{{affectedCount}} of {{count}} selected skill include scripts or binary files: {{affected}}.",
+          "cancelFailed": "Could not cancel the installation. It may still finish."
         },
         "filter": {
           "allAgents": "All agents",
@@ -8967,7 +8968,8 @@
           "placementJoin": " and ",
           "retainedSource": "The skill itself stays at {{path}}.",
           "nothing_other": "None of the {{count}} selected skills can be deleted from here.",
-          "nothing_one": "The {{count}} selected skill cannot be deleted from here."
+          "nothing_one": "The {{count}} selected skill cannot be deleted from here.",
+          "hostChecking": "Checking whether the selected machine can delete skills."
         },
         "skillPlanOpCopy": {
           "busy": "Another install is still running",

@@ -32,6 +32,8 @@ import { useTranslate } from '@/i18n/use-translate'
 import { resolveSkillShareForInstall } from './preview/skill-warning-preview-gate'
 import { useSkillInstallRisk } from './use-skill-install-risk'
 import { SkillInstallDialogFooter } from './SkillInstallDialogFooter'
+import { useMountedRef } from '@/hooks/useMountedRef'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
 import {
   selectFolderWorkspaces,
@@ -66,6 +68,8 @@ export function SkillInstallDialog({
   const [busy, setBusy] = useState(false)
   const [bundleBusy, setBundleBusy] = useState(false)
   const autoResolved = useRef(false)
+  const resolveGenerationRef = useRef(0)
+  const mountedRef = useMountedRef()
   const [error, setError] = useState<string | null>(null)
   const [result, setResult] = useState<SkillInstallResult | null>(null)
   const [destinationPreview, setDestinationPreview] = useState<SkillInstallPreview | null>(null)
@@ -82,46 +86,59 @@ export function SkillInstallDialog({
     [environmentId, folderWorkspaces, repos, worktreesByRepo]
   )
 
-  const resolveLink = useCallback(async (value: string): Promise<void> => {
-    const shareId = parseSkillShareId(value)
-    if (!shareId) {
-      setError(
-        translate(
-          'auto.components.skills.install.enterShareLink',
-          'Enter an Orca skill share link.'
-        )
-      )
-      return
-    }
-    setBusy(true)
-    setError(null)
-    setResult(null)
-    try {
-      const operation = await resolveSkillShareForInstall(shareId)
-      if (operation.status !== 'ok') {
+  const resolveLink = useCallback(
+    async (value: string): Promise<void> => {
+      const generation = ++resolveGenerationRef.current
+      const shareId = parseSkillShareId(value)
+      if (!shareId) {
+        setBusy(false)
         setError(
-          operation.status === 'unconfigured'
-            ? operation.message
-            : translate(
-                'auto.components.skills.install.shareUnavailable',
-                'This share is unavailable. The link may be invalid, expired, or revoked.'
-              )
+          translate(
+            'auto.components.skills.install.enterShareLink',
+            'Enter an Orca skill share link.'
+          )
         )
         return
       }
-      setPreview({ shareId, version: operation.value.version })
-    } catch (cause) {
-      console.warn('[skills] share resolution failed:', cause)
-      setError(
-        translate(
-          'auto.components.skills.install.shareUnavailable',
-          'This share is unavailable. The link may be invalid, expired, or revoked.'
+      setBusy(true)
+      setError(null)
+      setResult(null)
+      try {
+        const operation = await resolveSkillShareForInstall(shareId)
+        if (!mountedRef.current || resolveGenerationRef.current !== generation) {
+          return
+        }
+        if (operation.status !== 'ok') {
+          setError(
+            operation.status === 'unconfigured'
+              ? operation.message
+              : translate(
+                  'auto.components.skills.install.shareUnavailable',
+                  'This share is unavailable. The link may be invalid, expired, or revoked.'
+                )
+          )
+          return
+        }
+        setPreview({ shareId, version: operation.value.version })
+      } catch (cause) {
+        if (!mountedRef.current || resolveGenerationRef.current !== generation) {
+          return
+        }
+        console.warn('[skills] share resolution failed:', cause)
+        setError(
+          translate(
+            'auto.components.skills.install.shareUnavailable',
+            'This share is unavailable. The link may be invalid, expired, or revoked.'
+          )
         )
-      )
-    } finally {
-      setBusy(false)
-    }
-  }, [])
+      } finally {
+        if (mountedRef.current && resolveGenerationRef.current === generation) {
+          setBusy(false)
+        }
+      }
+    },
+    [mountedRef]
+  )
 
   const inspect = (): Promise<void> => resolveLink(link)
 
@@ -229,29 +246,57 @@ export function SkillInstallDialog({
     if (!installProgress.activeOperationId) {
       return
     }
-    const cancelled = await window.api.skills.cancelInstall({
-      operationId: installProgress.activeOperationId,
-      ...(environmentId === 'local' ? {} : { environmentId })
-    })
-    if (!cancelled.cancelled) {
-      setError(
-        t(
-          'auto.components.skills.install.destinationAlreadyFinished',
-          'The destination had already finished this installation.'
+    try {
+      const cancelled = await window.api.skills.cancelInstall({
+        operationId: installProgress.activeOperationId,
+        ...(environmentId === 'local' ? {} : { environmentId })
+      })
+      if (!cancelled.cancelled) {
+        setError(
+          t(
+            'auto.components.skills.install.destinationAlreadyFinished',
+            'The destination had already finished this installation.'
+          )
         )
+      }
+    } catch (cause) {
+      console.warn('[skills] cancel install failed:', cause)
+      setError(
+        readIpcErrorDetail(cause) ??
+          t(
+            'auto.components.skills.install.cancelFailed',
+            'Could not cancel the installation. It may still finish.'
+          )
       )
     }
   }
 
-  const close = (): void => {
+  const resetDialogState = useCallback((): void => {
+    resolveGenerationRef.current += 1
+    autoResolved.current = false
     setPreview(null)
     setDestinationPreview(null)
+    setResult(null)
     setError(null)
     setLink('')
+    setEnvironmentId('local')
     setScope('global')
+    setProviderChoice(null)
     setWorkspace('')
     setExecutionTarget(null)
+    setBusy(false)
     setBundleBusy(false)
+  }, [])
+
+  useEffect(() => {
+    if (!open) {
+      resolveGenerationRef.current += 1
+      autoResolved.current = false
+    }
+  }, [open])
+
+  const close = (): void => {
+    resetDialogState()
     onOpenChange(false)
   }
 

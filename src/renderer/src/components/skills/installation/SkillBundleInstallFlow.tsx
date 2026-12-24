@@ -29,6 +29,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { checklistItemsFromVersion } from './skill-package-checklist-items'
 import { summarizeSkillInstallRisk } from './skill-package-install-risk'
 import { retryableSkillIds } from './skill-bundle-retry-selection'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
 import {
   selectFolderWorkspaces,
@@ -220,16 +221,27 @@ export function SkillBundleInstallFlow(props: {
     if (!installProgress.activeOperationId) {
       return
     }
-    const cancelled = await window.api.skills.cancelInstall({
-      operationId: installProgress.activeOperationId,
-      ...(environmentId === 'local' ? {} : { environmentId })
-    })
-    if (!cancelled.cancelled) {
-      setError(
-        t(
-          'auto.components.skills.install.destinationAlreadyFinished',
-          'The destination had already finished this installation.'
+    try {
+      const cancelled = await window.api.skills.cancelInstall({
+        operationId: installProgress.activeOperationId,
+        ...(environmentId === 'local' ? {} : { environmentId })
+      })
+      if (!cancelled.cancelled) {
+        setError(
+          t(
+            'auto.components.skills.install.destinationAlreadyFinished',
+            'The destination had already finished this installation.'
+          )
         )
+      }
+    } catch (cause) {
+      console.warn('[skills] cancel bundle install failed:', cause)
+      setError(
+        readIpcErrorDetail(cause) ??
+          t(
+            'auto.components.skills.install.cancelFailed',
+            'Could not cancel the installation. It may still finish.'
+          )
       )
     }
   }
