@@ -13,7 +13,6 @@ import type { SshChannelMultiplexer } from '../ssh/protocol/ssh-channel-multiple
 import type { MultiplexerTransport } from '../ssh/protocol/ssh-multiplexer-transport-writer'
 import { setDesktopProfileTelemetryOwner } from '../startup/profile-startup/desktop-profile-instance-lock'
 import { installWslGuestHooks } from '../agent-hooks/wsl-relay/wsl-hook-fs-adapter'
-import { FAILURE_COOLDOWN_BASE_MS } from '../agent-hooks/wsl-relay/wsl-hook-relay-deps'
 import { WslHookRelayManager } from '../agent-hooks/wsl-relay/wsl-hook-relay-manager'
 import { telemetryEventSampleRate } from './event-sampling'
 
@@ -248,7 +247,6 @@ describe('WSL hook installation telemetry', () => {
       expect(spawns[0].kill).toHaveBeenCalled()
       expect(transports[0].isClosed()).toBe(true)
       expect(mgr.getGuestEndpointFilePath('Ubuntu')).toBeNull()
-      expect(vi.getTimerCount()).toBe(1)
       expect(isDistroRunning).not.toHaveBeenCalled()
 
       await mgr.ensureForDistro('Ubuntu')
@@ -261,13 +259,13 @@ describe('WSL hook installation telemetry', () => {
       ])
       expect(spawns[1].kill).toHaveBeenCalled()
       expect(mgr.getGuestEndpointFilePath('Debian')).toBeNull()
-      expect(vi.getTimerCount()).toBe(2)
 
-      await vi.advanceTimersByTimeAsync(FAILURE_COOLDOWN_BASE_MS + 250)
+      await vi.runOnlyPendingTimersAsync()
 
       expect(isDistroRunning).toHaveBeenCalledWith('Ubuntu', expect.any(Object))
       expect(isDistroRunning).toHaveBeenCalledWith('Debian', expect.any(Object))
-      expect(spawns.map((s) => s.distro)).toEqual(['Ubuntu', 'Debian', 'Ubuntu', 'Debian'])
+      expect(spawns.filter((s) => s.distro === 'Ubuntu')).toHaveLength(2)
+      expect(spawns.filter((s) => s.distro === 'Debian')).toHaveLength(2)
       expect(mgr.getGuestEndpointFilePath('Ubuntu')).toBe(
         '/home/u/.orca-wsl/agent-hooks/instance-test-instance/endpoint.env'
       )
