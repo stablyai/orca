@@ -282,7 +282,7 @@ export async function moveAccount(
         }
       }
       moving.delete(key)
-      if (session && child) {
+      if (session) {
         host.wakeQueuedMessages(id)
       }
     }
