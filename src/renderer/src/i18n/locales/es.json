@@ -17559,7 +17559,7 @@
             "resumeInNewNativeChat": "Reanudar en un nuevo chat",
             "resumeInNewCli": "Reanudar en un nuevo terminal",
             "resumeInNewCliTooltipFork": "Inicia una nueva sesión del agente de terminal con una copia de esta conversación.",
-            "resumeInNewCliTooltipChat": "Este chat permanece sin cambios."
+            "resumeInNewCliTooltipChat": "Este chat conserva su propia sesión y el trabajo en curso."
           },
           "AiVaultSessionDeleteDialog": {
             "description": "\"{{value0}}\" se eliminará. Una vez eliminada, tampoco podrá reanudarse desde la línea de comandos propia de {{value1}}.",
@@ -22696,7 +22696,7 @@
         "permissionAgentSettingsUsedHint": "Usa tu configuración de permisos de {{agent}}.",
         "permissionAgentSettingsUnnamedHint": "Usa tu configuración de permisos de {{agent}}. Orca no puede mostrar este modo.",
         "permissionFromAgentSettings": "{{mode}}, según la configuración de {{agent}}",
-        "permissionFullAccessDescription": "Nunca pregunta antes de ediciones o comandos",
+        "permissionFullAccessDescription": "Nunca pregunta; en los chats, ni siquiera por tus reglas ask y hooks",
         "permissionFullAccessCodexDescription": "Nunca pregunta; puede editar cualquier archivo y usar la red",
         "permissionFullAccessSharedDescription": "Nunca pregunta antes de ediciones o comandos",
         "pasteFailed": "Error al pegar.",
@@ -24817,6 +24817,7 @@
     "tab": {
       "bar": {
         "SortableTabContextMenu": {
+          "openTerminalCopy": "Abrir una copia en el terminal",
           "switchToTerminalView": "Continuar en terminal",
           "switchToChatView": "Continuar en el chat",
           "allowAutoClose": "Permitir cierre automático",
@@ -25207,7 +25208,7 @@
         "claudeArtifactToolSearchPublish": "publicar",
         "claudeArtifactToolSearchTokens": "tokens",
         "claudeArtifactToolTitle": "Claude Artifacts",
-        "continueInTerminalButtonTitle": "Mostrar el botón «Continuar en terminal»",
+        "continueInTerminalButtonTitle": "Mostrar el botón «Abrir una copia en el terminal»",
         "continueInTerminalButtonSearchCli": "CLI",
         "backgroundCompactionToggleLabel": "Activar o desactivar la compactación en segundo plano",
         "backgroundCompactionTitle": "Compactación en segundo plano",
@@ -28829,11 +28830,11 @@
     "createReviewFailure": {
       "authRequiredCommand": "{{providerName}} no está autenticado. Siguiente paso: ejecuta {{command}} en este entorno.",
       "authRequiredVariable": "{{providerName}} no está autenticado. Siguiente paso: define {{variable}} en este entorno.",
-      "authRequiredGitea": "Gitea no está autenticado. Siguiente paso: define ORCA_GITEA_TOKEN y la URL de tu servidor de Gitea en Configuración > Integraciones (o ORCA_GITEA_API_BASE_URL) en este entorno.",
+      "authRequiredGitea": "Gitea no está autenticado. Siguiente paso: define ORCA_GITEA_TOKEN en este entorno (en macOS y Linux, en el perfil de tu shell) y reinicia Orca. En Configuración > Integraciones, introduce solo la URL de tu servidor de Gitea (o define ORCA_GITEA_API_BASE_URL).",
       "authRequiredBitbucket": "Bitbucket no está autenticado. Siguiente paso: conecta Bitbucket en Ajustes > Integraciones o define ORCA_BITBUCKET_* en este entorno.",
       "signInHintCommand": "Ejecuta {{command}} en este entorno",
       "signInHintVariable": "Define {{variable}} en este entorno",
-      "signInHintGitea": "Define ORCA_GITEA_TOKEN y la URL de tu servidor de Gitea en Configuración > Integraciones",
+      "signInHintGitea": "Define ORCA_GITEA_TOKEN en este entorno y la URL de tu servidor de Gitea en Configuración > Integraciones",
       "signInHintBitbucket": "Conecta Bitbucket en Ajustes > Integraciones",
       "dirty": "haz commit de los cambios locales o descártalos antes de crear {{reviewLabel}}.",
       "detachedHead": "cambia a una rama antes de crear {{reviewLabel}}.",
@@ -36236,7 +36237,6 @@
     "updateAllCount_one": "Actualizar todo ({{count}})",
     "updateAllCount_many": "Actualizar todo ({{count}})",
     "updateAllCount_other": "Actualizar todo ({{count}})",
-    "updateFailedFallback": "Error al actualizar.",
     "updateAvailable": "Actualización disponible"
   },
   "backgroundWorkerPaused": {

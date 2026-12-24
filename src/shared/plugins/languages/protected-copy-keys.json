@@ -2604,6 +2604,8 @@
     "worktree.delete.changesIncomplete",
     "worktree.delete.childrenChangedClearPreserve",
     "worktree.delete.childrenPreservedShort",
+    "worktree.delete.deletesChats",
+    "worktree.delete.deletesSomeChats",
     "worktree.delete.deletingEllipsis",
     "worktree.delete.detachingChildren",
     "worktree.delete.errorDetails",
