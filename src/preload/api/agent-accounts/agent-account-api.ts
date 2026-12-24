@@ -86,6 +86,8 @@ export type ClaudeAccountsApi = {
     heldPtyIds: string[]
   }) => Promise<ClaudeHostRunningSessionsMove | undefined>
   onSelectedElsewhere?: (callback: (change: ClaudeAccountSelectionChange) => void) => () => void
+  /** Which of these host accounts an automatic switch at the usage threshold should take. */
+  nextBelowLimit?: (args: { eligibleAccountIds: string[] }) => Promise<string | null>
 }
 
 export type AntigravityAccountsApi = {

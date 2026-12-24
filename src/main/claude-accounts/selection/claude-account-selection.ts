@@ -75,7 +75,7 @@ export type ClaudeAccountUsage = Pick<
   RateLimitService,
   'evictInactiveClaudeCache' | 'refreshForClaudeAccountChange'
 > &
-  Partial<Pick<RateLimitService, 'deleteAccountReadings'>>
+  Partial<Pick<RateLimitService, 'deleteAccountReadings' | 'cachedAccountUsage'>>
 
 export class ClaudeAccountSelection {
   constructor(

@@ -60,5 +60,24 @@ export const getAccountsClaudeSearchEntries = createLocalizedCatalog(() => [
       ),
       ...translateSearchKeyword('auto.components.settings.accounts.search.86edc96bc9', 'status bar')
     ]
+  },
+  {
+    title: translate('accounts.claude.autoSwitch.title', 'Automatically switch account at limit'),
+    description: translate(
+      'accounts.claude.autoSwitch.description',
+      'When the selected Claude account reaches the threshold, Orca selects your next signed-in account that is still below it.'
+    ),
+    keywords: [
+      ...translateSearchKeyword('auto.components.settings.accounts.search.e14049e1a8', 'claude'),
+      ...translateSearchKeyword('auto.components.settings.accounts.search.5b3f18ef4a', 'switch'),
+      ...translateSearchKeyword('accounts.claude.autoSwitch.keyword.limit', 'limit'),
+      ...translateSearchKeyword('accounts.claude.autoSwitch.keyword.automatic', 'automatic'),
+      ...translateSearchKeyword('auto.components.settings.accounts.search.06662af91e', 'account'),
+      ...translateSearchKeyword(
+        'auto.components.settings.accounts.search.cursor.kw.usage',
+        'usage'
+      ),
+      ...translateSearchKeyword('accounts.claude.autoSwitch.keyword.threshold', 'threshold')
+    ]
   }
 ])

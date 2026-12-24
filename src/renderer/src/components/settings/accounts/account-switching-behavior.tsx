@@ -16,6 +16,7 @@ import {
 } from './providers/AutomaticAccountSwitchingSetting'
 import { SettingsGroup, SettingsGroupScrollRows } from '../section-layout/SettingsGroup'
 import { ClaudeOAuthUsageSetting } from './claude/claude-oauth-usage-setting'
+import { ClaudeLimitAutoSwitchSetting } from './claude/claude-limit-auto-switch-setting'
 import { RunningSessionSwitchSetting } from './running-session-switch-setting'
 import {
   claudeAccountSwitchCopy,
@@ -163,6 +164,7 @@ export function ProviderSettings({
                 updateSettings={updateSettings}
                 recordFeatureInteraction={recordFeatureInteraction}
               />
+              <ClaudeLimitAutoSwitchSetting settings={settings} updateSettings={updateSettings} />
             </>
           )}
           {agy && (
