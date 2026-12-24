@@ -8701,7 +8701,8 @@
           "itemsDone_other": "{{count}} öğe tamamlandı",
           "itemsDone_one": "{{count}} öğe tamamlandı",
           "itemsUpdated_other": "{{count}} öğe güncellendi",
-          "itemsUpdated_one": "{{count}} öğe güncellendi"
+          "itemsUpdated_one": "{{count}} öğe güncellendi",
+          "fromChat": "“{{chat}}” sohbetinden"
         },
         "opensInItems": "Öğeler bölümünde açılır",
         "marked": "Tamamlandı olarak işaretledi: {{items}}",
