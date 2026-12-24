@@ -1,4 +1,6 @@
 import { platform } from 'node:os'
+import type { EmulatorKeyName } from '../../shared/emulator/emulator-key-name'
+import type { AxOrientation } from './serve-sim-ax-normalization'
 import { EmulatorError } from './emulator-errors'
 import type { EmulatorActiveSession, EmulatorSessionInfo } from './emulator-types'
 import type { SimulatorDevice } from './simctl-simulator-devices'
@@ -10,7 +12,6 @@ import {
   type EmulatorStartLease
 } from './emulator-start-lease-registry'
 import { listAvailableEmulatorDevices } from './emulator-device-inventory'
-import { deriveAxUrlFromStreamUrl } from './serve-sim-detached-session'
 import { IosEmulatorBackend } from './backends/ios-emulator-backend'
 import { AndroidEmulatorBackend } from './backends/android-emulator-backend'
 import type {
@@ -158,9 +159,14 @@ export class EmulatorBridge {
     return this.stopActiveManagedForWorktree(worktreeId, { shutdownDevice: true })
   }
 
-  async tap(x: number, y: number, opts?: EmulatorTargetOpts): Promise<void> {
+  async tap(
+    x: number,
+    y: number,
+    opts?: EmulatorTargetOpts,
+    axOrientation?: AxOrientation
+  ): Promise<void> {
     const { backend, device } = await this.resolveTarget(opts)
-    await backend.tap(device, x, y)
+    await backend.tap(device, x, y, axOrientation)
   }
 
   async gesture(points: EmulatorGesturePoint[], opts?: EmulatorTargetOpts): Promise<void> {
@@ -174,6 +180,11 @@ export class EmulatorBridge {
   async type(text: string, opts?: EmulatorTargetOpts, paste = false): Promise<void> {
     const { backend, device } = await this.resolveTarget(opts)
     await backend.type(device, text, paste)
+  }
+
+  async key(key: EmulatorKeyName, opts?: EmulatorTargetOpts): Promise<void> {
+    const { backend, device } = await this.resolveTarget(opts)
+    await backend.key(device, key)
   }
 
   async syncKeyboardLayout(opts?: EmulatorTargetOpts): Promise<boolean> {
@@ -202,19 +213,7 @@ export class EmulatorBridge {
         return backend.accessibilityTree!(device)
       }
       const udid = await backend.resolveDeviceId(device)
-      const worktreeId = opts?.worktreeId
-      // Explicit device reads must work without an active workspace attachment.
-      const session =
-        (worktreeId ? this.getActiveForWorktree(worktreeId) : null) ??
-        this.sessionRegistry.getSession(udid)
-      if (worktreeId && session && session.deviceUdid !== udid) {
-        throw new EmulatorError(
-          'emulator_no_active',
-          `iOS simulator ${udid} is not active for this worktree (active: ${session.deviceUdid}); attach the requested simulator first.`
-        )
-      }
-      // Older registered sessions may lack the AX URL derived for fresh sessions.
-      const axUrl = session?.axUrl ?? deriveAxUrlFromStreamUrl(session?.streamUrl)
+      const axUrl = this.sessionRegistry.resolveIosAxUrl(udid, opts?.worktreeId)
       return backend.accessibilityTree!(udid, axUrl)
     })
   }
@@ -285,6 +284,9 @@ export class EmulatorBridge {
           ?.shutdownDevice(session.deviceUdid, { onlyIfBootedByOrca: true })
           .catch(() => {})
       })
+    )
+    await Promise.allSettled(
+      this.backends.map(async (backend) => backend.shutdownDevicesBootedByOrca?.())
     )
     this.sessionRegistry.clear()
   }
