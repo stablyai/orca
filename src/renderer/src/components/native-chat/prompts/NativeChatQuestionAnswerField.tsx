@@ -1,5 +1,5 @@
 import { ImeTextarea } from '@/lib/text-input/ime/ime-text-field'
-import { useId, type RefObject } from 'react'
+import { useId, useRef, type RefObject } from 'react'
 import { Check, Pencil } from 'lucide-react'
 import { cn } from '@/lib/class-names'
 import { NativeChatQuestionAttachButton } from './NativeChatQuestionAttachments'
@@ -8,6 +8,8 @@ import { stripHiddenCharactersFromEdit } from '../../../../../shared/text/prompt
 import { reportNativeChatHiddenCharacters } from '../composer/controls/native-chat-hidden-characters'
 import { useNativeChatHiddenCharactersNotice } from '../composer/controls/use-native-chat-composer-notice'
 import { NativeChatComposerNotices } from '../composer/controls/NativeChatComposerNotices'
+import { NativeChatDictationButton } from '../composer/controls/NativeChatDictationButton'
+import { useBotItemOtherDictation } from '../../bots/items/use-bot-item-other-dictation'
 
 const LINE_BREAKS = /[\r\n\u2028\u2029]/g
 
@@ -50,6 +52,14 @@ export function NativeChatQuestionAnswerField({
 }): React.JSX.Element {
   const scopeKey = `${useId()}:${step}`
   const notice = useNativeChatHiddenCharactersNotice(scopeKey, value)
+  const rowRef = useRef<HTMLDivElement>(null)
+  const ownFieldRef = useRef<HTMLTextAreaElement>(null)
+  const fieldRef = inputRef ?? ownFieldRef
+  const {
+    dictation,
+    showButton: showDictation,
+    recordSelection
+  } = useBotItemOtherDictation({ rowRef, fieldRef, value, onChange, active: !disabled })
   // Pasted or dropped text loses hidden characters as the composer's does; Enter submits, so a
   // one-line field turns line breaks into spaces. Edits in place so a mid-draft paste keeps the caret.
   const take = (field: HTMLTextAreaElement, oneLine: boolean): void => {
@@ -62,11 +72,13 @@ export function NativeChatQuestionAnswerField({
       field.value = next
       field.setSelectionRange(caret, caret)
     }
+    recordSelection(field, next)
     onChange(next)
   }
   return (
     <>
       <div
+        ref={rowRef}
         className={cn(
           // Sized like an option row; under the options, mt-0.5 plus their pb-1 matches their 6px gap.
           // The ring is inset: the card body's fade mask clips anything drawn outside it.
@@ -93,7 +105,8 @@ export function NativeChatQuestionAnswerField({
         {/* Deliver free text verbatim as a tool result; composer slash commands and autocomplete do not apply. */}
         {multiline ? (
           <ImeTextarea
-            ref={inputRef}
+            ref={fieldRef}
+            onSelect={(e) => recordSelection(e.currentTarget)}
             dir="auto"
             data-native-chat-answer-field
             data-native-chat-dock-content
@@ -108,7 +121,8 @@ export function NativeChatQuestionAnswerField({
           />
         ) : (
           <ImeTextarea
-            ref={inputRef}
+            ref={fieldRef}
+            onSelect={(e) => recordSelection(e.currentTarget)}
             dir="auto"
             rows={1}
             data-native-chat-answer-field
@@ -136,6 +150,20 @@ export function NativeChatQuestionAnswerField({
             )}
           />
         )}
+        {showDictation ? (
+          // Negative margin keeps the row as tall as the text, so turning dictation on never moves the card.
+          <span className="-my-1 flex shrink-0">
+            <NativeChatDictationButton
+              compact
+              disabled={disabled || dictation.dictationDisabled}
+              isDictating={dictation.isDictating}
+              isHoldMode={dictation.isDictationHoldMode}
+              onToggle={dictation.toggleDictation}
+              onHoldStart={dictation.startHoldDictation}
+              onHoldEnd={dictation.stopHoldDictation}
+            />
+          </span>
+        ) : null}
         {attach ? (
           <NativeChatQuestionAttachButton
             disabled={disabled}
