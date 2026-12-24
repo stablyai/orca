@@ -27,13 +27,13 @@ import {
   MobileSegmentedControl,
   type MobileSegment
 } from '../components/controls/MobileSegmentedControl'
-import { SheetHeader } from '../components/nav-bar/SheetHeader'
+import { MobileBotFormHeader } from './MobileBotFormHeader'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { triggerSelection } from '../platform/haptics/haptics'
 import { ImageLibraryPermissionError } from '../platform/media-picking/media-picker-contract'
 import { useMediaPicker } from '../platform/media-picking/media-picker'
 import { SettingsNote } from '../settings/settings-screen-frame'
-import { radii, spacing } from '../theme/mobile-theme'
+import { pressedStyle, radii, spacing } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import { BotAvatarPhotoError, botAvatarPngFromPhoto } from './bot-avatar-photo'
@@ -46,8 +46,8 @@ type IdentityUpdates = Pick<
   'name' | 'avatar' | 'avatarColor' | 'avatarOutfit'
 >
 
-// Seven to a row: the 19 mascots end on a row of five, not one.
-const COLUMNS = 7
+const MIN_TILE = 44
+const MAX_COLUMNS = 7
 
 export function MobileBotIdentityPage(props: {
   bot: SheetBot
@@ -107,8 +107,9 @@ export function MobileBotIdentityPage(props: {
       ? { kind: 'image', uri: `data:image/png;base64,${photo}` }
       : props.avatar
   const trimmed = name.trim()
+  const locked = props.disabled || busy
   const done = async () => {
-    if (trimmed === '') {
+    if (locked || trimmed === '') {
       return
     }
     const updates: IdentityUpdates = {
@@ -156,12 +157,15 @@ export function MobileBotIdentityPage(props: {
   }
 
   const gap = spacing.sm
-  const tile = width > 0 ? Math.floor((width - gap * (COLUMNS - 1)) / COLUMNS) : 0
+  const fit = Math.max(1, Math.floor((width + gap) / (MIN_TILE + gap)))
+  // Six across would leave the last mascot on a row of its own.
+  const columns = fit >= MAX_COLUMNS ? MAX_COLUMNS : Math.min(fit, 5)
+  const tile = Math.floor((width - gap * (columns - 1)) / columns)
+  const rows = Math.ceil(PICKABLE_BOT_MASCOT_IDS.length / columns)
   const current = color ?? DEFAULT_BOT_AVATAR_COLOR
   const swatches: readonly string[] = BOT_AVATAR_COLORS.some((swatch) => swatch === current)
     ? BOT_AVATAR_COLORS
     : [...BOT_AVATAR_COLORS, current]
-  const locked = props.disabled || busy
   const colorNames: Record<string, string> = {
     '#b3dbf4': t('bots.picture.colorSky', 'Sky'),
     '#ffffff': t('bots.picture.colorWhite', 'White'),
@@ -201,9 +205,10 @@ export function MobileBotIdentityPage(props: {
   const shown = tabs.some((entry) => entry.value === tab) ? tab : 'mascot'
   return (
     <>
-      <SheetHeader
-        title={t('bots.picture.title', 'Name and picture')}
-        leading={{ label: t('common.cancel', 'Cancel'), onPress: props.onCancel }}
+      <MobileBotFormHeader
+        title={t('bots.picture.profile', 'Bot profile')}
+        titleAccessibilityLabel={t('bots.picture.title', 'Name and picture')}
+        leading={{ label: t('common.cancel', 'Cancel'), onPress: props.onCancel, disabled: busy }}
         trailing={{
           label: t('common.done', 'Done'),
           onPress: () => void done(),
@@ -218,9 +223,10 @@ export function MobileBotIdentityPage(props: {
       <TextField
         value={name}
         onChangeText={setName}
+        placeholder={t('bots.new.namePlaceholder', 'Name your bot')}
         maxLength={BOT_NAME_MAX_LENGTH}
         editable={!locked}
-        accessibilityLabel={t('bots.picture.nameLabel', 'Bot name')}
+        label={t('bots.picture.nameLabel', 'Bot name')}
         returnKeyType="done"
         onSubmitEditing={() => void done()}
       />
@@ -238,7 +244,10 @@ export function MobileBotIdentityPage(props: {
         <SectionHeader title={t('bots.picture.mascot', 'Mascot')} />
       )}
       <View
-        style={[styles.grid, { gap, minHeight: tabs.length > 1 ? 3 * tile + 2 * gap : 0 }]}
+        style={[
+          styles.grid,
+          { gap, minHeight: tabs.length > 1 && tile > 0 ? rows * (tile + gap) - gap : 0 }
+        ]}
         accessibilityRole="radiogroup"
         accessibilityLabel={
           tabs.find((entry) => entry.value === shown)?.label ?? t('bots.picture.mascot', 'Mascot')
@@ -325,7 +334,11 @@ function Tile(props: {
         }
         props.onPress()
       }}
-      style={[styles.tile, props.checked && styles.tileOn]}
+      style={({ pressed }) => [
+        styles.tile,
+        props.checked && styles.tileOn,
+        pressed && pressedStyle
+      ]}
     >
       <MobileBotAvatar avatar={props.avatar} size={props.size - 6} />
     </Pressable>
@@ -335,7 +348,14 @@ function Tile(props: {
 const stylesSheet = themedStyleSheet((colors) => ({
   hero: { alignItems: 'center', paddingTop: spacing.sm, paddingBottom: spacing.lg },
   tabs: { marginTop: spacing.lg, marginBottom: spacing.sm },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', alignContent: 'flex-start' },
+  grid: {
+    width: '100%',
+    maxWidth: MAX_COLUMNS * BOT_HERO_FACE + (MAX_COLUMNS - 1) * spacing.sm,
+    alignSelf: 'center',
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignContent: 'flex-start'
+  },
   tile: {
     padding: 1,
     borderRadius: radii.control,

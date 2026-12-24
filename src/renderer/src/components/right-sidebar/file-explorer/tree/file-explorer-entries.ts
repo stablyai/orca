@@ -10,5 +10,12 @@ function isDotfileSegment(segment: string): boolean {
 }
 
 export function isDotfileRelativePath(relativePath: string, rootPath?: string | null): boolean {
+  if (
+    !relativePath.startsWith('.') &&
+    !relativePath.includes('/.') &&
+    !relativePath.includes('\\.')
+  ) {
+    return false
+  }
   return splitPathSegments(relativePath, rootPath).some(isDotfileSegment)
 }

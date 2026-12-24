@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import {
   Ban,
@@ -14,6 +15,7 @@ import {
   nativeChatCompletedTaskCount,
   nativeChatTaskChangeWords,
   nativeChatTaskLabel,
+  occurrenceKeyed,
   type NativeChatTask,
   type NativeChatTaskList as TaskList
 } from '../../../../../../src/shared/native-chat/input/task-lists/native-chat-task-list'
@@ -29,17 +31,6 @@ import { useMobileNativeChatDisclosure } from '../../transcript/viewport/mobile-
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { useThemedStyles } from '../../../../theme/themed-styles'
 
-/** Content plus occurrence is the only identity the providers give these entries. */
-function occurrenceKeyed<T>(items: readonly T[], content: (item: T) => string): [T, string][] {
-  const seen = new Map<string, number>()
-  return items.map((item) => {
-    const signature = content(item)
-    const occurrence = seen.get(signature) ?? 0
-    seen.set(signature, occurrence + 1)
-    return [item, `${signature}:${occurrence}`]
-  })
-}
-
 const TASK_ICONS = {
   completed: CircleCheck,
   in_progress: CircleDot,
@@ -49,13 +40,17 @@ const TASK_ICONS = {
   pending: Circle
 } as const
 
+type RenderTaskLabel = (text: string) => ReactNode
+
 function TaskRow({
   task,
   label,
+  renderLabel,
   fontScale
 }: {
   task: NativeChatTask
   label?: string
+  renderLabel?: RenderTaskLabel
   fontScale: number
 }): React.JSX.Element {
   const styles = useThemedStyles(toolStylesSheet)
@@ -74,40 +69,48 @@ function TaskRow({
   const active = task.status === 'in_progress'
   const iconColor =
     task.status === 'failed' ? colors.statusRed : active ? colors.textPrimary : colors.textMuted
+  const text = label ?? nativeChatTaskLabel(task)
   return (
     <View
       style={styles.taskRow}
       accessibilityLabel={t('chat.taskList.taskStatus', '{{status}}: {{task}}', {
         status: statusWord[task.status],
-        task: label ?? nativeChatTaskLabel(task)
+        task: text
       })}
     >
       <View style={[styles.taskIcon, { height: toolType(fontScale).row.lineHeight }]}>
         <Icon size={14 * fontScale} color={iconColor} strokeWidth={2} />
       </View>
-      <Text
-        style={[
-          styles.taskText,
-          toolType(fontScale).row,
-          active && styles.taskActive,
-          !label &&
-            (task.status === 'completed' ||
-              task.status === 'skipped' ||
-              task.status === 'cancelled') &&
-            styles.struck
-        ]}
-      >
-        {label ?? nativeChatTaskLabel(task)}
-      </Text>
+      {renderLabel ? (
+        <View style={styles.shrinkable}>{renderLabel(text)}</View>
+      ) : (
+        <Text
+          style={[
+            styles.taskText,
+            toolType(fontScale).row,
+            active && styles.taskActive,
+            !label &&
+              (task.status === 'completed' ||
+                task.status === 'skipped' ||
+                task.status === 'cancelled') &&
+              styles.struck
+          ]}
+        >
+          {text}
+        </Text>
+      )}
     </View>
   )
 }
 
+/** `renderLabel` draws each step's text, for checklists whose steps are markdown. */
 export function MobileNativeChatChecklist({
   list,
+  renderLabel,
   fontScale
 }: {
   list: TaskList
+  renderLabel?: RenderTaskLabel
   fontScale: number
 }): React.JSX.Element {
   const styles = useThemedStyles(toolStylesSheet)
@@ -119,7 +122,7 @@ export function MobileNativeChatChecklist({
   ) : (
     <View style={styles.taskList}>
       {occurrenceKeyed(list.tasks, (task) => task.content).map(([task, key]) => (
-        <TaskRow key={key} task={task} fontScale={fontScale} />
+        <TaskRow key={key} task={task} renderLabel={renderLabel} fontScale={fontScale} />
       ))}
     </View>
   )

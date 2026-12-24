@@ -17,6 +17,8 @@ import type {
 import type { StructuredAgentSessionAdapter } from '../providers/structured-agent-session-adapter'
 import type { StructuredAgentRegistry } from '../providers/structured-agent-registry'
 import type { MutationPlan } from './structured-agent-session-mutation-plans'
+import type { StructuredAgentSessionMutationContext } from './structured-agent-session-mutation-context'
+import { assertUpdateAllowsSend } from '../termination/structured-agent-session-update-admission'
 import {
   agentSessionAttachmentExpiredRefusal,
   type AgentSessionTurnContext,
@@ -47,6 +49,21 @@ export function refuseThreadGoalUnsupported(
     : goalsUnsupported()
 }
 
+function startsGoalWork(change: AgentSessionThreadGoalChange): boolean {
+  return change.kind === 'set' || (change.kind === 'status' && change.status === 'active')
+}
+
+export function prepareThreadGoalAgent(
+  context: StructuredAgentSessionMutationContext,
+  params: { envelope: AgentSessionMutationEnvelope; change: AgentSessionThreadGoalChange },
+  agent: string | undefined
+) {
+  if (startsGoalWork(params.change)) {
+    assertUpdateAllowsSend(context, params.envelope.sessionId, false)
+  }
+  return refuseThreadGoalUnsupported(context.deps.adapter, context.deps.agents, agent)
+}
+
 /** Operation identity makes replay upsert the same objective row. */
 function objectiveIdentity(clientOperationId: string): AgentJournalItemIdentity {
   return { provider: 'orca', clientMessageId: `thread-goal:${clientOperationId}` }
@@ -63,17 +80,16 @@ export async function performThreadGoalChange(
     return goalsUnsupported()
   }
   const { change } = input
-  const captured =
-    change.kind === 'set' || (change.kind === 'status' && change.status === 'active')
-      ? captureStructuredExecutionOptions({
-          ...ctx,
-          persistedOptions: Object.fromEntries(
-            Object.entries(ctx.persistedOptions ?? {}).filter(
-              ([key]) => key === 'model' || key === 'effort'
-            )
+  const captured = startsGoalWork(change)
+    ? captureStructuredExecutionOptions({
+        ...ctx,
+        persistedOptions: Object.fromEntries(
+          Object.entries(ctx.persistedOptions ?? {}).filter(
+            ([key]) => key === 'model' || key === 'effort'
           )
-        })
-      : { options: undefined }
+        )
+      })
+    : { options: undefined }
   if ('refusal' in captured) {
     return { ok: false, refusal: captured.refusal }
   }

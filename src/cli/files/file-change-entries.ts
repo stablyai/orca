@@ -54,7 +54,10 @@ export async function readFileChanges(client: RuntimeClient, selector: string) {
   })
   const row = shown.result.worktree
   if (!row.taskFolderRoot) {
-    const status = await client.call<GitStatusResult>('git.status', { worktree: selector })
+    const status = await client.call<GitStatusResult>('git.status', {
+      worktree: selector,
+      includeUpstreamStatus: false
+    })
     return { status, worktree: selector }
   }
   if (isRemoteExecutionHostId(row.hostId)) {

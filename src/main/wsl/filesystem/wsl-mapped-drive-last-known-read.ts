@@ -53,7 +53,12 @@ export function wslMappedDriveLastKnownWslShare(letter: string): string | null {
 /** Drive letters subject to WSL mapping checks; the system drive is always local. */
 export function wslMappedDriveLetterForCheck(path: string): string | null {
   const letter = /^([A-Za-z]):(?:[\\/]|$)/.exec(path)?.[1]?.toUpperCase() ?? null
-  return letter === 'C' ? null : letter
+  return letter === systemDriveLetter() ? null : letter
+}
+
+// Windows may live on another drive, leaving C: free to map into WSL.
+function systemDriveLetter(): string {
+  return /^([A-Za-z]):$/.exec(process.env.SystemDrive ?? '')?.[1]?.toUpperCase() ?? 'C'
 }
 
 /** Whether the letter's last answer, of any age or date, maps into WSL. */

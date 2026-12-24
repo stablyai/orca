@@ -1,3 +1,4 @@
+import type { SidebarSection } from '../../../../../shared/sidebar-section-order'
 import type { RetainedUpdateTarget } from './retained-update-target'
 import type { StatusBarUsageFormat } from '../../../../../shared/status-bar/status-bar-usage-format'
 import type { PersistedUIState } from '../../../../../shared/orca-profiles/persisted-ui-state-types'
@@ -148,9 +149,12 @@ export type UISlicePreferences = {
   setWorkspaceBoardColumnWidth: (width: number) => void
   /** Dragged cap on the sidebar Bots section; null keeps the default 40% cap. */
   sidebarBotsHeight: number | null
-  setSidebarBotsHeight: (height: number | null) => void
+  sidebarThreadsHeight: number | null
+  /** One write for both: each write echoes every saved height back, so two would undo each other. */
+  setSidebarSectionHeights: (heights: { bots?: number | null; threads?: number | null }) => void
   sidebarProjectsFirst: boolean
-  setSidebarProjectsFirst: (projectsFirst: boolean) => void
+  sidebarThreadsPosition: number
+  swapSidebarSections: (a: SidebarSection, b: SidebarSection) => void
   syncTaskStatusFromWorkspaceBoard: boolean
   setSyncTaskStatusFromWorkspaceBoard: (enabled: boolean) => void
   /** Transient: the in-window Agent Dashboard companion drawer is open. Not persisted. */
@@ -197,6 +201,9 @@ export type UISliceSurfaces = {
   /** Square CSS-pixel size so imported sprites can be resized. */
   petSize: number
   setPetSize: (size: number) => void
+  /** Persisted choice; a machine that cannot show the pet's own window still draws it inside Orca. */
+  petOutsideWindow: boolean
+  setPetOutsideWindow: (outside: boolean) => void
   pendingRevealWorktree: UISliceCore['pendingRevealWorktree']
   pendingRevealSidebarRow: UISliceCore['pendingRevealSidebarRow']
   revealWorktreeInSidebar: UISliceCore['revealWorktreeInSidebar']
@@ -250,6 +257,9 @@ export type UISlicePersistence = {
   updateChangelog: ChangelogData | null
   // Why: UpdateCard is lazy-loaded and may miss the transient checking status; hold manual-check intent until a terminal state consumes it.
   updateUserInitiatedCycle: boolean
+  // Why: Settings shows its own update failures inline, so the sidebar skips runs started there.
+  updateSettingsRun: 'requested' | 'running' | null
+  setUpdateStartedInSettings: (startedInSettings: boolean) => void
   dismissedUpdateVersion: string | null
   dismissUpdate: (versionOverride?: string) => void
   clearDismissedUpdateVersion: () => void

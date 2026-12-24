@@ -1,3 +1,4 @@
+import { retainLeadTimestamp } from '../../../shared/agent-hook-listener/transcript-poll-policy'
 import type { ProgramStatusFacet } from '../../../shared/program-status/facet'
 import type { RowAgentIdentity } from '../identity/pane-agent-identities'
 import type { ClaudeStatusLineRateLimits } from '../../../shared/agent-usage/rate-limits/claude-statusline-rate-limits'
@@ -17,6 +18,10 @@ export type HookServerStartOptions = {
   userDataPath?: string
   endpointNamespace?: string
   statusHooksEnabled?: boolean
+  allowLocalHook?: (agent: AgentHookSource | 'openclaude', paneKey?: string) => boolean
+  hookPaneAgent?: (paneKey: string) => 'claude' | 'openclaude' | undefined
+  /** Set only while a new profile awaits its first CLI hook; hears the pane of each live local status row applied. */
+  firstLocalHook?: (paneKey: string) => void
   /** Restore state but accept no agent until `openHeldIngress`: an update candidate must not take work before its cutover commits. */
   holdIngress?: boolean
 }
@@ -86,11 +91,23 @@ export type EnrichedAgentHookEventPayload = AgentHookEventPayload & {
   acceptedReply?: { text: string; leadTurnKey: number }
 }
 
+/** A row this server stamped; tracker callbacks see only the shared payload type. */
+export function isServerRow(row: AgentHookEventPayload): row is EnrichedAgentHookEventPayload {
+  return (
+    'receivedAt' in row &&
+    typeof row.receivedAt === 'number' &&
+    'stateStartedAt' in row &&
+    typeof row.stateStartedAt === 'number'
+  )
+}
+
 // Persist non-agent work too: mainAgent cannot describe shell/cron/notification work that affects hydration.
 export type PersistedAgentHookEventPayload = Omit<
   EnrichedAgentHookEventPayload,
   | 'authorityRestartId'
   | 'statusAdmissionSession'
+  | 'continuesOwnerSession'
+  | 'continuesFromSession'
   | 'launchToken'
   | 'hostTurnRevision'
   | 'promptInteractionKey'
@@ -104,6 +121,7 @@ export type PersistedAgentHookEventPayload = Omit<
   | 'acceptedReply'
   | 'replyCandidate'
 > & {
+  turnBootId?: string
   launchTokenHash?: string
 }
 
@@ -210,3 +228,31 @@ export type NormalizedLocalHook = {
 
 export type ServerStatusLineListener = ((event: ClaudeStatusLineRateLimits) => void) | null
 export type ServerAgentStatusListener = ((payload: EnrichedAgentHookEventPayload) => void) | null
+
+export function stampReplayedHookTimestamp(
+  incoming: IncomingAgentHookEvent,
+  receivedAt: number | undefined,
+  previous?: AgentHookEventPayload
+): IncomingAgentHookEvent {
+  const mainAgent = incoming.payload.mainAgent
+  if (
+    !incoming.isReplay ||
+    !receivedAt ||
+    !Number.isFinite(receivedAt) ||
+    receivedAt <= 0 ||
+    !mainAgent
+  ) {
+    return incoming
+  }
+  if (
+    incoming.toolAgentId ||
+    incoming.hookEventName?.startsWith('Subagent') ||
+    incoming.teammateName
+  ) {
+    return retainLeadTimestamp(incoming, previous)
+  }
+  return {
+    ...incoming,
+    payload: { ...incoming.payload, mainAgent: { ...mainAgent, stateStartedAt: receivedAt } }
+  }
+}

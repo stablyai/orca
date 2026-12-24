@@ -11,12 +11,20 @@ import {
   readExistingSubagentSnapshots,
   readSubagentWakeSnapshot
 } from './antigravity-subagent-metadata'
-import type { AntigravityChildRoster, TrackedAntigravityChild } from './antigravity-child-roster'
+import {
+  isTerminalChildState,
+  type AntigravityChildRoster,
+  type TrackedAntigravityChild
+} from './antigravity-child-roster'
 import {
   parseParentTranscriptEntry,
-  parseTranscriptLine,
-  type ParentTranscriptDirective
-} from './antigravity-child-transcript-codec'
+  prunePendingInvokeLabelAtStep,
+  recordPendingInvokeLabel,
+  takePendingInvokeLabel,
+  type ParentTranscriptDirective,
+  type PendingInvokeLabel
+} from './antigravity-child-parent-directives'
+import { parseTranscriptLine } from './antigravity-child-transcript-codec'
 import {
   clearSettledStopAllFences,
   syncAntigravitySwarmMembers,
@@ -26,17 +34,10 @@ import type { CachedFileStat } from './antigravity-racy-stat'
 
 export { syncAntigravitySwarmMembers }
 
-const MAX_PENDING_INVOKE_LABELS = 64
-
 export type ParentDirectiveQueue = {
   items: ParentTranscriptDirective[]
   index: number
   endOffset?: number
-}
-
-export type PendingInvokeLabel = {
-  label: string
-  expectedStepIndex?: number
 }
 
 export type SwarmSyncState = {
@@ -61,45 +62,6 @@ export type DirectiveApplyContext = {
 const startWorking = (ctx: DirectiveApplyContext, child: TrackedAntigravityChild): void => {
   ctx.roster.resetForWork(child)
   ctx.emitStatus(child, true)
-}
-
-function recordPendingInvokeLabel(
-  pending: PendingInvokeLabel[],
-  label: string,
-  expectedStepIndex?: number
-): void {
-  if (pending.length >= MAX_PENDING_INVOKE_LABELS) {
-    pending.shift()
-  }
-  pending.push({ label, expectedStepIndex })
-}
-
-function prunePendingInvokeLabelAtStep(pending: PendingInvokeLabel[], stepIndex: number): void {
-  const index = pending.findIndex((entry) => entry.expectedStepIndex === stepIndex)
-  if (index !== -1) {
-    pending.splice(index, 1)
-  }
-}
-
-function takePendingInvokeLabel(
-  pending: PendingInvokeLabel[],
-  stepIndex?: number
-): string | undefined {
-  if (pending.length === 0) {
-    return undefined
-  }
-  if (stepIndex !== undefined) {
-    const exactIndex = pending.findIndex((entry) => entry.expectedStepIndex === stepIndex)
-    if (exactIndex !== -1) {
-      return pending.splice(exactIndex, 1)[0]?.label
-    }
-    const unindexed = pending.findIndex((entry) => entry.expectedStepIndex === undefined)
-    if (unindexed !== -1) {
-      return pending.splice(unindexed, 1)[0]?.label
-    }
-    return undefined
-  }
-  return pending.shift()?.label
 }
 
 export async function applyAntigravityParentDirective(
@@ -145,6 +107,17 @@ export async function applyAntigravityParentDirective(
       const drained = await ctx.pollChildTranscript(child)
       if (!ctx.isDisposed()) {
         ctx.roster.markCompleted(child, drained)
+        ctx.emitStatus(child)
+      }
+    }
+    return
+  }
+  if (directive.kind === 'failed') {
+    const child = ctx.roster.get(directive.id)
+    if (child?.kind === 'subagent' && !isTerminalChildState(child.state)) {
+      ctx.roster.markFailed(child, directive.error)
+      await ctx.pollChildTranscript(child)
+      if (!ctx.isDisposed()) {
         ctx.emitStatus(child)
       }
     }
