@@ -9,6 +9,8 @@ export const TapParams = lazyZodSchema(() =>
   z.object({
     x: z.number().min(0).max(1),
     y: z.number().min(0).max(1),
+    /** x and y come from an `emulator.ax` frame of an app drawn this way up; iOS maps them to the device. */
+    axOrientation: z.enum(['portrait', 'landscape']).optional(),
     device: z.string().optional(),
     emulator: z.string().optional(),
     worktree: z.string().optional()
