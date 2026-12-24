@@ -193,7 +193,16 @@ export const AttachParams = lazyZodSchema(() =>
      *  Android emulators. Older servers drop it, so their callers still check what attached. */
     backend: z.enum(['ios', 'android']).optional(),
     worktree: z.string().optional(),
-    focus: z.boolean().optional()
+    focus: z.boolean().optional(),
+    /** Open the emulator tab in its own split; a tab that is already open stays where it is. */
+    split: z
+      .object({
+        terminal: z.string().optional(),
+        /** `terminal` is the caller's own, not one it named: beside it when it can be found. */
+        callerTerminal: z.boolean().optional(),
+        direction: z.enum(['horizontal', 'vertical']).optional()
+      })
+      .optional()
   })
 )
 
@@ -201,8 +210,16 @@ export const KillParams = lazyZodSchema(() =>
   z.object({
     device: z.string().optional(),
     emulator: z.string().optional(),
-    worktree: z.string().optional()
+    worktree: z.string().optional(),
+    /** Also close the emulator tabs of the workspaces using the device; refused if one is pinned. */
+    closeTab: z.boolean().optional()
   })
+)
+
+export const CloseEmulatorTabParams = lazyZodSchema(() =>
+  z
+    .object({ worktree: z.string().optional(), tab: z.string().optional() })
+    .refine((value) => value.worktree || value.tab, { message: 'worktree or tab is required' })
 )
 
 export const ShutdownParams = lazyZodSchema(() =>

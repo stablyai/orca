@@ -981,11 +981,6 @@
       "switchAccount": "Hesap değiştir",
       "accounts": "Hesaplar",
       "accountUnavailable": "Bu sohbet başka bir hesaba taşınamaz. Bunun yerine sohbeti başka bir ajana devredin.",
-      "title": "Kullanım sınırı",
-      "titleSession": "Oturum sınırı",
-      "titleWeekly": "Haftalık sınır",
-      "titleWeeklyModel": "Haftalık model sınırı",
-      "titleCredits": "Ek kullanım sınırı",
       "metaReset": "Sıfırlandı",
       "metaResets": "Sıfırlanma zamanı: {{time}}",
       "metaLimitedAccount": "{{account}} · {{time}}",
@@ -7571,7 +7566,8 @@
         "ask": "Yöneticinize sorun",
         "asked": "Slack yöneticiniz bilgilendirildi.",
         "check": "Yeniden kontrol et",
-        "denied": "Slack buna izin vermedi. Bunu yalnızca Slack yöneticiniz değiştirebilir."
+        "denied": "Slack buna izin vermedi. Bunu yalnızca Slack yöneticiniz değiştirebilir.",
+        "noAnswer": "Slack yöneticiniz henüz yanıt vermedi."
       }
     },
     "cloudSignIn": {
