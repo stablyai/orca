@@ -67,6 +67,8 @@ export class MuseWeeklyExpiry {
 
   stop(): void {
     clearTimeout(this.timer)
+    // Forgotten so a restarted service re-arms for the same reading.
+    this.reading = null
   }
 }
 

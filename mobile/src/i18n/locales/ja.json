@@ -7132,6 +7132,9 @@
           },
           "StatusBar": {
             "c676918adc": "システムのデフォルト"
+          },
+          "UsageRosterPanel": {
+            "earlierReading": "{{time}} 時点の以前の値"
           }
         }
       }

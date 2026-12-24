@@ -13,6 +13,10 @@ export abstract class RateLimitServiceFetchControl extends RateLimitServicePubli
 
   protected override updateState(next: InternalRateLimitState): void {
     super.updateState(next)
+    this.watchMuseWeeklyExpiry()
+  }
+
+  protected watchMuseWeeklyExpiry(): void {
     this.museWeeklyExpiry.watch(this.state.muse, () =>
       this.updateState({ ...this.state, muse: withoutExpiredMuseWeekly(this.state.muse) })
     )

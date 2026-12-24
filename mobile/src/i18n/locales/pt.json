@@ -7312,6 +7312,9 @@
           },
           "StatusBar": {
             "c676918adc": "Padrão do sistema"
+          },
+          "UsageRosterPanel": {
+            "earlierReading": "Leitura anterior de {{time}}"
           }
         }
       }

@@ -7138,6 +7138,9 @@
           },
           "StatusBar": {
             "c676918adc": "시스템 기본값"
+          },
+          "UsageRosterPanel": {
+            "earlierReading": "{{time}}에 확인한 이전 값"
           }
         }
       }

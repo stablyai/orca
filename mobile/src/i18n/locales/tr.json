@@ -7138,6 +7138,9 @@
           },
           "StatusBar": {
             "c676918adc": "Sistem varsayılanı"
+          },
+          "UsageRosterPanel": {
+            "earlierReading": "Önceki veri: {{time}}"
           }
         }
       }

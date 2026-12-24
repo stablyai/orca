@@ -7619,6 +7619,9 @@
           },
           "StatusBar": {
             "c676918adc": "Как в системе"
+          },
+          "UsageRosterPanel": {
+            "earlierReading": "Более ранние данные: {{time}}"
           }
         }
       }

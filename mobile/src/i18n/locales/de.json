@@ -7138,6 +7138,9 @@
           },
           "StatusBar": {
             "c676918adc": "Systemstandard"
+          },
+          "UsageRosterPanel": {
+            "earlierReading": "Früherer Stand vom {{time}}"
           }
         }
       }

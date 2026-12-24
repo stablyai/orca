@@ -7132,6 +7132,9 @@
           },
           "StatusBar": {
             "c676918adc": "系统默认"
+          },
+          "UsageRosterPanel": {
+            "earlierReading": "较早的读数：{{time}}"
           }
         }
       }

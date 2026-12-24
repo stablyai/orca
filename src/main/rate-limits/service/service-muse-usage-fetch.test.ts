@@ -1,7 +1,7 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { parseMuseLoginIdentity } from '../providers/muse/muse-login-identity'
-import { withEarlierMuseWeekly } from './service-muse-usage-fetch'
+import { MuseWeeklyExpiry, withEarlierMuseWeekly } from './service-muse-usage-fetch'
 
 const NOW = 1_798_095_392_179
 const HOUR = 3_600_000
@@ -60,4 +60,24 @@ describe('withEarlierMuseWeekly', () => {
   ])('drops the figure for %s', (_name, login, previous) => {
     expect(withEarlierMuseWeekly(empty(login), previous, NOW).weekly).toBeNull()
   })
+})
+
+it('expires the same kept figure after a stop and restart', () => {
+  vi.useFakeTimers({ now: NOW })
+  try {
+    const kept = {
+      ...withEarlierMuseWeekly(empty(loginOf('a')), earlier(loginOf('a')), NOW),
+      usageMetadata: { failureKind: 'usage-not-reported' as const }
+    }
+    const expiry = new MuseWeeklyExpiry()
+    const onExpired = vi.fn()
+    expiry.watch(kept, onExpired)
+    expiry.stop()
+    vi.advanceTimersByTime(HOUR / 2)
+    expiry.watch(kept, onExpired)
+    vi.advanceTimersByTime(HOUR / 2)
+    expect(onExpired).toHaveBeenCalledTimes(1)
+  } finally {
+    vi.useRealTimers()
+  }
 })

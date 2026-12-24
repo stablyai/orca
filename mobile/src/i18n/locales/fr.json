@@ -7311,6 +7311,9 @@
           },
           "StatusBar": {
             "c676918adc": "Valeur par défaut du système"
+          },
+          "UsageRosterPanel": {
+            "earlierReading": "Relevé antérieur du {{time}}"
           }
         }
       }

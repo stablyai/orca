@@ -9965,6 +9965,9 @@
           },
           "StatusBar": {
             "c676918adc": "System default"
+          },
+          "UsageRosterPanel": {
+            "earlierReading": "Earlier reading from {{time}}"
           }
         }
       }

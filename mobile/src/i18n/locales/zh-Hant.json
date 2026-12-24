@@ -7221,6 +7221,9 @@
           },
           "StatusBar": {
             "c676918adc": "系統預設"
+          },
+          "UsageRosterPanel": {
+            "earlierReading": "較早的讀數：{{time}}"
           }
         }
       }

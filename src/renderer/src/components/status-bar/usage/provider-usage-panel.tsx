@@ -33,7 +33,7 @@ import {
   ProviderIcon
 } from './provider-usage-labels'
 import { formatResetsInCaption } from './usage-reset-caption'
-import { getEarlierReadingLabel } from './usage-roster-row-state'
+import { getEarlierReadingLabel } from '../../../../../shared/agent-usage/status-copy/earlier-reading-copy'
 import { UsageBar, UsageValue } from './usage-meter'
 import { formatBlockedUsageReason } from './usage-blocked-reason'
 import { getBlockedUsageWindows } from '../../../../../shared/agent-usage/rate-limits/rate-limit-spent-windows'
@@ -122,6 +122,7 @@ export function ProviderPanel({
   usageSignInHint?: string
 }): React.JSX.Element {
   const t = useTranslate()
+  const intlLocale = useIntlLocale()
   const signInRequired = p?.status === 'error' && isCodexUsageSignInRequired(p)
   const windowSections = p && !signInRequired ? getWindowSections(p, t) : []
   const blocked = p ? getBlockedUsageWindows(p) : null
@@ -222,7 +223,7 @@ export function ProviderPanel({
             {headerAction}
           </div>
           <div className={`flex items-center gap-1 ${faintClass}`}>
-            {getEarlierReadingLabel(p, t) ?? updatedAgo}
+            {getEarlierReadingLabel(p, t, intlLocale) ?? updatedAgo}
             {refreshButton}
           </div>
           {resetCreditCount !== null ? (

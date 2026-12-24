@@ -7314,6 +7314,9 @@
           },
           "StatusBar": {
             "c676918adc": "Predeterminado del sistema"
+          },
+          "UsageRosterPanel": {
+            "earlierReading": "Lectura anterior del {{time}}"
           }
         }
       }
