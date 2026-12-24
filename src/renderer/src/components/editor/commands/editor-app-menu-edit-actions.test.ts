@@ -103,12 +103,49 @@ describe('editor app menu edit actions', () => {
     }
   })
 
+  it('blocks undo and redo while read-only even if a descendant control is focused, while keeping select-all', () => {
+    const root = document.createElement('div')
+    document.body.append(root)
+    const onUpdate = vi.fn()
+    const editor = new Editor({
+      element: root,
+      extensions: createRichMarkdownExtensions({ codec: createRichMarkdownEditorCodec() }),
+      content: '<pre><code>const x = 1</code></pre>',
+      onUpdate
+    })
+    const cleanup = installRichMarkdownAppMenuEditActions(editor)
+    try {
+      editor.commands.insertContentAt(editor.state.doc.content.size - 1, '2')
+      expect(editor.getText()).toContain('const x = 12')
+
+      editor.setEditable(false)
+      onUpdate.mockClear()
+      const selector = document.createElement('select')
+      editor.view.dom.appendChild(selector)
+      selector.focus()
+
+      expect(dispatchAppMenuSelectionAction('undo')).toBe(false)
+      expect(dispatchAppMenuSelectionAction('redo')).toBe(false)
+      expect(editor.getText()).toContain('const x = 12')
+      expect(onUpdate).not.toHaveBeenCalled()
+
+      expect(dispatchAppMenuSelectionAction('select-all')).toBe(true)
+      expect(editor.state.selection.from).toBe(0)
+      expect(editor.state.selection.to).toBe(editor.state.doc.content.size)
+    } finally {
+      cleanup()
+      editor.destroy()
+      root.remove()
+    }
+  })
+
   it('does not treat undo or redo as copy in a focused preview terminal', () => {
     const container = document.createElement('div')
     const focusTarget = document.createElement('div')
     focusTarget.tabIndex = 0
     container.appendChild(focusTarget)
     document.body.appendChild(container)
+    const previousApi = Object.getOwnPropertyDescriptor(window, 'api')
     const writeTerminalClipboardText = vi.fn(async () => {})
     Object.defineProperty(window, 'api', {
       configurable: true,
@@ -131,6 +168,11 @@ describe('editor app menu edit actions', () => {
     } finally {
       cleanup()
       container.remove()
+      if (previousApi) {
+        Object.defineProperty(window, 'api', previousApi)
+      } else {
+        Reflect.deleteProperty(window, 'api')
+      }
     }
   })
 })

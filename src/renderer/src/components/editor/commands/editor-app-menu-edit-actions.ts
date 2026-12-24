@@ -59,7 +59,7 @@ export function installMonacoDiffBindings(diffEditor: editor.IStandaloneDiffEdit
 }
 
 export function installRichMarkdownAppMenuEditActions(
-  editorInstance: Pick<Editor, 'isDestroyed' | 'view' | 'commands'>
+  editorInstance: Pick<Editor, 'isDestroyed' | 'isEditable' | 'view' | 'commands'>
 ): () => void {
   const onAction = (event: Event): void => {
     if (event.defaultPrevented || editorInstance.isDestroyed) {
@@ -74,9 +74,15 @@ export function installRichMarkdownAppMenuEditActions(
       event.preventDefault()
       editorInstance.commands.selectAll()
     } else if (action === 'undo') {
+      if (!editorInstance.isEditable) {
+        return
+      }
       event.preventDefault()
       editorInstance.commands.undo()
     } else if (action === 'redo') {
+      if (!editorInstance.isEditable) {
+        return
+      }
       event.preventDefault()
       editorInstance.commands.redo()
     }
