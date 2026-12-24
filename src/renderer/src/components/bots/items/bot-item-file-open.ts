@@ -9,6 +9,7 @@ import { showFileLinkOpenFailureToast } from '@/lib/files/open/file-link-open-fa
 import { readHostBots } from '@/lib/bot-catalog-snapshot'
 import { botTarget } from '@/lib/bot-hosts'
 import { routeBotOpen, type RoutableBotHome } from '@/lib/workspace/ownership/route-bot-open'
+import { beginLinkOpenRequest } from '@/lib/links/link-open-request'
 import { isCurrentTabWindowWorkspace } from '@/lib/workspace/ownership/window-ownership-client'
 import { useAppStore } from '@/store'
 import { worktreeHostFoldsUnicodeSpellings } from '@/runtime/hosts/platform/worktree-host-folds-unicode-spellings'
@@ -180,6 +181,7 @@ export function handleBotItemFileLinkClick(
   event: BotItemFileLinkClickEvent,
   linkActionHost: NativeChatLinkActionRequestHost | null
 ): boolean {
+  beginLinkOpenRequest()
   const resolved = resolveBotItemFileTarget(path, context)
   if (!resolved) {
     event.preventDefault()

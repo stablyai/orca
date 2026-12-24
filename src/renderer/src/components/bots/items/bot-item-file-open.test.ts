@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { toast } from 'sonner'
 import { useAppStore } from '@/store'
+import { beginLinkOpenRequest } from '@/lib/links/link-open-request'
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
 import { fixtureCos } from '@/component-fixtures/fixture-bot-panel'
 import { statUserOpenedPath } from '@/lib/files/access/user-opened-local-path'
@@ -144,11 +145,13 @@ describe('handleBotItemFileLinkClick invariants', () => {
   it('refuses lexical escapes synchronously without opening popover or calling any opener', () => {
     const request = vi.fn()
     const host = { request, rootRef: { current: null } }
+    const isPreviousRequestCurrent = beginLinkOpenRequest()
 
     for (const badPath of ['../secret.html', '/etc/hosts']) {
       handleBotItemFileLinkClick(badPath, LOCAL_CTX, makeClickEvent(), host)
     }
 
+    expect(isPreviousRequestCurrent()).toBe(false)
     expect(request).not.toHaveBeenCalled()
     expect(statUserOpenedPath).not.toHaveBeenCalled()
     expect(openTerminalHtmlFileInBrowser).not.toHaveBeenCalled()
