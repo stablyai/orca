@@ -17,7 +17,8 @@ type Args = {
 
 /**
  * Sends the host tab to the page the user left the phone-drawn tab on, and keeps that handoff until the host tab
- * takes it: a tab without a page yet, or a request that was refused or cut off, tries again when it can.
+ * takes it: a tab without a page yet, or a request that was refused or cut off, tries again on reconnect.
+ * Once the tab moves after a send, the host acted (a redirect, or a later navigation), so it never sends again.
  */
 export function useBrowserResumeHandoff({
   client,
@@ -29,6 +30,7 @@ export function useBrowserResumeHandoff({
 }: Args): void {
   const [reconnects, setReconnects] = useState(0)
   const inFlight = useRef<BrowserResumeHandoff | null>(null)
+  const sent = useRef<{ handoff: BrowserResumeHandoff; fromUrl: string } | null>(null)
   const onResumedRef = useRef(onResumed)
   onResumedRef.current = onResumed
 
@@ -55,7 +57,12 @@ export function useBrowserResumeHandoff({
     if (!pageId || inFlight.current === handoff) {
       return
     }
+    if (sent.current?.handoff === handoff && sent.current.fromUrl !== tabUrl) {
+      onResumedRef.current?.(handoff)
+      return
+    }
     inFlight.current = handoff
+    sent.current = { handoff, fromUrl: tabUrl }
     void navigateTo(handoff.url).then((adopted) => {
       if (inFlight.current === handoff) {
         inFlight.current = null
