@@ -22966,7 +22966,7 @@
       },
       "drop": {
         "messageTitle": "ドロップしてこのメッセージに添付",
-        "title": "ドロップしてこのチャットに添付します",
+        "title": "ドロップしてこのチャットに添付",
         "subtitle": "ファイルは、Agent が読み取ることができるパスとしてメッセージに追加されます。"
       },
       "copyCode": "コードをコピーする",
@@ -22990,9 +22990,9 @@
         "sideChatSender": "サイドチャット",
         "unnamedSender": "Agent",
         "goToAgent": "Agent に移動",
-        "senderReplaced": "{{name}} はターミナルで実行されていません。現在は別の Agent が実行されています。必要に応じてサイドバーからターミナルを開いてください。",
+        "senderReplaced": "{{name}} はそのターミナルではもう実行されていません。現在は別の Agent が実行されています。必要に応じてサイドバーからそのターミナルを開いてください。",
         "senderAmbiguous": "Orca は {{name}} がどのターミナルで実行されているか判別できません。サイドバーから開いてください。",
-        "senderNotRunning": "{{name}} は実行されていません。作業を続けるにはサイドバーから新規 Agent を起動してください。",
+        "senderNotRunning": "{{name}} はもう実行されていません。作業を続けるにはサイドバーから新規 Agent を起動してください。",
         "unnamedSenderSubject": "Agent",
         "open": "{{name}} を開く",
         "row": {
@@ -23067,7 +23067,7 @@
           "deferredMcpTools": "MCP ツール（必要時）",
           "mcpInstructions": "MCP の指示",
           "customAgents": "カスタム Agent",
-          "memoryFiles": "メモリファイル",
+          "memoryFiles": "メモリーファイル",
           "skills": "スキル",
           "messages": "メッセージ",
           "autocompactBuffer": "自動圧縮用バッファ",
@@ -23254,7 +23254,7 @@
         "pauseUnconfirmed": "Codex の実行は停止しましたが、目標の一時停止は確認されていません。続行する前に目標を確認してください。",
         "workloadUnconfirmed": "Codex が停止要求を受け付けました。Orca はすべてのバックグラウンド処理の終了を確認できませんでした。続行する前に、実行中のコマンドがないか確認してください。",
         "stopUnconfirmed": "Codex の停止を確認できませんでした。続行する前にチャットを確認してください。",
-        "noGoal": "このチャットには Codex の変更できる目標がありません。/goal の後に目的を続けて目標を設定してください。"
+        "noGoal": "このチャットには、Codex で変更できる目標がありません。/goal に続けて目標を入力し、設定してください。"
       },
       "automationResult": {
         "openRun": "実行を開く",
@@ -23286,7 +23286,7 @@
         "vim": "Vim モードを切り替え",
         "experimental": "実験的機能を切り替え",
         "approve": "自動レビューの再試行を 1 回承認",
-        "memories": "メモリの使用を設定",
+        "memories": "メモリーの使用を設定",
         "skills": "スキルを管理して使用",
         "import": "Claude Code から設定をインポート",
         "hooks": "ライフサイクルフックを表示",
@@ -23346,7 +23346,7 @@
         "connectTerminal": "ターミナルでプロバイダーを接続",
         "statusTerminal": "ターミナルでステータスを表示",
         "themesTerminal": "ターミナルでテーマを選択",
-        "diffTerminal": "ターミナルで差分ビューアを開く",
+        "diffTerminal": "ターミナルで差分ビューアーを開く",
         "editorTerminal": "ターミナルでエディターを開く",
         "debugTerminal": "ターミナルでデバッグ情報を表示",
         "helpTerminal": "ターミナルでヘルプを表示",
@@ -23368,7 +23368,7 @@
         "ompModel": "現在のモデル選択を表示",
         "ompFast": "高速モードを切り替え",
         "ompPrewalk": "次の操作時に下見を実行",
-        "ompAdvisor": "アドバイザーを切り替え",
+        "ompAdvisor": "アドバイザーのオン/オフを切り替え",
         "ompExport": "セッションを HTML ファイルにエクスポート",
         "ompDump": "トランスクリプト全文をプレーンテキストで返し、LLM リクエストの JSON パスを添える",
         "ompShare": "暗号化リンクでセッションを共有（共有サーバーまたはシークレット Gist）",
@@ -23382,7 +23382,7 @@
         "ompSsh": "SSH 接続を管理",
         "ompFresh": "ローカルのトランスクリプトを変えずにプロバイダーのストリーム状態をリセット",
         "ompShake": "会話コンテキストから重いコンテンツを取り除く",
-        "ompMemory": "メモリを管理",
+        "ompMemory": "メモリーを管理",
         "ompRename": "現在のセッションの名前を変更",
         "ompMove": "現在のセッションを別のディレクトリに移動",
         "ompMarketplace": "マーケットプレイスのプラグインを管理",
@@ -23569,7 +23569,7 @@
         "copyFailed": "コピーできませんでした",
         "copyIdentity": "{{value0}} をコピー",
         "detachedCommit": "コミット {{head}}（ブランチではありません）",
-        "turnWorking": "このターンの完了を待ってください。"
+        "turnWorking": "このチャットのターンが終わるまでお待ちください。"
       },
       "creationChatNotOpened": "ワークツリーの準備はできましたが、チャットを開けませんでした。メッセージを含めてチャットを開くには、再試行してください。",
       "explicitChatWindows": "この Agent のチャットはまだ Windows では利用できません。ターミナルで開いてください。",
@@ -23658,7 +23658,7 @@
         "loading": "{{provider}} の使用量を読み込み中…",
         "failed": "{{provider}} の使用量を読み込めませんでした。",
         "codexVersion": "このバージョンの Codex は使用量を報告しません。Codex を更新してください。",
-        "apiKeyAuth": "APIキーでは Codex の使用量を確認できません。使用量を表示するには、ChatGPT アカウントで Codex にサインインしてください。",
+        "apiKeyAuth": "API キーでは Codex の使用量を確認できません。使用量を表示するには、ChatGPT アカウントで Codex にサインインしてください。",
         "title": "{{provider}} の使用量",
         "account": "このチャットで使用するアカウント",
         "retry": "再試行",
