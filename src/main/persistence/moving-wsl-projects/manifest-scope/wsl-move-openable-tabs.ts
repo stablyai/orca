@@ -26,7 +26,7 @@ import { resolveConfiguredWorktreeBasePaths } from '../../../../shared/worktree/
 import { shouldShowWorktree } from '../../../../shared/worktree/visibility/worktree-visibility-resolution'
 import type { Store } from '../../loading-store/store'
 import { getPersistedWorktreeOwnerId } from '../../restoring-sessions/session-worktree-ownership'
-import type { WslMoveSessionTabs } from './wsl-move-outside-workspaces'
+import type { WslMoveSessionTabs } from './wsl-move-drive-workspaces'
 
 type TabStore = Pick<Store, 'getRepos' | 'getSettings' | 'getWorktreeMeta' | 'getWorkspaceSession'>
 

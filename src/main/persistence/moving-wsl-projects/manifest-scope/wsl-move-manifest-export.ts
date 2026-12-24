@@ -39,6 +39,7 @@ import {
   type WslMappedDrive
 } from '../../../../shared/wsl-move/wsl-mapped-drive-paths'
 import { createUncToLinuxPathRewriter } from './wsl-move-path-rewriter'
+import { isWslMoveWorktreeAt, withoutWslMoveWorkspacesAt } from './wsl-move-unmoved-workspaces'
 import { withoutWindowsShellChoices } from '../desktop-state/wsl-move-windows-shell-choices'
 import { withoutDesktopFocus, withoutPtyBindings } from '../terminal-state/wsl-move-session-rewrite'
 
@@ -59,6 +60,10 @@ export type WslMoveManifestExportRequest = {
   daemonHistoryLeaf?: (tabId: string, leafId: string) => boolean
   /** The plan's drives mapped into the distro; their paths export as the share's. */
   mappedDrives?: readonly WslMappedDrive[]
+  /** The drives the distro mounts that moving workspaces are on. */
+  mountedDrives?: readonly WslMappedDrive[]
+  /** Workspace folders the host doesn't list; their rows stay here. */
+  unmovedPaths?: readonly string[]
 }
 
 export type WslMoveManifestExport = {
@@ -180,12 +185,16 @@ export function exportWslMoveManifest(
   const dormantState = workspaceSession
     ? { ...inspection.payload, workspaceSession }
     : inspection.payload
+  const unmoved = new Set(request.unmovedPaths)
+  const movingState = withoutWslMoveWorkspacesAt(dormantState, unmoved)
   const usedLetters = new Set<string>()
-  const rewriter = createUncToLinuxPathRewriter(request.distro, request.mappedDrives, {
-    onMappedDrive: (letter) => usedLetters.add(letter)
-  })
+  const rewriter = createUncToLinuxPathRewriter(
+    request.distro,
+    [...(request.mappedDrives ?? []), ...(request.mountedDrives ?? [])],
+    { onMappedDrive: (letter) => usedLetters.add(letter), unmovedPaths: request.unmovedPaths }
+  )
   const payload = rewriteOrcadMigrationPayloadPaths(
-    { ...catalog, ...(hasDormantState(dormantState) ? { dormantState } : {}) },
+    { ...catalog, ...(hasDormantState(movingState) ? { dormantState: movingState } : {}) },
     rewriter
   )
   // Sign what the journal and the host read back: the parsed form (the parser keeps only the fields
@@ -225,10 +234,12 @@ export function exportWslMoveManifest(
     inFlightAutomationRunIds: inFlight.runIds,
     workspaceIds: workspaceKeys,
     workspaceKeys,
-    worktrees: worktreeIds.map((sourceWorktreeId) => ({
-      sourceWorktreeId,
-      destinationWorktreeId: rewriteOrcadMigrationWorktreeId(sourceWorktreeId, rewriter)
-    })),
+    worktrees: worktreeIds
+      .filter((id) => !isWslMoveWorktreeAt(id, unmoved))
+      .map((sourceWorktreeId) => ({
+        sourceWorktreeId,
+        destinationWorktreeId: rewriteOrcadMigrationWorktreeId(sourceWorktreeId, rewriter)
+      })),
     automationsToReenable: inspection.automationsEnabledAtSource,
     mappedDriveLetters: [...usedLetters].sort()
   }

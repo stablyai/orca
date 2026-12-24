@@ -8,7 +8,7 @@ import type {
   WslMoveFocusBeforePause
 } from '../../../../shared/wsl-move/wsl-move-cutover'
 import { journalWslMove } from '../manifest-scope/wsl-move-delta-plan'
-import { wslMoveOutsideWorkspaces } from '../manifest-scope/wsl-move-outside-workspaces'
+import { hasUnsettledWslMoveDriveTabs } from '../manifest-scope/wsl-move-drive-workspaces'
 import type { WslMoveDriverDeps } from './wsl-move-driver-ports'
 import {
   exportRequestOf,
@@ -41,10 +41,12 @@ export async function journalSleptWslMove(
     const exported = deps.exportManifest(
       exportRequestOf(prepared, migrationId, startedAt, daemonHistoryLeafOf(slept))
     )
-    const { distro, repoIds, mappedDrives = [] } = prepared.plan
-    const outside = wslMoveOutsideWorkspaces(deps.readCatalog().savedTabs, distro, mappedDrives)
-    if (repoIds.some((id) => outside.has(id))) {
-      // Opened since the plan: the next one leaves that project here.
+    const { repoIds, mappedDrives = [] } = prepared.plan
+    const { savedTabs } = deps.readCatalog()
+    if (
+      hasUnsettledWslMoveDriveTabs(savedTabs, mappedDrives, repoIds, prepared.settledDrivePaths)
+    ) {
+      // Opened since the plan, which never checked that the host lists it: the next one does.
       return refusal('wsl_move_scope_changed')
     }
     if (exported.blockers.length > 0) {

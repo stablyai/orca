@@ -35,6 +35,7 @@ export function wslMoveRendererRewriteScope(
     | 'destinationEnvironmentId'
     | 'scopeRootPaths'
     | 'mappedDrives'
+    | 'unmovedWorktreePaths'
   >
 ): WslMoveRendererRewriteScope {
   const repoIds = new Set(move.scopeRepoIds)
@@ -42,6 +43,9 @@ export function wslMoveRendererRewriteScope(
   const distro = move.distro.toLowerCase()
   const mappedDrives = move.mappedDrives ?? []
   const hostPath = (path: string): string | null => {
+    if (move.unmovedWorktreePaths?.includes(path)) {
+      return null
+    }
     // A folded `w:/…` key lost the case Linux needs; the moved roots restore it.
     const key = wslMappedDriveComparisonKeyToLinux(path, distro, mappedDrives, move.scopeRootPaths)
     const linux = key ?? wslMoveSourcePathToLinux(path, distro, mappedDrives)

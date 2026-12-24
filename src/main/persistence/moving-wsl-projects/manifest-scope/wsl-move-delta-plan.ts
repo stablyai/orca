@@ -37,7 +37,10 @@ import {
   type WslMoveRowRef
 } from '../cutover-recovery/wsl-move-retained-source'
 import { collectWslMoveScope, type WslMoveScope, type WslMoveScopeDrives } from './wsl-move-scope'
-import { wslMoveOutsideWorkspaces, type WslMoveSessionTabs } from './wsl-move-outside-workspaces'
+import {
+  wslMovePlannedDriveWorkspaces,
+  type WslMoveDriveWorkspaces
+} from './wsl-move-drive-workspaces'
 import { isLocalWslMoveRow } from '../quiescence/wsl-move-scope-guard'
 import { wslMoveHostPathConflicts } from '../../../../shared/wsl-move/wsl-move-host-path-conflicts'
 
@@ -45,8 +48,6 @@ type WslMovePlanState = {
   repos: readonly Repo[]
   folderWorkspaces: readonly FolderWorkspace[]
   projectGroups: readonly ProjectGroup[]
-  /** This computer's saved tabs, of workspaces the user can still open. */
-  savedTabs: WslMoveSessionTabs
 }
 
 /** What the destination host holds now, read before planning: the journal alone can't say. */
@@ -84,6 +85,10 @@ export type WslMovePlan = {
   refused: WslMoveScope['refused']
   /** The drives mapped into the distro this plan read; journaled with the move. */
   mappedDrives?: WslMappedDrive[]
+  /** The drives the distro mounts that moving workspaces are on; journaled as mapped drives. */
+  mountedDrives?: WslMappedDrive[]
+  /** Workspace folders the host doesn't list; their rows stay here. */
+  unmovedPaths?: string[]
 }
 
 export type WslMovePlanResult =
@@ -108,7 +113,8 @@ export function planWslMove(
   host: WslMoveHostHolding,
   /** The projects the user ticked; absent means the whole distro. */
   selection?: { repoIds: readonly string[]; folderWorkspaceIds: readonly string[] },
-  drives: WslMoveScopeDrives = {}
+  drives: WslMoveScopeDrives = {},
+  driveWorkspaces: WslMoveDriveWorkspaces = new Map()
 ): WslMovePlanResult {
   const journalKey = wslMoveJournalKey(distro)
   const chain = listWslMoveCutoverChain(userDataPath, journalKey)
@@ -185,14 +191,11 @@ export function planWslMove(
       fresh.push(ref)
     }
   }
-  const outsideWorkspaces = wslMoveOutsideWorkspaces(
-    state.savedTabs,
-    distro,
-    drives.mappedDrives ?? []
-  )
-  const outsideOf = (ref: WslMoveRowRef): string[] | undefined =>
-    ref.kind === 'repo' ? outsideWorkspaces.get(ref.id) : undefined
-  const movable = fresh.filter((ref) => !outsideOf(ref))
+  const driveRefusalOf = (ref: WslMoveRowRef) => {
+    const project = ref.kind === 'repo' ? driveWorkspaces.get(ref.id) : undefined
+    return project && 'refusal' in project ? project.refusal : undefined
+  }
+  const movable = fresh.filter((ref) => !driveRefusalOf(ref))
   const conflicts = wslMoveHostPathConflicts(
     movable.flatMap((ref) => {
       const row = ref.kind === 'repo' ? rows.get(wslMoveRowKey(ref)) : undefined
@@ -206,17 +209,8 @@ export function planWslMove(
   const refused: WslMoveScope['refused'] = [
     ...scope.refused,
     ...fresh.flatMap((ref) => {
-      const paths = outsideOf(ref)
-      return paths
-        ? [
-            {
-              kind: 'repo' as const,
-              id: ref.id,
-              reason: 'outside-workspace-tabs' as const,
-              outsideWorkspaces: paths
-            }
-          ]
-        : []
+      const why = driveRefusalOf(ref)
+      return why ? [{ kind: 'repo' as const, id: ref.id, ...why }] : []
     }),
     ...[...conflicts].map(([id, reason]) => ({ kind: 'repo' as const, id, reason }))
   ]
@@ -238,6 +232,7 @@ export function planWslMove(
     // The reasons go along, or "already on the host" would hide why nothing can move.
     return { outcome: 'refused', code: 'wsl_move_nothing_new', refused }
   }
+  const repoIds = moving.filter((ref) => ref.kind === 'repo').map((ref) => ref.id)
   return {
     outcome: 'ready',
     plan: {
@@ -251,15 +246,23 @@ export function planWslMove(
         : {}),
       // Strictly increasing even past a dropped move, whose generation only the host remembers.
       generation: Math.max(head?.manifest.source.generation ?? 0, host.highestGeneration) + 1,
-      repoIds: moving.filter((ref) => ref.kind === 'repo').map((ref) => ref.id),
+      repoIds,
       folderWorkspaceIds: moving.filter((ref) => ref.kind === 'folder').map((ref) => ref.id),
       changed,
       removed,
       heldByHost,
       refused,
-      mappedDrives: (drives.mappedDrives ?? []).map((drive) => ({ ...drive }))
+      mappedDrives: (drives.mappedDrives ?? []).map((drive) => ({ ...drive })),
+      ...wslMovePlannedDriveWorkspaces(driveWorkspaces, repoIds)
     }
   }
+}
+
+/** Every drive letter whose paths this plan rewrites: mapped into the distro, or mounted by it. */
+export function wslMovePlanDrives(
+  plan: Pick<WslMovePlan, 'mappedDrives' | 'mountedDrives'>
+): WslMappedDrive[] {
+  return [...(plan.mappedDrives ?? []), ...(plan.mountedDrives ?? [])]
 }
 
 // Duplicates fail: a doubled id could hide a row the manifest carries but the journal never fences.
@@ -300,8 +303,9 @@ export function journalWslMove(args: {
     throw new Error('wsl_move_manifest_not_planned')
   }
   const timestamp = (args.now ?? (() => new Date()))().toISOString()
+  const mappedDrives = wslMovePlanDrives(plan)
   const cutover: WslMoveCutover = {
-    version: wslMoveCutoverVersionFor(plan.mappedDrives),
+    version: wslMoveCutoverVersionFor(mappedDrives),
     migrationId: manifest.migrationId,
     phase: 'prepared',
     startedAt: timestamp,
@@ -312,7 +316,8 @@ export function journalWslMove(args: {
     manifestSha256: manifest.manifestSha256,
     provenExitedSessionIds: [],
     rewrittenStores: [],
-    ...(plan.mappedDrives?.length ? { mappedDrives: plan.mappedDrives } : {}),
+    ...(mappedDrives.length ? { mappedDrives } : {}),
+    ...(plan.unmovedPaths?.length ? { unmovedWorktreePaths: plan.unmovedPaths } : {}),
     ...(plan.supersedesMigrationId ? { supersedesMigrationId: plan.supersedesMigrationId } : {}),
     ...(args.automationsToReenable?.length
       ? { automationsToReenable: [...args.automationsToReenable] }

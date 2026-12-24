@@ -7,7 +7,7 @@ import { wslMoveCutoverFixture } from '../../__fixtures__/wsl-mover/wsl-move-cut
 import { listWslMoveCutovers } from '../cutover-recovery/wsl-move-cutover-journal'
 import { resetWslMoveDesktopRewriteStoresForTests } from '../desktop-state/wsl-move-desktop-rewrite-stores'
 import { journalSleptWslMove } from './wsl-move-driver-journal'
-import type { WslMoveSessionTabs } from '../manifest-scope/wsl-move-outside-workspaces'
+import type { WslMoveSessionTabs } from '../manifest-scope/wsl-move-drive-workspaces'
 import type { WslMovePrepared } from './wsl-move-driver-plan'
 
 let userDataPath: string

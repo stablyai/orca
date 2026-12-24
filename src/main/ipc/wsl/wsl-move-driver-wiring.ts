@@ -176,7 +176,7 @@ export function createWslMoveDriverDeps(
     connectHost: (distro) => connectWslMoveHost(userDataPath, distro, hostConnect),
     isDistroRegistered: (distro, distroGuid) => isWslDistroRegistered(distro, distroGuid),
     exportManifest: (request) => exportWslMoveManifest(store, request),
-    ...wslMoveMappedDrivePorts(),
+    ...wslMoveMappedDrivePorts(store),
     gateInputs: (scope) => collectWslMoveGateInputs(facts, scope),
     refreshTerminals: () => runtime.refreshWslMoveLiveTerminals(),
     listPanes: (scope) => listWslMovePanes(facts, scope),

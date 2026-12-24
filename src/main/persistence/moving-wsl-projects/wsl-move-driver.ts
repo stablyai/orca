@@ -19,6 +19,7 @@ import {
   removeWslMoveCutover,
   writeWslMoveCutover
 } from './cutover-recovery/wsl-move-cutover-journal'
+import { wslMovePlanDrives } from './manifest-scope/wsl-move-delta-plan'
 import { journalSleptWslMove } from './execution/wsl-move-driver-journal'
 import { withWslMoveLeftOnSource } from './execution/wsl-move-driver-left-on-source'
 import type { WslMoveDriverDeps, WslMoveHost } from './execution/wsl-move-driver-ports'
@@ -140,7 +141,7 @@ async function runMove(
     migrationId,
     scope.workspaceIds,
     request.sleptPanes,
-    prepared.plan.mappedDrives
+    wslMovePlanDrives(prepared.plan)
   )
   try {
     const journaled = await journalSleptWslMove(

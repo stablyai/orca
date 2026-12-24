@@ -108,9 +108,17 @@ const WslMoveCutoverSchema = lazyZodSchema(() =>
       .catch(undefined),
     // Startup's catch-up ran for this pre-local-automations move, so it never re-disables a copy re-enabled here.
     localAutomationsCaughtUp: z.literal(true).optional().catch(undefined),
-    // Drive letters mapped into the distro when the move was planned; every recovery reads these,
-    // never the drive. Strict: a malformed list fails closed.
+    // Drive letters mapped into the distro when the move was planned, and the drives it mounts that
+    // moved workspaces sit on (`C` at `…\mnt\c`); every recovery reads these, never the drive.
+    // Strict: a malformed list fails closed.
     mappedDrives: WslMappedDrivesSchema.optional(),
+    // Workspace folders the host doesn't list, whose rows stay here. Set with the record, never
+    // changed after. Lenient: without it their ids map onto the host too, where nothing lists them.
+    unmovedWorktreePaths: z
+      .array(z.string().min(1).max(4_096))
+      .max(10_000)
+      .optional()
+      .catch(undefined),
     // The window's focus just before the move's pause cleared it (the pause sleeps the active
     // workspace and saves that), so the rewrite can still move it onto the host. Set with the
     // record, never changed after. Lenient: a malformed value reads as absent.

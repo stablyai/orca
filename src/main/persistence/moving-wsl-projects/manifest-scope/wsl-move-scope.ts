@@ -33,7 +33,7 @@ export type WslMoveScopeRefusal =
   | 'host-path-conflict'
   /** Another project of the same move names its folder first (a UNC path and a mapped drive). */
   | 'move-path-duplicate'
-  /** Open tabs in a workspace outside the distro, which the host would never show. */
+  /** Open tabs in a Windows-drive workspace that exists here but the distro can't reach. */
   | 'outside-workspace-tabs'
 
 /** What the move learned about mapped drives before scoping. */

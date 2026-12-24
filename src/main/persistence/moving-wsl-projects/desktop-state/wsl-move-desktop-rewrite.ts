@@ -45,7 +45,10 @@ export function wslMoveDesktopRewriteContext(
     rewritePath: createUncToLinuxPathRewriter(
       cutover.manifest.source.distro,
       cutover.mappedDrives,
-      { linuxRoots: wslMoveScopeRootPaths(cutover.manifest) }
+      {
+        linuxRoots: wslMoveScopeRootPaths(cutover.manifest),
+        unmovedPaths: cutover.unmovedWorktreePaths
+      }
     ),
     destinationHostId: toRuntimeExecutionHostId(cutover.destinationEnvironmentId),
     recordSeededHostWorkspaceIds: (workspaceIds) =>
@@ -238,7 +241,10 @@ export function listPendingWslMoveRendererRewrites(
           scopeRepoIds: scope.repoIds,
           scopeFolderWorkspaceIds: scope.folderWorkspaceIds,
           scopeRootPaths: wslMoveScopeRootPaths(cutover.manifest),
-          ...(cutover.mappedDrives?.length ? { mappedDrives: cutover.mappedDrives } : {})
+          ...(cutover.mappedDrives?.length ? { mappedDrives: cutover.mappedDrives } : {}),
+          ...(cutover.unmovedWorktreePaths?.length
+            ? { unmovedWorktreePaths: cutover.unmovedWorktreePaths }
+            : {})
         }
       ]
     })
