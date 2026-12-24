@@ -25,6 +25,7 @@ type AcpAgentTurnLane = {
 export class AcpAgentTurnQuiet {
   probe?: () => Promise<boolean>
   private timer: ReturnType<typeof setTimeout> | null = null
+  private limit: ReturnType<typeof setTimeout> | undefined
   private asking = false
   private disposed = false
 
@@ -34,35 +35,41 @@ export class AcpAgentTurnQuiet {
   ) {}
 
   /** Lane activity restarts the quiet period; an open request waits for its person. */
-  restart(calls = this.lane.translator.agentTurnCalls(), waited = 0): void {
+  restart(calls = this.lane.translator.agentTurnCalls()): void {
     this.stop()
     if (calls === null || this.asking || this.disposed) {
       return
     }
     const at = this.now()
-    const quietMs = calls.running ? CALL_QUIET_MS : QUIET_MS
-    const timer = setTimeout(async () => {
-      if (this.probe && waited + quietMs < BUSY_QUIET_LIMIT_MS) {
-        const busy = await this.probe()
-        if (!busy) {
-          await new Promise((resolve) => setTimeout(resolve, IDLE_SETTLE_MS))
-        }
-        if (this.timer !== timer) {
-          return
-        }
-        if (busy) {
-          this.restart(undefined, waited + quietMs)
-          return
-        }
-      }
-      this.timer = null
+    const finish = (): void => {
+      this.stop()
       const events = this.lane.translator.endAgentTurn(at)
       this.lane.apply(events)
       if (events.length > 0) {
         this.lane.agentTurnEnded?.()
         this.retireLostSession()
       }
-    }, quietMs)
+    }
+    this.limit = setTimeout(finish, BUSY_QUIET_LIMIT_MS)
+    const timer = setTimeout(
+      async () => {
+        if (this.probe) {
+          const busy = await this.probe()
+          if (!busy) {
+            await new Promise((resolve) => setTimeout(resolve, IDLE_SETTLE_MS))
+          }
+          if (this.timer !== timer) {
+            return
+          }
+          if (busy) {
+            timer.refresh()
+            return
+          }
+        }
+        finish()
+      },
+      calls.running ? CALL_QUIET_MS : QUIET_MS
+    )
     this.timer = timer
   }
 
@@ -114,6 +121,7 @@ export class AcpAgentTurnQuiet {
   }
 
   stop(): void {
+    clearTimeout(this.limit)
     if (this.timer) {
       clearTimeout(this.timer)
       this.timer = null

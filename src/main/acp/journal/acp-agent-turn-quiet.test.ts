@@ -123,19 +123,25 @@ it('keeps the last text of a message that trails the idle answer', async () => {
   expect(lane.openTurnId).toBe(turn)
 })
 
-it('ends a turn that stays busy without activity for 10 minutes, without asking again', async () => {
+it('ends a busy turn 10 minutes after its last activity, even with an answer pending', async () => {
+  vi.setSystemTime(0)
   await lane.agentTurn.probe?.()
   answer = busy
   say('Checking')
   const turn = lane.openTurnId
   await vi.advanceTimersByTimeAsync(590_000)
   say(' the result.')
-  await vi.advanceTimersByTimeAsync(599_000)
+  const applied = vi.spyOn(lane, 'apply')
+  await vi.advanceTimersByTimeAsync(579_000)
+  answer = () => new Promise(() => {})
+  await vi.advanceTimersByTimeAsync(20_000)
   expect(lane.openTurnId).toBe(turn)
 
-  answer = () => new Promise(() => {})
   await vi.advanceTimersByTimeAsync(1_000)
   expect(lane.openTurnId).toBeNull()
+  expect(applied.mock.calls.flatMap(([events]) => events)).toContainEqual(
+    expect.objectContaining({ type: 'turn.end', at: 590_000 })
+  )
 })
 
 it.each([
