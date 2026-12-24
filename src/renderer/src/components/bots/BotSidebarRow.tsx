@@ -16,7 +16,7 @@ import {
   BotAvatarStatusBadge,
   botAvatarBadgeCutout,
   useBotAvatarBadgeSleeping
-} from './bot-avatar-status-badge'
+} from './avatars/bot-avatar-status-badge'
 import { BotBatchContextMenuContent } from './BotBatchContextMenu'
 import { BotSidebarRowMenuContent } from './BotRowContextMenu'
 import {
@@ -38,7 +38,7 @@ export type BotSidebarRowProps = {
   /** The row's picture: a bot's avatar, or a group's member faces. */
   avatar: React.ReactNode
   name: string
-  /** A mark right before the time, such as a shared agent's people icon. */
+  /** A mark right after the name, such as a shared agent's people icon. */
   nameMark?: React.ReactNode
   /** A window ownership icon rendered in the timestamp slot on popped-out bot marker rows. */
   windowBadge?: React.ReactNode
@@ -265,7 +265,6 @@ export function BotSidebarRow({
                   {...(renaming
                     ? null
                     : {
-                        beforeEnd: nameMark,
                         // The icon's box is 3px wider than its ink.
                         value: windowBadge ? (
                           <span className="-mr-0.75 flex items-center gap-1.5">
@@ -312,7 +311,10 @@ export function BotSidebarRow({
                     }}
                   />
                   {renaming ? null : (
-                    <WorktreeCardNotificationsMutedBadge worktreeId={workspaceId} />
+                    <>
+                      {nameMark}
+                      <WorktreeCardNotificationsMutedBadge worktreeId={workspaceId} />
+                    </>
                   )}
                 </BotRowText>
               </div>

@@ -32,8 +32,8 @@ export function windowTabStartsInMain(state: AppState, tab: TerminalTab): boolea
 }
 
 /**
- * A plain tab in a workspace this window is not showing starts at its pane's first mount, as with
- * the switch off, so main only writes it. A startup or window-only cwd rides the one create call.
+ * A plain tab in a workspace this window is not showing starts at its pane's first mount,
+ * so main only writes it. A startup or window-only cwd rides the one create call.
  */
 export function windowTabStartsAtFirstConnect(state: AppState, tab: TerminalTab): boolean {
   return (

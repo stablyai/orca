@@ -1,4 +1,4 @@
-// Layout-owner build: the one connect of a window tab main starts. It attaches to what main holds and never starts.
+// The one connect of a window tab main starts. It attaches to what main holds and never starts.
 
 import { useAppStore } from '@/store/index'
 import {
@@ -24,6 +24,11 @@ import {
 import { writeStartupCwdFallbackNotice } from '../startup/startup-cwd-fallback-notice'
 import { armPaneOwnerRetry, isPaneOwnerRefusal } from '../host-ownership/pane-owner-recovery'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+
+export type MainPaneAttach = {
+  mainStartAttach?: object | null
+  paneStartOwnerWait?: (() => void) | null
+}
 
 /**
  * Holds the connect while main is still answering who starts the pane; true while it waits. A

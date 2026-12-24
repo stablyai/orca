@@ -138,7 +138,6 @@ function makeSession() {
     terminalRecoveryGeneration: 1,
     terminalRecoveryInstance: { id: 'rec-1' },
     transportStreamGeneration: 1,
-    authoritativeReattachGeneration: 0,
     remotePtyIncarnationId: null,
     cols: 80,
     rows: 24,

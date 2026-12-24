@@ -76,6 +76,8 @@ export const CheckParams = lazyZodSchema(() =>
       compatibilityQuestionAck: OptionalString,
       compatibilityCliCommand: z.enum(['orca', 'orca-ide', 'orca-dev']).optional(),
       run: OptionalString,
+      /** The worker Dispatch to read when the caller also coordinates a helper Run. */
+      dispatch: OptionalString,
       wait: OptionalBoolean,
       timeoutMs: OptionalFiniteNumber
     })
@@ -90,6 +92,12 @@ export const CheckParams = lazyZodSchema(() =>
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
           message: 'Choose at most one message read mode: --unread, --peek, or --all.'
+        })
+      }
+      if (params.dispatch && params.run) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: 'Choose either --dispatch or --run.'
         })
       }
     })
@@ -112,7 +120,9 @@ export const InboxParams = lazyZodSchema(() =>
     // Filter inbox by handle to agree with check --all.
     terminal: OptionalString,
     // Only this Run's mail; a paired Orca's inbox is always narrowed to its Run.
-    run: OptionalString
+    run: OptionalString,
+    // Only worker questions no one has answered yet, even ones check already returned.
+    pendingQuestions: OptionalBoolean
   })
 )
 

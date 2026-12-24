@@ -2,6 +2,7 @@ import {
   sliceAtCodeUnitLimit,
   sliceTailAtCodeUnitLimit
 } from '../../text/surrogate-safe-text-slice'
+import { iterateLinesFromEnd } from '../../text/line-iteration'
 
 // Why: Git prints the cause first; later fatal:/error: lines and advice name no cause.
 // fetch.c wraps "try running\n 'git remote prune <remote>' ..." onto a second line, so keep that remedy.
@@ -87,25 +88,4 @@ function lastNonEmptyLine(message: string): string | null {
     }
   }
   return null
-}
-
-function* iterateLinesFromEnd(value: string): Generator<string> {
-  let lineEnd = value.length
-  let index = value.length - 1
-
-  while (index >= 0) {
-    const code = value.charCodeAt(index)
-    if (code !== 10 && code !== 13) {
-      index--
-      continue
-    }
-
-    const delimiterStart =
-      code === 10 && index > 0 && value.charCodeAt(index - 1) === 13 ? index - 1 : index
-    yield value.slice(index + 1, lineEnd)
-    lineEnd = delimiterStart
-    index = delimiterStart - 1
-  }
-
-  yield value.slice(0, lineEnd)
 }
