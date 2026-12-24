@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { BrowserChromeToolbar } from '@/components/browser-pane/assemble-chrome/toolbar/browser-chrome-toolbar'
+import { PreviewFullscreenButton } from '@/components/editor/panel/PreviewFullscreenButton'
 import type { BrowserChromeElementTools } from '@/components/browser-pane/assemble-chrome/toolbar/browser-annotate-tool-button'
 import { BrowserReloadControl } from '@/components/browser-pane/assemble-chrome/toolbar/browser-reload-control'
 import { useTranslate } from '@/i18n/use-translate'
@@ -24,7 +25,9 @@ export function DocPreviewToolbar({
   markupActive,
   onToggleMarkup,
   markupDisabled,
-  shareControl
+  shareControl,
+  isFullscreen = false,
+  onToggleFullscreen
 }: {
   identity: DocPreviewDocumentIdentity
   /** The browser page this preview is open in — what an address commit converts. */
@@ -44,6 +47,8 @@ export function DocPreviewToolbar({
   markupDisabled: boolean
   /** Absent for documents a share link can't render. */
   shareControl?: React.ReactNode
+  isFullscreen?: boolean
+  onToggleFullscreen?: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   const [reloadMenuOpen, setReloadMenuOpen] = useState(false)
@@ -91,6 +96,15 @@ export function DocPreviewToolbar({
         canShowDiscoveryHint: false
       }}
       shareControl={shareControl}
+      fullscreenControl={
+        onToggleFullscreen ? (
+          <PreviewFullscreenButton
+            isFullscreen={isFullscreen}
+            onToggle={onToggleFullscreen}
+            dataTestAttr="doc-preview"
+          />
+        ) : null
+      }
       overflowMenu={(overflow) => (
         <DocPreviewOverflowMenu
           previewId={previewId}

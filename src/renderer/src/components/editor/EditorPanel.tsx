@@ -42,6 +42,7 @@ import { applyCustomEditorToggle } from './view-mode/custom-editor-toggle'
 import { editorPanelFileActions } from './panel/editor-panel-file-actions'
 import { runAfterEditorFramesFlush } from './save/flush/editor-pending-flush'
 import { useEditorPanelReloadFromDisk } from './external-changes/reload-from-disk/useEditorPanelReloadFromDisk'
+import { usePreviewFullscreen } from './panel/use-preview-fullscreen'
 import { appStoreActions } from '@/store/actions'
 
 function EditorPanelInner({
@@ -195,6 +196,15 @@ function EditorPanelInner({
     worktreeId: activeFile?.worktreeId,
     viewStateId: activeViewStateId
   })
+  const { isFullscreen: isPreviewFullscreen, toggleFullscreen: handleTogglePreviewFullscreen } =
+    usePreviewFullscreen({
+      surfaceId: activeViewStateId ? `editor:${activeViewStateId}` : null,
+      enabled: Boolean(activeFile),
+      isVisible,
+      isFocused: isCmdSaveOwner,
+      containerRef: panelRef
+    })
+
   if (!activeFile) {
     return null
   }
@@ -304,6 +314,9 @@ function EditorPanelInner({
             activeViewStateId={activeViewStateId}
             isVisible={isVisible}
             model={model}
+            canToggleFullscreen={model.canToggleFullscreen || isPreviewFullscreen}
+            isFullscreen={isPreviewFullscreen}
+            onToggleFullscreen={handleTogglePreviewFullscreen}
             copiedPathVisible={copiedPathVisible}
             showMarkdownTableOfContents={isMarkdownTableOfContentsVisible}
             canShowMarkdownFrontmatterToggle={canShowMarkdownFrontmatterToggle}

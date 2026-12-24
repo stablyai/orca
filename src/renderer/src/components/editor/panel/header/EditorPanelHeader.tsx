@@ -8,6 +8,7 @@ import { useAppStoreEntry, useAppStoreKey } from '@/store/use-app-store-keys'
 import { useVisibleWorktreeDiffComments } from '../../../diff-comments/use-visible-worktree-diff-comments'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
+import { PreviewFullscreenButton } from '../PreviewFullscreenButton'
 import EditorViewToggle, {
   CSV_VIEW_MODE_METADATA,
   CUSTOM_EDITOR_SOURCE_METADATA,
@@ -70,6 +71,9 @@ type EditorPanelHeaderProps = GitExecutableBitChange & {
   onToggleMarkdownFrontmatter: () => void
   onExportMarkdownToPdf: () => void
   createArtifactRequest?: ArtifactRequestSource
+  canToggleFullscreen?: boolean
+  isFullscreen?: boolean
+  onToggleFullscreen?: () => void
   /** Reload from Disk; absent where the panel can't reload (e.g. fixtures without a panel). */
   onReloadFromDisk?: (ui?: EditorReloadUi) => void
 }
@@ -109,6 +113,9 @@ export function EditorPanelHeader({
   onToggleMarkdownFrontmatter,
   onExportMarkdownToPdf,
   createArtifactRequest,
+  canToggleFullscreen = false,
+  isFullscreen = false,
+  onToggleFullscreen,
   onReloadFromDisk
 }: EditorPanelHeaderProps): React.JSX.Element {
   const t = useTranslate()
@@ -361,6 +368,9 @@ export function EditorPanelHeader({
           className="size-6 [&_svg]:size-3.5!"
           createRequest={createArtifactRequest}
         />
+      ) : null}
+      {canToggleFullscreen && onToggleFullscreen ? (
+        <PreviewFullscreenButton isFullscreen={isFullscreen} onToggle={onToggleFullscreen} />
       ) : null}
       <EditorPanelActionsMenu
         fileLocationActions={

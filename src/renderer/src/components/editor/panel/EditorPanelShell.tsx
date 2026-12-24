@@ -25,6 +25,9 @@ type EditorPanelShellProps = {
   activeViewStateId: string | null | undefined
   isVisible: boolean
   model: EditorPanelRenderModel
+  canToggleFullscreen: boolean
+  isFullscreen: boolean
+  onToggleFullscreen: () => void
   copiedPathVisible: boolean
   showMarkdownTableOfContents: boolean
   canShowMarkdownFrontmatterToggle: boolean
@@ -67,6 +70,9 @@ export function EditorPanelShell({
   activeViewStateId,
   isVisible,
   model,
+  canToggleFullscreen,
+  isFullscreen,
+  onToggleFullscreen,
   copiedPathVisible,
   showMarkdownTableOfContents,
   canShowMarkdownFrontmatterToggle,
@@ -103,11 +109,19 @@ export function EditorPanelShell({
   markdownAnnotationsEnabled
 }: EditorPanelShellProps): JSX.Element {
   const panel = (
-    <div ref={panelRef} className="flex flex-col flex-1 min-w-0 min-h-0">
+    <div
+      ref={panelRef}
+      data-preview-fullscreen={isFullscreen ? 'true' : undefined}
+      data-window-controls-inset={isFullscreen ? '' : undefined}
+      className="flex flex-col flex-1 min-w-0 min-h-0"
+    >
       {shouldShowEditorPanelHeader(activeFile, model.isCombinedDiff) && (
         <EditorPanelHeader
           activeFile={activeFile}
           copiedPathVisible={copiedPathVisible}
+          canToggleFullscreen={canToggleFullscreen}
+          isFullscreen={isFullscreen}
+          onToggleFullscreen={onToggleFullscreen}
           isSingleDiff={model.isSingleDiff}
           isDiffSurface={model.isDiffSurface}
           isMarkdown={model.isMarkdown}

@@ -2,6 +2,7 @@ import type { MutableRefObject } from 'react'
 import { useBrowserPageMarkupCapture } from '@/components/browser-pane/annotate/capture/use-browser-page-markup-capture'
 import { useBrowserPageAnnotateTools } from '@/components/browser-pane/annotate/palette/use-browser-page-annotate-tools'
 import { useBrowserGuestAnnotateTools } from '@/components/browser-pane/annotate/use-browser-guest-annotate-tools'
+import { usePreviewFullscreenGuestEscape } from '@/components/editor/panel/use-preview-fullscreen'
 import type { BrowserChromeShortcutScope } from '../describe-page/browser-page-types'
 
 /** Use the stable browser page ID for annotations and tools so replacing the guest grant preserves both. */
@@ -15,7 +16,9 @@ export function useDocPreviewGuestTools({
   toolsReady,
   isActive,
   chromeShortcutScope,
-  documentGeneration
+  documentGeneration,
+  isFullscreen = false,
+  onExitFullscreen
 }: {
   previewId: string
   browserWorkspaceId: string
@@ -27,6 +30,8 @@ export function useDocPreviewGuestTools({
   isActive: boolean
   chromeShortcutScope: BrowserChromeShortcutScope
   documentGeneration: number
+  isFullscreen?: boolean
+  onExitFullscreen?: () => void
 }) {
   const markup = useBrowserPageMarkupCapture(webviewRef)
   const toolTargetId = grantId === null ? '' : previewId
@@ -59,6 +64,12 @@ export function useDocPreviewGuestTools({
     documentKey: `${grantId ?? ''}\n${documentGeneration}`,
     documentReady: toolsReady,
     shortcutsEnabled: isActive && toolsReady
+  })
+  usePreviewFullscreenGuestEscape({
+    browserPageId: previewId,
+    isFullscreen,
+    hasActiveInnerMode: markup.isActive || tools.grab.state !== 'idle',
+    onExitFullscreen
   })
   return {
     ...tools,

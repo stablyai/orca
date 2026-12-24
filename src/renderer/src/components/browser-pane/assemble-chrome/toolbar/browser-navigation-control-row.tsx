@@ -54,6 +54,7 @@ export function BrowserNavigationControlRow({
   return (
     <div
       ref={rowRef}
+      data-browser-chrome-toolbar=""
       className={`relative z-10 flex shrink-0 items-center gap-1 px-2 py-1 ${STRIP_TINTED_TOOLBAR_CLASS}`}
       {...(showTourAnchors ? { 'data-contextual-tour-target': 'browser-toolbar' } : {})}
     >

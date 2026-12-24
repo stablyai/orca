@@ -9,6 +9,8 @@ import { useAppStoreFields } from '@/store/use-app-store-keys'
 import type { BrowserReloadTrigger } from '../navigate/browser-reload-action'
 import BrowserAddressBar from './address-bar/BrowserAddressBar'
 import { BrowserChromeToolbar } from './toolbar/browser-chrome-toolbar'
+import { PreviewFullscreenButton } from '@/components/editor/panel/PreviewFullscreenButton'
+import { usePreviewFullscreen } from '@/components/editor/panel/use-preview-fullscreen'
 import { BrowserPasswordSaveButton } from '../passwords/BrowserPasswordSaveButton'
 import { BrowserReloadControl } from './toolbar/browser-reload-control'
 import { BrowserToolbarMenu } from './toolbar/BrowserToolbarMenu'
@@ -35,6 +37,7 @@ import type {
   BrowserPageConversionOrigin,
   BrowserViewportPresetId
 } from '../../../../../shared/browser/workspaces/browser-workspace-types'
+import type { BrowserChromeShortcutScope } from '../describe-page/browser-page-types'
 import {
   advanceAcrossBrowserPageConversion,
   returnAcrossBrowserPageConversion
@@ -54,6 +57,8 @@ export function BrowserPageToolbar({
   sessionProfileId,
   viewportPresetId,
   isActive,
+  chromeShortcutScope,
+  findOpen = false,
   canGoBack,
   canGoForward,
   convertedFrom,
@@ -92,6 +97,8 @@ export function BrowserPageToolbar({
   sessionProfileId: string | null
   viewportPresetId: BrowserViewportPresetId | null
   isActive: boolean
+  chromeShortcutScope?: BrowserChromeShortcutScope
+  findOpen?: boolean
   canGoBack: boolean
   canGoForward: boolean
   /** Set on a page the address bar converted; Back returns across it once guest history runs out. */
@@ -149,6 +156,22 @@ export function BrowserPageToolbar({
       isActive && state.activeTabType === 'browser' && state.activeBrowserTabId === workspaceId
   )
   useBrowserExtensionsTour(extensionDiscoveryTarget, extensionToolbar !== null)
+  // Local HTML and file previews open as file: URLs in BrowserPagePane.
+  const isLocalDocumentPreview = currentBrowserUrl.startsWith('file:')
+  const isFocusedSplit =
+    chromeShortcutScope === undefined ||
+    chromeShortcutScope === 'focused' ||
+    chromeShortcutScope === 'owned-target-focused'
+  const { isFullscreen, toggleFullscreen } = usePreviewFullscreen({
+    surfaceId: `doc-preview:${browserPageId}`,
+    enabled: isLocalDocumentPreview,
+    isVisible: isActive,
+    isFocused: isFocusedSplit,
+    guestEscape: {
+      browserPageId,
+      hasActiveInnerMode: !grabIdle || markupIsActive || findOpen
+    }
+  })
 
   return (
     <BrowserChromeToolbar
@@ -260,6 +283,15 @@ export function BrowserPageToolbar({
         canShowDiscoveryHint: isActive
       }}
       notes={notes}
+      fullscreenControl={
+        isLocalDocumentPreview || isFullscreen ? (
+          <PreviewFullscreenButton
+            isFullscreen={isFullscreen}
+            onToggle={toggleFullscreen}
+            dataTestAttr="doc-preview"
+          />
+        ) : null
+      }
       overflowMenu={(overflow) => (
         <BrowserToolbarMenu
           extensionDiscoveryTarget={extensionDiscoveryTarget}

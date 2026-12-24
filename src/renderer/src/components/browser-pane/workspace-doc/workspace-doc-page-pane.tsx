@@ -4,6 +4,7 @@ import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership
 import { useAppStore } from '@/store'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { HtmlDocPreview } from './HtmlDocPreview'
+import { usePreviewFullscreen } from '@/components/editor/panel/use-preview-fullscreen'
 import type { BrowserChromeShortcutScope } from '../describe-page/browser-page-types'
 import type { BrowserPage } from '../../../../../shared/browser/workspaces/browser-workspace-types'
 
@@ -40,13 +41,24 @@ export function WorkspaceDocPagePane({
       store.activeBrowserTabIdByWorktree[placementWorkspaceId] === page.workspaceId
   )
 
+  const { isFullscreen, toggleFullscreen, exitFullscreen } = usePreviewFullscreen({
+    surfaceId: `doc-preview:${page.id}`,
+    enabled: Boolean(docLocation),
+    isVisible: isActive,
+    isFocused: chromeShortcutScope === 'focused' || chromeShortcutScope === 'owned-target-focused'
+  })
+
   if (!docLocation) {
     return null
   }
 
   return (
     // Retain inactive guests, scroll position and in-flight grabs, matching URL panes.
-    <div className="absolute inset-0 z-10 isolate flex min-h-0 flex-col" hidden={!isActive}>
+    <div
+      data-workspace-doc-pane=""
+      className="absolute inset-0 z-10 isolate flex min-h-0 flex-col"
+      hidden={!isActive}
+    >
       <HtmlDocPreview
         isActive={isActive}
         chromeShortcutScope={chromeShortcutScope}
@@ -59,6 +71,9 @@ export function WorkspaceDocPagePane({
         runtimeEnvironmentId={runtimeEnvironmentId}
         convertedFrom={page.convertedFrom ?? null}
         convertedTo={page.convertedTo ?? null}
+        isFullscreen={isFullscreen}
+        onToggleFullscreen={toggleFullscreen}
+        onExitFullscreen={exitFullscreen}
       />
     </div>
   )
