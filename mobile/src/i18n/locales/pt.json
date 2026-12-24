@@ -1193,7 +1193,7 @@
         "current": "Em andamento",
         "stopped": "Em pausa",
         "failed": "Falhou",
-        "todo": "Não iniciado"
+        "todo": "Ainda não começou"
       },
       "request": {
         "notSentTo": "Não enviado para",
