@@ -36,6 +36,8 @@ vi.mock('../attachments/uploads/native-chat-session-attachment-upload', () => ({
 
 const ownerState = vi.hoisted(() => ({ pairingRevision: 5 }))
 
+const progressSlot = vi.hoisted(() => ({ cb: undefined as undefined | ((event: never) => void) }))
+
 const ownerMocks = vi.hoisted(() => ({
   resolve: vi.fn(),
   resolveScope: vi.fn(() => undefined as unknown)
@@ -117,7 +119,10 @@ describe('native-chat staged upload admission', () => {
       api: {
         fs: {
           stat: vi.fn().mockResolvedValue({ isDirectory: false }),
-          onAgentSessionAttachmentUploadProgress: () => () => {}
+          onAgentSessionAttachmentUploadProgress: (cb: (event: never) => void) => {
+            progressSlot.cb = cb
+            return () => {}
+          }
         }
       }
     })
@@ -398,5 +403,125 @@ describe('native-chat staged upload admission', () => {
     first.resolve(uploaded(path, '/host/agent-session-attachments/u29/merged.png'))
     await flush()
     expect(uploadMocks.upload).toHaveBeenCalledTimes(1)
+  })
+
+  const deferredForRevision = (registry: Map<number, ReturnType<typeof deferredResult>>) => {
+    return (revision: number) => {
+      const existing = registry.get(revision)
+      if (existing) {
+        return existing
+      }
+      const deferred = deferredResult()
+      pendingTransfers.add(deferred)
+      registry.set(revision, deferred)
+      return deferred
+    }
+  }
+
+  it('adopts the winning same-target transfer created while waiting', async () => {
+    stageNativeChatDraftFile(scope, path)
+    const deferreds = new Map<number, ReturnType<typeof deferredResult>>()
+    const deferredFor = deferredForRevision(deferreds)
+    uploadMocks.upload.mockImplementation(
+      (_paths: string[], target: { expectedEnvironmentPairingRevision: number }) =>
+        deferredFor(target.expectedEnvironmentPairingRevision).promise
+    )
+    await startNativeChatStagedUploads(scope, { ...owner, pairingRevision: 5 }, [path])
+    ownerState.pairingRevision = 6
+    const text = `@${path}`
+    const winner = captureNativeChatStagedInput(scope, { text, attachments: [] })
+    const winnerPrepared = winner.prepare(
+      { text, attachments: [] },
+      { sessionId: 'session-1', runtimeEnvironmentId: RELAYED_ID }
+    )
+    await flush()
+    const waiter = captureNativeChatStagedInput(scope, { text, attachments: [] })
+    const waiterPrepared = waiter.prepare(
+      { text, attachments: [] },
+      { sessionId: 'session-1', runtimeEnvironmentId: RELAYED_ID }
+    )
+    await flush()
+    expect(uploadMocks.upload).toHaveBeenCalledTimes(1)
+    deferredFor(5).resolve(uploaded(path, '/host/agent-session-attachments/u34/holder.png'))
+    await vi.waitFor(() => expect(uploadMocks.upload).toHaveBeenCalledTimes(2))
+    deferredFor(6).resolve(uploaded(path, '/host/agent-session-attachments/u35/adopted.png'))
+    await expect(winnerPrepared).resolves.toMatchObject({
+      text: '@/host/agent-session-attachments/u35/adopted.png'
+    })
+    await expect(waiterPrepared).resolves.toMatchObject({
+      text: '@/host/agent-session-attachments/u35/adopted.png'
+    })
+    expect(uploadMocks.upload).toHaveBeenCalledTimes(2)
+  })
+
+  it('stops a stalled waiter promptly without cancelling the winning flow', async () => {
+    stageNativeChatDraftFile(scope, path)
+    const deferreds = new Map<number, ReturnType<typeof deferredResult>>()
+    const deferredFor = deferredForRevision(deferreds)
+    uploadMocks.upload.mockImplementation(
+      (_paths: string[], target: { expectedEnvironmentPairingRevision: number }) =>
+        deferredFor(target.expectedEnvironmentPairingRevision).promise
+    )
+    await startNativeChatStagedUploads(scope, { ...owner, pairingRevision: 5 }, [path])
+    ownerState.pairingRevision = 6
+    const loserStall = new AbortController()
+    const loser = captureNativeChatStagedInput(scope, { text: `@${path}`, attachments: [] })
+    const loserPrepared = loser.prepare(
+      { text: `@${path}`, attachments: [] },
+      { sessionId: 'session-1', runtimeEnvironmentId: RELAYED_ID },
+      { signal: loserStall.signal }
+    )
+    let loserSettled = false
+    void loserPrepared.then(
+      () => (loserSettled = true),
+      () => (loserSettled = true)
+    )
+    const loserRejection = expect(loserPrepared).rejects.toThrow('Upload stalled.')
+    const winner = captureNativeChatStagedInput(scope, { text: `@${path}`, attachments: [] })
+    const winnerPrepared = winner.prepare(
+      { text: `@${path}`, attachments: [] },
+      { sessionId: 'session-1', runtimeEnvironmentId: RELAYED_ID }
+    )
+    await flush()
+    expect(uploadMocks.upload).toHaveBeenCalledTimes(1)
+    loserStall.abort('stalled')
+    await flush()
+    // The loser stops waiting immediately instead of lingering behind the holder.
+    expect(loserSettled).toBe(true)
+    await loserRejection
+    deferredFor(5).resolve(uploaded(path, '/host/agent-session-attachments/u36/holder.png'))
+    await vi.waitFor(() => expect(uploadMocks.upload).toHaveBeenCalledTimes(2))
+    const winnerRequestId = uploadMocks.upload.mock.calls[1]?.[2]
+    expect(uploadMocks.abort).not.toHaveBeenCalledWith(winnerRequestId)
+    deferredFor(6).resolve(uploaded(path, '/host/agent-session-attachments/u37/winner.png'))
+    await expect(winnerPrepared).resolves.toMatchObject({
+      text: '@/host/agent-session-attachments/u37/winner.png'
+    })
+    expect(uploadMocks.upload).toHaveBeenCalledTimes(2)
+  })
+
+  it('forwards progress while a later file waits for admission', async () => {
+    const { captured, deferredFor, pathA, pathB } = await startBlockedSend()
+    const onProgress = vi.fn()
+    const prepared = captured.prepare(
+      { text: '', attachments: [{ path: pathA }, { path: pathB }] },
+      { sessionId: 'session-1', runtimeEnvironmentId: RELAYED_ID },
+      { onProgress }
+    )
+    await vi.waitFor(() => expect(uploadMocks.upload).toHaveBeenCalledTimes(2))
+    const requestId = uploadMocks.upload.mock.calls[1]?.[2]
+    progressSlot.cb?.({
+      sourcePath: pathA,
+      sentBytes: 10,
+      totalBytes: 100,
+      requestId
+    } as never)
+    await flush()
+    expect(onProgress).toHaveBeenCalled()
+    deferredFor(`${pathA}:6`).resolve(uploaded(pathA, '/host/agent-session-attachments/u38/a.png'))
+    deferredFor(`${pathB}:5`).resolve(uploaded(pathB, '/host/agent-session-attachments/u39/b.png'))
+    await vi.waitFor(() => expect(uploadMocks.upload).toHaveBeenCalledTimes(3))
+    deferredFor(`${pathB}:6`).resolve(uploaded(pathB, '/host/agent-session-attachments/u40/b.png'))
+    await expect(prepared).resolves.toBeDefined()
   })
 })

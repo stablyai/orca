@@ -1,6 +1,9 @@
+import type { AgentSessionAttachmentUploadProgressEvent } from '../../../../../shared/agent-session/agent-session-attachments'
+
 // Two targets can transfer one source path at the same time: a send and a retry resolve
 // different pairing revisions, and the per-target uploads map only dedupes equal targets.
 const transfersByPath = new Map<string, Set<Promise<void>>>()
+export const listenersByPath = new Map<string, Set<(path: string) => void>>()
 
 export const uploadProgressPercent = (
   st:
@@ -64,13 +67,101 @@ export function trackStagedUploadTransfer(
  */
 export async function awaitUploadAdmission(
   path: string,
-  states: ReadonlyMap<string, { status: string }>
+  states: ReadonlyMap<string, { status: string }>,
+  signal?: AbortSignal
 ): Promise<void> {
   while (states.get(path)?.status === 'uploading') {
-    // No transfer tracked yet: yield to the event loop instead of spinning. One settled transfer
-    // is enough to re-check the state; the retry coordinator drains every transfer separately.
-    await (transfersByPath.get(path)?.size
+    if (signal?.aborted) {
+      return
+    }
+    // One settled transfer is enough to re-check the state; the retry coordinator separately
+    // drains every transfer. No tracked transfer yet: yield instead of spinning.
+    const settled = transfersByPath.get(path)?.size
       ? awaitAnyStagedUploadTransfer(path)
-      : new Promise<void>((resolve) => setTimeout(resolve, 0)))
+      : new Promise<void>((resolve) => setTimeout(resolve, 0))
+    if (!signal) {
+      await settled
+      continue
+    }
+    let onAbort: (() => void) | undefined
+    await Promise.race([
+      settled,
+      new Promise<void>((resolve) => {
+        onAbort = () => resolve()
+        if (signal.aborted) {
+          resolve()
+        } else {
+          signal.addEventListener('abort', onAbort, { once: true })
+        }
+      })
+    ])
+    if (onAbort) {
+      signal.removeEventListener('abort', onAbort)
+    }
   }
+}
+
+/** Waits while the path is uploading and reports whether this flow may claim it now. */
+export async function admitUploadClaim(
+  path: string,
+  states: ReadonlyMap<string, { status: string }>,
+  eligible: () => boolean,
+  refresh: () => void,
+  signal?: AbortSignal
+): Promise<boolean> {
+  while (eligible()) {
+    await awaitUploadAdmission(path, states, signal)
+    refresh()
+    if (signal?.aborted) {
+      return false
+    }
+    if (eligible() && states.get(path)?.status !== 'uploading') {
+      return true
+    }
+  }
+  return false
+}
+
+export function subscribeStagedUploadPaths(
+  paths: readonly string[],
+  listener: (path: string) => void
+): () => void {
+  for (const path of paths) {
+    const set = listenersByPath.get(path) ?? new Set<(path: string) => void>()
+    void (listenersByPath.set(path, set), set.add(listener))
+  }
+  return () => {
+    for (const path of paths) {
+      const set = listenersByPath.get(path)
+      void (set?.delete(listener), !set?.size && listenersByPath.delete(path))
+    }
+  }
+}
+
+let progressSubscribed = false
+
+export function ensureStagedUploadProgressSubscription(
+  states: ReadonlyMap<
+    string,
+    { status: string; sentBytes?: number; totalBytes?: number; requestId?: string }
+  >,
+  updateIfCurrent: (path: string, id: string, next: never) => void
+): void {
+  const sub =
+    typeof window === 'undefined'
+      ? undefined
+      : window.api?.fs?.onAgentSessionAttachmentUploadProgress
+  if (progressSubscribed || typeof sub !== 'function') {
+    return
+  }
+  progressSubscribed = true
+  sub((e: AgentSessionAttachmentUploadProgressEvent) => {
+    const cur = states.get(e.sourcePath)
+    if (
+      cur?.status === 'uploading' &&
+      (cur.sentBytes !== e.sentBytes || cur.totalBytes !== e.totalBytes)
+    ) {
+      updateIfCurrent(e.sourcePath, e.requestId, { status: 'uploading', ...e } as never)
+    }
+  })
 }
