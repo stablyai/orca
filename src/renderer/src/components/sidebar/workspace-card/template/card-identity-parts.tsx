@@ -267,7 +267,7 @@ export const CARD_IDENTITY_PARTS = {
   )),
   LineAgent: part([], (_props, _children, card) => <CardLineAgent card={card} />),
   LineProject: part([], (_props, _children, card) => (
-    <WorktreeCardLineProject worktree={card.worktree} repo={card.repo} />
+    <WorktreeCardLineProject worktree={card.worktree} />
   )),
   TitleStatus: part([], (_props, _children, card) =>
     card.compactLine ? (

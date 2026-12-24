@@ -20,7 +20,7 @@ import {
 } from '../../../../shared/execution-host/execution-host'
 import type { Worktree } from '../../../../shared/worktree/types'
 import type { BotWorkerTaskOf } from '../../../../shared/bots/bot-worker-title'
-import type { RepoOfWorktree, WorktreeRow } from '../../../../shared/sidebar-list/row-types'
+import type { WorktreeRow } from '../../../../shared/sidebar-list/row-types'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import { isActiveSidebarWorkspace } from '../../../../shared/sidebar-list/selection/active-workspace'
 import { getWorktreeLineageGroupKey } from '../../../../shared/sidebar-list/sections/group-keys'
@@ -33,7 +33,6 @@ import { botWorkerLineRowKey } from '../../../../shared/sidebar-list/sidebar-rev
 import { botLineLanes, walkVisibleBotLines } from '../../../../shared/bots/bot-line-lanes'
 import { useWorktreeActivityStatuses } from './workspace-card/activity/use-worktree-activity-statuses'
 import { lineageChildRef } from '../../../../shared/sidebar-list/sections/row-builders'
-import { createHostScopedRepoOf } from '../../../../shared/sidebar-list/feed/sidebar-feed-index'
 import { appStoreActions } from '@/store/actions'
 
 const COMPACT_LINES = { compactLine: true, v2: true }
@@ -138,10 +137,7 @@ export function AttachedWorktreeCards({
     () => childLaneIds.filter((id) => laneStatuses.get(id) === 'permission').join('\0'),
     [childLaneIds, laneStatuses]
   )
-  const repoOf = useMemo(
-    () => createHostScopedRepoOf(repos, new Map(repos.map((repo) => [repo.id, repo]))),
-    [repos]
-  )
+  const repoById = useMemo(() => new Map(repos.map((repo) => [repo.id, repo])), [repos])
   const families = useMemo(() => {
     if (!compactLine) {
       return []
@@ -149,9 +145,16 @@ export function AttachedWorktreeCards({
     return buildBotLineFamilies(stableRoots, lineageChildrenByParentIdentity, {
       collapsedGroups: new Set(collapsedKey ? collapsedKey.split('\0') : []),
       waitingIds: new Set(waitingKey ? waitingKey.split('\0') : []),
-      repoOf
+      repoById
     })
-  }, [compactLine, stableRoots, lineageChildrenByParentIdentity, collapsedKey, waitingKey, repoOf])
+  }, [
+    compactLine,
+    stableRoots,
+    lineageChildrenByParentIdentity,
+    collapsedKey,
+    waitingKey,
+    repoById
+  ])
 
   const isActive = (worktree: Worktree) =>
     isActiveSidebarWorkspace(worktree, { worktreeId: activeWorktreeId, hostId: activeHostId })
@@ -248,7 +251,7 @@ export function AttachedWorktreeCards({
     const groupKey = getWorktreeLineageGroupKey(worktree)
     const collapsed = collapsedGroups.has(groupKey)
     const hasChildren = children.length > 0
-    const repo = repoOf(worktree)
+    const repo = repoById.get(worktree.repoId)
     const { windowMarkerOwnerKey, windowMarkerLabel } = markerOf(worktree, repo)
     const isWindowMarker = windowMarkerOwnerKey !== null
     const rowActive = !isWindowMarker && isActive(worktree)
@@ -315,11 +318,11 @@ function buildBotLineFamilies(
   {
     collapsedGroups,
     waitingIds,
-    repoOf
+    repoById
   }: {
     collapsedGroups: ReadonlySet<string>
     waitingIds: ReadonlySet<string>
-    repoOf: RepoOfWorktree
+    repoById: ReadonlyMap<string, Repo>
   }
 ) {
   return roots.map((root) => {
@@ -347,12 +350,14 @@ function buildBotLineFamilies(
             rowKey: identity,
             sectionKey: '',
             worktree: line,
-            repo: repoOf(line),
+            repo: repoById.get(line.repoId),
             depth,
             groupDepth: 0,
             isLastLineageChild: false,
             lineageChildCount: children.length,
-            lineageChildRefs: summaryChildren.map((child) => lineageChildRef(child, repoOf(child))),
+            lineageChildRefs: summaryChildren.map((child) =>
+              lineageChildRef(child, repoById.get(child.repoId))
+            ),
             lineageGroupKey,
             lineageCollapsed,
             lineageDescendantIdentities: summaryChildren.map(getWorktreeHostIdentity)
