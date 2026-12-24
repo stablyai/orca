@@ -56,7 +56,7 @@ export function RuntimeServerProxyPreference({
               .finally(() => setSaving(false))
           }}
         />
-        <Label htmlFor={id} className="text-xs">
+        <Label htmlFor={id}>
           {t(
             'auto.components.settings.serverList.proxyDirect',
             'Connect directly (ignore desktop proxy)'

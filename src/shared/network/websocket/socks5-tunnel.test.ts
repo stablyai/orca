@@ -1,6 +1,5 @@
 import { connect, createServer, type Socket } from 'node:net'
 import { createServer as createHttpsServer } from 'node:https'
-import type { AddressInfo } from 'node:net'
 import type { Duplex } from 'node:stream'
 import { once } from 'node:events'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -10,6 +9,7 @@ import {
   listen as listenHttps,
   type Cleanups
 } from '../../../main/network/node-env-proxy-fetch.test-fixture'
+import { listeningPort } from './connect-proxy.test-fixture'
 import { RoutedWebSocketAgent } from './routed-websocket-agent'
 
 const cleanups: Cleanups = []
@@ -25,7 +25,7 @@ async function listen(handler: (socket: Socket) => void): Promise<number> {
   servers.add(server)
   server.listen(0, '127.0.0.1')
   await once(server, 'listening')
-  return (server.address() as AddressInfo).port
+  return listeningPort(server)
 }
 
 afterEach(async () => {
@@ -200,7 +200,7 @@ describe('SOCKS5 paired proxy tunnel', () => {
     const refusing = createServer()
     refusing.listen(0, '127.0.0.1')
     await once(refusing, 'listening')
-    const proxyPort = (refusing.address() as AddressInfo).port
+    const proxyPort = listeningPort(refusing)
     await new Promise<void>((resolve) => refusing.close(() => resolve()))
     await expect(
       dial(new URL(`socks5://127.0.0.1:${proxyPort}`), new URL(`ws://127.0.0.1:${targetPort}`))
