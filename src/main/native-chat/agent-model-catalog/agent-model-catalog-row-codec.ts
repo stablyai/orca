@@ -13,7 +13,7 @@ import { serializedAgentModelCatalogListing } from './agent-model-catalog-listin
 import { configuredDeclarationModels } from './agent-model-catalog-models'
 import { AgentModelCatalogInternPool } from './agent-model-catalog-intern'
 import { isStructuredAgentId } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
-import { isRecord } from '../../../shared/agent-status/child-work/agent-status-child-work-value-guards'
+import { isPlainRecord } from '../../../shared/validation/plain-record'
 
 const compressZstd = promisify(zstdCompress)
 const decompressZstd = promisify(zstdDecompress)
@@ -56,7 +56,7 @@ export async function decodeCatalogRowJson(raw: string): Promise<string> {
 }
 
 function asRecord(value: unknown): Record<string, unknown> | null {
-  return isRecord(value) ? value : null
+  return isPlainRecord(value) ? value : null
 }
 
 function text(value: unknown): string | null {

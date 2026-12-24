@@ -40,8 +40,3 @@ export async function countSubagentTranscripts(
   }
   return entries.filter((entry) => isSubagentTranscriptFileName(entry.name, entry.isFile())).length
 }
-
-export type SubagentTranscriptPartition = {
-  sessionFilePaths: string[]
-  subagentTranscriptCounts: Map<string, number>
-}

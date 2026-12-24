@@ -75,23 +75,6 @@ export function advanceSshConnectionGeneration(targetId: string): number {
   return next
 }
 
-export function setSshConnectionGeneration(targetId: string, generation: number): void {
-  assertGenerationInCurrentSession(generation)
-  connectionGenerationByTarget.set(targetId, generation)
-}
-
-export function resetSshConnectionGenerations(sessionScope = 0): void {
-  if (!Number.isSafeInteger(sessionScope) || sessionScope < 0 || sessionScope > MAX_SESSION_SCOPE) {
-    throw new Error('Invalid SSH connection generation session scope')
-  }
-  sessionGenerationBase = sessionScope * SESSION_COUNTER_STRIDE
-  forgottenGenerationFloor = sessionGenerationBase
-  sessionInitialized = true
-  connectionGenerationByTarget.clear()
-  usedSessionScopes.clear()
-  usedSessionScopes.add(sessionScope)
-}
-
 export function assertSshMutationExpectation(
   connectionId: string | undefined,
   expectedTargetId: string | undefined,

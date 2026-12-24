@@ -56,6 +56,14 @@ export abstract class AgentBrowserBridgeQueue extends AgentBrowserBridgeActionEf
     })
   }
 
+  /**
+   * Runs work in the page's command turn, between the agent's commands, without starting an
+   * agent-browser session. A saved-login fill runs here, so a capture, route, screenshot or download
+   * queued before it has ended, and published its state, before the fill checks for one.
+   */
+  runInPageTurn = <T>(worktreeId: string | undefined, pageId: string, work: () => Promise<T>) =>
+    this.enqueueTargetedCommand(worktreeId, pageId, work, { ensureSession: false })
+
   protected async enqueueCommand<T>(
     worktreeId: string | undefined,
     execute: (sessionName: string) => Promise<T>
@@ -241,7 +249,7 @@ export abstract class AgentBrowserBridgeQueue extends AgentBrowserBridgeActionEf
     worktreeId: string | undefined,
     browserPageId: string,
     execute: (sessionName: string, target: ResolvedBrowserCommandTarget) => Promise<T>,
-    options: EnqueueTargetedCommandOptions
+    { ensureSession: ensure = true }: EnqueueTargetedCommandOptions
   ): Promise<T> {
     this.assertCommandAdmission()
     const sessionName = `${ORCA_TAB_SESSION_PREFIX}${browserPageId}`
@@ -249,7 +257,7 @@ export abstract class AgentBrowserBridgeQueue extends AgentBrowserBridgeActionEf
     const target = this.resolveCommandTarget(worktreeId, browserPageId)
     const releaseGuest = this.browserManager.holdGuestActive(target.webContentsId)
     try {
-      if (options.ensureSession !== false) {
+      if (ensure === 'popup' ? !this.browserManager.getGuestWebContentsId(browserPageId) : ensure) {
         await this.ensureSession(sessionName, browserPageId, target.webContentsId)
       }
       return await execute(sessionName, target)

@@ -304,6 +304,13 @@ export function setTrayAttention(active: boolean): void {
   scheduleTrayImage()
 }
 
+/** Linux only: elsewhere the dot means the main window is hidden, which focusing another window leaves true. */
+export function clearTrayAttentionOnFocus(): void {
+  if (process.platform === 'linux') {
+    setTrayAttention(false)
+  }
+}
+
 export function destroySystemTray(): Promise<void> {
   stopWatchingMacAppearance()
   if (tray && process.platform === 'darwin') {

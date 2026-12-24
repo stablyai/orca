@@ -3,7 +3,7 @@ import {
   hostDictationErrorMessage
 } from '../../../src/shared/speech/dictation/host-dictation-error-messages'
 import { translate, type Translate } from '../i18n/mobile-i18n'
-import { MOBILE_DICTATION_CONNECTION_SLOW_ERROR_MESSAGE } from '../hooks/mobile-dictation-pending-audio-budget'
+import { MOBILE_DICTATION_CONNECTION_SLOW_ERROR_MESSAGE } from './recording/mobile-dictation-pending-audio-budget'
 import type { UnvalidatedRpcRequestPort } from '../transport/rpc/unvalidated-rpc-request-port'
 import type { RpcResponse } from '../transport/rpc/rpc-wire-types'
 import { interpretOrThrowRefusalMessage } from '../transport/rpc/rpc-refusal-message'
@@ -268,7 +268,18 @@ export async function setDictationConfig(
 }
 
 export function isModelInFlight(model: MobileSpeechModel): boolean {
-  return model.status === 'downloading' || model.status === 'extracting'
+  return (
+    model.status === 'downloading' ||
+    model.status === 'extracting' ||
+    (model.status === 'not-downloaded' && model.restoring === true)
+  )
+}
+
+export function modelPolling(models: readonly MobileSpeechModel[]): boolean | 'restoring' {
+  if (models.some((m) => m.status !== 'not-downloaded' && isModelInFlight(m))) {
+    return true
+  }
+  return models.some(isModelInFlight) && 'restoring'
 }
 
 // Hide the mic only when dictation was turned off with a model chosen; with none chosen a tap explains setup.
@@ -318,5 +329,6 @@ export function dictationModelRowAction(
   if (model.provider === 'openai') {
     return 'needs-api-key'
   }
-  return isModelInFlight(model) ? 'downloading' : 'download'
+  // Continue polling a slow restore even after a manual download becomes available.
+  return model.status !== 'not-downloaded' && isModelInFlight(model) ? 'downloading' : 'download'
 }
