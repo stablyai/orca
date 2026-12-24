@@ -124,7 +124,7 @@ function readHomeStatus(
   }
   // Windows Codex ignores approvals kept only under the forward-slash key.
   const approvals = new Map(
-    [...approvalsAtOrcaEntries(trustStates, slots, home.keySourcePaths, command)].map(
+    [...approvalsAtOrcaEntries(trustStates, slots, home.keySourcePaths)].map(
       ([eventLabel, held]) => [eventLabel, held.filter((approval) => spelled(approval.key))]
     )
   )
