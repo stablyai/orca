@@ -11,6 +11,7 @@ import type {
   WorkspacePortPageProbeRequest,
   WorkspacePortPageProbeResult
 } from '../../shared/workspace/ports/workspace-ports'
+import { verifyPortListenerIdentity } from './workspace-port-listener-verify'
 
 const PROBE_TIMEOUT_MS = 3000
 const PROBE_IDLE_MS = 1500
@@ -41,7 +42,11 @@ export async function probeWorkspacePortPage(
   const client = request.protocol === 'https' ? https : http
   const agent = new client.Agent({ keepAlive: true, maxSockets: 1, agentKeepAliveTimeoutBuffer: 0 })
   try {
-    return await probePage(new URL('/', origin), { agent, budget: AbortSignal.timeout(12_000) })
+    return await probePage(
+      new URL('/', origin),
+      { agent, budget: AbortSignal.timeout(12_000) },
+      request
+    )
   } finally {
     agent.destroy()
   }
@@ -49,7 +54,8 @@ export async function probeWorkspacePortPage(
 
 async function probePage(
   initialUrl: URL,
-  connection: ProbeConnection
+  connection: ProbeConnection,
+  request: WorkspacePortPageProbeRequest
 ): Promise<WorkspacePortPageProbeResult> {
   let url = initialUrl
   for (let redirects = 0; redirects <= MAX_REDIRECTS; redirects++) {
@@ -82,10 +88,19 @@ async function probePage(
       response,
       metadata?.title
     )
-    const verifyListener =
+    const needsVerifyListener = Boolean(
       favicon.faviconDataUrl &&
       !metadata?.iconHref?.startsWith('data:') &&
       (!response.socket || response.socket.destroyed)
+    )
+    const verifyListener =
+      needsVerifyListener &&
+      !(await verifyPortListenerIdentity({
+        port: request.port,
+        pid: request.expectedPid,
+        socketId: request.expectedSocketId,
+        signal: connection.budget
+      }))
     return {
       kind: 'page',
       title: metadata?.title ?? null,
