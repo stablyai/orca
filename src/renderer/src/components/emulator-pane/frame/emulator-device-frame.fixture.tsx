@@ -13,6 +13,7 @@ function frameFixture(frameStyle: DeviceFrameStyle) {
           isLive={false}
           visualOrientation="portrait"
           reportedOrientationRef={{ current: null }}
+          keyboardCaptureRef={{ current: null }}
           frameStyle={frameStyle}
           isActive
           onTap={() => {}}

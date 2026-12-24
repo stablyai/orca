@@ -188,7 +188,28 @@
         "installLockWait_other": "Bu dağıtımdaki başka bir Orca kurulumunun bitmesi bekleniyor. Bitmezse Orca yaklaşık {{count}} dakika içinde devralır.",
         "installLockWaitGivesUp_one": "Bu dağıtımdaki başka bir Orca kurulumunun bitmesi bekleniyor. Bitmezse Orca yaklaşık {{count}} dakika içinde beklemeyi bırakır.",
         "installLockWaitGivesUp_other": "Bu dağıtımdaki başka bir Orca kurulumunun bitmesi bekleniyor. Bitmezse Orca yaklaşık {{count}} dakika içinde beklemeyi bırakır.",
-        "installLockWaitHolderGone": "Bu dağıtımdaki diğer Orca kurulumu durdu. Orca birkaç saniye içinde devralır."
+        "installLockWaitHolderGone": "Bu dağıtımdaki diğer Orca kurulumu durdu. Orca birkaç saniye içinde devralır.",
+        "setAsideServerRunning": "{{distro}} içinde bir Orca sunucusu hâlâ çalışıyor (işlem {{pid}}). Orca’yı {{distro}} ile bağlantılı olduğu diğer her yerde kapatın. Sunucu çalışmaya devam ederse {{distro}} içinde `kill {{pid}}` ile durdurun. Bu, açık terminallerini ve ajanlarını da sonlandırır. Ardından yeniden deneyin.",
+        "setAsidePortHere": "{{distro}} içindeki bir program {{port}} numaralı bağlantı noktasını kullanıyor. Programı kapatıp yeniden deneyin.",
+        "setAsidePortOtherDistro": "Başka bir WSL dağıtımındaki bir program {{port}} numaralı bağlantı noktasını kullanıyor. Programı kapatıp yeniden deneyin.",
+        "setAsidePortInUse": "{{distro}} veya başka bir WSL dağıtımındaki bir program {{port}} numaralı bağlantı noktasını kullanıyor. Programı kapatıp yeniden deneyin.",
+        "setAsideHolderUnproven": "Orca, bu verileri kullanan son sunucunun durduğunu doğrulayamıyor. Orca’yı {{distro}} ile bağlantılı olduğu diğer her yerde kapatıp yeniden deneyin.",
+        "setAsideOtherDisk": "Orca’nın {{distro}} verileri, başka bir dağıtımın kullanıyor olabileceği ayrı bir diskte. {{folder}} klasörünü dağıtımın kendi diskine taşıyıp yeniden deneyin.",
+        "setAsideNoNetworkList": "Orca {{distro}} dağıtımını denetleyemedi: ağ bağlantıları okunamadı. Hiçbir şey değiştirilmedi. Sorun sürerse Windows’ta `wsl --shutdown` komutunu deneyip yeniden bağlanın. Bu, diğer tüm dağıtımları ve Docker Desktop’ı da durdurur.",
+        "setAsideNoProcessList": "Orca {{distro}} dağıtımını denetleyemedi: çalışan programları okunamadı. Hiçbir şey değiştirilmedi. Sorun sürerse Windows’ta `wsl --shutdown` komutunu deneyip yeniden bağlanın. Bu, diğer tüm dağıtımları ve Docker Desktop’ı da durdurur.",
+        "setAsideContainer": "Orca {{distro}} dağıtımını denetleyemedi: Orca orada bir kapsayıcıda da çalışıyor. Hiçbir şey değiştirilmedi. Orca’yı kapsayıcıda kapatıp yeniden deneyin.",
+        "setAsideUnanswered": "Orca {{distro}} dağıtımını denetleyemedi: önceki sunucu net bir yanıt vermedi. Hiçbir şey değiştirilmedi. Orca’yı {{distro}} dağıtımına bağlı olduğu diğer her yerde kapatıp yeniden deneyin. Sorun sürerse Windows’ta `wsl --shutdown` komutunu çalıştırıp yeniden bağlanın. Bu, diğer tüm dağıtımları ve Docker Desktop’ı da durdurur.",
+        "setAsideMoveFailed": "Orca {{distro}} dağıtımını denetleyemedi: eski dosyalar taşınamadı. Hiçbir şey değiştirilmedi. Diskin dolu veya salt okunur olmadığından emin olup yeniden deneyin.",
+        "setAsideUnfinished": "Orca {{distro}} dağıtımını denetleyemedi: denetim sırasında bir şey değişti. Hiçbir şey değiştirilmedi. Yeniden deneyin."
+      },
+      "setAside": {
+        "button": "Eski sunucu dosyalarını kenara al…",
+        "accessibleLabel": "{{distro}} içindeki eski sunucu dosyalarını kenara al…",
+        "needed": "Orca, {{distro}} içindeki önceki bir sunucunun durup durmadığını anlayamıyor.",
+        "title": "Eski sunucu dosyaları kenara alınsın mı?",
+        "description": "Orca, {{distro}} içindeki önceki bir sunucunun durup durmadığını anlayamıyor. Durduysa Orca o sunucudan kalan dosyaları kenara alır ve bağlanır. Hiçbir şey silinmez ve çalışan hiçbir şey durdurulmaz.",
+        "cancel": "İptal",
+        "action": "Kenara al ve bağlan"
       }
     },
     "agentSummary": {
@@ -7866,7 +7887,6 @@
             "earlierReading": "Önceki veri: {{time}}",
             "modelWeeklyLimit": "{{model}} haftalık sınırı: {{usage}}",
             "resetsIn": "{{duration}} içinde sıfırlanır",
-            "resetsNow": "Şimdi sıfırlanır",
             "wslUsageNotShown": "WSL kullanımı henüz gösterilmiyor",
             "refreshProvider": "{{provider}} kullanımını yenile",
             "refreshing": "Yenileniyor…",
@@ -8037,8 +8057,6 @@
             "accounts": "Hesaplar"
           },
           "InlineUsageBars": {
-            "now": "şimdi",
-            "resetsNow": "şimdi sıfırlanır",
             "resetsIn": "{{duration}} içinde sıfırlanır"
           },
           "UsageDisplayToggle": {
@@ -30733,6 +30751,7 @@
       "scrcpyDownloadFailed": "scrcpy sunucusu indirilemedi: {{detail}}",
       "scrcpyServerInvalid": "İndirilen scrcpy sunucusu geçersizdi veya eksikti.",
       "simulatorNotResponding": "Simülatör yanıt vermeyi durdurdu (simctl {{command}} zaman aşımına uğradı). Simülatörü yeniden başlatıp tekrar deneyin.",
+      "simulatorChanged": "Bu çalışma alanı artık o simülatörü kullanmıyor, bu nedenle hiçbir şey değiştirilmedi. Geçerli simülatörde yeniden deneyin.",
       "noAppForUrl": "Bu cihazdaki hiçbir uygulama bu bağlantıyı açamıyor.",
       "foldersUnsupported": "Klasörler bir cihaza eklenemez.",
       "uninstallableFile": "{{extension}} dosyaları buraya yüklenemez.",
@@ -30792,6 +30811,22 @@
       "keywordCopy": "kopyala",
       "keywordAndroid": "Android"
     },
+    "boot": {
+      "androidGpu": "Android grafikleri",
+      "androidGpuDescription": "Orca'nın başlattığı Android sanal cihazlarının işleyicisi. “AVD ayarı” her zaman cihazın kendi grafik modunu izler. “Otomatik” de öyle yapar; ancak macOS'ta, modu otomatik olan veya ayarlanmamış cihazlar için ana makine GPU'sunu kullanır.",
+      "gpuAuto": "Otomatik",
+      "gpuHost": "Ana makine GPU'su",
+      "gpuAvd": "AVD ayarı",
+      "androidGpuSearch": "Android sanal cihazlarının ana makine GPU'sunda işlenip işlenmeyeceğini seçin.",
+      "keywordGpu": "gpu",
+      "keywordRenderer": "işleyici"
+    },
+    "iosClipboard": {
+      "label": "iOS Simulator'dan bu bilgisayara kopyala",
+      "description": "Bundan sonra açılan simülatörlerde kopyalanan metni bu bilgisayarla eşitler.",
+      "searchDescription": "iOS simülatöründe kopyalanan metni bu bilgisayarın panosuna koyar.",
+      "keywordIos": "ios simülatörü"
+    },
     "control": {
       "updateServer": "Bunu kullanmak için {{host}} üzerindeki Orca'yı güncelleyin.",
       "updateOrca": "Bunu kullanmak için Orca'yı yeniden başlatın."
@@ -30819,6 +30854,14 @@
       "recent": "Son bağlantılar",
       "clearRecent": "Temizle",
       "invalid": "https://example.com veya myapp://path gibi boşluksuz tam bir bağlantı girin."
+    },
+    "keyboard": {
+      "menu": "Klavye",
+      "failed": "Simülatörün klavyesi değiştirilemedi.",
+      "sendEscape": "Escape gönder",
+      "toggleSoftware": "Ekran klavyesini aç/kapat",
+      "simulateHardware": "Donanım klavyesini simüle et",
+      "capture": "Klavye yakalama"
     },
     "frame": {
       "label": "Cihaz çerçevesi",
@@ -34241,6 +34284,7 @@
       "sortSmartDescription": "Önce sizden işlem bekleyen botlar, ardından en son etkin olanlar.",
       "manualSortSwitchDescription": "“Elle” sıralamada botlar bıraktığınız yerde kalır.",
       "hidePaused": "Duraklatılan botları gizle",
+      "workerDisplay": "Alt ajan görünümü",
       "hideSleepingWorkers": "Uykudaki alt ajanları gizle",
       "hideSleepingWorkersAria": "Botun alt ajanlarına ait çalışma alanlarında çalışan bir işlem yoksa bu alanları gizle",
       "hideShared": "Paylaşılan ajanları gizle",

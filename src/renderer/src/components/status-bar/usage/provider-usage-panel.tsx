@@ -14,6 +14,7 @@ import {
   getProviderDisplayName,
   hasUsageData
 } from '../../../../../shared/agent-usage/display/usage-provider-windows'
+import { usageAfterReset } from '../../../../../shared/agent-usage/display/usage-after-reset'
 import { isCodexUsageSignInRequired } from '../../../../../shared/agent-accounts/codex/codex-auth-errors'
 import { formatRateLimitUserFacingError } from '../../../../../shared/agent-usage/status-copy/rate-limit-user-facing-error'
 import {
@@ -36,11 +37,12 @@ import {
 import { formatResetsInCaption } from './usage-reset-caption'
 import { getEarlierReadingLabel } from '../../../../../shared/agent-usage/status-copy/earlier-reading-copy'
 import { FullSpentBarContext, UsageBar, UsageValue } from './usage-meter'
-import { isUsageDimmed } from './usage-health-tone'
+import { isUsageDimmed, STRONG_USAGE_TRACK_CLASS } from './usage-health-tone'
 import { formatUsageReading } from './usage-percentage-label'
 import { UsageReadingTooltip } from './UsageReadingTooltip'
-import { UsageLimitLines, UsageListContext } from './UsageLimitLines'
+import { UsageLimitLines, UsageListContext, UsageListExpiryContext } from './UsageLimitLines'
 import { formatBlockedUsageReason } from './usage-blocked-reason'
+import { usageResetTimes } from '../../../../../shared/agent-usage/rate-limits/without-reset-windows'
 import { getBlockedUsageWindows } from '../../../../../shared/agent-usage/rate-limits/rate-limit-spent-windows'
 
 function ProviderRateLimitWindowSection({
@@ -112,7 +114,7 @@ function ProviderRateLimitWindowSection({
 }
 
 export function ProviderPanel({
-  p,
+  p: reading,
   className,
   showResetCredits = true,
   usagePercentageDisplay = 'used',
@@ -132,20 +134,20 @@ export function ProviderPanel({
 }): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
+  // Why: an account list ticks every row on its own clocks and lines the limits up across accounts.
+  const inList = useContext(UsageListContext) !== null
+  const listNow = useContext(UsageListExpiryContext)
+  const ownNow = useResetCountdownClock(reading ? usageResetTimes(reading) : [], !inList)
+  const now = inList ? listNow : ownNow
+  const p = reading && usageAfterReset(reading, now)
   const signInRequired = p?.status === 'error' && isCodexUsageSignInRequired(p)
   const windowSections = p && !signInRequired ? getWindowSections(p, t) : []
-  // Why: an account list ticks every row on its own clock and lines the limits up across accounts.
-  const inList = useContext(UsageListContext) !== null
   const blocked = p && !inList ? getBlockedUsageWindows(p) : null
-  const now = useResetCountdownClock(
-    windowSections.map((s) => s.window?.resetsAt),
-    !inList
-  )
   const bodyClass = `text-xs ${inList ? 'col-[2/-1]' : ''} ${className ?? 'w-full'}`
   const textClass = 'text-foreground'
   const mutedClass = 'text-muted-foreground'
   const faintClass = 'text-muted-foreground/80'
-  const emptyBarClass = embedded ? 'bg-foreground/10' : 'bg-muted'
+  const emptyBarClass = embedded ? STRONG_USAGE_TRACK_CLASS : 'bg-muted'
 
   if (!p) {
     return (
