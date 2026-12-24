@@ -11,7 +11,10 @@ import {
   type DiffContent,
   type ReloadContentOptions
 } from '../loading/editor-panel-content-types'
-import { MarkdownPreviewSizeGate } from '../markdown-preview/render-tree/MarkdownPreviewSizeGate'
+import {
+  MarkdownPreviewPane,
+  MarkdownPreviewSizeGate
+} from '../markdown-preview/render-tree/MarkdownPreviewSizeGate'
 import type { useMarkdownDocuments } from '../markdown/documents/useMarkdownDocuments'
 
 type MarkdownDocumentsController = ReturnType<typeof useMarkdownDocuments>
@@ -143,7 +146,7 @@ export function EditorDiffFileSurface({
             'Previewing the modified version of this diff. Switch to source mode to inspect changes.'
           )}
         </div>
-        <div className="min-h-0 flex-1">
+        <MarkdownPreviewPane file={activeFile} viewStateId={viewStateScopeId}>
           <MarkdownPreviewSizeGate content={modifiedDiffContent} isDiff>
             <MarkdownPreview
               key={`${viewStateScopeId}:${diffViewStateKey}`}
@@ -160,7 +163,7 @@ export function EditorDiffFileSurface({
               {...markdownDocuments.previewProps}
             />
           </MarkdownPreviewSizeGate>
-        </div>
+        </MarkdownPreviewPane>
       </div>
     )
   }
