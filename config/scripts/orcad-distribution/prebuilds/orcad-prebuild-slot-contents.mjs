@@ -177,13 +177,13 @@ export function highestGlibcNeed(binaryPaths, readVersionNeeds) {
   for (const path of binaryPaths) {
     for (const need of readVersionNeeds(path)) {
       const match = /^GLIBC_(\d+(?:\.\d+)*)$/.exec(need.name)
-      if (!need.weak && match) {
-        if (
-          !highest ||
-          compareGlibcVersions(parseGlibcVersion(match[1]), parseGlibcVersion(highest)) > 0
-        ) {
-          highest = match[1]
-        }
+      if (
+        !need.weak &&
+        match &&
+        (!highest ||
+          compareGlibcVersions(parseGlibcVersion(match[1]), parseGlibcVersion(highest)) > 0)
+      ) {
+        highest = match[1]
       }
     }
   }

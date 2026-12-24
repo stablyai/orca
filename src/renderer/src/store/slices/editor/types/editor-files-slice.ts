@@ -114,7 +114,7 @@ export type EditorFilesSlice = {
   ) => Promise<void>
   /** Opens an empty `untitled<extension>` at the active workspace root. */
   openBlankFileInActiveWorkspace: (extension: string) => Promise<void>
-  // Why: sequences openFile/setMarkdownViewMode/reveal around an async Monaco remount. See docs/markdown-internal-link-opening-design.md.
+  // Why: sequences openFile/setMarkdownViewMode/reveal around an async Monaco remount.
   activateMarkdownLink: (
     rawHref: string | undefined,
     ctx: {

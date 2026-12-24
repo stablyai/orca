@@ -3711,8 +3711,7 @@
       "stateClosed": "クローズ",
       "stateDraft": "下書き",
       "stateMerged": "マージ済み",
-      "stateOpen": "オープン",
-      "unavailable": "チェックは利用できません"
+      "stateOpen": "オープン"
     },
     "tab": {
       "updated": "更新: {{time}}",
@@ -4951,11 +4950,6 @@
       "uncheckable": "このターミナルで何が実行中か Orca が確認できませんでした。再試行してください。",
       "unconfirmed": "チャットが開いたことを Orca が確認できませんでした。再試行する前にタブを確認してください。",
       "workerTaskOpen": "このターミナルには実行中のワーカータスクが残っています。タスクが終了してからもう一度お試しください。"
-    },
-    "textSizeSheet": {
-      "chatTitle": "チャットの文字",
-      "size": "サイズ",
-      "moreChat": "その他の文字設定"
     },
     "terminalToolbar": {
       "directionPad": "方向パッド",

@@ -64,7 +64,7 @@ export abstract class OrcaRuntimeWithHandleMobileUnsubscribe extends OrcaRuntime
     this.mobileSubscribers.delete(ptyId)
     const mode = this.getMobileDisplayMode(ptyId)
 
-    // Hold mobile ownership ~250ms to avoid banner flashes on older-client resubscribe (docs/mobile-presence-lock.md).
+    // Hold mobile ownership ~250ms to avoid banner flashes on older-client resubscribe.
     const existingSoft = this.pendingSoftLeavers.get(ptyId)
     if (existingSoft) {
       clearTimeout(existingSoft.timer)
@@ -123,7 +123,7 @@ export abstract class OrcaRuntimeWithHandleMobileUnsubscribe extends OrcaRuntime
         clearTimeout(existingTimer.timer)
         this.pendingRestoreTimers.delete(ptyId)
       }
-      // Null auto-restore means hold phone dimensions until explicit desktop Restore; finite values restore after the last unsubscribe (docs/mobile-fit-hold.md).
+      // Null auto-restore means hold phone dimensions until explicit desktop Restore; finite values restore after the last unsubscribe.
       const autoRestoreMs = this.getAutoRestoreFitMs()
       if (autoRestoreMs == null) {
         // Indefinite hold retains the fit override while soft-leave grace releases input ownership.
