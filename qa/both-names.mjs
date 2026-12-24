@@ -34,17 +34,24 @@ const texts = async (n) => {
 const look = async (t, N, P) => { log(`=== ${t}`); await show(t); for (const n of N) { await step(`open ${n}`, () => select(P(n))); await texts(n) } }
 const texts2 = (tag) => log('UNSAVED TEXTS SAVED ' + JSON.stringify([...new Set((saved(tag, ['/trees8/']).match(/^TEXT.*/gm) ?? []))]))
 const files = (N) => log(q.ps(N.map((n) => `'${n}: ' + ((Get-Content ${C}\\${n}\\a.txt) -join ' / ')`).join(';')))
-export async function run({ tag = 'bn', move = false, w = 'w61', n1 = 'ba', n2 = 'bb', tabToo = true, quit = false } = {}) {
+export async function run({ tag = 'bn', move = false, w = 'w61', n1 = 'ba', n2 = 'bb', tabToo = true, quit = false, old = false } = {}) {
   const N = [n1, n2], here = (n) => `${C}\\${n}`; app(); q.hold('qarun'); log(guest('qarun', 'guest-811.sh', w, 'trees8', N.join(' '), ''))
   use(OLD); await step('v1.4.322 start', () => q.startApp(tag)); await step('settings', q.basics)
   await step('add project', () => js(`const r=await g().addRepoPath(A.p,'git');await zz(2000);await g().updateRepo(r.id,{externalWorktreeVisibility:'show'});await g().updateProject('repo:'+r.id,{localWindowsRuntimePreference:{kind:'wsl',distro:'qarun'}});await zz(500);await g().fetchWorktrees(r.id);await zz(2500);return g().worktreesByRepo[r.id].map(w=>w.path)`, { p: `\\\\wsl.localhost\\qarun\\home\\u\\${w}\\cw` }))
   for (const n of N) { const id = await step('open ' + n, () => select(here(n))); await step('a.txt', () => js(`await g().openFile({filePath:A.f,relativePath:'a.txt',worktreeId:A.id,language:'plaintext',mode:'edit'});await zz(3000);return 1`, { id, f: here(n) + '\\a.txt' })); log(await q.click(q.rect(`[...document.querySelectorAll('.monaco-editor .view-lines')].find(e=>e.offsetParent)`))); await q.type(`DRAFT-one-${n} `); await q.sleep(1500) }
   await show('BEFORE'); await stop(); log('ROWS\n' + rows(tag)); await step('copy of the profile edited: the same worktrees also under C:/, with DRAFT-two', () => duplicate(tag, N, tabToo)); log('KEYS\n' + keys(tag)); await q.sleep(1000)
-  use(NEW); await step('start the build under test', () => q.startApp(tag)); await q.sleep(12000); await look('AFTER START', N, here); files(N)
+  use(old ? OLD : NEW); await step('start the build under test', () => q.startApp(tag)); await q.sleep(12000); await look('AFTER START', N, here); files(N)
   if (move) { await step('add host', () => q.addHost('qarun'), 300); await step('move', () => q.moveAll('qarun'), 2500); await q.leaveSettings(); await q.sleep(6000); await look('AFTER MOVE', N, (n) => `/mnt/c/trees8/${n}`) }
   if (quit) {
-    await q.mainJs("setTimeout(()=>require('electron').app.quit(),200);return 1").catch(() => {}); await q.sleep(6000); const d = await js(`return [...document.querySelectorAll('[role=dialog],[role=alertdialog]')].map(e=>e.innerText.replace(/\\n+/g,' | '))`).catch((e) => 'no window: ' + e.message); log('QUIT ASKS ' + JSON.stringify(d)); await q.shot('quit').catch(() => {})
-    log('save: ' + await q.click(q.rect(`[...document.querySelectorAll('[role=dialog] button,[role=alertdialog] button')].find(b=>/^Save/.test(b.innerText.trim()))`)).catch(String)); await q.sleep(8000); files(N); log(await q.killApp().then((r) => r.slice(0, 60)).catch(String)); texts2(tag); process.exit(0)
+    const gone = async () => (await Promise.race([js('return 1').catch(() => null), q.sleep(5000)])) !== 1
+    // a file with no name yet asks Windows where to save: that dialog is replaced, and its answer is a new file of its own
+    log('stand-in for the Windows save dialog: ' + await q.mainJs(`const d=require('electron').dialog;globalThis.__sv=[];const f=(...a)=>{const o=a.at(-1);const p='C:\\\\trees8\\\\asked-'+(globalThis.__sv.length+1)+'.txt';globalThis.__sv.push([o?.title,o?.defaultPath,p]);return p};d.showSaveDialog=async(...a)=>({canceled:false,filePath:f(...a)});d.showSaveDialogSync=(...a)=>f(...a);return 1`))
+    log('before quitting'); files(N); await q.mainJs("setTimeout(()=>require('electron').app.quit(),200);return 1").catch(() => {}); await q.sleep(5000)
+    for (let i = 1, idle = 0; i <= 12 && idle < 4 && !(await gone()); i++) {
+      const d = await js(`const l=[...document.querySelectorAll('[role=dialog],[role=alertdialog]')].map(e=>e.innerText.replace(/\\n+/g,' | '));return {asks:l,behind:[...document.querySelectorAll('.monaco-editor .view-lines')].filter(e=>e.offsetParent).map(e=>e.innerText.slice(0,120)),activeFile:g().activeFileId?.slice(-80)}`).catch(() => null); if (!d) break; if (!d.asks.length) { idle++; await q.sleep(3000); continue }
+      idle = 0; log(`QUIT PROMPT ${i} ` + JSON.stringify(d)); await q.shot(`quit-${i}`).catch(() => {}); log('Save: ' + await q.click(q.rect(`[...document.querySelectorAll('[role=dialog] button,[role=alertdialog] button')].find(b=>/^Save/.test(b.innerText.trim()))`)).catch(String)); await q.sleep(5000); files(N); log('Windows save dialog calls: ' + JSON.stringify(await Promise.race([q.mainJs('return globalThis.__sv').catch(() => 'app closed'), q.sleep(5000)])))
+    }
+    log(`app closed by itself: ${await gone()}`); files(N); log(q.ps("Get-ChildItem C:\\trees8\\asked-* | % { $_.Name + ': ' + ((Get-Content $_) -join ' / ') }")); log(await q.killApp().then((r) => r.slice(0, 60)).catch(String)); texts2(tag); process.exit(0)
   }
   await stop(); log('KEYS\n' + keys(tag)); texts2(tag); await step('start again', () => q.startApp(tag)); await q.sleep(12000); await look('AFTER ANOTHER START', N, move ? (n) => `/mnt/c/trees8/${n}` : here); files(N)
   await step('kill', () => q.killApp().then((r) => r.slice(0, 60))); process.exit(0)

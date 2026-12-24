@@ -30,8 +30,10 @@ async function begin(tag, w, connect = true) {
 }
 const again = async (t, tag, w, P) => { await step(t, () => q.startApp(tag, off)); await q.sleep(12000); await dump(t, tag, w); for (const [, a, l] of P) { const there = await js(`return Object.values(g().worktreesByRepo).flat().map(w=>w.path).find(p=>p===A.a||p===A.l)`, { a, l }); await openTabs(there ?? l, tag) } await dump(t + ', tabs opened', tag, w) }
 const kill = (ms = 6000) => step('kill', async () => { await q.sleep(ms); return (await q.killApp()).slice(0, 40) })
-export async function known(tag, w) {
-  const P = await begin(tag, w); await dump('before the move', tag, w); await step('move', () => q.moveAll('qarun'), 2500); await dump('after the reload', tag, w); await reopen(tag, w); await q.leaveSettings(); await q.sleep(8000)
+// presses Reopen on the message as soon as it is there, as a user who sees it would
+async function pressReopen() { for (const t0 = Date.now(); Date.now() - t0 < 90000; await q.sleep(300)) { try { const c = await q.click(q.rect(`[...document.querySelectorAll('[data-sonner-toast] button')].find(b=>/^Reopen$/.test(b.innerText.trim()))`)); if (c.startsWith('clicked')) return `Reopen ${c} after ${Date.now() - t0} ms` } catch {} } return 'no Reopen button seen in 90 s' }
+export async function known(tag, w, re) {
+  const P = await begin(tag, w); await dump('before the move', tag, w); const pressed = re ? pressReopen() : null; await step('move', () => q.moveAll('qarun'), 2500); if (re) log(await pressed); await dump('after the reload', tag, w); if (!re) await reopen(tag, w); await q.leaveSettings(); await q.sleep(8000)
   for (const [, , l] of P) await openTabs(l, tag); await dump('after opening the tabs', tag, w); await kill(); await dump('killed', tag, w, false); await again('restart', tag, w, P)
   // the user closes the tab and picks Don't Save
   await step('open main checkout', () => openIt(P[0][2])); log('close its tab: ' + await q.click(`const t=[...document.querySelectorAll('[role=tab],[data-tab-id]')].find(e=>e.offsetParent&&/a\\.txt/.test(e.innerText));if(!t)return null;const b=t.querySelector('button[aria-label^="Close"]')||t.parentElement.querySelector('button[aria-label^="Close"]');if(!b)return 'no button';const r=b.getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2]`)); await q.sleep(2000)
@@ -56,5 +58,14 @@ export async function crash(tag, w, at, delay) {
   if (delay) await q.sleep(delay); const steps = await Promise.race([js(`return [window.__ed,[...document.querySelectorAll('[role=dialog]')].map(d=>d.innerText.replace(/\\n+/g,' | ').slice(0,300))]`).catch(() => 'reloading'), q.sleep(300)]); log(`killing ${delay} ms after ${at}: steps ${JSON.stringify(seen)}, just before ${JSON.stringify(steps)}`); log((await q.killApp()).slice(0, 40)); await dump('killed during the move', tag, w, false)
   await again('restart after the kill', tag, w, P); await kill(); await again('second restart', tag, w, P); await kill(); done.then?.(() => {})
 }
+// a move cancelled before the commit, more text typed, then a second move: the text on screen must arrive
+export async function again2(tag, w, at) {
+  const P = await begin(tag, w); await dump('before the first move', tag, w)
+  await js(`window.__ed=[];window.api.wslMove.onProgress(async e=>{window.__ed.push(e.step+(e.phase?':'+e.phase:''));if(!window.__c&&new RegExp(A.r).test(window.__ed.at(-1))){window.__c=1;window.__ed.push('CANCEL '+await window.api.wslMove.cancel('qarun'))}});return 1`, { r: at })
+  await step('first move, cancelled at ' + at, () => q.moveAll('qarun'), 2500); log('steps ' + JSON.stringify(await js('return window.__ed??"window reloaded"'))); await dump('after the cancelled move', tag, w)
+  if (!(await js(`return Object.values(g().worktreesByRepo).flat().some(w=>w.path===A.p)`, { p: P[0][1] }))) { log('NOT CANCELLED, case stopped'); return void await kill() }
+  await q.leaveSettings(); for (const [n, p] of P.slice(0, 2)) { await openTabs(p, tag); await step('type more ' + n, async () => { const c = await q.click(q.rect(VIEW)); await q.type(`CURRENT-${n} `); return [c, await text()] }) } await q.sleep(8000); await dump('typed after the cancelled move', tag, w)
+  await step('second move', () => q.moveAll('qarun'), 2500); await dump('after the second move', tag, w); await q.leaveSettings(); for (const [, , l] of P) await openTabs(l, tag); await dump('second move, tabs opened', tag, w); await kill(); await again('restart', tag, w, P); await kill()
+}
 const wrap = async (n, f) => { try { await f() } catch (e) { log(`CASE ${n} THREW ${e.stack}`); try { await q.killApp() } catch {} } }
-export async function run(...cases) { app(); let i = 0; for (const [n, ...a] of cases) { const id = `${++i}${Date.now().toString(36).slice(-4)}`; await wrap(n, () => n === 'known' ? known('ed' + id, 'e' + id) : n === 'late' ? late('ed' + id, 'e' + id) : crash('ed' + id, 'e' + id, ...a)) } process.exit(0) }
+export async function run(...cases) { app(); let i = 0; for (const [n, ...a] of cases) { const id = `${++i}${Date.now().toString(36).slice(-4)}`; await wrap(n, () => n === 'known' ? known('ed' + id, 'e' + id, ...a) : n === 'again' ? again2('ed' + id, 'e' + id, ...a) : n === 'late' ? late('ed' + id, 'e' + id) : crash('ed' + id, 'e' + id, ...a)) } process.exit(0) }
