@@ -19,7 +19,7 @@ import {
   type DaemonChildSpawnOptions
 } from './daemon-launched-child-spawn'
 import { recordClassifiedDaemonBunAotFallback } from '../../runtime/bun-aot-circuit-breaker'
-import { startBunAotHelperHealthProbe } from '../../runtime/bun-aot-runtime-health'
+import { markDaemonReady, startDaemonHealthProbe } from '../observability/daemon-runtime-health'
 import { parseDaemonReadyIdentity } from '../endpoint/identity/daemon-ready-identity'
 import { unlinkOwnedDaemonPidFile, type DaemonProcessHandle } from './daemon-spawner'
 import { takeLastDaemonExit, watchLaunchedDaemonExit } from './daemon-exit-record'
@@ -119,7 +119,12 @@ export async function launchDaemonChild(
         '[daemon] Bun AOT launch failed; falling back to standard runtime:',
         error instanceof Error ? error.message : String(error)
       )
-      recordClassifiedDaemonBunAotFallback(error, attemptStartedAt, bunRole)
+      recordClassifiedDaemonBunAotFallback(
+        error,
+        attemptStartedAt,
+        options.forkEntryPath,
+        bunRole
+      )
       directOptions = { ...directOptions, disableDesktopBunAot: true, launchNonce: randomUUID() }
     }
   }
@@ -161,8 +166,7 @@ async function launchDaemonChildAttempt(
   signal?.throwIfAborted()
   options.beforeSpawn?.()
   const { pidPath, launchNonce } = options
-  const bunRole = daemonBunAotRole(options)
-  const healthProbe = startBunAotHelperHealthProbe(bunRole ?? 'daemon', bunRole !== null)
+  const healthProbe = startDaemonHealthProbe(options, daemonBunAotRole(options))
   const child = spawnDaemonChildProcess(options, useDurableScope)
 
   // Bound startup stderr while retaining the crash tail.
@@ -258,7 +262,7 @@ async function launchDaemonChildAttempt(
         child.disconnect()
         child.unref()
         watchLaunchedDaemonExit(child, launchedIdentity)
-        healthProbe.markReady(readyIdentity.pid)
+        markDaemonReady(healthProbe, launchedIdentity, child)
         resolve()
       }
     }

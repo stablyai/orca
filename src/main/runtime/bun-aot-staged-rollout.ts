@@ -31,7 +31,11 @@ import {
   writeBunAotDisabledAfterFailureMarker
 } from './bun-aot-runtime-boot'
 import { resolveAvailableBunAotBinary } from './bun-aot-runtime-download'
-import { setBunAotStagedRoleHealth, type BunAotHealthRole } from './bun-aot-runtime-health'
+import {
+  setBunAotHelperSwitch,
+  setBunAotStagedRoleHealth,
+  type BunAotHealthRole
+} from './bun-aot-runtime-health'
 
 // A file of its own: apps up to 1.4.320 reject v2 outright if it gains a key they do not know.
 const STAGED_HELPER_POLICY_SPEC: ReleaseAssetPolicySpec<BunAotStagedHelperPolicy> = {
@@ -129,21 +133,41 @@ export async function prepareStagedBunAotHelpers(options: {
   adoptPolicy(cachedPolicy)
   setStagedBunAotHelperResolver((helper) => {
     const breaker = breakers.get(helper)
-    if (
-      !breaker ||
-      breaker.isTripped() ||
-      getActiveBunAotRolloutPolicy(userDataPath, appVersion)?.killSwitch === true
-    ) {
+    if (!breaker) {
       return null
     }
+    const role = roles.find((staged) => staged.helper === helper)?.role ?? 'daemon'
+    if (breaker.isTripped()) {
+      setBunAotHelperSwitch(role, 'breaker')
+      return null
+    }
+    if (getActiveBunAotRolloutPolicy(userDataPath, appVersion)?.killSwitch === true) {
+      setBunAotHelperSwitch(role, 'all_killed')
+      return null
+    }
+    const optOut = options.isOptedOut()
     const decision = evaluateBunAotStagedHelper({
       helper,
       optIn: enrollment === 'opt_in',
-      optOut: options.isOptedOut(),
+      optOut,
       bucket: options.bucket,
       policy: activePolicy
     })
-    if (helper === DAEMON_JIT_HELPERS[process.platform]) {
+    const isJitDaemon = helper === DAEMON_JIT_HELPERS[process.platform]
+    const missing = isJitDaemon && !hasDaemonJit
+    setBunAotHelperSwitch(
+      role,
+      decision.enabled
+        ? missing
+          ? 'no_binary'
+          : 'on'
+        : decision.killSwitched
+          ? 'killed'
+          : optOut
+            ? 'opted_out'
+            : 'not_in_rollout'
+    )
+    if (isJitDaemon) {
       return decision.enabled && hasDaemonJit ? daemonJitPath : null
     }
     return decision.enabled ? binaryPath : null

@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { isProjectSectionGroupKey } from '../../../shared/sidebar-list/sections/group-keys'
 import { parseWindowChromeUIState } from '../../../shared/ui-chrome/window-chrome-ui-state'
 import { AtomicSnapshotWriter } from '../../persistence/atomic-snapshot-writer'
 import { isFullAppWindowKind } from '../app-window-registry'
@@ -100,6 +101,9 @@ export function parsePersistedWindowList(raw: unknown): PersistedWindowRecord[] 
         ? item.parentWindowKey
         : undefined
     const ui = kind !== 'main' ? parseWindowChromeUIState(item.ui) : undefined
+    if (ui?.collapsedGroups && kind === 'project' && raw.projectWindowsFold !== true) {
+      ui.collapsedGroups = ui.collapsedGroups.filter((key) => !isProjectSectionGroupKey(key))
+    }
     windows.push({
       windowKey,
       kind,
@@ -120,7 +124,8 @@ export function parsePersistedWindowList(raw: unknown): PersistedWindowRecord[] 
 export function serializePersistedWindowList(windows: readonly PersistedWindowRecord[]): string {
   const file: PersistedWindowListFile = {
     version: PERSISTED_WINDOW_LIST_VERSION,
-    windows: [...windows]
+    windows: [...windows],
+    projectWindowsFold: true
   }
   return `${JSON.stringify(file, null, 2)}\n`
 }

@@ -100,11 +100,13 @@ export const DAEMON_JIT_HELPERS: Partial<Record<NodeJS.Platform, BunAotStagedHel
   win32: 'windows-daemon-v2'
 }
 
+export const DAEMON_JIT_RUNTIME_NAME = 'orca-daemon-runtime'
+
 /** The daemon-only runtime with a JIT, shipped beside `orca-runtime`. */
 export function daemonJitRuntimePathBeside(aotRuntimePath: string): string {
   return join(
     dirname(aotRuntimePath),
-    `orca-daemon-runtime${process.platform === 'win32' ? '.exe' : ''}`
+    `${DAEMON_JIT_RUNTIME_NAME}${process.platform === 'win32' ? '.exe' : ''}`
   )
 }
 
