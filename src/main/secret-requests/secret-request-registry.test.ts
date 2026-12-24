@@ -1,5 +1,5 @@
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
-import { SecretRequestRegistry } from './secret-request-registry'
+import { SECRET_REQUEST_UNATTENDED_MS, SecretRequestRegistry } from './secret-request-registry'
 
 const target = { scope: 'project', projectId: 'acme-web', keptIn: 'acme-web' } as const
 const noVerify = { matches: async () => false, seal: async () => {} }
@@ -114,5 +114,43 @@ describe('SecretRequestRegistry', () => {
     }
 
     expect(ask).toThrow('secret_verify_rate_limited')
+  })
+
+  it('withdraws a request whose requester is gone, so a late answer is never delivered', async () => {
+    vi.useFakeTimers()
+    onTestFinished(() => {
+      vi.useRealTimers()
+    })
+    const deliver = vi.fn(async () => '/private/sr-file')
+    const registry = new SecretRequestRegistry(deliver, noVerify)
+    const ask = () =>
+      registry.create({
+        name: 'DEPLOY_KEY',
+        why: 'Deploy to ci-pool',
+        target: { scope: 'once' },
+        ttlMs: 30 * 60_000,
+        requester: 'wt-1'
+      })
+
+    const dropped = ask()
+    const connection = new AbortController()
+    const waiting = registry.wait(dropped.requestId, dropped.claim, 60_000, connection.signal)
+    connection.abort()
+    await expect(waiting).resolves.toEqual({ state: 'pending' })
+
+    // Killed between waits: no connection drops, it just never waits again.
+    const silent = ask()
+    const sliceEnded = registry.wait(silent.requestId, silent.claim, 1_000)
+    vi.advanceTimersByTime(1_000)
+    await expect(sliceEnded).resolves.toEqual({ state: 'pending' })
+    vi.advanceTimersByTime(SECRET_REQUEST_UNATTENDED_MS)
+
+    for (const { requestId } of [dropped, silent]) {
+      await expect(
+        registry.respond(requestId, { decision: 'provide', value: 'late-key' })
+      ).rejects.toThrow('secret_request_closed')
+    }
+    expect(registry.list()).toEqual([])
+    expect(deliver).not.toHaveBeenCalled()
   })
 })

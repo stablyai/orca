@@ -28,6 +28,8 @@ type Entry = {
   answering: boolean
   waiters: Set<(outcome: SecretRequestOutcome) => void>
   expiry: ReturnType<typeof setTimeout>
+  /** Runs while no wait is open: the requester is gone when it fires. */
+  unattended?: ReturnType<typeof setTimeout>
 }
 
 export type SecretRequestDeliver = (
@@ -45,6 +47,8 @@ export type SecretRequestVerifyValues = {
 
 // A requester that comes back a little late still reads how its request ended.
 const SETTLED_KEEP_MS = 2 * 60_000
+// A live requester waits again at once after each slice, so a longer gap means it is gone.
+export const SECRET_REQUEST_UNATTENDED_MS = 15_000
 // Open cards per requester: a looping agent can't flood the desktop and the phone.
 export const SECRET_REQUESTS_OPEN_PER_REQUESTER = 5
 // Wrong verify answers per name, across requests, before new ones for it are refused.
@@ -125,6 +129,7 @@ export class SecretRequestRegistry {
     }
     entry.expiry.unref?.()
     this.entries.set(requestId, entry)
+    this.watchRequester(entry)
     this.publish()
     return { requestId, claim, expiresAt }
   }
@@ -146,7 +151,8 @@ export class SecretRequestRegistry {
     return () => this.listeners.delete(listener)
   }
 
-  /** The requester's long wait: the outcome, or pending when `timeoutMs` or `signal` ends it first. */
+  /** The requester's long wait: the outcome, or pending when `timeoutMs` or `signal` ends it first.
+   *  An aborted wait means its requester is gone, so the request is withdrawn. */
   async wait(
     requestId: string,
     claim: string,
@@ -158,28 +164,44 @@ export class SecretRequestRegistry {
       return entry.outcome
     }
     return new Promise<SecretRequestWaitResult>((resolve) => {
-      const done = (result: SecretRequestWaitResult): void => {
+      const done = (result: SecretRequestWaitResult, gone = false): void => {
         clearTimeout(timer)
         entry.waiters.delete(done)
         signal?.removeEventListener('abort', aborted)
         resolve(result)
+        this.watchRequester(entry, gone)
       }
-      const aborted = (): void => done({ state: 'pending' })
+      const aborted = (): void => done({ state: 'pending' }, true)
       const timer = setTimeout(() => done({ state: 'pending' }), timeoutMs)
       timer.unref?.()
+      clearTimeout(entry.unattended)
       entry.waiters.add(done)
       signal?.addEventListener('abort', aborted, { once: true })
     })
   }
 
   cancel(requestId: string, claim: string): void {
-    const entry = this.claimed(requestId, claim)
+    this.withdraw(this.claimed(requestId, claim))
+  }
+
+  private withdraw(entry: Entry): void {
     // A delivery runs on: it may have sealed the value already, so it settles as provided. A
     // comparison reads its outcome after the await, so a verify request can end meanwhile.
     if (entry.answering && !entry.card.verify) {
       return
     }
-    this.settle(requestId, { state: 'cancelled' })
+    this.settle(entry.card.id, { state: 'cancelled' })
+  }
+
+  /** Withdraws the request unless its requester waits on it again soon; at once when it is `gone`. */
+  private watchRequester(entry: Entry, gone = false): void {
+    clearTimeout(entry.unattended)
+    if (entry.outcome || entry.waiters.size > 0) {
+      return
+    }
+    const after = gone ? 0 : SECRET_REQUEST_UNATTENDED_MS
+    entry.unattended = setTimeout(() => this.withdraw(entry), after)
+    entry.unattended.unref?.()
   }
 
   async respond(
@@ -223,6 +245,8 @@ export class SecretRequestRegistry {
         Math.max(0, left)
       )
       entry.expiry.unref?.()
+      // A requester that left while the answer was handled still withdraws the request.
+      this.watchRequester(entry)
       this.publish()
       throw error
     }
