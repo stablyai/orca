@@ -75,6 +75,28 @@ describe('AcpTimelineTranslator turn usage reads', () => {
     expect(signals).toHaveLength(2)
   })
 
+  it('shares one in-flight read across translators for the same session', async () => {
+    const stalled = Promise.withResolvers<CodebuddyTurnUsage | undefined>()
+    let calls = 0
+    const read: NonNullable<AcpDialect['turnUsage']> = () => {
+      calls += 1
+      return calls === 1 ? stalled.promise : Promise.resolve(USAGE)
+    }
+    const first = translatorWith(read)
+    const second = translatorWith(read)
+
+    const pending = first.turnUsage.read(1_000)
+    await expect(second.turnUsage.read(1_000)).resolves.toBeUndefined()
+    expect(calls).toBe(1)
+
+    stalled.resolve(USAGE)
+    await expect(pending).resolves.toEqual(USAGE)
+    await Promise.resolve()
+    await Promise.resolve()
+    await expect(second.turnUsage.read(1_000)).resolves.toEqual(USAGE)
+    expect(calls).toBe(2)
+  })
+
   it('aborts a pending read on dispose', async () => {
     const stalled = Promise.withResolvers<CodebuddyTurnUsage | undefined>()
     let signal: AbortSignal | undefined

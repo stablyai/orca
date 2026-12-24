@@ -554,10 +554,40 @@ describe('AcpStructuredTurns concurrent prompt steering', () => {
     expect(h.settlements).toEqual([
       { clientMessageId: 'm1', providerIdentity: { provider: 'orca', clientMessageId: 'm1' } }
     ])
+    expect(endedTurnRows(h.steps)[0]?.write).toMatchObject({
+      state: 'completed',
+      outcome: 'success'
+    })
 
     usage.resolve(undefined)
     await tick()
     expect(h.settlements).toHaveLength(1)
+    expect(endedTurnRows(h.steps)).toHaveLength(1)
+  })
+
+  it('bounds billing reads by the prompt send time rather than the submission time', async () => {
+    const usage = Promise.withResolvers<undefined>()
+    let since: number | undefined
+    const h = await createHarness({
+      promptSteers: false,
+      dialect: {
+        ...CANCEL_STEER_DIALECT,
+        turnUsage: (_id, _env, options) => {
+          since = options?.since
+          return usage.promise
+        }
+      }
+    })
+    h.turns.dispatch(
+      { clientMessageId: 'm1', prompt: [{ type: 'text', text: 'first' }], requestedAt: 1 },
+      'mail'
+    )
+    await tick()
+    h.agent.reply(h.prompts[0]!, { stopReason: 'end_turn' })
+    await tick()
+    expect(since).toBeGreaterThan(1)
+    usage.resolve(undefined)
+    await tick()
   })
 
   it('settles in-flight steers as unknown on teardown', async () => {

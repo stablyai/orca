@@ -143,6 +143,7 @@ export class AcpTurnFlight {
   }
 
   private send(entry: AcpInFlightTurn, promptId: string, earlier?: AcpEarlierPromptAnswer): void {
+    entry.usageSince = this.ctx.deps.now()
     sendAcpTurnPrompt(
       this.ctx.deps,
       entry,

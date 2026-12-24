@@ -47,6 +47,18 @@ function asRecord(value: unknown): Record<string, unknown> | undefined {
   return value as Record<string, unknown>
 }
 
+function timestampMs(value: unknown): number | undefined {
+  if (typeof value === 'string') {
+    const parsed = Date.parse(value)
+    return Number.isFinite(parsed) ? parsed : undefined
+  }
+  const number = finiteNumber(value)
+  if (number === undefined || number <= 0) {
+    return undefined
+  }
+  return number > 1_000_000_000_000 ? number : number * 1000
+}
+
 function journalSafe(usage: CodebuddyTurnUsage): CodebuddyTurnUsage | undefined {
   const { credit, originalCredit, promptTokens, completionTokens, totalTokens, quotaPercent } =
     usage
@@ -69,15 +81,23 @@ export function parseCodebuddyTurnUsage(
     return undefined
   }
   const lines = text.split('\n')
-  for (let index = lines.length - 1; index >= 0; index--) {
+  let end = lines.length - 1
+  while (end >= 0 && lines[end].trim() === '') {
+    end -= 1
+  }
+  for (let index = end; index >= 0; index--) {
     const line = lines[index]
-    if (!line.includes('"assistant"')) {
+    if (!line.includes('"assistant"') && index !== end) {
       continue
     }
     let record: unknown
     try {
       record = JSON.parse(line)
     } catch {
+      // An incomplete terminal record cannot prove the last assistant message; never fall back.
+      if (index === end) {
+        return undefined
+      }
       continue
     }
     const parsed = asRecord(record)
@@ -85,7 +105,7 @@ export function parseCodebuddyTurnUsage(
       continue
     }
     // Without a timestamp at or after this turn's start, the record may belong to an earlier turn.
-    const timestamp = finiteNumber(parsed.timestamp)
+    const timestamp = timestampMs(parsed.timestamp)
     if (timestamp === undefined || timestamp < since) {
       return undefined
     }

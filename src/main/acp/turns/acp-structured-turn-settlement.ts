@@ -2,7 +2,7 @@ import type { SubmissionRejectionFact } from '../../../shared/agent-session/fail
 import type { AgentJournalItemIdentity } from '../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentJournalNotAnswered } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import type { StructuredAgentSessionCommandRun } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
-import { GENERIC_ACP_DIALECT } from '../acp-dialects/acp-dialect'
+import { GENERIC_ACP_DIALECT, type AcpPromptCancel } from '../acp-dialects/acp-dialect'
 import type { PromptResponse } from '../generated/acp-protocol.generated'
 import {
   AcpAuthRequiredError,
@@ -14,14 +14,24 @@ import { settleAcpAgentPromptError } from './acp-agent-prompt-error'
 import { acpPromptErrorDetail, acpPromptRejection } from './acp-prompt-failure'
 import type { AcpStructuredTurnsDeps, AcpTurnSend } from './acp-turn-dispatch-contract'
 
+export type AcpConfirmedAnswer = {
+  result: PromptResponse
+  /** Host clock when the answer arrived, before any billing wait. */
+  at: number
+  /** Cancellation context captured when the answer arrived. */
+  cancel?: AcpPromptCancel
+}
+
 export type AcpInFlightTurn = {
   send: AcpTurnSend
   /** Written to the wire; prevents a concurrent steer from overtaking the active prompt. */
   sent: boolean
+  /** Host clock when the prompt was actually sent; bounds transcript usage attribution. */
+  usageSince?: number
   /** Final answer is waiting for the async turn-usage reader before settlement. */
   settlingUsage?: true
   /** Confirmed answer kept for teardown while `settlingUsage` waits on billing. */
-  confirmedAnswer?: PromptResponse
+  confirmedAnswer?: AcpConfirmedAnswer
   /** Buffered: a steer answered before the active prompt yields, or an active prompt answered while
    *  its reply still streams ahead of a steer. */
   settled?: { ok: true; result: PromptResponse } | { ok: false; error: unknown }
@@ -216,7 +226,20 @@ export function settleAcpEndedTurns(
   deps.lane.translator.turnUsage.abort()
   for (const { entry, opened } of entries) {
     const { send } = entry
-    if (entry.settled?.ok || entry.confirmedAnswer !== undefined) {
+    const confirmed = entry.confirmedAnswer
+    if (opened && confirmed !== undefined) {
+      deps.lane.apply(
+        deps.lane.translator.promptResult(
+          send.clientMessageId,
+          confirmed.result,
+          confirmed.at,
+          confirmed.cancel
+        )
+      )
+    }
+    if (entry.settled?.ok || confirmed !== undefined) {
+      entry.confirmedAnswer = undefined
+      entry.settlingUsage = undefined
       sink.accept(send.clientMessageId, undefined, opened ? undefined : inFlight.steerStop)
     } else if (cause instanceof AcpAuthRequiredError) {
       if (opened) {

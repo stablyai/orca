@@ -4,10 +4,11 @@ import { join } from 'node:path'
 import { expect, it } from 'vitest'
 import { parseCodebuddyTurnUsage, readCodebuddyTurnUsage } from './codebuddy-turn-usage'
 
-const line = (rawUsage: unknown, role = 'assistant', timestamp = 1_000) =>
-  JSON.stringify({ type: 'message', role, timestamp, providerData: { rawUsage } })
+const BASE_MS = 1_700_000_000_000
+const SINCE = BASE_MS - 500
 
-const SINCE = 1_000
+const line = (rawUsage: unknown, role = 'assistant', timestamp: unknown = BASE_MS) =>
+  JSON.stringify({ type: 'message', role, timestamp, providerData: { rawUsage } })
 
 it('reads the last assistant rawUsage, ignoring user lines and bad JSON', () => {
   const text = [
@@ -39,7 +40,7 @@ it('returns undefined when no assistant rawUsage is present', () => {
 it('ignores an earlier assistant message when the last one has no usage', () => {
   const text = [
     line({ credit: 1, prompt_tokens: 10, completion_tokens: 2, total_tokens: 12 }),
-    JSON.stringify({ type: 'message', role: 'assistant', content: 'final', timestamp: 1_000 })
+    JSON.stringify({ type: 'message', role: 'assistant', content: 'final', timestamp: BASE_MS })
   ].join('\n')
   expect(parseCodebuddyTurnUsage(text, SINCE)).toBeUndefined()
 })
@@ -79,10 +80,10 @@ it('omits usage that cannot be bound to the current turn by timestamp', () => {
   const previousTurn = line(
     { credit: 1, prompt_tokens: 10, completion_tokens: 2, total_tokens: 12 },
     'assistant',
-    999
+    BASE_MS - 1_000
   )
   expect(parseCodebuddyTurnUsage(previousTurn, SINCE)).toBeUndefined()
-  expect(parseCodebuddyTurnUsage(previousTurn, 999)).toEqual({
+  expect(parseCodebuddyTurnUsage(previousTurn, BASE_MS - 1_000)).toEqual({
     credit: 1,
     promptTokens: 10,
     completionTokens: 2,
@@ -97,6 +98,27 @@ it('omits usage that cannot be bound to the current turn by timestamp', () => {
   expect(parseCodebuddyTurnUsage(noTimestamp, SINCE)).toBeUndefined()
 })
 
+it('normalizes ISO and epoch-second timestamps', () => {
+  const rawUsage = { credit: 1, prompt_tokens: 10, completion_tokens: 2, total_tokens: 12 }
+  expect(parseCodebuddyTurnUsage(line(rawUsage, 'assistant', BASE_MS / 1000), SINCE)).toEqual({
+    credit: 1,
+    promptTokens: 10,
+    completionTokens: 2,
+    totalTokens: 12
+  })
+  expect(
+    parseCodebuddyTurnUsage(line(rawUsage, 'assistant', new Date(BASE_MS).toISOString()), SINCE)
+  ).toEqual({ credit: 1, promptTokens: 10, completionTokens: 2, totalTokens: 12 })
+})
+
+it('does not fall back to earlier usage after an incomplete terminal record', () => {
+  const text = [
+    line({ credit: 1, prompt_tokens: 10, completion_tokens: 2, total_tokens: 12 }),
+    '{"type":"message","role":"assistant","timestamp":'
+  ].join('\n')
+  expect(parseCodebuddyTurnUsage(text, SINCE)).toBeUndefined()
+})
+
 it('reads the session transcript from the launch config directory asynchronously', async () => {
   const configDir = await mkdtemp(join(tmpdir(), 'codebuddy-usage-'))
   const sessionId = '11111111-2222-3333-4444-555555555555'
@@ -106,23 +128,25 @@ it('reads the session transcript from the launch config directory asynchronously
     await mkdir(bucket, { recursive: true })
     await writeFile(
       join(bucket, `${sessionId}.jsonl`),
-      `${line({ credit: 1, prompt_tokens: 10, completion_tokens: 2, total_tokens: 12 }, 'assistant', 2_000)}\n`
+      `${line({ credit: 1, prompt_tokens: 10, completion_tokens: 2, total_tokens: 12 }, 'assistant', BASE_MS + 1_000)}\n`
     )
-    expect(await readCodebuddyTurnUsage(sessionId, env, { since: 1_000 })).toEqual({
+    expect(await readCodebuddyTurnUsage(sessionId, env, { since: BASE_MS })).toEqual({
       credit: 1,
       promptTokens: 10,
       completionTokens: 2,
       totalTokens: 12
     })
-    expect(await readCodebuddyTurnUsage(sessionId, env, { since: 3_000 })).toBeUndefined()
+    expect(await readCodebuddyTurnUsage(sessionId, env, { since: BASE_MS + 5_000 })).toBeUndefined()
     expect(
       await readCodebuddyTurnUsage(sessionId, env, {
-        since: 1_000,
+        since: BASE_MS,
         signal: AbortSignal.abort()
       })
     ).toBeUndefined()
     expect(
-      await readCodebuddyTurnUsage('00000000-0000-0000-0000-000000000000', env, { since: 1_000 })
+      await readCodebuddyTurnUsage('00000000-0000-0000-0000-000000000000', env, {
+        since: BASE_MS
+      })
     ).toBeUndefined()
   } finally {
     await rm(configDir, { recursive: true, force: true })
