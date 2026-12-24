@@ -1,12 +1,14 @@
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { useSyncExternalStore } from 'react'
 import { createListenerSet } from '../../../../src/shared/collections/listener-set'
+import { areStructurallyEqual } from '../../worktree/catalog/structural-equality'
 import type { HomeComputerEntry } from './home-computer-record'
 
 export const HOME_BOT_PINS_KEY = 'orca:homeBotPins:v1'
 
-type Pins = { keys: readonly string[]; folded: boolean }
+export type Pins = { keys: readonly string[]; folded: boolean }
 type Computers = ReadonlyMap<string, string>
+type Listed = ReadonlySet<string>
 export type PinEdit = (pins: Pins) => Pins
 export type HomeBotPlace = { position: number; count: number }
 /** Where each listed pin stands among them, by its row's key or its folder's pin key, in order. */
@@ -46,20 +48,28 @@ export function seedHomeBotPins(read: Promise<string | null | undefined>): void 
   })
 }
 
-/** Shows a change at once and saves it over what storage holds, so one that fails leaves no trace. */
-export function editHomeBotPins(computers: Computers, edit: PinEdit): Promise<boolean> {
-  const change = (pins: Pins) => edit({ ...pins, keys: resolvedPins(pins.keys, computers) })
+/** Shows a change at once and saves it over what storage holds, so one that fails leaves no trace.
+ *  Resolves with the saved pins it changed, or null when it failed. */
+export function editHomeBotPins(
+  computers: Computers,
+  edit: PinEdit
+): Promise<readonly string[] | null> {
+  const change = (pins: Pins) => {
+    const next = edit({ ...pins, keys: resolvedPins(pins.keys, computers) })
+    return areStructurallyEqual(next.keys, pins.keys) ? { ...next, keys: pins.keys } : next
+  }
   pending = [...pending, change]
   publish()
   const write = writeChain.then(async () => {
     try {
       saved ??= decode(await AsyncStorage.getItem(HOME_BOT_PINS_KEY))
+      const before = resolvedPins(saved.keys, computers)
       const next = change(saved)
       await AsyncStorage.setItem(HOME_BOT_PINS_KEY, JSON.stringify(next))
       saved = next
-      return true
+      return before
     } catch {
-      return false
+      return null
     } finally {
       pending = pending.filter((waiting) => waiting !== change)
       publish()
@@ -83,14 +93,15 @@ export const homeComputers = (routes: readonly HomeComputerEntry[]): Computers =
 
 /** Rows' and folders' keys start with their route: naming its computer instead keeps a pin when
  *  the phone reaches that computer another way, or first learns which one it is. */
-export function resolvedPins(keys: readonly string[], computers: Computers): string[] {
-  const resolved = keys.map((key) => {
-    const end = key.lastIndexOf('\n')
-    const route = key.slice(0, end)
-    return (computers.get(route) ?? route) + key.slice(end)
-  })
-  return [...new Set(resolved)]
+export function resolvedPin(key: string, computers: Computers): string {
+  const end = key.lastIndexOf('\n')
+  const route = key.slice(0, end)
+  return (computers.get(route) ?? route) + key.slice(end)
 }
+
+const resolvedPins = (keys: readonly string[], computers: Computers): string[] => [
+  ...new Set(keys.map((key) => resolvedPin(key, computers)))
+]
 
 export function homeBotPlaces(
   pins: readonly string[],
@@ -100,19 +111,21 @@ export function homeBotPlaces(
   if (pins.length === 0) {
     return new Map()
   }
-  const listedAs = new Map(Array.from(listed, (key) => [resolvedPins([key], computers)[0]!, key]))
+  const listedAs = new Map(Array.from(listed, (key) => [resolvedPin(key, computers), key]))
   const order = resolvedPins(pins, computers).flatMap((pin) => listedAs.get(pin) ?? [])
   return new Map(order.map((key, at) => [key, { position: at + 1, count: order.length }]))
 }
 
-export function withPin(pins: Pins, key: string, opens: boolean, at = pins.keys.length): Pins {
+/** Adds a pin, opening the section when no other pin is listed in it. */
+export function withPin(pins: Pins, key: string, listed: Listed, at = pins.keys.length): Pins {
   const keys = [...pins.keys.slice(0, at), key, ...pins.keys.slice(at)]
-  return pins.keys.includes(key) ? pins : { keys, folded: pins.folded && !opens }
+  const folded = pins.folded && pins.keys.some((pin) => listed.has(pin))
+  return pins.keys.includes(key) ? pins : { keys, folded }
 }
 
 /** Trades places with the next listed pin; the ones that aren't listed keep their slots. */
-export function withPinMoved(pins: Pins, key: string, by: number, listed: readonly string[]): Pins {
-  const order = pins.keys.filter((pin) => listed.includes(pin))
+export function withPinMoved(pins: Pins, key: string, by: number, listed: Listed): Pins {
+  const order = pins.keys.filter((pin) => listed.has(pin))
   const other = order[order.indexOf(key) + by]
   if (!order.includes(key) || other === undefined) {
     return pins

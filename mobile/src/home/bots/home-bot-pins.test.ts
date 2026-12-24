@@ -1,11 +1,16 @@
 // The phone's saved pins, through the real store: what a failed or late read and write may change.
-import { beforeEach, expect, it, vi } from 'vitest'
+import { createElement } from 'react'
+import { act, create, type ReactTestRenderer } from 'react-test-renderer'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import type * as TransientToastModule from '../../components/feedback/TransientToast'
 import type * as HomeBotPins from './home-bot-pins'
+import type * as UseHomeBotPins from './use-home-bot-pins'
 
 const storage = vi.hoisted(() => ({
   value: null as string | null,
   failReads: 0,
-  writes: [] as ('ok' | 'fail')[]
+  writes: [] as ('ok' | 'fail')[],
+  hold: null as Promise<void> | null
 }))
 vi.mock('@react-native-async-storage/async-storage', () => ({
   default: {
@@ -17,6 +22,7 @@ vi.mock('@react-native-async-storage/async-storage', () => ({
       return storage.value
     },
     setItem: async (_key: string, value: string) => {
+      await storage.hold
       if (storage.writes.shift() === 'fail') {
         throw new Error('write')
       }
@@ -24,6 +30,43 @@ vi.mock('@react-native-async-storage/async-storage', () => ({
     }
   }
 }))
+
+type Sheet = {
+  visible: boolean
+  message?: string
+  actions: { id: string; onPress: () => void }[]
+  onClose: () => void
+}
+type Toast = { message: string | null; action: { label: string; onPress: () => void } | null }
+const drawn = vi.hoisted(() => ({ sheet: null as unknown, toast: null as unknown }))
+vi.mock('react-native', () => ({
+  AccessibilityInfo: { announceForAccessibility: () => {} },
+  AppState: {},
+  Platform: { OS: 'ios' },
+  StyleSheet: { create: (styles: unknown) => styles }
+}))
+vi.mock('lucide-react-native', () => ({ ArrowDown: '', ArrowUp: '', Pin: '', PinOff: '' }))
+vi.mock('../../components/motion/page-motion', () => ({}))
+vi.mock('../../components/motion/css-transition', () => ({}))
+vi.mock('../../components/sheets/ActionSheetModal', () => ({
+  ActionSheetModal: (props: unknown) => {
+    drawn.sheet = props
+    return null
+  }
+}))
+vi.mock('../../components/feedback/TransientToast', async (importOriginal) => ({
+  ...(await importOriginal<typeof TransientToastModule>()),
+  TransientToast: (props: unknown) => {
+    drawn.toast = props
+    return null
+  }
+}))
+vi.mock('./MobileHomeBotFace', () => ({ botFaceState: () => 'idle' }))
+vi.mock('../../i18n/use-mobile-translation', () => {
+  const t = (_key: string, text: string, values: Record<string, unknown> = {}) =>
+    text.replace(/{{(\w+)}}/g, (_match, name: string) => String(values[name]))
+  return { useMobileTranslation: () => t }
+})
 
 const NONE = new Map<string, string>()
 const A = 'mac\nlocal\nbot:a'
@@ -35,15 +78,15 @@ let store: typeof HomeBotPins
 const names = (keys: readonly string[]) => keys.map((key) => key.slice(key.lastIndexOf(':') + 1))
 const shown = () => names(store.readHomeBotPins().keys).join('')
 const disk = () => names(JSON.parse(storage.value ?? '{"keys":[]}').keys).join('')
-const pin = (key: string, opens = false, at?: number) =>
-  store.editHomeBotPins(NONE, (pins) => store.withPin(pins, key, opens, at))
+const pin = (key: string, at?: number) =>
+  store.editHomeBotPins(NONE, (pins) => store.withPin(pins, key, new Set(ABC), at))
 const unpin = (key: string) =>
   store.editHomeBotPins(NONE, (pins) => ({
     ...pins,
     keys: pins.keys.filter((other) => other !== key)
   }))
-const move = (key: string, by: number, listed: readonly string[] = ABC) =>
-  store.editHomeBotPins(NONE, (pins) => store.withPinMoved(pins, key, by, listed))
+const move = (key: string, by: number) =>
+  store.editHomeBotPins(NONE, (pins) => store.withPinMoved(pins, key, by, new Set(ABC)))
 
 async function start(keys: readonly string[], folded = false) {
   storage.value = JSON.stringify({ keys, folded })
@@ -52,7 +95,7 @@ async function start(keys: readonly string[], folded = false) {
 }
 
 beforeEach(async () => {
-  Object.assign(storage, { value: null, failReads: 0, writes: [] })
+  Object.assign(storage, { value: null, failReads: 0, writes: [], hold: null })
   vi.resetModules()
   store = await import('./home-bot-pins')
 })
@@ -62,7 +105,7 @@ it('goes back to the last saved order however many quick moves fail', async () =
   storage.writes = ['fail', 'fail']
   const both = [move(C, -1), move(C, -1)]
   expect(shown()).toBe('cab')
-  expect(await Promise.all(both)).toEqual([false, false])
+  expect(await Promise.all(both)).toEqual([null, null])
   expect([shown(), disk()]).toEqual(['abc', 'abc'])
 
   storage.writes = ['ok', 'fail']
@@ -73,7 +116,7 @@ it('goes back to the last saved order however many quick moves fail', async () =
 it('never saves a failed change along with a later one', async () => {
   await start([A, B])
   storage.writes = ['fail', 'ok']
-  expect(await Promise.all([pin(C), move(B, -1)])).toEqual([false, true])
+  expect(await Promise.all([pin(C), move(B, -1)])).toEqual([null, [A, B]])
   expect([shown(), disk()]).toEqual(['ba', 'ba'])
 
   storage.writes = ['fail', 'ok']
@@ -85,7 +128,7 @@ it('undoes one change and keeps the moves made since', async () => {
   await start(ABC)
   await unpin(A)
   await move(C, -1)
-  await pin(A, false, 0)
+  await pin(A, 0)
   expect([shown(), disk()]).toEqual(['acb', 'acb'])
   await pin(A)
   expect(shown()).toBe('acb')
@@ -95,9 +138,9 @@ it('reads again before it edits a list it could not read, and refuses to guess',
   storage.value = JSON.stringify({ keys: ABC, folded: false })
   store.seedHomeBotPins(Promise.resolve(undefined))
   storage.failReads = 1
-  expect(await unpin(B)).toBe(false)
+  expect(await unpin(B)).toBeNull()
   expect(disk()).toBe('abc')
-  expect(await unpin(B)).toBe(true)
+  expect(await unpin(B)).toEqual(ABC)
   expect([shown(), disk()]).toEqual(['ac', 'ac'])
 })
 
@@ -138,10 +181,119 @@ it('moves past pins that are not listed without moving them', async () => {
 
 it('opens the fold for the first pin that shows, and no later one', async () => {
   await start(['gone\nlocal\nbot:x'], true)
-  await pin(A, true)
+  await pin(A)
   expect(store.readHomeBotPins().folded).toBe(false)
   await store.editHomeBotPins(NONE, (pins) => ({ ...pins, folded: true }))
   await pin(B)
   expect(store.readHomeBotPins()).toMatchObject({ folded: true })
   expect(disk()).toBe('xab')
+})
+
+it('keeps the same key list through a fold, so nothing that reads the order runs again', async () => {
+  await start([A, 'gone\nlocal\nbot:x', B])
+  const { keys } = store.readHomeBotPins()
+  store.foldHomeBotPins(true)
+  expect(store.readHomeBotPins()).toEqual({ keys, folded: true })
+  expect(store.readHomeBotPins().keys).toBe(keys)
+  await vi.waitFor(() => expect(JSON.parse(storage.value!).folded).toBe(true))
+  expect(store.readHomeBotPins().keys).toBe(keys)
+})
+
+// The hook below runs with the real store and message timers; only what it draws is captured.
+let pins: ReturnType<typeof UseHomeBotPins.useHomeBotPins>
+let renderer: ReactTestRenderer | undefined
+const sheet = () => drawn.sheet as Sheet
+const toast = () => drawn.toast as Toast
+const settle = () => act(async () => void (await new Promise((done) => setTimeout(done))))
+const press = async (run: () => void) => {
+  act(run)
+  await settle()
+}
+const choose = (id: string) =>
+  sheet()
+    .actions.find((action) => action.id === id)!
+    .onPress()
+
+async function mount() {
+  const { useHomeBotPins } = await import('./use-home-bot-pins')
+  const rows = ABC.map((key) => ({ key, kind: 'bot', title: key.slice(-1), computerKey: 'mac' }))
+  const source = { routes: [], rows: [], hostNames: new Map() }
+  function Harness() {
+    pins = useHomeBotPins(rows as never, source, 0)
+    return pins.overlay
+  }
+  act(() => {
+    renderer = create(createElement(Harness))
+  })
+}
+
+afterEach(() => {
+  act(() => renderer?.unmount())
+  renderer = undefined
+})
+
+it('offers no Undo for a pin that storage already had when the first read failed', async () => {
+  storage.value = JSON.stringify({ keys: [A, B], folded: false })
+  store.seedHomeBotPins(Promise.resolve(undefined))
+  await mount()
+  await press(() => pins.onPin.run(A, 'pin'))
+  expect(toast()).toMatchObject({ message: 'Pinned a', action: null })
+  expect(disk()).toBe('ab')
+})
+
+it('undoes an unpin to its saved place, not one that a failed move only showed', async () => {
+  await start(ABC)
+  await mount()
+  storage.writes = ['fail', 'ok', 'ok']
+  await press(() => {
+    pins.onPin.run(C, 'up')
+    pins.onPin.run(C, 'unpin')
+  })
+  expect(disk()).toBe('ab')
+  await press(() => toast().action!.onPress())
+  expect(disk()).toBe('abc')
+})
+
+it('drops a failure as soon as that pin saves, in the sheet and after it closes', async () => {
+  await start(ABC)
+  await mount()
+  await press(() => pins.onPin.open(C))
+  storage.writes = ['fail']
+  await press(() => choose('up'))
+  expect(sheet().message).toBe('Couldn’t save pins')
+  await press(() => choose('up'))
+  expect(sheet().message).toBe('Pinned, 2 of 3')
+  await press(() => sheet().onClose())
+  expect(toast().message).toBeNull()
+})
+
+it('shows a late failure only for its own pin, and a late success does not hide it', async () => {
+  await start(ABC)
+  await mount()
+  let release = () => {}
+  storage.hold = new Promise((done) => (release = done))
+  storage.writes = ['fail', 'ok']
+  act(() => pins.onPin.open(C))
+  act(() => choose('up'))
+  act(() => sheet().onClose())
+  act(() => pins.onPin.open(B))
+  act(() => choose('up'))
+  await press(release)
+  expect(disk()).toBe('bac')
+  expect(sheet()).toMatchObject({ visible: true, message: 'Pinned, 1 of 3' })
+  await press(() => sheet().onClose())
+  await press(() => pins.onPin.open(C))
+  expect(sheet().message).toBe('Couldn’t save pins')
+})
+
+it('keeps the choices a closing sheet had', async () => {
+  await mount()
+  await press(() => pins.onPin.open(A))
+  await press(() => {
+    choose('pin')
+    sheet().onClose()
+  })
+  expect(sheet()).toMatchObject({ visible: false, actions: [{ id: 'pin' }] })
+  await press(() => pins.onPin.open(A))
+  expect(sheet().actions.map((action) => action.id)).toEqual(['unpin'])
 })

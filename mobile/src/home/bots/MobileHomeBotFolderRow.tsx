@@ -210,7 +210,10 @@ function HomeBotFolderRowComponent(
   const reduceMotion = useReduceMotion()
   return (
     <View style={styles.cell}>
-      <MotionView pointerEvents="none" style={[styles.rail, SWAP, { opacity: folded ? 0 : 1 }]}>
+      <MotionView
+        pointerEvents="none"
+        style={[styles.rail, SWAP, { opacity: folded || props.count === 0 ? 0 : 1 }]}
+      >
         <LineageRail depth={1} fades={false} top={RAIL_TOP} center={BOT_RAIL_CENTER} />
       </MotionView>
       <Pressable

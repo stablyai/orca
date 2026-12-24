@@ -37,6 +37,7 @@ export const MobileHomeBotsList = memo(function MobileHomeBotsList(props: {
   rows: readonly HomeBotRow[]
   listedRows: readonly HomeBotRow[]
   folders: readonly HomeBotFolder[]
+  titles: ReadonlyMap<string, string>
   places: HomeBotPlaces
   pinsFolded: boolean
   onPin: HomeBotPinHandlers
@@ -53,7 +54,7 @@ export const MobileHomeBotsList = memo(function MobileHomeBotsList(props: {
 }) {
   const t = useMobileTranslation()
   const styles = useThemedStyles(stylesSheet)
-  const { rows, listedRows, folders, asks, narrowed, places, pinsFolded, onPin } = props
+  const { rows, listedRows, folders, asks, narrowed, titles, places, pinsFolded, onPin } = props
   const arranged = useMemo(() => {
     const askingByKey = new Map<string, HomeBotRow>()
     const rest: HomeBotRow[] = []
@@ -83,7 +84,6 @@ export const MobileHomeBotsList = memo(function MobileHomeBotsList(props: {
       (row) => row.key
     )
     const foldersById = new Map(folders.map((folder) => [folder.id, folder]))
-    const titleOf = new Map(listedRows.map((row) => [row.key, row.title]))
     const isElsewhere = (key: string) => places.has(key) || asks.has(key)
     for (const folder of folders) {
       // A pinned folder keeps its place even when all its bots are listed elsewhere.
@@ -96,7 +96,8 @@ export const MobileHomeBotsList = memo(function MobileHomeBotsList(props: {
       names.set(name, (names.get(name) ?? 0) + 1)
     }
     const entries: Entry[] = [
-      ...[...pinnedRows, ...loose].map((row): Entry => ({ kind: 'bot', at: row.activityAt, row })),
+      ...loose.map((row): Entry => ({ kind: 'bot', at: row.activityAt, row })),
+      ...pinnedRows.map((row): Entry => ({ kind: 'bot', at: row.activityAt, row })),
       ...filed.map((folder): Entry => {
         const members = [...folder.rows].sort(newestFirst)
         const source = foldersById.get(folder.id)
@@ -108,9 +109,7 @@ export const MobileHomeBotsList = memo(function MobileHomeBotsList(props: {
             ...folder,
             keys: source?.keys ?? [],
             pinKey: source?.pinKey ?? '',
-            elsewhere: (source?.keys ?? [])
-              .filter(isElsewhere)
-              .map((key) => titleOf.get(key) ?? ''),
+            elsewhere: (source?.keys ?? []).filter(isElsewhere).map((key) => titles.get(key) ?? ''),
             hostLabel,
             rows: members,
             // Two desktops' folders with one name say whose each is.
@@ -122,11 +121,15 @@ export const MobileHomeBotsList = memo(function MobileHomeBotsList(props: {
         }
       })
     ].sort((a, b) => b.at - a.at)
+    if (places.size === 0) {
+      return { asking, pinned: [], pinnedAsks, entries, all: entries }
+    }
     const placeOf = (entry: Entry) =>
       places.get(entry.kind === 'bot' ? entry.row.key : entry.folder.pinKey)?.position ?? 0
     const pinned = entries.filter(placeOf).sort((a, b) => placeOf(a) - placeOf(b))
-    return { asking, pinned, pinnedAsks, entries: entries.filter((entry) => !placeOf(entry)) }
-  }, [listedRows, folders, asks, places])
+    const unpinned = entries.filter((entry) => !placeOf(entry))
+    return { asking, pinned, pinnedAsks, entries: unpinned, all: entries }
+  }, [listedRows, folders, asks, titles, places])
   const named = useMemo(() => {
     const keys = sameNameKeys(narrowed ? rows : listedRows)
     const words = props.query.trim().toLowerCase()
@@ -146,7 +149,7 @@ export const MobileHomeBotsList = memo(function MobileHomeBotsList(props: {
   }, [])
   // Seed once per folder so a refresh cannot change the phone's disclosure state.
   let seeded: Map<string, boolean> | undefined
-  for (const entry of [...arranged.pinned, ...arranged.entries]) {
+  for (const entry of arranged.all) {
     if (entry.kind === 'folder' && !folds.has(entry.folder.id)) {
       if (!seeded) {
         seeded = new Map(folds)
