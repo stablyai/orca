@@ -17,10 +17,6 @@ export type MobilePushFilter = {
   onlyWhenDesktopAway?: boolean
   onlyWhenAgentNeedsInput?: boolean
   sound?: boolean
-  /** The phone app keeps its icon count current, so it can be sent one. */
-  badge?: boolean
-  /** The iOS app clears its icon badge on open, so live lease renewals need not resend unchanged counts. */
-  clearBadgeOnOpen?: boolean
 }
 
 export const MOBILE_PUSH_TOKEN_DIGEST_MAX_CHARS = 128
@@ -64,9 +60,7 @@ function parseFilter(value: unknown): MobilePushFilter | null {
     (filter.onlyWhenDesktopAway !== undefined && typeof filter.onlyWhenDesktopAway !== 'boolean') ||
     (filter.onlyWhenAgentNeedsInput !== undefined &&
       typeof filter.onlyWhenAgentNeedsInput !== 'boolean') ||
-    (filter.sound !== undefined && typeof filter.sound !== 'boolean') ||
-    (filter.badge !== undefined && typeof filter.badge !== 'boolean') ||
-    (filter.clearBadgeOnOpen !== undefined && typeof filter.clearBadgeOnOpen !== 'boolean')
+    (filter.sound !== undefined && typeof filter.sound !== 'boolean')
   ) {
     return null
   }
@@ -77,11 +71,7 @@ function parseFilter(value: unknown): MobilePushFilter | null {
     ...(typeof filter.onlyWhenAgentNeedsInput === 'boolean'
       ? { onlyWhenAgentNeedsInput: filter.onlyWhenAgentNeedsInput }
       : {}),
-    ...(typeof filter.sound === 'boolean' ? { sound: filter.sound } : {}),
-    ...(typeof filter.badge === 'boolean' ? { badge: filter.badge } : {}),
-    ...(typeof filter.clearBadgeOnOpen === 'boolean'
-      ? { clearBadgeOnOpen: filter.clearBadgeOnOpen }
-      : {})
+    ...(typeof filter.sound === 'boolean' ? { sound: filter.sound } : {})
   }
 }
 
