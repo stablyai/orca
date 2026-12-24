@@ -115,7 +115,8 @@ async function launch(
     run?: BotRunFields
     text?: string
     notStarted?: BotRequestAsker[]
-  } = {}
+    shownTabs: string[]
+  } = { shownTabs: [] }
   const send = { sessionId: 's-1', clientMessageId: 'm-1', fingerprint: 'f' }
   const sessions: BotAutomationSessions = {
     startConversation: async (_bot, input) => {
@@ -127,6 +128,9 @@ async function launch(
     sendToBotChat: async () => send,
     sendToSession: async () => send,
     release: async () => {},
+    showTab: async (_bot, sessionId) => {
+      sent.shownTabs.push(sessionId)
+    },
     sendToChat: async (_bot, home, text, run) => {
       sent.home = home
       sent.run = run
@@ -311,6 +315,18 @@ describe('a teammate’s automation results land in their Home', () => {
     } as Parameters<typeof deliverBotRunResult>[1])
     expect(completion.status).toBe('completed')
     expect(homes).toEqual([{ accountId: ALICE_ID }])
+  })
+})
+
+describe('a run whose chat is listed under the bot', () => {
+  it.each([
+    [{ runsIn: 'new', resultsTo: 'none', showRunChat: true }, ['s-1']],
+    [{ runsIn: 'new', resultsTo: 'none' }, []],
+    // Saved flags another choice left behind change nothing.
+    [{ runsIn: 'new', resultsTo: 'chat', showRunChat: true }, []],
+    [{ runsIn: 'chat', resultsTo: 'none', showRunChat: true }, []]
+  ] as const)('%o shows %o', async (target, shown) => {
+    expect((await launch({ botId: bot.id, ...target })).shownTabs).toEqual(shown)
   })
 })
 

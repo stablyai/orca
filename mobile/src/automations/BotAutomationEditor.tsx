@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Text, View } from 'react-native'
 import { Zap } from 'lucide-react-native'
 import type { AutomationOwnerPrecondition } from '../../../src/shared/automations/ownership/automation-owner-precondition'
+import { AUTOMATION_SHOW_RUN_CHAT_RUNTIME_CAPABILITY } from '../../../src/shared/automations/automation-runtime-capabilities'
 import type { AutomationEventSource } from '../../../src/shared/automation-event-triggers'
 import {
   botEventsHaveThreads,
@@ -19,6 +20,7 @@ import { spacing } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
+import { useRuntimeCapability } from '../transport/connection/use-runtime-capability'
 import { MobileBotAvatar } from '../bots/MobileBotAvatar'
 import { mobileBotAvatarSource } from '../bots/host-bot-row-facts'
 import type { PhoneBot } from '../bots/host-bots-operations'
@@ -94,6 +96,11 @@ export function BotAutomationEditor(props: {
     []
   )
   const { client, automationId, expectedOwner } = props
+  const listsRunChats = useRuntimeCapability(
+    client,
+    props.online,
+    AUTOMATION_SHOW_RUN_CHAT_RUNTIME_CAPABILITY
+  )
 
   useEffect(() => {
     if (!client) {
@@ -278,7 +285,8 @@ export function BotAutomationEditor(props: {
               botId,
               runsIn: target.runsIn,
               resultsTo: target.resultsTo,
-              ...(target.letBotReact ? { letBotReact: true } : {})
+              ...(target.letBotReact ? { letBotReact: true } : {}),
+              ...(target.showRunChat ? { showRunChat: true } : {})
             }
           })
         }
@@ -393,6 +401,7 @@ export function BotAutomationEditor(props: {
             botRow={botRow}
             agents={agents}
             threadReplies={props.threadReplies}
+            listsRunChats={listsRunChats}
             hasEventThread={botEventsHaveThreads(draft.eventsOnly, events)}
             present={props.present}
             disabled={disabled}

@@ -4,6 +4,7 @@ import type {
 } from '../../shared/automations/automation-definition'
 import type { AutomationRun } from '../../shared/automations/history/automation-run'
 import { onceDueAt } from '../../shared/automation-once'
+import { showsRunChat } from '../../shared/automations/bot-automation-target-edit'
 import { automationRunMemoryLabel } from '../bots/bot-turn-source'
 import { automationRunOperationId } from './launch/automation-run-operation'
 import { LINEAR_ISSUE_KEY_PATTERN } from '../../shared/connector-bot-linear-contract'
@@ -64,6 +65,8 @@ export type BotAutomationSessions = {
     sessionId: string,
     reconcile?: { automationId: string; bot: Bot; scheduledFor: number; succeeded: boolean }
   ): Promise<void>
+  /** Gives a run's own conversation a tab, without focus, so it lists under the bot. Never rejects. */
+  showTab?(bot: Bot, sessionId: string): Promise<void>
   /** That person's Home Chat, created on first use. */
   sendToChat(bot: Bot, home: BotHomeOf, text: string, run?: BotRunFields): Promise<BotRunSend>
   /** Whose Home an automation's "chat" runs use. */
@@ -314,6 +317,9 @@ export function createBotAutomationDispatcher(
     if (!gate.open()) {
       turns.dispose()
       gate.check()
+    }
+    if (automation.bot && showsRunChat({ ...automation.bot, runsIn })) {
+      void sessions.showTab?.(target.bot, send.sessionId)
     }
     return launchFor(send)
   }

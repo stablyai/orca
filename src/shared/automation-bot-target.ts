@@ -42,6 +42,9 @@ export type AutomationBotTarget = {
   /** Results to the bot's Chat start a turn, as a message the bot answers; off, they wait there as a
    *  note it reads with the person's next message. Older hosts drop it and always start one. */
   letBotReact?: boolean
+  /** With runsIn 'new' and resultsTo 'none': each run's chat gets a tab, so it lists under the bot.
+   *  Older hosts drop it. */
+  showRunChat?: boolean
   /** Its own agent and launch for runs in a new conversation; absent, the bot's. Kept when the bot
    *  switches agents, since a launch belongs to its agent. Older hosts drop it. */
   agentSetup?: BotAgentSetup

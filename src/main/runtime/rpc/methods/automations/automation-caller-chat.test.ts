@@ -26,6 +26,7 @@ const CLEARED_THREAD = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc'
 const NOW = Date.parse('2030-01-01T12:00:00.000Z')
 
 type WaitParams = {
+  runsInDefault?: true
   once?: { by: number }
   callerSessionId?: string
   bot?: AutomationBotTarget
@@ -130,6 +131,13 @@ it('saves a caller-bound wait by the stable chat ID using only keyed record read
       at({ ...target, chat: { sessionId: HOME } })
     )
     expect(await send({})).toMatchObject(at(target))
+    // A recurring automation moves into the chat that made it, unless each run lists its own chat.
+    const nowhere: AutomationBotTarget = { ...target, runsIn: 'new', resultsTo: 'none' }
+    expect(await send({ runsInDefault: true, bot: nowhere })).toMatchObject(
+      at({ ...nowhere, runsIn: 'chat' })
+    )
+    const newChat = { ...nowhere, showRunChat: true }
+    expect(await send({ runsInDefault: true, bot: newChat })).toMatchObject(at(newChat))
     expect(listed).toHaveBeenCalledTimes(0)
     expect(listedCleared).toHaveBeenCalledTimes(0)
 

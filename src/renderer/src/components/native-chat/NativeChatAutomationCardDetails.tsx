@@ -22,6 +22,7 @@ import {
   updateAutomationForTarget,
   type AutomationHostTarget
 } from '@/components/automations/hosts/automation-host-client'
+import { showsRunChat } from '../../../../shared/automations/bot-automation-target-edit'
 import { botAutomationWhenParts } from '../../../../shared/bots/bot-automation-when'
 import type {
   Automation,
@@ -176,7 +177,13 @@ function ReadyDetails({
           <NativeChatCardFact
             label={t('components.native-chat.automationSaved.results', 'Results')}
           >
-            {resultsPlace(automation.bot?.resultsTo)}
+            {!automation.bot || !showsRunChat(automation.bot)
+              ? resultsPlace(automation.bot?.resultsTo)
+              : botName
+                ? t('automations.botTarget.resultsToNewChat', 'A new chat in {{name}}', {
+                    name: botName
+                  })
+                : resultsPlace(undefined)}
           </NativeChatCardFact>
           <NativeChatCardFact label={t('components.native-chat.automationSaved.agent', 'Agent')}>
             {automationAgentLabel(automation)}

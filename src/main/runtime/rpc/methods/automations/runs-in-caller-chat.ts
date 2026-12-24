@@ -1,3 +1,4 @@
+import { showsRunChat } from '../../../../../shared/automations/bot-automation-target-edit'
 import type { AutomationBotTarget } from '../../../../../shared/automations/automation-definition'
 import { botOfSession } from '../../../../bots/bot-session-tabs'
 import { botGroupRoomChat } from '../../../../bots/bot-group-automation-run'
@@ -84,10 +85,13 @@ export async function targetInCallerChat(
   target: AutomationBotTarget,
   once: boolean
 ): Promise<AutomationBotTarget> {
-  // A recurring thread answer or own agent needs a new conversation; a wait runs in the chat that made it.
+  // These need a new conversation each run; a wait runs in the chat that made it.
   const movable = once
     ? target.runsIn === 'chat'
-    : target.runsIn === 'new' && target.resultsTo !== 'thread' && !target.agentSetup
+    : target.runsIn === 'new' &&
+      target.resultsTo !== 'thread' &&
+      !showsRunChat(target) &&
+      !target.agentSetup
   if (!caller || target.chat || !movable) {
     return target
   }

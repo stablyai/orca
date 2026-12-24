@@ -9780,6 +9780,7 @@
       "resultsToThread": "The event’s thread",
       "resultsToChannel": "A channel",
       "resultsToLinear": "A Linear issue",
+      "resultsToNewChat": "A new chat in {{name}}",
       "resultsToNone": "Nowhere",
       "channelPlaceholder": "#channel or a Slack link",
       "channelLabel": "Channel",
