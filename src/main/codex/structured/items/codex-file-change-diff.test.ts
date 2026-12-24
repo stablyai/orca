@@ -48,6 +48,20 @@ function fileChangeEdits(changes: unknown[]) {
   )
 }
 
+it.each([
+  ['add', 'added', 2, 0, 'add'],
+  ['delete', 'deleted', 0, 2, 'del']
+] as const)(
+  'shows a standalone Codex %s as a whole-file edit',
+  (type, changeKind, added, removed, sign) => {
+    const path = '/w/notes.txt'
+    expect(fileChangeEdits([{ path, kind: { type }, diff: 'one\ntwo\n' }])).toEqual({
+      summary: [{ path, oldPath: null, changeKind, added, removed }],
+      cardRows: [[`${sign}:one:1`, `${sign}:two:2`]]
+    })
+  }
+)
+
 describe('Codex multi-file fileChange', () => {
   it('names every file of one apply_patch, whatever each change did', () => {
     expect(

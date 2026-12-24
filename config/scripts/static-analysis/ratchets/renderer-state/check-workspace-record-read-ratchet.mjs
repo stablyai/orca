@@ -1,6 +1,9 @@
 import process from 'node:process'
 import { pathToFileURL } from 'node:url'
-import { readTrackedSources, runCountRatchet } from '../../ratchet-baseline/ratchet-baseline.mjs'
+import {
+  readTrackedSourcesMatching,
+  runCountRatchet
+} from '../../ratchet-baseline/ratchet-baseline.mjs'
 
 // Ratchet direct renderer workspace-record reads downward as sidebar records move to main’s feed (§2/§9); old-copy readers would silently go stale.
 // Lower bound misses destructuring/computed access; compiler guards removed fields. Writers remain until their migration.
@@ -60,7 +63,12 @@ export function countWorkspaceRecordReads(text) {
 
 export function collectWorkspaceRecordReads(root = process.cwd()) {
   const counts = new Map()
-  for (const [rel, text] of readTrackedSources(root, SCAN_ROOTS, isScannedFile)) {
+  for (const [rel, text] of readTrackedSourcesMatching(
+    root,
+    SCAN_ROOTS,
+    ['.worktreesByRepo', '.folderWorkspaces', '.detectedWorktreesByRepo'],
+    isScannedFile
+  )) {
     const count = countWorkspaceRecordReads(text)
     if (count > 0) {
       counts.set(rel, count)

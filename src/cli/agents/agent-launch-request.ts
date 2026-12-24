@@ -25,14 +25,15 @@ import type { RuntimeStatus } from '../../shared/remote-runtime/session-graph/ru
 import type { TuiAgent } from '../../shared/agent-launch/catalog/tui-agent'
 import { isTuiAgent } from '../../shared/agent-launch/catalog/tui-agent-config'
 import {
+  getOptionalPromptFlag,
   getOptionalStringFlag,
   getRequiredStringFlag,
-  getRequiredStringFlagAllowingEmpty,
-  rejectValuelessFlag
+  getRequiredStringFlagAllowingEmpty
 } from '../arguments/flags'
 import { RuntimeClientError } from '../runtime/connection/types'
 import type { RuntimeClient } from '../runtime/client'
 import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import { withMemberSelectionCheck } from '../workspaces/worktree-create-capabilities'
 import { withCliAgentLaunchRecovery } from './agent-launch-recovery'
 
 type Flags = Map<string, string | boolean>
@@ -87,8 +88,7 @@ export function readCliAgentLaunch(
   if ('refusal' in checked) {
     throw new RuntimeClientError(checked.refusal.code, checked.refusal.message)
   }
-  const prompt = flags.get('prompt')
-  rejectValuelessFlag(prompt, 'prompt')
+  const prompt = getOptionalPromptFlag(flags)
   const operationId = flags.has('retry-launch')
     ? getRequiredStringFlagAllowingEmpty(flags, 'retry-launch')
     : undefined
@@ -99,9 +99,7 @@ export function readCliAgentLaunch(
     agent,
     ...(surface ? { surface } : {}),
     ...(operationId ? { operationId } : {}),
-    ...(typeof prompt === 'string' && prompt.trim()
-      ? { prompt: { text: prompt, delivery: 'submit' as const } }
-      : {}),
+    ...(prompt !== undefined ? { prompt: { text: prompt, delivery: 'submit' as const } } : {}),
     ...(checked.preferences ? { sessionOptions: { ...checked.preferences } } : {})
   }
 }
@@ -181,7 +179,13 @@ export async function callAgentLaunch(
     launchSource: 'cli'
   }
   const result = await withCliAgentLaunchRecovery(
-    client.call<AgentLaunchResult>(operationId ? 'agent.launchReplay' : 'agent.launch', params),
+    client.call<AgentLaunchResult>(
+      operationId ? 'agent.launchReplay' : 'agent.launch',
+      params,
+      request.target.kind === 'create-worktree'
+        ? withMemberSelectionCheck(request.target.create, params)
+        : undefined
+    ),
     { operationId, replayed: launch.operationId !== undefined, rawArgs, params }
   )
   return { ...result, result: { ...result.result, ...(operationId ? { operationId } : {}) } }

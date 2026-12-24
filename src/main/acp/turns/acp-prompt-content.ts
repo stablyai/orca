@@ -1,3 +1,4 @@
+import { acpCommandName } from '../../../shared/agent-session/requests/acp-command-text'
 import { isAbsolute } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
@@ -22,6 +23,7 @@ import {
 } from '../../../shared/file-content/node-bounded-file-reader'
 import type { AgentSessionPrependedContext } from '../../native-chat/agent-session-wire/providers/structured-agent-session-dispatch-input'
 import type { AcpLaunchSpec } from '../launch/acp-launch-contract'
+import { isAcpWithheldCommand } from '../options/acp-session-slash-command'
 import { ACP_MAX_LINE_BYTES } from '../transport/acp-peer-limits'
 import { acpAgentName } from '../session/acp-structured-agent-definitions'
 import type { AcpStructuredConnection } from '../process/acp-structured-connection'
@@ -121,11 +123,29 @@ async function imageBlock(
   return { block: { type: 'image', mimeType, data: data.toString('base64') }, bytes: data.length }
 }
 
+/** The person's own text, without the context Orca prepended ahead of it. */
+function ownMentionTexts(
+  blocks: AgentJournalMessageItem['blocks'],
+  prependedContext: AgentSessionPrependedContext | undefined
+): string[] {
+  const leading = prependedContext && 'blocks' in prependedContext ? prependedContext.blocks : 0
+  const merged =
+    prependedContext && 'textChars' in prependedContext ? prependedContext.textChars : 0
+  return blocks
+    .slice(leading)
+    .flatMap((block, index) =>
+      block.type === 'text'
+        ? [index === 0 && merged > 0 ? block.text.slice(merged) : block.text]
+        : []
+    )
+}
+
 /** `mentionRoot` links each `@path` there, for agents that read only linked files. */
 export async function acpPromptBlocks(
   body: AgentJournalMessageItem,
   acceptsImages: boolean,
-  mentionRoot?: string
+  mentionRoot?: string,
+  mentionTexts?: readonly string[]
 ): Promise<ContentBlock[]> {
   // Reserve later text and file references before allocating image capacity.
   const blocks: ContentBlock[] = body.blocks.map((block) => {
@@ -136,7 +156,8 @@ export async function acpPromptBlocks(
     return { type: 'text', text: path ? formatNativeChatFileReference(path) : '' }
   })
   if (mentionRoot !== undefined) {
-    const texts = body.blocks.flatMap((block) => (block.type === 'text' ? [block.text] : []))
+    const texts =
+      mentionTexts ?? body.blocks.flatMap((block) => (block.type === 'text' ? [block.text] : []))
     blocks.push(
       ...(await acpFileMentionLinks(texts, mentionRoot, ACP_PROMPT_PER_ATTACHMENT_MAX_BYTES))
     )
@@ -192,36 +213,73 @@ export async function acpPromptBlocks(
   return blocks
 }
 
-function withEscapedContext(
+/** `text` with the parts of `quoted` (spans of the message's words) it holds escaped; `offset` is
+ *  where `text` starts in those words. */
+function escapeQuoted(
+  text: string,
+  offset: number,
+  quoted: NonNullable<AgentJournalMessageItem['quoted']>,
+  escape: (text: string) => string
+): string {
+  let escaped = ''
+  let at = 0
+  for (const [start, end] of quoted) {
+    const from = Math.max(start - offset, at)
+    const to = Math.min(end - offset, text.length)
+    if (from < to) {
+      escaped += text.slice(at, from) + escape(text.slice(from, to))
+      at = to
+    }
+  }
+  return escaped + text.slice(at)
+}
+
+function withEscapedCommands(
   body: AgentJournalMessageItem,
   context: AgentSessionPrependedContext | undefined,
   escape: ((text: string) => string) | undefined
 ): AgentJournalMessageItem {
-  if (!context || !escape) {
+  if (!escape || (!context && !body.quoted?.length)) {
     return body
   }
-  if ('blocks' in context) {
-    const blocks = body.blocks.map((block, index) =>
-      index < context.blocks && block.type === 'text'
-        ? { ...block, text: escape(block.text) }
-        : block
-    )
-    return { ...body, blocks }
+  const quoted = body.quoted ?? []
+  if (context && 'textChars' in context) {
+    const [merged, ...rest] = body.blocks
+    if (merged?.type !== 'text') {
+      return body
+    }
+    const words = merged.text.slice(context.textChars)
+    const text =
+      escape(merged.text.slice(0, context.textChars)) + escapeQuoted(words, 0, quoted, escape)
+    return { ...body, blocks: [{ ...merged, text }, ...rest] }
   }
-  const [merged, ...rest] = body.blocks
-  if (merged?.type !== 'text') {
-    return body
-  }
-  const text =
-    escape(merged.text.slice(0, context.textChars)) + merged.text.slice(context.textChars)
-  return { ...body, blocks: [{ ...merged, text }, ...rest] }
+  const lead = context?.blocks ?? 0
+  // Each of the person's text blocks starts where `messageWords` puts it: empty ones are skipped and
+  // the rest joined by a line break.
+  let offset = 0
+  const blocks = body.blocks.map((block, index) => {
+    if (block.type !== 'text' || (index >= lead && !block.text)) {
+      return block
+    }
+    if (index < lead) {
+      return { ...block, text: escape(block.text) }
+    }
+    const text = escapeQuoted(block.text, offset, quoted, escape)
+    offset += block.text.length + 1
+    return { ...block, text }
+  })
+  return { ...body, blocks }
 }
 
-function isWithheldCommand(body: AgentJournalMessageItem, withheld: readonly string[]): boolean {
-  const [block, ...rest] = body.blocks
-  const text = block?.type === 'text' && rest.length === 0 ? block.text.trim() : ''
-  // Neither arguments nor case make a withheld command safe, e.g. `/allow-all on`, `/CLEAR`.
-  return text.startsWith('/') && withheld.includes(text.slice(1).split(/\s/, 1)[0].toLowerCase())
+/** Ends each text block that another follows: Orca's leading context blocks with a paragraph
+ *  break, as one merged block has it, and the rest with the line break the journal joins them by. */
+function separatedTextBlocks(blocks: ContentBlock[], contextBlocks: number): ContentBlock[] {
+  const lastText = blocks.findLastIndex((block) => block.type === 'text')
+  return blocks.map((block, index) =>
+    block.type === 'text' && index < lastText
+      ? { ...block, text: `${block.text}${index < contextBlocks ? '\n\n' : '\n'}` }
+      : block
+  )
 }
 
 export async function acpDispatchPrompt(
@@ -233,18 +291,26 @@ export async function acpDispatchPrompt(
   },
   prependedContext?: AgentSessionPrependedContext
 ): Promise<ContentBlock[] | AgentJournalDispatchRejection> {
-  if (isWithheldCommand(body, session.spec.dialect.withheldCommands ?? [])) {
+  const command = acpCommandName(body)
+  if (command && isAcpWithheldCommand(session.spec.dialect, command)) {
     return agentSessionFailureWords(agentSessionFailureFact('commandUnavailable'), {
       surface: 'rejection',
       agentName: acpAgentName(session.spec.agent)
     })
   }
   try {
-    return await acpPromptBlocks(
-      withEscapedContext(body, prependedContext, session.spec.dialect.escapeContextCommands),
+    const blocks = await acpPromptBlocks(
+      withEscapedCommands(body, prependedContext, session.spec.dialect.escapeContextCommands),
       await acpSessionAcceptsImages(session),
-      session.spec.dialect.linksFileMentions ? session.cwd : undefined
+      session.spec.dialect.linksFileMentions ? session.cwd : undefined,
+      prependedContext ? ownMentionTexts(body.blocks, prependedContext) : undefined
     )
+    return session.spec.dialect.gluesTextBlocks
+      ? separatedTextBlocks(
+          blocks,
+          prependedContext && 'blocks' in prependedContext ? prependedContext.blocks : 0
+        )
+      : blocks
   } catch (error) {
     if (error instanceof AcpPromptContentError) {
       return agentSessionFailureWords(error.failure, {

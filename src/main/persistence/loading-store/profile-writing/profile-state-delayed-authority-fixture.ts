@@ -11,7 +11,6 @@ import type {
 import { serializeAutomationRunsPatch } from '../../profile-state/automation-runs/profile-state-automation-runs-patch-codec'
 import { buildProfileStateCutoverFixture } from '../../profile-state-cutover-fixture'
 import { ProfileStateSqliteAuthority } from '../../profile-state/profile-state-sqlite-authority'
-import { writeVersionedProfileStateExport } from '../../profile-state/legacy-json/profile-state-versioned-export'
 import type {
   AsyncProfileStateAuthority,
   ProfileStateDomainReplacement
@@ -39,6 +38,7 @@ export class DelayedAuthority implements AsyncProfileStateAuthority {
   readonly patchCaptures: ProfileStateDomainPatch[][] = []
   readonly automationRunPatchCaptures: ProfileStateAutomationRunsPatch[] = []
   private failNext = false
+  private failAll = false
   readonly close = vi.fn(async () => {
     this.inner.close()
   })
@@ -47,6 +47,10 @@ export class DelayedAuthority implements AsyncProfileStateAuthority {
 
   failNextWrite() {
     this.failNext = true
+  }
+
+  setFailAllWrites(fail: boolean) {
+    this.failAll = fail
   }
 
   pause() {
@@ -151,12 +155,6 @@ export class DelayedAuthority implements AsyncProfileStateAuthority {
       true
     )
   }
-  async writeJsonExport(path: string) {
-    return this.inner.writeJsonExport(path)
-  }
-  async writeLatestJsonExport(path: string) {
-    return writeVersionedProfileStateExport(path, this.inner.writeJsonExport.bind(this.inner))
-  }
   async quarantineDatabase(root?: string, reason?: string) {
     return this.inner.quarantineDatabase(root, reason)
   }
@@ -165,7 +163,7 @@ export class DelayedAuthority implements AsyncProfileStateAuthority {
     this.next = undefined
     gate?.started.resolve()
     await gate?.finish.promise
-    if (write && this.failNext) {
+    if (write && (this.failAll || this.failNext)) {
       this.failNext = false
       throw new Error('profile_state_write_failed')
     }

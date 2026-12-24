@@ -3,14 +3,9 @@ title: Mobile companion
 description: Pair the Orca iOS or Android mobile app with your desktop or Remote Orca Server to monitor agents, chat, edit files, and review diffs.
 ---
 
-import { Callout, ImagePlaceholder } from '@/components/docs/prose'
+import { Callout } from '@/components/docs/prose'
 
 The Orca mobile companion is an iOS/Android app that pairs with your desktop Orca (or Remote Orca Server) and lets you monitor and control running agents — agent status, chat transcripts, recent terminal scrollback, terminal input, files, source control, and agent accounts. Pairing establishes persistent access to the selected host; the paired desktop remains the source of truth.
-
-<ImagePlaceholder
-  src="/docs/videos/orca-mobile.mp4"
-  caption="Orca Mobile — agent status, scrollback, and quick replies from your phone."
-/>
 
 <Callout title="Beta">
   The mobile companion is in beta. Install iOS from the [App
@@ -48,6 +43,8 @@ If you have the legacy Android app, install the new `dev.orca.app` separately; i
 
 The mobile app is a companion to the desktop or server that owns your sessions. Some actions require a matching mobile build and an updated host.
 
+On Home, browse **Sessions** and **Workspaces** across paired computers, search from **Feed**, and pin favorite tabs. Open **Activity** to review events and filter for unread items. By default, **Activity** is the fourth tab. Open **More** to see **Usage** or customize the tab bar. These Home and Activity features require an updated mobile app as well as an updated desktop.
+
 ## Files and projects
 
 Open **Files** from the session sidebar to search workspace files, preview them, or edit and save text files. Use the Files menu to create a file or folder at the workspace root. Long-press a file or folder for actions such as rename or delete; files can also be duplicated or shared, and folders can contain new files or folders. Deletion on the host is permanent and asks for confirmation. You can also upload files from your phone into a workspace folder.
@@ -60,6 +57,8 @@ On supported paired computers, open **New workspace** and choose **Add project�
 1. On mobile, open the Orca companion app and choose **Pair**, then paste the code. (You can also follow a deep link from the desktop directly into the mobile pairing screen.)
 1. Prefer **Orca Relay** for pairing when it is available — sign-in is required for Relay only. The local network address picker is optional on Relay (expand it when you want a LAN fast path); LAN pairing still needs an address.
 1. The pairing exchange establishes a device token for that phone; keep desktop reachable on the path you chose. With updated clients and desktop, the code stops working once the paired device saves its own sign-in; existing paired devices are unaffected.
+
+To pair a phone with a **Remote Orca Server** from desktop Settings, select the server in the Settings host picker, open **Settings → Mobile**, and choose how the phone reaches that server. **Relay** works over cellular or any Wi‑Fi but requires the server to be signed in to Orca; **Local only** requires the phone to share the server's network or Tailscale path. Generate the QR code there, then use **Pair** on the phone. The same screen lists paired phones and lets you revoke one.
 
 Closing the desktop app drops a direct/LAN session until you reopen it. Relay-backed pairing follows the desktop Relay connection — reopen desktop if the host goes offline.
 
@@ -119,6 +118,8 @@ Tap the current tab title or long-press a sidebar tab for its actions, including
 
 The mobile app exposes the same account switcher as the desktop status bar, including inline usage for inactive accounts. The accounts screen shows reset countdowns when a provider reports reset timestamps for its session or weekly window. Switching here switches on the paired desktop.
 
+When a Claude or Codex chat hits a usage limit, you can switch accounts from the chat's limit card and choose whether to continue automatically. Update the mobile app and its paired host to use these controls.
+
 When the active Codex account has earned **rate-limit reset** credits, the accounts screen shows how many are available (and when the next one expires) and a **Use reset** action. Confirming spends one credit for the current Codex target (host or WSL distro) and refreshes eligible rate-limit windows. As on the desktop, your computer keeps track of the attempt, so retrying after a flaky connection shows the real result and never spends a second credit. Outcomes include success, nothing eligible to reset, no credit left, or that a reset was already applied. See also [Usage & rate-limit tracking](/docs/agents/usage-tracking).
 
 ## Create a workspace
@@ -144,6 +145,8 @@ The **Updates** section can also offer updates for servers that computer reaches
 
 From a worktree session, open the session sidebar and tap **Source Control**. Use it for small follow-ups: check the branch state, inspect changed paths, stage or unstage files, and commit once the staged set is ready. Browse branch commits and open their changed files in the diff view. In diffs, jump between files, fold context, and read or add pull-request review comments alongside the code. You can also resolve conflicts and complete a merge. If the branch already has a GitHub pull request, use **Link an existing PR** from the empty PR state to attach it instead of creating a new one.
 
+The PR panel also supports GitLab merge requests, including self-managed instances. Open a merge request to review its state, comments, pipeline jobs and reviewers, or use the available review and merge actions. See [pull and merge requests](/docs/review/github).
+
 ## Browser links
 
 Under phone **Settings → Browser → Open links**, choose **Ask each time**, **Orca browser on desktop**, or **Phone browser** for web links in chat and terminal output. Ask each time also offers **Copy link**. If the desktop cannot open a browser tab, Orca falls back to the phone browser. Update both the phone app and desktop for the shared setting.
@@ -163,6 +166,7 @@ In mobile **Settings**, choose **Light**, **Dark**, or **System** under Appearan
 The mobile terminal has a dedicated **Terminal settings** screen (Settings → Terminal):
 
 - **Text size** — a 50%–200% baseline zoom the WebView applies on top of fit-to-width. Pinch-to-zoom in the terminal snaps to the same presets and persists. The setting is per-device and doesn't change the desktop terminal.
+- **Predictive local echo** — choose Off, Auto, or Always and a predicted text style for the phone terminal. Auto predicts typing on high-latency connections; see [Predictive typing](/docs/terminal#predictive-typing-on-remote-terminals).
 - **Autocomplete & autocorrect** — off by default so the OS never rewrites commands, flags, or paths in the command bar. Turn it on for phone-style typing; the live keyboard-capture input still streams raw keystrokes either way.
 
 The keyboard covers the page the way it does on a native screen, and the page reports its height so the composer and active field stay visible while you type.
@@ -183,6 +187,12 @@ For Orca Relay and sign-in, allow outbound TCP port `443` from the desktop and p
 Allow WebSocket upgrades and long-lived connections to both `relay.onorca.dev` and the Relay cells. Cell assignments can change, so allow the cell hostname pattern as well as the director. Relay uses outbound connections; it does not need an inbound port or router port forwarding.
 
 For a direct LAN or Tailscale connection, allow the paired desktop's listening port instead. The default is `6768`, but a desktop using another port needs that port allowed. **Settings → Troubleshooting** shows the paired endpoint's port in its firewall advice.
+
+### Crash reports
+
+When Orca Mobile closes unexpectedly, or a screen fails to draw, it saves a report on the phone and asks whether to send it. Nothing is sent unless you tap **Send report**, and a crash that repeats on the same build is asked about once.
+
+A report holds the error's name and first line, its stack frames, the kind of screen that failed (never a host, workspace or file name), the app version, Android or iOS version and phone model. For a screen your desktop serves, it also holds the desktop's version. Paths, tokens and credentials are redacted before the report is saved, and an error message that might name one of your computers, such as a connection error, is left out. Redaction works by pattern and can miss a secret written in plain words, so check **Details**, which shows the exact text, before you send it. Reports go to `orca.dev` over HTTPS.
 
 ### Common issues
 

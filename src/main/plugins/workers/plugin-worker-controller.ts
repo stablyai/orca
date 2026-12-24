@@ -84,6 +84,8 @@ export class PluginWorkerController {
       }
       const spec = buildPluginWorkerSpawnSpec(plugin, capabilities)
       this.assertCurrentApproved(spec)
+      // Why before file I/O: a reconcile during resolution must see this spec and bump its stop token.
+      this.registeredSpecs.set(plugin.pluginKey, spec)
       await resolveContainedPluginArtifact(plugin.rootDir, plugin.manifest.main)
       this.assertCurrentApproved(spec)
       // Why per spawn and uncached: an integrity check (not a sandbox) that bytes didn't change
@@ -98,8 +100,7 @@ export class PluginWorkerController {
           this.options.contentVerifier.verifyNow({
             pluginKey: plugin.pluginKey,
             rootDir: plugin.rootDir,
-            contentHash: spec.reviewedContentHash ?? null,
-            devFolder: plugin.isDev
+            contentHash: spec.reviewedContentHash ?? null
           })
       })
       if (!this.options.isCurrentApproved(spec)) {
@@ -119,7 +120,6 @@ export class PluginWorkerController {
         )
       }
       this.activationErrors.delete(plugin.pluginKey)
-      this.registeredSpecs.set(plugin.pluginKey, spec)
       return handle
     } catch (error) {
       // Why: a deactivate or spec change cancelled this activation; its error must not outlive the clear.

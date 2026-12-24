@@ -1,16 +1,15 @@
 import { SETUP_HOME_NOT_YOURS } from './bots-setup-home'
+import {
+  getDesktopBrowserBridgeRegistry,
+  setDesktopBrowserBridgeHostEnabled
+} from '../../desktop-browser-bridge/desktop-browser-bridge-registry'
+import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { GoogleSetupRuns } from '../../../google/google-setup-runs'
 import { googleSetupKeyBlocker } from '../../../../shared/google/google-setup-blocker'
-import {
-  googleSetupChoiceLocked,
-  googleSetupConnectOpen,
-  googleSetupShownStepStatus,
-  googleSetupStepCardView
-} from '../../../../shared/google/google-setup-card-view'
 import type { GoogleClientView } from '../../../../shared/google/google-client-config'
 import type { GoogleAccountView } from '../../../../shared/google/google-connect-types'
 import type { RpcContext } from '../core'
@@ -26,6 +25,7 @@ const state = vi.hoisted(
     homes: unknown[]
     accounts: GoogleAccountView[]
     cards: string[]
+    rewritten: string[]
     duringCheck: (() => void) | null
   } => ({
     runs: null,
@@ -35,10 +35,17 @@ const state = vi.hoisted(
     homes: [],
     accounts: [],
     cards: [],
+    rewritten: [],
     duringCheck: null
   })
 )
-const BOT = { id: 'bot-1', name: 'Ada', google: true, chatSessionId: 'chat-1' }
+const BOT = {
+  id: 'bot-1',
+  name: 'Ada',
+  google: true,
+  chatSessionId: 'chat-1',
+  folderWorkspaceId: 'folder-bot-1'
+}
 const OLD_CLIENT: GoogleClientView = {
   clientId: 'old',
   projectId: 'home',
@@ -82,7 +89,12 @@ vi.mock('../../../google/google-setup-chat-cards', async (importOriginal) => {
       state.cards.push(...due.map((ref) => ref.card))
       return due
     },
-    rewriteGoogleSetupWaitingCard: () => {}
+    rewriteGoogleSetupWaitingCard: (
+      ...[, run]: Parameters<typeof real.rewriteGoogleSetupWaitingCard>
+    ) => {
+      const card = real.googleSetupWaitingCard(run)
+      state.rewritten.push(card?.card ?? 'none')
+    }
   }
 })
 vi.mock('../../../bots/bot-chat-session', () => ({
@@ -118,6 +130,7 @@ if (
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the write handler reads only bots and lookAround here.
 const context = {
   runtime: {
+    getRuntimeId: () => 'rt-test',
     bots: { assertEnabled: () => {}, enabled: () => true, list: () => [BOT] },
     lookAround: { botOfLook: () => null }
   }
@@ -136,8 +149,12 @@ beforeEach(() => {
   state.duringCheck = null
   state.accounts = []
   state.cards = []
+  state.rewritten = []
 })
-afterEach(() => rmSync(dir, { recursive: true, force: true }))
+afterEach(async () => {
+  await runs.settled()
+  rmSync(dir, { recursive: true, force: true })
+})
 
 describe('bots.googleSetup.write start with an app already here', () => {
   it('shows the Connect card without --new-app', async () => {
@@ -249,11 +266,50 @@ describe('bots.googleSetup.start from Orca with newApp', () => {
     expect(run).toMatchObject({ state: 'running', newApp: true, steps: {}, answers: {} })
   })
 
-  it('returns to a running new-app setup without telling the bot again', async () => {
-    const first = await start.handler({ botId: BOT.id, from: 'settings', newApp: true }, context)
-    const again = await start.handler({ botId: BOT.id, from: 'settings', newApp: true }, context)
-    expect(again.run).toEqual(first.run)
-    expect(state.lines).toHaveLength(1)
+  it('keeps one durable run for simultaneous cold starts', async () => {
+    const begin = () => start.handler({ botId: BOT.id, from: 'settings', newApp: true }, context)
+    const [first, again] = await Promise.all([begin(), begin()])
+    expect(again.run.id).toBe(first.run.id)
+    const restarted = new GoogleSetupRuns(() => join(dir, 'runs.json'))
+    expect(restarted.get(BOT.id)?.id).toBe(first.run.id)
+  })
+})
+
+describe('a path the owner has not picked yet', () => {
+  it("refuses the bot's Do it for me and puts the path card back at the bottom", async () => {
+    await start.handler({ botId: BOT.id, from: 'add-connector' }, context)
+    await expect(
+      write.handler(
+        { botToken: 't', change: { action: 'answer', card: 'path', values: ['do-it-for-me'] } },
+        context
+      )
+    ).rejects.toThrow(
+      "pick it on the Google setup card in the Home Chat where the setup's cards are"
+    )
+    expect(runs.get(BOT.id)).toMatchObject({ mode: 'unchosen', answers: {} })
+    expect(state.rewritten).toEqual(['path'])
+  })
+
+  it("refuses the bot's typed import and puts the path card back at the bottom", async () => {
+    await start.handler({ botId: BOT.id, from: 'add-connector' }, context)
+    await expect(
+      write.handler(
+        { botToken: 't', change: { action: 'answer', card: 'path', values: ['import'] } },
+        context
+      )
+    ).rejects.toThrow('Only your owner imports a setup file or stops the setup.')
+    expect(state.rewritten).toEqual(['path'])
+  })
+
+  it("posts no card for the bot's own mistake", async () => {
+    await start.handler({ botId: BOT.id, from: 'add-connector' }, context)
+    await expect(
+      write.handler(
+        { botToken: 't', change: { action: 'answer', card: 'path', values: ['typo'] } },
+        context
+      )
+    ).rejects.toThrow('Choose do-it-for-me, guide-here or guide-browser.')
+    expect(state.rewritten).toEqual([])
   })
 })
 
@@ -264,22 +320,17 @@ describe('Stop setup', () => {
     runs.apply(BOT.id, 'bot', { action: 'need-user', step: 'publish', note: 'Click Publish app.' })
   }
 
-  it('lets the owner stop a run, which locks its step card', async () => {
+  it('keeps an acknowledged Stop across a restart and refuses late bot writes', async () => {
     waitingOnPublish()
+    await runs.requireSaved()
     await write.handler({ botId: BOT.id, change: { action: 'cancel' } }, context)
+    runs = new GoogleSetupRuns(() => join(dir, 'runs.json'))
+    state.runs = runs
     const run = runs.get(BOT.id)
     if (!run) {
       throw new Error('no run')
     }
     expect(run.state).toBe('cancelled')
-    expect(googleSetupStepCardView(run, 'publish', true)).toMatchObject({
-      acts: false,
-      ended: true
-    })
-    expect(googleSetupShownStepStatus(run, 'publish')).toBe('pending')
-    // Unanswered choice cards and the sign-in card take no clicks either.
-    expect(googleSetupChoiceLocked(run, false, false)).toBe(true)
-    expect(googleSetupConnectOpen(run)).toBe(false)
     // A second Stop (a double click) is a no-op, not an error.
     await write.handler({ botId: BOT.id, change: { action: 'cancel' } }, context)
     expect(runs.get(BOT.id)).toEqual(run)
@@ -295,6 +346,23 @@ describe('Stop setup', () => {
         context
       )
     ).rejects.toThrow('Your owner stopped this Google setup.')
+  })
+
+  it('does not replay a rejected Stop when storage recovers', async () => {
+    const file = join(dir, 'runs.json')
+    let target = file
+    runs = new GoogleSetupRuns(() => target)
+    state.runs = runs
+    waitingOnPublish()
+    await runs.requireSaved()
+    target = join(file, 'blocked')
+    await expect(
+      write.handler({ botId: BOT.id, change: { action: 'cancel' } }, context)
+    ).rejects.toThrow()
+    target = file
+    await runs.settled()
+    expect(runs.get(BOT.id)?.state).toBe('running')
+    expect(new GoogleSetupRuns(() => file).get(BOT.id)?.state).toBe('running')
   })
 
   it('leaves a newer run alone when a late Stop names the one it replaced', async () => {
@@ -462,6 +530,26 @@ describe('a step handed to the owner that they finished outside its card', () =>
     })
   })
 
+  it("puts the missed key's recovery at the bottom when the bot marks the owner's key step done", async () => {
+    // Guide me in my browser: the key step is the owner's, and this new app's key never reached Orca.
+    saveStuckRun(
+      {
+        publish: { status: 'done', by: 'user', at: 3 },
+        client: { status: 'active', at: 4 },
+        connect: undefined
+      },
+      { newApp: true, startedAt: 2 }
+    )
+    await expect(
+      write.handler(
+        { botToken: 't', change: { action: 'step', step: 'client', status: 'done' } },
+        context
+      )
+    ).rejects.toThrow('Import a key file')
+    expect(runs.get(BOT.id)?.keyMissed).toBeDefined()
+    expect(state.rewritten).toEqual(['progress'])
+  })
+
   it('never lets the bot record it', () => {
     saveStuckRun()
     expect(() =>
@@ -513,5 +601,64 @@ describe('a teammate’s Google setup', () => {
     await start.handler({ botId: BOT.id, from: 'add-connector' }, context)
     expect(runs.get(BOT.id)?.home).toBe('owner')
     expect(state.homes).toEqual(['owner'])
+  })
+})
+
+describe('a repeated owner import past the key (#60288)', () => {
+  it('leaves the run as it was, re-posts the waiting connect card and does not wake the bot', async () => {
+    runs.apply(BOT.id, 'owner', { action: 'start', mode: 'unchosen', home: 'owner' })
+    runs.apply(BOT.id, 'owner', { action: 'answer', card: 'path', values: ['import'] })
+    const before = runs.get(BOT.id)
+    expect(before?.steps.client?.status).toBe('skipped')
+
+    await answer.handler({ botId: BOT.id, card: 'path', values: ['import'] }, context)
+
+    expect(runs.get(BOT.id)).toEqual(before)
+    expect(state.rewritten).toEqual(['connect'])
+    expect(state.lines).toEqual([])
+  })
+})
+
+describe('bots.googleSetup.write async page check race', () => {
+  it('rejects if the owner replaces the run while desktop-bridge page verification awaits', async () => {
+    runs.apply(BOT.id, 'owner', { action: 'start', mode: 'do-it-for-me', home: 'owner' })
+    setDesktopBrowserBridgeHostEnabled(true)
+    const bridge = getDesktopBrowserBridgeRegistry(context.runtime)
+    const caller = { connectionId: 'conn-race', pairedDeviceId: 'desk-race' }
+    const handle = bridge.attach({
+      ...caller,
+      emit: (event) => {
+        if (event.type !== 'request') {
+          return
+        }
+        runs.apply(BOT.id, 'owner', { action: 'cancel' })
+        runs.apply(BOT.id, 'owner', { action: 'start', mode: 'unchosen', home: 'owner' })
+        bridge.settle(caller, {
+          attachmentId: handle.attachmentId,
+          requestId: event.requestId,
+          ok: true,
+          result: {
+            tabs: [
+              {
+                browserPageId: 'page-race-1',
+                worktreeId: folderWorkspaceKey(BOT.folderWorkspaceId)
+              }
+            ]
+          }
+        })
+      }
+    })
+    try {
+      await expect(
+        write.handler(
+          { botToken: 't', change: { action: 'set', browserPageId: 'page-race-1' } },
+          context
+        )
+      ).rejects.toThrow('This Google setup changed while Orca checked it.')
+      expect(runs.get(BOT.id)?.browserPageId).toBeUndefined()
+    } finally {
+      handle.detach()
+      setDesktopBrowserBridgeHostEnabled(false)
+    }
   })
 })

@@ -1,16 +1,39 @@
+import { rethrowFileWriteError } from '../../../filesystem/file-write-error'
 import {
   readObservedFileSync as readFileSync,
   observedExistsSync as existsSync,
   observeFilePublication
 } from '../../../filesystem/file-content-observation'
-import { mkdirSync, statSync, writeFileSync, chmodSync, renameSync, unlinkSync } from 'node:fs'
+import { mkdirSync, statSync, writeFileSync, chmodSync, unlinkSync } from 'node:fs'
 
 import { dirname, join } from 'node:path'
 
 import { randomUUID } from 'node:crypto'
+import { renameFileWithWindowsRetry } from '../../../../shared/file-write/windows-retry-file-operations'
 import { resolveHooksJsonWritePath } from './hook-config-write-path'
 import { writeRollingFileBackup } from '../../../filesystem/rolling-file-backup'
 import { assertGuardedFileCurrent } from '../../../filesystem/concurrent-file-edit-guard'
+import {
+  isBlankFileContent,
+  isCrashBlankedFileContent
+} from '../../../../shared/file-content/blank-file-content'
+import type { HooksConfig } from './hook-config-schema'
+import {
+  stripManagedHookEntries,
+  type ManagedCommandPredicate
+} from '../commands/managed-hook-command-matching'
+
+/** Null when removal changes nothing, so a missing or user-only file is never written. */
+export function withoutManagedHooks(
+  config: HooksConfig,
+  raw: string | null,
+  matches: ManagedCommandPredicate
+): HooksConfig | null {
+  const hooks = { ...config.hooks }
+  return stripManagedHookEntries(hooks, matches) || isCrashBlankedFileContent(raw)
+    ? { ...config, hooks }
+    : null
+}
 
 export function writeHooksJson(
   configPath: string,
@@ -32,15 +55,17 @@ export function writeHooksJson(
       ? statSync(writePath).mode & 0o777
       : options?.defaultMode
 
-  // Identical reinstalls must not rotate away the last recoverable backup.
+  let existing: string | null = null
   if (existsSync(writePath)) {
     try {
-      if (readFileSync(writePath, 'utf-8') === serialized) {
-        return
-      }
+      existing = readFileSync(writePath, 'utf-8')
     } catch {
       // Retry through the write path after a failed read.
     }
+  }
+  // Identical reinstalls must not rotate away the last recoverable backup.
+  if (existing === serialized) {
+    return
   }
 
   try {
@@ -53,13 +78,18 @@ export function writeHooksJson(
     }
     // A rejected update must not rotate the backup first.
     assertGuardedFileCurrent(writePath)
-    // Keep one prior version for recovery from a bad merge.
-    if (existsSync(writePath)) {
+    // Keep one prior version for recovery from a bad merge; any blank file (0-byte, whitespace or
+    // a crash's NULs, #18766) never replaces the last good one.
+    if (existsSync(writePath) && (existing === null || !isBlankFileContent(existing))) {
       writeRollingFileBackup(writePath, `${writePath}.bak`)
     }
-    assertGuardedFileCurrent(writePath)
-    renameSync(tmpPath, writePath)
+    renameFileWithWindowsRetry(tmpPath, writePath, () => {
+      assertGuardedFileCurrent(writePath)
+      return true
+    })
     observeFilePublication(writePath, serialized)
+  } catch (error) {
+    rethrowFileWriteError(error, writePath)
   } finally {
     if (existsSync(tmpPath)) {
       try {

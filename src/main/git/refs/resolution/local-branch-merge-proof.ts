@@ -1,3 +1,4 @@
+import { GIT_MERGE_PREVIEW_TIMEOUT_MS } from '../../../../shared/git/commands/git-command-timeout'
 import {
   branchHasNoUnmergedChangesOnAnyTarget,
   branchHasNoUnmergedChangesWithLazyTargetRefresh,
@@ -26,6 +27,8 @@ const unlandedProofs = new UnlandedBranchProofs()
 export async function localBranchHasNoUnmergedChanges(args: {
   cwd: string
   branchName: string
+  /** Optional commit OID already read for `branchName`; avoids re-resolving and locks the proof to that tip. */
+  branchOid?: string
   /** Defaults to the branch-cleanup targets, which include `cwd`'s HEAD: pass explicit refs from a linked worktree. */
   targetRefs?: string[]
   /** Fetch stale remote targets before giving up; false keeps the proof offline, partial-clone blob fetches included. */
@@ -44,10 +47,18 @@ export async function localBranchHasNoUnmergedChanges(args: {
     ) => {
       const env = refreshRemoteTargets ? quarantineEnv : offlineGitEnv(quarantineEnv)
       const execOptionsForCwd = gitExecOptions(cwd, options)
+      if (options.backgroundBranchProof && argv[0] === 'merge-tree') {
+        execOptionsForCwd.timeout = Math.min(
+          execOptionsForCwd.timeout ?? Infinity,
+          GIT_MERGE_PREVIEW_TIMEOUT_MS
+        )
+      }
       const callerObserver = execOptionsForCwd.observeChildTermination
-      return gitExecFileAsync(argv, {
+      // Why: a replacement ref could show the proof a history the branch's stored commits never had.
+      return gitExecFileAsync(['--no-replace-objects', ...argv], {
         ...execOptionsForCwd,
         ...(execOptions?.stdin !== undefined ? { stdin: execOptions.stdin } : {}),
+        ...(execOptions?.encoding ? { encoding: execOptions.encoding } : {}),
         ...(env ? { env } : {}),
         ...(observeQuarantinedTermination
           ? {
@@ -96,14 +107,16 @@ export async function localBranchHasNoUnmergedChanges(args: {
                 branchName,
                 targetRefs,
                 capabilities,
-                memo
+                memo,
+                args.branchOid
               )
             : branchHasNoUnmergedChangesOnAnyTarget(
                 runGit,
                 branchName,
                 targetRefs,
                 capabilities,
-                memo
+                memo,
+                args.branchOid
               )
         }
       )

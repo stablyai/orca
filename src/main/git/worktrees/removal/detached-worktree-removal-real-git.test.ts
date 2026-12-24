@@ -66,6 +66,8 @@ describe('deleting a detached worktree against the real Git binary', () => {
 
     const branchName = `detached-scratch-${sha.slice(0, 7)}`
     expect(result).toEqual({
+      branchDeleted: false,
+      branchDeleteOutcome: 'detached',
       preservedBranch: { branchName, head: sha, reason: 'detached-commits' }
     })
     expect(existsSync(detachedPath)).toBe(false)
@@ -81,6 +83,22 @@ describe('deleting a detached worktree against the real Git binary', () => {
 
     expect(result.preservedBranch?.head).toBe(sha)
   })
+
+  // Elsewhere Git removes the checkout without comparing HEADs.
+  it.runIf(process.platform === 'win32')(
+    'refuses when HEAD no longer holds the commit the caller listed',
+    async () => {
+      const listed = await commitInDetached('work.txt')
+      await git(['reset', '-q', '--hard', 'HEAD^'], detachedPath)
+
+      await expect(
+        removeWorktree(repoPath, detachedPath, false, {
+          knownRemovedWorktree: { branch: '', head: listed }
+        })
+      ).rejects.toThrow('A different checkout is now at')
+      expect(existsSync(detachedPath)).toBe(true)
+    }
+  )
 
   it('never moves an existing branch that already has the name', async () => {
     const sha = await commitInDetached('work.txt')
@@ -106,6 +124,8 @@ describe('deleting a detached worktree against the real Git binary', () => {
     const result = await removeWorktree(repoPath, detachedPath, true)
 
     expect(result).toEqual({
+      branchDeleted: false,
+      branchDeleteOutcome: 'detached',
       warning: expect.stringContaining(`git branch <name> ${sha}`),
       unsavedDetachedHead: sha
     })
@@ -116,7 +136,10 @@ describe('deleting a detached worktree against the real Git binary', () => {
   it('creates no branch when the workspace added no commits', async () => {
     const before = await localBranches()
 
-    await expect(removeWorktree(repoPath, detachedPath, false)).resolves.toEqual({})
+    await expect(removeWorktree(repoPath, detachedPath, false)).resolves.toEqual({
+      branchDeleted: false,
+      branchDeleteOutcome: 'detached'
+    })
 
     expect(await localBranches()).toBe(before)
   })
@@ -126,7 +149,10 @@ describe('deleting a detached worktree against the real Git binary', () => {
     await git(['update-ref', 'refs/orca/pull/origin/123', sha], repoPath)
     const before = await localBranches()
 
-    await expect(removeWorktree(repoPath, detachedPath, false)).resolves.toEqual({})
+    await expect(removeWorktree(repoPath, detachedPath, false)).resolves.toEqual({
+      branchDeleted: false,
+      branchDeleteOutcome: 'detached'
+    })
 
     expect(await localBranches()).toBe(before)
   })
@@ -163,20 +189,73 @@ describe('deleting a detached worktree against the real Git binary', () => {
     })
   })
 
-  it('creates no branch for a branch paused mid-rebase, which still holds its commits', async () => {
+  it.each(['rebase main', 'pull'])(
+    'creates no branch when "git %s" pauses, as the branch holds its commits',
+    async (command) => {
+      await git(['config', 'pull.rebase', 'true'], repoPath)
+      await git(['config', 'branch.feat.remote', '.'], repoPath)
+      await git(['config', 'branch.feat.merge', 'refs/heads/main'], repoPath)
+      await git(['checkout', '-q', '-b', 'feat'], detachedPath)
+      await commitInDetached('feature.txt')
+      await writeFile(join(detachedPath, 'seed.txt'), 'feature\n')
+      await git(['commit', '-qam', 'feature edit'], detachedPath)
+      await writeFile(join(repoPath, 'seed.txt'), 'main\n')
+      await git(['commit', '-qam', 'main edit'], repoPath)
+      // The first pick applies, the second conflicts, so HEAD is detached beyond main.
+      await expect(git(command.split(' '), detachedPath)).rejects.toThrow()
+      const before = await localBranches()
+
+      await expect(removeWorktree(repoPath, detachedPath, true)).resolves.toEqual({
+        branchDeleted: false,
+        branchDeleteOutcome: 'detached'
+      })
+
+      expect(await localBranches()).toBe(before)
+    }
+  )
+
+  it('keeps commits made by hand while a branch is paused mid-rebase', async () => {
     await git(['checkout', '-q', '-b', 'feat'], detachedPath)
-    await commitInDetached('feature.txt')
     await writeFile(join(detachedPath, 'seed.txt'), 'feature\n')
     await git(['commit', '-qam', 'feature edit'], detachedPath)
     await writeFile(join(repoPath, 'seed.txt'), 'main\n')
     await git(['commit', '-qam', 'main edit'], repoPath)
-    // The first pick applies, the second conflicts, so HEAD is detached beyond main.
     await expect(git(['rebase', 'main'], detachedPath)).rejects.toThrow()
-    const before = await localBranches()
+    // Committing instead of continuing the rebase leaves it paused with a clean checkout.
+    await writeFile(join(detachedPath, 'seed.txt'), 'resolved\n')
+    await git(['commit', '-qam', 'resolved'], detachedPath)
+    const sha = await commitInDetached('more.txt')
 
-    await expect(removeWorktree(repoPath, detachedPath, true)).resolves.toEqual({})
+    const result = await removeWorktree(repoPath, detachedPath, false)
 
-    expect(await localBranches()).toBe(before)
+    const branchName = `detached-scratch-${sha.slice(0, 7)}`
+    expect(result.preservedBranch).toEqual({ branchName, head: sha, reason: 'detached-commits' })
+    expect(await git(['rev-parse', `refs/heads/${branchName}`], repoPath)).toBe(sha)
+  })
+
+  it('keeps a resolution that the apply backend records as a pick before the next conflict', async () => {
+    await git(['checkout', '-q', '-b', 'feat'], detachedPath)
+    for (const cwd of [detachedPath, repoPath]) {
+      for (const file of ['seed.txt', 'second.txt']) {
+        await writeFile(join(cwd, file), cwd === repoPath ? 'main\n' : 'feature\n')
+        await git(['add', file], cwd)
+        await git(['commit', '-qm', file], cwd)
+      }
+    }
+    await expect(git(['rebase', '--apply', 'main'], detachedPath)).rejects.toThrow()
+    await writeFile(join(detachedPath, 'seed.txt'), 'resolved\n')
+    await git(['add', 'seed.txt'], detachedPath)
+    await expect(
+      git(['-c', 'core.editor=true', 'rebase', '--continue'], detachedPath)
+    ).rejects.toThrow()
+    const sha = await git(['rev-parse', 'HEAD'], detachedPath)
+    expect(await git(['show', 'HEAD:seed.txt'], detachedPath)).toBe('resolved')
+
+    await removeWorktree(repoPath, detachedPath, true)
+
+    expect(
+      await git(['rev-parse', `refs/heads/detached-scratch-${sha.slice(0, 7)}`], repoPath)
+    ).toBe(sha)
   })
 
   it('creates no branch when rolling back a failed creation', async () => {
@@ -185,7 +264,10 @@ describe('deleting a detached worktree against the real Git binary', () => {
 
     await expect(
       removeWorktree(repoPath, detachedPath, true, { forceBranchDelete: true })
-    ).resolves.toEqual({})
+    ).resolves.toEqual({
+      branchDeleted: false,
+      branchDeleteOutcome: 'detached'
+    })
 
     expect(await localBranches()).toBe(before)
   })

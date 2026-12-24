@@ -39,11 +39,25 @@ const FILTER_KEYS = [
 ] as const
 type FilterKey = (typeof FILTER_KEYS)[number]
 
-// A word, or key="quoted value" where \" and \\ stand for themselves.
+// A word, or key="quoted value" where \", \\ and \! drop the backslash (interactive bash keeps the one in \!).
 const TOKEN = /([a-z-]+)="((?:[^"\\]|\\.)*)"|(\S+)/g
 
 function invalid(message: string): RuntimeClientError {
   return new RuntimeClientError('invalid_argument', message)
+}
+
+function tokensOf(spec: string): RegExpMatchArray[] {
+  const tokens = [...spec.matchAll(TOKEN)]
+  for (const token of tokens) {
+    if (token.index > 0 && !/\s/.test(spec[token.index - 1])) {
+      throw invalid(`--on "${spec}" needs whitespace between filters.`)
+    }
+    // An unfinished quoted value must not fall through to the bare-word alternative.
+    if (token[3] && /^[a-z-]+="/.test(token[3])) {
+      throw invalid(`--on "${spec}" needs a closing double quote for its filter value.`)
+    }
+  }
+  return tokens
 }
 
 const EVENTS: Pick<AutomationConnectorEventTrigger, 'source' | 'event'>[] = [
@@ -69,7 +83,7 @@ function entriesOf(
 ): [key: string, value: string, written: string][] {
   return tokens.map(([, quotedKey, quoted, word]) => {
     if (quotedKey !== undefined) {
-      return [quotedKey, quoted.replace(/\\(.)/g, '$1'), quotedKey]
+      return [quotedKey, quoted.replace(/\\(["\\!])/g, '$1'), quotedKey]
     }
     if (!word.includes('=')) {
       throw invalid(`Unknown filter "${word}" in --on "${spec}". Filters are written key=value.`)
@@ -109,7 +123,7 @@ export function formatAutomationEventTrigger(trigger: AutomationEventTrigger): s
   }
   return [
     `${trigger.source}.${trigger.event}`,
-    ...(trigger.in?.length ? [`in=${trigger.in.join(',')}`] : []),
+    ...(trigger.in?.length ? [`in=${quoteValue(trigger.in.join(','))}`] : []),
     ...(trigger.project?.length ? [`project=${quoteValue(trigger.project.join(','))}`] : []),
     ...(trigger.textContains ? [`contains=${quoteValue(trigger.textContains)}`] : []),
     ...(trigger.label ? [`label=${quoteValue(trigger.label)}`] : []),
@@ -121,7 +135,7 @@ export function formatAutomationEventTrigger(trigger: AutomationEventTrigger): s
 }
 
 export function parseAutomationEventTrigger(spec: string): AutomationEventTrigger {
-  const [head, ...rest] = [...spec.matchAll(TOKEN)]
+  const [head, ...rest] = tokensOf(spec)
   if (!head || head[3] === undefined) {
     throw invalid(`--on needs an event such as slack.mentioned, not "${spec}".`)
   }

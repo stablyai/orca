@@ -27,6 +27,7 @@ import {
   isMarkdownReviewNotesEnabled,
   withoutMarkdownReviewNotes
 } from '@/lib/editor/markdown/review-notes/markdown-review-notes-setting'
+import { isTabWindow } from '@/lib/workspace/ownership/window-ownership-identity'
 
 let agentSendTargetModeInstanceCounter = 0
 
@@ -62,7 +63,7 @@ export function createUiAgentActions(
 > {
   return {
     ...createUiActivityActions(set, get),
-    sidebarOpen: true,
+    sidebarOpen: !isTabWindow(),
     sidebarWidth: 280,
     toggleSidebar: () => set((s) => ({ sidebarOpen: !s.sidebarOpen })),
     setSidebarOpen: (open) => set({ sidebarOpen: open }),
@@ -95,8 +96,6 @@ export function createUiAgentActions(
         targets.some((target) => target.status === 'eligible') &&
         (previousMode?.id !== args.id || previousMode.worktreeId !== args.worktreeId)
       ) {
-        // Why switch: the send targets render on workspace cards, not activity rows.
-        get().setSidebarBody('workspaces')
         get().revealWorktreeInSidebar(args.worktreeId, { behavior: 'auto', highlight: true })
       }
     },

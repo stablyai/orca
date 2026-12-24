@@ -1,9 +1,12 @@
+import { useOrcaTeamFeatureBlocked } from '@/lib/orca-team-policy'
+import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../../../shared/orca-profiles/orca-cloud-team-policy'
 import { useId, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
 import { useTranslate } from '@/i18n/use-translate'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   applyAgentPermissionOverrides,
   PERMISSION_CHOICE_AGENTS
@@ -19,7 +22,8 @@ export function YoloPermissionsControl({
 }): React.JSX.Element {
   const t = useTranslate()
   const switchId = useId()
-  const overrides = useAppStore((s) => s.settings?.agentPermissionOverrides)
+  const fullAccessBlocked = useOrcaTeamFeatureBlocked(ORCA_CLOUD_TEAM_POLICY_FLAGS.agentFullAccess)
+  const overrides = useAppStoreKey('settings', (settings) => settings?.agentPermissionOverrides)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState(false)
   const fullAccessAgents = PERMISSION_CHOICE_AGENTS.filter(
@@ -49,20 +53,25 @@ export function YoloPermissionsControl({
             {t('auto.components.onboarding.AgentStep.yoloModeLabel', 'Yolo mode')}
           </span>
           <span className="block text-xs text-muted-foreground">
-            {t(
-              'auto.components.onboarding.AgentStep.yoloPermissionsDescription',
-              'Agents run commands and edit files without asking, and some also bypass their sandbox. Use only in projects you trust.'
-            )}
+            {fullAccessBlocked
+              ? t(
+                  'settings.agents.fullAccessTeamDisabled',
+                  'Full access is turned off by your team. Agents set to it ask for approval instead.'
+                )
+              : t(
+                  'auto.components.onboarding.AgentStep.yoloPermissionsDescription',
+                  'Agents run commands and edit files without asking, and some also bypass their sandbox. Use only in projects you trust.'
+                )}
           </span>
         </label>
         <Switch
           id={switchId}
-          checked={yoloPermissions}
-          disabled={saving}
+          checked={yoloPermissions && !fullAccessBlocked}
+          disabled={saving || fullAccessBlocked}
           onCheckedChange={(checked) => onYoloPermissionsChange?.(checked)}
         />
       </div>
-      {!yoloPermissions && fullAccessAgents.length > 0 && (
+      {!yoloPermissions && !fullAccessBlocked && fullAccessAgents.length > 0 && (
         <div
           role="status"
           className="scrollbar-sleek max-h-48 space-y-3 overflow-y-auto rounded-lg border border-status-warning-border bg-status-warning-background px-4 py-3 text-xs text-foreground"
@@ -109,10 +118,15 @@ export function YoloPermissionsControl({
         </p>
       )}
       <p className="text-xs text-muted-foreground">
-        {t(
-          'components.onboarding.yoloPermissions.ownSettingsDescription',
-          'Off uses each agent’s own settings. Individual agent permissions can override this switch.'
-        )}
+        {yoloPermissions
+          ? t(
+              'components.onboarding.yoloPermissions.overridePrecedence',
+              'Individual agent permissions can override this switch.'
+            )
+          : t(
+              'components.onboarding.yoloPermissions.ownSettingsDescription',
+              'Off uses each agent’s own settings. Individual agent permissions can override this switch.'
+            )}
       </p>
     </div>
   )

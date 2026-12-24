@@ -28,6 +28,10 @@ export function publishSettingsUpdate(
       operations.bumpLocalWorktreeScanGeneration(repoId)
     }
   }
+  // Turning off a previously enabled rail must not make the profile eligible for its intro.
+  if (previousSettings.experimentalAppRail && sanitizedUpdates.experimentalAppRail === false) {
+    operations.state.ui = { ...operations.state.ui, appRailIntroSeen: true }
+  }
   operations.scheduleSave()
   const previousEntries = new Map(Object.entries(previousSettings))
   const currentEntries = new Map(Object.entries(operations.state.settings))

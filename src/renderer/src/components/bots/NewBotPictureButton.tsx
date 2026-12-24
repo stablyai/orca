@@ -26,20 +26,22 @@ export function NewBotPictureButton({
   disabled = false,
   pencil = 'always',
   readOnly,
+  onLeaveForSettings,
   children
 }: {
   picture: NewBotPicture
   /** The dialog's intake, which places a picture with `picture.placeUpload`. */
   intake: BotAvatarIntake
   submitted: boolean
-  /** The dialog's Generate face, which places a picture with `picture.onUpload`. */
-  generate?: GenerateFace
+  generate: GenerateFace
   /** While Create runs: the picture it took stays as it is. */
   disabled?: boolean
   /** `hover`: the pencil shows on hover, focus or while open, for a dialog where the picture is secondary. */
   pencil?: 'always' | 'hover'
   /** Shown in place of the button, e.g. the bot an update goes to, whose picture this dialog can't change. */
   readOnly?: React.ReactNode
+  /** Closes the host dialog (with unsaved-draft guard) before navigating to Settings › Accounts. */
+  onLeaveForSettings?: (afterClose: () => void) => void
   /** The name field, on the picture's row and centred on it. */
   children: React.ReactNode
 }): React.JSX.Element {
@@ -55,7 +57,7 @@ export function NewBotPictureButton({
   if (disabled && open) {
     setOpen(false)
   }
-  const running = generate?.run.kind === 'running'
+  const running = generate.run.kind === 'running'
   // The popover stays inside the dialog's padding sideways, so a narrow dialog narrows it rather than its
   // edge; downward it may pass the dialog, so an open outfit grid shows whole.
   const [dialogWidth, setDialogWidth] = useState<number | null>(null)
@@ -114,7 +116,6 @@ export function NewBotPictureButton({
                     'opacity-0 transition-[color,opacity] group-hover/picture:opacity-100 group-focus-visible/picture:opacity-100 group-aria-expanded/picture:opacity-100'
                 )}
               >
-                {/* A picture still being made, picker open or closed; it lands on its own. */}
                 {running ? <LoadingSpinner className="size-3" /> : <Pencil className="size-3" />}
               </span>
             </button>
@@ -128,11 +129,11 @@ export function NewBotPictureButton({
             className="flex w-[min(20rem,var(--new-bot-picture-width),var(--radix-popover-content-available-width))] flex-col"
           >
             {/* The whole popover takes a dropped picture, so all of it is outlined while one is dragged. */}
-            {/* 12 px to what shows: the carousel adds 4 px above the picture, the caption 6 px below its text. */}
+            {/* 16 px above what shows (the carousel adds 4 px over the picture); 12 px under the action row. */}
             <div
               className={cn(
                 BOT_PICTURE_DROP_OUTLINE,
-                'scrollbar-sleek min-h-0 overflow-x-hidden overflow-y-auto overscroll-contain px-3 pt-2 pb-1.5'
+                'scrollbar-sleek min-h-0 overflow-x-hidden overflow-y-auto overscroll-contain px-3 py-3'
               )}
             >
               <BotPicturePicker
@@ -144,10 +145,17 @@ export function NewBotPictureButton({
                 onColorChange={picture.onColorChange}
                 outfit={picture.outfit}
                 onOutfitChange={picture.onOutfitChange}
-                descriptionDraft={picture.descriptionDraft}
-                uploadLink
                 intake={intake}
                 generate={generate}
+                onDone={() => setOpen(false)}
+                onOpenSignIn={(openSettings) => {
+                  setOpen(false)
+                  if (onLeaveForSettings) {
+                    onLeaveForSettings(openSettings)
+                  } else {
+                    openSettings()
+                  }
+                }}
               />
             </div>
           </PopoverContent>

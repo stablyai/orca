@@ -12,6 +12,7 @@ import {
 } from '../../bot-cards/native-chat-bot-card-kind'
 import { nativeChatNoticeBlock } from '../notices/native-chat-notice'
 import { PULL_REQUEST_EVENT_PRESENTATION } from '../notices/native-chat-pull-request-event'
+import { PI_GOAL_EVENT_PRESENTATION } from '../notices/pi-goal-event'
 import { CODEX_BROWSER_COMPLETION_PRESENTATION } from '../../../agent-session/journal/codex-browser-completion'
 
 export type NativeChatActivityEdges = { top: boolean; bottom: boolean }
@@ -28,7 +29,7 @@ export function nativeChatActivityEdges(message: NativeChatMessage): NativeChatA
       ? BOTH_EDGES
       : { top: note.entries.some((entry) => entry.event === 'status'), bottom: false }
   }
-  return drawsOneLineRow(message) ? BOTH_EDGES : NO_EDGES
+  return nativeChatMessageDrawsOneLineRow(message) ? BOTH_EDGES : NO_EDGES
 }
 
 /** Cards drawn as one line; the other kinds are boxed cards. */
@@ -39,7 +40,7 @@ const ONE_LINE_CARDS: ReadonlySet<NativeChatBotCardKind> = new Set([
   'toolAdded'
 ])
 
-function drawsOneLineRow(message: NativeChatMessage): boolean {
+export function nativeChatMessageDrawsOneLineRow(message: NativeChatMessage): boolean {
   if (
     message.automationSaved ||
     message.automationRunNotStarted ||
@@ -72,7 +73,8 @@ function noticeDrawsOneLine(notice: NativeChatTextBlock): boolean {
         notice.botContext !== undefined ||
         notice.tidyUp !== undefined ||
         notice.presentation === PULL_REQUEST_EVENT_PRESENTATION ||
-        notice.presentation === CODEX_BROWSER_COMPLETION_PRESENTATION
+        notice.presentation === CODEX_BROWSER_COMPLETION_PRESENTATION ||
+        notice.presentation === PI_GOAL_EVENT_PRESENTATION
 }
 
 export type NativeChatActivityJoin = 'above' | 'below' | 'both'

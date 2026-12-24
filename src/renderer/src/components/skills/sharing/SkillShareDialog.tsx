@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Loader2, Share2 } from 'lucide-react'
-import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogFooter } from '@/components/ui/dialog'
 import { translate } from '@/i18n/i18n'
@@ -19,9 +18,9 @@ import {
   SkillSharePublishedLink,
   skillShareDialogHasDescription
 } from './SkillShareReviewContent'
-import { useAppStore } from '@/store/index'
 import { matchingManagedSkillShareInstall } from './skill-share-package-selection'
 import { derivedBundleName } from './skill-bundle-name'
+import { appStoreActions } from '@/store/actions'
 
 type SkillShareDialogProps = {
   skills?: DiscoveredSkill[]
@@ -53,6 +52,12 @@ function nameTakenError(cause: unknown, name: string): string | null {
     : null
 }
 
+function blockedByTeamError(cause: unknown): string | null {
+  return String(cause).includes('Skill sharing is turned off by your team.')
+    ? translate('settings.shareSkills.teamDisabled', 'Skill sharing is turned off by your team.')
+    : null
+}
+
 export function SkillShareDialog({
   skills,
   skill,
@@ -75,8 +80,8 @@ export function SkillShareDialog({
   const generation = useRef(0)
   const cancellationRequested = useRef(false)
   const publishButtonRef = useRef<HTMLButtonElement>(null)
-  const openSettingsPage = useAppStore((state) => state.openSettingsPage)
-  const openSettingsTarget = useAppStore((state) => state.openSettingsTarget)
+  const openSettingsPage = appStoreActions.openSettingsPage
+  const openSettingsTarget = appStoreActions.openSettingsTarget
 
   useEffect(() => {
     if (!open || selectedSkills.length === 0) {
@@ -181,13 +186,6 @@ export function SkillShareDialog({
     }
   }, [preview, shareUrl])
 
-  const progressPercent = useMemo(() => {
-    if (!progress || progress.totalBytes === 0) {
-      return 0
-    }
-    return Math.min(100, Math.round((progress.bytesSent / progress.totalBytes) * 100))
-  }, [progress])
-
   const close = async (): Promise<void> => {
     generation.current += 1
     onOpenChange(false)
@@ -224,10 +222,11 @@ export function SkillShareDialog({
               'auto.components.skills.SkillShareDialog.publishCancelled',
               'Upload cancelled. The prepared copy is still available to retry.'
             )
-          : t(
-              'auto.components.skills.SkillShareDialog.publishFailed',
-              'Could not publish this skill. The prepared copy is still available to retry.'
-            )
+          : (blockedByTeamError(cause) ??
+              t(
+                'auto.components.skills.SkillShareDialog.publishFailed',
+                'Could not publish this skill. The prepared copy is still available to retry.'
+              ))
       )
     } finally {
       cancellationRequested.current = false
@@ -254,14 +253,6 @@ export function SkillShareDialog({
         )
       )
     }
-  }
-
-  const copyLink = async (): Promise<void> => {
-    if (!shareUrl) {
-      return
-    }
-    await window.api.ui.writeClipboardText(shareUrl)
-    toast.success(t('auto.components.skills.SkillShareDialog.copied', 'Share link copied'))
   }
 
   return (
@@ -298,7 +289,6 @@ export function SkillShareDialog({
             <SkillSharePublishedLink
               shareUrl={shareUrl}
               packageDigest={preview.packageDigest}
-              onCopy={() => void copyLink()}
               onManageLinks={() => {
                 openSettingsTarget({ pane: 'share-skills', repoId: null })
                 openSettingsPage()
@@ -309,9 +299,7 @@ export function SkillShareDialog({
         </div>
 
         <div className="space-y-3">
-          {publishing ? (
-            <SkillSharePublishProgress progress={progress} progressPercent={progressPercent} />
-          ) : null}
+          {publishing ? <SkillSharePublishProgress progress={progress} /> : null}
           {error ? (
             <p className="text-xs text-destructive" role="alert">
               {error}

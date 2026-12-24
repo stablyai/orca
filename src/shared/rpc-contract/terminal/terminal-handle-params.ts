@@ -40,6 +40,13 @@ export const TerminalHandle = lazyZodSchema(() =>
   })
 )
 
+export const TerminalAgentStatus = lazyZodSchema(() =>
+  TerminalHandle.extend({
+    // For callers that only check for `permission`, which the retry never finds; gated on TERMINAL_AGENT_STATUS_NO_RETRY_RUNTIME_CAPABILITY.
+    retryForegroundWrappers: z.literal(false).optional()
+  })
+)
+
 export const TerminalClose = lazyZodSchema(() =>
   TerminalHandle.extend({
     originalPresentation: TerminalSurfaceCloseCapture.optional()
@@ -85,8 +92,9 @@ export const TerminalReveal = lazyZodSchema(() =>
 /** Only inspectProcess accepts the decision-bearing process scan; sibling handle methods must not acquire this option. */
 export const TerminalInspectProcess = lazyZodSchema(() =>
   TerminalHandle.extend({
-    // Additive request member understood by newer hosts; legacy hosts safely ignore it.
-    scanChildProcesses: z.boolean().optional()
+    // Additive request members understood by newer hosts; legacy hosts safely ignore them.
+    scanChildProcesses: z.boolean().optional(),
+    includeForegroundCommandLines: z.boolean().optional()
   })
 )
 

@@ -69,9 +69,12 @@ export function MobileGoogleSetupCard({
   }
   // Ordered by the copy number Orca wrote, so scrolling older history in never moves the buttons.
   const newest = isNewestGoogleSetupCard(run, card)
+  if (!newest && (card.card === 'account' || card.card === 'services')) {
+    return line(fallback)
+  }
   switch (card.card) {
     case 'path':
-      return <MobileGoogleSetupPathCard scope={scope} />
+      return <MobileGoogleSetupPathCard scope={scope} newest={newest} />
     case 'account':
       return <MobileGoogleSetupAccountCard scope={scope} />
     case 'services':

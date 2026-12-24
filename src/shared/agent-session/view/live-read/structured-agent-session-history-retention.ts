@@ -1,5 +1,6 @@
 import type { StructuredAgentSessionState } from './structured-agent-session-reducer'
 import {
+  hasExcessRetainedItems,
   MAX_RETAINED_ITEMS,
   MAX_RETAINED_OWN_ITEMS,
   mergeSubmissions,
@@ -7,6 +8,17 @@ import {
 } from '../structured-agent-session-item-retention'
 import { readAgentJournalTurn } from '../../lifecycle/records/agent-session-turn-record'
 import { agentSessionHasOlderTranscript } from '../../conversation-context/agent-session-context-clear'
+
+export function hasExcessStructuredAgentSessionHistory(
+  state: StructuredAgentSessionState,
+  ownLimit = MAX_RETAINED_OWN_ITEMS
+): boolean {
+  return hasExcessRetainedItems(
+    state.items,
+    Math.min(ownLimit, MAX_RETAINED_OWN_ITEMS),
+    Math.min(4 * ownLimit, MAX_RETAINED_ITEMS)
+  )
+}
 
 export function trimStructuredAgentSessionHistory(
   state: StructuredAgentSessionState,
