@@ -211,21 +211,15 @@ export const stylesSheet = themedStyleSheet((colors) => ({
     borderBottomWidth: 1,
     borderColor: colors.borderSubtle,
     ...tableCellPadding,
-    fontSize: 12,
-    lineHeight: 17,
-    color: colors.textPrimary,
     // Every row grows its cells from the same widths, so a short table fills the message aligned.
     flexGrow: 1,
     flexShrink: 0
   },
   tableCellLastColumn: { borderRightWidth: 0 },
   tableCellLastRow: { borderBottomWidth: 0 },
-  tableHeader: {
-    fontSize: 12,
-    lineHeight: 17,
-    fontWeight: '600',
-    backgroundColor: colors.bgRaised
-  },
+  tableHeader: { backgroundColor: colors.bgRaised },
+  tableCellText: { fontSize: 12, lineHeight: 17, color: colors.textPrimary },
+  tableHeaderText: { fontSize: 12, lineHeight: 17, fontWeight: '600' },
   list: { gap: LIST_GAP },
   listItem: {
     flexDirection: 'row',

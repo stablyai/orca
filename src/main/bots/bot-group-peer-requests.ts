@@ -14,7 +14,14 @@ import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire
 import { requireStructuredHost } from './bot-chat-session'
 import type { BotGroupRuntime } from './bot-group-runtime'
 import type { BotActingTurn } from './bot-request-asker'
-import { mailRoot, mailTurnRan, ownRequestMail, peerAskTurn, rootOf } from './bot-group-mail-root'
+import {
+  mailAnswererSession,
+  mailRoot,
+  mailTurnRan,
+  ownRequestMail,
+  peerAskTurn,
+  rootOf
+} from './bot-group-mail-root'
 
 export { recordGroupWorker } from './bot-group-worker-binding'
 export { wokenTurnOperation } from './bot-group-turn-operation'
@@ -220,8 +227,10 @@ export function reserveGroupMailTurn(
       )
   const requester = asker ? undefined : botOf(first.sourceSessionId)
   const told = mails.every((mail) => mail.type === 'status')
-  const answeredBy =
-    asker && first.targetSessionId !== member.sessionId ? botOf(first.targetSessionId) : undefined
+  const answerer = roots
+    .map((root, index) => mailAnswererSession(groups, mails[index]!, root))
+    .find((sessionId) => sessionId !== null && sessionId !== member.sessionId)
+  const answeredBy = asker && answerer ? botOf(answerer) : undefined
   groups.store.append({
     id,
     groupId: group.id,
