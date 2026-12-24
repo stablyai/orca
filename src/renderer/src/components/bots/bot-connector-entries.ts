@@ -62,9 +62,11 @@ type BotConnectorInventory = {
   entries: BotConnectorEntry[]
   /** Absent rows from these services may still be configured on the host. */
   unresolved: string[]
+  /** The apps' first read has not answered yet, so no rows does not mean none. */
+  loading: boolean
 }
 
-const EMPTY_INVENTORY: BotConnectorInventory = { entries: [], unresolved: [] }
+const EMPTY_INVENTORY: BotConnectorInventory = { entries: [], unresolved: [], loading: false }
 
 /**
  * The bot's connector rows in list order; null (no bot shown) reads nothing. Only a shown list
@@ -121,7 +123,7 @@ export function useBotConnectorInventory(
       { slack, linear, discord, telegram, lark, github, google, composio, tools, imessage },
       t
     )
-    return { entries, unresolved }
+    return { entries, unresolved, loading: tools.status === 'loading' }
   }, [bot, imessage, slack, linear, discord, telegram, lark, github, google, composio, tools, t])
 }
 

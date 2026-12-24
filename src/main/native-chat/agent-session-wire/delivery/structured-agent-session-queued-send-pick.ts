@@ -75,11 +75,11 @@ async function queuedSendWaits(
   )
 }
 
-function callerReadsAgentRefusal(
+export function callerReadsAgentRefusal(
   caller: Pick<StructuredAgentSessionCaller, 'readsAgent'>,
-  row: QueuedMessageRow
+  { targetSelection }: Pick<QueuedMessageRow, 'targetSelection'>
 ): AgentSessionWireRefusal | null {
-  const agent = row.targetSelection?.agent
+  const agent = targetSelection?.agent
   if (agent && caller.readsAgent?.(agent) === false) {
     const label = tuiAgentDisplayName(agent) ?? providerDisplayName(agent)
     return refuseUnclassified(

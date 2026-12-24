@@ -8,6 +8,8 @@ import {
 import { useNativeChatDisclosure } from '../messages/disclosure/native-chat-disclosure-store'
 import { NativeChatTimelineRightSlot } from '../messages/events/native-chat-timeline-row'
 import { NativeChatToolRunIcon } from '../tools/lines/NativeChatToolIcon'
+import { observeOffscreenAnimation } from '@/lib/window-activity/offscreen-animation-pause'
+import { handlePulseAnimationStart } from '@/components/ui/shared-animation-clock'
 
 const ROW_CLASS_NAME =
   'flex min-h-6 w-full items-center gap-1.5 py-0.5 text-left text-sm leading-relaxed text-chat-foreground-faint'
@@ -64,7 +66,11 @@ export function NativeChatAwaitingInputRow({
         iconName="message-square-more"
         className="text-chat-foreground-faint"
       />
-      <span className={cn('shrink-0', pending && 'animate-pulse motion-reduce:animate-none')}>
+      <span
+        ref={pending ? observeOffscreenAnimation : undefined}
+        onAnimationStart={pending ? handlePulseAnimationStart : undefined}
+        className={cn('shrink-0', pending && 'agent-working-pulse')}
+      >
         {label}
       </span>
       {question !== null && toggles && open ? null : (
