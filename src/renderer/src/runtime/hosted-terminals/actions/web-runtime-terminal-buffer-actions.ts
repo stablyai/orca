@@ -1,5 +1,6 @@
 import { unwrapRuntimeRpcResult } from '../../rpc/calls/runtime-rpc-result'
 import { parseRemoteRuntimePtyId } from '../../../../../shared/remote-runtime/remote-runtime-pty-id'
+import { errorMessage } from '../../../../../shared/errors/error-message'
 import { isWebRuntimeSessionActive } from '../../web-session-tabs-sync/identity/web-runtime-session-environment'
 
 // Clear host buffer or snapshot replay undoes local terminal.clear().
@@ -40,10 +41,7 @@ function callWebRuntimeTerminalAction(
       unwrapRuntimeRpcResult(response)
     })
     .catch((error) => {
-      console.warn(
-        `[web-runtime-session] failed to ${action}:`,
-        error instanceof Error ? error.message : String(error)
-      )
+      console.warn(`[web-runtime-session] failed to ${action}:`, errorMessage(error))
     })
   return true
 }

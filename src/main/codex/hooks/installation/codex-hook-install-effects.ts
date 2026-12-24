@@ -1,4 +1,5 @@
 import { mkdirSync } from 'node:fs'
+import { fileErrorPath } from '../../../filesystem/file-write-error'
 import type { AgentHookInstallStatus } from '../../../../shared/agent-hook-listener/configuration/agent-hook-types'
 import {
   createManagedCommandMatcher,
@@ -6,9 +7,16 @@ import {
 } from '../../../agent-hooks/installation/commands/managed-hook-command-matching'
 import { writeManagedScript } from '../../../agent-hooks/installation/scripts/managed-hook-script-write'
 import type { HookDefinition } from '../../../agent-hooks/installation/configuration/hook-config-schema'
-import { readHooksJson } from '../../../agent-hooks/installation/configuration/hooks-json-read'
+import {
+  hooksJsonErrorStatus,
+  readHooksJsonWithRaw
+} from '../../../agent-hooks/installation/configuration/hooks-json-read'
 import { syncSystemConfigIntoManagedCodexHome } from '../../configuration/settings/codex-config-mirror'
-import { upsertHookTrustEntries, type CodexTrustEntry } from '../../trust/toml/config-toml-trust'
+import {
+  upsertHookTrustEntries,
+  type CodexHookTrustWrite,
+  type CodexTrustEntry
+} from '../../trust/toml/config-toml-trust'
 import { getExplicitHomeCodexHookSourcePath as getCodexExplicitHomeHookSourcePath } from '../../trust/identity/codex-trust-identity'
 import {
   CODEX_EVENTS,
@@ -49,17 +57,16 @@ export function writeCodexHookInstallEffects(
   const scriptPath = getManagedScriptPath()
   // Save in-Orca approvals before rewriting their runtime positions or cleaning stale trust.
   let complete = promoteCodexRuntimeHookApprovalsToSystem(runtimeHomePath)
-  const config = readHooksJson(configPath)
+  const { config, unparsable } = readHooksJsonWithRaw(configPath)
   if (!config) {
     return {
       kind: 'status',
-      status: {
-        agent: 'codex',
-        state: 'error',
+      status: hooksJsonErrorStatus(
+        'codex',
         configPath,
-        managedHooksPresent: false,
-        detail: 'Could not parse Codex hooks.json'
-      }
+        'Could not parse Codex hooks.json',
+        unparsable
+      )
     }
   }
 
@@ -108,7 +115,7 @@ export function writeCodexHookInstallEffects(
     listedLabels
   )
   // The enabled state goes in the first write so an interrupted pass never leaves a disable enabled.
-  const mirroredTrustEntries: CodexTrustEntry[] = mirroredUserTrustEntries.map(
+  const mirroredTrustEntries: CodexHookTrustWrite[] = mirroredUserTrustEntries.map(
     ({ entry, enabled }) => ({ ...entry, enabled })
   )
   const managedTrustEntries: CodexTrustEntry[] = []
@@ -147,7 +154,7 @@ export function writeCodexHookInstallEffects(
       enabled: true
     })
   }
-  const trustEntries: CodexTrustEntry[] = [...mirroredTrustEntries, ...managedTrustEntries]
+  const trustEntries: CodexHookTrustWrite[] = [...mirroredTrustEntries, ...managedTrustEntries]
   const tomlPath = getCodexConfigTomlPath(runtimeHomePath)
 
   config.hooks = nextHooks
@@ -186,10 +193,13 @@ export function trustWriteError(
   managedHooksPresent: boolean,
   error: unknown
 ): AgentHookInstallStatus {
+  const source = typeof error === 'object' && error !== null ? error : {}
+  const code = 'code' in source ? source.code : undefined
   return {
     agent: 'codex',
     state: 'error',
-    configPath,
+    configPath: fileErrorPath(error) || configPath,
+    ...(typeof code === 'string' ? { errorCode: code } : {}),
     managedHooksPresent,
     detail: `Codex hooks could not be written: ${error instanceof Error ? error.message : String(error)}`
   }

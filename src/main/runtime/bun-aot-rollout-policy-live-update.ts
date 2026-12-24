@@ -16,11 +16,12 @@ import {
   type ReleaseAssetPolicySpec
 } from '../remote-policies/release-asset-policy-live-update'
 
-// Every released app reads these raw repo paths, so keep config/bun-aot-policy/{next,stable}.json in place.
+// Every released app reads these raw repo paths, so keep the files in place. Apps up to 1.4.319 read
+// config/bun-aot-policy/{next,stable}.json; their macOS runtime has no SQLite of its own (#78037).
 const BUN_AOT_ROLLOUT_POLICY_SPEC: ReleaseAssetPolicySpec<BunAotRolloutPolicy> = {
-  name: 'bun-aot-policy',
+  name: 'bun-aot-policy-v2',
   assetUrl: (channel) =>
-    `https://raw.githubusercontent.com/${MAIN_RELEASE_REPO}/main/config/bun-aot-policy/${channel}.json`,
+    `https://raw.githubusercontent.com/${MAIN_RELEASE_REPO}/main/config/bun-aot-policy/v2/${channel}.json`,
   maxBytes: BUN_AOT_POLICY_MAX_BYTES,
   parse: parseBunAotRolloutPolicy
 }
@@ -126,6 +127,7 @@ export function startBunAotPolicyLiveUpdates(): void {
   if (scopeKey) {
     primaryScopeKey = scopeKey
   }
+  let hydratedOfflineCache = false
   const updater = new ReleaseAssetPolicyLiveUpdater(BUN_AOT_ROLLOUT_POLICY_SPEC, {
     userDataPath,
     appVersion,
@@ -133,6 +135,19 @@ export function startBunAotPolicyLiveUpdates(): void {
     fetch: (url, init) => getMainHttpClient().fetch(url, init),
     onFetched: (policy) => {
       publishPolicy(scopeKey, policy)
+    },
+    onFailed: () => {
+      if (hydratedOfflineCache || !scopeKey || activePolicyByScope.has(scopeKey)) {
+        return
+      }
+      hydratedOfflineCache = true
+      void readCachedBunAotRolloutPolicy(userDataPath, appVersion)
+        .then((cached) => {
+          if (cached) {
+            publishPolicy(scopeKey, cached)
+          }
+        })
+        .catch(() => {})
     }
   })
   void updater.start()

@@ -32,6 +32,7 @@ import {
   createDevCloudLinkedOrcaProfile,
   selectDevOrcaCloudOrg
 } from './profile-cloud-dev-service'
+import { leaveAccount } from '../../phone-account-access/leave-account'
 import { getOrcaProfileAuthStatusFromProfile } from './profile-cloud-auth-status'
 import { selectCloudOrg } from '../cloud-org/profile-cloud-org-selection'
 import {
@@ -41,7 +42,6 @@ import {
 } from './profile-cloud-sign-in-progress'
 import { clearRelayRegionPreferenceCache } from '../../runtime/mobile-cloud-relay/region-selection/relay-region-preference'
 
-import './profile-cloud-capability-refresh'
 import {
   commitExchangedCloudSession,
   type CloudSessionCommitGuards
@@ -170,6 +170,7 @@ export async function signOutCurrentOrcaProfile(
   // Fence before network I/O so in-flight refreshes cannot save after sign-out.
   invalidateCloudSessionChanges(active.profile.id, userDataPath)
   if (!isOrcaCloudDevAuthEnabled() && configState.configured && session.status === 'found') {
+    await leaveAccount(userDataPath, configState.config, active.profile.cloud, session.session)
     await revokeOrcaCloudSession(configState.config, session.session).catch(() => undefined)
   }
   if (connectAttempts.cloudConnectLinkEpoch() > signOutEpoch) {
