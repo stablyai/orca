@@ -28,6 +28,7 @@ function renderInbox(shownEntries: ActivityInboxEntry[]) {
       unreadsOnly: true,
       keptWhileUnreadsOnly: kept,
       keepListed: (keys) => keys.forEach((key) => kept.add(key)),
+      forgetListed: vi.fn(),
       openedKey: null,
       setOpened: vi.fn(),
       setPopoverItem: vi.fn()

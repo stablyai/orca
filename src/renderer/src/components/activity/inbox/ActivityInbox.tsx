@@ -44,6 +44,7 @@ import { ActivityInboxMarkAllRead } from './ActivityInboxMarkAllRead'
 import { ActivityInboxToolbar } from './ActivityInboxToolbar'
 import { filterActivityInboxEntries } from './activity-inbox-filters'
 import { ActivityInboxRowHandlersContext } from './ActivityInboxRowControls'
+import { useKeptWhileUnreadsOnly } from './use-kept-while-unreads-only'
 import { useActivityInboxActions } from './use-activity-inbox-actions'
 import {
   advanceBotItemCursors,
@@ -68,7 +69,6 @@ import {
 import { appStoreActions } from '@/store/actions'
 
 const NO_BOTS: readonly Bot[] = []
-const NO_KEYS: ReadonlySet<string> = new Set()
 // Title, two body lines and the context line; rows measure themselves once mounted.
 const ROW_HEIGHT_ESTIMATE_PX = 96
 const getActivityInboxRowKey = (entry: ActivityInboxEntry): string => entry.key
@@ -191,28 +191,19 @@ export default function ActivityInbox({
   const statusFilter = useAppStoreKey('activityInboxStatusFilter')
   const setStatusFilter = appStoreActions.setActivityInboxStatusFilter
   const [searchQuery, setSearchQuery] = useState('')
-  // Rows opened while Unreads is on stay, drawn read, until you flip it or leave Activity: none jumps away mid-read.
-  const [keptWhileUnreadsOnly, setKeptWhileUnreadsOnly] = useState<ReadonlySet<string>>(NO_KEYS)
-  const keepListed = useCallback(
-    (keys: readonly string[]) => {
-      if (!unreadsOnly || keys.length === 0) {
-        return
-      }
-      setKeptWhileUnreadsOnly((previous) => new Set([...previous, ...keys]))
-    },
-    [unreadsOnly]
-  )
+  const { keptWhileUnreadsOnly, keepListed, forgetListed, resetKept } =
+    useKeptWhileUnreadsOnly(unreadsOnly)
   // Unread above read, each row keeping its group for the visit: reading one never moves it (see the order).
   // The groups are React state, moved on only once a render commits, so a render React discards changes none.
   const [committedRanks, setCommittedRanks] = useState<ActivityInboxRanks>(NO_ACTIVITY_INBOX_RANKS)
   const setUnreadsOnly = useCallback(
     (on: boolean) => {
-      setKeptWhileUnreadsOnly(NO_KEYS)
+      resetKept()
       // Flipping the view regroups, as kept rows reset with it.
       setCommittedRanks(NO_ACTIVITY_INBOX_RANKS)
       setReadFilter(on ? 'unread' : 'all')
     },
-    [setReadFilter]
+    [setReadFilter, resetKept]
   )
   // On every entry, filtered or not, so a filter or search never drops a row's group.
   const ordering = useMemo(
@@ -288,6 +279,7 @@ export default function ActivityInbox({
     unreadsOnly,
     keptWhileUnreadsOnly,
     keepListed,
+    forgetListed,
     openedKey,
     setOpened,
     setPopoverItem
