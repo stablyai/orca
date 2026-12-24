@@ -50,17 +50,24 @@ const listingQuery = defineHostQuery<HostQueryParams, Answer>({
 export function refreshBotListing(qc: Query.QueryClient, id: string, exec: Host.ExecutionHostId) {
   const queryKey = ['orca', id, listingQuery.family, { exec }]
   for (const query of qc.getQueryCache().findAll({ queryKey })) {
-    pending.set(query.queryKey, reads.ALL_FACTS)
-    query.invalidate()
-    refetchHostQueryAfterInFlight(qc, query)
+    readAgain(qc, query)
   }
 }
 
-export function retryListings(cache: Query.QueryClient, paired: string) {
+function readAgain(cache: Query.QueryClient, query: Query.Query) {
+  pending.set(query.queryKey, reads.ALL_FACTS)
+  query.invalidate()
+  refetchHostQueryAfterInFlight(cache, query)
+}
+
+/** Pull to refresh: relayed servers announce no bot changes, so an answered listing is read again too. */
+export function rereadListings(cache: Query.QueryClient, paired: string) {
   const queryKey = ['orca', paired, listingQuery.family]
   for (const query of cache.getQueryCache().findAll({ queryKey, type: 'active' })) {
     const { status, fetchStatus, data } = query.state
-    if (!data && status === 'error' && fetchStatus === 'idle') {
+    if (data) {
+      readAgain(cache, query)
+    } else if (status === 'error' && fetchStatus === 'idle') {
       query.reset()
       void query.fetch().catch(() => {})
     }

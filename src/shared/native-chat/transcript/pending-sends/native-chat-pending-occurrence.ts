@@ -7,6 +7,7 @@ import {
   normalizedNativeChatUserMessageLines,
   normalizedNativeChatUserMessageText
 } from '../images/native-chat-image-transcript-markers'
+import { shortenPluginSkillName } from '../messages/native-chat-command-envelope'
 import { isImageRefBlock, type NativeChatMessage } from '../../native-chat-types'
 
 export type NativeChatPendingOccurrence = {
@@ -28,7 +29,7 @@ export function nativeChatPendingContentKey(
 ): string {
   const text = normalizeNativeChatPendingText(pending.text)
   if (text) {
-    return `text:${text}`
+    return `text:${shortenPluginSkillName(text)}`
   }
   const imagePaths = pending.imagePaths?.filter(Boolean) ?? []
   return imagePaths.length > 0 ? `images:${JSON.stringify(imagePaths)}` : 'empty'
@@ -60,7 +61,7 @@ export function nativeChatUserMessageContentKeyFromText(
     }
   }
   if (text) {
-    return `text:${text}`
+    return `text:${shortenPluginSkillName(text)}`
   }
   const imagePaths = message.blocks
     .filter(isImageRefBlock)

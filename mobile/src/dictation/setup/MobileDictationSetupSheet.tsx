@@ -1,4 +1,3 @@
-import { useCallback, useState } from 'react'
 import { HostUpdateNotice } from '../../host-update-notice/HostUpdateNotice'
 import { ActivityIndicator, Pressable, Text, View } from 'react-native'
 import { Check, Download } from 'lucide-react-native'
@@ -12,23 +11,15 @@ import type { Translate } from '../../i18n/mobile-i18n'
 import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-translation'
 import { intlLocaleFor } from '../../i18n/ui-intl-locale'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import { triggerError, triggerSelection } from '../../platform/haptics/haptics'
-import { useDictationSetupPoller } from '../use-dictation-setup-poller'
+import { useMobileDictationSetup } from './use-mobile-dictation-setup'
 import {
   cloudModelNeedsKey,
   dictationModelLabel,
   dictationModelRowAction,
-  dictationSetupErrorMessage,
-  downloadDictationModel,
-  DictationHostUpdateError,
-  fetchDictationSetup,
   isModelInFlight,
-  setDictationConfig,
-  type MobileSpeechModel,
-  type MobileSpeechSetup
+  type MobileSpeechModel
 } from '../mobile-dictation-setup'
-
-const POLL_INTERVAL_MS = 1500
+import { dictationSheetErrorMessage } from './dictation-setup-error'
 
 type Props = {
   visible: boolean
@@ -36,31 +27,6 @@ type Props = {
   onClose: () => void
   // Called after the user reaches a ready+enabled state, so the caller can retry.
   onReady?: () => void
-}
-
-type SetupError =
-  | { message: string }
-  | { kind: 'load' | 'download' | 'select' | 'update' }
-  /** The computer, or the server it reaches, needs a newer Orca for voice setup from a phone. */
-  | { kind: 'host-update' }
-
-function setupErrorMessage(
-  error: Exclude<SetupError, { kind: 'host-update' }>,
-  t: Translate
-): string {
-  if ('message' in error) {
-    return dictationSetupErrorMessage(error.message, t)
-  }
-  switch (error.kind) {
-    case 'load':
-      return t('components.dictationSetupSheet.loadFailed', 'Failed to load')
-    case 'download':
-      return t('components.dictationSetupSheet.downloadFailed', 'Download failed')
-    case 'select':
-      return t('components.dictationSetupSheet.selectFailed', 'Could not select model')
-    case 'update':
-      return t('components.dictationSetupSheet.updateFailed', 'Could not update')
-  }
 }
 
 function formatSize(bytes: number | null | undefined, t: Translate, locale: string): string {
@@ -92,103 +58,10 @@ export function MobileDictationSetupSheet({ visible, client, onClose, onReady }:
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const intlLocale = intlLocaleFor(useMobileUiLocale())
-  const [setup, setSetup] = useState<MobileSpeechSetup | null>(null)
-  const [error, setError] = useState<SetupError | null>(null)
-  const [busy, setBusy] = useState<string | null>(null)
-  const refresh = useCallback(async (): Promise<boolean | undefined> => {
-    if (!client) {
-      return false
-    }
-    try {
-      const next = await fetchDictationSetup(client)
-      setSetup(next)
-      setError(null)
-      return next.models.some(isModelInFlight)
-    } catch (err) {
-      setError(
-        err instanceof DictationHostUpdateError
-          ? { kind: 'host-update' }
-          : err instanceof Error
-            ? { message: err.message }
-            : { kind: 'load' }
-      )
-      return undefined
-    }
-  }, [client])
-
-  const polling = setup?.models.some(isModelInFlight) ?? false
-  const refreshSetup = useDictationSetupPoller({
-    visible: visible && client !== null,
-    polling,
-    refresh,
-    intervalMs: POLL_INTERVAL_MS
-  })
-
-  const [wasVisible, setWasVisible] = useState(visible)
-  if (wasVisible !== visible) {
-    setWasVisible(visible)
-    if (visible) {
-      setError(null)
-    }
-  }
-
-  const handleDownload = useCallback(
-    async (model: MobileSpeechModel) => {
-      if (!client) {
-        return
-      }
-      // The download starts on the computer now; its end is shown, not buzzed.
-      triggerSelection()
-      setBusy(model.id)
-      setError(null)
-      try {
-        await downloadDictationModel(client, model.id)
-        await refreshSetup()
-      } catch (err) {
-        triggerError()
-        setError(err instanceof Error ? { message: err.message } : { kind: 'download' })
-      } finally {
-        setBusy(null)
-      }
-    },
-    [client, refreshSetup]
-  )
-
-  const handleUseModel = useCallback(
-    async (model: MobileSpeechModel) => {
-      if (!client) {
-        return
-      }
-      triggerSelection()
-      setBusy(model.id)
-      setError(null)
-      try {
-        const next = await setDictationConfig(client, { enabled: true, modelId: model.id })
-        setSetup(next)
-        onReady?.()
-      } catch (err) {
-        triggerError()
-        setError(err instanceof Error ? { message: err.message } : { kind: 'select' })
-      } finally {
-        setBusy(null)
-      }
-    },
-    [client, onReady]
-  )
-
-  const handleToggleEnabled = useCallback(
-    async (enabled: boolean) => {
-      if (!client) {
-        return
-      }
-      setError(null)
-      try {
-        setSetup(await setDictationConfig(client, { enabled }))
-      } catch (err) {
-        setError(err instanceof Error ? { message: err.message } : { kind: 'update' })
-      }
-    },
-    [client]
+  const { setup, error, busy, changeConfig, handleDownload } = useMobileDictationSetup(
+    visible,
+    client,
+    onReady
   )
 
   return (
@@ -219,13 +92,13 @@ export function MobileDictationSetupSheet({ visible, client, onClose, onReady }:
                   'Dictation enabled'
                 )}
                 value={setup.enabled === true}
-                onValueChange={(v) => void handleToggleEnabled(v)}
+                onValueChange={(v) => void changeConfig(v)}
               />
             </View>
 
             {setup.models.map((model) => {
               const action = dictationModelRowAction(model, setup.selectedModelId)
-              const rowBusy = busy === model.id
+              const rowBusy = busy.has(model.id)
               const label = dictationModelLabel(model, t)
               return (
                 <View key={model.id} style={styles.modelRow}>
@@ -263,7 +136,7 @@ export function MobileDictationSetupSheet({ visible, client, onClose, onReady }:
                         { model: label }
                       )}
                       accessibilityState={{ disabled: rowBusy }}
-                      onPress={() => void handleUseModel(model)}
+                      onPress={() => void changeConfig(true, model.id)}
                     >
                       <Text style={styles.actionText}>
                         {t('components.dictationSetupSheet.use', 'Use')}
@@ -313,7 +186,7 @@ export function MobileDictationSetupSheet({ visible, client, onClose, onReady }:
             )}
           />
         ) : error ? (
-          <Text style={styles.error}>{setupErrorMessage(error, t)}</Text>
+          <Text style={styles.error}>{dictationSheetErrorMessage(error, t)}</Text>
         ) : null}
       </View>
     </BottomDrawer>

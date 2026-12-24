@@ -6,7 +6,6 @@ import {
   readAgentJournalTurnOutcome
 } from '../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import { commandTurnsByBody } from '../../../shared/agent-session/requests/structured-agent-session-command-entry'
-import { isStructuredAgentSessionNonRequestRow } from '../../../shared/agent-session/requests/structured-agent-session-latest-request'
 import { readWholeAgentSessionFailureFact } from '../../../shared/agent-session/failures/agent-session-failure'
 import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import {
@@ -24,9 +23,9 @@ import {
   readJournalSqlTurnUsageLimitBetween,
   scanJournalRequestBoundary
 } from './journal-sql-usage-limit-lookup'
+import { isJournalSqlSkippedRequestRow } from './journal-request-boundary-row'
 import {
   latestRequestBoundary,
-  nonRequestUserSubmission,
   readUsageLimitChain,
   usageLimitCutForBoundary
 } from './journal-sql-status-cuts'
@@ -246,9 +245,7 @@ export function readJournalSqlSignedOutContinue(
       state.select({ kind: 'users', floor, before: beforePosition })[Symbol.iterator](),
       undefined,
       ({ item }) =>
-        openerKeys.has(item.itemId) ||
-        isStructuredAgentSessionNonRequestRow(item, commands) ||
-        nonRequestUserSubmission(state, item)
+        openerKeys.has(item.itemId) || isJournalSqlSkippedRequestRow(state, item, commands)
     )
     if (scan.kind !== 'found') {
       return null

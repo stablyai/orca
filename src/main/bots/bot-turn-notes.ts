@@ -85,7 +85,7 @@ export function createBotTurnNotes(sources: BotTurnNoteSources): BotTurnNotes {
       const audience = sources.audience(sessionId)
       const agent = sources.agent(botId, sessionId)
       const [chats, work] = await Promise.all([
-        botTurnScope(audience).ownerWork
+        botTurnScope(audience).ownerChats
           ? withTimeout(
               sources.recentChats(botId, sessionId, agent),
               BOT_WORK_NOTE_TIMEOUT_MS,
