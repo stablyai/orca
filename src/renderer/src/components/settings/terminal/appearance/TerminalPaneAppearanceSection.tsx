@@ -34,9 +34,9 @@ export function TerminalPaneAppearanceSection({
         )}
         keywords={searchKeywords(
           [
-            { key: 'auto.components.settings.terminal.search.846a7a1204', fallback: 'pane' },
-            { key: 'auto.components.settings.terminal.search.46d99ef4bb', fallback: 'opacity' },
-            { key: 'auto.components.settings.terminal.search.6c4c85ba43', fallback: 'dimming' }
+            ['auto.components.settings.terminal.search.846a7a1204', 'pane'],
+            ['auto.components.settings.terminal.search.46d99ef4bb', 'opacity'],
+            ['auto.components.settings.terminal.search.6c4c85ba43', 'dimming']
           ],
           t
         )}
@@ -74,9 +74,9 @@ export function TerminalPaneAppearanceSection({
         )}
         keywords={searchKeywords(
           [
-            { key: 'auto.components.settings.terminal.search.846a7a1204', fallback: 'pane' },
-            { key: 'auto.components.settings.terminal.search.781f49d942', fallback: 'divider' },
-            { key: 'auto.components.settings.terminal.search.f637a7dee9', fallback: 'thickness' }
+            ['auto.components.settings.terminal.search.846a7a1204', 'pane'],
+            ['auto.components.settings.terminal.search.781f49d942', 'divider'],
+            ['auto.components.settings.terminal.search.f637a7dee9', 'thickness']
           ],
           t
         )}

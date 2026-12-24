@@ -199,12 +199,10 @@ export function PRCommentGroupView({
     content
   )
 
-  return hiddenReason ? (
+  return (
     <HiddenCommentFold hiddenReason={hiddenReason} author={author} defaultOpen={isQueued}>
       {card}
     </HiddenCommentFold>
-  ) : (
-    card
   )
 }
 

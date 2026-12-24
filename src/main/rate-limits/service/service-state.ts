@@ -29,12 +29,12 @@ import { AntigravityTargetUsageCoordinator } from './antigravity-target-usage-re
 import type { NormalizedCodexAccountSelectionTarget } from '../../../shared/agent-accounts/codex/codex-selection-lane'
 import type { NormalizedClaudeAccountSelectionTarget } from '../../claude-accounts/selection/runtime-selection'
 import type { InactiveClaudeAccount } from '../providers/claude/claude-managed-account-usage'
-import type { NetworkProxySettings } from '../../../shared/network/network-proxy'
+import type { ClaudeUsageProxySettings } from '../providers/claude/claude-settings-proxy'
 import { readGrokAuthSession } from '../providers/grok/grok-auth'
 import { CredentialChangeWatcher } from './credential-change-fingerprint'
 import type { AntigravityQueuedFetch } from './antigravity-reading-fetch'
 import { UsagePollScheduler } from './service-poll-scheduler'
-import * as icf from './service-inactive-claude-fetch'
+import * as icf from './service-inactive-claude-coordination'
 import type * as claudeFresh from './service-claude-freshness'
 
 export abstract class RateLimitServiceState {
@@ -188,7 +188,7 @@ export abstract class RateLimitServiceState {
   protected antigravityAccounts: AntigravityAccountUsage[] = []
   protected inactiveClaudeAccountsResolver: (() => InactiveClaudeAccount[]) | null = null
   protected inactiveCodexAccountsResolver: (() => InactiveCodexAccountInfo[]) | null = null
-  protected networkProxySettingsResolver: (() => NetworkProxySettings) | null = null
+  protected networkProxySettingsResolver: (() => ClaudeUsageProxySettings) | null = null
   protected inactiveClaudeCache = new Map<string, ProviderRateLimits>()
   protected inactiveCodexCache = new Map<string, ProviderRateLimits>()
   protected claudeResetInFlight = false
