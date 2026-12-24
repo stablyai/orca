@@ -1,4 +1,5 @@
 import { defineMethod } from '../../../core'
+import { runReplayableWrite } from '../../replayable-write'
 import { normalizeGitLabIssueListArgs } from '../../../../../gitlab/requests/gitlab-preload-args'
 import { toGitLabJobLogExcerptResult } from '../../../../../../shared/source-control/checks/gitlab/gitlab-job-log-excerpt'
 import {
@@ -118,8 +119,10 @@ export const GITLAB_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: CreateIssue,
-    handler: async (params, { runtime }) =>
-      runtime.createGitLabRepoIssue(params.repo, params.title, params.body)
+    handler: (params, context) =>
+      runReplayableWrite('gitlab.createIssue', params, context, () =>
+        context.runtime.createGitLabRepoIssue(params.repo, params.title, params.body)
+      )
   }),
   defineMethod({
     name: 'gitlab.updateIssue',

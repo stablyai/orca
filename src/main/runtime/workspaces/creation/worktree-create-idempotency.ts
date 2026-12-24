@@ -27,6 +27,13 @@ function clearEntryTimer(entry: LedgerEntry): void {
   }
 }
 
+// The phone's tests load this file, and there a timer is a number.
+function unrefTimer(timer: number | { unref?: () => void }): void {
+  if (typeof timer === 'object') {
+    timer.unref?.()
+  }
+}
+
 function createCodedError(code: string, message: string, data?: unknown): CodedError {
   return Object.assign(new Error(message), { code, ...(data !== undefined ? { data } : {}) })
 }
@@ -65,10 +72,7 @@ function hashPayload(payload: unknown): string {
     .digest('hex')
 }
 
-function worktreeCreateMutationScope(
-  operation: 'worktree.create' | 'agent.launch',
-  pairedDeviceId?: string
-): string {
+export function pairedDeviceMutationScope(operation: string, pairedDeviceId?: string): string {
   return `${pairedDeviceId ? `device:${pairedDeviceId}` : 'local'}:${operation}`
 }
 
@@ -117,6 +121,8 @@ export type WorktreeCreateDedupeOptions = {
   clientMutationId: string | undefined
   payload: unknown
   replayOnly?: boolean
+  /** Names another write in refusals; absent for worktree creates. */
+  operation?: string
 }
 
 export function worktreeCreateDedupeOptions(
@@ -127,7 +133,7 @@ export function worktreeCreateDedupeOptions(
   pairedDeviceId?: string
 ): WorktreeCreateDedupeOptions {
   return {
-    scope: worktreeCreateMutationScope('worktree.create', pairedDeviceId),
+    scope: pairedDeviceMutationScope('worktree.create', pairedDeviceId),
     clientMutationId: params.clientMutationId,
     payload: worktreeCreateFingerprintPayload(params),
     replayOnly: params.clientMutationReplayOnly === true
@@ -144,7 +150,7 @@ export function legacyAgentLaunchCreateDedupeOptions(
   pairedDeviceId?: string
 ): WorktreeCreateDedupeOptions {
   return {
-    scope: worktreeCreateMutationScope('agent.launch', pairedDeviceId),
+    scope: pairedDeviceMutationScope('agent.launch', pairedDeviceId),
     clientMutationId: params.target.create.clientMutationId,
     payload: {
       ...params,
@@ -173,7 +179,7 @@ export class WorktreeCreateIdempotencyLedger {
   }
 
   run<T>(options: WorktreeCreateDedupeOptions, create: () => Promise<T>): Promise<T> {
-    const { scope, clientMutationId, payload, replayOnly = false } = options
+    const { scope, clientMutationId, payload, replayOnly = false, operation } = options
     if (!clientMutationId) {
       return create()
     }
@@ -185,7 +191,9 @@ export class WorktreeCreateIdempotencyLedger {
         return Promise.reject(
           createCodedError(
             'request_mismatch',
-            `Worktree create request ${clientMutationId} was already used with different parameters. Retry with the exact original parameters, or omit --retry-request to start a new create.`,
+            operation
+              ? `${operation} request ${clientMutationId} was already used with different parameters.`
+              : `Worktree create request ${clientMutationId} was already used with different parameters. Retry with the exact original parameters, or omit --retry-request to start a new create.`,
             { effectsApplied: false, requestId: clientMutationId }
           )
         )
@@ -197,7 +205,9 @@ export class WorktreeCreateIdempotencyLedger {
       return Promise.reject(
         createCodedError(
           RETRY_NOT_REPLAYABLE_CODE,
-          `Worktree create request ${clientMutationId} is no longer in this host's active or recent create ledger (it may have expired, been evicted, or the host may have restarted). Nothing was created by this retry; inspect worktree ps before deciding whether to start a new create without --retry-request.`,
+          operation
+            ? `${operation} request ${clientMutationId} is not remembered by this host. Nothing was done by this retry.`
+            : `Worktree create request ${clientMutationId} is no longer in this host's active or recent create ledger (it may have expired, been evicted, or the host may have restarted). Nothing was created by this retry; inspect worktree ps before deciding whether to start a new create without --retry-request.`,
           { effectsApplied: false, requestId: clientMutationId, reason: 'receipt_absent' }
         )
       )
@@ -206,7 +216,9 @@ export class WorktreeCreateIdempotencyLedger {
       return Promise.reject(
         createCodedError(
           'mutation_ledger_full',
-          'Too many worktree creations are still in progress or within their retry retention window; retry shortly.',
+          operation
+            ? `Too many ${operation} requests are in progress; retry shortly.`
+            : 'Too many worktree creations are still in progress or within their retry retention window; retry shortly.',
           { effectsApplied: false }
         )
       )
@@ -234,7 +246,7 @@ export class WorktreeCreateIdempotencyLedger {
       this.entries.delete(key)
       this.entries.set(key, entry)
       entry.timer = setTimeout(drop, this.ttlMs)
-      entry.timer.unref?.()
+      unrefTimer(entry.timer)
     }, drop)
     return promise
   }

@@ -111,3 +111,9 @@ export const requiredNumber = memoizeStringResult(
       .pipe(z.number().refine((v) => Number.isFinite(v), { message })),
   MAX_CACHED_VALIDATION_MESSAGES
 )
+
+/** A write whose client may ask again after losing the reply; `ReplayOnly` never runs it a second time. */
+export const clientMutationFields = () => ({
+  clientMutationId: z.string().min(1).max(128).optional(),
+  clientMutationReplayOnly: z.boolean().optional()
+})

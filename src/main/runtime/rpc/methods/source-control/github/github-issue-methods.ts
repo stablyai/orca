@@ -1,5 +1,6 @@
 import { defineMethod } from '../../../core'
 import { UploadGitHubAttachment } from '../../../../../../shared/rpc-contract/github/github-attachment-params'
+import { runReplayableWrite } from '../../replayable-write'
 import { claimClipboardImageUpload } from '../../clipboard/clipboard'
 import {
   CreateIssue,
@@ -34,15 +35,17 @@ export const GITHUB_ISSUE_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: CreateIssue,
-    handler: async (params, { runtime }) => {
-      const fields =
-        params.labels !== undefined || params.assignees !== undefined
-          ? { labels: params.labels, assignees: params.assignees }
-          : undefined
-      return fields
-        ? runtime.createRepoIssue(params.repo, params.title, params.body, fields)
-        : runtime.createRepoIssue(params.repo, params.title, params.body)
-    }
+    handler: (params, context) =>
+      runReplayableWrite('github.createIssue', params, context, async () => {
+        const { runtime } = context
+        const fields =
+          params.labels !== undefined || params.assignees !== undefined
+            ? { labels: params.labels, assignees: params.assignees }
+            : undefined
+        return fields
+          ? runtime.createRepoIssue(params.repo, params.title, params.body, fields)
+          : runtime.createRepoIssue(params.repo, params.title, params.body)
+      })
   }),
   defineMethod({
     name: 'github.updateIssue',
