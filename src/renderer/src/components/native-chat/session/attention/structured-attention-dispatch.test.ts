@@ -21,11 +21,14 @@ import type { AgentSessionStatusSummary } from '../../../../../../shared/agent-s
 import type { BotRowLineChat } from '../../../../../../shared/bots/bot-row-line'
 import { chatPaneKey } from '../../../../../../shared/agent-session/view/structured-agent-session-projection'
 import { folderWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
+import { getDefaultSettings } from '../../../../../../shared/orca-profiles/constants'
+import type { NotificationDispatchRequest } from '../../../../../../shared/notifications/notification-settings-types'
 import type { StructuredTab } from '../status/structured-agent-session-tabs'
 import {
   dispatchStructuredPromptAttention,
   dispatchStructuredTurnCompletionAttention
 } from './structured-attention-dispatch'
+import type { StructuredPromptReads } from './structured-prompt-reads'
 
 const HOME = folderWorkspaceKey('bot-home')
 const HOME_CHAT = 'home-chat-session'
@@ -73,9 +76,14 @@ vi.mock('@/runtime/native-chat/status/structured-agent-session-status-feed', asy
 }))
 // Delivery is the OS notification IPC.
 const delivered = vi.hoisted((): string[] => [])
+const deliveredRequests = vi.hoisted((): NotificationDispatchRequest[] => [])
 vi.mock('@/attention/agent-attention-notification-delivery', () => ({
-  deliverAgentAttentionNotification: (args: { worktreeId: string }) =>
-    delivered.push(args.worktreeId),
+  deliverAgentAttentionNotification: (
+    args: NotificationDispatchRequest & { worktreeId: string }
+  ) => {
+    delivered.push(args.worktreeId)
+    deliveredRequests.push(args)
+  },
   readAgentAttentionNotificationSound: () => undefined
 }))
 
@@ -252,4 +260,44 @@ it("a bot's tabless thread that settles leaves its headline plain; anything else
   // Nothing reads the host's chats any more, so its changes go unheard.
   row.unmount()
   expect(boldsHeadline(standIn(THREAD))).toBe(true)
+})
+
+// #55144: with focus suppression off, a prompt the user is viewing still alerts until marked read.
+it('alerts on a viewed prompt only while focus suppression is off, and never once it is marked read', () => {
+  const settings = useAppStore.getState().settings
+  const promptAt = { epoch: 'e1', sequence: 5 }
+  const viewedPast = { sessionId: OPENED, observedCursor: { epoch: 'e1', sequence: 9 } }
+  const dispatchViewed = (
+    suppressWhenFocused: boolean,
+    reads: StructuredPromptReads
+  ): NotificationDispatchRequest[] => {
+    const defaults = getDefaultSettings('/home/test')
+    useAppStore.setState({
+      settings: { ...defaults, notifications: { ...defaults.notifications, suppressWhenFocused } }
+    })
+    deliveredRequests.length = 0
+    turn += 1
+    dispatchStructuredPromptAttention(
+      opened,
+      {
+        scope,
+        sessionId: OPENED,
+        promptId: `p${turn}`,
+        raisedAt: turn,
+        journalCursor: promptAt
+      },
+      { kind: 'local' },
+      () => reads
+    )
+    return [...deliveredRequests]
+  }
+  try {
+    expect(dispatchViewed(false, { latest: viewedPast }).map((r) => r.viewedPrompt)).toEqual([true])
+    expect(dispatchViewed(true, { latest: viewedPast })).toEqual([])
+    expect(dispatchViewed(false, { latest: viewedPast, explicit: viewedPast })).toEqual([])
+    // A prompt nobody has seen alerts as before, unflagged.
+    expect(dispatchViewed(false, {}).map((r) => r.viewedPrompt)).toEqual([undefined])
+  } finally {
+    useAppStore.setState({ settings })
+  }
 })

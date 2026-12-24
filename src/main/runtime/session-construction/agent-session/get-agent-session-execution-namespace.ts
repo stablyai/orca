@@ -2,11 +2,12 @@ import { OrcaRuntimeWithResolveWorktreeRemovalTarget } from '../../workspaces/wo
 import type { TerminalWorkspaceLaunchScope } from '../../orchestration/terminal-authority/structured-sessions/runtime-legacy-worker-terminal-recovery-types'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
-import type {
-  AgentLaunchPreferences,
-  RuntimeAgentSessionRpcCaller,
-  RuntimeEnsureAgentSessionRequest,
-  RuntimeEnsureAgentSessionResult
+import {
+  OPENCODE_RESUME_PREFERENCES_REFUSAL,
+  type AgentLaunchPreferences,
+  type RuntimeAgentSessionRpcCaller,
+  type RuntimeEnsureAgentSessionRequest,
+  type RuntimeEnsureAgentSessionResult
 } from '../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
 import {
   canonicalizeAgentSessionIdentity,
@@ -24,6 +25,9 @@ import { resolveWslHostAgentResumeInputs } from '../../terminal/launch/wsl-host-
 import type { SleepingAgentLaunchConfig } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import { isTerminalLeafId, makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import { resolveSavedRestoreLaunchRecipe } from './saved-restore-launch-recipe'
+import { hasExplicitTuiLaunchCommand } from '../../../../shared/agent-launch/startup/tui-agent-launch-command-override'
+import { installedOpenCode2Command } from '../../../opencode2/installed-opencode2-command'
+import { resolveLocalLaunchRuntime } from '../../terminal/launch/agent-launch-scope-runtime'
 import { worktreeIdsEqual } from '../../../../shared/worktree/id'
 import {
   resolveTuiAgentLaunchRawArgs,
@@ -135,10 +139,7 @@ export abstract class OrcaRuntimeWithGetAgentSessionExecutionNamespace extends O
       request.agent === 'opencode' &&
       Object.values(request.launchPreferences ?? {}).some((value) => value !== undefined)
     ) {
-      throw new OrchestrationError(
-        'capability_unsupported',
-        'OpenCode resume preferences are not verified by this execution host.'
-      )
+      throw new OrchestrationError('capability_unsupported', OPENCODE_RESUME_PREFERENCES_REFUSAL)
     }
     if (!this.store) {
       throw new Error('runtime_unavailable')
@@ -173,11 +174,22 @@ export abstract class OrcaRuntimeWithGetAgentSessionExecutionNamespace extends O
     const isRemote = Boolean(workspace.connectionId)
     const restored =
       request.resumeOrigin === 'saved' ? this.savedRestoreRecipe(workspace.id, request) : undefined
+    const installedCommand =
+      request.agent === 'opencode2' &&
+      !restored?.agentCommand?.trim() &&
+      !hasExplicitTuiLaunchCommand(settings, request.agent)
+        ? await installedOpenCode2Command(
+            resolveLocalLaunchRuntime({ launchRuntime }, workspace, this.store).wsl?.distro ?? null
+          )
+        : undefined
     const startup = buildAgentResumeStartupPlan(
       resolveWslHostAgentResumeInputs({
         agent: request.agent,
         providerSession: identity.providerSession,
-        cmdOverrides: settings.agentCmdOverrides ?? {},
+        cmdOverrides: {
+          ...settings.agentCmdOverrides,
+          ...(installedCommand ? { [request.agent]: installedCommand } : {})
+        },
         ...(restored ?? {
           agentArgs:
             request.agentArgs !== undefined

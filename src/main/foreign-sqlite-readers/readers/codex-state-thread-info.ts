@@ -31,7 +31,7 @@ export function readCodexStateThreadInfo(dbPath: string, threadId: string): Code
   }
   let db: SyncDatabase | null = null
   try {
-    db = new SyncDatabase(dbPath, { readonly: true, fileMustExist: true, timeout: 250 })
+    db = new SyncDatabase(dbPath, { foreignReadOnly: true, fileMustExist: true, timeout: 250 })
     const has = (t: string) =>
       Boolean(db!.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?").get(t))
     const hasThreads = has('threads')

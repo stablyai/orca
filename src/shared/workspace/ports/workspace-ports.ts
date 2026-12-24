@@ -1,5 +1,9 @@
+import type { ExecutionHostId } from '../../execution-host/execution-host'
+
 export type WorkspacePortProbe = {
   id: string
+  hostId?: ExecutionHostId
+  instanceId?: string
   repoId: string
   displayName: string
   path: string
@@ -23,6 +27,7 @@ type WorkspacePortBase = {
   connectHost: string
   port: number
   pid?: number
+  socketId?: string
   processName?: string
   protocol: 'http' | 'https' | 'unknown'
 }
@@ -43,12 +48,13 @@ export type WorkspacePort =
 
 export type WorkspacePortScanRequest = {
   repoId?: string
+  background?: boolean
+  fresh?: boolean
 }
 
-export type WorkspacePortAdvertisedUrlChangedEvent = {
-  worktreeId: string
-  port: number
-}
+export type WorkspacePortAdvertisedUrlChangedEvent =
+  | { worktreeId: string; port: number }
+  | { kind: 'first-local-pty' }
 
 /** Asks whether a scanned listener serves a web page. Loopback only; the scan supplies host and port. */
 export type WorkspacePortPageProbeRequest = {
@@ -58,7 +64,13 @@ export type WorkspacePortPageProbeRequest = {
 }
 
 export type WorkspacePortPageProbeResult =
-  | { kind: 'page'; title: string | null; faviconDataUrl: string | null }
+  | {
+      kind: 'page'
+      title: string | null
+      faviconDataUrl: string | null
+      metadataUnavailable?: true
+      verifyListener?: true
+    }
   | { kind: 'not-page' }
 
 export type WorkspacePortKillRequest = {
@@ -78,6 +90,8 @@ export type WorkspacePortScanResult = {
   platform: NodeJS.Platform | 'unknown'
   scannedAt: number
   ports: WorkspacePort[]
+  /** No workspace probes remain and listeners were not queried. Preserve only non-workspace rows. */
+  skipped?: boolean
   unavailableReason?: string
 }
 

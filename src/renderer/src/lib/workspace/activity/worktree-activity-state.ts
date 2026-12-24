@@ -96,11 +96,14 @@ export function hasActiveWorkspaceActivity(
   ptyIdsByTabId: PtyIdsByTabId | null | undefined,
   browserTabsByWorktree: BrowserTabsByWorktree | null | undefined,
   worktreeIdsWithLiveAgent: ReadonlySet<string>,
-  worktreeIdsWithStructuredChat: ReadonlySet<string> = EMPTY_WORKTREE_IDS
+  worktreeIdsWithStructuredChat: ReadonlySet<string> = EMPTY_WORKTREE_IDS,
+  worktreeIdsWithLivePty?: ReadonlySet<string>
 ): boolean {
-  const tabs = tabsByWorktree?.[worktreeId] ?? []
   const hasLiveTerminal =
-    ptyIdsByTabId != null && tabs.some((tab) => tabHasLivePty(ptyIdsByTabId, tab.id))
+    worktreeIdsWithLivePty !== undefined
+      ? worktreeIdsWithLivePty.has(worktreeId)
+      : ptyIdsByTabId != null &&
+        (tabsByWorktree?.[worktreeId] ?? []).some((tab) => tabHasLivePty(ptyIdsByTabId, tab.id))
   const hasBrowser = (browserTabsByWorktree?.[worktreeId] ?? []).length > 0
   // Why: a running agent keeps the workspace visible through brief PTY gaps
   // such as an SSH reconnect or an unmounted remote pane. #7197
@@ -116,7 +119,8 @@ export function isInactiveWorkspace(
   ptyIdsByTabId: PtyIdsByTabId | null | undefined,
   browserTabsByWorktree: BrowserTabsByWorktree | null | undefined,
   worktreeIdsWithLiveAgent: ReadonlySet<string>,
-  worktreeIdsWithStructuredChat: ReadonlySet<string> = EMPTY_WORKTREE_IDS
+  worktreeIdsWithStructuredChat: ReadonlySet<string> = EMPTY_WORKTREE_IDS,
+  worktreeIdsWithLivePty?: ReadonlySet<string>
 ): boolean {
   return !hasActiveWorkspaceActivity(
     worktreeId,
@@ -124,6 +128,7 @@ export function isInactiveWorkspace(
     ptyIdsByTabId,
     browserTabsByWorktree,
     worktreeIdsWithLiveAgent,
-    worktreeIdsWithStructuredChat
+    worktreeIdsWithStructuredChat,
+    worktreeIdsWithLivePty
   )
 }

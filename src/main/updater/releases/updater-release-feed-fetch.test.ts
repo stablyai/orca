@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { netFetchMock } = vi.hoisted(() => ({ netFetchMock: vi.fn() }))
-vi.mock('electron', () => ({ net: { fetch: netFetchMock } }))
+const { mainHttpFetchMock } = vi.hoisted(() => ({ mainHttpFetchMock: vi.fn() }))
+vi.mock('../../network/http-client', () => ({
+  getMainHttpClient: () => ({ fetch: mainHttpFetchMock, proxySession: () => null })
+}))
 
 import { fetchReleaseFeedTags } from './updater-release-feed-fetch'
 
@@ -53,7 +55,7 @@ describe('fetchReleaseFeedTags', () => {
       setTimeout(() => controller.abort(new DOMException('timed out', 'TimeoutError')), ms)
       return controller.signal
     })
-    netFetchMock.mockReset()
+    mainHttpFetchMock.mockReset()
   })
   afterEach(() => {
     vi.useRealTimers()
@@ -61,7 +63,7 @@ describe('fetchReleaseFeedTags', () => {
   })
 
   it('reads a feed that keeps arriving after the per-request timeout', async () => {
-    netFetchMock.mockImplementation(
+    mainHttpFetchMock.mockImplementation(
       feedResponse(['<feed>', ENTRY, '', '', '', '', '</feed>'], 2_700, 1_000)
     )
     const result = fetchReleaseFeedTags()
@@ -70,26 +72,26 @@ describe('fetchReleaseFeedTags', () => {
   })
 
   it('waits past the stall timeout for a slow first byte', async () => {
-    netFetchMock.mockImplementation(feedResponse(FEED, 9_000, 100))
+    mainHttpFetchMock.mockImplementation(feedResponse(FEED, 9_000, 100))
     const result = fetchReleaseFeedTags()
     await vi.advanceTimersByTimeAsync(10_000)
     await expect(result).resolves.toEqual(PARSED)
-    expect(netFetchMock).toHaveBeenCalledTimes(1)
+    expect(mainHttpFetchMock).toHaveBeenCalledTimes(1)
   })
 
   it('retries a mid-body stall and a network error', async () => {
-    netFetchMock
+    mainHttpFetchMock
       .mockImplementationOnce(feedResponse(['<feed>'], 100, 100, true))
       .mockRejectedValueOnce(new TypeError('net::ERR_CONNECTION_RESET'))
       .mockImplementationOnce(feedResponse(FEED, 100, 100))
     const result = fetchReleaseFeedTags()
     await vi.advanceTimersByTimeAsync(8_000)
     await expect(result).resolves.toEqual(PARSED)
-    expect(netFetchMock).toHaveBeenCalledTimes(3)
+    expect(mainHttpFetchMock).toHaveBeenCalledTimes(3)
   })
 
   it('gives up at the total deadline when every attempt stalls', async () => {
-    netFetchMock.mockImplementation(feedResponse(['<feed>'], 3_000, 100, true))
+    mainHttpFetchMock.mockImplementation(feedResponse(['<feed>'], 3_000, 100, true))
     const result = fetchReleaseFeedTags()
     let settled = false
     void result.then(() => (settled = true))
@@ -97,24 +99,24 @@ describe('fetchReleaseFeedTags', () => {
     expect(settled).toBe(false)
     await vi.advanceTimersByTimeAsync(200)
     await expect(result).resolves.toBeNull()
-    expect(netFetchMock).toHaveBeenCalledTimes(2)
+    expect(mainHttpFetchMock).toHaveBeenCalledTimes(2)
   })
 
   it('retries a server error', async () => {
-    netFetchMock
+    mainHttpFetchMock
       .mockResolvedValueOnce(new Response('busy', { status: 503 }))
       .mockImplementationOnce(feedResponse(FEED, 100, 100))
     const result = fetchReleaseFeedTags()
     await vi.advanceTimersByTimeAsync(1_000)
     await expect(result).resolves.toEqual(PARSED)
-    expect(netFetchMock).toHaveBeenCalledTimes(2)
+    expect(mainHttpFetchMock).toHaveBeenCalledTimes(2)
   })
 
   it('does not retry a client error and releases its body', async () => {
     const res = new Response('missing', { status: 404 })
-    netFetchMock.mockResolvedValue(res)
+    mainHttpFetchMock.mockResolvedValue(res)
     await expect(fetchReleaseFeedTags()).resolves.toBeNull()
-    expect(netFetchMock).toHaveBeenCalledTimes(1)
+    expect(mainHttpFetchMock).toHaveBeenCalledTimes(1)
     expect(res.bodyUsed).toBe(true)
   })
 })

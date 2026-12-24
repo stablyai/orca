@@ -7,19 +7,15 @@ import { ORCHESTRATION_SESSION_CALLER_ERROR_CODES as CODES } from '../../../../.
 import type { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
 import { OrchestrationError } from '../../../../../orchestration/orchestration-error'
 import type {
-  WorkerTerminalArchiveRow,
+  WorkerTerminalArchiveKind,
   WorkerTerminalResourceRow
 } from '../../../../../orchestration/terminal-authority/release/worker-terminal-ownership'
 import { structuredWorkerAgent } from '../../../../../orchestration/terminal-authority/structured-sessions/structured-worker-authority'
-import {
-  readWorkerOutputReference,
-  type WorkerOutputReference
-} from '../../../../../orchestration/workers/archives/worker-output-archive'
+import type { WorkerOutputReference } from '../../../../../orchestration/workers/archives/worker-output-archive'
 import {
   createWorkerOutputSourceIdentity,
   decodeWorkerOutputCursor
 } from '../../../../../orchestration/workers/transcripts/worker-output-cursor'
-import { readWorkerTranscript } from '../../../../../orchestration/workers/transcripts/worker-transcript-read'
 import {
   readStructuredWorkerJournal,
   resolveStructuredWorkerForDispatch
@@ -38,13 +34,13 @@ export type ReleasedWorkerReadArgs = {
   liveness?: PtyLivenessVerdict['status']
 }
 
-/** A released worker's output, read from its original transcript or chat history as it is now. */
-export async function readReleasedWorkerOriginal(
+/** Output a reference points at, whether a release row stored it or saved state derived it. */
+export async function readWorkerOutputFromReference(
   args: ReleasedWorkerReadArgs,
-  archive: WorkerTerminalArchiveRow
+  kind: WorkerTerminalArchiveKind,
+  reference: WorkerOutputReference
 ): Promise<OrchestrationWorkerReadResult> {
-  const reference = readWorkerOutputReference(archive)
-  if (archive.kind === 'terminal_tail') {
+  if (kind === 'terminal_tail') {
     throw outputUnavailable(
       args.dispatchId,
       `it had no transcript to read (${reference.fallbackReason ?? 'session_not_reported'})`
@@ -56,7 +52,7 @@ export async function readReleasedWorkerOriginal(
       `Dispatch ${args.dispatchId} keeps its transcript only; terminal output was released.`
     )
   }
-  return archive.kind === 'structured_journal'
+  return kind === 'structured_journal'
     ? readReleasedChatHistory(args, reference)
     : readReleasedTranscript(args, reference)
 }
@@ -73,6 +69,8 @@ async function readReleasedTranscript(
   if (cursor && (cursor.source !== 'transcript' || !cursor.boundaryCheckpoint)) {
     throw sourceChanged()
   }
+  const { readWorkerTranscript } =
+    await import('../../../../../orchestration/workers/transcripts/worker-transcript-read')
   const transcript = await readWorkerTranscript({
     agent,
     sessionId,

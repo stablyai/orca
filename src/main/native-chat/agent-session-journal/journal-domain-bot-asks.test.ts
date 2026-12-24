@@ -13,6 +13,7 @@ import { writeJournalDomainCurrentItem } from './journal-domain-current-item'
 import { runJournalTransaction } from './database/journal-database'
 import { journalSqlReads } from './journal-sql-reads'
 import { readJournalSqlPoint } from './journal-sql-point-read'
+import { applyJournalDomainPromptDelivered } from './journal-domain-prompt-delivered'
 
 const target = { sessionId: 'chat', epoch: 'epoch' }
 const key = (clientMessageId: string) => agentJournalItemKey({ provider: 'orca', clientMessageId })
@@ -56,7 +57,13 @@ const undelivered = (clientMessageId: string): Row => ({
   }
 })
 
-function asksOf(rows: readonly Row[], limit = 20, db = new Database(':memory:')) {
+/** `delivered` names the asks whose replies the agent's transport took, marked as the writer does. */
+function asksOf(
+  rows: readonly Row[],
+  limit = 20,
+  delivered: readonly string[] = [],
+  db = new Database(':memory:')
+) {
   migrateJournalDomainSchema(db)
   db.prepare(`INSERT INTO journal_chat_state(session_id,workspace_id,epoch,last_sequence,highest_fence)
     VALUES('chat','workspace','epoch',?,1)`).run(rows.length + 1)
@@ -75,6 +82,14 @@ function asksOf(rows: readonly Row[], limit = 20, db = new Database(':memory:'))
       })
     }
   })
+  runJournalTransaction(db, () =>
+    applyJournalDomainPromptDelivered(
+      db,
+      target,
+      { delivered: delivered.map(key), options: { fence: 1, turnScope: { kind: 'thread' } } },
+      100
+    )
+  )
   return journalSqlReads({ point: async (request) => readJournalSqlPoint(db, request) }, 'chat')
     .botAsks(limit)
     .then((asks) => asks.map(({ question, state }) => [question, state]))
@@ -133,7 +148,7 @@ describe('bot asks', () => {
   it('reaches question rows through the kind index, never the rest of the chat', async () => {
     const db = new Database(':memory:')
     const prepare = vi.spyOn(db, 'prepare')
-    await asksOf([ask('claude-prompt:s:1', 'Ship it?', resolved)], 20, db)
+    await asksOf([ask('claude-prompt:s:1', 'Ship it?', resolved)], 20, [], db)
     const sql = prepare.mock.calls.map(([text]) => text).find((text) => text.includes("'question'"))
     const binds = Array.from({ length: sql?.split('?').length ?? 1 }, () => 0).slice(1)
     expect(db.prepare(`EXPLAIN QUERY PLAN ${sql}`).all(...binds)).toEqual([
@@ -142,6 +157,37 @@ describe('bot asks', () => {
           /USING INDEX journal_items_kind \(session_id=\? AND epoch=\? AND kind=\? AND ordinal<\?\)/
         )
       })
+    ])
+  })
+
+  it('reads an answer as delivered only once every question of its ask was handed off', async () => {
+    expect(
+      await asksOf(
+        [
+          ask('claude-prompt:s:1', 'Ship it?', resolved),
+          ask('claude-prompt:s:2', 'Rename it?', resolved),
+          ask('codex-prompt:t:call_1:q1', 'Target?', resolved),
+          ask('codex-prompt:t:call_1:q2', 'Notes?', resolved),
+          ask('codex-prompt:t:call_2:q1', 'Region?', resolved),
+          ask('codex-prompt:t:call_2:q2', 'Size?', pending),
+          ask('claude-prompt:s:3', 'Keep the fade?', cancelled('dismissed'))
+        ],
+        20,
+        [
+          'claude-prompt:s:1',
+          'codex-prompt:t:call_1:q1',
+          'codex-prompt:t:call_1:q2',
+          // Neither a held answer nor a cancelled card takes the mark.
+          'codex-prompt:t:call_2:q2',
+          'claude-prompt:s:3'
+        ]
+      )
+    ).toEqual([
+      ['Keep the fade?', 'cancelled:dismissed'],
+      ['Region?', 'pending'],
+      ['Target?', 'answered-delivered'],
+      ['Rename it?', 'answered'],
+      ['Ship it?', 'answered-delivered']
     ])
   })
 

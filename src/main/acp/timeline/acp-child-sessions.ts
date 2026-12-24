@@ -13,6 +13,7 @@ import { z } from 'zod'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import { AGENT_CHILD_WORK_LAST_MESSAGE_MAX_LENGTH } from '../../../shared/agent-status/child-work/agent-status-child-work'
 import type { NativeChatSubagentState } from '../../../shared/native-chat/native-chat-types'
+import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
 import type {
   AcpChildSessionReport,
   AcpDialect,
@@ -77,6 +78,12 @@ export class AcpChildSessions {
     return events
   }
 
+  /** Keeps the latest reply so a late completion can still publish it. */
+  acknowledgeStop(id: string): ProviderTimelineEvent[] {
+    this.subagents.acknowledgeStop(id)
+    return this.settle(id)
+  }
+
   dispose(): void {
     this.openText.clear()
     this.replies.clear()
@@ -129,7 +136,10 @@ export class AcpChildSessions {
       this.replies.delete(child.agentId)
     }
     const latest = this.replies.get(child.agentId)
-    const reply = child.state === 'completed' && latest?.final ? latest.text : undefined
+    const reply =
+      child.state === 'completed' && latest?.final
+        ? sliceAtCodeUnitLimit(latest.text, AGENT_CHILD_WORK_LAST_MESSAGE_MAX_LENGTH)
+        : undefined
     // Plain frames for a known child carry no lifecycle, so they publish no evidence.
     const events =
       child.updateOnly || (known && child.state === undefined && child.tokens === undefined)
@@ -176,16 +186,17 @@ export class AcpChildSessions {
         this.executing.add(child.agentId)
       }
     } else {
-      this.running.delete(child.agentId)
-      this.executing.delete(child.agentId)
       this.replies.delete(child.agentId)
-      this.activeCalls.clearChild(child.agentId)
-      events.push(
-        ...this.closeText(`${child.agentId}:assistant`),
-        ...this.closeText(`${child.agentId}:reasoning`)
-      )
+      events.push(...this.settle(child.agentId))
     }
     return events
+  }
+
+  private settle(id: string): ProviderTimelineEvent[] {
+    this.running.delete(id)
+    this.executing.delete(id)
+    this.activeCalls.clearChild(id)
+    return [...this.closeText(`${id}:assistant`), ...this.closeText(`${id}:reasoning`)]
   }
 
   /** Messages and tools only; a child's plans, usage and commands are not the root's. */
@@ -258,10 +269,10 @@ export class AcpChildSessions {
   private recordReply(agentId: string, item: string, text: string): void {
     const reply = this.replies.get(agentId)
     const prior = reply?.item === item ? reply.text : ''
-    // The record keeps a bounded preview, so only its prefix is worth holding.
+    // One unit past the cap lets the read see a pair split at the cap and drop it whole.
     this.replies.set(agentId, {
       item,
-      text: prior + text.slice(0, AGENT_CHILD_WORK_LAST_MESSAGE_MAX_LENGTH - prior.length),
+      text: prior + text.slice(0, AGENT_CHILD_WORK_LAST_MESSAGE_MAX_LENGTH + 1 - prior.length),
       final: true
     })
   }

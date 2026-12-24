@@ -1,3 +1,5 @@
+import { structuredAgentCreateSupportAt } from '../../agent-session/launch/structured-agent-create-support-at'
+import type { RuntimeAutomationTarget } from '../../integrations/automations/runtime-automation-target'
 import { prepareStructuredWorkspaceAuthority } from './structured-workspace-authority'
 import type { AgentSessionExecutionLocation } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import { OrcaRuntimeWithStructuredSessionAccountHome } from './structured-session-account-home'
@@ -23,6 +25,12 @@ import type { RuntimeWorkspaceSelectors } from '../../workspaces/workspace-selec
 import type { Repo } from '../../../../shared/repository/repo-types'
 import { rowlessWslMovedProjectForWorkspace } from '../../../persistence/moving-wsl-projects/desktop-state/wsl-moved-chat-record-lookup'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import {
+  assertPersistedAgentSessionStoreWritable,
+  commitWorkspaceSessionRekeys,
+  peekActiveAgentSessionRecordStore,
+  reconcileMigratedFolderSessionsAtStartup
+} from './migrated-folder-workspace-rekey'
 import type { NotificationAttentionAcknowledgement } from '../../../../shared/notifications/notification-settings-types'
 
 function workspaceIdOfSelector(selector: string): string {
@@ -42,6 +50,10 @@ export abstract class StructuredSessionWorkspaceScope extends OrcaRuntimeWithStr
     ...args: Parameters<RuntimeWorkspaceSelectors['buildResolvedWorktreeFromId']>
   ): ReturnType<RuntimeWorkspaceSelectors['buildResolvedWorktreeFromId']>
 
+  protected abstract buildResolvedWorktreeForHost(
+    ...args: Parameters<RuntimeWorkspaceSelectors['buildResolvedWorktreeForHost']>
+  ): ReturnType<RuntimeWorkspaceSelectors['buildResolvedWorktreeForHost']>
+
   protected abstract selectReposBySelector(
     ...args: Parameters<RuntimeWorkspaceSelectors['selectReposBySelector']>
   ): ReturnType<RuntimeWorkspaceSelectors['selectReposBySelector']>
@@ -49,6 +61,8 @@ export abstract class StructuredSessionWorkspaceScope extends OrcaRuntimeWithStr
   protected abstract listRepoWorktreesForResolution(
     ...args: Parameters<RuntimeWorkspaceCatalog['listRepoWorktreesForResolution']>
   ): ReturnType<RuntimeWorkspaceCatalog['listRepoWorktreesForResolution']>
+
+  protected abstract hasPersistedStructuredAgentSessionStore(): boolean
 
   prepareStructuredAgentSessionRevealWorkspace(location: AgentSessionExecutionLocation) {
     return prepareStructuredWorkspaceAuthority(this.requireStore(), location, (repo) =>
@@ -71,6 +85,52 @@ export abstract class StructuredSessionWorkspaceScope extends OrcaRuntimeWithStr
   async listWorkspaceStructuredSessions(worktreeId: string) {
     const location = await this.resolveStructuredAgentSessionLocation(`id:${worktreeId}`)
     return (await this.openAgentSessionRecordStore()).listWorkspaceSessions(location)
+  }
+
+  assertAgentSessionStoreWritable(): Promise<void> {
+    return assertPersistedAgentSessionStoreWritable(
+      () => this.hasPersistedStructuredAgentSessionStore(),
+      () => this.openAgentSessionRecordStore()
+    )
+  }
+
+  migrateClientSessionTabSelections(worktreeIds: readonly (readonly [string, string])[]): void {
+    this.clientSessionTabSelections.migrateWorktrees(worktreeIds)
+  }
+
+  reconcileMigratedFolderWorkspaceSessions(): Promise<void> {
+    return this.store
+      ? reconcileMigratedFolderSessionsAtStartup(this.store, (pairs) =>
+          this.rekeyMigratedWorkspaceSessions(pairs)
+        )
+      : Promise.resolve()
+  }
+
+  async rekeyMigratedWorkspaceSessions(
+    worktreeIds: readonly (readonly [string, string])[]
+  ): Promise<{ incomplete: boolean }> {
+    if (worktreeIds.length === 0) {
+      return { incomplete: false }
+    }
+    this.clientSessionTabSelections.migrateWorktrees(worktreeIds)
+    const opened = peekActiveAgentSessionRecordStore()
+    if (!opened && !this.hasPersistedStructuredAgentSessionStore()) {
+      return { incomplete: false }
+    }
+    return commitWorkspaceSessionRekeys(
+      opened ?? (await this.openAgentSessionRecordStore()),
+      worktreeIds,
+      (toWorkspaceId) => {
+        const worktree =
+          this.buildResolvedWorktreeForHost(toWorkspaceId, LOCAL_EXECUTION_HOST_ID) ??
+          this.buildResolvedWorktreeFromId(toWorkspaceId)
+        return worktree
+          ? this.structuredAgentSessionLocationForTarget(
+              this.runtimeFileTargetForWorktree(worktree)
+            )
+          : null
+      }
+    )
   }
 
   protected async resolveStructuredAgentSessionLocation(
@@ -149,16 +209,39 @@ export abstract class StructuredSessionWorkspaceScope extends OrcaRuntimeWithStr
     })
   }
 
-  /** Where a workspace created in this repo will run its chats, before that workspace exists:
-   *  the repo's host, distro and kind are all the location reads. */
-  protected structuredAgentSessionLocationForRepo(repo: Repo) {
+  protected structuredAgentSessionLocationForRepo(
+    repo: Repo,
+    workspace?: {
+      id: string
+      path: string
+      hostId?: AgentSessionExecutionLocation['executionHostId']
+    } | null
+  ) {
     return this.structuredAgentSessionLocationOf({
       repo,
-      executionHostId: getRepoExecutionHostId(repo),
-      workspaceId: '',
-      workspacePath: repo.path,
-      folderWorkspace: false
+      executionHostId: workspace?.hostId ?? getRepoExecutionHostId(repo),
+      workspaceId: workspace?.id ?? '',
+      workspacePath: workspace?.path ?? repo.path,
+      folderWorkspace: workspace ? parseWorkspaceKey(workspace.id)?.type === 'folder' : false
     })
+  }
+
+  async supportsAutomationChat(
+    { repo, workspace }: RuntimeAutomationTarget,
+    agent: string
+  ): Promise<boolean> {
+    if (!repo) {
+      return false
+    }
+    const support = await structuredAgentCreateSupportAt({
+      agent,
+      runtime: this,
+      location: this.structuredAgentSessionLocationForRepo(repo, workspace),
+      workspacePath: async () => workspace?.path ?? repo.path,
+      accountHome: () => this.resolveStructuredAgentAccountHome(agent, 'read'),
+      requireInstalledChatProgram: true
+    })
+    return support.supported
   }
 
   private structuredAgentSessionLocationOf(place: {

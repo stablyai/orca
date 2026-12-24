@@ -8,16 +8,25 @@ import { botItemPendingWordsBesideAnswers } from './bot-item-sent-answers'
 import { isBotItemSentComment, type BotItemSentAnswers } from './use-bot-item-question-steps'
 
 export type BotItemPendingCommentNotice =
+  | { kind: 'uploading' }
   | { kind: 'sending'; showAt: number }
-  | { kind: 'failure'; canRetry: boolean }
+  | { kind: 'failure'; canRetry: boolean; uploadFailed?: true; uploadFailureReason?: 'stalled' }
 
-const SENDING_CUE_DELAY_MS = 1000
+export const SENDING_CUE_DELAY_MS = 1000
 
 export function botItemPendingCommentNotice(
   entry: BotItemPendingComment
 ): BotItemPendingCommentNotice | null {
   if (entry.failed) {
-    return { kind: 'failure', canRetry: canRetryBotItemPendingComment(entry) }
+    return {
+      kind: 'failure',
+      canRetry: canRetryBotItemPendingComment(entry),
+      ...(entry.uploadState === 'failed' ? { uploadFailed: true as const } : {}),
+      ...(entry.uploadFailureReason ? { uploadFailureReason: entry.uploadFailureReason } : {})
+    }
+  }
+  if (entry.uploadState === 'uploading') {
+    return { kind: 'uploading' }
   }
   return entry.eventId === null
     ? { kind: 'sending', showAt: (entry.retriedAt ?? entry.event.at) + SENDING_CUE_DELAY_MS }
@@ -39,6 +48,29 @@ export function createBotItemSendingCueHook({
       return () => clearTimeout(timer)
     }, [showAt, shown])
     return shown
+  }
+}
+
+const COMMENT_WAIT_HOLD_MS = 1000
+
+export function createBotItemCommentWaitHoldHook({
+  useEffect,
+  useState
+}: Pick<typeof React, 'useEffect' | 'useState'>) {
+  /** Keeps the line a second after it ends: between two replies a chat has nothing to say for a moment. */
+  return function useBotItemCommentWaitHold(text: string | null): string | null {
+    const [held, setHeld] = useState(text)
+    if (text !== null && text !== held) {
+      setHeld(text)
+    }
+    useEffect(() => {
+      if (text !== null || held === null) {
+        return
+      }
+      const timer = setTimeout(() => setHeld(null), COMMENT_WAIT_HOLD_MS)
+      return () => clearTimeout(timer)
+    }, [text, held])
+    return text ?? held
   }
 }
 
