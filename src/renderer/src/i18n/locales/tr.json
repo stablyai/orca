@@ -30810,7 +30810,15 @@
       "openUrl": "URL aç…",
       "shakeFailed": "Cihaz sallanamadı.",
       "screenshotFailed": "Ekran görüntüsü alınamadı.",
-      "openUrlFailed": "Bağlantı açılamadı."
+      "openUrlFailed": "Bağlantı açılamadı.",
+      "failed": "Cihaz yanıt vermedi. Tekrar deneyin.",
+      "back": "Geri",
+      "recentApps": "Son uygulamalar",
+      "rotateLeft": "Sola döndür",
+      "rotateRight": "Sağa döndür",
+      "volumeUp": "Sesi artır",
+      "volumeDown": "Sesi azalt",
+      "power": "Güç düğmesi (kilitle veya uyandır)"
     },
     "openUrl": {
       "label": "Web bağlantısı veya derin bağlantı",
