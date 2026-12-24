@@ -84,6 +84,18 @@ export type BotSlackSetupStep =
       limit?: { teamId: string; sharedAccountId?: string }
     }
 
+/** One open of the dialog, compared by identity. */
+export type SetupMount = {
+  readonly openedAt: number
+  readonly admission: AbortController
+  started: boolean
+}
+export const newSetupMount = (): SetupMount => ({
+  openedAt: Date.now(),
+  admission: new AbortController(),
+  started: false
+})
+
 /** How one setup is sent. */
 export type SlackSetUpOptions = {
   sharedAccountId?: string

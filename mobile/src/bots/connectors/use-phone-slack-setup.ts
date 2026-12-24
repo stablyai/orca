@@ -151,9 +151,7 @@ export function usePhoneSlackSetup(props: {
       } else if (orca && result.step.kind === 'orca') {
         await showOpened(result.step)
       } else {
-        if (result.step.kind === 'admin') {
-          rememberSlackAdmin(botId, result.step)
-        }
+        rememberSlackAdmin(botId, result.step)
         show(result.step)
       }
     },

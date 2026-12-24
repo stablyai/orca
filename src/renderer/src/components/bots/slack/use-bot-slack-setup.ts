@@ -1,7 +1,7 @@
 // @protected-copy: drawn inside the security-surface setup dialog
 // One run of "Add <bot> to Slack": its steps from the cloud's state, Slack's install page, and the
 // token form; the dialog draws them.
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useBots } from '@/lib/bot-catalog'
 import { botSlackCalls } from '@/lib/bot-connector-host-calls'
 import { refreshBotHostOrcaAccount } from '@/lib/bot-host-orca-account'
@@ -19,7 +19,6 @@ import {
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import { botSlackErrorMessage } from './bot-slack-copy'
 import { useBotHostLabel } from '../use-bot-host-label'
-import { useSetupMount, type SetupMount } from './use-setup-mount'
 import { useShownSlackStep } from './slack-setup-shown-step'
 import { useSlackAdminReturn } from './use-slack-admin-return'
 import { useSlackLinkCopy } from './use-slack-link-copy'
@@ -28,8 +27,10 @@ import { useDesktopSlackTeamNames } from './slack-setup-teams'
 import { slackInstallLink as installLink, type SlackInstallLink } from './slack-install-link'
 import {
   initialSlackSetupStep,
+  newSetupMount,
   refusedSlackSetupStep,
   type SlackSetUpOptions,
+  type SetupMount,
   type BotSlackSetupStep
 } from './slack-setup-step'
 import { openedKey, openedSlackPages, type OpenedSlackPage } from './slack-opened-pages'
@@ -48,7 +49,14 @@ export function useBotSlackSetup(
   const [step, setStep] = useState<BotSlackSetupStep>({ kind: 'checking' })
   // A dismissed or replaced dialog never opens Slack when a slow answer lands.
   const mounted = useRef<SetupMount | null>(null)
-  useSetupMount(mounted)
+  useLayoutEffect(() => {
+    const mount = newSetupMount()
+    mounted.current = mount
+    return () => {
+      mount.admission.abort()
+      mounted.current = null
+    }
+  }, [])
   const remember = useCallback(
     (teamId: string, link: SlackInstallLink): OpenedSlackPage => {
       const opened = { returnUrl: slackReturnUrl(link.authorizeUrl), link }
@@ -157,9 +165,7 @@ export function useBotSlackSetup(
           const open = !unasked && (orca !== undefined || bot.hostId === LOCAL_EXECUTION_HOST_ID)
           await showOrca(result.step, mount, open)
         } else {
-          if (result.step.kind === 'admin') {
-            rememberSlackAdmin(bot.id, result.step)
-          }
+          rememberSlackAdmin(bot.id, result.step)
           void refreshBotSlack(bot)
           setStep(result.step)
         }

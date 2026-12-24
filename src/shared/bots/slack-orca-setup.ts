@@ -119,7 +119,10 @@ const adminAsked = new Set<string>()
 const adminAskedKey = (botId: string, teamId: string): string => `${botId}\0${teamId}`
 export const slackAdminAsked = (botId: string, teamId: string): boolean =>
   adminAsked.has(adminAskedKey(botId, teamId))
-export function rememberSlackAdmin(botId: string, { teamId, approval }: SlackAdminStep): void {
+export function rememberSlackAdmin(
+  botId: string,
+  { teamId, approval }: { teamId: string; approval?: SlackAdminStep['approval'] }
+): void {
   adminAsked.delete(adminAskedKey(botId, teamId))
   if (approval === 'requested') {
     adminAsked.add(adminAskedKey(botId, teamId))
