@@ -138,8 +138,9 @@ export const AiVaultVirtualRow = memo(function AiVaultVirtualRow({
   const originalPaneTarget = row.type === 'session' ? getOriginalPaneTarget(row.session) : null
   const structuredSessionOpen = row.type === 'session' && isStructuredSessionOpen(row.session)
   const worktreeInfo = row.type === 'session' ? getWorktreeInfo(row.session) : null
-  // Do not offer Jump for a session already in the on-screen workspace.
-  const showJumpToWorktree = !isAiVaultSessionInCurrentWorktree(worktreeInfo)
+  // Do not offer Jump for a session already in the on-screen workspace, or one no single workspace owns.
+  const showJumpToWorktree =
+    !isAiVaultSessionInCurrentWorktree(worktreeInfo) && !worktreeInfo?.tiedWorktreeIds
   const worktreeJumpId =
     showJumpToWorktree && canJumpToAiVaultSessionWorktree(worktreeInfo)
       ? worktreeInfo?.worktreeId

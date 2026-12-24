@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useAppStore } from '@/store/index'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useAppStoreKeyWhen } from '@/store/use-app-store-keys'
 import type { FolderWorkspace } from '../../../../../../shared/folder-workspaces/folder-workspace-types'
 import { getFolderWorkspaceHostIdentity } from '../../../../../../shared/folder-workspaces/folder-workspace-worktree'
 import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../../../../../shared/sidebar-list/feed/sidebar-inputs-switch'
@@ -33,12 +33,18 @@ export function useFolderWorkspaceOrder(
   folderWorkspaces: readonly FolderWorkspace[],
   sortBy: WorkspaceSortBy
 ): readonly FolderWorkspace[] {
-  const settledSortEpoch = useAppStoreKey('settledSortEpoch')
+  const activityOrder = sortBy === 'recent' || sortBy === 'smart'
+  const settledSortEpoch = useAppStoreKeyWhen(
+    activityOrder && folderWorkspaces.length > 1,
+    'settledSortEpoch',
+    (epoch) => epoch,
+    0
+  )
   const identities = useReusedArrayIdentity(
     useMemo(() => folderWorkspaces.map(getFolderWorkspaceHostIdentity), [folderWorkspaces])
   )
   // Recent and Smart wait for the settled epoch, except for added or removed rows; host stamps never settle.
-  const settles = !ORCA_SIDEBAR_INPUTS_IS_MAIN && (sortBy === 'recent' || sortBy === 'smart')
+  const settles = !ORCA_SIDEBAR_INPUTS_IS_MAIN && activityOrder
   const records = settles ? identities : folderWorkspaces
   const [ranked, setRanked] = useState<FolderRanking | null>(null)
   let current = ranked
