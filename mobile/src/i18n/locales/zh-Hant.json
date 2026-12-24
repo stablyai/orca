@@ -9233,7 +9233,8 @@
         "ask": "請求管理員核准",
         "asked": "已通知你的 Slack 管理員。",
         "check": "重新檢查",
-        "denied": "Slack 未允許此操作。只有你的 Slack 管理員才能更改。"
+        "denied": "Slack 未允許此操作。只有你的 Slack 管理員才能更改。",
+        "noAnswer": "你的 Slack 管理員尚未答覆。"
       }
     },
     "cloudSignIn": {
