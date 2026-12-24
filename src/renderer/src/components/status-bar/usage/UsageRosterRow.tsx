@@ -1,0 +1,147 @@
+import React from 'react'
+import { useTranslate } from '@/i18n/use-translate'
+import { cn } from '@/lib/class-names'
+import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type { UsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
+import { isSpendWithoutLimit } from '../../../../../shared/agent-usage/display/usage-provider-windows'
+import { formatCompactExtraUsage } from './format-compact-extra-usage'
+import { PrepaidBalanceRosterSummary } from './PrepaidBalanceDetails'
+import { ProviderIcon } from './provider-usage-labels'
+import { getUsageRowProviderName } from './usage-chip-title'
+import { getHeadlineLimits, getUsageHeadlineSection } from './usage-headline-sections'
+import { formatPlanLabel } from './usage-roster-formatting'
+import type { UsageRosterRowState } from './usage-roster-row-state'
+import { UsageLimitLines, UsageListContext } from './UsageLimitLines'
+import { UsageNoteInfo } from './UsageNoteInfo'
+
+/** One column set for every agent: name, limit, bar, reset, chevron. Narrow windows put the limits under the name. */
+export const USAGE_ROSTER_GRID_CLASS =
+  'grid grid-cols-[minmax(170px,max-content)_max-content_minmax(56px,1fr)_max-content_max-content] gap-x-2 max-[480px]:grid-cols-[minmax(0,1fr)_0px_0px_0px_max-content] *:col-span-full *:grid *:grid-cols-subgrid *:items-center *:gap-x-2 *:py-2'
+
+/** Text that wraps inside the popover instead of widening it. */
+const WRAP_CLASS = 'w-0 min-w-full break-words'
+
+/** An agent's name and plan beside the status bar's limit and its most-used other one. */
+export function UsageRow({
+  p,
+  display,
+  state,
+  showSignInAction,
+  now,
+  noteId,
+  isRefreshing = false,
+  action
+}: {
+  p: ProviderRateLimits
+  display: UsagePercentageDisplay
+  noteId?: string
+  state: UsageRosterRowState
+  showSignInAction: boolean
+  now: number
+  isRefreshing?: boolean
+  action?: React.ReactNode
+}): React.JSX.Element {
+  const t = useTranslate()
+  const list = React.useMemo(() => ({ now, display }), [now, display])
+  // Why 'all': the status bar's own number must be one of the two lines.
+  const headline = getUsageHeadlineSection(p, t, 'all')
+  const plan = formatPlanLabel(p.planType, p.provider)
+  const showSpend = isSpendWithoutLimit(p.extraUsage)
+  const pulseClass = isRefreshing ? 'animate-pulse motion-reduce:animate-none' : undefined
+
+  return (
+    <div className="col-span-4 grid grid-cols-subgrid items-center gap-x-2">
+      <div className="flex min-w-0 items-center gap-2.5 max-[480px]:col-span-full">
+        <span className="flex size-5 shrink-0 items-center justify-center rounded-md border border-border bg-secondary">
+          <ProviderIcon provider={p.provider} />
+        </span>
+        <span className="flex min-w-0 flex-1 flex-col text-[13px] leading-5 font-medium text-foreground">
+          <span className="truncate">{getUsageRowProviderName(p)}</span>
+          {plan ? (
+            <span className="truncate text-2xs font-normal text-muted-foreground">{plan}</span>
+          ) : null}
+        </span>
+        {action}
+      </div>
+      <div
+        className={cn(
+          'col-span-3 grid grid-cols-subgrid text-xs max-[480px]:col-span-full max-[480px]:grid-cols-[max-content_minmax(24px,1fr)_max-content] max-[480px]:gap-x-2 max-[480px]:pl-[30px] max-[480px]:**:data-usage-label:text-left',
+          pulseClass
+        )}
+      >
+        {headline ? (
+          <UsageListContext value={list}>
+            <UsageLimitLines
+              limits={p}
+              sections={getHeadlineLimits(p, headline.window, t)}
+              summary
+            />
+          </UsageListContext>
+        ) : p.prepaidBalance || showSpend ? null : (
+          <UsageRowStatus p={p} state={state} noteId={noteId} showSignInAction={showSignInAction} />
+        )}
+        {showSpend ? (
+          <span
+            data-usage-balance
+            className="col-span-full text-right font-medium tabular-nums text-foreground"
+          >
+            {formatCompactExtraUsage(p.extraUsage, t)}
+          </span>
+        ) : null}
+      </div>
+      {state.detail ? (
+        <span className="col-span-full pl-[30px] text-2xs text-muted-foreground">
+          <span className={cn('block', WRAP_CLASS)}>{state.detail}</span>
+        </span>
+      ) : null}
+      {!headline && p.prepaidBalance ? (
+        <div className={cn('col-span-full', WRAP_CLASS, pulseClass)}>
+          <PrepaidBalanceRosterSummary balance={p.prepaidBalance} />
+        </div>
+      ) : null}
+    </div>
+  )
+}
+
+/** What a row without a reading says: loading, signed out, failed, API key or cloud billing. */
+function UsageRowStatus({
+  p,
+  state,
+  noteId,
+  showSignInAction
+}: {
+  p: ProviderRateLimits
+  state: UsageRosterRowState
+  noteId?: string
+  showSignInAction: boolean
+}): React.JSX.Element {
+  const t = useTranslate()
+  return (
+    <div className="col-span-full flex w-0 min-w-full items-center gap-2 text-muted-foreground">
+      {state.statusLabel ? <span className="min-w-0 break-words">{state.statusLabel}</span> : null}
+      {state.note ? (
+        <>
+          <UsageNoteInfo note={state.note} />
+          <span id={noteId} hidden>
+            {state.note}
+          </span>
+        </>
+      ) : null}
+      {p.provider === 'antigravity' && !p.usageMetadata?.chatBilledMethod ? (
+        <span data-usage-placeholder="" className="ml-auto shrink-0 font-medium tabular-nums">
+          --
+        </span>
+      ) : null}
+      {showSignInAction ? (
+        <span
+          className={cn(
+            'shrink-0 rounded-md border border-border bg-secondary px-2.5 py-0.5 text-foreground',
+            p.provider !== 'antigravity' && 'ml-auto'
+          )}
+        >
+          {t('auto.components.status.bar.StatusBar.c35af53b73', 'Sign in')}
+        </span>
+      ) : null}
+    </div>
+  )
+}

@@ -110,11 +110,10 @@ export const usageRoster = defineFixture({
         <DropdownMenuTrigger asChild>
           <span className="sr-only">Usage</span>
         </DropdownMenuTrigger>
-        <DropdownMenuContent className="w-[420px]" variant="picker">
+        <DropdownMenuContent className="w-max min-w-[368px] max-w-[520px]" variant="picker">
           <UsageRosterPanel
             providers={[sampleClaude, deepSeekMultiCurrency]}
             display="used"
-            statusBarUsageMode="verbose"
             isRefreshing={false}
             onRefresh={noop}
             onOpenProvider={noop}

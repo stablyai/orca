@@ -179,7 +179,6 @@ it('names a picked machine on hover without a meter and on the unit label', () =
       hasVisibleUsageMeters: rosterProviders.length > 0,
       remoteOwner: { label: 'Studio WSL' },
       rosterProviders,
-      statusBarUsageMode: 'compact',
       usageMenuOpen: false,
       usagePercentageDisplay: 'used',
       usageSurface: 'menu'

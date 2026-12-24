@@ -110,35 +110,34 @@ const ROSTER: ProviderRateLimits[] = [
   apiKey('opencode-go', { costUsd: 2.75, tokens: 840_000 })
 ]
 
-function rosterFixture(mode: StatusBarUsageMode) {
-  return defineFixture({
-    width: 480,
-    store: { usagePercentageDisplay: 'used', statusBarUsageMode: mode },
-    render: () => (
-      <div className="flex h-[360px] flex-col bg-background p-3">
-        <DropdownMenu defaultOpen modal={false}>
-          <DropdownMenuTrigger>Usage</DropdownMenuTrigger>
-          <DropdownMenuContent align="start" variant="picker" className="w-[440px]">
-            <UsageRosterPanel
-              providers={ROSTER}
-              display="used"
-              statusBarUsageMode={mode}
-              isRefreshing={false}
-              onRefresh={noop}
-              onOpenProvider={noop}
-              onSignIn={noop}
-              canSignIn={() => false}
-              onManageAccounts={noop}
-              onUsageDetails={noop}
-            />
-          </DropdownMenuContent>
-        </DropdownMenu>
-      </div>
-    )
-  })
-}
+export const roster = defineFixture({
+  width: 480,
+  store: { usagePercentageDisplay: 'used' },
+  render: () => (
+    <div className="flex h-[360px] flex-col bg-background p-3">
+      <DropdownMenu defaultOpen modal={false}>
+        <DropdownMenuTrigger>Usage</DropdownMenuTrigger>
+        <DropdownMenuContent
+          align="start"
+          variant="picker"
+          className="w-max min-w-[368px] max-w-[520px]"
+        >
+          <UsageRosterPanel
+            providers={ROSTER}
+            display="used"
+            isRefreshing={false}
+            onRefresh={noop}
+            onOpenProvider={noop}
+            onSignIn={noop}
+            canSignIn={() => false}
+            onManageAccounts={noop}
+            onUsageDetails={noop}
+          />
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </div>
+  )
+})
 
 export const chipsDetailed = chipsFixture('verbose')
 export const chipsCompact = chipsFixture('compact')
-export const rosterDetailed = rosterFixture('verbose')
-export const rosterCompact = rosterFixture('compact')

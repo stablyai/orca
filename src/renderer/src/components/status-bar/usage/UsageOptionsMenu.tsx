@@ -17,7 +17,6 @@ import {
   normalizeUsagePercentageDisplay,
   type UsagePercentageDisplay
 } from '../../../../../shared/agent-usage/display/usage-percentage-display'
-import { normalizeStatusBarUsageMode } from '../../../../../shared/status-bar/status-bar-usage-mode'
 import { STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS } from '../composition/status-bar-context-menu-policy'
 import { appStoreActions } from '@/store/actions'
 
@@ -81,7 +80,7 @@ export function UsageHeaderRefreshButton({
   )
 }
 
-/** Header options button (sliders) for the usage popover: Detailed/Compact and Left/Used. */
+/** Header options button (sliders) for the usage popover: Left/Used. */
 export function UsageOptionsMenu(): React.JSX.Element {
   const t = useTranslate()
   const [open, setOpen] = useState(false)
@@ -121,26 +120,8 @@ function UsageOptionsMenuContent(): React.JSX.Element {
       collisionPadding={COLLISION_PADDING}
       className="w-60"
     >
-      <ViewToggle />
       <DisplayToggle />
     </DropdownMenuContent>
-  )
-}
-
-function ViewToggle(): React.JSX.Element {
-  const t = useTranslate()
-  const mode = normalizeStatusBarUsageMode(useAppStoreKey('statusBarUsageMode'))
-  const setMode = appStoreActions.setStatusBarUsageMode
-  return (
-    <MenuSegmentedToggle
-      label={t('auto.components.status.bar.UsageOptionsMenu.view', 'View')}
-      value={mode}
-      onChange={setMode}
-      options={[
-        ['verbose', t('auto.components.status.bar.UsageRosterPanel.detailed', 'Detailed')],
-        ['compact', t('auto.components.status.bar.UsageRosterPanel.compact', 'Compact')]
-      ]}
-    />
   )
 }
 

@@ -52,7 +52,6 @@ function renderPanel(machine: UsageMachineView) {
             providers={[]}
             display="used"
             machine={machine}
-            statusBarUsageMode="compact"
             isRefreshing={false}
             onRefresh={() => {}}
             onOpenProvider={() => {}}

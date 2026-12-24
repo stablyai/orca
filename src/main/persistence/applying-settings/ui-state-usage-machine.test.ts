@@ -4,7 +4,7 @@ import type { PersistedUIState } from '../../../shared/orca-profiles/persisted-u
 import { getPersistedUI } from './ui-state-read'
 import { updatePersistedUI } from './ui-state-update'
 
-it('saves a usage machine pick, clears it with null, and drops junk to follow', () => {
+function profile() {
   const state = getDefaultPersistedState('/profile')
   const update = (updates: Partial<PersistedUIState>) =>
     updatePersistedUI(
@@ -19,7 +19,11 @@ it('saves a usage machine pick, clears it with null, and drops junk to follow', 
       updates
     )
   const read = () => getPersistedUI(state, state.ui.activeView)
+  return { state, update, read }
+}
 
+it('saves a usage machine pick, clears it with null, and drops junk to follow', () => {
+  const { state, update, read } = profile()
   expect(read().usageMachine).toBeNull()
   update({ usageMachine: 'runtime:build-box' })
   update({ statusBarUsageMode: 'verbose' })
@@ -31,4 +35,16 @@ it('saves a usage machine pick, clears it with null, and drops junk to follow', 
     Reflect.set(state.ui, 'usageMachine', junk)
     expect(read().usageMachine).toBeNull()
   }
+})
+
+it('keeps a saved Detailed choice for an older version to read back', () => {
+  const { state, update, read } = profile()
+  state.ui.statusBarUsageMode = 'verbose'
+  state.ui.statusBarCompactChangeNoticeDismissed = false
+
+  update({ usagePercentageDisplay: 'remaining' })
+
+  expect(state.ui.statusBarUsageMode).toBe('verbose')
+  expect(state.ui.statusBarCompactChangeNoticeDismissed).toBe(false)
+  expect(read().statusBarUsageMode).toBe('verbose')
 })
