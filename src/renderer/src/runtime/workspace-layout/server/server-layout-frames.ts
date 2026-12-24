@@ -2,10 +2,13 @@
 // layout.remoteClient.v1 servers fan out from desktop main's single upstream stream, consume terminalHandle directly,
 // scope layout.reportView by windowKey, and keep cached layouts read-only across transient disconnects without handBack().
 
-import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { useAppStore } from '@/store/index'
 import type { AppState } from '@/store/types'
 import { lastVerifiedRuntimeStatus } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
+import {
+  relayedWslHostsSnapshot,
+  subscribeRelayedWslHosts
+} from '../../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
 import { LAYOUT_REOPEN_HELD_PANES_CAPABILITY } from '../../../../../shared/workspace-layout/published-layout/layout-intents-capability'
 import { followServerHandles } from './server-handle-wait'
 import { createServerLayoutFrameTranslator } from './server-layout-frame-ids'
@@ -15,6 +18,8 @@ import {
   createServerLayoutApplyRoute,
   createServerStreamReconciler,
   resyncReturnedServerWorkspaces,
+  serverLayoutStreamEnvironments,
+  serverLayoutStreamTarget,
   syncPureClientMirrorGate,
   watchPairedServerOwnershipChanges,
   type ServerLayoutStreamHandle
@@ -167,9 +172,8 @@ function openServerFrames(
 
   const handleWaitTimer = followServerHandles(translator, (frame) => sync.receive(frame))
   const sync = openWorkspaceLayoutFrameSync(frameStore, {
-    target: { kind: 'local' },
+    ...serverLayoutStreamTarget(environmentId),
     positionKey: environmentId,
-    subscribeParams: { environmentId },
     owns: () => owns,
     // Only gated workspaces: a handed-back one is the mirror's, whatever the frozen frames still hold.
     draws: (state) => {
@@ -288,10 +292,6 @@ function openServerFrames(
 /** Opens one stream per reachable server advertising the capability; reopens on a new runtime or
  *  pairing, and closes when the server is removed or stops advertising it. */
 export function installServerLayoutFrames(store: FramesStore): () => void {
-  // Paired web has no desktop main to fan out layout.subscribe({ environmentId }) from.
-  if (isWebClientLocation()) {
-    return () => {}
-  }
   // Before any frame: a held tab the restored session no longer has must not come back.
   pruneDesktopCreatedServerTabs(store.getState())
   const streams = createServerStreamReconciler(
@@ -301,19 +301,24 @@ export function installServerLayoutFrames(store: FramesStore): () => void {
   )
   let inputs: unknown[] = []
   const reconcile = (state: AppState, statuses: RuntimeStatuses): void => {
-    const next = [state.runtimeEnvironments, statuses]
+    const relayed = relayedWslHostsSnapshot()
+    const next = [state.runtimeEnvironments, statuses, relayed]
     if (sameValues(next, inputs)) {
       return
     }
     inputs = next
-    streams.reconcile(state.runtimeEnvironments, statuses)
+    streams.reconcile(serverLayoutStreamEnvironments(state.runtimeEnvironments, relayed), statuses)
   }
   reconcile(store.getState(), runtimeStatusSubscriptionsFor(store).readStatuses())
-  const stop = subscribeStoreWithStatuses(store, (state, _previous, statuses) =>
+  const stopStore = subscribeStoreWithStatuses(store, (state, _previous, statuses) =>
     reconcile(state, statuses)
   )
+  const stopRelayed = subscribeRelayedWslHosts(() =>
+    reconcile(store.getState(), runtimeStatusSubscriptionsFor(store).readStatuses())
+  )
   return () => {
-    stop()
+    stopRelayed()
+    stopStore()
     streams.closeAll()
   }
 }
@@ -322,9 +327,6 @@ let installed: (() => void) | null = null
 
 /** After restore: each capable paired server's workspaces draw from its stream from now on. */
 export function showServerLayoutFrames(): void {
-  if (isWebClientLocation()) {
-    return
-  }
   // Kept for the document's life: a re-run boot reuses the streams already open.
   installed ??= installServerLayoutFrames(useAppStore)
   if (import.meta.env.MODE === 'e2e') {

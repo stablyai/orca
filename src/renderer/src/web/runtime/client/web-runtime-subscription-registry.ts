@@ -52,7 +52,8 @@ export class WebRuntimeSubscriptionRegistry {
           id: subscription.id,
           deviceToken: this.options.deviceToken,
           method: subscription.method,
-          params: subscription.params
+          params: subscription.params,
+          ...(subscription.executionHost ? { executionHost: subscription.executionHost } : {})
         })
       ) {
         subscription.callbacks.onTransportReplayed?.()

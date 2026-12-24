@@ -37,6 +37,7 @@ import { useBotCollapseAll } from './use-bot-collapse-all'
 import { useBotSidebarSearch } from './use-bot-sidebar-search'
 import { BotsRevealProvider } from './bots-sidebar-reveal-context'
 import { SidebarBotsEmptyState } from './SidebarBotsEmptyState'
+import { PairedServerBotsList, usePairedServerBots } from './PairedServerBotsList'
 import { BotSidebarVirtualRows } from './BotSidebarVirtualRows'
 import { useBotSidebarReorder } from './use-bot-sidebar-reorder'
 import { useBotSidebarSelection } from './use-bot-sidebar-selection'
@@ -78,6 +79,7 @@ export function SidebarBotsSectionContent({
 }): React.JSX.Element {
   const t = useTranslate()
   const hasRequests = useSharedBotRequests(!windowScoped).length > 0 && !windowScoped
+  const paired = usePairedServerBots()
   const savedCollapsed = useAppStoreKey('collapsedGroups', (s) => s.has(group.BOTS_GROUP_KEY))
   const activeRoomId = useAppStore(selectActiveBotGroupRoomId)
   const cycleOrigin = useAppStoreFields(cycleOriginFields, selectSidebarCycleOrigin)
@@ -87,7 +89,6 @@ export function SidebarBotsSectionContent({
   const scoped = useBotWindowScopedLists(windowScoped, scopedClaims)
   // Bots and groups share one list and one order; the folded header shows bots only.
   const { windowClaims, allBots, bots, groups, savedEntries, allEntries, order } = scoped
-  const { primaryBotId, primaryHostId, offlineStripDown } = scoped
   const activeGroupId = activeRoomId ? findBotGroupRoom(groups, activeRoomId)?.group.id : null
   const deleteGroup = useBotGroupDelete()
   const [creation, setCreation] = useState<'new' | 'import' | null>(null)
@@ -100,7 +101,6 @@ export function SidebarBotsSectionContent({
   const unresolvedClaims = windowScoped
     ? collectUnresolvedBotWindowClaims(windowClaims, bots, savedEntries)
     : []
-  const foldersEnabled = !tabScoped
   const listRef = useRef<HTMLDivElement>(null)
   const hasEntries = savedEntries.length > 0
   const showSearch = !tabScoped && (windowScoped ? savedEntries.length >= 2 : hasEntries)
@@ -118,7 +118,7 @@ export function SidebarBotsSectionContent({
     botWorkspaceId,
     activeWorkspaceId,
     tabScoped,
-    foldersEnabled
+    !tabScoped
   )
   const { entries, arranged, grouped, rows, facts, layout } = list
   const canReorder = !search.showingResults
@@ -177,7 +177,7 @@ export function SidebarBotsSectionContent({
     list.homeWorkers,
     arranged,
     entries,
-    foldersEnabled,
+    !tabScoped,
     endForReveal,
     focusRequest?.entryId,
     cancelRename
@@ -196,7 +196,7 @@ export function SidebarBotsSectionContent({
     // While searching it fills the held split, so the search area can center an empty result.
     <BotFolderProvider
       startWithFolder={startWithFolder}
-      enabled={foldersEnabled}
+      enabled={!tabScoped}
       listRef={listRef}
       layout={list.sharedLayout}
       shownFolders={layout.folders}
@@ -208,8 +208,8 @@ export function SidebarBotsSectionContent({
     >
       <div
         data-bot-window-sidebar={windowScoped ? '' : undefined}
-        data-bot-window-bot-id={primaryBotId}
-        data-bot-window-host-id={windowScoped ? primaryHostId : undefined}
+        data-bot-window-bot-id={scoped.primaryBotId}
+        data-bot-window-host-id={windowScoped ? scoped.primaryHostId : undefined}
         className={cn(
           'flex min-h-0 flex-col',
           // Keep the section's live region between the header and the scrolling rows.
@@ -248,8 +248,8 @@ export function SidebarBotsSectionContent({
             onNewGroup={() => setEditingGroup('new')}
           />
         ) : null}
-        {!collapsed && offlineStripDown ? (
-          <BotWindowOfflineStrip down={offlineStripDown} botName={bots[0]?.name} />
+        {!collapsed && scoped.offlineStripDown ? (
+          <BotWindowOfflineStrip down={scoped.offlineStripDown} botName={bots[0]?.name} />
         ) : null}
         <BotSidebarSearchHost
           search={search}
@@ -392,6 +392,7 @@ export function SidebarBotsSectionContent({
                   ) : null}
                 </>
               )}
+              {collapsed || searchOpen ? null : <PairedServerBotsList servers={paired} />}
             </div>
           </BotsRevealProvider>
         </BotSidebarSearchHost>

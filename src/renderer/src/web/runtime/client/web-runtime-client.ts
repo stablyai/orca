@@ -108,7 +108,7 @@ export class WebRuntimeClient {
     params?: unknown,
     options?: Parameters<WebRuntimeConnectionTransport['call']>[2] & { force?: true }
   ): Promise<RuntimeRpcResponse<unknown>> {
-    return method === 'status.get' && this.statusOwner
+    return method === 'status.get' && this.statusOwner && options?.executionHost === undefined
       ? this.statusOwner.refresh(options)
       : this.transport.call(method, params, options)
   }
@@ -129,7 +129,11 @@ export class WebRuntimeClient {
             subscribe: (wrapped) =>
               this.subscribeOnCurrentConnection('files.watch', params, wrapped, options),
             call: (callMethod, callParams, callOptions) =>
-              this.call(callMethod, callParams, callOptions),
+              this.call(callMethod, callParams, {
+                ...callOptions,
+                ...(options?.executionHost ? { executionHost: options.executionHost } : {})
+              }),
+            executionHost: options?.executionHost,
             teardownRetries: this.fileWatchTeardownRetries
           })
         : sharedRequest

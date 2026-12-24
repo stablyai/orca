@@ -25,6 +25,7 @@ import { localImageBlobFits } from '@/components/editor/document-images/local-im
 import { seedCommittedAttachmentImageBlob } from '@/components/editor/document-images/local-image-src-seed'
 import { readBrowserAttachmentFile } from '@/lib/files/drop/browser-attachment-files'
 import { callEnvironmentEnvelope } from '../../runtime/client/web-runtime-calls'
+import { pairingEnvironmentId } from '../../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
 import { resolveEnvironment } from '../../runtime/client/web-runtime-session'
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
 import { errorMessage } from '../../../../../shared/errors/error-message'
@@ -57,7 +58,7 @@ async function callPinned<TResult>(
   params: unknown,
   options?: { timeoutMs?: number; signal?: AbortSignal; onDispatched?: () => void }
 ): Promise<TResult> {
-  const environment = resolveEnvironment(target.environmentId)
+  const environment = resolveEnvironment(pairingEnvironmentId(target.environmentId))
   if (
     target.expectedEnvironmentPairingRevision !== undefined &&
     (environment.pairingRevision ?? environment.createdAt) !==
@@ -66,7 +67,7 @@ async function callPinned<TResult>(
     throw new Error(SERVER_CHANGED)
   }
   const response = await callEnvironmentEnvelope<TResult>(
-    environment.id,
+    target.environmentId,
     method,
     params,
     options?.timeoutMs ?? ATTACHMENT_CALL_TIMEOUT_MS,
@@ -236,7 +237,7 @@ export async function uploadBrowserFilesToWebAgentSessionAttachments(
             })
         }
         try {
-          const environment = resolveEnvironment(target.environmentId)
+          const environment = resolveEnvironment(pairingEnvironmentId(target.environmentId))
           const pairingRevision =
             target.expectedEnvironmentPairingRevision ??
             environment.pairingRevision ??

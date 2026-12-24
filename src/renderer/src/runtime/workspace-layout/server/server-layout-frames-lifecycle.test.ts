@@ -560,7 +560,7 @@ describe('paired server layout frames lifecycle (C3/C4 edge cases)', () => {
     ).toBe(true)
   })
 
-  it('does not open desktop-main paired layout streams in paired web clients', async () => {
+  it('subscribes directly to the paired host instead of desktop-main fanout in paired web clients', async () => {
     const previousWebClient = Object.getOwnPropertyDescriptor(window, '__ORCA_WEB_CLIENT__')
     Reflect.set(window, '__ORCA_WEB_CLIENT__', true)
     try {
@@ -568,7 +568,9 @@ describe('paired server layout frames lifecycle (C3/C4 edge cases)', () => {
       harness.setServers(store, [{ ...CAPABLE, remoteClient: true }])
       harness.install(store)
       await settle()
-      expect(mocks.streams!.all).toHaveLength(0)
+      expect(mocks.streams!.all).toHaveLength(1)
+      expect(mocks.streams!.all[0].target).toEqual({ kind: 'environment', environmentId: ENV })
+      expect(mocks.streams!.all[0].params).toEqual({})
     } finally {
       if (previousWebClient) {
         Object.defineProperty(window, '__ORCA_WEB_CLIENT__', previousWebClient)

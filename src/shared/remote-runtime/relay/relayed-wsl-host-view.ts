@@ -8,7 +8,10 @@ export type RelayedWslHostView = {
   pairedName: string
   /** The label the paired machine gives it. */
   label: string
+  /** WSL distro name; empty string for a relayed paired server that is not a WSL distro. */
   distro: string
+  /** True when this relayed host is a paired remote server (not a WSL distro on the paired machine). */
+  pairedServer?: true
   /** Whether the paired machine can relay to it now. */
   relay: MobileRelayHostRelay
   /** Stopped on the paired machine: only that machine starts it, never this client. */

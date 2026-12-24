@@ -40,6 +40,10 @@ export type DelegatedPhoneGrants =
       runtimeDevices: boolean
     }
 
+// Fences of older non-WSL peers that previously dropped scope:'runtime', so later syncs send mobile
+// scope up front without revoking existing fallback children first.
+const mobileFallbackFences = new Set<string>()
+
 export async function syncDelegatedPhoneGrants(
   hosts: MobileDesktopRelayHosts,
   host: MobileDesktopRelayHost,
@@ -57,42 +61,70 @@ export async function syncDelegatedPhoneGrants(
   }
   // An older host's strict params refuse `scope`: send it phones only, never a runtime child.
   const runtimeDevices = capabilities.includes(DELEGATED_RUNTIME_DEVICES_RUNTIME_CAPABILITY)
-  const sent = runtimeDevices ? phones : phones.filter((phone) => phone.scope !== 'runtime')
-  await beforeSync()
-  const response = await hosts.call(
-    host,
-    DELEGATED_MOBILE_DEVICE_SYNC_METHOD,
-    {
-      phones: sent.slice(0, DELEGATED_MOBILE_DEVICE_SYNC_MAX_PHONES),
-      // Names this installation, so the host drops only its phones on a row other desktops share.
-      ...(capabilities.includes(DELEGATED_MOBILE_DEVICE_SYNC_ORIGIN_RUNTIME_CAPABILITY)
-        ? {
-            clientInstanceId: await pairedDesktopInstanceId(getAppEnvironment().getPath('userData'))
-          }
-        : {})
-    },
-    // This desktop's own bookkeeping, run on every link open and client exit: never a person's call,
-    // so it neither resets a status probe's wake allowance nor holds the host awake (E9).
-    { background: true }
-  )
-  if (!response.ok) {
-    throw new RemoteRuntimeClientError('remote_runtime_unavailable', response.error.message)
-  }
-  const result = SyncResultSchema.safeParse(response.result)
-  if (!result.success) {
-    throw new RemoteRuntimeClientError(
-      'invalid_runtime_response',
-      'Remote Orca runtime returned an invalid delegated device sync.'
+  const sent = (
+    runtimeDevices ? phones : phones.filter((phone) => phone.scope !== 'runtime')
+  ).slice(0, DELEGATED_MOBILE_DEVICE_SYNC_MAX_PHONES)
+  const syncOnce = async (list: readonly DelegatedPhone[]) => {
+    const response = await hosts.call(
+      host,
+      DELEGATED_MOBILE_DEVICE_SYNC_METHOD,
+      {
+        phones: list,
+        // Names this installation, so the host drops only its phones on a row other desktops share.
+        ...(capabilities.includes(DELEGATED_MOBILE_DEVICE_SYNC_ORIGIN_RUNTIME_CAPABILITY)
+          ? {
+              clientInstanceId: await pairedDesktopInstanceId(
+                getAppEnvironment().getPath('userData')
+              )
+            }
+          : {})
+      },
+      // This desktop's own bookkeeping, run on every link open and client exit: never a person's call,
+      // so it neither resets a status probe's wake allowance nor holds the host awake (E9).
+      { background: true }
     )
+    if (!response.ok) {
+      throw new RemoteRuntimeClientError('remote_runtime_unavailable', response.error.message)
+    }
+    const result = SyncResultSchema.safeParse(response.result)
+    if (!result.success) {
+      throw new RemoteRuntimeClientError(
+        'invalid_runtime_response',
+        'Remote Orca runtime returned an invalid delegated device sync.'
+      )
+    }
+    return result.data.devices
+  }
+  await beforeSync()
+  const useMobileFallback = runtimeDevices && mobileFallbackFences.has(host.fence)
+  const initialSent = useMobileFallback
+    ? sent.map((phone) =>
+        phone.scope === 'runtime' ? { phoneKey: phone.phoneKey, name: phone.name } : phone
+      )
+    : sent
+  let devices = await syncOnce(initialSent)
+  if (runtimeDevices && !useMobileFallback) {
+    const grantedKeys = new Set(devices.map((device) => device.phoneKey))
+    // A peer server on an older build drops scope:'runtime' outside WSL; fall back to a mobile
+    // delegated child for those entries so relayed bot/chat interaction still works before upgrade.
+    const droppedRuntime = sent.some(
+      (phone) => phone.scope === 'runtime' && !grantedKeys.has(phone.phoneKey)
+    )
+    if (droppedRuntime) {
+      mobileFallbackFences.add(host.fence)
+      const fallback = sent.map((phone) =>
+        phone.scope === 'runtime' && !grantedKeys.has(phone.phoneKey)
+          ? { phoneKey: phone.phoneKey, name: phone.name }
+          : phone
+      )
+      devices = await syncOnce(fallback)
+    }
   }
   return {
     kind: 'ready',
     fence: host.fence,
     grants: new Map(
-      result.data.devices.map((device) => [
-        device.phoneKey,
-        { deviceId: device.deviceId, token: device.token }
-      ])
+      devices.map((device) => [device.phoneKey, { deviceId: device.deviceId, token: device.token }])
     ),
     asked: new Set(phones.map((phone) => phone.phoneKey)),
     refused: new Set(),

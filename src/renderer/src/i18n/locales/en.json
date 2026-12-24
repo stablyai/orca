@@ -35337,6 +35337,13 @@
       "usePrevious": "Use previous",
       "keepNew": "Keep new default"
     },
+    "pairedServers": {
+      "readOnly": "On {{server}}, read only here. Open its chats in Orca on {{server}} or a window paired to it.",
+      "on": "On {{server}}",
+      "unreachable": "Can’t reach {{server}} right now.",
+      "none": "No bots on {{server}}.",
+      "paused": "Paused"
+    },
     "folders": {
       "none": "No folder",
       "invalid": "Invalid bot folder",
