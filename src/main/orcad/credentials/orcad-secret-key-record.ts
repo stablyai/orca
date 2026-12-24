@@ -10,7 +10,7 @@ import {
   statSync
 } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path'
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import process from 'node:process'
 import {
   bestEffortFsyncDirectorySync,
@@ -98,7 +98,7 @@ export function orcadSecretStateFileName(machineId: string | null): string {
 
 function isInside(root: string, path: string): boolean {
   const fromRoot = relative(root, path)
-  return !fromRoot.startsWith('..') && !isAbsolute(fromRoot)
+  return !(fromRoot === '..' || fromRoot.startsWith(`..${sep}`)) && !isAbsolute(fromRoot)
 }
 
 export function isTemporaryKeyDir(keyDir: string): boolean {
