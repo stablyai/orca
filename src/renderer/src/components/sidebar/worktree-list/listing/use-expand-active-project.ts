@@ -2,8 +2,8 @@ import { useEffect, useRef } from 'react'
 import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useShowsProjectChats } from './use-shows-project-chats'
-import { getRepoIdFromWorktreeId } from '../../../../../../shared/worktree/id'
-import type { OccurrenceSectionPath } from '../../../../../../shared/sidebar-list/lineage/worktree-occurrence-plan'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
+import type { OccurrenceSectionPath } from '#shared/sidebar-list/lineage/worktree-occurrence-plan'
 
 type SectionLike = {
   key: string

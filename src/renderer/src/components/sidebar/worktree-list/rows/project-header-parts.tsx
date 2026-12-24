@@ -14,9 +14,9 @@ import { formatUiShortTimeAgo } from '@/i18n/short-time-ago'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import StatusIndicator from '../../workspace-card/surface/StatusIndicator'
 import { useHostScopedWorktreeActivityStatuses } from '../../workspace-card/activity/use-worktree-activity-statuses'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
-import type { WorktreeStatus } from '../../../../../../shared/worktree/row-display/worktree-status-rollup'
-import type { GroupHeaderRow } from '../../../../../../shared/sidebar-list/row-types'
+import type { Repo } from '#shared/repository/repo-types'
+import type { WorktreeStatus } from '#shared/worktree/row-display/worktree-status-rollup'
+import type { GroupHeaderRow } from '#shared/sidebar-list/row-types'
 import {
   headerHostId,
   isProjectHome,
@@ -27,7 +27,7 @@ import {
 import {
   getWorktreeExecutionHostId,
   type ExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 
 // The sidebar dot's priority order; a collapsed project shows its most urgent workspace.
 const STATUS_PRIORITY: readonly WorktreeStatus[] = [

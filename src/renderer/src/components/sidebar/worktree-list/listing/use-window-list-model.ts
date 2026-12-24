@@ -10,7 +10,7 @@ import {
   scopeWorktreesForProjectWindow,
   shouldSkipBotHiddenFilter
 } from '../../../../../../shared/sidebar-list/project-window-scope'
-import { showsProjectChats } from '../../../../../../shared/sidebar-list/project-tree-settings'
+import { showsProjectChats } from '#shared/sidebar-list/project-tree-settings'
 import type { SidebarListModel, SidebarListModelArgs } from './sidebar-list-model'
 import { useSidebarExternalWorktreeCards } from './use-external-worktree-cards'
 import { useSidebarHostVisibleScope } from './use-host-visible-scope'

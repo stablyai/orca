@@ -3,24 +3,24 @@ import { useAppStore } from '@/store/index'
 import { subscribeAppStoreKeys, useAppStoreKey } from '@/store/use-app-store-keys'
 import { agentRowFields } from '../../workspace-card/activity/worktree-agent-host-ownership'
 import { useShowsProjectChats } from './use-shows-project-chats'
-import type { HostSectionRow } from '../../../../../../shared/sidebar-list/hosts/host-section-rows'
+import type { HostSectionRow } from '#shared/sidebar-list/hosts/host-section-rows'
 import {
   isSingleHostProjectHeader,
   type GroupHeaderRow,
   type ProjectChatsRow
-} from '../../../../../../shared/sidebar-list/row-types'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
-import { isGitRepoKind } from '../../../../../../shared/repository/repo-kind'
-import type { Worktree } from '../../../../../../shared/worktree/types'
-import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
+} from '#shared/sidebar-list/row-types'
+import type { Repo } from '#shared/repository/repo-types'
+import { isGitRepoKind } from '#shared/repository/repo-kind'
+import type { Worktree } from '#shared/worktree/types'
+import { getWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
 import {
   getRepoExecutionHostId,
   getWorktreeExecutionHostId,
   type ExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
-import { indexHiddenProjects } from '../../../../../../shared/project/catalog/hidden-projects'
-import { getVisibleSidebarHostIdSet } from '../../../../../../shared/sidebar-list/hosts/host-filtering'
-import type { ProjectWindowScope } from '../../../../../../shared/sidebar-list/project-window-scope'
+} from '#shared/execution-host/execution-host'
+import { indexHiddenProjects } from '#shared/project/catalog/hidden-projects'
+import { getVisibleSidebarHostIdSet } from '#shared/sidebar-list/hosts/host-filtering'
+import type { ProjectWindowScope } from '#shared/sidebar-list/project-window-scope'
 import { createWorktreeAgentHostKeysSelector } from '../../workspace-card/activity/worktree-agent-rows-projection'
 import type { SectionRowsArgs } from './sidebar-list-model'
 

@@ -48,7 +48,7 @@ import { shouldFiltersHideAllRows } from './sidebar-empty-state-gate'
 import { visibleSidebarFolders } from './use-host-visible-scope'
 import { getEmptyProjectPlaceholderRepoIds } from '../../../../../../shared/sidebar-list/catalog/empty-project-placeholder-repos'
 import { asEmptyWhereMainCheckoutHidden } from './use-empty-project-placeholders'
-import { showsProjectChats } from '../../../../../../shared/sidebar-list/project-tree-settings'
+import { showsProjectChats } from '#shared/sidebar-list/project-tree-settings'
 import { readHiddenVmCheckouts } from '@/runtime/ephemeral-vm/vm-create-hidden-checkouts'
 import { selectWorkspaceBoardStatuses } from '@/store/workspaces/status/host-workspace-status-columns'
 import {

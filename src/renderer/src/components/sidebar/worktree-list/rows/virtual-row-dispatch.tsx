@@ -274,7 +274,7 @@ export function renderWorktreeVirtualRow(
       <div
         className="relative"
         data-worktree-lineage-row={frame.guides ? '' : undefined}
-        data-worktree-lineage-compact={lane ? '' : undefined}
+        data-worktree-lineage-compact={ctx.header.projectTree ? '' : undefined}
         style={{ paddingTop: frame.before, paddingBottom: frame.closing + frame.after }}
       >
         {frame.guides && (

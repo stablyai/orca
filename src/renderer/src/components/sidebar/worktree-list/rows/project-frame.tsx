@@ -1,7 +1,7 @@
 import React, { useMemo } from 'react'
 import { cn } from '@/lib/class-names'
-import type { HostSectionRow } from '../../../../../../shared/sidebar-list/hosts/host-section-rows'
-import { getRepoIdFromWorktreeId } from '../../../../../../shared/worktree/id'
+import type { HostSectionRow } from '#shared/sidebar-list/hosts/host-section-rows'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
 import type { LineageRowFrame } from '../listing/lineage-row-projection'
 import { useShowsProjectChats } from '../listing/use-shows-project-chats'
 import {

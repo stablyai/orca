@@ -8,7 +8,7 @@ import {
   useWorktreeAgentRow
 } from '../../workspace-card/activity/useWorktreeAgentRows'
 import { useHostRootKeys } from '../../workspace-card/activity/use-worktree-agent-host-roots'
-import { getAgentRowPrimaryText } from '../../../../../../shared/agent-status/presentation/agent-row-primary-text'
+import { getAgentRowPrimaryText } from '#shared/agent-status/presentation/agent-row-primary-text'
 
 type CardProps = React.ComponentProps<typeof WorktreeCard>
 

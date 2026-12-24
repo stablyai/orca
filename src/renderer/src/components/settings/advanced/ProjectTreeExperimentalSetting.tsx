@@ -1,5 +1,5 @@
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
-import { isProjectTreeOn } from '../../../../../shared/sidebar-list/project-tree-settings'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import { isProjectTreeOn } from '#shared/sidebar-list/project-tree-settings'
 import { Label } from '../../ui/label'
 import { Switch } from '../../ui/switch'
 import { SearchableSetting } from '../section-layout/SearchableSetting'

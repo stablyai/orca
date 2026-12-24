@@ -16,7 +16,7 @@ import {
 } from '../../../../../../shared/folder-workspaces/folder-workspace-worktree'
 import WorktreeCard from '../../workspace-card/surface/WorktreeCard'
 import { FolderWorkspaceTopicCard, hasDefaultFolderWorkspaceName } from './folder-workspace-topic'
-import { showsProjectChats } from '../../../../../../shared/sidebar-list/project-tree-settings'
+import { showsProjectChats } from '#shared/sidebar-list/project-tree-settings'
 import type { WorktreeGroupBy } from '../../../../../../shared/sidebar-list/row-types'
 import { getVirtualRowTransform } from '../viewport/virtual-rows'
 import {

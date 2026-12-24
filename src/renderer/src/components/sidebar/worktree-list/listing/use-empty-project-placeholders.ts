@@ -8,7 +8,7 @@ import type { Repo } from '../../../../../../shared/repository/repo-types'
 import { getEmptyProjectPlaceholderRepoIds } from '../../../../../../shared/sidebar-list/catalog/empty-project-placeholder-repos'
 import type { WorktreeGroupBy } from '../../../../../../shared/sidebar-list/row-types'
 import type { Worktree } from '../../../../../../shared/worktree/types'
-import { isDefaultBranchWorkspace } from '../../../../../../shared/worktree/visibility/workspace-kinds'
+import { isDefaultBranchWorkspace } from '#shared/worktree/visibility/workspace-kinds'
 import {
   readHiddenVmCheckouts,
   subscribeHiddenVmCheckouts

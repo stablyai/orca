@@ -19,7 +19,7 @@ import type { NotificationSettings } from '../../../../shared/notifications/noti
 import {
   showsProjectChats,
   type ProjectTreeSettings
-} from '../../../../shared/sidebar-list/project-tree-settings'
+} from '#shared/sidebar-list/project-tree-settings'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 
 export type WorkspaceNotificationMuteDeps = {

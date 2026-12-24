@@ -8,7 +8,7 @@ import type { ImportedWorktreeCardActionState } from '../listing/imported-worktr
 import type { NewExternalWorktreesInboxActionState } from '../listing/new-external-worktrees-inbox-actions'
 import { ProjectChatsLine } from './ProjectChatsRow'
 import type { RepoHeaderProjectActions } from './repo-header-project-actions'
-import type { ProjectGroup } from '../../../../../../shared/project/groups/project-group-types'
+import type { ProjectGroup } from '#shared/project/groups/project-group-types'
 import { ProjectFrameEdge, type ProjectFramePiece } from './project-frame'
 
 type FramedRowArgs = { projectFrame?: ProjectFramePiece }

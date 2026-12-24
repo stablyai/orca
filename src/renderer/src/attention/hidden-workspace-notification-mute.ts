@@ -8,8 +8,8 @@ import { sidebarHasActiveFilters } from '@/components/sidebar/worktree-list/cont
 import { computeVisibleWorktreeIds } from '@/components/sidebar/worktree-list/listing/compute-visible-worktrees'
 import { buildVisibleWorktreeOptionsFromState } from '@/components/sidebar/worktree-list/listing/visible-worktree-options-from-state'
 import { NO_HIDDEN_PROJECTS } from '../../../shared/project/catalog/hidden-projects'
-import { showsProjectChats } from '../../../shared/sidebar-list/project-tree-settings'
-import { isDefaultBranchWorkspace } from '../../../shared/worktree/visibility/workspace-kinds'
+import { showsProjectChats } from '#shared/sidebar-list/project-tree-settings'
+import { isDefaultBranchWorkspace } from '#shared/worktree/visibility/workspace-kinds'
 import { isFolderWorkspaceFromOtherDevice } from '../../../shared/workspace-view/workspace-creator-visibility'
 import {
   selectFolderWorkspaces,
