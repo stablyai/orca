@@ -37,9 +37,6 @@ import {
 } from './expired-ssh-lease-index'
 
 export abstract class OrcaRuntimeWithReconcileHeadlessMobileSessionBrowserTabs extends OrcaRuntimeWithHydrateHeadlessMobileSessionTabsFromWorkspaceSession {
-  protected abstract getAcceptedRendererIdentityKeysForMobileSessionSnapshot(
-    ...args: Parameters<BrowserOwnership['getAcceptedRendererIdentityKeysForMobileSessionSnapshot']>
-  ): ReturnType<BrowserOwnership['getAcceptedRendererIdentityKeysForMobileSessionSnapshot']>
   protected abstract isRendererOwnedMobileBrowserTab(
     ...args: Parameters<BrowserOwnership['isRendererOwnedMobileBrowserTab']>
   ): ReturnType<BrowserOwnership['isRendererOwnedMobileBrowserTab']>
@@ -128,20 +125,14 @@ export abstract class OrcaRuntimeWithReconcileHeadlessMobileSessionBrowserTabs e
     existing: RuntimeMobileSessionTabsSnapshot,
     existingBrowserTabs: RuntimeMobileSessionBrowserTab[]
   ): void {
-    // An attached renderer's unaccepted epoch cannot acquire offscreen rows.
-    if (
-      windowOwns(worktreeId) &&
-      this.hasAuthoritativeWindow() &&
-      !this.isHeadlessBuiltMobileSessionPublicationBase(existing.publicationEpoch) &&
-      !this.getAcceptedRendererIdentityKeysForMobileSessionSnapshot(existing)
-    ) {
-      return
-    }
     const existingHeadlessBrowserTabs = existingBrowserTabs.filter(
       (tab) => !this.isRendererOwnedMobileBrowserTab(existing, tab)
     )
+    // A window's rows cannot acquire offscreen pages; client-hosted pages and popups are never the window's.
     const builtById = new Map(
-      this.buildHeadlessMobileSessionBrowserTabs(worktreeId).map((tab) => [tab.id, tab])
+      this.buildHeadlessMobileSessionBrowserTabs(worktreeId)
+        .filter((tab) => !this.isRendererOwnedMobileBrowserTab(existing, tab))
+        .map((tab) => [tab.id, tab])
     )
     // Preserve snapshot order so index-based equality does not republish a pure reordering.
     const retainedInOrder = existingHeadlessBrowserTabs.flatMap((tab) => {
