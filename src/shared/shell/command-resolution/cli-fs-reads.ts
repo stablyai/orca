@@ -70,7 +70,10 @@ export async function isRunnableCommandAsync(
   candidate: string,
   options: AsyncCliFsReadOptions = {}
 ): Promise<boolean> {
-  return (await readAsync({ kind: 'runnable', platform, path: candidate }, options)) === true
+  options.signal?.throwIfAborted()
+  // Other walks may share this read, so an abort ends only this caller's wait.
+  const read = readAsync({ kind: 'runnable', platform, path: candidate }, options)
+  return (await waitForPromiseWithSignal(read, options.signal)) === true
 }
 
 async function statRunnableCommand(
@@ -126,23 +129,19 @@ async function isNativeExecutableAsync(path: string): Promise<boolean> {
 }
 
 function readAsync(read: CliFsRead, options: AsyncCliFsReadOptions): Promise<CliFsReadResult> {
-  const { silentFolders, signal, skipWindowsAppExecutionAliases } = options
+  const { silentFolders, skipWindowsAppExecutionAliases } = options
   if (!silentFolders || read.kind === 'codex-app-dirs') {
     return readUnguarded(read, options)
   }
-  signal?.throwIfAborted()
   const kind =
     read.kind === 'runnable'
       ? `${read.kind}:${read.platform}:${skipWindowsAppExecutionAliases === true}`
       : read.kind
-  // Other walks may share this read, so an abort ends only its own caller's wait.
-  return waitForPromiseWithSignal(
-    silentFolders.read(
-      read.kind === 'dirs' ? read.path : dirname(read.path),
-      `${kind}:${read.path}`,
-      () => readUnguarded(read, { ...options, signal: undefined })
-    ),
-    signal
+  // Other walks may share this read, so one caller's abort must not end it.
+  return silentFolders.read(
+    read.kind === 'dirs' ? read.path : dirname(read.path),
+    `${kind}:${read.path}`,
+    () => readUnguarded(read, { ...options, signal: undefined })
   )
 }
 
