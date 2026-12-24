@@ -1,8 +1,8 @@
 import { lstat, realpath } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { basename, dirname, isAbsolute, join, resolve } from 'node:path'
+import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
-import { parseGitRemoteVerboseOutput } from '../../../../shared/git/remotes/git-remote-identity'
+import { deriveGitRemoteIdentity } from '../../../../shared/git/remotes/git-remote-identity'
 import {
   EXISTING_CHECKOUT_SUGGESTION_LIMIT,
   existingCheckoutFolderNames,
@@ -56,7 +56,7 @@ function checkoutRootsFor(
 }
 
 async function scanRoot(
-  root: string,
+  { root, canonical }: CheckoutRoot,
   isCandidate: (path: string) => Promise<boolean>,
   mounts: readonly WindowsDriveMount[]
 ): Promise<NestedRepoCandidate[]> {
@@ -88,7 +88,10 @@ async function scanRoot(
           (entry) =>
             !entry.isDirectory ||
             (!entry.name.startsWith('.') &&
-              !isSpelledOnWindowsDriveMount(join(path, entry.name), mounts))
+              !isSpelledOnWindowsDriveMount(
+                join(canonical, relative(root, path), entry.name),
+                mounts
+              ))
         ),
       isRealDirectory: isRealLocalDirectory,
       joinPath: join,
@@ -128,6 +131,7 @@ async function primaryCheckouts(
   return repos.filter((_, index) => checked[index])
 }
 
+/** The remote that names the project, picked as setup picks it, so a recommendation is one setup accepts. */
 async function readRemoteUrls(path: string, signal: AbortSignal): Promise<string[]> {
   try {
     const result = await runGitProbeOnHost(['remote', '-v'], path, LOCAL_EXECUTION_HOST_ID, {
@@ -135,7 +139,8 @@ async function readRemoteUrls(path: string, signal: AbortSignal): Promise<string
       hostGit: true,
       signal
     })
-    return result ? parseGitRemoteVerboseOutput(result.stdout).map((entry) => entry.url) : []
+    const identity = result ? deriveGitRemoteIdentity(result.stdout) : null
+    return identity ? [identity.remoteUrl] : []
   } catch {
     return []
   }
@@ -170,6 +175,30 @@ async function mapWithinDeadline<T, R>(
   } finally {
     clearTimeout(timer)
   }
+}
+
+/** A scan root and its resolved path, where mounts below it are spelled; links below it are never followed. */
+type CheckoutRoot = { root: string; canonical: string }
+
+/** The roots that resolve off a drive mount; a root unresolved at the deadline (a hung mount) is skipped. */
+async function offerableRoots(
+  roots: readonly string[],
+  mounts: readonly WindowsDriveMount[]
+): Promise<CheckoutRoot[]> {
+  if (mounts.length === 0) {
+    return roots.map((root) => ({ root, canonical: root }))
+  }
+  const resolved = await mapWithinDeadline(roots, PRIMARY_CHECK_DEADLINE_MS, null, (root) =>
+    realpath(root).catch(() => null)
+  )
+  return roots.flatMap((root, index) => {
+    const canonical = resolved[index]
+    return canonical &&
+      !isSpelledOnWindowsDriveMount(root, mounts) &&
+      !isSpelledOnWindowsDriveMount(canonical, mounts)
+      ? [{ root, canonical }]
+      : []
+  })
 }
 
 /** WSL-host orcad refuses projects on Windows drive mounts, so they are neither scanned nor offered. */
@@ -217,9 +246,8 @@ export async function findExistingCheckouts(
       ? hasGitMarker
       : async (path: string) => isNamed(path) || (await hasGitMarker(path))
   const mounts = await readWslHostWindowsDriveMounts().catch(() => [])
-  const roots = await offerablePaths(
+  const roots = await offerableRoots(
     checkoutRootsFor(args.workspaceDir, args.extraRoots ?? []),
-    (root) => root,
     mounts
   )
   const found = (await Promise.all(roots.map((root) => scanRoot(root, isCandidate, mounts)))).flat()
