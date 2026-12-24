@@ -71,14 +71,17 @@ These events cover helpers that fail to start, including a missing or wrong SQLi
 
 ---
 
-## Ramping the macOS daemon and computer-use sidecar
+## Ramping the terminal daemon and computer-use sidecar
 
-These two have their own switch, in apps after 1.4.320: `config/bun-aot-policy/staged-helpers/{next,stable}.json` (`next` is release candidates). Do not add these keys to `v2`: apps up to 1.4.320 reject a file with a key they do not know, and then ignore every later change to it, including the kill switch.
+These have their own switches, in apps after 1.4.321: `config/bun-aot-policy/staged-helpers/{next,stable}.json` (`next` is release candidates). Do not add these keys to `v2`: apps up to 1.4.321 reject a file with a key they do not know, and then ignore every later change to it, including the kill switch.
 
-| Helper key               | Runs                                                                 |
-| ------------------------ | -------------------------------------------------------------------- |
-| `macos-daemon`           | The background process that keeps terminals alive, however it starts |
-| `macos-computer-sidecar` | The computer-use sidecar                                             |
+| Helper key               | Runs                                                                  |
+| ------------------------ | --------------------------------------------------------------------- |
+| `macos-daemon`           | The macOS terminal daemon and provider relay. Stays killed, see below |
+| `terminal-daemon`        | The Linux and Windows terminal daemon. Stays killed, see below        |
+| `macos-computer-sidecar` | The computer-use sidecar                                              |
+
+For the sidecar, and for a future daemon under a new name:
 
 | To           | Change that helper's entry to                                                              | People who opted in |
 | ------------ | ------------------------------------------------------------------------------------------ | ------------------- |
@@ -89,10 +92,16 @@ These two have their own switch, in apps after 1.4.320: `config/bun-aot-policy/s
 
 Raise `revision` in every file you change. CI rejects a change without it, and a misspelled key.
 
-- **The shared `darwin` percentage is a ceiling.** Both use the same install buckets, so at `darwin` 25 a daemon value of 50 still reaches 25%. `darwin-pre-14.6` caps older Macs the same way.
-- **Missing means 0.** With no file, no key or an unreadable cached file, only people who opted in get Bun. A failed or invalid download keeps the last good policy, so it cannot undo a kill.
+- **The shared `darwin` percentage is a ceiling.** They use the same install buckets, so at `darwin` 25 a value of 50 still reaches 25%. `darwin-pre-14.6` caps older Macs the same way.
+- **Missing means 0, or Node for the daemons.** With no file, no key or an unreadable cached file, only people who opted in get the Bun sidecar, and nobody gets a Bun daemon. A failed or invalid download keeps the last good policy, so it cannot undo a kill.
 - **A running daemon is never touched.** Apps check for a new policy at start and every 4 hours. It applies the next time a daemon starts, usually after an app update, a Mac restart or "Restart terminals". A Mac that stays on one version can keep its Bun daemon for days after a kill.
-- **Failures are separate.** Each of these helpers has its own circuit breaker. It turns that helper off for the current app version after two failed starts within 10 minutes in one app session. The other helpers share one breaker, which no longer counts these two on macOS. A daemon rarely starts twice in a session, so watch the fallback rate, not `auto_disabled`. The sidecar reports no failures today, so its breaker never trips; it has its own fallback to Electron.
+- **Failures are separate on macOS.** Each of these helpers has its own circuit breaker there. It turns that helper off for the current app version after two failed starts within 10 minutes in one app session. The other helpers share one breaker, which no longer counts these two on macOS. A daemon rarely starts twice in a session, so watch the fallback rate, not `auto_disabled`. The sidecar moves to Electron for the rest of the session after its first failure, so its breaker never sees a second one; watch its fallback rate too.
+
+### Terminal daemon
+
+`macos-daemon` and `terminal-daemon` keep the daemon on Node, because the ahead-of-time compiled Bun daemon is slow with bulk terminal output. Both are killed, and a missing file, key or readable cache also means Node, even for people who opted in. On Linux the provider relay stays on the shared percentage; on macOS it follows `macos-daemon`.
+
+Never turn these two on (CI rejects it): every app that reads them has the slow daemon. A build with a fast one must read a new name, such as `macos-daemon-v2` or `linux-daemon-v2`. Apps skip names they do not know, so raising that one reaches only builds with the fix. The daemon steps, limits and queries below are for that build.
 
 ### Steps
 
@@ -107,7 +116,14 @@ The limits below are starting points, not measured baselines. Set them again fro
 | Macs whose daemon died (`died_respawn`), Bun against Node    | No higher | > 1.25x          | > 2x           |
 | Reports of lost terminals or repeated privacy prompts on Bun | None      | One, unexplained | One, confirmed |
 
-`child_role` and the common `platform` and `arch` properties identify the daemon, and `enrollment` splits opted-in from rollout. Node starts carry no `enrollment`. The sidecar sends no health events yet, on any platform, so do not ramp it on telemetry alone.
+`child_role` and the common `platform` and `arch` properties identify the daemon, and `enrollment` splits opted-in from rollout. Node starts carry no `enrollment`. For the sidecar, use `child_role = 'sidecar'` in the query below. Its `ready_ms` runs from start to the first answer, so it includes the first request. It starts only when someone uses computer use, so expect far fewer Macs than for the daemon.
+
+| Sidecar `fallback_reason`  | Meaning                                                                  |
+| -------------------------- | ------------------------------------------------------------------------ |
+| `peer_refused`             | The macOS helper did not accept the Bun sidecar; the request was retried |
+| `exit_before_ready`        | It exited before its first successful answer                             |
+| `startup_timeout`          | A request took over 60 s before its first successful answer              |
+| `spawn_error`, `ipc_error` | It could not be started, or its connection failed                        |
 
 **Starts and fallbacks**
 

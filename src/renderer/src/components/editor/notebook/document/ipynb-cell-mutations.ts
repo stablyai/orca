@@ -53,9 +53,13 @@ export function updateIpynbCellSources(
   const notebook = readNotebook(content)
   const edits: CellEdits = []
   for (const update of updates) {
+    // Why: nbformat treats cell.metadata.editable as allowed unless explicitly false.
+    if (notebook.cells[update.index]?.editable === false) {
+      continue
+    }
     edits[rawCellIndex(notebook, update.index)] = { source: splitIpynbSource(update.source) }
   }
-  return editIpynbJson(notebook, edits)
+  return edits.length ? editIpynbJson(notebook, edits) : notebook.sourceText
 }
 
 export function updateIpynbCellKind(
@@ -64,6 +68,10 @@ export function updateIpynbCellKind(
   kind: IpynbCellKind
 ): string {
   const notebook = readNotebook(content)
+  // Why: converting a cell's type mutates its content and metadata, so it requires editable permission.
+  if (notebook.cells[index]?.editable === false) {
+    return notebook.sourceText
+  }
   const changes =
     kind === 'code'
       ? { cell_type: kind }
@@ -99,6 +107,10 @@ export function deleteIpynbCell(content: NotebookSource, index: number): string 
   const notebook = readNotebook(content)
   const at = notebook.visibleIndices[index]
   if (at === undefined) {
+    return notebook.sourceText
+  }
+  // Why: a protected sole cell must stay untouched instead of triggering the empty-notebook fallback.
+  if (notebook.cells[index]?.deletable === false) {
     return notebook.sourceText
   }
   return editIpynbJson(notebook, [], (cells, format) => {

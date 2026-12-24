@@ -58,6 +58,7 @@ export abstract class OrcaRuntimeWithRemoveManagedWorktree extends RuntimeWorksp
     options: RemoveManagedWorktreeOptions = {}
   ): Promise<RemoveWorktreeResult & { warning?: string }> {
     const { force = false, runHooks = false, allowUnverifiedPtyStop = false } = options
+    const removalPolicy = { force, allowUnverifiedPtyStop }
     const allowFailedArchiveHook = options.allowFailedArchiveHook ?? false
     const store = this.requireStore()
     const cleanupHostId = parseExecutionHostId(options.hostId)?.id
@@ -130,7 +131,7 @@ export abstract class OrcaRuntimeWithRemoveManagedWorktree extends RuntimeWorksp
           cleanupHostId,
           removalHostId,
           repo,
-          force,
+          ...removalPolicy,
           archive: { runHooks, allowFailedArchiveHook },
           beforeCallerStop: options.beforeCallerStop
         })
@@ -192,8 +193,7 @@ export abstract class OrcaRuntimeWithRemoveManagedWorktree extends RuntimeWorksp
             registeredWorktrees,
             removedMeta,
             removedPushTarget,
-            force,
-            allowUnverifiedPtyStop,
+            ...removalPolicy,
             requireMissingCheckout: options.requireMissingCheckout,
             route,
             localOptions: localWorktreeGitOptions,
@@ -218,7 +218,7 @@ export abstract class OrcaRuntimeWithRemoveManagedWorktree extends RuntimeWorksp
           removedPushTarget,
           removalHostId: removalHostId!,
           deleteBranch,
-          force,
+          ...removalPolicy,
           isArchive: Boolean(options.archive),
           requireMissingCheckout: options.requireMissingCheckout,
           acquireWatcherRemoval: this.acquireFileWatcherRemoval,
@@ -245,7 +245,7 @@ export abstract class OrcaRuntimeWithRemoveManagedWorktree extends RuntimeWorksp
           registeredWorktrees.includes(registeredWorktree) &&
           registeredWorktree.prunable !== true &&
           !(force && process.platform === 'win32') &&
-          !(!force && removedMeta?.taskFolderMembers)
+          !removedMeta?.taskFolderMembers
         return removeRuntimeRegisteredLocalWorktree({
           repo: repo!,
           target: removalTarget,
@@ -255,10 +255,9 @@ export abstract class OrcaRuntimeWithRemoveManagedWorktree extends RuntimeWorksp
           store,
           localOptions: localWorktreeGitOptions,
           hasLocalOptions: Object.keys(localWorktreeGitOptions).length > 0,
-          force,
+          ...removalPolicy,
           runHooks,
           allowFailedArchiveHook,
-          allowUnverifiedPtyStop,
           deleteBranch,
           ...localRemovalBranchPolicy(options),
           requestedDeleteBranch: options.deleteBranch,

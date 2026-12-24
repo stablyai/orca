@@ -135,7 +135,8 @@ async function readOpenCodeMessageParts(
   parts.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
   return parts.flatMap(({ record }) => {
     if (record.type !== 'tool') {
-      return [record]
+      // OpenCode adds synthetic text, such as a mentioned file's contents, for the model only.
+      return record.synthetic === true ? [] : [record]
     }
     const state = asRecord(record.state)
     return [
