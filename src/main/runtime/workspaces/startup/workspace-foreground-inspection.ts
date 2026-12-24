@@ -36,6 +36,7 @@ type PaneHookOwner = {
   reportedAt: number
 }
 type UnprovenMailHookOwner = { owner: PaneHookOwner; detached: boolean; outputSequence: number }
+import { ptyPathFlavor } from '../../terminal/output/terminal-cwd-tracker'
 
 export abstract class OrcaRuntimeWithForegroundInspection extends OrcaRuntimeWithListManagedWorktrees {
   protected abstract readonly deliveryRecheck: TerminalDeliveryRecheck
@@ -211,7 +212,7 @@ export abstract class OrcaRuntimeWithForegroundInspection extends OrcaRuntimeWit
         return !named
       },
       onHeld: (mailboxes) => {
-        this.withdrawScreenIdle(ptyId)
+        this.screenIdle.withdraw(ptyId)
         if (!isScreenIdleRefused(pty)) {
           this.deliveryRecheck.arm(ptyId, mailboxes)
         }
@@ -227,7 +228,7 @@ export abstract class OrcaRuntimeWithForegroundInspection extends OrcaRuntimeWit
     }
     const foreground = await this.readScreenIdleForeground(pty)
     if (foreground === 'shell') {
-      this.withdrawScreenIdle(ptyId)
+      this.screenIdle.withdraw(ptyId)
     }
     return foreground
   }
@@ -319,6 +320,6 @@ export abstract class OrcaRuntimeWithForegroundInspection extends OrcaRuntimeWit
 
   private launchedAgentHost(ptyId: string): LaunchedAgentHost {
     const pty = this.ptysById.get(ptyId)
-    return describeLaunchedAgentHost(pty, () => this.pathFlavorForPty(pty))
+    return describeLaunchedAgentHost(pty, () => ptyPathFlavor(pty))
   }
 }
