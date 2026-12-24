@@ -7,7 +7,6 @@ export const ORCHESTRATION_OUTCOMES_COUNT_KEYS = [
   'mail_enter_pending',
   'mail_offered_unread',
   'mail_never_offered',
-  'mail_closed',
   'questions_eligible',
   'questions_taken',
   'questions_unread_without_taker',
@@ -42,10 +41,6 @@ export const AUTOMATION_RUNS_COUNT_KEYS = [
   'prelaunch_failed',
   'prelaunch_cancelled',
   'prelaunch_open',
-  'skipped_precheck',
-  'skipped_missed',
-  'skipped_unavailable',
-  'skipped_needs_interactive_auth',
   'failed_missing_code',
   'failed_unrecognized_code'
 ] as const

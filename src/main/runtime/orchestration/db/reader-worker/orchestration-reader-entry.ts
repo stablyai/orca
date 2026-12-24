@@ -49,10 +49,14 @@ const ACTIVE_READER_CACHE_SIZE_KIB = -16384
 let opened: { path: string; connection: OrchestrationDbConnection } | null = null
 const idleShrink = new SqliteIdleShrinkTimer()
 
+function openReadOnly(path: string) {
+  return new Database(path, { readonly: true, fileMustExist: true, timeout: BUSY_TIMEOUT_MS })
+}
+
 function connectionFor(path: string): OrchestrationDbConnection {
   if (opened?.path !== path) {
     closeOrchestrationReader()
-    const db = new Database(path, { readonly: true, fileMustExist: true, timeout: BUSY_TIMEOUT_MS })
+    const db = openReadOnly(path)
     db.pragma(`cache_size = ${ACTIVE_READER_CACHE_SIZE_KIB}`)
     opened = { path, connection: { db } }
   }
@@ -66,15 +70,10 @@ export function handleOrchestrationRead(
   const transient = request.read === 'automationRunsDailyOutcomes'
   let local: Database.Database | null = null
   try {
-    const connection = transient
-      ? {
-          db: (local = new Database(request.path, {
-            readonly: true,
-            fileMustExist: true,
-            timeout: BUSY_TIMEOUT_MS
-          }))
-        }
-      : connectionFor(request.path)
+    if (transient) {
+      local = openReadOnly(request.path)
+    }
+    const connection = local ? { db: local } : connectionFor(request.path)
     // One snapshot per read, so its queries agree; it ends before the answer leaves.
     connection.db.exec('BEGIN')
     try {

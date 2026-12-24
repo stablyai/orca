@@ -4,7 +4,8 @@ import { isStructuredWorkerHandle } from '../../../../../shared/orchestration/wo
 import { ORCHESTRATION_OUTCOMES_COUNT_KEYS } from '../../../../../shared/telemetry/orchestration-outcome-fields'
 import type * as S from '../../../../../shared/telemetry/schemas/telemetry-orchestration-outcome-event-schemas'
 import {
-  clampOutcomeCounts,
+  nonEmpty,
+  requireCompleteDay,
   readAutomationRunsDailyOutcomes,
   zeroOutcomePayload
 } from './automation-runs-daily-read'
@@ -16,7 +17,6 @@ type OrchPayload = Omit<S.OrchestrationOutcomesDailyProps, 'sample_rate'>
 const MAIL_SCAN_LIMIT = 20_000
 const WIN32_WORKER_SCAN_LIMIT = 5_000
 
-const nonEmpty = (v: unknown): v is string => typeof v === 'string' && v.length > 0
 const isRecipient = (t: string) =>
   t === 'reply' || t.startsWith('session:') || t.startsWith('terminal:')
 
@@ -28,18 +28,12 @@ function incOwn(obj: Record<string, unknown>, key: string): void {
 
 export function readOrchestrationDailyOutcomes(
   { db }: OrchestrationDbConnection,
-  args: {
-    usageDay: string
-    windowStartIso: string
-    windowEndIso: string
-    includeWin32Claude: boolean
-  }
+  args: { usageDay: string; includeWin32Claude: boolean }
 ): { empty: boolean; payload: OrchPayload } {
   // End creation windows at 23:00 UTC so every row is >= 1h old after midnight regardless of prune timing.
-  const raw = db
-    .prepare("SELECT julianday(?) AS s, julianday(?) AS e, julianday(?, '-1 hour') AS ce")
-    .get(args.windowStartIso, args.windowEndIso, args.windowEndIso)
-  const [startJd, endJd, createdEndJd] = [Number(raw?.s), Number(raw?.e), Number(raw?.ce)]
+  const startJd = Number(db.prepare('SELECT julianday(?) AS start').get(args.usageDay)?.start)
+  const endJd = startJd + 1
+  const createdEndJd = endJd - 1 / 24
   const p = zeroOutcomePayload<OrchPayload>(args.usageDay, ORCHESTRATION_OUTCOMES_COUNT_KEYS)
   const takersSql = [
     "SELECT taken_by FROM bot_requests WHERE purpose = 'question' AND message_id = ?",
@@ -79,17 +73,17 @@ export function readOrchestrationDailyOutcomes(
     p.mail_eligible++
     const unread = r.read === 0
     p.mail_unread += unread ? 1 : 0
-    const bucket =
-      r.res === 1
-        ? 'mail_chat_held'
-        : !unread
-          ? 'mail_closed'
-          : typeof r.pend === 'number' && r.pend > 0
-            ? 'mail_enter_pending'
-            : r.delivered_at !== null
-              ? 'mail_offered_unread'
-              : 'mail_never_offered'
-    p[bucket]++
+    if (r.res === 1) {
+      p.mail_chat_held++
+    } else if (unread) {
+      const bucket =
+        typeof r.pend === 'number' && r.pend > 0
+          ? 'mail_enter_pending'
+          : r.delivered_at !== null
+            ? 'mail_offered_unread'
+            : 'mail_never_offered'
+      p[bucket]++
+    }
     if (r.type === 'question' && typeof r.id === 'string') {
       p.questions_eligible++
       const takers = new Set(takersSql.map((q) => q.get(r.id)?.taken_by).filter(nonEmpty))
@@ -101,13 +95,11 @@ export function readOrchestrationDailyOutcomes(
       }
     }
   }
-  if (
-    !reachedOlderMail &&
-    db
-      .prepare('SELECT 1 FROM messages ORDER BY sequence DESC LIMIT 1 OFFSET ?')
+  if (!reachedOlderMail) {
+    const boundary = db
+      .prepare('SELECT 0 AS older FROM messages ORDER BY sequence DESC LIMIT 1 OFFSET ?')
       .get(MAIL_SCAN_LIMIT - 1)
-  ) {
-    throw new Error('orchestration daily mail scan limit exceeded')
+    requireCompleteDay('mail', boundary)
   }
 
   const doneStmt = db.prepare(`
@@ -118,6 +110,8 @@ export function readOrchestrationDailyOutcomes(
       END AS state,
       CASE
         WHEN d.status = 'circuit_broken' THEN 'circuit_broken'
+        WHEN w.stage = 'settled' THEN 'settled_report'
+        WHEN w.stage = 'worktree_create' THEN 'worktree_creating'
         ELSE w.stage
       END AS fk
     FROM dispatch_contexts d
@@ -134,14 +128,8 @@ export function readOrchestrationDailyOutcomes(
   for (const r of doneStmt.iterate(startJd, endJd, startJd)) {
     if (r.state === 'failed') {
       p.workers_failed++
-      const stage =
-        r.fk === 'settled'
-          ? 'settled_report'
-          : r.fk === 'worktree_create'
-            ? 'worktree_creating'
-            : r.fk
-      if (typeof stage === 'string') {
-        incOwn(p, `workers_failed_${stage}`)
+      if (typeof r.fk === 'string') {
+        incOwn(p, `workers_failed_${r.fk}`)
       }
     } else if (typeof r.state === 'string') {
       incOwn(p, `workers_${r.state}`)
@@ -198,23 +186,14 @@ export function readOrchestrationDailyOutcomes(
         p.win32_claude_terminal_readiness_or_input_failed += r.ri_failed === 1 ? 1 : 0
       }
     }
-    if (
-      !reachedOlderWin &&
-      db
-        .prepare('SELECT 1 FROM worker_dispatches ORDER BY rowid DESC LIMIT 1 OFFSET ?')
+    if (!reachedOlderWin) {
+      const boundary = db
+        .prepare('SELECT 0 AS older FROM worker_dispatches ORDER BY rowid DESC LIMIT 1 OFFSET ?')
         .get(WIN32_WORKER_SCAN_LIMIT - 1)
-    ) {
-      throw new Error('orchestration daily win32 worker scan limit exceeded')
+      requireCompleteDay('Windows workers', boundary)
     }
   }
 
-  const empty =
-    p.mail_eligible +
-      p.workers_succeeded +
-      p.workers_failed +
-      p.workers_stopped +
-      p.workers_abandoned +
-      (p.win32_claude_terminal_workers ?? 0) ===
-    0
-  return { empty, payload: clampOutcomeCounts(p) }
+  const empty = !Object.values(p).some((value) => typeof value === 'number' && value > 0)
+  return { empty, payload: p }
 }

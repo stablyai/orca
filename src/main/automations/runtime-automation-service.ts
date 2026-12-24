@@ -282,21 +282,14 @@ export function createRuntimeAutomationService(input: {
   runtime.setAutomationService(service)
   bindBotAutomations(service, store, runtime)
   if (input.onTelemetryTick) {
-    const runTick = () => {
+    const withTelemetry = (action: (() => void) | null) => () => {
+      action?.()
       void Promise.resolve()
         .then(input.onTelemetryTick)
         .catch(() => {})
     }
-    const prevTick = service.onTick
-    service.onTick = () => {
-      prevTick?.()
-      runTick()
-    }
-    const start = service.start.bind(service)
-    service.start = () => {
-      start()
-      runTick()
-    }
+    service.onTick = withTelemetry(service.onTick)
+    service.start = withTelemetry(service.start.bind(service))
   }
   return service
 }

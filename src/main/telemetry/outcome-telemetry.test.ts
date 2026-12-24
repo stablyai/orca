@@ -5,7 +5,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AUTOMATION_RUN_CANCELLED_ERROR } from '../../shared/automations/history/automation-run'
 import { createGlobalSettingsFixture } from '../../shared/settings/global-settings-test-fixture'
 import type { GlobalSettings } from '../../shared/settings/global-settings-types'
-import type { AutomationRunsDailyProps } from '../../shared/telemetry/schemas/telemetry-orchestration-outcome-event-schemas'
 import { eventSchemas } from '../../shared/telemetry/telemetry-event-registry'
 import { openProfileStateDatabase } from '../persistence/profile-state/database/profile-state-database'
 import {
@@ -46,7 +45,6 @@ vi.mock('./client', () => ({
 
 const DAY1_START = '2026-12-22T00:00:00.000Z'
 const DAY2_START = '2026-12-23T00:00:00.000Z'
-const DAY3_START = '2026-12-24T00:00:00.000Z'
 const NOW_DAY2 = Date.parse('2026-12-23T05:00:00.000Z')
 const tempDirs: string[] = []
 const dbs: OrchestrationDb[] = []
@@ -105,7 +103,7 @@ function spyReadFile(
 function isOrchReadArgs(
   args: unknown
 ): args is Parameters<typeof readOrchestrationDailyOutcomes>[1] {
-  return typeof args === 'object' && args !== null && 'windowStartIso' in args
+  return typeof args === 'object' && args !== null && 'includeWin32Claude' in args
 }
 
 beforeEach(() => {
@@ -162,9 +160,8 @@ describe('outcome telemetry invariants', () => {
       state: string,
       stage: string,
       status: string,
-      createdAt: string,
-      completedAt: string,
-      extra?: { agent?: string; raw?: string; term?: string; rev?: string; fetch?: string }
+      extra?: { agent?: string; raw?: string; term?: string; rev?: string; fetch?: string },
+      completedAt = DAY1_START
     ) => {
       const task = db.createTask({ runId: 'run_legacy_local', spec: 'work' })
       const { dispatch } = db.createStartingWorkerDispatch({
@@ -180,7 +177,7 @@ describe('outcome telemetry invariants', () => {
         .run(
           status,
           extra?.term ?? null,
-          createdAt,
+          DAY1_START,
           completedAt,
           extra?.rev ?? null,
           extra?.fetch ?? null,
@@ -199,67 +196,22 @@ describe('outcome telemetry invariants', () => {
       }
     }
 
-    // operator_close before brief fetch -> workers_stopped (beats circuit_broken) & out of win32 cohort.
-    addWorker(
-      't_op1',
-      'failed',
-      'agent_readiness',
-      'circuit_broken',
-      '2026-12-22 11:00:00',
-      '2026-12-22 11:01:00',
-      { agent: 'claude', term: 'operator_close' }
-    )
-    // operator_close after brief fetch -> workers_stopped, in win32 cohort, never readiness/input failure.
-    addWorker(
-      't_op2',
-      'failed',
-      'dispatch_input',
-      'failed',
-      '2026-12-22 11:10:00',
-      '2026-12-22 11:11:00',
-      { agent: 'claude', term: 'operator_close', fetch: '2026-12-22 11:10:30' }
-    )
-    addWorker(
-      't_wt',
-      'failed',
-      'worktree_create',
-      'failed',
-      '2026-12-22 12:00:00',
-      '2026-12-22 12:01:00',
-      { agent: 'codex' }
-    )
-    addWorker(
-      't_bad',
-      'succeeded',
-      'settled',
-      'completed',
-      '2026-12-22 12:10:00',
-      '2026-12-22 12:11:00',
-      { raw: '{malformed' }
-    )
-    addWorker(
-      't_ri',
-      'failed',
-      'agent_readiness',
-      'failed',
-      '2026-12-22 14:10:00',
-      '2026-12-22 14:11:00',
-      { agent: 'claude' }
-    )
-    addWorker(
-      't_corr',
-      'failed',
-      'settled',
-      'failed',
-      '2026-12-22 13:00:00',
-      '2026-12-23 03:00:00',
-      { agent: 'codex', rev: '2026-12-22 13:30:00' }
-    )
+    addWorker('t_op1', 'failed', 'agent_readiness', 'circuit_broken', {
+      agent: 'claude',
+      term: 'operator_close'
+    })
+    addWorker('t_op2', 'failed', 'dispatch_input', 'failed', {
+      agent: 'claude',
+      term: 'operator_close',
+      fetch: DAY1_START
+    })
+    addWorker('t_wt', 'failed', 'worktree_create', 'failed')
+    addWorker('t_bad', 'succeeded', 'settled', 'completed', { raw: '{malformed' })
+    addWorker('t_ri', 'failed', 'agent_readiness', 'failed', { agent: 'claude' })
+    addWorker('t_corr', 'failed', 'settled', 'failed', { rev: DAY1_START }, DAY2_START)
 
     const day1 = readOrchestrationDailyOutcomes(db, {
       usageDay: '2026-12-22',
-      windowStartIso: DAY1_START,
-      windowEndIso: DAY2_START,
       includeWin32Claude: true
     })
     expect(
@@ -271,7 +223,6 @@ describe('outcome telemetry invariants', () => {
       mail_unread: 2,
       mail_chat_held: 1,
       mail_enter_pending: 1,
-      mail_closed: 1,
       questions_eligible: 2,
       questions_taken: 1,
       questions_unread_without_taker: 1,
@@ -285,10 +236,15 @@ describe('outcome telemetry invariants', () => {
       win32_claude_terminal_brief_fetched: 1,
       win32_claude_terminal_readiness_or_input_failed: 1
     })
+    expect(
+      eventSchemas.orchestration_outcomes_daily.safeParse({
+        ...day1.payload,
+        sample_rate: 0.1,
+        body: 'private'
+      }).success
+    ).toBe(false)
     const day2 = readOrchestrationDailyOutcomes(db, {
       usageDay: '2026-12-23',
-      windowStartIso: DAY2_START,
-      windowEndIso: DAY3_START,
       includeWin32Claude: false
     })
     expect(day2.payload.workers_failed).toBe(0)
@@ -352,8 +308,6 @@ describe('outcome telemetry invariants', () => {
       expect(() =>
         readOrchestrationDailyOutcomes(db, {
           usageDay: '2026-12-22',
-          windowStartIso: DAY1_START,
-          windowEndIso: DAY2_START,
           includeWin32Claude: false
         })
       ).toThrow(/mail scan limit/)
@@ -362,7 +316,7 @@ describe('outcome telemetry invariants', () => {
 
     const small = measureIncompleteMail(21_000)
     const large = measureIncompleteMail(25_000)
-    expect(small.jdEvaluations).toBe(20_002)
+    expect(small.jdEvaluations).toBe(20_001)
     expect(large.jdEvaluations).toBe(small.jdEvaluations)
 
     vi.spyOn(Date, 'now').mockReturnValue(NOW_DAY2)
@@ -438,7 +392,8 @@ describe('outcome telemetry invariants', () => {
         sessionKind: 'terminal',
         createdAt: startMs + 8000
       },
-      { status: 'completed', chatSessionId: 'new', createdAt: endMs + 1000 }
+      { status: 'completed', chatSessionId: 'new', createdAt: endMs + 1000 },
+      { status: 'completed', chatSessionId: 'imported', createdAt: startMs - 1 }
     ])
     db1.close()
 
@@ -446,7 +401,7 @@ describe('outcome telemetry invariants', () => {
       id: 1,
       path: dbPath,
       read: 'automationRunsDailyOutcomes',
-      args: { usageDay: '2026-12-22', windowStartMs: startMs, windowEndMs: endMs }
+      args: { usageDay: '2026-12-22' }
     })
     if (
       !res.ok ||
@@ -467,48 +422,23 @@ describe('outcome telemetry invariants', () => {
       terminal_open: 1,
       prelaunch_cancelled: 1,
       prelaunch_failed: 2,
-      skipped_precheck: 1,
       failed_missing_code: 1,
       failed_unrecognized_code: 1,
       failed_code_agentCommandMissing: 1
     })
 
-    // An older run appended after an in-window run must not hide the in-window run.
-    const { db: inverted } = seedDb([
-      { status: 'completed', chatSessionId: 'in1', createdAt: startMs + 1000 },
-      { status: 'completed', chatSessionId: 'imported_old', createdAt: startMs - 1000 }
-    ])
-    try {
-      expect(
-        readAutomationRunsDailyOutcomes(inverted, {
-          usageDay: '2026-12-22',
-          windowStartMs: startMs,
-          windowEndMs: endMs
-        }).payload.chat_completed
-      ).toBe(1)
-    } finally {
-      inverted.close()
-    }
-
+    const read = (db: ReturnType<typeof seedDb>['db']) =>
+      readAutomationRunsDailyOutcomes(db, { usageDay: '2026-12-22' })
     const { db: broken } = seedDb([], false)
-    try {
-      expect(() =>
-        readAutomationRunsDailyOutcomes(broken, {
-          usageDay: '2026-12-22',
-          windowStartMs: startMs,
-          windowEndMs: endMs
-        })
-      ).toThrow()
-    } finally {
-      broken.close()
-    }
+    expect(() => read(broken)).toThrow()
+    broken.close()
 
     const measureSqlEvaluations = (oldCount: number): number => {
       const { db } = seedDb([
         ...Array.from({ length: oldCount }, (_, i) => ({
           status: 'completed',
           chatSessionId: `o${i}`,
-          createdAt: startMs - 20_000 + i
+          createdAt: startMs - 100_000 + i
         })),
         { status: 'completed', chatSessionId: 'w1', createdAt: startMs + 1000 },
         { status: 'completed', chatSessionId: 'w2', createdAt: startMs + 2000 },
@@ -537,23 +467,14 @@ describe('outcome telemetry invariants', () => {
         }
         return stmt
       })
-      try {
-        expect(
-          readAutomationRunsDailyOutcomes(db, {
-            usageDay: '2026-12-22',
-            windowStartMs: startMs,
-            windowEndMs: endMs
-          }).payload.chat_completed
-        ).toBe(2)
-        return sqlEvaluations
-      } finally {
-        db.close()
-      }
+      expect(read(db).payload.chat_completed).toBe(2)
+      db.close()
+      return sqlEvaluations
     }
     const evals6k = measureSqlEvaluations(6_000)
-    const evals12k = measureSqlEvaluations(12_000)
+    const evals60k = measureSqlEvaluations(60_000)
     expect(evals6k).toBe(5_001)
-    expect(evals12k).toBe(evals6k)
+    expect(evals60k).toBe(evals6k)
 
     // Limit used up when even the oldest visited run is not older than the window -> throws.
     const { db: incompleteAuto } = seedDb(
@@ -563,41 +484,12 @@ describe('outcome telemetry invariants', () => {
         createdAt: startMs + 1000 + i
       }))
     )
-    try {
-      expect(() =>
-        readAutomationRunsDailyOutcomes(incompleteAuto, {
-          usageDay: '2026-12-22',
-          windowStartMs: startMs,
-          windowEndMs: endMs
-        })
-      ).toThrow(/scan limit/)
-    } finally {
-      incompleteAuto.close()
-    }
+    expect(() => read(incompleteAuto)).toThrow(/scan limit/)
+    incompleteAuto.close()
   })
 
   it('enforces claim-before-capture, consent changes during flush, off/sampled-out/restart, and read deadline/abort', async () => {
-    const snap: Omit<AutomationRunsDailyProps, 'sample_rate'> = {
-      usage_day: '2026-12-22',
-      chat_completed: 1,
-      chat_failed: 0,
-      chat_cancelled: 0,
-      chat_open: 0,
-      terminal_completed: 0,
-      terminal_failed: 0,
-      terminal_cancelled: 0,
-      terminal_open: 0,
-      prelaunch_completed: 0,
-      prelaunch_failed: 0,
-      prelaunch_cancelled: 0,
-      prelaunch_open: 0,
-      skipped_precheck: 0,
-      skipped_missed: 0,
-      skipped_unavailable: 0,
-      skipped_needs_interactive_auth: 0,
-      failed_missing_code: 0,
-      failed_unrecognized_code: 0
-    }
+    const snap = { usage_day: '2026-12-22', chat_completed: 1 }
     vi.spyOn(Date, 'now').mockReturnValue(NOW_DAY2)
     const randomSpy = vi.spyOn(Math, 'random').mockReturnValue(0.05)
     let nextRead:
@@ -607,35 +499,33 @@ describe('outcome telemetry invariants', () => {
       nextRead ? nextRead(s) : { empty: false, payload: snap }
     )
 
-    // Durable claim awaited before capture (hold the flush promise).
-    const entered1 = Promise.withResolvers<void>()
-    const release1 = Promise.withResolvers<void>()
-    const disk1 = makeDiskStore(() => (entered1.resolve(), release1.promise))
-    const captured: unknown[] = []
-    clientMocks.track.mockImplementation((_event: unknown, payload: unknown) => {
-      captured.push(payload)
-      return true
-    })
-    const p1 = createAutomationRunsDailyOutcomeReporter(disk1.store)()
-    await entered1.promise
-    expect(captured).toHaveLength(0)
-    release1.resolve()
-    await p1
-    expect(captured).toEqual([expect.objectContaining({ sample_rate: 0.1 })])
-    expect(disk1.read().telemetry?.automationRunsOutcomesDay).toBe(20809)
-
-    // Sharing resumed during flush suppresses capture.
-    clientMocks.track.mockReset().mockReturnValue(true)
-    const entered2 = Promise.withResolvers<void>()
-    const release2 = Promise.withResolvers<void>()
-    const disk2 = makeDiskStore(() => (entered2.resolve(), release2.promise))
-    const p2 = createAutomationRunsDailyOutcomeReporter(disk2.store)()
-    await entered2.promise
-    const cur = disk2.read()
-    disk2.write({ ...cur, telemetry: { ...cur.telemetry!, sharingResumedDay: '2026-12-22' } })
-    release2.resolve()
-    await p2
-    expect(clientMocks.track).not.toHaveBeenCalled()
+    for (const resumed of [false, true]) {
+      const entered = Promise.withResolvers<void>()
+      const release = Promise.withResolvers<void>()
+      const disk = makeDiskStore(() => {
+        entered.resolve()
+        return release.promise
+      })
+      const pending = createAutomationRunsDailyOutcomeReporter(disk.store)()
+      await entered.promise
+      expect(clientMocks.track).not.toHaveBeenCalled()
+      if (resumed) {
+        const cur = disk.read()
+        disk.write({ ...cur, telemetry: { ...cur.telemetry!, sharingResumedDay: '2026-12-22' } })
+      }
+      release.resolve()
+      await pending
+      expect(disk.read().telemetry?.automationRunsOutcomesDay).toBe(20809)
+      if (resumed) {
+        expect(clientMocks.track).not.toHaveBeenCalled()
+      } else {
+        expect(clientMocks.track).toHaveBeenCalledWith('automation_runs_daily', {
+          ...snap,
+          sample_rate: 0.1
+        })
+      }
+      clientMocks.track.mockClear()
+    }
 
     // Telemetry off: zero path lookup, read, claim, or capture.
     clientMocks.enabled = false
@@ -661,50 +551,29 @@ describe('outcome telemetry invariants', () => {
     expect(readFileSpy).not.toHaveBeenCalled()
     expect(clientMocks.track).not.toHaveBeenCalled()
 
-    // Read past its 3s deadline neither claims nor captures even on late resolution.
     randomSpy.mockReturnValue(0.05)
-    const deadline = new AbortController()
-    const timeoutSpy = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(deadline.signal)
-    const late = Promise.withResolvers<{ empty: boolean; payload: typeof snap }>()
-    nextRead = () => late.promise
-    const deadDisk = makeDiskStore()
-    const pDead = createAutomationRunsDailyOutcomeReporter(deadDisk.store)()
-    deadline.abort(new DOMException('timed out', 'TimeoutError'))
-    await pDead
-    late.resolve({ empty: false, payload: snap })
-    await Promise.resolve()
-    expect(timeoutSpy).toHaveBeenCalledWith(3_000)
-    expect(deadDisk.store.updateSettingsAndFlush).not.toHaveBeenCalled()
-    expect(clientMocks.track).not.toHaveBeenCalled()
-
-    // Fresh deadline + caller abort: verify read started, abort caller, then resolve late.
-    const freshDeadline = new AbortController()
-    timeoutSpy.mockReturnValue(freshDeadline.signal)
-    const stop = new AbortController()
-    const late2 = Promise.withResolvers<{ empty: boolean; payload: typeof snap }>()
-    let readStarted = false
-    let readSignal: AbortSignal | undefined
-    nextRead = (s) => {
-      readStarted = true
-      readSignal = s
-      return late2.promise
+    for (const abortCaller of [false, true]) {
+      const deadline = new AbortController()
+      const stop = new AbortController()
+      const timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(deadline.signal)
+      const late = Promise.withResolvers<{ empty: boolean; payload: typeof snap }>()
+      let readSignal: AbortSignal | undefined
+      nextRead = (signal) => {
+        readSignal = signal
+        return late.promise
+      }
+      const disk = makeDiskStore()
+      const pending = createAutomationRunsDailyOutcomeReporter(disk.store)(stop.signal)
+      expect(readSignal?.aborted).toBe(false)
+      expect(timeout).toHaveBeenCalledWith(3000)
+      const controller = abortCaller ? stop : deadline
+      controller.abort()
+      expect(readSignal?.aborted).toBe(true)
+      await pending
+      late.resolve({ empty: false, payload: snap })
+      await Promise.resolve()
+      expect(disk.store.updateSettingsAndFlush).not.toHaveBeenCalled()
+      expect(clientMocks.track).not.toHaveBeenCalled()
     }
-    const stopDisk = makeDiskStore()
-    const pStop = createAutomationRunsDailyOutcomeReporter(stopDisk.store)(stop.signal)
-    expect(readStarted).toBe(true)
-    expect(readSignal?.aborted).toBe(false)
-    let settled = false
-    void pStop.then(() => {
-      settled = true
-    })
-    stop.abort()
-    await new Promise((resolve) => setTimeout(resolve, 0))
-    expect(settled).toBe(true)
-    expect(readSignal?.aborted).toBe(true)
-    await pStop
-    late2.resolve({ empty: false, payload: snap })
-    await Promise.resolve()
-    expect(stopDisk.store.updateSettingsAndFlush).not.toHaveBeenCalled()
-    expect(clientMocks.track).not.toHaveBeenCalled()
   })
 })
