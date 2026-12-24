@@ -185,6 +185,20 @@ it('reads a double-backtick span as code and names beside it as mentions', async
   ])
 })
 
+it('ignores mentions inside a fenced code block longer than three backticks', () => {
+  const room = { ...group, replyMode: { kind: 'all' as const } }
+  const reached = {
+    '````\nrun this:\n```\n@everyone hi\n````\n@Alice over to you': ['bot-alice'],
+    '````md\n```js\ncode\n```\n@everyone takes this\n````\n@Alice over to you': ['bot-alice'],
+    '````\n@everyone\n`````\n@Alice over to you': ['bot-alice'],
+    'See ```@everyone``` and @Alice check': ['bot-alice']
+  }
+  for (const [text, ids] of Object.entries(reached)) {
+    expect(botGroupAudience(text, room, bots), text).toEqual(ids)
+    expect(botGroupDraftAudience(text, room, bots), text).toEqual({ ids, addressed: true })
+  }
+})
+
 describe('botGroupQuotedReplyDraft', () => {
   it('leaves a draft that mentions someone as typed', () => {
     expect(botGroupQuotedReplyDraft('bot-alice', '@Bob take this one', group, bots)).toBe(
