@@ -1,4 +1,4 @@
-import { lstat, realpath } from 'node:fs/promises'
+import { chmod, lstat, realpath } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 import { withTimeout } from '../../../shared/concurrency/promise-timeout-fallback'
 import { withAppImageRegistrationLock } from './appimage-registration-lock'
@@ -12,17 +12,37 @@ async function privateRoot(root: string): Promise<string | undefined> {
   const cache = await realpath(dirname(dirname(root)))
   const namespace = join(cache, basename(dirname(root)))
   const dir = join(namespace, basename(root))
-  const dirs = await Promise.all([cache, namespace, dir].map((path) => lstat(path)))
   const uid = process.getuid?.()
+  if (uid !== undefined) {
+    const cacheEntry = await lstat(cache)
+    // Tighten a pre-existing umask-0002 cache root before trusting its owner-only contents.
+    if (cacheEntry.isDirectory() && cacheEntry.uid === uid && (cacheEntry.mode & 0o077) !== 0) {
+      await chmod(cache, 0o700).catch(() => {})
+    }
+  }
+  const dirs = await Promise.all([cache, namespace, dir].map((path) => lstat(path)))
+  const cacheParents = new Set([dirname(cache), dirname(dirname(cache))])
   // A shared parent can replace the cache even if its own permissions are private.
   for (let parent = dirname(cache); ; parent = dirname(parent)) {
-    const entry = await lstat(parent)
-    if (
-      !entry.isDirectory() ||
-      (entry.uid !== 0 && entry.uid !== uid) ||
-      ((entry.mode & 0o022) !== 0 && (entry.mode & 0o1000) === 0)
-    ) {
+    let entry = await lstat(parent)
+    if (!entry.isDirectory() || (entry.uid !== 0 && entry.uid !== uid)) {
       return undefined
+    }
+    if ((entry.mode & 0o022) !== 0 && (entry.mode & 0o1000) === 0) {
+      const ownedCacheParent =
+        entry.uid === uid && (entry.mode & 0o002) === 0 && cacheParents.has(parent)
+      if (!ownedCacheParent) {
+        return undefined
+      }
+      await chmod(parent, entry.mode & 0o7777 & ~0o020).catch(() => {})
+      entry = await lstat(parent)
+      if (
+        !entry.isDirectory() ||
+        entry.uid !== uid ||
+        ((entry.mode & 0o022) !== 0 && (entry.mode & 0o1000) === 0)
+      ) {
+        return undefined
+      }
     }
     if (parent === dirname(parent)) {
       break
