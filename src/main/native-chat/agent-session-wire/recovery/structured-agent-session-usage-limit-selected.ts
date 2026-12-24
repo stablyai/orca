@@ -1,5 +1,10 @@
+import { manualAccountMovesEnabled } from '../../../runtime/agent-session/launch/structured-agent-account-route'
+import type { UsageLimitContinueDeps } from './structured-agent-session-usage-limit-continue-deps'
 import { isOwnerFiled } from '../../../runtime/terminal/records/pty-audience'
-import { usageLimitCutLaunch } from './structured-agent-session-usage-limit-relaunch'
+import {
+  usageLimitAttributionBindingHolds,
+  usageLimitCutLaunch
+} from './structured-agent-session-usage-limit-relaunch'
 import * as cuts from './structured-agent-session-usage-limit-disposition'
 import * as send from './structured-agent-session-usage-limit-send'
 import * as chain from './structured-agent-session-usage-limit-chain'
@@ -177,5 +182,37 @@ export class SelectedAccountChats {
           onTerminalFailure: finish
         })
     }
+  }
+}
+
+export function selectedMoveTarget(
+  host: UsageLimitContinueDeps['host']
+): NonNullable<UsageLimitContinueDeps['moveTarget']> {
+  return ({ record, provider, binding, cut }) => {
+    if (!manualAccountMovesEnabled(provider) || record.location.wslDistro !== null) {
+      return { kind: 'unchanged' }
+    }
+    const auto = host.usageLimitAutoContinue
+    const adapter = auto?.automaticSwitchAdapters?.get(provider)
+    const terminal = adapter?.terminal
+    const id = record.sessionId
+    if (!terminal || !adapter?.idle() || !usageLimitAttributionBindingHolds(id, host, binding)) {
+      return { kind: 'wait' }
+    }
+    const accountId = terminal.hostAccount()
+    const revision = terminal.accountRevision?.()
+    const current = () => {
+      const latest = host.store.getRecord(id)
+      return (
+        latest?.provider === provider &&
+        latest.usageLimitContinueCancel?.turnItemId !== cut.turnItemId &&
+        cuts.isUsageLimitChatOpen(host.store, id) &&
+        adapter.idle() &&
+        terminal.accountRevision?.() === revision &&
+        terminal.hostAccount() === accountId &&
+        auto?.accountWitness?.(provider) === binding.witness
+      )
+    }
+    return { kind: 'move', target: { accountId, current } }
   }
 }

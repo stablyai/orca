@@ -1,4 +1,4 @@
-import { selectedMoveTarget } from './structured-agent-session-usage-limit-target'
+import { selectedMoveTarget } from './structured-agent-session-usage-limit-selected'
 import { groupWaitOver } from './structured-agent-session-usage-limit-published'
 import type { StructuredAgentSessionMutationContext } from '../operations/structured-agent-session-mutation-context'
 import type { StructuredAgentSessionClientDelivery } from '../publication/subscribers/structured-agent-session-client-delivery'
