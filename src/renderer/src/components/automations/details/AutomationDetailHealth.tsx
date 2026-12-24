@@ -2,6 +2,10 @@ import React from 'react'
 import { cn } from '@/lib/class-names'
 import type { Automation } from '../../../../../shared/automations/automation-definition'
 import type { AutomationRun } from '../../../../../shared/automations/history/automation-run'
+import {
+  getAutomationTokenBreakdown,
+  type AutomationTokenBreakdown
+} from '../../../../../shared/automations/history/automation-token-breakdown'
 import { summarizeAutomationRunUsage } from '../../../../../shared/automations/history/automation-usage-summary'
 import { formatAutomationDateTime, formatAutomationRelativeTime } from '../automation-page-parts'
 import { getLocalAutomationLastRunSnapshot } from '../listing/automation-list-last-run'
@@ -9,12 +13,14 @@ import { automationNextRunDisplay } from './automation-when-label'
 import type { AutomationLastRunTone } from '../../../../../shared/automation-last-run'
 import { formatAutomationCost, formatAutomationTokens } from '../runs/automation-usage-model'
 import { unpricedCostLabel } from '@/components/stats/unpriced-cost-label'
+import { AutomationTokenBreakdownHoverCard } from '../runs/AutomationTokenBreakdownHoverCard'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 
 function HealthCell({
   label,
   value,
   detail,
+  tokenBreakdown = null,
   tone,
   title,
   onClick
@@ -22,6 +28,8 @@ function HealthCell({
   label: string
   value: string
   detail?: string | null
+  /** Explains the token total in `detail` on hover, instead of repeating it. */
+  tokenBreakdown?: AutomationTokenBreakdown | null
   tone?: AutomationLastRunTone
   title?: string
   onClick?: () => void
@@ -55,8 +63,17 @@ function HealthCell({
         <span className="truncate tabular-nums">{value}</span>
       </div>
       {detail ? (
-        <div className="mt-0.5 truncate text-xs text-muted-foreground tabular-nums" title={detail}>
-          {detail}
+        <div
+          className={cn(
+            'mt-0.5 text-xs text-muted-foreground tabular-nums',
+            // The hover target truncates itself so its focus ring isn't clipped.
+            !tokenBreakdown && 'truncate'
+          )}
+          title={tokenBreakdown ? undefined : detail}
+        >
+          <AutomationTokenBreakdownHoverCard breakdown={tokenBreakdown}>
+            {detail}
+          </AutomationTokenBreakdownHoverCard>
         </div>
       ) : null}
     </>
@@ -165,6 +182,9 @@ export function AutomationDetailHealth({
           )}
           value={usageValue}
           detail={usageDetail}
+          tokenBreakdown={
+            usageDetail ? getAutomationTokenBreakdown(runs.map((run) => run.usage)) : null
+          }
         />
       </div>
     </div>

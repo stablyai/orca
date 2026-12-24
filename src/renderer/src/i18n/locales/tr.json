@@ -21726,7 +21726,12 @@
           "costUnavailable": "—",
           "spent": "{{spend}} harcandı",
           "tokens_other": "{{tokens}} token",
-          "tokens_one": "{{tokens}} token"
+          "tokens_one": "{{tokens}} token",
+          "newInput": "Yeni girdi",
+          "cacheRead": "Önbellekten okuma",
+          "cacheWrite": "Önbelleğe yazma",
+          "output": "Çıktı",
+          "cacheNote": "Ajanlar her adımda konuşmayı yeniden gönderir. Çoğu, maliyeti daha düşük olan önbellekten okunur."
         },
         "externalDisplay": {
           "sshHost": "SSH sunucusu",

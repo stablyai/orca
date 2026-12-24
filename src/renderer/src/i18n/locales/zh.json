@@ -20696,7 +20696,12 @@
           "spent": "已花费 {{spend}}",
           "tokens_other": "{{tokens}} token",
           "tokensAndCost_one": "{{tokens}} 个 Token · {{cost}}",
-          "tokens_one": "{{tokens}} 个 Token"
+          "tokens_one": "{{tokens}} 个 Token",
+          "newInput": "新输入",
+          "cacheRead": "缓存读取",
+          "cacheWrite": "缓存写入",
+          "output": "输出",
+          "cacheNote": "智能体每一步都会重新发送对话内容，其中大部分从缓存读取，费用更低。"
         },
         "externalDisplay": {
           "sshHost": "SSH 主机",

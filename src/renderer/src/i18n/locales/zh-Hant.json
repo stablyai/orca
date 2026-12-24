@@ -21817,7 +21817,12 @@
           "spent": "已花費 {{spend}}",
           "tokens_other": "{{tokens}} token",
           "tokensAndCost_one": "{{tokens}} token · {{cost}}",
-          "tokens_one": "{{tokens}} token"
+          "tokens_one": "{{tokens}} token",
+          "newInput": "新輸入",
+          "cacheRead": "快取讀取",
+          "cacheWrite": "快取寫入",
+          "output": "輸出",
+          "cacheNote": "代理程式每一步都會重新傳送對話內容，其中大部分從快取讀取，費用較低。"
         },
         "externalDisplay": {
           "sshHost": "SSH 主機",

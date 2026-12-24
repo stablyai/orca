@@ -10,6 +10,7 @@ import { isRowActivationKey } from '@/lib/list-interaction/list-row-interaction'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import type { Automation } from '../../../../../shared/automations/automation-definition'
 import type { AutomationRun } from '../../../../../shared/automations/history/automation-run'
+import { getAutomationTokenBreakdown } from '../../../../../shared/automations/history/automation-token-breakdown'
 import { automationRunEventSourceKey } from '../../../../../shared/automations/automation-run-row-words'
 import { sayAutomationRun } from '../../native-chat/automation-run/automation-run-wording'
 import { automationAgentLabel } from '../authoring/automation-bot-runs-in-chat'
@@ -32,6 +33,7 @@ import { AutomationRunRerunButton } from './AutomationRunRerunButton'
 import { AutomationRunOutputMarkdown } from './AutomationRunOutputMarkdown'
 import type { AutomationRunLinkTarget } from './automation-run-link-context'
 import { formatAutomationCost, formatAutomationTokens } from './automation-usage-model'
+import { AutomationTokenBreakdownHoverCard } from './AutomationTokenBreakdownHoverCard'
 import {
   RUN_START_DRIFT_LABEL_MS,
   getAutomationRunLaunchedAt,
@@ -300,11 +302,13 @@ export function AutomationRunDetailsPage({
             ) : null}
             {hasTokens ? (
               <span className="whitespace-nowrap">
-                {t('auto.components.automations.usage.tokens', '{{tokens}} tokens', {
-                  count: tokens,
-                  tokens: formatAutomationTokens(tokens, intlLocale),
-                  defaultValue_one: '{{tokens}} token'
-                })}
+                <AutomationTokenBreakdownHoverCard breakdown={getAutomationTokenBreakdown([usage])}>
+                  {t('auto.components.automations.usage.tokens', '{{tokens}} tokens', {
+                    count: tokens,
+                    tokens: formatAutomationTokens(tokens, intlLocale),
+                    defaultValue_one: '{{tokens}} token'
+                  })}
+                </AutomationTokenBreakdownHoverCard>
               </span>
             ) : null}
           </p>

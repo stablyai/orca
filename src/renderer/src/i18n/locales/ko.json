@@ -20696,7 +20696,12 @@
           "costUnavailable": "—",
           "spent": "{{spend}} 사용",
           "tokens_one": "{{tokens}} 토큰",
-          "tokens_other": "{{tokens}} 토큰"
+          "tokens_other": "{{tokens}} 토큰",
+          "newInput": "새 입력",
+          "cacheRead": "캐시 읽기",
+          "cacheWrite": "캐시 쓰기",
+          "output": "출력",
+          "cacheNote": "에이전트는 단계마다 대화를 다시 보냅니다. 대부분은 비용이 더 낮은 캐시에서 읽습니다."
         },
         "externalDisplay": {
           "sshHost": "SSH 호스트",

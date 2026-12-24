@@ -20656,7 +20656,12 @@
           "spent": "{{spend}} 使用",
           "tokens_other": "{{tokens}} トークン",
           "tokensAndCost_one": "{{tokens}} トークン · {{cost}}",
-          "tokens_one": "{{tokens}} トークン"
+          "tokens_one": "{{tokens}} トークン",
+          "newInput": "新規入力",
+          "cacheRead": "キャッシュ読み取り",
+          "cacheWrite": "キャッシュ書き込み",
+          "output": "出力",
+          "cacheNote": "Agent はステップごとに会話を再送信します。その大部分は料金の低いキャッシュから読み取られます。"
         },
         "externalDisplay": {
           "sshHost": "SSH ホスト",

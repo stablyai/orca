@@ -21845,7 +21845,12 @@
           "costUnavailable": "—",
           "spent": "{{spend}} spent",
           "tokens_one": "{{tokens}} token",
-          "tokens_other": "{{tokens}} tokens"
+          "tokens_other": "{{tokens}} tokens",
+          "newInput": "New input",
+          "cacheRead": "Cache read",
+          "cacheWrite": "Cache write",
+          "output": "Output",
+          "cacheNote": "Agents send the conversation again at each step. Most of it is read from cache, which costs less."
         },
         "externalDisplay": {
           "sshHost": "SSH host",

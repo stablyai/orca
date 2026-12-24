@@ -18629,7 +18629,12 @@
           "spent": "{{spend}} gastos",
           "tokens_one": "{{tokens}} token",
           "tokens_other": "{{tokens}} tokens",
-          "tokens_many": "{{tokens}} tokens"
+          "tokens_many": "{{tokens}} tokens",
+          "newInput": "Entrada nova",
+          "cacheRead": "Leitura de cache",
+          "cacheWrite": "Escrita de cache",
+          "output": "Saída",
+          "cacheNote": "Os agentes reenviam a conversa a cada etapa. A maior parte é lida do cache, que custa menos."
         },
         "externalDisplay": {
           "sshHost": "Host SSH",

@@ -20978,7 +20978,12 @@
           "spent": "{{spend}} gastados",
           "tokens_one": "{{tokens}} token",
           "tokens_other": "{{tokens}} tokens",
-          "tokens_many": "{{tokens}} tokens"
+          "tokens_many": "{{tokens}} tokens",
+          "newInput": "Entrada nueva",
+          "cacheRead": "Lectura de caché",
+          "cacheWrite": "Escritura de caché",
+          "output": "Salida",
+          "cacheNote": "Los agentes vuelven a enviar la conversación en cada paso. La mayor parte se lee de la caché, que cuesta menos."
         },
         "externalDisplay": {
           "sshHost": "Host SSH",

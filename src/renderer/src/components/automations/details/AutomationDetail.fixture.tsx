@@ -104,6 +104,48 @@ export const partlyPriced = defineFixture({
     })
 })
 
+/** Codex counts cached tokens inside its input, so the card must not add them twice. */
+export const tokenBreakdown = defineFixture({
+  width: 1000,
+  render: () =>
+    renderDetail({
+      automation: { ...automation, lastRunAt: NOW - 6 * HOUR },
+      runs: [
+        makeRun({
+          id: 'run-2',
+          createdAt: NOW - 6 * HOUR,
+          dispatchedAt: NOW - 6 * HOUR,
+          usage: makeRunUsage({
+            inputTokens: 9_400,
+            cacheReadTokens: 1_020_000,
+            cacheWriteTokens: 58_200,
+            outputTokens: 12_400,
+            totalTokens: 1_100_000,
+            estimatedCostUsd: 0.65
+          })
+        }),
+        makeRun({
+          id: 'run-1',
+          createdAt: NOW - 30 * HOUR,
+          dispatchedAt: NOW - 30 * HOUR,
+          usage: makeRunUsage({
+            provider: 'codex',
+            inputTokens: 390_000,
+            cacheReadTokens: 340_000,
+            outputTokens: 10_000,
+            totalTokens: 400_000,
+            estimatedCostUsd: 0.31
+          })
+        })
+      ]
+    }),
+  interact: async (frame) => {
+    frame.querySelector<HTMLElement>('button.cursor-help')?.focus()
+    // The card opens after its hover delay.
+    await new Promise((resolve) => setTimeout(resolve, 400))
+  }
+})
+
 export const failed = defineFixture({
   width: 1000,
   render: () =>

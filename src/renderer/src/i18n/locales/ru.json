@@ -22545,7 +22545,12 @@
           "tokens_one": "{{tokens}} токен",
           "tokens_other": "{{tokens}} токена",
           "tokens_few": "{{tokens}} токена",
-          "tokens_many": "{{tokens}} токенов"
+          "tokens_many": "{{tokens}} токенов",
+          "newInput": "Новый ввод",
+          "cacheRead": "Чтение из кеша",
+          "cacheWrite": "Запись в кеш",
+          "output": "Вывод",
+          "cacheNote": "Агенты отправляют беседу заново на каждом шаге. Большая её часть читается из кеша, что стоит дешевле."
         },
         "externalDisplay": {
           "sshHost": "SSH-сервер",
