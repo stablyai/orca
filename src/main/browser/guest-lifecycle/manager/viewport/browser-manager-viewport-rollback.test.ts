@@ -664,3 +664,32 @@ it('preserves stale device UA cleanup when a later non-device retry finishes the
     expect(guest.cdpState.userAgent).toBe('')
   })
 })
+
+it('retains a newer stale epoch and a mid-operation deferred touch failure across completion', async () => {
+  const { markDeferredSettingFailure, recordViewportRecoveryOutcome, withDeferredSettingFailure } =
+    await import('./browser-manager-viewport-recovery')
+  const presets = new Map([
+    [
+      PAGE_ID,
+      {
+        guestWebContentsId: guest.id,
+        requested: null,
+        applied: null,
+        stale: { touch: 5, identity: 5, device: true }
+      }
+    ]
+  ])
+
+  // An older deferred failure must not overwrite a newer per-setting epoch or its device flag.
+  markDeferredSettingFailure(presets, PAGE_ID, guest, 'touch', 2)
+  markDeferredSettingFailure(presets, PAGE_ID, guest, 'identity', 2, false)
+  expect(presets.get(PAGE_ID)?.stale).toEqual({ touch: 5, identity: 5, device: true })
+
+  // A deferred touch failure reported while the same op is still finishing must not be erased at completion.
+  const wrapped = withDeferredSettingFailure(presets, PAGE_ID, guest, {
+    rollback: { touch: 6, identity: 6, onMetricsApplied: () => {} }
+  })
+  wrapped.rollback?.onDeferredSettingFailure?.('touch', 6)
+  recordViewportRecoveryOutcome(presets, PAGE_ID, guest, wrapped, true, true, true, true)
+  expect(presets.get(PAGE_ID)?.stale).toEqual({ touch: 6 })
+})

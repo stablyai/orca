@@ -6,6 +6,8 @@ import type {
   ViewportPresetState
 } from './browser-manager-viewport-scroll-state'
 
+const deferredFailuresByOptions = new WeakMap<ApplyViewportOptions, Set<'touch' | 'identity'>>()
+
 export function markDeferredSettingFailure(
   presets: Map<string, ViewportPresetState>,
   tab: string,
@@ -22,9 +24,17 @@ export function markDeferredSettingFailure(
   ) {
     return
   }
+  const existing = preset.stale?.[setting]
+  if (
+    existing !== undefined &&
+    (existing > since ||
+      (existing === since && (setting !== 'identity' || !device || preset.stale?.device)))
+  ) {
+    return
+  }
   const next = { ...preset.stale, [setting]: since }
-  if (setting === 'identity' && device) {
-    next.device = true
+  if (setting === 'identity') {
+    next.device = device || undefined
   }
   preset.stale = next
 }
@@ -39,14 +49,19 @@ export function withDeferredSettingFailure(
     return options
   }
   const device = Boolean(options.rollback.device)
-  return {
+  const deferredFailures = new Set<'touch' | 'identity'>()
+  const wrapped: ApplyViewportOptions = {
     ...options,
     rollback: {
       ...options.rollback,
-      onDeferredSettingFailure: (setting, since) =>
+      onDeferredSettingFailure: (setting, since) => {
+        deferredFailures.add(setting)
         markDeferredSettingFailure(presets, tab, guest, setting, since, device)
+      }
     }
   }
+  deferredFailuresByOptions.set(wrapped, deferredFailures)
+  return wrapped
 }
 
 export function recordViewportRecoveryOutcome(
@@ -63,17 +78,30 @@ export function recordViewportRecoveryOutcome(
   if (preset?.guestWebContentsId !== guest.id) {
     return
   }
+  const deferredFailures = deferredFailuresByOptions.get(options)
+  const touchDone = touchApplied && !deferredFailures?.has('touch')
+  const identityOk = identityApplied && !deferredFailures?.has('identity')
+  const allApplied = applied && !(deferredFailures && deferredFailures.size > 0)
   if (options.rollback && !guest.isDestroyed() && guest.debugger.isAttached()) {
     const next = { ...preset.stale }
     if (options.rollback.touch !== undefined) {
-      next.touch = touchApplied ? undefined : options.rollback.touch
+      if (touchDone) {
+        next.touch = undefined
+      } else if (next.touch === undefined || options.rollback.touch >= next.touch) {
+        next.touch = options.rollback.touch
+      }
     }
     if (options.rollback.identity !== undefined) {
       const identityDone =
         (options.keepUserAgent || metricsApplied || options.attempt?.identity !== undefined) &&
-        identityApplied
-      next.identity = identityDone ? undefined : options.rollback.identity
-      next.device = identityDone ? undefined : Boolean(options.rollback.device) || undefined
+        identityOk
+      if (identityDone) {
+        next.identity = undefined
+        next.device = undefined
+      } else if (next.identity === undefined || options.rollback.identity >= next.identity) {
+        next.identity = options.rollback.identity
+        next.device = Boolean(options.rollback.device) || undefined
+      }
     }
     if (next.touch === undefined && next.identity === undefined) {
       delete preset.stale
@@ -82,14 +110,14 @@ export function recordViewportRecoveryOutcome(
     }
   }
   const restoredDetached =
-    applied &&
+    allApplied &&
     options.metrics !== 'only' &&
     (!options.rollback ||
       (options.rollback.touch !== undefined && options.rollback.identity !== undefined))
   if (restoredDetached) {
     delete preset.detachedAt
   }
-  if (applied && !options.metrics) {
+  if (allApplied && !options.metrics) {
     delete preset.stale
   }
 }

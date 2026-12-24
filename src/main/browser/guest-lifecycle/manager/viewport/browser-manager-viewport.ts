@@ -282,7 +282,7 @@ export abstract class BrowserManagerViewport extends BrowserManagerAgentViewport
     this.recordViewportRecoveryOutcome(
       browserTabId,
       guest,
-      options,
+      settingOptions,
       metricsApplied,
       touchApplied,
       identityApplied,
