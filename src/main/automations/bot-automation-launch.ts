@@ -21,6 +21,7 @@ import {
   automationEventAsker,
   automationRunPrompt
 } from './automation-event-prompt'
+import { withAutomationRerunContext } from './automation-rerun'
 import { captureAutomationRunMessage } from './automation-run-message-capture'
 import type { BotRunFields } from '../bots/bot-run-message-body'
 import type { AgentJournalAutomationRunNotStartedItem } from '../../shared/agent-journal-orca-card-items'
@@ -176,7 +177,7 @@ export function createBotAutomationDispatcher(
     const turns = await results.watch()
     const asker = run.event ? automationEventAsker(run.event, target.bot.members) : null
     const onceDue = onceDueAt(automation)
-    const text =
+    const prompt =
       onceDue !== null && run.trigger === 'scheduled'
         ? automationDeadlinePrompt(
             automation.prompt,
@@ -185,6 +186,7 @@ export function createBotAutomationDispatcher(
             automation.once?.by === undefined
           )
         : automationRunPrompt(automation.prompt, run.event, asker)
+    const text = withAutomationRerunContext(prompt, run)
     const automationRun = captureAutomationRunMessage(automation, run, text, asker)
     const { runsIn } = target
     const chosenChat = automation.bot?.chat?.sessionId

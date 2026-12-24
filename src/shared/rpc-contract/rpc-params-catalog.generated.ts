@@ -174,8 +174,8 @@ import {
   AutomationCreate,
   AutomationId,
   AutomationList,
-  AutomationRunCancel,
   AutomationRunNow,
+  AutomationRunRef,
   AutomationRuns,
   AutomationUpdate
 } from './automations/automation-params'
@@ -1488,10 +1488,11 @@ export const RPC_PARAMS_BY_METHOD = {
   'artifacts.share': WriteRequest,
   'artifacts.unshare': SourceRequest,
   'artifacts.update': WriteRequest,
-  'automation.cancelRun': AutomationRunCancel,
+  'automation.cancelRun': AutomationRunRef,
   'automation.create': AutomationCreate,
   'automation.delete': AutomationId,
   'automation.list': AutomationList,
+  'automation.rerun': AutomationRunRef,
   'automation.runNow': AutomationRunNow,
   'automation.runs': AutomationRuns,
   'automation.show': AutomationId,

@@ -308,6 +308,20 @@ export async function runAutomationNowForOwner(
   return result.run
 }
 
+export async function rerunAutomationForOwner(
+  owner: AutomationOwnerRef,
+  automationId: string,
+  runId: string
+): Promise<AutomationRun> {
+  await assertOwnerFencingSupported(owner.authority)
+  const result = await callAuthority<{ run: AutomationRun }>(owner.authority, 'automation.rerun', {
+    automationId,
+    runId,
+    expectedOwner: ownerPrecondition(owner)
+  })
+  return result.run
+}
+
 export async function createAutomationForDestination(
   authority: AutomationAuthorityRef,
   input: AutomationCreateInput,

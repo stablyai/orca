@@ -274,3 +274,17 @@ export async function runAutomationNowForTarget(
   )
   return result.run
 }
+
+export async function rerunAutomationForTarget(
+  automation: Pick<Automation, 'id' | 'runContext'>,
+  runId: string,
+  sourceTarget?: AutomationHostTarget | null
+): Promise<AutomationRun> {
+  const result = await callRuntimeRpc<{ run: AutomationRun }>(
+    getAutomationOwnerTarget(automation, sourceTarget),
+    'automation.rerun',
+    { automationId: automation.id, runId },
+    { timeoutMs: 15_000 }
+  )
+  return result.run
+}

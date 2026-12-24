@@ -139,6 +139,10 @@ export type AutomationRun = {
   sourceContext?: TaskSourceContext | null
   title: string
   scheduledFor: number
+  /** The automation's timezone when the run was made; older records omit it. */
+  scheduledTimezone?: string
+  /** Set on a Rerun: the run it was started from, and the first run of that chain. */
+  rerun?: { sourceRunId: string; originalRunId: string }
   status: AutomationRunStatus
   trigger: AutomationRunTrigger
   workspaceId: string | null
