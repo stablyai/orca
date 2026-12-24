@@ -1,10 +1,10 @@
 // A same-boot holder in another PID namespace (a container) is invisible in /proc, but shares this kernel.
-import { lstatSync, statfsSync } from 'node:fs'
+import { lstat, statfs } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import type { OrcadLockRecord } from './orcad-instance-lock-record'
 import { filesystemTypeIsLocalDisk } from './orcad-data-root-locality'
 import type { OrcadEndpointProbe } from './orcad-endpoint-probe'
-import { readRuntimeMetadata } from '../../runtime/rpc/server/runtime-metadata'
+import { readRuntimeMetadataAsync } from '../../runtime/rpc/server/runtime-metadata'
 import { RUNTIME_SOCKET_NAME_REGEX } from '../../runtime/rpc/server/runtime-rpc-socket-metadata'
 
 /**
@@ -20,10 +20,10 @@ export async function orcadLockHolderSocketIsDead(
 ): Promise<boolean> {
   try {
     // Sandboxed or remote filesystems can show the file without reaching its listener.
-    if (!filesystemTypeIsLocalDisk('linux', statfsSync(dataRoot).type, () => null)) {
+    if (!filesystemTypeIsLocalDisk('linux', (await statfs(dataRoot)).type, () => null)) {
       return false
     }
-    const metadata = readRuntimeMetadata(dataRoot)
+    const metadata = await readRuntimeMetadataAsync(dataRoot)
     // Containers repeat PIDs, so an earlier run's record can name this holder's PID.
     if (
       metadata?.pid !== holder.pid ||
@@ -43,7 +43,7 @@ export async function orcadLockHolderSocketIsDead(
     // The volume may be mounted at another path here.
     const socket = join(dataRoot, name)
     // Stat last: a missing file also probes silent.
-    return (await probe(socket)) === 'silent' && lstatSync(socket).isSocket()
+    return (await probe(socket)) === 'silent' && (await lstat(socket)).isSocket()
   } catch {
     return false
   }

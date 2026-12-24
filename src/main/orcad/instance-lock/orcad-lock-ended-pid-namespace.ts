@@ -20,7 +20,8 @@
  *   seen, or keeps the lock when its link cannot be read.
  * Anything this cannot read counts as "unknown" and keeps the lock.
  */
-import { readdirSync, readFileSync, readlinkSync, realpathSync, statSync } from 'node:fs'
+import { readdirSync, readFileSync, readlinkSync, statSync } from 'node:fs'
+import { realpath } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import process from 'node:process'
@@ -192,9 +193,9 @@ export type OrcadEndedNamespaceReclaimHooks = Pick<
 }
 
 /** The app's WSL connection serves only `~/.orca`, so no other data root's lock is reclaimed by it. */
-function isAppManagedWslDataRoot(dataRoot: string): boolean {
+async function isAppManagedWslDataRoot(dataRoot: string): Promise<boolean> {
   try {
-    return realpathSync(dataRoot) === realpathSync(join(homedir(), '.orca'))
+    return (await realpath(dataRoot)) === (await realpath(join(homedir(), '.orca')))
   } catch {
     return false
   }
@@ -205,13 +206,13 @@ function isAppManagedWslDataRoot(dataRoot: string): boolean {
  * guard-launched WSL host orcad would reclaim is reported as such, not as unverifiable. The tool never
  * runs as that orcad, so it asks only whether this is a WSL guest; every other condition is the same.
  */
-export function foreignNamespaceRefusal(
+export async function foreignNamespaceRefusal(
   holder: OrcadPeerMachine,
   self: OrcadPeerMachine,
   dataRoot: string,
   dataRootIsOnLocalDisk: () => boolean,
   hooks: OrcadEndedNamespaceReclaimHooks
-): string {
+): Promise<string> {
   const platform = hooks.platform ?? process.platform
   const ended = orcadLockHolderPidNamespaceEnded(holder, self, dataRootIsOnLocalDisk, platform, {
     wslHostOrcad: hooks.wslGuest ?? (() => isWslGuestProcess()),
@@ -222,7 +223,7 @@ export function foreignNamespaceRefusal(
     return 'The lock belongs to another Linux PID namespace on the same boot, so its holder cannot be verified from here.'
   }
   const restarted = 'Its PID namespace ended on this boot (the WSL distro restarted).'
-  return isAppManagedWslDataRoot(dataRoot)
+  return (await isAppManagedWslDataRoot(dataRoot))
     ? `${restarted} Orca reclaims it when the Orca app next connects to this distro as a WSL host. ` +
         'A hand-started `orca serve` or an SSH connection into this distro does not; for those, ' +
         'connect once from the Orca app, or delete the lock once you are sure nothing runs Orca ' +

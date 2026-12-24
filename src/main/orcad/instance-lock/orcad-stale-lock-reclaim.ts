@@ -185,7 +185,7 @@ async function checkStaleLock(
   }
   if (foreignNamespace && !holderExited) {
     return {
-      refusal: foreignNamespaceRefusal(peer, self, dataRoot, dataRootLocal, hooks)
+      refusal: await foreignNamespaceRefusal(peer, self, dataRoot, dataRootLocal, hooks)
     }
   }
   const now = (hooks.now ?? Date.now)()
