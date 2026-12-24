@@ -1,4 +1,3 @@
-import { membershipHandler } from '../persistence/applying-settings/sidebar-membership-write'
 import { ipcMain, type WebContents } from 'electron'
 import { resolveNativeChatAppearanceSettings } from '../../shared/native-chat/settings/native-chat-appearance-settings'
 import {
@@ -27,21 +26,19 @@ import type { WindowListUIStore } from '../window/window-list/window-list-metada
 import { scheduleRebuildAppMenu } from '../menu/app-menu-rebuild-scheduler'
 import type { Store } from '../persistence/loading-store/store'
 import type { PersistedUIState } from '../../shared/orca-profiles/persisted-ui-state-types'
-import { isFeatureInteractionId } from '../../shared/feature-education/interactions/feature-interactions'
 import { isWslMoveWindowWriteHeld } from '../persistence/moving-wsl-projects/quiescence/wsl-move-window-write-hold'
 import {
   isFullTrustRendererSender,
   type FullTrustRendererSender
 } from './renderer-requests/main-renderer-sender-trust'
 import { registerLazyIpcHandleGroup } from './lazy-ipc-handle-group'
+import { applyMainWindowUIUpdate, registerSharedUiHandlers } from './shared-ui-handlers'
 import { consumePendingNativePaste } from '../window/editing/app-menu-paste-request'
-import { activityMarkRegistryFor } from '../runtime/client/activity-marks/activity-mark-registry'
 import {
   onCommittedStoreTrustedOrcaHooks,
   applyRendererUIUpdate,
   withCommittedStoreTrustedOrcaHooks
 } from '../runtime/client/mutate-trusted-orca-hooks'
-import type { ActivityMarkPatch } from '../../shared/agent-status/activity-marks/activity-mark-patch'
 
 const UI_JIRA_FILTER_IPC_CHANNELS = [
   'ui:getJiraQuickFilters',
@@ -135,7 +132,6 @@ export function registerUIHandlers(
   })
 
   ipcMain.handle('ui:set', async (event, args: Partial<PersistedUIState>) => {
-    // A window a WSL move rewrote under is stale until main reloads it.
     if (!isWslMoveWindowWriteHeld()) {
       const senderWindow = windowOfSender(event.sender)
       if (senderWindow && senderWindow.windowKey !== MAIN_WINDOW_KEY) {
@@ -164,32 +160,11 @@ export function registerUIHandlers(
         }
         return
       }
-      await applyRendererUIUpdate(store, args)
-      if (args.appRailIntroSeen === true) {
-        await store.flushPendingOrThrowAsync({ drainToStableGeneration: false, trackedOnly: true })
-      }
-    } else if (args.appRailIntroSeen === true) {
-      throw new Error('Cannot record App rail intro while moving workspaces')
     }
+    await applyMainWindowUIUpdate(store, args)
   })
 
-  ipcMain.handle('ui:saveSidebarMemberships', membershipHandler(store))
-  // The window's Activity marks go per key, so a paired device's change to another key is never overwritten.
-  ipcMain.handle('ui:patchActivityMarks', (_event, patch: ActivityMarkPatch, live?: unknown) => {
-    if (!isWslMoveWindowWriteHeld()) {
-      const liveKeys =
-        Array.isArray(live) && live.every((key) => typeof key === 'string') ? live : undefined
-      activityMarkRegistryFor(store).apply(patch, liveKeys)
-    }
-  })
-
-  ipcMain.handle('ui:recordFeatureInteraction', (_event, id: unknown) => {
-    if (!isFeatureInteractionId(id)) {
-      throw new Error('invalid_feature_interaction_id')
-    }
-    return store.recordFeatureInteraction(id)
-  })
-
+  registerSharedUiHandlers(store, ipcMain)
   registerNativeUIHandlers()
 }
 
