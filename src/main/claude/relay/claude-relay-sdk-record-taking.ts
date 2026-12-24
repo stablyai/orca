@@ -1,9 +1,13 @@
 import { StringDecoder } from 'node:string_decoder'
-import { parseJsonObject, readJsonObjectMembers } from '../../ai-vault/parsing/session-json-object'
-import { RELAY_SPOOL_MEMORY_CAP_BYTES } from '../../daemon/provider-relay/provider-relay-spool-limits'
+import {
+  readJsonObjectMembers,
+  readTrailingJsonObjectStringMember
+} from '../../ai-vault/parsing/session-json-object'
 import type { ProviderRelayRecordTaking } from '../../provider-relay/relayed-provider-consumption'
 
 const UUID_KEY = '"uuid":"'
+const USER_PREFIX = '{"type":"user"'
+const COMMA = 0x2c
 /** Lines the SDK takes on read and never yields: answers to this app's requests, the agent's own
  *  requests (answered through callbacks) and transport lines. Each counts once every line before it
  *  does, so the last one before an exit never waits for a message that won't come. */
@@ -36,8 +40,18 @@ function lineUuid(line: string): string | null {
 }
 
 function frameKey(line: string): FrameKey {
-  // On user lines a nested tool result can contain another uuid after the envelope's.
-  if (line.startsWith('{"type":"user"') || !line.startsWith('{"type":"')) {
+  // On user lines a nested tool result can contain another uuid after the envelope's; verify a
+  // trailing suffix is at the top level before falling back to a full top-level member walk.
+  if (line.startsWith(USER_PREFIX)) {
+    if (line.charCodeAt(USER_PREFIX.length) === COMMA) {
+      const uuid = readTrailingJsonObjectStringMember(line, 'uuid', ENVELOPE)
+      if (uuid) {
+        return uuid
+      }
+    }
+    return envelopeKey(line)
+  }
+  if (!line.startsWith('{"type":"')) {
     return envelopeKey(line)
   }
   return CONTROL_PREFIXES.some((prefix) => line.startsWith(prefix))
@@ -47,7 +61,7 @@ function frameKey(line: string): FrameKey {
 
 // Match the SDK's outer id without parsing a second copy of a large tool result.
 function envelopeKey(line: string): FrameKey {
-  const fields = readJsonObjectMembers(line, ENVELOPE)
+  const fields = readJsonObjectMembers(line, ENVELOPE, { validate: true })
   if (!fields) {
     return null
   }
@@ -59,11 +73,7 @@ function envelopeKey(line: string): FrameKey {
   if (uuid || type !== 'user') {
     return uuid
   }
-  // An invalid anonymous line must not consume the next anonymous message's slot.
-  // A line that fills the relay on its own already blocks the next one.
-  return line.length < RELAY_SPOOL_MEMORY_CAP_BYTES && !parseJsonObject(line)
-    ? null
-    : UNNUMBERED_USER
+  return UNNUMBERED_USER
 }
 
 function stringField(raw: string | undefined): string | null {

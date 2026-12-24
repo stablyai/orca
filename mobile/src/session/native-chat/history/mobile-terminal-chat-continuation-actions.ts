@@ -68,7 +68,7 @@ export function getMobileTerminalChatContinuationActions(args: {
   return [
     {
       id: 'continueInChat',
-      label: args.t('session.terminalChatContinuation.continueInChat', 'Continue in chat'),
+      label: args.t('session.terminalChatContinuation.continueInChat', 'Resume in new chat'),
       icon: MessageSquare,
       onPress: () => {
         args.onContinue(continuation)

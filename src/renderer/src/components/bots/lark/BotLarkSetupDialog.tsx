@@ -11,8 +11,12 @@ import { installWindowVisibilityInterval } from '@/lib/window-activity/window-vi
 import type { Bot, BotLarkApp } from '../../../../../shared/bot-types'
 import type { LarkRegion } from '../../../../../shared/connector-bot-lark-contract'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
-import { ConnectorSetupHeader, SignedInAs, connectorSetupFor } from '../connector-connect-parts'
-import { ConnectorSetupDialog, useSetupStepAside } from '../connector-setup-surface'
+import {
+  ConnectorSetupHeader,
+  SignedInAs,
+  connectorSetupFor
+} from '../connectors/connector-connect-parts'
+import { ConnectorSetupDialog, useSetupStepAside } from '../connectors/connector-setup-surface'
 import { useBotComputerLabel, useBotHostLabel } from '../use-bot-host-label'
 import {
   LarkConnectedStep,
@@ -65,7 +69,7 @@ export function BotLarkSetupDialog(p: {
   const { bot, open, onOpenChange, replaceApp, initialStep } = p
   const t = useTranslate()
   const confirm = useConfirmationDialog()
-  useConnectorSetupOpen(open)
+  useConnectorSetupOpen('lark', open)
   const aside = useSetupStepAside()
   const hostName = useBotHostLabel(bot.hostId)
   const computerLabel =

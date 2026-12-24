@@ -11,7 +11,6 @@ import {
 } from '../../persistence/loading-store/profile-loading/initial-home-workspace'
 import { LoadedCohortMigrationOperations } from '../../persistence/loading-store/profile-loading/loaded-cohort-migrations'
 import { acquireProfileStateRuntimeAdmission } from '../../persistence/profile-state/access/profile-state-access'
-import '../../persistence/profile-state/database/profile-state-database'
 import { isSqliteAvailable } from '../../sqlite/sync-database'
 import { migrateProfileStateToSqlite } from '../../persistence/profile-state/startup/profile-state-migration'
 import {

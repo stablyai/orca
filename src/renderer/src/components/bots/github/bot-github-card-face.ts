@@ -1,9 +1,9 @@
-import type { BotConnectorStatus } from '../bot-connector-row-parts'
+import type { BotConnectorStatus } from '../connectors/bot-connector-row-parts'
 import { translate } from '@/i18n/i18n'
 import type { BotGitHubView } from '@/lib/bot-github-state'
 import type { ConnectorGitHubInstallation } from '../../../../../shared/connector-bot-github-contract'
 import { BOT_SLACK_DESKTOP_ERRORS } from '../../../../../shared/connector-bot-slack-contract'
-import { signedOutConnectorFace } from '../orca-cloud-sign-in'
+import { signedOutConnectorFace } from '../connectors/orca-cloud-sign-in'
 import {
   botGitHubErrorMessage,
   gitHubInstallationLabel,

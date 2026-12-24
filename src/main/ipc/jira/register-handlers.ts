@@ -215,14 +215,17 @@ export function registerJiraHandlers(ipc: IpcHandleRegistrar): void {
 
   ipc.handle(
     'jira:issueComments',
-    async (_event, args: { key: string; siteId?: string; mediaFormat?: JiraMediaFormat }) => {
+    async (
+      _event,
+      args: { key: string; siteId?: string; strict?: boolean; mediaFormat?: JiraMediaFormat }
+    ) => {
       if (typeof args?.key !== 'string' || !args.key.trim()) {
         return []
       }
       return getIssueComments(
         args.key.trim(),
         normalizeJiraSiteId(args.siteId),
-        false,
+        args.strict === true,
         args.mediaFormat === 'reference' ? 'reference' : undefined
       )
     }

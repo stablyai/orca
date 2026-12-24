@@ -4,7 +4,7 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   parseRoutableExecutionHostId
 } from '../../../../src/shared/execution-host/execution-host'
-import { ensureBotHomeChat } from '../../bots/host-bots-read'
+import { ensureBotHomeChat } from '../../bots/core/host-bots-read'
 import type { HostStatusReply } from '../../transport/hosts/host-status-reply-schema'
 import { useHostClient } from '../../transport/connection/host-client-hooks'
 import { MOBILE_WEB_PAGE_VERSION_CONFIRMS_HOME_CHAT } from '../../transport/web-bundle/mobile-web-bundle-compat'

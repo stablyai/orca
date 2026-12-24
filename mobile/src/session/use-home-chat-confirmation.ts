@@ -1,6 +1,6 @@
 import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { chatPaneKey } from '../../../src/shared/agent-session/view/chat-pane-address'
-import { openBotHomeChat } from '../bots/host-bots-read'
+import { openBotHomeChat } from '../bots/core/host-bots-read'
 import type { ConnectionState } from '../transport/connection/connection-state'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { appendReturnedDraftText } from '../../../src/shared/native-chat/input/drafts/returned-draft-text'
