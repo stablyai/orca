@@ -57,8 +57,10 @@ import { clipboardImagePngBytes } from './clipboard-image-png-encode'
 import {
   ClipboardPublisherBusyError,
   publishClipboardOperation,
-  publishClipboardText
+  publishClipboardText,
+  publishPrimarySelectionText
 } from './clipboard-text-publisher'
+import { readLinuxPrimarySelectionText } from './clipboard-primary-selection'
 import { clearSecretFromClipboard } from './clipboard-secret-clear'
 import { restoreNativeChatPastes } from '../../native-chat/paste-files/native-chat-paste-files'
 import { savePastedTextAsFile, type SavePastedTextAsFileArgs } from './native-chat-pasted-text-file'
@@ -163,10 +165,8 @@ export function registerClipboardHandlers(
   )
   ipc.handle('clipboard:readSelectionText', async (event, options?: ReadClipboardTextOptions) => {
     assertTrustedClipboardSender(event)
-    return assertClipboardTextWithinLimitWithYield(
-      process.platform === 'linux' ? await clipboard.selection.readText() : '',
-      options
-    )
+    const text = process.platform === 'linux' ? await readLinuxPrimarySelectionText() : ''
+    return assertClipboardTextWithinLimitWithYield(text, options)
   })
   ipc.handle('clipboard:restoreNativeChatPastes', (event, paths: unknown) => {
     assertTrustedClipboardSender(event)
@@ -271,7 +271,7 @@ export function registerClipboardHandlers(
     assertTrustedClipboardSender(event)
     const safeText = await assertClipboardTextWriteWithinLimitWithYield(text)
     if (process.platform === 'linux') {
-      await clipboard.selection.writeText(safeText)
+      await publishPrimarySelectionText(safeText)
     }
   })
   ipc.handle('clipboard:writeImage', (event, dataUrl: string) => {
