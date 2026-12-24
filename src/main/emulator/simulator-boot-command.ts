@@ -2,6 +2,7 @@ import { runProcess } from '@orca/process-host'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { tokenizeCommandLine } from '../../shared/agent-status/process/agent-command-line-entrypoint'
+import { errorMessage } from '../../shared/errors/error-message'
 import { emulatorFailureText } from '../../shared/emulator/emulator-failure-copy'
 import { EmulatorError } from './emulator-errors'
 
@@ -52,7 +53,7 @@ async function execBootCommand(udid: string): Promise<void> {
       timeoutMs: BOOT_COMMAND_TIMEOUT_MS
     })
   } catch (error) {
-    throw simulatorBootCommandError(error instanceof Error ? error.message : String(error))
+    throw simulatorBootCommandError(errorMessage(error))
   }
   if (result.timedOut) {
     throw simulatorBootCommandError(`timed out after ${BOOT_COMMAND_TIMEOUT_MS / 1000} s`)

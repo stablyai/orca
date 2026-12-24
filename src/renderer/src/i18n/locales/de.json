@@ -19084,6 +19084,7 @@
           "description": "Es wird von Orca abgemeldet und kann deine Computer nicht mehr öffnen.",
           "remove": "Entfernen",
           "removedHere": "Von diesem Computer entfernt",
+          "signOutUnsaved": "Orca konnte das Smartphone noch nicht abmelden, daher kann es deine anderen Computer weiterhin öffnen. Orca versucht es weiter, aber nur, bis du Orca beendest.",
           "stillSignedIn": "Orca konnte das Smartphone noch nicht abmelden, daher kann es deine anderen Computer weiterhin öffnen. Orca versucht es weiter.",
           "pairedDescription": "Es kann sich erst wieder verbinden, wenn du es erneut koppelst.",
           "removed": "Smartphone entfernt",
@@ -23807,10 +23808,8 @@
         "retryReasonNetworkError": "Netzwerkfehler"
       },
       "backgroundTasks": {
-        "monitoring": "Hintergrundaufgaben werden überwacht",
         "stop": "Stoppen",
         "stopTask": "{{value0}} stoppen",
-        "stopAll": "Hintergrundaufgaben stoppen",
         "agent": "Hintergrundagent",
         "workflow": "Arbeitsablauf im Hintergrund",
         "command": "Befehl im Hintergrund",
@@ -23818,7 +23817,6 @@
         "task": "Hintergrundaufgabe",
         "outputFile": "Ausgabe: {{value0}}",
         "detailsUnavailable": "Aufgabendetails sind für diese Sitzung nicht verfügbar.",
-        "countShellCommandOne": "1 Shell-Befehl",
         "stateWorking": "in Bearbeitung",
         "stateMonitoring": "Überwachung aktiv",
         "stateWaiting": "wartend",
@@ -23833,40 +23831,6 @@
         "groupMonitors": "Überwachungen",
         "groupWorkflows": "Arbeitsabläufe",
         "groupTasks": "Aufgaben",
-        "countAgents_one": "{{count}} Agent",
-        "countAgents_other": "{{count}} Agenten",
-        "countShell_one": "{{count}} Shell",
-        "countShell_other": "{{count}} Shells",
-        "countMonitors_one": "{{count}} Überwachung",
-        "countMonitors_other": "{{count}} Überwachungen",
-        "countWorkflows_one": "{{count}} Arbeitsablauf",
-        "countWorkflows_other": "{{count}} Arbeitsabläufe",
-        "countTasks_one": "{{count}} Aufgabe",
-        "countTasks_other": "{{count}} Aufgaben",
-        "headerTotal_one": "{{count}} Hintergrundaufgabe",
-        "headerTotal_other": "{{count}} Hintergrundaufgaben",
-        "stateWorkingCount_one": "{{value0}} in Bearbeitung",
-        "stateWorkingCount_other": "{{value0}} in Bearbeitung",
-        "stateMonitoringCount_one": "{{value0}} mit aktiver Überwachung",
-        "stateMonitoringCount_other": "{{value0}} mit aktiver Überwachung",
-        "stateWaitingCount_one": "{{value0}} wartend",
-        "stateWaitingCount_other": "{{value0}} wartend",
-        "stateBlockedCount_one": "{{value0}} blockiert",
-        "stateBlockedCount_other": "{{value0}} blockiert",
-        "stateDoneCount_one": "{{value0}} erledigt",
-        "stateDoneCount_other": "{{value0}} erledigt",
-        "stateIdleCount_one": "{{value0}} gestoppt",
-        "stateIdleCount_other": "{{value0}} gestoppt",
-        "stateUnverifiableCount_one": "{{value0}} mit nicht verfügbarem Status",
-        "stateUnverifiableCount_other": "{{value0}} mit nicht verfügbarem Status",
-        "headerTotal": "{{value0}} Hintergrundaufgaben",
-        "stateBlockedCount": "{{value0}} blockiert",
-        "stateDoneCount": "{{value0}} erledigt",
-        "stateIdleCount": "{{value0}} gestoppt",
-        "stateMonitoringCount": "{{value0}} mit aktiver Überwachung",
-        "stateUnverifiableCount": "{{value0}} mit nicht verfügbarem Status",
-        "stateWaitingCount": "{{value0}} wartend",
-        "stateWorkingCount": "{{value0}} in Bearbeitung",
         "openAgent": "{{value0}} öffnen"
       },
       "jumpToLatest": "Zur neuesten Nachricht springen",
@@ -27072,6 +27036,23 @@
     "mobile": {
       "web": {
         "pairFromTerminal": "Um ein Smartphone mit diesem Server zu koppeln, öffne ein Terminal und führe `orca pair --mobile` aus."
+      }
+    },
+    "emulatorPane": {
+      "drop": {
+        "installed": "{{name}} installiert",
+        "addedToPhotos": "{{name}} zu Fotos hinzugefügt",
+        "savedToDownloads": "{{name}} in Downloads gespeichert",
+        "adding": "Wird zu {{device}} hinzugefügt…",
+        "addingFile": "{{name}} wird hinzugefügt…",
+        "addingFileOfMany": "{{name}} wird hinzugefügt… ({{position}} von {{total}})",
+        "unknownSource": "Ziehe diese Dateien aus dem Datei-Explorer, um sie hinzuzufügen.",
+        "serverCannotReceive": "Dateien konnten nicht auf den Computer kopiert werden, auf dem dieses Gerät läuft. Arbeitsbereiche auf einem SSH-Host werden nicht unterstützt.",
+        "otherComputer": "Diese Dateien liegen auf einem anderen Computer als dieses Gerät und können daher nicht hinzugefügt werden.",
+        "addedCount": "{{count}} Dateien hinzugefügt",
+        "addedCount_one": "{{count}} Datei hinzugefügt",
+        "addedCount_other": "{{count}} Dateien hinzugefügt",
+        "moreFailures": "…und {{count}} weitere"
       }
     }
   },
@@ -30846,7 +30827,14 @@
       "scrcpyDownloadFailed": "scrcpy-Server konnte nicht heruntergeladen werden: {{detail}}",
       "scrcpyServerInvalid": "Der heruntergeladene scrcpy-Server war ungültig oder unvollständig.",
       "simulatorNotResponding": "Der Simulator reagiert nicht mehr (Zeitüberschreitung bei simctl {{command}}). Starten Sie den Simulator neu und versuchen Sie es dann erneut.",
-      "noAppForUrl": "Keine App auf diesem Gerät kann diesen Link öffnen."
+      "noAppForUrl": "Keine App auf diesem Gerät kann diesen Link öffnen.",
+      "foldersUnsupported": "Ordner können nicht zu einem Gerät hinzugefügt werden.",
+      "uninstallableFile": "{{extension}}-Dateien können hier nicht installiert werden.",
+      "androidAppOnIos": "Android-Apps können nicht auf einem iOS Simulator ausgeführt werden.",
+      "iosAppOnAndroid": "iOS-Apps können nicht auf einem Android-Emulator ausgeführt werden.",
+      "droppedFileMissing": "Datei nicht gefunden.",
+      "noFilesStorage": "Dieser Simulator hat keinen Speicher für Dateien.",
+      "mediaScanFailed": "{{name}} wurde gespeichert, wird in Fotos aber möglicherweise nicht angezeigt: Der Medienscan ist fehlgeschlagen."
     },
     "pane": {
       "listDevicesFailed": "Emulator-Geräte konnten nicht aufgelistet werden.",
@@ -30925,6 +30913,13 @@
       "recent": "Letzte Links",
       "clearRecent": "Löschen",
       "invalid": "Gib einen vollständigen Link ohne Leerzeichen ein, z. B. https://example.com oder myapp://path."
+    },
+    "frame": {
+      "label": "Geräterahmen",
+      "match": "Wie Gerät",
+      "ios": "iOS",
+      "android": "Android",
+      "none": "Kein Rahmen"
     },
     "boot": {
       "iosCommand": "iOS Simulator-Startbefehl",

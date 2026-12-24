@@ -3,6 +3,7 @@ import { EmulatorError } from '../../emulator/emulator-errors'
 import { setConfiguredAndroidSdkPath } from '../../emulator/android/android-sdk-host-discovery'
 import { setConfiguredSimulatorBootCommand } from '../../emulator/simulator-boot-command'
 import { emulatorFailureText } from '../../../shared/emulator/emulator-failure-copy'
+import type { EmulatorAddedFile } from '../../../shared/emulator/emulator-added-file'
 import type {
   EmulatorCaptureChunk,
   EmulatorCaptureHandle
@@ -30,6 +31,17 @@ export class RuntimeEmulatorDeviceActions {
 
   protected async resolveWorktreeId(worktree?: string): Promise<string | undefined> {
     return worktree ? await this.host.resolveEmulatorWorkspaceId(worktree) : undefined
+  }
+
+  async emulatorAddFile(
+    params: EmulatorTargetParams & { path: string }
+  ): Promise<EmulatorAddedFile> {
+    const worktreeId = await this.resolveWorktreeId(params.worktree)
+    return this.requireEmulatorBridge().runCapability(
+      'install',
+      { device: params.device ?? params.emulator, worktreeId },
+      (backend, device) => backend.addFile(device, params.path)
+    )
   }
 
   async emulatorOpenUrl(params: EmulatorTargetParams & { url: string }): Promise<{ ok: true }> {
