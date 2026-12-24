@@ -38,7 +38,9 @@ export function createShellPromptReadinessProbe(options: {
   const settleMs = options.settleMs ?? SHELL_PROMPT_PROBE_SETTLE_MS
   const expectedShellName = options.shellPath ? basename(options.shellPath).toLowerCase() : null
   const shellCwd = options.shellCwd ?? process.cwd()
-  const outputScanState = createLineEditorReadyOutputScanState()
+  const outputScanState = createLineEditorReadyOutputScanState(
+    options.kiroRelayOnly ? KIRO_PROMPT_START_SEQUENCES : undefined
+  )
   let disposed = false
   let timer: ReturnType<typeof setTimeout> | null = null
   let generation = 0
@@ -125,11 +127,7 @@ export function createShellPromptReadinessProbe(options: {
       if (
         disposed ||
         probesStarted >= MAX_SHELL_PROMPT_PROBES ||
-        !scanForLineEditorReadyOutput(
-          outputScanState,
-          data,
-          options.kiroRelayOnly ? KIRO_PROMPT_START_SEQUENCES : undefined
-        )
+        !scanForLineEditorReadyOutput(outputScanState, data)
       ) {
         return
       }
