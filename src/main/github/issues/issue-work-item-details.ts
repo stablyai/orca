@@ -1,15 +1,14 @@
 import { GITHUB_BODY_MEDIA_TYPE, githubBodyImageUrls } from '../attachments/body-image-urls'
-import { extractExecError } from '../../git/command-runner/process-capture/exec-error'
 import type {
   GitHubIssueTimelineItem,
   PRComment
 } from '../../../shared/github/comments/comment-types'
 import type { GitHubAssignableUser } from '../../../shared/github/pull-requests/pull-request-types'
 import {
+  ISSUE_COMMENTS_QUERY,
   ISSUE_DETAILS_QUERY,
-  issueDetailsErrors,
   issueItemSchema,
-  type GraphQLIssueDetailsResponse
+  queryIssue
 } from './issue-details-query'
 import { mapIssueWorkItem } from '../client/map/work-item'
 import { restIssueActor } from '../client/map/issue-actor'
@@ -25,6 +24,7 @@ import { githubHostExecOptions } from '../repositories/github-repository-host'
 import type { GitHubRepositoryIdentity as GitHubApiRepository } from '../../../shared/github/repositories/repository-identity'
 import { getIssueTimelineItems, withIssueClosers } from './issue-timeline'
 import { readViewerLogin } from '../client/fetch/authenticated-viewer'
+import { finishSource } from '../client/fetch/pr-conversation-pagination'
 import { viewerAuthorship } from '../../source-control/comment-viewer-authorship'
 import { noteRepositoryRateLimitSpend, repositoryRateLimitGuard } from '../api/rate-limit'
 
@@ -61,51 +61,38 @@ export async function getIssueDetailsViaGraphQL(
     return null
   }
   try {
-    noteRepositoryRateLimitSpend(repository, 'graphql', 1, ghOptions)
     const timelinePromise = getIssueTimelineItems(repository, issueNumber, ghOptions, fresh)
     // Attach a handler immediately so early returns never emit an unhandled rejection; fresh still awaits timelinePromise.
     const safeTimelinePromise = timelinePromise.catch((): GitHubIssueTimelineItem[] => [])
-    let stdout: string
-    let rejected = false
-    try {
-      ;({ stdout } = await ghExecFileAsync(
-        [
-          'api',
-          'graphql',
-          '-f',
-          `query=${ISSUE_DETAILS_QUERY}`,
-          '-f',
-          `owner=${repository.owner}`,
-          '-f',
-          `repo=${repository.repo}`,
-          '-F',
-          `number=${issueNumber}`,
-          '-F',
-          `includeItem=${includeItem}`
-        ],
-        ghOptions
-      ))
-    } catch (error) {
-      stdout = extractExecError(error).stdout
-      rejected = true
-    }
-    const parsed: GraphQLIssueDetailsResponse = JSON.parse(stdout)
-    const errors = issueDetailsErrors(parsed)
-    if (errors?.length || (rejected && !parsed.errors?.length)) {
-      return null
-    }
-    const issue = parsed.data?.repository?.issue
+    const issue = await queryIssue(
+      repository,
+      issueNumber,
+      ghOptions,
+      ISSUE_DETAILS_QUERY,
+      '-F',
+      `includeItem=${includeItem}`
+    )
     if (!issue) {
       return null
     }
-    if (
-      fresh &&
-      (typeof issue.body !== 'string' ||
-        !Array.isArray(issue.comments?.nodes) ||
-        issue.comments?.pageInfo?.hasNextPage !== false)
-    ) {
+    if (fresh && (typeof issue.body !== 'string' || !Array.isArray(issue.comments?.nodes))) {
       return null
     }
+    // A page that cannot be read throws, so the caller reads REST instead of showing a short thread.
+    await finishSource(issue.comments, async (cursor) => {
+      if (repositoryRateLimitGuard(repository, 'graphql', ghOptions).blocked) {
+        return undefined
+      }
+      const page = await queryIssue(
+        repository,
+        issueNumber,
+        ghOptions,
+        ISSUE_COMMENTS_QUERY,
+        '-f',
+        `cursor=${cursor}`
+      )
+      return page?.comments
+    })
     const itemData = includeItem ? issueItemSchema.safeParse(issue) : undefined
     if (itemData?.success && itemData.data.number !== issueNumber) {
       return null
@@ -217,7 +204,10 @@ export async function getIssueBodyAndComments(
             'api',
             '-H',
             GITHUB_BODY_MEDIA_TYPE,
-            ...(fresh ? ['--paginate', '--slurp'] : []),
+            // One comment per line, because gh before 2.48 has no --slurp.
+            '--paginate',
+            '--jq',
+            '.[] | @json',
             `repos/${repository.owner}/${repository.repo}/issues/${issueNumber}/comments?per_page=100`
           ],
           ghOptions
@@ -241,10 +231,12 @@ export async function getIssueBodyAndComments(
       if (fresh && !('body' in issue)) {
         throw new Error('GitHub details unavailable')
       }
-      // A slurped (paginated) read nests one array per page; an ordinary read is one page.
-      const parsedComments: RESTComment[][] | RESTComment[] = JSON.parse(commentsResult.stdout)
+      const parsedComments = commentsResult.stdout
+        .split('\n')
+        .filter(Boolean)
+        .map((line): RESTComment => JSON.parse(line))
       const comments = await Promise.all(
-        parsedComments.flat().map(async (comment): Promise<PRComment> => ({
+        parsedComments.map(async (comment): Promise<PRComment> => ({
           id: comment.id,
           author: comment.user?.login ?? 'ghost',
           authorAvatarUrl: comment.user?.avatar_url ?? '',
