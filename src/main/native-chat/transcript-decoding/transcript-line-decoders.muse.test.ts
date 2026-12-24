@@ -106,6 +106,7 @@ describe('decodeMuseTranscriptLine', () => {
       envelope({ terminal_status: 'timed_out', output: 'partial' }),
       envelope({ execution_state: 'background_running', model_guidance: 'wait', output: '' }),
       'tool failed: Blocked',
+      'tool unavailable: unknown tool `x`',
       'tool cancelled',
       'tool cancelled is what the file says'
     ].map((text, index) => ({ tool_call_id: `call_${index}`, text }))
@@ -126,9 +127,29 @@ describe('decodeMuseTranscriptLine', () => {
       ['partial', true],
       ['', undefined],
       ['tool failed: Blocked', true],
+      ['tool unavailable: unknown tool `x`', true],
       ['tool cancelled', true],
       ['tool cancelled is what the file says', undefined]
     ])
+  })
+
+  it('shows why a run failed, which no other record says', () => {
+    const [decoded] = nativeChatDecodedMessages(
+      decodeMuseTranscriptLine(
+        JSON.stringify({
+          id: 'r1',
+          payload: {
+            kind: 'run',
+            event: { kind: 'terminal', terminal: 'failed', reason: 'Subscription quota exhausted.' }
+          }
+        }),
+        'f'
+      )
+    )
+    expect(decoded).toMatchObject({
+      role: 'system',
+      blocks: [{ type: 'text', text: 'Subscription quota exhausted.' }]
+    })
   })
 
   it('reads turn boundaries from runs, not from the tasks inside them', () => {

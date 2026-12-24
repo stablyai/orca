@@ -54,9 +54,7 @@ function decodeRecord(
     case 'tool_result_batch_committed':
       return message('tool', arrayValue(event.results).flatMap(toolResultBlock))
     case 'terminal':
-      return event.terminal === 'cancelled'
-        ? message('system', [{ type: 'text', text: NATIVE_CHAT_INTERRUPTED_STATUS_TEXT }])
-        : null
+      return message('system', runEndBlocks(event))
     default:
       return null
   }
@@ -71,6 +69,15 @@ function decodeFrameChildren(children: unknown[], fallbackId: string): NativeCha
     return message ? [message] : []
   })
   return decoded.length <= 1 ? (decoded[0] ?? null) : decoded
+}
+
+function runEndBlocks(event: Record<string, unknown>): NativeChatBlock[] {
+  if (event.terminal === 'cancelled') {
+    return [{ type: 'text', text: NATIVE_CHAT_INTERRUPTED_STATUS_TEXT }]
+  }
+  // The log records API errors, such as an exhausted usage limit, only as the run's failure reason.
+  const reason = event.terminal === 'failed' ? extractString(event.reason) : null
+  return reason ? [{ type: 'text', text: reason }] : []
 }
 
 function textBlocks(value: unknown): NativeChatBlock[] {
@@ -114,7 +121,7 @@ function toolResultBlock(value: unknown): NativeChatBlock[] {
   // Calls that never ran carry only this text prefix; the log has no error field.
   const isError =
     shellOutput === null
-      ? /^tool (?:failed: |denied: |cancelled$)/.test(text)
+      ? /^tool (?:failed: |denied: |unavailable: |cancelled$)/.test(text)
       : typeof shell?.terminal_status === 'string' && shell.terminal_status !== 'completed'
   return [
     {
