@@ -39,6 +39,8 @@ type UseFileExplorerTreePaneStateParams = {
   inlineInputState: ReturnType<typeof useFileExplorerInlineInput>
   onRevealOutsideRoot?: () => void
   activeWorktreeId: string | null
+  /** Whose Git status the rows decorate: the browsed worktree while one is picked. */
+  gitStatusWorktreeId?: string | null
   activeRepo: Repo | null
   worktreePath: string | null
   visibleFilesWorktreePath: string | null
@@ -83,6 +85,7 @@ export function useFileExplorerTreePaneState({
   scrollRef,
   onRevealOutsideRoot,
   activeWorktreeId,
+  gitStatusWorktreeId,
   activeRepo,
   worktreePath,
   visibleFilesWorktreePath,
@@ -135,9 +138,12 @@ export function useFileExplorerTreePaneState({
   const openFile = appStoreActions.openFile
   const makePreviewFilePermanent = appStoreActions.makePreviewFilePermanent
   const showGitDecorations = !activeRepo || !isFolderRepo(activeRepo)
+  // While a browsed worktree roots the tree, its own Git status decorates the rows: the panel's
+  // worktree belongs to another tree and would mark the browsed files with the wrong state.
+  const statusWorktreeId = gitStatusWorktreeId ?? activeWorktreeId
   const entries = useAppStoreKey('gitStatusByWorktree', (gitStatusByWorktree) =>
-    activeWorktreeId && showGitDecorations
-      ? (gitStatusByWorktree[activeWorktreeId] ?? NO_GIT_STATUS_ENTRIES)
+    statusWorktreeId && showGitDecorations
+      ? (gitStatusByWorktree[statusWorktreeId] ?? NO_GIT_STATUS_ENTRIES)
       : NO_GIT_STATUS_ENTRIES
   )
   const closeFile = appStoreActions.closeFile

@@ -27937,6 +27937,14 @@
     "undo": "撤销"
   },
   "fileExplorer": {
+    "worktree": {
+      "home": "Bot 工作区",
+      "openPicker": "工作区：{{name}}。打开 worktree 列表。",
+      "search": "搜索 worktree",
+      "noMatches": "没有匹配的 worktree",
+      "otherHost": "不同主机",
+      "otherHostHint": "位于其他主机；此面板通过 bot 自己的主机读取文件。"
+    },
     "root": {
       "label": "文件浏览器根目录",
       "full": "仓库根目录",

@@ -11,6 +11,8 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { WorktreeOpenInMenuItems } from '@/components/sidebar/workspace-actions/open/WorktreeOpenInMenu'
+import { FileExplorerWorktreeSwitcher } from './FileExplorerWorktreeSwitcher'
+import type { ExplorerBrowseWorktreeChoice } from '../navigation/file-explorer-browse-worktree'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { useOptionalShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
@@ -19,6 +21,12 @@ import { cn } from '@/lib/class-names'
 type FileExplorerToolbarProps = {
   repoName: string
   worktreePath: string
+  /** The worktree picker: which worktree the file tree roots at. Absent while dragging. */
+  worktreeSwitcher?: {
+    choices: readonly ExplorerBrowseWorktreeChoice[]
+    value: string
+    onPick: (id: string) => void
+  } | null
   connectionId?: string | null
   runtimeEnvironmentId?: string | null
   ownerUnresolved?: boolean
@@ -60,6 +68,7 @@ function formatOpenInAppLabel(appName: string): string {
 export function FileExplorerToolbar({
   repoName,
   worktreePath,
+  worktreeSwitcher,
   hostOnly = false,
   connectionId,
   runtimeEnvironmentId,
@@ -91,6 +100,13 @@ export function FileExplorerToolbar({
   const searchLabel = t('auto.components.right.sidebar.SearchQueryRow.queryLabel', 'Search files')
   return (
     <div data-explorer-toolbar="" className="flex h-7 min-h-7 items-center gap-1.5 px-2">
+      {worktreeSwitcher ? (
+        <FileExplorerWorktreeSwitcher
+          choices={worktreeSwitcher.choices}
+          value={worktreeSwitcher.value}
+          onPick={worktreeSwitcher.onPick}
+        />
+      ) : null}
       <span
         className="min-w-0 flex-1 truncate text-xs font-medium text-foreground"
         title={repoName}

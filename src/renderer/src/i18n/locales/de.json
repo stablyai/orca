@@ -28171,6 +28171,14 @@
     }
   },
   "fileExplorer": {
+    "worktree": {
+      "home": "Bot-Arbeitsbereich",
+      "openPicker": "Arbeitsbereich: {{name}}. Öffnet die Worktree-Liste.",
+      "search": "Worktrees durchsuchen",
+      "noMatches": "Keine passenden Worktrees",
+      "otherHost": "Anderer Host",
+      "otherHostHint": "Auf einem anderen Host; dieses Panel liest Dateien über den Host des Bots."
+    },
     "root": {
       "label": "Stammverzeichnis des Explorers",
       "full": "Repository-Stammverzeichnis",

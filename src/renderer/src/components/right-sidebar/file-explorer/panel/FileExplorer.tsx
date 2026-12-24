@@ -1,4 +1,3 @@
-import { workspaceFileRoot } from '@/lib/files/search/workspace-file-root'
 import React, { useCallback, useId, useMemo, useRef, useState } from 'react'
 import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
@@ -8,8 +7,6 @@ import { getRouteForLocalPathOpenOwner } from '@/lib/files/os-open/local-path-op
 import { useActiveWorktree } from '@/store/workspaces/selection/use-selected-worktree'
 import { useRepoById } from '@/store/repos/use-repository-catalog'
 import {
-  getExplorerDisplayRootOptions,
-  resolveExplorerDisplayRootChoice,
   getExplorerDisplayRootPath,
   getExplorerDisplayDepth,
   getExplorerEffectiveExpanded
@@ -23,6 +20,7 @@ import {
   getListeningFileExplorerWorktreePath,
   getVisibleFileExplorerWorktreePath
 } from '../navigation/file-explorer-reset'
+import { useFileExplorerBrowsedRoot } from '../navigation/use-file-explorer-browsed-root'
 import { FileExplorerBackgroundMenu } from './FileExplorerBackgroundMenu'
 import { FileExplorerFilesTreePane } from '../tree/FileExplorerFilesTreePane'
 import { FileExplorerToolbar } from './FileExplorerToolbar'
@@ -91,10 +89,9 @@ function FileExplorerFiles(): React.JSX.Element {
     (explorerDisplayRootByWorktree) =>
       activeWorktreeId ? explorerDisplayRootByWorktree[activeWorktreeId] : undefined
   )
-  const rootOptions = useMemo(() => getExplorerDisplayRootOptions(activeWorktree), [activeWorktree])
-  const rootChoice = resolveExplorerDisplayRootChoice(rootOptions, savedRoot)
+  const { browsingOther, worktreeSwitcher, rootOptions, rootChoice, worktreePath, explorerTreeId } =
+    useFileExplorerBrowsedRoot({ activeWorktreeId, activeWorktree, savedRoot })
   const rootNavigation = useFileExplorerRootNavigation(activeWorktreeId, rootChoice, rootOptions)
-  const worktreePath = workspaceFileRoot(activeWorktree)
   const displayRootPath = getExplorerDisplayRootPath(worktreePath, rootChoice)
   const displayDepth = getExplorerDisplayDepth(worktreePath, displayRootPath)
   // Search results cover the tree; treat that like the old search view so hidden tree work pauses.
@@ -156,7 +153,7 @@ function FileExplorerFiles(): React.JSX.Element {
   const expandedRoot =
     visibleFilesWorktreePath && displayRootPath !== worktreePath ? displayRootPath : null
   const effectiveExpanded = useExpandedDirectories(expanded, expandedRoot)
-  const tree = useFileExplorerTree(worktreePath, effectiveExpanded, activeWorktreeId)
+  const tree = useFileExplorerTree(worktreePath, effectiveExpanded, explorerTreeId)
   const searchControlRef = useRef<FileExplorerSearchControl>(null)
   const clearSearch = useCallback(() => searchControlRef.current?.clear(), [])
   const refreshSearch = useCallback(() => searchControlRef.current?.refresh(), [])
@@ -232,6 +229,7 @@ function FileExplorerFiles(): React.JSX.Element {
     inlineInputState,
     onRevealOutsideRoot: rootNavigation.revealOutsideRoot,
     activeWorktreeId,
+    gitStatusWorktreeId: explorerTreeId,
     activeRepo,
     worktreePath,
     visibleFilesWorktreePath,
@@ -314,6 +312,7 @@ function FileExplorerFiles(): React.JSX.Element {
           {...getRouteForLocalPathOpenOwner(openInOwner)}
           workspaceId={activeWorktreeId}
           hostOnly={readOnly}
+          worktreeSwitcher={worktreeSwitcher}
           refresh={manualRefresh}
           canCollapseAll={canCollapseAll}
           onCollapseAll={handleCollapseAll}
@@ -330,7 +329,7 @@ function FileExplorerFiles(): React.JSX.Element {
           searchToggleRef={searchToggleRef}
           onToggleSearch={toggleSearch}
         />
-        {activeWorktree?.isSparse && (
+        {activeWorktree?.isSparse && !browsingOther && (
           <FileExplorerScopeNotice
             rootSelect={
               rootOptions
