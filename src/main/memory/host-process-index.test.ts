@@ -34,22 +34,29 @@ it('names a large tree with only a few reads open at once', async () => {
 })
 
 it('gives up on a wedged /proc after one second in total, not per read', async () => {
-  // Each read takes 400 ms, so 1,000 rows would need minutes.
-  readlink.mockImplementation(
-    () => new Promise((resolve) => setTimeout(() => resolve('/bin/slow'), 400))
-  )
+  const release: (() => void)[] = []
+  readlink.mockImplementation((path) => {
+    const { promise, resolve } = Promise.withResolvers<string>()
+    const finish = (): void => resolve(path.replace('/exe', '/tool'))
+    if (readlink.mock.calls.length <= 4) {
+      finish()
+    } else {
+      release.push(finish)
+    }
+    return promise
+  })
   const rows = rowsOf(1_000)
+  const named = (): number[] => rows.filter((row) => row.name).map((row) => row.pid)
   let done = false
   void readExecutableNames(rows, 'linux').then(() => (done = true))
 
   await vi.advanceTimersByTimeAsync(1_000)
   expect(done).toBe(true)
-  const started = readlink.mock.calls.length
-  const named = rows.filter((row) => row.name === 'slow').length
-  expect(named).toBeGreaterThan(0)
-  expect(named).toBeLessThan(10)
+  expect(named()).toEqual([1, 2, 3, 4])
+  expect(readlink).toHaveBeenCalledTimes(7)
 
-  await vi.advanceTimersByTimeAsync(5_000)
-  expect(readlink).toHaveBeenCalledTimes(started)
-  expect(rows.filter((row) => row.name !== undefined)).toHaveLength(named)
+  release.forEach((finish) => finish())
+  await vi.advanceTimersByTimeAsync(1_000)
+  expect(named()).toEqual([1, 2, 3, 4])
+  expect(readlink).toHaveBeenCalledTimes(7)
 })
