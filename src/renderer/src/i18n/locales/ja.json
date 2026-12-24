@@ -30907,6 +30907,9 @@
       "missingOnServer": "保存されたデバイスは {{host}} にありません。別のデバイスを選んでください。",
       "firstUseOnServer": "最初のデバイスを選んでください。選択に成功すると、Orca は {{host}} での選択を記憶します。"
     },
+    "menu": {
+      "chooseDevice": "エミュレーターのデバイスを選択…"
+    },
     "picker": {
       "choose": "エミュレーターを選択",
       "search": "デバイスを検索…",
