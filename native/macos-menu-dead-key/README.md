@@ -32,10 +32,10 @@ binding in `~/Library/KeyBindings` does not run inside Orca.
 On 2026-12-24, m4air (macOS 27.2.1, arm64) ran the built addon in a hidden Electron
 45.8.2 window with xterm, sending native key events and counting system sound calls:
 Ctrl+/ went from 5 of 5 alerts to 0 of 5 and still sent `0x1F` each time, also in a
-window opened later. Caps Lock+Ctrl+/ and Ctrl+keypad `/` still play the alert. With
-the input-source lookup stubbed to report a Korean input method, Ctrl+/ still reached
-AppKit (5 of 5 alerts). A real input method and a physical key press in a focused Orca
-window were not tested.
+window opened later. Caps Lock+Ctrl+/, Ctrl+keypad `/` and layouts that type `/` with
+Shift still play the alert. With the input-source lookup stubbed to report a Korean input
+method, Ctrl+/ still reached AppKit (5 of 5 alerts). A real input method and a physical
+key press in a focused Orca window were not tested.
 
 ## Keyboard type
 
