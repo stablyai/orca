@@ -281,8 +281,9 @@ async function callOnTicket(
     return { ok: false, error: 'This organisation engine is not connected yet.' }
   }
   try {
-    await engineRpc(org.engineUrl, token, method, z.unknown(), [args.ticketId])
-    return { ok: true }
+    const answer = await engineRpc(org.engineUrl, token, method, z.unknown(), [args.ticketId])
+    // A launch answers why nothing started; a cancel answers nothing.
+    return typeof answer === 'string' ? { ok: true, waitsFor: answer } : { ok: true }
   } catch (error) {
     return { ok: false, error: friendlyEngineError(error) }
   }

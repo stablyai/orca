@@ -135,6 +135,13 @@ const ACTIONS = {
   'tickets.createInternal': (state, [ticket]) =>
     addTicket(state, ticket, { internal: true, assignedTo: ticket.assignedTo }),
   'dispatcher.launch': (state, [ticketId]) => {
+    // A new ticket's first launch finds agents switched off; the next one starts it.
+    const created = state.created.some((ticket) => ticket.id === ticketId)
+    if (created && !state.tickets.has(ticketId)) {
+      const reason = 'Run agents is off on build-box-1'
+      state.tickets.set(ticketId, { status: 'waiting', reason, awaitingLaunch: false })
+      return `Not started yet: ${reason}`
+    }
     state.tickets.set(ticketId, { status: 'running', reason: null, awaitingLaunch: false })
   },
   'recovery.cancel': (state, [ticketId]) => {

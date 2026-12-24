@@ -173,7 +173,9 @@ export const QuiboMachineHealthSchema = lazyZodSchema(() =>
 export const QuiboActionResultSchema = lazyZodSchema(() =>
   z.object({
     ok: z.boolean(),
-    error: z.string().optional()
+    error: z.string().optional(),
+    /** Taken, but nothing started yet: what it waits for. */
+    waitsFor: z.string().optional()
   })
 )
 

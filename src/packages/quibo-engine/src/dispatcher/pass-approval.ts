@@ -33,6 +33,8 @@ export async function passApproval(
   const { actor, ticket, steps } = run
   const step = steps[index]
   const round = position?.round ?? null
+  const wasReopened = async () =>
+    (await countPersonReopens(context, actor, ticket.id)) > reopensAtStart
   const approval = await awaitApproval(
     context,
     run,
@@ -42,6 +44,7 @@ export async function passApproval(
     online,
     held,
     round,
+    wasReopened,
     async () => position !== null && githubTakesOver(context, run, position, index),
     step.passesOn
       ? `There is no pull request to merge: waiting for the owner to approve the result at ${step.name}`
@@ -67,7 +70,7 @@ export async function passApproval(
     await finish('needs-owner', returns ? noReturnsLeft(step.name, 'was rejected') : why)
     return 'stopped'
   }
-  if ((await online(() => countPersonReopens(context, actor, ticket.id))) > reopensAtStart) {
+  if (await online(wasReopened)) {
     await finish('open', '')
     return 'stopped'
   }

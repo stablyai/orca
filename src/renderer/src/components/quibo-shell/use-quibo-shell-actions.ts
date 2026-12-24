@@ -86,7 +86,9 @@ export function useQuiboShellActions(refreshItem: (item: QuiboActedItem) => Prom
           ticketId
         })
         if (result.ok) {
-          setActionNotice(t('quibo.shell.notice.launchedTicket', 'Launched ticket.'))
+          setActionNotice(
+            result.waitsFor ?? t('quibo.shell.notice.launchedTicket', 'Launched ticket.')
+          )
           await refreshItem({ computerId: source.computerId, ticketId })
         } else if (result.error) {
           setActionNotice(result.error)
@@ -110,7 +112,7 @@ export function useQuiboShellActions(refreshItem: (item: QuiboActedItem) => Prom
           orgName: source.orgName,
           ticketId,
           text
-        }).catch(() => ({ ok: false, error: failed }))
+        }).catch((): QuiboActionResult => ({ ok: false, error: failed }))
         if (!result?.ok) {
           setActionNotice(
             result
@@ -123,7 +125,12 @@ export function useQuiboShellActions(refreshItem: (item: QuiboActedItem) => Prom
           return false
         }
         setActionNotice(
-          t('quibo.shell.answer.sent', 'Answer sent. The next agent on this ticket reads it.')
+          [
+            t('quibo.shell.answer.sent', 'Answer sent. The next agent on this ticket reads it.'),
+            result.waitsFor
+          ]
+            .filter(Boolean)
+            .join(' ')
         )
         await refreshItem({ computerId: source.computerId, ticketId })
         return true

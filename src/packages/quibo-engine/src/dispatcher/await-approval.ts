@@ -17,6 +17,7 @@ export async function awaitApproval(
   held: <T>(write: () => Promise<T>) => Promise<T | false>,
   /** Null where the workflow keeps no position. */
   round: number | null,
+  wasReopened: () => Promise<boolean>,
   /** Whether something else decides about the step by now, whatever the approval says. */
   isSuperseded: () => Promise<boolean> = async () => false,
   waiting = waitingReason(step.name, step.kind === 'person' ? 'owner' : null)
@@ -58,9 +59,13 @@ export async function awaitApproval(
   if (!approval || (approval.decision === 'pending' && approval.round !== round)) {
     approval = await ask()
   }
+  // Once the ticket shows this run or its wait, finding it open means a person reopened it.
+  const { status: shown } = await online(() => context.tickets.get(actor, ticket.id))
+  if (!resuming && shown === 'open' && (await online(wasReopened))) {
+    return 'abandoned'
+  }
+  let asked = resuming || shown !== 'open'
   run.setWaitingOn('approval')
-  // Once this wait has shown on the ticket, finding it open means a person reopened it.
-  let asked = resuming
   try {
     while (approval.decision === 'pending') {
       const ours = await held(() =>

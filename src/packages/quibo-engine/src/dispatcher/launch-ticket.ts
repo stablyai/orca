@@ -147,6 +147,7 @@ export function createLaunch(deps: LaunchDeps): Dispatcher['launch'] {
     if (finished || ticket.status === 'waiting' || ticket.status === 'needs-owner') {
       ticket = await reopen()
     }
+    const claimsBefore = await claimCount(ticketId)
     // Launch means now, so it does not queue behind the concurrency limit.
     const result = await start(ticket)
     if (result === 'offline') {
@@ -162,6 +163,11 @@ export function createLaunch(deps: LaunchDeps): Dispatcher['launch'] {
       return lastTry
         ? { kind: 'settled', notStarted: queuedBehind('another run') }
         : { kind: 'held' }
+    }
+    if (!inFlight.has(ticketId) && (await claimCount(ticketId)) === claimsBefore) {
+      // Agents are off, the budget is spent, or no computer may run it: the ticket says which.
+      const { reason: held } = await context.tickets.get(actor, ticketId)
+      return { kind: 'settled', notStarted: `Not started yet: ${held ?? 'nothing can run it now'}` }
     }
     return { kind: 'settled', notStarted: null, started: inFlight.get(ticketId)?.started }
   }
