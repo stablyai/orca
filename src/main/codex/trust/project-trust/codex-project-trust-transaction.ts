@@ -180,7 +180,8 @@ function withoutTrailingSeparator(bytes: string): string {
 export function removeOrcaCreatedProjectTrust(
   configPath: string,
   projectPath: string,
-  ledgerPath: string
+  ledgerPath: string,
+  stillRemoved?: () => boolean
 ): void {
   const ledger = openLedger(ledgerPath)
   for (let attempt = 0; attempt < PUBLISH_ATTEMPTS; attempt++) {
@@ -205,7 +206,13 @@ export function removeOrcaCreatedProjectTrust(
       return
     }
     const updated = removeProjectTrustContent(content, projectPath)
-    if (updated === content || writeTomlConfigAtomically(configPath, updated, raw)) {
+    if (stillRemoved && !stillRemoved()) {
+      return
+    }
+    if (
+      updated === content ||
+      writeTomlConfigAtomically(configPath, updated, raw, { backup: true, isCurrent: stillRemoved })
+    ) {
       ledger.forget(configPath, projectPath)
       return
     }

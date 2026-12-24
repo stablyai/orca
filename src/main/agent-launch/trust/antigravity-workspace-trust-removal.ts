@@ -4,6 +4,7 @@ import { isAbsentTrustPath } from './agent-trust-path-absence'
 import { resolve } from 'node:path'
 import { parseJsonWithoutByteOrderMark } from '../../../shared/text/byte-order-mark'
 import { writeFileAtomically } from '../../filesystem/atomic-file-publication'
+import { ConcurrentFileEditError } from '../../filesystem/concurrent-file-edit-guard'
 import { createAgentTrustOwnershipLedger } from './agent-trust-ownership-ledger'
 
 function openLedger(ledgerPath: string) {
@@ -21,7 +22,8 @@ export function listAntigravityTrustOwnedConfigs(ledgerPath: string, workspacePa
 export function removeOrcaCreatedAntigravityTrust(
   ledgerPath: string,
   workspacePath: string,
-  settingsPath: string
+  settingsPath: string,
+  stillRemoved?: () => boolean
 ): void {
   const ownership = openLedger(ledgerPath)
   const entry = ownership.getWritten(settingsPath, workspacePath)
@@ -38,20 +40,30 @@ export function removeOrcaCreatedAntigravityTrust(
     ownership.forget(settingsPath, workspacePath)
     return
   }
-  removeEntry(settingsPath, entry, content)
+  const updated = removeEntry(entry, content)
+  if (updated !== undefined) {
+    writeFileAtomically(settingsPath, updated, {
+      beforeRename: () => {
+        if (stillRemoved && (!stillRemoved() || readFileSync(settingsPath, 'utf-8') !== content)) {
+          throw new ConcurrentFileEditError(settingsPath)
+        }
+      }
+    })
+  }
   ownership.forget(settingsPath, workspacePath)
 }
 
-function removeEntry(settingsPath: string, entry: string, content: string): void {
+function removeEntry(entry: string, content: string): string | undefined {
   const parsed = parseJsonWithoutByteOrderMark(content)
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-    return
+    return undefined
   }
   const config: Record<string, unknown> = { ...parsed }
   const trusted = Array.isArray(config.trustedWorkspaces) ? config.trustedWorkspaces : []
   const remaining = trusted.filter((existing) => existing !== entry)
-  if (remaining.length !== trusted.length) {
-    config.trustedWorkspaces = remaining
-    writeFileAtomically(settingsPath, `${JSON.stringify(config, null, 2)}\n`)
+  if (remaining.length === trusted.length) {
+    return undefined
   }
+  config.trustedWorkspaces = remaining
+  return `${JSON.stringify(config, null, 2)}\n`
 }

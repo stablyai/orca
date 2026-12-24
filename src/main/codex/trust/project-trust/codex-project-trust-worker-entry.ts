@@ -26,14 +26,16 @@ export function handleCodexProjectTrustRequest(
   request: CodexProjectTrustWorkerRequest
 ): CodexProjectTrustWorkerResponse | Promise<CodexProjectTrustWorkerResponse> {
   try {
-    // The checkout can be recreated while removal waits behind another worker request.
-    if (
-      'absentCheckout' in request &&
-      request.absentCheckout &&
-      !isAbsentTrustPath(request.absentCheckout)
-    ) {
+    const checkout = 'absentCheckout' in request && request.absentCheckout
+    const current = () =>
+      !checkout || performance.timeOrigin + performance.now() < checkout.expiresAt
+    if (!current()) {
       return { id: request.id, ok: true }
     }
+    // Read settings first so a replacement during that read keeps its approval.
+    const stillRemoved = checkout
+      ? () => current() && isAbsentTrustPath(checkout.path) && current()
+      : undefined
     switch (request.kind) {
       case 'homeOverride':
         return {
@@ -60,7 +62,12 @@ export function handleCodexProjectTrustRequest(
           configFiles: listCodexProjectTrustOwnedConfigs(request.projectPath, request.ledgerPath)
         }
       case 'removeOwned':
-        removeOrcaCreatedProjectTrust(request.configPath, request.projectPath, request.ledgerPath)
+        removeOrcaCreatedProjectTrust(
+          request.configPath,
+          request.projectPath,
+          request.ledgerPath,
+          stillRemoved
+        )
         return { id: request.id, ok: true }
       case 'listAntigravityOwned':
         return {
@@ -72,7 +79,8 @@ export function handleCodexProjectTrustRequest(
         removeOrcaCreatedAntigravityTrust(
           request.ledgerPath,
           request.workspacePath,
-          request.settingsPath
+          request.settingsPath,
+          stillRemoved
         )
         return { id: request.id, ok: true }
     }

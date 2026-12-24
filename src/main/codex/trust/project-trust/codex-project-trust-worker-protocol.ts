@@ -24,7 +24,7 @@ export type CodexProjectTrustWorkerRequest =
   | {
       id: number
       kind: 'removeOwned'
-      absentCheckout?: string
+      absentCheckout?: { path: string; expiresAt: number }
       configPath: string
       projectPath: string
       ledgerPath: string
@@ -33,7 +33,7 @@ export type CodexProjectTrustWorkerRequest =
   | {
       id: number
       kind: 'removeAntigravityOwned'
-      absentCheckout?: string
+      absentCheckout?: { path: string; expiresAt: number }
       workspacePath: string
       ledgerPath: string
       settingsPath: string

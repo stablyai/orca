@@ -4,7 +4,10 @@ import { WorkerThreadRequestQueue } from '../../../worker-threads/worker-thread-
 import { getOrcaUserDataPath } from '../../configuration/homes/codex-home-paths'
 import { runExclusivelyForCodexTrustConfig } from '../toml/codex-trust-config-mutation-queue'
 import { spawnCodexProjectTrustWorker } from './codex-project-trust-worker-spawn'
-import { wslStopTripwireForPath } from '../../../wsl/filesystem/wsl-unc-access-gate'
+import {
+  wslDistroForPath,
+  wslStopTripwireForPath
+} from '../../../wsl/filesystem/wsl-unc-access-gate'
 import { outsideWslUserAct } from '../../../wsl/discovery/wsl-user-act-scope'
 import {
   blockedWslDistroForPath,
@@ -153,30 +156,46 @@ export type CheckoutRemovalGuard = {
 async function removeIfCurrent(
   path: string,
   guard: CheckoutRemovalGuard | undefined,
-  build: Parameters<typeof request>[0]
+  build: Parameters<typeof request>[0],
+  lockPath = path
 ): Promise<void> {
+  const remove = (makeRequest: typeof build) =>
+    runExclusivelyForCodexTrustConfig(lockPath, () => request(makeRequest))
   // Only the extra cleanup after a failed removal needs a background WSL probe.
   if (!guard) {
-    await request(build)
+    await remove(build)
     return
   }
   const check = wslStopTripwireForPath(path)
   // Reuse one running-list read across configs, never one from before this cleanup.
-  const leaseMs = Math.min(WSL_UNC_RUNNING_LEASE_MS, performance.now() - guard.startedAt)
+  const now = performance.now()
+  const refresh = now - guard.startedAt >= WSL_UNC_RUNNING_LEASE_MS
+  const since = refresh ? now : guard.startedAt
+  const leaseMs = now - since
   if (
     (await blockedWslDistroForPath(path, null, { leaseMs })) ||
-    (leaseMs === WSL_UNC_RUNNING_LEASE_MS &&
-      (await blockedWslDistroForPath(guard.checkoutPath, null, { leaseMs })))
+    (refresh &&
+      (await blockedWslDistroForPath(guard.checkoutPath, null, {
+        leaseMs: performance.now() - since
+      })))
   ) {
     return
   }
-  await request((id, ledgerPath) => {
-    const removal = { ...build(id, ledgerPath), absentCheckout: guard.checkoutPath }
+  if (refresh) {
+    guard.startedAt = Math.max(guard.startedAt, since)
+  }
+  const expiresAt =
+    wslDistroForPath(path) || wslDistroForPath(guard.checkoutPath)
+      ? performance.timeOrigin + since + WSL_UNC_RUNNING_LEASE_MS
+      : Infinity
+  const absentCheckout = { path: guard.checkoutPath, expiresAt }
+  await remove((id, ledgerPath) => {
+    const removal = { ...build(id, ledgerPath), absentCheckout }
     dispatchChecks.set(removal, () =>
       outsideWslUserAct(() => {
         check()
         guard.check()
-        return guard.sameOwner()
+        return performance.timeOrigin + performance.now() < expiresAt && guard.sameOwner()
       })
     )
     return removal
@@ -208,19 +227,17 @@ export async function removeOrcaCreatedProjectTrustEntries(
   }
   // Why: one lock at a time; nesting in ledger order could deadlock against installer order.
   for (const configPath of configFiles) {
-    await runExclusivelyForCodexTrustConfig(configPath, async () => {
-      try {
-        await removeIfCurrent(configPath, guard, (id, ledgerPath) => ({
-          id,
-          kind: 'removeOwned',
-          configPath,
-          projectPath,
-          ledgerPath
-        }))
-      } catch (error) {
-        console.warn('[codex-config] Failed to remove an Orca-created project trust entry:', error)
-      }
-    })
+    try {
+      await removeIfCurrent(configPath, guard, (id, ledgerPath) => ({
+        id,
+        kind: 'removeOwned',
+        configPath,
+        projectPath,
+        ledgerPath
+      }))
+    } catch (error) {
+      console.warn('[codex-config] Failed to remove an Orca-created project trust entry:', error)
+    }
   }
 }
 
@@ -233,7 +250,7 @@ export function removeOrcaCreatedAntigravityTrustOffMain(
   guard?: CheckoutRemovalGuard
 ): Promise<void> {
   const ledgerPath = getAntigravityTrustLedgerPath()
-  return runExclusivelyForCodexTrustConfig(ledgerPath, async () => {
+  const cleanup = async () => {
     let settingsFiles: string[]
     try {
       const listed = await request((id) => ({
@@ -249,18 +266,25 @@ export function removeOrcaCreatedAntigravityTrustOffMain(
     }
     for (const settingsPath of settingsFiles) {
       try {
-        await removeIfCurrent(settingsPath, guard, (id) => ({
-          id,
-          kind: 'removeAntigravityOwned',
-          workspacePath,
-          ledgerPath,
-          settingsPath
-        }))
+        await removeIfCurrent(
+          settingsPath,
+          guard,
+          (id) => ({
+            id,
+            kind: 'removeAntigravityOwned',
+            workspacePath,
+            ledgerPath,
+            settingsPath
+          }),
+          ledgerPath
+        )
       } catch (error) {
         console.warn('[antigravity-trust] Failed to remove an Orca-created trust entry:', error)
       }
     }
-  })
+  }
+  // A stopped distro must not hold up launches while we check the guarded cleanup.
+  return guard ? cleanup() : runExclusivelyForCodexTrustConfig(ledgerPath, cleanup)
 }
 
 export async function codexHomeOverrideOffMain(
