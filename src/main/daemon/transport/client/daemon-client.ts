@@ -176,6 +176,7 @@ export class DaemonClient {
         identity.retainedForChats = true
       }
       const streamReader = ndjson.attachStreamEventReader(this.streamSocket, streamHello, (ev) => {
+        this.pendingRequests.receivedFrameCount++
         if (ev.event === 'retainedForChats' && identity) {
           identity.retainedForChats = true
           if (this.daemonIdentity === identity) {

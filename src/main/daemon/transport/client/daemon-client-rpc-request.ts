@@ -105,13 +105,13 @@ export function requestDaemonRpc<T>(opts: DaemonRpcRequestOptions): Promise<T> {
       }
     }
     // Allow a published create reply to arrive, but bound attach-only waits that may never get a response.
-    const awaitLateResponseThenReject = (error: Error): void => {
+    const awaitLateResponseThenReject = (resolveError: () => Error): void => {
       if (settled || cancelUnmatchedGrace) {
         return
       }
       cancelUnmatchedGrace = startResponsiveDeadline(
         opts.unmatchedCancelGraceMs,
-        () => rejectAndDrop(error),
+        () => rejectAndDrop(resolveError()),
         { unref: true }
       )
     }
@@ -126,6 +126,7 @@ export function requestDaemonRpc<T>(opts: DaemonRpcRequestOptions): Promise<T> {
         rejectAndDrop(error)
         return
       }
+      const receivedBeforeCancel = opts.pendingRequests.receivedFrameCount
       void opts
         .settleCreateCancellation(createSessionId, opts.id)
         .then((result) => {
@@ -133,7 +134,7 @@ export function requestDaemonRpc<T>(opts: DaemonRpcRequestOptions): Promise<T> {
             rejectAndDrop(error)
             return
           }
-          awaitLateResponseThenReject(error)
+          awaitLateResponseThenReject(() => error)
         })
         .catch((cancelError: unknown) => {
           if (settled) {
@@ -144,7 +145,12 @@ export function requestDaemonRpc<T>(opts: DaemonRpcRequestOptions): Promise<T> {
             opts.onCreateCancellationFailure()
             return
           }
-          awaitLateResponseThenReject(wedgedDaemonError(error, cancelError) ?? error)
+          // Any frame since the cancel means only this create is stuck, so siblings keep the connection.
+          awaitLateResponseThenReject(() =>
+            opts.pendingRequests.receivedFrameCount === receivedBeforeCancel
+              ? (wedgedDaemonError(error, cancelError) ?? error)
+              : error
+          )
         })
     }
     // A reply that arrived while this process was frozen must settle before the timeout does.

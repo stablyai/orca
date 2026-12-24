@@ -19,6 +19,8 @@ export type PendingRequest = {
 
 export class DaemonPendingRequests {
   private requests = new Map<string, PendingRequest>()
+  /** Replies and stream events received; growth after a cancel proves the daemon still answers. */
+  receivedFrameCount = 0
 
   get size(): number {
     return this.requests.size
@@ -33,6 +35,7 @@ export class DaemonPendingRequests {
   }
 
   settle(response: RpcResponse): void {
+    this.receivedFrameCount++
     if (response.id) {
       const pending = this.requests.get(response.id)
       if (pending) {
