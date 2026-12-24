@@ -17,6 +17,7 @@ import {
   type RepoSearchQuery
 } from '@/lib/workspace/catalog/repo-search'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
+import { getRepoDisplayLabelKey } from '../../../../../../shared/repository/appearance/repo-display-labels'
 import { useTranslate } from '@/i18n/use-translate'
 
 // cmdk calls the filter once per row with the same search; prepare the query once per search string.
@@ -52,6 +53,8 @@ function projectCommandFilter(_value: string, search: string, keywords?: string[
 type SidebarProjectFilterPanelProps = {
   availableRepos: Repo[]
   selectedRepos: Repo[]
+  /** Same-named projects carry their parent folder here (getRepoDisplayLabelsByPath). */
+  repoLabels: ReadonlyMap<string, string>
   hasRepoFilter: boolean
   filterRepoIds: readonly string[]
   setFilterRepoIds: (ids: string[]) => void
@@ -61,6 +64,7 @@ type SidebarProjectFilterPanelProps = {
 export function SidebarProjectFilterPanel({
   availableRepos,
   selectedRepos,
+  repoLabels,
   hasRepoFilter,
   filterRepoIds,
   setFilterRepoIds
@@ -144,7 +148,11 @@ export function SidebarProjectFilterPanel({
       onValueChange={setHighlightedRepoId}
       className="bg-transparent"
     >
-      <SelectedProjectPills selectedRepos={selectedRepos} onRemoveProject={handleRemoveProject} />
+      <SelectedProjectPills
+        selectedRepos={selectedRepos}
+        repoLabels={repoLabels}
+        onRemoveProject={handleRemoveProject}
+      />
       <CommandInput
         ref={inputRef}
         placeholder={searchLabel}
@@ -177,7 +185,7 @@ export function SidebarProjectFilterPanel({
           >
             <span className="inline-flex min-w-0 flex-1 items-center gap-1.5">
               <RepoBadgeLabel
-                name={repo.displayName}
+                name={repoLabels.get(getRepoDisplayLabelKey(repo)) ?? repo.displayName}
                 color={repo.badgeColor}
                 repo={repo}
                 className="max-w-full"
@@ -198,9 +206,11 @@ export function SidebarProjectFilterPanel({
 
 function SelectedProjectPills({
   selectedRepos,
+  repoLabels,
   onRemoveProject
 }: {
   selectedRepos: Repo[]
+  repoLabels: ReadonlyMap<string, string>
   onRemoveProject: (repoId: string) => void
 }) {
   const t = useTranslate()
@@ -217,7 +227,7 @@ function SelectedProjectPills({
           className="h-5 max-w-full gap-1 border-border/70 bg-background px-1.5 py-0 text-[11px] font-medium"
         >
           <RepoBadgeLabel
-            name={repo.displayName}
+            name={repoLabels.get(getRepoDisplayLabelKey(repo)) ?? repo.displayName}
             color={repo.badgeColor}
             repo={repo}
             className="max-w-[8rem]"
@@ -229,7 +239,7 @@ function SelectedProjectPills({
             aria-label={t(
               'auto.components.sidebar.SidebarRepositoryFilterSection.f10ca29601',
               'Remove {{value0}} filter',
-              { value0: repo.displayName }
+              { value0: repoLabels.get(getRepoDisplayLabelKey(repo)) ?? repo.displayName }
             )}
             className="-mr-1 size-4 rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
             onMouseDown={(event) => event.preventDefault()}

@@ -23126,14 +23126,14 @@
         "expand": "目標の全文を表示",
         "pause": "目標を一時停止",
         "resume": "目標を再開",
-        "pursuing": "目標に取り組み中",
-        "paused": "一時停止中の目標",
+        "pursuing": "目標",
+        "paused": "目標が一時停止中",
         "blocked": "目標がブロック中",
         "limited": "目標が制限に到達",
         "attachmentsUnsupported": "目標を設定する前に添付ファイルを削除してください。",
         "checks_other": "チェック {{count}} 回",
         "last-check": "前回の目標チェック",
-        "set": "目標を設定済み",
+        "set": "目標",
         "checks_one": "{{count}} 件のチェック"
       },
       "fileLinks": {
@@ -29849,7 +29849,8 @@
       "unreadable": "これらのワークスペースフォルダーを読み取れませんでした: {{paths}}。ドライブが利用可能か確認してから、もう一度お試しください。",
       "otherRepo": "これらのワークスペースフォルダーは現在別のリポジトリに属しています: {{paths}}。WSL ターミナルの git で修正または削除してから、もう一度お試しください。"
     },
-    "reviewWorktreeLinks": "Orca はこのプロジェクトのターミナルを一時停止して再起動し、{{drivePath}} で開き直します。タブ、履歴付きのターミナル、チャット、設定も引き継がれます。"
+    "reviewWorktreeLinks": "Orca はこのプロジェクトのターミナルを一時停止して再起動し、{{drivePath}} で開き直します。タブ、履歴付きのターミナル、チャット、設定も引き継がれます。",
+    "reviewSiblings": "このプロジェクトの他のリポジトリも、それぞれの Windows パスで開き直されます: {{paths}}。"
   },
   "localBuild": {
     "chooseTitle": "ローカルの Orca ビルドを選択",
@@ -30238,6 +30239,7 @@
       "blockedOtherRepo": "{{path}}（現在、このフォルダーには別のリポジトリのワークツリーがあります）",
       "blockedWindowsGit": "すべてのワークツリーが修復可能である必要があります。次のワークツリーは修復できません。{{list}}。フォルダーがなくなったものは、プロジェクト内で Git for Windows を使い、git worktree remove --force の後にそのパスを指定して実行してください。それ以外は、同じ場所で git worktree list の出力を確認してください。その後、もう一度「修復」を選択してください。",
       "blockedWslGit": "すべてのワークツリーが修復可能である必要があります。次のワークツリーは修復できません。{{list}}。フォルダーがなくなったものは、WSL からプロジェクト内で git worktree remove --force の後にそのパスを指定して実行してください。それ以外は、同じ場所で git worktree list の出力を確認してください。その後、もう一度「修復」を選択してください。",
+      "partial": "一部のワークツリーのリンクは修復しましたが、次のリンクは修復できていません: {{paths}}。もう一度「修復」を選択してください。",
       "done": "ワークツリーのリンクを修復しました。",
       "failed": "Orca はこれらのワークツリーを修復できませんでした。何も削除されていません。git worktree list で確認してから、もう一度お試しください。"
     },
@@ -33236,6 +33238,12 @@
         "continue": "Slack で続ける",
         "adding": "{{name}} を Slack に追加中…",
         "ownApproval": "Slack では {{name}} を個別に承認する必要があります。"
+      },
+      "admin": {
+        "ask": "管理者に依頼",
+        "asked": "Slack の管理者に通知しました。",
+        "check": "再確認",
+        "denied": "Slack で許可されませんでした。変更できるのは Slack の管理者だけです。"
       }
     },
     "whoCanAsk": {

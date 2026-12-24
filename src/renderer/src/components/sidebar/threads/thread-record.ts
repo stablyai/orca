@@ -171,6 +171,11 @@ export function completionDeadline(row: SavedThread) {
     : Math.max(row.at, row.reopenedAt ?? 0) + WEEK
 }
 
+/** What protects a thread ends with its pane, except a stop that is still unconfirmed. */
+export function closedDeadline(row: SavedThread) {
+  return completionDeadline(row.pendingClose ? row : { ...row, protectedFromCompletion: false })
+}
+
 export function settleInactive(row: SavedThread, now: number): SavedThread {
   if (now < completionDeadline(row)) {
     return row

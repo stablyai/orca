@@ -1099,8 +1099,8 @@
       "chip": "目標",
       "exitMode": "結束目標模式",
       "placeholder": "描述你的目標，定義可衡量的結果以獲得最佳結果",
-      "pursuing": "正在追求目標",
-      "set": "目標已設定",
+      "pursuing": "目標",
+      "set": "目標",
       "paused": "目標已暫停",
       "blocked": "目標受阻",
       "limited": "目標受限",
@@ -1287,9 +1287,9 @@
           "guideHere": "在這裡指導我",
           "guideBrowser": "在我的瀏覽器中指導我",
           "doItNote": "由 {{bot}} 替你點選完成",
-          "stays": "你的登入資訊會留在你的電腦上。",
+          "stays": "你的登入資訊會保留在你的電腦上。",
           "guideHereHow": "你在 Orca 中點選操作",
-          "guideBrowserHow": "由你點選，這裡一次提示一步"
+          "guideBrowserHow": "在這裡一步步跟著指引點選操作"
         },
         "progress": {
           "heading": "正在設定 Google",
@@ -1298,11 +1298,11 @@
         "continue": "繼續",
         "connect": {
           "signIn": "登入 Google",
-          "inOrca": "請在電腦上的 Orca 中操作",
-          "whichAccount": "要讓 {{bot}} 使用哪個帳戶？",
-          "signedInAs": "你以 {{email}} 身分登入。",
-          "orOnComputer": "若要使用 {{email}}，請在電腦上登入。",
-          "finish": "登入以完成設定"
+          "inOrca": "在電腦上的 Orca 中操作",
+          "whichAccount": "{{bot}} 應該使用哪個帳戶？",
+          "signedInAs": "你已登入為 {{email}}。",
+          "orOnComputer": "若要使用 {{email}}，請在你的電腦上登入。",
+          "finish": "登入以完成"
         },
         "connected": {
           "heading": "Google 已連線"
@@ -1339,8 +1339,7 @@
         "choice": {
           "gmail": "Gmail",
           "calendar": "Google 日曆",
-          "files": "雲端硬碟、文件和表格",
-          "drive": "雲端硬碟"
+          "files": "雲端硬碟、文件和表格"
         },
         "notes": {
           "project": {
@@ -1367,11 +1366,11 @@
           },
           "branding": {
             "begin": "點選<b>開始</b>",
-            "app": "應用程式名稱填寫 <b>Orca</b>",
-            "emails": "<b>使用者支援</b>和<b>聯絡資訊</b>的電子郵件都填你自己的",
-            "isExternal": "目標對象：<b>外部</b>",
-            "isInternal": "目標對象：<b>內部</b>",
-            "isEither": "目標對象：Gmail 帳戶選擇<b>外部</b>，工作帳戶選擇<b>內部</b>",
+            "app": "應用程式名稱 <b>Orca</b>",
+            "emails": "<b>支援</b>與<b>聯絡資訊</b>填寫你自己的電子郵件位址",
+            "isExternal": "受眾群體<b>外部</b>",
+            "isInternal": "受眾群體<b>內部</b>",
+            "isEither": "受眾群體：Gmail 選<b>外部</b>，工作帳戶選<b>內部</b>",
             "accept": "勾選<b>我同意</b>，然後點選<b>建立</b>"
           }
         },
@@ -1388,22 +1387,22 @@
           "apiOff": "{{services}} 已在 Google Cloud 中停用。",
           "adminBlocked": "你公司的 Google 管理員已阻止 {{services}}。",
           "checkFailed": "Orca 無法檢查 {{services}}。",
-          "pausedHere": "已在此暫停。目前的進度都已儲存。"
+          "pausedHere": "已暫停在這裡。目前的進度都已儲存。"
         },
         "adminRequest": "請在 Google 管理控制台（安全性 › API 控制元件 › 管理第三方應用程式存取權限）中將此 Google 應用程式標記為「可信」：{{clientId}}",
         "fallbackTitle": "Google 設定",
         "endedCapsule": "Google 設定已結束",
-        "changeServices": "變更 {{bot}} 可使用的服務",
-        "changeAccount": "使用其他 Google 帳戶",
+        "changeServices": "變更 {{bot}} 可使用的內容",
+        "changeAccount": "改用其他 Google 帳戶",
         "connectTitle": "連線 Google",
-        "connectHow": "{{bot}} 會在 Google Cloud 中替你設定好。",
-        "dontSetUp": "不設定 Google",
+        "connectHow": "{{bot}} 會在 Google Cloud 中替你完成設定。",
+        "dontSetUp": "不要設定 Google",
         "account": {
-          "which": "要使用哪個 Google 帳戶？"
+          "which": "使用哪個 Google 帳戶？"
         },
         "services": {
-          "canUse": "{{bot}} 可以使用哪些服務？",
-          "changesToo": "它可以讀取和變更你所選服務中的資料。",
+          "canUse": "{{bot}} 可以使用哪些內容？",
+          "changesToo": "它可以讀取並變更你選擇的內容。",
           "findsNames": "它也會在你的聯絡人中查詢姓名。"
         },
         "keepChatting": "你可以繼續聊天。",
@@ -9178,6 +9177,12 @@
         "continue": "在 Slack 中繼續",
         "adding": "正在將 {{name}} 加入 Slack…",
         "ownApproval": "Slack 要求單獨核准 {{name}}。"
+      },
+      "admin": {
+        "ask": "請求管理員核准",
+        "asked": "已通知你的 Slack 管理員。",
+        "check": "重新檢查",
+        "denied": "Slack 未允許此操作。只有你的 Slack 管理員才能更改。"
       }
     },
     "cloudSignIn": {

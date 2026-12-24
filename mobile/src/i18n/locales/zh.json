@@ -1085,8 +1085,8 @@
       "chip": "目标",
       "exitMode": "退出目标模式",
       "placeholder": "描述你的目标，定义可衡量的结果以获得最佳结果",
-      "pursuing": "正在追求目标",
-      "set": "目标已设定",
+      "pursuing": "目标",
+      "set": "目标",
       "paused": "目标已暂停",
       "blocked": "目标受阻",
       "limited": "目标受限",
@@ -1311,7 +1311,10 @@
           "doIt": "帮我完成",
           "guideHere": "在这里指导我",
           "guideBrowser": "在我的浏览器中指导我",
-          "doItNote": "由 {{bot}} 替你点击完成"
+          "doItNote": "由 {{bot}} 替你点击完成",
+          "guideBrowserHow": "在这里一步步跟着指引点击操作",
+          "guideHereHow": "你在 Orca 中点击操作",
+          "stays": "你的登录信息会保留在你的电脑上"
         },
         "progress": {
           "heading": "正在设置 Google",
@@ -1319,7 +1322,12 @@
         },
         "continue": "继续",
         "connect": {
-          "signIn": "登录 Google"
+          "signIn": "登录 Google",
+          "finish": "登录以完成",
+          "inOrca": "在电脑上的 Orca 中操作",
+          "orOnComputer": "要使用 {{email}}，请在你的电脑上登录",
+          "signedInAs": "你已登录为 {{email}}",
+          "whichAccount": "{{bot}} 应该使用哪个账户？"
         },
         "connected": {
           "heading": "Google 已连接"
@@ -1337,7 +1345,8 @@
           "copyForAdmin": "复制给管理员",
           "checkAgain": "重新检查",
           "continue": "继续",
-          "startOver": "重新开始"
+          "startOver": "重新开始",
+          "orOnComputer": "请在电脑上的 Orca 中{{action}}"
         },
         "otherAccount": "切换账号",
         "letMe": "这一步我来做",
@@ -1379,6 +1388,15 @@
             "type": "应用类型选择<b>桌面应用</b>，然后点击<b>创建</b>",
             "agent": "如果看到 <b>Use this client for an AI-powered agent</b>，请勾选",
             "download": "点击<b>下载 JSON</b>。Orca 会保存该密钥"
+          },
+          "branding": {
+            "accept": "勾选<b>我同意</b>，然后点击<b>创建</b>",
+            "app": "应用名称 <b>Orca</b>",
+            "begin": "点击<b>开始</b>",
+            "emails": "<b>支持</b>和<b>联系信息</b>填写你自己的邮箱",
+            "isEither": "受众群体：Gmail 选<b>外部</b>，工作账户选<b>内部</b>",
+            "isExternal": "受众群体<b>外部</b>",
+            "isInternal": "受众群体<b>内部</b>"
           }
         },
         "blocker": {
@@ -1393,9 +1411,33 @@
           "needsPermission": "快完成了：请授权 {{services}}。Google 会为每项服务显示一个复选框，请全部勾选",
           "apiOff": "{{services}} 已在 Google Cloud 中停用",
           "adminBlocked": "你公司的 Google 管理员已阻止 {{services}}",
-          "checkFailed": "Orca 无法检查 {{services}}"
+          "checkFailed": "Orca 无法检查 {{services}}",
+          "pausedHere": "已暂停在这里。目前的进度都已保存"
         },
-        "adminRequest": "请在 Google 管理控制台（安全性 › API 控件 › 管理第三方应用访问权限）中将此 Google 应用标记为“可信”：{{clientId}}"
+        "adminRequest": "请在 Google 管理控制台（安全性 › API 控件 › 管理第三方应用访问权限）中将此 Google 应用标记为“可信”：{{clientId}}",
+        "account": {
+          "which": "使用哪个 Google 账户？"
+        },
+        "capsule": {
+          "stopped": "Google 设置已停止"
+        },
+        "changeAccount": "改用其他 Google 账户",
+        "changeServices": "更改 {{bot}} 可使用的内容",
+        "connectHow": "{{bot}} 会在 Google Cloud 中替你完成设置",
+        "connectTitle": "连接 Google",
+        "dontSetUp": "不设置 Google",
+        "endedCapsule": "Google 设置已结束",
+        "fallbackTitle": "Google 设置",
+        "keepChatting": "你可以继续聊天",
+        "letBot": "让 {{bot}} 来做",
+        "paused": "Google 设置已暂停",
+        "savedSoFar": "目前的进度都已保存",
+        "services": {
+          "canUse": "{{bot}} 可以使用哪些内容？",
+          "changesToo": "它可以读取和修改你选择的内容",
+          "findsNames": "它也可以在你的通讯录中按姓名查找联系人"
+        },
+        "stopSetup": "停止设置"
       },
       "importDone": {
         "title": "{{name}} 已从 {{app}} 迁移过来",
@@ -1437,7 +1479,8 @@
         "signingSecret": "签名密钥",
         "sampleCall": "示例调用",
         "send": "发送"
-      }
+      },
+      "finishOnComputer": "请在电脑上的 Orca 中完成"
     },
     "eventRow": {
       "running": "运行中",
@@ -8991,6 +9034,12 @@
         "continue": "在 Slack 中继续",
         "adding": "正在将 {{name}} 添加到 Slack…",
         "ownApproval": "Slack 要求单独批准 {{name}}。"
+      },
+      "admin": {
+        "ask": "请求管理员批准",
+        "asked": "已通知你的 Slack 管理员。",
+        "check": "重新检查",
+        "denied": "Slack 未允许此操作。只有你的 Slack 管理员才能更改。"
       }
     },
     "cloudSignIn": {

@@ -1090,9 +1090,9 @@
       "chip": "Ziel",
       "exitMode": "Zielmodus verlassen",
       "placeholder": "Ziel beschreiben und für beste Ergebnisse messbare Resultate festlegen",
-      "pursuing": "Ziel wird verfolgt",
-      "set": "Ziel festgelegt",
-      "paused": "Pausiertes Ziel",
+      "pursuing": "Ziel",
+      "set": "Ziel",
+      "paused": "Ziel pausiert",
       "blocked": "Ziel blockiert",
       "limited": "Ziel eingeschränkt",
       "clear": "Ziel entfernen",
@@ -1258,7 +1258,10 @@
           "doIt": "Für mich erledigen",
           "guideHere": "Mich hier anleiten",
           "guideBrowser": "Mich im Browser anleiten",
-          "doItNote": "{{bot}} klickt sich durch"
+          "doItNote": "{{bot}} klickt sich durch",
+          "guideBrowserHow": "Du klickst, Schritt für Schritt hier angeleitet",
+          "guideHereHow": "Du klickst, in Orca",
+          "stays": "Deine Anmeldung bleibt auf deinem Computer."
         },
         "progress": {
           "heading": "Google wird eingerichtet",
@@ -1266,7 +1269,12 @@
         },
         "continue": "Fortfahren",
         "connect": {
-          "signIn": "Bei Google anmelden"
+          "signIn": "Bei Google anmelden",
+          "finish": "Zum Abschließen anmelden",
+          "inOrca": "In Orca auf deinem Computer",
+          "orOnComputer": "Um {{email}} zu verwenden, melde dich auf deinem Computer an.",
+          "signedInAs": "Du bist als {{email}} angemeldet.",
+          "whichAccount": "Welches Konto soll {{bot}} verwenden?"
         },
         "connected": {
           "heading": "Google verbunden"
@@ -1284,7 +1292,8 @@
           "copyForAdmin": "Für deinen Administrator kopieren",
           "checkAgain": "Erneut prüfen",
           "continue": "Fortfahren",
-          "startOver": "Neu beginnen"
+          "startOver": "Neu beginnen",
+          "orOnComputer": "{{action}} in Orca auf deinem Computer"
         },
         "otherAccount": "Konto wechseln",
         "letMe": "Das mache ich selbst",
@@ -1326,6 +1335,15 @@
             "type": "Anwendungstyp: <b>Desktop-Anwendung</b>, dann <b>Erstellen</b>.",
             "agent": "Wenn du <b>Diesen Client für einen KI-basierten Agenten verwenden</b> siehst, setze dort ein Häkchen.",
             "download": "Klicke auf <b>JSON herunterladen</b>. Orca speichert den Schlüssel."
+          },
+          "branding": {
+            "accept": "Setze ein Häkchen bei <b>Ich stimme zu</b> und klicke dann auf <b>Erstellen</b>",
+            "app": "App-Name <b>Orca</b>",
+            "begin": "Klicke auf <b>Jetzt starten</b>",
+            "emails": "Deine eigene E-Mail-Adresse für <b>Support</b> und <b>Kontakt</b>",
+            "isEither": "Zielgruppe <b>Extern</b> für Gmail, <b>Intern</b> für Arbeitskonten",
+            "isExternal": "Zielgruppe <b>Extern</b>",
+            "isInternal": "Zielgruppe <b>Intern</b>"
           }
         },
         "blocker": {
@@ -1340,9 +1358,33 @@
           "needsPermission": "Fast geschafft: Erlaube {{services}}. Google zeigt für jeden Dienst ein Kästchen; setze bei allen ein Häkchen.",
           "apiOff": "In Google Cloud deaktiviert: {{services}}.",
           "adminBlocked": "Der Google-Administrator deines Unternehmens hat {{services}} blockiert.",
-          "checkFailed": "Orca konnte {{services}} nicht prüfen."
+          "checkFailed": "Orca konnte {{services}} nicht prüfen.",
+          "pausedHere": "Hier pausiert. Alles Bisherige ist gespeichert."
         },
-        "adminRequest": "Bitte markiere diese Google-App in der Admin-Konsole als „Vertrauenswürdig“ (Sicherheit › API-Steuerung › Zugriff von Drittanbieter-Apps verwalten): {{clientId}}"
+        "adminRequest": "Bitte markiere diese Google-App in der Admin-Konsole als „Vertrauenswürdig“ (Sicherheit › API-Steuerung › Zugriff von Drittanbieter-Apps verwalten): {{clientId}}",
+        "account": {
+          "which": "Welches Google-Konto?"
+        },
+        "capsule": {
+          "stopped": "Google-Einrichtung gestoppt"
+        },
+        "changeAccount": "Anderes Google-Konto verwenden",
+        "changeServices": "Ändern, was {{bot}} verwenden darf",
+        "connectHow": "{{bot}} richtet es für dich in Google Cloud ein.",
+        "connectTitle": "Google verbinden",
+        "dontSetUp": "Google nicht einrichten",
+        "endedCapsule": "Google-Einrichtung beendet",
+        "fallbackTitle": "Google-Einrichtung",
+        "keepChatting": "Du kannst weiterchatten.",
+        "letBot": "{{bot}} das erledigen lassen",
+        "paused": "Google-Einrichtung ist pausiert",
+        "savedSoFar": "Alles Bisherige ist gespeichert.",
+        "services": {
+          "canUse": "Was darf {{bot}} verwenden?",
+          "changesToo": "Er kann lesen und ändern, was du auswählst.",
+          "findsNames": "Er sucht auch Namen in deinen Kontakten."
+        },
+        "stopSetup": "Einrichtung stoppen"
       },
       "importDone": {
         "title": "{{name}} wurde aus {{app}} übernommen",
@@ -1384,7 +1426,8 @@
         "signingSecret": "Signatur-Secret",
         "sampleCall": "Beispielaufruf",
         "send": "Senden"
-      }
+      },
+      "finishOnComputer": "In Orca auf deinem Computer abschließen"
     },
     "eventRow": {
       "running": "Wird ausgeführt",
@@ -9567,6 +9610,12 @@
         "continue": "In Slack fortfahren",
         "adding": "{{name}} wird zu Slack hinzugefügt…",
         "ownApproval": "Slack verlangt für {{name}} eine eigene Genehmigung."
+      },
+      "admin": {
+        "ask": "Admin fragen",
+        "asked": "Dein Slack-Admin wurde benachrichtigt.",
+        "check": "Erneut prüfen",
+        "denied": "Slack hat das nicht erlaubt. Nur dein Slack-Admin kann das ändern."
       }
     },
     "cloudSignIn": {
