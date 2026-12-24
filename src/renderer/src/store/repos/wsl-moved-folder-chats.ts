@@ -86,25 +86,28 @@ export function dropWslMovedFolderChats(
   )
 }
 
+type DrawnTabs = Pick<AppState, 'unifiedTabsByWorktree' | 'groupsByWorktree' | 'layoutByWorktree'>
+
+/** The workspace's tab bar as this window draws it now, in the form a hydration takes. */
+export function drawnTabsSession(state: DrawnTabs, workspaceKey: string): WorkspaceSessionState {
+  const layout = state.layoutByWorktree[workspaceKey]
+  return {
+    ...getDefaultWorkspaceSession(),
+    unifiedTabs: { [workspaceKey]: state.unifiedTabsByWorktree[workspaceKey] ?? [] },
+    tabGroups: { [workspaceKey]: state.groupsByWorktree[workspaceKey] ?? [] },
+    ...(layout ? { tabGroupLayouts: { [workspaceKey]: layout } } : {})
+  }
+}
+
 /** The workspace's saved tabs with only its kept chats, to show again once the host's copy is deleted. */
 export function wslMovedFolderChatSession(
-  state: Pick<
-    AppState,
-    'wslMovedProjects' | 'unifiedTabsByWorktree' | 'groupsByWorktree' | 'layoutByWorktree'
-  >,
+  state: MovedProjects & DrawnTabs,
   workspaceKey: string
 ): WorkspaceSessionState | null {
   if (!holdsWslMovedFolderChat(state, workspaceKey)) {
     return null
   }
-  const layout = state.layoutByWorktree[workspaceKey]
-  return filterWorkspaceSessionTabs(
-    {
-      ...getDefaultWorkspaceSession(),
-      unifiedTabs: { [workspaceKey]: state.unifiedTabsByWorktree[workspaceKey] ?? [] },
-      tabGroups: { [workspaceKey]: state.groupsByWorktree[workspaceKey] ?? [] },
-      ...(layout ? { tabGroupLayouts: { [workspaceKey]: layout } } : {})
-    },
-    (owner, tab) => isWslMovedFolderChat(state.wslMovedProjects, owner, tab)
+  return filterWorkspaceSessionTabs(drawnTabsSession(state, workspaceKey), (owner, tab) =>
+    isWslMovedFolderChat(state.wslMovedProjects, owner, tab)
   )
 }

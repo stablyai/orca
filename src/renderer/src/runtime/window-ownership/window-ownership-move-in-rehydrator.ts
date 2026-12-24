@@ -44,6 +44,11 @@ export type WindowOwnershipMoveInRehydratorDeps = {
       readonly deferHydrationConfirm?: boolean
     }
   ) => Promise<WorkspaceSessionState>
+  /** A host with nothing saved: brings in what the window reads elsewhere, beside its live tabs. */
+  readonly onEmptyRead?: (
+    hostId: ExecutionHostId,
+    workspaceKeys: readonly string[]
+  ) => Promise<void>
   readonly confirmRehydration?: (
     hostId: ExecutionHostId,
     workspaceKeys: readonly string[]
@@ -186,6 +191,13 @@ export function createWindowOwnershipMoveInRehydrator(
         }
         const applied = applyHostRehydration(hostId, entries, session)
         if (applied === 'empty-default') {
+          if (deps.onEmptyRead) {
+            await timers.raceWithTimeout(
+              deps.onEmptyRead(hostId, stillOwned),
+              Math.max(1, deadline - Date.now()),
+              'move-in after an empty read'
+            )
+          }
           await releaseBarrierBounded(hostId)
           return
         }

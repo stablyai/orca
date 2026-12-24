@@ -56,7 +56,12 @@ import { useAppStore } from '../index'
 import { createWindowOwnershipMoveInRehydrator } from '../../runtime/window-ownership/window-ownership-move-in-rehydrator'
 import { setWindowOwnershipSnapshot } from '../../lib/workspace/ownership/window-ownership-client'
 import { dropDepartedWslMovedFolderChats } from './wsl-moved-folder-chat-departure'
-import { readMovedInWslHostSession, wslMovedSessionReadApi } from './wsl-moved-local-session-rows'
+import { getDefaultWorkspaceSession } from '../../../../shared/orca-profiles/constants'
+import {
+  readMovedInWslHostSession,
+  showMovedInWslFolderChats,
+  wslMovedSessionReadApi
+} from './wsl-moved-local-session-rows'
 import {
   collectWslMovedWorkspaceKeysFromSession,
   selectWslMovedChatWorkspaces
@@ -316,7 +321,10 @@ describe('a moved folder workspace', () => {
     )
   })
 
-  it('moves the kept chat with the folder to another window and back', async () => {
+  it.each([
+    ['saved', () => partition(HOST, ['host-1', 'host-2'])],
+    ['no saved', getDefaultWorkspaceSession]
+  ])('moves the kept chat to another window and back with %s host tabs', async (_name, onHost) => {
     await hydrate()
     await connect()
     useAppStore.setState({ workspaceSessionReady: true })
@@ -326,13 +334,14 @@ describe('a moved folder workspace', () => {
         ownerByWorkspace: { [`${HOST}|${KEY}`]: windowKey }
       })
     const stopDeparture = dropDepartedWslMovedFolderChats(useAppStore.getState)
+    const read = {
+      get: async (id?: ExecutionHostId) => (id === HOST ? onHost() : partition('local', ['kept']))
+    }
     const rehydrator = createWindowOwnershipMoveInRehydrator({
       store: useAppStore,
-      getSession: (hostId, options) =>
-        readMovedInWslHostSession([moved], hostId, options, {
-          get: async (id) =>
-            id === HOST ? partition(HOST, ['host-1', 'host-2']) : partition('local', ['kept'])
-        }),
+      getSession: (hostId, options) => readMovedInWslHostSession([moved], hostId, options, read),
+      onEmptyRead: (hostId, keys) =>
+        showMovedInWslFolderChats(useAppStore.getState, hostId, keys, read),
       acknowledged: new AcknowledgedWorkspaceSessionEntries(),
       onResumeAfterHold: () => {},
       runHydration: (apply) => apply()
