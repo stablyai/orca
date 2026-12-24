@@ -1,13 +1,13 @@
 import {
   cachedPersistedWindowsPathSegments,
   mergePersistedWindowsPathAsync
-} from '../../pty/environment/windows-environment-path'
-import { mergeWindowsPathSegments } from '../../pty/environment/windows-path-segment-merge'
-import { createWindowsAppPathSnapshot } from '../../pty/environment/windows-app-path'
+} from '../pty/environment/windows-environment-path'
+import { mergeWindowsPathSegments } from '../pty/environment/windows-path-segment-merge'
+import { createWindowsAppPathSnapshot } from '../pty/environment/windows-app-path'
 import {
   readGuestWindowsDriveMounts,
   withoutWindowsDriveMountDirs
-} from '../../wsl/filesystem/wsl-guest-windows-drive-path'
+} from '../wsl/filesystem/wsl-guest-windows-drive-path'
 
 function stringOnlyProcessEnv(env: NodeJS.ProcessEnv): Record<string, string> {
   const result: Record<string, string> = {}

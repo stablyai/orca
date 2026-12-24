@@ -7,7 +7,7 @@ import {
   resolveCommandOnLocalPath
 } from '../command-path/command-path-resolver'
 import { hydrateShellPathForAgentDetection } from '../command-path/agent-detection-shell-path'
-import { buildLocalPreflightEnv } from '../ipc/preflight/preflight-local-env'
+import { buildLocalPreflightEnv } from '../preflight/preflight-local-env'
 import { withWindowsDiscoveryPath } from '../pty/environment/windows-app-path'
 import { detectInstalledAgents } from '../preflight/installed-agent-detection'
 import { resolveGitBashPathAsync } from '../pty/shell-startup/git-bash'

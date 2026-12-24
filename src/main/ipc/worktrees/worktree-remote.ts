@@ -120,9 +120,9 @@ import {
   computeWorkspaceRootAsync,
   ensurePathWithinWorkspace,
   getWorktreePathSettings
-} from './paths/worktree-logic'
-import { resolveWorktreeCreateDisplayNameRequest } from './creation/worktree-display-name'
-import { mergeWorktree } from './metadata/worktree-metadata-merge'
+} from '../../workspaces/paths/worktree-logic'
+import { resolveWorktreeCreateDisplayNameRequest } from '../../workspaces/creation/worktree-display-name'
+import { mergeWorktree } from '../../workspaces/catalog/worktree-metadata-merge'
 import { resolveCreatedWorktree } from './creation/created-worktree-reconciliation'
 import { notifyLineageRepos } from '../../workspaces/catalog/worktree-lineage-change-notification'
 import { composeWorktreeId, getRepoIdFromWorktreeId } from '../../../shared/worktree/id'

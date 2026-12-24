@@ -559,10 +559,6 @@
 1 src/main/ipc/orca-uninstall.ts
 2 src/main/ipc/plugins/plugin-management-ipc.ts # moved from plugins.ts for lazy IPC loading
 1 src/main/ipc/plugins/plugins.ts # lazy loader references registerPluginManagementHandlers
-2 src/main/ipc/preflight/preflight-command-exec.ts
-1 src/main/ipc/preflight/preflight-local-env.ts
-1 src/main/ipc/preflight/preflight-wsl-agent-detection.ts
-1 src/main/ipc/preflight/preflight-wsl-command.ts
 10 src/main/ipc/profiles/orca-profile-action-handlers.ts # action charges moved from orca-profiles.ts; the module imports on first invoke, so the sync fs helpers never run at boot
 2 src/main/ipc/profiles/orca-profiles.ts # eager list handler reads the profile index once; the action-handler name is only the lazy loader binding
 2 src/main/ipc/pty/delivery/producer-sync.ts
@@ -955,6 +951,10 @@
 3 src/main/preflight/agent-command-detection.ts
 1 src/main/preflight/agent-detection.ts
 1 src/main/preflight/installed-agent-detection.ts
+2 src/main/preflight/preflight-command-exec.ts
+1 src/main/preflight/preflight-local-env.ts
+1 src/main/preflight/preflight-wsl-agent-detection.ts
+1 src/main/preflight/preflight-wsl-command.ts
 1 src/main/project-groups/nested-repo-discovery.ts
 2 src/main/provider-process/managed-provider-process.ts
 2 src/main/provider-process/provider-executable-missing.ts
