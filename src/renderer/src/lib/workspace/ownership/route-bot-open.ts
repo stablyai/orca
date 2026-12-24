@@ -91,16 +91,17 @@ export function routeBotOpen(
     }
     onResult?.(false)
   }
-  void openBot(
-    {
-      hostId: bot.hostId,
-      homeWorkspaceKey,
-      botId: bot.id,
-      target,
-      ...(reviewId ? { reviewId } : {})
-    },
-    pdfTurn
-  ).then((result) => (result?.ok ? onResult?.(true) : fail('owner_rejected')), fail)
+  const request = {
+    hostId: bot.hostId,
+    homeWorkspaceKey,
+    botId: bot.id,
+    target,
+    ...(reviewId ? { reviewId } : {})
+  }
+  void (pdfTurn === undefined ? openBot(request) : openBot(request, pdfTurn)).then(
+    (result) => (result?.ok ? onResult?.(true) : fail('owner_rejected')),
+    fail
+  )
   return true
 }
 

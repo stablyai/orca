@@ -2,11 +2,14 @@
 import { expect, it, vi } from 'vitest'
 import { pdfViewPositionCache } from '@/components/editor/model-lifetime/retention/editor-view-state-cache'
 import { beginLinkOpenRequest } from '@/lib/links/link-open-request'
-import { isPdfPageRequestReady, pdfPageSessionNonceAfterLoad } from './pdf-page-request'
+import {
+  isPdfPageRequestReady,
+  pdfPageSessionNonceAfterLoad,
+  requestPdfPage
+} from './pdf-page-request'
 import { setup, settle } from './pdf-viewer-session-test-fixture'
 import { createPendingPdfPageRequest } from './pdf-pending-page-request'
 import { createOwnedPdfPageClaim } from './pdf-owner-page-claim'
-import { requestPdfPage } from './pdf-page-request'
 
 it('restores and records after a cancelled or failed pending jump', async () => {
   for (const kind of ['missing', 'failure-before-loaded', 'failure-after-loaded']) {
