@@ -1,5 +1,5 @@
 import type { JiraSite, JiraSiteSelection } from '../../../../../src/shared/jira/jira-types'
-import { translate } from '../../../i18n/mobile-i18n'
+import { translate, type Translate } from '../../../i18n/mobile-i18n'
 import type { UnvalidatedRpcRequestPort } from '../../../transport/rpc/unvalidated-rpc-request-port'
 import type { RpcResponse } from '../../../transport/rpc/rpc-wire-types'
 import { jiraConnectionStatusSchema } from './jira-reply-schema'
@@ -102,14 +102,14 @@ export async function readJiraConnection(
   )
 }
 
-export function jiraSiteLabel(site: JiraSite): string {
+export function jiraSiteLabel(site: JiraSite, t: Translate): string {
   const label =
     site.displayName.trim() || site.siteUrl.replace(/^https?:\/\//, '').replace(/\/+$/, '')
   if (site.oauthStatus === 'sign-in-again') {
-    return translate('tasks.jira.oauth.signInAgain', '{{site}} · Sign in again', { site: label })
+    return t('tasks.jira.oauth.signInAgain', '{{site}} · Sign in again', { site: label })
   }
   if (site.oauthStatus === 'inaccessible') {
-    return translate('tasks.jira.oauth.inaccessible', '{{site}} · Site no longer accessible', {
+    return t('tasks.jira.oauth.inaccessible', '{{site}} · Site no longer accessible', {
       site: label
     })
   }

@@ -121,7 +121,7 @@ export function useMobileTasksPickerProjection(model: DetailCommentRenderersMode
       { value: 'all', label: t('tasks.pickerProjection.allSites', 'All sites') },
       ...jiraConnection.sites.map((site) => ({
         value: site.id,
-        label: jiraSiteLabel(site),
+        label: jiraSiteLabel(site, t),
         subtitle: site.siteUrl
       }))
     ],

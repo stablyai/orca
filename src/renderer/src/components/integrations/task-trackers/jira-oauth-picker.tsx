@@ -8,6 +8,17 @@ import { useTranslate } from '@/i18n/use-translate'
 import { appStoreActions } from '@/store/actions'
 import type { JiraOAuthSitePicker } from '../../../../../shared/jira/jira-types'
 
+// Module-level so the hook has no try/finally, which React Compiler can't compile.
+async function settle<T>(
+  run: () => Promise<T>
+): Promise<{ ok: true; value: T } | { ok: false; error: unknown }> {
+  try {
+    return { ok: true, value: await run() }
+  } catch (error) {
+    return { ok: false, error }
+  }
+}
+
 export function useJiraOAuthPicker(open: boolean, onConnected: () => void) {
   const mounted = useMountedRef()
   const operation = useRef<{ cancelled: boolean } | null>(null)
@@ -37,6 +48,15 @@ export function useJiraOAuthPicker(open: boolean, onConnected: () => void) {
     }
   }
 
+  function fail(failure: unknown): void {
+    setError(
+      failure instanceof Error
+        ? taskProviderErrorText(failure.message)
+        : t('jira.oauth.failed', 'Jira sign-in failed.')
+    )
+    setPicker(null)
+  }
+
   async function submit(): Promise<void> {
     const { oauthStart, oauthFinish } = window.api.jira
     if (!oauthStart || !oauthFinish || busy) {
@@ -46,34 +66,31 @@ export function useJiraOAuthPicker(open: boolean, onConnected: () => void) {
     operation.current = active
     setBusy(true)
     setError(null)
-    try {
-      if (picker) {
-        await oauthFinish(picker.ticket, chosen)
+    if (picker) {
+      const finished = await settle(() => oauthFinish(picker.ticket, chosen))
+      if (finished.ok) {
         void appStoreActions.checkJiraConnection()
-        if (mounted.current && !active.cancelled) {
+      }
+      if (mounted.current && !active.cancelled) {
+        if (finished.ok) {
           operation.current = null
           onConnected()
+        } else {
+          fail(finished.error)
         }
-      } else {
-        const result = await oauthStart()
-        if (mounted.current && !active.cancelled) {
-          setPicker(result)
-          setChosen([])
-        }
-      }
-    } catch (failure) {
-      if (mounted.current && !active.cancelled) {
-        setError(
-          failure instanceof Error
-            ? taskProviderErrorText(failure.message)
-            : t('jira.oauth.failed', 'Jira sign-in failed.')
-        )
-        setPicker(null)
-      }
-    } finally {
-      if (mounted.current && !active.cancelled) {
         setBusy(false)
       }
+      return
+    }
+    const started = await settle(oauthStart)
+    if (mounted.current && !active.cancelled) {
+      if (started.ok) {
+        setPicker(started.value)
+        setChosen([])
+      } else {
+        fail(started.error)
+      }
+      setBusy(false)
     }
   }
 
