@@ -7,6 +7,8 @@ import {
 } from '../../core'
 import { isPersonCaller } from '../orchestration/access/worker-approval-access'
 import { namedOrCallerBot } from '../bots-caller-bot'
+import { botOfSession } from '../../../../bots/bot-session-tabs'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import { getRepoIdFromWorktreeId } from '../../../../../shared/worktree/id'
 import {
   SECRET_REQUEST_WAIT_DEFAULT_MS,
@@ -21,13 +23,11 @@ import {
 } from '../../../../../shared/secret-requests/secret-request-contract'
 import { isAllowedProjectSecretEnvName } from '../../../../credentials/project-secrets/project-runtime-secret-env'
 import {
+  SECRET_REQUESTS_OPEN_PER_REQUESTER,
   SecretRequestRegistry,
   type SecretRequestTarget
 } from '../../../../secret-requests/secret-request-registry'
-import {
-  createSecretRequestDelivery,
-  sweepSecretRequestFiles
-} from '../../../../secret-requests/secret-request-delivery'
+import { createSecretRequestDelivery } from '../../../../secret-requests/secret-request-delivery'
 import { rememberKnownSecret } from '../../../../../shared/observability/known-secret-redaction'
 import { createSecretVerifyStore } from '../../../../secret-requests/secret-verify-store'
 
@@ -47,7 +47,6 @@ function registryFor(runtime: RpcContext['runtime']): SecretRequestRegistry {
   if (registry) {
     return registry
   }
-  sweepSecretRequestFiles()
   registry = new SecretRequestRegistry(
     createSecretRequestDelivery({
       listProjects: () => runtime.listProjects(),
@@ -131,6 +130,29 @@ function targetOf(params: SecretRequestCreateParams, ctx: RpcContext): SecretReq
   return { scope: 'bot', ...projectOf({ projectId: bot.projectId }, ctx) }
 }
 
+/** Who asks, by the caller's own ids: a paired client's session id names nothing on this host. */
+function requesterOf(
+  params: SecretRequestCreateParams,
+  ctx: RpcContext
+): { requester: string; askedFrom?: string } {
+  const sessionId = ctx.pairedDeviceId === undefined ? params.callerSessionId : undefined
+  const bot =
+    sessionId && ctx.runtime.bots.enabled() ? botOfSession(ctx.runtime.bots, sessionId) : null
+  const place = params.worktreeId
+    ? ctx.runtime.getWorkspaceLabel(params.worktreeId, LOCAL_EXECUTION_HOST_ID)
+    : null
+  const askedFrom =
+    bot?.name ?? (place ? [place.repo, place.workspace].filter(Boolean).join(' / ') : undefined)
+  return {
+    requester: JSON.stringify([
+      ctx.pairedDeviceId ?? null,
+      params.worktreeId ?? null,
+      sessionId ?? null
+    ]),
+    ...(askedFrom ? { askedFrom } : {})
+  }
+}
+
 function friendly(error: unknown): never {
   const message = error instanceof Error ? error.message : String(error)
   if (message === 'secret_request_not_found') {
@@ -138,6 +160,11 @@ function friendly(error: unknown): never {
   }
   if (message === 'secret_request_closed') {
     throw new InvalidArgumentError('This secret request was already answered or has ended.')
+  }
+  if (message === 'secret_request_too_many') {
+    throw new InvalidArgumentError(
+      `This agent already has ${SECRET_REQUESTS_OPEN_PER_REQUESTER} secret requests open. Wait for one to end, or withdraw one, before asking again.`
+    )
   }
   if (message === 'secret_verify_open') {
     throw new InvalidArgumentError('A verify request for this name is already open on this host.')
@@ -169,7 +196,8 @@ export const SECRET_REQUEST_METHODS = [
           name: params.name,
           why: params.why,
           target,
-          ttlMs: params.timeoutMs ?? SECRET_REQUEST_TTL_MS
+          ttlMs: params.timeoutMs ?? SECRET_REQUEST_TTL_MS,
+          ...requesterOf(params, ctx)
         })
       } catch (error) {
         friendly(error)

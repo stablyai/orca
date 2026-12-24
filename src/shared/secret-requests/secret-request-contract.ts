@@ -68,6 +68,8 @@ export const SecretRequestCard = lazyZodSchema(() =>
     scope: z.enum(SECRET_REQUEST_SCOPES),
     /** Where a kept value is saved: the project's name, also for a bot's request. */
     keptIn: z.string().nullable(),
+    /** The asking bot, else the workspace it says it runs in; reported by the caller, so a hint. */
+    askedFrom: z.string().optional(),
     /** Set on a verify-only request: the answer is compared on the host, never kept. */
     verify: z.object({ triesLeft: z.number().int().nonnegative() }).optional(),
     /** Set on `orca secret set`: the answer is sealed as the value verify requests compare with. */

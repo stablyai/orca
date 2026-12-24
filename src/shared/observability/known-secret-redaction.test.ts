@@ -31,6 +31,11 @@ describe('known secret redaction', () => {
     expect(redactString('port 17391')).toBe('port 17391')
   })
 
+  it('does not remember an answer shorter than a PIN', () => {
+    rememberKnownSecret('ONE_CHAR', 'a')
+    expect(redactString('this is a test')).toBe('this is a test')
+  })
+
   it('leaves an earlier mask whole on a repeat pass', () => {
     rememberKnownSecret('TAG_WORD', 'labeled')
     expect(redactString('[redacted:labeled-kv] and labeled')).toBe(

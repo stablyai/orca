@@ -35958,6 +35958,8 @@
       "keptForProject": "Kept sealed on this host as a secret of {{keptIn}}, replacing any {{name}} there. The project's terminals and agents get it; bot turns don't.",
       "title": "An agent asks for {{name}}",
       "onHost": "On {{hostName}}",
+      "from": "From {{askedFrom}}",
+      "fromOnHost": "From {{askedFrom}} on {{hostName}}",
       "valueLabel": "Value for {{name}}",
       "privacy": "The value stays out of the agent's chat and is masked in its command output, but the agent can still use it.",
       "decline": "Decline",

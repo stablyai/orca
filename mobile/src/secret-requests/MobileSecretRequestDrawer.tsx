@@ -133,6 +133,11 @@ function MobileSecretRequestDrawer({
           busy
         }}
       />
+      {card?.askedFrom ? (
+        <SettingsNote>
+          {t('secretRequests.from', 'From {{askedFrom}}', { askedFrom: card.askedFrom })}
+        </SettingsNote>
+      ) : null}
       <SettingsNote>{card?.why ?? ''}</SettingsNote>
       <ListGroup style={groupFieldStyles.underHeader}>
         <TextField

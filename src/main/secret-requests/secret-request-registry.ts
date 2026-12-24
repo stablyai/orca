@@ -21,6 +21,7 @@ export type SecretRequestTarget =
 
 type Entry = {
   card: SecretRequestCard
+  requester: string
   claim: string
   target: SecretRequestTarget
   outcome: SecretRequestOutcome | null
@@ -44,6 +45,8 @@ export type SecretRequestVerifyValues = {
 
 // A requester that comes back a little late still reads how its request ended.
 const SETTLED_KEEP_MS = 2 * 60_000
+// Open cards per requester: a looping agent can't flood the desktop and the phone.
+export const SECRET_REQUESTS_OPEN_PER_REQUESTER = 5
 // Wrong verify answers per name, across requests, before new ones for it are refused.
 const VERIFY_WRONG_LIMIT = 6
 const VERIFY_WRONG_WINDOW_MS = 15 * 60_000
@@ -65,7 +68,15 @@ export class SecretRequestRegistry {
     private readonly now: () => number = Date.now
   ) {}
 
-  create(input: { name: string; why: string; target: SecretRequestTarget; ttlMs: number }): {
+  create(input: {
+    name: string
+    why: string
+    target: SecretRequestTarget
+    ttlMs: number
+    /** Who asks, for the open-card cap: the caller's own workspace and session. */
+    requester: string
+    askedFrom?: string
+  }): {
     requestId: string
     claim: string
     expiresAt: number
@@ -75,6 +86,12 @@ export class SecretRequestRegistry {
     const createdAt = this.now()
     const expiresAt = createdAt + input.ttlMs
     const verify = input.target.scope === 'verify'
+    const open = [...this.entries.values()].filter(
+      (entry) => entry.outcome === null && entry.requester === input.requester
+    )
+    if (open.length >= SECRET_REQUESTS_OPEN_PER_REQUESTER) {
+      throw new Error('secret_request_too_many')
+    }
     if (verify) {
       this.admitVerify(input.name)
     }
@@ -90,12 +107,14 @@ export class SecretRequestRegistry {
           input.target.scope === 'project' || input.target.scope === 'bot'
             ? input.target.keptIn
             : null,
+        ...(input.askedFrom ? { askedFrom: input.askedFrom } : {}),
         ...(verify ? { verify: { triesLeft: SECRET_VERIFY_TRIES } } : {}),
         ...(input.target.scope === 'set' ? { setsVerifyValue: true as const } : {}),
         createdAt,
         expiresAt
       },
       claim,
+      requester: input.requester,
       target: input.target,
       outcome: null,
       answering: false,
@@ -153,7 +172,8 @@ export class SecretRequestRegistry {
 
   cancel(requestId: string, claim: string): void {
     const entry = this.claimed(requestId, claim)
-    // A comparison reads its outcome after the await, so a verify request can end meanwhile.
+    // A delivery runs on: it may have sealed the value already, so it settles as provided. A
+    // comparison reads its outcome after the await, so a verify request can end meanwhile.
     if (entry.answering && !entry.card.verify) {
       return
     }

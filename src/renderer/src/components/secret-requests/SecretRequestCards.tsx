@@ -88,9 +88,18 @@ export function SecretRequestCard({
                     })}
             </h3>
           </div>
-          {hostName ? (
+          {card.askedFrom || hostName ? (
             <p className="text-xs text-muted-foreground [overflow-wrap:anywhere]">
-              {t('secretRequests.card.onHost', 'On {{hostName}}', { hostName })}
+              {card.askedFrom && hostName
+                ? t('secretRequests.card.fromOnHost', 'From {{askedFrom}} on {{hostName}}', {
+                    askedFrom: card.askedFrom,
+                    hostName
+                  })
+                : card.askedFrom
+                  ? t('secretRequests.card.from', 'From {{askedFrom}}', {
+                      askedFrom: card.askedFrom
+                    })
+                  : t('secretRequests.card.onHost', 'On {{hostName}}', { hostName })}
             </p>
           ) : null}
           <p className="text-sm [overflow-wrap:anywhere]">{card.why}</p>

@@ -1,5 +1,7 @@
 // Shorter values match only as whole tokens, so a PIN can't erase parts of ordinary words.
 const WHOLE_TOKEN_BELOW_LENGTH = 6
+// Shorter answers ("a", "1", "ok") are ordinary words and too few to guard; a 4-digit PIN still counts.
+const REMEMBER_FROM_LENGTH = 4
 
 type KnownSecret = { value: string; name: string; table: Int32Array }
 
@@ -85,7 +87,7 @@ export function hasKnownSecrets(): boolean {
 
 /** Remembers `value` so redaction replaces it with `[redacted:NAME]`. */
 export function rememberKnownSecret(name: string, value: string): void {
-  if (value.length === 0) {
+  if (value.length < REMEMBER_FROM_LENGTH) {
     return
   }
   known = [

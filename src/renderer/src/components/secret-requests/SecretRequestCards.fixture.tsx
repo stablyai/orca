@@ -14,6 +14,7 @@ export const projectScope = defineFixture({
           why: 'Publish acme-web 2.4.0 to the registry',
           scope: 'project',
           keptIn: 'acme-web',
+          askedFrom: 'acme-web / release-2.4',
           createdAt: now,
           expiresAt: now + 30 * 60_000
         },
