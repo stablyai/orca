@@ -22,6 +22,7 @@ export {
 import type * as accountTypes from '../../shared/agent-accounts/antigravity/antigravity-account-types'
 import * as signInFailure from './antigravity-sign-in-failure'
 import { agyLoginAnswer, agyLoginLink } from './antigravity-sign-in-url'
+import { errorMessage } from '../../shared/errors/error-message'
 import { HOST_COPY } from '../../shared/host-copy/host-copy'
 
 // Google's sign-in page stays usable about this long.
@@ -154,7 +155,7 @@ async function runFlow(current: Flow, host: AntigravityChatSignInHost): Promise<
     const { value } = antigravityChatSignIn.get()
     if (signedIn && value.flow?.flowId === current.id) {
       // The account agy signed in to wasn't saved, so the flow ends failed rather than signedIn.
-      const reason = error instanceof Error ? error.message : String(error)
+      const reason = errorMessage(error)
       console.warn('[antigravity] agy signed in, but the account was not saved:', reason)
       const failed = `Antigravity signed in, but Orca couldn't save the account: ${reason}`
       antigravityChatSignIn.set({

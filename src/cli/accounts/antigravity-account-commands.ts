@@ -12,6 +12,7 @@ import {
   ANTIGRAVITY_ACCOUNTS_RUNTIME_CAPABILITY,
   ANTIGRAVITY_CHAT_SIGN_IN_WAIT_RUNTIME_CAPABILITY
 } from '../../shared/remote-runtime/protocol/account-runtime-capabilities'
+import { errorMessage } from '../../shared/errors/error-message'
 import type { RuntimeStatus } from '../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { HandlerContext } from '../dispatch/dispatch'
 import { printResult } from '../output/command-result-output'
@@ -157,7 +158,7 @@ function relayPastedCode(ctx: HandlerContext, flowId: string): () => void {
       .then(() => process.stderr.write('Got it. Finishing…\n'))
       .catch((error: unknown) => {
         sent = false
-        process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`)
+        process.stderr.write(`${errorMessage(error)}\n`)
       })
   })
   return () => lines.close()
@@ -227,7 +228,7 @@ export async function addAntigravityAccount(ctx: HandlerContext): Promise<void> 
   const list = await ctx.client
     .call<AntigravityAccountState>('accounts.antigravityList', { runtime: 'host' })
     .catch((error: unknown) => {
-      const reason = error instanceof Error ? error.message : String(error)
+      const reason = errorMessage(error)
       process.stderr.write(
         `Antigravity account added, but the account list couldn't be read: ${reason}\nSee it with \`${cli} account list --agent antigravity\`.\n`
       )
