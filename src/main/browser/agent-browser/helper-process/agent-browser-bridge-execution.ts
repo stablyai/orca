@@ -1,6 +1,7 @@
 import { execFile } from 'node:child_process'
 import type { WebContents } from 'electron'
 import { BrowserError } from '../../browser-error'
+import { viewerOwnsViewport } from '../../cdp/debugger/guest-cdp-command'
 import { assertTeamAllowsBrowserUse } from '../../browser-team-policy'
 import { getActiveRpcCaller } from '../../../runtime/rpc/callers/active-call'
 import { isAgentRpcCaller } from '../../../runtime/rpc/callers/rpc-caller-identity'
@@ -14,7 +15,6 @@ import {
   unconfirmedOfflineWrite
 } from '../protocol/agent-browser-offline'
 import { translateResult } from '../protocol/agent-browser-bridge-result'
-import { scrubBrowserPasswordText } from '../../../browser-passwords/browser-password-agent-reply-scrub'
 import {
   AGENT_BROWSER_BATCH_ARGS,
   agentBrowserBatchInput,
@@ -87,6 +87,24 @@ export abstract class AgentBrowserBridgeExecution extends AgentBrowserBridgeTabs
     }
   }
 
+  protected async connectDeviceSession(sessionName: string, session: SessionState): Promise<void> {
+    const guest = this.getWebContents(session.webContentsId)
+    if (!guest || !viewerOwnsViewport(guest)) {
+      return
+    }
+    const strikes = session.consecutiveTimeouts
+    const timeoutError = new BrowserError('browser_timeout', 'Device connection timed out')
+    try {
+      const probe = { timeoutMs: 8000, timeoutError, connectOnly: true }
+      await this.execAgentBrowser(sessionName, ['get', 'url'], probe)
+    } catch (error) {
+      if (error === timeoutError || this.sessions.get(sessionName) !== session) {
+        throw error
+      }
+    }
+    session.consecutiveTimeouts = strikes
+  }
+
   protected async execAgentBrowser(
     sessionName: string,
     commandArgs: string[],
@@ -112,7 +130,8 @@ export abstract class AgentBrowserBridgeExecution extends AgentBrowserBridgeTabs
     const managesInterceptRoutes =
       commandArgs[0] === 'network' && (commandArgs[1] === 'route' || commandArgs[1] === 'unroute')
 
-    const needsInit = !session.initialized
+    // Leave pending routes to the actual command instead of starting an unbounded second helper.
+    const needsInit = !session.initialized && !execOptions?.connectOnly
 
     const pointAtTarget = ELEMENT_COMMANDS_WITHOUT_POINTER.has(commandArgs[0] ?? '')
     if (pointAtTarget) {
@@ -286,12 +305,10 @@ export abstract class AgentBrowserBridgeExecution extends AgentBrowserBridgeTabs
 
   protected createCommandError(
     sessionName: string,
-    rawMessage: string,
+    message: string,
     fallbackCode: string,
     webContentsId?: number
   ): BrowserError {
-    // A failed helper's stderr or error reaches here without translateResult; it can quote the page.
-    const message = scrubBrowserPasswordText(rawMessage)
     // Connection refusal proves page loss only when the target is also gone.
     if (
       fallbackCode === 'browser_error' &&

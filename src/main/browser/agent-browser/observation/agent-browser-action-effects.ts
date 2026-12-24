@@ -2,13 +2,13 @@ import { redactKagiSessionToken } from '../../../../shared/browser/navigation/br
 import { setTimeout as delay } from 'node:timers/promises'
 import type { WebContents } from 'electron'
 import type { BrowserActionEffects } from '../../../../shared/browser/runtime/runtime-browser-contracts'
-import { isRecord } from '../../../../shared/agent-status/child-work/agent-status-child-work-value-guards'
 import type { BrowserPageEvent } from '../../guest-lifecycle/page-activity/browser-page-events'
 import { readPageChange } from './agent-browser-snapshot-delta'
 import { isLoadingMainFrame } from '../commands/agent-browser-navigation-settle'
 import { getBrowserPasskeyRequest } from '../../webauthn/browser-passkey-requests'
 import { applyActionAuthEffects, type BrowserAuthNoticeProfile } from './browser-auth-notice'
 import { waitForDomQuiet } from './agent-browser-dom-quiet'
+import { isPlainRecord } from '../../../../shared/validation/plain-record'
 import { scrubThenEllipsize } from '../../../browser-passwords/browser-password-agent-reply-scrub'
 
 // Settle like ChatGPT's browser: wait for a started navigation, then for a short DOM-quiet window.
@@ -68,7 +68,7 @@ export async function runWithActionEffects<T>(
     }
     const result = await action()
     const effects = await settle(host, watch, events, start, startTabs)
-    return isRecord(result) ? { ...result, effects: withoutStated(effects, result) } : result
+    return isPlainRecord(result) ? { ...result, effects: withoutStated(effects, result) } : result
   } finally {
     watch.stop()
     unobserve()
