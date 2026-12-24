@@ -115,7 +115,7 @@ export class GoogleSetupRunFile {
     if (this.runs !== null) {
       return botId && this.decisions.has(botId) ? this.requireSaved(botId) : Promise.resolve()
     }
-    this.loading ??= this.read(this.path(), this.readFailedAt !== null)
+    this.loading ??= this.read(this.path())
       .catch((error: unknown) => {
         if (!this.runs) {
           this.handleReadError(error)

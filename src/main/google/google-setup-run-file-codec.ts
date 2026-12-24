@@ -14,26 +14,26 @@ export function parseGoogleSetupRunsText(text: string): GoogleSetupRunMap {
 }
 
 export function createGoogleSetupRunReader() {
-  let invalidVersion: string | undefined
-  return async (path: string, retrying: boolean) => {
-    // Only retries need a stat. A repair should take effect even inside the passive cooldown.
-    const version = retrying
+  let failedParse: { version: string | undefined } | undefined
+  return async (path: string) => {
+    // A failed read can retry directly. Only check file metadata before repeating a failed parse.
+    const version = failedParse
       ? await stat(path, { bigint: true }).then(
           (s) => `${s.dev}:${s.ino}:${s.size}:${s.mtimeNs}:${s.ctimeNs}`,
           () => undefined
         )
       : undefined
-    if (version && version === invalidVersion) {
+    if (version && version === failedParse?.version) {
       return null
     }
-    invalidVersion = undefined
+    failedParse = undefined
     const text = await readFile(path, 'utf-8')
     try {
       return text.length > 64 * 1024
         ? await readLargeGoogleSetupRuns(text)
         : parseGoogleSetupRunsText(text)
     } catch (error) {
-      invalidVersion = version
+      failedParse = { version }
       throw error
     }
   }
