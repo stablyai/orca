@@ -6,9 +6,13 @@ import {
   findLandedUnconfirmedSends,
   type UnconfirmedSend
 } from '../drafts/mobile-native-chat-draft-reconcile'
-import { returnMobileNativeChatInFlightSend } from '../drafts/mobile-native-chat-draft-store'
+import {
+  returnMobileNativeChatInFlightSend,
+  pauseUnconfirmedAnnotationBatch
+} from '../drafts/mobile-native-chat-draft-store'
 import {
   claimMobileNativeChatInFlightSends,
+  holdSubmittedAnnotations,
   releaseMobileNativeChatInFlightSends,
   settleMobileNativeChatInFlightSend,
   useMobileNativeChatSavedInFlightVersion
@@ -121,6 +125,9 @@ export function useMobileNativeChatUnconfirmedSends(args: {
       deadlines.hold(entry, () => {
         unconfirmedRef.current = unconfirmedRef.current.filter((held) => held !== entry)
         entry.onUnconfirmed()
+        if (entry.inFlightId) {
+          pauseUnconfirmedAnnotationBatch(entry.inFlightId)
+        }
         settleMobileNativeChatInFlightSend(entry.inFlightId)
       })
     },
@@ -134,6 +141,7 @@ export function useMobileNativeChatUnconfirmedSends(args: {
       onUnconfirmed: () => void,
       inFlightId: string | null = null
     ) => {
+      holdSubmittedAnnotations(inFlightId)
       if (!mountedRef.current) {
         releaseMobileNativeChatInFlightSends(inFlightId ? [inFlightId] : [])
         return

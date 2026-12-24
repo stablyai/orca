@@ -128,6 +128,30 @@ function deviceStoreBackend(workspace: Workspace, legacyKey: string): DurableDra
   }
 }
 
+function draftBackend(workspace: Workspace, legacyKey: string): DurableDraftRowBackend {
+  const backend = deviceStoreBackend(workspace, legacyKey)
+  return {
+    ...backend,
+    read: async () => {
+      const result = await backend.read()
+      if (result.ok && result.value) {
+        // A save can initiate this read too. Do not start a restored hold before its notes load.
+        const drafts = parseSavedDrafts(result.value)
+        const needsNotes = [...drafts.values()].some((draft) =>
+          draft.inFlight.some((send) => send.omitFromHistory)
+        )
+        if (
+          needsNotes &&
+          !(await loadMobileNativeChatAnnotations(workspace.hostId, workspace.worktreeId))
+        ) {
+          return { ok: false }
+        }
+      }
+      return result
+    }
+  }
+}
+
 function workspaceFor(hostId: string, worktreeId: string): Workspace {
   const legacyKey = workspaceScopedKey(LEGACY_PREFIX, hostId, worktreeId)
   let workspace = workspaces.get(legacyKey)
@@ -140,7 +164,7 @@ function workspaceFor(hostId: string, worktreeId: string): Workspace {
       editedTabs: new Set(),
       omittedText: new Set(),
       row: durableDraftRow(legacyKey, {
-        backend: () => deviceStoreBackend(created, legacyKey),
+        backend: () => draftBackend(created, legacyKey),
         snapshot: () => snapshot(created),
         saved: () => {
           // A successful write may have left oversized drafts in memory.
@@ -200,7 +224,6 @@ function snapshot(workspace: Workspace): unknown {
   return savedDraftsValue(drafts)
 }
 
-/** Restores a workspace's saved chat drafts once per page; later calls wait for that load. */
 /** True once the saved drafts are in; a refused read leaves them for a later retry. */
 export async function loadMobileNativeChatDrafts(
   hostId: string,

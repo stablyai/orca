@@ -134,3 +134,165 @@ it('keeps a recovered private body out of legacy drafts and queues across anothe
     { text: body, omitFromHistory: true, paused: 'closed' }
   ])
 })
+
+const annotationKey = workspaceScopedKey('orca:chatAnnotations:v1:', 'h', 'w')
+const legacyNote = { id: 'old', quote: 'excerpt', comment: 'private', createdAt: 1, updatedAt: 1 }
+const legacySend = {
+  id: 'reused',
+  kind: 'structured' as const,
+  sessionId: 'session',
+  text: 'intro\n\n> excerpt\n\nprivate',
+  normalizedText: 'intro\n\n> excerpt\n\nprivate'
+}
+
+async function seedLegacySend() {
+  const store = createInMemoryAsyncStorage()
+  await store.setItem(
+    mainKey,
+    JSON.stringify({ chatDrafts: { tab: { text: '', inFlight: [legacySend] } } })
+  )
+  await store.setItem(
+    annotationKey,
+    JSON.stringify({
+      v: 1,
+      tabs: {
+        tab: {
+          annotations: [],
+          inFlight: [{ id: 'reused', composerText: 'intro', annotations: [legacyNote] }]
+        }
+      }
+    })
+  )
+  return store
+}
+
+it('does not expose a restored hold until the annotation read succeeds, including after a refusal', async () => {
+  const store = await seedLegacySend()
+  let refused = true
+  const session = await boot({
+    ...store,
+    getItem: async (key) => {
+      if (refused && key === annotationKey) {
+        throw new Error('storage not ready')
+      }
+      return store.getItem(key)
+    }
+  })
+  const claim = () => session.sends.claimMobileNativeChatInFlightSends((owner) => owner === scope)
+  await session.loaded
+  expect(claim()).toEqual([])
+  refused = false
+  const now = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 60000)
+  try {
+    const { loadMobileNativeChatDrafts } =
+      await import('../drafts/mobile-native-chat-draft-persistence')
+    await loadMobileNativeChatDrafts('h', 'w')
+    const [held] = claim()
+    session.drafts.returnMobileNativeChatInFlightSend(held.key)
+    expect(session.drafts.readMobileNativeChatDraftText(scope)).toBe('intro')
+    expect(session.read()).toEqual([legacyNote])
+  } finally {
+    now.mockRestore()
+  }
+})
+
+it('keeps a legacy send bound to its original body when cleared while loading and reopened', async () => {
+  const store = await seedLegacySend()
+  const pending = Promise.withResolvers<void>()
+  const live = await boot({
+    ...store,
+    getItem: async (key) => {
+      if (key === annotationKey) {
+        await pending.promise
+      }
+      return store.getItem(key)
+    }
+  })
+  live.notes.clearMobileNativeChatDraftAnnotations(scope)
+  const added = live.add(scope, 'new')
+  pending.resolve()
+  await live.loaded
+  await live.flush()
+  const restored = await boot(store)
+  await restored.loaded
+  const [held] = restored.sends.claimMobileNativeChatInFlightSends((owner) => owner === scope)
+  const records = await import('./mobile-native-chat-in-flight-annotations')
+  expect(records.readInFlightSendAnnotations(scope, { ...held, text: 'intro' })).toBeNull()
+  restored.drafts.returnMobileNativeChatInFlightSend(held.key)
+  expect(restored.drafts.readMobileNativeChatDraftText(scope)).toBe('intro')
+  expect(restored.read()).toEqual([added])
+})
+
+it('discards only late legacy metadata matching the settled send and its original body', async () => {
+  vi.resetModules()
+  const records = await import('./mobile-native-chat-in-flight-annotations')
+  const legacy = { id: legacySend.id, composerText: 'intro', annotations: [legacyNote] }
+  records.settleInFlightSendAnnotations(scope, legacySend)
+  records.hydrateSavedMobileNativeChatInFlightAnnotations(scope, [legacy])
+  expect(records.readInFlightSendAnnotations(scope, legacySend)).toBeNull()
+  const different = { ...legacy, composerText: 'different' }
+  records.hydrateSavedMobileNativeChatInFlightAnnotations(scope, [different])
+  expect(
+    records.readInFlightSendAnnotations(scope, {
+      ...legacySend,
+      sessionId: 'another',
+      text: 'different\n\n> excerpt\n\nprivate'
+    })
+  ).toEqual({ composerText: 'different', annotations: [legacyNote] })
+})
+
+it('detects long legacy quote blocks only when followed by a comment, honoring explicit provenance', async () => {
+  const { parseSavedDrafts } = await import('../drafts/mobile-native-chat-saved-drafts')
+  const block = '> quote\n'.repeat(16000)
+  const text = block + '\ncomment'
+  const drafts = parseSavedDrafts({
+    chatDrafts: {
+      plain: { text: block },
+      legacy: { text },
+      explicit: { text, omitFromHistory: false },
+      private: { text: block, omitFromHistory: true },
+      interrupted: { text: '> a\nordinary\n\ncomment' }
+    }
+  })
+  expect([...drafts.values()].map((draft) => draft.omitFromHistory)).toEqual([
+    undefined,
+    true,
+    false,
+    true,
+    undefined
+  ])
+})
+it('keeps an unconfirmed mid-turn batch out of later sends and pauses it for explicit retry', async () => {
+  const store = createInMemoryAsyncStorage()
+  const live = await boot(store)
+  await live.loaded
+  const note = live.add(scope, 'private')
+  const key = live.sends.beginMobileNativeChatInFlightSend(
+    {
+      draftKey: scope,
+      draftDestination: live.inputs.mobileNativeChatDraftDestination(scope),
+      draftEditGeneration: 0,
+      pendingKey: scope + '\0session',
+      queuedDuringWorkingEpoch: 1,
+      normalizedText: legacySend.text,
+      boundary: { afterMessageId: null, afterMessageTimestamp: null },
+      sentAt: 1
+    },
+    'terminal',
+    legacySend.text,
+    { intent: { annotations: { composerText: 'intro', items: [note] } } }
+  )!
+  const newer = live.add(scope, 'later')
+  live.sends.holdSubmittedAnnotations(key)
+  expect(live.read()).toEqual([newer])
+  await live.flush()
+  const restored = await boot(store)
+  await restored.loaded
+  restored.drafts.pauseUnconfirmedAnnotationBatch(key)
+  restored.drafts.pauseUnconfirmedAnnotationBatch(key)
+  expect(restored.read()).toEqual([newer])
+  expect(restored.offline.readMobileNativeChatOfflineSends(scope)).toMatchObject([
+    { text: 'intro\n\n> excerpt\n\nprivate', paused: 'failed', omitFromHistory: true }
+  ])
+  expect(restored.sends.readMobileNativeChatInFlightSend(key)).toBeNull()
+})

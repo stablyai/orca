@@ -26,7 +26,7 @@ import {
 } from './mobile-native-chat-draft-table'
 import './mobile-native-chat-draft-source'
 import * as draftAnnotations from '../annotations/mobile-native-chat-draft-annotations'
-import { returnTargetSelectionInFlightSend } from '../annotations/mobile-native-chat-annotations-source'
+import { returnPausedInFlightSend } from '../annotations/mobile-native-chat-annotations-source'
 import type { MobileNativeChatLaunchDraftSeed } from './use-mobile-native-chat-launch-draft-seed'
 import {
   readMobileNativeChatInFlightSend,
@@ -210,6 +210,17 @@ function retireTabText(scope: string): boolean {
   return changed
 }
 
+// Mid-turn terminal delivery may still succeed. Keep uncertain batches for explicit retry only.
+export function pauseUnconfirmedAnnotationBatch(key: string): void {
+  const entry = readMobileNativeChatInFlightSend(key)
+  if (entry?.send.queuedDuringWork && entry.send.omitFromHistory) {
+    const destination = mobileNativeChatDraftDestination(entry.scope)
+    if (returnPausedInFlightSend(entry.scope, destination, entry.send)) {
+      settleMobileNativeChatInFlightSend(key, 'queued')
+    }
+  }
+}
+
 /** Puts an unconfirmed saved send back, chips included, then forgets it; true when it went to the box, not the queue. */
 export function returnMobileNativeChatInFlightSend(id: string): boolean {
   const entry = readMobileNativeChatInFlightSend(id)
@@ -219,7 +230,7 @@ export function returnMobileNativeChatInFlightSend(id: string): boolean {
   const { send } = entry
   const { skills, images, files, command } = send
   const destination = mobileNativeChatDraftDestination(entry.scope)
-  if (returnTargetSelectionInFlightSend(entry.scope, destination, send)) {
+  if (returnPausedInFlightSend(entry.scope, destination, send)) {
     settleMobileNativeChatInFlightSend(id, 'queued')
     return false
   }

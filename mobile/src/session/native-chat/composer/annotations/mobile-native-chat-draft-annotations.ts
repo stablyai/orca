@@ -164,6 +164,10 @@ export function restoreMobileNativeChatDraftAnnotations(
   )
 }
 
+export function clearedBeforeRestore(scope: string): boolean {
+  return clearedAnnotationScopes.has(scope)
+}
+
 // Only Clear all discards notes whose ids were still unknown when the user acted.
 export function restoreSavedMobileNativeChatDraftAnnotations(
   scope: string,

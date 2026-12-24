@@ -291,7 +291,18 @@ export function fitSavedDrafts<Encoded>(
     return whole
   }
   const kept = new Map<string, MobileNativeChatSavedDraft>()
+  // A rendered annotation batch must not displace another tab's ordinary draft.
+  const ordinary = new Map<string, MobileNativeChatSavedDraft>()
+  const annotated = new Map<string, MobileNativeChatSavedDraft>()
   for (const [tabId, draft] of drafts) {
+    const privateSend =
+      draft.omitFromHistory ||
+      draft.inFlight.some((send) => send.omitFromHistory) ||
+      draft.queued?.some((send) => send.omitFromHistory)
+    const group = privateSend ? annotated : ordinary
+    group.set(tabId, draft)
+  }
+  for (const [tabId, draft] of [...ordinary, ...annotated]) {
     kept.set(tabId, draft)
     if (!fits(encode(savedDraftsValue(kept)))) {
       kept.delete(tabId)

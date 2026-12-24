@@ -10,7 +10,10 @@ import {
   hydrateSavedMobileNativeChatInFlightAnnotations,
   readMobileNativeChatInFlightAnnotationsByScope
 } from './mobile-native-chat-in-flight-annotations'
-import { restoreSavedMobileNativeChatDraftAnnotations } from './mobile-native-chat-draft-annotations'
+import {
+  clearedBeforeRestore,
+  restoreSavedMobileNativeChatDraftAnnotations
+} from './mobile-native-chat-draft-annotations'
 import { setMobileNativeChatAnnotationsSource } from './mobile-native-chat-annotations-persistence'
 import {
   buildMobileNativeChatSavedTabAnnotations,
@@ -18,12 +21,18 @@ import {
 } from './mobile-native-chat-saved-annotations'
 
 // A single paused card keeps the original recipient, attachments and surviving notes together.
-export function returnTargetSelectionInFlightSend(
+export function returnPausedInFlightSend(
   scope: string,
   destination: MobileNativeChatDraftDestination,
   send: MobileNativeChatInFlightSend
 ): boolean {
-  if (!send.targetSelection && !send.targetUnavailable && !send.alternate && !send.goal) {
+  if (
+    !send.targetSelection &&
+    !send.targetUnavailable &&
+    !send.alternate &&
+    !send.goal &&
+    !(send.queuedDuringWork && send.omitFromHistory)
+  ) {
     return false
   }
   const text =
@@ -55,7 +64,11 @@ setMobileNativeChatAnnotationsSource({
   },
   restore: (scope, saved, merge) => {
     if (saved.inFlight?.length) {
-      hydrateSavedMobileNativeChatInFlightAnnotations(scope, saved.inFlight)
+      hydrateSavedMobileNativeChatInFlightAnnotations(
+        scope,
+        saved.inFlight,
+        clearedBeforeRestore(scope)
+      )
     }
     restoreSavedMobileNativeChatDraftAnnotations(
       scope,

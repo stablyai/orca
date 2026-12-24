@@ -13,6 +13,7 @@ import {
 } from './mobile-native-chat-annotations'
 import {
   buildMobileNativeChatSavedDraft,
+  fitSavedDrafts,
   isSavedDraftKept,
   parseSavedDrafts,
   savedDraftsValue,
@@ -293,6 +294,7 @@ describe('saved draft parsing, persistence retention, and command exemption', ()
     expect(fittedJson!.length).toBeLessThanOrEqual(450)
     const fitted = parseSavedAnnotations(JSON.parse(fittedJson!))
     expect(fitted.get('tab-a')?.annotations).toHaveLength(1)
+    expect(fitted.get('tab-b')?.annotations).toEqual([note('b1', 'q3', 'small', 3, 3)])
 
     // Two-phase fit: earlier tab filling the 16 KiB legacy cap must not drop a later tab's in-flight metadata.
     const cap = 16 * 1024
@@ -331,6 +333,17 @@ describe('saved draft parsing, persistence retention, and command exemption', ()
     expect(crowdedParsed.get('tab-drafts')?.annotations.length ?? 0).toBeLessThan(
       fillerNotes.length
     )
+  })
+
+  it('preserves unrelated ordinary drafts when an annotated queue would consume the row', () => {
+    const value = {
+      chatDrafts: {
+        first: { text: '', queued: [{ text: 'x'.repeat(700), omitFromHistory: true }] },
+        other: { text: 'plain'.repeat(100) }
+      }
+    }
+    const fitted = fitSavedDrafts(value, JSON.stringify, (body) => body.length <= 1100, new Set())
+    expect(parseSavedDrafts(JSON.parse(fitted)).get('other')?.text).toBe('plain'.repeat(100))
   })
 
   it('exempts explicit slash commands but not picked skills or normal prose', () => {

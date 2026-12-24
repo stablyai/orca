@@ -10,6 +10,7 @@ export const MOBILE_NATIVE_CHAT_SAVED_ANNOTATIONS_VERSION = 1 as const
 
 export type MobileNativeChatSavedInFlightAnnotation = SendIdentity & {
   readonly composerText: string
+  readonly legacyPayloadHash?: string
   readonly annotations: readonly MobileNativeChatDraftAnnotation[]
 }
 
@@ -54,6 +55,11 @@ function parseSavedInFlightAnnotations(value: unknown): MobileNativeChatSavedInF
     seen.add(key)
     parsed.push({
       ...identity,
+      ...(!identity.kind &&
+      typeof item.legacyPayloadHash === 'string' &&
+      /^[a-f0-9]{16}$/.test(item.legacyPayloadHash)
+        ? { legacyPayloadHash: item.legacyPayloadHash }
+        : {}),
       composerText: composerText ?? '',
       annotations
     })
@@ -189,8 +195,13 @@ export function fitSavedAnnotations<Encoded>(
     }
   }
 
-  // Phase 2: pack loose draft annotations into the remaining quota, prefix-trimming oversized tabs.
-  for (const [tabId, entry] of tabs) {
+  // Keep small batches intact before trimming an oversized tab to the remaining budget.
+  const batches = [...tabs].map(([tabId, entry]) => ({
+    tabId,
+    entry,
+    size: JSON.stringify(entry.annotations).length
+  }))
+  for (const { tabId, entry } of batches.sort((a, b) => a.size - b.size)) {
     if (entry.annotations.length === 0) {
       continue
     }
@@ -203,21 +214,24 @@ export function fitSavedAnnotations<Encoded>(
     if (fits(encode(savedAnnotationsValue(kept, options)))) {
       continue
     }
-    const fittedNotes: MobileNativeChatDraftAnnotation[] = []
-    for (const note of entry.annotations) {
-      fittedNotes.push(note)
+    let count = 0
+    let upper = entry.annotations.length
+    while (count + 1 < upper) {
+      const middle = Math.floor((count + upper) / 2)
       kept.set(tabId, {
-        annotations: [...fittedNotes],
+        annotations: entry.annotations.slice(0, middle),
         ...(inFlight?.length ? { inFlight } : {})
       })
-      if (!fits(encode(savedAnnotationsValue(kept, options)))) {
-        fittedNotes.pop()
-        break
+      if (fits(encode(savedAnnotationsValue(kept, options)))) {
+        count = middle
+      } else {
+        upper = middle
       }
     }
+    const fittedNotes = entry.annotations.slice(0, count)
     if (fittedNotes.length > 0 || inFlight?.length) {
       kept.set(tabId, {
-        annotations: [...fittedNotes],
+        annotations: fittedNotes,
         ...(inFlight?.length ? { inFlight } : {})
       })
     } else {

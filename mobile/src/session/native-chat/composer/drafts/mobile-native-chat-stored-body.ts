@@ -5,7 +5,19 @@ function historyPolicy(value: Record<string, unknown>, text: string) {
   if (typeof value.omitFromHistory === 'boolean') {
     return { omitFromHistory: value.omitFromHistory }
   }
-  return /^> [^\n]*\n(?:>[^\n]*\n)*\n\S/m.test(text) ? { omitFromHistory: true } : {}
+  let quoted = false
+  for (let start = 0; start < text.length;) {
+    const end = text.indexOf('\n', start)
+    if (end === -1) {
+      break
+    }
+    if (quoted && start === end && end + 1 < text.length && /\S/.test(text[end + 1])) {
+      return { omitFromHistory: true }
+    }
+    quoted = text.startsWith('> ', start) || (quoted && text[start] === '>')
+    start = end + 1
+  }
+  return {}
 }
 
 export function parseBody(value: Record<string, unknown>) {

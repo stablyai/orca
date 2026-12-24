@@ -117,21 +117,19 @@ export function returnMobileNativeChatInFlightToOfflineQueue(
     files,
     targetSelection,
     sessionId,
+    kind,
     omitFromHistory,
     targetUnavailable,
     alternate,
     goal
   }: MobileNativeChatInFlightSend
-): boolean {
-  if (!targetSelection && !targetUnavailable && !alternate && !goal) {
-    return false
-  }
+): void {
   if (active) {
     // Ahead of everything queued, restored saved messages included: it left before any of them.
     returnMobileNativeChatOfflineSend(scope, {
       id: createUuidV4(),
       seq: Number.NEGATIVE_INFINITY,
-      ...(sessionId ? { sessionId } : {}),
+      ...(sessionId && kind === 'structured' ? { sessionId } : {}),
       ...(omitFromHistory ? { omitFromHistory: true } : {}),
       ...(targetUnavailable ? { targetUnavailable: true } : {}),
       text,
@@ -144,7 +142,6 @@ export function returnMobileNativeChatInFlightToOfflineQueue(
       ...(goal ? { goal } : {})
     })
   }
-  return true
 }
 
 /** What the chat draft row keeps; a message on its way is saved once, as in flight. */

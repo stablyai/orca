@@ -22,6 +22,7 @@ import {
 } from '../annotations/mobile-native-chat-draft-annotations'
 import {
   beginMobileNativeChatInFlightSend,
+  holdSubmittedAnnotations,
   settleMobileNativeChatInFlightSend
 } from './mobile-native-chat-in-flight-sends'
 import type { MobileStructuredSends } from './use-mobile-structured-sends'
@@ -138,6 +139,7 @@ export function useMobileStructuredNativeChatSendBridge(args: {
             }
             if (outcome === 'unknown' && created.clientMessageId) {
               // Uncertain input stays an ordinary bubble until the journal records its id, else it returns to the composer.
+              holdSubmittedAnnotations(inFlightId)
               holdUnconfirmed(created.clientMessageId, () => {
                 if (!returnTargeted()) {
                   handBack()

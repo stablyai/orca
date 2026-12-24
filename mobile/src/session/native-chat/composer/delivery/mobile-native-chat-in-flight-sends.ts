@@ -5,7 +5,7 @@ import {
   readMobileNativeChatDraftInputs,
   updateMobileNativeChatDraftInputs
 } from '../drafts/mobile-native-chat-draft-inputs'
-import { consumeSubmittedMobileAnnotations } from '../annotations/mobile-native-chat-annotations'
+import { consumeMobileNativeChatDraftAnnotations } from '../annotations/mobile-native-chat-draft-annotations'
 import {
   readInFlightSendAnnotations,
   recordInFlightSendAnnotations,
@@ -128,6 +128,14 @@ export function beginMobileNativeChatInFlightSend(
   return key
 }
 
+export function holdSubmittedAnnotations(key: string | null): void {
+  const entry = key ? readMobileNativeChatInFlightSend(key) : null
+  const submitted = entry?.send.annotations
+  if (entry && submitted?.length) {
+    consumeMobileNativeChatDraftAnnotations(entry.scope, submitted)
+  }
+}
+
 /** The outcome is known (sent, refused, or handed back): the saved copy goes. */
 export function settleMobileNativeChatInFlightSend(
   id: string | null,
@@ -149,14 +157,7 @@ export function settleMobileNativeChatInFlightSend(
     }))
   }
   if (outcome !== 'kept' && carriedAnnotations && carriedAnnotations.length > 0) {
-    updateMobileNativeChatDraftInputs(
-      entry.scope,
-      (inputs) => {
-        const next = consumeSubmittedMobileAnnotations(inputs.annotations, carriedAnnotations)
-        return next.length === inputs.annotations.length ? inputs : { ...inputs, annotations: next }
-      },
-      'annotations'
-    )
+    consumeMobileNativeChatDraftAnnotations(entry.scope, carriedAnnotations)
   }
   saveMobileNativeChatDraft(entry.scope, 'immediate')
 }

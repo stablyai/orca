@@ -1,32 +1,48 @@
+import { draftTextHash } from '../../../../drafts/durable-draft-rows'
 import { inFlightKey, type SendIdentity } from '../delivery/mobile-native-chat-send-key'
 import {
   composeAnnotatedMessageText,
   type MobileNativeChatDraftAnnotation
 } from './mobile-native-chat-annotations'
-import { releaseSettledAnnotationTombstones } from './mobile-native-chat-annotation-tombstones'
+import {
+  readDeletedAnnotationIds,
+  releaseSettledAnnotationTombstones
+} from './mobile-native-chat-annotation-tombstones'
 import { saveMobileNativeChatAnnotations } from './mobile-native-chat-annotations-persistence'
 import type { MobileNativeChatSavedInFlightAnnotation } from './mobile-native-chat-saved-annotations'
 
 type InFlightAnnotationRecord = SendIdentity & {
   readonly scope: string
   readonly composerText: string
+  legacyPayloadHash?: string
   annotations: readonly MobileNativeChatDraftAnnotation[]
   readonly referencedIds: ReadonlySet<string>
 }
 
 const MAX_SETTLED_IDS_PER_SCOPE = 256
 const records = new Map<string, InFlightAnnotationRecord>()
-const settledSendIdsByScope = new Map<string, Set<string>>()
+const settledSendIdsByScope = new Map<string, Map<string, string>>()
 
-function recordSettledSendId(scope: string, id: string): void {
+function originalHash(entry: MobileNativeChatSavedInFlightAnnotation): string {
+  return (
+    entry.legacyPayloadHash ??
+    draftTextHash(composeAnnotatedMessageText(entry.composerText, entry.annotations))
+  )
+}
+
+function legacyIdentity(id: string, hash: string): string {
+  return JSON.stringify([id, hash])
+}
+
+function recordSettledSendId(scope: string, send: SendIdentity & { text: string }): void {
   let settled = settledSendIdsByScope.get(scope)
   if (!settled) {
-    settled = new Set<string>()
+    settled = new Map<string, string>()
     settledSendIdsByScope.set(scope, settled)
   }
-  settled.add(id)
+  settled.set(inFlightKey(scope, send), legacyIdentity(send.id, draftTextHash(send.text)))
   while (settled.size > MAX_SETTLED_IDS_PER_SCOPE) {
-    const oldest = settled.values().next().value
+    const oldest = settled.keys().next().value
     if (oldest === undefined) {
       break
     }
@@ -61,10 +77,13 @@ function matchingKey(scope: string, send: SendIdentity & { text: string }): stri
   // Older rows lack session identity. Only bind one if the complete payload matches.
   const legacyKey = inFlightKey(scope, { id: send.id })
   const legacy = records.get(legacyKey)
-  return legacy &&
-    composeAnnotatedMessageText(legacy.composerText, legacy.annotations) === send.text
-    ? legacyKey
-    : key
+  if (!legacy) {
+    return key
+  }
+  const matches = legacy.legacyPayloadHash
+    ? legacy.legacyPayloadHash === draftTextHash(send.text)
+    : composeAnnotatedMessageText(legacy.composerText, legacy.annotations) === send.text
+  return matches ? legacyKey : key
 }
 
 export function readInFlightSendAnnotations(scope: string, send: SendIdentity & { text: string }) {
@@ -94,6 +113,10 @@ export function pruneInFlightSendAnnotations(scope: string, ids?: ReadonlySet<st
     }
     const next = ids ? record.annotations.filter((note) => !ids.has(note.id)) : []
     if (next.length !== record.annotations.length) {
+      // A legacy row has no session key. Keep its original identity across pruning and restarts.
+      if (!record.kind) {
+        record.legacyPayloadHash = originalHash(record)
+      }
       record.annotations = next
       changed = true
     }
@@ -109,7 +132,7 @@ export function settleInFlightSendAnnotations(
   send: SendIdentity & { text: string }
 ): readonly MobileNativeChatDraftAnnotation[] | undefined {
   const id = matchingKey(scope, send)
-  recordSettledSendId(scope, id)
+  recordSettledSendId(scope, send)
   const record = records.get(id)
   if (!record) {
     return undefined
@@ -127,27 +150,38 @@ export function settleInFlightSendAnnotations(
 /** Hydrates saved in-flight annotation metadata, skipping any send already settled in this session. */
 export function hydrateSavedMobileNativeChatInFlightAnnotations(
   scope: string,
-  entries: readonly MobileNativeChatSavedInFlightAnnotation[]
+  entries: readonly MobileNativeChatSavedInFlightAnnotation[],
+  cleared = false
 ): void {
   const settled = settledSendIdsByScope.get(scope)
-  let skippedSettled = false
+  const legacySettled = new Set(settled?.values())
+  const deleted = readDeletedAnnotationIds(scope)
+  let changed = false
   for (const entry of entries) {
     const key = inFlightKey(scope, entry)
-    if (settled?.has(key)) {
-      skippedSettled = true
+    if (
+      settled?.has(key) ||
+      (!entry.kind &&
+        legacySettled.size > 0 &&
+        legacySettled.has(legacyIdentity(entry.id, originalHash(entry))))
+    ) {
+      changed = true
       continue
     }
     if (!records.has(key)) {
+      const annotations = cleared ? [] : entry.annotations.filter((note) => !deleted?.has(note.id))
+      const pruned = annotations.length !== entry.annotations.length
+      changed ||= pruned
       records.set(key, {
         ...entry,
         scope,
-        composerText: entry.composerText,
-        annotations: entry.annotations,
+        annotations,
+        ...(pruned && !entry.kind ? { legacyPayloadHash: originalHash(entry) } : {}),
         referencedIds: new Set(entry.annotations.map((note) => note.id))
       })
     }
   }
-  if (skippedSettled) {
+  if (changed) {
     saveMobileNativeChatAnnotations(scope, 'immediate')
   }
 }
@@ -162,6 +196,7 @@ export function readMobileNativeChatInFlightAnnotationsByScope(): Map<
       ...(byScope.get(record.scope) ?? []),
       {
         id: record.id,
+        ...(record.legacyPayloadHash ? { legacyPayloadHash: record.legacyPayloadHash } : {}),
         kind: record.kind,
         sessionId: record.sessionId,
         composerText: record.composerText,
