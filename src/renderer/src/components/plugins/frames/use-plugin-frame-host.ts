@@ -19,8 +19,9 @@ import {
 } from './plugin-frame-element'
 import { createPanelWatchdog } from '../../right-sidebar/plugin-panels/health/plugin-panel-watchdog'
 import { usePluginFrameThemeSync } from './use-plugin-panel-theme-revision'
+import { usePluginFrameLocaleSync } from './use-plugin-frame-locale-sync'
 
-/** Wires one plugin frame (panel or editor, iframe or guest): message host, watchdog and live theme. */
+/** Wires one plugin frame (panel or editor, iframe or guest): message host, watchdog, live theme and locale. */
 export function usePluginFrameHost(options: {
   surface: 'panel' | 'editor'
   frameRef: RefObject<PluginFrameElement | null>
@@ -64,6 +65,7 @@ export function usePluginFrameHost(options: {
   })
   const getFrameWindow = useMemo(() => () => pluginFrameWindowOf(frameRef.current), [frameRef])
   usePluginFrameThemeSync(getFrameWindow)
+  usePluginFrameLocaleSync(getFrameWindow)
 
   const watchdog = useMemo(
     () =>

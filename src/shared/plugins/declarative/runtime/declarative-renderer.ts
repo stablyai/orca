@@ -24,6 +24,7 @@ import {
 import { readHostMessage } from './declarative-host-messages'
 import { createPanelContext } from './declarative-panel-context'
 import { createHydratedPersistence } from './declarative-hydration-persistence'
+import { createDeclarativeLocale } from './declarative-locale'
 
 export type { OrcaWireNode } from './declarative-evaluate'
 export type {
@@ -44,6 +45,7 @@ export function createOrcaDeclarativeRuntime(options: OrcaRuntimeOptions): OrcaD
   const now = options.now ?? (() => Date.now())
   const document = newDocumentId(now())
   const theme = hostAtom<OrcaTheme>({ colorScheme: options.colorScheme ?? 'dark' })
+  const locale = createDeclarativeLocale(bridge)
   const retention = createMemoryRetention((entries) =>
     post(PLUGIN_DECLARATIVE_MESSAGES.retain, { document, entries })
   )
@@ -204,6 +206,7 @@ export function createOrcaDeclarativeRuntime(options: OrcaRuntimeOptions): OrcaD
         bridge.on(PLUGIN_DECLARATIVE_MESSAGES.hydrate, hydrate),
         bridge.on(PLUGIN_DECLARATIVE_MESSAGES.visibility, panel.setVisibility),
         ...actSnapshotSubscriptions(bridge.on.bind(bridge), document),
+        ...(locale.subscription ? [locale.subscription] : []),
         bridge.on('theme', (payload) => {
           const { colorScheme } = readHostMessage(payload)
           if (
@@ -286,6 +289,7 @@ export function createOrcaDeclarativeRuntime(options: OrcaRuntimeOptions): OrcaD
     },
     report,
     themeAtom: theme.atom,
+    localeAtom: locale.atom,
     bridge,
     dispose() {
       if (disposed) {

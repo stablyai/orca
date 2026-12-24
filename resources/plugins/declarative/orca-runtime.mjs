@@ -842,6 +842,7 @@ function readHostMessage(payload) {
     accepted: "accepted" in payload ? payload.accepted : void 0,
     retryAfterMs: "retryAfterMs" in payload ? payload.retryAfterMs : void 0,
     colorScheme: "colorScheme" in payload ? payload.colorScheme : void 0,
+    locale: "locale" in payload ? payload.locale : void 0,
     visible: "visible" in payload ? payload.visible : void 0,
     panelId: typeof panel === "object" && panel !== null && "id" in panel ? panel.id : void 0,
     plugin: "plugin" in payload ? payload.plugin : void 0,
@@ -1102,6 +1103,18 @@ function createHydratedPersistence(options) {
   return { persistence, hydrate };
 }
 
+// src/shared/plugins/declarative/runtime/declarative-locale.ts
+function createDeclarativeLocale(bridge) {
+  const locale = hostAtom(bridge?.locale ?? "en");
+  const subscription = bridge?.on?.("locale", (payload) => {
+    const next = readHostMessage(payload).locale;
+    if (typeof next === "string" && next !== "" && read(locale.atom) !== next) {
+      locale.set(next.slice(0, 64));
+    }
+  }) ?? null;
+  return { atom: locale.atom, subscription };
+}
+
 // src/shared/plugins/declarative/runtime/declarative-renderer.ts
 function createOrcaDeclarativeRuntime(options) {
   const { post } = options;
@@ -1110,6 +1123,7 @@ function createOrcaDeclarativeRuntime(options) {
   const now = options.now ?? (() => Date.now());
   const document2 = newDocumentId(now());
   const theme = hostAtom({ colorScheme: options.colorScheme ?? "dark" });
+  const locale = createDeclarativeLocale(bridge);
   const retention = createMemoryRetention(
     (entries) => post(PLUGIN_DECLARATIVE_MESSAGES.retain, { document: document2, entries })
   );
@@ -1249,6 +1263,7 @@ function createOrcaDeclarativeRuntime(options) {
     bridge.on(PLUGIN_DECLARATIVE_MESSAGES.hydrate, hydrate),
     bridge.on(PLUGIN_DECLARATIVE_MESSAGES.visibility, panel.setVisibility),
     ...actSnapshotSubscriptions(bridge.on.bind(bridge), document2),
+    ...locale.subscription ? [locale.subscription] : [],
     bridge.on("theme", (payload) => {
       const { colorScheme } = readHostMessage(payload);
       if ((colorScheme === "light" || colorScheme === "dark") && read(theme.atom).colorScheme !== colorScheme) {
@@ -1323,6 +1338,7 @@ function createOrcaDeclarativeRuntime(options) {
     },
     report,
     themeAtom: theme.atom,
+    localeAtom: locale.atom,
     bridge,
     dispose() {
       if (disposed) {
@@ -1407,7 +1423,7 @@ function createOrcaSdk(source) {
   const env2 = Object.freeze({
     /** Orca's UI language (BCP-47); the guest's `navigator.language` follows the OS instead. */
     get locale() {
-      return source.bridge()?.locale ?? "en";
+      return source.locale();
     },
     /** Reading it while rendering re-renders on light/dark switches. */
     get theme() {
@@ -1534,6 +1550,7 @@ function mount(component) {
 }
 var sdk = createOrcaSdk({
   bridge: () => runtime?.bridge ?? globalBridge(),
+  locale: () => runtime ? read(runtime.localeAtom) : globalBridge()?.locale ?? "en",
   theme: () => runtime ? read(runtime.themeAtom) : { colorScheme: documentColorScheme() ?? "dark" }
 });
 var { host, api, env, shell, files, on, ui } = sdk;

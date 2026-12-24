@@ -70,7 +70,7 @@ Everything a components panel (`"ui": "components"`) imports comes from `orca`. 
 - `host.call(method, ...args)`
 - `host.has(method: string)`: Whether this Orca offers `method` to this panel.
 - `api: { readonly major: number; readonly minor: number }`: The host API this Orca implements.
-- `env.locale: string`: Orca's UI language (BCP-47).
+- `env.locale: string`: Orca's UI language (BCP-47); changes re-render components that read it.
 - `env.theme: Theme`: Reading it while rendering re-renders on light/dark switches.
 - `env.client: 'desktop'`
 - `ui.catalog: number`: Grows with the component catalog.

@@ -29,7 +29,7 @@ Host API 1.10 (`"pluginApi": 1`). Call `host.call(method, params, { signal })`; 
 - `api: HostApiVersion`
 - `host: HostApi<'panel' | 'editor'>`
 - `on(event: E, handler: (payload: FrameEvents[E]) => unknown)`
-- `locale: string`: Orca's UI language as a BCP-47 tag.
+- `locale: string`: Orca's UI language as a BCP-47 tag; a language change updates it and emits `locale` in place.
 - `plugin: PluginBridgeApi`: Your plugin's own worker: `request` its handlers, hear what it `post`s.
 - `storage: StorageApi`: The plugin's own storage, the same its worker uses (`storage:own`).
 - `settings: SettingsApi`: The plugin's settings, declared ones with their defaults (`settings:own`).
