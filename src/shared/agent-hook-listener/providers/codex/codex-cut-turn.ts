@@ -4,10 +4,10 @@ import type { AgentHookEventPayload } from '../../listener-event'
 import type { HookListenerState } from '../../listener-state'
 import { codexMainAgentStatusForPayload, setCodexMainAgentTurnState } from './codex-state'
 
-/** The saved turn lost its process: it was still open after a restart, or an earlier resume said so. */
+/** The saved turn lost its process: it was open when Orca relaunched it, or an earlier report said so. */
 export function isCutCodexTurn(previous: AgentHookEventPayload): boolean {
   return (
-    (previous.restoredUnconfirmed === true && previous.payload.state !== 'done') ||
+    (previous.relaunched === true && previous.payload.state !== 'done') ||
     (previous.payload.sessionBoundary === true &&
       previous.payload.mainAgent?.outcome === 'interruption')
   )
@@ -19,10 +19,14 @@ export function withCutCodexTurn(
   event: AgentHookEventPayload,
   cut: ParsedAgentStatusPayload
 ): AgentHookEventPayload {
+  // Only children may have been running after the main agent's own turn ended.
+  const ended = cut.mainAgent?.state === 'done' ? cut.mainAgent : undefined
   const lead = setCodexMainAgentTurnState(state, event.paneKey, {
     state: 'done',
-    // Only children may have been running after the main agent's own turn ended.
-    outcome: cut.mainAgent?.state === 'done' ? cut.mainAgent.outcome : 'interruption',
+    outcome: ended ? ended.outcome : 'interruption',
+    failure: ended?.failure,
+    stateStartedAt: ended?.stateStartedAt,
+    sessionId: event.providerSession?.id,
     model: event.payload.model
   })
   return {

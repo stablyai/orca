@@ -106,24 +106,26 @@ export function reconcileCodexStatusEvent(
   }
   const sessionStart = event.hookEventName === 'SessionStart'
   const replayedStart = sessionStart && event.isReplay === true
-  const localIdleStart =
-    sessionStart &&
+  // Codex reports idle by OSC 7501 at startup; its SessionStart waits for the first turn.
+  const localIdleBoundary =
+    (sessionStart || !event.hookEventName) &&
     !event.connectionId &&
     event.payload.sessionBoundary === true &&
     event.payload.state === 'done' &&
     event.toolAgentId === undefined
   const savedSessionId = previous?.providerSession?.id
-  const resumesPrevious =
-    sessionStart &&
+  const continuesPrevious =
+    (sessionStart || localIdleBoundary) &&
     previous?.payload.agentType === 'codex' &&
     savedSessionId !== undefined &&
     savedSessionId === event.providerSession?.id &&
     sameAgentStatusTerminalOwner(previous, event)
   if (
-    resumesPrevious &&
+    sessionStart &&
+    continuesPrevious &&
     // A local resume must not replace a saved completion with an idle boundary.
     ((replayedStart && event.connectionId) ||
-      (localIdleStart &&
+      (localIdleBoundary &&
         previous.payload.state === 'done' &&
         previous.payload.sessionBoundary !== true &&
         previous.providerSessionOnly !== true))
@@ -145,7 +147,8 @@ export function reconcileCodexStatusEvent(
     // A live start still names the pane's new process; turn continuity keeps the saved verdict.
     return replayedStart ? previous : event
   }
-  if (localIdleStart && resumesPrevious && isCutCodexTurn(previous)) {
+  if (localIdleBoundary && continuesPrevious && isCutCodexTurn(previous)) {
+    clearCodexSessionState(state, event.paneKey)
     return withCutCodexTurn(state, event, previous.payload)
   }
   if (!event.connectionId && event.hookEventName) {

@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { AgentHookServer } from '../../agent-hook-server'
-import { buildBody, PANE, postHookEvent } from '../server.test-fixtures'
+import { buildBody, ingestProgramStatusOsc, PANE, postHookEvent } from '../server.test-fixtures'
 
 vi.mock('../../../../telemetry/client', () => ({ track: vi.fn() }))
 vi.mock('../../../../telemetry/cohort-classifier', () => ({ getCohortAtEmit: () => ({}) }))
@@ -26,6 +26,21 @@ async function restart(): Promise<void> {
   await server.start({ userDataPath, env: 'production' })
 }
 
+/** Codex reports idle once its composer is ready, before any hook. */
+function reportIdle(): void {
+  ingestProgramStatusOsc(server, '\x1b]7501;state=idle:app=codex\x1b\\')
+}
+
+function relaunch(launchedAt = server.getStatusSnapshot()[0].receivedAt + 1): void {
+  server.recordLaunchResumeIdentity({
+    paneKey: PANE,
+    worktreeId: 'wt-1',
+    agentType: 'codex',
+    providerSession: { key: 'session_id', id: SESSION },
+    launchedAt
+  })
+}
+
 beforeEach(async () => {
   userDataPath = mkdtempSync(join(tmpdir(), 'orca-live-codex-resume-'))
   server = new AgentHookServer()
@@ -43,6 +58,8 @@ it('keeps a completed Codex turn until a new prompt or a new session', async () 
   const [completed] = server.getStatusSnapshot()
   await restart()
 
+  relaunch()
+  reportIdle()
   await hook('SessionStart', { source: 'resume' })
   const [resumed] = server.getStatusSnapshot()
   expect(resumed).toMatchObject({
@@ -63,26 +80,47 @@ it('keeps a completed Codex turn until a new prompt or a new session', async () 
   ])
 })
 
-it('reports a Codex turn its lost process cut short, across a second restart', async () => {
-  await hook('UserPromptSubmit', { prompt: 'Review changes' })
-  for (let resumes = 0; resumes < 2; resumes += 1) {
-    await restart()
-    // The startup sweep retires an open turn whose terminal is gone; a settled row is not swept.
-    if (server.listUnconfirmedRestoredStatuses().length > 0) {
-      server.reconcileEndedProcessForPaneKeys([PANE], { preserveResumeIdentity: true })
+it.each([true, false])(
+  'reports a Codex turn its lost process cut short, across a second restart (swept: %s)',
+  async (swept) => {
+    await hook('UserPromptSubmit', { prompt: 'Review changes' })
+    const cut = {
+      state: 'done',
+      prompt: 'Review changes',
+      sessionBoundary: true,
+      mainAgent: { state: 'done', outcome: 'interruption' }
+    }
+    for (let resumes = 0; resumes < 2; resumes += 1) {
+      await restart()
+      if (swept && server.listUnconfirmedRestoredStatuses().length > 0) {
+        server.reconcileEndedProcessForPaneKeys([PANE], { preserveResumeIdentity: true })
+      }
+      relaunch()
+      reportIdle()
+      expect(server.getStatusSnapshot()).toMatchObject([cut])
     }
     await hook('SessionStart', { source: 'resume' })
-    expect(server.getStatusSnapshot()).toMatchObject([
-      {
-        state: 'done',
-        prompt: 'Review changes',
-        sessionBoundary: true,
-        mainAgent: { state: 'done', outcome: 'interruption' }
-      }
-    ])
+    expect(server.getStatusSnapshot()).toMatchObject([cut])
+
+    await hook('UserPromptSubmit', { prompt: 'Continue' })
+    const [continued] = server.getStatusSnapshot()
+    expect(continued).toMatchObject({ state: 'working', prompt: 'Continue' })
+    expect(continued.mainAgent?.outcome).toBeUndefined()
   }
-  await hook('UserPromptSubmit', { prompt: 'Continue' })
-  const [continued] = server.getStatusSnapshot()
-  expect(continued).toMatchObject({ state: 'working', prompt: 'Continue' })
-  expect(continued.mainAgent?.outcome).toBeUndefined()
-})
+)
+
+it.each([true, false])(
+  'does not call a turn cut short when its Codex process may have survived (create retried: %s)',
+  async (retried) => {
+    await hook('UserPromptSubmit', { prompt: 'Review changes' })
+    await restart()
+    if (retried) {
+      // A retried create can join the running process, so it seeds from time zero.
+      relaunch(0)
+    }
+    reportIdle()
+    const [idle] = server.getStatusSnapshot()
+    expect(idle).toMatchObject({ state: 'done', sessionBoundary: true })
+    expect(idle.mainAgent?.outcome).toBeUndefined()
+  }
+)
