@@ -22,7 +22,8 @@ export function restoredSessionContexts(
   generation: number,
   records: AgentSessionRecordReader | null,
   resolve: (id: string) => string,
-  project: (row: DispatchContextRow, pane: string) => AgentStatusOrchestrationContext
+  project: (row: DispatchContextRow, pane: string) => AgentStatusOrchestrationContext,
+  onRebuild?: () => void
 ): Contexts | undefined {
   if (!records?.listVisibleSessionIds || !records.listClearedFrom) {
     return undefined
@@ -39,6 +40,7 @@ export function restoredSessionContexts(
     return withTerminalParents(previous.contexts, previous.terminals, project)
   }
 
+  onRebuild?.()
   const ids = new Set(records.listVisibleSessionIds().filter((id) => records.getRecord(id)))
   for (const id of ids) {
     for (const predecessor of records.listClearedFrom(id)) {

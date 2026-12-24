@@ -97,7 +97,13 @@ function projection(state: VisibleOrchestrationState): NonNullable<typeof cache>
     visits++
     const actual = visibleKey(key, host)
     const parent = context.parentPaneKey ? parentKey(context.parentPaneKey, host) : undefined
-    const next = parent === context.parentPaneKey ? context : { ...context, parentPaneKey: parent }
+    const restored = context.restoredParentPaneKey
+      ? parentKey(context.restoredParentPaneKey, host)
+      : undefined
+    const next =
+      parent === context.parentPaneKey && restored === context.restoredParentPaneKey
+        ? context
+        : { ...context, parentPaneKey: parent, restoredParentPaneKey: restored }
     const previous = cache?.contexts[actual]
     contexts[actual] =
       next !== context && previous && orchestrationContextsEqual(previous, next) ? previous : next
@@ -149,8 +155,11 @@ function projection(state: VisibleOrchestrationState): NonNullable<typeof cache>
           ? resolveStructuredAgentSessionOwner(state, worktreeId)
           : null
     if (
-      entry.orchestration.parentPaneKey &&
-      parentKey(entry.orchestration.parentPaneKey, host) !== entry.orchestration.parentPaneKey
+      (entry.orchestration.parentPaneKey &&
+        parentKey(entry.orchestration.parentPaneKey, host) !== entry.orchestration.parentPaneKey) ||
+      (entry.orchestration.restoredParentPaneKey &&
+        parentKey(entry.orchestration.restoredParentPaneKey, host) !==
+          entry.orchestration.restoredParentPaneKey)
     ) {
       adapt(entry.paneKey, entry.orchestration, host)
     }

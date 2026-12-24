@@ -16,7 +16,10 @@ import {
 } from './orchestration-projection-debt'
 import { PresentationDispatchIndex } from './presentation-dispatch-index'
 import { withPresentationCompletionSource } from '../db/dispatch-context/presentation-completion-source'
-type Fact = { value: unknown; dependencies: readonly string[]; owners: Set<string> }
+// One dependency owner per visible snapshot, separate from live dispatch IDs.
+const historicalOwner = Symbol('restored-session-lineage')
+type FactOwner = string | typeof historicalOwner
+type Fact = { value: unknown; dependencies: readonly string[]; owners: Set<FactOwner> }
 const sources = new WeakMap<OrchestrationDb, OrchestrationProjectionFacts>()
 const views = new WeakMap<OrchestrationDb, OrchestrationProjectionFacts>()
 
@@ -26,8 +29,8 @@ export class OrchestrationProjectionFacts {
   private readonly candidates: PresentationDispatchIndex
   private readonly facts = new Map<string, Fact>()
   private readonly dependencies = new Map<string, Set<string>>()
-  private readonly owned = new Map<string, Set<string>>()
-  private owner: string | undefined
+  private readonly owned = new Map<FactOwner, Set<string>>()
+  private owner: FactOwner | undefined
   private version: string | undefined
   private revision: number | undefined
   private cold = true
@@ -128,7 +131,7 @@ export class OrchestrationProjectionFacts {
         const previousSize = this.candidates.size
         const dirty = this.transient || cold ? [] : projectionDirtyKeys(this.db)
         this.changes += cold || dirty.length > 0 ? 1 : 0
-        const affected = new Set<string>()
+        const affected = new Set<FactOwner>()
         for (const key of dirty) {
           for (const factKey of this.dependencies.get(key) ?? []) {
             for (const owner of this.facts.get(factKey)?.owners ?? []) {
@@ -169,6 +172,18 @@ export class OrchestrationProjectionFacts {
   }
 
   withDispatch<T>(id: string, read: () => T): T {
+    return this.withOwner(id, read)
+  }
+
+  withHistoricalReads<T>(read: () => T): T {
+    return this.withOwner(historicalOwner, read)
+  }
+
+  releaseHistoricalReads(): void {
+    this.release(historicalOwner)
+  }
+
+  private withOwner<T>(id: FactOwner, read: () => T): T {
     const previous = this.owner
     this.owner = id
     try {
@@ -213,7 +228,7 @@ export class OrchestrationProjectionFacts {
     valueDependencies?: (value: T) => readonly string[]
   ): T {
     let fact = this.facts.get(key)
-    if (!this.owner || !this.candidates.has(this.owner)) {
+    if (!this.owner || (this.owner !== historicalOwner && !this.candidates.has(this.owner))) {
       return read()
     }
     if (!fact) {
@@ -259,7 +274,7 @@ export class OrchestrationProjectionFacts {
     this.facts.delete(key)
   }
 
-  private release(id: string): void {
+  private release(id: FactOwner): void {
     for (const key of this.owned.get(id) ?? []) {
       const fact = this.facts.get(key)
       fact?.owners.delete(id)
