@@ -12,6 +12,13 @@ import {
   saveLiveAlertsPreferences,
   type LiveAlertsPreferences
 } from './live-alerts-preferences'
+import {
+  adoptLoaded,
+  beginSave,
+  initialSaveState,
+  saveFailed,
+  saveSucceeded
+} from './live-alerts-save-state'
 
 /**
  * OEMs gate Live Updates behind their own switch, separate from Android's promotion permission:
@@ -108,18 +115,15 @@ function SettingsNotice({ text, action, testID, onPress }: SettingsNoticeProps) 
 function LiveAlertsSettingsPanel({ native }: { native: LiveAlertsNativeAdapter }) {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
-  const [preferences, setPreferences] = useState(DEFAULT_LIVE_ALERTS_PREFERENCES)
+  const [save, setSave] = useState(() => initialSaveState(DEFAULT_LIVE_ALERTS_PREFERENCES))
   const [loaded, setLoaded] = useState(false)
   const [capabilities, setCapabilities] = useState(() => native.capabilities())
-  const [saveFailed, setSaveFailed] = useState(false)
   const saving = useRef(false)
 
   const refresh = useCallback(() => {
     setCapabilities(native.capabilities())
     void loadLiveAlertsPreferences().then((value) => {
-      if (!saving.current) {
-        setPreferences(value)
-      }
+      setSave((state) => adoptLoaded(state, value))
       setLoaded(true)
     })
   }, [native])
@@ -140,16 +144,16 @@ function LiveAlertsSettingsPanel({ native }: { native: LiveAlertsNativeAdapter }
       return
     }
     saving.current = true
-    const previous = preferences
-    setPreferences(next)
+    // The watcher only hears about a save that persisted, so a failed save rolls the switch back
+    // to the stored value and keeps what was asked for, which is what Retry re-attempts.
+    // `saving` serializes saves, so this closure's `save.shown` is the value on screen.
+    const stored = save.shown
+    setSave(beginSave(save, next))
     try {
       await saveLiveAlertsPreferences(next)
-      setSaveFailed(false)
+      setSave(saveSucceeded(save, next))
     } catch {
-      // The watcher only hears about a save that persisted, so an off switch that failed to store
-      // would leave the notification running while the UI says it is off. Put the switch back.
-      setPreferences(previous)
-      setSaveFailed(true)
+      setSave(saveFailed(save, stored, next))
     } finally {
       saving.current = false
     }
@@ -168,18 +172,19 @@ function LiveAlertsSettingsPanel({ native }: { native: LiveAlertsNativeAdapter }
             'liveAlerts.settings.hint',
             'Show an ongoing notification and status-bar chip while agents run.'
           )}
-          value={preferences.enabled}
+          value={save.shown.enabled}
           disabled={!loaded}
           testID="live-alerts-enabled"
-          onChange={(enabled) => void change({ ...preferences, enabled })}
+          onChange={(enabled) => void change({ ...save.shown, enabled })}
         />
       </View>
-      {saveFailed && (
+      {save.failed !== null && (
         <SettingsNotice
           text={t('liveAlerts.settings.saveFailed', 'Couldn’t save the setting. Try again.')}
           action={t('liveAlerts.settings.retry', 'Retry')}
           testID="live-alerts-save-failed"
-          onPress={() => setSaveFailed(false)}
+          // Retry the save itself; hiding the notice alone would leave the change unapplied.
+          onPress={() => void change(save.failed ?? save.shown)}
         />
       )}
       {notificationsOff && (
