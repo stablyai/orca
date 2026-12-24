@@ -20,6 +20,10 @@ import {
   makeWorktree,
   paneKeyForTab
 } from '../../activity/threads/activity-thread-projection.test-fixture'
+import { recordHostSessionTabIdMapping } from '@/runtime/web-session-tabs-sync/identity/tracking-mappings'
+import { LOCAL_STRUCTURED_SESSION_OWNER } from '@/runtime/native-chat/local-sessions/local-structured-session-owner'
+import { chatPaneKey } from '../../../../../shared/agent-session/view/chat-pane-address'
+import { prepareThreadClose } from './close-thread'
 import { sidebarThreads } from './sidebar-threads'
 import { useThreadHistory } from './thread-history'
 
@@ -212,4 +216,51 @@ it('moves a thread closed while unread to Done after a week, and back if its pan
   })
   expect(back).toEqual({ open: [[left, 'Fix login', 'done']], closed: [] })
   expect(done()).toEqual([])
+})
+
+it('drops an unconfirmed stop only when the host lists the chat under another tab', async () => {
+  const pane = chatPaneKey('chat')
+  const original = 'agent-session:chat'
+  const reopened = 'agent-chat-tab-v1-00000000-0000-4000-8000-000000000000'
+  const map = (hostTabId: string) =>
+    recordHostSessionTabIdMapping(
+      { environmentId: LOCAL_STRUCTURED_SESSION_OWNER, worktreeId, tabId: 'chat-tab' },
+      hostTabId
+    )
+  const list = showThreads()
+  list.after(() =>
+    useAppStore.setState({
+      unifiedTabsByWorktree: {
+        [worktreeId]: [
+          makeUnifiedTab({
+            id: 'chat-tab',
+            entityId: 'chat',
+            contentType: 'agent-session',
+            agentSessionAgent: 'claude',
+            worktreeId,
+            groupId: 'group',
+            executionHostId: LOCAL_EXECUTION_HOST_ID,
+            label: 'Fix login'
+          })
+        ]
+      }
+    })
+  )
+  const record = list.history().records.get(pane)!
+  const pendingClose = { kind: 'chat', tabId: original } as const
+  await act(() => list.history().replace(record, { ...record, pendingClose }))
+  const stop = () => list.history().records.get(pane)?.pendingClose
+
+  list.after(() => {})
+  expect(stop()).toEqual(pendingClose)
+  list.after(() => map(original))
+  expect(stop()).toEqual(pendingClose)
+
+  act(() => map(reopened))
+  expect(stop()).toBeUndefined()
+  const thread = list.history().threads.find((row) => row.paneKey === pane)!
+  const close = await prepareThreadClose(thread, list.history().records.get(pane)!)
+  expect(close.pending).toEqual({ kind: 'chat', revision: undefined, tabId: reopened })
+  map(original)
+  expect(close.check).toThrow('Thread tab changed')
 })
