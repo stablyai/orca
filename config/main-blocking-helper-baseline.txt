@@ -1425,7 +1425,7 @@
 4 src/shared/agent-hook-listener/transport/agent-hook-spool.ts
 1 src/shared/agent-hook-listener/transport/endpoint-publication.ts
 2 src/shared/agent-launch/plugins/opencode/opencode-installed-plugin.ts
-4 src/shared/agent-launch/plugins/opencode/opencode-plugin-atomic-write.ts
+3 src/shared/agent-launch/plugins/opencode/opencode-plugin-atomic-write.ts
 1 src/shared/agent-launch/plugins/opencode/opencode-startup-prompt-install.ts
 3 src/shared/agent-launch/plugins/opencode/opencode-tui-config-registration.ts
 9 src/shared/agent-launch/plugins/opencode/opencode-tui-plugin-install.ts
