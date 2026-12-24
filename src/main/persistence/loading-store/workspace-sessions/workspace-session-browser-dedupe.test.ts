@@ -410,6 +410,106 @@ describe('saved workspace session browser deduplication on load', () => {
     expect(closed.session.tabGroups?.[WT]?.[0]?.activeTabId).toBe(PAGE_ID)
   })
 
+  it('returns to the surviving browser tab after split repair when the group had no recentTabIds', () => {
+    const SECOND_GROUP = 'group-2'
+    const LATER_TERM = 'term-tab-2'
+    const base = makeOldDuplicatedSession(STALE_UNIFIED_TAB_ID, STALE_WORKSPACE_ID)
+    const splitSession: WorkspaceSessionState = {
+      ...base,
+      tabsByWorktree: {
+        [WT]: [
+          {
+            id: TERM_TAB,
+            worktreeId: WT,
+            ptyId: null,
+            title: 'Shell',
+            customTitle: null,
+            color: null,
+            createdAt: NOW - 1000,
+            sortOrder: 0
+          },
+          {
+            id: LATER_TERM,
+            worktreeId: WT,
+            ptyId: null,
+            title: 'Later',
+            customTitle: null,
+            color: null,
+            createdAt: NOW,
+            sortOrder: 1
+          }
+        ]
+      },
+      unifiedTabs: {
+        [WT]: [
+          ...(base.unifiedTabs?.[WT] ?? []).map((tab) =>
+            tab.id === STALE_UNIFIED_TAB_ID ? { ...tab, groupId: SECOND_GROUP } : tab
+          ),
+          {
+            id: LATER_TERM,
+            entityId: LATER_TERM,
+            groupId: GROUP,
+            worktreeId: WT,
+            contentType: 'terminal',
+            label: 'Later',
+            customLabel: null,
+            color: null,
+            sortOrder: 6,
+            createdAt: NOW
+          }
+        ]
+      },
+      tabGroups: {
+        [WT]: [
+          {
+            id: GROUP,
+            worktreeId: WT,
+            activeTabId: TERM_TAB,
+            tabOrder: [PAGE_ID, TERM_TAB, LATER_TERM]
+          },
+          {
+            id: SECOND_GROUP,
+            worktreeId: WT,
+            activeTabId: STALE_UNIFIED_TAB_ID,
+            tabOrder: [STALE_UNIFIED_TAB_ID],
+            recentTabIds: [STALE_UNIFIED_TAB_ID]
+          }
+        ]
+      },
+      tabGroupLayouts: {
+        [WT]: {
+          type: 'split',
+          direction: 'horizontal',
+          first: { type: 'leaf', groupId: GROUP },
+          second: { type: 'leaf', groupId: SECOND_GROUP }
+        }
+      },
+      activeGroupIdByWorktree: { [WT]: SECOND_GROUP }
+    }
+
+    const repaired = dedupeWorkspaceSessionBrowserWorkspaces(splitSession)
+    expect(repaired.tabGroups?.[WT]?.[0]?.activeTabId).toBe(PAGE_ID)
+    expect(repaired.tabGroups?.[WT]?.[0]?.recentTabIds).toEqual([PAGE_ID])
+    const afterSelect: WorkspaceSessionState = {
+      ...repaired,
+      tabGroups: {
+        ...repaired.tabGroups,
+        [WT]: (repaired.tabGroups?.[WT] ?? []).map((group) =>
+          group.id === GROUP
+            ? {
+                ...group,
+                activeTabId: LATER_TERM,
+                recentTabIds: [...(group.recentTabIds ?? []), LATER_TERM]
+              }
+            : group
+        )
+      }
+    }
+    const closed = closeTerminalTabInWorkspaceSession(afterSelect, WT, LATER_TERM)
+    expect(closed.closed).toBe(true)
+    expect(closed.session.tabGroups?.[WT]?.[0]?.activeTabId).toBe(PAGE_ID)
+  })
+
   it('is idempotent and never drops a unique page record across 4,000 fuzzed sessions including record-less rows', () => {
     let seed = 0x51a7_c0de
     const nextInt = (max: number): number => {
