@@ -76,12 +76,30 @@ it('keeps idle identity separate and tracks a question through failure and compl
   }
   expect(post('post_tool_use_failure', { ...failure, call_id: 'old' })).toBeNull()
   expect(post('post_tool_use_failure', { ...failure, session_id: 'another' })).toBeNull()
-  expect(post('post_tool_use_failure', failure)?.payload.state).toBe('working')
-  upsertBoundedAgentHookStatus(state, { ...question, nativeTurnKey: 'turn-3' })
-  expect(post('post_tool_use_failure', { ...failure, call_id: 'old' })).toBeNull()
-  expect(post('post_tool_use', { ...failure, call_id: 'old' })).toBeNull()
   expect(post('post_tool_use_failure', failure)?.payload).toMatchObject({
     state: 'working',
     lastAssistantMessage: 'question failed'
+  })
+  const earlier = { prompt_id: 'turn-4', call_id: 'read', tool_name: 'file_read' }
+  post('pre_user_prompt', { prompt_id: 'turn-4', prompt: 'check' })
+  post('pre_tool_use', earlier)
+  const active = post('pre_tool_use', {
+    prompt_id: 'turn-4',
+    call_id: 'ask',
+    tool_name: 'ask_user_question'
+  })
+  if (!active) {
+    throw new Error('Missing active question')
+  }
+  upsertBoundedAgentHookStatus(state, active)
+  expect(
+    post('post_tool_use_failure', { ...earlier, failure: { error_message: 'read failed' } })
+  ).toBeNull()
+  expect(post('post_tool_use', earlier)).toBeNull()
+  expect(state.lastStatusByPaneKey.get(active.paneKey)?.payload.state).toBe('waiting')
+  expect(post('post_tool_use', { prompt_id: 'turn-4', call_id: 'ask' })?.payload).toMatchObject({
+    state: 'working',
+    lastAssistantMessage: 'read failed',
+    lastAssistantMessageIsToolOutput: true
   })
 })

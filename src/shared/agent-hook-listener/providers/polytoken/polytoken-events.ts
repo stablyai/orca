@@ -62,19 +62,37 @@ export function normalizePolytokenEvent(
         previous?.nativeTurnKey ?? (hostKey?.startsWith('turn:') ? hostKey.slice(5) : undefined)
       const activeCall = previous?.hookEventName === 'pre_tool_use' ? previous.toolUseId : undefined
       const session = previous?.providerSession?.id
-      const sameCall =
-        activeCall &&
-        activeCall === readString(body, 'call_id') &&
-        session &&
-        session === readString(body, 'session_id')
-      if (
-        previous?.payload.agentType === 'polytoken' &&
-        !previous.providerSessionOnly &&
-        (previous.payload.state === 'done' ||
-          (activeCall && !sameCall) ||
-          (promptId && (activePromptId ? promptId !== activePromptId : !sameCall)))
-      ) {
-        return null
+      const callId = readString(body, 'call_id')
+      const sameSession = session && session === readString(body, 'session_id')
+      const sameCall = activeCall && activeCall === callId && sameSession
+      if (previous?.payload.agentType === 'polytoken' && !previous.providerSessionOnly) {
+        if (
+          previous.payload.state === 'done' ||
+          (promptId && (activePromptId ? promptId !== activePromptId : !sameCall))
+        ) {
+          return null
+        }
+        if (activeCall && !sameCall) {
+          // Carry a sibling failure to the next status without replacing the live question or its ID.
+          if (
+            event === 'post_tool_use_failure' &&
+            callId &&
+            sameSession &&
+            promptId &&
+            promptId === activePromptId
+          ) {
+            const { lastAssistantMessage } = extractPolytokenToolFields(event, body)
+            if (lastAssistantMessage) {
+              resolveToolState(
+                state,
+                paneKey,
+                { lastAssistantMessage, lastAssistantMessageIsToolOutput: true },
+                { resetOnNewTurn: false }
+              )
+            }
+          }
+          return null
+        }
       }
       status = 'working'
       break
