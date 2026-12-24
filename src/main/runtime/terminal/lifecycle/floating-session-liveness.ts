@@ -124,7 +124,7 @@ export abstract class OrcaRuntimeWithRefreshFloatingWorkspacePtyLiveness extends
       pty?.connectionId === null ||
       this.ptyLivenessVerdictByPtyId.get(ptyId)?.verdict.status === 'exited'
     if (processDeathCertified) {
-      this.clearLiveProgramStatusFacet(ptyId)
+      this.agentStatusPublisher.clearLiveFacet(ptyId)
       this.reconcileAgentStatusForEndedProcessFn?.(this.collectAgentStatusPaneKeysForPty(ptyId))
       void this.windowsAntigravityPromptFiles.discardForPty(ptyId)
     }
@@ -145,11 +145,10 @@ export abstract class OrcaRuntimeWithRefreshFloatingWorkspacePtyLiveness extends
     this.reattachedProviderSequenceByPtyId.delete(ptyId)
     this.providerSnapshotPreferredPtys.delete(ptyId)
     this.providerModeTrackersByPtyId.delete(ptyId)
-    this.providerModeSnapshotScansByPtyId.delete(ptyId)
-    this.providerBufferAcquisitionsByPtyId.delete(ptyId)
+    this.providerBuffers.forget(ptyId)
     this.forgetProviderVisibleState(ptyId)
     this.agentStatusOscProcessorsByPtyId.delete(ptyId)
-    this.liveProgramStatusFacetPtyIds.delete(ptyId)
+    this.agentStatusPublisher.forgetLiveFacet(ptyId)
     this.terminalSpawnCommandsByPtyId.delete(ptyId)
     this.terminalRunFacts.delete(ptyId)
     this.disposePtyTitleTracker(ptyId)
@@ -157,9 +156,7 @@ export abstract class OrcaRuntimeWithRefreshFloatingWorkspacePtyLiveness extends
     this.terminalWaiters.rejectPty(ptyId, 'terminal_handle_stale')
     this.oscTitleScanTailByPtyId.delete(ptyId)
     this.clearPtyEscapeTail(ptyId)
-    this.osc7ScanTailByPtyId.delete(ptyId)
-    this.terminalCwdByPtyId.delete(ptyId)
-    this.terminalFileUriHostnameByPtyId.delete(ptyId)
+    this.terminalCwds.forget(ptyId)
     this.wslDistroByPtyId.delete(ptyId)
     this.orchestrationMailboxNotifications.forgetReleasedPointerPty(ptyId)
     this.retireTerminalTurnStop(ptyId)

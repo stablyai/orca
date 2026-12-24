@@ -220,7 +220,7 @@ export abstract class OrcaRuntimeWithCreateAgentPromptRenderGate extends OrcaRun
 
   /** The rows around the cursor of a screen model that has caught up on every PTY chunk; null when unknown. */
   protected readCaughtUpCursor(ptyId: string, rows?: number): TerminalCursorContext | null {
-    const state = this.readWholeScreenModel(ptyId)
+    const state = this.terminalScreens.wholeModel(ptyId)
     return state && state.outputSequence === this.getPtyOutputSequence(ptyId)
       ? state.emulator.getCursorLineContext(rows)
       : null
@@ -235,14 +235,14 @@ export abstract class OrcaRuntimeWithCreateAgentPromptRenderGate extends OrcaRun
     ptyId: string,
     readScreen?: () => readonly string[] | null
   ): boolean {
-    const state = this.readWholeScreenModel(ptyId)
+    const state = this.terminalScreens.wholeModel(ptyId)
     return hasCachedUnexpectedLaunchComposerText({
       state,
       appliedSize: state?.emulator.getAppliedSize() ?? null,
       ptyOutputSequence: this.getPtyOutputSequence(ptyId),
       awaitingUserInput: this.isPtyAwaitingUserInput(ptyId),
       agent: this.getPaneAgentForTuiIdle(ptyId),
-      readScreenLines: () => readScreen?.() ?? this.readRuledScreen(ptyId)?.lines ?? null,
+      readScreenLines: () => readScreen?.() ?? this.terminalScreens.readRuled(ptyId)?.lines ?? null,
       readTypedText: () => this.readCaughtUpComposerTypedText(ptyId)
     })
   }

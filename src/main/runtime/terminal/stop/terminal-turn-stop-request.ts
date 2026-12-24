@@ -92,8 +92,9 @@ export abstract class OrcaRuntimeWithTerminalTurnStops extends OrcaRuntimeWithRe
         ? refusesAntigravityTurnStopScreen({
             refusalKind: refusal && refusal !== 'no-terminal' ? refusal.kind : refusal,
             caughtUpLines: this.readCurrentTrustedScreen(ptyId)?.lines ?? null,
-            readRuledLines: () => this.readRuledScreen(ptyId)?.lines ?? null,
-            isSynchronizedOutput: !!this.readWholeScreenModel(ptyId)?.emulator.isSynchronizedOutput,
+            readRuledLines: () => this.terminalScreens.readRuled(ptyId)?.lines ?? null,
+            isSynchronizedOutput:
+              !!this.terminalScreens.wholeModel(ptyId)?.emulator.isSynchronizedOutput,
             hookOnly: this.isHookOnlyAntigravity(ptyId),
             requireCaughtUpScreen
           })

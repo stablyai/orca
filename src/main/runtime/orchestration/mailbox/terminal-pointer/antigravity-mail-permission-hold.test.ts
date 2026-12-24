@@ -277,7 +277,7 @@ describe('Antigravity mail wake permission hold (#56897)', () => {
       primaryTracker.scan('\x1b[?1049l')
       runtime['providerSnapshotPreferredPtys'].add(PTY_ID)
       runtime['providerModeTrackersByPtyId'].set(PTY_ID, primaryTracker)
-      runtime['providerVisibleStateByPtyId'].delete(PTY_ID)
+      runtime['terminalScreens']['providerFrames'].delete(PTY_ID)
 
       // 1. Pre-write fail-closed: provider returns null initially, so no wake text or '1' is typed.
       const run = createBoundRun(db, 'Reattached primary-screen agy')
@@ -299,7 +299,7 @@ describe('Antigravity mail wake permission hold (#56897)', () => {
         alternateScreen: false,
         visibleProjection: { lines: [...STANDARD_PROMPT_ROWS] }
       }
-      runtime['providerVisibleRetryAtByPtyId'].delete(PTY_ID)
+      runtime['terminalScreens']['providerRetryAt'].delete(PTY_ID)
       await vi.advanceTimersByTimeAsync(4_000)
       expect(write).not.toHaveBeenCalled()
       expect(runtime.readTerminalMailHold(`run:${run.id}`)).toEqual({ kind: 'prompt' })
@@ -314,15 +314,15 @@ describe('Antigravity mail wake permission hold (#56897)', () => {
         alternateScreen: false,
         visibleProjection: { lines: [RULE, '>', RULE, '? for shortcuts'] }
       }
-      runtime['providerVisibleStateByPtyId'].delete(PTY_ID)
-      runtime['providerVisibleRetryAtByPtyId'].delete(PTY_ID)
+      runtime['terminalScreens']['providerFrames'].delete(PTY_ID)
+      runtime['terminalScreens']['providerRetryAt'].delete(PTY_ID)
       await vi.advanceTimersByTimeAsync(2_100)
       expect(pointerCount(write)).toBe(1)
 
       // 2. Pre-Enter fail-closed: before Enter fires, invalidate cached provider frame and make
-      // provider return null. loadVisibleTerminalState would have returned synthetic { lines: [] }.
+      // provider return null. TerminalScreens.readVisible would have returned synthetic { lines: [] }.
       providerSnapshot = null
-      runtime['providerVisibleStateByPtyId'].delete(PTY_ID)
+      runtime['terminalScreens']['providerFrames'].delete(PTY_ID)
       await vi.advanceTimersByTimeAsync(6_000)
 
       expect(enterCount(write)).toBe(0)
@@ -342,7 +342,7 @@ describe('Antigravity mail wake permission hold (#56897)', () => {
             alternateScreen: false,
             visibleProjection: { lines: [RULE, '>', RULE, '? for shortcuts'] }
           }
-          runtime['providerVisibleStateByPtyId'].delete(PTY_ID)
+          runtime['terminalScreens']['providerFrames'].delete(PTY_ID)
         }
         return true
       })
@@ -355,7 +355,7 @@ describe('Antigravity mail wake permission hold (#56897)', () => {
         alternateScreen: false,
         visibleProjection: { lines: [RULE, `> ${staged}`, RULE, '? for shortcuts'] }
       }
-      runtime['providerVisibleRetryAtByPtyId'].delete(PTY_ID)
+      runtime['terminalScreens']['providerRetryAt'].delete(PTY_ID)
       await vi.advanceTimersByTimeAsync(6_000)
 
       expect(pointerCount(write)).toBe(1)

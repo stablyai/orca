@@ -379,7 +379,7 @@ describe.skipIf(process.platform === 'win32')(
       ).toBe(postOutput)
     })
 
-    it('re-anchors provider offset for hidden-tab restore (snapshot.ts + provider-buffer-capture.ts) after a socket drop', async () => {
+    it('re-anchors provider offset for hidden-tab restore (snapshot.ts + provider-terminal-buffers.ts) after a socket drop', async () => {
       const receivedChunks: PublishedChunk[] = []
       let writeUnavailableCount = 0
       bindAdapterOutput(receivedChunks, () => {

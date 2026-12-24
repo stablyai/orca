@@ -7,7 +7,6 @@ import type { IPtyProvider } from '../../providers/pty/provider-contract'
 import type {
   RuntimePtyWorktreeRecord,
   RuntimeHeadlessTerminal,
-  RuntimeVisibleTerminalState,
   RuntimeLeafRecord
 } from '../terminal/records/runtime-terminal-state-records'
 import type { AgentStatusIpcPayload } from '../../../shared/agent-status/contracts/agent-status-ipc-payload'
@@ -15,7 +14,7 @@ import type { TerminalAgent } from '../../../shared/agent-status/identity/termin
 import type { AgentStatus } from '../../../shared/agent-status/title/agent-title-core'
 import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
 import type { TuiIdleHookTurn } from '../terminal/wait/tui-idle-hook-lane'
-import type { RuledScreen } from '../terminal/wait/screen-input-veto'
+import type { TerminalScreens } from '../terminal/output/terminal-screens'
 import type * as Handles from '../terminal/identity/terminal-handle-records'
 import type { TerminalWaiter } from '../terminal/wait/terminal-waiter'
 import type { OrchestrationCompatibilityTerminalAuthority as Authority } from '../orchestration/terminal-authority/orchestration-compatibility-authority'
@@ -115,21 +114,15 @@ export abstract class RuntimeConstructionServices extends RuntimeAgentStatusRead
     ptyId: string,
     agent: TuiAgent
   ): TuiIdleHookTurn | null
-  protected abstract readLiveTerminalScreenLines(ptyId: string | null | undefined): string[] | null
-  protected abstract readLiveTerminalLogicalScreenLines(ptyId?: string | null): string[] | null
-  protected abstract readCaughtUpRuledScreen(ptyId: string): RuledScreen | null
+  protected abstract readonly terminalScreens: TerminalScreens
   protected abstract readCaughtUpComposerTypedText(ptyId: string): string | null
   protected abstract readScreenClearingBlockedTailForPty(ptyId: string, tail: string): string | null
   protected abstract isAgentSettledForDelivery(ptyId: string): boolean
-  protected abstract readRuledScreen(ptyId: string | null | undefined): RuledScreen | null
   abstract getPtyOutputSequence(ptyId: string): number
   protected abstract readOutputClockAt(ptyId: string | null | undefined): number | null
   protected abstract requestReattachedRepaint(ptyId: string): void
   protected abstract confirmReattachedRestTitle(ptyId: string, agent: TuiAgent): Promise<boolean>
   protected abstract headlessTerminals: Map<string, RuntimeHeadlessTerminal>
-  protected abstract readHeadlessVisibleTerminalState(
-    ptyId: string
-  ): Promise<RuntimeVisibleTerminalState | null>
   protected abstract getLeafKey(tabId: string, leafId: string): string
   /** Sole reader of a PTY record's tab/pane copies. */
   protected abstract captureTerminalPaneReader(): (pty: PtyPaneSource) => PtyPane
