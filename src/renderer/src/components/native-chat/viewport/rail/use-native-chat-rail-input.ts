@@ -99,6 +99,10 @@ export function useNativeChatRailInput({
     if (source !== document.body && source.closest('[data-native-chat-root]') !== chat) {
       return
     }
+    // An open suggestion list owns its composer's arrows.
+    if (source.closest('[data-native-chat-prompt-editor][aria-expanded="true"]')) {
+      return
+    }
     event.preventDefault()
     event.stopPropagation()
     stepTo(index + (event.key === 'ArrowDown' ? 1 : -1))

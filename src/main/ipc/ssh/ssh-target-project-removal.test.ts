@@ -5,7 +5,9 @@ import { expect, it, onTestFinished, vi } from 'vitest'
 import {
   createSqliteTestStore,
   closeTestStores,
-  makeRepo
+  makeRepo,
+  readPersistedStateJson,
+  writePersistedStateJson
 } from '../../persistence/persistence-test-harness'
 import { Store } from '../../persistence/loading-store/store'
 import { OrcaRuntimeService } from '../../runtime/orca-runtime'
@@ -175,6 +177,38 @@ it('reports each remaining workspace of a refused project and keeps at least the
   expect(store.getSshTarget(target.id)).toBeDefined()
 })
 
+function createCompletedAutomationRun(
+  store: Store,
+  name: string,
+  owner: ReturnType<typeof makeRepo>,
+  workspaceId: string,
+  initialLabel: string
+) {
+  const automation = store.createAutomation(
+    {
+      name,
+      prompt: 'check',
+      agentId: 'claude',
+      projectId: owner.id,
+      workspaceMode: 'existing',
+      workspaceId,
+      timezone: 'UTC',
+      rrule: 'FREQ=DAILY',
+      dtstart: 1_700_000_000_000,
+      enabled: true
+    },
+    { resolvedRepo: owner }
+  )
+  const run = store.createAutomationRun(automation, 1_700_000_000_000, 'scheduled')
+  store.updateAutomationRun({
+    runId: run.id,
+    status: 'completed',
+    workspaceId,
+    workspaceDisplayName: initialLabel
+  })
+  return { automationId: automation.id, runId: run.id }
+}
+
 it('snapshots renamed workspace display names into automation history only for removed SSH projects', async () => {
   const { dir, dataFile, store, target, hostId, repo, connections } = setup()
   const localTwin = makeRepo({ id: repo.id, path: repo.path })
@@ -210,36 +244,34 @@ it('snapshots renamed workspace display names into automation history only for r
     displayNameIsPinned: true
   })
 
-  const makeRun = (name: string, owner: typeof repo, workspaceId: string, initialLabel: string) => {
-    const automation = store.createAutomation(
-      {
-        name,
-        prompt: 'check',
-        agentId: 'claude',
-        projectId: owner.id,
-        workspaceMode: 'existing',
-        workspaceId,
-        timezone: 'UTC',
-        rrule: 'FREQ=DAILY',
-        dtstart: 1_700_000_000_000,
-        enabled: true
-      },
-      { resolvedRepo: owner }
-    )
-    const run = store.createAutomationRun(automation, 1_700_000_000_000, 'scheduled')
-    store.updateAutomationRun({
-      runId: run.id,
-      status: 'completed',
-      workspaceId,
-      workspaceDisplayName: initialLabel
-    })
-    return run.id
-  }
-
-  const pinnedRunId = makeRun('SSH pinned', repo, pinnedChild, 'Before Rename')
-  const branchRunId = makeRun('SSH branch', repo, branchChild, 'Old Branch')
-  const localTwinRunId = makeRun('Local twin', localTwin, pinnedChild, 'Local Twin Name')
-  const refusedRunId = makeRun('SSH refused', refusedRepo, refusedChild, 'Refused Initial')
+  const pinnedRunId = createCompletedAutomationRun(
+    store,
+    'SSH pinned',
+    repo,
+    pinnedChild,
+    'Before Rename'
+  ).runId
+  const branchRunId = createCompletedAutomationRun(
+    store,
+    'SSH branch',
+    repo,
+    branchChild,
+    'Old Branch'
+  ).runId
+  const localTwinRunId = createCompletedAutomationRun(
+    store,
+    'Local twin',
+    localTwin,
+    pinnedChild,
+    'Local Twin Name'
+  ).runId
+  const refusedRunId = createCompletedAutomationRun(
+    store,
+    'SSH refused',
+    refusedRepo,
+    refusedChild,
+    'Refused Initial'
+  ).runId
 
   store.setWorktreeMeta(hostWorktreeTarget({ id: pinnedChild, hostId }), {
     displayName: 'After Rename',
@@ -277,4 +309,141 @@ it('snapshots renamed workspace display names into automation history only for r
   expect(displayNameOf(branchRunId)).toBe('feat/live-branch')
   expect(displayNameOf(localTwinRunId)).toBe('Local Twin Name')
   expect(displayNameOf(refusedRunId)).toBe('Refused Initial')
+})
+
+it('does not overwrite a legacy hostless local run when removing an SSH host sharing the same root workspace id', async () => {
+  const { dir, dataFile, store, target, hostId, repo } = setup()
+  const localTwin = makeRepo({ id: repo.id, path: repo.path })
+  const sshOnlyRepo = makeRepo({
+    id: 'r3',
+    path: join(dir, 'ssh-only'),
+    connectionId: target.id,
+    executionHostId: hostId
+  })
+  store.addRepo(localTwin)
+  store.addRepo(sshOnlyRepo)
+
+  const sharedRoot = `${repo.id}::${repo.path}`
+  const sshOnlyRoot = `${sshOnlyRepo.id}::${sshOnlyRepo.path}`
+
+  const localLegacy = createCompletedAutomationRun(
+    store,
+    'Legacy local root',
+    localTwin,
+    sharedRoot,
+    'Local Root'
+  )
+  const localDeletedAutoLegacy = createCompletedAutomationRun(
+    store,
+    'Legacy deleted automation local root',
+    localTwin,
+    sharedRoot,
+    'Deleted Automation Local Root'
+  )
+  const sshLegacy = createCompletedAutomationRun(
+    store,
+    'Legacy SSH root',
+    repo,
+    sharedRoot,
+    'Before Legacy SSH Root Rename'
+  )
+  const sshStamped = createCompletedAutomationRun(
+    store,
+    'Stamped SSH root',
+    repo,
+    sharedRoot,
+    'Before Stamped SSH Root Rename'
+  )
+  const sshModern = createCompletedAutomationRun(
+    store,
+    'Modern SSH root',
+    repo,
+    sharedRoot,
+    'Before SSH Root Rename'
+  )
+  const sshOnlyLegacy = createCompletedAutomationRun(
+    store,
+    'Legacy SSH only',
+    sshOnlyRepo,
+    sshOnlyRoot,
+    'Before SSH Only'
+  )
+
+  store.setWorktreeMeta(hostWorktreeTarget({ id: sharedRoot, hostId }), {
+    displayName: 'SSH Root Name',
+    displayNameIsPinned: true
+  })
+  store.setWorktreeMeta(hostWorktreeTarget({ id: sshOnlyRoot, hostId }), {
+    displayName: 'SSH Only Name',
+    displayNameIsPinned: true
+  })
+  await store.flushPendingOrThrowAsync()
+  await closeTestStores()
+
+  // Simulate a pre-host-context profile where legacy runs lacked runContext and remained null on reload.
+  const persisted: {
+    automations: Record<string, unknown>[]
+    automationRuns: Record<string, unknown>[]
+  } = JSON.parse(readPersistedStateJson(dataFile))
+  persisted.automations = persisted.automations.filter(
+    (automation) => automation.id !== localDeletedAutoLegacy.automationId
+  )
+  for (const automation of persisted.automations) {
+    if (automation.id === localLegacy.automationId || automation.id === sshLegacy.automationId) {
+      delete automation.runContext
+    }
+    if (automation.id === sshOnlyLegacy.automationId) {
+      automation.runContext = null
+    }
+  }
+  for (const run of persisted.automationRuns) {
+    if (
+      run.id === localLegacy.runId ||
+      run.id === localDeletedAutoLegacy.runId ||
+      run.id === sshLegacy.runId
+    ) {
+      delete run.runContext
+    }
+    if (run.id === sshStamped.runId || run.id === sshOnlyLegacy.runId) {
+      run.runContext = null
+    }
+  }
+  writePersistedStateJson(dataFile, JSON.stringify(persisted))
+
+  const reloaded = createSqliteTestStore(Store, { dataFile })
+  const connections = new SshConnectionStore(reloaded)
+  setCurrentRuntime(new OrcaRuntimeService(reloaded))
+  setPersistedStore(reloaded)
+  setSshTargetRegistryStore(connections)
+  const handlers = new Map<string, SshOperation>()
+  registerSshTargetCrudHandlers((channel, op) => handlers.set(channel, op))
+
+  const reloadedRun = (runId: string) =>
+    reloaded.listAutomationRuns().find((run) => run.id === runId)
+  expect(reloadedRun(localLegacy.runId)?.runContext).toBeNull()
+  expect(reloadedRun(sshLegacy.runId)?.runContext).toBeNull()
+  expect(reloadedRun(sshStamped.runId)?.runContext).toBeNull()
+
+  const result = await handlers.get('ssh:removeTargetWithProjects')!({
+    id: target.id,
+    projectIds: [repo.id, sshOnlyRepo.id],
+    worktreeIds: [sharedRoot, sshOnlyRoot],
+    workspaceDisplayNames: {
+      [sharedRoot]: 'SSH Root Name',
+      [sshOnlyRoot]: 'SSH Only Name'
+    }
+  })
+  expect(result).toEqual({ failedIds: [] })
+
+  await closeTestStores()
+  const reopened = createSqliteTestStore(Store, { dataFile })
+  const displayNameOf = (runId: string) =>
+    reopened.listAutomationRuns().find((run) => run.id === runId)?.workspaceDisplayName
+
+  expect(displayNameOf(localLegacy.runId)).toBe('Local Root')
+  expect(displayNameOf(localDeletedAutoLegacy.runId)).toBe('Deleted Automation Local Root')
+  expect(displayNameOf(sshLegacy.runId)).toBe('SSH Root Name')
+  expect(displayNameOf(sshStamped.runId)).toBe('SSH Root Name')
+  expect(displayNameOf(sshModern.runId)).toBe('SSH Root Name')
+  expect(displayNameOf(sshOnlyLegacy.runId)).toBe('SSH Only Name')
 })

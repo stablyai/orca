@@ -191,18 +191,11 @@ export function ProjectEnvVarsSection({
       description={sectionDescription}
       keywords={searchKeywords(
         [
-          {
-            key: 'auto.components.settings.repository.search.0a3a582794',
-            fallback: 'env',
-            aliases: ['dotenv']
-          },
-          {
-            key: 'auto.components.settings.runtime.environments.search.ebd5369acf',
-            fallback: 'environment'
-          },
-          { key: 'settings.project.env.title', fallback: 'Environment variables' },
-          { key: 'settings.project.search.variables', fallback: 'variables' },
-          { key: 'auto.components.settings.agents.search.042c551bc5', fallback: 'config' }
+          ['auto.components.settings.repository.search.0a3a582794', 'env', { aliases: ['dotenv'] }],
+          ['auto.components.settings.runtime.environments.search.ebd5369acf', 'environment'],
+          ['settings.project.env.title', 'Environment variables'],
+          ['settings.project.search.variables', 'variables'],
+          ['auto.components.settings.agents.search.042c551bc5', 'config']
         ],
         t
       )}

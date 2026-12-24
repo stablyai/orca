@@ -10,7 +10,15 @@ import { createCompatibleRuntimeStatusResponse } from '@/runtime/rpc/testing/run
 import { publicRuntimeEnvironment } from '@/runtime/rpc/testing/paired-runtime-environment-test-fixture'
 import { createTestStore } from '../../testing/app-store-test-fixture'
 import { agentCliUpdateHostTarget } from './agent-cli-updates'
-import { AGENT_CLI_UPDATE_RUN_TIMEOUT_MS } from '../../../../../shared/agent-launch/installation/agent-cli-update-runs'
+import { agentCliUpdateRows } from '@/components/status-bar/updates/AgentCliUpdateList'
+import {
+  agentCliUpdateRowsByKey,
+  targetPhase
+} from '@/components/agent-cli-update/agent-cli-update-card-run'
+import {
+  AGENT_CLI_UPDATE_RUN_TIMEOUT_MS,
+  agentCliUpdateOfferedRow
+} from '../../../../../shared/agent-launch/installation/agent-cli-update-runs'
 
 const { callRuntimeRpc } = vi.hoisted(() => ({ callRuntimeRpc: vi.fn() }))
 vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({ callRuntimeRpc }))
@@ -101,6 +109,34 @@ describe('checkAgentCliUpdatesOnOpen', () => {
     // The periodic check still waits out its own interval after that.
     await store.getState().checkAgentCliUpdates(LOCAL)
     expect(callRuntimeRpc).toHaveBeenCalledTimes(2)
+  })
+
+  it('keeps a failed run past a newer release, which is offered without that failure', async () => {
+    const store = createTestStore()
+    const failure = { phase: 'failed', output: 'EACCES', latestVersion: '2.1.0' }
+    const claudeRow = () => agentCliUpdateRows('', store.getState().agentCliUpdates.get('')!)[0]!
+    const checkAfterOpenInterval = (latestVersion: string) => {
+      vi.setSystemTime(Date.now() + 10_000)
+      callRuntimeRpc.mockResolvedValueOnce({ updates: [{ ...stale, latestVersion }] })
+      return store.getState().checkAgentCliUpdatesOnOpen(LOCAL)
+    }
+    await checkAfterOpenInterval('2.0.0')
+    // The host read a release newer than this window's list as the update ran.
+    callRuntimeRpc.mockResolvedValueOnce({ ok: false, output: 'EACCES', latestVersion: '2.1.0' })
+    await store.getState().runAgentCliUpdate(LOCAL, 'claude')
+
+    await checkAfterOpenInterval('2.1.0')
+    const sameRelease = claudeRow()
+    expect(sameRelease.run).toMatchObject(failure)
+    expect(agentCliUpdateOfferedRow(sameRelease)).toBe(sameRelease)
+
+    await checkAfterOpenInterval('2.10.0')
+    const newerRelease = claudeRow()
+    expect(newerRelease.run).toMatchObject(failure)
+    expect(agentCliUpdateOfferedRow(newerRelease)).toEqual({ ...newerRelease, run: null })
+    // A missing run reads as a landed update, so the toast would claim success.
+    const target = { ...newerRelease, hostLabel: null, from: '1.0.0', to: '2.0.0' }
+    expect(targetPhase(target, agentCliUpdateRowsByKey([newerRelease]))).toBe('failed')
   })
 
   it('joins a check still on its way past the open interval instead of starting another', async () => {

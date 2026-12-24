@@ -243,8 +243,11 @@ export function useMobileTasksGithubReplyMergeActions<
         }
         triggerSuccess()
         // A merge queue keeps it open until its turn.
-        const queued = item.provider === 'github' && item.source.mergeQueueRequired === true
-        refreshList(queued ? undefined : item, item.provider)
+        const queued =
+          item.provider === 'github' &&
+          (item.source.mergeQueueRequired === true ||
+            ('queued' in merged && merged.queued === true))
+        refreshList(queued ? undefined : item, item.provider, item)
         if (!isCurrent()) {
           return
         }

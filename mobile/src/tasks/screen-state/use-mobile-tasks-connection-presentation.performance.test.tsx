@@ -1,13 +1,20 @@
-// Perf contract for STA-32826 (regression from #77901): loading additional GitHub pages,
-// refreshing, or painting saved results on the same filter must not trigger an extra screen
-// render per githubPages update in useMobileTasksConnectionPresentation.
+// Perf contracts for STA-32826 (regression from #77901) and STA-32888 (regression from #78034):
+// loading additional GitHub pages, refreshing, painting saved results on the same filter, or
+// receiving Linear/Jira/GitLab batches while GitHub loads must not trigger extra screen renders
+// in useMobileTasksConnectionPresentation.
 import { createElement, type ReactNode } from 'react'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { TaskItem, TaskListEntry } from '../mobile-tasks-project-workspace-types'
 import type { TaskWorkspacesModel } from '../task-workspaces/use-task-workspaces'
-import { createGitHubTask } from '../item-detail/mobile-tasks-item-mapping'
-import { itemEntries } from '../task-list/task-entries'
+import type { TaskStreamRows } from '../task-list/use-task-streams'
+import {
+  createGitHubTask,
+  createGitLabTask,
+  createJiraTask,
+  createLinearTask
+} from '../item-detail/mobile-tasks-item-mapping'
+import { itemEntries, mergeWithGitHub, otherSourceItems } from '../task-list/task-entries'
 import {
   useMobileTasksConnectionPresentation,
   type ConnectionPresentationModel
@@ -69,15 +76,76 @@ function githubIssue(number: number): Extract<TaskItem, { provider: 'github' }> 
   })
 }
 
+function linearIssue(id: string, createdAt: string): TaskItem {
+  return createLinearTask({
+    id,
+    identifier: `STA-${id}`,
+    title: `Linear ${id}`,
+    url: `https://linear.app/stably/issue/STA-${id}`,
+    state: { name: 'Todo', type: 'unstarted', color: '#fff' },
+    team: { id: 'team-1', name: 'Stably', key: 'STA' },
+    labels: [],
+    priority: 1,
+    createdAt,
+    updatedAt: createdAt
+  })
+}
+
+function jiraIssue(key: string, createdAt: string): TaskItem {
+  return createJiraTask({
+    id: key,
+    key,
+    title: `Jira ${key}`,
+    url: `https://acme.atlassian.net/browse/${key}`,
+    siteId: 'site-1',
+    siteName: 'Acme',
+    project: { id: 'proj-1', key: 'ACME', name: 'Acme' },
+    issueType: { id: 'type-1', name: 'Task' },
+    status: {
+      id: 'status-todo',
+      name: 'To Do',
+      categoryKey: 'new',
+      categoryName: 'To Do'
+    },
+    labels: [],
+    createdAt,
+    updatedAt: createdAt
+  })
+}
+
+function gitlabIssue(number: number, createdAt: string): TaskItem {
+  return createGitLabTask(REPO, {
+    id: `gl-issue-${number}`,
+    type: 'issue',
+    number,
+    title: `GitLab issue #${number}`,
+    state: 'opened',
+    url: `https://gitlab.com/acme/orca/-/issues/${number}`,
+    labels: [],
+    createdAt,
+    updatedAt: createdAt,
+    author: 'bob'
+  })
+}
+
 type ModelOverrides = {
   githubPages: Extract<TaskItem, { provider: 'github' }>[][]
+  streamRows?: TaskStreamRows[]
+  appliedQuery?: string
   loading?: boolean
   taskListSettled?: boolean
+  githubHasMorePages?: boolean
 }
 
 function buildModel(overrides: ModelOverrides): TaskWorkspacesModel {
   const items = overrides.githubPages.flat()
-  const displayedEntries: TaskListEntry[] = itemEntries(items)
+  const streamRows = overrides.streamRows ?? []
+  const githubHasMorePages = overrides.githubHasMorePages ?? true
+  const others = otherSourceItems(streamRows, 'issues', 'open')
+  const displayedEntries: TaskListEntry[] = itemEntries(
+    mergeWithGitHub(items, others, githubHasMorePages)
+  )
+  const appliedQuery = overrides.appliedQuery ?? 'is:issue is:open'
   const raw = {
     hostId: 'host-1',
     client: {},
@@ -88,8 +156,8 @@ function buildModel(overrides: ModelOverrides): TaskWorkspacesModel {
     githubProjectSearch: '',
     lastConnectedAt: 1,
     provider: 'github',
-    query: 'is:issue is:open',
-    appliedQuery: 'is:issue is:open',
+    query: appliedQuery,
+    appliedQuery,
     reconnectAttempts: 0,
     relayRecovery: { kind: 'idle' as const },
     taskState: 'open',
@@ -100,7 +168,7 @@ function buildModel(overrides: ModelOverrides): TaskWorkspacesModel {
     reposById: REPOS_BY_ID,
     items,
     githubPages: overrides.githubPages,
-    streamRows: [],
+    streamRows,
     displayedEntries,
     loading: overrides.loading ?? false,
     revalidating: false,
@@ -114,7 +182,7 @@ function buildModel(overrides: ModelOverrides): TaskWorkspacesModel {
     streamNotice: '',
     githubCanShowPagination: true,
     githubCanRetryPage: false,
-    githubHasMorePages: true,
+    githubHasMorePages,
     githubSourceErrors: [],
     githubSourceFallbacks: [],
     linearIssuesForView: [],
@@ -214,6 +282,159 @@ describe('useMobileTasksConnectionPresentation render budget', () => {
       initialPaintRenders: 1,
       loadMoreRenders: 10,
       refreshRenders: 2
+    })
+  })
+
+  it('renders once per Linear, Jira, or GitLab batch while GitHub loads and keeps shown rows after GitHub settles', () => {
+    let renders = 0
+    let latest!: ConnectionPresentationModel
+
+    function Screen({ overrides }: { overrides: ModelOverrides }) {
+      renders += 1
+      latest = useMobileTasksConnectionPresentation(buildModel(overrides))
+      return null
+    }
+
+    const lNew = linearIssue('101', '2026-12-25T00:00:00Z')
+    const lOld = linearIssue('102', '2026-01-05T00:00:00Z')
+    const lExtra = linearIssue('103', '2026-01-04T00:00:00Z')
+    const jOld = jiraIssue('ACME-50', '2026-01-03T00:00:00Z')
+    const glOld = gitlabIssue(77, '2026-01-02T00:00:00Z')
+    const gh9 = githubIssue(9)
+    const gh8 = githubIssue(8)
+
+    // Mount while GitHub is loading and no non-GitHub batches have arrived yet.
+    act(() => {
+      tree = create(
+        createElement(Screen, {
+          overrides: { githubPages: [], streamRows: [], loading: true, taskListSettled: false }
+        })
+      )
+    })
+    expect(renders).toBe(1)
+
+    // 4 non-GitHub batches arrive while GitHub is still loading: each must take exactly 1 render.
+    const batches: TaskStreamRows[][] = [
+      [{ provider: 'linear', query: '', params: {}, items: [lNew, lOld] }],
+      [
+        { provider: 'linear', query: '', params: {}, items: [lNew, lOld] },
+        { provider: 'jira', query: '', params: {}, items: [jOld] }
+      ],
+      [
+        { provider: 'linear', query: '', params: {}, items: [lNew, lOld] },
+        { provider: 'jira', query: '', params: {}, items: [jOld] },
+        { provider: 'gitlab', query: '', params: {}, items: [glOld] }
+      ],
+      [
+        { provider: 'linear', query: '', params: {}, items: [lNew, lOld, lExtra] },
+        { provider: 'jira', query: '', params: {}, items: [jOld] },
+        { provider: 'gitlab', query: '', params: {}, items: [glOld] }
+      ]
+    ]
+    renders = 0
+    for (const streamRows of batches) {
+      act(() => {
+        tree!.update(
+          createElement(Screen, {
+            overrides: { githubPages: [], streamRows, loading: true, taskListSettled: false }
+          })
+        )
+      })
+    }
+    const pendingBatchRenders = renders
+    expect(latest.displayedEntries.map((entry) => entry.key)).toEqual([
+      lNew.key,
+      lOld.key,
+      lExtra.key,
+      jOld.key,
+      glOld.key
+    ])
+
+    // GitHub page 1 settles with more pages to come: 1 render and all previously shown rows stay visible.
+    const allStreamRows = batches.at(-1)!
+    renders = 0
+    act(() => {
+      tree!.update(
+        createElement(Screen, {
+          overrides: {
+            githubPages: [[gh9, gh8]],
+            streamRows: allStreamRows,
+            loading: false,
+            taskListSettled: true,
+            githubHasMorePages: true
+          }
+        })
+      )
+    })
+    const githubSettleRenders = renders
+    expect(latest.displayedEntries.map((entry) => entry.key)).toEqual([
+      lNew.key,
+      gh9.key,
+      gh8.key,
+      lOld.key,
+      lExtra.key,
+      jOld.key,
+      glOld.key
+    ])
+
+    // Switching to a new query clears kept rows; a subsequent Linear batch while loading renders once.
+    act(() => {
+      tree!.update(
+        createElement(Screen, {
+          overrides: {
+            appliedQuery: 'is:issue is:open auth',
+            githubPages: [[gh9, gh8]],
+            streamRows: [],
+            loading: true,
+            taskListSettled: false,
+            githubHasMorePages: true
+          }
+        })
+      )
+    })
+    renders = 0
+    act(() => {
+      tree!.update(
+        createElement(Screen, {
+          overrides: {
+            appliedQuery: 'is:issue is:open auth',
+            githubPages: [[gh9, gh8]],
+            streamRows: [{ provider: 'linear', query: 'auth', params: {}, items: [lNew] }],
+            loading: true,
+            taskListSettled: false,
+            githubHasMorePages: true
+          }
+        })
+      )
+    })
+    const newQueryBatchRenders = renders
+
+    // When GitHub settles for the new query, older rows from the previous query are not kept.
+    const ghSearch = githubIssue(10)
+    act(() => {
+      tree!.update(
+        createElement(Screen, {
+          overrides: {
+            appliedQuery: 'is:issue is:open auth',
+            githubPages: [[ghSearch]],
+            streamRows: [{ provider: 'linear', query: 'auth', params: {}, items: [lNew, lOld] }],
+            loading: false,
+            taskListSettled: true,
+            githubHasMorePages: true
+          }
+        })
+      )
+    })
+    expect(latest.displayedEntries.map((entry) => entry.key)).toEqual([lNew.key, ghSearch.key])
+
+    expect({
+      pendingBatchRenders,
+      githubSettleRenders,
+      newQueryBatchRenders
+    }).toEqual({
+      pendingBatchRenders: 4,
+      githubSettleRenders: 1,
+      newQueryBatchRenders: 1
     })
   })
 })
