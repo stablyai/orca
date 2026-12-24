@@ -16,6 +16,7 @@ import {
   githubProjectIssueUpdate,
   githubProjectPullRequestUpdate
 } from './mobile-task-project-board-operations'
+import { projectRowTaskItem, useProjectBoardTaskSync } from './use-project-board-task-sync'
 
 export function useMobileTasksProjectWorkspaceCommentActions(model: WorkspaceCreateActionsModel) {
   const {
@@ -40,6 +41,7 @@ export function useMobileTasksProjectWorkspaceCommentActions(model: WorkspaceCre
     setProjectRowItem,
     tasksSupported
   } = model
+  const captureProjectBoardTaskSync = useProjectBoardTaskSync(model)
   const createWorkspaceFromProjectRow = useCallback(
     async (row: GitHubProjectRow, githubHost?: string): Promise<void> => {
       if (!tasksSupported) {
@@ -119,6 +121,7 @@ export function useMobileTasksProjectWorkspaceCommentActions(model: WorkspaceCre
         )
         return
       }
+      const syncTaskLists = captureProjectBoardTaskSync()
       setProjectMutating(true)
       try {
         // Keep host selection on each typed provider send; source checks verify Project calls route to their owning host.
@@ -157,6 +160,17 @@ export function useMobileTasksProjectWorkspaceCommentActions(model: WorkspaceCre
               translate('tasks.projectBoard.updateGitHubItemFailed', 'Failed to update GitHub item')
           )
         }
+        const priorState = row.content.state?.toUpperCase()
+        const stateChanged =
+          (updates.state === 'closed' && priorState !== 'CLOSED' && priorState !== 'MERGED') ||
+          (updates.state === 'open' && priorState === 'CLOSED')
+        const task = projectRowTaskItem(
+          row,
+          findProjectRowRepo(row, activeGitHubProjectHost),
+          type,
+          activeGitHubProjectHost
+        )
+        syncTaskLists(stateChanged ? { removed: task, mutatedItem: task } : { mutatedItem: task })
         setProjectRowItem((current) => {
           if (!current || current.id !== row.id) {
             return current
@@ -210,7 +224,13 @@ export function useMobileTasksProjectWorkspaceCommentActions(model: WorkspaceCre
         setProjectMutating(false)
       }
     },
-    [activeGitHubProjectHost, client, projectMutating]
+    [
+      activeGitHubProjectHost,
+      captureProjectBoardTaskSync,
+      client,
+      findProjectRowRepo,
+      projectMutating
+    ]
   )
 
   const addProjectRowComment = useCallback(

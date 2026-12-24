@@ -12,6 +12,7 @@ import { fetchActiveClaudeRateLimits } from '../providers/claude/claude-active-u
 import { fetchCodexRateLimits } from '../providers/codex/codex-fetcher'
 import { fetchGrokRateLimits } from '../providers/grok/grok-fetcher'
 import { fetchKimiRateLimits } from '../providers/kimi/kimi-fetcher'
+import { readCredentialPathsFingerprint } from './credential-change-fingerprint'
 import { RateLimitService } from './rate-limit-service'
 
 const { unavailable } = vi.hoisted(() => ({
@@ -675,6 +676,123 @@ it('immediately refetches failing Grok when auth.json rotates even mid-cycle and
     expect(signal?.aborted).toBe(true)
     pendingGrok.resolve(reading('grok', 88))
     expect((await recovery).grok?.status).toBe('unavailable')
+  } finally {
+    service?.stop()
+    rmSync(dir, { recursive: true, force: true })
+    if (originalGrokHome === undefined) {
+      delete process.env.GROK_HOME
+    } else {
+      process.env.GROK_HOME = originalGrokHome
+    }
+  }
+})
+
+it('shares one Grok recovery read across overlapping refreshes for the same sign-in but still reads a newer sign-in', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'orca-grok-cred-overlap-'))
+  const authPath = join(dir, 'auth.json')
+  const originalGrokHome = process.env.GROK_HOME
+  let service: RateLimitService | undefined
+
+  try {
+    process.env.GROK_HOME = dir
+    writeFileSync(authPath, '{"https://auth.x.ai::client":{"key":"expired"}}')
+
+    service = new RateLimitService()
+    const grok = vi.mocked(fetchGrokRateLimits)
+    vi.mocked(fetchCodexRateLimits).mockImplementation(async () => reading('codex', 15))
+    vi.mocked(fetchKimiRateLimits).mockImplementation(async () => reading('kimi', 10))
+    const win = Object.assign(new EventEmitter(), {
+      isDestroyed: () => false,
+      isVisible: () => true,
+      isMinimized: () => false,
+      isFocused: () => true,
+      webContents: { send: vi.fn() }
+    })
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: attach uses only the window methods above.
+    service.attach(win as unknown as BrowserWindow)
+
+    grok.mockImplementationOnce(async () => ({
+      provider: 'grok',
+      session: null,
+      weekly: null,
+      updatedAt: Date.now(),
+      error: 'Grok sign-in expired',
+      status: 'error',
+      usageMetadata: { failureKind: 'delegated-refresh-required', source: 'oauth' }
+    }))
+    expect((await service.refresh()).grok?.status).toBe('error')
+    expect(grok).toHaveBeenCalledTimes(1)
+
+    // Overlapping restore + focus + mobile refreshIfStale for the same sign-in must share one read.
+    const firstRecovery = Promise.withResolvers<ProviderRateLimits>()
+    const firstStarted = Promise.withResolvers<void>()
+    grok
+      .mockImplementationOnce(() => {
+        firstStarted.resolve()
+        return firstRecovery.promise
+      })
+      .mockImplementationOnce(async () => reading('grok', 99))
+    writeFileSync(authPath, '{"https://auth.x.ai::client":{"key":"fresh-signin-1"}}')
+    vi.setSystemTime(start + 10_000)
+
+    win.emit('restore')
+    win.emit('focus')
+    const overlappingA = service.refreshIfStale()
+    const overlappingB = service.refreshIfStale()
+    await firstStarted.promise
+    firstRecovery.resolve(reading('grok', 42))
+
+    const [stateA, stateB] = await Promise.all([overlappingA, overlappingB])
+    await vi.advanceTimersByTimeAsync(0)
+    expect(stateA.grok?.session?.usedPercent).toBe(42)
+    expect(stateB.grok?.session?.usedPercent).toBe(42)
+    expect((await service.getState()).grok?.session?.usedPercent).toBe(42)
+    expect(grok).toHaveBeenCalledTimes(2)
+
+    // Fail again, then verify a genuinely newer sign-in arriving mid-recovery still runs a fresh read.
+    vi.setSystemTime(start + 350_000)
+    grok.mockReset().mockImplementationOnce(async () => ({
+      provider: 'grok',
+      session: null,
+      weekly: null,
+      updatedAt: Date.now(),
+      error: 'Grok sign-in expired again',
+      status: 'error'
+    }))
+    expect((await service.refresh()).grok?.status).toBe('error')
+    expect(grok).toHaveBeenCalledTimes(1)
+
+    const secondRecovery = Promise.withResolvers<ProviderRateLimits>()
+    const secondStarted = Promise.withResolvers<void>()
+    const newerStarted = Promise.withResolvers<void>()
+    grok
+      .mockImplementationOnce(() => {
+        secondStarted.resolve()
+        return secondRecovery.promise
+      })
+      .mockImplementationOnce(async () => {
+        newerStarted.resolve()
+        return reading('grok', 77)
+      })
+
+    writeFileSync(authPath, '{"https://auth.x.ai::client":{"key":"fresh-signin-2-inflight"}}')
+    vi.setSystemTime(start + 360_000)
+    const inFlightCaller = service.refreshIfStale()
+    await secondStarted.promise
+
+    writeFileSync(authPath, '{"https://auth.x.ai::client":{"key":"fresh-signin-3-newer-account"}}')
+    const newerSignInCaller = service.refreshIfStale()
+    // Joins the exact same pending stat entry, then flushes the microtask queue so the follow-up is queued before #1 settles.
+    await readCredentialPathsFingerprint([authPath])
+    await vi.advanceTimersByTimeAsync(0)
+
+    secondRecovery.resolve(reading('grok', 66))
+    await newerStarted.promise
+    await inFlightCaller
+    const afterNewerSignIn = await newerSignInCaller
+    expect(afterNewerSignIn.grok?.session?.usedPercent).toBe(77)
+    expect((await service.getState()).grok?.session?.usedPercent).toBe(77)
+    expect(grok).toHaveBeenCalledTimes(3)
   } finally {
     service?.stop()
     rmSync(dir, { recursive: true, force: true })

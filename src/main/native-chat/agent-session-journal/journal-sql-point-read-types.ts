@@ -56,6 +56,7 @@ import type {
   JournalAcpHistoryRow,
   JournalAcpHistoryRowsRead
 } from './journal-domain-acp-history'
+import type { JournalAcpBackgroundTasksRead } from './journal-domain-acp-background-tasks'
 
 export type JournalSqlPointRead = {
   sessionId: string
@@ -88,6 +89,7 @@ export type JournalSqlPointRead = {
     | JournalAcpHistoryRead
     | JournalAcpHistoryItemsRead
     | JournalAcpHistoryRowsRead
+    | JournalAcpBackgroundTasksRead
     | { kind: 'generation'; input: JournalGenerationRead }
     | { kind: 'observer'; input: JournalObserverRead }
     | { kind: 'work'; input: JournalSqlWorkRead }
@@ -146,6 +148,7 @@ export type JournalSqlPointReadResult =
   | { kind: 'acp-history'; history: JournalAcpHistory }
   | ({ kind: 'acp-history-items' } & JournalAcpHistoryItems)
   | { kind: 'acp-history-rows'; rows: JournalAcpHistoryRow[] }
+  | { kind: 'acp-background-tasks'; items: AgentJournalRenderItem[] }
   | { kind: 'generation'; generation: JournalGenerationResult }
   | { kind: 'observer'; observation: JournalObserverResult }
   | { kind: 'work'; answer: JournalSqlWorkResult }

@@ -265,8 +265,10 @@ describe('LarkHostService leave-thread end-to-end', () => {
         _host: unknown,
         key: { externalId: string },
         _deliveryId: string,
-        input: { target: { botId: string }; prompt: string }
+        input: { target: { botId: string }; prompt: string },
+        prepare?: () => Promise<unknown>
       ) => {
+        await prepare?.()
         linked.add(key.externalId)
         starts.push({ externalId: key.externalId, botId: input.target.botId, prompt: input.prompt })
         return { conversation: key, initial: { outcome: 'accepted' as const } }
@@ -275,12 +277,14 @@ describe('LarkHostService leave-thread end-to-end', () => {
         _host: unknown,
         key: { externalId: string },
         _deliveryId: string,
-        msg: { text: string; asker?: { context?: ConnectorContextItem[] } }
+        msg: { text: string },
+        prepare?: () => Promise<{ context: ConnectorContextItem[] }>
       ) => {
+        const asker = await prepare?.()
         sends.push({
           externalId: key.externalId,
           text: msg.text,
-          context: msg.asker?.context ?? []
+          context: asker?.context ?? []
         })
         return { outcome: 'accepted' as const }
       },
@@ -668,41 +672,52 @@ describe('LarkHostService leave-thread end-to-end', () => {
       ).toBe(true)
     )
 
-    // 6) Lark DMs (oc_* and open_id:*) cannot be left -> not_a_thread.
-    const dmExtId = larkConversationExternalId(APP_SCOUT, 'oc_dm_maya')
-    writeLink(reopenedStore, scope, {
-      source: 'lark',
-      externalId: dmExtId,
-      sessionId: 'sess-scout',
-      agent: 'claude',
-      paneKey: 'pane-scout-dm',
-      bot: { kind: 'bot', botId: 'bot-scout' },
-      createdAt: 2
+    // 6) Lark DMs (oc_* and open_id:*) and their topics, and topics not on record, cannot be left -> not_a_thread.
+    service.stateStore.upsertThread({
+      appId: APP_SCOUT,
+      threadId: 'omt_dm_maya',
+      rootMessageId: 'om_dm_root',
+      chatId: 'oc_dm_maya',
+      botId: 'bot-scout',
+      direct: true
     })
-    await reopenedStore.flushPendingOrThrowAsync()
-    await expect(
-      CONNECTOR_LEAVE_THREAD_METHOD.handler(
-        { sessionId: 'sess-scout' },
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test runtime with only leave-thread deps.
-        {
-          runtime: {
-            bots: { enabled: () => true },
-            lookAround: { botOfTidyUp: () => null, botOfLook: () => null },
-            requireStore: () => reopenedStore,
-            getExternalConversationSeam: () => ({
-              replyTarget: () => ({
-                key: { source: 'lark', externalId: dmExtId },
-                turnId: TURN_ID
-              }),
-              queued: async (_key: unknown, work: (signal: AbortSignal) => Promise<unknown>) => {
-                await work(new AbortController().signal)
-                return undefined
-              }
-            })
-          },
-          orchestrationCaller: { sessionId: 'sess-scout' }
-        } as unknown as Parameters<typeof CONNECTOR_LEAVE_THREAD_METHOD.handler>[1]
-      )
-    ).rejects.toMatchObject({ code: 'not_a_thread' })
+    for (const place of ['oc_dm_maya', 'omt_dm_maya', 'omt_not_saved']) {
+      const dmExtId = larkConversationExternalId(APP_SCOUT, place)
+      writeLink(reopenedStore, scope, {
+        source: 'lark',
+        externalId: dmExtId,
+        sessionId: 'sess-scout',
+        agent: 'claude',
+        paneKey: 'pane-scout-dm',
+        bot: { kind: 'bot', botId: 'bot-scout' },
+        createdAt: 2
+      })
+      await reopenedStore.flushPendingOrThrowAsync()
+      await expect(
+        CONNECTOR_LEAVE_THREAD_METHOD.handler(
+          { sessionId: 'sess-scout' },
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test runtime with only leave-thread deps.
+          {
+            runtime: {
+              bots: { enabled: () => true },
+              lookAround: { botOfTidyUp: () => null, botOfLook: () => null },
+              requireStore: () => reopenedStore,
+              larkHost: service,
+              getExternalConversationSeam: () => ({
+                replyTarget: () => ({
+                  key: { source: 'lark', externalId: dmExtId },
+                  turnId: TURN_ID
+                }),
+                queued: async (_key: unknown, work: (signal: AbortSignal) => Promise<unknown>) => {
+                  await work(new AbortController().signal)
+                  return undefined
+                }
+              })
+            },
+            orchestrationCaller: { sessionId: 'sess-scout' }
+          } as unknown as Parameters<typeof CONNECTOR_LEAVE_THREAD_METHOD.handler>[1]
+        )
+      ).rejects.toMatchObject({ code: 'not_a_thread' })
+    }
   })
 })

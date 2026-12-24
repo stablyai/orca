@@ -1,14 +1,10 @@
-import {
-  extractHtmlTitle,
-  findIconHref,
-  htmlTagAttributes,
-  normalizeHtmlText
-} from '../network/page-metadata/html-head-tags'
+import { readHeadTags } from '../network/page-metadata/head-parser'
 
 const MAX_TITLE_CHARS = 200
 const MAX_DESCRIPTION_CHARS = 400
 
 export type LinkPreviewPageMetadata = {
+  headClosed: boolean
   title: string | null
   description: string | null
   siteName: string | null
@@ -18,14 +14,18 @@ export type LinkPreviewPageMetadata = {
   iconHref: string
 }
 
-/** Decodes with the BOM's encoding, else the header charset, else `<meta charset>` or http-equiv, else UTF-8. */
-export function decodeHtmlBody(body: Buffer, contentType: string): string {
-  const label = bomCharset(body) ?? charsetOf(contentType) ?? sniffMetaCharset(body)
+function readDecodedHead(body: Buffer, contentType: string): ReturnType<typeof readHeadTags> {
+  const xhtml = contentType.split(';')[0].trim().toLowerCase() === 'application/xhtml+xml'
+  const label = bomCharset(body) ?? charsetOf(contentType)
+  // Reuse the default parse unless a meta tag declares a different encoding.
+  const utf8 = label ? null : readHeadTags(body.toString('utf8'), xhtml)
+  let decoder: TextDecoder
   try {
-    return new TextDecoder(label ?? 'utf-8').decode(body)
+    decoder = new TextDecoder(label ?? metaCharset(utf8?.meta ?? []) ?? 'utf-8')
   } catch {
-    return new TextDecoder('utf-8').decode(body)
+    decoder = new TextDecoder()
   }
+  return utf8 && decoder.encoding === 'utf-8' ? utf8 : readHeadTags(decoder.decode(body), xhtml)
 }
 
 function bomCharset(body: Buffer): string | null {
@@ -45,9 +45,8 @@ function charsetOf(contentType: string): string | null {
   return /charset\s*=\s*["']?([^"';\s]+)/i.exec(contentType)?.[1] ?? null
 }
 
-function sniffMetaCharset(body: Buffer): string | null {
-  // Latin-1 keeps every byte, and tag syntax is ASCII in any charset a page can declare this way.
-  for (const attributes of htmlTagAttributes(body.toString('latin1'), 'meta')) {
+function metaCharset(meta: Map<string, string>[]): string | null {
+  for (const attributes of meta) {
     const charset =
       attributes.get('charset') ??
       (attributes.get('http-equiv')?.toLowerCase() === 'content-type'
@@ -60,9 +59,14 @@ function sniffMetaCharset(body: Buffer): string | null {
   return null
 }
 
-export function readLinkPreviewMetadata(html: string, pageUrl: URL): LinkPreviewPageMetadata {
+export function readLinkPreviewMetadata(
+  body: Buffer,
+  pageUrl: URL,
+  contentType: string
+): LinkPreviewPageMetadata {
+  const tags = readDecodedHead(body, contentType)
   const meta = new Map<string, string>()
-  for (const attributes of htmlTagAttributes(html, 'meta')) {
+  for (const attributes of tags.meta) {
     const content = attributes.get('content')
     if (content === undefined) {
       continue
@@ -76,23 +80,24 @@ export function readLinkPreviewMetadata(html: string, pageUrl: URL): LinkPreview
   }
   const pick = (...names: string[]): string | null => {
     for (const name of names) {
-      const text = normalizeHtmlText(meta.get(name) ?? '')
+      const text = meta.get(name)?.replace(/\s+/g, ' ').trim()
       if (text) {
         return text
       }
     }
     return null
   }
-  const title = pick('og:title', 'twitter:title') ?? extractHtmlTitle(html)
+  const title = pick('og:title', 'twitter:title') ?? tags.title
   const description = pick('og:description', 'twitter:description', 'description')
   const siteName = pick('og:site_name')
   const image = pick('og:image', 'og:image:secure_url', 'twitter:image')
   return {
+    headClosed: tags.closed,
     title: title && clamp(title, MAX_TITLE_CHARS),
     description: description && clamp(description, MAX_DESCRIPTION_CHARS),
     siteName: siteName && clamp(siteName, MAX_TITLE_CHARS),
     imageUrl: image && absoluteUrl(image, pageUrl),
-    iconHref: findIconHref(html) ?? '/favicon.ico'
+    iconHref: tags.iconHref ?? '/favicon.ico'
   }
 }
 

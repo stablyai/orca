@@ -32,10 +32,9 @@ import { createRuntimeTerminalWorkerApprovals } from '../orchestration/workers/a
 import type { WorkerTerminalResourceRow } from '../orchestration/terminal-authority/release/worker-terminal-ownership'
 import { resolveStructuredWorkerIdentity } from '../orchestration/terminal-authority/structured-sessions/structured-worker-authority'
 import {
-  chatStatusInTurn,
+  openChatInTurn,
   terminalPhaseInTurn
 } from '../orchestration/terminal-authority/release/worker-auto-release-activity'
-import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../../shared/sidebar-list/feed/sidebar-inputs-switch'
 import { WorktreeRowsChanges } from '../client/events/worktree-rows-change-events'
 import { readTerminalAgentWorkspaceLabels } from '../push/notifications/terminal-agent-workspace-labels'
@@ -60,7 +59,7 @@ export abstract class OrcaRuntimeWithAgentTransitions extends OrcaRuntimeWithTer
     hostLaunchHome: (provider) => this.resolveStructuredAgentAccountHome(provider, 'read'),
     readHookRow: (paneKey) => this.agentTransitions.latestRow(paneKey),
     phaseOf: (paneKey) => this.agentTransitions.phaseOf(paneKey),
-    readCooldowns: (provider) => this.getAutomaticSwitchRuntime().readCooldowns(provider),
+    readCooldowns: (provider, now) => this.getAutomaticSwitchRuntime().readCooldowns(provider, now),
     now: Date.now
   })
   protected readonly terminalAgentPhonePush = new TerminalAgentPhonePush({
@@ -288,9 +287,7 @@ export abstract class OrcaRuntimeWithAgentTransitions extends OrcaRuntimeWithTer
       this._orchestrationDb
     )
     if (structured) {
-      return chatStatusInTurn(
-        getStructuredAgentSessionHost()?.readStatusSummary(structured.sessionId)?.status
-      )
+      return openChatInTurn(structured.sessionId)
     }
     return (
       resource.pane_key !== null &&

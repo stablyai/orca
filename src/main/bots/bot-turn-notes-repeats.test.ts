@@ -37,7 +37,7 @@ import { botSessionInstructions } from './bot-session-instructions'
 import { createBotTurnAudience } from './bot-turn-audience'
 import { createBotTurnContext } from './bot-turn-context'
 import { createBotTurnNotes } from './bot-turn-notes'
-import { BOT_UNANSWERED_QUESTION_NOTE } from './bot-unanswered-question-note'
+import { unansweredQuestionNoteText } from './bot-unanswered-question-note'
 
 const HOME_ID = 'pip-home'
 const BOT_ID = 'bot-pip'
@@ -143,8 +143,7 @@ async function setupWiredChat() {
       }),
       agent: () => 'claude',
       recentChats: async () => null,
-      activeWork: (botId, scope, sessionAgent) =>
-        readBotActiveWork(runtime(), botId, scope, sessionAgent),
+      activeWork: (botId, scope, turn) => readBotActiveWork(runtime(), botId, scope, turn),
       bot: () => bot,
       routeIdleItems: () => (chatId) => chatId
     })
@@ -300,22 +299,22 @@ async function setupWiredChat() {
 it('does not advance the unanswered-question counter on worker-report turns, and fires on the 5th person turn', async () => {
   const chat = await setupWiredChat()
   expect(await chat.sendAndComplete(personMsg('Person 1'))).not.toContain(
-    BOT_UNANSWERED_QUESTION_NOTE
+    unansweredQuestionNoteText()
   )
   // Six worker reports must neither fire the note nor advance the person-turn count.
   for (let i = 1; i <= 6; i += 1) {
     expect(
       await chat.sendAndComplete(workerReportMsg(`Worker report ${i}`), { internal: true })
-    ).not.toContain(BOT_UNANSWERED_QUESTION_NOTE)
+    ).not.toContain(unansweredQuestionNoteText())
   }
   for (let i = 2; i <= 4; i += 1) {
     expect(await chat.sendAndComplete(personMsg(`Person ${i}`))).not.toContain(
-      BOT_UNANSWERED_QUESTION_NOTE
+      unansweredQuestionNoteText()
     )
   }
-  expect(await chat.sendAndComplete(personMsg('Person 5'))).toContain(BOT_UNANSWERED_QUESTION_NOTE)
+  expect(await chat.sendAndComplete(personMsg('Person 5'))).toContain(unansweredQuestionNoteText())
   expect(await chat.sendAndComplete(personMsg('Person 6'))).not.toContain(
-    BOT_UNANSWERED_QUESTION_NOTE
+    unansweredQuestionNoteText()
   )
 })
 
@@ -349,21 +348,25 @@ it('preserves the unanswered-question person-turn count across an Orca restart a
   const chat = await setupWiredChat()
   for (let i = 1; i <= 4; i += 1) {
     expect(await chat.sendAndComplete(personMsg(`Person ${i}`))).not.toContain(
-      BOT_UNANSWERED_QUESTION_NOTE
+      unansweredQuestionNoteText()
     )
   }
 
+  // The restart is a crash, which may lose a count not saved yet.
+  await eventually(() =>
+    expect(rig!.store.getRecord(SESSION)?.botContextKeys?.personTurns).toBe('4')
+  )
   await chat.restartOrca()
 
   // Mail after restart must not count toward the 5-turn cadence.
   expect(
     await chat.sendAndComplete(workerReportMsg('Mail after restart'), { internal: true })
-  ).not.toContain(BOT_UNANSWERED_QUESTION_NOTE)
+  ).not.toContain(unansweredQuestionNoteText())
 
-  expect(await chat.sendAndComplete(personMsg('Person 5'))).toContain(BOT_UNANSWERED_QUESTION_NOTE)
+  expect(await chat.sendAndComplete(personMsg('Person 5'))).toContain(unansweredQuestionNoteText())
   for (let i = 6; i <= 8; i += 1) {
     expect(await chat.sendAndComplete(personMsg(`Person ${i}`))).not.toContain(
-      BOT_UNANSWERED_QUESTION_NOTE
+      unansweredQuestionNoteText()
     )
   }
 })

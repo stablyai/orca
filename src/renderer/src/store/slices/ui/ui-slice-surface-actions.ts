@@ -114,6 +114,12 @@ export function createUiSurfaceActions(set: UISliceSet, _get: UISliceGet): Parti
       set({ petSize: clamped })
     },
 
+    petOutsideWindow: false,
+    setPetOutsideWindow: (outside) => {
+      window.api.ui.set({ petOutsideWindow: outside }).catch(console.error)
+      set({ petOutsideWindow: outside })
+    },
+
     customPets: [],
     addCustomPet: (model) =>
       set((s) => {
@@ -164,7 +170,8 @@ export function createUiSurfaceActions(set: UISliceSet, _get: UISliceGet): Parti
                 ...(options?.executionHostId ? { executionHostId: options.executionHostId } : {}),
                 behavior: options?.behavior ?? 'smooth',
                 ...(options?.highlight ? { highlight: true } : {}),
-                ...(options?.beginRename ? { beginRename: true } : {})
+                ...(options?.beginRename ? { beginRename: true } : {}),
+                ...(options?.keepFolds ? { keepFolds: true } : {})
               }
             }
       ),
