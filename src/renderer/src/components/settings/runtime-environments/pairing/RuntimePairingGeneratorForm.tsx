@@ -4,10 +4,11 @@ import { Input } from '../../../ui/input'
 import { Label } from '../../../ui/label'
 import { ToggleGroup, ToggleGroupItem } from '../../../ui/toggle-group'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../../ui/tooltip'
+import { SettingsSwitchRow } from '../../form-controls/SettingsFormControls'
 import { describeNetworkAddress } from './network-address-label'
 import { AddressPicker, type AddressOption } from '../../../network/AddressPicker'
 import { parseServerShareAddress } from '../../../../../../shared/network/server-share-address'
-import { GeneratedUrlRow, UnavailableUrlRow } from './RuntimePairingGeneratedUrlRows'
+import { BrowserLinkRow, GeneratedUrlRow } from './RuntimePairingGeneratedUrlRows'
 import type { RuntimePairingIntent, RuntimePairingInterface } from './runtime-pairing-link-state'
 import type { RuntimePairingLinkExpiry } from './use-runtime-pairing-link-expiry'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
@@ -21,6 +22,8 @@ type RuntimePairingGeneratorFormProps = {
   selectedAddress: string
   refreshingNetworkInterfaces: boolean
   isGeneratingPairing: boolean
+  requireHttps: boolean
+  onRequireHttpsChange: (checked: boolean) => void
   webClientUrl: string | null
   runtimePairingUrl: string | null
   copiedTarget: 'web' | 'pairing' | null
@@ -42,6 +45,8 @@ export function RuntimePairingGeneratorForm({
   selectedAddress,
   refreshingNetworkInterfaces,
   isGeneratingPairing,
+  requireHttps,
+  onRequireHttpsChange,
   webClientUrl,
   runtimePairingUrl,
   copiedTarget,
@@ -313,6 +318,20 @@ export function RuntimePairingGeneratorForm({
             ) : null}
           </div>
         )}
+        <SettingsSwitchRow
+          className="py-0"
+          setting="runtimePairingRequireHttps"
+          label={t(
+            'auto.components.settings.RuntimePairingUrlGenerator.requireHttps',
+            'Require HTTPS for remote browser links'
+          )}
+          description={t(
+            'auto.components.settings.RuntimePairingUrlGenerator.requireHttpsHelp',
+            'Loopback addresses can still use HTTP. Access links for Orca clients are unaffected.'
+          )}
+          checked={requireHttps}
+          onChange={onRequireHttpsChange}
+        />
         {staleGeneratedLink && selectedAddress !== '' ? (
           <div className="rounded-md border border-border bg-muted/30 px-3 py-2 text-xs">
             {t(
@@ -336,30 +355,12 @@ export function RuntimePairingGeneratorForm({
         </div>
       </div>
 
-      {showLink && webClientUrl ? (
-        <GeneratedUrlRow
-          label={t(
-            'auto.components.settings.RuntimePairingUrlGenerator.browserLinkLabel',
-            'Browser link'
-          )}
-          description={t(
-            'auto.components.settings.RuntimePairingUrlGenerator.1ca2e5194d',
-            'Use this URL from a browser that can reach the selected address.'
-          )}
+      {showLink && runtimePairingUrl ? (
+        <BrowserLinkRow
           value={webClientUrl}
+          requireHttps={requireHttps}
           copied={copiedTarget === 'web'}
-          onCopy={() => onCopy('web', webClientUrl)}
-        />
-      ) : showLink && runtimePairingUrl ? (
-        <UnavailableUrlRow
-          label={t(
-            'auto.components.settings.RuntimePairingUrlGenerator.browserLinkLabel',
-            'Browser link'
-          )}
-          description={t(
-            'auto.components.settings.RuntimePairingUrlGenerator.f7cafdc9f3',
-            'Browser link unavailable in this build. The pairing URL still works for Orca clients.'
-          )}
+          onCopy={(value) => onCopy('web', value)}
         />
       ) : null}
 

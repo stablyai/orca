@@ -1,3 +1,4 @@
+import { isLoopbackAddress } from '../../../../../../shared/network/loopback-address'
 import type { RuntimePairingReach } from '../../../../../../shared/remote-runtime/pairing/runtime-pairing-reach'
 import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
 
@@ -6,6 +7,19 @@ export const RUNTIME_PAIRING_LOOPBACK_ADDRESS = '127.0.0.1'
 export type RuntimePairingIntent = 'another' | 'local' | 'custom'
 
 export type RuntimePairingInterface = NonNullable<GlobalSettings['runtimePairingInterface']>
+
+export function runtimePairingBrowserScheme(
+  webClientUrl: string | null,
+  requireHttps: boolean
+): 'HTTP' | 'HTTPS' | null {
+  const url = webClientUrl ? URL.parse(webClientUrl) : null
+  if (url?.protocol === 'https:') {
+    return 'HTTPS'
+  }
+  return url?.protocol === 'http:' && (!requireHttps || isLoopbackAddress(url.hostname))
+    ? 'HTTP'
+    : null
+}
 
 // Returns the stored object itself so store selectors stay referentially stable.
 export function readRuntimePairingInterface(

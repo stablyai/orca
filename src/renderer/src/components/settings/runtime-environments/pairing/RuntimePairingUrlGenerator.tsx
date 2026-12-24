@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { useStatusAnnouncement } from '@/hooks/use-status-announcement'
 import { useMountedRef } from '@/hooks/useMountedRef'
+import { useLatestHandler } from '@/lib/use-latest-handler'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { RuntimeAccessGrant } from '../../../../../../shared/remote-runtime/host-catalog/runtime-access-grants'
 import { Label } from '../../../ui/label'
@@ -16,6 +17,7 @@ import {
   followedRuntimePairingInterface,
   readRuntimePairingInterface,
   resolveAnotherDeviceAddress,
+  runtimePairingBrowserScheme,
   runtimePairingLinkCache,
   runtimePairingReachForIntent,
   selectRuntimePairingIntent,
@@ -70,6 +72,11 @@ export function RuntimePairingUrlGenerator({
   const mountedRef = useMountedRef()
   const { copiedTarget, copyGeneratedUrl, setContainerNode } = useRuntimePairingUrlCopy(mountedRef)
   const updateSettings = appStoreActions.updateSettings
+  const requireHttps = useAppStoreKey(
+    'settings',
+    (settings) => settings?.runtimePairingRequireHttps === true
+  )
+  const currentRequireHttps = useLatestHandler(() => requireHttps)
   const chosenInterface = useAppStoreKey('settings', (settings) =>
     readRuntimePairingInterface(settings?.runtimePairingInterface)
   )
@@ -195,7 +202,7 @@ export function RuntimePairingUrlGenerator({
       await loadRuntimeAccessGrants()
       if (mountedRef.current) {
         announce(
-          result.webClientUrl
+          runtimePairingBrowserScheme(result.webClientUrl, currentRequireHttps())
             ? t(
                 'auto.components.settings.RuntimePairingUrlGenerator.6dd594a507',
                 'Generated web client URL.'
@@ -363,6 +370,10 @@ export function RuntimePairingUrlGenerator({
           selectedAddress={selectedAddress}
           refreshingNetworkInterfaces={refreshingNetworkInterfaces}
           isGeneratingPairing={isGeneratingPairing}
+          requireHttps={requireHttps}
+          onRequireHttpsChange={(checked) =>
+            void updateSettings({ runtimePairingRequireHttps: checked })
+          }
           webClientUrl={webClientUrl}
           runtimePairingUrl={runtimePairingUrl}
           copiedTarget={copiedTarget}

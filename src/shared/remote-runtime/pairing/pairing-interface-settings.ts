@@ -6,6 +6,8 @@ export type PairingInterfaceSettings = {
   mobilePairingInterface?: PairingInterfaceChoice | null
   /** Share this computer: interface picked for "Another device", kept while it is briefly disconnected. */
   runtimePairingInterface?: PairingInterfaceChoice | null
+  /** Only offer HTTPS or loopback browser links in Share this computer. */
+  runtimePairingRequireHttps?: boolean
   /** Set by "Don't ask again" when removing a phone; one signed in to Orca is asked about all the same. */
   skipRemovePhoneConfirm?: boolean
 }

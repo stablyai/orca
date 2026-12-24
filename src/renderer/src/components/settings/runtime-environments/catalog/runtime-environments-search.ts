@@ -82,6 +82,10 @@ export const getRuntimeEnvironmentsSearchEntry = createLocalizedCatalog(
         'share this computer'
       ),
       ...translateSearchKeyword(
+        'auto.components.settings.RuntimePairingUrlGenerator.requireHttps',
+        'Require HTTPS for remote browser links'
+      ),
+      ...translateSearchKeyword(
         'auto.components.settings.runtime.environments.search.accessLinkKeyword',
         'access link'
       ),
