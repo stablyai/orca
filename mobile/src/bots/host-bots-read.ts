@@ -35,12 +35,6 @@ import { translate } from '../i18n/mobile-i18n'
 /** What a link or count needs of a bot; every reader gets the full `PhoneBot`. */
 export type HostBot = Pick<PhoneBot, 'id' | 'name' | 'folderWorkspaceId'>
 
-/** What one paired host said about its bots; `no-capability` is a host too old to list them for phones. */
-export type HostBotsAnswer =
-  | { kind: 'bots'; bots: HostBot[]; sessionItemLinks?: true }
-  | { kind: 'no-capability' }
-  | { kind: 'unreadable' }
-
 export type HostBotsRead =
   | {
       kind: 'bots'

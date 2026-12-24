@@ -74,6 +74,7 @@ export abstract class OrcaRuntimeWithOnPtyExit extends RuntimeTerminalWorkerMode
     const exitCause: TerminalExitCause =
       stopRequested && !stopNeverConfirmed ? OPERATOR_CLOSE_EXIT_CAUSE : observedCause
     this.stopRequestedPtyIds.delete(ptyId)
+    const exitView = { ...options, stopRequested, cause: exitCause }
     // Read before the transcript prune below empties it: a worker gone without reporting is told with it.
     const lastOutput = this.readPtyLastOutput(ptyId)
     const preservesAbnormalSshSurface =
@@ -283,7 +284,7 @@ export abstract class OrcaRuntimeWithOnPtyExit extends RuntimeTerminalWorkerMode
             incarnationId,
             [...exactSurfaceByKey.values()],
             // Main decides an exited split pane's close.
-            exitedSplitPaneFacts(this.terminalRunFacts, pty, ptyId, exitCode, options),
+            exitedSplitPaneFacts(this.terminalRunFacts, pty, ptyId, exitCode, exitView),
             closedPane ?? undefined
           )
         } catch (error) {

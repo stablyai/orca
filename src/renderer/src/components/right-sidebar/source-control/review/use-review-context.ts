@@ -149,5 +149,3 @@ export function useSourceControlReviewContext(panelState: SourceControlPanelStat
     suppressedGitHubPRState
   }
 }
-
-export type SourceControlReviewContext = ReturnType<typeof useSourceControlReviewContext>

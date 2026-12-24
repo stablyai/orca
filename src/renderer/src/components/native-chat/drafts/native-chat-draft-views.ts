@@ -49,14 +49,6 @@ export function readNativeChatDraftSnapshot(scopeKey: string | undefined, text: 
   return draft?.text === text ? draft : undefined
 }
 
-export function readNativeChatDraftDocument(
-  scopeKey: string,
-  text: string
-): JSONContent | undefined {
-  const draft = readNativeChatComposerDraft(scopeKey)
-  return draft.text === text ? draft.document : undefined
-}
-
 export function writeNativeChatDraftDocument(
   scopeKey: string,
   text: string,
