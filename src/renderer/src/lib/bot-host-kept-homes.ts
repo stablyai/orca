@@ -36,8 +36,22 @@ export function keptBotHomes(
   ]
 }
 
+type HomeBot = Pick<Bot, 'folderWorkspaceId' | 'name' | 'hostId'>
+type HomeCandidate = BotHomeOwner & ({ kept: KeptBotHome } | { shared: HomeBot })
+
 /** A kept home as a row reads it: nothing unread, archived or active, since its server is away. */
-function restoredHome(home: KeptBotHome): FolderWorkspace {
+function restoredHome(candidate: HomeCandidate): FolderWorkspace {
+  const home =
+    'kept' in candidate
+      ? candidate.kept
+      : {
+          id: candidate.folderWorkspaceId,
+          name: candidate.shared.name,
+          folderPath: '',
+          executionHostId: candidate.hostId,
+          projectGroupId: '',
+          sortOrder: 0
+        }
   return {
     ...home,
     linkedTask: null,
@@ -50,8 +64,6 @@ function restoredHome(home: KeptBotHome): FolderWorkspace {
     updatedAt: 0
   }
 }
-
-type HomeBot = Pick<Bot, 'folderWorkspaceId' | 'name' | 'hostId'>
 
 function sharedBotsByHost(
   hostIds: readonly ExecutionHostId[],
@@ -76,20 +88,19 @@ function sharedBotsByHost(
   return byHost
 }
 
-type HomeCandidate = BotHomeOwner & { home: KeptBotHome }
-
 // A folder can move or change owners. Check its last position before searching again.
-const lastPosition = new WeakMap<KeptBotHome, number>()
+const lastPosition = new WeakMap<KeptBotHome | HomeBot, number>()
 
 function hasHome(folders: readonly FolderWorkspace[], candidate: HomeCandidate): boolean {
-  const index = lastPosition.get(candidate.home)
+  const owner = 'kept' in candidate ? candidate.kept : candidate.shared
+  const index = lastPosition.get(owner)
   const previous = index === undefined ? undefined : folders[index]
   if (previous && isBotHome(previous, candidate)) {
     return true
   }
   for (let i = 0; i < folders.length; i += 1) {
     if (isBotHome(folders[i]!, candidate)) {
-      lastPosition.set(candidate.home, i)
+      lastPosition.set(owner, i)
       return true
     }
   }
@@ -109,7 +120,7 @@ export function withKeptBotHomes(
   for (const hostId of hostIds) {
     const kept = readKeptBotHostList(hostId)?.homes ?? []
     for (const home of kept) {
-      candidates.push({ hostId, folderWorkspaceId: home.id, home })
+      candidates.push({ hostId, folderWorkspaceId: home.id, kept: home })
     }
     const shared = byHost.get(hostId)
     if (!shared?.length) {
@@ -119,18 +130,7 @@ export function withKeptBotHomes(
     const known = kept.length ? new Set(kept.map((home) => home.id)) : undefined
     for (const bot of shared) {
       if (!known?.has(bot.folderWorkspaceId)) {
-        candidates.push({
-          hostId,
-          folderWorkspaceId: bot.folderWorkspaceId,
-          home: {
-            id: bot.folderWorkspaceId,
-            name: bot.name,
-            folderPath: '',
-            executionHostId: hostId,
-            projectGroupId: '',
-            sortOrder: 0
-          }
-        })
+        candidates.push({ hostId, folderWorkspaceId: bot.folderWorkspaceId, shared: bot })
       }
     }
   }
@@ -149,7 +149,7 @@ export function withKeptBotHomes(
       ? loaded.get(candidate.folderWorkspaceId)?.get(candidate.hostId)
       : hasHome(folderWorkspaces, candidate)
     if (!existing) {
-      missing.push(restoredHome(candidate.home))
+      missing.push(restoredHome(candidate))
     }
   }
   return missing.length === 0 ? folderWorkspaces : [...folderWorkspaces, ...missing]
