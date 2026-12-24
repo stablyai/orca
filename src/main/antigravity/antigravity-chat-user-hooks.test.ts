@@ -55,11 +55,11 @@ describe('syncAntigravityUserHooks', () => {
     writeFileSync(join(configDir, 'hooks.json'), raw)
 
     await antigravityAgyOrcaAccount.prepare!(
-      { GEMINI_HOME: home, HOME: user, GEMINI_API_KEY: 'k' },
+      { GEMINI_HOME: home, HOME: user, USERPROFILE: user, GEMINI_API_KEY: 'k' },
       { method: 'gemini-api-key' }
     )
     await antigravityLegacyOrcaAccount.prepare!(
-      { GEMINI_HOME: legacyHome, HOME: user, GEMINI_API_KEY: 'k' },
+      { GEMINI_HOME: legacyHome, HOME: user, USERPROFILE: user, GEMINI_API_KEY: 'k' },
       { method: 'gemini-api-key' }
     )
 
@@ -67,69 +67,88 @@ describe('syncAntigravityUserHooks', () => {
     expect(readFileSync(join(legacyHome, 'config', 'hooks.json'), 'utf8')).toBe(raw)
   })
 
-  it('rewrites relative POSIX hook paths across Antigravity bundles, shell flags, redirections, and control keywords', async () => {
-    const home = folder()
-    const user = folder('agy hooks ')
-    const configDir = join(user, '.gemini', 'config')
-    mkdirSync(configDir, { recursive: true })
-    const input = {
-      'orca-status': {
-        Stop: [{ type: 'command', command: '/usr/local/bin/orca-managed' }]
-      },
-      hooks: {
-        enabled: true,
-        Stop: [{ type: 'command', command: './bundle-named-hooks.sh' }]
-      },
-      'user-bundle': {
-        SessionStart: [
-          { type: 'command', command: './hook.sh' },
-          { type: 'command', command: '../shared/hook.sh' },
-          { type: 'command', command: 'scripts/hook.sh --cfg=./a.json' },
-          { type: 'command', command: "bash -lc 'node ./nested.mjs --flag'" },
-          { type: 'command', command: 'sh -c "$VAR && printf \'hi\\n\' && ./hook.sh>/dev/null"' },
-          { type: 'command', command: 'if true; then scripts/cond.sh\nelse ./alt.sh; fi' },
-          { type: 'command', command: "grep -c 'foo/bar' /tmp/file" },
-          { type: 'command', command: "python3 -c 'a/b'" },
-          { type: 'command', command: './exec-hook.sh', args: ['./arg.txt', '--out=./out.log'] },
-          { type: 'command', command: 'node', args: ['./worker.mjs'] },
-          { matcher: '*', hooks: [{ type: 'command', command: './nested-matcher.sh' }] },
-          { type: 'command', bash: './bash-hook.sh', powershell: './ps-hook.ps1' }
-        ]
+  it.skipIf(process.platform === 'win32')(
+    'rewrites relative POSIX hook paths across Antigravity bundles, shell flags, redirections, and control keywords',
+    async () => {
+      const home = folder()
+      const user = folder('agy hooks ')
+      const configDir = join(user, '.gemini', 'config')
+      mkdirSync(configDir, { recursive: true })
+      const input = {
+        'orca-status': {
+          Stop: [{ type: 'command', command: '/usr/local/bin/orca-managed' }]
+        },
+        hooks: {
+          enabled: true,
+          Stop: [{ type: 'command', command: './bundle-named-hooks.sh' }]
+        },
+        'user-bundle': {
+          SessionStart: [
+            { type: 'command', command: './hook.sh' },
+            { type: 'command', command: '../shared/hook.sh' },
+            { type: 'command', command: 'scripts/hook.sh --cfg=./a.json' },
+            { type: 'command', command: 'node ./hooks/a.mjs --pattern=./src' },
+            { type: 'command', command: "bash -lc 'node ./nested.mjs --flag'" },
+            { type: 'command', command: "pwsh -Command '& ./hook.ps1'" },
+            { type: 'command', command: 'sh -c "./hook".sh' },
+            { type: 'command', command: 'sh -c "$VAR && printf \'hi\\n\' && ./hook.sh>/dev/null"' },
+            { type: 'command', command: 'sh -c "./hooks/$EVENT.sh"' },
+            { type: 'command', command: 'if true; then scripts/cond.sh\nelse ./alt.sh; fi' },
+            { type: 'command', command: "grep -c 'foo/bar' /tmp/file" },
+            { type: 'command', command: "grep -q './secret' /tmp/file" },
+            { type: 'command', command: "python3 -c 'a/b'" },
+            { type: 'command', command: 'node --eval="1/2" ./data.txt' },
+            { type: 'command', command: "perl -ne 's/a/b/g'" },
+            { type: 'command', command: 'bash -s ./arg.txt' },
+            { type: 'command', command: './exec-hook.sh', args: ['./arg.txt', '--out=./out.log'] },
+            { type: 'command', command: 'node', args: ['./worker.mjs', './data.txt'] },
+            { type: 'command', command: 'sh', args: ['-c', './hooks/$EVENT.sh'] },
+            { matcher: '*', hooks: [{ type: 'command', command: './nested-matcher.sh' }] },
+            { type: 'command', bash: './bash-hook.sh', powershell: './ps-hook.ps1' }
+          ]
+        }
       }
+      writeFileSync(join(configDir, 'hooks.json'), JSON.stringify(input, null, 2))
+
+      await syncAntigravityUserHooks(home, user, undefined, 'darwin')
+
+      const rewritten = JSON.parse(readFileSync(join(home, 'config', 'hooks.json'), 'utf8'))
+      const q = (rel: string) => `'${resolve(configDir, rel)}'`
+      expect(rewritten['orca-status'].Stop[0].command).toBe('/usr/local/bin/orca-managed')
+      expect(rewritten.hooks.enabled).toBe(true)
+      expect(rewritten.hooks.Stop[0].command).toBe(q('./bundle-named-hooks.sh'))
+      const entries = rewritten['user-bundle'].SessionStart
+      expect(entries.map((entry: Record<string, unknown>) => entry.command)).toEqual([
+        q('./hook.sh'),
+        q('../shared/hook.sh'),
+        `${q('scripts/hook.sh')} --cfg=./a.json`,
+        `node ${q('./hooks/a.mjs')} --pattern=./src`,
+        `bash -lc 'node '\\''${resolve(configDir, './nested.mjs')}'\\'' --flag'`,
+        `pwsh -Command '& '\\''${resolve(configDir, './hook.ps1')}'\\'''`,
+        `sh -c ''\\''${resolve(configDir, './hook.sh')}'\\'''`,
+        `sh -c "$VAR && printf 'hi\\n' && ${q('./hook.sh')}>/dev/null"`,
+        `sh -c "./hooks/$EVENT.sh"`,
+        `if true; then ${q('scripts/cond.sh')}\nelse ${q('./alt.sh')}; fi`,
+        `grep -c 'foo/bar' /tmp/file`,
+        `grep -q './secret' /tmp/file`,
+        `python3 -c 'a/b'`,
+        `node --eval="1/2" ./data.txt`,
+        `perl -ne 's/a/b/g'`,
+        `bash -s ./arg.txt`,
+        resolve(configDir, './exec-hook.sh'),
+        'node',
+        'sh',
+        undefined,
+        undefined
+      ])
+      expect(entries[16].args).toEqual(['./arg.txt', '--out=./out.log'])
+      expect(entries[17].args).toEqual([resolve(configDir, './worker.mjs'), './data.txt'])
+      expect(entries[18].args).toEqual(['-c', './hooks/$EVENT.sh'])
+      expect(entries[19].hooks[0].command).toBe(q('./nested-matcher.sh'))
+      expect(entries[20].bash).toBe(q('./bash-hook.sh'))
+      expect(entries[20].powershell).toBe(`& ${q('./ps-hook.ps1')}`)
     }
-    writeFileSync(join(configDir, 'hooks.json'), JSON.stringify(input, null, 2))
-
-    await syncAntigravityUserHooks(home, user, undefined, 'darwin')
-
-    const rewritten = JSON.parse(readFileSync(join(home, 'config', 'hooks.json'), 'utf8'))
-    const q = (rel: string) => `'${resolve(configDir, rel)}'`
-    expect(rewritten['orca-status'].Stop[0].command).toBe('/usr/local/bin/orca-managed')
-    expect(rewritten.hooks.enabled).toBe(true)
-    expect(rewritten.hooks.Stop[0].command).toBe(q('./bundle-named-hooks.sh'))
-    const entries = rewritten['user-bundle'].SessionStart
-    expect(entries.map((entry: Record<string, unknown>) => entry.command)).toEqual([
-      q('./hook.sh'),
-      q('../shared/hook.sh'),
-      `${q('scripts/hook.sh')} --cfg=${q('./a.json')}`,
-      `bash -lc 'node '\\''${resolve(configDir, './nested.mjs')}'\\'' --flag'`,
-      `sh -c "$VAR && printf 'hi\\n' && ${q('./hook.sh')}>/dev/null"`,
-      `if true; then ${q('scripts/cond.sh')}\nelse ${q('./alt.sh')}; fi`,
-      `grep -c 'foo/bar' /tmp/file`,
-      `python3 -c 'a/b'`,
-      resolve(configDir, './exec-hook.sh'),
-      'node',
-      undefined,
-      undefined
-    ])
-    expect(entries[8].args).toEqual([
-      resolve(configDir, './arg.txt'),
-      `--out=${resolve(configDir, './out.log')}`
-    ])
-    expect(entries[9].args).toEqual([resolve(configDir, './worker.mjs')])
-    expect(entries[10].hooks[0].command).toBe(q('./nested-matcher.sh'))
-    expect(entries[11].bash).toBe(q('./bash-hook.sh'))
-    expect(entries[11].powershell).toBe(`& ${q('./ps-hook.ps1')}`)
-  })
+  )
 
   it('preserves mixed-case Go duplicate keys, untouched formatting, numbers, and BOM via surgical edits', () => {
     const configDir = '/Users/ada/.gemini/config'
@@ -180,11 +199,15 @@ describe('syncAntigravityUserHooks', () => {
           Stop: [
             { type: 'command', command: '.\\hook.cmd' },
             { type: 'command', command: ".\\it's.cmd --arg .\\other.cmd" },
-            { type: 'command', command: 'powershell -File .\\hook.ps1' },
+            { type: 'command', command: 'powershell -File .\\hook.ps1 --cfg=.\\a.json' },
             { type: 'command', command: 'powershell -Command "& .\\hook.ps1"' },
             { type: 'command', command: 'pwsh -Command ".\\hook.ps1 --flag"' },
             { type: 'command', powershell: '.\\ps-only.ps1' },
             { type: 'command', powershell: '& .\\already-called.ps1' },
+            { type: 'command', powershell: '$result = & .\\assigned.ps1' },
+            { type: 'command', powershell: 'cmd.exe /c ".\\hook.cmd"' },
+            { type: 'command', command: 'powershell -Command "Write-Host ""a&b""; .\\hook.ps1"' },
+            { type: 'command', command: 'powershell -Command ".\\%DIR%\\hook.ps1"' },
             { type: 'command', command: 'cmd.exe /c "if exist .\\a.cmd (call .\\a.cmd)"' },
             { type: 'command', command: 'cmd.exe', args: ['/c', '.\\inner.cmd'] }
           ]
@@ -200,12 +223,12 @@ describe('syncAntigravityUserHooks', () => {
       { type: 'command', command: '"C:\\Users\\Ada Lovelace\\.gemini\\config\\hook.cmd"' },
       {
         type: 'command',
-        command:
-          '"C:\\Users\\Ada Lovelace\\.gemini\\config\\it\'s.cmd" --arg "C:\\Users\\Ada Lovelace\\.gemini\\config\\other.cmd"'
+        command: '"C:\\Users\\Ada Lovelace\\.gemini\\config\\it\'s.cmd" --arg .\\other.cmd'
       },
       {
         type: 'command',
-        command: 'powershell -File "C:\\Users\\Ada Lovelace\\.gemini\\config\\hook.ps1"'
+        command:
+          'powershell -File "C:\\Users\\Ada Lovelace\\.gemini\\config\\hook.ps1" --cfg=.\\a.json'
       },
       {
         type: 'command',
@@ -222,6 +245,23 @@ describe('syncAntigravityUserHooks', () => {
       {
         type: 'command',
         powershell: "& 'C:\\Users\\Ada Lovelace\\.gemini\\config\\already-called.ps1'"
+      },
+      {
+        type: 'command',
+        powershell: "$result = & 'C:\\Users\\Ada Lovelace\\.gemini\\config\\assigned.ps1'"
+      },
+      {
+        type: 'command',
+        powershell: 'cmd.exe /c \'"C:\\Users\\Ada Lovelace\\.gemini\\config\\hook.cmd"\''
+      },
+      {
+        type: 'command',
+        command:
+          'powershell -Command "Write-Host ""a&b""; & \'C:\\Users\\Ada Lovelace\\.gemini\\config\\hook.ps1\'"'
+      },
+      {
+        type: 'command',
+        command: 'powershell -Command ".\\%DIR%\\hook.ps1"'
       },
       {
         type: 'command',

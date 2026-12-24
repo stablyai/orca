@@ -219,6 +219,7 @@ export function tokenizeShellCommand(command: string, shellKind: HookShellKind):
     let innerStart: number | undefined
     let innerEnd: number | undefined
     let sawMixed = false
+    let sawQuoted = false
 
     while (index < command.length) {
       const current = command[index]!
@@ -232,12 +233,16 @@ export function tokenizeShellCommand(command: string, shellKind: HookShellKind):
         } else {
           sawMixed = true
         }
+        sawQuoted = true
         const segment = readQuotedSegment(command, index, current, shellKind)
         value += segment.text
         innerStart = segment.innerStart
         innerEnd = segment.innerEnd
         index = segment.nextIndex
         continue
+      }
+      if (sawQuoted) {
+        sawMixed = true
       }
       if (allowBackslashEscape && current === '\\' && index + 1 < command.length) {
         value += command[index + 1]!

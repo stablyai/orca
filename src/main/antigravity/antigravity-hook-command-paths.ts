@@ -2,9 +2,20 @@ import path from 'node:path'
 import { quotePowerShellLiteral } from '../../shared/shell/launch/powershell-native-argument'
 import {
   quoteCmdDoubleQuoted,
-  quotePosixShell,
-  quotePosixShellUnlessPlain
+  quotePosixShell
 } from '../../shared/shell/launch/shell-argument-quoting'
+import {
+  applyReplacements,
+  detectShellKindForExecutable,
+  hasShellExpansion,
+  isControlKeyword,
+  isInlineCodeFlag,
+  isRelativeHookCommandPath,
+  isScriptInterpreter,
+  isShellCommandFlag,
+  pushPathReplacement,
+  type TextReplacement
+} from './antigravity-hook-shell-syntax'
 import {
   decodePosixDoubleQuoted,
   tokenizeShellCommand,
@@ -13,105 +24,12 @@ import {
 } from './antigravity-hook-shell-tokenizer'
 
 export type { HookShellKind } from './antigravity-hook-shell-tokenizer'
+export {
+  detectShellKindForExecutable,
+  isRelativeHookCommandPath
+} from './antigravity-hook-shell-syntax'
 
-const URI_SCHEME = /^[A-Za-z][A-Za-z0-9+.-]*:\/\//
 const ENV_ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*=/
-const FLAG_RELATIVE_PATH = /^(--?[A-Za-z0-9_-]+=)(\.\.?[/\\].*)$/
-const PLAIN_WINDOWS_WORD = /^[A-Za-z0-9_./\\:@-]+$/
-const WINDOWS_DRIVE_PREFIX = /^[A-Za-z]:/
-const POSIX_SHELL_C_FLAG = /^-[A-Za-z]*c$/
-const POSIX_CONTROL_KEYWORDS = new Set('then else elif do exec time ! if while until'.split(' '))
-const WINDOWS_CONTROL_KEYWORDS = new Set(['call', 'else', 'do'])
-const SHELL_EXECUTABLE_KINDS: Record<string, HookShellKind> = {
-  sh: 'posix',
-  bash: 'posix',
-  zsh: 'posix',
-  dash: 'posix',
-  ash: 'posix',
-  ksh: 'posix',
-  mksh: 'posix',
-  cmd: 'windows',
-  powershell: 'powershell',
-  pwsh: 'powershell'
-}
-
-type TextReplacement = { start: number; end: number; text: string }
-
-function isExplicitRelativePath(value: string): boolean {
-  return /^\.\.?[/\\]/.test(value)
-}
-
-function resolveRelativeArg(
-  value: string,
-  userConfigDir: string,
-  platform: NodeJS.Platform,
-  quote: (resolved: string) => string
-): string | null {
-  const pathApi = platform === 'win32' ? path.win32 : path.posix
-  if (isExplicitRelativePath(value)) {
-    return quote(pathApi.resolve(userConfigDir, value))
-  }
-  const flagMatch = FLAG_RELATIVE_PATH.exec(value)
-  return flagMatch
-    ? `${flagMatch[1]!}${quote(pathApi.resolve(userConfigDir, flagMatch[2]!))}`
-    : null
-}
-
-export function isRelativeHookCommandPath(value: string, platform: NodeJS.Platform): boolean {
-  if (!value || /^[~$%]/.test(value) || URI_SCHEME.test(value)) {
-    return false
-  }
-  const pathApi = platform === 'win32' ? path.win32 : path.posix
-  if (pathApi.isAbsolute(value) || (platform === 'win32' && WINDOWS_DRIVE_PREFIX.test(value))) {
-    return false
-  }
-  return platform === 'win32' ? /[/\\]/.test(value) : value.includes('/')
-}
-
-export function detectShellKindForExecutable(executable: string): HookShellKind | null {
-  const base = executable.split(/[\\/]/).findLast(Boolean)?.toLowerCase() ?? ''
-  return SHELL_EXECUTABLE_KINDS[base.endsWith('.exe') ? base.slice(0, -4) : base] ?? null
-}
-
-function isShellCommandFlag(flag: string, targetShell: HookShellKind): boolean {
-  if (targetShell === 'posix') {
-    return POSIX_SHELL_C_FLAG.test(flag)
-  }
-  const lower = flag.toLowerCase()
-  return targetShell === 'windows'
-    ? lower === '/c' || lower === '/k'
-    : lower === '-command' || lower === '-c' || lower === '/command' || lower === '/c'
-}
-
-function isControlKeyword(value: string, shellKind: HookShellKind): boolean {
-  return shellKind === 'windows'
-    ? WINDOWS_CONTROL_KEYWORDS.has(value.toLowerCase())
-    : shellKind === 'posix' && POSIX_CONTROL_KEYWORDS.has(value)
-}
-
-function quoteShellToken(value: string, shellKind: HookShellKind, needsCallOp = false): string {
-  if (shellKind === 'posix') {
-    return quotePosixShellUnlessPlain(value)
-  }
-  if (PLAIN_WINDOWS_WORD.test(value)) {
-    return value
-  }
-  if (shellKind === 'powershell') {
-    const literal = quotePowerShellLiteral(value)
-    return needsCallOp ? `& ${literal}` : literal
-  }
-  return quoteCmdDoubleQuoted(value)
-}
-
-function applyReplacements(source: string, replacements: readonly TextReplacement[]): string {
-  let output = ''
-  let cursor = 0
-  for (const rep of replacements) {
-    output += source.slice(cursor, rep.start) + rep.text
-    cursor = rep.end
-  }
-  return output + source.slice(cursor)
-}
 
 function rewritePosixDoubleQuotedInner(
   rawInner: string,
@@ -134,11 +52,13 @@ function rewritePosixDoubleQuotedInner(
 function rewriteNestedShellToken(
   command: string,
   token: ShellToken,
+  parentShell: HookShellKind,
   targetShell: HookShellKind,
   userConfigDir: string,
   platform: NodeJS.Platform
 ): TextReplacement | null {
   if (
+    parentShell === 'posix' &&
     targetShell === 'posix' &&
     token.quote === 'double' &&
     token.innerStart !== undefined &&
@@ -153,45 +73,63 @@ function rewriteNestedShellToken(
       ? { start: token.start, end: token.end, text: `"${rewritten.value}"` }
       : null
   }
-  const inner = rewriteShellCommandRelativePaths(token.value, userConfigDir, targetShell, platform)
-  if (!inner.changed) {
+  const innerReplacements = collectShellCommandReplacements(
+    token.value,
+    userConfigDir,
+    targetShell,
+    platform,
+    parentShell
+  )
+  if (innerReplacements.length === 0) {
     return null
   }
-  if (targetShell === 'posix') {
-    return { start: token.start, end: token.end, text: quotePosixShell(inner.value) }
+  const innerValue = applyReplacements(token.value, innerReplacements)
+  if (parentShell === 'posix') {
+    return { start: token.start, end: token.end, text: quotePosixShell(innerValue) }
   }
-  if (targetShell === 'powershell') {
-    const text =
-      token.quote === 'single'
-        ? quotePowerShellLiteral(inner.value)
-        : `"${inner.value.replace(/(\\*)"/g, '$1$1\\"')}"`
-    return { start: token.start, end: token.end, text }
+  if (parentShell === 'powershell') {
+    return { start: token.start, end: token.end, text: quotePowerShellLiteral(innerValue) }
   }
-  // cmd.exe /c strips a single outermost pair of quotes without un-doubling inner quotes.
-  return { start: token.start, end: token.end, text: `"${inner.value}"` }
+  // Keep cmd.exe quote parity for PowerShell payloads; cmd.exe /c strips only the outermost quotes.
+  const text = targetShell === 'powershell' ? quoteCmdDoubleQuoted(innerValue) : `"${innerValue}"`
+  return { start: token.start, end: token.end, text }
 }
 
 function collectShellCommandReplacements(
   command: string,
   userConfigDir: string,
   shellKind: HookShellKind,
-  platform: NodeJS.Platform
+  platform: NodeJS.Platform,
+  parentShell?: HookShellKind
 ): TextReplacement[] {
-  const pathApi = platform === 'win32' ? path.win32 : path.posix
   const tokens = tokenizeShellCommand(command, shellKind)
   const replacements: TextReplacement[] = []
   let atCommandStart = true
   let hasPowerShellCallOp = false
   let activeShell: HookShellKind | null = null
+  let activeExecutable: string | undefined
+  let expectingScript = false
+  let inCmdIf = false
+  let expectingCmdExistPath = false
   let previousArg: string | null = null
+
+  const resetCommand = (callOp: boolean): void => {
+    hasPowerShellCallOp = callOp
+    atCommandStart = true
+    activeShell = null
+    activeExecutable = undefined
+    expectingScript = false
+    inCmdIf = false
+    expectingCmdExistPath = false
+    previousArg = null
+  }
 
   for (const token of tokens) {
     if (token.isOperator) {
-      if (token.resetsCommand) {
-        hasPowerShellCallOp = atCommandStart && Boolean(token.isPowerShellCallOp)
-        atCommandStart = true
-        activeShell = null
-        previousArg = null
+      if (token.isPowerShellCallOp) {
+        resetCommand(true)
+      } else if (token.resetsCommand) {
+        resetCommand(false)
       }
       continue
     }
@@ -210,16 +148,24 @@ function collectShellCommandReplacements(
       atCommandStart = false
       hasPowerShellCallOp = false
       activeShell = detectShellKindForExecutable(token.value)
+      activeExecutable = token.value
+      expectingScript = isScriptInterpreter(token.value)
+      inCmdIf =
+        shellKind === 'windows' && token.quote === 'none' && token.value.toLowerCase() === 'if'
+      expectingCmdExistPath = false
       previousArg = token.value
-      if (isRelativeHookCommandPath(token.value, platform)) {
-        replacements.push({
-          start: token.start,
-          end: token.end,
-          text: quoteShellToken(pathApi.resolve(userConfigDir, token.value), shellKind, needsCallOp)
-        })
-      }
+      pushPathReplacement(
+        replacements,
+        token,
+        userConfigDir,
+        shellKind,
+        platform,
+        needsCallOp,
+        parentShell
+      )
       continue
     }
+    const prevLower = previousArg?.toLowerCase() ?? ''
     if (
       activeShell !== null &&
       previousArg !== null &&
@@ -228,6 +174,7 @@ function collectShellCommandReplacements(
       const replacement = rewriteNestedShellToken(
         command,
         token,
+        shellKind,
         activeShell,
         userConfigDir,
         platform
@@ -235,13 +182,42 @@ function collectShellCommandReplacements(
       if (replacement) {
         replacements.push(replacement)
       }
-    } else {
-      const text = resolveRelativeArg(token.value, userConfigDir, platform, (resolved) =>
-        quoteShellToken(resolved, shellKind)
+      expectingScript = false
+    } else if (
+      expectingCmdExistPath ||
+      (activeShell === 'powershell' && (prevLower === '-file' || prevLower === '-f'))
+    ) {
+      expectingCmdExistPath = false
+      pushPathReplacement(
+        replacements,
+        token,
+        userConfigDir,
+        shellKind,
+        platform,
+        false,
+        parentShell
       )
-      if (text !== null) {
-        replacements.push({ start: token.start, end: token.end, text })
+    } else if (inCmdIf) {
+      const lower = token.value.toLowerCase()
+      if (lower === 'exist') {
+        expectingCmdExistPath = true
+        inCmdIf = false
+      } else if (lower !== 'not') {
+        inCmdIf = false
       }
+    } else if (expectingScript && isInlineCodeFlag(activeExecutable, token.value)) {
+      expectingScript = false
+    } else if (expectingScript && !token.value.startsWith('-')) {
+      expectingScript = false
+      pushPathReplacement(
+        replacements,
+        token,
+        userConfigDir,
+        shellKind,
+        platform,
+        false,
+        parentShell
+      )
     }
     previousArg = token.value
   }
@@ -270,6 +246,7 @@ export function rewriteExecArgsRelativePaths(
 ): { value: unknown[]; changed: boolean } {
   const pathApi = platform === 'win32' ? path.win32 : path.posix
   const activeShell = commandExecutable ? detectShellKindForExecutable(commandExecutable) : null
+  let expectingScript = commandExecutable ? isScriptInterpreter(commandExecutable) : false
   let changed = false
   let previous: string | null = null
   const next = args.map((item) => {
@@ -278,12 +255,15 @@ export function rewriteExecArgsRelativePaths(
       return item
     }
     const prev = previous
+    const prevLower = prev?.toLowerCase() ?? ''
     previous = item
     if (activeShell !== null && prev !== null && isShellCommandFlag(prev, activeShell)) {
+      expectingScript = false
       if (
         activeShell === 'windows' &&
         !/[\s&|;()<>^]/.test(item) &&
-        isRelativeHookCommandPath(item, platform)
+        isRelativeHookCommandPath(item, platform) &&
+        !hasShellExpansion(item, activeShell)
       ) {
         changed = true
         return pathApi.resolve(userConfigDir, item)
@@ -295,10 +275,23 @@ export function rewriteExecArgsRelativePaths(
       }
       return item
     }
-    const rewrittenArg = resolveRelativeArg(item, userConfigDir, platform, (resolved) => resolved)
-    if (rewrittenArg !== null) {
-      changed = true
-      return rewrittenArg
+    if (activeShell === 'powershell' && (prevLower === '-file' || prevLower === '-f')) {
+      if (isRelativeHookCommandPath(item, platform) && !hasShellExpansion(item, activeShell)) {
+        changed = true
+        return pathApi.resolve(userConfigDir, item)
+      }
+      return item
+    }
+    if (expectingScript && isInlineCodeFlag(commandExecutable, item)) {
+      expectingScript = false
+      return item
+    }
+    if (expectingScript && !item.startsWith('-')) {
+      expectingScript = false
+      if (isRelativeHookCommandPath(item, platform)) {
+        changed = true
+        return pathApi.resolve(userConfigDir, item)
+      }
     }
     return item
   })
