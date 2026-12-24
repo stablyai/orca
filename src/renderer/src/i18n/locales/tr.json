@@ -30748,7 +30748,9 @@
       "avdBootTimeout": "\"{{avdName}}\" adlı AVD'nin açılışı zamanında tamamlanmadı.",
       "avdExitedBeforeBoot": "\"{{avdName}}\" adlı AVD açılışı tamamlanmadan durdu: {{detail}}",
       "scrcpyDownloadFailed": "scrcpy sunucusu indirilemedi: {{detail}}",
-      "scrcpyServerInvalid": "İndirilen scrcpy sunucusu geçersizdi veya eksikti."
+      "scrcpyServerInvalid": "İndirilen scrcpy sunucusu geçersizdi veya eksikti.",
+      "simulatorNotResponding": "Simülatör yanıt vermeyi durdurdu (simctl {{command}} zaman aşımına uğradı). Simülatörü yeniden başlatıp tekrar deneyin.",
+      "noAppForUrl": "Bu cihazdaki hiçbir uygulama bu bağlantıyı açamıyor."
     },
     "pane": {
       "listDevicesFailed": "Emülatör cihazları listelenemedi.",
@@ -30796,6 +30798,34 @@
       "keywordClipboard": "pano",
       "keywordCopy": "kopyala",
       "keywordAndroid": "Android"
+    },
+    "control": {
+      "updateServer": "Bunu kullanmak için {{host}} üzerindeki Orca'yı güncelleyin.",
+      "updateOrca": "Bunu kullanmak için Orca'yı yeniden başlatın."
+    },
+    "actions": {
+      "more": "Diğer işlemler",
+      "shake": "Salla",
+      "screenshot": "Ekran görüntüsü al",
+      "openUrl": "URL aç…",
+      "shakeFailed": "Cihaz sallanamadı.",
+      "screenshotFailed": "Ekran görüntüsü alınamadı.",
+      "openUrlFailed": "Bağlantı açılamadı.",
+      "failed": "Cihaz yanıt vermedi. Tekrar deneyin.",
+      "back": "Geri",
+      "recentApps": "Son uygulamalar",
+      "rotateLeft": "Sola döndür",
+      "rotateRight": "Sağa döndür",
+      "volumeUp": "Sesi artır",
+      "volumeDown": "Sesi azalt",
+      "power": "Güç düğmesi (kilitle veya uyandır)"
+    },
+    "openUrl": {
+      "label": "Web bağlantısı veya derin bağlantı",
+      "submit": "Aç",
+      "recent": "Son bağlantılar",
+      "clearRecent": "Temizle",
+      "invalid": "https://example.com veya myapp://path gibi boşluksuz tam bir bağlantı girin."
     }
   },
   "ephemeralVm": {
