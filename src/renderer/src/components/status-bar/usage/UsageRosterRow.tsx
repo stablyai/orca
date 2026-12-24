@@ -16,7 +16,7 @@ import { UsageNoteInfo } from './UsageNoteInfo'
 
 /** One column set for every agent: name, limit, bar, reset, chevron. Narrow windows put the limits under the name. */
 export const USAGE_ROSTER_GRID_CLASS =
-  'grid grid-cols-[minmax(170px,max-content)_max-content_minmax(56px,1fr)_max-content_max-content] gap-x-2 max-[480px]:grid-cols-[minmax(0,1fr)_0px_0px_0px_max-content] *:col-span-full *:grid *:grid-cols-subgrid *:items-center *:gap-x-2 *:py-2'
+  'grid grid-cols-[minmax(170px,max-content)_max-content_minmax(56px,1fr)_max-content_max-content] gap-x-2 max-[480px]:grid-cols-[minmax(0,1fr)_0px_0px_0px_max-content] *:col-span-full *:grid *:grid-cols-subgrid *:items-center *:gap-x-2 *:px-3.5 *:py-2'
 
 /** Text that wraps inside the popover instead of widening it. */
 const WRAP_CLASS = 'w-0 min-w-full break-words'

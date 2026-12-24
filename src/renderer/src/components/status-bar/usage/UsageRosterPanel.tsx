@@ -139,7 +139,7 @@ export function UsageRosterPanel({
               <DropdownMenuItem
                 key={p.provider}
                 onSelect={() => onSignIn(p.provider)}
-                className="cursor-pointer rounded-none px-3.5"
+                className="cursor-pointer"
               >
                 {rowNode}
               </DropdownMenuItem>
@@ -159,7 +159,7 @@ export function UsageRosterPanel({
               aria-describedby={noteId}
               disabled={!actionsAvailable}
               onSelect={() => onOpenProvider(p.provider)}
-              className="cursor-pointer rounded-none px-3.5"
+              className="cursor-pointer"
             >
               {rowNode}
             </DropdownMenuItem>
