@@ -11,7 +11,10 @@ import {
 } from '@/lib/agent-session/resume/agent-resume-launch-target'
 import type { AgentResumeLaunchTarget } from '@/lib/agent-session/resume/agent-resume-launch-target'
 import { getExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
-import { runtimeEnvironmentIdUnlessTwin } from '@/lib/workspace/ownership/resolve-owner'
+import {
+  clientRunsWorkspace,
+  runtimeEnvironmentIdUnlessTwin
+} from '@/lib/workspace/ownership/resolve-owner'
 import { getLocalProjectExecutionRuntimeContext } from '@/runtime/hosts/preflight/local-preflight-context'
 import {
   readCachedLocalProjectRuntime,
@@ -143,7 +146,13 @@ export function buildPaneAgentResumeStartup(
     agent,
     providerSession,
     cmdOverrides: state.settings?.agentCmdOverrides ?? {},
-    ...resolveResumeLaunchRecipe(launchConfig, agent, providerSession),
+    ...resolveResumeLaunchRecipe(
+      launchConfig,
+      agent,
+      providerSession,
+      // Why null: this client's proxy and CA paths are wrong on a paired server.
+      clientRunsWorkspace(state, args.worktreeId) ? state.settings : null
+    ),
     platform: resumeTarget.platform,
     agentHostPlatform: resumeTarget.agentHostPlatform,
     shell: resumeTarget.shell,

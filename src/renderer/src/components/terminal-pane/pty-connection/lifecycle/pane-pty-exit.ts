@@ -24,6 +24,12 @@ import { expectExitedSolePaneClose, expectExitedSplitPaneClose } from './exited-
 import { handlePaneWslDistroNotFoundExit } from './pane-wsl-distro-not-found'
 import { readTerminalEndedAgent } from '../../agent-exit/terminal-ended-agent'
 
+export type PanePtyExit = {
+  handledExitPtyId: string | null
+  onExit: (ptyId: string, exitCode?: number, opts?: { preserveRendererBinding?: boolean }) => void
+  focusSurvivingPtyPaneAfterKeptExit: () => void
+}
+
 export function initializePanePtyExit(session: ConnectPanePtySession): void {
   session.focusSurvivingPtyPaneAfterKeptExit = (): void => {
     if (session.manager.getActivePane()?.id !== session.pane.id) {

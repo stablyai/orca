@@ -3,7 +3,7 @@ import type { GlobalSettings } from '../../../../../shared/settings/global-setti
 import type { SettingsHostScope } from '../host-scope/settings-host-scope'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { NativeChatHostSwitchSetting } from './NativeChatHostSwitchSetting'
-import type { getNativeChatAgentAutoRestartSearchEntry } from './native-chat-agent-auto-restart-search-entry'
+import type { getChatBehaviorEntriesByKey } from './chat-behavior-search'
 
 export function NativeChatAgentAutoRestartSetting({
   entry,
@@ -11,7 +11,7 @@ export function NativeChatAgentAutoRestartSetting({
   hostScope,
   forceVisible
 }: {
-  entry: ReturnType<typeof getNativeChatAgentAutoRestartSearchEntry>
+  entry: ReturnType<typeof getChatBehaviorEntriesByKey>['agentAutoRestart']
   settings: GlobalSettings
   hostScope: SettingsHostScope
   forceVisible: boolean
