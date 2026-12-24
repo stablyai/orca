@@ -210,7 +210,7 @@ export function createUiSurfaceActions(set: AppStoreSet, _get: AppStoreGet): Par
           ? state
           : { floatingWorkspacePath: path || null }
       ),
-    // Restore floating panel size/open state only in the main window so secondary windows never boot with a duplicate overlay (W11).
+    // Restore floating panel size/open state only in the main window so secondary windows never boot with a duplicate overlay.
     floatingWorkspacePanelOpen:
       currentWindowKey() === MAIN_WINDOW_KEY &&
       readPersistedFloatingTerminalPanelViewState()?.open === true,
