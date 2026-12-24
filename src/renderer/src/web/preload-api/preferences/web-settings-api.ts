@@ -11,6 +11,7 @@ import {
   isPerfNoticeOff,
   withPerfNoticeOff
 } from '../../../../../shared/perf-notices/perf-notice-settings'
+import { withCheckoutGroupDisplayName } from '../../../../../shared/project/grouping/checkout-group-display-names'
 import { mergeSettings, stripRetiredWebChatSettings } from './web-preference-normalization'
 import {
   getRuntimeBackedStoredSettings,
@@ -48,8 +49,22 @@ export function createWebSettingsApi(): Pick<Partial<PreloadApi>, 'agentAwake'> 
           }
         }
       },
+      setCheckoutGroupDisplayName: async (args) => {
+        const stored = readJson<Partial<GlobalSettings>>(SETTINGS_STORAGE_KEY, {})
+        const checkoutGroupDisplayNames = withCheckoutGroupDisplayName(
+          stored.checkoutGroupDisplayNames,
+          args
+        )
+        if (checkoutGroupDisplayNames) {
+          writeJson(SETTINGS_STORAGE_KEY, { ...stored, checkoutGroupDisplayNames })
+          for (const listener of settingsListeners) {
+            listener({ checkoutGroupDisplayNames })
+          }
+        }
+      },
       set: async (updates) => {
         const sanitizedUpdates = stripRetiredWebChatSettings(updates)
+        delete sanitizedUpdates.checkoutGroupDisplayNames
         const runtimeEnvironment = requireActiveEnvironmentOrNull()
         delete sanitizedUpdates.activeRuntimeEnvironmentId
         if (

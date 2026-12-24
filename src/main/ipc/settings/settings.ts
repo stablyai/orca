@@ -9,6 +9,8 @@ import {
   type PerfNoticeId,
   withPerfNoticeOff
 } from '../../../shared/perf-notices/perf-notice-settings'
+import type { CheckoutGroupDisplayNameUpdate } from '../../../shared/project/grouping/checkout-group-display-names'
+import { createCheckoutGroupNameWriter } from '../../persistence/applying-settings/checkout-group-name-writer'
 import { registerLazySettingsImportAndAppIconHandlers } from './lazy-settings-import-and-app-icon-ipc'
 import type { AgentAwakeService } from '../../power/agent-awake-service'
 import { normalizeComputerAwakeMode } from '../../../shared/app-lifecycle/computer-awake-mode'
@@ -120,6 +122,12 @@ export function registerSettingsHandlers(
         )
       }
     }
+  )
+
+  const saveCheckoutGroupName = createCheckoutGroupNameWriter(store)
+  ipcMain.handle(
+    'settings:set-checkout-group-display-name',
+    (_event, args: CheckoutGroupDisplayNameUpdate) => saveCheckoutGroupName(args)
   )
 
   ipcMain.handle(

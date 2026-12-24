@@ -3210,6 +3210,11 @@
       }
     },
     "projects": {
+      "renameGroup": "Gruppe umbenennen",
+      "groupDisplayName": "Anzeigename der Gruppe",
+      "groupNameHint": "Nur in den Einstellungen auf diesem Gerät sichtbar. Die Namen der Checkouts bleiben gleich.",
+      "groupNameFailed": "Der Gruppenname konnte nicht gespeichert werden. Versuche es erneut.",
+      "resetGroupName": "Zurücksetzen",
       "showCheckouts": "Checkouts für {{name}} anzeigen",
       "scripts": "Skripte",
       "overviewDescription": "Wähle ein Projekt, um Repositorys, Secrets, Hooks und Arbeitsbereich-Standards zu bearbeiten."

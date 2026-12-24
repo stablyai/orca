@@ -2166,6 +2166,11 @@
       }
     },
     "projects": {
+      "renameGroup": "Renombrar grupo",
+      "groupDisplayName": "Nombre visible del grupo",
+      "groupNameHint": "Solo se muestra en los ajustes de este dispositivo. Los nombres de los checkouts no cambian.",
+      "groupNameFailed": "No se pudo guardar el nombre del grupo. Inténtalo de nuevo.",
+      "resetGroupName": "Restablecer",
       "showCheckouts": "Mostrar checkouts de {{name}}",
       "scripts": "Scripts",
       "overviewDescription": "Elige un proyecto para editar repositorios, secretos, hooks y valores predeterminados de los espacios de trabajo."

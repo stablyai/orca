@@ -2118,6 +2118,11 @@
       }
     },
     "projects": {
+      "renameGroup": "그룹 이름 변경",
+      "groupDisplayName": "그룹 표시 이름",
+      "groupNameHint": "이 기기의 설정에만 표시됩니다. 각 체크아웃 이름은 그대로 유지됩니다.",
+      "groupNameFailed": "그룹 이름을 저장할 수 없습니다. 다시 시도하세요.",
+      "resetGroupName": "초기화",
       "showCheckouts": "{{name}}의 체크아웃 표시",
       "scripts": "스크립트",
       "overviewDescription": "저장소, 시크릿, 훅, 워크스페이스 기본값을 수정할 프로젝트를 선택하세요."

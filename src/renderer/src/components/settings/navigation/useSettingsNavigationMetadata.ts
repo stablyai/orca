@@ -99,6 +99,7 @@ export function useSettingsNavigationMetadata(
     sidebarAppearanceRow ?? settings?.leftSidebarAppearanceMode === 'tinted'
   const floatingWorkspaceInSettings = isFloatingWorkspaceInSettings(settings)
   const groupingSettings = getProjectGroupingSettings(settings)
+  const checkoutGroupDisplayNames = settings?.checkoutGroupDisplayNames
   const floatingWorkspaceShortcutsActive = useAppStore(selectFloatingWorkspaceShortcutsActive)
   const skillsPageAvailable = settings?.skillsPageAvailable === true
   const workspaceBoardAvailable = isWorkspaceBoardAvailable(settings)
@@ -237,6 +238,7 @@ export function useSettingsNavigationMetadata(
               projectGrouping: {
                 projects: projectHostSetupProjection.projects,
                 projectHostSetups: projectHostSetupProjection.setups,
+                checkoutGroupDisplayNames,
                 groupingSettings
               }
             },
@@ -279,6 +281,7 @@ export function useSettingsNavigationMetadata(
       bots,
       projectGroups,
       projectHostSetupProjection,
+      checkoutGroupDisplayNames,
       groupingSettings,
       languageRevision,
       t,

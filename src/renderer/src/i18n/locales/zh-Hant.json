@@ -3226,6 +3226,11 @@
       }
     },
     "projects": {
+      "renameGroup": "重新命名群組",
+      "groupDisplayName": "群組顯示名稱",
+      "groupNameHint": "僅在此裝置的設定中顯示。各檢出目錄的名稱不會變更。",
+      "groupNameFailed": "無法儲存群組名稱，請再試一次。",
+      "resetGroupName": "重設",
       "showCheckouts": "顯示 {{name}} 的檢出",
       "scripts": "指令碼",
       "overviewDescription": "選擇專案以編輯存放庫、機密、鉤子與工作區預設值。"

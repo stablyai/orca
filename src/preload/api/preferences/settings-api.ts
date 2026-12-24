@@ -6,6 +6,7 @@ import type {
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import type { SettingsFileStatus } from '../../../shared/settings/settings-file/settings-file-types'
 import type { PerfNoticeId } from '../../../shared/perf-notices/perf-notice-settings'
+import type { CheckoutGroupDisplayNameUpdate } from '../../../shared/project/grouping/checkout-group-display-names'
 import type { AgentHookInstallStatus } from '../../../shared/agent-hook-listener/configuration/agent-hook-types'
 import type {
   AgentHookEdit,
@@ -25,6 +26,7 @@ export type SettingsApi = {
   getSync: () => GlobalSettings | null
   set: (args: Partial<GlobalSettings>) => Promise<GlobalSettings>
   setPerfNoticeOff: (args: { id: PerfNoticeId; off: boolean }) => Promise<void>
+  setCheckoutGroupDisplayName: (args: CheckoutGroupDisplayNameUpdate) => Promise<void>
   /** Desktop only: one row of the Agent status hooks list. */
   setAgentHookEnabled?: (args: AgentHookEdit) => Promise<AgentHookInstallStatus[]>
   getAgentHookRows?: (agents: string[]) => Promise<AgentHookRowState[]>

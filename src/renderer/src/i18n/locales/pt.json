@@ -4273,6 +4273,11 @@
       }
     },
     "projects": {
+      "renameGroup": "Renomear grupo",
+      "groupDisplayName": "Nome de exibição do grupo",
+      "groupNameHint": "Exibido apenas nas configurações deste dispositivo. Os nomes dos checkouts permanecem iguais.",
+      "groupNameFailed": "Não foi possível salvar o nome do grupo. Tente novamente.",
+      "resetGroupName": "Redefinir",
       "showCheckouts": "Mostrar checkouts de {{name}}",
       "scripts": "Scripts",
       "overviewDescription": "Escolha um projeto para editar repositórios, segredos, hooks e padrões de espaços de trabalho."

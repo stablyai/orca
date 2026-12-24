@@ -84,15 +84,17 @@ export function useSettingsStoreModel() {
 
   const projectHostSetupProjection = useProjectHostSetupProjection()
   const groupingSettings = getProjectGroupingSettings(settings)
+  const checkoutGroupDisplayNames = settings?.checkoutGroupDisplayNames
   // Use navigation’s grouping inputs so pane and navigation lists agree.
   const settingsProjectList = useMemo(
     () =>
       buildSettingsProjectList(repos, {
         projects: projectHostSetupProjection.projects,
         projectHostSetups: projectHostSetupProjection.setups,
+        checkoutGroupDisplayNames,
         groupingSettings
       }),
-    [repos, projectHostSetupProjection, groupingSettings]
+    [repos, projectHostSetupProjection, groupingSettings, checkoutGroupDisplayNames]
   )
   const repoIdToRepresentative = useMemo(
     () => buildRepoIdToRepresentative(settingsProjectList),

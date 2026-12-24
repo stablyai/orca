@@ -30,6 +30,7 @@ import { getRepositoryPaneSearchMetadata } from './repository-search'
 import type { RepositoryPaneRepoUpdate } from './repository-pane-repo-update'
 import { useTranslate } from '@/i18n/use-translate'
 import { matchesRepositoryIdentitySearch } from './identity/repository-identity-search'
+import type { SettingsCheckoutGroup } from '../navigation/settings-project-list'
 import { ProjectConfigurationSections } from './project/ProjectConfigurationSections'
 import { ProjectSettingsHub, type ProjectSettingsSubpage } from './project/ProjectSettingsHub'
 import { ProjectSettingsSubpageView } from './project/ProjectSettingsSubpageView'
@@ -49,6 +50,7 @@ const EMPTY_REMOVAL_SETUPS: ProjectHostSetup[] = []
 
 type RepositoryPaneProps = {
   repo: Repo
+  checkoutGroup?: SettingsCheckoutGroup
   yamlHooks: OrcaHooks | null
   hasHooksFile: boolean
   hooksInspectionReady: boolean
@@ -79,6 +81,7 @@ type RepositoryPaneProps = {
 
 export function RepositoryPane({
   repo,
+  checkoutGroup,
   yamlHooks,
   hasHooksFile,
   hooksInspectionReady,
@@ -147,7 +150,11 @@ export function RepositoryPane({
     }
   }
   // Project-name search navigates to the project; it must not hide child controls that omit the name.
-  const forceFullPaneForRepoMatch = matchesRepositoryIdentitySearch(searchQuery, repo)
+  const forceFullPaneForRepoMatch = matchesRepositoryIdentitySearch(
+    searchQuery,
+    repo,
+    checkoutGroup
+  )
 
   const updateSelectedRepoHookSettings = (nextSettings: RepoHookSettings) => {
     updateSelectedRepo(repo.id, {

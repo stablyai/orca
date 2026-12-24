@@ -10,12 +10,28 @@ import { getRepoHostIdentityForParts } from '../../../../../shared/repository/re
 import { normalizeRuntimePathForComparison } from '../../../../../shared/file-access/cross-platform-path'
 import { isFolderRepo } from '../../../../../shared/repository/repo-kind'
 import type { ProjectGroupingModel } from '../../../../../shared/sidebar-list/sections/project-section-grouping'
+import type { ProjectGroupingClientSettings } from '../../../../../shared/project/grouping/project-grouping-settings'
+import {
+  getCheckoutGroupDisplayName,
+  isCheckoutGroupProjectId
+} from '../../../../../shared/project/grouping/checkout-group-display-names'
+
+export type SettingsProjectGrouping = ProjectGroupingModel &
+  Pick<ProjectGroupingClientSettings, 'checkoutGroupDisplayNames'>
+
+export type SettingsCheckoutGroup = {
+  projectId: string
+  defaultName: string
+  displayName: string
+  searchKeywords: string[]
+}
 
 export type SettingsProject = {
   project: Project
   setups: ProjectHostSetup[]
   representativeRepoId: string
   selectionKey: string
+  checkoutGroup?: SettingsCheckoutGroup
 }
 
 function getCheckoutSelectionKey(projectId: string, repoId: string): string {
@@ -76,7 +92,7 @@ export function getSettingsProjectRepresentativeRepoId(
 
 export function buildSettingsProjectList(
   repos: readonly Repo[],
-  projectGrouping?: ProjectGroupingModel
+  projectGrouping?: SettingsProjectGrouping
 ): SettingsProject[] {
   const projection = projectHostSetupProjectionFromRepos(
     // Folders keep their own identity even if a former Git registration left metadata behind.
@@ -111,10 +127,35 @@ export function buildSettingsProjectList(
       })
     }
   }
-  return [...entriesByKey.values()].map((entry) => ({
-    ...entry,
-    representativeRepoId: getSettingsProjectRepresentativeRepoId(entry.setups)
-  }))
+  const namedProjects = new Set(
+    projectGrouping?.projects
+      .filter((project) => project.isStandalone || project.members?.length)
+      .map((project) => project.id)
+  )
+  return [...entriesByKey.values()].map((entry) => {
+    const { project, setups } = entry
+    if (
+      setups.length > 1 &&
+      !setups.some((setup) => namedProjects.has(setup.projectId)) &&
+      isCheckoutGroupProjectId(project.id)
+    ) {
+      const defaultName = project.id.startsWith('github:')
+        ? project.id.slice('github:'.length).split('/').slice(-2).join('/')
+        : project.id.slice(project.id.indexOf('/') + 1)
+      entry.checkoutGroup = {
+        projectId: project.id,
+        defaultName,
+        searchKeywords: [
+          defaultName,
+          ...setups.flatMap((setup) => [setup.displayName, setup.path])
+        ],
+        displayName:
+          getCheckoutGroupDisplayName(projectGrouping?.checkoutGroupDisplayNames, project.id) ??
+          defaultName
+      }
+    }
+    return { ...entry, representativeRepoId: getSettingsProjectRepresentativeRepoId(setups) }
+  })
 }
 
 export function getSettingsSetupCheckoutKey(setup: ProjectHostSetup): string {
