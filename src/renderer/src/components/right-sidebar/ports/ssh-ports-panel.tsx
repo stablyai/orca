@@ -21,7 +21,10 @@ import { SshDetectedPortRow } from './ssh-detected-port-row'
 import { SshPortForwardDialog, type PortForwardDialogState } from './ssh-port-forward-dialog'
 import type { PortForwardOwner } from './port-forward-owner'
 import { openForwardedUrlInSystemBrowser } from '@/lib/workspace-ports/forwarded-url-system-browser-open'
-import { portForwardKey, portForwardRemoteHost } from './port-forward-remote-host'
+import {
+  portForwardKey,
+  portForwardRemoteHost
+} from '@/lib/workspace-ports/port-forward-remote-host'
 
 const NO_UNRESTORED: readonly UnrestoredPortForward[] = []
 

@@ -1,6 +1,6 @@
 // @protected-copy scope=file
 import type { Translate } from '@/i18n/use-translate'
-import { HOST_COPY } from '../../../../../shared/host-copy/host-copy'
+import { HOST_COPY } from '../../../../shared/host-copy/host-copy'
 
 /** An Antigravity account code from the host in the UI language; null for any other code. */
 export function antigravityHostCopyText(code: string, t: Translate): string | null {
