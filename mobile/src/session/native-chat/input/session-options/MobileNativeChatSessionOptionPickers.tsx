@@ -7,6 +7,7 @@ import { MobileAgentIcon } from '../../../../components/icons/MobileAgentIcon'
 import { SheetHeader } from '../../../../components/nav-bar/SheetHeader'
 import { translate } from '../../../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
+import { useMobilePinnedModels } from '../../../agent-launch/mobile-agent-launch-queries'
 import { useMoreModelsShown } from './use-more-models-shown'
 import {
   MobileNativeChatModelSearchList,
@@ -145,7 +146,8 @@ function PickersBody(
       onNavigate(null)
     }
   }, [open, v.hasControls, onNavigate])
-  const moreModels = useMoreModelsShown(model)
+  const pinned = useMobilePinnedModels(props.harnessSwitchContext, v.selectedAgent, open)
+  const moreModels = useMoreModelsShown(activeDescriptor === model ? model : undefined, pinned)
   const homeView = v.hasControls && page === SESSION_OPTIONS_HOME
   const usage = context?.usage ?? null
   const contextView = usage !== null && page === SESSION_OPTIONS_CONTEXT

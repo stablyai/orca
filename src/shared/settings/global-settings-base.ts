@@ -2,6 +2,7 @@ import type { SettingsFileState } from './settings-file/settings-file-types'
 import type { SidebarSectionsIntro } from './sidebar-sections-intro'
 import type { ComputerAwakeMode } from '../app-lifecycle/computer-awake-mode'
 import type { ProviderAccountOrder } from '../agent-accounts/provider-account-order'
+import type { AgentPinnedModels } from './agent-pinned-models'
 import type { PausedAccounts } from './paused-accounts'
 import type { WorkspaceChatHistorySettings } from './workspace-chat-history-settings'
 import type { ProjectGroupingClientSettings } from '../project/grouping/project-grouping-settings'
@@ -169,6 +170,7 @@ export type GlobalSettingsBase = AntigravityChatAuthSettings &
     /** New profiles wait for the first upgrade before showing the sidebar shortcut. */
     sidebarSectionsIntro?: SidebarSectionsIntro
     providerAccountOrder?: ProviderAccountOrder
+    agentPinnedModels?: AgentPinnedModels
     pausedAccounts?: PausedAccounts
     /** Why: a Claude rate-limit reset spends a saved reset grant on the live account; applies only when one kind fits. */
     skipClaudeRateLimitResetConfirm: boolean

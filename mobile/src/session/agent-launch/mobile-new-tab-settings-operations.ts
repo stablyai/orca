@@ -1,6 +1,11 @@
 import * as z from 'zod'
 import type { TuiAgent } from '../../../../src/shared/agent-launch/catalog/tui-agent'
 import { isTuiAgent } from '../../../../src/shared/agent-launch/catalog/tui-agent-config'
+import { optionCatalogAgent } from '../../../../src/shared/agent-session/options/option-catalog-agent'
+import {
+  AgentPinnedModelsSchema,
+  type AgentPinnedModels
+} from '../../../../src/shared/settings/agent-pinned-models'
 import { salvagedOptional } from '../../../../src/shared/validation/zod-salvage'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../../transport/rpc/rpc-operation'
 import type { RpcCompatibleReader } from '../../transport/rpc/rpc-operation-contract'
@@ -8,7 +13,7 @@ import { rpcResultVariant } from '../../transport/rpc/rpc-operation-result-reade
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { isMobileMethodUnavailableError } from '../../transport/rpc/mobile-method-unavailable'
 import { connectionHostSettingsRead } from '../../query/host-settings-query'
-import { settingsMember } from '../../settings/mobile-settings-projection'
+import { settingsField, settingsMember } from '../../settings/mobile-settings-projection'
 
 // New-tab checks the sibling's refusal before touching settings, but after its own refusal.
 const newTabSettingsReader: RpcCompatibleReader<
@@ -50,7 +55,8 @@ export const agentLaunchPolicyRead = bindDeferredRpcOperation(
               .custom<TuiAgent | 'blank'>((value) => isTuiAgent(value) || value === 'blank')
               .nullable()
           ),
-          disabledTuiAgents: z.array(z.string()).optional()
+          disabledTuiAgents: z.array(z.string()).optional(),
+          agentPinnedModels: salvagedOptional('agentPinnedModels', AgentPinnedModelsSchema)
         })
       })
     )
@@ -60,11 +66,13 @@ export const agentLaunchPolicyRead = bindDeferredRpcOperation(
 type AgentLaunchPolicy = {
   defaultTuiAgent?: TuiAgent | 'blank' | null
   disabledTuiAgents?: string[]
+  agentPinnedModels?: AgentPinnedModels
 }
 
 /**
  * The paired desktop answers settings.get even in a server workspace it relays, so read the
- * server's own default and hidden agents there, as desktop does. Deferred like the settings read.
+ * server's own default, hidden agents and pinned models there, as desktop does. Deferred like the
+ * settings read.
  */
 export async function requestServerAgentPolicy(
   client: RpcClient
@@ -73,11 +81,18 @@ export async function requestServerAgentPolicy(
     return () => null
   }
   const reply = await agentLaunchPolicyRead.request(client)
-  // A server older than the method keeps the desktop's agent order.
+  // A server older than the method keeps the desktop's agent order, never the desktop's pins.
   if (!reply.ok && isMobileMethodUnavailableError(reply.error.code, reply.error.message)) {
-    return () => null
+    return () => ({ agentPinnedModels: {} })
   }
-  return () => agentLaunchPolicyRead.interpret(reply).settings
+  return () => {
+    const policy = agentLaunchPolicyRead.interpret(reply).settings
+    return {
+      defaultTuiAgent: policy.defaultTuiAgent ?? null,
+      disabledTuiAgents: policy.disabledTuiAgents ?? [],
+      agentPinnedModels: policy.agentPinnedModels ?? {}
+    }
+  }
 }
 
 export function withServerAgentPolicy(
@@ -87,9 +102,11 @@ export function withServerAgentPolicy(
   if (!policy || typeof settings !== 'object' || settings === null) {
     return settings
   }
-  return {
-    ...settings,
-    defaultTuiAgent: policy.defaultTuiAgent ?? null,
-    disabledTuiAgents: policy.disabledTuiAgents ?? []
-  }
+  return { ...settings, ...policy }
+}
+
+/** Undefined on hosts older than the setting and while the agent has no pins. */
+export function pinnedModelsOf(settings: unknown, agent: string): string[] | undefined {
+  const pins = AgentPinnedModelsSchema.safeParse(settingsField(settings, 'agentPinnedModels'))
+  return pins.success ? pins.data[optionCatalogAgent(agent)] : undefined
 }

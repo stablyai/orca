@@ -30655,7 +30655,12 @@
     "agents": "Agents",
     "openIn": "Open in",
     "surfaceChat": "Chat",
-    "surfaceTerminal": "Terminal"
+    "surfaceTerminal": "Terminal",
+    "unpinModel": "Unpin",
+    "movePinUp": "Move up",
+    "movePinDown": "Move down",
+    "pinModel": "Pin",
+    "pinnedModel": "Pinned"
   },
   "automations": {
     "externalManagers": {

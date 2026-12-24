@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react'
+import { useContext, useMemo, useRef, useState } from 'react'
 import {
   Command,
   CommandEmpty,
@@ -7,6 +7,7 @@ import {
   CommandList
 } from '@/components/ui/command'
 import { useTranslate } from '@/i18n/use-translate'
+import { useFileOwnerRuntimeTarget } from '@/runtime/rpc/targets/use-worktree-runtime-target'
 import type {
   SessionOptionsCliUpdate,
   SessionOptionSelectChoice
@@ -21,16 +22,20 @@ import {
 import { sayNativeChatSessionOptionTranslated as say } from './native-chat-session-option-labels-text'
 import { NativeChatSessionOptionWriteGroup } from './NativeChatSessionOptionWriteGroup'
 import { modelPickerSections } from '../../../../../../../shared/agent-session/options/model-catalog/legacy-agent-models'
+import { AgentPickerModelPinMenu } from '../../../../agent/AgentPickerModelPinMenu'
 import { AgentPickerModelRow } from '../../../../agent/AgentPickerModelRow'
 import { AgentPickerLegacyModelsToggle } from '../../../../agent/AgentPickerLegacyModelsToggle'
-import { useLegacyModelsExpanded } from '../../../../agent/use-legacy-models-expanded'
+import { usePinnedModels } from '../../../../agent/use-pinned-models'
 import { useSetupModelHighlight } from '../../../../agent/use-setup-model-highlight'
+import { NativeChatMarkdownImageOwnerContext } from '../../../media/images/native-chat-markdown-image-owner'
 import {
   NativeChatModelCliUpdatePrompt,
   resolveModelCliUpdatePrompt
 } from './NativeChatModelCliUpdatePrompt'
 
 type NativeChatModelComboboxProps = {
+  /** The chat's agent, whose pinned models lead the list. */
+  agent?: string
   choices: readonly SessionOptionSelectChoice[]
   currentValue: string | undefined
   /** Choices stay listed and searchable, but cannot be picked. */
@@ -47,6 +52,7 @@ type NativeChatModelComboboxProps = {
 }
 
 export function NativeChatModelCombobox({
+  agent,
   choices,
   currentValue,
   readOnly,
@@ -62,12 +68,21 @@ export function NativeChatModelCombobox({
   const search = useRef<HTMLInputElement>(null)
   const list = useRef<HTMLDivElement>(null)
   const [query, setQuery] = useState('')
-  const [legacyExpanded, toggleLegacy] = useLegacyModelsExpanded(
-    choices.some((choice) => choice.value === currentValue && choice.legacy)
-  )
   const matcher = useMemo(() => nativeChatModelSearchMatcher(query), [query])
   // A query of only "/" or "-" filters nothing, so it browses rather than revealing search-only rows.
   const searching = matcher !== null
+  const owner = useContext(NativeChatMarkdownImageOwnerContext)
+  // A direct SSH chat has no runtime context, only the workspace of its file links.
+  const worktreeId = owner?.runtimeContext?.worktreeId ?? owner?.fileLinkContext?.worktreeId
+  const target = useFileOwnerRuntimeTarget(worktreeId, undefined)
+  const pins = usePinnedModels({
+    agent,
+    target: worktreeId ? target : null,
+    models: choices,
+    current: currentValue,
+    searching,
+    list
+  })
   // Built on a list's first search and reused after; cmdk asks for every row on every keystroke.
   const searchTexts = searching
     ? nativeChatModelSearchIndex(choices, (choice) => nativeChatSessionChoiceLabel(choice, say))
@@ -85,7 +100,8 @@ export function NativeChatModelCombobox({
     models: choices,
     current: currentValue,
     query: searching ? query : '',
-    expanded: legacyExpanded
+    expanded: pins.legacyExpanded,
+    pinned: pins.pinned
   })
   const listedModelIds = useMemo(() => new Set(choices.map((choice) => choice.value)), [choices])
   // A model the CLI already lists is pickable, whatever the list says it needs.
@@ -107,6 +123,8 @@ export function NativeChatModelCombobox({
         label={label}
         detail={duplicateDetails.get(choice.value)}
         legacy={Boolean(searching && choice.legacy)}
+        pinned={pins.pinned.includes(choice.value)}
+        onTogglePin={pins.toggleFor(choice.value)}
         current={current}
         disabled={readOnly}
         onSelect={() => onSelect(choice.value)}
@@ -131,7 +149,11 @@ export function NativeChatModelCombobox({
         label={searchLabel}
         filter={modelChoiceFilter}
         {...highlight.command}
-        onKeyDown={highlight.onKeyDown}
+        onPointerLeave={pins.menu?.open ? undefined : highlight.command.onPointerLeave}
+        onKeyDown={(event) => {
+          pins.onKeyDown(event)
+          highlight.onKeyDown(event)
+        }}
       >
         <CommandInput
           ref={search}
@@ -169,9 +191,9 @@ export function NativeChatModelCombobox({
                 <AgentPickerLegacyModelsToggle
                   key="legacy-toggle"
                   total={sections.legacy?.count ?? 0}
-                  expanded={legacyExpanded}
+                  expanded={pins.legacyExpanded}
                   selection="palette"
-                  onToggle={toggleLegacy}
+                  onToggle={pins.toggleLegacy}
                 />,
                 ...(sections.legacy?.rows ?? []).map(renderChoice)
               ]}
@@ -179,6 +201,7 @@ export function NativeChatModelCombobox({
           </NativeChatSessionOptionWriteGroup>
         </CommandList>
       </Command>
+      {pins.menu ? <AgentPickerModelPinMenu {...pins.menu} /> : null}
     </div>
   )
 }

@@ -391,7 +391,8 @@ it('adds zero host-status listeners while closed and updates all three unavailab
       'Switching needs a newer version on Build Box'
     )
   })
-  expect(subscribeSpy).toHaveBeenCalledTimes(1)
+  // The local host's pins pass no host id, which adds no listener.
+  expect(subscribeSpy.mock.calls.filter(([id]) => id !== null)).toHaveLength(1)
   expect(getVersion).toHaveBeenCalledTimes(1)
 
   // Live host version update while open flips tooltip and footer from outdated to host-off.

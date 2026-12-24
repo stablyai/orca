@@ -1,6 +1,7 @@
 import { useRef, useState, type ReactNode, type Ref } from 'react'
 import { createPortal } from 'react-dom'
 import { AgentLaunchTextModelDefault } from './AgentLaunchTextModelDefault'
+import { AgentPickerModelPinMenu } from './AgentPickerModelPinMenu'
 import { AgentPickerModelRow } from './AgentPickerModelRow'
 import {
   agentLaunchSetupModelFilter,
@@ -9,7 +10,7 @@ import {
 import { useAgentLaunchSetupState, useDemandSetupModelEfforts } from './agent-launch-setup-state'
 import { useSetupModelHighlight } from './use-setup-model-highlight'
 import { AgentPickerLegacyModelsToggle } from './AgentPickerLegacyModelsToggle'
-import { useLegacyModelsExpanded } from './use-legacy-models-expanded'
+import { usePinnedModels } from './use-pinned-models'
 import { AgentLaunchInstallPrompt } from './AgentLaunchInstallPrompt'
 import { AgentLaunchSetupSearchInput } from './AgentLaunchSetupSearchInput'
 import { useScrollRevealScrollbar } from './agent-picker-rail-scroll'
@@ -26,6 +27,7 @@ import {
 import { Command, CommandList, CommandGroup } from '@/components/ui/command'
 import { useTranslate } from '@/i18n/use-translate'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
+import { ipcOrRuntimeTargetForHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import { AgentLaunchSetupSelectFooter } from './AgentLaunchSetupFooter'
 import { NativeChatSessionOptionWriteGroup } from '../native-chat/session/options/controls/NativeChatSessionOptionWriteGroup'
 import {
@@ -33,6 +35,7 @@ import {
   applyAgentPickerEdit,
   type AgentPickerEdit
 } from '../../../../shared/agent-launch/picker/agent-launch-picker-edits'
+import { normalizeExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { agentPickerCatalogAuthoritative } from '../../../../shared/agent-launch/picker/agent-launch-picker-authority'
 import type {
   AgentPickerDraft,
@@ -131,18 +134,26 @@ export function AgentLaunchSetupPanel(props: AgentLaunchSetupPanelProps) {
         ? 'command'
         : 'none'
   const choiceList = useRef<HTMLDivElement>(null)
-  const [legacyExpanded, toggleLegacy] = useLegacyModelsExpanded(
-    models.some((model) => model.id === currentModel && model.isLegacy)
-  )
+  const modelList = useRef<HTMLDivElement>(null)
+  const pins = usePinnedModels({
+    agent: entry.agent,
+    target: entry.textGeneration
+      ? null
+      : ipcOrRuntimeTargetForHostId(normalizeExecutionHostId(entry.draftTarget?.executionHostId)),
+    models,
+    current: currentModel,
+    searching: Boolean(modelQuery.trim()),
+    list: modelList
+  })
   const modelRows = agentLaunchSetupModelRows(
     entry.agent,
     searching ? [] : models,
     currentModel,
     modelQuery,
-    legacyExpanded,
-    modelInArguments
+    pins.legacyExpanded,
+    modelInArguments,
+    pins.pinned
   )
-  const modelList = useRef<HTMLDivElement>(null)
   const listScrollReveal = useScrollRevealScrollbar()
   const highlight = useSetupModelHighlight(
     modelList,
@@ -167,6 +178,8 @@ export function AgentLaunchSetupPanel(props: AgentLaunchSetupPanelProps) {
         label={model.label}
         detail={modelRows.details.get(model.id)}
         legacy={Boolean(modelQuery.trim() && model.legacy)}
+        pinned={pins.pinned.includes(model.id)}
+        onTogglePin={pins.toggleFor(model.id)}
         current={current}
         disabled={modelPicksDisabled}
         onSelect={() =>
@@ -224,6 +237,7 @@ export function AgentLaunchSetupPanel(props: AgentLaunchSetupPanelProps) {
           filter={search ? undefined : agentLaunchSetupModelFilter}
           ref={modelList}
           {...highlight.command}
+          onPointerLeave={pins.menu?.open ? undefined : highlight.command.onPointerLeave}
           onPointerDownCapture={() => {
             enterPick.current = false
           }}
@@ -247,6 +261,10 @@ export function AgentLaunchSetupPanel(props: AgentLaunchSetupPanelProps) {
             }
           }}
           onKeyDown={(event) => {
+            if (pins.onKeyDown(event)) {
+              highlight.onKeyDown(event)
+              return
+            }
             if (event.key === 'ArrowDown' && !searching && choices.length) {
               const items = event.currentTarget.querySelectorAll(
                 '[cmdk-item]:not([data-disabled="true"])'
@@ -340,10 +358,10 @@ export function AgentLaunchSetupPanel(props: AgentLaunchSetupPanelProps) {
                         <AgentPickerLegacyModelsToggle
                           key="legacy-toggle"
                           total={modelRows.legacyCount}
-                          expanded={legacyExpanded}
+                          expanded={pins.legacyExpanded}
                           disabled={disabled}
                           selection="palette"
-                          onToggle={toggleLegacy}
+                          onToggle={pins.toggleLegacy}
                         />,
                         ...modelRows.legacyRows.map(renderModelRow)
                       ]}
@@ -355,6 +373,7 @@ export function AgentLaunchSetupPanel(props: AgentLaunchSetupPanelProps) {
           )}
         </Command>
       )}
+      {pins.menu ? <AgentPickerModelPinMenu {...pins.menu} /> : null}
       {catalogBannerOutsideList && (
         <div className="shrink-0 border-t border-border">{catalogStatus}</div>
       )}
