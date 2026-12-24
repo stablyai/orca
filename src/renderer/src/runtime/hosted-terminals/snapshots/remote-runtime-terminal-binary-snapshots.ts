@@ -125,6 +125,7 @@ export abstract class RemoteRuntimeTerminalBinarySnapshots extends RemoteRuntime
               alternateScreen: info?.alternateScreen,
               terminalOwner: info?.terminalOwner,
               lastTitle: info?.lastTitle,
+              mode2031Subscribed: info?.mode2031Subscribed,
               pendingEscapeTailAnsi: info?.pendingEscapeTailAnsi,
               // The host folds the normal buffer into `data` (see terminal-snapshot-publication.ts).
               carriesNormalBuffer: true

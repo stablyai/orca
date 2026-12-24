@@ -14,6 +14,7 @@ export function bindPaneSideEffectFacts(session: ConnectPanePtySession): void {
       return
     }
     session.unregisterSideEffectFactConsumer?.()
+    let decisionsAtSnapshotRequest = 0
     session.unregisterSideEffectFactConsumer = registerTerminalSideEffectFactConsumer({
       ptyId,
       getOwnerAgentType: session.getAuthoritativePaneAgent,
@@ -39,22 +40,22 @@ export function bindPaneSideEffectFacts(session: ConnectPanePtySession): void {
         onCommandCodeWorking: session.seedCommandCodeOutputWorkingStatus,
         onCommandCodeDone: session.scheduleCommandCodeOutputDoneStatus,
         onMode2031Retired: session.handleMode2031RetiredFact,
-        // Every registration follows a reattach/remount that wiped the pane's 2031 registry.
-        onMode2031Restore: () => session.restoreMode2031Subscription(ptyId, true),
+        // Every registration follows a reattach/remount that wiped the pane's 2031 registry; bytes scanned since are newer.
+        onMode2031Restore: () => {
+          if (session.mode2031LiveDecisions === decisionsAtSnapshotRequest) {
+            session.restoreMode2031Subscription(ptyId, true)
+          }
+        },
         ...(session.shouldOwnAgentStatusInRenderer
           ? { onAgentStatus: (payload) => session.handleRendererOwnedAgentStatus(payload) }
           : {}),
-        // Why: gated hidden panes never see the subscribe bytes; the fact
-        // replaces the byte scan (and the old post-latch subscribe drop).
-        ...(session.hiddenDeliveryGateActive || remoteOutputPaused
-          ? {
-              onMode2031Subscribe: session.handleHiddenMode2031SubscribeFact,
-              onMode2031Unsubscribe: session.handleHiddenMode2031UnsubscribeFact
-            }
-          : {})
+        // Gated panes never see the 2031 bytes; visible ones need the withdrawal to retire a snapshot restore that raced their scan.
+        onMode2031Subscribe: session.handleMode2031SubscribeFact,
+        onMode2031Unsubscribe: session.handleMode2031UnsubscribeFact
       },
       restoreTitleOnRegister: true
     })
+    decisionsAtSnapshotRequest = session.mode2031LiveDecisions
   }
   session.dropSideEffectFactConsumer = (): void => {
     session.unregisterSideEffectFactConsumer?.()

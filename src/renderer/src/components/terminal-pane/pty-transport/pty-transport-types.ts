@@ -71,6 +71,8 @@ export type PtyBufferSnapshot = {
   colorState?: TerminalColorState
   /** The host's tracked title when this image was taken; absent from older hosts. */
   lastTitle?: string
+  /** The program's DECSET 2031 subscription at `seq`; absent from older hosts. */
+  mode2031Subscribed?: boolean
 }
 
 /** Metadata for one authoritative replay payload. */

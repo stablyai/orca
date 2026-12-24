@@ -22,6 +22,7 @@ import { armRestartReplacement } from '../spawn/restart-replacement-on-show'
 import { noteHiddenAgentResumePtyEnded } from '../spawn/hidden-agent-resume-deferral'
 import { expectExitedSolePaneClose, expectExitedSplitPaneClose } from './exited-split-pane-close'
 import { handlePaneWslDistroNotFoundExit } from './pane-wsl-distro-not-found'
+import { forgetPtyMode2031Delivered } from '../../emulation/pty-mode-2031-delivery'
 
 export function initializePanePtyExit(session: ConnectPanePtySession): void {
   session.focusSurvivingPtyPaneAfterKeptExit = (): void => {
@@ -112,6 +113,8 @@ export function bindPanePtyExit(session: ConnectPanePtySession): void {
     session.predictiveEcho?.reset()
     if (!isUnverifiedExit) {
       session.predictiveEcho?.setForegroundProgram(null)
+      // Unverified exits (host loss) may come back with the same subscriber.
+      forgetPtyMode2031Delivered(ptyId)
     }
     session.handledExitPtyId = ptyId
     noteHiddenAgentResumePtyEnded(session)

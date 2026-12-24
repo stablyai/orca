@@ -64,6 +64,21 @@ describe('mode-2031 subscription held by the PTY owner', () => {
     expect(snapshotSubscribed(runtime, 'pty-1')).toBe(false)
   })
 
+  it('treats a terminal reset as a withdrawal, as the emulator does', () => {
+    // A TUI killed without ?2031l leaves `reset` behind it; catch-ups must not type ?997 at the shell.
+    const runtime = new OrcaRuntimeService()
+    runtime.onPtyData('pty-reset', '\x1b[?2031h', 1)
+    runtime.onPtyData('pty-reset', '\x1b', 2)
+    runtime.onPtyData('pty-reset', 'c$ ', 3)
+    expect(snapshotSubscribed(runtime, 'pty-reset')).toBe(false)
+
+    // A soft reset (DECSTR) clears it too, as it does xterm's own mode.
+    runtime.onPtyData('pty-reset', '\x1b[?2031h', 4)
+    runtime.onPtyData('pty-reset', '\x1b[!', 5)
+    runtime.onPtyData('pty-reset', 'p$ ', 6)
+    expect(snapshotSubscribed(runtime, 'pty-reset')).toBe(false)
+  })
+
   it('records the daemon’s facts while it holds scan authority', () => {
     const runtime = new OrcaRuntimeService()
     runtime.emitDaemonPtyTransientFact('pty-bg', { kind: '2031-subscribe' })

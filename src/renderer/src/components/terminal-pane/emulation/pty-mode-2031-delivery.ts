@@ -19,6 +19,10 @@ export function getPtyMode2031Delivered(
   return ptyId ? deliveredModeByPtyId.get(ptyId) : undefined
 }
 
+export function resetPtyMode2031DeliveriesForTests(): void {
+  deliveredModeByPtyId.clear()
+}
+
 /** The subscriber withdrew, ended, or another viewer may have reported its own appearance. */
 export function forgetPtyMode2031Delivered(ptyId: string | null | undefined): void {
   if (ptyId) {

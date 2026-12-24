@@ -87,6 +87,7 @@ export function bindHiddenOutputRestoreSnapshot(session: ConnectPanePtySession):
     terminalOwner?: 'shell'
     lastTitle?: string
     colorState?: TerminalColorState
+    mode2031Subscribed?: boolean
   }): Promise<void> {
     const restorePtyId = session.transport.getPtyId()
     const restoreGeneration = session.hiddenOutputRestoreGeneration
@@ -190,6 +191,10 @@ export function bindHiddenOutputRestoreSnapshot(session: ConnectPanePtySession):
           session.writeReplayEpilogue(postReplayReset)
           // The image cannot carry palette mutations the program made while this pane missed its bytes.
           writeTerminalColorState(session.pane.terminal, snapshot.colorState)
+          // A withdrawal or subscribe inside the bytes this pane missed is only visible in the owner's state.
+          if (snapshot.mode2031Subscribed !== undefined && restorePtyId) {
+            session.restoreMode2031Subscription(restorePtyId, snapshot.mode2031Subscribed)
+          }
           if (snapshot.pendingEscapeTailAnsi) {
             // Why last: snapshot taken mid-escape; re-arm as the FINAL replay write (any later ESC aborts it) so the live tail completes it, not render literally (Bug E / #7329).
             session.writeReplayData(snapshot.pendingEscapeTailAnsi)

@@ -14,6 +14,8 @@ export type RemoteRuntimeSnapshotImage = {
   alternateScreen?: boolean
   terminalOwner?: 'shell'
   lastTitle?: string
+  /** The program's DECSET 2031 subscription at `seq`; absent from older hosts (unknown). */
+  mode2031Subscribed?: boolean
   /** `data` starts on the normal buffer and enters alt itself. */
   carriesNormalBuffer?: boolean
 }

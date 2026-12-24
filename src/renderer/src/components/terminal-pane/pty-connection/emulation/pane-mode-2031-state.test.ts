@@ -1,10 +1,13 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { TerminalSideEffectBatch } from '../../../../../../shared/terminal/output/terminal-side-effect-facts'
 import {
   INITIAL_MODE_2031_REPLY_SCAN_STATE,
   type TerminalColorSchemeMode
 } from '../../../../../../shared/terminal/protocol/queries/terminal-color-scheme-protocol'
 import { maybePushMode2031Flip } from '../../emulation/terminal-mode-2031-replies'
 import { installMode2031StatusQueryReplies } from '../../emulation/terminal-mode-2031-status-query'
+import { resetPtyMode2031DeliveriesForTests } from '../../emulation/pty-mode-2031-delivery'
+import { bindPaneSideEffectFacts } from '../output/pane-side-effect-facts'
 import {
   bindHiddenPaneMode2031Facts,
   bindLivePaneMode2031Observation,
@@ -114,6 +117,11 @@ function installPaneDecrqm(session: ConnectPanePtySession): () => string | undef
 beforeEach(() => {
   appearance.prefersDark = true
   appearance.fitOverridePtyIds.clear()
+  resetPtyMode2031DeliveriesForTests()
+})
+
+afterEach(() => {
+  vi.unstubAllGlobals()
 })
 
 describe('mode-2031 subscription across reattach, park and reveal', () => {
@@ -216,6 +224,63 @@ describe('mode-2031 subscription across reattach, park and reveal', () => {
     remounted.reattach(false)
     remounted.session.restoreMode2031Subscription('pty-decrqm', false)
     expect(askDecrqm()).toBe('\x1b[?2031;2$y')
+  })
+
+  it('retires a snapshot restore on a visible pane once main reports the withdrawal', () => {
+    const pane = mountPane('pty-visible-withdraw')
+    const askDecrqm = installPaneDecrqm(pane.session)
+    pane.session.restoreMode2031Subscription('pty-visible-withdraw', true)
+    expect(pane.sent).toEqual([DARK])
+    expect(askDecrqm()).toBe('\x1b[?2031;1$y')
+    // The pane is not hidden-gated, yet the fact must still clear what the restore re-seeded.
+    pane.session.handleMode2031UnsubscribeFact()
+    expect(askDecrqm()).toBe('\x1b[?2031;2$y')
+
+    appearance.prefersDark = false
+    pane.pushAppearance()
+    pane.session.catchUpMode2031()
+    expect(pane.sent).toEqual([DARK])
+  })
+
+  it('lets a subscribe fact set the DECRQM answer only where the xterm never parses the bytes', () => {
+    const visible = mountPane('pty-fact-visible')
+    const askVisible = installPaneDecrqm(visible.session)
+    // A visible xterm answers in parse order; a fact can arrive before the bytes behind it parse.
+    visible.session.handleMode2031SubscribeFact()
+    expect(askVisible()).toBe('\x1b[?2031;2$y')
+
+    const gated = mountPane('pty-fact-gated')
+    gated.session.isHiddenDeliveryGateManagedPty = () => true
+    const askGated = installPaneDecrqm(gated.session)
+    gated.session.handleMode2031SubscribeFact()
+    expect(askGated()).toBe('\x1b[?2031;1$y')
+  })
+
+  it('ignores main’s slower snapshot once the pane scanned a withdrawal after asking for it', async () => {
+    const snapshot = Promise.withResolvers<TerminalSideEffectBatch>()
+    vi.stubGlobal('window', { api: { pty: { getSideEffectSnapshot: () => snapshot.promise } } })
+    const pane = mountPane('pty-snapshot-race')
+    pane.session.observeLiveMode2031Chunk('\x1b[?2031h')
+    pane.session.mainSideEffectAuthority = true
+    bindPaneSideEffectFacts(pane.session)
+    // Reattach: the registry is wiped and main's snapshot is requested.
+    pane.session.clearPaneMode2031State()
+    pane.session.registerSideEffectFactConsumerForPty('pty-snapshot-race')
+    pane.session.observeLiveMode2031Chunk('\x1b[?2031l')
+    appearance.prefersDark = false
+
+    snapshot.resolve({
+      ptyId: 'pty-snapshot-race',
+      seq: 1,
+      replay: true,
+      facts: [],
+      mode2031Subscribed: true
+    })
+    await snapshot.promise
+    await Promise.resolve()
+    pane.pushAppearance()
+    expect(pane.sent).toEqual([])
+    pane.session.dropSideEffectFactConsumer()
   })
 
   it('keeps a live subscription’s seed when a snapshot restore lands after it', () => {

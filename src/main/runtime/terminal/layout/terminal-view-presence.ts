@@ -331,9 +331,9 @@ export abstract class OrcaRuntimeWithNotifyRemoteTerminalViewPresenceChanged ext
       retireOnTimeout: true
     })
     if (providerSnapshot) {
-      return providerSnapshot
+      return { ...providerSnapshot, mode2031Subscribed: this.isPtyMode2031Subscribed(ptyId) }
     }
-    return this.serializeTerminalBufferFromAvailableState(ptyId, opts)
+    return this.serializeTerminalBuffer(ptyId, opts)
   }
 
   /** Raw keystroke pass-through for the pop-out dashboard's terminal preview.
