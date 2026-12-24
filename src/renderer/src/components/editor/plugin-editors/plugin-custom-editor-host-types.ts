@@ -35,11 +35,9 @@ export type CustomEditorHostOptions = {
   onFrameProgress?: (step: 'delivered' | 'subscribed') => void
   /** The frame's document session merges outside changes; set once per frame. */
   onMergesOutside?: () => void
-  /** The selected part of the document reported by `orca.document.setSelection`. */
   onSelectionChange?: (selection: CustomEditorSelection | null) => void
   /** The edit lane; every other message spends the frame's shared budget. */
   budget?: PanelMessageBudget
-  /** Dedicated budget for `editor.selectionChanged` events. */
   selectionBudget?: PanelMessageBudget
   now?: () => number
   flushTimeoutMs?: number
@@ -57,13 +55,9 @@ export type CustomEditorHost = {
   currentText: () => string
   /** A new document mounted in the frame; it must announce ready again. */
   reset: () => void
-  /** Current selection snapshot for prompt consumers (`useSyncExternalStore`). */
   getSelection: () => CustomEditorSelection | null
-  /** Subscribes a prompt consumer to selection updates without re-rendering the frame host. */
   subscribeSelection: (listener: () => void) => () => void
-  /** Clears the host's cached selection and invalidates the live frame's selection cache. */
   clearSelection: () => void
-  /** Clears only the host's selection state locally (used on fresh frame mount/remount). */
   resetSelection: () => void
   /** Sends a disk change to a frame whose session merges it into the unsaved edits, and resolves
    *  with the merged text once the session's merged edit is in the buffer; null when the frame

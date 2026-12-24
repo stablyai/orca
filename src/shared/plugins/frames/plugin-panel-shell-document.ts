@@ -33,80 +33,54 @@ export const PLUGIN_FRAME_DOCUMENT_SCRIPT = `
   function markDocumentSubscribed() {
     if (!documentSubscribed) { documentSubscribed = true; post({ kind: 'evt', event: E.editorSubscribed }) }
   }
-  var selectionTimer = null
-  var queuedSelection = undefined
-  var lastSelection = null
-  function sameSelection(a, b) {
+  var selTimer = null, queuedSel, lastSel = null
+  function sameSel(a, b) {
     return a === b || Boolean(a && b && a.id === b.id && a.label === b.label && a.details === b.details)
   }
-  function resetSelection() {
-    if (selectionTimer !== null) { clearTimeout(selectionTimer); selectionTimer = null }
-    queuedSelection = undefined; lastSelection = null
+  function resetSel() {
+    if (selTimer !== null) { clearTimeout(selTimer); selTimer = null }
+    queuedSel = undefined; lastSel = null
   }
   function truncateUtf8(text, maxBytes) {
-    var out = ''
-    var bytes = 0
+    var out = '', bytes = 0
     for (var i = 0; i < text.length; i++) {
-      var code = text.charCodeAt(i)
-      var step = 1
-      var charBytes = 1
-      if (code >= 0xd800 && code <= 0xdbff && i + 1 < text.length) {
-        var next = text.charCodeAt(i + 1)
-        if (next >= 0xdc00 && next <= 0xdfff) { step = 2; charBytes = 4 } else { charBytes = 3 }
-      } else if (code >= 0x800) {
-        charBytes = 3
-      } else if (code >= 0x80) {
-        charBytes = 2
-      }
-      if (bytes + charBytes > maxBytes) break
-      bytes += charBytes
-      out += step === 2 ? text.slice(i, i + 2) : text.charAt(i)
-      if (step === 2) i++
+      var c = text.charCodeAt(i)
+      var pair = c >= 0xd800 && c <= 0xdbff && i + 1 < text.length && text.charCodeAt(i + 1) >= 0xdc00 && text.charCodeAt(i + 1) <= 0xdfff
+      var n = pair ? 4 : c >= 0x800 ? 3 : c >= 0x80 ? 2 : 1
+      if (bytes + n > maxBytes) break
+      bytes += n; out += pair ? text.slice(i, i + 2) : text.charAt(i)
+      if (pair) i++
     }
     return out
   }
-  function normalizeSelection(selection) {
-    if (selection === null) return null
-    if (!selection || typeof selection !== 'object') return undefined
-    if (typeof selection.id !== 'string' || typeof selection.label !== 'string') return undefined
-    var id = selection.id.trim().slice(0, 128)
-    var label = selection.label.trim().slice(0, 120)
+  function normalizeSel(s) {
+    if (s === null) return null
+    if (!s || typeof s !== 'object' || typeof s.id !== 'string' || typeof s.label !== 'string') return undefined
+    var id = s.id.trim().slice(0, 128), label = s.label.trim().slice(0, 120)
     if (!id || !label) return undefined
-    if (selection.details !== undefined) {
-      if (typeof selection.details !== 'string') return undefined
-      var details = truncateUtf8(selection.details.trim().slice(0, 2000), 2048).trim()
-      return details ? { id: id, label: label, details: details } : { id: id, label: label }
-    }
-    return { id: id, label: label }
+    if (s.details === undefined) return { id: id, label: label }
+    if (typeof s.details !== 'string') return undefined
+    var details = truncateUtf8(s.details.trim().slice(0, 2000), 2048).trim()
+    return details ? { id: id, label: label, details: details } : { id: id, label: label }
   }
-  function emitSelection(next) {
-    lastSelection = next
+  function emitSel(next) {
+    lastSel = next
     post({ kind: 'evt', event: E.editorSelectionChanged, payload: next })
-  }
-  function scheduleSelectionFlush() {
-    selectionTimer = setTimeout(function () {
-      selectionTimer = null
-      if (queuedSelection === undefined) return
-      var pendingSelection = queuedSelection
-      queuedSelection = undefined
-      if (sameSelection(pendingSelection, lastSelection)) return
-      emitSelection(pendingSelection)
-      scheduleSelectionFlush()
+    selTimer = setTimeout(function () {
+      selTimer = null
+      if (queuedSel === undefined) return
+      var pending = queuedSel; queuedSel = undefined
+      if (!sameSel(pending, lastSel)) emitSel(pending)
     }, 50)
   }
-  function setSelection(selection) {
-    var next = normalizeSelection(selection)
+  function setSelection(s) {
+    var next = normalizeSel(s)
     if (next === undefined) return
-    if (selectionTimer !== null) {
-      queuedSelection = sameSelection(next, lastSelection) ? undefined : next
-      return
-    }
-    if (sameSelection(next, lastSelection)) return
-    emitSelection(next)
-    scheduleSelectionFlush()
+    if (selTimer !== null) { queuedSel = sameSel(next, lastSel) ? undefined : next; return }
+    if (!sameSel(next, lastSel)) emitSel(next)
   }
   if (C.surface === 'editor') {
-    on(E.editorSelectionCleared, resetSelection)
+    on(E.editorSelectionCleared, resetSel)
     orca.document = Object.freeze({
       get: function () {
         markDocumentSubscribed()

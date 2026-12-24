@@ -66,23 +66,14 @@ function useSyncCustomEditorSelectionScope(
   frameKey: string | null,
   documentScopeKey: string
 ): void {
-  const previousRef = useRef({ frameKey, documentScopeKey, host })
+  const prevRef = useRef({ host, frameKey, documentScopeKey })
   useLayoutEffect(() => {
-    const previous = previousRef.current
-    if (
-      previous.host === host &&
-      previous.frameKey === frameKey &&
-      previous.documentScopeKey === documentScopeKey
-    ) {
-      return
-    }
-    previousRef.current = { frameKey, documentScopeKey, host }
-    if (previous.host !== host || previous.frameKey !== frameKey) {
+    const prev = prevRef.current
+    prevRef.current = { host, frameKey, documentScopeKey }
+    if (prev.host !== host || prev.frameKey !== frameKey) {
       // Fresh frame mount/remount or teardown: reset host selection locally without IPC.
       host.resetSelection()
-      return
-    }
-    if (frameKey !== null) {
+    } else if (frameKey !== null && prev.documentScopeKey !== documentScopeKey) {
       host.clearSelection()
     }
   }, [frameKey, documentScopeKey, host])

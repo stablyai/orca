@@ -38,13 +38,9 @@ import { addQuoteToAgent } from '@/components/native-chat/selection-quotes/nativ
 import React, { useCallback, useMemo } from 'react'
 import { useNotesSendTargets } from './use-notes-send-targets'
 
-export type NotesSendOutcomeStatus =
-  | ActiveAgentNotesSendStatus
-  | 'target_unavailable'
-  | 'delivery_rejected'
 export type NotesSendDeliveryOutcome = (
   target: 'existing' | 'new',
-  status: NotesSendOutcomeStatus
+  status: ActiveAgentNotesSendStatus | 'target_unavailable' | 'delivery_rejected'
 ) => void
 
 function trackExisting(p: Promise<ActiveAgentNotesSendResult>, on?: NotesSendDeliveryOutcome) {
@@ -198,13 +194,11 @@ export function ReviewNotesSendMenuContent({
   }
 
   const effectivePromptDelivery = mode === 'add-to-chat' ? 'draft' : promptDelivery
-  // Only submit-after-ready waits for a post-spawn receipt; draft/auto-submit CLI launches can invoke
-  // onPromptDelivered synchronously right after createTab before spawn can fail.
+  // Only submit-after-ready waits for post-spawn receipt; suppress sync pre-spawn callbacks.
   const quickLaunchCallbacks = useMemo(() => {
     if (!onDeliveryOutcome) {
       return { canSendPrompt, onPromptDelivered, onPromptDeliveryUnconfirmed: onUnconfirmed }
     }
-    // Terminal fallback writes invoke unconfirmed before delivered; keep one outcome per launch.
     let unconfirmed = false
     let inSyncLaunch = false
     return {

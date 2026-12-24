@@ -66,25 +66,16 @@ export function createCustomEditorSelectionChannel(
   const listeners = new Set<() => void>()
   let current: CustomEditorSelection | null = null
   let frameHasSelection = false
-  let hasTrailing = false
-  let trailing: CustomEditorSelection | null = null
+  let trailing: CustomEditorSelection | null | undefined
   let trailingTimer: ReturnType<typeof setTimeout> | null = null
 
   const hasObserver = (): boolean => listeners.size > 0 || options.onSelectionChange !== undefined
-
-  const notifyListeners = (): void => {
-    for (const listener of listeners) {
-      listener()
-    }
-  }
+  const notifyListeners = (): void => listeners.forEach((listener) => listener())
 
   const cancelTrailing = (): void => {
-    hasTrailing = false
-    trailing = null
-    if (trailingTimer !== null) {
-      clearTimeout(trailingTimer)
-      trailingTimer = null
-    }
+    trailing = undefined
+    clearTimeout(trailingTimer ?? undefined)
+    trailingTimer = null
   }
 
   const applySelection = (next: CustomEditorSelection | null): void => {
@@ -96,32 +87,21 @@ export function createCustomEditorSelectionChannel(
   }
 
   const scheduleTrailing = (timestamp: number): void => {
-    if (trailingTimer !== null) {
-      return
-    }
-    const delay = Math.max(
-      1,
-      budget.retryAfterMs?.(timestamp) ?? CUSTOM_EDITOR_SELECTION_RATE_LIMIT.perMs
+    trailingTimer ??= setTimeout(
+      flushTrailing,
+      Math.max(1, budget.retryAfterMs?.(timestamp) ?? CUSTOM_EDITOR_SELECTION_RATE_LIMIT.perMs)
     )
-    trailingTimer = setTimeout(flushTrailing, delay)
   }
 
   const flushTrailing = (): void => {
     trailingTimer = null
-    if (!hasTrailing || !hasObserver()) {
-      hasTrailing = false
-      trailing = null
-      return
-    }
     const next = trailing
-    hasTrailing = false
-    trailing = null
-    if (sameCustomEditorSelection(next, current)) {
+    trailing = undefined
+    if (next === undefined || !hasObserver() || sameCustomEditorSelection(next, current)) {
       return
     }
     const timestamp = now()
     if (budget.admit(timestamp, 1) === 'rate_limited') {
-      hasTrailing = true
       trailing = next
       scheduleTrailing(timestamp)
       return
@@ -139,39 +119,28 @@ export function createCustomEditorSelectionChannel(
       }
       const timestamp = now()
       const bytes = structuredCloneMessageBytes(data, maxBytes)
-      if (bytes > maxBytes) {
-        budget.admit(timestamp, bytes)
-        return true
-      }
-      const message = readPluginEnvelope(data)
-      if (message?.kind !== 'evt' || message.event !== FRAME_EVENTS.editorSelectionChanged) {
-        budget.admit(timestamp, bytes)
-        return true
-      }
-      const parsed = readCustomEditorSelection(message.payload)
-      if (!parsed.valid) {
+      const message = bytes <= maxBytes ? readPluginEnvelope(data) : null
+      const parsed =
+        message?.kind === 'evt' && message.event === FRAME_EVENTS.editorSelectionChanged
+          ? readCustomEditorSelection(message.payload)
+          : null
+      if (!parsed?.valid) {
         budget.admit(timestamp, bytes)
         return true
       }
       frameHasSelection = true
       if (sameCustomEditorSelection(parsed.selection, current)) {
-        if (hasTrailing) {
-          cancelTrailing()
-        }
+        cancelTrailing()
         return true
       }
       const refusal = budget.admit(timestamp, bytes)
-      if (refusal === 'oversized') {
-        return true
-      }
       if (refusal === 'rate_limited') {
-        hasTrailing = true
         trailing = parsed.selection
         scheduleTrailing(timestamp)
-        return true
+      } else if (!refusal) {
+        cancelTrailing()
+        applySelection(parsed.selection)
       }
-      cancelTrailing()
-      applySelection(parsed.selection)
       return true
     },
     clear() {
@@ -189,11 +158,7 @@ export function createCustomEditorSelectionChannel(
     reset() {
       cancelTrailing()
       frameHasSelection = false
-      if (current !== null) {
-        current = null
-        options.onSelectionChange?.(null)
-        notifyListeners()
-      }
+      applySelection(null)
     },
     getSnapshot: () => current,
     subscribe(listener) {

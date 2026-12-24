@@ -51,10 +51,6 @@ export function createCustomEditorHost(options: CustomEditorHostOptions): Custom
       ...CUSTOM_EDITOR_EDIT_RATE_LIMIT
     })
   const now = options.now ?? (() => Date.now())
-  // Opaque srcdoc origins require targetOrigin '*'.
-  const post = (message: PluginEnvelope, transfer: Transferable[] = []): void => {
-    void options.getFrameWindow()?.postMessage(message, '*', transfer)
-  }
   const selectionChannel = createCustomEditorSelectionChannel(options, now, () =>
     post(pluginEvent(FRAME_EVENTS.editorSelectionCleared, null))
   )
@@ -87,6 +83,11 @@ export function createCustomEditorHost(options: CustomEditorHostOptions): Custom
       unapplied = next
       options.onUnappliedEdit?.(next)
     }
+  }
+
+  const post = (message: PluginEnvelope, transfer: Transferable[] = []) => {
+    // Opaque srcdoc origins require targetOrigin '*'.
+    options.getFrameWindow()?.postMessage(message, '*', transfer)
   }
 
   const answer = (id: number | null, error: PluginError | null): void => {
@@ -270,12 +271,9 @@ export function createCustomEditorHost(options: CustomEditorHostOptions): Custom
         return Promise.resolve(null)
       }
       version += 1
-      postDocument({
-        version,
-        readOnly: options.getDocument().readOnly,
-        content: { kind: 'text', text: diskText },
-        ancestor: { kind: 'text', text: ancestorText }
-      })
+      const ancestor = { kind: 'text' as const, text: ancestorText }
+      const { readOnly } = options.getDocument()
+      postDocument({ version, readOnly, content: { kind: 'text', text: diskText }, ancestor })
       return outsideMerge.begin(version, flushTimeoutMs)
     },
     flush() {

@@ -18,8 +18,8 @@ import type { CustomEditorHost } from './plugin-custom-editor-host-types'
 import { formatCustomEditorPrompt, shouldClearSubmittedDraft } from './custom-editor-prompt'
 
 const ReviewNotesSendMenuContent = lazy(() =>
-  import('@/components/editor/review-note-delivery/ReviewNotesSendMenuContent').then((module) => ({
-    default: module.ReviewNotesSendMenuContent
+  import('@/components/editor/review-note-delivery/ReviewNotesSendMenuContent').then((m) => ({
+    default: m.ReviewNotesSendMenuContent
   }))
 )
 
@@ -32,8 +32,7 @@ const trackOutcome =
         ? { action, target, result: 'success' }
         : { action, target, result: 'failed', failure_reason: status }
     )
-const reportAddOutcome = trackOutcome('add_to_chat')
-const reportSendOutcome = trackOutcome('send')
+const reportOutcome = { 'add-to-chat': trackOutcome('add_to_chat'), send: trackOutcome('send') }
 
 /** Host-owned prompt bar below an opted-in custom editor (`agentPrompt: true`). */
 export function CustomEditorPromptBar({
@@ -51,8 +50,7 @@ export function CustomEditorPromptBar({
     selectionStore.getSelection
   )
   const [draft, setDraft] = useState({ text: '', revision: 0 })
-  const [sendMenuOpen, setSendMenuOpen] = useState(false)
-  const [addMenuOpen, setAddMenuOpen] = useState(false)
+  const [openMenu, setOpenMenu] = useState<'add-to-chat' | 'send' | null>(null)
   const groupId = useAppStoreFields(
     ['activeGroupIdByWorktree', 'groupsByWorktree'],
     (s) => s.activeGroupIdByWorktree[worktreeId] ?? s.groupsByWorktree[worktreeId]?.[0]?.id ?? ''
@@ -66,45 +64,67 @@ export function CustomEditorPromptBar({
     'auto.components.editor.CustomEditorPromptBar.placeholder',
     'Describe a change...'
   )
-  const renderMenuContent = (
-    mode: 'add-to-chat' | 'send',
-    onDeliveryOutcome: NotesSendDeliveryOutcome,
-    onPromptDelivered?: () => void
-  ): React.JSX.Element => (
-    <DropdownMenuContent
-      align="end"
-      side="top"
-      sideOffset={6}
-      className="min-w-[220px]"
-      onInteractOutside={preventAgentSendTargetOutsideDismiss}
-      onPointerDownOutside={preventAgentSendTargetOutsideDismiss}
-    >
-      {hiddenCharactersRemoved ? (
-        <p className="flex max-w-[320px] items-start gap-2 px-2 py-1.5 text-xs text-muted-foreground">
-          <EyeOff aria-hidden className="mt-0.5 size-3.5 shrink-0" />
-          {hiddenCharacterRemovalNotice(hiddenCharactersRemoved, t)}
-        </p>
-      ) : null}
-      <Suspense fallback={null}>
-        <ReviewNotesSendMenuContent
-          worktreeId={worktreeId}
-          groupId={groupId}
-          prompt={prompt}
-          mode={mode}
-          promptDelivery={mode === 'send' ? 'submit-after-ready' : undefined}
-          launchSource="notes_send"
-          onDeliveryOutcome={onDeliveryOutcome}
-          onPromptDelivered={onPromptDelivered}
-        />
-      </Suspense>
-    </DropdownMenuContent>
-  )
   const clearSubmittedDraft = (): void =>
     setDraft((prev) =>
       shouldClearSubmittedDraft(draft.revision, prev.revision)
         ? { text: '', revision: prev.revision + 1 }
         : prev
     )
+
+  const renderMenu = (mode: 'add-to-chat' | 'send'): React.JSX.Element => {
+    const isSend = mode === 'send'
+    const isOpen = openMenu === mode
+    return (
+      <DropdownMenu
+        modal={false}
+        open={isOpen}
+        onOpenChange={(open) => setOpenMenu((cur) => (open ? mode : cur === mode ? null : cur))}
+      >
+        <DropdownMenuTrigger asChild>
+          <Button
+            type="button"
+            variant={isSend ? 'secondary' : 'ghost-muted'}
+            size="toolbar"
+            disabled={isSend ? !canSend : !prompt}
+          >
+            {isSend ? <Send className="size-3.5" /> : <Quote className="size-3.5" />}
+            {isSend
+              ? t('auto.components.editor.CustomEditorPromptBar.send', 'Send')
+              : t('components.native-chat.addSelectionToChat', 'Add to chat')}
+          </Button>
+        </DropdownMenuTrigger>
+        {isOpen ? (
+          <DropdownMenuContent
+            align="end"
+            side="top"
+            sideOffset={6}
+            className="min-w-[220px]"
+            onInteractOutside={preventAgentSendTargetOutsideDismiss}
+            onPointerDownOutside={preventAgentSendTargetOutsideDismiss}
+          >
+            {hiddenCharactersRemoved ? (
+              <p className="flex max-w-[320px] items-start gap-2 px-2 py-1.5 text-xs text-muted-foreground">
+                <EyeOff aria-hidden className="mt-0.5 size-3.5 shrink-0" />
+                {hiddenCharacterRemovalNotice(hiddenCharactersRemoved, t)}
+              </p>
+            ) : null}
+            <Suspense fallback={null}>
+              <ReviewNotesSendMenuContent
+                worktreeId={worktreeId}
+                groupId={groupId}
+                prompt={prompt}
+                mode={mode}
+                promptDelivery={isSend ? 'submit-after-ready' : undefined}
+                launchSource="notes_send"
+                onDeliveryOutcome={reportOutcome[mode]}
+                onPromptDelivered={isSend ? clearSubmittedDraft : undefined}
+              />
+            </Suspense>
+          </DropdownMenuContent>
+        ) : null}
+      </DropdownMenu>
+    )
+  }
 
   return (
     <div
@@ -133,13 +153,11 @@ export function CustomEditorPromptBar({
       <input
         type="text"
         value={draft.text}
-        onChange={(event) =>
-          setDraft((prev) => ({ text: event.target.value, revision: prev.revision + 1 }))
-        }
+        onChange={(e) => setDraft((p) => ({ text: e.target.value, revision: p.revision + 1 }))}
         onKeyDown={(e) => {
           if (!isImeOwnedKeyboardEvent(e) && e.key === 'Enter' && !e.shiftKey && canSend) {
             e.preventDefault()
-            setSendMenuOpen(true)
+            setOpenMenu('send')
           }
         }}
         placeholder={placeholder}
@@ -147,24 +165,8 @@ export function CustomEditorPromptBar({
         className="h-7 min-w-[160px] flex-1 rounded-sm bg-transparent px-1 text-xs text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
       />
       <div className="flex shrink-0 items-center gap-1">
-        <DropdownMenu modal={false} open={addMenuOpen} onOpenChange={setAddMenuOpen}>
-          <DropdownMenuTrigger asChild>
-            <Button type="button" variant="ghost-muted" size="toolbar" disabled={!prompt}>
-              <Quote className="size-3.5" />
-              {t('components.native-chat.addSelectionToChat', 'Add to chat')}
-            </Button>
-          </DropdownMenuTrigger>
-          {addMenuOpen ? renderMenuContent('add-to-chat', reportAddOutcome) : null}
-        </DropdownMenu>
-        <DropdownMenu modal={false} open={sendMenuOpen} onOpenChange={setSendMenuOpen}>
-          <DropdownMenuTrigger asChild>
-            <Button type="button" variant="secondary" size="toolbar" disabled={!canSend}>
-              <Send className="size-3.5" />
-              {t('auto.components.editor.CustomEditorPromptBar.send', 'Send')}
-            </Button>
-          </DropdownMenuTrigger>
-          {sendMenuOpen ? renderMenuContent('send', reportSendOutcome, clearSubmittedDraft) : null}
-        </DropdownMenu>
+        {renderMenu('add-to-chat')}
+        {renderMenu('send')}
       </div>
     </div>
   )

@@ -26,16 +26,9 @@ export const CUSTOM_EDITOR_SELECTION_LABEL_MAX_LENGTH = 120
 export const CUSTOM_EDITOR_SELECTION_DETAILS_MAX_LENGTH = 2_000
 export const CUSTOM_EDITOR_SELECTION_DETAILS_MAX_BYTES = 2_048
 export const CUSTOM_EDITOR_SELECTION_MAX_BYTES = 4_096
-/** Bounds selection churn so a noisy editor cannot flood host renders. */
 export const CUSTOM_EDITOR_SELECTION_RATE_LIMIT = { maxMessages: 30, perMs: 10_000 }
 
-/** A selected part of a custom editor's document, reported by `orca.document.setSelection`. */
-export type CustomEditorSelection = {
-  id: string
-  label: string
-  details?: string
-}
-
+export type CustomEditorSelection = { id: string; label: string; details?: string }
 export type CustomEditorSelectionParseResult =
   | { valid: true; selection: CustomEditorSelection | null }
   | { valid: false }
@@ -121,7 +114,6 @@ export function readCustomEditorKeyChord(payload: unknown): CustomEditorKeyChord
 const SELECTION_ALLOWED_KEYS = new Set(['id', 'label', 'details'])
 const selectionTextEncoder = new TextEncoder()
 
-/** Whether a frame message claims to be a selection change, read before it is admitted. */
 export function isCustomEditorSelectionEvent(data: unknown): boolean {
   return (
     isPluginJsonObject(data) &&
@@ -134,15 +126,9 @@ export function readCustomEditorSelection(payload: unknown): CustomEditorSelecti
   if (payload === null) {
     return { valid: true, selection: null }
   }
-  if (!isPluginJsonObject(payload)) {
-    return { valid: false }
-  }
-  for (const key of Object.keys(payload)) {
-    if (!SELECTION_ALLOWED_KEYS.has(key)) {
-      return { valid: false }
-    }
-  }
   if (
+    !isPluginJsonObject(payload) ||
+    Object.keys(payload).some((key) => !SELECTION_ALLOWED_KEYS.has(key)) ||
     typeof payload.id !== 'string' ||
     typeof payload.label !== 'string' ||
     payload.id.length > CUSTOM_EDITOR_SELECTION_ID_MAX_LENGTH ||
@@ -152,62 +138,52 @@ export function readCustomEditorSelection(payload: unknown): CustomEditorSelecti
   }
   const id = payload.id.trim()
   const label = payload.label.trim()
-  const visibleLabel = stripHiddenPromptCharacters(label).text.replace(/\s+/g, ' ').trim()
-  if (id.length === 0 || visibleLabel.length === 0) {
+  if (!id || !stripHiddenPromptCharacters(label).text.replace(/\s+/g, ' ').trim()) {
     return { valid: false }
   }
-  if (payload.details !== undefined) {
-    if (
-      typeof payload.details !== 'string' ||
-      payload.details.length > CUSTOM_EDITOR_SELECTION_DETAILS_MAX_LENGTH ||
-      selectionTextEncoder.encode(payload.details).byteLength >
-        CUSTOM_EDITOR_SELECTION_DETAILS_MAX_BYTES
-    ) {
-      return { valid: false }
-    }
-    const details = payload.details.trim()
-    return { valid: true, selection: details.length > 0 ? { id, label, details } : { id, label } }
+  if (payload.details === undefined) {
+    return { valid: true, selection: { id, label } }
   }
-  return { valid: true, selection: { id, label } }
+  if (
+    typeof payload.details !== 'string' ||
+    payload.details.length > CUSTOM_EDITOR_SELECTION_DETAILS_MAX_LENGTH ||
+    selectionTextEncoder.encode(payload.details).byteLength >
+      CUSTOM_EDITOR_SELECTION_DETAILS_MAX_BYTES
+  ) {
+    return { valid: false }
+  }
+  const details = payload.details.trim()
+  return { valid: true, selection: details ? { id, label, details } : { id, label } }
 }
 
 export const customEditorPromptOutcomeSchema = lazyZodSchema(() => {
   const base = { action: z.enum(['send', 'add_to_chat']), target: z.enum(['existing', 'new']) }
   return z.discriminatedUnion('result', [
-    z.object({ ...base, result: z.literal('success') }).strict(),
-    z
-      .object({
-        ...base,
-        result: z.literal('failed'),
-        failure_reason: z.enum([
-          'target_unavailable',
-          'delivery_rejected',
-          'empty',
-          'no-active-terminal',
-          'no-agent',
-          'permission',
-          'approval-unseen',
-          'host-update-required',
-          'status-unavailable',
-          'not-ready',
-          'not-writable',
-          'partial-submit-failed',
-          'unconfirmed'
-        ])
-      })
-      .strict()
+    z.strictObject({ ...base, result: z.literal('success') }),
+    z.strictObject({
+      ...base,
+      result: z.literal('failed'),
+      failure_reason: z.enum([
+        'target_unavailable',
+        'delivery_rejected',
+        'empty',
+        'no-active-terminal',
+        'no-agent',
+        'permission',
+        'approval-unseen',
+        'host-update-required',
+        'status-unavailable',
+        'not-ready',
+        'not-writable',
+        'partial-submit-failed',
+        'unconfirmed'
+      ])
+    })
   ])
 })
 
-export function sameCustomEditorSelection(
+export const sameCustomEditorSelection = (
   a: CustomEditorSelection | null,
   b: CustomEditorSelection | null
-): boolean {
-  if (a === b) {
-    return true
-  }
-  if (!a || !b) {
-    return false
-  }
-  return a.id === b.id && a.label === b.label && a.details === b.details
-}
+): boolean =>
+  a === b || Boolean(a && b && a.id === b.id && a.label === b.label && a.details === b.details)
