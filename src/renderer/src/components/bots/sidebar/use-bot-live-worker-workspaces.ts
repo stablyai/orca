@@ -17,7 +17,8 @@ export function useBotLiveWorkerWorkspaces(
   botHostId: string,
   chats: readonly BotChatTreeChat[],
   workspaces: readonly Worktree[],
-  allWorkspaces: readonly Worktree[]
+  allWorkspaces: readonly Worktree[],
+  childrenOf: (line: Worktree) => readonly Worktree[]
 ): readonly Worktree[] {
   const worktrees = useAllWorktrees()
   return useMemo(() => {
@@ -32,11 +33,19 @@ export function useBotLiveWorkerWorkspaces(
       }
     }
     const keyOf = (row: Worktree) => botWorkspaceHostKey(workspaceHostKey(row), row.id)
-    // Listed ones include those a sidebar filter left out of `workspaces`.
-    const listed = new Set(allWorkspaces.map(keyOf))
+    // Listed ones include those a sidebar filter left out of `workspaces`, and every line's
+    // descendants, which already draw under it.
+    const listed = new Set<string>()
+    const visit = (row: Worktree): void => {
+      if (!listed.has(keyOf(row))) {
+        listed.add(keyOf(row))
+        childrenOf(row).forEach(visit)
+      }
+    }
+    allWorkspaces.forEach(visit)
     const added = worktrees.filter(
       (row) => !row.botOwner && !row.isArchived && live.has(keyOf(row)) && !listed.has(keyOf(row))
     )
     return added.length > 0 ? [...workspaces, ...added] : workspaces
-  }, [botHostId, chats, workspaces, allWorkspaces, worktrees])
+  }, [botHostId, chats, workspaces, allWorkspaces, childrenOf, worktrees])
 }
