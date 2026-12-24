@@ -2,6 +2,7 @@ import { expect, it } from 'vitest'
 import { agentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { codexNonMessageIdentity } from '../../../../shared/agent-session/journal/codex-non-message-identity'
 import type { AgentJournalRenderItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import { readCodexAutoApprovalFrame } from '../../../../shared/agent-session/requests/approvals/codex-auto-review-approval'
 import { createStructuredAgentSessionMessageProjection } from '../../../../shared/agent-session/view/structured-agent-session-message-stream'
 import {
   isToolCallBlock,
@@ -13,12 +14,17 @@ import { nativeChatToolRunHeader } from '../../../../shared/native-chat/tools/na
 import { nativeChatCodexApprovals } from '../../../../shared/native-chat/tools/native-chat-codex-approvals'
 import { createCodexJournalTranslator } from '../../../codex/structured/journal/codex-structured-journal-translation'
 import { MAX_CODEX_GENERIC_ROWS_PER_TURN } from '../../../codex/structured/journal/codex-structured-journal-limits'
+import {
+  openStopJournal,
+  target
+} from '../../agent-session-journal/journal-stop-writer.test-fixture'
 import { unhandledProviderFrameJournalItem } from './unhandled-provider-frame'
 
 const threadId = 'thread'
 const turnId = 'turn'
 const callId = 'command'
-const completed = 'notification:item/autoApprovalReview/completed'
+const reviewCompleted = 'item/autoApprovalReview/completed'
+const completed = `notification:${reviewCompleted}`
 const warning = 'notification:guardianWarning'
 
 function item(
@@ -195,7 +201,7 @@ it('routes approvals through the live journal after the visible notice budget fi
     turnId,
     message: 'Automatic approval review approved (risk: low): Read-only check.'
   })
-  send('item/autoApprovalReview/completed', approvalParams)
+  send(reviewCompleted, approvalParams)
   send('item/started', {
     threadId,
     turnId,
@@ -212,6 +218,66 @@ it('routes approvals through the live journal after the visible notice budget fi
       .messages(items)
       .filter((message) => message.blocks.some(isToolCallBlock))
   )
+})
+
+it('writes a successful review once when duplicate completions cross a reconnect', () => {
+  const journal = openStopJournal({ deferred: true })
+  try {
+    const receive = (acquisitionId: string) => {
+      const translator = createCodexJournalTranslator({
+        acquisitionId,
+        sessionId: target.sessionId,
+        primaryThreadId: () => threadId,
+        sink: journal.sink
+      })
+      return (method: string, params: Record<string, unknown>) =>
+        translator.handle({
+          type: 'notification',
+          sessionId: target.sessionId,
+          threadId,
+          method,
+          params
+        })
+    }
+
+    const first = receive('first')
+    first('turn/started', { threadId, turn: { id: turnId } })
+    journal.reject(true)
+    expect(first(reviewCompleted, approvalParams)).toEqual({
+      accepted: false,
+      reason: 'backpressure'
+    })
+    journal.reject(false)
+    first(reviewCompleted, approvalParams)
+    first(reviewCompleted, approvalParams)
+    journal.drain()
+
+    const reconnected = receive('reconnected')
+    reconnected(reviewCompleted, approvalParams)
+    reconnected(reviewCompleted, { ...approvalParams, reviewId: 'another-review' })
+    const warningParams = { threadId, turnId, message: 'A provider warning.' }
+    reconnected('warning', warningParams)
+    reconnected('warning', warningParams)
+    journal.drain()
+
+    const items = journal.items()
+    const turn = items.find(({ body }) => body.kind === 'turn')
+    expect(turn).toBeDefined()
+    const approvals = items.flatMap(({ body, revision, turnScope }) => {
+      const approval = body.kind === 'status' && readCodexAutoApprovalFrame(body.providerFrame)
+      return approval ? [{ reviewId: approval.reviewId, revision, turnScope }] : []
+    })
+    const scope = { kind: 'turn', turnItemId: turn!.itemId }
+    expect(approvals).toEqual([
+      { reviewId: 'review', revision: 1, turnScope: scope },
+      { reviewId: 'another-review', revision: 1, turnScope: scope }
+    ])
+    expect(
+      items.filter(({ body }) => body.kind === 'status' && body.text === warningParams.message)
+    ).toHaveLength(2)
+  } finally {
+    journal.close()
+  }
 })
 
 it('keeps approval details matchable when the provider sends a very long command', () => {

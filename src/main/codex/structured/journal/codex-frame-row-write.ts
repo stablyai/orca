@@ -140,9 +140,24 @@ export function writeCodexFrameRow(
 ): CodexJournalTranslationAdmission {
   const terminalTurnId = codexTerminalTurnId(body, place.frameTurnId)
   if (!terminalTurnId) {
-    const identity = {
-      provider: 'orca' as const,
-      clientMessageId: `provider-frame:codex:${place.fallbackKey}`
+    const approval = readCodexAutoApprovalFrame(body.providerFrame)
+    const identity: AgentJournalItemIdentity = {
+      provider: 'orca',
+      clientMessageId: approval
+        ? `provider-frame:codex-approval:${JSON.stringify([
+            approval.threadId,
+            approval.turnId,
+            approval.targetItemId,
+            approval.reviewId
+          ])}`
+        : `provider-frame:codex:${place.fallbackKey}`
+    }
+    if (approval && sink.tryReviseResolvedItem) {
+      return sink.tryReviseResolvedItem(
+        estimateStructuredAgentSessionItemBytes(identity, body),
+        { kind: 'literal-if-absent', identity, body, absentItemId: agentJournalItemKey(identity) },
+        attribution
+      )
     }
     return appendRow(sink, identity, body, attribution)
   }
