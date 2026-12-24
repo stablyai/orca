@@ -322,14 +322,4 @@ export class RuntimeRpcPairing extends RuntimeRpcNetworkExposure {
       offerExpiresAt: device.offerExpiresAt ?? null
     }
   }
-
-  protected queueOrRetainRelayDeviceRevoke(deviceId: string, binding: RelayDeviceBinding): void {
-    if (!this.queueRelayDeviceRevoke(binding)) {
-      try {
-        this.deviceRegistry?.setRelayBinding(deviceId, binding)
-      } catch (error) {
-        console.error('[runtime] Failed to retain an unrevoked Relay binding:', error)
-      }
-    }
-  }
 }
