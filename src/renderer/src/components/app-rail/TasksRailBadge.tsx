@@ -31,7 +31,7 @@ export const TasksRailBadge = React.memo(function TasksRailBadge(): React.JSX.El
     <span
       data-testid="tasks-rail-needs-you-badge"
       aria-label={t('botTasks.rail.needsYouCount', '{{count}} tasks need you', { count })}
-      className="pointer-events-none absolute -top-1 -right-1 flex h-[15px] min-w-[15px] items-center justify-center rounded-full bg-amber-500 px-1 text-[10px] font-semibold leading-none tabular-nums text-white shadow-xs"
+      className="pointer-events-none absolute -top-1 -right-1 flex h-[15px] min-w-[15px] items-center justify-center rounded-full bg-status-warning px-1 text-[10px] font-semibold leading-none tabular-nums text-white shadow-xs"
     >
       {label}
     </span>

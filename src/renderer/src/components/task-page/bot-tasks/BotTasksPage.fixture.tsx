@@ -1,7 +1,8 @@
+import { stampBotHost } from '@/lib/bot-catalog-snapshot'
 import { useState } from 'react'
 import { List } from 'lucide-react'
 import { defineFixture } from '@/component-fixtures/component-fixture'
-import type { Bot } from '../../../../../shared/bot-types'
+import { makeTestBot } from '../../../../../shared/bots/bot.test-fixture'
 import type { BotItem } from '../../../../../shared/bots/bot-items'
 import {
   LOCAL_EXECUTION_HOST_ID,
@@ -25,7 +26,7 @@ import {
 
 const NOW = Date.parse('2026-12-18T16:00:00Z')
 
-const BOT_STUDIO = {
+const BOT_STUDIO = makeTestBot({
   id: 'bot-studio',
   name: 'Builder Bot',
   hostId: LOCAL_EXECUTION_HOST_ID,
@@ -34,18 +35,20 @@ const BOT_STUDIO = {
   paused: false,
   avatar: 'mascot',
   avatarColor: '#3b82f6'
-} as unknown as Bot
+})
 
-const BOT_HA = {
-  id: 'bot-ha',
-  name: 'Home Ops',
-  hostId: 'runtime:env-ha',
-  folderWorkspaceId: 'ws-ha',
-  agent: 'claude',
-  paused: false,
-  avatar: 'mascot',
-  avatarColor: '#10b981'
-} as unknown as Bot
+const BOT_HA = stampBotHost(
+  'runtime:env-ha',
+  makeTestBot({
+    id: 'bot-ha',
+    name: 'Home Ops',
+    folderWorkspaceId: 'ws-ha',
+    agent: 'claude',
+    paused: false,
+    avatar: 'mascot',
+    avatarColor: '#10b981'
+  })
+)
 
 const HOST_LABELS = new Map<ExecutionHostId, string>([
   [LOCAL_EXECUTION_HOST_ID, 'Mac Studio'],
@@ -174,7 +177,7 @@ function BotTasksShowcase(): React.JSX.Element {
       <div className="flex w-11 shrink-0 flex-col items-center border-r border-border/60 bg-sidebar py-3">
         <div className="relative flex size-8 items-center justify-center rounded-md bg-accent text-foreground">
           <List className="size-4" />
-          <span className="absolute -top-1 -right-1 flex h-[15px] min-w-[15px] items-center justify-center rounded-full bg-amber-500 px-1 text-[10px] font-semibold text-white">
+          <span className="absolute -top-1 -right-1 flex h-[15px] min-w-[15px] items-center justify-center rounded-full bg-status-warning px-1 text-[10px] font-semibold text-white">
             1
           </span>
         </div>

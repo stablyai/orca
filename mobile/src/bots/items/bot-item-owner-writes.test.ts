@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
+import { makeTestBotItem } from '../../../../src/shared/bots/bot-item.test-fixture'
 import type { BotItem } from '../../../../src/shared/bots/bot-items'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import {
@@ -12,9 +13,8 @@ import {
 const NOW = 1_700_000_000_000
 
 function sampleItem(overrides: Partial<BotItem> = {}): BotItem {
-  return {
+  return makeTestBotItem(42, {
     uid: 'item-1',
-    number: 42,
     owner: { botId: 'bot-a', name: 'Studio Bot' },
     title: 'Deploy update',
     description: 'Original notes',
@@ -30,13 +30,12 @@ function sampleItem(overrides: Partial<BotItem> = {}): BotItem {
     chat: { id: 'home', kind: 'home', title: null },
     madeBy: null,
     links: [],
-    workers: [],
     lastActivityAt: NOW,
     createdAt: NOW,
     updatedAt: NOW,
     closedAt: null,
     ...overrides
-  } as unknown as BotItem
+  })
 }
 
 function mockClient(handler: (method: string, params: Record<string, unknown>) => unknown) {
@@ -45,6 +44,7 @@ function mockClient(handler: (method: string, params: Record<string, unknown>) =
     result: handler(method, params)
   }))
   return {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: These RPC operations only read the send-request method.
     client: { sendRequest } as unknown as RpcClient,
     sendRequest
   }
@@ -190,6 +190,7 @@ describe('owner bot item write operations', () => {
       ok: false,
       error: { code: 'method_not_found', message: 'Host needs update' }
     })
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: The destination only sends the owner-add RPC.
     const destClient = { sendRequest: destSend } as unknown as RpcClient
 
     const outcome = await moveBotItemAcrossHosts({

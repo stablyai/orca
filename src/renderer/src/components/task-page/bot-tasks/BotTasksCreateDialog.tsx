@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react'
+import React, { useMemo, useState } from 'react'
 import { AlertCircle, ChevronDown, ChevronRight, Play, Clock } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -98,29 +98,24 @@ export function BotTasksCreateDialog({
     return [...groups.entries()]
   }, [bots, hostLabels, localLabel])
 
-  const initializedRef = useRef(false)
-  useEffect(() => {
-    if (!open) {
-      initializedRef.current = false
-      return
+  const [wasOpen, setWasOpen] = useState(false)
+  if (open !== wasOpen) {
+    setWasOpen(open)
+    if (open) {
+      setTitle('')
+      setDescription('')
+      setDoneMeans('')
+      setShowDoneMeans(false)
+      setStartImmediately(true)
+      const keys = new Set(bots.map((bot) => botRefKey(bot)))
+      const remembered = readLastBotKey()
+      const initial =
+        (defaultBotKey && keys.has(defaultBotKey) ? defaultBotKey : null) ??
+        (remembered && keys.has(remembered) ? remembered : null) ??
+        (bots[0] ? botRefKey(bots[0]) : '')
+      setSelectedBotKey(initial)
     }
-    if (initializedRef.current) {
-      return
-    }
-    initializedRef.current = true
-    setTitle('')
-    setDescription('')
-    setDoneMeans('')
-    setShowDoneMeans(false)
-    setStartImmediately(true)
-    const keys = new Set(bots.map((bot) => botRefKey(bot)))
-    const remembered = readLastBotKey()
-    const initial =
-      (defaultBotKey && keys.has(defaultBotKey) ? defaultBotKey : null) ??
-      (remembered && keys.has(remembered) ? remembered : null) ??
-      (bots[0] ? botRefKey(bots[0]) : '')
-    setSelectedBotKey(initial)
-  }, [open, bots, defaultBotKey])
+  }
 
   const selectedBot = useMemo(
     () => bots.find((bot) => botRefKey(bot) === selectedBotKey) ?? null,
@@ -137,7 +132,7 @@ export function BotTasksCreateDialog({
       return
     }
     setSubmitting(true)
-    try {
+    await (async () => {
       saveLastBotKey(botRefKey(selectedBot))
       const result = await createBotItem(selectedBot, {
         title: title.trim(),
@@ -161,11 +156,11 @@ export function BotTasksCreateDialog({
       )
       onOpenChange(false)
       onCreated({ bot: selectedBot, item: result.item })
-    } catch (error: unknown) {
-      toast.error(botErrorMessage(error))
-    } finally {
-      setSubmitting(false)
-    }
+    })()
+      .catch((error: unknown) => {
+        toast.error(botErrorMessage(error))
+      })
+      .finally(() => setSubmitting(false))
   }
 
   return (
@@ -257,9 +252,7 @@ export function BotTasksCreateDialog({
                   <SelectContent>
                     {groupedBots.map(([hostId, group]) => (
                       <SelectGroup key={hostId}>
-                        <SelectLabel className="text-[11px] text-muted-foreground">
-                          {group.label}
-                        </SelectLabel>
+                        <SelectLabel>{group.label}</SelectLabel>
                         {group.bots.map((bot) => (
                           <SelectItem key={botRefKey(bot)} value={botRefKey(bot)}>
                             <span className="flex items-center gap-2">
@@ -328,7 +321,7 @@ export function BotTasksCreateDialog({
             </div>
 
             {selectedBot && !hostSupportsAdd ? (
-              <div className="flex items-start gap-2 rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-300">
+              <div className="flex items-start gap-2 rounded-md border border-status-warning-border bg-status-warning-background px-3 py-2 text-xs text-status-warning-foreground">
                 <AlertCircle className="mt-0.5 size-3.5 shrink-0" aria-hidden />
                 <span>
                   {t(

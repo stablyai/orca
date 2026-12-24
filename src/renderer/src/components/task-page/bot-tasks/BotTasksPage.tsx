@@ -80,7 +80,7 @@ export function BotTasksPage({
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent): void => {
-      const target = event.target as HTMLElement | null
+      const target = event.target instanceof HTMLElement ? event.target : null
       const typing =
         target instanceof HTMLInputElement ||
         target instanceof HTMLTextAreaElement ||
@@ -136,7 +136,7 @@ export function BotTasksPage({
           {anyFailed ? (
             <div className="flex items-center justify-between gap-2 border-b border-border/60 bg-destructive/10 px-4 py-1.5 text-xs text-destructive">
               <span>{t('botTasks.partialLoadFailed', 'Some machines could not be reached.')}</span>
-              <Button variant="ghost" size="xs" className="h-6 gap-1" onClick={retryFailed}>
+              <Button variant="ghost" size="xs" className="h-6" onClick={retryFailed}>
                 <RefreshCw className="size-3" aria-hidden />
                 {t('common.retry', 'Retry')}
               </Button>
@@ -167,12 +167,7 @@ export function BotTasksPage({
                 <p className="text-sm font-medium text-foreground">
                   {t('botTasks.empty.noMatchTitle', 'No matching tasks')}
                 </p>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  className="gap-1.5 text-xs"
-                  onClick={() => setCreateOpen(true)}
-                >
+                <Button size="sm" variant="outline" onClick={() => setCreateOpen(true)}>
                   <Plus className="size-3.5" aria-hidden />
                   {t('botTasks.newTask', 'New task')}
                 </Button>
@@ -284,7 +279,7 @@ function BotTaskDetailInspector({ entry }: { entry: BotTaskEntry }): React.JSX.E
           type="button"
           variant="outline"
           size="xs"
-          className="h-7 gap-1.5 text-xs"
+          className="h-7"
           onClick={handleOpenBotChat}
           data-testid="bot-task-open-chat-button"
         >

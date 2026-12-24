@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import type { Bot } from '../../../../../shared/bot-types'
+import { makeTestBot } from '../../../../../shared/bots/bot.test-fixture'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 
 const mocks = vi.hoisted(() => ({
@@ -23,14 +23,14 @@ vi.mock('../../bots/BotAvatar', () => ({
 
 import { BotTasksCreateDialog } from './BotTasksCreateDialog'
 
-const BOT_LOCAL = {
+const BOT_LOCAL = makeTestBot({
   id: 'bot-local',
   name: 'Builder Bot',
   hostId: LOCAL_EXECUTION_HOST_ID,
   folderWorkspaceId: 'ws-local',
   agent: 'codex',
   paused: false
-} as unknown as Bot
+})
 
 describe('BotTasksCreateDialog', () => {
   afterEach(() => {
@@ -102,8 +102,6 @@ describe('BotTasksCreateDialog', () => {
       />
     )
     expect(screen.getByText(/needs an Orca update/i)).toBeTruthy()
-    expect(
-      (screen.getByRole('button', { name: /Create & start/i }) as HTMLButtonElement).disabled
-    ).toBe(true)
+    expect(screen.getByRole('button', { name: /Create & start/i })).toHaveProperty('disabled', true)
   })
 })

@@ -81,14 +81,14 @@ export const BotTasksListRow = memo(function BotTasksListRow({
           {showHostBadge && hostLabel ? (
             <span
               data-testid="bot-task-host-badge"
-              className="rounded bg-muted px-1.5 py-0.2 text-[10px] font-medium text-muted-foreground"
+              className="rounded bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground"
             >
               {hostLabel}
             </span>
           ) : null}
 
           {liveWorkers > 0 ? (
-            <span className="inline-flex items-center gap-0.5 text-sky-600 dark:text-sky-400">
+            <span className="inline-flex items-center gap-0.5 text-callout-note">
               <Cpu className="size-3" aria-hidden />
               <span className="tabular-nums">
                 {t('botTasks.row.workers', '{{count}} live', { count: liveWorkers })}
@@ -97,7 +97,7 @@ export const BotTasksListRow = memo(function BotTasksListRow({
           ) : null}
 
           {prNumber !== null ? (
-            <span className="inline-flex items-center gap-0.5 tabular-nums text-emerald-600 dark:text-emerald-400">
+            <span className="inline-flex items-center gap-0.5 tabular-nums text-status-success">
               <GitPullRequest className="size-3" aria-hidden />
               <span>#{prNumber}</span>
             </span>
@@ -108,7 +108,7 @@ export const BotTasksListRow = memo(function BotTasksListRow({
       </div>
 
       {item.status === 'needs_you' ? (
-        <span className="mt-0.5 shrink-0 rounded-full bg-amber-500/15 px-2 py-0.5 text-[11px] font-medium text-amber-700 dark:text-amber-300">
+        <span className="mt-0.5 shrink-0 rounded-full bg-status-warning-background px-2 py-0.5 text-[11px] font-medium text-status-warning-foreground">
           {t('botTasks.row.answer', 'Answer')}
         </span>
       ) : null}

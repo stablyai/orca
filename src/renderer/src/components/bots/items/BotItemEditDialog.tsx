@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react'
+import React, { useState } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import {
@@ -37,22 +37,17 @@ export function BotItemEditDialog({
   const [doneMeans, setDoneMeans] = useState(item.doneMeans ?? '')
   const [baseItem, setBaseItem] = useState(item)
   const [saving, setSaving] = useState(false)
-  const initializedRef = useRef<string | null>(null)
-
-  useEffect(() => {
-    if (!open) {
-      initializedRef.current = null
-      return
+  const [draftUid, setDraftUid] = useState<string | null>(null)
+  const visibleUid = open ? item.uid : null
+  if (draftUid !== visibleUid) {
+    setDraftUid(visibleUid)
+    if (visibleUid) {
+      setBaseItem(item)
+      setTitle(item.title)
+      setDescription(item.description ?? '')
+      setDoneMeans(item.doneMeans ?? '')
     }
-    if (initializedRef.current === item.uid) {
-      return
-    }
-    initializedRef.current = item.uid
-    setBaseItem(item)
-    setTitle(item.title)
-    setDescription(item.description ?? '')
-    setDoneMeans(item.doneMeans ?? '')
-  }, [open, item])
+  }
 
   const trimmedTitle = title.trim()
   const hasChanges =
@@ -66,7 +61,7 @@ export function BotItemEditDialog({
       return
     }
     setSaving(true)
-    try {
+    await (async () => {
       await editBotItem(bot, baseItem.uid, {
         expectedVersion: baseItem.version,
         ...(trimmedTitle !== baseItem.title ? { title: trimmedTitle } : {}),
@@ -75,11 +70,11 @@ export function BotItemEditDialog({
       })
       rereadBotItemView(bot, baseItem.uid)
       onOpenChange(false)
-    } catch (error: unknown) {
-      toast.error(botErrorMessage(error))
-    } finally {
-      setSaving(false)
-    }
+    })()
+      .catch((error: unknown) => {
+        toast.error(botErrorMessage(error))
+      })
+      .finally(() => setSaving(false))
   }
 
   return (
@@ -154,7 +149,9 @@ export function BotItemEditDialog({
               {t('common.cancel', 'Cancel')}
             </Button>
             <Button type="submit" disabled={!trimmedTitle || !hasChanges || saving || offline}>
-              {saving ? t('common.saving', 'Saving…') : t('common.save', 'Save changes')}
+              {saving
+                ? t('common.saving', 'Saving…')
+                : t('botTasks.edit.saveChanges', 'Save changes')}
             </Button>
           </DialogFooter>
         </form>

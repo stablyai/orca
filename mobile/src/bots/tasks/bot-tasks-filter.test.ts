@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest'
+import { makeTestBotItem } from '../../../../src/shared/bots/bot-item.test-fixture'
+import { makeTestBot } from '../../../../src/shared/bots/bot.test-fixture'
 import type { BotItem, BotItemStatus } from '../../../../src/shared/bots/bot-items'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '../../../../src/shared/execution-host/execution-host'
-import type { PhoneBot } from '../host-bots-operations'
+import { phoneBotSchema } from '../host-bots-operations'
 import { hostBotsKey } from '../host-bots-read'
 import type { MobileBotTarget } from './all-mobile-bot-targets'
 import {
@@ -29,16 +31,18 @@ function makeTarget(
     pairedHostId,
     executionHost,
     hostName,
-    bot: {
-      id: botId,
-      name: botName,
-      folder: `/bots/${botId}`,
-      folderWorkspaceId: `ws-${botId}`,
-      avatar: null,
-      paused: false,
-      agent: 'claude',
-      updatedAt: NOW
-    } as PhoneBot,
+    bot: phoneBotSchema.parse(
+      makeTestBot({
+        id: botId,
+        name: botName,
+        folder: `/bots/${botId}`,
+        folderWorkspaceId: `ws-${botId}`,
+        avatar: null,
+        paused: false,
+        agent: 'claude',
+        updatedAt: NOW
+      })
+    ),
     client: null,
     online: true,
     needsYou: 0
@@ -54,9 +58,8 @@ function makeItem(overrides: {
   botName: string
   links?: BotItem['links']
 }): BotItem {
-  return {
+  return makeTestBotItem(overrides.number, {
     uid: overrides.uid,
-    number: overrides.number,
     owner: { botId: overrides.botId, name: overrides.botName },
     title: overrides.title,
     description: null,
@@ -71,12 +74,11 @@ function makeItem(overrides: {
     snoozedUntil: null,
     chat: { id: 'home', kind: 'home', title: null },
     links: overrides.links ?? [],
-    workers: [],
     lastActivityAt: NOW,
     createdAt: NOW,
     updatedAt: NOW,
     closedAt: overrides.status === 'done' || overrides.status === 'canceled' ? NOW : null
-  } as unknown as BotItem
+  })
 }
 
 describe('filterAndGroupBotTasks', () => {
@@ -89,7 +91,7 @@ describe('filterAndGroupBotTasks', () => {
   )
   const haTarget = makeTarget(
     'host-studio',
-    'runtime:orca-ha' as ExecutionHostId,
+    'runtime:orca-ha',
     'orca-ha',
     'bot-ha',
     'Home Assistant'

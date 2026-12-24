@@ -1,5 +1,7 @@
+import { stampBotHost } from '@/lib/bot-catalog-snapshot'
 import { describe, expect, it } from 'vitest'
 import type { Bot } from '../../../../../shared/bot-types'
+import { makeTestBot } from '../../../../../shared/bots/bot.test-fixture'
 import type { BotItem } from '../../../../../shared/bots/bot-items'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import {
@@ -11,23 +13,25 @@ import {
   type BotTaskEntry
 } from './bot-tasks-filtering'
 
-const BOT_LOCAL = {
+const BOT_LOCAL = makeTestBot({
   id: 'bot-local',
   name: 'Builder Bot',
   hostId: LOCAL_EXECUTION_HOST_ID,
   folderWorkspaceId: 'ws-local',
   agent: 'codex',
   paused: false
-} as unknown as Bot
+})
 
-const BOT_REMOTE = {
-  id: 'bot-ha',
-  name: 'Home Ops',
-  hostId: 'runtime:env-ha',
-  folderWorkspaceId: 'ws-ha',
-  agent: 'claude',
-  paused: false
-} as unknown as Bot
+const BOT_REMOTE = stampBotHost(
+  'runtime:env-ha',
+  makeTestBot({
+    id: 'bot-ha',
+    name: 'Home Ops',
+    folderWorkspaceId: 'ws-ha',
+    agent: 'claude',
+    paused: false
+  })
+)
 
 function makeItem(overrides: Partial<BotItem> & { uid: string; number: number }): BotItem {
   return {

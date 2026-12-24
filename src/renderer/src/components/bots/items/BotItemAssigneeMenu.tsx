@@ -136,7 +136,7 @@ function AssigneeOptions(p: {
       {remoteBots.length > 0 ? (
         <>
           <DropdownMenuSeparator />
-          <DropdownMenuLabel className="text-[11px] font-normal text-muted-foreground">
+          <DropdownMenuLabel>
             {t('botTasks.move.otherMachines', 'Move to another machine')}
           </DropdownMenuLabel>
           {remoteBots.map((c) => {

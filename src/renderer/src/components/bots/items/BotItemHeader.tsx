@@ -87,9 +87,9 @@ export function BotItemHeader({
             {canEdit ? (
               <Button
                 type="button"
-                variant="ghost"
-                size="xs"
-                className="h-6 shrink-0 gap-1 px-1.5 text-xs text-muted-foreground hover:text-foreground"
+                variant="ghost-muted"
+                size="xs-tight"
+                className="h-6 shrink-0"
                 onClick={() => setEditOpen(true)}
                 aria-label={t('botTasks.edit.button', 'Edit task')}
               >

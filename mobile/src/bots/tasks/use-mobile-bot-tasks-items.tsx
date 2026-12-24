@@ -9,6 +9,7 @@ import {
 } from 'react'
 import { isBotItemUnseen } from '../../../../src/shared/bots/bot-item-groups'
 import { mergeBotItemsByUid } from '../../../../src/shared/bots/bot-item-merge'
+import { recomputeOn } from '../../hooks/recompute-on'
 import { subscribeRuntimeClientEvents } from '../../transport/runtime-client-event-subscription'
 import { usePhoneBotItems, type PhoneBotItems } from '../items/use-phone-bot-items'
 import type { MobileBotTarget } from './all-mobile-bot-targets'
@@ -128,44 +129,47 @@ export function useMobileBotTasksItems({
     [targets, active, reads, report, forget]
   )
 
-  const { entries, loading, anyFailed } = useMemo(() => {
-    void version
-    const collected: BotTaskRowEntry[] = []
-    let pendingCount = 0
-    let failedCount = 0
-    for (const target of targets) {
-      const state = byKeyRef.current.get(target.key)
-      if (!state) {
-        if (target.online) {
-          pendingCount += 1
+  const { entries, loading, anyFailed } = useMemo(
+    () =>
+      recomputeOn([version], () => {
+        const collected: BotTaskRowEntry[] = []
+        let pendingCount = 0
+        let failedCount = 0
+        for (const target of targets) {
+          const state = byKeyRef.current.get(target.key)
+          if (!state) {
+            if (target.online) {
+              pendingCount += 1
+            }
+            continue
+          }
+          if (state.error !== null) {
+            failedCount += 1
+          }
+          if (!state.read) {
+            if (target.online && state.error === null) {
+              pendingCount += 1
+            }
+            continue
+          }
+          const merged = mergeBotItemsByUid(state.read.items, state.items)
+          for (const item of merged) {
+            collected.push({
+              compositeKey: botTaskCompositeKey(target.hostKey, item.uid),
+              item,
+              target,
+              unseen: isBotItemUnseen(item, state.read.seenEventId)
+            })
+          }
         }
-        continue
-      }
-      if (state.error !== null) {
-        failedCount += 1
-      }
-      if (!state.read) {
-        if (target.online && state.error === null) {
-          pendingCount += 1
+        return {
+          entries: collected,
+          loading: targets.length > 0 && collected.length === 0 && pendingCount > 0,
+          anyFailed: failedCount > 0
         }
-        continue
-      }
-      const merged = mergeBotItemsByUid(state.read.items, state.items)
-      for (const item of merged) {
-        collected.push({
-          compositeKey: botTaskCompositeKey(target.hostKey, item.uid),
-          item,
-          target,
-          unseen: isBotItemUnseen(item, state.read.seenEventId)
-        })
-      }
-    }
-    return {
-      entries: collected,
-      loading: targets.length > 0 && collected.length === 0 && pendingCount > 0,
-      anyFailed: failedCount > 0
-    }
-  }, [targets, version])
+      }),
+    [targets, version]
+  )
 
   const retryAll = useCallback(() => {
     for (const state of byKeyRef.current.values()) {

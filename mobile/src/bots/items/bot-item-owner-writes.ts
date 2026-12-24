@@ -45,8 +45,14 @@ const itemOwnerReassign = bindDeferredRpcOperation(
   })
 )
 
-async function write(send: () => Promise<unknown>): Promise<BotItemWriteOutcome> {
-  let reply: unknown
+type OwnerWriteOutcome<Result> =
+  | { kind: 'done'; result: Result }
+  | Exclude<BotItemWriteOutcome, { kind: 'done' }>
+
+async function write<Result>(
+  send: () => Promise<Result | Error>
+): Promise<OwnerWriteOutcome<Result>> {
+  let reply: Result | Error
   try {
     reply = await send()
   } catch (error) {
@@ -87,7 +93,7 @@ export async function addOwnerBotItem(
     requestId?: string
   }
 ): Promise<OwnerAddBotItemOutcome> {
-  const outcome = await write(async () => {
+  const outcome = await write<OwnerAddBotItemResult>(async () => {
     const reply = await itemOwnerAdd.request(
       client,
       {
@@ -116,7 +122,7 @@ export async function addOwnerBotItem(
     }
   })
   if (outcome.kind === 'done') {
-    return { kind: 'done', value: outcome.result as OwnerAddBotItemResult }
+    return { kind: 'done', value: outcome.result }
   }
   return outcome
 }

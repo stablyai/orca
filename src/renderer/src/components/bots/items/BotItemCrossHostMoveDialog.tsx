@@ -48,8 +48,10 @@ export function BotItemCrossHostMoveDialog({
       return
     }
     setMoving(true)
-    try {
-      requestIdRef.current ??= createNonSecureContextUuid()
+    await (async () => {
+      if (requestIdRef.current === null) {
+        requestIdRef.current = createNonSecureContextUuid()
+      }
       const created = await moveBotItemAcrossHosts({
         sourceBot,
         sourceHostLabel,
@@ -67,11 +69,11 @@ export function BotItemCrossHostMoveDialog({
       )
       onOpenChange(false)
       onMoved?.({ bot: targetBot, item: created.item })
-    } catch (error: unknown) {
-      toast.error(botErrorMessage(error))
-    } finally {
-      setMoving(false)
-    }
+    })()
+      .catch((error: unknown) => {
+        toast.error(botErrorMessage(error))
+      })
+      .finally(() => setMoving(false))
   }
 
   return (

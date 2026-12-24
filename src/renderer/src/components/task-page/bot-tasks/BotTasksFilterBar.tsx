@@ -10,6 +10,9 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
+import { HostListOverflowNote } from '@/components/host-picker/HostListOverflowNote'
+import { HostListSearchField } from '@/components/host-picker/HostListSearchField'
+import { useBoundedHostRows } from '@/components/host-picker/use-bounded-host-rows'
 import { Input } from '@/components/ui/input'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
@@ -86,6 +89,10 @@ export function BotTasksFilterBar({
   }, [bots, hostLabels, localLabel])
 
   const selectedMachine = machines.find((m) => m.hostId === filter.hostId) ?? null
+  const machineRows = useBoundedHostRows(
+    machines.map((machine) => ({ ...machine, id: machine.hostId })),
+    filter.hostId ? new Set([filter.hostId]) : undefined
+  )
   const selectedBotCount = filter.botKeys?.length ?? 0
 
   const toggleBotKey = (key: string): void => {
@@ -120,9 +127,9 @@ export function BotTasksFilterBar({
               <span>{tab.label}</span>
               <span
                 className={cn(
-                  'rounded-full px-1.5 py-0.2 text-[10px] tabular-nums',
+                  'rounded-full px-1.5 py-0.5 text-[10px] tabular-nums',
                   tab.accent
-                    ? 'bg-amber-500/20 font-semibold text-amber-700 dark:text-amber-300'
+                    ? 'bg-status-warning-background font-semibold text-status-warning-foreground'
                     : active
                       ? 'bg-background/80 text-foreground'
                       : 'bg-muted text-muted-foreground'
@@ -146,7 +153,9 @@ export function BotTasksFilterBar({
             value={filter.query}
             onChange={(e) => onFilterChange({ ...filter, query: e.target.value })}
             placeholder={t('botTasks.searchPlaceholder', 'Search tasks, #number, bot, or machine…')}
-            className="h-7 pr-7 pl-8 text-xs"
+            density="compact"
+            inset="leadingIcon"
+            adornment="clearButton"
             aria-label={t('botTasks.searchAria', 'Search bot tasks')}
           />
           {filter.query ? (
@@ -164,7 +173,7 @@ export function BotTasksFilterBar({
         {machines.length > 1 || filter.hostId !== null ? (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button variant="outline" size="xs" className="h-7 gap-1.5 text-xs">
+              <Button variant="outline" size="xs" className="h-7">
                 <Monitor className="size-3 text-muted-foreground" aria-hidden />
                 <span className="max-w-[120px] truncate">
                   {selectedMachine
@@ -180,18 +189,28 @@ export function BotTasksFilterBar({
                 {filter.hostId === null ? <Check className="size-3" /> : null}
               </DropdownMenuItem>
               <DropdownMenuSeparator />
-              {machines.map((machine) => (
-                <DropdownMenuItem
-                  key={machine.hostId}
-                  onSelect={() => onFilterChange({ ...filter, hostId: machine.hostId })}
-                >
-                  <span className="min-w-0 flex-1 truncate">{machine.label}</span>
-                  <span className="text-[11px] tabular-nums text-muted-foreground">
-                    {machine.botCount}
-                  </span>
-                  {filter.hostId === machine.hostId ? <Check className="size-3" /> : null}
-                </DropdownMenuItem>
-              ))}
+              {machineRows.searchable ? (
+                <HostListSearchField
+                  value={machineRows.query}
+                  onChange={machineRows.setQuery}
+                  inMenu
+                />
+              ) : null}
+              <div className="scrollbar-sleek max-h-80 overflow-y-auto">
+                {machineRows.shown.map((machine) => (
+                  <DropdownMenuItem
+                    key={machine.hostId}
+                    onSelect={() => onFilterChange({ ...filter, hostId: machine.hostId })}
+                  >
+                    <span className="min-w-0 flex-1 truncate">{machine.label}</span>
+                    <span className="text-[11px] tabular-nums text-muted-foreground">
+                      {machine.botCount}
+                    </span>
+                    {filter.hostId === machine.hostId ? <Check className="size-3" /> : null}
+                  </DropdownMenuItem>
+                ))}
+              </div>
+              <HostListOverflowNote hiddenCount={machineRows.hiddenCount} />
             </DropdownMenuContent>
           </DropdownMenu>
         ) : null}
@@ -199,7 +218,7 @@ export function BotTasksFilterBar({
         {bots.length > 1 || selectedBotCount > 0 ? (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button variant="outline" size="xs" className="h-7 gap-1.5 text-xs">
+              <Button variant="outline" size="xs" className="h-7">
                 <BotIcon className="size-3 text-muted-foreground" aria-hidden />
                 <span>
                   {selectedBotCount > 0
@@ -211,41 +230,38 @@ export function BotTasksFilterBar({
                 <ChevronDown className="size-3 text-muted-foreground" aria-hidden />
               </Button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent
-              align="end"
-              className="scrollbar-sleek max-h-[320px] min-w-[220px] overflow-y-auto"
-            >
+            <DropdownMenuContent align="end" className="min-w-[220px]">
               <DropdownMenuItem onSelect={() => onFilterChange({ ...filter, botKeys: null })}>
                 <span className="flex-1">{t('botTasks.filter.allBots', 'All bots')}</span>
                 {selectedBotCount === 0 ? <Check className="size-3" /> : null}
               </DropdownMenuItem>
-              {groupedBots.map(([hostId, group]) => (
-                <React.Fragment key={hostId}>
-                  <DropdownMenuSeparator />
-                  {groupedBots.length > 1 ? (
-                    <DropdownMenuLabel className="text-[11px] font-normal text-muted-foreground">
-                      {group.label}
-                    </DropdownMenuLabel>
-                  ) : null}
-                  {group.bots.map((bot) => {
-                    const key = botRefKey(bot)
-                    const checked = filter.botKeys?.includes(key) ?? false
-                    return (
-                      <DropdownMenuCheckboxItem
-                        key={key}
-                        checked={checked}
-                        onSelect={(event) => {
-                          event.preventDefault()
-                          toggleBotKey(key)
-                        }}
-                      >
-                        <BotAvatar bot={bot} className="size-4 shrink-0 rounded text-3xs" />
-                        <span className="min-w-0 flex-1 truncate">{bot.name}</span>
-                      </DropdownMenuCheckboxItem>
-                    )
-                  })}
-                </React.Fragment>
-              ))}
+              <div className="scrollbar-sleek max-h-80 overflow-y-auto">
+                {groupedBots.map(([hostId, group]) => (
+                  <React.Fragment key={hostId}>
+                    <DropdownMenuSeparator />
+                    {groupedBots.length > 1 ? (
+                      <DropdownMenuLabel>{group.label}</DropdownMenuLabel>
+                    ) : null}
+                    {group.bots.map((bot) => {
+                      const key = botRefKey(bot)
+                      const checked = filter.botKeys?.includes(key) ?? false
+                      return (
+                        <DropdownMenuCheckboxItem
+                          key={key}
+                          checked={checked}
+                          onSelect={(event) => {
+                            event.preventDefault()
+                            toggleBotKey(key)
+                          }}
+                        >
+                          <BotAvatar bot={bot} className="size-4 shrink-0 rounded text-3xs" />
+                          <span className="min-w-0 flex-1 truncate">{bot.name}</span>
+                        </DropdownMenuCheckboxItem>
+                      )
+                    })}
+                  </React.Fragment>
+                ))}
+              </div>
             </DropdownMenuContent>
           </DropdownMenu>
         ) : null}

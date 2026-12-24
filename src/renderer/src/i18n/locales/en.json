@@ -28121,7 +28121,12 @@
     "delete": "Delete",
     "close": "Close",
     "save": "Save",
-    "undo": "Undo"
+    "undo": "Undo",
+    "saving": "Saving…",
+    "edit": "Edit",
+    "clear": "Clear search",
+    "back": "Back",
+    "offline": "Offline"
   },
   "terminal": {
     "codexRestart": {
@@ -34481,7 +34486,9 @@
         "compacting": "Compacting the chat…",
         "starting": "Starting up…",
         "attention": "Waiting for you in the chat"
-      }
+      },
+      "remoteHost": "Remote",
+      "thisComputer": "This Mac"
     },
     "search": {
       "open": "Search bots",
@@ -36366,5 +36373,89 @@
     "noticeSettingsLink": "Settings › Agents",
     "turnOff": "Turn off",
     "gotIt": "Got it"
+  },
+  "botTasks": {
+    "rail": {
+      "needsYouCount": "{{count}} tasks need you"
+    },
+    "move": {
+      "otherMachines": "Move to another machine",
+      "success": "Moved to {{bot}} on {{host}} ({{number}}).",
+      "title": "Move to {{host}}?",
+      "confirmLine": "Move {{number}} to {{bot}} on {{host}}? Creates a new task there and cancels this one.",
+      "moving": "Moving…",
+      "confirm": "Move task"
+    },
+    "edit": {
+      "title": "Edit task",
+      "description": "Update title, details, or acceptance criteria.",
+      "saveChanges": "Save changes",
+      "button": "Edit task"
+    },
+    "field": {
+      "title": "Title",
+      "details": "Details / instructions",
+      "detailsPlaceholder": "Context, links, or instructions for the bot…",
+      "doneMeansPlaceholder": "What needs to be true to mark this Done…"
+    },
+    "backToBotTasks": "Bot tasks",
+    "create": {
+      "wokeToast": "Assigned to {{bot}} and started.",
+      "workingPausedToast": "Assigned to {{bot}} (bot is paused).",
+      "plannedToast": "Saved as Planned for {{bot}}.",
+      "title": "New bot task",
+      "description": "Create a task and assign it to any bot across your connected machines.",
+      "titlePlaceholder": "What should the bot do?",
+      "doneMeansToggle": "Done means (optional)",
+      "assignTo": "Assign to bot",
+      "pickBot": "Choose a bot…",
+      "startMode": "When created",
+      "startNow": "Start immediately",
+      "savePlanned": "Save as Planned",
+      "hostUpdateRequired": "{{bot}}’s machine needs an Orca update before you can create tasks on it directly.",
+      "creating": "Creating…",
+      "submitStart": "Create & start",
+      "submitPlanned": "Save as Planned"
+    },
+    "tabs": {
+      "open": "All open",
+      "closed": "Closed",
+      "aria": "Task status filter"
+    },
+    "searchPlaceholder": "Search tasks, #number, bot, or machine…",
+    "searchAria": "Search bot tasks",
+    "filter": {
+      "allMachines": "All machines",
+      "botsSelected": "{{count}} bots",
+      "allBots": "All bots"
+    },
+    "trackers": {
+      "github": "GitHub",
+      "linear": "Linear",
+      "jira": "Jira",
+      "gitlab": "GitLab",
+      "menu": "Trackers",
+      "label": "External trackers"
+    },
+    "title": "Tasks",
+    "summary": {
+      "needsYou": "{{count}} need you",
+      "inProgress": "{{count}} in progress"
+    },
+    "newTask": "New task",
+    "row": {
+      "workers": "{{count}} live",
+      "answer": "Answer"
+    },
+    "partialLoadFailed": "Some machines could not be reached.",
+    "empty": {
+      "noBotsTitle": "No bots yet",
+      "noBotsBody": "Create a bot on this machine or pair a server to manage bot tasks here.",
+      "noMatchTitle": "No matching tasks"
+    },
+    "detail": {
+      "empty": "Select a task to view details, comments, and actions.",
+      "openBotChat": "Open bot chat"
+    }
   }
 }

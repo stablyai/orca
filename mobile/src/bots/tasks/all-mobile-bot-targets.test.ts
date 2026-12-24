@@ -1,16 +1,18 @@
 import { describe, expect, it, vi } from 'vitest'
+import { makeTestBot } from '../../../../src/shared/bots/bot.test-fixture'
 import { DEFAULT_BOT_SIDEBAR_VIEW } from '../../../../src/shared/bots/bot-sidebar-view'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '../../../../src/shared/execution-host/execution-host'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import type { PhoneBot } from '../host-bots-operations'
+import { phoneBotSchema, type PhoneBot } from '../host-bots-operations'
 import { hostBotsKey } from '../host-bots-read'
 import { aggregateMobileBotTargets, pickDefaultTaskBotTarget } from './all-mobile-bot-targets'
 
 function makeBot(overrides: Partial<PhoneBot> & { id: string; name: string }): PhoneBot {
-  return {
+  return phoneBotSchema.parse({
+    ...makeTestBot(),
     folder: `/bots/${overrides.id}`,
     folderWorkspaceId: `ws-${overrides.id}`,
     avatar: null,
@@ -18,10 +20,11 @@ function makeBot(overrides: Partial<PhoneBot> & { id: string; name: string }): P
     agent: 'claude',
     updatedAt: 1_700_000_000_000,
     ...overrides
-  } as PhoneBot
+  })
 }
 
 function makeClient(label: string): RpcClient {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Routing uses only request and connection state for these client stubs.
   return {
     sendRequest: vi.fn().mockResolvedValue({ ok: true, result: { label } }),
     getState: () => 'connected',
@@ -49,7 +52,7 @@ describe('aggregateMobileBotTargets', () => {
     const haClient = makeClient('ha-direct')
     const studioBot = makeBot({ id: 'bot-studio', name: 'Studio Bot' })
     const haBot = makeBot({ id: 'bot-ha', name: 'HA Bot' })
-    const relayedExec = 'runtime:orca-ha' as ExecutionHostId
+    const relayedExec: ExecutionHostId = 'runtime:orca-ha'
 
     const result = aggregateMobileBotTargets([
       {
@@ -105,7 +108,7 @@ describe('aggregateMobileBotTargets', () => {
     const studioClient = makeClient('studio')
     const studioBot = makeBot({ id: 'bot-studio', name: 'Studio Bot' })
     const haBot = makeBot({ id: 'bot-ha', name: 'HA Bot' })
-    const relayedExec = 'runtime:orca-ha' as ExecutionHostId
+    const relayedExec: ExecutionHostId = 'runtime:orca-ha'
 
     const result = aggregateMobileBotTargets([
       {
@@ -146,7 +149,7 @@ describe('aggregateMobileBotTargets', () => {
     const directClient = makeClient('direct')
     const relayClient = makeClient('relay')
     const sameBot = makeBot({ id: 'bot-1', name: 'Ops', folderWorkspaceId: 'ws-shared' })
-    const relayedExec = 'runtime:orca-ha' as ExecutionHostId
+    const relayedExec: ExecutionHostId = 'runtime:orca-ha'
 
     const result = aggregateMobileBotTargets([
       {

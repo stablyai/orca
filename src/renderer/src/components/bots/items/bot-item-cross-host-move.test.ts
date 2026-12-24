@@ -1,6 +1,7 @@
+import { stampBotHost } from '@/lib/bot-catalog-snapshot'
 import { describe, expect, it, vi } from 'vitest'
-import type { Bot } from '../../../../../shared/bot-types'
-import type { BotItem } from '../../../../../shared/bots/bot-items'
+import { makeTestBot } from '../../../../../shared/bots/bot.test-fixture'
+import { makeTestBotItem } from '../../../../../shared/bots/bot-item.test-fixture'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 
 const mocks = vi.hoisted(() => ({
@@ -27,24 +28,25 @@ describe('moveBotItemAcrossHosts', () => {
       woke: true
     })
 
-    const sourceBot = {
+    const sourceBot = makeTestBot({
       id: 'bot-src',
       name: 'Studio Bot',
       hostId: LOCAL_EXECUTION_HOST_ID
-    } as unknown as Bot
-    const targetBot = {
-      id: 'bot-dst',
-      name: 'HA Bot',
-      hostId: 'runtime:env-ha'
-    } as unknown as Bot
-    const item = {
+    })
+    const targetBot = stampBotHost(
+      'runtime:env-ha',
+      makeTestBot({
+        id: 'bot-dst',
+        name: 'HA Bot'
+      })
+    )
+    const item = makeTestBotItem(12, {
       uid: 'src-uid',
-      number: 12,
       title: 'Check sensors',
       description: 'Verify motion alerts.',
       doneMeans: 'All sensors reporting.',
       status: 'working'
-    } as unknown as BotItem
+    })
 
     const result = await moveBotItemAcrossHosts({
       sourceBot,

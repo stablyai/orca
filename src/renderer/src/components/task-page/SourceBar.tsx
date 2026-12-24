@@ -55,7 +55,7 @@ export function TaskPageSourceBar({
         type="button"
         variant="ghost"
         size="xs"
-        className="h-7 shrink-0 gap-1 px-2 text-xs text-muted-foreground hover:text-foreground"
+        className="h-7 shrink-0"
         onClick={() => openTaskPage({}, { recordTasksInteraction: false })}
         data-testid="task-page-back-to-bot-tasks"
       >

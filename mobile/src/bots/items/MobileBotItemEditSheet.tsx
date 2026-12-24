@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 import { ScrollView, Text, TextInput, View } from 'react-native'
 import { BOT_ITEM_LIMITS, type BotItem } from '../../../../src/shared/bots/bot-items'
 import { ListRow } from '../../components/list/ListRow'
@@ -42,24 +42,19 @@ export function MobileBotItemEditSheet({
   const [baseItem, setBaseItem] = useState<BotItem | null>(null)
   const [saving, setSaving] = useState(false)
   const [errorText, setErrorText] = useState<string | null>(null)
-  const initializedUidRef = useRef<string | null>(null)
-
-  useEffect(() => {
-    if (!visible || !item) {
-      initializedUidRef.current = null
-      return
+  const [draftUid, setDraftUid] = useState<string | null>(null)
+  const visibleUid = visible ? (item?.uid ?? null) : null
+  if (visibleUid !== draftUid) {
+    setDraftUid(visibleUid)
+    if (visibleUid && item) {
+      setBaseItem(item)
+      setTitle(item.title)
+      setDescription(item.description ?? '')
+      setDoneMeans(item.doneMeans ?? '')
+      setErrorText(null)
+      setSaving(false)
     }
-    if (initializedUidRef.current === item.uid) {
-      return
-    }
-    initializedUidRef.current = item.uid
-    setBaseItem(item)
-    setTitle(item.title)
-    setDescription(item.description ?? '')
-    setDoneMeans(item.doneMeans ?? '')
-    setErrorText(null)
-    setSaving(false)
-  }, [visible, item])
+  }
 
   const baseline = baseItem ?? item
   const newerItem =

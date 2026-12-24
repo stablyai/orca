@@ -1,6 +1,7 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import * as z from 'zod'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   BOT_RUNTIME_CAPABILITIES,
@@ -182,7 +183,7 @@ describe('bot items owner add & edit', () => {
     try {
       store.ownerEdit(active.uid, { expectedVersion: before.version, title: 'Stale' }, OWNER)
     } catch (error) {
-      expect((error as BotItemError).code).toBe('item_changed')
+      expect(error).toHaveProperty('code', 'item_changed')
     }
 
     // No-op edit returns unchanged with no mail
@@ -248,6 +249,7 @@ describe('bot items owner add & edit', () => {
 
     const changed = vi.fn()
     const sendOwedMail = vi.fn(async () => {})
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: This stub supplies the runtime methods the owner-add and owner-edit RPC handlers invoke.
     const context = {
       runtime: {
         ensureStructuredAgentSessionHost: async () => {},
@@ -288,28 +290,35 @@ describe('bot items owner add & edit', () => {
     } as unknown as RpcContext
 
     // Active bot with startImmediately (default true) wakes bot
-    const activeRes = (await addMethod.handler(
-      { botId: BOT_ACTIVE.id, title: 'Wake active bot' },
-      context
-    )) as { item: { uid: string; status: string }; woke: boolean }
+    const ownerWriteReply = z.object({
+      item: z.object({ uid: z.string(), status: z.string(), title: z.string() }),
+      woke: z.boolean()
+    })
+    const activeRes = ownerWriteReply.parse(
+      await addMethod.handler({ botId: BOT_ACTIVE.id, title: 'Wake active bot' }, context)
+    )
     expect(activeRes.woke).toBe(true)
     expect(activeRes.item.status).toBe('working')
     expect(changed).toHaveBeenCalledTimes(1)
     expect(sendOwedMail).toHaveBeenCalledTimes(1)
 
     // Paused bot does NOT wake even when startImmediately=true
-    const pausedRes = (await addMethod.handler(
-      { botId: BOT_PAUSED.id, title: 'Queue for paused bot', startImmediately: true },
-      context
-    )) as { item: { uid: string }; woke: boolean }
+    const pausedRes = ownerWriteReply.parse(
+      await addMethod.handler(
+        { botId: BOT_PAUSED.id, title: 'Queue for paused bot', startImmediately: true },
+        context
+      )
+    )
     expect(pausedRes.woke).toBe(false)
     expect(sendOwedMail).toHaveBeenCalledTimes(1)
 
     // Edit active item wakes bot and notifies changed
-    const editRes = (await editMethod.handler(
-      { botId: BOT_ACTIVE.id, item: activeRes.item.uid, title: 'Wake active bot v2' },
-      context
-    )) as { item: { title: string }; woke: boolean }
+    const editRes = ownerWriteReply.parse(
+      await editMethod.handler(
+        { botId: BOT_ACTIVE.id, item: activeRes.item.uid, title: 'Wake active bot v2' },
+        context
+      )
+    )
     expect(editRes.item.title).toBe('Wake active bot v2')
     expect(editRes.woke).toBe(true)
     expect(sendOwedMail).toHaveBeenCalledTimes(2)
