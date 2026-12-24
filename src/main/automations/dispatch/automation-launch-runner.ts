@@ -173,17 +173,25 @@ export async function runAutomationLaunch<Target extends RunTarget>(
       }).run
     }
   }
-  const updated = ctx.transition({
-    status: 'dispatched',
-    dispatchedAt,
-    launchedAt: dispatchedAt,
-    ...launchRunTarget,
-    // Watched completions omit the precheck result.
-    ...(precheckResult ? { precheckResult } : {}),
-    ...(launch.setupSkippedReason ? { setupSkippedReason: launch.setupSkippedReason } : {}),
-    ...(launch.setupSkippedContent ? { setupSkippedContent: launch.setupSkippedContent } : {}),
-    error: null
-  })
+  let updated: ReturnType<typeof ctx.transition> | undefined
+  try {
+    updated = ctx.transition({
+      status: 'dispatched',
+      dispatchedAt,
+      launchedAt: dispatchedAt,
+      ...launchRunTarget,
+      // Watched completions omit the precheck result.
+      ...(precheckResult ? { precheckResult } : {}),
+      ...(launch.setupSkippedReason ? { setupSkippedReason: launch.setupSkippedReason } : {}),
+      ...(launch.setupSkippedContent ? { setupSkippedContent: launch.setupSkippedContent } : {}),
+      error: null
+    })
+  } finally {
+    // The run was cancelled or removed first, so nothing will read this launch's completion.
+    if (!updated?.applied) {
+      gate.withdraw()
+    }
+  }
   if (!updated.applied) {
     return updated.run
   }

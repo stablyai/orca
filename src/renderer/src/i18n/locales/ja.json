@@ -30907,6 +30907,9 @@
       "missingOnServer": "保存されたデバイスは {{host}} にありません。別のデバイスを選んでください。",
       "firstUseOnServer": "最初のデバイスを選んでください。選択に成功すると、Orca は {{host}} での選択を記憶します。"
     },
+    "menu": {
+      "chooseDevice": "エミュレーターのデバイスを選択…"
+    },
     "picker": {
       "choose": "エミュレーターを選択",
       "search": "デバイスを検索…",
@@ -33228,7 +33231,8 @@
         "ask": "管理者に依頼",
         "asked": "Slack の管理者に通知しました。",
         "check": "再確認",
-        "denied": "Slack で許可されませんでした。変更できるのは Slack の管理者だけです。"
+        "denied": "Slack で許可されませんでした。変更できるのは Slack の管理者だけです。",
+        "noAnswer": "Slack の管理者からまだ回答がありません。"
       }
     },
     "whoCanAsk": {
@@ -35036,6 +35040,7 @@
         "appAlreadyLinked": "この {{service}} アプリはすでに別のコンピュータで接続されています。そちらで切断するか、別のアプリを使用してください。",
         "manualGeneric": "{{service}} に接続できませんでした。もう一度お試しください。",
         "apiRefused": "{{service}} が接続を拒否しました: {{reason}}",
+        "invalidEndpointSetting": "{{reason}} {{host}} でこの環境変数を修正または削除してから、Orca を再起動してください。",
         "platformPolicy": "{{service}} がこのアプリをブロックしました（プラットフォームポリシー）。",
         "botFeatureDisabled": "{{service}} Developer Console でこのアプリのボット機能を有効にしてください。",
         "network": "{{service}} に接続できませんでした（ネットワークまたはプロキシ）。"

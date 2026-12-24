@@ -138,6 +138,22 @@ export const getChatBehaviorEntriesByKey = createLocalizedCatalog(() => ({
       ['components.settings.nativeChat.linkPreviewsSearchHover', 'hover card']
     ])
   },
+  bareGitHubReferences: {
+    targetSectionId: 'chat-bare-github-references',
+    title: translate(
+      'components.settings.nativeChat.bareGitHubReferencesTitle',
+      'Link #123 to GitHub in chat'
+    ),
+    description: translate(
+      'components.settings.nativeChat.bareGitHubReferencesCopy',
+      "Open the project's issues and pull requests. owner/repo#123 and full URLs always stay linked."
+    ),
+    keywords: searchKeywords([
+      ['components.settings.nativeChat.bareGitHubReferencesSearchNumber', 'issue number'],
+      ['components.settings.nativeChat.bareGitHubReferencesSearchAutolink', 'autolink'],
+      ['components.settings.nativeChat.bareGitHubReferencesSearchPreview', 'preview']
+    ])
+  },
   composerSpellcheck: {
     targetSectionId: 'chat-composer-spellcheck',
     title: translate(

@@ -1,3 +1,4 @@
+import { fingerprintStringList } from '../../text/string-fingerprint'
 import { isPlainRecord } from '../../validation/plain-record'
 
 // MCP Apps (SEP-1865): a tool whose `_meta.ui.resourceUri` names a `ui://` HTML resource the host renders.
@@ -63,6 +64,18 @@ export type AgentJournalMcpApp = {
 /** On a tool-call block: the row to ask the chat's host about; its storage stays on the host. */
 export type NativeChatMcpAppRef = Omit<AgentJournalMcpApp, 'snapshotPath' | 'documentPath'> & {
   itemId: string
+  version?: string
+}
+
+/** The host stores both files by content. Keep its local paths off the wire. */
+export function mcpAppVersion(app: AgentJournalMcpApp): string {
+  return fingerprintStringList([
+    app.server,
+    app.tool,
+    app.resourceUri,
+    app.documentPath,
+    app.snapshotPath
+  ])
 }
 
 /** A `ui://` URI within bounds, else null. */

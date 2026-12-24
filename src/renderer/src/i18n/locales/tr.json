@@ -30780,6 +30780,9 @@
       "missingOnServer": "Kayıtlı cihaz artık {{host}} üzerinde değil. Başka bir cihaz seçin.",
       "firstUseOnServer": "İlk cihazınızı seçin. Orca {{host}} üzerinde seçip başarıyla bağlandığınız cihazları hatırlar."
     },
+    "menu": {
+      "chooseDevice": "Emülatör cihazı seç…"
+    },
     "picker": {
       "starting": "Başlatılıyor",
       "stopped": "Durduruldu",
@@ -33675,7 +33678,8 @@
         "ask": "Yöneticinize sorun",
         "asked": "Slack yöneticiniz bilgilendirildi.",
         "check": "Yeniden kontrol et",
-        "denied": "Slack buna izin vermedi. Bunu yalnızca Slack yöneticiniz değiştirebilir."
+        "denied": "Slack buna izin vermedi. Bunu yalnızca Slack yöneticiniz değiştirebilir.",
+        "noAnswer": "Slack yöneticiniz henüz yanıt vermedi."
       }
     },
     "whoCanAsk": {
@@ -34758,6 +34762,7 @@
         "appAlreadyLinked": "Bu {{service}} uygulaması başka bir bilgisayarda zaten bağlı. Orada bağlantısını kesin veya ayrı bir uygulama kullanın.",
         "manualGeneric": "{{service}} ile bağlantı kurulamadı. Yeniden deneyin.",
         "apiRefused": "{{service}} bağlantıyı reddetti: {{reason}}",
+        "invalidEndpointSetting": "{{reason}} {{host}} üzerinde bu ortam değişkenini düzeltin veya kaldırın, ardından Orca’yı yeniden başlatın.",
         "platformPolicy": "{{service}} bu uygulamayı engelledi (platform politikası).",
         "botFeatureDisabled": "{{service}} Developer Console'da bu uygulama için bot özelliğini açın.",
         "network": "{{service}} ile iletişim kurulamadı (ağ veya proxy)."

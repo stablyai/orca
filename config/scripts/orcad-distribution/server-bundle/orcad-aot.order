@@ -2122,7 +2122,7 @@ M 927 src/shared/worktree/removal/removal-fence-error.ts
 F 927 0 b0 - 1:1
 M 928 src/main/workspaces/removal/watcher-removal-gate.ts
 F 928 0 b0 - 1:1
-M 929 src/main/ipc/worktrees/listing/worktree-change-invalidators.ts
+M 929 src/main/workspaces/catalog/worktree-change-invalidators.ts
 F 929 0 b0 - 1:1
 M 930 src/shared/worktree/creation/create-preparation.ts
 F 930 0 b0 - 1:1
