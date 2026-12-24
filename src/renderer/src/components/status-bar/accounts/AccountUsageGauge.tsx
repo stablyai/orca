@@ -1,9 +1,13 @@
 import React from 'react'
-import { useAppStore } from '../../../store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { normalizeUsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import { normalizeStatusBarUsageMode } from '../../../../../shared/status-bar/status-bar-usage-mode'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
+import {
+  getProviderDisplayName,
+  isSpendWithoutLimit
+} from '../../../../../shared/agent-usage/display/usage-provider-windows'
 import {
   getTightestUsageResetAt,
   getTightestUsageSection,
@@ -27,11 +31,6 @@ import { InlineUsageBars } from '../usage/InlineProviderUsage'
 import { claudeInactiveUsageId } from '../../../../../shared/agent-accounts/claude/claude-system-default-usage'
 import { claudeAccountDistroKey } from '../../../../../shared/claude-account-identity'
 import type { ClaudeStatusSwitchTarget } from './status-bar-runtime-targets'
-
-export function useNotCheckedDescription(): string {
-  const t = useTranslate()
-  return t('auto.components.status.bar.tooltip.claude.waiting.label', 'Updates when Claude runs')
-}
 
 /** Muted state for an account whose usage read is in flight. */
 export function AccountUsageReading(): React.JSX.Element {
@@ -58,16 +57,26 @@ export function AccountUsageUnavailable({ reason }: { reason?: string }): React.
 }
 
 /** Muted placeholder for a reading that says nothing about ordinary requests (Fable only). */
-export function AccountUsageNotChecked(): React.JSX.Element {
+export function AccountUsageNotChecked({
+  provider = 'claude'
+}: {
+  provider?: ProviderRateLimits['provider']
+}): React.JSX.Element {
   const t = useTranslate()
-  const description = useNotCheckedDescription()
+  const description = t(
+    'accounts.usageRead.updatesOnRun',
+    'Updates the next time {{agent}} runs.',
+    {
+      agent: getProviderDisplayName(provider)
+    }
+  )
   return (
     <span
       data-usage-not-checked
       title={description}
       className="flex justify-end text-[11px] text-muted-foreground"
     >
-      {t('auto.components.status.bar.UsageRosterPanel.notChecked', 'Not checked')}
+      {t('auto.components.status.bar.UsageRosterPanel.notChecked', 'No reading yet')}
     </span>
   )
 }
@@ -93,16 +102,15 @@ export function AccountUsageGauge({
 }): React.JSX.Element | null {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
-  const notCheckedDescription = useNotCheckedDescription()
-  const display = normalizeUsagePercentageDisplay(
-    useAppStore((state) => state.usagePercentageDisplay)
-  )
-  const usageMode = normalizeStatusBarUsageMode(useAppStore((state) => state.statusBarUsageMode))
+  const display = normalizeUsagePercentageDisplay(useAppStoreKey('usagePercentageDisplay'))
+  const usageMode = normalizeStatusBarUsageMode(useAppStoreKey('statusBarUsageMode'))
   // Keep Fable-only accounts on the unchecked fallback; Detailed rows expand only when primary windows exist.
   const hasPrimaryInlineWindows = Boolean(
     !limits.buckets?.length && (limits.session || limits.weekly || limits.monthly)
   )
-  const showInlineBars = detailed && usageMode === 'verbose' && hasPrimaryInlineWindows
+  const showInlineBars =
+    isSpendWithoutLimit(limits.extraUsage) ||
+    (detailed && usageMode === 'verbose' && hasPrimaryInlineWindows)
   const headline = showInlineBars ? null : getTightestUsageSection(limits, t)
   const resetAt = headline ? getTightestUsageResetAt(limits, headline, t) : null
   const now = useResetCountdownClock([resetAt])
@@ -112,10 +120,17 @@ export function AccountUsageGauge({
   if (!headline) {
     if (usedSections(limits, t).length > 0) {
       // Why: Fable alone says nothing about ordinary requests, so the account reads as unchecked.
-      return <AccountUsageNotChecked />
+      return <AccountUsageNotChecked provider={limits.provider} />
     }
     if (isClaudeAccountNotChecked(limits)) {
-      return <AccountUsageUnavailable reason={notCheckedDescription} />
+      return (
+        <AccountUsageUnavailable
+          reason={t(
+            'auto.components.status.bar.tooltip.claude.waiting.label',
+            'Updates when Claude runs'
+          )}
+        />
+      )
     }
     if (limits.status !== 'error') {
       return null

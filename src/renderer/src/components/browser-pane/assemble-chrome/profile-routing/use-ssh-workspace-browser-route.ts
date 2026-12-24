@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { AppState } from '@/store/types'
 import type { PortForwardEntry } from '../../../../../../shared/remote-runtime/ssh/ssh-types'
 import { getExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
@@ -77,15 +78,18 @@ export function useSshWorkspaceBrowserRoute(
   browseFromThisDevice: () => void
 } {
   const executionHostId = useAppStore((s) => getExecutionHostIdForWorktree(s, worktreeId))
-  const browserSshWorkspaceRoutingEnabled = useAppStore(
-    (s) => s.settings?.browserSshWorkspaceRoutingEnabled
+  const browserSshWorkspaceRoutingEnabled = useAppStoreKey(
+    'settings',
+    (settings) => settings?.browserSshWorkspaceRoutingEnabled
   )
-  const browserSshWorkspaceRoutingDisabledTargetIds = useAppStore(
-    (s) => s.settings?.browserSshWorkspaceRoutingDisabledTargetIds
+  const browserSshWorkspaceRoutingDisabledTargetIds = useAppStoreKey(
+    'settings',
+    (settings) => settings?.browserSshWorkspaceRoutingDisabledTargetIds
   )
-  const environments = useAppStore((s) => s.runtimeEnvironments)
-  const probeSkippedTargetIds = useAppStore(
-    (s) => s.settings?.browserSshWorkspaceRoutingProbeSkippedTargetIds
+  const environments = useAppStoreKey('runtimeEnvironments')
+  const probeSkippedTargetIds = useAppStoreKey(
+    'settings',
+    (settings) => settings?.browserSshWorkspaceRoutingProbeSkippedTargetIds
   )
   const updateSettings = appStoreActions.updateSettings
   const routeEligibility = resolveSshWorkspaceBrowserRouteEligibility(
@@ -270,8 +274,9 @@ export function useSshRoutedPagePortForwards(
 
 /** Revoke persisted “Try anyway” on load failure so route hooks probe again and can explain blocked forwarding. */
 export function useSshWorkspaceProbeSkipRecheck(worktreeId: string): (() => void) | null {
-  const probeSkippedTargetIds = useAppStore(
-    (s) => s.settings?.browserSshWorkspaceRoutingProbeSkippedTargetIds
+  const probeSkippedTargetIds = useAppStoreKey(
+    'settings',
+    (settings) => settings?.browserSshWorkspaceRoutingProbeSkippedTargetIds
   )
   const updateSettings = appStoreActions.updateSettings
   const targetId = useSshWorkspaceRouteTargetId(worktreeId)

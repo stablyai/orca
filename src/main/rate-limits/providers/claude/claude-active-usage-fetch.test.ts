@@ -6,6 +6,7 @@ import { setMainHttpClient } from '../../../network/http-client'
 import { PROXY_ENVIRONMENT_KEYS } from '../../../../shared/network/network-proxy'
 import type { ClaudeRateLimitFetchOptions } from './claude-usage-fetch-options'
 import { fetchActiveClaudeRateLimits } from './claude-active-usage-fetch'
+import { clearClaudeUsageAdmissionForTests } from './claude-usage-admission'
 
 vi.mock('./claude-oauth-credentials', () => ({
   readClaudeOAuthCredentials: async () => ({ token: 'token', source: 'credentials-file' }),
@@ -41,7 +42,9 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  clearClaudeUsageAdmissionForTests()
   setPlatform(realPlatform)
+  vi.restoreAllMocks()
   vi.unstubAllEnvs()
   setMainHttpClient(null)
   rmSync(configDir, { recursive: true, force: true })
@@ -51,6 +54,7 @@ async function routedProxies(
   options: Omit<ClaudeRateLimitFetchOptions, 'authPreparation'> = {},
   { runtime, proxyDown }: { runtime?: 'wsl'; proxyDown?: boolean } = {}
 ): Promise<unknown[]> {
+  clearClaudeUsageAdmissionForTests()
   const routed: unknown[] = []
   const response = (): Response => Response.json({ five_hour: { utilization: 12 } })
   setMainHttpClient({
@@ -180,4 +184,37 @@ it('fails closed without calling the app-wide route when the settings proxy is d
 
 it('keeps WSL accounts on the app-wide path', async () => {
   expect(await routedProxies({}, { runtime: 'wsl' })).toEqual([])
+})
+
+it('gives slow proxied usage GETs the regular API timeout', async () => {
+  vi.useFakeTimers()
+  try {
+    writeSettings(join(configDir, 'settings.json'), { HTTPS_PROXY: 'http://127.0.0.1:7892' })
+    vi.spyOn(AbortSignal, 'timeout').mockImplementation((ms) => {
+      const controller = new AbortController()
+      setTimeout(() => controller.abort(new DOMException('Timeout', 'TimeoutError')), ms)
+      return controller.signal
+    })
+    const { promise: requestEntered, resolve: enterRequest } = Promise.withResolvers<void>()
+    const proxied = Promise.withResolvers<Response>()
+    setMainHttpClient({
+      fetch: async () => Response.json({ five_hour: { utilization: 12 } }),
+      fetchThroughProxy: (_proxy, _url, init) => {
+        init?.signal?.addEventListener('abort', () => proxied.reject(init.signal?.reason))
+        enterRequest()
+        return proxied.promise
+      },
+      proxySession: () => null
+    })
+    const usage = fetchActiveClaudeRateLimits({
+      includeResetGrants: false,
+      authPreparation: { configDir, envPatch: {}, provenance: 'system' }
+    })
+    await requestEntered
+    await vi.advanceTimersByTimeAsync(5_000)
+    proxied.resolve(Response.json({ five_hour: { utilization: 12 } }))
+    expect((await usage).status).toBe('ok')
+  } finally {
+    vi.useRealTimers()
+  }
 })

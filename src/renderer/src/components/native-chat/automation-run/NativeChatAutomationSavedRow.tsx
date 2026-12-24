@@ -1,5 +1,4 @@
 import { useRef } from 'react'
-import { useTranslation } from 'react-i18next'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { openBotAutomation } from '@/components/bots/bot-automation-open'
@@ -74,7 +73,6 @@ export function NativeChatAutomationSavedRow({
   disclosureId?: string
 }): React.JSX.Element {
   const t = useTranslate()
-  useTranslation()
   const owner = useNativeChatVisualOwner()
   const { automation } = saved
   const { open, setOpen } = useNativeChatDisclosure(

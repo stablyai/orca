@@ -9,6 +9,7 @@ function createTapScope(options: {
   mouseTrackingMode: string
   mouseEncodingKnown: boolean
   sgrMouseMode?: boolean
+  lineText?: string
 }) {
   const posted: Record<string, unknown>[] = []
   const scope = createTerminalDocumentScope({
@@ -45,7 +46,7 @@ function createTapScope(options: {
         getLine: () => ({
           length: 80,
           isWrapped: false,
-          translateToString: () => '(ctrl+o to expand)'
+          translateToString: () => options.lineText ?? '(ctrl+o to expand)'
         })
       }
     },
@@ -105,5 +106,74 @@ describe('notifyTerminalSurfaceTap', () => {
     notifyTerminalSurfaceTap(scope, 40, 60, true)
 
     expect(posted).toEqual([{ type: 'terminal-tap' }])
+  })
+
+  it('treats tapping the trailing $ of a shell prompt as a normal tap or TUI click', () => {
+    const lineText = 'user@host:~/proj$ '
+    const dollarX = lineText.indexOf('$') * 10 + 5
+
+    const normal = createTapScope({
+      mouseTrackingMode: 'none',
+      mouseEncodingKnown: false,
+      lineText
+    })
+    notifyTerminalSurfaceTap(normal.scope, dollarX, 60, true)
+    expect(normal.posted).toEqual([{ type: 'terminal-tap' }])
+
+    const tui = createTapScope({
+      mouseTrackingMode: 'any',
+      mouseEncodingKnown: true,
+      sgrMouseMode: true,
+      lineText
+    })
+    notifyTerminalSurfaceTap(tui.scope, dollarX, 60, true)
+    expect(tui.posted).toEqual([
+      { type: 'terminal-input', bytes: '\x1b[<0;17;4M\x1b[<0;17;4m', click: true }
+    ])
+  })
+
+  it('attaches tap or TUI click fallback to guessed $ and written file taps so unresolved probes recover', () => {
+    const normal = createTapScope({
+      mouseTrackingMode: 'none',
+      mouseEncodingKnown: false,
+      lineText: '$.ajax $env.PATH $HOME/foo'
+    })
+    notifyTerminalSurfaceTap(normal.scope, 15, 60, true)
+    expect(normal.posted).toEqual([
+      {
+        type: 'terminal-file-tap',
+        candidates: [{ pathText: '$.ajax', line: null, column: null }],
+        fallback: { type: 'tap', guessOnly: true }
+      }
+    ])
+
+    const tui = createTapScope({
+      mouseTrackingMode: 'any',
+      mouseEncodingKnown: true,
+      sgrMouseMode: true,
+      lineText: '$HOME/foo'
+    })
+    notifyTerminalSurfaceTap(tui.scope, 5, 60, true)
+    expect(tui.posted).toEqual([
+      {
+        type: 'terminal-file-tap',
+        candidates: [{ pathText: '$HOME/foo', line: null, column: null }],
+        fallback: { type: 'click', bytes: '\x1b[<0;1;4M\x1b[<0;1;4m', guessOnly: true }
+      }
+    ])
+
+    const written = createTapScope({
+      mouseTrackingMode: 'none',
+      mouseEncodingKnown: false,
+      lineText: 'user@host:~/proj$ '
+    })
+    notifyTerminalSurfaceTap(written.scope, 125, 60, true)
+    expect(written.posted).toEqual([
+      {
+        type: 'terminal-file-tap',
+        candidates: [{ pathText: '~/proj', line: null, column: null }],
+        fallback: { type: 'tap' }
+      }
+    ])
   })
 })

@@ -4,6 +4,7 @@ import type { HostCatalogEntry, HostProfile, StoredHostProfile } from './host-pr
 
 import { getNextHostNameFromHosts } from './host-names'
 import { mergeHostNameIdentity, withPersonalName } from './host-name-identity'
+import { noteHostEndpointReplaced } from '../host-descriptors/direct-pairing-installations'
 import * as hostListLoads from './host-list-load-sharing'
 import { loadHostListSnapshotData } from './host-list-snapshot-loader'
 import { writeHostDeviceToken } from '../host-credentials/host-device-token-store'
@@ -280,17 +281,25 @@ export async function updateHostNameAndEndpoint(
   hostId: string,
   updates: { personalName?: string | null; endpoint?: string }
 ): Promise<void> {
+  let endpointChanged = false
   await mutateStoredHosts((hosts) => {
     const index = hosts.findIndex((host) => host.id === hostId)
     if (index === -1) {
       throw new Error('Host not found')
     }
     const current = hosts[index]!
-    let updated: StoredHostProfile =
-      updates.endpoint === undefined
-        ? current
-        : // A typed endpoint is the user's, even if it matches the saved one; the desktop never rewrites it.
-          { ...current, endpoint: updates.endpoint, directEndpointOrigin: 'manual' }
+    let updated: StoredHostProfile
+    if (updates.endpoint === undefined) {
+      updated = current
+    } else if (updates.endpoint !== current.endpoint) {
+      endpointChanged = true
+      // Pointing this host at a new address may reach another clone; wait for its own status.get.
+      const { lastKnownInstallationId: _staleInstallationId, ...rest } = current
+      updated = { ...rest, endpoint: updates.endpoint, directEndpointOrigin: 'manual' }
+    } else {
+      // A typed endpoint is the user's, even if it matches the saved one; the desktop never rewrites it.
+      updated = { ...current, endpoint: updates.endpoint, directEndpointOrigin: 'manual' }
+    }
     if (updates.personalName !== undefined) {
       updated = withPersonalName(updated, updates.personalName, hosts)
     }
@@ -298,6 +307,9 @@ export async function updateHostNameAndEndpoint(
     next[index] = updated
     return next
   })
+  if (endpointChanged) {
+    noteHostEndpointReplaced(hostId)
+  }
 }
 
 /** Updates the in-memory token cache after post-auth token scrubbing. */

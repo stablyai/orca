@@ -9,7 +9,7 @@ export function getBrowserLinkRoutingShortcutLabel(
 ): string {
   return platform.isMac
     ? t('auto.components.settings.BrowserLinkRoutingSetting.shortcutMac', '⇧⌘-click')
-    : t('auto.components.settings.BrowserLinkRoutingSetting.shortcutOther', 'Shift+Ctrl+click')
+    : t('auto.components.settings.BrowserLinkRoutingSetting.shortcutOther', '⇧+Ctrl+click')
 }
 
 // Modifier inversion changes always-copy; use complete localized variants because sentence suffixes cannot be safely stitched across locales.
@@ -21,12 +21,12 @@ export function getBrowserLinkRoutingDescription(
   if (modifierInverts) {
     return t(
       'auto.components.settings.BrowserLinkRoutingSetting.descriptionBase',
-      'Open http(s) links from anywhere in Orca in its built-in browser. Sign-in pages still open in your system browser.'
+      'Open web links in Orca. Sign-in pages still use your system browser.'
     )
   }
   return t(
     'auto.components.settings.BrowserLinkRoutingSetting.description',
-    'Open http(s) links from anywhere in Orca in its built-in browser. Sign-in pages and {{shortcut}} always use your system browser.',
+    'Open web links in Orca. Sign-in pages and {{shortcut}} use your system browser.',
     { shortcut: getBrowserLinkRoutingShortcutLabel(platform, t) }
   )
 }
@@ -58,16 +58,16 @@ export function getLinkRoutingModifierDescription(
   },
   t: Translate = translate
 ): string {
-  const chord = isMac ? '⇧⌘' : 'Shift+Ctrl'
+  const chord = isMac ? '⇧⌘' : '⇧+Ctrl'
   return openLinksInApp
     ? t(
         'auto.components.settings.BrowserLinkRoutingModifierSetting.descriptionSystem',
-        'Links open in Orca, so {{chord}}+click sends one to your system browser instead.',
+        'Use {{chord}}+click to open a link in your system browser.',
         { chord }
       )
     : t(
         'auto.components.settings.BrowserLinkRoutingModifierSetting.descriptionOrca',
-        "Links open in your system browser. When enabled, {{chord}}+click opens one in Orca's built-in browser instead.",
+        'Use {{chord}}+click to open a link in Orca instead of your system browser.',
         { chord }
       )
 }
@@ -82,7 +82,7 @@ function getLinkRoutingBackgroundTitle(t: Translate = translate): string {
 function getLinkRoutingBackgroundDescription(t: Translate = translate): string {
   return t(
     'auto.components.settings.BrowserLinkRoutingBackgroundSetting.description',
-    'Links from the terminal, chat, and markdown join the browser without taking focus from where you clicked.'
+    'Open links from terminals, chats and Markdown without moving focus.'
   )
 }
 
@@ -130,7 +130,7 @@ export function getLinkPlacementSearchEntry(t: Translate = translate): SettingsS
     title: t('auto.components.settings.BrowserLinkPlacementSetting.title', 'Open links as'),
     description: t(
       'auto.components.settings.BrowserLinkPlacementSetting.description',
-      'Split opens a link beside the pane you clicked. Tab opens it as a tab in that pane.'
+      'Split opens beside the current pane. Tab opens inside it.'
     ),
     keywords: [
       ...translateSearchKeyword(

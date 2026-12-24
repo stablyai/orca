@@ -12,7 +12,7 @@ export function chatTerminalControlledHint(t: Translate = translate): string {
 export function chatTerminalControlledTooltip(t: Translate = translate): string {
   return t(
     'settings.appearance.chat.terminalControlledTooltip',
-    'Matching your terminal interface. Turn off Match terminal interface to change this.'
+    'Turn off Match terminal interface to customize this.'
   )
 }
 
@@ -26,7 +26,7 @@ export const getChatContrastEntriesByKey = createLocalizedCatalog(
         ),
         description: translate(
           'settings.appearance.chat.matchTerminalInterfaceDescription',
-          "Use your terminal interface's font and colors for the whole chat. Stays in sync if you change your terminal theme later."
+          'Keep chat fonts and colors in sync with your terminal.'
         ),
         targetSectionId: 'chat-match-terminal-interface'
       },
@@ -34,7 +34,7 @@ export const getChatContrastEntriesByKey = createLocalizedCatalog(
         title: translate('settings.appearance.chat.contrast', 'Contrast'),
         description: translate(
           'settings.appearance.chat.contrastDescription',
-          'How bright chat text is against the background. The right end matches the older, brighter look.'
+          'Adjust text brightness against the chat background.'
         ),
         targetSectionId: 'chat-contrast'
       }
@@ -83,7 +83,7 @@ const getChatAppearanceCatalog = createLocalizedCatalog(
         title: translate('settings.appearance.chat.codeTextSize', 'Code text size'),
         description: translate(
           'settings.appearance.chat.codeTextSizeDescription',
-          'Code blocks, inline code, commands and tool output.'
+          'Code blocks, commands and tool output.'
         ),
         keywords: [
           ...translateSearchKeyword('settings.appearance.chat.title', 'Chat UI'),
@@ -118,7 +118,7 @@ const getChatAppearanceCatalog = createLocalizedCatalog(
         title: translate('settings.appearance.chat.width', 'Width'),
         description: translate(
           'settings.appearance.chat.widthDescription',
-          'How wide messages and the message box can grow in a wide pane.'
+          'Limit the width of messages and the message box.'
         ),
         keywords: [
           translate('settings.appearance.chat.title', 'Chat UI'),
@@ -148,7 +148,7 @@ export function getChatAppearanceEntriesByKey(
       ...entries.textSize,
       description: t(
         'settings.appearance.chat.textSizeDescription',
-        'Messages, tool activity and the message box. {{increase}} / {{decrease}} in a chat change this too.',
+        'Applies to messages, activity and input. Adjust in chat with {{increase}} or {{decrease}}.',
         {
           increase: shortcuts?.increase ?? formatPrimaryShortcutLabel('zoom.in'),
           decrease: shortcuts?.decrease ?? formatPrimaryShortcutLabel('zoom.out')
