@@ -192,7 +192,8 @@ const HANDLERS: Record<PluginHostMethodName, BoundPluginHostMethod> = {
         terminals,
         services.listAgentStatuses(),
         // Only read when the workspace has agents: it reads the orchestration database.
-        () => services.listAgentTaskTitles?.() ?? new Map()
+        () => services.listAgentTaskTitles?.() ?? new Map(),
+        { includeExited: params?.includeExited === true }
       )
     }
   }),
