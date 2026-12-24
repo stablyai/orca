@@ -8,6 +8,7 @@ import { focusExistingMainWindow } from '../activation/focus-existing-window'
 import { requestRendererReply } from './renderer-reply-request'
 
 const AGENT_CHAT_FOCUS_TIMEOUT_MS = 10_000
+const REPLY_RESERVE_MS = 500
 const MAX_FOCUS_DELEGATION_HOPS = 2
 
 type DelegatedWindowResolver = (windowKey: string, tabId: string) => BrowserWindow | null
@@ -37,10 +38,11 @@ export async function focusAgentChatInWindow(
     if (remainingMs <= 0) {
       return { focused: false, scrolledToMessage: false }
     }
+    const rendererTimeoutMs = Math.max(0, remainingMs - REPLY_RESERVE_MS)
     const reply = await requestRendererReply<AgentChatFocusReply>(currentWindow, {
       requestChannel: 'ui:focusAgentChat',
       replyChannel: 'ui:agentChatFocusReply',
-      payload: currentTarget,
+      payload: { ...currentTarget, timeoutMs: rendererTimeoutMs },
       timeoutMs: remainingMs,
       timeoutError: 'agent_chat_focus_timeout'
     })

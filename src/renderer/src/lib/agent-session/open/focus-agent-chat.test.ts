@@ -2,13 +2,42 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import { workspaceIdentityOf } from '../../../../../shared/window-ownership/window-claims'
-import { useAgentChatMessageFocusTarget } from './agent-chat-message-focus-target'
+import { worktreeWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+import {
+  settleAgentChatMessageFocus,
+  useAgentChatMessageFocusTarget
+} from './agent-chat-message-focus-target'
+
+type MockTab = {
+  id: string
+  worktreeId: string
+  groupId: string
+  contentType: string
+  entityId: string
+}
 
 const mocks = vi.hoisted(() => {
   const state: {
-    unifiedTabsByWorktree: Record<string, readonly unknown[]>
+    activeView: string
+    activeWorkspaceKey: string | null
+    activeWorktreeId: string | null
+    activePendingCreationId: string | null
+    pendingWorktreeCreations: Record<string, unknown>
+    activeGroupIdByWorktree: Record<string, string>
+    groupsByWorktree: Record<
+      string,
+      { id: string; worktreeId: string; activeTabId: string | null }[]
+    >
+    unifiedTabsByWorktree: Record<string, readonly MockTab[]>
     worktreesByRepo: Record<string, readonly unknown[]>
   } = {
+    activeView: 'terminal',
+    activeWorkspaceKey: null,
+    activeWorktreeId: null,
+    activePendingCreationId: null,
+    pendingWorktreeCreations: {},
+    activeGroupIdByWorktree: {},
+    groupsByWorktree: {},
     unifiedTabsByWorktree: {},
     worktreesByRepo: {}
   }
@@ -49,21 +78,40 @@ vi.mock('@/store/index', () => ({
 import { setWindowOwnershipSnapshot } from '@/lib/workspace/ownership/window-ownership-client'
 import { focusAgentChat } from './focus-agent-chat'
 
+function setActiveChatTab(worktreeId: string, tabId: string, sessionId: string, view = 'terminal') {
+  mocks.state.activeView = view
+  mocks.state.activeWorkspaceKey = worktreeWorkspaceKey(worktreeId)
+  mocks.state.activeWorktreeId = worktreeId
+  mocks.state.activeGroupIdByWorktree = { [worktreeId]: 'g1' }
+  mocks.state.groupsByWorktree = { [worktreeId]: [{ id: 'g1', worktreeId, activeTabId: tabId }] }
+  mocks.state.unifiedTabsByWorktree = {
+    [worktreeId]: [
+      { id: tabId, worktreeId, groupId: 'g1', contentType: 'agent-session', entityId: sessionId }
+    ]
+  }
+}
+
 afterEach(() => {
   mocks.activateAndRevealWorkspace.mockReset().mockReturnValue(true)
   mocks.activateStructuredAgentSessionTab.mockReset().mockReturnValue(true)
   mocks.activateAiVaultStructuredSession.mockReset().mockResolvedValue(true)
+  mocks.state.activeView = 'terminal'
+  mocks.state.activeWorkspaceKey = null
+  mocks.state.activeWorktreeId = null
+  mocks.state.activePendingCreationId = null
+  mocks.state.pendingWorktreeCreations = {}
+  mocks.state.activeGroupIdByWorktree = {}
+  mocks.state.groupsByWorktree = {}
   mocks.state.unifiedTabsByWorktree = {}
   useAgentChatMessageFocusTarget.setState({ target: null })
   setWindowOwnershipSnapshot({ claims: [], ownerByWorkspace: {} }, { hydrated: false })
+  vi.useRealTimers()
 })
 
 describe('focusAgentChat', () => {
   it('delegates to the tab owner window instead of reporting focused: true or dropping messageId', async () => {
     const ws = workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, 'wt-1')
-    mocks.state.unifiedTabsByWorktree = {
-      'wt-1': [{ id: 'agent-chat-tab-v1-99', contentType: 'agent-session', entityId: 'sess-1' }]
-    }
+    setActiveChatTab('wt-1', 'agent-chat-tab-v1-99', 'sess-1')
     setWindowOwnershipSnapshot(
       {
         claims: [],
@@ -120,5 +168,72 @@ describe('focusAgentChat', () => {
     })
     expect(mocks.activateAiVaultStructuredSession).not.toHaveBeenCalled()
     expect(useAgentChatMessageFocusTarget.getState().target).toBeNull()
+  })
+
+  it('skips message scroll wait when remaining timeoutMs is exhausted and bounds shorter budgets', async () => {
+    vi.useFakeTimers()
+    setActiveChatTab('wt-1', 'tab-1', 'sess-1')
+
+    const immediate = await focusAgentChat({
+      worktreeId: 'wt-1',
+      sessionId: 'sess-1',
+      tabId: 'tab-1',
+      messageId: 'msg-1',
+      timeoutMs: 0
+    })
+    expect(immediate).toEqual({ focused: true, scrolledToMessage: false })
+    expect(useAgentChatMessageFocusTarget.getState().target).toBeNull()
+
+    const bounded = focusAgentChat({
+      worktreeId: 'wt-1',
+      sessionId: 'sess-1',
+      tabId: 'tab-1',
+      messageId: 'msg-1',
+      timeoutMs: 1_500
+    })
+    expect(useAgentChatMessageFocusTarget.getState().target?.messageId).toBe('msg-1')
+    await vi.advanceTimersByTimeAsync(1_500)
+    await expect(bounded).resolves.toEqual({ focused: true, scrolledToMessage: false })
+  })
+
+  it('returns focused: false when the user switches away while awaiting message scroll', async () => {
+    setActiveChatTab('wt-1', 'tab-1', 'sess-1')
+    const pending = focusAgentChat({
+      worktreeId: 'wt-1',
+      sessionId: 'sess-1',
+      tabId: 'tab-1',
+      messageId: 'msg-42'
+    })
+    const scrollTarget = useAgentChatMessageFocusTarget.getState().target!
+    expect(scrollTarget).not.toBeNull()
+
+    // User switches to another chat session before scrolling settles.
+    setActiveChatTab('wt-2', 'tab-2', 'sess-other')
+    settleAgentChatMessageFocus(scrollTarget, true)
+    await expect(pending).resolves.toEqual({ focused: false, scrolledToMessage: false })
+
+    // Also returns focused: false if the user leaves the terminal view (e.g. board/settings).
+    setActiveChatTab('wt-1', 'tab-1', 'sess-1')
+    const viewSwitch = focusAgentChat({
+      worktreeId: 'wt-1',
+      sessionId: 'sess-1',
+      tabId: 'tab-1',
+      messageId: 'msg-43'
+    })
+    const viewTarget = useAgentChatMessageFocusTarget.getState().target!
+    mocks.state.activeView = 'board'
+    settleAgentChatMessageFocus(viewTarget, false)
+    await expect(viewSwitch).resolves.toEqual({ focused: false, scrolledToMessage: false })
+
+    // Still returns focused: true, scrolledToMessage: true when the target chat remains active.
+    setActiveChatTab('wt-1', 'tab-1', 'sess-1')
+    const stayed = focusAgentChat({
+      worktreeId: 'wt-1',
+      sessionId: 'sess-1',
+      tabId: 'tab-1',
+      messageId: 'msg-44'
+    })
+    settleAgentChatMessageFocus(useAgentChatMessageFocusTarget.getState().target!, true)
+    await expect(stayed).resolves.toEqual({ focused: true, scrolledToMessage: true })
   })
 })

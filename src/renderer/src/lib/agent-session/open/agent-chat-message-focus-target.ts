@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 
-const DEFAULT_MESSAGE_FOCUS_TIMEOUT_MS = 6_000
+export const DEFAULT_MESSAGE_FOCUS_TIMEOUT_MS = 6_000
 
 export type AgentChatMessageFocusTarget = {
   sessionId: string

@@ -3,7 +3,10 @@ import type { NativeChatDiffReveal } from '../../../../../../shared/native-chat/
 import { nativeChatSlotIndexOf } from '../../conversation/slots/native-chat-transcript-slot-selection'
 import type { NativeChatTranscriptSlot } from '../../conversation/slots/native-chat-transcript-slots'
 import { NativeChatViewTabContext } from '../../pane/ownership/native-chat-view-memory'
-import type { NativeChatRailJump } from './use-native-chat-rail-jump-landing'
+import type {
+  NativeChatRailJump,
+  NativeChatRailJumpSettleReason
+} from './use-native-chat-rail-jump-landing'
 
 type NavigationRequest =
   | { kind: 'diff'; target: NativeChatDiffReveal }
@@ -36,42 +39,60 @@ export function useNativeChatNavigationRequest(
     [tabId, conversation, transcriptKey]
   )
   const [request, setRequest] = useState<ActiveNavigation | null>(null)
-  const railController = useRef<{ owner: string; controller: AbortController } | null>(null)
+  const railController = useRef<{
+    owner: string
+    controller: AbortController
+    abort: (reason: NativeChatRailJumpSettleReason) => void
+  } | null>(null)
   const owner = isVisible ? ownerKey : null
+  const clearActiveRail = useCallback((reason: NativeChatRailJumpSettleReason) => {
+    const active = railController.current
+    if (!active) {
+      return
+    }
+    railController.current = null
+    active.abort(reason)
+  }, [])
   useLayoutEffect(() => {
     return () => {
       const active = railController.current
       if (active?.owner === owner) {
         railController.current = null
-        active.controller.abort()
+        active.abort('aborted')
       }
     }
   }, [owner])
   const issue = useCallback(
     (next: NavigationRequest | null): (() => boolean) => {
-      railController.current?.controller.abort()
-      railController.current = null
+      clearActiveRail(next !== null ? 'superseded' : 'aborted')
       if (next?.kind === 'rail') {
         if (owner === null) {
-          next.onSettled?.(false)
+          next.onSettled?.(false, 'aborted')
           setRequest(null)
           return () => false
         }
         const controller = new AbortController()
         let settled = false
+        let abortReason: NativeChatRailJumpSettleReason = 'aborted'
         const report = next.onSettled
-          ? (landed: boolean) => {
+          ? (landed: boolean, reason?: NativeChatRailJumpSettleReason) => {
               if (settled) {
                 return
               }
               settled = true
-              next.onSettled?.(landed)
+              next.onSettled?.(landed, reason)
             }
           : undefined
         if (report) {
-          controller.signal.addEventListener('abort', () => report(false), { once: true })
+          controller.signal.addEventListener('abort', () => report(false, abortReason), {
+            once: true
+          })
         }
-        railController.current = { owner, controller }
+        const abort = (reason: NativeChatRailJumpSettleReason): void => {
+          abortReason = reason
+          controller.abort()
+        }
+        railController.current = { owner, controller, abort }
         setRequest({
           ...next,
           ...(report ? { onSettled: report } : {}),
@@ -83,7 +104,7 @@ export function useNativeChatNavigationRequest(
             return false
           }
           railController.current = null
-          controller.abort()
+          abort('aborted')
           setRequest(null)
           return true
         }
@@ -91,13 +112,14 @@ export function useNativeChatNavigationRequest(
       setRequest(next)
       return () => false
     },
-    [owner]
+    [clearActiveRail, owner]
   )
   const cancelRailJump = useCallback(() => {
     if (railController.current) {
-      issue(null)
+      clearActiveRail('superseded')
+      setRequest(null)
     }
-  }, [issue])
+  }, [clearActiveRail])
   const sequence = useRef(0)
   const nextRequestId = useCallback(() => {
     sequence.current += 1

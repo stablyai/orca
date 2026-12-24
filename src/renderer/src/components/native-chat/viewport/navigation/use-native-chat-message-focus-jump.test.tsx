@@ -17,27 +17,31 @@ import {
 
 vi.mock('@/store', () => ({ useAppStore: { getState: () => ({ unifiedTabsByWorktree: {} }) } }))
 
-function makeSlot(id: string): NativeChatMessageSlot {
-  const message: NativeChatMessage = {
-    id,
-    role: 'assistant',
-    source: 'transcript',
-    timestamp: null,
-    blocks: []
-  }
+const makeSlot = (id: string) =>
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: navigation reads only kind, message, turnKey and updates.
-  return { kind: 'message', message, turnKey: id } as unknown as NativeChatMessageSlot
-}
+  ({
+    kind: 'message',
+    message: {
+      id,
+      role: 'assistant',
+      source: 'transcript',
+      timestamp: null,
+      blocks: []
+    } satisfies NativeChatMessage,
+    turnKey: id
+  }) as unknown as NativeChatMessageSlot
 
-const slotRecent = makeSlot('msg-recent')
-const slotOlder = makeSlot('msg-older')
-const initialSlots = [slotRecent]
-const pagedSlots = [slotOlder, slotRecent]
+const initialSlots = [makeSlot('msg-recent')]
+const pagedSlots = [makeSlot('msg-older'), initialSlots[0]!]
 
-type ChatProps = {
-  historyLoaded: boolean
-  isVisible: boolean
-  renderRows: boolean
+type ChatProps = { historyLoaded: boolean; isVisible: boolean; renderRows: boolean }
+
+function focusMessage(messageId: string, timeoutMs = 5_000) {
+  let pending!: ReturnType<typeof requestAgentChatMessageFocus>
+  act(() => {
+    pending = requestAgentChatMessageFocus('chat-1', messageId, timeoutMs)
+  })
+  return pending
 }
 
 function mountChat(
@@ -153,10 +157,7 @@ describe('useNativeChatMessageFocusJump', () => {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: happy-dom does not implement Web Animations API on Element.
     row.animate = animate as unknown as HTMLElement['animate']
 
-    let pending!: ReturnType<typeof requestAgentChatMessageFocus>
-    act(() => {
-      pending = requestAgentChatMessageFocus('chat-1', 'msg-recent', 5_000)
-    })
+    const pending = focusMessage('msg-recent')
 
     await expect(pending.promise).resolves.toBe(true)
     expect(scrollMessageToTop).toHaveBeenCalledOnce()
@@ -184,9 +185,7 @@ describe('useNativeChatMessageFocusJump', () => {
     expect(chat.scrollMessageToTop).toHaveBeenCalledOnce()
 
     act(() => chat.update({ renderRows: false }))
-    act(() => {
-      pending = requestAgentChatMessageFocus('chat-1', 'msg-recent', 5_000)
-    })
+    pending = focusMessage('msg-recent')
     act(() => chat.update({ isVisible: false }))
     await expect(pending.promise).resolves.toBe(false)
     expect(chat.releaseHistory).toHaveBeenCalled()
@@ -200,10 +199,7 @@ describe('useNativeChatMessageFocusJump', () => {
     } as unknown as AgentJournalRenderItem
     const chat = mountChat({ journalItems: [pendingApproval] })
 
-    let pending!: ReturnType<typeof requestAgentChatMessageFocus>
-    act(() => {
-      pending = requestAgentChatMessageFocus('chat-1', 'approval-1', 5_000)
-    })
+    const pending = focusMessage('approval-1')
     await expect(pending.promise).resolves.toBe(false)
     expect(chat.loadEarlier).not.toHaveBeenCalled()
     expect(chat.scrollMessageToTop).not.toHaveBeenCalled()
@@ -212,10 +208,7 @@ describe('useNativeChatMessageFocusJump', () => {
 
   it('pages older history until the requested message loads, then scrolls and resolves true', async () => {
     const { page, loadEarlier, scrollMessageToTop, rerenderLoaded } = mountChat()
-    let pending!: ReturnType<typeof requestAgentChatMessageFocus>
-    act(() => {
-      pending = requestAgentChatMessageFocus('chat-1', 'msg-older', 5_000)
-    })
+    const pending = focusMessage('msg-older')
     await waitFor(() => expect(loadEarlier).toHaveBeenCalledOnce())
     act(() => {
       rerenderLoaded()
@@ -229,10 +222,7 @@ describe('useNativeChatMessageFocusJump', () => {
   it('aborts pending paging and releases history on timeout so a late page cannot scroll', async () => {
     vi.useFakeTimers()
     const chat = mountChat()
-    let pending!: ReturnType<typeof requestAgentChatMessageFocus>
-    act(() => {
-      pending = requestAgentChatMessageFocus('chat-1', 'msg-older', 6_000)
-    })
+    const pending = focusMessage('msg-older', 6_000)
     expect(chat.loadEarlier).toHaveBeenCalledOnce()
 
     await act(async () => {
@@ -254,17 +244,14 @@ describe('useNativeChatMessageFocusJump', () => {
     const { loadEarlier, scrollMessageToTop, releaseHistory } = mountChat({
       loadEarlierResult: 'exhausted'
     })
-    let pending!: ReturnType<typeof requestAgentChatMessageFocus>
-    act(() => {
-      pending = requestAgentChatMessageFocus('chat-1', 'msg-missing', 5_000)
-    })
+    const pending = focusMessage('msg-missing')
     await expect(pending.promise).resolves.toBe(false)
     expect(loadEarlier).toHaveBeenCalledOnce()
     expect(releaseHistory).toHaveBeenCalledOnce()
     expect(scrollMessageToTop).not.toHaveBeenCalled()
   })
 
-  it('supersedes an earlier pending request without cancelling a newer navigation or subagent sheet', async () => {
+  it('supersedes an earlier pending request without cancelling a newer navigation or releasing history', async () => {
     mountChat({ subagentId: 'sub-1' })
     const first = requestAgentChatMessageFocus('chat-1', 'msg-recent', 5_000)
     expect(useAgentChatMessageFocusTarget.getState().target?.messageId).toBe('msg-recent')
@@ -275,18 +262,26 @@ describe('useNativeChatMessageFocusJump', () => {
     cleanup()
 
     const chat = mountChat({ renderRows: false })
-    let stale!: ReturnType<typeof requestAgentChatMessageFocus>
-    act(() => {
-      stale = requestAgentChatMessageFocus('chat-1', 'msg-older', 5_000)
-    })
-    // A newer user rail selection takes over; cancelling the superseded focus request must not abort it.
+    // Loaded slot with unmounted row: focus jump is in the queued rail-landing phase.
+    let stale = focusMessage('msg-recent')
     act(() => {
       chat.navigation().selectRailItem({ id: 'msg-recent', slotIndex: 0 })
     })
     await expect(stale.promise).resolves.toBe(false)
+    expect(chat.releaseHistory).not.toHaveBeenCalled()
     stale.cancel()
     act(() => chat.update({ renderRows: true }))
     await waitFor(() => expect(chat.scrollMessageToTop).toHaveBeenCalledOnce())
     expect(chat.releaseHistory).not.toHaveBeenCalled()
+
+    // Timeout during a queued rail jump (not superseded) still releases history.
+    vi.useFakeTimers()
+    act(() => chat.update({ renderRows: false }))
+    stale = focusMessage('msg-recent')
+    await act(async () => {
+      vi.advanceTimersByTime(5_000)
+    })
+    await expect(stale.promise).resolves.toBe(false)
+    expect(chat.releaseHistory).toHaveBeenCalledOnce()
   })
 })

@@ -5,12 +5,14 @@ import { nativeChatSlotIndexOf } from '../../conversation/slots/native-chat-tran
 import type { NativeChatTranscriptSlot } from '../../conversation/slots/native-chat-transcript-slots'
 import { botUpdateMemberIds } from '../../conversation/slots/native-chat-bot-chat-folds'
 
+export type NativeChatRailJumpSettleReason = 'superseded' | 'aborted'
+
 export type NativeChatRailJump = {
   messageId: string
   requestId: number
   offset?: number
   highlight?: true
-  onSettled?: (landed: boolean) => void
+  onSettled?: (landed: boolean, reason?: NativeChatRailJumpSettleReason) => void
   signal: AbortSignal
 }
 

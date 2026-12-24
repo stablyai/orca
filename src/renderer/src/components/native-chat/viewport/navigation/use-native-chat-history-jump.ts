@@ -3,6 +3,7 @@
 import { useCallback, useLayoutEffect, useReducer, useRef, useState } from 'react'
 import type { NativeChatRailItem } from '../rail/native-chat-message-rail-items'
 import type { NativeChatOlderPageResult } from '../history/native-chat-pagination'
+import type { NativeChatRailJumpSettleReason } from './use-native-chat-rail-jump-landing'
 
 /** Bound runaway paging beyond any expected session size. */
 export const NATIVE_CHAT_HISTORY_JUMP_MAX_PAGES = 1000
@@ -19,7 +20,7 @@ export type NativeChatHistoryJumpTarget =
       budget?: { pages: number }
       highlight?: true
       /** Confirmed once the viewport actually scrolls to (or abandons) this item. */
-      onLanding?: (landed: boolean) => void
+      onLanding?: (landed: boolean, reason?: NativeChatRailJumpSettleReason) => void
       /** Receives a scoped canceller for the rail jump queued for this item. */
       onRailJump?: (cancel: () => boolean) => void
     }

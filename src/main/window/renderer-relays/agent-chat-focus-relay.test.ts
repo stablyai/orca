@@ -29,7 +29,8 @@ vi.mock('../activation/focus-existing-window', () => ({
 import { agentChatFocusWindowNotifier, focusAgentChatInWindow } from './agent-chat-focus-relay'
 
 function createFakeWindow(
-  responder: (request: AgentChatFocusRequest) => Omit<AgentChatFocusReply, 'requestId'>
+  responder: (request: AgentChatFocusRequest) => Omit<AgentChatFocusReply, 'requestId'>,
+  delayMs?: number
 ) {
   const sent: AgentChatFocusRequest[] = []
   const webContents = Object.assign(new EventEmitter(), {
@@ -37,10 +38,15 @@ function createFakeWindow(
     isLoadingMainFrame: (): boolean => false,
     send: (_channel: string, request: AgentChatFocusRequest) => {
       sent.push(request)
-      queueMicrotask(() => {
+      const sendReply = () => {
         const reply: AgentChatFocusReply = { requestId: request.requestId, ...responder(request) }
         mocks.ipcMain?.emit('ui:agentChatFocusReply', { sender: webContents }, reply)
-      })
+      }
+      if (delayMs !== undefined) {
+        setTimeout(sendReply, delayMs)
+      } else {
+        queueMicrotask(sendReply)
+      }
     }
   })
   const window = Object.assign(new EventEmitter(), { isDestroyed: () => false, webContents })
@@ -50,6 +56,7 @@ function createFakeWindow(
 
 afterEach(() => {
   mocks.focusExistingMainWindow.mockReset()
+  vi.useRealTimers()
 })
 
 describe('focusAgentChatInWindow', () => {
@@ -151,5 +158,52 @@ describe('focusAgentChatInWindow', () => {
     expect(winA.sent).toHaveLength(1)
     expect(winB.sent).toHaveLength(1)
     expect(mocks.focusExistingMainWindow).not.toHaveBeenCalled()
+  })
+
+  it('propagates the reduced remaining budget with reply reserve across delegated hops', async () => {
+    vi.useFakeTimers()
+    const initial = createFakeWindow(
+      () => ({
+        focused: false,
+        scrolledToMessage: false,
+        delegateToWindowKey: 'tab-win-2',
+        delegateTabId: 'agent-chat-tab-v1-abc'
+      }),
+      3_500
+    )
+    const owner = createFakeWindow(() => ({
+      focused: true,
+      scrolledToMessage: true
+    }))
+
+    const pending = focusAgentChatInWindow(
+      initial.window,
+      { worktreeId: 'wt-1', sessionId: 'sess-1', tabId: 'agent-session:sess-1', messageId: 'm1' },
+      (key) => (key === 'tab-win-2' ? owner.window : null)
+    )
+    await vi.advanceTimersByTimeAsync(3_500)
+    const result = await pending
+
+    expect(result).toEqual({ focused: true, scrolledToMessage: true })
+    expect(initial.sent[0]?.timeoutMs).toBe(9_500)
+    expect(owner.sent[0]?.timeoutMs).toBe(6_000)
+
+    const slowInitial = createFakeWindow(
+      () => ({
+        focused: false,
+        scrolledToMessage: false,
+        delegateToWindowKey: 'tab-win-3'
+      }),
+      9_700
+    )
+    const lateOwner = createFakeWindow(() => ({ focused: true, scrolledToMessage: false }))
+    const latePending = focusAgentChatInWindow(
+      slowInitial.window,
+      { worktreeId: 'wt-1', sessionId: 'sess-1', tabId: 'agent-session:sess-1', messageId: 'm1' },
+      (key) => (key === 'tab-win-3' ? lateOwner.window : null)
+    )
+    await vi.advanceTimersByTimeAsync(9_700)
+    await expect(latePending).resolves.toEqual({ focused: true, scrolledToMessage: false })
+    expect(lateOwner.sent[0]?.timeoutMs).toBe(0)
   })
 })

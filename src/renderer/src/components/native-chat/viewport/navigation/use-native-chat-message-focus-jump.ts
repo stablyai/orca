@@ -93,7 +93,7 @@ export function useNativeChatMessageFocusJump({
         kind: 'item',
         id: focusTarget.messageId,
         highlight: true,
-        onLanding: (landed) => complete(landed, true),
+        onLanding: (landed, reason) => complete(landed, reason !== 'superseded'),
         onRailJump: (cancel) => {
           cancelRail = cancel
         }

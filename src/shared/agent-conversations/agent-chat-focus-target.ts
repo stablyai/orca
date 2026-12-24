@@ -3,6 +3,9 @@ export type AgentChatFocusTarget = {
   sessionId: string
   tabId: string
   messageId?: string
+  /** Remaining focus/scroll budget in ms propagated from main so renderer scroll waiting finishes
+   *  before main's IPC deadline. */
+  timeoutMs?: number
 }
 
 export type AgentChatFocusRequest = AgentChatFocusTarget & { requestId: string }
