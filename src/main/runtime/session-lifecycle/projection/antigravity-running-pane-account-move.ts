@@ -16,6 +16,7 @@ import type {
   AntigravityUnheldTerminalsMove
 } from './antigravity-running-pane-move-types'
 import { LimitedAgyTerminalMove, limitedAgyTerminals } from './antigravity-limited-terminal-move'
+import { continueAgyTerminalNote } from './antigravity-terminal-note'
 import { agyTerminalIsForeign } from '../../../antigravity/agy-terminal-authority'
 import type { ClaudeAccountSwitchRunningSessions } from '../../../../shared/agent-accounts/claude/claude-account-switch-settings'
 import type { ClaudeHostRunningSessionsMove } from '../../../../shared/agent-accounts/managed-account-types'
@@ -44,7 +45,7 @@ export abstract class OrcaRuntimeWithAntigravityRunningPaneAccountMove extends O
     isStillRunning: (ptyId) =>
       this.agyTerminalNotes.has(ptyId) && this.ptysById.get(ptyId)?.connected === true,
     restart: (terminals, wanted) =>
-      this.planAgy(async () => this.restartAgyTerminals(terminals(), wanted), undefined)
+      this.planAgy(async () => this.restartAgyTerminals(terminals(), wanted, true), undefined)
   })
 
   onAntigravityAccountSwitched = (
@@ -192,7 +193,8 @@ export abstract class OrcaRuntimeWithAntigravityRunningPaneAccountMove extends O
    *  none is known; says what it did. */
   private restartAgyTerminals(
     terminals: readonly AgyTerminal[],
-    wanted = () => true
+    wanted = () => true,
+    keepsUnsentText = false
   ): ClaudeHostRunningSessionsMove {
     const restart = terminals.filter(this.canRestartAgy)
     const fresh = restart.filter((terminal) => terminal.session === null).length
@@ -200,7 +202,7 @@ export abstract class OrcaRuntimeWithAntigravityRunningPaneAccountMove extends O
     this.agyPaneRestarts = this.agyPaneRestarts
       .then(async () => {
         for (const { pty, session } of restart) {
-          await this.restartAgyTerminal(pty.ptyId, session, wanted)
+          await this.restartAgyTerminal(pty.ptyId, session, wanted, keepsUnsentText)
         }
       })
       .catch((error: unknown) =>
@@ -218,14 +220,17 @@ export abstract class OrcaRuntimeWithAntigravityRunningPaneAccountMove extends O
   private async restartAgyTerminal(
     ptyId: string,
     session: AgentProviderSessionMetadata | null,
-    wanted = () => true
+    wanted: () => boolean,
+    keepsUnsentText: boolean
   ) {
     try {
       const r = await this.restartAgentPaneInPlace(
         ptyId,
         { agent: 'antigravity', providerSession: session },
-        () => this.agyTerminalStillMoves(ptyId, session),
-        wanted
+        async () =>
+          (await this.agyTerminalStillMoves(ptyId, session)) &&
+          !(keepsUnsentText && (await this.readUnsentText(ptyId)) === true),
+        () => wanted() && !(keepsUnsentText && this.composerHoldsUnsentText(ptyId))
       )
       if (r.ok) {
         this.forgetAgyInvocation(ptyId)
@@ -280,22 +285,10 @@ export abstract class OrcaRuntimeWithAntigravityRunningPaneAccountMove extends O
       if (!terminal || running !== true) {
         continue
       }
-      const conversationId = terminal.session?.id ?? null
       const noted = this.agyTerminalNotes.get(pty.ptyId)
-      const sameInvocation = Boolean(
-        noted &&
-        (!noted.conversationId || !conversationId || noted.conversationId === conversationId)
-      )
-      const account = sameInvocation ? noted!.account : unnoted
-      const exit =
-        sameInvocation && noted ? noted.exit : (noted?.exit(), AGY_HOST_SELECTION.track(account))
-      this.agyTerminalNotes.set(pty.ptyId, {
-        account,
-        conversationId: conversationId ?? noted?.conversationId ?? null,
-        exit,
-        ...(!sameInvocation || noted?.inferred ? { inferred: true as const } : {})
-      })
-      listed.push({ ...terminal, account })
+      const note = continueAgyTerminalNote(noted, terminal.session?.id ?? null, unnoted)
+      this.agyTerminalNotes.set(pty.ptyId, note)
+      listed.push({ ...terminal, account: note.account })
     }
     return listed
   }
