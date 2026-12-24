@@ -126,7 +126,7 @@ const UsageLimitLine = React.memo(function UsageLimitLine({
         role="img"
         aria-label={[reading, caption].filter(Boolean).join(', ')}
         className={cn(
-          'col-span-full grid min-h-5 grid-cols-subgrid items-center @max-[240px]:py-0.5',
+          'col-span-full grid min-h-5 grid-cols-subgrid items-center py-0.5',
           dimmed && 'opacity-50'
         )}
       >
