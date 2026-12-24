@@ -89,6 +89,7 @@ async function checkpointThroughLetter() {
       await symlink(sibling, letter, 'junction')
     },
     check: () => service.checkRewindCheckpoint({ ...chat, isWorkspaceBusy }),
+    preflight: () => service.preflightRestoreForRewind({ ...chat, isWorkspaceBusy }),
     restore: () => service.restoreForRewind({ ...chat, operationId: 'rewind', isWorkspaceBusy }),
     removeSiblingNewFile: () => rm(path.join(sibling, 'new.txt')),
     siblingFiles: () =>
@@ -122,6 +123,14 @@ it('leaves a sibling worktree alone once the drive letter leads to it, however l
     .mockResolvedValueOnce('//wsl/ubuntu/home/dev')
   await expect(chat.restore()).resolves.toEqual({ ok: false, reason: 'file-restore-failed' })
   await expect(chat.siblingFiles()).resolves.toEqual(['other work\n', 'other work\n'])
+})
+
+it('refuses a confirmed rewind with the reason about the drive, not as an unavailable snapshot', async () => {
+  const chat = await checkpointThroughLetter()
+  target.read = async () => '//wsl/debian/home/dev'
+  await expect(chat.preflight()).resolves.toBe('folder-changed')
+  target.read = async () => null
+  await expect(chat.preflight()).resolves.toBe('folder-unverified')
 })
 
 it('keeps the backup and says where it is when the letter changes between two rounds of writes', async () => {
