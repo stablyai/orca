@@ -133,11 +133,8 @@ export function DashboardAgentRowTrailingControls({
               'can-hover:opacity-0 transition-opacity duration-150',
               'group-hover/agent-row:opacity-100 focus-visible:opacity-100'
             )}
-            aria-label={t(
-              'auto.components.dashboard.DashboardAgentRow.b06e13fcf7',
-              'Dismiss agent'
-            )}
-            title={t('auto.components.dashboard.DashboardAgentRow.5ae84475cc', 'Dismiss')}
+            aria-label={t('components.dashboard.agentRow.closeAgent', 'Close agent')}
+            title={t('components.dashboard.agentRow.close', 'Close')}
           >
             <X className="size-3.5" />
           </button>
@@ -154,8 +151,8 @@ export function DashboardAgentRowTrailingControls({
             'can-hover:opacity-0 transition-opacity duration-150',
             'group-hover/agent-row:opacity-100 focus-visible:opacity-100'
           )}
-          aria-label={t('auto.components.dashboard.DashboardAgentRow.b06e13fcf7', 'Dismiss agent')}
-          title={t('auto.components.dashboard.DashboardAgentRow.5ae84475cc', 'Dismiss')}
+          aria-label={t('components.dashboard.agentRow.closeAgent', 'Close agent')}
+          title={t('components.dashboard.agentRow.close', 'Close')}
         >
           <X className="size-3.5" />
         </button>
