@@ -205,8 +205,8 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
     sendBlockedReason: hostSendGate.sendBlockedReason ?? install.sendBlockedReason
   })
   const followUps = useNativeChatFollowUps({
-    agent: activeAgent,
-    sessionId: props.sessionId,
+    pane: activeProps,
+    readOnly: install.unavailableHint !== undefined,
     controller,
     transport,
     focusComposer
