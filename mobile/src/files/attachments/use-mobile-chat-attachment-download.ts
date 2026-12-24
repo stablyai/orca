@@ -11,7 +11,7 @@ import {
 } from '../media/mobile-progressive-media-source'
 import {
   TEXT_ATTACHMENT_HOST_UPDATE_ERROR,
-  useMobileChatAttachmentReader
+  type useMobileChatAttachmentReader
 } from './mobile-chat-attachment-read'
 import {
   attachmentBase64Ranges,
