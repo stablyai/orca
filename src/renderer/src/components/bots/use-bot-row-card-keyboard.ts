@@ -30,6 +30,29 @@ export function useBotRowCardKeyboard({
     nodes.trigger.current?.focus(options)
     returning.current = false
   }
+  // Offline the title is disabled and takes no focus, so the row around it does. Not part of toRow:
+  // the card's onFocus goes through the title and back, which would loop on a focusable row.
+  const backToRow = (options?: FocusOptions): void => {
+    toRow(options)
+    const title = nodes.trigger.current
+    const row = title?.matches(':disabled') && title.closest<HTMLElement>('[data-bot-item]')
+    if (row) {
+      const drop = (event: FocusEvent): void => {
+        // A window losing focus blurs the row too, which keeps it.
+        if (document.activeElement !== row) {
+          row.removeAttribute('tabindex')
+          row.removeEventListener('blur', drop)
+          // Else a card left open by the host dropping would stay after focus moves on.
+          if (event.relatedTarget && !inCard(event.relatedTarget)) {
+            closeCard()
+          }
+        }
+      }
+      row.tabIndex = -1
+      row.addEventListener('blur', drop)
+      row.focus(options)
+    }
+  }
   const { trigger: rowNode, card: cardNode } = nodes
   // The card's own close (an answer sent from it) hands focus back to the row, as Escape does.
   const close = useCallback((): void => {
@@ -53,15 +76,7 @@ export function useBotRowCardKeyboard({
             return
           }
           if (by === 'escape') {
-            toRow()
-            // Offline the title is disabled and takes no focus, so the row around it does.
-            const title = nodes.trigger.current
-            const row = title?.matches(':disabled') && title.closest<HTMLElement>('[data-bot-item]')
-            if (row) {
-              row.tabIndex = -1
-              row.addEventListener('blur', () => row.removeAttribute('tabindex'), { once: true })
-              row.focus()
-            }
+            backToRow()
           }
         }
         root.onOpenChange(next)
@@ -124,7 +139,7 @@ export function useBotRowCardKeyboard({
         if (event.shiftKey) {
           event.preventDefault()
         }
-        toRow()
+        backToRow()
       },
       onFocus: (event: React.FocusEvent): void => {
         event.stopPropagation()
@@ -157,7 +172,7 @@ export function useBotRowCardKeyboard({
           event.target.matches(':disabled, [inert] *')
         ) {
           event.stopPropagation()
-          toRow({ preventScroll: true })
+          backToRow({ preventScroll: true })
           return
         }
         // Focus left for elsewhere: the row's list hears it, as for a blur of the row itself.
