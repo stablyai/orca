@@ -2,6 +2,7 @@ import type { TerminalLeafMoveRequest } from '../../../../../shared/workspace-la
 import { toHostSessionTabId } from '../../../../../shared/workspace-layout/terminal-surface-id'
 import { makePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
 import { isRecoverableRemoteRuntimeConnectionError } from '../../../../../shared/remote-runtime/remote-runtime-client-error-classification'
+import { errorMessage } from '../../../../../shared/errors/error-message'
 import { useAppStore } from '../../../store/index'
 import { unwrapRuntimeRpcResult } from '../../rpc/calls/runtime-rpc-result'
 import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-selector'
@@ -32,10 +33,7 @@ export async function moveWebRuntimeLeafToNewTab(
       timeoutMs: 15_000
     })
   } catch (error) {
-    console.warn(
-      '[web-runtime-session] no answer to the pane move:',
-      error instanceof Error ? error.message : String(error)
-    )
+    console.warn('[web-runtime-session] no answer to the pane move:', errorMessage(error))
     return 'unknown'
   }
   // Why: the bridge answers a lost transport as an error envelope, not a throw; the host may have committed.

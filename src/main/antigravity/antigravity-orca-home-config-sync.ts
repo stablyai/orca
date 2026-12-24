@@ -12,14 +12,10 @@ import { realFolderUnderRoot } from '../filesystem/real-folder-under-root'
 import { windowsFsPath } from '../wsl/filesystem/wsl-unc-drive-fs-path'
 import { clearStaleAgyOverrideAuthStateAt } from './agy-acp-auth-state'
 import { ANTIGRAVITY_SETTINGS_MAX_BYTES } from './antigravity-cli-settings'
+import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
 
 const PINNED_DIR_FLAGS =
   constants.O_RDONLY | (constants.O_DIRECTORY ?? 0) | (constants.O_NOFOLLOW ?? 0)
-
-const isMissingCode = (error: unknown): boolean => {
-  const code = error instanceof Error && 'code' in error ? error.code : undefined
-  return code === 'ENOENT' || code === 'ENOTDIR'
-}
 
 function assertInsideRealRoot(realRoot: string, realTarget: string, label: string): void {
   const rel = relative(realRoot, realTarget)
@@ -124,7 +120,7 @@ export async function openPinnedSubdirectory(
   for (const segment of segments) {
     const stepPath = join(currentPath, segment)
     const entry = await lstat(stepPath).catch((error: unknown) => {
-      if (isMissingCode(error)) {
+      if (isDefinitiveAbsence(error)) {
         return null
       }
       throw error
@@ -218,7 +214,7 @@ export async function readBoundedUserFile(
   expected?: { dev: bigint; ino: bigint }
 ): Promise<Buffer | null> {
   const opened = await openLocalRegularFile(sourcePath).catch((error: unknown) => {
-    if (isMissingCode(error)) {
+    if (isDefinitiveAbsence(error)) {
       return null
     }
     throw error
