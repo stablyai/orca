@@ -1,6 +1,6 @@
 import { StyleSheet } from 'react-native'
 
-import { spacing, radii, typography } from '../../theme/mobile-theme'
+import { spacing, radii, type, typography } from '../../theme/mobile-theme'
 import { themedStyleSheet } from '../../theme/themed-styles'
 
 export const mobileSessionReaderStylesSheet = themedStyleSheet((colors) => ({
@@ -53,6 +53,12 @@ export const mobileSessionReaderStylesSheet = themedStyleSheet((colors) => ({
     color: colors.textSecondary,
     fontSize: typography.metaSize,
     fontWeight: '600'
+  },
+  diffNoteLinesChanged: {
+    ...type.footnote,
+    color: colors.statusRed,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.sm
   },
   diffNotesActions: {
     flexDirection: 'row',

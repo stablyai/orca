@@ -93,7 +93,7 @@ function FileReaderDocument({
     diffLines: readonly MobileDiffLine[]
   } | null>(null)
   const diffLines = doc?.status === 'ready' && doc.kind === 'diff' ? doc.lines : null
-  // A re-read can move the line the note was opened on; when it's gone, the note waits as a draft.
+  // A re-read can move the line the note was opened on, or drop it.
   const activeCommentLine = useMemo(() => {
     if (!openNote || !diffLines) {
       return null
@@ -300,6 +300,14 @@ function FileReaderDocument({
               </Pressable>
             </View>
           </View>
+        ) : null}
+        {openNote && activeCommentLine === null && commentDraft.trim() !== '' ? (
+          <Text style={styles.diffNoteLinesChanged}>
+            {t(
+              'components.diffReviewDrawers.rangeChanged',
+              'These lines changed. Select them again to comment.'
+            )}
+          </Text>
         ) : null}
         <FlatList
           data={activeDiffSyntax ?? plainDiffLines}

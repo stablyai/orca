@@ -48,9 +48,9 @@ export function MobileDiffReviewRangeSheet({
   const { diffState } = controller
   const placed = useMemo(() => placeReviewRange(range, diffState), [diffState, range])
   const lines = placed ?? range
-  // The branch moved and its diff is still loading, so these numbers may already be wrong.
+  // The file moved and its diff is still loading, so these numbers may already be wrong.
   const behind =
-    item?.scope === 'branch' && diffState.kind === 'ready' && diffState.outdated === true
+    diffState.kind === 'loading' || (diffState.kind === 'ready' && diffState.outdated === true)
   const { agent, agentName, terminals } = useAgentTerminals(controller)
   const [destination, setDestination] = useState<'agent' | 'github'>('agent')
   const [busy, setBusy] = useState(false)
@@ -106,17 +106,19 @@ export function MobileDiffReviewRangeSheet({
           label: t('components.diffReviewDrawers.send', 'Send'),
           onPress: send,
           busy: busy || behind,
-          disabled: !body || gitHubGone || !item || !placed
+          disabled: !body || gitHubGone || !item || !placed || diffState.kind === 'error'
         }}
       />
       <View style={prSheetStyles.body}>
         <PrThreadCode lines={quotedLines(range, lines)} />
-        {placed ? null : (
+        {placed && diffState.kind !== 'error' ? null : (
           <Text style={prSheetStyles.error}>
-            {t(
-              'components.diffReviewDrawers.rangeChanged',
-              'These lines changed. Select them again to comment.'
-            )}
+            {diffState.kind === 'error'
+              ? diffState.message
+              : t(
+                  'components.diffReviewDrawers.rangeChanged',
+                  'These lines changed. Select them again to comment.'
+                )}
           </Text>
         )}
         <TextField

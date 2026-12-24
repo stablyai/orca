@@ -5,7 +5,7 @@ import type { LineRange } from '../diff-screen/MobileDiffReviewLines'
 // A lone brace or blank line doesn't tell which block it belongs to.
 const HAS_WORD = /[\p{L}\p{N}]/u
 
-/** Null unless the picked lines and the text out to the nearest landmark each side moved together. */
+/** Null unless the picked lines and the text out to a landmark moved together. */
 export function placeMobileDiffRange(
   range: LineRange,
   pickedIn: readonly MobileDiffLine[],
@@ -26,36 +26,40 @@ export function placeMobileDiffRange(
       ? position - index
       : null
   }
+  // The closest landmark from `index` on, or the file's edge.
+  const nextLandmark = (index: number, step: 1 | -1): number => {
+    let next = index
+    while (next >= 0 && next < before.length && landmarkShift(next) === null) {
+      next += step
+    }
+    return next
+  }
   const first = range.startLine - 1
   const last = range.line - 1
-  let above = last
-  while (above >= 0 && landmarkShift(above) === null) {
-    above -= 1
-  }
-  let below = first
-  while (below < before.length && landmarkShift(below) === null) {
-    below += 1
-  }
+  const above = nextLandmark(last, -1)
+  const below = nextLandmark(first, 1)
   const shift = landmarkShift(above >= 0 ? above : below)
   if (shift === null) {
     return null
   }
   // Past either edge both sides are undefined, so an edge matches only an edge.
-  const moved = (index: number) => before[index] === after[index + shift]
-  for (let index = Math.min(above, first); index <= Math.max(below, last); index += 1) {
-    if (!moved(index)) {
-      return null
+  const moved = (from: number, to: number): boolean => {
+    for (let index = from; index <= to; index += 1) {
+      if (before[index] !== after[index + shift]) {
+        return false
+      }
     }
+    return true
   }
-  const nextWordMoved = (step: 1 | -1) => {
-    let index = above + step
-    while (index >= 0 && index < before.length && !HAS_WORD.test(before[index])) {
-      index += step
-    }
-    return index >= 0 && index < before.length && moved(index)
+  if (!moved(Math.min(above, first), Math.max(below, last))) {
+    return null
   }
-  // One line alone may have been written anew elsewhere, so a line beside it must have moved too.
-  if (above === below && !nextWordMoved(-1) && !nextWordMoved(1)) {
+  // One landmark alone may have been written anew elsewhere, so the next one on a side must have moved too.
+  if (
+    above === below &&
+    !moved(nextLandmark(above - 1, -1), above) &&
+    !moved(above, nextLandmark(above + 1, 1))
+  ) {
     return null
   }
   return { startLine: range.startLine + shift, line: range.line + shift }
