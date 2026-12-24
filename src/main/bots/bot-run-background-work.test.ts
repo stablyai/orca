@@ -33,10 +33,9 @@ afterEach(() => {
 /** Drives real ClaudeChildWorkDecoder + real AgentHookServer + real StatusFeed signal + real SQLite journal + watchBotTurnEnds. */
 function createRunHarness(provider: 'claude' | 'codex' | 'acp' = 'claude') {
   let clock = NOW
-  let frozen = false
-  const tick = () => (frozen ? clock : clock++)
+  const tick = () => clock++
   const sessionId = 'chat-example-1'
-  const { dir, db, epoch, reads, admitPrompt, writeItem } = openRunJournal(
+  const { dir, db, epoch, reads, cursor, admitPrompt, writeItem } = openRunJournal(
     sessionId,
     provider,
     tick
@@ -47,6 +46,7 @@ function createRunHarness(provider: 'claude' | 'codex' | 'acp' = 'claude') {
     provider,
     journal: {
       reads,
+      cursor,
       appendItem: async (...row: Parameters<typeof writeItem>) => writeItem(...row)
     },
     now: () => clock,
@@ -184,7 +184,7 @@ function createRunHarness(provider: 'claude' | 'codex' | 'acp' = 'claude') {
     openRunPrompt: openUserTurn,
     openUserTurn,
     notifyTurnEnd,
-    freezeClock: () => (frozen = true),
+    setClockBack: () => (clock -= 60_000),
     backgroundCount: () => statusFeed.backgroundWork.read(sessionId).count,
     readsCount: () => operationReads,
     launchSubagentTurn: (id: string, turn1Text: string) => {
@@ -660,7 +660,7 @@ describe('automation runs with late Claude background work', () => {
   })
 
   it.each([
-    { name: 'started at the same time its turn opened', steps: ['call', 'start', 'end'] },
+    { name: 'started after the clock was set back', steps: ['back', 'call', 'start', 'end'] },
     { name: 'called earlier but first seen after', early: true, steps: ['start', 'end'] },
     { name: 'started by a follow-up turn', steps: ['end', 'call', 'start'] },
     { name: 'started by someone else during the run', steps: ['end', 'person', 'call', 'start'] }
@@ -668,6 +668,7 @@ describe('automation runs with late Claude background work', () => {
     vi.useFakeTimers()
     const h = createRunHarness()
     const step: Record<string, () => void> = {
+      back: h.setClockBack,
       person: () => h.openUserTurn('person-msg-1', 'Check it', 'u-person-1'),
       call: () => h.frame(bgToolUse('a-call-1', 'toolu_check', 'Bash', { command: 'check' })),
       start: () => h.frame(taskStarted('bash_check', 'toolu_check', 'local_bash')),
@@ -680,9 +681,6 @@ describe('automation runs with late Claude background work', () => {
       step.person!()
       step.call!()
       h.frame(successResult('r-person-1'))
-    }
-    if (steps[0] === 'call') {
-      h.freezeClock()
     }
     const send = h.openRunPrompt('run-hold-1', 'Run checks', 'u-run-1')
     steps.forEach((name) => step[name]!())

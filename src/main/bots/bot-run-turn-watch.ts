@@ -1,5 +1,6 @@
 // A bot automation run's turn: started before its prompt is sent, it ends when the run's own turn does.
 import { randomUUID } from 'node:crypto'
+import type { AgentJournalCursor } from '../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentJournalTurnOutcome } from '../../shared/agent-status/lifecycle/agent-turn-outcome'
 import type {
   AgentJournalSubmission,
@@ -21,7 +22,6 @@ import { createKeyedTrailingEdgeCoalescer } from '../runtime/client/events/keyed
 import { observeStructuredSend } from '../native-chat/agent-session-wire/delivery/structured-agent-session-send-observation'
 import type { BackgroundRunPower } from './bot-background-run'
 import { createBackgroundWait, resolveRunBackgroundWork } from './bot-run-background-work'
-import { hasBackgroundWorkSince } from '../../shared/agent-status/child-work/agent-background-work'
 import { followCarriedSend } from './bot-run-send-follow'
 import { chatClosedOnItsOwnTurn, watchChatClosingOnItsOwnTurn } from './bot-run-chat-own-close'
 
@@ -91,7 +91,7 @@ async function readRunTurn(
   signal: AbortSignal,
   waitForBackground: boolean,
   capExpired: boolean
-): Promise<BotTurnEnd | { waitingSince: number | undefined } | null> {
+): Promise<BotTurnEnd | { waitingSince: AgentJournalCursor | undefined } | null> {
   const liveWork = () => host.reads?.readBackgroundWork?.(send.sessionId)
   // Work that ends during the journal read may open a follow-up turn that read missed.
   const liveBefore = liveWork()
@@ -149,12 +149,7 @@ async function readRunTurn(
       : unavailable('unread')
   }
   if (waitForBackground && !shared && !cut && outcome === 'success') {
-    return resolveRunBackgroundWork(
-      observed.journal,
-      sent,
-      (since) => [liveBefore, liveWork()].some((work) => hasBackgroundWorkSince(work, since)),
-      capExpired
-    )
+    return resolveRunBackgroundWork(observed.journal, sent, [liveBefore, liveWork()], capExpired)
   }
   const reply = shared ? undefined : structuredAgentSessionTurnReply(items, sent.itemId)
   return {

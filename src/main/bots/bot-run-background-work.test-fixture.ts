@@ -255,6 +255,13 @@ export function runStatusFeed({
   })
 }
 
+export function journalHead(db: Database.Database, sessionId: string) {
+  const head = db
+    .prepare('SELECT epoch,last_sequence FROM journal_chat_state WHERE session_id=?')
+    .get(sessionId)
+  return { epoch: String(head?.epoch), sequence: Number(head?.last_sequence) }
+}
+
 export function openRunJournal(
   sessionId: string,
   provider: 'claude' | 'codex' | 'acp',
@@ -303,5 +310,6 @@ export function openRunJournal(
       )
     )
   }
-  return { dir, db, epoch, reads, admitPrompt, writeItem }
+  const cursor = () => journalHead(db, sessionId)
+  return { dir, db, epoch, reads, cursor, admitPrompt, writeItem }
 }

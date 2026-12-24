@@ -454,7 +454,7 @@ describe('tasks-only worker polling and idle status checks', () => {
         {
           params: { provider: 'claude' as const, location },
           // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test does not exercise journal reads on statusFeed
-          journal: {} as never
+          journal: { cursor: () => ({ epoch: 'e1', sequence: 1 }) } as never
         }
       ],
       [
@@ -462,7 +462,7 @@ describe('tasks-only worker polling and idle status checks', () => {
         {
           params: { provider: 'codex' as const, location },
           // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test does not exercise journal reads on statusFeed
-          journal: {} as never
+          journal: { cursor: () => ({ epoch: 'e1', sequence: 1 }) } as never
         }
       ]
     ])

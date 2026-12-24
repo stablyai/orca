@@ -24,6 +24,7 @@ import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-h
 import { AgentHookServer } from '../agent-hooks/server/agent-hook-server'
 import { claudeTurnLifecycleIdentity } from '../claude/structured/turns/claude-turn-lifecycle-item'
 import { createStructuredAgentSessionHostStatusFeed } from '../native-chat/agent-session-wire/observations/structured-agent-session-host-status-feed'
+import { journalHead } from './bot-run-background-work.test-fixture'
 import { watchBotTurnEnds } from './bot-run-turn-watch'
 
 const NOW = 1_750_000_000_000
@@ -205,7 +206,7 @@ function createWatchHarness(
       {
         params: { provider, location },
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: harness journal stub satisfies status-feed publish
-        journal: { reads } as never
+        journal: { reads, cursor: () => journalHead(db, sessionId) } as never
       }
     ]
   ])
