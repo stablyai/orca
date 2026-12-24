@@ -1,3 +1,4 @@
+import { CLI_GLOBAL_VALUE_FLAGS, findCliCommandIndex } from '../../cli/cli-argument-boundary'
 import { orcaCliInvocations } from '../../cli/orca-cli-invocations'
 
 /** The browser CLI's command keys per handler group. Kept apart from the CLI's
@@ -107,21 +108,24 @@ export const ORCA_BROWSER_CLI_COMMAND_KEYS = {
   ]
 } as const satisfies Record<string, readonly string[]>
 
-const BROWSER_COMMAND_WORDS = new Set<string>(
-  Object.values(ORCA_BROWSER_CLI_COMMAND_KEYS).flatMap((keys) =>
-    keys.map((key) => key.split(' ')[0])
+const BROWSER_COMMAND_PATHS: readonly (readonly string[])[] = [
+  ...new Set<string>(
+    Object.values(ORCA_BROWSER_CLI_COMMAND_KEYS).flatMap((keys) =>
+      keys.map((key) => key.split(' ')[0])
+    )
   )
-)
+].map((word) => [word])
 
 export type OrcaBrowserCommand = { pageId: string | null }
 
 /** The first `orca <browser command>` a shell command line runs, with the page it
  *  targets, or null when it runs none. Quoted text is an argument, never a command. */
 export function parseOrcaBrowserCommand(command: string): OrcaBrowserCommand | null {
-  const args = orcaCliInvocations(command).find((invocation) =>
-    BROWSER_COMMAND_WORDS.has(invocation[0] ?? '')
+  const args = orcaCliInvocations(command).find(
+    (invocation) =>
+      findCliCommandIndex(invocation, BROWSER_COMMAND_PATHS, CLI_GLOBAL_VALUE_FLAGS) !== -1
   )
-  return args ? { pageId: pageFlagValue(args.slice(1)) } : null
+  return args ? { pageId: pageFlagValue(args) } : null
 }
 
 function pageFlagValue(args: readonly string[]): string | null {
