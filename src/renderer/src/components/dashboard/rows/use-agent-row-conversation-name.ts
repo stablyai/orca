@@ -1,8 +1,9 @@
 import { useAppStateValue } from '@/store/retained-views/app-state-view'
 import {
-  useLiveRuntimePaneTitles,
+  useLivePaneTitlesValue,
   useLiveTerminalTabTitle
 } from '@/store/keyed-subscriptions/use-keyed-store-hooks'
+import { readLiveRuntimePaneTitles } from '@/store/keyed-subscriptions/live-tab-title-store'
 import { getAgentRowConversationName } from '../../../../../shared/agent-status/presentation/agent-row-conversation-name'
 import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
 import { structuredChatDisplayName } from '../../../../../shared/agent-session/view/structured-chat-row-name'
@@ -71,28 +72,24 @@ export function useAgentRowConversationNaming(agent: DashboardAgentRow): {
     structuredTab && isOwnBotHome(homeBot, structuredTab.entityId) ? 'Home' : chatNaming.name
   // Parse once per render; selectors run on every store write and must stay allocation-free.
   const ownLeafId = cannotOwnTabName ? null : parsePaneKey(agent.paneKey)?.leafId
-  const baselinePaneTitles = useAppStateValue((s) =>
-    cannotOwnTabName ? undefined : s.runtimePaneTitlesByTabId?.[agent.tab.id]
-  )
-  const livePaneTitles = useLiveRuntimePaneTitles(
-    cannotOwnTabName ? null : agent.tab.id,
-    baselinePaneTitles
-  )
-  const baseTab = liveTab ?? agent.tab
-  const liveTerminalTitle = useLiveTerminalTabTitle(
-    cannotOwnTabName ? null : agent.tab.id,
-    baseTab.title
-  )
   // Select this split pane’s primitive title so sibling focus/title changes cannot rename or re-render its row.
-  const paneLiveTitle = useAppStateValue((s) =>
+  const selectPaneTitle = (s: AppState): string | null | undefined =>
     cannotOwnTabName
       ? undefined
       : resolveAgentRowPaneLiveTitle(
           s.terminalLayoutsByTabId?.[agent.tab.id],
-          livePaneTitles,
+          readLiveRuntimePaneTitles(s.runtimePaneTitlesByTabId, agent.tab.id),
           ownLeafId,
           agent.runtimePaneId
         )
+  const paneLiveTitle = useAppStateValue(selectPaneTitle)
+  // The same value again, woken by live titles that never reach the store.
+  useLivePaneTitlesValue(cannotOwnTabName ? null : agent.tab.id, selectPaneTitle)
+  const baseTab = liveTab ?? agent.tab
+  // A split pane never takes the tab's title, which follows whichever pane is focused.
+  const liveTerminalTitle = useLiveTerminalTabTitle(
+    cannotOwnTabName || paneLiveTitle !== undefined ? null : agent.tab.id,
+    baseTab.title
   )
   // Why: synthetic and same-tab child rows do not own the parent tab's name.
   if (cannotOwnTabName) {

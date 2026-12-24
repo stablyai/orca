@@ -7,6 +7,7 @@ import { getCommitMessageModelDiscoveryHostKey } from '../../../../shared/source
 import type { HostedReviewProvider } from '../../../../shared/source-control/hosted-review/hosted-review-contracts'
 import { withLinkedIssueDraftContext } from '../../../../shared/source-control/ai/recipes/source-control-ai-action-variables'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import { getStagedCommitContext } from '../../../git/source-control/mutations/staged-commit-context'
 import { SSH_HOST_NOT_SERVED_MESSAGE } from '../../../providers/ssh-host-not-served-error'
 import { loadPullRequestLinkedIssue } from '../../../source-control/pull-request-linked-issue'
@@ -285,7 +286,7 @@ export class RuntimeGitGenerationCommands {
       try {
         await assertWslDistroRunningForExec(wslDistro)
       } catch (error) {
-        return { success: false, error: error instanceof Error ? error.message : String(error) }
+        return { success: false, error: errorMessage(error) }
       }
     }
     const localEnv = await prepareLocalCommitMessageAgentEnv(
