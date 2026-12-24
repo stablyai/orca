@@ -7,6 +7,7 @@ import {
 } from '@/runtime/repo-hooks/runtime-hooks-client'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { watchRefusedWslRead } from '@/runtime/hosts/wsl/wsl-refused-read-watch'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 
 export function useRepositoryIssueCommand({
   repoId,
@@ -113,12 +114,8 @@ export function useRepositoryIssueCommand({
     } catch (error) {
       console.error('[RepositoryHooksSection] Failed to write issue command:', error)
       const message =
-        error instanceof Error
-          ? error.message
-          : t(
-              'settings.projectAction.issueCommandSaveError',
-              'Failed to save GitHub issue command.'
-            )
+        readIpcErrorDetail(error) ??
+        t('settings.projectAction.issueCommandSaveError', 'Failed to save GitHub issue command.')
       setIssueCommandSaveError(message)
       toast.error(message)
     }

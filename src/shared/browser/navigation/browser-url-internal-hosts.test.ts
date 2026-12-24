@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { looksLikeSearchQuery, normalizeBrowserNavigationUrl } from './browser-url'
+import {
+  isEligibleLocalCertificateHost,
+  looksLikeSearchQuery,
+  normalizeBrowserNavigationUrl
+} from './browser-url'
 
 describe('internal addresses with paths or query params', () => {
   it('navigates single-label hosts with paths, queries, or fragments instead of searching', () => {
@@ -57,11 +61,22 @@ describe('internal addresses with paths or query params', () => {
     ['localhost:443/login', 'https://localhost/login'],
     ['192.168.1.20/Team Docs', 'http://192.168.1.20/Team%20Docs'],
     ['http://2.5', 'http://2.0.0.5/'],
+    ['private!.dev?token=sample', 'https://private!.dev/?token=sample'],
+    ['my_service:3000/health?x=1', 'http://my_service:3000/health?x=1'],
+    ['my_app.local:3000', 'http://my_app.local:3000/'],
+    ['my_app.local:443/health', 'https://my_app.local/health'],
+    ['example@my-app.local:443/x', 'https://example@my-app.local/x'],
+    ['my_app.local/x', 'https://my_app.local/x'],
     ['my_app.corp/x', 'https://my_app.corp/x'],
     ['münchen.de', 'https://xn--mnchen-3ya.de/'],
     ['ex%61mple.com', 'https://example.com/']
   ])('resolves %s from the address bar', (input, url) => {
     expect(normalizeBrowserNavigationUrl(input, 'google')).toBe(url)
+  })
+
+  it('only relaxes underscore hosts for typed input and keeps certificate checks strict', () => {
+    expect(normalizeBrowserNavigationUrl('my_app.local:3000')).toBe('https://my_app.local:3000/')
+    expect(isEligibleLocalCertificateHost('my_app.localhost')).toBe(false)
   })
 
   it.each(['.gitignore', '*.ts', 'user.save()', 'a.b=c'])(
@@ -73,6 +88,16 @@ describe('internal addresses with paths or query params', () => {
       )
     }
   )
+
+  it('searches bare text only when its last label mixes scripts as no TLD does', () => {
+    const resolve = (input: string) => normalizeBrowserNavigationUrl(input, 'google')
+    expect(resolve('6.25전쟁')).toBe('https://www.google.com/search?q=6.25%EC%A0%84%EC%9F%81')
+    // Real TLDs and anything with a URL component still open.
+    expect(resolve('네이버.한국')).toBe('https://xn--950bt9s8xi.xn--3e0b707e/')
+    expect(resolve('example.vermögensberatung')).toBe('https://example.xn--vermgensberatung-pwb/')
+    expect(resolve('www.例え。jp')).toBe('https://www.xn--r8jz45g.jp/')
+    expect(resolve('6.25전쟁?token=sample')).toBe('https://6.xn--25-j68jti/?token=sample')
+  })
 
   it('leaves dotted numbers to the URL parser when search is off', () => {
     expect(normalizeBrowserNavigationUrl('2.5')).toBe('https://2.0.0.5/')

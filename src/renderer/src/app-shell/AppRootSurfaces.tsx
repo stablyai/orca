@@ -3,7 +3,6 @@ import { LazyBackgroundService } from './LazyBackgroundService'
 import { OnboardingLanguageLoading } from '../components/onboarding/OnboardingLanguageLoading'
 import { useLanguageReadiness } from '../i18n/language-readiness'
 import { memo, Suspense } from 'react'
-import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { createPortal } from 'react-dom'
 import { useTranslate } from '@/i18n/use-translate'
 import { RecoverableRenderErrorBoundary } from '../components/error-boundaries/RecoverableRenderErrorBoundary'
@@ -21,6 +20,7 @@ import { PluginInstallTrustDialogHost } from '../components/plugins/dialogs/Plug
 import { TelemetryFirstLaunchSurface } from '../components/onboarding/telemetry/TelemetryFirstLaunchSurface'
 import { ZoomOverlay } from './chrome/ZoomOverlay'
 import { HistorySwipeIndicator } from './chrome/HistorySwipeIndicator'
+import { WindowDropHighlightOverlay } from './chrome/WindowDropHighlightOverlay'
 import { WslMoveDialogHost } from '../components/wsl-move/WslMoveDialog'
 import { AgentCliUpdateFailedDialogHost } from '../components/agent-cli-update/AgentCliUpdateFailedDialogHost'
 import { AgentHookNotices } from '../components/agent-hooks/AgentHookNotices'
@@ -29,7 +29,7 @@ import { MacosUpdateRequirementHost } from '../components/macos-update-requireme
 import { shouldRenderPetOverlay } from '../components/pet/pet-overlay-visibility'
 import {
   isSecondaryAppWindow,
-  isSingleWorkspaceWindow
+  useWindowSupportsStatusBar
 } from '@/lib/workspace/ownership/window-ownership-client'
 import { useAppStore } from '../store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
@@ -37,7 +37,7 @@ import { shouldMountUpdateCardForStatus } from './root-surfaces/update-notificat
 import { useLazyModalMounts } from './root-surfaces/use-lazy-modal-mounts'
 import { AppNotificationCards } from './root-surfaces/AppNotificationCards'
 import { WorktreeJumpPalette } from '@/components/worktree-jump/worktree-jump-palette-preload'
-import { NewWorkspaceComposerModal } from '@/components/new-workspace/composer/new-workspace-composer-modal-preload'
+import { NewWorkspaceComposerSurface } from './root-surfaces/NewWorkspaceComposerSurface'
 import { WorkspaceDialogLoading } from './root-surfaces/WorkspaceDialogLoading'
 import { useWorkspaceDialogPreloads } from './root-surfaces/use-workspace-dialog-preloads'
 import { AiVaultSessionHistoryDialog } from '../components/right-sidebar/ai-vault/session-list/agent-session-history-dialog-preload'
@@ -59,10 +59,11 @@ import {
   FeatureWallModal,
   FloatingTerminalPanel,
   NativeChatAccountUsageDialog,
+  NativeChatResumeToasts,
   NodeDistMirrorDialog,
   NonGitFolderDialog,
   OnboardingFlow,
-  PetOverlay,
+  PetSurface,
   PreservedBranchBatchReviewModal,
   ProjectAddedDialog,
   QuickOpen,
@@ -71,19 +72,9 @@ import {
   SetupGuideTelemetryObserver,
   SshPassphraseDialog,
   StatusBar,
-  WorkspaceCleanupDialog
+  WorkspaceCleanupDialog,
+  WorkspaceCleanupSetupDialog
 } from './root-surfaces/app-root-lazy-surfaces'
-
-// Headless toast driver over async-loaded restart offers.
-const NativeChatResumeToasts = lazyWithRetry(() =>
-  import('../components/native-chat-recovery/toast/NativeChatResumeToastHost').then((module) => ({
-    default: module.NativeChatResumeToasts
-  }))
-)
-const WorkspaceCleanupSetupDialog = lazyWithRetry(
-  () => import('../components/settings/workspace-cleanup/WorkspaceCleanupSetupDialog'),
-  { reloadKey: 'workspace-cleanup-setup-dialog' }
-)
 
 /** Keep root overlays in stable sibling order; fetch gated chunks only when their surfaces can appear. Memoized so active-workspace App renders skip every root overlay. */
 export const AppRootSurfaces = memo(function AppRootSurfaces({
@@ -107,6 +98,7 @@ export const AppRootSurfaces = memo(function AppRootSurfaces({
   const petEnabled = useAppStore(surfaceSettings.selectAppRootSurfacePetEnabled)
   const telemetryOptedIn = useAppStore(surfaceSettings.selectAppRootSurfaceTelemetryOptedIn)
   const statusBarVisible = useAppStoreKey('statusBarVisible')
+  const supportsStatusBar = useWindowSupportsStatusBar()
   const persistedUIReady = useAppStoreKey('persistedUIReady')
   useWorkspaceDialogPreloads(persistedUIReady)
   const petVisible = useAppStoreKey('petVisible')
@@ -141,7 +133,7 @@ export const AppRootSurfaces = memo(function AppRootSurfaces({
           </OverlayBoundary>
         </Suspense>
       ) : null}
-      {statusBarVisible && !isSingleWorkspaceWindow() ? (
+      {statusBarVisible && supportsStatusBar ? (
         <Suspense fallback={<div className="h-6 min-h-[24px] shrink-0 bg-shell-frame" />}>
           <OverlayBoundary
             boundaryId="overlay.status-bar"
@@ -155,9 +147,7 @@ export const AppRootSurfaces = memo(function AppRootSurfaces({
       ) : null}
       {activeModal === 'new-workspace-composer' ? (
         <ModalBoundary boundaryId="modal.new-workspace-composer" resetKey>
-          <Suspense fallback={<WorkspaceDialogLoading modal="new-workspace-composer" />}>
-            <NewWorkspaceComposerModal />
-          </Suspense>
+          <NewWorkspaceComposerSurface />
         </ModalBoundary>
       ) : null}
       <Suspense fallback={null}>
@@ -270,7 +260,7 @@ export const AppRootSurfaces = memo(function AppRootSurfaces({
       {shouldRenderPetOverlay({ persistedUIReady, petEnabled, petVisible }) ? (
         <Suspense fallback={null}>
           <OverlayBoundary boundaryId="overlay.pet" resetKey={petVisible}>
-            <PetOverlay />
+            <PetSurface />
           </OverlayBoundary>
         </Suspense>
       ) : null}
@@ -310,6 +300,9 @@ export const AppRootSurfaces = memo(function AppRootSurfaces({
       </OverlayBoundary>
       <OverlayBoundary boundaryId="overlay.history-swipe" resetKey>
         <HistorySwipeIndicator />
+      </OverlayBoundary>
+      <OverlayBoundary boundaryId="overlay.window-drop-highlight" resetKey>
+        <WindowDropHighlightOverlay />
       </OverlayBoundary>
       <Suspense fallback={null}>
         {activeModal === 'delete-old-orca-chats' ? (
