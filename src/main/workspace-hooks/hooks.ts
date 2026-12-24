@@ -88,24 +88,29 @@ export function loadHooks(repoPath: string): OrcaHooks | null {
 /** Single async read returning both presence and parsed hooks; only ENOENT means no file. */
 export async function readHooksFileAsync(
   repoPath: string,
-  beforeOpen?: () => void
-): Promise<{ exists: boolean; hooks: OrcaHooks | null; unreadable?: true }> {
+  beforeOpen?: () => void,
+  invalidVersion?: string
+) {
   if (wslBridgeOfflineDistroOfPath(repoPath)) {
     return { exists: false, hooks: null }
   }
   try {
-    const { buffer } = await readNodeFileWithinLimit(orcaYamlPath(repoPath), MAX_ORCA_YAML_BYTES, {
-      regularFileOnly: true,
-      beforeOpen
-    })
-    const hooks = parseOrcaYamlFile(buffer.toString('utf-8'))
+    const options = { regularFileOnly: true, beforeOpen }
+    const { buffer, stats } = await readNodeFileWithinLimit(
+      orcaYamlPath(repoPath),
+      MAX_ORCA_YAML_BYTES,
+      options
+    )
+    const version = [stats.ino, stats.size, stats.mtimeMs, stats.ctimeMs].join(':')
+    const hooks =
+      invalidVersion === version ? undefined : parseOrcaYamlFile(buffer.toString('utf-8'))
     return hooks === undefined
-      ? { exists: true, hooks: null, unreadable: true }
+      ? { exists: true, hooks: null, unreadable: true as const, invalidVersion: version }
       : { exists: true, hooks }
   } catch (error) {
     return isENOENT(error)
       ? { exists: false, hooks: null }
-      : { exists: true, hooks: null, unreadable: true }
+      : { exists: true, hooks: null, unreadable: true as const }
   }
 }
 

@@ -1,4 +1,8 @@
-import { wslStopTripwireForPath } from '../../../wsl/filesystem/wsl-unc-access-gate'
+import {
+  guardWslUncPathAccess,
+  wslDistroForPath,
+  wslStopTripwireForPath
+} from '../../../wsl/filesystem/wsl-unc-access-gate'
 import { readLinkedCheckoutProject } from '../../workspaces/catalog/local-checkout-owner'
 import { resolveWorktreeHostPath } from '../../../../shared/git/metadata/git-metadata-path'
 import type { FolderDiffCatalog } from '../../../source-control/original-folder-diff'
@@ -12,7 +16,10 @@ import {
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { GitPushTarget, GitWorktreeInfo, Worktree } from '../../../../shared/worktree/types'
 import type { GitRuntimeOptions } from '../../../git/command-runner/git-runtime-options'
-import { getWorktreeSharedLinkPathsAsync } from '../../../git/worktrees/content-paths/worktree-shared-directories'
+import {
+  getInteractiveSharedLinkPaths,
+  getWorktreeSharedLinkPathsAsync
+} from '../../../git/worktrees/content-paths/worktree-shared-directories'
 import {
   ExecutionHostNotDispatchableError,
   resolveGitRouteForHost
@@ -108,7 +115,9 @@ export function requireRuntimeGitProvider(
         return []
       }
       if (getRepoExecutionHostId(repo) === target.executionHostId) {
-        return getWorktreeSharedLinkPathsAsync(repo, purpose)
+        return purpose === 'stage'
+          ? getInteractiveSharedLinkPaths(repo)
+          : getWorktreeSharedLinkPathsAsync(repo)
       }
       // Resolve the selected host's project without letting a linked checkout set its own exclusions.
       const checkout = resolveWorktreeHostPath(target.worktree.path, local)
@@ -116,14 +125,19 @@ export function requireRuntimeGitProvider(
       if (!checkout) {
         return symlinkPaths ?? []
       }
-      const check = wslStopTripwireForPath(checkout)
-      const project = target.worktree.git?.isMainWorktree
-        ? checkout
-        : await readLinkedCheckoutProject(checkout, local)
-      check()
-      return project
-        ? getWorktreeSharedLinkPathsAsync({ path: project, symlinkPaths }, purpose)
-        : (symlinkPaths ?? [])
+      const read = async () => {
+        const check = wslStopTripwireForPath(checkout)
+        const project = target.worktree.git?.isMainWorktree
+          ? checkout
+          : await readLinkedCheckoutProject(checkout, local, purpose)
+        check()
+        return project
+          ? getWorktreeSharedLinkPathsAsync({ path: project, symlinkPaths }, purpose)
+          : (symlinkPaths ?? [])
+      }
+      return purpose === 'stage' && wslDistroForPath(checkout)
+        ? guardWslUncPathAccess(checkout, read, { wake: true })
+        : read()
     }
   })
 }

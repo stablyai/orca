@@ -129,7 +129,7 @@ export function createLocalGitProvider(options: LocalGitProviderOptions = {}): L
       if (scope) {
         await stageWorktreeChanges(worktreePath, scope, {
           ...interactive,
-          sharedLinkPaths: await getSharedLinkPaths('stage')
+          sharedLinkPaths: scope === 'all' ? await getSharedLinkPaths('stage') : []
         })
         return
       }

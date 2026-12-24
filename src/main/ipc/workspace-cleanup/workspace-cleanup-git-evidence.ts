@@ -29,7 +29,7 @@ import {
   throwIfWorkspaceCleanupScanAborted,
   withWorkspaceCleanupTimeout
 } from './workspace-cleanup-scan-primitives'
-import { getWorktreeSharedLinkPathsAsync } from '../../git/worktrees/content-paths/worktree-shared-directories'
+import { readCleanupLinkPaths } from '../../git/worktrees/content-paths/worktree-shared-directories'
 import {
   resolveWorkspaceCleanupWorktreeGitRoute,
   type WorkspaceCleanupGitRoute
@@ -47,6 +47,7 @@ export type WorkspaceCleanupGitEvidence = {
   /** Live branch ref from `git status` (`''` when detached); absent when Git was not read. */
   branch?: string
   missingCheckout?: boolean
+  incompleteLinkRead?: boolean
   blockers: WorkspaceCleanupBlocker[]
   blockersByRepo?: Record<string, WorkspaceCleanupBlocker[]>
 }
@@ -80,6 +81,7 @@ export type WorkspaceCleanupLocalGitEvidence = {
   /** Live branch ref from `git status` (`''` when detached). */
   branch?: string
   missingCheckout?: boolean
+  incompleteLinkRead?: boolean
 }
 
 /** Reads that depend on other refs: the base, coordinator, review and remotes. */
@@ -199,10 +201,11 @@ async function readLocalGitEvidence(
     }
   }
   // A stalled settings read must not consume Git's budget or hide unverified links.
-  const sharedLinkPaths = await read(
-    () => getWorktreeSharedLinkPathsAsync(repo),
+  const links = await read(
+    (wait) => readCleanupLinkPaths(repo, { wait, scan: signal }),
     'Timed out reading shared directories.'
   )
+  const sharedLinkPaths = links ?? repo.symlinkPaths
   const status = await read(
     (signal) =>
       getStatus(worktree.path, {
@@ -219,6 +222,7 @@ async function readLocalGitEvidence(
   const { hasUpstream, ahead, behind } = status.upstreamStatus
   return {
     clean: status.entries.length === 0,
+    incompleteLinkRead: links === null,
     upstreamAhead: hasUpstream ? ahead : null,
     upstreamBehind: hasUpstream ? behind : null,
     checkedAt,

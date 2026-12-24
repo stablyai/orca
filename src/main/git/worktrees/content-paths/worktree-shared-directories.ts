@@ -1,3 +1,4 @@
+import { isWslUserActFor } from '../../../wsl/discovery/wsl-user-act-scope'
 import { stat } from 'node:fs/promises'
 import {
   guardWslUncPathAccess,
@@ -18,54 +19,84 @@ const CONFIG_READ_FAILURE_TTL_MS = 2_000
 const MAX_CONFIGURED_SHARED_DIRECTORIES_CACHE_ENTRIES = 512
 // Bound filesystem fan-out while overlapping independent probes.
 const SHARED_DIRECTORY_STAT_CONCURRENCY = 8
+type CleanupWait = { wait: AbortSignal; scan?: AbortSignal }
 type SharedDirectoryRead = {
-  directories: Promise<readonly string[]>
+  directories: Promise<readonly string[] | null>
   expiresAt: number
   loaded?: readonly string[]
+  waking: boolean
+  cleanupWait?: CleanupWait
+  invalidVersion?: string
+  unreadable?: boolean
 }
+
+type ConfigPurpose = 'read' | 'stage' | 'review' | 'remove'
 
 const configuredByRepo = new Map<string, SharedDirectoryRead>()
 
-function readSharedDirectoryConfig(repoPath: string) {
+function readSharedDirectoryConfig(repoPath: string, invalidVersion?: string) {
   if (!wslDistroForPath(repoPath)) {
-    return readHooksFileAsync(repoPath)
+    return readHooksFileAsync(repoPath, undefined, invalidVersion)
   }
   return guardWslUncPathAccess(repoPath, async () => {
     const check = wslStopTripwireForPath(repoPath)
-    const result = await readHooksFileAsync(repoPath, check)
+    const result = await readHooksFileAsync(repoPath, check, invalidVersion)
     check()
     return result
   })
 }
 
-async function configuredDirectories(repoPath: string, purpose: 'read' | 'stage' | 'remove') {
+async function configuredDirectories(repoPath: string, purpose: ConfigPurpose | CleanupWait) {
   const now = Date.now()
   const entry = configuredByRepo.get(repoPath)
   const cached = entry && entry.expiresAt > now ? entry : undefined
-  if (purpose !== 'read') {
+  if (typeof purpose === 'string' && purpose !== 'read') {
     // Mutations must neither wait for nor replace an unfinished Status read.
     const config = await (purpose === 'remove'
       ? readHooksFileAsync(repoPath)
       : readSharedDirectoryConfig(repoPath))
+    if (purpose === 'stage' && config.unreadable) {
+      throw new Error(
+        'Could not read shared directories from orca.yaml. Check the file or stage paths individually.'
+      )
+    }
     const current = config.hooks?.worktree?.sharedDirectories ?? []
     // Stage excludes both lists. Removal verifies the actual link against the current settings.
-    return purpose === 'stage' && cached?.loaded ? [...cached.loaded, ...current] : current
+    return purpose !== 'remove' && cached?.loaded ? [...cached.loaded, ...current] : current
   }
 
   configuredByRepo.delete(repoPath)
-  if (cached) {
+  const distro = cached?.loaded ? null : wslDistroForPath(repoPath)
+  const waking = !!distro && isWslUserActFor(distro)
+  const cleanupWait = typeof purpose === 'object' ? purpose : undefined
+  if (cached && (!waking || cached.waking)) {
     configuredByRepo.set(repoPath, cached)
+    // Don't spend every checkout's timeout on the same stalled read.
+    if (cleanupWait && !cached.loaded) {
+      if (cached.cleanupWait?.wait.aborted && cached.cleanupWait.scan === cleanupWait.scan) {
+        return null
+      }
+      if (!cached.cleanupWait || cached.cleanupWait.scan !== cleanupWait.scan) {
+        cached.cleanupWait = cleanupWait
+      }
+    }
     return cached.directories
   }
   const read: SharedDirectoryRead = {
+    waking,
+    cleanupWait,
     expiresAt: now + CONFIGURED_SHARED_DIRECTORIES_CACHE_TTL_MS,
-    directories: readSharedDirectoryConfig(repoPath).then(
-      ({ hooks, unreadable }) => {
-        if (unreadable) {
+    directories: readSharedDirectoryConfig(repoPath, entry?.invalidVersion).then(
+      ({ hooks, unreadable, invalidVersion }) => {
+        read.cleanupWait = undefined
+        if (unreadable && (!invalidVersion || invalidVersion !== entry?.invalidVersion)) {
+          read.invalidVersion = invalidVersion
           read.expiresAt = Date.now() + CONFIG_READ_FAILURE_TTL_MS
         }
         read.loaded = hooks?.worktree?.sharedDirectories ?? []
-        return read.loaded
+        read.unreadable = unreadable
+        // Give a transient failure one retry before reusing the conservative Git result.
+        return unreadable && !entry?.unreadable ? null : read.loaded
       },
       (error: unknown) => {
         if (configuredByRepo.get(repoPath) === read) {
@@ -88,14 +119,22 @@ async function configuredDirectories(repoPath: string, purpose: 'read' | 'stage'
 /** Configured link candidates; pair with findExistingWorktreeSymlinkPaths to preserve user-owned regular files. */
 export async function getWorktreeSharedLinkPathsAsync(
   repo: Pick<Repo, 'path' | 'symlinkPaths'>,
-  purpose: 'read' | 'stage' | 'remove' = 'read'
+  purpose: ConfigPurpose = 'read'
 ): Promise<string[]> {
-  return combineLinkPaths(repo, await configuredDirectories(repo.path, purpose))
+  return combineLinkPaths(repo, (await configuredDirectories(repo.path, purpose)) ?? [])
 }
 
-/** Desktop Stage All and Create PR are explicit actions. Polling must never wake a distro. */
-export function getInteractiveSharedLinkPaths(repo: Pick<Repo, 'path' | 'symlinkPaths'>) {
-  const read = () => getWorktreeSharedLinkPathsAsync(repo, 'stage')
+export async function readCleanupLinkPaths(repo: Repo, cleanup: CleanupWait) {
+  const configured = await configuredDirectories(repo.path, cleanup)
+  return configured && combineLinkPaths(repo, configured)
+}
+
+/** Stage All and Create PR are explicit actions. Polling must never wake a distro. */
+export function getInteractiveSharedLinkPaths(
+  repo: Pick<Repo, 'path' | 'symlinkPaths'>,
+  purpose: 'stage' | 'review' = 'stage'
+) {
+  const read = () => getWorktreeSharedLinkPathsAsync(repo, purpose)
   return wslDistroForPath(repo.path)
     ? guardWslUncPathAccess(repo.path, read, { wake: true })
     : read()

@@ -155,39 +155,70 @@ async function readCheckoutPointer(file: string): Promise<string | null> {
 }
 
 // A linked checkout can name a project only if the project's own Git registration points back.
-export const readLinkedCheckoutProject = oneReadPerDirectory(
-  async (checkout, options: GitMetadataPathOptions) => {
-    const dotGit = path.join(checkout, '.git')
-    const marker = await readCheckoutPointer(dotGit)
-    const value = marker && parseGitdirMarkerPayload(marker)
-    const admin = value && resolveGitMetadataPath(checkout, value, options)
-    if (!admin || (uncShareOf(admin) !== null && uncShareOf(admin) !== uncShareOf(checkout))) {
-      return null
-    }
-    const worktrees = path.dirname(admin)
-    const common = path.dirname(worktrees)
-    if (path.basename(worktrees) !== 'worktrees' || path.basename(common) !== '.git') {
-      return null
-    }
-    const pointsTo = async (name: string, expected: string) => {
-      const pointer = await readCheckoutPointer(path.join(admin, name))
-      const resolved = pointer && resolveGitMetadataPath(admin, pointer, options)
-      if (!resolved || areWorktreePathsEqual(resolved, expected)) {
-        return Boolean(resolved)
-      }
-      // Git records the physical checkout. Never follow a mismatched pointer to verify it.
-      return (
-        name === 'gitdir' &&
-        guardWslUncPathAccess(expected, async () =>
-          areWorktreePathsEqual(resolved, await realpath(expected))
-        )
-      )
-    }
-    return (await pointsTo('commondir', common)) && (await pointsTo('gitdir', dotGit))
-      ? path.dirname(common)
-      : null
+async function linkedCheckoutProject(checkout: string, options: GitMetadataPathOptions) {
+  const check = wslStopTripwireForPath(checkout)
+  const marker = await readCheckoutPointer(path.join(checkout, '.git'))
+  const value = marker && parseGitdirMarkerPayload(marker)
+  if (!value) {
+    return null
   }
-)
+  // Git writes relative pointers from the physical checkout, not the alias used to open it.
+  check()
+  const root = path.isAbsolute(value)
+    ? checkout
+    : await guardWslUncPathAccess(checkout, () => realpath(checkout))
+  if (uncShareOf(root) !== uncShareOf(checkout)) {
+    return null
+  }
+  const dotGit = path.join(root, '.git')
+  const admin = resolveGitMetadataPath(root, value, options)
+  if (!admin || (uncShareOf(admin) !== null && uncShareOf(admin) !== uncShareOf(checkout))) {
+    return null
+  }
+  const worktrees = path.dirname(admin)
+  const common = path.dirname(worktrees)
+  if (path.basename(worktrees) !== 'worktrees' || path.basename(common) !== '.git') {
+    return null
+  }
+  const pointsTo = async (name: string, expected: string) => {
+    check()
+    const pointer = await readCheckoutPointer(path.join(admin, name))
+    check()
+    const resolved = pointer && resolveGitMetadataPath(admin, pointer, options)
+    if (!resolved || areWorktreePathsEqual(resolved, expected)) {
+      return Boolean(resolved)
+    }
+    // Git records the physical checkout. Never follow a mismatched pointer to verify it.
+    return (
+      name === 'gitdir' &&
+      guardWslUncPathAccess(expected, async () =>
+        areWorktreePathsEqual(resolved, await realpath(expected))
+      )
+    )
+  }
+  return (await pointsTo('commondir', common)) && (await pointsTo('gitdir', dotGit))
+    ? path.dirname(common)
+    : null
+}
+
+const readProjectForStatus = oneReadPerDirectory(linkedCheckoutProject)
+
+export function readLinkedCheckoutProject(
+  checkout: string,
+  options: GitMetadataPathOptions,
+  purpose: 'read' | 'stage'
+) {
+  if (purpose === 'read') {
+    return readProjectForStatus(checkout, options)
+  }
+  // A cold start can exceed the Status budget. Never stage a shared link because a read timed out.
+  return linkedCheckoutProject(checkout, options).catch((error: unknown) => {
+    if (isMissingGitAdminEntry(error)) {
+      return null
+    }
+    throw error
+  })
+}
 
 const readLinkedWorktreePaths = oneReadPerDirectory((repoPath) =>
   guardWslUncPathAccess(repoPath, () =>
