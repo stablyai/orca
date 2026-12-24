@@ -270,7 +270,7 @@ export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntim
       generation,
       baseline,
       submit: { pastedAt, renderWait, ...(withheldFor ? { withheldFor } : { enteredAt }) },
-      settings: this.store?.getSettings()
+      reportsStatus: this.hasCurrentAgentStatusReport(handle, ptyId)
     })
     options.onInputAccepted?.({ handle, accepted: true, bytesWritten, prompt: inputAccepted })
     // Without a lifecycle verifier, report accepted input; inability to prove submission must not fail Dispatch.

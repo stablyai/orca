@@ -1,6 +1,5 @@
 import { expect, it } from 'vitest'
 import { observeWorkerTurnStart } from '../../rpc/methods/orchestration/worker/start/readiness/worker-start-turn-observation'
-import { isTerminalSendSettlementAgent } from './agent-prompt-submission-verification'
 import { startHeldPromptPane } from './held-agent-prompt-pane.test-support'
 
 // dsh-tui 0.20 titles its terminal with `✦` at rest and a moving dot while a turn runs.
@@ -45,8 +44,40 @@ it.each([
   }
 )
 
-it('checks for a Kimi turn start only where Orca installs its Kimi hooks', () => {
-  expect(isTerminalSendSettlementAgent('kimi', { agentStatusHooksEnabled: true })).toBe(true)
-  expect(isTerminalSendSettlementAgent('kimi', { agentStatusHooksEnabled: false })).toBe(false)
-  expect(isTerminalSendSettlementAgent('kimi', { disabledTuiAgents: ['kimi'] })).toBe(false)
+const silentKimi = '\x1b]133;C\x07\x1b]0;Kimi Code\x07\x1b[?2004h> '
+
+it.each([
+  { pane: 'has shown only its title', screens: [silentKimi] },
+  {
+    pane: 'follows a Kimi that reported and exited',
+    screens: [`\x1b]133;C\x07${kimiStatus('idle')}`, `\x1b]133;D;0\x07$ ${silentKimi}`]
+  }
+])('claims no turn start from a silent Kimi whose pane $pane', async ({ screens }) => {
+  const pane = await startHeldPromptPane({
+    agent: 'kimi',
+    idleScreen: '',
+    onEnter: () => 'Reading the brief\r\n'
+  })
+  try {
+    for (const screen of screens) {
+      await pane.paint(screen)
+    }
+    // A finished command drops the launch agent; the foreground read then names the new one.
+    await pane.runtime.refreshPtyForegroundAgentFromController('pty-kimi')
+    const { prompt } = await pane.send('Run pwd and report it.', {
+      inputKind: 'orchestration',
+      composerReady: true,
+      onHeldPromptRetry: () => undefined
+    })
+    expect(prompt).toMatchObject({ provider: 'unsupported', observation: 'unsupported' })
+    const turnStart = await observeWorkerTurnStart({
+      runtime: pane.runtime,
+      terminalHandle: pane.handle,
+      prompt,
+      timeoutMs: 300
+    })
+    expect(turnStart.verdict).toBe('unsupported')
+  } finally {
+    await pane.exit()
+  }
 })
