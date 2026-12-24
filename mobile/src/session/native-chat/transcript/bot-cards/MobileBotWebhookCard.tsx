@@ -11,6 +11,7 @@ import {
 import type { WebhookAdapterId } from '../../../../../../src/shared/connector-webhook-contract'
 import type { NativeChatBotCardValues } from '../../../../../../src/shared/native-chat/bot-cards/native-chat-bot-card-kind'
 import { webhookCardFallbackText } from '../../../../../../src/shared/webhook-card-fallback'
+import { BOT_CATALOG_CHANGE_KINDS } from '../../../../../../src/shared/bots/bot-change-scope'
 import { startHostBotRefresh } from '../../../../bots/host-bot-refresh'
 import { useHostBotById } from '../../../../bots/host-bot-store'
 import type { Translate } from '../../../../i18n/mobile-i18n'
@@ -91,6 +92,7 @@ export function MobileBotWebhookCard({
       read.hook.botId === chatBotId &&
       (read.hook.state === 'pending' ||
         (read.hook.state === 'live' && read.hook.lastCall === null)))
+  const isLive = read.status === 'ready' && read.hook.state === 'live'
   useEffect(() => {
     if (!client || !uncalled) {
       return
@@ -122,16 +124,21 @@ export function MobileBotWebhookCard({
       appState: AppState,
       refresh: readHook,
       listed: () => true,
-      interest: () => ({
-        ...(chatBotId ? { botId: chatBotId } : {}),
-        kinds: ['automations', 'settings', 'bot']
-      })
+      // Any notice may be the one that says it went live; after that only its bot's matter.
+      ...(isLive
+        ? {
+            interest: () => ({
+              ...(chatBotId ? { botId: chatBotId } : {}),
+              kinds: BOT_CATALOG_CHANGE_KINDS
+            })
+          }
+        : {})
     })
     return () => {
       live = false
       stop()
     }
-  }, [client, directive.hookId, uncalled, chatBotId])
+  }, [client, directive.hookId, uncalled, isLive, chatBotId])
   const hook = read.status === 'ready' ? read.hook : null
   const hookBot = useHostBotById(hook?.botId ?? '')
   const shows = webhookCardShows(read.status, chatBotId, hook?.botId ?? null)

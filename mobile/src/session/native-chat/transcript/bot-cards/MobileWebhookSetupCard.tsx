@@ -15,6 +15,7 @@ import {
 import { useHostUpdateToast } from '../../../../host-update-notice/HostUpdateNotice'
 import { randomV4Uuid } from '../../../../platform/random-v4-uuid'
 import { copyPhoneWebhookUrl } from '../../../../bots/webhooks/mobile-webhook-url-copy'
+import { BOT_CATALOG_CHANGE_KINDS } from '../../../../../../src/shared/bots/bot-change-scope'
 import { startHostBotRefresh } from '../../../../bots/host-bot-refresh'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { useClipboardWriter } from '../../../../platform/clipboard/clipboard'
@@ -53,7 +54,9 @@ export function MobileWebhookSetupCard({
 }): React.JSX.Element {
   const t = useMobileTranslation()
   const client = useMobileBotCardHost()?.client ?? null
-  const botName = useContext(MobileNativeChatBotIdentityContext)?.name ?? ''
+  const identity = useContext(MobileNativeChatBotIdentityContext)
+  const botName = identity?.name ?? ''
+  const botId = identity?.botId ?? null
   const clipboard = useClipboardWriter()
   const [hook, setHook] = useState<Hook | null>(null)
   const [copied, setCopied] = useState(() => copiedHooks.has(hookId))
@@ -76,13 +79,14 @@ export function MobileWebhookSetupCard({
   }, [client, hookId])
   // Until its first call it reads again on the host's notices, so the link turns on, then the card
   // settles, by itself.
+  const live = hook?.state === 'live'
   const waiting =
     hook === null || hook.state === 'pending' || (hook.state === 'live' && hook.lastCall === null)
   useEffect(() => {
     if (!client || !waiting) {
       return
     }
-    let live = true
+    let current = true
     let replied = false
     const read = (): void => {
       void webhookCardRead
@@ -91,7 +95,7 @@ export function MobileWebhookSetupCard({
         .then(
           (answer) => {
             replied = true
-            if (live) {
+            if (current) {
               setReadFailed(false)
               setHook({
                 state: answer.state,
@@ -102,7 +106,7 @@ export function MobileWebhookSetupCard({
           },
           // A failed read leaves Copy URL on, whose tap says why; the refresh keeps trying meanwhile.
           () => {
-            if (live) {
+            if (current) {
               setReadFailed(true)
             }
           }
@@ -112,13 +116,17 @@ export function MobileWebhookSetupCard({
       client,
       appState: AppState,
       refresh: read,
-      listed: () => replied
+      listed: () => replied,
+      // Any notice may be the one that says it went live; after that only its bot's matter.
+      ...(live
+        ? { interest: () => ({ ...(botId ? { botId } : {}), kinds: BOT_CATALOG_CHANGE_KINDS }) }
+        : {})
     })
     return () => {
-      live = false
+      current = false
       stop()
     }
-  }, [client, hookId, waiting])
+  }, [client, hookId, waiting, live, botId])
 
   // A computer too old for webhooks is named by the update line, read only when one refuses.
   const refusalNote = (code: WebhookErrorCode) =>
