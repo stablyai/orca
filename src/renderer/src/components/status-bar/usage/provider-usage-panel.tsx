@@ -134,13 +134,13 @@ export function ProviderPanel({
   const intlLocale = useIntlLocale()
   const signInRequired = p?.status === 'error' && isCodexUsageSignInRequired(p)
   const windowSections = p && !signInRequired ? getWindowSections(p, t) : []
-  const blocked = p ? getBlockedUsageWindows(p) : null
   // Why: an account list ticks every row on its own clock and lines the limits up across accounts.
-  const list = useContext(UsageListContext)
-  const inList = list !== null
-  const resetTimes = windowSections.map((s) => s.window?.resetsAt)
-  const ownNow = useResetCountdownClock(resetTimes, !inList)
-  const now = list?.now ?? ownNow
+  const inList = useContext(UsageListContext) !== null
+  const blocked = p && !inList ? getBlockedUsageWindows(p) : null
+  const now = useResetCountdownClock(
+    windowSections.map((s) => s.window?.resetsAt),
+    !inList
+  )
   const bodyClass = `text-xs ${inList ? 'col-[2/-1]' : ''} ${className ?? 'w-full'}`
   const textClass = 'text-foreground'
   const mutedClass = 'text-muted-foreground'

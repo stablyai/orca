@@ -272,7 +272,14 @@ function AntigravitySwitcherForOwner({
 
   const chatBilling = antigravityChatBillingSource(antigravity.usageMetadata?.chatBilledMethod, t)
   // Chats billing Google Cloud leave the live reading without windows; the accounts keep their own.
-  const liveRowId = chatBilling ? null : (liveAccountId ?? activeAccountId)
+  // A login known only by its email is an unsaved one, unless a saved account has that email.
+  const liveEmail = antigravity.usageMetadata?.account?.email?.trim().toLowerCase()
+  const liveRowId = chatBilling
+    ? null
+    : (liveAccountId ??
+      (liveEmail
+        ? sourceAccounts.find((account) => account.email?.trim().toLowerCase() === liveEmail)?.id
+        : activeAccountId))
   const savedLabel = t('accounts.antigravity.saved', 'Saved Google account')
   const rows: AntigravitySwitcherRow[] = sourceAccounts.map((account) => {
     const active = activeAccountId === account.id
@@ -364,7 +371,7 @@ function AntigravitySwitcherForOwner({
       onOpenChange={handleOpenChange}
     >
       <AccountSwitchSection
-        readings={[antigravity, ...rows.map((row) => row.cachedUsage)]}
+        readings={[antigravity, ...rows.map((row) => (row === liveRow ? null : row.cachedUsage))]}
         unlisted={
           liveRow ? null : (
             <UnlistedAccountUsage

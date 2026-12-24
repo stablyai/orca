@@ -1,5 +1,6 @@
 import React from 'react'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
+import { cn } from '@/lib/class-names'
 import { getEarlierReadingLabel } from '../../../../../shared/agent-usage/status-copy/earlier-reading-copy'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import {
@@ -52,7 +53,14 @@ export function ProviderUsageHeader({
           <ProviderIcon provider={p.provider} size={14} />
         </span>
         {hideControls ? null : (
-          <span className="grid min-w-0 *:col-start-1 *:row-start-1 *:truncate @max-[240px]:hidden">
+          <span
+            // The refresh tooltip repeats the age; without one, this is its only place.
+            title={onRefresh ? undefined : age}
+            className={cn(
+              'grid min-w-0 *:col-start-1 *:row-start-1 *:truncate',
+              onRefresh && '@max-[240px]:hidden'
+            )}
+          >
             {/* Why kept while refreshing: its width holds the refresh button in place. */}
             <span className={isRefreshing ? 'invisible' : undefined}>{age}</span>
             {isRefreshing ? (

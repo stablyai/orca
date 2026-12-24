@@ -10,7 +10,7 @@ import { PausedAccountBadge } from '../../settings/accounts/paused-account-badge
 
 // Check, name, then usage. Limits take the list's columns; a note keeps its own width; the rest goes below.
 const USAGE_LIST_CELLS_CLASS =
-  'col-span-full grid w-full grid-cols-[16px_minmax(0,1fr)_auto] items-center gap-x-2 has-data-usage-limits:grid-cols-subgrid [&>*:nth-child(n+3)]:pointer-events-auto @max-[320px]:[&>*:nth-child(n+2)]:col-[2/-1] @max-[320px]:[&>span]:justify-start @max-[210px]:grid-cols-[0px_minmax(0,1fr)_auto] @max-[210px]:gap-x-1'
+  'col-span-full grid w-full grid-cols-[16px_minmax(0,1fr)_auto] items-center gap-x-2 has-data-usage-limits:grid-cols-subgrid [&>*:nth-child(n+3)]:pointer-events-auto @max-[320px]:[&>*:nth-child(n+2)]:col-[2/-1] @max-[320px]:[&>span]:justify-start @max-[240px]:grid-cols-[0px_minmax(0,1fr)_auto] @max-[240px]:gap-x-1'
 
 export function AccountSwitchRowItem({
   label,
@@ -50,7 +50,7 @@ export function AccountSwitchRowItem({
       className={cn(
         'flex items-center rounded-[8px] data-[current=true]:bg-accent not-data-[current=true]:hover:has-[[role=menuitem]:not([data-disabled])]:bg-black/8 not-data-[current=true]:has-[[data-highlighted]]:bg-black/8 dark:not-data-[current=true]:hover:has-[[role=menuitem]:not([data-disabled])]:bg-white/14 dark:not-data-[current=true]:has-[[data-highlighted]]:bg-white/14',
         inUsageList &&
-          'flex-wrap has-data-usage-limits:grid has-data-usage-limits:grid-cols-subgrid @max-[210px]:gap-x-1 data-[current=true]:has-[[data-current]:focus-visible]:inset-ring data-[current=true]:has-[[data-current]:focus-visible]:inset-ring-muted-foreground'
+          'flex-wrap has-data-usage-limits:grid has-data-usage-limits:grid-cols-subgrid @max-[240px]:gap-x-1 data-[current=true]:has-[[data-current]:focus-visible]:inset-ring data-[current=true]:has-[[data-current]:focus-visible]:inset-ring-muted-foreground'
       )}
     >
       <DropdownMenuItem
@@ -99,7 +99,7 @@ export function AccountSwitchRowItem({
               </>
             ) : null}
           </span>
-          <span className={cn('flex min-w-0 flex-1 flex-col', inUsageList && '@max-[210px]:pl-5')}>
+          <span className={cn('flex min-w-0 flex-1 flex-col', inUsageList && '@max-[240px]:pl-5')}>
             <span className="flex min-w-0 items-center gap-1.5">
               <span
                 title={inSurface ? fullName : undefined}
@@ -142,7 +142,9 @@ export function AccountSwitchRowItem({
         </div>
       ) : null}
       {footer ? (
-        <div className="col-span-full basis-full pr-2.5 pb-1.5 pl-[34px]">{footer}</div>
+        <div className="col-span-full basis-full pr-2.5 pb-1.5 pl-[34px] @max-[240px]:pl-2.5">
+          {footer}
+        </div>
       ) : null}
     </div>
   )

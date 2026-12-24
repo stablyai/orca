@@ -57,7 +57,7 @@ export function AccountSwitchSection({
   onOpenSettings,
   children
 }: {
-  /** Every reading the account popover lists; chat's picker leaves it out and keeps its short list. */
+  /** What the account popover's rows show; chat's picker leaves it out and keeps its short list. */
   readings?: React.ComponentProps<typeof AccountUsageList>['readings']
   /** The live reading when no listed account can hold it. */
   unlisted?: React.ReactNode
@@ -71,7 +71,7 @@ export function AccountSwitchSection({
   return (
     <>
       {readings ? (
-        <AccountUsageList readings={readings}>
+        <AccountUsageList readings={readings} listed={rosterKnown}>
           {unlisted}
           {rosterKnown ? children : null}
         </AccountUsageList>

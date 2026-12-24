@@ -19,6 +19,7 @@ import {
 import { getOwnerAccountRows } from './owner-account-rows'
 import { getCodexAccountSyncKey, getCodexSwitcherSettings } from './provider-account-sync-key'
 import {
+  findLiveUsage,
   getCodexStatusRuntimeKey,
   getStatusBarPreferredWslDistro,
   shouldIncludeSettingsWslRuntime,
@@ -235,7 +236,11 @@ export function useCodexSwitcherController(
   const selectedGroup =
     switchGroups.find((group) => group.key === accountRuntimeKey) ?? switchGroups[0]
   const activeTarget = selectedGroup?.targets.find((target) => target.active)
-  const isHostResetEligible = wslHostDistro === null && codexTarget.runtime !== 'wsl'
+  // The reset spends the active account's credit, so another account's offer is only shown.
+  const isHostResetEligible =
+    wslHostDistro === null &&
+    codexTarget.runtime !== 'wsl' &&
+    findLiveUsage(selectedGroup?.targets, codex).target?.active === true
   const mayOfferRowReset =
     checkHostSupport &&
     canOfferReset(codex, {
