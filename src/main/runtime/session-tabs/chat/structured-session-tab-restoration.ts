@@ -86,14 +86,23 @@ export abstract class OrcaRuntimeWithRestoreStructuredAgentSessionTabsOnce exten
       restored,
       (id) => this.hasCurrentLocalStructuredSessionTab(id)
     )
+    // Unclaimed folders can still receive raw inventory rows even when layout rejects their opens.
+    let rejectedFolders: Set<string> | undefined
     await this.changeWindowlessChatTabsBatch(
-      filterRestorableStartupChatTabChanges(this.store, changes),
+      filterRestorableStartupChatTabChanges(this.store, changes, (worktreeId) => {
+        rejectedFolders ??= new Set()
+        rejectedFolders.add(worktreeId)
+      }),
       (change) => this.passiveStructuredSessionTabChangeEligible(change)
     )
     // The host's saved visible rows are the host's own list (HOST_STATE_PERSON): only an owner
     // person's write makes one, so a teammate's chat the owner opened restores to the owner.
     const { changedWorktrees } = this.projectVisibleSessionRows(
-      restored.filter((session) => host?.isSessionTabVisible(session.sessionId) === true)
+      restored.filter(
+        (session) =>
+          !rejectedFolders?.has(session.workspaceId) &&
+          host?.isSessionTabVisible(session.sessionId) === true
+      )
     )
     this.personChatTabs.restore()
     const wasUnverifiable = this.structuredAgentSessionInventoryUnverifiable
