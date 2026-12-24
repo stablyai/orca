@@ -1,7 +1,14 @@
 const GITLAB_DRAFT_TITLE_PREFIX =
-  /^(?:(?:draft|wip)\s*:\s*|(?:draft|wip)\s+-\s+|\[(?:draft|wip)\]\s*|\((?:draft|wip)\)\s*)/i
+  /^\s*(?:(?:draft|wip)\s*:\s*|(?:draft|wip)\s+-\s+|\[(?:draft|wip)\]\s*|\((?:draft|wip)\)\s*)/i
 
 export function stripGitLabDraftTitlePrefix(title: string): string | null {
-  const readyTitle = title.replace(GITLAB_DRAFT_TITLE_PREFIX, '')
+  let readyTitle = title
+  while (true) {
+    const next = readyTitle.replace(GITLAB_DRAFT_TITLE_PREFIX, '')
+    if (next === readyTitle) {
+      break
+    }
+    readyTitle = next
+  }
   return readyTitle === title ? null : readyTitle
 }
