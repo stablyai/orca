@@ -54,8 +54,12 @@ export type Project = {
   config?: ProjectConfig
   /** Optional Orca Cloud execution target configuration (replaces standalone Cloud environments/projects). */
   cloudTarget?: ProjectCloudTarget
+  /** User-authored reusable labels for this project; omitted until first set, then `[]` when cleared. */
+  tags?: string[]
   /** Monotonic timestamp of the latest portable config/member edit for field-wise cross-host merge. */
   configUpdatedAt?: number
+  /** Timestamp of the latest tag edit, so tag merges ignore unrelated portable edits and hosts that omit `tags`. */
+  tagsUpdatedAt?: number
   providerIdentity?: ProjectProviderIdentity
   gitRemoteIdentity?: GitRemoteIdentity
   /** Local Windows projects inherit the global runtime default unless this override is set. */
@@ -86,6 +90,7 @@ export type ProjectUpdateArgs = {
       | 'shortCode'
       | 'members'
       | 'config'
+      | 'tags'
       | 'localWindowsRuntimePreference'
     >
   >

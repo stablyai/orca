@@ -6,6 +6,7 @@ import type {
   ProjectUpdateArgs
 } from '../../../shared/project/project-types'
 import { normalizeProjectRuntimePreference } from '../../../shared/execution-host/project-runtime-preference'
+import { normalizeProjectTags } from '../../../shared/project/project-tags'
 
 export type ProjectRecordState = {
   projects: Project[]
@@ -104,6 +105,17 @@ export function applyProjectRecordUpdates(
     }
     touchedPortableConfig = true
   }
+  if ('tags' in updates) {
+    project.tags = normalizeProjectTags(updates.tags)
+    touchedPortableConfig = true
+  } else if (
+    touchedPortableConfig &&
+    project.tags !== undefined &&
+    project.tagsUpdatedAt === undefined
+  ) {
+    // Why: an unrelated portable edit must not lend its newer configUpdatedAt to tags this row never re-saved.
+    project.tagsUpdatedAt = project.configUpdatedAt ?? 0
+  }
   if ('localWindowsRuntimePreference' in updates) {
     for (const repoId of project.sourceRepoIds) {
       bumpLocalWorktreeScanGeneration(repoId)
@@ -118,6 +130,9 @@ export function applyProjectRecordUpdates(
   }
   if (touchedPortableConfig) {
     project.configUpdatedAt = Math.max(now, (project.configUpdatedAt ?? 0) + 1)
+  }
+  if ('tags' in updates) {
+    project.tagsUpdatedAt = project.configUpdatedAt ?? now
   }
   project.updatedAt = now
 }

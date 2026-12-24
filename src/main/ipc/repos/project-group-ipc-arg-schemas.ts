@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
+import { MAX_PROJECT_TAGS } from '../../../shared/project/project-tags'
 import { WorkspaceHookSettingsSchema } from '../../../shared/workspace-setup/hooks/workspace-hook-settings-schema'
 import { normalizeExecutionHostId } from '../../../shared/execution-host/execution-host'
 
@@ -164,6 +165,7 @@ export const ProjectUpdateIpcArgs = lazyZodSchema(() =>
       shortCode: z.string().optional(),
       members: z.array(ProjectMemberIpcArgs).max(128).optional(),
       config: ProjectConfigIpcArgs.optional(),
+      tags: z.array(z.string().max(256)).max(MAX_PROJECT_TAGS).optional(),
       localWindowsRuntimePreference: LocalWindowsRuntimePreferenceIpcArgs.optional()
     })
   })

@@ -11,6 +11,7 @@ import { searchKeywords } from '../search/settings-search-keywords'
 import type { RepositoryPaneRepoUpdate } from './repository-pane-repo-update'
 import { getRepositoryIconSectionId } from './repository-settings-targets'
 import { RepositoryIconPicker } from './identity/RepositoryIconPicker'
+import { ProjectTagsSection } from './project/ProjectTagsSection'
 import { RepoSettingsDraftInput } from './RepositorySettingsDraftInput'
 import { RepositoryJiraProjectSection } from './RepositoryJiraProjectSection'
 import { RepositoryAgentTrustSection } from './RepositoryAgentTrustSection'
@@ -106,6 +107,12 @@ export function RepositoryIdentitySearchRows(
       >
         <RepositoryIconPicker repo={repo} updateRepo={updateSelectedRepo} />
       </SearchableSetting>
+
+      <ProjectTagsSection
+        project={props.project}
+        updateProject={props.updateProject}
+        forceVisible={forceVisible}
+      />
 
       <RepositoryJiraProjectSection
         key={`${selectedHostId}:${repo.id}`}

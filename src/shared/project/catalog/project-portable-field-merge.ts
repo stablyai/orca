@@ -118,6 +118,28 @@ function mergeProjectMembersPreservingHostBindings(
   })
 }
 
+/** Tags that a host omits carry no tag-edit evidence, so they never win and never lend their timestamp. */
+function mergeProjectTags(
+  base: Project,
+  overlay: Project
+): { tags: string[]; at: number } | undefined {
+  const baseTags =
+    base.tags === undefined
+      ? undefined
+      : { tags: base.tags, at: base.tagsUpdatedAt ?? base.configUpdatedAt ?? 0 }
+  const overlayTags =
+    overlay.tags === undefined
+      ? undefined
+      : { tags: overlay.tags, at: overlay.tagsUpdatedAt ?? overlay.configUpdatedAt ?? 0 }
+  if (baseTags === undefined) {
+    return overlayTags
+  }
+  if (overlayTags === undefined) {
+    return baseTags
+  }
+  return overlayTags.at >= baseTags.at ? overlayTags : baseTags
+}
+
 /** Merge user-authored portable fields by `configUpdatedAt` so stale hosts never clobber newer edits. */
 export function applyPortableProjectFieldMerge(
   target: Project,
@@ -141,6 +163,7 @@ export function applyPortableProjectFieldMerge(
     overlayAt
   )
   const shortCode = pickNewerPortableField(base.shortCode, overlay.shortCode, baseAt, overlayAt)
+  const tags = mergeProjectTags(base, overlay)
   const isStandalone =
     base.isStandalone === true || overlay.isStandalone === true ? true : undefined
 
@@ -163,6 +186,14 @@ export function applyPortableProjectFieldMerge(
     delete target.shortCode
   } else {
     target.shortCode = shortCode
+  }
+  if (tags === undefined) {
+    delete target.tags
+    delete target.tagsUpdatedAt
+  } else {
+    target.tags = tags.tags
+    // Why: pin the retained tags to their own edit time so the merged record's newer configUpdatedAt cannot promote them later.
+    target.tagsUpdatedAt = tags.at
   }
   if (isStandalone === undefined) {
     delete target.isStandalone

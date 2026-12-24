@@ -14,6 +14,7 @@ import {
   mergeUpdatedProjectCompatibilityProject
 } from '../../../../shared/project/catalog/project-compatibility-merge'
 import { normalizeProjectRow } from '../../../../shared/project/catalog/project-catalog-row-normalization'
+import { normalizeProjectTags } from '../../../../shared/project/project-tags'
 import {
   adoptEndpointProject,
   preserveLocalDiskMembersAfterEndpointUpdate,
@@ -46,6 +47,10 @@ export function createProjectUpdateActions(
                 )
               ).project
         if (!updatedProject) {
+          return false
+        }
+        if ('tags' in updates && !projectReturnedRequestedTags(updatedProject, updates.tags)) {
+          // Why: an older paired server strips the unknown `tags` field and echoes the unchanged project.
           return false
         }
         // Why: the merge spreads updatedProject.sourceRepoIds, which throws if the host sent a non-array.
@@ -138,4 +143,17 @@ export function createProjectUpdateActions(
       }
     }
   }
+}
+
+/** False when the host ignored a requested tag write, e.g. an older server that does not know `tags`. */
+export function projectReturnedRequestedTags(
+  updated: Pick<Project, 'tags'>,
+  requested: readonly string[] | undefined
+): boolean {
+  if (!Array.isArray(updated.tags)) {
+    return false
+  }
+  const wanted = normalizeProjectTags(requested)
+  const saved = normalizeProjectTags(updated.tags)
+  return wanted.length === saved.length && wanted.every((tag, index) => tag === saved[index])
 }

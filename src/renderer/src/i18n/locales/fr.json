@@ -2974,7 +2974,7 @@
         "secretCount_one": "{{count}} secret",
         "secretCount_other": "{{count}} secrets",
         "none": "Aucun",
-        "generalDesc": "Nom d’affichage, icône, projet Jira et visibilité dans la barre latérale",
+        "generalDesc": "Nom d’affichage, icône, tags, projet Jira et visibilité dans la barre latérale",
         "contextGroup": "Contexte du projet",
         "contextGroupDesc": "Code, secrets, serveurs MCP et hooks de configuration fournis aux espaces de travail, bots et sandboxes.",
         "membersDesc": "Dépôts Git et dossiers non-Git inclus dans ce projet",
@@ -2991,7 +2991,7 @@
         "secretCount_many": "{{count}} secrets"
       },
       "general": {
-        "identityDesc": "Nom, icône et valeurs par défaut du projet."
+        "identityDesc": "Nom, icône, tags et valeurs par défaut du projet."
       },
       "worktrees": {
         "defaultsTitle": "Valeurs par défaut des worktrees",

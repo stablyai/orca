@@ -2285,7 +2285,7 @@
         "secretCount_one": "{{count}} 个密钥",
         "secretCount_other": "{{count}} 个密钥",
         "none": "无",
-        "generalDesc": "显示名称、图标、Jira 项目与侧边栏可见性",
+        "generalDesc": "显示名称、图标、标签、Jira 项目与侧边栏可见性",
         "contextGroup": "项目上下文",
         "contextGroupDesc": "提供给工作区、bots 与沙箱的代码、密钥、MCP 服务器和初始化钩子。",
         "membersDesc": "本项目包含的 Git 仓库与非 Git 文件夹",
@@ -2300,7 +2300,7 @@
         "sourceControlDesc": "Fork 同步、GitHub 账户与 AI 提交设置"
       },
       "general": {
-        "identityDesc": "名称、图标以及项目级默认值。"
+        "identityDesc": "名称、图标、标签以及项目级默认值。"
       },
       "worktrees": {
         "defaultsTitle": "工作树默认值",

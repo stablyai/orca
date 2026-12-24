@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { MAX_CATALOG_ICONS_PER_READ } from '../../repository/appearance/deferred-catalog-icons'
+import { MAX_PROJECT_TAGS } from '../../project/project-tags'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { OptionalPlainString, OptionalString, requiredString } from '../rpc-param-primitives'
 import { OptionalExecutionHostId } from '../workspaces/worktree-params'
@@ -158,6 +159,7 @@ export const ProjectUpdate = lazyZodSchema(() =>
       shortCode: OptionalString,
       members: z.array(ProjectMemberRpc).max(128).optional(),
       config: ProjectConfigRpc.optional(),
+      tags: z.array(z.string().max(256)).max(MAX_PROJECT_TAGS).optional(),
       localWindowsRuntimePreference: LocalWindowsRuntimePreference.optional()
     })
   })

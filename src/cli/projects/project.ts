@@ -35,9 +35,11 @@ import {
   getOptionalRepoKind,
   getOptionalStringFlag,
   getOptionalStringFlagAllowingEmpty,
+  getPresentNonBlankStringFlag,
   getPresentStringFlag,
   getRequiredStringFlag
 } from '../arguments/flags'
+import { normalizeProjectTag, projectsWithCliTags } from '../../shared/project/project-tags'
 import { findProjectSetups, resolveProjectIdSelector } from './project-selector'
 import { resolveRepoPathArgument } from './repo-path-arguments'
 import { RuntimeClientError } from '../runtime/connection/types'
@@ -110,9 +112,15 @@ function resolveSetupPathArgument(
 }
 
 export const PROJECT_HANDLERS: Record<string, CommandHandler> = {
-  'project list': async ({ client, json }) => {
+  'project list': async ({ client, json, flags }) => {
     const result = await client.call<{ projects: Project[] }>('project.list')
-    printResult(result, json, formatProjectList)
+    const tagFilter = getPresentNonBlankStringFlag(flags, 'tag')
+    const wanted = tagFilter === undefined ? undefined : normalizeProjectTag(tagFilter)
+    if (wanted === null) {
+      throw new RuntimeClientError('invalid_argument', '--tag requires a non-empty tag')
+    }
+    const projects = projectsWithCliTags(result.result.projects, wanted)
+    printResult({ ...result, result: { ...result.result, projects } }, json, formatProjectList)
   },
   'project setups': async ({ flags, client, json }) => {
     const projectFilter = getOptionalStringFlag(flags, 'project')
