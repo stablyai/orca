@@ -66,15 +66,19 @@ describe('cached macOS keyboard layout', () => {
     expect(await readAnswering('german')).toBe('german')
   })
 
-  it('does not keep a layout whose read spanned an input-source change', async () => {
+  it.each([
+    ['input-source', () => layout.invalidateMacKeyboardLayoutSnapshot()],
+    ['keyboard', () => void (keyboardType = JIS)]
+  ])('does not keep a layout whose read spanned an %s change', async (_name, change) => {
     execFileMock.mockImplementation((_file, _args, _options, callback: HelperCallback) => {
       pendingReads.push(callback)
     })
     const spanning = layout.readMacKeyboardLayoutSnapshot()
     await vi.waitFor(() => expect(pendingReads).toHaveLength(1))
-    layout.invalidateMacKeyboardLayoutSnapshot()
+    change()
     pendingReads[0](null, JSON.stringify({ inputSourceId: 'stale', keyCharacters: {} }))
     await spanning
+    keyboardType = ANSI
     expect(await readAnswering('fresh')).toBe('fresh')
   })
 })

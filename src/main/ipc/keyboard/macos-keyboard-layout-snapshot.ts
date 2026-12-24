@@ -89,8 +89,13 @@ export function readMacKeyboardLayoutSnapshot(): Promise<KeyboardLayoutSnapshot 
   readInFlight = resolveHelperPath()
     .then((helperPath) => (helperPath ? runHelper(helperPath) : null))
     .then((snapshot) => {
-      // A read spanning an input-source change carries the old layout; never cache it.
-      if (snapshot !== null && epoch === snapshotEpoch && keyboardType !== null) {
+      // A read spanning an input-source or keyboard change may carry the other layout; never cache it.
+      if (
+        snapshot !== null &&
+        keyboardType !== null &&
+        epoch === snapshotEpoch &&
+        readKeyboardType?.() === keyboardType
+      ) {
         cached = { snapshot, keyboardType }
       }
       return snapshot
