@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { ClaudeSessionContinuationTracker } from '../../../shared/agent-hook-listener/claude-session-continuation'
 import {
   drainAgentHookSpoolAsync,
@@ -111,6 +112,26 @@ export abstract class AgentHookServerStatusHookLifecycle extends AgentHookServer
       }
     }
     return false
+  }
+
+  /** Whether this pane's last reported conversation is this one, or continued in it. Read-only, and
+   *  true after the pane's agent exited: Claude sends a session to the background by ending it. */
+  async paneConversationCameFrom(paneKey: string, conversationId: string): Promise<boolean> {
+    const row = this.state.lastStatusByPaneKey.get(this.resolvePaneKeyAlias(paneKey))
+    if (!row?.providerSession) {
+      return false
+    }
+    if (row.providerSession.id === conversationId) {
+      return true
+    }
+    // A WSL or SSH row's transcript path names a file on another machine.
+    if (row.connectionId !== null || row.payload.agentType !== 'claude') {
+      return false
+    }
+    // Reads sharing a key cancel each other, and parallel commands ask about one pane.
+    const readKey = randomUUID()
+    const next = await this.claudeContinuations.resolve(row.providerSession, undefined, readKey)
+    return next?.id === conversationId
   }
 
   /** Whether the pane's agent can take typed input now: its process runs and isn't stopped by job

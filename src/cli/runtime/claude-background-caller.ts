@@ -48,13 +48,13 @@ async function isCallersOwnPane(
   }
   try {
     const client = await loadLocalClient()
-    const { result } = await client.call<{ runsConversation?: boolean }>(
+    const { result } = await client.call<{ conversationCameFromPane?: boolean }>(
       'terminal.resolvePane',
       { paneKey, conversationId },
       { timeoutMs: 10_000 }
     )
     // Older hosts ignore the question.
-    return result.runsConversation === true
+    return result.conversationCameFromPane === true
   } catch {
     // Unproven is not own; a command that needs Orca reports the failure itself.
     return false

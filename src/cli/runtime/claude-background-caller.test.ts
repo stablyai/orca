@@ -36,7 +36,7 @@ it('keeps the pane identity unless a Claude background session runs outside that
   const foreground = await identityAfter({ CLAUDE_CODE_SESSION_ID: 'session-b' }, async () => ({}))
   expect(foreground).toEqual({ identity: PANE_IDENTITY, asked: [] })
 
-  const ownPane = await identityAfter(JOB, async () => ({ runsConversation: true }))
+  const ownPane = await identityAfter(JOB, async () => ({ conversationCameFromPane: true }))
   expect(ownPane).toEqual({
     identity: PANE_IDENTITY,
     asked: [['terminal.resolvePane', { paneKey: 'tab-a:leaf-a', conversationId: 'session-b' }]]
@@ -44,7 +44,7 @@ it('keeps the pane identity unless a Claude background session runs outside that
 })
 
 it.each([
-  ['another pane started the daemon', async () => ({ runsConversation: false })],
+  ['another pane started the daemon', async () => ({ conversationCameFromPane: false })],
   ['an older Orca ignores the question', async () => ({ terminal: { handle: 'term_a' } })],
   ['the pane is gone', () => Promise.reject(new Error('terminal_not_found'))]
 ])('drops the whole inherited identity when %s', async (_case, reply) => {
