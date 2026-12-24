@@ -1,6 +1,7 @@
 /** Pin runtime pairing revisions and SSH registration generations to captured owners. Validate responses: an old host may ignore selectors and return other hosts’ rows. */
 
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
+import type { RpcMethodName } from '../../../../../shared/rpc-contract/rpc-params-catalog.generated'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type {
   Automation,
@@ -93,7 +94,7 @@ export function ownerPrecondition(owner: AutomationOwnerRef): AutomationOwnerPre
 
 async function callAuthority<TResult>(
   authority: AutomationAuthorityRef,
-  method: string,
+  method: RpcMethodName,
   params: unknown
 ): Promise<TResult> {
   return await callRuntimeRpc<TResult>(runtimeTarget(authority), method, params, {
