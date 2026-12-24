@@ -3,13 +3,20 @@ import type { LanguageFamilyId } from './language-grammar-registry'
 
 // OpenAPI and JPA annotations run to dozens of lines; these only bound the walk.
 const MAX_ANNOTATION_LINES = 80
-// Stripping strings is quadratic on one long line of unclosed quotes.
-const MAX_ANNOTATION_CHARS = 5000
+// Stripping strings can be quadratic, so one walk may strip a single 5000-character text or several shorter ones.
+const STRIPPING_BUDGET = 5000 ** 2
 
 const ANNOTATION_LINE = /^\s*(?:@[\w.]+|#\[)/
-// Covers type arguments (`@Input<Order>()`) and chained calls (`@app.route("/").get`).
-const ANNOTATION_NAME = /^(?:[@.][\w.$]+(?:<[^()]*>)?|#(?=\[))\s*/
+// Covers type arguments (`@Input<Order>()`, `@Input<() => void>()`) and chained calls (`@app.route("/").get`).
+const ANNOTATION_NAME = /^(?:[@.][\w.$]+(?:<[^()]*>|<.*?>(?=\())?|#(?=\[))\s*/
 const END_MARKER = '\0'
+const ENDS_ON_CODE_LINE = /\S[^\S\n]*\n\0$/
+
+type AnnotationWalk = {
+  readonly family: LanguageFamilyId
+  readonly declarationIndent: number
+  strippingBudget: number
+}
 
 /** Start of the topmost annotation, decorator or attribute line above `declarationStart`, or `declarationStart` itself. */
 export function annotationsStart(
@@ -17,9 +24,14 @@ export function annotationsStart(
   declarationStart: number,
   family: LanguageFamilyId
 ): number {
+  const walk: AnnotationWalk = {
+    family,
+    declarationIndent: sourceText.slice(declarationStart).search(/\S/),
+    strippingBudget: STRIPPING_BUDGET
+  }
   let pos = declarationStart
   while (pos > 0) {
-    const start = annotationStart(sourceText, pos, family)
+    const start = annotationStart(sourceText, pos, walk)
     if (start === null) {
       break
     }
@@ -34,19 +46,24 @@ export function previousLineStart(sourceText: string, pos: number): number {
 }
 
 /** The line that opens the annotations closed just above `end`; null when that line closes none. */
-function annotationStart(sourceText: string, end: number, family: LanguageFamilyId): number | null {
-  const opener = family === 'csharp' ? /^\s*\[/ : ANNOTATION_LINE
+function annotationStart(sourceText: string, end: number, walk: AnnotationWalk): number | null {
+  const opener = walk.family === 'csharp' ? /^\s*\[/ : ANNOTATION_LINE
   let start = previousLineStart(sourceText, end)
   let lineEnd = end - 1
   const lastLine = sourceText.slice(start, lineEnd)
   // Only a closing bracket can end an annotation opened further up.
   const maxLines = /[)\]]/.test(lastLine) ? MAX_ANNOTATION_LINES : 1
-  for (let lines = 0; lines < maxLines && end - start <= MAX_ANNOTATION_CHARS; lines += 1) {
-    if (
-      opener.test(sourceText.slice(start, lineEnd)) &&
-      isOnlyAnnotations(sourceText.slice(start, end - 1), family)
-    ) {
-      return start
+  for (let lines = 0; lines < maxLines; lines += 1) {
+    const line = sourceText.slice(start, lineEnd)
+    // A deeper line is nested in the annotation, like `@Index` in `@Table`.
+    if (opener.test(line) && (lines === 0 || line.search(/\S/) <= walk.declarationIndent)) {
+      walk.strippingBudget -= (end - start) ** 2
+      if (walk.strippingBudget < 0) {
+        return null
+      }
+      if (isOnlyAnnotations(sourceText.slice(start, end - 1), walk.family)) {
+        return start
+      }
     }
     if (start === 0) {
       break
@@ -59,9 +76,9 @@ function annotationStart(sourceText: string, end: number, family: LanguageFamily
 
 /** Rejects `@observable total = sum(...)`, whose closing paren belongs to a declaration. */
 function isOnlyAnnotations(text: string, family: LanguageFamilyId): boolean {
-  // An unclosed string swallows the marker: the text then began inside that string.
+  // An unclosed string swallows the marker; a comment on the last line is the doc comment itself.
   const code = stripNonCode(`${text}\n${END_MARKER}`, family)
-  if (!code.endsWith(END_MARKER)) {
+  if (!ENDS_ON_CODE_LINE.test(code)) {
     return false
   }
   let rest = code.slice(0, -END_MARKER.length).trim()

@@ -64,8 +64,19 @@ const DOCUMENTED: readonly [string, LanguageFamilyId, string][] = [
     '/// Doc.\n[Example("""\n    1) all orders\n    """)]\npublic int Find() {'
   ],
   ['a generic decorator', 'ecmascript', '/** Doc. */\n@Input<Order>()\norder() {'],
+  [
+    'a decorator with a function type argument',
+    'ecmascript',
+    '/** Doc. */\n@Input<() => void>()\norder() {'
+  ],
   ['a chained decorator', 'python', '# Doc.\n@app.route("/orders").get\ndef find_orders():'],
   ['an annotation with a trailing comment', 'java', '/** Doc. */\n@Override // note\nvoid next() {']
+]
+
+const DOCUMENTED_BELOW_ANNOTATION: readonly [string, LanguageFamilyId, string][] = [
+  ['a Rust attribute', 'rust', '#[derive(Debug)]\n/// Wraps a [`Bar`].\npub struct Foo {'],
+  ['a documented Java annotation', 'java', '/** Other. */\n@A\n/** Wraps a [`Bar`]. */\nvoid b();'],
+  ['a TypeScript decorator', 'ecmascript', '@Input()\n/** Wraps a [`Bar`]. */\nlabel() {']
 ]
 
 const UNDOCUMENTED: readonly [string, LanguageFamilyId, string][] = [
@@ -93,6 +104,13 @@ describe('hover doc comment above annotations', () => {
   it.each(DOCUMENTED)('is found past %s', (_case, family, source) => {
     expect(docAboveLastLine(source, family)).toBe('Doc.')
   })
+
+  it.each(DOCUMENTED_BELOW_ANNOTATION)(
+    'is the one nearest the declaration below %s',
+    (_case, family, source) => {
+      expect(docAboveLastLine(source, family)).toBe('Wraps a [`Bar`].')
+    }
+  )
 
   it.each(UNDOCUMENTED)(
     'is not taken from another declaration past %s',
