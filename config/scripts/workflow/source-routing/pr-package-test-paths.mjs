@@ -226,6 +226,7 @@ export const WINDOWS_BOUNDARY_TESTS = [
   'src/main/runtime/files/watch/windows-file-watch.win32.test.ts',
   'src/shared/agent-launch/startup/setup-agent-sequencing.windows.test.ts',
   'src/shared/shell/launch/agents/claude-shell-function.windows.test.ts',
+  'src/main/windows/windows-cmd-shim-command.windows.test.ts',
   'src/shared/agent-session/lifecycle/launch/agent-session-setup-commands.windows.test.ts',
   'src/main/external-editors/external-editor-launch.win32.test.ts',
   'src/cli/orchestration/recovery/orchestration-mutation-recovery.test.ts',
