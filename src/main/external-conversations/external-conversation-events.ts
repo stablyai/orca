@@ -12,7 +12,7 @@ import type {
 } from '../../shared/connectors/connector-cloud-contract'
 import type { ConnectorWorkLink } from '../../shared/connector-work-link-contract'
 import type { AgentJournalRenderItem } from '../../shared/agent-session/journal/agent-session-journal-types'
-import { liveLinkAgent, type ChatNews } from './external-conversation-chat'
+import { chatPaneKey, liveLinkAgent, type ChatNews } from './external-conversation-chat'
 import { ChatTurns } from './external-conversation-chat-turns'
 import {
   allLinks,
@@ -55,7 +55,10 @@ export type ConversationEventsDeps = {
   ) => StructuredAgentSessionPromptStanding
   promptCursor?: (link: ExternalConversationLink, id: string) => AgentJournalCursor | undefined
   /** Native chats' prompts and turn ends; returns the release. */
-  onChatNews: (listener: (news: ChatNews) => void) => () => void
+  onChatNews: (
+    listener: (news: ChatNews) => void,
+    onPlan: (sessionId: string, revision: string) => void
+  ) => () => void
   onWatchDisposed?: () => void
   /** Read once per ended chat turn. */
   chatTurnOrigin: (sessionId: string, turnAt: number | null) => ConnectorTurnOrigin
@@ -83,6 +86,8 @@ export type ConversationEventsDeps = {
   ) => boolean | Promise<boolean>
   /** The message that opened the chat's running turn; null when none runs. */
   turnOpener: (sessionId: string) => AgentJournalRenderItem | null
+  turnCommand?: ConstructorParameters<typeof ConversationTurnActivity>[0]['turnCommand']
+  planWrite?: ConstructorParameters<typeof ConversationTurnActivity>[0]['planWrite']
   turnPlan?: ConstructorParameters<typeof ConversationTurnActivity>[0]['turnPlan']
   turnStartedAt?: (sessionId: string) => number | null
   resolvedPrompt?: (
@@ -144,7 +149,10 @@ export class ConversationEvents {
         ;[this.chats, this.activity].forEach((watcher) => watcher.observe(change.paneKey))
         this.answered.settle(change.paneKey)
       })
-      const releaseChats = this.deps.onChatNews((news) => this.answered.tell(news))
+      const releaseChats = this.deps.onChatNews(
+        (news) => this.answered.tell(news),
+        (sessionId, revision) => this.activity.observe(chatPaneKey(sessionId), revision)
+      )
       this.release = () => {
         unsubscribe()
         releaseChats()

@@ -41,3 +41,37 @@ it('shares one fresh answer when a WSL reconnect joins a failing status check', 
   expect(owner.read().sequence).toBe(sequence + 1)
   owner.dispose()
 })
+
+it('publishes that a host is unanswered, and withdraws it on the next answer', () => {
+  let unanswered = true
+  const owner = new RuntimeHostStatusOwner({
+    environmentId: 'wsl:ubuntu',
+    pairingRevision: 1,
+    request: () => new Promise(() => {}),
+    verified: () => true,
+    publish: () => {},
+    isUnanswered: () => unanswered
+  })
+  owner.connectionChanged('disconnected')
+  expect(owner.read().unanswered).toBe(true)
+  unanswered = false
+  owner.connectionChanged('connecting')
+  expect(owner.read()).not.toHaveProperty('unanswered')
+  owner.dispose()
+})
+
+it('never calls a host unanswered while its connection is ready, though status checks hang', () => {
+  const owner = new RuntimeHostStatusOwner({
+    environmentId: 'wsl:ubuntu',
+    pairingRevision: 1,
+    request: () => new Promise(() => {}),
+    verified: () => true,
+    publish: () => {},
+    isUnanswered: () => true
+  })
+  owner.connectionChanged('ready')
+  expect(owner.read()).not.toHaveProperty('unanswered')
+  owner.connectionChanged('disconnected')
+  expect(owner.read().unanswered).toBe(true)
+  owner.dispose()
+})

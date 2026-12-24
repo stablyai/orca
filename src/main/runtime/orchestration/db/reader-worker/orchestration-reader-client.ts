@@ -11,6 +11,10 @@ import type {
   WorkerRequestTransport,
   WorkerThreadFactory
 } from '../../../../worker-threads/worker-thread-transport'
+import {
+  readPeerWorkerReportPage,
+  readConsumedWorkerReports
+} from '../peer-runs/peer-worker-report-queries'
 import { readConnectorWorkerCandidates } from '../connector-workers/connector-worker-candidates'
 import { readWorkerTerminalListPage } from '../worker-terminal/worker-terminal-list-page-read'
 import { readWorkerReportWaitRows } from '../worker-terminal/worker-report-wait-rows-read'
@@ -56,6 +60,8 @@ const IN_PLACE: {
     args: OrchestrationReads[K]['args']
   ) => OrchestrationReads[K]['value']
 } = {
+  peerWorkerReportPage: readPeerWorkerReportPage,
+  consumedWorkerReports: readConsumedWorkerReports,
   connectorWorkerCandidates: (connection, args) =>
     readConnectorWorkerCandidates(connection, args.sessionIds, args.now),
   workerTerminalListPage: (connection, args) => readWorkerTerminalListPage(connection, args),
@@ -66,8 +72,7 @@ const IN_PLACE: {
     queryBotOrchestrationRows(connection, args.worktreeIds),
   dispatchesCreatedByAny: (connection, args) =>
     listDispatchesCreatedByAny.call(connection, args.creators, args.recentLimit),
-  dispatchWorkerListing: (connection, args) =>
-    readDispatchWorkerListing(connection, args.dispatchIds, args.now),
+  dispatchWorkerListing: (connection, args) => readDispatchWorkerListing(connection, args),
   dispatchWorkerRows: (connection, args) =>
     batchReadDispatchWorkerRows(connection, args.dispatchIds, {
       structuredHandlesToFetch: args.structuredHandles,

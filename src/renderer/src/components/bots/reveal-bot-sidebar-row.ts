@@ -1,11 +1,17 @@
 import { unfoldBotFolder } from './bot-folder-storage'
 import { useAppStore } from '@/store'
 import { BOTS_GROUP_KEY } from '../../../../shared/sidebar-list/sections/group-keys'
-import { readBotsEnabled } from '@/lib/bot-catalog'
+import {
+  selectBotsListed,
+  sidebarSectionVisibility
+} from '@/components/sidebar/sidebar-section-visibility'
 import { botSidebarVirtualScrollers } from './bot-sidebar-virtual-scroll'
 import { botSidebarHostShown } from '../../../../shared/bots/bot-sidebar-host-filter'
 import { isSharedBotHost } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
-import { canHidePoppedOut } from '@/lib/workspace/ownership/window-ownership-client'
+import {
+  canHidePoppedOut,
+  isSecondaryAppWindow
+} from '@/lib/workspace/ownership/window-ownership-client'
 import { getWorkspaceMarkerWindowKey } from '@/lib/workspace/ownership/window-ownership-index'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 
@@ -78,7 +84,7 @@ export function revealBotSidebarRow({
     !getList()?.hasAttribute('data-bot-window-chat-list') &&
     unfoldBotFolder(sidebarKey, () => !cancelled && isCurrent())
   const store = useAppStore.getState()
-  if (store.collapsedGroups.has(BOTS_GROUP_KEY)) {
+  if (botsFolded(store)) {
     store.toggleCollapsedGroup(BOTS_GROUP_KEY)
   }
   let retries = defer ? 1 : 0
@@ -117,6 +123,14 @@ export function revealBotSidebarRow({
   return cancel
 }
 
+function botsFolded(state: ReturnType<typeof useAppStore.getState>): boolean {
+  if (!state.collapsedGroups.has(BOTS_GROUP_KEY)) {
+    return false
+  }
+  const { projects, threads } = sidebarSectionVisibility(state.settings, selectBotsListed(state))
+  return isSecondaryAppWindow() || projects || threads
+}
+
 // The sidebar's bot search hides the list while it shows results; a reveal then has nothing to show.
 let sidebarSearchHasQuery = false
 
@@ -132,9 +146,9 @@ export function canRevealBotSidebarEntry(entry: RevealableEntry): boolean {
   const state = useAppStore.getState()
   return (
     state.sidebarOpen &&
-    !state.collapsedGroups.has(BOTS_GROUP_KEY) &&
+    !botsFolded(state) &&
     (state.sidebarBody ?? 'workspaces') !== 'agents' &&
-    readBotsEnabled() &&
+    selectBotsListed(state) &&
     !(entry.kind === 'bot' && entry.paused && state.botSidebarView.hidePausedBots) &&
     !(
       entry.kind === 'bot' &&

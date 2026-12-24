@@ -266,6 +266,16 @@ describe('Antigravity file reads', () => {
 })
 
 describe('command rows', () => {
+  it('opens to the command behind a description, a cut cd, or a wrapper', () => {
+    for (const [input, target, commandDetail] of [
+      [{ command: 'ls -la', description: 'List files' }, 'List files', 'ls -la'],
+      [{ command: 'cd /repo && make' }, 'make', 'cd /repo && make'],
+      [{ command: `zsh -lc 'cd /repo && make'` }, 'make', 'cd /repo && make']
+    ] as const) {
+      expect(row('Bash', input)).toMatchObject({ target, commandDetail })
+    }
+  })
+
   const long = `curl -s https://api.example.com/v1/items?page=1 | jq '.items[] | {id, name, owner}' | head -n 40`
 
   it('opens a shortened command whose input carries fields beside it', () => {
@@ -275,12 +285,11 @@ describe('command rows', () => {
       ['exec_command', { cmd: long, workdir: '/repo', timeout_ms: 1000, yield_time_ms: 500 }]
     ] as const) {
       const label = row(name, input)
-      expect(label.target).not.toBe(long)
       expect(label.commandDetail).toBe(long)
     }
   })
 
   it('does not repeat a command the row already shows whole', () => {
-    expect(row('Bash', { command: 'ls -la', description: 'List files' }).commandDetail).toBeNull()
+    expect(row('Bash', { command: 'ls -la' }).commandDetail).toBeNull()
   })
 })

@@ -1,3 +1,13 @@
+import {
+  buildAgentLaunchRouteInput,
+  type AgentLaunchRouteArgs,
+  type AgentLaunchRouteStore
+} from '@/lib/agent-session/launch/routing/agent-launch-route-input'
+import {
+  resolveAgentLaunchRoute,
+  structuredAgentLaunchSupported,
+  type AgentLaunchRoute
+} from '@/lib/agent-session/launch/routing/agent-launch-routing'
 import type { AgentStartedTelemetry } from '@/lib/workspace/creation/worktree-startup-payload'
 import type { WorktreeCreationRequest } from '@/lib/workspace/creation/pending-worktree-creation'
 import type { AgentStartupPlan } from '../../../../../shared/agent-launch/startup/tui-agent-startup'
@@ -9,6 +19,28 @@ import type { GitPushTarget } from '../../../../../shared/worktree/types'
 import type { SetupDecision } from '../../../../../shared/worktree/create-types'
 import '@/components/sidebar/workspace-creation/folder/folder-workspace-source-repos'
 import { toFolderWorkspaceLinkedTask } from '@/components/sidebar/workspace-creation/folder/folder-workspace-source-selection'
+
+export function quickLaunchRoutes(
+  store: AgentLaunchRouteStore,
+  {
+    agent,
+    choice,
+    ...args
+  }: Omit<AgentLaunchRouteArgs, 'agent'> & {
+    agent: TuiAgent | null
+    choice?: AgentLaunchChoice
+  }
+): { agentLaunchRoute: AgentLaunchRoute; canSwitchToChat?: boolean } {
+  if (!agent) {
+    return { agentLaunchRoute: 'terminal-tui' }
+  }
+  const input = buildAgentLaunchRouteInput(store, { ...args, agent })
+  const agentLaunchRoute = choice?.route ?? resolveAgentLaunchRoute(input)
+  return {
+    agentLaunchRoute,
+    canSwitchToChat: agentLaunchRoute === 'terminal-tui' && structuredAgentLaunchSupported(input)
+  }
+}
 
 export type QuickCreationRequestInput = {
   repoId: string
@@ -35,6 +67,7 @@ export type QuickCreationRequestInput = {
   pushTarget: GitPushTarget | undefined
   agent: TuiAgent | null
   agentLaunchRoute?: WorktreeCreationRequest['agentLaunchRoute']
+  canSwitchToChat?: boolean
   launchInputs?: WorktreeCreationRequest['launchInputs']
   legacyLaunchInputs?: WorktreeCreationRequest['legacyLaunchInputs']
   linkedLinearIssue: string | undefined
@@ -115,6 +148,7 @@ export function buildQuickCreationRequest(
     ...(input.pushTarget ? { pushTarget: input.pushTarget } : {}),
     agent: input.agent,
     ...(input.agentLaunchRoute ? { agentLaunchRoute: input.agentLaunchRoute } : {}),
+    ...(input.canSwitchToChat && !input.ephemeralVmRecipe ? { canSwitchToChat: true } : {}),
     ...(input.launchInputs ? { launchInputs: input.launchInputs } : {}),
     ...(input.legacyLaunchInputs ? { legacyLaunchInputs: input.legacyLaunchInputs } : {}),
     ...(input.creationStartup ? { creationStartup: input.creationStartup } : {}),
@@ -135,7 +169,9 @@ export function buildQuickCreationRequest(
     ...(input.includeGitLabLinks && input.linkedGitLabIssue != null
       ? { linkedGitLabIssue: input.linkedGitLabIssue }
       : {}),
-    ...(input.startup ? { startup: input.startup } : {}),
+    ...(input.startup && input.agentLaunchRoute !== 'structured-native-chat'
+      ? { startup: input.startup }
+      : {}),
     ...(input.hookPreparation ? { hookPreparation: input.hookPreparation } : {}),
     ...(input.issueCommand ? { issueCommand: input.issueCommand } : {}),
     pendingFirstAgentMessageRename: input.pendingFirstAgentMessageRename,

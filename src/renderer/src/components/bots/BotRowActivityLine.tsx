@@ -3,7 +3,7 @@ import { useShallow } from '@/store/shallow'
 import { botTarget } from '@/lib/bot-hosts'
 import { buildWorktreeAgentRows } from '@/components/sidebar/workspace-card/activity/worktree-agent-rows'
 import { selectLiveAgentStatusEntriesForWorktree } from '@/components/sidebar/workspace-card/activity/worktree-agent-row-selectors'
-import { useNow } from '@/lib/window-activity/use-now'
+import { useNow, useNowSnapshot } from '@/lib/window-activity/use-now'
 import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
 import type { BotHostDown } from '@/lib/bot-host-views'
 import {
@@ -53,7 +53,7 @@ export function useBotRowLine(
   bot: Bot,
   home: FolderWorkspace,
   needsYou?: number,
-  options?: { readonly skipHostReads?: boolean }
+  options?: { readonly skipHostReads?: boolean; readonly skipIdleTicks?: boolean }
 ): {
   line: BotRowLine | null
   limit: BotRowLimit | null
@@ -140,7 +140,14 @@ export function useBotRowLine(
   )
   const [stop] = useBotUsageLimitStops(bot, stopWorkspaces)
   const workers = useMemo(() => countLiveBotWorkspaces(workerStatuses.values()), [workerStatuses])
-  const now = useNow(60_000)
+  // Sidebar ages tick separately. The panel also needs the clock for its next scheduled action.
+  const now = useNow(
+    60_000,
+    !options?.skipIdleTicks ||
+      entries.some((entry) => entry.state !== 'done' || entry.subagents?.length) ||
+      waits.length > 0 ||
+      stop !== undefined
+  )
   const rows = useMemo(() => buildWorktreeAgentRows({ tabs: [], entries, now }), [entries, now])
   // Its home's own status also reads terminal pane titles, which `rows` (built without tabs) misses.
   const homeStatus = useBotHomeStatus(bot, homeWorkspaceId, { skipHostReads })
@@ -209,6 +216,12 @@ export function botRowLineAge(
     : null
 }
 
+export function BotActivityAge({ at }: { at: number }): React.JSX.Element {
+  const intlLocale = useIntlLocale()
+  const age = useNowSnapshot(60_000, (now) => formatUiShortTimeAgo(at, intlLocale, now))
+  return <span className="min-w-0 truncate py-0.5">{age}</span>
+}
+
 /** The second line: its text truncates first, the trailing control stays. */
 export function BotRowLineView({
   line,
@@ -216,8 +229,7 @@ export function BotRowLineView({
   unread,
   now,
   down = null,
-  leading = null,
-  trailing = null
+  leading = null
 }: {
   line: BotRowLine | null
   /** Shown when there is no line: the bot's purpose, so the row has no blank line. */
@@ -229,7 +241,6 @@ export function BotRowLineView({
   down?: BotHostDown
   /** Before the text: a paired server's host pill, as a remote workspace's second line has. */
   leading?: React.ReactNode
-  trailing?: React.ReactNode
 }): React.JSX.Element {
   return (
     <div className="flex min-w-0 items-center gap-1.5 text-xs leading-4 text-muted-foreground">
@@ -238,7 +249,6 @@ export function BotRowLineView({
       <span className={cn('min-w-0 flex-1 truncate', unread && 'text-foreground')}>
         <BotRowLineText line={line} fallback={fallback} now={now} down={down} />
       </span>
-      {trailing}
     </div>
   )
 }
@@ -356,6 +366,9 @@ function lineText(t: Translate, line: BotRowLine, now: number): string {
 
 /** What a bot's line says while its server can't be reached. */
 export function botHostDownText(t: Translate, down: Exclude<BotHostDown, null>): string {
+  if (down === 'full') {
+    return t('bots.row.hostFull', 'Connection limit reached')
+  }
   return down === 'connecting'
     ? t('bots.row.connecting', 'Connecting…')
     : t('bots.row.disconnected', 'Disconnected')

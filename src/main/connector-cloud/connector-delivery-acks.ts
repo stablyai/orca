@@ -11,6 +11,7 @@ import {
   recordedDeliveryResult,
   type DispatchedDelivery
 } from './connector-deliveries'
+import { DELIVER_AGAIN } from './connector-deliver-again'
 import { connectorDeliveryUnits, dispatchBatch } from './connector-delivery-batches'
 import type { ConnectorMachine } from './connector-machine'
 import {
@@ -140,6 +141,11 @@ export class ConnectorDeliveryAcks {
       this.push({ deliveryId, step: 'received' })
     }
     void done.then((result) => {
+      if (result === DELIVER_AGAIN) {
+        this.active.delete(deliveryId)
+        this.onlyDone.delete(deliveryId)
+        return
+      }
       // Muted or refused deliveries settle with done alone. A confirmed pickup goes with done.
       const unadmitted = this.unadmitted.delete(deliveryId)
       const admitted = unadmitted && result.outcome === 'accepted' && !result.muted

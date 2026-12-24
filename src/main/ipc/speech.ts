@@ -138,7 +138,7 @@ export function registerSpeechHandlers(
   })
 
   ipc.handle('speech:cancelDownload', async (_event, modelId: string) => {
-    getSpeechModelManager(store).cancelDownload(modelId)
+    await getSpeechModelManager(store).cancelDownload(modelId)
   })
 
   ipc.handle('speech:deleteModel', async (_event, modelId: string) => {

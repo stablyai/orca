@@ -4,7 +4,7 @@ import { fork, spawn, type ChildProcess } from 'node:child_process'
 import { isBunAotExecutable } from '../../../shared/runtime/bun-compiled-executable'
 import {
   desktopAppResourcesPathEnv,
-  resolveDesktopBunAotRuntimePath
+  resolveReadyDesktopBunAotRuntimePath
 } from '../../../shared/runtime/desktop-bun-aot-runtime'
 import { buildOrcaInternalChildArgs } from '../../../shared/runtime/orcad-internal-child'
 import {
@@ -32,6 +32,7 @@ import type {
 import { withSpan } from '../../observability/tracer'
 import type { ReadAiVaultFirstUserPromptArgs } from '../prompts/session-first-user-prompt-read'
 import type { OpenCodeWslRuntime } from '../scanners/opencode/reader-transport/session-scanner-opencode-wsl-runtime'
+import { isAiVaultServiceChildMessage } from './session-scanner-service-protocol'
 
 import { sessionSearchServiceInit } from '../../ai-vault-search/session-search-service-init'
 import { getSessionParseCachePersistenceOptions } from '../parse-cache/session-parse-cache-options'
@@ -88,7 +89,7 @@ export function spawnAiVaultServiceProcess(
 ): ChildProcess {
   const internalRuntimeExec = isBunAotExecutable()
     ? process.execPath
-    : resolveDesktopBunAotRuntimePath()
+    : resolveReadyDesktopBunAotRuntimePath()
   const usesDesktopBunAot = !isBunAotExecutable() && internalRuntimeExec !== null
   const healthProbe = startBunAotHelperHealthProbe('scanner', internalRuntimeExec !== null)
   const child = internalRuntimeExec
@@ -111,7 +112,11 @@ export function spawnAiVaultServiceProcess(
           )
         } catch (error) {
           if (usesDesktopBunAot) {
-            recordBunAotStartupFailure('scanner', 'startup_failed')
+            const code =
+              error instanceof Error && 'code' in error && typeof error.code === 'string'
+                ? error.code
+                : null
+            recordBunAotStartupFailure('scanner', code ? `spawn_error_${code}` : 'spawn_error')
           }
           throw error
         }
@@ -129,23 +134,25 @@ export function spawnAiVaultServiceProcess(
           ...(process.platform === 'win32' ? { windowsHide: true } : {})
         })
       })()
-  if (usesDesktopBunAot) {
-    registerBunAotStartupChild(child, 'scanner')
+  if (!isBunAotExecutable()) {
+    registerBunAotStartupChild(child, 'scanner', usesDesktopBunAot ? 'bun_aot' : 'electron_node')
   }
+  // Windows strictly preempts BELOW_NORMAL init under CPU load; POSIX lowers at spawn so worker threads inherit nice.
+  const deferPriorityLoweringUntilReady = process.platform === 'win32'
   const onScannerReadyMessage = (message: unknown): void => {
-    if (
-      typeof message === 'object' &&
-      message !== null &&
-      'type' in message &&
-      message.type === 'ready'
-    ) {
+    if (isAiVaultServiceChildMessage(message) && message.type === 'ready') {
       child.off('message', onScannerReadyMessage)
-      healthProbe.markReady(child.pid)
+      if (deferPriorityLoweringUntilReady) {
+        lowerAiVaultServicePriority(child.pid)
+      }
+      healthProbe.markReady(message.pid)
     }
   }
   child.on('message', onScannerReadyMessage)
   child.once('exit', () => child.off('message', onScannerReadyMessage))
-  lowerAiVaultServicePriority(child.pid)
+  if (!deferPriorityLoweringUntilReady) {
+    lowerAiVaultServicePriority(child.pid)
+  }
   child.unref()
   return child
 }

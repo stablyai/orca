@@ -11,10 +11,115 @@ import type { OrchestrationDb } from '../../../../../../orchestration/db/orchest
 import type { OrcaSessionId } from '../../../../../../../../shared/agent-session/identity/orca-session-address'
 import { formatOrcaSessionAddress } from '../../../../../../../../shared/agent-session/identity/orca-session-address'
 import {
+  describeTerminalExitCause,
+  isUnobservedTerminalExit
+} from '../../../../../../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
+import type { TerminalProcessInspection } from '../../../../../../../../shared/terminal/pty/lifecycle/terminal-process-inspection'
+import type { RuntimeTerminalSummary } from '../../../../../../../../shared/terminal/runtime/runtime-terminal-contracts'
+import {
   admitChatAssignee,
   chatAssigneeOf,
   refuseChatSelfAssignment
 } from '../../../chat-assignee-admission'
+
+function buildExplicitWorktreeMismatchError(args: {
+  subject: string
+  terminal: string
+  actualWorktreeId: string
+  expectedWorktreeId: string | undefined
+}): OrchestrationError {
+  const { subject, terminal, actualWorktreeId: actual, expectedWorktreeId: expected } = args
+  return new OrchestrationError(
+    'terminal_worktree_mismatch',
+    actual
+      ? `${subject} belongs to worktree ${actual}, not ${expected}.`
+      : `${subject} is not in worktree ${expected}.`,
+    {
+      terminal,
+      worktreeId: actual || null,
+      expectedWorktreeId: expected,
+      nextSteps: [
+        ...(actual
+          ? [`To reuse ${terminal}, omit --worktree or pass --worktree id:${actual}.`]
+          : []),
+        `To start a new worker in ${expected}, omit --terminal and pass --worktree id:${expected} --agent <agent>.`
+      ]
+    }
+  )
+}
+
+type AgentlessTerminal = {
+  observation: 'exited' | 'unrecognized' | 'unverifiable'
+  reason: string
+}
+
+function classifyAgentlessTerminal(
+  { exitCause, verdict }: RuntimeTerminalSummary,
+  inspected: TerminalProcessInspection | null
+): AgentlessTerminal {
+  const evidence = inspected?.foregroundProcessEvidence
+  const foreground = inspected?.foregroundProcess
+  if (exitCause && !isUnobservedTerminalExit(exitCause)) {
+    return { observation: 'exited', reason: describeTerminalExitCause(exitCause) }
+  }
+  if (evidence?.verdict === 'exited') {
+    return { observation: 'exited', reason: evidence.reason }
+  }
+  if (verdict === 'exited') {
+    return { observation: 'exited', reason: 'its PTY has exited' }
+  }
+  if (evidence?.verdict === 'live' || inspected?.idleShellProven) {
+    return {
+      observation: 'unrecognized',
+      // POSIX hosts leave the name null when only the shell is in front.
+      reason: foreground ? `foreground process: ${foreground}` : 'no agent process is in front'
+    }
+  }
+  if (exitCause) {
+    return { observation: 'unverifiable', reason: describeTerminalExitCause(exitCause) }
+  }
+  // Windows hosts confirm the name but always lack this evidence, so it does not mean the read failed.
+  const failedRead =
+    evidence?.reason === 'windows_ssh_foreground_unavailable' ? undefined : evidence?.reason
+  const unverifiable = inspected?.reason ?? failedRead
+  if (unverifiable || verdict === 'unverifiable' || !foreground) {
+    return {
+      observation: 'unverifiable',
+      reason: unverifiable ?? 'its foreground process could not be read'
+    }
+  }
+  return { observation: 'unrecognized', reason: `foreground process: ${foreground}` }
+}
+
+function buildExplicitTerminalAgentUnconfiguredError(
+  terminal: string,
+  summary: RuntimeTerminalSummary,
+  inspected: TerminalProcessInspection | null
+): OrchestrationError {
+  const { observation, reason } = classifyAgentlessTerminal(summary, inspected)
+  const { worktreeId } = summary
+  const placeNewWorker = `omit --terminal and pass --worktree id:${worktreeId} --agent <agent>`
+  const nextSteps = {
+    exited: [`To start a new worker, ${placeNewWorker}.`],
+    unrecognized: [
+      `Start a recognized agent CLI in ${terminal} and wait for it to finish launching, then retry.`,
+      `Or ${placeNewWorker} to start a new worker.`
+    ],
+    unverifiable: [
+      `Inspect the terminal before starting a replacement: run \`orca terminal show --terminal ${terminal} --json\`.`,
+      `Only after confirming no live agent is running there, start a recognized agent CLI in ${terminal} or ${placeNewWorker}.`
+    ]
+  }[observation]
+  const finding =
+    observation === 'unverifiable'
+      ? 'could not be verified as running a recognized agent'
+      : 'is not running a recognized agent'
+  return new OrchestrationError(
+    'agent_unconfigured',
+    `Terminal ${terminal} ${finding} (${reason}).`,
+    { terminal, worktreeId, observation, reason, nextSteps }
+  )
+}
 
 /** Before any effects, refuse coordinator self-assignment, foreign-workspace panes and terminals without agents. */
 export async function assertExplicitWorkerTerminalUsable(args: {
@@ -53,10 +158,12 @@ export async function assertExplicitWorkerTerminalUsable(args: {
     )
   }
   if (explicitTerminal.worktreeId !== resolvedWorktreeId) {
-    throw new OrchestrationError(
-      'terminal_worktree_mismatch',
-      `Terminal ${terminal} does not belong to worktree ${resolvedWorktreeId}.`
-    )
+    throw buildExplicitWorktreeMismatchError({
+      subject: `Terminal ${terminal}`,
+      terminal,
+      actualWorktreeId: explicitTerminal.worktreeId,
+      expectedWorktreeId: resolvedWorktreeId
+    })
   }
   if (!(await runtime.isTerminalRunningAgent(terminal))) {
     // A cached shell foreground can outlive agent startup; confirm before refusing reuse.
@@ -78,10 +185,7 @@ export async function assertExplicitWorkerTerminalUsable(args: {
         retryForegroundWrappers: false
       }))
     ) {
-      throw new OrchestrationError(
-        'agent_unconfigured',
-        `Terminal ${terminal} is not running a recognized agent.`
-      )
+      throw buildExplicitTerminalAgentUnconfiguredError(terminal, explicitTerminal, inspected)
     }
   }
 }
@@ -136,9 +240,12 @@ async function assertExplicitWorkerChatUsable(args: {
   })
   const session = await admitChatAssignee(args.runtime, args.chat, args.db)
   if (session.location.workspaceId !== args.resolvedWorktreeId) {
-    throw new OrchestrationError(
-      'terminal_worktree_mismatch',
-      `${formatOrcaSessionAddress(args.chat)} does not belong to worktree ${args.resolvedWorktreeId}.`
-    )
+    const chatAddress = formatOrcaSessionAddress(args.chat)
+    throw buildExplicitWorktreeMismatchError({
+      subject: chatAddress,
+      terminal: chatAddress,
+      actualWorktreeId: session.location.workspaceId,
+      expectedWorktreeId: args.resolvedWorktreeId
+    })
   }
 }

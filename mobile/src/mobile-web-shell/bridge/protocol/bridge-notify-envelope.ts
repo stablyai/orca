@@ -75,6 +75,7 @@ export const BridgeNotifySchema = z.discriminatedUnion('name', [
     v: versionSchema,
     type: z.literal('notify'),
     name: z.literal('storage'),
+    writeId: z.number().int().positive().optional().catch(undefined),
     key: z.string().min(1).max(PAGE_STORAGE_MAX_KEY_CHARS).refine(isPageStorageKey),
     value: z.string().max(PAGE_STORAGE_MAX_VALUE_CHARS).nullable()
   }),

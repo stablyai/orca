@@ -1,3 +1,4 @@
+import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
 import { getDefaultVoiceSettings } from '../../../shared/orca-profiles/constants'
 import { MOBILE_DICTATION_RECONNECT_GRACE_MS } from '../../../shared/rpc-contract/speech/speech-params'
 import { speechModelNotReadyError } from '../../../shared/speech/models/speech-model-retirement'
@@ -43,6 +44,7 @@ type MobileDictationSession = {
 export class RuntimeMobileDictationController {
   // One per phone (or web client); the speech service bounds how many run at once.
   private readonly sessions = new Map<string, MobileDictationSession>()
+  private readonly preparing = new Map<string, { id: string; cancel: () => void }>()
 
   constructor(private readonly getStore: () => RuntimeStore | null) {}
 
@@ -65,18 +67,37 @@ export class RuntimeMobileDictationController {
     if (manifest && isLocalSpeechModel(manifest) && !hasLocalSpeechRecognizer()) {
       throw new Error(LOCAL_SPEECH_UNAVAILABLE_ERROR)
     }
-    const modelState = await getSpeechModelManager(store).getModelState(modelId)
-    if (modelState.status !== 'ready') {
-      throw new Error(speechModelNotReadyError(modelState))
-    }
     const clientId = params.clientId
     if (!clientId) {
       throw new Error('dictation_requires_mobile_client')
     }
-    const previous = this.sessions.get(clientId)
-    if (previous && previous.state !== 'closing') {
-      // A phone runs one dictation at a time, so its new start retires one it lost track of (app relaunch inside the grace).
-      await this.stopSession(previous, { discard: true })
+    // A canceled start waiting on a model must not resume later and stop a newer recording.
+    const preparation = new AbortController()
+    const attempt = {
+      id: params.dictationId,
+      cancel: () => preparation.abort(new Error('dictation_canceled'))
+    }
+    this.preparing.get(clientId)?.cancel()
+    this.preparing.set(clientId, attempt)
+    try {
+      const modelState = await waitForPromiseWithSignal(
+        getSpeechModelManager(store).getModelState(modelId),
+        preparation.signal
+      )
+      preparation.signal.throwIfAborted()
+      if (modelState.status !== 'ready') {
+        throw new Error(speechModelNotReadyError(modelState))
+      }
+      const previous = this.sessions.get(clientId)
+      if (previous && previous.state !== 'closing') {
+        // A phone can lose its previous session during a relaunch inside the reconnect grace.
+        await this.stopSession(previous, { discard: true })
+        preparation.signal.throwIfAborted()
+      }
+    } finally {
+      if (this.preparing.get(clientId) === attempt) {
+        this.preparing.delete(clientId)
+      }
     }
 
     const owner = `mobile:${clientId}:${params.dictationId}`
@@ -187,6 +208,10 @@ export class RuntimeMobileDictationController {
     dictationId: string
     clientId?: string
   }): Promise<{ dictationId: string }> {
+    const pending = params.clientId ? this.preparing.get(params.clientId) : undefined
+    if (pending?.id === params.dictationId) {
+      pending.cancel()
+    }
     const session = params.clientId ? this.sessions.get(params.clientId) : undefined
     if (session?.id === params.dictationId) {
       await this.stopSession(session, { discard: true })

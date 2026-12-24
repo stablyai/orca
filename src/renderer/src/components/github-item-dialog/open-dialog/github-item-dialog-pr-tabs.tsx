@@ -132,6 +132,7 @@ export function GitHubItemDialogPRTabs({
             repoId={effectiveRepoId}
             sourceContext={sourceContext}
             body={body}
+            bodyUnavailable={details?.bodyUnavailable}
             bodyImageUrls={details?.bodyImageUrls}
             comments={comments}
             timelineItems={timelineItems}

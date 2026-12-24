@@ -1,5 +1,5 @@
 // Shared types for FakeLarkServer HTTP routes and recorded traffic.
-import type { FakeLarkListMessagesRequest } from './fake-lark-messages'
+import type { FakeLarkChat, FakeLarkListMessagesRequest } from './fake-lark-messages'
 
 export type FakeLarkAppConfig = {
   appId: string
@@ -25,7 +25,8 @@ export type FakeLarkAppConfig = {
   }[]
   fileUploadErrors?: { httpStatus: number; code: number; msg: string }[]
   imageUploadErrors?: { httpStatus: number; code: number; msg: string }[]
-  chats?: { chatId: string; name: string; members: { openId: string; name: string }[] }[]
+  chats?: FakeLarkChat[]
+  tenantIds?: string[]
   chatMembersPageSize?: number
   chatMembersError?: { httpStatus: number; code: number; msg: string }
   threadMessages?: Record<string, Record<string, unknown>[]>

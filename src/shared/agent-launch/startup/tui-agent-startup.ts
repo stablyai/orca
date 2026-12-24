@@ -1,3 +1,4 @@
+import { withoutBlockedFullAccess } from '../permissions/agent-full-access-args'
 import { withFreshOmpLaunch, isFreshOmpLaunchCommand } from './omp-fresh-launch'
 import { withOmpDraftCleanup } from './omp-draft-launch'
 import '../../agent-status/process/shell-process-detection'
@@ -57,7 +58,12 @@ type AgentStartupPlanArgs = {
 }
 
 export function buildAgentStartupPlan(args: AgentStartupPlanArgs): AgentStartupPlan | null {
-  return withPlanPowerShellCallOperator(planAgentStartup(args), args.shell)
+  const allowed = withoutBlockedFullAccess(args, {
+    agent: args.agent,
+    platform: args.platform,
+    shell: resolveStartupShell(args.platform, args.shell)
+  })
+  return withPlanPowerShellCallOperator(planAgentStartup(allowed), args.shell)
 }
 
 function planAgentStartup(args: AgentStartupPlanArgs): AgentStartupPlan | null {
@@ -233,7 +239,7 @@ export type AgentDraftLaunchPlan = {
   sessionOptions?: Record<string, SessionOptionValue>
 }
 
-export function buildAgentDraftLaunchPlan(args: {
+export function buildAgentDraftLaunchPlan(requested: {
   agent: TuiAgent
   draft: string
   cmdOverrides: Partial<Record<TuiAgent, string>>
@@ -245,8 +251,10 @@ export function buildAgentDraftLaunchPlan(args: {
   sessionOptionsOverrideAgentArgs?: boolean
   isRemote?: boolean
 }): AgentDraftLaunchPlan | null {
-  const { agent, draft, cmdOverrides, platform } = args
-  const shell = resolveStartupShell(platform, args.shell)
+  const { agent, draft, platform } = requested
+  const shell = resolveStartupShell(platform, requested.shell)
+  const args = withoutBlockedFullAccess(requested, { agent, platform, shell })
+  const { cmdOverrides } = args
   const config = TUI_AGENT_CONFIG[agent]
   const trimmed = draft.trim()
   if (!trimmed) {

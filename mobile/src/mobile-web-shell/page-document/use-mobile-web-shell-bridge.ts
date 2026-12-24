@@ -298,7 +298,7 @@ export function useMobileWebShellBridge(args: MobileWebShellBridgeArgs): MobileW
         const mounted = hostRef.current
         if (mounted === null || mounted.sessionId !== sessionId) {
           if (sessionId !== null) {
-            framesWithoutHost.receive(
+            const storageWriteId = framesWithoutHost.receive(
               sessionId,
               event.nativeEvent.json,
               mounted === null
@@ -309,6 +309,10 @@ export function useMobileWebShellBridge(args: MobileWebShellBridgeArgs): MobileW
                   }
                 : null
             )
+            const previous = establishedBackRef.current
+            if (storageWriteId !== undefined && previous?.sessionId === sessionId) {
+              previous.back = { ...previous.back, storageWriteId }
+            }
           }
           return
         }

@@ -108,7 +108,7 @@ vi.mock('../../bots/bot-subsystems', async () => {
           return wire.fetch(input, init)
         }
       })
-      return { refreshLinearLogins: () => {} }
+      return { refreshLinearLogins: () => {}, startPhoneAccess: () => {} }
     }
   }
 })

@@ -19,6 +19,8 @@ export type MobileNativeChatMessageProps = {
   fontScale?: number
   turnStatus?: NativeChatTurnStatus | null
   turnStatusAbove?: boolean
+  /** Between the row's words and its steps. */
+  turnStatusWithin?: boolean
   /** The live turn's line stands in for a bare "Working…" or "Waiting for <agent>…" live line under it, which is not drawn. */
   turnStatusLive?: boolean
   /** What the turn did, said by its settled line. */

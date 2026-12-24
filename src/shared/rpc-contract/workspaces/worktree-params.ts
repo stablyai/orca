@@ -147,6 +147,20 @@ export const WorktreeRemove = lazyZodSchema(() =>
   })
 )
 
+// An older host can strip unknown fields, but it cannot remove a non-string selector.
+export const WorktreeRemoveRequest = lazyZodSchema(() =>
+  WorktreeRemove.or(
+    WorktreeRemove.extend({
+      hostId: OptionalExecutionHostId.unwrap(),
+      worktree: z.object({
+        selector: z.string().startsWith('id:').min(4),
+        receiptId: z.uuid().optional(),
+        runtimeId: z.string().min(1)
+      })
+    })
+  )
+)
+
 /** Archive: delete the checkout, keep the branch and the workspace. Not exposed to users yet. */
 export const WorktreeArchive = lazyZodSchema(() =>
   WorktreeSelector.extend({

@@ -4,6 +4,7 @@ import { useSyncExternalStore } from 'react'
 import { useShallow } from '@/store/shallow'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
 import type { AppState } from '@/store/types'
+import { sidebarSectionVisibility } from '../../sidebar-section-visibility'
 import { selectBotsEnabled } from '@/lib/bots-enabled'
 import {
   isProjectWindow,
@@ -34,7 +35,7 @@ export function selectSidebarBotsShown(
   return (
     !isSecondaryAppWindow() &&
     (state.sidebarBody ?? 'workspaces') !== 'agents' &&
-    selectBotsEnabled(state)
+    sidebarSectionVisibility(state.settings, selectBotsEnabled(state)).bots
   )
 }
 
@@ -42,9 +43,13 @@ export function selectSidebarBotsShown(
 export function selectSidebarProjectsShown(
   state: Parameters<typeof selectSidebarBotsShown>[0] & Pick<AppState, 'collapsedGroups'>
 ): boolean {
+  if (!isSecondaryAppWindow() && state.sidebarBody !== 'agents') {
+    const { projects, bots } = sidebarSectionVisibility(state.settings, selectBotsEnabled(state))
+    return projects && (!bots || !state.collapsedGroups.has(PROJECTS_SECTION_GROUP_KEY))
+  }
   return (
     !state.collapsedGroups.has(PROJECTS_SECTION_GROUP_KEY) ||
-    !(isProjectWindow() || isWorkspaceWindow() || selectSidebarBotsShown(state))
+    !(isProjectWindow() || isWorkspaceWindow())
   )
 }
 

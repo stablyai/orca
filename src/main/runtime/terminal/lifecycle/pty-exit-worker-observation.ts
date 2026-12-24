@@ -288,7 +288,7 @@ export abstract class RuntimePtyExitWorkerObservation extends RuntimePtyExitSurf
           ending.startDecides &&
           (state === 'starting' ||
             state === 'start_unknown' ||
-            (active && this.terminalWorkerRestartResume.isHeld(active.id)))
+            (active && this.terminalWorkerRestartResume.deferAgentExit(active.id)))
         ) {
           return
         }

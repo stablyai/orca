@@ -40,7 +40,7 @@ export const SOURCE_BREAK_ATTRIBUTE = 'data-source-break'
 /** Marks a list item whose source held a fence or a block after a blank line, so it saves block by block rather than as one line. */
 export const ITEM_BLOCKS_ATTRIBUTE = 'data-item-blocks'
 
-/** Marks a nested list item with a blank line above it in the source, so its list stays loose when saved. */
+/** Marks a nested item, or an item's code block or the paragraph after one, below a blank line. */
 export const BLANK_BEFORE_ATTRIBUTE = 'data-blank-before'
 
 /** Ties the lists the reader split from one source list by item kind, so they save as that one list. */

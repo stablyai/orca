@@ -18,6 +18,10 @@ export type HookServerStartOptions = {
   userDataPath?: string
   endpointNamespace?: string
   statusHooksEnabled?: boolean
+  allowLocalHook?: (agent: AgentHookSource | 'openclaude', paneKey?: string) => boolean
+  hookPaneAgent?: (paneKey: string) => 'claude' | 'openclaude' | undefined
+  /** Set only while a new profile awaits its first CLI hook; hears the pane of each live local status row applied. */
+  firstLocalHook?: (paneKey: string) => void
   /** Restore state but accept no agent until `openHeldIngress`: an update candidate must not take work before its cutover commits. */
   holdIngress?: boolean
 }
@@ -102,6 +106,8 @@ export type PersistedAgentHookEventPayload = Omit<
   EnrichedAgentHookEventPayload,
   | 'authorityRestartId'
   | 'statusAdmissionSession'
+  | 'continuesOwnerSession'
+  | 'continuesFromSession'
   | 'launchToken'
   | 'hostTurnRevision'
   | 'promptInteractionKey'
@@ -115,6 +121,7 @@ export type PersistedAgentHookEventPayload = Omit<
   | 'acceptedReply'
   | 'replyCandidate'
 > & {
+  turnBootId?: string
   launchTokenHash?: string
 }
 

@@ -174,7 +174,7 @@ async function resolveCodexAccountHomePath(
       purpose === 'launch' ? services.prepareCodexLaunchHome : services.readCodexLaunchHome
   })
   if (purpose === 'launch' && workspacePath && hasReplayAccountIdentity(request.accountFence)) {
-    if (!replayLaunchDirectoryMatches(request.accountFence!, await workspacePath())) {
+    if (!(await replayLaunchDirectoryMatches(request.accountFence!, await workspacePath()))) {
       throw launchAccountFencedError()
     }
   } else if (purpose === 'launch' && workspacePath) {

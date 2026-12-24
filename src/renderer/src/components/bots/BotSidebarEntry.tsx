@@ -295,13 +295,15 @@ export function BotSidebarList({
           </span>
         </div>
       )}
-      <AttachedWorktreeCards
-        roots={shown}
-        lineageChildrenByParentIdentity={lineageChildrenByParentIdentity}
-        compactLine
-        lineOwnerHostId={bot.hostId}
-        onOpen={onOpen}
-      />
+      <div className="-ml-1 flex flex-col gap-1">
+        <AttachedWorktreeCards
+          roots={shown}
+          lineageChildrenByParentIdentity={lineageChildrenByParentIdentity}
+          compactLine
+          lineOwnerHostId={bot.hostId}
+          onOpen={onOpen}
+        />
+      </div>
       {capped.hiddenCount > 0 ? (
         <Button
           type="button"

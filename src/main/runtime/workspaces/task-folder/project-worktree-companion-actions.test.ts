@@ -241,3 +241,49 @@ it.each([
 
   expect(result.compareUrl).toBe(expected)
 })
+
+it('binds the reviewed task lease to both the remote branch and the reviewed tip', async () => {
+  const parent = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'orca-task-lease-')))
+  tempDirs.push(parent)
+  const remote = path.join(parent, 'remote.git')
+  const root = path.join(parent, 'web')
+  git(parent, 'init', '-q', '--bare', remote)
+  git(parent, 'init', '-q', '-b', 'topic', root)
+  git(root, 'remote', 'add', 'origin', remote)
+  git(root, 'commit', '-q', '--allow-empty', '-m', 'reviewed')
+  const upstreamOid = git(root, 'rev-parse', 'HEAD').trim()
+  git(root, 'commit', '-q', '--allow-empty', '-m', 'teammate')
+  git(root, 'push', '-qu', 'origin', 'topic')
+  git(root, 'reset', '--hard', upstreamOid)
+  git(root, 'commit', '-q', '--allow-empty', '-m', 'local')
+
+  const push = async (upstreamName: string, oid: string) =>
+    pushCompanionMember({
+      store: companionStore(root),
+      worktreeId: 'task-ws',
+      memberRootPath: root,
+      expectedStatus: await readStatusToken(root),
+      forceWithLease: { upstreamName, upstreamOid: oid }
+    })
+
+  await expect(push('origin/topic', upstreamOid)).rejects.toThrow()
+  const current = git(remote, 'rev-parse', 'topic').trim()
+  git(root, 'branch', 'origin/topic', upstreamOid)
+  await expect(push('remotes/origin/topic', upstreamOid)).rejects.toThrow()
+  git(root, 'remote', 'add', 'remotes', remote)
+  await expect(push('remotes/origin/topic', current)).rejects.toThrow()
+  expect(git(remote, 'log', '-1', '--format=%s', 'topic').trim()).toBe('teammate')
+  git(root, 'remote', 'remove', 'remotes')
+
+  const other = path.join(parent, 'other.git')
+  git(parent, 'clone', '-q', '--bare', remote, other)
+  git(root, 'remote', 'add', 'remotes/origin', other)
+  git(root, 'config', 'branch.topic.pushRemote', 'remotes/origin')
+  await expect(push('remotes/origin/topic', current)).rejects.toThrow()
+  expect(git(other, 'rev-parse', 'topic').trim()).toBe(current)
+
+  git(root, 'config', '--unset', 'branch.topic.pushRemote')
+  git(root, 'remote', 'remove', 'remotes/origin')
+  await push('remotes/origin/topic', current)
+  expect(git(remote, 'log', '-1', '--format=%s', 'topic').trim()).toBe('local')
+})

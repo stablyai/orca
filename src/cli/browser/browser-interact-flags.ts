@@ -24,7 +24,7 @@ export async function dispatchPositionedMouseButton(options: {
     // Refuse instead of splitting into separate mouseMove + mouseDown/Up RPCs that can interleave with another agent's move.
     throw new RuntimeClientError(
       'incompatible_runtime',
-      'This Orca runtime is too old for positioned mouse down/up. Update Orca on it or run `orca mouse move` first.'
+      'This Orca runtime is too old for positioned mouse down/up. Update Orca on it or run `orca browser mouse move` first.'
     )
   }
   return client.call<unknown>(method, { button, ...position, ...target })

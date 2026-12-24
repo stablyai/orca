@@ -87,6 +87,11 @@ const ROWS_REPAIR_ENTRIES: readonly [versionKey: string, rowFilter: string][] = 
   [
     'antigravity_invented_user_turn_rows_version',
     `instr(rows.session, '"agent":"antigravity"') > 0`
+  ],
+  // Antigravity subagent transcripts previously cached as untitled top-level sessions.
+  [
+    'antigravity_subagent_rows_version',
+    `instr(rows.session, '"agent":"antigravity"') > 0 AND instr(rows.session, '"title":"Antigravity ') > 0`
   ]
 ]
 

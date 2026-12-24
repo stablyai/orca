@@ -302,7 +302,10 @@ export class AcpSessionRuntime {
     options?: AcpSessionCallOptions
   ): Promise<T> {
     const auth = this.options.onAuthAnswered
-    return callAcpSession(this.peer, method, params, schema, auth, received, timeoutMs, options)
+    const callOptions = this.options.nonAuthServerError
+      ? { ...options, nonAuthServerError: this.options.nonAuthServerError }
+      : options
+    return callAcpSession(this.peer, method, params, schema, auth, received, timeoutMs, callOptions)
   }
 
   private handleRequest = (method: string, params: unknown, context: AcpRequestContext): unknown =>

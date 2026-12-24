@@ -5,6 +5,7 @@ import type { PointerEvent, RefObject } from 'react'
 import type {
   ProjectGroupHeaderDragBucketKey,
   ProjectGroupHeaderDragItem,
+  ProjectGroupTabOrderUpdate,
   ProjectGroupHeaderDragRect
 } from './project-group-header-drop'
 import { REPO_HEADER_ACTION_SELECTOR } from './project-header-drag-contract'
@@ -29,7 +30,7 @@ export type UseProjectGroupHeaderDragArgs = RootProjectHeaderDrag & {
     readonly string[]
   >
   projectGroupById: ReadonlyMap<string, ProjectGroupHeaderDragItem>
-  onCommitProjectGroupTabOrder: (groupId: string, tabOrder: number) => void
+  onCommitProjectGroupTabOrder: (updates: readonly ProjectGroupTabOrderUpdate[]) => void
   getScrollContainer: () => HTMLElement | null
   /** Drag a floating copy of the row, as workspace rows do, rather than lifting it in place. */
   floatingPreview?: boolean

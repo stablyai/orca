@@ -10,6 +10,7 @@ import {
   recipeVmWakeIntentFor
 } from '../../../shared/remote-runtime/recipe-vm-wake'
 import type { RuntimeStatus } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import { environmentFlag } from '../../hosts/remote-server-selection'
 import { resolveEnvironment } from './environments'
 import { readMetadata } from '../profile/metadata'
 import { sendRequest } from '../connection/transport'
@@ -50,7 +51,7 @@ export async function prepareRecipeVmEnvironmentCall(
     }
     throw new RuntimeClientError(
       RUNTIME_ENVIRONMENT_ASLEEP_ERROR_CODE,
-      `The VM behind environment "${environment.name}" is asleep. Run \`orca worktree activate --worktree <selector>\` for its workspace, or open it in Orca, to wake it.`
+      `The VM behind environment "${environment.name}" is asleep. Run \`orca worktree activate --worktree <selector> ${environmentFlag(environment.id)}\` for its workspace, or open it in Orca, to wake it.`
     )
   }
   const answer = await askDesktopToWake(environment.id)

@@ -225,7 +225,7 @@ export function BotGroupChat({
     },
     [apply, jumpToLatest]
   )
-  const { transport, pendingPost, retryPendingPost, discardPendingPost } =
+  const { transport, post, pendingPost, retryPendingPost, discardPendingPost } =
     useBotGroupComposerTransport({
       roomId,
       threadId,
@@ -344,7 +344,17 @@ export function BotGroupChat({
           </NativeChatMentionNamesContext.Provider>
         </NativeChatDockTranscript>
         <NativeChatDock active={isVisible}>
-          {group ? <BotGroupApprovalDock group={group} sessions={sessions} /> : null}
+          {group ? (
+            <BotGroupApprovalDock
+              group={group}
+              messages={loaded}
+              sessions={sessions}
+              bots={localBots}
+              post={post}
+              isPosting={pendingPost !== null}
+              onError={setError}
+            />
+          ) : null}
           <GroupComposer
             ref={composerRef}
             terminalTabId={tabId}

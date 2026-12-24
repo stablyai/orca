@@ -268,8 +268,7 @@ describe('drawHostBotEntries', () => {
     // Top-level working workspace counts in the row's live worker counts just like nested workers.
     expect(on.sections[0].data[0].view.botFacts?.line.workers).toEqual({
       working: 1,
-      permission: 0,
-      failed: 0
+      permission: 0
     })
 
     const off = build(false)

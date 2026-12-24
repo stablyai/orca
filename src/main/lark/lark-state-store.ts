@@ -23,14 +23,13 @@ const MAX_SEEN_MESSAGES = 50_000
 const MAX_PENDING_CARDS_PER_APP = 500
 const DEFAULT_PERSIST_DEBOUNCE_MS = 50
 
+type LarkSeenMessage = { appId: string; messageId: string; seenAt: number }
+
 export class LarkStateStore {
   private readonly filePath: string
   private readonly threads = new Map<string, LarkThreadRecord>()
   private readonly seenPeople = new Map<string, LarkSeenPerson>()
-  private readonly seenMessages = new Map<
-    string,
-    { appId: string; messageId: string; seenAt: number }
-  >()
+  private readonly seenMessages = new Map<string, LarkSeenMessage>()
   private readonly pendingStatusCards = new Map<string, LarkPendingStatusCard>()
   private insertsSincePrune = 0
   private dirty = false
@@ -138,6 +137,10 @@ export class LarkStateStore {
     })
     capForApp(this.seenPeople, appId, MAX_SEEN_PEOPLE_PER_APP, (person) => person.lastSeenAt)
     this.schedulePersist()
+  }
+
+  findSeenPersonName(appId: string, openId: string): string | undefined {
+    return this.seenPeople.get(pairKey(appId, openId))?.name
   }
 
   listSeenPeople(appId: string): LarkSeenPerson[] {

@@ -1,7 +1,9 @@
 import { enqueueRootProjectOrderForSidebarDrop } from './root-project-order-commit'
-import { useCallback, useEffect, useMemo } from 'react'
+import { ProjectOrderPreview } from './sidebar-project-order'
+import { useCallback, useContext, useEffect, useMemo } from 'react'
 import type React from 'react'
 import { useAppStore } from '@/store'
+import { appStoreActions } from '@/store/actions'
 import '@/store/project-groups/project-group-owner-routing'
 import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import type { ProjectGroup } from '../../../../../../shared/project/groups/project-group-types'
@@ -20,13 +22,14 @@ import { useHostHeaderDrag } from './host-header-drag'
 import { useRepoHeaderDrag } from './project-header-drag'
 import { getSidebarOrderedRepoHeaderIdsByBucket } from './project-header-drop'
 import { useProjectGroupHeaderDrag } from './project-group-header-drag'
-import { getSidebarOrderedProjectGroupHeaderIdsByBucket } from './project-group-header-drop'
+import {
+  getSidebarOrderedProjectGroupHeaderIdsByBucket,
+  type ProjectGroupTabOrderUpdate
+} from './project-group-header-drop'
 import {
   getRootProjectHeaderCountByOccurrenceKey,
   getSidebarRootProjectHeaderKeys
 } from './root-project-header-drop'
-import { toast } from 'sonner'
-import { translate } from '@/i18n/i18n'
 
 const getAppStoreState = (): ReturnType<typeof useAppStore.getState> => useAppStore.getState()
 const readLiveRepos = (): readonly Repo[] => getAppStoreState().repos
@@ -93,7 +96,7 @@ export function useWorktreeSidebarHeaderDrag(args: {
     onHostDragActiveChange,
     onScrollIntent
   } = args
-  const { reorderRepos, moveProjectToGroup, updateProjectGroup } = getAppStoreState()
+  const preview = useContext(ProjectOrderPreview)
   const hasProjectGroups = projectGroups.length > 0
   const canReorderRepoHeaders = groupBy === 'repo' && projectOrderBy === 'manual'
   const canReorderProjectGroupHeaders = groupBy === 'repo' && hasProjectGroups
@@ -138,9 +141,9 @@ export function useWorktreeSidebarHeaderDrag(args: {
   const commitRepoReorder = useCallback(
     (orderedIds: string[]) => {
       onScrollIntent()
-      reorderRepos(orderedIds)
+      void appStoreActions.reorderRepos(orderedIds)
     },
-    [reorderRepos, onScrollIntent]
+    [onScrollIntent]
   )
   const { orderedHostIds, nonHostRows } = useMemo(() => {
     const hosts: ExecutionHostId[] = []
@@ -194,46 +197,48 @@ export function useWorktreeSidebarHeaderDrag(args: {
   )
   const commitProjectGroupOrder = useCallback(
     (project: Repo, projectGroupId: string | null, order: number) => {
-      void moveProjectToGroup(project, projectGroupId, order)
+      preview({ kind: 'repo', project, order }, () =>
+        appStoreActions.moveProjectToGroup(project, projectGroupId, order)
+      )
     },
-    [moveProjectToGroup]
+    [preview]
   )
   const commitProjectGroupHeaderOrder = useCallback(
-    (groupId: string, tabOrder: number) => {
-      if (!Number.isFinite(tabOrder)) {
-        return
-      }
+    (updates: readonly ProjectGroupTabOrderUpdate[]) => {
       onScrollIntent()
-      // Why: manual order persists on the group's own host; the focused host may not hold this row.
-      const ownerHostId = projectGroupOwnerHostIdByGroupId.get(groupId)
-      void updateProjectGroup(groupId, { tabOrder }, { hostId: ownerHostId ?? undefined })
+      const ranks = new Map(
+        updates.map(({ groupId, tabOrder }) => [
+          groupId,
+          { tabOrder, ownerHostId: projectGroupOwnerHostIdByGroupId.get(groupId) }
+        ])
+      )
+      preview({ kind: 'group', ranks }, async () => {
+        const results = await Promise.allSettled(
+          updates.map(({ groupId, tabOrder }) =>
+            appStoreActions.updateProjectGroup(
+              groupId,
+              { tabOrder },
+              { hostId: projectGroupOwnerHostIdByGroupId.get(groupId) ?? undefined }
+            )
+          )
+        )
+        return results.every((result) => result.status === 'fulfilled' && result.value)
+      })
     },
-    [projectGroupOwnerHostIdByGroupId, onScrollIntent, updateProjectGroup]
+    [projectGroupOwnerHostIdByGroupId, onScrollIntent, preview]
   )
   const commitRootProjectOrder = useCallback(
     (visibleKeys: readonly string[], draggedKey: string, dropIndex: number) => {
-      const save = () =>
+      const drop = { visibleKeys, draggedKey, dropIndex }
+      preview({ kind: 'root', drop }, () =>
         enqueueRootProjectOrderForSidebarDrop({
           getState: useAppStore.getState,
-          visibleKeys,
-          draggedKey,
-          dropIndex,
+          ...drop,
           onCommit: onScrollIntent
         })
-      void save()
-        .catch(() => false)
-        .then((saved) => {
-          if (!saved) {
-            toast.error(
-              translate(
-                'auto.components.sidebar.projectOrderSaveFailed',
-                'Could not save the complete project order'
-              )
-            )
-          }
-        })
+      )
     },
-    [onScrollIntent]
+    [onScrollIntent, preview]
   )
   // Drag applies only in manual order; still construct the controller inert for stable hook order.
   const repoDrag = useRepoHeaderDrag({
