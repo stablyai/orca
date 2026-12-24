@@ -142,6 +142,10 @@ function startOnFirstView(session: ConnectPanePtySession, reattach: Reattach): v
   }
 }
 
+export type MainPaneAttachMiss = {
+  mainAttachTriedPtyIds?: Set<string>
+}
+
 /**
  * Attach again to the terminal main binds the pane to, once per terminal: the binding may have
  * landed while this attach was in flight, and a binding already tried never loops.
