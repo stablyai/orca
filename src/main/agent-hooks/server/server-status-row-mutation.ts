@@ -94,7 +94,8 @@ export abstract class AgentHookServerStatusRowMutation extends AgentHookServerSt
         ? programBlockKeptByHook(
             previous,
             event.payload,
-            this.programStatusFacets.get(event.paneKey)
+            this.programStatusFacets.get(event.paneKey),
+            event.hookEventName
           )
         : undefined
     return payload
