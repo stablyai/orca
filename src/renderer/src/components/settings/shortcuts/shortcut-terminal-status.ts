@@ -3,7 +3,8 @@ import {
   isKeybindingPotentialTerminalConflict,
   keybindingIsActiveInContext
 } from '../../../../../shared/keybindings/effective'
-import { isSafeBareKey, parseKeybinding } from '../../../../../shared/keybindings/parser'
+import { chordYieldsToTerminal } from '../../../../../shared/keybindings/matching'
+import { parseKeybinding } from '../../../../../shared/keybindings/parser'
 import type {
   KeybindingDefinition,
   TerminalShortcutPolicy
@@ -46,12 +47,17 @@ export function getShortcutTerminalStatus(
   if (!isKeybindingPotentialTerminalConflict(definition)) {
     return undefined
   }
-  const onlyYieldingKeys =
-    definition.bareKeysYieldToTerminal &&
-    effectiveBindings.every((binding) => {
-      const parsed = parseKeybinding(binding)
-      return parsed !== null && isSafeBareKey(parsed)
-    })
+  const onlyYieldingKeys = effectiveBindings.every((binding) => {
+    const parsed = parseKeybinding(binding)
+    return (
+      parsed !== null &&
+      chordYieldsToTerminal(
+        definition,
+        { alt: parsed.alt, control: parsed.control, meta: parsed.meta || parsed.mod },
+        Boolean(parsed.doubleTapModifier)
+      )
+    )
+  })
   const activeInTerminal =
     !onlyYieldingKeys &&
     keybindingIsActiveInContext(definition, { context: 'terminal', terminalShortcutPolicy })

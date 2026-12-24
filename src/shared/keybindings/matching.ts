@@ -1,5 +1,6 @@
 import type {
   KeybindingActionId,
+  KeybindingDefinition,
   KeybindingInput,
   KeybindingOverrides,
   KeybindingMatchOptions
@@ -15,6 +16,19 @@ import {
 
 export { keybindingMatchesInput } from './matching-input'
 import { keybindingMatchesInput } from './matching-input'
+
+// Shared with the Settings label, so the label cannot drift from what runs.
+export function chordYieldsToTerminal(
+  definition: KeybindingDefinition,
+  chord: KeybindingInput,
+  isDoubleTap: boolean
+): boolean {
+  return (
+    definition.bareKeysYieldToTerminal === true &&
+    !isDoubleTap &&
+    !(['control', 'meta', 'alt'] as const).some((modifier) => hasModifier(chord, modifier))
+  )
+}
 
 export function keybindingMatchesAction(
   actionId: KeybindingActionId,
@@ -32,9 +46,7 @@ export function keybindingMatchesAction(
   }
   if (
     options.context === 'terminal' &&
-    definition.bareKeysYieldToTerminal &&
-    !input.doubleTapModifier &&
-    !(['control', 'meta', 'alt'] as const).some((modifier) => hasModifier(input, modifier))
+    chordYieldsToTerminal(definition, input, Boolean(input.doubleTapModifier))
   ) {
     return false
   }
