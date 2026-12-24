@@ -1,3 +1,4 @@
+import { compareAppVersions } from '../../app-lifecycle/identity/app-version'
 import { withTimeout } from '../../concurrency/promise-timeout-fallback'
 import {
   AGENT_CLI_UPDATE_AGENTS,
@@ -25,6 +26,8 @@ export type AgentCliUpdateRun =
       output: string
       /** What Orca ran; absent when nothing ran. */
       command?: string
+      /** The release it aimed for; a newer one makes this failure old. */
+      latestVersion?: string
       finishedAt: number
     }
 
@@ -80,6 +83,7 @@ export function agentCliUpdateRunAfter(
     phase: 'failed',
     output: result.output,
     ...(result.command ? { command: result.command } : {}),
+    ...(result.latestVersion ? { latestVersion: result.latestVersion } : {}),
     finishedAt
   }
 }
@@ -114,18 +118,35 @@ export async function callAgentCliUpdateRun(
 }
 
 /**
- * The runs left once a check sent at `sentAt` read `current` agents at their latest release: their
- * failures from before it are settled (e.g. the CLI was fixed or updated elsewhere). Unchanged runs
- * come back as the same object; an older host's answer has no `current` and drops nothing.
+ * The runs left after a check sent at `sentAt`: a failure from before it is settled once the CLI is
+ * `current` (e.g. fixed or updated elsewhere) or a release newer than the one it aimed for is out.
+ * Unchanged runs come back as the same object; an older host's answer has no `current`.
  */
 export function agentCliUpdateRunsAfterCheck(
   runs: AgentCliUpdateHost['runs'],
-  current: readonly AgentCliUpdateAgent[] | undefined,
+  {
+    updates,
+    current
+  }: {
+    updates: readonly AgentCliUpdate[]
+    current: readonly AgentCliUpdateAgent[] | undefined
+  },
   sentAt: number
 ): AgentCliUpdateHost['runs'] {
-  const settled = (current ?? []).filter((agent) => {
+  const settled = AGENT_CLI_UPDATE_AGENTS.filter((agent) => {
     const run = runs[agent]
-    return run?.phase === 'failed' && run.finishedAt <= sentAt
+    if (run?.phase !== 'failed' || run.finishedAt > sentAt) {
+      return false
+    }
+    const { latestVersion } = run
+    return (
+      current?.includes(agent) === true ||
+      (latestVersion !== undefined &&
+        updates.some(
+          (update) =>
+            update.agent === agent && compareAppVersions(update.latestVersion, latestVersion) > 0
+        ))
+    )
   })
   if (settled.length === 0) {
     return runs

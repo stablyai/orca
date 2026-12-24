@@ -103,6 +103,26 @@ describe('checkAgentCliUpdatesOnOpen', () => {
     expect(callRuntimeRpc).toHaveBeenCalledTimes(2)
   })
 
+  it('drops a failed run once a release newer than the one it aimed for is out', async () => {
+    const store = createTestStore()
+    const host = () => store.getState().agentCliUpdates.get('')
+    const checkAfterOpenInterval = (latestVersion: string) => {
+      vi.setSystemTime(Date.now() + 10_000)
+      callRuntimeRpc.mockResolvedValueOnce({ updates: [{ ...stale, latestVersion }] })
+      return store.getState().checkAgentCliUpdatesOnOpen(LOCAL)
+    }
+    await checkAfterOpenInterval('2.0.0')
+    // The host read a release newer than this window's list as the update ran.
+    callRuntimeRpc.mockResolvedValueOnce({ ok: false, output: 'EACCES', latestVersion: '2.1.0' })
+    await store.getState().runAgentCliUpdate(LOCAL, 'claude')
+
+    await checkAfterOpenInterval('2.1.0')
+    expect(host()?.runs.claude).toMatchObject({ phase: 'failed', latestVersion: '2.1.0' })
+
+    await checkAfterOpenInterval('2.10.0')
+    expect(host()).toEqual({ updates: [{ ...stale, latestVersion: '2.10.0' }], runs: {} })
+  })
+
   it('joins a check still on its way past the open interval instead of starting another', async () => {
     let answer = (): void => {}
     callRuntimeRpc.mockImplementation(
