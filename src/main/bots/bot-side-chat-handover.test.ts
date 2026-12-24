@@ -362,6 +362,39 @@ describe('bot side-chat close, delete, and replace handover to Home Chat', () =>
     expect(await close()).toEqual({ handedOver: false, targetSessionId: null, notified: false })
   })
 
+  it('names work that a chat gained after an earlier handover notice the Home Chat has not read', async () => {
+    const { db: d, bot, notified, baseRt } = await setupDeleteRig(SIDE, 'thread-home-later')
+    const runtime = asRuntime(baseRt)
+    d.admitBotRequest({
+      rootKey: 'rk-later',
+      fromBotId: bot.id,
+      toBotId: 'bot-peer',
+      purpose: 'question',
+      depth: 0,
+      record: '{}',
+      message: {
+        id: 'msg_open_q_later',
+        from: formatOrcaSessionAddress(SIDE),
+        to: formatOrcaSessionAddress(OTHER_CHAT),
+        subject: 'Need a decision',
+        type: 'question',
+        priority: 'normal'
+      }
+    })
+    await handOverReplacedBotChatRuns(runtime, bot, SIDE, HOME)
+    await handOverReplacedBotChatRuns(runtime, bot, SIDE, HOME)
+    expect(messagesFor(d, HOME)).toHaveLength(1)
+
+    const { run, dispatch } = addDispatchedRun(d, 'later work', SIDE, 'term_later')
+    expect(await deleteOrcaChat(runtime, SIDE)).toEqual({ outcome: 'deleted' })
+    expect(currentRunCoordinatorOrcaSessionId(d.getRun(run.id)!)).toBe(HOME)
+    const notices = messagesFor(d, HOME)
+    expect(notices).toHaveLength(2)
+    expect(notices[1]!.body).toContain(`dispatch:${dispatch.id}`)
+    expect(JSON.parse(notices[1]!.payload!).runIds).toEqual([run.id])
+    expect(notified).toHaveLength(2)
+  })
+
   it('stays silent when deleting a finished side chat, unbinds non-bot chats, and still retargets automations if notice posting throws', async () => {
     const {
       rig: r,
