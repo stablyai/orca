@@ -2059,6 +2059,9 @@
         "remoteHostUnsupported": "Actualiza Orca en este host o configura <baseUrlEnv>{{baseUrlEnv}}</baseUrlEnv> para establecer la URL del servidor Gitea.",
         "loadFailed": "No se pudo cargar la URL del servidor Gitea guardada para este host.",
         "retryLoad": "Reintentar"
+      },
+      "azureDevOps": {
+        "selfHostedBaseUrlHint": "Si usas un Azure DevOps Server autohospedado, define también ORCA_AZURE_DEVOPS_API_BASE_URL."
       }
     },
     "shareSkills": {
@@ -20558,7 +20561,7 @@
           "b11170a008": "No se pudo guardar la automatización.",
           "2a20596d6b": "Automatización guardada.",
           "244727e655": "Automatización actualizada.",
-          "moved": "Automatización movida a {host}.",
+          "moved": "Automatización movida a {{host}}.",
           "moveOriginalKept": "Se creó en {host}, pero no se pudo eliminar la original. Elimínela en el host anterior.",
           "moveOriginalUnverified": "Se creó en {host}, pero no se pudo verificar la eliminación de la original. Compruebe el host anterior antes de volver a intentarlo.",
           "32534e7c9c": "Elija un espacio de trabajo disponible antes de guardar.",
@@ -20733,8 +20736,8 @@
           "orphan": "Las automatizaciones sin host no pueden alojar otras nuevas. Elija un host en el que crear esta automatización.",
           "unavailable": "Ese host todavía no puede alojar una nueva automatización. Elija otro host para crear esta.",
           "projectUnavailable": "Elija un proyecto disponible en este host antes de guardar.",
-          "stale": "{host} cambió mientras este formulario estaba abierto. Elíjalo de nuevo antes de guardar.",
-          "projectStale": "{host} cambió mientras este formulario estaba abierto. Elija el proyecto de nuevo antes de guardar.",
+          "stale": "{{host}} cambió mientras este formulario estaba abierto. Elíjalo de nuevo antes de guardar.",
+          "projectStale": "{{host}} cambió mientras este formulario estaba abierto. Elija el proyecto de nuevo antes de guardar.",
           "projectMismatch": "Ese proyecto no está en {host}. Elija un proyecto en ese host, u otro host.",
           "noProjects": "No hay proyectos configurados en {host}. Agregue uno allí o elija otro host.",
           "updateRequired": "Actualice el servidor de Orca en {hosts} para almacenar automatizaciones allí.",
@@ -23195,10 +23198,8 @@
       "backgroundTasks": {
         "groupAgents": "Agentes",
         "groupTasks": "Tareas",
-        "monitoring": "Supervisando tareas en segundo plano",
         "stop": "Detener",
         "stopTask": "Detener {{value0}}",
-        "stopAll": "Detener tareas en segundo plano",
         "agent": "Agente en segundo plano",
         "workflow": "Flujo de trabajo en segundo plano",
         "command": "Comando en segundo plano",
@@ -23206,7 +23207,6 @@
         "task": "Tarea en segundo plano",
         "outputFile": "Salida: {{value0}}",
         "detailsUnavailable": "Los detalles de la tarea no están disponibles para esta sesión.",
-        "countShellCommandOne": "1 comando de shell",
         "stateWorking": "trabajando",
         "stateMonitoring": "supervisando",
         "stateWaiting": "esperando",
@@ -23219,53 +23219,6 @@
         "groupShell": "Shell",
         "groupMonitors": "Monitores",
         "groupWorkflows": "Flujos de trabajo",
-        "countAgents_one": "{{count}} agente",
-        "countAgents_other": "{{count}} agentes",
-        "countAgents_many": "{{count}} agentes",
-        "countShell_one": "{{count}} shell",
-        "countShell_other": "{{count}} shells",
-        "countShell_many": "{{count}} shells",
-        "countMonitors_one": "{{count}} monitor",
-        "countMonitors_other": "{{count}} monitores",
-        "countMonitors_many": "{{count}} monitores",
-        "countWorkflows_one": "{{count}} flujo de trabajo",
-        "countWorkflows_other": "{{count}} flujos de trabajo",
-        "countWorkflows_many": "{{count}} flujos de trabajo",
-        "countTasks_one": "{{count}} tarea",
-        "countTasks_other": "{{count}} tareas",
-        "countTasks_many": "{{count}} tareas",
-        "headerTotal_one": "{{count}} tarea en segundo plano",
-        "headerTotal_other": "{{count}} tareas en segundo plano",
-        "headerTotal_many": "{{count}} tareas en segundo plano",
-        "stateWorkingCount_one": "{{value0}} trabajando",
-        "stateWorkingCount_other": "{{value0}} trabajando",
-        "stateWorkingCount_many": "{{value0}} trabajando",
-        "stateMonitoringCount_one": "{{value0}} supervisando",
-        "stateMonitoringCount_other": "{{value0}} supervisando",
-        "stateMonitoringCount_many": "{{value0}} supervisando",
-        "stateWaitingCount_one": "{{value0}} esperando",
-        "stateWaitingCount_other": "{{value0}} esperando",
-        "stateWaitingCount_many": "{{value0}} esperando",
-        "stateBlockedCount_one": "{{value0}} en estado bloqueado",
-        "stateBlockedCount_other": "{{value0}} en estado bloqueado",
-        "stateBlockedCount_many": "{{value0}} en estado bloqueado",
-        "stateDoneCount_one": "{{value0}} en estado terminado",
-        "stateDoneCount_other": "{{value0}} en estado terminado",
-        "stateDoneCount_many": "{{value0}} en estado terminado",
-        "stateIdleCount_one": "{{value0}} en estado detenido",
-        "stateIdleCount_other": "{{value0}} en estado detenido",
-        "stateIdleCount_many": "{{value0}} en estado detenido",
-        "stateUnverifiableCount_one": "{{value0}} con estado no disponible",
-        "stateUnverifiableCount_other": "{{value0}} con estado no disponible",
-        "stateUnverifiableCount_many": "{{value0}} con estado no disponible",
-        "headerTotal": "{{value0}} tareas en segundo plano",
-        "stateBlockedCount": "{{value0}} en estado bloqueado",
-        "stateDoneCount": "{{value0}} en estado terminado",
-        "stateIdleCount": "{{value0}} en estado detenido",
-        "stateMonitoringCount": "{{value0}} supervisando",
-        "stateUnverifiableCount": "{{value0}} con estado no disponible",
-        "stateWaitingCount": "{{value0}} esperando",
-        "stateWorkingCount": "{{value0}} trabajando",
         "openAgent": "Abrir {{value0}}"
       },
       "taskList": {
@@ -24816,6 +24769,9 @@
           "singleError": "No se pudo comprobar {{value0}}: {{value1}}. Puede que falten espacios de trabajo. Actualiza para reintentar.",
           "fallbackRepository": "un repositorio",
           "gitListFailed": "Git no pudo listar los árboles de trabajo",
+          "sharedReasonWithMore_one": "No se pudo comprobar {{count}} repositorio ({{names}}, +{{moreCount}} más): {{reason}}. Puede que falten algunos espacios de trabajo. Actualiza para volver a intentarlo.",
+          "sharedReasonWithMore_other": "No se pudieron comprobar {{count}} repositorios ({{names}}, +{{moreCount}} más): {{reason}}. Puede que falten algunos espacios de trabajo. Actualiza para volver a intentarlo.",
+          "sharedReasonWithMore_many": "No se pudieron comprobar {{count}} repositorios ({{names}}, +{{moreCount}} más): {{reason}}. Puede que falten algunos espacios de trabajo. Actualiza para volver a intentarlo.",
           "multipleErrorsWithMore_one": "No se pudo comprobar {{count}} repositorio ({{names}}, +{{moreCount}} más). Puede que falten algunos espacios de trabajo. Actualiza para volver a intentarlo.",
           "multipleErrorsWithMore_other": "No se pudieron comprobar {{count}} repositorios ({{names}}, +{{moreCount}} más). Puede que falten algunos espacios de trabajo. Actualiza para volver a intentarlo.",
           "multipleErrorsWithMore_many": "No se pudieron comprobar {{count}} repositorios ({{names}}, +{{moreCount}} más). Puede que falten algunos espacios de trabajo. Actualiza para volver a intentarlo.",
@@ -26436,6 +26392,24 @@
     "mobile": {
       "web": {
         "pairFromTerminal": "Para emparejar un teléfono con este servidor, abre una terminal y ejecuta `orca pair --mobile`."
+      }
+    },
+    "emulatorPane": {
+      "drop": {
+        "installed": "{{name}} instalado",
+        "addedToPhotos": "{{name}} añadido a Fotos",
+        "savedToDownloads": "{{name}} guardado en Descargas",
+        "adding": "Añadiendo a {{device}}…",
+        "addingFile": "Añadiendo {{name}}…",
+        "addingFileOfMany": "Añadiendo {{name}}… ({{position}} de {{total}})",
+        "unknownSource": "Arrastra estos archivos desde el explorador de archivos para añadirlos.",
+        "serverCannotReceive": "No se pudieron copiar los archivos al equipo que ejecuta este dispositivo. No se admiten espacios de trabajo en un host SSH.",
+        "otherComputer": "Estos archivos están en un equipo distinto al de este dispositivo, así que no se pueden añadir.",
+        "addedCount": "{{count}} archivos añadidos",
+        "addedCount_one": "{{count}} archivo añadido",
+        "addedCount_other": "{{count}} archivos añadidos",
+        "moreFailures": "…y {{count}} más",
+        "addedCount_many": "{{count}} archivos añadidos"
       }
     }
   },
@@ -28812,7 +28786,9 @@
         "stackRegistrationFailed": "El pull request se creó, pero GitHub no pudo añadirlo a la pila. Vuelve a intentarlo para completar el registro en la pila."
       },
       "baseHeadTitleRequired": "se requieren la rama base, la rama head y el título.",
-      "baseAndTitleRequired": "la rama base y el título son obligatorios."
+      "baseAndTitleRequired": "la rama base y el título son obligatorios.",
+      "authRequiredAzureDevOps": "Azure DevOps no está autenticado. Siguiente paso: define ORCA_AZURE_DEVOPS_TOKEN en este entorno (y ORCA_AZURE_DEVOPS_API_BASE_URL para servidores autohospedados).",
+      "signInHintAzureDevOps": "Define ORCA_AZURE_DEVOPS_TOKEN (y ORCA_AZURE_DEVOPS_API_BASE_URL para servidores autohospedados)"
     },
     "model": {
       "auto": "Automático",
@@ -29773,7 +29749,7 @@
     "wslMoveInstallHeld": "Un proyecto se está moviendo a su host WSL. Instala la actualización cuando termine el movimiento.",
     "wslMoveUndoInstallHeld": "Un proyecto está volviendo desde su host WSL. Instala la actualización cuando termine.",
     "failure": {
-      "automaticInstallTerminalBusy": "Algunos terminales se cerrarían al reiniciar. Orca lo volverá a intentar en una comprobación posterior.",
+      "automaticInstallTerminalBusy": "Reiniciar ahora interrumpiría el trabajo en curso. Orca volverá a intentarlo la próxima vez que busque actualizaciones.",
       "macStagingTimeout": "macOS sigue preparando la actualización. Si el problema continúa, cierra Orca y vuelve a abrirlo.",
       "automaticInstallCheckpointFailed": "Orca no pudo guardar la ventana actual antes de reiniciarse. Intenta instalar la actualización de nuevo.",
       "releaseNotReady": "Aún no hay una versión más reciente disponible para este dispositivo. Vuelve a comprobarlo más tarde.",
@@ -31461,6 +31437,7 @@
       "noIosSimulators": "No se encontraron simuladores de iOS. Añade uno en Xcode Settings > Platforms.",
       "simctlUnavailable": "xcrun simctl no está disponible.",
       "simulatorToolsUnavailable": "Las herramientas de Xcode Simulator no están disponibles. Instala la versión completa de Xcode, abre Xcode una vez y selecciónalo con `sudo xcode-select --switch /Applications/Xcode.app/Contents/Developer`.",
+      "requiresMacos14": "iOS Simulator requiere macOS 14 o posterior.",
       "requiresMacosXcode": "iOS Simulator requiere macOS con Xcode Command Line Tools.",
       "simulatorNotFound": "No se encontró el simulador {{udid}}. Crea uno desde Xcode > Window > Devices and Simulators.",
       "serveSimUnavailable": "serve-sim no está disponible.",
@@ -31475,7 +31452,16 @@
       "avdBootTimeout": "El AVD \"{{avdName}}\" no terminó de iniciarse a tiempo.",
       "avdExitedBeforeBoot": "El AVD \"{{avdName}}\" se detuvo antes de terminar de iniciarse: {{detail}}",
       "scrcpyDownloadFailed": "No se pudo descargar el servidor de scrcpy: {{detail}}",
-      "scrcpyServerInvalid": "El servidor de scrcpy descargado no era válido o estaba incompleto."
+      "scrcpyServerInvalid": "El servidor de scrcpy descargado no era válido o estaba incompleto.",
+      "simulatorNotResponding": "El simulador dejó de responder (se agotó el tiempo de espera de simctl {{command}}). Reinicia el simulador e inténtalo de nuevo.",
+      "noAppForUrl": "Ninguna aplicación de este dispositivo puede abrir ese enlace.",
+      "foldersUnsupported": "No se pueden añadir carpetas a un dispositivo.",
+      "uninstallableFile": "Los archivos {{extension}} no se pueden instalar aquí.",
+      "androidAppOnIos": "Las apps de Android no se pueden ejecutar en un iOS Simulator.",
+      "iosAppOnAndroid": "Las apps de iOS no se pueden ejecutar en un emulador de Android.",
+      "droppedFileMissing": "Archivo no encontrado.",
+      "noFilesStorage": "Este simulador no tiene almacenamiento de Archivos.",
+      "mediaScanFailed": "Se guardó {{name}}, pero puede que Fotos no lo muestre: falló el análisis de medios."
     },
     "pane": {
       "listDevicesFailed": "No se pudieron enumerar los dispositivos emuladores.",
@@ -31503,6 +31489,9 @@
       "missingOnServer": "El dispositivo guardado ya no está en {{host}}. Elige otro dispositivo.",
       "firstUseOnServer": "Elige tu primer dispositivo. Orca recordará las selecciones correctas en {{host}}."
     },
+    "menu": {
+      "chooseDevice": "Elegir dispositivo del emulador…"
+    },
     "picker": {
       "choose": "Elegir emulador",
       "search": "Buscar dispositivos…",
@@ -31523,6 +31512,34 @@
       "keywordClipboard": "portapapeles",
       "keywordCopy": "copiar",
       "keywordAndroid": "Android"
+    },
+    "control": {
+      "updateServer": "Actualiza Orca en {{host}} para usar esto.",
+      "updateOrca": "Reinicia Orca para usar esto."
+    },
+    "actions": {
+      "more": "Más acciones",
+      "shake": "Agitar",
+      "screenshot": "Hacer captura de pantalla",
+      "openUrl": "Abrir URL…",
+      "shakeFailed": "No se pudo agitar el dispositivo.",
+      "screenshotFailed": "No se pudo hacer la captura de pantalla.",
+      "openUrlFailed": "No se pudo abrir el enlace.",
+      "failed": "El dispositivo no respondió. Inténtalo de nuevo.",
+      "back": "Atrás",
+      "recentApps": "Aplicaciones recientes",
+      "rotateLeft": "Girar a la izquierda",
+      "rotateRight": "Girar a la derecha",
+      "volumeUp": "Subir volumen",
+      "volumeDown": "Bajar volumen",
+      "power": "Botón de encendido (bloquear o activar)"
+    },
+    "openUrl": {
+      "label": "Enlace web o enlace profundo",
+      "submit": "Abrir",
+      "recent": "Enlaces recientes",
+      "clearRecent": "Borrar",
+      "invalid": "Escribe un enlace completo sin espacios, como https://example.com o myapp://path."
     }
   },
   "ephemeralVm": {
@@ -33763,7 +33780,8 @@
         "ask": "Pedir al administrador",
         "asked": "Se notificó a tu administrador de Slack.",
         "check": "Verificar de nuevo",
-        "denied": "Slack no lo permitió. Solo tu administrador de Slack puede cambiarlo."
+        "denied": "Slack no lo permitió. Solo tu administrador de Slack puede cambiarlo.",
+        "noAnswer": "Tu administrador de Slack aún no ha respondido."
       }
     },
     "whoCanAsk": {
@@ -35577,6 +35595,7 @@
         "appAlreadyLinked": "Esta aplicación de {{service}} ya está conectada en otro equipo. Desconéctala allí o usa una aplicación diferente.",
         "manualGeneric": "No se pudo conectar con {{service}}. Inténtalo de nuevo.",
         "apiRefused": "{{service}} rechazó la conexión: {{reason}}",
+        "invalidEndpointSetting": "{{reason}} Corrige o elimina esta variable de entorno en {{host}} y luego reinicia Orca.",
         "platformPolicy": "{{service}} bloqueó esta aplicación (política de la plataforma).",
         "botFeatureDisabled": "Activa la función de bot para esta aplicación en la consola para desarrolladores de {{service}}.",
         "network": "No se pudo llegar a {{service}} (red o proxy)."

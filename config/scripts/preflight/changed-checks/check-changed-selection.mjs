@@ -302,7 +302,14 @@ export const VERIFY_CHECKS = [
   {
     name: 'readme local links',
     args: ['config/scripts/static-analysis/repository-layout/check-readme-local-links.mjs'],
-    inputs: ['README.md', 'docs/readme/']
+    // A code move can orphan a path the guides name.
+    inputs: [
+      ...SOURCE_ROOTS,
+      'README.md',
+      'docs/readme/',
+      'docs/ARCHITECTURE.md',
+      '.github/CONTRIBUTING.md'
+    ]
   },
   {
     // Compiles Tailwind (~1.5s), so it runs only for inputs that can change the emitted CSS.

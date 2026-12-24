@@ -4,10 +4,7 @@ import type {
   AgentSessionRewindCheckpointUnavailableReason,
   AgentSessionRewindPartlyRestored
 } from '../../../../../../shared/agent-session/lifecycle/rewind/agent-session-rewind'
-import {
-  agentSessionRewindReasonNotice,
-  type AgentSessionRewindNotice
-} from '../../../../../../shared/agent-session/lifecycle/rewind/agent-session-rewind-request'
+import type { AgentSessionRewindNotice } from '../../../../../../shared/agent-session/lifecycle/rewind/agent-session-rewind-request'
 
 const copy = {
   unsupported: () =>
@@ -125,10 +122,6 @@ export function sayNativeChatRewind(
   left?: AgentSessionRewindPartlyRestored
 ): string {
   return copy[notice](left)
-}
-
-export function nativeChatRewindReasonCopy(reason: string | undefined): string {
-  return sayNativeChatRewind(agentSessionRewindReasonNotice(reason))
 }
 
 export function sayNativeChatRewindCheckpointUnavailable(

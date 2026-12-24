@@ -1,7 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { lstat, mkdir, readlink, rename, rm } from 'node:fs/promises'
 import path from 'node:path'
-import { isAbsentFsError } from './git-checkpoint-attributes-guard'
 import {
   assertParentContainedInRoot,
   copyFileNoFollow,
@@ -16,6 +15,7 @@ import {
   type BackupEntry,
   type EntryLocation
 } from './git-checkpoint-raw-backup-rollback'
+import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
 
 export type ApprovedDirectorySnapshot = {
   rootIdentity: string
@@ -90,7 +90,7 @@ export class RawWorkspaceBackup {
     try {
       info = await lstat(hostPath, { bigint: true })
     } catch (error) {
-      if (isAbsentFsError(error)) {
+      if (isDefinitiveAbsence(error)) {
         await this.captureBlockingAncestor(baseDir, relPath, wslDistro)
       }
       this.entries.set(hostPath, {
