@@ -10,6 +10,7 @@ import { isClipboardTextByteLengthOverLimit } from '../../clipboard/clipboard-te
 import {
   DAY_NAMES,
   MONTH_NAMES,
+  hasNeighboringCronHours,
   isCronFieldRestricted,
   parseCronField,
   type CronParseOptions
@@ -35,7 +36,7 @@ export type ParsedCron = {
   daysOfWeek: Set<number>
   dayOfMonthRestricted: boolean
   dayOfWeekRestricted: boolean
-  /** No `*` term in minute or hour: each time names one wall-clock moment, so DST must not skip or repeat it. */
+  /** Names wall-clock moments, not an interval: no `*` term in minute or hour, or a stepped minute in separate hours. DST must not skip or repeat them. */
   fixedTime: boolean
 }
 
@@ -122,16 +123,12 @@ export function parseCronExpression(
   }
   const [minute, hour, dayOfMonth, month, dayOfWeek] = parts
   const strictInput = options.strictInput ?? false
+  const minutes = parseCronField({ value: minute, min: 0, max: 59, field: 'minute', strictInput })
+  const hours = parseCronField({ value: hour, min: 0, max: 23, field: 'hour', strictInput })
   return {
     kind: 'cron',
-    minutes: parseCronField({
-      value: minute,
-      min: 0,
-      max: 59,
-      field: 'minute',
-      strictInput
-    }),
-    hours: parseCronField({ value: hour, min: 0, max: 23, field: 'hour', strictInput }),
+    minutes,
+    hours,
     daysOfMonth: parseCronField({
       value: dayOfMonth,
       min: 1,
@@ -159,7 +156,10 @@ export function parseCronExpression(
     }),
     dayOfMonthRestricted: isCronFieldRestricted(dayOfMonth),
     dayOfWeekRestricted: isCronFieldRestricted(dayOfWeek),
-    fixedTime: isCronFieldRestricted(minute) && isCronFieldRestricted(hour)
+    // `*/30 2` names 02:00 and 02:30 like `0,30 2` does; `*/30 0-6` keeps its interval across hours.
+    fixedTime:
+      isCronFieldRestricted(hour) &&
+      (isCronFieldRestricted(minute) || (minutes.size < 60 && !hasNeighboringCronHours(hours)))
   }
 }
 

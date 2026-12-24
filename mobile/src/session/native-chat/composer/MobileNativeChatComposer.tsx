@@ -25,6 +25,7 @@ import { useMobileNativeChatMentionBots } from './menus/use-mobile-native-chat-m
 import { shownDictationPreview } from './menus/mobile-native-chat-bot-mention-display'
 import { mobileNativeChatComposerStylesSheet as stylesSheet } from './field/mobile-native-chat-composer-styles'
 import { composerInputStylesSheet as inputStylesSheet } from '../../../components/composer-input/composer-input-styles'
+import { InputFocusBackdrop } from '../../../components/composer-input/InputFocusBackdrop'
 import { MobileNativeChatComposerSendSlot } from './delivery/MobileNativeChatComposerSendSlot'
 import { useMobileNativeChatComposerSend } from './delivery/use-mobile-native-chat-composer-send'
 import { useMobileNativeChatHiddenCharacters } from './hidden-characters/use-mobile-native-chat-hidden-characters'
@@ -53,8 +54,6 @@ import { useThemedStyles } from '../../../theme/themed-styles'
 const NO_FILE_PATHS: string[] = []
 const NO_ATTACHMENTS: PendingNativeChatImage[] = []
 const NO_FILES: PendingNativeChatFile[] = []
-
-export type { MobileNativeChatSendProps } from './mobile-native-chat-composer-props'
 
 export function MobileNativeChatComposer({
   roomReplies,
@@ -176,6 +175,7 @@ export function MobileNativeChatComposer({
     focusField: () => fieldRef.current?.focus()
   })
   const suggestions = readOnly ? [] : menu.rows
+  const editable = !readOnly && !editSession?.locked
   const dictation = useMobileNativeChatComposerDictation({
     draftScopeKey,
     value,
@@ -313,6 +313,7 @@ export function MobileNativeChatComposer({
               onRemoveFile={readOnly || editSession?.locked ? undefined : structured?.onRemoveFile}
             />
             <Animated.View style={[collapse.field, collapse.fade]}>
+              {collapsed && editable ? <InputFocusBackdrop inputRef={fieldRef} /> : null}
               <MobileNativeChatComposerPromptSuggestionSurface
                 ref={fieldRef}
                 {...{ collapsed, fieldPlaceholder, mentionBots, draftScopeKey }}
@@ -346,7 +347,7 @@ export function MobileNativeChatComposer({
                   dictation.readSelection(menu.dictationAnchor(e))
                   menu.onSelectionChange(e.nativeEvent.selection)
                 }}
-                editable={!readOnly && !editSession?.locked}
+                editable={editable}
               />
             </Animated.View>
             <View

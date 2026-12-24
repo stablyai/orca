@@ -4,8 +4,11 @@ import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { Button } from '@/components/ui/button'
 import { ShortcutKeyCombo } from '@/components/ui/ShortcutKeyCombo'
 import { useTranslate } from '@/i18n/use-translate'
+import { getNativeChatSendShortcutKeys } from '@/lib/keyboard/native-chat-send-shortcut-label'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { isScreenSubmitShortcut } from '@/lib/keyboard/screen-submit-shortcut'
+import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { NativeChatComposerHandle } from '../native-chat/composer/native-chat-composer-types'
 import { acceptAgentPickerArguments } from '../../../../shared/agent-launch/picker/agent-launch-picker-edits'
 import {
@@ -14,7 +17,11 @@ import {
   type AgentPickerEntry,
   type AgentPickerSurface
 } from '../../../../shared/agent-launch/picker/agent-launch-picker'
-import { formatKeybinding } from '../../../../shared/keybindings/formatting'
+import {
+  NATIVE_CHAT_SEND_BINDINGS,
+  nativeChatEnterAction,
+  nativeChatSendShortcut
+} from '../../../../shared/native-chat/input/composer/native-chat-send-shortcut'
 import { AgentLaunchModelButton } from './AgentLaunchModelButton'
 import { agentSurfaceName } from './AgentLaunchPickerTriggerLabel'
 import { terminalPendingLabel } from './launch-menu/new-tab-agent-menu-model'
@@ -29,7 +36,7 @@ export function preloadAgentLaunchPrompt(): void {
   loadPromptComposer().catch(() => {})
 }
 
-/** The filled button is the one Enter commits; the other takes Mod+Enter. */
+/** The filled button is the one the send key commits; the other takes the alternate chord. */
 function AgentLaunchSurfaceButtons({
   entry,
   disabled,
@@ -43,6 +50,7 @@ function AgentLaunchSurfaceButtons({
 }): React.JSX.Element {
   const t = useTranslate()
   const platform = getShortcutPlatform()
+  const sendShortcut = useAppStoreKey('settings', nativeChatSendShortcut)
   return (
     <div className="ml-auto flex max-w-full flex-wrap justify-end gap-1">
       {agentPickerButtonOrder(entry).map((surface) => {
@@ -52,15 +60,15 @@ function AgentLaunchSurfaceButtons({
             ? t('agentPicker.launchChat', 'Launch chat')
             : t('agentPicker.launchTerminal', 'Launch terminal')
         const blocked = surface === 'terminal' && terminalBlocked
+        const sends = primary ? 'send' : 'alternate'
+        const binding = NATIVE_CHAT_SEND_BINDINGS[sendShortcut][sends]
         return (
           <Button
             key={surface}
             type="button"
             size="sm"
             aria-label={name}
-            aria-keyshortcuts={
-              primary ? 'Enter' : platform === 'darwin' ? 'Meta+Enter' : 'Control+Enter'
-            }
+            aria-keyshortcuts={binding.replace('Mod', platform === 'darwin' ? 'Meta' : 'Control')}
             aria-description={blocked ? terminalPendingLabel(t) : undefined}
             disabled={disabled || blocked}
             variant={primary ? 'default' : 'ghost-muted'}
@@ -69,7 +77,7 @@ function AgentLaunchSurfaceButtons({
             {primary ? name : agentSurfaceName(surface, t)}
             <span aria-hidden="true">
               <ShortcutKeyCombo
-                keys={formatKeybinding(primary ? 'Enter' : 'Mod+Enter', platform)}
+                keys={getNativeChatSendShortcutKeys(sendShortcut, sends)}
                 renderKey={(key) => (key === 'Enter' ? <CornerDownLeft className="size-3" /> : key)}
                 className="gap-0.5 opacity-60"
                 keyCapClassName="min-w-0 border-0 bg-transparent p-0 text-2xs text-current shadow-none"
@@ -103,6 +111,9 @@ export function AgentLaunchCard({
   onDraftChange: (draft: AgentPickerDraft) => void
   onUse: (draft: AgentPickerDraft) => boolean | void | Promise<boolean>
 }): React.JSX.Element {
+  const sendShortcut = useAppStoreKey('settings', nativeChatSendShortcut)
+  const enterAction = (event: React.KeyboardEvent) =>
+    nativeChatEnterAction(event, sendShortcut, getShortcutPlatform() === 'darwin')
   const composer = useRef<NativeChatComposerHandle>(null)
   const focusPending = useRef(true)
   // A launch asked for while the lazy composer is still loading; it submits on mount.
@@ -127,7 +138,7 @@ export function AgentLaunchCard({
     },
     [autoFocus]
   )
-  // Enter launches the default way; a Launch button names its own before it submits the prompt.
+  // The send key launches the default way; a Launch button names its own before it submits the prompt.
   const surface = useRef(entry.defaultSurface)
   const blocked = (next: AgentPickerSurface) => next === 'terminal' && Boolean(terminalBlocked)
   const launch = (next: AgentPickerSurface): void => {
@@ -151,7 +162,9 @@ export function AgentLaunchCard({
         if (
           event.target instanceof Node &&
           event.currentTarget.contains(event.target) &&
-          isScreenSubmitShortcut(event)
+          (sendShortcut === 'enter'
+            ? isScreenSubmitShortcut(event)
+            : enterAction(event) === 'alternate' && !isImeOwnedKeyboardEvent(event))
         ) {
           event.preventDefault()
           event.stopPropagation()
@@ -166,7 +179,7 @@ export function AgentLaunchCard({
     >
       <div
         onKeyDownCapture={(event) => {
-          if (event.key === 'Enter') {
+          if (enterAction(event) === 'send') {
             surface.current = entry.defaultSurface
           }
         }}

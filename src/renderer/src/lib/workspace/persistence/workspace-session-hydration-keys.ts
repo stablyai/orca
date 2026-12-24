@@ -14,6 +14,7 @@ import {
 } from '../../../../../shared/workspace/identity/workspace-scope'
 import { physicalWorkspaceOf } from '../../../../../shared/workspace/identity/person-workspace-key'
 import { getRepoIdFromWorktreeId } from '../../../../../shared/worktree/id'
+import { isPlainRecord } from '../../../../../shared/validation/plain-record'
 
 export type WorkspaceSessionHydrationOptions = {
   additionalValidWorkspaceKeys?: readonly WorkspaceKey[]
@@ -55,10 +56,6 @@ const WORKSPACE_KEYED_SESSION_FIELDS = [
   ...WORKSPACE_SELECTION_SESSION_FIELDS,
   ...WORKSPACE_HISTORY_SESSION_FIELDS
 ] as const satisfies readonly (keyof WorkspaceSessionState)[]
-
-function isPlainRecord(value: unknown): value is Record<string, unknown> {
-  return Boolean(value) && typeof value === 'object' && !Array.isArray(value)
-}
 
 function addFolderWorkspaceKey(keys: Set<WorkspaceKey>, value: unknown): void {
   if (typeof value !== 'string') {
