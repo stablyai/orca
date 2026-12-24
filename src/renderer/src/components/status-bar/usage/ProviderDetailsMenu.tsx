@@ -111,7 +111,7 @@ export function ProviderDetailsMenu({
             isRefreshing={isRefreshing}
             hideToggle={!hasUsageData(provider)}
           />
-          <AccountUsageList readings={[provider]}>
+          <AccountUsageList readings={[provider]} display={usagePercentageDisplay}>
             <UnlistedAccountUsage limits={provider} showResetCredits />
           </AccountUsageList>
         </>
