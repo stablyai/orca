@@ -8071,7 +8071,8 @@
           "linked": "リンク済み · {{status}}",
           "itemsAdded_other": "アイテムを {{count}} 件追加",
           "itemsDone_other": "アイテムを {{count}} 件完了",
-          "itemsUpdated_other": "アイテムを {{count}} 件更新"
+          "itemsUpdated_other": "アイテムを {{count}} 件更新",
+          "fromChat": "「{{chat}}」から"
         },
         "opensInItems": "「アイテム」で開きます",
         "marked": "{{items}} を完了にしました",

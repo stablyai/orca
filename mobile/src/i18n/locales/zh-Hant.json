@@ -8173,7 +8173,8 @@
           "linked": "已連結 · {{status}}",
           "itemsAdded_other": "已新增 {{count}} 個項目",
           "itemsDone_other": "已完成 {{count}} 個項目",
-          "itemsUpdated_other": "已更新 {{count}} 個項目"
+          "itemsUpdated_other": "已更新 {{count}} 個項目",
+          "fromChat": "來自「{{chat}}」"
         },
         "opensInItems": "在「項目」中開啟",
         "marked": "將 {{items}} 標為完成",

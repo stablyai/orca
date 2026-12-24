@@ -18,6 +18,10 @@ export function resolveDeclarationNode(captureNode: Node): Node {
   while (/^(?:pointer|reference|array)_declarator$/.test(current.type) && current.parent) {
     current = current.parent
   }
+  // C++ file-scope variables (`int counter = 0;`) resolve from their `init_declarator` to the `declaration`.
+  if (current.type === 'init_declarator' && current.parent?.type === 'declaration') {
+    current = current.parent
+  }
   // C++ out-of-line definitions (`void Widget::draw()`) name their `function_declarator` via a `qualified_identifier`.
   if (current.type === 'qualified_identifier' && current.parent?.type === 'function_declarator') {
     current = current.parent
@@ -86,6 +90,29 @@ export function isClassFieldDeclarator(decl: Node): boolean {
           (decl.parent.parent?.type === 'field_declaration' ||
             decl.parent.parent?.type === 'event_field_declaration'))))
   )
+}
+
+const CPP_VARIABLE_DECLARATOR = /^(?:declaration|(?:init|pointer|array|reference)_declarator)$/
+const CPP_FILE_SCOPE_ANCESTOR =
+  /^(?:translation_unit|namespace_definition|declaration_list|linkage_specification|template_declaration|preproc_\w+)$/
+
+/** C++ names under a variable declarator that are not file-scope variables: locals, parameters and loop bindings. */
+export function isCppLocalDeclarator(captureNode: Node, declNode: Node): boolean {
+  if (
+    captureNode.type !== 'identifier' ||
+    !CPP_VARIABLE_DECLARATOR.test(captureNode.parent?.type ?? '')
+  ) {
+    return false
+  }
+  if (declNode.type !== 'declaration') {
+    return true
+  }
+  for (let ancestor = declNode.parent; ancestor; ancestor = ancestor.parent) {
+    if (!CPP_FILE_SCOPE_ANCESTOR.test(ancestor.type)) {
+      return true
+    }
+  }
+  return false
 }
 
 const CPP_MEMBER_WRAPPER_TYPES = new Set([

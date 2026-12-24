@@ -7813,7 +7813,8 @@
           "stateWith": "{{state}} · {{context}}",
           "commented": "Commented · {{status}}",
           "linkedTo": "Linked {{name}} · {{status}}",
-          "linked": "Linked · {{status}}"
+          "linked": "Linked · {{status}}",
+          "fromChat": "From {{chat}}"
         }
       },
       "status": {
