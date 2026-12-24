@@ -19,6 +19,7 @@ import { BRIDGE_PAGE_LOCATION } from '../bridge/page-lifecycle/bridge-page-locat
 import { BRIDGE_SIDE_STRIP_COVER_NOTIFY } from '../bridge/page-geometry/bridge-side-strip-cover'
 import { BRIDGE_SWAP_SAFE_NOTIFY } from '../bridge/page-lifecycle/bridge-app-resumed'
 import { BRIDGE_CONNECTOR_RETURN_CLAIM_NOTIFY } from '../bridge/page-lifecycle/bridge-connector-return'
+import { BRIDGE_CHAT_DISMISS_ZONE_NOTIFY } from '../bridge/page-geometry/bridge-chat-dismiss-zone'
 import type { ConnectorLinkSource } from '../../../../src/shared/connectors/connector-return-link-url'
 import { BRIDGE_PAGE_PAINTED } from '../bridge/page-lifecycle/bridge-page-painted'
 import { BRIDGE_ROUTE_PARAM_CLEAR } from '../bridge/page-lifecycle/bridge-route-update'
@@ -81,6 +82,10 @@ export function createBridgeNotifyForwarder(args: {
     }
     if (message.name === BRIDGE_CONNECTOR_RETURN_CLAIM_NOTIFY) {
       args.onConnectorReturnClaim(message.sources, message.reassert === true)
+      return
+    }
+    if (message.name === BRIDGE_CHAT_DISMISS_ZONE_NOTIFY) {
+      options.onChatDismissZone?.(message.zone)
       return
     }
     if (message.name === 'foreground') {

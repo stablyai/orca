@@ -7,6 +7,7 @@ import {
   resolveReadyDesktopBunAotRuntimePath
 } from '../../../shared/runtime/desktop-bun-aot-runtime'
 import { buildOrcaInternalChildArgs } from '../../../shared/runtime/orcad-internal-child'
+import { registerBunAotHelperProbe } from '../../runtime/bun-aot-helper-session-health'
 import {
   recordBunAotStartupFailure,
   registerBunAotStartupChild,
@@ -134,6 +135,7 @@ export function spawnAiVaultServiceProcess(
           ...(process.platform === 'win32' ? { windowsHide: true } : {})
         })
       })()
+  registerBunAotHelperProbe(child, healthProbe)
   if (!isBunAotExecutable()) {
     registerBunAotStartupChild(child, 'scanner', usesDesktopBunAot ? 'bun_aot' : 'electron_node')
   }
@@ -145,7 +147,7 @@ export function spawnAiVaultServiceProcess(
       if (deferPriorityLoweringUntilReady) {
         lowerAiVaultServicePriority(child.pid)
       }
-      healthProbe.markReady(message.pid)
+      healthProbe.markReady(message.pid, () => child.exitCode === null && child.signalCode === null)
     }
   }
   child.on('message', onScannerReadyMessage)

@@ -52,7 +52,7 @@ import {
   type LayoutGroupsByWorkspace,
   type OwnershipLevels
 } from './window-group-claims'
-import { moveBackCommand, popOutTabs, tabsPoppedOutWith } from './window-group-layout-moves'
+import { landingCommand, popOutTabs, tabsPoppedOutWith } from './window-group-layout-moves'
 import { EMPTY_ROOTS } from './window-ownership.test-fixture'
 import { desiredOwners } from './window-owner-resolution'
 
@@ -143,11 +143,19 @@ class World {
       groups: desiredGroupOwners(released.windows, this.layoutGroups())
     }
     const receiver = after.workspaces.get(WS_ID) ?? MAIN_WINDOW_KEY
-    const back = moveBackCommand(
-      this.model,
-      claims,
-      (groupId) => ownerOfGroup(after, WS_ID, groupId) === receiver
-    )
+    const claim = claims.length === 1 ? claims[0] : undefined
+    const popped = this.workspace.groups.find((group) => group.id === claim?.groupId)
+    const back =
+      claim?.returnTo && popped?.tabOrder.length
+        ? landingCommand(
+            this.workspace,
+            popped.tabOrder,
+            {
+              draws: (id) => id !== popped.id && ownerOfGroup(after, WS_ID, id) === receiver
+            },
+            claim.returnTo
+          )
+        : null
     if (back) {
       const moved = applyLayoutCommand(this.model, back, this.context)
       if (!moved.ok) {
@@ -353,8 +361,7 @@ describe('group claims: no tab lost or duplicated across windows', () => {
       world.closeTabWindow(firstClosed === 'tab-1' ? 'tab-2' : 'tab-1')
       world.assertInvariants()
       expect(world.windows).toEqual([])
-      expect(world.tabsOf(MAIN_WINDOW_KEY).sort()).toEqual([a, b, c, d].sort())
-      expect(world.order()[0]).toEqual([a, b, c])
+      expect(world.order()).toEqual([[a, b, c, d]])
     })
   }
 

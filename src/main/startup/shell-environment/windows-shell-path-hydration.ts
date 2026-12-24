@@ -4,6 +4,7 @@ import {
   warmGitBashAvailabilityCache,
   seedDefaultGitBashAvailability
 } from '../../pty/shell-startup/git-bash'
+import { powerShellFamilyOf } from '../../providers/shell-launch/windows/pwsh-install-candidates'
 import type { WindowsPowerShellImplementation } from '../../providers/shell-launch/windows/powershell'
 import {
   windowsDiscovery,
@@ -132,9 +133,8 @@ export function selectWindowsShell(
     family: 'powershell.exe' | 'pwsh.exe'
   ) => string[] = resolveWindowsPowerShellSpawnChain
 ): Extract<DiscoveryResult, { kind: 'shell' }> {
-  const basename = pathWin32.basename(shell).toLowerCase()
   const family = resolveEffectiveWindowsPowerShell({
-    shellFamily: basename === 'powershell.exe' || basename === 'pwsh.exe' ? basename : undefined,
+    shellFamily: powerShellFamilyOf(shell) ?? undefined,
     implementation,
     pwshAvailable: true
   })
