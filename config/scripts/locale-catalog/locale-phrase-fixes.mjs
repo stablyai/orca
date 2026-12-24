@@ -3,12 +3,13 @@ import { ZH_PHRASE_FIXES_ROUND5 } from './locale-zh-phrase-fixes-round5.mjs'
 
 import { JA_PHRASE_FIXES } from './locale-ja-phrase-fixes.mjs'
 
-// Why: Orca names the Agent concept 智能体; 代理 stays for proxy, SSH and authentication agents
+// Why: Orca names the Agent concept 智能体; 代理 stays for proxy, SSH (key) and authentication agents
 // (the OpenSSH/keychain kind, agent forwarding included), and user-agent copy. "SSH agent" as the
 // remote AI agent of an SSH workspace is pinned by key in locale-key-overrides.mjs.
-const ZH_AGENT_SOURCE = /(?<!user[ -])(?:sub)?agents?\b/i
+// The leading \b keeps placeholder names such as {{targetAgent}} from reading as the word "agent".
+const ZH_AGENT_SOURCE = /\b(?<!user[ -])(?:sub)?agents?\b/i
 const ZH_NON_AI_AGENT_SOURCE =
-  /\b(?:(?:ssh|authentication|auth|signing|gpg|user)[ -]agents?|agent[ -](?:forward(?:ing|ed)?|prox(?:y|ies)))\b/i
+  /\b(?:(?:ssh(?:[ -]key)?|authentication|auth|signing|gpg|user)[ -]agents?|agent[ -](?:forwarding|prox(?:y|ies)))\b/i
 // Duck-types RegExp so it can be a whenEnMatches.
 export const ZH_AI_AGENT_SOURCE = {
   test: (enValue) => ZH_AGENT_SOURCE.test(enValue) && !ZH_NON_AI_AGENT_SOURCE.test(enValue)
@@ -211,8 +212,9 @@ export const LOCALE_PHRASE_FIXES = {
     { pattern: /当前的/g, replacement: '当前', whenEnIncludes: 'Current' },
     { pattern: /返回应用程序/g, replacement: '返回应用', whenEnIncludes: 'Back to app' },
     { pattern: /可以安装/g, replacement: '可安装', whenEnIncludes: 'Available to install' },
-    // Why: only a 检测到 that opens a sentence is the completed predicate (检测到 Git 仓库 →
-    // 已检测 Git 仓库); elsewhere a rewrite breaks correct copy (没有检测到设备, 未跟踪文件已检测完毕).
+    // Why: only a 检测到 that opens a clause is the completed predicate (检测到 Git 仓库 →
+    // 已检测 Git 仓库); elsewhere a rewrite breaks correct copy (检测到的, 没有检测到设备,
+    // 未跟踪文件已检测完毕). A temporal clause (检测到变化时) still reads better with 检测到.
     {
       pattern: /(^|[，。；：！？、]\s*)(检测到)(?!的)/g,
       replacement: '$1已检测',

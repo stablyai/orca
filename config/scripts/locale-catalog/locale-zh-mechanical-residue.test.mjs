@@ -22,6 +22,7 @@ describe('zh mechanical residue rules', () => {
     expect(rules('找不到有效的"scripts"或"issueCommand"定义')).toEqual([])
     expect(rules('不能是 "." / ".."')).toEqual([])
     expect(rules('请先"重新安装"再试')).toEqual(['straight-quotes-in-cjk'])
+    expect(rules('打开 "https://example.com" 后继续')).toEqual([])
   })
 
   it('flags 您 so the catalog keeps one register', () => {
@@ -40,8 +41,13 @@ describe('zh mechanical residue rules', () => {
     expect(findZhResidue('{{count}} × {{reason}}')).toEqual([])
     expect(
       readableZhCopy('参见 https://example.com/x，<b>这里</b> `code`').replace(/\s+/g, ' ').trim()
-    ).toBe('参见 ， 这里')
+    ).toBe('参见 ，这里')
     expect(rules('运行 `<yaml>orca.yaml</yaml>`')).toEqual([])
+  })
+
+  it('strips only real tags, so a comparison stays visible and punctuation after a closing tag is still seen', () => {
+    expect(rules('值 < 3 时请您选择 > 2')).toEqual(['formal-second-person'])
+    expect(rules('<b>完成</b>:')).toEqual(['half-width-punctuation-after-cjk'])
   })
 
   it('strips code spans before URLs, so a URL in backticks cannot take the prose after it with it', () => {

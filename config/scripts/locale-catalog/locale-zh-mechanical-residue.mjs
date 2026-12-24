@@ -5,7 +5,7 @@ const HAN_RE = /[\u3400-\u9fff]/
 const CJK_RUN = '[\u3400-\u9fff]+'
 
 // Taiwan-only renderings that zh.json still carries next to the mainland term the rest of the
-// catalog uses (登录 630 keys vs 登入 2, 流式传输 vs 串流, Windows vs 视窗). Simplified words that
+// catalog uses (登录 vs 登入, 流式传输 vs 串流, Windows vs 视窗). Simplified words that
 // Taiwan also happens to share (像素, 服务器) are deliberately absent.
 const TAIWAN_ONLY_TERMS = [
   '登入',
@@ -27,18 +27,21 @@ const TAIWAN_ONLY_TERMS = [
 ]
 
 const PLACEHOLDER_RE = /\{\{[^}]*\}\}/g
-const MARKUP_RE = /<[^>]+>/g
-// Stops at CJK and full-width punctuation so a URL followed by a comma or copy keeps the rest of the value.
-const URL_RE = /(?:https?|orca):\/\/[^\s\u3000-\u303f\u3400-\u9fff\uff00-\uffef]+/g
+// Only a real tag (name first), so a comparison such as `值 < 3 时` stays visible to the rules.
+const MARKUP_RE = /<\/?[A-Za-z][^>]*>/g
+// Stops at whitespace, quotes, CJK and full-width punctuation, so a URL followed by a comma, a
+// closing quote or copy keeps the rest of the value.
+const URL_RE = /(?:https?|orca):\/\/[^\s"'\u3000-\u303f\u3400-\u9fff\uff00-\uffef]+/g
 const CODE_SPAN_RE = /`[^`]*`/g
 
 // Code spans and markup go before URLs: a URL pass first swallows a closing backtick or quote, and the
-// span then takes the prose after it, residue included.
+// span then takes the prose after it, residue included. Tags are removed with nothing in their place,
+// so punctuation that follows a closing tag still counts as following the Chinese before it.
 /** Strips what is never prose, so rules only see the Chinese copy. */
 export function readableZhCopy(value) {
   return value
     .replace(CODE_SPAN_RE, ' ')
-    .replace(MARKUP_RE, ' ')
+    .replace(MARKUP_RE, '')
     .replace(PLACEHOLDER_RE, ' ')
     .replace(URL_RE, ' ')
 }
@@ -67,7 +70,7 @@ export const ZH_RESIDUE_RULES = [
   },
   {
     id: 'formal-second-person',
-    message: '您 where the catalog says 你 (1039 keys); keep one register.',
+    message: '您 where the catalog says 你; keep one register.',
     find: (copy) => [...copy.matchAll(/您/g)].map((m) => m[0])
   },
   {

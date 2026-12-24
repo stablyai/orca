@@ -25,7 +25,8 @@ function readCatalogs(root) {
   return { en, zh, repaired }
 }
 
-// The runner explains one entry at a time; read the catalogs once per root.
+// The catalogs and the repaired clone are read once per root and process: the collection and every
+// explanation it triggers see the same snapshot.
 const catalogsByRoot = new Map()
 function cachedCatalogs(root) {
   let catalogs = catalogsByRoot.get(root)
@@ -40,9 +41,10 @@ function lookup(catalog, key) {
   return key.split('.').reduce((cursor, part) => cursor?.[part], catalog)
 }
 
-/** `<kind>:<key>` for every zh value a repair would rewrite or that carries residue. */
+/** `<kind>:<key>` for every zh value a repair would rewrite or that carries residue. A key without a
+ * zh string is left to the catalog-parity checks; only values that exist are judged. */
 export function collectZhCatalogQualityEntries(root = process.cwd()) {
-  const { en, zh, repaired } = readCatalogs(root)
+  const { en, zh, repaired } = cachedCatalogs(root)
   const entries = new Set()
 
   for (const leaf of collectStringLeaves(en)) {
