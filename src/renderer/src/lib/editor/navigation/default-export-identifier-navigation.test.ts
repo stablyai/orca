@@ -136,4 +136,86 @@ describe('default export written as a binding identifier', () => {
       expect(hover?.docComment).toBe(docComment)
     }
   )
+
+  const resolveDefault = async (moduleFiles: Record<string, string>) => {
+    const sourceText = "import entry from './entry'\nentry()\n"
+    const files: Record<string, string> = { '/repo/src/main.ts': sourceText }
+    for (const [name, content] of Object.entries(moduleFiles)) {
+      files[`/repo/src/${name}`] = content
+    }
+    const moduleHost: DefinitionSearchHost = {
+      ...host,
+      readFile: async (path) => (path in files ? { content: files[path] } : null),
+      pathsExist: async (paths) => paths.map((path) => path in files)
+    }
+    const request: ResolveDefinitionRequest = {
+      ...requestAt(1, 'entry'),
+      filePath: '/repo/src/main.ts',
+      relativePath: 'src/main.ts',
+      sourceText,
+      lineText: 'entry()',
+      lineNumber: 2
+    }
+    const targets = await resolveSymbolDefinitions(request, moduleHost)
+    const hover = await resolveSymbolHoverPreview(request, moduleHost, () => 'typescript')
+    return {
+      targets: targets.map((hit) => `${hit.relativePath}:${hit.line}`),
+      hover: hover?.signature ?? null
+    }
+  }
+
+  it.each(['./missing', 'some-package'])(
+    'keeps the export line when the import from %s does not resolve',
+    async (specifier) => {
+      const entry = `import Entry from '${specifier}'\nexport default Entry\n`
+      expect(await resolveDefault({ 'entry.ts': entry })).toEqual({
+        targets: ['src/entry.ts:2'],
+        hover: 'export default Entry'
+      })
+    }
+  )
+
+  it('keeps the export line past the re-export hop limit', async () => {
+    const reexport = (specifier: string) => `import X from '${specifier}'\nexport default X\n`
+    const { targets } = await resolveDefault({
+      'entry.ts': reexport('./one'),
+      'one.ts': reexport('./two'),
+      'two.ts': reexport('./three'),
+      'three.ts': 'export default function X() {}\n'
+    })
+    expect(targets).toEqual(['src/two.ts:2'])
+  })
+
+  it('follows a namespace import and keeps its export line on hover', async () => {
+    const files = {
+      'entry.ts': "import * as api from './api'\nexport default api\n",
+      'api.ts': 'export const one = 1\n'
+    }
+    expect(await resolveDefault(files)).toEqual({
+      targets: ['src/api.ts:1'],
+      hover: 'export default api'
+    })
+  })
+
+  it('ignores same-named locals, members and block bindings', async () => {
+    const entry = [
+      'function setup() { const Entry = 1; return Entry }',
+      'const table = { Entry() {} }',
+      'class Shelf { Entry() {} }',
+      '{ const Entry = 2 }',
+      'const { Entry } = createEntries()',
+      'export default Entry',
+      ''
+    ].join('\n')
+    expect((await resolveDefault({ 'entry.ts': entry })).targets).toEqual(['src/entry.ts:5'])
+  })
+
+  it('prefers the import over a same-named local', async () => {
+    const files = {
+      'entry.ts':
+        "import { Entry } from './impl'\nexport default Entry\nfunction f() { const Entry = 1 }\n",
+      'impl.ts': '\nexport class Entry {}\n'
+    }
+    expect((await resolveDefault(files)).targets).toEqual(['src/impl.ts:2'])
+  })
 })
