@@ -205,7 +205,7 @@ export function settleRestoredHelpers(
       continue
     }
     if (!inherited) {
-      // The writer checks the row again in case a completion arrived during recovery.
+      // When parent turns are unknown, only finish saved tools to avoid replaying copied replies.
       const imported = inherited === false ? coalesced.get(threadId) : undefined
       for (const item of items) {
         const command = item.type === 'commandExecution'
@@ -242,7 +242,6 @@ export function settleRestoredHelpers(
         }
       }
     }
-    // An interrupted command can still be open. A coalesced import also needs its former fallback error.
     if (
       retry.has(threadId) ||
       items.some((item) => item.status === 'inProgress') ||

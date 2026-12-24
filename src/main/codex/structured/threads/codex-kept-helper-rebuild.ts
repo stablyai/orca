@@ -150,7 +150,6 @@ export async function rebuildKeptCodexHelpers(input: {
       return
     }
     const inherited = inheritedBy(threadId)
-    // Without its parent's turns, copied context would import as its own: the snapshot settles it.
     if (!inherited) {
       unrebuilt.add(threadId)
       return

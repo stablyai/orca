@@ -36,9 +36,9 @@ export function extendsKeptReply(previous: AgentJournalItemBody, body: AgentJour
 
 export function resolveKeptSnapshotItem(view: JournalTimelineView, item: KeptSnapshotItem) {
   const saved = view.item(agentJournalItemKey(item.identity))
-  // A queued live revision takes precedence over the matched reply or imported patch.
+  // Only a matched empty slot (revision zero) can admit a new reply from a snapshot.
   if (!saved) {
-    return item.revision ? null : item
+    return item.body.kind !== 'message' || item.revision === 0 ? item : null
   }
   const { body } = saved
   const changes = body.kind === 'tool-call' ? readRecord(body.input).changes : null
