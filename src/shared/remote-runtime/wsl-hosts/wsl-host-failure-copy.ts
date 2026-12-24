@@ -56,9 +56,9 @@ export const WSL_HOST_STATUS_DETAIL_COPY = {
   setAsideOtherDisk:
     'Orca’s data for {{distro}} is on a separate disk that another distro may be using. Move {{folder}} to the distro’s own disk, then try again.',
   setAsideNoNetworkList:
-    'Orca couldn’t check {{distro}}: its network connections couldn’t be read. Nothing was changed. To connect anyway, run `wsl --shutdown` in Windows, then connect again. That also stops every other distro and Docker Desktop.',
+    'Orca couldn’t check {{distro}}: its network connections couldn’t be read. Nothing was changed. Restarting WSL may help: run `wsl --shutdown` in Windows, then connect again. That also stops every other distro and Docker Desktop.',
   setAsideNoProcessList:
-    'Orca couldn’t check {{distro}}: its running programs couldn’t be read. Nothing was changed. To connect anyway, run `wsl --shutdown` in Windows, then connect again. That also stops every other distro and Docker Desktop.',
+    'Orca couldn’t check {{distro}}: its running programs couldn’t be read. Nothing was changed. Restarting WSL may help: run `wsl --shutdown` in Windows, then connect again. That also stops every other distro and Docker Desktop.',
   setAsideContainer:
     'Orca couldn’t check {{distro}}: Orca is also running in a container there. Nothing was changed. Close it in the container, then try again.',
   setAsideUnanswered:
