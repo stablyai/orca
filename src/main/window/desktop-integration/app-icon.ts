@@ -329,7 +329,7 @@ export function applyAppIcon(value: unknown): void {
   }
   if (process.platform === 'darwin') {
     // The bundle's layered icon beats the flat classic PNG, so let the Dock draw it.
-    app.dock?.setIcon(getAppIconPath(value) === classicIcon ? nativeImage.createEmpty() : image)
+    app.dock?.setIcon(app.isPackaged && value === 'classic' ? nativeImage.createEmpty() : image)
   }
   for (const window of BrowserWindow.getAllWindows()) {
     if (!window.isDestroyed()) {
