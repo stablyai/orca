@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import type { SshTarget } from '../../../shared/remote-runtime/ssh/ssh-types'
+import type { SshConnectionState, SshTarget } from '../../../shared/remote-runtime/ssh/ssh-types'
 import { SshConnection } from './ssh-connection'
 
 const { spawnProbe } = vi.hoisted(() => ({ spawnProbe: vi.fn() }))
@@ -37,7 +37,8 @@ const deniedDuringHandshake = `${channelDenied}\nkex_exchange_identification: Co
 function connectionWithProbes(
   outcomes: string[],
   reuseConnections = false,
-  identity: Pick<SshTarget, 'identityFile' | 'identityFileNone'> = { identityFileNone: true }
+  identity: Pick<SshTarget, 'identityFile' | 'identityFileNone'> = { identityFileNone: true },
+  onStateChange: (targetId: string, state: SshConnectionState) => void = () => undefined
 ): SshConnection {
   spawnProbe.mockClear()
   spawnProbe.mockImplementation(() => {
@@ -72,7 +73,7 @@ function connectionWithProbes(
       // Skip host ~/.ssh default scans during fake-timer probes when ssh -G returns null.
       ...identity
     },
-    { onStateChange: () => undefined, onCredentialRequest: async () => null }
+    { onStateChange, onCredentialRequest: async () => null }
   )
 }
 
@@ -124,6 +125,19 @@ it.each([
   await settled
   expect(connection.getState().status).toBe('error')
   expect(spawnProbe).toHaveBeenCalledTimes(logins)
+})
+
+it('stays disconnected when cancelled during the wait before a retry', async () => {
+  const statuses: string[] = []
+  const connection = connectionWithProbes([proxyClosed], false, undefined, (_, state) => {
+    statuses.push(state.status)
+  })
+  const settled = connection.connect().catch(() => undefined)
+  await vi.advanceTimersByTimeAsync(500)
+  await connection.disconnect()
+  await vi.runAllTimersAsync()
+  await settled
+  expect(statuses).toEqual(['connecting', 'disconnected'])
 })
 
 it('does not ask again when a reconnect closes after a prompt', async () => {
