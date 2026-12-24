@@ -27,6 +27,8 @@ export type SavedThread = {
   completionAt?: number
   turn?: number
   reopenedAt?: number
+  /** When its idle CLI last reopened the session; a resume opens no turn. */
+  resumedAt?: number
   protectedFromCompletion?: boolean
   key: string
   host: ExecutionHostId
@@ -39,7 +41,12 @@ export type SavedThread = {
   provider: string | null
   pane: string
 }
-export type SidebarThread = AgentPaneThread & { saved?: SavedThread; untitledChat?: boolean }
+export type SidebarThread = AgentPaneThread & {
+  saved?: SavedThread
+  untitledChat?: boolean
+  /** The pane has no name for its resumed session yet; a saved one is better. */
+  standInTitle?: boolean
+}
 
 const STORE = 'threads'
 let connect: (() => Promise<IDBDatabase>) | undefined
@@ -102,6 +109,7 @@ export function describe(
       (entry?.state === 'working' && !entry.commandOnly && !isAgentStatusHeldOpenByChildWork(entry)
         ? entry.stateStartedAt
         : undefined),
+    resumedAt: entry?.hasEarlierTurns ? entry.mainAgent?.stateStartedAt : undefined,
     protectedFromCompletion: Boolean(
       thread.currentAgentState ||
       thread.unread ||
@@ -227,7 +235,8 @@ export function mergeThread(
   old: SavedThread | undefined,
   provisional: SavedThread | undefined,
   now: number,
-  named: boolean
+  named: boolean,
+  standInTitle = false
 ): SavedThread {
   const prior =
     provisional && old && provisional !== old
@@ -241,7 +250,8 @@ export function mergeThread(
   const completionAt = newTurn ? undefined : prior?.completionAt
   const done = newTurn ? false : (prior?.done ?? prior?.archived ?? false)
   const at = Math.max(old?.at ?? 0, prior?.at ?? 0, row.at)
-  const title = prior && prior.at > row.at && !newTurn && !named ? prior.title : row.title
+  const keepsTitle = standInTitle || (!!prior && prior.at > row.at && !newTurn && !named)
+  const title = (keepsTitle && prior?.title) || row.title
   const reopenedAt = newTurn ? now : prior?.reopenedAt
   if (
     old &&
@@ -256,6 +266,7 @@ export function mergeThread(
     old.completionAt === completionAt &&
     old.turn === turn &&
     old.reopenedAt === reopenedAt &&
+    old.resumedAt === row.resumedAt &&
     old.protectedFromCompletion === row.protectedFromCompletion
   ) {
     return settleInactive(old, now)

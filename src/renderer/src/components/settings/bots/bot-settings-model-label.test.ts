@@ -12,6 +12,17 @@ const catalog = {
   ]
 } satisfies AgentSessionModelCatalogResult
 
+it('names an unlisted saved Claude default like the launch pickers', () => {
+  expect(botSettingsModelLabel('claude', undefined, 'claude-opus-5-5')).toEqual({
+    id: 'claude-opus-5-5',
+    label: 'Opus 5.5'
+  })
+  expect(botSettingsModelLabel('codex', undefined, 'claude-opus-5-5')).toEqual({
+    id: 'claude-opus-5-5',
+    label: 'claude-opus-5-5'
+  })
+})
+
 it('keeps a late Settings reply only when it agrees with the observed menu model', () => {
   expect(botSettingsModelLabel('codex', catalog, undefined, 'gpt-6.2-sol')).toEqual({
     id: 'gpt-6.2-sol',
