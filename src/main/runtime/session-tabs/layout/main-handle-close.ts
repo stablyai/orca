@@ -35,28 +35,27 @@ export type MainHandleCloseHost = {
 }
 
 /** Reads starts in flight and connected terminals, bound by main's layout or yet to be. */
-function activeIn(
+function activePanesOf(
   host: MainHandleCloseHost,
   surfaces: MainSurfacePublisher,
-  tabId: string,
-  leafId: string | null
-): boolean {
-  const covers = (pane: { leafId: string }): boolean => leafId === null || pane.leafId === leafId
+  tabId: string
+): Map<string, 'starting' | 'connected'> {
+  const active = new Map<string, 'starting' | 'connected'>()
   const connected = host.connectedPtys().filter(({ ptyId }) => !host.exited(ptyId))
-  return (
-    surfaces
-      .panesOfTab(tabId)
-      .some(
-        (pane) =>
-          covers(pane) &&
-          (connected.some(({ ptyId }) => ptyId === pane.ptyId) ||
-            surfaces.paneOf(tabId, pane.leafId)?.starting === true)
-      ) ||
-    connected.some(({ ptyId, spawnPaneKey }) => {
-      const pane = parsePaneKey(spawnPaneKey ?? '')
-      return pane?.tabId === tabId && covers(pane) && surfaces.findPaneForPty(ptyId) === null
-    })
-  )
+  for (const { leafId, ptyId } of surfaces.panesOfTab(tabId)) {
+    if (connected.some((pty) => pty.ptyId === ptyId)) {
+      active.set(leafId, 'connected')
+    } else if (surfaces.paneOf(tabId, leafId)?.starting) {
+      active.set(leafId, 'starting')
+    }
+  }
+  for (const { ptyId, spawnPaneKey } of connected) {
+    const pane = parsePaneKey(spawnPaneKey ?? '')
+    if (pane?.tabId === tabId && surfaces.findPaneForPty(ptyId) === null) {
+      active.set(pane.leafId, 'connected')
+    }
+  }
+  return active
 }
 
 /** Close the handle's pane or whole/last-pane tab in main layout; null falls back for unowned workspaces or paneless pane closes. */
@@ -89,7 +88,7 @@ export async function closeMainOwnedPaneByHandle(
           remoteSessionIdOf: (tabId) => host.remoteSessionIdOf(target.worktreeId, tabId),
           liveness: {
             exited: host.exited,
-            active: (tabId, leafId) => activeIn(host, surfaces, tabId, leafId),
+            activePanes: (tabId) => activePanesOf(host, surfaces, tabId),
             readAbsent: async (ptyIds) => {
               const inventoryLivePtyIds = await host.readInventory()
               return new Set(
