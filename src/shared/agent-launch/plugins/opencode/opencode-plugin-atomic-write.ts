@@ -12,7 +12,6 @@ import {
 } from 'node:fs'
 import { basename, dirname, join, resolve } from 'node:path'
 import { renameFileWithWindowsRetry } from '../../../file-write/windows-retry-file-operations'
-import { isOverlayOpenCodePluginCurrent } from './opencode-installed-plugin'
 
 function isEnoentError(error: unknown): boolean {
   return error instanceof Error && 'code' in error && error.code === 'ENOENT'
@@ -66,7 +65,7 @@ export function resolveCanonicalPluginWritePath(pluginPath: string): string {
 }
 
 /**
- * Sibling-temp rename prevents reloads from seeing partial or missing files; unchanged bytes are left alone.
+ * Sibling-temp rename prevents reloads from seeing partial or missing files.
  * Replaces an overlay link itself; never follows it into user configuration.
  * Pass `renameAttempts` 1 where a file locked on Windows must fail at once instead of blocking on retries.
  */
@@ -75,9 +74,6 @@ export function writeOverlayOpenCodePluginAtomically(
   content: string,
   renameAttempts?: number
 ): void {
-  if (isOverlayOpenCodePluginCurrent(targetPath, content)) {
-    return
-  }
   const dir = dirname(targetPath)
   mkdirSync(dir, { recursive: true })
   let existingMode: number | undefined
