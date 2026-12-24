@@ -180,7 +180,8 @@ export function VoiceTranscribeOnSection() {
   const downloadSize = downloadSizeText(t, speechLocale, intlLocale)
 
   const download = () => {
-    if (downloadingRef.current === speechLocale) {
+    // One download at a time: its progress events carry no locale, so a second one could not be told apart.
+    if (downloadingRef.current !== null) {
       return
     }
     downloadingRef.current = speechLocale
@@ -188,9 +189,7 @@ export function VoiceTranscribeOnSection() {
     void speechDownload(speechLocale)
       .catch(() => false)
       .then(() => {
-        if (downloadingRef.current === speechLocale) {
-          downloadingRef.current = null
-        }
+        downloadingRef.current = null
         return speechLocaleRef.current === speechLocale ? readPhone() : undefined
       })
   }
