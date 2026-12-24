@@ -145,7 +145,7 @@ export class ClaudeAccountService {
     channel: HostAccountSignInChannel,
     accountId?: string
   ): Promise<ClaudeRateLimitAccountsState> {
-    this.supersedePendingLogin()
+    this.supersedePendingLogin(this.cancelPendingClaudeLogin)
     return this.mutateAccounts(() =>
       this.registration.signIn(accountId ? { accountId } : { runtime: 'host' }, (folder) =>
         runClaudePastedCodeLogin(folder, this.runProxiedLoginCommand, channel, (cancel) => {
@@ -226,7 +226,7 @@ export class ClaudeAccountService {
     accountId: string | null,
     target?: ClaudeAccountSelectionTarget
   ): Promise<ClaudeRateLimitAccountsState> {
-    this.supersedePendingLogin()
+    this.supersedePendingLogin(this.cancelPendingClaudeLogin)
     return this.mutateAccounts(
       () => this.trackSelection(() => this.selection.select(accountId, target)),
       'select'
@@ -321,7 +321,7 @@ export class ClaudeAccountService {
     request: ClaudeSignInRequest,
     copyLink: boolean
   ): Promise<ClaudeRateLimitAccountsState> {
-    this.supersedePendingLogin()
+    this.supersedePendingLogin(this.cancelPendingClaudeLogin)
     // Expose the link promise before queueing so the renderer can request it immediately.
     const signInLink = copyLink ? Promise.withResolvers<string | null>() : null
     this.pendingSignInLink = signInLink?.promise ?? null
@@ -350,7 +350,7 @@ export class ClaudeAccountService {
   }
 
   // User actions cancel before queueing because the pending login holds the queue slot.
-  private supersedePendingLogin(cancel = this.cancelPendingClaudeLogin): void {
+  private supersedePendingLogin(cancel: (() => boolean) | null): void {
     if (cancel?.()) {
       console.info('[claude-accounts] Cancelled a pending Claude login superseded by a request.')
     }

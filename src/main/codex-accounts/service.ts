@@ -139,7 +139,7 @@ export class CodexAccountService {
   }
 
   async addAccount(target?: CodexAccountAddTarget): Promise<CodexRateLimitAccountsState> {
-    this.supersedePendingLogin()
+    this.supersedePendingLogin(this.cancelPendingCodexLogin)
     return this.serializeMutation(() =>
       this.registration.add(target, (home) => this.runCodexLogin(home, undefined, target?.copyLink))
     )
@@ -150,7 +150,7 @@ export class CodexAccountService {
     channel: HostAccountSignInChannel,
     accountId?: string
   ): Promise<CodexRateLimitAccountsState> {
-    this.supersedePendingLogin()
+    this.supersedePendingLogin(this.cancelPendingCodexLogin)
     const login = (home: string): Promise<void> => this.runCodexLogin(home, channel)
     return this.serializeMutation(() =>
       accountId
@@ -191,7 +191,7 @@ export class CodexAccountService {
 
   // Cancel before queueing: abandoned logins hold the slot needed by later user account actions.
   // Background resets share the queue without superseding logins.
-  private supersedePendingLogin(cancel = this.cancelPendingCodexLogin): void {
+  private supersedePendingLogin(cancel: (() => boolean) | null): void {
     if (cancel?.()) {
       console.info('[codex-accounts] Cancelled a pending Codex login superseded by a new request.')
     }
@@ -209,7 +209,7 @@ export class CodexAccountService {
     accountId: string,
     options?: CodexAccountReauthenticateOptions
   ): Promise<CodexRateLimitAccountsState> {
-    this.supersedePendingLogin()
+    this.supersedePendingLogin(this.cancelPendingCodexLogin)
     return this.serializeMutation(() => this.registration.reauthenticate(accountId, options))
   }
 
@@ -248,7 +248,7 @@ export class CodexAccountService {
   }
 
   async selectAccount(accountId: string | null): Promise<CodexRateLimitAccountsState> {
-    this.supersedePendingLogin()
+    this.supersedePendingLogin(this.cancelPendingCodexLogin)
     return this.mutations.person(() => this.selection.select(accountId), 'select')
   }
 
@@ -256,7 +256,7 @@ export class CodexAccountService {
     accountId: string | null,
     target?: CodexAccountSelectionTarget
   ): Promise<CodexRateLimitAccountsState> {
-    this.supersedePendingLogin()
+    this.supersedePendingLogin(this.cancelPendingCodexLogin)
     return this.mutations.person(() => this.selection.select(accountId, target), 'select')
   }
 
