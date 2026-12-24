@@ -32,7 +32,7 @@ export async function completeMerge(
     return { success: false, error: HOST_COPY.noMergeInProgress, errorCode: 'noMergeInProgress' }
   }
   const messageFile = join(await resolveGitDir(worktreePath, options), 'MERGE_MSG')
-  const cleanup = (await keepCommentLines(messageFile)) ? 'verbatim' : 'strip'
+  const cleanup = (await keepCommentLines(messageFile, { isMerge: true })) ? 'verbatim' : 'strip'
   return runCommit(worktreePath, ['commit', '--no-edit', `--cleanup=${cleanup}`], options)
 }
 

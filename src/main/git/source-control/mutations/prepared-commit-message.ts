@@ -1,5 +1,7 @@
-import { copyFile, readFile, writeFile } from 'node:fs/promises'
+import { randomUUID } from 'node:crypto'
+import { readFile, rm, writeFile } from 'node:fs/promises'
 import * as path from 'node:path'
+import { renameFileWithWindowsRetryAsync } from '../../../../shared/file-write/windows-retry-file-operations'
 import { pathExists } from './git-conflict-operation'
 
 /** Commits a prepared message as it is; Git's default cleanup also deletes its own "#" lines. */
@@ -12,17 +14,30 @@ const COMMENT_LINE = /^[#;]/m
 const GIT_MERGE_NOTES = /^(?:Merge tag |\S (?:By|Via) )/m
 
 // Git appends this at a conflict, below a cut line with commit.cleanup=scissors.
-const CONFLICT_LIST = /\n(\S+) (?:-{24} >8 -{24}\n(?:\1.*\n){1,9}?\1 )?Conflicts:\n(?:\1\t.*\n)+$/
+const CONFLICT_LIST = /\n(\S.*?) (?:-{24} >8 -{24}\n(?:\1.*\n){1,9}?\1 )?Conflicts:\n(?:\1\t.*\n)+$/
 
-/** True if the message has "#" lines of its own; Git's conflict list is then gone from the file. */
-export async function keepCommentLines(messageFile: string): Promise<boolean> {
+async function replaceMessage(messageFile: string, message: string): Promise<void> {
+  const staged = `${messageFile}.${randomUUID()}.tmp`
+  try {
+    await writeFile(staged, message, 'latin1')
+    await renameFileWithWindowsRetryAsync(staged, messageFile)
+  } finally {
+    await rm(staged, { force: true }).catch(() => undefined)
+  }
+}
+
+/** True if `source` has "#" lines of its own; `messageFile` then holds it without Git's conflict list. */
+export async function keepCommentLines(
+  messageFile: string,
+  { source = messageFile, isMerge = false }: { source?: string; isMerge?: boolean } = {}
+): Promise<boolean> {
   // latin1 keeps the bytes of a message in any encoding.
-  const prepared = await readFile(messageFile, 'latin1').catch(() => '')
+  const prepared = await readFile(source, 'latin1').catch(() => '')
   const message = prepared.replace(CONFLICT_LIST, '').replace(/(?<!\n)\n*$/, '\n')
-  if (!COMMENT_LINE.test(message) || GIT_MERGE_NOTES.test(message)) {
+  if (!COMMENT_LINE.test(message) || (isMerge && GIT_MERGE_NOTES.test(message))) {
     return false
   }
-  await writeFile(messageFile, message, 'latin1')
+  await replaceMessage(messageFile, message)
   return true
 }
 
@@ -35,13 +50,18 @@ export async function keepRebaseCommentLines(gitDir: string): Promise<boolean> {
   if (/^[ \t]*(?:s|squash|(?:f|fixup)[ \t]+-c)[ \t]/m.test(todo)) {
     return false
   }
-  if (await pathExists(path.join(state, 'current-fixups'))) {
-    try {
-      // What Git commits for a fixup without a conflict; a stopped squash has no such file.
-      await copyFile(path.join(state, 'message-fixup'), message)
-    } catch {
-      return false
-    }
+  if (!(await pathExists(path.join(state, 'current-fixups')))) {
+    return keepCommentLines(message)
   }
-  return keepCommentLines(message)
+  const [generated, current] = await Promise.all(
+    [path.join(state, 'message-squash'), message].map((file) =>
+      readFile(file, 'latin1').catch(() => null)
+    )
+  )
+  // An edited message still has Git's notes around the user's text, so leave it to Git.
+  if (generated !== current) {
+    return false
+  }
+  // What Git commits for a fixup without a conflict; a stopped squash has no such file.
+  return keepCommentLines(message, { source: path.join(state, 'message-fixup') })
 }

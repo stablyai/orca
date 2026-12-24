@@ -82,6 +82,28 @@ describe('continueRebase against real git', () => {
     expect(git('log', '-1', '--format=%B')).toBe(`${MESSAGE}\n`)
   })
 
+  it.each([
+    { message: 'untouched', edited: null, committed: MESSAGE },
+    { message: 'edited', edited: 'edited subject\n', committed: 'edited subject\n' }
+  ])('commits the $message message of a stopped fixup', async ({ edited, committed }) => {
+    const { repoPath, git, write } = createFeatureBehindConflictingMain()
+    git('checkout', '--quiet', '-B', 'feature', 'main~1')
+    git('commit', '--quiet', '--allow-empty', '-m', MESSAGE)
+    write('b.txt', 'fixed b\n')
+    git('commit', '--quiet', '-a', '--fixup', 'HEAD')
+    const autosquash = ['-c', 'sequence.editor=true', 'rebase', '-i', '--autosquash', 'main']
+    expect(() => git(...autosquash)).toThrow()
+    if (edited !== null) {
+      write('.git/rebase-merge/message', edited)
+    }
+    write('b.txt', 'resolved b\n')
+    git('add', 'b.txt')
+
+    await continueRebase(repoPath, 'continue', { expected: await stopToken(repoPath) })
+    await expect(detectConflictOperation(repoPath)).resolves.toBe('unknown')
+    expect(git('log', '-1', '--format=%B')).toBe(`${committed}\n`)
+  })
+
   it('refuses a Continue without a token or with one from an earlier stop', async () => {
     const { repoPath, git, write } = createFeatureBehindConflictingMain()
     expect(() => git('rebase', 'main')).toThrow()
