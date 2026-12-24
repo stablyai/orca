@@ -228,17 +228,24 @@ export abstract class OrcaRuntimeWithAgentSessionResumeOwnership extends OrcaRun
     legacyOwnPaneKey?: string | null,
     listing?: object
   ): Promise<boolean> {
-    const otherPaneKeys = new Set(
-      this.getAgentRowsForProviderSession(session.agent, session.providerSession)
-        .filter(
-          (row) =>
-            !row.paneSleep &&
-            (!ownPaneKey || !isEquivalentPaneKey(row.paneKey, ownPaneKey)) &&
-            (!legacyOwnPaneKey || !isEquivalentPaneKey(row.paneKey, legacyOwnPaneKey)) &&
-            agentProviderSessionsEqual(session.agent, row.providerSession, session.providerSession)
-        )
-        .map((row) => row.paneKey)
-    )
+    const rowsByPaneKey = new Map<string, AgentStatusIpcPayload[]>()
+    for (const row of this.getAgentRowsForProviderSession(session.agent, session.providerSession)) {
+      if (
+        row.paneSleep ||
+        (ownPaneKey && isEquivalentPaneKey(row.paneKey, ownPaneKey)) ||
+        (legacyOwnPaneKey && isEquivalentPaneKey(row.paneKey, legacyOwnPaneKey)) ||
+        !agentProviderSessionsEqual(session.agent, row.providerSession, session.providerSession)
+      ) {
+        continue
+      }
+      const rows = rowsByPaneKey.get(row.paneKey)
+      if (rows) {
+        rows.push(row)
+      } else {
+        rowsByPaneKey.set(row.paneKey, [row])
+      }
+    }
+    const otherPaneKeys = new Set(rowsByPaneKey.keys())
     if (otherPaneKeys.size === 0) {
       return false
     }
@@ -269,14 +276,28 @@ export abstract class OrcaRuntimeWithAgentSessionResumeOwnership extends OrcaRun
       return false
     }
     // Agents can exit while shells live; proven hook exit releases the hold.
-    const verdicts = await Promise.all(
-      holderPaneKeys.map((paneKey) =>
-        this.checkHookAgentPresenceFn
-          ? this.checkHookAgentPresenceFn(paneKey, 0).catch(() => null)
-          : Promise.resolve(null)
-      )
+    const startedAt = this.getStartedAt()
+    const liveHolders = await Promise.all(
+      holderPaneKeys.map(async (paneKey) => {
+        const verdict = this.checkHookAgentPresenceFn
+          ? await this.checkHookAgentPresenceFn(paneKey, 0).catch(() => null)
+          : null
+        if (verdict !== null) {
+          return verdict !== 'exited'
+        }
+        // A local row from before this process started cannot prove a live agent after a restart; remote and fresh rows still hold.
+        const rows = rowsByPaneKey.get(paneKey) ?? []
+        return !(
+          rows.length > 0 &&
+          rows.every(
+            (row) =>
+              (row.connectionId ?? null) === null &&
+              (row.evidenceObservedAt ?? row.receivedAt) < startedAt
+          )
+        )
+      })
     )
-    return verdicts.some((verdict) => verdict !== 'exited')
+    return liveHolders.some(Boolean)
   }
 
   /** The pane moved on to another conversation after the record was saved; the hook store is authoritative. */
