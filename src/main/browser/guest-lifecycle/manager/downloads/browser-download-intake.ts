@@ -1,7 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { webContents } from 'electron'
 import path from 'node:path'
-import { BrowserError } from '../../../browser-error'
 import { browserDownloadDestinationReservations } from '../../../downloads/browser-download-destination'
 import {
   routeBrowserClientDownload,
@@ -10,116 +9,63 @@ import {
 import { safeOrigin } from '../../browser-event-origin'
 import type { ActiveDownload, BrowserDownloadDoneState } from './browser-active-download'
 import type { BrowserDownloadFinishedEvent } from '../../../../../shared/browser/guest-lifecycle/browser-guest-events'
-import { BrowserManagerQueries } from '../browser-manager-queries'
+import type { PopupOwnerContext } from '../../popups/browser-popup-ownership'
+import type { BrowserDownloadClaims } from './browser-download-claims'
+import {
+  settleClientHostedDownload,
+  stopOversizedRemoteDownload
+} from './browser-client-hosted-download'
+import type { BrowserPageDownloads } from './browser-page-downloads'
 
-export type BrowserDownloadClaim = {
-  started: Promise<boolean>
-  finished: Promise<BrowserDownloadFinishedEvent>
-  release: () => void
+type BrowserDownloadIntakeHost = {
+  readonly guestIdByPageId: Pick<ReadonlyMap<string, number>, 'get'>
+  popupOwnerContext: (guestWebContentsId: number) => PopupOwnerContext | null
 }
 
-/** Where a tab's download goes when nothing claimed it, and who hears it finish. */
-export type StandingDownloadClaim = {
-  savePath: string
-  /** Where the person is told it went; savePath, and its file name, stay private. */
-  label: string
-  finish: (event: BrowserDownloadFinishedEvent) => void
-}
-
-export type StandingDownloadClaimResolver = (download: {
-  browserTabId: string
-  filename: string
-  /** The page (or popup) that started the download, so a claim can trust only its own document. */
-  documentUrl: string
-}) => StandingDownloadClaim | null
-
-type PendingDownloadClaim = {
-  clickedGuestWebContentsId: number
-  /** null: the page's host saves it, through the download relay. */
-  savePath: string | null
-  start: (started: boolean) => void
-  finish: (event: BrowserDownloadFinishedEvent) => void
-}
-
-export abstract class BrowserManagerDownloadCreation extends BrowserManagerQueries {
-  private unownedDownloadOwnerResolver: ((webContentsId: number) => string | null) | null = null
+/** Decides where a starting download is saved and whose it is: an agent's, an extension's or the page's. */
+export class BrowserDownloadIntake {
+  private unownedOwnerResolver: ((webContentsId: number) => string | null) | null = null
   private readonly requestedFilenames = new WeakMap<Electron.DownloadItem, string>()
   private readonly requestedSavePaths = new WeakMap<Electron.DownloadItem, string>()
-  protected readonly extensionDownloads = new WeakSet<Electron.DownloadItem>()
-  protected readonly downloadClaimsByGuestId = new Map<number, PendingDownloadClaim>()
-  private standingDownloadClaim: StandingDownloadClaimResolver | null = null
 
-  /** Takes a tab's unclaimed downloads, however the page was clicked; an agent's own claim wins. */
-  setStandingDownloadClaim(resolver: StandingDownloadClaimResolver | null): void {
-    this.standingDownloadClaim = resolver
-  }
+  constructor(
+    private readonly host: BrowserDownloadIntakeHost,
+    private readonly claims: Pick<
+      BrowserDownloadClaims,
+      'isExtensionDownload' | 'pendingOn' | 'standingFor' | 'take'
+    >,
+    private readonly downloads: Pick<
+      BrowserPageDownloads,
+      | 'bindToTab'
+      | 'cancel'
+      | 'finish'
+      | 'isTracked'
+      | 'queueForRegistration'
+      | 'sendProgress'
+      | 'sendStarted'
+      | 'track'
+    >
+  ) {}
 
   /**
    * Extension pages and workers are never registered as tabs, so their downloads would wait
    * forever for a registration; the resolver names the page that owns them instead.
    */
-  setUnownedDownloadOwnerResolver(resolver: (webContentsId: number) => string | null): void {
-    this.unownedDownloadOwnerResolver = resolver
-  }
-
-  /** chrome.downloads items are the extension's, so an agent `download` claim never takes them. */
-  markExtensionDownload(item: Electron.DownloadItem): void {
-    this.extensionDownloads.add(item)
+  setUnownedOwnerResolver(resolver: (webContentsId: number) => string | null): void {
+    this.unownedOwnerResolver = resolver
   }
 
   /** chrome.downloads `filename`: names the item before its destination is reserved. */
-  requestDownloadFilename(item: Electron.DownloadItem, filename: string): void {
+  requestFilename(item: Electron.DownloadItem, filename: string): void {
     this.requestedFilenames.set(item, filename)
   }
 
   /** chrome.downloads `saveAs`: the path the user chose in the save dialog, used as is. */
-  requestDownloadSavePath(item: Electron.DownloadItem, savePath: string): void {
+  requestSavePath(item: Electron.DownloadItem, savePath: string): void {
     this.requestedSavePaths.set(item, savePath)
   }
 
-  /** Agent `download`: saves the next download this tab (or its popups) starts to `savePath`, or,
-   *  on a page another host owns, marks it as the agent's for that host to save. */
-  claimNextDownload(guestWebContentsId: number, savePath: string | null): BrowserDownloadClaim {
-    // Claims live on the tab's root guest, where will-download and the popup policy look them up.
-    const rootGuestWebContentsId =
-      this.resolvePopupOwnerContext(guestWebContentsId)?.rootGuestWebContentsId ??
-      guestWebContentsId
-    // The tab and its popups share one claim; a second would take the first one's download.
-    if (this.downloadClaimsByGuestId.has(rootGuestWebContentsId)) {
-      throw new BrowserError(
-        'browser_download_busy',
-        'Another download is already waiting on this tab or its popups.'
-      )
-    }
-    const started = Promise.withResolvers<boolean>()
-    const finished = Promise.withResolvers<BrowserDownloadFinishedEvent>()
-    const claim: PendingDownloadClaim = {
-      clickedGuestWebContentsId: guestWebContentsId,
-      savePath,
-      start: started.resolve,
-      finish: finished.resolve
-    }
-    this.downloadClaimsByGuestId.set(rootGuestWebContentsId, claim)
-    return {
-      started: started.promise,
-      finished: finished.promise,
-      release: () => {
-        if (this.downloadClaimsByGuestId.get(rootGuestWebContentsId) === claim) {
-          this.downloadClaimsByGuestId.delete(rootGuestWebContentsId)
-        }
-      }
-    }
-  }
-
-  protected isAwaitingDownloadFrom(
-    guestWebContentsId: number,
-    rootGuestWebContentsId: number
-  ): boolean {
-    const claim = this.downloadClaimsByGuestId.get(rootGuestWebContentsId)
-    return claim?.clickedGuestWebContentsId === guestWebContentsId
-  }
-
-  handleGuestWillDownload(args: { guestWebContentsId: number; item: Electron.DownloadItem }): void {
+  handleWillDownload(args: { guestWebContentsId: number; item: Electron.DownloadItem }): void {
     const { guestWebContentsId, item } = args
     const downloadId = randomUUID()
     const requestedFilename = (() => {
@@ -154,39 +100,38 @@ export abstract class BrowserManagerDownloadCreation extends BrowserManagerQueri
     })()
 
     // Stage client-hosted downloads for the remote workspace; popups use their opener.
-    const ownerContext = this.resolvePopupOwnerContext(guestWebContentsId)
+    const ownerContext = this.host.popupOwnerContext(guestWebContentsId)
     const adoptedTabId = ownerContext
       ? null
-      : (this.unownedDownloadOwnerResolver?.(guestWebContentsId) ?? null)
+      : (this.unownedOwnerResolver?.(guestWebContentsId) ?? null)
     const ownerGuestWebContentsId =
       ownerContext?.rootGuestWebContentsId ??
-      (adoptedTabId ? this.getGuestWebContentsId(adoptedTabId) : null) ??
+      (adoptedTabId ? this.host.guestIdByPageId.get(adoptedTabId) : null) ??
       guestWebContentsId
     // Extension pages and chrome.downloads start their own downloads, never the agent's click.
-    const isExtensionDownload = adoptedTabId !== null || this.extensionDownloads.has(item)
-    const pending = isExtensionDownload
-      ? null
-      : this.downloadClaimsByGuestId.get(ownerGuestWebContentsId)
+    const isExtensionDownload = adoptedTabId !== null || this.claims.isExtensionDownload(item)
+    const pending = isExtensionDownload ? null : this.claims.pendingOn(ownerGuestWebContentsId)
+    const documentUrl = webContents.fromId(guestWebContentsId)?.getURL() ?? ''
     const decision = routeBrowserClientDownload({
       guestWebContentsId: ownerGuestWebContentsId,
       filename: requestedFilename,
-      documentUrl: webContents.fromId(guestWebContentsId)?.getURL() ?? '',
+      documentUrl,
       agentDownload: pending?.savePath === null
     })
     const claim =
       pending && decision.kind === (pending.savePath === null ? 'remote' : 'local') ? pending : null
     if (claim) {
-      this.downloadClaimsByGuestId.delete(ownerGuestWebContentsId)
+      this.claims.take(ownerGuestWebContentsId)
     }
     const clientRoute =
       decision.kind === 'remote' ? decision.route : takeClaimedBrowserDownloadRoute(claim?.savePath)
     const standing =
       !claim && decision.kind === 'local' && !isExtensionDownload && ownerContext
-        ? (this.standingDownloadClaim?.({
+        ? this.claims.standingFor({
             browserTabId: ownerContext.browserTabId,
             filename: requestedFilename,
-            documentUrl: webContents.fromId(guestWebContentsId)?.getURL() ?? ''
-          }) ?? null)
+            documentUrl
+          })
         : null
     const destination = (() => {
       if (clientRoute) {
@@ -237,20 +182,18 @@ export abstract class BrowserManagerDownloadCreation extends BrowserManagerQueri
       cleanup: null,
       onFinished: claim?.finish ?? standing?.finish ?? null
     }
-    this.downloadsById.set(downloadId, download)
+    this.downloads.track(download)
     claim?.start(true)
 
     const browserTabId = ownerContext?.browserTabId ?? adoptedTabId
     if (browserTabId) {
-      this.bindDownloadToTab(downloadId, browserTabId)
+      this.downloads.bindToTab(downloadId, browserTabId)
     } else {
-      const pending = this.pendingDownloadIdsByGuestId.get(guestWebContentsId) ?? []
-      pending.push(downloadId)
-      this.pendingDownloadIdsByGuestId.set(guestWebContentsId, pending)
+      this.downloads.queueForRegistration(guestWebContentsId, downloadId)
     }
 
     if (!destination) {
-      this.finishDownloadInternal(
+      this.downloads.finish(
         downloadId,
         'failed',
         decision.kind === 'blocked'
@@ -269,7 +212,7 @@ export abstract class BrowserManagerDownloadCreation extends BrowserManagerQueri
       item.setSavePath(destination.savePath)
     } catch (error) {
       console.error('[browser-download] Failed to set download destination:', error)
-      this.finishDownloadInternal(downloadId, 'failed', 'Failed to set download destination.')
+      this.downloads.finish(downloadId, 'failed', 'Failed to set download destination.')
       try {
         item.cancel()
       } catch {
@@ -279,31 +222,25 @@ export abstract class BrowserManagerDownloadCreation extends BrowserManagerQueri
     }
 
     const updatedHandler = (_event: Electron.Event, state: 'progressing' | 'interrupted'): void => {
-      download.receivedBytes = this.getDownloadReceivedBytes(download.item)
-      if (this.stopOversizedRemoteDownload(download)) {
+      download.receivedBytes = receivedBytesOf(download.item)
+      if (stopOversizedRemoteDownload(this.downloads, download)) {
         return
       }
-      if (state === 'interrupted' && this.isAwaitingManualResume(download.item)) {
+      if (state === 'interrupted' && isAwaitingManualResume(download.item)) {
         // Orca offers no manual resume; defer cancellation to avoid nested native observer updates.
         setImmediate(() => {
           if (
-            this.downloadsById.get(downloadId) === download &&
+            this.downloads.isTracked(download) &&
             !download.terminalEvent &&
-            this.isAwaitingManualResume(download.item)
+            isAwaitingManualResume(download.item)
           ) {
-            this.cancelDownloadInternal(downloadId, 'Download was interrupted.', 'failed')
+            this.downloads.cancel(downloadId, 'Download was interrupted.', 'failed')
           }
         })
         return
       }
       download.transientState = state
-      this.sendDownloadProgress(download.browserTabId, {
-        browserPageId: download.browserTabId ?? undefined,
-        downloadId: download.downloadId,
-        receivedBytes: download.receivedBytes,
-        totalBytes: download.totalBytes,
-        state
-      })
+      this.downloads.sendProgress(download)
     }
     const doneHandler = (_event: Electron.Event, state: BrowserDownloadDoneState): void => {
       const status: BrowserDownloadFinishedEvent['status'] =
@@ -315,10 +252,10 @@ export abstract class BrowserManagerDownloadCreation extends BrowserManagerQueri
             : 'Download failed.'
           : null
       if (download.clientRoute) {
-        void this.settleClientHostedDownload(download, status, failure)
+        void settleClientHostedDownload(this.downloads, download, status, failure)
         return
       }
-      this.finishDownloadInternal(download.downloadId, status, failure)
+      this.downloads.finish(download.downloadId, status, failure)
     }
     download.cleanup = (): void => {
       try {
@@ -332,15 +269,23 @@ export abstract class BrowserManagerDownloadCreation extends BrowserManagerQueri
     item.once('done', doneHandler)
 
     if (browserTabId) {
-      this.sendDownloadStarted(downloadId)
+      this.downloads.sendStarted(downloadId)
     }
   }
+}
 
-  private isAwaitingManualResume(item: Electron.DownloadItem): boolean {
-    try {
-      return item.getState() === 'interrupted' && item.canResume()
-    } catch {
-      return false
-    }
+function isAwaitingManualResume(item: Electron.DownloadItem): boolean {
+  try {
+    return item.getState() === 'interrupted' && item.canResume()
+  } catch {
+    return false
+  }
+}
+
+function receivedBytesOf(item: Electron.DownloadItem): number {
+  try {
+    return Math.max(0, item.getReceivedBytes())
+  } catch {
+    return 0
   }
 }
