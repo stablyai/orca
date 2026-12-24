@@ -14,6 +14,7 @@ function fakeChild(): ChildProcess {
     stdin: new PassThrough(),
     stdout: new PassThrough(),
     stderr: new PassThrough(),
+    stdio: [],
     exitCode: null,
     signalCode: null,
     kill: () => true
