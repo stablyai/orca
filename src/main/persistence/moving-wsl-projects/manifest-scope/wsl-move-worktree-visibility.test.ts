@@ -17,6 +17,8 @@ import { exportWslMoveManifest } from './wsl-move-manifest-export'
 
 const UNC_HOME = '\\\\wsl.localhost\\Ubuntu\\home\\dev'
 
+const now = (): Date => new Date(Date.UTC(2026, 11, 1))
+
 const repo: Repo = {
   id: 'r',
   path: `${UNC_HOME}\\app`,
@@ -96,7 +98,7 @@ function moved(options: {
   )
   const { manifest, blockers } = exportWslMoveManifest(desktop, {
     migrationId: 'm1',
-    now: () => new Date(),
+    now,
     distro: 'Ubuntu',
     destinationEnvironmentId: 'wsl:Ubuntu',
     generation: 1,
@@ -105,8 +107,8 @@ function moved(options: {
   })
   expect(blockers).toEqual([])
   const host = storeWith({ external: 'hide' })
-  host.stageOrcadMigrationCatalog(manifest)
-  host.commitStagedOrcadMigrationCatalog(manifest)
+  host.stageOrcadMigrationCatalog(manifest, { now })
+  host.commitStagedOrcadMigrationCatalog(manifest, { now })
   const hostPath = `/home/dev/${worktree.replaceAll('\\', '/')}`
   return {
     here: isListed(desktop, path),
