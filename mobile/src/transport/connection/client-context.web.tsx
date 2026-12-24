@@ -6,7 +6,11 @@ import type {
   PageBackConsumer,
   PageBackHold
 } from '../../mobile-web-shell/bridge/page-lifecycle/page-back-consumers'
-import { BackClaimScopeContext, RouteShownContext } from '../../navigation/route-shown'
+import {
+  BackClaimScopeContext,
+  RouteBackActiveContext,
+  RouteShownContext
+} from '../../navigation/route-shown'
 import type { ConnectionState } from './connection-state'
 import type { HostProfile } from '../../host-catalog/host-profile'
 import {
@@ -56,6 +60,7 @@ export function RpcClientProvider({
       getState: () => client.getState(),
       // Nothing mounts before `init`, so the page's state is never the unknown this answers null for.
       getKnownState: () => client.getState(),
+      getExistingClient: (hostId) => (acquiredRef.current.has(hostId) ? client : null),
       /** A placeholder the shell swaps for this device's real identity, never the credential. */
       getClientId: () => BRIDGE_PAGE_CLIENT_ID,
       getReconnectAttempt: () => client.getReconnectAttempt(),
@@ -100,7 +105,8 @@ export function usePageBackClaim(
   placement: PageBackHold['placement'] = 'top'
 ): void {
   const scope = useContext(BackClaimScopeContext)
-  const shown = useContext(RouteShownContext)
+  const active = useContext(RouteBackActiveContext)
+  const shown = useContext(RouteShownContext) && active
   const client = useContext(PageClientCtx) ?? null
   const latest = useRef({ claim, client, shown })
   // Refresh refs after commit before registration so discarded renders cannot change active behavior.

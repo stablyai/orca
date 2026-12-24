@@ -12,7 +12,7 @@ import {
   reportDaemonReady
 } from './endpoint/identity/daemon-ready-identity'
 import {
-  DAEMON_EXIT_ENDPOINT_OCCUPIED,
+  daemonEndpointUnavailableExitCode,
   DaemonEndpointUnavailableError
 } from './endpoint/publication/daemon-endpoint-ownership'
 import { parseArgs } from './launch/daemon-command-arguments'
@@ -184,8 +184,9 @@ const isDirectExecution =
   process.env.ORCA_RELAY_ENTRY_NO_AUTOSTART !== '1'
 if (isDirectExecution) {
   runRelayDaemonEntry().catch((error: unknown) => {
-    if (error instanceof DaemonEndpointUnavailableError && error.reason === 'occupied') {
-      process.exit(DAEMON_EXIT_ENDPOINT_OCCUPIED)
+    if (error instanceof DaemonEndpointUnavailableError) {
+      process.send?.({ type: 'endpoint-unavailable', reason: error.reason })
+      process.exit(daemonEndpointUnavailableExitCode(error.reason))
     }
     console.error('[daemon-relay] Fatal startup error:', error)
     process.exit(1)

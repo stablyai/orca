@@ -74,7 +74,7 @@ describe('Task Folder Source Control RPCs', () => {
       showManagedWorktree: vi.fn(async () => ({ id: 'folder::task', hostId })),
       requireStore: () => store
     }
-    return { runtime, memberPath }
+    return { runtime, memberPath, meta }
   }
 
   async function readStatusToken(memberPath: string) {
@@ -82,18 +82,27 @@ describe('Task Folder Source Control RPCs', () => {
     return repositories[0]?.statusToken
   }
 
-  it("reads the Task Folder's member repositories from this host's own metadata", async () => {
-    const { runtime, memberPath } = await setup('local')
+  it('limits a member review to the selected host checkout without narrowing whole-task reads', async () => {
+    const { runtime, memberPath, meta } = await setup('local')
+    const sibling = path.join(meta.taskFolderRoot, 'web')
+    await initGitRepo(sibling)
+    meta.taskFolderMembers.push({
+      memberId: 'web',
+      displayName: 'web',
+      kind: 'git',
+      sourcePath: sibling,
+      checkoutPath: sibling,
+      relativePath: 'web'
+    })
+    const status = (memberRootPath?: string) =>
+      callMethod('git.taskFolderStatus', { worktree: 'id:folder::task', memberRootPath }, runtime)
 
-    const snapshot = await callMethod(
-      'git.taskFolderStatus',
-      { worktree: 'id:folder::task' },
-      runtime
-    )
-
-    expect(runtime.showManagedWorktree).toHaveBeenCalledWith('id:folder::task', 'local')
-    expect(snapshot).toMatchObject({
+    await expect(status(memberPath)).resolves.toMatchObject({
       repositories: [{ rootPath: memberPath, changes: [{ path: 'new.txt' }] }]
+    })
+    await expect(status(meta.taskFolderRoot)).rejects.toThrow(/not found/)
+    await expect(status()).resolves.toMatchObject({
+      repositories: [{ rootPath: memberPath }, { rootPath: sibling }]
     })
   })
 

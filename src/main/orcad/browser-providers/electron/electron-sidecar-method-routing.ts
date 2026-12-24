@@ -15,6 +15,11 @@ import type {
   ElectronSidecarPage,
   ElectronSidecarTabRegistry
 } from './electron-sidecar-tab-registry'
+import {
+  SidecarBrowserPageResult,
+  SidecarBrowserTabListResult,
+  type ElectronSidecarTab
+} from './electron-sidecar-tab-schemas'
 import { publishSidecarSwitchedTab } from './electron-sidecar-session-tabs'
 
 export function buildSidecarRequestParams(
@@ -171,14 +176,31 @@ export function resolveSidecarRequestTarget(args: {
   return { rpcMethod, targetPage }
 }
 
+export function reconcileSidecarTabList(
+  host: RuntimeBrowserCommandHost,
+  tabs: ElectronSidecarTabRegistry,
+  result: unknown,
+  worktreeId: string | undefined,
+  canStream: boolean,
+  onRemoved: (page: ElectronSidecarPage) => void
+): { tabs: ElectronSidecarTab[]; [key: string]: unknown } {
+  const listed = SidecarBrowserTabListResult.parse(result)
+  const reconciled = tabs.reconcileTabs(listed.tabs, worktreeId, {
+    onRemoved,
+    onChangedWorktree: (id) => canStream && host.notifyHeadlessBrowserSessionTabsChanged?.(id)
+  })
+  return { ...listed, tabs: reconciled }
+}
+
 export async function recordSidecarSwitchedTab(
   host: RuntimeBrowserCommandHost,
   tabs: ElectronSidecarTabRegistry,
-  switched: { browserPageId: string },
+  result: unknown,
   requestedIndex: number | undefined,
   focus: boolean | undefined,
   canStream: boolean
 ): Promise<{ browserPageId: string; switched?: number }> {
+  const switched = SidecarBrowserPageResult.parse(result)
   const page = tabs.pageForSidecar(switched.browserPageId)
   if (page) {
     tabs.setActive(page)
@@ -191,4 +213,23 @@ export async function recordSidecarSwitchedTab(
     ...(requestedIndex !== undefined ? { switched: requestedIndex } : {}),
     browserPageId: tabs.publicPageId(switched.browserPageId)
   }
+}
+
+export function recordSidecarClonedTab(
+  host: RuntimeBrowserCommandHost,
+  tabs: ElectronSidecarTabRegistry,
+  result: unknown,
+  targetPage: ElectronSidecarPage | undefined,
+  profileId: unknown,
+  canStream: boolean
+): unknown {
+  const cloned = SidecarBrowserPageResult.parse(result)
+  const page = tabs.register(cloned.browserPageId, undefined, targetPage?.worktreeId, {
+    ...(targetPage ? { url: targetPage.url, title: targetPage.title } : {}),
+    profileId: typeof profileId === 'string' ? profileId : targetPage?.profileId
+  })
+  if (page.worktreeId && canStream) {
+    host.notifyHeadlessBrowserSessionTabsChanged?.(page.worktreeId)
+  }
+  return tabs.rewriteResult(result)
 }
