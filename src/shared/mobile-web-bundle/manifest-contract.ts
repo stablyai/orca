@@ -159,8 +159,6 @@ export const MobileWebBundleRouteSchema = lazyZodSchema(() =>
     .strict()
 )
 
-export type MobileWebBundleRoute = z.infer<typeof MobileWebBundleRouteSchema>
-
 function validateManifestInvariants(
   manifest: {
     buildId: string
