@@ -19,7 +19,8 @@ export function useHiddenMainCheckouts({
   visibleWorktrees,
   repoOf,
   defaultHostId,
-  hiddenDevices
+  hiddenDevices,
+  botListed
 }: Omit<Parameters<typeof getHiddenMainCheckouts>[0], 'worktreesByRepo'>): Worktree[] {
   const worktreesByRepo = useAppStoreKey('worktreesByRepo')
   return useMemo(
@@ -30,9 +31,10 @@ export function useHiddenMainCheckouts({
         visibleWorktrees,
         repoOf,
         defaultHostId,
-        hiddenDevices
+        hiddenDevices,
+        botListed
       }),
-    [repos, visibleWorktrees, worktreesByRepo, repoOf, defaultHostId, hiddenDevices]
+    [repos, visibleWorktrees, worktreesByRepo, repoOf, defaultHostId, hiddenDevices, botListed]
   )
 }
 

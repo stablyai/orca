@@ -267,7 +267,8 @@ export function computeRenderedSidebarRows(
         visibleWorktrees,
         repoOf,
         defaultHostId,
-        hiddenDevices
+        hiddenDevices,
+        botListed: visibility?.botListedWorktreeIdentities
       })
     ),
     hostScoped

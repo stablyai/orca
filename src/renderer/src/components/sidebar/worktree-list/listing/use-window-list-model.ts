@@ -122,7 +122,8 @@ export function useWindowSidebarListModel(args: SidebarListModelArgs): SidebarLi
     defaultHostId,
     hiddenDevices: effectiveFilterState.hideWorkspacesFromOtherDevices
       ? pairedDeviceIdsByEnvironment
-      : undefined
+      : undefined,
+    botListed: skipBotHiddenFilter ? undefined : botListedWorktreeIdentities
   })
   const recencyRows = useProjectRecencyRows(
     visibleWorktrees,
@@ -190,7 +191,8 @@ export function useWindowSidebarListModel(args: SidebarListModelArgs): SidebarLi
         ? overlayWindowSectionRows(
             rawRowModel.sectionRows,
             indexWorktreesByIdentity(visibleWorktrees),
-            indexFoldersByKey(visibleFolderWorkspacesForRows, args.projectGroups)
+            indexFoldersByKey(visibleFolderWorkspacesForRows, args.projectGroups),
+            args.projectGroups
           )
         : rawRowModel.sectionRows,
     [

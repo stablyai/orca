@@ -142,18 +142,15 @@ export function planSidebarFeedRows(
   const resolveWorktreeHostId = (worktree: Worktree): ExecutionHostId =>
     feedWorktreeHostId(index, worktree, defaultHostId) ?? defaultHostId
 
-  const projectWorktrees = skipBotHiddenFilter
-    ? scopedWorktrees
-    : withoutBotListedWorktrees(scopedWorktrees, extras.botListedWorktreeIdentities)
+  const botListed = skipBotHiddenFilter ? undefined : extras.botListedWorktreeIdentities
+  const projectWorktrees = withoutBotListedWorktrees(scopedWorktrees, botListed)
   const everyVisibleWorktree = selectVisibleSidebarWorktrees({
     rows: ownershipFilter.filterWorktrees(projectWorktrees, resolveWorktreeHostId),
     ancestorByIdentity: ownershipFilter.filterAncestors(
       scopedAncestorByIdentity,
       resolveWorktreeHostId
     ),
-    botListedWorktreeIdentities: skipBotHiddenFilter
-      ? undefined
-      : extras.botListedWorktreeIdentities,
+    botListedWorktreeIdentities: botListed,
     rankOf: (worktree) => rankByIdentity.get(getWorktreeHostIdentity(worktree)),
     filters: effectiveFilters,
     facts: {
@@ -290,6 +287,7 @@ export function planSidebarFeedRows(
       hiddenDevices: effectiveFilters.hideWorkspacesFromOtherDevices
         ? pairedDeviceIdsByEnvironment
         : undefined,
+      botListed,
       // Feed rows drop HEAD and the VM checkout mode, so the host's own fact decides; older hosts omit it.
       isDefaultBranch: (worktree, repo) =>
         factsOf(worktree)?.defaultBranch ?? isDefaultBranchWorkspace(worktree, repo)

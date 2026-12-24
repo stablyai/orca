@@ -22,6 +22,7 @@ export function getHiddenMainCheckouts({
   repoOf,
   defaultHostId,
   hiddenDevices,
+  botListed,
   isDefaultBranch = isDefaultBranchWorkspace
 }: {
   /** The listed registrations, one per shown host. */
@@ -33,6 +34,8 @@ export function getHiddenMainCheckouts({
   defaultHostId: ExecutionHostId
   /** Set while "Hide workspaces from other devices" is on: their activity stays hidden too. */
   hiddenDevices: ReadonlyMap<string, string> | undefined
+  /** Checkouts a Bots section lists instead of their project. */
+  botListed: ReadonlySet<string> | undefined
   isDefaultBranch?: (worktree: Worktree, repo: Repo) => boolean
 }): Worktree[] {
   // Host-qualified: the same id can be shown on one host and hidden on another.
@@ -48,6 +51,7 @@ export function getHiddenMainCheckouts({
           isDefaultBranch(worktree, repo) &&
           getWorktreeExecutionHostId(worktree, repoOf(worktree), defaultHostId) === repoHostId &&
           !visible.has(getWorktreeHostIdentity(worktree)) &&
+          !botListed?.has(getWorktreeHostIdentity(worktree)) &&
           !(hiddenDevices && isWorkspaceOwnedBySomeoneElse(worktree, hiddenDevices))
       ) ?? []
     )
