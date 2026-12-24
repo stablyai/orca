@@ -42,7 +42,7 @@ function privacyLogBetween(startedAt: Date, endedAt = new Date()): string[] {
   ])
     .split('\n')
     .filter(Boolean)
-    .map((line) => line.slice(0, 400))
+    .map((line) => line.slice(0, 2000))
 }
 
 /** Asks macOS for every decision as a terminal and as the app. */
@@ -78,17 +78,20 @@ export async function recordPrivacy(state: 'node' | 'bun-jit' | 'fallback'): Pro
     await delay(1000)
     asked = privacyLogBetween(askedAt)
   }
-  console.log(`[privacy] first log entry after ${Date.now() - askedAt.getTime()} ms`)
-  if (asked.length === 0) {
+  // The caller judges a late or missing entry, after the decisions below are recorded too.
+  report.privacyLog = {
+    daemonPid: session.pid,
+    firstEntryMs: asked.length > 0 ? Date.now() - askedAt.getTime() : undefined,
+    entries: asked.slice(0, 20),
     // Tells a silent log from privacy checks that name something else.
-    console.log(
-      run('/bin/sh', [
-        '-c',
-        `/usr/bin/log show --start @${Math.floor(askedAt.getTime() / 1000)} --info --debug --style compact --predicate 'process == "tccd"' | cut -c1-400 | head -60`
-      ])
-    )
+    otherEntries:
+      asked.length > 0
+        ? []
+        : run('/bin/sh', [
+            '-c',
+            `/usr/bin/log show --start @${Math.floor(askedAt.getTime() / 1000)} --info --debug --style compact --predicate 'process == "tccd"' | cut -c1-600 | head -80`
+          ]).split('\n')
   }
-  check(asked.length > 0, 'the privacy log names the helper once it is asked about')
   // The log lags, so an empty first run means something only once a later entry is visible.
   report.firstRunPrivacyLog = firstRun ? privacyLogBetween(...firstRun) : undefined
   const askers = {

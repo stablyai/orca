@@ -24,7 +24,7 @@ on:
       phase:
         description: 'What to prove; behavior includes privacy'
         type: choice
-        options: [behavior, cold, privacy, performance, memory]
+        options: [behavior, cold, privacy, privacy-repeat, performance, memory]
 permissions:
   contents: read
 concurrency:
@@ -33,7 +33,7 @@ concurrency:
 jobs:
   smoke:
     if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
-    timeout-minutes: ${{ inputs.phase == 'performance' && 180 || 100 }}
+    timeout-minutes: ${{ contains(fromJSON('["performance","privacy-repeat"]'), inputs.phase) && 180 || 100 }}
     strategy:
       fail-fast: false
       matrix:

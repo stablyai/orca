@@ -120,7 +120,8 @@ async function openAsItsOwnApp(app, args, reportPath, env) {
   return report
 }
 
-export async function provePrivacyAcrossUpdates({ scratch, proof, released, next }) {
+/** Installs an app layout, runs one phase in it and returns what macOS decided and recorded. */
+function createObserver({ scratch, proof, sources }) {
   const probe = join(scratch, 'privacy-probe')
   read('/usr/bin/swiftc', [
     '-O',
@@ -131,10 +132,10 @@ export async function provePrivacyAcrossUpdates({ scratch, proof, released, next
   const installed = join(scratch, 'installed', 'Orca.app')
   mkdirSync(join(scratch, 'installed'))
   // Running the two source apps may have registered them; only the installed one should count.
-  for (const source of [released, next]) {
+  for (const source of sources) {
     sh(`${LSREGISTER} -u '${source}' || true`)
   }
-  const observe = async (name, layout, phase) => {
+  return async (name, layout, phase) => {
     rmSync(installed, { recursive: true, force: true })
     read('/bin/cp', ['-cR', layout, installed])
     read(LSREGISTER, ['-f', installed])
@@ -158,10 +159,129 @@ export async function provePrivacyAcrossUpdates({ scratch, proof, released, next
     }
     return state
   }
-  const decisionsOf = (state) =>
-    Object.fromEntries(
-      Object.entries(state.askers).map(([asker, answer]) => [asker, answer.decisions])
+}
+
+const decisionsOf = (state) =>
+  Object.fromEntries(
+    Object.entries(state.askers).map(([asker, answer]) => [asker, answer.decisions])
+  )
+
+/** Later than this is reported: these entries normally show within seconds. */
+const LATE_LOG_ENTRY_MS = 10_000
+function reportLogEntry({ name, privacyLog }) {
+  const { firstEntryMs, otherEntries } = privacyLog
+  if (firstEntryMs === undefined) {
+    console.log(
+      `[privacy] FINDING ${name}: no log entry names the helper\n${otherEntries.join('\n')}`
     )
+  } else if (firstEntryMs > LATE_LOG_ENTRY_MS) {
+    console.log(`[privacy] FINDING ${name}: first log entry after ${firstEntryMs} ms`)
+  }
+}
+
+function promptsSince(startedAt) {
+  const since = startedAt.toISOString().slice(0, 19).replace('T', ' ')
+  return sh(
+    `TZ=UTC /usr/bin/log show --start '${since}+0000' --info --style compact --predicate 'process == "tccd" AND eventMessage CONTAINS "PROMPT"' 2>/dev/null | grep -i orca || true`
+  )
+}
+
+/** Who macOS logged as responsible for the terminal's checks: identifier, and whether it is this daemon. */
+function loggedIdentities({ askers, privacyLog }) {
+  const expected = askers.terminal.responsible
+  return [
+    ...new Set(
+      privacyLog.entries.flatMap((line) =>
+        [
+          ...line.matchAll(
+            /responsible=\{TCCDProcess: identifier=([^,]+), pid=(\d+)[^}]*?binary_path=([^},]+)/g
+          )
+        ].map(
+          ([, identifier, pid, path]) =>
+            `${identifier} ${pid === String(privacyLog.daemonPid) && path === expected ? 'this daemon' : `${pid} ${path}`}`
+        )
+      )
+    )
+  ]
+}
+
+/** Many first checks on each runtime, since one good run cannot settle a rare difference. */
+export async function repeatFirstPrivacyChecks({ scratch, proof, next }) {
+  const observe = createObserver({ scratch, proof, sources: [next] })
+  const results = []
+  // `new` forgets every Orca decision first; `known` is an app that has asked before.
+  for (const history of ['new', 'known']) {
+    if (history === 'known') {
+      await observe('known-setup', next, 'privacy-node')
+    }
+    for (let pair = 0; pair < 10; pair++) {
+      for (const runtime of pair % 2 === 0 ? ['node', 'bun-jit'] : ['bun-jit', 'node']) {
+        if (history === 'new') {
+          for (const db of [SYSTEM_DB, USER_DB]) {
+            sql(db, `DELETE FROM access WHERE client = '${APP_ID}';`)
+          }
+          sh('sudo /usr/bin/killall tccd || true; sleep 2')
+        }
+        const before = privacyRows()
+        const startedAt = new Date(Date.now() - 1_000)
+        const state = await observe(`${history}-${pair}-${runtime}`, next, `privacy-${runtime}`)
+        reportLogEntry(state)
+        const result = {
+          history,
+          pair,
+          runtime,
+          entryMs: state.privacyLog.firstEntryMs,
+          logged: loggedIdentities(state),
+          decisions: decisionsOf(state),
+          newRows: privacyRows().filter((row) => !before.includes(row)),
+          loginItems: state.loginItems,
+          prompts: promptsSince(startedAt)
+        }
+        results.push(result)
+        console.log(`[privacy-repeat] ${JSON.stringify(result)}`)
+        if (pair === 0) {
+          console.log(`[privacy-repeat] raw ${state.privacyLog.entries.slice(0, 3).join('\n')}`)
+        }
+      }
+    }
+  }
+  const problems = []
+  for (const result of results) {
+    const name = `${result.history}-${result.pair}-${result.runtime}`
+    const node = results.find(
+      (other) => other.history === result.history && other.runtime === 'node'
+    )
+    if (result.entryMs === undefined) {
+      problems.push(`${name}: no log entry`)
+    }
+    if (result.logged.length !== 1 || result.logged[0] !== `${APP_ID} this daemon`) {
+      problems.push(`${name}: logged ${JSON.stringify(result.logged)}`)
+    }
+    if (result.prompts !== '') {
+      problems.push(`${name}: prompted`)
+    }
+    for (const key of ['decisions', 'newRows', 'loginItems']) {
+      if (JSON.stringify(result[key]) !== JSON.stringify(node[key])) {
+        problems.push(`${name}: ${key} differ from Node's first`)
+      }
+    }
+  }
+  assert.deepEqual(problems, [])
+  console.log(`[privacy-repeat] ok: ${results.length} first checks alike`)
+}
+
+export async function provePrivacyAcrossUpdates({ scratch, proof, released, next }) {
+  const observeState = createObserver({ scratch, proof, sources: [released, next] })
+  const observe = async (...args) => {
+    const state = await observeState(...args)
+    reportLogEntry(state)
+    assert.notEqual(
+      state.privacyLog.firstEntryMs,
+      undefined,
+      `${state.name}: the log names the helper`
+    )
+    return state
+  }
   const assertSame = (states) => {
     for (const state of states.slice(1)) {
       assert.deepEqual(
@@ -210,10 +330,7 @@ export async function provePrivacyAcrossUpdates({ scratch, proof, released, next
     assert.equal(decisions[key], words[decision], `the ${service} row reaches a terminal`)
   }
   assert.deepEqual(privacyRows(), rows, 'no entry was added, renamed or changed')
-  const since = startedAt.toISOString().slice(0, 19).replace('T', ' ')
-  const prompts = sh(
-    `TZ=UTC /usr/bin/log show --start '${since}+0000' --info --style compact --predicate 'process == "tccd" AND eventMessage CONTAINS "PROMPT"' 2>/dev/null | grep -i orca || true`
-  )
+  const prompts = promptsSince(startedAt)
   writeFileSync(join(scratch, 'privacy-prompts.log'), prompts)
   assert.equal(prompts, '', `no permission prompt was raised: ${prompts}`)
   console.log(`[privacy] ok: ${rows.length} entries unchanged, no prompt, one ${APP_ID} app`)
