@@ -56,8 +56,10 @@ export function decideStartMode(
   // A named custom agent (or a resumed worker replaying its recorded command) launches a terminal
   // with that command; a structured chat would run the base agent and skip the command entirely.
   const terminalOnly = Boolean(params.customAgent || params.launchCommand)
-  const chatLineage =
-    !terminalOnly && startsInChatLineage(runtime, db, params, caller, followUp?.of)
+  // Lineage is independent of the terminal-only mode override: a custom worker started from a
+  // bot-home chat in another workspace still stamps its dispatch so ordinary descendants inherit
+  // chat mode, while the custom command itself still launches in a terminal.
+  const chatLineage = startsInChatLineage(runtime, db, params, caller, followUp?.of)
   const settings = readWorkerStartModeSettings(runtime)
   return {
     mode: decideWorkerStartMode({ params, settings, chatLineage, ...(terminalOnly ? { terminalOnly } : {}) }),

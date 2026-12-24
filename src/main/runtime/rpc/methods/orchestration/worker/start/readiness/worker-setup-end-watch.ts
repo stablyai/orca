@@ -26,8 +26,11 @@ const SETUP_END_CARRY = Math.max(...SETUP_END_LINES.map(({ line }) => line.lengt
 export function watchSetupEnd(
   runtime: Pick<OrcaRuntimeService, 'subscribeToTerminalData' | 'readRecentTerminalOutput'>,
   ptyId: string
-): SetupEndWatch {  let end: SetupEnd | null = null
-  let listener: ((end: SetupEnd) => void) | undefined
+): SetupEndWatch {
+  let end: SetupEnd | null = null
+  // The readiness clock and the foreground wait both subscribe; replacing a single listener
+  // would leave the clock armed for the initial two-hour Setup allowance after Setup ends.
+  const listeners = new Set<(end: SetupEnd) => void>()
   let carry = ''
   let unsubscribe = (): void => {}
   const scan = (chunk: string): void => {
@@ -39,20 +42,22 @@ export function watchSetupEnd(
     }
     end = { at: Date.now(), failed: found.failed }
     unsubscribe()
-    listener?.(end)
+    for (const listener of listeners) {
+      listener(end)
+    }
   }
   unsubscribe = runtime.subscribeToTerminalData(ptyId, scan)
   scan(runtime.readRecentTerminalOutput(ptyId) ?? '')
   return {
     ended: () => end,
     onEnd: (next) => {
-      listener = next
+      listeners.add(next)
       if (end) {
         next(end)
       }
     },
     dispose: () => {
-      listener = undefined
+      listeners.clear()
       unsubscribe()
     }
   }

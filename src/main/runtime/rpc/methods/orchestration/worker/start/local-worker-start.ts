@@ -26,7 +26,7 @@ import {
   persistGatedSetupSpawnFailure,
   persistWorkerReadinessStage
 } from './readiness/worker-setup-gate'
-import { failWorkerStartWithReceipt } from './worker-start-receipt'
+import { failWorkerStartWithReceipt, settledWorkerStartReceipt } from './worker-start-receipt'
 import {
   assertExplicitWorkerUsable,
   explicitWorkerWorkspace
@@ -276,6 +276,21 @@ export async function startLocalWorker(args: {
     const handOver = async (deliveryDeadline = readinessDeadline): Promise<unknown> => {
       bindTerminal()
       await captureDoubaoSession()
+      // A fast Doubao worker can send an accepted worker_done report during the capture wait.
+      // Preserve that settlement instead of overwriting stage 'settled' with dispatch_input.
+      const settled = settledWorkerStartReceipt({
+        db,
+        runId: run.id,
+        taskId: task.id,
+        dispatchId: started.dispatch.id,
+        setup: setupReceipt,
+        launch: placement.launch,
+        mode,
+        ...(warning ? { warning } : {})
+      })
+      if (settled) {
+        return settled
+      }
       if (workerChat) {
         rebindReusedStructuredWorker(handle, db)
       }

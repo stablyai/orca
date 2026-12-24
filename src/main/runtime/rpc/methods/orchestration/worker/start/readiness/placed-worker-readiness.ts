@@ -159,6 +159,12 @@ async function awaitPlacedWorkerReadiness(
         if (end === 'pending') {
           return {}
         }
+        // Persist the observed Setup result before leaving this branch: the background monitor
+        // only repairs start-immediately Setup, so otherwise setup.state/setup_state stay running.
+        persistWorkerSetupWaitOutcome({
+          ...setupStage,
+          wait: { satisfied: !end.failed, status: end.failed ? 'exited' : 'succeeded' }
+        })
         if (end.failed) {
           args.onSetupFailed()
           throw new Error('Setup failed, so its agent never started.')

@@ -51,6 +51,14 @@ export async function resolveManagedWorktreeCreateStartup(
           args
         )
       : null
+  // A draft with no launch plan (e.g. an explicit `doubao` selection without a configured
+  // command) must fail the create: otherwise the folder is created, the task text is dropped,
+  // and the create reports success. This mirrors the refused prompted-plan contract.
+  if (!args.startup && !agentStartup && args.startupDraft && !draftStartup) {
+    throw new Error(
+      'Could not build startup for the selected agent. Choose an agent with a configured command before creating.'
+    )
+  }
   const resolvedStartupBase = args.startup ?? agentStartup?.startup ?? draftStartup?.startup
   const resolvedStartup =
     !args.startup && draftStartup && args.startupAccountEnv

@@ -44,7 +44,12 @@ export function reportedWorkerOutcome(
     : undefined
 }
 
-function settledWorkerStartReceipt(args: WorkerStartFailureArgs): unknown {
+export function settledWorkerStartReceipt(
+  args: Pick<
+    WorkerStartFailureArgs,
+    'runId' | 'taskId' | 'dispatchId' | 'db' | 'setup' | 'launch' | 'mode' | 'warning'
+  >
+): unknown {
   const worker = args.db.getWorkerDispatch(args.dispatchId)
   const workerOutcome = reportedWorkerOutcome(worker)
   if (!worker || !workerOutcome) {

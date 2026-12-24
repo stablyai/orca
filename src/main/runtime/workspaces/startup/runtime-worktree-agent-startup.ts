@@ -135,7 +135,10 @@ export async function buildWorktreeStartupForDraft(
   const telemetry = agentStartedTelemetry(agent, environment.launchSource)
   // The adapter file ships with this desktop app: a remote (SSH) host has no such path, so the
   // plan must fail closed there rather than embed a desktop-only path in the launch command.
-  const workerAdapterModulePath = repoIsRemote(repo) ? null : resolveDoubaoWorkerAdapterModule()
+  // A WSL launch runs Linux node inside the guest, where the Windows adapter cannot load either.
+  const isWsl = !(launchRuntime instanceof Error) && isWslShellName(launchRuntime.pty.shellOverride)
+  const workerAdapterModulePath =
+    repoIsRemote(repo) || isWsl ? null : resolveDoubaoWorkerAdapterModule()
   const draftPlan = prepared.launchConfig
     ? null
     : buildAgentDraftLaunchPlan({
@@ -220,10 +223,11 @@ export async function buildWorktreeStartupForAgent(
     sessionOptions:
       environment.sessionOptions ?? environment.toSessionOptions(environment.launchPreferences)
   })
+  const isWsl = !(launchRuntime instanceof Error) && isWslShellName(launchRuntime.pty.shellOverride)
   const prepared = await prepareWorktreeModelStartupInputs({
     inputs: resolvedInputs,
     cwd: repo.path,
-    isWsl: !(launchRuntime instanceof Error) && isWslShellName(launchRuntime.pty.shellOverride)
+    isWsl
   })
   const prompt = environment.prompt ?? ''
   // Env-carrier adapter (doubao) resolution lives on the Node side; prompt-carry rebuilds below
@@ -231,7 +235,8 @@ export async function buildWorktreeStartupForAgent(
   // the adapter file exists only where this app is installed.
   const planInputs = {
     ...prepared.inputs,
-    workerAdapterModulePath: repoIsRemote(repo) ? null : resolveDoubaoWorkerAdapterModule()
+    // A WSL guest runs Linux node, which cannot load the Windows desktop adapter.
+    workerAdapterModulePath: repoIsRemote(repo) || isWsl ? null : resolveDoubaoWorkerAdapterModule()
   }
   let startupPlan: ReturnType<typeof buildAgentStartupPlan>
   if (environment.onPromptCarry && !environment.forceLine) {

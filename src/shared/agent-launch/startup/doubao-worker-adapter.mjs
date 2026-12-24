@@ -68,6 +68,7 @@ const REPORT_CLI_ENV_VAR = 'ORCA_ORCHESTRATION_CLI'
 const REPORT_SUBJECT = 'doubao worker task completed'
 const REPORT_BODY_MAX_CHARS = 8000
 const REPORT_SEND_TIMEOUT_MS = 12_000
+const REPORT_TREE_CLEANUP_MS = 3_000
 
 const reportConfig = (() => {
   if (process.env[REPORT_ENABLED_ENV_VAR] !== '1') return null
@@ -442,6 +443,65 @@ child.on('close', (code, signal) => {
 const reportNote = (message) => {
   process.stderr.write(`orca-doubao-adapter-report[${EXIT_NONCE}]: ${message}\n`)
 }
+// `send` is a shell launcher (and `orca-dev` starts another Node process with spawnSync), so
+// killing only `send` leaves the real sender alive to commit or retry after the adapter's deadline.
+// Terminate the whole owned reporter tree and verify it is gone within a bounded cleanup window.
+function terminateReporterTree(send) {
+  const pid = send?.pid
+  if (!pid) return Promise.resolve(false)
+  const started = Date.now()
+  const wait = (ms) => new Promise((resolveWait) => setTimeout(resolveWait, ms))
+  const launcherGone = () => send.exitCode !== null || send.signalCode !== null
+  const groupAlive = () => {
+    if (process.platform === 'win32') return false
+    try {
+      process.kill(-pid, 0)
+      return true
+    } catch {
+      return false
+    }
+  }
+  const signalTree = (signal) => {
+    try {
+      if (process.platform === 'win32') {
+        const killer = spawn('taskkill', ['/pid', String(pid), '/T', '/F'], {
+          stdio: 'ignore', windowsHide: true
+        })
+        killer.on('error', () => {})
+        return true
+      }
+      process.kill(-pid, signal)
+      return true
+    } catch {
+      try {
+        send.kill(signal)
+        return true
+      } catch {
+        return false
+      }
+    }
+  }
+  if (!signalTree('SIGTERM')) return Promise.resolve(false)
+  return (async () => {
+    let escalated = false
+    while (Date.now() - started < REPORT_TREE_CLEANUP_MS) {
+      if (launcherGone() && !groupAlive()) return true
+      if (!escalated && Date.now() - started >= REPORT_TREE_CLEANUP_MS / 2) {
+        escalated = true
+        if (process.platform !== 'win32' && groupAlive()) {
+          try {
+            process.kill(-pid, 'SIGKILL')
+          } catch {
+            // Already gone; the bounded check below confirms the verdict.
+          }
+        }
+      }
+      await wait(50)
+    }
+    return launcherGone() && !groupAlive()
+  })()
+}
+
 const sendWorkerDoneReport = (replyText) => {
   const body = replyText.length > REPORT_BODY_MAX_CHARS
     ? replyText.slice(-REPORT_BODY_MAX_CHARS)
@@ -458,6 +518,7 @@ const sendWorkerDoneReport = (replyText) => {
   ].join(' ')
   return new Promise((resolve) => {
     let done = false
+    let timedOut = false
     let send
     const finish = (result) => {
       if (done) return
@@ -466,17 +527,20 @@ const sendWorkerDoneReport = (replyText) => {
       resolve(result)
     }
     const watchdog = setTimeout(() => {
-      // The reporter is our child: leaving it running would let a send we already reported as
+      timedOut = true
+      // The reporter tree is ours: leaving it running would let a send we already reported as
       // unknown commit (or retry) after the adapter's own process exited.
-      try {
-        send?.kill()
-      } catch {
-        // Already gone; the timeout verdict stands either way.
-      }
-      finish({ status: 'timeout' })
+      void terminateReporterTree(send).then((terminated) => {
+        if (!terminated) {
+          reportNote('worker_done report reporter tree cleanup did not finish within the bounded window.')
+        }
+        finish({ status: 'timeout' })
+      })
     }, REPORT_SEND_TIMEOUT_MS)
     send = spawn(command, {
       shell: true,
+      // POSIX: put the reporter shell in its own process group so the whole tree can be signalled.
+      detached: process.platform !== 'win32',
       stdio: ['pipe', 'inherit', 'inherit'],
       windowsHide: true
     })
@@ -484,6 +548,9 @@ const sendWorkerDoneReport = (replyText) => {
     send.stdin.end(body, 'utf8')
     send.on('error', (error) => finish({ status: 'spawn-failed', error: error.message }))
     send.on('exit', (code, signal) => {
+      // A tree kill at the deadline makes the launcher exit nonzero; that is the deadline
+      // verdict, not a separate send failure.
+      if (timedOut) return
       if (code === 0 && !signal) finish({ status: 'sent' })
       else finish({ status: 'send-failed', code, signal })
     })

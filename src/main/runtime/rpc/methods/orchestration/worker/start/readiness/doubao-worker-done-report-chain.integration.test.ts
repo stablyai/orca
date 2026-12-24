@@ -391,4 +391,40 @@ describe('doubao structured completion — layer A: adapter really sends through
     expect(result.stderr).toMatch(/worker_done report outcome unknown \(send-failed\)/)
     expect(existsSync(wrapperOut)).toBe(true)
   })
+
+  it('a timed-out send terminates the reporter tree and keeps the unknown verdict', async () => {
+    if (process.platform !== 'win32') return
+    const dir = newCase('sendtimeout')
+    const cli = join(dir, 'reply-cli.mjs')
+    writeFileSync(cli, 'process.stdout.write("real reply")\n')
+    const marker = join(dir, 'late-sender-marker.txt')
+    const sender = join(dir, 'late-sender.mjs')
+    const launcher = join(dir, 'launcher.mjs')
+    writeFileSync(sender, `
+import { writeFileSync } from 'node:fs'
+const chunks = []
+for await (const chunk of process.stdin) chunks.push(chunk)
+setTimeout(() => writeFileSync(${JSON.stringify(marker)}, 'sender survived deadline'), 18000)
+`)
+    writeFileSync(launcher, `
+import { spawnSync } from 'node:child_process'
+const r = spawnSync(process.execPath, [${JSON.stringify(sender)}], { stdio: ['pipe', 'inherit', 'inherit'] })
+process.exit(r.status ?? 1)
+`)
+    const result = await runAdapter({
+      ORCA_DOUBAO_PREFILL: 'task prompt',
+      ORCA_DOUBAO_CLI: `node "${cli}"`,
+      ORCA_TERMINAL_HANDLE: 'term_worker',
+      ORCA_ORCHESTRATION_REPORT: '1',
+      ORCA_ORCHESTRATION_TASK_ID: 'task-1',
+      ORCA_ORCHESTRATION_DISPATCH_ID: 'dispatch-1',
+      ORCA_ORCHESTRATION_CLI: `node "${launcher}"`
+    })
+    expect(result.code).toBe(0)
+    expect(result.stdout).toBe('real reply')
+    expect(result.stderr).toMatch(/worker_done report outcome unknown \(timeout\)/)
+    // Past the sender's delayed marker window: a surviving grandchild would have written it.
+    await new Promise((resolveWait) => setTimeout(resolveWait, 4500))
+    expect(existsSync(marker)).toBe(false)
+  }, 45_000)
 })
