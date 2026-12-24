@@ -1774,7 +1774,7 @@
         "restartIdle_one": "重启 {{count}} 个空闲会话"
       },
       "fileAgent": {
-        "terminalsWait": "Orca 获得 MCP 文件的编辑权限后，才能在 {{agent}} 终端中使用此服务器",
+        "terminalsWait": "尚无法在 {{agent}} 终端中使用，需允许 Orca 编辑其 MCP 文件",
         "title": "允许 Orca 编辑 {{agent}} 的 MCP 文件？",
         "line": "Orca 在 {{agent}} 的设置（{{file}}）中管理自己的服务器，并保留你原有的条目。",
         "allow": "允许"

@@ -1789,7 +1789,7 @@
         "restartIdle_other": "待機中の {{count}} 件のセッションを再起動"
       },
       "fileAgent": {
-        "terminalsWait": "Orca が MCP ファイルを編集できるまで、{{agent}} のターミナルでは利用できません",
+        "terminalsWait": "{{agent}} のターミナルでは利用できません。Orca に MCP ファイルの編集許可が必要です",
         "title": "{{agent}} の MCP ファイルの編集を Orca に許可しますか？",
         "line": "Orca は {{agent}} の設定（{{file}}）でサーバーを管理します。自分で追加した項目は維持されます。",
         "allow": "許可"
