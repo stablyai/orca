@@ -10,6 +10,7 @@ import {
   setInstalledBunAotRuntimePath
 } from '../../shared/runtime/desktop-bun-aot-runtime'
 import type { EventProps } from '../../shared/telemetry/telemetry-event-classification'
+import { errorMessage } from '../../shared/errors/error-message'
 import { track } from '../telemetry/client'
 import {
   bunAotDisabledAfterFailureMarkerPath,
@@ -238,15 +239,12 @@ export async function runManagedBunAotDownload(options: {
     if (!options.isCurrent()) {
       return
     }
-    const message = error instanceof Error ? error.message : String(error)
+    const message = errorMessage(error)
     const errorCode = sanitizeBunAotTelemetryErrorCode(error)
     if (errorCode === 'noexec_filesystem') {
       options.onNoExecError?.()
     }
-    trackBunAotLifecycle('download_failed', {
-      ...elapsed,
-      error_code: errorCode
-    })
+    trackBunAotLifecycle('download_failed', { ...elapsed, error_code: errorCode })
     options.onState({ state: 'error', error: message, stalledSeconds: 0 })
   } finally {
     stallTimer.clear()

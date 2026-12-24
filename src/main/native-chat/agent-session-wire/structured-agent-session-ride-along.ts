@@ -67,7 +67,8 @@ export function structuredAgentSessionRideAlong(
     // A command must open the prompt; the update waits for the next turn it can go ahead of.
     return isPromptCommand(body)
       ? Promise.resolve(null)
-      : (ctx.turnContext.launchUpdate?.(ctx.sessionId, body, held) ?? Promise.resolve(null))
+      : (ctx.turnContext.launchUpdate?.(ctx.sessionId, body, held, submission.clientMessageId) ??
+          Promise.resolve(null))
   }
   // Whether the whole ride-along goes with this send; otherwise only the host's context update
   // (`launchUpdate`), kept apart from the message's own blocks.
@@ -193,9 +194,9 @@ export function structuredAgentSessionRideAlong(
       if (!plan) {
         return
       }
-      const key = plan.instructionsKey
       const compacted =
         (ctx.turnContext?.compactionGeneration?.(ctx.sessionId) ?? 0) !== compactionGen
+      const key = compacted ? undefined : plan.instructionsKey
       const botContextKeys = compacted ? undefined : plan.botContextKeys
       // At least once: a crash before this write sends them again, which is harmless.
       const instructionsRecorded =

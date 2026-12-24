@@ -3,7 +3,7 @@ import type {
   RemoveWorktreeResult,
   ForceDeleteWorktreeBranchResult
 } from '../../../../shared/worktree/create-types'
-import { parseWorktreeId } from '../paths/worktree-logic'
+import { parseWorktreeId } from '../../../workspaces/paths/worktree-logic'
 import { resolveWorktreeRemovalRepoOwner } from '../../../workspaces/removal/worktree-removal-repo-owner'
 import {
   getRepoExecutionHostId,

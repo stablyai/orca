@@ -16,6 +16,7 @@ import {
   type AppImageGenerationLocation,
   isAppImageCacheKey
 } from '../../../shared/desktop-distribution/appimage/appimage-cache-identity'
+import { hasErrorCode, isFileMissing } from '../../../shared/errors/errno-code'
 
 const LEASE_DIRECTORY_NAME = 'leases'
 const LEASE_SUFFIX = '.json'
@@ -143,7 +144,7 @@ export async function inspectAppImageGenerationLeases(
   try {
     names = await readdir(directory)
   } catch (error) {
-    return hasErrorCode(error, 'ENOENT')
+    return isFileMissing(error)
       ? { status: 'exited' }
       : { status: 'unverifiable', reason: 'lease directory unreadable' }
   }
@@ -208,17 +209,13 @@ async function isOlderThan(path: string, ageMs: number): Promise<boolean> {
   }
 }
 
-function hasErrorCode(error: unknown, code: string): boolean {
-  return error instanceof Error && 'code' in error && error.code === code
-}
-
 export const linuxLeaseProcessReader: AppImageLeaseProcessReader = {
   async readStartTicks(pid) {
     try {
       const startTicks = parseLinuxStartTicks(await readFile(`/proc/${pid}/stat`, 'utf8'))
       return startTicks ? { status: 'present', startTicks } : { status: 'unavailable' }
     } catch (error) {
-      return hasErrorCode(error, 'ENOENT') || hasErrorCode(error, 'ESRCH')
+      return isFileMissing(error) || hasErrorCode(error, 'ESRCH')
         ? { status: 'missing' }
         : { status: 'unavailable' }
     }
