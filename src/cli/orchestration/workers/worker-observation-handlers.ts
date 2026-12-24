@@ -3,6 +3,7 @@ import type { CommandHandler } from '../../dispatch/dispatch'
 import { printResult } from '../../output/command-result-output'
 import {
   formatFieldPairs,
+  formatFieldValue,
   printOrchestrationReceipt,
   printOrchestrationResult,
   renderOrchestrationArgv
@@ -37,9 +38,8 @@ export const ORCHESTRATION_WORKER_OBSERVATION_HANDLERS: Record<string, CommandHa
       }
       const termination = value.dispatch?.terminationReason
       if (termination) {
-        lines.push(
-          `Ended by: ${termination}${value.worker.lastError ? ` (${value.worker.lastError})` : ''}`
-        )
+        const error = value.worker.lastError ? ` (${formatFieldValue(value.worker.lastError)})` : ''
+        lines.push(`Ended by: ${termination}${error}`)
       }
       if (value.dispatch?.followUpOf) {
         lines.push(`Follow-up of: dispatch:${value.dispatch.followUpOf}`)
