@@ -1,3 +1,4 @@
+import { UsageLimitTarget } from './structured-agent-session-usage-limit-target'
 import {
   cutRefForMovedCheck,
   followMove
@@ -36,7 +37,7 @@ export type UsageLimitContinueSendCut = HostUsageLimitCut & {
 }
 /** `identity` names the journal's cut, not a reset a switch or room derived: a reading that comes
  *  and goes never clears an unconfirmed send. */
-export type UsageLimitTrackedAttempt = UsageLimitContinueAttempt & { at: number }
+export type UsageLimitTrackedAttempt = UsageLimitContinueAttempt & { at: number; targeted?: true }
 
 async function deferUnchangedCut(
   deps: UsageLimitContinueDeps,
@@ -100,6 +101,16 @@ export async function sendUsageLimitContinue(args: {
     at
   }
   try {
+    const record =
+      deps.moveTarget && holds.isSwitchedMove(id, cut) ? deps.host.store.getRecord(id) : undefined
+    const choice =
+      record && (record.provider === 'claude' || record.provider === 'codex')
+        ? deps.moveTarget?.({ record, provider: record.provider, cut, binding })
+        : undefined
+    const targetAccount = choice?.kind === 'move' ? new UsageLimitTarget(choice.target) : undefined
+    if (choice?.kind === 'wait' || (targetAccount && !targetAccount.current())) {
+      throw new RestartContinuationSupersededError()
+    }
     const mutation = await usageLimitContinueMutation({
       sessionId: id,
       cut: args.switched ? { ...cut, resetFromSwitch: true } : cut,
@@ -108,6 +119,7 @@ export async function sendUsageLimitContinue(args: {
     })
     const result = await deps.send({
       ...mutation,
+      ...(targetAccount ? { targetAccount } : {}),
       expectedContinuationLaunch: { runtimeFence, launchFence },
       beforeRun: async () => {
         const read = await cold.read(id)
@@ -118,6 +130,7 @@ export async function sendUsageLimitContinue(args: {
           !eligible(id, current) ||
           (await holds.moveBlocked(id, current)) ||
           !holds.bindingHolds(id, deps.host, binding) ||
+          (targetAccount && (!holds.isSwitchedMove(id, current) || !targetAccount.current())) ||
           !ready(current)
         ) {
           throw new RestartContinuationSupersededError()
@@ -125,6 +138,10 @@ export async function sendUsageLimitContinue(args: {
       }
     })
     if (result.ok) {
+      // Only a proven stale refusal can reopen this cut after acceptance.
+      if (targetAccount) {
+        attempts.set(id, { ...attempt, targeted: true })
+      }
       onAccepted?.()
       void deps.resumeStoppedGoal?.(id, mutation.envelope.clientOperationId)
       return
