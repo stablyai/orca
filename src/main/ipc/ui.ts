@@ -29,6 +29,7 @@ import {
   type FullTrustRendererSender
 } from './renderer-requests/main-renderer-sender-trust'
 import { registerLazyIpcHandleGroup } from './lazy-ipc-handle-group'
+import { isAppMenuEditAction } from '../../shared/menu/app-menu-edit-action'
 import { consumePendingNativePaste } from '../window/editing/app-menu-paste-request'
 import { activityMarkRegistryFor } from '../runtime/client/activity-marks/activity-mark-registry'
 import {
@@ -220,7 +221,7 @@ export function registerNativeUIHandlers(): () => void {
   ipcMain.handle('ui:performNativeSelectionAction', (event, action: unknown): boolean => {
     try {
       if (
-        (action !== 'copy' && action !== 'select-all') ||
+        !isAppMenuEditAction(action) ||
         event.sender.isDestroyed() ||
         (!isFullTrustUIRenderer(event.sender) && !senderIs(event.sender, 'dashboard'))
       ) {
@@ -232,8 +233,12 @@ export function registerNativeUIHandlers(): () => void {
       }
       if (action === 'copy') {
         window.webContents.copy()
-      } else {
+      } else if (action === 'select-all') {
         window.webContents.selectAll()
+      } else if (action === 'undo') {
+        window.webContents.undo()
+      } else {
+        window.webContents.redo()
       }
       return true
     } catch {

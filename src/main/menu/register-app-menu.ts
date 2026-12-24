@@ -4,6 +4,7 @@ import type { KeybindingActionId, KeybindingOverrides } from '../../shared/keybi
 import type { UpdateCheckOptions } from '../../shared/updater/update-status-types'
 import { translateMain } from '../i18n/main-i18n'
 import { pendingUpdaterSetupRegistration } from '../updater/lifecycle/updater-setup-registration'
+import { createAppMenuHistoryItem } from './app-menu-history-action'
 import { createAppMenuSelectionItem, resolveNativeEditTarget } from './app-menu-selection-item'
 import { createAppMenuQuitItems, type AppMenuQuitHandlers } from './app-menu-quit-item'
 import { createAppMenuReloadAndDevToolsItems } from './app-menu-reload-devtools-items'
@@ -139,15 +140,19 @@ function buildAndApplyMenu(options: RegisterAppMenuOptions): void {
     submenu: [settingsItem, { type: 'separator' }, ...createAppMenuQuitItems(options)]
   }
 
-  // Keep menu hints while non-macOS Ctrl+Z/Ctrl+Y reach focused terminal or DOM controls.
-  const undoRedoOptions: Electron.MenuItemConstructorOptions = isMac
-    ? {}
-    : { registerAccelerator: false }
   const editMenu: Electron.MenuItemConstructorOptions = {
     label: translateMain('menu.edit', 'Edit'),
     submenu: [
-      { role: 'undo', label: translateMain('menu.undo', 'Undo'), ...undoRedoOptions },
-      { role: 'redo', label: translateMain('menu.redo', 'Redo'), ...undoRedoOptions },
+      createAppMenuHistoryItem({
+        action: 'undo',
+        label: translateMain('menu.undo', 'Undo'),
+        isMac
+      }),
+      createAppMenuHistoryItem({
+        action: 'redo',
+        label: translateMain('menu.redo', 'Redo'),
+        isMac
+      }),
       { type: 'separator' },
       labeledAppMenuRole('cut', 'menu.cut', 'Cut'),
       createAppMenuSelectionItem({

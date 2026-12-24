@@ -10,6 +10,10 @@ import { openAddToChatMenuAt } from '../../native-chat/selection-quotes/add-to-c
 import { formatNativeChatQuote } from '../../../../../shared/native-chat/input/quotes/native-chat-quote-selection'
 import { getDiffCommentPopoverLeft } from '../../diff-comments/diff-comment-popover-position'
 import {
+  claimMonacoAppMenuCommand,
+  registerAppMenuEditorCommandProvider
+} from '../commands/app-menu-editor-commands'
+import {
   installEditorAddReviewNoteShortcut,
   installEditorSaveShortcut,
   installMonacoEditorFindShortcut,
@@ -65,7 +69,9 @@ export function installMonacoEditorInputBindings(params: MonacoEditorInputBindin
   })
   const cleanupFindShortcut = installMonacoEditorFindShortcut(editorInstance)
   const cleanupHistoryBindings = passiveMirror
-    ? () => {}
+    ? registerAppMenuEditorCommandProvider((command) =>
+        claimMonacoAppMenuCommand(editorInstance, command)
+      )
     : installMonacoEditorHistoryBindings(editorInstance)
   const cleanupAddReviewNoteShortcut = installEditorAddReviewNoteShortcut(editorDomNode, () => {
     // Preserve open drafts during same-tick chords before the composer guard mounts.

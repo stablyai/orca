@@ -13,6 +13,10 @@ import {
 import { useAppStore } from '@/store/index'
 import { keybindingMatchesAction } from '../../../../../shared/keybindings/matching'
 import type { KeybindingActionId } from '../../../../../shared/keybindings/types'
+import {
+  claimMonacoAppMenuCommand,
+  registerAppMenuEditorCommandProvider
+} from './app-menu-editor-commands'
 
 function matchesEditorShortcut(actionId: KeybindingActionId, event: KeyboardEvent): boolean {
   return keybindingMatchesAction(
@@ -168,12 +172,16 @@ export function installMonacoEditorHistoryBindings(editorInstance: editor.ICodeE
         })
       : null
   const cleanupTracking = installEditorNavigationHistoryTracking(editorInstance, getContext)
+  const unregisterAppMenu = registerAppMenuEditorCommandProvider((command) =>
+    claimMonacoAppMenuCommand(editorInstance, command)
+  )
   return () => {
     cleanupShortcut()
     cleanupMouse()
     cleanupWorkspaceSymbolShortcut()
     workspaceSymbolAction?.dispose()
     cleanupTracking()
+    unregisterAppMenu()
   }
 }
 

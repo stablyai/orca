@@ -12,6 +12,7 @@ import { useRichMarkdownViewport } from '../viewport/useRichMarkdownViewport'
 import { useModifierHeldClass } from '../viewport/useModifierHeldClass'
 import { useRichMarkdownTableOfContents } from '../viewport/use-rich-markdown-table-of-contents'
 import { RichMarkdownEditorSurface } from './RichMarkdownEditorSurface'
+import { useRichMarkdownAppMenuHistory } from './use-rich-markdown-app-menu-history'
 import { useRichMarkdownEditorInstance } from './useRichMarkdownEditorInstance'
 import { useRichMarkdownMenuController } from '../commands/useRichMarkdownMenuController'
 import { useRichMarkdownProgrammaticSync } from './useRichMarkdownProgrammaticSync'
@@ -212,6 +213,7 @@ export default function RichMarkdownEditor({
     setSlashMenu: menu.setSlashMenu,
     setDocLinkMenu: menu.setDocLinkMenu
   })
+  useRichMarkdownAppMenuHistory(editor)
 
   const { bindRoot, bindContainer } = useRichMarkdownViewport(
     editor,

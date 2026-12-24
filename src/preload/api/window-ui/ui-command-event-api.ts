@@ -1,4 +1,5 @@
 import type { ActivityMarkPatch } from '../../../shared/agent-status/activity-marks/activity-mark-patch'
+import type { AppMenuEditAction } from '../../../shared/menu/app-menu-edit-action'
 import type { SleepingMailUiApi } from './ui-sleeping-mail-api'
 import type {
   RuntimeEditorTabReveal,
@@ -189,7 +190,7 @@ export type UiCommandEventApi = {
   onDictationKeyDown: (callback: () => void) => () => void
   onExportPdfRequested: (callback: () => void) => () => void
   onAppMenuPaste: (callback: () => void) => () => void
-  onAppMenuSelectionAction: (callback: (action: 'copy' | 'select-all') => void) => () => void
+  onAppMenuSelectionAction: (callback: (action: AppMenuEditAction) => void) => () => void
   onEditableContextPaste: (callback: (data: { plainTextOnly: boolean }) => void) => () => void
   onActivateWorktree: (callback: (data: UiActivateWorktreePayload) => void) => () => void
   onCreateTerminal: (

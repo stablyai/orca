@@ -1,6 +1,7 @@
 import { sleepingMailUiApi } from './ui-sleeping-mail-api'
 import { historySwipeUiApi } from './ui-history-swipe-api'
 import type { AgentSessionAttachmentClipboardTarget } from '../../../shared/agent-session/agent-session-attachments'
+import type { AppMenuEditAction } from '../../../shared/menu/app-menu-edit-action'
 import { ipcRenderer, webFrame } from 'electron'
 import { subscribeToIpc } from '../subscribe-to-ipc'
 import {
@@ -152,7 +153,7 @@ export const uiClipboardAndWindowControlsApi = {
       mode: options?.mode === 'paste-and-match-style' ? 'paste-and-match-style' : 'paste'
     })
   },
-  performNativeSelectionAction: async (action: 'copy' | 'select-all'): Promise<boolean> => {
+  performNativeSelectionAction: async (action: AppMenuEditAction): Promise<boolean> => {
     try {
       return (await ipcRenderer.invoke('ui:performNativeSelectionAction', action)) === true
     } catch {

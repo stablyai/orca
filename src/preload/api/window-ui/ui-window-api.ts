@@ -1,3 +1,4 @@
+import type { AppMenuEditAction } from '../../../shared/menu/app-menu-edit-action'
 import type { AgentSessionAttachmentClipboardTarget } from '../../../shared/agent-session/agent-session-attachments'
 import type { ClipboardImageThumbnail } from '../../../shared/clipboard/clipboard-image'
 import type { ReadClipboardTextOptions } from '../../../shared/clipboard/clipboard-text'
@@ -57,7 +58,7 @@ export type UiWindowApi = {
   writeClipboardImage: (dataUrl: string) => Promise<void>
   performNativePaste: (options?: { mode?: 'paste' | 'paste-and-match-style' }) => void
   /** Reports native action dispatch, not clipboard delivery. */
-  performNativeSelectionAction: (action: 'copy' | 'select-all') => Promise<boolean>
+  performNativeSelectionAction: (action: AppMenuEditAction) => Promise<boolean>
   writeClipboardFile: (
     args:
       | {
