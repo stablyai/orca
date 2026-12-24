@@ -45,7 +45,7 @@ export function LeftColumnFrame({
     const press = (event: PointerEvent): void => {
       pressedRef.current =
         event.target instanceof Node && columnRef.current?.contains(event.target) === true
-      clickedRef.current ||= pressedRef.current
+      clickedRef.current = clickedRef.current || pressedRef.current
     }
     const release = (): void => {
       pressedRef.current = false
@@ -80,10 +80,10 @@ export function LeftColumnFrame({
       data-workspace-list-auto-hide={listAutoHidden ? (peeking ? 'peeking' : 'hidden') : undefined}
       {...props}
       onKeyDownCapture={(event) => {
-        clickedRef.current &&= event.key !== 'Tab'
+        clickedRef.current = clickedRef.current && event.key !== 'Tab'
       }}
       onFocusCapture={(event) => {
-        clickedRef.current &&= peeking
+        clickedRef.current = clickedRef.current && peeking
         // Tabbing through the titlebar or the rail must not bring the list out.
         if (event.target.closest('[data-floating-workspace-list]')) {
           navHandlers.onFocusCapture?.(event)
