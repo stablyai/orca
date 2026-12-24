@@ -9,7 +9,7 @@ import {
   beginLocalCommandSelection,
   isCommandOnLocalPath,
   listLocalCommandPaths
-} from '../command-path/command-path-resolver'
+} from '../../command-path/command-path-resolver'
 import { buildLocalPreflightEnv } from './preflight-local-env'
 import { withWindowsDiscoveryPath } from '../../pty/environment/windows-app-path'
 import { withConfiguredProxyEnv } from '../../network/configured-proxy-child-env'

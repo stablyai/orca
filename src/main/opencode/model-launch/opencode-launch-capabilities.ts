@@ -4,7 +4,7 @@ import {
   type OpenCodeCliCapabilities
 } from '../../../shared/agent-launch/startup/opencode-cli-version'
 import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
-import { resolveCommandOnLocalPath } from '../../ipc/command-path/command-path-resolver'
+import { resolveCommandOnLocalPath } from '../../command-path/command-path-resolver'
 import { runWslProcess } from '../../wsl/execution/wsl-runner'
 import { probeOpenCodeCliVersion } from './opencode-cli-version'
 import {
