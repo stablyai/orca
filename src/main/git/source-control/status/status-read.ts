@@ -27,12 +27,15 @@ import {
   readStableRunIdentity
 } from '../mutations/operation-run-identity'
 import { parseUnmergedEntry } from '../../../../shared/git/status/git-status-conflict-entries'
+import { getPublishTargetDisplayName } from '../../../../shared/git/remotes/git-publish-target-status'
+import { doesBranchOwnPushTargetSync } from '../../remotes/worktree-push-target-ownership'
 import { getEffectiveUpstreamStatusCacheKey } from '../upstream/effective-upstream-status-cache'
 import {
   getShortBranchName,
   readOrProbeEffectiveUpstreamStatus,
   shouldProbeEffectiveUpstreamStatus
 } from '../upstream/effective-upstream-status-probe'
+import { readPushTargetStatusForGitStatus } from '../upstream/upstream'
 import { attachLineStats } from './status-line-stats'
 import {
   createBranchLineTotalInput,
@@ -65,10 +68,20 @@ function getStatusReadKey(worktreePath: string, options: GetStatusOptions): stri
     options.admissionTier ?? 'status',
     options.includeIgnored === true,
     options.includeLineStats !== false,
+    options.includeUpstreamStatus !== false,
     options.reuseLineStats === true,
     // Totals for different fork points or opt-in states cannot share a lease.
     options.branchLineTotalMergeBase ?? '',
     options.bypassEffectiveUpstreamNegativeCache === true,
+    options.pushTarget
+      ? [
+          options.pushTarget.remoteName,
+          options.pushTarget.branchName,
+          options.pushTarget.remoteUrl ?? null,
+          options.pushTarget.remoteCreated ?? null,
+          options.pushTarget.localBranchName ?? null
+        ]
+      : null,
     limit,
     // Filtering options affect which rows survive and must participate in the cache key.
     options.sharedLinkPaths ?? []
@@ -167,7 +180,35 @@ async function runGetStatus(
     entries = await markRecursiveSubmoduleRestores(worktreePath, entries, options)
   }
 
-  if (statusSucceeded && !didHitLimit && shouldProbeEffectiveUpstreamStatus(branch, upstreamName)) {
+  let isOwnedPushTarget = false
+  let isTargetedPushTarget = false
+  if (
+    statusSucceeded &&
+    options.includeUpstreamStatus !== false &&
+    options.pushTarget &&
+    doesBranchOwnPushTargetSync({
+      currentBranch: branch,
+      upstreamName,
+      pushTarget: options.pushTarget
+    })
+  ) {
+    isOwnedPushTarget = true
+    const expectedUpstreamName = getPublishTargetDisplayName(options.pushTarget)
+    if (upstreamName !== expectedUpstreamName || upstreamAheadBehind === undefined) {
+      isTargetedPushTarget = true
+      upstreamProbe = readPushTargetStatusForGitStatus(worktreePath, head, options.pushTarget, {
+        wslDistro: options.wslDistro,
+        admissionTier: options.admissionTier,
+        divergedProbeMode: 'fast',
+        bypassCache: options.bypassEffectiveUpstreamNegativeCache === true
+      }).catch(() => undefined)
+    }
+  } else if (
+    statusSucceeded &&
+    !didHitLimit &&
+    options.includeUpstreamStatus !== false &&
+    (upstreamAheadBehind === undefined || shouldProbeEffectiveUpstreamStatus(branch, upstreamName))
+  ) {
     const branchName = getShortBranchName(branch)
     if (branchName) {
       const cacheKey = getEffectiveUpstreamStatusCacheKey(
@@ -230,6 +271,23 @@ async function runGetStatus(
     statusSucceeded && conflictOperation === 'rebase'
       ? await readRebaseIndexObservation(worktreePath, options)
       : null
+  const fallbackUpstreamStatus =
+    effectiveUpstreamStatus ??
+    (upstreamName && upstreamAheadBehind
+      ? {
+          hasUpstream: true,
+          upstreamName,
+          ahead: upstreamAheadBehind.ahead,
+          behind: upstreamAheadBehind.behind
+        }
+      : { hasUpstream: false, ahead: 0, behind: 0 })
+  const resolvedUpstreamStatus = isTargetedPushTarget
+    ? effectiveUpstreamStatus
+      ? { ...effectiveUpstreamStatus, hasConfiguredPushTarget: true }
+      : undefined
+    : isOwnedPushTarget
+      ? { ...fallbackUpstreamStatus, hasConfiguredPushTarget: true }
+      : fallbackUpstreamStatus
   return {
     entries,
     conflictOperation,
@@ -243,19 +301,8 @@ async function runGetStatus(
     ...(branchLineTotal ? { branchLineTotal } : {}),
     ...(branchLineTotalUnavailable ? { branchLineTotalUnavailable } : {}),
     ...(didHitLimit ? { didHitLimit: true, statusLength: parser.statusLength } : {}),
-    ...(statusSucceeded
-      ? {
-          upstreamStatus:
-            effectiveUpstreamStatus ??
-            (upstreamName
-              ? {
-                  hasUpstream: true,
-                  upstreamName,
-                  ahead: upstreamAheadBehind?.ahead ?? 0,
-                  behind: upstreamAheadBehind?.behind ?? 0
-                }
-              : { hasUpstream: false, ahead: 0, behind: 0 })
-        }
+    ...(statusSucceeded && options.includeUpstreamStatus !== false && resolvedUpstreamStatus
+      ? { upstreamStatus: resolvedUpstreamStatus }
       : {})
   }
 }

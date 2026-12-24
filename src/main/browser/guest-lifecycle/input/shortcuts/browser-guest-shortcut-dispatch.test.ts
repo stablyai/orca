@@ -1,6 +1,7 @@
 import { EventEmitter } from 'node:events'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import { forwardGuestShortcutInput } from './browser-guest-shortcut-dispatch'
+import { setPluginChordCommands } from '../../../../plugins/commands/plugin-chord-claims'
 import { setupGuestShortcutForwarding } from './browser-guest-shortcut-forwarding'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
 import type { KeybindingOverrides } from '../../../../../shared/keybindings/types'
@@ -221,5 +222,41 @@ describe('setupGuestShortcutForwarding pageZoomId for non-browser-page guests', 
     expect(zoomChangedPrevented).toBe(false)
     expect(sent).toEqual([['terminal:zoom', 'in']])
     dispose()
+  })
+})
+
+describe('forwardGuestShortcutInput plugin keys', () => {
+  afterEach(() => setPluginChordCommands(() => []))
+
+  it('runs a plugin bound to a key Orca takes from the page, and leaves the page its own keys', () => {
+    const press = (key: string): string[] => {
+      setPluginChordCommands(() => [
+        {
+          pluginKey: 'local.sample',
+          id: 'go',
+          title: 'Go',
+          context: 'global',
+          handler: { type: 'worker' },
+          keybindings: [{ key: `Mod+${key.toUpperCase()}`, when: 'global' }]
+        }
+      ])
+      const sent: string[] = []
+      const renderer = { send: (channel: string) => sent.push(channel) }
+      forwardGuestShortcutInput(
+        {
+          browserTabId: 'page-1',
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only send() is used on the resolved host WebContents.
+          resolveRenderer: () => renderer as unknown as Electron.WebContents,
+          forwardBrowserPageZoom: () => {}
+        },
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only preventDefault() is invoked on the before-input-event object.
+        { preventDefault: () => {} } as unknown as Electron.Event,
+        { ...makeModLInput(), key, code: `Key${key.toUpperCase()}` }
+      )
+      return sent
+    }
+    expect(press('n')).toEqual(['ui:browserPageTabShortcut'])
+    // Mod+L is the browser page's address bar, whatever a plugin binds
+    expect(press('l')).toEqual(['ui:focusBrowserAddressBar'])
   })
 })

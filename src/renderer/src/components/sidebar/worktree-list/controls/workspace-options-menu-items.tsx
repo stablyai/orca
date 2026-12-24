@@ -1,8 +1,5 @@
 import { Fragment, type ComponentType, type JSX } from 'react'
-import {
-  isProjectWindow,
-  isSingleWorkspaceWindow
-} from '@/lib/workspace/ownership/window-ownership-client'
+import { isSecondaryAppWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { useUserManagedRepos } from '@/store/repos/user-managed-repos'
 import { useAppStore } from '@/store'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
@@ -31,10 +28,10 @@ import { useSidebarHostScopeOptions } from './use-sidebar-host-scope-options'
 import { SidebarHostScopeMenuSection } from './SidebarHostScopeMenuSection'
 import { PROJECT_ORDER_OPTIONS, SORT_OPTIONS } from './sidebar-workspace-option-items'
 import {
-  WorktreeCardDisplayMenuItem,
   WorktreeCardLayoutMenuItem,
   WorktreeCardPropertiesMenuItem
 } from '../../workspace-card/surface/worktree-card-option-items'
+import { WorktreeCardDisplayMenuItem } from '../../workspace-card/surface/worktree-card-display-menu'
 import {
   getShownWorkspaceViewSections,
   type WorkspaceViewOptionKey,
@@ -240,7 +237,7 @@ export function WorkspaceOptionsMenuItems({
   )
   const runtimeEnvironmentCatalogHydrated = useAppStoreKey('runtimeEnvironmentCatalogHydrated')
   const { hostOptions } = useSidebarHostScopeOptions()
-  const projectScoped = isProjectWindow() || isSingleWorkspaceWindow()
+  const projectScoped = isSecondaryAppWindow()
   const sections = getShownWorkspaceViewSections({
     groupBy,
     hideSleepingWorkspaces: !showSleepingWorkspaces,

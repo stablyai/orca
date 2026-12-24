@@ -15,6 +15,7 @@ const rowContext: Omit<WorktreeItemRowContext, 'settings' | 'getLineageToggleHan
   defaultHostId: LOCAL_EXECUTION_HOST_ID,
   ownershipIndex: EMPTY_WINDOW_OWNERSHIP_LOOKUP,
   groupBy: 'repo',
+  multipleProjects: false,
   groupKeyByRowKey: new Map(),
   groupIndexByRowKey: new Map(),
   agentSendTargetWorktreeId: null,

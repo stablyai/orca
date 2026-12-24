@@ -6,6 +6,11 @@ import { join } from 'node:path'
 import { parse as parseYaml } from 'yaml'
 import { hasReachedAppVersion } from '../../shared/app-lifecycle/identity/app-version'
 import { normalizedOmpProfile } from '../../shared/agent-launch/startup/omp-profile'
+import { parseJsonWithoutByteOrderMark } from '../../shared/text/byte-order-mark'
+import {
+  overlayEnvironmentVariables,
+  readEnvironmentVariable
+} from '../../shared/shell/launch/environment-overlay'
 import type { McpServer } from '../acp/generated/acp-protocol.generated'
 import type { AcpOwnMcpServersLoader } from '../acp/launch/acp-launch-contract'
 import { acpMcpServer, type AcpMcpServerSource } from '../acp/launch/acp-mcp-server'
@@ -32,7 +37,7 @@ function stringRecord(value: unknown): Record<string, string> {
 
 async function readJsonObject(path: string): Promise<Record<string, unknown>> {
   try {
-    return record(JSON.parse(await readFile(path, 'utf8')))
+    return record(parseJsonWithoutByteOrderMark(await readFile(path, 'utf8')))
   } catch {
     // Missing or malformed: OMP skips it too.
     return {}
@@ -43,7 +48,12 @@ async function readJsonObject(path: string): Promise<Record<string, unknown>> {
 async function readOmpSettings(agentDir: string): Promise<Record<string, unknown> | null> {
   for (const name of ['config.yml', 'config.yaml']) {
     try {
-      return record(parseYaml(await readFile(join(agentDir, name), 'utf8')))
+      return record(
+        parseYaml(await readFile(join(agentDir, name), 'utf8'), {
+          maxAliasCount: 50,
+          logLevel: 'error'
+        })
+      )
     } catch (error) {
       if (!(error instanceof Error && 'code' in error && error.code === 'ENOENT')) {
         return null
@@ -53,18 +63,29 @@ async function readOmpSettings(agentDir: string): Promise<Record<string, unknown
   return {}
 }
 
+/** OMP's agent folder when neither a profile nor PI_CODING_AGENT_DIR picks one. */
+export function ompDefaultAgentDir(
+  home: string,
+  env: Readonly<Record<string, string | undefined>>
+): string {
+  return join(home, readEnvironmentVariable(env, 'PI_CONFIG_DIR') || '.omp', 'agent')
+}
+
 /** OMP takes a named profile's folder, under its own home, over PI_CODING_AGENT_DIR. */
 export function ompAgentDir(env: Readonly<Record<string, string>>): string | undefined {
-  const profile = normalizedOmpProfile(env.OMP_PROFILE ?? env.PI_PROFILE)
+  const profile = normalizedOmpProfile(
+    readEnvironmentVariable(env, 'OMP_PROFILE') ?? readEnvironmentVariable(env, 'PI_PROFILE')
+  )
   return profile
     ? join(
-        (process.platform === 'win32' ? env.USERPROFILE : env.HOME) || homedir(),
-        env.PI_CONFIG_DIR || '.omp',
+        readEnvironmentVariable(env, process.platform === 'win32' ? 'USERPROFILE' : 'HOME') ||
+          homedir(),
+        readEnvironmentVariable(env, 'PI_CONFIG_DIR') || '.omp',
         'profiles',
         profile,
         'agent'
       )
-    : env.PI_CODING_AGENT_DIR
+    : readEnvironmentVariable(env, 'PI_CODING_AGENT_DIR')
 }
 
 /** OMP's string forms of `enabled`; anything else counts as unset. */
@@ -147,18 +168,29 @@ export const readOmpMcpServers: AcpOwnMcpServersLoader = async ({ cwd, env, vers
     return []
   }
   const disabledExtensions = new Set(strings(settings.disabledExtensions))
+  const mcpSettings = record(settings.mcp)
   const projectEnabled =
-    (record(settings.mcp).enableProjectConfig ?? settings['mcp.enableProjectConfig']) !== false
+    (mcpSettings.enableProjectConfig ?? settings['mcp.enableProjectConfig']) !== false
+  const allowedServerList = strings(mcpSettings.allowedServers ?? settings['mcp.allowedServers'])
+  const allowedServers = allowedServerList.length > 0 ? new Set(allowedServerList) : null
   const disabled = new Set(strings(user.disabledServers))
   const forced = new Set(strings(user.enabledServers))
   // OMP points PI_CODING_AGENT_DIR at a named profile's folder before it reads these files.
-  const expansionEnv = { ...env, PI_CODING_AGENT_DIR: agentDir }
+  const expansionEnv = overlayEnvironmentVariables(
+    env,
+    { PI_CODING_AGENT_DIR: agentDir },
+    process.platform
+  )
   const claimed = new Set<string>()
   const servers: McpServer[] = []
   // OMP's order: project files before user files, and the first entry of a name owns it.
   for (const file of [...(projectEnabled ? project : []), user, userDot]) {
     for (const [name, raw] of Object.entries(record(file.mcpServers))) {
-      if (claimed.has(name) || disabledExtensions.has(`mcp:${name}`)) {
+      if (
+        (allowedServers && !allowedServers.has(name)) ||
+        claimed.has(name) ||
+        disabledExtensions.has(`mcp:${name}`)
+      ) {
         continue
       }
       claimed.add(name)

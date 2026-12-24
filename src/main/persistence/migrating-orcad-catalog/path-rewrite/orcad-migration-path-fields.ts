@@ -26,6 +26,7 @@ export const ORCAD_MIGRATION_PATH_FIELDS: readonly {
   { at: 'repositories[].worktreeBasePath', kind: 'maybe-absolute' },
   { at: 'repositories[].externalWorktreeInboxBaselinePaths[]', kind: 'absolute' },
   { at: 'repositories[].importedExternalWorktreePaths[]', kind: 'absolute' },
+  { at: 'repositories[].forgottenWorktreePaths[]', kind: 'absolute' },
   { at: 'repositories[].symlinkPaths[]', kind: 'relative' },
   { at: 'repositories[].customWorktreeVisibilitySources[].rootPath', kind: 'absolute' },
   { at: 'projectGroups[].parentPath', kind: 'absolute' },
