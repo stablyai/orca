@@ -4,10 +4,10 @@ import { withTimeoutResult } from '../../../../shared/concurrency/promise-timeou
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import { automaticSwitchCutIdentity } from '../../../providers/accounts/automatic-account-switch'
 import { runTrackedTerminalAccountSwitch } from '../../../telemetry/automatic-account-switch-telemetry'
-import { workspaceRunsOwnAccount } from '../../../providers/accounts/workspace-account-pin'
 import type {
   AutomaticAccountSwitchCut,
   AutomaticAccountSwitchResult,
+  AutomaticAccountSwitchSourceProof,
   AutomaticSwitchAdapter,
   AutomaticSwitchOnwardCause,
   AutomaticSwitchProvider,
@@ -159,10 +159,15 @@ export function maybeRememberTerminalOnward(
   rememberTerminalOnward(map, paneKey, provider, terminal, pty, source, cut, originalId)
 }
 
+export type TerminalSwitchOnward = Pick<
+  ActiveTerminalOnward,
+  'originalId' | 'originalCut' | 'signedOutAt' | 'cause' | 'resetsAt'
+>
+
 export function withTerminalOnwardCut(
   base: AutomaticAccountSwitchCut,
   originalCut: AutomaticAccountSwitchCut['cut'],
-  onward: ActiveTerminalOnward | undefined,
+  onward: TerminalSwitchOnward | undefined,
   onwardAccountId: string | undefined
 ): AutomaticAccountSwitchCut {
   if (!onward || !onwardAccountId) {
@@ -276,21 +281,20 @@ export async function runTerminalSwitch(args: {
   limit: AutomaticSwitchTerminalLimit
   turnEndedAt: number
   account: string | null
-  onward: ActiveTerminalOnward | undefined
+  onward: TerminalSwitchOnward | undefined
   onwardAccount: string | undefined
+  sourceProof?: AutomaticAccountSwitchSourceProof
   hostLaunchHome: TerminalUsageLimitDeps['hostLaunchHome']
   isCurrent: () => boolean
 }): Promise<AutomaticAccountSwitchResult | undefined> {
-  // A workspace pinned while the switch prepares must not move the selection under its pane.
-  const isCurrent = () =>
-    args.isCurrent() && !workspaceRunsOwnAccount(args.adapter.provider, args.pane.pty)
+  const { isCurrent } = args
   const home = await args.hostLaunchHome(args.adapter.provider)
   if (!home || !isCurrent()) {
     return undefined
   }
   const base = buildTerminalSwitchCut({ ...args, terminal: args.adapter.terminal!, home })
   const cut = withTerminalOnwardCut(
-    base,
+    args.sourceProof ? { ...base, sourceProof: args.sourceProof } : base,
     args.onward?.originalCut ?? base.cut,
     args.onward,
     args.onwardAccount

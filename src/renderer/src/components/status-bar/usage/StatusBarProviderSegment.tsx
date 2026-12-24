@@ -25,7 +25,7 @@ import {
   hasUsageData
 } from '../../../../../shared/agent-usage/display/usage-provider-windows'
 import { ProviderIcon } from './provider-usage-labels'
-import { USAGE_WARNING_PERCENT } from './usage-health-tone'
+import { STRONG_USAGE_TRACK_CLASS, USAGE_WARNING_PERCENT } from './usage-health-tone'
 import { UsageBar } from './usage-meter'
 import { UsageErrorAlert, getUsageChipDescription } from './UsageErrorAlert'
 import {
@@ -54,17 +54,6 @@ import { useResetCountdownClock } from '@/components/status-bar/usage/useResetCo
 import { useNow } from '@/lib/window-activity/use-now'
 
 const CALM_STALE_USAGE_MAX_AGE_MS = 30 * 60_000
-
-function MiniBar({
-  usedPct,
-  display
-}: {
-  usedPct: number
-  display: UsagePercentageDisplay
-}): React.JSX.Element {
-  // Why plain: usage is colored only inside a provider's details card, never in the status bar.
-  return <UsageBar usedPercent={usedPct} display={display} className="h-[6px] w-[48px] shrink-0" />
-}
 
 function WindowLabel({
   w,
@@ -395,7 +384,13 @@ export function ProviderSegment({
     <span className={chipClass} title={compactTitle}>
       <ProviderIcon provider={provider} size={12} />
       {!template && mode === 'verbose' && tightest && !compact ? (
-        <MiniBar usedPct={clampUsedPercent(tightest.window.usedPercent)} display={display} />
+        // Why plain: usage is colored only inside a provider's details card, never in the status bar.
+        <UsageBar
+          usedPercent={clampUsedPercent(tightest.window.usedPercent)}
+          display={display}
+          className="h-[6px] w-[48px] shrink-0"
+          trackClassName={STRONG_USAGE_TRACK_CLASS}
+        />
       ) : null}
       {template ? (
         <CustomUsageText template={template} limits={p} display={display} now={activeNow} />
