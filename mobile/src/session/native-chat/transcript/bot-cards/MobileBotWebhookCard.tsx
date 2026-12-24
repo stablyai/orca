@@ -1,6 +1,6 @@
 // The ::orca-webhook card: a webhook to point a service at. Copy fetches the key-bearing link from the bot's host. Only in the hook's own
 // bot's chats; anywhere else, the line that says where the URL is. Rotating stays in Settings.
-import { useContext, useEffect, useState } from 'react'
+import { useContext, useEffect, useRef, useState } from 'react'
 import { AppState, Text, View } from 'react-native'
 import { Webhook } from 'lucide-react-native'
 import {
@@ -100,6 +100,14 @@ export function MobileBotWebhookCard({
   const [read, setRead] = useState<HookRead>({ status: 'loading' })
   const [copy, setCopy] = useState<MobileWebhookCopy>('idle')
   const sheet = useMobileNativeChatDetailsSheet()
+  // A card that is gone copies nothing: the clipboard may hold something else by then.
+  const mounted = useRef(true)
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+    }
+  }, [])
   const toolStyles = useThemedStyles(toolStylesSheet)
   // Until its first call it reads again on its bot's notices and back in the app, so it settles then.
   const uncalled =
@@ -212,7 +220,7 @@ export function MobileBotWebhookCard({
       return
     }
     setCopy('busy')
-    void copyPhoneWebhookUrl(client, directive.hookId, clipboard).then(
+    void copyPhoneWebhookUrl(client, directive.hookId, clipboard, () => mounted.current).then(
       (copied) => setCopy(copied.kind === 'copied' ? 'copied' : 'failed'),
       () => setCopy('failed')
     )
