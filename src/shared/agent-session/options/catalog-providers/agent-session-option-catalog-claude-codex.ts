@@ -103,6 +103,21 @@ const CLAUDE_FAST_MODE: CatalogOption = {
   }
 }
 
+// Claude Code 2.1.357 leaves Ultracode off for these and serves older ids with a newer model.
+export const CLAUDE_MODELS_WITHOUT_ULTRACODE = /claude-(?:haiku-4|sonnet-4|opus-4[-.][56])(?!\d)/i
+
+const CLAUDE_ULTRACODE: CatalogOption = {
+  id: 'ultracode',
+  label: 'Ultracode',
+  category: 'mode',
+  kind: { type: 'boolean', defaultValue: false },
+  apply: agentChoiceCliApply(
+    'claude',
+    [{ kind: 'settings', names: ['--settings'], key: 'ultracode', lift: 'merged-json' }],
+    '--settings'
+  )
+}
+
 const CLAUDE_BUILTIN_MODEL_DESCRIPTIONS = {
   fable: 'Most capable for the hardest, longest-running tasks',
   opus: 'Best for everyday, complex tasks',
@@ -162,6 +177,7 @@ export const CLAUDE_SESSION_OPTION_CATALOG: AgentSessionOptionCatalog = {
     }
   },
   unknownModelOptions: [claudeEffort(true), CLAUDE_FAST_MODE],
+  launchOnlyOptions: [CLAUDE_ULTRACODE],
   listModels: {
     command: `echo '${CLAUDE_MODEL_LIST_STDIN.trim()}' | claude ${CLAUDE_MODEL_LIST_ARGS.join(' ')}`,
     parse: parseClaudeCatalogModels

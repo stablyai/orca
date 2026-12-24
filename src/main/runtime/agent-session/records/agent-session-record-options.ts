@@ -100,9 +100,14 @@ export function pickAgentSessionOption(
   record: AgentSessionRecord,
   { key, value, models: _models, ...at }: AgentSessionOptionPick
 ): AgentSessionRecord {
+  const options = { ...record.options, [key]: value }
+  // Moving to or from the Ultracode effort settles Ultracode itself, so it retires a saved switch.
+  if (key === 'effort' && [value, record.options?.effort].includes('ultracode')) {
+    delete options.ultracode
+  }
   return replaceAgentSessionRecordOptions(record, {
     ...at,
-    options: { ...record.options, [key]: value },
+    options,
     ...(key === 'model' ? { pendingModelChange: null } : {})
   })
 }
@@ -126,8 +131,14 @@ export function recordAgentSessionRanOptions(
   if (saved.model !== undefined && saved.model !== model) {
     return record
   }
+  // Claude's own settings can turn Ultracode on, and set the effort with it: later starts read them again.
+  const unsaved = [
+    'interactionMode',
+    'ultracode',
+    ...(options.ultracode === 'true' ? ['effort'] : [])
+  ]
   const added = Object.entries({ ...options, model }).filter(
-    ([key]) => key !== 'interactionMode' && saved[key] === undefined
+    ([key]) => !unsaved.includes(key) && saved[key] === undefined
   )
   return added.length === 0
     ? record

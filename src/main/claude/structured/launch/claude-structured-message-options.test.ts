@@ -1,3 +1,4 @@
+import { setImmediate as answered } from 'node:timers/promises'
 import { describe, expect, it, vi } from 'vitest'
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { StructuredAgentSessionEventSink } from '../../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink'
@@ -6,6 +7,7 @@ import type {
   ClaudeStreamJsonConnectionHandlers
 } from '../../claude-stream-json-connection'
 import { ClaudeStructuredSessionAdapter } from '../claude-structured-session-adapter'
+import { CLAUDE_EFFORT_FLAG } from '../../cli-capabilities/claude-cli-flag-support'
 import { CLAUDE_STRUCTURED_BASE_OPTIONS } from './claude-structured-launch-resolution'
 
 const SESSION = '00000000-0000-4000-8000-00000000c1a2'
@@ -34,12 +36,30 @@ const EXECUTION_OPTIONS = {
   interactionMode: 'plan'
 } as const
 
-function openHarness() {
+/** Claude's settings.json as it starts, and whether Claude can run Ultracode and answers a settings read. */
+type FakeClaude = {
+  settingsUltracode?: boolean
+  available: boolean
+  refusesSettingsRead?: boolean
+  effortFlag?: 'unknown'
+}
+
+function openHarness(claude?: FakeClaude) {
   let handlers: ClaudeStreamJsonConnectionHandlers = {}
   const sent: Record<string, unknown>[] = []
+  const live = { effort: 'xhigh', ultracode: claude?.settingsUltracode === true }
+  const promptsRanWith: { effort: string; ultracode: boolean }[] = []
   const setModel = vi.fn(async (_model?: string) => {})
   const setPermissionMode = vi.fn(async (_mode: string) => {})
-  const applyFlagSettings = vi.fn(async (_settings: Record<string, unknown>) => {})
+  const applyFlagSettings = vi.fn(async (settings: Record<string, unknown>) => {
+    const effort = String(settings.effortLevel ?? live.effort)
+    // Claude's own rule: an effort change that does not name Ultracode turns it off.
+    live.ultracode =
+      settings.ultracode === undefined
+        ? live.ultracode && effort === live.effort
+        : settings.ultracode === true && claude?.available === true
+    live.effort = effort
+  })
   const backgroundTask = vi.fn(async (_taskId: string) => false)
 
   const sink: StructuredAgentSessionEventSink = {
@@ -59,11 +79,13 @@ function openHarness() {
       providerSessionId: SESSION,
       resumeLeafUuid: null,
       resumesTranscript: false,
-      cliFlag: async () => 'supported',
+      cliFlag: async (flag) =>
+        flag === CLAUDE_EFFORT_FLAG ? (claude?.effortFlag ?? 'supported') : 'supported',
       continuesChain: false
     }),
-    openConnection: async (_launch, connectionHandlers) => {
+    openConnection: async (launch, connectionHandlers) => {
       handlers = connectionHandlers ?? {}
+      live.effort = launch.options.effort ?? live.effort
       const connection: ClaudeStreamJsonConnection = {
         pid: 4243,
         spawned: Promise.resolve(),
@@ -74,6 +96,7 @@ function openHarness() {
             await beforeDispatch()
           }
           sent.push(message)
+          promptsRanWith.push({ ...live })
         },
         close: async () => true,
         interrupt: async () => undefined,
@@ -92,7 +115,16 @@ function openHarness() {
           models: [],
           account: {}
         }),
-        getSettings: async () => ({}),
+        getSettings: async () => {
+          if (!claude) {
+            return {}
+          }
+          await answered()
+          if (claude.refusesSettingsRead) {
+            throw new Error('settings unavailable')
+          }
+          return { applied: { effort: live.effort, ultracode: live.ultracode } }
+        },
         getContextUsage: async () => ({
           categories: [],
           totalTokens: 0,
@@ -116,8 +148,9 @@ function openHarness() {
     handlers.onMessage?.({ ...ROOT, ...message })
   }
 
-  const startSession = async () => {
-    await adapter.acquire({
+  const startSession = async (options?: Record<string, string>) => {
+    const { acquisitionGeneration } = await adapter.acquire({
+      ...(options ? { options } : {}),
       identity: {
         sessionId: 'chat-1',
         workspaceId: 'workspace-1',
@@ -129,6 +162,10 @@ function openHarness() {
       spawnToken: 'spawn-1',
       events: sink
     })
+    if (claude) {
+      const signal = new AbortController().signal
+      await adapter.open({ sessionId: 'chat-1', fence: 1, acquisitionGeneration, signal })
+    }
   }
 
   const startFirstTurn = async (options?: { echoed?: boolean; foregroundToolUseId?: string }) => {
@@ -211,6 +248,7 @@ function openHarness() {
   return {
     adapter,
     sent,
+    promptsRanWith,
     setModel,
     setPermissionMode,
     applyFlagSettings,
@@ -279,6 +317,83 @@ describe('dispatchClaudeMessage mail-notice option handling', () => {
     expect(h.setModel).not.toHaveBeenCalled()
     expect(h.applyFlagSettings).not.toHaveBeenCalled()
     expect(h.setPermissionMode).not.toHaveBeenCalled()
+  })
+})
+
+describe('dispatchClaudeMessage Ultracode', () => {
+  type Harness = ReturnType<typeof openHarness>
+  const dispatch = (h: Harness, id: string, executionOptions: Record<string, string>) =>
+    h.adapter.dispatch({
+      sessionId: 'chat-1',
+      clientMessageId: id,
+      body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: id }] },
+      executionOptions,
+      fence: 1
+    })
+  const finishFirstTurn = (h: Harness) => {
+    const uuid = String(h.sent[0]?.uuid)
+    const message = { role: 'user', content: [{ type: 'text', text: 'first' }] }
+    h.emit(10_100, { type: 'user', uuid, isReplay: true, message })
+    h.finishTurn(uuid)
+  }
+
+  it('is on beside the chosen effort when the first prompt reaches Claude', async () => {
+    for (const effortFlag of [undefined, 'unknown'] as const) {
+      const h = openHarness({ available: true, effortFlag })
+      const saved = { effort: 'max', ultracode: 'true' }
+      await h.startSession(saved)
+      expect(await dispatch(h, 'first', saved)).toMatchObject({
+        state: 'admitted',
+        ranOptions: { effort: 'max', ultracode: 'true' }
+      })
+      expect(h.promptsRanWith).toEqual([{ effort: 'max', ultracode: true }])
+    }
+  })
+
+  it("keeps Ultracode on from Claude's own settings when Orca changes the effort", async () => {
+    const h = openHarness({ settingsUltracode: true, available: true, effortFlag: 'unknown' })
+    await h.startSession({ effort: 'medium' })
+    await dispatch(h, 'first', { effort: 'medium' })
+    finishFirstTurn(h)
+    await dispatch(h, 'second', { effort: 'low' })
+    expect(h.promptsRanWith).toEqual([
+      { effort: 'medium', ultracode: true },
+      { effort: 'low', ultracode: true }
+    ])
+  })
+
+  it("reports Ultracode only Claude's settings asked for, until a pick away from its effort", async () => {
+    const h = openHarness({ settingsUltracode: true, available: true })
+    await h.startSession()
+    expect(await dispatch(h, 'first', {})).toHaveProperty('ranOptions', {
+      effort: 'xhigh',
+      ultracode: 'true'
+    })
+    finishFirstTurn(h)
+    expect(await dispatch(h, 'second', { effort: 'high' })).toHaveProperty('ranOptions', {})
+    expect(h.promptsRanWith).toEqual([
+      { effort: 'xhigh', ultracode: true },
+      { effort: 'high', ultracode: false }
+    ])
+  })
+
+  it('is asked for again until Claude runs it, and reported only from its settings', async () => {
+    const claude: FakeClaude = { available: false }
+    const h = openHarness(claude)
+    const saved = { effort: 'high', ultracode: 'true' }
+    await h.startSession(saved)
+    expect(await dispatch(h, 'first', saved)).toHaveProperty('ranOptions', {
+      effort: 'high',
+      ultracode: 'false'
+    })
+    finishFirstTurn(h)
+    claude.available = true
+    claude.refusesSettingsRead = true
+    expect(await dispatch(h, 'second', saved)).toHaveProperty('ranOptions', {})
+    expect(h.promptsRanWith).toEqual([
+      { effort: 'high', ultracode: false },
+      { effort: 'high', ultracode: true }
+    ])
   })
 })
 

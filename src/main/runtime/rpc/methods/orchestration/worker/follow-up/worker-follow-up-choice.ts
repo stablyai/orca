@@ -49,6 +49,7 @@ export type WorkerFollowUpPlacement = {
   agent?: string
   model?: string
   effort?: string
+  ultracode?: true
   inheritedLaunchPreferences?: true
   reopensTerminal?: true
   /** Earlier task and report, for a fresh agent that cannot reopen the conversation. */
@@ -156,13 +157,14 @@ export async function chooseWorkerFollowUpPlacement(
 function inheritedLaunchPreferencesFor(
   agent: string,
   options: ReturnType<typeof parseStartOptions>
-): Pick<WorkerFollowUpPlacement, 'model' | 'effort' | 'inheritedLaunchPreferences'> {
-  if (options.agent !== agent || (!options.model && !options.effort)) {
+): Pick<WorkerFollowUpPlacement, 'model' | 'effort' | 'ultracode' | 'inheritedLaunchPreferences'> {
+  if (options.agent !== agent || (!options.model && !options.effort && !options.ultracode)) {
     return {}
   }
   return {
     ...(options.model ? { model: options.model } : {}),
     ...(options.effort ? { effort: options.effort } : {}),
+    ...(options.ultracode ? { ultracode: options.ultracode } : {}),
     inheritedLaunchPreferences: true
   }
 }

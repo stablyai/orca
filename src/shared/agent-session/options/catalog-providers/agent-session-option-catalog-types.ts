@@ -75,6 +75,8 @@ export type AgentSessionOptionCatalog = {
   exposesOptionsWithoutModel?: true
   /** Efforts the CLI accepts at launch for an unlisted model beyond its picker menu; launches may pass them, pickers never offer them. */
   unknownModelLaunchOnlyEfforts?: readonly string[]
+  /** Options a launch may name beside any model and effort; pickers never offer them. */
+  launchOnlyOptions?: readonly CatalogOption[]
   composeModelValue?: (modelId: string, values: Record<string, SessionOptionValue>) => string
   /** Discovery may retire seeded IDs that fatally fail launch; it controls membership while the seed retains option menus. */
   discoveredModelsAreAuthoritative?: true

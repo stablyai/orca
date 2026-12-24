@@ -173,7 +173,7 @@ export async function startFederatedWorker(args: FederatedWorkerStartRequest): P
         launch = dropped.requestedLaunch
         warning = joinWorkerStartWarnings(dropped.warning, childWarning)
       },
-      send: ({ model, effort }) =>
+      send: ({ model, effort, ultracode }) =>
         runtime.callOrchestrationWorkerServer(
           server.environmentId,
           'orchestration.federationAttachStart',
@@ -200,6 +200,7 @@ export async function startFederatedWorker(args: FederatedWorkerStartRequest): P
             agent: params.agent,
             model,
             effort,
+            ultracode,
             timeoutMs: budgets.readinessTimeoutMs,
             devMode: params.devMode
           },

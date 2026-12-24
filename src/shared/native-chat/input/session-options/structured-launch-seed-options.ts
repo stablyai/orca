@@ -14,6 +14,9 @@ export const STRUCTURED_LAUNCH_SEED_OPTION_IDS = [
   'serviceTier'
 ] as const
 
+/** Launches also carry Ultracode, which no pick saves for new chats. */
+const LAUNCHED_SEED_OPTION_IDS = [...STRUCTURED_LAUNCH_SEED_OPTION_IDS, 'ultracode'] as const
+
 /** What a launch may hold and a create may seed; the permission mode never rewrites the selection. */
 export const STRUCTURED_LAUNCH_OPTION_IDS = [
   ...STRUCTURED_LAUNCH_SEED_OPTION_IDS,
@@ -27,7 +30,7 @@ export function narrowStructuredLaunchSeedOptions(
   values: Readonly<Record<string, unknown>> | null | undefined
 ): Record<string, string> | undefined {
   const seeded: Record<string, string> = {}
-  for (const id of STRUCTURED_LAUNCH_SEED_OPTION_IDS) {
+  for (const id of LAUNCHED_SEED_OPTION_IDS) {
     const value = values?.[id]
     if (id !== 'fastMode' && !(typeof value === 'string' && value.trim())) {
       continue
@@ -52,7 +55,7 @@ export function parseStructuredLaunchSeedOptions(
   }
   const entries = new Map<string, unknown>(Object.entries(value))
   const parsed: Record<string, string> = {}
-  for (const id of STRUCTURED_LAUNCH_SEED_OPTION_IDS) {
+  for (const id of LAUNCHED_SEED_OPTION_IDS) {
     const encoded = entries.get(id)
     if (
       typeof encoded === 'string' &&

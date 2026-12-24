@@ -1,4 +1,5 @@
-export type WorkerSelection = { model?: string; effort?: string }
+/** `ultracode` is absent where nothing set or reported it. */
+export type WorkerSelection = { model?: string; effort?: string; ultracode?: boolean }
 export type WorkerRuntime = WorkerSelection & { source: 'admitted' }
 export type WorkerSettings = {
   requested?: WorkerSelection
@@ -17,7 +18,10 @@ export function workerSelection(
   if (!isRecord(value)) {
     return undefined
   }
-  const { model, effort } = value
+  const { model } = value
+  // Chats keep Ultracode at xhigh as one effort choice; a worker's settings name the two apart.
+  const effort = value.effort === 'ultracode' ? 'xhigh' : value.effort
+  const ultracode = value.effort === 'ultracode' ? 'true' : String(value.ultracode)
   const selection: WorkerSelection = {}
   if (
     typeof model === 'string' &&
@@ -33,7 +37,10 @@ export function workerSelection(
   ) {
     selection.effort = effort
   }
-  return selection.model || selection.effort ? selection : undefined
+  if ((ultracode === 'true' || ultracode === 'false') && ultracode !== String(omit?.ultracode)) {
+    selection.ultracode = ultracode === 'true'
+  }
+  return Object.keys(selection).length > 0 ? selection : undefined
 }
 
 export function workerSettings(startOptions: unknown): WorkerSettings | undefined {

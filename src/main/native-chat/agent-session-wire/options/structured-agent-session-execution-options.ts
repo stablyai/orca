@@ -23,6 +23,7 @@ export function captureStructuredExecutionOptions(
       : {
           ...(saved.personality ? { personality: saved.personality } : {}),
           ...(saved.interactionMode ? { interactionMode: saved.interactionMode } : {}),
+          ...(saved.ultracode ? { ultracode: saved.ultracode } : {}),
           ...selection
         }
   // A missing Fast pick has a definite baseline on hosts that offer it.

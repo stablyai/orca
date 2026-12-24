@@ -30,7 +30,7 @@ ORCA orchestration send --to <handle or orca_session_id:<id>> --type handoff --s
 The first makes a new worktree, the second starts an agent in one that exists, the third reaches an agent that is already running. Use one of them, once.
 
 - Leave out `--base-branch` unless the user asks for stacked work, "branch from current" or a named base. Put branch context in the prompt.
-- Add `--model <id>` and `--effort <level>` only when the user named them; `--effort` needs `--model`.
+- Add `--model <id>`, `--effort <level>` and `--ultracode` (Claude only) only when the user named them; `--effort` needs `--model`.
 - When the user names no agent, use the one with `default: true` in `ORCA agent installed --json`. Add `--worktree <selector>` to `agent installed` to check where that workspace runs agents.
 - The user's setting decides between a chat and a terminal. Pass `--surface chat|terminal` only when the user asked for one. `terminal create` is for shells, not agents.
 - Read `result.launch`: `outcome.kind` (`structured` is a chat, or `terminal`), `outcome.handle` (the agent's one handle), `receipt.detail` (why) and `prompt.outcome`. An older host gives only `result.agentTerminalHandle`: report it, say the prompt is unconfirmed, and do not launch again.

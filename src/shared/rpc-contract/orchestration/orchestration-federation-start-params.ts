@@ -30,6 +30,7 @@ export const FederationAttachStartParams = lazyZodSchema(() =>
     agent: OptionalString,
     model: OptionalWorkerLaunchPreference,
     effort: OptionalWorkerLaunchPreference,
+    ultracode: z.literal(true).optional(),
     timeoutMs: OptionalFiniteNumber,
     devMode: z.boolean().optional(),
     /** The coordinator's workspace, for `--on <server> --worktree new-child`; sent only to servers

@@ -90,7 +90,8 @@ function launchOptionsFor(
               !option.apply.composedIntoModel &&
               !!option.apply.cli?.length &&
               !!option.apply.launchArgs))
-      )
+      ),
+      ...(catalog.launchOnlyOptions ?? []).filter((option) => values[option.id] !== undefined)
     ]
   }
 }
@@ -179,7 +180,7 @@ function resolveModelOptionLaunch(
 
   const { model, options: modelOptions } = launchOptionsFor(catalog, modelId, values)
   const appliedValues: Record<string, SessionOptionValue> = {}
-  const args: string[] = []
+  let args: string[] = []
   const modelValues = yieldAgentChoicesToArgs(
     agent,
     {
@@ -236,8 +237,11 @@ function resolveModelOptionLaunch(
     if (effective && !readAgentChoiceSettings(effective.value)) {
       continue
     }
-    const compiled = option.apply.launchArgs(value, originalArgs)
-    args.push(...compiled)
+    // The CLI reads one settings flag, so a second settings option joins the first one's JSON.
+    args =
+      settings && agentChoiceSettingsOccurrences(agent, settings.names, args).length > 0
+        ? rewriteAgentChoiceSettings(agent, settings.names, args, settings.key, value)
+        : [...args, ...option.apply.launchArgs(value, originalArgs)]
     appliedValues[option.id] = value
   }
   return { args, appliedValues }

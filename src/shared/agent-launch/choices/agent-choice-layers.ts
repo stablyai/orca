@@ -72,7 +72,8 @@ export function yieldAgentChoicesToArgs<T extends string | boolean>(
       }
       const option =
         options.find((option) => option.id === key) ??
-        catalog.unknownModelOptions?.find((option) => option.id === key)
+        catalog.unknownModelOptions?.find((option) => option.id === key) ??
+        catalog.launchOnlyOptions?.find((option) => option.id === key)
       return !rawModel && (!option || !owns(option.apply))
     })
   )

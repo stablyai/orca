@@ -71,6 +71,9 @@ function allowedTerminalOptionKeys(agent: AgentType): ReadonlySet<string> {
   for (const option of catalog.unknownModelOptions ?? []) {
     keys.add(option.id)
   }
+  for (const option of catalog.launchOnlyOptions ?? []) {
+    keys.add(option.id)
+  }
   for (const model of catalog.models) {
     for (const option of model.options) {
       keys.add(option.id)

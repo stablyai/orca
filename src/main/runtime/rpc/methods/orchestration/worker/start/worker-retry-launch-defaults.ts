@@ -1,5 +1,4 @@
 import { isTuiAgent } from '../../../../../../../shared/agent-launch/catalog/tui-agent-config'
-import { ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY } from '../../../../../../../shared/orchestration/orchestration-runtime-capabilities'
 import type { OrcaRuntimeService } from '../../../../../orca-runtime'
 import type { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
 import { getRemoteDispatch } from '../../../../../orchestration/db/remote-owned/remote-dispatch-records'
@@ -9,11 +8,14 @@ import { OrchestrationError } from '../../../../../orchestration/orchestration-e
 import {
   createPendingWorkerLaunchReceipt,
   formatDroppedInheritedLaunchWarning,
+  hasWorkerLaunchChoice,
   joinWorkerStartWarnings,
   parseRecordedWorkerLaunchOptions,
   resolveFederatedWorkerLaunchPreferences,
+  workerLaunchPreferencesCapability,
   type OrchestrationWorkerLaunchReceipt,
-  type RecordedWorkerLaunchOptions
+  type RecordedWorkerLaunchOptions,
+  type WorkerLaunchChoices
 } from './launch/worker-launch-preferences'
 import {
   retryRemoteHostMismatchError,
@@ -26,18 +28,16 @@ type RetryLaunchRuntime = Partial<
 >
 
 const REMOTE_LAUNCH_PREFERENCE_MESSAGE =
-  /launch-time model selection|only supports --model and --effort in Chat mode|needs a provider\/id model|does not support effort|requested launch preferences|^--effort requires --model\.$/
+  /launch-time model selection|only supports --model and --effort in Chat mode|needs a provider\/id model|does not support (?:effort|Ultracode)|requested launch preferences|^--effort requires --model\.$/
 
-/** Rehydrates `--worktree`, `--agent`, `--model`, and `--effort` from a retried Dispatch when `--terminal` is absent. */
+/** Rehydrates `--worktree`, `--agent`, `--model`, `--effort`, and `--ultracode` from a retried Dispatch when `--terminal` is absent. */
 export async function withRetryWorkerLaunchDefaults<
-  T extends {
+  T extends WorkerLaunchChoices & {
     on?: string
     worktree?: string
     retryOf?: string
     terminal?: string
     agent?: string
-    model?: string
-    effort?: string
     inheritedLaunchPreferences?: boolean
     inheritedWorktree?: boolean
   }
@@ -101,9 +101,10 @@ export async function withRetryWorkerLaunchDefaults<
   }
   const agent = params.agent ?? prior.agent
   const sameAgent = matchesRetriedAgent(runtime, Boolean(params.on), agent, prior)
-  const callerSpecifiedPreferences = params.model !== undefined || params.effort !== undefined
+  const callerSpecifiedPreferences =
+    params.model !== undefined || params.effort !== undefined || params.ultracode !== undefined
   const inheritPreferences =
-    !callerSpecifiedPreferences && sameAgent && Boolean(prior.model || prior.effort)
+    !callerSpecifiedPreferences && sameAgent && hasWorkerLaunchChoice(prior)
   if (agent === params.agent && !inheritPreferences && inherited.worktree === undefined) {
     return params
   }
@@ -113,29 +114,27 @@ export async function withRetryWorkerLaunchDefaults<
     ...(agent !== undefined ? { agent } : {}),
     ...(inheritPreferences && prior.model !== undefined ? { model: prior.model } : {}),
     ...(inheritPreferences && prior.effort !== undefined ? { effort: prior.effort } : {}),
+    ...(inheritPreferences && prior.ultracode ? { ultracode: prior.ultracode } : {}),
     ...(inheritPreferences ? { inheritedLaunchPreferences: true } : {})
   }
 }
 
 export async function prepareRemoteOwnedRetryLaunch<
-  T extends {
+  T extends WorkerLaunchChoices & {
     agent?: string
-    model?: string
-    effort?: string
     worktree?: string
     inheritedLaunchPreferences?: boolean
   }
 >(
   params: T,
   serverName: string,
-  supportsLaunchPreferences: () => Promise<boolean>
+  supports: (capability: string) => Promise<boolean>
 ): Promise<{ params: T; warning?: string }> {
-  if (!params.model && !params.effort) {
+  if (!hasWorkerLaunchChoice(params)) {
     return { params }
   }
-  const capabilities = (await supportsLaunchPreferences())
-    ? [ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY]
-    : []
+  const needed = workerLaunchPreferencesCapability(params.ultracode)
+  const capabilities = (await supports(needed)) ? [needed] : []
   const createsWorktree = params.worktree === 'new-top-level' || params.worktree === 'new-child'
   try {
     const plan = resolveFederatedWorkerLaunchPreferences({
@@ -145,7 +144,7 @@ export async function prepareRemoteOwnedRetryLaunch<
       serverName
     })
     return {
-      params: { ...params, model: plan.model, effort: plan.effort },
+      params: { ...params, model: plan.model, effort: plan.effort, ultracode: plan.ultracode },
       ...(plan.warning ? { warning: plan.warning } : {})
     }
   } catch (error) {
@@ -166,13 +165,14 @@ export async function callRemoteStartWithRetryLaunchFallback<T>(args: {
   }
   model?: string
   effort?: string
+  ultracode?: true
   requestedLaunch?: OrchestrationWorkerLaunchReceipt
   warning?: string
   onFallback?: (dropped: {
     warning: string
     requestedLaunch: OrchestrationWorkerLaunchReceipt
   }) => void
-  send: (overrides: { model: string | undefined; effort: string | undefined }) => Promise<T>
+  send: (overrides: WorkerLaunchChoices) => Promise<T>
 }): Promise<{
   result: T
   requestedLaunch: OrchestrationWorkerLaunchReceipt
@@ -180,7 +180,7 @@ export async function callRemoteStartWithRetryLaunchFallback<T>(args: {
   droppedWarning?: string
 }> {
   const fallbackReceipt = args.requestedLaunch ?? createPendingWorkerLaunchReceipt({ agent: null })
-  const send = async (overrides: { model: string | undefined; effort: string | undefined }) => {
+  const send = async (overrides: WorkerLaunchChoices) => {
     try {
       return await args.send(overrides)
     } catch (error) {
@@ -191,19 +191,19 @@ export async function callRemoteStartWithRetryLaunchFallback<T>(args: {
   }
   try {
     return {
-      result: await send({ model: args.model, effort: args.effort }),
+      result: await send({ model: args.model, effort: args.effort, ultracode: args.ultracode }),
       requestedLaunch: fallbackReceipt,
       warning: args.warning
     }
   } catch (error) {
-    if (!args.inherited || (!args.model && !args.effort) || !isRemoteLaunchRefusal(error)) {
+    if (!args.inherited || !hasWorkerLaunchChoice(args) || !isRemoteLaunchRefusal(error)) {
       throw error
     }
     const droppedWarning = formatDroppedInheritedLaunchWarning(args, error.message)
     const nextLaunch = createPendingWorkerLaunchReceipt({ agent: fallbackReceipt.requested.agent })
     args.onFallback?.({ warning: droppedWarning, requestedLaunch: nextLaunch })
     return {
-      result: await send({ model: undefined, effort: undefined }),
+      result: await send({}),
       requestedLaunch: nextLaunch,
       warning: droppedWarning,
       droppedWarning

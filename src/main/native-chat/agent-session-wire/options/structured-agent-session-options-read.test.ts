@@ -21,7 +21,10 @@ import {
   structuredAgentSessionShownSnapshot
 } from '../../../../shared/agent-session/options/view/structured-agent-session-option-view'
 import { optionRefreshHost } from '../host/testing/structured-agent-session-option-refresh.test-fixture'
-import { pickAgentSessionOption } from '../../../runtime/agent-session/records/agent-session-record-options'
+import {
+  pickAgentSessionOption,
+  recordAgentSessionRanOptions
+} from '../../../runtime/agent-session/records/agent-session-record-options'
 import { commitAgentSessionProviderSwitch } from '../../../runtime/agent-session/records/agent-session-record-provider-switch'
 import { claudeFallbackModelOptions } from '../../../claude/structured/launch/claude-structured-fallback-models'
 import {
@@ -416,6 +419,32 @@ it('keeps the literal effort pick across model picks and shows it only under a m
     effort: 'xhigh',
     acceptedInputSources: { model: 'saved', effort: 'saved' }
   })
+})
+
+it('lets a pick on or off the Ultracode effort settle a saved Ultracode switch', () => {
+  let record: AgentSessionRecord = {
+    ...hostTestRestingOptionsRecord(),
+    options: { model: 'opus', effort: 'max', ultracode: 'true' }
+  }
+  const pick = (value: string) => {
+    const at = { sessionId: 'session-1', fence: record.lease.runtimeFence, models: undefined }
+    record = pickAgentSessionOption(record, { ...at, key: 'effort', value, now: 2 })
+    return record.options
+  }
+
+  expect(pick('high')).toEqual({ model: 'opus', effort: 'high', ultracode: 'true' })
+  expect(pick('ultracode')).toEqual({ model: 'opus', effort: 'ultracode' })
+  expect(pick('low')).toEqual({ model: 'opus', effort: 'low' })
+})
+
+it('saves no effort from a turn on Ultracode, which settings.json may turn off again', () => {
+  const record: AgentSessionRecord = { ...hostTestRestingOptionsRecord(), options: {} }
+  const at = { sessionId: 'session-1', fence: record.lease.runtimeFence, models: undefined, now: 2 }
+  const saved = (options: Record<string, string>) =>
+    recordAgentSessionRanOptions(record, { ...at, model: 'opus', options }).options
+
+  expect(saved({ effort: 'xhigh', ultracode: 'true' })).toEqual({ model: 'opus' })
+  expect(saved({ effort: 'high', ultracode: 'false' })).toEqual({ model: 'opus', effort: 'high' })
 })
 
 it('reconciles unsupported saved effort and blocks cross-model live effort leakage on host readback', async () => {

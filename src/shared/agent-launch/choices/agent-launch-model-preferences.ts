@@ -6,6 +6,7 @@ import {
   findCatalogOption,
   getAgentSessionOptionLaunchCatalog
 } from '../../agent-session/options/agent-session-option-catalog'
+import { CLAUDE_MODELS_WITHOUT_ULTRACODE } from '../../agent-session/options/catalog-providers/agent-session-option-catalog-claude-codex'
 import { piModelOptionIdRefusal } from '../../agent-session/options/catalog-providers/agent-session-option-catalog-pi'
 import {
   launchAcceptsChoice,
@@ -48,12 +49,24 @@ export function checkAgentLaunchModelPreferences(args: {
   surface?: AgentLaunchSurface
   model?: string
   effort?: string
+  ultracode?: boolean
 }): AgentLaunchModelPreferenceCheck {
   if (args.effort && !args.model) {
     return refuse('invalid_argument', '--effort requires --model.')
   }
+  if (args.ultracode) {
+    const offered = getAgentSessionOptionLaunchCatalog(args.agent)?.launchOnlyOptions?.some(
+      (option) => option.id === 'ultracode'
+    )
+    if (!offered || (args.model && CLAUDE_MODELS_WITHOUT_ULTRACODE.test(args.model))) {
+      return refuse(
+        'invalid_argument',
+        `${offered ? `Model ${args.model}` : `Agent ${args.agent}`} does not support Ultracode. Omit --ultracode.`
+      )
+    }
+  }
   if (!args.model) {
-    return { preferences: undefined }
+    return { preferences: args.ultracode ? { ultracode: 'true' } : undefined }
   }
   if (args.agent === 'opencode' && args.createsWorktree) {
     return refuse(
@@ -111,7 +124,8 @@ export function checkAgentLaunchModelPreferences(args: {
 
   const requested: AgentLaunchPreferences = {
     model: args.model,
-    ...(args.effort ? { effort: args.effort } : {})
+    ...(args.effort ? { effort: args.effort } : {}),
+    ...(args.ultracode ? { ultracode: 'true' } : {})
   }
   if (structuredOnly) {
     return { preferences: requested }

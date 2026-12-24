@@ -28,8 +28,8 @@ describe('default worker-show view of a handed-on predecessor', () => {
 
 it('shows admitted choices separately from launch in concise and full output', async () => {
   const client = new RuntimeClient('fixture')
-  const configured = { model: 'opus', effort: 'high' }
-  const runtime = { source: 'admitted', model: 'fallback', effort: 'medium' }
+  const configured = { model: 'opus', effort: 'high', ultracode: true }
+  const runtime = { source: 'admitted', model: 'fallback', effort: 'medium', ultracode: false }
   const startOptions = { launch: { requested: configured, effective: configured }, runtime }
   vi.spyOn(client, 'call').mockResolvedValue({
     result: { ...handedOn, worker: { ...handedOn.worker, startOptions } },
@@ -47,6 +47,8 @@ it('shows admitted choices separately from launch in concise and full output', a
       }
       await show({ client, flags, cwd: '.', json: false })
       expect(output.mock.lastCall?.[0]).toContain('settings.runtime.effort=medium')
+      expect(output.mock.lastCall?.[0]).toContain('settings.configured.ultracode=true')
+      expect(output.mock.lastCall?.[0]).toContain('settings.runtime.ultracode=false')
       await show({ client, flags, cwd: '.', json: true })
       const printed = JSON.parse(output.mock.lastCall?.[0])
       if (full) {
