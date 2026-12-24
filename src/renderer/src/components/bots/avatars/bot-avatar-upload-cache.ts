@@ -19,8 +19,8 @@ const mountedUploads = new Map<
 >()
 const pendingUploads = new Map<string, PendingUpload>()
 const latestUploads = new BoundedMap<string, string>({ maxEntries: 64 })
-// Live unverified upload keys from older hosts; empty for updated hosts.
-const unverifiedUploads = new Set<string>()
+// Unverified keys from older hosts; empty for updated hosts. Capped: a read whose row left is never released.
+const unverifiedUploads = new BoundedMap<string, true>({ maxEntries: 1024 })
 const loadListeners = new Set<(key: string) => void>()
 
 function mountedBotUploadKey(key: string, version: string): string {
@@ -170,7 +170,7 @@ export function botUploadRead(
             if (verified) {
               unverifiedUploads.delete(uploadKey)
             } else {
-              unverifiedUploads.add(uploadKey)
+              unverifiedUploads.set(uploadKey, true)
             }
             const existingMounted = mountedUploads.get(uploadKey)
             if (existingMounted && (verified || !existingMounted.verified)) {

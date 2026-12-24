@@ -69,8 +69,8 @@ export abstract class OrcaRuntimeWithWorkspaceActivityFacts extends OrcaRuntimeW
     return result
   }
 
-  override markPtyStopRequested(ptyId: string): void {
-    super.markPtyStopRequested(ptyId)
+  override markPtyStopRequested(ptyId: string, source?: 'operator'): void {
+    super.markPtyStopRequested(ptyId, source)
     this.refreshWorkspaces(this.ptyWorktreeIds(ptyId))
   }
 

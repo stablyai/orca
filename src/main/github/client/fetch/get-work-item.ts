@@ -10,6 +10,7 @@ import { extractExecError } from '../../../git/command-runner/process-capture/ex
 import { resolveIssueGitHubApiRepositorySource } from '../../repositories/github-api-repository'
 import { resolveGitHubWorkItemLinkRepository } from '../../repositories/github-work-item-link-repository'
 import type { GitHubRepositoryIdentity as GitHubApiRepository } from '../../../../shared/github/repositories/repository-identity'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import type { MainWorkItem } from './../map/work-item-field-coercion'
 import {
   getIssueDetailsViaGraphQL,
@@ -135,7 +136,7 @@ export async function getWorkItemWithRepository(
         }
       } catch (err) {
         // Only genuine issue 404s permit trying a same-number PR; preserve transient failures.
-        const stderr = err instanceof Error ? err.message : String(err)
+        const stderr = errorMessage(err)
         if (classifyGhError(stderr).type !== 'not_found') {
           throw err
         }

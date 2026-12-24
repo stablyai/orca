@@ -51,16 +51,16 @@ export abstract class OrcaRuntimeWithRestoredPaneStart extends OrcaRuntimeWithBu
   abstract isPtyStopRequested(ptyId: string): boolean
   private restoredPanes: PaneStarter | null = null
 
-  /** Publishes the pane's start status (layout-owner build): starting, clear, or failed with its reason. */
+  /** Publishes the pane's start status: starting, clear, or failed with its reason. */
   protected abstract showRestoredPaneStart(
     paneKey: string,
     start: 'starting' | 'clear' | { failed: unknown }
   ): void
 
-  /** Drops a `starting` status no bind or failure replaced (layout-owner build). */
+  /** Drops a `starting` status no bind or failure replaced. */
   protected abstract endRestoredPaneStarting(paneKey: string): void
 
-  /** Whether the pane is held on `boundPtyId` (layout-owner build). */
+  /** Whether the pane is held on `boundPtyId`. */
   protected abstract isRestoredPaneHeld(paneKey: string, boundPtyId: string | undefined): boolean
   protected abstract isRestoredPaneExited(paneKey: string, boundPtyId: string | undefined): boolean
 
@@ -86,7 +86,7 @@ export abstract class OrcaRuntimeWithRestoredPaneStart extends OrcaRuntimeWithBu
     return this.paneStarter().startWith(pane, run, ptyIdOf)
   }
 
-  /** What a view attaching to the pane finds once its in-flight start settled (layout-owner build). */
+  /** What a view attaching to the pane finds once its in-flight start settled. */
   protected async settledPaneStart(
     pane: RestoredPane
   ): Promise<{ ptyId: string | null | undefined; consumed: boolean }> {
@@ -207,7 +207,7 @@ export abstract class OrcaRuntimeWithRestoredPaneStart extends OrcaRuntimeWithBu
     return this.storedPaneBinding(pane) === ptyId
   }
 
-  /** Layout-owner build: a paired desktop's Reopen of the panes main publishes held. */
+  /** A paired desktop's Reopen of the panes main publishes held. */
   reopenHeldTerminalPanes(panes: readonly RestoredPane[]): Promise<NewerDaemonReopenResult> {
     // Why the published layout: its status is the one the desktop's banner showed.
     const { snapshot, unsubscribe } = this.subscribeWorkspaceLayouts(() => {})
