@@ -101,12 +101,19 @@ function* resumeInvocationSteps(
     const launcherWords = words.slice(0, program)
     for (const registration of binaries.get(teams ? 'claude' : binary) ?? []) {
       const history = registration.sessionHistory
-      const resumeArgs = history.parseResumeAfterTerminator
-        ? args
-        : args.slice(0, agentArgTerminatorIndex(registration.definition.agent, args))
-      const invocation = history.parseResumeArgs(resumeArgs)
-      // Prose quotes a bare `$(claude --continue)`; matching every chat of the agent would refuse it.
-      if (invocation && (nesting !== 'substitution' || invocation.target !== null)) {
+      const readResume = (words: readonly string[]) =>
+        history.parseResumeArgs(
+          history.parseResumeAfterTerminator
+            ? words
+            : words.slice(0, agentArgTerminatorIndex(registration.definition.agent, words))
+        )
+      const invocation = readResume(args)
+      // Prose quotes a bare `$(claude --continue)` or `$(cd /r && claude -c)`; matching every chat of
+      // the agent would refuse it. A later command with words after its resume flag is a real one.
+      const quotedInProse =
+        nesting === 'substitution' ||
+        (nesting === 'substitution-end' && !readResume([...args.slice(0, -1), `${args.at(-1)})`]))
+      if (invocation && (invocation.target !== null || !quotedInProse)) {
         invocations.push({
           ...invocation,
           provider: registration.definition.agent,

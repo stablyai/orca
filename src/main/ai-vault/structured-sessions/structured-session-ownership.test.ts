@@ -63,6 +63,7 @@ it('allows a resume quoted in prose but refuses one in a subshell', async () => 
     'Explain what $(claude --continue) prints',
     `The old session is there (claude --resume ${PROVIDER_SESSION}) if needed`,
     'Run it there (cd /repo && claude --continue) first',
+    'Explain $(cd /repo && claude --continue) now',
     '(Reminder) claude --continue restores the chat'
   ]) {
     await expect(
@@ -70,7 +71,11 @@ it('allows a resume quoted in prose but refuses one in a subshell', async () => 
       prose
     ).resolves.toBeUndefined()
   }
-  for (const command of ['(claude --continue)', `echo $(claude --resume ${PROVIDER_SESSION})`]) {
+  for (const command of [
+    '(claude --continue)',
+    `echo $(claude --resume ${PROVIDER_SESSION})`,
+    'x=$(cd /repo && claude -c -p "fix")'
+  ]) {
     await expect(
       assertLegacyAiVaultResumeCommandAllowed(command, ensure, scope),
       command
