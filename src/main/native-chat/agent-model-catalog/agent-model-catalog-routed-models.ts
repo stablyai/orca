@@ -6,6 +6,7 @@ import {
   agentModelRouteSettings
 } from '../../agent-launch/model-routes/agent-model-route-store'
 import type { AgentModelCatalogService } from './agent-model-catalog-service-contract'
+import { AGENT_MODEL_CATALOG_INPUT_CHECK_WAIT_MS } from './agent-model-catalog-listing-waiters'
 
 type Result = Parameters<typeof withAgentModelRouteModels>[2]
 
@@ -46,7 +47,7 @@ export function withRoutedModelsInCatalog(
     deadline?: number
   ) => {
     const sync = agentModelRouteLiveSync()
-    if (!sync) {
+    if (!sync || (result.origin === 'unknown' && result.listingInProgress)) {
       return result
     }
     const live = preserveUnknown
@@ -83,7 +84,18 @@ export function withRoutedModelsInCatalog(
         params.savedOnly === true || params.verifiedOnly === true || params.waitForListing !== true,
         params.deadline
       ),
-    demandAndRead: async (params) => add(params.agent, await service.demandAndRead(params), true)
+    demandAndRead: async (params) => {
+      const deadline = Math.min(
+        params.deadline ?? Number.POSITIVE_INFINITY,
+        Date.now() + AGENT_MODEL_CATALOG_INPUT_CHECK_WAIT_MS
+      )
+      return add(
+        params.agent,
+        await service.demandAndRead(params),
+        params.savedOnly === true || params.verifiedOnly === true,
+        deadline
+      )
+    }
   }
 }
 
