@@ -18,21 +18,35 @@ export class GuestNetworkRecordRelease {
 
   constructor(private readonly send: SendCommand) {}
 
-  noteCommand(method: string, params: Record<string, unknown>, sessionId = ''): void {
+  noteCommand(
+    method: string,
+    params: Record<string, unknown>,
+    sent: Promise<unknown>,
+    sessionId = ''
+  ): void {
     if (!method.startsWith('Network.') || STATELESS_NETWORK_COMMAND.test(method)) {
       return
     }
     const session = this.sessions.get(sessionId)
     if (method === 'Network.disable') {
       this.sessions.delete(sessionId)
-    } else if (method === 'Network.enable') {
-      this.sessions.set(sessionId, {
-        enableParams: params,
-        requests: session?.requests ?? 0,
-        pinned: session?.pinned ?? false
-      })
+    } else if (session && method !== 'Network.enable') {
+      session.pinned = true
     } else {
-      this.sessions.set(sessionId, { enableParams: {}, requests: 0, ...session, pinned: true })
+      // Only accepted commands: a refused enable must not be replayed, nor a made-up session kept.
+      const accepted =
+        method === 'Network.enable' ? { enableParams: params } : { pinned: true as const }
+      void sent.then(
+        () =>
+          this.sessions.set(sessionId, {
+            enableParams: {},
+            requests: 0,
+            pinned: false,
+            ...this.sessions.get(sessionId),
+            ...accepted
+          }),
+        () => {}
+      )
     }
   }
 

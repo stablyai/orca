@@ -164,9 +164,9 @@ export class CdpDebuggerChannel {
       captured.touch = true
       return Promise.resolve({})
     }
-    this.networkRecords.noteCommand(method, params, sessionId)
     const options = { fromDebugger: true }
     const sent = sendGuestCdpCommand(this.webContents, method, params, sessionId, options)
+    this.networkRecords.noteCommand(method, params, sent, sessionId)
     if (active && method === 'Emulation.setUserAgentOverride' && (!active.metrics || own)) {
       active.identity ??= readSettingsEpoch()
     }
