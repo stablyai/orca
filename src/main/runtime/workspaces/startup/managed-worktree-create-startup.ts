@@ -30,16 +30,14 @@ export async function resolveManagedWorktreeCreateStartup(
   args: Omit<RuntimeManagedWorktreeCreateArgs, 'repoSelector' | 'name'>,
   settings: Partial<Pick<GlobalSettings, 'disabledTuiAgents' | 'terminalWindowsShell'>>,
   build: StartupBuilders,
-  gitBashProbe?: SetupGitBashProbe
+  sharedGitBashProbe?: SetupGitBashProbe
 ) {
   const { disabledTuiAgents } = settings
   // A caller's own startup command is already quoted for the shell it last knew about.
-  if (
-    !args.startup &&
-    (!gitBashProbe || gitBashProbe.shell !== settings.terminalWindowsShell?.trim())
-  ) {
-    await refreshGitBashForConfiguredShell(settings.terminalWindowsShell)
-  }
+  const gitBashProbe = args.startup
+    ? undefined
+    : (sharedGitBashProbe ??
+      (await refreshGitBashForConfiguredShell(settings.terminalWindowsShell)))
   const requestedAgent = args.startupAgent ?? args.createdWithAgent
   const requestedAgentEnabled =
     requestedAgent !== undefined ? isTuiAgentEnabled(requestedAgent, disabledTuiAgents) : false
@@ -99,6 +97,7 @@ export async function resolveManagedWorktreeCreateStartup(
     effectiveStartupFollowup,
     startupLaunchRuntime,
     effectiveCreatedWithAgent,
-    effectiveDraftPaste
+    effectiveDraftPaste,
+    gitBashProbe
   }
 }

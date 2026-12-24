@@ -226,11 +226,12 @@ export async function resolveSetupRunnerShellAsync(
     const resolveGitBashShellPath =
       options.resolveGitBashShellPath ??
       ((shell: string) => resolveWindowsGitBashShellPathAsync(shell, { platform }))
-    const path =
-      options.gitBashProbe?.shell === configuredShell
-        ? options.gitBashProbe.path
-        : await resolveGitBashShellPath(configuredShell)
-    if (path) {
+    const probe = options.gitBashProbe
+    // A miss still goes through the cache, so a create that outlives it searches again.
+    if (
+      (probe?.shell === configuredShell && probe.path) ||
+      (await resolveGitBashShellPath(configuredShell))
+    ) {
       // A POSIX terminal can launch bash; each script's shebang still decides its runner format.
       return { family: 'posix' }
     }
