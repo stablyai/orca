@@ -643,4 +643,52 @@ describe('warm read owner catch-up staging', () => {
     await Promise.resolve()
     expect(dockRpc.unsubscribes).toBe(dockRpc.calls)
   })
+
+  it('keeps every other listener and later frame when one listener throws as the hold ends', () => {
+    const sessionId = 'stage-throwing-listener'
+    const chatText = 'private chat text\n    at quoted (/private/notes.txt:1:2)'
+    const recordBreadcrumb = vi.fn()
+    vi.stubGlobal('window', { api: { crashReports: { recordBreadcrumb } } })
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      const owner = warmOwner(sessionId)
+      const fail = (): void => {
+        throw new TypeError(chatText)
+      }
+      owner.subscribe(fail)
+      owner.subscribeCommandsChanged(fail)
+      const drawn: number[] = []
+      owner.subscribe(() => drawn.push(owner.getSnapshot().state.items.length))
+      const commandsChanged = vi.fn()
+      owner.subscribeCommandsChanged(commandsChanged)
+
+      const stopWarm = owner.activate(EFFECTS)
+      transportMock.current!.applyEvent(batchEvent(sessionId, 2, 'missed', { working: true }))
+      transportMock.current!.pushCoalesced(
+        batchEvent(sessionId, 3, 'missed too', { commandsChanged: true })
+      )
+      vi.advanceTimersByTime(2_000)
+      expect(drawn.at(-1)).toBe(3)
+      expect(commandsChanged).toHaveBeenCalled()
+
+      transportMock.current!.pushCoalesced(
+        batchEvent(sessionId, 4, 'the reply', { working: false })
+      )
+      vi.advanceTimersByTime(2_000)
+      expect(drawn.at(-1)).toBe(4)
+      expect(owner.getSnapshot().state.working).toBe(false)
+
+      expect(recordBreadcrumb).toHaveBeenCalledWith({
+        name: 'chat_read_listener_error',
+        data: expect.objectContaining({ listener: 'commands', errorName: 'TypeError' })
+      })
+      const reported = JSON.stringify([recordBreadcrumb.mock.calls, consoleError.mock.calls])
+      expect(reported).toContain('structured-agent-session-read-staging.test.ts')
+      expect(reported).not.toContain('private')
+      stopWarm()
+    } finally {
+      consoleError.mockRestore()
+      vi.unstubAllGlobals()
+    }
+  })
 })
