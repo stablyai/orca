@@ -38,7 +38,7 @@ export type BridgeShellSession = {
   /** Null for a shell too old to name it; the page's own `loadHosts()` then answers with nothing. */
   host: BridgeInitHost | null
   storage: Readonly<Record<string, string>>
-  // Oversize keys are withheld from storage and reject writes locally; older shells omit this additive field (ruling 33.6).
+  // Oversize keys are withheld from storage and reject writes locally; older shells omit this additive field.
   storageOversize: readonly string[]
   ownsHostArea: boolean
   /** The shell's proven host status at this init, unvalidated; null from shells that send none. */

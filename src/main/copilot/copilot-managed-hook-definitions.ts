@@ -13,9 +13,6 @@ const COPILOT_EVENT_BY_CONFIG_KEY = {
   preToolUse: 'PreToolUse',
   postToolUse: 'PostToolUse',
   postToolUseFailure: 'PostToolUseFailure',
-  subagentStart: 'subagentStart',
-  subagentStop: 'SubagentStop',
-  preCompact: 'PreCompact',
   agentStop: 'Stop',
   errorOccurred: 'ErrorOccurred',
   permissionRequest: 'PermissionRequest',
@@ -31,7 +28,13 @@ export const COPILOT_CONFIG_KEYS: ReadonlySet<string> = new Set(
 )
 
 /** Names managed commands carry; renaming one orphans installed Windows hooks, whose ownership check lists them. */
-export const COPILOT_EVENTS = Object.values(COPILOT_EVENT_BY_CONFIG_KEY)
+export const COPILOT_EVENTS: readonly string[] = [
+  ...Object.values(COPILOT_EVENT_BY_CONFIG_KEY),
+  // No longer installed; still listed so upgrades and removals clean up older installs.
+  'subagentStart',
+  'SubagentStop',
+  'PreCompact'
+]
 
 // The script answers {} before any guard, so the skipped-script path answers the same.
 export function getPosixManagedCommand(scriptPath: string, eventName: string): string {
