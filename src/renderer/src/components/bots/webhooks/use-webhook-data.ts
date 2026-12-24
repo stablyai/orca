@@ -165,7 +165,8 @@ export function useWebhookSummary(
   )
 }
 
-const HOST_OFFLINE: WebhookRead<never> = { status: 'failed', error: 'host_offline' }
+const HOST_OFFLINE_ERROR = 'host_offline'
+const HOST_OFFLINE: WebhookRead<never> = { status: 'failed', error: HOST_OFFLINE_ERROR }
 const NOOP_SUBSCRIBE = () => () => {}
 
 /** One hook, read again only while Orca Cloud hasn't taken it yet (or on a change); for a card
@@ -178,7 +179,7 @@ export function usePendingWebhookSummary(
   const live = usePendingSummaryRead(key ?? '__offline__', () =>
     target
       ? callWebhookHost(target, 'webhooks.card', { hookId })
-      : Promise.reject(new Error('host_offline'))
+      : Promise.reject(new Error(HOST_OFFLINE_ERROR))
   )
   return target ? live : HOST_OFFLINE
 }
