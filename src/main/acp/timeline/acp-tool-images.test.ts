@@ -1,6 +1,6 @@
 import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import {
   AgentJournalItemBodySchema,
@@ -27,6 +27,7 @@ const PNG = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=',
   'base64'
 )
+const GIF = Buffer.from('R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==', 'base64')
 
 let stateDirectory: string
 let store: AgentSessionAttachmentStore
@@ -110,27 +111,37 @@ it('keeps a pathless tool image once, by reference, through journal, wire, previ
   ).toBe(false)
 })
 
-it('leaves a read tool on its file path thumbnail', () => {
+it('keeps the newest picture a file read returned, under the name of a file this computer lacks', async () => {
   const lane = new AcpTimelineTranslator({ sessionId: 's', dialect: OPENCODE_ACP_DIALECT })
   lane.openPrompt('p', 1)
-  const read = toolBody(lane, {
-    sessionUpdate: 'tool_call',
-    toolCallId: 'read',
-    title: 'read',
-    kind: 'read',
-    status: 'completed',
-    rawInput: { filePath: '/images/diagram.png' },
-    content: [
-      {
-        type: 'content',
-        content: { type: 'image', mimeType: 'image/png', data: PNG.toString('base64') }
-      }
-    ]
-  })
-  expect(read.outputImagePaths).toBeUndefined()
-  expect(
-    nativeChatToolRunViewedImages([structuredAgentSessionToolCallBlock(read, 'item')])
-  ).toEqual([{ type: 'image-ref', path: '/images/diagram.png' }])
+  const blocks = [GIF, PNG].map((bytes, index) =>
+    structuredAgentSessionToolCallBlock(
+      toolBody(lane, {
+        sessionUpdate: 'tool_call',
+        toolCallId: `read-${index}`,
+        title: 'read',
+        kind: 'read',
+        status: 'completed',
+        rawInput: { filePath: '/agent-host/diagram.png' },
+        content: [
+          {
+            type: 'content',
+            content: {
+              type: 'image',
+              mimeType: bytes === PNG ? 'image/png' : 'image/gif',
+              data: bytes.toString('base64')
+            }
+          }
+        ]
+      }),
+      `item-${index}`
+    )
+  )
+  const [image, ...others] = nativeChatToolRunViewedImages(blocks)
+  expect(others).toEqual([])
+  expect(basename(image!.path!)).toBe('diagram.png')
+  await store.whenWritten(image!.path!)
+  expect((await readFile(image!.path!)).equals(PNG)).toBe(true)
 })
 
 it('keeps one saved image in the first read slot when the file path arrives after the pixels', async () => {
@@ -161,7 +172,7 @@ it('keeps one saved image in the first read slot when the file path arrives afte
         content: {
           type: 'image',
           mimeType: 'image/gif',
-          data: 'R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw=='
+          data: GIF.toString('base64')
         }
       }
     ]

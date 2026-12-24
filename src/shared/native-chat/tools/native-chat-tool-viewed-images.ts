@@ -29,7 +29,7 @@ export function nativeChatToolImageReadPath(
   return path !== null && isRuntimePathAbsolute(path) && isRasterImagePath(path) ? path : null
 }
 
-/** Keep one slot per successful raster read path, preferring the first saved result for that file. */
+/** Keep one slot per successful raster read path, preferring the latest saved result for that file. */
 export function nativeChatToolRunViewedImages(
   blocks: readonly NativeChatBlock[]
 ): NativeChatImageRefBlock[] {
@@ -54,11 +54,9 @@ export function nativeChatToolRunViewedImages(
       // A pathless output must keep its own slot even when a read names the same file.
       call.outputImagePaths?.forEach((stored) => slots.set(stored, stored))
     } else if (nativeChatToolLineLabel(call, result).verb === 'read') {
-      if (slots.get(path) === undefined) {
-        const saved = call.outputImagePaths?.find(Boolean)
-        slots.set(path, saved)
-        hasReplacement ||= saved !== undefined && saved !== path
-      }
+      const saved = call.outputImagePaths?.find(Boolean) ?? slots.get(path)
+      slots.set(path, saved)
+      hasReplacement ||= saved !== undefined && saved !== path
     }
   }
   if (!hasReplacement) {

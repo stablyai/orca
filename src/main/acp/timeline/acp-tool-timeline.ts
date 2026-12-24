@@ -215,12 +215,12 @@ export class AcpToolTimeline {
           })
     }
     // Content replaces the call's snapshot; an update without it keeps the images it had.
-    // A read's file already previews by its path.
+    // A read's image is saved too: its file may be on the agent's own machine, or deleted later.
     const imagePaths =
       update.content == null
         ? previous?.body.outputImagePaths
-        : this.storeImages && nativeChatToolImageReadPath(body) === null
-          ? acpToolImagePaths(update.content)
+        : this.storeImages
+          ? acpToolImagePaths(update.content, nativeChatToolImageReadPath(body))
           : undefined
     if (imagePaths?.length) {
       body.outputImagePaths = imagePaths
