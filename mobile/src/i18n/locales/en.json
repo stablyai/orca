@@ -2079,7 +2079,8 @@
         "permissionAcceptEditsDescription": "Approves file edits and file commands; asks for the rest",
         "permissionAutoDescription": "Reviews approval requests for you",
         "permissionFullAccessCodexDescription": "Never asks; can edit any file and use the network",
-        "permissionFullAccessDescription": "Never asks before edits or commands",
+        "permissionFullAccessDescription": "Never asks; in chats, not even for your ask rules and hooks",
+        "permissionFullAccessSharedDescription": "Never asks before edits or commands",
         "permissionAgentSettings": "{{agent}} settings",
         "permissionFromAgentSettings": "{{mode}}, from {{agent}} settings",
         "clearDescription": "Clear conversation context",
@@ -3362,7 +3363,7 @@
       "goal": "Set a goal"
     },
     "nativeChatCliFork": {
-      "continueInTerminal": "Continue in terminal"
+      "continueInTerminal": "Open a copy in terminal"
     },
     "nativeChatRenderData": {
       "notFoundTitle": "Can't find this conversation yet",
@@ -3991,7 +3992,7 @@
     },
     "terminalChatContinuation": {
       "busy": "Another chat or terminal is opening. Wait, then try again.",
-      "continueInChat": "Continue in chat",
+      "continueInChat": "Resume in new chat",
       "failed": "Couldn't continue in chat. {{detail}}",
       "failedAfterClose": "Couldn't continue in chat. {{detail}} The conversation is in Agent History.",
       "otherJob": "{{process}} is running in this terminal. Quit it, then continue in chat.",

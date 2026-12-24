@@ -18215,7 +18215,7 @@
             "resumeInNewNativeChat": "Reprendre dans un nouveau chat",
             "resumeInNewCli": "Reprendre dans un nouveau terminal",
             "resumeInNewCliTooltipFork": "Démarre une nouvelle session de l’agent de terminal avec une copie de cette conversation.",
-            "resumeInNewCliTooltipChat": "Ce chat reste inchangé."
+            "resumeInNewCliTooltipChat": "Ce chat conserve sa propre session et le travail en cours."
           },
           "AiVaultSessionDeleteDialog": {
             "description": "« {{value0}} » sera supprimée. Une fois supprimée, elle ne pourra plus être reprise depuis la ligne de commande de {{value1}} non plus.",
@@ -23352,7 +23352,7 @@
         "permissionAgentSettingsUsedHint": "Utilise vos paramètres d’autorisation de {{agent}}.",
         "permissionAgentSettingsUnnamedHint": "Utilise vos paramètres d’autorisation de {{agent}}. Orca ne peut pas afficher ce mode.",
         "permissionFromAgentSettings": "{{mode}}, d’après les paramètres de {{agent}}",
-        "permissionFullAccessDescription": "Ne demande jamais avant les modifications ou les commandes",
+        "permissionFullAccessDescription": "Ne demande jamais ; dans les chats, pas même pour vos règles ask et vos hooks",
         "permissionFullAccessCodexDescription": "Ne demande jamais ; peut modifier n’importe quel fichier et utiliser le réseau",
         "permissionFullAccessSharedDescription": "Ne demande jamais avant les modifications ou les commandes",
         "pasteFailed": "Échec du collage.",
@@ -25471,6 +25471,7 @@
     "tab": {
       "bar": {
         "SortableTabContextMenu": {
+          "openTerminalCopy": "Ouvrir une copie dans le terminal",
           "switchToTerminalView": "Continuer dans le terminal",
           "switchToChatView": "Continuer dans le chat",
           "allowAutoClose": "Autoriser la fermeture automatique",
@@ -26053,7 +26054,7 @@
         "claudeArtifactToolSearchPublish": "publier",
         "claudeArtifactToolSearchTokens": "jetons",
         "claudeArtifactToolTitle": "Claude Artifacts",
-        "continueInTerminalButtonTitle": "Afficher le bouton « Continuer dans le terminal »",
+        "continueInTerminalButtonTitle": "Afficher le bouton « Ouvrir une copie dans le terminal »",
         "continueInTerminalButtonSearchCli": "CLI",
         "backgroundCompactionToggleLabel": "Activer ou désactiver la compaction en arrière-plan",
         "backgroundCompactionTitle": "Compaction en arrière-plan",
@@ -27985,11 +27986,11 @@
     "createReviewFailure": {
       "authRequiredCommand": "{{providerName}} n'est pas authentifié. Étape suivante : exécutez {{command}} dans cet environnement.",
       "authRequiredVariable": "{{providerName}} n'est pas authentifié. Étape suivante : définissez {{variable}} dans cet environnement.",
-      "authRequiredGitea": "Gitea n’est pas authentifié. Étape suivante : définissez ORCA_GITEA_TOKEN et l’URL de votre serveur Gitea dans Paramètres > Intégrations (ou ORCA_GITEA_API_BASE_URL) dans cet environnement.",
+      "authRequiredGitea": "Gitea n’est pas authentifié. Étape suivante : définissez ORCA_GITEA_TOKEN dans cet environnement (sous macOS et Linux, dans le profil de votre shell) et redémarrez Orca. Dans Paramètres > Intégrations, saisissez uniquement l’URL de votre serveur Gitea (ou définissez ORCA_GITEA_API_BASE_URL).",
       "authRequiredBitbucket": "Bitbucket n'est pas authentifié. Étape suivante : connectez Bitbucket dans Paramètres > Intégrations, ou définissez ORCA_BITBUCKET_* dans cet environnement.",
       "signInHintCommand": "Exécutez {{command}} dans cet environnement",
       "signInHintVariable": "Définissez {{variable}} dans cet environnement",
-      "signInHintGitea": "Définissez ORCA_GITEA_TOKEN et l’URL de votre serveur Gitea dans Paramètres > Intégrations",
+      "signInHintGitea": "Définissez ORCA_GITEA_TOKEN dans cet environnement et l’URL de votre serveur Gitea dans Paramètres > Intégrations",
       "signInHintBitbucket": "Connectez Bitbucket dans Paramètres > Intégrations",
       "dirty": "commitez ou abandonnez les modifications locales avant de créer une {{reviewLabel}}.",
       "detachedHead": "passez sur une branche avant de créer une {{reviewLabel}}.",
@@ -36237,7 +36238,6 @@
     "updateAllCount_one": "Tout mettre à jour ({{count}})",
     "updateAllCount_many": "Tout mettre à jour ({{count}})",
     "updateAllCount_other": "Tout mettre à jour ({{count}})",
-    "updateFailedFallback": "Échec de la mise à jour.",
     "updateAvailable": "Mise à jour disponible"
   },
   "backgroundWorkerPaused": {

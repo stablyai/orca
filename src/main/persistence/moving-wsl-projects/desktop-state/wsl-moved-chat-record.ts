@@ -141,25 +141,6 @@ export function wslMovedRecordKey(project: { kind: WslMovedProjectKind; id: stri
   return `${project.kind}:${project.id}`
 }
 
-export function sameWslMovedProjects(
-  left: readonly WslMovedProject[],
-  right: readonly WslMovedProject[]
-): boolean {
-  return (
-    left.length === right.length &&
-    left.every((project, index) => {
-      const other = right[index]
-      return (
-        project.kind === other.kind &&
-        project.id === other.id &&
-        project.displayName === other.displayName &&
-        project.path === other.path &&
-        project.distro === other.distro
-      )
-    })
-  )
-}
-
 export type WslMovedChatRecordInputs = {
   /** What the retained rows and the move journal say today. */
   derived: readonly WslMovedProject[]
