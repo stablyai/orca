@@ -14,9 +14,11 @@ const look = async (t, tag, live = true) => { log(`=== ${t}`); if (live) { log('
 const kill = () => step('kill', async () => (await q.killApp()).slice(0, 40))
 const quit = () => step('quit', async () => (await q.quitApp()).slice(0, 60))
 const paths = (w) => [`\\\\wsl.localhost\\qarun\\home\\u\\${w}\\cw`, `/home/u/${w}/cw`]
+const other = (w) => `\\\\wsl.localhost\\qarun\\home\\u\\${w}\\grp\\in`
+const row2 = (p) => q.click(`const w=Object.values(g().worktreesByRepo).flat().find(w=>w.path===A.p);const e=[...document.querySelectorAll('[role=option][data-worktree-id]')].find(e=>e.dataset.worktreeId===w?.id);if(!e)return [...document.querySelectorAll('[data-worktree-id]')].map(e=>e.dataset.worktreeId.slice(36)).slice(0,8).join();e.scrollIntoView({block:'center'});await zz(400);const r=e.getBoundingClientRect();return [r.x+r.width/3,r.y+r.height/2]`, { p })
 async function begin(tag, w) {
   q.hold('qarun'); log(guest('qarun', 'guest-811.sh', w, 'unused' + w, '', '')); await step('start app', () => q.startApp(tag, off)); await step('settings', q.basics)
-  await step('add project', () => js(`const r=await g().addRepoPath(A.p,'git');await zz(4000);return g().worktreesByRepo[r.id].map(w=>w.path)`, { p: paths(w)[0] })); await step('add host', () => q.addHost('qarun'), 300); await step('open it', () => openIt(paths(w)[0]))
+  await step('add project', () => js(`const r=await g().addRepoPath(A.p,'git');await zz(4000);return g().worktreesByRepo[r.id].map(w=>w.path)`, { p: paths(w)[0] })); await step('add a second project', () => js(`const r=await g().addRepoPath(A.p,'git');await zz(4000);return g().worktreesByRepo[r.id].map(w=>w.path)`, { p: other(w) })); await step('add host', () => q.addHost('qarun'), 300); await step('open it', () => openIt(paths(w)[0]))
 }
 // polls for a move without touching anything but the project, which is opened again every 90 s as a user would
 async function watch(tag, w, ms, until = null, alone = false) {
@@ -38,15 +40,17 @@ const cases = {
     await step('CONTROL start, switch on', () => q.startApp(tag, ON)); await step('open it', () => openIt(paths(w)[0])); log(`MOVED WITH ON: ${await watch(tag, w, 420000, (m) => m)}`); await look('control', tag); await kill()
   },
   // Orca killed in the commit step, distro stopped; later the distro is started by the user
+  // how: connect | open (distro stopped first) | running (distro stays up, nobody clicks anything)
   async cut(tag, w, how, delay) {
     use(NEW); await begin(tag, w); await js(`window.__ed=[];window.api.wslMove.onProgress(e=>window.__ed.push(e.step+(e.phase?':'+e.phase:'')));return 1`); const done = q.moveAll('qarun').catch((e) => String(e.message).slice(0, 80)), t0 = Date.now(); let seen = null
     while (Date.now() - t0 < 90000 && !seen) { try { seen = await js(`return window.__ed.find(x=>/^switching/.test(x))?window.__ed:null`) } catch {} if (!seen) await q.sleep(15) }
     if (delay) await q.sleep(delay); log((await q.killApp()).slice(0, 40) + ` killed ${delay} ms after the commit step began: ${JSON.stringify(seen)}`); await look('killed', tag, false); void done
+    if (how === 'running') { await step('start, distro running, switch 0, nothing clicked', () => q.startApp(tag, S0)); await watch(tag, w, 150000, null, true); await look('settled by itself?', tag); await quit(); await step('restart, switch 0', () => q.startApp(tag, S0)); await watch(tag, w, 40000, null, true); await look('after a restart', tag); return void await kill() }
     for (let i = 0; i < 4; i++) { await step('stop the distro, wait 20 s', () => q.stopDistro('qarun')); if (!q.running().includes('qarun')) break }
     if (!journal(tag).some((x) => /blobs-transferred/.test(x))) log('NOTE: this move was not left in doubt')
-    await step('start Orca, distro stopped, switch 0', () => q.startApp(tag, S0)); log('distro must stay stopped'); await watch(tag, w, 100000); await look('distro stopped', tag)
+    await step('start Orca, distro stopped, switch 0', () => q.startApp(tag, S0)); log('distro must stay stopped'); await watch(tag, w, 100000, null, true); await look('distro stopped', tag)
     q.hold('qarun'); log(`distro started by the user, running [${q.running()}]`)
-    if (how === 'connect') { await row(tag + '-connect'); log('Connect: ' + await q.click(q.rect(`[...document.querySelectorAll('[data-settings-section="wsl-hosts"] button')].find(b=>/^Connect$/.test(b.innerText.trim()))`))); await q.leaveSettings() } else await step('open its project', () => openIt(paths(w)[0]))
+    if (how === 'connect') { await row(tag + '-connect'); log('Connect: ' + await q.click(q.rect(`[...document.querySelectorAll('[data-settings-section="wsl-hosts"] button')].find(b=>/^Connect$/.test(b.innerText.trim()))`))); await q.leaveSettings() } else log('a real click on the other project of the distro: ' + await row2(other(w)))
     await watch(tag, w, 180000); await look('distro running again', tag); await step('typing works: open it', () => openIt(paths(w)[0]).catch(String)); await quit()
     await step('restart, switch 0', () => q.startApp(tag, S0)); await watch(tag, w, 60000); await look('after a restart', tag); await kill(); q.hold('qarun')
   },
@@ -56,8 +60,18 @@ const cases = {
     log('Connect on launch ' + JSON.stringify(await sw(false))); await js(`window.__ed=[];window.api.wslMove.onProgress(e=>window.__ed.push(e.step));return 1`); const done = q.moveAll('qarun').catch(String), t0 = Date.now(); let seen = false; while (Date.now() - t0 < 90000 && !seen) { try { seen = await js(`return window.__ed.includes('switching')`) } catch {} if (!seen) await q.sleep(15) } log((await q.killApp()).slice(0, 40)); void done; await look('killed', tag, false); if (!journal(tag).some((x) => /blobs-transferred/.test(x))) log('NOTE: this move was not left in doubt')
     await step('start, distro running, switch 0', () => q.startApp(tag, S0)); const hosts = () => js(`return [g().activeWorktreeId?.replace(/^.*?::/,''),(await window.api.runtimeEnvironments.wslHosts.getStatuses()).map(x=>x.distro+'='+x.state),await window.api.runtimeEnvironments.wslHosts.getConnectOnLaunch()]`)
     if ((await hosts())[0] !== P) log('NOTE: the project is not the one on screen: ' + JSON.stringify(await hosts())); for (let i = 0; i < 12; i++) { log(`${i * 10} s, nothing clicked: ` + JSON.stringify(await hosts()) + ' ' + JSON.stringify(journal(tag))); await q.sleep(10000) } await q.shot(tag + '-untouched')
-    log('click its row in the sidebar: ' + await q.click(`const w=Object.values(g().worktreesByRepo).flat().find(w=>w.path===A.p);const e=[...document.querySelectorAll('[data-worktree-id]')].find(e=>e.offsetParent&&e.dataset.worktreeId===w.id);if(!e)return [...document.querySelectorAll('[data-worktree-id]')].map(e=>e.dataset.worktreeId).slice(0,8).join();e.scrollIntoView({block:'center'});await zz(300);const r=e.getBoundingClientRect();return [r.x+r.width/3,r.y+r.height/2]`, { p: P }))
-    for (let i = 0; i < 12; i++) { log(`${i * 10} s after the click: ` + JSON.stringify(await hosts()) + ' ' + JSON.stringify(journal(tag))); await q.sleep(10000) } await look('two minutes after the click', tag); await kill()
+    const after = async (t, n) => { for (let i = 0; i < n; i++) { log(`${i * 10} s after ${t}: ` + JSON.stringify(await hosts()) + ' ' + JSON.stringify(journal(tag))); await q.sleep(10000) } }
+    log('click the project already shown: ' + await row2(P)); await after('that click', 6); await q.shot(tag + '-shown-clicked'); log('click the other project: ' + await row2(other(w))); await after('clicking the other one', 12); await look('two minutes after the click', tag); await kill()
+  },
+  // a move in doubt and a host that Orca itself stopped as idle. To get both, Orca runs with the WSL hosts setting off until the host is idle, then the setting goes on
+  async idle(tag, w) {
+    use(NEW); await begin(tag, w); await js(`window.__ed=[];window.api.wslMove.onProgress(e=>window.__ed.push(e.step));return 1`); const done = q.moveAll('qarun').catch(String), t0 = Date.now(); let seen = false; while (Date.now() - t0 < 90000 && !seen) { try { seen = await js(`return window.__ed.includes('switching')`) } catch {} if (!seen) await q.sleep(15) } log((await q.killApp()).slice(0, 40)); void done; await look('killed', tag, false)
+    await step('start with moves off by environment, only to change the setting', () => q.startApp(tag, off)); log('setting: ' + await q.setBridge(false)); await step('open Home', () => js(`const w=Object.values(g().worktreesByRepo).flat().find(w=>/projects[\\\\/]Home/.test(w.path));g().setActiveView('terminal');g().setActiveWorktree(w.id);await zz(4000);return w.path`)); await quit(); log('JOURNAL ' + JSON.stringify(journal(tag)))
+    await step('start, switch 0, setting off, Home on screen', () => q.startApp(tag, S0)); const hosts = () => js(`return [g().activeWorktreeId?.replace(/^.*?::/,''),(await window.api.runtimeEnvironments.wslHosts.getStatuses()).map(x=>x.distro+'='+x.state)]`); let last = '', idle = false
+    for (const t = Date.now(); Date.now() - t < 1500000 && !idle; await q.sleep(5000)) { const h = JSON.stringify([await hosts(), journal(tag), q.running()]); if (h !== last) log(`${Math.round((Date.now() - t) / 1000)} s: ${last = h}`); idle = /=idle/.test(h) } if (!idle) { log('HOST NEVER IDLE, case stopped'); return void await kill() }
+    if (!journal(tag).some((x) => /blobs-transferred/.test(x))) log('NOTE: the move is not in doubt any more'); log('setting on: ' + await q.setBridge(true)); log('RECORD ' + record(tag).join())
+    last = ''; for (const t = Date.now(); Date.now() - t < 780000; await q.sleep(5000)) { const h = JSON.stringify([await hosts(), journal(tag), q.running(), record(tag).map((x) => (x.match(/"state":\{[^}]*\}/g) || []).join())]); if (h !== last) log(`untouched ${Math.round((Date.now() - t) / 1000)} s: ${last = h}`) } log('13 minutes untouched: ' + JSON.stringify(await hosts())); await q.shot(tag + '-untouched')
+    log('click another project of the distro: ' + await row2(other(w))); for (let i = 0; i < 12; i++) { log(`${i * 10} s after: ` + JSON.stringify(await hosts()) + ' ' + JSON.stringify(journal(tag))); await q.sleep(10000) } await look('two minutes after the click', tag); await kill()
   },
   // v1.4.322 waits on a busy terminal; asked: the user pressed the row's button there, so the move is theirs and must still finish
   async waiting(tag, w, asked) {
