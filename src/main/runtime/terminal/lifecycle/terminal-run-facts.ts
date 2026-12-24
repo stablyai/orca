@@ -3,6 +3,7 @@ import {
   type PtySpawnCommitOrigin
 } from '../../../persistence/loading-store/terminal-bindings/pty-binding-span'
 import {
+  isTerminalHoverOrWheelReportOnly,
   isTerminalPointerReportOnly,
   isUntypedTerminalInput
 } from '../../../../shared/terminal/input/terminal-untyped-input'
@@ -53,6 +54,7 @@ export class TerminalRunFactsRegister {
   private readonly lastInputAtByPtyId = new Map<string, number>()
   private readonly lastDrivingInputAtByPtyId = new Map<string, number>()
   private readonly heldMailNoticeAtByPtyId = new Map<string, number>()
+  private readonly lastAttentionInputAtByPtyId = new Map<string, number>()
   private readonly lastTypedInputAtByPtyId = new Map<string, number>()
   private readonly typedInputRevisionByPtyId = new Map<string, number>()
   private readonly userOpenedByPtyId = new Set<string>()
@@ -106,6 +108,7 @@ export class TerminalRunFactsRegister {
       this.lastDrivingInputAtByPtyId.delete(commit.id)
       this.heldMailNoticeAtByPtyId.delete(commit.id)
       this.lastTypedInputAtByPtyId.delete(commit.id)
+      this.lastAttentionInputAtByPtyId.delete(commit.id)
       this.typedInputRevisionByPtyId.delete(commit.id)
       this.userOpenedByPtyId.delete(commit.id)
       this.unattributedDraftSeenAtByPtyId.delete(commit.id)
@@ -136,6 +139,9 @@ export class TerminalRunFactsRegister {
     if (isDrivingInputKind(inputKind)) {
       if (inputKind === 'driving') {
         this.lastDrivingInputAtByPtyId.set(ptyId, now)
+        if (!isTerminalHoverOrWheelReportOnly(data)) {
+          this.lastAttentionInputAtByPtyId.set(ptyId, now)
+        }
         if (!isTerminalPointerReportOnly(data)) {
           this.lastTypedInputAtByPtyId.set(ptyId, now)
           this.typedInputRevisionByPtyId.set(ptyId, this.readTypedInputRevision(ptyId) + 1)
@@ -204,6 +210,12 @@ export class TerminalRunFactsRegister {
     return this.lastDrivingInputAtByPtyId.get(ptyId) ?? null
   }
 
+  /** Like readLastDrivingInputAt, but input that may have left a draft: clicks count, since they can
+   *  paste or pick in a TUI; the pointer passing over or scrolling the pane doesn't. */
+  readLastAttentionInputAt(ptyId: string): number | null {
+    return this.lastAttentionInputAtByPtyId.get(ptyId) ?? null
+  }
+
   /** A mailbox notice stayed in the composer after its Enters: its draft holds delivery as typing does. */
   noteHeldMailNotice(ptyId: string, now = Date.now()): void {
     this.heldMailNoticeAtByPtyId.set(ptyId, now)
@@ -265,6 +277,7 @@ export class TerminalRunFactsRegister {
     this.lastDrivingInputAtByPtyId.delete(ptyId)
     this.heldMailNoticeAtByPtyId.delete(ptyId)
     this.lastTypedInputAtByPtyId.delete(ptyId)
+    this.lastAttentionInputAtByPtyId.delete(ptyId)
     this.typedInputRevisionByPtyId.delete(ptyId)
     this.userOpenedByPtyId.delete(ptyId)
     this.unattributedDraftSeenAtByPtyId.delete(ptyId)

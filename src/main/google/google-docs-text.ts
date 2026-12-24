@@ -3,8 +3,9 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import {
+  collectParagraphLinks,
   ParagraphElementSchema,
-  renderParagraphElements,
+  renderParagraphElement,
   type ParagraphElement
 } from './google-docs-paragraph-element'
 
@@ -91,7 +92,8 @@ export const DocumentSchema = lazyZodSchema(() =>
     revisionId: z.string().optional(),
     title: z.string().default(''),
     tabs: z.array(TabSchema).default([]),
-    body: Segment.optional()
+    body: Segment.optional(),
+    footnotes: z.record(z.string(), Segment).optional()
   })
 )
 export type GoogleDocument = z.infer<typeof DocumentSchema>
@@ -105,7 +107,8 @@ export function flatTabs(doc: GoogleDocument): Tab[] {
       walk(tab.childTabs ?? [])
     }
   }
-  walk(doc.tabs.length ? doc.tabs : [{ documentTab: { body: doc.body } }])
+  const legacy = { documentTab: { body: doc.body, footnotes: doc.footnotes } }
+  walk(doc.tabs.length ? doc.tabs : [legacy])
   return all
 }
 
@@ -115,13 +118,29 @@ const NUMBERED = /DECIMAL|ALPHA|ROMAN/
 export function renderDocument(doc: GoogleDocument): { text: string; suggestions: number } {
   const suggestions = new Set<string>()
   const tabs = flatTabs(doc)
-  const parts = tabs.map((tab) => {
+  const parts = tabs.map((tab, tabIndex) => {
     const lists = tab.documentTab?.lists ?? {}
+    const footnotes = new Map<string, string>()
+    const links = new Set<string>()
     const paragraphText = (element: Element) =>
-      renderParagraphElements(element.paragraph?.elements ?? [], suggestions).replaceAll(
-        String.fromCharCode(11),
-        '\n'
-      )
+      (element.paragraph?.elements ?? [])
+        .map((part) => {
+          const reference = part.footnoteReference
+          const id = reference?.footnoteId
+          if (!id || !reference || part.textRun) {
+            return renderParagraphElement(part, suggestions)
+          }
+          const label =
+            footnotes.get(id) ??
+            `${tabs.length > 1 ? `${tabIndex + 1}-` : ''}${reference.footnoteNumber || footnotes.size + 1}`
+          footnotes.set(id, label)
+          return renderParagraphElement(
+            { textRun: { ...reference, content: `[^${label}]` } },
+            suggestions
+          )
+        })
+        .join('')
+        .replaceAll(String.fromCharCode(11), '\n')
     const render = (content: Element[]): string[] =>
       content.flatMap((element) => {
         if (element.table) {
@@ -141,6 +160,7 @@ export function renderDocument(doc: GoogleDocument): { text: string; suggestions
         if (!element.paragraph) {
           return []
         }
+        collectParagraphLinks(element.paragraph.elements ?? [], links)
         const text = paragraphText(element)
         const style = element.paragraph.paragraphStyle?.namedStyleType ?? ''
         const heading = /^HEADING_(\d)$/.exec(style)?.[1]
@@ -160,8 +180,23 @@ export function renderDocument(doc: GoogleDocument): { text: string; suggestions
         ]
       })
     const body = render(tab.documentTab?.body?.content ?? []).join('\n')
+    const notes = [...footnotes].map(([id, label]) => {
+      const content = tab.documentTab?.footnotes?.[id]?.content
+      const lines = (content ? render(content).join('\n') : '(footnote content unavailable)').split(
+        '\n'
+      )
+      return [
+        `[^${label}]: ${lines[0] ?? ''}`,
+        ...lines.slice(1).map((line) => `    ${line}`)
+      ].join('\n')
+    })
+    const sections = [body, ...notes]
+    if (links.size) {
+      sections.push(`Links\n- ${[...links].join('\n- ')}`)
+    }
+    const text = sections.join('\n\n')
     const title = tab.tabProperties?.title
-    return tabs.length > 1 && title ? `=== Tab: ${title} ===\n${body}` : body
+    return tabs.length > 1 && title ? `=== Tab: ${title} ===\n${text}` : text
   })
   return {
     text: parts

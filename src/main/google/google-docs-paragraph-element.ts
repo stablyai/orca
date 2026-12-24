@@ -20,6 +20,13 @@ export const ParagraphElementSchema = lazyZodSchema(() => {
         ...suggestions
       })
       .optional(),
+    footnoteReference: z
+      .object({
+        footnoteId: z.string().optional(),
+        footnoteNumber: z.string().optional(),
+        ...suggestions
+      })
+      .optional(),
     person: z
       .object({
         personProperties: z.object({ name: z.string().optional(), email: z.string() }),
@@ -50,6 +57,26 @@ function labeledValue(label: string | undefined, value: string): string {
   return label && label !== value ? `${label} (${value})` : value
 }
 
+// A label may span text runs. Keep its destination out of the text copied for edits.
+export function collectParagraphLinks(parts: ParagraphElement[], links: Set<string>): void {
+  let label = ''
+  for (const [index, part] of parts.entries()) {
+    const url = part.textRun?.textStyle?.link?.url
+    if (!url) {
+      continue
+    }
+    label += part.textRun?.content ?? ''
+    if (parts[index + 1]?.textRun?.textStyle?.link?.url === url) {
+      continue
+    }
+    const text = label.trim()
+    if (text && text !== url && `mailto:${text}` !== url) {
+      links.add(labeledValue(text, url))
+    }
+    label = ''
+  }
+}
+
 function elementText(part: ParagraphElement): string {
   if (part.textRun) {
     return (part.textRun.content ?? '').replace(/\n$/, '')
@@ -65,7 +92,7 @@ function elementText(part: ParagraphElement): string {
   return part.dateElement?.dateElementProperties.displayText ?? ''
 }
 
-function renderParagraphElement(part: ParagraphElement, suggestions: Set<string>): string {
+export function renderParagraphElement(part: ParagraphElement, suggestions: Set<string>): string {
   const element = part.textRun ?? part.person ?? part.richLink ?? part.dateElement
   if (!element) {
     return ''
@@ -82,27 +109,4 @@ function renderParagraphElement(part: ParagraphElement, suggestions: Set<string>
     : element.suggestedInsertionIds?.length
       ? `[+${content}+]`
       : content
-}
-
-/** A link can span several text runs when only part of its label is bold or italic. */
-export function renderParagraphElements(
-  parts: ParagraphElement[],
-  suggestions: Set<string>
-): string {
-  const text: string[] = []
-  let label = ''
-  for (const [index, part] of parts.entries()) {
-    const content = renderParagraphElement(part, suggestions)
-    const url = part.textRun?.textStyle?.link?.url
-    if (!url) {
-      text.push(content)
-      continue
-    }
-    label += content
-    if (parts[index + 1]?.textRun?.textStyle?.link?.url !== url) {
-      text.push(label ? labeledValue(label, url) : '')
-      label = ''
-    }
-  }
-  return text.join('')
 }

@@ -1,5 +1,5 @@
-import { AcpAgentError } from '../transport/acp-errors'
 import type { AcpDialect } from '../acp-dialects/acp-dialect'
+import { isAcpAuthRequiredCodeError } from '../protocol/acp-session-call'
 import { acpAuthenticationRequired } from '../turns/acp-prompt-failure'
 import { AgentModelCatalogUnavailableError } from '../../native-chat/agent-model-catalog/agent-model-catalog-unavailable'
 
@@ -8,8 +8,8 @@ import { AgentModelCatalogUnavailableError } from '../../native-chat/agent-model
 export const signedOutAsUnavailable =
   (dialect: AcpDialect, answerSignIn?: (signedIn: boolean) => void) => (error: unknown) => {
     if (!(
-      error instanceof AcpAgentError &&
-      (error.code === -32000 || acpAuthenticationRequired(dialect, error))
+      isAcpAuthRequiredCodeError(error, dialect.nonAuthServerError) ||
+      acpAuthenticationRequired(dialect, error)
     )) {
       throw error
     }

@@ -21,10 +21,6 @@ vi.mock('@/lib/bot-catalog', () => ({
   useBots: () => []
 }))
 
-vi.mock('@/lib/connector-setup-open', () => ({
-  useConnectorSetupOpen: () => undefined
-}))
-
 vi.mock('../use-bot-host-label', () => ({
   useBotHostLabel: () => null,
   useBotComputerLabel: () => "Maya's MacBook",

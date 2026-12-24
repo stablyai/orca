@@ -59,9 +59,7 @@ export function agentHookTransition(
   const { agentHookAdmission, agentStatusHooksEnabled } = before
   if (typeof edit.agentStatusHooksEnabled === 'boolean') {
     const patch = agentHookMasterPatch(admission, edit.agentStatusHooksEnabled)
-    return agentStatusHooksEnabled === false && !edit.agentStatusHooksEnabled
-      ? { patch, targets: eligible(before), remove: true }
-      : { patch, targets: [] }
+    return { patch, targets: [] }
   }
   const enabled = agentStatusHooksEnabled !== false && admission.phase !== 'waiting'
   if (
@@ -163,7 +161,7 @@ export function prepareAgentHookEdit(
     previous: GlobalSettings,
     result: GlobalSettings,
     source: 'runtime' | 'desktop',
-    agents: AgentHookTarget[],
+    agents: AgentHookWriteTarget[],
     full: boolean
   ) {
     if (change.remove) {
@@ -178,7 +176,7 @@ export function prepareAgentHookEdit(
     const options = {
       shouldHydrateShellPath: getAppEnvironment().isPackaged(),
       onInstallError: recordManagedHookInstallFailure,
-      shouldContinue: (agent: AgentHookTarget) =>
+      shouldContinue: (agent: AgentHookWriteTarget) =>
         !isHookStartupQuitting(store) &&
         isAgentStatusHooksEnabledForAgent(store.getSettings(), agent)
     }
@@ -208,8 +206,10 @@ export function prepareAgentHookEdit(
     finish(result: GlobalSettings, source: 'runtime' | 'desktop' = 'desktop') {
       const previous = before ?? result
       // Queue in commit order, before Agent View or any other side effect can yield.
-      const agents = change.targets.filter(isAgentHookTarget)
-      const full = !change.remove && needsFullHookReconcile(previous, result, edit)
+      const agents = change.remove ? change.targets.filter(isAgentHookTarget) : [...change.targets]
+      const full =
+        !change.remove &&
+        (edit.agentStatusHooksEnabled === false || needsFullHookReconcile(previous, result, edit))
       const hookResult = dispatch(previous, result, source, agents, full).catch(
         (error: unknown) => {
           console.warn('[settings] failed to reconcile managed agent hooks:', error)

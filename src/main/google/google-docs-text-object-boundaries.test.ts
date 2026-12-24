@@ -165,16 +165,22 @@ it('reads chips inside table cells', () => {
   expect(findInDocument(documentTexts(doc), 'Ada', true)).toEqual([])
 })
 
-it('shows one URL for a styled hyperlink without adding it to editable text', () => {
+it('keeps a quote across a styled hyperlink usable for exact edits', () => {
   const link = { url: 'https://example.test/spec' }
   const elements = [
-    { startIndex: 1, textRun: { content: 'Project ', textStyle: { link } } },
-    { startIndex: 9, textRun: { content: 'brief', textStyle: { link, bold: true } } }
+    { startIndex: 1, textRun: { content: 'See ' } },
+    { startIndex: 5, textRun: { content: 'the ', textStyle: { link } } },
+    { startIndex: 9, textRun: { content: 'brief ', textStyle: { link, bold: true } } },
+    { startIndex: 15, textRun: { content: 'for details' } }
   ]
   const doc = DocumentSchema.parse({
     documentId: 'checklist',
     body: { content: [{ paragraph: { elements } }] }
   })
-  expect(renderDocument(doc).text).toBe('Project brief (https://example.test/spec)')
-  expect(documentTexts(doc).map((text) => text.text)).toEqual(['Project brief'])
+  const rendered = renderDocument(doc).text
+  expect(rendered).toBe(
+    'See the brief for details\n\nLinks\n- the brief (https://example.test/spec)'
+  )
+  const quote = rendered.split('\n')[0]!
+  expect(findInDocument(documentTexts(doc), quote, true)).toHaveLength(1)
 })

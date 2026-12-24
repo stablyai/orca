@@ -7,11 +7,11 @@ import {
   BOT_SLACK_DESKTOP_ERRORS,
   BOT_SLACK_REMOVE_TIMEOUT_MS,
   type BotSlackResult,
-  type ConnectorBotSlackAppResponse,
   type ConnectorBotSlackHandOffResponse,
   type ConnectorBotSlackMembersResponse,
   type ConnectorBotSlackPostAsResponse,
   type ConnectorBotSlackStateResponse,
+  type ConnectorBotSlackViaOrcaResponse,
   type SlackPostAs
 } from '../../../shared/connector-bot-slack-contract'
 import type {
@@ -48,7 +48,10 @@ import type {
   ConnectorLinkKey,
   ConnectorLinksResponse
 } from '../../../shared/connectors/connector-links-contract'
-import { BOT_SLACK_SET_UP_APP_FOR_ACCOUNT_METHOD } from '../../../shared/rpc-contract/bots-connector-setup-params'
+import {
+  BOT_SLACK_SET_UP_APP_FOR_ACCOUNT_METHOD,
+  type BotSlackSetUp as SlackSetUpArgs
+} from '../../../shared/rpc-contract/bots-connector-setup-params'
 import type { ConnectorConnectRedeem } from '../../../../cloud/packages/connector-contract/src/connect-messages'
 import { CONNECT_UPDATE_HOST } from '@/components/bots/bot-host-copy'
 import { botHostTarget } from './bot-hosts'
@@ -111,14 +114,14 @@ export function botSlackCalls(hostId: ExecutionHostId) {
     /** Without a team, the bot's first workspace; `teams` lists every one, from a newer cloud. */
     state: (args: { botId: string; teamId?: string }) =>
       call<ConnectorBotSlackStateResponse>(hostId, 'bots.slack.state', args),
-    setUpApp: (args: { botId: string; teamId: string }) =>
-      call<ConnectorBotSlackAppResponse>(hostId, 'bots.slack.setUpApp', args),
-    setUpAppForAccount: (args: { botId: string; teamId: string; expectedAccountId: string }) =>
-      callRuntimeRpc<BotSlackResult<ConnectorBotSlackAppResponse>>(
+    setUpApp: (args: SlackSetUpArgs) =>
+      call<ConnectorBotSlackViaOrcaResponse>(hostId, 'bots.slack.setUpApp', args),
+    setUpAppForAccount: (args: SlackSetUpArgs & { expectedAccountId: string }) =>
+      callRuntimeRpc<BotSlackResult<ConnectorBotSlackViaOrcaResponse>>(
         botHostTarget(hostId),
         BOT_SLACK_SET_UP_APP_FOR_ACCOUNT_METHOD,
         args
-      ).catch((error: unknown): BotSlackResult<ConnectorBotSlackAppResponse> => ({
+      ).catch((error: unknown): BotSlackResult<ConnectorBotSlackViaOrcaResponse> => ({
         ok: false,
         error:
           error instanceof RuntimeRpcCallError &&
