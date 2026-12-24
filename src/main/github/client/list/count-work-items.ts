@@ -24,7 +24,7 @@ import {
 } from '../../api/rate-limit'
 import { sameOwnerRepo } from './../github-exec-scope'
 import { buildWorkItemListRequest, resolvePrWorkItemSource } from './work-item-list-request'
-import { buildSearchQueryString, defaultOpenWorkItemQuery } from './work-item-search-query'
+import { buildWorkItemSearch, defaultOpenWorkItemQuery } from './work-item-search-query'
 import { searchWorkItemCount, usesGraphqlWorkItemSearch } from './work-item-search-page'
 
 function canGroupSearchText(text: string): boolean {
@@ -63,7 +63,7 @@ export async function countWorkItemsForQuery(
   connectionId?: string | null,
   localGitOptions: LocalGitExecOptions = {}
 ): Promise<number> {
-  const searchQ = buildSearchQueryString(ownerRepo, query)
+  const { search, advanced } = buildWorkItemSearch(ownerRepo, query)
   const ghOptions: GitHubRepoExecOptions = {
     ...ghRepoExecOptions(githubRepoContext(repoPath, connectionId, localGitOptions)),
     ...githubHostExecOptions(ownerRepo)
@@ -81,7 +81,7 @@ export async function countWorkItemsForQuery(
         })
         return await searchWorkItemCount(request.search, ghOptions, 'ISSUE_ADVANCED')
       }
-      return await searchWorkItemCount(searchQ, ghOptions)
+      return await searchWorkItemCount(search, ghOptions, advanced ? 'ISSUE_ADVANCED' : 'ISSUE')
     } catch (error) {
       if (error instanceof Error && error.name === 'AbortError') {
         throw error
@@ -96,7 +96,7 @@ export async function countWorkItemsForQuery(
       'api',
       '--cache',
       '120s',
-      `search/issues?q=${encodeURIComponent(searchQ)}&per_page=1`,
+      `search/issues?q=${encodeURIComponent(search)}&per_page=1${advanced ? '&advanced_search=true' : ''}`,
       '--jq',
       '.total_count'
     ],

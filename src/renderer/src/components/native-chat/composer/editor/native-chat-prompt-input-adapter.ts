@@ -207,6 +207,12 @@ export function createNativeChatPromptInput({
       return promptTextOffset(editor.state.doc, editor.state.selection.to)
     },
     focus: () => focusMountedNativeChatEditor(editor),
+    scrollCaretIntoView: () => {
+      const view = mountedEditorView(editor)
+      if (view?.hasFocus()) {
+        view.dispatch(view.state.tr.scrollIntoView())
+      }
+    },
     contains: (node) => mountedEditorView(editor)?.dom.contains(node) === true,
     isCaretOnVisualEdge: (edge) => nativeChatCaretOnVisualEdge(editor, edge),
     select: whenLive(() => editor.commands.selectAll()),

@@ -3,6 +3,7 @@ import React, { useContext, useEffect, useId, useMemo, useRef, useState } from '
 import { Play, WrapText } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
+import { withoutRenderedCodeNewline } from '@/lib/clipboard/clipboard-line-endings'
 import { getCodeFenceLanguageLabel } from './code-fence-language-label'
 import { NativeChatCopyButton } from '../../messages/actions/NativeChatCopyButton'
 import { NativeChatMarkdownCodeBlockContext } from '../native-chat-markdown-code-block-context'
@@ -13,6 +14,7 @@ import {
 import { NativeChatHighlightedCode } from './NativeChatHighlightedCode'
 import { NativeChatHtmlPreview, NativeChatHtmlViewToggle } from './NativeChatHtmlPreview'
 import { isHtmlDocumentCodeBlock } from '../../../../../../shared/markdown/html-document-fences'
+import { useNativeChatFindInDrawnSource } from '../../viewport/find/NativeChatFindDrawnSource'
 import { observeTranscriptVisibility } from '../../media/images/native-chat-image-visibility'
 import { useNativeChatHostSetupView } from '../../host-access/native-chat-host-setup'
 import {
@@ -60,9 +62,12 @@ export function NativeChatCodeBlock({
   )
   const previewAvailable = !growing || fenceClosed
   const previewing = htmlDocument && previewAvailable && previewOpen
+  // Find counts the page's source, so a match in it shows the source under the preview.
+  const foundUnderPreview = useNativeChatFindInDrawnSource(previewing ? code : null)
+  const sourceHidden = previewing && !foundUnderPreview
   const content = useRef<HTMLPreElement | null>(null)
   const highlights = Boolean(language && code && !plain)
-  const colored = useSeenOnScreen(content, highlights && deferHighlight && !previewing)
+  const colored = useSeenOnScreen(content, highlights && deferHighlight && !sourceHidden)
   const setup = useNativeChatHostSetupView()
   const host = setup?.host
   const worktreeId = setup?.codeBlockWorktreeId
@@ -105,7 +110,7 @@ export function NativeChatCodeBlock({
       )}
       <NativeChatCopyButton
         platformLineEndings
-        text={code}
+        text={withoutRenderedCodeNewline(code)}
         label={t('components.native-chat.copyCode', 'Copy code')}
       />
     </>
@@ -147,17 +152,24 @@ export function NativeChatCodeBlock({
       <pre
         ref={content}
         data-native-chat-code-content
-        hidden={previewing}
+        hidden={sourceHidden}
         className={cn(
           'scrollbar-sleek m-0 max-w-full font-mono text-chat-code text-chat-code-foreground',
           wrapsLines ? 'whitespace-pre-wrap [overflow-wrap:anywhere]' : 'overflow-x-auto',
           // Margin, not padding: overflowing text scrolls under padding, so only a margin keeps it out from under the actions.
-          htmlDocument ? 'px-3 pt-0.5 pb-3' : language ? 'px-3.5 pt-0.5 pb-3' : 'mr-17 p-3 pr-1.5'
+          htmlDocument
+            ? cn(
+                'px-3 pb-3',
+                foundUnderPreview ? 'border-t border-chat-code-border pt-3' : 'pt-0.5'
+              )
+            : language
+              ? 'px-3.5 pt-0.5 pb-3'
+              : 'mr-17 p-3 pr-1.5'
         )}
       >
         {highlights && language ? (
           <code>
-            {colored && !previewing ? (
+            {colored && !sourceHidden ? (
               <NativeChatHighlightedCode
                 code={code}
                 language={language}

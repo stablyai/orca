@@ -20,8 +20,10 @@ import {
   ptyPhysicalExits,
   ptyProcesses,
   ptyReportsChildExitStatus,
+  ptyOrphanSweeps,
   ptyShutdownOperations,
   ptyTerminationMode,
+  restoreTerminationMode,
   ptyLoadGeneration,
   runPtyCleanup,
   type PtyShutdownOperation
@@ -131,23 +133,6 @@ function requestPtyTermination(id: string, proc: pty.IPty): void {
   groupSweepFor(proc).afterSettled(() => finishPtyTermination(id, proc))
 }
 
-function restoreTerminationMode(
-  id: string,
-  proc: pty.IPty,
-  expectedMode: 'graceful' | 'force',
-  previousMode: 'graceful' | 'force' | undefined
-): boolean {
-  if (ptyProcesses.get(id) !== proc || ptyTerminationMode.get(id) !== expectedMode) {
-    return false
-  }
-  if (previousMode) {
-    ptyTerminationMode.set(id, previousMode)
-  } else {
-    ptyTerminationMode.delete(id)
-  }
-  return true
-}
-
 function finishPtyTermination(id: string, proc: pty.IPty): void {
   if (ptyProcesses.get(id) !== proc) {
     // Exited while the sweep ran: its pid may be reused, so only release the handle.
@@ -193,6 +178,8 @@ function requestTrackedPtyShutdown(
   if (previousMode && (requestedMode !== 'force' || previousMode === 'force')) {
     return
   }
+  // Asked for now, whatever an earlier sweep that failed to land wanted.
+  ptyOrphanSweeps.delete(id)
   ptyTerminationMode.set(id, requestedMode)
   const revert = (error: unknown): never => {
     if (
@@ -300,6 +287,9 @@ export function killOrphanedLocalPtys(
   const killed: { id: string }[] = []
   for (const [id, proc] of ptyProcesses) {
     if ((ptyLoadGeneration.get(id) ?? -1) < currentGeneration && canSweep(id)) {
+      if (!ptyTerminationMode.has(id) && !ptyShutdownOperations.has(id)) {
+        ptyOrphanSweeps.add(id)
+      }
       requestPtyTermination(id, proc)
       killed.push({ id })
     }

@@ -100,6 +100,11 @@ export function countUnreadWorktreesInBucket(
       }
     }
   }
+  if (copies && ownedElsewhere) {
+    // Why: relayed hosts have no pairing, so a relayed row counts here though its direct copy is another device's.
+    const counted = new Set([...unreadWorktrees].map((id) => directCopyIdentity(id, copies)))
+    ownedElsewhere = ownedElsewhere.filter((row) => !counted.has(getWorktreeHostIdentity(row)))
+  }
   return { count: unreadWorktrees.size, ownedElsewhere: ownedElsewhere ?? NOT_OWNED_ELSEWHERE }
 }
 
@@ -171,9 +176,7 @@ export function countUnreadParentsKeptByChildren(
   const kept = new Set<string>()
   for (const row of ownedElsewhere) {
     const identity = getWorktreeHostIdentity(row)
-    const copies = sources.relayedWslCopies
-    const direct = copies ? directCopyIdentity(identity, copies) : null
-    if (hasShownChild(identity) && (direct === null || !hasShownChild(direct))) {
+    if (hasShownChild(identity)) {
       kept.add(identity)
     }
   }

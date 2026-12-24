@@ -84,38 +84,6 @@ it('counts an unread parent from another device that the sidebar keeps above a c
   expect(countUnreadParentsKeptByChildren([parent], childrenOf([]), sources)).toBe(0)
 })
 
-it('counts a kept parent once when its server is also reached through a relay', () => {
-  const copyOn = (host: 'relayed' | 'direct', name: string, mine: boolean) =>
-    makeWorktree({
-      id: `repo-1::/work/${name}`,
-      repoId: 'repo-1',
-      hostId: `runtime:${host}`,
-      runtimeOwnerEnvironmentId: host,
-      isUnread: !mine,
-      creatorProvenance: mine ? { kind: 'paired-device', deviceId: 'dev-me' } : { kind: 'host' }
-    })
-  const parents = [copyOn('relayed', 'parent', false), copyOn('direct', 'parent', false)]
-  const children = [copyOn('relayed', 'child', true), copyOn('direct', 'child', true)]
-  const count = countUnreadParentsKeptByChildren(
-    parents,
-    new Map(parents.map((parent, index) => [getWorktreeHostIdentity(parent), [children[index]!]])),
-    {
-      repoMap: new Map(),
-      visibleHostIds: null,
-      defaultHostId: 'local',
-      hiddenOtherDevicePairings: new Map([
-        ['relayed', 'dev-me'],
-        ['direct', 'dev-me']
-      ]),
-      relayedWslCopies: {
-        directHostByRelayedHost: new Map([['runtime:relayed', 'runtime:direct']]),
-        inUseIdentities: new Set()
-      }
-    }
-  )
-  expect(count).toBe(1)
-})
-
 it('walks a deep hidden lineage chain iteratively without overflowing the call stack', () => {
   const depth = 10_000
   const owned = { runtimeOwnerEnvironmentId: 'env-1' }
