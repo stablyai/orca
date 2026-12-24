@@ -24,7 +24,7 @@ let cancelPendingOpen: (() => void) | null = null
 
 /**
  * Open a moved-in group's room once when it arrives without a room tab, waiting for selection
- * (`'shown'`) and aborting if the user leaves the workspace before catalogs or fetches settle.
+ * and aborting if the user leaves the workspace before catalogs or fetches settle.
  */
 export function openMovedInBotGroupOnce(
   workspaceKey: string,
@@ -115,8 +115,7 @@ export function openMovedInBotGroupOnce(
         group.id,
         botGroupRoomLabel(group, undefined),
         isSelected,
-        controller.signal,
-        'shown'
+        controller.signal
       )
         .catch((error: unknown) => {
           console.error('Failed to open the moved-in bot group room:', error)
