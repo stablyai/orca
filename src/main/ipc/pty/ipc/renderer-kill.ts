@@ -233,6 +233,7 @@ async function stopFencedRendererPty(
   ) {
     return { outcome: 'refused', reason: 'unsupported' }
   }
+  let answered = false
   try {
     await deps.getLocalPtyProviderStartupPromise(LOCAL_EXECUTION_HOST_ID)
     const provider = tryGetProviderForPty(args.id)
@@ -248,6 +249,7 @@ async function stopFencedRendererPty(
       ...args,
       requireUnattached: args.requireUnattached && !deps.runtime
     })
+    answered = true
     if (
       (result.outcome === 'ended' || result.outcome === 'already_exited') &&
       ptyIncarnationById.get(args.id) === args.expectedIncarnationId
@@ -278,6 +280,10 @@ async function stopFencedRendererPty(
     }
     return result
   } catch {
-    return { outcome: 'refused', reason: 'unverifiable' }
+    return {
+      outcome: 'refused',
+      reason: 'unverifiable',
+      cause: answered ? 'not_confirmed' : 'host_no_answer'
+    }
   }
 }

@@ -5,7 +5,9 @@ import {
   sentSessionRequestBody
 } from '../../../../../../shared/native-chat/transcript/events/sent-session-request'
 import { lazyZodSchema } from '../../../../../../shared/schema/lazy-zod-schema'
+import type { ChatSentRequestRecordedResult } from '../../../../../../shared/telemetry/schemas/telemetry-end-all-sent-request-event-schemas'
 import { getStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { track } from '../../../../../telemetry/client'
 import { attachMutationReplayNudge } from '../../../orchestration/mutations/orchestration-mutation-receipt'
 import { messageReplayNudge } from './mutation-replay-nudge'
 import type { SentSessionRequestPublication } from './sent-session-request-journal'
@@ -37,6 +39,17 @@ type SentSessionRequestRecovery = {
   finish: (receipt: unknown) => Promise<unknown>
 }
 
+export function trackChatSentRequestRecorded(
+  kind: SentSessionRequestPublication['card']['purpose'],
+  result: ChatSentRequestRecordedResult
+): void {
+  try {
+    track('chat_sent_request_recorded', { kind, result })
+  } catch {
+    // Telemetry never affects sending mail.
+  }
+}
+
 export function stageSentSessionRequest(
   db: OrchestrationDb,
   key: SentSessionRequestReceiptKey | undefined,
@@ -49,7 +62,7 @@ export function stageSentSessionRequest(
     try {
       const stored = { publication: JSON.stringify(publication), mailNudged: false }
       recordSentSessionRequestPublication(db, key, stored.publication)
-      return sentSessionRequestRecovery(db, key, publication, stored)
+      return sentSessionRequestRecovery(db, key, publication, stored, true)
     } catch (error) {
       logPublicationFailure(error)
     }
@@ -58,7 +71,10 @@ export function stageSentSessionRequest(
     messageId: publication.messageId,
     notify: (nudge) => nudge(),
     finish: async (receipt) => {
-      await publishSentSessionRequest(publication)
+      trackChatSentRequestRecorded(
+        publication.card.purpose,
+        await publishSentSessionRequest(publication)
+      )
       return receipt
     }
   }
@@ -75,7 +91,7 @@ export function resumeSentSessionRequest(
     const saved = readSentSessionRequestPublication(db, key)
     if (saved) {
       const publication = SentSessionRequestPublicationSchema.parse(JSON.parse(saved.publication))
-      return sentSessionRequestRecovery(db, key, publication, saved)
+      return sentSessionRequestRecovery(db, key, publication, saved, false)
     }
   } catch (error) {
     logPublicationFailure(error)
@@ -87,7 +103,8 @@ function sentSessionRequestRecovery(
   db: OrchestrationDb,
   key: SentSessionRequestReceiptKey,
   publication: SentSessionRequestPublication,
-  stored: { publication: string; mailNudged: boolean }
+  stored: { publication: string; mailNudged: boolean },
+  reportTelemetry: boolean
 ): SentSessionRequestRecovery {
   let notified = stored.mailNudged
   let retryPending = false
@@ -113,7 +130,11 @@ function sentSessionRequestRecovery(
     finish: async (receipt) => {
       const result = await receipt
       try {
-        if ((await publishSentSessionRequest(publication)) === 'settled') {
+        const outcome = await publishSentSessionRequest(publication)
+        if (reportTelemetry) {
+          trackChatSentRequestRecorded(publication.card.purpose, outcome)
+        }
+        if (outcome === 'written' || outcome === 'chat_cleared') {
           retireSentSessionRequestPublication(db, key, stored.publication)
           return result
         }
@@ -132,15 +153,15 @@ function sentSessionRequestRecovery(
 
 async function publishSentSessionRequest(
   publication: SentSessionRequestPublication
-): Promise<'settled' | 'retry'> {
+): Promise<'written' | 'chat_cleared' | 'chat_host_not_ready' | 'write_failed'> {
   const { destination, card, messageId, observedAt } = publication
   try {
     const host = getStructuredAgentSessionHost()
     if (!host) {
-      return 'retry'
+      return 'chat_host_not_ready'
     }
     // A false result means this epoch or context is gone.
-    await host.appendAgentStart(
+    const written = await host.appendAgentStart(
       destination,
       {
         messageId: `${SENT_SESSION_REQUEST_PRESENTATION}:${messageId}`,
@@ -148,10 +169,10 @@ async function publishSentSessionRequest(
       },
       observedAt
     )
-    return 'settled'
+    return written ? 'written' : 'chat_cleared'
   } catch (error) {
     logPublicationFailure(error)
-    return 'retry'
+    return 'write_failed'
   }
 }
 

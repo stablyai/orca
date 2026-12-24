@@ -1,9 +1,5 @@
-import {
-  automaticAccountSwitchAttemptSchema,
-  automaticAccountSwitchContinuedSchema,
-  automaticAccountSwitchLimitReachedSchema,
-  automaticAccountSwitchingSettingChangedSchema
-} from './schemas/telemetry-automatic-account-switch-event-schemas'
+import * as autoSwitch from './schemas/telemetry-automatic-account-switch-event-schemas'
+import { endAllSentRequestEventSchemas } from './schemas/telemetry-end-all-sent-request-event-schemas'
 import { agentShareFailedSchema } from './schemas/telemetry-agent-share-event-schemas'
 import { settingsFileStatusSchema } from './schemas/telemetry-settings-file-event-schemas'
 import { codexHistoryMoveStatusSchema } from './schemas/telemetry-codex-history-move-event-schemas'
@@ -314,10 +310,13 @@ export const eventSchemas = {
   settings_file_status: settingsFileStatusSchema,
   codex_history_copies_cleanup: codexHistoryCopiesCleanupSchema,
 
-  automatic_account_switch_attempt: automaticAccountSwitchAttemptSchema,
-  automatic_account_switch_continued: automaticAccountSwitchContinuedSchema,
-  automatic_account_switch_limit_reached: automaticAccountSwitchLimitReachedSchema,
-  automatic_account_switching_setting_changed: automaticAccountSwitchingSettingChangedSchema,
+  automatic_account_switch_attempt: autoSwitch.automaticAccountSwitchAttemptSchema,
+  automatic_account_switch_continued: autoSwitch.automaticAccountSwitchContinuedSchema,
+  automatic_account_switch_limit_reached: autoSwitch.automaticAccountSwitchLimitReachedSchema,
+  automatic_account_switching_setting_changed:
+    autoSwitch.automaticAccountSwitchingSettingChangedSchema,
+
+  ...endAllSentRequestEventSchemas,
 
   ...browserExtensionsEventSchemas
 } as const

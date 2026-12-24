@@ -3,11 +3,13 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { DaemonClient } from '../../transport/client/daemon-client'
 import { DaemonPtyAdapter } from '../../providers/adapter/daemon-pty-adapter'
 import { DaemonPtyRouter } from '../../providers/routing/daemon-pty-router'
 import { DaemonServer } from '../daemon-server'
 import { getDaemonSocketPath } from '../../launch/daemon-spawner'
 import type { SubprocessHandle } from '../../sessions/session-subprocess-handle'
+import { DaemonConnectionLostError, DaemonRequestTimeoutError } from '../../protocol/daemon-errors'
 import { IDLE_FENCED_TERMINATION_PROTOCOL_VERSION } from '../../protocol/daemon-protocol-version'
 import { createProcessTableSnapshotReader } from '../../../../shared/process-observation/tables/process-snapshot-cache'
 import { inspectSpawnFileChildProcessesFromRows } from '../../pty-subprocess/spawn-file-child-processes'
@@ -336,7 +338,7 @@ describe('fenced daemon kill protocol', () => {
             attachments: { clearInput }
           }
         )
-      ).resolves.toEqual({ outcome: 'refused', reason: 'unverifiable' })
+      ).resolves.toEqual({ outcome: 'refused', reason: 'unverifiable', cause: 'check_failed' })
       expect(activitySpy).not.toHaveBeenCalled()
       expect(cancelPreparation).not.toHaveBeenCalled()
       expect(clearInput).not.toHaveBeenCalled()
@@ -377,8 +379,108 @@ describe('fenced daemon kill protocol', () => {
     )
     expect(result).toEqual({
       accepted: false,
-      result: { outcome: 'refused', reason: 'unverifiable' }
+      result: { outcome: 'refused', reason: 'unverifiable', cause: 'check_failed' }
     })
     expect(kill).not.toHaveBeenCalled()
+  })
+
+  it('distinguishes still_running, explicit daemon error replies, timeouts/socket loss, and post-ended adapter errors on unverifiable outcomes', async () => {
+    const handle = createMockSubprocess()
+    harness = await startDaemonAdapterHarness(() => handle)
+    const created = await harness.adapter.spawn({ sessionId: 'pty', cols: 80, rows: 24 })
+    if (!created.incarnationId) {
+      throw new Error('Expected incarnation')
+    }
+    const request = {
+      id: 'pty',
+      expectedIncarnationId: created.incarnationId,
+      requireNoAgentOwner: false,
+      requireUnattached: false
+    }
+
+    const session = harness.server.host.fencedTerminationState.sessions.get('pty')
+    if (!session) {
+      throw new Error('Expected session')
+    }
+    const stubbornResult = beginTerminalHostFencedTermination(request, {
+      ...harness.server.host.fencedTerminationState,
+      kill: async () => {}
+    })
+    expect(stubbornResult.accepted).toBe(true)
+    if (stubbornResult.accepted) {
+      await expect(stubbornResult.completion).resolves.toEqual({
+        outcome: 'refused',
+        reason: 'unverifiable',
+        cause: 'still_running'
+      })
+    }
+
+    // Explicit { ok: false, error } RPC reply from a throwing route -> not_confirmed.
+    const stateDesc = Object.getOwnPropertyDescriptor(harness.server.host, 'fencedTerminationState')
+    Object.defineProperty(harness.server.host, 'fencedTerminationState', {
+      configurable: true,
+      get() {
+        throw new Error('route boom')
+      }
+    })
+    try {
+      await expect(harness.adapter.killFenced(request)).resolves.toEqual({
+        outcome: 'refused',
+        reason: 'unverifiable',
+        cause: 'not_confirmed'
+      })
+    } finally {
+      if (stateDesc) {
+        Object.defineProperty(harness.server.host, 'fencedTerminationState', stateDesc)
+      }
+    }
+
+    // Timeout and lost connection -> host_no_answer.
+    const timeoutSpy = vi
+      .spyOn(DaemonClient.prototype, 'request')
+      .mockRejectedValueOnce(new DaemonRequestTimeoutError('Request kill timed out'))
+    await expect(harness.adapter.killFenced(request)).resolves.toEqual({
+      outcome: 'refused',
+      reason: 'unverifiable',
+      cause: 'host_no_answer'
+    })
+    timeoutSpy.mockRestore()
+
+    const noAnswerSpy = vi
+      .spyOn(DaemonClient.prototype, 'request')
+      .mockRejectedValueOnce(new DaemonConnectionLostError('Connection lost'))
+    await expect(harness.adapter.killFenced(request)).resolves.toEqual({
+      outcome: 'refused',
+      reason: 'unverifiable',
+      cause: 'host_no_answer'
+    })
+    noAnswerSpy.mockRestore()
+
+    class FailingCleanupAdapter extends DaemonPtyAdapter {
+      protected override async completeShutdownWithHistoryLock(): Promise<void> {
+        throw new Error('local cleanup failed')
+      }
+    }
+    const failingAdapter = new FailingCleanupAdapter({
+      socketPath: getDaemonSocketPath(harness.dir),
+      tokenPath: join(harness.dir, 'test.token')
+    })
+    try {
+      await failingAdapter.listProcesses()
+      const answeredEndedSpy = vi
+        .spyOn(DaemonClient.prototype, 'request')
+        .mockResolvedValueOnce({ outcome: 'ended' })
+      try {
+        await expect(failingAdapter.killFenced(request)).resolves.toEqual({
+          outcome: 'refused',
+          reason: 'unverifiable',
+          cause: 'not_confirmed'
+        })
+      } finally {
+        answeredEndedSpy.mockRestore()
+      }
+    } finally {
+      await failingAdapter.disconnectOnly()
+    }
   })
 })

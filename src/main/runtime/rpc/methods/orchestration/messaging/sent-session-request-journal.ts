@@ -18,7 +18,10 @@ import { chatAssigneeSessionId } from '../../../../orchestration/workers/lifecyc
 import { isStructuredWorkerHandle } from '../../../../../../shared/orchestration/workers/structured-worker-handle'
 import { planWorkerFollowUp } from './worker-follow-up'
 import type { AgentStartDestination } from '../../../../../native-chat/agent-session-wire/acquisition/structured-agent-start-journal'
-import { logPublicationFailure } from './sent-session-request-recovery'
+import {
+  logPublicationFailure,
+  trackChatSentRequestRecorded
+} from './sent-session-request-recovery'
 
 export type SentSessionRequestPublication = {
   destination: AgentStartDestination
@@ -190,6 +193,7 @@ export function prepareSentSessionRequest(
       : undefined
   } catch (error) {
     logPublicationFailure(error)
+    trackChatSentRequestRecorded(source.purpose, 'recipient_unreadable')
     return undefined
   }
 }

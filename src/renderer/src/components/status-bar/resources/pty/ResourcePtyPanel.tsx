@@ -24,6 +24,7 @@ import {
   canEndResourcePtyInGroup,
   type useResourcePtyActions
 } from './use-resource-pty-actions'
+import { trackTerminalEndAllNotStarted } from './resource-pty-end-all-telemetry'
 import { useResourcePtyEndableGroups } from './use-resource-pty-endable-groups'
 import { countEndAllRunningWork, useResourcePtyWorkspaceCheck } from './resource-pty-running-work'
 
@@ -243,7 +244,7 @@ export function ResourcePtyPanel({
     (groupKey: string, rows: readonly ResourcePtyRow[], protectAgents: boolean) =>
       void endMany(
         rows.filter((row) => isStillInGroup(groupKey, row)),
-        { protectAgents }
+        { protectAgents, endAll: { askedFirst: true } }
       )
   )
   const finishWorkspaceCheck = useLatestHandler(
@@ -252,7 +253,13 @@ export function ResourcePtyPanel({
       targets: readonly ResourcePtyRow[],
       observations: ReadonlyMap<string, PtyRunningWorkObservation>
     ) => {
-      if (!active || unverifiable) {
+      if (!active) {
+        return
+      }
+      if (unverifiable) {
+        if (targets.some((row) => isStillInGroup(group.key, row))) {
+          trackTerminalEndAllNotStarted(inventory.rereading, false)
+        }
         return
       }
       const rows = targets.filter((row) => isStillInGroup(group.key, row))
@@ -271,7 +278,7 @@ export function ResourcePtyPanel({
           confirm: () => confirmEndAll(group.key, rows, protectAgents)
         })
       } else {
-        void endMany(rows, { idle: true, protectAgents })
+        void endMany(rows, { idle: true, protectAgents, endAll: { askedFirst: false } })
       }
     }
   )

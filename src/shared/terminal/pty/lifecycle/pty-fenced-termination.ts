@@ -13,12 +13,27 @@ export type PtyFencedTerminationRequest = {
   }
 }
 
+export type PtyFencedTerminationUnverifiableCause =
+  | 'host_no_answer'
+  | 'still_running'
+  | 'check_failed'
+  | 'not_confirmed'
+
 export type PtyFencedTerminationOutcome =
   | { outcome: 'ended' | 'already_exited' }
   | {
       outcome: 'refused'
       reason: 'replaced' | 'claimed' | 'attached' | 'unsupported' | 'unverifiable' | 'running_work'
+      cause?: PtyFencedTerminationUnverifiableCause
     }
+
+export const isPtyFencedTerminationUnverifiableCause = (
+  value: unknown
+): value is PtyFencedTerminationUnverifiableCause =>
+  value === 'host_no_answer' ||
+  value === 'still_running' ||
+  value === 'check_failed' ||
+  value === 'not_confirmed'
 
 export function isPtyFencedTerminationOutcome(
   value: unknown

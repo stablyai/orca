@@ -26,7 +26,7 @@ export async function terminateResolvedDaemonSession(
     return { outcome: 'refused', reason: 'replaced' }
   }
   if (resolution.kind !== 'owner') {
-    return { outcome: 'refused', reason: 'unverifiable' }
+    return { outcome: 'refused', reason: 'unverifiable', cause: 'not_confirmed' }
   }
   if (!resolution.provider.supportsFencedTermination?.(request.id, request.requireIdle)) {
     return { outcome: 'refused', reason: 'unsupported' }
@@ -79,20 +79,19 @@ export async function handleDaemonFencedTermination(
       })
       const runningWork = inspection.runningWork
       if (runningWork !== 'idle') {
-        return {
-          outcome: 'refused',
-          reason: runningWork === 'running' ? 'running_work' : 'unverifiable'
-        }
+        return runningWork === 'running'
+          ? { outcome: 'refused', reason: 'running_work' }
+          : { outcome: 'refused', reason: 'unverifiable', cause: 'check_failed' }
       }
       const evidence = inspection.foregroundProcessEvidence
       if (evidence?.verdict === 'exited') {
         return { outcome: 'already_exited' }
       }
       if (evidence?.verdict !== 'live' || evidence.fence.platform !== 'posix' || !idleShellPids) {
-        return { outcome: 'refused', reason: 'unverifiable' }
+        return { outcome: 'refused', reason: 'unverifiable', cause: 'check_failed' }
       }
     } catch {
-      return { outcome: 'refused', reason: 'unverifiable' }
+      return { outcome: 'refused', reason: 'unverifiable', cause: 'check_failed' }
     }
   }
   const request: PtyFencedTerminationRequest = {
