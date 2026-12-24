@@ -5,11 +5,12 @@ import { isStructuredWorkerHandle } from '../../../../../../shared/orchestration
 export function workerAbandonWarning(args: {
   dispatchId: string
   agentHandle: string | null
-  onPairedServer: boolean
+  /** The paired server the terminal is on, as the reader's CLI names it. */
+  environment?: string
 }): string {
-  const { dispatchId, agentHandle, onPairedServer } = args
+  const { dispatchId, agentHandle, environment } = args
   const isChat = isStructuredWorkerHandle(agentHandle) || parseOrcaSessionAddress(agentHandle)
-  const server = onPairedServer ? ' --environment <its server>' : ''
+  const server = environment ? ` --environment ${environment}` : ''
   const stop = isChat
     ? 'stop it from its chat in Orca'
     : agentHandle

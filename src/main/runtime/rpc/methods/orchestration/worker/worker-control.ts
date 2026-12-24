@@ -200,6 +200,11 @@ export const ORCHESTRATION_WORKER_CONTROL_METHODS = [
         )
         runtime.notifyMessageArrived(`dispatch:${params.dispatch}`, 'status')
       }
+      // A later worker may have taken over this terminal: never name it for closing then.
+      const agentMayRun =
+        abandoned.disposition === 'abandoned' ||
+        (abandoned.disposition === 'already_abandoned' &&
+          db.getWorkerTerminalResourceByOwner(params.dispatch) !== undefined)
       return {
         dispatchId: params.dispatch,
         state: worker.state,
@@ -207,15 +212,17 @@ export const ORCHESTRATION_WORKER_CONTROL_METHODS = [
         // Kept for --json readers: this attempt was no longer current, as main reported it.
         stale: abandoned.superseded || abandoned.disposition === 'already_settled',
         processAction: 'none',
-        agentTerminalHandle: worker.agent_terminal_handle ?? undefined,
-        warning:
-          worker.state === 'abandoned'
-            ? workerAbandonWarning({
-                dispatchId: params.dispatch,
-                agentHandle: worker.agent_terminal_handle,
-                onPairedServer: orchestrationCaller?.kind === 'peer'
-              })
-            : `The worker was already ${worker.state}; its terminal was left open and no process changed.`,
+        agentTerminalHandle: agentMayRun ? (worker.agent_terminal_handle ?? undefined) : undefined,
+        warning: agentMayRun
+          ? workerAbandonWarning({
+              dispatchId: params.dispatch,
+              agentHandle: worker.agent_terminal_handle,
+              environment:
+                orchestrationCaller?.kind === 'peer'
+                  ? '<its server>'
+                  : db.getFederatedDispatch(params.dispatch)?.environment_id
+            })
+          : `The worker was already ${worker.state}; its terminal was left open and no process changed.`,
         residualResources: JSON.parse(worker.residual_resources) as unknown[]
       }
     }
