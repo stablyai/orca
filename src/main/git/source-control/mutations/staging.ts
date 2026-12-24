@@ -21,6 +21,7 @@ import { checkIgnoredPaths } from '../ignores/check-ignored-paths'
 import { withoutPathsInsideSubmodules } from '../submodules/submodule-paths'
 import { redoWriteForDriveCheckoutSuspects } from '../drive-checkout/drive-checkout-suspect-writes'
 import { runWithGitWorktreeOperationLock } from '../../../../shared/git/worktrees/git-worktree-operation-lock'
+import { stageMissingPaths } from './unstaged-rename-source'
 import { trackGitOperationWriters } from '../../command-runner/git-writer-lifetime'
 
 const STAGE_WRITE = ['add', '--update'] as const
@@ -120,7 +121,7 @@ export async function unstageFile(
 export async function bulkStageFiles(
   worktreePath: string,
   filePaths: string[],
-  options: GitRuntimeOptions = {}
+  options: GitRuntimeOptions & { renameSources?: readonly string[] } = {}
 ): Promise<void> {
   invalidateGitReadCaches()
   if (filePaths.length === 0) {
@@ -134,6 +135,7 @@ export async function bulkStageFiles(
       )
     })
     await redoWriteForDriveCheckoutSuspects(worktreePath, filePaths, STAGE_WRITE, options)
+    await stageMissingPaths(worktreePath, options.renameSources ?? [], options)
   } finally {
     invalidateGitReadCaches()
   }

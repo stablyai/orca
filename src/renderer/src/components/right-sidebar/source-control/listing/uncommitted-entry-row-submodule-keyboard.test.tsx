@@ -68,7 +68,7 @@ it('toggles once per click on the chevron or the row, and keeps Stage its own', 
   expect(onToggle).toHaveBeenCalledTimes(2)
 
   fireEvent.click(screen.getByRole('button', { name: 'Stage' }))
-  expect(onStage).toHaveBeenCalledWith('vendor/lib')
+  expect(onStage).toHaveBeenCalledWith(submodule)
   expect(onToggle).toHaveBeenCalledTimes(2)
 })
 

@@ -72,13 +72,16 @@ export async function resolveRuntimeGitConflict(
 
 export async function bulkStageRuntimeGitPaths(
   context: RuntimeGitContext,
-  filePaths: string[]
+  filePaths: string[],
+  renameSources: string[] = []
 ): Promise<void> {
   const target = context.target
+  // Older hosts strip `renameSources` and stage only the new paths.
+  const paths = { filePaths, ...(renameSources.length > 0 ? { renameSources } : {}) }
   if (target.kind === 'local' || !context.worktreeId) {
     await window.api.git.bulkStage({
       worktreePath: resolveLocalWorktreePath(context),
-      filePaths,
+      ...paths,
       connectionId: context.connectionId
     })
     return
@@ -86,7 +89,7 @@ export async function bulkStageRuntimeGitPaths(
   await callRuntimeRpc(
     target,
     'git.bulkStage',
-    { worktree: toRuntimeWorktreeSelector(context.worktreeId), filePaths },
+    { worktree: toRuntimeWorktreeSelector(context.worktreeId), ...paths },
     { timeoutMs: 15_000 }
   )
 }

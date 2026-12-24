@@ -116,7 +116,7 @@ export function createLocalGitProvider(options: LocalGitProviderOptions = {}): L
     resolveConflict: (worktreePath, filePath, resolution) =>
       resolveConflict(worktreePath, filePath, resolution, interactive),
     unstageFile: (worktreePath, filePath) => unstageFile(worktreePath, filePath, interactive),
-    bulkStageFiles: async (worktreePath, filePaths, scope) => {
+    bulkStageFiles: async (worktreePath, filePaths, scope, renameSources) => {
       if (scope) {
         await stageWorktreeChanges(worktreePath, scope, {
           ...interactive,
@@ -124,7 +124,7 @@ export function createLocalGitProvider(options: LocalGitProviderOptions = {}): L
         })
         return
       }
-      await bulkStageFiles(worktreePath, filePaths, interactive)
+      await bulkStageFiles(worktreePath, filePaths, { ...interactive, renameSources })
     },
     bulkUnstageFiles: (worktreePath, filePaths) =>
       bulkUnstageFiles(worktreePath, filePaths, interactive),

@@ -2,7 +2,10 @@ import { useCallback, useRef } from 'react'
 import { requireGitOwnerTarget } from '../sync/worktree-git-owner-target'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { GitStatusEntry } from '../../../../../../shared/git/status/git-status-types'
-import type { BulkDiscardResult } from '../../../../../../shared/source-control/listing/source-control-discard-all-sequence'
+import {
+  getRenameSources,
+  type BulkDiscardResult
+} from '../../../../../../shared/source-control/listing/source-control-discard-all-sequence'
 import type { ConflictResolution } from '../../../../../../shared/source-control/listing/source-control-entry-actions'
 import {
   editorFileHoldKey,
@@ -18,6 +21,7 @@ import { basename } from '@/lib/path'
 import { useAppStore } from '@/store'
 import {
   bulkDiscardRuntimeGitPaths,
+  bulkStageRuntimeGitPaths,
   bulkUnstageRuntimeGitPaths,
   discardRuntimeGitPath,
   resolveRuntimeGitConflict,
@@ -89,7 +93,16 @@ export function useSourceControlEntryMutations({
   )
 
   const handleStage = useCallback(
-    (filePath: string): Promise<void> => runEntryMutation('stage', filePath, stageRuntimeGitPath),
+    (entry: GitStatusEntry): Promise<void> => {
+      const renameSources = getRenameSources([entry], [entry.path])
+      return runEntryMutation(
+        'stage',
+        entry.path,
+        renameSources.length > 0
+          ? (context, path) => bulkStageRuntimeGitPaths(context, [path], renameSources)
+          : stageRuntimeGitPath
+      )
+    },
     [runEntryMutation]
   )
 

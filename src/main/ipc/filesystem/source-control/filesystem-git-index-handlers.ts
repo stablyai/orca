@@ -168,12 +168,19 @@ export function registerFilesystemGitIndexHandlers(
     'git:bulkStage',
     async (
       _event,
-      args: { worktreePath: string; filePaths: string[]; connectionId?: string; scope?: unknown }
+      args: {
+        worktreePath: string
+        filePaths: string[]
+        connectionId?: string
+        scope?: unknown
+        renameSources?: string[]
+      }
     ): Promise<void> => {
       const scope = parseGitStageWorktreeScope(args.scope)
       requireReachableGitRoute(getConnectionExecutionHostId(args.connectionId))
       const worktreePath = await resolveRegisteredWorktreePath(args.worktreePath, store)
-      const filePaths = args.filePaths.map((p) => validateGitRelativeFilePath(worktreePath, p))
+      const validatePath = (p: string): string => validateGitRelativeFilePath(worktreePath, p)
+      const filePaths = args.filePaths.map(validatePath)
       const gitOptions = getLocalGitOptionsForRegisteredWorktree(
         store,
         args.worktreePath,
@@ -190,7 +197,8 @@ export function registerFilesystemGitIndexHandlers(
       }
       await bulkStageFiles(worktreePath, filePaths, {
         ...gitOptions,
-        admissionTier: 'interactive'
+        admissionTier: 'interactive',
+        renameSources: args.renameSources?.map(validatePath)
       })
     }
   )

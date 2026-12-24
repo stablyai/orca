@@ -11,6 +11,7 @@ import {
   stageRuntimeGitWorktreeScope
 } from '@/runtime/source-control/git/runtime-git-working-tree-client'
 import {
+  getRenameSources,
   getStageAllPaths,
   getUnstageAllPaths,
   isStageableStatusEntry
@@ -22,6 +23,7 @@ import type {
 import type { FlatEntry } from '../listing/use-selection'
 import type { GitStageWorktreeScope } from '../../../../../../shared/git/paths/git-stage-worktree-scope'
 import { runWithFinally } from '@/lib/run-with-finally'
+import { useAppStore } from '@/store'
 
 /** Handlers run with void; catch Git failures to avoid silent unhandled rejections. */
 function reportBulkMutationFailure(error: unknown): void {
@@ -33,6 +35,12 @@ function reportBulkMutationFailure(error: unknown): void {
     ),
     { description: readGitCommandFailureMessage(error) }
   )
+}
+
+/** Read on click: a callback that depends on the status would re-render every folder row per refresh. */
+function readRenameSources(worktreeId: string | null, paths: readonly string[]): string[] {
+  const entries = worktreeId ? useAppStore.getState().gitStatusByWorktree[worktreeId] : undefined
+  return getRenameSources(entries ?? [], paths)
 }
 
 export function useSourceControlBulkActions({
@@ -67,49 +75,6 @@ export function useSourceControlBulkActions({
   }
   const { bulkStagePaths, bulkUnstagePaths } = useSelectedPaths(selectedKeys, flatEntriesByKey)
   const selectedKeySet = selectedKeys
-
-  const handleBulkStage = useCallback(async () => {
-    if (!worktreePath || isExecutingBulk || bulkStagePaths.length === 0) {
-      return
-    }
-    setIsExecutingBulk(true)
-    await runWithFinally(
-      async () => {
-        try {
-          const connectionId = sourceControlConnectionId(
-            sourceControlScope,
-            activeWorktreeId ?? null
-          )
-          await bulkStageRuntimeGitPaths(
-            {
-              // Route staging through workspace ownership rather than focused runtime.
-              target: requireGitOwnerTarget(activeRepoTarget),
-              worktreeId: activeWorktreeId,
-              worktreePath,
-              connectionId
-            },
-            bulkStagePaths
-          )
-          await refreshActiveGitStatusAfterMutation()
-          clearSelection()
-        } catch (error) {
-          reportBulkMutationFailure(error)
-        }
-      },
-      () => {
-        setIsExecutingBulk(false)
-      }
-    )
-  }, [
-    activeRepoTarget,
-    worktreePath,
-    bulkStagePaths,
-    clearSelection,
-    activeWorktreeId,
-    isExecutingBulk,
-    refreshActiveGitStatusAfterMutation,
-    sourceControlScope
-  ])
 
   const handleBulkUnstage = useCallback(async () => {
     if (!worktreePath || isExecutingBulk || bulkUnstagePaths.length === 0) {
@@ -173,7 +138,11 @@ export function useSourceControlBulkActions({
             }
             await (scope
               ? stageRuntimeGitWorktreeScope(context, scope)
-              : bulkStageRuntimeGitPaths(context, [...paths]))
+              : bulkStageRuntimeGitPaths(
+                  context,
+                  [...paths],
+                  readRenameSources(activeWorktreeId, paths)
+                ))
             await refreshActiveGitStatusAfterMutation()
             clearSelection()
           } catch (error) {
@@ -194,6 +163,11 @@ export function useSourceControlBulkActions({
       refreshActiveGitStatusAfterMutation,
       worktreePath
     ]
+  )
+
+  const handleBulkStage = useCallback(
+    () => stagePaths(bulkStagePaths),
+    [bulkStagePaths, stagePaths]
   )
 
   const handleStageAllPaths = useCallback(

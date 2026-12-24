@@ -247,7 +247,12 @@ export const GIT_METHODS = [
     share: 'not-shared',
     params: GitBulkStage,
     handler: async (params, { runtime }) =>
-      runtime.bulkStageRuntimeGitPaths(params.worktree, params.filePaths, params.scope)
+      runtime.bulkStageRuntimeGitPaths(
+        params.worktree,
+        params.filePaths,
+        params.scope,
+        params.renameSources
+      )
   }),
   defineGitUserActMethod({
     name: 'git.resolveConflict',

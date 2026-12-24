@@ -121,7 +121,8 @@ export const GitBulkPaths = lazyZodSchema(() =>
 // Why: optional so older hosts strip it and stage the listed `filePaths` instead.
 export const GitBulkStage = lazyZodSchema(() =>
   GitBulkPaths.extend({
-    scope: z.enum(['all', 'tracked']).optional()
+    scope: z.enum(['all', 'tracked']).optional(),
+    renameSources: z.array(z.string().min(1, 'Missing file path')).optional()
   })
 )
 

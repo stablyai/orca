@@ -235,11 +235,16 @@ export function createGitApi(): NonNullable<Partial<PreloadApi>['git']> {
     stage: async ({ worktreePath, filePath }) => mutateGitPath('git.stage', worktreePath, filePath),
     resolveConflict: async ({ worktreePath, filePath, resolution }) =>
       resolveGitConflict(worktreePath, filePath, resolution),
-    bulkStage: async ({ worktreePath, filePaths, scope }) => {
-      if (!scope) {
-        return mutateGitPaths('git.bulkStage', worktreePath, filePaths)
-      }
+    bulkStage: async ({ worktreePath, filePaths, scope, renameSources }) => {
       const worktree = await resolveRuntimeWorktreeByPath(worktreePath)
+      if (!scope) {
+        await callRuntimeResult('git.bulkStage', {
+          worktree: toRuntimeWorktreeSelector(worktree.id),
+          filePaths,
+          ...(renameSources ? { renameSources } : {})
+        })
+        return
+      }
       // Why no paths: an older host strips `scope` and stages `filePaths`, so an empty list makes that a no-op.
       const reply = await callRuntimeResult<unknown>('git.bulkStage', {
         worktree: toRuntimeWorktreeSelector(worktree.id),

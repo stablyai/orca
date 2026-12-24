@@ -8,7 +8,10 @@ import {
 import { bulkStageRuntimeGitPaths } from '@/runtime/source-control/git/runtime-git-working-tree-client'
 import { operationGitContext } from '../listing/operation-target'
 import type { GitStatusEntry } from '../../../../../../shared/git/status/git-status-types'
-import { isStageableStatusEntry } from '../../../../../../shared/source-control/listing/source-control-discard-all-sequence'
+import {
+  getRenameSources,
+  isStageableStatusEntry
+} from '../../../../../../shared/source-control/listing/source-control-discard-all-sequence'
 import type { MemberProof } from '../panel/task-folder-member-review'
 import {
   createPrIntentGitStatusMatchesToken,
@@ -129,7 +132,11 @@ export function createCreatePrIntentRunSnapshot({
     }
     setIsExecutingBulk(true)
     try {
-      await bulkStageRuntimeGitPaths(operationGitContext(operationTarget), stagePaths)
+      await bulkStageRuntimeGitPaths(
+        operationGitContext(operationTarget),
+        stagePaths,
+        getRenameSources(latestStatusEntries, stagePaths)
+      )
     } finally {
       setIsExecutingBulk(false)
     }
