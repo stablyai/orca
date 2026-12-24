@@ -70,7 +70,8 @@ it('remembers the Droid account default across restarts without adopting project
       saved?.live
     )
   }
-  await writeFile(settings, '{"model":"account","reasoningEffort":"medium"}')
+  const account = '{"model":"account","reasoningEffort":"medium"}'
+  await writeFile(settings, account)
   const local = join(repo, '.factory', 'settings.local.json')
   await writeFile(local, '{"sessionDefaultSettings":{"model":"project"}}')
   await report('account')
@@ -81,7 +82,11 @@ it('remembers the Droid account default across restarts without adopting project
   await report('project')
   expect(store.get(fingerprint)?.configured?.modelId).toBe('account')
   await report('account', 'high')
+  await writeFile(local, '{"model":"project"}')
   await report(null)
+  await rm(local)
+  await writeFile(settings, '{')
+  await report('project')
   await rm(settings)
   await report('project')
   await store.flushPersistence()
@@ -89,4 +94,20 @@ it('remembers the Droid account default across restarts without adopting project
   const [saved] = await persistence.load()
   expect(saved.configured).toMatchObject({ modelId: 'account', effort: 'medium' })
   expect(saved.models.filter((row) => row.isDefault).map((row) => row.id)).toEqual(['account'])
+
+  // An unlisted model retires the default even if the old model is still listed.
+  await writeFile(settings, account)
+  await report(null)
+  expect(store.get(fingerprint)?.configured).toBeNull()
+  await report('account')
+  expect(store.get(fingerprint)?.configured?.modelId).toBe('account')
+  await writeFile(settings, '{"sessionDefaultSettings":{}}')
+  await report('project')
+  await store.flushPersistence()
+  const [cleared] = await persistence.load()
+  expect(cleared.configured).toBeNull()
+  expect(cleared.models.map((row) => [row.id, row.isDefault])).toEqual([
+    ['account', false],
+    ['project', false]
+  ])
 })

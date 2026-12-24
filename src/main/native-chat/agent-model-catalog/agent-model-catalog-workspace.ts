@@ -2,7 +2,7 @@ import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle
 import { independentAgentModelCatalog } from '../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
 import {
   type AgentSessionAccountHome,
-  isLegacyAgentSessionAccountHome
+  agentSessionAccountHomePath
 } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { isNativeLocalLocation } from '../../../shared/execution-host/execution-host'
 import { withTimeout } from '../../../shared/concurrency/promise-timeout-fallback'
@@ -29,6 +29,7 @@ export type AgentModelCatalogWorkspaceDeps = {
     agent: string
     workspacePath: string
     accountHomePath: string | null
+    purpose?: 'picker' | 'save'
   }) => Promise<boolean>
 }
 
@@ -42,7 +43,8 @@ export async function workspaceKeepsListedDefault(
   deps: AgentModelCatalogWorkspaceDeps,
   agent: string,
   workspacePath: string | null | undefined,
-  accountHomePath: string | null
+  accountHomePath: string | null,
+  purpose: 'picker' | 'save' = 'picker'
 ): Promise<boolean> {
   if (workspacePath === undefined || agentModelCatalogDefaultFollowsAccount(agent)) {
     return true
@@ -51,7 +53,12 @@ export async function workspaceKeepsListedDefault(
     return false
   }
   try {
-    return !(await deps.workspaceMayOverrideDefaultModel({ agent, workspacePath, accountHomePath }))
+    return !(await deps.workspaceMayOverrideDefaultModel({
+      agent,
+      workspacePath,
+      accountHomePath,
+      purpose
+    }))
   } catch {
     return false
   }
@@ -106,7 +113,15 @@ export async function recordConfiguredDefault(
       return
     }
     const check = sessionWorkspacePath(deps, record).then((path) =>
-      path ? agentModelCatalogListedDefault(deps, record.provider, path, accountHome) : false
+      path
+        ? workspaceKeepsListedDefault(
+            deps,
+            record.provider,
+            path,
+            agentSessionAccountHomePath(accountHome),
+            'save'
+          )
+        : false
     )
     // Bound only the check so a late result cannot overwrite a newer chat's default.
     const keep =
@@ -118,8 +133,10 @@ export async function recordConfiguredDefault(
     }
   }
   const verified =
-    record.provider === 'droid' ? await droidAccountDefault(accountHome, choice) : choice
-  if (record.provider === 'droid' && !verified) {
+    record.provider === 'droid' && choice !== null
+      ? await droidAccountDefault(accountHome, choice)
+      : choice
+  if (verified === undefined) {
     return
   }
   if (
@@ -138,6 +155,6 @@ export function agentModelCatalogListedDefault(
   workspacePath: string | null | undefined,
   home: AgentSessionAccountHome | null
 ): Promise<boolean | null> {
-  const accountHomePath = home && isLegacyAgentSessionAccountHome(home) ? home.path : null
+  const accountHomePath = agentSessionAccountHomePath(home)
   return workspaceKeepsListedDefault(deps, agent, workspacePath, accountHomePath).catch(() => null)
 }

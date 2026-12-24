@@ -210,6 +210,7 @@ export async function workspaceMayOverrideDefaultModel(input: {
   agent: string
   workspacePath: string
   accountHomePath: string | null
+  purpose?: 'picker' | 'save'
 }): Promise<boolean> {
   // Claude and Codex pickers follow the account wherever the chat runs.
   if (!agentReadsProjectModelConfig(input.agent) || independentAgentModelCatalog(input.agent)) {
@@ -225,27 +226,31 @@ export async function workspaceMayOverrideDefaultModel(input: {
     return (await mayLoadEnv(input.workspacePath)) || mayLoadEnv(homedir())
   }
   if (input.agent === 'droid') {
-    return checkDroidSettings(async (signal) => {
-      const home = input.accountHomePath ? resolve(input.accountHomePath) : null
-      for (const dir of await projectConfigDirectories(input.workspacePath, signal)) {
-        // Only settings.json in the pinned home belongs to the account.
-        const names =
-          dir === home ? ['settings.local.json'] : ['settings.json', 'settings.local.json']
-        for (const name of names) {
-          try {
-            const text = await readDroidSettings(join(dir, '.factory', name), signal)
-            if (droidSettingsMayPickModel(text)) {
-              return true
-            }
-          } catch (error) {
-            if (!isMissing(error)) {
-              return true
+    return checkDroidSettings(
+      input.purpose ?? 'picker',
+      async (signal) => {
+        const home = input.accountHomePath ? resolve(input.accountHomePath) : null
+        for (const dir of await projectConfigDirectories(input.workspacePath, signal)) {
+          // Only settings.json in the pinned home belongs to the account.
+          const names =
+            dir === home ? ['settings.local.json'] : ['settings.json', 'settings.local.json']
+          for (const name of names) {
+            try {
+              const text = await readDroidSettings(join(dir, '.factory', name), signal)
+              if (droidSettingsMayPickModel(text)) {
+                return true
+              }
+            } catch (error) {
+              if (!isMissing(error)) {
+                return true
+              }
             }
           }
         }
-      }
-      return false
-    }, true)
+        return false
+      },
+      true
+    )
   }
   // Unknown project layers may override defaults anywhere.
   const layers = PROJECT_MODEL_LAYERS[input.agent]

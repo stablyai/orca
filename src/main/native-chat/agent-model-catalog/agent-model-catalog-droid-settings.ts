@@ -10,16 +10,22 @@ import type { AgentModelCatalogConfiguredChoice } from './agent-model-catalog-en
 import { AGENT_MODEL_CATALOG_INPUT_CHECK_WAIT_MS } from './agent-model-catalog-listing-waiters'
 import { confirmedDroidChoice } from './agent-project-model-config-keys'
 
-const slots = new PrioritySemaphore(2)
+// A stalled project scan must not take the account reader's or the picker's permit.
+const slots = {
+  save: new PrioritySemaphore(1),
+  picker: new PrioritySemaphore(1),
+  account: new PrioritySemaphore(1)
+}
 
 /** A stalled filesystem keeps its slot until the actual read settles. */
 export function checkDroidSettings<T>(
+  purpose: keyof typeof slots,
   check: (signal: AbortSignal) => Promise<T>,
   fallback: T
 ): Promise<T> {
   const controller = new AbortController()
   const { signal } = controller
-  const pending = slots.acquire(0, signal).then(async (release) => {
+  const pending = slots[purpose].acquire(0, signal).then(async (release) => {
     try {
       signal.throwIfAborted()
       return await check(signal)
@@ -43,18 +49,21 @@ export async function readDroidSettings(path: string, signal: AbortSignal): Prom
 
 export function droidAccountDefault(
   home: AgentSessionAccountHome,
-  choice: AgentModelCatalogConfiguredChoice | null
-): Promise<AgentModelCatalogConfiguredChoice | null> {
+  choice: AgentModelCatalogConfiguredChoice
+): Promise<AgentModelCatalogConfiguredChoice | null | undefined> {
   if (
-    !choice ||
     !isLegacyAgentSessionAccountHome(home) ||
     home.variable !== 'FACTORY_HOME_OVERRIDE' ||
     !isAbsolute(home.path)
   ) {
-    return Promise.resolve(null)
+    return Promise.resolve(undefined)
   }
-  return checkDroidSettings(async (signal) => {
-    const text = await readDroidSettings(join(home.path, '.factory', 'settings.json'), signal)
-    return confirmedDroidChoice(text, choice)
-  }, null)
+  return checkDroidSettings(
+    'account',
+    async (signal) => {
+      const text = await readDroidSettings(join(home.path, '.factory', 'settings.json'), signal)
+      return confirmedDroidChoice(text, choice)
+    },
+    undefined
+  )
 }

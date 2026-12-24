@@ -146,32 +146,34 @@ export function droidSettingsMayPickModel(text: string): boolean {
   return jsonSettingsMayPickModel(text, DROID_MODEL_SETTINGS)
 }
 
-/** A project override can disappear before the session report reaches the catalog. */
+/** No model in valid settings retires a default. An unverified report leaves it alone. */
 export function confirmedDroidChoice(
   text: string,
   choice: AgentModelCatalogConfiguredChoice
-): AgentModelCatalogConfiguredChoice | null {
+): AgentModelCatalogConfiguredChoice | null | undefined {
   const errors: ParseError[] = []
   const settings = record(parseJsonc(text, errors, { allowTrailingComma: true }))
   if (errors.length || !settings) {
-    return null
+    return undefined
   }
   const session: Record<string, unknown> | null =
     settings.sessionDefaultSettings === undefined ? {} : record(settings.sessionDefaultSettings)
   if (!session) {
-    return null
+    return undefined
   }
   const models = [settings.model, session.model].filter((value) => value !== undefined)
+  if (!models.length) {
+    return null
+  }
   const efforts = [settings.reasoningEffort, session.reasoningEffort].filter(
     (value) => value !== undefined
   )
   if (
     !choice.modelId.trim() ||
-    !models.length ||
     models.some((value) => value !== choice.modelId) ||
     efforts.some((value) => typeof value !== 'string' || value !== choice.effort)
   ) {
-    return null
+    return undefined
   }
   return { modelId: choice.modelId, effort: efforts.length ? choice.effort : null }
 }
