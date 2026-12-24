@@ -7,6 +7,7 @@ import { SquarePen } from 'lucide-react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useRouteHandoff } from '../../navigation/route-handoff'
+import { TransientToast, useTransientToast } from '../../components/feedback/TransientToast'
 import { feedback, spacing } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
@@ -23,6 +24,7 @@ import {
 } from './MobileSharedAgentChrome'
 import { MobileNativeChatDeliveryNotice } from '../../session/native-chat/transcript/notices/MobileNativeChatDeliveryNotice'
 import { sharedAgentChatHeld, sharedAgentChats } from './shared-agent-chat-held'
+import { useMobileBotChatPin } from '../chat-tree/use-mobile-bot-chat-pin'
 import { useSharedAgentPage } from './use-shared-agent-page'
 import type { BotChatSearchAsk } from '../../../../src/shared/bots/use-bot-chat-search'
 
@@ -52,6 +54,13 @@ export function MobileSharedAgentPage() {
     showing: agent !== null,
     reads: agent?.reads ?? 0
   })
+  const { message, showToast } = useTransientToast()
+  const pinChat = useMobileBotChatPin(
+    agent?.live ? agent.client : null,
+    agent?.view.botId ?? '',
+    tree.retry,
+    showToast
+  )
   const held = agent?.view.held
   const chats = useMemo(
     () => sharedAgentChats(tree.kind === 'tree' ? tree.chats : [], held ?? []),
@@ -145,13 +154,14 @@ export function MobileSharedAgentPage() {
               loadMore={tree.kind === 'tree' ? tree.loadMore : () => {}}
               search={tree.kind === 'tree' ? tree.search : NO_SEARCH}
               query=""
-              actions={{ openChat, opens, openWorker: () => {} }}
+              actions={{ openChat, opens, openWorker: () => {}, pinChat }}
               heading={t('bots.shared.yourChats', 'Your chats')}
               note={note}
             />
           </View>
         ) : null}
       </ScrollView>
+      <TransientToast message={message} bottomInset={insets.bottom} />
     </View>
   )
 }

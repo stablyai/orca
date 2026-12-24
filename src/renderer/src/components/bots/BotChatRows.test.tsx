@@ -31,6 +31,8 @@ function list(ids: string[]) {
     rendered = []
     return (
       <BotChatRows
+        pinned={[]}
+        searching={false}
         hits={botChatListView(chatIds.map(run), { steps: 0, query: '', search: null }).found}
         renderChat={(chat) => {
           rendered.push(chat.chatId)

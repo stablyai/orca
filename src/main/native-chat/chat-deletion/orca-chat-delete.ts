@@ -15,6 +15,7 @@ import { closeStructuredAgentSessionChild } from '../../runtime/agent-session/li
 import { botOfSession } from '../../bots/bot-session-tabs'
 import { handOverBotChatToHome } from '../../bots/bot-side-chat-handover'
 import type { Bot } from '../../../shared/bot-types'
+import { withoutBotChatPins } from '../../../shared/bots/bot-chat-pins'
 import { withoutBotHome } from '../../../shared/bots/bot-home-of'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { DeletedChatConversation } from './deleted-chats'
@@ -200,20 +201,25 @@ async function stopChat(
   return true
 }
 
-/** A teammate's Home deletes like any chat; its pointer goes too, by the whole /clear chain read
- *  before the delete, so their next open starts a new one. */
-async function forgetDeletedHome(
+/** What the bot's record keeps of a deleted chat goes too, by the whole /clear chain read before the
+ *  delete: everyone's pins, and a teammate's Home pointer, so their next open starts a new one. */
+async function forgetDeletedChat(
   runtime: OrcaRuntimeService,
   bot: Bot,
   records: readonly AgentSessionRecord[]
 ): Promise<void> {
   const deleted = new Set(records.map((record) => record.sessionId))
-  if (withoutBotHome(bot, deleted).shares === bot.shares) {
+  const change = (saved: Bot) => {
+    const { shares } = withoutBotHome(saved, deleted)
+    const chatPins = withoutBotChatPins(saved.chatPins, deleted)
+    return shares === saved.shares && chatPins === saved.chatPins ? null : { shares, chatPins }
+  }
+  if (!change(bot)) {
     return
   }
   await runtime.bots
-    .update(bot.id, (saved) => withoutBotHome(saved, deleted))
-    .catch((error: unknown) => console.warn('[chat-delete] could not forget a deleted Home', error))
+    .update(bot.id, change)
+    .catch((error: unknown) => console.warn('[chat-delete] could not forget a deleted chat', error))
 }
 
 /** Deletes the chat `sessionId` belongs to, stopping it first when it runs. */
@@ -274,7 +280,7 @@ export async function deleteOrcaChat(
     chat.records.map((record) => `${ORCA_SESSION_ADDRESS_PREFIX}${record.sessionId}`)
   )
   if (bot) {
-    await forgetDeletedHome(runtime, bot, chat.records)
+    await forgetDeletedChat(runtime, bot, chat.records)
     const currentBot = runtime.bots.list().find((entry) => entry.id === bot.id) ?? bot
     await handOverBotChatToHome(runtime, currentBot, {
       sessionIds: chat.records.map((r) => r.sessionId),

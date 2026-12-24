@@ -1,8 +1,8 @@
-// Delete chat on a Chats row, as the desktop's row menu (BotChatRowMenu): a long-press opens Open and
-// Delete chat, a confirm beside the drawer asks, then the chat's host deletes it and closes its tabs.
+// Delete chat on a Chats row, as the desktop's row menu (BotChatRowMenu): a long-press opens Open, Pin
+// and Delete chat, a confirm beside the drawer asks, then the chat's host deletes it and closes its tabs.
 import { useRef, useState, type ReactNode } from 'react'
 import { View, type HostInstance } from 'react-native'
-import { ArrowUpRight, Trash2 } from 'lucide-react-native'
+import { ArrowUpRight, Pin, PinOff, Trash2 } from 'lucide-react-native'
 import {
   AGENT_SESSION_PHONE_DELETE_RUNTIME_CAPABILITY,
   orcaChatDeleteRefusalText,
@@ -17,28 +17,34 @@ import { PullDownMenu } from '../../components/nav-bar/PullDownMenu'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { callAgentSession } from '../../session/native-chat/agent-session/mobile-structured-agent-session-rpc'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
+import type { BotChatTreeActions } from './MobileBotChatTree'
+import { useMobileBotChatPin } from './use-mobile-bot-chat-pin'
 import { useRouteCapability } from '../../worktree/execution-hosts/use-route-capability'
 
 // The desktop's wait: the host stops a running chat before it deletes it.
 const DELETE_TIMEOUT_MS = 120_000
 
-/** Asks, then deletes the chat on its host; null where the host can't take a phone's delete. */
-export function useMobileBotChatDelete(
+type RowActions = Pick<BotChatTreeActions, 'pinChat' | 'deleteChat'>
+
+/** Pin, and a delete that asks first, on the chat's host; no delete where it can't take a phone's. */
+export function useMobileBotChatRowActions(
   panel: {
     client: RpcClient | null
     hostName: string
     online: boolean
-    /** Re-reads the bot's chats once one is gone. */
-    routeBot: { refresh: () => void }
+    /** Re-reads the bot's chats once one is gone or pinned. */
+    routeBot: { bot: { id: string }; refresh: () => void }
   },
   present: PresentAutomationSheet,
   showToast: (message: string) => void
-): ((chat: BotChatTreeChat) => void) | null {
+): RowActions {
   const t = useMobileTranslation()
   const offered = useRouteCapability(AGENT_SESSION_PHONE_DELETE_RUNTIME_CAPABILITY)
-  const { client } = panel
+  const { client, routeBot } = panel
+  const reached = panel.online ? client : null
+  const pinChat = useMobileBotChatPin(reached, routeBot.bot.id, routeBot.refresh, showToast)
   if (!client || !panel.online || !offered) {
-    return null
+    return { pinChat }
   }
   const remove = async (chat: BotChatTreeChat) => {
     try {
@@ -60,7 +66,7 @@ export function useMobileBotChatDelete(
       showToast(t('chats.delete.failed', "Couldn't delete the chat"))
     }
   }
-  return (chat) =>
+  const deleteChat = (chat: BotChatTreeChat) =>
     present({
       kind: 'confirm',
       title: t('chats.delete.title', 'Delete this chat?'),
@@ -73,24 +79,35 @@ export function useMobileBotChatDelete(
       destructive: true,
       onConfirm: () => void remove(chat)
     })
+  return { pinChat, deleteChat }
 }
 
-/** A chat row with the desktop's row menu on long-press, where the chat can be deleted. */
+/** A chat row with the desktop's row menu on long-press, where the chat can be pinned or deleted. */
 export function MobileBotChatMenu({
   chat,
   onOpen,
-  onDelete,
+  actions: { pinChat, deleteChat },
   children
 }: {
   chat: BotChatTreeChat
   onOpen: () => void
-  onDelete: ((chat: BotChatTreeChat) => void) | undefined
+  actions: RowActions
   children: (onLongPress: (() => void) | undefined) => ReactNode
 }) {
   const t = useMobileTranslation()
   const anchor = useRef<HostInstance>(null)
   const [open, setOpen] = useState(false)
-  if (!onDelete || !botChatOffersDelete(chat)) {
+  const pin =
+    pinChat && chat.pinned !== undefined
+      ? {
+          label: chat.pinned ? t('bots.chats.unpin', 'Unpin') : t('bots.chats.pin', 'Pin'),
+          icon: chat.pinned ? PinOff : Pin,
+          closeBeforePress: true,
+          onPress: () => pinChat(chat)
+        }
+      : null
+  const remove = deleteChat && botChatOffersDelete(chat) ? () => deleteChat(chat) : null
+  if (!pin && !remove) {
     return children(undefined)
   }
   return (
@@ -107,17 +124,20 @@ export function MobileBotChatMenu({
               icon: ArrowUpRight,
               closeBeforePress: true,
               onPress: onOpen
-            }
+            },
+            ...(pin ? [pin] : [])
           ],
-          [
-            {
-              label: t('bots.chats.delete', 'Delete chat'),
-              icon: Trash2,
-              destructive: true,
-              closeBeforePress: true,
-              onPress: () => onDelete(chat)
-            }
-          ]
+          remove
+            ? [
+                {
+                  label: t('bots.chats.delete', 'Delete chat'),
+                  icon: Trash2,
+                  destructive: true,
+                  closeBeforePress: true,
+                  onPress: remove
+                }
+              ]
+            : []
         ]}
         onClose={() => setOpen(false)}
       />

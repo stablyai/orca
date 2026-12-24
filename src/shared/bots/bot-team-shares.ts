@@ -73,7 +73,7 @@ export function botItemActivityMarksSchema() {
   )
 }
 
-/** A bot's fields for its people beyond the owner. Older hosts drop both. */
+/** A bot's fields for its people beyond the owner. Older hosts drop them. */
 export const BotSharePeopleFields = {
   /** Each teammate's own `itemsSeen`, by Orca account. */
   itemsSeenBy: lazyZodSchema(() =>
@@ -86,6 +86,10 @@ export const BotSharePeopleFields = {
   /** Each teammate's own `itemActivityMarks`, by Orca account. */
   itemActivityMarksBy: lazyZodSchema(() =>
     z.record(z.string(), botItemActivityMarksSchema()).optional().catch(undefined)
+  ),
+  /** Each person's pinned chats (bot-chat-pins.ts), the owner's too. */
+  chatPins: lazyZodSchema(() =>
+    z.record(z.string(), z.array(z.string())).optional().catch(undefined)
   ),
   /** On a teammate's copy only: who is looking, the owner's name (null signed out) and the usable
    *  teammates, as its host names them for the Items filter and the People tab. Absent on the

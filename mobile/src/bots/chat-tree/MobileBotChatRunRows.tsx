@@ -3,7 +3,12 @@ import { Fragment, useState } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import { ChevronDown } from 'lucide-react-native'
 import { DisclosureChevron } from '../../components/list/DisclosureChevron'
-import { LIST_LEADING_INSET, LIST_ROW_PADDING, ListGroup } from '../../components/list/ListGroup'
+import {
+  LIST_LEADING_INSET,
+  LIST_ROW_PADDING,
+  ListGroup,
+  SectionHeader
+} from '../../components/list/ListGroup'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { pressedStyle, spacing } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
@@ -14,13 +19,24 @@ import {
   type BotChatSearchHit
 } from '../../../../src/shared/bots/bot-chat-tree-view'
 
-export function MobileBotChatRunRows({
-  hits,
-  renderHit
-}: {
+type RowsProps = {
   hits: readonly BotChatSearchHit[]
   renderHit: (hit: BotChatSearchHit, underNewerRun: boolean) => React.ReactNode
-}) {
+}
+
+/** The Pinned group above the list; nothing while no chat is pinned. */
+export function MobileBotPinnedChats({ counted, ...rows }: RowsProps & { counted: boolean }) {
+  const t = useMobileTranslation()
+  const count = rows.hits.length
+  return count > 0 ? (
+    <>
+      <SectionHeader title={t('bots.chats.pinned', 'Pinned')} count={counted ? count : undefined} />
+      <MobileBotChatRunRows {...rows} />
+    </>
+  ) : null
+}
+
+export function MobileBotChatRunRows({ hits, renderHit }: RowsProps) {
   const t = useMobileTranslation()
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)

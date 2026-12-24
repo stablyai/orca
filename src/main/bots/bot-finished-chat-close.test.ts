@@ -2,6 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
+import type { Bot } from '../../shared/bot-types'
 import type { Automation } from '../../shared/automations/automation-definition'
 import {
   formatOrcaSessionAddress,
@@ -692,6 +693,40 @@ describe('closeFinishedBotChat', () => {
     setStructuredAgentSessionHost(r.host)
     expect(await closeQuietBotChats(runtime, clock, undefined, 200, null)).toBe(1)
     expectTabPlace(BG_TASK_CHAT, 'closed')
+  })
+
+  it('keeps a chat open for as long as anyone on the bot has it pinned', async () => {
+    let clock = HOST_TEST_NOW
+    const { rig: r, bot, bg, runtime, setOnItemsRead } = await setup(NO_TASK_CHAT, () => clock)
+    await background(r, NO_TASK_CHAT)
+    clock += QUIET_BOT_CHAT_CLOSE_MS + 1
+    const quietClose = () => closeQuietBotChats(runtime, clock, undefined, 200, null)
+    const pinnedBy = (chatPins: Bot['chatPins'], shares: Bot['shares'] = undefined) =>
+      (bg.bots = [{ ...bot, chatPins, shares }])
+    const mate = {
+      kind: 'account' as const,
+      shareId: 's',
+      accountId: 'mate',
+      email: 'mate@example.com',
+      addedAt: 1
+    }
+
+    pinnedBy({ owner: [NO_TASK_CHAT] })
+    expect(await quietClose()).toBe(0)
+    expect(await closeFinishedBotChatsOnStart(runtime)).toBe(0)
+    pinnedBy({ 'account:mate': [NO_TASK_CHAT] }, [mate])
+    expect(await quietClose()).toBe(0)
+    // Pinned after the pass listed the bots, while it reads their items.
+    pinnedBy({})
+    setOnItemsRead(() => pinnedBy({ owner: [NO_TASK_CHAT] }))
+    expect(await closeFinishedBotChatsOnStart(runtime)).toBe(0)
+    setOnItemsRead(undefined)
+    expectTabPlace(NO_TASK_CHAT, 'background')
+
+    // Unpinned by the owner; the pin left belongs to someone it is no longer shared with.
+    pinnedBy({ owner: [], 'account:mate': [NO_TASK_CHAT] })
+    expect(await quietClose()).toBe(1)
+    expectTabPlace(NO_TASK_CHAT, 'closed')
   })
 
   it('rotates the daily quiet-chat sweep past a blocked chat', async () => {

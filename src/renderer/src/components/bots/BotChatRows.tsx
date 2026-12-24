@@ -10,11 +10,28 @@ import {
 } from '../../../../shared/bots/bot-chat-tree-view'
 import { BotFoldChevron } from './BotFoldChevron'
 
+export function BotChatsHeading({ title }: { title: string }): React.JSX.Element {
+  return (
+    <div
+      role="heading"
+      aria-level={3}
+      className="px-2 pt-2.5 pb-1 text-xs font-medium text-muted-foreground"
+    >
+      {title}
+    </div>
+  )
+}
+
 export function BotChatRows({
+  pinned,
   hits,
+  searching,
   renderChat
 }: {
+  /** Listed above the rest, each group then under its heading. */
+  pinned: readonly BotChatSearchHit[]
   hits: readonly BotChatSearchHit[]
+  searching: boolean
   renderChat: (chat: BotChatTreeChat, underNewerRun: boolean) => React.ReactNode
 }): React.JSX.Element {
   const t = useTranslate()
@@ -33,7 +50,8 @@ export function BotChatRows({
       focusedChat.current = null
     }
   }, [hits])
-  // Every row is a sibling under its chat's key, so a run moving behind a newer one keeps its element.
+  // Every row is a sibling under its chat's key, so a run moving behind a newer one, or a chat into
+  // Pinned, keeps its element (and the focus).
   const row = (chat: BotChatTreeChat, older: boolean): React.JSX.Element => (
     <div
       key={chat.chatId}
@@ -47,16 +65,22 @@ export function BotChatRows({
   )
   return (
     <>
-      {hits.flatMap(({ chat, olderRuns }) => {
+      {[...pinned, ...hits].flatMap(({ chat, olderRuns }, index) => {
+        const first = [row(chat, false)]
+        if (index === pinned.length && (searching || pinned.length > 0)) {
+          first.unshift(<BotChatsHeading key="chats" title={t('bots.chats.title', 'Chats')} />)
+        } else if (index === 0 && pinned.length > 0) {
+          first.unshift(<BotChatsHeading key="pinned" title={t('bots.chats.pinned', 'Pinned')} />)
+        }
         if (!olderRuns) {
-          return [row(chat, false)]
+          return first
         }
         const key = keys.get(chat.chatId) ?? chat.chatId
         const open = openRuns.has(key)
         const label = botChatOlderRunsLabel(t, olderRuns.chats.length)
         const unread = !open && olderRuns.unread
         return [
-          row(chat, false),
+          ...first,
           <button
             key={key}
             ref={(button) => void lines.current.set(chat.chatId, button)}
