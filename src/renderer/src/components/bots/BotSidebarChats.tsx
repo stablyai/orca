@@ -258,14 +258,16 @@ export function BotSidebarChats({
     <div ref={holdRef} className="contents" {...holdHandlers}>
       {rows}
       {view.stray.length > 0 ? (
-        <AttachedWorktreeCards
-          roots={view.stray}
-          lineageChildrenByParentIdentity={lineageChildrenByParentIdentity}
-          compactLine
-          lineOwnerHostId={bot.hostId}
-          {...workerLines}
-          onOpen={onOpen}
-        />
+        <div className="-ml-1 flex flex-col gap-1">
+          <AttachedWorktreeCards
+            roots={view.stray}
+            lineageChildrenByParentIdentity={lineageChildrenByParentIdentity}
+            compactLine
+            lineOwnerHostId={bot.hostId}
+            {...workerLines}
+            onOpen={onOpen}
+          />
+        </div>
       ) : null}
     </div>
   )
@@ -389,7 +391,7 @@ function BotSidebarChat({
         </div>
       </BotChatContextMenu>
       {open ? (
-        <div className="ml-3 flex flex-col gap-1">
+        <div className="-ml-1 flex flex-col gap-1">
           <AttachedWorktreeCards
             roots={lines}
             lineageChildrenByParentIdentity={lineageChildrenByParentIdentity}
@@ -410,7 +412,7 @@ function BotSidebarChat({
                 : []
             }
             onFewer={steps > 0 ? () => onStep(0) : null}
-            className="pr-2 pb-1 pl-4.75"
+            className="pr-2 pb-1 pl-8.75"
           />
         </div>
       ) : null}

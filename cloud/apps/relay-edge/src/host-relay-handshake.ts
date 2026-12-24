@@ -9,6 +9,9 @@ import type { EdgeClaims } from './env'
 import { b64, b64url, fromB64, hmacSha256, sha256B64url, timingSafeEqualStr } from './bytes'
 import { HostRelayBase, ASSIGNMENT_CHECK_DEADLINE_MS, NO_DEADLINE, LEASE_BASE_MS, LEASE_JITTER_MS, type ControlAttachment, type Conn, type Session, LAST_CONTROL_CLOSE_KEY, type LastControlClose } from './host-relay-base'
 
+// `heldBefore`: a session was stored; `replaced`: another control was still seated.
+type SeatedControl = { generation: number; resumeSecret: string; rebind: boolean; heldBefore: boolean; replaced: boolean }
+
 export abstract class HostRelayHandshake extends HostRelayBase {
   protected async onHostHello(ws: WebSocket, a: ControlAttachment, type: unknown, body: Record<string, unknown>): Promise<void> {
     const hello = HostHelloSchema.safeParse(body)
@@ -140,7 +143,7 @@ export abstract class HostRelayHandshake extends HostRelayBase {
       return
     }
     const now = Date.now()
-    let seated: { generation: number; resumeSecret: string; rebind: boolean }
+    let seated: SeatedControl
     let conns: Record<string, Conn>
     try {
       seated = await this.seatProvenControl(ws, a)
@@ -151,7 +154,7 @@ export abstract class HostRelayHandshake extends HostRelayBase {
       await this.orphanUnseatedSession().catch(() => {})
       return
     }
-    const { generation, resumeSecret, rebind } = seated
+    const { generation, resumeSecret, rebind, heldBefore, replaced } = seated
     const leaseExpiresAt = now + LEASE_BASE_MS + Math.round((Math.random() * 2 - 1) * LEASE_JITTER_MS)
     a.phase = 'active'
     a.activeAt = now
@@ -197,12 +200,14 @@ export abstract class HostRelayHandshake extends HostRelayBase {
     if (last) {
       await this.ctx.storage.delete(LAST_CONTROL_CLOSE_KEY)
       metric(this.env, 'reconnect_gap', Math.round((now - last.goneAt) / 1000), String(last.code), [Math.round((last.closedAt - last.goneAt) / 1000)], a.clientKeepalive ? 'keepalive' : 'legacy', a.place)
+    } else if (heldBefore && !replaced) {
+      metric(this.env, 'control_lost', 1, rebind ? 'rebind' : 'new', [], a.clientKeepalive ? 'keepalive' : 'legacy', a.place)
     }
     await this.reschedule()
   }
 
   // Session first: a failed write must leave the control already serving phones seated.
-  private async seatProvenControl(ws: WebSocket, a: ControlAttachment): Promise<{ generation: number; resumeSecret: string; rebind: boolean }> {
+  private async seatProvenControl(ws: WebSocket, a: ControlAttachment): Promise<SeatedControl> {
     const stored = await this.readSession()
     const otherControls = this.otherActiveControls(ws)
     // Re-check: the session may have moved on (another control, or the grace ran out) since hello.
@@ -224,7 +229,7 @@ export abstract class HostRelayHandshake extends HostRelayBase {
     const reason = rebind ? 'control rebound' : 'replaced by a newer generation'
     for (const old of otherControls) { this.retireControl(old, RELAY_CLOSE_CODE.PEER_DROPPED, reason) }
     if (!rebind) { await this.closeSplices(() => true, RELAY_CLOSE_CODE.PEER_DROPPED, 'host control replaced') }
-    return { generation, resumeSecret, rebind }
+    return { generation, resumeSecret, rebind, heldBefore: stored !== undefined, replaced: otherControls.length > 0 }
   }
 
   // Only a socket still mid-handshake: an active or already-gone control is left alone.

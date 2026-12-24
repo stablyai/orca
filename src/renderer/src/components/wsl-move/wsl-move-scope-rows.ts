@@ -91,7 +91,7 @@ function projectOfWorkspaceKey(key: string): WslMoveRowRef {
 
 /**
  * The projects a blocker names, for "Skip project". Pane keys resolve through the tab that holds
- * them; automation runs and dispatches name no tab, so they resolve to nothing here.
+ * them, chats through their workspace; automation runs and dispatches name no tab, so they resolve to nothing here.
  */
 export function wslMoveBlockerProjects(
   catalog: WslMoveCatalog,
@@ -99,6 +99,13 @@ export function wslMoveBlockerProjects(
   candidates: readonly WslMoveRowRef[]
 ): WslMoveRowRef[] {
   const found = new Map<string, WslMoveRowRef>()
+  const add = (workspaceKey: string): void => {
+    const ref = projectOfWorkspaceKey(workspaceKey)
+    if (candidates.some((c) => c.kind === ref.kind && c.id === ref.id)) {
+      found.set(`${ref.kind}:${ref.id}`, ref)
+    }
+  }
+  blocker.chats?.forEach((chat) => add(chat.workspaceId))
   for (const id of blocker.ids) {
     const tabId = parsePaneKey(id)?.tabId
     if (!tabId) {
@@ -106,10 +113,7 @@ export function wslMoveBlockerProjects(
     }
     for (const [key, tabs] of Object.entries(catalog.unifiedTabsByWorktree)) {
       if (tabs.some((tab) => tab.entityId === tabId || tab.id === tabId)) {
-        const ref = projectOfWorkspaceKey(key)
-        if (candidates.some((c) => c.kind === ref.kind && c.id === ref.id)) {
-          found.set(`${ref.kind}:${ref.id}`, ref)
-        }
+        add(key)
       }
     }
   }

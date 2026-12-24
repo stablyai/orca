@@ -35,6 +35,7 @@ export type WorkspaceCleanupFailureReasonCode =
   | 'workspace-missing'
   | 'force-needs-approval'
   | 'host-owner-unclear'
+  | 'paired-server-update-required'
   | 'removal-failed'
 
 export type WorkspaceCleanupFailure = {
@@ -214,6 +215,7 @@ export async function removeWorkspaceCleanupCandidates(
         ...(candidate.branch ? { branch: candidate.branch } : {}),
         ...(!result.ok
           ? {
+              ...(result.reasonCode ? { reasonCode: result.reasonCode } : {}),
               message: result.error,
               rawError: result.error
             }

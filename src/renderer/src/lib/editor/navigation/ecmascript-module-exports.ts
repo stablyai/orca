@@ -22,6 +22,8 @@ const MAY_CONTAIN_STAR_REEXPORT = /\bexport\s+(?:type\s+)?\*/
 const NAMESPACE_REEXPORT_PATTERN =
   /^[^\S\r\n]*export\s+(?:type\s+)?\*\s+as\s+([$\w]+)\s+from\s*['"]([^'"\n]{1,512})['"]/gm
 const WILDCARD_REEXPORT_PATTERN = /^[^\S\r\n]*export\s+\*\s+from\s*['"]([^'"\n]{1,512})['"]/gm
+const TYPE_WILDCARD_REEXPORT_PATTERN =
+  /^[^\S\r\n]*export\s+type\s+\*\s+from\s*['"]([^'"\n]{1,512})['"]/gm
 const DEFAULT_EXPORT_LINE_PATTERN = /\bexport\s+default\b/
 const LOCAL_DEFAULT_ALIAS = /\bas\s+default\b/
 const LINE_EXPORT_PREFIX = /^[^\S\r\n]*export\s+(?!default\b)/
@@ -158,8 +160,11 @@ function scanReexportLinks(
       links.push({ specifier, exportedName: symbolName, isNamespace: true })
     }
   }
-  for (const [, specifier] of code.matchAll(WILDCARD_REEXPORT_PATTERN)) {
-    addWildcard(specifier)
+  // Plain stars go first: hover follows only the first link, and the per-file limit is shared.
+  for (const pattern of [WILDCARD_REEXPORT_PATTERN, TYPE_WILDCARD_REEXPORT_PATTERN]) {
+    for (const [, specifier] of code.matchAll(pattern)) {
+      addWildcard(specifier)
+    }
   }
 }
 

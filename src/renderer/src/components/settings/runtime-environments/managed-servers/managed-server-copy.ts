@@ -1,6 +1,7 @@
 import {
   ORCAD_UPDATE_CHATS_RUNNING_CODE,
   ORCAD_UPDATE_CHATS_UNCOUNTED_CODE,
+  ORCAD_UPDATE_LEGACY_CHATS_CODE,
   type OrcadManagedPendingMigrationRow,
   type OrcadManagedRuntimeStatus
 } from '../../../../../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
@@ -75,8 +76,14 @@ export function terminalCensusLabel(
 /** Copy for Update anyway; it states only what the forced update was verified to keep. */
 export function forceUpdateMessage(
   t: Translate = translate,
-  held: { uncounted?: true; liveTerminals?: number } = {}
+  held: { uncounted?: true; legacyChatHandoff?: true; liveTerminals?: number } = {}
 ): string {
+  if (held.legacyChatHandoff) {
+    return t(
+      'auto.components.settings.managedServers.row.forceUpdateLegacyChats',
+      'Current chats and terminals can keep running. This older server could interrupt messages sent during the update. Wait until it finishes to send more.'
+    )
+  }
   if (held.uncounted) {
     return uncountedForceUpdateMessage(t)
   }
@@ -184,6 +191,7 @@ export function managedServerOutcomeLabel(
     outcome: string
     code?: string
     verdict?: string
+    firstBlockingChatTitle?: string
   },
   t: Translate = translate
 ): string {
@@ -225,16 +233,27 @@ export function managedServerOutcomeLabel(
       'Not done: the new Orca server failed its startup check on this host, so Orca left the host as it was.'
     )
   }
+  if (code === ORCAD_UPDATE_LEGACY_CHATS_CODE) {
+    return forceUpdateMessage(t, { legacyChatHandoff: true })
+  }
   if (code === ORCAD_UPDATE_CHATS_RUNNING_CODE) {
+    const title = result.firstBlockingChatTitle?.trim()
+    if (title) {
+      return t(
+        'auto.components.settings.managedServers.outcome.chatInterrupted',
+        'Updating could interrupt “{{title}}”. Retry when the chat is idle. Older servers may need the agent to stop first.',
+        { title }
+      )
+    }
     return t(
       'auto.components.settings.managedServers.outcome.chatsRunning',
-      'Not done yet: chats are running on this host. Update when they finish.'
+      'Updating restarts the server and could interrupt a chat. Try again when agents finish. Older servers may count idle chats too.'
     )
   }
   if (code === ORCAD_UPDATE_CHATS_UNCOUNTED_CODE) {
     return t(
       'auto.components.settings.managedServers.outcome.chatsUncounted',
-      'Not done yet: this host’s server can’t say whether chats are running, and updating would end them. Update when the host is idle.'
+      'Orca couldn’t tell whether a restart would interrupt a chat. Try updating again when this host is idle.'
     )
   }
   if (result.verdict === 'live' || LIVE_TERMINAL_CODES.has(code)) {

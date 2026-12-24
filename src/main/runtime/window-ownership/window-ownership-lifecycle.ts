@@ -36,6 +36,7 @@ export function applyRestoreReserveToState(
   state.appliedGroups.clear()
   state.windowNumberByKey.clear()
   state.parentWindowKeyByWindow.clear()
+  state.nesting = {}
   for (const record of restorable) {
     const claims = record.payload.claims.map(cloneWindowClaim)
     state.claimsByWindow.set(record.windowKey, claims)
@@ -270,7 +271,7 @@ export async function runMembershipReconcile(params: {
     }
     return
   }
-  await executeClaimMutationReconcile({
+  const committed = await executeClaimMutationReconcile({
     state,
     ports,
     mutate: (current) => {
@@ -280,4 +281,7 @@ export async function runMembershipReconcile(params: {
     reason: 'reparent',
     quiesceTimeoutMs
   })
+  if (!committed.ok && parentChanged) {
+    state.publishStateChanged(ports)
+  }
 }
