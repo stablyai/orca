@@ -62,6 +62,14 @@ export async function writeCheckedDragTempSource(
     // The bytes are in memory and already proven against the source snapshot.
     return
   }
+  await streamCheckedDragTempSource(source, destPath, signal)
+}
+
+export async function streamCheckedDragTempSource(
+  source: CheckedDragTempSource,
+  destPath: string,
+  signal?: AbortSignal
+): Promise<void> {
   await pipeline(
     readCheckedDragTempSource(source),
     createWriteStream(destPath, {

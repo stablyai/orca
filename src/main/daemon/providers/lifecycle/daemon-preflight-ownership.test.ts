@@ -96,15 +96,12 @@ it('preserves denied/unknown probes, keeps live owners across retries and reclai
       })
     try {
       expect(
-        await pidIdentity.inspectDaemonProcessIdentity(
-          2_147_483_647,
+        await pidIdentity.inspectDaemonProcessIdentity(2_147_483_647, {
           socketPath,
           tokenPath,
-          { startedAtMs: 1_000 },
-          undefined,
-          undefined,
-          'eperm-nonce'
-        )
+          recorded: { startedAtMs: 1_000 },
+          requiredLaunchNonce: 'eperm-nonce'
+        })
       ).toBe('unknown')
       expect(psEpermM1).not.toHaveBeenCalled()
     } finally {
@@ -224,7 +221,7 @@ it('preserves denied/unknown probes, keeps live owners across retries and reclai
     let spawnCountH2 = 0
     const spawnerH2 = new DaemonSpawner({
       runtimeDir: dir,
-      launcher: async (_s, _t, _p, _n, _sig, _r, _c, _rr, onIncumbentReplaced, knownOwner) => {
+      launcher: async ({ onIncumbentReplaced, knownOwner }) => {
         const preserved = await prepareDaemonReplacement({
           runtimeDir: dir,
           socketPath,
@@ -308,7 +305,7 @@ it('preserves denied/unknown probes, keeps live owners across retries and reclai
     let r37LaunchStep = 0
     const spawner37 = new DaemonSpawner({
       runtimeDir: dir,
-      launcher: async (_s, _t, _p, _n, _sig, _r, _c, _rr, onIncumbentReplaced, knownOwner) => {
+      launcher: async ({ onIncumbentReplaced, knownOwner }) => {
         r37LaunchStep++
         if (r37LaunchStep === 1) {
           return {
@@ -482,19 +479,15 @@ it('preserves denied/unknown probes, keeps live owners across retries and reclai
     const h3ReplacedCalls: { id: unknown; unprovenLiveOwner?: boolean }[] = []
     try {
       await expect(
-        h3Launcher(
+        h3Launcher({
           socketPath,
           tokenPath,
           pidPath,
-          r41ChildB.launchNonce,
-          undefined,
-          undefined,
-          undefined,
-          undefined,
-          (id, details) => {
+          launchNonce: r41ChildB.launchNonce,
+          onIncumbentReplaced: (id, details) => {
             h3ReplacedCalls.push({ id, unprovenLiveOwner: details?.unprovenLiveOwner })
           }
-        )
+        })
       ).rejects.toThrow('transient lease hello timeout')
       expect(h3ReplacedCalls).toEqual([{ id: r41ChildB, unprovenLiveOwner: true }])
     } finally {
@@ -551,20 +544,20 @@ it('preserves denied/unknown probes, keeps live owners across retries and reclai
     // B stays ranked ahead of A, and even after A exits B remains the active guard owner.
     const r42UnseenA = { pid: 9_410, startedAtMs: 2_000, launchNonce: 'r42-unseen-A' }
     const r42AuthB = { pid: 9_411, startedAtMs: 1_500, launchNonce: 'r42-auth-B' }
-    await rm(pidPath, { force: true })
-    publishDaemonPidFile(pidPath, r42UnseenA)
+    const guardDir = await mkdtemp(join(dir, 'guard-'))
+    publishDaemonPidFile(getDaemonPidPath(guardDir), r42UnseenA)
     const identityKillR422 = proveSignalLivePidsAreDaemons()
     const killR422 = vi.spyOn(process, 'kill').mockImplementation(() => {
       throw Object.assign(new Error('EPERM'), { code: 'EPERM' })
     })
     const warnR422 = vi.spyOn(console, 'warn').mockImplementation(() => {})
     const spawnerR422 = new DaemonSpawner({
-      runtimeDir: dir,
-      launcher: async (_s, _t, _p, _n, _sig, _r, _c, _rr, onIncumbentReplaced, knownOwner) => {
+      runtimeDir: guardDir,
+      launcher: async ({ onIncumbentReplaced, knownOwner }) => {
         await prepareDaemonReplacement({
-          runtimeDir: dir,
-          socketPath,
-          tokenPath,
+          runtimeDir: guardDir,
+          socketPath: getDaemonSocketPath(guardDir),
+          tokenPath: getDaemonTokenPath(guardDir),
           entryPath: '/entry',
           recoveryDeadlineMs: Number.MAX_SAFE_INTEGER,
           attributedReason: null,
@@ -594,6 +587,7 @@ it('preserves denied/unknown probes, keeps live owners across retries and reclai
       killR422.mockRestore()
       identityKillR422.mockRestore()
       warnR422.mockRestore()
+      cleanupRelocatedSocketDir(guardDir)
     }
 
     // Round 42 (3): B authenticates mid-health-probe AFTER caller guard snapshot -> launcher rechecks
@@ -644,18 +638,14 @@ it('preserves denied/unknown probes, keeps live owners across retries and reclai
     const r424Calls: { id: unknown; unprovenLiveOwner?: boolean }[] = []
     try {
       await expect(
-        createOutOfProcessLauncher(dir)(
+        createOutOfProcessLauncher(dir)({
           socketPath,
           tokenPath,
           pidPath,
-          r42ChildB.launchNonce,
-          undefined,
-          undefined,
-          undefined,
-          undefined,
-          (id, details) =>
+          launchNonce: r42ChildB.launchNonce,
+          onIncumbentReplaced: (id, details) =>
             void r424Calls.push({ id, unprovenLiveOwner: details?.unprovenLiveOwner })
-        )
+        })
       ).rejects.toBeInstanceOf(DaemonEndpointOwnershipError)
       expect(r424Calls).toEqual([{ id: r42ChildB, unprovenLiveOwner: true }])
     } finally {
@@ -680,7 +670,7 @@ it('preserves denied/unknown probes, keeps live owners across retries and reclai
       .mockImplementation(() => {})
     const spawnerR425 = new DaemonSpawner({
       runtimeDir: dir,
-      launcher: async (_s, _t, _p, _n, _sig, _r, _c, _rr, onIncumbentReplaced, knownOwner) => {
+      launcher: async ({ onIncumbentReplaced, knownOwner }) => {
         const preserved = await prepareDaemonReplacement({
           runtimeDir: dir,
           socketPath,
@@ -820,7 +810,7 @@ it('preserves denied/unknown probes, keeps live owners across retries and reclai
       .mockImplementation(() => {})
     const spawnerR435 = new DaemonSpawner({
       runtimeDir: dir,
-      launcher: async (_s, _t, _p, _n, _sig, _r, _c, _rr, onIncumbentReplaced, knownOwner) => {
+      launcher: async ({ onIncumbentReplaced, knownOwner }) => {
         const preserved = await prepareDaemonReplacement({
           runtimeDir: dir,
           socketPath,

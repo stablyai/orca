@@ -1,4 +1,4 @@
-import { blockedWslDistroForPath } from '../../../wsl/filesystem/wsl-unc-access-gate'
+import { blockedWslGitForPath } from '../../../wsl/filesystem/wsl-unc-access-gate'
 import type {
   FolderWorkspaceCreateInput,
   FolderWorkspaceCreateResult
@@ -8,6 +8,7 @@ import { folderWorkspaceToWorktree } from '../../../../shared/folder-workspaces/
 import type { ProjectGroup } from '../../../../shared/project/groups/project-group-types'
 import { projectGroupHookOwner } from '../../../../shared/workspace-setup/hooks/workspace-hook-owner'
 import { isRepoOnCatalogHost } from '../../../../shared/execution-host/execution-host'
+import { refreshGitBashForConfiguredShell } from '../../../pty/shell-startup/git-bash'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import {
   prepareRuntimeLocalWorktreeSetup,
@@ -68,13 +69,17 @@ export async function prepareGroupFolderCreation(args: {
   const result: FolderWorkspaceCreateResult = { folderWorkspace: workspace }
   const owner = projectGroupHookOwner(group)
   const skip = resolveRuntimeSetupDecision(input) === 'skip'
+  // A window or caller that quotes its own commands did so for the shell it last knew about.
+  if (!input.rendererOwnsSetup && !input.startupCommand) {
+    await refreshGitBashForConfiguredShell(args.settings.terminalWindowsShell)
+  }
   let prepared: Awaited<ReturnType<typeof prepareRuntimeLocalWorktreeSetup>> | undefined
   if (owner && isRepoOnCatalogHost(owner) && !skip) {
     try {
       if (
         !groupFolderCreationIsUserAct(input) &&
         input.setupDecision !== 'run' &&
-        (await blockedWslDistroForPath(owner.path))
+        (await blockedWslGitForPath(owner.path))
       ) {
         throw new Error('The group’s WSL distro is not running.')
       }
@@ -125,7 +130,7 @@ export async function prepareGroupFolderCreation(args: {
   }
   const built = await resolveManagedWorktreeCreateStartup(
     request,
-    args.settings.disabledTuiAgents,
+    args.settings,
     args.startupBuilders
   )
   const started = await startRuntimeLocalWorktreeTerminals({

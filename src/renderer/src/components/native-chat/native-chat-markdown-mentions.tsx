@@ -1,7 +1,7 @@
 import { createContext, useContext, type ComponentPropsWithoutRef, type ReactNode } from 'react'
 import type { ExtraProps } from 'react-markdown'
 import type { CommentMarkdownExtension } from '@/components/comment-markdown/CommentMarkdown'
-import { botGroupMentionSegments } from '../../../../shared/bots/bot-group-mentions'
+import { botGroupMentionSegments } from '../../../../shared/bots/bot-group-mention-segments'
 import {
   BOT_CHAT_MENTION_PREFIX,
   botChatIdLabel,

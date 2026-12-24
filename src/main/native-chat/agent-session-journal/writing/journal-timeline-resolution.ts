@@ -33,6 +33,7 @@ import {
 } from '../../agent-session-timeline/agent-journal-turn-failure-revision'
 import { resolveClaudeBackgroundTaskIdentity } from '../../../claude/background-tasks/claude-background-task-identity'
 import { isBackgroundTaskBlock } from '../../../../shared/native-chat/native-chat-types'
+import { nativeChatToolSavedImages } from '../../../../shared/native-chat/tools/native-chat-tool-viewed-images'
 import { backgroundTaskJournalBody } from '../../../../shared/native-chat/input/task-lists/native-chat-background-task-row'
 import {
   resolveCodexGoalIdentity,
@@ -63,6 +64,7 @@ type TimelineItemResolution =
       body: AgentJournalItemBody
       absentItemId: string
     }
+  | timeline.MissingMcpAppResolution
   | timeline.UrlApprovalSubjectResolution
   | { kind: 'acp-loss-warning'; identity: AgentJournalItemIdentity; body: AgentJournalItemBody }
   | {
@@ -163,6 +165,8 @@ function resolveTimelineItem(
       return view.item(resolution.absentItemId)
         ? nothing
         : resolved({ identity: resolution.identity, body: resolution.body })
+    case 'missing-mcp-app':
+      return resolved(timeline.resolveMissingMcpApp(view, resolution))
     case 'approval-subject':
       return resolved(timeline.resolveUrlApprovalSubject(view, resolution))
     case 'acp-loss-warning': {
@@ -265,17 +269,16 @@ function withSavedCall<T extends { body: AgentJournalItemBody; keepsSavedCall?: 
   if (!resolution.keepsSavedCall || saved?.kind !== 'tool-call' || body.kind !== 'tool-call') {
     return resolution
   }
-  const output = body.output ?? saved.output
+  const { outputImagePaths, readImagePaths = outputImagePaths, ...given } = body
   // Its name is a fallback, but a given input stands.
-  const input = body.input ?? saved.input
-  const images = body.outputImagePaths ?? saved.outputImagePaths
+  const call = { ...given, name: saved.name, input: body.input ?? saved.input }
+  const images = readImagePaths ?? saved.readImagePaths ?? saved.outputImagePaths
+  const output = body.output ?? saved.output
   const mcpApp = body.mcpApp ?? saved.mcpApp
   const merged = {
-    ...body,
-    name: saved.name,
-    input,
+    ...call,
     ...(output ? { output } : {}),
-    ...(images ? { outputImagePaths: images } : {}),
+    ...nativeChatToolSavedImages(call, images),
     ...(mcpApp ? { mcpApp } : {})
   }
   return { ...resolution, body: merged }

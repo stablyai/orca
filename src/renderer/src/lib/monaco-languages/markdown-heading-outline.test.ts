@@ -2,6 +2,34 @@ import { describe, expect, it } from 'vitest'
 import { buildMarkdownHeadingSections } from './markdown-heading-outline'
 
 describe('buildMarkdownHeadingSections', () => {
+  it('lists underlined version and bold headings, but not the same text inside a list or quote', () => {
+    const sections = buildMarkdownHeadingSections([
+      '1.2.3',
+      '-----',
+      '**Breaking changes**',
+      '---',
+      '',
+      '1. Install version',
+      '1.2.3',
+      '---',
+      '1. Install version',
+      '',
+      '   1.2.3',
+      '---',
+      '> Rollout notes',
+      '**Breaking changes**',
+      '---',
+      '',
+      '* * *',
+      '---'
+    ])
+
+    expect(sections.map(({ title, startLine, endLine }) => [title, startLine, endLine])).toEqual([
+      ['1.2.3', 1, 2],
+      ['**Breaking changes**', 3, 18]
+    ])
+  })
+
   it('does not treat inline triple-backtick code spans as opening a fenced code block', () => {
     const sections = buildMarkdownHeadingSections([
       '# Intro',
@@ -115,6 +143,69 @@ describe('buildMarkdownHeadingSections', () => {
 
     expect(sections).toEqual([
       { level: 1, title: 'Visible', startLine: 2, headingEndLine: 2, endLine: 3, children: [] }
+    ])
+  })
+
+  it('keeps literal text in raw HTML blocks out of the outline until the block closes', () => {
+    const sections = buildMarkdownHeadingSections([
+      '## Guide',
+      '',
+      '<pre>',
+      '',
+      '1.2.3',
+      '-----',
+      '```',
+      '<!-- literal',
+      '# comment',
+      '</pre>',
+      '<PRE class="x">one line</PRE>',
+      '### Usage',
+      '<prefix>',
+      '',
+      '## Next'
+    ])
+
+    expect(
+      sections.map(({ title, startLine, endLine, children }) => [
+        title,
+        startLine,
+        endLine,
+        children.map((child) => child.title)
+      ])
+    ).toEqual([
+      ['Guide', 1, 14, ['Usage']],
+      ['Next', 15, 15, []]
+    ])
+  })
+
+  it('keeps headings after JSX and other tags that never close', () => {
+    const sections = buildMarkdownHeadingSections([
+      '# Intro',
+      '<Textarea placeholder="x" />',
+      '# Usage',
+      '<script src="a" />',
+      '# API',
+      '<script',
+      '  src="b"',
+      '/>',
+      '# Props',
+      '<script>',
+      '# literal',
+      '</script>',
+      '<Script>',
+      '# Variants',
+      '</Script>',
+      '<pre>',
+      '# Unclosed'
+    ])
+
+    expect(sections.map(({ title }) => title)).toEqual([
+      'Intro',
+      'Usage',
+      'API',
+      'Props',
+      'Variants',
+      'Unclosed'
     ])
   })
 })

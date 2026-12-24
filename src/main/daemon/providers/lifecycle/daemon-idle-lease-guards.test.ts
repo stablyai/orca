@@ -146,7 +146,7 @@ it('retains live owners across idle [B, missing] waits, lease mismatches, and un
         .mockImplementation(() => {})
       const spawner = new DaemonSpawner({
         runtimeDir: dir,
-        launcher: async (_s, _t, _p, _n, _sig, _r, _c, _rr, onIncumbentReplaced, knownOwner) => {
+        launcher: async ({ onIncumbentReplaced, knownOwner }) => {
           const preserved = await prepareDaemonReplacement({
             runtimeDir: dir,
             socketPath,
@@ -470,6 +470,76 @@ it('retains live owners across idle [B, missing] waits, lease mismatches, and un
     } finally {
       kill11.mockRestore()
       probe11.mockRestore()
+    }
+
+    // 12) Intentional stale_bundle replacement where the idle daemon begins self-retirement right
+    //     after client disconnect (pidPath unlinked, control hello caught mid-shutdown, socket now
+    //     proven dead): prepareDaemonReplacement falls through cleanly instead of throwing
+    //     DaemonEndpointOwnershipError (respawn_refused) and attributes stale_bundle (no died_respawn).
+    const staleOld = { pid: 9_590, startedAtMs: 1_000, launchNonce: 'stale-self-retire-old' }
+    const freshNew = { pid: 9_591, startedAtMs: 2_000, launchNonce: 'stale-self-retire-new' }
+    await rm(pidPath, { force: true })
+    await rm(socketPath, { force: true })
+    const kill12 = vi.spyOn(process, 'kill').mockImplementation(() => {
+      throw Object.assign(new Error('ESRCH'), { code: 'ESRCH' })
+    })
+    const probe12 = vi.spyOn(endpointProbe, 'probeSocketConnect').mockResolvedValue('missing')
+    const health12 = vi.spyOn(daemonHealth, 'checkDaemonHealth').mockResolvedValue('unreachable')
+    const sessions12 = vi.spyOn(launchPaths, 'getAliveDaemonSessionCount').mockResolvedValue(null)
+    const trackRetired12 = vi
+      .spyOn(daemonLifecycleEvent, 'trackDaemonRetired')
+      .mockImplementation(() => {})
+    const trackRefused12 = vi
+      .spyOn(daemonLifecycleEvent, 'trackDaemonRespawnRefused')
+      .mockImplementation(() => {})
+    const trackReplaced12 = vi
+      .spyOn(daemonLifecycleEvent, 'trackDaemonReplaced')
+      .mockImplementation(() => {})
+    const spawner12 = new DaemonSpawner({
+      runtimeDir: dir,
+      launcher: async ({ replaceReason, onIncumbentReplaced, knownOwner }) => {
+        const preserved = await prepareDaemonReplacement({
+          runtimeDir: dir,
+          socketPath,
+          tokenPath,
+          entryPath: '/entry',
+          recoveryDeadlineMs: Number.MAX_SAFE_INTEGER,
+          attributedReason: replaceReason ?? null,
+          initialOwner: null,
+          knownOwner,
+          adoptionIdentity: staleOld,
+          releaseAdoptionClient: () => {},
+          takeAdoptionClient: () => null,
+          preserveDaemon: async () => {
+            throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' })
+          },
+          launchNonce: freshNew.launchNonce,
+          onIncumbentReplaced
+        })
+        return (
+          preserved ?? {
+            launchNonce: freshNew.launchNonce,
+            observedIdentity: freshNew,
+            shutdown: async () => {}
+          }
+        )
+      }
+    })
+    try {
+      noteDaemonIncarnationObservedLive(spawner12, staleOld)
+      const respawn12 = createCurrentDaemonRespawnHandler(spawner12, () => staleOld)
+      await expect(respawn12('stale_bundle')).resolves.toBeUndefined()
+      expect(trackRefused12).not.toHaveBeenCalled()
+      expect(trackRetired12).not.toHaveBeenCalled()
+      expect(trackReplaced12).toHaveBeenCalledWith('stale_bundle', 0)
+    } finally {
+      kill12.mockRestore()
+      probe12.mockRestore()
+      health12.mockRestore()
+      sessions12.mockRestore()
+      trackRetired12.mockRestore()
+      trackRefused12.mockRestore()
+      trackReplaced12.mockRestore()
     }
   } finally {
     cleanupRelocatedSocketDir(dir)

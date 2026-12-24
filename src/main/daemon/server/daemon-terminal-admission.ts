@@ -8,7 +8,10 @@ import type {
   DaemonPtySpawnPreparations,
   PendingPtySpawnPreparation
 } from './daemon-pty-spawn-preparations'
-import type { DaemonSessionAttachments } from './daemon-session-attachments'
+import {
+  notifyDaemonSessionFocusInvalidated,
+  type DaemonSessionAttachments
+} from './daemon-session-attachments'
 import { recordDaemonStreamBacklogEvent } from '../transport/stream/daemon-stream-backlog-probe'
 import type { DaemonStreamDataBatcher } from '../transport/stream/daemon-stream-data-batcher'
 import type { TerminalHistorySeedTransferRegistry } from '../history/seed-transfer/terminal-history-seed-transfer-registry'
@@ -19,7 +22,6 @@ import type {
 import type { TerminalHost } from '../terminal-host/terminal-host'
 import { isTuiAgent } from '../../../shared/agent-launch/catalog/tui-agent-config'
 import { isSpawnIntent } from '../../../shared/terminal/pty/admission/spawn-admission-contract'
-import '../../../shared/terminal/pty/ingress/pty-startup-ingress'
 import { parsePtyStartupIngressIntent } from '../../../shared/terminal/pty/ingress/pty-startup-ingress-intent'
 import {
   isAgentSessionExecutionClaim,
@@ -165,15 +167,28 @@ export class DaemonTerminalAdmission {
     }
 
     routedSessionId = result.agentSessionEnsure?.owner.ptyId ?? payload.sessionId
+    const previousClientId = this.options.attachments.clientIdForSession(routedSessionId)
     if (
       this.options.connections.get(clientId) !== client ||
       !client.authenticatedPairEstablished ||
       client.streamSocket === null
     ) {
       this.options.host.detach(routedSessionId, result.attachToken)
+      notifyDaemonSessionFocusInvalidated(
+        this.options.streamDataBatcher,
+        previousClientId,
+        clientId,
+        routedSessionId
+      )
       throw new TerminalAttachCanceledError(routedSessionId)
     }
     this.options.attachments.attach(routedSessionId, clientId, result.attachToken)
+    notifyDaemonSessionFocusInvalidated(
+      this.options.streamDataBatcher,
+      previousClientId,
+      clientId,
+      routedSessionId
+    )
     this.options.streamDataBatcher.refreshSessionDroppability(routedSessionId)
     if (this.options.transientFactRelay.isBackgrounded(routedSessionId)) {
       this.options.streamDataBatcher.enqueueControlEvent(clientId, routedSessionId, {

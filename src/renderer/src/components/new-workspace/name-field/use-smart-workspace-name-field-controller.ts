@@ -14,6 +14,7 @@ import type { StandardEmojiShortcodeEntry } from '../../../../../shared/text/emo
 import type { SmartWorkspaceNameFieldProps } from './smart-workspace-name-field-model'
 import { useWorkItemSourceSearch } from '../source-search/use-work-item-source-search'
 import { useSmartWorkspaceFieldFocusControls } from './use-smart-workspace-field-focus-controls'
+import { useCompletedNameValue, useJiraUrlAutoSelect } from './use-jira-url-auto-select'
 import { useSmartWorkspaceNameFieldActions } from './use-smart-workspace-name-field-actions'
 import { getSmartWorkspaceNameFieldCopy } from './smart-workspace-name-field-copy'
 import { useLatestHandler } from '@/lib/use-latest-handler'
@@ -101,10 +102,15 @@ export function useSmartWorkspaceNameFieldController(props: SmartWorkspaceNameFi
       focus.localInputRef.current?.focus({ preventScroll: true })
     })
   }
+  const { completedValue, handleInputValueChange, completeCurrentValue } = useCompletedNameValue(
+    value,
+    props.onValueChange
+  )
   const foundation = {
     ...props,
     ...search,
     ...focus,
+    completeCurrentValue,
     allowCrossRepoProjectAdd: props.allowCrossRepoProjectAdd ?? true
   }
   const actions = useSmartWorkspaceNameFieldActions(foundation, { ...search, activeEmojiShortcode })
@@ -131,6 +137,13 @@ export function useSmartWorkspaceNameFieldController(props: SmartWorkspaceNameFi
       applyEmojiReplacement(completedEmoji)
     }
   }, [applyEmojiReplacement, emojiCursor, emojiDatasetReady, value])
+  useJiraUrlAutoSelect({
+    value,
+    completedValue,
+    search,
+    focus,
+    handleSelect: actions.handleSelect
+  })
   const copy = getSmartWorkspaceNameFieldCopy(
     {
       ...search,
@@ -148,6 +161,7 @@ export function useSmartWorkspaceNameFieldController(props: SmartWorkspaceNameFi
     ...actions,
     ...copy,
     handleModeChange,
+    handleInputValueChange,
     handleEmojiPickerValueChange,
     completeEmojiShortcode,
     activeEmojiShortcode,

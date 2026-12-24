@@ -40,7 +40,7 @@ export async function prepareRuntimePtySpawn(
       args.worktreeId,
       args.sessionId,
       localPtySpawnCwd(args),
-      // Main's background start must not stat a stopped distro's folder as a user act (E9).
+      // Main's background start must not stat a stopped distro's folder as a user act.
       args.wslUserAct !== true,
       args.connectionId
     )
@@ -171,7 +171,7 @@ export async function prepareRuntimePtySpawn(
     mintedSessionId: ctx.requestedSessionId === undefined,
     resumeOnSelectedAccount: codexAccountRestart?.resumeOnSelectedAccount === true,
     emptySessionIdSkipsHostEnv: true,
-    // The distro may stop after the hold read: a background start's prep must not wake it (E9).
+    // The distro may stop after the hold read: a background start's prep must not wake it.
     wslPassiveRestore: args.wslUserAct !== true,
     requestedAgentTeamsPath: ctx.requestedAgentTeamsPath,
     provider: ctx.provider,
