@@ -7,6 +7,7 @@ import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host
 import { useNotionTaskList } from '../task-page/notion/use-notion-tasks'
 import { navCount, type QuiboNavCount } from './quibo-nav-counts'
 import type { QuiboSprintCounts } from './quibo-shell-types'
+import { NOTION_REFRESH_MS } from './quibo-org-notion'
 import { countSprintTasks } from './quibo-sprint-counts'
 import { buildTaskItems } from './quibo-task-items'
 import { stateOfCategory } from './quibo-ticket-visibility'
@@ -23,8 +24,14 @@ export function useNotionSprintCounts(
   counts: QuiboSprintCounts
   cardTitles: readonly string[]
   tasksCount: QuiboNavCount | undefined
+  /** The last read of the cards worked; a connection alone says nothing about them. */
+  notionSynced: boolean
 } {
-  const homeNotion = useNotionTaskList(target, null, '', { organisationId, enabled: showsTasks })
+  const homeNotion = useNotionTaskList(target, null, '', {
+    organisationId,
+    enabled: showsTasks,
+    refreshMs: NOTION_REFRESH_MS
+  })
   const { loadMore } = homeNotion
   const reload = useEffectEvent(() => homeNotion.reload())
   const empty = homeNotion.tasks.length === 0 && !homeNotion.loading
@@ -80,5 +87,5 @@ export function useNotionSprintCounts(
           snapshot.error !== null ||
           Boolean(snapshot.unread?.includes('tickets'))))
   })
-  return { counts, cardTitles, tasksCount }
+  return { counts, cardTitles, tasksCount, notionSynced: homeNotion.syncedAt !== null }
 }

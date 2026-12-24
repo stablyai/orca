@@ -1,6 +1,9 @@
 import type { NotionConnectionStatus } from '../../../../shared/notion/notion-types'
 import type { QuiboOrgSummary } from '../../../../shared/quibo/control-room-types'
 
+/** How often an open window reads the organisation's Notion tasks again. */
+export const NOTION_REFRESH_MS = 60_000
+
 export type QuiboOrgNotion = {
   /** Sent with every Notion call. Undefined on an older computer, which knows one connection only. */
   organisationId: string | undefined

@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react'
+import { installWindowVisibilityInterval } from '@/lib/window-activity/window-visibility-interval'
 import {
   notionGetTask,
   notionListTasks,
@@ -11,6 +12,7 @@ import type {
   NotionTask
 } from '../../../../../shared/notion/notion-tasks'
 
+import { refreshNotionTaskPages } from './refresh-notion-task-pages'
 import type { NotionTaskStatusChoice } from '../../../../../shared/notion/notion-write-back'
 
 const SEARCH_DEBOUNCE_MS = 300
@@ -48,13 +50,15 @@ type NotionTaskListOptions = {
   organisationId?: string
   /** False reads nothing and returns an empty list. */
   enabled?: boolean
+  /** Reads the shown tasks again this often, without a loading state. */
+  refreshMs?: number
 }
 
 export function useNotionTaskList(
   target: RuntimeClientTarget,
   repoId: string | null,
   query: string,
-  { organisationId, enabled = true }: NotionTaskListOptions = {}
+  { organisationId, enabled = true, refreshMs }: NotionTaskListOptions = {}
 ): NotionTaskListState & { loadMore: () => void; reload: () => void } {
   const [held, setHeld] = useState({ target, organisationId, list: EMPTY })
   // Never shows one organisation's tasks under the next while its own are loading.
@@ -130,6 +134,57 @@ export function useNotionTaskList(
       generation.current += 1
     }
   }, [enabled, fetchPage, reloadCount])
+
+  const refresh = useEffectEvent(async () => {
+    if (state.loading || state.loadingMore) {
+      return
+    }
+    const current = generation.current
+    const shown = state.tasks.length
+    const result = await refreshNotionTaskPages(
+      (cursor) =>
+        notionListTasks(target, {
+          repoId,
+          organisationId,
+          ...(search ? { query: search } : {}),
+          ...(cursor ? { cursor } : {})
+        }).catch(failed),
+      shown
+    )
+    if (current !== generation.current) {
+      return
+    }
+    setHeld((last) =>
+      last.target !== target ||
+      last.organisationId !== organisationId ||
+      last.list.loadingMore ||
+      last.list.tasks.length !== shown
+        ? last
+        : {
+            ...last,
+            list: result
+              ? {
+                  ...EMPTY,
+                  loading: false,
+                  dataSourceName: result.dataSourceName,
+                  nextCursor: result.nextCursor,
+                  syncedAt: new Date().toISOString(),
+                  tasks: result.tasks
+                }
+              : { ...last.list, syncedAt: null }
+          }
+    )
+  })
+  useEffect(() => {
+    if (!enabled || !refreshMs) {
+      return
+    }
+    return installWindowVisibilityInterval({
+      run: () => void refresh(),
+      intervalMs: refreshMs,
+      slowWhileUnfocused: true
+    })
+  }, [enabled, refreshMs])
 
   return {
     ...state,

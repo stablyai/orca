@@ -4730,7 +4730,8 @@
         "agents_other": "{{count}} agents",
         "claudeWeek": "{{week}}% 7d",
         "claudeOld": "Claude limits {{read}}",
-        "agentsUnknown": "Agents unknown"
+        "agentsUnknown": "Agents unknown",
+        "notionConnected": "Notion connected"
       },
       "tasks": {
         "previewError": "Could not load this ticket preview right now. Try refreshing.",

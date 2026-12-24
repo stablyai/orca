@@ -16,17 +16,20 @@ export function QuiboTicketMessages({
   children?: React.ReactNode
 }): React.JSX.Element | null {
   const t = useTranslate()
-  const title = t('quibo.shell.drawer.messages', 'Messages')
-  if (!messages || (messages.status === 'ready' && messages.comments.length === 0)) {
-    return children ? (
-      <QuiboTicketSection id="messages" title={title}>
-        {children}
-      </QuiboTicketSection>
-    ) : null
+  const ready = messages?.status === 'ready'
+  const newestFirst = ready ? messages.comments.toReversed() : []
+  const unread = messages !== null && !ready
+  if (!unread && newestFirst.length === 0 && !children) {
+    return null
   }
-  if (messages.status !== 'ready') {
-    return (
-      <QuiboTicketSection id="messages" title={title}>
+  // One layout for every state: `children` may hold a half-typed answer, which a new mount loses.
+  return (
+    <QuiboTicketSection
+      id="messages"
+      title={t('quibo.shell.drawer.messages', 'Messages')}
+      count={newestFirst.length}
+    >
+      {unread ? (
         <QuiboTicketNote>
           {messages.status === 'needs-update'
             ? t(
@@ -35,28 +38,24 @@ export function QuiboTicketMessages({
               )
             : t('quibo.shell.drawer.messagesUnread', 'Could not read the messages right now.')}
         </QuiboTicketNote>
-        {children}
-      </QuiboTicketSection>
-    )
-  }
-  const newestFirst = messages.comments.toReversed()
-  return (
-    <QuiboTicketSection id="messages" title={title} count={newestFirst.length}>
-      <ol className="flex flex-col gap-2">
-        {(all ? newestFirst : newestFirst.slice(0, 1)).map(({ id, at, text }) => (
-          <li
-            key={id}
-            className="flex min-w-0 flex-col gap-1.5 rounded-md border border-border bg-card px-2.5 py-2"
-          >
-            <span className="text-2xs">
-              <QuiboTicketTime at={at} />
-            </span>
-            <div className="min-w-0 text-sm break-words">
-              <CommentMarkdown content={text} variant="document" />
-            </div>
-          </li>
-        ))}
-      </ol>
+      ) : null}
+      {newestFirst.length > 0 ? (
+        <ol className="flex flex-col gap-2">
+          {(all ? newestFirst : newestFirst.slice(0, 1)).map(({ id, at, text }) => (
+            <li
+              key={id}
+              className="flex min-w-0 flex-col gap-1.5 rounded-md border border-border bg-card px-2.5 py-2"
+            >
+              <span className="text-2xs">
+                <QuiboTicketTime at={at} />
+              </span>
+              <div className="min-w-0 text-sm break-words">
+                <CommentMarkdown content={text} variant="document" />
+              </div>
+            </li>
+          ))}
+        </ol>
+      ) : null}
       {children}
     </QuiboTicketSection>
   )

@@ -4,6 +4,7 @@ import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host
 import { useNotionTaskList } from '../task-page/notion/use-notion-tasks'
 import type { QuiboTaskSource } from './QuiboTaskSourceBar'
 import { buildTaskItems } from './quibo-task-items'
+import { NOTION_REFRESH_MS } from './quibo-org-notion'
 import type { useQuiboOrgNotion } from './use-quibo-org-notion'
 
 const AUTO_LOADED_CARDS = 100
@@ -17,7 +18,8 @@ export function useQuiboTaskList(
   const [query, setQuery] = useState('')
   const cards = useNotionTaskList(target, null, query, {
     organisationId: notion.organisationId,
-    enabled: notion.showsTasks
+    enabled: notion.showsTasks,
+    refreshMs: NOTION_REFRESH_MS
   })
   const { tasks, loadMore } = cards
   const fromNotion = notion.showsTasks && !cards.unmapped && !cards.error

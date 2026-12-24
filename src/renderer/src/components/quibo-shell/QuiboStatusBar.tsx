@@ -11,6 +11,7 @@ type QuiboStatusBarProps = QuiboComputerSwitcherProps & {
   health: QuiboMachineHealth | null
   /** Of the selected organisation; an older computer reports one state for all of them. */
   notionConnected?: boolean
+  notionSynced: boolean
   healthChecking: boolean
   claudeLimits: QuiboClaudeLimits
   /** Whose account the limits are of. */
@@ -26,6 +27,7 @@ type QuiboStatusBarProps = QuiboComputerSwitcherProps & {
 export function QuiboStatusBar({
   health,
   notionConnected,
+  notionSynced,
   healthChecking,
   claudeLimits,
   claudeComputerName,
@@ -82,7 +84,9 @@ export function QuiboStatusBar({
           className={btnCls}
         >
           {(notionConnected ?? health?.notionConnected)
-            ? t('quibo.shell.statusBar.notionSynced', 'Notion synced')
+            ? notionSynced
+              ? t('quibo.shell.statusBar.notionSynced', 'Notion synced')
+              : t('quibo.shell.statusBar.notionConnected', 'Notion connected')
             : healthChecking
               ? t('quibo.shell.statusBar.notionChecking', 'Checking Notion…')
               : t('quibo.shell.statusBar.notionOff', 'Notion off')}
