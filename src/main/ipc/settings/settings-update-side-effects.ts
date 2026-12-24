@@ -32,7 +32,6 @@ import {
   hermesLaunchNeedsPlugin,
   hermesSettingsHome
 } from '../../hermes/hermes-arguments-profile'
-import { closeDashboardPopout } from '../../window/dashboard-popout-window'
 
 const SETTINGS_CHANGED_WHITELIST_SET = new Set<string>(SETTINGS_CHANGED_WHITELIST)
 
@@ -78,14 +77,6 @@ export async function applySettingsUpdateSideEffects(args: {
     track('agent_dashboard_enabled', {
       enabled: result.experimentalAgentDashboardPopout === true
     })
-  }
-  if (
-    'experimentalAgentDashboardMode' in sanitizedArgs &&
-    before.experimentalAgentDashboardMode !== result.experimentalAgentDashboardMode &&
-    result.experimentalAgentDashboardMode === 'in-window'
-  ) {
-    // Switching back to in-window closes the pop-out; the settings pane path shares this key.
-    closeDashboardPopout()
   }
   trackAutomaticAccountSwitchingSettingUpdate(before, result, sanitizedArgs)
   const proxySettingsChanged =

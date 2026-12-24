@@ -16,7 +16,7 @@ import { canOpenAgentDashboardPopout } from './agent-dashboard-open-mode'
 import { appStoreActions } from '@/store/actions'
 
 type AgentDashboardSettingsMenuProps = {
-  /** In-window host handoff hook after switching to pop-out; omitted by the pop-out itself. */
+  /** Hand off to the pop-out after switching modes; omitted by the pop-out itself. */
   onSwitchToPopout?: () => void
   /** Let the host reserve the next outside click for menu dismissal, matching the workspace board. */
   onOpenChange?: (open: boolean) => void
