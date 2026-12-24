@@ -30862,6 +30862,9 @@
       "missingOnServer": "已保存的设备已不在 {{host}} 上，请选择其他设备",
       "firstUseOnServer": "首次使用时，请选择一台设备。Orca 会记住你在 {{host}} 上成功连接的设备"
     },
+    "menu": {
+      "chooseDevice": "选择模拟器设备…"
+    },
     "picker": {
       "choose": "选择模拟器",
       "search": "搜索设备…",

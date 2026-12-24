@@ -30864,6 +30864,9 @@
       "missingOnServer": "Das gespeicherte Gerät ist auf {{host}} nicht mehr vorhanden. Wähle ein anderes Gerät aus.",
       "firstUseOnServer": "Wähle dein erstes Gerät aus. Orca merkt sich erfolgreiche Auswahlen auf {{host}}."
     },
+    "menu": {
+      "chooseDevice": "Emulator-Gerät auswählen…"
+    },
     "picker": {
       "choose": "Emulator auswählen",
       "search": "Geräte suchen…",

@@ -26,6 +26,7 @@ function toolbarFixture(width: number, isLive: boolean) {
           devices={devices}
           selectedUdid={devices[0].udid}
           serverLabel={null}
+          isActive
           onSelectDevice={() => {}}
           onAttach={() => {}}
           onShutdown={() => {}}

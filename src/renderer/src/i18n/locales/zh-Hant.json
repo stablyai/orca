@@ -30939,6 +30939,9 @@
       "missingOnServer": "已儲存的裝置不在 {{host}} 上了。請選擇其他裝置。",
       "firstUseOnServer": "請選擇你的第一個裝置。Orca 會記住你在 {{host}} 上成功選擇的裝置。"
     },
+    "menu": {
+      "chooseDevice": "選擇模擬器裝置…"
+    },
     "picker": {
       "choose": "選擇模擬器",
       "search": "搜尋裝置…",

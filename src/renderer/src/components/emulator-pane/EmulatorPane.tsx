@@ -30,6 +30,7 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
     loading,
     error,
     selectionRequired,
+    asksForDevice,
     attach,
     markStreamLost,
     shutdown,
@@ -80,6 +81,8 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
         devices={devices}
         selectedUdid={selectedUdid}
         serverLabel={serverLabel}
+        openPickerOnMount={asksForDevice}
+        isActive={isActive}
         onSelectDevice={(udid) => {
           setSelectedUdid(udid)
           void attach(udid)
