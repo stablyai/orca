@@ -168,6 +168,10 @@ export async function connectIpcPty(
     if (!hasPreHandlerPtyExit(spawnResult.id, spawnResult.incarnationId)) {
       admitTerminalNoticeLifetime(spawnResult.id, {
         incarnationId: spawnResult.incarnationId,
+        reattached:
+          admittedSessionId === spawnResult.id &&
+          spawnResult.isReattach === true &&
+          !spawnResult.coldRestore,
         fresh: !admittedSessionId && !spawnResult.isReattach && !spawnResult.coldRestore
       })
     }

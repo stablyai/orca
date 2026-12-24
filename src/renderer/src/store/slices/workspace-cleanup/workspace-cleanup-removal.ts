@@ -35,6 +35,7 @@ export type WorkspaceCleanupFailureReasonCode =
   | 'workspace-missing'
   | 'force-needs-approval'
   | 'host-owner-unclear'
+  | 'paired-server-update-required'
   | 'removal-failed'
 
 export type WorkspaceCleanupFailure = {
@@ -58,7 +59,6 @@ export type WorkspaceCleanupKeptReplacementFolder = {
 export type WorkspaceCleanupRemoveResult = {
   removedIds: string[]
   removedIdentities: string[]
-  removalGuards?: Map<string, (() => boolean) | undefined>
   failures: WorkspaceCleanupFailure[]
   keptReplacementFolders?: WorkspaceCleanupKeptReplacementFolder[]
   preservedBranches?: PreservedBranchCleanup[]
@@ -183,15 +183,7 @@ export async function removeWorkspaceCleanupCandidates(
     )
     if (result.ok) {
       if (result.preservedBranch) {
-        preservedBranches.push({
-          worktreeId: candidate.worktreeId,
-          branchName: result.preservedBranch.branchName,
-          expectedHead: result.preservedBranch.head,
-          ...(result.preservedBranch.hostId ? { hostId: result.preservedBranch.hostId } : {}),
-          ...(result.preservedBranch.runtimeEnvironmentId
-            ? { runtimeEnvironmentId: result.preservedBranch.runtimeEnvironmentId }
-            : {})
-        })
+        preservedBranches.push(result.preservedBranch.cleanup)
       }
       if (!result.replacementCheckoutAtPath) {
         removedIds.push(candidate.worktreeId)
@@ -215,6 +207,7 @@ export async function removeWorkspaceCleanupCandidates(
         ...(candidate.branch ? { branch: candidate.branch } : {}),
         ...(!result.ok
           ? {
+              ...(result.reasonCode ? { reasonCode: result.reasonCode } : {}),
               message: result.error,
               rawError: result.error
             }
@@ -293,7 +286,6 @@ export async function removeWorkspaceCleanupCandidates(
   return {
     removedIds,
     removedIdentities: [...removed.keys()],
-    ...(Array.from(removed.values()).some(Boolean) && { removalGuards: removed }),
     failures,
     ...(keptReplacementFolders.length > 0 ? { keptReplacementFolders } : {}),
     ...(preservedBranches.length > 0 ? { preservedBranches } : {})

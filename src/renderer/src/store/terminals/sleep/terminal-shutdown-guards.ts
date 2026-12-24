@@ -1,10 +1,7 @@
-import {
-  recordDraft,
-  replaceTabBuckets,
-  replaceRecordEntries
-} from '../../record-transitions/keyed-record-transitions'
+import { draftShutdownBindings } from './terminal-shutdown-state'
+import { recordDraft } from '../../record-transitions/keyed-record-transitions'
 import { getPendingActivationSpawnCount } from '../pty/terminal-pty-identities'
-import { carryTabOwner, tabOwner } from '../../record-transitions/keyed-tab-row-diff'
+import { carryTabOwner, trackTabOwners } from '../../record-transitions/keyed-tab-row-diff'
 import { terminalTabHasOwnerOutside } from '../ownership/terminal-tab-owner-index'
 import {
   getTerminalNoticeLifetime,
@@ -77,7 +74,7 @@ export function createTerminalShutdownGuardController({
 }): TerminalShutdownGuardController {
   let handlerSnapshots: PtyDataHandlerShutdownSnapshot[] = []
   let partialRendererStopSettled = false
-  const owners = preserveWorkspace && new Set(tabs.map((tab) => tabOwner(tab, sameBinding)))
+  const owns = preserveWorkspace ? trackTabOwners(tabs, sameBinding) : () => true
   const notices =
     keepIdentifiers || preserveWorkspace || exitGuardPtyIds.some(get().isPtyShutdownPending)
       ? new Map(exitGuardPtyIds.map((id) => [id, getTerminalNoticeLifetime(id)]))
@@ -190,14 +187,16 @@ export function createTerminalShutdownGuardController({
     restorePtyDataHandlersAfterFailedShutdown(failedSnapshots)
     // A concurrent sleep can roll back after this confirmed stop. Release on the last guard.
     const owner = preserve ? { captured, release: releaseShared } : lifetime
-    noteCommittedPtyShutdownSettlements(stoppedPtyIds, owner)
+    const confirmed =
+      preserve || !notices ? stoppedPtyIds : stoppedPtyIds.filter((id) => captured(id))
+    noteCommittedPtyShutdownSettlements(confirmed, owner)
     settleGuards(stopped, !preserve)
     // A host sleep can also report stops this window never guarded.
     settleExits([...new Set([...exitGuardPtyIds, ...stoppedPtyIds])])
   }
 
   const captured = (id: string, current = getTerminalNoticeLifetime(id)) =>
-    !current || current === notices?.get(id)
+    !current || current === notices?.get(id) || (!notices?.get(id) && current.reattached)
   const lifetime = notices ? { captured } : undefined
 
   const releaseShared = (stopped: Set<string>) => {
@@ -222,11 +221,9 @@ export function createTerminalShutdownGuardController({
         }
       }
     }
-    const ptys = recordDraft(state.ptyIdsByTabId)
-    const layouts = recordDraft(state.terminalLayoutsByTabId)
-    const relays: [string, string | null][] = []
+    const { ptys, layouts, finish } = draftShutdownBindings(state, worktreeId)
+    const relays = recordDraft(state.lastKnownRelayPtyIdByTabId)
     const updates = new Map<TerminalTab, TerminalTab>()
-    const owns = (tab: TerminalTab) => owners?.has(tabOwner(tab)) ?? true
     const rows = state.tabsByWorktree[worktreeId]
     const byId = Map.groupBy(rows ?? [], (tab) => tab.id)
     for (const id of new Set(tabs.map((tab) => tab.id))) {
@@ -242,9 +239,12 @@ export function createTerminalShutdownGuardController({
       const ids = protectedMaps ? [] : (ptys.get(id) ?? [])
       const kept = ids.filter((pty) => !stopped.has(pty))
       const fallback = kept.at(-1) ?? null
-      const relay = !protectedMaps && state.lastKnownRelayPtyIdByTabId[id]
-      if (relay && stopped.has(relay)) {
-        relays.push([id, fallback])
+      const relay = !protectedMaps && relays.get(id)
+      const stoppedRelay = relay && stopped.has(relay)
+      if (stoppedRelay && fallback) {
+        relays.set(id, fallback)
+      } else if (stoppedRelay) {
+        relays.delete(id)
       }
       const removed = ids.length - kept.length
       if (removed && group) {
@@ -269,18 +269,11 @@ export function createTerminalShutdownGuardController({
       }
     }
     set({
-      tabsByWorktree:
-        updates.size && rows
-          ? replaceTabBuckets(state.tabsByWorktree, [
-              [worktreeId, rows.map((tab) => updates.get(tab) ?? tab)]
-            ])
-          : state.tabsByWorktree,
+      ...finish(updates.size && rows ? rows.map((tab) => updates.get(tab) ?? tab) : undefined),
       suppressedPtyExitIds: suppressed.finish(),
-      ptyIdsByTabId: ptys.finish(),
-      lastKnownRelayPtyIdByTabId: replaceRecordEntries(state.lastKnownRelayPtyIdByTabId, relays),
+      lastKnownRelayPtyIdByTabId: relays.finish(),
       pendingPaneAccountRestarts: restarts.finish(),
-      codexRestartNoticeByPtyId: prompts.finish(),
-      terminalLayoutsByTabId: layouts.finish()
+      codexRestartNoticeByPtyId: prompts.finish()
     })
   }
 

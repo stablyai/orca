@@ -1,3 +1,4 @@
+import { getWorktreeRemovalHostChangedError } from '../listing/worktree-slice-constants'
 import { differentCheckoutAtPathError } from '../../../../../../shared/worktree/removal/removal'
 import { getRepoIdFromWorktreeId } from '../../../../../../shared/worktree/id'
 import { parseExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
@@ -21,7 +22,7 @@ import {
   resolveSameIdSurvivingHostId,
   prepareHostScopedRemovalCompletion
 } from './host-qualified-worktree-row-removal'
-import '../../../../../../shared/git/branches/preserved-branch-cleanup'
+import * as branches from './preserved-branch-cleanup-target'
 import { keepReplaced } from './worktree-delete-state'
 import { pruneHostedReviewLinkMutationGenerations } from '../metadata/hosted-review-link-mutation'
 import { rememberAuthoritativelyRemovedWorktrees } from '../listing/authoritative-worktree-removal-memory'
@@ -33,10 +34,7 @@ import { recordRemovedWorktreeSnapshotPrune } from './removed-worktree-snapshot-
 import { retireRemovedWorktreeCommitDrafts } from '@/lib/source-control/drafts/source-control-commit-draft-session'
 import { dispatchWorktreeRemoval } from './dispatch-worktree-removal'
 import { tearDownRemovedWorktreeRendererState } from './removed-worktree-renderer-teardown'
-import {
-  captureWorktreeStateBeforeRemoval,
-  retireWorktreeDraftOwners
-} from './worktree-state-before-removal'
+import * as drafts from './worktree-state-before-removal'
 import type { resolveWorktreeRemovalPreference } from './worktree-removal-preference'
 import { prepareWorktreeArchiveHookRemoval } from './archive-hook-warning-toast'
 import type { WorktreeSlice } from '../worktree-slice-contract'
@@ -55,6 +53,11 @@ export type AdmittedWorktreeRemoval = Pick<
   policy: ReturnType<typeof resolveWorktreeRemovalPreference>
   deleteStateKey: string
   deleteMark: WorktreeDeleteState
+  branchCleanup: {
+    scope: string
+    current: () => boolean
+    claim?: ReturnType<typeof branches.suspendPreservedBranchCleanup>
+  }
 }
 
 export type CompleteWorktreeRemoval = (
@@ -75,6 +78,7 @@ export function createCompleteWorktreeRemoval(
     removalGenerationGuard,
     sameIdSurvivingHostId,
     deleteMark,
+    branchCleanup,
     deleteStateKey
   }) => {
     const repoId = getRepoIdFromWorktreeId(worktreeId)
@@ -88,12 +92,8 @@ export function createCompleteWorktreeRemoval(
     )
 
     const completionHostId = requiredExecutionHostId ?? hostId ?? null
-    const {
-      worktreeBeforeRemoval,
-      checkoutReplaced: instanceChanged,
-      replacement
-    } = captureRemovalCheckout(get, worktreeId, completionHostId)
-    let beforeRemoval = captureWorktreeStateBeforeRemoval(get(), worktreeId, hostId)
+    const checkout = captureRemovalCheckout(get, worktreeId, completionHostId)
+    let beforeRemoval = drafts.captureWorktreeStateBeforeRemoval(get(), worktreeId, hostId)
     // Why: forget-local clears Orca's records via local IPC regardless of host — the remote is gone or unreachable.
     const target = runtimeTargetForOwnerEnvironment(removalRoute?.runtimeEnvironmentId ?? null)
     const paired = target.kind === 'environment' && !policy.forgetLocalOnly
@@ -104,13 +104,14 @@ export function createCompleteWorktreeRemoval(
     const original = paired
       ? await capturePairedRemoval(get, target, requiredExecutionHostId, worktreeId, hasTwin())
       : undefined
-    const proof = original?.proof
+    const { proof, samePairing = () => true } = original ?? {}
+    const branch = branches.captureBranchOwner(target, proof?.runtimeId)
     if (!policy.forgetLocalOnly) {
       removalGenerationGuard?.assertCurrent(proof?.runtimeId)
     }
-    const samePairing = original?.samePairing ?? (() => true)
     const canFinish = original?.canPruneScan ?? samePairing
-    const checkoutReplaced = () => canFinish() && instanceChanged()
+    const checkoutReplaced = () => canFinish() && checkout.instanceChanged()
+    const ownsBranchCleanup = () => branchCleanup.claim?.owns() === true
     let removalResult: RemoveWorktreeResult
     let snapshotPruneHandledByLocalMain = policy.forgetLocalOnly || target.kind === 'local'
     try {
@@ -123,14 +124,20 @@ export function createCompleteWorktreeRemoval(
         target,
         options: policy.options,
         proof,
+        recordRuntime: branch?.recordRuntime,
+        onRefused: () => branchCleanup.claim?.refuse(),
         assertCurrent: () => {
           removalGenerationGuard?.assertCurrent(proof?.runtimeId)
-          if (!samePairing() || (paired && !proof && hasTwin())) {
+          if (paired && checkout.worktreeBeforeRemoval && checkout.instanceChanged()) {
+            throw differentCheckoutAtPathError(checkout.worktreeBeforeRemoval.path)
+          }
+          if (!samePairing()) {
+            throw new Error(getWorktreeRemovalHostChangedError())
+          }
+          if ((paired && !proof && hasTwin()) || !branchCleanup.current()) {
             throw remoteHostCollisionError()
           }
-          if (paired && worktreeBeforeRemoval && instanceChanged()) {
-            throw differentCheckoutAtPathError(worktreeBeforeRemoval.path)
-          }
+          branchCleanup.claim ??= branches.suspendPreservedBranchCleanup(branchCleanup.scope)
         }
       })
     } catch (error) {
@@ -171,35 +178,26 @@ export function createCompleteWorktreeRemoval(
       } else {
         throw error
       }
+    } finally {
+      branchCleanup.claim?.release()
     }
 
     const finish = async () => {
       const kept = removalResult?.replacementCheckoutAtPath || checkoutReplaced()
       const preservedBranch = await completeRemovalBranch({
+        ownsBranchCleanup,
         get,
         worktreeId,
         hostId: completionHostId ?? undefined,
         removalRoute,
         removalResult,
-        worktreeBeforeRemoval,
-        target: original?.branchTarget() ?? target,
+        worktreeBeforeRemoval: checkout.worktreeBeforeRemoval,
+        target: branch?.target(removalResult?.preservedBranchRuntimeId) ?? target,
         canDelete: () => {
-          if (!samePairing() || removalResult?.replacementCheckoutAtPath) {
+          if (!ownsBranchCleanup() || !samePairing() || removalResult?.replacementCheckoutAtPath) {
             return false
           }
-          if (!checkoutReplaced()) {
-            return true
-          }
-          // A paired host checks both the retained head and all worktrees before deleting a ref.
-          const branch = replacement()?.branch
-          const saved = removalResult?.preservedBranch
-          return Boolean(
-            original &&
-            removalResult?.preservedBranchRefOnly === true &&
-            saved?.head &&
-            branch?.startsWith('refs/heads/') &&
-            branch !== `refs/heads/${saved.branchName}`
-          )
+          return !checkoutReplaced() || (!!original && checkout.allowsBranchDelete(removalResult))
         },
         suppressPreservedBranchToast: options?.suppressPreservedBranchToast === true
       })
@@ -216,7 +214,7 @@ export function createCompleteWorktreeRemoval(
 
     if (samePairing()) {
       retireRemovedWorktreeCommitDrafts(worktreeId, requiredExecutionHostId ?? hostId)
-      beforeRemoval = retireWorktreeDraftOwners(beforeRemoval)
+      beforeRemoval = drafts.retireWorktreeDraftOwners(beforeRemoval)
     }
 
     // A replacement's scan can already own these IDs. Leave stale cached rows to its next scan.
@@ -276,7 +274,7 @@ export function createCompleteWorktreeRemoval(
       rememberAuthoritativelyRemovedWorktrees(hostId, [worktreeId])
     }
 
-    const worktreeDisplayName = worktreeBeforeRemoval?.displayName?.trim()
+    const worktreeDisplayName = checkout.worktreeBeforeRemoval?.displayName?.trim()
     if (worktreeDisplayName && hostId) {
       try {
         await window.api.automations?.snapshotWorkspaceName?.({

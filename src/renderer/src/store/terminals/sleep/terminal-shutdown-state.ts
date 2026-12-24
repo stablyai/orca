@@ -1,13 +1,11 @@
 import {
+  recordDraft,
   replaceTabBuckets,
   replaceRecordEntries
 } from '@/store/record-transitions/keyed-record-transitions'
 import { liveTabTitleStoreFor } from '@/store/keyed-subscriptions/live-tab-title-store'
 import { terminalInputActivityStoreFor } from '@/store/keyed-subscriptions/terminal-input-activity-store'
-import type {
-  TerminalLayoutSnapshot,
-  TerminalTab
-} from '../../../../../shared/workspace-layout/terminal-tab-types'
+import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
 import type { SleepingAgentSessionRecord } from '../../../../../shared/agent-session/lifecycle/agent-session-resume'
 import { clearTransientTerminalState } from '../hydration/terminal-transient-state'
 import {
@@ -22,6 +20,22 @@ import type { TerminalStoreGet, TerminalStoreSet } from '../terminal-state'
 import { copyOnWriteRecord } from './terminal-shutdown-record'
 import { removeTabsAttention } from '../../slices/workspace-attention/subject-attention-transitions'
 import { settleAttentionRemovedBy } from '../../slices/workspace-attention/attention-removal-follow-up'
+
+export function draftShutdownBindings(state: ReturnType<TerminalStoreGet>, worktreeId: string) {
+  const ptys = recordDraft(state.ptyIdsByTabId)
+  const layouts = recordDraft(state.terminalLayoutsByTabId)
+  return {
+    ptys,
+    layouts,
+    finish: (rows?: TerminalTab[]) => ({
+      tabsByWorktree: rows
+        ? replaceTabBuckets(state.tabsByWorktree, [[worktreeId, rows]])
+        : state.tabsByWorktree,
+      ptyIdsByTabId: ptys.finish(),
+      terminalLayoutsByTabId: layouts.finish()
+    })
+  }
+}
 
 export function commitTerminalShutdownState({
   exitGuardPtyIds,
@@ -46,24 +60,16 @@ export function commitTerminalShutdownState({
 }): void {
   settleAttentionRemovedBy(set, get, () =>
     set((state) => {
-      const tabsByWorktree = keepIdentifiers
-        ? state.tabsByWorktree
-        : replaceTabBuckets(state.tabsByWorktree, [
-            [
-              worktreeId,
-              (state.tabsByWorktree[worktreeId] ?? []).map((tab, index) =>
-                clearTransientTerminalState(tab, index)
-              )
-            ]
-          ])
-      // Use copy-on-write for already-exited workspaces; churning ptyIdsByTabId invalidates whole-map selectors and every sidebar live-PTY memo.
-      const ptyReplacements: [string, string[]][] = []
+      const bindings = draftShutdownBindings(state, worktreeId)
+      const rows = keepIdentifiers
+        ? undefined
+        : (state.tabsByWorktree[worktreeId] ?? []).map(clearTransientTerminalState)
       for (const tab of tabs) {
         // Why `!== undefined`: an absent key is not an empty array, and the spread this
         // replaces created the key. Only an already-empty entry can be skipped.
         const current = state.ptyIdsByTabId[tab.id]
         if (current === undefined || current.length > 0) {
-          ptyReplacements.push([tab.id, []])
+          bindings.ptys.set(tab.id, [])
         }
       }
       const suppressedPtyExitIds = copyOnWriteRecord(state.suppressedPtyExitIds)
@@ -94,7 +100,6 @@ export function commitTerminalShutdownState({
       const pendingIssueCommandSplitByTabId = copyOnWriteRecord(
         state.pendingIssueCommandSplitByTabId
       )
-      const layoutReplacements: [string, TerminalLayoutSnapshot][] = []
       const relayDeletions: [string, null][] = []
       const inputActivityDeletions: [string, null][] = []
 
@@ -120,17 +125,13 @@ export function commitTerminalShutdownState({
           // Why the emptiness check: replacing an already-empty map with a fresh {} is
           // the same value with a new identity.
           if (layout?.ptyIdsByLeafId && Object.keys(layout.ptyIdsByLeafId).length > 0) {
-            layoutReplacements.push([tab.id, { ...layout, ptyIdsByLeafId: {} }])
+            bindings.layouts.set(tab.id, { ...layout, ptyIdsByLeafId: {} })
           }
         }
       }
 
       return {
-        tabsByWorktree,
-        ptyIdsByTabId:
-          ptyReplacements.length > 0
-            ? replaceRecordEntries(state.ptyIdsByTabId, ptyReplacements)
-            : state.ptyIdsByTabId,
+        ...bindings.finish(rows),
         lastKnownRelayPtyIdByTabId:
           relayDeletions.length > 0
             ? replaceRecordEntries<string>(state.lastKnownRelayPtyIdByTabId, relayDeletions)
@@ -154,10 +155,6 @@ export function commitTerminalShutdownState({
         pendingPaneAccountRestarts: pendingPaneAccountRestarts.read(),
         codexRestartNoticeByPtyId: codexRestartNoticeByPtyId.read(),
         pendingIssueCommandSplitByTabId: pendingIssueCommandSplitByTabId.read(),
-        terminalLayoutsByTabId:
-          layoutReplacements.length > 0
-            ? replaceRecordEntries(state.terminalLayoutsByTabId, layoutReplacements)
-            : state.terminalLayoutsByTabId,
         ...(keepIdentifiers
           ? {}
           : removeTabsAttention(

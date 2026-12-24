@@ -1,3 +1,4 @@
+import type { SettingsFileState } from './settings-file/settings-file-types'
 import type { SidebarSectionsIntro } from './sidebar-sections-intro'
 import type { ComputerAwakeMode } from '../app-lifecycle/computer-awake-mode'
 import type { ProviderAccountOrder } from '../agent-accounts/provider-account-order'
@@ -135,6 +136,8 @@ export type GlobalSettingsBase = AntigravityChatAuthSettings &
   WslDriveLegacyGitSetting & {
     /** Frozen on first load. Only existing profiles retain the Skills page and sharing UI. */
     skillsPageAvailable?: boolean
+    /** Hash of the parked OpenCode Go key, as stored, that lost to the machine-wide one, so clearing that one sticks. */
+    legacyOpencodeGoApiKeySupersededHash?: string
     /** Experimental: run Desktop helper processes via the compiled Bun AOT runtime. */
     experimentalBunAotRuntime?: boolean
     /** Recorded when a user explicitly disables Bun AOT so staged rollouts never re-enable it. */
@@ -152,6 +155,8 @@ export type GlobalSettingsBase = AntigravityChatAuthSettings &
     nativeChatBackgroundCompaction?: boolean
     /** Claude chats this host starts get Claude's Artifact tool, which adds context to every request. Absent means off. */
     nativeChatClaudeArtifactTool?: boolean
+    /** Main-owned: which settings settings.json decides and which changes it still lacks. */
+    settingsFileState?: SettingsFileState
     /** Main sidebar only. Projects and Bots default on, Threads defaults off. */
     showProjectsSection?: boolean
     showBotsSection?: boolean

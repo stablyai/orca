@@ -12,6 +12,9 @@ import { retireWorkspaceActivityStamps } from '../session/workspace-activity-sta
 import type { WorktreeDeleteState } from './worktree-delete-state-types'
 import type { WorktreeSliceGet, WorktreeSliceSet } from '../listing/worktree-slice-types'
 
+// A scan stays immutable between removals. Recheck the live catalog and active host across awaits.
+const noScanTwin = new WeakMap<readonly unknown[], Map<string, ExecutionHostId>>()
+
 export function resolveSameIdSurvivingHostId(
   state: ReturnType<WorktreeSliceGet>,
   worktreeId: string,
@@ -34,10 +37,15 @@ export function resolveSameIdSurvivingHostId(
   ) {
     return state.activeWorkspaceExecutionHostId
   }
-  if (ignoreWorkspaceCleanupScanSurvivors) {
+  const candidates = state.workspaceCleanupScan?.candidates
+  if (ignoreWorkspaceCleanupScanSurvivors || !candidates?.length) {
     return null
   }
-  for (const candidate of state.workspaceCleanupScan?.candidates ?? []) {
+  const checked = noScanTwin.get(candidates) ?? new Map<string, ExecutionHostId>()
+  if (checked.get(worktreeId) === requiredExecutionHostId) {
+    return null
+  }
+  for (const candidate of candidates) {
     if (candidate.worktreeId === worktreeId) {
       const hostId = resolveWorkspaceCleanupRemovalHostId(candidate)
       if (hostId && hostId !== requiredExecutionHostId) {
@@ -45,6 +53,8 @@ export function resolveSameIdSurvivingHostId(
       }
     }
   }
+  checked.set(worktreeId, requiredExecutionHostId)
+  noScanTwin.set(candidates, checked)
   return null
 }
 

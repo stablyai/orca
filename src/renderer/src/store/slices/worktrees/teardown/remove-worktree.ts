@@ -2,15 +2,17 @@ import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { beginHostQualifiedRemoval } from './host-qualified-worktree-removal'
 import {
   classifyWorktreeRemovalFailure,
-  getLockedWorktreeRemovalReason
+  getLockedWorktreeRemovalReason,
+  PairedServerUpdateRequiredRemovalError
 } from '../../../../../../shared/worktree/removal/removal'
 import { wslBridgeOfflineRefusalDistro } from '../../../../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 import { StructuredSessionTeardownRefusedError } from '../../../../../../shared/worktree/removal/structured-session-teardown-refusal'
+import { preservedBranchCleanupScopeKey } from '../../../../../../shared/git/branches/preserved-branch-cleanup'
 import { getWorktreeDeleteStateKey } from './worktree-delete-state'
 import { resolveWorktreeRemovalPreference } from './worktree-removal-preference'
 import type { WorktreeSlice } from '../worktree-slice-contract'
 import type { WorktreeSliceGet, WorktreeSliceSet } from '../listing/worktree-slice-types'
-import type { CompleteWorktreeRemoval } from './remove-worktree-body'
+import type { AdmittedWorktreeRemoval, CompleteWorktreeRemoval } from './remove-worktree-body'
 
 /** The delete mark lands synchronously (callers leave the row right after); the heavy removal body loads on first use. */
 export function createRemoveWorktree(
@@ -18,6 +20,7 @@ export function createRemoveWorktree(
   get: WorktreeSliceGet,
   completeRemoval: CompleteWorktreeRemoval
 ): WorktreeSlice['removeWorktree'] {
+  const admitted = new Map<string, object>()
   return async (removalTarget, force, options) => {
     const worktreeId = removalTarget.id
     const policy = resolveWorktreeRemovalPreference(get(), removalTarget, force, options)
@@ -49,6 +52,16 @@ export function createRemoveWorktree(
       canForceDelete: false,
       forceDeleteReason: null
     }
+    const scope = preservedBranchCleanupScopeKey({
+      worktreeId,
+      hostId,
+      runtimeEnvironmentId: removalRoute?.runtimeEnvironmentId ?? undefined
+    })
+    admitted.set(scope, deleteMark)
+    const branchCleanup: AdmittedWorktreeRemoval['branchCleanup'] = {
+      scope,
+      current: () => admitted.get(scope) === deleteMark
+    }
     set((s) => ({
       deleteStateByWorktreeId: { ...s.deleteStateByWorktreeId, [deleteStateKey]: deleteMark }
     }))
@@ -64,6 +77,7 @@ export function createRemoveWorktree(
         removalGenerationGuard,
         sameIdSurvivingHostId,
         deleteMark,
+        branchCleanup,
         deleteStateKey
       })
     } catch (err) {
@@ -83,8 +97,12 @@ export function createRemoveWorktree(
         },
         sessionRefusal
       )
+      const failureReason =
+        err instanceof PairedServerUpdateRequiredRemovalError
+          ? { reasonCode: 'paired-server-update-required' as const }
+          : {}
       if (get().deleteStateByWorktreeId[deleteStateKey] !== deleteMark) {
-        return { ok: false, error, superseded: true }
+        return { ok: false, error, ...failureReason, superseded: true }
       }
       set((s) => ({
         deleteStateByWorktreeId: {
@@ -101,7 +119,12 @@ export function createRemoveWorktree(
           }
         }
       }))
-      return { ok: false as const, error }
+      return { ok: false as const, error, ...failureReason }
+    } finally {
+      if (admitted.get(scope) === deleteMark) {
+        admitted.delete(scope)
+      }
+      branchCleanup.claim?.dispose()
     }
   }
 }
