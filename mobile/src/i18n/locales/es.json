@@ -7442,6 +7442,7 @@
           "antigravityNoQuotaReported": "El uso de Antigravity no está disponible. Antigravity CLI no informó de ninguna cuota.",
           "antigravityNoQuotaReportedExit": "El uso de Antigravity no está disponible. Antigravity CLI no informó de ninguna cuota (código {{code}}).",
           "antigravitySignedOut": "El uso de Antigravity no está disponible. Inicia sesión con `agy` para informar la cuota de esta cuenta.",
+          "antigravityAccountUnconfirmed": "El uso de Antigravity no está disponible. Orca no pudo confirmar a qué cuenta pertenece. Actualiza el uso para intentarlo de nuevo.",
           "antigravityRefreshCancelled": "Se canceló la actualización del uso de Antigravity.",
           "antigravityCliTooOld": "El uso de Antigravity requiere agy {{minVersion}} o posterior (versión detectada: {{detectedVersion}}). Actualiza la CLI de agy para mostrar la cuota en la barra de estado.",
           "antigravityCliVersionUnreadable": "El uso de Antigravity no está disponible porque no se pudo leer la versión de la CLI de agy. Actualiza agy a {{minVersion}} o posterior.",
