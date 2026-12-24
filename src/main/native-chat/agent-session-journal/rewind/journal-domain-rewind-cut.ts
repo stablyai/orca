@@ -1,4 +1,5 @@
 import { parseAgentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
+import { structuredAgentSessionCommandTurn } from '#shared/agent-session/view/structured-agent-session-command-turn-identity'
 import type { JournalSqlScope } from '../chat-reads/journal-sql-scope'
 import {
   JOURNAL_REWIND_CONTEXT,
@@ -54,11 +55,21 @@ export function planJournalDomainRewindCut(scope: JournalSqlScope, target: Journ
   const messageAnchored =
     (key?.provider === 'claude' && target.provider === 'claude') ||
     (key?.provider === 'zcode' && target.provider === 'zcode')
-  if (
-    !target.portable &&
-    !messageAnchored &&
-    (key?.provider !== 'codex' || target.provider !== 'codex' || key.threadId !== target.nativeId)
-  ) {
+  // Codex names no user item for `/compact`: its command turn holds the provider turn to revert.
+  const commandTurnId =
+    !target.portable && target.provider === 'codex' && key?.provider === 'orca'
+      ? db
+          .prepare(`SELECT provider_turn_id FROM journal_items
+      WHERE session_id=? AND epoch=? AND item_id=? AND hidden=0`)
+          .get(...prefix, structuredAgentSessionCommandTurn(key.clientMessageId).itemId)
+          ?.provider_turn_id
+      : undefined
+  const codex = commandTurnId
+    ? { threadId: target.nativeId, turnId: String(commandTurnId) }
+    : key?.provider === 'codex' && key.threadId === target.nativeId
+      ? key
+      : null
+  if (!target.portable && !messageAnchored && (target.provider !== 'codex' || !codex)) {
     return null
   }
   const membership: JournalRewindMembership = {
@@ -79,7 +90,7 @@ export function planJournalDomainRewindCut(scope: JournalSqlScope, target: Journ
     }
     return { cut, membership }
   }
-  if (key?.provider !== 'codex') {
+  if (!codex) {
     return null
   }
   const boundary = db
@@ -103,22 +114,25 @@ export function planJournalDomainRewindCut(scope: JournalSqlScope, target: Journ
     .get(
       ...rewindContextBindings(scope, membership),
       ...prefix,
-      key.threadId,
-      key.turnId,
+      codex.threadId,
+      codex.turnId,
       ...prefix,
-      key.threadId,
-      key.turnId,
+      codex.threadId,
+      codex.turnId,
       ...prefix,
-      key.turnId,
+      codex.turnId,
       ...prefix,
-      key.turnId,
-      key.turnId
+      codex.turnId,
+      codex.turnId
     )
   if (!boundary) {
     return null
   }
   scope.examined(boundary)
-  membership.boundary = rewindPosition(boundary)
+  // A command's own message precedes the rows of its provider turn, and goes with them.
+  if (!commandTurnId) {
+    membership.boundary = rewindPosition(boundary)
+  }
   const last = db
     .prepare(`${rewindRetainedTurns(false)}, candidates AS (
     SELECT item_id FROM journal_items INDEXED BY journal_items_codex_turn
@@ -138,9 +152,9 @@ export function planJournalDomainRewindCut(scope: JournalSqlScope, target: Journ
     .get(
       ...rewindContextBindings(scope, membership),
       ...prefix,
-      key.threadId,
+      codex.threadId,
       ...prefix,
-      key.threadId
+      codex.threadId
     )
   if (last) {
     scope.examined(last)
@@ -148,7 +162,7 @@ export function planJournalDomainRewindCut(scope: JournalSqlScope, target: Journ
   const cut: JournalRewindCut = {
     floor,
     providerItemId,
-    beforeTurnId: key.turnId,
+    beforeTurnId: codex.turnId,
     keptTurnId: last ? String(last.turn_id) : null
   }
   return { cut, membership }

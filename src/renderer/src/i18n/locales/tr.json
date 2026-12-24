@@ -24670,7 +24670,13 @@
         "filesRestoreFailedAfterRewind": "Sohbet geri alındı ancak çalışma alanı dosyaları geri yüklenemedi. Diskteki dosya değişiklikleri korundu.",
         "filesKeptAfterRewind": "Orca, bu mesajdan önce var olup olmadıklarını belirleyemediği için bazı dosyalar korundu.",
         "filesPartlyRestored": "Sohbet geri alındı, ancak {{folder}} içindeki dosyalar yalnızca kısmen geri yüklenmiş olabilir. Önceki dosyalarınızın bir yedeği {{backupDir}} konumunda tutuldu.",
-        "filesRestorePartialAfterRewind": "Sohbet geri alındı ancak çalışma alanı dosyalarının geri yüklenmesi ve geri alma işlemi düzgün tamamlanmadı. Önceki dosyalarınızın yedeği diskte korundu."
+        "filesRestorePartialAfterRewind": "Sohbet geri alındı ancak çalışma alanı dosyalarının geri yüklenmesi ve geri alma işlemi düzgün tamamlanmadı. Önceki dosyalarınızın yedeği diskte korundu.",
+        "compaction": {
+          "action": "Sıkıştırma öncesine geri dön",
+          "title": "Sıkıştırma öncesine geri dönülsün mü?",
+          "description": "Sıkıştırmayı ve sonrasındaki her şeyi silin. Sohbet, öncesindeki konuşmanın tamamıyla devam eder.",
+          "restoreFilesDescription": "Varsayılan olarak kapalıdır. Sıkıştırmadan bu yana aracının ve elle yapılan tüm dosya değişikliklerini geri alır."
+        }
       },
       "drop": {
         "messageTitle": "Bu mesaja eklemek için bırakın",

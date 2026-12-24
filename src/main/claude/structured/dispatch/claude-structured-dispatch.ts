@@ -194,6 +194,8 @@ export async function dispatchClaudeTurn(
     if (renamesSession) {
       replay.waiter.renamesSession = true
     }
+    // Only a command dispatch names its own uuid.
+    replay.waiter.command = input.sentUuid !== undefined
     return replay
   }
   const message: Record<string, unknown> = {

@@ -10,7 +10,8 @@ export function NativeChatCompactionRow({
   label,
   sizes,
   detail,
-  state = 'compacted'
+  state = 'compacted',
+  action
 }: {
   label: string
   /** The context sizes the provider reported, such as "152k → 9.8k tokens". */
@@ -18,6 +19,8 @@ export function NativeChatCompactionRow({
   /** A failure's whole provider detail, which the sentence may cut. */
   detail?: string
   state?: NativeChatCompactionRowState
+  /** A control beside the label. */
+  action?: React.ReactNode
 }): React.JSX.Element {
   const failed = state === 'failed'
   // Text keeps its width, so the rules give way before anything wraps; under 12px they vanish.
@@ -28,7 +31,8 @@ export function NativeChatCompactionRow({
   const Icon = failed ? AlertCircle : Minimize2
   return (
     <div
-      role="separator"
+      // A separator hides its children from assistive technology, so one with a control is a group.
+      role={action ? 'group' : 'separator'}
       aria-label={sizes ? `${label} · ${sizes}` : label}
       title={detail}
       className={cn(
@@ -40,7 +44,9 @@ export function NativeChatCompactionRow({
       <span
         className={cn(
           'max-w-full shrink-0 px-2.5 text-center text-balance break-words',
-          state === 'running' && 'shimmer shimmer-steps-30 motion-reduce:animate-none'
+          state === 'running' && 'shimmer shimmer-steps-30 motion-reduce:animate-none',
+          // A long label would otherwise take the whole row and push the control out of it.
+          action && 'max-w-[calc(100%-1.5rem)]'
         )}
       >
         <span className="inline-block max-w-full">
@@ -55,6 +61,7 @@ export function NativeChatCompactionRow({
           </>
         ) : null}
       </span>
+      {action ? <span className="-my-1 flex shrink-0">{action}</span> : null}
       <span aria-hidden className={cn('bg-linear-to-l rtl:bg-linear-to-r', rule)} />
     </div>
   )

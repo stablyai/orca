@@ -383,3 +383,31 @@ it('leaves a pre-reopen send in doubt instead of unrun on an aborted_streaming r
   expect(session.dispatchWaiters).toHaveLength(0)
   expect(session.retiredDispatchWaiters).toHaveLength(1)
 })
+
+// The transcript saves a command's row under the sent uuid, so a rewind has to name that one.
+it('records a command under its sent uuid, not the uuid of the result confirming it', () => {
+  const session = replaySession()
+  const sentUuid = '10000000-0000-4000-8000-000000000009'
+  const key = claudeDispatchContentKey([{ type: 'text', text: '/compact' }])
+  void waitForReplay(session, true, sentUuid, key, 'compact-1', 100)
+  session.dispatchWaiters[0]!.command = true
+  const settled: ClaudeLateDispatchOutcome[] = []
+  resolveClaudeReplayTurn(
+    session,
+    {
+      type: 'result',
+      subtype: 'success',
+      is_error: false,
+      session_id: SESSION,
+      uuid: '20000000-0000-4000-8000-000000000009',
+      user_message_uuid: sentUuid
+    },
+    (outcome) => settled.push(outcome)
+  )
+  expect(settled).toEqual([
+    {
+      clientMessageId: 'compact-1',
+      providerIdentity: { provider: 'claude', sessionId: SESSION, uuid: sentUuid }
+    }
+  ])
+})
