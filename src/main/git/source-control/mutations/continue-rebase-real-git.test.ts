@@ -84,6 +84,30 @@ describe('continueRebase against real git', () => {
   })
 
   it.each([
+    { sequence: '--ff', flags: ['--ff'], later: 'later' },
+    { sequence: 'empty later message', flags: [], later: '' }
+  ])('finishes a cherry-pick sequence with "#" lines: $sequence', async ({ flags, later }) => {
+    const { repoPath, git, write } = createFeatureBehindConflictingMain()
+    git('checkout', '--quiet', '-B', 'feature', 'main~1')
+    write('a.txt', 'feature a\n')
+    git('commit', '--quiet', '-am', MESSAGE)
+    for (const file of ['d.txt', 'e.txt']) {
+      write(file, 'new\n')
+      git('add', file)
+      git('commit', '--quiet', '--allow-empty-message', '-m', later)
+    }
+    git('checkout', '--quiet', 'main')
+    expect(() => git('cherry-pick', ...flags, 'main..feature')).toThrow()
+    write('a.txt', 'resolved a\n')
+    git('add', 'a.txt')
+
+    await recoverSequencer(repoPath, 'cherry-pick', 'continue')
+    await expect(detectConflictOperation(repoPath)).resolves.toBe('unknown')
+    expect(git('ls-files')).toBe('a.txt\nb.txt\nc.txt\nd.txt\ne.txt\n')
+    expect(git('log', '-1', '--format=%B', 'HEAD~2')).toBe(`${MESSAGE}\n`)
+  })
+
+  it.each([
     { message: 'untouched', edited: null, committed: MESSAGE },
     { message: 'edited', edited: 'edited subject\n', committed: 'edited subject\n' }
   ])('commits the $message message of a stopped fixup', async ({ edited, committed }) => {

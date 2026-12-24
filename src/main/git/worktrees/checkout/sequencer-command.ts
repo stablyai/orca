@@ -2,10 +2,8 @@ import { join } from 'node:path'
 import type { GitCommitAction } from '../../../../shared/git/commands/git-commit-action'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import type { gitOptionsForWorktree } from '../../command-runner/git-runtime-options'
-import {
-  keepCommentLines,
-  readKeepMessageConfig
-} from '../../source-control/mutations/prepared-commit-message'
+import { pathExists } from '../../source-control/mutations/git-conflict-operation'
+import { keepCommentLines } from '../../source-control/mutations/prepared-commit-message'
 import { resolveGitDir } from '../../source-control/resolve-git-dir'
 
 /** Runs `git cherry-pick|revert --abort|--continue`; a continued pick keeps the "#" lines of its message. */
@@ -18,12 +16,20 @@ export async function runSequencerCommand(
     await gitExecFileAsync([operation, '--abort'], execution)
     return
   }
-  const keepsMessage =
-    operation === 'cherry-pick' &&
-    (await keepCommentLines(join(await resolveGitDir(execution.cwd, execution), 'MERGE_MSG')))
-  // Without -e, Git passes its own --cleanup, which outranks the config.
-  const command = keepsMessage
-    ? [...(await readKeepMessageConfig(execution)), operation, '--continue', '-e']
-    : [operation, '--continue']
-  await gitExecFileAsync(command, { ...execution, env: { ...process.env, GIT_EDITOR: 'true' } })
+  const editorless = { ...execution, env: { ...process.env, GIT_EDITOR: 'true' } }
+  if (operation === 'cherry-pick') {
+    const gitDir = await resolveGitDir(execution.cwd, execution)
+    // Without CHERRY_PICK_HEAD, MERGE_MSG is a leftover and not the message of a stopped step.
+    const keepsMessage =
+      (await pathExists(join(gitDir, 'CHERRY_PICK_HEAD'))) &&
+      (await keepCommentLines(join(gitDir, 'MERGE_MSG'))) !== null
+    if (keepsMessage) {
+      // The commit `--continue` makes for the stopped step, which always passes --cleanup=strip.
+      await gitExecFileAsync(['commit', '--no-edit', '--cleanup=verbatim'], editorless)
+      if (!(await pathExists(join(gitDir, 'sequencer')))) {
+        return
+      }
+    }
+  }
+  await gitExecFileAsync([operation, '--continue'], editorless)
 }
