@@ -20,7 +20,13 @@ const platform = Object.getOwnPropertyDescriptor(process, 'platform')!
 describe('file access to an offline bridge project', () => {
   const getRepos = vi.fn(() => [])
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a refusal reads nothing; a pass reads the roots.
-  const store = { getRepos, getFolderWorkspaces: () => [], getSettings: () => ({}) } as never
+  const store = {
+    getRepos,
+    getProjects: () => [],
+    getProjectGroups: () => [],
+    getFolderWorkspaces: () => [],
+    getSettings: () => ({})
+  } as never
 
   beforeEach(() => {
     Object.defineProperty(process, 'platform', { value: 'win32' })

@@ -158,6 +158,7 @@ export const runtimeEnvironmentsApi = {
     background?: boolean
     wake?: boolean
     personAsked?: boolean
+    directSendQueuedAt?: number
     orchestrationRequestId?: string
   }): Promise<RuntimeRpcResponse<unknown>> => ipcRenderer.invoke('runtimeEnvironments:call', args),
   cancelSubscription: (args: { subscriptionId: string }): Promise<void> =>

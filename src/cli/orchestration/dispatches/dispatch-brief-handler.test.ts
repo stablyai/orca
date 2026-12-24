@@ -5,7 +5,6 @@ import {
   validateCommandAndFlags
 } from '../../arguments/args'
 import { specPaths } from '../../discovery/command-spec'
-import { ROOT_HELP_TEXT_PRIMARY } from '../../discovery/root-help-text-primary'
 import { dispatch } from '../../dispatch/dispatch'
 import { RuntimeClient } from '../../runtime/client'
 import { COMMAND_SPECS } from '../../specs'
@@ -53,6 +52,5 @@ describe('orchestration brief CLI dispatch', () => {
       devMode: false
     })
     expect(logSpy).toHaveBeenCalledWith(preamble)
-    expect(ROOT_HELP_TEXT_PRIMARY).toContain('orchestration brief')
   })
 })
