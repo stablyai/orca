@@ -235,11 +235,9 @@ function hasMultipleDotStates(dotStates: readonly AgentDotState[]): boolean {
   return false
 }
 
-// Cut a 5px circle at the monitoring pulse's centre (12px,12px in the 14px mark) so row backgrounds show through.
+// Cut a 5px circle from the 12px agent logo at the monitoring pulse's centre (12px,12px in the 14px mark) so row backgrounds show through.
 const MONITORING_LOGO_CUTOUT_CLASS =
   'mask-[radial-gradient(circle_at_11px_11px,transparent_5px,#000_5.5px)]'
-const MONITORING_OVERFLOW_CUTOUT_CLASS =
-  'mask-[radial-gradient(circle_at_10px_10px,transparent_5px,#000_5.5px)]'
 
 function MarkBadgeGlyph({ badge }: { badge: Exclude<MarkBadgeKind, null> }): React.JSX.Element {
   if (badge === 'monitoring') {
@@ -388,13 +386,7 @@ export const WorktreeCardAgentMarkStack = React.memo(function WorktreeCardAgentM
       </span>
       {totalCount > marks.length ? (
         <span className="relative inline-flex size-3.5 shrink-0 items-center justify-center">
-          <MoreHorizontal
-            aria-hidden="true"
-            className={cn(
-              'size-2.5 shrink-0 text-muted-foreground',
-              overflowBadge === 'monitoring' && MONITORING_OVERFLOW_CUTOUT_CLASS
-            )}
-          />
+          <MoreHorizontal aria-hidden="true" className="size-2.5 shrink-0 text-muted-foreground" />
           {overflowBadge ? <MarkBadgeGlyph badge={overflowBadge} /> : null}
         </span>
       ) : null}
