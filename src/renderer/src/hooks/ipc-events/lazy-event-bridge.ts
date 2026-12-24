@@ -5,14 +5,29 @@ export type IpcEventPayload<TSubscribe> =
   NonNullable<TSubscribe> extends (listener: (payload: infer P) => void) => unknown ? P : never
 
 export type LazyEventBridge<TModule> = {
-  /** Wrap a handler; calls before the module loads queue in arrival order across every bound handler. */
+  /**
+   * Wrap a handler; calls before the module loads queue in arrival order across every bound handler.
+   * `onLoadFailed` runs for each call dropped because the module could not load.
+   */
   readonly bind: <TArgs extends unknown[]>(
-    run: (module: TModule, ...args: TArgs) => void
+    run: (module: TModule, ...args: TArgs) => void,
+    onLoadFailed?: (...args: NoInfer<TArgs>) => void
   ) => (...args: TArgs) => void
-  /** Run a one-shot request main already handed over; survives dispose so a remount cannot lose it. */
-  readonly runConsumed: (run: (module: TModule) => unknown) => void
+  /**
+   * Run a one-shot event main will not send again, in order with bound events. It survives dispose
+   * so a remount cannot lose it, and no reload is requested while it waits, since one would lose it.
+   */
+  readonly runConsumed: (run: (module: TModule) => unknown, onLoadFailed?: () => void) => void
+  /** Load the module ahead of taking a request from main. Resolves to whether it loaded; never rejects. */
+  readonly preload: () => Promise<boolean>
   /** Drop queued events and ignore later ones, including any import still in flight. */
   readonly dispose: () => void
+}
+
+type QueuedEvent<TModule> = {
+  readonly run: (module: TModule) => unknown
+  readonly onLoadFailed?: () => void
+  readonly consumed: boolean
 }
 
 /**
@@ -27,8 +42,7 @@ export function createLazyEventBridge<TModule>(
   let loading: Promise<TModule> | null = null
   let awaitingDrain = false
   let disposed = false
-  let oneShotsWaiting = 0
-  const queue: ((module: TModule) => void)[] = []
+  let queue: QueuedEvent<TModule>[] = []
 
   // Same retry and stale-chunk reload/restart recovery as lazy components.
   const loadModule = (): Promise<TModule> => {
@@ -37,7 +51,7 @@ export function createLazyEventBridge<TModule>(
     }
     loading ??= loadChunkWithRetry(load, {
       reloadKey,
-      canRecover: () => !disposed || oneShotsWaiting > 0
+      canRecover: () => !disposed && !queue.some((event) => event.consumed)
     }).then(
       (module) => {
         loaded = { module }
@@ -51,14 +65,13 @@ export function createLazyEventBridge<TModule>(
     return loading
   }
 
-  const drain = (module: TModule): void => {
-    while (queue.length > 0 && !disposed) {
-      const deliver = queue.shift()!
-      try {
-        deliver(module)
-      } catch (error) {
-        console.error('[lazy-event-bridge] queued handler failed:', error)
-      }
+  const deliver = ({ run }: QueuedEvent<TModule>, module: TModule): void => {
+    const report = (error: unknown): void =>
+      console.error('[lazy-event-bridge] queued handler failed:', error)
+    try {
+      Promise.resolve(run(module)).catch(report)
+    } catch (error) {
+      report(error)
     }
   }
 
@@ -70,22 +83,26 @@ export function createLazyEventBridge<TModule>(
     loadModule().then(
       (module) => {
         awaitingDrain = false
-        if (!disposed) {
-          drain(module)
+        while (queue.length > 0) {
+          deliver(queue.shift()!, module)
         }
       },
       (error: unknown) => {
         awaitingDrain = false
-        // Drop the batch: main may have timed these out, and a later retry must not replay them.
-        queue.length = 0
         console.error('[lazy-event-bridge] failed to load handlers:', error)
+        // Drop the batch: main may have timed these out, and a later retry must not replay them.
+        const dropped = queue
+        queue = []
+        for (const { onLoadFailed } of dropped) {
+          onLoadFailed?.()
+        }
       }
     )
   }
 
   return {
     bind:
-      (run) =>
+      (run, onLoadFailed) =>
       (...args) => {
         if (disposed) {
           return
@@ -94,23 +111,30 @@ export function createLazyEventBridge<TModule>(
           run(loaded.module, ...args)
           return
         }
-        queue.push((module) => run(module, ...args))
+        queue.push({
+          run: (module) => run(module, ...args),
+          onLoadFailed: onLoadFailed && (() => onLoadFailed(...args)),
+          consumed: false
+        })
         ensureLoading()
       },
-    runConsumed: (run) => {
-      oneShotsWaiting += 1
-      loadModule()
-        .finally(() => {
-          oneShotsWaiting -= 1
-        })
-        .then(run)
-        .catch((error: unknown) => {
-          console.error('[lazy-event-bridge] consumed request failed:', error)
-        })
+    runConsumed: (run, onLoadFailed) => {
+      const event = { run, onLoadFailed, consumed: true }
+      if (loaded && queue.length === 0) {
+        deliver(event, loaded.module)
+        return
+      }
+      queue.push(event)
+      ensureLoading()
     },
+    preload: () =>
+      loadModule().then(
+        () => true,
+        () => false
+      ),
     dispose: () => {
       disposed = true
-      queue.length = 0
+      queue = queue.filter((event) => event.consumed)
     }
   }
 }

@@ -140,3 +140,55 @@ it('keeps draining after one queued handler throws', async () => {
   await flush()
   expect(seen).toEqual(['good'])
 })
+
+it('runs a consumed one-shot in arrival order with bound events', async () => {
+  const { load, loads } = deferredLoads()
+  const bridge = createLazyEventBridge(load)
+  const seen: string[] = []
+  const onEvent = bridge.bind((handlers, value: string) => handlers.record(value))
+
+  onEvent('live-1')
+  bridge.runConsumed((handlers) => handlers.record('consumed'))
+  onEvent('live-2')
+  loads[0]!.resolve({ record: (entry) => seen.push(entry) })
+  await flush()
+
+  expect(seen).toEqual(['live-1', 'consumed', 'live-2'])
+})
+
+it('reports each dropped request once when the module cannot load, but not a preload or a disposed event', async () => {
+  vi.useFakeTimers()
+  vi.spyOn(console, 'error').mockImplementation(() => {})
+  const load = vi.fn(async (): Promise<Handlers> => {
+    throw new Error('chunk failed')
+  })
+  const bridge = createLazyEventBridge(load)
+  const dropped: string[] = []
+  const onEvent = bridge.bind(
+    (handlers, value: string) => handlers.record(value),
+    (value) => dropped.push(value)
+  )
+
+  const preloaded = bridge.preload()
+  await vi.advanceTimersByTimeAsync(1_000)
+  await expect(preloaded).resolves.toBe(false)
+  expect(dropped).toEqual([])
+
+  onEvent('live')
+  bridge.runConsumed(
+    (handlers) => handlers.record('consumed'),
+    () => dropped.push('consumed')
+  )
+  await vi.advanceTimersByTimeAsync(1_000)
+  expect(dropped).toEqual(['live', 'consumed'])
+
+  onEvent('disposed')
+  bridge.runConsumed(
+    (handlers) => handlers.record('kept'),
+    () => dropped.push('kept')
+  )
+  bridge.dispose()
+  await vi.advanceTimersByTimeAsync(1_000)
+  expect(dropped).toEqual(['live', 'consumed', 'kept'])
+  vi.useRealTimers()
+})
