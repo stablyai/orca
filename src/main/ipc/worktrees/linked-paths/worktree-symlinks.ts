@@ -1,4 +1,4 @@
-import { symlink, mkdir, stat, lstat, unlink, realpath } from 'node:fs/promises'
+import { mkdir, stat, lstat, unlink, realpath } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
 import {
   canCloneWithApfs,
@@ -16,6 +16,7 @@ import {
   type WorktreeCopyBudget
 } from './worktree-include-copy-budget'
 import { getSafeRelativePath } from '../../../git/worktrees/content-paths/worktree-symlink-detection'
+import { symlinkWorktreePath } from './create-worktree-symlink'
 import { copyPath } from '../../../../shared/copy-path'
 
 type WorktreeLinkedPathOptions = {
@@ -23,42 +24,11 @@ type WorktreeLinkedPathOptions = {
   cloneWorktreePath?: (source: string, target: string, sourceIsDirectory: boolean) => Promise<void>
   apfsCloneDeps?: ApfsCloneDeps
   copyBudget?: WorktreeCopyBudget
+  onFailure?: (path: string, reason: string) => void
 }
 
 // link prefers APFS clone then symlink; copy requires independent content; share always links so one install serves all worktrees.
 type WorktreeMaterializeMode = 'link' | 'copy' | 'share'
-
-/** Try privilege-free Windows junctions first, retaining symlink fallback for UNC targets such as WSL. */
-export function worktreeSymlinkTypeCandidates(
-  platform: NodeJS.Platform,
-  sourceIsDirectory: boolean
-): ('junction' | 'dir' | 'file')[] {
-  if (!sourceIsDirectory) {
-    return ['file']
-  }
-  return platform === 'win32' ? ['junction', 'dir'] : ['dir']
-}
-
-async function symlinkWorktreePath(
-  source: string,
-  target: string,
-  sourceIsDirectory: boolean,
-  platform: NodeJS.Platform
-): Promise<void> {
-  await mkdir(dirname(target), { recursive: true })
-  // Windows needs an explicit link type; POSIX safely ignores it.
-  const candidates = worktreeSymlinkTypeCandidates(platform, sourceIsDirectory)
-  for (let index = 0; index < candidates.length; index++) {
-    try {
-      await symlink(source, target, candidates[index])
-      return
-    } catch (error) {
-      if (index === candidates.length - 1) {
-        throw error
-      }
-    }
-  }
-}
 
 async function copyWorktreePath(source: string, target: string): Promise<void> {
   await mkdir(dirname(target), { recursive: true })
@@ -182,6 +152,7 @@ async function materializeWorktreePaths(
     const safePath = getSafeRelativePath(rawPath)
     if (!safePath.safe) {
       console.warn(`[worktree-symlinks] Skipping unsafe path "${rawPath}"`)
+      options.onFailure?.(rawPath, 'unsafe path')
       continue
     }
 
@@ -196,6 +167,7 @@ async function materializeWorktreePaths(
       sourceIsDirectory = s.isDirectory()
     } catch {
       // Missing source is normal on fresh clones; do not leave a dangling link.
+      options.onFailure?.(safePath.rel, 'source no longer readable')
       continue
     }
 
@@ -231,6 +203,7 @@ async function materializeWorktreePaths(
         measuredBytes = verdict.bytes
       } catch (error) {
         console.error(`[worktree-symlinks] Failed to size "${safePath.rel}" (${source}):`, error)
+        options.onFailure?.(safePath.rel, 'could not prepare copy')
         continue
       }
     }
@@ -264,6 +237,12 @@ async function materializeWorktreePaths(
         `[worktree-symlinks] Failed to link "${safePath.rel}" (${source} -> ${target}):`,
         error
       )
+      const reason = mode === 'copy' ? 'copy failed' : 'link failed'
+      const mayBePartial = mode === 'copy' && sourceIsDirectory
+      options.onFailure?.(
+        safePath.rel,
+        mayBePartial ? `${reason}; directory may be incomplete` : reason
+      )
     }
   }
   return skipped
@@ -278,7 +257,7 @@ export async function createWorktreeLinkedPaths(
   await materializeWorktreePaths(primaryPath, worktreePath, paths, 'link', options)
 }
 
-/** Copy includes independently, isolate per-path failures, and report budget refusals to the creator. */
+/** Copy includes independently and report per-path failures and budget refusals. */
 export async function createWorktreeCopiedPaths(
   primaryPath: string,
   worktreePath: string,

@@ -1,6 +1,6 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
-import { worktreeSymlinkTypeCandidates } from '../../../ipc/worktrees/linked-paths/worktree-symlinks'
+import { worktreeSymlinkTypeCandidates } from '../../../ipc/worktrees/linked-paths/create-worktree-symlink'
 import { runTaskFolderGit } from './task-folder-git'
 import {
   assertPathContainedWithoutIntermediateSymlinks,

@@ -65,10 +65,13 @@ async function readWorktreeIncludeFile(repoPath: string): Promise<string | null>
   }
 }
 
+type ReportSkip = (path: string, reason: string) => void
+
 async function resolveLiterals(
   repoPath: string,
   literals: string[],
-  options: GitRuntimeOptions
+  options: GitRuntimeOptions,
+  reportSkip?: ReportSkip
 ): Promise<string[]> {
   const candidates: string[] = []
   for (const entry of literals) {
@@ -76,9 +79,11 @@ async function resolveLiterals(
       console.warn(
         `[worktree-include] ${WORKTREE_INCLUDE_FILE} lists more than ${WORKTREE_INCLUDE_MAX_ENTRIES} entries; ignoring the rest`
       )
+      reportSkip?.(WORKTREE_INCLUDE_FILE, 'entry limit reached')
       break
     }
     if (!isSafeIncludePath(entry)) {
+      reportSkip?.(entry, 'not a safe relative path')
       console.warn(`[worktree-include] Skipping unsafe ${WORKTREE_INCLUDE_FILE} path "${entry}"`)
       continue
     }
@@ -101,20 +106,34 @@ async function resolveLiterals(
     }
   )
   const existing = existence.filter((relativePath): relativePath is string => relativePath !== null)
+  for (const [index, path] of existence.entries()) {
+    if (path === null) {
+      reportSkip?.(candidates[index], 'missing or unreadable in the primary checkout')
+    }
+  }
   if (existing.length === 0) {
     return []
   }
 
   // Copying unignored paths would introduce spurious worktree diffs.
   const ignored = new Set(await checkIgnoredPaths(repoPath, existing, options))
-  return existing.filter((relativePath) => ignored.has(relativePath)).sort()
+  return existing
+    .filter((relativePath) => {
+      if (ignored.has(relativePath)) {
+        return true
+      }
+      reportSkip?.(relativePath, 'not gitignored')
+      return false
+    })
+    .sort()
 }
 
 async function resolvePatterns(
   repoPath: string,
   patterns: string[],
   literalPaths: string[],
-  options: GitRuntimeOptions
+  options: GitRuntimeOptions,
+  reportSkip?: ReportSkip
 ): Promise<string[]> {
   if (!patterns.some((pattern) => !pattern.startsWith('!'))) {
     return []
@@ -126,12 +145,14 @@ async function resolvePatterns(
       .filter((path) => isSafeIncludePath(path) && path === path.trim())
       .sort()
     if (copyable.length > WORKTREE_INCLUDE_MAX_PATTERN_MATCHES) {
+      reportSkip?.(WORKTREE_INCLUDE_FILE, 'pattern match limit reached')
       console.warn(
         `[worktree-include] ${WORKTREE_INCLUDE_FILE} patterns match ${copyable.length} paths; copying the first ${WORKTREE_INCLUDE_MAX_PATTERN_MATCHES}`
       )
     }
     return copyable.slice(0, WORKTREE_INCLUDE_MAX_PATTERN_MATCHES)
   } catch (error) {
+    reportSkip?.(WORKTREE_INCLUDE_FILE, 'could not resolve patterns')
     // A bad pattern must not cost the user their literal entries.
     console.warn(`[worktree-include] Failed to match ${WORKTREE_INCLUDE_FILE} patterns:`, error)
     return []
@@ -141,7 +162,8 @@ async function resolvePatterns(
 /** Copy only existing, gitignored paths; failures return [] so inclusion cannot block creation. */
 export async function resolveWorktreeIncludePaths(
   repoPath: string,
-  options: GitRuntimeOptions = {}
+  options: GitRuntimeOptions = {},
+  reportSkip?: ReportSkip
 ): Promise<string[]> {
   try {
     const content = await readWorktreeIncludeFile(repoPath)
@@ -150,8 +172,14 @@ export async function resolveWorktreeIncludePaths(
     }
 
     const { literals, patterns } = parseWorktreeIncludeFile(content)
-    const literalPaths = await resolveLiterals(repoPath, literals, options)
-    const patternPaths = await resolvePatterns(repoPath, patterns, literalPaths, options)
+    const literalPaths = await resolveLiterals(repoPath, literals, options, reportSkip)
+    const patternPaths = await resolvePatterns(
+      repoPath,
+      patterns,
+      literalPaths,
+      options,
+      reportSkip
+    )
     // Literal entries go first so a broad pattern cannot use up their copy budget.
     return [...literalPaths, ...patternPaths]
   } catch (error) {
