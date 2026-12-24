@@ -13,7 +13,9 @@ const launcher = vi.hoisted(() => ({ icons: new Map<string, HomeShortcut>() }))
 vi.mock('react-native', () => ({ Image: { resolveAssetSource: () => ({ uri: 'face' }) } }))
 vi.mock('../mobile-bot-mascot-assets', () => ({}))
 vi.mock('../mobile-bot-outfit-assets', () => ({}))
-vi.mock('../../host-catalog/host-store', () => ({ loadHostCatalog: async () => [{ id: 'desk' }] }))
+vi.mock('../../host-catalog/host-store', () => ({
+  loadHostCatalog: async () => [{ id: 'desk' }, { id: 'laptop' }]
+}))
 vi.mock('../../../modules/orca-home-shortcuts/src/index', () => {
   const draw = async (shortcut: HomeShortcut) => {
     launcher.icons.set(shortcut.id, shortcut)
@@ -29,12 +31,14 @@ vi.mock('../../../modules/orca-home-shortcuts/src/index', () => {
   }
 })
 
-const host = { pairedHostId: 'desk', executionHost: 'local' } as const
+const on = (pairedHostId: string) => ({ pairedHostId, executionHost: 'local' }) as const
 
-/** A desktop whose uploaded pictures arrive only when the test sends them. */
-function desktop() {
+/** A computer that holds back, or fails to read, the uploaded pictures the test names. */
+function computer() {
   const bots = new Map<string, { name: string; avatar: string }>()
-  const pictures: { send: () => void }[] = []
+  const held = new Map<string, Promise<void>>()
+  const unreadable = new Set<string>()
+  const asked: string[] = []
   const client = createFakeRpcClient()
   client.sendRequest = async (method) => {
     if (method === 'status.get') {
@@ -47,58 +51,148 @@ function desktop() {
         hideBotCreatedWorkspaces: false
       })
     }
-    return new Promise((resolve) =>
-      pictures.push({ send: () => resolve(rpcSuccess('picture', { png: 'cGljdHVyZQ==' })) })
-    )
+    const picture = bots.get('a')?.avatar ?? ''
+    asked.push(picture)
+    await held.get(picture)
+    if (unreadable.has(picture)) {
+      throw new Error('unreadable')
+    }
+    return rpcSuccess('picture', { png: 'cGljdHVyZQ==' })
   }
-  const pictureAsked = (count: number) =>
-    vi.waitFor(() => expect(pictures.length).toBeGreaterThanOrEqual(count))
-  return { bots, client, pictures, pictureAsked }
+  const hold = (picture: string) => {
+    const { promise, resolve } = Promise.withResolvers<void>()
+    held.set(picture, promise)
+    return resolve
+  }
+  const isAsked = (picture: string) => vi.waitFor(() => expect(asked).toContain(picture))
+  return { bots, client, unreadable, hold, isAsked }
 }
 
-const names = () => Object.fromEntries([...launcher.icons].map(([id, { label }]) => [id, label]))
+const icons = () =>
+  Object.fromEntries(
+    [...launcher.icons].map(([id, { label, pairedHostId }]) => [id, `${label} on ${pairedHostId}`])
+  )
 
-function pinned(id: string) {
+function pinned(id: string, pairedHostId = 'desk') {
   const icon = { background: '#000000', layers: [] }
-  launcher.icons.set(id, { ...host, id, look: 'old', label: 'Old', url: `orca://bot/${id}`, icon })
+  const url = `orca://bot/${id}`
+  launcher.icons.set(id, { ...on(pairedHostId), id, look: 'old', label: 'Old', url, icon })
 }
+
+/** Everything but a held picture is promises alone, which all finish before an immediate runs. */
+const settle = () => new Promise((resolve) => setImmediate(resolve))
 
 beforeEach(() => launcher.icons.clear())
 
-it('keeps what a later refresh drew when an earlier one finishes after it', async () => {
-  const { bots, client, pictures, pictureAsked } = desktop()
+it('draws the newer look when a refresh overlaps an older one', async () => {
+  const desk = computer()
   pinned('a')
-  bots.set('a', { name: 'First', avatar: 'upload:1' })
-  const earlier = refreshBotShortcuts(client, 'desk')
-  await pictureAsked(1)
-  bots.set('a', { name: 'Second', avatar: 'upload:2' })
-  const later = refreshBotShortcuts(client, 'desk')
-  await pictureAsked(2)
+  desk.bots.set('a', { name: 'First', avatar: 'upload:1' })
+  const release = desk.hold('upload:1')
+  const older = refreshBotShortcuts(desk.client, 'desk')
+  await desk.isAsked('upload:1')
+  desk.bots.set('a', { name: 'Second', avatar: 'upload:2' })
+  const newer = refreshBotShortcuts(desk.client, 'desk')
+  await settle()
+  release()
+  await Promise.all([older, newer])
 
-  pictures[1]?.send()
-  await later
-  pictures[0]?.send()
-  await earlier
-
-  expect(names()).toEqual({ a: 'Second' })
+  expect(icons()).toEqual({ a: 'Second on desk' })
 })
 
-it('keeps a pin made during a refresh, and still redraws the other bots', async () => {
-  const { bots, client, pictures, pictureAsked } = desktop()
+it('pins without waiting for a refresh, which keeps the pin and redraws the other bots', async () => {
+  const desk = computer()
   pinned('a')
   pinned('b')
-  bots.set('a', { name: 'First', avatar: 'upload:1' })
-  bots.set('b', { name: 'Other', avatar: '🚀' })
-  const refresh = refreshBotShortcuts(client, 'desk')
-  await pictureAsked(1)
-  bots.set('a', { name: 'Second', avatar: 'upload:2' })
-  const pin = pinBotShortcut(client, host, 'a')
-  await pictureAsked(2)
-
-  pictures[1]?.send()
-  await pin
-  pictures[0]?.send()
+  desk.bots.set('a', { name: 'First', avatar: 'upload:1' })
+  desk.bots.set('b', { name: 'Other', avatar: '🚀' })
+  const release = desk.hold('upload:1')
+  const refresh = refreshBotShortcuts(desk.client, 'desk')
+  await desk.isAsked('upload:1')
+  desk.bots.set('a', { name: 'Second', avatar: 'upload:2' })
+  await pinBotShortcut(desk.client, on('desk'), 'a')
+  release()
   await refresh
 
-  expect(names()).toEqual({ a: 'Second', b: 'Other' })
+  expect(icons()).toEqual({ a: 'Second on desk', b: 'Other on desk' })
+})
+
+it('draws the newer look when a refresh overlaps an older pin', async () => {
+  const desk = computer()
+  pinned('a')
+  desk.bots.set('a', { name: 'First', avatar: 'upload:1' })
+  const release = desk.hold('upload:1')
+  const pin = pinBotShortcut(desk.client, on('desk'), 'a')
+  await desk.isAsked('upload:1')
+  desk.bots.set('a', { name: 'Second', avatar: 'upload:2' })
+  const refresh = refreshBotShortcuts(desk.client, 'desk')
+  await settle()
+  release()
+  await Promise.all([pin, refresh])
+  await settle()
+
+  expect(icons()).toEqual({ a: 'Second on desk' })
+})
+
+it('refreshes one computer while another never answers', async () => {
+  const [desk, laptop] = [computer(), computer()]
+  pinned('a')
+  pinned('b', 'laptop')
+  desk.bots.set('a', { name: 'Desk', avatar: 'upload:1' })
+  laptop.bots.set('b', { name: 'Laptop', avatar: '🚀' })
+  const release = desk.hold('upload:1')
+  const stuck = refreshBotShortcuts(desk.client, 'desk')
+  await desk.isAsked('upload:1')
+  await refreshBotShortcuts(laptop.client, 'laptop')
+
+  expect(icons()).toEqual({ a: 'Old on desk', b: 'Laptop on laptop' })
+  release()
+  await stuck
+})
+
+it('keeps the look it could read when a newer picture fails', async () => {
+  const desk = computer()
+  pinned('a')
+  desk.bots.set('a', { name: 'First', avatar: 'upload:1' })
+  const release = desk.hold('upload:1')
+  const older = refreshBotShortcuts(desk.client, 'desk')
+  await desk.isAsked('upload:1')
+  desk.bots.set('a', { name: 'Second', avatar: 'upload:2' })
+  desk.unreadable.add('upload:2')
+  const newer = refreshBotShortcuts(desk.client, 'desk')
+  await settle()
+  release()
+  await Promise.all([older, newer])
+
+  expect(icons()).toEqual({ a: 'First on desk' })
+})
+
+it('moves a removed computer’s icon to the one that lists the bot', async () => {
+  const [desk, laptop] = [computer(), computer()]
+  pinned('a', 'removed')
+  desk.bots.set('a', { name: 'First', avatar: 'upload:1' })
+  const release = desk.hold('upload:1')
+  const listed = refreshBotShortcuts(desk.client, 'desk')
+  await desk.isAsked('upload:1')
+  await refreshBotShortcuts(laptop.client, 'laptop')
+  release()
+  await listed
+
+  expect(icons()).toEqual({ a: 'First on desk' })
+})
+
+it('keeps a pin from another computer that lists the same bot', async () => {
+  const [desk, laptop] = [computer(), computer()]
+  pinned('a')
+  desk.bots.set('a', { name: 'Desk', avatar: 'upload:1' })
+  laptop.bots.set('a', { name: 'Laptop', avatar: '🚀' })
+  const release = desk.hold('upload:1')
+  const stuck = refreshBotShortcuts(desk.client, 'desk')
+  await desk.isAsked('upload:1')
+  await pinBotShortcut(laptop.client, on('laptop'), 'a')
+  expect(icons()).toEqual({ a: 'Laptop on laptop' })
+  release()
+  await stuck
+
+  expect(icons()).toEqual({ a: 'Laptop on laptop' })
 })

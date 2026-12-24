@@ -3,7 +3,9 @@ import {
   OrcaHomeShortcuts,
   type HomeShortcut,
   type HomeShortcutIcon,
-  type HomeShortcutLayer
+  type HomeShortcutLayer,
+  type OrcaHomeShortcutsModule,
+  type PinnedHomeShortcut
 } from '../../../modules/orca-home-shortcuts/src/index'
 import { isUploadAvatar, parseBotAvatar } from '../../../../src/shared/bot-avatar'
 import { formatBotDeepLink } from '../../../../src/shared/bot-deep-link'
@@ -37,10 +39,6 @@ import {
 } from '../mobile-bot-outfit-assets'
 
 const WHOLE_FACE = { left: 0, top: 0, width: 1, height: 1 }
-
-// Refreshes and pins overlap: per bot, one that read it earlier must not draw over a later one.
-let reads = 0
-const latestRead = new Map<string, number>()
 
 function lookOf(bot: PhoneBot): string {
   // A picture this app can't draw counts as none, so an app update that can draw it redraws the icon.
@@ -117,6 +115,21 @@ async function readBots(client: RpcClient, host: BotShortcutHost): Promise<HostB
   return read.kind === 'bots' ? { client: scoped, bots: read.bots } : null
 }
 
+const turns = new Map<string, Promise<unknown>>()
+
+/** Runs work that shares a key one at a time, in the order it was asked for. */
+function inTurn<T>(key: string, work: () => Promise<T>): Promise<T> {
+  const turn = (turns.get(key) ?? Promise.resolve()).then(work)
+  turns.set(
+    key,
+    turn.catch(() => {})
+  )
+  return turn
+}
+
+// Never held over a request: one to a computer that is reconnecting waits without limit.
+const DRAWING = 'drawing'
+
 async function shortcutOf(
   client: RpcClient,
   host: BotShortcutHost,
@@ -146,7 +159,8 @@ export async function pinBotShortcut(
   host: BotShortcutHost,
   botId: string
 ): Promise<boolean> {
-  if (!OrcaHomeShortcuts || !canPinBotShortcuts()) {
+  const shortcuts = OrcaHomeShortcuts
+  if (!shortcuts || !canPinBotShortcuts()) {
     return false
   }
   const read = await readBots(client, host)
@@ -155,54 +169,73 @@ export async function pinBotShortcut(
     throw new Error('the computer does not list this bot')
   }
   const shortcut = await shortcutOf(read.client, host, bot)
-  latestRead.set(bot.id, ++reads)
-  return OrcaHomeShortcuts.requestPin(shortcut)
+  const requested = await inTurn(DRAWING, () => shortcuts.requestPin(shortcut))
+  // The user shouldn't wait behind a refresh, so one that drew a newer look meanwhile is redone.
+  void refreshBotShortcuts(client, host.pairedHostId).catch(warnNotUpdated)
+  return requested
 }
 
 const warnNotUpdated = (error: unknown) =>
   console.warn('[bot-home-shortcut] could not update a pinned bot', error)
 
+const isSamePin = (a: PinnedHomeShortcut, b: PinnedHomeShortcut) =>
+  a.look === b.look && a.pairedHostId === b.pairedHostId && a.executionHost === b.executionHost
+
+async function redrawPinned(
+  shortcuts: OrcaHomeShortcutsModule,
+  client: RpcClient,
+  host: BotShortcutHost
+): Promise<void> {
+  // A computer removed and paired again has a new id, so a removed one's icons go to whichever lists the bot.
+  const paired = new Set((await loadHostCatalog()).map(({ id }) => id))
+  const pinned = (await shortcuts.pinned()).filter(
+    ({ pairedHostId, executionHost }) =>
+      executionHost === host.executionHost &&
+      (pairedHostId === host.pairedHostId || !paired.has(pairedHostId))
+  )
+  const read = pinned.length > 0 ? await readBots(client, host) : null
+  if (!read) {
+    return
+  }
+  for (const shortcut of pinned) {
+    const bot = read.bots.find(({ id }) => id === shortcut.id)
+    const isCurrent = (look: string) =>
+      look === shortcut.look && shortcut.pairedHostId === host.pairedHostId
+    if (!bot || isCurrent(lookOf(bot))) {
+      continue
+    }
+    try {
+      const next = await shortcutOf(read.client, host, bot)
+      if (!isCurrent(next.look)) {
+        await inTurn(DRAWING, async () => {
+          // A pin, or another computer that lists the bot, may have redrawn it meanwhile.
+          const now = (await shortcuts.pinned()).find(({ id }) => id === shortcut.id)
+          if (now && isSamePin(now, shortcut)) {
+            await shortcuts.update(next)
+          }
+        })
+      }
+    } catch (error) {
+      warnNotUpdated(error)
+    }
+  }
+}
+
 /** Redraws the bots pinned from this paired computer, or a server it relays, whose name or picture
  *  changed. Reads nothing without one, and leaves a deleted bot's icon: its link says it is gone. */
 export async function refreshBotShortcuts(client: RpcClient, pairedHostId: string): Promise<void> {
   const shortcuts = OrcaHomeShortcuts
-  if (!shortcuts || (await shortcuts.pinned()).length === 0) {
+  const pinned = (await shortcuts?.pinned()) ?? []
+  if (!shortcuts || pinned.length === 0) {
     return
   }
-  // A computer removed and paired again has a new id, so a removed one's icons go to whichever lists the bot.
-  const paired = new Set((await loadHostCatalog()).map(({ id }) => id))
-  const readPinned = async () =>
-    (await shortcuts.pinned()).filter(
-      (shortcut) => shortcut.pairedHostId === pairedHostId || !paired.has(shortcut.pairedHostId)
-    )
-  for (const executionHost of new Set((await readPinned()).map((pin) => pin.executionHost))) {
-    const host = { pairedHostId, executionHost }
-    const order = ++reads
-    const isOutdated = (botId: string) => (latestRead.get(botId) ?? 0) > order
-    const read = await readBots(client, host).catch(warnNotUpdated)
-    if (!read) {
-      continue
-    }
-    // Read again: another refresh or pin may have redrawn them while the bots loaded.
-    const pinned = (await readPinned()).filter(
-      (shortcut) => shortcut.executionHost === executionHost && !isOutdated(shortcut.id)
-    )
-    pinned.forEach(({ id }) => latestRead.set(id, order))
-    for (const shortcut of pinned) {
-      const bot = read.bots.find(({ id }) => id === shortcut.id)
-      const isCurrent = (look: string) =>
-        look === shortcut.look && shortcut.pairedHostId === pairedHostId
-      if (!bot || isCurrent(lookOf(bot))) {
-        continue
-      }
-      try {
-        const next = await shortcutOf(read.client, host, bot)
-        if (!isOutdated(bot.id) && !isCurrent(next.look)) {
-          await shortcuts.update(next)
-        }
-      } catch (error) {
-        warnNotUpdated(error)
-      }
-    }
-  }
+  const executionHosts = [...new Set(pinned.map(({ executionHost }) => executionHost))]
+  await Promise.all(
+    executionHosts.map((executionHost) => {
+      const host = { pairedHostId, executionHost }
+      return inTurn(hostBotsKey(pairedHostId, executionHost), () =>
+        redrawPinned(shortcuts, client, host)
+      ).catch(warnNotUpdated)
+    })
+  )
 }
