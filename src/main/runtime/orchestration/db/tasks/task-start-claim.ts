@@ -207,7 +207,7 @@ function requireRetryableStatus(
 function notLatestReason(latestId: string | undefined): string {
   return latestId
     ? `Dispatch ${latestId} is the Task's latest attempt. Retry with --retry-of ${latestId} once its worker has failed, stopped or been abandoned`
-    : 'the Task has no attempt to retry. Start it without --retry-of'
+    : 'the Task has no attempt that can be retried. Start it without --retry-of once it is ready'
 }
 
 function unsettledReason(retryOf: string, workerState: string | null, status: string): string {
