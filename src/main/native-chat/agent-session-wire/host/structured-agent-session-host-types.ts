@@ -20,7 +20,7 @@ import type { StructuredAgentSessionAcquireAborts } from '../startup/structured-
 import type { StructuredAgentSessionDeliveryOrder } from '../delivery/structured-agent-session-delivery-order'
 import type { StructuredAgentSessionRanRecorder } from '../options/structured-agent-session-ran-options'
 import type * as inputAdmission from '../delivery/structured-agent-session-input-admission'
-import type { StructuredAgentSessionStatusObserverOptions } from '../observations/structured-agent-session-status-observation'
+import type { StructuredAgentSessionStatusFeedDeps } from '../observations/structured-agent-session-status-feed-deps'
 import type { SubmissionRejectionFact } from '../../../../shared/agent-session/failures/agent-session-failure'
 import type { AgentSessionOwnerProbe as OwnerProbe } from '../../../../shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
 import type { AgentJournalCursor } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
@@ -30,10 +30,7 @@ import type {
   SwitchAccountHomeResolver
 } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { UsageLimitAccountScope } from '../recovery/structured-agent-session-usage-limit-account-scope'
-import type {
-  AgentSessionNamingError,
-  AgentSessionStatusSummary
-} from '../../../../shared/agent-session/agent-session-wire'
+import type * as Wire from '../../../../shared/agent-session/agent-session-wire'
 import type { JournalWriterCommit } from '../../agent-session-journal/journal-writer-changes'
 import type { AgentSessionWireRefusal } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import type { AgentSessionRecordStore } from '../../../runtime/agent-session/records/agent-session-record-store'
@@ -64,6 +61,7 @@ import type { AgentSessionSwitchResult } from '../../../../shared/agent-session/
 import type { StructuredAgentSessionTargetSelection } from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import type { StructuredAgentSessionTurnContext } from '../structured-agent-session-turn-context'
 import type { StructuredAgentSessionRewindCheckpoints } from '../../checkpoints/rewind-checkpoint-host'
+import type { StructuredSidecarPromptSuggestionsHostHook } from '../../prompt-suggestions/structured-prompt-suggestion-wiring'
 
 export type StructuredAgentSessionCaller = {
   callerKey: string
@@ -180,7 +178,9 @@ export type StructuredAgentSessionHostSession = {
   operationalRevision?: number
   restartSelection?: Provider.RestartSelection
   /** One live restart action owns progress. */
-  restartResume?: NonNullable<AgentSessionStatusSummary['restartResume']> & { operationId: string }
+  restartResume?: NonNullable<Wire.AgentSessionStatusSummary['restartResume']> & {
+    operationId: string
+  }
 }
 
 export type StructuredAgentSessionHostDeps = {
@@ -307,10 +307,9 @@ export type StructuredAgentSessionHostDeps = {
     rows: JournalWriterCommit | undefined
   ) => void
   /** replay distinguishes restored/projected state from fresh journal events. */
-  onSessionStatusChanged?: (
-    summary: AgentSessionStatusSummary,
-    options: StructuredAgentSessionStatusObserverOptions
-  ) => void
+  onSessionStatusChanged?: StructuredAgentSessionStatusFeedDeps['onStatusChanged']
+  /** Its conversation closed, or queued or background work may have ended with no status change; must not throw. */
+  onSessionAtRest?: (sessionId: string) => void
   /** Publishes held sessions; absent means no structured sessions in status-store readers. */
   statusSink?: StructuredAgentSessionStatusSink
   /** Absent catalog reads return unknown. */
@@ -353,6 +352,7 @@ export type StructuredAgentSessionHostDeps = {
   nameProviderConversation?: (record: AgentSessionRecord) => void
   /** Host-installed checkpoint coordinator, attached by StructuredAgentSessionHost for recovery paths. */
   rewindCheckpoints?: StructuredAgentSessionRewindCheckpoints
+  sidecarPromptSuggestions?: StructuredSidecarPromptSuggestionsHostHook
 }
 
 /** Whether a turn of this session that ended with this outcome is no news. */
@@ -362,7 +362,7 @@ export type QuietTurnEnd = (id: string, out: 'success' | 'failure', ul?: boolean
 export type SetUserConversationName = StructuredAgentSessionConversationNaming['setUserName']
 
 /** Published only while the chat is still named forName. */
-export type StructuredChatNamingFailure = AgentSessionNamingError & { forName: string }
+export type StructuredChatNamingFailure = Wire.AgentSessionNamingError & { forName: string }
 
 export type StructuredAgentSessionConversationNaming = {
   publishName: (workspaceId: string, sessionId: string) => void

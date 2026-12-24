@@ -39,6 +39,7 @@ import {
 import { guardWslUncPathAccess } from '../../../wsl/filesystem/wsl-unc-access-gate'
 import type { WorktreeAtRiskLocalFiles } from '../../../../shared/worktree/removal/at-risk-local-files'
 import { readWorktreeAtRiskLocalFiles } from '../../../git/worktrees/removal/worktree-at-risk-local-files'
+import { withCheckoutOnlyArchiveHook } from '../../../workspace-hooks/checkout-only-archive-hook'
 
 const FOLDER_PROJECT_STATUS_READ_ERROR =
   'fatal: not a git repository (or any of the parent directories): .git'
@@ -169,11 +170,15 @@ export class RuntimeGitStatusCommands {
   ): Promise<WorktreeAtRiskLocalFiles> {
     const target = await resolveGatedGitTarget(this.host, worktreeSelector)
     requireLocalRuntimeGitRoute(target)
-    return readWorktreeAtRiskLocalFiles({
-      worktreePath: target.worktree.path,
-      mainCheckoutPath: target.repo?.path ?? null,
-      gitOptions: { ...localGitOptionsForTarget(target), ...(signal ? { signal } : {}) }
-    })
+    return withCheckoutOnlyArchiveHook(
+      readWorktreeAtRiskLocalFiles({
+        worktreePath: target.worktree.path,
+        mainCheckoutPath: target.repo?.path ?? null,
+        gitOptions: { ...localGitOptionsForTarget(target), ...(signal ? { signal } : {}) }
+      }),
+      target.repo,
+      target.worktree.path
+    )
   }
 
   async checkoutRuntimeGitBranch(

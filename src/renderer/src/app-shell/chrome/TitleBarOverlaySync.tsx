@@ -79,8 +79,7 @@ export function TitleBarOverlaySync({
     surface === 'tab-strip' ? selectTopRightTabStripKey(state) : null
   )
   const topRightGroupId = tabStripKey ? tabStripKey.slice(0, tabStripKey.lastIndexOf(':')) : null
-  const leftSidebarTint =
-    surface === 'left-titlebar' ? layout.leftSidebarStyle?.['--worktree-sidebar'] : undefined
+  const leftSidebarTint = layout.leftSidebarStyle?.['--worktree-sidebar']
 
   useEffect(observeTitleBarDialogs, [])
 

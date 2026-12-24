@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import { agentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
+import { isAgentSessionCompactionRow } from '../../../../shared/agent-session/conversation-context/agent-session-compaction'
 import type { AgentJournalCursor } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { JournalLifecycleIdentityMutationInput } from '../../agent-session-journal/writing/journal-lifecycle-mutation'
 import { journalHistoryResolutionBytes } from '../../agent-session-journal/writing/journal-writer-step'
@@ -24,6 +25,8 @@ export type HistoryCatchUpPlan = {
   reservedBytes: number
   expectedItems?: readonly ExpectedHistoryItem[]
   expectedCursor?: AgentJournalCursor
+  /** The chat's own context was compacted in the history read, whether or not a row says so. */
+  compacted?: true
 }
 
 export type HistoryCatchUpBatchEntry = {
@@ -35,6 +38,7 @@ export type HistoryCatchUpBatchEntry = {
 export function createHistoryCatchUpBatch() {
   const serializedMutations: string[] = []
   const keys: string[] = []
+  let compacted = false
   const expectedItems: ExpectedHistoryItem[] = []
   let bytes = 0
   let admissions = 0
@@ -71,12 +75,21 @@ export function createHistoryCatchUpBatch() {
     }
     record(serialized, expectedText, cost, expected)
   }
+  // A saved row was told of when it was written; a helper's compaction is not the chat's.
+  const note = (mutation: JournalLifecycleIdentityMutationInput, expected?: object) => {
+    compacted ||=
+      !expected &&
+      mutation.kind === 'item' &&
+      !mutation.linkage &&
+      isAgentSessionCompactionRow(mutation.body)
+  }
   const stage = (
     mutation: JournalLifecycleIdentityMutationInput,
     expected?: ExpectedHistoryItem
   ) => {
     const serialized = JSON.stringify(mutation)
     admit(serialized, expected)
+    note(mutation, expected)
     serializedMutations.push(serialized)
     keys.push(agentJournalItemKey(mutation.identity))
   }
@@ -118,6 +131,9 @@ export function createHistoryCatchUpBatch() {
       if (!fits(prepared.length, addedBytes)) {
         throw new Error('too-large')
       }
+      for (const { mutation, expected } of entries) {
+        note(mutation, expected)
+      }
       for (const entry of prepared) {
         record(entry.serialized, entry.expectedText, entry.cost, entry.expected)
         serializedMutations.push(entry.serialized)
@@ -157,6 +173,7 @@ export function createHistoryCatchUpBatch() {
         serializedMutations,
         keys: [...keys],
         reservedBytes,
+        ...(compacted ? { compacted } : {}),
         ...(expectedItems.length ? { expectedItems: [...expectedItems] } : {})
       }
     }

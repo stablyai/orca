@@ -96,9 +96,11 @@ export function takeRequestedPaneWake(session: ConnectPanePtySession, connect?: 
         return
       }
       if (connect) {
-        connect()
-      } else if (wakes.takeSleepingAgentWakeRequest(entry.record, true, session.executionHostId)) {
-        void runRequestedPaneWake(session, session.wakeHibernatedAgentPane)
+        return connect()
+      }
+      const wake = session.wakeHibernatedAgentPane
+      if (wake && wakes.takeSleepingAgentWakeRequest(entry.record, true, session.executionHostId)) {
+        void runRequestedPaneWake(session, wake)
       } else {
         void session.startFreshSpawn()
       }
@@ -149,7 +151,7 @@ export function paneTeardownStarted(session: ConnectPanePtySession): boolean {
 
 export function cancelPaneStartIfNeeded(
   session: ConnectPanePtySession,
-  startup: PendingStartupCommand | null | undefined,
+  startup: Pick<PendingStartupCommand, 'resumeSource'> | null | undefined,
   phase: 'attach' | 'spawn' = 'spawn'
 ): boolean {
   if (startup?.resumeSource?.cancelled || paneTeardownStarted(session)) {

@@ -157,11 +157,6 @@ function botItemFileDeps(
   }
 }
 
-/** The path, resolved in the bot's folder (or a same-host bot folder for reassigned absolute links). */
-export function botItemFilePath(path: string, context: BotItemFileContext): string | null {
-  return resolveBotItemFileTarget(path, context)?.filePath ?? null
-}
-
 export type BotItemFileLinkClickEvent = Pick<
   ReactMouseEvent<HTMLElement>,
   'button' | 'metaKey' | 'ctrlKey' | 'shiftKey' | 'altKey' | 'detail' | 'clientX' | 'clientY'

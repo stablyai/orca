@@ -55,6 +55,11 @@ export function isFinalAutomationRunStatus(status: AutomationRunStatus): boolean
   )
 }
 
+/** The run's agent ended its turn, cleanly or on an error, and rests at its composer. */
+export function automationRunTurnEnded(run: Pick<AutomationRun, 'status' | 'errorCode'>): boolean {
+  return run.status === 'completed' || run.errorCode === 'agentStoppedOnError'
+}
+
 /** Folded runs keep their first occurrence's timestamps, so the latest occurrence is when it last ran. */
 export function getAutomationRunLastRunAt(
   run: Pick<

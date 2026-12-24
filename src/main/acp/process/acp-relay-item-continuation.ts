@@ -12,6 +12,7 @@ import {
   acpChildSessionEnded,
   acpSessionUpdateFields
 } from './acp-session-update-fields'
+import { isPlainRecord } from '../../../shared/validation/plain-record'
 
 const PROMPT = 'session/prompt'
 
@@ -24,10 +25,6 @@ function safeJson(text: string): unknown {
   } catch {
     return null
   }
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
 /**
@@ -116,9 +113,9 @@ export class AcpRelayItemContinuation implements ProviderRelayItemContinuation {
   rekey(line: string, tag: string): string {
     try {
       const parsed: unknown = JSON.parse(line)
-      const message = isRecord(parsed) ? parsed : null
-      const params = message && isRecord(message.params) ? message.params : null
-      const update = params && isRecord(params.update) ? params.update : null
+      const message = isPlainRecord(parsed) ? parsed : null
+      const params = message && isPlainRecord(message.params) ? message.params : null
+      const update = params && isPlainRecord(params.update) ? params.update : null
       if (!message || !params || !update || typeof update.messageId !== 'string') {
         return line
       }

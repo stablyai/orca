@@ -56,8 +56,26 @@ function offerHostResume(
   })
 }
 
+export type SpawnDeferredSleep = {
+  requestedPaneWake: RetainedWake | null
+  pendingSpawnDeferral: SpawnDeferralReason | null
+  deferredSpawn: DeferredSpawn | null
+  keepUnrunResumeHandle: (startupOverride: PendingStartupCommand | null | undefined) => void
+  enterSpawnDeferredSleep: (
+    reason: SpawnDeferralReason,
+    startupOverride: PendingStartupCommand | null | undefined,
+    options: FreshSpawnOptions,
+    requestedUserResume: boolean,
+    retry?: () => Promise<string | null>
+  ) => void
+  resumeDeferredSpawn: () => Promise<string | null>
+  resumeDeferredSpawnOnReveal: () => void
+  disposeSpawnDeferral: () => void
+}
+
 /** A restore the host kept asleep: the pane shows a sleeping overlay and retries when opened. */
 export function installSpawnDeferredSleep(session: ConnectPanePtySession): void {
+  session.requestedPaneWake = null
   // Set by the transport for the spawn in flight; read when that spawn settles without a PTY.
   session.pendingSpawnDeferral = null
   session.deferredSpawn = null
@@ -89,7 +107,7 @@ export function installSpawnDeferredSleep(session: ConnectPanePtySession): void 
       reason,
       startupOverride,
       options,
-      request: session.requestedPaneWake,
+      request: session.requestedPaneWake ?? undefined,
       ...(retry ? { retry } : {})
     }
     const deferral = { reason, resume: () => void session.resumeDeferredSpawn() }

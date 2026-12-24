@@ -57,7 +57,18 @@ it('revokes a delayed wake even when a whole deletion attempt passes before the 
 })
 
 it("a mail wake's launch token belongs to the record it was given for", () => {
-  const slept = sleepingPane()
+  const slept: SleepingAgentSessionRecord = {
+    paneKey: 'tab:33333333-3333-4333-8333-333333333333',
+    tabId: 'tab',
+    worktreeId: 'workspace',
+    agent: 'claude',
+    providerSession: { key: 'session_id', id: 'slept' },
+    state: 'done',
+    origin: 'worktree-sleep',
+    capturedAt: 1,
+    updatedAt: 1,
+    prompt: ''
+  }
   useAppStore.setState({ sleepingAgentSessionsByPaneKey: { [slept.paneKey]: slept } })
   rememberMailWakeLaunchToken(slept.paneKey, 'attempt-1')
   const replaced = { ...slept, capturedAt: 2 }

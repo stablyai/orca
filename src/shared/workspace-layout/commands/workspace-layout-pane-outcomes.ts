@@ -25,21 +25,3 @@ export type LayoutEffects = {
   /** A held restore leaves a sleeping agent available for an explicit wake. */
   heldPaneStart?: true
 }
-
-export function applyPaneOutcomeChanges(
-  outcomes: PaneOutcomes,
-  changes: PaneOutcomeChanges | undefined
-): PaneOutcomes {
-  if (!changes || Object.keys(changes).length === 0) {
-    return outcomes
-  }
-  const next: Record<string, PaneOutcome> = { ...outcomes }
-  for (const [leafId, outcome] of Object.entries(changes)) {
-    if (outcome) {
-      next[leafId] = outcome
-    } else {
-      delete next[leafId]
-    }
-  }
-  return next
-}

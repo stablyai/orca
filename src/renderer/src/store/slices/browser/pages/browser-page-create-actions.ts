@@ -4,12 +4,7 @@ import {
   discardKagiPrivateInitialNavigation
 } from '@/lib/kagi-private-initial-navigation'
 import { copyBrowserPageHandles } from '@/store/slices/browser/hosts/browser-initialization-presentation-ownership'
-import type {
-  BrowserSlice,
-  BrowserSliceGet,
-  BrowserSliceSet,
-  RemoteBrowserPageHandle
-} from '../browser-slice-contract'
+import type { BrowserSlice, RemoteBrowserPageHandle } from '../browser-slice-contract'
 import {
   assertBrowserPageIdUnused,
   buildBrowserPage,
@@ -24,10 +19,11 @@ import { releaseDocPreviewGrant } from '@/lib/browser/documents/doc-preview-gran
 import { admitBrowserPageMount } from '@/components/browser-pane/host-guest/retention/browser-page-mount-admission'
 import { sendBrowserLayoutCommand } from '../tabs/browser-layout-owner-commands'
 import { forgetBrowserAgentPage } from '@/components/browser-pane/agent-cursor/browser-agent-activity-state'
+import type { AppStoreGet, AppStoreSet } from '../../../types'
 
 export function createBrowserPageCreateActions(
-  set: BrowserSliceSet,
-  get: BrowserSliceGet
+  set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<BrowserSlice, 'createBrowserPage' | 'closeBrowserPage'> {
   return {
     createBrowserPage: (workspaceId, url, options) => {

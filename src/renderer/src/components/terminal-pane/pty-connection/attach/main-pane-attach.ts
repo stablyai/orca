@@ -25,6 +25,11 @@ import { writeStartupCwdFallbackNotice } from '../startup/startup-cwd-fallback-n
 import { armPaneOwnerRetry, isPaneOwnerRefusal } from '../host-ownership/pane-owner-recovery'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 
+export type MainPaneAttach = {
+  mainStartAttach?: object | null
+  paneStartOwnerWait?: (() => void) | null
+}
+
 /**
  * Holds the connect while main is still answering who starts the pane; true while it waits. A
  * pane main declines (`window`) runs the window's own start with the startup it captured.
