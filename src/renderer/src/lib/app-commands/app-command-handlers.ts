@@ -18,6 +18,7 @@ import {
 import { requestTerminalTabRename } from '../../components/tab-bar/terminal-tabs/terminal-tab-rename-request'
 import { useAppStore } from '../../store/index'
 import { showWorkspaceListThen } from '../../components/app-rail/app-rail-navigation'
+import { runActivityToggleShortcut } from './activity-toggle-shortcut'
 import { isWorkspaceBoardAvailable } from '../../../../shared/settings/workspace-board-availability'
 import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import type { usePluginCommands } from '@/store/plugins/catalog/plugin-contribution-catalog'
@@ -69,12 +70,6 @@ export type AppShortcutState = {
   setFloatingTerminalOpen: (open: boolean) => void
   terminalShortcutPolicy: NonNullable<AppStoreState['settings']>['terminalShortcutPolicy']
   workspaceChromeActive: boolean
-}
-
-export function getKeybindingContext(target: EventTarget | null): KeybindingContext {
-  return target instanceof HTMLElement && target.classList.contains('xterm-helper-textarea')
-    ? 'terminal'
-    : 'app'
 }
 
 export function createAppCommandHandlers(
@@ -202,6 +197,7 @@ export function createAppCommandHandlers(
         })
       }
     ],
+    ['sidebar.activity.toggle', () => runActivityToggleShortcut(activeView, claim)],
     [
       'floatingWorkspace.maximize',
       () => {

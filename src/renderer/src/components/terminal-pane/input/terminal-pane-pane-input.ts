@@ -61,6 +61,7 @@ export function installTerminalPaneInputHandling(context: PaneInputContext): voi
   } = context
   let pendingTerminalInterruptKeyup = false
   let claimedNonLatinControlChordCode: string | null = null
+  let claimedAppOwnedInterruptChordCode: string | null = null
   let claimedKittyUnidentifiedSpacePress = false
   const pendingTerminalImeCandidateKeyReleases = createTerminalImePendingCandidateKeyReleases()
   const isMac = navigator.userAgent.includes('Mac')
@@ -151,12 +152,23 @@ export function installTerminalPaneInputHandling(context: PaneInputContext): voi
       pendingTerminalInterruptKeyup = false
       return false
     }
+    // Why: a claimed app chord (e.g. Ctrl+C remapped to the Activity view) must not also send SIGINT.
+    const interruptOptions = { isMac, hasSelection: pane.terminal.hasSelection() }
+    // A fresh press or the release re-arms the claim; only the claimed hold's auto-repeats stay suppressed.
+    if (!event.repeat) {
+      claimedAppOwnedInterruptChordCode = null
+    }
     if (
-      shouldHandleTerminalInterruptKeyboardEvent(event, {
-        isMac,
-        hasSelection: pane.terminal.hasSelection()
-      })
+      event.defaultPrevented &&
+      shouldHandleTerminalInterruptKeyboardEvent(event, interruptOptions)
     ) {
+      claimedAppOwnedInterruptChordCode = event.code || null
+      return false
+    }
+    if (event.repeat && event.code === claimedAppOwnedInterruptChordCode) {
+      return false
+    }
+    if (shouldHandleTerminalInterruptKeyboardEvent(event, interruptOptions)) {
       if (event.type === 'keydown') {
         pendingTerminalInterruptKeyup = true
         pane.terminal.input(TERMINAL_INTERRUPT_INPUT)

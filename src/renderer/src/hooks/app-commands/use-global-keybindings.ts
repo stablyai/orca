@@ -32,10 +32,10 @@ import { isSecondaryAppWindow } from '@/lib/workspace/ownership/window-ownership
 import { shortcutPlatform } from '../../app-shell/chrome/app-window-chrome'
 import {
   createAppCommandHandlers,
-  getKeybindingContext,
   type AppShortcutState,
   type ShortcutDispatchInput
 } from '../../lib/app-commands/app-command-handlers'
+import { getKeybindingContext } from '@/components/terminal/workbench/terminal-workspace-model'
 import { useAppShortcutActions } from './use-app-shortcut-actions'
 import { shortcutDispatchInputFromKeyDown } from './shortcut-dispatch-input'
 import type { AppChromeLayout } from '../../app-shell/chrome/use-app-chrome-layout'
@@ -255,6 +255,12 @@ export function useGlobalKeybindings(args: {
         dispatchLazyAppActions(deferredActions, matchAppShortcut, () =>
           createAppCommandHandlers(state, input, context)
         )
+      ) {
+        return
+      }
+      if (
+        matchAppShortcut('sidebar.activity.toggle') &&
+        createAppCommandHandlers(state, input, context).get('sidebar.activity.toggle')?.()
       ) {
         return
       }
