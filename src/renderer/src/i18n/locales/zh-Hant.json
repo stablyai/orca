@@ -2705,6 +2705,7 @@
         "restartIdle_one": "重新啟動 {{count}} 個閒置工作階段"
       },
       "fileAgent": {
+        "terminalsWait": "尚無法在 {{agent}} 終端機中使用，需允許 Orca 編輯其 MCP 檔案",
         "title": "要讓 Orca 編輯 {{agent}} 的 MCP 檔案嗎？",
         "line": "Orca 會在 {{agent}} 的設定（{{file}}）中管理其伺服器，並保留你的項目。",
         "allow": "允許"

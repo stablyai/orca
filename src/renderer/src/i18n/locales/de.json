@@ -2879,6 +2879,7 @@
         "restartIdle_other": "{{count}} inaktive Sitzungen neu starten"
       },
       "fileAgent": {
+        "terminalsWait": "In {{agent}}-Terminals erst verfügbar, wenn Orca die MCP-Datei bearbeiten darf",
         "title": "Orca die MCP-Datei von {{agent}} bearbeiten lassen?",
         "line": "Orca verwaltet seine Server in den Einstellungen von {{agent}} ({{file}}) und lässt deine Einträge unverändert.",
         "allow": "Zulassen"

@@ -1789,6 +1789,7 @@
         "restartIdle_other": "유휴 세션 {{count}}개 다시 시작"
       },
       "fileAgent": {
+        "terminalsWait": "{{agent}} 터미널에서는 아직 사용할 수 없습니다. Orca가 에이전트의 MCP 파일을 편집하도록 허용하세요",
         "title": "Orca가 {{agent}}의 MCP 파일을 편집하도록 허용하시겠습니까?",
         "line": "Orca가 {{agent}}의 설정({{file}})에서 자체 서버를 관리하며 직접 추가한 항목은 유지합니다.",
         "allow": "허용"
