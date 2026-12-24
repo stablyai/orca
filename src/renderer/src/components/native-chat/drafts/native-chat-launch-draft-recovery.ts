@@ -24,6 +24,9 @@ import {
 import { joinPaneDrafts } from './native-chat-pane-draft-rebase'
 import * as checkpoint from './native-chat-launch-draft-checkpoint'
 
+const { waiting, waitingForSave, waitingForLock, recoveringChats, pendingLaunchReceipts } =
+  checkpoint
+
 function sameOwner(a: Owner | undefined, b: Owner): boolean {
   return a?.executionHostId === b.executionHostId && a.workspaceId === b.workspaceId
 }
@@ -82,14 +85,11 @@ function live(target: LaunchMoveTarget): boolean {
 async function commit(from: string, target: LaunchMoveTarget, journal?: Draft): Promise<void> {
   const { destinationScope: to, owner, transferId } = target
   const writes = await Promise.all([from, to].map(persistence.nativeChatComposerDraftWriteSettled))
-  if (!writes.every(Boolean)) {
-    waiting.add(target)
-    return
-  }
   const source = memory.records.get(from)
   if (
+    !writes.every(Boolean) ||
     !live(target) ||
-    checkpoint.recoveringChats.has(to) ||
+    recoveringChats.has(to) ||
     memory.unconfirmed.has(to) ||
     memory.hasLocalChange(from)
   ) {
@@ -98,7 +98,7 @@ async function commit(from: string, target: LaunchMoveTarget, journal?: Draft): 
   }
   // Hold subsequent writes until the transaction has incorporated the latest local edit.
   let contribution: Draft | undefined
-  checkpoint.recoveringChats.set(to, {
+  recoveringChats.set(to, {
     owner,
     save(changes) {
       const edit = memory.records.get(to) ?? null
@@ -119,7 +119,7 @@ async function commit(from: string, target: LaunchMoveTarget, journal?: Draft): 
         const saved = parseDraft(sources.get(from))
         const destination = parseDraft(stored)
         if (
-          !checkpoint.recoveringChats.get(to) ||
+          !recoveringChats.get(to) ||
           !live(target) ||
           memory.records.get(from) !== source ||
           saved?.savedAt !== source?.savedAt ||
@@ -143,11 +143,8 @@ async function commit(from: string, target: LaunchMoveTarget, journal?: Draft): 
       [from],
       [transferId]
     )
-    const durable = await update.then(
-      () => true,
-      () => false
-    )
-    if (!checkpoint.recoveringChats.get(to)) {
+    const durable = await update.then(() => true).catch(() => false)
+    if (!recoveringChats.get(to)) {
       return
     }
     if (!durable && (!contribution || !live(target) || memory.records.get(from) !== source)) {
@@ -166,7 +163,7 @@ async function commit(from: string, target: LaunchMoveTarget, journal?: Draft): 
     }
     if (!durable) {
       // The read proved ownership. Keep the unsaved merge visible and the source recoverable.
-      checkpoint.pendingLaunchReceipts.set(to, transferId)
+      pendingLaunchReceipts.set(to, transferId)
       memory.dirtyScopes.add(to)
     } else if (memory.records.get(from) === source) {
       memory.installNativeChatDraftRecord(from)
@@ -192,14 +189,12 @@ async function commit(from: string, target: LaunchMoveTarget, journal?: Draft): 
       persistence.broadcastDraft(to)
     }
   } finally {
-    checkpoint.recoveringChats.delete(to)
+    recoveringChats.delete(to)
     if (memory.dirtyScopes.has(to)) {
       persistence.flushNativeChatComposerDrafts()
     }
   }
 }
-
-const waiting = new Set<LaunchMoveTarget>()
 
 // A refused source checkpoint can leave the journal as the only link to a removed workspace.
 export function discardLaunchAdditions(owner: Owner): Map<string, number> {
@@ -207,14 +202,16 @@ export function discardLaunchAdditions(owner: Owner): Map<string, number> {
   if (
     memory.load.hydrated &&
     !waiting.size &&
-    !checkpoint.recoveringChats.size &&
-    !checkpoint.pendingLaunchReceipts.size
+    !waitingForLock.size &&
+    !waitingForSave.size &&
+    !recoveringChats.size &&
+    !pendingLaunchReceipts.size
   ) {
     return removed
   }
-  for (const [to, active] of checkpoint.recoveringChats) {
+  for (const [to, active] of recoveringChats) {
     if (active && sameOwner(active.owner, owner)) {
-      checkpoint.recoveringChats.set(to, null)
+      recoveringChats.set(to, null)
       memory.dirtyScopes.add(to)
     }
   }
@@ -238,18 +235,16 @@ export function discardLaunchAdditions(owner: Owner): Map<string, number> {
   return removed
 }
 
-// While another window holds the draft lock, coalesce tab updates into a single trailing retry.
-const retry = { queued: false, nextAttempt: 0 }
+let retryQueued = false
 export function retryReadyLaunchDrafts(): void {
-  if (waiting.size && !retry.queued && [...waiting].some(live)) {
-    retry.queued = true
+  if (!retryQueued && waiting.size && [...waiting].some(live)) {
+    retryQueued = true
     setTimeout(() => {
-      retry.queued = false
-      if ([...waiting].some(live)) {
-        retry.nextAttempt = performance.now() + 500
+      retryQueued = false
+      if (waiting.size) {
         void recoverLoadedLaunchDrafts()
       }
-    }, retry.nextAttempt - performance.now())
+    }, 250)
   }
 }
 
@@ -303,9 +298,12 @@ export async function recoverLoadedLaunchDrafts(
       waiting.add(target)
       continue
     }
-    const defer = () => waiting.add(target)
+    const resume = () => {
+      waiting.add(target)
+      retryReadyLaunchDrafts()
+    }
     await checkpoint
-      .withIdleLaunchDraft(from, () => commit(from, target, journal), defer)
-      .catch(defer)
+      .withIdleLaunchDraft(from, target, () => commit(from, target, journal), resume)
+      .catch(() => waiting.add(target))
   }
 }

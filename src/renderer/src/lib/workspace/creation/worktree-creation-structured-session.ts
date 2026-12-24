@@ -8,7 +8,7 @@ import type { WorktreeCreationRequest } from '@/lib/workspace/creation/pending-w
 import { projectPendingStructuredWorktreeRequest } from '@/lib/workspace/creation/pending-worktree-structured-request'
 import { beginStructuredAgentSessionProvisionalLaunch } from '@/lib/agent-session/structured-agent-session-provisional-tab'
 import '@/components/native-chat/composer/focus/use-native-chat-composer-reveal-focus'
-import { handOffWorktreeCreationChatDraft } from '@/lib/workspace/creation/worktree-creation-chat-draft-handoff'
+import { handOffWorktreeCreationChatDraft } from '@/components/native-chat/drafts/worktree-creation-chat-draft-handoff'
 import {
   applyCrossWindowWorktreeChatHandoffInput,
   resolveStructuredSessionHandoffSource,

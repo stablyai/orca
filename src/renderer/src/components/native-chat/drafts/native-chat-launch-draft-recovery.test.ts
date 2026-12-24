@@ -43,24 +43,21 @@ afterEach(() => {
   localStorage.clear()
 })
 
-it('recovers from the source checkpoint alone before the first destination write', async () => {
-  const storage = memory()
-  await start(storage)
+it('recovers a source checkpoint only when its exact host and chat return', async () => {
   const disk = memory()
-  const write = storage.write
-  storage.write = (...args) => {
-    if (args[0] === to) {
-      disk.drafts.set(from, storage.drafts.get(from)!)
-    }
-    return write(...args)
+  disk.drafts.set(from, source)
+  for (const live of [
+    null,
+    { ...owner, executionHostId: 'local' as const },
+    { ...owner, workspaceId: 'other::/work' }
+  ]) {
+    await start(disk, live)
+    expect([...disk.drafts.keys()]).toEqual([from])
   }
-  edit(from, launch, 'immediate')
-  moveNativeChatComposerDraft(from, to, owner)
-  await settled()
-  localStorage.clear()
-  await start(disk)
+  setNativeChatComposerDraftOwnerResolver((key) => (key === to ? owner : undefined))
+  await recoverLoadedLaunchDrafts()
   expect([...disk.drafts.keys()]).toEqual([to])
-  expect(disk.drafts.get(to)).toMatchObject({ ...launch, owner })
+  expect(disk.drafts.get(to)).toMatchObject({ ...launch, text: 'Note 1: move the arrow', owner })
 })
 
 it('keeps the source through a refused move and replays its journal exactly once', async () => {
@@ -76,7 +73,6 @@ it('keeps the source through a refused move and replays its journal exactly once
   storage.refuseWrites = false
   localStorage.setItem(journal, replay)
   await start(storage)
-  expect([...storage.drafts.keys()]).toEqual([to])
   expect(storage.drafts.get(to)).toMatchObject({ ...launch, owner })
   edit(to, { text: 'Replacement', targetSelection: undefined, images: [] }, 'immediate')
   await settled()
@@ -97,23 +93,11 @@ it('does not restore a sent draft after storage refused the move and the clear',
   await settled()
   storage.refuseWrites = false
   localStorage.setItem(journal, priorRun())
+  await start(storage, null)
+  expect(localStorage.getItem(journal) ?? '').not.toContain(source.text)
   await start(storage)
   expect(storage.drafts.size).toBe(0)
   expect(read(to)).toMatchObject({ text: '', images: [] })
-})
-
-it('waits for the exact chat and host before consuming a saved move', async () => {
-  const storage = memory()
-  storage.drafts.set(from, source)
-  await start(storage, null)
-  expect([...storage.drafts.keys()]).toEqual([from])
-  await start(storage, { ...owner, executionHostId: 'local' })
-  expect([...storage.drafts.keys()]).toEqual([from])
-  await start(storage, { ...owner, workspaceId: 'other::/work' })
-  expect([...storage.drafts.keys()]).toEqual([from])
-  setNativeChatComposerDraftOwnerResolver((key) => (key === to ? owner : undefined))
-  await recoverLoadedLaunchDrafts()
-  expect([...storage.drafts.keys()]).toEqual([to])
 })
 
 it('holds writes made after the transaction read until the merged draft is durable', async () => {

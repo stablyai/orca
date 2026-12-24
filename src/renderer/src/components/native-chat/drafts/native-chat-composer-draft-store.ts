@@ -121,7 +121,7 @@ export function finishNativeChatComposerSubmission(
 export function updateNativeChatComposerDraft(
   reference: string,
   change: NativeChatComposerDraftChange,
-  persist: 'immediate' | 'deferred' = 'deferred',
+  persist: 'immediate' | 'deferred',
   append?: DraftAppend,
   position?: NativeChatDraftPosition
 ): void {
@@ -229,30 +229,33 @@ export function appendToNativeChatComposerDraft(
   const add = independent
     ? withIndependentNativeChatComposerDraft
     : withNativeChatComposerDraftAddition
-  const compose = (base: StoredNativeChatComposerDraft) => ({
-    ...base,
-    ...add(base, placed),
-    ...additionMetadata(base, placed)
+  const compose = (base: StoredNativeChatComposerDraft) => ({ ...base, ...add(base, placed) })
+  const { text, images, document, skillOrigin, pastedTextFiles } = compose({
+    ...current,
+    savedAt: 0
   })
-  const result = add(current, placed)
   updateNativeChatComposerDraft(
     scopeKey,
     {
-      ...result,
+      text,
+      images,
+      document,
+      skillOrigin,
+      pastedTextFiles,
       ...additionMetadata(current, placed),
       ...(owner ? { owner } : {})
     },
     'immediate',
     (loaded) => {
-      const merged = compose(loaded)
+      const merged = { ...compose(loaded), ...additionMetadata(loaded, placed) }
       if (position) {
         nativeChatDraftPositions.set(merged, position(merged))
       }
       return merged
     },
-    position?.(result)
+    position?.({ text, images, document, pastedTextFiles })
   )
-  if (result.text !== current.text) {
+  if (text !== current.text) {
     notifyDraftAppend(scopeKey, placed, current)
   }
   const after = records.get(scopeKey)

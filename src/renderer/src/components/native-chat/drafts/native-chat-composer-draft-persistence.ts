@@ -120,7 +120,8 @@ function persist(scopeKey: string): void {
           : storage.remove([scopeKey])
   const written = write.then(
     () => {
-      confirm(scopeKey, change, replay && [...replay.steps.keys()])
+      const ids = replay ? [...replay.steps.keys()] : !retire && receipt ? [receipt] : undefined
+      confirm(scopeKey, change, ids)
       return true
     },
     (error: unknown) => {
@@ -193,11 +194,10 @@ function appendBeforeLoad(scopeKey: string, append: DraftAppend): void {
   const entry: AppendBeforeLoad = { sequence: load.appendSequence, append, committed: false }
   load.appendsBeforeLoad.set(scopeKey, [...(load.appendsBeforeLoad.get(scopeKey) ?? []), entry])
   const { owner, savedAt: appendedAt = 0, launchReceipt } = records.get(scopeKey) ?? {}
-  const empty: StoredNativeChatComposerDraft = { text: '', images: [], savedAt: 0 }
   const merge = (stored: unknown) => {
-    const base = parseStoredNativeChatComposerDraft(stored) ?? empty
+    const base = parseStoredNativeChatComposerDraft(stored)
     return savedForm({
-      ...append({ ...base, ...(base.owner || !owner ? {} : { owner }) }),
+      ...append({ text: '', images: [], savedAt: 0, owner, ...base }),
       savedAt: nextSavedAt()
     })
   }

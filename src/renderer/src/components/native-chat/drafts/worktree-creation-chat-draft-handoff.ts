@@ -7,12 +7,11 @@ import {
   waitForNativeChatComposerHandoff
 } from '@/components/native-chat/composer/focus/native-chat-composer-mount'
 import { captureNativeChatComposerFocusIntent } from '@/components/native-chat/composer/focus/native-chat-composer-focus-intent'
-
-import { draftHost } from '@/components/native-chat/drafts/native-chat-draft-owner'
-import * as scopes from '@/components/native-chat/drafts/native-chat-draft-scope'
-import * as recovery from '@/components/native-chat/drafts/native-chat-launch-draft-recovery'
+import { draftHost } from './native-chat-draft-owner'
+import * as scopes from './native-chat-draft-scope'
+import * as recovery from './native-chat-launch-draft-recovery'
 import { withTimeout } from '../../../../../shared/concurrency/promise-timeout-fallback'
-import { nativeChatComposerDraftWriteSettled } from '@/components/native-chat/drafts/native-chat-composer-draft-persistence'
+import { nativeChatComposerDraftWriteSettled } from './native-chat-composer-draft-persistence'
 
 const HANDOFF_READY_TIMEOUT_MS = 5000
 

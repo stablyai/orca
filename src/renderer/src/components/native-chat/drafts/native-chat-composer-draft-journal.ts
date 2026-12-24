@@ -59,7 +59,7 @@ function draftCost(entry: JournalEntry): number {
 }
 
 function parseEntry(entry: unknown, pane: boolean): JournalEntry[] {
-  if (!isPlainRecord(entry)) {
+  if (!isPlainRecord(entry) || entry.legacyLaunchRemoval === true) {
     return []
   }
   const { scopeKey, draft, at, addition, receipt } = entry

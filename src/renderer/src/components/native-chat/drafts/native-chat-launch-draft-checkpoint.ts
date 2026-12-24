@@ -1,3 +1,4 @@
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { pendingCreationId, type LaunchMoveTarget } from './native-chat-draft-scope'
 import * as memory from './native-chat-composer-draft-memory'
 
@@ -11,6 +12,9 @@ export function replayLaunchReceipt(scope: string, id: unknown): void {
 
 const local = new Map<string, () => void>()
 const retiring = new Set<string>()
+export const waiting = new Set<LaunchMoveTarget>()
+export const waitingForSave = new Map<string, () => void>()
+export const waitingForLock = new Set<string>()
 export const launchTargets = new Map<string, LaunchMoveTarget>()
 type Recovery = { owner: LaunchMoveTarget['owner']; save(changes: typeof memory.unconfirmed): void }
 // Null holds the write barrier until a deleted workspace's in-flight recovery settles.
@@ -42,6 +46,8 @@ export function retirePendingCreationDraft(scope: string, pending: boolean): voi
 }
 
 export function confirmLaunchDraftWrite(scope: string, receipt: string | null | undefined): void {
+  waitingForSave.get(scope)?.()
+  waitingForSave.delete(scope)
   pendingLaunchReceipts.delete(scope)
   const current = memory.records.get(scope)
   if (receipt && current?.launchReceipt === receipt) {
@@ -57,25 +63,46 @@ export function confirmLaunchDraftWrite(scope: string, receipt: string | null | 
 
 export async function withIdleLaunchDraft(
   scope: string,
+  target: LaunchMoveTarget,
   apply: () => Promise<void>,
-  busy: () => void
+  released: () => void
 ): Promise<void> {
-  if (local.has(scope)) {
+  if (local.has(scope) || waitingForLock.has(scope)) {
     return
   }
   const manager = locks()
+  if (!manager && isWebClientLocation()) {
+    return
+  }
+  const refused = [scope, target.destinationScope].find((key) => memory.refusedScopes.has(key))
+  if (refused) {
+    waitingForSave.set(refused, released)
+    return
+  }
   if (!manager) {
     return apply()
   }
-  await manager.request(`orca:${scope}`, { ifAvailable: true }, (lock) =>
-    lock && !local.has(scope) ? apply() : busy()
-  )
+  const name = `orca:${scope}`
+  await manager.request(name, { ifAvailable: true }, (lock) => {
+    if (lock) {
+      return local.has(scope) ? undefined : apply()
+    }
+    if (!waitingForLock.has(scope)) {
+      waitingForLock.add(scope)
+      const done = () => waitingForLock.delete(scope)
+      void manager.request(name, released).then(done, done)
+    }
+    return undefined
+  })
 }
 
 export function resetLaunchDraftRecoveryForTests(): void {
   local.forEach((release) => release())
   local.clear()
   retiring.clear()
+  waiting.clear()
+  waitingForSave.clear()
+  waitingForLock.clear()
   launchTargets.clear()
   recoveringChats.clear()
   pendingLaunchReceipts.clear()
