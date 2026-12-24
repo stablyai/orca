@@ -1222,8 +1222,6 @@
         "template": "Modèle",
         "dismiss": "Ignorer",
         "notSent": "Impossible d’envoyer cela au bot. Réessayez.",
-        "notNow": "Pas maintenant",
-        "heading": "Nouveau bot",
         "runsOn": "S’exécute avec {{agent}}",
         "runsOnLike": "S’exécute avec {{agent}}, comme {{bot}}",
         "asksFor": "Demande {{agent}}",
@@ -1253,7 +1251,6 @@
         "noCalls": "Aucun appel pour l’instant",
         "lastCall": "Dernier appel {{ago}}",
         "copied": "Copié",
-        "copyUrl": "Copier l’URL",
         "copyFailed": "Réessayer la copie"
       },
       "memory": {
@@ -1264,9 +1261,6 @@
         "openMemory": "Ouvrir la mémoire"
       },
       "google": {
-        "receipt": {
-          "change": "Modifier"
-        },
         "path": {
           "title": "Comment effectuer la configuration ?",
           "doIt": "Le faire pour moi",
@@ -1359,26 +1353,9 @@
         "adminRequest": "Veuillez définir cette app Google comme « Fiable » dans la console d’administration (Sécurité › Commandes des API › Gérer l’accès des applications tierces) : {{clientId}}"
       },
       "importDone": {
-        "heading": "Import terminé",
         "title": "{{name}} a été importé depuis {{app}}",
-        "open": "Ouvrir",
-        "stayed": "Toujours dans {{app}} : {{things}}. Rien n’a été modifié dans {{app}}.",
         "unchanged": "Rien n’a été modifié dans {{app}}.",
-        "paused": "Les automatisations sont en pause pour que rien ne s’exécute deux fois. Activez-les une fois l’ancien bot désactivé dans {{app}}.",
         "soulOnComputer": "Ouvrez l’âme et la mémoire dans Orca sur votre ordinateur."
-      },
-      "importPlan": {
-        "comes": "À importer",
-        "changed": "À importer avec des modifications",
-        "already": "Déjà présent",
-        "stays": "Reste dans {{app}}",
-        "fromAgain": "Depuis {{app}}, à nouveau",
-        "from": "Depuis {{app}}",
-        "selected": "{{chosen}} sur {{total}} sélectionnés · les clés et identifiants de connexion ne sont jamais copiés",
-        "importOne": "Importer 1 élément",
-        "importMany": "Importer {{count}} éléments",
-        "askedOne": "Import de 1 élément demandé",
-        "askedMany": "Import de {{count}} éléments demandé"
       },
       "composio": {
         "setUpTitle": "{{app}} nécessite une configuration unique dans Composio",
@@ -1410,19 +1387,11 @@
         "browse": "Parcourir d’autres apps"
       },
       "webhookSetup": {
-        "heading": "Configurer un webhook",
-        "on": "Activé",
-        "hint": "Faites pointer votre service vers cette URL",
-        "gettingUrl": "Récupération de l’URL…",
-        "keyAndSecret": "Clé et secret de signature",
         "headerKey": "Clé d’en-tête",
         "copy": "Copier",
         "signingSecret": "Secret de signature",
-        "noSecret": "Aucun",
         "sampleCall": "Appel d’exemple",
-        "sampleNote": "Lance une vraie exécution",
-        "send": "Envoyer",
-        "copiedReceipt": "✓ URL copiée"
+        "send": "Envoyer"
       }
     },
     "eventRow": {
@@ -7675,16 +7644,7 @@
       "footer": "Lecture seule. Chaque tour d’horizon utilise le forfait de votre agent."
     },
     "connectorOffer": {
-      "connected": "Connecté",
       "paused": "En pause jusqu’à ce que {{host}} se connecte à Orca.",
-      "onComputer": "Connectez-le dans Orca sur votre ordinateur, depuis la carte de ce chat.",
-      "addGitHubAccess": "Ajoutez des dépôts ou des organisations dans Orca sur votre ordinateur, depuis la carte de ce chat.",
-      "addWorkspace": "Ajoutez un autre espace de travail dans Orca sur votre ordinateur, depuis la carte de ce chat.",
-      "slack": "Discutez avec le bot depuis des canaux et messages privés Slack.",
-      "google": "Laissez le bot travailler dans votre Gmail, Agenda et Drive, et lancez des automatisations à la réception d’e-mails.",
-      "linear": "Confiez des issues au bot en le @mentionnant ou en les lui assignant, et lancez des automatisations sur des événements Linear.",
-      "github": "Confiez du travail au bot en le @mentionnant, et lancez des automatisations sur des événements GitHub.",
-      "heading": "Connecter un service",
       "connect": "Connecter {{service}}"
     },
     "groups": {

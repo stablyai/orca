@@ -15,7 +15,7 @@ import {
   capBotWorkspaceLines,
   countLiveBotWorkspaces
 } from '../../../../shared/bots/bot-sidebar-workspaces'
-import { BotSidebarDragFrame, type BotSidebarEntryDrag } from './BotSidebarDragFrame'
+import { BotSidebarDragFrame } from './BotSidebarDragFrame'
 import { BotRow } from './BotRow'
 import type { BotSidebarRowSelection } from './BotSidebarRow'
 import { BotSidebarChats } from './BotSidebarChats'
@@ -48,12 +48,12 @@ export const BOT_WORKSPACE_LINE_INDENT = 16
 export { useBotSidebarEntryWorkspaces }
 
 /** A bot's row with the workspaces its workers made, one Compact line each under the bot's avatar. */
-export function BotSidebarEntry({
+export const BotSidebarEntry = React.memo(function BotSidebarEntry({
   bot,
   home,
   isActive,
   onOpen,
-  drag,
+  dragIndex,
   rowRef,
   beginRename = false,
   onBeginRenameConsumed,
@@ -66,7 +66,7 @@ export function BotSidebarEntry({
   home: FolderWorkspace
   isActive: boolean
   onOpen: () => void
-  drag?: BotSidebarEntryDrag
+  dragIndex?: number
   rowRef?: React.Ref<HTMLDivElement>
   beginRename?: boolean
   onBeginRenameConsumed?: () => void
@@ -80,7 +80,6 @@ export function BotSidebarEntry({
   const homeKey = folderWorkspaceKey(home.id)
   const ownershipIndex = useWindowOwnershipIndex()
   const windowMarkerKey = getSidebarWorkspaceMarkerWindowKey(homeKey, bot.hostId, ownershipIndex)
-  const frameDrag = drag && offline ? { ...drag, onPointerDown: ignorePointerDown } : drag
   const groupKey = getLineageGroupKey(homeKey)
   const foldedInStore = useAppStoreKey('collapsedGroups', (collapsedGroups) =>
     collapsedGroups.has(groupKey)
@@ -129,7 +128,7 @@ export function BotSidebarEntry({
     }
   }, [activeLineId, groupKey, listedOnlyHere, toggleCollapsedGroup, windowMarkerKey])
   return (
-    <BotSidebarDragFrame id={entryKey} drag={frameDrag} rowRef={rowRef}>
+    <BotSidebarDragFrame id={entryKey} dragIndex={dragIndex} offline={offline} rowRef={rowRef}>
       <BotRow
         bot={bot}
         home={home}
@@ -137,7 +136,7 @@ export function BotSidebarEntry({
         onOpen={onOpen}
         windowMarkerKey={windowMarkerKey}
         windowMarkerCounts={liveCounts}
-        dragHandle={drag !== undefined && !offline}
+        dragHandle={dragIndex !== undefined && !offline}
         beginRename={beginRename}
         onBeginRenameConsumed={onBeginRenameConsumed}
         selection={selection}
@@ -179,7 +178,7 @@ export function BotSidebarEntry({
       )}
     </BotSidebarDragFrame>
   )
-}
+})
 
 /** An unfolded bot's chats with their workspaces; with no chats read, its workspaces flat.
  *  Nothing until the first read lands, so the workers never flash unfolded before their folded chats. */
@@ -318,5 +317,3 @@ export function BotSidebarList({
     </>
   )
 }
-
-function ignorePointerDown(): void {}
