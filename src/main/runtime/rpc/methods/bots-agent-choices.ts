@@ -117,7 +117,11 @@ export async function hostBotAgentChoices(
     detectedOnHost: detectedIds,
     chatAgents,
     hostChatAnswer,
-    chatProgram: (agent) => programsNow?.get(agent) ?? roster?.get(agent)?.chatProgram ?? 'unknown',
+    chatProgram: (agent) => {
+      const now = programsNow?.get(agent) ?? 'unknown'
+      // A lookup that can't tell takes nothing back from the roster.
+      return now === 'unknown' ? (roster?.get(agent)?.chatProgram ?? 'unknown') : now
+    },
     offerAgentSetup: true,
     includeChatOnlyInstalled: true,
     hostPlatform: process.platform

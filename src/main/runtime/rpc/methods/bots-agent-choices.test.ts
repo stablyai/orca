@@ -1,7 +1,8 @@
 import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { delimiter, join } from 'node:path'
 import { afterEach, expect, it, onTestFinished, vi } from 'vitest'
+import { DSH_LAUNCH_SPEC } from '../../../dsh/dsh-acp-launch-spec'
 import { OrcaRuntimeService } from '../../orca-runtime'
 import { hostBotAgentChoices, hostOffersNewChatAgent } from './bots-agent-choices'
 
@@ -16,6 +17,7 @@ afterEach(() => {
 })
 
 it('reports a chat-only agent as runnable under terminal default until it is uninstalled', async () => {
+  vi.spyOn(DSH_LAUNCH_SPEC, 'installDirectories').mockReturnValue([])
   const bin = mkdtempSync(join(tmpdir(), 'orca-bot-agent-choices-'))
   onTestFinished(() => rmSync(bin, { recursive: true, force: true }))
   const program = join(bin, process.platform === 'win32' ? 'dsh.cmd' : 'dsh')
@@ -49,5 +51,9 @@ it('reports a chat-only agent as runnable under terminal default until it is uni
 
   // The snapshot above still calls it available.
   rmSync(program)
+  // A relative PATH entry leaves the lookup unable to tell, which is not an uninstall.
+  vi.stubEnv('PATH', ['relative-bin', bin].join(delimiter))
+  expect((await hostBotAgentChoices(runtime)).unavailable.dsh).toBeUndefined()
+  vi.stubEnv('PATH', bin)
   expect((await hostBotAgentChoices(runtime)).unavailable.dsh).toBe('not-installed')
 })
