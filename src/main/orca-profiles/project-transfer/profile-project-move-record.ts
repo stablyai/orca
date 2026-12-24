@@ -1,6 +1,5 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
-import '../../persistence/profile-state/documents/profile-state-documents'
 import { hashProfileStatePayload as hashProfileStateJson } from '../../persistence/profile-state/documents/profile-state-document-validation'
 import { getOrcaProfileMoveIntentDirectory } from '../profile-storage-paths'
 import {

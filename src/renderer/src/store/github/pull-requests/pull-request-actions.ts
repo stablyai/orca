@@ -4,7 +4,6 @@ import type { PRInfo } from '../../../../../shared/github/pull-requests/pull-req
 import type { GitHubPRFallbackSource } from '../cache/cache-model'
 import { getHostedReviewCacheKey } from '../../slices/hosted-review/hosted-review-cache-identity'
 import { findRepoForGitHubOwner } from '../repositories/repository-routing'
-import '../cache/cache-identity'
 import { getGitHubRepoCacheKey } from '../../../../../shared/github/cache/github-cache-key'
 import { isFresh } from '../cache/cache-policy'
 import {
