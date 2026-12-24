@@ -119,7 +119,7 @@ export function useAddRepoWindowsDriveRefusal({
 
   // Only an add, never a create: creating on a Windows drive goes through this computer instead of WSL 9P.
   const addForAgents = useWslHostWindowsDriveFolderAdd({
-    selectedHostId: action === 'add' ? selectedHostId : null,
+    selectedHostId: isOpen && action === 'add' ? selectedHostId : null,
     onRefused: (refusal) => setShown({ refusal, action: 'add', hostId: selectedHostId }),
     onAdded: closeForFolderHandoff
   })

@@ -5,6 +5,7 @@ import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { AddProjectMenu } from '@/components/sidebar/project-admission/menu/AddProjectMenu'
 import type { AddRepoDialogEntryRequest } from '@/components/sidebar/project-admission/dialog/add-repo-dialog-types'
 import { Button } from '@/components/ui/button'
+import { DelayedLoadingStatus } from '@/components/ui/DelayedLoadingStatus'
 import { useTranslate } from '@/i18n/use-translate'
 import { appStoreActions } from '@/store/actions'
 
@@ -12,6 +13,15 @@ const AddRepoDialog = lazyWithRetry(
   () => import('@/components/sidebar/project-admission/dialog/AddRepoDialog'),
   { reloadKey: 'settings-add-project' }
 )
+
+function renderPending(label: string): React.JSX.Element {
+  return (
+    <DelayedLoadingStatus
+      label={label}
+      className="pointer-events-none absolute end-0 bottom-full mb-1 w-max max-w-60"
+    />
+  )
+}
 
 export function AddSettingsProjectButton({
   defaultHostId
@@ -45,9 +55,10 @@ export function AddSettingsProjectButton({
   }
 
   return (
-    <>
+    <div className="relative">
       <AddProjectMenu
         align="end"
+        rowVariant="combobox"
         defaultHostId={defaultHostId}
         onOpenChange={(open) => {
           if (open) {
@@ -72,7 +83,7 @@ export function AddSettingsProjectButton({
         </Button>
       </AddProjectMenu>
       {entryRequest && (
-        <Suspense fallback={null}>
+        <Suspense fallback={renderPending(t('common.loading', 'Loading…'))}>
           <AddRepoDialog
             hosted={{
               open: true,
@@ -84,11 +95,12 @@ export function AddSettingsProjectButton({
               },
               onProjectAdded: showProject,
               includeFolders: true,
+              renderPending,
               onCloseAutoFocus: restoreFocus
             }}
           />
         </Suspense>
       )}
-    </>
+    </div>
   )
 }

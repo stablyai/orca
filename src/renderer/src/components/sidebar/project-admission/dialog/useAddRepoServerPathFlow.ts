@@ -40,6 +40,7 @@ type ShowNestedRepoReview = (args: {
 
 export function useAddRepoServerPathFlow({
   addRepoPath,
+  onNonGitFolder,
   addNonGitFolder,
   folderHandoff,
   activeRuntimeEnvironmentId,
@@ -59,6 +60,7 @@ export function useAddRepoServerPathFlow({
     kind?: 'git' | 'folder',
     options?: AddRepoPathOptions
   ) => Promise<Repo | null>
+  onNonGitFolder?: AddRepoPathOptions['onNonGitFolder']
   folderHandoff?: FolderHandoff
   addNonGitFolder: (path: string, options?: AddRepoPathOptions) => Promise<Repo | null>
   activeRuntimeEnvironmentId: string | null
@@ -194,9 +196,20 @@ export function useAddRepoServerPathFlow({
           setAddProjectBusyLabel(
             kind === 'git' ? addRepoBusyLabels.openingProject() : addRepoBusyLabels.openingFolder()
           )
-          const options = {
+          const options: AddRepoPathOptions = {
             runtimeEnvironmentId: activeRuntimeEnvironmentId,
-            onWindowsDriveRefusal
+            onWindowsDriveRefusal: (refusal) => {
+              if (gen === serverAddGenRef.current) {
+                onWindowsDriveRefusal(refusal)
+              }
+            }
+          }
+          if (onNonGitFolder) {
+            options.onNonGitFolder = (data) => {
+              if (gen === serverAddGenRef.current) {
+                onNonGitFolder(data)
+              }
+            }
           }
           const repo =
             kind === 'folder'
@@ -230,6 +243,7 @@ export function useAddRepoServerPathFlow({
     },
     [
       addRepoPath,
+      onNonGitFolder,
       addNonGitFolder,
       folderHandoff,
       activeRuntimeEnvironmentId,

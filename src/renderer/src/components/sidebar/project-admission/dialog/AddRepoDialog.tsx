@@ -163,7 +163,7 @@ export default React.memo(function AddRepoDialog({ hosted }: AddRepoDialogProps)
     pickedLocalPaths: modalPaths.pickedLocalPaths,
     onPickedPathsUnsettled: closeModal,
     activeRuntimeEnvironmentId: selectedRuntimeEnvironmentId,
-    addRepoPath: admission.addRepoPath,
+    addRepoPath: admission.addLocalRepoPath,
     openModal: admission.openModal,
     closeModal: closeForFolderHandoff,
     fetchWorktrees,
@@ -183,7 +183,8 @@ export default React.memo(function AddRepoDialog({ hosted }: AddRepoDialogProps)
     resetServerPathFlow,
     handleAddServerPath
   } = useAddRepoServerPathFlow({
-    addRepoPath: admission.addRepoPath,
+    addRepoPath: appStoreActions.addRepoPath,
+    onNonGitFolder: admission.onNonGitFolder,
     addNonGitFolder: appStoreActions.addNonGitFolder,
     folderHandoff,
     activeRuntimeEnvironmentId: selectedRuntimeEnvironmentId,
@@ -291,6 +292,10 @@ export default React.memo(function AddRepoDialog({ hosted }: AddRepoDialogProps)
     if (!isBusy) {
       openManageHosts()
     }
+  }
+
+  if (isOpen && !chromeOpen && hosted?.renderPending && addProjectBusyLabel) {
+    return hosted.renderPending(addProjectBusyLabel)
   }
 
   return (
