@@ -15,8 +15,9 @@ vi.mock('../../../shared/remote-runtime/pairing/paired-runtime-connection', () =
 
 const { openRelayedPhoneSocket } = await import('./relayed-phone-socket')
 const { RelayLink } = await import('./mobile-desktop-relay-link')
+const { relayRefusalCode } = await import('./relayed-access-refusal')
 
-async function revokedMessage(delegatedScope?: 'runtime'): Promise<unknown> {
+async function revocation(delegatedScope?: 'runtime'): Promise<RemoteRuntimeClientError> {
   const host: MobileDesktopRelayHost = {
     environmentId: 'wsl-1',
     fence: '1\0rt_host',
@@ -48,15 +49,24 @@ async function revokedMessage(delegatedScope?: 'runtime'): Promise<unknown> {
   )
   await expect(opened).rejects.toBeInstanceOf(RemoteRuntimeClientError)
   expect(refused.size).toBe(1)
-  return opened.catch((error: Error) => error.message)
+  return opened.then(
+    () => {
+      throw new Error('opened')
+    },
+    (error: RemoteRuntimeClientError) => error
+  )
 }
 
 describe('a relayed client whose host revoked its token', () => {
   it('is told the server revoked this phone', async () => {
-    expect(await revokedMessage()).toBe('The server revoked this phone.')
+    expect((await revocation()).message).toBe('The server revoked this phone.')
   })
 
   it('is told, on a paired desktop client, the server revoked this computer', async () => {
-    expect(await revokedMessage('runtime')).toBe('The server revoked this computer.')
+    const revoked = await revocation('runtime')
+    expect(revoked.message).toBe('The server revoked this computer.')
+    // Its terminals must stop retrying; elsewhere `forbidden` reads as a phone-scope pairing.
+    expect(relayRefusalCode(revoked, 'terminal.multiplex')).toBe('forbidden')
+    expect(relayRefusalCode(revoked, 'status.get')).toBe('remote_runtime_unavailable')
   })
 })

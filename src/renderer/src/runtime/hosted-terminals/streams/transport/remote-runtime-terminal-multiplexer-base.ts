@@ -211,10 +211,10 @@ export abstract class RemoteRuntimeTerminalMultiplexerBase {
         stream.callbacks.onError?.(error.message)
       }
     }
-    this.handleClose(undefined, false)
+    this.handleClose(undefined, false, error.message)
   }
 
-  protected handleClose(message?: string, recoverable = true): void {
+  protected handleClose(message?: string, recoverable = true, refusal?: string): void {
     const streams = Array.from(this.streams.values())
     const closingSubscription = this.subscription
     this.ready = false
@@ -232,7 +232,10 @@ export abstract class RemoteRuntimeTerminalMultiplexerBase {
     for (const stream of streams) {
       disposeRemoteTerminalStreamState(stream, message ?? remoteConnectionClosed())
       const canHandleClose = Boolean(stream.callbacks.onTransportClose)
-      stream.callbacks.onTransportClose?.({ recoverable })
+      stream.callbacks.onTransportClose?.({
+        recoverable,
+        ...(refusal && !stream.subscriptionRequested ? { refusal } : {})
+      })
       if (message && !canHandleClose) {
         stream.callbacks.onError?.(message)
       }
