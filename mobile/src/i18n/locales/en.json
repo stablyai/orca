@@ -5196,7 +5196,7 @@
         "fallbackTitle": "Composio setup",
         "connectKept": "Composio keeps the sign-in, not Orca.",
         "keyForAll": "For all your bots. Stays on {{host}}.",
-        "cancelSignIn": "Cancel sign-in"
+        "stopWaiting": "Stop waiting"
       },
       "webhookSetup": {
         "heading": "Set up a webhook",

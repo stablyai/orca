@@ -230,10 +230,10 @@ export function MobileComposioConnectCard({
         <MobileSetupSheet
           sheet={sheet}
           title={t('chat.card.moreOptions', 'More options')}
-          // Putting the card away leaves the sign-in open in the browser; this is what ends it.
+          // Orca stops waiting; the page already open in the browser is Composio's.
           choices={[
             {
-              label: t('chat.botCards.composio.cancelSignIn', 'Cancel sign-in'),
+              label: t('chat.botCards.composio.stopWaiting', 'Stop waiting'),
               destructive: true,
               disabled: busy,
               onPress: cancel
