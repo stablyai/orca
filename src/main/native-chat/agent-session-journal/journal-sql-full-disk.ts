@@ -1,4 +1,4 @@
-import { statfsSync } from 'node:fs'
+import { existsSync, statfsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { storageCapacityErrorCode } from '../../../shared/errors/storage-capacity-error'
 import { JournalSqlBatchError } from './journal-sql-batch'
@@ -40,11 +40,12 @@ function sqliteErrcode(error: unknown): unknown {
   return cause instanceof Error && 'errcode' in cause ? cause.errcode : undefined
 }
 
-// SQLite skips Node's /tmp default for /var/tmp, often another volume on Linux.
+// SQLite passes over a missing folder, and tries /var/tmp before Node's /tmp default: often another volume on Linux.
 function sqliteTempDirectory(): string {
   return process.platform === 'win32'
     ? tmpdir()
-    : process.env.SQLITE_TMPDIR || process.env.TMPDIR || '/var/tmp'
+    : ([process.env.SQLITE_TMPDIR, process.env.TMPDIR].find((path) => path && existsSync(path)) ??
+        '/var/tmp')
 }
 
 function volumeIsFull(directory: string): boolean {
