@@ -23,7 +23,7 @@ function PaneProcessExitPortalItem({
   tabId: string
   localProcessExit: PaneProcessExit | undefined
   onRestart: (processExit: PaneProcessExit) => void
-  onClose: (paneId: number) => void
+  onClose: (processExit: PaneProcessExit) => void
 }): React.JSX.Element | null {
   const paneStart = useAppStoreEntry(
     'terminalPaneStartsByPaneKey',
@@ -33,8 +33,15 @@ function PaneProcessExitPortalItem({
   const [dismissedExitedStart, setDismissedExitedStart] = useState<typeof paneStart>(undefined)
   const storeExitedHidden =
     paneStart !== undefined && paneStart.status === 'exited' && dismissedExitedStart === paneStart
+  const inputClosedPtyId = localProcessExit?.ptyId
+  const boundPtyId = useAppStoreEntry('terminalLayoutsByTabId', inputClosedPtyId ? tabId : null)
+    ?.ptyIdsByLeafId?.[pane.leafId]
+  const inputClosedPtyGone =
+    inputClosedPtyId !== undefined &&
+    (paneStart?.status === 'exited' ||
+      (boundPtyId !== undefined && boundPtyId !== inputClosedPtyId))
   const processExit: PaneProcessExit | undefined =
-    localProcessExit ??
+    (inputClosedPtyGone ? undefined : localProcessExit) ??
     (paneStart?.status === 'exited' && !storeExitedHidden
       ? {
           paneId: pane.id,
@@ -55,7 +62,7 @@ function PaneProcessExitPortalItem({
           }
           onRestart(processExit)
         }}
-        onClose={() => onClose(pane.id)}
+        onClose={() => onClose(processExit)}
       />
     </Suspense>,
     pane.container,

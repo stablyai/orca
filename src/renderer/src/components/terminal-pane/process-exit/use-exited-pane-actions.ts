@@ -37,9 +37,12 @@ export function useExitedPaneActions({
   )
 
   const handleCloseExitedPane = useCallback(
-    (paneId: number) => {
-      clearPaneProcessExit(paneId)
-      executeClosePane(paneId, 'user')
+    (processExit: PaneProcessExit) => {
+      clearPaneProcessExit(processExit.paneId)
+      // Its program may still run, so closing the notice must not end it.
+      if (processExit.reason !== 'input-closed') {
+        executeClosePane(processExit.paneId, 'user')
+      }
     },
     [clearPaneProcessExit, executeClosePane]
   )
