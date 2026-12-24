@@ -34269,6 +34269,7 @@
       "group": {
         "closed": "Closed",
         "new": "{{count}} new",
+        "showFewer": "Show fewer",
         "showMore": "Show {{count}} more",
         "stale": "Stale",
         "snoozed": "Snoozed"
@@ -34771,7 +34772,7 @@
       },
       "errors": {
         "off": "Discord isn’t available yet.",
-        "notAllowed": "Discord isn’t enabled for this Orca account yet.",
+        "notAllowed": "Discord isn’t available for this account.",
         "capacityReached": "Orca can't be added to more Discord servers right now. Try again later.",
         "notLinked": "Link your Discord account first, then try again.",
         "notInstalled": "Orca isn’t installed in that Discord server.",
