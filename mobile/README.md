@@ -347,7 +347,7 @@ An older desktop may not have the method or field, so decide what the screen sho
 
 What the phone saves:
 
-- **Preferences** use AsyncStorage: shared ones in `src/storage/`, a feature's own beside the feature. A page can read and write only the keys listed in [`page-storage-keys.ts`](src/mobile-web-shell/page-storage/page-storage-keys.ts). Add a new key to both the allowed keys and `NEGOTIATED_PAGE_STORAGE_KEYS`; older pages reject a key they do not know.
+- **Preferences** use AsyncStorage: shared ones in `src/storage/`, a feature's own beside the feature. Use `createStoredSetting` for a value its screen loads and saves, or `createStoredPreference` for one shared live value. A page can read and write only the keys listed in [`page-storage-keys.ts`](src/mobile-web-shell/page-storage/page-storage-keys.ts). Add a new key to both the allowed keys and `NEGOTIATED_PAGE_STORAGE_KEYS`; older pages reject a key they do not know.
 - **Copies of a computer's data** go in `src/device-store/`, which encrypts them. Set `persist` on the host query rather than writing there yourself.
 - **Pairing secrets** go in the system keychain, through `src/host-credentials/`.
 
