@@ -60,7 +60,7 @@ const end = async (tag, w, done, name) => {
 const wrap = async (name, fn) => { try { await fn() } catch (e) { log(`CASE ${name} THREW ${e.stack}`) } await step('kill', () => q.killApp().then((r) => r.slice(0, 40))) }
 const chars = async (W, t) => { for (const c of t) await W.down(c) }
 const cw = (w) => `/${w}/cw`
-const saysChat = async (w) => { log('stand-in agent ' + q.buildAgent()); await step('open', () => open(cw(w), 'a.txt')); await step('new chat', () => q.newChat('turn-1 edit-1'), 400) }
+const saysChat = async (w) => { log('stand-in agent ' + q.buildAgent()); await step('open', () => open(cw(w), 'a.txt')); await js(`for(const r of g().repos)await g().updateProject('repo:'+r.id,{localWindowsRuntimePreference:{kind:'windows-host'}});await zz(1500);return 1`); await step('new chat', () => q.newChat('turn-1 edit-1'), 400) }
 export const cases = {
   // typing in a file of the moving project, without a pause until the reload
   moving: (tag, w, auto) => wrap(tag, async () => { await start(tag, w, {}, auto); const m = await go({ auto, w }), W = await edit(cw(w), 'a.txt'), s = soon(5000, m.thaw); await typeUntil(W, 'moving project'); await s; W.close(); await end(tag, w, m.done, tag); await step('open', () => open(cw(w), 'a.txt')); log('SHOWN ' + JSON.stringify(await js(`return ${VIEW}?.innerText?.slice(-60)`))); await step('kill', () => q.killApp().then((r) => r.slice(0, 40))); await step('restart', () => q.startApp(tag, { ORCA_WSL_MOVE_AUTO: '0' })); log('SAVED after a restart\n' + texts(tag, w)) }),
