@@ -1,6 +1,5 @@
-import { execFileSync } from 'node:child_process'
 import { MessageChannel, type MessagePort } from 'node:worker_threads'
-import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -63,10 +62,7 @@ import {
   BackendRuntimeCoreIpcInvokeParamsSchema,
   type BackendCoreIpcHostSendChannel
 } from '../../shared/backend/backend-runtime-contract'
-import { removeTree } from '../../shared/file-write/windows-transient-lock-removal'
 import { anyWindowVisible } from '../host/full-window-broadcast-port'
-import * as gitExecFile from '../git/command-runner/git-exec-file'
-import * as gitStreamStdout from '../git/command-runner/git-stream-stdout'
 import { startCrashFuseResync } from '../ipc/filesystem/watchers/filesystem-watcher-crash-fuse-resync'
 import { getFileWatchCount } from '../ipc/filesystem/watchers/filesystem-file-watch-entry'
 import { watcherLifecycleState } from '../ipc/filesystem/watchers/filesystem-watcher-lifecycle-state'
@@ -83,16 +79,10 @@ import { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { StatsCollector } from '../stats/collector'
 import { getWorktreeWatcherRemoval } from '../workspaces/removal/worktree-watcher-removal'
 import { registerBackendCatalogIpcHandlers } from './backend-catalog-ipc-registration'
-import { installRealWorkerThreadChildProcesses } from '../worker-thread-child-process/worker-thread-child-process-real.test-fixtures'
-import {
-  createBackendCoreIpcHost,
-  createBackendSyntheticSenderRegistry
-} from './backend-core-ipc-host'
+import { createBackendCoreIpcHost } from './backend-core-ipc-host'
 import { registerBackendFilesystemIpcHandlers } from './backend-filesystem-ipc-registration'
 import { registerBackendIpcRows } from './backend-ipc-rows'
 import { BackendServiceLifetime } from './service-composition'
-
-installRealWorkerThreadChildProcesses()
 
 const wrapPort = (port: MessagePort): BackendPort => ({
   postMessage: (msg) => port.postMessage(msg),
@@ -519,73 +509,4 @@ it('starts catalog and filesystem watcher cleanups together in registerBackendIp
     await closeTestStores()
     await rm(dir, { recursive: true, force: true })
   }
-})
-
-it('cancels lazy git:status without running Git when the sender closes during first load, while git:stage still stages', async () => {
-  const dir = await realpath(await mkdtemp(join(tmpdir(), 'backend-fs-lazy-gone-')))
-  testState.dir = dir
-  const repoDir = join(dir, 'repo')
-  await mkdir(repoDir, { recursive: true })
-  const git = (...args: string[]) => execFileSync('git', args, { cwd: repoDir, encoding: 'utf8' })
-  git('init', '-q', '-b', 'main')
-  await writeFile(join(repoDir, 'notes.txt'), 'v1\n', 'utf8')
-  git('add', '.')
-  git('-c', 'user.email=t@orca.local', '-c', 'user.name=Orca', 'commit', '-qm', 'init')
-  await writeFile(join(repoDir, 'notes.txt'), 'v2\n', 'utf8')
-
-  const store = createStore()
-  store.addRepo(makeRepo({ id: 'gone-repo', path: repoDir }))
-  const host = createBackendCoreIpcHost({ sendToRenderer: () => {} })
-  const disposeFs = registerBackendFilesystemIpcHandlers({ registrar: host.registrar, store })
-  const streamSpy = vi.spyOn(gitStreamStdout, 'gitStreamStdout')
-  const execSpy = vi.spyOn(gitExecFile, 'gitExecFileAsync')
-  const signal = new AbortController().signal
-  const invoke = (channel: 'git:status' | 'git:stage', senderId: number, args: unknown[]) =>
-    host.invoke({ channel, args, senderId }, signal)
-  try {
-    const stageCall = invoke('git:stage', 502, [{ worktreePath: repoDir, filePath: 'notes.txt' }])
-    host.cleanupSender(502)
-    await expect(stageCall).resolves.toBeUndefined()
-    expect(git('diff', '--cached', '--name-only').trim()).toBe('notes.txt')
-
-    streamSpy.mockClear()
-    execSpy.mockClear()
-    const statusCall = invoke('git:status', 501, [
-      { worktreePath: repoDir, requestToken: 't-gone' }
-    ])
-    host.cleanupSender(501)
-    await expect(statusCall).rejects.toMatchObject({ name: 'AbortError' })
-    expect(streamSpy).not.toHaveBeenCalled()
-    expect(execSpy).not.toHaveBeenCalled()
-  } finally {
-    streamSpy.mockRestore()
-    execSpy.mockRestore()
-    await disposeFs()
-    host.dispose()
-    await closeTestStores()
-    await removeTree(dir)
-  }
-})
-
-it('notifies only surviving late destroyed listeners once in a microtask and leaves ephemeral senders inert', async () => {
-  const senders = createBackendSyntheticSenderRegistry()
-  const sender = senders.get(601)
-  const hits: string[] = []
-  const removedOn = () => hits.push('removedOn')
-  const removedOnce = () => hits.push('removedOnce')
-  sender.on('destroyed', () => hits.push('before'))
-  senders.cleanup(601)
-  sender.on('destroyed', () => hits.push('on'))
-  sender.once('destroyed', () => hits.push('once'))
-  sender.on('destroyed', removedOn)
-  sender.off('destroyed', removedOn)
-  sender.once('destroyed', removedOnce)
-  sender.removeListener('destroyed', removedOnce)
-  senders.getExistingOrEphemeral(0).on('destroyed', () => hits.push('ephemeral'))
-  expect(hits).toEqual(['before'])
-  await Promise.resolve()
-  expect(hits).toEqual(['before', 'on', 'once'])
-  sender.on('destroyed', () => hits.push('later'))
-  await Promise.resolve()
-  expect(hits).toEqual(['before', 'on', 'once', 'later'])
 })

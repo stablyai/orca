@@ -69,18 +69,6 @@ export function createBackendSyntheticSenderRegistry(options?: {
         return existing.sender
       }
       const emitter = new EventEmitter()
-      const add = (method: 'on' | 'once', ev: string, fn: (...a: unknown[]) => void) => {
-        emitter[method](ev, fn)
-        if (entry.destroyed && ev === 'destroyed') {
-          queueMicrotask(() => {
-            if (emitter.listeners(ev).includes(fn)) {
-              emitter.off(ev, fn)
-              fn()
-            }
-          })
-        }
-        return emitter
-      }
       const entry: SyntheticSenderEntry = {
         emitter,
         destroyed: false,
@@ -93,8 +81,8 @@ export function createBackendSyntheticSenderRegistry(options?: {
               sendToRenderer?.(senderId, channel, args)
             }
           },
-          on: (ev: string, fn: (...a: unknown[]) => void) => add('on', ev, fn),
-          once: (ev: string, fn: (...a: unknown[]) => void) => add('once', ev, fn),
+          on: (ev: string, fn: (...a: unknown[]) => void) => emitter.on(ev, fn),
+          once: (ev: string, fn: (...a: unknown[]) => void) => emitter.once(ev, fn),
           off: (ev: string, fn: (...a: unknown[]) => void) => emitter.off(ev, fn),
           removeListener: (ev: string, fn: (...a: unknown[]) => void) =>
             emitter.removeListener(ev, fn)
