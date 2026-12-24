@@ -1,4 +1,12 @@
-import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import React, {
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState
+} from 'react'
 import 'katex/dist/katex.min.css'
 import '@/assets/rich-markdown-editor.css'
 import { useEditor, type Editor } from '@tiptap/react'
@@ -53,6 +61,8 @@ import {
 type GitHubMarkdownComposerProps = GitHubMarkdownSourceComposerProps & {
   layout?: 'stacked' | 'tabbed'
   previewGithubRepo?: GitHubOwnerRepo | null
+  /** Reads the draft for saving, with untouched lines as given; null when the draft already is that text. */
+  mergedMarkdownRef?: React.Ref<() => string>
 }
 
 export function GitHubMarkdownComposer(props: GitHubMarkdownComposerProps): React.JSX.Element {
@@ -79,7 +89,8 @@ function GitHubRichMarkdownComposer({
   autoFocus = false,
   onSubmitShortcut,
   layout = 'stacked',
-  previewGithubRepo = null
+  previewGithubRepo = null,
+  mergedMarkdownRef
 }: GitHubMarkdownComposerProps): React.JSX.Element {
   const t = useTranslate()
   const rootRef = useRef<HTMLDivElement | null>(null)
@@ -291,6 +302,12 @@ function GitHubRichMarkdownComposer({
       markdown.sync(editor, value)
     }
   }, [editor, markdown, value])
+
+  useImperativeHandle(
+    mergedMarkdownRef,
+    () => () => (editorRef.current ? markdown.merge(editorRef.current) : value),
+    [markdown, value]
+  )
 
   const toolbar = (
     <RichMarkdownToolbar

@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { act, cleanup, fireEvent, render } from '@testing-library/react'
 import type { Editor } from '@tiptap/core'
+import { createRef } from 'react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { GitHubMarkdownComposer } from './GitHubMarkdownComposer'
 
@@ -16,11 +17,17 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-/** Types `typed` at the start of whichever surface the composer shows; returns the last value it reported. */
+/** Types `typed` at the start of whichever surface the composer shows; returns the text it would save. */
 async function typeAtStart(body: string, typed: string) {
   const onChange = vi.fn<(value: string) => void>()
+  const mergedMarkdownRef = createRef<() => string>()
   const { container } = render(
-    <GitHubMarkdownComposer value={body} onChange={onChange} placeholder="Description" />
+    <GitHubMarkdownComposer
+      value={body}
+      onChange={onChange}
+      placeholder="Description"
+      mergedMarkdownRef={mergedMarkdownRef}
+    />
   )
   await act(async () => {})
   const changedOnOpen = onChange.mock.calls.length > 0
@@ -33,7 +40,8 @@ async function typeAtStart(body: string, typed: string) {
       rich?.editor?.commands.insertContentAt(1, typed)
     }
   })
-  return { value: onChange.mock.calls.at(-1)?.[0], changedOnOpen, textarea, rich }
+  const value = mergedMarkdownRef.current?.() ?? onChange.mock.calls.at(-1)?.[0]
+  return { value, changedOnOpen, textarea, rich }
 }
 
 it('keeps footnotes intact when a description with them is edited', async () => {

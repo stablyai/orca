@@ -164,45 +164,50 @@ export function ConversationTab({
       : Boolean(projectOrigin || canUseRepoMutationContext)
   const bodyChanged = resolvedBodyDraft !== body
 
-  const handleSaveBody = useCallback(async (): Promise<void> => {
-    if (bodySaving || !bodyChanged) {
-      setBodyEditing(false)
-      return
-    }
-    setBodySaving(true)
-    try {
-      const representation = await runWorkItemBodyUpdate({
-        item,
-        repoPath,
-        sourceContext,
-        projectOrigin,
-        body: resolvedBodyDraft,
-        parsedSlug: prRepo
-      })
-      onBodyUpdated(resolvedBodyDraft, representation)
-      setBodyEditing(false)
-      useAppStore.getState().recordFeatureInteraction('github-tasks')
-      announce(translate('auto.components.GitHubItemDialog.5221548274', 'Description updated.'))
-    } catch (err) {
-      toast.error(
-        readIpcErrorDetail(err) ??
-          translate('auto.components.GitHubItemDialog.58c73cb0d8', 'Failed to update description.')
-      )
-    } finally {
-      setBodySaving(false)
-    }
-  }, [
-    announce,
-    bodyChanged,
-    resolvedBodyDraft,
-    bodySaving,
-    item,
-    onBodyUpdated,
-    prRepo,
-    projectOrigin,
-    repoPath,
-    sourceContext
-  ])
+  const handleSaveBody = useCallback(
+    async (nextBody: string): Promise<void> => {
+      if (bodySaving || !bodyChanged) {
+        setBodyEditing(false)
+        return
+      }
+      setBodySaving(true)
+      try {
+        const representation = await runWorkItemBodyUpdate({
+          item,
+          repoPath,
+          sourceContext,
+          projectOrigin,
+          body: nextBody,
+          parsedSlug: prRepo
+        })
+        onBodyUpdated(nextBody, representation)
+        setBodyEditing(false)
+        useAppStore.getState().recordFeatureInteraction('github-tasks')
+        announce(translate('auto.components.GitHubItemDialog.5221548274', 'Description updated.'))
+      } catch (err) {
+        toast.error(
+          readIpcErrorDetail(err) ??
+            translate(
+              'auto.components.GitHubItemDialog.58c73cb0d8',
+              'Failed to update description.'
+            )
+        )
+      } finally {
+        setBodySaving(false)
+      }
+    },
+    [
+      announce,
+      bodyChanged,
+      bodySaving,
+      item,
+      onBodyUpdated,
+      prRepo,
+      projectOrigin,
+      repoPath,
+      sourceContext
+    ]
+  )
 
   const handleReply = useCallback(
     async (comment: PRComment, replyBody: string): Promise<boolean> => {
@@ -344,8 +349,8 @@ export function ConversationTab({
           markdownGitHubRepo={markdownGitHubRepo}
           setBodyDraft={setBodyDraft}
           setBodyEditing={setBodyEditing}
-          onSaveBody={() => {
-            void handleSaveBody()
+          onSaveBody={(nextBody) => {
+            void handleSaveBody(nextBody)
           }}
         />
 

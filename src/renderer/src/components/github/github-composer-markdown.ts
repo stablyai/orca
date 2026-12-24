@@ -11,8 +11,10 @@ import { normalizeSoftBreaks } from '@/components/editor/rich-markdown/schema/ri
 export type GitHubComposerMarkdown = {
   /** Take over the text a new editor was created with. */
   open: (editor: Editor, value: string) => void
-  /** The text to report after an edit, or null while this module changes the document itself. */
+  /** The draft to report after an edit, or null while this module changes the document itself. */
   read: (editor: Editor) => string | null
+  /** The given text with only the edited lines changed; parses the document, so not for every key press. */
+  merge: (editor: Editor) => string
   /** Bring the editor in step with the parent's value. */
   sync: (editor: Editor, value: string) => void
 }
@@ -49,19 +51,20 @@ export function createGitHubComposerMarkdown(
       if (applying) {
         return null
       }
-      lastSynced = source.trim()
-        ? commitRichMarkdownSerialization(
-            editor,
-            {
-              originalSourceRef: { current: source },
-              baseCanonicalRef: { current: canonical },
-              lastCommittedMarkdownRef: { current: lastSynced }
-            },
-            (markdown, edited) => (isRichMarkdownSourceOf(editor, markdown, edited) ? edited : null)
-          ).markdown
-        : editor.getMarkdown()
+      const edited = editor.getMarkdown()
+      lastSynced = edited === canonical ? source : edited
       return lastSynced
     },
+    merge: (editor) =>
+      commitRichMarkdownSerialization(
+        editor,
+        {
+          originalSourceRef: { current: source },
+          baseCanonicalRef: { current: canonical },
+          lastCommittedMarkdownRef: { current: lastSynced }
+        },
+        (markdown, edited) => (isRichMarkdownSourceOf(editor, markdown, edited) ? edited : null)
+      ).markdown,
     sync: (editor, value) => {
       // Reset on the parent’s post-submit empty value so a successfully posted draft cannot linger.
       if (!value.trim()) {

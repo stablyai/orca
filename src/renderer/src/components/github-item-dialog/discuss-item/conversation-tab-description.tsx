@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { useRef, useState } from 'react'
 import type { GitHubImageUploadAddress } from '@/components/github/github-image-upload'
 import { Check, LoaderCircle, Pencil, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -49,14 +49,15 @@ export function ConversationTabDescription({
   markdownGitHubRepo: GitHubOwnerRepo | null
   setBodyDraft: (value: string) => void
   setBodyEditing: (value: boolean) => void
-  onSaveBody: () => void
+  onSaveBody: (body: string) => void
 }): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
   const [uploading, setUploading] = useState(false)
+  const mergedMarkdownRef = useRef<() => string>(null)
   const save = () => {
     if (!uploading) {
-      onSaveBody()
+      onSaveBody(mergedMarkdownRef.current?.() ?? resolvedBodyDraft)
     }
   }
   return (
@@ -142,6 +143,7 @@ export function ConversationTabDescription({
             autoFocus
             minHeightClassName="min-h-64"
             onSubmitShortcut={save}
+            mergedMarkdownRef={mergedMarkdownRef}
           />
         ) : body.trim() ? (
           <CommentMarkdown
