@@ -16,10 +16,12 @@ import { retainNotificationUntilRelease } from '../ipc/notifications/native-noti
 import {
   type OwnerNoticeClickTarget,
   openBotItemNoticeClickRoute,
+  dismissWorkspaceOverlaysIn,
   openNotificationClickRoute,
   resolveBotItemNoticeClickRoute,
   resolveOwnerNoticeClickTarget
 } from '../ipc/notifications/notification-click-route'
+import { screencastHostDisplay } from '../browser/cdp/screencast/browser-screencast-host-scale'
 import { routeBotOpenInMain } from '../window/ownership/bot-open-routing'
 
 function openOnClick(notification: Notification, open: () => void): void {
@@ -52,7 +54,7 @@ export const electronRuntimeDesktopSurface: RuntimeDesktopSurface = {
     const open = clickTarget
       ? () =>
           void (clickTarget.kind === 'bot'
-            ? routeBotOpenInMain(clickTarget.request)
+            ? routeBotOpenInMain(clickTarget.request, dismissWorkspaceOverlaysIn)
             : openNotificationClickRoute(clickTarget.route))
       : itemRoute
         ? () => openBotItemNoticeClickRoute(itemRoute)
@@ -86,6 +88,7 @@ export const electronRuntimeDesktopSurface: RuntimeDesktopSurface = {
     }
   },
   ...electronRendererWindows,
+  ...screencastHostDisplay,
   holdDisplayAwake: () => holdPowerSaveBlocker('prevent-display-sleep'),
   readScreenState: () => {
     // The shortest display-sleep setting is a minute, so a shorter idle can't mean a sleeping display.

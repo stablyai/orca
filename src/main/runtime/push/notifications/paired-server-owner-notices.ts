@@ -37,12 +37,16 @@ export type PairedServerOwnerNoticeDeps = {
   now?: () => number
 }
 
+type RecoveryCursor = { sequence: number; epoch: string }
+
 type ServerWatch = {
   fence: string
   watch: MobileDesktopRelayHostWatch | null
   opening: boolean
   lastSeq: number | null
   lastEpoch: string | null
+  recovery: RecoveryCursor | null
+  recovering: RecoveryCursor | null
 }
 
 export class PairedServerOwnerNotices {
@@ -128,11 +132,21 @@ export class PairedServerOwnerNotices {
         continue
       }
       if (!server) {
-        server = { fence, watch: null, opening: false, lastSeq: null, lastEpoch: null }
+        server = {
+          fence,
+          watch: null,
+          opening: false,
+          lastSeq: null,
+          lastEpoch: null,
+          recovery: null,
+          recovering: null
+        }
         this.servers.set(environmentId, server)
       }
       if (!server.opening && !server.watch?.current()) {
         this.open(environmentId, identity, server)
+      } else if (server.watch?.current()) {
+        void this.replayMissed(environmentId, server, toRuntimeExecutionHostId(environmentId))
       }
     }
     for (const [environmentId, server] of this.servers) {
@@ -216,7 +230,8 @@ export class PairedServerOwnerNotices {
           server.lastSeq = null
         }
         if (lastSeq !== null && lastEpoch !== null) {
-          void this.replayMissed(environmentId, server, executionHost, lastSeq, lastEpoch)
+          server.recovery = { ...(server.recovery ?? { sequence: lastSeq, epoch: lastEpoch }) }
+          void this.replayMissed(environmentId, server, executionHost)
         } else if (typeof rec.lastSeq === 'number' && Number.isSafeInteger(rec.lastSeq)) {
           server.lastSeq = Math.max(server.lastSeq ?? 0, rec.lastSeq)
         }
@@ -252,33 +267,41 @@ export class PairedServerOwnerNotices {
     if (this.seen.size > SEEN_LIMIT) {
       this.seen.delete(this.seen.values().next().value!)
     }
-    this.deps.notify(relayed)
+    this.deps.notify({ ...relayed, relayCooldownKey: key })
   }
 
   private async replayMissed(
     environmentId: string,
     server: ServerWatch,
-    executionHost: ServerHost,
-    lastSeenSeq: number,
-    epoch: string
+    executionHost: ServerHost
   ): Promise<void> {
+    const cursor = server.recovery
+    if (!cursor || server.recovering === cursor) {
+      return
+    }
+    server.recovering = cursor
     const reply = await this.deps.hosts
       .call(
         { environmentId },
         'notifications.getMissedSince',
-        { lastSeenSeq, epoch, includeDesktopSuppressed: true },
+        { lastSeenSeq: cursor.sequence, epoch: cursor.epoch, includeDesktopSuppressed: true },
         { timeoutMs: 10_000, background: true }
       )
       .catch(() => null)
-    if (!reply?.ok || this.stopped || this.servers.get(environmentId) !== server) {
+    if (server.recovering === cursor) {
+      server.recovering = null
+    }
+    if (this.stopped || this.servers.get(environmentId) !== server || server.recovery !== cursor) {
       return
     }
-    const replay = ServerNoticeReplay.safeParse(reply.result)
+    const replay = ServerNoticeReplay.safeParse(reply?.ok ? reply.result : null)
     if (!replay.success || (replay.data.epoch && replay.data.epoch !== server.lastEpoch)) {
+      this.retryLater()
       return
     }
     for (const missed of replay.data.notifications) {
       this.receive(environmentId, server, executionHost, missed)
     }
+    server.recovery = null
   }
 }

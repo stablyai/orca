@@ -1,3 +1,4 @@
+import { sourceControlTabRouteConflicts } from '../source-control-tab-scope'
 import { describe, expect, it } from 'vitest'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import type { WorkspaceSessionState } from '../../../../../shared/workspace-session/workspace-session-state-types'
@@ -21,7 +22,8 @@ describe('pull-request tab persistence and visibility gate', () => {
       worktreeId: WORKTREE_ID,
       language: 'plaintext',
       isDirty: false,
-      mode: 'pull-request'
+      mode: 'pull-request',
+      sourceControlOwnerHostId: 'ssh:remote'
     }
 
     const folderId = 'folder-1::/tmp/folder'
@@ -57,6 +59,7 @@ describe('pull-request tab persistence and visibility gate', () => {
             groupId: 'group-1',
             worktreeId: WORKTREE_ID,
             contentType: 'pull-request',
+            sourceControlOwnerHostId: 'ssh:remote',
             label: 'PR #482',
             customLabel: null,
             color: null,
@@ -92,7 +95,8 @@ describe('pull-request tab persistence and visibility gate', () => {
       id,
       entityId: id,
       contentType: 'pull-request',
-      label: 'PR #482'
+      label: 'PR #482',
+      sourceControlOwnerHostId: 'ssh:remote'
     })
     expect(saved.tabGroups?.[WORKTREE_ID]?.[0]?.activeTabId).toBe(id)
 
@@ -100,6 +104,23 @@ describe('pull-request tab persistence and visibility gate', () => {
     const validWorktrees = new Set([WORKTREE_ID])
     const hydratedEditor = buildHydratedEditorSessionState(session, validWorktrees, WORKTREE_ID)
     expect(hydratedEditor.state.openFiles).toEqual([prFile])
+    const restored = buildHydratedEditorSessionState(
+      { ...session, ...saved },
+      validWorktrees,
+      WORKTREE_ID
+    ).state.openFiles[0]
+    expect(
+      sourceControlTabRouteConflicts(restored, {
+        route: { executionHostId: 'ssh:remote', runtimeEnvironmentId: null },
+        isTwin: true
+      })
+    ).toBe(false)
+    expect(
+      sourceControlTabRouteConflicts(restored, {
+        route: { executionHostId: 'local', runtimeEnvironmentId: null },
+        isTwin: true
+      })
+    ).toBe(true)
     expect(hydratedEditor.state.activeFileId).toBe(id)
     expect(hydratedEditor.state.activeTabType).toBe('editor')
 

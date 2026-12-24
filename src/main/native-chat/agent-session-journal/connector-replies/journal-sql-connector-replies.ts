@@ -159,4 +159,9 @@ export class JournalSqlConnectorReplies {
       )
     }
   }
+
+  /** Drops every open and filled row for a disconnected connector account. */
+  async discardAccount(account: string): Promise<boolean> {
+    return await this.maintain({ kind: 'connector-replies-discard-account', account })
+  }
 }

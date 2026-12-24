@@ -622,6 +622,7 @@ describe('agentSession.subscribeTurnCompletions teammate isolation', () => {
       readNotificationSettings: () => settings,
       findActiveWindow: () => null,
       isWindowVisible: () => false,
+      isAppFocused: () => false,
       setTrayAttention: (attention) => tray.push(attention),
       isNotificationSupported: () => true,
       dispatchMobileNotification: (payload) => {
