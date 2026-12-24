@@ -207,6 +207,20 @@ describe('MobileNativeChatComposerField.web', () => {
     expect([document.activeElement === editor, onBlur.mock.calls.length]).toEqual([false, 1])
   })
 
+  it('keeps a committed update without compositionstart when the draft has not reset', () => {
+    const changes: string[] = []
+    const { editor } = mount({ rewrite: (next) => (changes.push(next), null) })
+    editor.focus()
+    act(() => {
+      updateComp(editor, '保持苹果')
+      editor.firstChild!.textContent = '保持苹果'
+      setCaret(editor.firstChild!.firstChild!, 4)
+      editor.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true }))
+      editor.dispatchEvent(new KeyboardEvent('keydown', { key: 'Shift', bubbles: true }))
+    })
+    expect(changes.at(-1)).toBe('保持苹果')
+  })
+
   it('keeps a bot picked mid-Pinyin intact when iOS commits the old candidate late', () => {
     const changes: string[] = []
     const { editor, setValue } = mount({ rewrite: (next) => (changes.push(next), null) })
@@ -246,11 +260,20 @@ describe('MobileNativeChatComposerField.web', () => {
     ])
 
     act(() => {
-      startComp(editor, '你好')
-      type('@Nora 你好', 8)
+      type('@Nora abc', 9)
+      editor.dispatchEvent(new KeyboardEvent('keydown', { key: 'Shift', bubbles: true }))
+      updateComp(editor, '你')
+      type('@你ora abc', 2)
     })
     endComp()
-    expect([editor.textContent, changes.at(-1)]).toEqual(['@Nora 你好', '@Nora 你好'])
+    expect([editor.textContent, changes.at(-1)]).toEqual(['@Nora abc', '@Nora abc'])
+
+    act(() => {
+      startComp(editor, '你好')
+      type('@Nora abc你好', 11)
+    })
+    endComp()
+    expect([editor.textContent, changes.at(-1)]).toEqual(['@Nora abc你好', '@Nora abc你好'])
   })
 
   it('keeps the chord hold spent across a Samsung-Hangul mid-composition queue until the hold ends', () => {
@@ -284,7 +307,7 @@ describe('MobileNativeChatComposerField.web', () => {
     startComp(editor, '한')
     editor.firstChild!.textContent = 'abc한'
 
-    // Mid-Hangul Mod+Enter queues and runs endActiveComposition's marked synthetic blur/refocus without ending the hold.
+    // Mid-Hangul Mod+Enter queues a marked synthetic blur/refocus without ending the hold.
     press({ key: modKey, ...modFlag })
     press({ key: 'Enter', keyCode: 13, ...modFlag, isComposing: true })
     expect([
