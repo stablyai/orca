@@ -3,21 +3,21 @@ import { extractTerminalFileLinks } from './terminal-links'
 
 describe('terminal file label locations', () => {
   it.each([
-    'Breakpoint 1 at 0x1155: file a.c, line 3.',
-    'Assertion failed: (x > 0), function main, file a.c, line 12.',
-    '    file a.c, line 4.'
-  ])('reads the line from a gdb or assert label in %s', (line) => {
-    const expectedLine = line.endsWith('12.') ? 12 : line.endsWith('4.') ? 4 : 3
-    expect(extractTerminalFileLinks(line)).toMatchObject([
-      { pathText: 'a.c', line: expectedLine, column: null }
-    ])
+    ['Breakpoint 1 at 0x1155: file a.c, line 3.', 'a.c', 3],
+    ['Assertion failed: (x > 0), function main, file a.c, line 12.', 'a.c', 12],
+    ['    file a.c, line 4.', 'a.c', 4],
+    ['file a.c, line 5', 'a.c', 5],
+    ['ASSERT: "x" in file a.cpp, line 12', 'a.cpp', 12],
+    ['Error in file a.c, line 12', 'a.c', 12],
+    ['Modified file src/main.ts, line 12.', 'src/main.ts', 12],
+    ['source file src/main.ts, line 12', 'src/main.ts', 12]
+  ])('reads the line from the file label in %s', (lineText, pathText, line) => {
+    expect(extractTerminalFileLinks(lineText)).toMatchObject([{ pathText, line, column: null }])
   })
 
-  it.each([
-    'Modified file src/main.ts, line 12.',
-    'source file src/main.ts, line 12',
-    'profile a.c, line 3.'
-  ])('does not read a line from prose mentioning a file in %s', (line) => {
-    expect(extractTerminalFileLinks(line)).toMatchObject([{ line: null }])
+  it('does not read a line when `file` only ends another word', () => {
+    expect(extractTerminalFileLinks('profile a.c, line 3.')).toMatchObject([
+      { pathText: 'a.c', line: null }
+    ])
   })
 })

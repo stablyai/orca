@@ -15,28 +15,15 @@ function withLocationInFileLabel(
   link: ParsedTerminalFileLink,
   lineText: string,
   prefix: string,
-  suffixRegex: RegExp,
-  requiresDelimiter = false
+  suffixRegex: RegExp
 ): ParsedTerminalFileLink {
   if (link.line !== null || !lineText.endsWith(prefix, link.startIndex)) {
-    return link
-  }
-  if (requiresDelimiter && !isFileLabelStart(lineText, link.startIndex - prefix.length)) {
     return link
   }
   suffixRegex.lastIndex = link.endIndex
   const match = suffixRegex.exec(lineText)
   const location = parseLineColumn(match?.[1], match?.[2])
   return location.line === null ? link : { ...link, ...location }
-}
-
-// gdb prints `0x1155: file a.c` and assert prints `..., file a.c`; prose can end in any word containing `file`.
-function isFileLabelStart(lineText: string, prefixIndex: number): boolean {
-  let index = prefixIndex - 1
-  while (index >= 0 && /\s/.test(lineText[index])) {
-    index -= 1
-  }
-  return index < 0 || lineText[index] === ':' || lineText[index] === ','
 }
 
 /** Reads the line (and column) a tool prints in a `file` label around the link path. */
@@ -51,5 +38,9 @@ export function withFileLabelLocation(
     PUPPET_LOCATION_SUFFIX_REGEX
   )
   resolved = withLocationInFileLabel(resolved, lineText, TCL_FILE_PREFIX, TCL_LINE_SUFFIX_REGEX)
-  return withLocationInFileLabel(resolved, lineText, FILE_PREFIX, FILE_LINE_SUFFIX_REGEX, true)
+  // `profile a.c, line 3` ends in `file ` without being a `file` label.
+  const charBeforeLabel = lineText[link.startIndex - FILE_PREFIX.length - 1] ?? ''
+  return /\w/.test(charBeforeLabel)
+    ? resolved
+    : withLocationInFileLabel(resolved, lineText, FILE_PREFIX, FILE_LINE_SUFFIX_REGEX)
 }
