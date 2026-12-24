@@ -8,7 +8,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import type { Bot } from '../../../../../shared/bot-types'
 import { botAgentLabel } from '../bot-presentation'
-import { botToolSubtitle, botToolTitle } from '../../../../../shared/bots/bot-tool-labels'
+import { botToolAppTitle, botToolSubtitle } from '../../../../../shared/bots/bot-tool-labels'
 import { botToolErrorMessage, removeBotTool } from '../bot-tools-client'
 import { useBotToolSignInAction } from '../bot-tool-sign-in-action'
 import { retryBotToolCheck } from '../bot-tools-revision'
@@ -50,7 +50,7 @@ export function BotToolAppRow({
   const [busy, setBusy] = useState(false)
   const [editing, setEditing] = useState(false)
   const rowKey = useContext(BotConnectorRowKey)
-  const name = app?.name ?? botToolTitle(tool.name)
+  const name = botToolAppTitle(entry)
   const line = app ? botMcpAppLine(app, t) : botToolSubtitle(tool)
   const run = (action: () => Promise<unknown>): void => {
     setBusy(true)
@@ -129,7 +129,7 @@ export function BotToolAppRow({
   return (
     <BotConnectorRowFrame
       icon={null}
-      logo={<BotToolLogo name={tool.name} detail={tool.detail} />}
+      logo={<BotToolLogo name={app?.id ?? tool.name} detail={tool.detail} />}
       name={title ?? name}
       description={face.line}
       status={null}
