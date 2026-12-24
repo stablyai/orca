@@ -2,6 +2,7 @@ import { expect, it } from 'vitest'
 import { botGroupRoomOrder } from './bot-group-room-order'
 import type { BotGroupMessage } from './bot-group-schema'
 
+// PR #80216: placing a woken line walks back over the owner's lines alone, never every earlier line.
 it('reads the lines of N woken turns in a number of steps that grows with N, not its square', () => {
   let reads = 0
   const count = 1_000
