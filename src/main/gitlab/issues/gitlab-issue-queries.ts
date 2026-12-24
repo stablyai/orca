@@ -22,6 +22,7 @@ import {
   codeHostFailure,
   classifiedFailure
 } from '../../../shared/source-control/code-host-failure-copy'
+import { errorMessage } from '../../../shared/errors/error-message'
 
 // Distinguish a confirmed empty list from fetch failure.
 export type IssueListResult = {
@@ -186,7 +187,7 @@ export async function createIssue(
       url: String(data.web_url ?? data.url ?? '')
     }
   } catch (err) {
-    const message = err instanceof Error ? err.message : String(err)
+    const message = errorMessage(err)
     return { ok: false, error: message }
   } finally {
     release()
@@ -250,7 +251,7 @@ export async function addIssueComment(
     }
     return { ok: true, comment }
   } catch (err) {
-    const stderr = err instanceof Error ? err.message : String(err)
+    const stderr = errorMessage(err)
     return classifiedFailure(classifyGlabError(stderr))
   } finally {
     release()

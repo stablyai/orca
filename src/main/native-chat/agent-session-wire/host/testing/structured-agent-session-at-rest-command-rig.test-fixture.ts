@@ -15,10 +15,7 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, vi, type Mock } from 'vitest'
-import type {
-  AgentSessionSlashCommand,
-  AgentSessionSubscribeEvent
-} from '../../../../../shared/agent-session/agent-session-wire'
+import type { AgentSessionSlashCommand } from '../../../../../shared/agent-session/agent-session-wire'
 import {
   ClaudeAtRestCommandCatalog,
   type ClaudeAtRestCommandsDeps
@@ -74,7 +71,7 @@ export let account: string
 export let clock: number
 export let store: AgentSessionRecordStore
 export let host: StructuredAgentSessionHost
-export let deliveryAdapter: StructuredAgentSessionAdapterRouter
+let deliveryAdapter: StructuredAgentSessionAdapterRouter
 
 export function adapter(
   catalog: StructuredAgentSessionAtRestCommands
@@ -111,7 +108,7 @@ export function adapter(
 }
 
 // Isolate discovery to test folders; a large real home otherwise outlasts the menu wait.
-export const discoverWithoutUserHome: ClaudeAtRestCommandsDeps['discover'] = async (args) => {
+const discoverWithoutUserHome: ClaudeAtRestCommandsDeps['discover'] = async (args) => {
   const { discoverSkills } = await import('../../../../skills/discovery/skill-native-discovery')
   return discoverSkills({ ...args, homeDir: join(directory, 'home'), refresh: true })
 }
@@ -158,19 +155,6 @@ export async function writeSkill(root: string, name: string): Promise<void> {
 export async function writeCommand(root: string, file: string): Promise<void> {
   await mkdir(join(root, file, '..'), { recursive: true })
   await writeFile(join(root, file), '---\ndescription: A command\n---\nDo it.\n')
-}
-
-export async function menuOf(sessionId: string): Promise<AgentSessionSlashCommand[] | null> {
-  let commands: AgentSessionSlashCommand[] | null | undefined
-  const emit = (event: AgentSessionSubscribeEvent) => {
-    if ('commands' in event) {
-      commands = event.commands
-    }
-  }
-  const unsubscribe = await host.subscribe({ id: `pane-${sessionId}`, sessionId, emit })
-  await vi.waitFor(() => expect(commands).toBeTruthy())
-  unsubscribe()
-  return commands ?? null
 }
 
 export const namesOf = (menu: AgentSessionSlashCommand[] | null, kind: 'skill' | 'command') =>
@@ -242,11 +226,4 @@ export async function attachContext(provider: 'claude' | 'omp', index: number): 
     throw new Error(JSON.stringify(attached))
   }
   return sessionId
-}
-
-export const advanceCatalogClock = (milliseconds: number): void => {
-  clock += milliseconds
-}
-export const setCatalogAccount = (path: string): void => {
-  account = path
 }

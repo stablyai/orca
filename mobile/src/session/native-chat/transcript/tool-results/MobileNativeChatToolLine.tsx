@@ -44,10 +44,10 @@ import {
   mobileNativeChatStepCommandDetail,
   mobileNativeChatStepDuration,
   mobileNativeChatStepExitCode,
-  mobileNativeChatStepHasHiddenCommand,
-  mobileNativeChatSubagentReport
+  mobileNativeChatStepHasHiddenCommand
 } from './mobile-native-chat-step-words'
 import { truncateToolDetail } from '../../../../../../src/shared/native-chat/tools/native-chat-tool-summary'
+import { subagentHandBackReport } from '../../../../../../src/shared/native-chat/transcript/subagents/subagent-hand-back-report'
 
 function subagentPrompt(input: unknown): string | null {
   if (typeof input !== 'object' || input === null) {
@@ -107,7 +107,7 @@ function MobileNativeChatToolLineSheetHost({
     call && spawnsAgent
       ? {
           prompt: subagentPrompt(call.input),
-          answer: sheetOutput.text ? mobileNativeChatSubagentReport(sheetOutput.text) : null
+          answer: sheetOutput.text ? subagentHandBackReport(sheetOutput.text) : null
         }
       : null
   return (

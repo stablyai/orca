@@ -10,6 +10,7 @@ import type {
 } from '../../../../shared/worktree/removal/archive-hook-removal-gate'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { LocalProjectWorktreeGitOptions } from '../../../workspaces/execution-host/project-runtime-git-options'
+import { hasCheckoutOnlyArchiveHook } from '../../../workspace-hooks/checkout-only-archive-hook'
 import { getEffectiveHooksAsync } from '../../../workspace-hooks/hooks'
 import { getWorktreeSharedLinkPathsAsync } from '../../../git/worktrees/content-paths/worktree-shared-directories'
 import {
@@ -95,6 +96,7 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
   stopPtys: (accepted?: CallerStopAcceptedFields) => Promise<void>
   /** Runs after every refusal and the teardown, before any checkout file is deleted. */
   beforeCheckoutDelete?: (worktree: GitWorktreeInfo) => Promise<void>
+  retirePreservedBranch?: () => void
   closeWatchers: (path: string) => Promise<void>
   preserveBranchHead: RuntimePreservedBranchCleanup['preserveHead']
   finishRemoval: (
@@ -143,6 +145,8 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
         archiveHookRan = true
       }
     }
+  } else if (await hasCheckoutOnlyArchiveHook(repo, canonicalPath)) {
+    archiveHookSkipped = { reason: 'checkout-only' }
   }
 
   await assertStoredWorktreeCompanionsClean(
@@ -150,7 +154,8 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
     args.target.id,
     canonicalPath,
     args.force,
-    getRepoExecutionHostId(repo)
+    getRepoExecutionHostId(repo),
+    args.allowUnverifiedPtyStop
   )
   const linkedPaths = await getWorktreeSharedLinkPathsAsync(repo)
   const reuse =
@@ -197,6 +202,7 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
       teardown: async () => {
         await args.stopPtys(acceptedFields)
         await args.beforeCheckoutDelete?.(registeredWorktree)
+        args.retirePreservedBranch?.()
       }
     })
     try {
@@ -220,10 +226,11 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
     try {
       await prepared.verifyUnlocked()
       await args.stopPtys(acceptedFields)
-      if (args.beforeCheckoutDelete) {
+      if (args.beforeCheckoutDelete || args.retirePreservedBranch) {
         await guard.verify()
       }
       await args.beforeCheckoutDelete?.(refreshed)
+      args.retirePreservedBranch?.()
       await removeLinkedPaths()
       accepted = true
     } finally {
@@ -237,7 +244,7 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
         refreshed,
         gate,
         stopSignal,
-        guard.verify,
+        prepared.verifyBeforeDelete,
         guard.markerOptions
       )
     if (!background) {
@@ -285,4 +292,7 @@ export type RuntimeLocalWorktreeRemovalFinishArgs = Pick<
   | 'closeWatchers'
   | 'preserveBranchHead'
   | 'finishRemoval'
-> & { target: { id: string } }
+> & {
+  target: Pick<RuntimeWorktreeRemovalTarget, 'id' | 'instanceId'>
+  allowUnverifiedPtyStop?: boolean
+}

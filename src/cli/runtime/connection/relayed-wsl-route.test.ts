@@ -7,10 +7,11 @@ import { relayedRefusalForCli } from './relayed-wsl-route'
 
 type Sent = { method: string; params: unknown; executionHost: unknown }
 
-const { machine, wslHost, sent, dialed, recorded, nextReply } = vi.hoisted(() => {
+const { machine, wslHost, sent, personAsked, dialed, recorded, nextReply } = vi.hoisted(() => {
   const capabilities: string[] = []
   const hostStatus = { runtimeProtocolVersion: 1, capabilities: ['wsl-host-capability'] }
   const sentCalls: Sent[] = []
+  const askedMethods: string[] = []
   const dialedSelectors: (string | null)[] = []
   const usage: [string, unknown][] = []
   const reply: { value: null | ((method: string, params: unknown) => unknown) } = { value: null }
@@ -18,6 +19,7 @@ const { machine, wslHost, sent, dialed, recorded, nextReply } = vi.hoisted(() =>
     machine: { capabilities, protocol: 1 },
     wslHost: hostStatus,
     sent: sentCalls,
+    personAsked: askedMethods,
     dialed: dialedSelectors,
     recorded: usage,
     nextReply: reply
@@ -32,7 +34,7 @@ vi.mock('../../../shared/remote-runtime/requests/remote-runtime-request-socket',
     method: string,
     params: unknown,
     _timeoutMs: number,
-    envelope?: { executionHost?: unknown },
+    envelope?: { executionHost?: unknown; personAsked?: unknown },
     validateStatus?: (status: unknown) => void,
     _signal?: unknown,
     _capabilities?: unknown,
@@ -52,6 +54,9 @@ vi.mock('../../../shared/remote-runtime/requests/remote-runtime-request-socket',
     // As the real socket does, a selection is made from the status read on this socket: the machine's.
     const sentParams = requestSelection ? requestSelection.paramsForStatus(machineStatus) : params
     sent.push({ method, params: sentParams, executionHost: envelope?.executionHost })
+    if (envelope?.personAsked) {
+      personAsked.push(method)
+    }
     const reply = nextReply.value?.(method, params)
     const result = method === 'status.get' ? { ...wslHost } : { ran: method }
     return reply ?? { id: 'r', ok: true, result, _meta: { runtimeId: 'wsl-runtime' } }
@@ -128,6 +133,22 @@ describe('a call under a relayed WSL host selector', () => {
     ).toBe(true)
   })
 
+  it('says a person asked with one call per command, never a status read', async () => {
+    nextReply.value = () => ({
+      id: 'r',
+      ok: false,
+      error: { code: 'remote_runtime_unavailable', message: 'down' },
+      _meta: { runtimeId: 'windows-runtime' }
+    })
+    personAsked.length = 0
+    await expect(client().call('repo.list')).rejects.toThrow()
+    expect(personAsked).toEqual(['ui.getJiraQuickFilters'])
+    personAsked.length = 0
+    await expect(client().getCliStatus({ probe: true })).rejects.toThrow()
+    expect(personAsked).toEqual([])
+    nextReply.value = null
+  })
+
   it('selects params and checks compat against the WSL host’s own status, not the machine’s', async () => {
     const runtime = client()
     const selection = {
@@ -178,6 +199,17 @@ describe('a call under a relayed WSL host selector', () => {
       )
     })
     expect(failure instanceof Error ? failure.message : '').not.toContain('your computer')
+  })
+
+  it('refuses, unsent, a selection that must come from the socket that sends the call', async () => {
+    const paramsForStatus = vi.fn()
+    await expect(
+      client().call('repo.list', undefined, {
+        requestSelection: { paramsForStatus, separateSocketRefusal: 'Not on this route.' }
+      })
+    ).rejects.toMatchObject({ message: 'Not on this route.', data: { requestSent: false } })
+    expect(paramsForStatus).not.toHaveBeenCalled()
+    expect(sent).toEqual([])
   })
 
   it('reads the WSL host’s status afresh for every call that selects params from it', async () => {

@@ -3,7 +3,7 @@ import type {
   RemoveWorktreeResult,
   ForceDeleteWorktreeBranchResult
 } from '../../../../shared/worktree/create-types'
-import { parseWorktreeId } from '../paths/worktree-logic'
+import { parseWorktreeId } from '../../../workspaces/paths/worktree-logic'
 import { resolveWorktreeRemovalRepoOwner } from '../../../workspaces/removal/worktree-removal-repo-owner'
 import {
   getRepoExecutionHostId,
@@ -222,9 +222,10 @@ export function registerWorktreeForgetHandlers(
       await cleanupUnusedWorktreePushTargetRemote(
         repo.path,
         args.worktreeId,
-        cleanupTarget.pushTarget,
+        cleanupTarget,
         store,
-        localWorktreeGitOptions
+        localWorktreeGitOptions,
+        cleanupTarget.hostId
       )
 
       preservedBranchCleanupByScope.delete(

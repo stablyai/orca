@@ -397,54 +397,21 @@ describe('branch cleanup with real Git', () => {
     ).resolves.toBe(squashed)
   })
 
-  const work = { 1: 'feature' }
-  const workAndDebug = { 1: 'feature', 5: 'debug' }
-  // Main's own edit of the file afterwards leaves only merges to tell what landed.
-  const land = async (landing: string[], landed: Record<number, string>) => {
-    await git(remote, ['checkout', '-q', 'main'])
-    await git(remote, landing)
-    await git(remote, ['commit', '-q', '--allow-empty', '-m', 'land'])
-    await commitLines(edit({ ...landed, 9: 'main' }), 'main edit')
-  }
-  it.each([
-    [
-      'keeps a branch that undid part of its work after its squash merge',
-      false,
-      async () => {
-        await commitLines(edit(workAndDebug), 'debug')
-        await land(['merge', '-q', '--squash', 'feature'], workAndDebug)
-        await git(remote, ['checkout', '-q', 'feature'])
-        await commitLines(edit(work), 'undo debug')
-      }
-    ],
-    [
-      'deletes a branch that undid part of its work before its squash merge',
-      true,
-      async () => {
-        await commitLines(edit(workAndDebug), 'debug')
-        await commitLines(edit(work), 'undo debug')
-        await land(['merge', '-q', '--squash', 'feature'], work)
-      }
-    ],
-    [
-      'keeps a branch that merged main and undid one of its rebase-merged commits',
-      false,
-      async () => {
-        await git(remote, ['checkout', '-q', 'main'])
-        await commit(remote, 'main-only')
-        await git(remote, ['checkout', '-q', 'feature'])
-        await git(remote, ['merge', '-q', '--no-edit', 'main'])
-        await commitLines(edit(workAndDebug), 'debug')
-        await land(['cherry-pick', 'feature~2', 'feature'], workAndDebug)
-        await git(remote, ['checkout', '-q', 'feature'])
-        await commitLines(edit(work), 'undo debug')
-      }
-    ]
-  ])('%s', async (_label, landed, build) => {
-    await commitLines(tenLines, 'lines')
+  it('preserves an undo even when its net patch already landed and the target rewrote the undone line', async () => {
+    await commitLines(tenLines, 'base lines')
     await git(remote, ['checkout', '-qb', 'feature'])
-    await commitLines(edit(work), 'feature')
-    await build()
+    await commitLines(edit({ 1: 'work' }), 'work')
+    await git(remote, ['checkout', '-q', 'main'])
+    await commit(remote, 'upstream')
+    await git(remote, ['checkout', '-q', 'feature'])
+    await git(remote, ['merge', '-q', '--no-edit', 'main'])
+    await commitLines(edit({ 1: 'work', 6: 'debug' }), 'debug')
+    await git(remote, ['checkout', '-q', 'main'])
+    await pick('feature~2')
+    await pick('feature')
+    await commitLines(edit({ 1: 'work', 6: 'rewrite' }), 'rewrite')
+    await git(remote, ['checkout', '-q', 'feature'])
+    await git(remote, ['revert', '--no-edit', 'HEAD'])
 
     await expect(
       branchHasNoUnmergedChangesOnAnyTarget(
@@ -453,7 +420,7 @@ describe('branch cleanup with real Git', () => {
         ['refs/heads/main'],
         new GitCapabilityCache()
       )
-    ).resolves.toBe(landed)
+    ).resolves.toBe(false)
   })
 
   it('keeps a branch whose merge commit adds a file when the merge count cannot be read', async () => {

@@ -3,7 +3,7 @@ import { powerShellCommand } from '../../remote-exec/ssh-remote-powershell'
 import { quotePowerShellLiteral as powerShellLiteral } from '../../../../shared/shell/launch/powershell-native-argument'
 import { normalizeWindowsRemotePath } from '../../remote-host/ssh-remote-platform'
 
-/** Unique staging names avoid locks from prior writers: contact loss never proves their death (docs/reference/ssh-execution-boundary.md). */
+/** Unique staging names avoid locks from prior writers: contact loss never proves their death (docs/agents-md-refs/ssh-execution-boundary.md). */
 export const WINDOWS_STAGED_WRITE_SUFFIX = '.orca-partial'
 
 export function makeWindowsStagingPath(remotePath: string): string {

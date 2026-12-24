@@ -1,16 +1,15 @@
 import type { GitCapabilityCache } from '../commands/git-capability-cache'
+import { getGitErrorText } from '../commands/git-error-text'
 import type { GitBranchCleanupExec } from './git-branch-cleanup'
-import { isUnsupportedMergeTreeMergeBaseError } from './git-merge-tree-capability'
 
 // One merge can take half a second in a large repository; past this many the branch is kept.
-const MAX_REPEAT_EDITS = 50
-
-/** `unclear` when the merges that would tell conflict. */
-export type RepeatEditsVerdict = 'landed' | 'missing' | 'unclear'
+const MAX_REPEAT_MERGES = 12
+const MAX_PROOF_CHARS = 512 * 1024
+const MAX_BRANCH_COMMITS = 200
 
 type BranchCommit = { parents: string[]; files: string[] }
 
-/** Every commit in `targetOid..branchOid`, children first; merges list no files. */
+/** Every commit in `targetOid..branchOid`, children first. */
 async function readBranchCommits(
   runGit: GitBranchCleanupExec,
   targetOid: string,
@@ -19,7 +18,10 @@ async function readBranchCommits(
   const { stdout } = await runGit([
     'log',
     '--topo-order',
+    `--max-count=${MAX_BRANCH_COMMITS + 1}`,
     '--no-show-signature',
+    // Replaying clean merges would count edits imported from the target as branch edits.
+    '--diff-merges=remerge',
     '--format=%x00%H %P',
     '--name-only',
     '--no-renames',
@@ -27,9 +29,15 @@ async function readBranchCommits(
     `${targetOid}..${branchOid}`
   ])
   const commits = new Map<string, BranchCommit>()
+  if (stdout.length > MAX_PROOF_CHARS || stdout.includes('\uFFFD')) {
+    return commits
+  }
   for (const entry of stdout.split('\0').slice(1)) {
     const [header, ...files] = entry.split(/\r?\n/)
     const [oid, ...parents] = header.trim().split(' ')
+    if (parents.length > 2 || commits.has(oid)) {
+      return new Map()
+    }
     commits.set(oid, { parents, files: files.filter(Boolean) })
   }
   return commits
@@ -56,8 +64,11 @@ async function listRepeatEditMerges(
   runGit: GitBranchCleanupExec,
   targetOid: string,
   branchOid: string
-): Promise<string[][]> {
+): Promise<string[][] | null> {
   const commits = await readBranchCommits(runGit, targetOid, branchOid)
+  if (!commits.size || commits.size > MAX_BRANCH_COMMITS) {
+    return null
+  }
   const runEnds = findRunEnds(commits)
   const changedFiles = new Set<string>()
   const repeatEdits: { files: string[]; merges: string[] }[] = []
@@ -83,65 +94,58 @@ async function listRepeatEditMerges(
     targetOid,
     branchOid
   ])
+  if (stdout.length > MAX_PROOF_CHARS || stdout.includes('\uFFFD')) {
+    return null
+  }
   const differingFiles = new Set(stdout.split(/\r?\n/))
   return repeatEdits
     .filter(({ files }) => files.some((file) => differingFiles.has(file)))
     .map(({ merges }) => merges)
 }
 
-function judgeRepeatEdits(
-  repeatEdits: string[][],
-  printed: Map<string, string>,
-  unchanged: string
-): RepeatEditsVerdict {
-  const open = repeatEdits.filter((merges) =>
-    merges.every((merge) => printed.get(merge) !== unchanged)
-  )
-  if (open.length === 0) {
-    return 'landed'
-  }
-  // A clean merge starts with 1, a conflicted one with 0.
-  return open.some(([upToTip]) => printed.get(upToTip)?.startsWith('1')) ? 'missing' : 'unclear'
-}
-
-/** Why: an undo of landed work is no change from the merge base, only from the commit before it. */
-export async function readRepeatEditsVerdict(
+// An undo can vanish from the net patch. Merging from just before it makes the undo visible.
+export async function repeatEditsLanded(
   runGit: GitBranchCleanupExec,
   targetOid: string,
   branchOid: string,
   capabilities: GitCapabilityCache
-): Promise<RepeatEditsVerdict> {
+): Promise<boolean> {
   try {
-    const repeatEdits = await listRepeatEditMerges(runGit, targetOid, branchOid)
-    if (repeatEdits.length === 0) {
-      return 'landed'
+    const edits = await listRepeatEditMerges(runGit, targetOid, branchOid)
+    if (!edits || edits.length > MAX_REPEAT_MERGES) {
+      return false
     }
-    if (repeatEdits.length > MAX_REPEAT_EDITS) {
-      return 'missing'
+    if (!edits.length) {
+      return true
     }
-    return await capabilities.runWithFallback<RepeatEditsVerdict>(
-      'merge-tree-merge-base',
-      async () => {
-        // The target merged with itself prints what any merge that changes nothing prints.
-        const merges = [`${targetOid} -- ${targetOid} ${targetOid}`, ...repeatEdits.flat()]
-        const { stdout } = await runGit(
-          ['merge-tree', '--write-tree', '--stdin', '--no-messages'],
-          {
+    // Compare each result with the same clean, unchanged tree, in one Git process.
+    const merges = [...new Set([`${targetOid} -- ${targetOid} ${targetOid}`, ...edits.flat()])]
+    if (merges.length > MAX_REPEAT_MERGES + 1) {
+      return false
+    }
+    const stdout = await capabilities.runWithFallback<string | null>(
+      'merge-tree-stdin-base',
+      async () =>
+        (
+          await runGit(['merge-tree', '--write-tree', '--stdin', '--no-messages'], {
             stdin: `${merges.join('\n')}\n`,
             discardWrittenObjects: true
-          }
-        )
-        const results = stdout.split(/(?<=\0\0)/)
-        if (results.length !== merges.length) {
-          return 'missing'
-        }
-        const printed = new Map(merges.map((merge, at) => [merge, results[at]]))
-        return judgeRepeatEdits(repeatEdits, printed, results[0])
-      },
-      async () => 'missing',
-      isUnsupportedMergeTreeMergeBaseError
+          })
+        ).stdout,
+      () => Promise.resolve(null),
+      (error) => /malformed input line|unknown option .{0,3}stdin/i.test(getGitErrorText(error))
     )
+    if (!stdout || stdout.length > MAX_PROOF_CHARS) {
+      return false
+    }
+    const results = stdout.split(/(?<=\0\0)/)
+    if (results.length !== merges.length || !results[0]?.startsWith('1')) {
+      return false
+    }
+    const printed = new Map(merges.map((merge, at) => [merge, results[at]]))
+    return edits.every((choices) => choices.some((merge) => printed.get(merge) === results[0]))
   } catch {
-    return 'missing'
+    // Older Git lacks batched merges with explicit bases. Keep the branch unless another proof succeeds.
+    return false
   }
 }

@@ -6,7 +6,7 @@ import {
   readParentsOfNoOpMergeIntoTarget
 } from './git-branch-tree-proof'
 import { branchOnlyCommitsLandExactly } from './git-branch-exact-commit-diffs'
-import { readRepeatEditsVerdict, type RepeatEditsVerdict } from './git-branch-repeat-edit-proof'
+import { repeatEditsLanded } from './git-branch-repeat-edit-proof'
 import { readOptionalGitRawStdout, readOptionalGitStdout } from './git-optional-stdout'
 
 const SQUASH_PATCH_SCAN_LIMIT = 200
@@ -258,12 +258,9 @@ export async function branchLandsInTarget(
     branchChanges ?? [],
     capabilities
   )
-  const readRepeatEdits = () => readRepeatEditsVerdict(runGit, targetOid, branchOid, capabilities)
-  let repeatEdits: RepeatEditsVerdict | undefined
   if (tipParents) {
-    const hasOneCommit = tipParents.length === 1 && mergeBases.includes(tipParents[0])
-    repeatEdits = hasOneCommit ? 'landed' : await readRepeatEdits()
-    if (repeatEdits === 'landed') {
+    const singleCommit = tipParents.length === 1 && mergeBases.includes(tipParents[0])
+    if (singleCommit || (await repeatEditsLanded(runGit, targetOid, branchOid, capabilities))) {
       return true
     }
   }
@@ -273,8 +270,9 @@ export async function branchLandsInTarget(
     return false
   }
   if (branchOnlyMerges > 0) {
+    // A matching net patch can hide an undo. A no-op merge above already tried this proof.
     return (
-      repeatEdits !== 'missing' &&
+      !tipParents &&
       (await branchNetPatchMatchesTargetSquashCommit(
         runGit,
         targetOid,
@@ -282,8 +280,7 @@ export async function branchLandsInTarget(
         mergeBase,
         capabilities
       )) &&
-      // Why: one landed commit can match what is left of the branch after it undid another.
-      (repeatEdits ?? (await readRepeatEdits())) !== 'missing'
+      (await repeatEditsLanded(runGit, targetOid, branchOid, capabilities))
     )
   }
   return branchOnlyCommitsLandExactly(runGit, targetOid, branchOid)
