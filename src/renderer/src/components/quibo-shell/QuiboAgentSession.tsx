@@ -83,7 +83,12 @@ export function QuiboAgentSession({
               {t('quibo.shell.agents.back', 'All agents')}
             </Button>
             {agentName ? (
-              <span className="max-w-60 shrink-0 truncate rounded-md bg-secondary px-2.5 py-1 text-xs font-medium">
+              <span
+                data-agent-owner={activeTab?.owner}
+                data-agent-live={activeTab?.live || undefined}
+                data-agent-waiting={activeTab?.waiting || undefined}
+                className="max-w-60 shrink-0 truncate rounded-md bg-secondary px-2.5 py-1 text-xs font-medium"
+              >
                 {agentName}
               </span>
             ) : null}

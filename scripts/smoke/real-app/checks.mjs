@@ -31,7 +31,7 @@ async function checkHome({ page, timeoutMs, settleMs }) {
   return pending ? fail(pending) : pass('Home rendered')
 }
 
-const LIVE_SESSION = `${AGENTS_VIEW} button[data-agent-live]:not([data-agent-waiting])`
+const LIVE_SESSION = `${AGENTS_VIEW} [data-agent-live]:not([data-agent-waiting])`
 
 // Only the selected organisation's sessions count. An agent that waits for a person is not live, in the engine's count or as a session.
 function readAgentCounts(liveSession) {

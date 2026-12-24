@@ -139,7 +139,7 @@ export function healthProblems({
       ),
       advice: t(
         'quibo.shell.factoryHealth.adviceNoRunner',
-        'No ticket starts until one does. Turn it on with “quibo-engine run-agents on” and the computer’s name.'
+        'No ticket starts until one does. Turn on Run agents in Org settings, on that computer.'
       )
     })
   }

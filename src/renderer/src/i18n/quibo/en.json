@@ -5094,7 +5094,7 @@
         "heldWait_other": "The engine holds {{count}} tickets",
         "adviceHeld": "Solve the reason shown for each ticket in the queue below.",
         "noRunner": "No computer runs agents for {{organisation}}",
-        "adviceNoRunner": "No ticket starts until one does. Turn it on with “quibo-engine run-agents on” and the computer’s name.",
+        "adviceNoRunner": "No ticket starts until one does. Turn on Run agents in Org settings, on that computer.",
         "stuck_one": "{{count}} ticket waits although a slot is free",
         "stuck_other": "{{count}} tickets wait although a slot is free",
         "adviceStuck": "The engine gives no reason. Check its log on the computer that runs agents.",
