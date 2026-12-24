@@ -8465,8 +8465,8 @@
       },
       "chat": {
         "card": {
-          "byYou": "действие выполнили вы",
-          "byAnotherAgent": "действие выполнил другой агент",
+          "byYou": "действие: вы",
+          "byAnotherAgent": "действие: другой агент",
           "inChat": "в чате «{{chat}}»",
           "newStatus": "Новый · {{status}}",
           "forOwner": "владелец: {{name}}",
