@@ -8,7 +8,10 @@ import {
 } from '../../../../shared/wsl-move/wsl-move-cutover'
 import { scanWslMoveCutovers } from '../cutover-recovery/wsl-move-cutover-journal'
 import { comparableWslPath } from '../manifest-scope/wsl-move-comparable-path'
-import type { WslMappedDrive } from '../../../../shared/wsl-move/wsl-mapped-drive-paths'
+import type {
+  WslMappedDrive,
+  WslMoveDriveFolder
+} from '../../../../shared/wsl-move/wsl-mapped-drive-paths'
 import { wslMoveScopeRootPaths } from '../manifest-scope/wsl-move-scope-roots'
 import { wslMoveAutomationsPending } from '../desktop-state/wsl-move-host-automations-rewrite'
 import { getAutomationRunRepoId } from '../../../../shared/automations/history/automation-run-identity'
@@ -37,8 +40,10 @@ export type WslMoveFenceState = {
     repoIds: ReadonlyMap<string, string>
     folderWorkspaceIds: ReadonlyMap<string, string>
   }
-  /** Each hidden repo's move's mapped drives, so a `W:\x` worktree reads as the moved project's. */
+  /** Each hidden project's move's mapped drives, so a `W:\x` folder reads as the moved project's. */
   hostMappedDrives: ReadonlyMap<string, readonly WslMappedDrive[]>
+  /** Each hidden project's moved folders on a Windows drive. Only tells whose they are: a chat there keeps its `C:\x`. */
+  hostDriveFolders: ReadonlyMap<string, readonly WslMoveDriveFolder[]>
   /** Carried automations the host confirmed holding, to their distro; their copies here leave every list. */
   hostHeldAutomations: ReadonlyMap<string, string>
 }
@@ -105,6 +110,7 @@ export function wslMoveFenceFromCutovers(
     folderWorkspaceIds: new Map<string, string>()
   }
   const hostMappedDrives = new Map<string, readonly WslMappedDrive[]>()
+  const hostDriveFolders = new Map<string, readonly WslMoveDriveFolder[]>()
   const hostHeldAutomations = new Map<string, string>()
   const fencedRoots: WslMoveFencedRoots[] = []
   for (const cutover of cutovers) {
@@ -122,7 +128,10 @@ export function wslMoveFenceFromCutovers(
       const { repoIds, folderWorkspaceIds } = wslMoveCutoverScope(cutover)
       repoIds.forEach((id) => hostDistro.repoIds.set(id, distro))
       folderWorkspaceIds.forEach((id) => hostDistro.folderWorkspaceIds.set(id, distro))
-      repoIds.forEach((id) => hostMappedDrives.set(id, cutover.mappedDrives ?? []))
+      for (const id of [...repoIds, ...folderWorkspaceIds]) {
+        hostMappedDrives.set(id, cutover.mappedDrives ?? [])
+        hostDriveFolders.set(id, cutover.driveFolders ?? [])
+      }
       addHostHeldAutomations(hostHeldAutomations, cutover)
     }
     // Keep retained sessions frozen even after the destination commits.
@@ -136,6 +145,7 @@ export function wslMoveFenceFromCutovers(
     sessionFrozen,
     hostDistro,
     hostMappedDrives,
+    hostDriveFolders,
     hostHeldAutomations,
     fencedRoots
   }

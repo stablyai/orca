@@ -69,11 +69,14 @@ export class OrcadSourceExportPersistence {
     catalog: OrcadMigrationCatalogPayload,
     destinationEnvironmentId?: string,
     daemonHistoryLeaf?: (tabId: string, leafId: string) => boolean,
-    /** Reads this view of the saved state instead; it must leave the state it is given as it was. */
-    viewOf: (state: PersistedState) => PersistedState = (state) => state
+    /** Reads this view of the saved state instead; it must leave the state it is given as it was.
+     *  Conflicts in `unfolded` still refuse, since a view that joins rows can hide them. */
+    viewOf: (state: PersistedState) => { state: PersistedState; unfolded: PersistedState } = (
+      state
+    ) => ({ state, unfolded: state })
   ): OrcadMigrationSourceDormantInspection {
     const runtime = this[orcadSourceExportContext]
-    const view = viewOf(runtime.state)
+    const { state: view, unfolded } = viewOf(runtime.state)
     const inspection = collectOrcadMigrationSourceDormantState(
       view,
       source,
@@ -82,11 +85,10 @@ export class OrcadSourceExportPersistence {
       destinationEnvironmentId,
       daemonHistoryLeaf
     )
-    if (view !== runtime.state) {
-      // A view that joins rows can hide a conflict between saved ones; it must still refuse.
+    if (view !== unfolded) {
       const saved = inspectOrcadSourceWorktreeMetadata(
-        runtime.state,
-        createOrcadMigrationExportScope({ source, catalog, repos: runtime.state.repos })
+        unfolded,
+        createOrcadMigrationExportScope({ source, catalog, repos: unfolded.repos })
       )
       const { blockedCounts } = inspection
       blockedCounts['worktree-metadata'] = Math.max(

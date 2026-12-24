@@ -14,6 +14,7 @@ import {
 import { filterWorkspaceSessionTabs } from '../../../../shared/workspace-session/workspace-session-tab-filter'
 import type { WslMovedProject } from '../../../../shared/wsl-move/wsl-moved-project'
 import { mergeWorkspaceSessionRecordField } from '../../../../shared/workspace-session/workspace-session-host-records'
+import { wslMovedLocalChatIds } from './wsl-moved-host-chat-copies'
 import { isWslMovedChatTab, movedProjectForKey } from './wsl-moved-projects'
 
 // The tab bar alone: hydration picks a chat-only workspace's focus from its groups.
@@ -57,6 +58,20 @@ export function withoutWslMovedLocalRows(
   return rest
 }
 
+/** A host's partition without its dead copies of chats this computer keeps. */
+function withoutHostChatCopies(
+  session: WorkspaceSessionState,
+  projects: readonly WslMovedProject[]
+): WorkspaceSessionState {
+  const localChatIds = wslMovedLocalChatIds(projects)
+  return localChatIds.size > 0
+    ? filterWorkspaceSessionTabs(
+        session,
+        (_owner, tab) => !isWslMovedChatTab(tab) || !localChatIds.has(tab.entityId)
+      )
+    : session
+}
+
 type SessionRead = {
   get: (hostId?: ExecutionHostId) => Promise<WorkspaceSessionState>
   listPureClientFrozen?: () => Promise<string[]>
@@ -72,6 +87,8 @@ export function wslMovedSessionReadApi(
       ? { listPureClientFrozen: () => api.listPureClientFrozen!() }
       : {}),
     get: async (hostId) =>
-      hostId === undefined ? withoutWslMovedLocalRows(await api.get(), projects) : api.get(hostId)
+      hostId === undefined
+        ? withoutWslMovedLocalRows(await api.get(), projects)
+        : withoutHostChatCopies(await api.get(hostId), projects)
   }
 }

@@ -4,7 +4,9 @@ import { AppState } from 'react-native'
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { mergeBotItemEvents } from '../../../../../../src/shared/bots/bot-item-merge'
 import type { BotItemShowRead } from '../../../../../../src/shared/bots/bot-item-schema'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../src/shared/execution-host/execution-host'
 import { startHostBotRefresh } from '../../../../bots/host-bot-refresh'
+import { executionHostOfBotsKey } from '../../../../bots/host-bots-read'
 import { readBotItem } from '../../../../bots/items/bot-item-operations'
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import {
@@ -27,6 +29,8 @@ function publish(key: string, read: Read): void {
     const oldest = reads.keys().next().value
     if (oldest !== undefined) {
       reads.delete(oldest)
+      landed.delete(oldest)
+      failed.delete(oldest)
     }
   }
   listeners.get(key)?.forEach((listener) => listener())
@@ -35,6 +39,43 @@ function publish(key: string, read: Read): void {
 /** Raised per read, so a slow one never undoes a newer one. */
 let asked = 0
 const landed = new Map<string, number>()
+/** Newest failed read ticket per key; while above `landed`, the watch stays unlisted and retries. */
+const failed = new Map<string, number>()
+
+function noteFailed(key: string, ticket: number): void {
+  if (ticket <= (landed.get(key) ?? 0)) {
+    return
+  }
+  if (ticket > (failed.get(key) ?? 0)) {
+    failed.delete(key)
+    failed.set(key, ticket)
+    if (failed.size > MAX_READS) {
+      const oldest = failed.keys().next().value
+      if (oldest !== undefined) {
+        failed.delete(oldest)
+      }
+    }
+  }
+}
+
+function sameRead(left: Read | undefined, right: Read): boolean {
+  if (left === right) {
+    return true
+  }
+  if (left === undefined || left === 'gone' || right === 'gone') {
+    return false
+  }
+  return (
+    left.earlier === right.earlier &&
+    left.item.version === right.item.version &&
+    left.item.status === right.item.status &&
+    left.item.waitingAsk === right.item.waitingAsk &&
+    left.item.lastEventId === right.item.lastEventId &&
+    left.events.length === right.events.length &&
+    left.events.every((event, index) => event.id === right.events[index]?.id) &&
+    JSON.stringify(left.item.question ?? null) === JSON.stringify(right.item.question ?? null)
+  )
+}
 
 /** Older pages read for one question before it is taken as gone from the item's history. */
 const MAX_EARLIER_PAGES = 10
@@ -49,19 +90,34 @@ export async function rereadMobileBotQuestion(
 ): Promise<Read | null> {
   const ticket = ++asked
   const key = readKey(hostKey, uid)
-  const page = await readBotItem(client, uid, { newest: true })
-  if (page.kind !== 'read' && !page.notFound) {
-    return null
+  try {
+    const page = await readBotItem(client, uid, { newest: true })
+    if (page.kind !== 'read' && !page.notFound) {
+      noteFailed(key, ticket)
+      return null
+    }
+    const read =
+      page.kind === 'read'
+        ? await backToQuestions(client, uid, questionIds, joined(reads.get(key), page.value))
+        : ('gone' as const)
+    if (ticket > (landed.get(key) ?? 0)) {
+      landed.set(key, ticket)
+      if (ticket >= (failed.get(key) ?? 0)) {
+        failed.delete(key)
+      }
+      const prev = reads.get(key)
+      if (!sameRead(prev, read)) {
+        publish(key, read)
+      } else if (prev !== undefined) {
+        reads.delete(key)
+        reads.set(key, prev)
+      }
+    }
+    return read
+  } catch (error) {
+    noteFailed(key, ticket)
+    throw error
   }
-  const read =
-    page.kind === 'read'
-      ? await backToQuestions(client, uid, questionIds, joined(reads.get(key), page.value))
-      : ('gone' as const)
-  if (ticket > (landed.get(key) ?? 0)) {
-    landed.set(key, ticket)
-    publish(key, read)
-  }
-  return read
 }
 
 /** The new page after what was read before, when the two meet. */
@@ -137,26 +193,54 @@ function watchQuestion(
   const key = `${hostKey}\0${botId}`
   let watch = bots.get(key)
   if (!watch) {
+    const executionHost = executionHostOfBotsKey(hostKey)
+    const eventsFromThisHost =
+      executionHost === undefined || executionHost === LOCAL_EXECUTION_HOST_ID
     const uids: Watch['uids'] = new Map()
-    const read = (one: string): void =>
-      void rereadMobileBotQuestion(client, hostKey, one, uids.get(one) ?? []).catch(() => null)
+    const inFlight = new Set<string>()
+    const pending = new Set<string>()
+    const read = (one: string): void => {
+      if (inFlight.has(one)) {
+        pending.add(one)
+        return
+      }
+      inFlight.add(one)
+      void rereadMobileBotQuestion(client, hostKey, one, uids.get(one) ?? [])
+        .catch(() => null)
+        .finally(() => {
+          inFlight.delete(one)
+          if (pending.delete(one) && uids.has(one)) {
+            read(one)
+          }
+        })
+    }
+    const needsRead = (one: string, ids: readonly (string | undefined)[]): boolean => {
+      const itemKey = readKey(hostKey, one)
+      const cached = reads.get(itemKey)
+      return (
+        (failed.get(itemKey) ?? 0) > (landed.get(itemKey) ?? 0) ||
+        cached === undefined ||
+        (cached !== 'gone' && lacksQuestion(cached, ids))
+      )
+    }
     watch = {
       uids,
       read,
       stop: startHostBotRefresh({
         client,
         appState: AppState,
+        eventsFromThisHost,
         // An older page that failed is read again, as a failed read is.
-        listed: () =>
-          [...uids].every(([one, ids]) => {
-            const read = reads.get(readKey(hostKey, one))
-            return read !== undefined && (read === 'gone' || !lacksQuestion(read, ids))
-          }),
+        listed: () => [...uids].every(([one, ids]) => !needsRead(one, ids)),
         interest: () => ({ botId, kinds: ['items'] }),
-        refresh: (changed) => {
-          const named = changed?.itemUids?.[botId]
-          for (const one of uids.keys()) {
-            if (!named || named.includes(one)) {
+        refresh: (changed, reason) => {
+          const named = reason === 'unlisted' ? undefined : changed?.itemUids?.[botId]
+          for (const [one, ids] of uids) {
+            const shouldRead =
+              reason === 'unlisted'
+                ? !inFlight.has(one) && needsRead(one, ids)
+                : !named || named.includes(one)
+            if (shouldRead) {
               read(one)
             }
           }

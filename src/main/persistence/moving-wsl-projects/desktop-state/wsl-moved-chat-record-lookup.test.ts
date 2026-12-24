@@ -19,3 +19,18 @@ it('resolves a row-less moved worktree on a drive its move mapped to the distro'
     seeded.cleanup()
   }
 })
+
+it('resolves a row-less moved worktree on a Windows drive, and no other folder there', async () => {
+  const seeded = await seedRecordedWslMove(MOVED_REPO, {
+    driveFolders: [
+      { letter: 'C', share: '\\\\wsl.localhost\\Ubuntu\\mnt\\c', folder: 'C:\\trees\\wt' }
+    ]
+  })
+  try {
+    const store = { getRepos: () => [] }
+    expect(rowlessWslMovedProjectForWorkspace(store, 'repo-1::C:\\trees\\wt')).toEqual(MOVED_REPO)
+    expect(rowlessWslMovedProjectForWorkspace(store, 'repo-1::C:\\trees\\other')).toBeNull()
+  } finally {
+    seeded.cleanup()
+  }
+})

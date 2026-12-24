@@ -394,6 +394,17 @@
     }
   },
   "chat": {
+    "turnEffects": {
+      "automationUpdated": "已更新“{{name}}”",
+      "automationCreated": "已创建“{{name}}”",
+      "title": "更改内容",
+      "remembered_other": "已记住 {{count}} 条信息"
+    },
+    "card": {
+      "savedForLater": "已保存“{{what}}”，供稍后查看",
+      "moreOptions": "更多选项",
+      "notNow": "暂不"
+    },
     "botContext": {
       "soulUpdated": "灵魂已更新",
       "bothUpdated": "灵魂与记忆已更新",
@@ -576,6 +587,8 @@
       "unavailable": "可视化不可用"
     },
     "notice": {
+      "configurationWarning": "{{agent}} 配置警告。查看详情",
+      "deprecationNotice": "{{agent}}：弃用通知。查看详情",
       "compaction": "上下文压缩",
       "contextCleared": "上下文已清除",
       "plan": "计划",
@@ -982,6 +995,14 @@
       "providerAccounts": "{{agent}} 账户",
       "providerAccountsNote": "这会更改此电脑上所有 {{agent}} 聊天使用的账户。",
       "accountOutUntil": "额度已用完，{{time}} 恢复",
+      "continuesAt": "将于 {{time}} 继续",
+      "continueAt": "在 {{time}} 继续",
+      "continueOnReset": "重置后继续",
+      "sessionReached": "已达会话上限",
+      "weeklyReached": "已达每周上限",
+      "weeklyModelReached": "已达模型每周上限",
+      "creditsReached": "已达额外用量上限",
+      "limitReached": "已达用量上限",
       "accountPercentUsed": "已用 {{value}}%"
     },
     "useImageUpload": {
@@ -1064,8 +1085,8 @@
       "chip": "目标",
       "exitMode": "退出目标模式",
       "placeholder": "描述你的目标，定义可衡量的结果以获得最佳结果",
-      "pursuing": "正在追求目标",
-      "set": "目标已设定",
+      "pursuing": "目标",
+      "set": "目标",
       "paused": "目标已暂停",
       "blocked": "目标受阻",
       "limited": "目标受限",
@@ -1194,6 +1215,14 @@
       "hint": "将所选文本作为引用添加到消息中"
     },
     "botCards": {
+      "step": {
+        "asks": "等待你处理",
+        "done": "已完成",
+        "current": "进行中",
+        "stopped": "已暂停",
+        "failed": "失败",
+        "todo": "未开始"
+      },
       "request": {
         "notSentTo": "未发送给",
         "asked": "已询问",
@@ -1238,8 +1267,6 @@
         "template": "模板",
         "dismiss": "忽略",
         "notSent": "无法发送给 bot。请重试",
-        "notNow": "暂不",
-        "heading": "新 bot",
         "runsOn": "使用 {{agent}} 运行",
         "runsOnLike": "使用 {{agent}} 运行，与 {{bot}} 相同",
         "asksFor": "要求使用 {{agent}}",
@@ -1269,7 +1296,6 @@
         "noCalls": "尚无调用",
         "lastCall": "上次调用：{{ago}}",
         "copied": "已复制",
-        "copyUrl": "复制 URL",
         "copyFailed": "重新复制"
       },
       "memory": {
@@ -1280,64 +1306,34 @@
         "openMemory": "打开记忆"
       },
       "google": {
-        "ended": "此 Google 设置已结束",
-        "receipt": {
-          "change": "更改",
-          "dismissed": "✓ 已关闭",
-          "imported": "✓ 你已添加团队的文件",
-          "chose": "✓ 你选择了“{{what}}”",
-          "signedInAs": "✓ 已以 {{email}} 身份登录",
-          "signedIn": "✓ 已登录",
-          "done": "✓ 已完成",
-          "takeOver": "✓ 接下来由 {{bot}} 接手",
-          "stopped": "设置已停止"
-        },
-        "heading": "连接 Google",
         "path": {
           "title": "要如何设置？",
-          "why": "你将自行创建 Google 应用，因此你的登录信息会保留在你的电脑上",
           "doIt": "帮我完成",
           "guideHere": "在这里指导我",
           "guideBrowser": "在我的浏览器中指导我",
           "doItNote": "由 {{bot}} 替你点击完成",
-          "guideHereNote": "你在 Orca 中点击操作",
-          "guideBrowserNote": "你在浏览器中点击操作"
+          "guideBrowserHow": "在这里一步步跟着指引点击操作",
+          "guideHereHow": "你在 Orca 中点击操作",
+          "stays": "你的登录信息会保留在你的电脑上"
         },
-        "notNow": "暂不",
         "progress": {
           "heading": "正在设置 Google",
-          "done": "已完成",
-          "waiting": "等待你处理",
-          "working": "工作中",
-          "stopped": "已停止",
-          "doneCount": "已完成 {{count}} 步",
-          "more": "+ 还有 {{count}} 步"
-        },
-        "account": {
-          "title": "我应该使用哪个 Google 账户？",
-          "personal": "个人账户",
-          "work": "工作账户",
-          "note": "所有 Google Cloud 页面都会以你选择的账户打开"
-        },
-        "services": {
-          "title": "我应该使用哪些 Google 服务？",
-          "note": "无论选择哪一项，我都能按姓名查找联系人。你之后还可以添加更多服务"
+          "waiting": "等待你处理"
         },
         "continue": "继续",
         "connect": {
-          "titleAccount": "登录以连接 {{email}}",
-          "title": "登录以连接",
-          "onComputer": "请在电脑上的 Orca 中登录 Google",
-          "signIn": "登录 Google"
+          "signIn": "登录 Google",
+          "finish": "登录以完成",
+          "inOrca": "在电脑上的 Orca 中操作",
+          "orOnComputer": "要使用 {{email}}，请在你的电脑上登录",
+          "signedInAs": "你已登录为 {{email}}",
+          "whichAccount": "{{bot}} 应该使用哪个账户？"
         },
-        "movedDown": "已在下方继续",
         "connected": {
-          "heading": "Google 已连接",
-          "canUse": "{{bot}} 可以使用 {{services}}"
+          "heading": "Google 已连接"
         },
         "copied": "已复制。请发送给你的 Google 管理员",
         "action": {
-          "onComputer": "如需“{{action}}”，请使用电脑上的 Orca",
           "makeNewKey": "新建密钥",
           "importKey": "导入密钥文件",
           "allow": "授权 {{services}}",
@@ -1349,14 +1345,12 @@
           "copyForAdmin": "复制给管理员",
           "checkAgain": "重新检查",
           "continue": "继续",
-          "startOver": "重新开始"
+          "startOver": "重新开始",
+          "orOnComputer": "请在电脑上的 Orca 中{{action}}"
         },
         "otherAccount": "切换账号",
         "letMe": "这一步我来做",
         "step": {
-          "headingCount": "轮到你了 · 第 {{n}} 步，共 {{total}} 步",
-          "watching": "正在观察页面",
-          "onComputer": "请在电脑上的 Google Cloud 中完成此操作",
           "account": "登录 Google",
           "project": "创建项目",
           "apis": "启用 {{services}}",
@@ -1367,14 +1361,10 @@
           "connect": "连接并检查"
         },
         "done": "完成",
-        "takeOver": "接下来交给 bot",
         "choice": {
           "gmail": "Gmail",
           "calendar": "Google 日历",
-          "files": "云端硬盘、文档和表格",
-          "gmailDescription": "搜索和阅读邮件、撰写草稿，经你同意后发送",
-          "calendarDescription": "查看、创建和调整日程",
-          "filesDescription": "查找、阅读和编辑文件"
+          "files": "云端硬盘、文档和表格"
         },
         "notes": {
           "project": {
@@ -1384,15 +1374,6 @@
           "apis": {
             "project": "确认顶部显示的项目是你刚刚创建的项目",
             "enable": "点击<b>下一步</b>，然后点击<b>启用</b>"
-          },
-          "branding": {
-            "start": "点击<b>开始</b>",
-            "name": "应用名称填写 <b>Orca</b>，用户支持电子邮件选择你的邮箱",
-            "external": "受众群体：<b>外部</b>",
-            "internal": "受众群体：<b>内部</b>",
-            "either": "受众群体：Gmail 账户选择<b>外部</b>，工作账户选择<b>内部</b>",
-            "contact": "联系信息中填写你的电子邮件地址",
-            "agree": "勾选 <b>I agree to the Google API Services: User Data Policy</b>，然后点击<b>创建</b>"
           },
           "links": {
             "domain": "在<b>应用网域</b>下，粘贴首页和隐私权政策链接",
@@ -1407,12 +1388,20 @@
             "type": "应用类型选择<b>桌面应用</b>，然后点击<b>创建</b>",
             "agent": "如果看到 <b>Use this client for an AI-powered agent</b>，请勾选",
             "download": "点击<b>下载 JSON</b>。Orca 会保存该密钥"
+          },
+          "branding": {
+            "accept": "勾选<b>我同意</b>，然后点击<b>创建</b>",
+            "app": "应用名称 <b>Orca</b>",
+            "begin": "点击<b>开始</b>",
+            "emails": "<b>支持</b>和<b>联系信息</b>填写你自己的邮箱",
+            "isEither": "受众群体：Gmail 选<b>外部</b>，工作账户选<b>内部</b>",
+            "isExternal": "受众群体<b>外部</b>",
+            "isInternal": "受众群体<b>内部</b>"
           }
         },
         "blocker": {
           "stoppedWhy": "设置已停止：{{reason}}",
           "stopped": "设置已停止",
-          "paused": "设置在“{{step}}”这一步暂停了。目前的进度都已保存",
           "yourTurn": "轮到你了：{{step}}",
           "noKey": "Orca 需要先获取应用密钥",
           "keyGone": "此应用的密钥已失效：它已在 Google Cloud 中被删除",
@@ -1422,82 +1411,60 @@
           "needsPermission": "快完成了：请授权 {{services}}。Google 会为每项服务显示一个复选框，请全部勾选",
           "apiOff": "{{services}} 已在 Google Cloud 中停用",
           "adminBlocked": "你公司的 Google 管理员已阻止 {{services}}",
-          "checkFailed": "Orca 无法检查 {{services}}"
+          "checkFailed": "Orca 无法检查 {{services}}",
+          "pausedHere": "已暂停在这里。目前的进度都已保存"
         },
-        "ownerStep": "第 {{step}} 步，共 3 步",
-        "adminRequest": "请在 Google 管理控制台（安全性 › API 控件 › 管理第三方应用访问权限）中将此 Google 应用标记为“可信”：{{clientId}}"
+        "adminRequest": "请在 Google 管理控制台（安全性 › API 控件 › 管理第三方应用访问权限）中将此 Google 应用标记为“可信”：{{clientId}}",
+        "account": {
+          "which": "使用哪个 Google 账户？"
+        },
+        "capsule": {
+          "stopped": "Google 设置已停止"
+        },
+        "changeAccount": "改用其他 Google 账户",
+        "changeServices": "更改 {{bot}} 可使用的内容",
+        "connectHow": "{{bot}} 会在 Google Cloud 中替你完成设置",
+        "connectTitle": "连接 Google",
+        "dontSetUp": "不设置 Google",
+        "endedCapsule": "Google 设置已结束",
+        "fallbackTitle": "Google 设置",
+        "keepChatting": "你可以继续聊天",
+        "letBot": "让 {{bot}} 来做",
+        "paused": "Google 设置已暂停",
+        "savedSoFar": "目前的进度都已保存",
+        "services": {
+          "canUse": "{{bot}} 可以使用哪些内容？",
+          "changesToo": "它可以读取和修改你选择的内容",
+          "findsNames": "它也可以在你的通讯录中按姓名查找联系人"
+        },
+        "stopSetup": "停止设置"
       },
       "importDone": {
-        "heading": "导入完成",
         "title": "{{name}} 已从 {{app}} 迁移过来",
-        "open": "打开",
-        "stayed": "留在 {{app}} 中的内容：{{things}}。未对 {{app}} 做任何更改",
         "unchanged": "未对 {{app}} 做任何更改",
-        "paused": "自动化已暂停，以免重复运行。请在 {{app}} 中关闭旧 bot 后再开启它们",
         "soulOnComputer": "请在电脑上的 Orca 中打开灵魂与记忆"
       },
-      "importPlan": {
-        "comes": "将迁移过来",
-        "changed": "将调整后迁移过来",
-        "already": "已存在",
-        "stays": "留在 {{app}} 中",
-        "fromAgain": "再次从 {{app}} 导入",
-        "from": "从 {{app}} 导入",
-        "selected": "已选择 {{chosen}}/{{total}} 项 · 密钥和登录信息绝不会被复制",
-        "importOne": "导入 1 项",
-        "importMany": "导入 {{count}} 项",
-        "askedOne": "已请求导入 1 项",
-        "askedMany": "已请求导入 {{count}} 项"
-      },
       "composio": {
-        "heading": "Composio",
-        "step": "第 {{index}} 步，共 {{total}} 步",
         "setUpTitle": "{{app}} 需要在 Composio 中完成一次性设置",
-        "setUpDeveloperApp": "在 {{app}} 的开发者网站上创建开发者应用。Composio 的 {{app}} 页面中有操作说明",
         "setUpAuthConfig": "在 Composio 中打开 Auth Configs，为 {{app}} 添加一个 Auth Config，并粘贴你的开发者应用的密钥",
-        "setUpCheckAgain": "回到这里，然后选择“重新检查”",
-        "setUpNotYet": "Composio 中还没有 {{app}} 的 Auth Config",
         "openAuthConfigs": "打开 Auth Configs",
         "appGuide": "{{app}} 页面",
         "checkAgain": "重新检查",
         "connectTitle": "连接 {{app}}",
         "connecting": "正在等待你在浏览器中完成登录",
-        "connectKeyNote": "将打开 Composio，以输入你的 {{app}} API 密钥。该密钥由 Composio 保管，而非 Orca",
-        "connectNote": "将在浏览器中打开 Composio 提供的 {{app}} 登录页面。此登录信息由 Composio 保管，而非 Orca",
-        "signInOnComposio": "请在 Composio 页面上登录 {{app}}",
         "openAgain": "再次打开",
-        "cancel": "取消",
         "keyFirst": "请先添加你的 Composio 密钥",
-        "connect": "连接 {{app}}",
-        "byHandCopy": "复制 {{bot}} 的地址",
-        "byHandPaste": "在 Composio 中打开项目设置，进入 Webhooks，然后粘贴该地址",
         "byHandOpen": "打开 Composio",
         "byHandDone": "完成",
-        "byHandDoneNote": "随后 Orca 会启用 {{trigger}}，并保存 Composio 的签名密钥",
-        "eventsTitle": "让 Composio 在 {{trigger}} 触发时调用 {{bot}}",
-        "eventsReplaceNote": "你的 Composio 项目已将事件发送到另一个地址。完成此设置后，事件将改为发送到这里，原地址将不再收到事件",
-        "eventsOneAddressNote": "Orca 会为你登录的账户启用 {{trigger}}。你的 Composio 项目的事件都会发送到 Orca 的同一个地址，再分别转给对应的 bot",
-        "eventsDone": "✓ 已设置",
-        "eventsChosenByHand": "在 Composio 中手动设置",
         "eventsReplace": "替换并设置",
-        "eventsSetUp": "立即设置",
-        "eventsByHand": "手动设置",
-        "keyAdded": "✓ 已添加密钥",
-        "declined": "已关闭",
         "keyRejectedTitle": "替换你的 Composio 密钥",
         "keyTitle": "添加你的 Composio 密钥",
         "keyRejectedNote": "Composio 不再接受已保存的密钥。请在 Composio 的 Settings 中打开 API Keys，新建一个密钥",
         "keyLabel": "Composio API 密钥",
         "keyPlaceholder": "粘贴你的密钥",
-        "keyPurposeOnHost": "你的 Composio 项目密钥可让 {{host}} 上的 bots 使用你在 Composio 中连接的应用。密钥保存在 {{host}} 上；bots 永远看不到它",
-        "keyPurpose": "你的 Composio 项目密钥让你的 bots 可以使用你在那里连接的应用。它保存在你的电脑上，bots 永远看不到它",
-        "checking": "检查中…",
         "replaceKey": "更换密钥",
         "addKey": "添加密钥",
         "getKey": "获取密钥",
-        "dismiss": "关闭",
-        "goneHeading": "需要设置",
-        "ready": "就绪",
         "goneTitle": "{{bot}} 目前无法使用 {{app}}",
         "readyTitle": "{{bot}} 现在可以使用 {{app}} 了",
         "goneDetail": "请在 bot 的“工具”中重新设置",
@@ -1507,20 +1474,13 @@
         "browse": "浏览更多应用"
       },
       "webhookSetup": {
-        "heading": "设置 Webhook",
-        "on": "已开启",
-        "hint": "将你的服务指向此 URL",
-        "gettingUrl": "正在获取 URL…",
-        "keyAndSecret": "密钥和签名密钥",
         "headerKey": "请求头密钥",
         "copy": "复制",
         "signingSecret": "签名密钥",
-        "noSecret": "无",
         "sampleCall": "示例调用",
-        "sampleNote": "会启动一次真实运行",
-        "send": "发送",
-        "copiedReceipt": "✓ 已复制 URL"
-      }
+        "send": "发送"
+      },
+      "finishOnComputer": "请在电脑上的 Orca 中完成"
     },
     "eventRow": {
       "running": "运行中",
@@ -1720,6 +1680,21 @@
       "waitingOnCommands_other": "正在等待 {{count}} 条命令执行完毕",
       "waitingOnTasks_one": "正在等待 {{count}} 个后台任务完成",
       "waitingOnTasks_other": "正在等待 {{count}} 个后台任务完成"
+    },
+    "question": {
+      "fromChat": "来自“{{chat}}”",
+      "saved": "问题已保存到“事项”",
+      "answer": "回答",
+      "notSent": "无法发送回答，请重试",
+      "movedOn": "这个问题已有回答",
+      "typeAnswer": "输入你的回答",
+      "answering": "正在回答“{{question}}”",
+      "stopAnswering": "停止回答",
+      "ownWords": "用自己的话回答",
+      "readMore": "轻点以阅读更多",
+      "wordsOnly": "这里只能用文字回答。关闭此栏后即可向聊天发送文件",
+      "noLongerOpen": "此问题已无需回答。关闭此栏即可返回聊天",
+      "openInItems": "在“事项”中打开"
     }
   },
   "common": {
@@ -2265,7 +2240,21 @@
       "viewedFile": "{{path}} 已查看"
     },
     "native-chat": {
+      "botRuns": {
+        "today": "今天",
+        "yesterday": "昨天",
+        "didNotFinish": "未完成",
+        "finished": "已完成",
+        "runs": "运行记录",
+        "since": "自 {{time}} 起运行了 {{count}} 次",
+        "all": "全部",
+        "count_other": "{{count}} 次运行"
+      },
       "botFold": {
+        "ranTimes": "已运行 {{count}} 次",
+        "didNotFinish": "{{count}} 次未完成",
+        "messages": "{{count}} 条消息",
+        "since": "自 {{time}} 起",
         "count": "{{count}} 条更新",
         "memoryUpdated": "已更新记忆",
         "toolAdded": "已添加工具",
@@ -2345,6 +2334,8 @@
         "sentAsGoal": "作为目标发送"
       },
       "connectorAsker": {
+        "captionPlace": "通过 {{place}}",
+        "caption": "{{name}}（通过 {{place}}）",
         "directMessage": "{{source}} 私信",
         "groupMessage": "{{source}} 群组私信",
         "you": "你",
@@ -2358,6 +2349,10 @@
         "via": "{{name}}（通过 {{bot}}）"
       },
       "slackMirror": {
+        "copyText": "复制文本",
+        "reasonEmpty": "没有可发布的内容",
+        "reasonTooLong": "消息过长，无法发布到 Slack",
+        "reasonFile": "文件过大，无法发布到 Slack",
         "switch": "将此聊天发布到 Slack",
         "delete": "从 Slack 中删除",
         "channel": "同时发布到 {{channel}} 中的话题",
@@ -7464,16 +7459,7 @@
       "changeTemplate": "更换“{{name}}”模板"
     },
     "connectorOffer": {
-      "connected": "已连接",
       "paused": "已暂停，等待 {{host}} 登录 Orca",
-      "onComputer": "请在电脑上的 Orca 中，通过此聊天里的卡片进行连接",
-      "addGitHubAccess": "请在电脑上的 Orca 中，通过此聊天里的卡片添加仓库或组织",
-      "addWorkspace": "请在电脑上的 Orca 中，通过此聊天里的卡片添加其他工作区",
-      "slack": "在 Slack 频道和私信中与 bot 聊天",
-      "google": "让 bot 在你的 Gmail、日历和云端硬盘中工作，并在收到新邮件时启动自动化",
-      "linear": "通过 @ 提及 bot 或将议题分配给它来移交议题，并在发生 Linear 事件时启动自动化",
-      "github": "通过 @ 提及把工作交给 bot，并在发生 GitHub 事件时启动自动化",
-      "heading": "连接服务",
       "connect": "连接 {{service}}"
     },
     "section": {
@@ -8071,6 +8057,20 @@
     },
     "items": {
       "chat": {
+        "card": {
+          "byYou": "由你操作",
+          "byAnotherAgent": "由另一个智能体操作",
+          "inChat": "在“{{chat}}”中",
+          "newStatus": "新增 · {{status}}",
+          "forOwner": "给 {{name}}",
+          "commented": "已评论 · {{status}}",
+          "linkedTo": "已关联 {{name}} · {{status}}",
+          "linked": "已关联 · {{status}}",
+          "itemsAdded_other": "已添加 {{count}} 个事项",
+          "itemsDone_other": "已完成 {{count}} 个事项",
+          "itemsUpdated_other": "已更新 {{count}} 个事项",
+          "fromChat": "来自“{{chat}}”"
+        },
         "opensInItems": "在“事项”中打开",
         "marked": "将 {{items}} 标记为已完成",
         "canceled": "取消了 {{items}}",
@@ -8667,6 +8667,8 @@
       "generic": "出了点问题，请重试"
     },
     "firstScreen": {
+      "settingUp": "正在设置 {{name}}",
+      "fewMoments": "这需要一点时间。",
       "stepCreate": "创建 bot",
       "startAgent": "启动 {{agent}}",
       "stepReply": "首条消息",
@@ -9032,6 +9034,12 @@
         "continue": "在 Slack 中继续",
         "adding": "正在将 {{name}} 添加到 Slack…",
         "ownApproval": "Slack 要求单独批准 {{name}}。"
+      },
+      "admin": {
+        "ask": "请求管理员批准",
+        "asked": "已通知你的 Slack 管理员。",
+        "check": "重新检查",
+        "denied": "Slack 未允许此操作。只有你的 Slack 管理员才能更改。"
       }
     },
     "cloudSignIn": {

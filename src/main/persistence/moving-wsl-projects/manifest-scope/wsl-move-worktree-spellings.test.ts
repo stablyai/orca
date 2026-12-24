@@ -5,24 +5,23 @@ import { tmpdir } from 'node:os'
 import { getDefaultWorkspaceSession } from '../../../../shared/orca-profiles/constants'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
-import {
-  composeWorktreeHostIdentity,
-  hostWorktreeTarget
-} from '../../../../shared/worktree/host-qualified-identity'
+import { hostWorktreeTarget } from '../../../../shared/worktree/host-qualified-identity'
 import {
   closeTestStores,
   createStore,
   makeRepo,
   makeWorktreeLineage,
-  testState,
-  writeDataFile
+  testState
 } from '../../persistence-test-harness'
 import {
   tabGroup,
   terminalTab,
   unifiedTab
 } from '../../__fixtures__/wsl-mover/wsl-mover-profile-rows'
-import { exportWslMoveManifest } from './wsl-move-manifest-export'
+import {
+  exportWslMoveManifest,
+  type WslMoveManifestExportRequest
+} from './wsl-move-manifest-export'
 
 // Git for Windows named the folder of a mapped drive `//…`; Git in the distro lists it `\\…`.
 const saved = 'app:://wsl.localhost/Ubuntu/home/u/app'
@@ -51,7 +50,10 @@ function profile(session: Partial<WorkspaceSessionState>, repoPath = saved.slice
   return store
 }
 
-function exported(store: ReturnType<typeof createStore>) {
+function exported(
+  store: ReturnType<typeof createStore>,
+  drives: Pick<WslMoveManifestExportRequest, 'driveFolders' | 'unmovedPaths'> = {}
+) {
   const result = exportWslMoveManifest(store, {
     migrationId: 'm1',
     now: () => new Date(0),
@@ -60,13 +62,14 @@ function exported(store: ReturnType<typeof createStore>) {
     generation: 1,
     repoIds: ['app'],
     folderWorkspaceIds: [],
-    mappedDrives: [{ letter: 'Q', share: '\\\\wsl.localhost\\Ubuntu' }]
+    mappedDrives: [{ letter: 'Q', share: '\\\\wsl.localhost\\Ubuntu' }],
+    ...drives
   })
   return { ...result, dormant: result.manifest.payload.dormantState! }
 }
 
 describe('exporting a project saved under two spellings of its folder', () => {
-  it('moves a chat listed under both once, with the terminals of either', () => {
+  it('counts a chat listed under both once, and moves the terminals of either', () => {
     // The window's name for a chat tab whose usual id is taken.
     const secondTab = 'structured-agent-session-chat-1:history-1'
     const store = profile({
@@ -97,9 +100,10 @@ describe('exporting a project saved under two spellings of its folder', () => {
     })
     const before = JSON.stringify(store.getWorkspaceSession())
 
-    const { dormant, blockers, workspaceIds } = exported(store)
+    const { dormant, blockers, workspaceIds, chatCount } = exported(store)
 
     expect(blockers).toEqual([])
+    expect(chatCount).toBe(2)
     const session = dormant.workspaceSession!
     expect(Object.keys(session.tabsByWorktree)).toEqual([moved])
     expect(session.tabsByWorktree[moved].map((tab) => tab.id)).toEqual(['tab-1', 'tab-2'])
@@ -108,18 +112,11 @@ describe('exporting a project saved under two spellings of its folder', () => {
         id: 'g1',
         worktreeId: moved,
         activeTabId: 'tab-1',
-        tabOrder: [
-          'tab-1',
-          'structured-agent-session-chat-1',
-          'structured-agent-session-chat-2',
-          'tab-2'
-        ]
+        tabOrder: ['tab-1', 'tab-2']
       }
     ])
     expect(session.unifiedTabs?.[moved].map((tab) => [tab.id, tab.groupId])).toEqual([
       ['tab-1', 'g1'],
-      ['structured-agent-session-chat-1', 'g1'],
-      ['structured-agent-session-chat-2', 'g1'],
       ['tab-2', 'g1']
     ])
     // Sleep and shell history still ask for both: a terminal can run under either.
@@ -241,23 +238,27 @@ describe('exporting a project saved under two spellings of its folder', () => {
     })
   })
 
-  it('refuses when one spelling holds two different sets of details', () => {
-    const full = profile({}).setWorktreeMeta(local(listed), {})
-    const row = (instanceId: string, comment: string) => ({ ...full, instanceId, comment })
-    writeDataFile({
-      repos: [makeRepo({ id: 'app', path: saved.slice('app::'.length) })],
-      worktreeMeta: { [listed]: full },
-      worktreeMetaByIdentity: {
-        'wt2:local:one': row('one', 'first'),
-        'wt2:local:two': row('two', 'second')
-      },
-      worktreeIdentityAliases: {
-        [composeWorktreeHostIdentity('local', saved)]: ['wt2:local:one', 'wt2:local:two']
-      }
+  it('leaves the share spellings of a Windows-drive workspace out of the one that moves', () => {
+    const drive = 'C:\\trees\\wt'
+    const unmoved = ['//wsl.localhost/Ubuntu/mnt/c/trees/wt', '\\\\wsl$\\Ubuntu\\mnt\\c\\trees\\wt']
+    const store = profile({
+      tabsByWorktree: Object.fromEntries(
+        [drive, ...unmoved].map((path, index) => {
+          const id = `app::${path}`
+          return [id, [terminalTab(`tab-${index}`, id, null, null)]]
+        })
+      )
     })
 
-    expect(exported(createStore()).blockers).toEqual([
-      "1 saved workspace details can't move with this project yet."
+    const { dormant, worktrees } = exported(store, {
+      driveFolders: [{ letter: 'C', share: '\\\\wsl.localhost\\Ubuntu\\mnt\\c', folder: drive }],
+      unmovedPaths: unmoved
+    })
+
+    const tabs = dormant.workspaceSession!.tabsByWorktree
+    expect(Object.entries(tabs).map(([id, rows]) => [id, rows.map((tab) => tab.id)])).toEqual([
+      ['app::/mnt/c/trees/wt', ['tab-0']]
     ])
+    expect(worktrees.map((row) => row.sourceWorktreeId)).toEqual([`app::${drive}`, listed])
   })
 })

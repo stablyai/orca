@@ -7,10 +7,7 @@ import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execu
 import { toWindowsWslUncPath } from '../../../../shared/file-access/wsl-paths'
 import type { PersistedState } from '../../../../shared/orca-profiles/persisted-state-types'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
-import {
-  parseWorkspaceKey,
-  worktreeWorkspaceKey
-} from '../../../../shared/workspace/identity/workspace-scope'
+import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import {
   composeWorktreeHostIdentity,
   getExecutionHostIdFromWorktreeHostIdentity,
@@ -34,11 +31,15 @@ import {
 import { collectSessionOwnerKeys } from '../../migrating-orcad-catalog/source/sessions/orcad-source-workspace-session-fragments'
 import { migrateWorktreeIdentity } from '../../tracking-repos/worktree-identity-migration'
 import { keepDestinationLineage } from '../../tracking-repos/worktree-identity-session-merge'
+import { isWslMoveWorktreeAt } from './wsl-move-unmoved-workspaces'
+import { joinWslMoveWorktreeIdentities, restampLineage } from './wsl-move-worktree-identities'
 
 type WslMoveSpellingScope = {
   distro: string
   repoIds: readonly string[]
   mappedDrives?: readonly WslMappedDrive[]
+  /** Folders whose saved rows stay on this computer. */
+  unmovedPaths?: readonly string[]
 }
 
 const SESSION_FIELD = 'dormantState.workspaceSession.'
@@ -48,11 +49,12 @@ const SESSION_VALUE_FIELDS = ORCAD_MIGRATION_PATH_FIELDS.flatMap(({ at, kind }) 
     : []
 )
 
-/** `state` itself when each folder has one spelling; `folded` lists the ids its copy re-keyed. */
+/** `state` itself when each folder has one spelling and one set of details; `folded` lists the ids
+ *  its copy re-keyed, and `unfolded` still shows the conflicts a fold would hide. */
 export function foldWslMoveWorktreeSpellings(
-  state: PersistedState,
+  saved: PersistedState,
   scope: WslMoveSpellingScope
-): { state: PersistedState; folded: string[] } {
+): { state: PersistedState; unfolded: PersistedState; folded: string[] } {
   const share: OrcadMigrationPathRewriter = {
     path: (value, form) => {
       const linux =
@@ -62,12 +64,17 @@ export function foldWslMoveWorktreeSpellings(
       return linux === null ? value : toWindowsWslUncPath(linux, scope.distro)
     }
   }
-  const ids = savedWorktreeIds(state, new Set(scope.repoIds))
+  const unmoved = new Set(scope.unmovedPaths)
+  // One left here must not fold into the spelling that moves, nor take its place.
+  const ids = savedWorktreeIds(saved, new Set(scope.repoIds)).filter(
+    (id) => !isWslMoveWorktreeAt(id, unmoved)
+  )
   const shareIds = new Map(ids.map((id) => [id, rewriteOrcadMigrationWorktreeId(id, share)]))
+  const unfolded = joinWslMoveWorktreeIdentities(saved, shareIds)
   if (new Set(shareIds.values()).size === ids.length) {
-    return { state, folded: [] }
+    return { state: unfolded, unfolded, folded: [] }
   }
-  const copy = copyForFold(state)
+  const copy = copyForFold(unfolded)
   const folded: string[] = []
   for (const [id, shareId] of shareIds) {
     if (id !== shareId) {
@@ -80,7 +87,7 @@ export function foldWslMoveWorktreeSpellings(
       folded.push(id)
     }
   }
-  return { state: copy, folded }
+  return { state: copy, unfolded, folded }
 }
 
 function foldWorktreeId(
@@ -100,27 +107,6 @@ function foldWorktreeId(
     state.worktreeMeta[shareId] = {
       ...meta,
       priorWorktreeIds: [...new Set([...(meta.priorWorktreeIds ?? []), id])]
-    }
-  }
-}
-
-/** Lineage names a workspace by instance too; a stamp that was already out of date stays so. */
-function restampLineage(state: PersistedState, id: string, from: string, to: string): void {
-  for (const lineage of Object.values(state.worktreeLineageById)) {
-    if (lineage.worktreeId === id && lineage.worktreeInstanceId === from) {
-      lineage.worktreeInstanceId = to
-    }
-    if (lineage.parentWorktreeId === id && lineage.parentWorktreeInstanceId === from) {
-      lineage.parentWorktreeInstanceId = to
-    }
-  }
-  const key = worktreeWorkspaceKey(id)
-  for (const lineage of Object.values(state.workspaceLineageByChildKey)) {
-    if (lineage.childWorkspaceKey === key && lineage.childInstanceId === from) {
-      lineage.childInstanceId = to
-    }
-    if (lineage.parentWorkspaceKey === key && lineage.parentInstanceId === from) {
-      lineage.parentInstanceId = to
     }
   }
 }
