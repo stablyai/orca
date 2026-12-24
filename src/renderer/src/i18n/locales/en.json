@@ -18480,7 +18480,7 @@
             "resumeInNewNativeChat": "Resume in New Chat",
             "resumeInNewCli": "Resume in New Terminal",
             "resumeInNewCliTooltipFork": "Start a new terminal agent session with a copy of this conversation.",
-            "resumeInNewCliTooltipChat": "This chat stays unchanged."
+            "resumeInNewCliTooltipChat": "This chat keeps its own session and any running work."
           },
           "AiVaultSessionDeleteDialog": {
             "description": "\"{{value0}}\" will be deleted. Once deleted, it will no longer be resumable from {{value1}}'s own command line either.",
@@ -24062,6 +24062,8 @@
         "showTerminal": "Show terminal"
       },
       "resumeInNewChat": {
+        "tooltipMove": "Moves the conversation to a new chat.",
+        "tooltipClose": "If the agent is still running, this terminal closes.",
         "hostUpdateRequired": "Update Orca on this host to continue in Chat UI.",
         "exitUnconfirmedFromTerminal": "{{agent}} is still running this conversation in this terminal. Quit {{agent}} here, then open this conversation from Session History.",
         "exitUnconfirmed": "{{agent}} is running this conversation in another terminal. Quit it there or close that terminal, then try again.",
@@ -25741,6 +25743,7 @@
     "tab": {
       "bar": {
         "SortableTabContextMenu": {
+          "openTerminalCopy": "Open a copy in terminal",
           "switchToTerminalView": "Continue in terminal",
           "switchToChatView": "Continue in chat",
           "allowAutoClose": "Allow Auto-Close",
@@ -26192,7 +26195,7 @@
         "composerDetailsSearchRow": "bottom row",
         "composerDetailsSearchBranch": "branch",
         "composerDetailsSearchFolder": "folder",
-        "continueInTerminalButtonTitle": "Show Continue in terminal button",
+        "continueInTerminalButtonTitle": "Show \"Open a copy in terminal\" button",
         "continueInTerminalButtonSearchCli": "CLI",
         "composerMarkdownTitle": "Format Markdown as you type",
         "composerMarkdownCopy": "Preview formatting in the message box. The agent receives your original Markdown.",

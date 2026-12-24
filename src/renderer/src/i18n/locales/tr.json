@@ -18371,7 +18371,7 @@
             "resumeInNewNativeChat": "Yeni sohbette sürdür",
             "resumeInNewCli": "Yeni terminalde sürdür",
             "resumeInNewCliTooltipFork": "Bu konuşmanın bir kopyasıyla terminalde yeni bir ajan oturumu başlatın.",
-            "resumeInNewCliTooltipChat": "Bu sohbet değişmeden kalır."
+            "resumeInNewCliTooltipChat": "Bu sohbet kendi oturumunu ve süren işlerini korur."
           },
           "AiVaultSessionDeleteDialog": {
             "description": "\"{{value0}}\" silinecek. Silindikten sonra artık {{value1}} aracının kendi komut satırından da devam ettirilemez.",
@@ -25611,6 +25611,7 @@
     "tab": {
       "bar": {
         "SortableTabContextMenu": {
+          "openTerminalCopy": "Terminalde bir kopya aç",
           "switchToTerminalView": "Terminalde devam et",
           "switchToChatView": "Sohbette devam et",
           "allowAutoClose": "Otomatik Kapatmaya İzin Ver",
@@ -26053,7 +26054,7 @@
         "claudeArtifactToolSearchPublish": "yayımla",
         "claudeArtifactToolSearchTokens": "tokenlar",
         "claudeArtifactToolTitle": "Claude Artifacts",
-        "continueInTerminalButtonTitle": "“Terminalde devam et” düğmesini göster",
+        "continueInTerminalButtonTitle": "“Terminalde bir kopya aç” düğmesini göster",
         "continueInTerminalButtonSearchCli": "CLI",
         "backgroundCompactionToggleLabel": "Arka planda bağlam sıkıştırmayı aç veya kapat",
         "backgroundCompactionTitle": "Arka planda bağlam sıkıştırma",

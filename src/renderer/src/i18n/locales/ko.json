@@ -17262,7 +17262,7 @@
             "resumeInNewNativeChat": "새 채팅에서 재개",
             "resumeInNewCli": "새 터미널에서 재개",
             "resumeInNewCliTooltipFork": "이 대화의 복사본으로 새 터미널 에이전트 세션을 시작합니다.",
-            "resumeInNewCliTooltipChat": "이 채팅은 그대로 유지됩니다."
+            "resumeInNewCliTooltipChat": "이 채팅은 자체 세션과 실행 중인 작업을 그대로 유지합니다."
           },
           "AiVaultSessionDeleteDialog": {
             "description": "\"{{value0}}\"이(가) 삭제됩니다. 삭제하면 {{value1}}의 자체 명령줄에서도 더 이상 재개할 수 없습니다.",
@@ -24504,6 +24504,7 @@
     "tab": {
       "bar": {
         "SortableTabContextMenu": {
+          "openTerminalCopy": "터미널에서 복사본 열기",
           "switchToTerminalView": "터미널에서 계속",
           "switchToChatView": "채팅에서 계속",
           "allowAutoClose": "자동 닫기 허용",
@@ -24952,7 +24953,7 @@
         "claudeArtifactToolSearchPublish": "게시",
         "claudeArtifactToolSearchTokens": "토큰",
         "claudeArtifactToolTitle": "Claude 아티팩트",
-        "continueInTerminalButtonTitle": "‘터미널에서 계속’ 버튼 표시",
+        "continueInTerminalButtonTitle": "‘터미널에서 복사본 열기’ 버튼 표시",
         "continueInTerminalButtonSearchCli": "CLI",
         "backgroundCompactionToggleLabel": "백그라운드 압축 전환",
         "backgroundCompactionTitle": "백그라운드 압축",
