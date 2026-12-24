@@ -58,6 +58,7 @@ export const EXECUTION_HOST_METHODS = [
   'agent.read',
   'agent.send',
   'agent.show',
+  'clientWrite.answer',
   'agent.wait',
   // Read state lives with the host whose worktree.ps reports it.
   'agentActivity.clear',

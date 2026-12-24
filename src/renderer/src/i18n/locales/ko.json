@@ -36669,5 +36669,13 @@
     "noticeSettingsLink": "설정 › 에이전트",
     "turnOff": "끄기",
     "gotIt": "확인"
+  },
+  "repoClone": {
+    "guidance": {
+      "runsOnTargetHost": "복제는 저장소가 저장될 컴퓨터에서 비대화형 모드(BatchMode=yes)로 실행되며, 이 컴퓨터가 아닌 해당 컴퓨터의 SSH 키와 에이전트를 사용합니다.",
+      "sshPassphrase": "암호로 보호된 키는 해당 컴퓨터에서 암호 입력을 요청할 수 없으므로, 해당 컴퓨터의 에이전트에 키를 추가한 뒤(ssh-add) 다시 시도하세요.",
+      "untrustedHostKey": "해당 컴퓨터는 아직 이 호스트 키를 신뢰하지 않습니다. 해당 컴퓨터의 셸에서 한 번 연결하여 known_hosts에 기록하세요.",
+      "httpsSignIn": "이 복제 작업은 로그인을 요청할 수 없으므로, Git에는 복제를 실행하는 컴퓨터에 저장된 이 호스트의 자격 증명이 필요합니다(GitHub의 경우 gh auth login으로 로그인한 다음 gh auth setup-git을 실행하세요). 저장된 계정이 여러 개라면 URL에 사용할 계정을 지정하세요: https://<username>@<host>/<owner>/<repo>.git"
+    }
   }
 }
