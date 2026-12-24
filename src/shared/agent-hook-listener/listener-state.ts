@@ -118,8 +118,6 @@ export type HookListenerState = {
    * one and its done deletes it.
    */
   childSessionIdsByPaneKey: Map<string, Set<string>>
-  /** Copilot panes whose lead turn is open, so a subagent's Stop is not the pane's. */
-  copilotOpenLeadTurnByPaneKey: Map<string, true>
   /** Active DSH background children and lead status fold continuity per pane. */
   dshPaneStateByPaneKey: Map<string, DshPaneState>
 }
@@ -179,7 +177,6 @@ export function createHookListenerState(
     lastLaunchTokenByPaneKey: new Map(),
     hermesTurnByPaneKey: new Map(),
     childSessionIdsByPaneKey: new Map(),
-    copilotOpenLeadTurnByPaneKey: new Map(),
     dshPaneStateByPaneKey: new Map()
   }
   legacyStatusAdapterByState.set(state, adapter)
@@ -244,7 +241,6 @@ function paneMaps(state: HookListenerState): Map<string, unknown>[] {
     state.musePaneStateByPaneKey,
     state.hermesTurnByPaneKey,
     state.childSessionIdsByPaneKey,
-    state.copilotOpenLeadTurnByPaneKey,
     state.dshPaneStateByPaneKey
   ]
 }

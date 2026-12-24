@@ -13,7 +13,8 @@ import { AgentHookServerIngestLaunch } from './server-ingest-launch'
 import {
   antigravityRefusedDoneRetryMs,
   programStatusHookYieldEndsAt,
-  programStatusLeaseRenewsHookRow
+  programStatusLeaseRenewsHookRow,
+  programStatusRowPayload
 } from './program-status/hook-precedence'
 import { deferProgramStatusRecheck } from './program-status/program-status-recheck'
 import type { ProgramStatusFacet } from '../../../shared/program-status/facet'
@@ -175,12 +176,9 @@ export abstract class AgentHookServerIngestTerminal extends AgentHookServerInges
     const replacesEndedAgent = programSpeaks && this.takesOverEndedAgentRow(paneKey, hearsProgram)
     const previous = replacesEndedAgent ? undefined : recorded
     mutationBefore ??= replacesEndedAgent ? recorded : undefined
-    // OSC 7501 names OpenCode 2 `opencode`; the row its hook or launch named keeps the generation.
     const payload: ParsedAgentStatusPayload =
-      event.fromProgramStatus === true &&
-      event.payload.agentType === 'opencode' &&
-      recorded?.payload.agentType === 'opencode2'
-        ? { ...event.payload, agentType: 'opencode2' }
+      event.fromProgramStatus === true
+        ? programStatusRowPayload(recorded, previous, event.payload)
         : event.payload
     // OpenCode 1 run loads hooks in-process; a hook during the command owns its status.
     const hookOwnsCommand =

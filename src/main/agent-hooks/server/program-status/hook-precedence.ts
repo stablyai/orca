@@ -112,6 +112,32 @@ export function programBlockKeptByHook(
     : undefined
 }
 
+/** The row an OSC 7501 report writes. */
+export function programStatusRowPayload(
+  recorded: EnrichedAgentHookEventPayload | undefined,
+  previous: EnrichedAgentHookEventPayload | undefined,
+  payload: ParsedAgentStatusPayload
+): ParsedAgentStatusPayload {
+  // OSC 7501 names OpenCode 2 `opencode`; the row its hook or launch named keeps the generation.
+  if (payload.agentType === 'opencode' && recorded?.payload.agentType === 'opencode2') {
+    return { ...payload, agentType: 'opencode2' }
+  }
+  // Copilot's reports name no prompt or tool, so a row they take over mid-turn keeps the hooks'.
+  if (
+    payload.agentType === 'copilot' &&
+    payload.sessionBoundary !== true &&
+    previous?.payload.agentType === 'copilot' &&
+    previous.payload.state !== 'done'
+  ) {
+    const { prompt, toolName, toolInput } = previous.payload
+    // The tool on the row may be the one just approved, not the one now waiting.
+    return payload.state === 'waiting'
+      ? { ...payload, prompt }
+      : { ...payload, prompt, toolName, toolInput }
+  }
+  return payload
+}
+
 /** Hook precedence ends at this time; undefined means no yield, Infinity means silence cannot end it. */
 export function programStatusHookYieldEndsAt(
   previous: EnrichedAgentHookEventPayload | undefined,
