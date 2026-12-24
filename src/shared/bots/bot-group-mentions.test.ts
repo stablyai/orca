@@ -191,6 +191,9 @@ it.each([
   '````\n```\n@everyone\n`````\n@Alice over to you',
   '@Alice\r````\r@everyone\r`x`\r`````',
   '- item\n    ````\n    ```\n    @everyone\n    ````\n@Alice check',
+  'See ```one\n@everyone\nend``` and @Alice check',
+  '- item\n\n      ````\n  @Alice check',
+  '- item\n\n      ````\n  @Alice check\n\n    ````\n    @everyone\n    ````',
   'See ````one ``` @everyone ``` two```` and ```@everyone``` then @Alice check'
 ])('ignores mentions inside backtick fences and spans: %j', (text) => {
   const room = { ...group, replyMode: { kind: 'all' as const } }

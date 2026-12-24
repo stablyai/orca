@@ -108,11 +108,21 @@ export type FencedBlock = {
   container: number
 }
 
-export type FencedLine = { line: Line; index: number; block: FencedBlock | null; closes: boolean }
+export type FencedLine = {
+  line: Line
+  index: number
+  block: FencedBlock | null
+  closes: boolean
+  indentedCode?: boolean
+}
 
 /** Every line from `from` with the fenced code block it opens, continues or closes. A block opened
  *  in a list item ends with the item, at the first non-blank line indented less than its text. */
-export function* fencedLines(text: string, from = 0): Generator<FencedLine> {
+export function* fencedLines(
+  text: string,
+  from = 0,
+  options?: { respectIndentedCode?: boolean }
+): Generator<FencedLine> {
   // The list items open at the line, innermost last.
   const items: Pick<ListItem, 'width' | 'contentColumn'>[] = []
   let block: FencedBlock | null = null
@@ -131,6 +141,15 @@ export function* fencedLines(text: string, from = 0): Generator<FencedLine> {
       yield { line, index, block, closes }
       block = closes ? null : block
       paragraph = false
+      continue
+    }
+    // Editing accepts deeply indented fences. Readers can instead treat them as literal code
+    // without losing the list stack needed for the following lines.
+    const margin = items.at(-1)?.contentColumn ?? 0
+    if (options?.respectIndentedCode && !blank && indent >= margin + 4) {
+      // The caller already handles top-level indented code, including trimmed drafts.
+      const indentedCode = margin > 0 && !paragraph
+      yield { line, index, block: null, closes: false, indentedCode }
       continue
     }
     const listed = blank ? null : parseListItem(line.text)
