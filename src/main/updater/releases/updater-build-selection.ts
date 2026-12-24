@@ -79,7 +79,7 @@ export abstract class UpdaterBuildSelection extends UpdaterMenuChecks {
       updater.allowDowngrade = true
       updater.disableDifferentialDownload = true
       updater.setFeedURL(getGenericUpdateFeedOptions(feed.url))
-      const attemptId = this.checkAttempts.begin()
+      const attemptId = this.beginUpdateCheckAttempt()
       await this.launchUpdateCheck(attemptId)
       this.handleSettledUpdateCheckPromise(attemptId)
     } catch (error) {
@@ -159,7 +159,7 @@ export abstract class UpdaterBuildSelection extends UpdaterMenuChecks {
 
       // Begin the pinned attempt before any async probe so a failing background preflight
       // cannot clear isPinnedBuildActive / allowDowngrade while we await HEAD.
-      const attemptId = this.checkAttempts.begin()
+      const attemptId = this.beginUpdateCheckAttempt()
       let useLegacyWindowsChannel = false
       if (process.platform === 'win32' && !hasDedicatedReleaseRepo(channel)) {
         // Pre-bridge historical tags only published latest*.yml; only fall back on a confirmed 404

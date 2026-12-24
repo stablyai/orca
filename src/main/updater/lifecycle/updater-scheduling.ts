@@ -92,7 +92,7 @@ export abstract class UpdaterScheduling extends UpdaterCheckFailure {
     // Track launch before delayed checking events so rapid focus/resume cannot start duplicates.
     this.backgroundCheckLaunchPending = true
     this.backgroundCheckPromotedToUserInitiated = false
-    const attemptId = this.checkAttempts.begin()
+    const attemptId = this.beginUpdateCheckAttempt()
     const launch = (): Promise<unknown> | undefined => {
       if (
         this.pendingQuitAndInstallTimer ||

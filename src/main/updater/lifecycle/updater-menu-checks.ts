@@ -108,7 +108,7 @@ export abstract class UpdaterMenuChecks extends UpdaterScheduling {
 
     // Set only for a fresh launch so an unconsumed bypass cannot leak into a later background check.
     this.ignoreUpdateDelayOnce = Boolean(options?.ignoreUpdateDelay)
-    const attemptId = this.checkAttempts.begin()
+    const attemptId = this.beginUpdateCheckAttempt()
     const launch = (): Promise<unknown> | undefined => {
       if (
         this.pendingQuitAndInstallTimer ||

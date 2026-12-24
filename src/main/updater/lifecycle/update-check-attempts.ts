@@ -1,4 +1,3 @@
-import { writeMainThreadDiagnosticMarker } from '../../diagnostics/main-thread-churn-probe'
 import { UPDATE_CHECK_SILENT_SETTLE_DELAY_MS, UPDATE_CHECK_STALL_TIMEOUT_MS } from './updater-state'
 
 /** Identifies the one update check in flight, so late events, promises, and timers from older checks are ignored. */
@@ -32,8 +31,6 @@ export class UpdateCheckAttempts {
     this.sequence += 1
     this.activeAttemptId = this.sequence
     this.armStallTimer(this.activeAttemptId)
-    // Timestamp attempts to correlate recurring retry-cadence warnings (#7576).
-    writeMainThreadDiagnosticMarker('updater-check-attempt')
     return this.activeAttemptId
   }
 

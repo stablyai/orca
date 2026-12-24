@@ -1,3 +1,4 @@
+import { writeMainThreadDiagnosticMarker } from '../../diagnostics/main-thread-churn-probe'
 import { isWindowsSignatureCheckUnavailableFailure } from '../../../shared/updater/updater-windows-signature-check'
 import { recordUpdaterLifecycle } from '../updater-lifecycle-diagnostics'
 import { getRetainedLinuxPackageManualInstallStatus } from '../linux-package/linux-package-downloaded-status'
@@ -51,6 +52,13 @@ export abstract class UpdaterCheckState extends UpdaterStatus {
 
   protected clearBackgroundCheckLaunchPending(): void {
     this.backgroundCheckLaunchPending = false
+  }
+
+  protected beginUpdateCheckAttempt(): number {
+    const attemptId = this.checkAttempts.begin()
+    // Timestamp attempts to correlate recurring retry-cadence warnings (#7576).
+    writeMainThreadDiagnosticMarker('updater-check-attempt')
+    return attemptId
   }
 
   protected async launchUpdateCheck(attemptId: number): Promise<unknown> {
