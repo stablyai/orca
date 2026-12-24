@@ -6,7 +6,7 @@ import { inlineRestriction } from './source-access'
 import { readDocument, saveSource } from './source-save'
 import type { OrcaWorkerApi } from 'orca/worker'
 import { discover, inside } from './discovery'
-import type { Location, OpenResult, Preview, SaveResult, Selection } from './protocol'
+import type { Location, OpenResult, Preview, SaveRequest, SaveResult, Selection } from './protocol'
 
 // Legacy workspace IDs can contain host paths that Orca omits from frame events.
 function workspaceKey(id: string) {
@@ -92,20 +92,21 @@ export default function activate(orca: OrcaWorkerApi) {
       const readOnlyReason = incomplete ? incompleteList : await inlineRestriction(target, info)
       return { kind: 'inline', text, digest, readOnlyReason }
     }
-    // Orca interprets both slashes as separators in editor.open.
-    if (sep === '/' && (target.includes('\\') || owner.workspace.path.includes('\\'))) {
+    const path = relative(owner.root, target)
+    // editor.open splits the relative path and strips trailing separators from the root.
+    if (sep === '/' && (path.includes('\\') || /\\\/*$/.test(owner.workspace.path))) {
       throw new Error('Orca cannot open a path containing a literal backslash. Rename it first.')
     }
     await orca.host.call('editor.open', {
       workspaceId: owner.workspace.id,
-      path: relative(owner.root, target).split(sep).join('/')
+      path: path.split(sep).join('/')
     })
     if (!input.hasDraft && owner.workspace.id !== workspace.id) {
       await orca.host.call('workspace.open', { workspaceId: owner.workspace.id })
     }
     return { kind: 'tab' }
   })
-  orca.panels.handle('context.save', async (input, { signal, panel }) => {
+  async function save(input: SaveRequest, signal: AbortSignal) {
     signal.throwIfAborted()
     const selected = await select(input)
     const { target } = selected
@@ -130,27 +131,35 @@ export default function activate(orca: OrcaWorkerApi) {
       const current = await workspaceLocations(input)
       requireInline(await current.ownership(target))
     }
-    const reportLate = (result: SaveResult) => {
-      // A timeout drops the normal reply, even if the exchange has already committed.
-      if (signal.aborted) {
-        orca.panels.post(
-          'context.saveFinished',
-          { workspaceKey: input.workspaceKey, target, previousDigest: input.digest, result },
-          { panel: panel.id }
-        )
-      }
-    }
     const pending = saveSource({ ...input, target }, checkOwnership, signal)
     saving.set(target, pending)
     try {
-      const saved = await pending
-      reportLate(saved)
-      return saved
-    } catch (error) {
-      reportLate({ error: error instanceof Error ? error.message : String(error) })
-      throw error
+      return await pending
     } finally {
       saving.delete(target)
+    }
+  }
+  orca.panels.handle('context.save', async (input, { signal, panel }) => {
+    const { workspaceKey, target, saveId } = input
+    function report(result: SaveResult) {
+      // The host can drop the reply before cancellation reaches this worker.
+      try {
+        orca.panels.post(
+          'context.saveFinished',
+          { workspaceKey, target, saveId, result },
+          { panel: panel.id }
+        )
+      } catch {
+        // A disconnected panel must not change the outcome of a committed save.
+      }
+    }
+    try {
+      const saved = await save(input, signal)
+      report(saved)
+      return saved
+    } catch (error) {
+      report({ error: error instanceof Error ? error.message : String(error) })
+      throw error
     }
   })
 }

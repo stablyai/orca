@@ -37,15 +37,12 @@ function errorText(error: unknown) {
   return error instanceof Error ? error.message : String(error)
 }
 
-orca.plugin.on('context.saveFinished', ({ workspaceKey, target, previousDigest, result }) => {
+orca.plugin.on('context.saveFinished', ({ workspaceKey, target, saveId, result }) => {
   const key = JSON.stringify([workspaceKey, target])
-  const visible = opened?.editor.dataset.key === key ? opened : null
-  const draft = drafts.get(key) ?? visible?.draft
-  if (!draft || draft.digest !== previousDigest) {
-    return
+  recordSave(key, saveId, result)
+  if (opened?.editor.dataset.key === key) {
+    opened.refresh?.()
   }
-  recordSave(key, draft, result)
-  visible?.refresh?.()
 })
 
 function collapse() {
@@ -93,7 +90,6 @@ async function openFile(file: Source, button: HTMLButtonElement, editor: HTMLEle
         original: result.text,
         text: result.text,
         digest: result.digest,
-        saving: false,
         message: ''
       }
     }
@@ -110,7 +106,7 @@ async function openFile(file: Source, button: HTMLButtonElement, editor: HTMLEle
       notice.textContent = errorText(error)
       return
     }
-    if (!draft.saving) {
+    if (draft.pending !== 'saving') {
       draft.readOnlyReason = `${errorText(error)} Copy your draft before discarding it.`
     }
   } finally {
@@ -151,45 +147,33 @@ function showEditor(
   }
   if (opened?.editor === editor) {
     opened.draft = draft
-    opened.refresh = draft.readOnlyReason ? showStatus : update
+    opened.refresh = update
   }
   if (draft.readOnlyReason) {
-    area.readOnly = true
     save.remove()
-    discard.hidden = draft.text === draft.original
-    showStatus()
     editor.querySelector('.hint')!.textContent = draft.readOnlyReason
-    return
   }
 
   function update() {
+    const saving = draft.pending === 'saving'
     const dirty = draft.text !== draft.original
     const oversized = dirty && tooLarge(draft.text)
-    area.readOnly = draft.saving
-    save.disabled = draft.saving || !dirty || oversized
-    discard.hidden = !dirty
-    discard.disabled = draft.saving
-    showStatus(draft.saving ? 'Saving…' : oversized ? inlineSizeWarning : draft.message)
+    area.readOnly = saving || Boolean(draft.readOnlyReason)
+    save.disabled = Boolean(draft.readOnlyReason || draft.pending) || !dirty || oversized
+    discard.hidden = !drafts.has(key)
+    discard.disabled = saving
+    showStatus(saving ? 'Saving…' : oversized ? inlineSizeWarning : draft.message)
   }
   area.oninput = () => {
     editDraft(key, draft, area.value)
     update()
   }
   save.onclick = async () => {
-    if (draft.saving || draft.text === draft.original || tooLarge(draft.text)) {
-      return
-    }
-    draft.saving = true
+    const saving = saveDraft(key, draft, selection)
     update()
-    try {
-      await saveDraft(key, draft, selection)
-    } finally {
-      draft.saving = false
-      if (area.isConnected) {
-        update()
-      } else if (opened?.editor.dataset.key === key) {
-        showEditor(opened.editor, file, selection, key, draft)
-      }
+    await saving
+    if (opened?.draft === draft) {
+      opened.refresh?.()
     }
   }
   area.onkeydown = (event) => {

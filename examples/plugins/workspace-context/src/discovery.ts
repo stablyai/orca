@@ -1,5 +1,6 @@
-import { readdir, readFile, realpath, stat } from 'node:fs/promises'
+import { readdir, realpath, stat } from 'node:fs/promises'
 import { basename, isAbsolute, join, relative, sep } from 'node:path'
+import { readSourceBytes } from './source-read'
 import type { Launch, Source } from './protocol'
 
 export function inside(root: string, path: string) {
@@ -159,11 +160,12 @@ export async function discover(
     if (!actual || (scope === 'Project' && !inside(root, actual))) {
       return fallback
     }
-    if ((await stat(actual)).size > 262144) {
+    const settingsFile = await readSourceBytes(actual, 256 * 1024)
+    if (!settingsFile) {
       return fallback
     }
     try {
-      const names: unknown = JSON.parse(await readFile(actual, 'utf8'))?.context?.fileName
+      const names: unknown = JSON.parse(settingsFile.data.toString('utf8'))?.context?.fileName
       const configured = typeof names === 'string' ? [names] : names
       if (Array.isArray(configured)) {
         const valid = configured.filter(

@@ -10,26 +10,33 @@ export type Draft = Preview & {
   workspaceKey: string
   file: Source
   original: string
-  saving: boolean
+  pending?: 'saving' | 'timedOut'
   message: string
   readOnlyReason?: string
 }
 
 export const drafts = new Map<string, Draft>()
-const receipts = new Map<string, string>()
-const saveErrors = new Map<string, string>()
+
+// A save can finish after its draft has been discarded.
+type SaveStatus = { pendingId?: string; receipt?: string; error?: string }
+const saves = new Map<string, SaveStatus>()
 
 export function discardDraft(key: string) {
   drafts.delete(key)
-  saveErrors.delete(key)
+  const status = saves.get(key)
+  if (status) {
+    status.error = undefined
+  }
 }
 
 export function draftStatus(key: string, message = '') {
-  return [message, saveErrors.get(key), receipts.get(key)].filter(Boolean).join(' ')
+  const status = saves.get(key)
+  return [message, status?.error, status?.receipt].filter(Boolean).join(' ')
 }
 
 function trackDraft(key: string, draft: Draft) {
-  if (draft.text !== draft.original) {
+  // A failed save may have restored another editor's version at this path.
+  if (draft.pending || draft.text !== draft.original || saves.get(key)?.error) {
     drafts.set(key, draft)
   } else {
     drafts.delete(key)
@@ -43,35 +50,55 @@ export function editDraft(key: string, draft: Draft, value: string) {
 }
 
 export async function saveDraft(key: string, draft: Draft, selection: Selection) {
-  const previousDigest = draft.digest
+  const saveId = crypto.getRandomValues(new Uint32Array(4)).join('-')
+  const status = { ...saves.get(key), pendingId: saveId }
+  saves.set(key, status)
+  draft.pending = 'saving'
+  trackDraft(key, draft)
   try {
     const saved = await orca.plugin.request('context.save', {
       ...selection,
+      saveId,
       text: draft.text,
-      digest: previousDigest
+      digest: draft.digest
     })
-    recordSave(key, draft, saved)
+    recordSave(key, saveId, saved)
   } catch (error) {
-    if (draft.digest === previousDigest) {
-      recordSave(key, draft, { error: error instanceof Error ? error.message : String(error) })
+    if (saves.get(key)?.pendingId !== saveId) {
+      return
     }
+    const message = error instanceof Error ? error.message : String(error)
+    if (error instanceof Error && 'code' in error && error.code === 'timeout') {
+      draft.pending = 'timedOut'
+      status.error = `${message}. Waiting for confirmation. Copy your edits before discarding this draft.`
+      return
+    }
+    recordSave(key, saveId, { error: message })
   }
 }
 
-export function recordSave(key: string, draft: Draft, result: SaveResult) {
-  if ('error' in result) {
-    saveErrors.set(key, result.error)
+export function recordSave(key: string, saveId: string, result: SaveResult) {
+  const status = saves.get(key)
+  if (!status || status.pendingId !== saveId) {
     return
   }
-  draft.original = result.text
-  draft.digest = result.digest
-  receipts.set(
-    key,
-    `Check the previous file for edits from other apps before removing it. ${result.recoveryPath}`
-  )
-  saveErrors.delete(key)
-  // Edits typed after a timeout still belong to the draft.
-  draft.message = draft.text === result.text ? 'Saved.' : ''
+  status.pendingId = undefined
+  if ('error' in result) {
+    status.error = result.error
+  } else {
+    status.error = undefined
+    status.receipt = `Check the previous file for edits from other apps before removing it. ${result.recoveryPath}`
+  }
+  const draft = drafts.get(key)
+  if (!draft?.pending) {
+    return
+  }
+  draft.pending = undefined
+  if (!('error' in result)) {
+    draft.original = result.text
+    draft.digest = result.digest
+    draft.message = draft.text === result.text ? 'Saved.' : ''
+  }
   trackDraft(key, draft)
 }
 

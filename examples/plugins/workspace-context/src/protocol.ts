@@ -25,6 +25,7 @@ export type Location = { workspaceKey: string }
 export type Selection = Location & { entry: string; target: string }
 export type Catalog = { sources: Source[] }
 export type Preview = { text: string; digest: string }
+export type SaveRequest = Selection & Preview & { saveId: string }
 export type Saved = Preview & { recoveryPath: string }
 export type SaveResult = Saved | { error: string }
 export type OpenResult = { kind: 'tab' } | ({ kind: 'inline'; readOnlyReason?: string } & Preview)
@@ -33,7 +34,7 @@ declare module 'orca' {
   interface PluginPanelEvents {
     'context.saveFinished': Location & {
       target: string
-      previousDigest: string
+      saveId: string
       result: SaveResult
     }
   }
@@ -43,7 +44,7 @@ declare module 'orca' {
     'context.scan': { input: Location; output: Catalog }
     'context.open': { input: Selection & { hasDraft?: boolean }; output: OpenResult }
     'context.save': {
-      input: Selection & { digest: string; text: string }
+      input: SaveRequest
       output: Saved
     }
   }

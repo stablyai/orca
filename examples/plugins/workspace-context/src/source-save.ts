@@ -4,6 +4,7 @@ import { access, mkdtemp, open, realpath, rm, type FileHandle } from 'node:fs/pr
 import { dirname, join } from 'node:path'
 import { accessWarning, hasBasicPermissions, inlineRestriction } from './source-access'
 import { exchangeFiles, exchangeWarning, fileIdentity, fileVersion } from './source-exchange'
+import { readSourceBytes } from './source-read'
 import { inlineEditLimit, inlineSizeWarning, type Preview, type Selection } from './protocol'
 
 function previewDigest(data: Buffer, identity: string) {
@@ -11,33 +12,16 @@ function previewDigest(data: Buffer, identity: string) {
 }
 
 export async function readDocument(target: string) {
-  const handle = await open(
-    target,
-    constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | constants.O_NONBLOCK
-  )
-  try {
-    const info = await handle.stat({ bigint: true })
-    if (!info.isFile() || info.size > inlineEditLimit) {
-      throw new Error(inlineSizeWarning)
-    }
-    const buffer = Buffer.alloc(inlineEditLimit + 1)
-    let size = 0
-    while (size < buffer.length) {
-      const { bytesRead } = await handle.read(buffer, size, buffer.length - size)
-      if (!bytesRead) {
-        break
-      }
-      size += bytesRead
-    }
-    const data = buffer.subarray(0, size)
-    if (data.length > inlineEditLimit || data.includes(0)) {
-      throw new Error('This file is outside the editable text limit.')
-    }
-    const text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(data)
-    return { text, digest: previewDigest(data, fileIdentity(info)), info }
-  } finally {
-    await handle.close()
+  const source = await readSourceBytes(target, inlineEditLimit)
+  if (!source) {
+    throw new Error(inlineSizeWarning)
   }
+  const { data, info } = source
+  if (data.includes(0)) {
+    throw new Error('Use valid Unicode text without null characters.')
+  }
+  const text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(data)
+  return { text, digest: previewDigest(data, fileIdentity(info)), info }
 }
 
 function sameOwner(file: BigIntStats, original: BigIntStats) {
