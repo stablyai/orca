@@ -70,6 +70,10 @@ export function planDeviceKeyFork(
     credentialKind: 'device-key',
     devicePublicKeyB64,
     forkedFrom: legacy.deviceId,
+    ...(legacy.createdByDeviceId ? { createdByDeviceId: legacy.createdByDeviceId } : {}),
+    ...(legacy.originClientInstanceId
+      ? { originClientInstanceId: legacy.originClientInstanceId }
+      : {}),
     ...(options.ephemeral ? { ephemeral: true as const } : {}),
     // Preserve orchestration ownership through migration.
     callerFingerprint: devicePrincipalOf(legacy).callerFingerprint,

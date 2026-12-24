@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { typedByOf } from './rpc-caller-typed-by'
 
-const runtime = (claim: { id: string; name: string } | null) => ({
+const runtime = (claim: { id: string; name: string } | { own: true } | null) => ({
   pairedDeviceAccount: () => claim,
   getConnectorCloud: () => ({ signedInAccount: () => 'acct-owner' })
 })
@@ -26,5 +26,17 @@ describe('where a message was typed', () => {
     expect(typedByOf({ caller: { kind: 'local-cli' }, runtime: runtime(null) })).toEqual({
       by: 'agent'
     })
+  })
+
+  it('stamps a phone paired straight to this host as the owner’s own', () => {
+    const device = { kind: 'paired-device', deviceId: 'phone' } as const
+    expect(typedByOf({ caller: device, runtime: runtime({ own: true }) })).toEqual({
+      by: 'device',
+      deviceId: 'phone',
+      own: true
+    })
+    expect(
+      typedByOf({ caller: { ...device, agent: true }, runtime: runtime({ own: true }) })
+    ).toEqual({ by: 'agent', deviceId: 'phone', own: true })
   })
 })
