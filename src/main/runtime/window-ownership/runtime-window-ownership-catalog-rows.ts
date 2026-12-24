@@ -19,14 +19,76 @@ import {
 } from '../../../shared/workspace/identity/workspace-scope'
 import { OWN_LINEAGE_STORE_KEY } from '../../../shared/worktree/lineage/cross-store-lineage-resolution'
 import type { WorkspaceLineageEdge } from '../../../shared/worktree/lineage-types'
+import { isNonProjectWorkspaceRow } from '../../../shared/window-ownership/project-membership-roots'
+import type { ItemGoneEvent } from '../../../shared/window-ownership/window-claim-mutations'
 import type { Worktree } from '../../../shared/worktree/types'
+import type { RuntimeStore } from '../construction/runtime-store-contract'
+import { prunePendingWorktreesForItemGone } from './runtime-window-ownership-bot-catalog'
 import type { RuntimeWindowOwnershipCatalogDeps } from './runtime-window-ownership-catalog'
 import { worktreeFromPairedOwnershipRow } from './paired-server-worktree-row'
 
 export const rowHostOf = (hostId?: string | null): ExecutionHostId =>
   normalizeExecutionHostId(hostId) ?? LOCAL_EXECUTION_HOST_ID
 
-export function collectUnfilteredCatalogRows(deps: RuntimeWindowOwnershipCatalogDeps) {
+// Keep the previous identities for ownership, but never use old rows to resolve new lineage.
+export class WindowMembershipScan {
+  private source?: readonly Worktree[]
+  private remaining?: Map<WorkspaceIdentity, Worktree>
+
+  read(scan: readonly Worktree[] | undefined): Iterable<Worktree> {
+    if (scan && scan !== this.source) {
+      this.source = scan
+      this.remaining = undefined
+    }
+    return scan ? (this.remaining?.values() ?? scan) : []
+  }
+
+  missingFrom(seen: ReadonlySet<WorkspaceIdentity>): ReadonlySet<WorkspaceIdentity> {
+    const missing = new Set<WorkspaceIdentity>()
+    for (const row of this.remaining?.values() ?? this.source ?? []) {
+      const identity = workspaceIdentityOf(rowHostOf(row.hostId), row.id)
+      if (!row.isArchived && !seen.has(identity) && !isNonProjectWorkspaceRow(row)) {
+        missing.add(identity)
+      }
+    }
+    return missing
+  }
+
+  remove(
+    event: ItemGoneEvent,
+    scan: readonly Worktree[] | undefined,
+    store: RuntimeStore | null
+  ): void {
+    this.read(scan)
+    if (!this.source) {
+      return
+    }
+    this.remaining ??= indexCatalogRowsByIdentity(this.source)
+    if (
+      event.kind === 'workspace' &&
+      store?.getWorktreeMetaForHost?.(event.workspaceKey, event.hostId)?.isArchived
+    ) {
+      // Archived parents still connect their descendants to the project.
+      const identity = workspaceIdentityOf(event.hostId, event.workspaceKey)
+      const row = this.remaining.get(identity)
+      if (row) {
+        this.remaining.set(identity, { ...row, isArchived: true })
+      }
+    } else {
+      prunePendingWorktreesForItemGone(this.remaining, event)
+    }
+  }
+
+  clear(): void {
+    this.source = undefined
+    this.remaining = undefined
+  }
+}
+
+export function collectUnfilteredCatalogRows(
+  deps: RuntimeWindowOwnershipCatalogDeps,
+  membershipScan?: WindowMembershipScan
+) {
   const store = deps.getStore()
   const rows: Worktree[] = []
   const seen = new Set<WorkspaceIdentity>()
@@ -39,8 +101,9 @@ export function collectUnfilteredCatalogRows(deps: RuntimeWindowOwnershipCatalog
     return true
   }
 
-  const localWorktrees =
-    deps.getWorkspaceRows()?.resolvedWorktrees() ?? deps.getCachedResolvedWorktrees() ?? []
+  const produced = deps.getWorkspaceRows()?.resolvedWorktrees()
+  const current = produced ?? deps.getCachedResolvedWorktrees()
+  const localWorktrees = produced ?? membershipScan?.read(current) ?? current ?? []
   const pendingCreated = deps.getPendingCreatedWorktrees?.()
   for (const wt of localWorktrees) {
     const hostId = rowHostOf(wt.hostId)
@@ -101,7 +164,8 @@ export function collectUnfilteredCatalogRows(deps: RuntimeWindowOwnershipCatalog
     }
   }
 
-  return { store, rows, installationIdByStoreKey, pairedMetaByIdentity }
+  const unavailableWorktrees = current ? undefined : membershipScan?.missingFrom(seen)
+  return { store, rows, installationIdByStoreKey, pairedMetaByIdentity, unavailableWorktrees }
 }
 
 export function findCatalogWorkspaceRow(

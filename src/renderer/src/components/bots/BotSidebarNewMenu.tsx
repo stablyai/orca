@@ -1,22 +1,15 @@
 import React from 'react'
-import {
-  Bot as BotIcon,
-  Download,
-  FolderPlus,
-  LayoutTemplate,
-  Link2,
-  Plus,
-  Users
-} from 'lucide-react'
+import { Download, FolderPlus, LayoutTemplate, Link2, Plus, Users } from 'lucide-react'
+import { BotFaceIcon } from '@/components/icons/BotFaceIcon'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
+import { MenuItemBlockedReason } from '@/components/ui/menu-item-blocked-reason'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { openBotShareLink } from './sharing/bot-share-receive-open'
@@ -46,7 +39,6 @@ export function BotSidebarNewMenu({
   const groupLabel = onNewFolder
     ? t('bots.folders.newChat', 'New group chat')
     : t('bots.groups.newGroup', 'New group')
-  const groupReasonId = React.useId()
   const newLabel = onNewFolder
     ? t('bots.folders.createMenu', 'New bot, group chat or folder')
     : t('bots.section.new', 'New bot or group')
@@ -73,32 +65,25 @@ export function BotSidebarNewMenu({
       </Tooltip>
       <DropdownMenuContent side="bottom" align="start" sideOffset={6}>
         <DropdownMenuItem onSelect={onNewBot}>
-          <BotIcon />
+          <BotFaceIcon />
           {newBotLabel}
         </DropdownMenuItem>
         {hideNewGroupWhenUnavailable && !canCreateGroup ? null : (
-          <>
-            <DropdownMenuItem
-              disabled={!canCreateGroup}
-              aria-describedby={canCreateGroup ? undefined : groupReasonId}
-              onSelect={onNewGroup}
-            >
-              <Users />
-              {groupLabel}
-            </DropdownMenuItem>
-            {!canCreateGroup ? (
-              <DropdownMenuLabel
-                id={groupReasonId}
-                variant="create"
-                inset
-                className="-mt-1.5 max-w-56"
-              >
-                <span className="text-balance">
-                  {t('bots.groups.needsTwo', 'Create at least two bots to start a group.')}
-                </span>
-              </DropdownMenuLabel>
-            ) : null}
-          </>
+          <MenuItemBlockedReason
+            reason={
+              canCreateGroup
+                ? null
+                : t('bots.groups.needsTwoBots', 'A group needs at least two bots.')
+            }
+            label={groupLabel}
+            side="right"
+            render={(blocked) => (
+              <DropdownMenuItem {...blocked} onSelect={onNewGroup}>
+                <Users />
+                {groupLabel}
+              </DropdownMenuItem>
+            )}
+          />
         )}
         {onNewFolder && (
           <DropdownMenuItem onSelect={onNewFolder}>

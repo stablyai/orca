@@ -11,10 +11,11 @@ export function maybeHandleStatusLineHook(
   pathname: string,
   body: unknown,
   onClaudeRateLimits: ((event: ClaudeStatusLineRateLimits) => void) | null,
-  onClaudeModel: (model: NonNullable<ReturnType<typeof readClaudeStatusLineModel>>) => void
+  onClaudeModel: (model: NonNullable<ReturnType<typeof readClaudeStatusLineModel>>) => void,
+  acceptsClaudeRoute: () => boolean
 ): boolean {
   if (pathname === CLAUDE_STATUSLINE_PATHNAME) {
-    const form = readClaudeStatusLineForm(body)
+    const form = acceptsClaudeRoute() ? readClaudeStatusLineForm(body) : null
     if (form) {
       const rateLimits = readClaudeStatusLineRateLimits(form)
       if (rateLimits) {

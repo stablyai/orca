@@ -103,6 +103,9 @@ export function syncAntigravityStatusLine(
   if (ours) {
     // Refresh the script in place: a newer Orca may have changed it.
     const saved = readSavedUserStatusLine(paths.savedUserStatusLinePath)
+    if (saved.kind === 'unreadable') {
+      return 'unreadable'
+    }
     const userCmd =
       saved.kind === 'ok' &&
       saved.statusLine.enabled !== false &&

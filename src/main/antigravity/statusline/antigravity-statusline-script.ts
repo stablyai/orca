@@ -1,4 +1,4 @@
-import { posixCurlCommand } from '../../agent-hooks/installation/scripts/hook-post-command'
+import { buildPosixFormHookPostCommand } from '../../agent-hooks/installation/scripts/hook-post-command'
 import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
 import {
   ANTIGRAVITY_STATUSLINE_MIN_POST_INTERVAL_SECONDS,
@@ -61,14 +61,16 @@ export function getAntigravityStatusLineScript(userCommand: string | null): stri
     '  printf \'%s\' "$orca_statusline_now" >"$orca_statusline_stamp" 2>/dev/null || :',
     'fi',
     // Detached with its own stdio so agy, which reads stdout to EOF, never waits for the post.
-    // Pass the hook token via curl -K - on stdin (never as a CLI arg) and bypass proxies for loopback.
-    `(printf 'header = "X-Orca-Agent-Hook-Token: %s"\\n' "$ORCA_AGENT_HOOK_TOKEN" | ${posixCurlCommand()} -sS --noproxy "127.0.0.1" -K - -X POST "http://127.0.0.1:\${ORCA_AGENT_HOOK_PORT}${ANTIGRAVITY_STATUSLINE_PATHNAME}" \\`,
-    '  --connect-timeout 0.5 --max-time 1.5 \\',
-    '  -H "Content-Type: application/x-www-form-urlencoded" \\',
-    '  --data-urlencode "paneKey=${ORCA_PANE_KEY}" \\',
-    '  --data-urlencode "env=${ORCA_AGENT_HOOK_ENV}" \\',
-    '  --data-urlencode "version=${ORCA_AGENT_HOOK_VERSION}" \\',
-    '  --data-urlencode "payload=${payload}") </dev/null >/dev/null 2>&1 &',
+    '(',
+    ...buildPosixFormHookPostCommand({
+      pathname: ANTIGRAVITY_STATUSLINE_PATHNAME,
+      dataUrlencodeFields: [
+        'paneKey=${ORCA_PANE_KEY}',
+        'env=${ORCA_AGENT_HOOK_ENV}',
+        'version=${ORCA_AGENT_HOOK_VERSION}'
+      ]
+    }),
+    ') </dev/null >/dev/null 2>&1 &',
     'exit "$orca_statusline_status"',
     ''
   ].join('\n')

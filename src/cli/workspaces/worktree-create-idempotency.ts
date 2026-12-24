@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { WORKTREE_CREATE_REPLAY_ONLY_RUNTIME_CAPABILITY } from '../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
 import type { RuntimeWorktreeCreateResult } from '../../shared/worktree/catalog/runtime-worktree-contracts'
+import { followUpEnvironmentArgs } from '../hosts/remote-server-selection'
 import { renderCommand } from '../orchestration/recovery/orchestration-mutation-recovery'
 import {
   recoverableOrchestrationArgs,
@@ -11,6 +12,7 @@ import { readRetryRequestFlag } from '../orchestration/recovery/retry-request-fl
 import type { RuntimeClient } from '../runtime/client'
 import { isRequestUnsent } from '../runtime/connection/client-error-recovery'
 import { RuntimeClientError, RuntimeRpcFailureError } from '../runtime/connection/types'
+import { readStatusCapabilities, withMemberSelectionCheck } from './worktree-create-capabilities'
 import { callNamingParentEnvironment } from './worktree-parent-environment'
 import { withSetupDecisionRecovery } from './worktree-setup-decision-recovery'
 
@@ -20,22 +22,6 @@ const AMBIGUOUS_WORKTREE_CREATE_CODES = new Set([
   'remote_runtime_unavailable',
   'invalid_runtime_response'
 ])
-
-function readStatusCapabilities(raw: unknown): readonly string[] | null {
-  if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) {
-    return null
-  }
-  if (!('capabilities' in raw) || raw.capabilities === undefined) {
-    return []
-  }
-  if (
-    !Array.isArray(raw.capabilities) ||
-    !raw.capabilities.every((item): item is string => typeof item === 'string')
-  ) {
-    return null
-  }
-  return raw.capabilities
-}
 
 export function readWorktreeCreateRetryRequestFlag(
   flags: Map<string, string | boolean>,
@@ -49,6 +35,16 @@ export function readWorktreeCreateRetryRequestFlag(
     )
   }
   return retryRequestId
+}
+
+function worktreeCheckCommand(
+  flags: ReadonlyMap<string, string | boolean>,
+  executable = resolveOrchestrationCliExecutable()
+): string[] | undefined {
+  if (flags.has('pairing-code')) {
+    return undefined
+  }
+  return [executable, 'worktree', 'ps', ...followUpEnvironmentArgs(flags), '--json']
 }
 
 export async function createWorktreeIdempotently(args: {
@@ -80,16 +76,19 @@ export async function createWorktreeIdempotently(args: {
               )
             }
             if (!capabilities.includes(WORKTREE_CREATE_REPLAY_ONLY_RUNTIME_CAPABILITY)) {
-              const cli = resolveOrchestrationCliExecutable()
+              const command = worktreeCheckCommand(args.flags)
+              const check = command
+                ? `\`${renderCommand(command)}\``
+                : 'the worktree list on the same paired server'
               throw new RuntimeClientError(
                 'incompatible_runtime',
-                `This Orca host cannot enforce replay-only --retry-request for worktree create. Nothing was created by this attempt, but the earlier create may still have succeeded; inspect \`${cli} worktree ps --json\` before deciding whether to create a new worktree.`,
+                `This Orca host cannot enforce replay-only --retry-request for worktree create. This attempt created nothing. The earlier create may still have succeeded. Check ${check} before starting a new one.`,
                 {
                   effectsApplied: false,
                   requestSent: false,
                   requires: WORKTREE_CREATE_REPLAY_ONLY_RUNTIME_CAPABILITY,
                   nextSteps: [
-                    `Check whether the earlier worktree was created with \`${cli} worktree ps --json\`.`,
+                    `Check ${check} for the earlier worktree.`,
                     'Update Orca on the execution host before relying on --retry-request for worktree create.'
                   ]
                 }
@@ -108,7 +107,7 @@ export async function createWorktreeIdempotently(args: {
       args.client,
       'worktree.create',
       payload,
-      callOptions
+      withMemberSelectionCheck(args.create, payload, callOptions, args.retryRequestId)
     ).catch((error: unknown) => {
       if (!dispatched) {
         throw error
@@ -146,17 +145,12 @@ export function attachWorktreeCreateRecovery(
   const retryCommand = recoverable
     ? [executable, ...recoverable, '--retry-request', requestId]
     : undefined
-  const hasPairingCode = typeof flags.get('pairing-code') === 'string'
-  const environment = flags.get('environment')
-  const envArgs = typeof environment === 'string' ? ['--environment', environment] : []
-  const checkCommand = hasPairingCode
-    ? undefined
-    : [executable, 'worktree', 'ps', ...envArgs, '--json']
+  const checkCommand = worktreeCheckCommand(flags, executable)
   const nextSteps = [
     `Worktree "${name}" may still finish being created on the host; do not start a fresh create without checking first.`,
     checkCommand
       ? `Check whether it already exists with: ${renderCommand(checkCommand)}`
-      : `Check whether it already exists with \`${executable} worktree ps --json\` against the same host.`,
+      : 'Run worktree ps --json with the same pairing code to check whether it already exists.',
     retryCommand
       ? `To join the in-flight create or replay its result without creating a duplicate, rerun: ${renderCommand(retryCommand)} (if it reports retry_not_replayable, check worktree ps before starting a fresh create).`
       : `To join the in-flight create or replay its result without creating a duplicate, rerun the exact same command with --retry-request ${requestId} (if it reports retry_not_replayable, check worktree ps before starting a fresh create).`

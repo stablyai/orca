@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Text, View } from 'react-native'
 import {
   ANTIGRAVITY_USAGE_SOURCES,
@@ -13,6 +13,7 @@ import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { spacing, typography } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
+import { isRpcDeliveryUnknown } from '../transport/rpc/rpc-delivery-ambiguity'
 import {
   antigravityUsageSourceRead,
   antigravityUsageSourceWrite
@@ -65,8 +66,11 @@ export function useHostAntigravityUsageSource({
 } {
   const [source, setSource] = useState<AntigravityUsageSource | null>(null)
   const [saving, setSaving] = useState(false)
+  const scope = useRef(0)
 
   useEffect(() => {
+    scope.current += 1
+    setSaving(false)
     if (!client || !connected) {
       setSource(null)
       return
@@ -88,6 +92,7 @@ export function useHostAntigravityUsageSource({
       })
     return () => {
       cancelled = true
+      scope.current += 1
     }
   }, [client, connected, reloadKey])
 
@@ -95,6 +100,7 @@ export function useHostAntigravityUsageSource({
     if (!client || !connected || saving || next === source) {
       return null
     }
+    const currentScope = scope.current
     const previous = source
     setSource(next)
     setSaving(true)
@@ -103,15 +109,30 @@ export function useHostAntigravityUsageSource({
         antigravityUsageSource: next
       })
       const confirmed = antigravityUsageSourceWrite.interpret(response)
-      if (confirmed) {
+      if (confirmed && scope.current === currentScope) {
         setSource(confirmed)
       }
       return null
     } catch (error) {
-      setSource(previous)
+      const response =
+        scope.current === currentScope && isRpcDeliveryUnknown(error)
+          ? await antigravityUsageSourceRead.request(client, undefined).catch(() => null)
+          : null
+      const recovered = response && antigravityUsageSourceRead.interpret(response)
+      if (scope.current === currentScope) {
+        setSource(recovered && recovered.accepted ? recovered.value : previous)
+      }
+      if (
+        scope.current !== currentScope ||
+        (recovered && recovered.accepted && recovered.value === next)
+      ) {
+        return null
+      }
       return error instanceof Error ? error.message : String(error)
     } finally {
-      setSaving(false)
+      if (scope.current === currentScope) {
+        setSaving(false)
+      }
     }
   }
 
@@ -153,6 +174,7 @@ export function AntigravityUsageSourcePicker({
       <MobileSegmentedControl<AntigravityUsageSource>
         segments={sourceSegments(t)}
         selected={source}
+        disabled={saving || disabled}
         onSelect={(value) => {
           if (!saving && !disabled) {
             onSelect(value)

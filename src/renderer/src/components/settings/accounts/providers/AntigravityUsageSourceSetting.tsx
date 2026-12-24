@@ -110,7 +110,9 @@ export function AntigravityUsageSourceSetting({
                 'accounts.antigravity.usageSource.unavailable',
                 'Host setting unavailable'
               )}
-            />
+            >
+              {source ? sourceLabel(source, t) : undefined}
+            </SelectValue>
           </SelectTrigger>
           <SelectContent>
             {availableSources.map((option) => (

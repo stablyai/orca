@@ -1,3 +1,5 @@
+import { resolveLocalAccountUsageTarget } from '../../../shared/agent-accounts/local-account-runtime'
+import { createAntigravityAccountUsageRecorder } from '../../rate-limits/providers/antigravity/antigravity-account-usage'
 import { hasAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import {
   antigravityUsageReadsAcp,
@@ -28,6 +30,8 @@ export function attachAntigravityUsageSource(
   store: Store,
   rateLimits: RateLimitService
 ): (updates: Partial<GlobalSettings>, settings: GlobalSettings) => void {
+  rateLimits.setAntigravityFetchTarget(resolveLocalAccountUsageTarget(store.getSettings()))
+  rateLimits.setAntigravityAccountUsageRecorder(createAntigravityAccountUsageRecorder())
   rateLimits.setAntigravityUsageSourceResolver(() =>
     normalizeAntigravityUsageSource(store.getSettings().antigravityUsageSource)
   )

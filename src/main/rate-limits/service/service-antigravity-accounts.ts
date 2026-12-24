@@ -149,7 +149,7 @@ export abstract class RateLimitServiceAntigravityAccounts extends RateLimitServi
     // Clear outgoing active usage synchronously before awaiting cache I/O so old meters never show under the new account.
     this.abortAntigravityUsageFetch()
     this.liveAntigravityUsage = null
-    const generation = (this.antigravityFetchGeneration += 1)
+    this.antigravityFetchGeneration += 1
     const snapshotGeneration = (this.antigravitySnapshotGeneration += 1)
     this.activeFailureStreakByProvider.antigravity = 0
     this.providerUsageGate.clearSuspendedReading('antigravity')
@@ -158,7 +158,7 @@ export abstract class RateLimitServiceAntigravityAccounts extends RateLimitServi
     this.updateState({ ...this.state, antigravity: nextAgy })
     const stillOwnsTarget = (): boolean =>
       snapshotGeneration === this.antigravitySnapshotGeneration &&
-      this.ownsTarget(generation, targetKey)
+      localAccountRuntimeTargetKey(this.antigravityFetchTarget) === targetKey
     if (recorder) {
       const nameGen = this.displayNames.capture()
       const opts = { recorder, target, outgoingId, previous, stillOwnsTarget }
@@ -293,6 +293,7 @@ export abstract class RateLimitServiceAntigravityAccounts extends RateLimitServi
     }
     this.publishReconciledAccounts(finish.accounts, targetKey, nameGeneration, snapshotGen)
     if (finish.switched) {
+      this.liveAntigravityUsage = null
       // Login changed mid-fetch; drop the stale reading and queue one fresh read for the new login.
       this.antigravityFetchGeneration += 1
       const enabled = this.isProviderUsageEnabled('antigravity')

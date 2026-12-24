@@ -10,9 +10,38 @@ import * as readingFetch from './antigravity-reading-fetch'
 import { stampAttributedAntigravityReading } from './antigravity-reading-fetch'
 import { RateLimitServiceFetchPolicy } from './service-fetch-policy'
 import type { AntigravityUsageSourceResolver } from './service-types'
-import { hasUsageWindows, withoutResetWindows } from './service-result-policy'
+import { hasWindowsOrPrepaidBalance } from '../../../shared/agent-usage/display/usage-provider-windows'
+import { withoutResetWindows } from './service-result-policy'
+
+function readingCompatibleWithSource(
+  reading: ProviderRateLimits,
+  source: AntigravityUsageSource
+): boolean {
+  const meta = reading.usageMetadata
+  const labels = [meta?.source, ...(meta?.attemptedSources ?? [])].filter(Boolean)
+  if (source === 'acp') {
+    return !labels.includes('live-session')
+  }
+  return (
+    source === 'both' || (labels.length > 0 && labels.every((label) => label === 'live-session'))
+  )
+}
+
+function preserveAntigravityRetry(
+  reading: ProviderRateLimits,
+  previous: ProviderRateLimits | null,
+  now: number
+): ProviderRateLimits {
+  const retryAtMs = previous?.usageMetadata?.retryAtMs
+  return retryAtMs !== undefined && retryAtMs > Math.max(now, reading.usageMetadata?.retryAtMs ?? 0)
+    ? { ...reading, usageMetadata: { ...reading.usageMetadata, retryAtMs } }
+    : reading
+}
 
 export abstract class RateLimitServiceAntigravitySource extends RateLimitServiceFetchPolicy {
+  protected antigravityUsageSourceResolver: AntigravityUsageSourceResolver | null = null
+  protected liveAntigravityUsage: ProviderRateLimits | null = null
+
   setAntigravityUsageSourceResolver(resolver: AntigravityUsageSourceResolver): void {
     this.antigravityUsageSourceResolver = resolver
   }
@@ -24,18 +53,27 @@ export abstract class RateLimitServiceAntigravitySource extends RateLimitService
   }
 
   applyAntigravityUsageSourceChange(source: AntigravityUsageSource): void {
-    if (!this.isProviderUsageEnabled('antigravity')) {
+    if (this.antigravityFetchTarget.runtime !== 'host') {
       return
     }
     this.antigravityFetchGeneration += 1
     this.activeFailureStreakByProvider.antigravity = 0
+    if (source === 'acp') {
+      this.liveAntigravityUsage = null
+    }
+    const suspended = this.providerUsageGate.peekSuspendedReading('antigravity')
+    if (suspended && !readingCompatibleWithSource(suspended, source)) {
+      this.providerUsageGate.clearSuspendedReading('antigravity')
+    }
+    if (!this.isProviderUsageEnabled('antigravity')) {
+      return
+    }
     if (source === 'statusline') {
       this.updateState({ ...this.state, antigravity: this.antigravityUsageWithoutAcp() })
       return
     }
     if (source === 'acp') {
-      this.liveAntigravityUsage = null
-      if (this.state.antigravity?.usageMetadata?.source === 'live-session') {
+      if (this.state.antigravity && !readingCompatibleWithSource(this.state.antigravity, source)) {
         this.updateState({ ...this.state, antigravity: null })
       }
       return
@@ -44,7 +82,7 @@ export abstract class RateLimitServiceAntigravitySource extends RateLimitService
     const live = this.liveAntigravityUsage
       ? withoutResetWindows(this.liveAntigravityUsage, now)
       : null
-    if (live && hasUsageWindows(live)) {
+    if (live && hasWindowsOrPrepaidBalance(live)) {
       const current = this.state.antigravity
         ? withoutResetWindows(this.state.antigravity, now)
         : null
@@ -52,7 +90,7 @@ export abstract class RateLimitServiceAntigravitySource extends RateLimitService
         ...this.state,
         antigravity:
           pickFresherAntigravityReading(
-            current && hasUsageWindows(current) ? current : null,
+            current && hasWindowsOrPrepaidBalance(current) ? current : null,
             live,
             now
           ) ?? live
@@ -126,9 +164,11 @@ export abstract class RateLimitServiceAntigravitySource extends RateLimitService
       target.runtime === 'host' && source === 'both' && this.liveAntigravityUsage
         ? withoutResetWindows(this.liveAntigravityUsage, now)
         : null
-    return live && hasUsageWindows(live)
-      ? (pickFresherAntigravityReading(incoming, live, now) ?? incoming)
-      : incoming
+    const chosen =
+      live && hasWindowsOrPrepaidBalance(live)
+        ? (pickFresherAntigravityReading(incoming, live, now) ?? incoming)
+        : incoming
+    return preserveAntigravityRetry(chosen, incoming, now)
   }
 
   protected getAntigravityUsageSource(): AntigravityUsageSource {
@@ -138,11 +178,11 @@ export abstract class RateLimitServiceAntigravitySource extends RateLimitService
   protected antigravityUsageWithoutAcp(now: number = Date.now()): ProviderRateLimits {
     const candidate =
       this.liveAntigravityUsage ??
-      (this.state.antigravity?.usageMetadata?.source === 'live-session'
+      (this.state.antigravity && readingCompatibleWithSource(this.state.antigravity, 'statusline')
         ? this.state.antigravity
         : null)
     const current = candidate ? withoutResetWindows(candidate, now) : null
-    if (current && hasUsageWindows(current)) {
+    if (current && hasWindowsOrPrepaidBalance(current)) {
       return current
     }
     return {
@@ -162,7 +202,23 @@ export abstract class RateLimitServiceAntigravitySource extends RateLimitService
 
   ingestLiveAntigravityRateLimits(reading: ProviderRateLimits): void {
     const source = this.getAntigravityUsageSource()
-    if (!this.isProviderUsageEnabled('antigravity') || !antigravityUsageReadsStatusLine(source)) {
+    const target = this.antigravityFetchTarget
+    if (
+      target.runtime !== 'host' ||
+      !this.isProviderUsageEnabled('antigravity') ||
+      !antigravityUsageReadsStatusLine(source)
+    ) {
+      return
+    }
+    const signal = this.providerUsageAbortSignal('antigravity')
+    const generation = this.antigravityFetchGeneration
+    const targetKey = localAccountRuntimeTargetKey(target)
+    const isCurrent = () =>
+      !signal.aborted &&
+      generation === this.antigravityFetchGeneration &&
+      localAccountRuntimeTargetKey(this.antigravityFetchTarget) === targetKey
+    const current = withoutResetWindows(reading, Date.now())
+    if (current.status === 'ok' && !hasWindowsOrPrepaidBalance(current)) {
       return
     }
     const publish = (verified: ProviderRateLimits): ProviderRateLimits => {
@@ -172,21 +228,24 @@ export abstract class RateLimitServiceAntigravitySource extends RateLimitService
         : null
       const nextLive =
         pickFresherAntigravityReading(
-          priorLive && hasUsageWindows(priorLive) ? priorLive : null,
+          priorLive && hasWindowsOrPrepaidBalance(priorLive) ? priorLive : null,
           verified,
           now
         ) ?? verified
       this.liveAntigravityUsage = nextLive
       const previous = this.state.antigravity
       const previousCurrent = previous ? withoutResetWindows(previous, now) : null
-      const merged =
+      const chosen =
         source === 'statusline'
           ? nextLive
           : (pickFresherAntigravityReading(
-              previousCurrent && hasUsageWindows(previousCurrent) ? previousCurrent : null,
+              previousCurrent && hasWindowsOrPrepaidBalance(previousCurrent)
+                ? previousCurrent
+                : null,
               nextLive,
               now
             ) ?? nextLive)
+      const merged = preserveAntigravityRetry(chosen, previous, now)
       this.activeFailureStreakByProvider.antigravity = 0
       this.updateState({
         ...this.state,
@@ -196,19 +255,13 @@ export abstract class RateLimitServiceAntigravitySource extends RateLimitService
     }
     const recorder = this.antigravityAccountUsageRecorder
     if (!recorder || reading.status !== 'ok') {
-      publish(reading)
+      publish(current)
       return
     }
-    const target = this.antigravityFetchTarget
-    const targetKey = localAccountRuntimeTargetKey(target)
-    const generation = this.antigravityFetchGeneration
     void recorder
-      .readSnapshot(target)
+      .readSnapshot(target, signal)
       .then(async (snapshot) => {
-        if (
-          generation !== this.antigravityFetchGeneration ||
-          localAccountRuntimeTargetKey(this.antigravityFetchTarget) !== targetKey
-        ) {
+        if (!isCurrent()) {
           return
         }
         const incomingEmail = reading.usageMetadata?.account?.email?.trim().toLowerCase()
@@ -217,17 +270,23 @@ export abstract class RateLimitServiceAntigravitySource extends RateLimitService
         if (incomingEmail && loginEmail && incomingEmail !== loginEmail) {
           return
         }
-        const merged = publish(reading)
+        const verified = withoutResetWindows(current, Date.now())
+        if (!hasWindowsOrPrepaidBalance(verified)) {
+          return
+        }
+        const merged = publish(verified)
         if (!snapshot.login) {
           return
         }
-        const finish = await recorder.finish(target, snapshot.login, merged)
-        if (
-          !finish ||
-          finish.switched ||
-          generation !== this.antigravityFetchGeneration ||
-          localAccountRuntimeTargetKey(this.antigravityFetchTarget) !== targetKey
-        ) {
+        const finish = await recorder.finish(target, snapshot.login, merged, signal)
+        if (!finish || !isCurrent()) {
+          return
+        }
+        if (finish.switched) {
+          if (this.state.antigravity === merged) {
+            this.liveAntigravityUsage = null
+            this.updateState({ ...this.state, antigravity: null })
+          }
           return
         }
         this.antigravityAccounts = finish.accounts

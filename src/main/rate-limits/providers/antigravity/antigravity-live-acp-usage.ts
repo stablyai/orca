@@ -9,7 +9,8 @@ import type {
   UsageRateLimitFailureKind
 } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { antigravityNoUsageYetReading } from '../../../../shared/agent-usage/rate-limits/antigravity-statusline-usage'
-import { hasUsageWindows, withoutResetWindows } from '../../service/service-result-policy'
+import { hasWindowsOrPrepaidBalance } from '../../../../shared/agent-usage/display/usage-provider-windows'
+import { withoutResetWindows } from '../../service/service-result-policy'
 import { scanPlatformListeningPorts } from '../../../ports/local-workspace-platform-port-scanner'
 import type { RawListeningPort } from '../../../ports/local-workspace-port-scan-state'
 import {
@@ -190,7 +191,7 @@ export async function fetchLiveAntigravityAcpRateLimits(
   const result = await readAntigravityUsage(options, target)
   if (result.usageMetadata?.failureKind === 'cli-unavailable' && options.previous) {
     const now = (options.now ?? Date.now)()
-    if (hasUsageWindows(withoutResetWindows(options.previous, now))) {
+    if (hasWindowsOrPrepaidBalance(withoutResetWindows(options.previous, now))) {
       return options.previous
     }
   }
@@ -205,8 +206,15 @@ function buildOkResult(
   now: number,
   includeEvidence = false
 ): ProviderRateLimits {
-  if (reading.noUsageYet) {
-    return antigravityNoUsageYetReading(now, 'cli')
+  if (reading.noUsageYet || reading.buckets.length === 0) {
+    const empty = antigravityNoUsageYetReading(now, 'cli')
+    return {
+      ...empty,
+      ...(reading.planType ? { planType: reading.planType } : {}),
+      ...(reading.email
+        ? { usageMetadata: { ...empty.usageMetadata, account: { id: null, email: reading.email } } }
+        : {})
+    }
   }
   return {
     provider: 'antigravity',
@@ -301,9 +309,6 @@ async function readAntigravityUsage(
     const reading = payload ? parseAntigravityUserStatusQuota(payload) : null
     if (!reading) {
       continue
-    }
-    if (reading.buckets.length === 0) {
-      return antigravityNoUsageYetReading(now(), 'cli')
     }
     return buildOkResult(reading, now())
   }

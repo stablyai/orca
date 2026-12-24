@@ -67,31 +67,32 @@ export function probeInactiveAccount(
   host: InactiveAntigravityQueueHost,
   account: { id: string; credentials: string },
   runner: NonNullable<Awaited<ReturnType<typeof prepareInactiveRunner>>>,
-  signal: AbortSignal
+  signal: AbortSignal,
+  isCancelled: () => boolean
 ): Promise<InactiveAntigravityProbeOutcome> {
   const prevReadAt = host.state.lastReadAt.get(account.id)
-  host.state.lastReadAt.set(account.id, Date.now())
+  const startedAt = Date.now()
+  host.state.lastReadAt.set(account.id, startedAt)
   const run = (async (): Promise<InactiveAntigravityProbeOutcome> => {
     const outcome = await fetchInactiveAntigravityAccountUsage(account, runner, { signal }).catch(
       () => null
     )
     const finishedAt = Date.now()
-    if (!outcome) {
-      host.state.lastReadAt.set(account.id, finishedAt)
-      return { outcome: null, finishedAt }
-    }
-    if (outcome.kind === 'skipped' && !outcome.probed) {
-      if (prevReadAt === undefined) {
-        host.state.lastReadAt.delete(account.id)
-      } else {
-        host.state.lastReadAt.set(account.id, prevReadAt)
+    const cancelled = isCancelled()
+    if (cancelled || (outcome?.kind === 'skipped' && !outcome.probed)) {
+      if (host.state.lastReadAt.get(account.id) === startedAt) {
+        if (prevReadAt === undefined) {
+          host.state.lastReadAt.delete(account.id)
+        } else {
+          host.state.lastReadAt.set(account.id, prevReadAt)
+        }
       }
-      return { outcome, finishedAt }
+      return { outcome: cancelled ? null : outcome, finishedAt }
     }
     host.state.lastReadAt.set(account.id, finishedAt)
-    if (outcome.kind === 'sign-in-hold') {
+    if (outcome?.kind === 'sign-in-hold') {
       host.state.signInHolds.set(account.id, account.credentials)
-    } else if (outcome.kind === 'ok') {
+    } else if (outcome?.kind === 'ok') {
       host.state.signInHolds.delete(account.id)
     }
     return { outcome, finishedAt }
@@ -273,7 +274,8 @@ async function runInactiveAntigravityPass(
       }
       staggerNext = true
       // Why: a switch check already reading this account owns that read and saves its result.
-      const { outcome } = await (shared ?? probeInactiveAccount(host, account, runner, signal))
+      const { outcome } = await (shared ??
+        probeInactiveAccount(host, account, runner, signal, isCancelled))
       if (outcome?.kind === 'unsupported-runtime') {
         reads.set(
           eligibleIds.filter((id) => reads.get(id) === 'reading'),

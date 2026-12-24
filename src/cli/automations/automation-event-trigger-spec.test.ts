@@ -24,6 +24,26 @@ describe('--on trigger specs', () => {
     })
   })
 
+  it.each([
+    [
+      String.raw`"C:\Build Logs\deploy.txt"`,
+      String.raw`C:\Build Logs\deploy.txt`,
+      String.raw`"C:\\Build Logs\\deploy.txt"`
+    ],
+    [String.raw`"C:\Build Logs\\"`, 'C:\\Build Logs\\', String.raw`"C:\\Build Logs\\"`],
+    [
+      String.raw`"\\\\server\Build Logs"`,
+      String.raw`\\server\Build Logs`,
+      String.raw`"\\\\server\\Build Logs"`
+    ],
+    [String.raw`"ship it\!"`, 'ship it!', '"ship it!"']
+  ])('round-trips backslashes in the quoted filter %s', (written, text, formatted) => {
+    const trigger = parseAutomationEventTrigger(`slack.message contains=${written}`)
+    expect(trigger).toMatchObject({ textContains: text })
+    expect(formatAutomationEventTrigger(trigger)).toBe(`slack.message contains=${formatted}`)
+    expect(parseAutomationEventTrigger(formatAutomationEventTrigger(trigger))).toEqual(trigger)
+  })
+
   it('rejects unfinished or unseparated quoted filters instead of saving a different rule', () => {
     expect(() => parseAutomationEventTrigger('github.ci_failed contains="deploy')).toThrow(
       'needs a closing double quote'

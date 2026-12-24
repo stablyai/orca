@@ -13,6 +13,7 @@ import { lazyWithPreload } from '@/app-shell/startup/lazy-with-retry'
 import { FolderMenuContext, type FolderAction } from './BotFolderMenu'
 import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
+import { isSecondaryAppWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { saveFolders } from './bot-folder-storage'
 import { moveToFolder, type FolderLayout } from './bot-sidebar-folders'
 import { botSidebarVirtualScrollers } from './bot-sidebar-virtual-scroll'
@@ -27,6 +28,9 @@ export function BotFolderProvider({
   children,
   enabled,
   layout,
+  shownFolders,
+  order,
+  manualRootIds,
   savedEntries,
   selectionForEntry,
   listRef,
@@ -35,7 +39,12 @@ export function BotFolderProvider({
   startWithFolder?: boolean
   children: ReactNode
   enabled: boolean
+  manualRootIds?: readonly string[]
   layout: FolderLayout
+  /** The folders this window lists. */
+  shownFolders: FolderLayout['folders']
+  /** The entries a write may place, also those in other windows, so it keeps their places. */
+  order: readonly string[]
   savedEntries: readonly BotSidebarSelectionEntry[]
   selectionForEntry: (entry: BotSidebarSelectionEntry) => BotSidebarRowSelection
   listRef: RefObject<HTMLDivElement | null>
@@ -94,6 +103,8 @@ export function BotFolderProvider({
       enabled
         ? {
             layout,
+            rootIds: manualRootIds ?? shownFolders.map((f) => `folder:${f.id}`),
+            manualOrder: manualRootIds || isSecondaryAppWindow() ? order : undefined,
             edit: (action: FolderAction) => {
               revision.current++
               setFolderAction(action)
@@ -105,7 +116,7 @@ export function BotFolderProvider({
                   toast.error(t('bots.folders.missing', 'The destination folder no longer exists.'))
                   return l
                 }
-                return moveToFolder(l, keys, { folder: id })
+                return moveToFolder(l, keys, { folder: id }, order)
               }).then((saved) => {
                 if (saved && ticket === revision.current) {
                   finishFolderEdit(id)
@@ -114,7 +125,7 @@ export function BotFolderProvider({
             }
           }
         : null,
-    [enabled, layout, finishFolderEdit, t]
+    [enabled, layout, shownFolders, manualRootIds, order, finishFolderEdit, t]
   )
   return (
     <FolderMenuContext.Provider value={menu}>
@@ -125,6 +136,7 @@ export function BotFolderProvider({
             action={folderAction}
             entries={savedEntries}
             layout={layout}
+            order={order}
             onClose={() => setFolderAction(null)}
             onSaved={(id) => {
               setFolderAction(null)

@@ -78,14 +78,27 @@ export function pickFresherAntigravityReading(
   if (session === fresher.session && weekly === fresher.weekly) {
     return fresher
   }
-  const fresherBucketNames = new Set((fresher.buckets ?? []).map((bucket) => bucket.name))
+  const fresherBuckets = fresher.buckets ?? []
   const carriedBuckets = (older.buckets ?? []).filter(
-    (bucket) => !fresherBucketNames.has(bucket.name) && isWindowCurrent(bucket, now)
+    (bucket) =>
+      !fresherBuckets.some((current) =>
+        current.id && bucket.id ? current.id === bucket.id : current.name === bucket.name
+      ) && isWindowCurrent(bucket, now)
   )
+  const olderSource = older.usageMetadata?.source
+  const sources = new Set([
+    ...(fresher.usageMetadata?.attemptedSources ?? []),
+    ...(older.usageMetadata?.attemptedSources ?? []),
+    ...(fresher.usageMetadata?.source ? [fresher.usageMetadata.source] : []),
+    ...(olderSource ? [olderSource] : [])
+  ])
   return {
     ...fresher,
     session,
     weekly,
+    ...(sources.size > 0
+      ? { usageMetadata: { ...fresher.usageMetadata, attemptedSources: [...sources] } }
+      : {}),
     ...(fresher.buckets || carriedBuckets.length > 0
       ? { buckets: [...(fresher.buckets ?? []), ...carriedBuckets] }
       : {})
