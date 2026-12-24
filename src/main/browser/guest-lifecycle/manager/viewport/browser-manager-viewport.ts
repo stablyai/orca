@@ -11,20 +11,18 @@ import {
   BROWSER_SCREENCAST_VIEWPORT_CHANNEL,
   BROWSER_SCREENCAST_VIEWPORT_READY_CHANNEL
 } from '../../../../../shared/browser/runtime/runtime-browser-screencast-contracts'
-import {
-  bumpGuestDeviceMetricsEpoch,
-  clearGuestViewportMetrics,
-  sendGuestCdpCommand
-} from '../../../cdp/debugger/guest-cdp-command'
+import * as viewport from '../../../cdp/debugger/guest-cdp-command'
+import { assertRemoteCliBrowserAccess } from '../../../../runtime/desktop-browser-bridge/remote-cli-browser-scope'
+import * as cdp from '../../../cdp/debugger/guest-cdp-metrics'
+import { sendDebuggerCommand } from '../../../cdp/screencast/browser-screencast-debugger-command'
 import { touchEmulationParams } from '../../../cdp/input/guest-touch-emulation'
 import { BrowserManagerAgentViewport } from './browser-manager-agent-viewport'
+import type { ApplyViewportOptions } from './browser-manager-viewport-scroll-state'
 
 // Renderer answers on the next animation frame (~16ms); cap waits for throttled or hidden windows.
 const SCREENCAST_HOST_VIEWPORT_READY_TIMEOUT_MS = 250
 
 export abstract class BrowserManagerViewport extends BrowserManagerAgentViewport {
-  private readonly screencastHostViewportGenByTabId = new Map<string, number>()
-
   /** Sizes a webview's hosting box to an active screencast viewport so wider clients aren't cropped; null restores desktop sizing. */
   async setScreencastViewportInPane(
     browserPageId: string,
@@ -33,43 +31,57 @@ export abstract class BrowserManagerViewport extends BrowserManagerAgentViewport
     options?: { deadlineAt?: number; restorePreset?: boolean }
   ): Promise<boolean> {
     const renderer = this.resolveRendererForBrowserTab(browserPageId)
+    const guest = webContents.fromId(guestWebContentsId)
     if (size === null) {
-      const restoreGen = this.screencastHostViewportGenByTabId.get(browserPageId) ?? 0
+      const gen = guest && this.viewerSize.get(guest)
+      let delivered = false
       if (renderer && !renderer.isDestroyed()) {
         try {
           renderer.send(BROWSER_SCREENCAST_VIEWPORT_CHANNEL, { browserPageId, size: null })
+          delivered = true
         } catch {
           // Disposed frames throw; desktop restore continues.
         }
       }
-      if (options?.restorePreset) {
-        await this.enqueueViewportOp(browserPageId, () => {
-          // Check ownership at execution time so a replacement stream cannot be clobbered by a queued restore.
-          if ((this.screencastHostViewportGenByTabId.get(browserPageId) ?? 0) !== restoreGen) {
-            return Promise.resolve(false)
-          }
-          this.screencastHostViewportGenByTabId.delete(browserPageId)
-          const preset = this.viewportPresetByTabId.get(browserPageId)
-          if (preset?.guestWebContentsId !== guestWebContentsId || preset.requested === null) {
-            return Promise.resolve(false)
-          }
-          this.viewportScrollStateByTabId.delete(browserPageId)
-          return this.doSetViewportOverrideImpl(
-            browserPageId,
-            preset.requested,
-            guestWebContentsId,
-            {
-              keepUserAgent: this.agentViewportByTabId.get(browserPageId)?.keepUserAgent
+      if (guest) {
+        // Releases share the first cutoff until a detach clears the metrics.
+        const epoch = ((gen ?? {}).epoch ??= cdp.readGuestDeviceMetricsEpoch(guest))
+        let latest = epoch
+        const onMetricsApplied = (value: number): void => {
+          latest = value
+        }
+        const enqueue = (ready: () => boolean): Promise<boolean> =>
+          this.enqueueViewportOp(browserPageId, async () => {
+            const current = (): boolean => this.viewerSize.get(guest) === gen
+            const preset = current() && this.presetForRestore(browserPageId, guestWebContentsId)
+            const owed = preset && (options?.restorePreset || preset.deferred)
+            if (!owed || !ready() || (latest !== epoch && preset.detachedAt === undefined)) {
+              return true
             }
-          )
-        }).catch(() => false)
+            this.viewportScrollStateByTabId.delete(browserPageId)
+            // A debugger detach clears touch and identity along with metrics.
+            const transient = this.transientAgentViewportTabIds.has(browserPageId)
+            const touch = preset.detachedAt
+            const held = this.agentViewportByTabId.get(browserPageId)
+            const restore = (): Promise<boolean> =>
+              this.doSetViewportOverrideImpl(browserPageId, preset.requested, guestWebContentsId, {
+                keepUserAgent: touch === undefined ? held?.keepUserAgent : transient,
+                identityPreset: transient ? preset.applied : undefined,
+                metrics: touch === undefined ? 'only' : latest === epoch ? undefined : 'preserve',
+                attempt: { onMetricsApplied },
+                rollback: { touch, identity: touch, onMetricsApplied },
+                restoreEpoch: epoch
+              })
+            return (await restore()) || !current() || !ready() || restore()
+          })
+        return (await cdp.restoreViewerMetrics(guest, () => latest, enqueue)) && delivered
       }
-      return true
+      return delivered
     }
-    this.screencastHostViewportGenByTabId.set(
-      browserPageId,
-      (this.screencastHostViewportGenByTabId.get(browserPageId) ?? 0) + 1
-    )
+    if (!guest) {
+      return false
+    }
+    this.viewerSize.set(guest, {})
     if (!renderer || renderer.isDestroyed()) {
       return false
     }
@@ -193,8 +205,9 @@ export abstract class BrowserManagerViewport extends BrowserManagerAgentViewport
     browserTabId: string,
     override: BrowserViewportOverride | null,
     expectedWebContentsId: number | undefined,
-    { errors, keepUserAgent }: { errors?: string[]; keepUserAgent?: boolean } = {}
+    options: ApplyViewportOptions = {}
   ): Promise<boolean> {
+    const { errors, metrics, identityPreset = override, attempt, restoreEpoch } = options
     const webContentsId = this.webContentsIdByTabId.get(browserTabId)
     if (!webContentsId || webContentsId !== expectedWebContentsId) {
       errors?.push('The page was replaced or closed')
@@ -210,6 +223,7 @@ export abstract class BrowserManagerViewport extends BrowserManagerAgentViewport
     try {
       if (!guest.debugger.isAttached()) {
         if (override === null) {
+          this.recordDeferredMetrics(browserTabId, webContentsId, false)
           this.recordAppliedViewportOverride(browserTabId, webContentsId, null)
           if (!this.hasTabIdentityOverrideWork(guest, this.resolveTabNavigationUrl(guest))) {
             return true
@@ -229,52 +243,59 @@ export abstract class BrowserManagerViewport extends BrowserManagerAgentViewport
       return false
     }
 
-    const dbg = guest.debugger
+    const touch = touchEmulationParams(override?.mobile === true)
+    const current = (): boolean => this.webContentsIdByTabId.get(browserTabId) === webContentsId
     const step = (name: string, send: () => Promise<unknown>): Promise<boolean> =>
-      this.runViewportEmulationStep(browserTabId, name, send, errors)
-    const metricsApplied = await step('device metrics', () =>
-      override
-        ? sendGuestCdpCommand(guest, 'Emulation.setDeviceMetricsOverride', {
-            width: override.width,
-            height: override.height,
-            deviceScaleFactor: override.deviceScaleFactor,
-            mobile: override.mobile
-          })
-        : (() => {
-            bumpGuestDeviceMetricsEpoch(guest)
-            return clearGuestViewportMetrics(guest)
-          })()
-    )
+      current()
+        ? this.runViewportEmulationStep(browserTabId, name, send, errors)
+        : Promise.resolve(false)
+    const deferred = metrics === 'preserve' ? undefined : viewport.viewerOwnsViewport(guest)
+    const metricsApplied =
+      deferred !== false ||
+      (await step('device metrics', () =>
+        viewport.sendGuestViewportOverride(guest, override, attempt?.onMetricsApplied, restoreEpoch)
+      ))
     // Record before awaiting again so a later detach cannot be overwritten by stale applied metrics.
     // A kept device user agent stays the page's identity, so Orca's mobile one must not follow.
     if (metricsApplied) {
-      this.recordAppliedViewportOverride(
-        browserTabId,
-        webContentsId,
-        keepUserAgent ? null : override
-      )
+      this.recordDeferredMetrics(browserTabId, webContentsId, deferred)
+      const identity = options.keepUserAgent ? null : identityPreset
+      this.recordAppliedViewportOverride(browserTabId, webContentsId, identity)
     }
-    const touchApplied = await step('touch emulation', () =>
-      dbg.sendCommand(
-        'Emulation.setTouchEmulationEnabled',
-        touchEmulationParams(override?.mobile === true)
-      )
-    )
-    if (this.webContentsIdByTabId.get(browserTabId) !== webContentsId) {
+    // A viewer changes only metrics. Leave newer touch and identity settings alone on disconnect.
+    if (metrics === 'only') {
+      return metricsApplied
+    }
+    assertRemoteCliBrowserAccess(webContentsId)
+    const preset = this.viewportPresetByTabId.get(browserTabId)
+    const touchApplied =
+      metricsApplied &&
+      (await cdp.applyViewportSetting(guest, 'touch', options, () =>
+        step('touch emulation', () =>
+          sendDebuggerCommand(guest.debugger, 'Emulation.setTouchEmulationEnabled', touch)
+        )
+      ))
+    if (!current()) {
       return false
     }
     // Match identity to accepted device metrics even when the requested preset fails.
+    assertRemoteCliBrowserAccess(webContentsId)
     const identityApplied =
-      keepUserAgent ||
-      (await step('identity', () =>
-        this.retargetTabIdentity(guest, this.resolveTabNavigationUrl(guest))
+      options.keepUserAgent ||
+      (!metricsApplied && attempt?.identity === undefined) ||
+      (await cdp.applyViewportSetting(guest, 'identity', options, () =>
+        step('identity', () => {
+          const url = this.resolveTabNavigationUrl(guest)
+          return options.rollback?.device && !this.hasTabIdentityOverrideWork(guest, url)
+            ? this.writeCdpUserAgentOverride(guest, { userAgent: '' })
+            : this.retargetTabIdentity(guest, url)
+        })
       ))
-    return (
-      metricsApplied &&
-      touchApplied &&
-      identityApplied &&
-      this.webContentsIdByTabId.get(browserTabId) === webContentsId
-    )
+    const applied = metricsApplied && touchApplied && identityApplied && current()
+    if (applied && !metrics && preset?.guestWebContentsId === webContentsId) {
+      delete preset.detachedAt
+    }
+    return applied
   }
 
   private async runViewportEmulationStep(

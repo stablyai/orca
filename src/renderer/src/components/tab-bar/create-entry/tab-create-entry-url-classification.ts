@@ -157,6 +157,21 @@ export function needsLocalDomainFileCheck(query: string): boolean {
   )
 }
 
+export function isLocalDomainFilePathCandidate(query: string): boolean {
+  const trimmed = query.trim()
+  const slashIndex = trimmed.indexOf('/')
+  if (slashIndex <= 0 || /[?#]/.test(trimmed)) {
+    return false
+  }
+  const authority = trimmed.slice(0, slashIndex)
+  if (authority.includes(':') || authority.endsWith('.')) {
+    return false
+  }
+  return (
+    LOCAL_DOMAIN_PATTERN.test(trimmed) && classifySchemeLessLocalDevAddress(trimmed, true) !== null
+  )
+}
+
 function splitHostCandidate(
   query: string,
   requireListedDomain = false

@@ -6,12 +6,17 @@ import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { RepoSummary } from '../mobile-tasks-provider-detail-types'
 import type { GitLabView } from '../mobile-tasks-view-state-types'
 import type { MobileJiraConnection } from '../providers/jira/jira-mobile-connection'
-import { hostedReposSignature, resolveTaskStreamRepos } from '../repositories/hosted-repo-selection'
+import {
+  hostedReposSignature,
+  resolveTaskStreamRepos,
+  taskStreamSourceSignature
+} from '../repositories/hosted-repo-selection'
 import { readTaskList, taskStreamQuery, type TaskListSnapshot } from '../screen-state/task-queries'
 import { taskStreamKey, taskStreamStorage } from '../screen-state/task-query-storage'
 import type { GitHubItemsPageResult, TasksWslWake } from './github-work-item-list-fetch'
 import { readTaskListRows } from './task-list-read'
 import { taskListSnapshotFailure } from './task-stream-batch-read'
+import { beginStreamInFlightSource } from './stream-snapshot-sources'
 import { clearStreamSnapshotSource, recordStreamSnapshotSource } from './task-stream-cache-sync'
 import { streamFailure } from './task-stream-failures'
 import type { TaskStream } from './task-streams'
@@ -39,6 +44,7 @@ export type SingleStreamReadInputs = {
     options?: { wakeWslDistro?: TasksWslWake; query?: string }
   ) => Promise<GitHubItemsPageResult>
   jiraConnection: MobileJiraConnection
+  repos?: readonly RepoSummary[]
   selectedGitLabTodoRepoId: string | null
   selectedLinearTeamIds: Set<string>
   selectedLinearWorkspaceId: string | null
@@ -66,6 +72,21 @@ export async function readSingleTaskStream(args: {
   const queryHash = hashKey(queryKey)
   const startedEpoch = args.getInvalidationEpoch(provider, stream.gitlabView, queryHash)
   const hosted = provider === 'github' || provider === 'gitlab'
+  const isGitLabTodos = provider === 'gitlab' && stream.gitlabView === 'todos'
+  const initialInputs = hosted ? args.getInputs() : null
+  const initialRepos = initialInputs?.repos
+  const initialSignature =
+    initialInputs && initialRepos && initialRepos.length > 0
+      ? taskStreamSourceSignature(
+          initialRepos,
+          initialInputs.selectedRepoIds,
+          isGitLabTodos ? (stream.gitlabInbox ?? null) : initialInputs.selectedGitLabTodoRepoId,
+          isGitLabTodos
+        )
+      : undefined
+  const inFlightSource = hosted
+    ? beginStreamInFlightSource(queryClient, queryHash, initialSignature)
+    : null
   let resolvedSignature = ''
   try {
     const read = async (signal: AbortSignal): Promise<TaskListSnapshot> => {
@@ -80,7 +101,6 @@ export async function readSingleTaskStream(args: {
       if (stale()) {
         throw new Error('Aborted')
       }
-      const isGitLabTodos = provider === 'gitlab' && stream.gitlabView === 'todos'
       const gitlabTodoRepoId = isGitLabTodos
         ? (stream.gitlabInbox ?? null)
         : now.selectedGitLabTodoRepoId
@@ -88,6 +108,9 @@ export async function readSingleTaskStream(args: {
         ? resolveTaskStreamRepos(all, now.selectedRepoIds, gitlabTodoRepoId, isGitLabTodos)
         : []
       resolvedSignature = hosted ? hostedReposSignature(repos) : ''
+      if (hosted) {
+        inFlightSource?.setSource(resolvedSignature)
+      }
       if (isGitLabTodos && gitlabTodoRepoId !== null && repos.length === 0) {
         throw new UnavailableGitLabInboxError()
       }
@@ -121,6 +144,9 @@ export async function readSingleTaskStream(args: {
       if (stale()) {
         throw new Error('Aborted')
       }
+      if (hosted) {
+        recordStreamSnapshotSource(queryClient, queryHash, resolvedSignature)
+      }
       return snapshot
     }
     const snapshot = await readTaskList(
@@ -130,12 +156,6 @@ export async function readSingleTaskStream(args: {
       read,
       taskStreamQuery
     )
-    if (
-      hosted &&
-      args.getInvalidationEpoch(provider, stream.gitlabView, queryHash) === startedEpoch
-    ) {
-      recordStreamSnapshotSource(queryClient, queryHash, resolvedSignature)
-    }
     return taskListSnapshotFailure(snapshot)
   } catch (err) {
     if (err instanceof UnavailableGitLabInboxError) {
@@ -151,5 +171,7 @@ export async function readSingleTaskStream(args: {
       return err.message
     }
     return streamFailure(provider, err)
+  } finally {
+    inFlightSource?.clear()
   }
 }
