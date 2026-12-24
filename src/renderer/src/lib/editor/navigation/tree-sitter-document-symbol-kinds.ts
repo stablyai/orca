@@ -22,6 +22,17 @@ export function resolveDeclarationNode(captureNode: Node): Node {
   if (current.type === 'qualified_identifier' && current.parent?.type === 'function_declarator') {
     current = current.parent
   }
+  // Go embedded fields (`pkg.Base`, `Base[T]`, `pkg.Gen[T]`) nest their name inside type wrappers.
+  let embeddedFieldOwner: Node | null = current
+  while (
+    embeddedFieldOwner?.type === 'qualified_type' ||
+    embeddedFieldOwner?.type === 'generic_type'
+  ) {
+    embeddedFieldOwner = embeddedFieldOwner.parent
+  }
+  if (embeddedFieldOwner?.type === 'field_declaration') {
+    current = embeddedFieldOwner
+  }
   // Python 3.12 type aliases (`type Alias = ...`, `type Box[T] = ...`) nest their name under `type`/`generic_type`.
   if (current.type === 'type' || current.type === 'generic_type') {
     const aliasOwner =
@@ -51,7 +62,7 @@ export function resolveDeclarationNode(captureNode: Node): Node {
   return current
 }
 
-/** Class fields: Ruby `attr_reader`/`attr_writer`/`attr_accessor` calls (the only Ruby `call` the definition query captures), Java and C# `int count;` / `string _name;` declarators under a `field_declaration`, Java interface constants, C# `event Handler Changed;` fields, C++ and Go `field_declaration`s, PHP `public $name;` elements under a `property_declaration`, TypeScript `public_field_definition`s and JavaScript `field_definition`s, and Python class-body `name = ...` assignments. */
+/** Class fields: Ruby `attr_reader`/`attr_writer`/`attr_accessor` calls (the only Ruby `call` the definition query captures), Java and C# `int count;` / `string _name;` declarators under a `field_declaration`, Java interface constants, C# `event Handler Changed;` fields, C++ and Go `field_declaration`s, PHP `public $name;` elements under a `property_declaration` and promoted constructor parameters, TypeScript `public_field_definition`s and JavaScript `field_definition`s, and Python class-body `name = ...` assignments. */
 export function isClassFieldDeclarator(decl: Node): boolean {
   if (decl.type === 'call') {
     return true
@@ -67,6 +78,7 @@ export function isClassFieldDeclarator(decl: Node): boolean {
     decl.type === 'field_declaration' ||
     decl.type === 'public_field_definition' ||
     decl.type === 'field_definition' ||
+    decl.type === 'property_promotion_parameter' ||
     (decl.type === 'variable_declarator' &&
       (decl.parent?.type === 'field_declaration' ||
         decl.parent?.type === 'constant_declaration' ||
