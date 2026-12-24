@@ -8,6 +8,7 @@ import type { FloatingWorkspacePanelState } from '../floating-terminal/workspace
 import { QuiboShell } from './QuiboShell'
 import { installOrcaAnnouncementsHold } from './orca-announcements-hold'
 import { installSameBuildCheck } from './quibo-same-build'
+import { installUnusedSshConfigHostsHold } from './unused-ssh-config-hosts'
 
 export { shouldUseQuiboShell } from './quibo-shell-mode'
 
@@ -25,6 +26,7 @@ type QuiboWorkspaceHostProps = {
 export function QuiboWorkspaceHost(_props: QuiboWorkspaceHostProps): React.JSX.Element {
   useEffect(installOrcaAnnouncementsHold, [])
   useEffect(installSameBuildCheck, [])
+  useEffect(installUnusedSshConfigHostsHold, [])
   const renderTerminalSlot = (isVisible: boolean): React.JSX.Element => (
     <TerminalWorkbenchContainer isVisible={isVisible}>
       <Suspense fallback={null}>
