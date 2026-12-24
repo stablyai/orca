@@ -18,6 +18,7 @@ import {
   planModelDiscovery,
   staticModelDiscoveryResult
 } from './commit-message-model-discovery-policy'
+import { finishOmpModelDiscovery } from './omp-enabled-models-discovery'
 import {
   MAX_SOURCE_CONTROL_AGENT_OUTPUT_BYTES,
   SOURCE_CONTROL_GENERATION_TIMEOUT_MS
@@ -115,7 +116,7 @@ export async function discoverModelsLocal(
     },
     failedExit: (outcome) => (outcome.result.success ? undefined : outcome.failedExit)
   })
-  return attempt.result
+  return finishOmpModelDiscovery({ input, spec, probe, planned, result: attempt.result, env })
 }
 
 async function discoverModelsOnce(
