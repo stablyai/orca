@@ -15,7 +15,10 @@ import {
 import { useHostUpdateToast } from '../../../../host-update-notice/HostUpdateNotice'
 import { randomV4Uuid } from '../../../../platform/random-v4-uuid'
 import { copyPhoneWebhookUrl } from '../../../../bots/webhooks/mobile-webhook-url-copy'
-import { BOT_CATALOG_CHANGE_KINDS } from '../../../../../../src/shared/bots/bot-change-scope'
+import {
+  BOT_CATALOG_CHANGE_KINDS,
+  BOT_CHANGE_KINDS
+} from '../../../../../../src/shared/bots/bot-change-scope'
 import { startHostBotRefresh } from '../../../../bots/host-bot-refresh'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { useClipboardWriter } from '../../../../platform/clipboard/clipboard'
@@ -79,7 +82,6 @@ export function MobileWebhookSetupCard({
   }, [client, hookId])
   // Until its first call it reads again on the host's notices, so the link turns on, then the card
   // settles, by itself.
-  const live = hook?.state === 'live'
   const waiting =
     hook === null || hook.state === 'pending' || (hook.state === 'live' && hook.lastCall === null)
   useEffect(() => {
@@ -87,6 +89,7 @@ export function MobileWebhookSetupCard({
       return
     }
     let current = true
+    let live = false
     let replied = false
     const read = (): void => {
       void webhookCardRead
@@ -95,6 +98,7 @@ export function MobileWebhookSetupCard({
         .then(
           (answer) => {
             replied = true
+            live = answer.state === 'live'
             if (current) {
               setReadFailed(false)
               setHook({
@@ -118,15 +122,16 @@ export function MobileWebhookSetupCard({
       refresh: read,
       listed: () => replied,
       // Any notice may be the one that says it went live; after that only its bot's matter.
-      ...(live
-        ? { interest: () => ({ ...(botId ? { botId } : {}), kinds: BOT_CATALOG_CHANGE_KINDS }) }
-        : {})
+      interest: () =>
+        live
+          ? { ...(botId ? { botId } : {}), kinds: BOT_CATALOG_CHANGE_KINDS }
+          : { kinds: BOT_CHANGE_KINDS }
     })
     return () => {
       current = false
       stop()
     }
-  }, [client, hookId, waiting, live, botId])
+  }, [client, hookId, waiting, botId])
 
   // A computer too old for webhooks is named by the update line, read only when one refuses.
   const refusalNote = (code: WebhookErrorCode) =>
