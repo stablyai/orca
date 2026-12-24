@@ -34,6 +34,7 @@ import {
   routeGroupRoomToOwner
 } from './workspace/ownership/route-bot-open'
 import type { AppState } from '../store/types'
+import { subscribeAppStoreKeys } from '../store/use-app-store-keys'
 import { selectFrontTab } from '../store/slices/tabs/active-tab-selection'
 import type { Tab } from '../../../shared/workspace-layout/tab-groups/tab-types'
 
@@ -248,29 +249,34 @@ async function openRoomWhileCurrent(
   }
   // Otherwise the home waits for main: only it knows when another window shows the room.
   const tabId = createBrowserUuid()
-  const front = selectFrontTab(useAppStore.getState())
-  const sent = openContentTabThroughLayoutOwner(state, {
-    worktreeId: workspace,
-    entityId: roomId,
-    command: {
-      type: 'openRoomTab',
-      tabId,
-      botGroupId: roomId,
-      groupId,
-      ...newGroupSplitOf(state, workspace, groupId, tabId)
-    },
-    facts: { label },
-    shown: () => {},
-    drawHere: () => (signal?.aborted ? null : drawHere(tabId))
-  })
-  if (!sent) {
-    return showHere(drawHere)
+  const picks = watchTabPicks(selectFrontTab(useAppStore.getState()))
+  let shownId: string | null
+  try {
+    const sent = openContentTabThroughLayoutOwner(state, {
+      worktreeId: workspace,
+      entityId: roomId,
+      command: {
+        type: 'openRoomTab',
+        tabId,
+        botGroupId: roomId,
+        groupId,
+        ...newGroupSplitOf(state, workspace, groupId, tabId)
+      },
+      facts: { label },
+      shown: () => {},
+      drawHere: () => (signal?.aborted ? null : drawHere(tabId))
+    })
+    if (!sent) {
+      return showHere(drawHere)
+    }
+    shownId = await waitForPromiseWithSignal(
+      new Promise<string | null>((resolve) => afterPendingTab(tabId, resolve)),
+      signal
+    )
+  } finally {
+    picks.stop()
   }
-  const shownId = await waitForPromiseWithSignal(
-    new Promise<string | null>((resolve) => afterPendingTab(tabId, resolve)),
-    signal
-  )
-  if (superseded() || pickedAnotherTab(front, shownId)) {
+  if (superseded() || picks.pickedOtherThan(tabId, shownId)) {
     return false
   }
   if (shownId === null) {
@@ -288,22 +294,27 @@ async function openRoomWhileCurrent(
   return true
 }
 
-/** Whether another tab came in front of `front` in its own split, other than the one opened. A closed
- *  `front` is no pick, and a split change already retires the open. */
-function pickedAnotherTab(front: Tab | null, openedId: string | null): boolean {
-  if (!front) {
-    return false
+/** Watches `front`'s split while an open waits, since the person may pick another tab and come back.
+ *  What follows `front` closing is no pick, and a split change already retires the open. */
+function watchTabPicks(front: Tab | null) {
+  const picked = new Set<string>()
+  const note = (): void => {
+    const state = useAppStore.getState()
+    if (!front || state.getTab(front.id) === null) {
+      return
+    }
+    const split = state.groupsByWorktree[front.worktreeId]?.find(
+      (entry) => entry.id === front.groupId
+    )
+    if (split?.activeTabId && split.activeTabId !== front.id) {
+      picked.add(split.activeTabId)
+    }
   }
-  const state = useAppStore.getState()
-  const split = state.groupsByWorktree[front.worktreeId]?.find(
-    (entry) => entry.id === front.groupId
-  )
-  return (
-    split !== undefined &&
-    split.activeTabId !== front.id &&
-    split.activeTabId !== openedId &&
-    state.getTab(front.id) !== null
-  )
+  return {
+    stop: subscribeAppStoreKeys(['groupsByWorktree'], note),
+    pickedOtherThan: (...openedIds: (string | null)[]) =>
+      [...picked].some((id) => !openedIds.includes(id))
+  }
 }
 
 /** The room in front, the group's or a thread's, for the sidebar's current row. */

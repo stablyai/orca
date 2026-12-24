@@ -227,6 +227,22 @@ describe('opening a room', () => {
     expect(activeTabId()).toBe('other-tab')
   })
 
+  it('keeps the tab the person went back to after picking another before main answers', async () => {
+    openWindow({ snapshot: HOME_HERE, terminals: ['terminal-tab', 'other-tab'] })
+    const answer = Promise.withResolvers<Awaited<ReturnType<typeof applyLayout>>>()
+    applyLayout.mockImplementationOnce(() => answer.promise)
+
+    const opening = openBotGroup(group)
+    await vi.waitFor(() => expect(applyLayout).toHaveBeenCalledOnce())
+    useAppStore.getState().activateTab('other-tab', { worktreeId: WS })
+    useAppStore.getState().activateTab('terminal-tab', { worktreeId: WS })
+    drawRoomTab()
+    answer.resolve({ ok: true, result: { tabId: ROOM_TAB } })
+
+    expect(await opening).toBeNull()
+    expect(activeTabId()).toBe('terminal-tab')
+  })
+
   it('M1: seeds no terminal in a home whose only tab another window shows', async () => {
     openWindow({ snapshot: SPLIT_HOME_HERE, terminals: [] })
 
