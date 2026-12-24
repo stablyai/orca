@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { RepoSelector, RepoWithGitHubTarget, SlugRepo } from './github-repo-target-params'
-import { clientMutationFields, requiredString } from '../rpc-param-primitives'
+import { ClientWriteId, requiredString } from '../rpc-param-primitives'
 import { IssueUpdate } from './github-issue-update-params'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 
@@ -14,7 +14,7 @@ export const CreateIssue = lazyZodSchema(() =>
     body: z.string(),
     labels: z.array(z.string()).optional(),
     assignees: z.array(z.string()).optional(),
-    ...clientMutationFields()
+    clientWriteId: ClientWriteId.optional()
   })
 )
 

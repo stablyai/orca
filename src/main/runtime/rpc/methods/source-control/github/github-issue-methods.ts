@@ -1,6 +1,6 @@
 import { defineMethod } from '../../../core'
 import { UploadGitHubAttachment } from '../../../../../../shared/rpc-contract/github/github-attachment-params'
-import { runReplayableWrite } from '../../replayable-write'
+import { rememberClientWrite } from '../../client-writes/client-write-answers'
 import { claimClipboardImageUpload } from '../../clipboard/clipboard'
 import {
   CreateIssue,
@@ -36,7 +36,7 @@ export const GITHUB_ISSUE_METHODS = [
     share: 'not-shared',
     params: CreateIssue,
     handler: (params, context) =>
-      runReplayableWrite('github.createIssue', params, context, async () => {
+      rememberClientWrite('github.createIssue', params.clientWriteId, context, async () => {
         const { runtime } = context
         const fields =
           params.labels !== undefined || params.assignees !== undefined

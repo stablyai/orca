@@ -3,7 +3,7 @@ import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import {
   OptionalFiniteNumber,
   OptionalString,
-  clientMutationFields,
+  ClientWriteId,
   requiredString
 } from '../rpc-param-primitives'
 
@@ -59,7 +59,7 @@ export const CreateIssue = lazyZodSchema(() =>
     priority: LinearPriority,
     assigneeId: z.union([z.string(), z.null()]).optional(),
     labelIds: LinearLabelIds,
-    ...clientMutationFields()
+    clientWriteId: ClientWriteId.optional()
   })
 )
 

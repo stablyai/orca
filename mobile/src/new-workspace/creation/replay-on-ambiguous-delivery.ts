@@ -18,7 +18,7 @@ export const AMBIGUOUS_RECONNECT_WAIT_MS = 20_000
 
 // Durable ledgers safely answer or refuse any replay; in-memory dedupe is safe only within its guaranteed window.
 export type AmbiguousDeliveryReplay =
-  | { kind: 'durable'; reconnectWaitMs?: number }
+  | { kind: 'durable' }
   | { kind: 'window'; support: WorktreeCreateIdempotencySupport }
 
 // Resend the identical identity after ambiguous delivery; return definite answers untouched.
@@ -74,11 +74,7 @@ export async function sendReplayingAmbiguousDelivery(
       if (
         !(await waitForRpcClientReconnected(
           client,
-          Math.min(
-            (replay.kind === 'durable' ? replay.reconnectWaitMs : undefined) ??
-              AMBIGUOUS_RECONNECT_WAIT_MS,
-            remainingWindowMs
-          )
+          Math.min(AMBIGUOUS_RECONNECT_WAIT_MS, remainingWindowMs)
         ))
       ) {
         throw error

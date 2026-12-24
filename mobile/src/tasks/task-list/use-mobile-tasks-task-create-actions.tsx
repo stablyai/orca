@@ -1,15 +1,9 @@
 import { translate } from '../../i18n/mobile-i18n'
 import { triggerError } from '../../platform/haptics/haptics'
 import { describeLoadError } from '../../components/feedback/load-error-description'
-import { ISSUE_CREATE_REPLAY_RUNTIME_CAPABILITY } from '../../../../src/shared/work-items/task-source-runtime-capabilities'
-import {
-  isWriteUnconfirmed,
-  sendReplayableWrite,
-  type ReplayableWriteFields
-} from '../../transport/rpc/replayable-write'
-import type { RpcResponse } from '../../transport/rpc/rpc-wire-types'
+import { isWriteUnconfirmed, sendRememberedWrite } from '../../transport/rpc/remembered-write'
 import type { LinearItemActionsModel } from '../providers/linear/use-mobile-tasks-linear-item-actions'
-import { useCallback, useState } from 'react'
+import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import type { RepoSummary } from '../mobile-tasks-provider-detail-types'
 import type { TaskItem } from '../mobile-tasks-project-workspace-types'
 import {
@@ -54,6 +48,11 @@ export function useMobileTasksTaskCreateActions(model: LinearItemActionsModel) {
   } = model
   // Not the list's `error`: a reload clears that one, and the sheet covers it.
   const [createNotice, setCreateNotice] = useState('')
+  // The tabs still switch while a create waits for the host, so it reloads the list shown by then.
+  const loadTasksRef = useRef(loadTasks)
+  useLayoutEffect(() => {
+    loadTasksRef.current = loadTasks
+  })
   const createTask = useCallback(async (): Promise<void> => {
     if (!client || !tasksSupported || !taskStateHydrated || creatingTask) {
       return
@@ -62,15 +61,6 @@ export function useMobileTasksTaskCreateActions(model: LinearItemActionsModel) {
     if (!title) {
       return
     }
-    const sendCreate = <Params extends object>(
-      params: Params,
-      send: (params: Params & ReplayableWriteFields) => Promise<RpcResponse>
-    ): Promise<RpcResponse> =>
-      sendReplayableWrite(
-        client,
-        { params, capability: ISSUE_CREATE_REPLAY_RUNTIME_CAPABILITY },
-        (fields) => send({ ...params, ...fields })
-      )
     setCreatingTask(true)
     setCreateNotice('')
     try {
@@ -82,11 +72,14 @@ export function useMobileTasksTaskCreateActions(model: LinearItemActionsModel) {
           )
         }
         const operation = createSource === 'github' ? githubIssueCreate : gitlabIssueCreate
-        const created = operation.interpret(
-          await sendCreate({ repo: `id:${repo.id}`, title, body: createBody }, (params) =>
-            operation.request(client, params)
-          )
+        const selector = `id:${repo.id}`
+        const reply = await sendRememberedWrite(
+          client,
+          { method: operation.operation.method, repo: selector },
+          (clientWriteId) =>
+            operation.request(client, { repo: selector, title, body: createBody, clientWriteId })
         )
+        const created = operation.interpret(reply)
         if (created.ok === false) {
           throw new Error(
             created.error ??
@@ -134,14 +127,17 @@ export function useMobileTasksTaskCreateActions(model: LinearItemActionsModel) {
         if (!team) {
           throw new Error('Select a Linear team first.')
         }
-        const reply = await sendCreate(
-          {
-            teamId: team.id,
-            title,
-            description: createBody.trim() || undefined,
-            workspaceId: team.workspaceId
-          },
-          (params) => linearIssueCreate.request(client, params)
+        const reply = await sendRememberedWrite(
+          client,
+          { method: linearIssueCreate.operation.method },
+          (clientWriteId) =>
+            linearIssueCreate.request(client, {
+              teamId: team.id,
+              title,
+              description: createBody.trim() || undefined,
+              workspaceId: team.workspaceId,
+              clientWriteId
+            })
         )
         const result = linearIssueCreate.interpret(reply)
         if (result.ok === false || !result.id || !result.identifier) {
@@ -175,7 +171,7 @@ export function useMobileTasksTaskCreateActions(model: LinearItemActionsModel) {
       const sameHost = !clientRef || clientRef.current === client
       invalidateTaskStreams?.({ provider: createSource, activeConnection: sameHost })
       if (sameHost) {
-        await loadTasks({ silent: true, joinStreams: true })
+        await loadTasksRef.current({ silent: true, joinStreams: true })
       }
     } catch (err) {
       triggerError()

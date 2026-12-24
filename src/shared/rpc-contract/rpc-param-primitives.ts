@@ -112,8 +112,5 @@ export const requiredNumber = memoizeStringResult(
   MAX_CACHED_VALIDATION_MESSAGES
 )
 
-/** A write whose client may ask again after losing the reply; `ReplayOnly` never runs it a second time. */
-export const clientMutationFields = () => ({
-  clientMutationId: z.string().min(1).max(128).optional(),
-  clientMutationReplayOnly: z.boolean().optional()
-})
+/** Names a write, so its client can ask `clientWrite.answer` for the result after losing the reply. */
+export const ClientWriteId = lazyZodSchema(() => z.string().min(1).max(128))

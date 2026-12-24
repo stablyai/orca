@@ -1,4 +1,4 @@
-import { runReplayableWrite } from '../../replayable-write'
+import { rememberClientWrite } from '../../client-writes/client-write-answers'
 import { defineMethod } from '../../../core'
 import { assertIntegrationCredentialCaller } from '../../../callers/integration-credential-caller'
 import { LINEAR_PROJECT_CREATE_METHOD } from './linear-project-create'
@@ -91,7 +91,7 @@ export const LINEAR_METHODS = [
     share: 'not-shared',
     params: CreateIssue,
     handler: (params, context) =>
-      runReplayableWrite('linear.createIssue', params, context, () =>
+      rememberClientWrite('linear.createIssue', params.clientWriteId, context, () =>
         context.runtime.linearCreateIssue(
           params.teamId.trim(),
           params.title.trim(),
