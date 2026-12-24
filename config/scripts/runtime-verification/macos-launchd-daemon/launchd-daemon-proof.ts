@@ -1,4 +1,5 @@
 // Runs inside a self-signed Orca.app stand-in and drives the real launcher; see run-launchd-daemon-proof.mjs.
+import { getLastMacDaemonForkReason } from '../../../../src/main/daemon/executable-host/macos/macos-daemon-fork-reason'
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
@@ -177,6 +178,7 @@ async function measureColdLaunch(runtime: Runtime): Promise<void> {
   check(isReady === (runtime === 'bun-jit'), 'only a fetched helper is ready')
   selectRuntime(runtime)
   const first = await launch()
+  const forkReasons = [getLastMacDaemonForkReason()]
   check(runtimeOf(first.session.pid) === runtime, `the first start uses ${runtime}`)
   const skewMs = startTimeSkewMs(
     first.session.pid,
@@ -185,11 +187,24 @@ async function measureColdLaunch(runtime: Runtime): Promise<void> {
   check(skewMs < START_TIME_TOLERANCE_MS, `it can be identified by its start time (${skewMs} ms)`)
   await stop(first.session)
   const second = await launch()
+  forkReasons.push(getLastMacDaemonForkReason())
   check(runtimeOf(second.session.pid) === runtime, `the second start uses ${runtime}`)
   await stop(second.session)
-  const cold = { runtime, firstMs: first.readyMs, secondMs: second.readyMs, lookupMs, fetchMs }
+  const cold = {
+    runtime,
+    firstMs: first.readyMs,
+    secondMs: second.readyMs,
+    lookupMs,
+    fetchMs,
+    forkReasons
+  }
   report.cold = cold
   console.log(`[cold] ${JSON.stringify(cold)}`)
+  // The fork fallback runs Node too, so the runtime alone would not show it.
+  check(
+    forkReasons.every((reason) => reason === null),
+    `neither start fell back to a fork (${forkReasons.join(', ')})`
+  )
 }
 
 async function main(): Promise<void> {
