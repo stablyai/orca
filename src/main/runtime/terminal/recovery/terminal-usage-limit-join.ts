@@ -214,10 +214,16 @@ export async function continueLimitedTerminal(
   const originalCut = onward?.originalCut ?? terminalCut(turnEndedAt, limit)
   const originalId = onward?.originalId ?? `terminal:${paneKey}`
   const root = automaticSwitchCutIdentity(originalId, originalCut)
-  const ackFollow = () =>
-    !!account &&
-    (adapter.followHostMove?.(root, account, originalCut.turnEndedAt, !!onward, true) ??
-      terminal.hostAccount() !== account)
+  let requireRoot = !!onward
+  const ackFollow = () => {
+    const accepted =
+      !!account &&
+      (adapter.followHostMove?.(root, account, originalCut.turnEndedAt, requireRoot, true) ??
+        terminal.hostAccount() !== account)
+    // A retry must not reinsert an evicted stop and displace another pending terminal.
+    requireRoot ||= accepted
+    return accepted
+  }
   const switched = await joinOrRunTerminalSwitch({
     inFlightMap: args.inFlightMap,
     paneKey,

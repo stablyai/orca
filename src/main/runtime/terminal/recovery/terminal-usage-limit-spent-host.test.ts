@@ -353,7 +353,7 @@ async function setup(o: {
     paneAccount: (i = 0) => paneAccts.get(panes[i]!.pty.ptyId),
     stop: (i = 0) => {
       trigger.observe(movedToDone({ paneKey: panes[i]!.paneKey }))
-      return trigger.awaitLimitSwitch(panes[i]!.paneKey, at(i))
+      return Promise.resolve(trigger.awaitLimitSwitch(panes[i]!.paneKey, at(i)))
     }
   }
 }
@@ -415,6 +415,23 @@ describe('terminal limit when host is already on a spent account', () => {
     expect(await wrap.stop()).toEqual(MOVED)
     expect(wrap.hostAccount()).toBe('d')
   })
+
+  it.each([10, 64, 65, 100])(
+    'attempts each of %i simultaneous Antigravity stops once when all accounts are spent',
+    async (paneCount) => {
+      const h = await setup({
+        provider: 'antigravity',
+        order: ['a', 'b', 'c', 'd'],
+        spent: ['b', 'c', 'd'],
+        paneCount
+      })
+      const results = await Promise.all(Array.from({ length: paneCount }, (_, i) => h.stop(i)))
+      expect(h.switchSpy).toHaveBeenCalledTimes(paneCount)
+      if (paneCount <= 64) {
+        expect(results.filter(reasonOf)).toHaveLength(paneCount)
+      }
+    }
+  )
 
   it('concurrent and staggered stops move all terminals to C without cancelling each other', async () => {
     const sameTick = Promise.withResolvers<void>()
