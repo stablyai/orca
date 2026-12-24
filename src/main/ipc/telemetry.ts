@@ -61,7 +61,8 @@ const MAIN_OWNED_TELEMETRY_EVENTS = new Set<EventName>([
   'automatic_account_switch_attempt',
   'automatic_account_switch_continued',
   'automatic_account_switch_limit_reached',
-  'automatic_account_switching_setting_changed'
+  'automatic_account_switching_setting_changed',
+  'agent_hook_setting_changed'
 ])
 
 /** Only an existing user's first notice opt-out uses first_launch_banner; derive before writing consent. */
@@ -109,12 +110,6 @@ export function registerTelemetryHandlers(store: Store): void {
     // Renderer IPC must not spoof outcomes reserved for main-owned events.
     if (MAIN_OWNED_TELEMETRY_EVENTS.has(eventName)) {
       return false
-    }
-    if (eventName === 'agent_hook_setting_changed') {
-      const source = props && typeof props === 'object' ? Reflect.get(props, 'source') : undefined
-      if (source !== 'settings' && source !== 'notice') {
-        return false
-      }
     }
     if (eventName === 'agent_dashboard_active') {
       const window = BrowserWindow.fromWebContents(event.sender)

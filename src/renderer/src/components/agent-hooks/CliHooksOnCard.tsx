@@ -1,17 +1,15 @@
-import { toast } from 'sonner'
+import { useEffect } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '@/components/ui/button'
+import { track } from '@/diagnostics/telemetry/telemetry'
 import { appStoreActions } from '@/store/actions'
+import { normalizeAgentHookWriteTarget } from '../../../../shared/agent-hook-listener/configuration/agent-hook-consent'
+import type { AgentHookNotice } from '../../../../shared/agent-hook-listener/configuration/agent-hook-notice'
+import type { EventProps } from '../../../../shared/telemetry/telemetry-event-classification'
 import { getSettingsTitleTargetId } from '../settings/section-layout/settings-target-highlight'
 import { getAgentStatusHooksTitle } from '../settings/agents/behavior/agent-status-hooks-copy'
-import { trackAgentHookNotice, type AgentHookNoticeContext } from './agent-hook-controls-telemetry'
 
-export const NOTICE_TOAST_ID = 'agent-hooks-on'
-export const CARD_CLASS =
-  'ml-auto w-(--width) rounded-lg border border-(--notice-border) bg-(--notice-surface) px-[18px] py-4 text-sm text-popover-foreground shadow-notice'
-export const TITLE_CLASS = 'text-[15px] leading-snug font-semibold [overflow-wrap:anywhere]'
-export const BODY_CLASS =
-  'mt-1.5 leading-[1.45] text-(--notice-description) [overflow-wrap:anywhere]'
+type HooksOnNotice = Extract<AgentHookNotice, { kind: 'on' }>
 
 function openAgentStatusHooksSetting(): void {
   appStoreActions.openSettingsTarget({
@@ -23,19 +21,56 @@ function openAgentStatusHooksSetting(): void {
   appStoreActions.openSettingsPage()
 }
 
+function trackNotice(
+  notice: HooksOnNotice,
+  action: EventProps<'agent_hook_notice'>['action']
+): void {
+  const agent = notice.agent ? normalizeAgentHookWriteTarget(notice.agent) : null
+  track('agent_hook_notice', { action, source: notice.source, ...(agent && { agent }) })
+}
+
 export function CliHooksOnCard({
   notice,
-  onTurnOff
+  claimShown,
+  onTurnOff,
+  onDismiss
 }: {
-  notice: AgentHookNoticeContext
+  notice: HooksOnNotice
+  claimShown: () => boolean
   onTurnOff: () => void
+  onDismiss: () => void
 }): React.JSX.Element {
   const t = useTranslate()
+  useEffect(() => {
+    const show = (): void => {
+      if (document.visibilityState === 'visible' && claimShown()) {
+        trackNotice(notice, 'shown')
+      }
+    }
+    if (document.visibilityState === 'visible') {
+      show()
+      return
+    }
+    const onVisibility = (): void => {
+      if (document.visibilityState === 'visible') {
+        show()
+        document.removeEventListener('visibilitychange', onVisibility)
+      }
+    }
+    document.addEventListener('visibilitychange', onVisibility)
+    return () => document.removeEventListener('visibilitychange', onVisibility)
+  }, [claimShown, notice])
+
   return (
-    <div data-toast-card className={CARD_CLASS}>
+    <div
+      data-toast-card
+      className="ml-auto w-(--width) rounded-lg border border-(--notice-border) bg-(--notice-surface) px-[18px] py-4 text-sm text-popover-foreground shadow-notice"
+    >
       <div role="status">
-        <p className={TITLE_CLASS}>{t('agentHooks.noticeTitle', 'Live agent status is on')}</p>
-        <p className={BODY_CLASS}>
+        <p className="text-[15px] leading-snug font-semibold [overflow-wrap:anywhere]">
+          {t('agentHooks.noticeTitle', 'Live agent status is on')}
+        </p>
+        <p className="mt-1.5 leading-[1.45] text-(--notice-description) [overflow-wrap:anywhere]">
           {t(
             'agentHooks.noticeBody',
             'Orca set up CLI hooks so you can see when agents are working, waiting for your input, or done.'
@@ -47,7 +82,7 @@ export function CliHooksOnCard({
             variant="link-underlined"
             size="inlineInherit"
             onClick={() => {
-              trackAgentHookNotice('settings', notice)
+              trackNotice(notice, 'settings')
               openAgentStatusHooksSetting()
             }}
           >
@@ -59,7 +94,7 @@ export function CliHooksOnCard({
               variant="secondary"
               size="sm"
               onClick={() => {
-                trackAgentHookNotice('turn_off', notice)
+                trackNotice(notice, 'turn_off')
                 onTurnOff()
               }}
             >
@@ -69,8 +104,8 @@ export function CliHooksOnCard({
               type="button"
               size="sm"
               onClick={() => {
-                trackAgentHookNotice('got_it', notice)
-                toast.dismiss(NOTICE_TOAST_ID)
+                trackNotice(notice, 'got_it')
+                onDismiss()
               }}
             >
               {t('agentHooks.gotIt', 'Got it')}

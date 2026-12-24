@@ -2,11 +2,9 @@ import { useEffect, useRef, useState } from 'react'
 import { ChevronRight } from 'lucide-react'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import { editAgentHooks, setAllAgentHooks } from '@/components/agent-hooks/AgentHookNotices'
-import { trackAgentHookAllSettingChanged } from '@/components/agent-hooks/agent-hook-controls-telemetry'
 import { Switch } from '@/components/ui/switch'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store'
 import { appStoreActions } from '@/store/actions'
 import { useAppStoreEntry } from '@/store/use-app-store-keys'
 import { localAgentInventoryContextKey } from '@/runtime/hosts/preflight/local-preflight-context-key'
@@ -22,17 +20,6 @@ import type { GlobalSettings } from '../../../../../../shared/settings/global-se
 import { SettingsSwitchRow } from '../../form-controls/SettingsFormControls'
 import { SettingsGroupNestedRows } from '../../section-layout/SettingsGroup'
 import { getAgentStatusHooksDescription, getAgentStatusHooksTitle } from './agent-status-hooks-copy'
-
-async function setExistingProfileHooks(
-  updateSettings: (updates: Partial<GlobalSettings>) => void | Promise<void>,
-  enabled: boolean
-): Promise<void> {
-  const before = useAppStore.getState().settings
-  await updateSettings({ agentStatusHooksEnabled: enabled })
-  if (!isPairedWebClientWindow()) {
-    trackAgentHookAllSettingChanged(before, useAppStore.getState().settings, enabled, 'settings')
-  }
-}
 
 export function AgentStatusHooksSetting({
   settings,
@@ -80,7 +67,7 @@ export function AgentStatusHooksSetting({
           setOpen(false)
           void (perAgent
             ? setAllAgentHooks(!enabled)
-            : setExistingProfileHooks(updateSettings, !enabled))
+            : updateSettings({ agentStatusHooksEnabled: !enabled }))
         }}
         ariaLabel={title}
       />

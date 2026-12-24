@@ -21,32 +21,20 @@ import type { AgentHookEdit } from '../../../../shared/agent-hook-listener/confi
 import type { AgentHookInstallStatus } from '../../../../shared/agent-hook-listener/configuration/agent-hook-types'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import { isTuiAgentEnabled } from '../../../../shared/agent-launch/catalog/tui-agent-selection'
-import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
-import {
-  noticeTelemetryContext,
-  trackAgentHookAllSettingChanged,
-  trackAgentHookNotice,
-  trackAgentHookRowSettingChanged,
-  type AgentHookSettingChangeSource
-} from './agent-hook-controls-telemetry'
-import {
-  BODY_CLASS,
-  CARD_CLASS,
-  CliHooksOnCard,
-  NOTICE_TOAST_ID,
-  TITLE_CLASS
-} from './CliHooksOnCard'
+import { CliHooksOnCard } from './CliHooksOnCard'
 
+const NOTICE_TOAST_ID = 'agent-hooks-on'
 const CARD_TOAST = { duration: Infinity, closeButton: false, unstyled: true } as const
+const CARD_CLASS =
+  'ml-auto w-(--width) rounded-lg border border-(--notice-border) bg-(--notice-surface) px-[18px] py-4 text-sm text-popover-foreground shadow-notice'
+const TITLE_CLASS = 'text-[15px] leading-snug font-semibold [overflow-wrap:anywhere]'
+const BODY_CLASS = 'mt-1.5 leading-[1.45] text-(--notice-description) [overflow-wrap:anywhere]'
 
 /** Main's result for an agent, or only the agent when the edit itself did not save. */
 type FailedAgentHook = { agent: TuiAgent } & Partial<Omit<AgentHookInstallStatus, 'agent'>>
 
 /** Nothing failed by name when the main switch did not save before any agent was detected. */
-type AgentHookFailure = Omit<AgentHookEdit, 'agents'> & {
-  failed: FailedAgentHook[]
-  telemetrySource?: AgentHookSettingChangeSource
-}
+type AgentHookFailure = Omit<AgentHookEdit, 'agents'> & { failed: FailedAgentHook[] }
 
 // The agents each unanswered edit still speaks for: a newer edit takes its agents, a newly saved choice takes all.
 const pendingEdits = new Set<Set<TuiAgent>>()
@@ -96,13 +84,13 @@ function settleEdit(agents: readonly TuiAgent[], failure: AgentHookFailure): voi
   }
 }
 
-function tryAgain({ failed, enabled, origin, retry, telemetrySource }: AgentHookFailure): void {
+function tryAgain({ failed, enabled, origin, retry }: AgentHookFailure): void {
   // A dismissed card stays clickable while it closes.
   if (shownFailure?.failed !== failed) {
     return
   }
   if (origin === 'master' && retry === 'unsaved') {
-    void setAllAgentHooks(enabled, telemetrySource)
+    void setAllAgentHooks(enabled)
   } else {
     void editAgentHooks({ agents: failed.map(({ agent }) => agent), enabled, origin, retry })
   }
@@ -125,11 +113,7 @@ export async function editAgentHooks(edit: AgentHookEdit): Promise<void> {
   let failed: FailedAgentHook[]
   let retry: AgentHookEdit['retry'] = 'saved'
   try {
-    const save = window.api.settings.setAgentHookEnabled
-    failed = save ? await save(edit) : []
-    if (save) {
-      trackAgentHookRowSettingChanged(edit)
-    }
+    failed = (await window.api.settings.setAgentHookEnabled?.(edit)) ?? []
   } catch (error) {
     console.error('Failed to save agent hooks:', error)
     if (!pendingEdits.has(pending)) {
@@ -144,26 +128,13 @@ export async function editAgentHooks(edit: AgentHookEdit): Promise<void> {
 }
 
 /** The main switch: main reports failed installs and removals, so only a failed save is handled here. */
-export async function setAllAgentHooks(
-  enabled: boolean,
-  source: AgentHookSettingChangeSource = 'settings'
-): Promise<void> {
+export async function setAllAgentHooks(enabled: boolean): Promise<void> {
   const pending = new Set<TuiAgent>()
   pendingEdits.clear()
   pendingEdits.add(pending)
   dismissFailure()
-  const before = useAppStore.getState().settings
   try {
-    let acknowledged: GlobalSettings | undefined
-    await appStoreActions.updateSettingsOrThrow({ agentStatusHooksEnabled: enabled }, (saved) => {
-      acknowledged = saved
-    })
-    trackAgentHookAllSettingChanged(
-      before,
-      acknowledged ?? useAppStore.getState().settings,
-      enabled,
-      source
-    )
+    await appStoreActions.updateSettingsOrThrow({ agentStatusHooksEnabled: enabled })
   } catch (error) {
     console.error('Failed to update settings:', error)
     if (pendingEdits.has(pending)) {
@@ -179,7 +150,7 @@ export async function setAllAgentHooks(
           isTuiAgentEnabled(agent, settings?.disabledTuiAgents)
       )
       const failed = agents.map((agent) => ({ agent }))
-      showFailure({ failed, enabled, origin: 'master', retry: 'unsaved', telemetrySource: source })
+      showFailure({ failed, enabled, origin: 'master', retry: 'unsaved' })
     }
   }
   pendingEdits.delete(pending)
@@ -397,13 +368,21 @@ export function AgentHookNotices(): null {
     () =>
       window.api.settings.onAgentHookNotice?.((notice) => {
         if (notice.kind === 'on') {
-          const context = noticeTelemetryContext(notice)
-          trackAgentHookNotice('shown', context)
+          let shown = false
+          const claimShown = (): boolean => {
+            if (shown) {
+              return false
+            }
+            shown = true
+            return true
+          }
           toast.custom(
             () => (
               <CliHooksOnCard
-                notice={context}
-                onTurnOff={() => void setAllAgentHooks(false, 'notice')}
+                notice={notice}
+                claimShown={claimShown}
+                onTurnOff={() => void setAllAgentHooks(false)}
+                onDismiss={() => toast.dismiss(NOTICE_TOAST_ID)}
               />
             ),
             { ...CARD_TOAST, id: NOTICE_TOAST_ID }

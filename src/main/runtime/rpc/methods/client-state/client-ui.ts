@@ -16,7 +16,6 @@ import { isPersonCaller } from '../orchestration/access/worker-approval-access'
 import { PAIRED_DESKTOP_ONLY_HOST_SETTING_KEYS } from '../../../../../shared/settings/host-owned-settings'
 import { keepSessionPicksOnBot } from '../../../../bots/bot-session-option-picks'
 import { assertTeamAllowsBots, botsBlockedByTeam } from '../../../../bots/bot-team-policy'
-import { updateClientSettingsWithHookTelemetry as saveSettings } from '../../../../telemetry/agent-hook-controls-telemetry'
 import { withoutSendCheckedEffortPicks } from '../../../../native-chat/agent-session-wire/options/send-checked-effort-picks'
 import { isHostOwnPhone } from '../../callers/host-own-phone'
 import { omitChatNamingForNonDesktopCaller } from '../../../client/settings/runtime-client-settings-shape'
@@ -168,7 +167,7 @@ export const CLIENT_UI_METHODS = [
         assertTeamAllowsBots()
       }
       return {
-        settings: projectSettingsForCaller(await saveSettings(runtime, params, context), context),
+        settings: projectSettingsForCaller(await runtime.updateClientSettings(params), context),
         ...(botsBlockedByTeam() ? { botsBlockedByTeam: true } : {})
       }
     }

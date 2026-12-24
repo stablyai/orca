@@ -179,17 +179,15 @@ export class RuntimeClientSettingsController {
     const heldProof = hookReconcile.pendingBirthProof()
     const pending = hookReconcile.loadAgentHookEdit(this.store, updates, heldProof)
     const hooks = pending ? await pending : null
-    let beforeSettings = this.store.getSettings()
-    const patch = buildRuntimeClientSettingsPatch(beforeSettings, updates, process.platform)
-    if (hooks) {
-      const saved = await hooks.saveAgentHookEdit(this.store, patch)
-      beforeSettings = saved.before
-      if (!hookReconcile.isModeOnlyHookEdit(updates)) {
-        await saved.hookResult
-      }
-    } else {
-      this.store.updateSettings(patch, { notifyListeners: true })
-    }
+    const initialSettings = this.store.getSettings()
+    const patch = buildRuntimeClientSettingsPatch(initialSettings, updates, process.platform)
+    const beforeSettings = await hookReconcile.commitSettingsWithHookTelemetry(
+      this.store,
+      hooks,
+      initialSettings,
+      patch,
+      updates
+    )
     const settings = this.store.getSettings()
     trackAutomaticAccountSwitchingSettingUpdate(beforeSettings, settings, updates)
     await hookReconcile.reconcileAgentView(beforeSettings, settings, updates, this.store, heldProof)

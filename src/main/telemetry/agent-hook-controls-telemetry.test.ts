@@ -1,7 +1,8 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { GlobalSettings } from '../../shared/settings/global-settings-types'
-import { getDefaultSettings } from '../../shared/orca-profiles/constants'
-import type { Store } from '../persistence/loading-store/store'
 import { LOCAL_CLI_RPC_CALLER } from '../runtime/rpc/callers/rpc-caller-identity'
 import { OWNER_RPC_CALLER_SCOPE } from '../runtime/rpc/callers/rpc-caller-scope'
 
@@ -13,6 +14,8 @@ type CapturedMessage = {
 
 const fakeInstances: FakePostHog[] = []
 const ipcHandlers = new Map<string, (event: unknown, ...args: unknown[]) => unknown>()
+let applyHookControl = vi.fn<(...args: unknown[]) => Promise<never[]>>(async () => [])
+let throwOnCapture = false
 
 class FakePostHog {
   optedOut = false
@@ -33,6 +36,9 @@ class FakePostHog {
   }
 
   capture(message: CapturedMessage): void {
+    if (throwOnCapture) {
+      throw new Error('sink unavailable')
+    }
     this.captured.push(message)
   }
 
@@ -50,11 +56,6 @@ class FakePostHog {
 }
 
 vi.mock('posthog-node', () => ({ PostHog: FakePostHog }))
-
-vi.mock('../../shared/app-lifecycle/app-environment', () => ({
-  getAppEnvironment: () => ({ getVersion: () => '1.5.0', isPackaged: () => false }),
-  hasAppEnvironment: () => true
-}))
 
 vi.mock('../network/http-client', () => ({
   getMainHttpClient: () => ({ fetch: vi.fn() })
@@ -75,53 +76,34 @@ vi.mock('../claude/agent-view/agent-view-service', () => ({
 }))
 
 vi.mock('../agent-hooks/installation/managed-agent-hook-controls', () => ({
-  applyAgentStatusHooksEnabled: vi.fn(async () => []),
+  applyAgentStatusHooksEnabled: (...args: unknown[]) => applyHookControl(...args),
   installManagedAgentHooks: vi.fn(async () => []),
   removeManagedAgentHooks: vi.fn(async () => []),
   getManagedAgentHookStatuses: vi.fn(async () => [])
 }))
 
-function makeStore(options: {
-  optedIn: boolean
-  agentStatusHooksEnabled: boolean
-  failSaves?: boolean
-}): Store {
-  let settings: GlobalSettings = {
-    ...getDefaultSettings('/home'),
-    agentStatusHooksEnabled: options.agentStatusHooksEnabled,
+let tempDir: string | null = null
+let closeStores: (() => Promise<void>) | null = null
+
+async function openTelemetryStore(settings: Partial<GlobalSettings> & { optedIn?: boolean }) {
+  const harness = await import('../persistence/persistence-test-harness')
+  tempDir = mkdtempSync(join(tmpdir(), 'orca-hook-telemetry-'))
+  harness.testState.dir = tempDir
+  closeStores = harness.closeTestStores
+  const store = harness.createStore()
+  const { optedIn = true, ...rest } = settings
+  store.updateSettings({
+    ...rest,
     telemetry: {
-      optedIn: options.optedIn,
+      optedIn,
       installId: '11111111-1111-4111-8111-111111111111',
       existedBeforeTelemetryRelease: false
     }
-  }
-  return {
-    getSettings: () => settings,
-    updateSettings: (updates: Partial<GlobalSettings>) => {
-      if (options.failSaves) {
-        throw new Error('disk full')
-      }
-      settings = { ...settings, ...updates }
-      return settings
-    },
-    updateSettingsAndFlush: async (updates: Partial<GlobalSettings>) => {
-      if (options.failSaves) {
-        throw new Error('disk full')
-      }
-      settings = { ...settings, ...updates }
-      return settings
-    },
-    getRepos: () => [],
-    getActivityBarPosition: () => 'left'
-  } as unknown as Store
-}
-
-async function initClient(store: Store) {
+  })
   const client = await import('./client')
   client.initTelemetry(store, (start) => start())
-  // Wait for deferred PostHog SDK load + replay into FakePostHog.
   await vi.waitFor(() => expect(fakeInstances.length).toBeGreaterThan(0))
-  return client
+  return { store, client }
 }
 
 function capturedEvents(): { event: string; props: Record<string, unknown> }[] {
@@ -147,6 +129,10 @@ beforeEach(() => {
   vi.resetModules()
   fakeInstances.length = 0
   ipcHandlers.clear()
+  applyHookControl = vi.fn(async () => [])
+  throwOnCapture = false
+  tempDir = null
+  closeStores = null
   ;(globalThis as { ORCA_BUILD_IDENTITY?: string }).ORCA_BUILD_IDENTITY = 'stable'
   ;(globalThis as { ORCA_POSTHOG_WRITE_KEY?: string }).ORCA_POSTHOG_WRITE_KEY = 'phc_local_sink'
   delete process.env.ORCA_TELEMETRY_DISABLED
@@ -158,14 +144,17 @@ afterEach(async () => {
   const client = await import('./client')
   await client.shutdownTelemetry()
   client._setStoreForTests(null)
+  await closeStores?.()
+  if (tempDir) {
+    rmSync(tempDir, { recursive: true, force: true })
+  }
   delete (globalThis as { ORCA_BUILD_IDENTITY?: string }).ORCA_BUILD_IDENTITY
   delete (globalThis as { ORCA_POSTHOG_WRITE_KEY?: string }).ORCA_POSTHOG_WRITE_KEY
 })
 
-describe('agent hook controls telemetry (IPC, schemas, CLI, and paired RPC)', () => {
-  it('validates renderer notice and setting events over telemetry:track, blocks main-only sources and open strings, and respects opt-out', async () => {
-    const store = makeStore({ optedIn: true, agentStatusHooksEnabled: true })
-    await initClient(store)
+describe('agent hook controls telemetry', () => {
+  it('enforces the main-only rule on renderer IPC, validates notices, and respects opt-out', async () => {
+    const { store, client } = await openTelemetryStore({ agentStatusHooksEnabled: true })
     const { registerTelemetryHandlers } = await import('../ipc/telemetry')
     registerTelemetryHandlers(store)
     const trackHandler = ipcHandlers.get('telemetry:track')!
@@ -180,121 +169,93 @@ describe('agent hook controls telemetry (IPC, schemas, CLI, and paired RPC)', ()
     ).toBe(true)
     expect(
       trackHandler(fakeEvent, 'agent_hook_notice', {
-        action: 'got_it',
-        source: 'switched_to_terminal'
-      })
-    ).toBe(true)
-    expect(
-      trackHandler(fakeEvent, 'agent_hook_setting_changed', {
-        target: 'all',
-        enabled: false,
-        source: 'notice'
-      })
-    ).toBe(true)
-    expect(
-      trackHandler(fakeEvent, 'agent_hook_setting_changed', {
-        target: 'agent',
-        agent: 'opencode',
-        enabled: false,
-        source: 'settings'
-      })
-    ).toBe(true)
-
-    // Renderer cannot forge main-only sources, paths, unknown agents, or extra fields.
-    expect(
-      trackHandler(fakeEvent, 'agent_hook_setting_changed', {
-        target: 'all',
-        enabled: false,
-        source: 'command_line'
-      })
-    ).toBe(false)
-    expect(
-      trackHandler(fakeEvent, 'agent_hook_setting_changed', {
-        target: 'all',
-        enabled: false,
-        source: 'paired'
-      })
-    ).toBe(false)
-    expect(
-      trackHandler(fakeEvent, 'agent_hook_notice', {
         action: 'shown',
         source: 'first_launch',
         agent: '/Users/alice/.claude/settings.json'
       })
     ).toBe(false)
+
+    // agent_hook_setting_changed is main-owned; renderer IPC cannot emit any source.
+    for (const source of ['desktop', 'command_line', 'paired']) {
+      expect(
+        trackHandler(fakeEvent, 'agent_hook_setting_changed', {
+          target: 'all',
+          enabled: false,
+          source
+        })
+      ).toBe(false)
+    }
+
+    // Opted-out installs emit nothing from renderer IPC or main saves.
+    store.updateSettings({
+      telemetry: { ...store.getSettings().telemetry!, optedIn: false }
+    })
+    client._setStoreForTests(store)
     expect(
-      trackHandler(fakeEvent, 'agent_hook_setting_changed', {
-        target: 'all',
-        agent: 'claude',
-        enabled: false,
-        source: 'settings'
+      trackHandler(fakeEvent, 'agent_hook_notice', {
+        action: 'got_it',
+        source: 'switched_to_terminal'
       })
     ).toBe(false)
+    const { handleSettingsSet } = await import('../ipc/settings/settings-set-handler')
+    await handleSettingsSet(store, undefined, fakeEvent, { agentStatusHooksEnabled: false })
 
     expect(capturedEvents()).toEqual([
       {
         event: 'agent_hook_notice',
         props: { action: 'shown', source: 'first_launch', agent: 'claude' }
-      },
-      {
-        event: 'agent_hook_notice',
-        props: { action: 'got_it', source: 'switched_to_terminal' }
-      },
-      {
-        event: 'agent_hook_setting_changed',
-        props: { target: 'all', enabled: false, source: 'notice' }
-      },
-      {
-        event: 'agent_hook_setting_changed',
-        props: { target: 'agent', agent: 'opencode', enabled: false, source: 'settings' }
       }
     ])
-
-    // Opted-out installs emit nothing.
-    const optedOutStore = makeStore({ optedIn: false, agentStatusHooksEnabled: true })
-    const optedOutClient = await import('./client')
-    optedOutClient._setStoreForTests(optedOutStore)
-    expect(
-      trackHandler(fakeEvent, 'agent_hook_notice', {
-        action: 'shown',
-        source: 'first_launch',
-        agent: 'claude'
-      })
-    ).toBe(false)
-    expect(capturedEvents()).toHaveLength(4)
   })
 
-  it('records command_line changes from settings.update while Orca runs, paired changes, and skips no-ops and failed saves', async () => {
-    const store = makeStore({ optedIn: true, agentStatusHooksEnabled: true })
-    await initClient(store)
-    const [{ OrcaRuntimeService }, { RpcDispatcher }, { CLIENT_UI_METHODS }] = await Promise.all([
+  it('tracks committed master changes once across overlapping writes, resets, RPC callers, and tracking errors', async () => {
+    const { store } = await openTelemetryStore({
+      agentStatusHooksEnabled: true,
+      agentHookAdmission: { version: 3, phase: 'settled', selectedHookIds: ['claude'] }
+    })
+    const [
+      { handleSettingsSet },
+      { OrcaRuntimeService },
+      { RpcDispatcher },
+      { CLIENT_UI_METHODS }
+    ] = await Promise.all([
+      import('../ipc/settings/settings-set-handler'),
       import('../runtime/orca-runtime'),
       import('../runtime/rpc/dispatcher'),
       import('../runtime/rpc/methods/client-state/client-ui')
     ])
-    const runtime = new OrcaRuntimeService(store)
-    const dispatcher = new RpcDispatcher({ runtime, methods: CLIENT_UI_METHODS })
+    const fakeEvent = { sender: { id: 1 } }
 
-    // Local CLI (`orca agent hooks off/on`) calls settings.update over the local runtime socket.
-    const cliUpdate = (enabled: boolean) =>
-      dispatcher.dispatch(
-        {
-          id: 'cli',
-          authToken: 'test',
-          method: 'settings.update',
-          params: { agentStatusHooksEnabled: enabled }
-        },
-        { caller: LOCAL_CLI_RPC_CALLER, callerScope: OWNER_RPC_CALLER_SCOPE }
-      )
-    expect((await cliUpdate(false)).ok).toBe(true)
-    // Repeat off is a no-op and emits nothing.
-    expect((await cliUpdate(false)).ok).toBe(true)
-    expect((await cliUpdate(true)).ok).toBe(true)
+    // Master on that only resets a custom selection emits nothing.
+    await handleSettingsSet(store, undefined, fakeEvent, { agentStatusHooksEnabled: true })
+    expect(store.getSettings().agentHookAdmission).toEqual({ version: 3, phase: 'settled' })
+    expect(capturedEvents()).toEqual([])
 
-    // Paired client toggling over settings.update RPC.
-    const pairedRes = await dispatcher.dispatch(
+    // Two overlapping desktop off writes record a single change.
+    await Promise.all([
+      handleSettingsSet(store, undefined, fakeEvent, { agentStatusHooksEnabled: false }),
+      handleSettingsSet(store, undefined, fakeEvent, { agentStatusHooksEnabled: false })
+    ])
+
+    // Overlapping CLI on and paired off while the first hook install is slow keep both changes.
+    const slowInstall = Promise.withResolvers<never[]>()
+    applyHookControl = vi.fn(() => slowInstall.promise)
+    const dispatcher = new RpcDispatcher({
+      runtime: new OrcaRuntimeService(store),
+      methods: CLIENT_UI_METHODS
+    })
+    const cliOn = dispatcher.dispatch(
       {
-        id: 'paired',
+        id: 'cli-on',
+        authToken: 'test',
+        method: 'settings.update',
+        params: { agentStatusHooksEnabled: true }
+      },
+      { caller: LOCAL_CLI_RPC_CALLER, callerScope: OWNER_RPC_CALLER_SCOPE }
+    )
+    const pairedOff = dispatcher.dispatch(
+      {
+        id: 'paired-off',
         authToken: 'test',
         method: 'settings.update',
         params: { agentStatusHooksEnabled: false }
@@ -305,33 +266,29 @@ describe('agent hook controls telemetry (IPC, schemas, CLI, and paired RPC)', ()
         clientKind: 'runtime'
       }
     )
-    expect(pairedRes.ok).toBe(true)
+    await vi.waitFor(() => expect(applyHookControl).toHaveBeenCalledTimes(2))
+    slowInstall.resolve([])
+    expect((await cliOn).ok).toBe(true)
+    expect((await pairedOff).ok).toBe(true)
 
-    // Failed save emits nothing.
-    const failingStore = makeStore({
-      optedIn: true,
-      agentStatusHooksEnabled: true,
-      failSaves: true
-    })
-    const failingDispatcher = new RpcDispatcher({
-      runtime: new OrcaRuntimeService(failingStore),
-      methods: CLIENT_UI_METHODS
-    })
-    const failedRes = await failingDispatcher.dispatch(
-      {
-        id: 'fail',
-        authToken: 'test',
-        method: 'settings.update',
-        params: { agentStatusHooksEnabled: false }
-      },
-      { caller: LOCAL_CLI_RPC_CALLER, callerScope: OWNER_RPC_CALLER_SCOPE }
-    )
-    expect(failedRes.ok).toBe(false)
+    // Tracking errors never fail a committed save.
+    throwOnCapture = true
+    applyHookControl = vi.fn(async () => [])
+    await expect(
+      handleSettingsSet(store, undefined, fakeEvent, { agentStatusHooksEnabled: true })
+    ).resolves.toMatchObject({ result: { agentStatusHooksEnabled: true } })
+    throwOnCapture = false
+
+    // A failed save emits nothing.
+    await store.freezeWritesAsync()
+    await expect(
+      handleSettingsSet(store, undefined, fakeEvent, { agentStatusHooksEnabled: false })
+    ).rejects.toThrow()
 
     expect(capturedEvents()).toEqual([
       {
         event: 'agent_hook_setting_changed',
-        props: { target: 'all', enabled: false, source: 'command_line' }
+        props: { target: 'all', enabled: false, source: 'desktop' }
       },
       {
         event: 'agent_hook_setting_changed',
@@ -340,6 +297,58 @@ describe('agent hook controls telemetry (IPC, schemas, CLI, and paired RPC)', ()
       {
         event: 'agent_hook_setting_changed',
         props: { target: 'all', enabled: false, source: 'paired' }
+      }
+    ])
+  })
+
+  it('tracks committed row deltas only, skipping repairs, saved retries, duplicates, and stale unsaved retries', async () => {
+    const { store } = await openTelemetryStore({
+      agentStatusHooksEnabled: true,
+      agentHookAdmission: { version: 3, phase: 'settled', selectedHookIds: ['claude', 'codex'] }
+    })
+    const [{ setAgentHookRow }, { handleSettingsSet }] = await Promise.all([
+      import('../agent-hooks/installation/agent-hook-enable-result'),
+      import('../ipc/settings/settings-set-handler')
+    ])
+
+    // Repairs (already selected on, or already unselected off) and saved retries emit nothing.
+    await setAgentHookRow(store, { agents: ['codex'], enabled: true })
+    await setAgentHookRow(store, { agents: ['gemini'], enabled: false })
+    await setAgentHookRow(store, { agents: ['codex'], enabled: false, retry: 'saved' })
+    expect(capturedEvents()).toEqual([])
+
+    // Overlapping row toggles emit once for the real selection delta.
+    await Promise.all([
+      setAgentHookRow(store, { agents: ['codex'], enabled: false }),
+      setAgentHookRow(store, { agents: ['codex'], enabled: false })
+    ])
+
+    // An unsaved retry that commits records one event.
+    await setAgentHookRow(store, { agents: ['claude'], enabled: false, retry: 'unsaved' })
+
+    // After master off, an unsaved retry is filtered to zero agents and emits nothing.
+    await handleSettingsSet(
+      store,
+      undefined,
+      { sender: { id: 1 } },
+      {
+        agentStatusHooksEnabled: false
+      }
+    )
+    await setAgentHookRow(store, { agents: ['gemini'], enabled: true, retry: 'unsaved' })
+
+    expect(capturedEvents()).toEqual([
+      {
+        event: 'agent_hook_setting_changed',
+        props: { target: 'agent', agent: 'codex', enabled: false, source: 'desktop' }
+      },
+      {
+        event: 'agent_hook_setting_changed',
+        props: { target: 'agent', agent: 'claude', enabled: false, source: 'desktop' }
+      },
+      {
+        event: 'agent_hook_setting_changed',
+        props: { target: 'all', enabled: false, source: 'desktop' }
       }
     ])
   })
