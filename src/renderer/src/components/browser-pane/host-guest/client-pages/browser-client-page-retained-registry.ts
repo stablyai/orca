@@ -20,7 +20,8 @@ import { takeFreedBrowserClientPageRevision } from './browser-client-page-freed-
 import { retireBrowserGuestMetadata } from '../metadata/browser-guest-metadata-cache'
 import {
   resolveBrowserClientPageRetainedLimits,
-  type BrowserClientPageRetainedLimits
+  type BrowserClientPageRetainedLimits,
+  type BrowserClientPageRetainedOptions
 } from './browser-client-page-retained-limits'
 import {
   retainBrowserClientPagePaint,
@@ -49,16 +50,7 @@ export class BrowserClientPageRetainedRegistry {
   private root: HTMLDivElement | null = null
   private disposed = false
 
-  constructor(
-    private readonly options: {
-      document: Document
-      createWebview?: () => Electron.WebviewTag
-      onPageMounted?: (page: { browserPageId: string; pageHostGeneration: number }) => void
-      maxPages?: number
-      maxPagesPerPartition?: number
-      attachTimeoutMs?: number
-    }
-  ) {
+  constructor(private readonly options: BrowserClientPageRetainedOptions) {
     this.limits = resolveBrowserClientPageRetainedLimits(options)
   }
 
@@ -136,6 +128,15 @@ export class BrowserClientPageRetainedRegistry {
     rekeyBrowserClientRetainedPage(this.pages, previousCandidate, nextCandidate, (page) =>
       this.fenceRendererLoss(page)
     )
+  }
+
+  guestDestroyed(webContentsId: number): void {
+    for (const page of this.pages.values()) {
+      if (page.webContentsId === webContentsId) {
+        this.handleDestroyed(page)
+        return
+      }
+    }
   }
 
   getMemoryProfile(): BrowserClientPageRendererMemoryProfile {
