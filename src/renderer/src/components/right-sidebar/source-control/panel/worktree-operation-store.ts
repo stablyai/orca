@@ -16,10 +16,12 @@ import {
 } from '../../../../../../shared/execution-host/execution-host'
 import type {
   GitConflictOperation,
+  GitUpstreamStatus,
   RebaseStopToken
 } from '../../../../../../shared/git/status/git-status-types'
 import type { SourceControlActionError } from '../sync/action-error'
 import type { CreatePrIntentNotice } from '../commit/commit-area-types'
+import type { SentCommit } from '../commit/sent-commit'
 import {
   createPrIntentCurrentTargetConflictsWithToken,
   type CreatePrIntentCurrentTarget,
@@ -65,6 +67,8 @@ export type WorktreeOperationRecord = {
   readonly draftKey: string
   draft: string
   commitError: string | null
+  // The last commit sent from here; status shows when a failed one was finished elsewhere.
+  sentCommit: SentCommit | null
   isCommitting: boolean
   isAbortingOperation: boolean
   // Also holds isAbortingOperation so every conflict-operation gate covers Continue.
@@ -85,6 +89,7 @@ export type WorktreeOperationRecord = {
   createPrIntentNotice: CreatePrIntentNotice | null
   createPrIntentTarget: CreatePrIntentCurrentTarget
   observedConflictOperation: GitConflictOperation
+  observedUpstreamStatus: GitUpstreamStatus | null
 }
 
 export type WorktreeOperationStore = StoreApi<WorktreeOperationRecord>
@@ -114,6 +119,7 @@ function createRecord(draftKey: string): WorktreeOperationRecord {
     draftKey,
     draft: loadSessionCommitDrafts()[draftKey] ?? '',
     commitError: null,
+    sentCommit: null,
     isCommitting: false,
     isAbortingOperation: false,
     isContinuingRebase: false,
@@ -129,7 +135,8 @@ function createRecord(draftKey: string): WorktreeOperationRecord {
     createPrIntentRun: null,
     createPrIntentNotice: null,
     createPrIntentTarget: {},
-    observedConflictOperation: 'unknown'
+    observedConflictOperation: 'unknown',
+    observedUpstreamStatus: null
   }
 }
 

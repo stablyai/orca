@@ -5,6 +5,7 @@ import { hostCopyCodedText } from '@/lib/host-copy/host-copy-text'
 import type { GitCommitOutcome } from '../../../../../../shared/host-copy/host-copy'
 import { useCallback } from 'react'
 import { toast } from 'sonner'
+import { useAppStore } from '@/store'
 import { requireGitOwnerTarget } from '../sync/worktree-git-owner-target'
 import { translate } from '@/i18n/i18n'
 import { sourceControlConnectionId, useSourceControlScope } from '../panel/worktree-scope'
@@ -19,6 +20,7 @@ import type { SourceControlWorktreeContext } from '../listing/use-worktree-conte
 import type { SourceControlWorktreeOperationState } from '../panel/use-worktree-operation-state'
 import type { SourceControlStatusRefresh } from '../sync/use-status-refresh'
 import { runWithFinally } from '@/lib/run-with-finally'
+import { recordSentCommit } from './sent-commit'
 
 /** Explicit targets keep Create PR commits on their starting worktree after navigation. */
 export function useSourceControlCommitAction({
@@ -95,7 +97,17 @@ export function useSourceControlCommitAction({
       if (operationStore.getState().isCommitting) {
         return false
       }
-      operationStore.setState({ isCommitting: true, commitError: null })
+      // Create PR stages and refreshes after this render, so read the status it ended with.
+      const { gitStatusByWorktree, gitStatusHeadByWorktree } = useAppStore.getState()
+      operationStore.setState({
+        isCommitting: true,
+        commitError: null,
+        sentCommit: recordSentCommit(
+          message,
+          gitStatusHeadByWorktree[target.worktreeId],
+          gitStatusByWorktree[target.worktreeId] ?? []
+        )
+      })
       return runWithFinally(
         async () => {
           try {

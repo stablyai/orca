@@ -16,7 +16,6 @@ export function useSourceControlPanelState() {
     activeWorktreeId,
     activeWorktreeInstanceId,
     branchSummary,
-    conflictOperation,
     isBranchVisible,
     isFolder,
     repositoryHuge,
@@ -34,11 +33,7 @@ export function useSourceControlPanelState() {
     owner: JSON.stringify([activeRepoTarget, activeConnectionId, activeWorktreeInstanceId]),
     updateSettings: storeActions.updateSettings
   })
-  const operationState = useSourceControlWorktreeOperationState({
-    activeWorktreeId,
-    activeWorktreeInstanceId,
-    conflictOperation
-  })
+  const operationState = useSourceControlWorktreeOperationState(context)
   useSourceControlBranchLineTotalGate({
     activeWorktreeId,
     branchSummary,
