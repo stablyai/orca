@@ -13,14 +13,14 @@ Shared code is in [`ratchet-baseline.mjs`](ratchet-baseline/ratchet-baseline.mjs
 
 ```sh
 pnpm check:ratchets                          # every ratchet CI's ratchets job runs
-pnpm check:<name>-ratchet                    # one
-pnpm check:<name>-ratchet --prune            # drop what you fixed, then commit the list
-node config/scripts/static-analysis/<script> --prune   # scripts without a pnpm alias
+pnpm check:ratchets <name>                   # one: `max-lines` runs check-max-lines-ratchet.mjs
+pnpm check:ratchets <name> --prune           # drop what you fixed, then commit the list
 ```
 
 `--prune` never adds an allowance. In count lists it also carries a renamed file's row to its new path.
 
-CI finds scripts by name (`check-*-ratchet.mjs` or `check-*-ratchets.mjs`), so a new one needs no workflow step.
+CI and `pnpm lint` find scripts by name (`check-*-ratchet.mjs` or `check-*-ratchets.mjs`), so a new one needs no
+workflow step or `package.json` script.
 
 ## Strict checks
 
@@ -56,7 +56,7 @@ Each list is `config/<list>-baseline.txt`.
 | `main-sync-fs`                                                        | synchronous file calls on an event loop                                                                   | [script](ratchets/runtime-lifecycle/check-main-sync-fs-ratchet.mjs)            |
 | `main-sync-spawn`                                                     | synchronous process launches, which freeze every window (own CI step)                                     | [script](process-boundaries/check-main-sync-spawn-ratchet.mjs)                 |
 | `max-lines`                                                           | files that bypass the size limit                                                                          | [script](ratchets/source-budget/check-max-lines-ratchet.mjs)                   |
-| `path-literal`                                                        | `src/...` paths in config and tests that name no file                                                     | [script](ratchets/source-budget/check-path-literal-ratchet.mjs)                |
+| `path-literal`                                                        | `src/...` paths in config and tests, and docs named in `src` comments, that no longer exist               | [script](ratchets/source-budget/check-path-literal-ratchet.mjs)                |
 | `person-workspace-key-check`                                          | hand-routed checks for a teammate's workspace; each row needs a why                                       | [script](ratchets/renderer-state/check-person-workspace-key-check-ratchet.mjs) |
 | `process-host-direct-import`                                          | `child_process` imports outside `@orca/process-host` (not a `-ratchet` script; delete stale rows by hand) | [script](process-boundaries/check-process-host-imports.mjs)                    |
 | `raw-tab-list-read`                                                   | reads that mix one person's tabs with another's; each row needs a why                                     | [script](ratchets/runtime-lifecycle/check-raw-tab-list-read-ratchet.mjs)       |
