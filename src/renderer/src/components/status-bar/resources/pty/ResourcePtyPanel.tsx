@@ -6,7 +6,6 @@ import { useLatestHandler } from '@/lib/use-latest-handler'
 import { useListMultiSelection } from '@/lib/list-interaction/use-list-multi-selection'
 import { getSelectionIntent } from '@/lib/list-interaction/list-multi-selection'
 import { useTranslate } from '@/i18n/use-translate'
-import type { PtyRunningWorkObservation } from '../../../../../../shared/terminal/pty/lifecycle/terminal-process-inspection'
 import {
   buildResourcePtyRows,
   findPtyRow,
@@ -247,12 +246,10 @@ export function ResourcePtyPanel({
         { protectAgents, endAll: { askedFirst: true } }
       )
   )
-  const finishWorkspaceCheck = useLatestHandler(
-    (
-      group: ResourcePtyGroup,
-      targets: readonly ResourcePtyRow[],
-      observations: ReadonlyMap<string, PtyRunningWorkObservation>
-    ) => {
+  const { checkingGroup, start } = useResourcePtyWorkspaceCheck(
+    active,
+    inventory.rereading && !inventory.sessionsError,
+    (group, targets, observations) => {
       if (!active) {
         return
       }
@@ -282,7 +279,6 @@ export function ResourcePtyPanel({
       }
     }
   )
-  const { checkingGroup, start } = useResourcePtyWorkspaceCheck(active, finishWorkspaceCheck)
   const endAll = useLatestHandler((group: ResourcePtyGroup, source: Element) => {
     if (!active || unverifiable || checkingGroup !== null) {
       return

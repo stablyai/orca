@@ -1,4 +1,5 @@
-import { useCallback, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useLatestHandler } from '@/lib/use-latest-handler'
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
 import { waitForPromiseWithSignal } from '../../../../../../shared/concurrency/abort-signal-reason'
 import { PrioritySemaphore } from '../../../../../../shared/concurrency/priority-semaphore'
@@ -78,8 +79,15 @@ export async function checkResourcePtysRunningWork(
   return observed
 }
 
+type PendingWorkspaceCheck = {
+  group: ResourcePtyGroup
+  targets: readonly ResourcePtyRow[]
+  observations: ReadonlyMap<string, PtyRunningWorkObservation>
+}
+
 export function useResourcePtyWorkspaceCheck(
   active: boolean,
+  waitingForRefresh: boolean,
   onChecked: (
     group: ResourcePtyGroup,
     rows: readonly ResourcePtyRow[],
@@ -88,12 +96,35 @@ export function useResourcePtyWorkspaceCheck(
 ) {
   const [checkingGroup, setCheckingGroup] = useState<string | null>(null)
   const check = useRef<AbortController | null>(null)
+  const pending = useRef<PendingWorkspaceCheck | null>(null)
+  const waiting = useRef(waitingForRefresh)
+  const latestOnChecked = useLatestHandler(onChecked)
   useLayoutEffect(() => {
-    return active ? () => check.current?.abort() : undefined
+    waiting.current = waitingForRefresh
+  })
+  useLayoutEffect(() => {
+    if (!active) {
+      return
+    }
+    return () => {
+      check.current?.abort()
+      check.current = null
+      pending.current = null
+      setCheckingGroup(null)
+    }
   }, [active])
+  useEffect(() => {
+    if (!active || waitingForRefresh || !pending.current) {
+      return
+    }
+    const completed = pending.current
+    pending.current = null
+    setCheckingGroup(null)
+    latestOnChecked(completed.group, completed.targets, completed.observations)
+  }, [active, waitingForRefresh, latestOnChecked])
   const start = useCallback(
     (group: ResourcePtyGroup, targets: readonly ResourcePtyRow[]) => {
-      if (check.current || targets.length === 0) {
+      if (check.current || pending.current || targets.length === 0) {
         return
       }
       const controller = new AbortController()
@@ -103,14 +134,21 @@ export function useResourcePtyWorkspaceCheck(
         (row) => !skipsEndAllRunningWorkCheck(row, group.kind === 'unbound')
       )
       void checkResourcePtysRunningWork(checked, controller.signal).then((observations) => {
-        check.current = null
-        setCheckingGroup(null)
-        if (!controller.signal.aborted) {
-          onChecked(group, targets, observations)
+        if (check.current === controller) {
+          check.current = null
         }
+        if (controller.signal.aborted) {
+          return
+        }
+        if (waiting.current) {
+          pending.current = { group, targets, observations }
+          return
+        }
+        setCheckingGroup(null)
+        latestOnChecked(group, targets, observations)
       })
     },
-    [onChecked]
+    [latestOnChecked]
   )
   return { checkingGroup, start }
 }
