@@ -88,7 +88,12 @@ export function QuiboShellSidebar({
         }}
         section={state.section}
         onSelectSection={goToSection}
-        onOpenAccounts={() => openSettings('accounts')}
+        onOpenAccounts={() => {
+          // Accounts is a sidebar section too: it goes to the current section's root first,
+          // so no ticket detail stays open under Settings or after it closes.
+          goToSection(state.section)
+          openSettings('accounts')
+        }}
         health={state.health}
         healthChecking={state.healthChecking}
         lastSyncedAt={state.lastSyncedAt}

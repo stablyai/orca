@@ -497,7 +497,7 @@ test('Layout B: control room, launch and resume in the ticket drawer, approve in
       const ids = await page
         .locator('nav [data-testid^="quibo-nav-"]')
         .evaluateAll((items) => items.map((item) => item.getAttribute('data-testid')))
-      // More only folds, and Accounts opens Settings.
+      // More only folds; Accounts opens Settings and is checked below.
       expect(ids.filter((id) => !/-(more|accounts)$/.test(id ?? ''))).toEqual(
         sections.map(({ id }) => `quibo-nav-${id}`)
       )
@@ -515,6 +515,20 @@ test('Layout B: control room, launch and resume in the ticket drawer, approve in
         if (subPage) {
           await expect(subPage).toBeHidden()
         }
+      }
+
+      // Accounts opens Settings, and like every section it leaves no ticket detail behind.
+      const settings = page.getByTestId('quibo-settings-window')
+      for (const id of ['tasks', 'factory']) {
+        const list = id === 'tasks' ? tasks : pipeline
+        await nav(id).click()
+        const fullTicket = await openFullTicket(list)
+        await nav('accounts').click()
+        await expect(settings).toBeVisible()
+        await page.keyboard.press('Escape')
+        await expect(settings).toBeHidden()
+        await expect(fullTicket).toBeHidden()
+        await expect(list).toBeVisible()
       }
 
       await nav('factory').click()
