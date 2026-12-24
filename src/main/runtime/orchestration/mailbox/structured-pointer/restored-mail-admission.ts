@@ -63,7 +63,7 @@ export function canResumeEvictedIdleChat(
   return releasedOpenAwakeRecord(host, sessionId)?.lease.deathEvidence?.evictedIdle === true
 }
 
-/** The start recovery made failed, and nobody has started the chat since: its bounded retry may. */
+/** The last agent to exit is the one recovery started, as when that start failed: its bounded retry may. */
 function canRetryRestoredStart(
   host: Pick<StructuredAgentSessionHost, 'deps'>,
   sessionId: string,

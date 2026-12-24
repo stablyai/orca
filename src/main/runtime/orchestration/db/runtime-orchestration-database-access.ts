@@ -164,7 +164,8 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
     hasDb: () => this._orchestrationDb !== null,
     closedForQuit: () => this.orchestrationDbClosedForQuit,
     resolveTarget: (handle) => this.resolveStructuredMailboxTarget(handle),
-    deliver: (handle) => this.orchestrationMailboxNotifications.deliverRestoredForHandle(handle)
+    deliver: (handle, ordinary) =>
+      this.orchestrationMailboxNotifications.deliverRestoredForHandle(handle, ordinary)
   })
 
   stopRestoredMailRedrive(): void {

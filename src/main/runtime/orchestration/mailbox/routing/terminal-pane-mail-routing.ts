@@ -180,7 +180,7 @@ export abstract class OrcaRuntimeWithGetPtyRecordForPaneKey extends RuntimeSlept
   }
 
   deliverPendingMessagesForHandle(handle: string, reservedTypes?: ReadonlySet<string>): void {
-    this.restoredMailRedrive.cancel(handle)
+    this.restoredMailRedrive.taken(handle)
     this.orchestrationMailboxNotifications.deliverForHandle(handle, reservedTypes)
   }
 
@@ -229,7 +229,11 @@ export abstract class OrcaRuntimeWithGetPtyRecordForPaneKey extends RuntimeSlept
   redriveStructuredSessionMail(sessionId: string): void {
     this.notifyStructuredSessionJournalActivity(sessionId)
     const openDb = () => this.getExistingOrchestrationDb()
-    const deliver = (mailbox: string) => this.deliverPendingMessagesForHandle(mailbox)
+    // Recovery's own open publishes an idle edge: that must not lift the terms its pass runs under.
+    const deliver = (mailbox: string) =>
+      this.restoredMailRedrive.delivering(mailbox)
+        ? this.orchestrationStructuredMailboxPointerDelivery.deliverForHandle(mailbox)
+        : this.deliverPendingMessagesForHandle(mailbox)
     structuredSessionIdleEdgeMailboxes(sessionId, openDb).forEach(deliver)
   }
 

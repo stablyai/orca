@@ -249,20 +249,32 @@ it('contains throwing stopped/now callbacks, ignores re-entrant stop requeue, an
   expect(vi.getTimerCount()).toBe(0)
 })
 
-it('leaves a mailbox to the ordinary delivery that took it while it waited', () => {
+it('after an ordinary delivery took a waiting mailbox, restricts only the chat recovery may start', () => {
   vi.useFakeTimers()
-  const delivered: string[] = []
+  const delivered: [string, boolean][] = []
+  const agents = {
+    'dispatch:untouched': 'running',
+    'dispatch:running': 'running',
+    'dispatch:idle-evicted': 'resumable',
+    'dispatch:stopped': 'cold'
+  } as const
   const redrive = new RestoredMailRedrive({
-    agent: () => 'running',
-    deliver: (handle) => {
-      delivered.push(handle)
+    agent: (handle) => agents[handle as keyof typeof agents],
+    deliver: (handle, ordinary) => {
+      delivered.push([handle, ordinary])
     },
     stopped: () => false,
     now: () => Date.now()
   })
-  redrive.start(['dispatch:new-mail', 'dispatch:quiet'])
-  redrive.cancel('dispatch:new-mail')
+  redrive.start(Object.keys(agents), new Set(['dispatch:stopped']))
+  redrive.taken('dispatch:running')
+  redrive.taken('dispatch:idle-evicted')
+  redrive.taken('dispatch:stopped')
   vi.runAllTimers()
-  expect(delivered).toEqual(['dispatch:quiet'])
+  expect(delivered).toEqual([
+    ['dispatch:untouched', false],
+    ['dispatch:running', true],
+    ['dispatch:idle-evicted', false]
+  ])
   expect(redrive.pending).toBe(0)
 })
