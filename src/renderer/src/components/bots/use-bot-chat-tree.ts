@@ -318,6 +318,7 @@ export function useBotChatTree(bot: Bot | null): BotChatTree {
     chats,
     workspaceChats: read?.workspaceChats ?? NO_WORKSPACES,
     ...(read?.workspaceChatsByHost ? { workspaceChatsByHost: read.workspaceChatsByHost } : {}),
+    ...(read?.workspaceTasks ? { workspaceTasks: read.workspaceTasks } : {}),
     loadMore,
     state,
     refreshFailed,

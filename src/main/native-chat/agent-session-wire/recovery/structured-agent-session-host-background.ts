@@ -1,3 +1,4 @@
+import { groupWaitOver } from './structured-agent-session-usage-limit-published'
 import type { StructuredAgentSessionMutationContext } from '../operations/structured-agent-session-mutation-context'
 import type { StructuredAgentSessionClientDelivery } from '../publication/subscribers/structured-agent-session-client-delivery'
 import type { StructuredAgentSessionHost } from '../host/structured-agent-session-host'
@@ -159,6 +160,10 @@ export function start(
         if (cut.resetsAt === undefined) {
           return false
         }
+        const wait = { ...cut, resetsAt: cut.resetsAt }
+        if (groupWaitOver(id, wait, holds, context.now())) {
+          return true
+        }
         const record = store.getRecord(id)
         const live = attempts.get(id)
         const attempt = live?.identity === key ? live : undefined
@@ -183,7 +188,7 @@ export function start(
         if (sweep) {
           holds.askForRelaunchRoom(id, cut, now)
         }
-        return holds.ready(id, { ...cut, resetsAt: cut.resetsAt }, now)
+        return holds.ready(id, wait, now)
       }
       const wake = async (): Promise<boolean> => {
         try {

@@ -1,15 +1,25 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { GoogleSetupRun } from '../../shared/google/google-setup-run'
-import { googleSetupWaitingCard, rewriteGoogleSetupWaitingCard } from './google-setup-chat-cards'
+import {
+  googleSetupWaitingCard,
+  recoverGoogleSetupCards,
+  writeGoogleSetupCards
+} from './google-setup-chat-cards'
 import { GoogleSetupRuns } from './google-setup-runs'
 
 const state = vi.hoisted((): { runs: GoogleSetupRuns | null } => ({ runs: null }))
 vi.mock('./google-setup-runs', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   googleSetupRuns: () => state.runs
+}))
+vi.mock('../native-chat/agent-session-wire/host/structured-agent-session-registry', () => ({
+  getStructuredAgentSessionHost: () => ({
+    captureAgentStartDestination: async (sessionId: string) => ({ sessionId }),
+    appendAgentStart: async () => true
+  })
 }))
 
 function run(overrides: Partial<GoogleSetupRun> = {}): GoogleSetupRun {
@@ -104,7 +114,10 @@ describe('writing the waiting card again', () => {
     runs = new GoogleSetupRuns(() => join(dir, 'runs.json'))
     state.runs = runs
   })
-  afterEach(() => rmSync(dir, { recursive: true, force: true }))
+  afterEach(async () => {
+    await runs.settled()
+    rmSync(dir, { recursive: true, force: true })
+  })
 
   const current = (botId: string): GoogleSetupRun => {
     const found = runs.get(botId)
@@ -114,45 +127,95 @@ describe('writing the waiting card again', () => {
     return found
   }
 
-  it('keeps the teammate Home on Start over without inheriting a delivery from the old run', () => {
+  it('keeps the teammate Home on Start over without inheriting a delivery from the old run', async () => {
     const home = { accountId: 'teammate' }
     const old = runs.apply('bot', 'owner', { action: 'start', mode: 'unchosen', home })
     const ref = { botId: 'bot', runId: old.id, card: 'path' as const }
     runs.stampCards('bot', 'old-chat', [ref])
-    runs.rememberCardChat(ref, 'old-chat')
+    runs.rememberCardChats([ref], 'old-chat')
     const restarted = runs.apply('bot', 'owner', {
       action: 'answer',
       card: 'step',
       values: ['start-over']
     })
-    runs.rememberCardChat(ref, 'late-chat')
+    runs.rememberCardChats([ref], 'late-chat')
+    await runs.settled()
     const reloaded = new GoogleSetupRuns(() => join(dir, 'runs.json')).get('bot')
     expect(reloaded?.id).toBe(restarted.id)
     expect(reloaded?.home).toEqual({ accountId: 'teammate' })
     expect(reloaded?.cardChats).toBeUndefined()
   })
 
-  it('keeps the last delivered chooser active across a crash and out-of-order writes', () => {
+  it('keeps the last delivered chooser active across a crash and out-of-order writes', async () => {
     const run = runs.apply('bot', 'owner', { action: 'start', mode: 'unchosen' })
     const ref = { botId: 'bot', runId: run.id, card: 'path' as const }
     const [first] = runs.stampCards('bot', 'original', [ref])
-    runs.rememberCardChat(first, 'original')
+    runs.rememberCardChats([first], 'original')
     const [pending] = runs.stampCards('bot', 'older', [ref])
+    await runs.settled()
     const reloaded = new GoogleSetupRuns(() => join(dir, 'runs.json'))
     expect(reloaded.get('bot')?.cardCopies?.path).toBe(0)
     expect(reloaded.get('bot')?.cardChats?.path).toBe('original')
 
     expect(reloaded.stampCards('bot', 'older', [ref])).toEqual([pending])
+    await reloaded.settled()
     const [latest] = runs.stampCards('bot', 'replacement', [ref])
-    runs.rememberCardChat(latest, 'replacement')
-    runs.rememberCardChat(pending, 'older')
+    runs.rememberCardChats([latest], 'replacement')
+    runs.rememberCardChats([pending], 'older')
     expect(current('bot').cardChats?.path).toBe('replacement')
     expect(current('bot').cardCopies?.path).toBe(latest.copy)
   })
 
-  it('stamps no copy when there is no chat to write it in', () => {
-    const started = runs.apply('bot-no-chat', 'owner', { action: 'start', mode: 'unchosen' })
-    rewriteGoogleSetupWaitingCard(undefined, started)
-    expect(current('bot-no-chat')).toEqual(started)
+  it('recovers an earlier failed reservation after a later batch lands in the same Home', async () => {
+    const file = join(dir, 'runs.json')
+    let target = file
+    runs = new GoogleSetupRuns(() => target)
+    state.runs = runs
+    await runs.load()
+    const id = 'bot-retry'
+    runs.apply(id, 'owner', { action: 'start', mode: 'unchosen' })
+    const path = runs.apply(id, 'owner', { action: 'answer', card: 'path', values: ['guide-here'] })
+    const next = runs.apply(id, 'owner', { action: 'answer', card: 'services', values: ['gmail'] })
+
+    await runs.requireSaved()
+    target = join(file, 'blocked')
+    writeGoogleSetupCards('home', path, next)
+    const failed = runs.requireSaved()
+    target = file
+    const step = runs.apply(id, 'bot', { action: 'need-user', step: 'branding', note: 'Check.' })
+    writeGoogleSetupCards('home', next, step)
+    await expect(failed).rejects.toThrow()
+    await runs.settled()
+    expect(current(id).cardWrites).toEqual({ progress: { chat: 'home', copy: 0 } })
+    expect(current(id).cardChats).toEqual({ 'step:branding': 'home' })
+
+    recoverGoogleSetupCards('home', current(id))
+    await runs.settled()
+    const saved = new GoogleSetupRuns(() => file).get(id)
+    expect(saved?.cardChats).toEqual({ progress: 'home', 'step:branding': 'home' })
+    expect(saved?.cardWrites).toEqual({})
+  })
+
+  it('preserves a large profile when a read fails before deleting one bot', async () => {
+    const file = join(dir, 'runs.json')
+    const note = `${'x'.repeat(280)}“☁”`
+    const rows = Array.from({ length: 250 }, (_, index) => {
+      const botId = `bot-${index}`
+      const home = { accountId: `owner-${index}` }
+      return [botId, run({ botId, home, steps: { client: { status: 'needs-user', note } } })]
+    })
+    writeFileSync(file, JSON.stringify({ runs: Object.fromEntries(rows) }))
+    let target = dir
+    const recovering = new GoogleSetupRuns(() => target)
+    await expect(recovering.forget('bot-15')).rejects.toThrow()
+    target = file
+    await recovering.load()
+    await recovering.settled()
+    const restarted = new GoogleSetupRuns(() => file)
+    await restarted.load()
+    expect(restarted.list()).toHaveLength(249)
+    expect(restarted.get('bot-15')).toBeNull()
+    expect(restarted.get('bot-249')?.home).toEqual({ accountId: 'owner-249' })
+    expect(restarted.get('bot-249')?.steps.client?.note).toBe(note)
   })
 })

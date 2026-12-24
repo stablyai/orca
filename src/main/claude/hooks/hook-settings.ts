@@ -13,14 +13,15 @@ import {
 } from '../../agent-hooks/installation/commands/managed-hook-command-matching'
 import { getSharedManagedScriptPath } from '../../agent-hooks/installation/scripts/managed-hook-script-path'
 import { isPlainObject } from '../../agent-hooks/installation/configuration/hooks-json-read'
-import { buildWindowsPowerShellPaneGuard } from '../../agent-hooks/installation/commands/windows-powershell-hook-launcher'
+import { isSafeUnicodeWindowsBatchHookPath } from '../../agent-hooks/installation/commands/windows-hook-command'
+import { wrapWindowsPowerShellEncodedCommand } from '../../agent-hooks/installation/commands/windows-powershell-hook-launcher'
 import { quotePowerShellLiteral } from '../../../shared/shell/launch/powershell-native-argument'
 import { getWindowsNativeHookAgent } from '../../agent-hooks/installation/commands/windows-native-hook-executable'
 import {
   wrapRuntimeHomeHookCommand,
   wrapRuntimeHomePosixHookCommand
 } from '../../agent-hooks/installation/commands/runtime-home-hook-command'
-import { wrapWindowsGuardedBatchHookCommand } from '../../agent-hooks/installation/commands/windows-guarded-cmd-hook-command'
+import { wrapWindowsDirectCmdHookCommand } from '../../agent-hooks/installation/commands/windows-direct-cmd-hook-command'
 import { buildWindowsNativeHookGuard } from '../../agent-hooks/installation/commands/windows-native-hook-guard-command'
 import { hookDefaultConfigDir } from './hook-default-config-dir'
 import { withPlannedAsync, type ClaudeManagedHookPlan } from './claude-managed-hook-events'
@@ -56,8 +57,8 @@ export const OPENCLAUDE_HOOK_SETTINGS: ClaudeCompatibleHookSettings = {
   usesWindowsCompatLauncher: false
 }
 
-/** Exec form (`args`) needs Claude support. */
-export type NativeHookFormOptions = { execForm?: boolean }
+/** Exec form (`args`) needs Claude support; `unguarded` names the exec form earlier builds wrote. */
+export type NativeHookFormOptions = { execForm?: boolean; unguarded?: boolean }
 
 export function getConfigPath(settings = CLAUDE_HOOK_SETTINGS, configDir?: string): string {
   return join(configDir ?? hookDefaultConfigDir(settings), 'settings.json')
@@ -107,7 +108,7 @@ function getScriptBaseName(scriptPath: string): string {
 
 export function getManagedCommand(
   scriptPath: string,
-  options: { neutralJsonWhenMissing?: boolean; stdinMayStayOpen?: boolean } = {}
+  options: { neutralJsonWhenMissing?: boolean } = {}
 ): string {
   return wrapRuntimeHomeHookCommand(getScriptBaseName(scriptPath), options)
 }
@@ -128,20 +129,20 @@ export function getManagedLifecycleHook(
   if (process.platform !== 'win32' || !settings.usesWindowsCompatLauncher) {
     return buildManagedCommandHook(getManagedCommand(scriptPath, { neutralJsonWhenMissing: true }))
   }
-  if (nativeHookPath) {
+  if (nativeHookPath && options.execForm) {
     const agent = getWindowsNativeHookAgent(scriptPath)
-    const guard = options.execForm ? buildWindowsNativeHookGuard(nativeHookPath, agent) : null
-    if (guard) {
-      return guard
-    }
-    // Pre-exec or non-exec string hooks use the shell-neutral cmd guard (Git Bash + PowerShell) without PowerShell startup.
+    // The exe ignores argv[2]; the script path lets builds without exec-form support replace this entry.
+    const unguarded = { command: nativeHookPath, args: [agent, scriptPath] }
+    const guard = options.unguarded ? null : buildWindowsNativeHookGuard(nativeHookPath, agent)
+    const hook = guard ?? unguarded
+    return { type: 'command', ...hook, timeout: MANAGED_HOOK_TIMEOUT_SECONDS }
+  }
+  // Without exec form, a bare exe path launches consistently across Git Bash, PowerShell and CreateProcess.
+  const nativeCommand = nativeHookPath ? wrapWindowsDirectCmdHookCommand(nativeHookPath) : null
+  if (nativeCommand) {
     return {
       type: 'command',
-      command: wrapWindowsGuardedBatchHookCommand(nativeHookPath, {
-        quoting: 'shell-neutral',
-        args: [agent],
-        fallbackStdout: '{}'
-      }),
+      command: `${nativeCommand} ${getWindowsNativeHookAgent(scriptPath)}`,
       timeout: MANAGED_HOOK_TIMEOUT_SECONDS
     }
   }
@@ -156,13 +157,16 @@ export function getManagedLifecycleHook(
   return getWindowsManagedLifecycleHook(scriptPath)
 }
 
-// Some compatible consumers ignore args, so keep the invocation self-contained across Git Bash and PowerShell.
+// Some compatible consumers ignore args, so keep the invocation self-contained.
 export function getWindowsManagedLifecycleHook(scriptPath: string): HookCommandConfig {
+  const directCommand = wrapWindowsDirectCmdHookCommand(scriptPath)
+  if (directCommand) {
+    return { type: 'command', command: directCommand, timeout: MANAGED_HOOK_TIMEOUT_SECONDS }
+  }
   return {
     type: 'command',
-    command: wrapWindowsGuardedBatchHookCommand(scriptPath, {
-      quoting: 'shell-neutral',
-      fallbackStdout: '{}'
+    command: wrapWindowsPowerShellEncodedCommand(getWindowsPowerShellLifecycleCommand(scriptPath), {
+      useProcessPolicyEnvironment: isSafeUnicodeWindowsBatchHookPath(scriptPath)
     }),
     timeout: MANAGED_HOOK_TIMEOUT_SECONDS
   }
@@ -171,7 +175,11 @@ export function getWindowsManagedLifecycleHook(scriptPath: string): HookCommandC
 function getWindowsPowerShellLifecycleCommand(scriptPath: string): string {
   const scriptFileName = win32.basename(scriptPath)
   const quotedRelativePath = quotePowerShellLiteral(`.orca\\agent-hooks\\${scriptFileName}`)
-  return `${buildWindowsPowerShellPaneGuard('{}')}$scriptPath = Join-Path $env:USERPROFILE ${quotedRelativePath}; if (Test-Path -LiteralPath $scriptPath -PathType Leaf) { & $scriptPath; exit $LASTEXITCODE }; Write-Output '{}'; exit 0`
+  return (
+    `$scriptPath = Join-Path $env:USERPROFILE ${quotedRelativePath}; ` +
+    'if (Test-Path -LiteralPath $scriptPath -PathType Leaf) { & $scriptPath; exit $LASTEXITCODE }; ' +
+    "[Console]::In.ReadToEnd() | Out-Null; Write-Output '{}'; exit 0"
+  )
 }
 
 export function hasSameManagedHookInvocation(

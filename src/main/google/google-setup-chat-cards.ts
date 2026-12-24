@@ -14,6 +14,7 @@ import {
 } from '../../shared/google/google-setup-run'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { writeInChatThrough } from '../bots/bot-chat-status-line'
+import { writeReservedSetupCards } from './google-setup-card-delivery'
 import { googleSetupRuns } from './google-setup-runs'
 
 function answered(run: GoogleSetupRun | null, card: 'path' | 'services' | 'account'): boolean {
@@ -134,17 +135,20 @@ const deliveryKey = (chat: string, card: GoogleSetupCardRef): string =>
   JSON.stringify([chat, card.runId, googleSetupCardKey(card)])
 const latest = new Map<string, Delivery>()
 
+const releasePending = (key: string, card: GoogleSetupCardRef): void => {
+  if (pending.get(key) === card) {
+    pending.delete(key)
+  }
+}
+
 function postCards(
   chat: string,
   run: GoogleSetupRun,
   cards: GoogleSetupCardRef[],
   rewrite = false
 ): void {
-  const host = getStructuredAgentSessionHost()
-  if (!host) {
-    return
-  }
-  const copies = googleSetupRuns().stampCards(
+  const runs = googleSetupRuns()
+  const copies = runs.stampCards(
     run.botId,
     chat,
     cards.map((card) => {
@@ -155,59 +159,90 @@ function postCards(
   if (!copies.length) {
     return
   }
+  const host = getStructuredAgentSessionHost()
+  if (!host) {
+    latest.delete(run.botId)
+    return
+  }
   const delivery = {
     chat,
     runId: run.id,
-    rewrittenAt: rewrite ? googleSetupRuns().get(run.botId)?.revision : undefined
+    rewrittenAt: rewrite ? runs.get(run.botId)?.revision : undefined
   }
   latest.set(run.botId, delivery)
-  for (const card of copies) {
+  const queued = copies.flatMap((card) => {
     const key = deliveryKey(chat, card)
     if (pending.has(key)) {
-      continue
+      return []
     }
     pending.set(key, card)
-    const id = `${card.runId}:${googleSetupCardKey(card)}:${card.copy ?? 0}`
-    void writeInChatThrough(host, chat, googleSetupCardBody(card), 'google-setup:', id).then(
-      (written) => {
-        pending.delete(key)
-        if (!written) {
-          const last = latest.get(run.botId)
-          if (last?.runId === run.id && last.chat === chat) {
-            last.rewrittenAt = undefined
-          }
-          return
-        }
-        const runs = googleSetupRuns()
-        const before = runs.get(run.botId)?.revision
-        try {
-          runs.rememberCardChat(card, chat)
-        } catch (error) {
-          console.warn('[bots] could not remember the Google setup chat', error)
-        } finally {
-          // Earlier writes may finish after the latest rewrite was reserved.
-          const last = latest.get(run.botId)
-          if (last?.runId === run.id && last.rewrittenAt === before) {
-            last.rewrittenAt = runs.get(run.botId)?.revision
-          }
-        }
-      }
-    )
+    return [{ card, key }]
+  })
+  if (!queued.length) {
+    return
   }
+  const release = (): void => queued.forEach(({ card, key }) => releasePending(key, card))
+  const deliver = async (): Promise<void> => {
+    try {
+      // Replay can only reuse the journal identity after the reservation is durable.
+      await runs.requireSaved(run.botId)
+      const current = runs.get(run.botId)
+      const append = (card: GoogleSetupCardRef): Promise<boolean> => {
+        const id = `${card.runId}:${googleSetupCardKey(card)}:${card.copy ?? 0}`
+        return writeInChatThrough(host, chat, googleSetupCardBody(card), 'google-setup:', id)
+      }
+      const results = await writeReservedSetupCards(current, chat, queued, append, releasePending)
+      release()
+      const confirmed = results.filter((entry) => entry.written).map((entry) => entry.card)
+      const last = latest.get(run.botId)
+      if (confirmed.length < results.length && last?.runId === run.id && last.chat === chat) {
+        last.rewrittenAt = undefined
+      }
+      if (!confirmed.length) {
+        return
+      }
+      const before = runs.get(run.botId)?.revision
+      runs.rememberCardChats(confirmed, chat)
+      // Earlier writes may finish after the latest rewrite was reserved.
+      if (last?.runId === run.id && last.rewrittenAt === before) {
+        last.rewrittenAt = runs.get(run.botId)?.revision
+      }
+      await runs.requireSaved(run.botId)
+    } catch (error) {
+      release()
+      // A newer batch in this Home can leave an older reservation needing recovery.
+      const last = latest.get(run.botId)
+      if (last?.runId === run.id && last.chat === chat) {
+        latest.delete(run.botId)
+      }
+      console.warn('[bots] could not deliver Google setup cards', error)
+    }
+  }
+  runs.trackDelivery(deliver())
 }
+
+const needsServices = (run: GoogleSetupRun): boolean =>
+  !!run.answers.path && run.answers.path.values[0] !== 'import' && !run.answers.services
 
 // Replay an interrupted write on the first read after restart. A refusal waits for Continue.
 export function recoverGoogleSetupCards(
   chat: string | undefined,
   run: GoogleSetupRun | null
 ): void {
-  if (
-    run?.cardWrites &&
-    chat &&
+  if (!chat || !run) {
+    return
+  }
+  const missingServices =
+    run.state === 'running' &&
+    needsServices(run) &&
+    run.cardCopies?.services === undefined &&
+    !googleSetupWaitingCard(run)
+  const interrupted =
+    run.cardWrites &&
     latest.get(run.botId)?.runId !== run.id &&
     ((run.state === 'failed' && run.cardWrites.progress) ||
       Object.values(run.cardWrites).some((write) => write.chat === chat))
-  ) {
+  if (missingServices || interrupted) {
     try {
       restoreGoogleSetupCard(chat, run)
     } catch (error) {
@@ -234,11 +269,9 @@ export function restoreGoogleSetupCard(
     }
     return
   }
-  const needsServices =
-    run.answers.path && run.answers.path.values[0] !== 'import' && !run.answers.services
   const waiting: GoogleSetupCardRef = googleSetupWaitingCard(run) ?? {
     ...ref,
-    card: needsServices ? 'services' : 'progress'
+    card: needsServices(run) ? 'services' : 'progress'
   }
   const cards = [waiting]
   // Stop lives on the progress card even when a separate step needs an answer.

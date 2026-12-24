@@ -29,6 +29,7 @@ import {
   botLinkUpdateHostId,
   botLinkUpdatePress
 } from './bot-link-notice'
+import { botGroupRouteHref } from './bot-group-room-host'
 import { openMobileStructuredSession } from '../session/native-chat/agent-session/open-mobile-structured-session'
 import { useOpenMobileSession } from '../session/use-open-mobile-session'
 import { waitForRpcClientReconnected } from '../transport/rpc/rpc-client-reconnect-wait'
@@ -228,6 +229,15 @@ export function BotSessionLinkResolver({
               paneKey: chatPaneKey(sessionId),
               ...(itemId ? { botItem: JSON.stringify({ sessionId, itemId }) } : {})
             })
+          } else if (opened.kind === 'room' && current()) {
+            router.push(
+              botGroupRouteHref(
+                computer.pairedHostId,
+                opened.groupId,
+                computer.executionHost,
+                opened.threadId
+              )
+            )
           } else {
             unavailable(
               readClients(computer.pairedHostId)?.getState() !== 'connected'

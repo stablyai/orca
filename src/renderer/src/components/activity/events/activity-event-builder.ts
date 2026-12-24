@@ -71,7 +71,8 @@ export type BuildActivityEventsArgs = {
   repoMap: Map<string, Repo>
   repos?: readonly Repo[]
   resolveWorktree?: (worktreeId: string, executionHostId?: ExecutionHostId) => Worktree | undefined
-  /** Every value resolveWorktree reads; without them a cached build cannot reuse any pane. */
+  confirmsWorktreeAbsence?: (worktreeId: string, hostId: ExecutionHostId) => boolean
+  /** Every value the worktree resolvers read; without them a cached build cannot reuse any pane. */
   resolveWorktreeInputs?: readonly unknown[]
   acknowledgedAgentsByPaneKey: Record<string, number>
   /** Per-pane "Clear completed" cutoffs; events stamped at or before the cutoff are hidden. */

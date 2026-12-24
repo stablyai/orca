@@ -143,7 +143,7 @@ export class BotController {
       ) {
         return { revision: seen, epoch }
       }
-      const bot = knownBotPicture(home)
+      const bot = await knownBotPicture(this.deps, home)
       if (listed !== bot) {
         currentStore.saveBot(bot)
         this.deps.notifyBotsWritten(false)
@@ -235,9 +235,9 @@ export class BotController {
       )
       const bot =
         updates.avatar !== undefined
-          ? botForManualPicture(this.deps, home, () => store.getFolderWorkspaces())
+          ? await botForManualPicture(this.deps, home, () => store.getFolderWorkspaces())
           : pictureChoice
-            ? knownBotPicture(home)
+            ? await knownBotPicture(this.deps, home)
             : home.bot
       if (updates.name !== undefined) {
         assertBotNameFree(store.getBotsIncludingPending?.() ?? store.getBots(), updates.name, botId)
