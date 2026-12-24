@@ -31066,6 +31066,12 @@
       "keywordCopy": "複製",
       "keywordAndroid": "Android"
     },
+    "iosClipboard": {
+      "label": "從 iOS Simulator 複製到此電腦",
+      "description": "將之後開啟的模擬器中複製的文字同步到此電腦。",
+      "searchDescription": "將在 iOS 模擬器上複製的文字放到此電腦的剪貼簿。",
+      "keywordIos": "ios 模擬器"
+    },
     "control": {
       "updateServer": "請更新 {{host}} 上的 Orca 以使用此功能。",
       "updateOrca": "請重新啟動 Orca 以使用此功能。"

@@ -31536,6 +31536,12 @@
       "keywordCopy": "copiar",
       "keywordAndroid": "Android"
     },
+    "iosClipboard": {
+      "label": "Copiar del iOS Simulator a este equipo",
+      "description": "Sincroniza con este equipo el texto copiado en los simuladores que se abran a partir de ahora.",
+      "searchDescription": "Pone el texto copiado en un simulador de iOS en el portapapeles de este equipo.",
+      "keywordIos": "simulador ios"
+    },
     "control": {
       "updateServer": "Actualiza Orca en {{host}} para usar esto.",
       "updateOrca": "Reinicia Orca para usar esto."

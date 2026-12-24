@@ -4,12 +4,13 @@ import { workerChipAnchor } from './worker-chip-slot'
 
 // A row's resting height: title and age over its status line.
 export const WORKER_DOCK_ROW = 52
-const MAX_ROWS = 6
+// The half row shows there is more to scroll to.
+const MAX_ROWS = 6.5
 // Jump to latest (32px) and its 8px gap ride above the open panel, so the panel leaves them room.
 const JUMP_ROOM = 40
 const CRAMPED = 'data-worker-dock-cramped'
 
-/** The panel list's max height: six rows, or fewer when the chat above the dock is shorter, so the
+/** The panel list's max height: six and a half rows, or fewer when the chat above the dock is shorter, so the
  *  panel and the Jump to latest above it never run off the pane. Re-read when the pane, the dock or the
  *  task list under the panel (either lifts it as it grows) resizes. */
 export function useWorkerDockCardBudget({
