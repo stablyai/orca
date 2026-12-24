@@ -11,6 +11,8 @@ import {
   watchLayoutFrames
 } from '@/runtime/workspace-layout/frames/layout-frame-position'
 import { lastVerifiedRuntimeStatus } from '../../../../../../shared/remote-runtime/host-status/runtime-host-status'
+import { RECIPE_VM_OPEN_HOLD_MS } from '../../../../../../shared/remote-runtime/recipe-vm-wake'
+import type { LayoutApplyHandlers } from '@/runtime/workspace-layout/commands/layout-apply-send'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 
 function resumeFailed(environmentId: string): boolean {
@@ -21,7 +23,7 @@ function resumeFailed(environmentId: string): boolean {
 
 /** Calls `done` once: true when the server answers after the refusal, whoever woke its VM; false
  *  when the wake fails, `endsAt` passes or the pane closes. */
-export function waitForPaneVm(
+function waitForPaneVm(
   session: ConnectPanePtySession,
   environmentId: string,
   endsAt: number,
@@ -77,5 +79,21 @@ export function waitForPaneVm(
     giveUp()
   } else {
     session.waitTeardowns.push(giveUp)
+  }
+}
+
+/** One pane start's waits for its VM, under one limit: the host's own for a workspace open. */
+export function paneVmWait(
+  session: ConnectPanePtySession,
+  onWait: (waiting: boolean) => void = () => {}
+): NonNullable<LayoutApplyHandlers['awaitVm']> {
+  let endsAt: number | undefined
+  return (environmentId, done) => {
+    endsAt ??= Date.now() + RECIPE_VM_OPEN_HOLD_MS
+    onWait(true)
+    waitForPaneVm(session, environmentId, endsAt, (up) => {
+      onWait(false)
+      done(up)
+    })
   }
 }
