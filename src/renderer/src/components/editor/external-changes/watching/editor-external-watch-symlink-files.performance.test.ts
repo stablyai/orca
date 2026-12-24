@@ -6,7 +6,7 @@ import { SymlinkedTabFiles } from './editor-external-watch-symlink-files'
 it('does not check ordinary tabs against the changed paths of an unrelated build', async () => {
   const files = new SymlinkedTabFiles()
   const tabs = Array.from({ length: 200 }, (_, index) => ({
-    id: String(index),
+    id: `tab-id-${index}`,
     worktreeId: 'wt',
     filePath: `/repo/tab-${index}`,
     relativePath: `tab-${index}`,
@@ -15,7 +15,10 @@ it('does not check ordinary tabs against the changed paths of an unrelated build
     mode: 'edit' as const
   }))
   vi.useFakeTimers()
-  vi.stubGlobal('api', { fs: { resolveSymlinkedFiles: async () => tabs.map(() => null) } })
+  const resolveSymlinkedFiles = vi.fn(async ({ filePaths }: { filePaths: string[] }) =>
+    filePaths.map(() => null)
+  )
+  vi.stubGlobal('api', { fs: { resolveSymlinkedFiles } })
   try {
     files.sync(tabs, [
       {
@@ -26,7 +29,24 @@ it('does not check ordinary tabs against the changed paths of an unrelated build
       }
     ])
     await vi.advanceTimersByTimeAsync(0)
-    const has = vi.spyOn(Set.prototype, 'has')
+    resolveSymlinkedFiles.mockClear()
+    files.withLinkEvents(
+      {
+        worktreePath: '/repo',
+        events: tabs.map(({ filePath }) => ({ kind: 'update', absolutePath: filePath }))
+      },
+      null
+    )
+    await vi.advanceTimersByTimeAsync(0)
+    expect(resolveSymlinkedFiles.mock.calls.flatMap(([args]) => args.filePaths)).toEqual(
+      tabs.map((tab) => tab.filePath)
+    )
+
+    const probes = [
+      vi.spyOn(Set.prototype, 'has'),
+      vi.spyOn(Map.prototype, 'has'),
+      vi.spyOn(Map.prototype, 'get')
+    ]
     try {
       for (let i = 0; i < 20; i++) {
         files.withLinkEvents(
@@ -34,12 +54,17 @@ it('does not check ordinary tabs against the changed paths of an unrelated build
           null
         )
       }
-      const probes = has.mock.calls.filter(
-        ([key]) => typeof key === 'string' && key.startsWith('/repo/tab-')
-      )
-      expect(probes.length).toBe(0)
+      const tabProbes = probes
+        .flatMap((spy) => spy.mock.calls)
+        .filter(
+          ([key]) =>
+            typeof key === 'string' && (key.startsWith('/repo/tab-') || key.startsWith('tab-id-'))
+        )
+      expect(tabProbes.length).toBe(0)
     } finally {
-      has.mockRestore()
+      for (const spy of probes) {
+        spy.mockRestore()
+      }
     }
   } finally {
     vi.useRealTimers()
