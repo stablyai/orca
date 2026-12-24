@@ -227,10 +227,8 @@ export abstract class BrowserManagerAgentViewport extends BrowserManagerDevTools
       this.viewportPresetByTabId.set(browserTabId, { ...current, requested: next })
     }
     // A reloaded renderer's mirror catches up here; an older caller's size ends at this load.
-    if (source === 'load') {
-      if (this.transientAgentViewportTabIds.delete(browserTabId) || held) {
-        this.sendHeldAgentViewport(browserTabId, held?.override ?? null)
-      }
+    if (source === 'load' && (this.transientAgentViewportTabIds.delete(browserTabId) || held)) {
+      this.sendHeldAgentViewport(browserTabId, held?.override ?? null)
     }
     if (applied && source === 'agent' && requested && guest && !guest.isDestroyed()) {
       this.transientAgentViewportTabIds.delete(browserTabId)

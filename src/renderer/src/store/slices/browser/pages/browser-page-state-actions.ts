@@ -152,18 +152,17 @@ export function createBrowserPageStateActions(
         if (
           workspace.activePageId === pageId &&
           updates.title !== undefined &&
-          unifiedIndex !== -1
+          unifiedIndex !== -1 &&
+          (unifiedLabelNeedsRepair || unifiedTabs[unifiedIndex]?.label !== nextWorkspace.title)
         ) {
-          if (unifiedLabelNeedsRepair || unifiedTabs[unifiedIndex]?.label !== nextWorkspace.title) {
-            nextState.unifiedTabsByWorktree = replaceTabBuckets(s.unifiedTabsByWorktree, [
-              [
-                workspace.worktreeId,
-                unifiedTabs.map((entry, index) =>
-                  index === unifiedIndex ? { ...entry, label: nextWorkspace.title } : entry
-                )
-              ]
-            ])
-          }
+          nextState.unifiedTabsByWorktree = replaceTabBuckets(s.unifiedTabsByWorktree, [
+            [
+              workspace.worktreeId,
+              unifiedTabs.map((entry, index) =>
+                index === unifiedIndex ? { ...entry, label: nextWorkspace.title } : entry
+              )
+            ]
+          ])
         }
         return nextState
       })
