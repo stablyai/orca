@@ -8,7 +8,7 @@ import { paneLayoutEditIsNoOp, type HeadlessPaneLayoutEdit } from './headless-pa
 
 export type SavedHeadlessTabsHost = {
   getSession(worktreeId: string): WorkspaceSessionState | null | undefined
-  setSession(worktreeId: string, session: WorkspaceSessionState): void
+  setWorkspaceSessionForWorktree(worktreeId: string, session: WorkspaceSessionState): void
   canSave(): boolean
 }
 
@@ -68,7 +68,7 @@ export class SavedHeadlessTabs {
         }
       }
     }
-    this.host.setSession(worktreeId, candidate)
+    this.host.setWorkspaceSessionForWorktree(worktreeId, candidate)
     // Publish the persisted rebase: stale membership may be rejected while metadata is accepted.
     return (
       this.host.getSession(worktreeId)?.terminalLayoutsByTabId[args.tabId] ??
@@ -95,7 +95,7 @@ export class SavedHeadlessTabs {
       savedGroups.flatMap((group) => group.tabOrder.map((tabId, index) => [tabId, index] as const))
     )
     // The Store orders the rows by these groups on write.
-    this.host.setSession(worktreeId, {
+    this.host.setWorkspaceSessionForWorktree(worktreeId, {
       ...session,
       ...(entries
         ? {
@@ -127,7 +127,7 @@ export class SavedHeadlessTabs {
     }
     const next = update(session)
     if (next) {
-      this.host.setSession(worktreeId, next)
+      this.host.setWorkspaceSessionForWorktree(worktreeId, next)
     }
   }
 }
