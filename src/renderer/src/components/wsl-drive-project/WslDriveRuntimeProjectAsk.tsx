@@ -234,13 +234,20 @@ export function WslDriveRuntimeProjectAsk({
               </Button>
             )}
             {hostId ? (
-              <Button type="button" size="xs" variant="outline" onClick={clone}>
+              <Button
+                type="button"
+                size="xs"
+                variant="outline"
+                disabled={step.kind === 'checking'}
+                onClick={clone}
+              >
                 {t('wslDriveRuntimeAsk.project.clone', 'Clone into {{distro}}', { distro })}
               </Button>
             ) : null}
             {hostId && !hasWslFolder ? (
               <WslDriveHostFolderChoice
                 {...{ projectId, distro, hostId }}
+                disabled={step.kind === 'checking'}
                 onChoose={(folder) => setStep({ kind: 'host-folder', folder })}
               />
             ) : null}

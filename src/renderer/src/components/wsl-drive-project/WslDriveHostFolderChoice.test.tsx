@@ -79,9 +79,11 @@ it('adds the agents-only folder only after Confirm, says so, and does not go on 
     'Confirm',
     'Back'
   ])
+  screen.getByRole('button', { name: 'Confirm' }).focus()
   await act(async () => {
     fireEvent.click(screen.getByRole('button', { name: 'Confirm' }))
   })
+  expect(document.activeElement).toBe(screen.getByTestId('wsl-drive-host-folder-added'))
   expect(addRepoPath).toHaveBeenCalledWith('/mnt/c/src/app', 'folder', {
     runtimeEnvironmentId: 'wsl-env',
     allowWindowsDrive: true,
@@ -114,6 +116,17 @@ it('stays on the confirm step, with nothing held back, when the add fails', asyn
   })
   expect(screen.getByRole('button', { name: 'Confirm' })).toBeTruthy()
   expect(updateSettingsOrThrow).not.toHaveBeenCalled()
+})
+
+it('cannot be chosen while the Windows check runs, whose answer would replace it', async () => {
+  const check = Promise.withResolvers<unknown>()
+  preview.mockReturnValueOnce(check.promise)
+  render(<WslDriveRuntimeProjectAsk ask={ask} onReviewing={() => undefined} />)
+  fireEvent.click(screen.getByRole('button', { name: 'Run on Windows' }))
+  fireEvent.click(screen.getByRole('button', { name: LABEL }))
+  expect(screen.queryByRole('button', { name: 'Confirm' })).toBeNull()
+  await act(async () => check.resolve({ repos: [], blockers: [] }))
+  expect(screen.getByRole('button', { name: 'Cancel' })).toBeTruthy()
 })
 
 it('is not offered when part of the project lives inside the distro', () => {

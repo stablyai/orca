@@ -59,11 +59,13 @@ export function WslDriveHostFolderChoice({
   projectId,
   distro,
   hostId,
+  disabled,
   onChoose
 }: {
   projectId: string
   distro: string
   hostId: ExecutionHostId
+  disabled: boolean
   onChoose: (folder: WslDriveHostFolder) => void
 }): React.JSX.Element | null {
   const t = useTranslate()
@@ -79,6 +81,7 @@ export function WslDriveHostFolderChoice({
       type="button"
       size="xs"
       variant="outline"
+      disabled={disabled}
       onClick={() => onChoose({ environmentId, linuxPath, drive })}
     >
       {wslHostWindowsDriveFolderChoiceLabel(drive, distro, t)}
@@ -102,9 +105,14 @@ export function WslDriveHostFolderConfirm({
 }): React.JSX.Element {
   const t = useTranslate()
   const [step, setStep] = useState<'confirm' | 'adding' | 'added'>('confirm')
-  // The button that opened this is gone, so keyboard focus moves to the card.
   const cardRef = useRef<HTMLElement>(null)
-  useEffect(() => cardRef.current?.focus(), [])
+  const added = step === 'added'
+  useEffect(() => {
+    // The pressed button is gone, so focus moves to the card, unless the user is elsewhere by now.
+    if (document.activeElement === document.body) {
+      cardRef.current?.focus()
+    }
+  }, [added])
   const add = async (): Promise<void> => {
     setStep('adding')
     // A click is the user's act, so the add may wake the distro; nothing here runs on its own.
@@ -128,7 +136,7 @@ export function WslDriveHostFolderConfirm({
       await notNowWslDriveRuntimeAsk(projectId).catch(askSaveFailedToast)
     }
   }
-  if (step === 'added') {
+  if (added) {
     const title = t('wslHostWindowsDriveFolder.added', '{{name}} was added to {{distro}}', {
       name,
       distro
