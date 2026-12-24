@@ -200,7 +200,7 @@ async function setupPureClientRuntime(workspaces: readonly string[], useNullStor
     tabIdsOf: (ws: string) => tabsByWs.get(ws)!,
     remoteGroupIdsOf: (ws: string) => (serverModel.workspaces[ws]?.groups ?? []).map((g) => g.id),
     popOut,
-    apply: (
+    send: (
       windowKey: string | undefined,
       rawParams: unknown,
       extra?: { pairedDeviceId?: string }
@@ -262,7 +262,7 @@ describe('pure-client remote workspace identity resolution and window ownership 
         besideGroupId: groupId,
         direction: 'right'
       }
-      const splitReply = await env.apply(tabWin, { command: splitCmd, workspaceHostId: HOST_A })
+      const splitReply = await env.send(tabWin, { command: splitCmd, workspaceHostId: HOST_A })
       const splitGroupId =
         splitReply &&
         typeof splitReply === 'object' &&
@@ -285,7 +285,7 @@ describe('pure-client remote workspace identity resolution and window ownership 
         groupIds: new Set([groupId, splitGroupId!])
       })
 
-      const emptyReply = await env.apply(tabWin, {
+      const emptyReply = await env.send(tabWin, {
         command: {
           type: 'createEmptyGroup',
           workspace: WS_REMOTE,
@@ -313,7 +313,7 @@ describe('pure-client remote workspace identity resolution and window ownership 
         toGroupId: groupId,
         index: 1
       }
-      const moveReply = await env.apply(tabWin, { command: moveCmd, workspaceHostId: HOST_A })
+      const moveReply = await env.send(tabWin, { command: moveCmd, workspaceHostId: HOST_A })
       expect(moveReply).toMatchObject({ ok: true })
       expect(env.remoteApplies.at(-1)).toEqual({
         envId: ENV_A,
@@ -327,7 +327,7 @@ describe('pure-client remote workspace identity resolution and window ownership 
         toGroupId: groupId,
         moves: [{ tabId: webTab3, index: 0, afterTabId: null }]
       }
-      const batchReply = await env.apply(tabWin, { command: moveTabsCmd, workspaceHostId: HOST_A })
+      const batchReply = await env.send(tabWin, { command: moveTabsCmd, workspaceHostId: HOST_A })
       expect(batchReply).toMatchObject({ ok: true })
       expect(env.remoteApplies.at(-1)).toEqual({
         envId: ENV_A,
@@ -343,7 +343,7 @@ describe('pure-client remote workspace identity resolution and window ownership 
         toGroupId: groupId,
         index: 0
       }
-      const crossReply = await env.apply(tabWin, { command: crossMove, workspaceHostId: HOST_A })
+      const crossReply = await env.send(tabWin, { command: crossMove, workspaceHostId: HOST_A })
       expect(crossReply).toMatchObject({ ok: true })
       expect(env.remoteApplies.at(-1)).toEqual({
         envId: ENV_A,
@@ -373,17 +373,17 @@ describe('pure-client remote workspace identity resolution and window ownership 
         direction: 'right'
       }
       // Non-owning window, wrong explicit runtime host, and omitted workspaceHostId fail closed.
-      const other = await env.apply('win-other', { command: splitCmd, workspaceHostId: HOST_A })
+      const other = await env.send('win-other', { command: splitCmd, workspaceHostId: HOST_A })
       expect(other).toMatchObject({ ok: false, code: 'window_not_owned' })
-      const wrongHost = await env.apply(tabWin, { command: splitCmd, workspaceHostId: HOST_B })
+      const wrongHost = await env.send(tabWin, { command: splitCmd, workspaceHostId: HOST_B })
       expect(wrongHost).toMatchObject({ ok: false, code: 'window_not_owned' })
-      const omitted = await env.apply(tabWin, { command: splitCmd })
+      const omitted = await env.send(tabWin, { command: splitCmd })
       expect(omitted).toMatchObject({ ok: false, code: 'window_not_owned' })
 
       // Windowless and paired-device callers cannot supply workspaceHostId (host_not_owned).
-      const windowless = await env.apply(undefined, { command: splitCmd, workspaceHostId: HOST_A })
+      const windowless = await env.send(undefined, { command: splitCmd, workspaceHostId: HOST_A })
       expect(windowless).toMatchObject({ ok: false, code: 'host_not_owned' })
-      const paired = await env.apply(
+      const paired = await env.send(
         tabWin,
         { command: splitCmd, workspaceHostId: HOST_A },
         { pairedDeviceId: 'paired-phone-1' }
@@ -391,7 +391,7 @@ describe('pure-client remote workspace identity resolution and window ownership 
       expect(paired).toMatchObject({ ok: false, code: 'host_not_owned' })
 
       // Secondary window naming main-owned hidden group fails closed on BOTH applyDirect & applyInCommit.
-      const hiddenEmpty = await env.apply(tabWin, {
+      const hiddenEmpty = await env.send(tabWin, {
         command: {
           type: 'createEmptyGroup',
           workspace: WS_REMOTE,
@@ -401,12 +401,12 @@ describe('pure-client remote workspace identity resolution and window ownership 
         workspaceHostId: HOST_A
       })
       expect(hiddenEmpty).toMatchObject({ ok: false, code: 'group_not_found' })
-      const hiddenSplit = await env.apply(tabWin, {
+      const hiddenSplit = await env.send(tabWin, {
         command: { ...splitCmd, besideGroupId: mainGroupId },
         workspaceHostId: HOST_A
       })
       expect(hiddenSplit).toMatchObject({ ok: false, code: 'group_not_found' })
-      const hiddenCommitMove = await env.apply(tabWin, {
+      const hiddenCommitMove = await env.send(tabWin, {
         command: {
           type: 'moveTab',
           workspace: WS_REMOTE,
@@ -417,7 +417,7 @@ describe('pure-client remote workspace identity resolution and window ownership 
         workspaceHostId: HOST_A
       })
       expect(hiddenCommitMove).toMatchObject({ ok: false, code: 'group_not_found' })
-      const hiddenDirectMove = await env.apply(tabWin, {
+      const hiddenDirectMove = await env.send(tabWin, {
         command: {
           type: 'moveTab',
           workspace: WS_REMOTE,
@@ -437,7 +437,7 @@ describe('pure-client remote workspace identity resolution and window ownership 
         workspace: WORKTREE_ID,
         tabIds: [localTabsBefore[0] ?? 'tab-1']
       }
-      const s4 = await env.apply(MAIN_WINDOW_KEY, { command: closeCmd, workspaceHostId: HOST_A })
+      const s4 = await env.send(MAIN_WINDOW_KEY, { command: closeCmd, workspaceHostId: HOST_A })
       expect(s4).toMatchObject({ ok: false, code: 'host_not_owned' })
       expect((env.localWs()?.tabs ?? []).map((t) => t.id)).toEqual(localTabsBefore)
       expect(env.remoteApplies).toEqual([])
@@ -447,7 +447,7 @@ describe('pure-client remote workspace identity resolution and window ownership 
       const webTwinTab1 = toWebTerminalSurfaceTabId(twinTab1)
       const overlapId = 'g-overlap-shared'
       const localInitGroup = env.localWs()?.groups[0]?.id
-      const t2 = await env.apply(MAIN_WINDOW_KEY, {
+      const t2 = await env.send(MAIN_WINDOW_KEY, {
         command: {
           type: 'createTerminalTab',
           workspace: WORKTREE_ID,
@@ -458,7 +458,7 @@ describe('pure-client remote workspace identity resolution and window ownership 
         }
       })
       expect(t2).toMatchObject({ ok: true })
-      const t3 = await env.apply(MAIN_WINDOW_KEY, {
+      const t3 = await env.send(MAIN_WINDOW_KEY, {
         command: {
           type: 'openAgentSessionTab',
           workspace: WORKTREE_ID,
@@ -472,7 +472,7 @@ describe('pure-client remote workspace identity resolution and window ownership 
       const localGroupsBefore = (env.localWs()?.groups ?? []).map((g) => g.id)
 
       const { windowKey: twinWin, groupId: twinGroupId } = await env.popOut(WORKTREE_ID, twinTab2)
-      const joinReply = await env.apply(twinWin, {
+      const joinReply = await env.send(twinWin, {
         command: {
           type: 'createEmptyGroup',
           workspace: WORKTREE_ID,
@@ -489,7 +489,7 @@ describe('pure-client remote workspace identity resolution and window ownership 
         env.downgradeServer()
       })
       env.remoteApplies.length = 0
-      const midQuiesce = await env.apply(twinWin, {
+      const midQuiesce = await env.send(twinWin, {
         command: {
           type: 'splitGroup',
           workspace: WORKTREE_ID,
@@ -509,7 +509,7 @@ describe('pure-client remote workspace identity resolution and window ownership 
       env.onNextRelease(() => {
         releaseFired = true
       })
-      const postDowngrade = await env.apply(twinWin, {
+      const postDowngrade = await env.send(twinWin, {
         command: {
           type: 'splitGroup',
           workspace: WORKTREE_ID,
@@ -575,7 +575,7 @@ describe('pure-client remote workspace identity resolution and window ownership 
       expect(env.runtime.remoteServerLayouts.readWorkspace(wsId)).toBeUndefined()
       env.remoteApplies.length = 0
 
-      const empty = await env.apply(MAIN_WINDOW_KEY, {
+      const empty = await env.send(MAIN_WINDOW_KEY, {
         command: {
           type: 'createEmptyGroup',
           workspace: WS_PRE_SNAPSHOT,
@@ -586,7 +586,7 @@ describe('pure-client remote workspace identity resolution and window ownership 
       })
       expect(empty).toMatchObject({ ok: false, code: 'workspace_not_found' })
 
-      const split = await env.apply(MAIN_WINDOW_KEY, {
+      const split = await env.send(MAIN_WINDOW_KEY, {
         command: {
           type: 'splitGroup',
           workspace: WS_PRE_SNAPSHOT,
@@ -598,7 +598,7 @@ describe('pure-client remote workspace identity resolution and window ownership 
       })
       expect(split).toMatchObject({ ok: false, code: 'workspace_not_found' })
 
-      const move = await env.apply(MAIN_WINDOW_KEY, {
+      const move = await env.send(MAIN_WINDOW_KEY, {
         command: {
           type: 'moveTab',
           workspace: WS_PRE_SNAPSHOT,
