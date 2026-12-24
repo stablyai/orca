@@ -206,3 +206,63 @@ it.each([
     expect(latestText(store)).toBe(shown)
   }
 )
+
+it('leaves the row to an owner’s post a carried on end was noted after', async () => {
+  const { groups, store, groupId } = wokenSteerRoom()
+  const chat = steeredTurnChat([tool], [])
+  chat.snapshot.items = chat.snapshot.items.map((item) =>
+    item.itemId === 'turn-1' && item.body.kind === 'turn'
+      ? { ...item, body: { ...item.body, outcome: 'failure' as const } }
+      : item
+  )
+  carryOn(chat, 2, 'The build is green.')
+  carryOn(chat, 3, 'The linter is clean too.')
+  journal.mockReset()
+  journal.mockResolvedValue(chat)
+  let place!: () => void
+  const placed = new Promise<void>((resolve) => {
+    place = resolve
+  })
+  const first = noteBotGroupMemberReply(groups.runtime, STEER_SESSION, '2', undefined, placed)
+  await vi.waitFor(() => expect(store.pendingReplyIntents(0)).toHaveLength(1))
+  store.append(
+    {
+      id: 'later',
+      groupId,
+      author: { kind: 'owner' },
+      text: 'Post later',
+      createdAt: 9_999_999_999_999,
+      turns: []
+    },
+    undefined,
+    ({ text }) => text
+  )
+  place()
+  await first
+  await noteBotGroupMemberReply(groups.runtime, STEER_SESSION, '3')
+  expect(store.message(LINE)?.turns[0].reply).toBe('The linter is clean too.')
+  expect(latestText(store)).toBe('Post later')
+})
+
+it('saves the steered post’s answer while the woken line cannot be posted', async () => {
+  const { groups, store, restart, chat } = await steeredWake('reply', 'reply')
+  let unreadable = true
+  journal.mockImplementation(async (query: { turnShape?: boolean }) => {
+    if (unreadable && query.turnShape) {
+      throw new Error('operation lookup failed')
+    }
+    return chat
+  })
+  await expect(noteBotGroupMemberReply(groups.runtime, STEER_SESSION, '1')).rejects.toThrow(
+    'operation lookup failed'
+  )
+  expect(store.message(LINE)).toBeNull()
+  expect(store.message('steer-post')?.turns[0].reply).toBe('Linter clean.')
+  expect(store.pendingReplyIntents(0)).toHaveLength(1)
+  unreadable = false
+  const restored = restart()
+  await resumeBotGroupReplies(restored, () => true)
+  expect(restored.store.message(LINE)?.turns[0].reply).toBe('Build green.')
+  expect(latestText(restored.store)).toBe('Linter clean.')
+  expect(restored.store.pendingReplyIntents(0)).toEqual([])
+})

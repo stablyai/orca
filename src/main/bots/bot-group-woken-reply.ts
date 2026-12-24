@@ -31,7 +31,7 @@ import type { BotGroupRuntime } from './bot-group-runtime'
 import type { BotGroupStore } from './bot-group-store'
 import { turnGroupOperation } from './bot-group-turn-operation'
 
-type WokenTurnEnd = {
+export type WokenTurnEnd = {
   itemId: string
   turnId: string
   completed: boolean
@@ -243,7 +243,12 @@ export async function postWokenGroupReply(
         // An end noted before the line was stored holds an older `after` than the line's own place.
         // An owner's post the line reads before keeps the row, so `after` stays behind it then.
         const later = ownerPostAfterWokenTurn(saved, groupOwnerPostsBefore(groups.store, saved))
-        const after = later ? intent.after : Math.max(intent.after, saved.sequence)
+        const after = later
+          ? Math.min(
+              intent.after,
+              groups.store.messages(groupId, 1, later.sequence)[0]?.sequence ?? 0
+            )
+          : Math.max(intent.after, saved.sequence)
         groups.store.setLatest(groupId, latest, { after, reply: intent.reply })
       }
       return
