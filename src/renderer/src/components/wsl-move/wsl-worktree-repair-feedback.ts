@@ -52,6 +52,16 @@ export function reportWslWorktreeRepair(
     })
     return false
   }
+  if (result.remaining?.length) {
+    toast.warning(
+      t(
+        'wslMove.repair.partial',
+        'Some worktree links were repaired, but these weren’t: {{paths}}. Choose Repair again.',
+        { paths: result.remaining.join(', ') }
+      )
+    )
+    return true
+  }
   if (result.repaired > 0) {
     toast.success(t('wslMove.repair.done', 'Worktree links repaired.'))
   }

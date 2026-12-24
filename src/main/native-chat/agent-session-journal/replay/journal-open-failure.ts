@@ -74,8 +74,6 @@ const JOURNAL_OPEN_MESSAGE: Record<JournalRefusalReason, string> = {
   ])
 }
 
-export const JOURNAL_NEWER_SCHEMA_MESSAGE = JOURNAL_OPEN_MESSAGE.journalWrittenByNewerOrca
-
 export function assertJournalChatReadable(readOnly: boolean): void {
   try {
     assertJournalWritable(readOnly, 'database')

@@ -1,4 +1,5 @@
 import { useWorktreeJumpPaletteStoreState } from './state/use-worktree-jump-palette-store-state'
+import { useWorktreeJumpPaletteTypedQuery } from './state/use-worktree-jump-palette-typed-query'
 import { useWorktreeJumpPaletteLocalState } from './state/use-worktree-jump-palette-local-state'
 import { useWorktreeJumpPaletteFilter } from './results/use-worktree-jump-palette-filter'
 import { useWorktreeJumpPaletteWorktrees } from './workspaces/use-worktree-jump-palette-worktrees'
@@ -194,6 +195,13 @@ export function useWorktreeJumpPaletteController({
     onValueChange: selectionLifecycle.handleQueryChange,
     value: localState.query
   })
+  const handleOpenAutoFocus = useWorktreeJumpPaletteTypedQuery({
+    inputRef: localState.inputRef,
+    openSession: localState.openSession,
+    botsEnabled: botScope.botsEnabled,
+    enterBotScope: botScope.enterBotScope,
+    handleValueChange: emojiInput.handleValueChange
+  })
   const createAction = useWorktreeJumpPaletteCreateAction({
     revealResultsNow,
     recentTabsReady: recentTabs.recentTabsReady,
@@ -228,6 +236,7 @@ export function useWorktreeJumpPaletteController({
     botScopeNote: botScopeEntries.botScopeNote,
     paletteNowMs: worktrees.hasQuery ? paletteSearchContext.nowMs : storeState.paletteNowMs,
     emojiInput,
+    handleOpenAutoFocus,
     ...createAction
   }
 }
