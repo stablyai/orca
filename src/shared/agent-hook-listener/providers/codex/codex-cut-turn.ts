@@ -8,7 +8,9 @@ import { codexMainAgentStatusForPayload, setCodexMainAgentTurnState } from './co
 export function isCutCodexTurn(previous: AgentHookEventPayload): boolean {
   return (
     (previous.relaunched === true && previous.payload.state !== 'done') ||
-    (previous.payload.sessionBoundary === true &&
+    // A resume-only row was dismissed or retired, so its verdict must not come back.
+    (previous.providerSessionOnly !== true &&
+      previous.payload.sessionBoundary === true &&
       previous.payload.mainAgent?.outcome === 'interruption')
   )
 }

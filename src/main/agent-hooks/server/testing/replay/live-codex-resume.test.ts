@@ -109,6 +109,21 @@ it.each([true, false])(
   }
 )
 
+it('keeps a dismissed cut turn dismissed across another restart', async () => {
+  await hook('UserPromptSubmit', { prompt: 'Review changes' })
+  await restart()
+  relaunch()
+  reportIdle()
+  server.dropStatusEntry(PANE)
+
+  await restart()
+  relaunch()
+  reportIdle()
+  const [idle] = server.getStatusSnapshot()
+  expect(idle).toMatchObject({ state: 'done', prompt: '' })
+  expect(idle.mainAgent?.outcome).toBeUndefined()
+})
+
 it.each([true, false])(
   'does not call a turn cut short when its Codex process may have survived (create retried: %s)',
   async (retried) => {
