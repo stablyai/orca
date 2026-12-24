@@ -62,7 +62,23 @@ export abstract class RateLimitServiceInactiveAccounts extends RateLimitServiceP
       return
     }
     this.pruneInactiveCodexState()
-    if (this.inactiveCodexFetchInFlight) {
+    const active = this.inactiveCodexFetchInFlight
+    if (active) {
+      if (!force) {
+        return
+      }
+      const requestedGeneration = this.inactiveCodexAccountsGeneration
+      if (active.generation === requestedGeneration) {
+        return active.done
+      }
+      // An account switch discards the old pass, so it cannot satisfy a later manual refresh.
+      await active.done
+      if (
+        !this.publicationStopped &&
+        requestedGeneration === this.inactiveCodexAccountsGeneration
+      ) {
+        return this.fetchInactiveCodexAccountsOnOpen(true)
+      }
       return
     }
     const accounts = (this.inactiveCodexAccountsResolver?.() ?? []).filter(
@@ -77,7 +93,8 @@ export abstract class RateLimitServiceInactiveAccounts extends RateLimitServiceP
     const signal = this.providerUsageFetchSignal('codex', controller.signal)
     const isCancelled = (): boolean =>
       signal.aborted || fetchGeneration !== this.inactiveCodexAccountsGeneration
-    this.inactiveCodexFetchInFlight = true
+    const done = Promise.withResolvers<void>()
+    this.inactiveCodexFetchInFlight = { generation: fetchGeneration, done: done.promise }
 
     let staggerNextProbe = false
     const concurrentReads: Promise<void>[] = []
@@ -115,7 +132,8 @@ export abstract class RateLimitServiceInactiveAccounts extends RateLimitServiceP
       }
     } finally {
       await Promise.all(concurrentReads)
-      this.inactiveCodexFetchInFlight = false
+      this.inactiveCodexFetchInFlight = null
+      done.resolve()
       this.finishFetchCycle(controller)
     }
     if (!isCancelled()) {

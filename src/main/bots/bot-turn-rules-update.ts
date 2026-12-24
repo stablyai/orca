@@ -95,7 +95,7 @@ export function withBotRulesUpdate(
    *  open set it), it is what the agent's context holds. */
   held: string | null | undefined,
   plan: StructuredAgentSessionTurnContextPlan | null,
-  keep: (rules: BotTurnRules) => void
+  keep: (rules: BotTurnRules, sent?: boolean) => void
 ): StructuredAgentSessionTurnContextPlan | null {
   const moved = held !== undefined && held !== known.recorded
   const rules = moved ? { ...known, held, recorded: held } : known
@@ -116,7 +116,7 @@ export function withBotRulesUpdate(
     given: (receipt) => {
       plan?.given(receipt)
       if (receipt.instructionsRecorded) {
-        keep({ ...rules, held: key, recorded: key })
+        keep({ ...rules, held: key, recorded: key }, send)
       }
     }
   }

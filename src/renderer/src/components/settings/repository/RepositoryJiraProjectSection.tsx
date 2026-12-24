@@ -70,8 +70,8 @@ export function RepositoryJiraProjectSection({
       )}
       keywords={searchKeywords(
         [
-          { key: 'components.RepositoryJiraProjectSection.keywordJira', fallback: 'jira' },
-          { key: 'auto.components.settings.repository.search.6469de5368', fallback: 'project' },
+          ['components.RepositoryJiraProjectSection.keywordJira', 'jira'],
+          ['auto.components.settings.repository.search.6469de5368', 'project'],
           repo.displayName
         ],
         t
