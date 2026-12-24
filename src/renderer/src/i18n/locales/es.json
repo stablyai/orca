@@ -10651,6 +10651,8 @@
           "workerAutoReleaseDescription": "Cierra el terminal o chat del trabajador 2 minutos después de que termine, salvo que elijas Mantener abierto. Más trabajo reinicia el temporizador.",
           "workerAutoReleaseKeywordClose": "cerrar",
           "workerAutoReleaseKeywordRelease": "liberar",
+          "workerNativeSubagentsTitle": "Usar la configuración nativa de subagentes",
+          "workerNativeSubagentsDescription": "Cada trabajador sigue las reglas de su agente para usar subagentes. Para iniciar otros trabajadores de Orca, la tarea debe pedirlo explícitamente.",
           "coordinatorApprovalsTitle": "Permitir que los coordinadores aprueben permisos de trabajadores",
           "coordinatorApprovalsDescription": "Los coordinadores pueden aprobar una solicitud indicando un motivo. Aún puedes permitirla o denegarla. Cuenta la primera respuesta.",
           "coordinatorApprovalsDescriptionOnHost": "Los coordinadores pueden aprobar solicitudes de trabajadores en {{host}} indicando un motivo. Aún puedes permitirlas o denegarlas. Cuenta la primera respuesta.",

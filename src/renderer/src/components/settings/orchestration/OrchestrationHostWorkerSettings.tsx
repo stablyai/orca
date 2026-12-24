@@ -17,6 +17,10 @@ import {
   getWorkerAutoReleaseTitle
 } from './worker-auto-release-copy'
 import {
+  getWorkerNativeSubagentsDescription,
+  getWorkerNativeSubagentsTitle
+} from './worker-native-subagents-copy'
+import {
   getCoordinatorApprovalsDescription,
   getCoordinatorApprovalsTitle
 } from './coordinator-approvals-copy'
@@ -48,6 +52,10 @@ export function OrchestrationHostWorkerSettings({
     ...host,
     settingKey: 'orchestrationWorkerAutoReleaseEnabled'
   })
+  const nativeSubagents = useHostSetting({
+    ...host,
+    settingKey: 'orchestrationWorkerNativeSubagentsEnabled'
+  })
   const approvals = useHostSetting({
     ...host,
     settingKey: 'orchestrationCoordinatorApprovalsEnabled'
@@ -65,6 +73,9 @@ export function OrchestrationHostWorkerSettings({
         : undefined
   const depthState = depth.readOnly ? 'read-only' : depth.setting.state
   const autoReleaseState = autoRelease.readOnly ? 'read-only' : autoRelease.setting.state
+  const nativeSubagentsState = nativeSubagents.readOnly
+    ? 'read-only'
+    : nativeSubagents.setting.state
   const approvalsState = approvals.readOnly ? 'read-only' : approvals.setting.state
   return (
     <>
@@ -86,6 +97,18 @@ export function OrchestrationHostWorkerSettings({
         onChange={() => {
           if ('value' in autoRelease.setting) {
             void autoRelease.update(!autoRelease.setting.value)
+          }
+        }}
+      />
+      <SettingsSwitchRow
+        label={getWorkerNativeSubagentsTitle(t)}
+        description={note(nativeSubagentsState) ?? getWorkerNativeSubagentsDescription(t)}
+        checked={'value' in nativeSubagents.setting && nativeSubagents.setting.value}
+        ariaLabel={getWorkerNativeSubagentsTitle(t)}
+        disabled={nativeSubagentsState !== 'ready' || !hostScope.available}
+        onChange={() => {
+          if ('value' in nativeSubagents.setting) {
+            void nativeSubagents.update(!nativeSubagents.setting.value)
           }
         }}
       />

@@ -3,6 +3,8 @@ import type { OrchestrationWorkerLaunchReceipt } from '../../rpc/methods/orchest
 export type RemoteFederatedWorkerStartReceipt = {
   dispatchId: string
   state: string
+  /** Older execution hosts omit this and always send the restrictive rule. */
+  nativeSubagentsEnabled?: boolean
   runtimeEpoch?: string
   worktreeId?: string
   terminalHandle?: string

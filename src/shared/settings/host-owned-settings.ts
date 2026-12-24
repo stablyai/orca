@@ -175,6 +175,7 @@ const HostOwnedSettingsSchema = z.object({
   agentSkillSharingEnabled: z.boolean(),
   nestedWorkerMaxDepth: z.number().int().min(1),
   orchestrationWorkerAutoReleaseEnabled: z.boolean(),
+  orchestrationWorkerNativeSubagentsEnabled: z.boolean(),
   // The host that runs a worker answers its permission prompts, so the value must live there.
   orchestrationCoordinatorApprovalsEnabled: z.boolean(),
   experimentalSlackQuestionCards: z.boolean(),
@@ -220,6 +221,7 @@ const HOST_OWNED_SETTING_FALLBACKS: HostOwnedSettings = {
   agentSkillSharingEnabled: false,
   nestedWorkerMaxDepth: NESTED_WORKER_MAX_DEPTH_DEFAULT,
   orchestrationWorkerAutoReleaseEnabled: true,
+  orchestrationWorkerNativeSubagentsEnabled: false,
   orchestrationCoordinatorApprovalsEnabled: false,
   experimentalSlackQuestionCards: false,
   giteaApiBaseUrl: null
@@ -248,6 +250,7 @@ export const PAIRED_DESKTOP_ONLY_HOST_SETTING_KEYS: readonly HostOwnedSettingKey
   'agentSkillSharingEnabled',
   'nestedWorkerMaxDepth',
   'orchestrationWorkerAutoReleaseEnabled',
+  'orchestrationWorkerNativeSubagentsEnabled',
   // Lets an agent allow a worker's permission prompt, so no agent, CLI, phone or browser may turn it on.
   'orchestrationCoordinatorApprovalsEnabled'
 ]

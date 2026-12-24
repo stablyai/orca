@@ -1,5 +1,6 @@
 import type { RuntimeTerminalSend } from '../../../../../../../../shared/terminal/runtime/runtime-terminal-send-contract'
 import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
+import { parseDispatchBriefContext } from '../../../../../../orchestration/db/dispatch-context/dispatch-brief'
 import type { OrchestrationDb } from '../../../../../../orchestration/db/orchestration-db'
 import {
   formatOrcaSessionAddress,
@@ -67,7 +68,10 @@ export async function deliverWorkerDispatchPreamble(args: {
     recheckLiveForeground: !chat && !structuredSession && !args.launchedAgent,
     fallbackAgent: args.launchedAgent ?? args.structuredSession?.identity.agent
   })
+  const dispatch = args.db.getDispatchContextById(args.dispatchId)
   const preamble = buildDispatchPreamble({
+    nativeSubagentsEnabled: parseDispatchBriefContext(dispatch?.brief_context)
+      ?.nativeSubagentsEnabled,
     configured: args.configured,
     // Only depth gates nesting; resolve structured callers' workspace so they can dispatch like PTY workers.
     canDispatchSubWorkers: args.dispatchDepth < runtime.getNestedWorkerMaxDepth(),
@@ -88,7 +92,6 @@ export async function deliverWorkerDispatchPreamble(args: {
     unreadMail: args.db.getLatestUnreadMessageSequence(`dispatch:${args.dispatchId}`) !== undefined
   })
   if (chat) {
-    const dispatch = args.db.getDispatchContextById(args.dispatchId)
     if (!dispatch) {
       throw new OrchestrationError(
         'dispatch_not_found',

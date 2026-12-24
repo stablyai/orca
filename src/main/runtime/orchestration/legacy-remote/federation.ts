@@ -228,17 +228,13 @@ export const ORCHESTRATION_FEDERATION_ATTACH_METHODS = [
         }
         prepareFederatedAttachmentAuthority({
           runtime,
-          db,
-          dispatchId: params.dispatchId,
-          worktreeId: worktree.id,
-          terminalHandle,
-          setup,
-          effects,
+          ...setupStage,
           reusesTerminal: Boolean(params.terminal)
         })
         failedStage = 'dispatch_input'
         // A shell back at its prompt also reads as ready, so the brief needs the agent found in front.
         const briefGuard = createWorkerBriefWriteGuard(runtime, agent, !params.terminal)
+        const nativeSubagentsEnabled = runtime.workerNativeSubagentsEnabled()
         const prompt = await sendAgentTurn({
           kind: 'terminal',
           runtime,
@@ -248,6 +244,7 @@ export const ORCHESTRATION_FEDERATION_ATTACH_METHODS = [
             purpose: 'dispatch-preamble',
             operationId: orchestrationMutation.requestId,
             body: buildDispatchPreamble({
+              nativeSubagentsEnabled,
               taskId: params.taskId,
               dispatchId: params.dispatchId,
               taskSpec: params.taskSpec,
@@ -275,6 +272,7 @@ export const ORCHESTRATION_FEDERATION_ATTACH_METHODS = [
         return {
           dispatchId: params.dispatchId,
           state: attachment.state,
+          nativeSubagentsEnabled,
           stage: attachment.stage,
           runtimeEpoch: runtime.getRuntimeId(),
           worktreeId: worktree.id,

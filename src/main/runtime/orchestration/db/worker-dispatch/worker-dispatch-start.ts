@@ -58,6 +58,7 @@ export function createStartingWorkerDispatch(
     /** Who is dispatching, for nesting depth. Required so a new caller must decide. */
     creator: DispatchCreator
     maxDepth: number
+    nativeSubagentsEnabled?: boolean
     /** A worker's own Dispatch that authorized this helper; it must still be the creator here. */
     requiredCreatorDispatchId?: string
     /** The settled Dispatch whose worker this follow-up continues; only one follow-up claims it. */
@@ -199,6 +200,7 @@ export function createStartingWorkerDispatch(
       runId: task.run_id,
       taskId: task.id,
       contractVersion: CURRENT_CONTRACT_VERSION,
+      nativeSubagentsEnabled: params.nativeSubagentsEnabled,
       launchTokenHash: params.launchTokenHash ?? null,
       depth: this.resolveChildDispatchDepth(params.creator, params.maxDepth),
       retryOfDispatchId: params.retryOf ?? null,
@@ -284,9 +286,7 @@ export type WorkerDispatchStartMethods = {
 }
 
 export function attachWorkerDispatchStart(ctor: { prototype: object }): void {
-  Object.assign(ctor.prototype, {
-    createStartingWorkerDispatch
-  })
+  Object.assign(ctor.prototype, { createStartingWorkerDispatch })
 }
 
 /** A Task its paired coordinator reopened gets a new attempt here once its latest attempt settled. */

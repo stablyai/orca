@@ -11577,6 +11577,8 @@
           "workerAutoReleaseDescription": "Açık tut seçeneğini seçmezseniz işçinin terminalini veya sohbetini tamamlandıktan 2 dakika sonra kapatın. Yeni iş süreyi sıfırlar.",
           "workerAutoReleaseKeywordClose": "kapat",
           "workerAutoReleaseKeywordRelease": "serbest bırak",
+          "workerNativeSubagentsTitle": "Aracının kendi alt aracı ayarlarını kullan",
+          "workerNativeSubagentsDescription": "İşçiler alt aracı kullanırken kendi aracılarının kurallarına uyar. Diğer Orca işçilerini başlatmak için yine açık bir istek gerekir.",
           "coordinatorApprovalsTitle": "Koordinatörlerin işçi izinlerini onaylamasına izin ver",
           "coordinatorApprovalsDescription": "Koordinatörler gerekçe sunarak isteği onaylayabilir. Siz de izin verebilir veya reddedebilirsiniz. İlk yanıt geçerlidir.",
           "coordinatorApprovalsDescriptionOnHost": "Koordinatörler {{host}} üzerindeki işçilerin isteklerini gerekçe sunarak onaylayabilir. Siz de izin verebilir veya reddedebilirsiniz. İlk yanıt geçerlidir.",

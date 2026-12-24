@@ -12,6 +12,10 @@ import {
   getWorkerAutoReleaseTitle
 } from './worker-auto-release-copy'
 import {
+  getWorkerNativeSubagentsDescription,
+  getWorkerNativeSubagentsTitle
+} from './worker-native-subagents-copy'
+import {
   getCoordinatorApprovalsDescription,
   getCoordinatorApprovalsSearchKeywords,
   getCoordinatorApprovalsTitle
@@ -23,10 +27,12 @@ type OrchestrationPaneSearchOptions = {
 
 const NESTED_WORKER_DEPTH_SEARCH_ENTRY_ID = 'nested-worker-depth'
 const WORKER_AUTO_RELEASE_SEARCH_ENTRY_ID = 'worker-auto-release'
+const WORKER_NATIVE_SUBAGENTS_SEARCH_ENTRY_ID = 'worker-native-subagents'
 const COORDINATOR_APPROVALS_SEARCH_ENTRY_ID = 'coordinator-approvals'
 const LOCAL_RUNTIME_SEARCH_ENTRY_IDS: ReadonlySet<string | undefined> = new Set([
   NESTED_WORKER_DEPTH_SEARCH_ENTRY_ID,
   WORKER_AUTO_RELEASE_SEARCH_ENTRY_ID,
+  WORKER_NATIVE_SUBAGENTS_SEARCH_ENTRY_ID,
   COORDINATOR_APPROVALS_SEARCH_ENTRY_ID
 ])
 
@@ -108,6 +114,16 @@ const getAllOrchestrationPaneSearchEntries = createLocalizedCatalog(() => [
     title: getWorkerAutoReleaseTitle(),
     description: getWorkerAutoReleaseDescription(),
     keywords: getWorkerAutoReleaseSearchKeywords()
+  },
+  {
+    id: WORKER_NATIVE_SUBAGENTS_SEARCH_ENTRY_ID,
+    title: getWorkerNativeSubagentsTitle(),
+    description: getWorkerNativeSubagentsDescription(),
+    keywords: translateSearchKeyword(
+      'auto.components.settings.orchestration.search.f5d39af41e',
+      'child agents',
+      { aliases: ['subagents', 'sub-agents', 'harness', 'delegation'] }
+    )
   },
   {
     id: COORDINATOR_APPROVALS_SEARCH_ENTRY_ID,

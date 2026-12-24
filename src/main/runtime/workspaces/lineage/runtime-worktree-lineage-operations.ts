@@ -30,6 +30,10 @@ export abstract class RuntimeWorktreeLineageOperations extends OrcaRuntimeWithRe
     return this._orchestrationDb
   }
 
+  workerNativeSubagentsEnabled(): boolean {
+    return this.store?.getSettings?.()?.orchestrationWorkerNativeSubagentsEnabled === true
+  }
+
   getNestedWorkerMaxDepth(): number {
     return resolveNestedWorkerMaxDepth({
       nestedWorkerMaxDepth: this.store?.getSettings?.()?.nestedWorkerMaxDepth
