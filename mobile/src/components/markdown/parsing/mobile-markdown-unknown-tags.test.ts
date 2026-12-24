@@ -22,6 +22,8 @@ describe('tags chat does not draw', () => {
       selfClosed: blocks('<section /> is empty'),
       code: blocks('<div>Use `<Card />` in <Row /></div>\n\n<code><Card /></code>'),
       fence: blocks('<div>```jsx\n<Layout>\n  <Modal />\n</Layout>\n```</div>'),
+      wrapped: blocks('<example>\n2. a <Foo />\n</example>'),
+      path: blocks('<div>https://a.test/<id> C:\\<name></div>'),
       generics: blocks('Map<string, Foo> and Array<object>'),
       readme: blocks('<p align="center">\n  <my-logo /><strong>Orca</strong> runs\n</p>', false)
     }).toEqual({
@@ -32,6 +34,8 @@ describe('tags chat does not draw', () => {
       selfClosed: ['<section /> is empty'],
       code: ['Use <Card /> in <Row />', '<Card />'],
       fence: ['<Layout>\n  <Modal />\n</Layout>'],
+      wrapped: ['<example>', 'a <Foo />', '</example>'],
+      path: ['https://a.test/<id> C:\\<name>'],
       generics: ['Map<string, Foo> and Array<object>'],
       readme: ['Orca runs']
     })
@@ -46,7 +50,8 @@ describe('tags chat does not draw', () => {
       '<x:y a="![pic](/etc/secret.png) [l](https://evil.test) <b>">hi</x:y>\nbold'
     )
     expect(types(root)).toEqual(['root', 'paragraph', 'text', 'strong', 'text'])
-    expect(types(parseMobileMarkdownTree('<script>alert(1)</script>', false, true))).toEqual([
+    const script = '<script>\n![pic](/etc/secret.png)\n</script>'
+    expect(types(parseMobileMarkdownTree(script, false, true))).toEqual([
       'root',
       'paragraph',
       'text'
