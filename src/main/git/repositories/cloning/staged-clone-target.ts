@@ -7,6 +7,7 @@ import {
   cleanupClaimedCloneTarget,
   type ClaimedCloneTarget
 } from './repo-clone-path'
+import { errorMessage } from '../../../../shared/errors/error-message'
 
 export const CLONE_TARGET_ALREADY_EXISTS_ERROR =
   'The clone folder already exists. Choose a different folder name.'
@@ -122,7 +123,7 @@ export async function publishOrPreserveStagedCloneTarget(
       await cleanupClaimedCloneTarget(staged.stagingPath, staged.claimedTarget)
       throw new Error(`Clone failed: ${error.message}`)
     }
-    const reason = error instanceof Error ? error.message : String(error)
+    const reason = errorMessage(error)
     throw new Error(
       `Clone failed: downloaded to ${staged.stagingPath} but could not move to ${clonePath}: ${reason}`
     )

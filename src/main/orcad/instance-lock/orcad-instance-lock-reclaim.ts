@@ -17,6 +17,7 @@ import {
   readNodeFileSyncWithinLimit,
   readNodeFileWithinLimit
 } from '../../../shared/file-content/node-bounded-file-reader'
+import { errorMessage } from '../../../shared/errors/error-message'
 import { hasErrorCode } from '../../daemon/endpoint/identity/daemon-process-inspection'
 
 export const MAX_ORCAD_LOCK_BYTES = 64 * 1024
@@ -157,7 +158,7 @@ function takeRecoveryLock(dir: string, ownerRecord: string): boolean {
     rmSync(staged, { recursive: true, force: true })
     throw new OrcadInstanceLockError(
       'orcad_data_root_unusable',
-      `Cannot create ${staged}: ${error instanceof Error ? error.message : String(error)}`
+      `Cannot create ${staged}: ${errorMessage(error)}`
     )
   }
   try {

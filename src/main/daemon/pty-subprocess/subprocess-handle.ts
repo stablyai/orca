@@ -4,6 +4,7 @@ import type { DisposableNativePty } from './native-pty-spawn'
 import type * as pty from 'node-pty'
 import type { RecognizedAgentProcess } from '../../../shared/agent-status/process/agent-process-recognition'
 import { readPtySlavePath } from '../../../shared/terminal/pty/native-process/pty-slave-line-discipline-echo'
+import { errorMessage } from '../../../shared/errors/error-message'
 import { signalPosixPtyForegroundGroup } from '../../pty/process-retirement/posix-pty-foreground-group'
 import {
   observePtyForeground,
@@ -110,7 +111,7 @@ export function createDaemonPtySubprocessHandle(args: {
   nativeProc.on?.('error', (error) => {
     // node-pty's own handler ran first; only errors that retired the master are input loss.
     if (nativeProc._writable === false) {
-      masterError = error instanceof Error ? error.message : String(error)
+      masterError = errorMessage(error)
       retireMaster()
     }
   })

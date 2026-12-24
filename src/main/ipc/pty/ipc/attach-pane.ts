@@ -13,6 +13,7 @@ import { isClosedPaneRefusal } from '../../../../shared/workspace-layout/closed-
 import { attachViewAfterHiddenStart } from '../pane/attach-only-view'
 import { workspaceIdentityOf } from '../../../../shared/window-ownership/window-claims'
 import { spawnWorktreeTarget } from '../../../../shared/worktree/host-qualified-identity'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import { getPtyHostBindings } from '../pty-host-bindings'
 import { resolveStablePaneOwner } from '../pane/stable-owner'
 import { resolveEarlyPaneKey } from '../pane/spawn-pane-coordinates'
@@ -160,7 +161,7 @@ export async function attachPaneView(
 
 /** A close or another owner's start that won the race with this attach: an answer, not an error. */
 function attachRaceMiss(error: unknown): PaneAttachMiss | null {
-  const message = error instanceof Error ? error.message : String(error)
+  const message = errorMessage(error)
   if (isClosedPaneRefusal(message)) {
     return { state: 'unknown' }
   }

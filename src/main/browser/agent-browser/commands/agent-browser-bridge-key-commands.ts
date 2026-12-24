@@ -4,6 +4,7 @@ import type {
 } from '../../../../shared/browser/runtime/runtime-browser-contracts'
 import { assertClipboardTextWriteWithinLimitWithYield } from '../../../../shared/clipboard/clipboard-text'
 import { iterateBrowserTextInsertionChunks } from '../../../../shared/browser/automation/browser-text-insertion-chunks'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import { BrowserError } from '../../browser-error'
 import { acquireElectronDebugger } from '../../cdp/debugger/electron-debugger-lease'
 import {
@@ -192,7 +193,7 @@ export abstract class AgentBrowserBridgeKeyCommands extends AgentBrowserBridgeCa
       }
       throw new BrowserError(
         'browser_error',
-        `Failed to send keys to browser page ${target.browserPageId}: ${error instanceof Error ? error.message : String(error)}`
+        `Failed to send keys to browser page ${target.browserPageId}: ${errorMessage(error)}`
       )
     } finally {
       releaseDebugger()

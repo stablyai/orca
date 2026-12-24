@@ -32,6 +32,7 @@ import { getBrowserPasskeyRequest } from '../../webauthn/browser-passkey-request
 import { whenBrowserExtensionsReadyForPage } from '../../extensions/profile-sessions/browser-extension-page-start'
 import { claimBrowserPageFirstLoad } from '../../guest-lifecycle/browser-page-memory'
 import { isPlainRecord } from '../../../../shared/validation/plain-record'
+import { errorMessage } from '../../../../shared/errors/error-message'
 
 export abstract class AgentBrowserBridgeCoreCommands extends AgentBrowserBridgeQueue {
   async snapshot(
@@ -219,7 +220,7 @@ export abstract class AgentBrowserBridgeCoreCommands extends AgentBrowserBridgeQ
             )
             throw new BrowserError(
               'browser_error',
-              `Failed to navigate browser page ${target.browserPageId}: ${privateFailure ? 'Private navigation failed.' : error instanceof Error ? error.message : String(error)}`
+              `Failed to navigate browser page ${target.browserPageId}: ${privateFailure ? 'Private navigation failed.' : errorMessage(error)}`
             )
           }
           navigationAborted = true

@@ -15,6 +15,7 @@ import {
 } from './rpc/server/pairing/mobile-pairing-files'
 import { HOST_INSTALLATION_FILENAME } from './hosts/platform-probe/host-descriptor'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
+import { errorMessage } from '../../shared/errors/error-message'
 
 export const HOST_INSTANCE_FILENAME = 'orca-host-instance.json'
 export const ORCA_INSTANCE_ID_ENV = 'ORCA_INSTANCE_ID'
@@ -57,7 +58,7 @@ export type HostIdentityWrite = (path: string, value: unknown) => boolean
 export class HostIdentityRotationNotStartedError extends Error {
   constructor(cause: unknown) {
     super(
-      `Could not write the new pairing identity; the current one is unchanged: ${cause instanceof Error ? cause.message : String(cause)}`,
+      `Could not write the new pairing identity; the current one is unchanged: ${errorMessage(cause)}`,
       { cause }
     )
     this.name = 'HostIdentityRotationNotStartedError'

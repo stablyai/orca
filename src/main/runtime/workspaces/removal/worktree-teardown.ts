@@ -8,6 +8,7 @@ import {
   WORKTREE_TEARDOWN_TIMEOUT_PREFIX
 } from '../../../../shared/worktree/removal/removal'
 import { StructuredSessionTeardownRefusedError } from '../../../../shared/worktree/removal/structured-session-teardown-refusal'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import { settleBeforeDeadline } from './settle-before-deadline'
 import { sweepNotebookKernelsForWorktree } from './notebook-kernel-worktree-teardown'
 import {
@@ -31,7 +32,6 @@ import {
   type WorktreeSweepTracker
 } from './forced-sweep-settlement'
 import {
-  describeError,
   describeFailedPtySweep,
   describeUnstoppedPtys,
   resolveUnstoppedPtyVerdict
@@ -216,7 +216,7 @@ export async function killAllProcessesForWorktree(
         await retireStructuredSessionTabsForWorktree(structured.retirable, deps.runtime)
       }
       // Wrap provider wording so the desktop can offer Force Delete; preserve the original cause (#11960).
-      throw deps.requirePhysicalStop && !isUnstoppedPtyRemovalError(describeError(error))
+      throw deps.requirePhysicalStop && !isUnstoppedPtyRemovalError(errorMessage(error))
         ? new Error(
             `${describeFailedPtySweep(worktreeId, error)}. ${WORKTREE_TEARDOWN_FORCE_HINT}`,
             { cause: error }

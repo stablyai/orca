@@ -6,6 +6,7 @@ import { sendGuestCdpCommand } from '../../cdp/debugger/guest-cdp-command'
 import { readRecord, readString } from '../../cdp/input/guest-frame-input-sessions'
 import { isEmbeddedGuest } from '../../cdp/input/guest-direct-key-input'
 import { AgentBrowserBridgeExecution } from '../helper-process/agent-browser-bridge-execution'
+import { errorMessage } from '../../../../shared/errors/error-message'
 
 export type CapturedTarget = { wc: WebContents; captured: CapturedElement }
 
@@ -135,10 +136,7 @@ export abstract class AgentBrowserBridgeElementCalls extends AgentBrowserBridgeE
       if (!session || !this.getWebContents(session.webContentsId)) {
         throw this.createPageUnavailableError(sessionName)
       }
-      throw new BrowserError(
-        'browser_cdp_error',
-        error instanceof Error ? error.message : String(error)
-      )
+      throw new BrowserError('browser_cdp_error', errorMessage(error))
     })
   }
 }

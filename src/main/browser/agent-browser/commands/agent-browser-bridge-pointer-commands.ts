@@ -30,6 +30,7 @@ import {
   runPreparedViewerClipboardCapture,
   type StreamedBrowserClipboardCaptureOption
 } from '../../guest-lifecycle/input/browser-streamed-clipboard-rpc'
+import { errorMessage } from '../../../../shared/errors/error-message'
 
 type CdpPointerEventParams = {
   type: 'mouseMoved' | 'mousePressed' | 'mouseReleased' | 'mouseWheel'
@@ -113,7 +114,7 @@ export abstract class AgentBrowserBridgePointerCommands extends AgentBrowserBrid
       }
       throw new BrowserError(
         'browser_error',
-        `Failed to ${describe} in browser page ${target.browserPageId}: ${error instanceof Error ? error.message : String(error)}`
+        `Failed to ${describe} in browser page ${target.browserPageId}: ${errorMessage(error)}`
       )
     } finally {
       releaseFocusGuard()
@@ -162,13 +163,7 @@ export abstract class AgentBrowserBridgePointerCommands extends AgentBrowserBrid
           state.x = x
           state.y = y
           return {
-            params: {
-              type: 'mouseMoved',
-              x,
-              y,
-              button: state.button,
-              buttons: state.buttons
-            },
+            params: { type: 'mouseMoved', x, y, button: state.button, buttons: state.buttons },
             result: { moved: true }
           }
         }),

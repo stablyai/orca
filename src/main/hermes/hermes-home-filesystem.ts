@@ -12,6 +12,7 @@ import {
   getPluginInitSource,
   getPluginManifest
 } from './hermes-managed-plugin-source'
+import { errorMessage } from '../../shared/errors/error-message'
 
 export function getConfigPath(home = getHermesHome()): string {
   return join(home, 'config.yaml')
@@ -102,7 +103,7 @@ export function getPluginFilesState(pluginDir = getPluginDir()): {
           managed: false,
           unmanaged: false,
           error: true,
-          detail: error instanceof Error ? error.message : String(error),
+          detail: errorMessage(error),
           contents
         }
       }

@@ -15,6 +15,7 @@ import type {
   UsageProviderStoreLifecycleConfig,
   PublicUsageProviderScanState
 } from './usage-provider-store-contract'
+import { errorMessage } from '../../../shared/errors/error-message'
 
 const STALE_MS = 5 * 60_000
 // Keep large cache parsing on the worker; small reports use async reads on the caller thread.
@@ -280,7 +281,7 @@ export abstract class UsageProviderStoreLifecycle<
         if (this.stopping || this.host.signal.aborted) {
           return
         }
-        this.state.scanState.lastScanError = error instanceof Error ? error.message : String(error)
+        this.state.scanState.lastScanError = errorMessage(error)
         await this.writeToDisk().catch(() => {})
       } finally {
         this.scanPromise = null
