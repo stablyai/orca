@@ -16,7 +16,9 @@ import {
 } from './jira-read-failure'
 
 // Below the 30 s RPC limit, so one stalled site cannot cost a paired host the other sites' projects.
-const PROJECT_PAGE_TIMEOUT_MS = 25_000
+const CLOUD_PROJECT_PAGE_TIMEOUT_MS = 25_000
+// Server/DC sends every project in one response, so a slow site gets longer.
+const SERVER_PROJECT_LIST_TIMEOUT_MS = 60_000
 
 function cloudProjectSearchPath(startAt: number, maxResults: number): string {
   const params = new URLSearchParams({ maxResults: String(maxResults), startAt: String(startAt) })
@@ -75,18 +77,14 @@ export async function listProjects(
   }
   const results = await Promise.all(
     entries.map(async (entry) => {
+      await acquire()
       try {
         return await withJiraDeadline(
           undefined,
-          PROJECT_PAGE_TIMEOUT_MS,
-          async (signal, restartDeadline) => {
-            await acquire(signal)
-            try {
-              return await readProjectsForClient(entry, signal, false, restartDeadline)
-            } finally {
-              release()
-            }
-          }
+          entry.site.authType === 'server'
+            ? SERVER_PROJECT_LIST_TIMEOUT_MS
+            : CLOUD_PROJECT_PAGE_TIMEOUT_MS,
+          (signal, restartDeadline) => readProjectsForClient(entry, signal, false, restartDeadline)
         )
       } catch (error) {
         if (isAuthError(error)) {
@@ -101,6 +99,8 @@ export async function listProjects(
           throw error
         }
         return []
+      } finally {
+        release()
       }
     })
   )

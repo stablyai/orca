@@ -10,7 +10,11 @@ import {
   type TaskSourceContext
 } from '../../../../shared/work-items/task-source-context'
 import { searchJiraIssuesByKeyOrText } from '../../../../shared/jira/jira-issue-input-search'
-import { isBareJiraIssueNumber } from '../../../../shared/jira/jira-search-input-jql'
+import {
+  buildJiraTextMatchJql,
+  isBareJiraIssueNumber
+} from '../../../../shared/jira/jira-search-input-jql'
+import type { JiraIssue } from '../../../../shared/jira/jira-types'
 import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
 import { searchScopedTaskPageJiraIssues } from '../task-page/jira/listing/task-page-jira-scoped-search'
 import { bindTaskPageJiraItemSourceContext } from '../task-page/jira/task-page-jira-item-source-context'
@@ -23,56 +27,63 @@ export async function searchJira(
   limit: number,
   signal: AbortSignal,
   initialRepoId: string | null,
-  hostLabel: string
+  hostLabel: string,
+  onPartialResults?: (results: CmdJTaskSearchResult[]) => void
 ): Promise<CmdJTaskSearchResult[]> {
   const status = await jiraStatusForTarget(target, signal)
   if (signal.aborted || !status.connected) {
     return []
   }
   const siteId = status.selectedSiteId ?? status.activeSiteId ?? undefined
-  const search = (jql: string, searchSiteId?: string) =>
-    jiraSearchIssuesForTarget(target, jql, limit, searchSiteId ?? siteId, signal)
-  const projects = isBareJiraIssueNumber(query)
-    ? await waitForPromiseWithSignal(
-        jiraListProjectsForTarget(target, siteId).catch(() => []),
-        signal
-      )
-    : null
-  const issues = projects
-    ? (
-        await searchScopedTaskPageJiraIssues(
-          query,
-          search,
-          'input',
-          false,
-          null,
-          projects,
-          siteId ?? null,
-          limit
-        )
-      ).issues
-    : await searchJiraIssuesByKeyOrText(query, search)
-  return issues.flatMap((issue) => {
-    const itemSource =
-      bindTaskPageJiraItemSourceContext({
-        issue,
-        sites: status.sites ?? [],
-        sourceContext: source
-      }) ??
-      normalizeTaskSourceContext({
-        ...source,
-        providerIdentity: { provider: 'jira', siteId: issue.siteId ?? null, siteUrl: null },
-        accountLabel: getJiraAccountLabel(status.viewer)
-      })
-    return itemSource
-      ? [
-          makeCmdJTaskSearchResult(
-            { provider: 'jira', issue },
-            itemSource,
-            initialRepoId,
-            hostLabel
-          )
-        ]
-      : []
-  })
+  const search = (jql: string, searchSiteId = siteId) =>
+    jiraSearchIssuesForTarget(target, jql, limit, searchSiteId, signal)
+  const toResults = (issues: JiraIssue[]): CmdJTaskSearchResult[] =>
+    issues.flatMap((issue) => {
+      const itemSource =
+        bindTaskPageJiraItemSourceContext({
+          issue,
+          sites: status.sites ?? [],
+          sourceContext: source
+        }) ??
+        normalizeTaskSourceContext({
+          ...source,
+          providerIdentity: { provider: 'jira', siteId: issue.siteId ?? null, siteUrl: null },
+          accountLabel: getJiraAccountLabel(status.viewer)
+        })
+      return itemSource
+        ? [
+            makeCmdJTaskSearchResult(
+              { provider: 'jira', issue },
+              itemSource,
+              initialRepoId,
+              hostLabel
+            )
+          ]
+        : []
+    })
+  if (!isBareJiraIssueNumber(query)) {
+    return toResults(await searchJiraIssuesByKeyOrText(query, search))
+  }
+  const textJql = buildJiraTextMatchJql(query)
+  const textIssues = search(textJql)
+  // The scoped search below awaits the same promise and reports its failure.
+  void textIssues.then(
+    (issues) => onPartialResults?.(toResults(issues)),
+    () => {}
+  )
+  const projects = await waitForPromiseWithSignal(
+    jiraListProjectsForTarget(target, siteId).catch(() => []),
+    signal
+  )
+  const { issues } = await searchScopedTaskPageJiraIssues(
+    query,
+    (jql, searchSiteId) => (jql === textJql ? textIssues : search(jql, searchSiteId)),
+    'input',
+    false,
+    null,
+    projects,
+    siteId ?? null,
+    limit
+  )
+  return toResults(issues)
 }
