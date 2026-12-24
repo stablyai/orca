@@ -135,6 +135,8 @@ export const COMMIT_MESSAGE_AGENT_SPECS: Partial<Record<TuiAgent, CommitMessageA
     modelFlag: [{ aliases: ['--model'] }],
     effortFlag: [{ aliases: ['--model'], modelVariant: true }],
     buildArgs: ({ model, thinkingLevel }) => [
+      '--working-dir',
+      POLYTOKEN_TASK_DIRECTORY,
       'exec',
       '--facet',
       'orca-text',

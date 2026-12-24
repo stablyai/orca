@@ -9,7 +9,8 @@ it('pins a task-local Polytoken facet instead of letting a recipe grant tools', 
     {
       agentId: 'polytoken',
       model: 'default',
-      agentCommandOverride: 'env -- polytoken --facet execute --facets-dir /tmp/user',
+      agentCommandOverride:
+        'env -- polytoken --working-dir /workspace --facet execute --facets-dir /tmp/user',
       agentArgs: '--facet execute --facets-dir=/tmp/user'
     },
     'untrusted diff'
@@ -25,6 +26,8 @@ it('pins a task-local Polytoken facet instead of letting a recipe grant tools', 
     expect(local.args).toEqual([
       '--',
       'polytoken',
+      '--working-dir',
+      directory,
       'exec',
       '--facet',
       'orca-text',
@@ -33,6 +36,7 @@ it('pins a task-local Polytoken facet instead of letting a recipe grant tools', 
     ])
     expect(readFileSync(join(directory, 'orca-text.md'), 'utf8')).toContain('tools: []')
     const wsl = prepareWslPrompt(result.plan, 'Ubuntu')
+    expect(wsl.plan.args[3]).toBe(wsl.plan.args.at(-1))
     expect(wsl.plan.args.at(-1)).toMatch(/^\/tmp\/orca-generation-[\w-]+$/)
   } finally {
     if (directory) {

@@ -3,17 +3,19 @@ import type { GenerationArgument } from './generation-argument'
 export const POLYTOKEN_TASK_DIRECTORY = '{task-directory}'
 
 export function polytokenTextFacet(generated: readonly GenerationArgument[], prefixLength: number) {
-  const index = generated.indexOf(POLYTOKEN_TASK_DIRECTORY)
-  if (index === -1) {
-    throw new Error('Missing Polytoken task directory')
-  }
-  return { ...POLYTOKEN_TEXT_FACET, argIndex: prefixLength + index }
+  const directoryArgIndices = ['--working-dir', '--facets-dir'].map((flag) => {
+    const index = generated.indexOf(flag) + 1
+    if (!index || generated[index] !== POLYTOKEN_TASK_DIRECTORY) {
+      throw new Error(`Missing Polytoken task directory for ${flag}`)
+    }
+    return prefixLength + index
+  })
+  return { ...POLYTOKEN_TEXT_FACET, directoryArgIndices }
 }
 
-// exec otherwise inherits the user's facet, which may grant shell and write access.
+// Project facets take precedence over --facets-dir, so exec must also run outside the workspace.
 const POLYTOKEN_TEXT_FACET = {
   name: 'orca-text.md',
-  passDirectory: true,
   content: `---
 name: orca-text
 description: Generate text from the supplied input.

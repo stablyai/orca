@@ -67,7 +67,7 @@ export type CommitMessagePlan<Argument = string> = {
     content: string
     argIndex?: number
     interpolateDirectory?: boolean
-    passDirectory?: boolean
+    directoryArgIndices?: number[]
   }[]
   policyProbeArgs?: string[]
   /** True when the run carries zero workspace/tool authority (e.g. dictation cleanup). */

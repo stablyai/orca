@@ -26,7 +26,7 @@ export function taskPolicyRecipeArgs(
     const start = options.isPrefix ? args.indexOf('--') + 1 : 0
     return [
       ...args.slice(0, start),
-      ...compactRecipeOptions(args.slice(start), ['--facet', '--facets-dir'])
+      ...compactRecipeOptions(args.slice(start), ['--facet', '--facets-dir', '--working-dir'])
     ]
   }
   if (agent === 'jcode') {
