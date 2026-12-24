@@ -1,7 +1,6 @@
 import { homedir } from 'node:os'
 
 import { recognizeAgentProcessFromCommandLine } from '../../../shared/agent-status/process/agent-process-recognition'
-import { parseWslUncPath, toWindowsWslDrivePath } from '../../../shared/file-access/wsl-paths'
 import { isRootLikePath, isWindowsDriveRoot } from './path-safety'
 
 function homeDrivePath(env: NodeJS.ProcessEnv): string | null {
@@ -33,12 +32,19 @@ export function resolveSafePtyDefaultCwd(env: NodeJS.ProcessEnv = process.env): 
   return selected
 }
 
-/** A recognized agent started at a filesystem root walks the whole disk (#7403). */
+function isRefusedAgentStartupCwd(
+  cwd: string | undefined,
+  allowExplicitWindowsDriveRoot = false
+): boolean {
+  // Explicit Windows drive-root workspaces (e.g. D:\, mapped shares) are user-chosen, not implicit fallbacks (#35193).
+  return isRootLikePath(cwd) && !(allowExplicitWindowsDriveRoot && isWindowsDriveRoot(cwd))
+}
+
+/** Whether `assertSafeAgentStartupCwd` would refuse to start this command in an explicit folder. */
 export function isUnsafeAgentStartupCwd(cwd: string, command: string | undefined): boolean {
-  // A WSL drive mount (`\\wsl.localhost\<distro>\mnt\c`) is the whole Windows drive.
-  const wslLinuxPath = parseWslUncPath(cwd)?.linuxPath
-  const effectiveCwd = (wslLinuxPath && toWindowsWslDrivePath(wslLinuxPath)) || cwd
-  return isRootLikePath(effectiveCwd) && recognizeAgentProcessFromCommandLine(command) !== null
+  return (
+    isRefusedAgentStartupCwd(cwd, true) && recognizeAgentProcessFromCommandLine(command) !== null
+  )
 }
 
 export function assertSafeAgentStartupCwd(
@@ -46,11 +52,7 @@ export function assertSafeAgentStartupCwd(
   command: string,
   options: { allowExplicitWindowsDriveRoot?: boolean } = {}
 ): void {
-  if (isSafeImplicitPtyCwd(cwd)) {
-    return
-  }
-  // Explicit Windows drive-root workspaces (e.g. D:\, mapped shares) are user-chosen, not implicit fallbacks (#35193).
-  if (options.allowExplicitWindowsDriveRoot && isWindowsDriveRoot(cwd)) {
+  if (!isRefusedAgentStartupCwd(cwd, options.allowExplicitWindowsDriveRoot)) {
     return
   }
   throw new Error(
