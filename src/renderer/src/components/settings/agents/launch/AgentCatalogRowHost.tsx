@@ -1,7 +1,8 @@
 import { useLayoutEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
-import { getAgentSettingsRowId } from '../agent-settings-navigation'
+import { DSH_LOCAL_GATEWAY_SECTION_ID, getAgentSettingsRowId } from '../agent-settings-navigation'
+import { useSettingsTargetReveal } from '../../section-layout/settings-target-highlight'
 import { AgentCatalogRow, type AgentCatalogRowViewProps } from './AgentCatalogRow'
 import {
   createAgentCatalogRowHost,
@@ -32,5 +33,17 @@ export function AgentCatalogRowHost({
       })
     }
   }, [host, registry, row.agentId])
-  return createPortal(<AgentCatalogRow {...row} />, host.element, row.agentId)
+  const revealGateway = useSettingsTargetReveal<HTMLDivElement>(() => row.onExpandedChange(true))
+  const content = <AgentCatalogRow {...row} />
+  return createPortal(
+    row.localGateway ? (
+      <div id={DSH_LOCAL_GATEWAY_SECTION_ID} ref={revealGateway}>
+        {content}
+      </div>
+    ) : (
+      content
+    ),
+    host.element,
+    row.agentId
+  )
 }

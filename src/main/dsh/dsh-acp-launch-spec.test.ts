@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { afterEach, describe, expect, it } from 'vitest'
+import type { DshLocalGateway } from '../../shared/settings/dsh-local-gateway'
 import type { AgentChatPermissionChoice } from '../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import { YOLO_TUI_AGENT_ENV } from '../../shared/agent-launch/permissions/tui-agent-permissions'
 import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
@@ -118,6 +119,81 @@ describe('DSH ACP environment isolation (#58846)', () => {
     )
     expect(posixEnv).toEqual({ dsh_permission_mode: 'custom' })
     expect(posixRemoved).toEqual(['DSH_PERMISSION_MODE'])
+  })
+})
+
+describe('DSH local gateway', () => {
+  it('ignores inherited routes and keeps the original ACP setup when disabled', async () => {
+    const env = { ORCA_DSH_GATEWAY: 'untrusted' }
+    const launch = await resolveDshLaunch({
+      root: tempDir('dsh-disabled-'),
+      sessionId: 'disabled',
+      inheritedEnv: env,
+      baseEnv: env,
+      gateway: {
+        enabled: false,
+        baseUrl: 'http://localhost:8080/v1',
+        model: 'test',
+        api: 'openai-responses'
+      }
+    })
+    try {
+      expect(resolveProviderChildEnv(launch, env).ORCA_DSH_GATEWAY).toBeUndefined()
+      const patchPath = launch.args[launch.args.indexOf('--patch') + 1]!
+      expect(readFileSync(patchPath, 'utf8')).not.toContain('orca-local-gateway')
+    } finally {
+      await launch.release?.()
+    }
+  })
+
+  it('uses the same additive route for new chats and discovery without writing either key', async () => {
+    const root = tempDir('dsh-local-')
+    const gateway: DshLocalGateway = {
+      enabled: true,
+      baseUrl: 'http://127.0.0.1:8080/v1',
+      api: 'openai-completions',
+      model: 'team/test-model'
+    }
+    const launch = await resolveDshLaunch({
+      root,
+      sessionId: 'gateway',
+      inheritedEnv: {},
+      baseEnv: { ORCA_DSH_GATEWAY_API_KEY: 'gateway-test-only' },
+      gateway
+    })
+    try {
+      const listing = DSH_LAUNCH_SPEC.modelDiscovery
+      if (listing.kind !== 'session' || !listing.argsInSessionFolder) {
+        throw new Error('Missing DSH session discovery')
+      }
+      const args = await listing.argsInSessionFolder(root, [], launch.env)
+      for (const argv of [launch.args, args]) {
+        const patch = readFileSync(argv[argv.indexOf('--patch') + 1]!, 'utf8')
+        expect(patch).not.toMatch(/gateway-test-only|sk-test/)
+        expect(JSON.parse(patch)).toContainEqual({
+          id: 'acp',
+          config: { provider: 'orca-local-gateway', model: 'team/test-model' }
+        })
+        expect(JSON.parse(patch)).toContainEqual({
+          insert: [
+            {
+              id: 'llm-pi-ai-orca-local-gateway',
+              name: '@deepseek-ai/dsh-llm-pi-ai/provider',
+              config: {
+                provider: 'orca-local-gateway',
+                displayName: 'Local gateway',
+                api: 'openai-completions',
+                baseURL: 'http://127.0.0.1:8080/v1',
+                apiKeyEnv: 'ORCA_DSH_GATEWAY_API_KEY',
+                models: [{ id: 'team/test-model' }]
+              }
+            }
+          ]
+        })
+      }
+    } finally {
+      await launch.release?.()
+    }
   })
 })
 
@@ -392,6 +468,7 @@ async function openSavedDshSession(
 
 function resolveDshLaunch(input: {
   root: string
+  gateway?: DshLocalGateway
   inheritedEnv: NodeJS.ProcessEnv
   sessionId: string
   permissionMode?: AgentChatPermissionChoice
@@ -461,6 +538,7 @@ function resolveDshLaunch(input: {
       }),
       resolveAgentEnvironment: async () => ({}),
       resolveAgentLaunchEnv: () => launchEnv ?? {},
+      resolveCommandSettings: () => ({ dshLocalGateway: input.gateway }),
       ...(sessionEnv ? { resolveSessionEnv: async () => sessionEnv } : {}),
       ...(readOnly ? { readOnlySession: () => readOnly } : {})
     },

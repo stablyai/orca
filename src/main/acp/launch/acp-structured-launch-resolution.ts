@@ -93,7 +93,8 @@ async function readAcpLaunchInvocation(
   const spec = baseSpec.dialectForAuth
     ? { ...baseSpec, dialect: baseSpec.dialectForAuth(auth) }
     : baseSpec
-  const scrubbed = spec.scrubEnvironment?.(env, deps.inheritedEnv ?? process.env, auth) ?? []
+  const scrubbed =
+    spec.scrubEnvironment?.(env, deps.inheritedEnv ?? process.env, auth, commandSettings) ?? []
   const authEnv = auth ? await antigravityChatAuthEnvironment(auth, env) : undefined
   if (auth) {
     assertStructuredAgentResolutionCurrent(deps.operation)

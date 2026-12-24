@@ -16,6 +16,11 @@ import {
 } from '../native-chat/conversation-adoption/structured-agent-cli-conversations'
 import { DSH_TRANSCRIPT_IMPORT } from './dsh-transcript-import'
 import { readDshConfiguredModel, resolveDshHomeForEnv } from './dsh-configured-model'
+import {
+  DSH_GATEWAY_KEY_ENV as GATEWAY_KEY,
+  normalizeDshLocalGateway,
+  type DshLocalGateway
+} from '../../shared/settings/dsh-local-gateway'
 
 // Chats and terminals share DSH's session store under `$DSH_HOME/sessions`; `--resume` reopens by id.
 const DSH_SESSION_HISTORY: StructuredAgentSessionHistory = {
@@ -62,14 +67,41 @@ function dshInstallDirectories(input: {
   return [join(homePath, '.local', 'bin'), '/usr/local/bin']
 }
 
+function dshGatewayPatch(env: Readonly<Record<string, string>>): unknown[] {
+  if (!env.ORCA_DSH_GATEWAY) {
+    return []
+  }
+  const gateway: DshLocalGateway = JSON.parse(env.ORCA_DSH_GATEWAY)
+  const provider = 'orca-local-gateway'
+  // A provider row adds one route without replacing the user's llm-pi-ai providers dictionary.
+  const route = {
+    id: 'llm-pi-ai-orca-local-gateway',
+    name: '@deepseek-ai/dsh-llm-pi-ai/provider',
+    config: {
+      provider,
+      displayName: 'Local gateway',
+      api: gateway.api,
+      baseURL: gateway.baseUrl,
+      apiKeyEnv: GATEWAY_KEY,
+      models: [{ id: gateway.model }]
+    }
+  }
+  return [{ insert: [route] }, { id: 'acp', config: { provider, model: gateway.model } }]
+}
+
 /** Keeps a listing or tool-free session's files in its own Orca run folder, out of user history. */
-async function dshSessionFolderArgs(folder: string, args: string[]): Promise<string[]> {
+async function dshSessionFolderArgs(
+  folder: string,
+  args: string[],
+  env?: Readonly<Record<string, string>>
+): Promise<string[]> {
   const sessionsRoot = join(folder, 'sessions')
   await mkdir(sessionsRoot, { recursive: true, mode: 0o700 })
   const patchPath = join(folder, 'session-persistence.patch.json')
   const patch = JSON.stringify([
     { id: 'session-persistence-jsonl', config: { root: sessionsRoot } },
-    { id: 'session-query-sqlite', disabled: true }
+    { id: 'session-query-sqlite', disabled: true },
+    ...(env ? dshGatewayPatch(env) : [])
   ])
   await writeFile(patchPath, patch, { mode: 0o600 })
   return [...args, '--patch', patchPath]
@@ -80,7 +112,7 @@ async function dshSessionFolderArgs(folder: string, args: string[]): Promise<str
 const deliverDshInstructions: AcpInstructionsDelivery = {
   eachStart: true,
   withoutText: true,
-  launch: async ({ text, emptyFolder, fullAccess }) => {
+  launch: async ({ text, emptyFolder, fullAccess, env }) => {
     const dir = await emptyFolder()
     const release = () => rm(dir, { recursive: true, force: true }).catch(() => undefined)
     try {
@@ -150,7 +182,8 @@ export function apply(ctx) {
       const patch = JSON.stringify([
         { id: 'permission', disabled: true },
         { insert: [{ id: 'orca-instructions', name: pluginPath }] },
-        { id: 'acp', inject: ['acpAppStartup', 'orcaPermissions'] }
+        { id: 'acp', inject: ['acpAppStartup', 'orcaPermissions'] },
+        ...dshGatewayPatch(env)
       ])
       await writeFile(pluginPath, plugin, { mode: 0o600 })
       await writeFile(patchPath, patch, { mode: 0o600 })
@@ -208,13 +241,31 @@ export const DSH_LAUNCH_SPEC: AcpLaunchSpec = {
   args: () => [...ACP_CHAT_COMMAND_IGNORING_TERMINAL.dsh.args],
   env: {},
   fullAccessEnv: { [DSH_PERMISSION_MODE_ENV]: 'danger-full-access' },
-  scrubEnvironment: (env, inherited) => scrubDshAcpEnvironment(env, inherited),
+  scrubEnvironment: (env, inherited, _auth, settings) => {
+    const removed = scrubDshAcpEnvironment(env, inherited)
+    const gateway = normalizeDshLocalGateway(settings?.dshLocalGateway)
+    if (gateway?.enabled) {
+      env.ORCA_DSH_GATEWAY = JSON.stringify(gateway)
+      // pi-ai requires a nonempty bearer token even for unauthenticated local servers.
+      if (
+        !readEnvironmentVariable(env, GATEWAY_KEY) &&
+        !readEnvironmentVariable(inherited, GATEWAY_KEY)
+      ) {
+        env[GATEWAY_KEY] = 'local'
+      }
+    } else {
+      delete env.ORCA_DSH_GATEWAY
+      removed.push('ORCA_DSH_GATEWAY')
+    }
+    return removed
+  },
   dialect: DSH_ACP_DIALECT,
   loginCommand: agentSessionSetupFor('dsh')?.loginCommand ?? [],
   account: directoryAccountBinding('DSH_HOME', (homePath) => join(homePath, '.dsh')),
   installDirectories: dshInstallDirectories,
   minimumVersions: ['0.2.0'],
-  configuredModel: (env) => readDshConfiguredModel(env),
+  configuredModel: (env) =>
+    env.ORCA_DSH_GATEWAY ? Promise.resolve(undefined) : readDshConfiguredModel(env),
   modelDiscovery: {
     kind: 'session',
     listingNamesConfiguredModel: false,

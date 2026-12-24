@@ -287,7 +287,7 @@ export async function agentModelCatalogInputStamp(input: {
 }): Promise<string> {
   const { executable, script } = await resolveCommandPaths(input)
   const env = Object.entries(input.env)
-    .filter(([key]) => CATALOG_ENV.test(key))
+    .filter(([key]) => CATALOG_ENV.test(key) || key === 'ORCA_DSH_GATEWAY')
     .sort(([left], [right]) => left.localeCompare(right))
   const executableIdentity = await fileIdentity(executable)
   const scriptIdentity = script ? await fileIdentity(script) : null

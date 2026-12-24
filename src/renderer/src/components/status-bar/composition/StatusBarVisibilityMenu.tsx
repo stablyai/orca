@@ -10,6 +10,7 @@ import { isAppRailOn } from '@/components/app-rail/app-rail-layout'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
+import { dshGatewayLabel } from '../usage/provider-usage-labels'
 import { StatusBarPluginsMenuItem } from './StatusBarPluginsMenuItem'
 import { statusBarVisibilityItems } from './status-bar-visibility-items'
 import type { StatusBarController } from './use-status-bar-controller'
@@ -58,7 +59,7 @@ export function StatusBarVisibilityMenu({
               }}
             >
               {icon}
-              {label}
+              {id === 'deepseek' && controller.usesDshGateway ? dshGatewayLabel(t) : label}
             </DropdownMenuCheckboxItem>
           )
         )}

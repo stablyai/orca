@@ -146,7 +146,7 @@ export function acpLaunchSettingsKey(agent: string, settings?: AcpLaunchSettings
   const env = Object.entries(settings?.agentDefaultEnv?.[agent] ?? {}).sort(([a], [b]) =>
     a.localeCompare(b)
   )
-  return JSON.stringify([cmd, env])
+  return JSON.stringify([cmd, env, agent === 'dsh' ? settings?.dshLocalGateway : null])
 }
 
 /** Publishes an ACP auth observation only when the launch's command/env settings are still current. */

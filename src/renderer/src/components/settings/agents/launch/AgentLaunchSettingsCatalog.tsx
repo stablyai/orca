@@ -1,6 +1,7 @@
 import { useAppStateValue } from '@/store/retained-views/app-state-view'
 import { useAppStateValueWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { AgentCliUpdateButton } from '@/components/agent-cli-update/AgentCliUpdateButton'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 
 import { AgentLaunchChoiceEditor } from '@/components/agent/launch-settings/AgentLaunchChoiceEditor'
 import {
@@ -56,6 +57,7 @@ import {
 } from '@/lib/agent-session/launch/inventory/useDetectedAgents'
 import { AgentLaunchDefaultsGroup } from '@/components/settings/agents/launch/AgentLaunchDefaultsGroup'
 import { DefaultAgentSetting } from '@/components/settings/agents/launch/DefaultAgentSetting'
+import { DshLocalGatewaySetting } from './DshLocalGatewaySetting'
 import { AgentDetectionCatalog } from '@/components/settings/agents/launch/AgentDetectionCatalog'
 import type { AgentCatalogRowProps } from '@/components/settings/agents/launch/AgentCatalogRow'
 import { HostAgentEnvironmentEditor } from '@/components/settings/agents/launch/HostAgentEnvironmentEditor'
@@ -322,6 +324,10 @@ export function AgentLaunchSettingsCatalog({
           })
         : undefined,
       reserveOpensAsSlot: Boolean(local),
+      localGateway:
+        agent.id === 'dsh' && local && !isWebClientLocation() ? (
+          <DshLocalGatewaySetting gateway={local.settings.dshLocalGateway} />
+        ) : undefined,
       chatRuntime:
         chatAgents.includes(agent.id) &&
         (managedChatAgents.has(agent.id) || chatUnavailableOnThisDesktop(agent.id)) &&

@@ -1,3 +1,4 @@
+import type { DshGatewayStatus } from '../../settings/dsh-local-gateway'
 import type { ClaudeRateLimitResetOutcome, ClaudeResetGrantsState } from './claude-reset-grants'
 export type * from './claude-reset-grants'
 
@@ -112,6 +113,8 @@ export type UsageRateLimitMetadata = {
   unverifiableOwner?: boolean
   /** Renderer-only: set up on this device but not on the remote host that owns usage. Hosts never set it. */
   ownerNotSetUp?: OwnerNotSetUpPlaceholder
+  /** Renderer-only: local DSH connectivity in place of the DeepSeek balance chip. */
+  dshGateway?: { model: string; status: DshGatewayStatus | 'checking' }
   /** Claude/Codex: set only on a successful reading of one account slot; older hosts omit it. */
   readingAccount?: UsageReadingAccount
   /** Claude/Codex: the slot this fetch tried, so a failure names its account like a success does. */
