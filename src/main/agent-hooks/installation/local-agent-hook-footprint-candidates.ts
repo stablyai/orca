@@ -98,7 +98,11 @@ const AGENT_SPECS: Record<AgentHookTarget, AgentFootprintSpec> = {
     enumerate: 'profiles'
   },
   devin: { configFiles: ['config.json'] },
-  polytoken: { xdgApp: 'polytoken', configFiles: ['hooks.json'] },
+  polytoken: {
+    xdgApp: 'polytoken',
+    configFiles: ['hooks.json'],
+    homeEnv: ['POLYTOKEN_CONFIG_PATH']
+  },
   kimi: { homeDir: '.kimi-code', configFiles: ['config.toml'], homeEnv: ['KIMI_CODE_HOME'] },
   muse: { xdgApp: 'muse', configFiles: [SETTINGS] },
   zcode: { homeDir: '.zcode/cli', configFiles: ['config.json', 'setting.json'] },

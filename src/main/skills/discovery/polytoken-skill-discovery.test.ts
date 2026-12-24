@@ -9,10 +9,16 @@ it('installs to shared roots and never applies desktop XDG paths to guest skill 
   const relocated = join(home, 'alternate')
   vi.stubEnv('XDG_CONFIG_HOME', relocated)
   try {
-    const roots = buildSkillDiscoverySources({ homeDir: home, includeCwd: false })
-    expect(roots.find((r) => r.id === 'home-polytoken')?.path).toBe(
-      join(relocated, 'polytoken', 'skills')
-    )
+    vi.stubEnv('POLYTOKEN_CONFIG_PATH', undefined)
+    if (process.platform !== 'win32') {
+      const localRoot = () =>
+        buildSkillDiscoverySources({ homeDir: home, includeCwd: false }).find(
+          (r) => r.id === 'home-polytoken'
+        )?.path
+      expect(localRoot()).toBe(join(relocated, 'polytoken', 'skills'))
+      vi.stubEnv('POLYTOKEN_CONFIG_PATH', join(home, 'custom'))
+      expect(localRoot()).toBe(join(home, 'custom', 'skills'))
+    }
     const guest = buildSkillDiscoverySources({ pathApi: posix, homeDir: '/home/u', cwd: '/work' })
     expect(guest.map((r) => r.path)).toEqual(
       expect.arrayContaining(['/home/u/.config/polytoken/skills', '/work/.polytoken/skills'])

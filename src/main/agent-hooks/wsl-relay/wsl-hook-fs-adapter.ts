@@ -28,16 +28,13 @@ export async function installWslGuestHooks(options: {
 }): Promise<void> {
   const { mux, guestHome, codexHomePath, distro, installHooks, settings, warn, installCodex } =
     options
-  let agents
-  let claudeVersion: string | null = null
+  let detected
   try {
-    const detected = readManagedHookDetectionResult(
+    detected = readManagedHookDetectionResult(
       await mux.request('preflight.detectAgents', {
         commands: buildManagedHookDetectionCommands(settings, 'linux')
       })
     )
-    agents = detected.agents
-    claudeVersion = detected.claudeVersion
   } catch (error) {
     warn(
       `[agent-hooks] WSL agent detection for '${distro}' failed: ${
@@ -46,6 +43,7 @@ export async function installWslGuestHooks(options: {
     )
     return
   }
+  const { agents, claudeVersion, polytokenConfigDir } = detected
   if (agents.length === 0) {
     return
   }
@@ -67,6 +65,7 @@ export async function installWslGuestHooks(options: {
   const remoteAgents = agents.filter((agent) => agent !== 'codex')
   const results = await installHooks(createWslHookSftpAdapter(mux), guestHome, {
     agents: remoteAgents,
+    ...(polytokenConfigDir ? { polytokenConfigDir } : {}),
     ...(claudeVersion ? { claudeVersion } : {}),
     spoolClaudeToolEvents: true
   })

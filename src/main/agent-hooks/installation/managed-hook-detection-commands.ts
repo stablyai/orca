@@ -55,6 +55,7 @@ export function detectedManagedHookAgents(values: unknown): AgentHookTarget[] {
 export function readManagedHookDetectionResult(value: unknown): {
   agents: AgentHookTarget[]
   claudeVersion: string | null
+  polytokenConfigDir?: string
 } {
   if (value === null || typeof value !== 'object') {
     return { agents: [], claudeVersion: null }
@@ -67,6 +68,9 @@ export function readManagedHookDetectionResult(value: unknown): {
       : null
   return {
     agents,
+    ...('polytokenConfigDir' in value && typeof value.polytokenConfigDir === 'string'
+      ? { polytokenConfigDir: value.polytokenConfigDir }
+      : {}),
     claudeVersion: parseClaudeCliVersionOutput(
       typeof rawClaudeVersion === 'string' ? rawClaudeVersion : null
     )

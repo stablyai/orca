@@ -164,7 +164,10 @@ export function buildSkillDiscoverySources(
   const qwenCodeSkillsRoot = args.pathApi
     ? pathApi.join(home, '.qwen', 'skills')
     : resolveQwenCodeSkillsRoot(home)
-  const env = { XDG_CONFIG_HOME: process.env.XDG_CONFIG_HOME }
+  const env = {
+    XDG_CONFIG_HOME: process.env.XDG_CONFIG_HOME,
+    POLYTOKEN_CONFIG_PATH: process.env.POLYTOKEN_CONFIG_PATH
+  }
   const configRoots = [
     ['polytoken', 'Polytoken', polytokenConfigDirectory],
     ['muse', 'Muse', resolveXdgAppConfigDirectory],

@@ -1,4 +1,4 @@
-import { basename } from 'node:path'
+import { basename, posix } from 'node:path'
 import { userInfo } from 'node:os'
 import { runProcess } from '@orca/process-host'
 
@@ -63,6 +63,31 @@ async function readLoginShellAgentHome(
   }
 }
 
+// Resolve both variables in one shell without adopting a guest XDG root for unrelated agents.
+export async function readPolytokenConfigOverride(
+  shell: string,
+  mode: string
+): Promise<string | null | undefined> {
+  const result = await runProcess({
+    program: shell,
+    args: [mode, `/bin/sh -c 'printf "\\0%s\\0%s\\0" "$POLYTOKEN_CONFIG_PATH" "$XDG_CONFIG_HOME"'`],
+    timeoutMs: AGENT_HOME_PROBE_TIMEOUT_MS,
+    maxOutputBytes: AGENT_HOME_MAX_LENGTH * 3
+  }).catch(() => null)
+  if (!result || result.timedOut || result.code !== 0) {
+    return null
+  }
+  const [, override, xdg, end] = result.stdout.split('\0')
+  if (end === undefined) {
+    return null
+  }
+  if (override) {
+    return normalizeAgentHome(override)
+  }
+  const root = normalizeAgentHome(xdg)
+  return root ? posix.join(root, 'polytoken') : undefined
+}
+
 /** SSH hosts may lack profile-only agent homes; adopt them before installers choose paths. */
 export async function adoptLoginShellAgentHomes(
   env: NodeJS.ProcessEnv = process.env
@@ -71,6 +96,10 @@ export async function adoptLoginShellAgentHomes(
     return
   }
   const names: AgentHomeEnvName[] = ['GROK_HOME', 'KIRO_HOME']
+  const shell = resolveLoginShell()
+  const polytoken = env.POLYTOKEN_CONFIG_PATH
+    ? undefined
+    : readPolytokenConfigOverride(shell, '-lc')
   await Promise.all(
     names
       .filter((name) => !env[name])
@@ -81,4 +110,8 @@ export async function adoptLoginShellAgentHomes(
         }
       })
   )
+  const configDir = await polytoken
+  if (configDir && !env.POLYTOKEN_CONFIG_PATH) {
+    env.POLYTOKEN_CONFIG_PATH = configDir
+  }
 }

@@ -1,4 +1,4 @@
-import { readFile } from 'node:fs/promises'
+import { access, constants, readFile, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join, posix } from 'node:path'
 import type { SFTPWrapper } from 'ssh2'
@@ -69,6 +69,24 @@ async function localHooks(action: Action): Promise<AgentHookInstallStatus> {
     if (!('text' in next)) {
       return next
     }
+    if (action === 'status' && next.status.state === 'installed') {
+      const usable = await stat(script)
+        .then(async (info) => {
+          if (!info.isFile()) {
+            return false
+          }
+          await access(script, constants.R_OK | constants.X_OK)
+          return true
+        })
+        .catch(() => false)
+      if (!usable) {
+        return {
+          ...next.status,
+          state: 'partial',
+          detail: 'Polytoken hook script is missing or not runnable'
+        }
+      }
+    }
     if (action === 'install') {
       await restoreManagedScript(script, polytokenHookScript())
     }
@@ -91,8 +109,19 @@ export const polytokenHookService = {
       )
     }
   },
-  async installRemote(sftp: SFTPWrapper, home: string): Promise<AgentHookInstallStatus> {
-    const configPath = posix.join(home, '.config', 'polytoken', 'hooks.json')
+  async installRemote(
+    sftp: SFTPWrapper,
+    home: string,
+    configDir: string | undefined
+  ): Promise<AgentHookInstallStatus> {
+    if (!configDir || !posix.isAbsolute(configDir) || configDir.includes('\0')) {
+      return hooksJsonErrorStatus(
+        'polytoken',
+        home,
+        'Could not resolve the guest Polytoken configuration directory'
+      )
+    }
+    const configPath = posix.join(configDir, 'hooks.json')
     const script = posix.join(home, '.orca', 'agent-hooks', SCRIPT_NAME)
     const raw = await readTextFileRemote(sftp, configPath)
     const next = planHooks(raw, 'install', script, configPath)
