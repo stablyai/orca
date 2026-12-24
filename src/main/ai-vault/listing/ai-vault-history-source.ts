@@ -10,8 +10,6 @@ export function historySourceToken(
   filePath: string
 ): string {
   return createHmac('sha256', processKey)
-    .update(
-      JSON.stringify([generation, row.agent, pluginHistorySessionId(row, filePath), filePath])
-    )
+    .update(JSON.stringify([generation, row.agent, pluginHistorySessionId(row), filePath]))
     .digest('hex')
 }

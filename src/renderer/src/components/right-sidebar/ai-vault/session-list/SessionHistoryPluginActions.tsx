@@ -97,7 +97,7 @@ function HistoryCommands({ menuKind, session, workspaceId }: RowProps) {
   const selection = pluginHistorySelectionSchema.safeParse({
     hostId: session.executionHostId,
     agent: session.agent,
-    sessionId: pluginHistorySessionId(session, session.filePath),
+    sessionId: pluginHistorySessionId(session),
     ...(chatId ? { chatId } : {}),
     workspaceId:
       session.structuredSession && !chatId
