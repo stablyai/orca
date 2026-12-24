@@ -68,6 +68,7 @@
           "antigravityProxyAuthRequired": "Antigravity usage is not available. The network proxy requires authentication (HTTP 407). Configure proxy credentials under Settings → Advanced → Network.",
           "antigravityQuotaUnreadable": "Antigravity usage is not available. The CLI could not read this account’s quota.",
           "antigravityRateLimited": "Antigravity usage is not available right now. The Antigravity API is rate-limiting this account.",
+          "antigravityAccountUnconfirmed": "Antigravity usage is not available. Orca could not confirm which account it belongs to. Refresh usage to try again.",
           "antigravityRefreshCancelled": "Antigravity usage refresh was cancelled.",
           "antigravityServerError": "Antigravity usage is not available right now. The Antigravity API returned a server error.",
           "antigravitySignedOut": "Antigravity usage is not available. Sign in with `agy` to report this account’s quota.",
