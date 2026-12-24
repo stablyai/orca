@@ -9,6 +9,8 @@ describe('Maki non-interactive command classification', () => {
     ['maki -- --print looks odd', true],
     ['maki fix the usage report', true],
     ['maki --output-format json hi', true],
+    ['maki --settings models -- hi', true],
+    ['maki --system-prompt Use models wisely', true],
     ['maki acp', false],
     ['maki --yolo session list', false],
     ['maki -m anthropic/claude-sonnet-5 models', false],

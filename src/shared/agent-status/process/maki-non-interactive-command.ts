@@ -36,25 +36,27 @@ const VALUE_OPTIONS = new Set([
   '--output-format'
 ])
 
+const FREE_TEXT_OPTIONS = new Set(['--system-prompt', '--append-system-prompt'])
+
 export function isMakiNonInteractiveCommand(tokens: readonly string[]): boolean {
-  let sawPrompt = false
-  for (let index = 1; index < tokens.length; index += 1) {
+  const separator = tokens.indexOf('--')
+  const end = separator === -1 ? tokens.length : separator
+  // Why: `ps` drops quotes, so words ahead of `--` or after free text may be prose such as `usage`, not a subcommand.
+  let expectsSubcommand = separator === -1
+  for (let index = 1; index < end; index += 1) {
     const token = tokens[index]!
-    if (token === '--') {
-      return false
-    }
     if (EXIT_OPTIONS.has(token)) {
       return true
     }
     if (token.startsWith('-')) {
-      index += VALUE_OPTIONS.has(optionName(token)) && !token.includes('=') ? 1 : 0
+      expectsSubcommand &&= !FREE_TEXT_OPTIONS.has(optionName(token))
+      index += VALUE_OPTIONS.has(token) ? 1 : 0
       continue
     }
-    // Why: `ps` drops quotes, so later words such as `usage` or `index` are usually prompt text.
-    if (!sawPrompt && SUBCOMMANDS.has(token)) {
+    if (expectsSubcommand && SUBCOMMANDS.has(token)) {
       return true
     }
-    sawPrompt = true
+    expectsSubcommand = false
   }
   return false
 }
