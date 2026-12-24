@@ -1,0 +1,93 @@
+// Who may read a chat app's people: the owner's phone, never a teammate; and iMessage setup stays on the Mac.
+import { beforeEach, expect, it, vi } from 'vitest'
+import { BOTS_SHARE_WORKSPACES_CAPABILITY } from '../../../../shared/bot-runtime-capabilities'
+import { OrcaRuntimeService } from '../../orca-runtime'
+import type { RpcCallerScope } from '../callers/rpc-caller-scope'
+import { RpcDispatcher } from '../dispatcher'
+import { botShareCallerScopeOf } from '../server/pairing/device-principal'
+import { ALL_RPC_METHODS } from './rpc-method-registry'
+
+const PEOPLE_CALLS: [method: string, params: unknown][] = [
+  ['bots.discord.people', { guildId: '100000000000000001', query: '' }],
+  ['bots.telegram.people', { telegramBotId: '7000000001', query: '' }],
+  ['bots.lark.people', { appId: 'cli_00000000000000aa', query: '' }],
+  ['bots.imessage.setup', { action: 'state' }]
+]
+const card = { botId: 'bot-1', status: 'connected', address: 'maya@example.com', generation: 'g' }
+const host = { card: vi.fn(async () => card), manage: vi.fn(), setup: vi.fn() }
+
+let dispatcher: RpcDispatcher
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: admission and these handlers read no more of the store.
+  const store = { getBots: () => [], getSettings: () => ({}) } as unknown as ConstructorParameters<
+    typeof OrcaRuntimeService
+  >[0]
+  const runtime = new OrcaRuntimeService(store)
+  Object.assign(runtime, { imessageHost: host })
+  dispatcher = new RpcDispatcher({ runtime, methods: ALL_RPC_METHODS })
+})
+
+const callFrom = (callerScope: RpcCallerScope, method: string, params: unknown) =>
+  dispatcher.dispatch(
+    { id: 'r', authToken: '', method, params },
+    {
+      callerScope,
+      pairedDeviceId: 'device',
+      clientKind: callerScope.kind === 'mobile' ? 'mobile' : 'runtime',
+      caller: { kind: 'paired-device', deviceId: 'device' }
+    }
+  )
+
+it.each([...PEOPLE_CALLS, ['bots.discord.state', undefined]])(
+  'lets the owner’s phone call %s',
+  async (method, params) => {
+    expect(await callFrom({ kind: 'mobile' }, String(method), params)).toMatchObject({ ok: true })
+  }
+)
+
+it('refuses a phone everything about iMessage but its state', async () => {
+  const setup = async (params: object) => {
+    const answer = await callFrom({ kind: 'mobile' }, 'bots.imessage.setup', params)
+    return answer.ok ? answer.result : answer.error
+  }
+  const bot = { botId: 'bot-1' }
+  for (const action of [
+    { ...bot, action: 'check' },
+    { ...bot, action: 'allow' },
+    { ...bot, action: 'connect', login: 'maya@example.com' },
+    { ...bot, action: 'poll', token: 't' },
+    { ...bot, action: 'cancel', token: 't' },
+    { ...bot, action: 'disconnect' },
+    { ...bot, action: 'manage', generation: 'g', operation: 'remove' }
+  ]) {
+    expect(await setup(action)).toEqual({ ok: true, value: { step: 'local' } })
+  }
+  expect(host.setup).not.toHaveBeenCalled()
+  expect(host.manage).not.toHaveBeenCalled()
+  expect(await setup({ action: 'state' })).toEqual({
+    ok: true,
+    value: { botId: 'bot-1', status: 'connected' }
+  })
+})
+
+it('still refuses a teammate the people of the owner’s chat apps', async () => {
+  const device = {
+    deviceId: 'device',
+    scope: 'runtime' as const,
+    devicePublicKeyB64: '',
+    pairedAt: 1,
+    botId: 'bot-1',
+    accountId: 'acct-mate'
+  }
+  for (const capabilities of [[], [BOTS_SHARE_WORKSPACES_CAPABILITY]]) {
+    const teammate = botShareCallerScopeOf(device, capabilities)
+    for (const [method, params] of PEOPLE_CALLS) {
+      expect(await callFrom(teammate, method, params), method).toMatchObject({
+        ok: false,
+        error: { message: `Method '${method}' is not available to a shared agent's teammates` }
+      })
+    }
+  }
+})

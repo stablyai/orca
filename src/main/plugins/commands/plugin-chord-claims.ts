@@ -5,7 +5,10 @@ import {
   type TextShortcutInput
 } from '../../../shared/keybindings/text-input-shortcut-policy'
 import type { KeybindingMatchOptions, KeybindingOverrides } from '../../../shared/keybindings/types'
-import type { WindowShortcutAction } from '../../../shared/keybindings/window-shortcut-policy'
+import {
+  isPunctuationIndexJump,
+  type WindowShortcutAction
+} from '../../../shared/keybindings/window-shortcut-policy'
 import { pluginCommandMatchesChord } from '../../../shared/plugins/contributions/plugin-command-chord-match'
 import { isWorkspaceScopedPluginContext } from '../../../shared/plugins/contributions/plugin-command-contribution'
 import { isPluginErrored, type PluginHealth } from '../activation/plugin-activation-policy'
@@ -35,14 +38,15 @@ export function claimChordForPlugin(args: {
   target: Pick<WebContents, 'send'> | null
 }): boolean {
   const { action, input, keybindings, matchOptions, isAutoRepeat, target } = args
+  // Why: main does not know the active workspace, so only global commands are sure to run; on a punctuation key any plugin chord outranks the index jump.
+  const includeWorkspaceCommands = isPunctuationIndexJump(action, input, process.platform)
   // Why: Force Reload must not need the renderer.
   if (
     action.type === 'forceReload' ||
     textInputOwnsComposition(input) ||
-    // Why global only: main does not know the active workspace, so only global commands are sure to run.
     !readCommands().some(
       (command) =>
-        !isWorkspaceScopedPluginContext(command.context) &&
+        (includeWorkspaceCommands || !isWorkspaceScopedPluginContext(command.context)) &&
         pluginCommandMatchesChord(command, input, process.platform, keybindings, matchOptions)
     )
   ) {

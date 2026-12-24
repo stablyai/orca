@@ -23,12 +23,16 @@ function relayAckRemoved(reply: unknown): boolean {
 export class RelayedProviderExitCleanup {
   private removed = false
   private closeUnproven = false
+  private exitConfirmed = false
+  private readonly ownerInstance: string | null
   private closing: Promise<void> | null = null
 
   constructor(
     private readonly channel: ProviderRelayChannel,
     private readonly relayId: string
-  ) {}
+  ) {
+    this.ownerInstance = channel.daemonInstance
+  }
 
   get isRemoved(): boolean {
     return this.removed
@@ -36,6 +40,11 @@ export class RelayedProviderExitCleanup {
 
   get isCloseUnproven(): boolean {
     return this.closeUnproven
+  }
+
+  /** The daemon that owned the agent said it is gone, whether or not its `relayExit` arrives. */
+  get isExitConfirmed(): boolean {
+    return this.exitConfirmed
   }
 
   ack<T>(pending: Promise<T>): Promise<T> {
@@ -54,6 +63,7 @@ export class RelayedProviderExitCleanup {
       .then((reply) => {
         const confirmed = relayCloseConfirmed(reply)
         if (confirmed === true) {
+          this.exitConfirmed = true
           this.removed = true
           this.closeUnproven = false
         } else if (confirmed === false && !this.removed) {
@@ -62,6 +72,9 @@ export class RelayedProviderExitCleanup {
       })
       .catch((error: unknown) => {
         if (error instanceof Error && error.message === 'Relay not found') {
+          // Another daemon never had this relay, so only its owner proves its end.
+          this.exitConfirmed ||=
+            this.ownerInstance !== null && this.channel.daemonInstance === this.ownerInstance
           this.removed = true
           this.closeUnproven = false
         } else if (!this.removed) {

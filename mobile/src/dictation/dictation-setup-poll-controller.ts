@@ -4,7 +4,7 @@ type PollState = {
   polling: boolean
 }
 
-type RefreshResult = boolean | undefined
+export type RefreshResult = boolean | 'restoring' | undefined
 
 export class DictationSetupPollController {
   private state: PollState = { visible: false, foreground: false, polling: false }
@@ -15,6 +15,7 @@ export class DictationSetupPollController {
   private disposed = false
   // Every explicit setPolling supersedes in-flight reads, preventing late results from undoing a stop or restart.
   private pollingRevision = 0
+  private restoreDelay = 0
 
   constructor(
     private readonly refresh: () => Promise<RefreshResult>,
@@ -31,6 +32,7 @@ export class DictationSetupPollController {
 
   setPolling(polling: boolean): void {
     this.pollingRevision += 1
+    this.restoreDelay = 0
     this.update({ polling })
   }
 
@@ -106,7 +108,12 @@ export class DictationSetupPollController {
 
     // Apply only if no explicit stop/restart superseded this read.
     if (shouldContinue !== undefined && this.pollingRevision === revisionAtStart) {
-      this.state.polling = shouldContinue
+      this.state.polling = Boolean(shouldContinue)
+      // A stalled offline import can outlive the screen. Keep watching for a late install.
+      this.restoreDelay =
+        shouldContinue === 'restoring'
+          ? Math.min((this.restoreDelay || this.intervalMs) * 2, 30_000)
+          : 0
     }
     if (this.disposed || !this.isEligible()) {
       this.resolveRefreshWaiters()
@@ -130,7 +137,7 @@ export class DictationSetupPollController {
     this.timer = setTimeout(() => {
       this.timer = null
       this.requestRefresh(false)
-    }, this.intervalMs)
+    }, this.restoreDelay || this.intervalMs)
   }
 
   private clearTimer(): void {

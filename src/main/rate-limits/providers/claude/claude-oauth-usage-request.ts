@@ -202,7 +202,8 @@ export async function fetchClaudeOAuthUsage(
     checkBeforeSend?: () => void
     onBeforeDispatch?: () => void
     onHttpErrorResponse?: (response: Response) => ((error: OAuthUsageError) => void) | void
-  }
+  },
+  planType?: string | null
 ): Promise<ProviderRateLimits> {
   if (signal?.aborted) {
     return abortedClaudeRateLimitResult()
@@ -246,7 +247,7 @@ export async function fetchClaudeOAuthUsage(
     fableWeekly: mapFableWeeklyWindow(data),
     // Why only without plan windows: there, spend is overage after a cap, not the account's limit.
     monthly: session || weekly ? null : mapClaudeSpendLimitWindow(data),
-    extraUsage: mapClaudeExtraUsage(data),
+    extraUsage: mapClaudeExtraUsage(data, session || weekly ? undefined : planType),
     updatedAt: Date.now(),
     error: null,
     status: 'ok'

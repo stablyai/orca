@@ -1,3 +1,6 @@
+import { z } from 'zod'
+import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
+import { subprojectCommitText } from '../../../git/source-control/submodules/submodule-gitlink-oid'
 import { BoundedMap } from '../../../../shared/collections/bounded-map'
 import { InFlightPromiseDedupe } from '../../../../shared/concurrency/in-flight-promise-dedupe'
 import { codeHostReadExecutionScope } from '../../../source-control/code-host-read-execution-scope'
@@ -19,16 +22,32 @@ import { githubHostExecOptions } from '../../repositories/github-repository-host
 import { resolveGitHubRepoExecution } from '../../repositories/github-api-repository'
 import type { GitHubRepositoryIdentity as GitHubApiRepository } from '../../../../shared/github/repositories/repository-identity'
 import { isMaxBufferOverflowError } from '../../../git/command-runner/process-capture/max-buffer-overflow'
+import { parseGitHubRestResponse, type GitHubRestResponse } from '../../api/github-rest-response'
 import { noteRepositoryRateLimitSpend, repositoryRateLimitGuard } from '../../api/rate-limit'
 import { assertRateLimitBudget } from '../../client/lookup/pr-lookup-rate-limit'
 
-const GITHUB_RAW_CONTENT_MAX_BUFFER_BYTES = 8 * 1024 * 1024
+const GITHUB_RAW_CONTENT_MAX_BYTES = 8 * 1024 * 1024
+const GITHUB_RESPONSE_HEADERS_MAX_BYTES = 64 * 1024
 const IMMUTABLE_SHA_RE = /^[0-9a-f]{40}$/i
 
 type PRFileRefContent = { content: string; isBinary: boolean; tooLarge?: boolean }
 
 const prFileContentInFlight = new InFlightPromiseDedupe<PRFileRefContent>(60_000)
 const mergeBaseByCommits = new BoundedMap<string, Promise<string>>({ maxEntries: 128 })
+
+const submoduleEntrySchema = lazyZodSchema(() =>
+  z.object({ type: z.literal('submodule'), sha: z.string().regex(IMMUTABLE_SHA_RE) })
+)
+
+/** GitHub has no raw content for a submodule, so it answers with a JSON description of the entry. */
+function submodulePointerText({ mediaType, body }: GitHubRestResponse): string | null {
+  // Tracked files, JSON ones included, arrive as application/vnd.github.raw.
+  if (mediaType !== 'application/json') {
+    return null
+  }
+  const entry = submoduleEntrySchema.safeParse(JSON.parse(body))
+  return entry.success ? subprojectCommitText(entry.data.sha) : null
+}
 
 function encodeGitHubContentPath(path: string): string {
   return path.split('/').map(encodeURIComponent).join('/')
@@ -45,7 +64,7 @@ async function fetchContentAtRef(args: {
   const ghOptions = {
     ...ghRepoExecOptions(githubRepoContext(args.repoPath, args.connectionId, args.localGitOptions)),
     ...githubHostExecOptions(args.ownerRepo),
-    maxBuffer: GITHUB_RAW_CONTENT_MAX_BUFFER_BYTES
+    maxBuffer: GITHUB_RAW_CONTENT_MAX_BYTES + GITHUB_RESPONSE_HEADERS_MAX_BYTES
   }
   const load = async (): Promise<PRFileRefContent> => {
     const guard = repositoryRateLimitGuard(args.ownerRepo, 'core', ghOptions)
@@ -57,6 +76,7 @@ async function fetchContentAtRef(args: {
       const { stdout } = await ghExecFileAsync(
         [
           'api',
+          '--include',
           '--cache',
           '300s',
           '-H',
@@ -65,10 +85,18 @@ async function fetchContentAtRef(args: {
         ],
         ghOptions
       )
-      const sample = stdout.slice(0, 2048)
+      const response = parseGitHubRestResponse(stdout)
+      if (!response) {
+        throw new Error('GitHub REST response is missing HTTP headers')
+      }
+      const submodulePointer = submodulePointerText(response)
+      if (submodulePointer !== null) {
+        return { content: submodulePointer, isBinary: false }
+      }
+      const sample = response.body.slice(0, 2048)
       return sample.includes('\u0000')
         ? { content: '', isBinary: true }
-        : { content: stdout, isBinary: false }
+        : { content: response.body, isBinary: false }
     } catch (error) {
       if (isMaxBufferOverflowError(error)) {
         return { content: '', isBinary: false, tooLarge: true }

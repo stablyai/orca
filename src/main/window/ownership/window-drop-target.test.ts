@@ -2,13 +2,22 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { BrowserWindow } from 'electron'
 import type { AppWindowEntry, AppWindowKind, AppWindowTrust } from '../app-window-registry'
 
-const { windows } = vi.hoisted((): { windows: AppWindowEntry[] } => ({ windows: [] }))
+const { windows, focusRanks } = vi.hoisted(
+  (): { windows: AppWindowEntry[]; focusRanks: Map<number, number> } => ({
+    windows: [],
+    focusRanks: new Map()
+  })
+)
 
 vi.mock('../app-window-registry', () => ({
-  appWindows: () => windows
+  appWindows: () => windows,
+  appWindowFocusRank: (entry: Pick<AppWindowEntry, 'webContentsId'>) =>
+    focusRanks.get(entry.webContentsId) ?? 0
 }))
 
 import { resolveWindowDropTarget } from './window-drop-target'
+
+let nextWebContentsId = 1
 
 function makeWindowEntry(args: {
   windowKey: string
@@ -18,7 +27,12 @@ function makeWindowEntry(args: {
   destroyed?: boolean
   minimized?: boolean
   visible?: boolean
+  focusRank?: number
 }): AppWindowEntry {
+  const webContentsId = nextWebContentsId++
+  if (args.focusRank !== undefined) {
+    focusRanks.set(webContentsId, args.focusRank)
+  }
   const win = {
     isDestroyed: () => args.destroyed ?? false,
     isMinimized: () => args.minimized ?? false,
@@ -30,7 +44,7 @@ function makeWindowEntry(args: {
     kind: args.kind ?? 'workspace',
     trust: args.trust ?? 'full',
     restore: 'window-list',
-    webContentsId: 1,
+    webContentsId,
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: drop target reads only the four BrowserWindow query methods above
     window: win as unknown as BrowserWindow
   }
@@ -39,6 +53,8 @@ function makeWindowEntry(args: {
 describe('resolveWindowDropTarget', () => {
   beforeEach(() => {
     windows.length = 0
+    focusRanks.clear()
+    nextWebContentsId = 1
   })
 
   it('returns the unique matching full-trust window key and ignores source, minimized, destroyed, and hidden peers', () => {
@@ -75,7 +91,7 @@ describe('resolveWindowDropTarget', () => {
     expect(resolveWindowDropTarget(source, 2000, 200)).toBeNull()
   })
 
-  it('cancels ambiguous drops over overlapping eligible windows by returning source windowKey', () => {
+  it('cancels ambiguous drops over overlapping windows when focus order cannot decide', () => {
     const source = makeWindowEntry({
       windowKey: 'win-source',
       bounds: { x: 0, y: 0, width: 800, height: 600 }
@@ -91,9 +107,48 @@ describe('resolveWindowDropTarget', () => {
     })
     windows.push(source, peerA, peerB)
 
+    // Never focused -> cancel silently (source windowKey), never open a new window (null).
     expect(resolveWindowDropTarget(source, 1000, 300)).toBe('win-source')
     expect(resolveWindowDropTarget(source, 750, 300)).toBe('main')
     expect(resolveWindowDropTarget(source, 1600, 300)).toBe('win-peer-b')
+  })
+
+  it('picks the most recently focused window in an overlapping drop region', () => {
+    const source = makeWindowEntry({
+      windowKey: 'main',
+      kind: 'main',
+      bounds: { x: 0, y: 0, width: 800, height: 600 }
+    })
+    const frontBot = makeWindowEntry({
+      windowKey: 'win-bot-front',
+      kind: 'bot',
+      bounds: { x: 830, y: 50, width: 800, height: 600 },
+      focusRank: 5
+    })
+    const backBot = makeWindowEntry({
+      windowKey: 'win-bot-back',
+      kind: 'bot',
+      bounds: { x: 840, y: 50, width: 800, height: 600 },
+      focusRank: 2
+    })
+    windows.push(source, backBot, frontBot)
+
+    expect(resolveWindowDropTarget(source, 879, 325)).toBe('win-bot-front')
+
+    // Raising backBot flips the winner to backBot.
+    focusRanks.set(backBot.webContentsId, 6)
+    expect(resolveWindowDropTarget(source, 879, 325)).toBe('win-bot-back')
+
+    // A companion window focused on top of a full window cancels silently rather than punching through.
+    const companion = makeWindowEntry({
+      windowKey: 'dashboard',
+      kind: 'dashboard',
+      trust: 'companion',
+      bounds: { x: 820, y: 40, width: 800, height: 600 },
+      focusRank: 9
+    })
+    windows.push(companion)
+    expect(resolveWindowDropTarget(source, 879, 325)).toBe('main')
   })
 
   it('cancels drops whose only matching peer is not full-trust', () => {

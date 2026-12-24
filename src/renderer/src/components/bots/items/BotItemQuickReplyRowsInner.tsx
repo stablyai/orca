@@ -29,7 +29,7 @@ const BOT_ITEM_OPEN_QUESTION_BLOCK =
   'rounded-[10px] border border-border bg-foreground/[0.035] p-2 dark:bg-foreground/[0.04]'
 
 /** The open question's words, flush with the body above its rows. */
-export const BOT_ITEM_OPEN_QUESTION_TEXT = 'mb-1.5 font-semibold [&_p]:font-semibold'
+export const BOT_ITEM_OPEN_QUESTION_TEXT = 'mb-2.5 font-semibold [&_p]:font-semibold'
 
 /** Recommended first; the others keep the agent's order. */
 export function orderedReplies(replies: readonly BotItemQuickReply[]): BotItemQuickReply[] {
