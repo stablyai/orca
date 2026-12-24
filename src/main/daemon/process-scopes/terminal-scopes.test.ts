@@ -130,6 +130,39 @@ describe.skipIf(process.platform === 'win32')('resolveTerminalScopes', () => {
     expect(timedOut).toEqual({ ok: false, timedOut: true })
   })
 
+  it.skipIf(process.platform !== 'linux').each([
+    ['the scope itself', '0::/app.slice/orca-daemon-own.scope', true],
+    ['a child cgroup', '0::/app.slice/orca-daemon-own.scope/sessions/one', true],
+    ['a v1 child cgroup', '1:name=systemd:/app.slice/orca-daemon-own.scope/one', true],
+    ['another scope', '0::/app.slice/orca-daemon-other.scope', false],
+    ['a scope whose name only starts the same', '0::/app.slice/orca-daemon-own.scope-2/one', false],
+    ['a v1 resource controller', '4:memory:/app.slice/orca-daemon-own.scope', false]
+  ])('death watch in %s stops only a scope that contains it', (_place, cgroup, stops) => {
+    shim = mkdtempSync(join(tmpdir(), 'orca-death-watch-cgroup-'))
+    const callsFile = join(shim, 'systemctl-calls.txt')
+    const cgroupFile = join(shim, 'self-cgroup')
+    writeFileSync(callsFile, '')
+    writeFileSync(cgroupFile, `${cgroup}\n`)
+    writeFileSync(join(shim, 'systemctl'), `#!/bin/sh\nprintf '%s\\n' "$*" >> "${callsFile}"\n`, {
+      mode: 0o755
+    })
+    execFileSync(
+      '/bin/sh',
+      [
+        '-c',
+        SCOPE_DEATH_WATCH_SCRIPT.replace('/proc/self/cgroup', cgroupFile),
+        'orca-daemon-scope-watch',
+        '999999999',
+        'orca-daemon-own.scope',
+        ''
+      ],
+      { input: '', env: { PATH: `${shim}:/usr/bin:/bin` } }
+    )
+    expect(readFileSync(callsFile, 'utf8')).toBe(
+      stops ? '--user --no-block stop orca-daemon-own.scope\n' : ''
+    )
+  })
+
   it.skipIf(process.platform !== 'linux')(
     'death watch stops the host scope only when the owner file names its own daemon scope',
     async () => {
