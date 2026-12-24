@@ -32,7 +32,7 @@ export async function resolveQualifiedAgentDetectionHost(
   const store = runtime.requireStore()
   const scope = parseWorkspaceKey(params.worktreeId)
   if (scope?.type === 'folder') {
-    const groups = selectedFolder?.catalog.projectGroups ?? store.getProjectGroups?.() ?? []
+    const groups = selectedFolder?.catalog.projectGroups ?? store.getProjectGroups()
     const repos = selectedFolder?.catalog.repos ?? store.getRepos()
     const selected =
       selectedFolder ??
@@ -52,7 +52,7 @@ export async function resolveQualifiedAgentDetectionHost(
     return resolveWorkspaceAgentDetectionHost(
       {
         getSettings: () => store.getSettings(),
-        getProjects: () => store.getProjects?.() ?? [],
+        getProjects: () => store.getProjects(),
         getRepos: () => repos,
         getProjectGroups: () => groups,
         getFolderWorkspaces: () => [selected.workspace]
