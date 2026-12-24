@@ -631,6 +631,10 @@
       "yes": "Yes"
     },
     "botCards": {
+      "importDone": {
+        "automations_one": "{{count}} automation",
+        "automations_other": "{{count}} automations"
+      },
       "memory": {
         "added": "Added",
         "indexChanged": "MEMORY.md changed",
