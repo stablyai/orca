@@ -1,0 +1,18 @@
+import { expect, it } from 'vitest'
+import { MEDIA_HANDLE_TTL_MS, MediaHandleRegistry } from './media-handle-registry'
+
+it('does not count time away as idle, but keeps the idle time from before it', () => {
+  let now = 0
+  const registry = new MediaHandleRegistry({ now: () => now, discard: () => {} })
+  const [idle] = registry.mint([{ uri: 'file://idle', mime: 'image/png', byteLength: 4 }])
+  now = MEDIA_HANDLE_TTL_MS - 1000
+  const [active] = registry.mint([{ uri: 'file://active', mime: 'image/png', byteLength: 4 }])
+  registry.setAway(true)
+  now += 10 * MEDIA_HANDLE_TTL_MS
+  registry.setAway(false)
+  expect(registry.liveCount()).toBe(2)
+  now += 1000
+  expect(registry.liveCount()).toBe(1)
+  expect(() => registry.name(idle!.handle)).toThrow()
+  expect(registry.name(active!.handle)).toBeNull()
+})
