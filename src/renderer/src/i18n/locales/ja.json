@@ -1284,6 +1284,7 @@
       },
       "dockUnreadBadge": {
         "label": "Dock アイコンの未読数",
+        "taskbarLabel": "タスクバーアイコンの未読数",
         "description": "未読のアクティビティがあるワークスペースを数えます。デフォルトではオフです。",
         "search": {
           "dock": "ドック",
@@ -1586,6 +1587,10 @@
         "link": "プロジェクトをリンク",
         "search": "プロジェクトを検索する",
         "noMatch": "検索条件に一致するプロジェクトはありません。",
+        "noProjects": "このボットのホストにはまだプロジェクトがありません。",
+        "loadingProjects": "プロジェクトを読み込み中…",
+        "projectsFailed": "このホストのプロジェクトを読み込めませんでした。",
+        "otherHost": "このプロジェクトは別のホストにあります。{{bot}} がスキルを読み込めるのは、同じホスト上のプロジェクトからのみです。",
         "title": "スキル",
         "listedTitle": "{{agent}} はこれらのスキルを直接読み込めません。",
         "listedBody": "{{bot}} は指示の中でこれらの一覧を受け取り、状況に合うものを読みます。/ メニューには表示されません。",
@@ -1788,6 +1793,7 @@
         "restartIdle_other": "待機中の {{count}} 件のセッションを再起動"
       },
       "fileAgent": {
+        "terminalsWait": "{{agent}} のターミナルでは利用できません。Orca に MCP ファイルの編集許可が必要です",
         "title": "{{agent}} の MCP ファイルの編集を Orca に許可しますか？",
         "line": "Orca は {{agent}} の設定（{{file}}）でサーバーを管理します。自分で追加した項目は維持されます。",
         "allow": "許可"
@@ -2696,6 +2702,8 @@
           "cleanup": {
             "9d6e531da6": "ワークスペースはもう存在しません。",
             "changedSinceConfirmation": "確認後にワークスペースが変更されました。削除する前に更新して確認してください。",
+            "hostCollisionUpdateNamedServer": "複数のホストの同じパスにこのワークスペースがあります。安全に削除するには、{{server}} 上の Orca を更新してください。",
+            "hostCollisionUpdateServer": "複数のホストの同じパスにこのワークスペースがあります。安全に削除するには、ペアリング済みサーバー上の Orca を更新してください。",
             "hostCollision": "エラー: このワークスペースは同じパスの複数のホストに存在します",
             "hostUnresolved": "どのホストがこのワークスペースを所有しているか Orca で判別できません。プロジェクトを更新して再度確認してください。",
             "gitStatusUnavailable": "Orca はこのワークスペースの git ステータスを確認できませんでした。再試行するか、ホスト固有のサイドバーまたはプロジェクトリストから削除してください。",
@@ -14010,7 +14018,7 @@
           "description": "Web リンクを Orca で開きます。ログインページと {{shortcut}} による操作はシステムのブラウザを使います。",
           "descriptionBase": "Web リンクを Orca で開きます。ログインページは引き続きシステムのブラウザを使います。",
           "shortcutMac": "⇧⌘-クリック",
-          "shortcutOther": "Shift+Ctrl+クリック"
+          "shortcutOther": "⇧+Ctrl+クリック"
         },
         "BrowserLinkRoutingModifierSetting": {
           "titleSystem": "Shift を押しながらクリックすると Web ブラウザで開きます",
@@ -16104,7 +16112,7 @@
             "memberPushSkipped": "ローカルにコミットしました。別の操作が進行中です。完了してからプッシュしてください。",
             "memberReviewChanged": "リポジトリに変更がありました。表示を更新し、変更内容を確認してからもう一度お試しください。",
             "incompleteTaskIndex": "ソース管理ですべての変更を表示できません。変更を減らし、表示を更新してからコミットしてください。",
-            "createPrIntentReviewStaged": "ステージ済みの変更を確認してから、もう一度「PR を作成」を実行してください。",
+            "createPrIntentReviewStaged": "ステージ済みの変更を確認してから、「PR を作成」または「MR を作成」を再試行してください。",
             "1406954883": "すべてのメモをクリアします…",
             "conflictsSection": "競合",
             "cc05b2d088": "ファイルエクスプローラーで開く",
@@ -22846,6 +22854,8 @@
       "notices": {
         "contextCleared": "コンテキストをクリアしました",
         "compaction": "コンテキストを圧縮しました",
+        "configurationWarning": "{{agent}} の設定に関する警告。詳細を表示。",
+        "deprecationNotice": "{{agent}} からの非推奨のお知らせ。詳細を表示。",
         "details": "詳細",
         "plan": "プラン",
         "historyRepaired": "このチャットの履歴の一部を読み込めませんでした。",
@@ -24897,6 +24907,13 @@
         "turnDiffsSearchEdits": "編集",
         "promptSuggestionsTitle": "プロンプトの提案",
         "promptSuggestionsCopy": "Tab で候補を採用します。候補ごとに Claude または Codex のリクエストが 1 回追加されます。",
+        "promptSuggestionsFallbackTitle": "他の Agent 向けに次のプロンプトを提案",
+        "promptSuggestionsFallbackCopy": "有効な Agent に高速な追加リクエストを送り、Antigravity、OpenCode、Grok などの ACP チャットで次のプロンプトを予測します。",
+        "promptSuggestionsFallbackRemoteCopy": "Antigravity、OpenCode、Grok などの ACP チャットで、{{host}} 上で次のプロンプトを予測します。{{host}} で「プロンプトの提案」を有効にする必要があります。",
+        "promptSuggestionsPredictorTitle": "提案を生成する Agent",
+        "promptSuggestionsPredictorCopy": "有効な Agent の中から、利用可能なときに追加リクエストで提案を生成する Agent を選択します。Claude と Codex のチャットでは常にそれぞれの提案機能を使います。",
+        "promptSuggestionsPredictorAuto": "自動（利用可能な中で最速）",
+        "promptSuggestionsPredictorDisabled": "{{agent}}（無効）",
         "promptSuggestionsSearchNext": "次のプロンプト",
         "promptSuggestionsSearchGhost": "ゴーストテキスト",
         "composerSpellcheckTitle": "スペルチェックと自動修正",
@@ -25154,6 +25171,7 @@
         "orcaYamlApprovalDescription": "リポジトリで共有されているスクリプトを承認して、確認を求めずに実行できるようにします。",
         "orcaYamlApprovalTitle": "orca.yaml のスクリプト",
         "orcaYamlApproved": "承認済み",
+        "orcaYamlApprovalUnavailable": "サーバーの承認状態を取得できません",
         "orcaYamlNeedsApproval": "承認が必要",
         "revokeOrcaYamlApproval": "承認を取り消す",
         "revokeOrcaYamlApprovalAria": "orca.yaml のスクリプトの承認を取り消す",
@@ -27055,6 +27073,7 @@
       "moveToWindow": "ウィンドウへ移動",
       "showWindow": "ウィンドウを表示",
       "mainWindow": "メインウィンドウ",
+      "andMore_other": "ほか {{count}} 件",
       "moveBackToMainWindow": "メインウィンドウに移動",
       "moveAllBackToMainWindow": "{{count}} 件すべてをメインウィンドウに移動",
       "moveCountBackToMainWindow": "{{count}} 件をメインウィンドウに移動",
@@ -28792,6 +28811,11 @@
     "itemLabel": "{{number}} — {{title}}"
   },
   "projectViews": {
+    "hiddenByRepoScope": "リポジトリの範囲により {{count}} 件を非表示",
+    "empty": {
+      "unmatchedRepos_other": "リポジトリが Orca に追加されていないか、GitHub のリモートと照合できなかったため、{{count}} 件の項目が非表示になっています。",
+      "unselectedRepos_other": "リポジトリが Orca で選択されていないため、{{count}} 件の項目が非表示になっています。"
+    },
     "layout": {
       "board": "ボード",
       "roadmap": "ロードマップ",
@@ -30270,7 +30294,7 @@
       "browserLoginsHostUnknown": "Orca がホストのブラウザプロファイルを特定できなかったため、ブラウザのログイン情報はコピーされませんでした。ホストのブラウザタブで再度サインインしてください。",
       "browserLoginsConflict": "ホストのブラウザプロファイルがすでに使用中のため、ブラウザのログイン情報はコピーされませんでした。ホストのブラウザタブで再度サインインしてください。",
       "browserLoginsNotCopied": "ブラウザのログイン情報はホストにコピーされませんでした。ホストのブラウザタブで再度サインインしてください。",
-      "droppedForMappedDrives": "ドライブ文字が {{distro}} を指さなくなったため、移動しませんでした: {{names}}。ドライブを確認してから、もう一度移動してください。"
+      "droppedForMappedDrives": "ドライブ文字がもう {{distro}} を指していないため、プロジェクト（{{names}}）は移動されませんでした。ドライブを確認してから、もう一度移動してください。"
     },
     "runtime": {
       "label": "プロジェクトのランタイム",
@@ -30298,6 +30322,16 @@
       "exportIncompletePreview": "これらのプロジェクトの一部の保存済み状態はまだ移動できません:",
       "tooLarge": "これらのプロジェクトは保存済み状態が多すぎて、一度に移動できません。一度に移動するプロジェクトを減らしてください。",
       "pauseFailed": "Orca はこれらのプロジェクトのターミナルを一時停止できなかったため、何も移動されませんでした。一時停止したターミナルは、開くと再び開始されます。もう一度お試しください。",
+      "terminalsStillOpen": "プロジェクトのフォルダーでターミナル（{{names}}）がまだ開いているため、何も移動されませんでした。閉じてから、もう一度お試しください。",
+      "unknownTerminalsNamed": "ターミナル（{{names}}）がどのフォルダーにあるか Orca が判断できないため、何も移動されませんでした。閉じてから、もう一度お試しください。",
+      "unknownTerminals": "開いている一部のターミナルがどのフォルダーにあるか Orca が判断できないため、何も移動されませんでした。フローティング、セットアップ、サインイン用のターミナルを閉じてから、もう一度お試しください。",
+      "outsideTerminalsNamed": "ターミナル（{{names}}）がどのフォルダーにあるか Orca が判断できないため、何も移動されませんでした。閉じるか、Orca を再起動して閉じてから、もう一度お試しください。",
+      "outsideTerminals": "開いている一部のターミナルがどのフォルダーにあるか Orca が判断できないため、何も移動されませんでした。Orca を再起動して閉じてから、もう一度お試しください。",
+      "terminalServiceSilent": "Orca のターミナルサービスが応答しなかったため、何も移動されませんでした。1 分後にもう一度お試しください。繰り返し発生する場合は、Orca を再起動してください。",
+      "newerTerminalService": "新しいバージョンの Orca のターミナルがまだ実行中のため、何も移動されませんでした。新規バージョンで開かれたと表示されているターミナルから開き直すか、Orca を更新してから、もう一度お試しください。",
+      "newerTerminalServiceChats": "新しいバージョンの Orca がまだターミナルとチャットを実行しているため、何も移動されませんでした。Orca を更新するか、それらのチャットを終了してから、もう一度お試しください。",
+      "olderTerminalService": "古いバージョンの Orca のターミナルがまだ実行中のため、何も移動されませんでした。Orca を再起動して再接続してから、もう一度お試しください。",
+      "unknownTerminalService": "別のバージョンのターミナルサービスがまだ実行中かどうかを Orca が判断できないため、何も移動されませんでした。1 分後にもう一度お試しください。繰り返し発生する場合は、コンピュータを再起動してください。",
       "scopeChanged": "移動の準備中にプロジェクトが変更されたため、何も移動されませんでした。プロジェクトを確認して、もう一度お試しください。",
       "cancelled": "移動をキャンセルしました。何も移動されませんでした。",
       "finishedEarlierMove": "Orca は先に {{distro}} への以前の移動を完了しました。ウィンドウを再読み込みしてから、この移動をもう一度開始してください。",
@@ -30335,7 +30369,7 @@
       "scrollbackTooLargeMany": "{{n}} 個のターミナルの出力履歴が多すぎて移動できません"
     },
     "blockerHint": {
-      "chatWorking": "完了を待つか、チャットで停止してから、もう一度確認してください。",
+      "chatWorking": "完了を待つか、チャットで停止してから、再確認してください。",
       "agentWorking": "完了するのを待つか、ターミナルで停止してから、再確認してください。",
       "processRunning": "プログラム（開発サーバーやエディターなど）を停止してから、再確認してください。",
       "agentNotResumable": "ターミナルで Agent を終了してから、再確認してください。",
@@ -30359,7 +30393,7 @@
       "title": "再読み込みして移動を完了"
     },
     "orchestrator": {
-      "chatNotOpened": "Orca はそのチャットを開けませんでした。もう一度確認して更新してください。",
+      "chatNotOpened": "Orca はそのチャットを開けませんでした。再確認して更新してください。",
       "showChat": "チャットを表示",
       "showTerminal": "ターミナルを表示",
       "moveAgain": "再度移動",
@@ -33202,6 +33236,12 @@
         "continue": "Slack で続ける",
         "adding": "{{name}} を Slack に追加中…",
         "ownApproval": "Slack では {{name}} を個別に承認する必要があります。"
+      },
+      "admin": {
+        "ask": "管理者に依頼",
+        "asked": "Slack の管理者に通知しました。",
+        "check": "再確認",
+        "denied": "Slack で許可されませんでした。変更できるのは Slack の管理者だけです。"
       }
     },
     "whoCanAsk": {
@@ -35079,6 +35119,7 @@
       "notFound": "ボットは利用できなくなりました。",
       "failed": "ボットを新規ウィンドウで開けませんでした。",
       "moveBackFailed": "ボットをメインウィンドウに戻せませんでした。",
+      "openItemsInNewWindow": "{{count}} 件を新規ウィンドウで開く",
       "openCountInNewWindow_one": "{{count}} 件のボットを新規ウィンドウで開く",
       "openCountInNewWindow_other": "{{count}} 件のボットを新規ウィンドウで開く"
     },
@@ -35778,6 +35819,7 @@
           "nestedWorkspaceFailed": "ネストされたワークスペースを削除できませんでした",
           "workspaceMissing": "ワークスペースはもう存在しません",
           "forceNeedsApproval": "強制削除には確認が必要です",
+          "pairedServerUpdateRequired": "ペアリング済みサーバーの更新が必要です",
           "hostOwnerUnclear": "ホストの所有者を特定できません",
           "removalFailed": "削除に失敗しました"
         }
@@ -35831,6 +35873,8 @@
       "selected_one": "{{count}} / {{total}}",
       "selected_other": "{{count}} / {{total}}"
     },
+    "looseFilesAcrossDrives": "ドライブが異なるため、Orca は Git 管理外の一部のファイルをリンクできませんでした。プロジェクトフォルダーで開くか、プロジェクトと同じドライブにワークスペースを作成してください。",
+    "looseFilesUnavailable": "Orca は Git 管理外の一部のファイルをこのワークスペースにリンクできませんでした。プロジェクトフォルダーで開いてください。",
     "memberOnOtherFilesystem": "「{{member}}」は {{memberPlace}} にありますが、このワークスペースのフォルダーは {{rootPlace}} にあり、そこではチェックアウトが動作しません。このプロジェクトの設定で {{memberPlace}} 上のワークスペースフォルダーを選択するか、「{{member}}」を除外してから、もう一度お試しください。"
   },
   "orchestration": {
