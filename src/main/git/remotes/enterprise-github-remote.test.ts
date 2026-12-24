@@ -99,6 +99,7 @@ describe('Enterprise web links', () => {
   })
 
   it('retries an unreadable inventory on the next file request', async () => {
+    git('remote', 'add', 'a', 'https://other.example.com/Org/Other.git')
     git('remote', 'add', 'origin', 'https://github.example.com/Org/Repo.git')
     git('-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '--allow-empty', '-m', 'one')
     git('update-ref', 'refs/remotes/origin/main', 'HEAD')
