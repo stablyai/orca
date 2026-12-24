@@ -28,6 +28,8 @@ export type EmulatorBackendCapabilities = {
   permissions: boolean
   accessibilityTree: boolean
   logcat: boolean
+  openUrl: boolean
+  screenshot: boolean
 }
 
 export type BackendAvailability = EmulatorCodedMessage & {
@@ -88,6 +90,9 @@ export type EmulatorBackend = {
     packageName: string,
     permission?: string
   ): Promise<void>
+  openUrl?(deviceId: string, link: string): Promise<void>
+  /** PNG bytes at the device's own resolution. */
+  screenshot?(deviceId: string): Promise<Buffer>
   accessibilityTree?(deviceId: string, axUrl?: string): Promise<unknown>
   logcat?(
     deviceId: string,

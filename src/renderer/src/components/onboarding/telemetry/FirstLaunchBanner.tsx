@@ -1,4 +1,4 @@
-// Pre-telemetry users with unresolved consent get this notice; new users receive install-time disclosure. Got it/close opt in, Turn off opts out (telemetry-plan.md §First-launch experience).
+// Pre-telemetry users with unresolved consent get this notice; new users receive install-time disclosure. Got it/close opt in, Turn off opts out.
 
 import { useState } from 'react'
 import { X } from 'lucide-react'

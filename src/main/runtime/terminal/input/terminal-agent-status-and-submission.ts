@@ -1,7 +1,10 @@
 import { selectFreshExplicitAgentStatus } from '../../workspaces/process-listing/runtime-hook-agent-row-selection'
 import { OrcaRuntimeWithPluginHookedTerminalInput } from './terminal-plugin-hooked-input'
 import type { RuntimeTerminalAgentStatus } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
-import type { RuntimeTerminalAgentStatusSnapshot } from '../query/runtime-terminal-agent-status-query'
+import type {
+  RuntimeTerminalAgentStatusOptions,
+  RuntimeTerminalAgentStatusSnapshot
+} from '../query/runtime-terminal-agent-status-query'
 import { getDisplayPromptLifecycle } from '../../workspaces/process-listing/runtime-worktree-status-projection'
 import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
 import { hasCompatibleAgentTitleIdentity } from '../../../../shared/agent-status/title/agent-title-owner'
@@ -17,10 +20,13 @@ import type { AgentStatus } from '../../../../shared/agent-status/title/agent-ti
 export abstract class OrcaRuntimeWithTerminalAgentStatus extends OrcaRuntimeWithPluginHookedTerminalInput {
   protected abstract getPaneKeyForTerminalHandle(handle: string): string | null
 
-  async getTerminalAgentStatus(handle: string): Promise<RuntimeTerminalAgentStatus> {
+  async getTerminalAgentStatus(
+    handle: string,
+    options?: RuntimeTerminalAgentStatusOptions
+  ): Promise<RuntimeTerminalAgentStatus> {
     // A restored permission wait reads its screen first, so a dialog answered after the restart lifts it (#35962).
     await this.refreshRestoredWait(handle, this.getTerminalAgentStatusPtyId(handle))
-    return this.terminalAgentStatus.getStatus(handle)
+    return this.terminalAgentStatus.getStatus(handle, options)
   }
 
   protected getTerminalAgentStatusPtyId(handle: string): string {
