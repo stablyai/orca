@@ -240,6 +240,25 @@ describe("a bot's memory history", () => {
     })
   })
 
+  it('puts back every line of a fact, spaced or dated apart, on Undo and at a turn end', async () => {
+    const LINES =
+      '# Memory\n- use token "a  b"\n- 2026-11-01 owner fact\n- use token "a b"\n- 2026-11-02 use token "a b"\n'
+    const { forget, read, rows, turnEnded, undo, write } = bot(LINES)
+    expect(await forget('use token "a b"')).toBe(true)
+    expect(read()).toBe(OLD)
+    expect(await undo((await rows())[0].id)).toBe(true)
+    expect(read()).toBe(LINES)
+    // Undoing that Undo takes them all out again, and it too can be undone.
+    expect(await undo((await rows())[0].id)).toBe(true)
+    expect(read()).toBe(OLD)
+    expect(await undo((await rows())[0].id)).toBe(true)
+    expect(read()).toBe(LINES)
+
+    write(OLD)
+    await turnEnded()
+    expect(read()).toBe(LINES)
+  })
+
   it('undoes a Forget or a rewording whose old line a stale rewrite brought back and Orca kept out', async () => {
     const NOON = '- 2026-11-02 deploys at noon'
     const forgotten = bot(`${OLD}${NOON}\n`)
