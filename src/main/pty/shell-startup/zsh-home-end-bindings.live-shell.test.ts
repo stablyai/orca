@@ -30,13 +30,14 @@ it.skipIf(!existsSync(ZSH))(
   'binds CSI Home/End in macOS zsh without replacing user bindings',
   async () => {
     const bound = '"^[[H" beginning-of-line\n"^[[F" end-of-line\n'
+    const unbound = '"^[[H" undefined-key\n"^[[F" undefined-key\n'
     expect(await readHomeEndBindings('')).toBe(bound)
     expect(await readHomeEndBindings('bindkey -v')).toBe(bound)
     expect(await readHomeEndBindings("bindkey -e; bindkey '^[[H' kill-whole-line")).toBe(
       '"^[[H" kill-whole-line\n"^[[F" end-of-line\n'
     )
-    expect(await readHomeEndBindings('', 'linux-gnu')).toBe(
-      '"^[[H" undefined-key\n"^[[F" undefined-key\n'
-    )
+    // Without CSI bindings Esc is instant; adding one would make it wait for KEYTIMEOUT.
+    expect(await readHomeEndBindings("bindkey -v; bindkey -rpM viins '^['")).toBe(unbound)
+    expect(await readHomeEndBindings('', 'linux-gnu')).toBe(unbound)
   }
 )
