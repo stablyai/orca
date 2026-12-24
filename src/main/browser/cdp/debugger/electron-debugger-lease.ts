@@ -54,6 +54,14 @@ export function onElectronDebuggerLeaseDetached(
   return () => leaseDetachListeners.delete(listener)
 }
 
+/** A caller that reuses the attachment without a lease keeps it when the last lease releases. */
+export function keepElectronDebuggerAttached(webContents: WebContents): void {
+  const state = debuggerLeases.get(webContents)
+  if (state) {
+    state.attachedByLease = false
+  }
+}
+
 export function acquireElectronDebugger(
   webContents: WebContents,
   options: ElectronDebuggerLeaseOptions = {}

@@ -1,6 +1,7 @@
 import type { WebContents } from 'electron'
 import { BrowserError } from '../../browser-error'
 import type { CdpCommandSender } from '../debugger/cdp-command-sender'
+import { isOrcaPageSessionEvent } from '../input/guest-frame-input-sessions'
 
 export class CdpNavigationOperations {
   async getNavigationId(sender: CdpCommandSender): Promise<string> {
@@ -113,7 +114,15 @@ export class CdpNavigationOperations {
         }
       }
 
-      function onMessage(_event: unknown, method: string): void {
+      function onMessage(
+        _event: unknown,
+        method: string,
+        _params: unknown,
+        sessionId?: string
+      ): void {
+        if (isOrcaPageSessionEvent(guest, sessionId)) {
+          return
+        }
         if (method === 'Network.requestWillBeSent') {
           pending++
           if (idleTimer) {

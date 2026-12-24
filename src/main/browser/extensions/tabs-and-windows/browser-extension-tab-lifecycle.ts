@@ -15,13 +15,21 @@ import {
 import { revokeBrowserExtensionActiveTab } from '../permissions/browser-extension-active-tab'
 import { forgetBrowserExtensionInsertedCssForTab } from '../api/scripting-active-tab'
 import {
+  assignDiscardedBrowserTabId,
   emitDiscardedBrowserTabRemoved,
   noteBrowserPageGuestGone,
   takeDiscardedBrowserTabId
 } from './browser-extension-discarded-tabs'
+import { consumeBrowserPageGuestEvicting } from './browser-extension-unloaded-pages'
 import { isBrowserExtensionSupportEnabled } from '../browser-extension-support'
 import { whenBrowserExtensionsReadyForPage } from '../profile-sessions/browser-extension-page-start'
 import { canExtensionSeeTabUrl } from '../permissions/browser-extension-tab-url-access'
+import {
+  TAB_GROUP_ID_NONE,
+  getBrowserExtensionTabGroupId,
+  replaceBrowserExtensionGroupedTab,
+  setBrowserExtensionTabGroup
+} from './browser-extension-tab-groups'
 import {
   describeBrowserExtensionTab,
   getActiveBrowserPageId,
@@ -29,6 +37,7 @@ import {
   replaceActivatedBrowserTabId,
   resolveBrowserExtensionTab
 } from './browser-extension-tab-model'
+import { getBrowserExtensionMainWindow } from './browser-extension-window-model'
 
 /** Tabs announced through onCreated or onReplaced, with their window, so onRemoved matches them. */
 const announcedTabWindowIds = new Map<number, { windowId: number; isPopout: boolean }>()
@@ -44,7 +53,7 @@ function awaitsRegistration(contents: Electron.WebContents): boolean {
   )
 }
 
-function emitTabUpdated(
+export function emitBrowserExtensionTabUpdated(
   contents: Electron.WebContents,
   changeInfo: chrome.tabs.TabChangeInfo
 ): void {
@@ -109,6 +118,7 @@ export function announceRegisteredBrowserExtensionTab(
   if (!isBrowserExtensionSupportEnabled() || !contents || contents.isDestroyed()) {
     return
   }
+  pageIdByTabId.set(webContentsId, browserPageId)
   // A profile's first tab registers before its extensions have loaded to hear about it.
   const starting = whenBrowserExtensionsReadyForPage(contents)
   if (starting) {
@@ -131,9 +141,16 @@ function announceRegisteredTab(contents: Electron.WebContents, browserPageId: st
     // Loaded outside the session it was listed in, so that session's tab is simply gone.
     emitDiscardedBrowserTabRemoved(discarded)
   }
+  if (discarded && replaces) {
+    replaceActivatedBrowserTabId(discarded.tabId, webContentsId)
+    replaceBrowserExtensionGroupedTab(contents.session, discarded.tabId, webContentsId, {
+      targetWindowId: resolveBrowserExtensionTab(webContentsId)?.windowId,
+      hasLiveTabInWindow: (memberTabId, windowId) =>
+        resolveBrowserExtensionTab(memberTabId)?.windowId === windowId
+    })
+  }
   if (markAnnounced(contents)) {
     if (discarded && replaces) {
-      replaceActivatedBrowserTabId(discarded.tabId, webContentsId)
       emitBrowserExtensionEvent({ session: contents.session }, 'tabs', 'onReplaced', [
         webContentsId,
         discarded.tabId
@@ -142,7 +159,9 @@ function announceRegisteredTab(contents: Electron.WebContents, browserPageId: st
       emitTabCreated(contents)
     }
     if (unannouncedChanges.delete(webContentsId)) {
-      emitTabUpdated(contents, { status: contents.isLoading() ? 'loading' : 'complete' })
+      emitBrowserExtensionTabUpdated(contents, {
+        status: contents.isLoading() ? 'loading' : 'complete'
+      })
     }
   }
   // Why: activeTabChanged can arrive before guest registration or extension startup finishes.
@@ -155,12 +174,15 @@ function announceRegisteredTab(contents: Electron.WebContents, browserPageId: st
 export function observeBrowserExtensionTabLifecycle(contents: Electron.WebContents): void {
   const tabId = contents.id
   const sess = contents.session
+  const host = contents.getType() === 'webview' ? contents.hostWebContents : null
   contents.on('did-start-loading', () => {
     // Why the first load: a guest is a tab only once attached to Orca's window, and loads after that.
     announceTab(contents)
-    emitTabUpdated(contents, { status: 'loading' })
+    emitBrowserExtensionTabUpdated(contents, { status: 'loading' })
   })
-  contents.on('did-stop-loading', () => emitTabUpdated(contents, { status: 'complete' }))
+  contents.on('did-stop-loading', () =>
+    emitBrowserExtensionTabUpdated(contents, { status: 'complete' })
+  )
   contents.on('did-navigate', (_event, url) => {
     revokeBrowserExtensionActiveTab(tabId)
     forgetBrowserExtensionInsertedCssForTab(tabId)
@@ -168,7 +190,7 @@ export function observeBrowserExtensionTabLifecycle(contents: Electron.WebConten
     if (profileId) {
       forgetBrowserExtensionActionTab(profileId, tabId)
     }
-    emitTabUpdated(contents, { url })
+    emitBrowserExtensionTabUpdated(contents, { url })
   })
   contents.on('render-process-gone', () => {
     revokeBrowserExtensionActiveTab(tabId)
@@ -176,11 +198,54 @@ export function observeBrowserExtensionTabLifecycle(contents: Electron.WebConten
   })
   contents.on('did-navigate-in-page', (_event, url, isMainFrame) => {
     if (isMainFrame) {
-      emitTabUpdated(contents, { url })
+      emitBrowserExtensionTabUpdated(contents, { url })
     }
   })
-  contents.on('page-title-updated', (_event, title) => emitTabUpdated(contents, { title }))
+  contents.on('page-title-updated', (_event, title) =>
+    emitBrowserExtensionTabUpdated(contents, { title })
+  )
   contents.once('destroyed', () => {
+    const browserPageId =
+      pageIdByTabId.get(tabId) ?? browserManager.getTabIdForWebContentsId(tabId) ?? undefined
+    pageIdByTabId.delete(tabId)
+    const main = getBrowserExtensionMainWindow()
+    const secondaryHostClosing = Boolean(host?.isDestroyed?.() && main && main.webContents !== host)
+    const evicted = Boolean(
+      browserPageId && (consumeBrowserPageGuestEvicting(browserPageId) || secondaryHostClosing)
+    )
+    if (evicted && browserPageId) {
+      const groupId = getBrowserExtensionTabGroupId(sess, tabId)
+      if (groupId !== TAB_GROUP_ID_NONE) {
+        const replacementId = browserManager.getGuestWebContentsId(browserPageId)
+        const replacement =
+          replacementId !== null && replacementId !== tabId
+            ? webContents.fromId(replacementId)
+            : undefined
+        const liveReplacement =
+          replacement && !replacement.isDestroyed() && replacement.session === sess
+            ? replacement
+            : undefined
+        const targetTabId = liveReplacement
+          ? liveReplacement.id
+          : assignDiscardedBrowserTabId(browserPageId, sess).tabId
+        const targetWindowId = liveReplacement
+          ? resolveBrowserExtensionTab(liveReplacement.id)?.windowId
+          : main?.id
+        replaceBrowserExtensionGroupedTab(sess, tabId, targetTabId, {
+          targetWindowId,
+          hasLiveTabInWindow: (memberTabId, windowId) =>
+            resolveBrowserExtensionTab(memberTabId)?.windowId === windowId
+        })
+        if (liveReplacement && announcedTabWindowIds.has(liveReplacement.id)) {
+          emitBrowserExtensionTabUpdated(liveReplacement, { groupId })
+        }
+      }
+    } else {
+      setBrowserExtensionTabGroup(sess, tabId, TAB_GROUP_ID_NONE)
+      if (browserPageId) {
+        noteBrowserPageGuestGone(browserPageId)
+      }
+    }
     revokeBrowserExtensionActiveTab(tabId)
     forgetBrowserExtensionInsertedCssForTab(tabId)
     const profileId = getBrowserExtensionProfileIdForSession(sess)
@@ -192,11 +257,6 @@ export function observeBrowserExtensionTabLifecycle(contents: Electron.WebConten
     }
     closeBrowserExtensionSidePanelsForTab(tabId)
     unannouncedChanges.delete(tabId)
-    const browserPageId = pageIdByTabId.get(tabId)
-    pageIdByTabId.delete(tabId)
-    if (browserPageId) {
-      noteBrowserPageGuestGone(browserPageId)
-    }
     syncBrowserExtensionActiveTabs(sess)
     // Why: only announced tabs; action popups and other extension windows are not tabs.
     const announced = announcedTabWindowIds.get(tabId)

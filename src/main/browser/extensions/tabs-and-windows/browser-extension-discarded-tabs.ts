@@ -19,6 +19,7 @@ import {
   getBrowserExtensionSessionForProfile
 } from '../profile-sessions/browser-extension-session-loader'
 import { getBrowserExtensionMainWindow } from './browser-extension-window-model'
+import { TAB_GROUP_ID_NONE, setBrowserExtensionTabGroup } from './browser-extension-tab-groups'
 import {
   forgetBrowserPageGuestsGone,
   noteBrowserPageGuestEvicted,
@@ -136,6 +137,7 @@ export function emitDiscardedBrowserTabRemoved(tab: {
   session: Electron.Session
 }): void {
   const windowId = getBrowserExtensionMainWindow()?.id ?? -1
+  setBrowserExtensionTabGroup(tab.session, tab.tabId, TAB_GROUP_ID_NONE)
   emitBrowserExtensionEvent({ session: tab.session }, 'tabs', 'onRemoved', [
     tab.tabId,
     { windowId, isWindowClosing: false }
@@ -228,6 +230,19 @@ export function findDiscardedBrowserTabForPage(browserPageId: string): Discarded
     return true
   })
   return found
+}
+
+/** Reserves the synthetic discarded tab id for an evicted page before its next listing. */
+export function assignDiscardedBrowserTabId(
+  browserPageId: string,
+  session: Electron.Session
+): { tabId: number; session: Electron.Session } {
+  let assigned = assignedByPageId.get(browserPageId)
+  if (!assigned) {
+    assigned = { tabId: nextTabId++, session }
+    assignedByPageId.set(browserPageId, assigned)
+  }
+  return assigned
 }
 
 /** A page's guest registered: the synthetic id it was listed under (if any) retires with it. */

@@ -1,4 +1,5 @@
 /// <reference types="chrome" />
+import { getBrowserExtensionTabGroupId } from './browser-extension-tab-groups'
 import { activateBrowserTabInRenderer } from '../../../runtime/browser/tabs/browser-tab-renderer-activate'
 import { closeBrowserTabInRenderer } from '../../../runtime/browser/tabs/browser-tab-renderer-close'
 import { BrowserExtensionApiError } from '../api-runtime/browser-extension-namespace-registry'
@@ -67,7 +68,7 @@ export function describeBrowserExtensionDiscardedTab(
     discarded: true,
     autoDiscardable: true,
     incognito: false,
-    groupId: -1,
+    groupId: getBrowserExtensionTabGroupId(tab.session, tab.tabId),
     status: 'unloaded',
     audible: false,
     mutedInfo: { muted: false },

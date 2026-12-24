@@ -3,21 +3,10 @@ import type { WebContents } from 'electron'
 import type { CdpClientResponseWriter } from '../transport/cdp-client-response-writer'
 import type { CdpDebuggerChannel } from '../debugger/cdp-debugger-channel'
 import type { CdpDomFocusReplay } from './cdp-dom-focus-replay'
-import {
-  enablePageFocusEmulation,
-  isFocusRoutedCdpInput,
-  isFocusTakingCdpInput,
-  type AgentInputFocusGuard
-} from './agent-input-focus-guard'
-import {
-  consumeGuestFullscreenEscape,
-  dispatchPageKeyEvent,
-  isEmbeddedGuest,
-  pageInputRouteUnavailableError,
-  routePageTextInsertion
-} from './guest-direct-key-input'
+import type { AgentInputFocusGuard } from './agent-input-focus-guard'
+import { routePageTextInsertion } from './guest-direct-key-input'
+import { dispatchGuestAgentInput } from './guest-agent-input-dispatch'
 import type { GuestSessionCdpSender } from './guest-frame-input-sessions'
-import { withAgentInputInjection } from './agent-input-injection'
 import type { AgentPointerInput } from '../../guest-lifecycle/page-activity/browser-agent-activity'
 import type { CapturePaintHold } from '../debugger/guest-paint-hold'
 import { waitForGuestFirstPaint } from '../debugger/guest-first-paint'
@@ -114,42 +103,15 @@ export class CdpPageInputCommands {
     if (method === 'Input.dispatchMouseEvent' && !sessionId) {
       await this.showAgentPointer(params)
     }
-    if (method === 'Input.dispatchKeyEvent' && !sessionId) {
-      return await dispatchPageKeyEvent(this.webContents, params, this.sendRoot, this.guardFocus)
-    }
-    if (
-      method === 'Input.dispatchKeyEvent' &&
-      consumeGuestFullscreenEscape(this.webContents, params)
-    ) {
-      return {}
-    }
-    if (!isEmbeddedGuest(this.webContents)) {
-      // Popup and serve pages never borrow native focus, so emulate it as the bridge does.
-      if (isFocusTakingCdpInput(method, params)) {
-        await enablePageFocusEmulation(this.sendRoot)
-      }
-      return await this.debuggerChannel.sendDebuggerCommand(method, params, sessionId)
-    }
-    const send = (): Promise<unknown> =>
-      withAgentInputInjection(
-        this.webContents,
-        () => this.debuggerChannel.sendDebuggerCommand(method, params, sessionId),
-        { keyboard: method === 'Input.dispatchKeyEvent' }
-      )
-    if (!sessionId && isFocusRoutedCdpInput(method)) {
-      throw pageInputRouteUnavailableError()
-    }
-    if (!isFocusTakingCdpInput(method, params)) {
-      return await send()
-    }
-    // Emulate page focus while the pane guards and restores user focus.
-    await enablePageFocusEmulation(this.sendRoot)
-    const release = await this.guardFocus()
-    try {
-      return await send()
-    } finally {
-      release()
-    }
+    return await dispatchGuestAgentInput({
+      webContents: this.webContents,
+      method,
+      params,
+      sessionId,
+      send: (inputMethod, inputParams, inputSessionId) =>
+        this.debuggerChannel.sendDebuggerCommand(inputMethod, inputParams, inputSessionId),
+      guardFocus: this.guardFocus
+    })
   }
 
   private reply(client: WebSocket, clientId: number, result: Promise<unknown>): void {

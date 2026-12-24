@@ -41,6 +41,7 @@ import {
 } from '../tabs-and-windows/browser-extension-agent-caller'
 import { captureVisibleTabMethod } from './tabs-capture'
 import { tabsPageMethods } from './tabs-page-methods'
+import { tabsGroupMethods } from './tabs-group-methods'
 import {
   getLastFocusedBrowserExtensionWindowId,
   listBrowserExtensionWindows
@@ -277,7 +278,8 @@ export function registerTabsNamespace(): void {
         }
       ),
       captureVisibleTab: captureVisibleTabMethod,
-      ...tabsPageMethods
+      ...tabsPageMethods,
+      ...tabsGroupMethods
     },
     events: ['onActivated', 'onCreated', 'onUpdated', 'onRemoved', 'onReplaced']
   })

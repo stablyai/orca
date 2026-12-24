@@ -1,12 +1,16 @@
 import type { WebContents } from 'electron'
-import { forgetViewportOnlyDebuggerAttach } from './electron-debugger-lease'
+import {
+  acquireElectronDebugger,
+  forgetViewportOnlyDebuggerAttach,
+  keepElectronDebuggerAttached,
+  type ElectronDebuggerLease
+} from './electron-debugger-lease'
 import { BrowserError } from '../../browser-error'
 import type { CdpTabState } from '../commands/cdp-tab-state'
 import type { CdpCommandSender } from './cdp-command-sender'
 import type { CdpBridgeState } from '../commands/cdp-bridge-state'
 import { createCdpDebuggerMessageListener } from './cdp-debugger-events'
 import { sendGuestCdpCommand } from './guest-cdp-command'
-import { invalidateBrowserGuestDiscardProtection } from '../../guest-lifecycle/manager/registration/browser-guest-discard-protection'
 
 export class CdpDebuggerLifecycle {
   constructor(private readonly bridgeState: CdpBridgeState) {}
@@ -40,13 +44,10 @@ export class CdpDebuggerLifecycle {
       return
     }
 
+    let setupLease: ElectronDebuggerLease
     try {
-      // Reuse BrowserManager’s attachment to avoid a second-debugger error.
-      if (!guest.debugger.isAttached()) {
-        guest.debugger.attach('1.3')
-        invalidateBrowserGuestDiscardProtection(guest)
-      }
-      forgetViewportOnlyDebuggerAttach(guest)
+      // Hold a temporary lease across setup so a failed enable never strands an unowned attachment.
+      setupLease = acquireElectronDebugger(guest)
     } catch {
       throw new BrowserError(
         'browser_cdp_error',
@@ -54,36 +55,42 @@ export class CdpDebuggerLifecycle {
       )
     }
 
-    const sender = this.makeCdpSender(guest)
-    await sender('Page.enable')
-    await sender('DOM.enable')
-    await sender('Network.enable')
+    try {
+      const sender = this.makeCdpSender(guest)
+      await sender('Page.enable')
+      await sender('DOM.enable')
+      await sender('Network.enable')
 
-    // Out-of-process iframes need flattened sessions to receive commands.
-    await sender('Target.setAutoAttach', {
-      autoAttach: true,
-      waitForDebuggerOnStart: false,
-      flatten: true
-    })
+      // Out-of-process iframes need flattened sessions to receive commands.
+      await sender('Target.setAutoAttach', {
+        autoAttach: true,
+        waitForDebuggerOnStart: false,
+        flatten: true
+      })
 
-    // Screencast and proxy clients own their listeners on this shared debugger.
-    this.removeDebuggerListeners(guest, state)
-
-    const detachListener = (): void => {
-      state.debuggerAttached = false
-      state.snapshotResult = null
-      state.iframeSessions.clear()
+      // Screencast and proxy clients own their listeners on this shared debugger.
       this.removeDebuggerListeners(guest, state)
+
+      const detachListener = (): void => {
+        state.debuggerAttached = false
+        state.snapshotResult = null
+        state.iframeSessions.clear()
+        this.removeDebuggerListeners(guest, state)
+      }
+
+      const messageListener = createCdpDebuggerMessageListener(guest, state)
+
+      state.debuggerDetachListener = detachListener
+      state.debuggerMessageListener = messageListener
+      guest.debugger.on('detach', detachListener)
+      guest.debugger.on('message', messageListener)
+
+      forgetViewportOnlyDebuggerAttach(guest)
+      keepElectronDebuggerAttached(guest)
+      state.debuggerAttached = true
+    } finally {
+      setupLease.release()
     }
-
-    const messageListener = createCdpDebuggerMessageListener(guest, state)
-
-    state.debuggerDetachListener = detachListener
-    state.debuggerMessageListener = messageListener
-    guest.debugger.on('detach', detachListener)
-    guest.debugger.on('message', messageListener)
-
-    state.debuggerAttached = true
   }
 
   makeCdpSender(guest: WebContents, sessionId?: string): CdpCommandSender {

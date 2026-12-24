@@ -18,6 +18,8 @@ import {
   changeOffscreenPageViewport
 } from '../../backends/offscreen-page-viewport-capture-gate'
 import { withAgentInputInjection } from '../input/agent-input-injection'
+import { assertInputDeliveryAllowed } from '../input/input-delivery-fence'
+import { isOrcaPageSessionEvent } from '../input/guest-frame-input-sessions'
 import { invalidateWheelRouteCache } from '../input/cross-site-frame-wheel-flush'
 import { sendOffscreenPagePointerInput } from '../input/offscreen-frame-pointer-route'
 import {
@@ -92,6 +94,9 @@ export function sendGuestCdpCommand(
         sessionId
       )
       const scaled = scaleGuestCdpInput(guest, rawMethod, rawParams, rawSessionId)
+      if (rawMethod.startsWith('Input.')) {
+        assertInputDeliveryAllowed()
+      }
       const result = trackRemoteCliInput(guest.id, rawMethod, intent, () =>
         guest.debugger.sendCommand(rawMethod, scaled, rawSessionId)
       )
@@ -136,7 +141,10 @@ export function sendGuestCdpCommand(
     return readRemoteCliAdmittedPage(guest.id, async () => {
       const submit = () => {
         assertRemoteCliPageAccess(guest.id)
-        if (sessionId === undefined && viewerOwnsViewport(guest)) {
+        if (
+          (sessionId === undefined || isOrcaPageSessionEvent(guest, sessionId)) &&
+          viewerOwnsViewport(guest)
+        ) {
           const message = 'A connected viewer controls the page viewport.'
           throw new BrowserError('browser_cdp_error', message)
         }

@@ -16,6 +16,7 @@ import { isBrowserExtensionSupportEnabled } from '../browser-extension-support'
 // oxlint-disable-next-line import/no-cycle -- browser subsystem singleton hub (browserManager); breaking it needs DI and test-mock updates, left for a human
 import { findDiscardedBrowserTabForPage } from './browser-extension-discarded-tabs'
 import { isBrowserExtensionSidePanelGuest } from '../side-panel/browser-extension-side-panel-guests'
+import { getBrowserExtensionTabGroupId } from './browser-extension-tab-groups'
 import { canExtensionSeeTabUrl } from '../permissions/browser-extension-tab-url-access'
 import {
   WINDOW_ID_CURRENT,
@@ -244,7 +245,7 @@ function orcaTabFields(entry: BrowserExtensionTabEntry): chrome.tabs.Tab {
     discarded: false,
     autoDiscardable: true,
     incognito: false,
-    groupId: -1,
+    groupId: getBrowserExtensionTabGroupId(contents.session, contents.id),
     status: contents.isLoading() ? 'loading' : 'complete',
     audible: contents.isCurrentlyAudible(),
     mutedInfo: { muted: contents.isAudioMuted() }

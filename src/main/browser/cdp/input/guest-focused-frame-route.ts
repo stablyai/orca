@@ -14,7 +14,13 @@ import { isPlainRecord } from '../../../../shared/validation/plain-record'
 
 export type FocusedFrameRoute =
   // The renderer still validates the editable target when committing text.
-  | { kind: 'widget'; hasFocusedLocalFrame: boolean; contextId?: number }
+  | {
+      kind: 'widget'
+      hasFocusedLocalFrame: boolean
+      contextId?: number
+      /** The probe failed, so where the focus is was never read. */
+      unconfirmed?: true
+    }
   | { kind: 'session'; sessionId: string }
   | { kind: 'unknown' }
 
@@ -175,7 +181,7 @@ export async function resolveFocusedFrameRoute(
       // confirm a focused frame.
       return at.sessionId || at.contextId !== undefined
         ? { kind: 'unknown' }
-        : { kind: 'widget', hasFocusedLocalFrame: false }
+        : { kind: 'widget', hasFocusedLocalFrame: false, unconfirmed: true }
     }
     if (!probe.frameId) {
       return routeFor(at, probe.focusedElement)

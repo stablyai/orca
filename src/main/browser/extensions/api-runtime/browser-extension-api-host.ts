@@ -186,6 +186,21 @@ function listenToSession(sess: Electron.Session): void {
   )
 }
 
+/** Keeps a running worker alive until released, for work Chrome counts as activity. */
+export function holdBrowserExtensionWorker(
+  sess: Electron.Session,
+  extensionId: string
+): () => void {
+  const running = getHostSessionState(sess)?.workers.get(extensionId)?.running
+  let task: Electron.StartTask | null = null
+  try {
+    task = running && !running.isDestroyed() ? running.startTask() : null
+  } catch {
+    // A stopping worker cannot take a task.
+  }
+  return () => task?.end()
+}
+
 /** Called by the session loader whenever a local browser-profile session starts running extensions. */
 export function attachBrowserExtensionApiHostToSession(
   sess: Electron.Session,

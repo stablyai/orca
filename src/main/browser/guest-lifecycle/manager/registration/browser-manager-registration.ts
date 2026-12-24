@@ -18,7 +18,7 @@ import {
   clearBrowserPasskeyRequestForPage,
   syncBrowserPasskeyRequestForGuest
 } from '../../../webauthn/browser-passkey-requests'
-import { noteBrowserPageGuestEvicted } from '../../../extensions/tabs-and-windows/browser-extension-unloaded-pages'
+import { retainBrowserPageGuestOnWindowClose } from '../../../extensions/tabs-and-windows/browser-extension-unloaded-pages'
 
 export type BrowserGuestRegistration = {
   browserPageId?: string
@@ -269,16 +269,14 @@ export abstract class BrowserManagerRegistration extends BrowserManagerGuestPoli
 
   /** Unregister only the browser guests hosted by one closing renderer window. */
   unregisterGuestsForRenderer(rendererWebContentsId: number): void {
-    const ownedTabs: string[] = []
-    for (const [browserTabId, ownerRendererId] of this.rendererWebContentsIdByTabId) {
-      if (ownerRendererId === rendererWebContentsId) {
-        ownedTabs.push(browserTabId)
-      }
-    }
+    const ownedTabs = [...this.rendererWebContentsIdByTabId.entries()]
+      .filter(([, ownerRendererId]) => ownerRendererId === rendererWebContentsId)
+      .map(([browserTabId]) => browserTabId)
     for (const browserTabId of ownedTabs) {
+      const guest = webContents.fromId(this.webContentsIdByTabId.get(browserTabId) ?? -1)
       // Window teardown moves workspaces back to main; treat guests as destroyed, not user-closed tabs.
+      retainBrowserPageGuestOnWindowClose(browserTabId, guest)
       this.unregisterGuest(browserTabId, 'guest-destroyed')
-      noteBrowserPageGuestEvicted(browserTabId)
     }
   }
 

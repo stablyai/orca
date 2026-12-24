@@ -12,7 +12,10 @@ import {
   attemptBrowserGuestUnload,
   canAttemptBrowserGuestUnload
 } from '../guest-lifecycle/navigation/browser-guest-unload-policy'
-import { noteBrowserPageGuestEvicted } from '../extensions/tabs-and-windows/browser-extension-unloaded-pages'
+import {
+  markBrowserPageGuestEvicting,
+  noteBrowserPageGuestEvicted
+} from '../extensions/tabs-and-windows/browser-extension-unloaded-pages'
 import { redactBrowserHistorySnapshot } from '../../../shared/browser/navigation/browser-history-redaction'
 import { rendererPublicationThrottle } from '../../window/visibility/renderer-publication-throttle'
 import {
@@ -229,6 +232,7 @@ export function probeOffscreenPageIdleFree(input: {
         return
       }
       committed = true
+      markBrowserPageGuestEvicting(browserPageId)
       // Tabs closed while freed never come back through this backend; drop their history here.
       for (const [pageId, page] of input.freedPages) {
         if (!isSaved({ browserPageId: pageId, worktreeId: page.worktreeId })) {
