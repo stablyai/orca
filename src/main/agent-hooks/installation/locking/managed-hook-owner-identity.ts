@@ -175,16 +175,6 @@ export async function readManagedHookHostIdentity(): Promise<string> {
   return await hostIdentityPromise
 }
 
-/** Bind a stable SSH identity to one execution runtime before comparing its PIDs. */
-export function scopeManagedHookHostIdentity(
-  executionIdentity: string,
-  hostKeyFingerprint?: string
-): string {
-  return hostKeyFingerprint
-    ? `ssh-host-key:${hostKeyFingerprint}:execution:${executionIdentity}`
-    : executionIdentity
-}
-
 /** null means confirmed missing; undefined means the platform probe was unavailable. */
 export async function readManagedHookProcessIdentity(
   pid: number

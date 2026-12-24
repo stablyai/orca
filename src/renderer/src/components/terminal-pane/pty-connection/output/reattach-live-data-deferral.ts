@@ -8,6 +8,15 @@ import {
 } from './deferred-reattach-live-data-queue'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 
+export type ReattachLiveDataDeferral = {
+  deferredReattachLiveData: DeferredReattachLiveDataQueue | null
+  beginReattachLiveDataDeferral: (ownerGeneration?: number) => void
+  beginReattachLiveDataDeferralIfUnowned: (ownerGeneration?: number) => void
+  reattachLiveDataDeferralDepth: number
+  deferredReattachLiveDataOwners: Map<number, { failed: boolean }>
+  finishReattachLiveDataDeferral: (deliver: boolean, acceptedGeneration?: number) => void
+}
+
 export function bindReattachLiveDataDeferral(session: ConnectPanePtySession): void {
   session.finishReattachLiveDataDeferral = (
     deliver: boolean,

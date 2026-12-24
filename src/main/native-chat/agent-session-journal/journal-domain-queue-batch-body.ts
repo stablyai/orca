@@ -60,7 +60,7 @@ export function combinedQueueBody(
       ' '
     )
     appendText(
-      `${index ? '\n\n---\n\n' : ''}Queued #${index + 1}${typist ? ` (from ${typist})` : ''}\n\n`
+      `${index ? '\n\n---\n\n' : ''}Queued ${index + 1}${typist ? ` (from ${typist})` : ''}\n\n`
     )
     let adjacentText = false
     for (const block of body.blocks) {

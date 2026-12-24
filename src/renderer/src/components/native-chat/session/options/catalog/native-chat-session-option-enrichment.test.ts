@@ -9,6 +9,7 @@ import {
 } from './native-chat-session-option-discovery'
 import {
   ensureNativeChatModelEnrichment,
+  nativeChatModelListKey,
   readNativeChatEnrichedModels,
   resetNativeChatModelEnrichmentForTests,
   subscribeNativeChatEnrichedModels
@@ -587,5 +588,38 @@ describe('TUI native chat model catalog enrichment', () => {
     })
     await flushMicrotasks()
     expect(mockDiscoverRuntimeCommitMessageModels).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps OMP lists apart for workspaces on one host, and re-reads one when its picker opens', async () => {
+    const list = (worktreeId: string, refreshOnDemand: boolean, hiddenId: string | null) => {
+      mockDiscoverRuntimeCommitMessageModels.mockResolvedValueOnce({
+        success: true,
+        catalogOrigin: 'probe',
+        models: ['openai/gpt', 'qwen/coder'].map((id) => ({
+          id,
+          label: id,
+          ...(id === hiddenId ? { hidden: true } : {})
+        }))
+      })
+      ensureNativeChatModelEnrichment({
+        agent: 'omp',
+        hostKey: nativeChatModelListKey('omp', 'wsl:Ubuntu', worktreeId),
+        refreshOnDemand,
+        discover: (callbacks) =>
+          startNativeChatCatalogModelDiscovery('omp', localContext(), 'wsl:Ubuntu', callbacks)
+      })
+      return flushMicrotasks()
+    }
+    const hidden = (worktreeId: string) =>
+      readNativeChatEnrichedModels('omp', nativeChatModelListKey('omp', 'wsl:Ubuntu', worktreeId))
+        ?.filter((model) => model.hidden)
+        .map((model) => model.id)
+
+    await list('wt-1', false, 'openai/gpt')
+    await list('wt-2', false, 'qwen/coder')
+    expect([hidden('wt-1'), hidden('wt-2')]).toEqual([['openai/gpt'], ['qwen/coder']])
+
+    await list('wt-1', true, null)
+    expect([hidden('wt-1'), hidden('wt-2')]).toEqual([[], ['qwen/coder']])
   })
 })

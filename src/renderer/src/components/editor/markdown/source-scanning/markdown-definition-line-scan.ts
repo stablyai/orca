@@ -1,4 +1,4 @@
-import { isMarkdownReferenceLabelWhitespace as isWhitespace } from './markdown-reference-link-normalization'
+import { isWhitespaceCode as isWhitespace } from '../../../../../../shared/text/whitespace-code'
 
 export type MarkdownDefinitionKind = 'footnote' | 'reference'
 
