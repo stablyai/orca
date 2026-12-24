@@ -18,45 +18,67 @@ const STATELESS_NETWORK_COMMAND =
 /** Buffer limits only evict bodies, so a long-lived polling page grows its renderer without bound. */
 export class GuestNetworkRecordRelease {
   private readonly sessions = new Map<string, NetworkSession>()
-  private unanswered = 0
+  private readonly unanswered = new Map<string, Set<Promise<unknown>>>()
 
   constructor(private readonly send: SendCommand) {}
 
-  /** State changes only when Chromium accepts a command; nothing is released while one is unanswered. */
+  /** Nothing is released while a command on the session is unanswered, so settled order is sent order. */
   noteCommand(
     method: string,
     params: Record<string, unknown>,
     sent: Promise<unknown>,
     sessionId = ''
   ): void {
-    if (STATELESS_NETWORK_COMMAND.test(method)) {
-      return
-    }
-    this.unanswered++
-    void sent.then(
-      () => {
-        this.unanswered--
-        if (method === 'Network.disable') {
-          this.sessions.delete(sessionId)
-          return
-        }
-        const session = this.sessions.get(sessionId)
-        const enabling = method === 'Network.enable'
-        this.sessions.set(sessionId, {
-          enableParams: enabling ? params : (session?.enableParams ?? {}),
-          requests: session?.requests ?? 0,
-          pinned: !enabling || (session?.pinned ?? false)
-        })
-      },
-      () => {
-        this.unanswered--
+    const unanswered = this.unanswered.get(sessionId) ?? new Set()
+    this.unanswered.set(sessionId, unanswered.add(sent))
+    const settle = (accepted: boolean): void => {
+      unanswered.delete(sent)
+      // Replaced or gone once the session detached.
+      if (this.unanswered.get(sessionId) !== unanswered) {
+        return
       }
+      if (unanswered.size === 0) {
+        this.unanswered.delete(sessionId)
+      }
+      if (!STATELESS_NETWORK_COMMAND.test(method)) {
+        this.applyCommand(method, params, accepted, sessionId)
+      }
+    }
+    void sent.then(
+      () => settle(true),
+      () => settle(false)
     )
+  }
+
+  private applyCommand(
+    method: string,
+    params: Record<string, unknown>,
+    accepted: boolean,
+    sessionId: string
+  ): void {
+    const session = this.sessions.get(sessionId)
+    const enabling = method === 'Network.enable'
+    if (enabling || method === 'Network.disable') {
+      if (!accepted) {
+        return
+      }
+      if (!enabling) {
+        this.sessions.delete(sessionId)
+        return
+      }
+    }
+    // Pinned even when refused: revoked remote access rejects a setting Chromium already applied.
+    this.sessions.set(sessionId, {
+      enableParams: enabling ? params : (session?.enableParams ?? {}),
+      requests: session?.requests ?? 0,
+      pinned: !enabling || (session?.pinned ?? false)
+    })
   }
 
   noteEvent(method: string, params: Record<string, unknown> | undefined, sessionId = ''): void {
     if (method === 'Target.detachedFromTarget' && typeof params?.sessionId === 'string') {
       this.sessions.delete(params.sessionId)
+      this.unanswered.delete(params.sessionId)
       return
     }
     const session = this.sessions.get(sessionId)
@@ -71,7 +93,7 @@ export class GuestNetworkRecordRelease {
       method !== 'Network.requestWillBeSent' ||
       ++session.requests < MAX_RETAINED_NETWORK_REQUESTS ||
       session.pinned ||
-      this.unanswered > 0
+      this.unanswered.has(sessionId)
     ) {
       return
     }
