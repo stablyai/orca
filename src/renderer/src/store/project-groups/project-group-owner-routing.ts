@@ -1,5 +1,6 @@
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import type { ProjectGroup } from '../../../../shared/project/groups/project-group-types'
+import type { Repo } from '../../../../shared/repository/repo-types'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
@@ -85,4 +86,24 @@ export function isProjectGroupJoinableFromCatalog(
       return groupCatalog !== null && getRuntimeTargetHostId(groupCatalog) === catalogHostId
     })
   )
+}
+
+/** Owner of each Move to group entry, keyed by group id; empty when the project can join them all. */
+export function getProjectGroupMoveTargetHosts(
+  projectGroups: readonly ProjectGroupOwnerRecord[],
+  moveTargets: readonly ProjectGroupOwnerRecord[],
+  project: Pick<Repo, 'connectionId' | 'executionHostId'>
+): ReadonlyMap<string, ExecutionHostId> {
+  const hosts = new Map<string, ExecutionHostId>()
+  const catalog = ipcOrRuntimeTargetForHostId(getRepoExecutionHostId(project))
+  if (!catalog) {
+    return hosts
+  }
+  let hasOtherHost = false
+  for (const group of moveTargets) {
+    const joinable = isProjectGroupJoinableFromCatalog(projectGroups, group.id, catalog)
+    hasOtherHost ||= !joinable
+    hosts.set(group.id, joinable ? getRuntimeTargetHostId(catalog) : getRepoExecutionHostId(group))
+  }
+  return hasOtherHost ? hosts : new Map()
 }
