@@ -79,9 +79,14 @@ export async function reportAdoptedDaemonRuntimes(
         continue
       }
       const helper: BunAotHelper = {
-        child_role: commandLine.includes(DAEMON_JIT_RUNTIME_NAME) ? 'jit_daemon' : 'daemon',
+        child_role: 'daemon',
         daemon_kind: 'terminal',
-        runtime_mode: commandLine.includes(ORCA_INTERNAL_CHILD_FLAG) ? 'bun_aot' : 'electron_node'
+        ...(commandLine.includes(ORCA_INTERNAL_CHILD_FLAG)
+          ? {
+              runtime_mode: 'bun_aot',
+              daemon_build: commandLine.includes(DAEMON_JIT_RUNTIME_NAME) ? 'jit' : 'aot'
+            }
+          : { runtime_mode: 'electron_node' })
       }
       noteDaemonRuntime(launchNonce, helper)
       trackAdoptedDaemon(

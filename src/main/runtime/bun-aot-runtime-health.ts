@@ -7,16 +7,17 @@ import {
   bunAotHelperKey,
   resetHelperSessionHealthForTests,
   setHelperSessionHealthSink,
+  telemetryRole,
   trackHelperExit,
   watchHelperMemory,
+  type BunAotHealthRole,
   type BunAotHelper,
   type BunAotHelperHealthProbe,
   type BunAotRuntimeHealthPayload,
   type BunAotRuntimeHealthSink
 } from './bun-aot-helper-session-health'
-export type { BunAotRuntimeHealthPayload, BunAotRuntimeHealthSink }
+export type { BunAotHealthRole, BunAotRuntimeHealthPayload, BunAotRuntimeHealthSink }
 
-export type BunAotHealthRole = 'daemon' | 'jit_daemon' | 'backend' | 'scanner' | 'sidecar'
 export type BunAotHealthRuntimeMode = 'bun_aot' | 'electron_node'
 
 type DaemonKind = NonNullable<BunAotRuntimeHealthPayload['daemon_kind']>
@@ -169,7 +170,7 @@ export function startBunAotHelperHealthProbe(
   const enrollment = usesBunAotRuntime ? enrollmentForRole(childRole) : undefined
   const helper: BunAotHelper = {
     runtime_mode: runtimeMode,
-    child_role: childRole,
+    ...telemetryRole(childRole, usesBunAotRuntime),
     ...(daemonKind ? { daemon_kind: daemonKind } : {}),
     ...(enrollment ? { enrollment } : {})
   }
@@ -255,7 +256,8 @@ function trackDiagnosticFailure(
   if (
     sink.track({
       runtime_mode: runtimeMode,
-      child_role: childRole,
+      // Only a fallback from Bun carries an enrollment on a Node row.
+      ...telemetryRole(childRole, runtimeMode === 'bun_aot' || enrollment !== undefined),
       ...(details?.daemonKind ? { daemon_kind: details.daemonKind } : {}),
       ...(enrollment ? { enrollment } : {}),
       fallback_reason: fallbackReason,

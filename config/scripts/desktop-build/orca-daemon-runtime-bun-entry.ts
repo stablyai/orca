@@ -6,10 +6,17 @@ import {
 import { enableZodJitlessForBunAot } from '../../../src/shared/schema/lazy-zod-schema'
 import { excludeReservedMemoryFromCoreDumps } from './orca-runtime-core-dump'
 
+declare const __ORCA_DAEMON_VERSION__: string
+
 excludeReservedMemoryFromCoreDumps()
 enableZodJitlessForBunAot()
 
 async function bootDaemon(): Promise<void> {
+  if (process.argv[2] === '--identity') {
+    // The app checks this before it installs a download.
+    process.stdout.write(`${__ORCA_DAEMON_VERSION__} ${process.platform}-${process.arch}\n`)
+    return
+  }
   const childName = process.argv[3] ?? ''
   if (
     process.argv[2] !== ORCA_INTERNAL_CHILD_FLAG ||

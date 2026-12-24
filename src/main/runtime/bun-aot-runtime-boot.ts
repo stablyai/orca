@@ -9,6 +9,7 @@ import {
   ORCA_DISABLE_BUN_AOT_RUNTIME_ENV,
   setInstalledBunAotRuntimePath
 } from '../../shared/runtime/desktop-bun-aot-runtime'
+import type { EventProps } from '../../shared/telemetry/telemetry-event-classification'
 import { track } from '../telemetry/client'
 import {
   bunAotDisabledAfterFailureMarkerPath,
@@ -33,12 +34,7 @@ export type BunAotLifecycleAction =
 
 export function trackBunAotLifecycle(
   action: BunAotLifecycleAction,
-  extra: {
-    enrollment?: BunAotRolloutEnrollment
-    duration_ms?: number
-    bytes?: number
-    error_code?: string
-  } = {}
+  extra: Omit<EventProps<'bun_aot_runtime_lifecycle'>, 'action' | 'platform' | 'arch'> = {}
 ): void {
   const target = resolveBunAotTarget()
   if (target) {

@@ -1,3 +1,4 @@
+import { constants } from 'node:fs'
 import { access } from 'node:fs/promises'
 import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import {
@@ -30,6 +31,7 @@ import {
   trackBunAotRuntimeAutoDisabled,
   writeBunAotDisabledAfterFailureMarker
 } from './bun-aot-runtime-boot'
+import { daemonJitInstallPath } from './daemon-jit-download'
 import { resolveAvailableBunAotBinary } from './bun-aot-runtime-download'
 import {
   setBunAotHelperSwitch,
@@ -58,6 +60,9 @@ const MACOS_STAGED_ROLES: readonly StagedRole[] = [
 const TERMINAL_DAEMON_STAGED_ROLES: readonly StagedRole[] = [{ helper: 'terminal-daemon' }]
 
 const breakers = new Map<BunAotStagedHelper, BunAotCircuitBreaker>()
+let daemonJitPath: string | null = null
+let selectDaemonJit: (() => DaemonJitSelection) | null = null
+let onPolicyFetched: (() => void) | null = null
 let activePolicy: BunAotStagedHelperPolicy | null = null
 let reportTrip: typeof trackBunAotRuntimeAutoDisabled | null = null
 const unreportedTrips: { reason: string; enrollment: BunAotRolloutEnrollment }[] = []
@@ -72,6 +77,37 @@ function adoptPolicy(policy: BunAotStagedHelperPolicy | null): void {
   if (policy && (!activePolicy || policy.revision > activePolicy.revision)) {
     activePolicy = policy
   }
+}
+
+/** `failed` is this app version only; the next one may still use it. */
+export type DaemonJitSelection = 'on' | 'failed' | 'off'
+
+/** Whether this install should have the JIT daemon's file, whatever is on disk. */
+export function daemonJitSelection(): DaemonJitSelection {
+  return process.env[ORCA_DISABLE_BUN_AOT_RUNTIME_ENV] === '1'
+    ? 'off'
+    : (selectDaemonJit?.() ?? 'off')
+}
+
+/** The next daemon start uses it; a running daemon stays as it is. */
+export function setInstalledDaemonJitPath(path: string | null): void {
+  daemonJitPath = path
+}
+
+export function onStagedBunAotPolicyFetched(listener: (() => void) | null): void {
+  onPolicyFetched = listener
+}
+
+async function firstExecutable(paths: readonly string[]): Promise<string | null> {
+  for (const path of paths) {
+    try {
+      await access(path, constants.X_OK)
+      return path
+    } catch {
+      // Not there; try the next place.
+    }
+  }
+  return null
 }
 
 /** Runs before any helper launches, for installs the shared rollout already admits. */
@@ -92,18 +128,17 @@ export async function prepareStagedBunAotHelpers(options: {
   // Another helper's failure leaves no installed path, but must not stop these.
   const binaryPath =
     getInstalledBunAotRuntimePath() ?? (await resolveAvailableBunAotBinary(options))?.path
-  if (!binaryPath) {
+  if (!binaryPath && !options.isPackaged) {
     return
   }
-  const daemonJitPath = daemonJitRuntimePathBeside(binaryPath)
-  const [cachedPolicy, hasDaemonJit] = await Promise.all([
+  const [cachedPolicy, foundDaemonJit] = await Promise.all([
     options.isPackaged
       ? readCachedReleaseAssetPolicyAsync(STAGED_HELPER_POLICY_SPEC, userDataPath, appVersion)
       : null,
-    access(daemonJitPath).then(
-      () => true,
-      () => false
-    ),
+    firstExecutable([
+      ...(binaryPath ? [daemonJitRuntimePathBeside(binaryPath)] : []),
+      daemonJitInstallPath(userDataPath, appVersion)
+    ]),
     ...roles.map(async ({ helper, role }) => {
       const breaker = new BunAotCircuitBreaker({
         tripped: await hasBunAotDisabledAfterFailureMarker(userDataPath, appVersion, helper)
@@ -131,6 +166,24 @@ export async function prepareStagedBunAotHelpers(options: {
     })
   ])
   adoptPolicy(cachedPolicy)
+  daemonJitPath = foundDaemonJit
+  const isAllKilled = (): boolean =>
+    getActiveBunAotRolloutPolicy(userDataPath, appVersion)?.killSwitch === true
+  const decide = (helper: BunAotStagedHelper) =>
+    evaluateBunAotStagedHelper({
+      helper,
+      optIn: enrollment === 'opt_in',
+      optOut: options.isOptedOut(),
+      bucket: options.bucket,
+      policy: activePolicy
+    })
+  const jitHelper = DAEMON_JIT_HELPERS[process.platform]
+  selectDaemonJit = () => {
+    if (!jitHelper || isAllKilled() || !decide(jitHelper).enabled) {
+      return 'off'
+    }
+    return breakers.get(jitHelper)?.isTripped() ? 'failed' : 'on'
+  }
   setStagedBunAotHelperResolver((helper) => {
     const breaker = breakers.get(helper)
     if (!breaker) {
@@ -141,36 +194,28 @@ export async function prepareStagedBunAotHelpers(options: {
       setBunAotHelperSwitch(role, 'breaker')
       return null
     }
-    if (getActiveBunAotRolloutPolicy(userDataPath, appVersion)?.killSwitch === true) {
+    if (isAllKilled()) {
       setBunAotHelperSwitch(role, 'all_killed')
       return null
     }
-    const optOut = options.isOptedOut()
-    const decision = evaluateBunAotStagedHelper({
-      helper,
-      optIn: enrollment === 'opt_in',
-      optOut,
-      bucket: options.bucket,
-      policy: activePolicy
-    })
-    const isJitDaemon = helper === DAEMON_JIT_HELPERS[process.platform]
-    const missing = isJitDaemon && !hasDaemonJit
+    const decision = decide(helper)
+    const isJitDaemon = helper === jitHelper
     setBunAotHelperSwitch(
       role,
       decision.enabled
-        ? missing
+        ? isJitDaemon && !daemonJitPath
           ? 'no_binary'
           : 'on'
         : decision.killSwitched
           ? 'killed'
-          : optOut
+          : options.isOptedOut()
             ? 'opted_out'
             : 'not_in_rollout'
     )
     if (isJitDaemon) {
-      return decision.enabled && hasDaemonJit ? daemonJitPath : null
+      return decision.enabled ? daemonJitPath : null
     }
-    return decision.enabled ? binaryPath : null
+    return decision.enabled ? (binaryPath ?? null) : null
   })
 }
 
@@ -201,7 +246,10 @@ export function startStagedBunAotHelperPolicyLiveUpdates(): void {
     appVersion: environment.getVersion(),
     isPackaged: environment.isPackaged(),
     fetch: (url, init) => getMainHttpClient().fetch(url, init),
-    onFetched: adoptPolicy
+    onFetched: (policy) => {
+      adoptPolicy(policy)
+      onPolicyFetched?.()
+    }
   })
   void updater.start()
   environment.onWillQuit(() => updater.stop())

@@ -108,6 +108,8 @@ export async function launchDaemonChild(
   for (;;) {
     signal?.throwIfAborted()
     const bunRole = daemonBunAotRole(directOptions)
+    // A download or policy change must not move this attempt to Bun after its fallback was ruled out.
+    directOptions.disableDesktopBunAot ||= bunRole === null
     const attemptStartedAt = performance.now()
     try {
       return await launchDaemonChildInEitherScope(directOptions, scopeSupported, signal)
@@ -119,12 +121,7 @@ export async function launchDaemonChild(
         '[daemon] Bun AOT launch failed; falling back to standard runtime:',
         error instanceof Error ? error.message : String(error)
       )
-      recordClassifiedDaemonBunAotFallback(
-        error,
-        attemptStartedAt,
-        options.forkEntryPath,
-        bunRole
-      )
+      recordClassifiedDaemonBunAotFallback(error, attemptStartedAt, options.forkEntryPath, bunRole)
       directOptions = { ...directOptions, disableDesktopBunAot: true, launchNonce: randomUUID() }
     }
   }
