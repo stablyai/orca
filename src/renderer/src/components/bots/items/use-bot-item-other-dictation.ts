@@ -16,7 +16,7 @@ export function useBotItemOtherDictation({
   rowRef: RefObject<HTMLDivElement | null>
   fieldRef: RefObject<HTMLTextAreaElement | null>
   value: string
-  onChange: (next: string) => void
+  onChange: (next: string, caret: number) => void
   active: boolean
 }) {
   const valueRef = useRef(value)
@@ -77,7 +77,7 @@ export function useBotItemOtherDictation({
       valueRef.current = next
       selectionRef.current = { start: caret, end: caret, text: next }
       pendingCaretRef.current = { caret, text: next }
-      onChangeRef.current(next)
+      onChangeRef.current(next, caret)
       return true
     })
   }, [active, fieldRef, rowRef])
