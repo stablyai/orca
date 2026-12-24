@@ -9,13 +9,18 @@ import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtim
 export type UsageHostSettings = Partial<
   Pick<
     GlobalSettings,
-    'minimaxEndpoint' | 'minimaxGroupId' | 'minimaxUsageModels' | 'zcodePlanSite'
+    | 'minimaxEndpoint'
+    | 'minimaxGroupId'
+    | 'minimaxUsageModels'
+    | 'zcodePlanSite'
+    | 'antigravityUsageSource'
   >
 >
 
 export type UsageHostSettingsModel = {
   /** Null while a remote host's values are unknown (loading or unreachable). */
   settings: UsageHostSettings | null
+  targetKind?: RuntimeClientTarget['kind']
   update: (updates: UsageHostSettings) => Promise<void>
 }
 
@@ -24,7 +29,8 @@ function pickUsageHostSettings(settings: Partial<GlobalSettings>): UsageHostSett
     minimaxEndpoint: settings.minimaxEndpoint,
     minimaxGroupId: settings.minimaxGroupId,
     minimaxUsageModels: settings.minimaxUsageModels,
-    zcodePlanSite: settings.zcodePlanSite
+    zcodePlanSite: settings.zcodePlanSite,
+    antigravityUsageSource: settings.antigravityUsageSource
   }
 }
 
@@ -71,6 +77,7 @@ export function useUsageHostSettings(
   if (!ownerEnvironmentId) {
     return {
       settings: pickUsageHostSettings(localSettings),
+      targetKind: 'local',
       update: async (updates) => {
         await updateLocalSettings(updates)
       }
@@ -78,6 +85,7 @@ export function useUsageHostSettings(
   }
   return {
     settings: remote?.environmentId === ownerEnvironmentId ? remote.settings : null,
+    targetKind: 'environment',
     update: async (updates) => {
       try {
         const result = await callRuntimeRpc<{ settings: Partial<GlobalSettings> }>(

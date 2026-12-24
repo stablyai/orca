@@ -27,7 +27,7 @@ import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-w
 import { AGY_HOST_SELECTION } from '../../antigravity/agy-account-selection'
 import { onAntigravityChatAuthChanged } from '../../antigravity/antigravity-chat-route'
 import { AntigravityChatAuthConfigSchema } from '../../../shared/agent-accounts/antigravity/antigravity-chat-auth-config'
-import { createAntigravityAccountUsageRecorder } from '../../rate-limits/providers/antigravity/antigravity-account-usage'
+import { attachAntigravityUsageSource } from '../../antigravity/statusline/antigravity-statusline-wire'
 import {
   installStatusBarUsagePolicySync,
   type ProviderAccountStatusBarVisibilitySource
@@ -153,8 +153,7 @@ export function createProviderAccountServices(
   rateLimits.setKimiHomeResolver(() =>
     resolveKimiHome(resolveLocalAccountUsageTarget(store.getSettings()))
   )
-  rateLimits.setAntigravityFetchTarget(resolveLocalAccountUsageTarget(store.getSettings()))
-  rateLimits.setAntigravityAccountUsageRecorder(createAntigravityAccountUsageRecorder())
+  const onAntigravitySourceSettings = attachAntigravityUsageSource(store, rateLimits)
   rateLimits.setClaudeFetchTarget(getInitialClaudeRateLimitTarget(store.getSettings()))
   const syncAccountRuntimeTargets = createAccountRuntimeTargetSettingsSync(
     rateLimits,
@@ -232,6 +231,7 @@ export function createProviderAccountServices(
         )
       })
     }
+    onAntigravitySourceSettings(updates, settings)
   })
   rateLimits.setClaudeAuthPreparationResolver((target) =>
     claudeRuntimeAuth.prepareForRateLimitFetch(target)
