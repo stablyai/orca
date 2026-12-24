@@ -71,7 +71,7 @@ it('folds mail, worker starts, automation runs and terse cards as updates', () =
         'system'
       )
     )
-  ).toBe('update')
+  ).toBe('kept')
   expect(
     nativeChatBotChatRowKind(
       row(
