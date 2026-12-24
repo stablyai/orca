@@ -2281,8 +2281,8 @@
         "count_other": "{{count}} çalıştırma"
       },
       "botFold": {
-        "ranTimes": "{{count}} kez çalıştırıldı",
-        "didNotFinish": "Tamamlanamayan: {{count}}",
+        "ranTimes": "{{count}} çalıştırma",
+        "didNotFinish": "{{count}} tamamlanamadı",
         "messages": "{{count}} mesaj",
         "since": "Başlangıç: {{time}}",
         "count": "{{count}} güncelleme",

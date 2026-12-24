@@ -2342,7 +2342,7 @@
       },
       "botFold": {
         "ranTimes": "{{count}} execuções",
-        "didNotFinish": "Incompletas: {{count}}",
+        "didNotFinish": "Não concluídas: {{count}}",
         "messages": "{{count}} mensagens",
         "since": "desde {{time}}",
         "count": "{{count}} atualizações",

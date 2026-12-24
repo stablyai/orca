@@ -2296,7 +2296,7 @@
       "botRuns": {
         "today": "Heute",
         "yesterday": "Gestern",
-        "didNotFinish": "Nicht abgeschlossen",
+        "didNotFinish": "Unvollständig",
         "finished": "Abgeschlossen",
         "runs": "Ausführungen",
         "since": "{{count}} Ausführungen seit {{time}}",
@@ -2305,8 +2305,8 @@
         "count_other": "{{count}} Ausführungen"
       },
       "botFold": {
-        "ranTimes": "{{count}}-mal ausgeführt",
-        "didNotFinish": "Nicht abgeschlossen: {{count}}",
+        "ranTimes": "{{count}} Ausführungen",
+        "didNotFinish": "{{count}} unvollständig",
         "messages": "{{count}} Nachrichten",
         "since": "seit {{time}}",
         "count": "{{count}} Updates",
