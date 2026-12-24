@@ -148,3 +148,22 @@ it.skipIf(process.platform === 'win32')(
     expect(await inspect({ bootId: 'boot-a' })).toBe('unknown')
   }
 )
+
+it.skipIf(process.platform === 'win32')(
+  'recognizes a macOS host whose own start report trails ps, but not another incarnation',
+  async () => {
+    const socketPath = '/Users/alice/orca/daemon/daemon-v75.sock'
+    const tokenPath = '/Users/alice/orca/daemon/daemon-v75.token'
+    using _kill = vi.spyOn(process, 'kill').mockReturnValue(true)
+    using _ps = vi.spyOn(processIdentityQuery, 'getPsProcessIdentityAsync').mockResolvedValue({
+      commandLine: `node /app/daemon-entry.js --socket ${socketPath} --token ${tokenPath}`,
+      startedAtMs: 1_798_104_594_000
+    })
+    const inspect = (startedAtMs: number) =>
+      inspectDaemonProcessIdentity(2_147_483_647, socketPath, tokenPath, { startedAtMs })
+
+    // Measured on an M4 MacBook Air.
+    expect(await inspect(1_798_104_595_891)).toBe('match')
+    expect(await inspect(1_798_104_654_000)).toBe('unknown')
+  }
+)

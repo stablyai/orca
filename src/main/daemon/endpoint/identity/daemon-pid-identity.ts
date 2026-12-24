@@ -18,6 +18,8 @@ import {
 
 // Windows OS creation precedes Node self-report; allow bootstrap delays from antivirus or disk pressure.
 const WIN32_START_TIME_TOLERANCE_MS = 10_000
+// macOS ps drops fractions of a second, so a healthy host's own report can trail it by about 2 s.
+const PS_START_TIME_TOLERANCE_MS = 3_000
 
 // Packaged macOS staged the Rust daemon under `Application Support`; its own argv names that path again,
 // which tells one spaced executable path apart from a wrapper followed by a relative argument.
@@ -252,7 +254,7 @@ export async function inspectDaemonProcessIdentity(
     if (!identity) {
       return probeSignalZero() === 'exited' ? 'mismatch' : 'unknown'
     }
-    return verdict(matches(identity.commandLine), identity.startedAtMs, START_TIME_TOLERANCE_MS)
+    return verdict(matches(identity.commandLine), identity.startedAtMs, PS_START_TIME_TOLERANCE_MS)
   }
 }
 
