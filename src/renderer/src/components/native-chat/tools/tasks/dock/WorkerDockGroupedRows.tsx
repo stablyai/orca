@@ -99,6 +99,7 @@ export function WorkerDockGroupedRows({
         <WorkerDockRow
           id={identity.id}
           row={row}
+          only={items.length + elsewhere.length === 1}
           mixed={mixed}
           visible={visible}
           pending={row ? pending.has(row.id) : false}

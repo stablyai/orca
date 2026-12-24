@@ -5,7 +5,12 @@ import { cn } from '@/lib/class-names'
 import { useHeldWorkflowPhases } from './use-held-workflow-phases'
 import { WorkerDockGlyph } from './WorkerDockGlyph'
 import { WorkerDockWorkflowAgentRow } from './WorkerDockWorkflowAgentRow'
-import { WORKFLOW_GLYPH, workflowStateWord } from './worker-dock-workflow-words'
+import {
+  failedCountText,
+  WORKFLOW_GLYPH,
+  workflowPhaseTitle,
+  workflowStateWord
+} from './worker-dock-workflow-words'
 import type {
   WorkflowRunAgent,
   WorkflowRunPhase,
@@ -13,22 +18,12 @@ import type {
   WorkflowRunView
 } from '../../../../../../../shared/agent-status/presentation/workflow-run-view'
 
-function failedCountText(t: Translate, count: number): string {
-  return t('components.native-chat.workflowRun.failedCount', '{{count}} failed', { count })
-}
-
-function phasePlaceholder(t: Translate, index: number): string {
-  return t('components.native-chat.workflowRun.phaseTitle', 'Phase {{index}}', { index })
-}
-
-/** The run row's second line: where a running run stands or done of dispatched, what failed, and
- *  how an ended run ended. `rowState` is what the row itself says when it is not plainly running. */
+/** The run row's words, beside its progress: where a running run stands, what failed, and how an
+ *  ended run ended. `rowState` is what the row itself says when it is not plainly running. */
 export function workerDockWorkflowSummary(
   t: Translate,
   run: WorkflowRunView,
-  rowState = '',
-  /** The open tree already counts the current phase. */
-  treeOpen = false
+  rowState = ''
 ): { visible: string; failed: string; spoken: string } {
   const ending: Partial<Record<WorkflowRunState, string>> = {
     failed: t('components.native-chat.workflowRun.runFailed', 'Run failed'),
@@ -37,20 +32,14 @@ export function workerDockWorkflowSummary(
     unknown: rowState ? '' : workflowStateWord(t, 'unknown')
   }
   const current = run.current
-  const position = current
-    ? t('components.native-chat.workflowRun.phasePosition', 'Phase {{position}}/{{phases}}', {
-        position: current.position,
-        phases: current.count
-      })
-    : ''
-  const { done, total } = current ?? run
-  const visible = [
-    rowState,
-    position,
-    current?.title,
-    current && treeOpen ? '' : `${done}/${total}`,
-    ending[run.state]
-  ]
+  const position =
+    current && current.count > 1
+      ? t('components.native-chat.workflowRun.phasePosition', 'Phase {{position}}/{{phases}}', {
+          position: current.position,
+          phases: current.count
+        })
+      : ''
+  const visible = [rowState, position, current?.title, ending[run.state]]
     .filter(Boolean)
     .join(' · ')
   const failed = run.failed > 0 ? failedCountText(t, run.failed) : ''
@@ -61,7 +50,7 @@ export function workerDockWorkflowSummary(
     t(
       'components.native-chat.workflowRun.progress',
       '{{done}} of {{total}} dispatched agents done',
-      { done, total }
+      { done: run.done, total: run.total }
     ),
     ending[run.state],
     failed
@@ -103,10 +92,7 @@ function Phase({
       onOpen={onOpenAgent}
     />
   )
-  const title =
-    phase.index === null
-      ? t('components.native-chat.workflowRun.unphased', 'Agents')
-      : phase.title || phasePlaceholder(t, phase.index)
+  const title = workflowPhaseTitle(t, phase)
   // Agents counted by the host that the snapshot does not carry.
   const unlisted = phase.hidden - phase.rest.length
   const heading = (

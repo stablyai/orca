@@ -136,7 +136,7 @@ it('draws a plain running worker with no note as one line', () => {
   expect(rowText({ ...running, agent: 'claude' }).text).toBe('Review journal')
 })
 
-it('draws a running worker with a note on two lines, without the agent name', () => {
+it('draws a running worker with its note, without the agent name', () => {
   const { text, label } = rowText({
     ...running,
     agent: 'claude',
@@ -156,7 +156,7 @@ it.each([
   ['starting', 'Starting'],
   ['saving', 'Saving result…'],
   ['stopping', 'Stopping…']
-] as const)('draws a %s worker with its state on line 2', (state, line) => {
+] as const)('draws a %s worker with its state beside its title', (state, line) => {
   expect(rowText({ ...running, agent: 'claude', state, progressNote: 'Old note' }).text).toBe(
     `Review journal${line}`
   )

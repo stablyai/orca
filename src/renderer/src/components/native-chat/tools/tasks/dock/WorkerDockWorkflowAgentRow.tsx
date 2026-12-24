@@ -6,7 +6,8 @@ import type { WorkflowRunAgent } from '../../../../../../../shared/agent-status/
 import { formatNativeChatDuration } from '#shared/native-chat/transcript/turns/native-chat-turn-status'
 import { workflowAgentViewId } from '#shared/native-chat/transcript/subagents/native-chat-workflow-agent-view'
 import { SubagentElapsed } from '../../../subagents/NativeChatSubagentRun'
-import { WorkerDockAgentLine } from './WorkerDockAgentLine'
+import { WorkerDockRowHoverCard } from './WorkerDockRowHoverCard'
+import { WorkerDockRowLine } from './WorkerDockRowLine'
 import { WorkerDockGlyph } from './WorkerDockGlyph'
 import { workerDockAgentFacts } from './worker-dock-agent-facts'
 import { WORKFLOW_GLYPH, workflowStateWord } from './worker-dock-workflow-words'
@@ -55,40 +56,54 @@ export function WorkerDockWorkflowAgentRow({
       : undefined
   return (
     <li data-worker-dock-workflow-agent={state}>
-      <ActivityRowButton
-        disabled={!open}
-        aria-label={[agent.label, word, agent.error, ended, facts].filter(Boolean).join(' · ')}
-        aria-description={activity || undefined}
-        data-native-chat-agent-row={agentId ? workflowAgentViewId(agentId) : undefined}
-        onClick={open}
-        className={cn(
-          'w-full rounded-md px-1 py-1',
-          open &&
-            'hover:bg-accent focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring'
-        )}
-        icon={
-          // The nested title's line is shorter than the icon column.
-          <span className="-mt-1 flex">
-            <WorkerDockGlyph glyph={WORKFLOW_GLYPH[state]} />
-          </span>
+      <WorkerDockRowHoverCard
+        details={
+          facts || activity || agent.error
+            ? {
+                title: agent.label,
+                state: word,
+                time,
+                doing: activity,
+                failure: agent.error,
+                facts
+              }
+            : null
         }
-        nested={{ settled: state !== 'running' && state !== 'failed' }}
-        title={agent.label}
-        meta={
-          <>
-            {plain ? null : word}
-            {!plain && time ? ' · ' : null}
-            {time}
-          </>
-        }
-        detail={
-          agent.error ? (
-            <span className="block break-words text-2xs text-destructive">{agent.error}</span>
-          ) : (
-            <WorkerDockAgentLine activity={activity} facts={facts} />
-          )
-        }
-      />
+      >
+        <ActivityRowButton
+          disabled={!open}
+          aria-label={[agent.label, word, agent.error, ended, facts].filter(Boolean).join(' · ')}
+          aria-description={activity || undefined}
+          data-native-chat-agent-row={agentId ? workflowAgentViewId(agentId) : undefined}
+          onClick={open}
+          className={cn(
+            'w-full rounded-md px-1 py-1',
+            open &&
+              'hover:bg-accent focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring'
+          )}
+          icon={
+            // The nested title's line is shorter than the icon column.
+            <span className="-mt-1 flex">
+              <WorkerDockGlyph glyph={WORKFLOW_GLYPH[state]} />
+            </span>
+          }
+          nested={{ settled: state !== 'running' && state !== 'failed' }}
+          title={
+            <WorkerDockRowLine
+              title={agent.label}
+              detail={agent.error || activity}
+              failed={Boolean(agent.error)}
+            />
+          }
+          meta={
+            <>
+              {plain ? null : word}
+              {!plain && time ? ' · ' : null}
+              {time}
+            </>
+          }
+        />
+      </WorkerDockRowHoverCard>
     </li>
   )
 }

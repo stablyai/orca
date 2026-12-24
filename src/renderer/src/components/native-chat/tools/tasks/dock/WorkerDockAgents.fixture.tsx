@@ -57,7 +57,7 @@ function workflow(phases: [title: string, agents: Agent[]][]): AgentChildWorkVie
 
 const SONNET = 'claude-sonnet-5-6'
 const HAIKU = 'claude-haiku-5-5'
-const done = (id: string, label: string, tokens: number, seconds: number): Agent => ({
+const finishedAgent = (id: string, label: string, tokens: number, seconds: number): Agent => ({
   label,
   state: 'done',
   agentId: id,
@@ -89,9 +89,9 @@ const AUDIT = child('wf-audit', 'workflow', 'Audit slow screens', ago(214), {
     [
       'Scan',
       [
-        done('s1', 'scan:sidebar', 18_400, 62),
-        done('s2', 'scan:terminal', 24_100, 71),
-        done('s3', 'scan:diff-view', 21_900, 58)
+        finishedAgent('s1', 'scan:sidebar', 18_400, 62),
+        finishedAgent('s2', 'scan:terminal', 24_100, 71),
+        finishedAgent('s3', 'scan:diff-view', 21_900, 58)
       ]
     ],
     [
@@ -116,7 +116,7 @@ const FAILED_RUN = child('wf-links', 'workflow', 'Check the sample links', ago(3
     [
       'Check',
       [
-        done('c1', 'check:guides', 9_100, 31),
+        finishedAgent('c1', 'check:guides', 9_100, 31),
         {
           label: 'check:reference',
           state: 'failed',
@@ -267,6 +267,48 @@ const chat = (views: AgentChildWorkView[], width = 620, open = true) =>
 export const workflowRunning = chat([AUDIT])
 export const workflowFolded = chat([AUDIT, FAILED_RUN], 620, false)
 export const workflowWithFailures = chat([AUDIT, FAILED_RUN])
+const lane = (
+  id: string,
+  name: string,
+  done: number,
+  total: number,
+  started: number,
+  tokens: number
+) =>
+  child(id, 'workflow', name, ago(started), {
+    totalTokens: tokens,
+    workflow: workflow([
+      [
+        'Build',
+        Array.from({ length: Math.min(3, total) }, (_, at) =>
+          at < done
+            ? finishedAgent(`${id}-b${at}`, `build:${at + 1}`, 21_000, 60)
+            : running(`${id}-b${at}`, `build:${at + 1}`, 'Bash', 'Run the sample checks', 9_000, 40)
+        )
+      ],
+      [
+        'Review',
+        Array.from({ length: Math.max(0, total - 3) }, (_, at) =>
+          at + 3 < done
+            ? finishedAgent(`${id}-r${at}`, `review:${at + 1}`, 21_000, 60)
+            : running(`${id}-r${at}`, `review:${at + 1}`, 'Read', 'src/example/list.ts', 9_000, 40)
+        )
+      ]
+    ])
+  })
+export const manyWorkflows = chat(
+  [
+    lane('l1', 'sample-lane-rework', 4, 5, 2001, 602_900),
+    lane('l2', 'sample-lane-rework', 2, 3, 2000, 678_500),
+    lane('l3', 'sample-lane-rework', 3, 4, 1999, 500_600),
+    lane('l4', 'sample-lane-rework', 5, 6, 1996, 352_200),
+    FAILED_RUN,
+    lane('l5', 'example-issue-repro', 0, 1, 1993, 56_300),
+    lane('l6', 'example-issue-repro', 0, 1, 1991, 280_600),
+    lane('l7', 'sample-lane-rework', 0, 1, 1248, 288_300)
+  ],
+  720
+)
 export const workflowNarrow = chat([AUDIT], 340)
 export const codexAgents = chat(CODEX)
 export const antigravityAgents = chat(ANTIGRAVITY)

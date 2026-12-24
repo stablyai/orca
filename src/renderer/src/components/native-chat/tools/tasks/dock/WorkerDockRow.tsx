@@ -12,7 +12,8 @@ import { WorkerDockRowDetail } from './WorkerDockRowDetail'
 import { WorkerDockWorkflowTree, workerDockWorkflowSummary } from './WorkerDockWorkflowTree'
 import type { WorkflowRunView } from '../../../../../../../shared/agent-status/presentation/workflow-run-view'
 import type { WorkerDockExpandedDetail } from './worker-dock-open'
-import { WorkerDockAgentLine } from './WorkerDockAgentLine'
+import { WorkerDockRowHoverCard, type WorkerDockRowDetails } from './WorkerDockRowHoverCard'
+import { WorkerDockRowLine, WorkerDockWorkflowProgress } from './WorkerDockRowLine'
 import { WorkerDockGlyph } from './WorkerDockGlyph'
 import { workerDockAgentFacts } from './worker-dock-agent-facts'
 import { useWorkerDockLiveTool } from './use-worker-dock-live-tool'
@@ -83,12 +84,13 @@ function workerDockAgentLabel(agent: AgentType | null | undefined, t: Translate)
   return formatAgentTypeLabel(agent, t('components.native-chat.workerDock.unknownAgent', 'Agent'))
 }
 
-/** One panel row: status mark, title and age, over a state other than plain running or its note
- *  when it has one; on hover or focus Stop or Clear cover the age. A row whose details have not
+/** One panel row on one line: status mark, title, what it does now (its state when that is not plain
+ *  running, or its note) and age; hovering shows the rest. On hover or focus Stop or Clear cover the age. A row whose details have not
  *  arrived yet keeps the same button, so focus on it survives their arrival. */
 export const WorkerDockRow = memo(function WorkerDockRow({
   id,
   row,
+  only = false,
   mixed,
   visible,
   pending,
@@ -100,6 +102,8 @@ export const WorkerDockRow = memo(function WorkerDockRow({
   /** The identity's id, for a row whose details are still loading. */
   id?: string
   row: WorkerDockRowView | undefined
+  /** The list's one row, so a running run has room to show its agents. */
+  only?: boolean
   mixed: boolean
   visible: boolean
   pending: boolean
@@ -117,12 +121,12 @@ export const WorkerDockRow = memo(function WorkerDockRow({
   }
   const rowId = row?.id ?? id ?? ''
   const workflow = row?.workflow
-  // A running run shows its agents without a press, and ending never folds it under the pointer;
+  // A running run alone shows its agents without a press, and ending never folds it under the pointer;
   // the user's own choice outranks both.
   const [pointerOnTree, setPointerOnTree] = useState(false)
   const treeOpen =
     workflow !== undefined &&
-    (opened?.get(rowId) ?? (workflow.state === 'running' || pointerOnTree))
+    (opened?.get(rowId) ?? ((only && workflow.state === 'running') || pointerOnTree))
   const loading = t('components.native-chat.workerDock.loadingWorker', 'Loading worker…')
   const title = row ? workerDockRowTitle(row) : loading
   const activity = row ? workerDockActivityBadge(row) : null
@@ -135,8 +139,7 @@ export const WorkerDockRow = memo(function WorkerDockRow({
     ? workerDockWorkflowSummary(
         t,
         workflow,
-        row?.state === 'unavailable' || row?.state === 'coordinator' ? state : '',
-        treeOpen
+        row?.state === 'unavailable' || row?.state === 'coordinator' ? state : ''
       )
     : null
   // A remote chat's worker is shown, not driven, here: its label says where to act instead.
@@ -179,118 +182,137 @@ export const WorkerDockRow = memo(function WorkerDockRow({
   ]
     .filter(Boolean)
     .join(' · ')
-  // Line 2 only when it says something the icon and title do not: a state other than plain running,
-  // else its note (the label above also says when the note was written).
+  // Only what the icon and title do not say: a state other than plain running, else its note (the
+  // label above also says when the note was written).
   const detail = row
     ? [row.state !== 'running' ? state : progressNote, failure || doing].filter(Boolean).join(' · ')
     : ''
-  const twoLines = Boolean(detail || facts || workflow)
+  const details: WorkerDockRowDetails | null =
+    row && !expandedDetail && (detail || facts || (workflow && !treeOpen))
+      ? {
+          title,
+          state: workflowSummary?.visible || state,
+          time: <WorkerDockRowTime row={row} visible={visible} />,
+          doing,
+          note: progress,
+          failure: failure || (workflow && row.reason) || '',
+          facts,
+          run: treeOpen ? undefined : workflow
+        }
+      : null
   return (
     <div
       data-worker-dock-row={rowId}
       data-worker-dock-state={row?.state ?? 'loading'}
       data-worker-dock-expanded={expandedDetail ? 'true' : undefined}
-      className={cn('min-w-0 rounded-md text-foreground', expandedDetail && 'bg-accent/40')}
+      className={cn(
+        '@container/dock-row min-w-0 rounded-md text-foreground',
+        expandedDetail && 'bg-accent/40'
+      )}
     >
       <div
         // `isolate` keeps the status mark's z-index (below) inside this row header.
         className="group/worker relative isolate flex min-w-0 rounded-md hover:bg-accent has-focus-visible:bg-accent"
       >
         {/* The open button stretches over the row header, so a press anywhere there opens or toggles it. */}
-        <ActivityRowButton
-          data-worker-dock-open={rowId}
-          aria-label={label}
-          aria-description={doing || undefined}
-          aria-disabled={row ? undefined : true}
-          aria-expanded={
-            workflow ? treeOpen : expandedDetail ? true : wasExpanded ? false : undefined
-          }
-          aria-controls={expandedDetail || treeOpen ? detailId : undefined}
-          className={cn(
-            expandedDetail ? 'pb-1 pt-2' : twoLines ? 'py-2' : 'py-1.5',
-            'after:absolute after:inset-0 after:rounded-md focus-visible:ring-0 focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-ring'
-          )}
-          onClick={(event) => {
-            if (workflow) {
-              opened?.set(rowId, !treeOpen)
-            } else if (row) {
-              onOpen(row, event.currentTarget)
+        <WorkerDockRowHoverCard details={details}>
+          <ActivityRowButton
+            data-worker-dock-open={rowId}
+            aria-label={label}
+            aria-description={doing || undefined}
+            aria-disabled={row ? undefined : true}
+            aria-expanded={
+              workflow ? treeOpen : expandedDetail ? true : wasExpanded ? false : undefined
             }
-          }}
-          icon={
-            // Painted over the row's hover fill. Decorative: a press reaches the row.
-            <span className="pointer-events-none relative z-20 flex h-5 w-3 items-center justify-center">
-              {row?.kind === 'worker' ? (
-                <NativeChatEventIcon
-                  badge={activity ?? workerDockBadge(row)}
-                  staticWorkingBadge
-                  badgeClassName="group-hover/worker:bg-accent group-focus-within/worker:bg-accent"
-                >
-                  <AgentTypeIcon agentType={row.agent ?? null} size={14} />
-                </NativeChatEventIcon>
-              ) : (
-                <WorkerDockGlyph
-                  glyph={row && workflow?.state !== 'stopped' ? workerDockGlyph(row) : 'queued'}
-                />
-              )}
-            </span>
-          }
-          title={
-            // A command reads as mono; a loading row is muted.
-            <span
-              className={cn(
-                row?.kind === 'command' && 'font-mono text-xs font-normal',
-                !row && 'text-muted-foreground'
-              )}
-            >
-              {title}
-            </span>
-          }
-          meta={
-            row && (row.changedAt !== null || workflow) ? (
-              <span className="flex items-center gap-1">
-                <WorkerDockRowTime row={row} visible={visible} />
-                {workflow ? (
-                  <ChevronRight
-                    aria-hidden="true"
-                    className={cn('size-3', treeOpen && 'rotate-90')}
+            aria-controls={expandedDetail || treeOpen ? detailId : undefined}
+            className={cn(
+              expandedDetail && 'pb-1 pt-2',
+              'after:absolute after:inset-0 after:rounded-md focus-visible:ring-0 focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-ring'
+            )}
+            onClick={(event) => {
+              if (workflow) {
+                opened?.set(rowId, !treeOpen)
+              } else if (row) {
+                onOpen(row, event.currentTarget)
+              }
+            }}
+            icon={
+              // Painted over the row's hover fill. Decorative: a press reaches the row.
+              <span className="pointer-events-none relative z-20 flex h-5 w-3 items-center justify-center">
+                {row?.kind === 'worker' ? (
+                  <NativeChatEventIcon
+                    badge={activity ?? workerDockBadge(row)}
+                    staticWorkingBadge
+                    badgeClassName="group-hover/worker:bg-accent group-focus-within/worker:bg-accent"
+                  >
+                    <AgentTypeIcon agentType={row.agent ?? null} size={14} />
+                  </NativeChatEventIcon>
+                ) : (
+                  <WorkerDockGlyph
+                    glyph={row && workflow?.state !== 'stopped' ? workerDockGlyph(row) : 'queued'}
                   />
-                ) : null}
+                )}
               </span>
-            ) : undefined
-          }
-          // Hidden while Stop or Clear shows over it, so a wide age never peeks out beside the action.
-          metaClassName={
-            pending
-              ? 'group-has-[[data-worker-dock-action]]/worker:invisible'
-              : 'group-[:hover:has([data-worker-dock-action])]/worker:invisible group-[:focus-within:has([data-worker-dock-action])]/worker:invisible [@media(pointer:coarse)]:group-has-[[data-worker-dock-action]]/worker:invisible'
-          }
-          detail={
-            workflowSummary ? (
-              <WorkerDockAgentLine
-                activity={
-                  // The failure count stays whole; what is cut is where the run stands.
-                  <span className="flex min-w-0 tabular-nums">
-                    <span className="min-w-0 truncate">{workflowSummary.visible}</span>
-                    {workflowSummary.failed ? (
-                      <span className="shrink-0 whitespace-pre text-destructive">
-                        {` · ${workflowSummary.failed}`}
-                      </span>
-                    ) : null}
+            }
+            title={
+              <WorkerDockRowLine
+                title={
+                  // A command reads as mono; a loading row is muted.
+                  <span
+                    className={cn(
+                      row?.kind === 'command' && 'font-mono text-xs font-normal',
+                      !row && 'text-muted-foreground'
+                    )}
+                  >
+                    {title}
                   </span>
                 }
-                facts={facts}
-              />
-            ) : twoLines ? (
-              <WorkerDockAgentLine
-                activity={
-                  detail && failure ? <span className="text-destructive">{detail}</span> : detail
+                detail={
+                  workflowSummary ? (
+                    // The failure count comes first, so it is never what is cut.
+                    <>
+                      {workflowSummary.failed ? (
+                        <span className="text-destructive">{workflowSummary.failed}</span>
+                      ) : null}
+                      <span className="@max-[24rem]/dock-row:hidden">
+                        {workflowSummary.failed && workflowSummary.visible ? ' · ' : null}
+                        {workflowSummary.visible}
+                      </span>
+                    </>
+                  ) : (
+                    detail
+                  )
                 }
-                facts={facts}
+                failed={Boolean(failure)}
+                end={workflow ? <WorkerDockWorkflowProgress run={workflow} /> : null}
               />
-            ) : undefined
-          }
-        />
+            }
+            meta={
+              row && (row.changedAt !== null || workflow) ? (
+                <span
+                  className={cn(
+                    'flex items-center gap-1',
+                    workflow && 'justify-end @min-[24rem]/dock-row:min-w-24'
+                  )}
+                >
+                  <WorkerDockRowTime row={row} visible={visible} />
+                  {workflow ? (
+                    <ChevronRight
+                      aria-hidden="true"
+                      className={cn('size-3', treeOpen && 'rotate-90')}
+                    />
+                  ) : null}
+                </span>
+              ) : undefined
+            }
+            // Hidden while Stop or Clear shows over it, so a wide age never peeks out beside the action.
+            metaClassName={
+              pending
+                ? 'group-has-[[data-worker-dock-action]]/worker:invisible'
+                : 'group-[:hover:has([data-worker-dock-action])]/worker:invisible group-[:focus-within:has([data-worker-dock-action])]/worker:invisible [@media(pointer:coarse)]:group-has-[[data-worker-dock-action]]/worker:invisible'
+            }
+          />
+        </WorkerDockRowHoverCard>
         {/* Over the age on hover or focus, so at rest the title has the row's whole width. At rest it
             is transparent and takes no presses (a press there opens the row), but stays in the
             accessibility tree and the tab order; focus inside the row shows it. */}
@@ -299,8 +321,8 @@ export const WorkerDockRow = memo(function WorkerDockRow({
           className={cn(
             // Empty (no action applies), it draws nothing, so it never covers the age.
             'pointer-events-none absolute right-1.5 flex items-center gap-1 rounded-[4px] bg-accent pl-1 [&:not(:has(button,svg))]:hidden',
-            // Centered on a one-line row, so a touch-sized action stays inside it.
-            twoLines ? 'top-1.5' : 'top-1/2 -translate-y-1/2',
+            // Centered, so a touch-sized action stays inside the row.
+            'top-1/2 -translate-y-1/2',
             pending
               ? 'opacity-100 [&>*]:pointer-events-auto'
               : // Takes presses whenever it shows. Hover is not gated on (hover: hover): Linux can report
