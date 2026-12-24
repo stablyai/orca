@@ -191,7 +191,8 @@ export function reserveGroupMailTurn(
     !first ||
     roots.length !== mails.length ||
     roots.some(
-      (root) => root.rootRequestId !== first.rootRequestId || !rootActive(groups, group, member, root)
+      (root) =>
+        root.rootRequestId !== first.rootRequestId || !rootActive(groups, group, member, root)
     )
   ) {
     throw new Error('This mail is outside the active group request; it was not delivered.')

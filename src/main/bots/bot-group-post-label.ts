@@ -5,7 +5,13 @@ import type { BotGroupMessage } from '../../shared/bots/bot-group'
 export function botGroupPostLabel(
   original: Pick<
     BotGroupMessage,
-    'author' | 'automationRun' | 'memorySource' | 'fromItems' | 'fromReports' | 'fromChat' | 'posted'
+    | 'author'
+    | 'automationRun'
+    | 'memorySource'
+    | 'fromItems'
+    | 'fromReports'
+    | 'fromChat'
+    | 'posted'
   >
 ): string {
   if (original.posted && original.author.kind === 'bot') {

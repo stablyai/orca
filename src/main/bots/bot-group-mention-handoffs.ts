@@ -59,13 +59,12 @@ export async function handOffGroupMentions(
     }
     const bots = groups.runtime.bots.list()
     const named =
-      active(turn.botId, turn.sessionId) &&
-      !isGroupRequestChainStopped(groups, root, rootSequence)
-      ? botGroupReplyMentions(await blankMarkdown(reply.full), room, bots, turn.botId).filter(
-          ({ id }) =>
-            active(id) && !mailed.has(id) && bots.some((bot) => bot.id === id && !bot.paused)
-        )
-      : []
+      active(turn.botId, turn.sessionId) && !isGroupRequestChainStopped(groups, root, rootSequence)
+        ? botGroupReplyMentions(await blankMarkdown(reply.full), room, bots, turn.botId).filter(
+            ({ id }) =>
+              active(id) && !mailed.has(id) && bots.some((bot) => bot.id === id && !bot.paused)
+          )
+        : []
     if (!isCurrent()) {
       return []
     }
