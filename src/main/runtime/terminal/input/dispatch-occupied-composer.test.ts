@@ -6,11 +6,15 @@ import {
   createRuntime,
   insertDirectRunMessage,
   isMailboxPointer,
+  PANE_KEY,
   pointerCount,
   PTY_ID,
+  SECOND_PANE_KEY,
   temporaryDirectories,
   TERMINAL_HANDLE
 } from '../../orchestration/mailbox/terminal-pointer/orchestration-mailbox-notification-test-harness'
+import { createRootDispatch } from '../../orchestration/db/root-dispatch-test-fixture'
+import type { OrchestrationDb } from '../../orchestration/db/orchestration-db'
 import { startHeldPromptPane } from './held-agent-prompt-pane.test-support'
 
 afterEach(() => {
@@ -101,45 +105,108 @@ it.each<{
   }
 )
 
-it('dispatches while the composer holds a mail notice that still waits for its Enter', async () => {
-  vi.useFakeTimers()
-  const db = createDatabase('orca-dispatch-over-mail-notice-')
+async function startClaudeMailPane(db: OrchestrationDb) {
   const { runtime, write } = await createRuntime(db, {
     launchAgent: 'claude',
     foregroundProcess: 'claude',
     size: { cols: 240, rows: 40 }
   })
+  await runtime.listTerminals()
+  let seq = 0
+  const paint = (data: string): Promise<unknown> => {
+    runtime.onPtyData(PTY_ID, data, ++seq)
+    return runtime.serializeMainTerminalBuffer(PTY_ID)
+  }
+  write.mockImplementation((_ptyId: string, data: string) => {
+    if (isMailboxPointer(data)) {
+      void paint(claude(data.trim()))
+    }
+    return true
+  })
+  await paint(`\x1b]0;✳ Claude Code\x07${claude('')}`)
+  await vi.advanceTimersByTimeAsync(4_000)
+  return {
+    runtime,
+    write,
+    paint,
+    written: () => write.mock.calls.map(([, data]) => String(data)),
+    dispatch: async (): Promise<unknown> => {
+      const cancel = new AbortController()
+      const settled = runtime
+        .sendTerminalAgentPrompt(TERMINAL_HANDLE, 'Carry out the task.', {
+          inputKind: 'orchestration',
+          refuseComposerDraft: true,
+          signal: cancel.signal
+        })
+        .catch((error: unknown) => error)
+      await vi.advanceTimersByTimeAsync(100)
+      cancel.abort()
+      return settled
+    }
+  }
+}
+
+it('dispatches while the composer holds a mail notice that still waits for its Enter', async () => {
+  vi.useFakeTimers()
+  const db = createDatabase('orca-dispatch-over-mail-notice-')
   try {
-    await runtime.listTerminals()
-    let seq = 1
-    write.mockImplementation((_ptyId: string, data: string) => {
-      if (isMailboxPointer(data)) {
-        runtime.onPtyData(PTY_ID, claude(data.trim()), ++seq)
-      }
-      return true
-    })
-    runtime.onPtyData(PTY_ID, `\x1b]0;✳ Claude Code\x07${claude('')}`, seq)
-    await runtime.serializeMainTerminalBuffer(PTY_ID)
-    await vi.advanceTimersByTimeAsync(4_000)
+    const pane = await startClaudeMailPane(db)
     insertDirectRunMessage(db, createBoundRun(db, 'Mail, then a dispatch').id, 'Incoming update')
-    runtime.deliverPendingMessagesForHandle(TERMINAL_HANDLE)
-    await runtime.serializeMainTerminalBuffer(PTY_ID)
-    expect(pointerCount(write)).toBe(1)
+    pane.runtime.deliverPendingMessagesForHandle(TERMINAL_HANDLE)
+    await pane.runtime.serializeMainTerminalBuffer(PTY_ID)
+    expect(pointerCount(pane.write)).toBe(1)
 
-    const cancel = new AbortController()
-    const sent = runtime.sendTerminalAgentPrompt(TERMINAL_HANDLE, 'Carry out the task.', {
-      inputKind: 'orchestration',
-      refuseComposerDraft: true,
-      signal: cancel.signal
+    await pane.dispatch()
+    expect(pane.written()).not.toContain('\r')
+    expect(pane.written().at(-1)).toContain('Carry out the task.')
+  } finally {
+    db.close()
+  }
+})
+
+it('dispatches over a mail notice left without its Enter, but not once text is typed after it', async () => {
+  vi.useFakeTimers()
+  const db = createDatabase('orca-dispatch-over-dropped-notice-')
+  try {
+    const pane = await startClaudeMailPane(db)
+    const run = db.createRun({
+      objective: 'parent',
+      coordinatorHandle: 'term_parent',
+      coordinatorPaneKey: SECOND_PANE_KEY
     })
-    const settled = sent.catch((error: unknown) => error)
-    await vi.advanceTimersByTimeAsync(100)
+    const dispatch = createRootDispatch(
+      db,
+      db.createTask({ spec: 'worker task', runId: run.id }).id,
+      TERMINAL_HANDLE,
+      PANE_KEY,
+      undefined,
+      pane.runtime.getTerminalProcessIncarnation(TERMINAL_HANDLE) ?? undefined
+    )
+    const mailbox = `dispatch:${dispatch.id}`
+    db.insertMessage({
+      from: 'term_parent',
+      to: mailbox,
+      subject: 'parent reply',
+      type: 'status',
+      runId: run.id
+    })
+    pane.runtime.deliverPendingMessagesForHandle(mailbox)
+    await pane.runtime.serializeMainTerminalBuffer(PTY_ID)
+    expect(pointerCount(pane.write)).toBe(1)
+    const notice = pane.written()[0].trim()
 
-    const written = write.mock.calls.map(([, data]) => String(data))
-    expect(written).not.toContain('\r')
-    expect(written.at(-1)).toContain('Carry out the task.')
-    cancel.abort()
-    await settled
+    db.completeDispatch(dispatch.id)
+    await vi.advanceTimersByTimeAsync(5_000)
+    expect(pane.written()).toHaveLength(1)
+
+    await pane.paint(claude(`${notice} and my own words`))
+    expect(await pane.dispatch()).toMatchObject({ code: 'agent_prompt_composer_not_empty' })
+    expect(pane.written()).toHaveLength(1)
+
+    await pane.paint(claude(notice))
+    await pane.dispatch()
+    expect(pane.written()).not.toContain('\r')
+    expect(pane.written().at(-1)).toContain('Carry out the task.')
   } finally {
     db.close()
   }

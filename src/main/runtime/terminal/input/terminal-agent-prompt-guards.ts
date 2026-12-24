@@ -130,11 +130,7 @@ export abstract class OrcaRuntimeWithAgentPromptWriteGuards extends OrcaRuntimeW
         this.throwIfAgentPromptPermissionReturned(baseline, current)
       }
       this.assertAgentPromptPermissionSafe(baseline, current)
-      // Orca's own mail notice may sit in the box until its Enter; the sender can't clear it.
-      if (
-        options.refuseComposerDraft &&
-        !this.orchestrationMailboxPointerDelivery.hasFlight(ptyId)
-      ) {
+      if (options.refuseComposerDraft && !this.composerHoldsOwnMailNotice(ptyId)) {
         assertAgentComposerEmpty(
           handle,
           this.readWholeScreenModel(ptyId),
@@ -161,6 +157,15 @@ export abstract class OrcaRuntimeWithAgentPromptWriteGuards extends OrcaRuntimeW
         this.assertAgentPromptPermissionSafe(baseline, current)
       }
     }
+  }
+
+  /** Orca's own notice, waiting for its Enter or left behind without one: the sender can't clear it. */
+  private composerHoldsOwnMailNotice(ptyId: string): boolean {
+    if (this.orchestrationMailboxPointerDelivery.hasFlight(ptyId)) {
+      return true
+    }
+    const notice = this.terminalRunFacts.readTypedMailNotice(ptyId)
+    return notice !== null && this.verifyDeferredMailPointerInComposer(ptyId, notice) === 'matched'
   }
 
   /** Runs the async submit gate before Enter: a worker brief (`withholdSubmitOnDialog`) first reads
