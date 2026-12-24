@@ -1,6 +1,7 @@
 import {
   LOCAL_EXECUTION_HOST_ID,
-  getRepoExecutionHostId
+  getRepoExecutionHostId,
+  isRepoOnCatalogHost
 } from '../../../shared/execution-host/execution-host'
 import { isFolderRepo } from '../../../shared/repository/repo-kind'
 import { getGitCurrentBranchNameStrict } from '../../../shared/git/refs/git-current-branch'
@@ -165,7 +166,12 @@ async function lookupContext(
     // 'none' and 'incomplete' (scan bound reached) both name from the workspace's changes.
   }
   const worktreePath = splitWorktreeIdForFilesystem(worktreeId)?.worktreePath
-  if (parseWorkspaceKey(worktreeId)?.type === 'folder' || !worktreePath) {
+  const repo = deps.getRepo(getRepoIdFromWorktreeId(worktreeId))
+  if (
+    parseWorkspaceKey(worktreeId)?.type === 'folder' ||
+    !worktreePath ||
+    (repo && isFolderRepo(repo))
+  ) {
     return {
       kind: 'outcome',
       outcome: { kind: 'ineligible', reason: 'first-message-unavailable' }
@@ -215,11 +221,15 @@ export async function getFirstWorkRetryAvailability(
     return pending ? { available: true, runningAttemptId: null } : unavailable
   }
   const repo = deps.getRepo(getRepoIdFromWorktreeId(worktreeId))
+  if (repo && isFolderRepo(repo)) {
+    const pending =
+      isRepoOnCatalogHost(repo) && deps.isPendingFirstAgentMessageRename?.(worktreeId) === true
+    return pending ? { available: true, runningAttemptId: null } : unavailable
+  }
   const worktreePath = splitWorktreeIdForFilesystem(worktreeId)?.worktreePath
   if (
     !repo ||
     !worktreePath ||
-    isFolderRepo(repo) ||
     resolveGitRouteForHost(getRepoExecutionHostId(repo)).kind !== 'local' ||
     !deps.canRenameOrcaCreatedBranch(worktreeId)
   ) {
