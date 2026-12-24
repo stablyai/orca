@@ -256,6 +256,9 @@ export function planSidebarFeedRows(
         filterRepoIds: view.filters.filterRepoIds,
         hiddenProjects
       })
+  const hostScoped = projectWindowScope
+    ? false
+    : view.workspaceHostScope !== ALL_EXECUTION_HOSTS_SCOPE || view.visibleWorkspaceHostIds !== null
   const plan = planSidebarRows({
     groupBy,
     sortBy: view.sortBy,
@@ -290,7 +293,8 @@ export function planSidebarFeedRows(
     defaultHostId,
     pinnedDisplayPolicy: view.pinnedDisplayPolicy,
     filterRepoIds: effectiveFilters.filterRepoIds,
-    hiddenProjects
+    hiddenProjects,
+    hostScoped
   })
   return {
     visibleWorktrees,
@@ -304,10 +308,7 @@ export function planSidebarFeedRows(
       hostOptions,
       normalizeExecutionHostOrder(view.workspaceHostOrder ?? domains.desktop?.workspaceHostOrder)
     ),
-    hostScoped: projectWindowScope
-      ? false
-      : view.workspaceHostScope !== ALL_EXECUTION_HOSTS_SCOPE ||
-        view.visibleWorkspaceHostIds !== null,
+    hostScoped,
     ...(projectWindowScope ? { projectWindowScope } : {})
   }
 }
