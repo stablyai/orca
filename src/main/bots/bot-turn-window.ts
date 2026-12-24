@@ -101,8 +101,7 @@ function stampedAsker(
   }
 }
 
-/** One turn's messages, such as exactly those the running turn accepted (its opener and the steers
- *  its provider took) with `sends` over their submissions; `index` 0 is the newest turn. Null when
+/** One turn's messages with `sends` over their submissions; `index` 0 is the newest turn. Null when
  *  no message in it opened a turn, such as a turn only a worker's report woke. */
 export function readTurnWindow(
   window: readonly AgentJournalRenderItem[],
@@ -189,6 +188,9 @@ export function readTurnWindow(
           ? runActsFor(entry.reading.run, personName)
           : lookups.conversationActsFor
     )
+    const sentByAgentCli = openers.some(
+      ({ item: { body } }) => body.kind === 'message' && body.typedBy?.by === 'agent'
+    )
     const ran = openers.some((entry) => entry.reading.kind === 'conversation' && entry.reading.run)
     // Only the newest turn: one a worker's report reads back to is not the turn now running.
     const typedByOwner = index === 0 && window.every((item) => typedInOrcaByOwner(item, sends))
@@ -221,6 +223,7 @@ export function readTurnWindow(
       ...(index === 0 ? originOf(openers.map((entry) => entry.reading.wokenAt ?? undefined)) : {}),
       ...(typedByOwner ? { typedByOwner: true as const } : {}),
       ...(typedByAnother ? { typedByAnother: true as const } : {}),
+      ...(sentByAgentCli ? { sentByAgentCli: true as const } : {}),
       ...(ran ? { automationRun: true as const } : {}),
       ...(index > 0 ? { readBack: true as const } : {}),
       ...(opener.reading.kind === 'conversation' && opener.reading.triggeredBy

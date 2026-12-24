@@ -155,6 +155,8 @@ export type AiVaultSession = {
   // Task transcript count doubles as zero-turn recovery evidence; zero for agents without child transcripts.
   subagentTranscriptCount: number
   resumeCommand: string
+  /** Set by resume preparation, never by a scan: replaces the agent's default command, not a user override. */
+  installedAgentCommand?: string
   subagent: AiVaultSessionSubagentInfo | null
   /** Present only when the negotiated client can open the native structured owner. */
   structuredSession?: {
@@ -246,6 +248,12 @@ export type AiVaultListArgs = {
   scopeOnly?: boolean
   executionHostScope?: ExecutionHostScope
   requestToken?: string
+  /** An automatic refresh (focus, a new session), not the user: it is no use of an idle host and
+   *  never wakes one. A host never receives it; it only tags this client's call to the host. */
+  background?: boolean
+  /** A person asked for this one host's list (Refresh, a host pick): it may start the host if Orca
+   *  stopped it idle, as the person's other calls do. Never set with `background`. */
+  wake?: boolean
 }
 
 /** Cap scope paths for a host; a capped scope can't answer alone, so it drops scopeOnly. */

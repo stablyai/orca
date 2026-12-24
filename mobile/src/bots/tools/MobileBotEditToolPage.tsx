@@ -8,6 +8,7 @@ import {
   botToolDraftError,
   botToolDraftInput,
   draftFromServer,
+  hasSavedValue,
   type BotToolDraft,
   type SecretDraft
 } from '../../../../src/shared/bots/bot-tool-draft'
@@ -252,8 +253,9 @@ export function MobileBotEditToolPage(props: {
     if (sub?.kind === 'secret') {
       const index = sub.index
       const row = index === null ? null : secrets[index]
-      // A renamed header or variable leaves its saved value behind, so it needs a new one.
-      const keeps = (key: string) => row !== null && row.configured && key === row.key
+      // The saved value stays only under its saved name; any other name needs a new value.
+      const keeps = (key: string) =>
+        hasSavedValue({ key: key.trim(), savedKey: row?.savedKey }, url ? 'header' : 'env')
       return (
         <MobileBotToolValuePage
           title={url ? t('bots.tools.header', 'Header') : t('bots.tools.variable', 'Variable')}
@@ -286,7 +288,7 @@ export function MobileBotEditToolPage(props: {
               id: row?.id ?? createUuid(),
               key: key.trim(),
               value,
-              configured: keeps(key)
+              savedKey: row?.savedKey
             }
             setSecrets(
               index === null ? [...secrets, next] : secrets.map((r, i) => (i === index ? next : r))

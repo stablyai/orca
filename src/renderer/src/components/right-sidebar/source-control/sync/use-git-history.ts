@@ -12,6 +12,7 @@ import { sourceControlConnectionId, useSourceControlScope } from '../panel/workt
 import { GIT_HISTORY_DEFAULT_LIMIT } from '../../../../../../shared/git/history/git-history-types'
 import { getRuntimeGitHistory } from '@/runtime/source-control/git/runtime-git-status-client'
 import { takeRecentWorkspaceSwitchWake } from '@/lib/workspace/activation/workspace-switch-user-act'
+import { translate } from '@/i18n/i18n'
 
 import {
   EMPTY_GIT_HISTORY_STATE,
@@ -204,7 +205,13 @@ export function useSourceControlGitHistory({
         if (!isLatest()) {
           return
         }
-        const message = error instanceof Error ? error.message : 'Failed to load commits'
+        const message =
+          error instanceof Error
+            ? error.message
+            : translate(
+                'auto.components.right.sidebar.SourceControl.loadCommitsFailed',
+                'Failed to load commits'
+              )
         const current = gitHistorySlots.get(slotKey)
         publishGitHistory(
           slotKey,

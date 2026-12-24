@@ -20,6 +20,7 @@ import {
   preserveLocalDiskMembersAfterEndpointUpdate,
   translateProjectMembersForEndpoint
 } from '../../../../shared/project/catalog/endpoint-catalog-adoption'
+import { translate } from '@/i18n/i18n'
 
 export function createProjectUpdateActions(
   set: Parameters<StateCreator<AppState>>[0],
@@ -112,13 +113,21 @@ export function createProjectUpdateActions(
                   parsed?.kind === 'runtime'
                     ? (runtimeEnvs.find((e) => e.id === parsed.environmentId)?.name ??
                       parsed.environmentId)
-                    : 'This device'
+                    : translate('settings.browser.clientHostedRemote.optionDevice', 'This device')
                 failedLabels.push(label)
               }
             }
             if (failedLabels.length > 0) {
+              const separator = translate(
+                'components.settings.workspaceCleanup.listSeparator',
+                ', '
+              )
               toast.warning(
-                `Updated project settings, but could not sync to: ${failedLabels.join(', ')}`
+                translate(
+                  'auto.store.projects.syncPartialWarning',
+                  'Updated project settings, but could not sync to: {{hosts}}',
+                  { hosts: failedLabels.join(separator) }
+                )
               )
             }
           }

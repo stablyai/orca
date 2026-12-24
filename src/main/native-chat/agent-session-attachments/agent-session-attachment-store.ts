@@ -3,22 +3,25 @@
 import { AttachmentUploaderChats } from './agent-session-attachment-uploader-chats'
 import {
   createInFlightUpload,
-  type InFlightUpload
+  type InFlightUpload,
+  type UploadRequest
 } from './agent-session-attachment-in-flight-upload'
 import { readAttachmentPreview } from './agent-session-attachment-preview-read'
 import { readAttachmentTextChunk } from './agent-session-attachment-text-read'
+import { attachmentContentUploadId } from './agent-session-attachment-content-id'
 import type { AttachmentTextRequest } from '../../../shared/attachment-text/attachment-text-source'
-import { createHash, randomUUID } from 'node:crypto'
 import { appendFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import {
   sanitizeAgentSessionAttachmentName,
-  type AgentSessionAttachmentUploadCommitResult
+  type AgentSessionAttachmentUploadCommitResult,
+  type AgentSessionAttachmentUploadStartResult
 } from '../../../shared/agent-session/agent-session-attachments'
 import type { RuntimeFilePreviewResult } from '../../../shared/file-content/runtime-file-read'
 import { renameFileWithWindowsRetryAsync } from '../../../shared/file-write/windows-retry-file-operations'
 import {
   createUploadFolder,
+  writeNewAttachment,
   removeOwnedUpload,
   writeContent
 } from './agent-session-attachment-folder-ownership'
@@ -54,7 +57,7 @@ export class AgentSessionAttachmentStore {
   private readonly pendingContent = new Set<string>()
   // The chat each upload this launch was made for: it reads its file back before any message claims it
   // (a composer chip's thumbnail), which a shared agent's guard asks the claims for.
-  private readonly uploadedFor = new AttachmentUploaderChats()
+  private readonly uploadedFor = new AttachmentUploaderChats(UPLOAD_IDLE_TTL_MS)
 
   constructor(
     readonly rootDir: string,
@@ -65,31 +68,37 @@ export class AgentSessionAttachmentStore {
     return this.uploads.has(uploadId) || this.contentWrites.has(uploadId)
   }
 
-  async startUpload(args: {
-    callerKey: string
-    sessionId: string
-    name: string
-    byteLength: number
-  }): Promise<{ uploadId: string }> {
+  async startUpload(
+    args: UploadRequest & { sessionId: string }
+  ): Promise<AgentSessionAttachmentUploadStartResult> {
     if (!this.options.hasSession(args.sessionId)) {
       throw new Error('This chat is not on this host')
     }
-    return this.stageUpload(args)
+    if (args.pasteId) {
+      // The prior commit may still be renaming its file when the phone reconnects.
+      const releasing = this.uploads.retireMatching(
+        (u) =>
+          u.pasteId === args.pasteId &&
+          u.callerKey === args.callerKey &&
+          u.sessionId === args.sessionId
+      )
+      if (releasing) {
+        await releasing
+        if (!this.options.hasSession(args.sessionId)) {
+          throw new Error('This chat is not on this host')
+        }
+      }
+    }
+    const prior = args.pasteId ? this.uploadedFor.replay(args) : undefined
+    return prior ?? this.stageUpload(args)
   }
 
   /** Only after the caller has verified the destination on this host. */
-  async stageUpload(args: {
-    callerKey: string
-    sessionId?: string
-    name: string
-    byteLength: number
-  }): Promise<{ uploadId: string }> {
+  async stageUpload(args: UploadRequest): Promise<{ uploadId: string }> {
     const name = sanitizeAgentSessionAttachmentName(args.name)
-    const uploadId = this.uploads.create((id) =>
+    const { uploadId, upload } = this.uploads.createWorking((id) =>
       createInFlightUpload({ ...args, name, uploadDir: join(this.rootDir, id) })
     )
-    const upload = this.uploads.peek(uploadId)!
-    this.uploads.begin(uploadId)
     try {
       await createUploadFolder(this.rootDir, upload.uploadDir)
       upload.owned = true
@@ -183,6 +192,7 @@ export class AgentSessionAttachmentStore {
       throw new Error('Attachment chunk is still being written')
     }
     const finalPath = join(upload.uploadDir, upload.name)
+    const result = { path: finalPath, name: upload.name, byteLength: upload.receivedLength }
     // Keep uploads in flight until rename so slow commits cannot race part-file sweeping.
     this.uploads.begin(args.uploadId)
     try {
@@ -194,15 +204,13 @@ export class AgentSessionAttachmentStore {
         join(upload.uploadDir, AGENT_SESSION_ATTACHMENT_PART_FILE),
         finalPath
       )
-      if (upload.sessionId !== null) {
-        this.uploadedFor.remember(args.uploadId, upload.sessionId)
-      }
+      this.uploadedFor.remember(args.uploadId, upload, result)
     } catch (error) {
       await this.settleFailed(args.uploadId, upload, error)
     }
     // Aborted mid-rename: the file stays unclaimed, so the sweep's unclaimed rule removes it.
     await this.settle(args.uploadId, upload, 'done')
-    return { path: finalPath, name: upload.name, byteLength: upload.receivedLength }
+    return result
   }
 
   /** Fresh files rely on the sweep's one-hour grace rather than in-flight tracking. */
@@ -212,39 +220,20 @@ export class AgentSessionAttachmentStore {
 
   /** One committed upload whose hidden part file `write` fills, renamed into place; returns its
    *  path. Not in flight meanwhile: the sweep leaves a folder this new alone for an hour. */
-  async storeWith(name: string, write: (partPath: string) => Promise<void>): Promise<string> {
-    const upload = { uploadDir: join(this.rootDir, randomUUID()), owned: false, part: false }
-    const finalPath = join(upload.uploadDir, sanitizeAgentSessionAttachmentName(name))
-    try {
-      await createUploadFolder(this.rootDir, upload.uploadDir)
-      upload.owned = true
-      upload.part = true
-      const partPath = join(upload.uploadDir, AGENT_SESSION_ATTACHMENT_PART_FILE)
-      await write(partPath)
-      // Rename is the commit: nothing fallible may follow it.
-      await renameFileWithWindowsRetryAsync(partPath, finalPath)
-    } catch (error) {
-      await removeOwnedUpload(upload)
-      throw error
-    }
-    return finalPath
+  storeWith(
+    name: string,
+    write: (partPath: string) => Promise<void>,
+    signal?: AbortSignal
+  ): Promise<string> {
+    return writeNewAttachment(this.rootDir, sanitizeAgentSessionAttachmentName(name), write, signal)
   }
 
-  /** Same bytes on the same UTC day, same path, so a re-sent image keeps one file. A reused folder is
-   *  at most a day old, so the sweep cannot have marked it. The write finishes in the background;
-   *  reads of the path wait for it through `whenWritten`. */
-  storeContent(bytes: Buffer, extension: string): string {
-    const day = Math.floor(Date.now() / (24 * 60 * 60 * 1000))
-    const digest = createHash('sha256').update(bytes).update(`:${day}`).digest('hex')
-    const uploadId = [
-      digest.slice(0, 8),
-      digest.slice(8, 12),
-      digest.slice(12, 16),
-      digest.slice(16, 20),
-      digest.slice(20, 32)
-    ].join('-')
+  /** Same bytes, same path (see `attachmentContentUploadId`), so a re-sent image keeps one file. The
+   *  write finishes in the background; reads of the path wait for it through `whenWritten`. */
+  storeContent(bytes: Buffer, extension: string, baseName = 'image', acrossDays = false): string {
+    const uploadId = attachmentContentUploadId(bytes, acrossDays)
     const uploadDir = join(this.rootDir, uploadId)
-    const path = join(uploadDir, `image${extension}`)
+    const path = join(uploadDir, `${baseName}${extension}`)
     if (this.pendingContent.has(path)) {
       return path
     }

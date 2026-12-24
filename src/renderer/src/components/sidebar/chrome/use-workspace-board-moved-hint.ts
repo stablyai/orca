@@ -1,5 +1,6 @@
 import React from 'react'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useOrcaWindowForegroundFocused } from '@/attention/use-orca-window-foreground-focused'
 import { selectRailPageHidesWorkspaceList } from '@/components/app-rail/app-rail-layout'
 
@@ -48,8 +49,8 @@ export type WorkspaceBoardMovedHint = {
 export function useWorkspaceBoardMovedHint(): WorkspaceBoardMovedHint {
   const [phase, setPhase] = React.useState<MovedHintPhase>('pending')
   const phaseRef = React.useRef(phase)
-  const persistedUIReady = useAppStore((state) => state.persistedUIReady)
-  const boardUsedBeforeLaunch = useAppStore((state) => state.workspaceBoardUsedBeforeLaunch)
+  const persistedUIReady = useAppStoreKey('persistedUIReady')
+  const boardUsedBeforeLaunch = useAppStoreKey('workspaceBoardUsedBeforeLaunch')
   const windowFocused = useOrcaWindowForegroundFocused(phase === 'idle')
   const listVisible = !useAppStore(selectRailPageHidesWorkspaceList)
 

@@ -4,7 +4,8 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   closeRemoteServerUpdater,
-  configureRemoteServerUpdater
+  configureRemoteServerUpdater,
+  resetRemoteServerUpdaterForTests
 } from '../../runtime/hosts/management/remote-server-updater'
 import { createOrcadRemoteUpdaterController } from '../updates/orcad-remote-updater'
 import { installOrcadShutdownSignals } from './orcad-lifecycle'
@@ -12,6 +13,7 @@ import { stopOrcadAfterStartup } from './orcad-stop-after-startup'
 
 const roots: string[] = []
 afterEach(async () => {
+  resetRemoteServerUpdaterForTests()
   await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })))
 })
 

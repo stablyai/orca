@@ -14,16 +14,26 @@ export type ReleaseAssetPolicyChannel = 'next' | 'stable'
 
 export type ReleaseAssetPolicyParse<P> = { ok: true; policy: P } | { ok: false; error: string }
 
-/** A JSON policy published as a GitHub release asset, shared or channel-specific. */
+/** A JSON policy fetched from a GitHub release asset or raw repo URL, shared or channel-specific. */
 export type ReleaseAssetPolicySpec<P extends { revision: number }> = {
   /** Log prefix and file stem, e.g. `wsl-hosts-policy`. */
   name: string
-  /** A fixed tag shares the policy and cache between stable and prerelease builds. */
-  releaseTag: string | ((channel: ReleaseAssetPolicyChannel) => string)
-  assetName: string
   maxBytes: number
   parse: (text: string) => ReleaseAssetPolicyParse<P>
-}
+} & (
+  | {
+      /** A fixed tag shares the policy and cache between stable and prerelease builds. */
+      releaseTag: string | ((channel: ReleaseAssetPolicyChannel) => string)
+      assetName: string
+      assetUrl?: undefined
+    }
+  | {
+      /** Direct policy URL (e.g. raw.githubusercontent.com); a function scopes the cache per channel. */
+      assetUrl: string | ((channel: ReleaseAssetPolicyChannel) => string)
+      releaseTag?: undefined
+      assetName?: undefined
+    }
+)
 
 export function releaseAssetPolicyChannelForAppVersion(
   appVersion: string
@@ -35,11 +45,14 @@ export function releaseAssetPolicyChannelForAppVersion(
   return channel === 'stable' ? 'stable' : 'next'
 }
 
-// A fixed release-asset URL: no API rate limit, and stable can be switched apart from prereleases.
+// A fixed CDN/release-asset URL: no API rate limit, and stable can be switched apart from prereleases.
 export function releaseAssetPolicyDownloadUrl<P extends { revision: number }>(
   spec: ReleaseAssetPolicySpec<P>,
   channel: ReleaseAssetPolicyChannel
 ): string {
+  if (spec.assetUrl !== undefined) {
+    return typeof spec.assetUrl === 'string' ? spec.assetUrl : spec.assetUrl(channel)
+  }
   const tag = typeof spec.releaseTag === 'string' ? spec.releaseTag : spec.releaseTag(channel)
   return `https://github.com/${MAIN_RELEASE_REPO}/releases/download/${tag}/${spec.assetName}`
 }
@@ -49,7 +62,11 @@ export function releaseAssetPolicyCacheFileName<P extends { revision: number }>(
   spec: ReleaseAssetPolicySpec<P>,
   channel: ReleaseAssetPolicyChannel
 ): string {
-  return typeof spec.releaseTag === 'string' ? `${spec.name}.json` : `${spec.name}-${channel}.json`
+  const isShared =
+    spec.assetUrl !== undefined
+      ? typeof spec.assetUrl === 'string'
+      : typeof spec.releaseTag === 'string'
+  return isShared ? `${spec.name}.json` : `${spec.name}-${channel}.json`
 }
 
 function describeError(error: unknown): string {
@@ -123,8 +140,13 @@ export type ReleaseAssetPolicyLiveUpdateDeps<P> = {
   /** Unpackaged dev and test runs never download. */
   isPackaged: boolean
   fetch: (url: string, init?: RequestInit) => Promise<Response>
-  /** Each successful download, with the policy now in force: the newer of it and the cache. */
-  onFetched?: (policy: P) => void
+  /**
+   * Each successful download, with the policy now in force (the newer of it and the cache) and
+   * what the download itself held, which may be older.
+   */
+  onFetched?: (policy: P, downloaded: P) => void
+  /** Each failed download: `unavailable` (network, HTTP, unpublished) or `rejected` (unparseable). */
+  onFailed?: (reason: 'unavailable' | 'rejected') => void
 }
 
 /**
@@ -212,13 +234,18 @@ export class ReleaseAssetPolicyLiveUpdater<P extends { revision: number }> {
         this.warn(`download rejected: ${parsed.error}`)
       }
       this.fetched = null
+      this.deps.onFailed?.(parsed ? 'rejected' : 'unavailable')
       return
     }
-    const cached = readCachedReleaseAssetPolicy(
+    // Async read keeps 4-hour policy refreshes off the main event loop while reconciling multi-process cache writes.
+    const cached = await readCachedReleaseAssetPolicyAsync(
       this.spec,
       this.deps.userDataPath,
       this.deps.appVersion
     )
+    if (this.channel !== channel) {
+      return
+    }
     const known = newerPolicy(cached, this.newest)
     const stale = known !== null && parsed.policy.revision <= known.revision
     const policy = stale ? known : parsed.policy
@@ -228,7 +255,7 @@ export class ReleaseAssetPolicyLiveUpdater<P extends { revision: number }> {
     this.newest = policy
     this.fetched = { policy, downloaded: parsed.policy, at: Date.now() }
     // Before the write, so the policy applies this run even if caching it fails.
-    this.deps.onFetched?.(policy)
+    this.deps.onFetched?.(policy, parsed.policy)
     // Against the file, not memory: a write that failed earlier is retried by the next download,
     // always with the text of the policy in force, never a same-revision download's.
     const policyText = policy === parsed.policy ? text : this.newestText
