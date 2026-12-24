@@ -57,7 +57,9 @@ export class ClaudeChildWorkDecoder {
 
   observe(message: Record<string, unknown>, ownerOf?: ClaudeToolOwner): void {
     this.taskInvocations.observe(message)
-    this.workflowMembers.observe(message, ownerOf)
+    for (const [id, task] of this.workflowMembers.observe(message, this.live, ownerOf)) {
+      this.upsert(id, { ...task, backgrounded: true }, {})
+    }
     if (message.type === 'assistant') {
       this.agentWaits.observe(message)
       return
@@ -283,7 +285,7 @@ export class ClaudeChildWorkDecoder {
     restart = false,
     unchangedRoster = false
   ): void {
-    const task = this.workflowMembers.has(id) ? { ...said, backgrounded: false } : said
+    const task = this.workflowMembers.claim(id, said)
     if (unchangedRoster && JSON.stringify(task) === JSON.stringify(this.live.get(id))) {
       return
     }

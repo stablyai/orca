@@ -16,20 +16,30 @@ export class ClaudeWorkflowMemberTasks {
   /** Each member, with the workflows that were open when it started. */
   private readonly members = new Map<string, Set<string>>()
 
-  observe(message: Record<string, unknown>, ownerOf?: (toolUseId: string) => string | null): void {
+  /** Members Claude has backgrounded, to show if they outlive their workflow. */
+  private readonly backgrounded = new Set<string>()
+
+  /** Returns the `live` backgrounded commands this frame's ending leaves without a workflow. */
+  observe<T>(
+    message: Record<string, unknown>,
+    live: ReadonlyMap<string, T>,
+    ownerOf?: (toolUseId: string) => string | null
+  ): [string, T][] {
     if (message.type === 'system' && message.subtype === 'background_tasks_changed') {
       this.observeRoster(message.tasks)
-      return
+      return []
     }
     const id = message.type === 'system' ? taskId(message) : null
     if (!id) {
-      return
+      return []
     }
     if (message.subtype === 'task_started') {
+      // A new start says again whose it is.
+      this.release(id)
       if (classifyClaudeBackgroundTaskKind(message.task_type) === 'workflow') {
         this.ended.delete(id)
         this.workflows.add(id)
-        return
+        return []
       }
       const call = taskAliasId(message.tool_use_id)
       if (
@@ -41,26 +51,47 @@ export class ClaudeWorkflowMemberTasks {
       ) {
         this.members.set(id, new Set(this.workflows))
       }
-      return
+      return []
     }
     const ended =
       message.subtype === 'task_notification' ||
       (message.subtype === 'task_updated' &&
         terminalClaudeTaskRunState(record(message.patch)?.status) !== null)
     if (!ended) {
-      return
+      return []
     }
     this.ended.add(id)
+    this.backgrounded.delete(id)
     if (!this.workflows.delete(id)) {
-      return
+      return []
     }
+    const outlived: [string, T][] = []
     // What outlives every workflow it could belong to has no row to stand for it, so it shows again.
     for (const [member, owners] of this.members) {
       owners.delete(id)
       if (owners.size === 0) {
-        this.members.delete(member)
+        const task = this.backgrounded.has(member) ? live.get(member) : undefined
+        if (task !== undefined) {
+          outlived.push([member, task])
+        }
+        this.release(member)
       }
     }
+    return outlived
+  }
+
+  private release(id: string): void {
+    this.members.delete(id)
+    this.backgrounded.delete(id)
+  }
+
+  /** The task as its workflow's: never the chat's own background work. */
+  claim<T extends { backgrounded: boolean }>(id: string, task: T): T {
+    if (!task.backgrounded || !this.members.has(id)) {
+      return task
+    }
+    this.backgrounded.add(id)
+    return { ...task, backgrounded: false }
   }
 
   /** A kept agent's workflow is named only by the roster: its start is not replayed after a restart. */
@@ -86,5 +117,6 @@ export class ClaudeWorkflowMemberTasks {
     this.workflows.clear()
     this.ended.clear()
     this.members.clear()
+    this.backgrounded.clear()
   }
 }
