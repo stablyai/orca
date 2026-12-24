@@ -74,7 +74,9 @@ If an agent's CLI is installed outside `PATH`, expand its row in **Settings → 
 
 Install and configure Polytoken on the machine that runs your workspace. Choose **Polytoken** in the agent picker. Orca runs `polytoken new` and passes the first prompt with `--prompt`. It doesn't accept license terms or change Polytoken's permission settings.
 
-With managed hooks enabled, Orca adds entries to `$XDG_CONFIG_HOME/polytoken/hooks.json` (normally `~/.config/polytoken/hooks.json`). If you set `POLYTOKEN_CONFIG_PATH` to an absolute directory on the execution host, Orca uses that directory instead. The WSL hook relay can only write inside the guest home. Start a new session after enabling hooks. Orca uses the session ID from the hooks to run `polytoken continue <id>`. A session closed before the first turn may have no history to restore.
+With managed hooks enabled, Orca adds entries to `$XDG_CONFIG_HOME/polytoken/hooks.json` (normally `~/.config/polytoken/hooks.json`). If you set `POLYTOKEN_CONFIG_PATH` to an absolute directory on the execution host, Orca uses that directory instead. The WSL hook relay can only write inside the guest home. To change an existing WSL hook file, Orca requires `/usr/bin/mv` with `--exchange --no-copy` and a filesystem that supports atomic exchange. If concurrent saves prevent a safe rollback, compare `hooks.json.orca-swap/hooks.json` with `hooks.json` and reconcile them before removing the recovery directory.
+
+Start a new session after enabling hooks. Orca uses the session ID from the hooks to run `polytoken continue <id>`. A session closed before the first turn may have no history to restore.
 
 For source-control tasks, Orca pipes the prompt to `polytoken exec` with a restricted facet. Choose **Config default** to follow your Polytoken configuration, or select a model and reasoning option reported by `polytoken models --format json`.
 

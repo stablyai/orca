@@ -11,6 +11,7 @@ import {
   writeHooksJsonAsync
 } from '../agent-hooks/installation/configuration/hooks-json-write-async'
 import {
+  type GuardedHookPublisher,
   readTextFileRemote,
   writeTextFileRemoteAtomic
 } from '../agent-hooks/installation/remote/hook-text-files-remote'
@@ -110,7 +111,7 @@ export const polytokenHookService = {
     }
   },
   async installRemote(
-    sftp: SFTPWrapper,
+    sftp: SFTPWrapper & { publishGuarded?: GuardedHookPublisher },
     home: string,
     configDir: string | undefined
   ): Promise<AgentHookInstallStatus> {
@@ -129,7 +130,12 @@ export const polytokenHookService = {
       return next
     }
     await writeManagedScriptRemote(sftp, script, polytokenHookScript())
-    if (!(await writeTextFileRemoteAtomic(sftp, configPath, next.text, { computedFrom: raw }))) {
+    if (
+      !(await writeTextFileRemoteAtomic(sftp, configPath, next.text, {
+        computedFrom: raw,
+        publish: sftp.publishGuarded
+      }))
+    ) {
       return hooksJsonErrorStatus(
         'polytoken',
         configPath,

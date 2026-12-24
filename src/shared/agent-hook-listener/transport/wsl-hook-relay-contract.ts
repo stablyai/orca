@@ -24,6 +24,7 @@ export const WSL_HOOK_FS_METHODS = {
   lstat: 'wslfs.lstat',
   realpath: 'wslfs.realpath',
   rename: 'wslfs.rename',
+  publishGuarded: 'wslfs.publishGuarded',
   unlink: 'wslfs.unlink',
   chmod: 'wslfs.chmod',
   readdir: 'wslfs.readdir',

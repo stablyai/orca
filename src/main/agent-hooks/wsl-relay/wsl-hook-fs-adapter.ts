@@ -69,6 +69,10 @@ export async function installWslGuestHooks(options: {
     ...(claudeVersion ? { claudeVersion } : {}),
     spoolClaudeToolEvents: true
   })
+  const polytoken = results.find((r) => r.agent === 'polytoken' && r.state === 'error')
+  if (polytoken?.detail) {
+    warn(`[agent-hooks] WSL Polytoken hook install for '${distro}': ${polytoken.detail}`)
+  }
   const failed = results.filter((r) => r.state === 'error').length
   if (failed > 0) {
     warn(
@@ -140,6 +144,16 @@ export function createWslHookSftpAdapter(mux: SshChannelMultiplexer): SFTPWrappe
   }
 
   const adapter = {
+    async publishGuarded(src: string, dst: string, expected: string | null): Promise<boolean> {
+      return new Promise((resolve, reject) => {
+        call<{ published: boolean }, boolean>(
+          WSL_HOOK_FS_METHODS.publishGuarded,
+          { src, dst, expected },
+          (error, published) => (error ? reject(error) : resolve(published === true)),
+          (result) => result.published
+        )
+      })
+    },
     readFile(path: string, _encoding: unknown, callback: SftpCallback<string>): void {
       call<{ content: string }, string>(
         WSL_HOOK_FS_METHODS.readFile,
