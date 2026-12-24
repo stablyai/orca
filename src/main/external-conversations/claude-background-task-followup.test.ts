@@ -814,4 +814,46 @@ describe('Claude background task follow-up routing (shared provenance + Slack)',
     await h.finishTurn('wake', at)
     expect(h.postedReplies()).toEqual([])
   })
+  const asker = {
+    source: 'slack',
+    userId: 'U0OTHER',
+    role: 'member',
+    place: { kind: 'public_channel', id: 'C0EXAMPLE' }
+  } as const
+  it.each([
+    { second: {}, replies: posted('Checking.\n\nTests and lint passed.') },
+    { second: { asker }, replies: [] },
+    { second: { connectorConversation: OTHER_THREAD, connectorDelivery: undefined }, replies: [] }
+  ])(
+    '15. one answer to two requests posts only when one person asked both in one thread: $second',
+    async ({ second, replies }) => {
+      const h = await createRealHarness()
+      await h.startBg('tests')
+      await h.startBg('lint', { body: { ...slackOpenerBody('del-lint', 'Run lint'), ...second } })
+      let at = NOW + 1_000
+      const notify = (tag: string) =>
+        h.frame(++at, {
+          ...taskNotificationFrame(`notice-${tag}`, `bg_${tag}`, `toolu_${tag}`),
+          run_id: tag
+        })
+      notify('tests')
+      h.frame(++at, assistantTextFrame('checking', 'Checking.'))
+      notify('lint')
+      h.frame(++at, {
+        type: 'user',
+        uuid: 'folded-lint',
+        message: { role: 'user', content: 'Lint passed.' },
+        origin: { kind: 'task-notification', runId: 'lint' }
+      })
+      h.frame(++at, assistantTextFrame('both', 'Tests and lint passed.'))
+      h.frame(++at, {
+        ...resultFrame('answer', ''),
+        num_turns: 2,
+        origin: { kind: 'task-notification', runId: 'tests' }
+      })
+      await h.finishTurn('notice-tests', at)
+      expect(await h.turnOrigin('notice-tests')).toBeUndefined()
+      expect(h.postedReplies()).toEqual(replies)
+    }
+  )
 })

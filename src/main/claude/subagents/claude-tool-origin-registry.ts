@@ -12,7 +12,7 @@ const MAX_CHILD_TOOL_ORIGINS = 512
 export class ClaudeToolOriginRegistry {
   private readonly topLevel = new Map<string, string | undefined>()
   private readonly childOwnerRefs = new Map<string, string>()
-  private readonly turnOrigins = new Map<string, string>()
+  private readonly turnOrigins = new Map<string, readonly string[]>()
 
   constructor(
     private readonly savedOrigin?: (taskId: string, toolUseId?: string) => string | undefined
@@ -59,16 +59,18 @@ export class ClaudeToolOriginRegistry {
       return
     }
     const turnItemId = agentJournalItemKey(claudeCurrentTurnIdentity(opened))
-    if (opened.originTurnItemId) {
-      this.turnOrigins.set(turnItemId, this.rootOf(opened.originTurnItemId))
+    const origins = opened.originTurnItemId
+      ? [opened.originTurnItemId]
+      : (opened.answeredTurnItemIds ?? [turnItemId])
+    if (!origins.includes(turnItemId)) {
+      this.turnOrigins.set(turnItemId, origins.flatMap(this.rootsOf))
     } else {
       this.turnOrigins.delete(turnItemId)
     }
   }
 
-  rootOf(turnItemId: string): string {
-    return this.turnOrigins.get(turnItemId) ?? turnItemId
-  }
+  rootsOf = (turnItemId: string): readonly string[] =>
+    this.turnOrigins.get(turnItemId) ?? [turnItemId]
 
   // A resumed turn can gain or lose its origin before the task's reply arrives.
   launchOf = (taskId: string, toolUseId?: string): string | undefined =>

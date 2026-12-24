@@ -80,31 +80,36 @@ export function resolveRunBackgroundWork(
         : []
     )
   )
+  // Its words answer other requests too, so they are never this run's result.
+  const isMixed = (turn: AgentJournalTurnLifecycle) =>
+    !closedItsChat && turn.answeredTurnItemIds?.includes(sent.itemId) === true
   const chain = [
     sent,
     ...items.flatMap((item) => {
       const turn = isRootAgentJournalItem(item) ? readAgentJournalTurn(item.body) : null
-      return turn?.originTurnItemId === sent.itemId && !steered.has(item.itemId)
-        ? [{ itemId: item.itemId, turn }]
-        : []
+      const wake = turn?.originTurnItemId === sent.itemId && !steered.has(item.itemId)
+      return turn && (wake || isMixed(turn)) ? [{ itemId: item.itemId, turn }] : []
     })
   ]
   const replyOf = (id: string, o: AgentJournalTurnOutcome) => {
     const r = structuredAgentSessionTurnReply(items, id)
     return (o === 'success' ? r.botProse : undefined) || r.prose || ''
   }
-  const prose = () => {
-    for (let i = chain.length - 1; i >= 0; i -= 1) {
-      const entry = chain[i]
-      if (!entry || entry.turn.state === 'running') {
+  const success = () => {
+    for (const entry of chain.toReversed()) {
+      if (entry.turn.state === 'running') {
         continue
+      }
+      if (isMixed(entry.turn)) {
+        const answered = readAgentJournalTurnOutcome(entry.turn) !== null
+        return { unavailable: answered ? ('shared' as const) : ('unattributed' as const) }
       }
       const text = replyOf(entry.itemId, 'success')
       if (text.trim()) {
-        return text
+        return { outcome: 'success' as const, message: text }
       }
     }
-    return ''
+    return { outcome: 'success' as const, message: '' }
   }
   // A helper that was already working may be working for this run once it is messaged, so all work holds.
   const messagedHelper = items.some(
@@ -125,9 +130,6 @@ export function resolveRunBackgroundWork(
   if (active && !capExpired) {
     return { waitingSince }
   }
-  if (!closedItsChat && liveWork.some((work) => work?.unattributedFor?.has(sent.itemId))) {
-    return { unavailable: 'unattributed' as const }
-  }
   const last = chain.at(-1)!
   const lastOutcome =
     chain.length > 1 && last.turn.state !== 'running'
@@ -136,7 +138,7 @@ export function resolveRunBackgroundWork(
   if (lastOutcome && lastOutcome !== 'success') {
     return {
       outcome: lastOutcome,
-      message: replyOf(last.itemId, lastOutcome),
+      message: isMixed(last.turn) ? '' : replyOf(last.itemId, lastOutcome),
       ...(lastOutcome === 'failure'
         ? {
             error: structuredAgentSessionTurnFailureLine(items, last.itemId),
@@ -145,9 +147,6 @@ export function resolveRunBackgroundWork(
         : {})
     }
   }
-  return {
-    outcome: 'success' as const,
-    message: prose(),
-    ...(active ? { backgroundTimedOut: true as const } : {})
-  }
+  const ended = success()
+  return active && 'outcome' in ended ? { ...ended, backgroundTimedOut: true as const } : ended
 }

@@ -1,3 +1,4 @@
+import type { AgentJournalRenderItem } from '../../shared/agent-session/journal/agent-session-journal-types'
 import { connectorReplyWords } from '../../shared/agent-session/journal/journal-connector-reply-turn'
 import type { ConnectorWorkLink } from '../../shared/connector-work-link-contract'
 import { connectorPostAttempts } from './connector-post-attempts'
@@ -22,6 +23,20 @@ import {
   stampedRequests
 } from './external-conversation-turn-opener'
 
+function askedBy(opener: AgentJournalRenderItem | null | undefined): string {
+  const { asker, carriedAskers = [] } = opener?.body.kind === 'message' ? opener.body : {}
+  return JSON.stringify([asker, ...carriedAskers].map((by) => by && [by.source, by.userId]))
+}
+
+/** One reply can answer several requests: the conversation must have heard each, from one person. */
+function heardOrigins(linked: LinkedConversation, turn: EndedChatTurn): boolean {
+  return [turn.originOpener, ...(turn.otherOriginOpeners ?? [])].every(
+    (opener) =>
+      conversationHeardTurn(linked, opener, { requireActiveMirror: true }) &&
+      askedBy(opener) === askedBy(turn.originOpener)
+  )
+}
+
 /** Background-origin follow-up routing, reply words, and live-link claim check for an ended turn. */
 export function resolveOriginTurnEnd(input: {
   turn: EndedChatTurn
@@ -34,10 +49,7 @@ export function resolveOriginTurnEnd(input: {
   const { link } = linked
   const opener = turn.opener ?? turn.latestOpener
   const nonHome = link.bot?.kind !== 'bot-chat'
-  const matched =
-    origin === 'local' &&
-    nonHome &&
-    conversationHeardTurn(linked, turn.originOpener, { requireActiveMirror: true })
+  const matched = origin === 'local' && nonHome && heardOrigins(linked, turn)
   const originReported = matched && !turn.turnHasLocalSteer
   const turnId =
     originReported && ended.turnId === null ? (turn.turnStartedAt ?? ended.at) : ended.turnId
@@ -81,7 +93,7 @@ export function resolveOriginTurnEnd(input: {
         (current !== undefined &&
           current.link.source === link.source &&
           current.link.externalId === link.externalId &&
-          conversationHeardTurn(current, turn.originOpener, { requireActiveMirror: true })))
+          heardOrigins(current, turn)))
   }
 }
 

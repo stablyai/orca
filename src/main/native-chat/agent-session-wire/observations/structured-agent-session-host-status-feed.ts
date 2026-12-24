@@ -37,7 +37,6 @@ type AnswerState = {
   pending?: ReadonlySet<string>
   saving: Set<ReadonlySet<string>>
   interruptedFor?: ReadonlySet<string>
-  unattributedFor?: ReadonlySet<string>
 }
 
 const union = (a?: ReadonlySet<string>, b?: ReadonlySet<string>) =>
@@ -90,7 +89,7 @@ export function createStructuredAgentSessionHostStatusFeed(args: {
     for (const saving of state.saving) {
       owedTo = union(owedTo, saving)
     }
-    return { owedTo, interruptedFor: state.interruptedFor, unattributedFor: state.unattributedFor }
+    return { owedTo, interruptedFor: state.interruptedFor }
   }
   // Stage before publishing child endings, then include that publication in the journal barrier.
   const stageAnswers = (id: string, next: BackgroundTaskAnswers) => {
@@ -110,7 +109,6 @@ export function createStructuredAgentSessionHostStatusFeed(args: {
     }
     state.pending = next.owedTo
     state.interruptedFor = union(state.interruptedFor, next.interruptedFor)
-    state.unattributedFor = union(state.unattributedFor, next.unattributedFor)
     const publish = async (
       producer: StructuredAgentSessionChildWorkProducer | undefined,
       wake: () => void
@@ -133,7 +131,7 @@ export function createStructuredAgentSessionHostStatusFeed(args: {
         return
       }
       if (!state.pending && !state.saving.size) {
-        if (!state.interruptedFor && !state.unattributedFor) {
+        if (!state.interruptedFor) {
           answers.delete(session)
         }
         wake()

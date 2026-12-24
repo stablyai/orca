@@ -35,4 +35,7 @@ export type AgentJournalTurnLifecycle = {
   providerTurnId?: string
   /** Root turn whose background task notification opened this turn; chained notifications keep the root. */
   originTurnItemId?: string
+  /** Replaces originTurnItemId when one reply answers several: the root turns whose background
+   *  results it answers, and this turn's own key when it also answers anything else. */
+  answeredTurnItemIds?: string[]
 }

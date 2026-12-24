@@ -32,6 +32,8 @@ import { typedOnAnotherDevice } from '../bots/bot-typed-in-orca'
 export type EndedChatTurn = {
   opener?: AgentJournalRenderItem | null
   originOpener?: AgentJournalRenderItem | null
+  /** The openers of the other turns whose background work the same reply answers. */
+  otherOriginOpeners?: (AgentJournalRenderItem | null | undefined)[]
   /** The background-task origin turn accepted a steer or paired-device send: never reuse its delivery id. */
   originAttributionSuppressed?: boolean
   lastAssistantMessage?: string
@@ -114,30 +116,22 @@ export async function endedTurn(
   }
   const items = journal.items.filter((item) => item.sequence <= cursor.sequence)
   const opener = await readEndedChatTurnOpener(() => chat.journalReads(sessionId), items, turnId)
-  const originId = readAgentJournalTurn(endedChatTurnRow(items, turnId)?.body)?.originTurnItemId
-  const originInWindow = originId
-    ? await readEndedChatTurnOpener(() => chat.journalReads(sessionId), items, originId)
-    : undefined
-  const originRead =
-    originId && !originInWindow
-      ? await chat
-          .journalReads(sessionId)
-          .then((reads) => reads.turnAttribution(originId, Number.MAX_SAFE_INTEGER))
-          .catch(() => null)
-      : null
-  const originOpener = originId ? (originInWindow ?? originRead?.opener) : undefined
-  const originRow = originId && originInWindow ? endedChatTurnRow(items, originId) : undefined
-  const originMessages = originRow
-    ? journalTurnAnsweredMessages(
-        { items, submissions: journal.submissions },
-        originInWindow,
-        originRow.itemId
-      )
-    : originRead?.messages
-  const originAttributionSuppressed = Boolean(
-    originOpener &&
-    originMessages &&
-    (originMessages.length > 1 || originMessages.some(typedOnAnotherDevice))
+  const row = endedChatTurnRow(items, turnId)
+  const turn = readAgentJournalTurn(row?.body)
+  const answered = turn?.answeredTurnItemIds ?? []
+  // Words that also answer anything besides those turns' background work belong to no conversation.
+  const originIds = turn?.originTurnItemId
+    ? [turn.originTurnItemId]
+    : row && !answered.includes(row.itemId)
+      ? answered
+      : []
+  const origins = await Promise.all(
+    originIds.map((id) => readOriginTurn(chat, sessionId, journal, items, id))
+  )
+  const [originOpener, ...otherOriginOpeners] = origins.map((origin) => origin.opener)
+  const originAttributionSuppressed = origins.some(
+    ({ opener: asked, messages }) =>
+      asked && messages && (messages.length > 1 || messages.some(typedOnAnotherDevice))
   )
   const lastAssistantMessage = latestStructuredAgentSessionAssistantMessage(items)
   const failure = latestStructuredAgentSessionFailure(items, journal.submissions)
@@ -147,8 +141,35 @@ export async function endedTurn(
     latestOpener: latestTurnOpener(items),
     ...(opener === undefined ? {} : { opener }),
     ...(originOpener === undefined ? {} : { originOpener }),
+    ...(otherOriginOpeners.length ? { otherOriginOpeners } : {}),
     ...(originAttributionSuppressed ? { originAttributionSuppressed: true } : {}),
     ...outboxTurn(items, journal, opener, turnId)
+  }
+}
+
+/** The request that launched background work a follow-up turn answers, and all its messages. */
+async function readOriginTurn(
+  chat: ConversationChat,
+  sessionId: string,
+  { submissions }: Pick<AgentJournalSnapshot, 'submissions'>,
+  items: AgentJournalRenderItem[],
+  originId: string
+): Promise<{
+  opener?: AgentJournalRenderItem | null
+  messages?: readonly AgentJournalRenderItem[] | null
+}> {
+  const opener = await readEndedChatTurnOpener(() => chat.journalReads(sessionId), items, originId)
+  if (!opener) {
+    const read = await chat
+      .journalReads(sessionId)
+      .then((reads) => reads.turnAttribution(originId, Number.MAX_SAFE_INTEGER))
+      .catch(() => null)
+    return { opener: read?.opener, messages: read?.messages }
+  }
+  const row = endedChatTurnRow(items, originId)
+  return {
+    opener,
+    messages: row && journalTurnAnsweredMessages({ items, submissions }, opener, row.itemId)
   }
 }
 

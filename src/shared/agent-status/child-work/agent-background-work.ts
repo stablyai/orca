@@ -79,11 +79,10 @@ export function hasBackgroundWorkSince(
   )
 }
 
-/** Launch turns awaiting an answer, interrupted, or answered without a unique recipient. */
+/** Launch turns awaiting an answer, or whose agent ended before giving it. */
 export type BackgroundTaskAnswers = {
   owedTo?: ReadonlySet<string>
   interruptedFor?: ReadonlySet<string>
-  unattributedFor?: ReadonlySet<string>
 }
 
 /** Recheck a run on changes to live tasks or the replies still pending for them. */
@@ -145,8 +144,7 @@ export class LiveBackgroundWorkSignal {
       prev.blocking === next.blocking &&
       prev.newestStart === next.newestStart &&
       prev.owedTo === next.owedTo &&
-      prev.interruptedFor === next.interruptedFor &&
-      prev.unattributedFor === next.unattributedFor
+      prev.interruptedFor === next.interruptedFor
     ) {
       return
     }

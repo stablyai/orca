@@ -32,10 +32,11 @@ type Pending = {
 /** Claude can queue a finished task's notification behind the current turn. */
 export class ClaudeUnansweredResults {
   private readonly pending = new Map<string, Pending>()
-  private resumed?: ClaudeCurrentTurn
+  /** Launch turns of the lines without a run id in the current reply; undefined is an unknown one. */
+  private readonly lines = new Set<string | undefined>()
+  private reply?: ClaudeCurrentTurn
   private heardAt = 0
   private changed = false
-  private unattributedFor?: Set<string>
   private published?: Set<string>
 
   constructor(
@@ -46,11 +47,20 @@ export class ClaudeUnansweredResults {
 
   opened(turn: ClaudeCurrentTurn): void {
     this.origins.rememberTurn(turn)
-    this.resumed =
+    this.reply = turn
+    if (!this.resumed) {
+      this.lines.clear()
+    }
+  }
+
+  /** The provider opened this turn on its own, so no send asked for it. */
+  private get resumed(): boolean {
+    const turn = this.reply
+    return (
+      turn !== undefined &&
       !turn.command &&
       turn.userItemId === claudeProviderResumedTurnTimingAnchor(turn.sessionId, turn.turnId)
-        ? turn
-        : undefined
+    )
   }
 
   openOutputTurn = (frame: Record<string, unknown>, at: number, launch?: string): void => {
@@ -67,17 +77,11 @@ export class ClaudeUnansweredResults {
       frame.subtype === 'task_notification' ||
       (frame.subtype === 'task_updated' && terminalClaudeTaskRunState(status) !== null)
     const run = ending && taskAliasId(frame.run_id)
-    const root = launch && this.origins.rootOf(launch)
     if (!run) {
-      // An untagged notification cannot claim a different task's queued reply.
-      const origin = this.soleOrigin(root)
-      this.turn.ensureOpen(frame, claudeStreamTurnSource(frame), at, origin)
-      if (
-        ending &&
-        this.pending.size > 0 &&
-        (!origin || origin !== this.resumed?.originTurnItemId)
-      ) {
-        this.setReplyOrigin(undefined)
+      const wasOpen = this.turn.isOpen
+      this.turn.ensureOpen(frame, claudeStreamTurnSource(frame), at, this.soleOrigin(launch))
+      if (ending && (this.pending.size > 0 || (!wasOpen && this.turn.isOpen))) {
+        this.lines.add(launch)
       }
       return
     }
@@ -103,74 +107,84 @@ export class ClaudeUnansweredResults {
     }
     this.heardAt = performance.now()
     this.changed = true
-    this.turn.ensureOpen(frame, claudeStreamTurnSource(frame), at, this.soleOrigin(root))
+    this.turn.ensureOpen(frame, claudeStreamTurnSource(frame), at, this.soleOrigin(launch))
   }
 
-  private soleOrigin(root: string | undefined): string | undefined {
-    return [...this.pending.values()].every((task) => this.rootOf(task) === root) ? root : undefined
+  private rootsOf = (launch: string | undefined): readonly (string | undefined)[] =>
+    launch ? this.origins.rootsOf(launch) : [undefined]
+
+  private pendingRoots(): Set<string> {
+    const roots = [...this.pending.values()].flatMap((task) => this.rootsOf(task.launch))
+    return new Set(roots.filter((root) => root !== undefined))
   }
 
-  private rootOf(task: Pending): string | undefined {
-    return task.launch && this.origins.rootOf(task.launch)
+  private soleOrigin(launch: string | undefined): string | undefined {
+    const launches = [launch, ...[...this.pending.values()].map((task) => task.launch)]
+    const [root, ...others] = new Set(launches.flatMap(this.rootsOf))
+    return others.length ? undefined : root
   }
 
   /** Monitor lines have no run id. Their text names the task. */
-  private sharesReplyOrigin(content: readonly unknown[]): boolean {
-    const scope = this.turn.turnScope
-    return (
-      content.length > 0 &&
-      content.every((part) => {
-        const text = claudeText(claudeRecord(part)?.text)
-        const task = text && readClaudeTaskNotification(text)?.taskId
-        const launch = task && this.origins.launchOf(task, this.invocations.get(task)?.toolUseId)
-        const root = launch && this.origins.rootOf(launch)
-        return (
-          root &&
-          ((scope.kind === 'turn' && root === scope.turnItemId) ||
-            root === (this.resumed?.originTurnItemId ?? this.soleOrigin(root)))
-        )
-      })
-    )
+  private noteLines(content: readonly unknown[]): void {
+    for (const part of content.length ? content : [undefined]) {
+      const text = claudeText(claudeRecord(part)?.text)
+      const task = text && readClaudeTaskNotification(text)?.taskId
+      this.lines.add(
+        task ? this.origins.launchOf(task, this.invocations.get(task)?.toolUseId) : undefined
+      )
+    }
   }
 
-  private setReplyOrigin(root: string | undefined): void {
-    if (this.resumed && this.turn.id === this.resumed.turnId) {
-      this.resumed.originTurnItemId = root
-      this.origins.rememberTurn(this.resumed)
+  private attribute(originTurnItemId?: string, answeredTurnItemIds?: string[]): void {
+    if (this.reply && this.turn.id === this.reply.turnId) {
+      this.reply.originTurnItemId = originTurnItemId
+      this.reply.answeredTurnItemIds = answeredTurnItemIds
+      this.origins.rememberTurn(this.reply)
       this.changed ||= this.pending.size > 0
-      this.resumed = undefined
     }
   }
 
   observe(frame: Record<string, unknown>, at: number): void {
-    if (this.pending.size === 0 || !isRootClaudeFrame(frame)) {
+    if (!isRootClaudeFrame(frame)) {
       return
     }
-    this.expire()
-    this.heardAt = performance.now()
-    if (claudeSessionStateEndsTurn(frame)) {
-      // Prose without a result cannot confirm the run's answer or its recipient.
-      const scope = this.turn.turnScope
-      if (scope.kind === 'turn' && scope.turnItemId === this.turn.userItemId) {
-        this.unattributedFor = this.published
-      }
-      this.setReplyOrigin(undefined)
-      this.pending.clear()
-      this.changed = true
+    const waiting = this.pending.size > 0
+    if (waiting) {
+      this.expire()
+      this.heardAt = performance.now()
     }
-    if (frame.type !== 'user' && frame.type !== 'result') {
+    const idle = claudeSessionStateEndsTurn(frame)
+    if (!idle && frame.type !== 'user' && frame.type !== 'result') {
+      return
+    }
+    const scope = this.turn.turnScope
+    const own = scope.kind === 'turn' ? [scope.turnItemId] : []
+    if (idle) {
+      this.lines.clear()
+      if (waiting) {
+        // Prose without a result cannot confirm the run's answer or its recipient.
+        if (this.resumed) {
+          this.attribute(undefined, [...this.pendingRoots(), ...own])
+        }
+        this.pending.clear()
+        this.changed = true
+      }
       return
     }
     const origin = claudeRecord(frame.origin)
-    const run = origin?.kind === 'task-notification' ? taskAliasId(origin.runId) : undefined
+    const notice = origin?.kind === 'task-notification'
+    const run = notice ? taskAliasId(origin.runId) : undefined
     const matched = run ? this.pending.get(run) : undefined
     if (frame.type === 'user') {
+      if (!waiting && !notice) {
+        return
+      }
       const content = readClaudeMessageEnvelope(frame)?.content ?? []
       // A foreground call takes its own result. A folded notification shares this turn's reply.
       if (matched) {
         matched.merged = true
-      } else if (origin?.kind === 'task-notification' && !this.sharesReplyOrigin(content)) {
-        this.setReplyOrigin(undefined)
+      } else if (notice) {
+        this.noteLines(content)
       }
       // A late background launch receipt only confirms the start.
       const receipt = claudeRecord(frame.tool_use_result)
@@ -191,45 +205,39 @@ export class ClaudeUnansweredResults {
       matched.merged = true
       return
     }
-    const roots = new Set<string | undefined>()
+    const launches = [...this.lines]
+    this.lines.clear()
+    // A result can omit its run id when a Monitor line opened the reply.
+    const named = matched !== undefined || (notice && !run && launches.length > 0)
+    let answered = false
     for (const [id, task] of this.pending) {
       if (id === run || task.merged) {
-        roots.add(this.rootOf(task))
+        launches.push(task.launch)
         this.pending.delete(id)
-        this.changed = true
+        this.changed = answered = true
       }
     }
-    // The journal origin can route prose to Slack. Only an unambiguous answer can supply it.
     const userInput =
       frame.user_message_uuid ||
       (Array.isArray(frame.user_message_uuids) && frame.user_message_uuids.length)
-    if (!run && !userInput && !roots.size) {
+    if (!waiting || (!run && !userInput && !answered)) {
       return
     }
-    const scope = this.turn.turnScope
-    if (scope.kind === 'turn') {
-      // Work this turn launched is part of its own reply.
-      roots.delete(scope.turnItemId)
+    const sources = new Set(launches.flatMap(this.rootsOf))
+    if (this.turn.isOpen && this.reply?.originTurnItemId) {
+      sources.add(this.reply.originTurnItemId)
     }
-    const [candidate] = roots
-    const prior = this.turn.isOpen && this.resumed?.originTurnItemId
-    const root =
-      matched && roots.size === 1 && !userInput && (!prior || prior === candidate)
-        ? candidate
-        : undefined
-    // A mixed answer cannot be sent to a bot, and earlier prose cannot stand in for it.
-    if (scope.kind === 'turn' && (!root || !this.resumed)) {
-      for (const id of roots) {
-        if (id) {
-          this.unattributedFor ??= new Set()
-          this.unattributedFor.add(id)
-        }
-      }
-    }
+    // Work this turn launched is part of its own reply.
+    own.forEach((id) => sources.delete(id))
+    const roots = [...sources].filter((root) => root !== undefined)
+    const onlyTasks =
+      named && !userInput && roots.length === sources.size && (!this.turn.isOpen || this.resumed)
+    const root = onlyTasks && roots.length === 1 ? roots[0] : undefined
     if (root && !this.turn.isOpen && frame.is_error === true) {
       this.turn.ensureOpen(frame, claudeStreamTurnSource(frame), at, root)
-    } else {
-      this.setReplyOrigin(root)
+    } else if (roots.length > 0) {
+      // The journal origin can route prose to Slack. Only an unambiguous answer can supply it.
+      this.attribute(root, root ? undefined : [...roots, ...(onlyTasks ? [] : own)])
     }
   }
 
@@ -261,18 +269,9 @@ export class ClaudeUnansweredResults {
       return
     }
     this.changed = false
-    const unattributedFor = this.unattributedFor
-    this.unattributedFor = undefined
-    const owedTo = new Set<string>()
-    for (const task of this.pending.values()) {
-      const root = this.rootOf(task)
-      if (root) {
-        owedTo.add(root)
-      }
-    }
+    const owedTo = this.pendingRoots()
     const previous = this.published
     if (
-      !unattributedFor &&
       this.pending.size &&
       previous?.size === owedTo.size &&
       [...owedTo].every((id) => previous.has(id))
@@ -280,6 +279,6 @@ export class ClaudeUnansweredResults {
       return
     }
     this.published = this.pending.size ? owedTo : undefined
-    return { owedTo: this.published, unattributedFor }
+    return { owedTo: this.published }
   }
 }

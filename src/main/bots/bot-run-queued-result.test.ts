@@ -21,7 +21,18 @@ import {
 } from './bot-run-background-work.test-fixture'
 import { watchBotTurnEnds } from './bot-run-turn-watch'
 
-async function queuedAnswer({ monitored = false } = {}) {
+const taskLine = (id: string, origin: Record<string, unknown> = {}) => ({
+  type: 'user',
+  uuid: `line-${id}`,
+  isReplay: true,
+  message: {
+    role: 'user',
+    content: `<task-notification>\n<task-id>${id}</task-id>\n<summary>Done</summary>\n</task-notification>`
+  },
+  origin: { kind: 'task-notification', producer: 'session-task', ...origin }
+})
+
+async function queuedAnswer({ monitored = false, tasks = ['a', 'b'] } = {}) {
   const status = new AgentHookServer()
   const chat = await createQueuedMessageTestRig({
     agent: 'claude',
@@ -83,7 +94,7 @@ async function queuedAnswer({ monitored = false } = {}) {
     clientMessageId,
     providerIdentity: { provider: 'claude', sessionId: thread, uuid: 'prompt' }
   })
-  for (const id of ['a', 'b']) {
+  for (const id of tasks) {
     frame(bgToolUse(`launch-${id}`, `call-${id}`, 'Agent', { prompt: id, run_in_background: true }))
     frame(taskStarted(id, `call-${id}`, 'local_agent'))
   }
@@ -147,25 +158,24 @@ it('keeps the agent between queued replies and waits for the last answer to be s
 
 it('keeps the later answer when tasks from the same request join it', async () => {
   const { run, frame, answer } = await queuedAnswer({ monitored: true })
-  const joins = (id: string, summary: string, origin: Record<string, unknown>) =>
-    frame({
-      type: 'user',
-      uuid: `joins-${id}`,
-      isReplay: true,
-      message: {
-        role: 'user',
-        content: `<task-notification>\n<task-id>${id}</task-id>\n<summary>${summary}</summary>\n</task-notification>`
-      },
-      origin: { kind: 'task-notification', producer: 'session-task', ...origin }
-    })
   frame(assistantText('second-started', 'Checking again.'))
-  joins('logs', 'Monitor event: "logs"', {})
+  frame(taskLine('logs'))
   frame(bgToolUse('launch-c', 'call-c', 'Bash', { command: 'check', run_in_background: true }))
   frame(taskStarted('c', 'call-c', 'local_bash'))
   frame({ ...taskNotif('three', 'c', 'call-c'), run_id: 'c' })
-  joins('c', 'Background command completed', { runId: 'c' })
+  frame(taskLine('c', { runId: 'c' }))
   answer('b', 'Second.')
   expect(await run).toEqual({ outcome: 'success', message: 'Second.' })
+})
+
+it('takes the answer when a Monitor line opens the reply and the result has no run id', async () => {
+  const { run, frame } = await queuedAnswer({ monitored: true })
+  frame(taskLine('logs'))
+  frame(assistantText('saw-logs', 'Reading the log.'))
+  frame(taskLine('b', { runId: 'b' }))
+  frame(assistantText('both', 'Combined.'))
+  frame({ ...successResult('no-run'), num_turns: 2, origin: { kind: 'task-notification' } })
+  expect(await run).toEqual({ outcome: 'success', message: 'Reading the log.\n\nCombined.' })
 })
 
 it('keeps an interrupted verdict when a replacement reports work before the bot reads it', async () => {
@@ -176,18 +186,28 @@ it('keeps an interrupted verdict when a replacement reports work before the bot 
   expect(await run).toEqual({ outcome: 'failure', message: '', interrupted: true })
 })
 
-it('withholds both the mixed answer and the earlier reply when another task folds in', async () => {
-  const { run, frame, answer } = await queuedAnswer()
-  frame(assistantText('started-b', 'Checking the last result.'))
-  frame({
-    type: 'user',
-    uuid: 'other-result',
-    origin: { kind: 'task-notification', runId: 'other' },
-    message: { role: 'user', content: 'Local task output.' }
-  })
-  answer('b', 'Combined report.')
-  expect(await run).toEqual({ unavailable: 'unattributed' })
-})
+it.each([
+  { later: [], end: { unavailable: 'shared' } },
+  { later: ['c'], end: { outcome: 'success', message: 'Final report.' } }
+])(
+  'a reply mixed with another task is not the result, but a later $later one is',
+  async (reply) => {
+    const { run, frame, answer } = await queuedAnswer({ tasks: ['a', 'b', ...reply.later] })
+    frame(assistantText('started-b', 'Checking the last result.'))
+    frame({
+      type: 'user',
+      uuid: 'other-result',
+      origin: { kind: 'task-notification', runId: 'other' },
+      message: { role: 'user', content: 'Local task output.' }
+    })
+    for (const id of reply.later) {
+      frame({ ...taskNotif('last', id, `call-${id}`), run_id: id })
+    }
+    answer('b', 'Combined report.')
+    reply.later.forEach((id) => answer(id, 'Final report.'))
+    expect(await run).toEqual(reply.end)
+  }
+)
 
 it('ten silent minutes release the run and a switch that waited on the answer', async () => {
   // A faked setTimeout would also expire journal reads still in flight.
