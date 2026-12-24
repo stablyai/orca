@@ -83,6 +83,6 @@ export const QWEN_CODE_LAUNCH_SPEC: AcpLaunchSpec = {
   compactionInstructions: true,
   transcriptImport: null,
   sessionHistory: QWEN_CODE_SESSION_HISTORY,
-  // 0.30.0 and older have no session/delete: a naming task's session would stay in Qwen's history.
+  // Before 0.30.8 there is no session/delete: a naming task's session would stay in Qwen's history.
   keepsEverySession: true
 }
