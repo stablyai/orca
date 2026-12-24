@@ -5,11 +5,11 @@ import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
 import { saveServerAddresses } from './server-address-store'
 
-const disk = vi.hoisted(() => ({ busy: false }))
+const disk = vi.hoisted(() => ({ failures: 0 }))
 vi.mock('node:fs/promises', async (original) => {
   const fs = await original<typeof FsPromises>()
   const readFile = (...args: Parameters<typeof fs.readFile>) =>
-    disk.busy
+    disk.failures-- > 0
       ? Promise.reject(Object.assign(new Error('EMFILE'), { code: 'EMFILE' }))
       : fs.readFile(...args)
   return { ...fs, default: { ...fs, readFile }, readFile }
@@ -29,9 +29,9 @@ it('leaves the other servers’ addresses alone when the file cannot be read', a
   }
   writeFileSync(path, JSON.stringify({ version: 1, servers: { one: entry } }))
   try {
-    disk.busy = true
+    disk.failures = Infinity
     await expect(saveServerAddresses(userDataPath, 'two', entry)).rejects.toThrow('EMFILE')
-    disk.busy = false
+    disk.failures = 1
     await saveServerAddresses(userDataPath, 'two', entry)
     expect(JSON.parse(readFileSync(path, 'utf8')).servers).toEqual({ one: entry, two: entry })
   } finally {

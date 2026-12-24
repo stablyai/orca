@@ -1,5 +1,5 @@
 import '../../../../shared/remote-runtime/host-store/environment-store-worker-test-fixture'
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -185,6 +185,26 @@ it('falls back to the paired address when saved addresses are damaged or from an
   expect(resolveDialEndpoint(intact.connection)).toBe(LAN)
 })
 
+it('changes the saved list of a server whose addresses could not be read at start', async () => {
+  const { id, connection } = await pair('build-box', key('a'))
+  const path = join(userDataPath, 'orca-environment-addresses.json')
+  mkdirSync(path)
+  await start()
+  const { control } = openConnections(id, 'ready')
+  await expect(changeServerAddresses(id, { kind: 'pin', id: null })).rejects.toThrow()
+  rmdirSync(path)
+  saveAddresses({ [id]: pinnedToLan(connection.hostPublicKeyB64) })
+
+  const added = await changeServerAddresses(id, { kind: 'add', address: '100.64.0.7:6768' })
+  expect(added.ok && added.addresses).toMatchObject({
+    pinnedId: 'lan',
+    addresses: [{ host: '100.64.0.7:6768' }, { id: 'paired' }, { id: 'lan' }]
+  })
+  // It connected at the paired address meanwhile, so the pin takes a move.
+  await vi.waitFor(() => expect(control.reconnectNow).toHaveBeenCalledOnce())
+  expect(resolveDialEndpoint(connection)).toBe(LAN)
+})
+
 it('adds the address a saved server is paired again at, replacing one of the same kind', async () => {
   const publicKeyB64 = key('a')
   const { id } = await pair('build-box', publicKeyB64)
@@ -200,12 +220,15 @@ it('adds the address a saved server is paired again at, replacing one of the sam
   }
 
   expect(await pairAgain(LAN)).toEqual(['192.168.1.20:6768', 'orca.example.com'])
+  openConnections(id, 'ready')
   expect(await pairAgain('ws://100.64.0.7:6768')).toEqual([
     '192.168.1.20:6768',
     '100.64.0.7:6768',
     'orca.example.com'
   ])
   const pinned = (await getServerAddresses(id))!.addresses[0].id
+  // Pairing replaces every connection, so the best address is used at once.
+  expect((await getServerAddresses(id))!.activeId).toBe(pinned)
   await changeServerAddresses(id, { kind: 'pin', id: pinned })
   expect(await pairAgain('ws://192.168.1.35:6768')).toEqual([
     '192.168.1.35:6768',

@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { setTimeout as delay } from 'node:timers/promises'
 import * as z from 'zod'
 import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import {
@@ -62,6 +63,25 @@ export function onlyPairedAddress(environment: KnownRuntimeEnvironment): SavedSe
   }
 }
 
+const READ_RETRY_DELAYS_MS = [100, 200, 400]
+
+/** Null when nothing was saved yet. Waits out a short failure, such as a virus scanner's lock. */
+async function readAddressesFile(userDataPath: string): Promise<string | null> {
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      return await readFile(join(userDataPath, ADDRESSES_FILE), 'utf8')
+    } catch (error) {
+      if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
+        return null
+      }
+      if (attempt >= READ_RETRY_DELAYS_MS.length) {
+        throw error
+      }
+      await delay(READ_RETRY_DELAYS_MS[attempt])
+    }
+  }
+}
+
 /**
  * A damaged file or entry only loses extra addresses; the server keeps its paired one. Throws when
  * the file can't be read now, so that no write replaces what it holds.
@@ -70,12 +90,7 @@ export async function readServerAddresses(
   userDataPath: string
 ): Promise<Map<string, SavedServerAddresses>> {
   const saved = new Map<string, SavedServerAddresses>()
-  const text = await readFile(join(userDataPath, ADDRESSES_FILE), 'utf8').catch((error) => {
-    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
-      return null
-    }
-    throw error
-  })
+  const text = await readAddressesFile(userDataPath)
   if (text === null) {
     return saved
   }

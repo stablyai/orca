@@ -16,7 +16,11 @@ import type { PairedRuntimeConnection } from '../../../../shared/remote-runtime/
 import { classifyRemotePairingHostname } from '../../../../shared/remote-runtime/pairing/remote-pairing-address'
 import { RemoteRuntimeClientError } from '../../../../shared/remote-runtime/remote-runtime-client-error'
 import { probeServerAddress } from './server-address-probe'
-import { onlyPairedAddress, type SavedServerAddresses } from './server-address-store'
+import {
+  onlyPairedAddress,
+  readServerAddresses,
+  type SavedServerAddresses
+} from './server-address-store'
 
 type AddressKind = 'local' | 'tailnet' | 'public'
 
@@ -103,6 +107,15 @@ export function currentAddresses(
   return entry && sameHostKeyB64(entry.hostPublicKeyB64, hostPublicKeyB64)
     ? addressesAfterPairing(entry, endpoint)
     : onlyPairedAddress(environment)
+}
+
+/** Throws when the saved list can't be read. */
+export async function readCurrentAddresses(
+  userDataPath: string,
+  environment: KnownRuntimeEnvironment
+): Promise<SavedServerAddresses> {
+  const saved = await readServerAddresses(userDataPath)
+  return currentAddresses(environment, saved.get(environment.id))
 }
 
 /** Why a new address can't be used; null once this very server has answered there. */

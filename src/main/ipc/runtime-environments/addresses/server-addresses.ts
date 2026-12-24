@@ -27,12 +27,13 @@ import { onRuntimeEnvironmentStatusPublished } from '../status/runtime-environme
 import {
   changedServerAddresses,
   currentAddresses,
-  newAddressFailure
+  newAddressFailure,
+  readCurrentAddresses
 } from './server-address-changes'
 import { ServerAddressPolicy } from './server-address-policy'
 import { probeSavedServer, type ServerStatusAnswer } from './server-address-probe'
+import { inOrder } from './server-address-queue'
 import {
-  onlyPairedAddress,
   readServerAddresses,
   saveServerAddresses,
   writeServerAddresses,
@@ -62,15 +63,7 @@ const servers = new Map<string, ManagedServer>()
 let userDataPath: string | null = null
 let reopenStreams: ReopenStreams = () => {}
 let stopStatus: (() => void) | null = null
-let work: Promise<unknown> = Promise.resolve()
 const started = Promise.withResolvers<void>()
-
-/** Reads and changes run one at a time, so a slow check can't save over a newer list. */
-function inOrder<T>(task: () => Promise<T>): Promise<T> {
-  const next = work.then(task, task)
-  work = next.catch(() => undefined)
-  return next
-}
 
 /** Starting again, as a window opening on a headless server does, keeps the addresses in use. */
 export async function startServerAddresses(args: {
@@ -136,7 +129,9 @@ export async function getServerAddresses(
   // Settings can open while Orca is still starting.
   await started.promise
   const environment = await resolveEnvironment(requireUserDataPath(), selector)
-  return canHaveMoreAddresses(environment) ? describe(environment.id, manage(environment)) : null
+  return canHaveMoreAddresses(environment)
+    ? describe(environment.id, await manage(environment))
+    : null
 }
 
 export async function changeServerAddresses(
@@ -150,7 +145,7 @@ export async function changeServerAddresses(
     const environment = await resolveEnvironment(root, selector)
     answered = getPreferredPairedRuntimeConnection(environment)
     const failure = canHaveMoreAddresses(environment)
-      ? await newAddressFailure(answered, manage(environment).saved, change.address)
+      ? await newAddressFailure(answered, (await manage(environment)).saved, change.address)
       : 'invalid'
     if (failure) {
       return { ok: false, reason: failure }
@@ -165,7 +160,7 @@ export async function changeServerAddresses(
     if (answered && !sameHostKeyB64(answered.hostPublicKeyB64, connection.hostPublicKeyB64)) {
       return { ok: false, reason: 'different-server' }
     }
-    const next = changedServerAddresses(connection, manage(environment).saved, change)
+    const next = changedServerAddresses(connection, (await manage(environment)).saved, change)
     if (typeof next === 'string') {
       return { ok: false, reason: next }
     }
@@ -185,7 +180,7 @@ export function pairKeepingAddresses<T extends { environment: KnownRuntimeEnviro
     let had: SavedServerAddresses | null = null
     if (before && canHaveMoreAddresses(before)) {
       try {
-        had = currentAddresses(before, (await readServerAddresses(root)).get(before.id))
+        had = await readCurrentAddresses(root, before)
         // First, so a reload can finish the list if Orca stops before it is saved below.
         await saveServerAddresses(root, before.id, had)
       } catch (error) {
@@ -198,9 +193,8 @@ export function pairKeepingAddresses<T extends { environment: KnownRuntimeEnviro
       try {
         const next = currentAddresses(environment, had)
         await saveServerAddresses(root, environment.id, next)
-        // Starts over from the best address: this pairing replaces every connection anyway.
         dropServer(environment.id)
-        applyServer(environment, next)
+        applyServer(environment, next, true)
       } catch (error) {
         warnNotKept(error)
       }
@@ -213,13 +207,18 @@ function warnNotKept(error: unknown): void {
   console.warn('[runtime-environments] keeping the server’s other addresses failed:', error)
 }
 
-function manage(environment: KnownRuntimeEnvironment): ManagedServer {
-  return servers.get(environment.id) ?? applyServer(environment, onlyPairedAddress(environment))
+/** Reads a server not loaded yet: its list may have been unreadable when Orca started. */
+async function manage(environment: KnownRuntimeEnvironment): Promise<ManagedServer> {
+  const known = servers.get(environment.id)
+  const saved = known?.saved ?? (await readCurrentAddresses(requireUserDataPath(), environment))
+  return servers.get(environment.id) ?? applyServer(environment, saved)
 }
 
 function applyServer(
   environment: KnownRuntimeEnvironment,
-  saved: SavedServerAddresses
+  saved: SavedServerAddresses,
+  /** Starts at the best address: a pairing replaces every connection anyway. */
+  startOver = false
 ): ManagedServer {
   const environmentId = environment.id
   const connection = getPreferredPairedRuntimeConnection(environment)
@@ -260,8 +259,8 @@ function applyServer(
         linkAnswers: (signal) => serverLinkAnswers(environmentId, signal),
         moveTo: (addressId, answer, lost) => moveServer(environmentId, addressId, answer, lost)
       },
-      // Its connections are open at the one address it had.
-      previous && link === 'up' ? PAIRED_ADDRESS_ID : undefined
+      // Its connections were opened with no choice to make.
+      link === 'up' && !startOver ? PAIRED_ADDRESS_ID : undefined
     )
     setRoute(server, server.policy.activeId)
     server.policy.linkChanged(link)
