@@ -14010,7 +14010,7 @@
           "description": "Web リンクを Orca で開きます。ログインページと {{shortcut}} による操作はシステムのブラウザを使います。",
           "descriptionBase": "Web リンクを Orca で開きます。ログインページは引き続きシステムのブラウザを使います。",
           "shortcutMac": "⇧⌘-クリック",
-          "shortcutOther": "Shift+Ctrl+クリック"
+          "shortcutOther": "⇧+Ctrl+クリック"
         },
         "BrowserLinkRoutingModifierSetting": {
           "titleSystem": "Shift を押しながらクリックすると Web ブラウザで開きます",

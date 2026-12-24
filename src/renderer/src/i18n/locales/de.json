@@ -15097,7 +15097,7 @@
           "description": "Weblinks in Orca öffnen. Anmeldeseiten und {{shortcut}} verwenden deinen Systembrowser.",
           "descriptionBase": "Weblinks in Orca öffnen. Anmeldeseiten verwenden weiterhin deinen Systembrowser.",
           "shortcutMac": "⇧⌘-Klick",
-          "shortcutOther": "Shift+Ctrl+Klick"
+          "shortcutOther": "⇧+Ctrl+Klick"
         },
         "BrowserLinkRoutingModifierSetting": {
           "titleSystem": "Shift gedrückt halten, um im Webbrowser zu öffnen",

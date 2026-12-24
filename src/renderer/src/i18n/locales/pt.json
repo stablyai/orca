@@ -12056,7 +12056,7 @@
           "description": "Abra links da web no Orca. Páginas de login e {{shortcut}} usam seu navegador do sistema.",
           "descriptionBase": "Abra links da web no Orca. Páginas de login ainda usam seu navegador do sistema.",
           "shortcutMac": "⇧⌘+clique",
-          "shortcutOther": "Shift+Ctrl+clique"
+          "shortcutOther": "⇧+Ctrl+clique"
         },
         "TerminalRenderingSection": {
           "fffab5890b": "Exiba gráficos SIXEL, iTerm2 (IIP) e Kitty nos terminais.",

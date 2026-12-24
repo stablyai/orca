@@ -14018,7 +14018,7 @@
           "description": "在 Orca 中打开网页链接。登录页面和 {{shortcut}} 使用系统浏览器。",
           "descriptionBase": "在 Orca 中打开网页链接。登录页面仍使用系统浏览器。",
           "shortcutMac": "⇧⌘+点击",
-          "shortcutOther": "Shift+Ctrl+点击"
+          "shortcutOther": "⇧+Ctrl+点击"
         },
         "BrowserLinkRoutingModifierSetting": {
           "titleSystem": "按住 Shift 在系统浏览器中打开",

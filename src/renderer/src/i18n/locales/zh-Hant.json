@@ -15129,7 +15129,7 @@
           "description": "在 Orca 中開啟網頁連結。登入頁面與 {{shortcut}} 使用系統瀏覽器。",
           "descriptionBase": "在 Orca 中開啟網頁連結。登入頁面仍使用系統瀏覽器。",
           "shortcutMac": "按住 ⇧⌘ 點選",
-          "shortcutOther": "按住 Shift+Ctrl 點選"
+          "shortcutOther": "按住 ⇧+Ctrl 點選"
         },
         "BrowserLinkRoutingModifierSetting": {
           "titleSystem": "按住 Shift 在系統瀏覽器中開啟",
