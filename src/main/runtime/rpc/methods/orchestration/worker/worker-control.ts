@@ -4,6 +4,7 @@ import type { z } from 'zod'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import type { OrchestrationWorkerReadResult } from '../../../../../../shared/orchestration/workers/orchestration-worker-output'
+import { workerAbandonWarning } from './worker-abandon-warning'
 import { exposeDispatchContext } from './observation/dispatch-context-exposure'
 import { contextOnlyAbandonWarning } from '../../../../orchestration/workers/lifecycle/context-only-dispatch-release'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
@@ -206,9 +207,14 @@ export const ORCHESTRATION_WORKER_CONTROL_METHODS = [
         // Kept for --json readers: this attempt was no longer current, as main reported it.
         stale: abandoned.superseded || abandoned.disposition === 'already_settled',
         processAction: 'none',
+        agentTerminalHandle: worker.agent_terminal_handle ?? undefined,
         warning:
-          abandoned.disposition === 'abandoned'
-            ? 'Possibly-live resources were retained; no process was stopped or deleted.'
+          worker.state === 'abandoned'
+            ? workerAbandonWarning({
+                dispatchId: params.dispatch,
+                agentHandle: worker.agent_terminal_handle,
+                onPairedServer: orchestrationCaller?.kind === 'peer'
+              })
             : `The worker was already ${worker.state}; its terminal was left open and no process changed.`,
         residualResources: JSON.parse(worker.residual_resources) as unknown[]
       }

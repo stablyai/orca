@@ -5429,6 +5429,8 @@ const ORCHESTRATION_RECOVERY_AND_CLEANUP_REFERENCE_MARKDOWN = [
   "`ORCA orchestration worker-abandon --dispatch <dispatch_id>` to fence and",
   "settle the assignment while retaining possibly-live resources. This does not",
   "cancel physical work or prove exit; never silently substitute it for cancellation.",
+  "Afterwards `worker-stop` cannot stop that agent, which may keep changing files;",
+  "the receipt's `warning` says how to check it and stop it by hand.",
   "A same-runtime in-flight stop must finish first. Reopen only after the Dispatch",
   "is settled; never reuse an unproven or still-busy predecessor.",
   "",
