@@ -138,6 +138,9 @@ export abstract class UpdaterDownloadInstall extends UpdaterInstallAdmission {
   }
 
   protected publishDownloadStatus(status: UpdateStatus): void {
+    if (status.state === 'downloading' && !status.version) {
+      return
+    }
     if (status.state === 'downloading' && this.isRequiredTeamUpdate(status.version)) {
       this.sendStatus({ ...status, ...this.requiredUpdateStatusFields() })
       return
@@ -253,6 +256,10 @@ export abstract class UpdaterDownloadInstall extends UpdaterInstallAdmission {
         await this.getAutoUpdater().downloadUpdate()
       } catch (err) {
         this.downloadInFlight = false
+        // Team policy can refuse the version mid-download; keep its notice.
+        if (this.getPendingInstallVersion() !== version) {
+          return
+        }
         const message = err instanceof Error ? err.message : String(err)
         if (localBuildDownload) {
           this.sendLocalBuildErrorAndRestore(message)
