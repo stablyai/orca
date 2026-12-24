@@ -99,19 +99,15 @@ export function positiveNumber(value: number | undefined): number | null {
 }
 
 /** CDP `Page.captureScreenshot` clip scale that keeps output inside `maxWidth`/`maxHeight` under emulated DPR. */
-export function screencastScreenshotClip(
-  viewportWidth: number | null,
-  viewportHeight: number | null,
+export function screencastScreenshotScale(
+  viewportWidth: number,
+  viewportHeight: number,
   options: BrowserScreencastOptions
-): { x: 0; y: 0; width: number; height: number; scale: number } | undefined {
-  if (!viewportWidth || !viewportHeight) {
-    return undefined
-  }
+): number {
   const dpr = positiveNumber(options.deviceScaleFactor) ?? 1
-  const scale = Math.min(
+  return Math.min(
     1,
     options.maxWidth / (viewportWidth * dpr),
     options.maxHeight / (viewportHeight * dpr)
   )
-  return { x: 0, y: 0, width: viewportWidth, height: viewportHeight, scale }
 }

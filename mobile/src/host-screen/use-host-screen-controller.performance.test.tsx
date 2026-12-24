@@ -13,8 +13,8 @@ import {
   MOBILE_RELAY_HOST_ROWS_CHANGED_EVENT_RUNTIME_CAPABILITY,
   MOBILE_RELAY_HOSTS_CHANGED_EVENT_RUNTIME_CAPABILITY
 } from '../../../src/shared/remote-runtime/relay/mobile-desktop-relay-contract'
-import { readHostBots, hostBotsKey } from '../bots/host-bots-read'
-import { keepServerBotListing } from '../bots/kept-server-bot-listings'
+import { readHostBots, hostBotsKey } from '../bots/core/host-bots-read'
+import { keepServerBotListing } from '../bots/hosts/kept-server-bot-listings'
 import { hostBotFoldKey } from '../bots/host-bot-fold-key'
 import { toggleHostBotListOpen } from '../bots/host-bot-list-opens-store'
 import {
@@ -147,7 +147,7 @@ vi.mock('../worktree/execution-hosts/direct-pairing-installations-read', () => (
 }))
 
 let disk: unknown[] = []
-vi.mock('../bots/kept-server-bot-listings', () => ({
+vi.mock('../bots/hosts/kept-server-bot-listings', () => ({
   readKeptServerBotListings: async () => disk,
   keepServerBotListing: vi.fn()
 }))

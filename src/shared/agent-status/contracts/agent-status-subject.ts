@@ -230,28 +230,6 @@ export function agentStatusSubjectsEqual(
   return serializeAgentStatusSubject(left) === serializeAgentStatusSubject(right)
 }
 
-export function makePtyRunAgentStatusSubject(
-  scope: AgentStatusExecutionScope,
-  runId: AgentStatusRunId
-): AgentStatusPtyRunSubject {
-  const subject = parseAgentStatusSubject({ ...scope, kind: 'pty-run', runId })
-  if (!subject || subject.kind !== 'pty-run') {
-    throw new Error('Invalid PTY run agent status subject')
-  }
-  return subject
-}
-
-export function makePtyAgentStatusSubject(
-  scope: AgentStatusExecutionScope,
-  paneKey: string
-): AgentStatusPtySubject {
-  const subject = parseAgentStatusSubject({ ...scope, kind: 'pty', paneKey })
-  if (!subject || subject.kind !== 'pty') {
-    throw new Error('Invalid PTY fallback agent status subject')
-  }
-  return subject
-}
-
 export function makeStructuredAgentStatusSubject(
   scope: AgentStatusExecutionScope,
   sessionId: string
