@@ -1441,6 +1441,7 @@
         "goneDetail": "Configure novamente nas Ferramentas do bot.",
         "readyAs": "Como {{label}}. Seus logins nos apps ficam com o Composio.",
         "custody": "Seus logins nos apps ficam com o Composio.",
+        "browseOnComputer": "Veja mais apps nas Ferramentas do bot no Orca do seu computador.",
         "browse": "Ver mais apps"
       },
       "webhookSetup": {

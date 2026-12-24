@@ -652,6 +652,7 @@
         "goneDetail": "봇의 도구에서 다시 설정하세요.",
         "readyAs": "{{label}}(으)로 연결되었습니다. 앱 로그인 정보는 Composio가 보관합니다.",
         "custody": "앱 로그인 정보는 Composio가 보관합니다.",
+        "browseOnComputer": "더 많은 앱은 컴퓨터의 Orca에서 봇의 도구를 열어 찾아보세요.",
         "browse": "더 많은 앱 찾아보기"
       },
       "webhookSetup": {

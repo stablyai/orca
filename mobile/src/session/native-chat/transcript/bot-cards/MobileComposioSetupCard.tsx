@@ -68,11 +68,12 @@ function KeyCard({
       })}
       problem={
         error
-          ? { tone: 'red', text: error }
+          ? { tone: 'red', text: error, keepText: true }
           : rejected
             ? {
                 tone: 'red',
-                text: t('chat.botCards.composio.keyStopped', 'The old key stopped working')
+                text: t('chat.botCards.composio.keyStopped', 'The old key stopped working'),
+                keepText: true
               }
             : null
       }
@@ -162,23 +163,35 @@ function ReadyCard({ scope }: { scope: MobileComposioScope }): React.JSX.Element
     bot: botName,
     app: app.name
   })
-  const custody = connection?.label
+  const account = connection?.label?.trim() || null
+  const custody = account
     ? t('chat.botCards.composio.readyAs', 'As {{label}}. Your app sign-ins are held by Composio.', {
-        label: connection.label
+        label: account
       })
     : t('chat.botCards.composio.custody', 'Your app sign-ins are held by Composio.')
+  const browseOnComputer = t(
+    'chat.botCards.composio.browseOnComputer',
+    'Browse more apps from the bot’s Tools in Orca on your computer.'
+  )
   // The desktop's Browse more apps opens the bot's app catalog: the phone's is in Add a connector.
   return panel ? (
     <MobileNativeChatSettledLine
       label={label}
-      onPress={() => panel.open({ settings: { kind: 'add' } })}
-      accessibilityLabel={`${label}. ${custody} ${t('chat.botCards.composio.browse', 'Browse more apps')}`}
+      detail={account}
+      action={{
+        label: t('chat.botCards.composio.browse', 'Browse more apps'),
+        onPress: () => panel.open({ settings: { kind: 'add' } })
+      }}
+      wraps
+      accessibilityLabel={`${label}. ${custody}`}
       fontScale={fontScale}
     />
   ) : (
     <MobileNativeChatSettledLine
       label={label}
-      accessibilityLabel={`${label}. ${custody}`}
+      detail={[account, browseOnComputer].filter(Boolean).join(' · ')}
+      wraps
+      accessibilityLabel={`${label}. ${custody} ${browseOnComputer}`}
       fontScale={fontScale}
     />
   )
