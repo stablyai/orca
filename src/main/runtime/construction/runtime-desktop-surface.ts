@@ -36,6 +36,8 @@ export type RuntimeDesktopSurface = {
     worktreeId?: string
     paneKey?: string
     botId?: string
+    /** The paired server the target lives on; absent for this computer's own. */
+    executionHost?: `runtime:${string}`
   }): boolean
   /** Sends to every open renderer window. Absent where there is no desktop. */
   sendToRenderers?(channel: string, payload: unknown): void

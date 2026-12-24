@@ -78,7 +78,12 @@ export const NOTIFICATION_METHODS = [
         )
 
         // Send epoch before the reconnect watermark so getMissedSince knows the counter lifetime (#8591).
-        emit({ type: 'ready', subscriptionId, epoch: runtime.getMobileNotificationEpoch() })
+        emit({
+          type: 'ready',
+          subscriptionId,
+          epoch: runtime.getMobileNotificationEpoch(),
+          lastSeq: runtime.getMobileNotificationLastSequence()
+        })
       })
     }
   }),

@@ -147,6 +147,7 @@ export class RuntimeRpcPairing extends RuntimeRpcNetworkExposure {
 
   setMobileDesktopRelayHosts(hosts: MobileDesktopRelayHosts | null): void {
     this.mobileDesktopRelay?.dispose()
+    this.replaceOwnerNoticeRelay(hosts)
     this.mobileDesktopRelay = hosts
       ? new MobileDesktopRelay({
           hosts,

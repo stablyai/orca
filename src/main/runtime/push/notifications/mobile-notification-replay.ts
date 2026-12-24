@@ -29,6 +29,10 @@ export class MobileNotificationReplayBuffer {
     return this.epochId
   }
 
+  get lastSequence(): number {
+    return this.seq
+  }
+
   record(
     event: MobileNotificationEvent,
     beforeRecord?: (seq: number) => boolean

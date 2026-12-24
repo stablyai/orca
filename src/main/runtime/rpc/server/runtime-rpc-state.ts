@@ -1,3 +1,5 @@
+import { startOwnerNoticeRelay } from '../../../bots/owner-notice-relay-startup'
+import type { MobileDesktopRelayHosts } from '../../mobile-desktop-relay/mobile-desktop-relay-hosts'
 import { randomBytes } from 'node:crypto'
 import type { RuntimeTransportMetadata } from '../../../../shared/remote-runtime/bootstrap/runtime-bootstrap'
 import type { OrcaRuntimeService } from '../../orca-runtime'
@@ -111,6 +113,7 @@ export class RuntimeRpcState {
   protected mobileRelayPairingProvider: MobileRelayPairingProvider | null = null
   // Why nullable: launch sets both for every runtime process; in-process test servers may not.
   protected mobileDesktopRelay: MobileDesktopRelay | null = null
+  protected stopOwnerNotices: (() => void) | null = null
   protected mobileRelayHostCatalog: MobileRelayHostCatalog | null = null
   protected detachPairedServerRows: (() => void) | null = null
   protected detachRelayHostsChanges: (() => void) | null = null
@@ -319,5 +322,9 @@ export class RuntimeRpcState {
     this.clientConnectionLog?.close()
     this.clientConnectionLog = new RuntimeClientConnectionLog()
     return this.clientConnectionLog
+  }
+  protected replaceOwnerNoticeRelay(hosts: MobileDesktopRelayHosts | null): void {
+    this.stopOwnerNotices?.()
+    this.stopOwnerNotices = hosts?.watchNotices ? startOwnerNoticeRelay(this.runtime, hosts) : null
   }
 }
