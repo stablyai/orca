@@ -1,4 +1,4 @@
-import { MOBILE_TASK_FILE_METHODS } from './server/runtime-rpc-mobile-method-routing'
+import { MOBILE_TASK_FILE_METHODS } from './server/runtime-rpc-mobile-task-file-methods'
 import { afterRequestWrites } from '../../persistence/request-write-scope'
 import {
   isStreamingMethod,

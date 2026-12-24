@@ -12,8 +12,7 @@ import {
   removeStaged,
   SECRET_REQUEST_FILE_TTL_MS,
   secretRequestFolder,
-  sweepStaged,
-  trackStaged
+  sweepStaged
 } from './secret-request-files'
 
 export type SecretRequestKeepers = {
@@ -87,7 +86,7 @@ export function createSecretRequestDelivery(
     const file = join(dir, `${card.id}-${randomBytes(8).toString('hex')}`)
     // The file first: a host that can't make it private refuses before anything is kept.
     // Protected before staging: the file is visible to another request's sweep before staging returns.
-    trackStaged(file)
+    liveStagedFiles.add(file)
     try {
       await stageCredentialFile(file, value, {
         createDirectory: true,

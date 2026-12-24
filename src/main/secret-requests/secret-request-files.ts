@@ -1,5 +1,4 @@
 // Fixed log text throughout: an error names the file, and nothing about the value belongs in a log.
-import { rmSync } from 'node:fs'
 import { readdir, rm, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { getProfileUserDataPath } from '../orca-profiles/profile-storage-paths'
@@ -31,26 +30,6 @@ export async function sweepStaged(folder: string, now: number): Promise<void> {
       }
     })
   )
-}
-
-let exitCleanup = false
-
-/** Protects `path` from sweeps until its timer fires; a clean exit removes it, as nobody will read it. */
-export function trackStaged(path: string): void {
-  liveStagedFiles.add(path)
-  if (exitCleanup) {
-    return
-  }
-  exitCleanup = true
-  process.once('exit', () => {
-    for (const file of liveStagedFiles) {
-      try {
-        rmSync(file, { force: true })
-      } catch {
-        // A crash leaves files too; the next start's sweep removes them.
-      }
-    }
-  })
 }
 
 /** Run once at host start: removes files an earlier run left, now and once the newest is past its time. */
