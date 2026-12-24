@@ -8,6 +8,7 @@ import { appStoreActions } from '@/store/actions'
 import { useAppStore } from '@/store'
 import { isSecondaryAppWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { readFolderLayout, type BotFolder, type FolderLayout } from './bot-sidebar-folders'
+import { isBotPin, readBotPins, saveBotPins } from './bot-pins'
 import {
   BOT_FOLDER_KEY as key,
   notifyBotFolders,
@@ -164,10 +165,18 @@ export function unfoldBotFolder(entryId: string, current: () => boolean): boolea
     }
     return folder !== undefined
   }
+  const parent = read().layout.folders.find(({ keys }) => keys.includes(entryId))
+  const direct = isBotPin(entryId)
+  // Pinned opens for its own rows only: a pin, or a member of a pinned folder.
+  const listed = direct || isBotPin(`folder:${parent?.id}`)
+  const opensPins = readBotPins().folded && listed && current()
+  if (opensPins) {
+    saveBotPins(() => ({ folded: false }))
+  }
   const containsEntry = (f: BotFolder) => f.folded && f.keys.includes(entryId)
-  const original = read().layout.folders.find(containsEntry)
+  const original = direct ? undefined : read().layout.folders.find(containsEntry)
   if (!original) {
-    return false
+    return opensPins
   }
   void saveFolders((layout) => {
     const folder = layout.folders.find(containsEntry)

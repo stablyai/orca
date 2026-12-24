@@ -113,9 +113,12 @@ export function BotSidebarVirtualRows<
   drag,
   revealId,
   previewId,
+  gapBefore,
   renderEntry
 }: {
   entries: readonly Entry[]
+  /** The first row after Pinned. */
+  gapBefore?: number
   getPendingEntry?: () => Promise<unknown> | null
   draggingId: string | null
   /** Set while several rows are dragged. */
@@ -245,6 +248,7 @@ export function BotSidebarVirtualRows<
               cn(
                 // The grabbed row stays mounted: it holds the pointer capture.
                 inHand && 'h-0 overflow-hidden',
+                index > 0 && index === gapBefore && !inHand && 'pt-3',
                 drag && 'transition-transform duration-150 ease-out'
               ) || undefined
             }
@@ -282,14 +286,15 @@ function findDropGap(
   }: { measurementsCache: readonly { start: number; end: number; size: number }[] },
   indexById: ReadonlyMap<string, number>,
   draggingId: string,
-  { slot }: BotListDrag
+  { slot, grabbedStays }: BotListDrag
 ): { top: number; shiftOf: (index: number) => number } | null {
   const from = indexById.get(draggingId)
   const source = from === undefined ? undefined : rows[from]
   if (slot === null || from === undefined || !source) {
     return null
   }
-  const { size } = source
+  // A pin that stays put leaves no space for the others to close.
+  const size = grabbedStays ? 0 : source.size
   const down = slot > from
   return {
     top: (rows[slot]?.start ?? rows.at(-1)!.end) - (down ? size : 0),
