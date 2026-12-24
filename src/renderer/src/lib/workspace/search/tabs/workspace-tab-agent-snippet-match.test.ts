@@ -11,6 +11,28 @@ function agentText(text: string) {
 }
 
 describe('matchWorkspaceTabAgentSnippet', () => {
+  it.each(['xyz', 'testi'])(
+    'skips dotted-i scanning and normalization for the ASCII miss %s',
+    (raw) => {
+      const query = preparePaletteQuery(raw)
+      if (query.state !== 'ready') {
+        throw new Error('expected a ready query')
+      }
+      const text = 'I\u0307stanbul notes'
+      const indexOfSpy = vi.spyOn(String.prototype, 'indexOf')
+      const lowerSpy = vi.spyOn(String.prototype, 'toLowerCase')
+      const normalizeSpy = vi.spyOn(String.prototype, 'normalize')
+
+      const result = matchWorkspaceTabAgentSnippet(agentText(text), query)
+      const lowerCalls = lowerSpy.mock.calls.length
+
+      expect(result).toBeNull()
+      expect(indexOfSpy).not.toHaveBeenCalledWith('\u0307', 1)
+      expect(lowerCalls).toBe(1)
+      expect(normalizeSpy).not.toHaveBeenCalled()
+    }
+  )
+
   it.each([
     ['İst', 'İstanbul notes', { start: 0, end: 4 }],
     ['ist', 'İstanbul notes', { start: 0, end: 4 }],

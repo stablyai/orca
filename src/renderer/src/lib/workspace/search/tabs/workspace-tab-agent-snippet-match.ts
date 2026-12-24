@@ -70,15 +70,17 @@ function coverAllTokens(text: string, tokens: readonly PaletteQueryToken[]): Mat
     return coverFoldedTokens(text, tokens) ?? plain
   }
   // On a miss, ASCII tokens can only gain a match from a dropped İ dot; others also from NFD composing.
+  const hasNonAsciiToken = tokens.some((token) => NON_ASCII.test(token.text))
+  if (!hasNonAsciiToken && !tokens.some((token) => /i./.test(token.text))) {
+    return null
+  }
   const composed =
-    !tokens.some((token) => NON_ASCII.test(token.text)) || !MAY_CHANGE_UNDER_NFC.test(text)
-      ? text
-      : text.normalize('NFC')
+    !hasNonAsciiToken || !MAY_CHANGE_UNDER_NFC.test(text) ? text : text.normalize('NFC')
   if (composed === text && !hasLowercaseDottedI(lowered)) {
     return null
   }
   // Why: a whole-string NFC + includes prefilter is cheap; per-character folding only runs on a hit.
-  const composedLower = foldDottedI(composed.toLowerCase())
+  const composedLower = foldDottedI(composed === text ? lowered : composed.toLowerCase())
   return tokens.every((token) => composedLower.includes(token.text))
     ? coverFoldedTokens(text, tokens)
     : null
