@@ -1,8 +1,28 @@
-import { useRef, type ReactNode } from 'react'
+import { useEffect, useRef, type ReactNode } from 'react'
+import { requestBrowserFocus } from '@/components/browser-pane/host-guest/input/browser-focus'
 import { returnFocusFromBody } from '@/components/languages/focus-return'
 import { dismissVisibleSparsePresetEditor } from '@/components/sparse/sparse-preset-draft'
 import { Dialog, DialogContent } from '@/components/ui/dialog'
+import { onWorkspaceActivation } from '@/lib/workspace/activation/workspace-activation-signal'
+import { queueWorkspaceActivationTerminalFocus } from '@/lib/workspace/activation/workspace-activation-terminal-focus'
 import { getWorkspaceComposerInitialFocusTarget } from '@/lib/workspace/creation/workspace-composer-initial-focus'
+import { useAppStore } from '@/store/index'
+
+/** Opening a workspace moves focus into it, but nothing does for the one already on screen. */
+function focusReopenedWorkspace(opener: HTMLElement | null | undefined): void {
+  const { activeBrowserTabId, activeTabType, activeWorktreeId, browserTabsByWorktree } =
+    useAppStore.getState()
+  if (opener?.checkVisibility()) {
+    returnFocusFromBody(opener)
+  } else if (activeWorktreeId && activeTabType === 'browser') {
+    const tab = browserTabsByWorktree[activeWorktreeId]?.find(({ id }) => id === activeBrowserTabId)
+    if (tab?.activePageId) {
+      requestBrowserFocus({ pageId: tab.activePageId, target: 'webview' })
+    }
+  } else if (activeWorktreeId) {
+    queueWorkspaceActivationTerminalFocus(activeWorktreeId, { primaryTabId: null })
+  }
+}
 
 export function NewWorkspaceComposerDialog({
   opener,
@@ -16,6 +36,17 @@ export function NewWorkspaceComposerDialog({
   children: ReactNode
 }): React.JSX.Element {
   const dialogRef = useRef<HTMLDivElement>(null)
+  const reopenedRef = useRef(false)
+
+  // Reopening the workspace on screen changes no selection, so listen for the activation itself.
+  useEffect(() => {
+    let shownWorktreeId = useAppStore.getState().activeWorktreeId
+    return onWorkspaceActivation(() => {
+      const { activeWorktreeId } = useAppStore.getState()
+      reopenedRef.current = activeWorktreeId === shownWorktreeId
+      shownWorktreeId = activeWorktreeId
+    })
+  }, [])
 
   return (
     <Dialog open onOpenChange={(open) => !open && onDismiss()}>
@@ -36,6 +67,8 @@ export function NewWorkspaceComposerDialog({
         onCloseAutoFocus={() => {
           if (wasDismissed()) {
             returnFocusFromBody(opener)
+          } else if (reopenedRef.current) {
+            focusReopenedWorkspace(opener)
           }
         }}
       >
