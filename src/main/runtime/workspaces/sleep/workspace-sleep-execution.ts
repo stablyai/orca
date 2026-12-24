@@ -1,4 +1,7 @@
-import type { AgentSessionWorkspaceSleepResult } from '../../../../shared/agent-session/lifecycle/stopping/agent-session-workspace-sleep'
+import type {
+  AgentSessionMovePauseRefusal,
+  AgentSessionWorkspaceSleepResult
+} from '../../../../shared/agent-session/lifecycle/stopping/agent-session-workspace-sleep'
 import type { SleepingAgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import {
   LOCAL_EXECUTION_HOST_ID,
@@ -30,7 +33,8 @@ export type WorkspaceSleepDeps = {
   stopOwnChats: (
     worktreeId: string,
     markAsleep: boolean,
-    admit?: WorkspaceChatStopAdmission
+    admit?: WorkspaceChatStopAdmission,
+    projectMove?: boolean
   ) => Promise<AgentSessionWorkspaceSleepResult>
   /** Settles once a wake of the workspace's VM that is under way has finished (whatever its
    *  outcome): a sleep stops what the woken server runs. */
@@ -134,23 +138,36 @@ function isChatStopResult(value: unknown): value is AgentSessionWorkspaceSleepRe
   )
 }
 
-type ChatStops = { receipts: WorkspaceChatStopReceipt[]; failed: boolean; lostContact: boolean }
+type ChatStops = {
+  receipts: WorkspaceChatStopReceipt[]
+  failed: boolean
+  lostContact: boolean
+  moveRefusals: AgentSessionMovePauseRefusal[]
+}
+
+const noChatStops = (): ChatStops => ({
+  receipts: [],
+  failed: false,
+  lostContact: false,
+  moveRefusals: []
+})
 
 /** Each host stops only the chats it runs, so every one is asked. Never rejects. */
 async function stopChats(
   deps: WorkspaceSleepDeps,
   target: WorkspaceSleepTarget,
   markAsleep: boolean,
-  admit?: WorkspaceChatStopAdmission
+  admit: WorkspaceChatStopAdmission | undefined,
+  projectMove: boolean
 ): Promise<ChatStops> {
-  const stops: ChatStops = { receipts: [], failed: false, lostContact: false }
+  const stops = noChatStops()
   await Promise.all(
     target.chatHosts.map(async (host) => {
       let result: unknown
       try {
         result =
           host.kind === 'self'
-            ? await deps.stopOwnChats(target.worktreeId, markAsleep, admit)
+            ? await deps.stopOwnChats(target.worktreeId, markAsleep, admit, projectMove)
             : await stopEnvironmentChats(
                 deps.callEnvironment(host.environmentId),
                 target.worktreeId,
@@ -171,9 +188,13 @@ async function stopChats(
         return
       }
       stops.failed ||= (result.failures?.length ?? 0) > 0
+      stops.moveRefusals.push(
+        ...(result.failures ?? []).flatMap(({ moveRefusal }) => moveRefusal ?? [])
+      )
       stops.receipts.push({
         executionHostId: executionHostOf(host),
-        stoppedSessionIds: result.stoppedSessionIds
+        stoppedSessionIds: result.stoppedSessionIds,
+        ...(result.unprovenSessionIds ? { unprovenSessionIds: result.unprovenSessionIds } : {})
       })
     })
   )
@@ -198,7 +219,7 @@ export async function sleepWorkspace(
   let vmSuspendFailure: string | undefined
   let unverifiable = false
   let stoppedPtyIds: string[] | null = null
-  let chats: ChatStops = { receipts: [], failed: false, lostContact: false }
+  let chats = noChatStops()
   // A refused chat stays awake, so the workspace is not asleep and the window keeps it open.
   let refused = false
   const gate: WorkspaceChatStopAdmission | undefined =
@@ -215,7 +236,7 @@ export async function sleepWorkspace(
           : null
     }
     if (teardownStops('sleep', 'structured-chat')) {
-      chats = await stopChats(deps, target, markAsleep, gate)
+      chats = await stopChats(deps, target, markAsleep, gate, projectMovePauseId !== undefined)
     }
   } finally {
     batch.chatsSettled()
@@ -246,6 +267,7 @@ export async function sleepWorkspace(
     ...(failure ? { failure } : {}),
     ...(vmSuspendFailure ? { vmSuspendFailure } : {}),
     chatFailed: chats.failed,
+    ...(chats.moveRefusals.length > 0 ? { chatMoveRefusals: chats.moveRefusals } : {}),
     receipts: chats.receipts,
     unverifiable: unverifiable || chats.lostContact
   }

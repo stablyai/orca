@@ -13,12 +13,13 @@ import type {
   ProjectMultiMemberWorktreePlan,
   ResolvedWorktreeMember
 } from './project-worktree-companion-members'
+import { memberPathKey } from './member-folder-names'
 import { linkLooseFiles } from './link-loose-files'
 import { removeSymlinkOrJunction } from './task-folder-symlink'
 
 function pathsOverlap(left: string, right: string): boolean {
-  const a = left.toLowerCase()
-  const b = right.toLowerCase()
+  const a = memberPathKey(left)
+  const b = memberPathKey(right)
   return a === b || a.startsWith(`${b}/`) || b.startsWith(`${a}/`)
 }
 
@@ -151,7 +152,7 @@ export async function materializePlainFolderTaskFolder(args: {
         continue
       }
 
-      await addTaskFolderGitMember({
+      const baseRef = await addTaskFolderGitMember({
         repoPath: companion.sourcePath,
         memberDisplayName: companion.displayName,
         memberOverrideBase: memberBaseBranches?.[companion.memberId],
@@ -188,6 +189,7 @@ export async function materializePlainFolderTaskFolder(args: {
         relativePath,
         ...(companion.repoId ? { repoId: companion.repoId } : {}),
         branch: branchName,
+        ...(baseRef ? { baseRef } : {}),
         ...(gitdirPath ? { gitdirPath } : {}),
         ...(gitMarkerInode ? { gitMarkerInode, gitMarkerIdentityOrigin: 'creation' as const } : {}),
         branchCreatedByOrca: true

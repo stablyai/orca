@@ -83,7 +83,7 @@ export type MailboxDeliveryHoldReaders = {
   chatSessionFor: (mailbox: string) => string | null
   readChatAdmit: (sessionId: string) => Promise<ChatMailAdmitFacts | null>
   /** The hold of the terminal a mailbox's pointer is typed into; null when none holds it or none would. */
-  readTerminalHold: (mailbox: string) => MailboxDeliveryHold | null
+  readTerminalHold: (mailbox: string) => Promise<MailboxDeliveryHold | null>
 }
 
 /** The chat pointer's own admission order: no fence or no attachment parks, a refusal parks, and an
