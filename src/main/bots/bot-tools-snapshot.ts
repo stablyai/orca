@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import { BotToolServerSchema, type BotToolServer } from '../../shared/bot-tools'
-import { botToolCredentialFingerprints } from './bot-tool-credentials'
+import { botToolCredentialSnapshot } from './bot-tool-credentials'
 import { botToolEntryExtras, type BotToolEntry } from './bot-tool-entry-extras'
 import { botToolsPath } from './bot-tools-path'
 
@@ -18,8 +18,9 @@ export type BotToolsSnapshot = {
   file: z.infer<typeof BotToolsFile>
   servers: BotToolServer[]
   version: string
-  /** Each credential the servers name, by id, as `version` counts it (`botToolCredentialFingerprints`). */
+  /** Each credential the servers name, by id, as `version` counts it. */
   credentials: ReadonlyMap<string, unknown>
+  credentialMetadata: ReturnType<typeof botToolCredentialSnapshot>['metadata']
 }
 
 export async function readRawBotToolsSnapshot(folder: string): Promise<BotToolsSnapshot> {
@@ -52,7 +53,7 @@ export async function readRawBotToolsSnapshot(folder: string): Promise<BotToolsS
   }
   const servers = parsed.data.servers.map((server) => BotToolServerSchema.parse(server))
   // Of the store as read now, opened only when asked: a switch or a list never needs them.
-  const credentials = botToolCredentialFingerprints(folder, credentialsOf(servers))
+  const credentials = botToolCredentialSnapshot(folder, credentialsOf(servers))
   let version: string | undefined
   return {
     text,
@@ -62,12 +63,13 @@ export async function readRawBotToolsSnapshot(folder: string): Promise<BotToolsS
     get version() {
       return (version ??= createHash('sha256')
         .update(text ?? '')
-        .update(JSON.stringify([...credentials()]))
+        .update(JSON.stringify([...credentials.fingerprints]))
         .digest('hex'))
     },
     get credentials() {
-      return credentials()
-    }
+      return credentials.fingerprints
+    },
+    credentialMetadata: credentials.metadata
   }
 }
 

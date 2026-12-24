@@ -10,43 +10,50 @@ import {
 import { readBotToolsSnapshot } from './bot-tools-file'
 import {
   botToolCredentialHeaderNames,
+  type botToolCredentialMetadata,
   readBotToolCredential,
   readBotToolOAuth
 } from './bot-tool-credentials'
 
 export async function readBotToolDetails(folder: string, name: string): Promise<BotToolDetails> {
-  const { servers, version } = await readBotToolsSnapshot(folder)
+  const { servers, version, credentialMetadata } = await readBotToolsSnapshot(folder)
   const server = servers.find((entry) => entry.name === name)
   if (!server) {
     throw new BotFailureError('toolGone')
   }
-  return botToolDetailsOf(folder, server, version)
+  const metadata = 'url' in server ? credentialMetadata(server.credential) : undefined
+  return botToolDetailsOf(folder, server, version, metadata)
 }
 
-/** `server` for the editor, its saved values masked; `folder` holds its credential. */
+/** Only bot tools report credential metadata. Host MCP servers show just the masked names. */
 export function botToolDetailsOf(
   folder: string,
   server: BotToolServer,
-  version: string
+  version: string,
+  metadata?: ReturnType<typeof botToolCredentialMetadata>
 ): BotToolDetails {
-  const masked = (values: Record<string, string> | undefined) =>
-    Object.keys(values ?? {}).map((key) => ({ key, configured: true }))
+  const masked = (names: string[]) => names.map((key) => ({ key, configured: true }))
+  if ('command' in server) {
+    const { name, command, args, env } = server
+    return { version, server: { name, command, args, env: masked(Object.keys(env ?? {})) } }
+  }
+  const names =
+    metadata?.headerNames ??
+    (server.credential
+      ? botToolCredentialHeaderNames(folder, server.credential)
+      : Object.keys(server.headers ?? {}))
   return {
     version,
-    server:
-      'url' in server
-        ? {
-            name: server.name,
-            url: server.url,
-            transport: 'http',
-            headers: server.credential
-              ? botToolCredentialHeaderNames(folder, server.credential).map((key) => ({
-                  key,
-                  configured: true
-                }))
-              : masked(server.headers)
-          }
-        : { name: server.name, command: server.command, args: server.args, env: masked(server.env) }
+    server: {
+      name: server.name,
+      url: server.url,
+      transport: 'http',
+      headers: masked(names),
+      ...(metadata && {
+        credentialKind: metadata.credentialKind,
+        credentialRevision: metadata.credentialRevision
+      })
+    }
   }
 }
 

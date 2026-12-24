@@ -26,6 +26,7 @@ import {
   commitBotToolOAuth,
   newBotToolCredentialId,
   botToolCredentialsReader,
+  stageBotToolCredentials,
   type BotToolCredential,
   type BotToolCredentialsReader
 } from './bot-tool-credentials'
@@ -121,27 +122,14 @@ function writeServers(
   if (text === snapshot.text && added.size === 0 && signIns.size === 0 && removed.size === 0) {
     return
   }
-  const replaced = new Map(
-    [...added.keys()].flatMap((id) => {
-      const values = saved.credential(id)
-      return values ? [[id, values] as const] : []
-    })
-  )
-  // The file still names the old values when its write fails: put them back, drop only new ids
-  // and the sign-ins this write created.
+  const restoreCredentials = stageBotToolCredentials(folder, added)
   const created: string[] = []
   const rollBack = () => {
-    changeBotToolCredentials(
-      folder,
-      replaced,
-      new Set([...added.keys()].filter((id) => !replaced.has(id)))
-    )
+    restoreCredentials()
     for (const id of created) {
       commitBotToolOAuth(folder, id, () => null)
     }
   }
-  // Publishes every value or throws having written none, so a refusal has nothing to roll back.
-  changeBotToolCredentials(folder, added)
   let written: boolean
   try {
     for (const [id, url] of signIns) {

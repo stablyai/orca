@@ -4,8 +4,10 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { removeTreeSync } from '../../shared/file-write/windows-transient-lock-removal'
 import { _resetSecretStoreForTests, getSecretStore } from '../../shared/secure-storage/secret-store'
+import { sealEntry } from './bot-tool-credential-envelope'
 import {
   type BotToolCredential,
+  botToolCredentialMetadata,
   botToolCredentialsPath,
   changeBotToolCredentials,
   commitBotToolOAuth,
@@ -65,6 +67,98 @@ function saveLinear(folder: string): void {
 }
 
 describe("a bot's sealed tool credentials", () => {
+  it('rotate the revision only when the stored header or source configuration changes', () => {
+    const folder = tempDir('bot-')
+    const save = (credential: BotToolCredential) => {
+      changeBotToolCredentials(folder, new Map([['cred-1', credential]]))
+      const metadata = botToolCredentialMetadata(folder, 'cred-1')
+      expect(metadata.credentialRevision).toMatch(/.+/)
+      expect(JSON.stringify(metadata)).not.toContain(SECRET)
+      expect(JSON.stringify(metadata)).not.toContain('private-hub')
+      return metadata.credentialRevision
+    }
+    const first = { url: LINEAR, headers: { authorization: SECRET, accept: 'json' } }
+    const revision = save(first)
+    expect(botToolCredentialMetadata(folder, 'cred-1')).toEqual({
+      headerNames: ['authorization', 'accept'],
+      credentialKind: 'headers',
+      credentialRevision: revision
+    })
+    expect(save({ url: LINEAR, headers: { accept: 'json', authorization: SECRET } })).toBe(revision)
+    const changed = save({ url: LINEAR, headers: { authorization: SECRET, accept: 'text' } })
+    expect(changed).not.toBe(revision)
+    const renamed = save({ url: LINEAR, headers: { authorization: SECRET, format: 'text' } })
+    expect(renamed).not.toBe(changed)
+    const moved = { url: ATTACKER, headers: { authorization: SECRET, format: 'text' } }
+    const movedRevision = save(moved)
+    expect(movedRevision).not.toBe(renamed)
+    const sourced = { ...moved, source: 'private-hub' }
+    const sourceRevision = save(sourced)
+    expect(sourceRevision).not.toBe(movedRevision)
+    expect(botToolCredentialMetadata(folder, 'cred-1')).toEqual({
+      headerNames: ['authorization', 'format'],
+      credentialKind: 'source',
+      credentialRevision: sourceRevision
+    })
+    expect(save({ ...sourced, headers: { format: 'text', authorization: SECRET } })).toBe(
+      sourceRevision
+    )
+    expect(save({ ...sourced, source: 'other-hub' })).not.toBe(sourceRevision)
+  })
+
+  it.each(['headers', 'source'] as const)(
+    'assigns a legacy v2 %s revision only on write',
+    (kind) => {
+      const folder = tempDir('bot-')
+      const values = { url: LINEAR, headers: { authorization: SECRET } }
+      const entry = kind === 'source' ? { kind, ...values, source: 'hub' } : { kind, ...values }
+      const { envelope } = sealEntry(folder, 'cred-1', entry)
+      const path = botToolCredentialsPath(folder)
+      const text = JSON.stringify({ version: 2, credentials: { 'cred-1': envelope } })
+      writeFileSync(path, text)
+      expect(botToolCredentialMetadata(folder, 'cred-1')).toEqual({
+        headerNames: ['authorization'],
+        credentialKind: kind,
+        credentialRevision: null
+      })
+      expect(readFileSync(path, 'utf8')).toBe(text)
+      changeBotToolCredentials(folder, new Map([['cred-1', entry]]))
+      expect(botToolCredentialMetadata(folder, 'cred-1').credentialRevision).toMatch(/.+/)
+    }
+  )
+
+  it('distinguishes a signed-out OAuth entry from absent or unreadable credentials', () => {
+    const folder = tempDir('bot-')
+    const absent = { headerNames: [], credentialKind: null, credentialRevision: null }
+    expect(botToolCredentialMetadata(folder, 'cred-1')).toEqual(absent)
+    commitBotToolOAuth(folder, 'cred-1', () => ({
+      url: LINEAR,
+      grant: 0,
+      record: { resource: LINEAR }
+    }))
+    expect(botToolCredentialMetadata(folder, 'cred-1')).toEqual({
+      headerNames: [],
+      credentialKind: 'oauth',
+      credentialRevision: 'oauth:1'
+    })
+    expect(botToolCredentialMetadata(folder, undefined)).toEqual(absent)
+    expect(botToolCredentialMetadata(folder, 'missing')).toEqual(absent)
+    _resetSecretStoreForTests()
+    expect(botToolCredentialMetadata(folder, 'cred-1')).toEqual(absent)
+    installFakeSealingStore()
+    const path = botToolCredentialsPath(folder)
+    writeFileSync(
+      path,
+      JSON.stringify({ version: 2, credentials: { bad: 'sealed:AAAA', invalid: SECRET } })
+    )
+    expect(botToolCredentialMetadata(folder, 'bad')).toEqual(absent)
+    expect(botToolCredentialMetadata(folder, 'invalid')).toEqual(absent)
+    changeBotToolCredentials(folder, new Map([['bad', { url: LINEAR, headers: { key: SECRET } }]]))
+    expect(botToolCredentialMetadata(folder, 'bad').credentialRevision).toMatch(/.+/)
+    writeFileSync(path, '{')
+    expect(() => botToolCredentialMetadata(folder, 'bad')).toThrow()
+  })
+
   it('keep the address inside the seal, so editing the file cannot re-point the value', async () => {
     const folder = tempDir('bot-')
     saveLinear(folder)
