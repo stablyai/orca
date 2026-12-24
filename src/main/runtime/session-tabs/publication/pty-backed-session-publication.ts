@@ -5,6 +5,7 @@ import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-te
 import { normalizeCompatibleAgentTitleForOwner } from '../../../../shared/agent-status/title/agent-title-owner'
 import { getLatestPtyTitle } from '../../workspaces/process-listing/runtime-worktree-status-projection'
 import type { OrcaRuntimeWithBuildPtyTerminalSummary as PtyTerminalSummaryMethods } from '../../terminal/query/pty-terminal-summary'
+import { placeTabBeforeSavedSibling } from '../../terminal/launch/awaited-agent-tab-placement'
 import type { RuntimeMobileSessionTabsSnapshot } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { RuntimeMobileSessionTerminalTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import {
@@ -172,6 +173,13 @@ export abstract class OrcaRuntimeWithPublishPtyBackedMobileSessionTerminal exten
       ),
       ...(existing?.tabGroupLayout ? { tabGroupLayout: existing.tabGroupLayout } : {}),
       tabs
+    }
+    if (!existingTab && !args.split) {
+      placeTabBeforeSavedSibling(
+        next.tabGroups,
+        this.getWorkspaceSessionForWorktree(worktreeId)?.tabGroups?.[worktreeId],
+        args.tabId
+      )
     }
     if (tab.isActive) {
       const group = next.tabGroups?.find((candidate) => candidate.tabOrder.includes(args.tabId))

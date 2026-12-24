@@ -1,3 +1,4 @@
+import type { Element } from 'hast'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { cn } from '@/lib/class-names'
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/ui/hover-card'
@@ -5,6 +6,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { PreviewLink, PreviewLinkBinding, type PreviewAnchor } from './PreviewLink'
 import { useUrlPeekBody } from './use-url-peek-body'
 import { CARD_OFFSET, sideWithRoom, WINDOW_MARGIN, type PeekSide } from './link-peek-side'
+import { NativeChatBareReferenceMenu } from './NativeChatBareReferenceMenu'
 import { LinkPeekRetryContext, type LinkPeekRetryState } from './link-peek-retry-context'
 import {
   NativeChatImagePeekFigure,
@@ -14,6 +16,16 @@ import {
   type NativeChatImagePeekPicture
 } from './NativeChatImageFilePeek'
 
+/** Whether `linkGitHubReferences` made this link from a bare `#123`. Raw HTML can carry its marker
+ *  too, but authored nodes have a source position, which generated ones lack. */
+function isBareGitHubReferenceLink(link: Element | undefined): boolean {
+  if (link?.properties.dataGithubRef !== 'bare' || link.position || link.children.length !== 1) {
+    return false
+  }
+  const [label] = link.children
+  return label?.type === 'text' && !label.position
+}
+
 /** Hover or focus a link to preview it: PRs and issues on its repo's GitHub host, what a web page says about itself, or an image file. */
 export function NativeChatLinkPeek({
   href,
@@ -22,11 +34,14 @@ export function NativeChatLinkPeek({
   retryKey,
   side = 'top',
   imageShown = false,
+  markdownLink,
   children
 }: {
   href: string | undefined
   /** The linked image is already drawn in the message, so the card does not repeat it. */
   imageShown?: boolean
+  /** The link as Markdown rendered it: the card of a `#123` chat linked itself offers to stop that. */
+  markdownLink?: Element
   /** Where the card opens; it flips when there is no room. 'left' means beside the link: left, else
    *  right, else below, whichever has room. */
   side?: 'top' | 'bottom' | 'left'
@@ -43,12 +58,19 @@ export function NativeChatLinkPeek({
   children: ReactNode
 }): ReactNode {
   const imageFile = useNativeChatImageLinkFile(imageShown ? undefined : href)
+  const bareGitHubReference = isBareGitHubReferenceLink(markdownLink)
   const body = useUrlPeekBody(href, { githubFallback, githubFailedFallback })
   if (!body && !imageFile) {
     return children
   }
   return (
-    <LinkPeekCard body={body} imageFile={imageFile} side={side} retryKey={retryKey}>
+    <LinkPeekCard
+      body={body}
+      imageFile={imageFile}
+      side={side}
+      retryKey={retryKey}
+      bareGitHubReference={bareGitHubReference}
+    >
       {children}
     </LinkPeekCard>
   )
@@ -59,12 +81,14 @@ function LinkPeekCard({
   imageFile,
   side,
   retryKey,
+  bareGitHubReference,
   children
 }: {
   body: ReactNode
   imageFile: NativeChatImageLinkFile | null
   side: 'top' | 'bottom' | 'left'
   retryKey: string | undefined
+  bareGitHubReference: boolean
   children: ReactNode
 }): ReactNode {
   const t = useTranslate()
@@ -131,7 +155,30 @@ function LinkPeekCard({
       setOpen(true)
     }, 350)
   }
+  const card = useRef<HTMLDivElement>(null)
+  // The menu is portaled, so the pointer leaves the card to reach it; the card waits for it to close.
+  const menuOpen = useRef(false)
+  const closeHeld = useRef(false)
+  const onMenuOpenChange = (next: boolean) => {
+    menuOpen.current = next
+    if (next || !closeHeld.current) {
+      return
+    }
+    closeHeld.current = false
+    // After the menu hands focus back. Radix won't ask to close again unless the pointer returns.
+    requestAnimationFrame(() => {
+      const inUse =
+        card.current?.matches(':hover') ||
+        trigger.current?.node?.matches(':hover') ||
+        card.current?.contains(document.activeElement)
+      if (!inUse) {
+        dismiss()
+      }
+    })
+  }
   const dismiss = () => {
+    menuOpen.current = false
+    closeHeld.current = false
     cancelPendingOpen()
     setOpen(false)
   }
@@ -237,7 +284,11 @@ function LinkPeekCard({
           onOpenChange={(next) => {
             // Only our cancelable intent may open; Radix retains closing and card traversal.
             if (!next && open) {
-              dismiss()
+              if (menuOpen.current) {
+                closeHeld.current = true
+              } else {
+                dismiss()
+              }
             }
           }}
           openDelay={0}
@@ -261,18 +312,29 @@ function LinkPeekCard({
           ) : null}
           {/* Leave a margin at the largest zoom and scroll anything that doesn't fit. */}
           <HoverCardContent
+            ref={card}
             side={placed}
             align="start"
             sideOffset={CARD_OFFSET}
             collisionPadding={WINDOW_MARGIN}
             className={cn(
               'flex max-h-(--radix-hover-card-content-available-height) w-96 max-w-[calc(100vw-1rem)] flex-col',
-              imageFile && 'w-fit max-w-[min(24rem,calc(100vw-1rem))]'
+              imageFile && 'w-fit max-w-[min(24rem,calc(100vw-1rem))]',
+              bareGitHubReference && 'w-101'
             )}
           >
-            <div className="scrollbar-sleek min-h-0 overflow-y-auto">
+            <div
+              className={cn(
+                'scrollbar-sleek min-h-0 overflow-y-auto',
+                // Room for the menu at the card's corner.
+                bareGitHubReference && 'mr-5'
+              )}
+            >
               <LinkPeekRetryContext value={retryContext}>{content}</LinkPeekRetryContext>
             </div>
+            {bareGitHubReference ? (
+              <NativeChatBareReferenceMenu onOpenChange={onMenuOpenChange} onSelect={dismiss} />
+            ) : null}
           </HoverCardContent>
         </HoverCard>
       ) : null}
