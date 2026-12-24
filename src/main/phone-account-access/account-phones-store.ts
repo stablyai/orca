@@ -26,7 +26,8 @@ export class AccountPhonesStore {
   private removed: z.infer<typeof Saved>['removed'] = []
   private readonly told: Record<'announced' | 'emailed', string[]> = { announced: [], emailed: [] }
   private loaded: Promise<void> | null = null
-  private writes: Promise<void> = Promise.resolve()
+  // Whether the newest write reached the disk.
+  private writes: Promise<boolean> = Promise.resolve(true)
   private unsaved = false
   // A file that could not be read is read again, and never written over.
   private unreadable = false
@@ -63,8 +64,8 @@ export class AccountPhonesStore {
     return this.removed.map(({ sessionId }) => sessionId)
   }
 
-  /** Removed at once in memory; resolves once it is saved. */
-  remove({ accountId, sessionId }: { accountId: string; sessionId: string }): Promise<void> {
+  /** Removed at once in memory; resolves to whether that was saved. */
+  remove({ accountId, sessionId }: { accountId: string; sessionId: string }): Promise<boolean> {
     if (!this.removedSessionIds().includes(sessionId)) {
       this.removed = [...this.removed, { accountId, sessionId, signedOut: false }].slice(-MAX_KEPT)
     }
@@ -78,13 +79,12 @@ export class AccountPhonesStore {
     )
   }
 
-  signedOut(sessionId: string): Promise<void> {
+  async signedOut(sessionId: string): Promise<void> {
     const phone = this.removed.find((each) => each.sessionId === sessionId)
-    if (!phone || phone.signedOut) {
-      return Promise.resolve()
+    if (phone && !phone.signedOut) {
+      phone.signedOut = true
+      await this.save()
     }
-    phone.signedOut = true
-    return this.save()
   }
 
   wasTold(how: 'announced' | 'emailed', sessionId: string): boolean {
@@ -96,14 +96,12 @@ export class AccountPhonesStore {
     void this.save()
   }
 
-  /** Writes again what an earlier write could not. */
-  retrySave(): void {
-    if (this.unsaved) {
-      void this.save()
-    }
+  /** Writes again what an earlier write could not. False while something is still unsaved. */
+  retrySave(): Promise<boolean> {
+    return this.unsaved ? this.save() : this.writes
   }
 
-  private save(): Promise<void> {
+  private save(): Promise<boolean> {
     this.unsaved = true
     this.writes = this.writes
       .then(() => this.load())
@@ -117,10 +115,12 @@ export class AccountPhonesStore {
           JSON.stringify({ removed: this.removed, ...this.told }),
           { durable: 'compatible' }
         )
+        return true
       })
       .catch((error: unknown) => {
         this.unsaved = true
         console.warn('[phone-access] could not save the removed phones', error)
+        return false
       })
     return this.writes
   }

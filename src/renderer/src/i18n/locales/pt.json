@@ -20936,6 +20936,7 @@
           "description": "Ele será desconectado do Orca e não poderá mais abrir seus computadores.",
           "remove": "Remover",
           "removedHere": "Removido deste computador",
+          "signOutUnsaved": "O Orca ainda não conseguiu encerrar a sessão do celular, então ele ainda pode abrir seus outros computadores. O Orca continuará tentando, mas só até você encerrar o Orca.",
           "stillSignedIn": "O Orca ainda não conseguiu encerrar a sessão do celular, então ele ainda pode abrir seus outros computadores. O Orca continuará tentando.",
           "pairedDescription": "Ele não poderá se conectar até que você o pareie novamente.",
           "removed": "Celular removido",
