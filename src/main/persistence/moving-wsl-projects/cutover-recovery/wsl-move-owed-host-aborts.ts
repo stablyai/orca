@@ -9,6 +9,7 @@ import type { WslMoveCutover } from '../../../../shared/wsl-move/wsl-move-cutove
 import { createMigrationJournalDirectory } from '../../migrating-orcad-catalog/cutover-journals/migration-journal-directory'
 import type { OrcadMigrationDestinationCatalog } from '../../../managed-server/migration/cutover/orcad-migration-cutover-coordinator'
 import { isPlainRecord } from '../../../../shared/validation/plain-record'
+import { errorMessage } from '../../../../shared/errors/error-message'
 
 export type WslMoveOwedHostAbort = {
   migrationId: string
@@ -71,7 +72,7 @@ export async function settleWslMoveOwedHostAborts(
   try {
     pending = owed.list(userDataPath).filter((entry) => entry.journalKey === journalKey)
   } catch (error) {
-    warn(`[wsl-move] Could not read the owed host aborts: ${describe(error)}`)
+    warn(`[wsl-move] Could not read the owed host aborts: ${errorMessage(error)}`)
     return
   }
   for (const entry of pending) {
@@ -79,7 +80,7 @@ export async function settleWslMoveOwedHostAborts(
     try {
       answer = await destination.abortByReference(entry)
     } catch (error) {
-      warn(`[wsl-move] Could not abort a leftover stage on the host: ${describe(error)}`)
+      warn(`[wsl-move] Could not abort a leftover stage on the host: ${errorMessage(error)}`)
       continue
     }
     if (answer.state === 'committed') {
@@ -88,8 +89,4 @@ export async function settleWslMoveOwedHostAborts(
     }
     owed.remove(userDataPath, entry.migrationId)
   }
-}
-
-function describe(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
 }
