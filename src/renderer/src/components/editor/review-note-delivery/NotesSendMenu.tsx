@@ -18,6 +18,7 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
+import { DropdownMenuLateItemsFocus } from '@/components/ui/dropdown-menu-late-items-focus'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/class-names'
 import { SendNotesButton, type SendNotesButtonSize } from './SendNotesButton'
@@ -379,6 +380,7 @@ export function NotesSendMenu<TNote extends DiffCommentDeliverySnapshot>({
                         onPromptDelivered={() => markDelivered(scope.notes)}
                         onPromptHandedOff={holdInFlight(scope.notes)}
                       />
+                      <DropdownMenuLateItemsFocus />
                     </Suspense>
                   </DropdownMenuSubContent>
                 </DropdownMenuSub>
@@ -401,6 +403,7 @@ export function NotesSendMenu<TNote extends DiffCommentDeliverySnapshot>({
                 }}
                 onPromptHandedOff={holdInFlight(defaultScope?.notes ?? [])}
               />
+              <DropdownMenuLateItemsFocus />
             </Suspense>
           )}
           {menuFooter}
