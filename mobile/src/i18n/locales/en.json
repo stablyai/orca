@@ -1067,6 +1067,11 @@
       "discoveryFailed": "Couldn’t load the servers on {{host}}.",
       "readFailed": "Couldn’t load bots on {{host}}.",
       "invites": "Invites",
+      "listedElsewhere": "Listed separately: {{names}}",
+      "pinPlace": "Pinned, {{position}} of {{count}}",
+      "pinnedOne": "Pinned {{name}}",
+      "pinsNotSaved": "Couldn’t save pins",
+      "unpinnedOne": "Unpinned {{name}}",
       "cantReachMany": "Can’t reach {{count}} computers. Their bots show when they’re back.",
       "allBots": "All bots"
     },

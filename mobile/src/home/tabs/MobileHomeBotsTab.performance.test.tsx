@@ -58,7 +58,20 @@ vi.mock('react-native', async () => {
   }
 })
 
-vi.mock('lucide-react-native', () => ({ Bot: 'Bot', Plus: 'Plus', Users: 'Users' }))
+vi.mock('lucide-react-native', () => ({
+  ArrowDown: 'ArrowDown',
+  ArrowUp: 'ArrowUp',
+  Bot: 'Bot',
+  Pin: 'Pin',
+  PinOff: 'PinOff',
+  Plus: 'Plus',
+  Users: 'Users'
+}))
+vi.mock('../../components/sheets/ActionSheetModal', () => ({ ActionSheetModal: () => null }))
+vi.mock('../../components/feedback/TransientToast', () => ({
+  TransientToast: () => null,
+  useTransientToast: () => ({ message: null, action: null })
+}))
 vi.mock('expo-network', () => ({}))
 vi.mock('expo-notifications', () => ({}))
 vi.mock('expo-secure-store', () => ({ WHEN_UNLOCKED_THIS_DEVICE_ONLY: 0 }))
@@ -72,6 +85,7 @@ vi.mock('../../bots/chats/use-open-bot-home', () => {
 })
 
 vi.mock('../bots/MobileHomeBotListRow', () => ({
+  NESTED_INSET: 0,
   MobileHomeBotListRow: (props: { row: HomeBotRow; ask?: HomeBotAskLine }) => {
     botListRowRenderSpy(props.row.key, props.ask?.text)
     return null
@@ -115,7 +129,10 @@ vi.mock('../bots/MobileHomeBotFace', async (importOriginal) => {
   return { ...actual, MobileHomeBotFace: () => null }
 })
 vi.mock('../bots/HomeBotsReadFailure', () => ({ HomeBotsReadFailure: () => null }))
-vi.mock('../../components/list/ListGroup', () => ({ ListGroup: () => null }))
+vi.mock('../../components/list/ListGroup', () => ({
+  ListGroup: () => null,
+  SectionHeader: () => null
+}))
 vi.mock('../../bots/avatars/MobileBotAvatar', () => ({ BOT_HERO_FACE: 44 }))
 vi.mock('../../host-update-notice/HostUpdateNotice', () => ({ HostUpdateNotice: () => null }))
 vi.mock('../../bots/avatars/MobileBotFaceStack', () => ({ MobileBotFaceStack: () => null }))
