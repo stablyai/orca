@@ -19172,6 +19172,7 @@
           "description": "它會登出 Orca，且無法再開啟你的電腦。",
           "remove": "移除",
           "removedHere": "已從這台電腦移除",
+          "signOutUnsaved": "Orca 尚無法將這支手機登出，因此它仍可開啟你的其他電腦。Orca 會繼續嘗試，但你結束 Orca 後就會停止。",
           "stillSignedIn": "Orca 尚無法將這支手機登出，因此它仍可開啟你的其他電腦。Orca 會繼續嘗試。",
           "pairedDescription": "重新配對之前，它無法連線。",
           "removed": "手機已移除",
