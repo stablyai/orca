@@ -28,11 +28,8 @@ export type WorkflowRunPhaseState =
   | 'done'
   | 'not-run'
 
-export type WorkflowRunAgent = {
-  index: number
-  label: string
+export type WorkflowRunAgent = Omit<AgentChildWorkWorkflowAgent, 'phaseIndex' | 'state'> & {
   state: WorkflowRunAgentState
-  error?: string
 }
 
 export type WorkflowRunPhase = {
@@ -126,7 +123,8 @@ function phaseState(
   phase: AgentChildWorkWorkflowCounts & { agents: WorkflowRunAgent[] },
   run: WorkflowRunState
 ): WorkflowRunPhaseState {
-  if (phase.failed > 0) {
+  // Its failures are counted beside it, so work still running keeps saying so.
+  if (phase.failed > 0 && (run !== 'running' || runningCount(phase) === 0)) {
     return 'failed'
   }
   if (run !== 'running') {
@@ -182,7 +180,11 @@ export function workflowRunFailureCount(run: WorkflowRunView): number {
 export function workflowRunView(
   view: AgentChildWorkView,
   /** `unverifiable`: the row can no longer vouch for the run, whatever the record says. */
-  options: { unverifiable?: boolean } = {}
+  options: {
+    unverifiable?: boolean
+    /** Reader minus host clock, so an agent's elapsed time reads right from another machine. */
+    clockOffsetMs?: number
+  } = {}
 ): WorkflowRunView | null {
   const workflow = view.workflow
   if (!workflow) {
@@ -209,11 +211,12 @@ export function workflowRunView(
   const phases = groups.map((group): WorkflowRunPhase => {
     const { index, title, total, done, queued, listed } = group
     const agents = listed
-      .map((agent) => ({
-        index: agent.index,
-        label: agent.label,
-        state: agentState(agent, state),
-        ...(agent.error ? { error: agent.error } : {})
+      .map(({ phaseIndex: _phaseIndex, ...agent }) => ({
+        ...agent,
+        ...(agent.startedAt !== undefined
+          ? { startedAt: agent.startedAt + (options.clockOffsetMs ?? 0) }
+          : {}),
+        state: agentState(agent, state)
       }))
       .sort((a, b) => AGENT_ORDER.indexOf(a.state) - AGENT_ORDER.indexOf(b.state))
     // The host counts every agent, so what was still running turns into failures by count.

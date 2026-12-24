@@ -23061,7 +23061,10 @@
         "ran_one": "{{count}} 個のサブ Agent を実行しました",
         "role": {
           "generalPurpose": "汎用"
-        }
+        },
+        "loadingSteps": "ステップを読み込み中…",
+        "earlierSteps": "以前のステップは表示されません",
+        "stepsUnread": "ステップを読み取れませんでした"
       },
       "drop": {
         "messageTitle": "ドロップしてこのメッセージに添付",
@@ -23898,7 +23901,8 @@
         "workflowCount_other": "ワークフロー {{count}} 件",
         "workflowCount_one": "ワークフロー {{count}} 件",
         "workflowsRegion": "ワークフロー",
-        "tasksRegion": "バックグラウンドタスク"
+        "tasksRegion": "バックグラウンドタスク",
+        "workflowAgentCount": "Agent {{done}}/{{total}}"
       },
       "webhookSetup": {
         "heading": "Webhook を設定",

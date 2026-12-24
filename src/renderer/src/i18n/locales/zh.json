@@ -22996,7 +22996,10 @@
         "ran_one": "已运行 {{count}} 个子智能体",
         "role": {
           "generalPurpose": "通用"
-        }
+        },
+        "loadingSteps": "正在加载步骤…",
+        "earlierSteps": "未显示更早的步骤",
+        "stepsUnread": "无法读取其步骤"
       },
       "drop": {
         "messageTitle": "拖放以附加到此消息",
@@ -23744,7 +23747,8 @@
         "workflowCount_other": "{{count}} 个工作流",
         "workflowCount_one": "{{count}} 个工作流",
         "workflowsRegion": "工作流",
-        "tasksRegion": "后台任务"
+        "tasksRegion": "后台任务",
+        "workflowAgentCount": "{{done}}/{{total}} 个智能体"
       },
       "webhookSetup": {
         "heading": "设置 Webhook",

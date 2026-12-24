@@ -463,3 +463,67 @@ describe('the returned-call mark', () => {
     expect(decoder.live.get('bash-1')).toMatchObject({ answered: true })
   })
 })
+
+describe("a workflow agent's command", () => {
+  const workflowStarted = {
+    type: 'system',
+    subtype: 'task_started',
+    task_id: 'run-1',
+    tool_use_id: 'toolu_run',
+    description: 'perf triage',
+    task_type: 'local_workflow'
+  }
+  const memberStarted = { ...bashStarted, owned_by_subagent: true }
+  const roster = {
+    type: 'system',
+    subtype: 'background_tasks_changed',
+    tasks: [
+      { task_id: 'run-1', task_type: 'local_workflow' },
+      { task_id: 'bash-1', task_type: 'local_bash' }
+    ]
+  }
+  const residencyOf = (frames: Record<string, unknown>[], ownerOf?: () => string | null) =>
+    edges(frames, ownerOf)
+      .flatMap((edge) =>
+        edge.type === 'live' && edge.child.handle.id === 'bash-1' ? [edge.child.residency] : []
+      )
+      .at(-1)
+
+  it('never reads as the chat its own background command, even once Claude backgrounds it', () => {
+    expect(residencyOf([workflowStarted, memberStarted, roster, movedToBackground])).toBe(
+      'foreground'
+    )
+  })
+
+  it('shows when a known subagent or no workflow owns it, or it outlives its workflow', () => {
+    const ended = {
+      type: 'system',
+      subtype: 'task_notification',
+      task_id: 'run-1',
+      tool_use_id: 'toolu_run',
+      status: 'completed'
+    }
+    expect(residencyOf([memberStarted, movedToBackground])).toBe('background')
+    expect(residencyOf([workflowStarted, memberStarted, movedToBackground], () => 'agent-1')).toBe(
+      'background'
+    )
+    expect(residencyOf([workflowStarted, memberStarted, ended, movedToBackground])).toBe(
+      'background'
+    )
+  })
+
+  it('stays hidden after a restart names the workflow only in a roster, until every workflow it could belong to ends', () => {
+    const ended = (task_id: string) => ({
+      type: 'system',
+      subtype: 'task_notification',
+      task_id,
+      status: 'completed'
+    })
+    const second = { ...workflowStarted, task_id: 'run-2', tool_use_id: 'toolu_run_2' }
+    const restarted = [{ ...roster, tasks: roster.tasks.slice(0, 1) }, second]
+    const later = { ...workflowStarted, task_id: 'run-3', tool_use_id: 'toolu_run_3' }
+    const frames = [...restarted, memberStarted, later, movedToBackground, ended('run-1')]
+    expect(residencyOf([...frames, movedToBackground])).toBe('foreground')
+    expect(residencyOf([...frames, ended('run-2'), movedToBackground])).toBe('background')
+  })
+})

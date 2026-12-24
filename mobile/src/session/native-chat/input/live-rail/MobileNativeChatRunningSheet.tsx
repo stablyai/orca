@@ -13,6 +13,7 @@ import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { mobileAgentChildRowText } from '../../../../worktree/agent-lineage/mobile-agent-child-row-text'
 import { MobileNativeChatChecklist } from '../tasks/MobileNativeChatTaskList'
 import { MobileNativeChatWorkflowRows } from './MobileNativeChatWorkflowRows'
+import { ElapsedTime, SheetClock } from './mobile-native-chat-running-sheet-clock'
 import { BackgroundTaskKindIcon } from '../tasks/BackgroundTaskKindIcon'
 import { mobileBackgroundTaskSay } from '../tasks/mobile-background-task-copy'
 import { backgroundTaskRowStopId } from '../../../../../../src/shared/agent-status/presentation/background-tasks/background-task-roster'
@@ -61,8 +62,6 @@ type Props = {
 
 // BottomDrawer owns the content lifetime, including the close animation.
 const SheetContext = createContext<SheetContent | null>(null)
-// Roster updates can replace every worker without changing either clock.
-const SheetClock = createContext({ now: 0, hostNow: 0 })
 
 function useRunningSheet(): SheetContent {
   const sheet = useContext(SheetContext)
@@ -216,11 +215,6 @@ function RunningSheetContent(): React.JSX.Element {
       </ScrollView>
     </>
   )
-}
-
-function ElapsedTime({ startedAt, host = false }: { startedAt: number; host?: boolean }) {
-  const { now, hostNow } = useContext(SheetClock)
-  return liveRailClock((host ? hostNow : now) - startedAt)
 }
 
 function TaskRow({

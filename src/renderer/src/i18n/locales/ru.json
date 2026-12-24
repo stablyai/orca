@@ -25119,7 +25119,10 @@
         "show": "Показать",
         "role": {
           "generalPurpose": "Общего назначения"
-        }
+        },
+        "loadingSteps": "Загрузка шагов…",
+        "earlierSteps": "Более ранние шаги не показаны",
+        "stepsUnread": "Не удалось прочитать шаги"
       },
       "rewind": {
         "unsupported": "В этом чате нельзя вернуться к предыдущему сообщению.",
@@ -26225,7 +26228,8 @@
         "workflowCount_few": "{{count}} рабочих процесса",
         "workflowCount_many": "{{count}} рабочих процессов",
         "workflowsRegion": "Рабочие процессы",
-        "tasksRegion": "Фоновые задачи"
+        "tasksRegion": "Фоновые задачи",
+        "workflowAgentCount": "Агенты: {{done}}/{{total}}"
       },
       "webhookSetup": {
         "heading": "Настройка вебхука",

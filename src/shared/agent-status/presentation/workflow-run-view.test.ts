@@ -59,7 +59,7 @@ it('reads each agent against how its run stands', () => {
   expect(read(live, [...open])).toEqual({
     run: 'running',
     counts: [1, 4, 1],
-    phases: ['failed', 'queued'],
+    phases: ['running', 'queued'],
     agents: ['a4:failed', 'a3:running', 'a2:queued', 'a1:done']
   })
   // The script threw: the CLI had already failed what was running; the queued one never ran.

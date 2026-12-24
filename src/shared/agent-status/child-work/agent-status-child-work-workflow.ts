@@ -12,11 +12,30 @@ const AGENT_STATES = ['queued', 'running', 'done', 'failed'] as const
 
 export type AgentChildWorkWorkflowAgentState = (typeof AGENT_STATES)[number]
 
+/** Names the agent's transcript file, so nothing that could leave its folder passes. */
+const AGENT_ID = /^[A-Za-z0-9_-]{1,128}$/
+
+export function isAgentChildWorkWorkflowAgentId(value: unknown): value is string {
+  return typeof value === 'string' && AGENT_ID.test(value)
+}
+
 export type AgentChildWorkWorkflowAgent = {
   index: number
   label: string
   phaseIndex?: number
   state: AgentChildWorkWorkflowAgentState
+  /** Opens its transcript; absent until it starts. */
+  agentId?: string
+  model?: string
+  /** The tool it ran last and what that call said it does; only while it runs. */
+  toolName?: string
+  activity?: string
+  tokens?: number
+  toolCalls?: number
+  /** Epoch ms on the host's clock. */
+  startedAt?: number
+  /** Set once it ends. */
+  durationMs?: number
   /** One line, only for a failed agent. */
   error?: string
 }
@@ -84,9 +103,46 @@ function decodeAgent(value: unknown): AgentChildWorkWorkflowAgent | null {
     ...(isCount(value.phaseIndex) ? { phaseIndex: value.phaseIndex } : {}),
     // A state from a newer host asserts nothing, like an agent that has not started.
     state: AGENT_STATES.find((state) => state === value.state) ?? 'queued',
+    ...agentChildWorkWorkflowAgentFacts(value),
     ...(typeof value.error === 'string' && value.error ? { error: value.error } : {})
   }
 }
+
+const AGENT_TEXT_KEYS = ['model', 'toolName', 'activity'] as const
+const AGENT_COUNT_KEYS = ['tokens', 'toolCalls', 'startedAt', 'durationMs'] as const
+
+type AgentFacts = Pick<
+  AgentChildWorkWorkflowAgent,
+  'agentId' | (typeof AGENT_TEXT_KEYS)[number] | (typeof AGENT_COUNT_KEYS)[number]
+>
+
+/** What an agent's own record says of it beyond its state; a malformed fact is left out. */
+export function agentChildWorkWorkflowAgentFacts(value: Record<string, unknown>): AgentFacts {
+  const facts: AgentFacts = {}
+  if (isAgentChildWorkWorkflowAgentId(value.agentId)) {
+    facts.agentId = value.agentId
+  }
+  for (const key of AGENT_TEXT_KEYS) {
+    const text = value[key]
+    if (isLabel(text)) {
+      facts[key] = text
+    }
+  }
+  for (const key of AGENT_COUNT_KEYS) {
+    const count = value[key]
+    if (isCount(count)) {
+      facts[key] = count
+    }
+  }
+  return facts
+}
+
+function areStrictAgentFacts(value: Record<string, unknown>): boolean {
+  const facts = agentChildWorkWorkflowAgentFacts(value)
+  return AGENT_FACT_KEYS.every((key) => value[key] === undefined || facts[key] !== undefined)
+}
+
+const AGENT_FACT_KEYS = ['agentId', ...AGENT_TEXT_KEYS, ...AGENT_COUNT_KEYS] as const
 
 function decodeEntries<T>(value: unknown, decode: (entry: unknown) => T | null): T[] {
   return Array.isArray(value)
@@ -110,8 +166,15 @@ export function decodeAgentChildWorkWorkflow(value: unknown): AgentChildWorkWork
   }
 }
 
+// A stored snapshot is re-admitted with every frame of its run; it is replaced, never edited.
+const passed = new WeakMap<object, AgentChildWorkWorkflow>()
+
 /** Strict host-store gate: null on anything a writer should not have produced. */
 export function parseAgentChildWorkWorkflow(value: unknown): AgentChildWorkWorkflow | null {
+  const known = typeof value === 'object' && value !== null ? passed.get(value) : undefined
+  if (known) {
+    return known
+  }
   if (
     !isPlainRecord(value) ||
     !hasOnlyKeys(value, ['phases', 'agents'], ['unphased']) ||
@@ -139,7 +202,12 @@ export function parseAgentChildWorkWorkflow(value: unknown): AgentChildWorkWorkf
   const agentsValid = value.agents.every(
     (agent) =>
       isPlainRecord(agent) &&
-      hasOnlyKeys(agent, ['index', 'label', 'state'], ['phaseIndex', 'error']) &&
+      hasOnlyKeys(
+        agent,
+        ['index', 'label', 'state'],
+        ['phaseIndex', 'error', ...AGENT_FACT_KEYS]
+      ) &&
+      areStrictAgentFacts(agent) &&
       (agent.error === undefined ||
         isChildWorkText(agent.error, AGENT_CHILD_WORK_WORKFLOW_ERROR_MAX_LENGTH)) &&
       isLabel(agent.label) &&
@@ -147,11 +215,14 @@ export function parseAgentChildWorkWorkflow(value: unknown): AgentChildWorkWorkf
       AGENT_STATES.some((state) => state === agent.state)
   )
   const decoded = phasesValid && agentsValid ? decodeAgentChildWorkWorkflow(value) : undefined
-  return decoded &&
-    decoded.phases.length === value.phases.length &&
-    decoded.agents.length === value.agents.length
-    ? decoded
-    : null
+  if (
+    decoded?.phases.length !== value.phases.length ||
+    decoded.agents.length !== value.agents.length
+  ) {
+    return null
+  }
+  passed.set(decoded, decoded)
+  return decoded
 }
 
 function countsEqual(
@@ -189,7 +260,8 @@ export function agentChildWorkWorkflowsEqual(
         agent.label === other.label &&
         agent.phaseIndex === other.phaseIndex &&
         agent.state === other.state &&
-        agent.error === other.error
+        agent.error === other.error &&
+        AGENT_FACT_KEYS.every((key) => agent[key] === other[key])
       )
     })
   )

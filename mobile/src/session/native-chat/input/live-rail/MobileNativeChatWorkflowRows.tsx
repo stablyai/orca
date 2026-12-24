@@ -1,8 +1,8 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Pressable, Text, View } from 'react-native'
-import { ChevronDown, ChevronRight } from 'lucide-react-native'
+import { Check, ChevronDown, ChevronRight, X } from 'lucide-react-native'
 import { MobileNativeChatStopCircle, STOP_CIRCLE_SIZE } from './MobileNativeChatStopCircle'
-import { AGENT_STATE_DOT_SIZE, AgentStateDot } from '../../../../agents/presentation/AgentStateDot'
+import { AGENT_STATE_DOT_SIZE } from '../../../../agents/presentation/AgentStateDot'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import type { Translate } from '../../../../i18n/mobile-i18n'
 import { feedback, spacing } from '../../../../theme/mobile-theme'
@@ -15,6 +15,13 @@ import type {
   WorkflowRunPhase,
   WorkflowRunPhaseState
 } from '../../../../../../src/shared/agent-status/presentation/workflow-run-view'
+import { formatAgentToolPreviewLine } from '../../../../../../src/shared/agent-status/presentation/agent-tool-preview'
+import { formatContextTokenCount } from '../../../../../../src/shared/native-chat/native-chat-context-usage-summary'
+import { subagentEntryRunsOn } from '../../../../../../src/shared/native-chat/transcript/subagents/native-chat-subagent-entry-detail'
+import { mobileNativeChatSessionOptionSay } from '../session-options/native-chat-session-option-copy'
+import { mobileNativeChatSubagentGroupSay } from '../../transcript/messages/native-chat-subagent-group-copy'
+import { liveRailClock } from './mobile-native-chat-live-rail-copy'
+import { ElapsedTime } from './mobile-native-chat-running-sheet-clock'
 import type { LiveRailWorkflow } from './mobile-native-chat-live-rail-model'
 
 type MarkState = WorkflowRunPhaseState | WorkflowRunAgentState
@@ -38,20 +45,30 @@ function stateWord(t: Translate, state: MarkState): string {
   }
 }
 
-/** The app's working ring while running, filled once done or failed, hollow otherwise. */
+/** Still marks, told apart by shape: a dot runs, a check is done, a cross failed, a ring is any other state. */
 function Mark({ state }: { state: MarkState }) {
   const styles = useThemedStyles(stylesSheet)
   const colors = useMobileColors()
-  if (state === 'running') {
-    return <AgentStateDot state="working" decorative />
+  if (state === 'done' || state === 'failed') {
+    const Shape = state === 'done' ? Check : X
+    return (
+      <View importantForAccessibility="no" style={styles.markBox}>
+        <Shape
+          size={AGENT_STATE_DOT_SIZE}
+          strokeWidth={3}
+          color={state === 'done' ? colors.statusGreen : colors.statusRed}
+        />
+      </View>
+    )
   }
-  const fill = state === 'failed' ? colors.statusRed : state === 'done' ? colors.statusGreen : null
   return (
     <View importantForAccessibility="no" style={styles.markBox}>
       <View
         style={[
           styles.mark,
-          fill ? { backgroundColor: fill } : { borderWidth: 1.5, borderColor: colors.textMuted }
+          state === 'running'
+            ? { backgroundColor: colors.statusAmber }
+            : { borderWidth: 1.5, borderColor: colors.textMuted }
         ]}
       />
     </View>
@@ -62,11 +79,54 @@ function failedWords(t: Translate, count: number): string {
   return t('chat.liveRail.failedCount', '{{count}} failed', { count })
 }
 
+/** What it does now, then what it runs on and has used, as desktop's second line. */
+function agentDetail(t: Translate, agent: WorkflowRunAgent): string {
+  return [
+    agent.state === 'running'
+      ? formatAgentToolPreviewLine(
+          { toolName: agent.toolName, toolInput: agent.activity },
+          false,
+          true
+        )
+      : null,
+    subagentEntryRunsOn(agent, mobileNativeChatSessionOptionSay(t)),
+    agent.tokens
+      ? mobileNativeChatSubagentGroupSay(t)('tokens', {
+          value0: formatContextTokenCount(agent.tokens)
+        })
+      : null
+  ]
+    .filter(Boolean)
+    .join(' · ')
+}
+
+function agentTime(agent: WorkflowRunAgent): ReactNode {
+  if (agent.state === 'running') {
+    return agent.startedAt === undefined ? null : <ElapsedTime startedAt={agent.startedAt} host />
+  }
+  return agent.state === 'done' && agent.durationMs !== undefined
+    ? liveRailClock(agent.durationMs)
+    : null
+}
+
 function Agent({ agent }: { agent: WorkflowRunAgent }) {
   const t = useMobileTranslation()
   const styles = useThemedStyles(stylesSheet)
+  const detail = agentDetail(t, agent)
   return (
-    <View style={styles.agent}>
+    <View
+      accessible
+      accessibilityLabel={[
+        agent.label,
+        stateWord(t, agent.state),
+        // A running clock is left out: it would be read again every second.
+        agent.state === 'running' ? null : agentTime(agent),
+        agent.error || detail
+      ]
+        .filter(Boolean)
+        .join(', ')}
+      style={styles.agent}
+    >
       <View style={styles.agentMark}>
         <Mark state={agent.state} />
       </View>
@@ -75,11 +135,15 @@ function Agent({ agent }: { agent: WorkflowRunAgent }) {
           <Text style={styles.agentLabel} numberOfLines={1}>
             {agent.label}
           </Text>
-          <Text style={styles.meta}>{stateWord(t, agent.state)}</Text>
+          <Text style={styles.meta}>{agentTime(agent) ?? stateWord(t, agent.state)}</Text>
         </View>
         {agent.error ? (
           <Text style={styles.red} selectable>
             {agent.error}
+          </Text>
+        ) : detail ? (
+          <Text style={styles.meta} numberOfLines={1}>
+            {detail}
           </Text>
         ) : null}
       </View>
@@ -112,7 +176,7 @@ function Phase({ phase }: { phase: WorkflowRunPhase }) {
         accessibilityLabel={[
           title,
           stateWord(t, phase.state),
-          `${phase.done}/${phase.total}`,
+          empty ? null : `${phase.done}/${phase.total}`,
           phase.failed ? failedWords(t, phase.failed) : null
         ]
           .filter(Boolean)
@@ -130,7 +194,7 @@ function Phase({ phase }: { phase: WorkflowRunPhase }) {
           {title}
         </Text>
         <Text style={styles.meta}>
-          {phase.done}/{phase.total}
+          {empty ? stateWord(t, phase.state) : `${phase.done}/${phase.total}`}
         </Text>
         {phase.failed ? <Text style={styles.red}>{failedWords(t, phase.failed)}</Text> : null}
       </Pressable>
@@ -181,8 +245,9 @@ export function MobileNativeChatWorkflowRows({
   const t = useMobileTranslation()
   const styles = useThemedStyles(stylesSheet)
   const colors = useMobileColors()
-  const [open, setOpen] = useState(false)
   const { run } = workflow
+  // A running run shows its agents without a tap, as on desktop.
+  const [open, setOpen] = useState(run.state === 'running')
   const stopId = workflow.task?.stopId ?? null
   const ending =
     run.state === 'failed'

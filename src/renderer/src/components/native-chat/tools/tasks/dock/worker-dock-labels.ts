@@ -49,7 +49,7 @@ export function workerDockIsSubagentKind(kind: string | undefined): boolean {
 }
 
 /** Agents sit in the top group: orchestration workers (whose identities carry no kind) and subagents.
- *  Commands, monitors, workflows (whose agents are listed on their own) and unclassified tasks are
+ *  Commands, monitors, workflows (whose agents are listed inside the run) and unclassified tasks are
  *  background work, listed in their own group. */
 export function workerDockIsAgentKind(kind: string | undefined): boolean {
   return kind === undefined || kind === 'worker' || kind === 'agent'
@@ -96,6 +96,14 @@ export function workerDockWorkflowCount(t: Translate, count: number): string {
   return t('components.native-chat.workerDock.workflowCount', '{{count}} workflows', {
     count,
     defaultValue_one: '{{count}} workflow'
+  })
+}
+
+/** "4/6 agents": done of dispatched, across every open workflow. */
+export function workerDockWorkflowAgentCount(t: Translate, done: number, total: number): string {
+  return t('components.native-chat.workerDock.workflowAgentCount', '{{done}}/{{total}} agents', {
+    done,
+    total
   })
 }
 

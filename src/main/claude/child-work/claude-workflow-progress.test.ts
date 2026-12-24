@@ -73,7 +73,7 @@ it('carries a workflow run’s newest snapshot through the store and the wire', 
       { index: 2, title: 'Beta', total: 0, done: 0, failed: 0, queued: 0 }
     ],
     agents: [
-      { index: 1, label: 'a1', phaseIndex: 1, state: 'running' },
+      { index: 1, label: 'a1', phaseIndex: 1, state: 'running', startedAt: 1 },
       { index: 2, label: 'a2', phaseIndex: 1, state: 'queued' }
     ]
   })
@@ -177,7 +177,7 @@ it('counts and keeps an agent whose phase is past the phase cap', () => {
   const workflow = views[0].workflow
   expect(workflow?.phases).toHaveLength(200)
   expect(workflow?.unphased).toEqual({ total: 1, done: 0, failed: 1, queued: 0 })
-  expect(workflow?.agents).toEqual([{ index: 1, label: 'late', state: 'failed' }])
+  expect(workflow?.agents).toEqual([{ index: 1, label: 'late', state: 'failed', startedAt: 1 }])
   expect(workflow?.agents[0].phaseIndex).toBeUndefined()
 
   const view = workflowRunView(views[0])
@@ -186,4 +186,46 @@ it('counts and keeps an agent whose phase is past the phase cap', () => {
     index: null,
     agents: [{ index: 1, label: 'late', state: 'failed' }]
   })
+})
+
+it('keeps what an agent runs on and does through the wire, and drops malformed facts', () => {
+  const send = run()
+  send('task_started', { task_type: 'local_workflow' })
+  const facts = { model: 'claude-haiku-5-5', tokens: 27_000, toolCalls: 4, startedAt: 5 }
+  const { views } = send('task_progress', {
+    workflow_progress: [
+      {
+        ...agent(1, 'a1', 'progress', 5),
+        ...facts,
+        agentId: 'a26fd6a5a4c4305b4',
+        lastToolName: 'Read',
+        lastToolSummary: 'src/index.ts'
+      },
+      {
+        ...agent(2, 'a2', 'done', 5),
+        agentId: '../../../etc/passwd',
+        lastToolName: 'Read',
+        tokens: -1,
+        toolCalls: 'many',
+        durationMs: 1_200
+      }
+    ]
+  })
+  expect(views[0].workflow?.agents).toEqual([
+    {
+      index: 1,
+      label: 'a1',
+      phaseIndex: 1,
+      state: 'running',
+      agentId: 'a26fd6a5a4c4305b4',
+      toolName: 'Read',
+      activity: 'src/index.ts',
+      ...facts
+    },
+    { index: 2, label: 'a2', phaseIndex: 1, state: 'done', startedAt: 5, durationMs: 1_200 }
+  ])
+  expect(decodeAgentChildWorkViews(JSON.parse(JSON.stringify(views)))).toEqual(views)
+  const moved = structuredClone(views)
+  moved[0].workflow!.agents[0].activity = 'src/other.ts'
+  expect(agentChildWorkViewsEqual(moved, views)).toBe(false)
 })

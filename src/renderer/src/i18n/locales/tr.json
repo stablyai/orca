@@ -24159,7 +24159,10 @@
         "show": "Göster",
         "role": {
           "generalPurpose": "Genel amaçlı"
-        }
+        },
+        "loadingSteps": "Adımları yükleniyor…",
+        "earlierSteps": "Önceki adımlar gösterilmiyor",
+        "stepsUnread": "Adımları okunamadı"
       },
       "rewind": {
         "unsupported": "Bu sohbette önceki bir mesaja dönülemiyor.",
@@ -25264,7 +25267,8 @@
         "workflowCount_one": "{{count}} iş akışı",
         "workflowCount_other": "{{count}} iş akışı",
         "workflowsRegion": "İş akışları",
-        "tasksRegion": "Arka plan görevleri"
+        "tasksRegion": "Arka plan görevleri",
+        "workflowAgentCount": "{{done}}/{{total}} ajan"
       },
       "webhookSetup": {
         "heading": "Webhook kur",

@@ -110,6 +110,10 @@ export const WORK_METHODS = [
       invocation: { invocationId: 'run-1', generation: 1 }
     }
   },
+  {
+    method: 'agentSession.workflowAgentTranscript',
+    params: { sessionId: SESSION, agentId: 'a1' }
+  },
   { method: 'agentSession.subscribe', params: { sessionId: SESSION } },
   { method: 'agentSession.hold', params: { sessionId: SESSION, holderId: 'surface-1' } },
   { method: 'agentSession.reveal', params: { sessionId: SESSION } },

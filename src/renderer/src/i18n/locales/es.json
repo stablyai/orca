@@ -23192,7 +23192,10 @@
         "show": "Mostrar",
         "role": {
           "generalPurpose": "Propósito general"
-        }
+        },
+        "loadingSteps": "Cargando sus pasos…",
+        "earlierSteps": "Los pasos anteriores no se muestran",
+        "stepsUnread": "No se pudieron leer sus pasos"
       },
       "queuedMessages": {
         "alreadySent": "Este mensaje ya se envió.",
@@ -24505,7 +24508,8 @@
         "workflowCount_other": "{{count}} flujos de trabajo",
         "workflowCount_many": "{{count}} flujos de trabajo",
         "workflowsRegion": "Flujos de trabajo",
-        "tasksRegion": "Tareas en segundo plano"
+        "tasksRegion": "Tareas en segundo plano",
+        "workflowAgentCount": "{{done}}/{{total}} agentes"
       },
       "webhookSetup": {
         "heading": "Configura un webhook",

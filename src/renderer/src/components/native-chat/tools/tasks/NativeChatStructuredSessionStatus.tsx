@@ -1,3 +1,4 @@
+import { workflowAgentViewId } from '../../../../../../shared/native-chat/transcript/subagents/native-chat-workflow-agent-view'
 import { Suspense, useCallback, useEffect, useMemo, useState } from 'react'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
@@ -252,6 +253,9 @@ export function NativeChatStructuredSessionStatus(props: {
         onStop={stop.onStop}
         currentAgentId={props.currentAgentId ?? null}
         onShowAgent={(providerId) => openNativeChatSubagent(props.paneKey, providerId)}
+        onShowWorkflowAgent={(agentId) =>
+          openNativeChatSubagent(props.paneKey, workflowAgentViewId(agentId))
+        }
         onShowProviderDetails={(row, opener) =>
           setProviderDetails({
             row,

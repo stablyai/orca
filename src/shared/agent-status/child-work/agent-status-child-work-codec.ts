@@ -27,9 +27,9 @@ import {
 } from './agent-status-child-work-value-guards'
 import { parseAgentChildWorkActivityFields } from './agent-status-child-work-activity-codec'
 import { isAgentChildWorkLifecycleLegal } from './agent-status-child-work-legality'
+import { parseAgentChildWorkWorkflow } from './agent-status-child-work-workflow'
 import { isPlainRecord } from '../../validation/plain-record'
 import { hasOnlyKeys } from '../contracts/agent-status-record-keys'
-import { parseAgentChildWorkWorkflow } from './agent-status-child-work-workflow'
 
 const CHILD_WORK_KIND_SET: ReadonlySet<string> = new Set(AGENT_CHILD_WORK_KINDS)
 const CHILD_WORK_STATE_SET: ReadonlySet<string> = new Set(AGENT_CHILD_WORK_STATES)

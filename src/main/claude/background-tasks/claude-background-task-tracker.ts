@@ -34,7 +34,11 @@ export class ClaudeBackgroundTaskTracker {
   private monitoring = false
   private publishedTasksFingerprint = ''
 
-  constructor(private readonly now: () => number = () => Date.now()) {}
+  constructor(
+    private readonly now: () => number = () => Date.now(),
+    /** A workflow agent's own command, which its workflow's row stands for. */
+    private readonly isWorkflowMember: (id: string) => boolean = () => false
+  ) {}
 
   get state(): AgentSessionBackgroundTaskState | null {
     if (!this.monitoring) {
@@ -120,7 +124,7 @@ export class ClaudeBackgroundTaskTracker {
       return true
     }
     const id = taskId(message)
-    if (!id) {
+    if (!id || this.isWorkflowMember(id)) {
       return false
     }
     if (message.subtype === 'task_notification') {
@@ -228,6 +232,9 @@ export class ClaudeBackgroundTaskTracker {
       const id = taskId(task)
       if (!id) {
         coverageIncomplete = true
+        continue
+      }
+      if (this.isWorkflowMember(id)) {
         continue
       }
       // Only explicitly rostered IDs supersede terminal evidence; preserve finished foreground IDs.

@@ -25170,7 +25170,10 @@
         "show": "Mostrar",
         "role": {
           "generalPurpose": "Uso geral"
-        }
+        },
+        "loadingSteps": "Carregando as etapas…",
+        "earlierSteps": "As etapas anteriores não são exibidas",
+        "stepsUnread": "Não foi possível ler as etapas"
       },
       "drop": {
         "title": "Solte para anexar a este chat",
@@ -26587,7 +26590,8 @@
         "workflowCount_other": "{{count}} fluxos de trabalho",
         "workflowCount_many": "{{count}} fluxos de trabalho",
         "workflowsRegion": "Fluxos de trabalho",
-        "tasksRegion": "Tarefas em segundo plano"
+        "tasksRegion": "Tarefas em segundo plano",
+        "workflowAgentCount": "{{done}}/{{total}} agentes"
       },
       "webhookSetup": {
         "heading": "Configurar um webhook",

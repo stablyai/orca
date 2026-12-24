@@ -24158,7 +24158,10 @@
         "show": "Anzeigen",
         "role": {
           "generalPurpose": "Allgemeiner Zweck"
-        }
+        },
+        "loadingSteps": "Schritte werden geladen…",
+        "earlierSteps": "Frühere Schritte werden nicht angezeigt",
+        "stepsUnread": "Die Schritte konnten nicht gelesen werden"
       },
       "rewind": {
         "unsupported": "Dieser Chat kann nicht zu einer früheren Nachricht zurückgesetzt werden.",
@@ -25237,7 +25240,8 @@
         "workflowCount_one": "{{count}} Workflow",
         "workflowCount_other": "{{count}} Workflows",
         "workflowsRegion": "Workflows",
-        "tasksRegion": "Hintergrundaufgaben"
+        "tasksRegion": "Hintergrundaufgaben",
+        "workflowAgentCount": "{{done}}/{{total}} Agenten"
       },
       "webhookSetup": {
         "heading": "Webhook einrichten",

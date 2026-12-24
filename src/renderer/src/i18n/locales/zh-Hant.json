@@ -24203,7 +24203,10 @@
         "ran_one": "已執行 {{count}} 個子代理程式",
         "role": {
           "generalPurpose": "一般用途"
-        }
+        },
+        "loadingSteps": "正在載入步驟…",
+        "earlierSteps": "未顯示較早的步驟",
+        "stepsUnread": "無法讀取其步驟"
       },
       "rewind": {
         "unsupported": "此聊天無法返回到更早的訊息。",
@@ -25298,7 +25301,8 @@
         "workflowCount_other": "{{count}} 個工作流程",
         "workflowCount_one": "{{count}} 個工作流程",
         "workflowsRegion": "工作流程",
-        "tasksRegion": "背景任務"
+        "tasksRegion": "背景任務",
+        "workflowAgentCount": "{{done}}/{{total}} 個代理程式"
       },
       "webhookSetup": {
         "heading": "設定 Webhook",

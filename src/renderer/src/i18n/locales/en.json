@@ -24277,7 +24277,10 @@
         "backTo": "Back to {{value0}}",
         "role": {
           "generalPurpose": "General purpose"
-        }
+        },
+        "loadingSteps": "Loading its steps…",
+        "earlierSteps": "Earlier steps aren’t shown",
+        "stepsUnread": "Its steps couldn’t be read"
       },
       "rewind": {
         "unsupported": "This chat can't go back to an earlier message.",
@@ -25560,7 +25563,8 @@
         "workflowCount_one": "{{count}} workflow",
         "workflowCount_other": "{{count}} workflows",
         "workflowsRegion": "Workflows",
-        "tasksRegion": "Background tasks"
+        "tasksRegion": "Background tasks",
+        "workflowAgentCount": "{{done}}/{{total}} agents"
       },
       "webhookSetup": {
         "heading": "Set up a webhook",

@@ -24017,7 +24017,10 @@
         "show": "Afficher",
         "role": {
           "generalPurpose": "Usage général"
-        }
+        },
+        "loadingSteps": "Chargement de ses étapes…",
+        "earlierSteps": "Les étapes précédentes ne sont pas affichées",
+        "stepsUnread": "Impossible de lire ses étapes"
       },
       "drop": {
         "messageTitle": "Déposez pour joindre à ce message",
@@ -25161,7 +25164,8 @@
         "workflowCount_other": "{{count}} workflows",
         "workflowCount_many": "{{count}} workflows",
         "workflowsRegion": "Workflows",
-        "tasksRegion": "Tâches en arrière-plan"
+        "tasksRegion": "Tâches en arrière-plan",
+        "workflowAgentCount": "{{done}}/{{total}} agents"
       },
       "webhookSetup": {
         "heading": "Configurer un webhook",

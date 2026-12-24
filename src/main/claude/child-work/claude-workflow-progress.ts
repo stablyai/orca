@@ -1,6 +1,7 @@
 // `task_progress.workflow_progress` is an undocumented CLI field: read every part of it defensively.
 
 import {
+  agentChildWorkWorkflowAgentFacts,
   AGENT_CHILD_WORK_WORKFLOW_ENTRY_MAX,
   AGENT_CHILD_WORK_WORKFLOW_ERROR_MAX_LENGTH,
   AGENT_CHILD_WORK_WORKFLOW_TEXT_MAX_LENGTH,
@@ -41,6 +42,20 @@ function agentState(entry: Record<string, unknown>): AgentChildWorkWorkflowAgent
   const started =
     entry.state === 'progress' || (entry.state === 'start' && entry.startedAt !== undefined)
   return started ? 'running' : 'queued'
+}
+
+function agentFacts(entry: Record<string, unknown>, state: AgentChildWorkWorkflowAgentState) {
+  return agentChildWorkWorkflowAgentFacts({
+    agentId: entry.agentId,
+    model: label(entry.model),
+    ...(state === 'running'
+      ? { toolName: label(entry.lastToolName), activity: label(entry.lastToolSummary) }
+      : {}),
+    tokens: entry.tokens,
+    toolCalls: entry.toolCalls,
+    startedAt: entry.startedAt,
+    durationMs: entry.durationMs
+  })
 }
 
 /** What a capped agent list keeps first. */
@@ -98,6 +113,7 @@ export function claudeWorkflowProgress(value: unknown): AgentChildWorkWorkflow |
       label: name,
       ...(phaseIndex !== undefined ? { phaseIndex } : {}),
       state,
+      ...agentFacts(entry, state),
       ...(error ? { error } : {})
     })
   }

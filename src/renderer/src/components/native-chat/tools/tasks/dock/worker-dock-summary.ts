@@ -7,6 +7,7 @@ import {
   workerDockJoinCounts,
   workerDockSubagentCount,
   workerDockWorkerCount,
+  workerDockWorkflowAgentCount,
   workerDockWorkflowCount
 } from './worker-dock-labels'
 import type { WorkerDockRowView } from './WorkerDockRow'
@@ -19,7 +20,9 @@ export function workerDockCountText(
   subagents: number,
   /** Every background row, workflows included. */
   background: number,
-  workflows = 0
+  workflows = 0,
+  /** Done of dispatched, across those workflows. */
+  runAgents = { done: 0, total: 0 }
 ): { chip: string; spoken: string } {
   const commands = background - workflows
   if (!workers && !subagents && !background) {
@@ -41,6 +44,11 @@ export function workerDockCountText(
     const text = workerDockWorkflowCount(t, workflows)
     chipParts.push(text)
     spokenParts.push(text)
+    if (runAgents.total > 0) {
+      const agents = workerDockWorkflowAgentCount(t, runAgents.done, runAgents.total)
+      chipParts.push(agents)
+      spokenParts.push(agents)
+    }
   }
   if (commands) {
     const named = workerDockBackgroundCommandCount(t, commands)
@@ -60,6 +68,8 @@ export type SummaryIdentity = {
   ended?: boolean
   /** A workflow run's failures, which count whether it still runs or not. */
   runFailures?: number
+  /** A workflow run's agents, done of dispatched. */
+  runAgents?: { done: number; total: number }
 }
 
 /** What the chip's counts and marks stand for: the work still open, or the ended runs when only
@@ -82,6 +92,7 @@ export function workerDockSummary(
   let workers = 0
   let subagents = 0
   let workflows = 0
+  const runAgents = { done: 0, total: 0 }
   const kinds = new Set<string>()
   const counted = workerDockOpenIdentities(identities)
   const endedOnly = identities.length > 0 && identities.every((row) => row.ended)
@@ -93,6 +104,8 @@ export function workerDockSummary(
     const kind = row.kind ?? rows.get(row.id)?.kind ?? 'worker'
     if (kind === 'workflow') {
       workflows++
+      runAgents.done += row.runAgents?.done ?? 0
+      runAgents.total += row.runAgents?.total ?? 0
     }
     // Orchestration workers, provider subagents, and background commands are counted apart.
     if (workerDockIsSubagentKind(kind)) {
@@ -118,7 +131,18 @@ export function workerDockSummary(
   // Every listed row, for the all-failed check and whether anything is shown at all.
   const total = counted.length
   const commands = total - workers - subagents
-  const { chip, spoken } = workerDockCountText(t, workers, subagents, commands, workflows)
+  const { chip, spoken } = workerDockCountText(
+    t,
+    workers,
+    subagents,
+    commands,
+    workflows,
+    runAgents
+  )
+  // Said aloud as it changes: each agent a run finishes is progress, not news.
+  const quiet = runAgents.total
+    ? workerDockCountText(t, workers, subagents, commands, workflows).spoken
+    : spoken
   const status = failures
     ? t('components.native-chat.workerDock.failedCount', '{{count}} failed', { count: failures })
     : needsYou
@@ -147,7 +171,8 @@ export function workerDockSummary(
     workflows,
     label: chip,
     spoken,
-    count: [spoken, status, endedStatus].filter(Boolean).join(' · ')
+    count: [spoken, status, endedStatus].filter(Boolean).join(' · '),
+    announced: [quiet, status, endedStatus].filter(Boolean).join(' · ')
   }
 }
 

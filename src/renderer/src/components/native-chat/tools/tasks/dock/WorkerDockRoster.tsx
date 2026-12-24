@@ -27,7 +27,7 @@ import {
 } from './worker-dock-groups'
 import { useWorkerDockFooterFocus } from './use-worker-dock-footer-focus'
 import {
-  workerDockListKeyTarget,
+  moveWorkerDockListFocus,
   workerDockScrollAnchorAt,
   workerDockScrollFade,
   type WorkerDockScrollAnchor
@@ -70,7 +70,7 @@ export function WorkerDockRoster(props: {
   onExpandedChange: (value: boolean) => void
   pending: ReadonlySet<string>
   expandedDetail?: WorkerDockExpandedDetail | null
-  onOpen: (row: WorkerDockRowView, opener: HTMLElement) => void
+  onOpen: (row: WorkerDockRowView, opener: HTMLElement, agentId?: string) => void
   onAction: (row: WorkerDockRowView, action: 'stop' | 'clear') => void
   onClearAll: () => void
   loadWindow?: (anchor: string) => Promise<void>
@@ -79,7 +79,6 @@ export function WorkerDockRoster(props: {
   onOpenElsewhere?: (entry: WorkerDockElsewhereEntry, opener: HTMLElement) => void
 }) {
   const t = useTranslate()
-  const onOpen = useLatestHandler(props.onOpen)
   const onAction = useLatestHandler(props.onAction)
   const onOpenElsewhere = useLatestHandler((entry: WorkerDockElsewhereEntry, opener: HTMLElement) =>
     props.onOpenElsewhere?.(entry, opener)
@@ -214,6 +213,15 @@ export function WorkerDockRoster(props: {
     onEnter: () => props.expanded && hold(),
     onLeave: release
   })
+  const onOpen = useLatestHandler(
+    (row: WorkerDockRowView, opener: HTMLElement, agentId?: string) => {
+      // An agent opens in this pane's sheet, and closing it returns to the list; a worker leaves the pane.
+      if (agentId !== undefined || row.kind === 'agent') {
+        hover.pin()
+      }
+      props.onOpen(row, opener, agentId)
+    }
+  )
   if (!shown) {
     return null
   }
@@ -376,17 +384,9 @@ export function WorkerDockRoster(props: {
                   loadVisibleWindow()
                   refade()
                 }}
-                onKeyDown={(event) => {
-                  const next = workerDockListKeyTarget(event, navIds)
-                  if (next !== null) {
-                    event.preventDefault()
-                    if (next === 'chip') {
-                      pill.current?.focus()
-                    } else {
-                      focusRow(next)
-                    }
-                  }
-                }}
+                onKeyDown={(event) =>
+                  moveWorkerDockListFocus(event, navIds, focusRow, pill.current)
+                }
               >
                 <div style={{ height: small ? 'auto' : rowWindow.totalSize, position: 'relative' }}>
                   <WorkerDockGroupedRows
@@ -413,7 +413,8 @@ export function WorkerDockRoster(props: {
         ) : null}
       </div>
       <span className="sr-only" role="status" aria-live="polite">
-        {[count, count ? chip.elsewhereSpoken : ''].filter(Boolean).join(', ') || chip.spoken}
+        {[summary.announced, count ? chip.elsewhereSpoken : ''].filter(Boolean).join(', ') ||
+          chip.spoken}
       </span>
     </div>
   )
