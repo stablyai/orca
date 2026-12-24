@@ -1108,6 +1108,7 @@
         "chatFrom": "{{chat}} · 출처: {{source}}",
         "kept": "Orca · {{chat}}에서 덮어씀",
         "owner": "나(설정에서)",
+        "cli": "Orca CLI에서",
         "bot": "{{chat}}에서 잊음",
         "undo": "실행 취소",
         "tidyUp": "정리 · 실행 취소하면 MEMORY.md 변경 사항을 모두 되돌립니다",
@@ -3679,6 +3680,7 @@
           "museApiKeySignIn": "Muse 사용량을 확인할 수 없습니다. Muse가 구독이 아닌 API 키로 로그인되어 있습니다.",
           "museNoAllowance": "Muse 사용량을 확인할 수 없습니다. 이 계정에는 Muse 구독 할당량이 없습니다.",
           "museAllowanceNotReported": "Muse 사용량을 확인할 수 없습니다. Muse가 구독 할당량을 보고하지 않았습니다.",
+          "museUsageNotReported": "Muse가 이 기간의 사용량을 아직 보고하지 않았습니다. 다음에 Muse를 사용하면 표시됩니다.",
           "opencodeGoFailedStatus": "OpenCode Go 사용량 요청 실패 ({{status}})",
           "opencodeGoFailedNetwork": "OpenCode Go 사용량 요청 실패 (네트워크 오류)",
           "opencodeGoFailedErrorName": "OpenCode Go 사용량 요청 실패 ({{errorName}})",
@@ -6723,6 +6725,11 @@
                 "message": "Codex 사용량은 다음에 Codex를 실행할 때 업데이트됩니다."
               }
             },
+            "muse": {
+              "notReported": {
+                "label": "이 기간에는 아직 사용량 없음"
+              }
+            },
             "remoteOwnerNotConfigured": "구성되지 않음",
             "remoteOwnerSignInSavedHere": "로그인 정보는 이 컴퓨터에만 저장되어 있습니다.",
             "claudeNoUsageFromHost": "{{server}}에서 사용량 없음",
@@ -6786,6 +6793,7 @@
             "detailed": "상세",
             "compact": "간략",
             "notChecked": "아직 사용량 데이터 없음",
+            "earlierReading": "{{time}}에 확인한 이전 값",
             "modelWeeklyLimit": "{{model}} 주간 한도: {{usage}}",
             "resetsIn": "{{duration}} 후 초기화",
             "resetsNow": "지금 초기화",
@@ -23126,15 +23134,15 @@
         "expand": "전체 목표 표시",
         "pause": "목표 일시 중지",
         "resume": "목표 재개",
-        "pursuing": "목표 추구 중",
-        "paused": "일시 중지된 목표",
+        "pursuing": "목표",
+        "paused": "목표 일시 중지됨",
         "blocked": "목표 차단됨",
         "limited": "목표 제한됨",
         "attachmentsUnsupported": "목표를 설정하기 전에 첨부 파일을 제거하세요.",
         "checks_one": "확인 {{count}}회",
         "checks_other": "확인 {{count}}회",
         "last-check": "마지막 목표 확인",
-        "set": "목표 설정됨"
+        "set": "목표"
       },
       "fileLinks": {
         "notFound": "파일을 찾을 수 없습니다: {{value0}}",
@@ -29849,7 +29857,8 @@
       "unreadable": "Orca가 이 작업 공간 폴더를 읽지 못했습니다: {{paths}}. 드라이브를 사용할 수 있는지 확인한 뒤 다시 시도하세요.",
       "otherRepo": "이 작업 공간 폴더는 이제 다른 저장소에 속합니다: {{paths}}. WSL 터미널의 git으로 수정하거나 제거한 뒤 다시 시도하세요."
     },
-    "reviewWorktreeLinks": "Orca가 이 프로젝트의 터미널을 일시 중지하고 다시 시작한 뒤 {{drivePath}}에서 다시 엽니다. 탭, 기록이 있는 터미널, 채팅, 설정도 함께 옮겨집니다."
+    "reviewWorktreeLinks": "Orca가 이 프로젝트의 터미널을 일시 중지하고 다시 시작한 뒤 {{drivePath}}에서 다시 엽니다. 탭, 기록이 있는 터미널, 채팅, 설정도 함께 옮겨집니다.",
+    "reviewSiblings": "이 프로젝트의 다른 저장소도 각각의 Windows 경로에서 다시 열립니다: {{paths}}."
   },
   "localBuild": {
     "chooseTitle": "로컬 Orca 빌드 선택",
@@ -30238,6 +30247,7 @@
       "blockedOtherRepo": "{{path}} (이 폴더에 이제 다른 저장소의 워크트리가 있음)",
       "blockedWindowsGit": "모든 워크트리를 복구할 수 있어야 합니다. 다음 워크트리는 복구할 수 없습니다. {{list}}. 폴더가 없어진 워크트리는 프로젝트에서 Git for Windows를 사용해 git worktree remove --force 뒤에 해당 경로를 붙여 실행하세요. 그 외에는 같은 위치에서 git worktree list의 출력을 확인하세요. 그런 다음 ‘복구’를 다시 선택하세요.",
       "blockedWslGit": "모든 워크트리를 복구할 수 있어야 합니다. 다음 워크트리는 복구할 수 없습니다. {{list}}. 폴더가 없어진 워크트리는 WSL에서 프로젝트 디렉터리로 이동해 git worktree remove --force 뒤에 해당 경로를 붙여 실행하세요. 그 외에는 같은 위치에서 git worktree list의 출력을 확인하세요. 그런 다음 ‘복구’를 다시 선택하세요.",
+      "partial": "일부 워크트리 링크는 복구했지만 다음은 복구하지 못했습니다: {{paths}}. ‘복구’를 다시 선택하세요.",
       "done": "워크트리 링크를 복구했습니다.",
       "failed": "Orca가 이 워크트리를 복구하지 못했습니다. 삭제된 항목은 없습니다. git worktree list로 확인한 후 다시 시도하세요."
     },
@@ -33176,6 +33186,12 @@
         "continue": "Slack에서 계속",
         "adding": "{{name}}을(를) Slack에 추가하는 중…",
         "ownApproval": "Slack에서 {{name}}을(를) 따로 승인해야 합니다."
+      },
+      "admin": {
+        "ask": "관리자에게 요청",
+        "asked": "Slack 관리자에게 알렸습니다.",
+        "check": "다시 확인",
+        "denied": "Slack에서 허용하지 않았습니다. Slack 관리자만 변경할 수 있습니다."
       }
     },
     "whoCanAsk": {
