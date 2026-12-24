@@ -350,3 +350,118 @@ it('drops a stale self delivery before it cancels a newer link turn', async () =
   expect(notify).not.toHaveBeenCalled()
   stop()
 })
+
+it('latches matching revocation during real workspace readiness and bot resolution', async () => {
+  const notices = new Set<(handle: string) => void>()
+  vi.stubGlobal('api', {
+    ...window.api,
+    ownership: {
+      onPdfPageOpenRevoked: (callback: (handle: string) => void) => {
+        notices.add(callback)
+        return () => notices.delete(callback)
+      },
+      claimPdfPageOpen: async () => true,
+      releasePdfPageClaim: async () => {},
+      finishPdfPageClaim: async () => {}
+    }
+  })
+  onTestFinished(() => {
+    vi.unstubAllGlobals()
+  })
+  const open = vi.spyOn(routing, 'openDetectedFilePath').mockImplementation(() => {})
+  useAppStore.setState({ workspaceSessionReady: false })
+  const refresh = Promise.withResolvers<void>()
+  vi.mocked(readHostBots).mockReturnValueOnce([]).mockReturnValue([fixtureCos])
+  vi.mocked(refreshBotHost).mockReturnValueOnce(refresh.promise)
+  const opening = applyBotOpenRequest({
+    botId: fixtureCos.id,
+    hostId: 'local',
+    homeWorkspaceKey: home,
+    target: { kind: 'file', path: '/bot/report.pdf', pdfPage: 14, confined: true },
+    pdfPageHandle: 'synthetic'
+  })
+  expect(notices.size).toBe(1)
+  notices.forEach((notify) => notify('unrelated'))
+  expect(notices.size).toBe(1)
+  useAppStore.setState({ workspaceSessionReady: true })
+  await vi.waitFor(() => expect(refreshBotHost).toHaveBeenCalled())
+  notices.forEach((notify) => notify('synthetic'))
+  expect(notices.size).toBe(0)
+  refresh.resolve()
+  await opening
+  expect(open).toHaveBeenCalledTimes(1)
+  const deps = open.mock.calls[0][3]
+  expect(deps.pdfPageClaim?.isClaimValid()).toBe(false)
+  deps.pdfReaderIntent?.dispose()
+})
+
+it('cleans an early claim when a newer link supersedes readiness', async () => {
+  const notices = new Set<(handle: string) => void>()
+  vi.stubGlobal('api', {
+    ...window.api,
+    ownership: {
+      onPdfPageOpenRevoked: (callback: (handle: string) => void) => {
+        notices.add(callback)
+        return () => notices.delete(callback)
+      },
+      claimPdfPageOpen: async () => true,
+      releasePdfPageClaim: async () => {},
+      finishPdfPageClaim: async () => {}
+    }
+  })
+  onTestFinished(() => {
+    vi.unstubAllGlobals()
+  })
+  const open = vi.spyOn(routing, 'openDetectedFilePath').mockImplementation(() => {})
+  useAppStore.setState({ workspaceSessionReady: false })
+  const opening = applyBotOpenRequest({
+    botId: fixtureCos.id,
+    hostId: 'local',
+    homeWorkspaceKey: home,
+    target: { kind: 'file', path: '/bot/report.pdf', pdfPage: 14, confined: true },
+    pdfPageHandle: 'synthetic'
+  })
+  expect(notices.size).toBe(1)
+  beginLinkOpenRequest()
+  expect(notices.size).toBe(0)
+  useAppStore.setState({ workspaceSessionReady: true })
+  await opening
+  expect(open).not.toHaveBeenCalled()
+})
+
+it('keeps an unrevoked claim through preparation and cleans a failed open', async () => {
+  const notices = new Set<(handle: string) => void>()
+  vi.stubGlobal('api', {
+    ...window.api,
+    ownership: {
+      onPdfPageOpenRevoked: (callback: (handle: string) => void) => {
+        notices.add(callback)
+        return () => notices.delete(callback)
+      },
+      claimPdfPageOpen: async () => true,
+      releasePdfPageClaim: async () => {},
+      finishPdfPageClaim: async () => {}
+    }
+  })
+  onTestFinished(() => {
+    vi.unstubAllGlobals()
+  })
+  const open = vi.spyOn(routing, 'openDetectedFilePath').mockImplementation(() => {})
+  const request: BotOpenRequest = {
+    botId: fixtureCos.id,
+    hostId: 'local',
+    homeWorkspaceKey: home,
+    target: { kind: 'file', path: '/bot/report.pdf', pdfPage: 14, confined: true },
+    pdfPageHandle: 'synthetic'
+  }
+  await applyBotOpenRequest(request)
+  expect(open).toHaveBeenCalledTimes(1)
+  const deps = open.mock.calls[0][3]
+  expect(deps.pdfPageClaim?.isClaimValid()).toBe(true)
+  expect(notices.size).toBe(1)
+  deps.pdfReaderIntent?.dispose()
+  expect(notices.size).toBe(0)
+  vi.mocked(readHostBots).mockReturnValue([])
+  await applyBotOpenRequest(request)
+  expect(notices.size).toBe(0)
+})

@@ -58,6 +58,7 @@ export function openDetectedFilePath(
     worktreePath,
     terminalLinkWslDistro(deps.wslDistro, runtimeEnvironmentId)
   )
+  deps.pdfReaderIntent?.prepareNestedTurn()
   const isCurrentRequest = reserveDetectedFilePathOpenTurn()
   let pdfReaderIntent = preparePdfReaderIntent(deps.pdfReaderIntent, deps.pdfPage, isCurrentRequest)
   const explicitGroupRequest =

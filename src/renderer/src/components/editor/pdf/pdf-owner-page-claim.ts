@@ -10,13 +10,17 @@ export function createOwnedPdfPageClaim(handle: string, client: PdfClaimClient |
   let barrier: Promise<void> = Promise.resolve()
   let unsubscribe: (() => void) | null = null
   let revoked = false
+  let revocationCallback: (() => void) | null = null
   const stop = (): void => {
     unsubscribe?.()
     unsubscribe = null
+    revocationCallback = null
   }
   return {
     watchRevocation: (onRevoked: () => void): void => {
+      revocationCallback = onRevoked
       if (revoked) {
+        revocationCallback = null
         onRevoked()
         return
       }
@@ -24,8 +28,9 @@ export function createOwnedPdfPageClaim(handle: string, client: PdfClaimClient |
         client?.onPdfPageOpenRevoked?.((notice) => {
           if (notice === handle) {
             revoked = true
+            const callback = revocationCallback
             stop()
-            onRevoked()
+            callback?.()
           }
         }) ?? null
     },

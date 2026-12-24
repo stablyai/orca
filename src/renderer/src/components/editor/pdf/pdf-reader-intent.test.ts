@@ -76,3 +76,26 @@ it('keeps the owner intent through a nested open and stops tracking a superseded
   remove()
   removeOther()
 })
+
+it('transfers preparation cleanup only to a valid nested turn', () => {
+  let releases = 0
+  const cleanup = () => {
+    releases += 1
+  }
+  beginLinkOpenRequest()
+  const intent = beginPdfReaderIntent(() => true, cleanup)
+  intent.prepareNestedTurn()
+  beginLinkOpenRequest()
+  expect(releases).toBe(0)
+  intent.transferCleanup()
+  intent.dispose()
+  expect(releases).toBe(0)
+  const abandoned = beginPdfReaderIntent(() => true, cleanup)
+  beginLinkOpenRequest()
+  expect(releases).toBe(1)
+  abandoned.dispose()
+  expect(releases).toBe(1)
+  beginPdfReaderIntent(() => true, cleanup)
+  window.dispatchEvent(new Event('pagehide'))
+  expect(releases).toBe(2)
+})

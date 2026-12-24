@@ -14,6 +14,7 @@ export type PdfPageRequest = {
 }
 
 let pending: PdfPageRequest | null = null
+let pendingObserver: object | null = null
 const listeners = new Set<(request: PdfPageRequest) => void>()
 
 export function isPdfPageRequestReady(
@@ -41,12 +42,32 @@ export function pdfPageSessionNonceAfterLoad(
   return skipped && sessionNonce !== null ? Math.max(sessionNonce, completedNonce) : sessionNonce
 }
 
-subscribeLinkOpenRequests(() => {
+function clearPending(): void {
+  const previous = pending
   pending = null
-})
+  pendingObserver = null
+  previous?.releaseClaim?.()
+}
+
+subscribeLinkOpenRequests(clearPending)
+if (typeof window !== 'undefined') {
+  window.addEventListener('pagehide', clearPending)
+}
 
 export function requestPdfPage(request: PdfPageRequest): void {
+  pending?.releaseClaim?.()
   pending = request
+  pendingObserver = null
+  request.watchRevocation?.(() => {
+    if (pending === request) {
+      pending = null
+      pendingObserver = null
+      request.releaseClaim?.()
+    }
+  })
+  if (pending !== request) {
+    return
+  }
   for (const listener of listeners) {
     listener(request)
   }
@@ -71,8 +92,19 @@ export function subscribePdfPageRequests(
   }
 }
 
+export function ownPdfPageRequest(request: PdfPageRequest, observer: object): void {
+  if (pending === request) {
+    pendingObserver = observer
+  }
+}
+
+export function ownsPdfPageRequest(request: PdfPageRequest, observer: object): boolean {
+  return pending === request && pendingObserver === observer
+}
+
 export function consumePdfPageRequest(request: PdfPageRequest): void {
   if (pending === request) {
     pending = null
+    pendingObserver = null
   }
 }

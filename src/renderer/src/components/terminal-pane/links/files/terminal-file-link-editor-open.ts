@@ -70,8 +70,16 @@ export function openLinkedFileInEditor(
       flashRevealedEditorView(shown.viewStateId)
     }
     const readerMoved = pdfReaderIntent?.hasMoved(shown.fileId, shown.viewStateId) ?? false
+    const willRequestPage =
+      position.pdfPage &&
+      isCurrentRequest() &&
+      !readerMoved &&
+      position.pdfPageClaim?.isClaimValid() !== false
+    if (willRequestPage) {
+      pdfReaderIntent?.transferCleanup()
+    }
     pdfReaderIntent?.dispose()
-    if (position.pdfPage && isCurrentRequest() && !readerMoved) {
+    if (willRequestPage && position.pdfPage) {
       const openedFile = useAppStore.getState().openFiles.find((entry) => entry.id === shown.fileId)
       requestPdfPage({
         fileId: shown.fileId,

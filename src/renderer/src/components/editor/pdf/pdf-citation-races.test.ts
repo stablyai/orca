@@ -143,3 +143,33 @@ it('a later click supersedes a valid self delivery while its page is loading', a
   expect(viewer.destinations).not.toContain(14)
   session.dispose()
 })
+
+it('keeps one listener while handing revocation to a later consumer', () => {
+  const notices = new Set<(handle: string) => void>()
+  const claim = createOwnedPdfPageClaim('synthetic', {
+    onPdfPageOpenRevoked: (callback) => {
+      notices.add(callback)
+      return () => notices.delete(callback)
+    },
+    claimPdfPageOpen: async () => true,
+    releasePdfPageClaim: async () => {},
+    finishPdfPageClaim: async () => {}
+  })
+  let early = 0
+  let later = 0
+  claim.watchRevocation(() => {
+    early += 1
+  })
+  claim.watchRevocation(() => {
+    later += 1
+  })
+  expect(notices.size).toBe(1)
+  notices.forEach((notify) => notify('unrelated'))
+  expect(claim.isClaimValid()).toBe(true)
+  notices.forEach((notify) => notify('synthetic'))
+  expect({ early, later, active: notices.size }).toEqual({ early: 0, later: 1, active: 0 })
+  claim.watchRevocation(() => {
+    later += 1
+  })
+  expect(later).toBe(2)
+})

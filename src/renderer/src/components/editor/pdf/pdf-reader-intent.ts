@@ -1,3 +1,4 @@
+import { subscribeLinkOpenRequests } from '@/lib/links/link-open-request'
 type PdfViewIdentity = string
 
 const mounted = new Map<PdfViewIdentity, number>()
@@ -40,24 +41,52 @@ export function recordPdfReaderMovement(fileId: string, viewStateId: string): vo
   }
 }
 
-export function beginPdfReaderIntent(isCurrent: () => boolean = () => true) {
+export function beginPdfReaderIntent(isCurrent: () => boolean = () => true, cleanup?: () => void) {
   const intent = {
     candidates: new Set(mounted.keys()),
     moved: new Set<PdfViewIdentity>(),
     isCurrent
   }
   current = intent
+  let skipNext = false
+  let release = cleanup
+  const stop = cleanup
+    ? subscribeLinkOpenRequests(() => {
+        if (skipNext) {
+          skipNext = false
+        } else {
+          dispose()
+        }
+      })
+    : undefined
+  const dispose = (): void => {
+    if (current === intent) {
+      current = null
+    }
+    stop?.()
+    if (cleanup && typeof window !== 'undefined') {
+      window.removeEventListener('pagehide', dispose)
+    }
+    const callback = release
+    release = undefined
+    callback?.()
+  }
+  if (cleanup && typeof window !== 'undefined') {
+    window.addEventListener('pagehide', dispose, { once: true })
+  }
   return {
+    prepareNestedTurn: () => {
+      skipNext = true
+    },
+    transferCleanup: () => {
+      release = undefined
+    },
     setCurrent: (check: () => boolean) => {
       intent.isCurrent = check
     },
     hasMoved: (fileId: string, viewStateId: string) =>
       intent.moved.has(viewKey(fileId, viewStateId)),
-    dispose: () => {
-      if (current === intent) {
-        current = null
-      }
-    }
+    dispose
   }
 }
 
