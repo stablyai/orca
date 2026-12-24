@@ -131,12 +131,7 @@ export abstract class OrcaRuntimeWithVisibleSnapshotPreview extends OrcaRuntimeW
       // Why: later reads must not re-await a slow capture; its frame lands in the cache instead.
       this.providerVisibleRetryAtByPtyId.set(ptyId, Number.POSITIVE_INFINITY)
       void late
-        .then((landed) => {
-          if (this.ptyLifecycleGenerationById.get(ptyId) !== generation) {
-            return
-          }
-          return this.adoptProviderVisibleSnapshot(ptyId, generation, landed)
-        })
+        .then((landed) => this.adoptProviderVisibleSnapshot(ptyId, generation, landed))
         .catch(() => {})
       return null
     }
@@ -148,7 +143,10 @@ export abstract class OrcaRuntimeWithVisibleSnapshotPreview extends OrcaRuntimeW
     generation: number,
     snapshot: PtyProviderBufferSnapshot | null
   ): Promise<RuntimeVisibleTerminalState | null> {
-    if (!snapshot || this.getPtyLifecycleGeneration(ptyId) !== generation) {
+    if (this.ptyLifecycleGenerationById.get(ptyId) !== generation) {
+      return null
+    }
+    if (!snapshot) {
       this.providerVisibleRetryAtByPtyId.set(ptyId, Date.now() + VISIBLE_TERMINAL_SNAPSHOT_RETRY_MS)
       return null
     }
@@ -164,7 +162,7 @@ export abstract class OrcaRuntimeWithVisibleSnapshotPreview extends OrcaRuntimeW
     const projection = snapshot.visibleProjection ?? (await projectAnsiSnapshot(snapshot))
     if (
       !projection ||
-      this.getPtyLifecycleGeneration(ptyId) !== generation ||
+      this.ptyLifecycleGenerationById.get(ptyId) !== generation ||
       this.getPtyOutputSequence(ptyId) > snapshot.seq
     ) {
       return null
@@ -190,7 +188,7 @@ export abstract class OrcaRuntimeWithVisibleSnapshotPreview extends OrcaRuntimeW
     await state.writeChain
     if (
       this.headlessTerminals.get(ptyId) !== state ||
-      this.getPtyLifecycleGeneration(ptyId) !== generation
+      this.ptyLifecycleGenerationById.get(ptyId) !== generation
     ) {
       return null
     }
@@ -211,7 +209,7 @@ export abstract class OrcaRuntimeWithVisibleSnapshotPreview extends OrcaRuntimeW
       TERMINAL_INTERACTIVE_WAIT_PROBE_TIMEOUT_MS,
       null
     )
-    if (generation !== this.getPtyLifecycleGeneration(ptyId)) {
+    if (generation !== this.ptyLifecycleGenerationById.get(ptyId)) {
       return undefined
     }
     return screen &&
