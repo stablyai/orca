@@ -7,6 +7,7 @@ import { joinAudio, OFFLINE_DECODE_CHUNK_SECONDS } from './stt-offline-audio-chu
 import { type LiveDecode, warmUpLiveDecode } from './stt-live-decode'
 import { loadSileroVad } from './stt-vad-pause-segmenter'
 import type { SttRecognizer, SttRecognizerInit, SttRecognizerPost } from './stt-recognizer'
+import { feedOpenMicStream } from './stt-open-mic-stream'
 import {
   COMMIT_AFTER_SECONDS,
   createStreamCoverage,
@@ -14,6 +15,7 @@ import {
   LIVE_COMMIT_BY_SECONDS,
   notePhraseDecodeSpeed,
   performanceCoreThreads,
+  recognizerStreamOptions,
   SILENCE_COVERAGE_REPORT_SECONDS,
   type StreamCoverage
 } from './stt-transcribe-cpp-stream'
@@ -36,30 +38,20 @@ export async function createTranscribeCppRecognizer(
   post({ type: 'loading' })
   // The child runs one call at a time, so every stream can share one session.
   const session = model.createSession({ nThreads: performanceCoreThreads() })
-  const { languages } = model.capabilities
-  // The setting is ISO-639-1; Nemotron names locales (ko-KR) and rejects the bare code.
-  const language = init.language
-    ? (languages.find((code) => code === init.language) ??
-      languages.find((code) => code.startsWith(`${init.language}-`)))
-    : undefined
-  const baseOptions: TranscribeCpp.TranscribeOptions = {
-    timestamps: 'none',
-    ...(language ? { language } : {})
-  }
-  // A plain list as context, not the `vocabulary` option: in the 2026-11 dev bench that dropped
-  // Whisper's sentence-final periods. Whisper keeps a long prompt's end, so the first terms go last.
-  const streamOptions = (vocabulary: readonly string[]): TranscribeCpp.TranscribeOptions =>
-    vocabulary.length > 0 && model.supports('context_prompt')
-      ? { ...baseOptions, prompt: `${vocabulary.toReversed().join(', ')}.` }
-      : baseOptions
+  const { baseOptions, streamOptions } = recognizerStreamOptions(model, init.language)
   const modelRate = model.capabilities.nativeSampleRate || init.sampleRate
   const vadModel = await loadSileroVad(transcribe, init.vadModelPath, modelRate)
   const streams = new Map<string, StreamCoverage>()
   const controllers = new Map<string, AbortController>()
 
-  const openStream = (streamId: string, vocabulary: readonly string[]): StreamCoverage => {
+  const openStream = (
+    streamId: string,
+    vocabulary: readonly string[],
+    openMic = false
+  ): StreamCoverage => {
     // A dictation that starts beside a live one is pause-cut, so the two don't take the model from each other per feed.
     const live =
+      !openMic &&
       model.capabilities.supportsStreaming &&
       ![...streams].some(([id, other]) => id !== streamId && other.live)
     // A VAD stream is per-dictation state, so each dictation gets its own session.
@@ -70,7 +62,8 @@ export async function createTranscribeCppRecognizer(
       modelRate,
       live,
       vad,
-      vadFrameSamples: vadModel?.vadInfo.frameSamples
+      vadFrameSamples: vadModel?.vadInfo.frameSamples,
+      openMic
     })
     const replaced = streams.get(streamId)
     if (replaced) {
@@ -237,6 +230,17 @@ export async function createTranscribeCppRecognizer(
     }
   }
 
+  const feedOpenMic = (streamId: string, stream: StreamCoverage, samples: Float32Array) =>
+    feedOpenMicStream(stream, samples, modelRate, {
+      signal: controllers.get(streamId)?.signal,
+      canceled: () => canceled.has(streamId),
+      transcribe: (audio, signal) => transcribeChunk(audio, stream.options, signal),
+      reportPhrase: (text, undecoded) =>
+        report(streamId, stream, text, position(stream, undecoded)),
+      notePending: (pending) => notePendingSpeech(streamId, stream, pending),
+      postPartial: (text) => post({ type: 'partial', streamId, text })
+    })
+
   // At stop, or when another dictation needs the model.
   const endLive = async (streamId: string, stream: StreamCoverage) => {
     const text = await stream.live?.end(!canceled.has(streamId))
@@ -257,9 +261,8 @@ export async function createTranscribeCppRecognizer(
     : transcribeChunk(new Float32Array(Math.round(modelRate / 2)), baseOptions))
 
   return {
-    open: (streamId, vocabulary) => {
-      openStream(streamId, vocabulary)
-    },
+    hearsPauses: vadModel !== null,
+    open: (streamId, vocabulary, openMic) => void openStream(streamId, vocabulary, openMic),
     async feed(streamId, samples, sampleRate) {
       const stream = streams.get(streamId) ?? openStream(streamId, [])
       // The binding borrows PCM until the run settles; copy only when resampleToRate returned the caller's view.
@@ -269,6 +272,10 @@ export async function createTranscribeCppRecognizer(
       stream.resampledSamples += resampled.length
       if (stream.live) {
         await feedLive(streamId, stream, stream.live, resampled)
+        return
+      }
+      if (stream.openMic) {
+        await feedOpenMic(streamId, stream, resampled)
         return
       }
       const phrases = await stream.segmenter.push(resampled, controllers.get(streamId)?.signal)

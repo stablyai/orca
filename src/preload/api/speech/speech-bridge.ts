@@ -47,7 +47,8 @@ export const speechApi = {
   startDictation: async (
     modelId: string,
     context: DictationContext | undefined,
-    sessionId: string
+    sessionId: string,
+    options?: { openMic?: boolean; call?: string }
   ): Promise<void> => {
     const { port1, port2 } = new MessageChannel()
     // Sent ahead of the start on the same pipe, so main holds it when the start lands.
@@ -58,7 +59,8 @@ export const speechApi = {
         'speech:startDictation',
         modelId,
         context,
-        sessionId
+        sessionId,
+        options
       )
       directAudio = result?.directAudio === true
     } finally {
