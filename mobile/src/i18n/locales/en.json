@@ -4081,7 +4081,8 @@
       "sendQueueHint": "Runs after the current turn",
       "sendSteerHint": "Goes into what the agent is doing now",
       "promptSuggestionHint": "Swipe right to accept suggestion",
-      "acceptPromptSuggestion": "Accept suggestion"
+      "acceptPromptSuggestion": "Accept suggestion",
+      "spaceToAcceptSuggestion": "Space to accept"
     },
     "contextUsage": {
       "title": "Context",

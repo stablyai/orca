@@ -8,7 +8,7 @@ import {
   MESSAGE_PADDING_VERTICAL
 } from '../../../../components/composer-input/composer-input-styles'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
-import { feedback, spacing } from '../../../../theme/mobile-theme'
+import { feedback, radii, spacing, type } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { useKeyboardPersistingTaps } from '../../../../platform/keyboard/keyboard-persisting-taps'
@@ -29,6 +29,7 @@ const GLYPH_RIGHT = MESSAGE_PADDING_HORIZONTAL + spacing.xs
 export function MobileNativeChatPromptSuggestionGhost({
   suggestion,
   collapsed,
+  showsSpaceHint,
   textStyle,
   hintStyle,
   onAccept,
@@ -36,6 +37,7 @@ export function MobileNativeChatPromptSuggestionGhost({
 }: {
   suggestion: string
   collapsed: boolean
+  showsSpaceHint: boolean
   textStyle: AnimatedStyle<ViewStyle>
   hintStyle: AnimatedStyle<ViewStyle>
   onAccept: () => void
@@ -70,6 +72,18 @@ export function MobileNativeChatPromptSuggestionGhost({
             </View>
             <View style={styles.hintSlot} />
           </Animated.View>
+          {showsSpaceHint ? (
+            <View
+              aria-hidden
+              pointerEvents="none"
+              style={styles.spaceHint}
+              testID="native-chat-prompt-suggestion-space-hint"
+            >
+              <Text numberOfLines={1} style={styles.spaceHintText}>
+                {t('chat.composer.spaceToAcceptSuggestion', 'Space to accept')}
+              </Text>
+            </View>
+          ) : null}
         </View>
       </View>
       {/* Outside the clipped overlay so the whole box takes taps over the field; RNW ignores hitSlop. */}
@@ -122,6 +136,21 @@ const stylesSheet = themedStyleSheet((colors) => ({
   },
   hintSlot: {
     width: HINT_WIDTH
+  },
+  spaceHint: {
+    alignSelf: 'flex-start',
+    maxWidth: '100%',
+    marginLeft: MESSAGE_PADDING_HORIZONTAL,
+    marginTop: spacing.xxs,
+    marginBottom: spacing.xs,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: spacing.xxs,
+    borderRadius: radii.pill,
+    backgroundColor: colors.composerControl
+  },
+  spaceHintText: {
+    ...type.meta,
+    color: colors.textMuted
   },
   // A 44 pt reach around the glyph, cut at the field's top and right edges so it never covers
   // the context line's Compact above or the send slot beside the field.

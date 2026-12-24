@@ -451,7 +451,8 @@
       "sendQueueHint": "在当前回合结束后运行",
       "sendSteerHint": "加入智能体当前正在进行的工作",
       "promptSuggestionHint": "向右滑动以接受建议",
-      "acceptPromptSuggestion": "接受建议"
+      "acceptPromptSuggestion": "接受建议",
+      "spaceToAcceptSuggestion": "按空格键接受"
     },
     "contextUsage": {
       "title": "上下文",

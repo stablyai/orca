@@ -461,7 +461,8 @@
       "sendQueueHint": "Executa depois do turno atual",
       "sendSteerHint": "Entra no que o agente está fazendo agora",
       "promptSuggestionHint": "Deslize para a direita para aceitar a sugestão",
-      "acceptPromptSuggestion": "Aceitar sugestão"
+      "acceptPromptSuggestion": "Aceitar sugestão",
+      "spaceToAcceptSuggestion": "Espaço para aceitar"
     },
     "contextUsage": {
       "title": "Contexto",

@@ -4,6 +4,7 @@ import { GestureDetector, GestureHandlerRootView } from 'react-native-gesture-ha
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { MobileNativeChatComposerField } from './MobileNativeChatComposerField'
+import { isSpaceKeyText } from './mobile-native-chat-composer-field-key'
 import type { MobileNativeChatComposerFieldProps } from './mobile-native-chat-composer-field-skill'
 import { MobileNativeChatComposerPillPlaceholder as PillPlaceholder } from './MobileNativeChatComposerPillPlaceholder'
 import { MobileNativeChatPromptSuggestionGhost } from './MobileNativeChatPromptSuggestionGhost'
@@ -20,6 +21,7 @@ type Props = Omit<
   | 'onAcceptSuggestion'
 > & {
   collapsed: boolean
+  focused: boolean
   fieldPlaceholder: string
   promptSuggestion: string | null | undefined
   onAcceptSuggestion: (suggestion: string) => void
@@ -28,9 +30,11 @@ type Props = Omit<
 // Keeps one stable tree so suggestions arriving or clearing never remount the TextInput.
 export function MobileNativeChatComposerPromptSuggestionSurface({
   collapsed,
+  focused,
   fieldPlaceholder,
   promptSuggestion: rawPromptSuggestion,
   onAcceptSuggestion,
+  onChangeText,
   dictationPreview,
   ...fieldProps
 }: Props) {
@@ -62,6 +66,14 @@ export function MobileNativeChatComposerPromptSuggestionSurface({
     }
   }, [onAcceptSuggestion, promptSuggestion])
 
+  const changeText = (text: string): void => {
+    if (showsGhost && isSpaceKeyText(text)) {
+      acceptCurrent()
+      return
+    }
+    onChangeText?.(text)
+  }
+
   const swipe = useMobileNativeChatPromptSuggestionSwipe({
     suggestion: promptSuggestion,
     onAccept: onAcceptSuggestion
@@ -80,6 +92,7 @@ export function MobileNativeChatComposerPromptSuggestionSurface({
         <View style={styles.surface}>
           <MobileNativeChatComposerField
             {...fieldProps}
+            onChangeText={changeText}
             dictationPreview={dictationPreview}
             // The pill or ghost overlay draws its own prompt; an empty field sizes to its placeholder.
             placeholder={collapsed || showsGhost ? undefined : fieldPlaceholder}
@@ -105,6 +118,7 @@ export function MobileNativeChatComposerPromptSuggestionSurface({
             <MobileNativeChatPromptSuggestionGhost
               suggestion={promptSuggestion}
               collapsed={collapsed}
+              showsSpaceHint={focused && !collapsed}
               textStyle={swipe.textStyle}
               hintStyle={swipe.hintStyle}
               onAccept={acceptCurrent}
