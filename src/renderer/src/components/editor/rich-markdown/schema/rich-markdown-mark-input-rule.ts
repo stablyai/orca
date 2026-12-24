@@ -17,10 +17,16 @@ export function correctMarkInputRule(rule: InputRule, type: MarkType): InputRule
       return null
     }
     const marks = storedMarks ?? selection.$from.marks()
-    // A label such as `_id` cannot open italic text. At the start of a line it may, since text typed there joins the link.
-    const opener = doc.resolve(range.from + match[0].search(/\S/))
-    const openerLink = opener.nodeAfter?.marks.find((mark) => mark.type.name === 'link')
-    if (opener.parentOffset > 0 && openerLink && !openerLink.isInSet(marks)) {
+    // A link label such as `_id` cannot open italic text that ends after it. At the start of a line it may, since text
+    // typed there joins the link. `~~` before an email address joins that link too.
+    const { nodeBefore, nodeAfter } = doc.resolve(range.from + match[0].search(/\S/))
+    const labelLink = nodeAfter?.marks.find((mark) => mark.type.name === 'link')
+    if (
+      labelLink &&
+      nodeBefore &&
+      /^\s*[*_]/.test(match[0]) &&
+      ![...nodeBefore.marks, ...marks].some((mark) => mark.eq(labelLink))
+    ) {
       return null
     }
     const result = handler(props)
