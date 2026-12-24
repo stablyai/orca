@@ -69,7 +69,11 @@ export class AgentHookResultRetryScheduler {
     this.claudeHelperKills = new ClaudeHelperKillPoller(host.state, {
       current: (paneKey) => host.state.lastStatusByPaneKey.get(paneKey),
       publish: (event) => {
-        host.applyEvent(event, 'claude')
+        const stored = host.applyEvent(event, 'claude')
+        if (stored) {
+          // An ended task can owe a notification whose hook never arrives.
+          this.expiryTimers.arm('claude', stored.paneKey)
+        }
       },
       listening: host.isListening
     })

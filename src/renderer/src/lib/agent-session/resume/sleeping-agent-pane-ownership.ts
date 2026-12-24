@@ -2,7 +2,6 @@ import { sleepingAgentRecordIndex } from '@/store/terminals/sleep/sleeping-agent
 import { getFirstTerminalTabOwnerWorktreeId } from '@/store/terminals/ownership/terminal-tab-owner-index'
 import type { useAppStore } from '@/store/index'
 import type { SleepingAgentSessionRecord } from '../../../../../shared/agent-session/lifecycle/agent-session-resume'
-import { agentTurnEndedUncleanly } from '../../../../../shared/agent-status/lifecycle/agent-main-agent-verdict'
 import type {
   TerminalLayoutSnapshot,
   TerminalPaneLayoutNode,
@@ -15,23 +14,16 @@ import {
 } from '../../../../../shared/workspace-layout/stable-pane-id'
 import { getProviderSessionClaimKey } from '../../../../../shared/agent-session/lifecycle/resume/sleeping-record-legacy-pane-key'
 import { isWebTerminalSurfaceTabId } from '../../../../../shared/workspace-layout/terminal-surface-id'
-import { isWorkspaceSleepRecord } from '../../../../../shared/workspace/lifecycle/workspace-sleep'
+import {
+  activationTreatsNoteAsFinished,
+  isWorkspaceSleepRecord
+} from '../../../../../shared/workspace/lifecycle/workspace-sleep'
 import {
   isPaneResumingInPlace,
   isPaneSpawnDeferred
 } from '../../../components/terminal-pane/session-restore/spawn-deferral/pane-spawn-deferral-registry'
 
 type AppStoreState = ReturnType<typeof useAppStore.getState>
-
-// Why live+done counts (#16308): workspace activation must not resume a finished turn's idle anchor.
-// Quit asks to keep work resumable and a live stopped or failed turn is unfinished.
-export function activationTreatsNoteAsFinished(record: SleepingAgentSessionRecord): boolean {
-  return (
-    record.origin !== 'quit' &&
-    !(record.origin === 'live' && agentTurnEndedUncleanly(record)) &&
-    record.state === 'done'
-  )
-}
 
 function getLegacyPaneTabId(record: SleepingAgentSessionRecord): string | null {
   const legacy = parseLegacyNumericPaneKey(record.paneKey)
@@ -209,7 +201,7 @@ export function recordPaneIsOwnedByPreservedPane(
     if (sshPty && state.sshConnectionStates.get(sshPty.connectionId)?.status !== 'connected') {
       return true
     }
-    // In-place restart clears bindings with either layout owner; its active start still owns the session.
+    // In-place restart clears bindings; its active start still owns the session.
     if (isPaneResumingInPlace(record.paneKey)) {
       return true
     }

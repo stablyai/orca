@@ -1,7 +1,11 @@
-import type { ProviderTimelineEvent } from '../../native-chat/agent-session-timeline/provider-timeline-event'
+import type {
+  ProviderTimelineEvent,
+  ProviderTimelineJoin
+} from '../../native-chat/agent-session-timeline/provider-timeline-event'
 import {
   absorbAcpCompactionFrame,
   acpCompactionEnd,
+  acpOwnCompaction,
   type AcpCompaction,
   type AcpCompactionFrame
 } from '../turns/acp-compaction-turn'
@@ -89,6 +93,11 @@ export class AcpPromptTurns {
     return { promptId: turn, events: injected || adopted ? [] : this.start(turn, at) }
   }
 
+  /** Start the active prompt turn if `turn` is it, otherwise open a provider/agent turn. */
+  startOrOpen(turn: string, at: number): ProviderTimelineEvent[] {
+    return turn === this.current?.turn ? this.start(turn, at) : [{ type: 'turn.open', turn, at }]
+  }
+
   /** Hook refusal ends immediately; normal completion waits for the prompt reply. */
   awaitsReply(
     turn: string,
@@ -111,14 +120,18 @@ export class AcpPromptTurns {
       : undefined
   }
 
-  /** True suppresses rendering the compaction's frame. */
-  absorbCompaction(
+  /** What a compaction's frame renders instead of itself; undefined for any other frame. */
+  absorb(
     turn: string | undefined,
     extension: AcpCompactionFrame | undefined,
-    update: SessionUpdate | undefined
-  ): boolean {
+    update: SessionUpdate | undefined,
+    join: ProviderTimelineJoin
+  ): ProviderTimelineEvent[] | undefined {
     const prompt = this.compacting(turn)
-    return prompt !== undefined && absorbAcpCompactionFrame(prompt, extension, update, this.dialect)
+    if (!prompt) {
+      return acpOwnCompaction(update, this.dialect, join)
+    }
+    return absorbAcpCompactionFrame(prompt, extension, update, this.dialect) ? [] : undefined
   }
 
   endCompaction(

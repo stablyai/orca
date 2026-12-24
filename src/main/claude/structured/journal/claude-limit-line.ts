@@ -1,17 +1,37 @@
 import {
+  usageLimitFromBlockers,
   usageLimitResetsAt,
-  type AgentSessionUsageLimit
+  type AgentSessionUsageLimit,
+  type AgentSessionUsageLimitBlocker
 } from '../../../../shared/agent-session/failures/agent-session-usage-limit'
 
 // The CLI's own limit line when it sends no typed api_error: older builds' "Claude AI usage limit
 // reached|<epoch s>", and "You've hit your session limit · resets 3pm (America/New_York)", whose
-// reset is "3pm" or "3:30pm" within a day, else "Nov 20, 3pm" (a year when not this one).
+// reset is "3pm" or "3:30pm" within a day, else "Nov 20, 3pm" or "Nov 20 at 3pm" (a year when not
+// this one).
 const LEGACY_LIMIT = /^Claude AI usage limit reached\|(\d{9,11})\s*$/i
-const HIT_LIMIT = /^You(?:'|\u2019)ve hit your (?:[\w-]+ )*limit\b/i
+const HIT_LIMIT = /^You(?:'|\u2019)ve hit your ((?:[\w-]+ )*)limit\b/i
+const LIMIT_METERS = new Map([
+  ['session', 'five_hour'],
+  ['weekly', 'seven_day'],
+  ['fable', 'seven_day_overage_included'],
+  ['opus', 'seven_day_opus'],
+  ['sonnet', 'seven_day_sonnet']
+])
+type ClaudeScope = Extract<AgentSessionUsageLimitBlocker, { provider: 'claude' }>['scope']
+export const CLAUDE_LIMIT_SCOPES = new Map<string, ClaudeScope>([
+  ['five_hour', '5h'],
+  ['seven_day', '7d'],
+  ['seven_day_opus', 'ordinaryWeekly'],
+  ['seven_day_sonnet', 'ordinaryWeekly'],
+  ['seven_day_overage_included', 'fableWeekly'],
+  ['overage', 'credits']
+])
 const RESET =
-  /\bresets (?:([A-Z][a-z]{2}) (\d{1,2}), (?:(\d{4}), )?)?(\d{1,2})(?::(\d{2}))? ?(am|pm)\b(?: \(([^)]+)\))?/i
+  /\bresets (?:([A-Z][a-z]{2}) (\d{1,2})(?:, (\d{4}))?(?:,| at) )?(\d{1,2})(?::(\d{2}))? ?(am|pm)\b(?: \(([^)]+)\))?/i
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec']
-const DAY_MS = 24 * 60 * 60 * 1000
+const MINUTE_MS = 60 * 1000
+const DAY_MS = 24 * 60 * MINUTE_MS
 
 /** Only for text the CLI sent as a rate-limit error or failed result, never for prose. */
 export function claudeLimitLine(text: string, now: number): AgentSessionUsageLimit | null {
@@ -21,13 +41,27 @@ export function claudeLimitLine(text: string, now: number): AgentSessionUsageLim
     const resetsAt = usageLimitResetsAt(Number(legacy) * 1000, now)
     return resetsAt ? { resetsAt } : {}
   }
-  const hit = HIT_LIMIT.exec(trimmed)?.[0].toLowerCase()
-  if (!hit) {
+  const meter = hitLimitMeter(trimmed)
+  if (meter === null) {
     return null
   }
-  const window = / session /.test(hit) ? 'session' : / weekly /.test(hit) ? 'weekly' : undefined
+  const scope = meter && CLAUDE_LIMIT_SCOPES.get(meter)
   const resetsAt = usageLimitResetsAt(claudeResetAt(trimmed, now), now)
-  return { ...(window ? { window } : {}), ...(resetsAt ? { resetsAt } : {}) }
+  return (
+    usageLimitFromBlockers([{ provider: 'claude', scope, resetsAt }]) ??
+    (resetsAt ? { resetsAt } : {})
+  )
+}
+
+/** The rate-limit meter a limit line names, so later rate_limit_events for it clear its refusal. */
+export function claudeLimitLineMeter(text: string): string | undefined {
+  return hitLimitMeter(text.trim()) ?? undefined
+}
+
+/** The meter a "You've hit your … limit" line names; null when the text is no such line. */
+function hitLimitMeter(trimmed: string): string | undefined | null {
+  const hit = HIT_LIMIT.exec(trimmed)?.[1]
+  return hit === undefined ? null : LIMIT_METERS.get(hit.toLowerCase().trim())
 }
 
 /** The line's reset as epoch ms, read in the zone it names, else this machine's (the CLI's own). */
@@ -37,49 +71,14 @@ function claudeResetAt(text: string, now: number): number | undefined {
     return undefined
   }
   const [, monthName, dayText, yearText, hourText, minuteText, meridiem, zone] = match
-  const hour = (Number(hourText) % 12) + (meridiem?.toLowerCase() === 'pm' ? 12 : 0)
+  const hour12 = Number(hourText)
   const minute = minuteText ? Number(minuteText) : 0
-  if (hour > 23 || minute > 59) {
+  if (hour12 < 1 || hour12 > 12 || minute > 59 || /^[+-]/.test(zone ?? '')) {
     return undefined
   }
-  const today = zonedDate(now, zone)
-  if (!today) {
-    return undefined
-  }
-  if (!monthName) {
-    // Time alone: its next occurrence, within the day the CLI shows it for.
-    const at = zonedEpoch({ ...today, hour, minute }, zone)
-    return at === undefined
-      ? undefined
-      : at > now
-        ? at
-        : zonedEpoch(nextDay(today, hour, minute), zone)
-  }
-  const month = MONTHS.indexOf(monthName.toLowerCase())
-  if (month === -1) {
-    return undefined
-  }
-  const year = yearText ? Number(yearText) : today.year
-  return zonedEpoch({ year, month, day: Number(dayText), hour, minute }, zone)
-}
-
-type WallClock = { year: number; month: number; day: number; hour: number; minute: number }
-
-function nextDay(date: WallClock, hour: number, minute: number): WallClock {
-  const next = new Date(Date.UTC(date.year, date.month, date.day) + DAY_MS)
-  return {
-    year: next.getUTCFullYear(),
-    month: next.getUTCMonth(),
-    day: next.getUTCDate(),
-    hour,
-    minute
-  }
-}
-
-/** The wall clock in `zone` (undefined: this machine's) at `epoch`; undefined for an unknown zone. */
-function zonedDate(epoch: number, zone: string | undefined): WallClock | undefined {
+  const hour = (hour12 % 12) + (meridiem?.toLowerCase() === 'pm' ? 12 : 0)
   try {
-    const parts = new Intl.DateTimeFormat('en-US', {
+    const format = new Intl.DateTimeFormat('en-US', {
       timeZone: zone,
       hourCycle: 'h23',
       year: 'numeric',
@@ -87,30 +86,114 @@ function zonedDate(epoch: number, zone: string | undefined): WallClock | undefin
       day: 'numeric',
       hour: 'numeric',
       minute: 'numeric'
-    }).formatToParts(epoch)
-    const part = (type: string) => Number(parts.find((entry) => entry.type === type)?.value)
-    return {
-      year: part('year'),
-      month: part('month') - 1,
-      day: part('day'),
-      hour: part('hour'),
-      minute: part('minute')
+    })
+    const today = zonedDate(format, now)
+    const clock = {
+      year: yearText ? Number(yearText) : today.year,
+      month: monthName ? MONTHS.indexOf(monthName.toLowerCase()) : today.month,
+      day: dayText ? Number(dayText) : today.day,
+      hour,
+      minute
     }
+    const wall = wallEpoch(clock)
+    const date = new Date(wall)
+    if (
+      date.getUTCFullYear() !== clock.year ||
+      date.getUTCMonth() !== clock.month ||
+      date.getUTCDate() !== clock.day
+    ) {
+      return undefined
+    }
+    const { matches, gapThreshold } = zonedMatches(format, clock)
+    const next = matches.find((at) => at > now)
+    if (next !== undefined || monthName || (matches.length === 0 && now < gapThreshold)) {
+      return next
+    }
+    const tomorrow = new Date(wall + DAY_MS)
+    return zonedMatches(format, {
+      year: tomorrow.getUTCFullYear(),
+      month: tomorrow.getUTCMonth(),
+      day: tomorrow.getUTCDate(),
+      hour,
+      minute
+    }).matches.find((at) => at > now)
   } catch {
     return undefined
   }
 }
 
-/** The epoch whose wall clock in `zone` is `clock`, corrected once for the zone's offset there. */
-function zonedEpoch(clock: WallClock, zone: string | undefined): number | undefined {
-  const target = Date.UTC(clock.year, clock.month, clock.day, clock.hour, clock.minute)
-  let epoch = target
-  for (let pass = 0; pass < 2; pass += 1) {
-    const seen = zonedDate(epoch, zone)
-    if (!seen) {
-      return undefined
-    }
-    epoch += target - Date.UTC(seen.year, seen.month, seen.day, seen.hour, seen.minute)
+type WallClock = { year: number; month: number; day: number; hour: number; minute: number }
+
+function zonedDate(format: Intl.DateTimeFormat, epoch: number): WallClock {
+  const parts = format.formatToParts(epoch)
+  const part = (type: string) => Number(parts.find((entry) => entry.type === type)?.value)
+  return {
+    year: part('year'),
+    month: part('month') - 1,
+    day: part('day'),
+    hour: part('hour'),
+    minute: part('minute')
   }
-  return epoch
+}
+
+function wallEpoch(clock: WallClock): number {
+  return Date.UTC(clock.year, clock.month, clock.day, clock.hour, clock.minute)
+}
+
+function zonedMatches(format: Intl.DateTimeFormat, clock: WallClock) {
+  const wall = wallEpoch(clock)
+  const offsetAt = (at: number) => wallEpoch(zonedDate(format, at)) - at
+  const before = offsetAt(wall - DAY_MS)
+  const after = offsetAt(wall + DAY_MS)
+  const matches: number[] = []
+  for (const offset of new Set([before, after])) {
+    const at = wall - offset
+    const seen = zonedDate(format, at)
+    if (
+      seen.year === clock.year &&
+      seen.month === clock.month &&
+      seen.day === clock.day &&
+      seen.hour === clock.hour &&
+      seen.minute === clock.minute
+    ) {
+      matches.push(at)
+    }
+  }
+  // A skipped minute counts as passed when the earlier offset would have reached it.
+  return {
+    matches: matches.sort((a, b) => a - b),
+    gapThreshold: after > before ? wall - before : Infinity
+  }
+}
+
+/** A limit line that names no known meter, and when it was read. */
+export type UnscopedLimitLine = { text: string; at: number }
+
+/** An unscoped line's limit. The attempt's own evidence is exact, so it wins unless the line waits
+ *  for a later reset. */
+export function unscopedLineLimit(
+  { text, at }: UnscopedLimitLine,
+  tracked: AgentSessionUsageLimit | null | undefined
+): AgentSessionUsageLimit {
+  // The line drops seconds, so one read within its own minute would otherwise mean tomorrow.
+  const lineReset = claudeLimitLine(text, at - MINUTE_MS)?.resetsAt
+  if (tracked && (lineReset === undefined || (tracked.resetsAt ?? 0) >= lineReset)) {
+    return tracked
+  }
+  return claudeLimitLine(text, at) ?? {}
+}
+
+// A pool of Claude accounts answers 429 in prose once all of them are spent; no rate_limit_event or
+// typed api_error comes with it.
+const POOLED_LIMIT = /all available accounts have exhausted a shared session or weekly usage limit/i
+const POOLED_RESET = /earliest reset at (\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?Z)/i
+
+/** The limit a pooled-accounts 429 names, with its earliest reset when given; null for other text. */
+export function claudePooledUsageLimit(text: string, now: number): AgentSessionUsageLimit | null {
+  if (!POOLED_LIMIT.test(text)) {
+    return null
+  }
+  const at = POOLED_RESET.exec(text)?.[1]
+  const resetsAt = at ? usageLimitResetsAt(Date.parse(at), now) : undefined
+  return resetsAt ? { resetsAt } : {}
 }

@@ -106,6 +106,9 @@ describe('orchestration.check audience isolation on bound external conversations
       publishBackgroundTasks: () => {},
       publishedWork: (sessionId: string) =>
         sessionId === SESSION ? { activeTurnOpener: activeOpener } : undefined,
+      conversation: async () => ({
+        journal: { queuedMessages: { get: async () => ({ state: 'waiting' as const }) } }
+      }),
       queuedMessageDelete: async (
         _caller: unknown,
         input: { envelope: { sessionId: string }; messageId: string }
@@ -125,7 +128,7 @@ describe('orchestration.check audience isolation on bound external conversations
         release: () => {}
       })
     }
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal structured host stub supplying publishedWork and queuedMessageDelete.
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal structured host stub supplying publishedWork, conversation and queuedMessageDelete.
     setStructuredAgentSessionHost(fakeHost as unknown as StructuredAgentSessionHost)
 
     const caller: OrchestrationSessionCaller = {
@@ -580,5 +583,39 @@ describe('orchestration.check audience isolation on bound external conversations
     db.routeUnreadDirectMessagesToRunMailbox(run.id, 'term_older_alias')
     const secondCheck = await callCheck({ run: run.id, terminal: SESSION_HANDLE }, ctx)
     expect(secondCheck.messages.map((m) => m.id)).toEqual([olderDirect.id])
+  })
+
+  it.each([
+    { cached: 'already cached', peekFirst: true },
+    { cached: 'not cached yet', peekFirst: false }
+  ])('keeps mail visible to peeks after its take rolls back ($cached)', async ({ peekFirst }) => {
+    const { db, ctx, run, mailbox, addRunMessage, pointerOpenerFor } = setupBoundEnv()
+    const connectorMsg = addRunMessage('connector', 0)
+    db.getOrCreateMailboxDelivery({
+      runId: run.id,
+      mailboxHandle: mailbox,
+      consumerGeneration: run.consumer_generation
+    })
+    addRunMessage('orca', 1)
+    activeOpener = pointerOpenerFor(connectorMsg, 'item-card-connector')
+    const peek = { run: run.id, terminal: SESSION_HANDLE, peek: true }
+    if (peekFirst) {
+      expect((await callCheck(peek, ctx)).count).toBe(1)
+    }
+
+    await expect(
+      callCheck(
+        { run: run.id, terminal: SESSION_HANDLE },
+        {
+          ...ctx,
+          recordMutationReceipt: () => {
+            throw new Error('receipt write failed')
+          }
+        }
+      )
+    ).rejects.toThrow('receipt write failed')
+
+    expect(db.getMessageById(connectorMsg.id)?.read).toBe(0)
+    expect((await callCheck(peek, ctx)).messages.map((m) => m.id)).toEqual([connectorMsg.id])
   })
 })

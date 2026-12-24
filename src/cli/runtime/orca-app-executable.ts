@@ -1,6 +1,7 @@
 import { mkdirSync } from 'node:fs'
-import { basename, resolve } from 'node:path'
+import { basename, dirname, resolve } from 'node:path'
 import { ELECTRON_NO_SANDBOX_REQUEST_ENV } from '../../shared/app-lifecycle/launch/electron-no-sandbox-request'
+import { isBunCompiledExecutable } from '../../shared/runtime/bun-compiled-executable'
 import { needsElectronNoSandbox } from './app-launch/electron-sandbox-switch'
 import { serverOnlyServeMessage } from './app-launch/serve-app-launcher'
 import {
@@ -14,12 +15,26 @@ export function getExecutableAppArgs(executable: string): string[] {
   if (needsElectronNoSandbox(executable)) {
     args.push('--no-sandbox')
   }
+  if (process.env.ORCA_DISABLE_GPU === '1') {
+    args.push('--disable-gpu')
+  }
+  const extraArgs = process.env.ORCA_ELECTRON_ARGS?.trim()
+  if (extraArgs) {
+    for (const token of extraArgs.split(/\s+/)) {
+      if (token.startsWith('--') && token.length > 2 && !args.includes(token)) {
+        args.push(token)
+      }
+    }
+  }
   return args
 }
 
 export function resolveAppRoot(): string {
   // Relocated supervisors run from a copy, so the env var names the installed app's root.
-  return process.env[SERVE_SUPERVISOR_APP_ROOT_ENV] || resolve(__dirname, '../../..')
+  if (process.env[SERVE_SUPERVISOR_APP_ROOT_ENV]) {
+    return process.env[SERVE_SUPERVISOR_APP_ROOT_ENV]
+  }
+  return isBunCompiledExecutable() ? dirname(process.execPath) : resolve(__dirname, '../../..')
 }
 
 /** Packaged apps run from the profile: reinstalling deletes the bundle cwd, and Node workers then fail with uv_cwd. */
@@ -43,7 +58,11 @@ export function resolveForegroundOrcaExecutable(): string {
   if (typeof overrideExecutable === 'string' && overrideExecutable.trim().length > 0) {
     return overrideExecutable
   }
-  if (process.env.ELECTRON_RUN_AS_NODE === '1' || process.env.BUN_BE_BUN === '1') {
+  if (
+    process.env.ELECTRON_RUN_AS_NODE === '1' ||
+    process.env.BUN_BE_BUN === '1' ||
+    isBunCompiledExecutable()
+  ) {
     return process.execPath
   }
   throw new RuntimeClientError('runtime_serve_failed', serverOnlyServeMessage(process.platform))

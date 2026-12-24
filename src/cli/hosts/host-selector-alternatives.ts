@@ -1,5 +1,7 @@
 import type { RuntimeClient } from '../runtime/client'
 import { normalizeTypedName } from '../../shared/text/typed-name-normalization'
+import { quoteCliCommandArgument } from '../arguments/shell-command-quote'
+import { isLocalEnvironmentSelector } from './local-environment-selector'
 
 export type SshTargetSummary = {
   id: string
@@ -9,6 +11,19 @@ export type SshTargetSummary = {
   connectionStatus?: string
 }
 export type EnvironmentSummary = { id: string; name: string }
+
+// Characters cmd, PowerShell and Git Bash do not all read literally inside double quotes.
+const WINDOWS_SHELL_SPECIFIC = /[$`"\u201C-\u201E%!&|<>^\\\r\n]/
+
+export function formatSavedEnvironmentSelector({ id, name }: EnvironmentSummary): string {
+  let selector = quoteCliCommandArgument(name)
+  if (process.platform === 'win32' && selector !== name) {
+    // The environment cannot tell which shell reads the hint, so print a form they all read alike.
+    selector = WINDOWS_SHELL_SPECIFIC.test(name) ? id : `"${name}"`
+  }
+  // Desktop can save a server named local, which the CLI always routes to this machine.
+  return `--environment ${isLocalEnvironmentSelector(name) ? id : selector}`
+}
 
 export const LOCAL_HOST_LIST_NAME = 'this machine'
 
@@ -85,7 +100,7 @@ export function crossKindNextSteps(
   }
   if (requested !== 'environment' && environment) {
     steps.push(
-      `"${name}" is a paired Orca server, not an SSH target. Use --environment ${environment.name}.`
+      `"${name}" is a paired Orca server, not an SSH target. Use ${formatSavedEnvironmentSelector(environment)}.`
     )
   }
   return steps

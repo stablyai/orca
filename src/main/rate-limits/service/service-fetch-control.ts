@@ -1,6 +1,27 @@
+import type {
+  AntigravityAccountUsage,
+  InactiveAntigravityRead
+} from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type { InactiveAntigravityQueueHost } from './service-inactive-antigravity'
+import { publishedInactiveAntigravityReads } from './inactive-antigravity-read-status'
+import { MuseWeeklyExpiry, withoutExpiredMuseWeekly } from './service-muse-usage-fetch'
 import { RateLimitServicePublication } from './service-publication'
+import type { InternalRateLimitState } from './service-types'
 
 export abstract class RateLimitServiceFetchControl extends RateLimitServicePublication {
+  protected readonly museWeeklyExpiry = new MuseWeeklyExpiry()
+
+  protected override updateState(next: InternalRateLimitState): void {
+    super.updateState(next)
+    this.watchMuseWeeklyExpiry()
+  }
+
+  protected watchMuseWeeklyExpiry(): void {
+    this.museWeeklyExpiry.watch(this.state.muse, () =>
+      this.updateState({ ...this.state, muse: withoutExpiredMuseWeekly(this.state.muse) })
+    )
+  }
+
   protected antigravityInFlightAborted = false
 
   protected isAntigravityLaneBusy(): boolean {
@@ -17,6 +38,7 @@ export abstract class RateLimitServiceFetchControl extends RateLimitServicePubli
       !this.codexOnlyFetchQueued &&
       !this.claudeOnlyFetchQueued &&
       !this.grokOnlyFetchQueued &&
+      !this.kimiOnlyFetchQueued &&
       !this.cursorOnlyFetchQueued &&
       !this.copilotOnlyFetchQueued &&
       !this.openCodeGoOnlyFetchQueued &&
@@ -38,6 +60,7 @@ export abstract class RateLimitServiceFetchControl extends RateLimitServicePubli
       this.codexOnlyFetchQueued ||
       this.claudeOnlyFetchQueued ||
       this.grokOnlyFetchQueued ||
+      this.kimiOnlyFetchQueued ||
       this.cursorOnlyFetchQueued ||
       this.copilotOnlyFetchQueued ||
       this.openCodeGoOnlyFetchQueued ||
@@ -77,6 +100,7 @@ export abstract class RateLimitServiceFetchControl extends RateLimitServicePubli
     this.antigravityUsageAbortController.abort()
     this.antigravityUsageAbortController = new AbortController()
     this.antigravityFetchQueued = null
+    this.inactiveAntigravityQueue.forceQueued = false
     this.antigravityFetchStartedAt = 0
     if (this.isAntigravityFetching) {
       this.antigravityInFlightAborted = true
@@ -117,6 +141,13 @@ export abstract class RateLimitServiceFetchControl extends RateLimitServicePubli
   protected clearQueuedFetches(): void {
     this.clearSharedQueuedFetches()
     this.antigravityFetchQueued = null
+    this.inactiveAntigravityQueue.forceQueued = false
+    this.inactiveAntigravityQueue.signInHolds.clear()
+    this.inactiveAntigravityQueue.lastReadAt.clear()
+    this.inactiveAntigravityQueue.readStatus.clear()
+    this.inactiveAntigravityQueue.inFlightProbes.clear()
+    this.inactiveClaudeQueuedForce?.deferred.resolve()
+    this.inactiveClaudeQueuedForce = null
   }
 
   protected clearSharedQueuedFetches(): void {
@@ -124,11 +155,51 @@ export abstract class RateLimitServiceFetchControl extends RateLimitServicePubli
     this.codexOnlyFetchQueued = false
     this.claudeOnlyFetchQueued = false
     this.grokOnlyFetchQueued = false
+    this.kimiOnlyFetchQueued = false
     this.cursorOnlyFetchQueued = false
     this.copilotOnlyFetchQueued = false
     this.openCodeGoOnlyFetchQueued = false
     this.zcodeOnlyFetchQueued = false
     this.deepseekOnlyFetchQueued = false
+  }
+
+  protected publishedInactiveAntigravityReads(): InactiveAntigravityRead[] {
+    return publishedInactiveAntigravityReads(
+      this.inactiveAntigravityQueue.readStatus,
+      this.antigravityFetchTarget,
+      this.antigravityAccounts
+    )
+  }
+
+  protected buildInactiveAntigravityHost(
+    isEnabled: () => boolean,
+    providerSignal: (signal: AbortSignal) => AbortSignal,
+    publishAccounts: (accounts: AntigravityAccountUsage[], targetKey: string) => void
+  ): InactiveAntigravityQueueHost {
+    return {
+      state: this.inactiveAntigravityQueue,
+      target: () => this.antigravityFetchTarget,
+      recorder: () => this.antigravityAccountUsageRecorder,
+      beginCycle: () => {
+        const controller = this.beginFetchCycle()
+        return {
+          controller,
+          signal: AbortSignal.any([
+            providerSignal(controller.signal),
+            this.antigravityUsageAbortController.signal
+          ])
+        }
+      },
+      finishCycle: (c) => this.finishFetchCycle(c),
+      isEnabled,
+      isStopped: () => this.publicationStopped,
+      isActiveLaneFetching: () => this.isAntigravityCycleRunning,
+      waitForActiveLaneIdle: () => this.waitForAntigravityFetchIdle(),
+      antigravityGeneration: () => this.antigravityFetchGeneration,
+      networkProxySettings: () => this.networkProxySettingsResolver?.(),
+      publishAccounts,
+      publishReadStatus: () => this.pushToRenderer()
+    }
   }
 
   protected resolveAndClearFetchIdleWaiters(): void {

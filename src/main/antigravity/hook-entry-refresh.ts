@@ -1,8 +1,8 @@
 import { getNodeValue, parseTree, type Edit, type Node, type ParseError } from 'jsonc-parser'
 import { hookDefinitionHasManagedCommand } from '../agent-hooks/installation/commands/managed-hook-command-matching'
 import type { HookDefinition } from '../agent-hooks/installation/configuration/hook-config-schema'
-import { isPlainObject } from '../agent-hooks/installation/configuration/hooks-json-read'
 import { findActiveJsonNode } from '../mcp-servers/agent-configs/json-property-removal'
+import { splitByteOrderMark } from '../../shared/text/byte-order-mark'
 import {
   ANTIGRAVITY_EVENTS,
   ANTIGRAVITY_HOOK_BUNDLE_NAME,
@@ -12,6 +12,7 @@ import {
   createAntigravityManagedCommandMatcher,
   resolveAntigravityManagedTimeoutSeconds
 } from './hooks-json-bundle'
+import { isPlainRecord } from '../../shared/validation/plain-record'
 
 function applyOrderedEdits(content: string, edits: readonly Edit[]): string {
   const sorted = [...edits].sort((a, b) => a.offset - b.offset)
@@ -191,8 +192,7 @@ export function refreshAntigravityHookEntries(
   commandForEvent: (event: AntigravityEvent, existingCommand: string) => string | undefined,
   defaultTimeoutSeconds?: number
 ): string {
-  const bom = raw.charCodeAt(0) === 0xfeff ? '\ufeff' : ''
-  const content = bom ? raw.slice(1) : raw
+  const { bom, text: content } = splitByteOrderMark(raw)
   const errors: ParseError[] = []
   const tree = parseTree(content, errors, { disallowComments: true, allowTrailingComma: false })
   if (!tree || tree.type !== 'object' || errors.length > 0) {
@@ -216,7 +216,7 @@ export function refreshAntigravityHookEntries(
         continue
       }
       const definition: unknown = getNodeValue(node)
-      if (!isPlainObject(definition)) {
+      if (!isPlainRecord(definition)) {
         continue
       }
       const managedDirectMatch = isManagedEntryNode(node, definition, isManaged)
@@ -254,7 +254,7 @@ export function refreshAntigravityHookEntries(
           continue
         }
         const rawHook: unknown = getNodeValue(hookNode)
-        if (!isPlainObject(rawHook)) {
+        if (!isPlainRecord(rawHook)) {
           continue
         }
         const managedNestedMatch = isManagedEntryNode(hookNode, rawHook, isManaged)

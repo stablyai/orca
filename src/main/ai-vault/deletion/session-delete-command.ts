@@ -5,6 +5,7 @@ import {
   resolveCodexCommandForDelete,
   resolveOpenCodeCommandForDelete
 } from '../../codex-cli/command'
+import { installedManagedAgentCommand } from '../../managed-agent-cli/managed-agent-cli-registry'
 import {
   buildWslExecArgs,
   buildWslLoginShellCommand
@@ -13,6 +14,7 @@ import { normalizeRuntimePathForLocalPlatform } from '../../../shared/file-acces
 import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
 import { resolveWslExecutablePathAsync } from '../../wsl/execution/wsl-executable-path'
 import { resolveWslInteropSpawnCwdAsync } from '../../wsl/execution/wsl-interop-spawn-directory'
+import { signalWslDistroLaunched } from '../../wsl/discovery/wsl-distro-launch-signal'
 
 const CLI_TIMEOUT_MS = 60_000
 const WSL_CLI_TIMEOUT_MS = 120_000
@@ -123,12 +125,14 @@ async function runNativeDelete(
       ? await resolveCodexCommandForDelete()
       : await resolveOpenCodeCommandForDelete()
   signal?.throwIfAborted()
+  // Orca's copy must not leave its background service running from the release folder.
+  const privateServer = standalone || program === installedManagedAgentCommand('opencode2')
   const childEnv = buildNativeDeleteEnv(process.env, env, clearInheritedEnv)
   try {
     const result = await runProcess(
       {
         program,
-        args: deleteArgs(agent, sessionId, standalone),
+        args: deleteArgs(agent, sessionId, privateServer),
         env: childEnv,
         timeoutMs: CLI_TIMEOUT_MS,
         maxOutputBytes: MAX_OUTPUT_BYTES,
@@ -177,6 +181,7 @@ async function runWslDelete(args: {
       },
       'tail'
     )
+    signalWslDistroLaunched(wsl.distro)
     return {
       code: result.code,
       output: `${result.stdout}\n${result.stderr}`.trim(),
@@ -216,7 +221,7 @@ export function deleteArgs(
   standalone: boolean
 ): string[] {
   return agent === 'codex'
-    ? ['delete', '--force', sessionId]
+    ? ['--no-daemon', 'delete', '--force', sessionId]
     : ['session', 'delete', sessionId, ...(standalone ? ['--standalone'] : [])]
 }
 

@@ -1,3 +1,6 @@
+import { readJournalDomainCodexHistory } from './journal-domain-codex-history'
+import { readJournalDomainPiHistory } from './journal-domain-pi-history'
+import { readClaudeHistoryHead } from '../../claude/transcripts/claude-transcript-journal-rows'
 import { planJournalDomainRewindCut } from './journal-domain-rewind-cut'
 import { readJournalDomainMailObservation } from './journal-domain-mail-observation'
 import { readJournalDomainOutline } from './journal-domain-outline'
@@ -7,6 +10,8 @@ import {
 } from './journal-domain-fork-reads'
 import { readJournalSqlRequestFailure } from './journal-sql-request-failure-read'
 import { readJournalDomainConsumer } from './journal-domain-consumer-reads'
+import { readJournalDomainBotAsks } from './journal-domain-bot-asks'
+import { readJournalDomainTurnAnswersConversation } from './journal-domain-turn-attribution'
 import { readJournalDomainRewindTarget } from './journal-domain-rewind-target'
 import { readJournalGeneration } from './journal-generation-read'
 import { readJournalDomainAcceptedSendUnopened } from './journal-domain-accepted-unopened'
@@ -26,19 +31,33 @@ import {
   readJournalSqlUsageLimitCutBounded,
   readJournalSqlOrcaStopCut
 } from './journal-sql-status-cuts'
+import { readTerminalUsageLimitStatus } from './journal-sql-usage-limit-lookup'
+import { readJournalSqlSweepCut } from './journal-sql-signed-out-continue'
 import { readJournalSqlStatusState } from './journal-sql-status-state'
 import { readJournalSqlStatusIndicators } from './journal-sql-status-indicators'
 import { readJournalSqlQueue } from './journal-sql-queue-read'
 import { readJournalDomainItems } from './journal-sql-item-reads'
-import { readJournalFindRows, readJournalFindTexts } from './journal-domain-find'
+import { readJournalFindRows } from './journal-domain-find'
+import type { JournalFindTextsRead, JournalFindTextsResult } from './journal-find-reads'
 import {
   readJournalDomainAcpHistory,
   readJournalDomainAcpHistoryItems,
   readJournalDomainAcpHistoryRows
 } from './journal-domain-acp-history'
+import { readJournalDomainAcpBackgroundTasks } from './journal-domain-acp-background-tasks'
 
 export type { JournalSqlPointRead, JournalSqlPointReadResult } from './journal-sql-point-read-types'
 import type { JournalSqlPointRead, JournalSqlPointReadResult } from './journal-sql-point-read-types'
+
+/** Loads markdown projection lazily so idle journal readers never parse remark/rehype. */
+export async function readJournalSqlFindTexts(
+  db: Database.Database,
+  sessionId: string,
+  operation: JournalFindTextsRead
+): Promise<JournalFindTextsResult> {
+  const { readJournalFindTexts } = await import('./journal-domain-find-texts')
+  return readJournalSqlProjection(db, sessionId, (scope) => readJournalFindTexts(scope, operation))
+}
 
 /** Point procedures decode only the named entity and its captured incarnations. */
 export function readJournalSqlPoint(
@@ -56,7 +75,7 @@ function read(
     case 'find-rows':
       return readJournalFindRows(scope, operation)
     case 'find-texts':
-      return readJournalFindTexts(scope, operation)
+      throw new Error('find-texts must be dispatched via readJournalSqlFindTexts')
     case 'mail-observation':
       return {
         kind: operation.kind,
@@ -102,20 +121,41 @@ function read(
     case 'latest-task-list':
     case 'run-mentions':
     case 'turn-ran-since':
+    case 'latest-person-accepted-at':
     case 'ended-turn-count':
     case 'send-fingerprints':
     case 'operation-sent':
     case 'accepted-send-of-row':
     case 'first-submitted-prompt':
       return readJournalDomainConsumer(scope, operation)
+    case 'bot-asks':
+      return { kind: operation.kind, asks: readJournalDomainBotAsks(scope, operation.limit) }
     case 'history-source-items':
       return {
         kind: operation.kind,
         items: readJournalDomainSourceItems(scope, operation.clientMessageIds)
       }
+    case 'turn-answers-conversation':
+      return {
+        kind: operation.kind,
+        answered: readJournalDomainTurnAnswersConversation(
+          scope,
+          operation.turnId,
+          operation.conversation
+        )
+      }
     case 'fork-marker-group':
     case 'projected-stop-notes':
       return readJournalDomainPublication(scope, operation)
+    case 'codex-history':
+      return { kind: operation.kind, history: readJournalDomainCodexHistory(scope, operation) }
+    case 'pi-history':
+      return {
+        kind: operation.kind,
+        history: readJournalDomainPiHistory(scope, new Set(operation.lineage))
+      }
+    case 'claude-history-head':
+      return { kind: operation.kind, head: readClaudeHistoryHead(scope, operation.sessionId) }
     case 'acp-history':
       return { kind: 'acp-history', history: readJournalDomainAcpHistory(scope, operation) }
     case 'acp-history-rows':
@@ -127,6 +167,11 @@ function read(
       return {
         kind: 'acp-history-items',
         ...readJournalDomainAcpHistoryItems(scope, operation.itemIds)
+      }
+    case 'acp-background-tasks':
+      return {
+        kind: 'acp-background-tasks',
+        items: readJournalDomainAcpBackgroundTasks(scope, operation)
       }
     case 'generation':
       return { kind: 'generation', generation: readJournalGeneration(scope, operation.input) }
@@ -162,7 +207,13 @@ function read(
         status: readJournalSqlStatusState(state, operation.currentFence)
       }
     }
+    case 'terminal-usage-limit-status':
+      return {
+        kind: operation.kind,
+        status: readTerminalUsageLimitStatus(scope, operation.turnItemId)
+      }
     case 'usage-limit-cut':
+    case 'usage-limit-sweep-cut':
     case 'usage-limit-cut-bounded':
     case 'orca-stop-cut': {
       const state = new JournalSqlStatusContext(scope)
@@ -171,6 +222,9 @@ function read(
           kind: 'usage-limit-cut-bounded',
           ...readJournalSqlUsageLimitCutBounded(state, operation.maxRows)
         }
+      }
+      if (operation.kind === 'usage-limit-sweep-cut') {
+        return { kind: 'usage-limit-sweep-cut', cut: readJournalSqlSweepCut(state) }
       }
       return operation.kind === 'usage-limit-cut'
         ? { kind: 'usage-limit-cut', cut: readJournalSqlUsageLimitCut(state) }
@@ -181,7 +235,7 @@ function read(
     case 'items-by-kind':
     case 'context-floor':
     case 'running-turn':
-    case 'context-usage':
+    case 'options-context':
     case 'thread-goal-source':
     case 'claude-snapshot':
     case 'named-turn':
@@ -201,6 +255,7 @@ function read(
     case 'latest-prompt':
     case 'restart-progress':
     case 'outgrown-child':
+    case 'execution-output-matches':
       return readJournalDomainLifecycle(
         scope.db,
         { sessionId: scope.sessionId, epoch: scope.epoch },
@@ -211,6 +266,7 @@ function read(
     case 'saved-item-ids':
     case 'item':
     case 'item-detail':
+    case 'item-launch-account':
     case 'submission':
     case 'submission-body':
     case 'acceptance':

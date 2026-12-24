@@ -10,7 +10,11 @@ import { nativeChatFindSource } from '../../../../../../shared/native-chat/find/
 import { deriveNativeChatRowContent } from '../../../../../../shared/native-chat/transcript/row-content/native-chat-row-content'
 import { queuedMessageEditableText } from '../../../../../../shared/native-chat/input/queued-messages/queued-message-edit'
 import { NativeChatAgentMessageCard } from '../../messages/rows/NativeChatAgentMessageCard'
+import { NativeChatFileCard } from '../../files/NativeChatFileCard'
+import { NativeChatComposerHostOfflineContext } from '../../attachments/uploads/native-chat-upload-refusal-copy'
 import { NativeChatUserMessageRow } from '../../messages/rows/NativeChatUserMessageRow'
+import { AttachmentTextSource } from '../../../../../../shared/attachment-text/attachment-text-source'
+import { AttachmentTextScrollView } from './AttachmentTextScrollView'
 
 beforeEach(() => {
   Reflect.set(window, 'api', {
@@ -108,5 +112,82 @@ describe('sent user bubble attachment token hiding', () => {
     )
     fireEvent.click(view.container.querySelector('button[aria-expanded]')!)
     expect(view.container.querySelector('.native-chat-markdown')?.textContent).toContain(raw)
+  })
+})
+
+describe('attachment text preview keyboard scrolling', () => {
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  const press = (init: KeyboardEventInit, rowsPerBlock?: number) => {
+    const source = new AttachmentTextSource('/tmp/a.txt', async () => {
+      throw new Error('unused')
+    })
+    if (rowsPerBlock) {
+      vi.spyOn(source, 'rowCount').mockReturnValue(rowsPerBlock)
+    }
+    const view = render(<AttachmentTextScrollView source={source} revision={0} demand={() => {}} />)
+    const node = view.container.querySelector<HTMLElement>('[tabindex="0"]')!
+    Object.defineProperty(node, 'clientHeight', { configurable: true, value: 200 })
+    node.scrollTop = 600
+    const event = new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init })
+    fireEvent(node, event)
+    view.unmount()
+    return { prevented: event.defaultPrevented, top: node.scrollTop }
+  }
+
+  it('pages down on Space and up on Shift+Space', () => {
+    expect(press({ key: ' ' })).toEqual({ prevented: true, top: 800 })
+    expect(press({ key: ' ', shiftKey: true })).toEqual({ prevented: true, top: 400 })
+  })
+
+  it('leaves other modified chords to the platform', () => {
+    for (const init of [
+      { key: 'ArrowDown', shiftKey: true },
+      { key: 'PageDown', ctrlKey: true },
+      { key: 'End', metaKey: true }
+    ]) {
+      expect(press(init)).toEqual({ prevented: false, top: 600 })
+    }
+  })
+
+  it('pages a scaled track on macOS Alt+ArrowDown but leaves it to the platform elsewhere', () => {
+    const userAgent = vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Macintosh')
+    const scaled = press({ key: 'ArrowDown', altKey: true }, 1_000_000)
+    expect(scaled.prevented).toBe(true)
+    expect(scaled.top).toBeCloseTo(680)
+    userAgent.mockReturnValue('Windows NT 10.0')
+    expect(press({ key: 'ArrowDown', altKey: true })).toEqual({ prevented: false, top: 600 })
+  })
+
+  it('keeps an unreachable file card neutral when the host offline row is shown', () => {
+    const unreachableState = {
+      status: 'failed' as const,
+      reason: "Can't reach demo-server.",
+      scope: 's',
+      owner: {
+        kind: 'runtime-session' as const,
+        environmentId: 'env-1',
+        pairingRevision: 1,
+        sessionId: 's-1'
+      },
+      unreachable: true as const
+    }
+    const view = render(
+      <NativeChatComposerHostOfflineContext value={{ hostOffline: true, scope: 's' }}>
+        <NativeChatFileCard
+          variant="card"
+          path="/tmp/demo-recording.mov"
+          name="demo-recording.mov"
+          meta="MOV"
+          uploadState={unreachableState}
+          action={null}
+        />
+      </NativeChatComposerHostOfflineContext>
+    )
+    expect(view.container.querySelector('.border-destructive\\/70')).toBeNull()
+    expect(view.container.querySelector('.text-destructive')).toBeNull()
+    expect(view.container.textContent).toContain('MOV')
   })
 })

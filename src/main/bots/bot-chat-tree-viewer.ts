@@ -134,13 +134,19 @@ export function botChatTreeForViewer(
           ...chats
         ]
   const shown = new Set(withHome.map((chat) => chat.chatId))
-  return {
-    chats: withHome,
-    workspaceChats: Object.fromEntries(
-      Object.entries(tree.workspaceChats).flatMap(([workspace, chatId]) => {
+  const projectWorkspaces = (entries: Readonly<Record<string, string>>): Record<string, string> =>
+    Object.fromEntries(
+      Object.entries(entries).flatMap(([workspace, chatId]) => {
         const id = viewerChatId(chatId, viewer.person)
         return !isUnmadeHome(chatId) || shown.has(id) ? [[workspace, id] as const] : []
       })
     )
+  return {
+    chats: withHome,
+    workspaceChats: projectWorkspaces(tree.workspaceChats),
+    ...(tree.workspaceChatsByHost
+      ? { workspaceChatsByHost: projectWorkspaces(tree.workspaceChatsByHost) }
+      : {}),
+    ...(tree.workspaceTasks ? { workspaceTasks: tree.workspaceTasks } : {})
   }
 }

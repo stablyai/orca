@@ -11,7 +11,6 @@ import {
   getFolderWorkspaceLaneKey,
   type RenderableFolderWorkspace
 } from '../folders/folder-workspace-lanes'
-import './group-keys'
 import { PR_GROUP_ORDER, getPRLaneKey } from '../../workspace-view/workspace-pr-groups'
 import type { OrderedGroupEntry, WorktreeGroupEntry } from './worktree-group-entry'
 import { buildProjectSections, type ProjectGroupingIndex } from './project-section-grouping'
@@ -21,13 +20,13 @@ import type {
   NewExternalWorktreesInboxCandidate,
   PendingCreationRef,
   SidebarPRGroupReader,
-  SectionGroupBy
+  WorktreeGroupBy
 } from '../row-types'
 
 const EMPTY_NOTICE_REPOS: readonly (readonly [string, Repo])[] = []
 
 export function buildOrderedGroups(args: {
-  groupBy: SectionGroupBy
+  groupBy: WorktreeGroupBy
   naturalWorktrees: readonly Worktree[]
   repoMap: Map<string, Repo>
   prGroupOf: SidebarPRGroupReader

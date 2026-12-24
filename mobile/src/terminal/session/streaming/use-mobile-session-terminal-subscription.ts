@@ -18,11 +18,12 @@ import * as terminalOutput from '../../output-flow/terminal-output-ack'
 import { acceptTerminalLayoutSeq } from './terminal-stream-layout'
 import { createTerminalStreamResumeCursor } from './terminal-stream-resume'
 import type { MobileSessionTerminalSubscriptionFoundationModel } from './use-mobile-session-terminal-subscription-foundation'
+import type { MobileSessionTerminalSubscriptionScope } from './mobile-session-terminal-subscription-scope'
 
 const snapshotByteBudget = mobileTerminalSnapshotByteBudget()
 
 export function useMobileSessionTerminalSubscription(
-  scope: MobileSessionTerminalSubscriptionFoundationModel
+  scope: MobileSessionTerminalSubscriptionScope
 ) {
   const {
     client,
@@ -212,7 +213,7 @@ export function useMobileSessionTerminalSubscription(
             adoptDisplayMode(data.displayMode)
             // Refit after DOM settles because init can see transient scrollWidth.
             lifetime.scheduleSettledFit(ref)
-            // Measure viewport-less subscriptions after init, then retry within the bounded per-handle budget.
+            // Measure viewport-less subscriptions after init, then fit in place or retry within the bounded budget.
             runTerminalViewportFitPass({
               handle,
               seq,
@@ -220,6 +221,8 @@ export function useMobileSessionTerminalSubscription(
               hostRows,
               displayMode: typeof data.displayMode === 'string' ? data.displayMode : null,
               sentViewport: sentViewport ?? null,
+              client,
+              clientId,
               budget: viewportResubscribeBudgetRef.current,
               diagnostics,
               viewportRef,

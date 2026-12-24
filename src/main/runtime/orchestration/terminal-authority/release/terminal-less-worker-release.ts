@@ -4,17 +4,14 @@ import {
 } from '../../../../../shared/execution-host/execution-host'
 import type { Repo } from '../../../../../shared/repository/repo-types'
 import { isStructuredWorkerHandle } from '../../../../../shared/orchestration/workers/structured-worker-handle'
+import { readWorkerTerminalHostScope } from '../../../../../shared/orchestration/workers/worker-terminal-host-scope'
+import { dispatchCompletionEpoch } from '../../db/dispatch-context/dispatch-completion-epoch'
 import type {
   DispatchContextRow,
   RemoteDispatchAttachmentRow,
   WorkerDispatchRow
 } from '../../db/orchestration-records'
-
-const SETTLED_DISPATCH_STATUSES: ReadonlySet<string> = new Set([
-  'completed',
-  'failed',
-  'circuit_broken'
-])
+import { SETTLED_DISPATCH_CONTEXT_STATUSES } from './worker-terminal-ownership'
 
 // Abandoned starts may still have creation in flight before a terminal handle is written.
 const TERMINAL_LESS_RELEASABLE_STATES: ReadonlySet<string> = new Set(['failed', 'stopped'])
@@ -36,6 +33,48 @@ export function repoWorktreeHostScope(
 export type CreatedWorktreeEffect = {
   createdAt: number | null
   hostScope: string | null
+}
+
+// Upper bound for pre-fix rows without effect.createdAt: only quick startup failures use completed_at so long-lived dispatches cannot claim later manual workspaces.
+const LEGACY_CREATE_SETTLE_WINDOW_MS = 30_000
+
+/** Start timestamp for a worker that created a worktree, falling back to effect/dispatch timestamps when terminal-less. */
+export function resolveCreatedWorkerStartedAt(
+  row: {
+    dispatch_id: string
+    state: string
+    created_at: string
+    completed_at: string | null
+    host_scope: string | null
+    fallback_created_at?: string | null
+  },
+  createdEffect: CreatedWorktreeEffect,
+  terminals: { origins: ReadonlySet<string>; startedAtByOrigin: ReadonlyMap<string, number> }
+): number | undefined {
+  if (terminals.origins.has(row.dispatch_id)) {
+    return terminals.startedAtByOrigin.get(row.dispatch_id)
+  }
+  const hostScope = readWorkerTerminalHostScope(createdEffect.hostScope ?? row.host_scope).kind
+  if (hostScope !== 'absent' && hostScope !== 'local') {
+    return undefined
+  }
+  if (createdEffect.createdAt !== null) {
+    return createdEffect.createdAt
+  }
+  const createdAt =
+    dispatchCompletionEpoch(row.created_at) ??
+    dispatchCompletionEpoch(row.fallback_created_at ?? null)
+  const completedAt = dispatchCompletionEpoch(row.completed_at)
+  if (
+    row.state === 'failed' &&
+    createdAt !== null &&
+    completedAt !== null &&
+    completedAt >= createdAt &&
+    completedAt - createdAt <= LEGACY_CREATE_SETTLE_WINDOW_MS
+  ) {
+    return completedAt
+  }
+  return createdAt ?? undefined
 }
 
 /** Reads the creating worktree effect for `worktreeId`, including its creation timestamp and host scope when recorded. */
@@ -156,7 +195,7 @@ export function canReleaseWorkerWithoutOwnedTerminal(
   worker: WorkerDispatchRow,
   options?: { structuredSessionClosed?: boolean }
 ): boolean {
-  if (!SETTLED_DISPATCH_STATUSES.has(dispatch.status)) {
+  if (!SETTLED_DISPATCH_CONTEXT_STATUSES.has(dispatch.status)) {
     return false
   }
   // A worker that bound dispatch authority without a custody row (e.g. legacy terminal) may still run.

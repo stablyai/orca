@@ -1,4 +1,3 @@
-import type { StateCreator } from 'zustand'
 import type { BrowserPageLoadingOwner } from '@/lib/browser/browser-page-loading-ownership'
 import type { ManagedBrowserProfileOwner } from '../../../../../shared/browser/profiles/browser-profile-scope'
 
@@ -313,7 +312,9 @@ export type BrowserSlice = {
     profileId: string,
     browserFamily: string,
     browserProfile?: string,
-    pageRoute?: BrowserPageCookieImportRoute | null
+    pageRoute?: BrowserPageCookieImportRoute | null,
+    /** Registrable domains (e.g. "github.com") to import; omitted imports every site. */
+    sites?: readonly string[]
   ) => Promise<BrowserCookieImportExecutionResult>
   /** Clears every store of one host's profile: a paired server's on both machines. `pairingRevision` is the one the person confirmed. */
   clearBrowserProfileCookies: (target: {
@@ -352,7 +353,3 @@ export type BrowserSlice = {
   setBrowserHistoryPageId: (pageId: string | null) => void
   setDefaultBrowserSessionProfileId: (profileId: string | null) => Promise<void>
 }
-
-type BrowserStateCreator = StateCreator<AppState, [], [], BrowserSlice>
-export type BrowserSliceSet = Parameters<BrowserStateCreator>[0]
-export type BrowserSliceGet = Parameters<BrowserStateCreator>[1]

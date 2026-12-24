@@ -12,6 +12,7 @@ import type {
 } from '../../shared/skills/bundled/bundled-skill-plan'
 import { dispatch } from '../dispatch/dispatch'
 import { RuntimeClient } from '../runtime/client'
+import { REPEATED_FLAG_SEPARATOR } from '../arguments/args'
 
 vi.mock('../../main/skills/bundled-skill-install/bundled-skill-installation', () => ({
   installBundledSkills: vi.fn(),
@@ -170,5 +171,25 @@ describe('bundled skill CLI partial publication', () => {
       result,
       summary: { changedCount: 1, ok: false, exitCode: 1, skills: [{ text: 'Needs attention' }] }
     })
+  })
+})
+
+describe('bundled skill CLI blank skill entries', () => {
+  it('rejects a blank --skill entry instead of installing only the rest', async () => {
+    const flags = new Map<string, string | boolean>([
+      ['skill', `${NAME}${REPEATED_FLAG_SEPARATOR}`],
+      ['agent', 'claude']
+    ])
+
+    await expect(
+      dispatch(['skills', 'install'], {
+        flags,
+        client: new RuntimeClient(PROFILE, undefined, null, null, 'orca'),
+        cwd: HOME,
+        json: true
+      })
+    ).rejects.toThrow('Missing value for --skill')
+    expect(previewBundledSkillInstall).not.toHaveBeenCalled()
+    expect(installBundledSkills).not.toHaveBeenCalled()
   })
 })

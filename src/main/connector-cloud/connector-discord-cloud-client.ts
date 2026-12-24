@@ -8,15 +8,19 @@ import {
   ConnectorDiscordInstallResponse,
   ConnectorDiscordJoinGuildResponse,
   ConnectorDiscordPeopleResponse,
-  ConnectorDiscordState
+  ConnectorDiscordState,
+  DISCORD_WORKSPACE
 } from '../../shared/connector-bot-discord-contract'
 import { CONNECTOR_PATHS } from '../../shared/connectors/connector-cloud-contract'
+import { CONNECTOR_LINKS_OFF } from '../../shared/connectors/connector-links-contract'
 import { offAnswer } from './bots-cloud-answer'
 import type { ConnectorCloud } from './connector-cloud'
+import { connectorLinksClient } from './connector-links-cloud-client'
 
 export const discordCloudAnswer = offAnswer(BOT_DISCORD_OFF)
 
 export function discordCloudClient(cloud: Pick<ConnectorCloud, 'call'>) {
+  const links = connectorLinksClient(cloud)
   const discordGuild = (guildId: string): string =>
     `${CONNECTOR_PATHS.discord}/guilds/${encodeURIComponent(guildId)}`
   return {
@@ -85,6 +89,16 @@ export function discordCloudClient(cloud: Pick<ConnectorCloud, 'call'>) {
       return !res.ok && res.status === 409
         ? { ok: false as const, error: BOT_DISCORD_GUILD_IN_USE }
         : discordCloudAnswer(res)
+    },
+    unlinkDiscord: async (userId: string) => {
+      const res = await links.unlink({ source: 'discord', workspaceId: DISCORD_WORKSPACE, userId })
+      // The shared links DELETE returns 404 not_linked once already gone; treat that as unlinked.
+      if (!res.ok && res.error === 'not_linked') {
+        return { ok: true as const, value: undefined }
+      }
+      return !res.ok && res.error === CONNECTOR_LINKS_OFF
+        ? { ok: false as const, error: BOT_DISCORD_OFF }
+        : res
     }
   }
 }

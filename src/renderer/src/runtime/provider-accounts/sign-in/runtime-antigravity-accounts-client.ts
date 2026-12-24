@@ -41,12 +41,20 @@ import {
   type RuntimeRpcSubscriptionHandlers
 } from '../../rpc/subscriptions/runtime-rpc-subscribe'
 
+export const ANTIGRAVITY_LIST_TIMEOUT_MS = 20_000
+
+export type CallAntigravityAccountsOptions = {
+  usageMenu?: boolean
+  timeoutMs?: number
+}
+
 export async function callAntigravityAccounts(
   owner: RuntimeClientTarget,
   target: AntigravityAccountTarget,
   /** `ReadCurrent` only where a List answered `currentAccount.unread`, so the host has it. */
   action: 'List' | 'ReadCurrent' | 'AddCurrent' | 'Select' | 'Remove',
-  accountId?: string
+  accountId?: string,
+  options?: CallAntigravityAccountsOptions
 ): Promise<AntigravityAccountState> {
   if (owner.kind === 'environment') {
     await assertRuntimeEnvironmentCapability(
@@ -55,12 +63,26 @@ export async function callAntigravityAccounts(
       'This execution host does not support native Antigravity Accounts yet. Update Orca on that host.'
     )
   }
+  const sendUsageMenu =
+    action === 'List' &&
+    options?.usageMenu === true &&
+    owner.kind === 'local' &&
+    target.runtime === 'host' &&
+    !isWebClientLocation()
+  const listTimeoutMs =
+    options?.timeoutMs !== undefined
+      ? Math.min(ANTIGRAVITY_LIST_TIMEOUT_MS, Math.max(1, options.timeoutMs))
+      : ANTIGRAVITY_LIST_TIMEOUT_MS
   const result = await callRuntimeRpc<AntigravityAccountState>(
     owner,
     `accounts.antigravity${action}`,
-    action === 'Select' || action === 'Remove' ? { target, accountId } : target,
+    action === 'Select' || action === 'Remove'
+      ? { target, accountId }
+      : sendUsageMenu
+        ? { ...target, usageMenu: true as const }
+        : target,
     // Every action but List may wait on the keychain dialog that reading agy's login can raise.
-    { timeoutMs: action === 'List' ? 20_000 : ANTIGRAVITY_ACCOUNT_ACTION_TIMEOUT_MS }
+    { timeoutMs: action === 'List' ? listTimeoutMs : ANTIGRAVITY_ACCOUNT_ACTION_TIMEOUT_MS }
   )
   if (
     owner.kind === 'local' &&
@@ -77,7 +99,7 @@ export async function renameAntigravityAccount(
   target: AntigravityAccountTarget,
   accountId: string,
   displayName: string | null,
-  hostLabel: string
+  hostLabel: string | null
 ): Promise<AntigravityAccountRenameResult> {
   try {
     const result = await callRuntimeRpc<AntigravityAccountRenameResult>(
@@ -104,7 +126,7 @@ export function reorderAntigravityAccounts(
   target: AntigravityAccountTarget,
   accountIds: readonly string[]
 ): Promise<AntigravityAccountState> {
-  return callRuntimeRpc(owner, 'accounts.antigravityReorder', undefined, {
+  return callRuntimeRpc<AntigravityAccountState>(owner, 'accounts.antigravityReorder', undefined, {
     timeoutMs: 20_000,
     paramsForStatus: (status) => {
       if (
@@ -179,7 +201,7 @@ export async function callAntigravityChatSignIn<TResult>(
   params?: { flowId: string; callbackUrl?: string } | { intent: AntigravityChatSignInIntent }
 ): Promise<RuntimeRpcSuccess<TResult>> {
   await assertChatSignInHost(owner)
-  return callRuntimeRpcResponse(owner, `accounts.antigravityChatSignIn${action}`, params, {
+  return callRuntimeRpcResponse<TResult>(owner, `accounts.antigravityChatSignIn${action}`, params, {
     // Adding an account first saves agy's current login, which may wait on a keychain dialog.
     timeoutMs: action === 'Start' ? ANTIGRAVITY_ACCOUNT_ACTION_TIMEOUT_MS : 20_000,
     ...(action === 'Start'
@@ -236,7 +258,7 @@ export async function callAntigravityChatAuthConfig(
       'Update Orca on this host to configure Gemini Enterprise for Antigravity chats.'
     )
   }
-  return callRuntimeRpc(
+  return callRuntimeRpc<AntigravityChatAuthConfig | null>(
     owner,
     config ? 'accounts.antigravityChatAuthApply' : 'accounts.antigravityChatAuthGet',
     config,
@@ -257,7 +279,7 @@ export async function callAntigravityChatApiKey(
     )
   }
   return action.kind === 'save'
-    ? callRuntimeRpc(
+    ? callRuntimeRpc<AntigravityChatApiKeyStatus>(
         owner,
         'accounts.antigravityChatApiKeySave',
         { apiKey: action.apiKey },
@@ -265,7 +287,7 @@ export async function callAntigravityChatApiKey(
           timeoutMs: 20_000
         }
       )
-    : callRuntimeRpc(
+    : callRuntimeRpc<AntigravityChatApiKeyStatus>(
         owner,
         action.kind === 'clear'
           ? 'accounts.antigravityChatApiKeyClear'
@@ -288,7 +310,12 @@ export async function callAntigravityChatAuthDetect(
   ) {
     return null
   }
-  return callRuntimeRpc(owner, 'accounts.antigravityChatAuthDetect', undefined, {
-    timeoutMs: 10_000
-  })
+  return callRuntimeRpc<AntigravityChatAuthDetection | null>(
+    owner,
+    'accounts.antigravityChatAuthDetect',
+    undefined,
+    {
+      timeoutMs: 10_000
+    }
+  )
 }

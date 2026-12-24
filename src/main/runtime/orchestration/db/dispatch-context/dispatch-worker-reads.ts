@@ -1,5 +1,6 @@
 // Electron-free: the records behind session-worker and bot linked-worker reads, each one snapshot on the
 // orchestration reader thread (or in place for an in-memory database).
+import { ORCHESTRATION_SESSION_WORKERS_LIMIT } from '../../../../../shared/orchestration-session-workers'
 import { parseOrcaSessionAddress } from '../../../../../shared/agent-session/identity/orca-session-address'
 import { listFederatedDispatchesByIds } from '../../legacy-remote-home/federated-dispatch-store'
 import type { OrchestrationDbConnection } from '../orchestration-db'
@@ -18,6 +19,29 @@ import {
 } from './batch-worker-lineage'
 import type { WorkerLineage } from './worker-follow-up-lineage'
 
+export type DispatchWorkerSelector =
+  | { dispatchIds: readonly string[] }
+  | { session: string; connectorOnly: boolean }
+
+function sessionDispatchIds(
+  connection: OrchestrationDbConnection,
+  session: string,
+  connectorOnly: boolean
+): string[] {
+  // Connector workers share the same recent window as every other worker.
+  return connection.db
+    .prepare(
+      `SELECT id, creator_turn_source FROM dispatch_contexts
+       WHERE creator_orca_session_id = ? ORDER BY rowid DESC LIMIT ?`
+    )
+    .all(session, ORCHESTRATION_SESSION_WORKERS_LIMIT)
+    .flatMap((row) =>
+      typeof row.id === 'string' && (!connectorOnly || row.creator_turn_source === 'connector')
+        ? [row.id]
+        : []
+    )
+}
+
 export type DispatchWorkerListing = {
   rows: ReturnType<typeof listWorkerTerminalResources>
   /** Pre-projected attention facts so raw observation payloads stay off MessagePort. */
@@ -29,9 +53,12 @@ export type DispatchWorkerListing = {
 /** These Dispatches' worker rows, projected attention, federated rows, and chat-assignee party rows. */
 export function readDispatchWorkerListing(
   connection: OrchestrationDbConnection,
-  dispatchIds: readonly string[],
-  now: number
+  selector: DispatchWorkerSelector & { now: number }
 ): DispatchWorkerListing {
+  const dispatchIds =
+    'dispatchIds' in selector
+      ? selector.dispatchIds
+      : sessionDispatchIds(connection, selector.session, selector.connectorOnly)
   const rows =
     dispatchIds.length > 0
       ? listWorkerTerminalResources.call(connection, { dispatchIds: [...dispatchIds] })
@@ -53,7 +80,7 @@ export function readDispatchWorkerListing(
     rows,
     attentionFacts: projectWorkerAttentionInputs(
       readWorkerAttentionInputs(connection, rowIds),
-      now
+      selector.now
     ),
     federatedDispatches: listFederatedDispatchesByIds.call(connection, rowIds),
     chatParties:
