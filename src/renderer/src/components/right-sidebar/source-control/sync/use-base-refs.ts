@@ -67,6 +67,12 @@ export function useSourceControlBaseRefs({
     compareAgainstUpstream: settings?.sourceControlCompareAgainstUpstream ?? false,
     upstreamName: remoteStatus?.upstreamName ?? null
   })
+  // Above the memo below: React Compiler treats a later call as able to change the memo's deps.
+  const pickerBaseRef = resolveSourceControlPickerBaseRef({
+    pinnedBaseRef,
+    effectiveBaseRef,
+    reviewSetsBaseRef
+  })
   // Set only where the review moves the compare off a saved or default base it can fall back to.
   const reviewCompareBaseRef =
     !baseRefOwnedByWorktree && preferredCompareBaseRef !== savedCompareBaseRef
@@ -91,11 +97,6 @@ export function useSourceControlBaseRefs({
   // Rebase fetches its base first, so only the compare needs the review's base to exist locally.
   const compareBaseRef =
     missingReviewBaseKey === reviewBaseKey ? savedCompareBaseRef : preferredCompareBaseRef
-  const pickerBaseRef = resolveSourceControlPickerBaseRef({
-    pinnedBaseRef,
-    effectiveBaseRef,
-    reviewSetsBaseRef
-  })
 
   return {
     baseRefOwnedByWorktree,
