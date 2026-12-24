@@ -2,6 +2,7 @@ import { isDeepStrictEqual } from 'node:util'
 import type { RuntimeClientEvent } from '../../../../shared/remote-runtime/session-graph/runtime-client-events'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import type { PersistedUIState } from '../../../../shared/orca-profiles/persisted-ui-state-types'
+import { normalizeBotFolderMirror } from '../../../../shared/bots/bot-folder-mirror'
 import { normalizeBotSidebarView } from '../../../../shared/bots/bot-sidebar-view'
 import { ALL_WORKSPACE_VIEW_UI_FIELDS } from '../../../../shared/workspace-view/workspace-view-ui-fields'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
@@ -50,10 +51,18 @@ export function publishBotSidebarViewChanges(
   if (!store?.getUI || !store.onUIChanged) {
     return
   }
-  let previous = normalizeBotSidebarView(store.getUI().botSidebarView)
+  const initial = store.getUI()
+  let previous = normalizeBotSidebarView(initial.botSidebarView)
+  let folders = initial.botSidebarFolders
+  const structure = (value: PersistedUIState['botSidebarFolders']) =>
+    normalizeBotFolderMirror(value).folders.map(({ id, name, keys }) => [id, name, keys])
   store.onUIChanged((ui) => {
     const next = normalizeBotSidebarView(ui.botSidebarView)
-    if (!isDeepStrictEqual(previous, next)) {
+    const changed =
+      folders !== ui.botSidebarFolders &&
+      !isDeepStrictEqual(structure(folders), structure(ui.botSidebarFolders))
+    folders = ui.botSidebarFolders
+    if (changed || !isDeepStrictEqual(previous, next)) {
       previous = next
       notifyBotsChanged()
     }

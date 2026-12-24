@@ -6,7 +6,6 @@ import { settleWithinMs } from '../startup/quit/quit-teardown-deadline'
 import { markHostShuttingDown } from '../startup/quit/host-shutdown-state'
 import { killAllPty } from '../ipc/pty/provider/kill-all'
 import * as daemon from '../daemon/providers/lifecycle/daemon-provider-state'
-import { captureKnownTerminalDaemons } from '../daemon/launch/complete-quit-daemon-identities'
 import type { DaemonObservations } from '../daemon/launch/complete-quit-daemon-observation'
 import { beginSshShutdown } from '../ipc/ssh/ssh-shutdown-drain'
 import { agentHookServer } from '../agent-hooks/server/agent-hook-server'
@@ -22,6 +21,8 @@ import { awaitRuntimeFileWatcherUnsubscribes } from '../runtime/files/watch/file
 import { clearRuntimeMetadataIfOwned } from '../runtime/rpc/server/runtime-metadata'
 import { worktreeRemovalLifetime } from '../workspaces/removal/worktree-removal-lifetime'
 import { ConnectorTurnEvents } from '../connector-cloud/connector-turn-events'
+import { settleGoogleSetupRuns } from '../google/google-setup-runs'
+import { closeSettingsFile } from '../settings-file/settings-file-startup'
 import { getCanonicalUserDataPath } from '../persistence/loading-store/user-data-path'
 import { getWorkspaceCleanupRunner } from '../workspaces/cleanup/workspace-cleanup-runner-registry'
 import { shutdownWatchersOnce } from '../startup/quit/filesystem-watcher-quit-shutdown'
@@ -42,8 +43,8 @@ export type DesktopCoreShutdownNative = {
   retireBrowserClientHosts(): NamedQuitTeardown[]
   /** Dev-parent death leaves its temporary profile ownerless, so the daemon is shut down instead. */
   isDevParentShutdown(): boolean
-  /** Complete quit ends the daemons that belong to this desktop profile. */
-  daemonStopDeadlineAt?: number
+  /** Complete quit ends this profile's daemons; `observed` holds those known before teardown. */
+  daemonStop?: { deadlineAt: number; observed: DaemonObservations }
 }
 
 function stopPluginsAndSessions(
@@ -147,11 +148,7 @@ export function beginDesktopCoreShutdown(
   trigger: 'update' | 'quit',
   native: DesktopCoreShutdownNative
 ): NamedQuitTeardown[] {
-  const daemonStopDeadlineAt = native.daemonStopDeadlineAt
-  const observedDaemons: DaemonObservations = new Map()
-  if (daemonStopDeadlineAt !== undefined) {
-    captureKnownTerminalDaemons(observedDaemons)
-  }
+  const { daemonStop } = native
   const runtime = core.runtime
   // Include pane grids still inside their write burst in final save.
   const paneGridFlush = runtime?.flushPaneGrids() ?? null
@@ -204,19 +201,21 @@ export function beginDesktopCoreShutdown(
     runtime?.bots.slackIcons.shownRecords.finalSave() ?? Promise.resolve()
   const browserJoins = native.retireBrowsers()
   const emulatorShutdown = runtime?.getEmulatorBridge()?.destroyAllSessions() ?? Promise.resolve()
+  // Normal quits preserve the detached daemon for warm reattach.
+  // Chat agents handed to the daemon need their detach to arrive before the client goes.
   const daemonTeardown = Promise.all([
     removalQuiescence,
     providerRelayDetachesSettled(structuredAgentSessionShutdown)
   ]).then(async () => {
-    if (daemonStopDeadlineAt === undefined) {
+    if (!daemonStop) {
       return native.isDevParentShutdown() ? daemon.shutdownDaemon() : daemon.disconnectDaemon()
     }
     const { disconnectAndStopLocalTerminalDaemons } =
       await import('../daemon/launch/complete-quit-daemon-stop')
     await disconnectAndStopLocalTerminalDaemons(
       getCanonicalUserDataPath(),
-      daemonStopDeadlineAt,
-      observedDaemons
+      daemonStop.deadlineAt,
+      daemonStop.observed
     )
   })
   const finalStore = profile.store
@@ -235,7 +234,7 @@ export function beginDesktopCoreShutdown(
         // Another owner must not start this profile while complete quit is stopping its daemons.
         if (
           removalStopped &&
-          (daemonStopDeadlineAt === undefined ||
+          (!daemonStop ||
             (await daemonTeardown.then(
               () => true,
               () => false
@@ -257,7 +256,8 @@ export function beginDesktopCoreShutdown(
     paintLedgerSave,
     removalQuiescence,
     pendingDisabledAutomationPersistence?.catch(() => {}),
-    profileCheckpoint.catch(() => {})
+    profileCheckpoint.catch(() => {}),
+    finalStore && closeSettingsFile(finalStore)
   ]).then(([, , stopped]) => beginSshShutdownAndFinalSave(stopped))
   const sshShutdown = finalSaves.then((saves) => saves.sshShutdown)
   const storeFlush = finalSaves.then((saves) => saves.storeFlush)
@@ -286,11 +286,12 @@ export function beginDesktopCoreShutdown(
         })
         .catch((error) => console.error('[runtime] Failed to stop local RPC transport:', error))
     : Promise.resolve()
-  // After session and RPC teardown, which can still retire notifications; will-quit is past every veto.
-  const notificationDismissalClose = Promise.allSettled([
-    structuredAgentSessionShutdown,
-    rpcStopAndClear
-  ]).then(() => runtime?.closeNotificationDismissals())
+  // Sessions and RPCs can still queue setup deliveries and retire notifications.
+  const sessionsStopped = Promise.allSettled([structuredAgentSessionShutdown, rpcStopAndClear])
+  const googleSetupRunsFlush = sessionsStopped.then(settleGoogleSetupRuns)
+  const notificationDismissalClose = sessionsStopped.then(() =>
+    runtime?.closeNotificationDismissals()
+  )
   return [
     { name: 'worktree-removals', promise: removalShutdown },
     { name: 'state-checkpoint', promise: profileCheckpoint },
@@ -312,6 +313,7 @@ export function beginDesktopCoreShutdown(
     { name: 'notification-dismissals', promise: notificationDismissalClose },
     { name: 'stats', promise: statsFlush },
     { name: 'connector-turn-ends', promise: connectorTurnEndsFlush },
+    { name: 'google-setup-runs', promise: googleSetupRunsFlush },
     { name: 'bot-memory-history', promise: botMemoryHistoryFlush },
     { name: 'bot-slack-icon-records', promise: botSlackIconRecordsFlush },
     { name: 'state', promise: storeFlush }

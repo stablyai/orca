@@ -90,6 +90,12 @@ export type ClaudeManagedAccount = {
   signedOutAt?: number
 }
 
+export type ClaudeMismatchedFolderLogin = {
+  email: string
+  organizationUuid: string | null
+  organizationName: string | null
+}
+
 export type ClaudeManagedAccountSummary = {
   id: string
   email: string
@@ -105,6 +111,8 @@ export type ClaudeManagedAccountSummary = {
   lastAuthenticatedAt: number
   /** Its folder holds no login yet, e.g. an account saved by an older Orca; it needs a sign-in. */
   needsSignIn?: true
+  /** Its folder holds a login for another identity; the saved account stays untouched until re-signed in. */
+  mismatchedLogin?: ClaudeMismatchedFolderLogin
   /** Its folder holds no login, so its launches run on System default, signed in to it. */
   runsOnSystemDefault?: true
   /** The host folder its launches use; a legacy account's saved path may name an older one. */

@@ -140,6 +140,11 @@ export type RelayCloseRemovalOutcome = {
 
 export type RelayCloseMode = boolean | 'preserve-unread'
 
+function outcomeRead(relay: ProviderRelay): boolean {
+  const { exitDelivered, ackedSeq, nextSeq, pendingCount } = relay.info()
+  return exitDelivered === true && ackedSeq === nextSeq - 1 && pendingCount === 0
+}
+
 export async function closeRelayForRemoval(
   relay: ProviderRelay,
   grace: unknown,
@@ -156,8 +161,12 @@ export async function closeRelayForRemoval(
   }
   const removable = (): boolean =>
     finishedOnly ? relay.reclaimable : !relay.live && relay.closeState.canRemove(wasLive, result)
+  const preserveUnread = mode === 'preserve-unread'
   const closed =
-    removable() && (await relay.drainExitForClose(mode === 'preserve-unread')) && removable()
+    removable() &&
+    (await relay.drainExitForClose(preserveUnread)) &&
+    (!preserveUnread || outcomeRead(relay)) &&
+    removable()
   return { closed, result }
 }
 

@@ -1,4 +1,5 @@
 /** Pair with an already-running foreign build before considering update; an unpaired first deploy cannot census its terminals. */
+import { orcadRecoveryRefusalError } from './orcad-launch-blocked'
 import type { ServeReadiness } from '../../server/serve-readiness'
 import type { OrcadManagedDeferral } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
 import { orcadActivationFenceRefusal } from './orcad-activation-fence-hold'
@@ -47,7 +48,7 @@ export async function adoptRunningOrcadVersion(
           'so it was left as it is. Try connecting again.'
       )
     case 'recovery-refused':
-      throw new Error(wake.reason)
+      throw orcadRecoveryRefusalError(wake)
     case 'serving':
       await refreshManagedOrcadSshAuthSock({
         connection: slot.conn,

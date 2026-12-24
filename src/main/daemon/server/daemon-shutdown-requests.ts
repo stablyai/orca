@@ -1,6 +1,7 @@
 import type { Socket } from 'node:net'
 import type { ConnectedDaemonClient } from './daemon-client-connections'
 import type { DaemonRequestRouterOptions } from './daemon-request-router'
+import type { ShutdownIfIdleRequest } from '../protocol/daemon-rpc-contract'
 import { stopProviderRelaysForCompleteQuit } from '../provider-relay/provider-relay-close-state'
 
 type ShutdownOptions = Pick<
@@ -47,8 +48,7 @@ export function daemonIdleExceptSessions(options: ShutdownOptions, clientId: str
 export async function answerShutdownIfIdle(
   options: ShutdownOptions,
   clientId: string,
-  requestId: string,
-  stopProviderRelays = false,
+  request: ShutdownIfIdleRequest,
   sender?: Socket
 ): Promise<{ retiring: boolean }> {
   const client = options.connections.get(clientId)
@@ -57,7 +57,7 @@ export async function answerShutdownIfIdle(
   }
   const stream = client?.streamSocket ?? null
   if (
-    stopProviderRelays &&
+    request.payload?.stopProviderRelays === true &&
     stream &&
     isSoleConnectedDaemonClient(options.connections, clientId) &&
     options.admission.inFlight === 0 &&
@@ -71,7 +71,7 @@ export async function answerShutdownIfIdle(
     daemonIdleExceptSessions(options, clientId) &&
     options.host.listSessions().length === 0
   if (retiring) {
-    options.lifecycle.retireAfterIdleReply(clientId, requestId, client.controlSocket)
+    options.lifecycle.retireAfterIdleReply(clientId, request.id, client.controlSocket)
   }
   return { retiring }
 }

@@ -44,6 +44,7 @@ export type CreateOrAttachRequest = {
     sessionId: string
     cols: number
     rows: number
+    cell?: PtyCellSize
     cwd?: string
     env?: Record<string, string>
     envToDelete?: string[]
@@ -91,6 +92,8 @@ export type WriteRequest = {
   payload: {
     sessionId: string
     data: string
+    /** Empty write: wait for focus recovery before the caller validates and sends its input. */
+    claimFocus?: boolean
   }
 }
 

@@ -5,10 +5,11 @@ import { inspectProcessLiveness } from '../endpoint/identity/daemon-process-insp
 export type DaemonObservation = Pick<
   ParsedDaemonPid,
   'pid' | 'startedAtMs' | 'launchNonce' | 'launchSocketPath' | 'launchTokenPath'
-> & {
-  socketPath: string
-  tokenPath: string
-}
+> &
+  Partial<Pick<ParsedDaemonPid, 'linuxStartTicks' | 'bootId'>> & {
+    socketPath: string
+    tokenPath: string
+  }
 
 export type DaemonObservations = Map<string, DaemonObservation>
 
@@ -23,24 +24,18 @@ export function observeDaemon(
 }
 
 export async function daemonObservationEnded(observation: DaemonObservation): Promise<boolean> {
-  const {
-    pid,
-    startedAtMs,
-    launchNonce,
-    socketPath,
-    tokenPath,
-    launchSocketPath,
-    launchTokenPath
-  } = observation
+  const { pid, launchNonce, socketPath, tokenPath, launchSocketPath, launchTokenPath } = observation
   return (
     inspectProcessLiveness(pid).status === 'exited' ||
     (await inspectDaemonProcessIdentity(
       pid,
       socketPath,
       tokenPath,
-      startedAtMs,
+      observation,
       launchSocketPath,
       launchTokenPath,
+      undefined,
+      // Older daemons run without a nonce argument, so only a different one proves PID reuse.
       launchNonce ?? undefined
     )) === 'mismatch'
   )

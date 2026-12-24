@@ -48,7 +48,7 @@ export function setMainWindowOpener(
       !isWindowRevealBlocked() &&
       !isQuittingForUpdate() &&
       !isBlockingInstallDirAclRepairInFlight(),
-    open: () => openWindow()
+    open: (options) => openWindow({ revealInBackground: options?.inBackground })
   })
 }
 

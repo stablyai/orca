@@ -1,5 +1,7 @@
+import { getCachedHasAnyWorktrees } from '@/store/slices/worktrees/listing/worktree-catalog-index'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
+import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import { useSourceControlWatchConsumers } from '../components/editor/external-changes/watching/source-control-watch-consumers'
 import { useWebSessionTabsSync } from '../runtime/web-session-tabs-sync/use-web-session-tabs-sync'
 import { useVisibleReviewRefreshReporting } from '../store/slices/hosted-review/refresh/use-visible-review-refresh-reporting'
@@ -39,12 +41,18 @@ export function ActiveWorkspaceSyncGate(): React.JSX.Element {
   // Watch targets come only from open files, the active workspace's sidebar and Source Control sections.
   const hasOpenFiles = useAppStoreKey('openFiles', (openFiles) => openFiles.length > 0)
   const hasActiveWorkspace = useAppStoreKey('activeWorktreeId', (id) => id !== null)
+  // Polling reads only the active workspace and known worktrees, so an empty Landing has nothing to poll.
+  const hasPollableWorktree = useAppStoreFields(
+    ['activeWorktreeId', 'worktreesByRepo'],
+    (state) =>
+      state.activeWorktreeId !== null || getCachedHasAnyWorktrees(selectWorktreesByRepo(state))
+  )
   const hasSourceControlSections = useSourceControlWatchConsumers().length > 0
   return (
     <>
       <ActiveWorkspaceSessionSync />
       {/* Poll above the removable sidebar to keep rebase/merge badges fresh; wait for session readiness to protect first paint. */}
-      {workspaceSessionReady ? (
+      {workspaceSessionReady && hasPollableWorktree ? (
         <LazyBackgroundService boundaryId="app.background.git-status-polling">
           <GitStatusPolling />
         </LazyBackgroundService>

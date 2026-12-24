@@ -12,11 +12,13 @@ import { journalKeyBatches } from '../../../native-chat/agent-session-journal/jo
 import {
   continuedOutsideNotice,
   continuedOutsideRecordId,
-  createHistoryCatchUpBatch,
+  type HistoryCatchUpBatchEntry,
   type HistoryCatchUpPlan
 } from '../../../native-chat/agent-session-wire/acquisition/structured-agent-session-history-catch-up'
+import { createHistoryCatchUpBatches } from '../../../native-chat/agent-session-wire/acquisition/structured-agent-session-history-catch-up-batches'
+import { asRecord } from '../../../ai-vault/parsing/session-record-fields'
 
-const piEntrySchema = lazyZodSchema(() =>
+export const piEntrySchema = lazyZodSchema(() =>
   z.looseObject({
     id: z.string().min(1),
     parentId: z.string().min(1).nullable(),
@@ -83,6 +85,31 @@ function walkFromLeaf(
   return { path: path.toReversed(), stop: current }
 }
 
+function piTurnPending(entry: PiSessionEntry, pending: boolean): boolean {
+  const message = entry.type === 'message' ? asRecord(entry.message) : null
+  switch (message?.role) {
+    case 'user':
+    case 'toolResult':
+      return true
+    case 'assistant':
+      return typeof message.stopReason !== 'string' || message.stopReason === 'toolUse'
+    default:
+      return pending
+  }
+}
+
+export function completedPiHistory(path: PiSessionEntry[]): PiSessionEntry[] {
+  let complete = 0
+  let pending = false
+  for (const [index, entry] of path.entries()) {
+    pending = piTurnPending(entry, pending)
+    if (!pending) {
+      complete = index + 1
+    }
+  }
+  return complete === path.length ? path : path.slice(0, complete)
+}
+
 /** Match adoption identities so both import paths deduplicate. */
 export function piHistoryEntryIdentity(
   sessionFile: string,
@@ -103,8 +130,8 @@ export async function createPiHistoryImportPlan(input: {
   divider: boolean
   check: () => void
   yieldTurn: () => Promise<void>
-}): Promise<HistoryCatchUpPlan | null> {
-  const batch = createHistoryCatchUpBatch()
+}): Promise<HistoryCatchUpPlan[] | null> {
+  const batch = createHistoryCatchUpBatches(() => {})
   // Alias writers (provider echoes, accepted-send provider ids, context replacement, imports) map a
   // Pi key only to itself: its user rows declare `echoOf`, which writes a self-alias. Since
   // canonicalItemId(k) === k through one, a direct visible-row lookup answers as a canonical one
@@ -120,6 +147,8 @@ export async function createPiHistoryImportPlan(input: {
     input.check()
   }
   const entryIds: string[] = []
+  const turn: HistoryCatchUpBatchEntry[] = []
+  let pending = false
   let turnStartedAt = performance.now()
   for (const entry of input.path) {
     // Yield on a time budget: a long import never holds main, and a busy loop adds few turns to open.
@@ -128,6 +157,12 @@ export async function createPiHistoryImportPlan(input: {
       turnStartedAt = performance.now()
     }
     input.check()
+    // A stopped multi-commit import must never leave a prompt without its reply.
+    if (!pending && turn.length > 0) {
+      batch.pushGroup(turn)
+      turn.length = 0
+    }
+    pending = piTurnPending(entry, pending)
     const identity = piHistoryEntryIdentity(input.sessionFile, entry.id)
     if (saved.has(agentJournalItemKey(identity))) {
       continue
@@ -138,17 +173,17 @@ export async function createPiHistoryImportPlan(input: {
     }
     const body = legacyItemBody(message)
     if (entryIds.length === 0 && input.divider) {
-      batch.push(
-        journalLifecycleItemMutation(
+      turn.push({
+        mutation: journalLifecycleItemMutation(
           { turnScope: AGENT_JOURNAL_THREAD_SCOPE },
           piHistoryEntryIdentity(input.sessionFile, continuedOutsideRecordId(entry.id)),
           continuedOutsideNotice(input.rewound)
         )
-      )
+      })
     }
     // History imports must never become sends eligible for delivery recovery.
-    batch.push(
-      journalLifecycleItemMutation(
+    turn.push({
+      mutation: journalLifecycleItemMutation(
         {
           turnScope: AGENT_JOURNAL_THREAD_SCOPE,
           ...(body.kind === 'message' && body.role === 'user' ? { echoOf: null } : {})
@@ -156,9 +191,10 @@ export async function createPiHistoryImportPlan(input: {
         identity,
         body
       )
-    )
+    })
     entryIds.push(entry.id)
   }
+  batch.pushGroup(turn)
   return batch.size === 0
     ? null
     : batch.finish('pi-history-import', [input.epoch, input.sessionFile, entryIds])

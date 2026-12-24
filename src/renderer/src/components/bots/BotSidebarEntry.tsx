@@ -6,7 +6,6 @@ import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { useAppStore } from '@/store'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { selectDrawsNewWorktreeCards } from '@/store/appearance/worktree-card-style'
 import type { Bot } from '../../../../shared/bot-types'
 import type { Worktree } from '../../../../shared/worktree/types'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
@@ -16,7 +15,7 @@ import {
   capBotWorkspaceLines,
   countLiveBotWorkspaces
 } from '../../../../shared/bots/bot-sidebar-workspaces'
-import { BotSidebarDragFrame, type BotSidebarEntryDrag } from './BotSidebarDragFrame'
+import { BotSidebarDragFrame } from './BotSidebarDragFrame'
 import { BotRow } from './BotRow'
 import type { BotSidebarRowSelection } from './BotSidebarRow'
 import { BotSidebarChats } from './BotSidebarChats'
@@ -43,20 +42,18 @@ import {
 } from './bot-window-scope'
 import { appStoreActions } from '@/store/actions'
 
-// The bot row's status lane and gap, so a line's status glyph lands under the bot's avatar.
-export const BOT_WORKSPACE_LINE_INDENT = 19
-// The new card style's wider lane; the line itself is always a Compact card.
-const BOT_WORKSPACE_LINE_INDENT_NEW_CARD_STYLE = 27
+// One small step in from the bot's avatar, so its chats read as nested and titles keep their room.
+export const BOT_WORKSPACE_LINE_INDENT = 16
 
 export { useBotSidebarEntryWorkspaces }
 
 /** A bot's row with the workspaces its workers made, one Compact line each under the bot's avatar. */
-export function BotSidebarEntry({
+export const BotSidebarEntry = React.memo(function BotSidebarEntry({
   bot,
   home,
   isActive,
   onOpen,
-  drag,
+  dragIndex,
   rowRef,
   beginRename = false,
   onBeginRenameConsumed,
@@ -69,7 +66,7 @@ export function BotSidebarEntry({
   home: FolderWorkspace
   isActive: boolean
   onOpen: () => void
-  drag?: BotSidebarEntryDrag
+  dragIndex?: number
   rowRef?: React.Ref<HTMLDivElement>
   beginRename?: boolean
   onBeginRenameConsumed?: () => void
@@ -83,14 +80,12 @@ export function BotSidebarEntry({
   const homeKey = folderWorkspaceKey(home.id)
   const ownershipIndex = useWindowOwnershipIndex()
   const windowMarkerKey = getSidebarWorkspaceMarkerWindowKey(homeKey, bot.hostId, ownershipIndex)
-  const frameDrag = drag && offline ? { ...drag, onPointerDown: ignorePointerDown } : drag
   const groupKey = getLineageGroupKey(homeKey)
   const foldedInStore = useAppStoreKey('collapsedGroups', (collapsedGroups) =>
     collapsedGroups.has(groupKey)
   )
   const folded = alwaysExpanded ? false : foldedInStore
   const toggleCollapsedGroup = appStoreActions.toggleCollapsedGroup
-  const newCardStyle = useAppStore(selectDrawsNewWorktreeCards)
   const { ordered, workspaces, lineageChildrenByParentIdentity, activeLine } =
     useBotSidebarEntryWorkspaces(bot, home, ignoreSleepingWorkers)
   // The fold lists every worker; its counts are the viewer's own work alone.
@@ -109,6 +104,7 @@ export function BotSidebarEntry({
     })
   }, [entryKey, workspaces.length, offline, windowMarkerKey])
   const statuses = useLiveWorkspaceStatuses(workspaceIds)
+  const liveCounts = countLiveBotWorkspaces(statuses.values())
   const lineLive = useBotLineLive(statuses)
   const activeLineId = activeLine?.id ?? null
   // Its project lists the line too while Hide bot workspaces is off, so only unfold when the bot is its sole listing.
@@ -132,14 +128,15 @@ export function BotSidebarEntry({
     }
   }, [activeLineId, groupKey, listedOnlyHere, toggleCollapsedGroup, windowMarkerKey])
   return (
-    <BotSidebarDragFrame id={entryKey} drag={frameDrag} rowRef={rowRef}>
+    <BotSidebarDragFrame id={entryKey} dragIndex={dragIndex} offline={offline} rowRef={rowRef}>
       <BotRow
         bot={bot}
         home={home}
         isActive={isActive}
         onOpen={onOpen}
         windowMarkerKey={windowMarkerKey}
-        dragHandle={drag !== undefined && !offline}
+        windowMarkerCounts={liveCounts}
+        dragHandle={dragIndex !== undefined && !offline}
         beginRename={beginRename}
         onBeginRenameConsumed={onBeginRenameConsumed}
         selection={selection}
@@ -150,7 +147,7 @@ export function BotSidebarEntry({
             : {
                 folded,
                 total: workspaces.length,
-                counts: countLiveBotWorkspaces(statuses.values()),
+                counts: liveCounts,
                 onToggle: () => toggleCollapsedGroup(groupKey)
               }
         }
@@ -163,11 +160,7 @@ export function BotSidebarEntry({
             'flex flex-col gap-1 pt-1 pb-2 transition-opacity duration-200 empty:hidden',
             bot.paused && 'opacity-60'
           )}
-          style={{
-            marginLeft: newCardStyle
-              ? BOT_WORKSPACE_LINE_INDENT_NEW_CARD_STYLE
-              : BOT_WORKSPACE_LINE_INDENT
-          }}
+          style={{ marginLeft: BOT_WORKSPACE_LINE_INDENT }}
         >
           <BotSidebarList
             bot={bot}
@@ -185,7 +178,7 @@ export function BotSidebarEntry({
       )}
     </BotSidebarDragFrame>
   )
-}
+})
 
 /** An unfolded bot's chats with their workspaces; with no chats read, its workspaces flat.
  *  Nothing until the first read lands, so the workers never flash unfolded before their folded chats. */
@@ -295,13 +288,15 @@ export function BotSidebarList({
           </span>
         </div>
       )}
-      <AttachedWorktreeCards
-        roots={shown}
-        lineageChildrenByParentIdentity={lineageChildrenByParentIdentity}
-        compactLine
-        lineOwnerHostId={bot.hostId}
-        onOpen={onOpen}
-      />
+      <div className="-ml-1 flex flex-col gap-1">
+        <AttachedWorktreeCards
+          roots={shown}
+          lineageChildrenByParentIdentity={lineageChildrenByParentIdentity}
+          compactLine
+          lineOwnerHostId={bot.hostId}
+          onOpen={onOpen}
+        />
+      </div>
       {capped.hiddenCount > 0 ? (
         <Button
           type="button"
@@ -322,5 +317,3 @@ export function BotSidebarList({
     </>
   )
 }
-
-function ignorePointerDown(): void {}

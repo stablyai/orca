@@ -6,7 +6,9 @@ import {
   getProviderRelayHostClients
 } from '../providers/lifecycle/daemon-provider-state'
 
-export function captureKnownTerminalDaemons(observed: DaemonObservations): void {
+export function captureKnownTerminalDaemons(
+  observed: DaemonObservations = new Map()
+): DaemonObservations {
   const provider = getDaemonProvider()
   const terminals = provider ? getAllDaemonAdapters(provider) : []
   const relays = [...getProviderRelayHostClients(), ...lazyRelayHostClients()]
@@ -17,7 +19,7 @@ export function captureKnownTerminalDaemons(observed: DaemonObservations): void 
     }
   }
   for (const client of relays) {
-    const identity = client.getLastAuthenticatedDaemonIdentity()
+    const identity = client.getLastHelloDaemonIdentity()
     if (identity) {
       observeDaemon(observed, {
         ...identity,
@@ -26,4 +28,5 @@ export function captureKnownTerminalDaemons(observed: DaemonObservations): void 
       })
     }
   }
+  return observed
 }

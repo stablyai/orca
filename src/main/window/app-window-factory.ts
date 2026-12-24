@@ -12,6 +12,7 @@ import { installPrivilegedWindowNavigationPolicy } from './security/privileged-w
 import { attachWindowActivityRelay } from './main-window/main-window-activity'
 import { installMainWindowWebviewSecurity } from './security/main-window-webview-security'
 import { installWebviewHtmlFullscreenEscape } from './presentation/webview-html-fullscreen-escape'
+import { installBrowserClientPagesWhenHubLoads } from '../browser/hub/browser-hub-loader'
 import type { KeybindingOverrides } from '../../shared/keybindings/types'
 import { installCompanionWindowZoom } from './companion-window-zoom'
 import {
@@ -193,8 +194,9 @@ export function openAppWindow(options: OpenAppWindowOptions): BrowserWindow {
     windowKey: resolvedWindowKey
   })
   trackSecondaryWindowUnresponsive(window, kind)
-  installPrivilegedWindowNavigationPolicy(window.webContents)
   if (companion) {
+    // Full windows get this from installMainWindowWebviewSecurity; installing it twice answers every opened window twice.
+    installPrivilegedWindowNavigationPolicy(window.webContents)
     // Isolated sessions do not inherit the main session's deny-by-default permission policy.
     window.webContents.session.setPermissionRequestHandler((_contents, _permission, callback) =>
       callback(false)
@@ -204,6 +206,7 @@ export function openAppWindow(options: OpenAppWindowOptions): BrowserWindow {
     applyAsyncWindowIcon(window, settings?.appIcon)
     installMainWindowWebviewSecurity(window)
     installWebviewHtmlFullscreenEscape(window)
+    installBrowserClientPagesWhenHubLoads(window.webContents, { primary: false })
     if (pumpHiddenFrames) {
       stopHiddenWindowFramePumpOnShow(window)
     }

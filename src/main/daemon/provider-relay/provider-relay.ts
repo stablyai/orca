@@ -85,7 +85,7 @@ export class ProviderRelay {
     })
     options.managed.child.stdin.on('error', ignoreProviderTransportError)
     options.managed.onExit((exit) => {
-      this.exitStatus = providerRelayExit(exit, this.failure, this.stoppedBy)
+      this.exitStatus = providerRelayExit(exit, this.failure, this.stoppedBy, this.closeRequested)
       this.pending.clear()
       this.idleStopPolicy.disarm()
       // A processless or lost-outcome exit may never end stdout; it has nothing more to say.
@@ -140,6 +140,10 @@ export class ProviderRelay {
     stream: ProviderRelayStream,
     fromSeq: number
   ): Promise<ProviderRelayAttachResult> {
+    void (this.closeRequested && (await this.closeState.waitForClose()))
+    if (stream.socket.destroyed) {
+      throw new Error('Relay attach stream closed')
+    }
     // Clamped before any wait: output arriving during the attach must stay above the cursor.
     const cursor = Math.min(fromSeq, this.spool.nextSeq - 1)
     this.idleStopPolicy.disarm()
@@ -240,18 +244,13 @@ export class ProviderRelay {
    * After a close ends the agent, drains any paused unread stdout to the attached client and waits
    * for `relayExit` delivery. Returns false if delivery is still pending so the host keeps the relay.
    */
-  async drainExitForClose(preserveUnread: boolean): Promise<boolean> {
+  async drainExitForClose(untilOutputEnds: boolean): Promise<boolean> {
     const ready = (): boolean =>
       this.live ||
       this.disposed ||
       this.attachment === null ||
       (this.exitAnnounced && this.exitSentTo === this.attachment)
-    const drained = await this.stdoutPipe.drainForClose(
-      () => ready() && (!preserveUnread || this.stdoutEnded)
-    )
-    const unread =
-      !this.spool.drained || this.spool.ackedSeq !== this.spool.nextSeq - 1 || this.pending.size > 0
-    return drained && (!preserveUnread || (this.exitDelivered && !unread))
+    return this.stdoutPipe.drainForClose(() => ready() && (!untilOutputEnds || this.stdoutEnded))
   }
 
   info(): ProviderRelayInfo {

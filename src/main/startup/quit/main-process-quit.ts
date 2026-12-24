@@ -1,6 +1,6 @@
 import { app, dialog, type Event } from 'electron'
-import type { browserManager as BrowserManagerInstance } from '../../browser/guest-lifecycle/manager/browser-manager'
-import { ORCA_DESKTOP_CORE_OWNER_IS_BACKEND } from '../../../shared/backend/desktop-core-owner-switch'
+import { closeBrowserHubLoader, getLoadedBrowserHub } from '../../browser/hub/browser-hub-loader'
+import { isDesktopCoreOwnerBackend } from '../../../shared/backend/desktop-core-owner-switch'
 import {
   chooseCompleteQuit,
   clearHostQuitPending,
@@ -24,6 +24,7 @@ import {
   isQuittingForUpdate
 } from '../../updater/updater-service-slot'
 import { isSystemSessionEnding } from '../../crash-reporting/process-exits/expected-teardown-state'
+import { recordDurableCrashBreadcrumb } from '../../crash-reporting/breadcrumbs/durable-crash-breadcrumb'
 import { recordUpdaterLifecycle } from '../../updater/updater-lifecycle-diagnostics'
 import { stopTccPromptNotice } from '../../macos-permissions/macos-tcc-prompt-notice'
 import { installWindowAllClosedHandler } from './window-all-closed-quit-handler'
@@ -32,9 +33,15 @@ import { clearExpectedRendererReload } from '../main-window/main-window-lifecycl
 import { isDevParentShutdownRequested } from '../configure-process'
 import { fenceDesktopCore } from '../../core-desktop/desktop-core-quit-fence'
 import { appWindowList } from '../../window/window-list/app-window-list-coordinator'
+import {
+  freezeWindowOwnershipForQuit,
+  resumeWindowOwnershipAfterQuitAborted
+} from '../../window/ownership/window-ownership-quit'
 import { quitAttemptCoordinator } from '../../window/quit-attempt-coordinator'
 import { fenceMainProcessCloudOnQuit } from '../cloud-startup/cloud-lifecycle'
-import { clearQuitBrowserWindowHandlers, stopQuitService } from './quit-service-stop'
+import { retireBrowsers } from './browser-quit-teardowns'
+import { beginBackendQuitTeardowns, watchLocalDaemonStop } from './complete-quit-teardowns'
+import { stopQuitService } from './quit-service-stop'
 import { installedBundleRestart } from './installed-bundle-restart'
 import { explainIncompleteDaemonStop } from './quit-and-stop-all-sessions-prompt'
 
@@ -47,8 +54,7 @@ export function abortMainProcessQuit(): void {
   quitAttemptCoordinator.abortAttempt()
   clearExpectedRendererReload()
   appWindowList.resumeAfterQuitAborted()
-  state.core.runtime?.windowOwnership?.resumeAfterQuitAborted()
-  state.store?.resumeAfterQuitAborted?.()
+  resumeWindowOwnershipAfterQuitAborted()
   // A vetoed replaced-bundle restart held back renderer recovery; hand it back.
   installedBundleRestart.onQuitAborted()
 }
@@ -72,8 +78,7 @@ function installBeforeQuitHandler(): void {
       quitAttemptCoordinator.beginAttempt()
     }
     appWindowList.freezeAndFlushForQuit()
-    state.core.runtime?.windowOwnership?.freezeForQuit()
-    state.store?.markQuitPending?.()
+    freezeWindowOwnershipForQuit()
     fenceDesktopCore(state.core)
   })
 }
@@ -101,29 +106,6 @@ function stopNativeObserversAndTray(updateQuitInProgress: boolean, completeQuit:
   disposeUnreadDockBadge()
 }
 
-function retireBrowsers(browserManager: typeof BrowserManagerInstance | null): NamedQuitTeardown[] {
-  const browserSessionCookieFlush =
-    import('../../browser/cookies/session-restore/browser-session-cookie-restore').then(
-      ({ flushBrowserSessionCookiesOnQuit }) => flushBrowserSessionCookiesOnQuit()
-    )
-  // Await per-session close children so browser daemons cannot retain ports/state after quit (#16367); retire headless owners first to avoid duplicate fanout.
-  const browserShutdown = (async (): Promise<void> => {
-    await state.core.runtime?.getOffscreenBrowserBackend()?.destroyAll?.()
-    await state.core.runtime?.getAgentBrowserBridge()?.destroyAllSessions()
-  })()
-  // Local SSH browser routes own loopback listeners and ssh -N -D children that must not outlive the app (P2-4).
-  const localSshRouteShutdown =
-    import('../../browser/routing/local-host-partitions/local-ssh-browser-route')
-      .then((routes) => routes.closeAllLocalSshBrowserRoutes())
-      .catch(() => {})
-  clearQuitBrowserWindowHandlers(browserManager)
-  return [
-    { name: 'browser', promise: browserShutdown },
-    { name: 'browser-session-cookies', promise: browserSessionCookieFlush },
-    { name: 'local-ssh-browser-routes', promise: localSshRouteShutdown }
-  ]
-}
-
 function installWillQuitHandler(): void {
   app.on('will-quit', (event: Event) => {
     // The second pass must not start fresh writes that process exit would interrupt.
@@ -134,6 +116,9 @@ function installWillQuitHandler(): void {
     if (!quitTeardownStartGate.tryStart(event)) {
       return
     }
+    if (process.platform === 'win32') {
+      recordDurableCrashBreadcrumb('main_process_quit_committed')
+    }
     fenceMainProcessCloudOnQuit()
     stopQuitService('hook status updates', () => state.core.uninstallHookStatusRepublish?.())
     state.core.uninstallHookStatusRepublish = null
@@ -143,7 +128,7 @@ function installWillQuitHandler(): void {
     state.agentAwakeService = null
     const updateQuitInProgress = isQuittingForUpdate()
     const deadlineAt = Date.now() + quitTeardownDeadlineMs(updateQuitInProgress)
-    const isBackendOwned = ORCA_DESKTOP_CORE_OWNER_IS_BACKEND && !state.isServeMode
+    const isBackendOwned = isDesktopCoreOwnerBackend() && !state.isServeMode
     const hasDesktopCore = !isBackendOwned && Boolean(state.core.runtime || state.store)
     // Not awaited: signals catalog git to stop without delaying quit; the startup sweep catches leftovers.
     if (hasDesktopCore && (state.core.pluginService || state.core.pendingPluginInitialization)) {
@@ -158,11 +143,14 @@ function installWillQuitHandler(): void {
     }
     void (async () => {
       let completeQuit = false
-      let localDaemonsStopped = false
+      let localDaemonStop: { confirmed: boolean } | null = null
       try {
-        const browserManagerMod =
-          await import('../../browser/guest-lifecycle/manager/browser-manager').catch(() => null)
-        const browserManager = browserManagerMod?.browserManager ?? null
+        const hub = closeBrowserHubLoader()
+        const browserManager = getLoadedBrowserHub()?.browserManager
+        browserManager?.setBrowserGuestStateChangedListener(null)
+        browserManager?.setWindowPageRowChangedListener(null)
+        browserManager?.setOffscreenTabOpener(null)
+        browserManager?.setServerPagePopupPresenter(null)
         completeQuit = await chooseCompleteQuit(deadlineAt)
         let coreTeardowns: NamedQuitTeardown[]
         if (hasDesktopCore) {
@@ -172,6 +160,15 @@ function installWillQuitHandler(): void {
           ])
           const disposeDesktopBrowserBridgeControl =
             browserBridgeMod?.disposeDesktopBrowserBridgeControl ?? null
+          // Teardown drops these clients, so record their daemons first.
+          const daemonStop = completeQuit
+            ? await import('../../daemon/launch/complete-quit-daemon-identities').then(
+                ({ captureKnownTerminalDaemons }) => ({
+                  deadlineAt,
+                  observed: captureKnownTerminalDaemons()
+                })
+              )
+            : undefined
           coreTeardowns = beginDesktopCoreShutdown(
             state.core,
             {
@@ -185,7 +182,7 @@ function installWillQuitHandler(): void {
             {
               afterPushStopped: () =>
                 stopNativeObserversAndTray(updateQuitInProgress, completeQuit),
-              retireBrowsers: () => retireBrowsers(browserManager),
+              retireBrowsers: () => retireBrowsers(hub),
               stopUsageBackend: () => state.backend?.stop(),
               retireBrowserClientHosts: () => {
                 disposeDesktopBrowserBridgeControl?.()
@@ -193,10 +190,11 @@ function installWillQuitHandler(): void {
                   {
                     name: 'browser-client-hosts',
                     promise:
-                      import('../../browser/client-hosts/lifecycle/paired-runtime-browser-client-host-runtime').then(
-                        ({ shutdownPairedRuntimeBrowserClientHosts }) =>
-                          shutdownPairedRuntimeBrowserClientHosts()
-                      )
+                      hub?.then(async () => {
+                        const { shutdownPairedRuntimeBrowserClientHosts } =
+                          await import('../../browser/client-hosts/lifecycle/paired-runtime-browser-client-host-runtime')
+                        await shutdownPairedRuntimeBrowserClientHosts()
+                      }) ?? Promise.resolve()
                   },
                   {
                     name: 'paired-port-forwards',
@@ -207,43 +205,23 @@ function installWillQuitHandler(): void {
                 ]
               },
               isDevParentShutdown: isDevParentShutdownRequested,
-              daemonStopDeadlineAt: completeQuit ? deadlineAt : undefined
+              daemonStop
             }
           )
         } else {
           // Backend-owned or early pre-store quit: avoid desktop-core chunks and keep any startup admission held until exit.
           markHostShuttingDown()
           stopNativeObserversAndTray(updateQuitInProgress, completeQuit)
-          clearQuitBrowserWindowHandlers(browserManager)
-          const daemonStop = completeQuit
-            ? import('../../daemon/launch/complete-quit-daemon-stop')
-            : null
-          const observedDaemons = daemonStop?.then(({ captureDesktopProfileDaemons }) =>
-            captureDesktopProfileDaemons()
-          )
-          const stopBackend = () => state.backend?.stop() ?? Promise.resolve()
-          const backendStop = observedDaemons
-            ? observedDaemons.then(stopBackend, stopBackend)
-            : stopBackend()
-          coreTeardowns = [{ name: 'backend', promise: backendStop }]
-          if (daemonStop && observedDaemons) {
-            coreTeardowns.push({
-              name: 'daemon',
-              promise: Promise.all([daemonStop, observedDaemons, backendStop]).then(
-                ([daemon, observed]) =>
-                  daemon.stopDesktopProfileTerminalDaemons(deadlineAt, observed)
-              )
-            })
-          }
+          coreTeardowns = [
+            ...beginBackendQuitTeardowns(
+              updateQuitInProgress,
+              completeQuit ? deadlineAt : undefined
+            ),
+            { name: 'browser-startup', promise: hub ?? Promise.resolve() }
+          ]
         }
         if (completeQuit) {
-          const daemonTeardown = coreTeardowns.find(({ name }) => name === 'daemon')
-          void daemonTeardown?.promise.then(
-            () => {
-              localDaemonsStopped = true
-            },
-            (error: unknown) => console.error('[quit] Failed to stop local daemons:', error)
-          )
+          localDaemonStop = watchLocalDaemonStop(coreTeardowns)
         }
         // Bound unsettled transports so quit cannot hang (#9447); atomic swaps preserve old files if a debounce is lost.
         const { teardownsFulfilled } = await finishQuitTeardown({
@@ -263,6 +241,9 @@ function installWillQuitHandler(): void {
             : quitTeardownDeadlineMs(updateQuitInProgress),
           // After the teardown, so they save every write it accepted; each never rejects.
           closeDataStores: async () => {
+            if (!hub) {
+              return
+            }
             const [
               { closeBrowserExtensionProfileDocumentStores },
               { closeBrowserExtensionProfileStateStore }
@@ -303,7 +284,7 @@ function installWillQuitHandler(): void {
       } catch (error) {
         console.error('[quit] Desktop core shutdown failed:', error)
       } finally {
-        if (completeQuit && !localDaemonsStopped) {
+        if (completeQuit && !localDaemonStop?.confirmed) {
           await explainIncompleteDaemonStop(updateQuitInProgress, (options) =>
             dialog.showMessageBox(options)
           )

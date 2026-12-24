@@ -146,7 +146,8 @@ function boundPromptOptions(
     ...(option.preview === undefined
       ? {}
       : { preview: boundInlineText(option.preview, JOURNAL_PROMPT_OPTION_PREVIEW_LIMITS).text }),
-    ...(option.intent === undefined ? {} : { intent: option.intent })
+    ...(option.intent === undefined ? {} : { intent: option.intent }),
+    ...(option.sessionOnly ? { sessionOnly: true as const } : {})
   }))
 }
 

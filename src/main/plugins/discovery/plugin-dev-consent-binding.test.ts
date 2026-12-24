@@ -1,7 +1,8 @@
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
+import { PluginDevNestedWorktrees } from '../development/plugin-dev-nested-worktrees'
 import { discoverPlugins, isInvalidDiscoveredPlugin } from './plugin-discovery'
 
 let root: string
@@ -61,4 +62,33 @@ it('binds a dev folder approval to its shortcuts and recipes but not its worker 
 
   await writeFile(join(dir, 'orca-plugin.json'), JSON.stringify(manifest('CmdOrCtrl+Shift+8')))
   expect(await consentFingerprint()).not.toBe(recipeEdited)
+})
+
+it('keeps worktrees that hold a worker, panel or recipe bound to the approval and watched', async () => {
+  const base = manifest('CmdOrCtrl+Shift+9')
+  const panels = [{ id: 'demo', title: 'Demo', entry: 'panel/index.html' }]
+  await writeFile(
+    join(dir, 'orca-plugin.json'),
+    JSON.stringify({
+      ...base,
+      main: 'worker/index.js',
+      contributes: { ...base.contributes, panels }
+    })
+  )
+  const files = ['worker/index.js', 'panel/index.html', 'recipes/vm.json'].map((path) =>
+    join(dir, path)
+  )
+  for (const file of files) {
+    await mkdir(dirname(file), { recursive: true })
+    await writeFile(join(dirname(file), '.git'), 'gitdir: ../.git/worktrees/part\n')
+    await writeFile(file, '{"create":"a"}')
+  }
+  const approved = await consentFingerprint()
+  await writeFile(join(dir, 'recipes', 'vm.json'), '{"create":"b"}')
+
+  expect(await consentFingerprint()).not.toBe(approved)
+  const edits = await new PluginDevNestedWorktrees(dir).pluginEdits(
+    files.map((path) => ({ type: 'update', path }))
+  )
+  expect([...edits]).toEqual(files)
 })

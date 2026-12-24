@@ -102,6 +102,72 @@ it('reads the reset from the line itself when no rejection was seen, in the zone
   })
 })
 
+it('keeps the Fable blocker through the assistant and failed result limit lines', () => {
+  const limits = new ClaudeUsageLimits()
+  const attempt = {}
+  const turn = { usageLimitAttempt: attempt, isOpen: true, usageLimitEvidence: null }
+  const text = "You've hit your Fable limit · resets Oct 17 at 3am (UTC)"
+  const resetsAt = Date.parse('2026-10-17T03:00:00Z')
+  const expected = {
+    window: 'weeklyModel',
+    resetsAt,
+    blockers: [{ provider: 'claude', scope: 'fableWeekly', resetsAt }]
+  }
+  const row = limits.assistant(
+    {
+      ...limitAssistant(text),
+      api_error: 'usage_limit_reached',
+      api_error_params: rejection('seven_day_overage_included', 'rejected', resetsAt / 1000)
+    },
+    NOW,
+    turn
+  )
+  expect(row?.failure.usageLimit).toEqual(expected)
+  const result = limits.result(
+    { result: text },
+    NOW,
+    true,
+    turn.usageLimitEvidence,
+    undefined,
+    attempt
+  )
+  expect(result?.failure.usageLimit).toEqual(expected)
+})
+
+it.each([
+  ['Opus', 'seven_day_opus'],
+  ['Sonnet', 'seven_day_sonnet']
+])(
+  'keeps the %s weekly blocker through the assistant and failed result limit lines',
+  (model, meter) => {
+    const limits = new ClaudeUsageLimits()
+    const attempt = {}
+    const turn = { usageLimitAttempt: attempt, isOpen: true, usageLimitEvidence: null }
+    const text = `You've hit your ${model} limit · resets Oct 17 at 3am (UTC)`
+    const resetsAt = Date.parse('2026-10-17T03:00:00Z')
+    const expected = {
+      window: 'weeklyModel',
+      resetsAt,
+      blockers: [{ provider: 'claude', scope: 'ordinaryWeekly', resetsAt }]
+    }
+    const row = limits.assistant(limitAssistant(text), NOW, turn)
+    expect(row?.failure.usageLimit).toEqual(expected)
+    const result = limits.result(
+      { result: text },
+      NOW,
+      true,
+      turn.usageLimitEvidence,
+      undefined,
+      attempt
+    )
+    expect(result?.failure.usageLimit).toEqual(expected)
+    limits.observe(rejection(meter, 'allowed'), NOW, attempt)
+    expect(
+      limits.result({}, NOW, true, { cause: 'quota' }, undefined, attempt)?.failure.usageLimit
+    ).toEqual({})
+  }
+)
+
 it('reads a reset a few days out, with its minutes', () => {
   const row = new ClaudeUsageLimits().assistant(
     limitAssistant("You've hit your weekly limit · resets Oct 17, 9:30am (America/New_York)"),
@@ -247,4 +313,109 @@ it('resolves the next exact wall-clock reset across calendar and clock changes',
       .soft(fact?.usageLimit?.resetsAt, `${observedAt} with reset ${reset}`)
       .toBe(expected ? Date.parse(expected) : undefined)
   }
+})
+
+const errorResult = (result: string, fields: Record<string, unknown> = {}) => ({
+  type: 'result',
+  subtype: 'success',
+  is_error: true,
+  result,
+  ...fields
+})
+
+it.each([
+  { api_error_status: 429, terminal_reason: 'api_error' },
+  { terminal_reason: 'api_error' },
+  { api_error_status: 429 },
+  {}
+])('leaves a plain untyped 429 throttle without limit evidence alone (%o)', (fields) => {
+  const limits = new ClaudeUsageLimits()
+  const attempt = {}
+  const turn = { usageLimitAttempt: attempt, isOpen: true, usageLimitEvidence: null }
+  expect(limits.assistant(limitAssistant('API Error: 429 Too Many Requests'), NOW, turn)).toBeNull()
+  expect(turn.usageLimitEvidence).toEqual({ cause: 'untyped' })
+  expect(
+    limits.result(
+      errorResult('API Error: 429 Too Many Requests', fields),
+      NOW,
+      true,
+      turn.usageLimitEvidence,
+      undefined,
+      attempt
+    )
+  ).toBeNull()
+})
+
+it('still classifies untyped rate limits with meter, refusal, or limit-line evidence and explicit quota without a meter', () => {
+  const fields = { api_error_status: 429, terminal_reason: 'api_error' }
+
+  const meterLimits = new ClaudeUsageLimits()
+  const meterTurn = { usageLimitAttempt: {}, isOpen: true, usageLimitEvidence: null }
+  expect(meterLimits.assistant(limitAssistant('API Error: 429'), NOW, meterTurn)).toBeNull()
+  meterLimits.observe(
+    rejection('five_hour', 'rejected', NOW / 1000 + 3600),
+    NOW,
+    meterTurn.usageLimitAttempt
+  )
+  const meterRow = meterLimits.result(
+    errorResult('API Error: 429', fields),
+    NOW,
+    true,
+    meterTurn.usageLimitEvidence,
+    undefined,
+    meterTurn.usageLimitAttempt
+  )
+  expect(readAgentSessionFailureFact(meterRow?.failure)).toMatchObject({
+    kind: 'usageLimitReached',
+    usageLimit: {
+      window: 'session',
+      resetsAt: NOW + 3_600_000,
+      blockers: [{ provider: 'claude', scope: '5h', resetsAt: NOW + 3_600_000 }]
+    }
+  })
+
+  const refusalLimits = new ClaudeUsageLimits()
+  const refusal = refusalLimits.assistant(
+    limitAssistant('You’ve hit your session limit · resets 2am (UTC)'),
+    NOW
+  )!
+  const refusalRow = refusalLimits.result(errorResult('API Error: 429', fields), NOW, true, {
+    cause: 'untyped',
+    refusal
+  })
+  expect(readAgentSessionFailureFact(refusalRow?.failure)).toMatchObject({
+    kind: 'usageLimitReached',
+    usageLimit: refusal.failure.usageLimit
+  })
+
+  const lineLimits = new ClaudeUsageLimits()
+  const lineTurn = { usageLimitAttempt: {}, isOpen: true, usageLimitEvidence: null }
+  expect(lineLimits.assistant(limitAssistant('API Error: 429'), NOW, lineTurn)).toBeNull()
+  const lineRow = lineLimits.result(
+    errorResult('You’ve hit your session limit · resets 2am (UTC)', fields),
+    NOW,
+    true,
+    lineTurn.usageLimitEvidence,
+    undefined,
+    lineTurn.usageLimitAttempt
+  )
+  expect(readAgentSessionFailureFact(lineRow?.failure)).toMatchObject({
+    kind: 'usageLimitReached',
+    usageLimit: {
+      window: 'session',
+      resetsAt: NOW + 7_200_000,
+      blockers: [{ provider: 'claude', scope: '5h', resetsAt: NOW + 7_200_000 }]
+    }
+  })
+
+  const quotaRow = new ClaudeUsageLimits().result(
+    errorResult('Usage limit reached', fields),
+    NOW,
+    true,
+    { cause: 'quota' }
+  )
+  expect(readAgentSessionFailureFact(quotaRow?.failure)).toMatchObject({
+    kind: 'usageLimitReached',
+    usageLimit: {}
+  })
 })

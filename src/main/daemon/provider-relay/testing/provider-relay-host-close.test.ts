@@ -20,10 +20,7 @@ import {
   installProviderRelayRunGate,
   providerRelayRunLiveness
 } from '../../../provider-relay/provider-relay-run-liveness'
-import {
-  ProviderRelayCloseState,
-  stopProviderRelaysForCompleteQuit
-} from '../provider-relay-close-state'
+import { ProviderRelayCloseState } from '../provider-relay-close-state'
 import { ProviderRelayHost } from '../provider-relay-host'
 import type { ProviderRelayDirectory } from '../provider-relay-directory'
 
@@ -99,69 +96,6 @@ function fakeManagedProcess(
 }
 
 describe('ProviderRelayHost.close', () => {
-  it.each([
-    ['', 'its undelivered exit without stdout'],
-    ['{"method":"quit/replay","params":{"text":"unread output"}}\n', 'its unacknowledged output']
-  ])('stops the agent on complete quit and keeps its outcome (%j, %s)', async (output) => {
-    const dir = await mkdtemp(join(tmpdir(), 'orca-relay-quit-replay-'))
-    tempDirs.push(dir)
-    const managed = fakeManagedProcess(() => ({ root: 'exited', tree: 'exited' }))
-    const host = new ProviderRelayHost({
-      runtimeDir: dir,
-      appVersion: '1.0.0',
-      entryPath: null,
-      platform: 'linux',
-      acceptsWork: () => true,
-      onLiveCountChanged: () => {},
-      log: () => {},
-      prepareDirectory: async () => ({
-        directory: dir,
-        spawn: () => managed,
-        reaper: () => ({
-          capture: async () => {},
-          reap: async () => 'exited',
-          treeVerdict: 'exited',
-          forcedReapAttempted: false
-        })
-      })
-    })
-    try {
-      const spawned = await host.spawn(
-        {
-          command: '/usr/bin/codex',
-          args: ['app-server'],
-          cwd: dir,
-          env: {},
-          ownerExecutable: '/usr/local/bin/orca-provider-exec'
-        },
-        'chat-quit-replay',
-        undefined,
-        'codex-app-server'
-      )
-      expect(spawned).toHaveProperty('relayId')
-      if (!('relayId' in spawned) || !(managed.child.stdout instanceof PassThrough)) {
-        throw new Error('Relay fixture lacks a stdout stream')
-      }
-      managed.child.stdout.end(output)
-      await stopProviderRelaysForCompleteQuit(host)
-      expect(managed.rootExitObserved).toBe(true)
-      expect(host.idle()).toBe(false)
-
-      const socket = new PassThrough()
-      const chunks: string[] = []
-      socket.on('data', (chunk: Buffer) => chunks.push(chunk.toString()))
-      const attached = await host.attach('next-client', { socket }, spawned.relayId, 0)
-      expect(attached.exit).not.toBeNull()
-      expect(chunks.join('')).toContain('relayExit')
-      if (output) {
-        expect(chunks.join('')).toContain('unread output')
-      }
-      socket.destroy()
-    } finally {
-      await host.dispose()
-    }
-  })
-
   it('keeps the relay registered and returns false until both root and descendant tree are proven exited', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'orca-relay-host-close-'))
     tempDirs.push(dir)
@@ -567,7 +501,7 @@ describe('ProviderRelayHost.close', () => {
   it.skipIf(process.platform === 'win32')(
     'settles an unobservable supervised POSIX close on retry only once its process group is empty',
     async () => {
-      const groupMember = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], {
+      const groupMember = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60_000)'], {
         detached: true,
         stdio: 'ignore'
       })
@@ -752,5 +686,163 @@ describe('ProviderRelayHost.close', () => {
       clock.mockRestore()
       await host.dispose()
     }
+  })
+
+  it('waits out an in-flight close on attach and returns a non-null exit stamped closed', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'orca-relay-host-attach-close-'))
+    tempDirs.push(dir)
+
+    let finishClose = (): void => {}
+    const host = new ProviderRelayHost({
+      runtimeDir: dir,
+      appVersion: '1.0.0',
+      entryPath: null,
+      platform: 'linux',
+      acceptsWork: () => true,
+      onLiveCountChanged: () => {},
+      log: () => {},
+      prepareDirectory: async () => ({
+        directory: dir,
+        spawn: () => {
+          const proc = fakeManagedProcess(() => ({ root: 'exited', tree: 'exited' }))
+          const listeners: Parameters<ManagedProviderProcess['onExit']>[0][] = []
+          const origOnExit = proc.onExit.bind(proc)
+          proc.onExit = (listener) => {
+            listeners.push(listener)
+            origOnExit(listener)
+          }
+          proc.close = () =>
+            new Promise<ProviderProcessCloseResult>((resolve) => {
+              finishClose = () => {
+                for (const listener of listeners) {
+                  listener({ code: 0, signal: null, processless: false })
+                }
+                proc.child.stdout.push(null)
+                resolve({ root: 'exited', tree: 'exited' })
+              }
+            })
+          return proc
+        },
+        reaper: () => ({
+          capture: async () => {},
+          reap: async () => 'exited',
+          treeVerdict: 'exited',
+          forcedReapAttempted: false
+        })
+      })
+    })
+
+    const spawned = await host.spawn(
+      {
+        command: '/usr/bin/codex',
+        args: ['app-server'],
+        cwd: dir,
+        env: {},
+        ownerExecutable: '/usr/local/bin/orca-provider-exec'
+      },
+      'chat-attach-during-close',
+      undefined,
+      'codex-app-server'
+    )
+    expect('relayId' in spawned).toBe(true)
+    if (!('relayId' in spawned)) {
+      return
+    }
+
+    const closing = host.close(spawned.relayId, undefined)
+    let attached = false
+    const attaching = host
+      .attach('client-1', { socket: new PassThrough() }, spawned.relayId, 0)
+      .then((result) => {
+        attached = true
+        return result
+      })
+    await new Promise<void>((resolve) => setImmediate(resolve))
+    expect(attached).toBe(false)
+
+    finishClose()
+    const [result, closed] = await Promise.all([attaching, closing])
+    expect(result.exit).toEqual({ code: 0, signal: null, closed: true })
+    expect(closed).toBe(true)
+    await host.dispose()
+  })
+
+  it('does not leave the relay attached when the attach stream closes during an in-flight close', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'orca-relay-host-attach-closed-stream-'))
+    tempDirs.push(dir)
+
+    let finishClose = (): void => {}
+    const host = new ProviderRelayHost({
+      runtimeDir: dir,
+      appVersion: '1.0.0',
+      entryPath: null,
+      platform: 'linux',
+      acceptsWork: () => true,
+      onLiveCountChanged: () => {},
+      log: () => {},
+      prepareDirectory: async () => ({
+        directory: dir,
+        spawn: () => {
+          const proc = fakeManagedProcess(() => ({ root: 'exited', tree: 'unverifiable' }))
+          const listeners: Parameters<ManagedProviderProcess['onExit']>[0][] = []
+          const origOnExit = proc.onExit.bind(proc)
+          proc.onExit = (listener) => {
+            listeners.push(listener)
+            origOnExit(listener)
+          }
+          proc.close = () =>
+            new Promise<ProviderProcessCloseResult>((resolve) => {
+              finishClose = () => {
+                for (const listener of listeners) {
+                  listener({ code: 0, signal: null, processless: false })
+                }
+                proc.child.stdout.push(null)
+                resolve({ root: 'exited', tree: 'unverifiable' })
+              }
+            })
+          return proc
+        },
+        reaper: () => ({
+          capture: async () => {},
+          reap: async () => 'unverifiable',
+          treeVerdict: 'unverifiable',
+          forcedReapAttempted: false
+        })
+      })
+    })
+
+    const spawned = await host.spawn(
+      {
+        command: '/usr/bin/codex',
+        args: ['app-server'],
+        cwd: dir,
+        env: {},
+        ownerExecutable: '/usr/local/bin/orca-provider-exec'
+      },
+      'chat-attach-stream-closed-during-close',
+      undefined,
+      'codex-app-server'
+    )
+    expect('relayId' in spawned).toBe(true)
+    if (!('relayId' in spawned)) {
+      return
+    }
+
+    const closing = host.close(spawned.relayId, undefined)
+    const socket = new PassThrough()
+    const attaching = host.attach('client-1', { socket }, spawned.relayId, 0)
+    await new Promise<void>((resolve) => setImmediate(resolve))
+
+    const socketClosed = once(socket, 'close')
+    socket.destroy()
+    await socketClosed
+
+    finishClose()
+    await expect(attaching).rejects.toThrow('Relay attach stream closed')
+    await expect(closing).resolves.toBe(false)
+    const listed = host.list([spawned.relayId]).relays
+    expect(listed).toHaveLength(1)
+    expect(listed[0].attached).toBe(false)
+    await host.dispose()
   })
 })

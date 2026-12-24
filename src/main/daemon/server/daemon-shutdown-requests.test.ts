@@ -33,7 +33,11 @@ it.each(['control pair', 'stream'] as const)(
       lifecycle: { retireAfterIdleReply }
     } as unknown as Parameters<typeof answerShutdownIfIdle>[0]
 
-    const decision = answerShutdownIfIdle(options, clientId, 'request', true)
+    const decision = answerShutdownIfIdle(options, clientId, {
+      id: 'request',
+      type: 'shutdownIfIdle',
+      payload: { stopProviderRelays: true }
+    })
     await closureStarted.promise
     if (replacement === 'control pair') {
       connected = { ...client, controlSocket: new Socket(), streamSocket: new Socket() }
