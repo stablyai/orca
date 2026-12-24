@@ -3,6 +3,9 @@ import type { LanguageFamilyId } from './language-grammar-registry'
 const SLASH_COMMENT = String.raw`\/\/.*|\/\*[\s\S]*?(?:\*\/|$)`
 // `#[` opens a PHP attribute.
 const HASH_COMMENT = String.raw`(?<=^|[\s,(])#(?!\[).*`
+// Java text blocks, C# raw strings and Python triple-quoted strings.
+const TRIPLE_DOUBLE_QUOTED = String.raw`"""(?:\\[\s\S]|[^\\])*?(?:"""|\\?$)`
+const TRIPLE_SINGLE_QUOTED = String.raw`'''(?:\\[\s\S]|[^\\])*?(?:'''|\\?$)`
 const DOUBLE_QUOTED = String.raw`"(?:\\[\s\S]|[^"\\\n])*(?:"|\\$)`
 const SINGLE_QUOTED = String.raw`'(?:\\[\s\S]|[^'\\\n])*(?:'|\\$)`
 // One character only, so Rust lifetimes (`&'a str`) and C++ digit separators (`1'000`) stay code.
@@ -13,6 +16,10 @@ const GO_RAW_STRING = '`[^`]*(?:`|$)'
 const REGEX_LITERAL = String.raw`(?<=[=(,:[!&|?{;>]\s*)\/(?:\\.|\[(?:\\.|[^\]\\\n])*\]|[^/\\[\n])+\/`
 
 const characterLanguage = new RegExp(`${SLASH_COMMENT}|${DOUBLE_QUOTED}|${CHARACTER}`, 'g')
+const textBlockLanguage = new RegExp(
+  `${SLASH_COMMENT}|${TRIPLE_DOUBLE_QUOTED}|${DOUBLE_QUOTED}|${CHARACTER}`,
+  'g'
+)
 const hashLanguage = new RegExp(`${HASH_COMMENT}|${DOUBLE_QUOTED}|${SINGLE_QUOTED}`, 'g')
 
 const NON_CODE: Record<LanguageFamilyId, RegExp> = {
@@ -22,10 +29,13 @@ const NON_CODE: Record<LanguageFamilyId, RegExp> = {
   ),
   go: new RegExp(`${SLASH_COMMENT}|${DOUBLE_QUOTED}|${CHARACTER}|${GO_RAW_STRING}`, 'g'),
   rust: characterLanguage,
-  java: characterLanguage,
+  java: textBlockLanguage,
   cpp: characterLanguage,
-  csharp: characterLanguage,
-  python: hashLanguage,
+  csharp: textBlockLanguage,
+  python: new RegExp(
+    `${HASH_COMMENT}|${TRIPLE_DOUBLE_QUOTED}|${TRIPLE_SINGLE_QUOTED}|${DOUBLE_QUOTED}|${SINGLE_QUOTED}`,
+    'g'
+  ),
   ruby: hashLanguage,
   bash: hashLanguage,
   php: new RegExp(`${SLASH_COMMENT}|${HASH_COMMENT}|${DOUBLE_QUOTED}|${SINGLE_QUOTED}`, 'g')

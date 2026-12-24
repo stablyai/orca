@@ -7,6 +7,9 @@ const MAX_ANNOTATION_LINES = 80
 const MAX_ANNOTATION_CHARS = 5000
 
 const ANNOTATION_LINE = /^\s*(?:@[\w.]+|#\[)/
+// Covers type arguments (`@Input<Order>()`) and chained calls (`@app.route("/").get`).
+const ANNOTATION_NAME = /^(?:[@.][\w.$]+(?:<[^()]*>)?|#(?=\[))\s*/
+const END_MARKER = '\0'
 
 /** Start of the topmost annotation, decorator or attribute line above `declarationStart`, or `declarationStart` itself. */
 export function annotationsStart(
@@ -32,38 +35,38 @@ export function previousLineStart(sourceText: string, pos: number): number {
 
 /** The line that opens the annotations closed just above `end`; null when that line closes none. */
 function annotationStart(sourceText: string, end: number, family: LanguageFamilyId): number | null {
-  const lastStart = previousLineStart(sourceText, end)
-  const lastLine = sourceText.slice(lastStart, end - 1)
-  if (lastLine.length <= MAX_ANNOTATION_CHARS && /[)\]]\s*$/.test(stripNonCode(lastLine, family))) {
-    const opener = family === 'csharp' ? /^\s*\[/ : ANNOTATION_LINE
-    let start = lastStart
-    let lineEnd = end - 1
-    for (
-      let lines = 0;
-      lines < MAX_ANNOTATION_LINES && end - start <= MAX_ANNOTATION_CHARS;
-      lines += 1
+  const opener = family === 'csharp' ? /^\s*\[/ : ANNOTATION_LINE
+  let start = previousLineStart(sourceText, end)
+  let lineEnd = end - 1
+  const lastLine = sourceText.slice(start, lineEnd)
+  // Only a closing bracket can end an annotation opened further up.
+  const maxLines = /[)\]]/.test(lastLine) ? MAX_ANNOTATION_LINES : 1
+  for (let lines = 0; lines < maxLines && end - start <= MAX_ANNOTATION_CHARS; lines += 1) {
+    if (
+      opener.test(sourceText.slice(start, lineEnd)) &&
+      isOnlyAnnotations(sourceText.slice(start, end - 1), family)
     ) {
-      if (
-        opener.test(sourceText.slice(start, lineEnd)) &&
-        isOnlyAnnotations(stripNonCode(sourceText.slice(start, end - 1), family))
-      ) {
-        return start
-      }
-      if (start === 0) {
-        break
-      }
-      lineEnd = start - 1
-      start = previousLineStart(sourceText, start)
+      return start
     }
+    if (start === 0) {
+      break
+    }
+    lineEnd = start - 1
+    start = previousLineStart(sourceText, start)
   }
-  return ANNOTATION_LINE.test(lastLine) ? lastStart : null
+  return null
 }
 
 /** Rejects `@observable total = sum(...)`, whose closing paren belongs to a declaration. */
-function isOnlyAnnotations(code: string): boolean {
-  let rest = code.trim()
+function isOnlyAnnotations(text: string, family: LanguageFamilyId): boolean {
+  // An unclosed string swallows the marker: the text then began inside that string.
+  const code = stripNonCode(`${text}\n${END_MARKER}`, family)
+  if (!code.endsWith(END_MARKER)) {
+    return false
+  }
+  let rest = code.slice(0, -END_MARKER.length).trim()
   while (rest) {
-    const name = /^(?:@[\w.]+|#(?=\[))\s*/.exec(rest)?.[0] ?? ''
+    const name = ANNOTATION_NAME.exec(rest)?.[0] ?? ''
     rest = rest.slice(name.length)
     if (/^[([]/.test(rest)) {
       const length = bracketGroupLength(rest)
