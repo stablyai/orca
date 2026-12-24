@@ -258,7 +258,6 @@ export function claudeStructuredLaunchPart(
       resumedWithoutRouter === undefined
         ? await claudeResumesBesideKeptAgent(resumes, launchHome, kept?.home, resumesKept)
         : { resumesTranscript: resumedWithoutRouter }
-    const freshSpawnRefusal = unprepared ?? historyElsewhere
     if (fork?.throughEntryId && !resumesTranscript && !unprepared) {
       // Fork sources must pass the same account-history check as resumes.
       await claudeLaunchResumesTranscript({
@@ -287,7 +286,7 @@ export function claudeStructuredLaunchPart(
         account: accountRecipe.route === 'managed' ? 'managed' : 'system',
         accountRecipe,
         ...(kept ? { keptAccountRecipe: kept } : {}),
-        ...(freshSpawnRefusal ? { freshSpawnRefusal } : {}),
+        freshSpawnRefusal: unprepared ?? historyElsewhere,
         options: {
           ...CLAUDE_STRUCTURED_BASE_OPTIONS,
           ...permission,
