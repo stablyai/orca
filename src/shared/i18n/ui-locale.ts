@@ -1,4 +1,9 @@
-import { UI_LANGUAGE_SYSTEM, isPluginUiLanguage, type UiLanguage } from './ui-language'
+import {
+  UI_LANGUAGE_SYSTEM,
+  UI_LANGUAGE_UKRAINIAN,
+  isPluginUiLanguage,
+  type UiLanguage
+} from './ui-language'
 
 export const SUPPORTED_UI_LOCALES = [
   'en',
@@ -14,6 +19,10 @@ export const SUPPORTED_UI_LOCALES = [
   'de'
 ] as const
 export type SupportedUiLocale = (typeof SUPPORTED_UI_LOCALES)[number]
+
+// Partial desktop translations are opt-in: system detection can still suggest a community pack.
+export const DESKTOP_UI_LOCALES = [...SUPPORTED_UI_LOCALES, UI_LANGUAGE_UKRAINIAN] as const
+export type DesktopUiLocale = (typeof DESKTOP_UI_LOCALES)[number]
 
 export const DEFAULT_UI_LOCALE: SupportedUiLocale = 'en'
 
@@ -133,7 +142,7 @@ export function resolveUiLocale(
   }
   // Built-in UI language values are their own locale codes; only 'system' needs detection.
   return (
-    SUPPORTED_UI_LOCALES.find((locale) => locale === language) ??
+    DESKTOP_UI_LOCALES.find((locale) => locale === language) ??
     normalizeSupportedUiLocale(systemLocale)
   )
 }
