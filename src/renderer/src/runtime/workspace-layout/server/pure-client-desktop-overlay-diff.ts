@@ -5,11 +5,14 @@ import type { BrowserPage } from '../../../../../shared/browser/workspaces/brows
 import {
   pureClientDraftTabKey,
   type PureClientDesktopBrowserTabMeta,
-  type PureClientDesktopOverlayPatch
+  type PureClientDesktopOverlayPatch,
+  type PureClientTabSelection
 } from '../../../../../shared/workspace-session/pure-client-desktop-overlay'
 import type { PersistedOpenFile } from '../../../../../shared/workspace-session/workspace-session-state-types'
 import { isEditDroppedOnClose } from '@/components/editor/save/flush/edits-dropped-on-close'
 import { buildPersistedBrowserPagesByWorkspace } from '@/lib/workspace/persistence/workspace-session-browser-tabs'
+import { structuralValuesEqual } from '../../../../../shared/collections/structural-value-equality'
+import { frameDrawnServerWorkspaceIds } from '../../web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
 import { mirroredRuntimeEnvironmentIdForWorkspace } from '../../web-session-tabs-sync/workspace-selection/mirrored-workspace-owner'
 import { areDesktopPages } from './desktop-own-browser-tab'
 
@@ -199,4 +202,40 @@ export function diffBrowserOverlayEntries(
     ...(Object.keys(browserTabMetaSet).length > 0 ? { browserTabMetaSet } : {}),
     ...(browserTabMetaRemove.length > 0 ? { browserTabMetaRemove } : {})
   }
+}
+
+/** Only workspaces this window draws: its copy of another window's workspace is stale. */
+export function diffTabSelectionEntries(
+  state: Pick<AppState, 'groupsByWorktree' | 'activeGroupIdByWorktree'>,
+  environmentId: string,
+  sentSelection: Map<string, PureClientTabSelection>
+): Pick<PureClientDesktopOverlayPatch, 'tabSelectionSet'> {
+  const drawn = frameDrawnServerWorkspaceIds(environmentId) ?? new Set<string>()
+  const tabSelectionSet: Record<string, PureClientTabSelection> = {}
+  for (const worktreeId of drawn) {
+    const activeGroupId = state.activeGroupIdByWorktree?.[worktreeId]
+    const groups: Record<string, { activeTabId: string; recentTabIds: readonly string[] }> = {}
+    for (const group of state.groupsByWorktree?.[worktreeId] ?? []) {
+      if (group.activeTabId) {
+        groups[group.id] = {
+          activeTabId: group.activeTabId,
+          recentTabIds: group.recentTabIds ?? []
+        }
+      }
+    }
+    if (Object.keys(groups).length === 0) {
+      continue
+    }
+    const selection = { ...(activeGroupId ? { activeGroupId } : {}), groups }
+    if (!structuralValuesEqual(sentSelection.get(worktreeId), selection)) {
+      sentSelection.set(worktreeId, selection)
+      tabSelectionSet[worktreeId] = selection
+    }
+  }
+  for (const worktreeId of sentSelection.keys()) {
+    if (!drawn.has(worktreeId)) {
+      sentSelection.delete(worktreeId)
+    }
+  }
+  return Object.keys(tabSelectionSet).length > 0 ? { tabSelectionSet } : {}
 }
