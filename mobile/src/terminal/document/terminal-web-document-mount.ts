@@ -239,7 +239,7 @@ function startPageDocument(
     createImageAddon: () =>
       new ImageAddon({
         ...buildInlineImageAddonOptions(),
-        // Half of desktop's decoded-pixel pool: a phone's web view is killed at a few hundred MB.
+        // Half of desktop's, as iOS kills a heavy page; also refuses Kitty placeholder images over 4 MP.
         storageLimit: 16,
         sixelSupport: false
       }),
