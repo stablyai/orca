@@ -22,10 +22,13 @@ import {
   rebuildMissingSettingsFile,
   reconcileSettingsFile,
   recordPendingSettings,
-  settlePendingSettings,
-  unusedSettingsFileKeys,
-  type SettingsFileValues
+  settlePendingSettings
 } from './settings-file-reconcile'
+import {
+  settingsFileContent,
+  settingsFileEdits,
+  type SettingsFileContent
+} from './settings-file-names'
 import { watchSettingsFile, type SettingsFileWatch } from './settings-file-watch'
 
 const WRITE_DELAY_MS = 250
@@ -50,8 +53,8 @@ export class SettingsFileService {
   private readonly defaults: GlobalSettings
   private readonly appliedListeners = new Set<SettingsFileAppliedListener>()
   private readonly statusListeners = new Set<SettingsFileStatusListener>()
-  private values: SettingsFileValues | null = null
-  private lastText: string | null = null
+  /** Null while the file is missing or cannot be read. */
+  private content: SettingsFileContent | null = null
   private status: Omit<SettingsFileStatus, 'path' | 'displayPath' | 'pendingCount'> = {
     state: 'missing',
     ignoredKeys: [],
@@ -73,7 +76,12 @@ export class SettingsFileService {
       if (this.applying) {
         return
       }
-      const state = recordPendingSettings(this.readState(), previous, next, this.values)
+      const state = recordPendingSettings(
+        this.readState(),
+        previous,
+        next,
+        this.content?.values ?? null
+      )
       if (state) {
         this.saveState(state)
         // Once closed, a last change stays pending and is written at the next launch.
@@ -219,33 +227,31 @@ export class SettingsFileService {
   private async read(): Promise<SettingsFileRead> {
     const read = await readSettingsFile(this.path)
     if (read.kind !== 'ok') {
-      this.values = null
-      this.lastText = null
+      this.content = null
       this.setFileStatus({
         state: read.kind,
         readError: read.kind === 'unreadable' ? read.error : undefined
       })
       return read
     }
-    if (read.text === this.lastText) {
+    if (read.text === this.content?.text) {
       return read
     }
     const parsed = parseSettingsFile(read.text)
     if (!parsed.ok) {
-      this.values = null
-      this.lastText = null
+      this.content = null
       this.setFileStatus({ state: 'unreadable', mistake: parsed.mistake })
       return { kind: 'unreadable' }
     }
-    this.values = parsed.values
-    this.lastText = read.text
+    const content = settingsFileContent(read.text, parsed.entries)
+    this.content = content
     const { updates, state } = reconcileSettingsFile({
-      values: parsed.values,
+      values: content.values,
       current: this.store.getSettings(),
       defaults: this.defaults,
       state: this.readState()
     })
-    this.setFileStatus({ state: 'ok', ...unusedSettingsFileKeys(parsed.values) })
+    this.setFileStatus({ state: 'ok', ...content.unused })
     this.apply(updates, state)
     return read
   }
@@ -283,7 +289,8 @@ export class SettingsFileService {
   }
 
   private async writePending({ create = false } = {}): Promise<void> {
-    if (!create && Object.keys(this.readState().pending).length === 0) {
+    const hasPending = Object.keys(this.readState().pending).length > 0
+    if (!create && !hasPending && !this.content?.renames.length) {
       this.status = { ...this.status, writeError: undefined }
       return
     }
@@ -291,9 +298,10 @@ export class SettingsFileService {
       await withSettingsFileLock(this.path, () => this.writeLatest(create))
     } catch (error) {
       // The changes stay pending in the profile and are retried.
+      // Old names keep working, so failing to rename them is nothing to report.
       this.status = {
         ...this.status,
-        writeError: errorMessage(error)
+        writeError: create || hasPending ? errorMessage(error) : undefined
       }
     }
   }
@@ -308,24 +316,26 @@ export class SettingsFileService {
       if (read.kind === 'missing') {
         this.saveState(rebuildMissingSettingsFile(this.store.getSettings(), this.defaults))
       }
-      const values = this.values ?? new Map<string, unknown>()
-      const written = this.store.getSettings()
-      const edits = pendingSettingsFileEdits(this.readState(), written, values)
+      const { values, renames } = this.content ?? settingsFileContent('', new Map())
+      const edits = pendingSettingsFileEdits(this.readState(), this.store.getSettings(), values)
       const mustCreate = create && read.kind === 'missing'
-      if (edits.size > 0 || mustCreate) {
+      if (edits.size > 0 || renames.length > 0 || mustCreate) {
         const current = read.text ?? null
-        const text = editSettingsFile(current ?? '', edits)
+        const text = editSettingsFile(current ?? '', settingsFileEdits(edits), renames)
         if (!(await replaceSettingsFile(this.path, text, current))) {
           // Another program wrote the file meanwhile: read its version and patch that instead.
           continue
         }
         const parsed = parseSettingsFile(text)
-        this.values = parsed.ok ? parsed.values : null
-        this.lastText = parsed.ok ? text : null
-        this.setFileStatus({ state: 'ok', ...unusedSettingsFileKeys(this.values ?? values) })
+        this.content = parsed.ok ? settingsFileContent(text, parsed.entries) : null
+        this.setFileStatus({ state: 'ok', ...this.content?.unused })
       }
       this.saveState(
-        settlePendingSettings(this.readState(), this.store.getSettings(), this.values ?? values)
+        settlePendingSettings(
+          this.readState(),
+          this.store.getSettings(),
+          this.content?.values ?? values
+        )
       )
       this.status = { ...this.status, writeError: undefined }
       return
