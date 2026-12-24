@@ -5384,6 +5384,7 @@
         "keptMany": "Conservó {{count}} líneas que otros chats sobrescribieron",
         "keptOne": "Conservó una línea que otro chat sobrescribió",
         "owner": "Tú, en Ajustes",
+        "cli": "Desde la CLI de Orca",
         "secret": "{{author}} · No se puede deshacer: contenía un secreto",
         "tidied_one": "Ordenó {{count}} línea",
         "tidied_other": "Ordenó {{count}} líneas",
