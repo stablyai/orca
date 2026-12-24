@@ -117,6 +117,7 @@ describe('PR 5 manual bot holds and kept-reason receipt visibility', () => {
         bot: { botId: 'b1', runsIn: 'existing', resultsTo: 'none' }
       } as unknown as Automation
       const store = partialRuntimeStore({
+        getProjects: () => [],
         getRepos: () => [repo],
         getSettings: () => ({ workspaceCleanupPolicy: rules }),
         getGitHubCache: () => ({ pr: {}, issue: {} }),
