@@ -19,7 +19,7 @@ const VERIFY_RE =
 const AUTH_RE =
   /authentication failed|could not read username|could not read password|unable to get password|terminal prompts disabled|invalid username or token|bad credentials|permission denied \(publickey|host key verification failed/i
 const PERM_RE =
-  /permission denied|permission to .* denied|access denied|access is denied|\b403\b|protected branch|pre-receive hook declined|not authorized|write access to repository not granted|\b(?:eacces|eperm)\b/i
+  /permission denied|permission to .* denied|access denied|access is denied|returned error:\s*403\b|http(?:\s+status|\/\d(?:\.\d)?)?\s+403\b|protected branch|pre-receive hook declined|not authorized|write access to repository not granted|\b(?:eacces|eperm)\b/i
 const TIMEOUT_RE = /\b(?:etimedout|timed out|timeout)\b/i
 const NET_RE =
   /could not resolve host|network is unreachable|failed to connect|connection refused|connection reset|remote end hung up|unable to access|network error|could not read from remote repository|\b(?:econnrefused|econnreset|enotfound|eai_again|enetunreach|ehostunreach)\b/i

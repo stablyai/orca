@@ -304,13 +304,22 @@ describe('raw classification and workflow outcome owners', () => {
       rawStops.map(([, , , reason]) => ({ result: 'blocked', reason }))
     )
     const u = "fatal: unable to access 'https://github.com/o/r.git/': "
-    expect([
-      classify('push', 'push', `${u}The requested URL returned error: 403`),
-      classify('push', 'push', `${u}Could not resolve host: github.com`)
-    ]).toEqual([
+    const u403 = "fatal: unable to access 'https://example.org/o/issue-403.git/': "
+    const [perm, net] = [
       { result: 'failed', reason: 'permission' },
       { result: 'failed', reason: 'network' }
-    ])
+    ]
+    expect([
+      classify('push', 'push', `${u}The requested URL returned error: 403`),
+      classify('push', 'push', `${u403}The requested URL returned error: 403`),
+      classify('push', 'push', `${u}Could not resolve host: github.com`),
+      classify('push', 'push', `${u403}Could not resolve host: example.org`),
+      classify(
+        'push',
+        'push',
+        `${u403}Failed to connect to example.org port 443: Connection refused`
+      )
+    ]).toEqual([perm, perm, net, net, net])
     const st = {
       settings: mkSettings(true, SAMPLED),
       beginRemoteOperation: () => () => {},
