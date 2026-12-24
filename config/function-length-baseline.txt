@@ -661,6 +661,7 @@
 250 src/main/window/ownership/backend-window-host-restore.ts:createBackendWindowHostRestore
 250 src/main/window/ownership/desktop-window-host.ts:createDesktopWindowHost
 275 src/main/window/ownership/desktop-window-ownership-ipc.ts:installDesktopWindowOwnershipIpc
+225 src/main/window/ownership/secondary-window-quit-close.ts:installSecondaryWindowQuitCloseLifecycle
 225 src/main/window/ownership/workspace-agent-launch-router.ts:createWorkspaceAgentLaunchRouter
 275 src/main/window/presentation/webview-html-fullscreen-escape.ts:installWebviewHtmlFullscreenEscape
 225 src/main/window/renderer-recovery/renderer-recovery-reload-watchdog.ts:createRendererRecoveryReloadWatchdog
@@ -1542,6 +1543,7 @@
 275 src/renderer/src/components/terminal-quick-commands/TerminalQuickCommandDialog.tsx:TerminalQuickCommandDialog
 275 src/renderer/src/components/terminal/keyboard-shortcuts/terminal-workspace-keydown.ts:handleTerminalWorkspaceKeyDown
 275 src/renderer/src/components/terminal/workbench/use-terminal-watcher-effects.ts:useTerminalWatcherEffects
+225 src/renderer/src/components/terminal/workspace-files/use-terminal-editor-close-queue.ts:useTerminalEditorCloseQueue
 225 src/renderer/src/components/terminal/workspace-mounting/terminal-parking-pass-candidates.ts:collectTerminalParkingPassCandidates
 225 src/renderer/src/components/terminal/workspace-mounting/use-terminal-parking-pass.ts:(anonymous)
 275 src/renderer/src/components/terminal/workspace-mounting/use-terminal-parking-pass.ts:useTerminalParkingPass
