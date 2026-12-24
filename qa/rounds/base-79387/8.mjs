@@ -1,2 +1,2 @@
-import { run } from '../../letters-dialog.mjs'
-await run()
+import { run } from '../../drafts.mjs'
+await run('dr3', 'w13', 'trees13')

@@ -1,2 +1,2 @@
 import { run } from '../../drafts.mjs'
-await run()
+await run('dr3', 'w13', 'trees13')
