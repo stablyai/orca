@@ -1,3 +1,11 @@
+import {
+  workerSessionLaunchPreferences,
+  type WorkerSessionLaunchDefaults
+} from '../worker-session-launch-defaults'
+import {
+  structuredWorkerLaunchReceipt,
+  type OrchestrationWorkerLaunchReceipt
+} from '../launch/worker-launch-preferences'
 import type { RuntimeTerminalCreate } from '../../../../../../../../shared/terminal/runtime/runtime-terminal-create-contract'
 import type { AgentLaunchPreferences } from '../../../../../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
 import type { TuiAgent } from '../../../../../../../../shared/agent-launch/catalog/tui-agent'
@@ -22,7 +30,11 @@ type WorkerSurfaceFactoryArgs = {
   dispatchId: string
   terminalTitle: string
   parentPermission?: CoordinatorChatPermission
-  launch: { preferences?: AgentLaunchPreferences }
+  launch: {
+    preferences?: AgentLaunchPreferences
+    sessionDefaults?: WorkerSessionLaunchDefaults
+    receipt: OrchestrationWorkerLaunchReceipt
+  }
   effects: WorkerEffect[]
 }
 
@@ -47,13 +59,16 @@ export function workerSurfaceFactory(
     createStructuredSession: async ({ worktreeId }) => {
       recordSurfaceStage(worktreeId)
       const dispatch = args.db.getDispatchContextById(args.dispatchId)
+      const launchPreferences =
+        args.launch.preferences ??
+        workerSessionLaunchPreferences(args.launch.sessionDefaults, agent, 'structured')
       const session = await createStructuredWorkerSessionForWorktree({
         runtime: args.runtime,
         worktreeId,
         agent,
         dispatchId: args.dispatchId,
         parentPermission: args.parentPermission,
-        ...(args.launch.preferences ? { launchPreferences: args.launch.preferences } : {}),
+        ...(launchPreferences ? { launchPreferences } : {}),
         effects: args.effects,
         person: workerTabPerson(args.runtime.bots.list(), dispatch, worktreeId)
       })
@@ -67,17 +82,38 @@ export function workerSurfaceFactory(
     createTerminalAgent: async ({ worktreeId }) => {
       recordSurfaceStage(worktreeId)
       const dispatch = args.db.getDispatchContextById(args.dispatchId)
+      const defaults = args.launch.sessionDefaults
+      const openCodeModelLaunchSupported =
+        !args.launch.preferences && agent === 'opencode' && defaults?.agent === agent
+          ? await args.runtime
+              .probeOrchestrationOpenCodeModelLaunchSupport({
+                worktree: `id:${worktreeId}`,
+                model: defaults.preferences.model
+              })
+              .catch(() => false)
+          : undefined
+      const launchPreferences =
+        args.launch.preferences ??
+        (defaults?.agent === agent
+          ? workerSessionLaunchPreferences(defaults, agent, 'terminal', {
+              openCodeModelLaunchSupported,
+              commandOverride: args.runtime.requireStore().getSettings().agentCmdOverrides?.[agent]
+            })
+          : undefined)
       const terminal = await createExistingWorktreeWorkerTerminal({
         runtime: args.runtime,
         worktreeId,
         agent,
-        ...(args.launch.preferences ? { launchPreferences: args.launch.preferences } : {}),
+        ...(launchPreferences ? { launchPreferences } : {}),
         ...(startupPrompt ? { startupPrompt } : {}),
         ...(onStartupPromptCarry ? { onStartupPromptCarry } : {}),
         title: args.terminalTitle,
         effects: args.effects,
         person: workerTabPerson(args.runtime.bots.list(), dispatch, worktreeId)
       })
+      if (launchPreferences && !args.launch.preferences) {
+        args.launch.receipt = structuredWorkerLaunchReceipt(args.launch.receipt, launchPreferences)
+      }
       onTerminalCreation(terminal)
       return {
         handle: terminal.handle,

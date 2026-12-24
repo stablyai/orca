@@ -162,7 +162,7 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<u
       mode,
       parentPermission: args.parentPermission,
       agent,
-      launch,
+      launch: { ...launch, sessionDefaults: args.parentLaunchDefaults },
       effects,
       onStage,
       followUp:

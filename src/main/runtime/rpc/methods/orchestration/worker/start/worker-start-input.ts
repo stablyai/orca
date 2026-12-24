@@ -10,6 +10,7 @@ import type { OrchestrationEntryCaller } from '../../../../../orchestration/addr
 import type { OrchestrationPartyIdentity as OrchestrationCallerIdentity } from '../../../../../../../shared/orchestration/mailbox/orchestration-party-identity'
 import type { AgentLaunchModeReceipt as WorkerStartModeReceipt } from '../../../../../../../shared/agent-launch/contracts/agent-launch-intent'
 import type { CoordinatorChatPermission } from './worker-chat-permission'
+import type { WorkerSessionLaunchDefaults } from './worker-session-launch-defaults'
 import type { WorkerStartMutation } from './worker-start-mutation'
 import type { WorkerFollowUp } from '../follow-up/worker-follow-up-placement'
 import type { z } from 'zod'
@@ -38,6 +39,7 @@ export type LocalWorkerStartRequest = {
   /** Settings-driven; the executing host still gets to refuse below. */
   mode: WorkerStartModeReceipt
   parentPermission: CoordinatorChatPermission | undefined
+  parentLaunchDefaults?: WorkerSessionLaunchDefaults
   /** Stamped on the Dispatch so the workers this one starts start as chats too. */
   chatLineage?: boolean
   /** Set when a worker starts its own helper; the helper reports to this Dispatch. */
