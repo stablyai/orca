@@ -20,10 +20,11 @@ import {
 
 export function ConversationTabCommentGroup({
   group,
+  resolvedReplyingTo,
   ...commentCardProps
-}: { group: PRCommentGroup } & Omit<
+}: { group: PRCommentGroup; resolvedReplyingTo: number | null } & Omit<
   ConversationTabCommentCardProps,
-  'comment' | 'isReply'
+  'comment' | 'isReply' | 'isReplying'
 >): React.JSX.Element {
   const t = useTranslate()
   const cards =
@@ -32,12 +33,14 @@ export function ConversationTabCommentGroup({
           <ConversationTabCommentCard
             key={group.root.id}
             comment={group.root}
+            isReplying={resolvedReplyingTo === group.root.id}
             {...commentCardProps}
           />,
           ...group.replies.map((reply) => (
             <ConversationTabCommentCard
               key={reply.id}
               comment={reply}
+              isReplying={resolvedReplyingTo === reply.id}
               isReply
               {...commentCardProps}
             />
@@ -47,6 +50,7 @@ export function ConversationTabCommentGroup({
           <ConversationTabCommentCard
             key={group.comment.id}
             comment={group.comment}
+            isReplying={resolvedReplyingTo === group.comment.id}
             {...commentCardProps}
           />
         ]

@@ -1222,8 +1222,6 @@
         "template": "Modèle",
         "dismiss": "Ignorer",
         "notSent": "Impossible d’envoyer cela au bot. Réessayez.",
-        "notNow": "Pas maintenant",
-        "heading": "Nouveau bot",
         "runsOn": "S’exécute avec {{agent}}",
         "runsOnLike": "S’exécute avec {{agent}}, comme {{bot}}",
         "asksFor": "Demande {{agent}}",
@@ -1253,7 +1251,6 @@
         "noCalls": "Aucun appel pour l’instant",
         "lastCall": "Dernier appel {{ago}}",
         "copied": "Copié",
-        "copyUrl": "Copier l’URL",
         "copyFailed": "Réessayer la copie"
       },
       "memory": {
@@ -1264,15 +1261,15 @@
         "openMemory": "Ouvrir la mémoire"
       },
       "google": {
-        "receipt": {
-          "change": "Modifier"
-        },
         "path": {
           "title": "Comment effectuer la configuration ?",
           "doIt": "Le faire pour moi",
           "guideHere": "Me guider ici",
           "guideBrowser": "Me guider dans mon navigateur",
-          "doItNote": "{{bot}} fait les clics à votre place"
+          "doItNote": "{{bot}} fait les clics à votre place",
+          "guideBrowserHow": "Vous cliquez, guidé étape par étape ici",
+          "guideHereHow": "Vous cliquez, dans Orca",
+          "stays": "Votre connexion reste sur votre ordinateur."
         },
         "progress": {
           "heading": "Configuration de Google",
@@ -1280,7 +1277,12 @@
         },
         "continue": "Continuer",
         "connect": {
-          "signIn": "Se connecter à Google"
+          "signIn": "Se connecter à Google",
+          "finish": "Connectez-vous pour terminer",
+          "inOrca": "Dans Orca sur votre ordinateur",
+          "orOnComputer": "Pour utiliser {{email}}, connectez-vous sur votre ordinateur.",
+          "signedInAs": "Vous êtes connecté en tant que {{email}}.",
+          "whichAccount": "Quel compte {{bot}} doit-il utiliser ?"
         },
         "connected": {
           "heading": "Google connecté"
@@ -1298,7 +1300,8 @@
           "copyForAdmin": "Copier pour votre administrateur",
           "checkAgain": "Revérifier",
           "continue": "Continuer",
-          "startOver": "Recommencer"
+          "startOver": "Recommencer",
+          "orOnComputer": "{{action}} dans Orca sur votre ordinateur"
         },
         "otherAccount": "Changer de compte",
         "letMe": "Je m’occupe de cette étape",
@@ -1340,6 +1343,15 @@
             "type": "Type d’application : <b>Application de bureau</b>, puis <b>Créer</b>.",
             "agent": "Si vous voyez <b>Utiliser ce client pour un agent basé sur l’IA</b>, cochez-le.",
             "download": "Cliquez sur <b>Télécharger le fichier JSON</b>. Orca enregistre la clé."
+          },
+          "branding": {
+            "accept": "Cochez <b>J’accepte</b>, puis <b>Créer</b>",
+            "app": "Nom de l’application <b>Orca</b>",
+            "begin": "Cliquez sur <b>Commencer</b>",
+            "emails": "Votre propre e-mail pour <b>l’assistance</b> et le <b>contact</b>",
+            "isEither": "Audience <b>Externe</b> pour Gmail, <b>Interne</b> pour un compte professionnel",
+            "isExternal": "Audience <b>Externe</b>",
+            "isInternal": "Audience <b>Interne</b>"
           }
         },
         "blocker": {
@@ -1354,31 +1366,38 @@
           "needsPermission": "Presque terminé : autorisez {{services}}. Google affiche une case pour chacun ; cochez-les toutes.",
           "apiOff": "Désactivé dans Google Cloud : {{services}}.",
           "adminBlocked": "L’administrateur Google de votre entreprise a bloqué {{services}}.",
-          "checkFailed": "Orca n’a pas pu vérifier {{services}}."
+          "checkFailed": "Orca n’a pas pu vérifier {{services}}.",
+          "pausedHere": "En pause ici. Tout ce qui a été fait est enregistré."
         },
-        "adminRequest": "Veuillez définir cette app Google comme « Fiable » dans la console d’administration (Sécurité › Commandes des API › Gérer l’accès des applications tierces) : {{clientId}}"
+        "adminRequest": "Veuillez définir cette app Google comme « Fiable » dans la console d’administration (Sécurité › Commandes des API › Gérer l’accès des applications tierces) : {{clientId}}",
+        "account": {
+          "which": "Quel compte Google ?"
+        },
+        "capsule": {
+          "stopped": "Configuration Google arrêtée"
+        },
+        "changeAccount": "Utiliser un autre compte Google",
+        "changeServices": "Modifier ce que {{bot}} peut utiliser",
+        "connectHow": "{{bot}} le configure pour vous dans Google Cloud.",
+        "connectTitle": "Connecter Google",
+        "dontSetUp": "Ne pas configurer Google",
+        "endedCapsule": "Configuration Google terminée",
+        "fallbackTitle": "Configuration Google",
+        "keepChatting": "Vous pouvez continuer à discuter.",
+        "letBot": "Laisser {{bot}} s’en charger",
+        "paused": "La configuration Google est en pause",
+        "savedSoFar": "Tout ce qui a été fait est enregistré.",
+        "services": {
+          "canUse": "Que peut utiliser {{bot}} ?",
+          "changesToo": "Il peut lire et modifier ce que vous choisissez.",
+          "findsNames": "Il recherche aussi des noms dans vos contacts."
+        },
+        "stopSetup": "Arrêter la configuration"
       },
       "importDone": {
-        "heading": "Import terminé",
         "title": "{{name}} a été importé depuis {{app}}",
-        "open": "Ouvrir",
-        "stayed": "Toujours dans {{app}} : {{things}}. Rien n’a été modifié dans {{app}}.",
         "unchanged": "Rien n’a été modifié dans {{app}}.",
-        "paused": "Les automatisations sont en pause pour que rien ne s’exécute deux fois. Activez-les une fois l’ancien bot désactivé dans {{app}}.",
         "soulOnComputer": "Ouvrez l’âme et la mémoire dans Orca sur votre ordinateur."
-      },
-      "importPlan": {
-        "comes": "À importer",
-        "changed": "À importer avec des modifications",
-        "already": "Déjà présent",
-        "stays": "Reste dans {{app}}",
-        "fromAgain": "Depuis {{app}}, à nouveau",
-        "from": "Depuis {{app}}",
-        "selected": "{{chosen}} sur {{total}} sélectionnés · les clés et identifiants de connexion ne sont jamais copiés",
-        "importOne": "Importer 1 élément",
-        "importMany": "Importer {{count}} éléments",
-        "askedOne": "Import de 1 élément demandé",
-        "askedMany": "Import de {{count}} éléments demandé"
       },
       "composio": {
         "setUpTitle": "{{app}} nécessite une configuration unique dans Composio",
@@ -1406,23 +1425,17 @@
         "goneDetail": "Reconfigurez-la depuis les Outils du bot.",
         "readyAs": "En tant que {{label}}. Vos connexions aux apps sont conservées par Composio.",
         "custody": "Vos connexions aux apps sont conservées par Composio.",
+        "browseOnComputer": "Parcourez d’autres apps depuis les Outils du bot dans Orca sur votre ordinateur.",
         "browse": "Parcourir d’autres apps"
       },
       "webhookSetup": {
-        "heading": "Configurer un webhook",
-        "on": "Activé",
-        "hint": "Faites pointer votre service vers cette URL",
-        "gettingUrl": "Récupération de l’URL…",
-        "keyAndSecret": "Clé et secret de signature",
         "headerKey": "Clé d’en-tête",
         "copy": "Copier",
         "signingSecret": "Secret de signature",
-        "noSecret": "Aucun",
         "sampleCall": "Appel d’exemple",
-        "sampleNote": "Lance une vraie exécution",
-        "send": "Envoyer",
-        "copiedReceipt": "✓ URL copiée"
-      }
+        "send": "Envoyer"
+      },
+      "finishOnComputer": "Terminez dans Orca sur votre ordinateur"
     },
     "eventRow": {
       "running": "En cours",
@@ -7674,16 +7687,7 @@
       "footer": "Lecture seule. Chaque tour d’horizon utilise le forfait de votre agent."
     },
     "connectorOffer": {
-      "connected": "Connecté",
       "paused": "En pause jusqu’à ce que {{host}} se connecte à Orca.",
-      "onComputer": "Connectez-le dans Orca sur votre ordinateur, depuis la carte de ce chat.",
-      "addGitHubAccess": "Ajoutez des dépôts ou des organisations dans Orca sur votre ordinateur, depuis la carte de ce chat.",
-      "addWorkspace": "Ajoutez un autre espace de travail dans Orca sur votre ordinateur, depuis la carte de ce chat.",
-      "slack": "Discutez avec le bot depuis des canaux et messages privés Slack.",
-      "google": "Laissez le bot travailler dans votre Gmail, Agenda et Drive, et lancez des automatisations à la réception d’e-mails.",
-      "linear": "Confiez des issues au bot en le @mentionnant ou en les lui assignant, et lancez des automatisations sur des événements Linear.",
-      "github": "Confiez du travail au bot en le @mentionnant, et lancez des automatisations sur des événements GitHub.",
-      "heading": "Connecter un service",
       "connect": "Connecter {{service}}"
     },
     "groups": {
@@ -9813,6 +9817,12 @@
         "continue": "Continuer dans Slack",
         "adding": "Ajout de {{name}} à Slack…",
         "ownApproval": "Slack demande une approbation séparée pour {{name}}."
+      },
+      "admin": {
+        "ask": "Demander à l’administrateur",
+        "asked": "Votre administrateur Slack a été prévenu.",
+        "check": "Revérifier",
+        "denied": "Slack ne l’a pas autorisé. Seul votre administrateur Slack peut changer cela."
       }
     },
     "cloudSignIn": {

@@ -468,8 +468,6 @@
         "template": "템플릿",
         "dismiss": "닫기",
         "notSent": "봇에 보내지 못했습니다. 다시 시도하세요.",
-        "notNow": "나중에",
-        "heading": "새 봇",
         "runsOn": "{{agent}}에서 실행",
         "runsOnLike": "{{bot}}처럼 {{agent}}에서 실행",
         "asksFor": "{{agent}} 요청",
@@ -499,7 +497,6 @@
         "noCalls": "아직 호출 없음",
         "lastCall": "마지막 호출 {{ago}}",
         "copied": "복사됨",
-        "copyUrl": "URL 복사",
         "copyFailed": "복사 다시 시도"
       },
       "memory": {
@@ -510,15 +507,15 @@
         "openMemory": "메모리 열기"
       },
       "google": {
-        "receipt": {
-          "change": "변경"
-        },
         "path": {
           "title": "어떻게 설정할까요?",
           "doIt": "대신 해 주기",
           "guideHere": "여기서 안내받기",
           "guideBrowser": "브라우저에서 안내받기",
-          "doItNote": "{{bot}}이(가) 대신 클릭합니다"
+          "doItNote": "{{bot}}이(가) 대신 클릭합니다",
+          "guideBrowserHow": "여기서 한 단계씩 보며 직접 클릭합니다",
+          "guideHereHow": "Orca에서 직접 클릭합니다",
+          "stays": "로그인 정보는 컴퓨터에 남습니다."
         },
         "progress": {
           "heading": "Google 설정 중",
@@ -526,7 +523,12 @@
         },
         "continue": "계속",
         "connect": {
-          "signIn": "Google에 로그인"
+          "signIn": "Google에 로그인",
+          "finish": "로그인하여 완료",
+          "inOrca": "컴퓨터의 Orca에서 진행",
+          "orOnComputer": "{{email}} 계정을 사용하려면 컴퓨터에서 로그인하세요.",
+          "signedInAs": "{{email}} 계정으로 로그인했습니다.",
+          "whichAccount": "{{bot}}이(가) 어떤 계정을 사용할까요?"
         },
         "connected": {
           "heading": "Google 연결됨"
@@ -544,7 +546,8 @@
           "copyForAdmin": "관리자에게 보낼 내용 복사",
           "checkAgain": "다시 확인",
           "continue": "계속",
-          "startOver": "처음부터 다시"
+          "startOver": "처음부터 다시",
+          "orOnComputer": "컴퓨터의 Orca에서 {{action}}"
         },
         "otherAccount": "계정 전환",
         "letMe": "이 단계는 직접 하기",
@@ -586,6 +589,15 @@
             "type": "애플리케이션 유형으로 <b>데스크톱 앱</b>을 고른 뒤 <b>만들기</b>를 클릭하세요.",
             "agent": "<b>AI 기반 에이전트에 이 클라이언트 사용</b>이 보이면 선택하세요.",
             "download": "<b>JSON 다운로드</b>를 클릭하세요. 키는 Orca가 저장합니다."
+          },
+          "branding": {
+            "accept": "<b>동의합니다</b>를 선택한 뒤 <b>만들기</b> 클릭",
+            "app": "앱 이름 <b>Orca</b>",
+            "begin": "<b>시작하기</b> 클릭",
+            "emails": "<b>지원</b> 및 <b>연락처</b>에 내 이메일 입력",
+            "isEither": "대상은 Gmail의 경우 <b>외부</b>, 직장의 경우 <b>내부</b>",
+            "isExternal": "대상 <b>외부</b>",
+            "isInternal": "대상 <b>내부</b>"
           }
         },
         "blocker": {
@@ -600,31 +612,38 @@
           "needsPermission": "거의 다 됐습니다. {{services}}을(를) 허용하세요. Google이 서비스마다 체크박스를 표시하니 모두 선택하세요.",
           "apiOff": "Google Cloud에서 {{services}}이(가) 꺼져 있습니다.",
           "adminBlocked": "회사의 Google 관리자가 {{services}}을(를) 차단했습니다.",
-          "checkFailed": "Orca가 {{services}}을(를) 확인하지 못했습니다."
+          "checkFailed": "Orca가 {{services}}을(를) 확인하지 못했습니다.",
+          "pausedHere": "여기에서 일시 중지되었습니다. 지금까지 진행한 내용은 저장되어 있습니다."
         },
-        "adminRequest": "Google 관리 콘솔(보안 › API 제어 › 서드 파티 앱 액세스 관리)에서 이 Google 앱을 ‘신뢰할 수 있음’으로 설정해 주세요: {{clientId}}"
+        "adminRequest": "Google 관리 콘솔(보안 › API 제어 › 서드 파티 앱 액세스 관리)에서 이 Google 앱을 ‘신뢰할 수 있음’으로 설정해 주세요: {{clientId}}",
+        "account": {
+          "which": "어떤 Google 계정을 사용할까요?"
+        },
+        "capsule": {
+          "stopped": "Google 설정 중지됨"
+        },
+        "changeAccount": "다른 Google 계정 사용",
+        "changeServices": "{{bot}}이(가) 사용할 항목 변경",
+        "connectHow": "{{bot}}이(가) Google Cloud에서 대신 설정합니다.",
+        "connectTitle": "Google 연결",
+        "dontSetUp": "Google 설정 안 함",
+        "endedCapsule": "Google 설정 종료됨",
+        "fallbackTitle": "Google 설정",
+        "keepChatting": "계속 대화하실 수 있습니다.",
+        "letBot": "{{bot}}에게 맡기기",
+        "paused": "Google 설정이 일시 중지되었습니다",
+        "savedSoFar": "지금까지 진행한 내용은 저장되어 있습니다.",
+        "services": {
+          "canUse": "{{bot}}이(가) 무엇을 사용할 수 있나요?",
+          "changesToo": "선택한 항목을 읽고 변경할 수 있습니다.",
+          "findsNames": "연락처에서 이름도 찾아볼 수 있습니다."
+        },
+        "stopSetup": "설정 중지"
       },
       "importDone": {
-        "heading": "가져오기 완료",
         "title": "{{app}}에서 {{name}}을(를) 가져왔습니다",
-        "open": "열기",
-        "stayed": "{{app}}에 남은 항목: {{things}}. {{app}}에서는 아무것도 변경되지 않았습니다.",
         "unchanged": "{{app}}에서는 아무것도 변경되지 않았습니다.",
-        "paused": "중복 실행을 막기 위해 자동화를 일시 중지했습니다. {{app}}에서 이전 봇을 끈 뒤에 켜세요.",
         "soulOnComputer": "소울과 메모리는 컴퓨터의 Orca에서 여세요."
-      },
-      "importPlan": {
-        "comes": "가져옴",
-        "changed": "변경하여 가져옴",
-        "already": "이미 있음",
-        "stays": "{{app}}에 남음",
-        "fromAgain": "{{app}}에서 다시",
-        "from": "{{app}}에서",
-        "selected": "{{total}}개 중 {{chosen}}개 선택됨 · 키와 로그인 정보는 복사하지 않습니다",
-        "importOne": "항목 1개 가져오기",
-        "importMany": "항목 {{count}}개 가져오기",
-        "askedOne": "항목 1개 가져오기를 요청함",
-        "askedMany": "항목 {{count}}개 가져오기를 요청함"
       },
       "composio": {
         "setUpTitle": "{{app}}은(는) Composio에서 한 번 설정해야 합니다",
@@ -652,23 +671,17 @@
         "goneDetail": "봇의 도구에서 다시 설정하세요.",
         "readyAs": "{{label}}(으)로 연결되었습니다. 앱 로그인 정보는 Composio가 보관합니다.",
         "custody": "앱 로그인 정보는 Composio가 보관합니다.",
+        "browseOnComputer": "더 많은 앱은 컴퓨터의 Orca에서 봇의 도구를 열어 찾아보세요.",
         "browse": "더 많은 앱 찾아보기"
       },
       "webhookSetup": {
-        "heading": "웹훅 설정",
-        "on": "켜짐",
-        "hint": "서비스가 이 URL을 호출하도록 설정하세요",
-        "gettingUrl": "URL 가져오는 중…",
-        "keyAndSecret": "키와 서명 시크릿",
         "headerKey": "헤더 키",
         "copy": "복사",
         "signingSecret": "서명 시크릿",
-        "noSecret": "없음",
         "sampleCall": "샘플 호출",
-        "sampleNote": "실제 실행이 시작됩니다",
-        "send": "보내기",
-        "copiedReceipt": "✓ URL 복사됨"
-      }
+        "send": "보내기"
+      },
+      "finishOnComputer": "컴퓨터의 Orca에서 완료하세요"
     },
     "pairedServerAsk": {
       "title": "{{from}}이(가) 이 컴퓨터의 {{to}}에게 메시지를 보내려고 합니다",
@@ -858,7 +871,7 @@
     },
     "notice": {
       "configurationWarning": "{{agent}} 설정 경고. 세부 정보 보기.",
-      "deprecationNotice": "{{agent}}: 지원 중단 예정 알림. 세부 정보 보기.",
+      "deprecationNotice": "{{agent}}에서 보낸 사용 중단 권고 알림. 세부 정보 보기.",
       "compaction": "컨텍스트가 압축됨",
       "contextCleared": "컨텍스트 지워짐",
       "plan": "계획",
@@ -7598,6 +7611,12 @@
         "continue": "Slack에서 계속",
         "adding": "{{name}}을(를) Slack에 추가하는 중…",
         "ownApproval": "Slack에서 {{name}}을(를) 따로 승인해야 합니다."
+      },
+      "admin": {
+        "ask": "관리자에게 요청",
+        "asked": "Slack 관리자에게 알렸습니다.",
+        "check": "다시 확인",
+        "denied": "Slack에서 허용하지 않았습니다. Slack 관리자만 변경할 수 있습니다."
       }
     },
     "connectors": {
@@ -7982,16 +8001,7 @@
       "footer": "읽기 전용입니다. 둘러볼 때마다 에이전트 요금제 사용량이 듭니다."
     },
     "connectorOffer": {
-      "connected": "연결됨",
       "paused": "{{host}}에서 Orca에 로그인할 때까지 일시 중지됩니다.",
-      "onComputer": "컴퓨터에서 Orca를 열고 이 채팅의 카드에서 연결하세요.",
-      "addGitHubAccess": "컴퓨터에서 Orca를 열고 이 채팅의 카드에서 저장소 또는 조직을 추가하세요.",
-      "addWorkspace": "컴퓨터에서 Orca를 열고 이 채팅의 카드에서 다른 워크스페이스를 추가하세요.",
-      "slack": "Slack 채널과 다이렉트 메시지에서 봇과 채팅하세요.",
-      "google": "봇이 Gmail, 캘린더, Drive에서 작업할 수 있게 하고, 새 메일로 자동화를 시작하세요.",
-      "linear": "봇을 @멘션하거나 할당해 이슈를 맡기고, Linear 이벤트로 자동화를 시작하세요.",
-      "github": "봇을 @멘션해 작업을 맡기고, GitHub 이벤트로 자동화를 시작하세요.",
-      "heading": "서비스 연결",
       "connect": "{{service}} 연결"
     },
     "section": {
