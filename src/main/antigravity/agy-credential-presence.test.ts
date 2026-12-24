@@ -19,6 +19,7 @@ import {
 } from './antigravity-session-store'
 import { stripAntigravitySessionSlotDir } from './antigravity-session-slot-cleanup'
 import { credential } from './native-account-test-fixtures'
+import * as defaultKeychain from './macos-default-keychain-lock'
 import * as fileCredentials from './native-file-credentials'
 import * as linuxCredentials from './native-linux-credentials'
 import * as macOSCredentials from './native-macos-credentials'
@@ -419,13 +420,14 @@ describe('antigravity keyring fallback window', () => {
   )
 
   it.skipIf(process.platform === 'win32')(
-    'checks macOS Keychain and ~/.gemini/antigravity-unified-session even when SSH_* env vars are inherited',
+    'checks macOS Keychain and ~/.gemini/antigravity-unified-session when SSH_* env vars are inherited and the keychain is unlocked',
     async () => {
       const { userHome, geminiDir } = await makeRoot('orca-agy-darwin-ssh-')
       await mkdir(geminiDir, { recursive: true, mode: 0o700 })
       await writeFile(join(geminiDir, 'antigravity-unified-session'), '', { mode: 0o600 })
 
       vi.spyOn(process, 'platform', 'get').mockReturnValue('darwin')
+      vi.spyOn(defaultKeychain, 'isDefaultMacOSKeychainLocked').mockResolvedValue(false)
       vi.spyOn(macOSCredentials, 'readAntigravityMacOSCredentialPresence').mockImplementation(
         async (target) =>
           target?.service === 'gemini' && target?.account === 'antigravity-unified'

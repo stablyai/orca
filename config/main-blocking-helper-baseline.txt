@@ -59,8 +59,7 @@
 1 src/main/ai-vault/session-titles/session-title-resolver.ts
 4 src/main/amp/hook-service.ts
 6 src/main/antigravity/hook-service.ts
-1 src/main/antigravity/native-account-host.ts
-3 src/main/antigravity/native-credential-backend.ts
+1 src/main/antigravity/native-credential-backend.ts
 1 src/main/antigravity/native-file-credentials.ts
 1 src/main/antigravity/native-wsl-credentials.ts
 6 src/main/artifacts/artifact-cloud-auth-context.ts

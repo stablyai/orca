@@ -13,15 +13,7 @@ import {
 } from './native-linux-credentials'
 import type { AntigravityCredentialBackend } from './native-account-service'
 import type { AntigravityNativeCredential } from './native-credential-codec'
-import {
-  createAntigravityWindowsCredentialBackend,
-  getAntigravityWindowsHome
-} from './native-windows-credentials'
-import {
-  createAntigravityFileCredentialBackend,
-  isAntigravityContainerOrWslHost,
-  isAntigravityFileStorageHost
-} from './native-file-credentials'
+import { createAntigravityFileCredentialBackend } from './native-file-credentials'
 import { markPublishedError } from './native-file-credential-stage'
 import {
   antigravityTokenFileForSlot,
@@ -82,10 +74,10 @@ function hostKeyring(slot: AntigravityCredentialSlot): {
   throw new Error('Native Antigravity account switching is not supported on this host.')
 }
 
-export function createAntigravityHostCredentialBackend(home: string): AntigravityCredentialBackend {
-  if (process.platform === 'win32') {
-    return createAntigravityWindowsCredentialBackend(getAntigravityWindowsHome(process.env))
-  }
+export function createAntigravityPosixCredentialBackend(
+  home: string,
+  keyringBypassed: boolean
+): AntigravityCredentialBackend {
   const root = join(home, '.gemini', 'antigravity-cli')
   const fileFor = (slot: AntigravityCredentialSlot) =>
     createAntigravityFileCredentialBackend(join(root, antigravityTokenFileForSlot(slot)))
@@ -93,9 +85,7 @@ export function createAntigravityHostCredentialBackend(home: string): Antigravit
   const location = {
     userHome: home,
     appDataDir: root,
-    keyringBypassed:
-      isAntigravityFileStorageHost(process.env) ||
-      (process.platform === 'linux' && isAntigravityContainerOrWslHost())
+    keyringBypassed
   }
   const activeSlot = () => resolveActiveAntigravitySlot(location)
   async function readableSlot(resolveSlot = activeSlot) {
