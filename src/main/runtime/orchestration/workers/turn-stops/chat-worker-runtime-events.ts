@@ -1,4 +1,4 @@
-import type { OrcaRuntimeWithGetPtyRecordForPaneKey } from '../../mailbox/routing/terminal-pane-mail-routing'
+import type { StructuredSessionMail } from '../../mailbox/routing/structured-session-mail'
 import { escalateChatWorkerError } from './chat-worker-error-escalation'
 import type {
   StructuredAgentSessionIdleDeath,
@@ -66,17 +66,7 @@ async function chatWorkerRunLiveness(sessionId: string): Promise<RunVerdict> {
 }
 
 export abstract class RuntimeChatWorkerEvents extends RuntimeStructuredAgentHost {
-  abstract onStructuredSessionStatusForMail(
-    ...args: Parameters<OrcaRuntimeWithGetPtyRecordForPaneKey['onStructuredSessionStatusForMail']>
-  ): ReturnType<OrcaRuntimeWithGetPtyRecordForPaneKey['onStructuredSessionStatusForMail']>
-
-  abstract onStructuredSessionTabHidden(
-    ...args: Parameters<OrcaRuntimeWithGetPtyRecordForPaneKey['onStructuredSessionTabHidden']>
-  ): ReturnType<OrcaRuntimeWithGetPtyRecordForPaneKey['onStructuredSessionTabHidden']>
-
-  abstract structuredChatMailOwed(
-    ...args: Parameters<OrcaRuntimeWithGetPtyRecordForPaneKey['structuredChatMailOwed']>
-  ): ReturnType<OrcaRuntimeWithGetPtyRecordForPaneKey['structuredChatMailOwed']>
+  abstract readonly structuredSessionMail: StructuredSessionMail
 
   /** A message a chat took; the connector seam keeps its turn's source for the chat's thread. */
   abstract onChatMessageAdmitted(message: AdmittedMessage): void

@@ -1,4 +1,5 @@
-import type { OrcaRuntimeWithStoredMobileSnapshotHasStalePreservedTab as BrowserOwnership } from '../../session-tabs/restoration/mobile-session-publication-preservation'
+import type { MobileBrowserTabOwnership } from '../../session-tabs/restoration/mobile-browser-tab-ownership'
+import { isHeadlessBuiltPublication } from '../../session-tabs/publication/mobile-session-snapshot-equality'
 import type { OrcaRuntimeWithPruneMobileSessionTabGroupLayout as MobileSessionProjection } from './prune-mobile-session-tab-group-layout'
 import type { OrcaRuntimeWithCloseStructuredAgentSessionTab as StructuredSessionClose } from '../../session-tabs/chat/structured-session-tab-close'
 import type { OrcaRuntimeWithPerformMobileSessionPtyRecordsRefresh as MobileSessionRefresh } from './perform-mobile-session-pty-records-refresh'
@@ -37,12 +38,7 @@ import {
 } from './expired-ssh-lease-index'
 
 export abstract class OrcaRuntimeWithReconcileHeadlessMobileSessionBrowserTabs extends OrcaRuntimeWithHydrateHeadlessMobileSessionTabsFromWorkspaceSession {
-  protected abstract getAcceptedRendererIdentityKeysForMobileSessionSnapshot(
-    ...args: Parameters<BrowserOwnership['getAcceptedRendererIdentityKeysForMobileSessionSnapshot']>
-  ): ReturnType<BrowserOwnership['getAcceptedRendererIdentityKeysForMobileSessionSnapshot']>
-  protected abstract isRendererOwnedMobileBrowserTab(
-    ...args: Parameters<BrowserOwnership['isRendererOwnedMobileBrowserTab']>
-  ): ReturnType<BrowserOwnership['isRendererOwnedMobileBrowserTab']>
+  protected abstract readonly mobileBrowserTabs: MobileBrowserTabOwnership
   protected abstract findPtyForMobileTerminalTab(
     ...args: Parameters<MobileSessionProjection['findPtyForMobileTerminalTab']>
   ): ReturnType<MobileSessionProjection['findPtyForMobileTerminalTab']>
@@ -132,13 +128,13 @@ export abstract class OrcaRuntimeWithReconcileHeadlessMobileSessionBrowserTabs e
     if (
       windowOwns(worktreeId) &&
       this.hasAuthoritativeWindow() &&
-      !this.isHeadlessBuiltMobileSessionPublicationBase(existing.publicationEpoch) &&
-      !this.getAcceptedRendererIdentityKeysForMobileSessionSnapshot(existing)
+      !isHeadlessBuiltPublication(existing.publicationEpoch) &&
+      !this.mobileBrowserTabs.acceptedRendererTabKeys(existing)
     ) {
       return
     }
     const existingHeadlessBrowserTabs = existingBrowserTabs.filter(
-      (tab) => !this.isRendererOwnedMobileBrowserTab(existing, tab)
+      (tab) => !this.mobileBrowserTabs.isRendererOwned(existing, tab)
     )
     const builtById = new Map(
       this.buildHeadlessMobileSessionBrowserTabs(worktreeId).map((tab) => [tab.id, tab])

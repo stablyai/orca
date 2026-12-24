@@ -3,7 +3,6 @@ import { redactBrowserMetadata } from '../../../../shared/browser/browser-metada
 import { runtimeBrowserEngineSessionTabs } from '../../browser/installation/runtime-browser-commands-factory'
 import { buildRuntimeClientBrowserTabs } from './build-runtime-client-browser-tabs'
 import { getBrowserHostLeaseRegistry } from '../../browser-host/leases/browser-host-lease-registry-instance'
-import type { OrcaRuntimeWithStoredMobileSnapshotHasStalePreservedTab as BrowserOwnership } from '../../session-tabs/restoration/mobile-session-publication-preservation'
 import { OrcaRuntimeWithPersistTerminalSurfaceRetirements } from '../../session-tabs/terminal-retirement/terminal-surface-retirements'
 import type {
   RuntimeMobileSessionBrowserTab,
@@ -51,15 +50,12 @@ export abstract class OrcaRuntimeWithBuildHeadlessMobileSessionBrowserTabs exten
     leafIds: readonly string[]
   ): void
 
-  protected abstract getRendererOwnedBrowserPageIds(
-    ...args: Parameters<BrowserOwnership['getRendererOwnedBrowserPageIds']>
-  ): ReturnType<BrowserOwnership['getRendererOwnedBrowserPageIds']>
   // Offscreen browser pages live outside renderer graphs; expose session rows or snapshots prune them and close fails with tab_not_found.
   protected buildHeadlessMobileSessionBrowserTabs(
     worktreeId: string
   ): RuntimeMobileSessionBrowserTab[] {
     const backend = this.offscreenBrowserBackend
-    const rendererPageIds = this.getRendererOwnedBrowserPageIds(worktreeId)
+    const rendererPageIds = this.mobileBrowserTabs.rendererOwnedPageIds(worktreeId)
     // Saved tabs whose page starts on first use are listed as running ones are.
     const serverTabs = selectServerBrowserTabs(
       worktreeId,

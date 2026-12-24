@@ -299,13 +299,14 @@ export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeChatWorkerEven
         onStructuredUserClosedProviderForMail: (closed) =>
           this.onStructuredUserClosedProviderForMail(closed),
         notifyCrewChanges: (change) => this.crewChanges.notify(change),
-        onStructuredSessionStatusForMail: (summary) =>
-          this.onStructuredSessionStatusForMail(summary),
+        onStructuredSessionStatusForMail: (summary) => this.structuredSessionMail.onStatus(summary),
         workerAutoReleaseActivity: this.workerAutoReleaseActivity,
         firstWorkRenameRuntime: this,
         structuredAgentStatusSinkFn: this.structuredAgentStatusSinkFn,
-        onStructuredSessionTabHidden: (sessionId) => this.onStructuredSessionTabHidden(sessionId),
-        structuredChatMailOwed: (sessionId, from) => this.structuredChatMailOwed(sessionId, from),
+        onStructuredSessionTabHidden: (sessionId) =>
+          this.structuredSessionMail.onTabHidden(sessionId),
+        structuredChatMailOwed: (sessionId, from) =>
+          this.structuredSessionMail.owed(sessionId, from),
         assertStructuredChatAcquireAdmissible: (record) =>
           this.assertStructuredChatAcquireAdmissible(record),
         botAttentionDeliveryDeps: () => this.botAttentionDeliveryDeps(),

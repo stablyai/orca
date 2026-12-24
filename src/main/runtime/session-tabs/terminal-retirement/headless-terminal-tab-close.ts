@@ -24,7 +24,7 @@ import { windowOwns } from '../person/person-workspace-target'
 export abstract class OrcaRuntimeWithCloseHeadlessMobileTerminalTab extends OrcaRuntimeWithMainLayoutTabMoves {
   protected readonly mobileSessionTabOrder = new RuntimeMobileSessionTabOrder({
     isRendererOwnedMobileBrowserTab: (snapshot, tab) =>
-      this.isRendererOwnedMobileBrowserTab(snapshot, tab),
+      this.mobileBrowserTabs.isRendererOwned(snapshot, tab),
     getListedBrowserTabsByPageId: (worktreeId) => this.getListedBrowserTabsByPageId(worktreeId)
   })
 
