@@ -85,6 +85,46 @@ function settleFoldLanding(
   return () => cancelAnimationFrame(frame)
 }
 
+function waitForLanding(
+  root: HTMLElement,
+  signal: AbortSignal,
+  land: () => boolean,
+  fail: () => void,
+  hasDeadline: boolean
+): () => void {
+  let active = true
+  let cancelDeadline = (): void => {}
+  const observer = new MutationObserver(() => {
+    if (active && !signal.aborted && land()) {
+      stop()
+    }
+  })
+  function stop(): void {
+    if (!active) {
+      return
+    }
+    active = false
+    observer.disconnect()
+    cancelDeadline()
+  }
+  observer.observe(root, { childList: true, subtree: true })
+  if (!hasDeadline) {
+    return stop
+  }
+  const timer = setTimeout(() => {
+    if (!active || signal.aborted) {
+      return
+    }
+    stop()
+    fail()
+  }, 5000)
+  cancelDeadline = () => clearTimeout(timer)
+  return () => {
+    clearTimeout(timer)
+    stop()
+  }
+}
+
 /** The transcript window's own slot row; an expanded tool run nests rows with the same `data-index`. */
 export function nativeChatTranscriptSlotRow(
   scrollRoot: HTMLElement | null,
@@ -218,26 +258,17 @@ export function useNativeChatRailJumpLanding({
       return true
     }
     // Keep the virtualizer pin while the fold mounts its requested member.
-    let timeout: ReturnType<typeof setTimeout> | undefined
-    const observer = land()
-      ? null
-      : new MutationObserver(() => {
-          if (!railJump.signal.aborted && land()) {
-            observer?.disconnect()
-            clearTimeout(timeout)
-          }
-        })
-    observer?.observe(root, { childList: true, subtree: true })
-    timeout =
-      observer && railJump.botQuestion
-        ? setTimeout(() => {
-            observer.disconnect()
-            complete(railJump, false)
-          }, 5000)
-        : undefined
+    const stopWait = land()
+      ? undefined
+      : waitForLanding(
+          root,
+          railJump.signal,
+          land,
+          () => complete(railJump, false),
+          !!railJump.botQuestion
+        )
     const cancel = (): void => {
-      clearTimeout(timeout)
-      observer?.disconnect()
+      stopWait?.()
       cancelFoldLanding?.()
     }
     railJump.signal.addEventListener('abort', cancel, { once: true })
