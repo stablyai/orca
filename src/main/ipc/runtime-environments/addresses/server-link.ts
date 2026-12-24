@@ -2,8 +2,12 @@ import type { RuntimeHostStatusSnapshot } from '../../../../shared/remote-runtim
 import type { ServerLink } from './server-address-policy'
 
 export function serverLink(snapshot: RuntimeHostStatusSnapshot): ServerLink {
-  if (snapshot.retired || snapshot.verification === 'blocked') {
+  if (snapshot.retired) {
     return 'off'
+  }
+  if (snapshot.verification === 'blocked') {
+    // On another network this address can be someone else's Orca; the server's others still count.
+    return snapshot.blockedReason === 'incompatible' ? 'down' : 'off'
   }
   if (snapshot.transport === 'ready') {
     return 'up'

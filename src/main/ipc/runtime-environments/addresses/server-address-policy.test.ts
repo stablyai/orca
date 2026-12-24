@@ -1,10 +1,14 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { RuntimeHostStatusOwner } from '../../../../shared/remote-runtime/host-status/runtime-host-status-owner'
+import { hostKeyMismatchError } from '../../../../shared/remote-runtime/requests/remote-runtime-request-frames'
 import { ServerAddressPolicy } from './server-address-policy'
+import { serverLink } from './server-link'
 
 // 'lan' is preferred, 'relay' is the fallback.
 const answering = new Set<string>()
 const silent = new Set<string>()
 let busy = false
+let linkAnswers = false
 let probed: string[] = []
 let moves: string[] = []
 let policy: ServerAddressPolicy<string>
@@ -18,6 +22,7 @@ function start(pinnedId: string | null = null): void {
       }
       return Promise.resolve(answering.has(id) ? `status from ${id}` : null)
     },
+    linkAnswers: async () => linkAnswers,
     moveTo: (id, _answer, lost) => {
       if (busy && !lost) {
         return false
@@ -36,6 +41,7 @@ beforeEach(() => {
   answering.clear()
   silent.clear()
   busy = false
+  linkAnswers = false
   probed = []
   moves = []
 })
@@ -103,8 +109,59 @@ it('leaves a link that a network change cut off, though it still looks up', asyn
   silent.add('lan')
   answering.add('relay')
   busy = true
-  policy.checkNow()
+  policy.networkChanged()
   await vi.advanceTimersByTimeAsync(5_000)
+  expect(moves).toEqual(['relay'])
+})
+
+it('keeps requests on a live link whose address is slow to sign in to', async () => {
+  await moveToRelay()
+  await vi.advanceTimersByTimeAsync(1_000)
+  answering.add('lan')
+  silent.add('relay')
+  linkAnswers = true
+  busy = true
+  policy.networkChanged()
+  await vi.advanceTimersByTimeAsync(20_000)
+  // Reordering is no reason to doubt the link at all.
+  linkAnswers = false
+  policy.configure(['relay', 'lan'], null)
+  await vi.advanceTimersByTimeAsync(20_000)
+  expect(moves).toEqual([])
+})
+
+it('leaves an address where another Orca server answers', async () => {
+  start()
+  answering.add('relay')
+  const owner = new RuntimeHostStatusOwner({
+    environmentId: 'server',
+    pairingRevision: 1,
+    request: () => Promise.reject(hostKeyMismatchError()),
+    verified: () => true,
+    publish: (snapshot) => policy.linkChanged(serverLink(snapshot))
+  })
+  owner.activate()
+  await vi.advanceTimersByTimeAsync(5_000)
+  owner.dispose()
+  expect(moves).toEqual(['relay'])
+})
+
+it('checks nothing once a single address is left', async () => {
+  await moveToRelay()
+  policy.configure(['relay'], null)
+  policy.networkChanged()
+  policy.linkChanged('down')
+  await vi.advanceTimersByTimeAsync(300_000)
+  expect({ moves, probed }).toEqual({ moves: [], probed: [] })
+})
+
+it('switches to a pinned address at once, whether or not it answers', async () => {
+  start()
+  policy.linkChanged('down')
+  await vi.advanceTimersByTimeAsync(1_000)
+  silent.add('relay')
+  policy.configure(['lan', 'relay'], 'relay')
+  await vi.advanceTimersByTimeAsync(0)
   expect(moves).toEqual(['relay'])
 })
 

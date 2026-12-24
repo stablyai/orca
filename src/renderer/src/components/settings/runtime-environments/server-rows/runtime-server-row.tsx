@@ -297,6 +297,7 @@ export function RuntimeServerRow({
             problem={row.problem ?? problemLine?.text ?? null}
             sshRoute={sshRoute}
             unreachable={row.probeFailed}
+            addressesListed={(addresses?.addresses.length ?? 0) > 1}
           >
             {managed ? <ManagedServerDetailLines lifecycle={managed} /> : null}
             {addresses ? <RuntimeServerAddresses server={addresses} /> : null}

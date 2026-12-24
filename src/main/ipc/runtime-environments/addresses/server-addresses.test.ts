@@ -1,5 +1,5 @@
 import '../../../../shared/remote-runtime/host-store/environment-store-worker-test-fixture'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -7,23 +7,41 @@ import { getPreferredPairedRuntimeConnection } from '../../../../shared/remote-r
 import {
   addEnvironmentFromPairingCode,
   addOrUpdateEnvironmentFromPairingCode,
+  removeEnvironment,
   updateEnvironmentFromPairingCode
 } from '../../../../shared/remote-runtime/host-store/runtime-environment-store'
 import { encodePairingOffer } from '../../../../shared/remote-runtime/pairing/pairing'
+import type { RuntimeHostStatusSnapshot } from '../../../../shared/remote-runtime/host-status/runtime-host-status'
 import type { PairedRuntimeConnection } from '../../../../shared/remote-runtime/pairing/paired-runtime-connection'
 import {
   resolveDialEndpoint,
   setDialEndpointResolver
 } from '../../../../shared/remote-runtime/pairing/remote-runtime-dial-endpoint'
+import type { RuntimeRpcResponse } from '../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import { sendRemoteRuntimeRequestOnOwnSocket } from '../../../../shared/remote-runtime/requests/remote-runtime-request-own-socket'
+import {
+  requestConnections,
+  sharedControlConnections
+} from '../connections/runtime-environment-connection-caches'
+import type * as Connections from '../connections/runtime-environment-request-connections'
 import {
   changeServerAddresses,
   getServerAddresses,
   pairKeepingAddresses,
+  reloadServerAddresses,
   startServerAddresses
 } from './server-addresses'
-import { probeServerAddress } from './server-address-probe'
 
-vi.mock('./server-address-probe', () => ({ probeServerAddress: vi.fn(async () => ({ ok: true })) }))
+const status = vi.hoisted((): { snapshot: RuntimeHostStatusSnapshot | null } => ({
+  snapshot: null
+}))
+vi.mock('../../../../shared/remote-runtime/requests/remote-runtime-request-own-socket', () => ({
+  sendRemoteRuntimeRequestOnOwnSocket: vi.fn(async () => ({ ok: true }))
+}))
+vi.mock('../connections/runtime-environment-request-connections', async (original) => ({
+  ...(await original<typeof Connections>()),
+  getRuntimeEnvironmentStatusSnapshot: () => status.snapshot
+}))
 
 vi.mock('electron', () => ({
   BrowserWindow: { getAllWindows: () => [] },
@@ -31,6 +49,12 @@ vi.mock('electron', () => ({
   ipcMain: { handle: vi.fn(), on: vi.fn(), removeHandler: vi.fn(), removeAllListeners: vi.fn() }
 }))
 
+const ANSWER: RuntimeRpcResponse<unknown> = {
+  id: 'status',
+  ok: true,
+  result: null,
+  _meta: { runtimeId: 'runtime' }
+}
 const PAIRED = 'wss://orca.example.com/c/path'
 const LAN = 'ws://192.168.1.20:6768/'
 let userDataPath: string
@@ -69,13 +93,56 @@ const pinnedToLan = (hostPublicKeyB64: string) => ({
   pinnedId: 'lan'
 })
 
-const start = () => startServerAddresses({ userDataPath, reopenTerminalStreams: () => {} })
+const reopened = vi.fn()
+const start = () => startServerAddresses({ userDataPath, reopenStreams: reopened })
+
+/** A server's cached sockets, as far as moving them goes. */
+function openConnections(environmentId: string, transport: 'ready' | 'disconnected') {
+  const control = {
+    pending: 0,
+    isReady: () => transport === 'ready',
+    getDiagnostics: () => ({ pendingRequestCount: control.pending }),
+    socketGeneration: { peek: () => 1 },
+    reconnectNow: vi.fn()
+  }
+  const requests = { hasPendingRequests: () => false, close: vi.fn() }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: moving a server uses only these members.
+  sharedControlConnections.set(environmentId, {
+    pairingKey: '',
+    answeredAt: () => null,
+    connection: control
+  } as never)
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: moving a server uses only these members.
+  requestConnections.set(environmentId, { pairingKey: '', connection: requests } as never)
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the policy reads only these fields.
+  status.snapshot = {
+    environmentId,
+    transport,
+    verification: transport === 'ready' ? 'verified' : 'unavailable'
+  } as RuntimeHostStatusSnapshot
+  return { control, requests }
+}
+
+const realTimeout = setTimeout
+/** Runs the policy's waits quickly while file reads take their real time. */
+async function pass(ms: number): Promise<void> {
+  for (let passed = 0; passed < ms; passed += 250) {
+    await vi.advanceTimersByTimeAsync(250)
+    await new Promise((resolve) => realTimeout(resolve, 5))
+  }
+}
 
 beforeEach(() => {
   userDataPath = mkdtempSync(join(tmpdir(), 'orca-server-addresses-'))
+  status.snapshot = null
+  reopened.mockClear()
+  vi.mocked(sendRemoteRuntimeRequestOnOwnSocket).mockResolvedValue(ANSWER)
 })
 
 afterEach(() => {
+  vi.useRealTimers()
+  sharedControlConnections.clear()
+  requestConnections.clear()
   setDialEndpointResolver(null)
   rmSync(userDataPath, { recursive: true, force: true })
 })
@@ -162,8 +229,100 @@ it('checks a new address with the access token the server holds now', async () =
   })
   await changeServerAddresses(id, { kind: 'add', address: '192.168.1.20' })
 
-  expect(vi.mocked(probeServerAddress).mock.lastCall?.[0].credential).toEqual({
+  expect(vi.mocked(sendRemoteRuntimeRequestOnOwnSocket).mock.lastCall?.[0].credential).toEqual({
     kind: 'token',
     deviceToken: 'swapped'
   })
+})
+
+it('moves the connections in use to a better address added while connected', async () => {
+  const { id, connection } = await pair('build-box', key('a'))
+  await start()
+  const { control, requests } = openConnections(id, 'ready')
+  control.pending = 1
+  // Not setImmediate, which the environment store's worker needs.
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+  const result = await changeServerAddresses(id, { kind: 'add', address: '192.168.1.20' })
+  expect(result.ok && result.addresses.activeId).toBe('paired')
+  await pass(12_000)
+  expect(control.reconnectNow).not.toHaveBeenCalled()
+  expect(resolveDialEndpoint(connection)).toBe(PAIRED)
+
+  control.pending = 0
+  await pass(1_000)
+  expect(resolveDialEndpoint(connection)).toBe(LAN)
+  expect(control.reconnectNow.mock.calls).toEqual([[{ replaceReady: true }]])
+  expect(requests.close).toHaveBeenCalledOnce()
+  expect(reopened.mock.calls).toEqual([[id, 'terminals']])
+})
+
+it('moves everything off an address that is removed while in use', async () => {
+  const { id, connection } = await pair('build-box', key('a'))
+  saveAddresses({ [id]: { ...pinnedToLan(connection.hostPublicKeyB64), pinnedId: 'lan' } })
+  await start()
+  const { control } = openConnections(id, 'ready')
+  expect(resolveDialEndpoint(connection)).toBe(LAN)
+  await changeServerAddresses(id, { kind: 'remove', id: 'lan' })
+
+  expect(resolveDialEndpoint(connection)).toBe(PAIRED)
+  expect(control.reconnectNow).toHaveBeenCalledOnce()
+  expect(reopened.mock.calls).toEqual([[id, 'terminals']])
+})
+
+it('redials a dropped connection as soon as an address answers', async () => {
+  const { id, connection } = await pair('build-box', key('a'))
+  saveAddresses({ [id]: { ...pinnedToLan(connection.hostPublicKeyB64), pinnedId: null } })
+  vi.mocked(sendRemoteRuntimeRequestOnOwnSocket).mockImplementation(async ({ endpoint }) => {
+    if (endpoint === PAIRED) {
+      throw new Error('Unreachable')
+    }
+    return ANSWER
+  })
+  const { control } = openConnections(id, 'disconnected')
+  await start()
+  await vi.waitFor(() => expect(control.reconnectNow).toHaveBeenCalled())
+  expect(reopened.mock.calls).toEqual([[id, 'all']])
+})
+
+it('keeps the address in use when a window opens on a running headless server', async () => {
+  const { id, connection } = await pair('build-box', key('a'))
+  const saved = pinnedToLan(connection.hostPublicKeyB64)
+  saveAddresses({
+    [id]: { ...saved, addresses: saved.addresses.toReversed(), pinnedId: null }
+  })
+  vi.mocked(sendRemoteRuntimeRequestOnOwnSocket).mockImplementation(async ({ endpoint }) => {
+    if (endpoint === LAN) {
+      throw new Error('Unreachable')
+    }
+    return ANSWER
+  })
+  openConnections(id, 'disconnected')
+  await start()
+  await vi.waitFor(() => expect(resolveDialEndpoint(connection)).toBe(PAIRED), 5_000)
+  await start()
+  expect(resolveDialEndpoint(connection)).toBe(PAIRED)
+})
+
+it('follows the command line pairing a server again or removing it', async () => {
+  const publicKeyB64 = key('a')
+  const { id } = await pair('build-box', publicKeyB64)
+  const hosts = async () => (await getServerAddresses(id))!.addresses.map(({ host }) => host)
+  const pairAt = (endpoint: string) =>
+    updateEnvironmentFromPairingCode(userDataPath, id, {
+      pairingCode: encodePairingOffer({ v: 2, endpoint, deviceToken: 'newer', publicKeyB64 })
+    }).then(reloadServerAddresses)
+  await start()
+  expect(await hosts()).toEqual(['orca.example.com'])
+  await pairAt('wss://other.example.com')
+  expect(await hosts()).toEqual(['other.example.com'])
+
+  await changeServerAddresses(id, { kind: 'add', address: `${PAIRED}-secret` })
+  await pairAt(`${PAIRED}-secret`)
+  expect(await hosts()).toEqual(['orca.example.com'])
+
+  await changeServerAddresses(id, { kind: 'add', address: 'wss://third.example.com/c/secret' })
+  await removeEnvironment(userDataPath, id)
+  await reloadServerAddresses()
+  const file = readFileSync(join(userDataPath, 'orca-environment-addresses.json'), 'utf8')
+  expect(file).not.toContain('secret')
 })

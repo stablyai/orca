@@ -35,9 +35,24 @@ export async function subscribeRuntimeEnvironmentForDocument(
   const setupController = new AbortController()
   const rendererLifetime = document.watchRetirement()
   let closeOperation = (): void => {}
+  // Notify close once, latched before send; a dying renderer must not interrupt sibling retirement.
+  let closeNotified = false
+  const notifyClosed = (): void => {
+    if (closeNotified || document.isGone()) {
+      return
+    }
+    closeNotified = true
+    try {
+      document.send('runtimeEnvironments:subscriptionEvent', { subscriptionId, type: 'close' })
+    } catch {
+      // The renderer is gone; there is no one left to tell.
+    }
+  }
   const pending = {
     ownerWebContentsId: document.hostId,
     environmentId: args.selector,
+    method: args.method,
+    notifyClosed,
     close: (): void => {
       setupController.abort()
       rendererLifetime.dispose()
@@ -113,20 +128,7 @@ export async function subscribeRuntimeEnvironmentForDocument(
       disposeRendererLifetime()
       subscription?.close()
     }
-    // Notify close once, latched before send; a dying renderer must not interrupt sibling retirement.
-    let closeNotified = false
     let transportClosed = false
-    const notifyClosed = (): void => {
-      if (closeNotified || document.isGone()) {
-        return
-      }
-      closeNotified = true
-      try {
-        document.send('runtimeEnvironments:subscriptionEvent', { subscriptionId, type: 'close' })
-      } catch {
-        // The renderer is gone; there is no one left to tell.
-      }
-    }
     closeOperation = closeSubscription
     try {
       subscription = await subscribeRuntimeEnvironment(

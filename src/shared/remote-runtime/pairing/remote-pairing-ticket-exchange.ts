@@ -1,5 +1,8 @@
 import type { PairingOffer } from './mobile-relay-pairing-offer'
-import { pairedRuntimeConnectionFromOffer } from './paired-runtime-connection'
+import {
+  pairedRuntimeConnectionFromOffer,
+  type PairedRuntimeConnection
+} from './paired-runtime-connection'
 import {
   EXCHANGE_PAIRING_TICKET_METHOD,
   PAIRING_TICKET_EXCHANGE_RUNTIME_CAPABILITY
@@ -32,11 +35,16 @@ export async function exchangeRemotePairingTicket<TSaved>(args: {
     return null
   }
   const deviceToken = randomHexToken()
+  // The link's own address has just answered; the server's preferred one may be out of reach.
+  const dial = (offer: PairingOffer): PairedRuntimeConnection => ({
+    ...pairedRuntimeConnectionFromOffer(offer),
+    dialsOwnEndpoint: true
+  })
   const send = args.send ?? sendRemoteRuntimeRequestOnSocket
   let saved: TSaved
   try {
     const response = await send(
-      pairedRuntimeConnectionFromOffer(args.offer),
+      dial(args.offer),
       EXCHANGE_PAIRING_TICKET_METHOD,
       { deviceToken },
       args.timeoutMs ?? EXCHANGE_TIMEOUT_MS,
@@ -58,7 +66,7 @@ export async function exchangeRemotePairingTicket<TSaved>(args: {
   // client's first later use would not know the new token. The host already stored it, so a
   // failure here still leaves the new token working.
   await send(
-    pairedRuntimeConnectionFromOffer({ ...args.offer, deviceToken }),
+    dial({ ...args.offer, deviceToken }),
     'status.get',
     undefined,
     args.timeoutMs ?? EXCHANGE_TIMEOUT_MS,

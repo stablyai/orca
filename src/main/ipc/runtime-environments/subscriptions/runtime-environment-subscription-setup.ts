@@ -65,7 +65,9 @@ export type RetainedRemoteRuntimeSubscription = RemoteRuntimeTransportSubscripti
 export type PendingRuntimeSubscription = {
   ownerWebContentsId: number
   environmentId: string
+  method: string
   close: () => void
+  notifyClosed: () => void
 }
 
 export async function assertSubscriptionPairingCurrent(

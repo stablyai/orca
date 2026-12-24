@@ -74,24 +74,27 @@ export function RuntimeServerAddresses({
   const modeId = useId()
   const inputId = useId()
   const [draft, setDraft] = useState('')
-  const [pending, setPending] = useState<'add' | 'other' | null>(null)
+  const [adding, setAdding] = useState(false)
   const [failure, setFailure] = useState<RuntimeEnvironmentAddressFailure | null>(null)
   const field = useFieldError(failure && failureText(failure, t))
   const { addresses, pinnedId, activeId, environmentId } = server
 
-  const apply = async (change: RuntimeEnvironmentAddressChange): Promise<void> => {
-    setPending(change.kind === 'add' ? 'add' : 'other')
+  const apply = (change: RuntimeEnvironmentAddressChange): void =>
+    void requestChange(environmentId, change)
+  const add = async (address: string): Promise<void> => {
+    setAdding(true)
     setFailure(null)
-    const { saved, refusal } = await requestChange(environmentId, change)
-    setPending(null)
+    const { saved, refusal } = await requestChange(environmentId, { kind: 'add', address })
+    setAdding(false)
     setFailure(refusal)
-    if (saved && change.kind === 'add') {
-      setDraft('')
+    if (saved) {
+      // Checking takes a while; keep what was typed meanwhile.
+      setDraft((typed) => (typed === address ? '' : typed))
     }
   }
 
   return (
-    <div className="space-y-2 border-t border-border pt-2">
+    <div className="space-y-2 border-t border-border pt-2 first:border-t-0 first:pt-0">
       {addresses.length > 1 ? (
         <>
           <div className="flex items-center justify-between gap-3">
@@ -100,9 +103,8 @@ export function RuntimeServerAddresses({
             </Label>
             <Select
               value={pinnedId ?? AUTOMATIC}
-              disabled={pending !== null}
               onValueChange={(value) =>
-                void apply({ kind: 'pin', id: value === AUTOMATIC ? null : value })
+                apply({ kind: 'pin', id: value === AUTOMATIC ? null : value })
               }
             >
               <SelectTrigger size="xs" className="min-w-0 max-w-64" aria-labelledby={modeId}>
@@ -124,6 +126,11 @@ export function RuntimeServerAddresses({
             {addresses.map(({ id, host }, index) => (
               <li key={id} className="flex min-h-6 items-center gap-2">
                 <span className="min-w-0 truncate font-mono text-foreground">{host}</span>
+                {id === PAIRED_ADDRESS_ID ? (
+                  <span className="shrink-0 text-muted-foreground">
+                    {t('auto.components.settings.serverAddresses.paired', 'Paired')}
+                  </span>
+                ) : null}
                 {id === activeId ? (
                   <span className="shrink-0 text-muted-foreground">
                     {t('auto.components.settings.serverAddresses.current', 'Current')}
@@ -136,8 +143,8 @@ export function RuntimeServerAddresses({
                       'Move {{host}} up',
                       { host }
                     )}
-                    disabled={pending !== null || index === 0}
-                    onClick={() => void apply({ kind: 'move', id, by: -1 })}
+                    disabled={index === 0}
+                    onClick={() => apply({ kind: 'move', id, by: -1 })}
                   >
                     <ArrowUp />
                   </AddressAction>
@@ -147,21 +154,26 @@ export function RuntimeServerAddresses({
                       'Move {{host}} down',
                       { host }
                     )}
-                    disabled={pending !== null || index === addresses.length - 1}
-                    onClick={() => void apply({ kind: 'move', id, by: 1 })}
+                    disabled={index === addresses.length - 1}
+                    onClick={() => apply({ kind: 'move', id, by: 1 })}
                   >
                     <ArrowDown />
                   </AddressAction>
-                  <AddressAction
-                    label={t('auto.components.settings.serverAddresses.remove', 'Remove {{host}}', {
-                      host
-                    })}
-                    // The paired address lives in the pairing itself.
-                    disabled={pending !== null || id === PAIRED_ADDRESS_ID}
-                    onClick={() => void apply({ kind: 'remove', id })}
-                  >
-                    <Trash2 />
-                  </AddressAction>
+                  {id === PAIRED_ADDRESS_ID ? (
+                    // Pairing again is what replaces it.
+                    <span className="size-6" />
+                  ) : (
+                    <AddressAction
+                      label={t(
+                        'auto.components.settings.serverAddresses.remove',
+                        'Remove {{host}}',
+                        { host }
+                      )}
+                      onClick={() => apply({ kind: 'remove', id })}
+                    >
+                      <Trash2 />
+                    </AddressAction>
+                  )}
                 </span>
               </li>
             ))}
@@ -172,8 +184,8 @@ export function RuntimeServerAddresses({
         className="space-y-1.5"
         onSubmit={(event) => {
           event.preventDefault()
-          if (pending === null && draft.trim()) {
-            void apply({ kind: 'add', address: draft })
+          if (!adding && draft.trim()) {
+            void add(draft)
           }
         }}
       >
@@ -197,13 +209,8 @@ export function RuntimeServerAddresses({
               setFailure(null)
             }}
           />
-          <Button
-            type="submit"
-            size="xs"
-            variant="outline"
-            disabled={pending !== null || !draft.trim()}
-          >
-            {pending === 'add' ? <LoadingSpinner className="size-3" /> : null}
+          <Button type="submit" size="xs" variant="outline" disabled={adding || !draft.trim()}>
+            {adding ? <LoadingSpinner className="size-3" /> : null}
             {t('auto.components.settings.serverAddresses.add', 'Add')}
           </Button>
         </div>
@@ -236,7 +243,7 @@ function AddressAction({
   children
 }: {
   label: string
-  disabled: boolean
+  disabled?: boolean
   onClick: () => void
   children: React.ReactNode
 }): React.JSX.Element {

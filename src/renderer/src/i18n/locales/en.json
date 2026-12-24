@@ -17084,6 +17084,7 @@
           "connectOver": "Connect over",
           "automatic": "Automatic",
           "current": "Current",
+          "paired": "Paired",
           "moveUp": "Move {{host}} up",
           "moveDown": "Move {{host}} down",
           "remove": "Remove {{host}}",

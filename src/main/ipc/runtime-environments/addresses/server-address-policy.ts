@@ -1,10 +1,13 @@
 import { delayUnlessAborted } from '../../../../shared/concurrency/abort-aware-delay'
 
 export type ServerLink = 'off' | 'connecting' | 'down' | 'up'
+type Trigger = 'link' | 'choice' | 'network'
 
 export type ServerAddressPolicyHost<Answer> = {
   /** Reaches the server at exactly this address, authenticated; null when it can't. */
   probe: (addressId: string, signal: AbortSignal) => Promise<Answer | null>
+  /** Whether the server is still heard on the connection in use, not on a new one. */
+  linkAnswers: (signal: AbortSignal) => Promise<boolean>
   /**
    * Dials this address from now on. False, changing nothing, while live requests would be lost;
    * `lost` says the link they wait on is dead, so there are none to protect.
@@ -18,21 +21,21 @@ export const CONNECTING_HEAD_START_MS = 2_000
 export const BETTER_ADDRESS_GRACE_MS = 1_000
 export const BETTER_ADDRESS_CHECK_MS = 60_000
 export const BETTER_ADDRESS_CONFIRM_MS = 5_000
-/** After a network change, a link whose address stays silent this long is taken for dead. */
+/** After a network change, a link and address both silent this long are taken for dead. */
 export const LINK_CHECK_MS = 3_000
 /** Lets a move's own reconnect finish before a drop counts as another outage. */
 export const MOVE_SETTLE_MS = 5_000
 const DOWN_RETRY_MS = [3_000, 6_000, 12_000, 30_000, 60_000]
 const IDLE_POLL_MS = 250
-const MAX_IDLE_WAIT_MS = 3_000
+/** Orca's own background requests, such as a pull request lookup, can take many seconds. */
+const MAX_IDLE_WAIT_MS = 30_000
 
 /**
  * Which of a server's addresses to dial. Automatic follows the user's order: an outage moves to the
  * best address that answers, and a better one that answers twice takes over between requests. A
- * pinned address is the only one used, reachable or not.
+ * pinned address is the only one used, reachable or not. With one address there is nothing to do.
  */
 export class ServerAddressPolicy<Answer> {
-  activeId: string
   private link: ServerLink = 'off'
   private lastMoveAt = -Infinity
   private running: AbortController | null = null
@@ -40,15 +43,15 @@ export class ServerAddressPolicy<Answer> {
   constructor(
     private order: readonly string[],
     private pinnedId: string | null,
-    private readonly host: ServerAddressPolicyHost<Answer>
-  ) {
-    this.activeId = pinnedId ?? order[0]
-  }
+    private readonly host: ServerAddressPolicyHost<Answer>,
+    /** The address in use, which a connected server keeps until a better one is proven. */
+    public activeId = pinnedId ?? order[0]
+  ) {}
 
   configure(order: readonly string[], pinnedId: string | null): void {
     this.order = order
     this.pinnedId = pinnedId
-    this.checkNow()
+    this.restart('choice')
   }
 
   linkChanged(link: ServerLink): void {
@@ -57,12 +60,12 @@ export class ServerAddressPolicy<Answer> {
       return
     }
     this.link = link
-    this.restart(false)
+    this.restart('link')
   }
 
-  /** The network came back or the choice changed: skip the waits. */
-  checkNow(): void {
-    this.restart(true)
+  /** The network came back or changed: skip the waits, and doubt the link in use. */
+  networkChanged(): void {
+    this.restart('network')
   }
 
   stop(): void {
@@ -70,32 +73,39 @@ export class ServerAddressPolicy<Answer> {
     this.running = null
   }
 
-  private restart(now: boolean): void {
+  private restart(trigger: Trigger): void {
     this.stop()
     const running = new AbortController()
     this.running = running
-    this.run(running.signal, now).catch((error: unknown) => {
+    this.run(running.signal, trigger).catch((error: unknown) => {
       if (!running.signal.aborted) {
         console.warn('[runtime-environments] choosing a server address failed:', error)
       }
     })
   }
 
-  private async run(signal: AbortSignal, now: boolean): Promise<void> {
-    const wanted = this.pinnedId ?? (this.order.includes(this.activeId) ? null : this.order[0])
+  private async run(signal: AbortSignal, trigger: Trigger): Promise<void> {
+    const only = this.pinnedId ?? (this.order.length === 1 ? this.order[0] : null)
+    const wanted = only ?? (this.order.includes(this.activeId) ? null : this.order[0])
     if (wanted !== null && wanted !== this.activeId) {
-      const dialing = this.link === 'connecting' || this.link === 'down'
-      const answer = dialing ? await this.host.probe(wanted, signal) : null
-      await this.moveWhenIdle(wanted, answer, signal, Infinity)
+      await this.moveWhenIdle(wanted, null, signal, Infinity)
+      if (only !== null && (this.link === 'connecting' || this.link === 'down')) {
+        // The answer replaces a check that is still waiting on the address just left.
+        const answer = await this.host.probe(only, signal)
+        signal.throwIfAborted()
+        if (answer) {
+          this.move(only, answer)
+        }
+      }
     }
-    if (this.pinnedId !== null || this.link === 'off') {
+    if (only !== null || this.link === 'off') {
       return
     }
-    await (this.link === 'up' ? this.climb(signal, now) : this.recover(signal, now))
+    await (this.link === 'up' ? this.climb(signal, trigger) : this.recover(signal, trigger))
   }
 
-  private async recover(signal: AbortSignal, now: boolean): Promise<void> {
-    if (!now) {
+  private async recover(signal: AbortSignal, trigger: Trigger): Promise<void> {
+    if (trigger === 'link') {
       const settled = this.lastMoveAt + MOVE_SETTLE_MS - Date.now()
       await wait(
         Math.max(settled, this.link === 'connecting' ? CONNECTING_HEAD_START_MS : 0),
@@ -111,11 +121,11 @@ export class ServerAddressPolicy<Answer> {
     }
   }
 
-  private async climb(signal: AbortSignal, now: boolean): Promise<void> {
-    if (now) {
+  private async climb(signal: AbortSignal, trigger: Trigger): Promise<void> {
+    if (trigger === 'network') {
       await this.leaveDeadLink(signal)
     }
-    for (let first = now; this.activeId !== this.order[0]; first = false) {
+    for (let first = trigger !== 'link'; this.activeId !== this.order[0]; first = false) {
       if (!first) {
         await wait(BETTER_ADDRESS_CHECK_MS, signal)
       }
@@ -137,8 +147,14 @@ export class ServerAddressPolicy<Answer> {
   private async leaveDeadLink(signal: AbortSignal): Promise<void> {
     const limit = new AbortController()
     const timer = setTimeout(() => limit.abort(), LINK_CHECK_MS)
-    const alive = await this.host.probe(this.activeId, AbortSignal.any([signal, limit.signal]))
+    const asking = AbortSignal.any([signal, limit.signal])
+    // A slow address can take longer to sign in to than a live link takes to answer.
+    const alive = await anyTrue([
+      this.host.linkAnswers(asking),
+      this.host.probe(this.activeId, asking).then((answer) => answer !== null)
+    ])
     clearTimeout(timer)
+    limit.abort()
     signal.throwIfAborted()
     const best = alive ? null : await this.bestAnswering(this.order, signal)
     if (best && best.id !== this.activeId) {
@@ -208,6 +224,18 @@ export class ServerAddressPolicy<Answer> {
     signal.throwIfAborted()
     return best
   }
+}
+
+function anyTrue(checks: readonly Promise<boolean>[]): Promise<boolean> {
+  const passed = checks.map(async (check) => {
+    if (!(await check)) {
+      throw new Error('No answer')
+    }
+  })
+  return Promise.any(passed).then(
+    () => true,
+    () => false
+  )
 }
 
 async function wait(ms: number, signal: AbortSignal): Promise<void> {

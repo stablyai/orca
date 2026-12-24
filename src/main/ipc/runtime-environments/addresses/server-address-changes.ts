@@ -19,7 +19,7 @@ type AddressKind = 'local' | 'tailnet' | 'public'
 const KIND_ORDER: readonly AddressKind[] = ['local', 'tailnet', 'public']
 
 function addressKind(endpoint: string): AddressKind {
-  const { hostname } = new URL(endpoint)
+  const hostname = new URL(endpoint).hostname.replace(/\.$/, '')
   switch (classifyRemotePairingHostname(hostname)) {
     case 'tailscale':
     case 'vpn':
@@ -82,12 +82,51 @@ export function addressesAfterPairing(
   return { ...saved, addresses, pinnedId }
 }
 
-/** The list after a change, or why it was refused. A new address must reach this server first. */
-export async function changedServerAddresses(
+/** Drops an address the server has since been paired at, as the command line does. */
+export function withoutPairedTwin(
+  saved: SavedServerAddresses,
+  pairedEndpoint: string
+): SavedServerAddresses {
+  const paired = serverAddressHost(pairedEndpoint)
+  const twin = saved.addresses.find(
+    ({ endpoint }) => endpoint !== undefined && serverAddressHost(endpoint) === paired
+  )
+  return twin
+    ? {
+        ...saved,
+        addresses: saved.addresses.filter((address) => address !== twin),
+        pinnedId: saved.pinnedId === twin.id ? PAIRED_ADDRESS_ID : saved.pinnedId
+      }
+    : saved
+}
+
+/** Why a new address can't be used; null once this very server has answered there. */
+export async function newAddressFailure(
+  connection: PairedRuntimeConnection,
+  saved: SavedServerAddresses,
+  address: string
+): Promise<RuntimeEnvironmentAddressFailure | null> {
+  const next = changedServerAddresses(connection, saved, { kind: 'add', address })
+  const endpoint = parseServerAddress(address)
+  if (typeof next === 'string' || !endpoint) {
+    return typeof next === 'string' ? next : 'invalid'
+  }
+  try {
+    await probeServerAddress(connection, endpoint)
+    return null
+  } catch (error) {
+    return error instanceof RemoteRuntimeClientError && error.pairingStage === 'host-identity'
+      ? 'different-server'
+      : 'unreachable'
+  }
+}
+
+/** The list after a change, or why it was refused. */
+export function changedServerAddresses(
   connection: PairedRuntimeConnection,
   saved: SavedServerAddresses,
   change: RuntimeEnvironmentAddressChange
-): Promise<SavedServerAddresses | RuntimeEnvironmentAddressFailure> {
+): SavedServerAddresses | RuntimeEnvironmentAddressFailure {
   const { addresses } = saved
   if (change.kind === 'pin') {
     const known = change.id === null || addresses.some(({ id }) => id === change.id)
@@ -104,13 +143,6 @@ export async function changedServerAddresses(
     const endpoints = addresses.map((entry) => entry.endpoint ?? connection.endpoint)
     if (endpoints.map(serverAddressHost).includes(serverAddressHost(endpoint))) {
       return 'duplicate'
-    }
-    try {
-      await probeServerAddress(connection, endpoint)
-    } catch (error) {
-      return error instanceof RemoteRuntimeClientError && error.pairingStage === 'host-identity'
-        ? 'different-server'
-        : 'unreachable'
     }
     const added = { id: randomUUID(), endpoint }
     return { ...saved, addresses: addresses.toSpliced(indexForKind(endpoints, endpoint), 0, added) }

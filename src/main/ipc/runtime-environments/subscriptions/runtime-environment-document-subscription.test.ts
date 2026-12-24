@@ -1,5 +1,7 @@
 import { expect, it, vi } from 'vitest'
 import { subscribeRuntimeEnvironmentForDocument } from './runtime-environment-document-subscription'
+import { closeSubscriptions } from './runtime-environment-subscription-close'
+import type { PendingRuntimeSubscription } from './runtime-environment-subscription-setup'
 
 vi.mock('../../../../shared/remote-runtime/host-store/runtime-environment-store', () => ({
   resolveEnvironment: async (_path: string, id: string) => {
@@ -42,4 +44,37 @@ it('rejects a relayed terminal from revision 7 before opening its parent at revi
     }
   )
   await expect(subscription).rejects.toThrow(/pairing changed/)
+})
+
+it('tells the window to reopen a terminal whose stream was still opening', async () => {
+  const pendingSubscriptions = new Map<string, PendingRuntimeSubscription>()
+  const remoteRuntimeSubscriptions = new Map()
+  const send = vi.fn()
+  const subscription = subscribeRuntimeEnvironmentForDocument(
+    {
+      getUserDataPath: () => '/data',
+      remoteRuntimeSubscriptions,
+      pendingSubscriptions,
+      recordLayoutFrame() {}
+    },
+    {
+      hostId: 1,
+      isCurrent: () => true,
+      isGone: () => false,
+      send,
+      watchRetirement: () => ({ signal: new AbortController().signal, dispose() {} })
+    },
+    {
+      selector: 'server',
+      subscriptionId: 'terminals',
+      method: 'terminal.multiplex',
+      expectedEnvironmentPairingRevision: 8
+    }
+  )
+  closeSubscriptions(pendingSubscriptions, 'server')
+  await subscription.catch(() => {})
+  expect(send.mock.calls.map(([, event]) => event)).toEqual([
+    { subscriptionId: 'terminals', type: 'close' }
+  ])
+  expect(remoteRuntimeSubscriptions.size).toBe(0)
 })

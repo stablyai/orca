@@ -55,8 +55,9 @@ import { watchRuntimeEnvironmentPreference } from './catalog/runtime-environment
 import { publishRuntimeEnvironmentCatalogChanged } from './catalog/runtime-environment-catalog-broadcast'
 import { isGatedOffWslHost } from '../../wsl/host-lifecycle/wsl-host-gate'
 import { resetDesktopBrowserBridgeEnvironment } from '../browser/desktop-browser-bridge-reconcile'
-import { closeRetainedSubscriptions } from './subscriptions/runtime-environment-subscription-close'
+import { closeSubscriptions } from './subscriptions/runtime-environment-subscription-close'
 import { reloadServerAddresses, startServerAddresses } from './addresses/server-addresses'
+import { shouldRouteSubscriptionBySupport } from './requests/runtime-environment-support-routing'
 import { registerServerAddressHandlers } from './addresses/server-address-handlers'
 
 const remoteRuntimeSubscriptions = new Map<string, RetainedRemoteRuntimeSubscription>()
@@ -71,11 +72,8 @@ function closeSubscriptionsForEnvironment(environmentId: string): void {
   closeEstablishedSubscriptionsForEnvironment(environmentId)
 }
 
-function closeEstablishedSubscriptionsForEnvironment(
-  environmentId: string,
-  method?: string
-): number {
-  return closeRetainedSubscriptions(remoteRuntimeSubscriptions, environmentId, method)
+function closeEstablishedSubscriptionsForEnvironment(environmentId: string): number {
+  return closeSubscriptions(remoteRuntimeSubscriptions, environmentId)
 }
 // A retired generation's frames are discarded (runtime-environment-subscription-handlers.ts), so its
 // streams must close and tell their renderers, which resubscribe from where they left off. Streams
@@ -247,9 +245,14 @@ export async function startSavedRuntimeEnvironments(
   // Before any dial, so a server pinned to another address never tries the paired one.
   await startServerAddresses({
     userDataPath: getUserDataPath(),
-    // A window reopens a closed terminal stream where it left off.
-    reopenTerminalStreams: (environmentId) =>
-      void closeEstablishedSubscriptionsForEnvironment(environmentId, 'terminal.multiplex')
+    // The control connection carries the rest over itself.
+    reopenStreams: (environmentId, which) => {
+      const left = (method: string): boolean =>
+        method === 'terminal.multiplex' ||
+        (which === 'all' && !shouldRouteSubscriptionBySupport(method))
+      closeSubscriptions(pendingSubscriptions, environmentId, left)
+      closeSubscriptions(remoteRuntimeSubscriptions, environmentId, left)
+    }
   })
   if (!isCurrent()) {
     return

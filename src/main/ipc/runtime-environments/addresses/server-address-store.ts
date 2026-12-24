@@ -8,10 +8,11 @@ import {
 } from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import {
   MAX_SERVER_ADDRESSES,
-  PAIRED_ADDRESS_ID
+  PAIRED_ADDRESS_ID,
+  parseServerAddress
 } from '../../../../shared/remote-runtime/host-catalog/runtime-environment-addresses'
 import { listEnvironments } from '../../../../shared/remote-runtime/host-store/runtime-environment-store'
-import { writeFileDurable } from '../../../filesystem/durable-file-write'
+import { durableWriteTempPath, writeFileDurable } from '../../../filesystem/durable-file-write'
 
 // Its own file: shipped builds drop fields they don't know when they rewrite the server records.
 const ADDRESSES_FILE = 'orca-environment-addresses.json'
@@ -33,7 +34,11 @@ const SavedServerAddressesSchema = lazyZodSchema(() =>
         ids.size === addresses.length &&
         ids.has(PAIRED_ADDRESS_ID) &&
         (pinnedId === null || ids.has(pinnedId)) &&
-        addresses.every(({ id, endpoint }) => (id === PAIRED_ADDRESS_ID) === !endpoint)
+        addresses.every(({ id, endpoint }) =>
+          endpoint
+            ? id !== PAIRED_ADDRESS_ID && parseServerAddress(endpoint) !== null
+            : id === PAIRED_ADDRESS_ID
+        )
       )
     })
 )
@@ -77,20 +82,25 @@ export async function readServerAddresses(
   return saved
 }
 
-/** Saves one server's addresses, and drops those of servers no longer saved. */
 export async function saveServerAddresses(
   userDataPath: string,
   environmentId: string,
   addresses: SavedServerAddresses
 ): Promise<void> {
-  const environments = new Set((await listEnvironments(userDataPath)).map(({ id }) => id))
   const saved = await readServerAddresses(userDataPath)
-  saved.set(environmentId, addresses)
+  await writeServerAddresses(userDataPath, saved.set(environmentId, addresses))
+}
+
+/** Keeps only servers that are still saved: an address can carry a proxy's secret path. */
+export async function writeServerAddresses(
+  userDataPath: string,
+  saved: ReadonlyMap<string, SavedServerAddresses>
+): Promise<void> {
+  const environments = new Set((await listEnvironments(userDataPath)).map(({ id }) => id))
   const servers = Object.fromEntries([...saved].filter(([id]) => environments.has(id)))
   const path = join(userDataPath, ADDRESSES_FILE)
-  // An address can carry a proxy's secret path.
   await writeFileDurable(
-    `${path}.${process.pid}.tmp`,
+    durableWriteTempPath(path),
     path,
     JSON.stringify({ version: 1, servers }, null, 2),
     0o600

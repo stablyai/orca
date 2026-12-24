@@ -3,7 +3,10 @@ import {
   listEnvironments,
   resolveEnvironment
 } from '../../../../shared/remote-runtime/host-store/runtime-environment-store'
-import { findEnvironmentWithHostKey } from '../../../../shared/remote-runtime/host-catalog/runtime-environment-host-key-match'
+import {
+  findEnvironmentWithHostKey,
+  sameHostKeyB64
+} from '../../../../shared/remote-runtime/host-catalog/runtime-environment-host-key-match'
 import {
   canHaveMoreAddresses,
   getPreferredPairedRuntimeConnection,
@@ -17,44 +20,50 @@ import {
   type RuntimeEnvironmentAddressChangeResult,
   type RuntimeEnvironmentAddresses
 } from '../../../../shared/remote-runtime/host-catalog/runtime-environment-addresses'
-import type { PairedRuntimeConnection } from '../../../../shared/remote-runtime/pairing/paired-runtime-connection'
 import { setDialEndpointResolver } from '../../../../shared/remote-runtime/pairing/remote-runtime-dial-endpoint'
-import { probeAllRemoteRuntimeSocketsNow } from '../../../../shared/remote-runtime/remote-runtime-socket-liveness'
 import { getRuntimeDesktopSurface } from '../../../runtime/construction/runtime-desktop-surface'
-import { sharedControlConnections } from '../connections/runtime-environment-connection-caches'
-import {
-  getOwnedRuntimeEnvironmentStatusOwner,
-  getRuntimeEnvironmentStatusSnapshot
-} from '../connections/runtime-environment-request-connections'
+import { getRuntimeEnvironmentStatusSnapshot } from '../connections/runtime-environment-request-connections'
 import { onRuntimeEnvironmentStatusPublished } from '../status/runtime-environment-status-owner'
-import { addressesAfterPairing, changedServerAddresses } from './server-address-changes'
+import {
+  addressesAfterPairing,
+  changedServerAddresses,
+  newAddressFailure,
+  withoutPairedTwin
+} from './server-address-changes'
 import { ServerAddressPolicy } from './server-address-policy'
-import { probeServerAddress, type ServerStatusAnswer } from './server-address-probe'
+import { probeSavedServer, type ServerStatusAnswer } from './server-address-probe'
 import {
   onlyPairedAddress,
   readServerAddresses,
   saveServerAddresses,
+  writeServerAddresses,
   type SavedServerAddresses
 } from './server-address-store'
+import { hasWorkingLink, redialServer, serverIsBusy, serverLinkAnswers } from './server-connections'
 import { serverLink } from './server-link'
+import {
+  clearRoute,
+  endpointOf,
+  routedEndpoint,
+  routeKey,
+  setRoute,
+  type RoutedServer
+} from './server-routes'
 
-type ManagedServer = {
-  connection: PairedRuntimeConnection
-  saved: SavedServerAddresses
-  /** Only while there is a choice to make; a server with one address behaves as before. */
+/** Closes streams that have sockets of their own; their windows open them again. */
+type ReopenStreams = (environmentId: string, which: 'terminals' | 'all') => void
+
+type ManagedServer = RoutedServer & {
+  /** Null until there is a choice to make; a server with one address behaves as before. */
   policy: ServerAddressPolicy<ServerStatusAnswer> | null
 }
 
 const servers = new Map<string, ManagedServer>()
-/** Host key and paired address → the address in use, for servers not on their paired one. */
-const routes = new Map<string, string>()
 let userDataPath: string | null = null
-let reopenTerminalStreams: (environmentId: string) => void = () => {}
+let reopenStreams: ReopenStreams = () => {}
 let stopStatus: (() => void) | null = null
 let work: Promise<unknown> = Promise.resolve()
-
-const routeKey = (connection: PairedRuntimeConnection): string =>
-  `${connection.hostPublicKeyB64}\n${connection.endpoint}`
+const started = Promise.withResolvers<void>()
 
 /** Reads and changes run one at a time, so a slow check can't save over a newer list. */
 function inOrder<T>(task: () => Promise<T>): Promise<T> {
@@ -63,23 +72,25 @@ function inOrder<T>(task: () => Promise<T>): Promise<T> {
   return next
 }
 
+/** Starting again, as a window opening on a headless server does, keeps the addresses in use. */
 export async function startServerAddresses(args: {
   userDataPath: string
-  reopenTerminalStreams: (environmentId: string) => void
+  reopenStreams: ReopenStreams
 }): Promise<void> {
-  stopStatus?.()
-  for (const { policy } of servers.values()) {
-    policy?.stop()
+  reopenStreams = args.reopenStreams
+  if (userDataPath !== args.userDataPath) {
+    stopStatus?.()
+    for (const environmentId of servers.keys()) {
+      dropServer(environmentId)
+    }
+    userDataPath = args.userDataPath
+    setDialEndpointResolver(routedEndpoint)
+    stopStatus = onRuntimeEnvironmentStatusPublished((snapshot) =>
+      servers.get(snapshot.environmentId)?.policy?.linkChanged(serverLink(snapshot))
+    )
   }
-  servers.clear()
-  routes.clear()
-  userDataPath = args.userDataPath
-  reopenTerminalStreams = args.reopenTerminalStreams
-  setDialEndpointResolver((connection) => routes.get(routeKey(connection)) ?? null)
-  stopStatus = onRuntimeEnvironmentStatusPublished((snapshot) =>
-    servers.get(snapshot.environmentId)?.policy?.linkChanged(serverLink(snapshot))
-  )
   await reloadServerAddresses()
+  started.resolve()
 }
 
 /** The saved servers changed: follow re-pairings and drop removed ones. Never fails its caller. */
@@ -88,26 +99,26 @@ export function reloadServerAddresses(): Promise<void> {
     const root = requireUserDataPath()
     const saved = await readServerAddresses(root)
     const environments = new Map((await listEnvironments(root)).map((entry) => [entry.id, entry]))
-    for (const environmentId of servers.keys()) {
-      if (!environments.has(environmentId)) {
+    for (const environmentId of new Set([...servers.keys(), ...saved.keys()])) {
+      const environment = environments.get(environmentId)
+      if (environment) {
+        applyServer(environment, saved.get(environmentId) ?? onlyPairedAddress(environment))
+      } else {
         dropServer(environmentId)
       }
     }
-    for (const [environmentId, entry] of saved) {
-      const environment = environments.get(environmentId)
-      if (environment) {
-        applyServer(environment, entry)
-      }
+    if ([...saved.keys()].some((environmentId) => !environments.has(environmentId))) {
+      await writeServerAddresses(root, saved)
     }
   }).catch((error: unknown) => {
     console.warn('[runtime-environments] reading server addresses failed:', error)
   })
 }
 
-/** The network came back: look for a better address now instead of at the next check. */
+/** The network came back or changed: check the addresses now instead of at the next check. */
 export function recheckServerAddresses(): void {
   for (const { policy } of servers.values()) {
-    policy?.checkNow()
+    policy?.networkChanged()
   }
 }
 
@@ -115,21 +126,37 @@ export function recheckServerAddresses(): void {
 export async function getServerAddresses(
   selector: string
 ): Promise<RuntimeEnvironmentAddresses | null> {
+  // Settings can open while Orca is still starting.
+  await started.promise
   const environment = await resolveEnvironment(requireUserDataPath(), selector)
   return canHaveMoreAddresses(environment) ? describe(environment.id, manage(environment)) : null
 }
 
-export function changeServerAddresses(
+export async function changeServerAddresses(
   selector: string,
   change: RuntimeEnvironmentAddressChange
 ): Promise<RuntimeEnvironmentAddressChangeResult> {
+  const root = requireUserDataPath()
+  if (change.kind === 'add') {
+    // Before its turn: this can take seconds, which pairing and reloads would have to wait out.
+    const environment = await resolveEnvironment(root, selector)
+    const failure = canHaveMoreAddresses(environment)
+      ? await newAddressFailure(
+          getPreferredPairedRuntimeConnection(environment),
+          manage(environment).saved,
+          change.address
+        )
+      : 'invalid'
+    if (failure) {
+      return { ok: false, reason: failure }
+    }
+  }
   return inOrder(async () => {
-    const root = requireUserDataPath()
     const environment = await resolveEnvironment(root, selector)
     if (!canHaveMoreAddresses(environment)) {
       return { ok: false, reason: 'invalid' }
     }
-    const next = await changedServerAddresses(
+    const next = changedServerAddresses(
       getPreferredPairedRuntimeConnection(environment),
       manage(environment).saved,
       change
@@ -157,7 +184,9 @@ export function pairKeepingAddresses<T extends { environment: KnownRuntimeEnviro
         const { endpoint, hostPublicKeyB64: key } = getPreferredPairedRuntimeConnection(environment)
         const saved = (await readServerAddresses(root)).get(environment.id)
         const next = addressesAfterPairing(
-          saved?.hostPublicKeyB64 === key ? saved : onlyPairedAddress(environment),
+          saved && sameHostKeyB64(saved.hostPublicKeyB64, key)
+            ? saved
+            : onlyPairedAddress(environment),
           getPreferredPairedRuntimeConnection(before).endpoint,
           endpoint
         )
@@ -179,14 +208,15 @@ function manage(environment: KnownRuntimeEnvironment): ManagedServer {
 
 function applyServer(
   environment: KnownRuntimeEnvironment,
-  saved: SavedServerAddresses
+  entry: SavedServerAddresses
 ): ManagedServer {
   const environmentId = environment.id
   const connection = getPreferredPairedRuntimeConnection(environment)
+  const saved = withoutPairedTwin(entry, connection.endpoint)
   const previous = servers.get(environmentId)
   if (
     !canHaveMoreAddresses(environment) ||
-    connection.hostPublicKeyB64 !== saved.hostPublicKeyB64
+    !sameHostKeyB64(connection.hostPublicKeyB64, saved.hostPublicKeyB64)
   ) {
     dropServer(environmentId)
     return { connection, saved, policy: null }
@@ -198,24 +228,34 @@ function applyServer(
     return previous
   }
   if (previous && !samePlace) {
-    routes.delete(routeKey(previous.connection))
+    clearRoute(previous.connection)
   }
   const server: ManagedServer = { connection, saved, policy: previous?.policy ?? null }
   servers.set(environmentId, server)
   const order = saved.addresses.map(({ id }) => id)
   if (server.policy) {
-    setRoute(server, server.policy.activeId)
+    // An address just removed stays in use until the policy has moved the connections off it.
+    if (endpointOf(server, server.policy.activeId)) {
+      setRoute(server, server.policy.activeId)
+    }
     server.policy.configure(order, saved.pinnedId)
   } else if (order.length > 1) {
-    server.policy = new ServerAddressPolicy(order, saved.pinnedId, {
-      probe: (addressId, signal) => probeSaved(environmentId, addressId, signal),
-      moveTo: (addressId, answer, lost) => moveServer(environmentId, addressId, answer, lost)
-    })
-    setRoute(server, server.policy.activeId)
     const snapshot = getRuntimeEnvironmentStatusSnapshot(environmentId)
-    if (snapshot) {
-      server.policy.linkChanged(serverLink(snapshot))
-    }
+    const link = snapshot ? serverLink(snapshot) : 'off'
+    server.policy = new ServerAddressPolicy(
+      order,
+      saved.pinnedId,
+      {
+        probe: (addressId, signal) => probeSaved(environmentId, addressId, signal),
+        linkAnswers: (signal) => serverLinkAnswers(environmentId, signal),
+        moveTo: (addressId, answer, lost) => moveServer(environmentId, addressId, answer, lost)
+      },
+      // Its connections are open at the one address it had.
+      previous && link === 'up' ? PAIRED_ADDRESS_ID : undefined
+    )
+    setRoute(server, server.policy.activeId)
+    server.policy.linkChanged(link)
+    server.policy.configure(order, saved.pinnedId)
   }
   publish(environmentId, server)
   return server
@@ -225,26 +265,9 @@ function dropServer(environmentId: string): void {
   const server = servers.get(environmentId)
   if (server) {
     server.policy?.stop()
-    routes.delete(routeKey(server.connection))
+    clearRoute(server.connection)
     servers.delete(environmentId)
   }
-}
-
-function endpointOf(server: ManagedServer, addressId: string): string | null {
-  const address = server.saved.addresses.find(({ id }) => id === addressId)
-  return address ? (address.endpoint ?? server.connection.endpoint) : null
-}
-
-/** True when the server is dialed somewhere else than before. */
-function setRoute(server: ManagedServer, addressId: string): boolean {
-  const key = routeKey(server.connection)
-  const endpoint = endpointOf(server, addressId)
-  if (!endpoint || endpoint === server.connection.endpoint) {
-    return routes.delete(key)
-  }
-  const moved = routes.get(key) !== endpoint
-  routes.set(key, endpoint)
-  return moved
 }
 
 async function probeSaved(
@@ -254,17 +277,9 @@ async function probeSaved(
 ): Promise<ServerStatusAnswer | null> {
   const server = servers.get(environmentId)
   const endpoint = server && endpointOf(server, addressId)
-  if (!server || !endpoint) {
-    return null
-  }
-  try {
-    // Read again: pairing swaps the access token once more after the server is saved.
-    const environment = await resolveEnvironment(requireUserDataPath(), environmentId)
-    const connection = getPreferredPairedRuntimeConnection(environment)
-    return await probeServerAddress(connection, endpoint, signal)
-  } catch {
-    return null
-  }
+  return endpoint
+    ? await probeSavedServer(requireUserDataPath(), environmentId, endpoint, signal)
+    : null
 }
 
 function moveServer(
@@ -277,24 +292,15 @@ function moveServer(
   if (!server) {
     return true
   }
-  const control = sharedControlConnections.get(environmentId)?.connection
-  const ready = control?.isReady() ?? false
-  if (!lost && ready && control && control.getDiagnostics().pendingRequestCount > 0) {
+  if (!lost && serverIsBusy(environmentId)) {
     return false
   }
+  const working = !lost && hasWorkingLink(environmentId)
   const moved = setRoute(server, addressId)
-  if (ready) {
-    control?.reconnectNow({ replaceReady: true })
-  } else if (answer) {
-    // Replaces a check still waiting on the old address, then connects the control socket.
-    getOwnedRuntimeEnvironmentStatusOwner(environmentId)?.acceptVerified(answer)
-    probeAllRemoteRuntimeSocketsNow()
-  } else {
-    control?.reconnectNow()
-  }
+  redialServer(environmentId, { answer, moved, working })
   if (moved) {
-    // Terminals have sockets of their own, still open or dying on the old address.
-    reopenTerminalStreams(environmentId)
+    // On a working address the others can finish, and some miss events while they reopen.
+    reopenStreams(environmentId, working ? 'terminals' : 'all')
   }
   publish(environmentId, server)
   return true

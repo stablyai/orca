@@ -46,7 +46,8 @@ export function parseServerAddress(input: string): string | null {
   if (!['ws:', 'wss:'].includes(url.protocol) || url.hash || url.username || url.password) {
     return null
   }
-  if (!hasScheme && !url.port && !text.endsWith(':80')) {
+  // URL drops port 80 from ws:, so look for it in what was typed.
+  if (!hasScheme && !url.port && !/^[^/?]*:80(?:[/?]|$)/.test(text)) {
     url.port = DEFAULT_SERVER_PORT
   }
   return url.toString()
