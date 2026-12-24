@@ -41,6 +41,8 @@ export type PreambleParams = {
   subWorkersInOwnRun?: boolean
   // Mail already in the Dispatch's mailbox, which no wake will announce.
   unreadMail?: boolean
+  /** Persisted work and knowledge that should be loaded before the worker starts. */
+  contextNotes?: string
 }
 
 /** A session address names a chat worker; any other handle is a terminal. */
@@ -178,7 +180,11 @@ ${postDoneInstructions}`
       : buildSubDispatchSection(cli, params.workerHandle)
     : ''
 
-  return `${header}${drift}${subDispatch}
+  const context = params.contextNotes?.trim()
+    ? `\n\n=== PERSISTANT CONTEXT ===\n${params.contextNotes.trim()}\n=== END PERSISTANT CONTEXT ===\n`
+    : ''
+
+  return `${header}${context}${drift}${subDispatch}
 
 === TASK ===
 ${params.taskSpec}`

@@ -41,6 +41,7 @@ export const CLI_BOOLEAN_FLAGS = new Set([
   'interrupt',
   'join',
   'keep-open',
+  'review-before-done',
   'json',
   'latest-json',
   'local',

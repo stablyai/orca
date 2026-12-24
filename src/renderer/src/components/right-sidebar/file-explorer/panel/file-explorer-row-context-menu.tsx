@@ -1,3 +1,4 @@
+import { ShortcutMenu } from '../shortcuts/ExplorerShortcuts'
 import { fileExplorerOwnerReadOnly } from '../tree/file-explorer-types'
 import { preventSecondaryMenuSelection } from '@/components/ui/prevent-secondary-menu-selection'
 import React, { useCallback } from 'react'
@@ -196,6 +197,7 @@ export function FileExplorerRowContextMenu({
           {t('auto.components.right.sidebar.FileExplorerRow.0fec99bfd7', 'Duplicate')}
         </ContextMenuItem>
       )}
+      <ShortcutMenu node={node} />
       {canAddAsProject && (
         <ContextMenuItem onSelect={onAddFolderAsProject}>
           <FolderPlus />

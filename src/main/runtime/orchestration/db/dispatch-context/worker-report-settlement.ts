@@ -1,3 +1,4 @@
+import { assertFinalReview } from './final-review'
 import { markUnreadFollowUpMail } from './worker-follow-up-lineage'
 import type { WorkerReportOutcome, WorkerReportSettlement } from '../orchestration-records'
 import type { OrchestrationDb } from '../orchestration-db'
@@ -150,6 +151,12 @@ export function settleWorkerReportInTransaction(
       code: 'stale_dispatch',
       reason: `Dispatch ${params.dispatchId} is not the current dispatch for task ${params.taskId}.`
     }
+  }
+  if (
+    params.outcome === 'succeeded' &&
+    reportingWorker?.start_options.includes('"reviewBeforeDone"')
+  ) {
+    assertFinalReview(this, dispatch, reportingWorker.start_options, params.result)
   }
   const siblingDispatchIds = this.db
     .prepare(

@@ -27,6 +27,16 @@ export type OrcaHooks = {
   environmentRecipes?: OrcaVmRecipe[] // Project-scoped per-workspace environment recipes
   environmentRecipeDiagnostics?: OrcaVmRecipeDiagnostic[] // Non-fatal validation issues from environmentRecipes
   worktree?: OrcaWorktreeDefaults // Project-scoped defaults applied when a worktree is created
+  projects?: OrcaWorkspaceProject[] // Named groups of folders that make up one line of work
+}
+
+/** One line of work inside a workspace that holds several (a monorepo or a plain folder of repos). */
+export type OrcaWorkspaceProject = {
+  name: string
+  /** Other names people use for it, matched case-insensitively. */
+  aliases: string[]
+  /** Workspace-relative files and folders that belong to it. */
+  paths: string[]
 }
 
 export type OrcaWorktreeDefaults = {

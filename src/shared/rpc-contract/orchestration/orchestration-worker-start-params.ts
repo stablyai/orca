@@ -20,11 +20,14 @@ export const WorkerStartParams = lazyZodSchema(() =>
     .object({
       task: OptionalString,
       spec: OptionalString,
+      reviewBeforeDone: z.literal(true).optional(),
       taskTitle: OptionalString,
       deps: OptionalString,
       parent: OptionalString,
       on: OptionalString,
       run: OptionalString,
+      /** Persistant Work to own this dispatch. */
+      workId: OptionalString,
       from: requiredString('Missing --from'),
       worktree: OptionalString,
       name: OptionalString,

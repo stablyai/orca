@@ -104,6 +104,7 @@ export const STATIC_RIGHT_SIDEBAR_TABS = [
   'source-control',
   'checks',
   'ports',
+  'work',
   'bot-activity',
   'bot-automations',
   'bot-connectors',

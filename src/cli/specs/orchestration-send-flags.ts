@@ -22,6 +22,7 @@ export const ORCHESTRATION_SEND_FLAGS = [
   'retry-request',
   'outcome',
   'files-modified',
+  'review-files',
   'report-path',
   'phase',
   'interrupt',

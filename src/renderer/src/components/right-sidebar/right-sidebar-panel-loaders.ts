@@ -7,6 +7,7 @@ export const rightSidebarPanelLoaders = {
   sourceControl: () => import('./source-control/panel/SourceControl'),
   checks: () => import('./checks-panel/ChecksPanel'),
   ports: () => import('./ports/PortsPanel'),
+  work: () => import('../work-board/WorkBoardPanel'),
   vault: () => import('./ai-vault/panel/AiVaultSidebarPanel'),
   workspaces: () => import('./folder-workspaces/FolderWorkspaceWorktreesPanel'),
   prChecks: () => import('./hosted-review/folder-checks/FolderWorkspacePrChecksPanel'),
@@ -43,6 +44,9 @@ export function preloadRightSidebarPanel(
       break
     case 'vault':
       void rightSidebarPanelLoaders.vault().catch(ignore)
+      break
+    case 'work':
+      void rightSidebarPanelLoaders.work().catch(ignore)
       break
     case 'workspaces':
       void rightSidebarPanelLoaders.workspaces().catch(ignore)

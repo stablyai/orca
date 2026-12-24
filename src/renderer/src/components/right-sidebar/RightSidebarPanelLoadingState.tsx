@@ -16,6 +16,8 @@ export function getRightSidebarTabLabel(
       return t('auto.components.right.sidebar.index.checks', 'Checks')
     case 'ports':
       return t('auto.components.right.sidebar.index.ports', 'Ports')
+    case 'work':
+      return t('workBoard.heading', 'Work')
     case 'vault':
       return t('auto.components.right.sidebar.index.vault', 'AI Vault')
     case 'workspaces':

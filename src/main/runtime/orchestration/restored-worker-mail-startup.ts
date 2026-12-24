@@ -16,6 +16,34 @@ export function startRestoredWorkerMailLazy(
       }
     })
     .catch((error) => console.warn('[orchestration] Restored worker mail startup failed:', error))
+  startRestoredCoordinatorLazy(runtime, db, isCurrent)
+}
+
+/** Resume an orphaned coordinator only after atomically claiming its scheduler lease. */
+export function startRestoredCoordinatorLazy(
+  runtime: OrcaRuntimeService,
+  db: OrchestrationDb,
+  isCurrent: () => boolean
+): void {
+  const run = db.getActiveCoordinatorRun()
+  const owner = runtime.getRuntimeId()
+  if (!run || !db.claimCoordinatorRunScheduler(run.id, owner)) {
+    return
+  }
+  void import('./coordinator/coordinator')
+    .then(({ Coordinator }) =>
+      new Coordinator(db, runtime, {
+        spec: run.spec,
+        coordinatorHandle: run.coordinator_handle,
+        pollIntervalMs: run.poll_interval_ms,
+        schedulerOwner: owner
+      }).runFromExistingRun(run.id)
+    )
+    .catch((error) => {
+      if (isCurrent()) {
+        console.warn('[orchestration] restored coordinator failed:', error)
+      }
+    })
 }
 
 export async function notifyAgentQuestionLazy(
