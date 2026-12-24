@@ -79,20 +79,21 @@ const delMode = (o: DelOpts, p: DelOpts): DelP['mode'] =>
   (o?.allowFailedArchiveHook && 'archive_override') ||
   (p?.allowUnverifiedPtyStop && 'always_force') ||
   'confirmed'
+export const stripQuotedErrorPaths = (s: string) => s.replace(/(?<!\w)'[^']*'|"[^"]*"/g, ' ')
 export function classifyTransportError(err: unknown, raw: string, code = '') {
   const rep = rpcErr.toRemoteRuntimeClientErrorLike(err)
-  const c = (code || rep.code || '').toLowerCase()
+  const [c, msg] = [(code || rep.code || '').toLowerCase(), stripQuotedErrorPaths(raw)]
   const isTime =
     gitErr.isExecKilledError(err) ||
     /^(?:timeout|runtime_timeout|etimedout)$/.test(c) ||
-    TIMEOUT_RE.test(raw)
+    TIMEOUT_RE.test(msg)
   const isNet =
     isWslDistroNotRunningRefusal(err) ||
     rpcErr.isRuntimeRpcQueueOverloadError(rep) ||
     rpcErr.isRecoverableRemoteRuntimeConnectionError(rep) ||
     /^(?:econnrefused|econnreset|enotfound|enetunreach|ehostunreach)$/.test(c) ||
-    NET_RE.test(raw)
-  const isPerm = /^(?:eacces|eperm|permission_denied|forbidden)$/.test(c) || PERM_RE.test(raw)
+    NET_RE.test(msg)
+  const isPerm = /^(?:eacces|eperm|permission_denied|forbidden)$/.test(c) || PERM_RE.test(msg)
   return isTime ? 'timeout' : isPerm ? 'permission' : isNet ? 'offline' : null
 }
 export function classifyGitRemoteOutcomeError(op: GitOp, st: GitSt, err: unknown) {

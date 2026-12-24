@@ -60,8 +60,9 @@ export function observeExternalReadError(
       return wo.recordEditorRefresh(t, op, 'unsupported')
     }
     const off = raw === WORKTREE_OWNER_NOT_READY_ERROR || raw === WORKTREE_OWNER_UNREACHABLE_ERROR
-    const miss = /^(?:enoent|not_found|selector_not_found)$/.test(code) || MISSING_RE.test(raw)
-    const r = wo.classifyTransportError(err, raw, code) || (off && 'offline') || (miss && 'missing')
+    const msg = wo.stripQuotedErrorPaths(raw)
+    const miss = /^(?:enoent|not_found|selector_not_found)$/.test(code) || MISSING_RE.test(msg)
+    const r = (miss && 'missing') || wo.classifyTransportError(err, msg, code) || (off && 'offline')
     wo.recordEditorRefresh(
       t,
       ...(op === 'content'

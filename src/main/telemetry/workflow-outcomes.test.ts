@@ -222,19 +222,17 @@ describe('workflow outcome schemas, slots, and sampling', () => {
       result: 'failed',
       reason: 'network'
     } as const
+    const ph = fakeInstances[0]
     expect([
       client.track('git_remote_outcome', pullOk),
       client.track('git_remote_outcome', pullOk),
       client.track('git_remote_outcome', pullErr),
-      fakeInstances[0]?.captured.length
+      ph?.captured.length
     ]).toEqual([true, false, true, 2])
-    expect(fakeInstances[0]?.captured[0]?.properties).not.toHaveProperty('sample_rate')
+    expect(ph?.captured[0]?.properties).not.toHaveProperty('sample_rate')
     // Live opt-out on an active initialized client (SDK still opted in) blocks a fresh slot.
     setOptedIn(false)
-    expect([fakeInstances[0]?.optedOut, client.track('workspace_delete_outcome', delOk)]).toEqual([
-      false,
-      false
-    ])
+    expect([ph?.optedOut, client.track('workspace_delete_outcome', delOk)]).toEqual([false, false])
     // Pending opt-out fence blocks a fresh slot while persisted consent is still true.
     setOptedIn(true)
     const pendingOptOut = client.setOptIn('settings', false)
@@ -309,16 +307,13 @@ describe('raw classification and workflow outcome owners', () => {
       { result: 'failed', reason: 'permission' },
       { result: 'failed', reason: 'network' }
     ]
+    const pushErr = (m: string) => classify('push', 'push', m)
     expect([
-      classify('push', 'push', `${u}The requested URL returned error: 403`),
-      classify('push', 'push', `${u403}The requested URL returned error: 403`),
-      classify('push', 'push', `${u}Could not resolve host: github.com`),
-      classify('push', 'push', `${u403}Could not resolve host: example.org`),
-      classify(
-        'push',
-        'push',
-        `${u403}Failed to connect to example.org port 443: Connection refused`
-      )
+      pushErr(`${u}The requested URL returned error: 403`),
+      pushErr(`${u403}The requested URL returned error: 403`),
+      pushErr(`${u}Could not resolve host: github.com`),
+      pushErr(`${u403}Could not resolve host: example.org`),
+      pushErr(`${u403}Failed to connect to example.org port 443: Connection refused`)
     ]).toEqual([perm, perm, net, net, net])
     const st = {
       settings: mkSettings(true, SAMPLED),
@@ -328,12 +323,7 @@ describe('raw classification and workflow outcome owners', () => {
       worktreesByRepo: {},
       detectedWorktreesByRepo: {}
     }
-    const up = (behind: number) => ({
-      hasUpstream: true,
-      upstreamName: 'origin/main',
-      ahead: 0,
-      behind
-    })
+    const up = (behind: number) => ({ hasUpstream: true, upstreamName: 'o/m', ahead: 0, behind })
     syncMocks.fetchRuntimeGit.mockResolvedValue(undefined)
     syncMocks.getRuntimeGitUpstreamStatus.mockResolvedValueOnce(up(1)).mockResolvedValueOnce(up(0))
     syncMocks.pullRuntimeGit.mockResolvedValue({ autostashConflict: false })
@@ -451,17 +441,28 @@ describe('raw classification and workflow outcome owners', () => {
     onOk('content', opts, siblingDirty, 'f1', fileOk)
     onErr('content', opts, siblingDirty, 'f1', new Error('ENOENT'))
     expect(tracked).toHaveLength(0)
+    const props = () => tracked.map((e) => e.props)
     onOk('diff', opts, clean, 'f1', { kind: 'binary', tooLarge: true, tooLargeForConnection: true })
     onOk('diff', opts, clean, 'f1', diffOk)
     onErr('content', opts, clean, 'f1', new Error(PAGED_UNSUP))
     onOk('content', opts, clean, 'f1', fileOk)
-    expect(tracked.map((e) => e.props)).toEqual([
-      edP('diff', 'unsupported'),
-      edP('content', 'unsupported')
-    ])
+    expect(props()).toEqual([edP('diff', 'unsupported'), edP('content', 'unsupported')])
     resetTracked()
     onOk('diff', opts, clean, 'f1', { kind: 'binary', isImage: true })
-    expect(tracked.map((e) => e.props)).toEqual([edP('diff', 'success')])
+    expect(props()).toEqual([edP('diff', 'success')])
+    const readCases: [string, string][] = [
+      ["ENOENT: no such file or directory, open '/repo/timeout.txt'", 'missing'],
+      ["EACCES: permission denied, open '/repo/timeout.txt'", 'permission'],
+      ['EACCES: permission denied, open "/repo/enoent.txt"', 'permission'],
+      ["EIO: i/o error, read '/repo/econnreset.ts'", 'read_failed'],
+      ['ETIMEDOUT: request timed out', 'timeout'],
+      ['read ECONNRESET', 'offline']
+    ]
+    for (const [msg, reason] of readCases) {
+      resetTracked()
+      onErr('content', opts, clean, 'f1', new Error(msg))
+      expect(props()).toEqual([edP('content', 'failed', reason)])
+    }
 
     resetTracked()
     const roots = new Map<string, unknown>()
