@@ -30,6 +30,7 @@ import type { ProjectRuntimeResolutionStore } from '../../../workspaces/executio
 import { getLocalProjectWorktreeGitOptions } from '../../../workspaces/execution-host/project-runtime-git-options'
 import { getLocalWorktreePathAccess } from '../../../workspaces/removal/local-worktree-filesystem'
 import { getPathOps } from '../../../workspaces/removal/worktree-removal-home-guard'
+import type { WslDistroRunningState } from '../../../wsl/discovery/wsl-background-distro-gate'
 import { wslMappedDriveDistroForPath } from '../../../wsl/filesystem/wsl-mapped-drive-last-known'
 import { readCheckoutMarkerState } from '../../../workspaces/removal/worktree-removal-gitdir-identity'
 
@@ -46,6 +47,8 @@ export type WslMoveRemovedWorkspaceFacts = {
   hasLiveTerminal: (worktreeId: string) => boolean
   /** Whether an exit check that refuses a live or unlistable terminal still follows this pause. */
   exitCheckFollows: boolean
+  /** Read afresh; never starts the distro. */
+  distroRunningState: (distro: string) => Promise<WslDistroRunningState>
 }
 
 /** Which of `worktreeIds` are gone; `pausedIds` are the workspaces the same pause already paused. */
@@ -76,7 +79,7 @@ export async function wslMoveRemovedWorkspaces(
 }
 
 async function isRemovedWorkspace(
-  { store, hasLiveTerminal, exitCheckFollows }: WslMoveRemovedWorkspaceFacts,
+  { store, hasLiveTerminal, exitCheckFollows, distroRunningState }: WslMoveRemovedWorkspaceFacts,
   worktreeId: string,
   listings: Map<string, RepoListing>,
   pausedIds: readonly string[],
@@ -101,9 +104,16 @@ async function isRemovedWorkspace(
   }
   const { worktreePath } = parsed
   const gitOptions = getLocalProjectWorktreeGitOptions(store, repo)
-  // The plan refused one Git still lists; a look could start that distro or hang on the share.
-  if (exitCheckFollows && isOutsideRepoDistro(worktreePath, repo.path, gitOptions.wslDistro)) {
-    return terminalsListed
+  const outside = outsideRepoDistro(worktreePath, repo.path, gitOptions.wslDistro)
+  if (outside) {
+    // A look could start that distro or hang on the share, and a move's plan refused one Git lists.
+    if (!terminalsListed || exitCheckFollows || outside.distro === null) {
+      return terminalsListed
+    }
+    const state = await distroRunningState(outside.distro)
+    if (state !== 'running') {
+      return state === 'stopped'
+    }
   }
   if (!isAbsolute(worktreePath)) {
     return false
@@ -118,7 +128,9 @@ async function isRemovedWorkspace(
   const access = getLocalWorktreePathAccess(gitOptions, worktreePath)
   let listing = listings.get(repo.id)
   if (!listing) {
-    listing = new RepoListing(repo.path, gitOptions, access)
+    // Not `access`: this row's folder may be in another distro, and later rows share the listing.
+    const repoAccess = getLocalWorktreePathAccess(gitOptions, repo.path)
+    listing = new RepoListing(repo.path, gitOptions, repoAccess)
     listings.set(repo.id, listing)
   }
   if ((await listing.paths()).some((path) => areWorktreePathsEqual(path, worktreePath))) {
@@ -143,21 +155,22 @@ async function isRemovedWorkspace(
   )
 }
 
-/** Whether the folder is on another share or in another distro, by its path and last-known drives. */
-function isOutsideRepoDistro(
+/** The other distro (null: another share) the folder is in, by its path and last-known drives. */
+function outsideRepoDistro(
   worktreePath: string,
   repoPath: string,
   runtimeDistro: string | undefined
-): boolean {
+): { distro: string | null } | null {
   const distro =
     parseWslUncPath(repoPath)?.distro ?? wslMappedDriveDistroForPath(repoPath) ?? runtimeDistro
   if (!distro) {
-    return false
+    return null
   }
-  const driveDistro = wslMappedDriveDistroForPath(worktreePath)
-  return driveDistro === null
-    ? isShareOutsideWslDistro(worktreePath, distro)
-    : driveDistro.toLowerCase() !== distro.toLowerCase()
+  const own = parseWslUncPath(worktreePath)?.distro ?? wslMappedDriveDistroForPath(worktreePath)
+  if (own !== null) {
+    return own.toLowerCase() === distro.toLowerCase() ? null : { distro: own }
+  }
+  return isShareOutsideWslDistro(worktreePath, distro) ? { distro: null } : null
 }
 
 /** Git leaves out a worktree whose record it can't read, so a record without its folder proves nothing. */

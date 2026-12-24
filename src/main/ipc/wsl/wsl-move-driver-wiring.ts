@@ -69,6 +69,7 @@ import {
 import { makeTerminalScrollbackSnapshotRef } from '../../pty/scrollback/terminal-scrollback-snapshots'
 import { pauseWorkspacesForProjectMove } from '../../window/renderer-relays/project-move-pause'
 import { readWslGuestProcessTable } from '../../wsl/execution/wsl-guest-process-table'
+import { readWslDistroRunningState } from '../../wsl/discovery/wsl-background-distro-gate'
 import { isWslDistroRegistered } from '../../wsl/discovery/wsl-distro-registry-id'
 import { ptyPaneKey } from '../pty/pane/key-state'
 import { tryGetProviderForPty } from '../pty/provider/registry'
@@ -195,6 +196,8 @@ export function createWslMoveDriverDeps(
           pausedIds,
           stopChats: (worktreeId) => runtime.stopLocalWorkspaceChats(worktreeId),
           exitCheckFollows: use === 'move',
+          distroRunningState: (distro) =>
+            readWslDistroRunningState(distro, { startedAfter: Date.now() }),
           refreshTerminals: () => runtime.refreshWslMoveLiveTerminalsAfterSleep(),
           hasLiveTerminal: (worktreeId) => runtime.listWslMoveLiveTerminals([worktreeId]).length > 0
         })

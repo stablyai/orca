@@ -94,6 +94,7 @@ function sleep(
     stopChats?: WslMoveSleepFacts['stopChats']
     pausedIds?: readonly string[]
     exitCheckFollows?: boolean
+    distroRunningState?: WslMoveSleepFacts['distroRunningState']
   } = {}
 ) {
   const repo: Repo = {
@@ -110,6 +111,7 @@ function sleep(
     hasLiveTerminal: facts.hasLiveTerminal ?? (() => false),
     pausedIds: facts.pausedIds ?? [],
     exitCheckFollows: facts.exitCheckFollows ?? true,
+    distroRunningState: facts.distroRunningState ?? (async () => 'unverifiable'),
     stopChats: facts.stopChats ?? (() => Promise.reject(new Error('no chat host')))
   })
 }
@@ -256,6 +258,26 @@ describe('a saved worktree on another share or in another distro', () => {
       expect(lstat).not.toHaveBeenCalled()
     }
   )
+
+  it('starts no other distro in a pause without a plan', async () => {
+    const pause = (path: string, state: 'running' | 'stopped' | 'unverifiable') =>
+      sleep([notFound(path)], {
+        repo,
+        exitCheckFollows: false,
+        distroRunningState: async (distro) => (distro === 'Debian' ? state : 'unverifiable')
+      })
+    const onDebian = '//wsl.localhost/Debian/home/me/wt'
+    await expect(pause(onDebian, 'stopped')).resolves.toEqual(PAUSED)
+    await expect(pause(onDebian, 'unverifiable')).resolves.toEqual(refused(onDebian))
+    await expect(pause('//nas/team/wt', 'unverifiable')).resolves.toEqual(PAUSED)
+    expect(runProcess).not.toHaveBeenCalled()
+    expect(lstat).not.toHaveBeenCalled()
+
+    // Running already: its folder is looked at, and one that can't be read is not taken for gone.
+    vi.mocked(runProcess).mockRejectedValueOnce(new Error('no answer'))
+    await expect(pause(onDebian, 'running')).resolves.toEqual(refused(onDebian))
+    expect(vi.mocked(runProcess).mock.calls[0][0].args).toContain('Debian')
+  })
 
   it('goes by where a mapped drive leads, for the project and for the workspace', async () => {
     lastKnownWslMappedDrives.set('W', { share: '\\\\wsl.localhost\\Ubuntu\\home', at: 0 })
