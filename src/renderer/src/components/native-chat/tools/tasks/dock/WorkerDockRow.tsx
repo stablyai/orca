@@ -16,6 +16,7 @@ import type { WorkerDockExpandedDetail } from './worker-dock-open'
 import { WorkerDockRowHoverCard, type WorkerDockRowDetails } from './WorkerDockRowHoverCard'
 import { WorkerDockRowLine, WorkerDockWorkflowProgress } from './WorkerDockRowLine'
 import { WorkerDockGlyph } from './WorkerDockGlyph'
+import { workflowStateWord } from './worker-dock-workflow-words'
 import { workerDockAgentFacts } from './worker-dock-agent-facts'
 import { useWorkerDockLiveTool } from './use-worker-dock-live-tool'
 import { workerDockGlyph } from './worker-dock-card-order'
@@ -194,7 +195,10 @@ export const WorkerDockRow = memo(function WorkerDockRow({
     row && !expandedDetail && (detail || facts || (workflow && !treeOpen))
       ? {
           title,
-          state: workflowSummary?.visible || state,
+          state:
+            workflowSummary?.visible ||
+            // A finished run is done; "Idle" is for a worker that could take more work.
+            (workflow && row.state === 'idle' ? workflowStateWord(t, workflow.state) : state),
           failed: row.state === 'failed' || row.state === 'unexpected',
           time: <WorkerDockRowTime row={row} visible={visible} />,
           doing,
