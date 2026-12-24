@@ -1,5 +1,8 @@
 import { getRunningSessionSwitchSearchEntries } from './running-session-switch-search'
-import type { ClaudeAccountSwitchRunningSessions } from '../../../../../shared/agent-accounts/claude/claude-account-switch-settings'
+import {
+  resolveClaudeTerminalSwitchPolicy,
+  type ClaudeAccountSwitchRunningSessions
+} from '../../../../../shared/agent-accounts/claude/claude-account-switch-settings'
 import { useTranslate } from '@/i18n/use-translate'
 import type { AccountSwitchCopy } from '@/lib/provider-accounts/account-switch-copy'
 import { Label } from '../../ui/label'
@@ -19,16 +22,17 @@ export function RunningSessionSwitchSetting({
   onChange
 }: {
   copy: AccountSwitchCopy
-  /** Absent means 'ask'. */
   value: ClaudeAccountSwitchRunningSessions | undefined
   onChange: (value: ClaudeAccountSwitchRunningSessions) => void
 }): React.JSX.Element {
   const t = useTranslate()
   const title = copy.settingTitle
+  const policy =
+    copy.agent === 'claude' ? resolveClaudeTerminalSwitchPolicy(value) : (value ?? 'ask')
   const description =
-    value === 'keep'
+    policy === 'keep'
       ? t('accounts.directory.keep', 'Running sessions stay on the previous account.')
-      : value === 'restart'
+      : policy === 'restart'
         ? copy.agent === 'antigravity'
           ? t(
               'accounts.directory.restartAgy',
@@ -52,7 +56,7 @@ export function RunningSessionSwitchSetting({
         <p className="text-xs text-muted-foreground">{description}</p>
       </div>
       <Select
-        value={value ?? 'ask'}
+        value={policy}
         onValueChange={(next) => {
           if (isPolicy(next)) {
             onChange(next)

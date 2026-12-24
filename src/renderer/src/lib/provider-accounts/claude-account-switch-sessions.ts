@@ -2,6 +2,7 @@ import { useAppStore } from '@/store/index'
 import type { CodexAccountSelectionTarget } from '../../../../shared/agent-accounts/codex/codex-selection-lane'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type {
+  ClaudeAccountSelectionChange,
   ClaudeAccountSelectResult,
   ClaudeHostRunningSessionsMove
 } from '../../../../shared/agent-accounts/managed-account-types'
@@ -73,8 +74,7 @@ export async function handleRunningClaudeSessionsAfterSwitch(args: {
   target: CodexAccountSelectionTarget
   before: ClaudeAccountSnapshot
   after: ClaudeAccountSnapshot
-  /** Switched from a phone or the CLI, where no one can answer a dialog on this computer. */
-  madeElsewhere?: true
+  runningSessions?: ClaudeAccountSelectionChange['runningSessions']
   /** What a server did with its own running sessions; absent from older servers. */
   hostMove?: ClaudeHostRunningSessionsMove
 }): Promise<'show-confirmation' | 'handled'> {
@@ -130,7 +130,8 @@ export async function handleRunningClaudeSessionsAfterSwitch(args: {
   })) {
     store.consumePendingPaneAccountRestart(ptyId)
   }
-  if (readClaudeRunningSessionsPolicy() === 'keep') {
+  const initialPolicy = readClaudeRunningSessionsPolicy(args.runningSessions)
+  if (initialPolicy === 'keep') {
     return 'show-confirmation'
   }
   const { target, before, after } = args
@@ -139,7 +140,7 @@ export async function handleRunningClaudeSessionsAfterSwitch(args: {
     target,
     before,
     after,
-    runningSessions: readClaudeRunningSessionsPolicy(args.madeElsewhere)
+    runningSessions: initialPolicy
   })
   let uncheckedCount = 0
   let sharedCount = 0
@@ -185,7 +186,7 @@ export async function handleRunningClaudeSessionsAfterSwitch(args: {
     })
   }
   // Why re-read: the setting may change while the scan runs.
-  const policy = readClaudeRunningSessionsPolicy(args.madeElsewhere)
+  const policy = readClaudeRunningSessionsPolicy(args.runningSessions)
   if (policy === 'keep') {
     return 'show-confirmation'
   }

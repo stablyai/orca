@@ -1,7 +1,10 @@
 import { useAppStore } from '@/store/index'
 import { loadChunkWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import type * as ClaudeAccountSwitchSessionsModule from './claude-account-switch-sessions'
-import type { ClaudeAccountSwitchRunningSessions } from '../../../../shared/agent-accounts/claude/claude-account-switch-settings'
+import {
+  resolveClaudeTerminalSwitchPolicy,
+  type ClaudeAccountSwitchRunningSessions
+} from '../../../../shared/agent-accounts/claude/claude-account-switch-settings'
 import {
   createAccountSwitchPromptStore,
   currentPtyIds,
@@ -52,11 +55,12 @@ export const answerClaudeAccountSwitchPrompt: AccountSwitchPromptAnswer = (
 }
 
 export function readClaudeRunningSessionsPolicy(
-  madeElsewhere?: true
+  requested?: ClaudeAccountSwitchRunningSessions
 ): ClaudeAccountSwitchRunningSessions {
-  const policy = useAppStore.getState().settings?.claudeAccountSwitchRunningSessions ?? 'ask'
-  // Why: no one at the phone sees a dialog here.
-  return policy === 'ask' && madeElsewhere ? 'restart' : policy
+  return resolveClaudeTerminalSwitchPolicy(
+    useAppStore.getState().settings?.claudeAccountSwitchRunningSessions,
+    requested
+  )
 }
 
 type ClaudeAccountSwitchSessions = typeof ClaudeAccountSwitchSessionsModule
