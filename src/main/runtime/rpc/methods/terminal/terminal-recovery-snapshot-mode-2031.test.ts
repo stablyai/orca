@@ -1,7 +1,9 @@
 import { assert, expect, it } from 'vitest'
 import { OrcaRuntimeService } from '../../../orca-runtime'
-import { TerminalStreamOpcode } from '../../../../../shared/terminal/stream/terminal-stream-protocol'
-import { decodeSnapshotInfo } from '../../../../../renderer/src/runtime/hosted-terminals/snapshots/remote-terminal-snapshot-decode'
+import {
+  TerminalStreamOpcode,
+  decodeTerminalStreamJson
+} from '../../../../../shared/terminal/stream/terminal-stream-protocol'
 import {
   sendSnapshotFrames,
   serializeBudgetedRequestedSnapshot
@@ -9,7 +11,7 @@ import {
 
 const PTY = 'pty-recovery-2031'
 
-/** What a paired desktop decodes from the recovery image the host sends after dropped output. */
+/** What the recovery image's wire header, sent after dropped output, says; the client's reading is tested beside its decoder. */
 async function recoveryImageSubscription(
   runtime: OrcaRuntimeService
 ): Promise<boolean | undefined> {
@@ -33,7 +35,9 @@ async function recoveryImageSubscription(
     }
   )
   assert(start)
-  return decodeSnapshotInfo(start)?.mode2031Subscribed
+  const header = decodeTerminalStreamJson<{ seq?: number; mode2031Subscribed?: boolean }>(start)
+  expect(header?.seq).toEqual(expect.any(Number))
+  return header?.mode2031Subscribed
 }
 
 it('tells a viewer that missed the bytes whether the program still holds mode 2031', async () => {
