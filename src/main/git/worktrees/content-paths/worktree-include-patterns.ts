@@ -43,16 +43,53 @@ async function listUntracked(
     .filter(({ path }) => !parents.has(path))
 }
 
-/** Folder names a pattern spells out before its last segment, as literal text around any wildcards. */
-function namedFolders(patterns: readonly string[]): { prefix: string; suffix: string }[] {
+type PatternFolder = { prefix: string; suffix: string; anyDepth: boolean }
+
+/** Folders each pattern names before its last segment, as literal text around any wildcards. */
+function patternFolders(patterns: readonly string[]): PatternFolder[][] {
   return patterns
     .filter((pattern) => !pattern.startsWith('!'))
-    .flatMap((pattern) => pattern.replace(/\/+$/, '').split('/').slice(0, -1))
-    .map((segment) => ({
-      prefix: (/^[^*?[\\]*/.exec(segment)?.[0] ?? '').toLowerCase(),
-      suffix: segment.slice(segment.search(/[^*?\]\\]*$/)).toLowerCase()
-    }))
-    .filter(({ prefix, suffix }) => prefix || suffix)
+    .map((pattern) =>
+      pattern
+        .replace(/^\/|\/+$/g, '')
+        .split('/')
+        .slice(0, -1)
+        .map((segment) => ({
+          prefix: (/^[^*?[\\]*/.exec(segment)?.[0] ?? '').toLowerCase(),
+          suffix: segment.slice(segment.search(/[^*?\]\\]*$/)).toLowerCase(),
+          anyDepth: segment === '**'
+        }))
+    )
+    .filter((folders) => folders.some(isNamed))
+}
+
+function isNamed({ prefix, suffix }: PatternFolder): boolean {
+  return prefix !== '' || suffix !== ''
+}
+
+function matchesName({ prefix, suffix }: PatternFolder, name: string): boolean {
+  return name.startsWith(prefix) && name.endsWith(suffix)
+}
+
+/** Whether a pattern can match below the path once a folder it names is part of that path. */
+function canMatchInside(folders: readonly PatternFolder[], names: readonly string[]): boolean {
+  let positions = new Set([0])
+  for (const name of names) {
+    const next = new Set<number>()
+    for (let position of positions) {
+      for (; folders[position]?.anyDepth; position++) {
+        next.add(position)
+      }
+      if (position < folders.length && matchesName(folders[position], name)) {
+        next.add(position + 1)
+      }
+    }
+    if (next.size === 0) {
+      return false
+    }
+    positions = next
+  }
+  return Math.max(...positions) > folders.findIndex(isNamed)
 }
 
 /** Git for Windows turns a pathspec backslash into a slash, so wildcards are escaped as one-character classes. */
@@ -66,33 +103,31 @@ function searchScope(
   patterns: readonly string[],
   budget: number
 ): string[] {
-  const named = namedFolders(patterns)
-  const isNamed = (path: string): boolean =>
-    path
-      .toLowerCase()
-      .split('/')
-      .some((name) =>
-        named.some(({ prefix, suffix }) => name.startsWith(prefix) && name.endsWith(suffix))
-      )
+  const folders = patternFolders(patterns)
   const isNodeModules = (path: string): boolean => `/${path}`.endsWith(`/${NODE_MODULES}`)
   // One rule covers every node_modules, since a monorepo can hold more than a command line can list.
-  const excludes = isNamed(NODE_MODULES) ? [] : [`:(exclude,glob)**/${NODE_MODULES}/**`]
-  for (const { path, isDirectory } of ignored) {
-    if (isDirectory && !isNodeModules(path) && !isNamed(path)) {
-      excludes.push(`:(exclude,glob)${escapeGlobPath(path)}/**`)
-    }
+  const namesNodeModules = folders
+    .flat()
+    .some((folder) => isNamed(folder) && matchesName(folder, NODE_MODULES))
+  const excludes = namesNodeModules ? [] : [`:(exclude,glob)**/${NODE_MODULES}/**`]
+  const isReachable = (path: string): boolean => {
+    const names = path.toLowerCase().split('/')
+    return folders.some((pattern) => canMatchInside(pattern, names))
   }
-  const scope = ['--', '.']
-  let remaining = budget
-  for (const exclude of excludes) {
+  let remaining = budget - excludes.join('').length - 3
+  for (const { path, isDirectory } of ignored) {
+    if (!isDirectory || isNodeModules(path) || isReachable(path)) {
+      continue
+    }
+    const exclude = `:(exclude,glob)${escapeGlobPath(path)}/**`
     remaining -= exclude.length + 3
     if (remaining < 0) {
       // Fewer excludes only makes the search slower, never wrong.
       break
     }
-    scope.push(exclude)
+    excludes.push(exclude)
   }
-  return scope
+  return ['--', '.', ...excludes]
 }
 
 /** Paths both listings cover: either side may name a whole folder where the other names its contents. */
