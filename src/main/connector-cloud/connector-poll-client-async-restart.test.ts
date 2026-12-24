@@ -151,12 +151,25 @@ describe('ConnectorPollClient real restart start order for async questions', () 
     )
     await jTg.close()
 
+    // 6. Many chats that never asked, all linked ahead of the open question.
+    const quiet = Array.from({ length: 30 }, (_, index) => `sess-quiet-${index}`)
+    for (const sessionId of quiet) {
+      const journal = await openJournal(sessionId)
+      await journal.appendItem(
+        { provider: 'orca', clientMessageId: `u-${sessionId}` },
+        { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'Hello' }] },
+        { fence: 1, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+      )
+      await journal.close()
+    }
+
     const links = [
-      link('slack', 'T1:C1:1700.1:U1', 'sess-open'),
+      ...quiet.map((sessionId, index) => link('slack', `T1:C1:1600.${index}:U1`, sessionId)),
       link('slack', 'T1:C1:1700.2:U1', 'sess-answered'),
       link('slack', 'T1:C1:1700.3:U1', 'sess-skipped'),
       link('slack', 'T1:C1:1700.4:U1', 'sess-approval'),
-      link('telegram', 'telegram:bot-1:chat-1:dm', 'sess-tg')
+      link('telegram', 'telegram:bot-1:chat-1:dm', 'sess-tg'),
+      link('slack', 'T1:C1:1700.1:U1', 'sess-open')
     ]
     const folder = { id: FOLDER_ID, externalConversations: links }
     const store: ExternalConversationLinkStore = {
@@ -259,11 +272,10 @@ describe('ConnectorPollClient real restart start order for async questions', () 
         expect(sentEvents(fake).some((e) => e.kind === 'snapshot')).toBe(true)
       })
 
-      // Telegram was NOT queried during cloud warm; only the 4 Slack sessions were read.
-      expect(pointSpy).toHaveBeenCalledTimes(4)
+      // Only the Slack chats that ever asked were read: no Telegram, approval-only or quiet chat.
+      expect(pointSpy).toHaveBeenCalledTimes(3)
       expect(pointSpy.mock.calls.map((c) => c[0].sessionId).sort()).toEqual([
         'sess-answered',
-        'sess-approval',
         'sess-open',
         'sess-skipped'
       ])

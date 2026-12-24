@@ -138,13 +138,29 @@ export async function readOpenAsyncQuestion(
     : null
 }
 
+/** Null when the journal can't tell cheaply: every chat is then checked. */
+async function chatsThatAsked(
+  chat: ConversationChat,
+  sessionIds: readonly string[],
+  signal: AbortSignal
+): Promise<string[] | null> {
+  const db = chat.deps?.journalDatabase
+  const result =
+    db && !db.isClosed
+      ? await db.readers
+          .database({ kind: 'async-question-chats', sessionIds }, { signal })
+          .catch(() => null)
+      : null
+  return result?.kind === 'async-question-chats' ? result.sessionIds : null
+}
+
 /** Once per start, warms at-rest Slack/Discord open questions in the journal worker before hello snapshot. */
 export async function warmCloudAsyncQuestions(
   host: ExternalConversationHost,
   store: ExternalConversationLinkStore,
   signal: AbortSignal
 ): Promise<void> {
-  const ids = [
+  let ids = [
     ...new Set(
       [...allLinks(store)].flatMap(({ link: l }) =>
         l.source === 'slack' || l.source === 'discord' ? [l.sessionId] : []
@@ -169,9 +185,13 @@ export async function warmCloudAsyncQuestions(
     if (chat && !deadline.aborted) {
       warmedChats.add(chat)
       const found = new Map<string, AgentSessionAwaitedQuestion>()
+      const asked = await chatsThatAsked(chat, ids, deadline)
+      ids = asked ?? ids
+      // A few reads finish sooner on the reader the lookup opened than on newly started ones.
+      const lanes = asked && ids.length <= 4 ? 1 : 4
       let next = 0
       await Promise.all(
-        Array.from({ length: Math.min(4, ids.length) }, async () => {
+        Array.from({ length: Math.min(lanes, ids.length) }, async () => {
           while (!deadline.aborted && next < ids.length) {
             const sid = ids[next++]!
             const q = await readOpenAsyncQuestion(
