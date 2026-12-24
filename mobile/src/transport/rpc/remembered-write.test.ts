@@ -33,7 +33,7 @@ function loseReply({ restarts = false, onServer = false } = {}) {
         : { id: 'ask', ok: false as const, error: { code: 'unknown_write', message: 'Unknown' } }
     }
   }
-  const reply = sendRememberedWrite(client, { method: METHOD }, async (clientWriteId) => {
+  const reply = sendRememberedWrite(client, { method: METHOD }, async (_host, clientWriteId) => {
     writeId = clientWriteId
     void rememberClientWrite(METHOD, clientWriteId, host, async () => {
       runs += 1

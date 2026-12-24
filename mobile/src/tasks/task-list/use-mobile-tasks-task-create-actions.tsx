@@ -76,8 +76,8 @@ export function useMobileTasksTaskCreateActions(model: LinearItemActionsModel) {
         const reply = await sendRememberedWrite(
           client,
           { method: operation.operation.method, repo: selector },
-          (clientWriteId) =>
-            operation.request(client, { repo: selector, title, body: createBody, clientWriteId })
+          (host, clientWriteId) =>
+            operation.request(host, { repo: selector, title, body: createBody, clientWriteId })
         )
         const created = operation.interpret(reply)
         if (created.ok === false) {
@@ -130,8 +130,8 @@ export function useMobileTasksTaskCreateActions(model: LinearItemActionsModel) {
         const reply = await sendRememberedWrite(
           client,
           { method: linearIssueCreate.operation.method },
-          (clientWriteId) =>
-            linearIssueCreate.request(client, {
+          (host, clientWriteId) =>
+            linearIssueCreate.request(host, {
               teamId: team.id,
               title,
               description: createBody.trim() || undefined,
