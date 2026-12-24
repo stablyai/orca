@@ -8455,7 +8455,8 @@
           "itemsUpdated_one": "Обновлён {{count}} элемент",
           "itemsUpdated_few": "Обновлено {{count}} элемента",
           "itemsUpdated_many": "Обновлено {{count}} элементов",
-          "itemsUpdated_other": "Обновлено {{count}} элемента"
+          "itemsUpdated_other": "Обновлено {{count}} элемента",
+          "fromChat": "Из чата «{{chat}}»"
         },
         "opensInItems": "Открывается в «Элементах»",
         "marked": "Выполнено: {{items}}",

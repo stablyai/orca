@@ -8275,7 +8275,8 @@
           "itemsDone_many": "{{count}} éléments terminés",
           "itemsUpdated_one": "{{count}} élément mis à jour",
           "itemsUpdated_other": "{{count}} éléments mis à jour",
-          "itemsUpdated_many": "{{count}} éléments mis à jour"
+          "itemsUpdated_many": "{{count}} éléments mis à jour",
+          "fromChat": "Du chat « {{chat}} »"
         },
         "opensInItems": "S’ouvre dans Éléments",
         "marked": "A appliqué le statut « Terminé » à {{items}}",
