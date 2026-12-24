@@ -101,7 +101,9 @@ function hostStatus({ reading, machine }: HealthRow, t: Translate): string {
   if (!reading) {
     return machine?.online
       ? t('quibo.shell.factoryHealth.online', 'Online')
-      : t('quibo.shell.computers.offline', 'Offline')
+      : machine?.neverConnected
+        ? t('quibo.shell.computers.notConnectedYet', 'Not connected yet')
+        : t('quibo.shell.computers.offline', 'Offline')
   }
   switch (reading.computer.connection) {
     case 'connected':
@@ -115,7 +117,14 @@ function hostStatus({ reading, machine }: HealthRow, t: Translate): string {
   }
 }
 
-function missingReadings({ reading, machine }: HealthRow, t: Translate): string {
+function missingReadings({ reading, machine }: HealthRow, org: string, t: Translate): string {
+  if (!reading && machine?.neverConnected) {
+    return t(
+      'quibo.shell.orgPages.hostNeverConnected',
+      'Quibo on this computer has not connected to {{organisation}} itself. Add {{organisation}} there and it counts as online while Quibo is open.',
+      { organisation: org }
+    )
+  }
   if (!reading) {
     return machine?.online
       ? t(
@@ -183,7 +192,9 @@ export function QuiboOrgRemoteHostsPage({
                 {row.reading?.health ? (
                   <QuiboComputerReadings health={row.reading.health} />
                 ) : (
-                  <span className="text-xs text-muted-foreground">{missingReadings(row, t)}</span>
+                  <span className="text-xs text-muted-foreground">
+                    {missingReadings(row, org.name, t)}
+                  </span>
                 )}
               </div>
             </li>

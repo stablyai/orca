@@ -59,6 +59,14 @@ const ACME_SNAPSHOT: QuiboOrgSnapshot = {
       runAgents: false,
       maxConcurrent: 1,
       lastSeenAt: AT
+    },
+    {
+      id: 'travel',
+      name: 'travel',
+      online: false,
+      runAgents: false,
+      lastSeenAt: null,
+      neverConnected: true
     }
   ]
 }

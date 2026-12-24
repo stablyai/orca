@@ -98,6 +98,8 @@ export const QuiboMachineSummarySchema = lazyZodSchema(() =>
     runAgents: z.boolean(),
     lastSeenAt: z.string().nullable(),
     online: z.boolean(),
+    /** Its app never opened this organisation, which is not the same as being switched off. */
+    neverConnected: z.boolean().optional(),
     // Null when the engine reports none; missing from older hosts.
     maxConcurrent: z.number().nullable().optional(),
     blockedReason: z.string().nullable().optional()

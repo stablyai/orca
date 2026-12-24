@@ -4395,7 +4395,8 @@
         "offline": "Offline",
         "reconnectingVia": "reconnecting via {{transport}}…",
         "connected": "Connected",
-        "connecting": "Connecting…"
+        "connecting": "Connecting…",
+        "notConnectedYet": "Not connected yet"
       },
       "health": {
         "title": "Machine health · {{machine}}",
@@ -5238,7 +5239,8 @@
         "integrationsKeywords": "Notion token",
         "remoteHostsKeywords": "computers CPU RAM",
         "budgetsKeywords": "costs usage",
-        "hostsUnread": "The computers that the engine knows could not be read, so some may be missing."
+        "hostsUnread": "The computers that the engine knows could not be read, so some may be missing.",
+        "hostNeverConnected": "Quibo on this computer has not connected to {{organisation}} itself. Add {{organisation}} there and it counts as online while Quibo is open."
       },
       "onboarding": {
         "claudeUnreadable": "Could not read the accounts of {{computer}}.",

@@ -93,7 +93,11 @@ function connectionLabel({ reading, machine }: HealthRow, t: Translate): string 
   const offline = t('quibo.shell.computers.offline', 'Offline')
   switch (reading?.computer.connection) {
     case undefined:
-      return machine?.online ? online : offline
+      return machine?.online
+        ? online
+        : machine?.neverConnected
+          ? t('quibo.shell.computers.notConnectedYet', 'Not connected yet')
+          : offline
     case 'connected':
       return online
     case 'connecting':

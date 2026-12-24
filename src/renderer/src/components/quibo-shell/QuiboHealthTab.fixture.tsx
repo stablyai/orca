@@ -286,6 +286,12 @@ const allComputers: SampleProps = {
         machines: [
           machine('studio'),
           machine('builder', { runAgents: false, maxConcurrent: null }),
+          machine('travel', {
+            runAgents: false,
+            online: false,
+            lastSeenAt: null,
+            neverConnected: true
+          }),
           machine('laptop', { online: false, lastSeenAt: ago(3 * DAY) }),
           machine('cloud-1', { kind: 'cloud', maxConcurrent: 1, blockedReason: 'low memory' })
         ]

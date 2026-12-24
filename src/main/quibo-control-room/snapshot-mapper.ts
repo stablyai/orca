@@ -140,6 +140,10 @@ export function mapOnlineSnapshot(input: {
         .filter((at) => typeof at === 'string')
         .sort()
         .at(-1) ?? null,
+    // An older engine sends no `lastConnectedAt`, so there it stays unknown.
+    ...(m.lastConnectedAt === null && !m.lastSeenAt && !m.connected
+      ? { neverConnected: true }
+      : {}),
     // A computer that runs agents must prove it with heartbeats; for any other, an open app is enough.
     online:
       Boolean(m.lastSeenAt && now - Date.parse(m.lastSeenAt) < OFFLINE_MACHINE_MS) ||
