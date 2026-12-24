@@ -112,14 +112,15 @@ function withoutFormingTail(
 /** One parse: the text, its tokens, and the env the parse filled. */
 export type MarkdownRead = { text: string; tokens: readonly Token[]; env: MathEnv }
 
-/** Every formula, authored link and image the parser read, in order: closing what is still open must
- *  leave these alone. */
+/** Every formula, code span, authored link and image the parser read, in order. */
 function finishedSpans(tokens: readonly Token[]): string[] {
   const spans: string[] = []
   const collect = (token: Token): void => {
     token.children?.forEach(collect)
     if (token.type === 'math_inline' || token.type === 'math_block') {
       spans.push(`math ${token.content}`)
+    } else if (token.type === 'code_inline') {
+      spans.push(`code ${token.content}`)
     } else if (token.type === 'image' || (token.type === 'link_open' && token.info !== 'auto')) {
       spans.push(`link ${token.attrGet('src') ?? token.attrGet('href')}`)
     }
@@ -128,10 +129,46 @@ function finishedSpans(tokens: readonly Token[]): string[] {
   return spans
 }
 
+const EMPHASIS_OPEN = /^(?:strong|em|s)_open$/
+
+function emphasisCount(tokens: readonly Token[]): number {
+  return tokens
+    .flatMap((token) => token.children ?? [])
+    .filter((child) => EMPHASIS_OPEN.test(child.type)).length
+}
+
+/** An image remend finished: its address is still arriving. */
+const HALF_IMAGE = `link ${INCOMPLETE_IMAGE_PLACEHOLDER}`
+
+/** Whether closing a tail left its finished spans alone. Code closed at the end takes in what looked
+ *  like spans while its backtick was open. */
+function keepsSpans(spans: readonly string[], closed: readonly string[]): boolean {
+  const changed = closed.findIndex((span, index) => span !== spans[index])
+  return changed === -1
+    ? closed.length === spans.length
+    : changed === closed.length - 1 && closed[changed]!.startsWith('code ')
+}
+
+/** Formulas remend could misread: the `[` of `\([0, 1)\)` as a link, the `<b` of `\(a<b\)` as a tag. */
+const MISREAD_MATH = /[<[\]~*]/
+/** Only markup near the end is still open, so no earlier formula needs hiding. */
+const MAX_HIDDEN_MATH = 32
+const HIDDEN_MATH = /\uE000(\d+)\uE000/g
+
+/** The block's finished formulas remend could misread. */
+function misreadMath(tokens: readonly Token[]): readonly Token[] {
+  const math = tokens
+    .flatMap((token) => token.children ?? [])
+    .filter((child) => child.type === 'math_inline' && MISREAD_MATH.test(child.content))
+    .slice(-MAX_HIDDEN_MATH)
+  return [...new Map(math.map((token) => [token.markup + token.content, token])).values()]
+}
+
 /** `text` with the markup it leaves open closed. `openMath` is the formula still arriving at its end,
  *  which stays as typed; null when nothing can be closed around it. */
 function closeMarkup(
   text: string,
+  math: readonly Token[],
   openMath: string,
   options: Pick<RemendOptions, 'links' | 'htmlTags' | 'singleTilde' | 'setextHeadings'>
 ): string | null {
@@ -141,12 +178,18 @@ function closeMarkup(
   }
   const upToMath = typed.slice(0, typed.length - openMath.length)
   const before = openMath ? upToMath.trimEnd() : upToMath
-  const closed = remend(before, {
+  // Every copy is hidden, in code too: each comes back as it was.
+  const hidden = math.reduce(
+    (all, { markup, content }, index) =>
+      all.replaceAll(markup + content, () => `${markup}\uE000${index}\uE000`),
+    before
+  )
+  const closed = remend(hidden, {
     linkMode: 'text-only',
     images: options.links,
     katex: false,
     ...options
-  })
+  }).replace(HIDDEN_MATH, (token, index: string) => math[Number(index)]?.content ?? token)
   if (!openMath) {
     return closed
   }
@@ -181,7 +224,11 @@ export function withLastBlockClosed(
   const tail = lastBlock === 0 ? source.text : lines.slice(lastBlock).join('\n')
   const withTail = (text: string): string =>
     lastBlock === 0 ? text : [...lines.slice(0, lastBlock), text].join('\n')
-  const tailTokens = !last ? [] : lastIndex === 0 ? tokens : tokens.slice(lastIndex)
+  // Footnotes come after the last block, wherever they were written.
+  const footnotes = tokens.findIndex(
+    (token, index) => index > lastIndex && token.type === 'footnote_block_open'
+  )
+  const tailTokens = !last ? [] : tokens.slice(lastIndex, footnotes === -1 ? undefined : footnotes)
   const chatMath = source.env.chatMath && /\\[[(]/.test(tail)
   let openMath = ''
   for (const token of tailTokens) {
@@ -197,16 +244,14 @@ export function withLastBlockClosed(
     openMath = unclosed?.content ?? openMath
   }
   const trimmed = withoutFormingTail(lines, tailTokens, lastBlock, tail, hasBlockTableAt)
-  let typed = source
-  let spans = finishedSpans(tokens)
-  if (trimmed.text !== tail && spans.length > 0) {
-    typed = read(withTail(trimmed.text))
-    spans = finishedSpans(typed.tokens)
-  }
-  // remend takes the `[` of `\([0, 1)\)` for a half-written link and escapes a `~` there. Where that
-  // changes finished math or a finished link, only emphasis and code are closed.
+  const hasMath = chatMath || finishedSpans(tailTokens).some((span) => span.startsWith('math '))
+  const spans = hasMath ? finishedSpans(tokens) : []
+  let withoutForming: MarkdownRead | null = null
+  const math = misreadMath(tailTokens)
+  // Where closing links would still change finished math or a finished link beside it, only emphasis
+  // and code are closed.
   for (const all of [true, false]) {
-    const closed = closeMarkup(trimmed.text, openMath, {
+    const closed = closeMarkup(trimmed.text, math, openMath, {
       links: all && !openMath,
       singleTilde: all,
       // Beside math, `a<b` is more often an inequality than a half-written tag, which remend cuts.
@@ -221,13 +266,29 @@ export function withLastBlockClosed(
       return source
     }
     const result = read(withTail(closed))
-    const expected = closed.includes(INCOMPLETE_IMAGE_PLACEHOLDER)
-      ? [...spans, `link ${INCOMPLETE_IMAGE_PLACEHOLDER}`]
-      : spans
-    const kept = finishedSpans(result.tokens)
-    if (kept.length === expected.length && kept.every((span, index) => span === expected[index])) {
+    if (!hasMath) {
       return result
     }
+    const closedSpans = finishedSpans(result.tokens)
+    const halfImages = closedSpans.filter((span) => span === HALF_IMAGE).length
+    // remend skips a closer after `<b`, so for `**a<b:** and` it adds one more, which would draw.
+    const drawsCloser =
+      closed.length > trimmed.text.length &&
+      /[*_~]$/.test(closed) &&
+      emphasisCount(result.tokens) <= emphasisCount(tokens)
+    if (drawsCloser || halfImages !== closed.split(INCOMPLETE_IMAGE_PLACEHOLDER).length - 1) {
+      continue
+    }
+    const finished = closedSpans.filter((span) => span !== HALF_IMAGE)
+    if (keepsSpans(spans, finished)) {
+      return result
+    }
+    if (trimmed.text !== tail) {
+      withoutForming ??= read(withTail(trimmed.text))
+      if (keepsSpans(finishedSpans(withoutForming.tokens), finished)) {
+        return result
+      }
+    }
   }
-  return typed
+  return withoutForming ?? source
 }
