@@ -40,6 +40,8 @@ export type HiddenOutputRestoreState = {
   hiddenOutputRestoreFreshSnapshotNeeded: boolean
   hiddenOutputRestoreNeeded: boolean
   hiddenOutputRestoreLatestDropEpisode: number | null
+  /** PTY that drew inline images while hidden and owes a redraw once its snapshot is painted. */
+  hiddenInlineImageRedrawPtyId: string | null
   hiddenOutputRestoreRemoteOutcomeAttempts: number
   hiddenOutputRestoreLocalGateAttempts: number
   hiddenOutputRestorePendingChunks: PendingHiddenOutputRestoreChunk[]
@@ -76,6 +78,7 @@ export function initializeHiddenOutputRestoreState(session: ConnectPanePtySessio
   session.hiddenOutputRestoreAbandonCycles = 0
   // Track latest/disclosed drop episodes because main’s unserved-gap latch re-marks on every reveal.
   session.hiddenOutputRestoreLatestDropEpisode = null
+  session.hiddenInlineImageRedrawPtyId = null
   session.hiddenOutputRestoreUnhideSeq = null
   session.hiddenOutputRestoreDisclosedGap = null
   session.hiddenOutputSnapshotScrollRestore = null

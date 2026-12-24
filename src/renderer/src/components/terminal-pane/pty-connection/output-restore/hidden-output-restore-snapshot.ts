@@ -71,6 +71,7 @@ export function bindHiddenOutputRestoreSnapshot(session: ConnectPanePtySession):
       // Repeat markers for the drop episode this banner disclosed are ignored.
       session.hiddenOutputRestoreDisclosedGap = { ptyId, episode }
     }
+    session.hiddenInlineImageRedrawPtyId = null
     session.requestRemoteProgramRedraw('restore-unavailable')
   }
 

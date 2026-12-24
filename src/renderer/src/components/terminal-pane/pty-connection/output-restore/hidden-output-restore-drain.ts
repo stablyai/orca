@@ -11,6 +11,7 @@ import {
 import { shouldWritePtyOutputForeground } from '../output/foreground-output-visibility'
 
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+import { requestInlineImageRedraw } from './hidden-inline-image-redraw'
 import type { PendingHiddenOutputRestoreChunk } from './pending-hidden-output-restore-chunk'
 
 export type HiddenOutputRestoreDrain = {
@@ -178,6 +179,7 @@ export function bindHiddenOutputRestoreDrain(session: ConnectPanePtySession): vo
         snapshotPending: replayed === null && session.hiddenOutputRestoreInFlight !== null,
         preserveReplayState
       })
+      requestInlineImageRedraw(session, ptyId)
     }, HIDDEN_OUTPUT_RESTORE_FOREGROUND_TIMEOUT_MS)
   }
 

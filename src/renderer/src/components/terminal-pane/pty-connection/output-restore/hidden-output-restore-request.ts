@@ -1,4 +1,5 @@
 import * as unhideCoverage from './hidden-unhide-snapshot-coverage'
+import { requestInlineImageRedraw } from './hidden-inline-image-redraw'
 import { useAppStore } from '@/store/index'
 import { isTerminalWritePipelineCertifiedDead } from '@/lib/pane-manager/terminal-output/terminal-write-pipeline-health'
 import { requestTerminalPaneRecovery } from '../../render-health/recovery/terminal-pane-recovery'
@@ -228,6 +229,7 @@ export function bindHiddenOutputRestoreRequest(session: ConnectPanePtySession): 
           session.hiddenOutputRestoreNeeded = false
           session.hiddenOutputRestorePtyId = null
           session.clearHiddenOutputRestoreForegroundDeadlineTimer()
+          requestInlineImageRedraw(session, currentPtyId)
           return
         }
         if (!shouldWritePtyOutputForeground(session.deps.isVisibleRef.current)) {

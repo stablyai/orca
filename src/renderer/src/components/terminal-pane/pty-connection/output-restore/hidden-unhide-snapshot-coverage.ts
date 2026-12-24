@@ -1,5 +1,6 @@
 import type { PtyModelRestoreNeededEvent } from '../../../../../../shared/terminal/replay/pty-model-restore-marker'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+import { mustRestoreAgainForInlineImages } from './hidden-inline-image-redraw'
 
 export function handleUnhideRestoreBackpressure(
   session: ConnectPanePtySession,
@@ -53,7 +54,7 @@ export function consumeSnapshotRequirement(
   session.hiddenOutputRestoreReplayingSnapshot = null
   session.hiddenOutputRestoreUnhideSeq = uncoveredUnhide ? unhideSeq : null
   session.hiddenOutputRestoreFreshSnapshotNeeded = false
-  return freshSnapshotNeeded || uncoveredUnhide
+  return freshSnapshotNeeded || uncoveredUnhide || mustRestoreAgainForInlineImages(session)
 }
 
 export function repairUnhandledMarker(

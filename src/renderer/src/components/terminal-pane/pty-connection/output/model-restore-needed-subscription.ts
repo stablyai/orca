@@ -71,6 +71,9 @@ export function bindModelRestoreNeededSubscription(
     ) {
       return
     }
+    if (event.reason === 'unhide' && event.droppedInlineImage) {
+      session.hiddenInlineImageRedrawPtyId = event.id
+    }
     // Why: dropped bytes invalidate cross-chunk carry — a partial OSC-9999 prefix spanning the gap would corrupt the next live chunk.
     session.transport.resetCrossChunkParserState?.()
     // Why gated (rc.7.perf loop): on a visible pane these markers come from our own restore starving ACKs; re-arming per marker kept the fetch loop alive all flood, so defer to one post-flood repaint.
@@ -102,6 +105,7 @@ export function bindModelRestoreNeededSubscription(
     // Marker bookkeeping is per PTY stream, like the restore state itself.
     session.hiddenOutputRestoreLatestDropEpisode = null
     session.hiddenOutputRestoreDisclosedGap = null
+    session.hiddenInlineImageRedrawPtyId = null
     session.modelRestoreSubscribedPtyId = ptyId
     // Only streams through local main have markers; remote-runtime transports are unaffected.
     if (ptyId && !isRemoteRuntimePtyId(ptyId)) {

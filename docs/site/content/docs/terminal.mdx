@@ -18,7 +18,7 @@ Terminals are just tabs — see [Tabs, panes & split layouts](/docs/model/tabs-p
 
 Agent terminal tabs show the agent identity plus live state: working, waiting for input, completed, or completed-but-unread. For Claude and Codex, tab titles can also show the **AI Vault conversation name** (custom title / thread name) when Orca can map the pane to that session — manual renames still win. A terminal you move to the background reattaches to its own tab when you return, rather than opening a duplicate. Closing a pane just before you quit no longer brings it back on relaunch, and dragging a pane out into its own tab no longer shows it in two tabs at once.
 
-Desktop Orca can keep inline images in up to two mounted hidden panes per window while their output stays continuous. A pane needs at least one placed image when you switch away to qualify. A Kitty image that is still decoding or has only been uploaded can be lost, and recovery after a delivery gap or a cold reopen can restore text without graphics.
+Desktop Orca can keep inline images in up to two mounted hidden panes per window while their output stays continuous. A pane needs at least one placed image when you switch away to qualify. A Kitty image that is still decoding or has only been uploaded can be lost, and recovery after a delivery gap or a cold reopen can restore text without graphics. When a local or SSH pane lost images printed while it was hidden, Orca briefly changes the pane height on return so the program redraws its visible area. Images already in scrollback stay blank unless the program prints them again.
 
 ## Agent launch commands
 

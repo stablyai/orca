@@ -1,11 +1,13 @@
 import { closeStartupQueryAuthorityForPty } from '../provider/registry'
 import { mainDeliveryBreadcrumbs } from './debug'
 import { toDroppedOutputSentinel } from './pending'
+import { pendingPtyDataText } from './pending-pty-chunks'
+import type { PendingPtyData } from './pty-pending-data-drain-contract'
 import {
   isHiddenRendererPty,
   isRendererRetainingGraphics,
   markHiddenRendererPty,
-  recordHiddenPendingPtyDataDrop,
+  recordHiddenRendererPtyDataDrop,
   releaseWithheldHiddenDropMarker,
   shouldDropHiddenRendererPtyData,
   setRendererHiddenClaim,
@@ -13,6 +15,7 @@ import {
   unmarkHiddenRendererPty
 } from './pty-hidden-delivery-gate'
 import { sealHiddenPtyTail } from './pty-hidden-delivery-tail'
+import { hasInlineImageOutput } from './pty-inline-image-output'
 import { invalidatePendingPtyDrainPolicy } from './visibility-state'
 import { sendModelRestoreNeededMarker, sendPtyHiddenOutputActivity } from './payload'
 import type { PtyIpcSession } from '../session'
@@ -91,18 +94,27 @@ export function revealHiddenRendererPty(
     'unhide',
     markerSeq,
     transition.hiddenDropEpisode,
-    sealHiddenPtyTail(id, transition.hiddenTail, markerSeq)
+    sealHiddenPtyTail(id, transition.hiddenTail, markerSeq),
+    undefined,
+    transition.droppedInlineImage
   )
   return sent ? transition.hiddenDropEpisode : undefined
 }
 
-/** Records a dropped hidden pending entry and tells the renderer the pane printed. */
+/** Records a dropped hidden pending entry and tells the renderer the pane printed; a byte-cap sentinel carries no data yet stands for printed output. */
 export function dropHiddenPendingPtyData(
   session: PtyIpcSession,
   id: string,
-  pending: { data: string; droppedOutput?: true }
-): ReturnType<typeof recordHiddenPendingPtyDataDrop> {
-  const drop = recordHiddenPendingPtyDataDrop(id, pending)
+  pending: PendingPtyData
+): ReturnType<typeof recordHiddenRendererPtyDataDrop> {
+  const chars = pending.totalChars ?? pending.data.length
+  const drop = recordHiddenRendererPtyDataDrop(
+    id,
+    chars,
+    chars > 0 || pending.droppedOutput === true,
+    undefined,
+    hasInlineImageOutput(pendingPtyDataText(pending), pending.startEscapeBoundary ?? null)
+  )
   if (drop.shouldEmitActivityNotice) {
     sendPtyHiddenOutputActivity(session, id)
   }

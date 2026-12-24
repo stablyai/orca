@@ -1,0 +1,9 @@
+/** Kitty graphics other than queries and deletes, Sixel, and iTerm2 inline files. */
+const INLINE_IMAGE_RE =
+  // oxlint-disable-next-line no-control-regex -- terminal image protocols start with ESC
+  /\x1b(?:_G(?!(?:[^;\x1b]*,)?a=[dq]\b)|P[\d;]*q|\]1337;(?:Multipart)?File=)/
+
+/** `startEscapeBoundary` recovers an introducer split right after ESC or inside Sixel parameters. */
+export function hasInlineImageOutput(data: string, startEscapeBoundary: string | null): boolean {
+  return INLINE_IMAGE_RE.test(startEscapeBoundary ? startEscapeBoundary + data : data)
+}

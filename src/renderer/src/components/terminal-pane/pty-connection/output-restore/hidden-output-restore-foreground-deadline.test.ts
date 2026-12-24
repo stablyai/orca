@@ -68,6 +68,7 @@ function createRevealedPane(getMainBufferSnapshot: () => Promise<unknown>, ptyId
     hiddenOutputRestoreAbandonCycles: 0,
     hiddenOutputRestoreLegacyPtyId: null,
     hiddenOutputRestoreLatestDropEpisode: null,
+    hiddenInlineImageRedrawPtyId: null,
     hiddenOutputRestoreUnhideSeq: null,
     hiddenOutputRestoreReplayingSnapshot: null,
     hiddenOutputRestoreGeneration: 0,
@@ -163,6 +164,30 @@ it('restores queued output lost on port replacement before draining later live b
   } finally {
     subscribe(null)
   }
+})
+
+it('asks the program for lost inline images once, after the last snapshot', async () => {
+  const { getMainBufferSnapshot, answer } = createSnapshotRequests()
+  const { session, writes } = createRevealedPane(getMainBufferSnapshot)
+  session.requestRemoteProgramRedraw = () => writes.push('ask-redraw')
+  session.hiddenInlineImageRedrawPtyId = LOCAL_PTY
+  session.requestHiddenOutputRestoreIfNeeded()
+  session.deps.isVisibleRef.current = false
+  answer(0)
+  await vi.advanceTimersByTimeAsync(0)
+  expect(writes).toEqual(['snapshot:frame'])
+
+  session.deps.isVisibleRef.current = true
+  session.requestHiddenOutputRestoreIfNeeded()
+  session.noteHiddenOutputRestoreFloodBackpressure()
+  answer(1)
+  await vi.advanceTimersByTimeAsync(0)
+  expect(writes).toEqual(['snapshot:frame', 'snapshot:frame'])
+
+  await vi.advanceTimersByTimeAsync(HIDDEN_OUTPUT_RESTORE_FLOOD_SUPPRESS_MS)
+  answer(2)
+  await vi.advanceTimersByTimeAsync(10_000)
+  expect(writes).toEqual(['snapshot:frame', 'snapshot:frame', 'snapshot:frame', 'ask-redraw'])
 })
 
 describe('hidden-output restore foreground deadline', () => {

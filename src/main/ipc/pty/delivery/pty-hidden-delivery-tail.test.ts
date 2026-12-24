@@ -8,6 +8,7 @@ import { invalidateHiddenRendererPtyTail, updateHiddenRendererPtyClaim } from '.
 import {
   _resetHiddenRendererPtyDeliveryGateForTest,
   clearHiddenRendererPtyDeliveryState,
+  consumeHiddenRendererPtyDropMemory,
   markRuntimeOwnedHiddenRendererPty,
   resetRendererScopedHiddenPtyDeliveryStateForPredicate
 } from './pty-hidden-delivery-gate'
@@ -217,6 +218,33 @@ describe('hidden delivery tail', () => {
         hiddenTail: { data, startSeq, endSeq: startSeq + data.length, cols: 80, rows: 24 }
       }
     ])
+  })
+
+  it('reports an image too large for the tail on reveal, until its restore is painted', () => {
+    const revealed = (pane: ReturnType<typeof createPane>) => {
+      pane.setHidden(false)
+      const { hiddenTail, droppedInlineImage } = pane.markers().at(-1)!
+      return { hiddenTail, droppedInlineImage }
+    }
+    const pane = createPane()
+    pane.print('x'.repeat(HIDDEN_TAIL_MAX_CHARS + 1))
+    expect(revealed(pane)).toEqual({ hiddenTail: undefined, droppedInlineImage: undefined })
+
+    pane.setHidden(true)
+    pane.print('text \x1b')
+    pane.print(`_Ga=T,f=100;${'A'.repeat(HIDDEN_TAIL_MAX_CHARS)}\x1b\\`)
+    expect(revealed(pane)).toEqual({ hiddenTail: undefined, droppedInlineImage: true })
+
+    // Hidden again before that restore painted: the next episode still owes the image.
+    pane.setHidden(true)
+    pane.print('more text\r\n')
+    expect(revealed(pane).droppedInlineImage).toBe(true)
+
+    const painted = pane.markers().at(-1)!.hiddenDropEpisode
+    consumeHiddenRendererPtyDropMemory(PTY, painted)
+    pane.setHidden(true)
+    pane.print('later text\r\n')
+    expect(revealed(pane).droppedInlineImage).toBeUndefined()
   })
 
   it('retains no tail for parked watchers or when the kill switch is off', () => {

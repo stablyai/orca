@@ -22,6 +22,7 @@ import { warnIfDroppingHiddenBytesForVisiblePty } from './debug-snapshot'
 import { clearFlushTimerIfIdle } from './flush'
 import { invalidateHiddenRendererPtyTail } from './hidden-transition'
 import { advancePtyEscapeBoundary, escapeBoundaryFields } from './pty-escape-boundary'
+import { hasInlineImageOutput } from './pty-inline-image-output'
 import type { PtyIpcSession } from '../session'
 import type { PendingPtyData } from './pty-pending-data-drain-contract'
 import { windowHearsPty } from '../../../runtime/client/events/window-relay-guard'
@@ -126,7 +127,13 @@ export function acceptPtyDataForRenderer(
         : undefined
     discardPendingPtyDataAcrossGap(session, payload.id)
     const droppedChars = payload.data.length
-    const drop = recordHiddenRendererPtyDataDrop(payload.id, droppedChars, undefined, tailChunk)
+    const drop = recordHiddenRendererPtyDataDrop(
+      payload.id,
+      droppedChars,
+      undefined,
+      tailChunk,
+      hasInlineImageOutput(payload.data, startEscapeBoundary)
+    )
     warnIfDroppingHiddenBytesForVisiblePty(session, payload.id, droppedChars)
     if (drop.shouldEmitActivityNotice) {
       sendPtyHiddenOutputActivity(session, payload.id, slot)
