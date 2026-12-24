@@ -12,6 +12,7 @@ import type { TerminalViewAttributes } from '../../../shared/terminal/protocol/q
 import {
   canSuspendHeadlessTerminal,
   flushHeadlessParseBarrier,
+  readColorSchemeUpdatesMode,
   trackModifyOtherKeys,
   trackProtectedContent,
   writeHeadlessParseBarrier
@@ -93,8 +94,8 @@ export class HeadlessEmulator {
       scrollback: opts.scrollback ?? DESKTOP_TERMINAL_SCROLLBACK_ROWS_DEFAULT,
       allowProposedApi: true,
       logLevel: 'off',
-      // Match renderer kitty flag parsing and query responses.
-      vtExtensions: { kittyKeyboard: true },
+      // Match renderer kitty flag parsing and query responses; colorSchemeQuery keeps xterm's mode-2031 state for DECRQM.
+      vtExtensions: { kittyKeyboard: true, colorSchemeQuery: true },
       windowsPty: opts.windowsPty ?? {}
     })
 
@@ -146,6 +147,7 @@ export class HeadlessEmulator {
     this.viewAttributeResponder = installTerminalViewAttributeResponder({
       parser: this.terminal.parser,
       getBaseAttributes,
+      isMode2031Subscribed: () => readColorSchemeUpdatesMode(this.terminal),
       emitReply: (reply) => this.emitQueryReply(reply)
     })
   }

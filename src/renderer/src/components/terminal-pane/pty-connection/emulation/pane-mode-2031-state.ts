@@ -42,6 +42,7 @@ export function bindPaneMode2031Reset(session: ConnectPanePtySession): void {
   session.clearPaneMode2031State = function (): void {
     session.deps.paneMode2031Ref.current.delete(session.pane.id)
     session.deps.paneLastThemeModeRef.current.delete(session.pane.id)
+    session.terminalCapabilityRepliesDisposable?.setMode2031Subscribed(false)
     // Drop partial CSI tails on PTY replacement so unrelated streams cannot form a fabricated sequence.
     session.mode2031ReplyScanState = INITIAL_MODE_2031_REPLY_SCAN_STATE
   }
@@ -62,6 +63,8 @@ export function bindHiddenPaneMode2031Facts(session: ConnectPanePtySession): voi
       getSystemPrefersDark()
     )
     session.deps.recordPaneMode2031Subscription?.(session.pane.id, mode)
+    // This xterm never parses gated bytes, so its DECRQM answer learns the subscription from the fact.
+    session.terminalCapabilityRepliesDisposable?.setMode2031Subscribed(true)
   }
   // Report a mode change skipped while the stream was down or another viewer held the grid (#10913).
   session.catchUpMode2031 = (): void => {
@@ -84,5 +87,6 @@ export function bindHiddenPaneMode2031Facts(session: ConnectPanePtySession): voi
     }
     session.deps.paneMode2031Ref.current.delete(session.pane.id)
     session.deps.paneLastThemeModeRef.current.delete(session.pane.id)
+    session.terminalCapabilityRepliesDisposable?.setMode2031Subscribed(false)
   }
 }

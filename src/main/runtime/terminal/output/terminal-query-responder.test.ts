@@ -335,7 +335,8 @@ describe('mode 2031 DECRQM', () => {
       DECRQM_2031,
       '\x1b[?2031l',
       `${DECRQM_2031}\x1b[?2026$p`,
-      `\x1b[?1049;2031h${DECRQM_2031}`
+      `\x1b[?1049;2031h${DECRQM_2031}`,
+      `\x1bc${DECRQM_2031}`
     ]) {
       runtime.onPtyData('pty-2031', chunk, Date.now())
     }
@@ -346,7 +347,8 @@ describe('mode 2031 DECRQM', () => {
       '\x1b[?2031;1$y',
       '\x1b[?2031;2$y',
       '\x1b[?2026;2$y',
-      '\x1b[?2031;1$y'
+      '\x1b[?2031;1$y',
+      '\x1b[?2031;2$y'
     ])
   })
 

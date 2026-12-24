@@ -32,7 +32,7 @@ const reportedCellSizeByTerminal = new WeakMap<
 
 type TerminalCapabilityRepliesDeps = {
   terminal: Pick<Terminal, 'cols' | 'rows' | 'element' | 'options'>
-  parser: Pick<IParser, 'registerCsiHandler' | 'registerOscHandler'>
+  parser: Pick<IParser, 'registerCsiHandler' | 'registerOscHandler' | 'registerEscHandler'>
   sendInput: (data: string) => boolean | void
   isReplaying: () => boolean
   da1Response?: string
@@ -42,8 +42,14 @@ type TerminalCapabilityRepliesDeps = {
   skipOscColorQueryReplies?: () => boolean
   /** False while the pane's execution host cannot read OSC 7501 (see PROGRAM_STATUS_RUNTIME_CAPABILITY). */
   answerProgramStatusQueries?: () => boolean
-  /** The pane's mode-2031 subscription, the same state that gates `?997` flips. */
-  isMode2031Subscribed?: () => boolean
+  /** The pane's mode-2031 subscription when the handlers install; later bytes and setMode2031Subscribed move it. */
+  mode2031Subscribed?: boolean
+}
+
+export type TerminalCapabilityReplies = IDisposable & {
+  replyPrimaryDeviceAttributesQuery: () => boolean
+  /** Subscription facts for bytes this xterm never parses (hidden-delivery gate, PTY replacement). */
+  setMode2031Subscribed: (subscribed: boolean) => void
 }
 
 // Adds Sixel to a DA1 response so DA1-detecting image tools emit Sixel; idempotent.
@@ -223,12 +229,31 @@ export function createDiscardedPixelSizeQueryResponder(
 
 export function installTerminalCapabilityReplyHandlers(
   deps: TerminalCapabilityRepliesDeps
-): IDisposable & { replyPrimaryDeviceAttributesQuery: () => boolean } {
+): TerminalCapabilityReplies {
   const replyPrimaryDeviceAttributesQuery = (): boolean => {
     const base = deps.da1Response ?? DEFAULT_DA1_RESPONSE
     return deps.sendInput(deps.sixelSupported?.() ? withSixelDa1Attribute(base) : base) !== false
   }
+  // DECRQM answers in parse order: the pane's subscription map updates when a raw chunk arrives, before earlier queries in it parse.
+  let mode2031Subscribed = deps.mode2031Subscribed === true
+  const trackMode2031 = (subscribed: boolean) =>
+    guardParserHandler('csi-mode-2031-track', (params: (number | number[])[]) => {
+      if (params.includes(MODE_2031)) {
+        mode2031Subscribed = subscribed
+      }
+      // Fall through so xterm still applies every other mode in the sequence.
+      return false
+    })
+  // xterm's RIS and DECSTR clear 2031 in the headless model; match so pane and model answer alike.
+  const resetMode2031 = guardParserHandler('mode-2031-reset', () => {
+    mode2031Subscribed = false
+    return false
+  })
   const disposables = [
+    deps.parser.registerCsiHandler({ prefix: '?', final: 'h' }, trackMode2031(true)),
+    deps.parser.registerCsiHandler({ prefix: '?', final: 'l' }, trackMode2031(false)),
+    deps.parser.registerEscHandler({ final: 'c' }, resetMode2031),
+    deps.parser.registerCsiHandler({ intermediates: '!', final: 'p' }, resetMode2031),
     registerTerminalDa1Owner(deps.terminal, () =>
       deps.parser.registerCsiHandler(
         { final: 'c' },
@@ -272,7 +297,7 @@ export function installTerminalCapabilityReplyHandlers(
         return true
       })
     ),
-    // xterm reports 2031 as unrecognized even though panes implement it; answer DECRQM from the pane's subscription.
+    // xterm reports 2031 as unrecognized even though panes implement it.
     deps.parser.registerCsiHandler(
       { prefix: '?', intermediates: '$', final: 'p' },
       guardParserHandler('csi-mode-2031-status-query', (params) => {
@@ -280,7 +305,7 @@ export function installTerminalCapabilityReplyHandlers(
           return false
         }
         if (!deps.isReplaying()) {
-          deps.sendInput(mode2031StatusReport(deps.isMode2031Subscribed?.() === true))
+          deps.sendInput(mode2031StatusReport(mode2031Subscribed))
         }
         return true
       })
@@ -320,6 +345,9 @@ export function installTerminalCapabilityReplyHandlers(
 
   return {
     dispose: () => disposeAll(disposables),
-    replyPrimaryDeviceAttributesQuery
+    replyPrimaryDeviceAttributesQuery,
+    setMode2031Subscribed: (subscribed) => {
+      mode2031Subscribed = subscribed
+    }
   }
 }

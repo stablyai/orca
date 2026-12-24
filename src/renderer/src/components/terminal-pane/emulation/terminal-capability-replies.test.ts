@@ -9,10 +9,6 @@ import {
   PANE_TERMINAL_VT_EXTENSIONS,
   PANE_TERMINAL_WINDOW_OPTIONS
 } from '@/lib/pane-manager/pane-terminal-options'
-import {
-  INITIAL_MODE_2031_REPLY_SCAN_STATE,
-  scanMode2031ReplyDecision
-} from '../../../../../shared/terminal/protocol/queries/terminal-color-scheme-protocol'
 import { stub8x16PixelCell } from '../pty-connection/test-fixtures/pty-connection-test-pixel-cell'
 
 const writeToTerminal = (terminal: Terminal, data: string): Promise<void> =>
@@ -73,43 +69,36 @@ describe('installTerminalCapabilityReplyHandlers', () => {
   })
 
   // Spec-following apps (omp) subscribe only when DECRQM reports 2031 as recognized; xterm alone answers 0.
-  it('answers DECRQM 2031 once from the pane subscription and leaves other modes to xterm', async () => {
+  it('answers DECRQM 2031 once, in parse order, and leaves other modes to xterm', async () => {
     const terminal = new Terminal({
       allowProposedApi: true,
       vtExtensions: PANE_TERMINAL_VT_EXTENSIONS
     })
-    // Mirrors the pane: raw chunks update the subscription before xterm parses them.
-    let scanState = INITIAL_MODE_2031_REPLY_SCAN_STATE
-    let subscribed = false
     const replies: string[] = []
-    installTerminalCapabilityReplyHandlers({
+    const capabilityReplies = installTerminalCapabilityReplyHandlers({
       terminal,
       parser: terminal.parser,
       sendInput: (reply) => void replies.push(reply),
-      isReplaying: () => false,
-      isMode2031Subscribed: () => subscribed
+      isReplaying: () => false
     })
     terminal.onData((reply) => void replies.push(reply))
-    const writeLive = (data: string): Promise<void> => {
-      const result = scanMode2031ReplyDecision(scanState, data)
-      scanState = result.state
-      if (result.decision !== null) {
-        subscribed = result.decision === 'subscribed'
-      }
-      return writeToTerminal(terminal, data)
-    }
 
-    await writeLive('\x1b[?2031$p')
-    await writeLive('\x1b[?2031h')
-    await writeLive('\x1b[?2031$p')
-    await writeLive('\x1b[?2031l')
-    await writeLive('\x1b[?2031$p\x1b[?2026$p')
+    // A subscribe later in the same chunk must not answer an earlier query, and vice versa.
+    await writeToTerminal(terminal, '\x1b[?2031$p\x1b[?2031h')
+    await writeToTerminal(terminal, '\x1b[?2031$p\x1b[?2031l')
+    await writeToTerminal(terminal, '\x1b[?2031h\x1b[?2031$p')
+    await writeToTerminal(terminal, '\x1b[?2031l\x1b[?2031$p\x1b[?2026$p')
+    // Gated bytes never reach this xterm; the subscribe fact moves the answer instead.
+    capabilityReplies.setMode2031Subscribed(true)
+    await writeToTerminal(terminal, '\x1b[?2031$p')
 
     expect(replies).toEqual([
       '\x1b[?2031;2$y',
       '\x1b[?2031;1$y',
+      '\x1b[?2031;1$y',
       '\x1b[?2031;2$y',
-      '\x1b[?2026;2$y'
+      '\x1b[?2026;2$y',
+      '\x1b[?2031;1$y'
     ])
   })
 })

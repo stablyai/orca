@@ -37,7 +37,10 @@ type SuspendGuardBuffer = {
 
 type TerminalCoreForModes = {
   writeSync?: unknown
-  coreService?: { kittyKeyboard?: { flags?: number } }
+  coreService?: {
+    kittyKeyboard?: { flags?: number }
+    decPrivateModes?: { colorSchemeUpdates?: boolean }
+  }
   buffers?: { normal?: SuspendGuardBuffer; alt?: SuspendGuardBuffer }
   _inputHandler?: {
     _parser?: { currentState?: number }
@@ -58,6 +61,11 @@ function asModeCore(terminal: Terminal): TerminalCoreForModes | undefined {
 export function readKittyKeyboardFlags(terminal: Terminal): number {
   const flags = asModeCore(terminal)?.coreService?.kittyKeyboard?.flags
   return typeof flags === 'number' ? flags : 0
+}
+
+/** Mode 2031 as xterm tracks it (DECSET/DECRST, cleared by RIS and DECSTR); requires vtExtensions.colorSchemeQuery. */
+export function readColorSchemeUpdatesMode(terminal: Terminal): boolean {
+  return asModeCore(terminal)?.coreService?.decPrivateModes?.colorSchemeUpdates === true
 }
 
 // xterm lacks XTMODKEYS state; retain explicit zero after disarm to correct clients that missed it.
