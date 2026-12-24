@@ -41,7 +41,10 @@ export function resolveGroupOrder(args: {
         tabOrder.push(tabId)
       }
     }
-    const group = { id: stored.id, tabOrder }
+    const group: LayoutGroup = { id: stored.id, tabOrder }
+    if (stored.folders) {
+      group.folders = stored.folders.map((folder) => ({ ...folder, tabIds: [...folder.tabIds] }))
+    }
     groups.push(group)
     firstGroup.set(stored.id, group)
   }

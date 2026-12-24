@@ -1,4 +1,5 @@
-import React, { useCallback, useMemo } from 'react'
+import React, { useCallback, useContext, useMemo } from 'react'
+import { createPortal } from 'react-dom'
 import { useTabStripOverflowNavigation } from './strip/tab-strip-overflow-navigation'
 import { useTabStripDragScrollHandlers } from './strip/tab-strip-drag-scroll'
 import type { TabBarProps } from './tab-bar-props'
@@ -33,6 +34,9 @@ import {
 } from './model/pinned-home-tab'
 import { resolveRenderedTabStrip } from './strip/rendered-tab-strip'
 import type { TabPinOptions } from '@/store/slices/tabs/tabs-slice-contract'
+import { useTabFolderView } from './folders/use-tab-folder-view'
+import { TabFolderRail } from './folders/TabFolderRail'
+import { TabFolderOpenName, TabFolderRailHost } from './folders/tab-folder-rail-host'
 
 const EMPTY_ROWS: readonly ClientHostedBrowserRow[] = []
 const itemIdOf = (item: TabBarItem): string => item.id
@@ -96,23 +100,33 @@ function TabBarInner(props: TabBarProps): React.JSX.Element {
     () => withPinnedHomeFirst(projectedItems.sortableIds, pinnedHomeId, idOf),
     [projectedItems.sortableIds, pinnedHomeId]
   )
+  const railHost = useContext(TabFolderRailHost)
+  const folderView = useTabFolderView({
+    worktreeId,
+    groupId: runtime.resolvedGroupId,
+    orderedItems,
+    sortableIds,
+    // A strip mounted outside a pane header has no row for the rail, so it shows every tab.
+    hasRail: railHost !== undefined
+  })
+  const shownItems = folderView.items
   const reorderedDropIndicators = useMemo(
     () =>
-      orderedItems === projectedItems.orderedItems
+      shownItems === projectedItems.orderedItems
         ? null
-        : buildTabDropIndicators(orderedItems, projectedItems.hoveredInsertion),
-    [orderedItems, projectedItems.orderedItems, projectedItems.hoveredInsertion]
+        : buildTabDropIndicators(shownItems, projectedItems.hoveredInsertion),
+    [shownItems, projectedItems.orderedItems, projectedItems.hoveredInsertion]
   )
   const itemProjection = {
     ...projectedItems,
-    orderedItems,
-    sortableIds,
+    orderedItems: shownItems,
+    sortableIds: folderView.sortableIds,
     dropIndicatorByVisibleId: reorderedDropIndicators ?? projectedItems.dropIndicatorByVisibleId
   }
   const pinnedSortableIds = useMemo(() => (pinnedHomeId ? [pinnedHomeId] : []), [pinnedHomeId])
   const stripSortableIds = useMemo(
-    () => stripSortableIdsWithoutPinnedHome(sortableIds, pinnedHomeId),
-    [sortableIds, pinnedHomeId]
+    () => stripSortableIdsWithoutPinnedHome(folderView.sortableIds, pinnedHomeId),
+    [folderView.sortableIds, pinnedHomeId]
   )
   const togglePinned = (item: TabBarItem, opts?: TabPinOptions): void => {
     // pinTab/unpinTab mirror the change to the host for remote-server tabs.
@@ -149,9 +163,11 @@ function TabBarInner(props: TabBarProps): React.JSX.Element {
     () =>
       [
         itemProjection.tabStripLayoutKey,
+        // Another chip's row is other tabs under the same projection.
+        folderView.rail ? folderView.sortableIds.join(',') : '',
         ...clientHostedBrowserRows.map((row) => row.browserPageId)
       ].join('|'),
-    [clientHostedBrowserRows, itemProjection.tabStripLayoutKey]
+    [clientHostedBrowserRows, itemProjection.tabStripLayoutKey, folderView]
   )
   const tabStripNavigation = useTabStripOverflowNavigation({
     activeVisibleTabId: itemProjection.activeVisibleTabId,
@@ -175,7 +191,7 @@ function TabBarInner(props: TabBarProps): React.JSX.Element {
     end: tabStripNavigation.tabStripOverflowState.canScrollEnd
   })
 
-  return renderTabBarSurface(
+  const surface = renderTabBarSurface(
     {
       props,
       runtime,
@@ -197,6 +213,31 @@ function TabBarInner(props: TabBarProps): React.JSX.Element {
       botGroup
     },
     t
+  )
+  const openFolderName = folderView.rail?.find((bucket) => bucket.active)?.folder?.name ?? null
+  const activateItem = (item: TabBarItem | undefined): void => {
+    if (item) {
+      itemActions.activateItem(item)
+    }
+  }
+  return (
+    <>
+      {folderView.rail && railHost
+        ? createPortal(
+            <TabFolderRail
+              worktreeId={worktreeId}
+              groupId={runtime.resolvedGroupId}
+              buckets={folderView.rail}
+              onOpenBucket={(key) => activateItem(folderView.tabToOpen(key))}
+              onActivateTab={(tabId) =>
+                activateItem(orderedItems.find((item) => item.unifiedTabId === tabId))
+              }
+            />,
+            railHost
+          )
+        : null}
+      <TabFolderOpenName value={openFolderName}>{surface}</TabFolderOpenName>
+    </>
   )
 }
 

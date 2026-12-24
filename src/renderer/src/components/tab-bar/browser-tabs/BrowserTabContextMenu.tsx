@@ -8,6 +8,8 @@ import type { BrowserWorkspace } from '../../../../../shared/browser/workspaces/
 import { useTranslate } from '@/i18n/use-translate'
 import { TabWorkspaceLayoutMenuSection } from '../pane-actions/TabWorkspaceLayoutMenuSection'
 import { BrowserTabOpenExternallyItem } from './browser-tab-open-externally-item'
+import { TabFolderMenuSection } from '../folders/TabFolderMenuSection'
+import { keepFocusForTabFolderRename } from '../folders/tab-folder-commands'
 
 export function BrowserTabContextMenu({
   tab,
@@ -45,12 +47,14 @@ export function BrowserTabContextMenu({
     <ContextMenuContent
       animation="none"
       className="min-w-[13rem] max-w-[calc(100vw-1rem)] whitespace-nowrap"
+      onCloseAutoFocus={keepFocusForTabFolderRename}
     >
       <TabWorkspaceLayoutMenuSection
         unifiedTabId={unifiedTabId}
         groupId={groupId}
         moveToSplitLabel={t('components.tab.bar.BrowserTab.moveToSplit', 'Move to split')}
       />
+      <TabFolderMenuSection unifiedTabId={unifiedTabId} groupId={groupId} isPinned={isPinned} />
       <ContextMenuItem onSelect={onTogglePin}>
         {isPinned ? <PinOff className="size-3.5" /> : <Pin className="size-3.5" />}
         {isPinned

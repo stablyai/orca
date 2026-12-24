@@ -24,6 +24,10 @@ import {
   publishEditorFile,
   publishEditorView
 } from '../../../../../../shared/workspace-layout/published-layout/workspace-layout-published'
+import {
+  openedTabFolder,
+  type OpenedTabFolder
+} from '@/components/tab-bar/folders/opened-tab-folder'
 
 type EditorTabOpen = {
   fixedTabId?: string
@@ -35,6 +39,8 @@ type EditorTabOpen = {
   groupId: string | undefined
   selection: EditorTabSelection
   index?: number
+  /** Absent: the user's own open, into the row its pane shows (opened-tab-folder). */
+  tabFolder?: OpenedTabFolder
   /** Today's draw, for a twin main may route to a paired server. */
   drawHere: (tabId: string) => Pick<Tab, 'id'> | undefined
 }
@@ -116,6 +122,7 @@ export function openEditorTabThroughLayoutOwner(
     contentType: open.contentType,
     ...editorTabContent(file, worktreeId),
     ...(groupId ? { groupId, ...newGroupSplitOf(state, worktreeId, groupId, tabId) } : {}),
+    ...openedTabFolder(state, worktreeId, groupId, open.tabFolder),
     ...(open.index !== undefined ? { index: open.index } : {}),
     // Main stamps the tab's time (ledger L186); the frame draws it.
     ...(open.isPreview ? { preview: true } : {}),

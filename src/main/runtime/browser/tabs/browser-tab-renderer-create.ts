@@ -23,6 +23,8 @@ type BrowserTabCreatePlace = {
   hostId?: ExecutionHostId
   ownerPageId?: string
   signal?: AbortSignal
+  /** The tab the new tab came from; it joins that tab's folder. */
+  openedFromTabId?: string
 }
 
 export async function createBrowserTabInRenderer(
@@ -85,7 +87,8 @@ export async function createBrowserTabInRenderer(
     ...(split ? { split: split.direction, splitFromTabId: split.fromTabId } : {}),
     ...(place?.browserTabId ? { browserTabId: place.browserTabId } : {}),
     ...(place?.targetGroupId ? { targetGroupId: place.targetGroupId } : {}),
-    ...(place?.afterTabId ? { afterTabId: place.afterTabId } : {})
+    ...(place?.afterTabId ? { afterTabId: place.afterTabId } : {}),
+    ...(place?.openedFromTabId ? { openedFromTabId: place.openedFromTabId } : {})
   }
   const reply = await desktop.requestRenderer<{
     requestId: string

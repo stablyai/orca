@@ -258,7 +258,7 @@ export abstract class OrcaRuntimeWithCloseStructuredAgentSessionTab extends Orca
   /** Saves a chat's tab in a windowless host's layout, where it is listed from once read there. */
   protected async saveWindowlessAgentSessionTab(
     worktreeId: string,
-    chat: Pick<ChatPublication, 'sessionId' | 'agent' | 'placement' | 'tabId'> & {
+    chat: Pick<ChatPublication, 'sessionId' | 'agent' | 'placement' | 'tabId' | 'tabFolder'> & {
       eligible?: () => boolean
     }
   ): Promise<boolean> {

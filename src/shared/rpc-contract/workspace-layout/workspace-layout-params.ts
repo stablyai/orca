@@ -20,6 +20,7 @@ import {
   NewGroupSplit
 } from './workspace-layout-terminal-tab-params'
 import { buildWorkspaceLayoutPaneCommands } from './workspace-layout-pane-commands'
+import { openTabFolderField } from './workspace-layout-open-tab-folder-params'
 
 export const LayoutSubscribeParams = lazyZodSchema(() =>
   z
@@ -103,6 +104,7 @@ function buildWorkspaceLayoutApplySchema() {
     createdAt: z.number().int().nonnegative().optional(),
     browserCreatedAt: z.number().int().nonnegative().optional(),
     split: NewGroupSplit,
+    tabFolder: openTabFolderField(),
     // A paired desktop's own tab; its server stamps the pairing. Older servers drop it.
     clientHost: browserTabClientHostSchema.optional()
   })
@@ -117,7 +119,8 @@ function buildWorkspaceLayoutApplySchema() {
     afterTabId: z.string().min(1).optional(),
     index: z.number().int().nonnegative().optional(),
     createdAt: z.number().int().nonnegative().optional(),
-    split: NewGroupSplit
+    split: NewGroupSplit,
+    tabFolder: openTabFolderField()
   })
 
   /** A bot group's room tab; its entity is the group id. */
@@ -129,7 +132,8 @@ function buildWorkspaceLayoutApplySchema() {
     afterTabId: z.string().min(1).optional(),
     index: z.number().int().nonnegative().optional(),
     createdAt: z.number().int().nonnegative().optional(),
-    split: NewGroupSplit
+    split: NewGroupSplit,
+    tabFolder: openTabFolderField()
   })
 
   /** A page the window added to a browser tab, under its own id. */
@@ -181,7 +185,8 @@ function buildWorkspaceLayoutApplySchema() {
     afterTabId: z.string().min(1).optional(),
     index: z.number().int().nonnegative().optional(),
     createdAt: z.number().int().nonnegative().optional(),
-    split: NewGroupSplit
+    split: NewGroupSplit,
+    tabFolder: openTabFolderField()
   })
 
   /** Move restored editor tabs to the window-resolved owning workspace, preserving proposed IDs. */
@@ -226,6 +231,27 @@ function buildWorkspaceLayoutApplySchema() {
       .optional()
   })
 
+  const SetTabFolderCommand = z.object({
+    type: z.literal('setTabFolder'),
+    workspace,
+    tabIds: z.array(z.string().min(1)).min(1),
+    folder: z
+      .union([
+        z.object({ id: z.string().min(1), name: z.string().optional() }),
+        z.object({ name: z.string() })
+      ])
+      .nullable()
+  })
+
+  const UpdateTabFolderCommand = z.object({
+    type: z.literal('updateTabFolder'),
+    workspace,
+    groupId: z.string().min(1),
+    folderId: z.string().min(1),
+    name: z.string().optional(),
+    color: z.union([z.string().min(1), z.null()]).optional()
+  })
+
   const pane = buildWorkspaceLayoutPaneCommands()
 
   return z.object({
@@ -250,6 +276,8 @@ function buildWorkspaceLayoutApplySchema() {
       pane.RenameTabCommand,
       RenameTabsCommand,
       pane.SetTabPropsCommand,
+      SetTabFolderCommand,
+      UpdateTabFolderCommand,
       pane.MovePaneToNewTabCommand,
       OpenBrowserTabCommand,
       OpenBrowserPageCommand,

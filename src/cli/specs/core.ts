@@ -210,13 +210,23 @@ export const CORE_COMMAND_SPECS: CommandSpec[] = [
     summary: 'Create a terminal session in the current worktree',
     rootHelp: { section: 'Terminals', summary: 'Create a terminal session in a worktree' },
     usage:
-      'orca terminal create [--worktree <selector>] [--title <name>] [--command <text>] [--shell <shell>] [--focus] [--keep-open] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'worktree', 'command', 'shell', 'title', 'focus', 'keep-open'],
+      'orca terminal create [--worktree <selector>] [--title <name>] [--command <text>] [--shell <shell>] [--group <name>] [--focus] [--keep-open] [--json]',
+    allowedFlags: [
+      ...GLOBAL_FLAGS,
+      'worktree',
+      'command',
+      'shell',
+      'title',
+      'group',
+      'focus',
+      'keep-open'
+    ],
     notes: [
       'Creates a visible terminal tab without switching focus when possible; falls back to a background handle if the UI cannot adopt it. Pass --focus to switch to it.',
       'With --json, pass result.terminal.handle to --terminal on the same host.',
       'This creates a terminal and runs --command in it. To start an agent, use `orca agent launch` (or `orca worktree create --agent` for a new checkout), which follows your Chat | CLI choice.',
       'Run from an orchestration worker, the terminal closes when that worker closes; pass --keep-open to keep it.',
+      '--group <name> puts the new tab in the tab group with that name in its pane, made when the pane has none. A host that cannot group tabs refuses before creating anything.',
       '--shell picks the shell the terminal IS on a Windows host (cmd.exe, powershell.exe, pwsh.exe, wsl.exe, bash.exe, git-bash); --command is typed into whatever shell the host started, so `--command cmd.exe` leaves a cmd running INSIDE the default shell and exiting it drops back to that shell.',
       'A host that cannot apply --shell refuses the create rather than quietly spawning its default shell: macOS and Linux execution hosts spawn the login shell, terminals routed over SSH resolve their shell on the SSH host, a --shell that contradicts the project execution runtime (WSL vs Windows host) is refused, and an Orca host older than --shell is refused by the CLI.'
     ],
@@ -225,7 +235,8 @@ export const CORE_COMMAND_SPECS: CommandSpec[] = [
       'orca terminal create --worktree active --command "pnpm dev" --json',
       'orca terminal create --worktree path:/projects/myapp --title "RUNNER" --command "npm test"',
       'orca terminal create --worktree path:/projects/myapp --command "pnpm dev" --focus',
-      'orca terminal create --worktree path:C:/src/app --shell cmd.exe --json'
+      'orca terminal create --worktree path:C:/src/app --shell cmd.exe --json',
+      'orca terminal create --group "Run 7 workers" --command "pnpm test" --json'
     ]
   },
   {
@@ -257,6 +268,20 @@ export const CORE_COMMAND_SPECS: CommandSpec[] = [
     examples: [
       'orca terminal rename --terminal term_abc123 --title "RUNNER"',
       'orca terminal rename --terminal term_abc123 --json'
+    ]
+  },
+  {
+    path: ['terminal', 'set-group'],
+    summary: 'Put a terminal tab in a named tab group, or take it out',
+    usage: 'orca terminal set-group [--terminal <handle>] [--group <name>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'terminal', 'group'],
+    notes: [
+      'A tab group is a named set of tabs in one pane, shown as a chip above its tab strip. The tab joins the group with this name in its pane, which is made when the pane has none.',
+      'Omit --group to take the tab out of its group.'
+    ],
+    examples: [
+      'orca terminal set-group --terminal term_abc123 --group "Run 7 workers"',
+      'orca terminal set-group --terminal term_abc123 --json'
     ]
   },
   TERMINAL_SET_PANE_TITLE_COMMAND_SPEC,

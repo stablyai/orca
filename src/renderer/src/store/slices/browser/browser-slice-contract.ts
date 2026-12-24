@@ -58,6 +58,8 @@ export type CreateBrowserTabOptions = {
   docLocation?: BrowserPageDocLocation
   /** A placeholder's own record and tab-bar id: a server names its tab by the page (layout owner). */
   namedByPage?: true
+  /** Absent: the user's own open, into the row its pane shows (OpenedTabFolder). */
+  tabFolder?: { fromTabId: string } | null
 }
 
 export type CreateBrowserPageOptions = {

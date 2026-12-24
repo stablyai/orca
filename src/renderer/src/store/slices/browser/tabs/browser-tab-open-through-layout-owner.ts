@@ -61,6 +61,7 @@ export function openBrowserTabThroughLayoutOwner(get: AppStoreGet, open: Browser
           }
         : {})
     },
+    tabFolder: options?.tabFolder,
     facts: { label: browserTab.title, browser: { record: browserTab, pages: [page] } },
     shown: (shownId) => {
       open.showView()

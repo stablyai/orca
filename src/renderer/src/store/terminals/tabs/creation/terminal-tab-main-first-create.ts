@@ -156,6 +156,8 @@ export function tryCreateTerminalTabMainFirst(args: {
   options: CreateTabOptions
   splitGroupId: string | undefined
   shouldActivate: boolean
+  /** The folder the window read before drawing anything (opened-tab-folder). */
+  opened: { tabFolder?: { id: string } }
   focusIfActive: (tabId: string) => void
   recordInteractions: () => void
   drawHere: (recordInMain: boolean, reserved?: ReservedTerminalTabIds) => TerminalTab
@@ -168,6 +170,7 @@ export function tryCreateTerminalTabMainFirst(args: {
     options,
     splitGroupId,
     shouldActivate,
+    opened,
     focusIfActive,
     recordInteractions,
     drawHere
@@ -182,7 +185,7 @@ export function tryCreateTerminalTabMainFirst(args: {
     return null
   }
   const draft = buildTerminalTabDraft(state, worktreeId, shellOverride, options)
-  const command =
+  const built =
     split && splitGroupId
       ? buildSplitTerminalTabCreateCommand(
           state,
@@ -195,9 +198,10 @@ export function tryCreateTerminalTabMainFirst(args: {
       : draft.orphanTerminalIds.size === 0
         ? buildMainFirstTerminalTabCreateCommand(state, worktreeId, targetGroupId, draft, options)
         : null
-  if (!command) {
+  if (!built) {
     return null
   }
+  const command = { ...built, ...opened }
   if (options?.launchAgent === 'zcode') {
     void warnIfZCodeCannotOpenSession()
   }

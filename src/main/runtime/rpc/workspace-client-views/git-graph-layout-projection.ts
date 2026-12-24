@@ -1,6 +1,7 @@
 import { GIT_GRAPH_TAB_CAPABILITY } from '../../../../shared/source-control/runtime/git-graph-capabilities'
 import { visibleGroupTree } from '../../../../shared/workspace-layout/client-views/workspace-layout-client-visibility'
 import type { PublishedWorkspaceLayout } from '../../../../shared/workspace-layout/published-layout/workspace-layout-published'
+import { withShownTabIds } from '../../../../shared/workspace-layout/tab-groups/tab-folders'
 import {
   applyPublishedLayoutRecordChanges,
   splitPublishedLayout,
@@ -31,7 +32,12 @@ export function projectGitGraphLayout(
   )
   const groups = layout.groups
     .filter((group) => !group.tabIds.length || group.tabIds.some((id) => !hidden.has(id)))
-    .map((group) => ({ ...group, tabIds: group.tabIds.filter((id) => !hidden.has(id)) }))
+    .map((group) =>
+      withShownTabIds(
+        group,
+        group.tabIds.filter((id) => !hidden.has(id))
+      )
+    )
   return {
     ...layout,
     tabs: layout.tabs.filter((tab) => !hidden.has(tab.id)),

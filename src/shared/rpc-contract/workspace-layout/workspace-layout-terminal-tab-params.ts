@@ -4,6 +4,7 @@ import { isTerminalLeafId } from '../../workspace-layout/stable-pane-id'
 import { isValidHostTerminalTabId } from '../../workspace-layout/terminal-surfaces/terminal-tab-id'
 import type { TuiAgent } from '../../agent-launch/catalog/tui-agent'
 import { isTuiAgent } from '../../agent-launch/catalog/tui-agent-config'
+import { openTabFolderField } from './workspace-layout-open-tab-folder-params'
 
 const workspace = lazyZodSchema(() => z.string().min(1))
 
@@ -45,7 +46,8 @@ export const CreateTerminalTabCommand = lazyZodSchema(() =>
     creation: TerminalCreation.optional(),
     /** Only into a workspace with no tab in main's copy; otherwise nothing is created. */
     initial: z.literal('activation').optional(),
-    split: NewGroupSplit
+    split: NewGroupSplit,
+    tabFolder: openTabFolderField()
   })
 )
 

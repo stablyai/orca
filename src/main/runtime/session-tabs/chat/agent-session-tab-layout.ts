@@ -9,6 +9,7 @@ import { loadWorkspaceLayoutWithoutReport } from '../../../../shared/workspace-l
 import { nameBasedLoadContext } from '../../../../shared/workspace-layout/persistence/workspace-layout-minted-ids'
 import type { CommandOf } from '../../../../shared/workspace-layout/workspace-layout-command-types'
 import type { WorkspaceLayout } from '../../../../shared/workspace-layout/workspace-layout-model'
+import type { OpenTabFolder } from '../../../../shared/workspace-layout/tab-groups/tab-types'
 import { saveWorkspaceLayout } from '../../../../shared/workspace-layout/persistence/workspace-layout-save'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import { randomUUID } from 'node:crypto'
@@ -68,7 +69,15 @@ export function resolveChatTabPlacement(
 }
 
 export type ChatTabChange =
-  | { open: { sessionId: string; agent: AgentType; tabId: string; placement?: ChatTabPlacement } }
+  | {
+      open: {
+        sessionId: string
+        agent: AgentType
+        tabId: string
+        placement?: ChatTabPlacement
+        tabFolder?: OpenTabFolder
+      }
+    }
   | { close: string; tabId?: string }
 
 export type ChatTabLayoutCommand =
@@ -131,7 +140,7 @@ export function chatTabLayoutCommand(
       ? { type: 'closeTabs', workspace: worktreeId, tabIds: [tabId], force: true }
       : null
   }
-  const { sessionId: openedSessionId, agent, tabId: openedTabId } = change.open
+  const { sessionId: openedSessionId, agent, tabId: openedTabId, tabFolder } = change.open
   return {
     type: 'openAgentSessionTab',
     workspace: worktreeId,
@@ -139,7 +148,8 @@ export function chatTabLayoutCommand(
     agent,
     tabId: openedTabId,
     ...(groupId ? { groupId } : {}),
-    ...(afterTabId ? { afterTabId } : {})
+    ...(afterTabId ? { afterTabId } : {}),
+    ...(tabFolder ? { tabFolder } : {})
   }
 }
 

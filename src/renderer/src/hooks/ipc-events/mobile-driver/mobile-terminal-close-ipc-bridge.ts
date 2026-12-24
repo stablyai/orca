@@ -104,7 +104,8 @@ export function registerMobileAndTerminalCloseIpcBridge(
               runtimeEnvironmentId,
               mode: 'edit'
             },
-            { selection }
+            // A phone asked for it; nobody opened it in this window.
+            { selection, tabFolder: null }
           )
           if (typeof fileId === 'string') {
             positionFile(fileId, position, selection === 'focus')

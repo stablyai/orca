@@ -24,6 +24,7 @@ import { mirroredRuntimeEnvironmentIdForWorkspace } from '@/runtime/web-session-
 import { canHoldDesktopCreatedServerTab } from '@/store/workspace-layout/frames/frame-drawn-chat-tab-placement'
 import { afterPendingTab } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
 import { SIMULATOR_DEFAULT_TAB_LABEL } from './simulator-tab-label'
+import type { OpenedTabFolder } from '@/components/tab-bar/folders/opened-tab-folder'
 
 type EnsureSimulatorTabOptions = {
   targetGroupId?: string
@@ -32,6 +33,8 @@ type EnsureSimulatorTabOptions = {
   split?: 'right' | 'down'
   surfacePane?: boolean
   executionHostId?: ExecutionHostId
+  /** Absent: the user's own open, into the row its pane shows (opened-tab-folder). */
+  tabFolder?: OpenedTabFolder
 }
 
 type ExistingSimulatorTab = {
@@ -198,6 +201,7 @@ export function ensureSimulatorTab(
     label,
     groupId,
     ...(splitDirection ? { splitDirection } : {}),
+    tabFolder: options?.tabFolder,
     surface: (tabId) => {
       if (shouldSurface) {
         surfaceCreatedSimulatorTab(worktreeId, tabId)

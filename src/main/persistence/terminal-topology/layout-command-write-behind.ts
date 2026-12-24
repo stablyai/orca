@@ -32,6 +32,8 @@ export function isWriteBehindLayoutCommand(command: Pick<LayoutCommand, 'type'>)
     case 'splitGroup':
     case 'createEmptyGroup':
     case 'closeEmptyGroup':
+    case 'setTabFolder':
+    case 'updateTabFolder':
       return true
 
     // Save-first: starts, restarts, closes, moves, binds, sleeps, or wakes terminals;

@@ -88,7 +88,10 @@ export function layoutCommandSliceIds(command: LayoutCommand): PaneCommandIds | 
       return { workspace, tabIds: [command.tabId], leafIds: [], groupIds: [command.besideGroupId] }
     case 'setGroupRatios':
     case 'closeEmptyGroup':
+    case 'updateTabFolder':
       return { workspace, tabIds: [], leafIds: [] }
+    case 'setTabFolder':
+      return { workspace, tabIds: command.tabIds, leafIds: [] }
     case 'createEmptyGroup':
       return {
         workspace,

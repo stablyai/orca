@@ -1,5 +1,6 @@
 import type { AppState } from '../../../types'
 import type { Tab, TabGroup } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
+import { renameTabFolderMembers } from '../../../../../../shared/workspace-layout/tab-groups/tab-folders'
 import type { PersistedOpenFile } from '../../../../../../shared/workspace-session/workspace-session-state-types'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../../shared/workspace/identity/floating-workspace-id'
 import type { OpenFile } from '../types/open-file'
@@ -187,10 +188,14 @@ export function migrateHydratedEditorTabsAndGroups(
             validTabIds
           )
         : group.recentTabIds
+      const folders =
+        group.folders &&
+        renameTabFolderMembers(group.folders, (tabId) => tabIdMigrations.get(tabId) ?? tabId)
       if (
         validActiveTabId === group.activeTabId &&
         areStringArraysEqual(tabOrder, group.tabOrder) &&
-        areStringArraysEqual(recentTabIds, group.recentTabIds)
+        areStringArraysEqual(recentTabIds, group.recentTabIds) &&
+        folders === group.folders
       ) {
         return group
       }
@@ -199,7 +204,8 @@ export function migrateHydratedEditorTabsAndGroups(
         ...group,
         activeTabId: validActiveTabId,
         tabOrder,
-        recentTabIds
+        recentTabIds,
+        ...(folders ? { folders } : {})
       }
     })
     if (bucketChanged) {

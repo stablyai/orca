@@ -103,16 +103,29 @@ export function moveTabToNewPaneColumn(args: {
 /** Moves a tab into another pane as dropping it there does: main draws it ('owner'), or this window
  *  moves it and tells a paired host ('moved'); false when nothing moved. */
 export function moveTabToGroup(
-  args: { worktreeId: string; unifiedTabId: string; groupId: string; index?: number },
+  args: {
+    worktreeId: string
+    unifiedTabId: string
+    groupId: string
+    index?: number
+    /** The folder of the row it lands in (null: none); main's neighbor rule decides when absent. */
+    tabFolderId?: string | null
+  },
   dropUnifiedTab = useAppStore.getState().dropUnifiedTab,
   completion?: TabDropCompletion
 ): 'owner' | 'moved' | false {
-  const { worktreeId, unifiedTabId, groupId, index } = args
+  const { worktreeId, unifiedTabId, groupId, index, tabFolderId } = args
   const at = index === undefined ? {} : { index }
   if (
     dropTabThroughLayoutOwner(
       worktreeId,
-      { kind: 'move', tabId: unifiedTabId, groupId, ...at },
+      {
+        kind: 'move',
+        tabId: unifiedTabId,
+        groupId,
+        ...at,
+        ...(tabFolderId === undefined ? {} : { tabFolderId })
+      },
       completion
     )
   ) {

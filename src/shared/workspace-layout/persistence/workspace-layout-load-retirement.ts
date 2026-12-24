@@ -3,6 +3,7 @@ import type { WorkspaceSessionState } from '../../workspace-session/workspace-se
 import type { CarriedSessionFields } from './workspace-layout-beside'
 import { RetiringGroupLayout } from './workspace-layout-retiring-group-layout'
 import { updateLegacyPersistence } from './workspace-layout-legacy-persistence'
+import { normalizeTabFolders } from '../tab-groups/tab-folders'
 import {
   paneKeyOf,
   type LayoutGroup,
@@ -185,12 +186,18 @@ class RetiringWorkspace {
     })
     const next: WorkspaceLayout = { ...this.original, tabs, leaves: this.leaves }
     if (this.closed) {
+      const pinned = new Set(tabs.flatMap((tab) => (tab.isPinned ? [tab.id] : [])))
       next.groups = this.groups!.flatMap(({ original, remaining, removed }) =>
         removed.size === 0
           ? [original]
           : remaining === 0
             ? []
-            : [{ ...original, tabOrder: original.tabOrder.filter((id) => !removed.has(id)) }]
+            : [
+                normalizeTabFolders(
+                  { ...original, tabOrder: original.tabOrder.filter((id) => !removed.has(id)) },
+                  (tabId) => pinned.has(tabId)
+                )
+              ]
       )
       const groupLayout = this.groupLayout
         ? this.groupLayout.materialize()

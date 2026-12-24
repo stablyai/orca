@@ -58,7 +58,8 @@ export function createBrowserTabFocusActions(
           sessionProfileId,
           sessionPartition,
           ...(snap.docLocation ? { docLocation: snap.docLocation } : {}),
-          targetGroupId: entryToRestore.position?.groupId
+          targetGroupId: entryToRestore.position?.groupId,
+          tabFolder: null
         })
         const position = entryToRestore.position
         // The tab moves once main's frame drew it.
@@ -77,7 +78,9 @@ export function createBrowserTabFocusActions(
         sessionPartition,
         targetGroupId: entryToRestore.position?.groupId,
         browserRuntimeEnvironmentId: firstPage.browserRuntimeEnvironmentId,
-        ...(firstPage.docLocation ? { docLocation: firstPage.docLocation } : {})
+        ...(firstPage.docLocation ? { docLocation: firstPage.docLocation } : {}),
+        // A reopen restores a closed tab; it is no new tab of the row now shown.
+        tabFolder: null
       })
 
       const position = entryToRestore.position

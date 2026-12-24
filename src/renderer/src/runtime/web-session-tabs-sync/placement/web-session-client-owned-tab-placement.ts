@@ -8,6 +8,7 @@ import {
   pushRecentTabId,
   sanitizeRecentTabIds
 } from '../../../store/slices/tabs/tab-selection-history'
+import { renameTabFolderMembers } from '../../../../../shared/workspace-layout/tab-groups/tab-folders'
 
 /** A snapshot tab the client has not placed yet, plus the group it should join. */
 export type ClientOwnedAdoptedTab = {
@@ -112,7 +113,8 @@ export function reconcileClientOwnedTabPlacement(
             ...group,
             tabOrder: dedupeOrder(group.tabOrder.map(rekeyTabId)),
             activeTabId: group.activeTabId ? rekeyTabId(group.activeTabId) : group.activeTabId,
-            recentTabIds: (group.recentTabIds ?? []).map(rekeyTabId)
+            recentTabIds: (group.recentTabIds ?? []).map(rekeyTabId),
+            ...(group.folders ? { folders: renameTabFolderMembers(group.folders, rekeyTabId) } : {})
           }
     const slots = structuredLaunchSlotIds(input.worktreeId, group.id)
     working.set(group.id, {

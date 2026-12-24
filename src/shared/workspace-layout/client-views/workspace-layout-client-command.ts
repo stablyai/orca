@@ -254,6 +254,10 @@ export function clientLayoutCommand(
       return namesHiddenGroup(model.workspaces[command.workspace], visible, [command.besideGroupId])
         ? HIDDEN_GROUP
         : command
+    case 'updateTabFolder':
+      return namesHiddenGroup(model.workspaces[command.workspace], visible, [command.groupId])
+        ? HIDDEN_GROUP
+        : command
     case 'createEmptyGroup':
       return namesHiddenGroup(model.workspaces[command.workspace], visible, [
         command.split.besideGroupId,
@@ -275,6 +279,7 @@ export function clientLayoutCommand(
     case 'releasePaneTerminal':
     case 'setTabProps':
     case 'setChatPane':
+    case 'setTabFolder':
     case 'promotePreviewTab':
     case 'clearEditorFileUntitled':
     case 'renameEditorFiles':

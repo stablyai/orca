@@ -120,6 +120,19 @@ export const getGeneralPreviewTabsSearchEntry = createLocalizedCatalog((): Setti
   ])
 }))
 
+export const getGeneralTabFoldersSearchEntry = createLocalizedCatalog((): SettingsSearchEntry => ({
+  title: translate('settings.general.tabFolders.title', 'Tab groups'),
+  description: translate(
+    'settings.general.tabFolders.description',
+    'Show named groups of tabs as a row above the tab strip. Off shows all tabs in one strip and keeps the groups.'
+  ),
+  keywords: searchKeywords([
+    ['auto.components.settings.general.search.2a254b725e', 'tab'],
+    ['settings.general.tabFolders.keyword.group', 'group'],
+    ['settings.general.tabFolders.keyword.folder', 'folder']
+  ])
+}))
+
 export const getGeneralNavigationSearchEntries = createLocalizedCatalog(() => [
   {
     title: translate('auto.components.settings.general.search.b180c1041b', 'Tab order'),
@@ -139,7 +152,8 @@ export const getGeneralNavigationSearchEntries = createLocalizedCatalog(() => [
       ['auto.components.settings.general.search.fb84767421', 'switch']
     ])
   },
-  getGeneralPreviewTabsSearchEntry()
+  getGeneralPreviewTabsSearchEntry(),
+  getGeneralTabFoldersSearchEntry()
 ])
 
 export const getGeneralCliSearchEntries = createLocalizedCatalog(() => [

@@ -8,6 +8,7 @@ import {
 } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
 import type { AppState } from '@/store/types'
 import { noteDesktopCreatedServerTab } from '../../../store/workspace-layout/frames/desktop-created-server-tabs'
+import type { OpenedTabFolder } from '@/components/tab-bar/folders/opened-tab-folder'
 
 export type SimulatorTabOpen = {
   worktreeId: string
@@ -15,6 +16,7 @@ export type SimulatorTabOpen = {
   /** The group the tab joins, or the group a new split goes beside. */
   groupId: string
   splitDirection?: 'right' | 'down'
+  tabFolder?: OpenedTabFolder
   /** Runs once main's frame drew the tab. */
   surface: (tabId: string) => void
   /** Today's draw under the proposed id, for a twin main may route to a paired server. */
@@ -45,6 +47,7 @@ export function openSimulatorTabThroughLayoutOwner(
     worktreeId: open.worktreeId,
     entityId: tabId,
     command: { type: 'openSimulatorTab', tabId, ...placement },
+    tabFolder: open.tabFolder,
     facts: { label: open.label },
     shown: open.surface,
     drawHere: () => open.drawHere(tabId)

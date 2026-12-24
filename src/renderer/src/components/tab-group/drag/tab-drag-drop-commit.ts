@@ -30,13 +30,20 @@ import {
   reorderWithinDisplayedOrder,
   storedIndexForDisplayedDrop
 } from './tab-drop-displayed-order'
+import { droppedTabFolderId } from '../../tab-bar/folders/tab-folder-shown-row'
+import {
+  isTabFolderChipDropData,
+  tabFolderChipDrop,
+  type TabFolderDrop
+} from '../../tab-bar/folders/tab-folder-chip-drop'
+import { sendTabFolderCommand } from '../../tab-bar/folders/tab-folder-commands'
 
 type AppState = ReturnType<typeof useAppStore.getState>
 
 export type ResolvedTabDragDrop = {
   activeData: TabDragItemData
   targetGroupId: string
-  drop: TabDrop
+  drop: TabDrop | TabFolderDrop
 }
 
 /** Resolve the drag-end event into a concrete split, reorder, or cross-group move; null on no-op. */
@@ -81,6 +88,11 @@ export function resolveTabDragDrop({
 
   if (!event.over) {
     return null
+  }
+
+  if (isTabFolderChipDropData(overData)) {
+    const drop = tabFolderChipDrop(state, activeData.unifiedTabId, overData)
+    return drop ? { activeData, targetGroupId: overData.groupId, drop } : null
   }
 
   if (isTabDragData(overData)) {
@@ -131,7 +143,8 @@ export function resolveTabDragDrop({
           kind: 'reorder',
           tabId: activeData.unifiedTabId,
           groupId: overData.groupId,
-          tabOrder: nextOrder
+          tabOrder: nextOrder,
+          ...droppedTabFolderId(state, worktreeId, activeData.unifiedTabId, overData.groupId)
         }
       }
     }
@@ -149,7 +162,8 @@ export function resolveTabDragDrop({
           insertion.unifiedTabId,
           insertion.side,
           afterHome
-        )
+        ),
+        ...droppedTabFolderId(state, worktreeId, activeData.unifiedTabId, overData.groupId)
       }
     }
   }
@@ -186,7 +200,8 @@ export function tryHoldMainOwnedTabDragDrop({
   onSettled: HeldTabDragEnd['onSettled']
 }): { resolved: ResolvedTabDragDrop; cancelWait: () => void } | null {
   const resolved = resolveTabDragDrop({ event, worktreeId, dragGeometryRef })
-  if (!resolved) {
+  // A folder change leaves tabs where they are: nothing for drag-end to wait for.
+  if (!resolved || resolved.drop.kind === 'folder') {
     return null
   }
   const cancelWait = holdTabDropThroughLayoutOwner(worktreeId, resolved.drop, {
@@ -219,6 +234,16 @@ export function commitTabDragDrop({
 
   const { activeData, targetGroupId, drop } = resolved
   let shouldRestorePreDragActivation = true
+
+  if (drop.kind === 'folder') {
+    sendTabFolderCommand(worktreeId, {
+      type: 'setTabFolder',
+      tabIds: [drop.tabId],
+      folder: drop.tabFolderId === null ? null : { id: drop.tabFolderId }
+    })
+    finishDrag(true)
+    return
+  }
 
   if (drop.kind === 'split') {
     // End the drag now; main’s answer draws the requested pane placement.
@@ -264,7 +289,8 @@ export function commitTabDragDrop({
       worktreeId,
       unifiedTabId: drop.tabId,
       groupId: drop.groupId,
-      ...(drop.index === undefined ? {} : { index: drop.index })
+      ...(drop.index === undefined ? {} : { index: drop.index }),
+      ...(drop.tabFolderId === undefined ? {} : { tabFolderId: drop.tabFolderId })
     },
     dropUnifiedTab
   )

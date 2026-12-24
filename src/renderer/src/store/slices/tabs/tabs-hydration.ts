@@ -21,6 +21,7 @@ import {
 } from './tab-hydration-records'
 import { sanitizeRecentTabIds } from './tab-selection-history'
 import { dedupeTabOrder } from '../../../../../shared/workspace-layout/tab-groups/tab-order'
+import { renameTabFolderMembers } from '../../../../../shared/workspace-layout/tab-groups/tab-folders'
 import { restoresSavedContentTab } from '../../../../../shared/workspace-layout/editor-tabs/saved-editor-tab-restore'
 
 export type RestoredTerminalTitleChange = { before: string; after: string }
@@ -207,7 +208,9 @@ export function buildHydratedTabState(
         ...g,
         tabOrder,
         activeTabId,
-        ...(g.recentTabIds === undefined ? {} : { recentTabIds })
+        ...(g.recentTabIds === undefined ? {} : { recentTabIds }),
+        // Members follow their tab to the id it was folded into, as `tabOrder` does.
+        ...(g.folders ? { folders: renameTabFolderMembers(g.folders, canonicalTabId) } : {})
       }
     })
     const hydratedGroups = validatedGroups.filter((group, index) => {

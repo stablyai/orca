@@ -351,7 +351,7 @@ function TabBarItemRow({
         {...shared}
         {...closeScope}
         tab={effectiveItem.data}
-        onActivate={() => actions.activateBrowserTab(effectiveItem.id)}
+        onActivate={() => actions.activateItem(effectiveItem)}
         onClose={() => actions.closeBrowserTab(effectiveItem.id)}
         onDuplicate={
           canDuplicate
@@ -365,7 +365,7 @@ function TabBarItemRow({
     ...shared,
     ...closeScope,
     gitStatus,
-    onActivate: () => actions.activateFile(effectiveItem.id),
+    onActivate: () => actions.activateItem(effectiveItem),
     onClose: () => actions.closeFile(effectiveItem.id),
     onCloseAll: actions.closeAllFiles
   }

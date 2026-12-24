@@ -28,6 +28,7 @@ export function applyEmulatorAutoAttach({
     rememberPrelaunchedSimulatorSession(worktreeId, info)
     return
   }
+  // Main started it for the CLI or an agent; this window did not open it.
   ensureSimulatorTab(worktreeId, {
     surfacePane: false,
     ...(split
@@ -36,7 +37,8 @@ export function applyEmulatorAutoAttach({
           ...(split.besideGroupId ? { targetGroupId: split.besideGroupId } : {})
         }
       : {}),
-    executionHostId: LOCAL_EXECUTION_HOST_ID
+    executionHostId: LOCAL_EXECUTION_HOST_ID,
+    tabFolder: null
   })
   // A watcher can find an already-mounted simulator; publish stream info without reattaching it.
   window.setTimeout(publish, 0)
@@ -45,7 +47,8 @@ export function applyEmulatorAutoAttach({
 export function applyEmulatorPaneFocus({ worktreeId }: EmulatorEvent<'onPaneFocus'>): void {
   ensureSimulatorTab(worktreeId, {
     surfacePane: true,
-    executionHostId: LOCAL_EXECUTION_HOST_ID
+    executionHostId: LOCAL_EXECUTION_HOST_ID,
+    tabFolder: null
   })
 }
 

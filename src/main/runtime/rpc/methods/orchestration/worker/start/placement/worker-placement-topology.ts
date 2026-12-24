@@ -10,6 +10,7 @@ import {
   structuredLaunchModelSeedOptions
 } from '../../../../../../../../shared/native-chat/input/session-options/native-chat-session-option-defaults'
 import type { TuiAgent } from '../../../../../../../../shared/agent-launch/catalog/tui-agent'
+import type { OpenTabFolder } from '../../../../../../../../shared/workspace-layout/tab-groups/tab-types'
 import { workerChatPermissionMode, type CoordinatorChatPermission } from '../worker-chat-permission'
 import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../../../../../../shared/agent-launch/permissions/agent-chat-permission-mode-option-id'
 import {
@@ -93,6 +94,7 @@ export async function createExistingWorktreeWorkerTerminal(args: {
   effects: WorkerEffect[]
   /** Whom the worker's tab is for (`workerTabPerson`): a teammate's joins their own workspace. */
   person: NewChatTabPerson
+  tabFolder?: OpenTabFolder
 }): Promise<RuntimeTerminalCreate> {
   // A terminal is its tab. The owner's work always names him, so no one here is a starter who is no
   // teammate of this agent (or a worker chat with no Run): their terminal has nowhere to open.
@@ -113,6 +115,7 @@ export async function createExistingWorktreeWorkerTerminal(args: {
     ...(args.onStartupPromptCarry ? { onStartupPromptCarry: args.onStartupPromptCarry } : {}),
     ...(args.launchPreferences ? { launchPreferences: args.launchPreferences } : {}),
     title: args.title,
+    ...(args.tabFolder ? { tabFolder: args.tabFolder } : {}),
     // Worker creation is background work and must not pull the sidebar away.
     surfaceOwner: false
   })
@@ -138,6 +141,7 @@ export async function createStructuredWorkerSessionForWorktree(args: {
   launchPreferences?: AgentLaunchPreferences
   effects: WorkerEffect[]
   person: NewChatTabPerson
+  tabFolder?: OpenTabFolder
 }): Promise<Awaited<ReturnType<typeof createStructuredWorkerSession>>> {
   const settings = args.runtime.requireStore().getSettings()
   const requested = narrowStructuredLaunchSeedOptions(args.launchPreferences)
@@ -166,7 +170,8 @@ export async function createStructuredWorkerSessionForWorktree(args: {
     agent: args.agent,
     dispatchId: args.dispatchId,
     person: args.person,
-    ...(options ? { options } : {})
+    ...(options ? { options } : {}),
+    ...(args.tabFolder ? { tabFolder: args.tabFolder } : {})
   })
   args.effects.push({
     kind: 'terminal',

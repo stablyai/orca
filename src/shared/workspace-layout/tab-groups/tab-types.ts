@@ -101,4 +101,36 @@ export type TabGroup = {
   /** Per-group MRU, newest last, restores the previous tab on close instead of a visual neighbor.
    * Legacy sessions omit it; hydration seeds from activeTabId so split groups keep independent histories. */
   recentTabIds?: string[]
+  /** Named runs of this group's tabs; older sessions omit it. */
+  folders?: TabFolder[]
 }
+
+/** A named run of one tab group's tabs. */
+export type TabFolder = {
+  id: string
+  name: string
+  /** A tab color; absent picks one from the palette by id. */
+  color?: string
+  /** Members in display order. */
+  tabIds: string[]
+}
+
+/** An existing folder by id (made under this id and `name` when missing), or the group's first
+ *  folder named `name` (made when it has none). */
+export type TabFolderTarget = { id: string; name?: string } | { name: string }
+
+/** The folder a tab an open command adds joins, in the same write: one of the new tab's group by
+ *  id or by a tab it holds (nothing when that group has none), or the group's folder named `name`. */
+export type OpenTabFolder = { id: string } | { withTabId: string } | { name: string }
+
+export type TabFolderCommand =
+  /** Puts tabs of one group in a folder, joining at its end; null takes them out of theirs. */
+  | { type: 'setTabFolder'; tabIds: string[]; folder: TabFolderTarget | null }
+  | {
+      type: 'updateTabFolder'
+      groupId: string
+      folderId: string
+      name?: string
+      /** null goes back to the color picked by id. */
+      color?: string | null
+    }

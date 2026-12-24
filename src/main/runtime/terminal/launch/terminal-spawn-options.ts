@@ -89,6 +89,7 @@ export function terminalSpawnOptions({
     paneSpawnOperation: operation,
     ...newTabIn(launchOpts),
     ...(launchOpts.afterTabId ? { afterTabId: launchOpts.afterTabId } : {}),
+    ...(launchOpts.tabFolder ? { tabFolder: launchOpts.tabFolder } : {}),
     ...(launchOpts.sessionId ? { sessionId: launchOpts.sessionId } : {}),
     ...(launchOpts.isNewSession ? { isNewSession: true } : {}),
     ...(launchOpts.historySeed ? { historySeed: launchOpts.historySeed } : {}),

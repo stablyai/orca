@@ -57,6 +57,12 @@ import {
 import { renameTab } from './commands/workspace-layout-tab-rename'
 import { moveTabToWorkspace } from './editor-tabs/workspace-layout-workspace-move'
 import { applyDefaultTabs } from './commands/workspace-layout-default-tabs'
+import {
+  setTabFolder,
+  updateTabFolder,
+  withNormalizedTabFolders,
+  withOpenedTabInFolder
+} from './commands/workspace-layout-tab-folder-commands'
 
 const CREATES_WORKSPACE = new Set<LayoutCommand['type']>([
   'createTerminalTab',
@@ -87,12 +93,17 @@ export function applyLayoutCommand(
   if (translated.type === 'refused') {
     return refuse(translated.code)
   }
-  const result = applyCommand(model, translated, context)
+  const result = withOpenedTabInFolder(
+    model,
+    translated,
+    applyCommand(model, translated, context),
+    context
+  )
   // An unchanged model stays the same object, so callers can tell a no-op from a write.
   if (!result.ok || result.model === model) {
     return result
   }
-  const next = updateLegacyPersistence(model, result.model)
+  const next = updateLegacyPersistence(model, withNormalizedTabFolders(model, result.model))
   return {
     ...result,
     model: context.droppedLeafReason
@@ -164,6 +175,10 @@ function applyCommand(
       return setTabProps(model, command, context)
     case 'setChatPane':
       return setChatPane(model, command)
+    case 'setTabFolder':
+      return setTabFolder(model, command, context)
+    case 'updateTabFolder':
+      return updateTabFolder(model, command)
     case 'openEditorTab':
       return openInNewGroup(model, command, (next) => openEditorTab(next, command, context))
     case 'openSimulatorTab':

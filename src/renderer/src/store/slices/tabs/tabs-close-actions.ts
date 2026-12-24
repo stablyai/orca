@@ -300,7 +300,8 @@ function reopenChatTab(worktreeId: string, sessionId: string, agent: TuiAgent): 
           executionHostId: LOCAL_EXECUTION_HOST_ID,
           sessionId,
           agent,
-          activate: false
+          activate: false,
+          tabFolder: null
         })
     )
 }

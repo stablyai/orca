@@ -12,7 +12,7 @@ const CALLER_TAB = 'tab-caller'
 const NEXT_TAB = 'tab-next'
 
 describe('terminal.create from a terminal', () => {
-  it('appends each new tab to the group showing the caller’s pane, in creation order', async () => {
+  it('appends each new tab to the group and folder of the tab showing the caller’s pane, in creation order', async () => {
     const fixture = await setupMainOwnedWorkspace()
     const { runtime, session } = fixture
     const groups = () => session().tabGroups?.[WORKTREE_ID] ?? []
@@ -35,6 +35,12 @@ describe('terminal.create from a terminal', () => {
       tabId: NEXT_TAB,
       leafId: '33333333-3333-4333-8333-333333333333',
       groupId: groups()[1]!.id
+    })
+    await runtime.applyLayoutCommand({
+      type: 'setTabFolder',
+      workspace: WORKTREE_ID,
+      tabIds: [CALLER_TAB, NEXT_TAB],
+      folder: { name: 'Build' }
     })
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: spawn, write and kill are the controller calls a create makes.
     runtime.setPtyController({
@@ -73,6 +79,10 @@ describe('terminal.create from a terminal', () => {
 
     expect(groups().map((group) => group.tabOrder)).toEqual([
       [TAB_ID],
+      [CALLER_TAB, NEXT_TAB, first, second]
+    ])
+    // And in the caller's tab's folder, as a worker joins its coordinator's.
+    expect(groups()[1]!.folders?.map((folder) => folder.tabIds)).toEqual([
       [CALLER_TAB, NEXT_TAB, first, second]
     ])
   })

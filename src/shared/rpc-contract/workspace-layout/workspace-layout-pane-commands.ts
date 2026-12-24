@@ -4,6 +4,7 @@ import { isTerminalLeafId } from '../../workspace-layout/stable-pane-id'
 import { MAX_CLOSED_PAGE_URL_LENGTH } from '../../workspace-layout/workspace-layout-command-types'
 import { EditorFileRecord, EditorViewRecord } from './workspace-layout-editor-file-params'
 import { NewGroupSplit } from './workspace-layout-terminal-tab-params'
+import { openTabFolderField } from './workspace-layout-open-tab-folder-params'
 
 export function buildWorkspaceLayoutPaneCommands() {
   const workspace = z.string().min(1)
@@ -66,7 +67,8 @@ export function buildWorkspaceLayoutPaneCommands() {
     index: z.number().int().nonnegative(),
     // Optional so an older main still takes the move; it places by `index`.
     afterTabId: z.union([z.string().min(1), z.null()]).optional(),
-    isPinned: z.boolean().optional()
+    isPinned: z.boolean().optional(),
+    tabFolderId: z.union([z.string().min(1), z.null()]).optional()
   })
 
   /** A reorder of one group: each step is a `moveTab` into it, applied in order in one write. */
@@ -139,7 +141,8 @@ export function buildWorkspaceLayoutPaneCommands() {
      *  strips the unknown key and replaces as before. */
     dirtyTabIds: z.array(z.string().min(1)).max(256).optional(),
     createdAt: z.number().int().nonnegative().optional(),
-    split: NewGroupSplit
+    split: NewGroupSplit,
+    tabFolder: openTabFolderField()
   })
 
   /** A window's drag-out of one pane into a new tab; main mints the tab's id. */
