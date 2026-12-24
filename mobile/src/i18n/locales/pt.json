@@ -401,6 +401,11 @@
     }
   },
   "chat": {
+    "card": {
+      "savedForLater": "{{what}} · salvo para depois",
+      "moreOptions": "Mais opções",
+      "notNow": "Agora não"
+    },
     "botContext": {
       "soulUpdated": "Alma atualizada",
       "bothUpdated": "Alma e memória atualizadas",
@@ -1027,6 +1032,14 @@
       "providerAccounts": "Conta do {{agent}}",
       "providerAccountsNote": "Altera a conta de todos os chats com {{agent}} neste computador.",
       "accountOutUntil": "Cota esgotada até {{time}}",
+      "continuesAt": "Retomada prevista · {{time}}",
+      "continueAt": "Continuar · {{time}}",
+      "continueOnReset": "Continuar após a redefinição",
+      "sessionReached": "Limite da sessão atingido",
+      "weeklyReached": "Limite semanal atingido",
+      "weeklyModelReached": "Limite semanal do modelo atingido",
+      "creditsReached": "Limite de uso extra atingido",
+      "limitReached": "Limite de uso atingido",
       "accountPercentUsed": "{{value}}% usado"
     },
     "useImageUpload": {
@@ -1182,6 +1195,14 @@
       "hint": "Adiciona o texto selecionado à mensagem como citação"
     },
     "botCards": {
+      "step": {
+        "asks": "Aguardando você",
+        "done": "Concluído",
+        "current": "Em andamento",
+        "stopped": "Em pausa",
+        "failed": "Falhou",
+        "todo": "Ainda não começou"
+      },
       "request": {
         "notSentTo": "Não enviado para",
         "asked": "Pergunta para",
@@ -8834,6 +8855,8 @@
       "generic": "Algo deu errado. Tente novamente."
     },
     "firstScreen": {
+      "settingUp": "Configurando {{name}}",
+      "fewMoments": "Isso leva alguns instantes.",
       "stepCreate": "Criar bot",
       "startAgent": "Iniciar {{agent}}",
       "stepReply": "Primeira mensagem",

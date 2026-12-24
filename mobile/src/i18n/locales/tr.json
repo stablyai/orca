@@ -394,6 +394,11 @@
     }
   },
   "chat": {
+    "card": {
+      "savedForLater": "{{what}} · daha sonra bakmak üzere kaydedildi",
+      "moreOptions": "Diğer seçenekler",
+      "notNow": "Şimdi değil"
+    },
     "botContext": {
       "soulUpdated": "Kişilik güncellendi",
       "bothUpdated": "Kişilik ve hafıza güncellendi",
@@ -980,6 +985,14 @@
       "providerAccounts": "{{agent}} hesabı",
       "providerAccountsNote": "Bu bilgisayardaki tüm {{agent}} sohbetlerinde kullanılan hesabı değiştirir.",
       "accountOutUntil": "Sınır doldu · Yenilenme: {{time}}",
+      "continuesAt": "Devam edecek · {{time}}",
+      "continueAt": "Devam et · {{time}}",
+      "continueOnReset": "Sınır sıfırlanınca devam et",
+      "sessionReached": "Oturum sınırına ulaşıldı",
+      "weeklyReached": "Haftalık sınıra ulaşıldı",
+      "weeklyModelReached": "Haftalık model sınırına ulaşıldı",
+      "creditsReached": "Ek kullanım sınırına ulaşıldı",
+      "limitReached": "Kullanım sınırına ulaşıldı",
       "accountPercentUsed": "%{{value}} kullanıldı"
     },
     "useImageUpload": {
@@ -1202,6 +1215,14 @@
       "finishedWith": "Oturum açma tamamlandı · {{message}}"
     },
     "botCards": {
+      "step": {
+        "asks": "Sizi bekliyor",
+        "done": "Tamamlandı",
+        "current": "Devam ediyor",
+        "stopped": "Duraklatıldı",
+        "failed": "Başarısız",
+        "todo": "Başlatılmadı"
+      },
       "request": {
         "notSentTo": "Gönderilmeyen:",
         "asked": "Soru yöneltilen:",
@@ -9076,6 +9097,8 @@
       "generic": "Bir sorun oluştu. Tekrar deneyin."
     },
     "firstScreen": {
+      "settingUp": "{{name}} ayarlanıyor",
+      "fewMoments": "Bu işlem kısa sürer.",
       "stepCreate": "Bot oluştur",
       "stepReply": "İlk mesaj",
       "retryFailed": "Yeniden denenemedi. Birazdan deneyin.",
