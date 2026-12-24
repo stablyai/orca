@@ -13,6 +13,7 @@ import {
   resolveMirroredDisplayGeometry,
   resolveVisualStreamGeometry,
   resolveDeviceFrameKind,
+  type DeviceFrameStyle,
   type EmulatorDeviceVisualOrientation,
   type EmulatorStreamOrientation,
   type StreamSize
@@ -31,6 +32,7 @@ import { PhoneHardwareButtons } from './emulator-phone-hardware-buttons'
 import { EmulatorScreenSurface } from '../streaming/emulator-screen-surface'
 import { useEmulatorControlStream } from '../streaming/use-emulator-control-stream'
 import { scrcpyDeviceIdFromStreamUrl } from '../streaming/emulator-scrcpy-stream-url'
+import { cn } from '@/lib/class-names'
 import { useElementSize } from '@/hooks/use-element-size'
 import { useEmulatorScreenKeyboard } from '../input/use-emulator-screen-keyboard'
 import { useWindowStreamVisible as useEmulatorStreamWindowVisible } from '../../../lib/window-activity/use-window-stream-visibility'
@@ -48,6 +50,7 @@ type EmulatorDeviceFrameProps = {
   isLive: boolean
   visualOrientation: EmulatorDeviceVisualOrientation
   reportedOrientationRef: RefObject<EmulatorStreamOrientation | null>
+  frameStyle: DeviceFrameStyle
   /** False when backgrounded; parks the stream with the pane's visibility. */
   isActive: boolean
   onTap: (x: number, y: number) => void
@@ -73,6 +76,7 @@ export function EmulatorDeviceFrame({
   isLive,
   visualOrientation,
   reportedOrientationRef,
+  frameStyle,
   isActive,
   onTap,
   onGesture,
@@ -344,8 +348,8 @@ export function EmulatorDeviceFrame({
     [deviceName, streamAspectRatio]
   )
   const frameLayout = useMemo(
-    () => fitDeviceFrameToPane(paneSize, screenAspectRatio, frameKind),
-    [frameKind, screenAspectRatio, paneSize]
+    () => fitDeviceFrameToPane(paneSize, screenAspectRatio, frameKind, frameStyle),
+    [frameKind, frameStyle, screenAspectRatio, paneSize]
   )
 
   return (
@@ -361,10 +365,15 @@ export function EmulatorDeviceFrame({
           height: frameLayout ? `${frameLayout.height}px` : undefined
         }}
       >
-        {frameLayout?.kind === 'phone' ? <PhoneHardwareButtons layout={frameLayout} /> : null}
+        {frameLayout?.kind === 'phone' && frameStyle !== 'none' ? (
+          <PhoneHardwareButtons layout={frameLayout} />
+        ) : null}
         <div
           data-orca-emulator-frame="true"
-          className="relative overflow-hidden bg-black shadow-lg ring-1 ring-black/25"
+          className={cn(
+            'relative overflow-hidden bg-black',
+            frameStyle !== 'none' && 'shadow-lg ring-1 ring-black/25'
+          )}
           style={{
             left: frameLayout ? `${frameLayout.hardwareOutset}px` : undefined,
             width: frameLayout ? `${frameLayout.shellWidth}px` : '100%',

@@ -1,0 +1,28 @@
+const PENDING_CREATION_PREFIX = 'pending-worktree-creation:'
+export const STRUCTURED_AGENT_SESSION_DRAFT_SCOPE_PREFIX = 'agent-session:'
+export const BOT_ITEM_COMMENT_DRAFT_SCOPE_PREFIX = 'bot-item-comment:'
+export const BOT_GROUP_DRAFT_SCOPE_PREFIX = 'bot-group:'
+
+export const EDIT_DRAFT_SCOPE_PREFIX = 'queued-edit:'
+export const SETUP_DRAFT_SCOPE_PREFIX = 'agent-setup:'
+
+// These draft keys share the <tabId>:<UUID> shape of a terminal pane.
+const reservedTabIds = new Set(
+  [
+    PENDING_CREATION_PREFIX,
+    STRUCTURED_AGENT_SESSION_DRAFT_SCOPE_PREFIX,
+    BOT_ITEM_COMMENT_DRAFT_SCOPE_PREFIX,
+    BOT_GROUP_DRAFT_SCOPE_PREFIX,
+    EDIT_DRAFT_SCOPE_PREFIX,
+    SETUP_DRAFT_SCOPE_PREFIX
+  ].map((prefix) => prefix.slice(0, -1))
+)
+
+export function isReservedDraftTabId(tabId: string): boolean {
+  return reservedTabIds.has(tabId)
+}
+
+/** Draft scope of the chat composer shown while this creation has no workspace yet. */
+export function pendingCreationChatDraftScopeKey(creationId: string): string {
+  return `${PENDING_CREATION_PREFIX}${creationId}`
+}

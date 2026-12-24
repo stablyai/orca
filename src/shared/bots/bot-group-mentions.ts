@@ -6,6 +6,7 @@ import { replaceImageReferences } from '../native-chat/attachments/native-chat-i
 import { NATIVE_CHAT_QUOTED_FILE_REFERENCE } from '../native-chat/input/composer/agent-image-paste'
 import type { BotGroup, BotGroupRemoteMember } from './bot-group-schema'
 import { botGroupCompactCommand } from './bot-group-compact-command'
+import { mentionStarts } from './bot-group-mention-starts'
 import { addressBotReply } from './bot-group-reply-address'
 import { BotFailureError } from './bot-failure-copy'
 
@@ -24,7 +25,6 @@ export type BotGroupMention = {
 }
 
 const EVERYONE = '@everyone'
-const MENTION_START = /(^|[^\p{L}\p{N}_.@])@/gu
 const MENTION_END = /^(?:$|[\s,:;!?)]|\.(?:\s|$))/u
 // Full-width `，、：！？`, escaped: the orcad bundle must stay ASCII.
 const LEADING_GAP = /^[\s,:!?\uFF0C\u3001\uFF1A\uFF01\uFF1F]*$/u
@@ -90,12 +90,11 @@ export function botGroupMentions(
 ): BotGroupMention[] {
   const mentions: BotGroupMention[] = []
   let leadingEnd: number | null = 0
-  for (const found of text.matchAll(MENTION_START)) {
-    const start = found.index + found[1].length
+  for (const { start, wordEnd, inLink } of mentionStarts(text)) {
     const previousEnd = mentions.at(-1)?.end ?? -1
-    // Matches never overlap: an `@` inside a name already matched is part of that name. `/`, `=`
-    // and `#` glue an `@` into a link (`example.org/@Alice`, `?to=@x`) unless right after a mention.
-    if (start < previousEnd || (/[/=#]/u.test(found[1]) && found.index > previousEnd)) {
+    // Matches never overlap: an `@` inside a name already matched is part of that name. One in a
+    // link counts only right after a mention (`@Alice/@Bob`).
+    if (start < previousEnd || (inLink && wordEnd > previousEnd)) {
       continue
     }
     const rest = text.slice(start)
