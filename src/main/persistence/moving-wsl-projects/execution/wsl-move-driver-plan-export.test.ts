@@ -333,12 +333,18 @@ describe('a planned move whose saved state can not all be exported', () => {
     })
   })
 
-  it('never splits a move that is only too large', async () => {
-    const { exportManifest, run } = setup(['a', 'b'])
-    exportManifest.mockImplementation(() => {
-      throw new Error('orcad_migration_manifest_too_large')
-    })
+  it('refuses the whole move when two projects that fit alone are too large together', async () => {
+    const { state, exportManifest, run } = setup(['a', 'b'])
+    state.automations = ['a', 'b'].map((id) => ({
+      ...automation(`auto-${id}`, id),
+      prompt: 'x'.repeat(400 * 1024)
+    }))
     expect(await run()).toMatchObject({ outcome: 'refused', code: 'wsl_move_manifest_too_large' })
     expect(exportManifest).toHaveBeenCalledTimes(1)
+  })
+
+  it('never splits a move of too many projects', async () => {
+    const { run } = setup(Array.from({ length: 1025 }, (_, index) => `r${index}`))
+    await expect(run()).rejects.toThrow('orcad_migration_manifest_source_too_many')
   })
 })
