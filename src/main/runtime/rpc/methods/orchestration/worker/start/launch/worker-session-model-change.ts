@@ -55,10 +55,11 @@ export async function prepareWorkerSessionModelChange(args: {
   const readIdle = async (refuse: (code: string, message: string) => OrchestrationError) => {
     // Reading options opens the conversation, so the work read below sees it.
     const options = await host.readOptions(sessionId)
-    const work = await host.currentWork(sessionId)
-    // A queued or held card is in neither of those, and would send on the new model.
+    // A queued or held card is not in the work read, and would send on the new model.
     const { journal } = await host.conversation(sessionId)
     const cards = await journal.queuedMessages.list()
+    // Read after the cards: one dispatched in between then shows here as a send.
+    const work = await host.currentWork(sessionId)
     // Open background work also blocks: the host defers the restart a new model needs until it ends.
     if (
       host.childWorkOpen(sessionId) ||
@@ -113,7 +114,11 @@ export async function prepareWorkerSessionModelChange(args: {
     )
     if (!result.ok) {
       // A refused effort follows an accepted model, which stays on the chat.
-      const kept = key === 'effort' ? ` and the chat keeps model ${model}` : ''
+      // Read it back: the chat's picker can change the model between the two calls.
+      const kept =
+        key === 'effort'
+          ? ` and the chat keeps model ${(await host.readOptions(sessionId)).current.model ?? 'unknown'}`
+          : ''
       throw new OrchestrationError(
         'worker_model_change_failed',
         `The task was not sent${kept}: the worker's chat refused ${key} ${value}: ${result.refusal.message}`
