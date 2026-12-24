@@ -1,10 +1,10 @@
 import http from 'node:http'
 import https from 'node:https'
-import { addAbortSignal } from 'node:stream'
+import type { LookupFunction } from 'node:net'
 import { waitForPromiseWithSignal } from '../../shared/concurrency/abort-signal-reason'
 import { getMainHttpClient } from '../network/http-client'
 import { mainSessionFetch } from '../network/main-session-fetch'
-import { wrapDecodedStream } from '../network/node-env-proxy-request'
+import { REDIRECT_STATUSES, wrapDecodedStream } from '../network/node-env-proxy-request'
 import { onProxySessionReadinessChanged } from '../network/proxy-session-readiness-listeners'
 import {
   isProxySessionApplicationReady,
@@ -14,16 +14,7 @@ import { readPageMetadata } from '../network/page-metadata/page-metadata-client'
 import type { LinkPreviewPageMetadata } from './link-preview-page-metadata'
 import { createHeadCutoff } from './link-preview-head-cutoff'
 import { guardedLookup, linkPreviewTarget } from './link-preview-address-guard'
-import {
-  isBodyReader,
-  readHead,
-  type Hop,
-  type LinkPreviewResource,
-  type LinkPreviewResourceRequest
-} from './link-preview-body-reader'
 import { linkPreviewRoute, type LinkPreviewRoute } from './link-preview-route'
-
-export type { LinkPreviewResource, LinkPreviewResourceRequest }
 
 const MAX_REDIRECTS = 4
 const USER_AGENT =
@@ -177,8 +168,7 @@ const isBodyReader = (outcome: Hop | null | BodyReader): outcome is BodyReader =
 
 function requestDirect(url: URL, request: LinkPreviewResourceRequest): Promise<Hop | null> {
   return new Promise((resolve) => {
-    const client = url.protocol === 'https:' ? https : http
-    const outgoing = client.get(
+    const outgoing = (url.protocol === 'https:' ? https : http).get(
       url,
       {
         agent: false,
@@ -187,17 +177,14 @@ function requestDirect(url: URL, request: LinkPreviewResourceRequest): Promise<H
         headers: requestHeaders(request)
       },
       (response) => {
-        const rawEncoding = response.headers['content-encoding']
-        const encoding = (Array.isArray(rawEncoding) ? rawEncoding.join(',') : rawEncoding)
-          ?.trim()
-          .toLowerCase()
-        const hasNonIdentityEncoding = Boolean(encoding && encoding !== 'identity')
+        const encoding = response.headers['content-encoding']
         const outcome = readHead(
           url,
           {
             status: response.statusCode ?? 0,
             contentType: response.headers['content-type'] ?? '',
-            contentLength: hasNonIdentityEncoding ? undefined : response.headers['content-length'],
+            // The length of an encoded body says nothing about its decoded size.
+            contentLength: encoding ? undefined : response.headers['content-length'],
             location: response.headers.location
           },
           request
@@ -208,7 +195,7 @@ function requestDirect(url: URL, request: LinkPreviewResourceRequest): Promise<H
           return
         }
         const read = async (): Promise<Hop | null> => {
-          for await (const chunk of response) {
+          for await (const chunk of wrapDecodedStream(response, encoding).stream) {
             const hop = await outcome.add(chunk)
             if (hop !== undefined) {
               return hop
