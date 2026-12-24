@@ -235,7 +235,10 @@ export async function switchAccountAfterLimit(
       onward && id !== null ? automaticSwitchOutMarker(cutIdOf(entry), id) : cutIdOf(entry)
     )
     if ('reason' in next) {
-      return reasonResult(next.reason)
+      const res = reasonResult(next.reason)
+      return next.cooldownRoom
+        ? { ...res, reasons: res.reasons.map((e) => ({ ...e, cooldownRoom: next.cooldownRoom })) }
+        : res
     }
     return await commitAtCut(trigger, async () => {
       if (!current() || deps.now() >= deadlineAt) {

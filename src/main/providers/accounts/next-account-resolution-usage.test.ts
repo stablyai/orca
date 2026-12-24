@@ -1,10 +1,20 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { expect, it } from 'vitest'
+import { installFakeAppEnvironment } from '../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
 import { indexAccountUsageObservations } from '../../../shared/agent-usage/rate-limits/account-usage-observations'
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+import {
+  createCodexAccountRecord,
+  createManagedAuth,
+  encodeJwtPart
+} from '../../codex-accounts/runtime-home/runtime-home-service-test-harness'
 import {
   classifyAccountUsage,
   isFableModel,
   latestAccountReading,
+  resolveNextHostAccount,
   spentUntilKnownReset,
   usageRejectsLogin
 } from './next-account-resolution'
@@ -68,4 +78,135 @@ it('rejects a recorded sign-out through its timestamp', () => {
   } satisfies ProviderRateLimits
   expect(usageRejectsLogin(reading, { lastAuthenticatedAt: now })).toBe(true)
   expect(usageRejectsLogin(reading, { lastAuthenticatedAt: now + 1 })).toBe(false)
+})
+
+it('picks an early-reset Codex account in saved order when two accounts are spent and two had stale weekly marks', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'orca-resolver-codex-early-reset-'))
+  installFakeAppEnvironment({ getPath: () => root })
+  const HOUR = 60 * 60_000
+  const DAY = 24 * HOUR
+  const STOP = Date.UTC(2026, 11, 24, 19, 10, 35)
+  const jwt = (payload: Record<string, unknown>) =>
+    [encodeJwtPart({ alg: 'none' }), encodeJwtPart(payload), ''].join('.')
+  const mkCodex = (id: string) =>
+    createCodexAccountRecord(
+      id,
+      `${id}@example.test`,
+      id,
+      createManagedAuth(
+        root,
+        id,
+        JSON.stringify({
+          auth_mode: 'chatgpt',
+          tokens: {
+            account_id: id,
+            access_token: jwt({ exp: (STOP + DAY) / 1000 }),
+            refresh_token: 'fixture-refresh',
+            id_token: jwt({
+              email: `${id}@example.test`,
+              'https://api.openai.com/auth': { chatgpt_account_id: id, workspace_account_id: id }
+            })
+          }
+        })
+      )
+    )
+  const accounts = ['alpha', 'bravo', 'charlie', 'delta'].map(mkCodex)
+  const weeklyReading = (
+    accountId: string,
+    usedPercent: number,
+    updatedAt: number,
+    resetsAt: number
+  ): ProviderRateLimits => ({
+    provider: 'codex',
+    updatedAt,
+    status: 'ok',
+    error: null,
+    session: {
+      usedPercent: 0,
+      windowMinutes: 300,
+      resetsAt: updatedAt + 5 * HOUR,
+      resetDescription: null
+    },
+    weekly: { usedPercent, windowMinutes: 10_080, resetsAt, resetDescription: null },
+    usageMetadata: { readingAccount: { accountId, runtime: 'host', wslDistro: null } }
+  })
+  const cooldowns = {
+    'v1:m:alpha:x.w.10080': Date.UTC(2026, 11, 30, 0, 0, 43),
+    'v1:m:alpha:all': Date.UTC(2026, 11, 30, 0, 1, 0),
+    'v1:m:bravo:x.w.10080': Date.UTC(2026, 11, 28, 12, 0, 0),
+    'v1:m:charlie:x.w.10080': Date.UTC(2026, 11, 26, 21, 59, 16),
+    'v1:m:delta:x.w.10080': Date.UTC(2026, 11, 30, 0, 22, 37)
+  }
+  const savedCopy = { ...cooldowns }
+  const observations = indexAccountUsageObservations<ProviderRateLimits>(null, [
+    {
+      accountId: 'alpha',
+      rateLimits: weeklyReading('alpha', 100, STOP - 60_000, Date.UTC(2026, 11, 30, 0, 0, 43))
+    },
+    {
+      accountId: 'bravo',
+      rateLimits: weeklyReading('bravo', 100, STOP - 60_000, Date.UTC(2026, 11, 28, 12, 0, 0))
+    },
+    {
+      accountId: 'charlie',
+      rateLimits: weeklyReading(
+        'charlie',
+        8,
+        Date.UTC(2026, 11, 24, 18, 12, 47),
+        Date.UTC(2026, 11, 31, 6, 2, 32)
+      )
+    },
+    {
+      accountId: 'delta',
+      rateLimits: weeklyReading(
+        'delta',
+        35,
+        Date.UTC(2026, 11, 24, 18, 12, 38),
+        Date.UTC(2026, 11, 31, 12, 56, 40)
+      )
+    }
+  ])
+  const pick = (order: string[], activeId = 'alpha', obs = observations) =>
+    resolveNextHostAccount({
+      provider: 'codex',
+      settings: {
+        codexManagedAccounts: accounts,
+        providerAccountOrder: { codex: order },
+        accountFallbackCooldowns: { codex: {} }
+      },
+      observations: obs,
+      cooldowns,
+      launchEnv: {},
+      activeAccount: { id: activeId, home: join(root, 'codex-accounts', activeId, 'home') },
+      affectedChats: [],
+      skipHistoryCheck: true,
+      now: STOP
+    })
+  try {
+    await expect(pick(['alpha', 'bravo', 'charlie', 'delta'])).resolves.toEqual({
+      candidate: { id: 'charlie', label: 'charlie@example.test' }
+    })
+    await expect(pick(['alpha', 'bravo', 'delta', 'charlie'])).resolves.toEqual({
+      candidate: { id: 'delta', label: 'delta@example.test' }
+    })
+    const alphaRenewed = indexAccountUsageObservations<ProviderRateLimits>(null, [
+      { accountId: 'alpha', rateLimits: weeklyReading('alpha', 0, STOP, STOP + 7 * DAY) },
+      {
+        accountId: 'bravo',
+        rateLimits: weeklyReading('bravo', 100, STOP - 60_000, Date.UTC(2026, 11, 28, 12, 0, 0))
+      },
+      {
+        accountId: 'delta',
+        rateLimits: weeklyReading('delta', 100, STOP - 60_000, Date.UTC(2026, 11, 30, 0, 22, 37))
+      }
+    ])
+    await expect(
+      pick(['alpha', 'bravo', 'charlie', 'delta'], 'charlie', alphaRenewed)
+    ).resolves.toEqual({
+      candidate: { id: 'alpha', label: 'alpha@example.test' }
+    })
+    expect(cooldowns).toEqual(savedCopy)
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
 })

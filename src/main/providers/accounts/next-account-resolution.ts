@@ -13,6 +13,7 @@ import type {
 } from '../../../shared/agent-accounts/managed-account-types'
 import { getObservedAccountUsage } from '../../../shared/agent-usage/rate-limits/account-usage-observations'
 import { usageSignedOutAt } from '../../../shared/agent-usage/rate-limits/usage-sign-out'
+import type { AutomaticAccountSwitchCooldownRoom as CooldownRoom } from '../../../shared/telemetry/schemas/telemetry-automatic-account-switch-event-schemas'
 import { normalizeRuntimePathForComparison } from '../../../shared/file-access/cross-platform-path'
 import { memoizeStringResult } from '../../../shared/collections/string-result-cache'
 import { switchDestinationBlock } from '../../../shared/agent-accounts/switch-destination'
@@ -28,7 +29,11 @@ import {
 import type { RateLimitService } from '../../rate-limits/service/rate-limit-service'
 import { STALE_THRESHOLD_MS } from '../../rate-limits/service/service-types'
 import { claudeRecoveryLogin, hasCodexSubscription } from './next-account-sign-in'
-import { logNoAccountOnce, type SkippedAccountCandidate } from './next-account-skip-log'
+import {
+  logNoAccountOnce,
+  mergeCooldownSkipRoom,
+  type SkippedAccountCandidate
+} from './next-account-skip-log'
 import {
   pickAutomaticSwitchSkipReason,
   type AutomaticAccountSwitchSkipReason
@@ -113,6 +118,7 @@ export type NextHostAccountResolution =
       reason: AutomaticAccountSwitchSkipReason
       /** Why each later account was passed over, for the log. */
       skipped?: SkippedAccountCandidate[]
+      cooldownRoom?: CooldownRoom
     }
 
 /** First later saved signed-in account in order that can open history and is not cooling down.
@@ -157,6 +163,8 @@ export async function resolveNextHostAccount(input: {
   }
   const effCd = cs && effectiveProviderCooldowns(cs, provider, observations, now)
   const cooldownIndex = codec.indexProviderCooldowns(provider, effCd)
+  let rawCd: codec.ProviderCooldownIndex | undefined
+  let cooldownRoom: CooldownRoom | undefined
   const names = settings.managedAccountDisplayNames
   const flags = {
     historyBlocked: false,
@@ -254,6 +262,24 @@ export async function resolveNextHostAccount(input: {
     const { status: usage } = order.evaluatePayerDemand(demand, latest, now, opts)
     if (usage === 'spent') {
       skip(account, 'coolingDown')
+      rawCd ??= codec.indexProviderCooldowns(provider, cooldowns)
+      const okR =
+        !usageRejectsLogin(latest, account) &&
+        order.evaluatePayerDemand(demand, latest, now, {
+          auth: account,
+          staleMs: STALE_THRESHOLD_MS
+        }).status !== 'spent'
+      const fb = settings.accountFallbackCooldowns?.[provider]
+      cooldownRoom = mergeCooldownSkipRoom(
+        cooldownRoom,
+        provider,
+        demand,
+        payers,
+        rawCd,
+        fb,
+        okR ? latest : null,
+        now
+      )
       continue
     }
     if (usage === 'unknown') {
@@ -272,9 +298,11 @@ export async function resolveNextHostAccount(input: {
       return picked
     }
   }
+  const reason = pickAutomaticSwitchSkipReason(flags)
   return {
-    reason: pickAutomaticSwitchSkipReason(flags),
-    ...(skipped.length ? { skipped } : {})
+    reason,
+    ...(skipped.length ? { skipped } : {}),
+    ...(reason === 'all-cooling-down' && cooldownRoom ? { cooldownRoom } : {})
   }
 }
 

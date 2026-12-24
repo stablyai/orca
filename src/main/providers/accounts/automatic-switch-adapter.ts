@@ -9,6 +9,7 @@ import type {
   AutomaticAccountSwitchSkipReason,
   ManagedAccountLane
 } from './automatic-switch-reason'
+import type { AutomaticAccountSwitchCooldownRoom } from '../../../shared/telemetry/schemas/telemetry-automatic-account-switch-event-schemas'
 import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
 import type { AgentProviderSessionMetadata } from '../../../shared/agent-session/lifecycle/agent-session-resume'
 import type { AgentSessionAccountHome } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
@@ -149,6 +150,7 @@ export type HostAutomaticAccountSwitchRequest = {
 export type AutomaticAccountSwitchSkip = {
   cut: AutomaticAccountSwitchCut
   reason: AutomaticAccountSwitchSkipReason
+  cooldownRoom?: AutomaticAccountSwitchCooldownRoom
   /** Present when an onward hop stopped on a signed-out account. */
   onwardFrom?: string
   onwardCause?: AutomaticSwitchOnwardCause

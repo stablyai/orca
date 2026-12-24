@@ -470,6 +470,7 @@ const skipCases: {
   missingTranscript?: boolean
   expected: string
   skipped?: { id: string; reason: string }[]
+  cooldownRoom?: 'later_cycle' | 'unnamed_mark' | 'other'
 }[] = [
   { label: 'no-other-account', ids: ['a'], expected: 'no-other-account' },
   {
@@ -491,7 +492,8 @@ const skipCases: {
     ids: ['a', 'b'],
     cooldowns: { b: NOW + HOUR },
     expected: 'all-cooling-down',
-    skipped: [{ id: 'b', reason: 'coolingDown' }]
+    skipped: [{ id: 'b', reason: 'coolingDown' }],
+    cooldownRoom: 'other'
   },
   {
     label: 'history-cannot-move',
@@ -508,7 +510,8 @@ const skipCases: {
     skipped: [
       { id: 'b', reason: 'paused' },
       { id: 'c', reason: 'coolingDown' }
-    ]
+    ],
+    cooldownRoom: 'other'
   },
   {
     label: 'precedence paused over not-signed-in',
@@ -525,7 +528,16 @@ const skipCases: {
 
 it.each(skipCases)(
   'resolveNextHostAccount returns skip reason: $label',
-  async ({ ids, paused, removeCreds, cooldowns, missingTranscript, expected, skipped }) => {
+  async ({
+    ids,
+    paused,
+    removeCreds,
+    cooldowns,
+    missingTranscript,
+    expected,
+    skipped,
+    cooldownRoom
+  }) => {
     await withClaudeAccounts(ids, ids, async ({ homeOf, transcriptPath, settings }) => {
       if (removeCreds) {
         await rm(join(homeOf(removeCreds), '.credentials.json'), { force: true })
@@ -548,7 +560,11 @@ it.each(skipCases)(
         ],
         now: NOW
       })
-      expect(result).toEqual({ reason: expected, ...(skipped ? { skipped } : {}) })
+      expect(result).toEqual({
+        reason: expected,
+        ...(skipped ? { skipped } : {}),
+        ...(cooldownRoom ? { cooldownRoom } : {})
+      })
     })
   }
 )
