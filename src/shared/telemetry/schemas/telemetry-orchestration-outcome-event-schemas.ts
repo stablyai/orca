@@ -15,6 +15,7 @@ export const orchestrationOutcomesDailySchema = lazyZodSchema(() =>
   z
     .object({
       usage_day: utcDay,
+      sample_rate: z.literal(0.1),
       ...shapeOf(ORCH_KEYS),
       win32_claude_terminal_workers: count.optional(),
       win32_claude_terminal_brief_fetched: count.optional(),
@@ -28,7 +29,6 @@ export type OrchestrationOutcomesDailyProps = z.infer<typeof orchestrationOutcom
 const AUTO_KEYS = ['chat_completed', 'chat_failed', 'chat_cancelled', 'chat_open', 'terminal_completed', 'terminal_failed', 'terminal_cancelled', 'terminal_open', 'prelaunch_completed', 'prelaunch_failed', 'prelaunch_cancelled', 'prelaunch_open', 'skipped_precheck', 'skipped_missed', 'skipped_unavailable', 'skipped_needs_interactive_auth', 'failed_missing_code', 'failed_unrecognized_code'] as const
 export type AutomationFailureCodeField =
   `failed_code_${Exclude<keyof typeof AUTOMATION_RUN_FAILURE_COPY, 'runCancelled'>}`
-
 const failureCodeShape = () => {
   const opt = z.number().int().nonnegative().max(MAX).optional()
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: keys come from AUTOMATION_RUN_FAILURE_COPY.
@@ -38,9 +38,9 @@ const failureCodeShape = () => {
       .map((k) => [`failed_code_${k}`, opt])
   ) as Record<AutomationFailureCodeField, z.ZodOptional<z.ZodNumber>>
 }
-
 export const automationRunsDailySchema = lazyZodSchema(() =>
-  z.object({ usage_day: utcDay, ...shapeOf(AUTO_KEYS), ...failureCodeShape() }).strict()
+  // oxfmt-ignore
+  z.object({ usage_day: utcDay, sample_rate: z.literal(0.1), ...shapeOf(AUTO_KEYS), ...failureCodeShape() }).strict()
 )
 export type AutomationRunsDailyProps = z.infer<typeof automationRunsDailySchema>
 

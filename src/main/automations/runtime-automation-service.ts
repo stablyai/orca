@@ -44,7 +44,7 @@ export function createRuntimeAutomationService(input: {
   /** Only server processes execute remote_host_service schedules. */
   allowRemoteHostScheduling: boolean
   isHostQuitting?: () => boolean
-  onTelemetryTick?: () => void
+  onTelemetryTick?: () => unknown
 }): AutomationService {
   const { store, runtime, claudeUsage, codexUsage } = input
   // Launch handles remain usable before pane-key lookup resolves.
@@ -286,12 +286,16 @@ export function createRuntimeAutomationService(input: {
     const prevTick = service.onTick
     service.onTick = () => {
       prevTick?.()
-      tick()
+      void Promise.resolve()
+        .then(tick)
+        .catch(() => {})
     }
     const start = service.start.bind(service)
     service.start = () => {
       start()
-      tick()
+      void Promise.resolve()
+        .then(tick)
+        .catch(() => {})
     }
   }
   return service

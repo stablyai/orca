@@ -244,9 +244,6 @@ export async function composeDesktopCore(
       runtimeRehydration: runtime.windowOwnership.runtimeRehydration
     }
   )
-  const onAutomationTelemetryTick = native.isServeMode()
-    ? undefined
-    : createAutomationRunsDailyOutcomeReporter({ store })
   core.automations = desktopAutomationService(runtime, {
     store,
     runtime,
@@ -256,7 +253,9 @@ export async function composeDesktopCore(
     allowRemoteHostScheduling: native.isServeMode(),
     // A macOS update closes windows long before will-quit.
     isHostQuitting: () => native.isQuitting() || native.isNativeUpdateInstallUnderWay(),
-    onTelemetryTick: onAutomationTelemetryTick ? () => void onAutomationTelemetryTick() : undefined
+    onTelemetryTick: native.isServeMode()
+      ? undefined
+      : createAutomationRunsDailyOutcomeReporter({ store })
   })
   configureRuntimeServices(core, runtime, {
     store,

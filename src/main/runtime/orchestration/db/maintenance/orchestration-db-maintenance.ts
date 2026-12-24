@@ -138,8 +138,9 @@ export class OrchestrationDbMaintenance {
   }
 
   private async pass(): Promise<void> {
-    const pruned = this.pruneIsDue()
-    if (pruned && !(await this.prune())) {
+    const lastPrunedAt = this.duePruneLastAt()
+    const pruned = lastPrunedAt !== undefined
+    if (pruned && !(await this.prune(lastPrunedAt))) {
       return
     }
     if (this.filename && !this.leftoversRemoved) {
@@ -164,18 +165,15 @@ export class OrchestrationDbMaintenance {
   }
 
   /** False when stopped mid-way. */
-  private async prune(): Promise<boolean> {
+  private async prune(lastPrunedAt: number | null): Promise<boolean> {
     if (beforeRetirementHook && !this.stopped.signal.aborted) {
-      const last = Math.max(this.prunedAt, this.lastPersistedPruneAt() ?? Number.NEGATIVE_INFINITY)
-      await beforeRetirementHook(
-        this.filename,
-        Number.isFinite(last) ? last : null,
-        this.stopped.signal
-      ).catch((error) => {
-        if (!this.stopped.signal.aborted) {
-          console.warn('[orchestration] pre-retirement hook failed', error)
+      await beforeRetirementHook(this.filename, lastPrunedAt, this.stopped.signal).catch(
+        (error) => {
+          if (!this.stopped.signal.aborted) {
+            console.warn('[orchestration] pre-retirement hook failed', error)
+          }
         }
-      })
+      )
       if (this.stopped.signal.aborted) {
         return false
       }
@@ -263,21 +261,23 @@ export class OrchestrationDbMaintenance {
     return true
   }
 
-  private lastPersistedPruneAt(): number | null {
+  /** Returns the last known prune time when due (null if never), or undefined when not due. */
+  private duePruneLastAt(): number | null | undefined {
+    const now = Date.now()
+    if (now - this.prunedAt < PRUNE_INTERVAL_MS) {
+      return undefined
+    }
     const row = this.orchestrationDb.db.withoutActivityTracking(() =>
       this.orchestrationDb.db
         .prepare('SELECT pruned_at FROM orchestration_maintenance WHERE id = 1')
         .get()
     )
-    return row && Number.isFinite(Number(row.pruned_at)) ? Number(row.pruned_at) : null
-  }
-
-  private pruneIsDue(): boolean {
-    if (Date.now() - this.prunedAt < PRUNE_INTERVAL_MS) {
-      return false
+    const persisted = row && Number.isFinite(Number(row.pruned_at)) ? Number(row.pruned_at) : null
+    if (persisted !== null && now - persisted < PRUNE_INTERVAL_MS) {
+      return undefined
     }
-    const persisted = this.lastPersistedPruneAt()
-    return persisted === null || Date.now() - persisted >= PRUNE_INTERVAL_MS
+    const last = Math.max(this.prunedAt, persisted ?? Number.NEGATIVE_INFINITY)
+    return Number.isFinite(last) ? last : null
   }
 
   private recordPrune(): void {

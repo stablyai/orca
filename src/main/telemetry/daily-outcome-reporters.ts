@@ -1,6 +1,6 @@
-import { join } from 'node:path'
 import type { Store } from '../persistence/loading-store/store'
 import type { GlobalSettings } from '../../shared/settings/global-settings-types'
+import { profileStateDatabaseFile } from '../../shared/orca-profiles/profile-state-storage-paths'
 import { utcDayIndex } from '../../shared/telemetry/telemetry-day'
 import { orchestrationReader } from '../runtime/orchestration/db/reader-worker/orchestration-reader-client'
 import type { OrchestrationReads } from '../runtime/orchestration/db/reader-worker/orchestration-reader-protocol'
@@ -9,148 +9,174 @@ import { isTelemetryEnabled, track } from './client'
 import { isBeforeSharingResumed } from './consent'
 
 const DAY_MS = 86_400_000
-const HOUR_MS = 3_600_000
+const READ_DEADLINE_MS = 3_000
+const SAMPLE_RATE = 0.1 as const
 type ReadName = 'orchestrationDailyOutcomes' | 'automationRunsDailyOutcomes'
 type Cursor = 'orchestrationOutcomesDay' | 'automationRunsOutcomesDay'
 type ClaimStore = Pick<Store, 'getSettings' | 'updateSettingsAndFlush'>
-type Target = { day: number; usageDay: string; startMs: number; endMs: number }
+type Payload<K extends ReadName> = OrchestrationReads[K]['value']['payload'] & { sample_rate: 0.1 }
 type Deps<K extends ReadName> = {
   store: ClaimStore
   readSnapshot?: (
-    path: string,
-    args: OrchestrationReads[K]['args'],
-    signal?: AbortSignal
+    p: string,
+    a: OrchestrationReads[K]['args'],
+    s?: AbortSignal
   ) => Promise<OrchestrationReads[K]['value']>
-  capture?: (payload: OrchestrationReads[K]['value']['payload']) => boolean
+  capture?: (payload: Payload<K>) => boolean
   isOwner?: () => boolean
   isEnabled?: () => boolean
   now?: () => number
+  random?: () => number
 }
 
-let claimChain = Promise.resolve()
+function boundedRead<T>(run: (s: AbortSignal) => Promise<T>, caller?: AbortSignal): Promise<T> {
+  const signal = caller
+    ? AbortSignal.any([caller, AbortSignal.timeout(READ_DEADLINE_MS)])
+    : AbortSignal.timeout(READ_DEADLINE_MS)
+  if (signal.aborted) {
+    return Promise.reject(signal.reason)
+  }
+  const pending = run(signal)
+  void pending.catch(() => {})
+  let onAbort: () => void
+  const aborted = new Promise<never>((_, reject) => {
+    onAbort = () => reject(signal.reason)
+    signal.addEventListener('abort', onAbort, { once: true })
+  })
+  return Promise.race([pending, aborted]).finally(() =>
+    signal.removeEventListener('abort', onAbort)
+  )
+}
 
-function makeReporter<K extends ReadName, Extra>(
+function createDailyRunner<K extends ReadName>(
   deps: Deps<K>,
   readName: K,
   field: Cursor,
-  defaultCapture: (payload: OrchestrationReads[K]['value']['payload']) => boolean,
-  buildArgs: (t: Target, nowMs: number) => OrchestrationReads[K]['args'],
-  awaitClaim: boolean,
-  extraSkip?: (t: Target, extra: Extra) => boolean
+  defaultCapture: (payload: Payload<K>) => boolean
 ) {
-  const {
-    isOwner = isDesktopProfileTelemetryOwner,
-    isEnabled = isTelemetryEnabled,
-    now = Date.now,
-    capture = defaultCapture
-  } = deps
+  const { store, now = Date.now, random = Math.random, capture = defaultCapture } = deps
+  const isOwner = deps.isOwner ?? isDesktopProfileTelemetryOwner
+  const isEnabled = deps.isEnabled ?? isTelemetryEnabled
   const read = deps.readSnapshot ?? ((p, a, s) => orchestrationReader().readFile(p, readName, a, s))
   let inFlight = false
   let suppressedDay: number | null = null
-  const ok = (t: GlobalSettings['telemetry'] | undefined, day: number, usageDay: string) =>
-    Boolean(t) &&
-    isOwner() &&
-    isEnabled() &&
-    (typeof t?.[field] !== 'number' || day > t[field]!) &&
-    !isBeforeSharingResumed(t, usageDay)
+  const canCapture = (t: GlobalSettings['telemetry'] | undefined, u: string) =>
+    Boolean(t) && isOwner() && isEnabled() && !isBeforeSharingResumed(t, u)
+  const canClaim = (t: GlobalSettings['telemetry'] | undefined, d: number, u: string) =>
+    canCapture(t, u) && (typeof t?.[field] !== 'number' || d > t[field])
 
-  return async (dbPath: string | null | undefined, extra: Extra, signal?: AbortSignal) => {
-    const nowMs = now()
-    const curDay = utcDayIndex(nowMs)
+  return async (
+    signal: AbortSignal | undefined,
+    getDbPath: () => string,
+    buildArgs: (u: string, s: number, e: number) => OrchestrationReads[K]['args'] | null
+  ): Promise<{ claim: Promise<void> } | undefined> => {
+    const curDay = utcDayIndex(now())
     const day = curDay - 1
     const usageDay = new Date(day * DAY_MS).toISOString().slice(0, 10)
-    const t: Target = { day, usageDay, startMs: day * DAY_MS, endMs: curDay * DAY_MS }
-    if (
-      !dbPath ||
-      inFlight ||
-      signal?.aborted ||
-      day < 0 ||
-      suppressedDay === day ||
-      !ok(deps.store.getSettings().telemetry, day, usageDay) ||
-      extraSkip?.(t, extra)
-    ) {
-      return
+    const eligible =
+      !inFlight &&
+      !signal?.aborted &&
+      day >= 0 &&
+      suppressedDay !== day &&
+      canClaim(store.getSettings().telemetry, day, usageDay)
+    const args = eligible ? buildArgs(usageDay, day * DAY_MS, curDay * DAY_MS) : null
+    if (!args) {
+      return undefined
     }
     inFlight = true
-    let snap: OrchestrationReads[K]['value']
+    let payload: Payload<K> | undefined
     try {
-      snap = await read(dbPath, buildArgs(t, nowMs), signal)
+      if (random() < SAMPLE_RATE) {
+        const snap = await boundedRead((s) => read(getDbPath(), args, s), signal)
+        if (signal?.aborted) {
+          inFlight = false
+          return undefined
+        }
+        if (!snap.empty) {
+          payload = { ...snap.payload, sample_rate: SAMPLE_RATE }
+        }
+      }
     } catch {
-      suppressedDay = day
+      if (!signal?.aborted) {
+        suppressedDay = day
+      }
       inFlight = false
-      return
+      return undefined
     }
-    const op = async () => {
+    const claim = (async () => {
       let updated = false
       try {
-        await deps.store.updateSettingsAndFlush(
+        await store.updateSettingsAndFlush(
           {},
           {
-            shouldUpdate: (cur) => ok(cur.telemetry, t.day, t.usageDay),
+            shouldUpdate: (cur) => !signal?.aborted && canClaim(cur.telemetry, day, usageDay),
             deriveUpdates: (cur) => {
               updated = true
-              return { telemetry: { ...cur.telemetry!, [field]: t.day } }
+              return { telemetry: { ...cur.telemetry!, [field]: day } }
             }
           }
         )
-        if (updated && !snap.empty && isOwner() && isEnabled()) {
-          capture(snap.payload)
+        if (
+          updated &&
+          payload &&
+          !signal?.aborted &&
+          canCapture(store.getSettings().telemetry, usageDay)
+        ) {
+          capture(payload)
         }
       } catch (error) {
-        suppressedDay = t.day
-        console.warn(`[telemetry] failed to claim ${field} for ${t.usageDay}`, error)
+        suppressedDay = day
+        console.warn(`[telemetry] failed to claim ${field} for ${usageDay}`, error)
+      } finally {
+        inFlight = false
       }
-    }
-    const done = claimChain.then(op)
-    claimChain = done
-    const settled = done.finally(() => {
-      inFlight = false
-    })
-    if (awaitClaim) {
-      await settled
-    }
+    })()
+    return { claim }
   }
 }
 
-export function createOrchestrationDailyOutcomeReporter(
-  deps: Deps<'orchestrationDailyOutcomes'> & { platform?: NodeJS.Platform }
-) {
-  return makeReporter(
+export function createOrchestrationDailyOutcomeReporter(deps: Deps<'orchestrationDailyOutcomes'>) {
+  const run = createDailyRunner(
     deps,
     'orchestrationDailyOutcomes',
     'orchestrationOutcomesDay',
-    (p) => track('orchestration_outcomes_daily', p),
-    (t, nowMs) => ({
-      usageDay: t.usageDay,
-      windowStartIso: new Date(t.startMs).toISOString(),
-      windowEndIso: new Date(t.endMs).toISOString(),
-      ageCutoffIso: new Date(nowMs - HOUR_MS).toISOString(),
-      includeWin32Claude: (deps.platform ?? process.platform) === 'win32'
-    }),
-    false,
-    (t, lastPrunedAt: number | null) => lastPrunedAt !== null && lastPrunedAt >= t.endMs
+    (p) => track('orchestration_outcomes_daily', p)
   )
+  return async (dbPath: string | undefined, lastPrunedAt: number | null, signal?: AbortSignal) => {
+    // Keep the claim write outside the wait that holds up pruning.
+    await run(
+      signal,
+      () => dbPath ?? '',
+      (usageDay, startMs, endMs) =>
+        !dbPath || (lastPrunedAt !== null && lastPrunedAt >= endMs)
+          ? null
+          : {
+              usageDay,
+              windowStartIso: new Date(startMs).toISOString(),
+              windowEndIso: new Date(endMs).toISOString(),
+              includeWin32Claude: process.platform === 'win32'
+            }
+    )
+  }
 }
 
 export function createAutomationRunsDailyOutcomeReporter(
   deps: Deps<'automationRunsDailyOutcomes'> & {
     store: ClaimStore & Pick<Store, 'getProfileStorageDirectory'>
-    getProfileDbPath?: () => string | null
   }
 ) {
-  const run = makeReporter(
+  const run = createDailyRunner(
     deps,
     'automationRunsDailyOutcomes',
     'automationRunsOutcomesDay',
-    (p) => track('automation_runs_daily', p),
-    (t) => ({ usageDay: t.usageDay, windowStartMs: t.startMs, windowEndMs: t.endMs }),
-    true
+    (p) => track('automation_runs_daily', p)
   )
-  return (signal?: AbortSignal) =>
-    run(
-      deps.getProfileDbPath?.() ??
-        join(deps.store.getProfileStorageDirectory(), 'profile-state.db'),
-      undefined,
-      signal
+  return async (signal?: AbortSignal) => {
+    const started = await run(
+      signal,
+      () => profileStateDatabaseFile(deps.store.getProfileStorageDirectory()),
+      (usageDay, windowStartMs, windowEndMs) => ({ usageDay, windowStartMs, windowEndMs })
     )
+    await started?.claim
+  }
 }
