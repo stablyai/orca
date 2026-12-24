@@ -10,7 +10,9 @@ import {
 import { installSimulatorApp, launchSimulatorApp } from '../simulator-app-control'
 import { SimulatorBootOwnership } from '../simulator-boot-ownership'
 import {
+  assertServeSimHostSupported,
   execServeSimCommand,
+  isMissingFramebufferError,
   parseServeSimCommandArgs,
   resolveServeSimExecutable,
   serveSimKillArgs,
@@ -100,6 +102,7 @@ export class IosEmulatorBackend implements EmulatorBackend {
   }
 
   async checkServeSimAvailable(): Promise<void> {
+    assertServeSimHostSupported()
     await this.execServeSim(['--help'], { timeoutMs: 10_000 })
   }
 
@@ -214,6 +217,7 @@ export class IosEmulatorBackend implements EmulatorBackend {
   }
 
   async startSession(deviceId: string): Promise<EmulatorSessionInfo> {
+    assertServeSimHostSupported() // Fail before booting a simulator the helper cannot drive.
     const udid = await this.resolveDeviceId(deviceId)
     await this.bootOwnership.boot(udid)
     const startDetachedHelper = async (): Promise<EmulatorSessionInfo> => {
@@ -324,14 +328,4 @@ export class IosEmulatorBackend implements EmulatorBackend {
   ): Promise<unknown> {
     return execServeSimCommand(this.serveSimExecutable, args, options)
   }
-}
-
-const MISSING_FRAMEBUFFER_RE = /No framebuffer display descriptor found/i
-
-function isMissingFramebufferError(error: unknown): error is EmulatorError {
-  return (
-    error instanceof EmulatorError &&
-    error.code === 'emulator_error' &&
-    MISSING_FRAMEBUFFER_RE.test(error.message)
-  )
 }
