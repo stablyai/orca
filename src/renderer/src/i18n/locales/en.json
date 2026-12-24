@@ -7987,7 +7987,7 @@
             "earlierReading": "Earlier reading from {{time}}",
             "modelWeeklyLimit": "{{model}} weekly limit: {{usage}}",
             "resetsIn": "Resets in {{duration}}",
-            "resetsNow": "Resets now",
+            "resetAt": "Reset at {{time}}",
             "refreshProvider": "Refresh {{provider}} usage",
             "refreshing": "Refreshing…",
             "apiSpendTokens": "{{tokens}} tok",
@@ -8157,8 +8157,7 @@
             "accounts": "Accounts"
           },
           "InlineUsageBars": {
-            "now": "now",
-            "resetsNow": "resets now",
+            "resetAt": "reset at {{time}}",
             "resetsIn": "resets in {{duration}}"
           },
           "UsageDisplayToggle": {
@@ -31199,6 +31198,16 @@
       "starting": "Starting",
       "stopped": "Stopped",
       "otherOnServer": "Other devices on {{host}}"
+    },
+    "boot": {
+      "androidGpu": "Android graphics",
+      "androidGpuDescription": "Renderer for Android virtual devices Orca starts. AVD setting always follows each device’s own graphics mode. Automatic does too, except on macOS, where it uses the host GPU for devices whose mode is automatic or not set.",
+      "gpuAuto": "Automatic",
+      "gpuHost": "Host GPU",
+      "gpuAvd": "AVD setting",
+      "androidGpuSearch": "Choose whether Android virtual devices render on the host GPU.",
+      "keywordGpu": "gpu",
+      "keywordRenderer": "renderer"
     },
     "control": {
       "updateServer": "Update Orca on {{host}} to use this.",

@@ -7885,7 +7885,6 @@
             "earlierReading": "Früherer Stand vom {{time}}",
             "modelWeeklyLimit": "Wöchentliches {{model}}-Limit: {{usage}}",
             "resetsIn": "Zurücksetzung in {{duration}}",
-            "resetsNow": "Zurücksetzung jetzt",
             "refreshProvider": "{{provider}}-Nutzung aktualisieren",
             "refreshing": "Wird aktualisiert…",
             "apiSpendTokens": "{{tokens}} Tok.",
@@ -8055,8 +8054,6 @@
             "accounts": "Konten"
           },
           "InlineUsageBars": {
-            "now": "jetzt",
-            "resetsNow": "Zurücksetzung jetzt",
             "resetsIn": "Zurücksetzung in {{duration}}"
           },
           "UsageDisplayToggle": {
@@ -30908,6 +30905,16 @@
       "keywordClipboard": "Zwischenablage",
       "keywordCopy": "Kopieren",
       "keywordAndroid": "Android"
+    },
+    "boot": {
+      "androidGpu": "Android-Grafik",
+      "androidGpuDescription": "Renderer für virtuelle Android-Geräte, die Orca startet. „AVD-Einstellung“ folgt immer dem Grafikmodus des jeweiligen Geräts. „Automatisch“ ebenso, außer unter macOS: Dort wird die Host-GPU für Geräte verwendet, deren Modus automatisch oder nicht festgelegt ist.",
+      "gpuAuto": "Automatisch",
+      "gpuHost": "Host-GPU",
+      "gpuAvd": "AVD-Einstellung",
+      "androidGpuSearch": "Festlegen, ob virtuelle Android-Geräte auf der Host-GPU gerendert werden.",
+      "keywordGpu": "gpu",
+      "keywordRenderer": "renderer"
     },
     "iosClipboard": {
       "label": "Vom iOS Simulator auf diesen Computer kopieren",

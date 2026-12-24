@@ -14,6 +14,7 @@ export type EmulatorHostSettings = Pick<
   | 'iosSimulatorBootCommand'
   | 'mobileEmulatorOpeningMode'
   | 'mobileEmulatorRecentDevices'
+  | 'mobileEmulatorAndroidGpu'
 >
 
 export type RuntimeEmulatorCommandHost = {

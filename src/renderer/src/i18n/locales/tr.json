@@ -7887,7 +7887,6 @@
             "earlierReading": "Önceki veri: {{time}}",
             "modelWeeklyLimit": "{{model}} haftalık sınırı: {{usage}}",
             "resetsIn": "{{duration}} içinde sıfırlanır",
-            "resetsNow": "Şimdi sıfırlanır",
             "wslUsageNotShown": "WSL kullanımı henüz gösterilmiyor",
             "refreshProvider": "{{provider}} kullanımını yenile",
             "refreshing": "Yenileniyor…",
@@ -8058,8 +8057,6 @@
             "accounts": "Hesaplar"
           },
           "InlineUsageBars": {
-            "now": "şimdi",
-            "resetsNow": "şimdi sıfırlanır",
             "resetsIn": "{{duration}} içinde sıfırlanır"
           },
           "UsageDisplayToggle": {
@@ -30815,6 +30812,16 @@
       "keywordClipboard": "pano",
       "keywordCopy": "kopyala",
       "keywordAndroid": "Android"
+    },
+    "boot": {
+      "androidGpu": "Android grafikleri",
+      "androidGpuDescription": "Orca'nın başlattığı Android sanal cihazlarının işleyicisi. “AVD ayarı” her zaman cihazın kendi grafik modunu izler. “Otomatik” de öyle yapar; ancak macOS'ta, modu otomatik olan veya ayarlanmamış cihazlar için ana makine GPU'sunu kullanır.",
+      "gpuAuto": "Otomatik",
+      "gpuHost": "Ana makine GPU'su",
+      "gpuAvd": "AVD ayarı",
+      "androidGpuSearch": "Android sanal cihazlarının ana makine GPU'sunda işlenip işlenmeyeceğini seçin.",
+      "keywordGpu": "gpu",
+      "keywordRenderer": "işleyici"
     },
     "iosClipboard": {
       "label": "iOS Simulator'dan bu bilgisayara kopyala",

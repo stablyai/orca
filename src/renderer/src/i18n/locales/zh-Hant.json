@@ -7960,7 +7960,6 @@
             "earlierReading": "較早的讀數：{{time}}",
             "modelWeeklyLimit": "{{model}} 每週上限：{{usage}}",
             "resetsIn": "{{duration}}後重設",
-            "resetsNow": "現在重設",
             "refreshProvider": "重新整理 {{provider}} 用量",
             "refreshing": "重新整理中…",
             "apiSpendTokens": "{{tokens}} token",
@@ -8130,8 +8129,6 @@
             "accounts": "帳戶"
           },
           "InlineUsageBars": {
-            "now": "現在",
-            "resetsNow": "現在重設",
             "resetsIn": "{{duration}}後重設"
           },
           "UsageDisplayToggle": {
@@ -31067,6 +31064,16 @@
       "keywordClipboard": "剪貼簿",
       "keywordCopy": "複製",
       "keywordAndroid": "Android"
+    },
+    "boot": {
+      "androidGpu": "Android 圖形",
+      "androidGpuDescription": "Orca 啟動的 Android 虛擬裝置所用的轉譯器。「AVD 設定」一律依照各裝置本身的圖形模式。「自動」也是如此，但在 macOS 上，若裝置的模式為自動或未設定，則使用主機 GPU。",
+      "gpuAuto": "自動",
+      "gpuHost": "主機 GPU",
+      "gpuAvd": "AVD 設定",
+      "androidGpuSearch": "選擇是否使用主機 GPU 轉譯 Android 虛擬裝置。",
+      "keywordGpu": "gpu",
+      "keywordRenderer": "轉譯器"
     },
     "iosClipboard": {
       "label": "從 iOS Simulator 複製到此電腦",

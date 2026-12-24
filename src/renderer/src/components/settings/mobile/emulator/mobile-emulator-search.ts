@@ -9,6 +9,7 @@ export const MOBILE_EMULATOR_SETTING_ANCHORS = {
   opening: 'mobile-emulator-opening',
   agentControl: 'mobile-emulator-agent-control',
   androidClipboard: 'mobile-emulator-android-clipboard',
+  androidGpu: 'mobile-emulator-android-gpu',
   iosClipboard: 'mobile-emulator-ios-clipboard',
   iosBootCommand: 'mobile-emulator-ios-boot-command'
 } as const
@@ -107,6 +108,18 @@ export const getMobileEmulatorSearchEntries = createLocalizedCatalog(() => [
       ['emulator.clipboard.keywordClipboard', 'clipboard'],
       ['emulator.clipboard.keywordCopy', 'copy'],
       ['emulator.clipboard.keywordAndroid', 'android']
+    ])
+  },
+  {
+    targetSectionId: MOBILE_EMULATOR_SETTING_ANCHORS.androidGpu,
+    title: translate('emulator.boot.androidGpu', 'Android graphics'),
+    description: translate(
+      'emulator.boot.androidGpuSearch',
+      'Choose whether Android virtual devices render on the host GPU.'
+    ),
+    keywords: searchKeywords([
+      ['emulator.boot.keywordGpu', 'gpu'],
+      ['emulator.boot.keywordRenderer', 'renderer']
     ])
   },
   // Only the Mac app renders the row, so nothing else may offer it in search.

@@ -6761,7 +6761,6 @@
             "earlierReading": "{{time}}에 확인한 이전 값",
             "modelWeeklyLimit": "{{model}} 주간 한도: {{usage}}",
             "resetsIn": "{{duration}} 후 초기화",
-            "resetsNow": "지금 초기화",
             "refreshProvider": "{{provider}} 사용량 새로고침",
             "refreshing": "새로고침 중…",
             "apiSpendTokens": "{{tokens}} 토큰",
@@ -6929,8 +6928,6 @@
             "accounts": "계정"
           },
           "InlineUsageBars": {
-            "now": "지금",
-            "resetsNow": "지금 초기화",
             "resetsIn": "{{duration}} 후 초기화"
           },
           "UsageDisplayToggle": {
@@ -30942,6 +30939,16 @@
       "keywordClipboard": "클립보드",
       "keywordCopy": "복사",
       "keywordAndroid": "Android"
+    },
+    "boot": {
+      "androidGpu": "Android 그래픽",
+      "androidGpuDescription": "Orca가 시작하는 Android 가상 기기의 렌더러입니다. 'AVD 설정'은 항상 각 기기의 그래픽 모드를 따릅니다. '자동'도 마찬가지지만, macOS에서는 모드가 자동이거나 설정되지 않은 기기에 호스트 GPU를 사용합니다.",
+      "gpuAuto": "자동",
+      "gpuHost": "호스트 GPU",
+      "gpuAvd": "AVD 설정",
+      "androidGpuSearch": "Android 가상 기기를 호스트 GPU에서 렌더링할지 선택합니다.",
+      "keywordGpu": "gpu",
+      "keywordRenderer": "렌더러"
     },
     "iosClipboard": {
       "label": "iOS Simulator에서 이 컴퓨터로 복사",

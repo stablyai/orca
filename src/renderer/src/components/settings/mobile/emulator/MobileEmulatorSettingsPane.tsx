@@ -6,6 +6,7 @@ import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { Badge } from '../../../ui/badge'
 import { Button } from '../../../ui/button'
 import { Label } from '../../../ui/label'
+import { AndroidGraphicsSetting } from './AndroidGraphicsSetting'
 import { EmulatorOpeningSettings } from './EmulatorOpeningSettings'
 import { IosBootCommandSetting } from './IosBootCommandSetting'
 import { MobileEmulatorAgentControlRow } from './MobileEmulatorAgentControlRow'
@@ -250,6 +251,12 @@ export function MobileEmulatorSettingsPane({
               updateSettings={updateSettings}
             />
           ) : null}
+
+          <AndroidGraphicsSetting
+            settings={settings}
+            enabled={enabled}
+            updateSettings={updateSettings}
+          />
 
           <div id={MOBILE_EMULATOR_SETTING_ANCHORS.androidClipboard}>
             <SettingsSwitchRow
