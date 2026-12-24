@@ -64,13 +64,17 @@ final class MobileWebShellKeyboardImages {
   // The View-based wrapper ties the read grant to an object's lifetime, not to the read below.
   @SuppressWarnings("deprecation")
   static InputConnection accept(WebView view, InputConnection connection, EditorInfo info) {
-    // Only multiline fields: the composer is one, and the terminal's inputs are not.
-    if (connection == null || (info.inputType & InputType.TYPE_TEXT_FLAG_MULTI_LINE) == 0) {
+    if (connection == null) {
+      return null;
+    }
+    int id = CONNECTIONS.incrementAndGet();
+    // Every connection marks its field, so a late mark from an older one is overwritten.
+    view.post(() -> view.evaluateJavascript(String.format(Locale.ROOT, STAMP, id), null));
+    // Only multiline fields take images: the composer is one, and the terminal's inputs are not.
+    if ((info.inputType & InputType.TYPE_TEXT_FLAG_MULTI_LINE) == 0) {
       return connection;
     }
     EditorInfoCompat.setContentMimeTypes(info, TYPES);
-    int id = CONNECTIONS.incrementAndGet();
-    view.post(() -> view.evaluateJavascript(String.format(Locale.ROOT, STAMP, id), null));
     return InputConnectionCompat.createWrapper(
         connection, info, (content, flags, options) -> commit(view, content, flags, id));
   }
