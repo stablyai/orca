@@ -8,6 +8,7 @@ import type { RuntimeHostStatusSnapshot } from '../../../../shared/remote-runtim
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { registerWorktreeActivationIpcBridge } from './workspace-catalog/worktree-activation-ipc-bridge'
 import { startWindowOwnershipClientSync } from '@/lib/workspace/ownership/window-ownership-client'
+import { applyOwnershipSnapshot } from '@/runtime/window-ownership/arriving-folds'
 import { installWindowOwnershipSelectionSync } from '@/runtime/window-ownership/window-ownership-selection-sync'
 import { registerWindowOwnershipMovedToast } from '@/runtime/window-ownership/window-ownership-moved-toast'
 import { installMainWindowViewRoutingListener } from '@/runtime/window-ownership/open-app-view-in-main-window'
@@ -53,8 +54,7 @@ import { registerOsMarkdownFileOpenBridge } from './native-app/os-markdown-file-
 import { registerBotDeepLinkIpcBridge } from './bot-deep-link-ipc-bridge'
 import { registerProjectCatalogIpcBridge } from './workspace-catalog/project-catalog-ipc-bridge'
 import { registerRateLimitIpcBridge } from './native-app/rate-limit-ipc-bridge'
-import { registerClaudeAccountSwitchIpcBridge } from '../../lib/provider-accounts/claude-account-switch-ipc-bridge'
-import { registerAntigravityAccountSwitchIpcBridge } from '../../lib/provider-accounts/antigravity-account-switch-ipc-bridge'
+import { registerAccountSwitchIpcBridges } from '../../lib/provider-accounts/account-switch-ipc-bridges'
 import { registerRuntimeClientIpcBridge } from './runtime-events/runtime-client-ipc-bridge'
 import { startActivityMarkHostSync } from '@/runtime/activity-marks/activity-mark-host-sync'
 import {
@@ -207,7 +207,7 @@ export function installAppLifetimeIpcEvents(): () => void {
   registerWorkspaceShortcutIpcBridge(unsubs)
   registerOsMarkdownFileOpenBridge(unsubs)
   registerBotDeepLinkIpcBridge(unsubs)
-  startWindowOwnershipClientSync(unsubs)
+  startWindowOwnershipClientSync(unsubs, applyOwnershipSnapshot)
   installWindowOwnershipSelectionSync(unsubs)
   registerWindowOwnershipMovedToast(unsubs)
   installMainWindowViewRoutingListener(unsubs)
@@ -236,8 +236,7 @@ export function installAppLifetimeIpcEvents(): () => void {
   registerRateLimitIpcBridge(unsubs)
   registerPluginViewIpcBridge(unsubs)
   registerPluginLinkIpcBridge(unsubs)
-  registerClaudeAccountSwitchIpcBridge(unsubs)
-  registerAntigravityAccountSwitchIpcBridge(unsubs)
+  registerAccountSwitchIpcBridges(unsubs)
   const stopDirectSshStateBridge = registerDirectSshStateIpcBridge(unsubs)
   registerZoomIpcBridge(unsubs)
   const agentStatusBridge = registerAgentStatusIpcBridge(unsubs)

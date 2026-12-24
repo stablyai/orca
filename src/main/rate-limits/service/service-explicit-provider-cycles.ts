@@ -1,4 +1,7 @@
-import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type {
+  CursorAccountStatus,
+  ProviderRateLimits
+} from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { ZCODE_PLAN_SITE_BASE_URLS } from '../../../shared/agent-accounts/usage-credentials/zcode-plan-sites'
 import { RateLimitServiceProviderCycles } from './service-provider-cycles'
 import { runCopilotOnlyUsageCycle } from './service-copilot-usage-fetch'
@@ -21,6 +24,10 @@ function hasKnownProvenanceChange(
 
 /** Dedicated single-provider explicit refreshes (used by Settings > Accounts) that bypass hidden-surface gating when forced. */
 export abstract class RateLimitServiceExplicitProviderCycles extends RateLimitServiceProviderCycles {
+  /** The sign-in each explicit reading came from, so panels never reopen credentials. */
+  protected readonly cursorStatuses = new WeakMap<ProviderRateLimits, CursorAccountStatus>()
+  protected cursorStatusRevision = 0
+
   protected async runFetchCursorOnlyCycle(
     signal: AbortSignal,
     options?: { force?: boolean }
@@ -33,14 +40,15 @@ export abstract class RateLimitServiceExplicitProviderCycles extends RateLimitSe
     }
     const cursorProviderSignal = this.providerUsageAbortSignal('cursor')
     const cursorSignal = options?.force ? signal : AbortSignal.any([signal, cursorProviderSignal])
-    const [{ readCursorAuthSession }, { fetchCursorRateLimits }] = await Promise.all([
-      import('../providers/cursor/cursor-auth'),
-      import('../providers/cursor/cursor-fetcher')
-    ])
-    if (
-      signal.aborted ||
-      (!options?.force && (cursorProviderSignal.aborted || !this.isProviderUsageEnabled('cursor')))
-    ) {
+    const cancelled = () =>
+      cursorSignal.aborted || (!options?.force && !this.isProviderUsageEnabled('cursor'))
+    const [{ readCursorAuthSession }, { fetchCursorRateLimits }, { cursorAccountStatus }] =
+      await Promise.all([
+        import('../providers/cursor/cursor-auth'),
+        import('../providers/cursor/cursor-fetcher'),
+        import('../../cursor-accounts/status')
+      ])
+    if (cancelled()) {
       return
     }
     const previousState = this.state
@@ -52,14 +60,15 @@ export abstract class RateLimitServiceExplicitProviderCycles extends RateLimitSe
     const authReadResult = await readCursorAuthSession({
       retryLinuxKeyringError: options?.force === true
     })
-    if (
-      signal.aborted ||
-      (!options?.force && (cursorProviderSignal.aborted || !this.isProviderUsageEnabled('cursor')))
-    ) {
+    if (cancelled()) {
       return
     }
     this.cursorAuthConfigured = authReadResult.status === 'ok'
+    let accountStatus = cursorAccountStatus(authReadResult)
     const cursor = await fetchCursorRateLimits({
+      onSessionFallback: (session) => {
+        accountStatus = cursorAccountStatus({ status: 'ok', session })
+      },
       signal: cursorSignal,
       authReadResult,
       networkProxySettings: this.networkProxySettingsResolver?.(),
@@ -73,18 +82,17 @@ export abstract class RateLimitServiceExplicitProviderCycles extends RateLimitSe
       status: 'error'
     }))
 
-    if (
-      signal.aborted ||
-      (!options?.force && (cursorProviderSignal.aborted || !this.isProviderUsageEnabled('cursor')))
-    ) {
+    if (cancelled()) {
       return
     }
     this.trackActiveFailureStreak('cursor', cursor)
     const cursorAccountChanged = hasKnownProvenanceChange(previousState.cursor, cursor)
-    this.updateState({
-      ...this.state,
-      cursor: cursorAccountChanged ? cursor : this.applyStalePolicy(cursor, previousState.cursor)
-    })
+    const reading = cursorAccountChanged
+      ? cursor
+      : this.applyStalePolicy(cursor, previousState.cursor)
+    this.cursorStatuses.set(reading, accountStatus)
+    this.cursorStatusRevision += 1
+    this.updateState({ ...this.state, cursor: reading })
   }
 
   protected async runFetchCopilotOnlyCycle(
