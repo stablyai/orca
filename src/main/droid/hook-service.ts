@@ -40,6 +40,7 @@ import {
 } from './droid-hook-config-files'
 import { droidFactoryDir } from './droid-factory-dir'
 import { isPlainRecord } from '../../shared/validation/plain-record'
+import { errorMessage } from '../../shared/errors/error-message'
 
 function getManagedScriptFileName(): string {
   return process.platform === 'win32' ? 'droid-hook.cmd' : 'droid-hook.sh'
@@ -320,7 +321,7 @@ export class DroidHookService {
         return buildStatus(next, command, 'droid-hook.sh')
       }
     } catch (err) {
-      return droidHookError(remoteSettingsPath, err instanceof Error ? err.message : String(err))
+      return droidHookError(remoteSettingsPath, errorMessage(err))
     }
   }
 

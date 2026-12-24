@@ -3,6 +3,7 @@ import {
   providerDiagnostic,
   withProviderDiagnostic
 } from '../../../shared/agent-session/failures/agent-session-failure'
+import { errorMessage } from '../../../shared/errors/error-message'
 import { AgentSessionOptionRejectedError } from '../../native-chat/agent-session-wire/options/structured-agent-session-option-error'
 import type { AcpDeferredPermissionHooks } from './acp-live-permission-mode'
 
@@ -46,7 +47,7 @@ export function asPermissionRejection(error: unknown): AgentSessionOptionRejecte
   if (error instanceof AgentSessionOptionRejectedError) {
     return error
   }
-  const detail = error instanceof Error ? error.message : String(error)
+  const detail = errorMessage(error)
   return withProviderDiagnostic(
     new AgentSessionOptionRejectedError(error, 'optionRejected'),
     providerDiagnostic(detail, 'person')
