@@ -199,9 +199,10 @@ export type SimpleSessionLines = {
 }
 
 /** A Simple session row leads with the workspace, the name its owner gave the work, and puts the chat
- *  (its name, else the first message) under it. A bot leads with its name over its last request; a
- *  worker, and a row whose section already names its workspace, keep the chat's title. With neither
- *  detail nor place the row is one line, its name centred. */
+ *  (its name, else the first message) under it; on Feed (`feedPlace`) the chat leads over its project,
+ *  so two chats in one workspace don't read as duplicates. A bot leads with its name over its last
+ *  request; a worker, and a row whose section already names its workspace, keep the chat's title. With
+ *  neither detail nor place the row is one line, its name centred. */
 export function simpleSessionLines(
   row: AgentListRow,
   footer: AgentListSection['footer'],
@@ -227,8 +228,8 @@ export function simpleSessionLines(
     const chat = row.title === workspace ? null : row.title
     const detail = (feedPlace ? row.entry.repo : chat) || null
     return {
-      title: workspace,
-      chatTitle: false,
+      title: feedPlace ? row.title : workspace,
+      chatTitle: feedPlace === true,
       detail: detail && markdownPreviewLine(detail),
       place: placeBy(detail)
     }

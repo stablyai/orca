@@ -121,7 +121,7 @@ export const MobileAgentListRow = memo(function MobileAgentListRow(props: {
   visibilityKey?: string
   /** The one-line rows Sessions shares with Workspaces. */
   simple?: boolean
-  /** On Feed a Simple row's grey line is the project it works in, not its chat. */
+  /** On Feed a Simple row names its chat first and its project in the grey line. */
   feedPlace?: boolean
 }) {
   const t = useMobileTranslation()
