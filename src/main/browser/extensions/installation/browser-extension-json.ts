@@ -1,5 +1,5 @@
 import { visit } from 'jsonc-parser'
-import { withoutByteOrderMark } from '../../../../shared/text/byte-order-mark'
+import { withoutByteOrderMark } from '#shared/text/byte-order-mark'
 
 /** Reads manifest.json and messages.json as Chrome does: comments are allowed, trailing commas are not. */
 export function parseBrowserExtensionJson(text: string): unknown {
