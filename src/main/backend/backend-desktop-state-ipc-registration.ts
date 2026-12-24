@@ -27,8 +27,7 @@ import {
   withEffectiveSharedCodexServersSetting
 } from '../codex/app-server/shared-servers/codex-shared-server-rollout'
 import { keepMainRecordedPREntries } from '../github/pull-requests/refresh/main-recorded-pr-entries'
-import { hermesLaunchNeedsPlugin } from '../hermes/hermes-arguments-profile'
-import { freehandLaunchNeedsHooks } from '../freehand/hook-settings'
+import { collectLaunchHookTargets } from '../agent-hooks/installation/agent-hook-settings-transition'
 import type { AgentHookIpcRegistrar } from '../ipc/agent-hooks/agent-hooks'
 import { registerOnboardingHandlers } from '../ipc/onboarding'
 import { readSettingsWithRuntimeEnvironmentPreference } from '../ipc/runtime-environments/catalog/runtime-environment-preference'
@@ -98,13 +97,7 @@ async function applyBackendSettingsSideEffects(args: {
         before.agentStatusHooksEnabled !== result.agentStatusHooksEnabled)) ||
     ('disabledTuiAgents' in sanitizedArgs &&
       !haveSameDisabledTuiAgents(before.disabledTuiAgents, result.disabledTuiAgents))
-  const targetedAgents = hookChanged
-    ? []
-    : (['hermes', 'freehand'] as const).filter((agent) =>
-        agent === 'hermes'
-          ? hermesLaunchNeedsPlugin(before, result)
-          : freehandLaunchNeedsHooks(before, result)
-      )
+  const targetedAgents = hookChanged ? [] : collectLaunchHookTargets(before, result)
   if (
     hookChanged ||
     'claudeSubagentNavigationEnabled' in sanitizedArgs ||

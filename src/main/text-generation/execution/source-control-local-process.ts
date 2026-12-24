@@ -3,10 +3,13 @@ import { generationArgumentText } from '../../../shared/source-control/ai/genera
 import { textGenerationFailure } from '../../../shared/text-generation/text-generation-failure-copy'
 import { killSourceControlAgentProcess } from './source-control-agent-termination'
 import { wslDistroForCommand } from '../../../shared/file-access/wsl-paths'
-import { prepareWslPrompt, stageLocalPromptFiles } from '../prompts/source-control-prompt-files'
+import {
+  cleanupStagedPromptDirectory,
+  prepareWslPrompt,
+  stageLocalPromptFiles
+} from '../prompts/source-control-prompt-files'
 import { producePromptRecords } from '../prompts/source-control-prompt-producer'
 import { argumentBudgetFailure } from './source-control-command-line-budget'
-import { removeTree } from '../../../shared/file-write/windows-transient-lock-removal'
 import { WindowsCmdLineBreakError } from '@orca/process-host/windows-command-line'
 import { WindowsCommandLineBudgetError } from '../../../shared/shell/launch/windows-command-line-budget'
 import {
@@ -42,19 +45,15 @@ export function runLocalSourceControlPlan(
   let markProcessClosed!: () => void
   const processClosed = new Promise<void>((resolve) => {
     markProcessClosed = () => {
-      closed = true
-      if (promptDirectory) {
-        const directory = promptDirectory
+      if (!closed) {
+        closed = true
+        const dir = promptDirectory
         promptDirectory = undefined
-        void removeTree(directory).catch((error: unknown) => {
-          console.error('[commit-message] Failed to remove generation prompt:', error)
-        })
+        void cleanupStagedPromptDirectory(dir, input.beforeCleanup).finally(resolve)
       }
-      resolve()
     }
   })
   const labelValue = { label: plan.label }
-  const couldNotStart = textGenerationFailure('agentCouldNotStart', labelValue)
   const result = new Promise<InternalTextGenerationResult>((resolve) => {
     let child: ReturnType<LocalSourceControlPlanInput['spawnAgent']>
     try {
@@ -98,7 +97,7 @@ export function runLocalSourceControlPlan(
         return
       }
       console.error('[commit-message] Failed to spawn local generator:', error)
-      resolve({ success: false, ...couldNotStart })
+      resolve({ success: false, ...textGenerationFailure('agentCouldNotStart', labelValue) })
       return
     }
 

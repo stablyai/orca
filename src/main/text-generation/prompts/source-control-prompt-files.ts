@@ -278,3 +278,22 @@ export function prepareWslPrompt<T extends GenerationArgument>(
     }
   }
 }
+
+export async function cleanupStagedPromptDirectory(
+  directory: string | undefined,
+  beforeCleanup?: (directory: string) => Promise<void> | void
+): Promise<void> {
+  if (!directory) {
+    return
+  }
+  try {
+    await beforeCleanup?.(directory)
+  } catch (error: unknown) {
+    console.error('[commit-message] Failed to finalize generation prompt:', error)
+  }
+  try {
+    await removeTree(directory)
+  } catch (error: unknown) {
+    console.error('[commit-message] Failed to remove generation prompt:', error)
+  }
+}

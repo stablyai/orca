@@ -191,11 +191,10 @@ export function prepareAgentHookEdit(
           : { userInitiated: explicitEnable })
       })
     }
-    if (hermesLaunchNeedsPlugin(previous, result) && !agents.includes('hermes')) {
-      agents.push('hermes')
-    }
-    if (freehandLaunchNeedsHooks(previous, result) && !agents.includes('freehand')) {
-      agents.push('freehand')
+    for (const agent of collectLaunchHookTargets(previous, result)) {
+      if (!agents.includes(agent)) {
+        agents.push(agent)
+      }
     }
     return agents.length
       ? installManagedAgentHooks(result, {
@@ -244,4 +243,18 @@ export async function saveAgentHookEdit(
     shouldUpdate: (current) => !row || Object.keys(prepared.deriveUpdates(current)).length > 0
   })
   return prepared.finish(result, 'runtime')
+}
+
+export function collectLaunchHookTargets(
+  before: GlobalSettings,
+  after: GlobalSettings
+): AgentHookTarget[] {
+  const agents: AgentHookTarget[] = []
+  if (hermesLaunchNeedsPlugin(before, after)) {
+    agents.push('hermes')
+  }
+  if (freehandLaunchNeedsHooks(before, after)) {
+    agents.push('freehand')
+  }
+  return agents
 }

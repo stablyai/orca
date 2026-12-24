@@ -6,6 +6,7 @@ import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/cont
 import { splitFreebuffScreenUpdates } from '../../../../shared/agent-status/output/freebuff-screen-status'
 import { OrcaRuntimeWithSerializeMainTerminalBuffer } from './terminal-buffer-operations'
 import { observeFreebuffTerminalStatus } from './freebuff-terminal-status'
+import { observeFreehandTerminalStatus } from './freehand-terminal-status'
 import type { PreScannedHeadlessTerminalChunk } from './pty-chunk-osc-title-prescan'
 import {
   observeCodexCapacityTerminalStatus,
@@ -296,6 +297,16 @@ export abstract class OrcaRuntimeWithMaybeHydrateHeadlessFromRenderer extends Or
               isWholeChunk && preScanned?.oscTitle?.completeInChunk
                 ? preScanned.oscTitle.title
                 : undefined
+            ) ??
+            observeFreehandTerminalStatus(
+              state.emulator,
+              chunk,
+              command,
+              pty.launchAgent,
+              pty.launchCommandAgent,
+              pty.foregroundAgent,
+              readStatus,
+              outputObservedAt
             )
           if (payload) {
             pty.lastExplicitAgentStatus = {

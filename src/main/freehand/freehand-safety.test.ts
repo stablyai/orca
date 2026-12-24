@@ -33,7 +33,10 @@ import {
   recordWindowsDiscoveryPaths
 } from '../pty/environment/windows-discovery-path'
 import * as windowsAppPath from '../pty/environment/windows-app-path'
+import { runLocalPlanForAgent } from '../text-generation/execution/source-control-local-generation'
 import { spawnSourceControlAgent } from '../text-generation/execution/source-control-agent-launch'
+import { syncRefreshedFreehandAuthAsync } from '../text-generation/policies/source-control-freehand-policy'
+import { planCommitMessageGeneration } from '../../shared/source-control/ai/generation/commit-message-plan'
 import * as supervisedSpawn from '../text-generation/execution/source-control-supervised-agent-spawn'
 import {
   prepareWslPrompt,
@@ -387,5 +390,165 @@ describe('Source-control launch env, prompt cleanup, and search schema rollback'
     } finally {
       v8.close()
     }
+  })
+})
+
+describe('Freehand linked worktree untrusted inheritance and OAuth refresh persistence', () => {
+  it('carries over an explicit untrusted decision from the main repo to new linked worktrees', async () => {
+    const root = makeTempDir('orca-fh-worktree-trust-')
+    const freehandHome = join(root, 'freehand-home')
+    const mainRepo = join(root, 'main-repo')
+    const linkedWorktree = join(root, 'linked-wt')
+    mkdirSync(freehandHome, { recursive: true })
+    mkdirSync(mainRepo, { recursive: true })
+
+    const runGit = async (args: string[], cwd: string) => {
+      const res = await runProcess({ program: 'git', args, cwd, timeoutMs: 5_000 })
+      expect(res.code).toBe(0)
+    }
+    await runGit(['init', '-b', 'main'], mainRepo)
+    await runGit(['config', 'user.email', 'test@example.com'], mainRepo)
+    await runGit(['config', 'user.name', 'Test'], mainRepo)
+    writeFileSync(join(mainRepo, 'README.md'), 'hi\n', 'utf8')
+    await runGit(['add', 'README.md'], mainRepo)
+    await runGit(['commit', '-m', 'init'], mainRepo)
+    await runGit(['worktree', 'add', '-b', 'feat-wt', linkedWorktree], mainRepo)
+
+    const canonicalMain = realpathSync(mainRepo)
+    const canonicalWorktree = realpathSync(linkedWorktree)
+    const configPath = join(freehandHome, 'config.json')
+    writeFileSync(
+      configPath,
+      JSON.stringify({ projects: { [canonicalMain]: 'untrusted' } }, null, 2),
+      'utf8'
+    )
+
+    await markFreehandWorkspaceTrusted(linkedWorktree, { FREEHAND_HOME: freehandHome }, root, [
+      root
+    ])
+    const after = JSON.parse(readFileSync(configPath, 'utf8')) as {
+      projects: Record<string, string>
+    }
+    expect(after.projects[canonicalMain]).toBe('untrusted')
+    expect(after.projects[canonicalWorktree]).toBe('untrusted')
+  })
+
+  it('persists a rotated refresh_token from temporary text-generation FREEHAND_HOME back to auth.json', async () => {
+    const root = makeTempDir('orca-fh-auth-refresh-')
+    const freehandHome = join(root, 'freehand-home')
+    mkdirSync(freehandHome, { recursive: true })
+    const authPath = join(freehandHome, 'auth.json')
+    writeFileSync(
+      join(freehandHome, 'config.json'),
+      JSON.stringify({ provider: 'openai-codex', model: 'gpt-5.4' })
+    )
+    writeFileSync(
+      authPath,
+      JSON.stringify({
+        active: 'user-1',
+        accounts: {
+          'user-1': {
+            access_token: 'access-old',
+            refresh_token: 'refresh-1',
+            expires_at: 100,
+            email: 'dev@example.com'
+          }
+        },
+        api_keys: { ANTHROPIC_API_KEY: 'sk-ant-keep' }
+      }),
+      { mode: 0o600 }
+    )
+
+    const planned = planCommitMessageGeneration(
+      { agentId: 'freehand', model: 'gpt-5.4', thinkingLevel: 'low' },
+      'summarize staged diff'
+    )
+    expect(planned.ok).toBe(true)
+    if (!planned.ok) {
+      return
+    }
+
+    const result = await runLocalPlanForAgent({
+      agentId: 'freehand',
+      plan: planned.plan,
+      target: { kind: 'local', cwd: root, env: { FREEHAND_HOME: freehandHome } },
+      operation: 'commit-message',
+      spawnAgent: (input) => {
+        const child = createFakeSpawnedChild()
+        queueMicrotask(() => {
+          const stagedHome = input.commandEnv?.FREEHAND_HOME ?? input.env?.FREEHAND_HOME
+          expect(stagedHome).toBeTruthy()
+          expect(stagedHome).not.toBe(freehandHome)
+          // Simulate Freehand refreshing the expiring OAuth token inside its temporary FREEHAND_HOME.
+          const stagedAuthPath = join(stagedHome!, 'auth.json')
+          const staged = JSON.parse(readFileSync(stagedAuthPath, 'utf8')) as {
+            active: string
+            accounts: Record<string, Record<string, unknown>>
+          }
+          staged.accounts['user-1'] = {
+            ...staged.accounts['user-1'],
+            access_token: 'access-new',
+            refresh_token: 'refresh-2',
+            expires_at: 9_999_999_999
+          }
+          writeFileSync(stagedAuthPath, `${JSON.stringify(staged, null, 1)}\n`, { mode: 0o600 })
+          child.stdout.write('feat: refresh freehand auth\n')
+          child.emit('close', 0)
+        })
+        return child
+      }
+    })
+
+    expect(result).toMatchObject({ success: true, rawOutput: 'feat: refresh freehand auth' })
+    const persisted = JSON.parse(readFileSync(authPath, 'utf8')) as {
+      active: string
+      accounts: Record<string, Record<string, unknown>>
+      api_keys: Record<string, string>
+    }
+    expect(persisted.accounts['user-1']?.refresh_token).toBe('refresh-2')
+    expect(persisted.accounts['user-1']?.access_token).toBe('access-new')
+    expect(persisted.accounts['user-1']?.email).toBe('dev@example.com')
+    expect(persisted.api_keys.ANTHROPIC_API_KEY).toBe('sk-ant-keep')
+  })
+
+  it('never clobbers a concurrent refresh or writes back cleared tokens on failed refresh', async () => {
+    const root = makeTempDir('orca-fh-auth-cas-')
+    const sourceDir = join(root, 'source')
+    const tempDir = join(root, 'temp')
+    mkdirSync(sourceDir, { recursive: true })
+    mkdirSync(tempDir, { recursive: true })
+    const sourceAuth = join(sourceDir, 'auth.json')
+    const stagedRaw = JSON.stringify({
+      active: 'user-1',
+      accounts: { 'user-1': { access_token: 'a1', refresh_token: 'r1', expires_at: 100 } }
+    })
+
+    // Case 1: temp cleared tokens after terminal error -> source stays untouched.
+    writeFileSync(sourceAuth, stagedRaw, { mode: 0o600 })
+    writeFileSync(
+      join(tempDir, 'auth.json'),
+      JSON.stringify({ active: 'user-1', accounts: { 'user-1': { email: 'dev@example.com' } } })
+    )
+    await syncRefreshedFreehandAuthAsync(tempDir, sourceAuth, stagedRaw)
+    expect(JSON.parse(readFileSync(sourceAuth, 'utf8')).accounts['user-1'].refresh_token).toBe('r1')
+
+    // Case 2: another process already rotated live auth.json to r3 -> temp r2 must not overwrite r3.
+    writeFileSync(
+      sourceAuth,
+      JSON.stringify({
+        active: 'user-1',
+        accounts: { 'user-1': { access_token: 'a3', refresh_token: 'r3', expires_at: 300 } }
+      }),
+      { mode: 0o600 }
+    )
+    writeFileSync(
+      join(tempDir, 'auth.json'),
+      JSON.stringify({
+        active: 'user-1',
+        accounts: { 'user-1': { access_token: 'a2', refresh_token: 'r2', expires_at: 200 } }
+      })
+    )
+    await syncRefreshedFreehandAuthAsync(tempDir, sourceAuth, stagedRaw)
+    expect(JSON.parse(readFileSync(sourceAuth, 'utf8')).accounts['user-1'].refresh_token).toBe('r3')
   })
 })

@@ -4,6 +4,7 @@ import { applyEdits, modify, parse, type ParseError } from 'jsonc-parser'
 import { runProcess } from '@orca/process-host'
 import { isTooBroadToPreTrust } from '../../shared/agent-launch/permissions/workspace-pretrust-scope'
 import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
+import { normalizeRuntimePathForComparison } from '../../shared/file-access/cross-platform-path'
 import { splitByteOrderMark } from '../../shared/text/byte-order-mark'
 import { isPlainObject } from '../agent-hooks/installation/configuration/hooks-json-read'
 import {
@@ -11,6 +12,7 @@ import {
   withHooksJsonPathLock,
   writeHooksJsonAsync
 } from '../agent-hooks/installation/configuration/hooks-json-write-async'
+import { resolveClaudeGitTrustRoot } from '../claude/configuration/claude-git-trust-root'
 import { ConcurrentFileEditError } from '../filesystem/concurrent-file-edit-guard'
 
 const MAX_TRUST_WRITE_ATTEMPTS = 3
@@ -59,6 +61,29 @@ async function projectKeyWouldTrustAHome(
   return keyForms.some((form) => isTooBroadToPreTrust(form, homeForms))
 }
 
+function readProjectTrustLevel(
+  projects: Record<string, unknown> | null,
+  projectKey: string
+): 'trusted' | 'untrusted' | undefined {
+  if (!projects) {
+    return undefined
+  }
+  const direct = projects[projectKey]
+  if (direct === 'trusted' || direct === 'untrusted') {
+    return direct
+  }
+  const normalizedTarget = normalizeRuntimePathForComparison(projectKey)
+  for (const [key, value] of Object.entries(projects)) {
+    if (
+      (value === 'trusted' || value === 'untrusted') &&
+      normalizeRuntimePathForComparison(key) === normalizedTarget
+    ) {
+      return value
+    }
+  }
+  return undefined
+}
+
 /** Mirrors Freehand's `session.project_key(cwd)`: git toplevel of resolved cwd, else resolved cwd. */
 export async function resolveFreehandProjectKey(workspacePath: string): Promise<string> {
   let canonicalPath = resolve(workspacePath)
@@ -94,11 +119,16 @@ export function getFreehandHomeDir(env: Record<string, string | undefined>, home
 }
 
 /**
- * Optimistic compare-and-swap trust grant serialized per resolved config path:
+ * Optimistic compare-and-swap trust update serialized per resolved config path:
  * - shares `withHooksJsonPathLock` with Freehand hook install/remove
  * - re-reads on `ConcurrentFileEditError` so a concurrent Freehand denial (`untrusted`) always wins
+ * - carries over an explicit `untrusted` decision from the linked worktree's main repository root
  */
-async function writeFreehandTrustAsync(configPath: string, projectKey: string): Promise<void> {
+async function writeFreehandTrustAsync(
+  configPath: string,
+  projectKey: string,
+  mainRepoRoot: string | null
+): Promise<void> {
   await withHooksJsonPathLock(configPath, async () => {
     for (let attempt = 0; attempt < MAX_TRUST_WRITE_ATTEMPTS; attempt++) {
       let writePath: string
@@ -115,13 +145,19 @@ async function writeFreehandTrustAsync(configPath: string, projectKey: string): 
         return
       }
       const existingProjects = isPlainObject(file.config.projects) ? file.config.projects : null
-      const currentLevel = existingProjects?.[projectKey]
+      const currentLevel = readProjectTrustLevel(existingProjects, projectKey)
       // Respect an explicit user decision (`trusted` or `untrusted`).
       if (currentLevel === 'trusted' || currentLevel === 'untrusted') {
         return
       }
+      const parentDenied =
+        mainRepoRoot !== null &&
+        normalizeRuntimePathForComparison(mainRepoRoot) !==
+          normalizeRuntimePathForComparison(projectKey) &&
+        readProjectTrustLevel(existingProjects, mainRepoRoot) === 'untrusted'
+      const nextLevel = parentDenied ? 'untrusted' : 'trusted'
       const text = file.text ?? '{}'
-      const edits = modify(text, ['projects', projectKey], 'trusted', {
+      const edits = modify(text, ['projects', projectKey], nextLevel, {
         formattingOptions: { insertSpaces: true, tabSize: 2 }
       })
       const serialized = `${applyEdits(text, edits).trimEnd()}\n`
@@ -142,18 +178,22 @@ async function writeFreehandTrustAsync(configPath: string, projectKey: string): 
   })
 }
 
-/** Pre-trust a workspace in `$FREEHAND_HOME/config.json` (`projects[projectKey] = "trusted"`). */
+/** Pre-trust a workspace in `$FREEHAND_HOME/config.json` (`projects[projectKey] = "trusted"`),
+ *  or carry over `"untrusted"` when this is a linked worktree of an explicitly untrusted repo. */
 export async function markFreehandWorkspaceTrusted(
   workspacePath: string,
   env: Record<string, string | undefined>,
   home: string,
   homes: readonly (string | null | undefined)[] = [home]
 ): Promise<void> {
-  const projectKey = await resolveFreehandProjectKey(workspacePath)
+  const [projectKey, mainRepoRoot] = await Promise.all([
+    resolveFreehandProjectKey(workspacePath),
+    resolveClaudeGitTrustRoot(workspacePath)
+  ])
   // Re-check after git-root resolution: a repo rooted at `$HOME` must never be pre-trusted.
   if (await projectKeyWouldTrustAHome(projectKey, homes)) {
     return
   }
   const configPath = join(getFreehandHomeDir(env, home), 'config.json')
-  await writeFreehandTrustAsync(configPath, projectKey)
+  await writeFreehandTrustAsync(configPath, projectKey, mainRepoRoot)
 }
