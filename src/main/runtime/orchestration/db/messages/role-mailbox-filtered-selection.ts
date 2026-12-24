@@ -2,7 +2,7 @@ import type { MessageRow, MessageType } from '../orchestration-records'
 import type { OrchestrationDb } from '../orchestration-db'
 import { MESSAGE_COLUMN_LIST } from '../row-column-lists'
 import { exposeMessageListTimestamps } from '../utc-timestamp'
-import type { AudienceBucket, CachedAudienceEntry } from './run-mailbox-audience-cache'
+import type { AudienceBucket, CachedAudienceEntry } from './audience-bucket'
 
 export type AudienceDeliverySelection = {
   messageIds: string[]

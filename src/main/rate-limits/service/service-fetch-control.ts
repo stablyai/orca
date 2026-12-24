@@ -1,6 +1,6 @@
 import { isCodexFullGateRecent } from './service-window-lifecycle'
 import { failureRetryThrottleMs } from './service-poll-scheduler'
-import type { ActiveRateLimitProvider } from './service-types'
+import type { ActiveRateLimitProvider, InternalRateLimitState } from './service-types'
 import type {
   ProviderRateLimits,
   AntigravityAccountUsage,
@@ -8,6 +8,7 @@ import type {
 } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { InactiveAntigravityQueueHost } from './service-inactive-antigravity'
 import { publishedInactiveAntigravityReads } from './inactive-antigravity-read-status'
+import { MuseWeeklyExpiry, withoutExpiredMuseWeekly } from './service-muse-usage-fetch'
 import { RateLimitServicePublication } from './service-publication'
 
 export abstract class RateLimitServiceFetchControl extends RateLimitServicePublication {
@@ -35,6 +36,19 @@ export abstract class RateLimitServiceFetchControl extends RateLimitServicePubli
     )
       ? this.lastCodexFullGate?.at
       : undefined
+  }
+
+  protected readonly museWeeklyExpiry = new MuseWeeklyExpiry()
+
+  protected override updateState(next: InternalRateLimitState): void {
+    super.updateState(next)
+    this.watchMuseWeeklyExpiry()
+  }
+
+  protected watchMuseWeeklyExpiry(): void {
+    this.museWeeklyExpiry.watch(this.state.muse, () =>
+      this.updateState({ ...this.state, muse: withoutExpiredMuseWeekly(this.state.muse) })
+    )
   }
 
   protected antigravityInFlightAborted = false

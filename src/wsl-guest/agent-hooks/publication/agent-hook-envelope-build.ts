@@ -15,7 +15,11 @@ export function buildRelayHookEnvelope(
   source: AgentHookSource,
   env?: string,
   version?: string,
-  options: { isReplay?: boolean; continuesOwnerSession?: true } = {}
+  options: {
+    isReplay?: boolean
+    continuesOwnerSession?: true
+    continuesFromSession?: string
+  } = {}
 ): AgentHookRelayEnvelope {
   return {
     source,
@@ -43,7 +47,12 @@ export function buildRelayHookEnvelope(
     grokPromptBoundary: event.grokPromptBoundary,
     ...(event.opensTurn ? { opensTurn: true } : {}),
     ...(options.continuesOwnerSession && options.isReplay !== true
-      ? { continuesOwnerSession: true }
+      ? {
+          continuesOwnerSession: true,
+          ...(options.continuesFromSession
+            ? { continuesFromSession: options.continuesFromSession }
+            : {})
+        }
       : {}),
     compactTrigger: event.compactTrigger,
     toolUseId: event.toolUseId,

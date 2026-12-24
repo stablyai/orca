@@ -220,3 +220,29 @@ it.each([
     vi.useRealTimers()
   }
 })
+
+it('anchors relative Pi quota waits to relativeFrom and rejects stale, null, or future anchors', () => {
+  vi.useFakeTimers()
+  vi.setSystemTime(QUOTA_NOW)
+  try {
+    const rel = 'You have hit your ChatGPT usage limit (plus plan). Try again in ~30 min.'
+    const tenMinAgo = QUOTA_NOW.getTime() - 10 * 60_000
+    expect(piRpcFailureFact(rel, 'providerResponseFailed', false, tenMinAgo)).toEqual({
+      kind: 'usageLimitReached',
+      detail: { text: rel, audience: 'person' },
+      usageLimit: { resetsAt: tenMinAgo + 30 * 60_000 }
+    })
+    for (const anchor of [QUOTA_NOW.getTime() - 45 * 60_000, null, QUOTA_NOW.getTime() + 60_000]) {
+      const failure = piRpcFailureFact(rel, 'providerResponseFailed', false, anchor)
+      expect(failure.kind).toBe('usageLimitReached')
+      expect(failure.usageLimit).toBeUndefined()
+    }
+    expect(piRpcFailureFact(ARK_QUOTA, 'providerResponseFailed', false, null)).toEqual({
+      kind: 'usageLimitReached',
+      detail: { text: ARK_QUOTA, audience: 'person' },
+      usageLimit: { resetsAt: Date.parse('2026-12-22T05:52:39.000Z') }
+    })
+  } finally {
+    vi.useRealTimers()
+  }
+})
