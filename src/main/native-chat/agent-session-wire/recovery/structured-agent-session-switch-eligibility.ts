@@ -7,12 +7,15 @@ import {
   cancelsCut,
   isUsageLimitChatOpen
 } from './structured-agent-session-usage-limit-disposition'
+import { automaticSwitchRefusalText } from '../../../providers/accounts/automatic-switch-refusal'
 import { usageLimitCutLaunch } from './structured-agent-session-usage-limit-relaunch'
 import { automaticSwitchCutIdentity } from '../../../providers/accounts/automatic-account-switch'
 import { buildOnwardSwitchCut } from '../../../providers/accounts/automatic-switch-onward-cuts'
 import type {
   AutomaticAccountSwitchCut,
   AutomaticAccountSwitchResult,
+  AutomaticSwitchAdapter,
+  AutomaticSwitchStop,
   AutomaticSwitchProvider
 } from '../../../providers/accounts/automatic-switch-adapter'
 
@@ -132,4 +135,44 @@ export function takeDeferredSwitchCuts(
   )
   deferred.forEach((key) => deferredKeys.add(key))
   return candidates.filter((_, i) => !deferred.has(candidateKeys[i]))
+}
+
+/** One batch per adapter: agents that share an account pool (OpenCode and OpenCode 2) map to one
+ *  adapter, so their cuts are decided together and one limit can't rotate past another's choice. */
+export function switchBatches(
+  adapters: ReadonlyMap<AutomaticSwitchProvider, AutomaticSwitchAdapter>,
+  cuts: ReadonlyMap<AutomaticSwitchProvider, readonly AutomaticAccountSwitchCut[]>
+) {
+  const batches = new Map<AutomaticSwitchAdapter, AutomaticAccountSwitchCut[]>()
+  for (const [key, adapter] of adapters) {
+    batches.set(adapter, [...(batches.get(adapter) ?? []), ...(cuts.get(key) ?? [])])
+  }
+  return [...batches].map(([adapter, list]) => ({
+    provider: adapter.provider,
+    adapter,
+    cuts: list
+  }))
+}
+
+export function switchRefusals(
+  result: AutomaticAccountSwitchResult | undefined,
+  decided: readonly AutomaticAccountSwitchCut[],
+  stopped: AutomaticSwitchStop | undefined,
+  failed: boolean
+) {
+  const missing = new Map<string, string>()
+  const explained = new Set(
+    result && 'reasons' in result ? result.reasons.map((r) => r.cut.id) : []
+  )
+  for (const { record, id, cut, onward } of decided) {
+    if (!record || onward || cut.switchOnly || explained.has(id)) {
+      continue
+    }
+    const { accountId } = usageLimitCutLaunch(record, cut.fence, cut.launchAccount)
+    const text = automaticSwitchRefusalText(accountId, stopped, failed)
+    if (text) {
+      missing.set(id, text)
+    }
+  }
+  return missing
 }

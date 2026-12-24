@@ -27901,9 +27901,9 @@
       "historyCannotMove": "{{agent}} se quedó sin uso, pero este chat no puede continuar en otra cuenta. Inicia un chat nuevo para usar otra.",
       "onwardMoved": "No has iniciado sesión en {{from}}. Se cambió a {{to}}.",
       "onwardStopped": "No has iniciado sesión en {{from}} y no hay otra cuenta de {{agent}} lista. Inicia sesión en {{from}} para continuar.",
-      "staysOnProfile": "Este chat permanece en {{from}}. Los chats nuevos usan {{to}}.",
       "externalLogin": "Este inicio de sesión no permite cambiar de cuenta.",
-      "switchFailed": "No se pudo cambiar de cuenta."
+      "switchFailed": "No se pudo cambiar de cuenta.",
+      "staysOnProfile": "Este chat permanece en {{from}}. Los chats nuevos usan {{to}}."
     },
     "automaticSwitch": {
       "saveFailed": "No se pudo guardar el cambio automático de cuentas",

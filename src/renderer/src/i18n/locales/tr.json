@@ -28529,9 +28529,9 @@
       "onwardStopped": "{{from}} hesabında oturum açık değil ve kullanıma hazır başka bir {{agent}} hesabı yok. Devam etmek için {{from}} hesabında oturum açın.",
       "staysOnProfile": "Bu sohbet {{from}} profilinde kalır. Yeni sohbetler {{to}} kullanır.",
       "allCoolingDownModel": "Kayıtlı tüm {{agent}} hesaplarının {{model}} kullanım hakkı doldu. Bu sohbet, hesaplardan biri sıfırlandığında devam edecek.",
-      "allCoolingDownUnnamedModel": "Kayıtlı tüm {{agent}} hesaplarının bu modeldeki kullanım hakkı doldu. Bu sohbet, hesaplardan biri sıfırlandığında devam edecek.",
       "externalLogin": "Bu oturumla hesap değiştirilemez.",
-      "switchFailed": "Hesap değiştirilemedi."
+      "switchFailed": "Hesap değiştirilemedi.",
+      "allCoolingDownUnnamedModel": "Kayıtlı tüm {{agent}} hesaplarının bu modeldeki kullanım hakkı doldu. Bu sohbet, hesaplardan biri sıfırlandığında devam edecek."
     },
     "automaticSwitch": {
       "saveFailed": "Otomatik hesap değiştirme kaydedilemedi",

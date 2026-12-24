@@ -206,6 +206,7 @@ const KnownItemBody = z.discriminatedUnion('kind', [
   }),
   z.object({
     kind: z.literal('status'),
+    switchRefusal: z.literal(true).optional(),
     text: z.string(),
     presentation: z.string().optional(),
     contextClear: z

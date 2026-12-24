@@ -236,8 +236,8 @@ export class StructuredAgentSessionUsageLimitContinue {
     this.shown = retainUsageLimitShown({
       visible,
       prevShown: this.shown,
-      onShown: this.deps.unopenedRoots?.mark,
-      onHidden: this.deps.unopenedRoots?.clear,
+      unopenedRoots: this.deps.unopenedRoots,
+      releaseNote: accountSwitch?.notes?.releaseExcept,
       told: this.told,
       attempts: this.attempts,
       hasRecord: (id) => !!this.deps.host.store.getRecord(id),
@@ -280,7 +280,7 @@ export class StructuredAgentSessionUsageLimitContinue {
     this.deps.accountSwitch?.awaitSwitch(id, turnItemId) ?? Promise.resolve(null)
 
   switchRefusal = (id: string, turnItemId: string): string | undefined =>
-    this.deps.accountSwitch?.refusalText(id, turnItemId)
+    this.deps.accountSwitch?.notes.refusalText(id, turnItemId)
 
   disposition = (id: string, turnItemId: string): Promise<UsageLimitCutDisposition> =>
     readUsageLimitCutDispositionForController(

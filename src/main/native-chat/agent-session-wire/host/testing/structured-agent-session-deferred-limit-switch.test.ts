@@ -215,7 +215,12 @@ async function createCodexSwitchRig(opts: {
       at: NOW
     })
   }
-  return { ...rig, moveHost, limitChat }
+  const restart = async () => {
+    rig.crashRestartHostProcess()
+    rig.host.deps.launchAccountHome = async () => currentHome
+    await rig.host.setSessionTabVisibility(SESSION, true)
+  }
+  return Object.assign(rig, { moveHost, limitChat, restart })
 }
 
 function attempts(calls: TrackedCall[]) {
@@ -514,6 +519,9 @@ it('revises the line when a later attempt moves the chat, and never replaces a f
   await rig.limitChat(48 * 3_600_000)
   const paused = expect.stringContaining('your other accounts are paused')
   for (const [index, expected] of [FAILED, paused, paused, 'Moved to B.'].entries()) {
+    if (index === 2) {
+      await rig.restart()
+    }
     await eventually(async () => {
       await rig.host.usageLimitContinue.tick()
       expect(calls).toBeGreaterThan(index)
@@ -534,9 +542,43 @@ it('takes the line back when the chat follows the host to another account', asyn
   await rig.limitChat()
   await rig.host.usageLimitContinue.tick()
   expect(await switchNotes(rig)).toEqual([FAILED])
+  await rig.restart()
   now += 21_000
   await eventually(async () => {
     await rig.host.usageLimitContinue.tick()
     expect(await switchNotes(rig)).toEqual([])
   })
 })
+
+it.each(['timeout', 'throws', 'cancel'] as const)(
+  'retries a missing line without retrying the switch after %s',
+  async (reason) => {
+    let now = NOW
+    let calls = 0
+    const rig = await createCodexSwitchRig({
+      now: () => now,
+      switchFn: async ({ stop }) => {
+        calls++
+        if (reason === 'throws') {
+          throw new Error('switch failed')
+        }
+        return stop?.('timeout')
+      }
+    })
+    await rig.limitChat()
+    const { journal } = await rig.host.conversation(SESSION)
+    const unavailable = vi.spyOn(journal, 'appendItem').mockRejectedValue(new Error('write failed'))
+    await rig.host.usageLimitContinue.tick()
+    expect(await switchNotes(rig)).toEqual([])
+    if (reason === 'cancel') {
+      const limit = { turnItemId: turn, resetsAt: NOW + 3_600_000 }
+      await rig.store.cancelUsageLimitContinue(SESSION, limit)
+      expect(rig.store.getRecord(SESSION)?.usageLimitContinueCancel).toEqual(limit)
+    }
+    unavailable.mockRestore()
+    now += 10_000
+    await rig.host.usageLimitContinue.tick()
+    expect(calls).toBe(1)
+    expect(await switchNotes(rig)).toEqual(reason === 'cancel' ? [] : [FAILED])
+  }
+)

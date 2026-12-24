@@ -1,5 +1,6 @@
 // A note Orca writes into a conversation: its clients show it, its agent is never sent it.
 
+import { agentJournalItemKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import {
   AGENT_JOURNAL_THREAD_SCOPE,
   type AgentJournalPlainStatusItem
@@ -28,13 +29,19 @@ import type { HostUsageLimitCut } from './recovery/structured-agent-session-usag
 
 /** Writing the same id again revises the note in place. */
 export async function writeStructuredAgentSessionOrcaNote(
+  ...args: Parameters<typeof appendNote>
+): Promise<void> {
+  await appendNote(...args)
+}
+
+async function appendNote(
   host: Pick<StructuredAgentSessionHost, 'deps' | 'conversation'>,
   sessionId: string,
   clientMessageId: string,
   body: AgentJournalPlainStatusItem
-): Promise<void> {
+) {
   const { journal } = await host.conversation(sessionId)
-  await journal.appendItem({ provider: 'orca', clientMessageId }, body, {
+  return journal.appendItem({ provider: 'orca', clientMessageId }, body, {
     fence: structuredAgentSessionConversationFence(host.deps.store, sessionId),
     turnScope: AGENT_JOURNAL_THREAD_SCOPE
   })
@@ -70,7 +77,12 @@ export function createAutomaticSwitchNoteWriter(
   isOpen: (id: string) => boolean,
   onError: (error: unknown) => void
 ) {
-  const noted = new Map<string, { id: string; turn: string; text: string; refusal: boolean }>()
+  type Note = { text?: string; refusal?: boolean }
+  const noted = new Map<string, { turn: string; notes: Map<number | undefined, Note> }>()
+  const current = (id: string, turn: string) => {
+    const note = noted.get(id)
+    return note?.turn === turn ? note.notes : undefined
+  }
   const pendingMoved = new Map<
     string,
     { id: string; cut: HostUsageLimitCut; text: string; hop?: number }
@@ -86,24 +98,41 @@ export function createAutomaticSwitchNoteWriter(
     hop?: number,
     refusal = false
   ): Promise<boolean> => {
-    const key = noteKey(id, cut, hop)
-    const prior = noted.get(key)
-    // A refusal says less than any other note on this limit.
-    if (prior?.text === text || (refusal && prior && !prior.refusal)) {
+    const turn = cut.turnItemId
+    const notes = current(id, turn) ?? new Map<number | undefined, Note>()
+    const prior = notes.get(hop)
+    if (prior?.text === text || ((refusal || !text) && prior && !prior.refusal)) {
       return true
     }
-    const baseId = automaticSwitchNoteClientMessageId(cut.turnItemId)
+    const baseId = automaticSwitchNoteClientMessageId(turn)
     const clientMessageId = hop !== undefined ? `${baseId}:${hop}` : baseId
     try {
-      await (text
-        ? writeStructuredAgentSessionOrcaNote(host, id, clientMessageId, {
-            kind: 'status',
-            text,
-            tone: 'notice',
-            presentation: AGENT_SESSION_TURN_NOTICE_PRESENTATION
-          })
-        : removeStructuredAgentSessionOrcaNote(host, id, clientMessageId))
-      noted.set(key, { id, turn: cut.turnItemId, text, refusal })
+      if (!text) {
+        if (!prior) {
+          const { journal } = await host.conversation(id)
+          const body = (
+            await journal.reads.item(agentJournalItemKey({ provider: 'orca', clientMessageId }))
+          )?.body
+          if (body?.kind !== 'status' || !body.switchRefusal) {
+            return true
+          }
+        }
+        await removeStructuredAgentSessionOrcaNote(host, id, clientMessageId)
+        notes.delete(hop)
+        if (!notes.size) {
+          noted.delete(id)
+        }
+        return true
+      }
+      const written = await appendNote(host, id, clientMessageId, {
+        kind: 'status',
+        text,
+        tone: 'notice',
+        presentation: AGENT_SESSION_TURN_NOTICE_PRESENTATION,
+        ...(refusal && { switchRefusal: true })
+      })
+      notes.set(hop, written ? { text, refusal } : {})
+      noted.set(id, { turn, notes })
       return true
     } catch (error) {
       onError(error)
@@ -111,23 +140,40 @@ export function createAutomaticSwitchNoteWriter(
     }
   }
   return {
-    refusalText: (id: string, turn: string): string | undefined =>
-      [...noted.values()].find((n) => n.refusal && n.id === id && n.turn === turn)?.text,
+    releaseExcept: (id: string, turn?: string) => {
+      if (noted.get(id)?.turn !== turn) {
+        noted.delete(id)
+      }
+    },
+    refusalText: (id: string, turn: string) => {
+      const note = current(id, turn)?.get(undefined)
+      return note?.refusal ? note.text : undefined
+    },
+    deliverRefusals: async (
+      cuts: readonly AutomaticAccountSwitchCut[],
+      missing: Map<string, string>,
+      canWrite: (c: AutomaticAccountSwitchCut) => boolean
+    ) => {
+      if (!missing.size) {
+        return
+      }
+      for (const c of cuts) {
+        const text = missing.get(c.id)
+        if (text && canWrite(c) && (await write(c.id, c.cut, text, undefined, true))) {
+          missing.delete(c.id)
+        }
+      }
+    },
     /** Takes back the refusals of chats that moved after all without a note of their own. */
     retractRefusals: async (moved: readonly AutomaticAccountSwitchCut[]) => {
       for (const { id, cut } of moved) {
         const key = noteKey(id, cut)
-        if (noted.get(key)?.refusal && !pendingMoved.has(key) && !(await write(id, cut, ''))) {
+        if (!pendingMoved.has(key) && !(await write(id, cut, ''))) {
           pendingMoved.set(key, { id, cut, text: '' })
         }
       }
     },
     flush: async (canWrite: () => boolean = () => true) => {
-      for (const [key, entry] of noted) {
-        if (!isOpen(entry.id)) {
-          noted.delete(key)
-        }
-      }
       for (const [key, entry] of pendingMoved) {
         if (!isOpen(entry.id)) {
           pendingMoved.delete(key)
@@ -139,8 +185,7 @@ export function createAutomaticSwitchNoteWriter(
     writeResult: async (
       result: AutomaticAccountSwitchResult,
       label: string,
-      canWriteReason: (cut: AutomaticAccountSwitchCut) => boolean,
-      refusals: readonly { cut: AutomaticAccountSwitchCut; text: string }[] = []
+      canWriteReason: (cut: AutomaticAccountSwitchCut) => boolean
     ): Promise<boolean> => {
       if (!('reasons' in result)) {
         const text =
@@ -228,11 +273,6 @@ export function createAutomaticSwitchNoteWriter(
             }
           }
           ok = ok && wrote
-        }
-      }
-      for (const { cut, text } of refusals) {
-        if (canWriteReason(cut)) {
-          ok = (await write(cut.id, cut.cut, text, undefined, true)) && ok
         }
       }
       return ok

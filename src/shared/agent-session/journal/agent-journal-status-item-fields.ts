@@ -10,6 +10,7 @@ import type {
 
 export type AgentJournalStatusItemFields = {
   kind: 'status'
+  switchRefusal?: true
   /** Optional display hints; unknown values retain the ordinary text fallback. */
   presentation?: string
   contextClear?: AgentSessionProviderContextBoundary

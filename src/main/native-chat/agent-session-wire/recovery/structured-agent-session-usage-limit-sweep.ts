@@ -111,8 +111,8 @@ export function subscribeUsageLimitSettings(args: {
 export function retainUsageLimitShown(args: {
   visible: readonly string[]
   prevShown: ReadonlySet<string>
-  onShown?: (id: string) => void
-  onHidden?: (id: string) => void
+  unopenedRoots: UsageLimitSweepDeps['unopenedRoots']
+  releaseNote?: (id: string) => void
   told: ReadonlySet<(sessionId?: string) => void>
   attempts: Map<string, Attempt>
   hasRecord: (id: string) => boolean
@@ -122,12 +122,13 @@ export function retainUsageLimitShown(args: {
   for (const id of args.visible) {
     shown.add(id)
     if (!args.prevShown.has(id)) {
-      args.onShown?.(id)
+      args.unopenedRoots?.mark(id)
     }
   }
   for (const id of args.prevShown) {
     if (!shown.has(id)) {
-      args.onHidden?.(id)
+      args.unopenedRoots?.clear(id)
+      args.releaseNote?.(id)
       args.told.forEach((listener) => listener(id))
     }
   }
@@ -185,6 +186,7 @@ export async function runUsageLimitContinueSweep(args: {
     }
     args.onSwept?.(id)
     const read = activeCut(id, rawRead)
+    deps.accountSwitch?.notes?.releaseExcept(id, read?.turnItemId)
     await deps.accountSwitch?.releaseSwitchedExcept(id, read)
     if (read) {
       args.noteLimitReached?.(id, read)

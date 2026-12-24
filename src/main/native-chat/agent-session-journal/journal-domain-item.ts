@@ -19,6 +19,7 @@ import type {
 } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import { agentJournalLinkageFields } from '../../../shared/agent-session/journal/agent-session-journal-producer'
 import type { JournalStopSettleFact } from './journal-writer-host-facts'
+import { journalDomainEventItem } from './journal-domain-item-removal'
 import { journalItemRevisionValue } from './projection/journal-item-fold'
 import { isProviderUserMessageEcho } from './projection/journal-item-echo'
 import { isJournalProviderActivity } from './projection/journal-provider-activity'
@@ -141,6 +142,9 @@ export function applyJournalDomainItem(
         }
       : readJournalStoredItem(db, prefix, stored.payload_json, undefined, stored.item_owner_json)
     : undefined
+  if ('switchRefusal' in input.body && previous && !('switchRefusal' in previous.body)) {
+    return empty
+  }
   const item = (key: string): AgentJournalRenderItem | null => {
     if (key === rawId || key === itemId) {
       return previous ?? null
@@ -282,12 +286,7 @@ export function applyJournalDomainItem(
     sequence,
     savedAt,
     {
-      items: result.items.map((item) => ({
-        itemId: item.itemId,
-        revision: item.revision,
-        sequence: item.sequence,
-        sequenceIndex: item.sequenceIndex ?? 0
-      })),
+      items: result.items.map(journalDomainEventItem),
       submissions: result.receipts.map((receipt) => receipt.clientMessageId),
       cards: result.cards.map((card) => card.messageId)
     },

@@ -28665,9 +28665,9 @@
       "historyCannotMove": "{{agent}} 用量已用完，但此對話無法切換到其他帳戶繼續。請開始新對話以使用其他帳戶。",
       "onwardMoved": "{{from}} 尚未登入，已切換至 {{to}}。",
       "onwardStopped": "{{from}} 尚未登入，且沒有其他可用的 {{agent}} 帳戶。請登入 {{from}} 以繼續。",
-      "staysOnProfile": "此對話會繼續使用 {{from}}。新對話將使用 {{to}}。",
       "externalLogin": "此登入方式無法切換帳戶。",
-      "switchFailed": "無法切換帳戶。"
+      "switchFailed": "無法切換帳戶。",
+      "staysOnProfile": "此對話會繼續使用 {{from}}。新對話將使用 {{to}}。"
     },
     "pause": {
       "pause": "自動切換時略過此帳戶",
