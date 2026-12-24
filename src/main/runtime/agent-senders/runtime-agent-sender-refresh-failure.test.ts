@@ -92,7 +92,9 @@ describe('RuntimeAgentSenderAssociations refresh failures', () => {
       .run('x', dispatch.id)
     db.db.exec('ROLLBACK')
     h.chats.upsert({ sessionId: 'chat-2', workspaceId: WORKTREE_A, visible: true })
-    expect(await readDuringFailure(/FROM temp\.agent_sender_generation/)).not.toContain(worker)
+    const failedRefresh = await readDuringFailure(/FROM temp\.agent_sender_generation/)
+    expect(failedRefresh).not.toContain(worker)
+    expect(failedRefresh).toContain('orca_session_id:chat-2')
     expect(identities(await h.readCached([]))).toEqual([
       HANDLE_A,
       worker,
