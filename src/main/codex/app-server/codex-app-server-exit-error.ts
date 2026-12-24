@@ -13,6 +13,7 @@ import {
 } from '../../provider-process/provider-process-exit-status'
 import { providerStderrDetail } from '../../provider-process/provider-stderr-tail'
 import type { CodexAppServerExit } from './codex-app-server-connection-types'
+import { isWindowsNoMemoryExitCode } from '../../../shared/shell/launch/windows-path-budget'
 
 export function codexAppServerExitFacts(
   managed: Pick<ManagedProviderProcess, 'child' | 'exitStatus'>,
@@ -52,7 +53,10 @@ export function buildCodexAppServerExitError(
     cause,
     protocolFailure,
     // Only the status nothing else explains: an exit Codex reported keeps its own words.
-    managed.exitStatus?.ownerLost ? providerExitStatusText(managed.exitStatus) : ''
+    managed.exitStatus?.ownerLost ||
+      (process.platform === 'win32' && isWindowsNoMemoryExitCode(managed.exitStatus?.code))
+      ? providerExitStatusText(managed.exitStatus)
+      : ''
   )
   return withLostProviderOutcome(
     withProviderSpawnAbsence(error, managed.spawnAbsence),

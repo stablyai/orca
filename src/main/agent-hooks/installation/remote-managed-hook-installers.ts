@@ -6,6 +6,7 @@ import type {
   AgentHookInstallStatus,
   AgentHookTarget
 } from '../../../shared/agent-hook-listener/configuration/agent-hook-types'
+import { errorMessage } from '../../../shared/errors/error-message'
 import { ampHookService } from '../../amp/hook-service'
 import { claudeHookService } from '../../claude/hook-service'
 import { codexHookService } from '../../codex/hooks/installation/hook-service'
@@ -44,7 +45,7 @@ export type RemoteManagedHookInstallOptions = {
 }
 
 type RemoteManagedHookInstaller = readonly [
-  AgentHookInstallStatus['agent'],
+  AgentHookTarget,
   (
     sftp: SFTPWrapper,
     remoteHome: string,
@@ -100,7 +101,7 @@ const REMOTE_MANAGED_HOOK_INSTALLERS: readonly RemoteManagedHookInstaller[] = [
   ]
 ]
 
-export const REMOTE_MANAGED_HOOK_INSTALLER_AGENTS: readonly AgentHookInstallStatus['agent'][] =
+export const REMOTE_MANAGED_HOOK_INSTALLER_AGENTS: readonly AgentHookTarget[] =
   REMOTE_MANAGED_HOOK_INSTALLERS.map(([agent]) => agent)
 
 export async function installRemoteManagedAgentHooks(
@@ -132,7 +133,7 @@ export async function installRemoteManagedAgentHooks(
       }
     } catch (error) {
       // Hook failures must not prevent SSH terminals, files, and Git from becoming available.
-      const detail = error instanceof Error ? error.message : String(error)
+      const detail = errorMessage(error)
       console.warn(`[agent-hooks] Remote ${agent} managed hook install threw: ${detail}`)
       results.push({
         agent,

@@ -5,6 +5,7 @@ import type { AgentLaunchRuntime } from '../../../../shared/agent-launch/startup
 import type { CreateWorktreeResult } from '../../../../shared/worktree/create-types'
 import type { Worktree } from '../../../../shared/worktree/types'
 import type { WorktreeStartupLaunch } from '../../../../shared/worktree/creation/launch-types'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import {
   startRuntimeLocalWorktreeTerminals,
@@ -20,7 +21,8 @@ import {
   prepareRuntimeLocalWorktreeSetup,
   resolveRuntimeSetupDecision
 } from './runtime-local-worktree-setup'
-import { blockedWslDistroForPath } from '../../../wsl/filesystem/wsl-unc-access-gate'
+import type { UnattendedSetupTrustContext } from '../../../workspace-hooks/effective-hook-config'
+import { blockedWslGitForPath } from '../../../wsl/filesystem/wsl-unc-access-gate'
 
 export type RuntimeFolderWorktreeSetupDeps = {
   runtimeTarget: () => { wslDistro?: string } | undefined
@@ -42,6 +44,8 @@ export async function prepareFolderWorktreeSetup(args: {
   settings: ReturnType<RuntimeStore['getSettings']>
   runtimeTarget: () => { wslDistro?: string } | undefined
   shouldUseSetupRunner: boolean
+  store?: RuntimeStore
+  trust?: UnattendedSetupTrustContext
 }): Promise<PreparedFolderSetup | { warning: string } | undefined> {
   const { repo, worktree, request } = args
   // A skipped setup needs no file access, so metadata-only creates stay metadata-only.
@@ -49,7 +53,7 @@ export async function prepareFolderWorktreeSetup(args: {
     return undefined
   }
   // Only a create someone started may start the folder's stopped WSL distro.
-  if (!request.wslUserAct && (await blockedWslDistroForPath(repo.path))) {
+  if (!request.wslUserAct && (await blockedWslGitForPath(repo.path))) {
     return { warning: "Setup did not run because the folder's WSL distro isn't running." }
   }
   try {
@@ -60,11 +64,13 @@ export async function prepareFolderWorktreeSetup(args: {
       settings: args.settings,
       runtimeTarget: args.runtimeTarget(),
       shouldUseSetupRunner: args.shouldUseSetupRunner,
+      store: args.store,
+      trust: args.trust,
       identity: { worktreeId: worktree.id, displayName: worktree.displayName }
     })
   } catch (error) {
     console.error(`[hooks] setup preparation failed for ${worktree.path}:`, error)
-    const message = error instanceof Error ? error.message : String(error)
+    const message = errorMessage(error)
     return { warning: `Setup did not run for this folder workspace: ${message}` }
   }
 }

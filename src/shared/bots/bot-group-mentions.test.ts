@@ -1,10 +1,14 @@
 import { describe, expect, it } from 'vitest'
+import { blankMarkdown } from '../markdown/blank-markdown'
 import { formatNativeChatFileReference } from '../native-chat/input/composer/agent-image-paste'
 import {
   botGroupAudience,
+  botGroupDraftAudience,
   botGroupQuotedReplyDraft,
+  botGroupReplyDraft,
   botGroupReplyMentions
 } from './bot-group-mentions'
+import { botGroupPostReach } from './bot-group-post-reach'
 import { BotFailureError } from './bot-failure-copy'
 import type { BotGroup } from './bot-group-schema'
 
@@ -19,6 +23,82 @@ const group: Pick<BotGroup, 'members' | 'replyMode'> = {
   ],
   replyMode: { kind: 'bot', botId: 'bot-bob' }
 }
+
+it.each([
+  ['https://x.org/@Alice', false],
+  ['www.example.org?to=@everyone', false],
+  ['example.org#@everyone', false],
+  ['[profile](https://example.org/@Alice) and @Alice', true],
+  ['@Alice see example.org/@everyone', true]
+])('%j addresses Alice: %s', (text, addressed) => {
+  expect(botGroupAudience(text, group, bots)).toEqual([addressed ? 'bot-alice' : 'bot-bob'])
+  expect(botGroupReplyMentions(text, group, bots, 'bot-bob')).toEqual(
+    addressed ? [{ id: 'bot-alice', start: text.lastIndexOf('@Alice') }] : []
+  )
+})
+
+it.each(['@Alice/@Bob please check', '@Alice#@Bob'])('%j reads a glued mention', (text) => {
+  expect(botGroupReplyMentions(text, group, bots, 'bot-carol')).toEqual([
+    { id: 'bot-alice', start: 0 },
+    { id: 'bot-bob', start: 7 }
+  ])
+  expect(() => botGroupAudience(text, group, bots)).toThrow(
+    new BotFailureError('groupMentionUnavailable')
+  )
+})
+
+it.each([
+  ['thanks~~~ @Alice can you check?', 'bot-alice'],
+  ['안녕~~~ @Alice 확인해줘', 'bot-alice'],
+  ['~~~\n@Alice\n~~~\nplease check', 'bot-bob'],
+  ['  ~~~ts\n@Alice\n  ~~~\nplease check', 'bot-bob'],
+  ['1. - ~~~\n@Alice\n~~~\nplease check', 'bot-bob'],
+  ['~~~\n@Alice', 'bot-bob'],
+  ['~~~ nice ~~~ @Alice', 'bot-alice'],
+  ['note~~~\n~~~~~\n~~~\n@Alice\n~~~~~\n@Bob', 'bot-bob'],
+  ['note~~~\n~~~\nfoo ~~~ bar\n@Alice\n~~~\n@Bob', 'bot-bob']
+])('only a line-leading ~~~ hides a mention: %j reaches %s', (text, reached) => {
+  expect(botGroupAudience(text, group, bots)).toEqual([reached])
+})
+
+it('leaves indented code out of a draft and of its trimmed send', () => {
+  const room = { ...group, replyMode: { kind: 'all' as const } }
+  const both = ['bot-alice', 'bot-bob']
+  const chip = '[Image](orca-image:map) '
+  const reached: [draft: string, ids: string[]][] = [
+    ['Example:\n\n    @everyone here\n    @Alice too\n\n@Bob check', ['bot-bob']],
+    ['Example:\r\n\r\n\t@everyone\r\n@Bob check', ['bot-bob']],
+    ['# Title\n    @everyone\n@Bob check', ['bot-bob']],
+    ['```\nx\n```\n    @everyone\n@Bob check', ['bot-bob']],
+    ['Intro\n    @Bob check', ['bot-bob']],
+    ['- Review\n\n    @Bob check', ['bot-bob']],
+    ['See:\n    ```js\n    a\n\n    @Alice\n    ```\n@Bob check', ['bot-bob']],
+    // The send trims these first spaces, so the room shows these words as prose.
+    ['    @everyone\n\n@Bob check', both],
+    ['    @Alice\n    @Bob', both],
+    [`Compare\n\n${chip.repeat(4)}@Bob check`, ['bot-bob']]
+  ]
+  for (const [draft, ids] of reached) {
+    const sent = draft.trim().replaceAll(chip, '[Image #1] ')
+    expect(botGroupDraftAudience(draft, room, bots), draft).toEqual({ ids, addressed: true })
+    expect(botGroupPostReach(sent, 1, room, bots).audience, draft).toEqual(ids)
+  }
+  // A quoted reply is sent below its quote, which the draft's preview never sees.
+  expect(botGroupDraftAudience('    @Bob look', room, bots)).toEqual({
+    ids: ['bot-bob'],
+    addressed: true
+  })
+  for (const sent of [
+    '> Replying to the earlier message from Alice:\n> hi\n\n    @Bob look',
+    '> Replying to my earlier message:\n> hi\n\nSee:\n\n    @everyone\n\n@Bob check'
+  ]) {
+    expect(botGroupPostReach(sent, 0, room, bots).audience, sent).toEqual(['bot-bob'])
+  }
+  // A reply's blanked code leaves spaces that are no indent.
+  expect(botGroupReplyMentions('Done.\n\n     @Alice check', group, bots, 'bot-bob')).toEqual([
+    { id: 'bot-alice', start: 12 }
+  ])
+})
 
 describe('file references beside quoted prose', () => {
   it.each([
@@ -66,6 +146,43 @@ describe('file references beside quoted prose', () => {
   })
 })
 
+it('keeps a header reply addressed to the shorter name without losing extra mentions', () => {
+  const roster = [
+    { id: 'bot-alice', name: 'Code' },
+    { id: 'bot-bob', name: 'Code Review' }
+  ]
+  const reply = botGroupReplyDraft('bot-alice', 'review this patch', group, roster)
+  expect(botGroupAudience(reply, group, roster)).toEqual(['bot-alice'])
+  expect(reply).toBe('@Code, review this patch')
+  const typedLater = `${botGroupReplyDraft('bot-alice', '', group, roster)}review this patch`
+  expect(botGroupAudience(typedLater, group, roster)).toEqual(['bot-alice'])
+  const remoteMembers = [{ environmentId: 'host', botId: 'other', name: 'Code,' }]
+  const room = { ...group, remoteMembers }
+  const collision = botGroupReplyDraft('bot-alice', 'review this patch', room, roster)
+  expect(botGroupAudience(collision, room, roster)).toEqual(['bot-alice'])
+  const extra = botGroupReplyDraft('bot-alice', 'ask @Code Review', group, roster)
+  expect(extra).toBe('@Code, ask @Code Review')
+  expect(botGroupAudience(extra, group, roster)).toEqual(['bot-alice', 'bot-bob'])
+})
+
+it('reads a double-backtick span as code and names beside it as mentions', async () => {
+  const room = { ...group, replyMode: { kind: 'all' as const } }
+  const reached = {
+    'Heads up ``@everyone`` x, @Bob y': ['bot-bob'],
+    'Ask @Bob about ``run `git status` with @Alice please``': ['bot-bob'],
+    '`x ``y` @Alice `` @Bob': ['bot-alice', 'bot-bob'],
+    '@"/a ``b/x.txt" @Alice see ``y``': ['bot-alice']
+  }
+  for (const [text, ids] of Object.entries(reached)) {
+    expect(botGroupAudience(text, room, bots), text).toEqual(ids)
+    expect(botGroupDraftAudience(text, room, bots), text).toEqual({ ids, addressed: true })
+  }
+  const reply = await blankMarkdown('`x` @Alice please check')
+  expect(botGroupReplyMentions(reply, room, bots, 'bot-bob')).toEqual([
+    { id: 'bot-alice', start: 4 }
+  ])
+})
+
 describe('botGroupQuotedReplyDraft', () => {
   it('leaves a draft that mentions someone as typed', () => {
     expect(botGroupQuotedReplyDraft('bot-alice', '@Bob take this one', group, bots)).toBe(
@@ -77,22 +194,40 @@ describe('botGroupQuotedReplyDraft', () => {
     expect(botGroupQuotedReplyDraft('bot-alice', 'why?', group, bots)).toBe('@Alice why?')
   })
 
+  it('keeps a draft that opens with a heading, fence or quote reaching only the quoted member', () => {
+    for (const [draft, reply] of [
+      ['# Title\n    @Bob x', '@Alice\n\n# Title\n    @Bob x'],
+      ['    # T\n    @everyone', '@Alice\n\n# T\n    @everyone'],
+      ['```\nx\n```\n\n    @everyone', '@Alice\n\n```\nx\n```\n\n    @everyone'],
+      ['> ask @Bob', '@Alice\n\n> ask @Bob']
+    ]) {
+      expect(botGroupQuotedReplyDraft('bot-alice', draft, group, bots)).toBe(reply)
+      expect(botGroupPostReach(reply, 0, group, bots).audience).toEqual(['bot-alice'])
+    }
+  })
+
+  it('sends a draft whose mention continues the quote it opens with as typed', () => {
+    const draft = '> q\n    # T\n    @Bob'
+    expect(botGroupQuotedReplyDraft('bot-alice', draft, group, bots)).toBe(draft)
+  })
+
   it('leaves the draft to the room default once the member has left', () => {
     const departed = { ...group, members: group.members.slice(1) }
     expect(botGroupQuotedReplyDraft('bot-alice', 'why?', departed, bots)).toBe('why?')
     expect(botGroupQuotedReplyDraft('bot-alice', 'why?', group, bots.slice(1))).toBe('why?')
   })
 
-  it('refuses a draft whose start would turn the name into another member', () => {
+  it('addresses the quoted member past a longer name, and refuses a name two members share', () => {
     const roomBots = [...bots, { id: 'bot-alice-bot', name: 'Alice Bot' }]
     const room = {
       ...group,
       members: [...group.members, { botId: 'bot-alice-bot', sessionId: 'session-alice-bot' }]
     }
-    expect(botGroupQuotedReplyDraft('bot-alice', 'Bot, are you there?', room, roomBots)).toBe(null)
-    expect(botGroupQuotedReplyDraft('bot-alice', 'are you there?', room, roomBots)).toBe(
-      '@Alice are you there?'
-    )
+    const reply = '@Alice, Bot, are you there?'
+    expect(botGroupQuotedReplyDraft('bot-alice', 'Bot, are you there?', room, roomBots)).toBe(reply)
+    expect(botGroupAudience(reply, room, roomBots)).toEqual(['bot-alice'])
+    const sharedName = [...bots, { id: 'bot-alice-bot', name: 'Alice' }]
+    expect(botGroupQuotedReplyDraft('bot-alice', 'why?', room, sharedName)).toBe(null)
   })
 })
 

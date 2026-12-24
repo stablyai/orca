@@ -1,4 +1,5 @@
 import { type ComponentProps, useEffect, useRef, useState } from 'react'
+import { getRendererAppPlatform } from '@/app-shell/platform/renderer-app-platform'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import {
@@ -60,6 +61,7 @@ type ProviderUsageRefreshArgs = {
   applyLocalTargetUsage: RosterState['applyLocalTargetUsage']
   isCurrentScope: () => boolean
   isMounted: () => boolean
+  onClaudeRefreshed: (loginWorks: boolean) => void
   onSettled: () => void
 }
 
@@ -71,6 +73,9 @@ async function executeProviderUsageRefresh(args: ProviderUsageRefreshArgs): Prom
       if (args.isMounted() && args.isCurrentScope()) {
         args.applyRemoteUsageSnapshot(scopeEnvironmentId, provider, snapshot.rateLimits)
       }
+      if (provider === 'claude') {
+        args.onClaudeRefreshed(snapshot.rateLimits?.claude?.status === 'ok')
+      }
       return
     }
     const target: RateLimitRuntimeTarget = {
@@ -80,22 +85,29 @@ async function executeProviderUsageRefresh(args: ProviderUsageRefreshArgs): Prom
     const store = useAppStore.getState()
     const liveTarget =
       provider === 'claude' ? store.rateLimits.claudeTarget : store.rateLimits.codexTarget
+    const isLiveTarget = isSameRateLimitTarget(liveTarget, target)
     // Only refresh the desktop's live target directly; otherwise read without retargeting desktop polling.
-    const activeRefresh = isSameRateLimitTarget(liveTarget, target)
-      ? provider === 'claude'
-        ? store.refreshClaudeRateLimitsForTarget(target)
-        : store.refreshCodexRateLimitsForTarget(target)
+    const activeRefresh = isLiveTarget
+      ? (provider === 'claude'
+          ? store.refreshClaudeRateLimitsForTarget(target)
+          : store.refreshCodexRateLimitsForTarget(target)
+        ).then(() => useAppStore.getState().rateLimits[provider])
       : window.api.rateLimits.readUsageForRuntimeTarget(target, [provider], true).then((read) => {
           const stamped = stampTargetUsageReading(read?.[provider], target)
           if (stamped && args.isMounted() && args.isCurrentScope()) {
             args.applyLocalTargetUsage(provider, stamped)
           }
+          return stamped
         })
-    const inactiveRefresh =
-      provider === 'claude'
-        ? store.fetchInactiveClaudeAccountUsage(false, true)
-        : store.fetchInactiveCodexAccountUsage(true)
-    await Promise.allSettled([activeRefresh, inactiveRefresh])
+    if (provider === 'claude') {
+      const [active] = await Promise.allSettled([activeRefresh])
+      args.onClaudeRefreshed(active.status === 'fulfilled' && active.value?.status === 'ok')
+      if (!(isLiveTarget && window.api.rateLimits.claudeTargetRefreshIncludesInactive)) {
+        await Promise.allSettled([store.fetchInactiveClaudeAccountUsage(false, true)])
+      }
+    } else {
+      await Promise.allSettled([activeRefresh, store.fetchInactiveCodexAccountUsage(true)])
+    }
   } catch {
     // Errors keep the last good reading; the host stream or store publishes any failure state.
   } finally {
@@ -169,6 +181,21 @@ export function useAccountsPaneUsageActions(
       applyLocalTargetUsage: roster.applyLocalTargetUsage,
       isCurrentScope: () => currentScopeKeyRef.current === scopeAtStart,
       isMounted: () => mountedRef.current,
+      onClaudeRefreshed: (loginWorks) => {
+        // Local macOS and Linux owners report no platform.
+        const ownerPlatform =
+          model.accountVisibilityOptions.ownerPlatform ??
+          (isRemoteAccountScope ? null : getRendererAppPlatform())
+        if (
+          mountedRef.current &&
+          currentScopeKeyRef.current === scopeAtStart &&
+          model.claudeAccounts.systemDefaultNeedsSignIn &&
+          // macOS drops the roster's warning on a timer, signed in or not; other hosts check the login file.
+          (loginWorks || ownerPlatform !== 'darwin')
+        ) {
+          roster.reloadRoster()
+        }
+      },
       onSettled: () => {
         activeSet.delete(scopeAtStart)
         if (mountedRef.current && currentScopeKeyRef.current === scopeAtStart) {

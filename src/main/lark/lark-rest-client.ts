@@ -1,6 +1,7 @@
 // Typed Feishu/Lark Open API client built on plain fetch transport.
-import { randomUUID } from 'node:crypto'
 import type { LarkGroupMsgStatus, LarkRegion } from '../../shared/connector-bot-lark-contract'
+import { larkIdempotencyUuid } from './lark-message-text'
+export { larkIdempotencyUuid }
 import {
   asLarkNumber,
   asLarkRecord,
@@ -11,7 +12,9 @@ import {
   type LarkRestClientOptions
 } from './lark-http-transport'
 import { probeLarkAccess } from './lark-probe-error'
-import { decodeLarkMentions, type LarkMessageMention } from './lark-ws-events'
+import { decodeListedLarkMessage, type LarkListedMessage } from './lark-ws-events'
+
+export type { LarkListedMessage } from './lark-ws-events'
 
 export {
   isLarkAuthError,
@@ -30,20 +33,6 @@ export type LarkMessageResult = {
 }
 export type LarkChatSummary = { chatId: string; name: string; avatar?: string }
 export type LarkChatMember = { openId: string; name: string }
-export type LarkListedMessage = {
-  messageId: string
-  rootId?: string
-  parentId?: string
-  threadId?: string
-  chatId?: string
-  msgType: string
-  createTime?: string
-  deleted?: boolean
-  senderId?: string
-  senderType?: string
-  bodyContent?: string
-  mentions?: LarkMessageMention[]
-}
 export type LarkAccessProbeResult = {
   status: 'connected' | 'pending_admin' | 'pending_enable' | 'auth_error'
   botOpenId?: string
@@ -111,9 +100,10 @@ export class LarkRestClient {
   getTenantAccessToken(forceRefresh = false): Promise<string> {
     return this.transport.getTenantAccessToken(forceRefresh)
   }
-  authedGet(path: string): Promise<LarkRawRecord> {
-    return this.transport.authedJson('GET', path)
+  authedGet(path: string, options?: { maxRateLimitRetries?: number }): Promise<LarkRawRecord> {
+    return this.transport.authedJson('GET', path, undefined, options)
   }
+  authedPut = (path: string, body: unknown) => this.transport.authedJson('PUT', path, body)
 
   async getBotInfo(): Promise<LarkBotInfo> {
     const raw = await this.transport.authedJson('GET', '/open-apis/bot/v3/info')
@@ -137,7 +127,7 @@ export class LarkRestClient {
       receive_id: input.receiveId,
       msg_type: input.msgType,
       content: toContent(input.content),
-      uuid: input.uuid ?? randomUUID()
+      uuid: larkIdempotencyUuid(input.uuid)
     }
     return parseMessageResult(
       asLarkRecord((await this.transport.authedJson('POST', path, body)).data)
@@ -156,21 +146,43 @@ export class LarkRestClient {
       msg_type: input.msgType,
       content: toContent(input.content),
       ...(input.replyInThread ? { reply_in_thread: true } : {}),
-      uuid: input.uuid ?? randomUUID()
+      uuid: larkIdempotencyUuid(input.uuid)
     }
     return parseMessageResult(
       asLarkRecord((await this.transport.authedJson('POST', path, body)).data)
     )
   }
 
-  async patchCardMessage(messageId: string, card: string | LarkRawRecord): Promise<void> {
-    await this.transport.authedJson('PATCH', `/open-apis/im/v1/messages/${enc(messageId)}`, {
-      content: toContent(card)
-    })
+  async patchCardMessage(
+    messageId: string,
+    card: string | LarkRawRecord,
+    options?: { maxRateLimitRetries?: number }
+  ): Promise<void> {
+    await this.transport.authedJson(
+      'PATCH',
+      `/open-apis/im/v1/messages/${enc(messageId)}`,
+      { content: toContent(card) },
+      options
+    )
   }
 
   async deleteMessage(messageId: string): Promise<void> {
     await this.transport.authedJson('DELETE', `/open-apis/im/v1/messages/${enc(messageId)}`)
+  }
+
+  async getMessage(
+    messageId: string,
+    options?: {
+      maxRateLimitRetries?: number
+      timeoutMs?: number
+      cardMsgContentType?: 'user_card_content'
+    }
+  ): Promise<LarkListedMessage[]> {
+    const card = options?.cardMsgContentType
+    // Without user_id_type: asking for open_id returns a tagged bot's app id in its place.
+    const path = `/open-apis/im/v1/messages/${enc(messageId)}${card ? `?card_msg_content_type=${card}` : ''}`
+    const res = await this.transport.authedJson('GET', path, undefined, options)
+    return mapPageItems(asLarkRecord(res.data), decodeListedLarkMessage).items
   }
 
   async listMessages(input: {
@@ -180,40 +192,22 @@ export class LarkRestClient {
     pageSize?: number
     pageToken?: string
     maxRateLimitRetries?: number
+    timeoutMs?: number
+    cardMsgContentType?: 'user_card_content'
   }): Promise<PageResult<LarkListedMessage>> {
     const q = pageQuery(
       {
         container_id_type: input.containerIdType ?? 'chat',
         container_id: input.containerId,
         ...(input.sortType ? { sort_type: input.sortType } : {}),
+        ...(input.cardMsgContentType ? { card_msg_content_type: input.cardMsgContentType } : {}),
         page_size: String(input.pageSize ?? 20)
       },
       input.pageToken
     )
     const path = `/open-apis/im/v1/messages?${q}`
     const res = await this.transport.authedJson('GET', path, undefined, input)
-    return mapPageItems(asLarkRecord(res.data), (rec) => {
-      const messageId = asLarkString(rec.message_id)
-      if (!messageId) {
-        return null
-      }
-      const sender = asLarkRecord(rec.sender)
-      const mentions = decodeLarkMentions(rec.mentions)
-      return {
-        messageId,
-        rootId: asLarkString(rec.root_id),
-        parentId: asLarkString(rec.parent_id),
-        threadId: asLarkString(rec.thread_id),
-        chatId: asLarkString(rec.chat_id),
-        msgType: asLarkString(rec.msg_type) ?? 'text',
-        createTime: asLarkString(rec.create_time),
-        ...(rec.deleted === true ? { deleted: true } : {}),
-        senderId: asLarkString(sender?.id),
-        senderType: asLarkString(sender?.sender_type),
-        bodyContent: asLarkString(asLarkRecord(rec.body)?.content),
-        ...(mentions.length > 0 ? { mentions } : {})
-      }
-    })
+    return mapPageItems(asLarkRecord(res.data), decodeListedLarkMessage)
   }
 
   async addReaction(messageId: string, emojiType: string): Promise<{ reactionId: string }> {

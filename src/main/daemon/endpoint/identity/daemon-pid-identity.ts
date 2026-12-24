@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs'
+import { readFile } from 'node:fs/promises'
 import { getDaemonPidPath } from '../../launch/daemon-spawner'
 import { parseDaemonPidFile, type ParsedDaemonPid } from './daemon-pid-file-parse'
 import { getPsProcessIdentityAsync, type ProcessIdentity } from './daemon-process-identity-query'
@@ -8,6 +9,7 @@ import {
   getProcessStartedAtMs,
   startTimesWithinTolerance
 } from './daemon-process-start-time'
+import { readDaemonProcessIncarnation } from './daemon-ready-identity'
 import { PROTOCOL_VERSION } from '../../protocol/daemon-protocol-version'
 import {
   isStartupDiagnosticsEnabled,
@@ -152,16 +154,42 @@ async function queryWindowsProcessIdentity(pid: number): Promise<ProcessIdentity
   }
 }
 
+type RecordedDaemonStart = Pick<ParsedDaemonPid, 'startedAtMs'> &
+  Partial<Pick<ParsedDaemonPid, 'linuxStartTicks' | 'bootId'>>
+
+/** Linux start ticks and boot_id survive the btime drift that skews wall-clock start times. */
+async function matchRecordedLinuxIncarnation(
+  pid: number,
+  recorded: RecordedDaemonStart
+): Promise<DaemonProcessIdentity | null> {
+  // Single-field records fall back to btime; daemon-incarnation-evidence treats them as unknown.
+  if (!recorded.linuxStartTicks || !recorded.bootId) {
+    return null
+  }
+  const actual = await readDaemonProcessIncarnation(pid)
+  if (!actual) {
+    return null
+  }
+  return actual.linuxStartTicks === recorded.linuxStartTicks && actual.bootId === recorded.bootId
+    ? 'match'
+    : 'mismatch'
+}
+
+type ExpectedDaemonProcess = {
+  socketPath: string
+  tokenPath: string
+  recorded: RecordedDaemonStart
+  launchSocketPath?: string | null
+  launchTokenPath?: string | null
+  requiredLaunchNonce?: string
+  expectedLaunchNonce?: string
+}
+
 export async function inspectDaemonProcessIdentity(
   pid: number,
-  socketPath: string,
-  tokenPath: string,
-  startedAtMs: number | null,
-  launchSocketPath?: string | null,
-  launchTokenPath?: string | null,
-  requiredLaunchNonce?: string,
-  expectedLaunchNonce?: string
+  expected: ExpectedDaemonProcess
 ): Promise<DaemonProcessIdentity> {
+  const { recorded, requiredLaunchNonce } = expected
   const probeSignalZero = (): 'alive' | 'exited' | 'denied' => {
     try {
       process.kill(pid, 0)
@@ -180,22 +208,28 @@ export async function inspectDaemonProcessIdentity(
   const matches = (commandLine: string) =>
     commandLineMatchesDaemon(
       commandLine,
-      socketPath,
-      tokenPath,
-      launchSocketPath,
-      launchTokenPath,
+      expected.socketPath,
+      expected.tokenPath,
+      expected.launchSocketPath,
+      expected.launchTokenPath,
       requiredLaunchNonce,
-      expectedLaunchNonce
+      expected.expectedLaunchNonce
     )
-  const verdict = (
+  const verdict = async (
     cmdMatches: boolean,
     actualStartedAtMs: number | null,
     toleranceMs: number
-  ): DaemonProcessIdentity => {
+  ): Promise<DaemonProcessIdentity> => {
     if (!cmdMatches) {
       return 'mismatch'
     }
-    if (startTimesWithinTolerance(actualStartedAtMs, startedAtMs, toleranceMs, requireStart)) {
+    const incarnation = await matchRecordedLinuxIncarnation(pid, recorded)
+    if (incarnation) {
+      return incarnation
+    }
+    if (
+      startTimesWithinTolerance(actualStartedAtMs, recorded.startedAtMs, toleranceMs, requireStart)
+    ) {
       return 'match'
     }
     // Matching live PID and argv with unavailable or skewed start time cannot authorize a kill or prove exit.
@@ -216,8 +250,8 @@ export async function inspectDaemonProcessIdentity(
   }
 
   try {
-    const cmdline = readFileSync(`/proc/${pid}/cmdline`, 'utf8')
-    return verdict(matches(cmdline), getProcessStartedAtMs(pid), START_TIME_TOLERANCE_MS)
+    const cmdline = await readFile(`/proc/${pid}/cmdline`, 'utf8')
+    return await verdict(matches(cmdline), getProcessStartedAtMs(pid), START_TIME_TOLERANCE_MS)
   } catch {
     const identity = await getPsProcessIdentityAsync(pid)
     if (!identity) {
@@ -282,14 +316,13 @@ export async function readVerifiedDaemonPid(
 
   if (
     !parsedPid ||
-    (await inspectDaemonProcessIdentity(
-      parsedPid.pid,
+    (await inspectDaemonProcessIdentity(parsedPid.pid, {
       socketPath,
       tokenPath,
-      parsedPid.startedAtMs,
-      parsedPid.launchSocketPath,
-      parsedPid.launchTokenPath
-    )) !== 'match'
+      recorded: parsedPid,
+      launchSocketPath: parsedPid.launchSocketPath,
+      launchTokenPath: parsedPid.launchTokenPath
+    })) !== 'match'
   ) {
     return null
   }

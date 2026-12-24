@@ -10,13 +10,13 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useBots, useCardBot } from '@/lib/bot-catalog'
 import { useSharedBotHostOf } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { cn } from '@/lib/class-names'
-import { BotAvatar, BotAvatarTile } from '../bots/BotAvatar'
-import { BOT_MASCOT_URLS } from '../bots/bot-mascots'
+import { BotAvatar, BotAvatarTile } from '../bots/avatars/BotAvatar'
+import { BOT_MASCOT_URLS } from '../bots/avatars/bot-mascots'
 import { botErrorMessage } from '../bots/bot-presentation'
 import { useBotOfferCard } from '../bots/use-bot-offer-card'
 import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
-import { NativeChatBotOfferHost } from './NativeChatBotOfferHost'
+import { BotOfferWarning, NativeChatBotOfferHost } from './NativeChatBotOfferHost'
 import { isBotMascotId } from '../../../../shared/bot-avatar'
 import { botInitial } from '../../../../shared/bots/bot-avatar-fallback'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
@@ -26,7 +26,7 @@ import { chatUnavailableLabel } from '../agent/launch-menu/agent-menu-row-presen
 import { useBotOfferAgentCheck } from '../bots/use-bot-offer-agent-check'
 
 const LazyNewBotDialog = lazy(() =>
-  import('../bots/NewBotDialog').then((module) => ({ default: module.NewBotDialog }))
+  import('../bots/create/NewBotDialog').then((module) => ({ default: module.NewBotDialog }))
 )
 import type { Bot } from '../../../../shared/bot-types'
 import {
@@ -246,7 +246,10 @@ function OfferCard({
               <NativeChatOfferActions offer={answering} />
             )
           ) : view.line.kind === 'deleted' && !card.checkCreation ? undefined : (
-            <NativeChatCardActions stretchOnNarrow={false}>
+            <NativeChatCardActions
+              stretchOnNarrow={false}
+              start={card.blockedHint && <BotOfferWarning message={card.blockedHint} />}
+            >
               {card.checkCreation ? (
                 <Button
                   type="button"
@@ -367,9 +370,7 @@ function OfferCard({
             onOpenChange={setEditing}
             proposal={proposal}
             offerAcceptance={card.dialog}
-            initialSetup={
-              proposal.agent ? { agent: proposal.agent, launch: proposal.launch } : undefined
-            }
+            initialSetup={agent ? { agent: agent.agent, launch: proposal.launch } : undefined}
             agentAskedBy={proposal.agent ? proposer.name : undefined}
             origin={botCreateOfferOrigin(proposal, proposer.name, say, (text) =>
               botTemplateText(text, t)

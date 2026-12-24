@@ -15,6 +15,7 @@ import { groupTakesOver } from './bot-group-follow-up-delivery'
 import type { Bot } from '../../shared/bot-types'
 import { runKeyedSerializedOperation } from '../../shared/concurrency/keyed-serialized-operations'
 import { startBotSession } from './bot-chat-session'
+import { followNewBotGroupSeats } from './bot-home-permission-sync'
 import type { BotGroupRuntime } from './bot-group-runtime'
 import * as remote from './bot-group-remote'
 import { closeMemberChat } from './bot-mail-chat'
@@ -166,13 +167,11 @@ export function createBotGroupThread(
     if (previous.members.length === 0) {
       throw new BotFailureError('groupEmptyBeforeThread')
     }
-    const members = await startMembers(
+    const bots = requireGroupBots(
       groups,
-      requireGroupBots(
-        groups,
-        previous.members.map((member) => member.botId)
-      )
+      previous.members.map((member) => member.botId)
     )
+    const members = await startMembers(groups, bots)
     const threadId = `bot-group-thread-${randomUUID()}`
     const group: BotGroup = {
       ...previous,
@@ -314,6 +313,8 @@ async function startMembers(
     await closeSessions(groups, members)
     throw failed.reason
   }
+  // Not awaited: the save waits on the bot controller, whose delete waits on this group's queue.
+  void followNewBotGroupSeats(groups.runtime, bots, members)
   return members
 }
 

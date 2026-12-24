@@ -47,7 +47,10 @@ export function renderSidebarFeedRows(
   forceCollapseHosts = false
 ): Pick<SidebarFeedRows, 'rows' | 'sectionRows'> {
   if (planned.projectWindowScope) {
-    const collapsed = filterCollapsedGroupsForProjectWindow(collapsedGroups)
+    const collapsed = filterCollapsedGroupsForProjectWindow(
+      collapsedGroups,
+      planned.projectWindowScope
+    )
     const rawRows = planned.plan.render(collapsed)
     const rows = filterRowsForProjectWindow(rawRows, planned.projectWindowScope)
     return { rows, sectionRows: rows }
@@ -87,6 +90,7 @@ export function sectionSidebarFeedRows(
         rows: sectioned,
         plannedRows: rows,
         collapsedGroups: collapsed,
+        defaultHostId: view.defaultHostId,
         scopeLaneKeys:
           !view.groupProjectsByHost ||
           getVisibleSidebarHostIds(view.visibleWorkspaceHostIds, view.workspaceHostScope) !==

@@ -8,6 +8,7 @@ import {
   clearHostQuitPending,
   markHostQuitPending
 } from '../../../startup/quit/host-shutdown-state'
+import * as incarnationEvidence from '../../endpoint/identity/daemon-incarnation-evidence'
 import * as pidIdentity from '../../endpoint/identity/daemon-pid-identity'
 import * as processIdentityQuery from '../../endpoint/identity/daemon-process-identity-query'
 import {
@@ -219,6 +220,14 @@ it('tracks freshest raw hello through disconnect for restart teardown and propag
   }
 })
 
+// A signal-live or EPERM PID alone proves nothing; argv and start time identify the live daemon.
+const proveSignalLivePidIsDaemon = () =>
+  vi.spyOn(incarnationEvidence, 'probeDaemonProcessIdentity').mockResolvedValue({
+    state: 'present',
+    reason: 'macos_identity_match',
+    evidenceSources: ['process_command_line']
+  })
+
 it('distinguishes unverified/skewed start time from exit, handles missing/torn expected records, and preserves PID claims on unknown/logging errors', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'orca-stale-r34-'))
   const socketPath = getDaemonSocketPath(dir)
@@ -243,15 +252,12 @@ it('distinguishes unverified/skewed start time from exit, handles missing/torn e
         try {
           if (process.platform !== 'win32') {
             expect(
-              await pidIdentity.inspectDaemonProcessIdentity(
-                liveOwner.pid,
+              await pidIdentity.inspectDaemonProcessIdentity(liveOwner.pid, {
                 socketPath,
                 tokenPath,
-                liveOwner.startedAtMs,
-                undefined,
-                undefined,
-                liveOwner.launchNonce
-              )
+                recorded: liveOwner,
+                requiredLaunchNonce: liveOwner.launchNonce
+              })
             ).toBe('unknown')
           }
         } finally {
@@ -276,7 +282,7 @@ it('distinguishes unverified/skewed start time from exit, handles missing/torn e
         expect(absentCalls).toBe(0)
         expect(existsSync(pidPath)).toBe(true)
 
-        // M3 (initial unknown + missing socket + throwing console.warn): MUST preserve PID claim.
+        // M3 (initial unknown + unverifiable socket + throwing console.warn): MUST preserve PID claim.
         const warnThrow = vi.spyOn(console, 'warn').mockImplementation(() => {
           throw new Error('broken stderr')
         })
@@ -284,7 +290,7 @@ it('distinguishes unverified/skewed start time from exit, handles missing/torn e
           expect(
             await killStaleDaemon(dir, socketPath, tokenPath, undefined, {
               expectedOwner: liveOwner,
-              probeEndpoint: async () => 'refused',
+              probeEndpoint: async () => 'unknown',
               onOwnerConfirmedAbsent: () => {
                 absentCalls++
               }
@@ -295,6 +301,13 @@ it('distinguishes unverified/skewed start time from exit, handles missing/torn e
         } finally {
           warnThrow.mockRestore()
         }
+        // An owner that cannot be identified stops blocking once nothing can serve the endpoint.
+        expect(
+          await killStaleDaemon(dir, socketPath, tokenPath, undefined, {
+            expectedOwner: liveOwner,
+            probeEndpoint: async () => 'refused'
+          })
+        ).toEqual({ killed: false, liveOwnerSurvived: false })
       } finally {
         inspectUnknown.mockRestore()
       }
@@ -302,6 +315,7 @@ it('distinguishes unverified/skewed start time from exit, handles missing/torn e
       // Round 34 M2: captured live expectedOwner with missing or empty/torn pidPath on missing socket
       // MUST preserve liveOwnerSurvived=true and keep the empty record intact.
       await rm(pidPath, { force: true })
+      const inspectLive = proveSignalLivePidIsDaemon()
       expect(
         await killStaleDaemon(dir, socketPath, tokenPath, undefined, {
           expectedOwner: liveOwner,
@@ -325,6 +339,7 @@ it('distinguishes unverified/skewed start time from exit, handles missing/torn e
       ).toEqual({ killed: false, liveOwnerSurvived: true })
       expect(absentCalls).toBe(0)
       expect(existsSync(pidPath)).toBe(true)
+      inspectLive.mockRestore()
     } finally {
       killLiveSpy.mockRestore()
     }
@@ -518,6 +533,7 @@ it('distinguishes unverified/skewed start time from exit, handles missing/torn e
     const killEperm = vi.spyOn(process, 'kill').mockImplementation(() => {
       throw Object.assign(new Error('EPERM'), { code: 'EPERM' })
     })
+    const inspectGuardA = proveSignalLivePidIsDaemon()
     try {
       for (const variant of ['restart-enoent', 'stale-torn'] as const) {
         await rm(pidPath, { force: true })
@@ -555,6 +571,7 @@ it('distinguishes unverified/skewed start time from exit, handles missing/torn e
       }
     } finally {
       killEperm.mockRestore()
+      inspectGuardA.mockRestore()
     }
 
     // M2: adopted process passes initial signal 0 then exits (ESRCH) during async ps lookup -> 'mismatch' (not 'unknown').
@@ -571,15 +588,12 @@ it('distinguishes unverified/skewed start time from exit, handles missing/torn e
     try {
       if (process.platform !== 'win32') {
         expect(
-          await pidIdentity.inspectDaemonProcessIdentity(
-            2_147_483_647,
+          await pidIdentity.inspectDaemonProcessIdentity(2_147_483_647, {
             socketPath,
             tokenPath,
-            1_000,
-            undefined,
-            undefined,
-            'm2-nonce'
-          )
+            recorded: { startedAtMs: 1_000 },
+            requiredLaunchNonce: 'm2-nonce'
+          })
         ).toBe('mismatch')
       }
     } finally {
@@ -606,7 +620,7 @@ it('preserves eligible uncertain predecessor across restart or throttle and flus
       let spawner!: DaemonSpawner
       spawner = new DaemonSpawner({
         runtimeDir: dir,
-        launcher: async (_s, _t, _p, _n, _sig, _o, _c, _r, onIncumbentReplaced) => {
+        launcher: async ({ onIncumbentReplaced }) => {
           step++
           if (step === 1) {
             return {
@@ -665,7 +679,7 @@ it('preserves eligible uncertain predecessor across restart or throttle and flus
     let tSpawner!: DaemonSpawner
     tSpawner = new DaemonSpawner({
       runtimeDir: dir,
-      launcher: async (_s, _t, _p, _n, _sig, _o, _c, _r, onIncumbentReplaced) => {
+      launcher: async ({ onIncumbentReplaced }) => {
         tStep++
         if (tStep === 1) {
           return {
