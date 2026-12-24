@@ -32,13 +32,13 @@ export class SubagentKillWatch {
 
   // Attach before baseline metadata reads so kills landing during admission or emit are never missed.
   prepareForMember(id: string): void {
-    if (this.watcher === null && !this.attachDisabled) {
-      if (
-        !this.tryAttach('subagents', this.subagentsDir) &&
-        !this.tryAttach('parent', this.parentDir)
-      ) {
-        this.attachDisabled = true
-      }
+    if (
+      this.watcher === null &&
+      !this.attachDisabled &&
+      !this.tryAttach('subagents', this.subagentsDir) &&
+      !this.tryAttach('parent', this.parentDir)
+    ) {
+      this.attachDisabled = true
     }
     this.pendingAdmissionId = id
   }

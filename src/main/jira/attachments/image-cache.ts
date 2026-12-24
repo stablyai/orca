@@ -212,20 +212,6 @@ export function getCachedAttachmentBytes(
   return image === null ? null : imageBytes(image)
 }
 
-export function getCachedAttachmentDataUrl(siteId: string, attachmentId: string): string | null {
-  const image = getCachedImage(siteId, attachmentId)
-  return image === null ? null : imageDataUrl(image)
-}
-
-export function setCachedAttachmentDataUrl(args: {
-  siteId: string
-  attachmentId: string
-  dataUrl: string
-  byteSize: number
-}): void {
-  setCachedImage({ ...args, image: args.dataUrl })
-}
-
 export async function loadAttachmentDataUrlWithCache(args: {
   siteId: string
   attachmentId: string
@@ -281,19 +267,4 @@ export function clearAttachmentImagesForSite(siteId?: string): void {
   if (cache.size === 0) {
     clearExpiryTimer()
   }
-}
-
-/** @internal — test-only */
-export function _resetAttachmentImageCache(): void {
-  clearExpiryTimer()
-  cache.clear()
-  inFlight.clear()
-  epochTicker = 0
-  globalEpoch = 0
-  siteEpoch.clear()
-}
-
-/** @internal — test-only */
-export function _getAttachmentImageCacheSize(): number {
-  return cache.size
 }

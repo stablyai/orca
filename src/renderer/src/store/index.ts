@@ -1,11 +1,15 @@
+import { setAgentFullAccessPolicy } from '../../../shared/agent-launch/permissions/agent-full-access-policy'
+import {
+  isOrcaCloudTeamFeatureBlocked,
+  ORCA_CLOUD_TEAM_POLICY_FLAGS
+} from '../../../shared/orca-profiles/orca-cloud-team-policy'
 import { logActiveWorkspaceChanges } from './active-workspace-change-log'
 import { bindAppRuntimeStatusStore } from './slices/runtime-status/views/app-runtime-status-binding'
 import { bindAppKeyedStores } from './keyed-subscriptions/keyed-store-sync'
 import { withStatusTransaction } from './status-transaction/status-transaction-boundary'
 import { withBrowserInitializationPresentations } from './slices/browser/hosts/browser-initialization-presentation-store'
 import { registerTerminalNoticeShutdownReader } from '@/components/terminal-pane/pty-transport/delivery/pty-notice-exit'
-import { registerStructuredSelectionCatalogStore } from '@/lib/agent-session/options/structured-agent-session-selection-controller'
-import { canOfferHttpLinkGroupAction } from '@/lib/browser/navigation/http-link-in-group-availability'
+import { registerStoreReaders } from './register-store-readers'
 import type { StateCreator } from 'zustand'
 import { createChunkedStore } from './create-chunked-store'
 import type { AppState } from './types'
@@ -66,13 +70,6 @@ import { createWorkspaceAttentionSlice } from './slices/workspace-attention/work
 import { createTeammateViewSlice } from './slices/teammate-view/teammate-view-slice'
 import { e2eConfig } from '@/app-shell/startup/e2e-config'
 import type { createWebRuntimeSessionTerminal } from '@/runtime/hosted-terminals/creation/web-runtime-terminal-creation'
-import {
-  registerHttpLinkStoreAccessor,
-  registerHttpLinkGroupActionAvailability,
-  registerWorkspaceHttpLinkBrowserOpener
-} from '@/lib/browser/navigation/http-link-routing'
-import { registerAppHttpLinkStateAccessor } from '@/lib/browser/navigation/app-http-link-open'
-import { registerServerPortForwardStateAccessor } from '@/lib/workspace-ports/server-port-forward-support'
 import { installStoreListenerCensus } from './diagnostics/store-listener-census'
 import { installSettledSortEpoch } from './slices/ui/settled-sort-epoch'
 import { installTaskOpenActLeaveSpend } from './slices/ui/task-open-act-leave'
@@ -82,13 +79,11 @@ import { withReactCommitCascadeWriteProbe } from './diagnostics/react-commit-cas
 import { withStoreIdentityChurnProbe } from './diagnostics/store-identity-churn-probe'
 import { withEditorBufferRecords } from './slices/editor/buffers/editor-buffer-record-lifecycle'
 import { withAgentConversationRetention } from './slices/agent-status/conversation/agent-conversation-retention'
-import { attachEditorBufferIdentityEvents } from './slices/editor/buffers/editor-buffer-identity-events'
 import {
   registerRendererMemoryProfileContributor,
   summarizeStateCollectionSizes
 } from '@/diagnostics/memory/renderer-memory-profile'
 import { estimateStateCollectionKB } from '@/diagnostics/memory/state-collection-byte-estimate'
-import { registerWindowsPathAccessEnvironments } from '@/lib/files/os-open/windows-path-access'
 import { STORE_OBSERVER_INSTALLERS } from './store-observer-installers'
 
 // Dev-only churn probe cannot be armed in shipped builds; avoid its per-write wrapper. Cascade probe stays enabled for field crash telemetry.
@@ -183,6 +178,12 @@ export const useAppStore = createChunkedStore<AppState>()(
 
 bindAppRuntimeStatusStore(useAppStore)
 bindAppKeyedStores(useAppStore)
+setAgentFullAccessPolicy(() =>
+  isOrcaCloudTeamFeatureBlocked(
+    useAppStore.getState().orcaProfileAuthStatus,
+    ORCA_CLOUD_TEAM_POLICY_FLAGS.agentFullAccess
+  )
+)
 
 registerTerminalNoticeShutdownReader(
   (ptyId) => (useAppStore.getState().pendingPtyShutdownIds[ptyId] ?? 0) > 0
@@ -192,55 +193,7 @@ for (const install of STORE_OBSERVER_INSTALLERS) {
   install(useAppStore)
 }
 
-registerStructuredSelectionCatalogStore({
-  read: useAppStore.getState,
-  subscribe: useAppStore.subscribe
-})
-registerHttpLinkStoreAccessor(() => useAppStore.getState(), useAppStore.subscribe)
-registerHttpLinkGroupActionAvailability((request) =>
-  canOfferHttpLinkGroupAction(useAppStore.getState(), request)
-)
-registerAppHttpLinkStateAccessor(() => useAppStore.getState())
-registerServerPortForwardStateAccessor(() => useAppStore.getState())
-attachEditorBufferIdentityEvents(() => useAppStore.getState())
-registerWindowsPathAccessEnvironments(() => useAppStore.getState().runtimeEnvironments)
-registerWorkspaceHttpLinkBrowserOpener(async (request) => {
-  const { openWorkspaceBrowserTab, openWorkspaceBrowserTabForLink } =
-    await import('@/lib/browser/workspace/workspace-browser-tab-open')
-  if (request.linkContext) {
-    const outcome = await openWorkspaceBrowserTabForLink({
-      ...request,
-      linkContext: request.linkContext
-    })
-    if (
-      outcome.status === 'failed' ||
-      (outcome.status === 'refused' && !request.linkContext.linkIntent?.targetGroupId)
-    ) {
-      const { intentPresentation, openFailure } =
-        await import('@/lib/browser/workspace/workspace-browser-tab-presentation')
-      throw openFailure(
-        intentPresentation(request.intent, request.url).error,
-        `link open ${outcome.status}`,
-        undefined,
-        outcome.status === 'refused'
-          ? { kind: 'link-blocked' }
-          : outcome.status === 'failed' && outcome.cause === 'client-create-rejected'
-            ? { kind: 'host-error', stage: 'create', code: 'client_create_rejected' }
-            : null
-      )
-    }
-    if (
-      request.linkContext.linkIntent?.targetGroupId &&
-      (outcome.status === 'refused' || outcome.status === 'unsupported')
-    ) {
-      const { showLinkOpenInGroupRefusedToast } =
-        await import('@/components/terminal-pane/links/files/terminal-file-open-in-group-toast')
-      showLinkOpenInGroupRefusedToast()
-    }
-    return outcome.status === 'opened' ? outcome.result.browserPageId : null
-  }
-  return openWorkspaceBrowserTab(request)
-})
+registerStoreReaders(useAppStore)
 
 // Name largest slices in renderer_memory_highwater breadcrumbs so OOM reports identify growth without local repro.
 registerRendererMemoryProfileContributor('store', () =>

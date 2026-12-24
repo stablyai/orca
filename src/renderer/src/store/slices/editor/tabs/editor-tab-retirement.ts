@@ -1,8 +1,10 @@
 import { closedEditorTabOrder } from '../closing/recently-closed-editor-tabs'
 import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
-import type { AppState } from '../../../types'
-import type { EditorSet, EditorGet } from '../types/editor-set-get'
-import { createRecentlyClosedTabPositionIndex } from '../../tabs/recently-closed-tab-position'
+import type { AppState, AppStoreGet, AppStoreSet } from '../../../types'
+import {
+  createRecentlyClosedTabPositionIndex,
+  type RecentlyClosedTabPosition
+} from '../../tabs/recently-closed-tab-position'
 import { pushRecentlyClosedTabKind } from '../../tabs/recently-closed-tabs'
 import { MAX_RECENT_CLOSED_EDITOR_TABS, type OpenFile } from '../types/open-file'
 import { shouldDeleteUntouchedUntitledFile } from './untitled-file-cleanup'
@@ -22,8 +24,8 @@ export function shouldRememberEditorTab(file: OpenFile, drafts: AppState['editor
 
 /** Capture placements before their groups disappear; a bulk close publishes history once. */
 export function editorTabsRetirement(
-  set: EditorSet,
-  get: EditorGet,
+  set: AppStoreSet,
+  get: AppStoreGet,
   before: AppState,
   tabs: readonly Tab[],
   options?: { readonly discardUnsavedDraft?: boolean }
@@ -53,7 +55,12 @@ export function editorTabsRetirement(
       let history = state.recentlyClosedEditorTabsByWorktree
       let kinds = state.recentlyClosedTabKindsByWorktree
       const counts = new Map<string, number>()
-      for (const { tab, file, position } of closed) {
+      // Push right to left so the leftmost tab is newest: pre-close positions only rebuild the order
+      // when reopen restores left to right, as close-all does.
+      const rightToLeft = closed.toSorted(
+        (a, b) => positionKey(b.position) - positionKey(a.position)
+      )
+      for (const { tab, file, position } of rightToLeft) {
         if (!shouldRememberEditorTab(file, before.editorDrafts)) {
           continue
         }
@@ -106,9 +113,13 @@ export function editorTabsRetirement(
   }
 }
 
+function positionKey(position: RecentlyClosedTabPosition | undefined): number {
+  return position?.groupIndex ?? position?.tabBarIndex ?? -1
+}
+
 export function editorTabRetirement(
-  set: EditorSet,
-  get: EditorGet,
+  set: AppStoreSet,
+  get: AppStoreGet,
   before: AppState,
   tab: Tab,
   options?: { readonly discardUnsavedDraft?: boolean }
@@ -117,7 +128,7 @@ export function editorTabRetirement(
 }
 
 export function releaseUnreferencedEditorContent(
-  get: EditorGet,
+  get: AppStoreGet,
   entityId: string,
   placementWorkspaceId?: string
 ): void {

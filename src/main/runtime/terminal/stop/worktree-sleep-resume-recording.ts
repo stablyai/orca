@@ -241,7 +241,7 @@ export abstract class OrcaRuntimeWithWorktreeSleepResumeRecording extends OrcaRu
     }
   }
 
-  /** A layout-owner build's quit capture of the agents of the panes one partition holds. */
+  /** The quit capture of the agents of the panes one partition holds. */
   quitResumeRecordsFor(session: WorkspaceSessionState): SleepingAgentSessionRecord[] {
     const providerRows = this.getAgentProviderSessionSnapshotFn?.() ?? []
     const savedRecords = Object.values(session.sleepingAgentSessionsByPaneKey ?? {})

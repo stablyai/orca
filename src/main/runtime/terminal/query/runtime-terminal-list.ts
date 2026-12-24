@@ -52,7 +52,7 @@ type RuntimeTerminalListDependencies = {
     worktrees: Iterable<ResolvedWorktree>,
     queriedHostIds: ReadonlySet<ExecutionHostId>
   ): { hostIds: ExecutionHostId[]; omittedHostIds: ExecutionHostId[] }
-  /** Layout-owner builds: main lists every saved pane of the workspace, a live terminal or not. */
+  /** Main lists every saved pane of the workspace, a live terminal or not. */
   listsEveryPane?: (worktreeId: string) => boolean
   /** Agent Sleep stopped this pane's process; it is listed as the idle agent it stands for. */
   isSleptAgentLeaf: (leaf: RuntimeLeafRecord) => boolean

@@ -12,6 +12,7 @@ on:
       - 'src/main/daemon/pty-subprocess/**'
       - 'src/main/providers/**'
       - 'src/packages/process-host/**'
+      - 'src/shared/node-runtime/node-runtime-pin.ts'
       - 'config/scripts/node-server/**'
       - 'config/scripts/workspace/source-exports/**'
       - 'config/scripts/runtime-verification/headless-detector/**'
@@ -564,6 +565,7 @@ jobs:
           if [ "${{ runner.os }}" = "macOS" ]; then
             node config/scripts/native-build/macos/build-process-query-macos.mjs --target "$target"
             cp "native/process-query-macos/.build/$target/orca-process-query" "out/orcad-rust-bins/$target/"
+            node --input-type=module -e "import { buildSqliteMacos } from './config/scripts/native-build/macos/build-sqlite-macos.mjs'; await buildSqliteMacos({ arch: process.arch, output: process.argv[1] })" "out/orcad-rust-bins/$target/orcad.libsqlite3.dylib"
           fi
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         if: inputs.build_template && inputs.standalone_bun && (runner.os == 'macOS' || matrix.os == 'windows-2022')
