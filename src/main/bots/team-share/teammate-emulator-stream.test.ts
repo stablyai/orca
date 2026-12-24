@@ -60,7 +60,6 @@ async function simulatorOnTheHost(r: Awaited<ReturnType<typeof rig>>) {
   const stopped: string[] = []
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a fake of only the bridge calls attach and a pane's shutdown make.
   const bridge = {
-    onSessionGone: () => {},
     getActiveForWorktree: (worktreeId?: string) => (worktreeId && active.get(worktreeId)) || null,
     getReusableActiveForWorktree: async (worktreeId: string) => active.get(worktreeId) ?? null,
     listAllDevices: async () => [

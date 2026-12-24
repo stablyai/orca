@@ -99,11 +99,16 @@ it('classifies receive failures by category while leaving unknown, existing, and
     })
   ]) {
     const mapped = classifyBotShareReviewFailure(error)
-    expect(mapped instanceof Error ? mapped.message : '').toBe(BOT_SHARE_ERRORS.unreachable)
+    // Phones older than a code show the message as is; newer ones find the code in it.
+    expect(mapped instanceof Error ? mapped.message : '').toBe(
+      "Couldn't reach Orca Cloud. Check your connection and try again. (bot_share_unreachable)"
+    )
   }
 
-  const newer = new Error(BOT_PACKAGE_NEWER_ERROR)
-  expect(classifyBotShareReviewFailure(newer)).toBe(newer)
+  const newer = classifyBotShareReviewFailure(new Error(BOT_PACKAGE_NEWER_ERROR))
+  expect(newer instanceof Error ? newer.message : '').toBe(
+    'Update Orca to open this shared bot. (bot-package-newer-schema)'
+  )
 
   for (const cause of [
     Object.assign(new Error('skill-download-transport-failed'), { statusCode: 403 }),
@@ -127,7 +132,9 @@ it('classifies receive failures by category while leaving unknown, existing, and
     ].map((code) => new Error(code))
   ]) {
     const mapped = classifyBotShareReviewFailure(cause)
-    expect(mapped instanceof Error ? mapped.message : '').toBe(BOT_SHARE_ERRORS.packageInvalid)
+    expect(mapped instanceof Error ? mapped.message : '').toBe(
+      "This shared bot couldn't be opened. Ask the person who shared it for a new link. (bot_share_package_invalid)"
+    )
   }
 
   // Unknown, local disk, and existing share codes stay untouched.

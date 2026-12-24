@@ -2,6 +2,7 @@ export type EmulatorTabRow = {
   tabId: string
   worktreeId: string
   title: string
+  pinned?: true
   /** The device the workspace has attached; absent once its session ended. */
   deviceUdid?: string
 }

@@ -18,8 +18,6 @@ type CensusBackendForKind = (
 export class EmulatorSessionRegistry {
   private readonly activeByWorktree = new Map<string, string>()
   private readonly sessions = new Map<string, EmulatorSessionState>()
-  /** Hears each session whose device stopped outside Orca, so its panes stop reading Connected. */
-  onSessionGone?: (ended: { deviceUdid: string; worktreeIds: string[] }) => void
 
   registerActive(
     worktreeId: string,
@@ -87,6 +85,16 @@ export class EmulatorSessionRegistry {
     return session?.axUrl ?? deriveAxUrlFromStreamUrl(session?.streamUrl)
   }
 
+  /** The local simulator whose serve-sim stream this is; null for any other URL. */
+  getIosDeviceForStreamUrl(streamUrl: string): string | null {
+    for (const session of this.sessions.values()) {
+      if (session.backend === 'ios' && session.streamUrl === streamUrl) {
+        return session.deviceUdid
+      }
+    }
+    return null
+  }
+
   toSessionInfo(session: EmulatorSessionState): EmulatorSessionInfo {
     return toSessionInfo(session)
   }
@@ -121,6 +129,10 @@ export class EmulatorSessionRegistry {
     return [...this.sessions.values()]
   }
 
+  worktreesOf(key: string): string[] {
+    return [...this.activeByWorktree].flatMap(([id, active]) => (active === key ? [id] : []))
+  }
+
   /** Returns the worktrees whose active session it ended. */
   clearSessionAndWorktrees(key: string): string[] {
     this.sessions.delete(key)
@@ -149,8 +161,7 @@ export class EmulatorSessionRegistry {
         if (running === null || replaced || running.includes(session.deviceUdid)) {
           live = live || this.sessions.has(session.deviceUdid)
         } else {
-          const worktreeIds = this.clearSessionAndWorktrees(session.deviceUdid)
-          this.onSessionGone?.({ deviceUdid: session.deviceUdid, worktreeIds })
+          this.clearSessionAndWorktrees(session.deviceUdid)
           void backend?.stopHelperForDevice(session.deviceUdid).catch(() => {})
         }
       }

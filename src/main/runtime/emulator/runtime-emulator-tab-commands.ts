@@ -1,6 +1,7 @@
-import type { EmulatorEndedSession } from '../../emulator/emulator-bridge-types'
+import { EmulatorError } from '../../emulator/emulator-errors'
+import type { EmulatorEndedSession } from '../../emulator/emulator-bridge'
 import type { EmulatorTabRow } from '../../../shared/emulator/emulator-tab-contracts'
-import { closeEmulatorTabs, listEmulatorTabs } from './emulator-tabs'
+import { assertNoPinnedTab, closeEmulatorTabs, listEmulatorTabs } from './emulator-tabs'
 import type { RuntimeEmulatorCommandHost } from './runtime-emulator-command-host'
 
 export class RuntimeEmulatorTabCommands {
@@ -9,7 +10,6 @@ export class RuntimeEmulatorTabCommands {
   async list(worktreeId?: string): Promise<{ tabs: EmulatorTabRow[] }> {
     const host = this.host.getEmulatorTabs?.()
     const tabs = host ? listEmulatorTabs(host, worktreeId) : []
-    // Listing the sessions drops those whose device is gone, so a leftover tab names none.
     const sessions = tabs.length
       ? ((await this.host.getEmulatorBridge()?.listActiveSessions()) ?? [])
       : []
@@ -33,13 +33,24 @@ export class RuntimeEmulatorTabCommands {
     }
     const tabs = listEmulatorTabs(host, worktreeId).filter((tab) => !tabId || tab.tabId === tabId)
     if (tabId && tabs.length === 0) {
-      throw new Error('tab_not_found')
+      throw new EmulatorError(
+        'tab_not_found',
+        'No emulator tab with that id is open there. List them with `orca emulator tabs --worktree all`.'
+      )
     }
+    assertNoPinnedTab(tabs)
     const closedTabs = await closeEmulatorTabs(host, tabs)
     const worktreeIds = [...new Set(tabs.map((tab) => tab.worktreeId))].filter(
       (id) => listEmulatorTabs(host, id).length === 0
     )
     return { closedTabs, worktreeIds }
+  }
+
+  assertNonePinned(worktreeIds: readonly string[]): void {
+    const host = this.host.getEmulatorTabs?.()
+    if (host) {
+      assertNoPinnedTab(worktreeIds.flatMap((worktreeId) => listEmulatorTabs(host, worktreeId)))
+    }
   }
 
   async closeEnded(

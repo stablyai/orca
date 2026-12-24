@@ -5,7 +5,7 @@ export const HOST_CHALLENGE_PLAINTEXT_DOMAIN = 'orca-relay-host-challenge/v1'
 export const HOST_CHALLENGE_BOX_ALGORITHM = 'Curve25519-XSalsa20-Poly1305'
 export const HOST_PROOF_ALGORITHM = 'HMAC-SHA-256'
 
-export interface HostProofTranscriptInput {
+export type HostProofTranscriptInput = {
   relayOrigin: string
   relayEphemeralPublicKey: Uint8Array
   challengeNonce: Uint8Array

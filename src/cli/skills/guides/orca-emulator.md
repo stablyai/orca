@@ -54,6 +54,7 @@ device.
 | Single tap               | `ORCA emulator tap <x> <y> --json`                          | Normalized 0..1 coordinates.                                                                                                                                          |
 | Multi-step gesture       | `ORCA emulator gesture '<json>' --json`                     | Begin/move/end points. Use `tap` for a single tap.                                                                                                                    |
 | Type text                | `ORCA emulator type "text" --json`                          | Any text. US keyboard text on a US hardware layout is typed as keys; other text is pasted via the simulator pasteboard.                                               |
+| Press keyboard key       | `ORCA emulator key ArrowUp --json`                          | `Backspace`, `Delete`, `Enter`, `Tab`, `Escape`, `Space`, `ArrowUp` (and the other arrows), `Home`, `End`, `PageUp`, `PageDown`. Needs an attached session.           |
 | Hardware button          | `ORCA emulator button home --json`                          | `home` and `side_button` are documented by the CLI spec; other names such as `swipe_home`, `app_switcher`, `lock`, and `siri` are forwarded to serve-sim unvalidated. |
 | Rotate device            | `ORCA emulator rotate landscape_left --json`                | The orientation persists for subsequent gestures.                                                                                                                     |
 | Install an app           | `ORCA emulator install ./build/MyApp.app --json`            | A `.app` built for the simulator, not an `.ipa`. Replaces an installed copy and keeps its data. On a paired host, pass an absolute path on that host.                 |
@@ -66,7 +67,8 @@ device.
 | Stop the helper          | `ORCA emulator kill --json`                                 | Leaves the device booted and drops Orca's session, so nothing shuts it down later. For a device that was already running.                                             |
 | Stop and power off       | `ORCA emulator shutdown --json`                             | Stops the helper and shuts the simulator down. For a device `attach` booted for you.                                                                                  |
 | List emulator tabs       | `ORCA emulator tabs --worktree all --json`                  | Every open emulator tab; one without a `deviceUdid` has no session.                                                                                                   |
-| Close the tab            | `ORCA emulator close-tab --json`                            | Closes this worktree's emulator tab as the user would. `kill` and `shutdown` take `--close-tab`.                                                                      |
+| Close the tab            | `ORCA emulator close-tab --json`                            | Closes this worktree's emulator tab as the user would; `tab_pinned` means leave it.                                                                                   |
+| Stop, close tab          | `ORCA emulator kill --close-tab --json`                     | `shutdown` takes it too. A pinned tab refuses the command before anything stops.                                                                                      |
 | Show it in a split       | `ORCA emulator attach <device> --split --json`              | Opens the tab beside your terminal. `--direction horizontal` stacks them; an open tab stays put.                                                                      |
 
 ## Targeting
@@ -85,11 +87,6 @@ and retry.
   valid here.
 - `--worktree all` drops worktree scoping on every verb, not only on listing, so a mutating
   command passed `all` runs unscoped. Use it only for listing.
-
-`attach` fails with `emulator_device_in_use` when another worktree is using the device. Attach a
-different device, or pass `--share` only when both are meant to drive the same one. This is
-checked when you attach and is not a lock: a user can still open the device in another
-worktree's emulator pane.
 
 ## Constraints
 
@@ -118,11 +115,9 @@ worktree's emulator pane.
   `attach` booted it for you, and `kill` if it was already `booted`: someone else may be using it.
 - Do not end with `kill` on a device you booted. Orca loses track of it, so closing the pane or
   quitting Orca no longer shuts it down and it keeps using memory.
-- Do not run `kill` or `shutdown` on a device you attached with `--share`: both stop it for the
-  other worktree too. Use `ORCA emulator close-tab`.
 - The iOS backend drives private simulator APIs, so an Xcode update can change its behavior.
 - While Xcode's Device Hub is running, the simulator drops Orca's touch and keyboard input, so
-  `tap`, `type`, and `gesture` fail with `emulator_input_blocked`. Quit Device Hub, which shuts
+  `tap`, `type`, `key`, and `gesture` fail with `emulator_input_blocked`. Quit Device Hub, which shuts
   the simulator down, then attach again. If Device Hub must stay open, run
   `xcrun simctl spawn <udid> notifyutil -s com.apple.coredevice.dtuhidd.active 0` and
   `xcrun simctl spawn <udid> launchctl kickstart -k system/com.apple.backboardd` (this closes

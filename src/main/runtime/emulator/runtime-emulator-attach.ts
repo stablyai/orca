@@ -1,10 +1,5 @@
+import type { AndroidGpuMode } from '../../../shared/emulator/emulator-boot-settings'
 import type { EmulatorBridge } from '../../emulator/emulator-bridge'
-import {
-  EmulatorAttachClaims,
-  requireFreeDevice,
-  deviceInUseError,
-  isDeviceInUseError
-} from '../../emulator/emulator-device-occupancy'
 import { EmulatorError } from '../../emulator/emulator-errors'
 import { emulatorFailureText } from '../../../shared/emulator/emulator-failure-copy'
 import { resolveDefaultAttachDevice } from '../../emulator/emulator-default-attach-device'
@@ -24,13 +19,13 @@ import {
 
 export type RuntimeEmulatorAttachParams = {
   device?: string
+  /** Renderer for an AVD this attach boots; absent follows the host's setting. */
+  gpu?: AndroidGpuMode
   /** Only devices of this backend; a paired desktop shows a server's iOS simulators only. */
   backend?: EmulatorBackendKind
   worktree?: string
   focus?: boolean
   userInitiated?: boolean
-  /** Refuse a device another workspace is using instead of sharing it. */
-  exclusive?: boolean
   split?: EmulatorSplitRequest
 }
 type Result = {
@@ -61,7 +56,6 @@ function otherBackendError(backend: EmulatorBackendKind | undefined): EmulatorEr
 export class RuntimeEmulatorAttach {
   private choiceGeneration = 0
   private readonly pendingByWorkspace = new Map<string | undefined, symbol>()
-  private readonly claims = new EmulatorAttachClaims()
   constructor(
     private readonly host: RuntimeEmulatorCommandHost,
     private readonly requireBridge: () => EmulatorBridge,
@@ -89,6 +83,12 @@ export class RuntimeEmulatorAttach {
         : this.notify(worktreeId, info, false, false)
     const settings = this.host.getSettings()
     assertEmulatorEnabled(settings)
+    if (params.gpu && !params.device?.trim()) {
+      throw new EmulatorError(
+        'emulator_device_not_found',
+        'GPU selection requires an Android AVD name.'
+      )
+    }
     const ofBackend = (item: { backend?: EmulatorBackendKind }) =>
       !params.backend || item.backend === params.backend
     const choiceGeneration =
@@ -107,7 +107,6 @@ export class RuntimeEmulatorAttach {
       }
     }
     let selectedDevice: ListedDevice | undefined
-    let releaseClaim: (() => void) | undefined
     const remember = () => {
       if (
         choiceGeneration === undefined ||
@@ -154,9 +153,18 @@ export class RuntimeEmulatorAttach {
       let listed: Promise<ListedDevice[]> | undefined
       const listAll = (): Promise<ListedDevice[]> => (listed ??= bridge.listAllDevices())
       const explicit = device
-      if (explicit && params.backend) {
+      if (explicit && (params.backend || params.gpu)) {
         const named = (await listAll()).find((item) => namesDevice(item, explicit))
         assertCurrent()
+        if (
+          params.gpu &&
+          (named?.backend !== 'android' || !['avd', 'emulator'].includes(named.detail ?? ''))
+        ) {
+          throw new EmulatorError(
+            'emulator_backend_unsupported',
+            'GPU selection requires an Android virtual device.'
+          )
+        }
         if (named && !ofBackend(named)) {
           throw otherBackendError(named.backend)
         }
@@ -218,14 +226,6 @@ export class RuntimeEmulatorAttach {
           notify(worktreeId, reusable, params.focus)
           return { attached: true, info: reusable }
         }
-      }
-      if (params.exclusive) {
-        device = await requireFreeDevice(bridge, worktreeId, device)
-        assertCurrent()
-      }
-      // Claimed before the caller's current session stops, so a refusal costs it nothing.
-      releaseClaim = this.claims.claim(device, worktreeId, params.exclusive === true)
-      if (worktreeId) {
         // An agent may have attached another backend since the check above; never switch it away.
         const switching = bridge.getActiveForWorktree(worktreeId)
         if (!params.device && switching && !ofBackend(switching)) {
@@ -234,7 +234,9 @@ export class RuntimeEmulatorAttach {
         await bridge.stopActiveForSwitch(worktreeId)
         assertCurrent()
       }
-      const lease = await bridge.acquireHelperForDevice(device)
+      const lease = await bridge.acquireHelperForDevice(device, {
+        gpu: params.gpu ?? settings.mobileEmulatorAndroidGpu
+      })
       const { info } = lease
       try {
         assertCurrent()
@@ -246,14 +248,8 @@ export class RuntimeEmulatorAttach {
           throw new EmulatorError('emulator_no_active', emulatorFailureText('workspaceChanged'))
         }
         assertCurrent()
-        // Another workspace may have attached the device while it was booting.
-        if (params.exclusive && bridge.isDeviceOccupiedByOther(worktreeId, info.deviceUdid)) {
-          throw deviceInUseError(info.deviceUdid)
-        }
       } catch (error) {
-        // A device refused here belongs to its holder, so this attach must not request its shutdown.
-        const cleanupIfUnused = !isDeviceInUseError(error)
-        await lease.release({ cleanupIfUnused }).catch(() => {})
+        await lease.release({ cleanupIfUnused: true }).catch(() => {})
         if (error instanceof Error && error.message === 'selector_not_found') {
           throw new EmulatorError('emulator_no_active', emulatorFailureText('workspaceChanged'))
         }
@@ -270,7 +266,6 @@ export class RuntimeEmulatorAttach {
       }
       return { attached: true, info }
     } finally {
-      releaseClaim?.()
       if (ticket && this.pendingByWorkspace.get(params.worktree) === ticket) {
         this.pendingByWorkspace.delete(params.worktree)
       }

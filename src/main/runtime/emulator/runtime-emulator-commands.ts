@@ -1,4 +1,8 @@
-import type { EmulatorBridge } from '../../emulator/emulator-bridge'
+import { EmulatorError } from '../../emulator/emulator-errors'
+import {
+  normalizeEmulatorKeyName,
+  unknownEmulatorKeyMessage
+} from '../../../shared/emulator/emulator-key-name'
 import type { EmulatorAvailability } from '../../emulator/emulator-availability'
 import {
   inspectHostEmulatorAvailability,
@@ -33,7 +37,6 @@ export type { RuntimeEmulatorCommandHost } from './runtime-emulator-command-host
 export class RuntimeEmulatorCommands extends RuntimeEmulatorDeviceActions {
   private readonly attachCommands: RuntimeEmulatorAttach
   private readonly tabCommands: RuntimeEmulatorTabCommands
-  private watchedBridge: EmulatorBridge | null = null
   constructor(host: RuntimeEmulatorCommandHost) {
     super(host)
     this.tabCommands = new RuntimeEmulatorTabCommands(host)
@@ -47,15 +50,6 @@ export class RuntimeEmulatorCommands extends RuntimeEmulatorDeviceActions {
         }
       }
     )
-  }
-
-  protected override requireEmulatorBridge(): EmulatorBridge {
-    const bridge = super.requireEmulatorBridge()
-    if (bridge !== this.watchedBridge) {
-      this.watchedBridge = bridge
-      bridge.onSessionGone((ended) => notifyEmulatorSessionEnded(this.host, ended, true))
-    }
-    return bridge
   }
 
   // RPC must serialize result; undefined would omit it and fail CLI schema validation.
@@ -94,12 +88,18 @@ export class RuntimeEmulatorCommands extends RuntimeEmulatorDeviceActions {
     return RuntimeEmulatorCommands.OK
   }
 
-  async emulatorButton(params: {
-    name: string
-    device?: string
-    emulator?: string
-    worktree?: string
-  }): Promise<{ ok: true }> {
+  async emulatorKey(params: EmulatorTargetParams & { key: string }): Promise<{ ok: true }> {
+    const key = normalizeEmulatorKeyName(params.key)
+    if (!key) {
+      throw new EmulatorError('emulator_error', unknownEmulatorKeyMessage(params.key))
+    }
+    const bridge = this.requireEmulatorBridge()
+    const worktreeId = await this.resolveWorktreeId(params.worktree)
+    await bridge.key(key, { device: params.device ?? params.emulator, worktreeId })
+    return RuntimeEmulatorCommands.OK
+  }
+
+  async emulatorButton(params: EmulatorTargetParams & { name: string }): Promise<{ ok: true }> {
     const bridge = this.requireEmulatorBridge()
     const worktreeId = await this.resolveWorktreeId(params.worktree)
     await bridge.button(params.name, { device: params.device ?? params.emulator, worktreeId })
@@ -258,7 +258,11 @@ export class RuntimeEmulatorCommands extends RuntimeEmulatorDeviceActions {
   }): Promise<{ ok: true; deviceUdid: string; closedTabs?: string[] }> {
     const bridge = this.requireEmulatorBridge()
     const worktreeId = await this.resolveCleanupWorktreeId(params.worktree)
-    const ended = await bridge.kill(params.device ?? params.emulator, worktreeId)
+    const device = params.device ?? params.emulator
+    if (params.closeTab) {
+      this.tabCommands.assertNonePinned(await bridge.worktreesUsing({ device, worktreeId }))
+    }
+    const ended = await bridge.kill(device, worktreeId)
     notifyEmulatorSessionEnded(this.host, ended, false)
     return {
       ok: true,
@@ -291,7 +295,11 @@ export class RuntimeEmulatorCommands extends RuntimeEmulatorDeviceActions {
       const shutdownUdid = await bridge.shutdownActiveManagedForWorktree(worktreeId)
       return { ok: true, deviceUdid: shutdownUdid ?? undefined }
     }
-    const ended = await bridge.shutdown(params.device ?? params.emulator, worktreeId)
+    const device = params.device ?? params.emulator
+    if (params.closeTab) {
+      this.tabCommands.assertNonePinned(await bridge.worktreesUsing({ device, worktreeId }))
+    }
+    const ended = await bridge.shutdown(device, worktreeId)
     notifyEmulatorSessionEnded(this.host, ended, true)
     return {
       ok: true,

@@ -155,7 +155,6 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
       '--force                Remove the setup even if the project has open terminals or saved workspace details'
   },
   'emulator attach': {
-    share: '--share                Attach even when another worktree is using the device',
     split: '--split                Open the emulator tab in its own split'
   },
   'emulator kill': {

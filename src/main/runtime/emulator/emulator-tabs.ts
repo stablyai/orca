@@ -1,5 +1,6 @@
 // The emulator tabs in main's layout, which the CLI lists, closes and places without a window.
 import { parseExecutionHostId } from '../../../shared/execution-host/execution-host'
+import { EmulatorError } from '../../emulator/emulator-errors'
 import type { RuntimeStore } from '../construction/runtime-store-contract'
 import type { LayoutApplyReply } from '../../../shared/workspace-layout/workspace-layout-command-types'
 import type { Tab } from '../../../shared/workspace-layout/tab-groups/tab-types'
@@ -38,13 +39,24 @@ export function listEmulatorTabs(
             .map((tab) => ({
               tabId: tab.id,
               worktreeId: id,
-              title: tab.customLabel?.trim() || tab.label
+              title: tab.customLabel?.trim() || tab.label,
+              ...(tab.isPinned ? { pinned: true as const } : {})
             }))
     )
   )
 }
 
-/** Closes these tabs; one already gone counts as closed, and a pinned one throws `tab_pinned`. */
+/** Run before ending a session or closing the first of several tabs, so a refusal changes nothing. */
+export function assertNoPinnedTab(tabs: readonly Pick<EmulatorTabRow, 'pinned'>[]): void {
+  if (tabs.some((tab) => tab.pinned)) {
+    throw new EmulatorError(
+      'tab_pinned',
+      'An emulator tab is pinned, so nothing was stopped or closed. Unpin it in Orca first.'
+    )
+  }
+}
+
+/** Closes these tabs; one already gone counts as closed. */
 export async function closeEmulatorTabs(
   host: Pick<EmulatorTabsHost, 'applyLayoutCommand'>,
   tabs: readonly Pick<EmulatorTabRow, 'tabId' | 'worktreeId'>[]
@@ -56,6 +68,7 @@ export async function closeEmulatorTabs(
       tabIds: [tabId],
       refusePinned: true
     })
+    // Pinned after assertNoPinnedTab passed: still not ours to close.
     const refusal = reply.ok ? reply.result.refused?.[0]?.code : reply.code
     if (refusal && refusal !== 'tab_not_found') {
       throw new Error(refusal)
@@ -90,7 +103,10 @@ export async function resolveEmulatorTabSplit(
     if (callerTerminal) {
       return { direction: side }
     }
-    throw new Error('terminal_not_in_workspace')
+    throw new EmulatorError(
+      'terminal_not_in_workspace',
+      'That terminal is in another workspace, so the emulator cannot open beside it.'
+    )
   }
   const beside = host
     .savedTabs()

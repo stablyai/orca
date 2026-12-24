@@ -18,8 +18,10 @@ export class EmulatorError extends Error {
 export type EmulatorErrorCode =
   | 'emulator_attach_superseded'
   | 'emulator_no_active'
+  | 'tab_pinned'
+  | 'tab_not_found'
+  | 'terminal_not_in_workspace'
   | 'emulator_device_not_found'
-  | 'emulator_device_in_use'
   | 'emulator_helper_failed'
   | 'emulator_input_blocked'
   | 'emulator_url_unhandled'

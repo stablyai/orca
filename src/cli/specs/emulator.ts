@@ -1,6 +1,9 @@
 import type { CommandSpec } from '../discovery/command-spec'
 import { CLI_GLOBAL_FLAGS as GLOBAL_FLAGS } from '../../shared/cli/cli-argument-boundary'
 
+const CLOSE_TAB_NOTE =
+  '--close-tab closes the emulator tab of every worktree using the device. If any is pinned, the command is refused with tab_pinned and nothing stops.'
+
 export const EMULATOR_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['emulator', 'list'],
@@ -24,21 +27,21 @@ export const EMULATOR_COMMAND_SPECS: CommandSpec[] = [
       summary: 'Attach/start helper and make active for the worktree'
     },
     usage:
-      'orca emulator attach [device] [--worktree <selector>] [--share] [--focus] [--split [--direction horizontal|vertical] [--terminal <handle>]] [--json]',
+      'orca emulator attach [device] [--gpu <avd|auto|host>] [--worktree <selector>] [--focus] [--split [--direction horizontal|vertical] [--terminal <handle>]] [--json]',
     allowedFlags: [
       ...GLOBAL_FLAGS,
       'worktree',
-      'share',
       'focus',
       'device',
+      'gpu',
       'split',
       'direction',
       'terminal'
     ],
-    booleanFlags: ['share', 'split'],
+    booleanFlags: ['split'],
     positionalArgs: ['device'],
     notes: [
-      'Fails with emulator_device_in_use when another worktree is using the device; --share attaches to it anyway.',
+      '--gpu applies only when this command boots a named Android AVD: `avd` uses the renderer in the AVD config, `host` the host GPU, and `auto` the host GPU on macOS when the config sets no renderer (`hw.gpu.mode` is `auto` or missing), falling back to the AVD config if the emulator exits, and the AVD config otherwise. Omit it to use the setting in Settings > Mobile Emulator, which starts as `auto`. Running devices keep their renderer.',
       '--split opens the emulator tab in its own split beside --terminal, else beside your terminal; a tab that is already open stays where it is.',
       '--direction vertical puts them side by side (the default); --direction horizontal stacks them.'
     ]
@@ -80,6 +83,21 @@ export const EMULATOR_COMMAND_SPECS: CommandSpec[] = [
     usage: 'orca emulator type <text> [--device <id>] [--worktree <selector>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'text', 'device', 'emulator', 'worktree'],
     positionalArgs: ['text']
+  },
+  {
+    path: ['emulator', 'key'],
+    summary: 'Press a keyboard key (Backspace, Enter, Tab, Escape, Delete, arrows)',
+    rootHelp: { section: 'Mobile Emulator (iOS Simulator / Android)', args: '<key>' },
+    usage: 'orca emulator key <key> [--device <id>] [--worktree <selector>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'key', 'device', 'emulator', 'worktree'],
+    positionalArgs: ['key'],
+    notes: [
+      'Supported keys: Backspace, Delete, Enter, Tab, Escape, Space, ArrowUp, ArrowDown, ArrowLeft, ArrowRight, Home, End, PageUp, PageDown (case-insensitive; aliases include Return, Esc, Del, Up, Down, Left, Right).',
+      'iOS sends a hardware keyboard event over the active stream, so it needs an attached session.',
+      'Android sends the key over the live stream when attached, or with adb shell input keyevent.',
+      'Success means the key was sent, not that the app acted on it. Check with `orca emulator ax`.'
+    ],
+    examples: ['orca emulator key Backspace --json']
   },
   {
     path: ['emulator', 'gesture'],
@@ -171,31 +189,26 @@ export const EMULATOR_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['emulator', 'kill'],
     destructive: true,
-    summary: 'Stop helper for device, leaving the device booted',
-    rootHelp: {
-      section: 'Mobile Emulator (iOS Simulator / Android)',
-      summary: 'Stop helper for device, leaving it booted'
-    },
+    summary: 'Stop helper for device',
+    rootHelp: { section: 'Mobile Emulator (iOS Simulator / Android)' },
     usage: 'orca emulator kill [--device <id>] [--worktree <selector>] [--close-tab] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'device', 'emulator', 'worktree', 'close-tab'],
-    booleanFlags: ['close-tab']
+    booleanFlags: ['close-tab'],
+    notes: [CLOSE_TAB_NOTE]
   },
   {
     path: ['emulator', 'shutdown'],
     destructive: true,
     summary: 'Stop helper and shut down the simulator device',
-    rootHelp: {
-      section: 'Mobile Emulator (iOS Simulator / Android)',
-      summary: 'Stop helper and shut the device down'
-    },
     usage:
       'orca emulator shutdown [--device <id>] [--emulator <id>] [--worktree <selector>] [--close-tab] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'device', 'emulator', 'worktree', 'close-tab'],
-    booleanFlags: ['close-tab']
+    booleanFlags: ['close-tab'],
+    notes: [CLOSE_TAB_NOTE]
   },
   {
     path: ['emulator', 'tabs'],
-    summary: 'List open emulator tabs, including those whose device is gone',
+    summary: 'List open emulator tabs, including those with no device attached',
     rootHelp: {
       section: 'Mobile Emulator (iOS Simulator / Android)',
       summary: 'List open emulator tabs'
@@ -217,7 +230,7 @@ export const EMULATOR_COMMAND_SPECS: CommandSpec[] = [
     positionalArgs: ['tab'],
     notes: [
       'Works like closing the tab in Orca: unless someone else still watches the session, it ends and a device Orca booted shuts down.',
-      'A pinned tab is refused with tab_pinned.'
+      'If any of the tabs is pinned, nothing is closed (tab_pinned).'
     ]
   },
   {

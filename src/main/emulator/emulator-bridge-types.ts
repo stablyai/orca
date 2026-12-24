@@ -15,6 +15,3 @@ export type EmulatorSessionState = {
 export type EmulatorBridgeOptions = {
   waitForEndpointReady?: (endpoint: string) => Promise<boolean>
 }
-
-/** The device whose session ended, and the worktrees that had it active. */
-export type EmulatorEndedSession = { deviceUdid: string; worktreeIds: string[] }
