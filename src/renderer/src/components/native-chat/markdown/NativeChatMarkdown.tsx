@@ -416,7 +416,7 @@ export function NativeChatMarkdown({
           fileLinkWindowsHost={fileLinkWindowsHost}
           fileLinkRootName={fileLinkRootName}
           fadeFrom={fadeFrom}
-          renderMermaid={!streaming}
+          renderMermaid={contentGrowing ? 'closed' : true}
           keepMermaidSourceWhilePending
           unknownHtmlAsText
           singleTildeStrikethrough={false}
