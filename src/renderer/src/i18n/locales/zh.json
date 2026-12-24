@@ -1774,6 +1774,7 @@
         "restartIdle_one": "重启 {{count}} 个空闲会话"
       },
       "fileAgent": {
+        "terminalsWait": "尚无法在 {{agent}} 终端中使用，需允许 Orca 编辑其 MCP 文件",
         "title": "允许 Orca 编辑 {{agent}} 的 MCP 文件？",
         "line": "Orca 在 {{agent}} 的设置（{{file}}）中管理自己的服务器，并保留你原有的条目。",
         "allow": "允许"
@@ -30244,6 +30245,10 @@
       "outsideTerminalsNamed": "未移动任何内容，因为 Orca 无法确定这些终端位于哪个文件夹：{{names}}。请关闭它们，或重启 Orca 以关闭它们，然后重试。",
       "outsideTerminals": "未移动任何内容，因为 Orca 无法确定某些已打开的终端位于哪个文件夹。请重启 Orca 以关闭它们，然后重试。",
       "terminalServiceSilent": "未移动任何内容，因为 Orca 的终端服务没有响应。请一分钟后重试。如果问题持续出现，请重启 Orca。",
+      "newerTerminalService": "未移动任何内容，因为较新版本 Orca 的终端仍在运行。请从标明在较新版本中打开的终端里重新打开它们，或更新 Orca，然后重试。",
+      "newerTerminalServiceChats": "未移动任何内容，因为较新版本的 Orca 仍在运行终端和聊天。请更新 Orca 或结束这些聊天，然后重试。",
+      "olderTerminalService": "未移动任何内容，因为较旧版本 Orca 的终端仍在运行。请重启 Orca 以重新连接它们，然后重试。",
+      "unknownTerminalService": "未移动任何内容，因为 Orca 无法确定其终端服务的另一个版本是否仍在运行。请一分钟后重试。如果问题持续出现，请重启电脑。",
       "scopeChanged": "移动准备期间有项目发生了更改，因此未移动任何内容。请检查项目后重试",
       "cancelled": "移动已取消。未移动任何内容",
       "finishedEarlierMove": "Orca 先完成了之前一次移到 {{distro}} 的操作。请重新加载窗口，然后重新开始此次移动",
@@ -35872,6 +35877,8 @@
       "selected_one": "{{count}} / {{total}}",
       "selected_other": "{{count}} / {{total}}"
     },
+    "looseFilesAcrossDrives": "由于驱动器不同，Orca 无法为部分未由 Git 管理的文件创建链接。请在项目文件夹中打开这些文件，或在项目所在的驱动器上创建工作区。",
+    "looseFilesUnavailable": "Orca 无法在此工作区中为部分未由 Git 管理的文件创建链接。请在项目文件夹中打开这些文件。",
     "memberOnOtherFilesystem": "“{{member}}”位于 {{memberPlace}}，但此工作区的文件夹位于 {{rootPlace}}，其检出在那里无法正常工作。请在此项目的设置中选择 {{memberPlace}} 上的工作区文件夹，或不包含“{{member}}”，然后重试。"
   },
   "orchestration": {

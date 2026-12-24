@@ -2446,6 +2446,10 @@
         "link": "Proje bağla",
         "search": "Projelerde ara",
         "noMatch": "Aramanızla eşleşen proje yok.",
+        "noProjects": "Bu botun çalıştığı cihazda henüz proje yok.",
+        "loadingProjects": "Projeler yükleniyor…",
+        "projectsFailed": "Botun çalıştığı cihazdaki projeler yüklenemedi.",
+        "otherHost": "Bu proje başka bir cihazda. {{bot}} yalnızca kendi çalıştığı cihazdaki projelerden beceri yükleyebilir.",
         "title": "Beceriler",
         "listedTitle": "{{agent}} bu becerileri doğrudan yükleyemiyor.",
         "listedBody": "{{bot}}, talimatlarında beceri listesini alır ve gerektiğinde ilgili beceriyi okur. Beceriler / menüsünde görünmez.",
@@ -2879,6 +2883,7 @@
         "restartIdle_other": "Boştaki {{count}} oturumu yeniden başlat"
       },
       "fileAgent": {
+        "terminalsWait": "{{agent}} terminallerinde henüz kullanılamıyor: Orca’nın bu ajanın MCP dosyasını düzenlemesine izin verin",
         "title": "Orca, {{agent}} ajanının MCP dosyasını düzenlesin mi?",
         "line": "Orca, sunucularını {{agent}} ayarlarında ({{file}}) yönetir ve sizin girdilerinizi korur.",
         "allow": "İzin ver"
@@ -30191,6 +30196,10 @@
       "outsideTerminalsNamed": "Orca şu terminallerin hangi klasörde olduğunu belirleyemediği için hiçbir şey taşınmadı: {{names}}. Bunları kapatın veya kapatmak için Orca'yı yeniden başlatın, ardından yeniden deneyin.",
       "outsideTerminals": "Orca bazı açık terminallerin hangi klasörde olduğunu belirleyemediği için hiçbir şey taşınmadı. Bunları kapatmak için Orca'yı yeniden başlatın, ardından yeniden deneyin.",
       "terminalServiceSilent": "Orca'nın terminal hizmeti yanıt vermediği için hiçbir şey taşınmadı. Bir dakika sonra yeniden deneyin. Sorun devam ederse Orca'yı yeniden başlatın.",
+      "newerTerminalService": "Orca'nın daha yeni bir sürümündeki terminaller hâlâ çalıştığı için hiçbir şey taşınmadı. Daha yeni bir sürümde açıldığını belirten bir terminalden bunları yeniden açın veya Orca'yı güncelleyin. Ardından yeniden deneyin.",
+      "newerTerminalServiceChats": "Orca'nın daha yeni bir sürümü hâlâ terminal ve sohbet çalıştırdığı için hiçbir şey taşınmadı. Orca'yı güncelleyin veya bu sohbetleri sonlandırın, ardından yeniden deneyin.",
+      "olderTerminalService": "Orca'nın eski bir sürümündeki terminaller hâlâ çalıştığı için hiçbir şey taşınmadı. Yeniden bağlanmak için Orca'yı yeniden başlatın, ardından yeniden deneyin.",
+      "unknownTerminalService": "Orca, terminal hizmetinin başka bir sürümünün hâlâ çalışıp çalışmadığını belirleyemediği için hiçbir şey taşınmadı. Bir dakika sonra yeniden deneyin. Sorun devam ederse bilgisayarınızı yeniden başlatın.",
       "scopeChanged": "Taşıma hazırlanırken bir proje değiştiği için hiçbir şey taşınmadı. Projeleri kontrol edip tekrar deneyin.",
       "cancelled": "Taşıma iptal edildi. Hiçbir şey taşınmadı.",
       "finishedEarlierMove": "Orca önce {{distro}} içine yapılan önceki bir taşımayı tamamladı. Pencereyi yeniden yükleyin, ardından bu taşımayı yeniden başlatın.",
@@ -35867,6 +35876,8 @@
       "selected_one": "{{count}} / {{total}}",
       "selected_other": "{{count}} / {{total}}"
     },
+    "looseFilesAcrossDrives": "Orca’da Git dışındaki bazı dosyalar için farklı sürücüler arasında bağlantı oluşturulamadı. Dosyaları proje klasöründe açın veya projeyle aynı sürücüde bir çalışma alanı oluşturun.",
+    "looseFilesUnavailable": "Orca’da Git dışındaki bazı dosyalar için bu çalışma alanında bağlantı oluşturulamadı. Dosyaları proje klasöründe açın.",
     "memberOnOtherFilesystem": "“{{member}}” {{memberPlace}} üzerinde, ancak bu çalışma alanının klasörü {{rootPlace}} üzerinde ve orada checkout’u çalışmaz. Bu projenin ayarlarında {{memberPlace}} üzerinde bir çalışma alanı klasörü seçin ya da “{{member}}” öğesini dışarıda bırakın, sonra yeniden deneyin."
   },
   "orchestration": {
