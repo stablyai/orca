@@ -8,7 +8,13 @@ import {
   visibleRendererPtys,
   activeRendererPtys
 } from './visibility-state'
-import { INTERACTIVE_REDRAW_MAX_CHARS, PTY_BATCH_INTERVAL_MS } from './constants'
+import {
+  DROPPED_QUERY_SALVAGE_MAX_CHARS,
+  INTERACTIVE_REDRAW_MAX_CHARS,
+  PTY_BATCH_INTERVAL_MS
+} from './constants'
+import { resolveTerminalInlineImagesEnabled } from '../../../../shared/terminal/images/terminal-inline-images-settings'
+import { extractSixelReadQueries } from '../../../../shared/terminal/protocol/queries/terminal-reply-query-extraction'
 import { appendPendingPtyData, makeDroppedOutputPayload, toDroppedOutputSentinel } from './pending'
 import { pendingPtyDataLength, pendingPtyDataText } from './pending-pty-chunks'
 import {
@@ -63,6 +69,19 @@ function asDropSentinel(session: PtyIpcSession, pending: PendingPtyData): Pendin
   return toDroppedOutputSentinel(pending)
 }
 
+function queueHiddenSixelReadQueries(session: PtyIpcSession, id: string, data: string): void {
+  const pending = session.pendingData.get(id)
+  const queued = pending?.data ?? ''
+  const queries = extractSixelReadQueries(data, DROPPED_QUERY_SALVAGE_MAX_CHARS - queued.length)
+  if (!queries) {
+    return
+  }
+  // The renderer ImageAddon owns canvas geometry and the current palette.
+  session.setPendingPtyData(id, { ...pending, data: queued + queries, droppedOutput: true })
+  session.updateProducerFlowControl(id)
+  session.schedulePendingDataFlush(0)
+}
+
 export function acceptPtyDataForRenderer(
   session: PtyIpcSession,
   payload: {
@@ -79,13 +98,12 @@ export function acceptPtyDataForRenderer(
   // Advance before any early return: bytes accepted without a renderer still move the stream's parser.
   // Zero-sequence payloads are query copies salvaged from a provider gap, not stream bytes.
   const isQueryCopy = payload.sequenceChars === 0
+  const preScanned = isQueryCopy
+    ? undefined
+    : session.runtime?.consumeLastPtyEscapeBoundary?.(payload.id, payload.data)
   const startEscapeBoundary = isQueryCopy
     ? ''
-    : advancePtyEscapeBoundary(
-        payload.id,
-        payload.data,
-        session.runtime?.consumeLastPtyEscapeBoundary?.(payload.id, payload.data)
-      )
+    : advancePtyEscapeBoundary(payload.id, payload.data, preScanned)
   const slot = session.ptyWindowHolders.resolveLiveSlot(payload.id)
   if (!slot) {
     if (!session.ptyWindowHolders.hasAnyLiveWindow()) {
@@ -141,6 +159,16 @@ export function acceptPtyDataForRenderer(
         undefined,
         slot
       )
+    }
+    const tail =
+      preScanned?.beforeStatePrefix === startEscapeBoundary ? (preScanned.beforeTail ?? '') : ''
+    const data = tail + payload.data
+    if (
+      data.includes('\x1b[?') &&
+      resolveTerminalInlineImagesEnabled(settings?.terminalInlineImages) &&
+      !session.runtime?.hasRemoteTerminalViewSubscriber?.(payload.id)
+    ) {
+      queueHiddenSixelReadQueries(session, payload.id, data)
     }
     return
   }
