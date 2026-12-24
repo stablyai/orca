@@ -1,10 +1,18 @@
-import { OrcaRuntimeWithResolveWorktreeRemovalTarget } from '../../workspaces/workspace-removal-target'
 import type { TerminalWorkspaceLaunchScope } from '../../orchestration/terminal-authority/structured-sessions/runtime-legacy-worker-terminal-recovery-types'
+import type { IPtyProvider } from '../../../providers/pty/provider-contract'
+import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+import type { AgentLaunchRuntime } from '../../../../shared/agent-launch/startup/agent-launch-runtime'
+import type { RuntimeTerminalCreate } from '../../../../shared/terminal/runtime/runtime-terminal-create-contract'
+import type { RuntimeStore } from '../../construction/runtime-store-contract'
+import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
+import type { AgentSessionClaimSigner } from '../../agent-session/ownership/agent-session-claim-identity'
+import type { TerminalCreateOptions } from '../../terminal/launch/terminal-create-options'
+import { toAgentSessionOptions } from './agent-session-launch-options'
+import { executionOwnerSupportsAgentSessionOperation } from './agent-session-owner-support'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
 import {
   OPENCODE_RESUME_PREFERENCES_REFUSAL,
-  type AgentLaunchPreferences,
   type RuntimeAgentSessionRpcCaller,
   type RuntimeEnsureAgentSessionRequest,
   type RuntimeEnsureAgentSessionResult
@@ -34,8 +42,28 @@ import {
   resolveTuiAgentLaunchEnv
 } from '../../../../shared/agent-launch/choices/tui-agent-launch-defaults'
 
-export abstract class OrcaRuntimeWithGetAgentSessionExecutionNamespace extends OrcaRuntimeWithResolveWorktreeRemovalTarget {
-  protected getAgentSessionExecutionNamespace(
+export type RuntimeAgentSessionResumptionHost = {
+  getStore(): RuntimeStore | null
+  getLocalProvider(): IPtyProvider | null
+  getWorkspaceSession(worktreeId: string): WorkspaceSessionState | null
+  readProviderSessionRows(paneKey: string): AgentStatusIpcPayload[] | undefined
+  resolveLaunchScope(
+    selector: string,
+    options: { wslUserAct?: boolean }
+  ): Promise<TerminalWorkspaceLaunchScope>
+  createClaim: AgentSessionClaimSigner['createClaim']
+  resolveAgentLaunchRuntime(
+    workspace: TerminalWorkspaceLaunchScope,
+    agent: TuiAgent
+  ): AgentLaunchRuntime
+  createTerminal(selector: string, options: TerminalCreateOptions): Promise<RuntimeTerminalCreate>
+}
+
+/** Resumes a recorded agent session in a terminal, claiming it so that no second one owns it. */
+export class RuntimeAgentSessionResumption {
+  constructor(private readonly host: RuntimeAgentSessionResumptionHost) {}
+
+  private getExecutionNamespace(
     workspace: TerminalWorkspaceLaunchScope,
     agent: TuiAgent
   ): ProviderExecutionNamespace | null {
@@ -57,46 +85,6 @@ export abstract class OrcaRuntimeWithGetAgentSessionExecutionNamespace extends O
     }
   }
 
-  protected async executionOwnerSupportsAgentSessionOperation(
-    workspace: TerminalWorkspaceLaunchScope,
-    operation: 'resume' | 'create',
-    signal?: AbortSignal
-  ): Promise<boolean> {
-    // Unavailable SSH routes are not proof of an old owner; preserve the structured failure.
-    const provider = workspace.connectionId ? null : this.getLocalProvider()
-    if (!provider) {
-      return true
-    }
-    const probe =
-      operation === 'resume'
-        ? provider.supportsAgentSessionClaims
-        : provider.supportsAgentSessionCreateOperations
-    if (!probe) {
-      // Local in-process PTYs need no wire negotiation.
-      return true
-    }
-    try {
-      return (await probe.call(provider, { signal })) === true
-    } catch {
-      // Why: this read-only check has not launched anything, so the old route remains safe.
-      return false
-    }
-  }
-
-  protected toAgentSessionOptions(
-    preferences: AgentLaunchPreferences | undefined
-  ): Record<string, string> | undefined {
-    if (!preferences) {
-      return undefined
-    }
-    const options = {
-      ...(preferences.model ? { model: preferences.model } : {}),
-      ...(preferences.effort ? { effort: preferences.effort } : {}),
-      ...(preferences.mode ? { mode: preferences.mode } : {})
-    }
-    return Object.keys(options).length > 0 ? options : undefined
-  }
-
   /** A saved restore replays the source pane as this host ran it; History and other user resumes keep current settings. */
   private savedRestoreRecipe(
     worktreeId: string,
@@ -112,24 +100,22 @@ export abstract class OrcaRuntimeWithGetAgentSessionExecutionNamespace extends O
         ? makePaneKey(tabId, leafId)
         : null)
     const record = sourcePaneKey
-      ? this.getWorkspaceSessionForWorktree(worktreeId)?.sleepingAgentSessionsByPaneKey?.[
-          sourcePaneKey
-        ]
+      ? this.host.getWorkspaceSession(worktreeId)?.sleepingAgentSessionsByPaneKey?.[sourcePaneKey]
       : undefined
     return resolveSavedRestoreLaunchRecipe({
       agent: request.agent,
       providerSession: request.providerSession,
       record: record && worktreeIdsEqual(record.worktreeId, worktreeId) ? record : undefined,
       liveRow: sourcePaneKey
-        ? this.getAgentProviderSessionRowsForPaneFn?.(sourcePaneKey).find(
-            (row) => row.paneKey === sourcePaneKey
-          )
+        ? this.host
+            .readProviderSessionRows(sourcePaneKey)
+            ?.find((row) => row.paneKey === sourcePaneKey)
         : undefined,
       settings
     })
   }
 
-  async ensureAgentSession(
+  async ensure(
     request: RuntimeEnsureAgentSessionRequest,
     _caller: RuntimeAgentSessionRpcCaller = {}
   ): Promise<RuntimeEnsureAgentSessionResult> {
@@ -143,33 +129,39 @@ export abstract class OrcaRuntimeWithGetAgentSessionExecutionNamespace extends O
     ) {
       throw new OrchestrationError('capability_unsupported', OPENCODE_RESUME_PREFERENCES_REFUSAL)
     }
-    if (!this.store) {
+    const store = this.host.getStore()
+    if (!store) {
       throw new Error('runtime_unavailable')
     }
     // An explicit ensure is the caller's own act (automatic is refused above), as its spawn below.
-    const workspace = await this.resolveTerminalWorkspaceLaunchScope(request.worktree, undefined, {
+    const workspace = await this.host.resolveLaunchScope(request.worktree, {
       wslUserAct: true
     })
-    const namespace = this.getAgentSessionExecutionNamespace(workspace, request.agent)
+    const namespace = this.getExecutionNamespace(workspace, request.agent)
     if (
       !namespace ||
-      !(await this.executionOwnerSupportsAgentSessionOperation(workspace, 'resume', _caller.signal))
+      !(await executionOwnerSupportsAgentSessionOperation(
+        workspace,
+        'resume',
+        () => this.host.getLocalProvider(),
+        _caller.signal
+      ))
     ) {
       // Why: the renderer still holds the exact old request and may retry it before any side effect.
       throw new Error('agent_session_legacy_required')
     }
     // Choose SSH compatibility before canonicalizing paths that belong to the execution owner.
     const identity = canonicalizeAgentSessionIdentity(request.agent, request.providerSession)
-    const claim = this.agentSessionClaimSigner.createClaim({
+    const claim = this.host.createClaim({
       namespace,
       identity,
       canonicalWorktreeId: workspace.id
     })
-    const settings = this.store.getSettings()
+    const settings = store.getSettings()
     if (!isTuiAgentEnabled(request.agent, settings.disabledTuiAgents)) {
       throw new Error('Selected agent is disabled. Choose an enabled agent before resuming.')
     }
-    const launchRuntime = this.resolveAgentLaunchRuntime(workspace, request.agent)
+    const launchRuntime = this.host.resolveAgentLaunchRuntime(workspace, request.agent)
     const { platform } = launchRuntime
     const shell = agentLaunchQuotingShell(launchRuntime)
     // Use the resolved PTY route, not display repo metadata that may belong to another host.
@@ -183,7 +175,7 @@ export abstract class OrcaRuntimeWithGetAgentSessionExecutionNamespace extends O
       !restored?.agentCommand?.trim() &&
       !hasExplicitTuiLaunchCommand(settings, request.agent)
         ? await installedOpenCode2Command(
-            resolveLocalLaunchRuntime({ launchRuntime }, workspace, this.store).wsl?.distro ?? null
+            resolveLocalLaunchRuntime({ launchRuntime }, workspace, store).wsl?.distro ?? null
           )
         : undefined
     const startup = buildAgentResumeStartupPlan(
@@ -202,7 +194,7 @@ export abstract class OrcaRuntimeWithGetAgentSessionExecutionNamespace extends O
           agentEnv: resolveTuiAgentLaunchEnv(request.agent, settings)
         }),
         ompResumeFilePath: restored?.ompResumeFilePath ?? request.ompResumeFilePath,
-        sessionOptions: this.toAgentSessionOptions(request.launchPreferences),
+        sessionOptions: toAgentSessionOptions(request.launchPreferences),
         sessionOptionsOverrideAgentArgs: Boolean(request.launchPreferences),
         platform,
         agentHostPlatform: isRemote
@@ -218,7 +210,7 @@ export abstract class OrcaRuntimeWithGetAgentSessionExecutionNamespace extends O
     if (_caller.signal?.aborted) {
       throw new Error('client_disconnected')
     }
-    const terminal = await this.createTerminal(`id:${workspace.id}`, {
+    const terminal = await this.host.createTerminal(`id:${workspace.id}`, {
       ...(_caller.holder ? { holder: _caller.holder } : {}),
       // Only the agent-session RPC reaches here: the caller's own act.
       wslUserAct: true,

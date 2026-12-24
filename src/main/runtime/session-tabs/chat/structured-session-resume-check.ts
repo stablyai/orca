@@ -14,21 +14,30 @@ import {
 } from '../../../native-chat/agent-session-journal/history-import/journal-transcript-import-limits'
 import { agentSessionRefusalError } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import { throwIfSignalAborted } from '../../../../shared/concurrency/abort-signal-reason'
-import { StructuredSessionWorkspaceScope } from './structured-session-workspace-scope'
+import type { StructuredSessionWorkspaceScope } from './structured-session-workspace-scope'
+import type { RuntimeStore } from '../../construction/runtime-store-contract'
 
-export abstract class OrcaRuntimeWithStructuredResumeFolderCheck extends StructuredSessionWorkspaceScope {
+export type StructuredSessionResumeCheckHost = {
+  requireStore(): RuntimeStore
+  prepareHostAgentLaunch(agent: StructuredAgentId): Promise<unknown>
+  resolveWorkspacePath(selector: string): Promise<string>
+  getLaunchEnv: StructuredSessionWorkspaceScope['structuredAgentLaunchEnv']
+  resolveLocation: StructuredSessionWorkspaceScope['resolveStructuredAgentSessionLocation']
+  getAccountHomeResolver: StructuredSessionWorkspaceScope['structuredAgentAccountHomeResolver']
+}
+
+/** Whether a chat can take over a terminal's conversation, asked before a client closes that terminal. */
+export class StructuredSessionResumeCheck {
+  constructor(private readonly host: StructuredSessionResumeCheckHost) {}
+
   /** Prepare Antigravity history before closing its terminal; create reuses it if unchanged. */
-  async assertAntigravityAdoptionTranscript(
+  async assertAntigravityTranscript(
     worktreeSelector: string,
     providerSessionId: string,
     signal?: AbortSignal
   ): Promise<void> {
     throwIfSignalAborted(signal)
-    const source = await this.findStructuredResumeTranscript(
-      worktreeSelector,
-      'antigravity',
-      providerSessionId
-    )
+    const source = await this.findTranscript(worktreeSelector, 'antigravity', providerSessionId)
     throwIfSignalAborted(signal)
     const prepared = source
       ? await (
@@ -50,9 +59,10 @@ export abstract class OrcaRuntimeWithStructuredResumeFolderCheck extends Structu
       })
     }
   }
+
   /** Create's other-folder refusal for a resume, asked before a client closes the terminal running
    *  the conversation. Finds the transcript as create does; anything else is left to create. */
-  async assertStructuredAdoptionFolder(
+  async assertFolder(
     worktreeSelector: string,
     agent: StructuredAgentId,
     providerSessionId: string
@@ -60,11 +70,9 @@ export abstract class OrcaRuntimeWithStructuredResumeFolderCheck extends Structu
     if (!adoptionChecksFolder(agent)) {
       return
     }
-    const found = await this.findStructuredResumeTranscript(
-      worktreeSelector,
-      agent,
-      providerSessionId
-    ).catch(() => null)
+    const found = await this.findTranscript(worktreeSelector, agent, providerSessionId).catch(
+      () => null
+    )
     if (found) {
       await resolveAdoptedTranscriptFolder({
         agent,
@@ -74,25 +82,21 @@ export abstract class OrcaRuntimeWithStructuredResumeFolderCheck extends Structu
     }
   }
 
-  private async findStructuredResumeTranscript(
+  private async findTranscript(
     worktreeSelector: string,
     agent: StructuredAgentId,
     providerSessionId: string
   ): Promise<{ transcriptPath: string; workspaceCwd: string } | null> {
     const transcriptImport = structuredAgentRuntimeMetadata(agent)?.transcriptImport
-    const resolveAccountHome = this.structuredAgentAccountHomeResolver(
-      agent,
-      worktreeSelector,
-      'launch'
-    )
+    const resolveAccountHome = this.host.getAccountHomeResolver(agent, worktreeSelector, 'launch')
     if (!transcriptImport || !resolveAccountHome) {
       return null
     }
-    await this.accounts.prepareHostAgentLaunch(agent)
-    const settings = this.requireStore().getSettings()
-    const launchEnv = this.structuredAgentLaunchEnv(agent, settings)
-    const location = await this.resolveStructuredAgentSessionLocation(worktreeSelector)
-    const workspaceCwd = (await this.resolveRuntimeFileTarget(worktreeSelector)).worktree.path
+    await this.host.prepareHostAgentLaunch(agent)
+    const settings = this.host.requireStore().getSettings()
+    const launchEnv = this.host.getLaunchEnv(agent, settings)
+    const location = await this.host.resolveLocation(worktreeSelector)
+    const workspaceCwd = await this.host.resolveWorkspacePath(worktreeSelector)
     const permissionMode = structuredLaunchSeedOptions(
       { ...settings, agentLaunchChoices: undefined },
       agent

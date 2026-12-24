@@ -329,7 +329,7 @@ export abstract class OrcaRuntimeWithTerminalDrivers extends OrcaRuntimeWithFitO
   protected stats: StatsCollector | null = null
 
   // Why: create and drift probes must share one fetch/freshness owner.
-  protected readonly remoteFetches = new RuntimeRemoteFetchController()
+  readonly remoteFetches = new RuntimeRemoteFetchController()
 
   protected readonly worktreeBaseReconciliation = new RuntimeWorktreeBaseReconciliation(
     this.remoteFetches,
