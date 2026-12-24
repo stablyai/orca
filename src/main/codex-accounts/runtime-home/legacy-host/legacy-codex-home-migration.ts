@@ -16,7 +16,9 @@ import { errnoCodeOrUnknown } from '../../../../shared/errors/errno-code'
 import { migrateLegacySharedAuthToPerAccountHome } from './legacy-shared-auth-migration'
 import { normalizeCodexRuntimeSelection } from '../../account-management/runtime-selection'
 import { getSystemCodexHomePath } from '../../../codex/configuration/homes/codex-home-paths'
-import { CodexRuntimeHomePaths } from '../runtime-home-service-paths'
+import type { SharedCodexHomeLayout } from '../shared-codex-home-layout'
+import { getWslManagedHomePath } from '../wsl/wsl-managed-accounts'
+import type { Store } from '../../../persistence/loading-store/store'
 import {
   legacySessionPassDue,
   parseLegacyHistoryState,
@@ -29,18 +31,24 @@ type LegacySessionConflict = { legacyFilePath: string; runtimeFilePath: string; 
 
 type LegacyMigrationMarker = { completedAt: number; migratedHomeCount: number }
 
-export abstract class CodexRuntimeHomeLegacyMigration extends CodexRuntimeHomePaths {
-  protected safeMigrateLegacySharedAuth(): void {
+/** Startup moves of older shared-home logins, sessions and links into today's layout. */
+export class LegacyCodexHomeMigration {
+  constructor(
+    private readonly store: Pick<Store, 'getSettings'>,
+    private readonly layout: SharedCodexHomeLayout
+  ) {}
+
+  migrateSharedAuth(): void {
     const settings = this.store.getSettings()
     try {
       migrateLegacySharedAuthToPerAccountHome({
         activeHostAccountId: normalizeCodexRuntimeSelection(settings).host,
         hostAccounts: settings.codexManagedAccounts.filter(
-          (account) => !this.getWslManagedHomePath(account)
+          (account) => !getWslManagedHomePath(account)
         ),
-        managedAccountsRoot: this.getManagedAccountsRoot(),
-        metadataDir: this.getRuntimeMetadataDir(),
-        sharedRuntimeHome: this.getRuntimeHomePath(),
+        managedAccountsRoot: this.layout.getManagedAccountsRoot(),
+        metadataDir: this.layout.getRuntimeMetadataDir(),
+        sharedRuntimeHome: this.layout.getRuntimeHomePath(),
         systemCodexHome: getSystemCodexHomePath()
       })
     } catch (error) {
@@ -49,7 +57,7 @@ export abstract class CodexRuntimeHomeLegacyMigration extends CodexRuntimeHomePa
     }
   }
 
-  protected safeMigrateLegacyManagedState(): void {
+  migrateManagedState(): void {
     try {
       this.migrateLegacyManagedStateIfNeeded()
     } catch (error) {
@@ -57,21 +65,21 @@ export abstract class CodexRuntimeHomeLegacyMigration extends CodexRuntimeHomePa
     }
   }
 
-  protected safeMigrateLegacyActiveHomePointer(): void {
+  migrateActiveHomePointer(): void {
     try {
-      const activeHomePath = this.getLegacyHostActiveHomePath()
-      if (!this.legacyActiveHomePathExists(activeHomePath)) {
+      const activeHomePath = this.layout.getLegacyHostActiveHomePath()
+      if (!this.layout.legacyActiveHomePathExists(activeHomePath)) {
         return
       }
-      this.repointLegacyActiveHomePointer(activeHomePath, this.getRuntimeHomePath())
+      this.layout.repointLegacyActiveHomePointer(activeHomePath, this.layout.getRuntimeHomePath())
     } catch (error) {
       console.warn('[codex-runtime-home] Failed to migrate legacy active Codex home:', error)
     }
   }
 
-  protected migrateLegacyManagedStateIfNeeded(): void {
-    const historyStatePath = join(this.getRuntimeMetadataDir(), 'migration-v1-history.json')
-    const migrated = existsSync(this.getMigrationMarkerPath())
+  private migrateLegacyManagedStateIfNeeded(): void {
+    const historyStatePath = join(this.layout.getRuntimeMetadataDir(), 'migration-v1-history.json')
+    const migrated = existsSync(this.layout.getMigrationMarkerPath())
     // Migrated by an older build, which merged the account histories itself.
     if (migrated && !existsSync(historyStatePath)) {
       return
@@ -89,8 +97,8 @@ export abstract class CodexRuntimeHomeLegacyMigration extends CodexRuntimeHomePa
     } finally {
       // Independent of the session copies, so one that fails can't hold the import back.
       void settleLegacyHistoryImport({
-        accountsRoot: this.getManagedAccountsRoot(),
-        runtimeHistoryPath: join(this.getRuntimeHomePath(), 'history.jsonl'),
+        accountsRoot: this.layout.getManagedAccountsRoot(),
+        runtimeHistoryPath: join(this.layout.getRuntimeHomePath(), 'history.jsonl'),
         statePath: historyStatePath
       })
     }
@@ -102,7 +110,7 @@ export abstract class CodexRuntimeHomeLegacyMigration extends CodexRuntimeHomePa
    * pass that fails adds none, so disk stays flat while a failure persists, and the pass that
    * succeeds keeps each conflict's latest bytes.
    */
-  protected migrateLegacySessionsAndMarkDone(
+  private migrateLegacySessionsAndMarkDone(
     historyStatePath: string,
     state: LegacyHistoryState
   ): void {
@@ -110,9 +118,9 @@ export abstract class CodexRuntimeHomeLegacyMigration extends CodexRuntimeHomePa
     try {
       const conflicts: LegacySessionConflict[] = []
       for (const managedHomePath of managedHomes) {
-        const accountId = parse(relative(this.getManagedAccountsRoot(), managedHomePath)).dir.split(
-          /[\\/]/
-        )[0]
+        const accountId = parse(
+          relative(this.layout.getManagedAccountsRoot(), managedHomePath)
+        ).dir.split(/[\\/]/)[0]
         if (accountId) {
           this.migrateLegacySessions(managedHomePath, accountId, conflicts)
         }
@@ -124,21 +132,21 @@ export abstract class CodexRuntimeHomeLegacyMigration extends CodexRuntimeHomePa
     }
     // Present from here on: later launches owe the import until it settles.
     this.writeMigrationRecord(historyStatePath, state)
-    this.writeMigrationRecord(this.getMigrationMarkerPath(), {
+    this.writeMigrationRecord(this.layout.getMigrationMarkerPath(), {
       completedAt: Date.now(),
       migratedHomeCount: managedHomes.length
     })
   }
 
-  protected writeMigrationRecord(
+  private writeMigrationRecord(
     path: string,
     record: LegacyHistoryState | LegacyMigrationMarker
   ): void {
     writeFileAtomically(path, `${JSON.stringify(record)}\n`)
   }
 
-  protected getLegacyManagedHomes(): string[] {
-    const managedAccountsRoot = this.getManagedAccountsRoot()
+  private getLegacyManagedHomes(): string[] {
+    const managedAccountsRoot = this.layout.getManagedAccountsRoot()
     if (!existsSync(managedAccountsRoot)) {
       return []
     }
@@ -158,7 +166,7 @@ export abstract class CodexRuntimeHomeLegacyMigration extends CodexRuntimeHomePa
   }
 
   // Copies each session into a free runtime name; one whose name holds other bytes is collected.
-  protected migrateLegacySessions(
+  private migrateLegacySessions(
     managedHomePath: string,
     accountId: string,
     conflicts: LegacySessionConflict[] = []
@@ -168,7 +176,7 @@ export abstract class CodexRuntimeHomeLegacyMigration extends CodexRuntimeHomePa
       return
     }
 
-    const runtimeSessionsRoot = join(this.getRuntimeHomePath(), 'sessions')
+    const runtimeSessionsRoot = join(this.layout.getRuntimeHomePath(), 'sessions')
     mkdirSync(runtimeSessionsRoot, { recursive: true })
     for (const legacyFilePath of this.listFilesRecursively(legacySessionsRoot)) {
       const relativePath = relative(legacySessionsRoot, legacyFilePath)
@@ -187,7 +195,7 @@ export abstract class CodexRuntimeHomeLegacyMigration extends CodexRuntimeHomePa
 
   // All or none: a failure removes the copies this pass made, so failing passes never pile copies
   // up. Codex never writes these names, and each was created exclusively by this pass.
-  protected preserveLegacySessionConflicts(conflicts: readonly LegacySessionConflict[]): void {
+  private preserveLegacySessionConflicts(conflicts: readonly LegacySessionConflict[]): void {
     const created: { conflict: LegacySessionConflict; path: string }[] = []
     try {
       for (const conflict of conflicts) {
@@ -214,7 +222,7 @@ export abstract class CodexRuntimeHomeLegacyMigration extends CodexRuntimeHomePa
 
   // Copies beside the runtime file under the next free preserved name, or stops at one already
   // holding these bytes. Never replaces or writes through a name.
-  protected preserveLegacySessionConflict(conflict: LegacySessionConflict): {
+  private preserveLegacySessionConflict(conflict: LegacySessionConflict): {
     path: string
     copied: boolean
   } {
@@ -231,7 +239,7 @@ export abstract class CodexRuntimeHomeLegacyMigration extends CodexRuntimeHomePa
   }
 
   /** Exclusive create never replaces or writes through a name, even one that appears after a check. */
-  protected copyLegacyFileWithoutOverwrite(
+  private copyLegacyFileWithoutOverwrite(
     legacyFilePath: string,
     targetPath: string,
     readLegacy: () => Buffer
@@ -256,7 +264,7 @@ export abstract class CodexRuntimeHomeLegacyMigration extends CodexRuntimeHomePa
     }
   }
 
-  protected listFilesRecursively(rootPath: string): string[] {
+  private listFilesRecursively(rootPath: string): string[] {
     const stat = statSync(rootPath)
     if (!stat.isDirectory()) {
       return [rootPath]
@@ -276,14 +284,14 @@ export abstract class CodexRuntimeHomeLegacyMigration extends CodexRuntimeHomePa
     return files.sort()
   }
 
-  protected appendListedFiles(target: string[], source: readonly string[]): void {
+  private appendListedFiles(target: string[], source: readonly string[]): void {
     // Avoid V8's argument limit for directories too large to append with spread.
     for (const filePath of source) {
       target.push(filePath)
     }
   }
 
-  protected getPreservedLegacySessionPath(
+  private getPreservedLegacySessionPath(
     runtimeFilePath: string,
     accountId: string,
     attempt: number
@@ -294,8 +302,8 @@ export abstract class CodexRuntimeHomeLegacyMigration extends CodexRuntimeHomePa
     return `${basename}.orca-legacy-${accountId}${suffix}${extension}`
   }
 
-  protected appendMigrationDiagnostic(record: Record<string, string>): void {
-    const diagnosticsPath = this.getMigrationDiagnosticsPath()
+  private appendMigrationDiagnostic(record: Record<string, string>): void {
+    const diagnosticsPath = this.layout.getMigrationDiagnosticsPath()
     try {
       appendFileSync(diagnosticsPath, `${JSON.stringify(record)}\n`, { encoding: 'utf-8' })
     } catch (error) {
