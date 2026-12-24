@@ -19,6 +19,7 @@ import {
 } from './antigravity-session-store'
 import { stripAntigravitySessionSlotDir } from './antigravity-session-slot-cleanup'
 import { credential } from './native-account-test-fixtures'
+import * as defaultKeychain from './macos-default-keychain-lock'
 import * as fileCredentials from './native-file-credentials'
 import * as linuxCredentials from './native-linux-credentials'
 import * as macOSCredentials from './native-macos-credentials'
@@ -415,6 +416,37 @@ describe('antigravity keyring fallback window', () => {
       expect(
         await agyCredentialPresence(userHome, { env: {}, requireConfirmedCredentials: true })
       ).toBe('absent')
+    }
+  )
+
+  it.skipIf(process.platform === 'win32')(
+    'checks macOS Keychain and ~/.gemini/antigravity-unified-session when SSH_* env vars are inherited and the keychain is unlocked',
+    async () => {
+      const { userHome, geminiDir } = await makeRoot('orca-agy-darwin-ssh-')
+      await mkdir(geminiDir, { recursive: true, mode: 0o700 })
+      await writeFile(join(geminiDir, 'antigravity-unified-session'), '', { mode: 0o600 })
+
+      vi.spyOn(process, 'platform', 'get').mockReturnValue('darwin')
+      vi.spyOn(defaultKeychain, 'isDefaultMacOSKeychainLocked').mockResolvedValue(false)
+      vi.spyOn(macOSCredentials, 'readAntigravityMacOSCredentialPresence').mockImplementation(
+        async (target) =>
+          target?.service === 'gemini' && target?.account === 'antigravity-unified'
+            ? 'present'
+            : 'absent'
+      )
+
+      const observed: [string, boolean][] = []
+      const presence = await agyCredentialPresence(userHome, {
+        env: {
+          SSH_CLIENT: '192.0.2.10 54321 22',
+          SSH_CONNECTION: '192.0.2.10 54321 192.0.2.20 22',
+          SSH_TTY: '/dev/ttys001'
+        },
+        onSlot: (slot, keyringBypassed) => observed.push([slot, keyringBypassed])
+      })
+
+      expect(presence).toBe('present')
+      expect(observed).toEqual([['unified', false]])
     }
   )
 })

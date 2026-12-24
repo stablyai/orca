@@ -1,11 +1,6 @@
 import { createContext, useContext } from 'react'
 import type { BotPanelOpen } from './MobileBotPanel'
 
-/** The page one bot item opens on. */
-export const BOT_ITEM_ROUTE = 'bot-item'
-
-export type BotItemRouteParams = { hostId: string; botId: string; itemUid: string }
-
 /** Opens an item of the chat's bot on its page in the bot panel (MobileSessionSurface provides it); null
  *  where nothing can open one (an older host), so its chips stay plain text. */
 export const BotItemOpenContext = createContext<((itemUid: string) => void) | null>(null)
@@ -13,6 +8,12 @@ export const BotItemOpenContext = createContext<((itemUid: string) => void) | nu
 /** Opens the item an agent's `item:<n>` link names, read on the chat's computer (MobileSessionSurface
  *  provides it); null where nothing can open one, so the link stays words. */
 export const BotItemNumberOpenContext = createContext<((number: number) => void) | null>(null)
+
+/** Opens one of the chat's bot's chats by its chat id, Home Chat by its live tab (MobileSessionSurface
+ *  provides it); null where nothing can open one. */
+export const BotChatOpenContext = createContext<
+  ((chat: { chatId: string; home?: true }) => void) | null
+>(null)
 
 /** Opens the chat's bot's panel on a page, as Settings › Memory or an automation's editor (MobileSessionSurface
  *  provides it); null where nothing can (an older host), so a card keeps its plain line. */

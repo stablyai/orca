@@ -8,7 +8,7 @@ import {
   type JournalHistoryItemsPageRequest,
   type JournalHistoryPrompt
 } from './journal-history-items'
-import { journalDomainHistoryOpeners, journalDomainUserItemIds } from './journal-sql-history-items'
+import * as history from './journal-sql-history-items'
 import { readItemsByKind } from './journal-items-by-kind-page'
 import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentJournalCursor } from '../../../shared/agent-session/journal/agent-session-journal-identity'
@@ -120,9 +120,10 @@ export function readJournalDomainItems(
         ...readJournalHistoryItemsPage(
           {
             canonicalItemId: canonical,
-            item: (itemId) => journalVisibleItem(db, prefix, itemId),
+            item: (itemId) =>
+              history.withCodexToolTurn(db, prefix, journalVisibleItem(db, prefix, itemId)),
             presentationRemoved: (key) => Boolean(removed.get(...prefix, canonical(key))!.removed),
-            turnsOpenedBy: (itemId: string) => journalDomainHistoryOpeners(db, prefix, itemId)
+            turnsOpenedBy: (itemId) => history.journalDomainHistoryOpeners(db, prefix, itemId)
           },
           operation
         )
@@ -132,7 +133,7 @@ export function readJournalDomainItems(
       return {
         kind: 'claude-history-prompts',
         prompts: readClaudeHistoryPrompts(
-          journalDomainUserItemIds(db, prefix),
+          history.journalDomainUserItemIds(db, prefix),
           operation.sessionId,
           operation.uuids
         )
@@ -242,7 +243,8 @@ export function journalVisibleItem(
 /** The input order's newest turn: latest position, then the greatest item ID among ties. */
 export function newestJournalDomainTurnOrClear(
   db: Database.Database,
-  prefix: Prefix
+  prefix: Prefix,
+  skip?: (item: AgentJournalRenderItem) => boolean
 ): AgentJournalRenderItem | null {
   let newest: AgentJournalRenderItem | null = null
   for (const row of db
@@ -258,7 +260,7 @@ export function newestJournalDomainTurnOrClear(
     ) {
       break
     }
-    if (!newest || item.itemId.localeCompare(newest.itemId) > 0) {
+    if ((!newest || item.itemId.localeCompare(newest.itemId) > 0) && !skip?.(item)) {
       newest = item
     }
   }

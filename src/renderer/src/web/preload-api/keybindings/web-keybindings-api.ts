@@ -22,7 +22,6 @@ import type {
   KeybindingPlatform
 } from '../../../../../shared/keybindings/types'
 import {
-  isJsonObject,
   normalizeStoredWebOverrides,
   normalizeWebPlatformOverrides,
   removeConflictingWebOverrides
@@ -41,6 +40,7 @@ import {
   readJson,
   writeJson
 } from '../web-storage'
+import { isPlainRecord } from '../../../../../shared/validation/plain-record'
 
 export type WebKeybindingsApi = NonNullable<PreloadApi['keybindings']>
 
@@ -94,10 +94,10 @@ export function readWebKeybindingDocument(): WebKeybindingDocument {
   const document = readJson(KEYBINDINGS_STORAGE_KEY, createEmptyWebKeybindingDocument())
   return {
     version: 1,
-    keybindings: isJsonObject(document.keybindings)
+    keybindings: isPlainRecord(document.keybindings)
       ? (document.keybindings as KeybindingOverrides)
       : {},
-    platforms: isJsonObject(document.platforms)
+    platforms: isPlainRecord(document.platforms)
       ? (document.platforms as Partial<Record<KeybindingPlatform, KeybindingOverrides>>)
       : {}
   }

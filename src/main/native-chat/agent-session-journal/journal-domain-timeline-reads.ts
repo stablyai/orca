@@ -9,7 +9,8 @@ import {
 } from './journal-domain-item-normalization'
 import type { JournalStopSettleFact } from './journal-writer-host-facts'
 import { assertJournalDomainItemAuthority } from './journal-domain-item'
-import { journalStoredTextJsonBytes } from './journal-stored-output'
+import { journalStoredOutputMarker, journalStoredTextJsonBytes } from './journal-stored-output'
+import { readJournalSettlementValue } from './journal-sql-history-items'
 import { readJournalStoredItem } from './journal-stored-output-rows'
 
 /** Typed named selections used only during the owning synchronous writer command. */
@@ -81,14 +82,9 @@ export function journalDomainTimelineReads(
   return {
     item,
     storedTextJsonBytes: journalStoredTextJsonBytes,
+    storedOutputTruncated: (row) => journalStoredOutputMarker(row)?.marker.truncated,
     itemBody: (key) => item(key)?.body ?? null,
-    settlementValue: (key) => {
-      const row = db
-        .prepare(`SELECT settlement_id FROM journal_settlements
-          WHERE session_id=? AND epoch=? AND settlement_id>=? AND settlement_id<? LIMIT 1`)
-        .get(...prefix, `${key}:`, `${key};`)
-      return row ? String(row.settlement_id).slice(key.length + 1) : undefined
-    },
+    settlementValue: (key) => readJournalSettlementValue(db, prefix, key),
     hasVisibleProviderItemKey: (key) => {
       if (itemFence === undefined) {
         throw new Error('journal warning selection omitted its writer fence')

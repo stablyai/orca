@@ -5,6 +5,7 @@ import {
   readMobileNativeChatDraftInputs,
   updateMobileNativeChatDraftInputs
 } from './mobile-native-chat-draft-inputs'
+import { createListenerSet } from '../../../../../../src/shared/collections/listener-set'
 
 // Picks behave like desktop chips: user edits drop skills the text stops naming and an origin that stops leading.
 export type MobileNativeChatDraft = {
@@ -26,17 +27,12 @@ const parkedSkills = new Map<
   string,
   Map<MobileNativeChatDraftQuestion, readonly AgentJournalSkillRef[]>
 >()
-const listeners = new Set<() => void>()
+const listeners = createListenerSet()
 
-export function subscribeMobileNativeChatDrafts(listener: () => void): () => void {
-  listeners.add(listener)
-  return () => void listeners.delete(listener)
-}
+export const subscribeMobileNativeChatDrafts = listeners.subscribe
 
 export function notifyMobileNativeChatDrafts(): void {
-  for (const listener of listeners) {
-    listener()
-  }
+  listeners.notify()
 }
 
 export function mobileNativeChatMessageScopes(): string[] {
@@ -91,6 +87,8 @@ function showInBox(scope: string, question: MobileNativeChatDraftQuestion): void
   const leaving = readMobileNativeChatBoxQuestion(scope)
   const held = readMobileNativeChatDraftSkills(scope, leaving)
   const skills = readMobileNativeChatDraftSkills(scope, question)
+  // In the box its picks can change, so the parked copy goes.
+  parkedSkills.get(scope)?.delete(question)
   if (question === null) {
     inBox.delete(scope)
   } else {
@@ -101,6 +99,24 @@ function showInBox(scope: string, question: MobileNativeChatDraftQuestion): void
     writeMobileNativeChatDraftSkills(scope, question, skills)
   }
   notifyMobileNativeChatDrafts()
+}
+
+/** Whether words can still land in the draft they were meant for. An answer without the box may never be
+ *  opened again, so its late words are refused rather than hidden there. */
+export function mobileNativeChatDraftTakesWords(
+  scope: string,
+  question: MobileNativeChatDraftQuestion
+): boolean {
+  return question === null || question === readMobileNativeChatBoxQuestion(scope)
+}
+
+/** Where a refused command goes back: the answer it was typed over while that has the box, else the chat's
+ *  message, since it was meant for the chat. */
+export function shownMobileNativeChatDraft(
+  scope: string,
+  question: MobileNativeChatDraftQuestion = null
+): MobileNativeChatDraftQuestion {
+  return mobileNativeChatDraftTakesWords(scope, question) ? question : null
 }
 
 /** Has the box answer a question until the returned call gives it back to the chat's message. */

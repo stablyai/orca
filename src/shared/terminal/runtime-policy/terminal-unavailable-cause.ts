@@ -36,5 +36,3 @@ export const TerminalUnavailableCauseSchema = lazyZodSchema(() =>
     })
     .strict()
 )
-
-export type TerminalUnavailableCause = z.infer<typeof TerminalUnavailableCauseSchema>

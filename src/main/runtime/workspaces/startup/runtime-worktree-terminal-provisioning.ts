@@ -80,12 +80,13 @@ export async function createWorktreeDefaultTabTerminals(
   if (startupHandle && first) {
     await dressAsDefaultTab(host, worktreeId, startupHandle, first)
   }
-  if (host.applyDefaultTabs && !besideExisting) {
+  // The startup terminal's binding already marked the tabs applied; the layout would add none.
+  if (host.applyDefaultTabs && !besideExisting && !startupHandle) {
     return startDefaultTabsInLayout(
       host,
       host.applyDefaultTabs,
       { selector, worktreeId, defaultTabs, surfacing },
-      startupHandle ? rest : defaultTabs.tabs
+      defaultTabs.tabs
     )
   }
   const handles: string[] = []

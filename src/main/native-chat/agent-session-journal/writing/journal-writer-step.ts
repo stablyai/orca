@@ -1,3 +1,4 @@
+import type { AgentJournalMcpApp } from '../../../../shared/native-chat/mcp-apps/native-chat-mcp-app'
 import type { AgentJournalOrcaCardItem } from '../../../../shared/agent-journal-orca-card-items'
 import type { AgentJournalCursor } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type {
@@ -20,6 +21,8 @@ export type JournalHistoryResolution = {
   expectedItems: readonly { key: string; canonicalItemId: string; revision: number }[]
   /** Each mutation's JSON: main posts strings, not their object graph. */
   serializedMutations: readonly string[]
+  /** The import read a compaction of the chat's own context. */
+  compacted?: true
   permit: Int32Array<SharedArrayBuffer>
   deadline: number
 }
@@ -86,12 +89,18 @@ export type JournalWriterStep =
       resolution: JournalWriterSettlementResolution
     }
 
-export type JournalRetainedOutput = { revision: number; bytes: number }
+export type JournalRetainedOutput = {
+  revision: number
+  bytes: number
+  app?: AgentJournalMcpApp
+  refresh?: boolean
+}
 
 export type JournalStepOutcome =
   | {
       kind: 'committed'
       wrote: boolean
+      retainedOutput?: JournalRetainedOutput
       stopped?: true
     }
   | {

@@ -206,7 +206,7 @@ function writeStep(
   let identity
   let body
   let options = step.options
-  let stopped: true | undefined
+  let details
   if (step.kind === 'creation-fact') {
     const key = agentJournalItemKey(step.identity)
     if (
@@ -238,10 +238,11 @@ function writeStep(
       }
       return { outcome: resolved }
     }
-    identity = resolved.item.identity
-    body = resolved.item.body
-    options = { ...options, turnScope: resolved.item.turnScope ?? options.turnScope }
-    stopped = resolved.stopped
+    const { kind: _kind, item, ...facts } = resolved
+    identity = item.identity
+    body = item.body
+    options = { ...options, turnScope: item.turnScope ?? options.turnScope }
+    details = facts
   } else {
     identity = step.identity
     body = step.body
@@ -266,7 +267,7 @@ function writeStep(
         ? [{ kind: 'item', epoch: target.epoch, seq: written.cursor.sequence }]
         : []
   }
-  return { commit, outcome: { ...written.outcome, ...(stopped ? { stopped } : {}) } }
+  return { commit, outcome: { ...written.outcome, ...details } }
 }
 
 function canonicalItemId(

@@ -34,6 +34,7 @@ import {
 } from '../../agent-session-timeline/agent-journal-turn-failure-revision'
 import { resolveClaudeBackgroundTaskIdentity } from '../../../claude/background-tasks/claude-background-task-identity'
 import { isBackgroundTaskBlock } from '../../../../shared/native-chat/native-chat-types'
+import { nativeChatToolSavedImages } from '../../../../shared/native-chat/tools/native-chat-tool-viewed-images'
 import { backgroundTaskJournalBody } from '../../../../shared/native-chat/input/task-lists/native-chat-background-task-row'
 import {
   resolveCodexGoalIdentity,
@@ -116,7 +117,7 @@ export type JournalTimelineItemResolution = TimelineItemResolution & {
 }
 
 export type JournalTimelineItemResult = (
-  | { kind: 'resolved'; item: JournalResolvedItem }
+  | ({ kind: 'resolved'; item: JournalResolvedItem } & helperTool.CodexHelperToolResult)
   | { kind: 'dropped'; reason: 'turn-settled'; turnItemId: string }
   | { kind: 'dropped'; reason: 'item-settled' | 'request-pending' }
   | helperTool.CodexHelperToolDrop
@@ -158,7 +159,7 @@ function resolveTimelineItem(
 ): JournalTimelineItemResult {
   switch (resolution.kind) {
     case 'codex-kept-tool':
-      return helperTool.resolveCodexHelperTool(view, resolution)
+      return helperTool.resolveCodexHelperTool(view, resolution, reservedBytes)
     case 'literal':
       return resolved({ identity: resolution.identity, body: resolution.body })
     case 'literal-if-present':
@@ -269,17 +270,16 @@ function withSavedCall<T extends { body: AgentJournalItemBody; keepsSavedCall?: 
   if (!resolution.keepsSavedCall || saved?.kind !== 'tool-call' || body.kind !== 'tool-call') {
     return resolution
   }
-  const output = body.output ?? saved.output
+  const { outputImagePaths, readImagePaths = outputImagePaths, ...given } = body
   // Its name is a fallback, but a given input stands.
-  const input = body.input ?? saved.input
-  const images = body.outputImagePaths ?? saved.outputImagePaths
+  const call = { ...given, name: saved.name, input: body.input ?? saved.input }
+  const images = readImagePaths ?? saved.readImagePaths ?? saved.outputImagePaths
+  const output = body.output ?? saved.output
   const mcpApp = body.mcpApp ?? saved.mcpApp
   const merged = {
-    ...body,
-    name: saved.name,
-    input,
+    ...call,
     ...(output ? { output } : {}),
-    ...(images ? { outputImagePaths: images } : {}),
+    ...nativeChatToolSavedImages(call, images),
     ...(mcpApp ? { mcpApp } : {})
   }
   return { ...resolution, body: merged }

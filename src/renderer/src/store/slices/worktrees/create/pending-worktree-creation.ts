@@ -1,6 +1,5 @@
 import type { WorktreeSlice } from '../worktree-slice-contract'
-import type { WorktreeSliceGet, WorktreeSliceSet } from '../listing/worktree-slice-types'
-import type { AppState } from '../../../types'
+import type { AppState, AppStoreGet, AppStoreSet } from '../../../types'
 import { cleanupFailedEphemeralVmWorkspace } from '@/runtime/ephemeral-vm/ephemeral-vm-failed-create-cleanup'
 import { endWindowCreation } from '@/components/sidebar/sidebar-feed/sidebar-ended-creations'
 import { settleVmCreateCheckoutAfterCleanup } from '@/runtime/ephemeral-vm/vm-create-hidden-checkouts'
@@ -15,8 +14,8 @@ import { moveDictationDraft } from '@/components/dictation/dictation-composer-re
 import { releaseNativeChatStagedFiles } from '@/components/native-chat/drafts/native-chat-draft-attachment-staging'
 
 export function createBeginPendingWorktreeCreation(
-  set: WorktreeSliceSet,
-  _get: WorktreeSliceGet
+  set: AppStoreSet,
+  _get: AppStoreGet
 ): WorktreeSlice['beginPendingWorktreeCreation'] {
   return (entry) => {
     const logged = { ...entry, phaseLog: [{ phase: entry.phase, at: entry.startedAt }] }
@@ -42,8 +41,8 @@ function nextPhaseLog(
 }
 
 export function createUpdatePendingWorktreeCreation(
-  set: WorktreeSliceSet,
-  _get: WorktreeSliceGet
+  set: AppStoreSet,
+  _get: AppStoreGet
 ): WorktreeSlice['updatePendingWorktreeCreation'] {
   return (creationId, patch) => {
     set((s) => {
@@ -93,8 +92,8 @@ export function createUpdatePendingWorktreeCreation(
 }
 
 export function createRemovePendingWorktreeCreation(
-  set: WorktreeSliceSet,
-  get: WorktreeSliceGet
+  set: AppStoreSet,
+  get: AppStoreGet
 ): WorktreeSlice['removePendingWorktreeCreation'] {
   return (creationId, options) => {
     let removedEntry: AppState['pendingWorktreeCreations'][string] | undefined
@@ -145,8 +144,8 @@ export function createRemovePendingWorktreeCreation(
 }
 
 export function createSetActivePendingWorktreeCreation(
-  set: WorktreeSliceSet,
-  _get: WorktreeSliceGet
+  set: AppStoreSet,
+  _get: AppStoreGet
 ): WorktreeSlice['setActivePendingWorktreeCreation'] {
   return (creationId) => {
     set((s) => {

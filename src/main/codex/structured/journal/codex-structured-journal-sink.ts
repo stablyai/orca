@@ -1,7 +1,9 @@
+import type { AgentJournalMcpApp } from '../../../../shared/native-chat/mcp-apps/native-chat-mcp-app'
+import { mcpAppReferenceBytes } from '../../../native-chat/mcp-apps/mcp-app-snapshot'
 import type { JournalRetainedOutput } from '../../../native-chat/agent-session-journal/writing/journal-writer-step'
 import { writeMcpAppRow } from '../../../native-chat/mcp-apps/mcp-app-row-write'
 import { estimateStructuredAgentSessionItemBytes } from '../../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink-estimate'
-import type { CodexMcpAppCapture } from '../mcp-apps/codex-mcp-apps'
+import { appResourceUri, type CodexMcpAppCapture } from '../mcp-apps/codex-mcp-apps'
 import type { CodexRowAttribution } from '../background-work/codex-subagent-linkage'
 import type { CodexThreadItem } from '../items/codex-thread-item-identity'
 import type {
@@ -211,48 +213,60 @@ export function appendCodexTranslatedItem(
   item: CodexThreadItem,
   live?: { mcpApps?: CodexMcpAppCapture; attributionFor: CodexRowAttribution }
 ): CodexJournalTranslationAdmission {
-  const { threadId, method } = event
-  const capture = (retainedOutput?: JournalRetainedOutput) => {
-    if (live && identity.provider === 'orca') {
-      live.mcpApps?.observe(
-        threadId,
-        turnId,
-        item,
-        (mcpApp) => {
-          if (body.kind === 'tool-call') {
-            writeMcpAppRow(
-              sink,
-              identity,
-              { ...body, mcpApp },
-              live.attributionFor(threadId, turnId),
-              attribution.agentId ? 'codex-kept-tool' : 'literal-if-present',
-              retainedOutput
-            )
-          }
-        },
-        event.helperSnapshot
+  const { threadId, method, helperSnapshot } = event
+  const attach = (mcpApp: AgentJournalMcpApp, retainedOutput?: JournalRetainedOutput) => {
+    if (live && identity.provider === 'orca' && body.kind === 'tool-call') {
+      writeMcpAppRow(
+        sink,
+        identity,
+        { ...body, mcpApp },
+        live.attributionFor(threadId, turnId),
+        attribution.agentId ? 'codex-kept-tool' : 'literal-if-present',
+        retainedOutput
       )
     }
   }
-  if (method === 'item/completed' && body.kind === 'tool-call' && turnId && attribution.agentId) {
+  if (method === 'item/completed' && body.kind === 'tool-call' && attribution.agentId) {
     body.codexHelperTurnId = turnId
     if (
-      event.helperSnapshot &&
+      turnId &&
+      helperSnapshot &&
       sink.tryReviseResolvedItemAndPublish &&
       ['commandExecution', 'mcpToolCall', 'dynamicToolCall'].includes(item.type)
     ) {
-      const onOutcome = live?.mcpApps?.afterSnapshot(threadId, item, capture)
+      const bytes = estimateStructuredAgentSessionItemBytes(identity, body)
+      const onOutcome = live?.mcpApps?.afterSnapshot(threadId, turnId, item, bytes, attach)
+      const fillText = item.type === 'mcpToolCall' && !!body.output
+      const request = {
+        kind: 'codex-kept-tool' as const,
+        identity,
+        body,
+        hasArguments: item.arguments !== undefined,
+        capture: !!onOutcome && (appResourceUri(item) || true)
+      }
+      const options = { ...attribution, lifecycle: true as const }
       return sink.tryReviseResolvedItemAndPublish(
-        estimateStructuredAgentSessionItemBytes(identity, body),
-        { kind: 'codex-kept-tool', identity, body, capture: !!onOutcome },
-        { ...attribution, lifecycle: true },
-        onOutcome
+        bytes + (fillText ? mcpAppReferenceBytes(body.mcpIdentity) : 4 * 1024),
+        request,
+        options,
+        // Reserve retained text on demand. A worst-case reservation can reject the whole replay.
+        item.type !== 'mcpToolCall'
+          ? ({ retainedOutput: held }) => {
+              if (held) {
+                sink.tryReviseResolvedItemAndPublish?.(
+                  held.bytes,
+                  { ...request, retainedRevision: held.revision },
+                  options
+                )
+              }
+            }
+          : onOutcome
       )
     }
   }
   const admission = appendTranslatedItem(sink, method, identity, body, attribution)
-  if (admission.accepted) {
-    capture()
+  if (admission.accepted && identity.provider === 'orca') {
+    void live?.mcpApps?.observe(threadId, turnId, item, attach, helperSnapshot)
   }
   return admission
 }

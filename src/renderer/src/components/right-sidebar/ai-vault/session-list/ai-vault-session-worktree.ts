@@ -3,12 +3,7 @@ import type { FolderWorkspace } from '../../../../../../shared/folder-workspaces
 import { folderWorkspaceToWorktree } from '../../../../../../shared/folder-workspaces/folder-workspace-worktree'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { Worktree } from '../../../../../../shared/worktree/types'
-import type { AiVaultSession } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
-import {
-  buildAiVaultSessionWorktreeMap,
-  createAiVaultSessionWorktreeResolver,
-  type AiVaultSessionWorktreeInfo
-} from '../../../../../../shared/ai-vault/session-display/ai-vault-session-worktree'
+import { createAiVaultSessionWorktreeResolver } from '../../../../../../shared/ai-vault/session-display/ai-vault-session-worktree'
 
 import './ai-vault-session-worktree-affordances'
 
@@ -42,21 +37,5 @@ export function useAiVaultSessionWorktreeResolver({
   return useMemo(
     () => createAiVaultSessionWorktreeResolver({ repos, worktrees }),
     [repos, worktrees]
-  )
-}
-
-/** Keep active-worktree state out of this map; callers stamp current per row to avoid rebuilding candidates × sessions. */
-export function useAiVaultSessionWorktreeMap({
-  sessions,
-  repos = [],
-  worktrees
-}: {
-  sessions: readonly AiVaultSession[]
-  repos?: readonly Pick<Repo, 'id' | 'connectionId' | 'executionHostId'>[]
-  worktrees: readonly Worktree[]
-}): ReadonlyMap<string, AiVaultSessionWorktreeInfo> {
-  return useMemo(
-    () => buildAiVaultSessionWorktreeMap({ sessions, repos, worktrees }),
-    [repos, sessions, worktrees]
   )
 }
