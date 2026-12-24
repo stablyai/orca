@@ -158,9 +158,9 @@ export class BotItemSlackDrain {
   private cloudSupportsRefresh(): boolean {
     const features = this.deps.cloudFeatures()
     return (
-      Boolean(this.deps.accountId()) &&
       features?.has(CONNECTOR_ITEM_ASK_CARD_FEATURE) === true &&
-      features.has(CONNECTOR_ITEM_ASK_CARD_REFRESH_FEATURE)
+      features.has(CONNECTOR_ITEM_ASK_CARD_REFRESH_FEATURE) &&
+      Boolean(this.deps.knownAccountId())
     )
   }
 
@@ -268,9 +268,12 @@ export class BotItemSlackDrain {
   }
 
   private async drainPass(epoch: number, signal: AbortSignal): Promise<void> {
-    // Check cheap synchronous gates before hitting the filesystem or bots DB worker.
-    const accountId = this.deps.accountId()
-    if (!accountId || !this.deps.cloudFeatures()?.has(CONNECTOR_ITEM_ASK_CARD_FEATURE)) {
+    // In-memory gates only: every item write lands here, before the filesystem or bots DB worker.
+    if (!this.deps.cloudFeatures()?.has(CONNECTOR_ITEM_ASK_CARD_FEATURE)) {
+      return
+    }
+    const accountId = this.deps.knownAccountId()
+    if (!accountId) {
       return
     }
     const [store, hostId] = await Promise.all([this.deps.existingStore(), this.deps.hostId()])

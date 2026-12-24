@@ -77,7 +77,7 @@ export type LayoutCommand =
       force?: boolean
       /** The sender confirms pinned closes itself (new phones, the CLI without --force). */
       refusePinned?: boolean
-      /** Editor tabs whose view reported an unsaved draft (rule 10). */
+      /** Editor tabs whose view reported an unsaved draft. */
       dirtyTabIds?: string[]
       /** Record closed or missing terminal tabs so a later in-flight start cannot commit after a window close. */
       recordClose?: RuntimeSessionTabCloseReason
@@ -222,7 +222,7 @@ export type LayoutCommand =
   /** A bot group's room; `botGroupId` is the tab's entity: the group's id, or a thread's. */
   | (On & DrawnTabPlacement & { type: 'openRoomTab'; tabId?: string; botGroupId: string })
   | (On & { type: 'startPane'; paneKey: string })
-  | (On & { type: 'restartPane'; paneKey: string })
+  | (On & { type: 'restartPane'; paneKey: string; launchAgent?: LayoutModel.LayoutLaunchAgent })
   | (On & {
       type: 'sleep'
       paneKeys?: string[]

@@ -27,8 +27,8 @@ import { SettingsNote, SettingsSection } from '../../settings/settings-screen-fr
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { useRouteRelaysCapability } from '../../worktree/execution-hosts/workspace-server-context'
-import { botAgentLabel } from '../mobile-bot-sheet-copy'
-import { MobileBotSettingsOffline } from '../MobileBotSettingsOffline'
+import { botAgentLabel } from '../core/mobile-bot-sheet-copy'
+import { MobileBotSettingsOffline } from '../settings/MobileBotSettingsOffline'
 import { botToolsListRead, type PhoneOwnTool } from './bot-tool-operations'
 import {
   botToolAppName,

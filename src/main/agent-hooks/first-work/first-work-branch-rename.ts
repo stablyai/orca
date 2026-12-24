@@ -13,7 +13,7 @@ import { getCommitMessageModelDiscoveryHostKey } from '../../../shared/source-co
 import {
   computeBranchName,
   getConfiguredBranchPrefix
-} from '../../ipc/worktrees/creation/worktree-branch-name'
+} from '../../workspaces/creation/worktree-branch-name'
 import { resolveLocalGitUsername } from '../../git/repositories/git-username'
 import { resolveGitRouteForHost } from '../../providers/execution-host-provider-dispatch'
 import { getRepoExecutionHostId } from '../../../shared/execution-host/execution-host'

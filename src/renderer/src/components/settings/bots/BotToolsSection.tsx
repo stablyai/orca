@@ -4,16 +4,16 @@ import { toast } from 'sonner'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { BotConnectorRowFrame, ConnectorStatus } from '@/components/bots/BotConnectorRow'
-import { ConnectorPageBrowserPicker } from '@/components/bots/ConnectorPageBrowserPicker'
-import { AddBotToolDialog } from '@/components/bots/AddBotToolDialog'
-import { BotToolFinishSignIn } from '@/components/bots/BotToolFinishSignIn'
-import { BotToolKeyEntry, useBotToolKeyFix } from '@/components/bots/BotToolKeyEntry'
+import { BotConnectorRowFrame, ConnectorStatus } from '@/components/bots/connectors/BotConnectorRow'
+import { ConnectorPageBrowserPicker } from '@/components/bots/connectors/ConnectorPageBrowserPicker'
+import { AddBotToolDialog } from '@/components/bots/tools/AddBotToolDialog'
+import { BotToolFinishSignIn } from '@/components/bots/tools/BotToolFinishSignIn'
+import { BotToolKeyEntry, useBotToolKeyFix } from '@/components/bots/tools/BotToolKeyEntry'
 import { botToolSubtitle, botToolTitle } from '../../../../../shared/bots/bot-tool-labels'
-import { botToolErrorMessage, removeBotTool } from '@/components/bots/bot-tools-client'
-import { useBotToolSignInAction } from '@/components/bots/bot-tool-sign-in-action'
-import { useBotTools } from '@/components/bots/bot-tool-checks'
-import { retryBotToolCheck } from '@/components/bots/bot-tools-revision'
+import { botToolErrorMessage, removeBotTool } from '@/components/bots/tools/bot-tools-client'
+import { useBotToolSignInAction } from '@/components/bots/tools/bot-tool-sign-in-action'
+import { useBotTools } from '@/components/bots/tools/bot-tool-checks'
+import { retryBotToolCheck } from '@/components/bots/tools/bot-tools-revision'
 import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
 import { botAgentLabel } from '@/components/bots/bot-presentation'
 import { toolsLine } from '@/components/bots/bot-settings-row-states'
@@ -38,11 +38,11 @@ function OwnToolRow(props: {
   bot: Bot
   tool: BotOwnTool
   problem: BotToolProblem | undefined
+  onEdit: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   const { bot, tool, problem } = props
   const [busy, setBusy] = useState(false)
-  const [editing, setEditing] = useState(false)
   const signIn = useBotToolSignInAction(bot, tool, problem)
   const keyFix = useBotToolKeyFix(tool, busy)
   const run = (action: () => Promise<void>) => {
@@ -149,11 +149,10 @@ function OwnToolRow(props: {
           variant="ghost"
           size="xs"
           disabled={busy}
-          onClick={() => setEditing(true)}
+          onClick={props.onEdit}
         >
           {t('settings.bots.edit', 'Edit')}
         </Button>
-        <AddBotToolDialog bot={bot} name={tool.name} open={editing} onOpenChange={setEditing} />
         <Tooltip>
           <TooltipTrigger asChild>
             <Button
@@ -292,7 +291,8 @@ export function BotToolsSection({ bot }: { bot: Bot }): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
   const { view } = useBotTools(bot)
-  const [adding, setAdding] = useState(false)
+  // Held here, not in the tool's row: a rename or removal elsewhere drops the row mid-edit.
+  const [editor, setEditor] = useState<{ name?: string; open: boolean }>({ open: false })
   const tools = view.status === 'ready' ? view.tools : null
   // The Composio row is this tool, drawn as its app catalog.
   const ownTools = tools?.own.filter((tool) => !COMPOSIO_SESSION_MCP_URL.test(tool.detail)) ?? []
@@ -335,6 +335,7 @@ export function BotToolsSection({ bot }: { bot: Bot }): React.JSX.Element {
               bot={bot}
               tool={tool}
               problem={view.status === 'ready' ? view.problems[tool.name] : undefined}
+              onEdit={() => setEditor({ name: tool.name, open: true })}
             />
           ))}
           {tools && tools.inherited.length > 0 ? (
@@ -344,9 +345,14 @@ export function BotToolsSection({ bot }: { bot: Bot }): React.JSX.Element {
         {view.status === 'error' ? (
           <p className="px-4 py-3 text-xs text-muted-foreground">{view.message}</p>
         ) : null}
-        <AddToolRow onOpen={() => setAdding(true)} />
+        <AddToolRow onOpen={() => setEditor({ open: true })} />
       </div>
-      <AddBotToolDialog bot={bot} open={adding} onOpenChange={setAdding} />
+      <AddBotToolDialog
+        bot={bot}
+        name={editor.name}
+        open={editor.open}
+        onOpenChange={(open) => setEditor((current) => ({ ...current, open }))}
+      />
     </section>
   )
 }

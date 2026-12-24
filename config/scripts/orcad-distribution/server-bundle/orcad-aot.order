@@ -2122,7 +2122,7 @@ M 927 src/shared/worktree/removal/removal-fence-error.ts
 F 927 0 b0 - 1:1
 M 928 src/main/workspaces/removal/watcher-removal-gate.ts
 F 928 0 b0 - 1:1
-M 929 src/main/ipc/worktrees/listing/worktree-change-invalidators.ts
+M 929 src/main/workspaces/catalog/worktree-change-invalidators.ts
 F 929 0 b0 - 1:1
 M 930 src/shared/worktree/creation/create-preparation.ts
 F 930 0 b0 - 1:1
@@ -2164,15 +2164,15 @@ M 948 src/shared/git/remotes/git-remote-error.ts
 F 948 0 b0 - 1:1
 M 949 src/shared/git/fetch/git-fetch-ref-race.ts
 F 949 0 b0 - 1:1
-M 950 src/main/ipc/command-path/command-path-directory.ts
+M 950 src/main/command-path/command-path-directory.ts
 F 950 0 b0 - 1:1
 M 951 src/main/utility-worker-host/utility-worker-host-protocol.ts
 F 951 0 b0 - 1:1
 M 952 src/main/worker-threads/lazy-worker-thread-host.ts
 F 952 0 b0 - 1:1
-M 953 src/main/ipc/command-path/command-path-directory-worker-client.ts
+M 953 src/main/command-path/command-path-directory-worker-client.ts
 F 953 0 b0 - 1:1
-M 954 src/main/ipc/command-path/command-path-resolver.ts
+M 954 src/main/command-path/command-path-resolver.ts
 F 954 0 b0 - 1:1
 M 955 src/shared/git/admission/git-admission-candidate-heap.ts
 F 955 0 b0 - 1:1

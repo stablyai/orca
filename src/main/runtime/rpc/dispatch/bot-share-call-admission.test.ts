@@ -414,6 +414,7 @@ describe('the share guard', () => {
             status: record.status
           })),
         events: async () => [],
+        eventsBefore: async () => [],
         changed: () => {},
         sendOwedMail: async () => {}
       } as never)

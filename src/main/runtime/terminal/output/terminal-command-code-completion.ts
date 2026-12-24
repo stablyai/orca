@@ -1,5 +1,7 @@
 import type { RuntimeTerminalAgentStatusEvent } from './terminal-agent-status-events'
 import { OrcaRuntimeWithApplyTrackedPtyTitle } from './terminal-title-observation'
+import type { TerminalAgent } from '../../../../shared/agent-status/identity/terminal-agent'
+import type { AgentStatus } from '../../../../shared/agent-status/title/agent-title-core'
 import type { RuntimePtyTitleTrackerEntry } from '../records/runtime-terminal-state-records'
 import { createCommandCodeOutputStatusDetector } from '../../../../shared/agent-status/output/command-code-output-status'
 
@@ -19,6 +21,49 @@ export abstract class RuntimeCommandCodeCompletion extends OrcaRuntimeWithApplyT
       timer: ReturnType<typeof setTimeout> | null
     }
   >()
+
+  protected override settleScreenIdle(
+    ptyId: string,
+    reported: AgentStatus | null
+  ): AgentStatus | null {
+    const pty = this.ptysById.get(ptyId)
+    if (!pty?.screenIdleAgent) {
+      return reported
+    }
+    // Command Code repeats its statusless title every 5 s, which must not void the idle a notice is being typed on.
+    if (reported === null && this.isHandingMailTo(ptyId)) {
+      return 'idle'
+    }
+    pty.screenIdleAgent = null
+    return reported
+  }
+
+  private isHandingMailTo(ptyId: string): boolean {
+    return (
+      this.orchestrationMailboxPointerDelivery.hasFlight(ptyId) ||
+      this.orchestrationMailboxDeliveryTarget.isProbing(ptyId)
+    )
+  }
+
+  /** Drops a screen idle whose agent left the foreground; a notice being handed over settles it by its own read. */
+  protected override releaseScreenIdle(ptyId: string, inFront: TerminalAgent | null): void {
+    if (this.ptysById.get(ptyId)?.screenIdleAgent !== inFront && !this.isHandingMailTo(ptyId)) {
+      this.withdrawScreenIdle(ptyId)
+    }
+  }
+
+  /** Drops an idle that only a ready screen vouched for. */
+  protected withdrawScreenIdle(ptyId: string): void {
+    const pty = this.ptysById.get(ptyId)
+    if (!pty?.screenIdleAgent) {
+      return
+    }
+    pty.screenIdleAgent = null
+    const title = pty.lastOscTitle ?? ''
+    if (this.applyTrackedPtyTitle(ptyId, title, title, undefined, { statusOnly: true })) {
+      this.touchMobileSessionSnapshotsForPty(ptyId)
+    }
+  }
 
   protected override onPtyStopSettled(ptyId: string, stopped: boolean): void {
     this.openCodeRunLifetime.onStopSettled(ptyId, stopped)
