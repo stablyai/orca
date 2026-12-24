@@ -1,6 +1,7 @@
 import {
   MobileWebBundleManifestReadSchema,
   shellDownloadedAssets,
+  type MobileWebBundleAssetRead,
   type MobileWebBundleManifestRead
 } from '../../transport/web-bundle/mobile-web-bundle-reply-schemas'
 import { MANIFEST_FILE_NAME } from './generation-asset-path'
@@ -13,6 +14,11 @@ import type { GenerationFileSystem } from './generation-store-file-system'
 export function parseGenerationManifest(text: string): MobileWebBundleManifestRead | null {
   const parsed = MobileWebBundleManifestReadSchema.safeParse(parseJson(text))
   return parsed.success ? parsed.data : null
+}
+
+// One stat, not a re-read: a failed check counts as missing, and the read that follows never deletes on an I/O error.
+export function hasActiveManifest(fs: GenerationFileSystem, directory: string): Promise<boolean> {
+  return fs.fileExists(joinUri(directory, MANIFEST_FILE_NAME)).catch(() => false)
 }
 
 // The build an earlier launch left waiting to commit: the host's only stage, complete because its manifest is written last.
@@ -33,15 +39,24 @@ export async function readWaitingStage(
     return null
   }
   // Deletes are not atomic, so a kill mid-delete can leave the manifest without its assets; only every byte counts as whole.
-  const sizes = new Map<string, number>()
   const assets = shellDownloadedAssets(manifest)
+  const whole = (await assetsOnDisk(fs, directory, assets)).length === assets.length
+  return whole ? { hostKey, buildId, directory, manifest } : null
+}
+
+// The assets whose file under the directory has the manifest's length; one listing per folder, not a stat per file.
+export async function assetsOnDisk(
+  fs: GenerationFileSystem,
+  directory: string,
+  assets: readonly MobileWebBundleAssetRead[]
+): Promise<MobileWebBundleAssetRead[]> {
+  const sizes = new Map<string, number>()
   for (const folder of new Set(assets.map((asset) => parentOf(asset.path)))) {
     for (const file of await fs.listFiles(folder === '' ? directory : joinUri(directory, folder))) {
       sizes.set(folder === '' ? file.name : `${folder}/${file.name}`, file.size)
     }
   }
-  const whole = assets.every((asset) => sizes.get(asset.path) === asset.byteLength)
-  return whole ? { hostKey, buildId, directory, manifest } : null
+  return assets.filter((asset) => sizes.get(asset.path) === asset.byteLength)
 }
 
 function parentOf(path: string): string {

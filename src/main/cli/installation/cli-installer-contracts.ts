@@ -1,4 +1,4 @@
-import type { CliInstallMethod } from '../../../shared/cli-install-types'
+import type { CliInstallMethod } from '../../../shared/cli/cli-install-types'
 import type { WindowsUserPathReadResult } from '../command-paths/windows-user-path-registry'
 
 export type CliInstallerOptions = {
@@ -17,7 +17,7 @@ export type CliInstallerOptions = {
   privilegedRunner?: (command: string) => Promise<void>
   userPathReader?: () => Promise<WindowsUserPathReadResult>
   userPathMutationReader?: () => Promise<WindowsUserPathReadResult>
-  userPathWriter?: (value: string) => Promise<void>
+  userPathWriter?: (value: string, expandable: boolean) => Promise<void>
   userPathCacheInvalidator?: () => void
   windowsEnvironment?: NodeJS.ProcessEnv
   /** Trusted caller override; production discovers AppImage only from a complete runtime identity. */

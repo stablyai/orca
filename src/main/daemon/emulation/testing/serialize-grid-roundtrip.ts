@@ -8,7 +8,7 @@ import {
   readSavedCursorRegister,
   serializeWithAbsoluteCursor
 } from '../../../../shared/terminal/replay/terminal-serialize-absolute-cursor'
-import type { SerializeFuzzCase } from './serialize-grid-fuzz-stream'
+import type { SerializeFuzzCase } from './serialize-grid-replay-case'
 import {
   serializedNormalStart,
   variantOverlong,
@@ -43,7 +43,7 @@ export type SerializeCheckResult = {
   trailingBackgroundRows: boolean[]
   /** outputs[serializerName][variant] */
   outputs: Record<string, string[]>
-  /** First I2 diff per serializer (cells, cursor, buffer, modes); null = faithful. */
+  /** First replayed-state diff per serializer (cells, cursor, buffer, modes); null = faithful. */
   gridDiff: Record<string, GridDiff | null>
   /** Track isWrapped metadata separately from the current painted grid. */
   wrapDiff: Record<string, GridDiff | null>
@@ -304,12 +304,12 @@ export async function runSerializeFuzzCase(
 export type Verdict = 'i1-bytes-differ' | 'regression' | 'fixed' | 'both-fail' | 'new-fail'
 
 /** Byte identity applies outside intentional overlong-line and trailing-background changes. */
-export function i1Applies(check: SerializeCheckResult): boolean[] {
+function i1Applies(check: SerializeCheckResult): boolean[] {
   return check.overlong.map((overlong, v) => !overlong && !check.trailingBackgroundRows[v])
 }
 
-/** Per variant: I1 applies, yet the bytes changed. */
-export function i1BytesDifferByVariant(check: SerializeCheckResult): boolean[] {
+/** Per variant: byte identity applies, yet the bytes changed. */
+function i1BytesDifferByVariant(check: SerializeCheckResult): boolean[] {
   return i1Applies(check).map(
     (applies, v) => applies && check.outputs.old![v] !== check.outputs.new![v]
   )

@@ -1,11 +1,19 @@
 import { execFile } from 'node:child_process'
 import type { WebContents } from 'electron'
 import { BrowserError } from '../../browser-error'
+import { viewerOwnsViewport } from '../../cdp/debugger/guest-cdp-command'
+import { assertTeamAllowsBrowserUse } from '../../browser-team-policy'
+import { getActiveRpcCaller } from '../../../runtime/rpc/callers/active-call'
+import { isAgentRpcCaller } from '../../../runtime/rpc/callers/rpc-caller-identity'
 import {
   isCdpProxyRejectedError,
   isTabClosedTransportError,
   pageUnavailableMessageForSession
 } from './agent-browser-command-errors'
+import {
+  agentBrowserOfflineChange,
+  unconfirmedOfflineWrite
+} from '../protocol/agent-browser-offline'
 import { translateResult } from '../protocol/agent-browser-bridge-result'
 import {
   AGENT_BROWSER_BATCH_ARGS,
@@ -16,7 +24,10 @@ import { AgentBrowserBridgeTabs } from '../session-routing/agent-browser-bridge-
 import { assertRemoteCliBrowserAccess } from '../../../runtime/desktop-browser-bridge/remote-cli-browser-scope'
 import { assertExpectedPageUrlForStep } from '../../cdp/input/browser-expected-page-url'
 import { ORCA_TAB_SESSION_PREFIX } from '../session-lifecycle/agent-browser-session-name'
-import { canSkipAgentBrowserSessionReset } from '../session-lifecycle/agent-browser-session-reset'
+import {
+  canSkipAgentBrowserSessionReset,
+  waitForAgentBrowserSessionExit
+} from '../session-lifecycle/agent-browser-session-reset'
 import {
   AGENT_BROWSER_CLEANUP_TIMEOUT_MS,
   type AgentBrowserCleanupOptions
@@ -24,6 +35,7 @@ import {
 import type { AgentBrowserExecOptions } from './agent-browser-exec-options'
 import type { SessionState } from '../session-lifecycle/agent-browser-session-state'
 import type { ResolvedBrowserCommandTarget } from '../session-routing/agent-browser-command-target'
+import { errorMessage } from '../../../../shared/errors/error-message'
 
 // These act on an element with no pointer input, so the agent cursor is shown on it first.
 const ELEMENT_COMMANDS_WITHOUT_POINTER = new Set(['check', 'uncheck', 'select', 'focus'])
@@ -71,6 +83,27 @@ export abstract class AgentBrowserBridgeExecution extends AgentBrowserBridgeTabs
     if (this.shutdownStarted) {
       throw new BrowserError('browser_owner_unavailable', 'Browser runtime is shutting down')
     }
+    if (isAgentRpcCaller(getActiveRpcCaller())) {
+      assertTeamAllowsBrowserUse()
+    }
+  }
+
+  protected async connectDeviceSession(sessionName: string, session: SessionState): Promise<void> {
+    const guest = this.getWebContents(session.webContentsId)
+    if (!guest || !viewerOwnsViewport(guest)) {
+      return
+    }
+    const strikes = session.consecutiveTimeouts
+    const timeoutError = new BrowserError('browser_timeout', 'Device connection timed out')
+    try {
+      const probe = { timeoutMs: 8000, timeoutError, connectOnly: true }
+      await this.execAgentBrowser(sessionName, ['get', 'url'], probe)
+    } catch (error) {
+      if (error === timeoutError || this.sessions.get(sessionName) !== session) {
+        throw error
+      }
+    }
+    session.consecutiveTimeouts = strikes
   }
 
   protected async execAgentBrowser(
@@ -98,21 +131,32 @@ export abstract class AgentBrowserBridgeExecution extends AgentBrowserBridgeTabs
     const managesInterceptRoutes =
       commandArgs[0] === 'network' && (commandArgs[1] === 'route' || commandArgs[1] === 'unroute')
 
-    const needsInit = !session.initialized
+    // Leave pending routes to the actual command instead of starting an unbounded second helper.
+    const needsInit = !session.initialized && !execOptions?.connectOnly
 
     const pointAtTarget = ELEMENT_COMMANDS_WITHOUT_POINTER.has(commandArgs[0] ?? '')
     if (pointAtTarget) {
       session.proxy.pointAtNextNode(true)
     }
-    let stdout: string
+    let translated: ReturnType<typeof translateResult>
     try {
-      stdout = await this.runAgentBrowserCommand(sessionName, session, commandArgs, execOptions)
+      const stdout = await this.runAgentBrowserCommand(
+        sessionName,
+        session,
+        commandArgs,
+        execOptions
+      )
+      translated = translateResult(stdout, execOptions)
+    } catch (error) {
+      if (await unconfirmedOfflineWrite(commandArgs, error)) {
+        session.offline = 'unknown'
+      }
+      throw error
     } finally {
       if (pointAtTarget) {
         session.proxy.pointAtNextNode(false)
       }
     }
-    const translated = translateResult(stdout, execOptions)
 
     if (!translated.ok) {
       throw this.createCommandError(
@@ -123,6 +167,8 @@ export abstract class AgentBrowserBridgeExecution extends AgentBrowserBridgeTabs
       )
     }
 
+    session.offline =
+      (await agentBrowserOfflineChange(commandArgs, translated.result)) ?? session.offline
     if (agentBrowserResultMintsRefs(translated.result)) {
       const browserPageId = this.resolveTabIdSafe(session.webContentsId)
       if (browserPageId) {
@@ -184,7 +230,7 @@ export abstract class AgentBrowserBridgeExecution extends AgentBrowserBridgeTabs
     return new BrowserError('browser_tab_not_found', pageUnavailableMessageForSession(sessionName))
   }
 
-  protected closeStaleAgentBrowserSession(sessionName: string): Promise<void> {
+  protected async closeStaleAgentBrowserSession(sessionName: string): Promise<void> {
     if (
       canSkipAgentBrowserSessionReset({
         ownsSocketDirectory: this.ownsAgentBrowserSocketDirectory,
@@ -192,9 +238,9 @@ export abstract class AgentBrowserBridgeExecution extends AgentBrowserBridgeTabs
         sessionName
       })
     ) {
-      return Promise.resolve()
+      return
     }
-    return new Promise((resolve, reject) => {
+    await new Promise<void>((resolve, reject) => {
       let child: ReturnType<typeof execFile> | null = null
       let settled = false
 
@@ -227,11 +273,7 @@ export abstract class AgentBrowserBridgeExecution extends AgentBrowserBridgeTabs
           this.agentBrowserBin,
           ['--session', sessionName, 'close'],
           // Hide Windows helper consoles so they cannot take keyboard focus.
-          {
-            env: this.agentBrowserEnv,
-            timeout: STALE_SESSION_CLOSE_TIMEOUT_MS,
-            windowsHide: true
-          },
+          { env: this.agentBrowserEnv, timeout: STALE_SESSION_CLOSE_TIMEOUT_MS, windowsHide: true },
           (error) =>
             finish(
               error
@@ -246,10 +288,15 @@ export abstract class AgentBrowserBridgeExecution extends AgentBrowserBridgeTabs
         finish(
           new BrowserError(
             'browser_owner_unavailable',
-            `Could not reset stale helper session ${sessionName}: ${error instanceof Error ? error.message : String(error)}`
+            `Could not reset stale helper session ${sessionName}: ${errorMessage(error)}`
           )
         )
       }
+    })
+    await waitForAgentBrowserSessionExit({
+      ownsSocketDirectory: this.ownsAgentBrowserSocketDirectory,
+      socketDirectory: this.agentBrowserEnv.AGENT_BROWSER_SOCKET_DIR,
+      sessionName
     })
   }
 

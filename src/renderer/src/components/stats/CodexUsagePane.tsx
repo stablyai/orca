@@ -1,7 +1,11 @@
-import { useEffect } from 'react'
+import { usageFailureMessage } from './usage-failure-message'
+import { useUsageObservation } from '../../store/slices/usage/use-usage-observation'
 import { Activity, Brain, Coins, DatabaseZap, FolderKanban, Sparkles } from 'lucide-react'
-import type { CodexUsageRange, CodexUsageScope } from '../../../../shared/codex-usage-types'
-import { useAppStore } from '../../store'
+import type {
+  CodexUsageRange,
+  CodexUsageScope
+} from '../../../../shared/agent-usage/analytics/codex-usage-types'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { ClaudeUsageLoadingState } from './ClaudeUsageLoadingState'
 import { CodexUsageDetails } from './CodexUsageDetails'
 import { ShareUsageButton } from './ShareUsageButton'
@@ -11,6 +15,7 @@ import { formatCost, formatTokens, formatUpdatedAt } from './usage-formatters'
 import { unpricedCostLabel } from './unpriced-cost-label'
 import { translate } from '@/i18n/i18n'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
+import { appStoreActions } from '@/store/actions'
 
 const RANGE_OPTIONS: CodexUsageRange[] = ['7d', '30d', '90d', 'all']
 const SCOPE_OPTIONS: { value: CodexUsageScope; label: string }[] = [
@@ -45,24 +50,24 @@ const RANGE_LABELS: Record<CodexUsageRange, string> = {
 export function CodexUsagePane(): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
-  const scanState = useAppStore((state) => state.codexUsageScanState)
-  const summary = useAppStore((state) => state.codexUsageSummary)
-  const daily = useAppStore((state) => state.codexUsageDaily)
-  const modelBreakdown = useAppStore((state) => state.codexUsageModelBreakdown)
-  const projectBreakdown = useAppStore((state) => state.codexUsageProjectBreakdown)
-  const recentSessions = useAppStore((state) => state.codexUsageRecentSessions)
-  const scope = useAppStore((state) => state.codexUsageScope)
-  const range = useAppStore((state) => state.codexUsageRange)
-  const fetchCodexUsage = useAppStore((state) => state.fetchCodexUsage)
-  const setCodexUsageEnabled = useAppStore((state) => state.setCodexUsageEnabled)
-  const refreshCodexUsage = useAppStore((state) => state.refreshCodexUsage)
-  const setCodexUsageScope = useAppStore((state) => state.setCodexUsageScope)
-  const setCodexUsageRange = useAppStore((state) => state.setCodexUsageRange)
-  const recordFeatureInteraction = useAppStore((state) => state.recordFeatureInteraction)
+  const scanState = useAppStoreKey('codexUsageScanState')
+  const failure = useAppStoreKey('codexUsageFailure')
+  const failureMessage = usageFailureMessage(failure, t)
+  const summary = useAppStoreKey('codexUsageSummary')
+  const daily = useAppStoreKey('codexUsageDaily')
+  const modelBreakdown = useAppStoreKey('codexUsageModelBreakdown')
+  const projectBreakdown = useAppStoreKey('codexUsageProjectBreakdown')
+  const recentSessions = useAppStoreKey('codexUsageRecentSessions')
+  const scope = useAppStoreKey('codexUsageScope')
+  const range = useAppStoreKey('codexUsageRange')
+  const observeCodexUsage = appStoreActions.observeCodexUsage
+  const setCodexUsageEnabled = appStoreActions.setCodexUsageEnabled
+  const refreshCodexUsage = appStoreActions.refreshCodexUsage
+  const setCodexUsageScope = appStoreActions.setCodexUsageScope
+  const setCodexUsageRange = appStoreActions.setCodexUsageRange
+  const recordFeatureInteraction = appStoreActions.recordFeatureInteraction
 
-  useEffect(() => {
-    void fetchCodexUsage()
-  }, [fetchCodexUsage])
+  useUsageObservation(observeCodexUsage)
 
   const handleSetEnabled = (enabled: boolean): void => {
     recordFeatureInteraction('usage-tracking')
@@ -79,6 +84,9 @@ export function CodexUsagePane(): React.JSX.Element {
     return (
       <UsageTrackingPaneShell
         enabled={false}
+        failure={failureMessage}
+        stateKnown={scanState !== null}
+        retry={{ label: t('usage.failure.retry', 'Refresh'), onRefresh: refreshCodexUsage }}
         title={title}
         disabledDescription={t(
           'auto.components.stats.CodexUsagePane.13badcd8f2',
@@ -90,7 +98,11 @@ export function CodexUsagePane(): React.JSX.Element {
     )
   }
 
-  if (!summary && (scanState.isScanning || scanState.lastScanCompletedAt === null)) {
+  if (
+    !failureMessage &&
+    !summary &&
+    (scanState.isScanning || scanState.lastScanCompletedAt === null)
+  ) {
     return (
       <ClaudeUsageLoadingState
         title={title}
@@ -110,6 +122,7 @@ export function CodexUsagePane(): React.JSX.Element {
   return (
     <UsageTrackingPaneShell
       enabled
+      failure={failureMessage}
       title={title}
       status={
         <>

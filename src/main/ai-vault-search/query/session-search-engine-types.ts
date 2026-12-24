@@ -1,4 +1,5 @@
 import type { AiVaultAgent } from '../../../shared/ai-vault/contracts/ai-vault-types'
+import type { AiVaultSearchNamedSession } from '../../../shared/ai-vault/search/ai-vault-search-title-match'
 import type { TranscriptMessageRole } from '../../ai-vault/transcripts/session-transcript-consumers'
 
 // Bound planning cost for long queries, including single-token pastes.
@@ -30,6 +31,10 @@ export type SessionSearchRequest = {
   /** From a previous response's `page.cursor`; only valid in its own generation. */
   cursor?: string
   filters?: SessionSearchFilters
+  /** Sessions whose name matches the query outside the index; listed as title matches. */
+  namedSessions?: readonly AiVaultSearchNamedSession[]
+  /** False searches message text only, for a caller that matches names itself. */
+  titles?: boolean
 }
 
 export type SessionSearchRoute = 'phrase' | 'and' | 'or' | 'typo+phrase' | 'typo+and' | 'typo+or'
@@ -64,7 +69,7 @@ export type SessionSearchHit = {
   messageCount: number
   resumeCommand: string
   score: number
-  /** Sessions folded into this hit (forks sharing an opening prefix); absent when unique. */
+  /** Sessions folded into this hit (identical short transcripts); absent when unique. */
   duplicateCount?: number
   source: SessionSearchSourcePresence
   /** Null when the operators alone put this session on the page, with no text match. */

@@ -1,8 +1,5 @@
 import { cleanGeneratedCommitMessage } from './commit-message-agent-output'
-import { truncateDiffForPrompt } from './commit-message-prompt'
-import type { TuiAgent } from '../../../agent-launch/catalog/tui-agent'
-
-export type CommitMessageDraftAgent = TuiAgent | 'custom'
+import { limitSection, truncateDiffForPrompt } from './commit-message-prompt'
 
 export type CommitMessageDraftContext = {
   branch: string | null
@@ -12,18 +9,10 @@ export type CommitMessageDraftContext = {
   linkedIssue?: number | null
 }
 
-export type GeneratedCommitMessage = {
+type GeneratedCommitMessage = {
   subject: string
   body: string
   message: string
-}
-
-function limitSection(value: string, maxChars: number): string {
-  if (value.length <= maxChars) {
-    return value
-  }
-  const omitted = value.length - maxChars
-  return `${value.slice(0, maxChars)}\n\n[truncated: ${omitted} characters omitted]`
 }
 
 export function buildCommitMessagePrompt(
@@ -68,7 +57,7 @@ export function splitGeneratedCommitMessage(message: string): GeneratedCommitMes
   const normalized = cleanGeneratedCommitMessage(message)
   const firstNewline = normalized.indexOf('\n')
   const subjectLine = firstNewline === -1 ? normalized : normalized.slice(0, firstNewline)
-  const subject = subjectLine.trim().replace(/[.]+$/g, '').slice(0, 72).trimEnd()
+  const subject = subjectLine.trim().replace(/[.]+$/g, '').trimEnd()
   const body = firstNewline === -1 ? '' : normalized.slice(firstNewline + 1).trim()
   const safeSubject = subject.length > 0 ? subject : 'Update project files'
   return {

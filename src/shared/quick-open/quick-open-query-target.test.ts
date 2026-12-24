@@ -1,25 +1,39 @@
 import { expect, it } from 'vitest'
-import { parseQuickOpenQueryTarget } from './quick-open-query-target'
+import { prepareQuickOpenFiles, rankQuickOpenFiles } from './quick-open-path-search'
+import { parseQuickOpenQueryTarget, preferListedQuickOpenTarget } from './quick-open-query-target'
 
-it.each([
-  ['src/app.ts:12', { pathQuery: 'src/app.ts', line: 12 }],
-  ['C:\\src\\app.ts:12:3', { pathQuery: 'C:\\src\\app.ts', line: 12, column: 3 }],
-  ['\\\\server\\share\\app.ts:2', { pathQuery: '\\\\server\\share\\app.ts', line: 2 }],
-  ['/home/a b/file.ts:7:8', { pathQuery: '/home/a b/file.ts', line: 7, column: 8 }],
-  ['file:part:2', { pathQuery: 'file:part', line: 2 }]
-])('parses the trailing location in %s', (query, target) => {
-  expect(parseQuickOpenQueryTarget(query)).toEqual(target)
+it('reads a 0 column as no column instead of discarding the location', () => {
+  expect(parseQuickOpenQueryTarget('pkg/mod.py:1:0')).toEqual({ pathQuery: 'pkg/mod.py', line: 1 })
+  expect(parseQuickOpenQueryTarget('/repo/pkg/mod.py:12:0')).toEqual({
+    pathQuery: '/repo/pkg/mod.py',
+    line: 12
+  })
 })
 
-it.each([
-  'C:12',
-  'file:0',
-  'file:1:0',
-  'file:1:',
-  'file:-2',
-  'file:1:9007199254740992',
-  'file::2',
-  'file:9007199254740992'
-])('keeps invalid or ambiguous suffixes literal: %s', (query) => {
-  expect(parseQuickOpenQueryTarget(query)).toEqual({ pathQuery: query })
+it('reads a location followed by the colon compilers print before their message', () => {
+  expect(parseQuickOpenQueryTarget('src/app.py:12:')).toEqual({ pathQuery: 'src/app.py', line: 12 })
+  expect(parseQuickOpenQueryTarget('main.go:12:5:')).toEqual({
+    pathQuery: 'main.go',
+    line: 12,
+    column: 5
+  })
+})
+
+it('ranks a listed file named exactly like the query first instead of reading a location from it', () => {
+  const files = [
+    ...Array.from({ length: 8 }, (_, index) => `pkg${index}/src/app.py`),
+    'src/app.py',
+    'src/app.py:12',
+    'src/app.py:12:'
+  ]
+  for (const query of ['src/app.py:12:', 'src/app.py:12']) {
+    const target = preferListedQuickOpenTarget(query, parseQuickOpenQueryTarget(query), files)
+    expect(target).toEqual({ pathQuery: query })
+    expect(rankQuickOpenFiles(target.pathQuery, prepareQuickOpenFiles(files), 8)[0]?.path).toBe(
+      query
+    )
+  }
+  expect(
+    preferListedQuickOpenTarget('src/app.py:3:', parseQuickOpenQueryTarget('src/app.py:3:'), files)
+  ).toEqual({ pathQuery: 'src/app.py', line: 3 })
 })

@@ -1,0 +1,94 @@
+import { toast } from 'sonner'
+import { translate } from '@/i18n/i18n'
+import { extractIpcErrorMessage } from '@/runtime/errors/ipc-error'
+import { useAppStore } from '@/store/index'
+import { openNewTerminalTabInWorkspace } from '@/store/terminals/tabs/creation/terminal-active-workspace-creation'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
+import { errorMessage } from '../../../../../shared/errors/error-message'
+import { openDocumentInFloatingWorkspace } from './open-document-in-floating-workspace'
+import { floatingWorkspaceHostExecutionFacts } from './floating-workspace-host-terminal'
+import { launchAgentInNewTabWithOutcome } from '@/lib/agent-session/launch/new-tab/launch-agent-in-new-tab'
+import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
+import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
+import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
+
+const focusedFloatingGroupId = (): string | undefined =>
+  useAppStore.getState().activeGroupIdByWorktree[FLOATING_TERMINAL_WORKTREE_ID]
+
+/** Floating creation goes through the shared workspace commands in the focused floating group; an empty
+ *  panel has none, so the floating ID stands in for it. */
+export const floatingTerminalCreateActions = {
+  createFloatingTerminalTab: (): void => {
+    void openNewTerminalTabInWorkspace(
+      useAppStore.getState,
+      FLOATING_TERMINAL_WORKTREE_ID,
+      focusedFloatingGroupId()
+    )
+  },
+  createFloatingTerminalTabOnHost: (hostId: ExecutionHostId, groupId?: string): void => {
+    const executionFacts = floatingWorkspaceHostExecutionFacts(readRuntimeStatuses(), hostId)
+    void openNewTerminalTabInWorkspace(
+      useAppStore.getState,
+      FLOATING_TERMINAL_WORKTREE_ID,
+      groupId ?? focusedFloatingGroupId(),
+      executionFacts ? { executionFacts } : {}
+    )
+  },
+  /** The new agent tab's id, or null when the launch was refused or cancelled. */
+  launchFloatingAgentOnHost: (
+    agent: TuiAgent,
+    hostId: ExecutionHostId,
+    groupId?: string
+  ): string | null => {
+    const targetGroupId = groupId ?? focusedFloatingGroupId()
+    const result = launchAgentInNewTabWithOutcome({
+      requestId: createBrowserUuid(),
+      agent,
+      worktreeId: FLOATING_TERMINAL_WORKTREE_ID,
+      workspaceExecutionHostId: hostId,
+      // Why: a paired server refuses chats in its floating workspace, so only a terminal starts.
+      requestedSurface: 'terminal',
+      ...(targetGroupId ? { groupId: targetGroupId } : {}),
+      launchSource: 'tab_bar_quick_launch'
+    })
+    return result && !('refused' in result) && result.surface.kind === 'local-terminal'
+      ? result.surface.tabId
+      : null
+  },
+  createFloatingBrowserTab: (): void => {
+    void useAppStore
+      .getState()
+      .openNewBrowserTabInActiveWorkspace(focusedFloatingGroupId() ?? FLOATING_TERMINAL_WORKTREE_ID)
+      .catch((error) => {
+        toast.error(errorMessage(error))
+      })
+  },
+  createFloatingMarkdownTab: (): void => {
+    void useAppStore
+      .getState()
+      .openNewMarkdownInActiveWorkspace(focusedFloatingGroupId() ?? FLOATING_TERMINAL_WORKTREE_ID)
+  },
+  openFloatingMarkdownTab: (groupId?: string): void => {
+    void (async () => {
+      try {
+        const document = await window.api.app.pickFloatingMarkdownDocument()
+        if (document) {
+          openDocumentInFloatingWorkspace(useAppStore.getState().openFile, document, {
+            targetGroupId: groupId ?? focusedFloatingGroupId()
+          })
+        }
+      } catch (error) {
+        toast.error(
+          extractIpcErrorMessage(
+            error,
+            translate(
+              'components.toastFallbacks.markdownOpenFailed',
+              'Failed to open markdown file.'
+            )
+          )
+        )
+      }
+    })()
+  }
+}

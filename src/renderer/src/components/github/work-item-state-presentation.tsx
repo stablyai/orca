@@ -1,9 +1,9 @@
 import React from 'react'
 import { GitHubUserAvatar } from '@/components/github/github-user-avatar'
-import type { GitHubAssignableUser } from '../../../../shared/github/pull-request-types'
-import type { GitHubWorkItem } from '../../../../shared/github/work-item-types'
+import type { GitHubAssignableUser } from '../../../../shared/github/pull-requests/pull-request-types'
+import type { GitHubWorkItem } from '../../../../shared/github/work-items/work-item-types'
 import { formatUiRelativeTimeFromDate } from '@/i18n/relative-time-format'
-import { getTaskPageGitHubWorkItemStateLabel } from '@/components/task-page/github/task-page-github-work-item-status'
+import { getTaskPageGitHubWorkItemStateLabel } from '@/components/task-page/github/listing/task-page-github-work-item-status'
 import type { Translate } from '@/i18n/use-translate'
 
 export function formatRelativeTime(input: string, intlLocale?: string): string {
@@ -40,24 +40,4 @@ export function mergeReviewerSuggestions(
     }
   }
   return Array.from(byLogin.values()).sort((a, b) => a.login.localeCompare(b.login))
-}
-
-export function buildRequestedReviewUsers(
-  logins: string[],
-  candidates: GitHubAssignableUser[],
-  existingRequests: GitHubAssignableUser[]
-): GitHubAssignableUser[] {
-  const byLogin = new Map<string, GitHubAssignableUser>()
-  for (const user of existingRequests) {
-    byLogin.set(user.login.toLowerCase(), user)
-  }
-  const candidatesByLogin = new Map(candidates.map((user) => [user.login.toLowerCase(), user]))
-  for (const login of logins) {
-    const key = login.toLowerCase()
-    if (byLogin.has(key)) {
-      continue
-    }
-    byLogin.set(key, candidatesByLogin.get(key) ?? { login, name: null, avatarUrl: '' })
-  }
-  return Array.from(byLogin.values())
 }

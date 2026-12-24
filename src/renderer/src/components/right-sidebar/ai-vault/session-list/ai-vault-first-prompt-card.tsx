@@ -1,12 +1,11 @@
 import type React from 'react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Check, Copy, LoaderCircle, TextCursorInput } from 'lucide-react'
-import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import type { AiVaultSession } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
 import type { AiVaultSessionPromptPreview } from '../../../../../../shared/ai-vault/session-display/ai-vault-session-display'
 
 // Main-process reparsing has no deadline; cap loading for huge or stalled transcripts.
@@ -138,7 +137,6 @@ export function FirstPromptCard({
         }
         return window.api.ui.writeClipboardText(copyText).then(() => {
           setCopied(true)
-          toast.success(promptCopiedLabel(loaded ? 'first-user-prompt' : preview?.source))
           window.setTimeout(() => {
             setCopied(false)
           }, 1400)
@@ -155,7 +153,7 @@ export function FirstPromptCard({
   return (
     <section className="space-y-1.5">
       <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.05em] text-muted-foreground">
-        <span className="text-muted-foreground/80">
+        <span className="text-muted-foreground opacity-80 forced-colors:opacity-100">
           <TextCursorInput className="size-3" />
         </span>
         <span>{promptSectionLabel(displaySource, t)}</span>
@@ -188,6 +186,9 @@ export function FirstPromptCard({
                 : t('auto.components.right.sidebar.AiVaultSessionDetails.copy', 'Copy')}
             </Button>
           )}
+          <span role="status" className="sr-only">
+            {copied && promptCopiedLabel(displaySource)}
+          </span>
         </div>
         {showEmpty ? (
           <p className="text-[11px] leading-4 text-muted-foreground">

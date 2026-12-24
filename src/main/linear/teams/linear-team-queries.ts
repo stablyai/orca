@@ -1,4 +1,4 @@
-import type { Team } from '@linear/sdk'
+import type { LinearTeamHandle } from '../requests/linear-sdk'
 import type {
   LinearLabel,
   LinearMember,
@@ -7,6 +7,7 @@ import type {
   LinearWorkspaceError,
   LinearWorkspaceSelection
 } from '../../../shared/linear/workspace-types'
+import { errorMessage } from '../../../shared/errors/error-message'
 import { acquire, release } from '../requests/linear-request-concurrency'
 import { clearToken } from '../accounts/linear-token-store'
 import { getClients, isAuthError } from '../accounts/linear-account-client'
@@ -20,7 +21,7 @@ import {
 export async function listTeams(
   workspaceId?: LinearWorkspaceSelection | null
 ): Promise<LinearTeam[]> {
-  const entries = getClients(workspaceId)
+  const entries = await getClients(workspaceId)
   if (entries.length === 0) {
     return []
   }
@@ -32,7 +33,7 @@ export async function listTeams(
         return await fetchAllTeamsForWorkspace(entry)
       } catch (error) {
         if (isAuthError(error)) {
-          clearToken(entry.workspace.id)
+          await clearToken(entry.workspace.id)
           if (workspaceId !== 'all') {
             throw error
           }
@@ -52,7 +53,7 @@ export async function listTeamsOrThrow(
   workspaceId?: LinearWorkspaceSelection | null,
   signal?: AbortSignal
 ): Promise<LinearTeam[]> {
-  const entries = getClients(workspaceId, signal)
+  const entries = await getClients(workspaceId, signal)
   if (entries.length === 0) {
     return []
   }
@@ -64,7 +65,7 @@ export async function listTeamsOrThrow(
         return await fetchAllTeamsForWorkspace(entry, signal)
       } catch (error) {
         if (isAuthError(error)) {
-          clearToken(entry.workspace.id)
+          await clearToken(entry.workspace.id)
         }
         throw error
       } finally {
@@ -78,7 +79,7 @@ export async function listTeamsOrThrow(
 export async function listTeamsForAgent(
   workspaceId?: LinearWorkspaceSelection | null
 ): Promise<{ teams: LinearTeam[]; errors: LinearWorkspaceError[] }> {
-  const entries = getClients(workspaceId)
+  const entries = await getClients(workspaceId)
   if (entries.length === 0) {
     return { teams: [], errors: [] }
   }
@@ -90,7 +91,7 @@ export async function listTeamsForAgent(
         return { teams: await fetchAllTeamsForWorkspace(entry), error: null }
       } catch (error) {
         if (isAuthError(error)) {
-          clearToken(entry.workspace.id)
+          await clearToken(entry.workspace.id)
         }
         return {
           teams: [],
@@ -98,7 +99,7 @@ export async function listTeamsForAgent(
             workspaceId: entry.workspace.id,
             workspaceName: entry.workspace.organizationName,
             type: isAuthError(error) ? 'auth' : 'unknown',
-            message: error instanceof Error ? error.message : String(error)
+            message: errorMessage(error)
           } satisfies LinearWorkspaceError
         }
       } finally {
@@ -115,11 +116,11 @@ export async function listTeamsForAgent(
 async function readTeamResource<T>(
   teamId: string,
   workspaceId: string | null | undefined,
-  fetchAll: (team: Team, signal?: AbortSignal) => Promise<T[]>,
+  fetchAll: (team: LinearTeamHandle, signal?: AbortSignal) => Promise<T[]>,
   fallbackWarning?: string,
   signal?: AbortSignal
 ): Promise<T[]> {
-  const entry = getClients(workspaceId, signal)[0]
+  const entry = (await getClients(workspaceId, signal))[0]
   if (!entry) {
     return []
   }
@@ -132,7 +133,7 @@ async function readTeamResource<T>(
     return await fetchAll(team, signal)
   } catch (error) {
     if (isAuthError(error)) {
-      clearToken(entry.workspace.id)
+      await clearToken(entry.workspace.id)
       throw error
     }
     if (!fallbackWarning) {
@@ -194,7 +195,7 @@ export async function getViewerForWorkspaceOrThrow(
   workspaceId: string,
   signal?: AbortSignal
 ): Promise<{ id: string; displayName?: string | null; avatarUrl?: string | null }> {
-  const entry = getClients(workspaceId, signal)[0]
+  const entry = (await getClients(workspaceId, signal))[0]
   if (!entry) {
     throw new Error('Not connected to Linear')
   }
@@ -210,7 +211,7 @@ export async function getViewerForWorkspaceOrThrow(
     }
   } catch (error) {
     if (isAuthError(error)) {
-      clearToken(entry.workspace.id)
+      await clearToken(entry.workspace.id)
     }
     throw error
   } finally {

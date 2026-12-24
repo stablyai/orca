@@ -1,21 +1,33 @@
-import { buildMobileQuickCommandLaunch, type MobileQuickCommandLaunch } from '../quick-commands'
+import { buildMobileQuickCommandLaunch, type MobileQuickCommandLaunch } from './quick-commands'
 
-import { triggerError } from '../../platform/haptics'
+import { triggerError } from '../../platform/haptics/haptics'
 import { translate } from '../../i18n/mobile-i18n'
 import type { TerminalQuickCommand } from '../../../../src/shared/terminal/quick-commands/terminal-quick-command-types'
 import type { MobileNewTabAgentOption } from '../../session/agent-launch/mobile-new-tab-agent-options'
 import type { MobileSessionAttachmentsModel } from '../../files/attachments/use-mobile-session-attachments'
 
+export type MobileSessionQuickCommandLaunchScope = Pick<
+  MobileSessionAttachmentsModel,
+  | 'client'
+  | 'connState'
+  | 'creatingTerminalRef'
+  | 'creatingBrowser'
+  | 'creatingMarkdown'
+  | 'showToast'
+>
+
+type launchMobileSessionQuickCommandController = Pick<
+  MobileSessionQuickCommandLaunchScope,
+  | 'client'
+  | 'connState'
+  | 'creatingTerminalRef'
+  | 'creatingBrowser'
+  | 'creatingMarkdown'
+  | 'showToast'
+>
+
 export function launchMobileSessionQuickCommand(
-  scope: Pick<
-    MobileSessionAttachmentsModel,
-    | 'client'
-    | 'connState'
-    | 'creatingTerminalRef'
-    | 'creatingBrowser'
-    | 'creatingMarkdown'
-    | 'showToast'
-  >,
+  scope: launchMobileSessionQuickCommandController,
   createTerminal: (
     agent?: MobileNewTabAgentOption['agent'],
     options?: MobileQuickCommandLaunch['options'] & { errorToast?: string }

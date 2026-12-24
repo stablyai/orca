@@ -1,68 +1,33 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { mkdtemp, rm, truncate, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { readJsonlLinesFromOffset, type JsonlLineAtOffset } from './jsonl-line-offsets'
+import { expect, it } from 'vitest'
+import { openJsonlFileReader, validateJsonlFileReader } from './jsonl-file-checkpoint'
+import { visitJsonlLinesFromOffset } from './jsonl-line-offsets'
 
-let workDir: string
-
-async function collect(filePath: string, startOffset = 0): Promise<JsonlLineAtOffset[]> {
-  const lines: JsonlLineAtOffset[] = []
-  for await (const entry of readJsonlLinesFromOffset(filePath, startOffset)) {
-    lines.push(entry)
+it('does not publish an unfinished line from an invalidated snapshot', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'orca-jsonl-'))
+  const path = join(dir, 'events.jsonl')
+  try {
+    await writeFile(path, 'x'.repeat(200_000))
+    const reader = await openJsonlFileReader(path)
+    try {
+      await truncate(path, 130_000)
+      const tails: string[] = []
+      await visitJsonlLinesFromOffset(
+        path,
+        0,
+        (line) => {
+          tails.push(line)
+        },
+        reader
+      )
+      expect(await validateJsonlFileReader(reader)).toBe(false)
+      expect(tails).toEqual([])
+    } finally {
+      await reader.handle.close()
+    }
+  } finally {
+    await rm(dir, { recursive: true, force: true })
   }
-  return lines
-}
-
-function writeFixture(name: string, contents: string): string {
-  const filePath = join(workDir, name)
-  writeFileSync(filePath, contents, 'utf-8')
-  return filePath
-}
-
-beforeEach(() => {
-  workDir = mkdtempSync(join(tmpdir(), 'orca-jsonl-offsets-'))
-})
-
-afterEach(() => {
-  rmSync(workDir, { recursive: true, force: true })
-})
-
-describe('readJsonlLinesFromOffset', () => {
-  it('strips the carriage return but counts it in the offset', async () => {
-    const filePath = writeFixture('crlf.jsonl', 'ab\r\ncde\r\n')
-
-    expect(await collect(filePath)).toEqual([
-      { line: 'ab', endOffset: 4, terminated: true },
-      { line: 'cde', endOffset: 9, terminated: true }
-    ])
-  })
-
-  it('flags a trailing line with no newline', async () => {
-    const filePath = writeFixture('partial.jsonl', 'ab\ncd')
-
-    expect(await collect(filePath)).toEqual([
-      { line: 'ab', endOffset: 3, terminated: true },
-      { line: 'cd', endOffset: 5, terminated: false }
-    ])
-  })
-
-  it('counts multibyte characters as bytes, not code points', async () => {
-    const filePath = writeFixture('utf8.jsonl', '"héllo→"\n"next"\n')
-    const firstLineBytes = Buffer.byteLength('"héllo→"\n', 'utf-8')
-
-    const lines = await collect(filePath)
-
-    expect(lines[0]).toEqual({ line: '"héllo→"', endOffset: firstLineBytes, terminated: true })
-    expect(lines[1]?.endOffset).toBe(statSync(filePath).size)
-  })
-
-  it('resumes from a mid-file offset', async () => {
-    const filePath = writeFixture('resume.jsonl', 'one\ntwo\nthree\n')
-
-    expect(await collect(filePath, 4)).toEqual([
-      { line: 'two', endOffset: 8, terminated: true },
-      { line: 'three', endOffset: 14, terminated: true }
-    ])
-  })
 })

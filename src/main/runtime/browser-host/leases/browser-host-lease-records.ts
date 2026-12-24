@@ -21,12 +21,21 @@ export type BrowserHostLease = Readonly<{
   leaseReconnectProtocolVersion?: 1
   fileChannelProtocolVersion?: 1
   pageInventory?: readonly BrowserClientHostedPageInventory[]
+  /** Set once, at attach: a teammate's computer, never picked for a page no one placed. */
+  teammate?: true
 }>
 
 export type BrowserHostLeaseIdentity = Pick<
   BrowserHostLease,
   'authorityEpoch' | 'browserHostClientId' | 'browserHostGeneration' | 'pairedDeviceId'
 >
+
+/** Leases are scoped per authenticated pairing/grant so one desktop profile can hold several connections. */
+export function browserHostLeaseKey(
+  identity: Pick<BrowserHostLease, 'pairedDeviceId' | 'browserHostClientId'>
+): string {
+  return `${identity.pairedDeviceId}\u0000${identity.browserHostClientId}`
+}
 
 export type BrowserHostCommandResultIdentity = BrowserHostLeaseIdentity &
   Pick<BrowserHostLease, 'connectionId'>
@@ -105,3 +114,10 @@ export function requireBrowserHostCommandResultLedger(
   }
   return state.commandLedger
 }
+
+/** A lease asked for by host id, required capabilities, and the device it must be (`ofDevice`). */
+export type LeaseSelection = [
+  browserHostClientId?: string,
+  requiredCapabilities?: readonly string[],
+  options?: { ofDevice?: string }
+]

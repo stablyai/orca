@@ -19,14 +19,15 @@ export function listLegacyWorkerTerminalRecoveryRows(
   if (dispatchIds?.length === 0) {
     return []
   }
+  // Why: drive from the live workers' partial index; ORDER BY dc.rowid alone made the planner scan every Dispatch.
   const rows = this.db
     .prepare(
       `SELECT dc.id AS dispatch_id, dc.task_id, dc.status AS dispatch_status,
               dc.contract_version, dc.assignee_handle, dc.assignee_pane_key,
               dc.process_incarnation, wd.state AS worker_state, wd.worktree_id,
               wd.agent_terminal_handle
-       FROM dispatch_contexts dc
-       INNER JOIN worker_dispatches wd ON wd.dispatch_id = dc.id
+       FROM worker_dispatches wd INDEXED BY idx_worker_dispatches_recoverable
+       CROSS JOIN dispatch_contexts dc ON dc.id = wd.dispatch_id
        WHERE wd.state IN ('starting', 'ready', 'start_unknown', 'stopping', 'stop_unknown')
        ${dispatchIds ? 'AND wd.dispatch_id IN (SELECT value FROM json_each(?))' : ''}
        ORDER BY dc.rowid`
@@ -56,9 +57,12 @@ export function reconcileMissingWorkerTerminal(
     const activeDispatch = dispatch.status === 'pending' || dispatch.status === 'dispatched'
     const stopWasPending = worker.state === 'stopping' || worker.state === 'stop_unknown'
     if (activeDispatch) {
-      const failureCount = dispatch.failure_count + 1
+      // A pending stop ends as asked, as settleWorkerStop settles it: never a failure toward the circuit breaker.
+      const failureCount = dispatch.failure_count + (stopWasPending ? 0 : 1)
       const dispatchStatus: DispatchStatus =
-        failureCount >= DISPATCH_CIRCUIT_BREAK_FAILURES ? 'circuit_broken' : 'failed'
+        !stopWasPending && failureCount >= DISPATCH_CIRCUIT_BREAK_FAILURES
+          ? 'circuit_broken'
+          : 'failed'
       transitionLifecycleWithDb(this.db, {
         entity: 'dispatch',
         id: dispatchId,
@@ -66,13 +70,13 @@ export function reconcileMissingWorkerTerminal(
         to: dispatchStatus,
         projection: {
           failure_count: failureCount,
-          last_failure: reason,
+          last_failure: stopWasPending ? 'stopped' : reason,
           completed_at: new Date().toISOString(),
           capability_revoked_at: dispatch.capability_revoked_at ?? new Date().toISOString()
         }
       })
+      reconcileTaskAfterDispatchInterruption(this, dispatch.task_id, dispatchId)
       if (!stopWasPending) {
-        reconcileTaskAfterDispatchInterruption(this, dispatch.task_id, dispatchId)
         settleTaskAfterLostWorker(
           this,
           dispatch.task_id,

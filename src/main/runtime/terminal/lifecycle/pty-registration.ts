@@ -2,36 +2,29 @@ import {
   classifyTerminalCreationFailure,
   terminalExitError
 } from '../../../../shared/terminal/pty/lifecycle/terminal-start-failure'
-import type { PtySpawnResult } from '../../../providers/pty-spawn-result'
+import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
 import type { PtyIncarnationId } from '../../../../shared/terminal/pty/lifecycle/pty-incarnation'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import type { SleepingAgentLaunchConfig } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import { recordFreshLaunch, retireLaunch } from '../launch/launch-evidence'
 import type { DaemonLaunchNote } from '../../../daemon/protocol/daemon-launch-note-protocol'
 import { OrcaRuntimeWithDaemonLaunchNote } from './daemon-launch-note'
-import { isValidTerminalTabId } from '../../../../shared/workspace-layout/terminal-tab-id'
+import { isValidTerminalTabId } from '../../../../shared/workspace-layout/terminal-surfaces/terminal-tab-id'
 import { isTerminalLeafId, makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
 import { spawnSurfaceClaimSequence } from '../surface/pty-recorded-surface-topology'
-import type {
-  PtyRegistrationClaim,
-  RuntimePtyWorktreeRecord
-} from '../records/runtime-terminal-state-records'
-import type { OrchestrationCompatibilityTerminalAuthority } from '../../orchestration/terminal-authority/orchestration-compatibility-authority'
-import type { RuntimeMobileSessionCreateTerminalResult } from '../../../../shared/runtime-session-contracts'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/layout-owner-switch'
+import type { PtyRegistrationClaim } from '../records/runtime-terminal-state-records'
+import { orchestrationHostScopeOf } from '../../orchestration/terminal-authority/verify-orchestration-compatibility-caller'
+import type { RuntimeMobileSessionCreateTerminalResult } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { mainTerminalRegistered } from '../surface/main-terminal-surfaces'
 import { assertPaneBoundAtRegistration, isRuntimeHostedWorkspace } from './bind-first-registration'
+import { bindAgyTerminalAuthority } from '../../../antigravity/agy-terminal-authority'
 
 export abstract class OrcaRuntimeWithRegisterPty extends OrcaRuntimeWithDaemonLaunchNote {
   protected abstract ensurePtyBackedMobileSurfaceForRendererTab(
     worktreeId: string,
     tabId: string
   ): RuntimeMobileSessionCreateTerminalResult | null
-
-  protected abstract getOrchestrationCompatibilityHostScope(
-    pty: RuntimePtyWorktreeRecord
-  ): OrchestrationCompatibilityTerminalAuthority['hostScope'] | null
 
   protected abstract watchLaunchComposer(ptyId: string, agent: TuiAgent | null): void
 
@@ -108,7 +101,9 @@ export abstract class OrcaRuntimeWithRegisterPty extends OrcaRuntimeWithDaemonLa
         )
       }
     }
-    this.ptyLivenessVerdictByPtyId.delete(ptyId)
+    if (this.ptyLivenessVerdictByPtyId.delete(ptyId)) {
+      this.terminalIdentity.handleTouches.touchPty(ptyId)
+    }
     this.mainDaemonAttachments.markSpawnPublished(ptyId)
     // Record spawn-time pane identity so stalled graph sync cannot hide the live PTY backing a pending mobile create.
     const paneKey =
@@ -131,16 +126,18 @@ export abstract class OrcaRuntimeWithRegisterPty extends OrcaRuntimeWithDaemonLa
         : {}),
       ...(binding?.incarnationId ? { incarnationId: binding.incarnationId } : {})
     })
-    // Bind-first applies to main-owned layouts; paired-server workspaces and storeless test runtimes have no local binding to assert (L80).
+    if (paneKey) {
+      bindAgyTerminalAuthority(paneKey, ptyId)
+    }
+    // Bind-first applies to main-owned layouts; paired-server workspaces and storeless test runtimes have no local binding to assert.
     if (
-      ORCA_LAYOUT_OWNER_IS_MAIN &&
       paneKey &&
       this.store?.getWorkspaceSession &&
       !isRuntimeHostedWorkspace(this.tryGetWorkspaceSessionHostIdForWorktree(worktreeId))
     ) {
       assertPaneBoundAtRegistration(ptyId, paneKey, this.paneOfPty(pty).paneKey)
     }
-    const hostScope = this.getOrchestrationCompatibilityHostScope(pty)
+    const hostScope = orchestrationHostScopeOf(pty)
     if (paneKey && binding?.incarnationId && hostScope) {
       this._orchestrationDb?.retainReplacedWorkerTerminalResources({
         paneKey,
@@ -161,17 +158,17 @@ export abstract class OrcaRuntimeWithRegisterPty extends OrcaRuntimeWithDaemonLa
       agentLaunchAuthority.launchToken.length <= 128 &&
       isTuiAgent(agentLaunchAuthority.launchAgent)
     ) {
-      pty.launchToken = agentLaunchAuthority.launchToken
-      pty.launchIncarnationId = binding.incarnationId
-      pty.launchAgent = agentLaunchAuthority.launchAgent
-      recordFreshLaunch(pty, {
-        agent: agentLaunchAuthority.launchAgent,
-        token: agentLaunchAuthority.launchToken,
-        config: agentLaunchAuthority.launchConfig
-      })
+      const { launchToken, launchAgent, launchConfig } = agentLaunchAuthority
+      this.terminalIdentity.setPtyLaunchIdentity(pty, launchToken, binding.incarnationId)
+      pty.launchAgent = launchAgent
+      pty.foregroundAgent = null
+      recordFreshLaunch(pty, { agent: launchAgent, token: launchToken, config: launchConfig })
       this.armDaemonLaunchNote(pty)
     } else if (binding?.freshSpawn && pty.incarnationId === (binding.incarnationId ?? null)) {
       retireLaunch(pty)
+      pty.launchAgent = null
+      pty.launchCommandAgent = binding.launchedAgent ?? null
+      pty.foregroundAgent = null
     }
     this.watchLaunchComposer(ptyId, binding?.launchedAgent ?? null)
     const providerReattachLaunchIdentity = binding?.providerReattachLaunchIdentity
@@ -207,10 +204,11 @@ export abstract class OrcaRuntimeWithRegisterPty extends OrcaRuntimeWithDaemonLa
         currentFence.pendingRegistration = false
       }
     }
-    // Switch point: a pane main binds lists its terminal now, in the same push as the flip below.
-    if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-      mainTerminalRegistered(this, ptyId)
-    }
+    // A pane main binds lists its terminal now, in the same push as the flip below.
+
+    this.workspaceLayoutReads.invalidateRoutes?.([worktreeId])
+    mainTerminalRegistered(this, ptyId, worktreeId)
+
     // Why: a listed surface's pending-handle → ready flip must not wait on a later renderer graph change.
     this.touchMobileSessionSnapshotsForPty(ptyId)
     // Renderer spawn proves the pending mobile tab is live; publish without waiting for its graph (#7587).
@@ -222,6 +220,8 @@ export abstract class OrcaRuntimeWithRegisterPty extends OrcaRuntimeWithDaemonLa
         this.registerPreAllocatedHandleForPty(ptyId, replacementHandle)
       }
       this.ensurePtyBackedMobileSurfaceForRendererTab(worktreeId, binding.tabId)
+      // A restarted pane's new process: its resumed agent may have reported before it registered.
+      this.terminalWorkerRestartResume.recheckHeldPanes()
     }
   }
 

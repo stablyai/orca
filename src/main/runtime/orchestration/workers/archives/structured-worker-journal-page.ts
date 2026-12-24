@@ -12,15 +12,6 @@ export type StructuredJournalPage = {
   hasOlder: boolean
 }
 
-/** Read newest journal items; opening a closed conversation starts no agent, and unreadable returns null. */
-export async function readStructuredJournalPage(
-  sessionId: string,
-  limit = STRUCTURED_JOURNAL_PAGE_LIMIT
-): Promise<StructuredJournalPage | null> {
-  const page = await readSessionHistoryPage(sessionId, limit)
-  return page ? { items: page.items, hasOlder: page.hasOlder } : null
-}
-
 async function readSessionHistoryPage(
   sessionId: string,
   limit: number,
@@ -87,18 +78,4 @@ export async function readStructuredLineageJournalPage(
     }
   }
   return { items, sessionIds, hasOlder: false }
-}
-
-/** For retired unreadable tails, return the latest readable history and count every skipped session. */
-export async function readRetiredLineageJournalPage(
-  lineage: readonly string[],
-  filled?: (items: readonly AgentJournalRenderItem[]) => boolean
-): Promise<{ page: StructuredLineageJournalPage | null; unreadable: number }> {
-  for (let unreadable = 1; unreadable < lineage.length; unreadable += 1) {
-    const page = await readStructuredLineageJournalPage(lineage.slice(0, -unreadable), filled)
-    if (page) {
-      return { page, unreadable }
-    }
-  }
-  return { page: null, unreadable: lineage.length }
 }

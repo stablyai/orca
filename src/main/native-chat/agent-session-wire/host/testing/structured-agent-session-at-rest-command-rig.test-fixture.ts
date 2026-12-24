@@ -8,39 +8,36 @@ import { acpStructuredAgentDefinition } from '../../../../acp/session/acp-struct
 import { CLAUDE_STRUCTURED_AGENT } from '../../../../claude/structured/claude-structured-agent-definition'
 import { StructuredAgentRegistry } from '../../providers/structured-agent-registry'
 import { StructuredAgentSessionAdapterRouter } from '../../providers/structured-agent-session-adapter-router'
-import { structuredAgentsDeclaringNothing } from '../../providers/testing/structured-agent-session-adapter-router-test-support'
+import { structuredAgentsDeclaringNothing } from '../../providers/testing/structured-agent-session-adapter-router.test-fixture'
 import type { StructuredAgentSessionAtRestCommands } from '../../options/structured-agent-session-at-rest-commands'
 
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, vi, type Mock } from 'vitest'
-import type {
-  AgentSessionSlashCommand,
-  AgentSessionSubscribeEvent
-} from '../../../../../shared/agent-session/agent-session-wire'
+import type { AgentSessionSlashCommand } from '../../../../../shared/agent-session/agent-session-wire'
 import {
   ClaudeAtRestCommandCatalog,
   type ClaudeAtRestCommandsDeps
-} from '../../../../claude/claude-at-rest-commands'
+} from '../../../../claude/command-catalog/claude-at-rest-commands'
 
 import type { AgentSessionRecordStore } from '../../../../runtime/agent-session/records/agent-session-record-store'
-import { openTestAgentSessionRecordStore } from '../../../../runtime/agent-session/records/agent-session-record-store-test-harness'
+import {
+  openTestAgentSessionRecordStore,
+  openTestAgentSessionDatabase
+} from '../../../../runtime/agent-session/records/agent-session-record-store-test-harness'
 import type { StructuredAgentSessionAdapter } from '../../providers/structured-agent-session-adapter'
 import { StructuredAgentSessionHost } from '../structured-agent-session-host'
-import { recordingStructuredAgentSessionLogger } from './structured-agent-session-logger-test-support'
+import { recordingStructuredAgentSessionLogger } from './structured-agent-session-logger.test-fixture'
 import {
   HOST_TEST_NOW,
   HOST_TEST_SESSION as SESSION,
   hostTestAttachParams,
   hostTestOperationId,
   resetHostTestOperationIds
-} from './structured-agent-session-host-test-data'
-import {
-  closeTestJournalHostDatabases,
-  openTestJournalHostDatabase
-} from '../../../agent-session-journal/store-lifecycle/journal-host-database-test-support'
-import { claudeProviderHandle } from '../../../../../shared/agent-session/lifecycle/agent-session-provider-handle-encoding'
+} from './structured-agent-session-host-test-data.test-fixture'
+import { closeTestJournalHostDatabases } from '../../../agent-session-journal/store-lifecycle/journal-host-database-test-support'
+import { claudeProviderHandle } from '../../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 
 const runtimeMocks = vi.hoisted(() => ({ call: vi.fn(), subscribe: vi.fn() }))
 vi.mock(
@@ -74,7 +71,7 @@ export let account: string
 export let clock: number
 export let store: AgentSessionRecordStore
 export let host: StructuredAgentSessionHost
-export let deliveryAdapter: StructuredAgentSessionAdapterRouter
+let deliveryAdapter: StructuredAgentSessionAdapterRouter
 
 export function adapter(
   catalog: StructuredAgentSessionAtRestCommands
@@ -85,6 +82,7 @@ export function adapter(
     open: async () => ({ reportedOptions: {} }),
     acquire: vi.fn(async (input) => ({
       acquisitionGeneration: `generation-${input.fence}`,
+      launchAccount: { kind: 'untracked' as const },
       process: {
         hostId: 'local',
         pid: 4001,
@@ -110,7 +108,7 @@ export function adapter(
 }
 
 // Isolate discovery to test folders; a large real home otherwise outlasts the menu wait.
-export const discoverWithoutUserHome: ClaudeAtRestCommandsDeps['discover'] = async (args) => {
+const discoverWithoutUserHome: ClaudeAtRestCommandsDeps['discover'] = async (args) => {
   const { discoverSkills } = await import('../../../../skills/discovery/skill-native-discovery')
   return discoverSkills({ ...args, homeDir: join(directory, 'home'), refresh: true })
 }
@@ -141,7 +139,7 @@ export async function openHost(
     agents,
     store,
     adapter: deliveryAdapter,
-    journalDatabase: openTestJournalHostDatabase(directory),
+    journalDatabase: await openTestAgentSessionDatabase(directory),
     claimKeyId: 'key',
     logger: recordingStructuredAgentSessionLogger().logger,
     now: () => clock,
@@ -157,19 +155,6 @@ export async function writeSkill(root: string, name: string): Promise<void> {
 export async function writeCommand(root: string, file: string): Promise<void> {
   await mkdir(join(root, file, '..'), { recursive: true })
   await writeFile(join(root, file), '---\ndescription: A command\n---\nDo it.\n')
-}
-
-export async function menuOf(sessionId: string): Promise<AgentSessionSlashCommand[] | null> {
-  let commands: AgentSessionSlashCommand[] | null | undefined
-  const emit = (event: AgentSessionSubscribeEvent) => {
-    if ('commands' in event) {
-      commands = event.commands
-    }
-  }
-  const unsubscribe = await host.subscribe({ id: `pane-${sessionId}`, sessionId, emit })
-  await vi.waitFor(() => expect(commands).toBeTruthy())
-  unsubscribe()
-  return commands ?? null
 }
 
 export const namesOf = (menu: AgentSessionSlashCommand[] | null, kind: 'skill' | 'command') =>
@@ -241,11 +226,4 @@ export async function attachContext(provider: 'claude' | 'omp', index: number): 
     throw new Error(JSON.stringify(attached))
   }
   return sessionId
-}
-
-export const advanceCatalogClock = (milliseconds: number): void => {
-  clock += milliseconds
-}
-export const setCatalogAccount = (path: string): void => {
-  account = path
 }

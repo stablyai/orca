@@ -8,7 +8,10 @@ import type {
   DaemonPtySpawnPreparations,
   PendingPtySpawnPreparation
 } from './daemon-pty-spawn-preparations'
-import type { DaemonSessionAttachments } from './daemon-session-attachments'
+import {
+  notifyDaemonSessionFocusInvalidated,
+  type DaemonSessionAttachments
+} from './daemon-session-attachments'
 import { recordDaemonStreamBacklogEvent } from '../transport/stream/daemon-stream-backlog-probe'
 import type { DaemonStreamDataBatcher } from '../transport/stream/daemon-stream-data-batcher'
 import type { TerminalHistorySeedTransferRegistry } from '../history/seed-transfer/terminal-history-seed-transfer-registry'
@@ -19,14 +22,16 @@ import type {
 import type { TerminalHost } from '../terminal-host/terminal-host'
 import { isTuiAgent } from '../../../shared/agent-launch/catalog/tui-agent-config'
 import { isSpawnIntent } from '../../../shared/terminal/pty/admission/spawn-admission-contract'
-import '../../../shared/terminal/pty/ingress/pty-startup-ingress'
 import { parsePtyStartupIngressIntent } from '../../../shared/terminal/pty/ingress/pty-startup-ingress-intent'
 import {
   isAgentSessionExecutionClaim,
   isAgentSessionSurfaceBinding
-} from '../../../shared/agent-session/agent-session-host-authority'
+} from '../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
 import type { DaemonRequest } from '../protocol/daemon-rpc-contract'
+import type { HostTerminalUsage } from '../../../shared/terminal/runtime-policy/terminal-limit-policy'
 import { TerminalAttachCanceledError } from '../protocol/daemon-errors'
+import { getLastRustPtyHostLaunchStatus } from '../../pty/rust-pty-host/pty-backend'
+import { sessionExitCauseLogFields } from '../observability/session-exit-log-fields'
 
 type CreateOrAttachRequest = Extract<DaemonRequest, { type: 'createOrAttach' }>
 
@@ -54,6 +59,7 @@ type DaemonTerminalAdmissionOptions = {
   isAcceptingWork: () => boolean
   requestEndpointRetirement: () => void
   reevaluateIdleShutdown: () => void
+  hostTerminalUsage: () => HostTerminalUsage
 }
 
 export class DaemonTerminalAdmission {
@@ -115,10 +121,14 @@ export class DaemonTerminalAdmission {
         sessionId: payload.sessionId,
         cols: payload.cols,
         rows: payload.rows,
+        cell: payload.cell,
         cwd: payload.cwd,
         env: payload.env,
         envToDelete: payload.envToDelete,
         command: payload.command,
+        ...(typeof payload.startupNotice === 'string'
+          ? { startupNotice: payload.startupNotice }
+          : {}),
         startupCommandDelivery: payload.startupCommandDelivery,
         ...(attachOnly ? { attachOnly: true } : {}),
         ...(isTuiAgent(payload.launchAgent) ? { launchAgent: payload.launchAgent } : {}),
@@ -128,6 +138,9 @@ export class DaemonTerminalAdmission {
         terminalWindowsPowerShellImplementation: payload.terminalWindowsPowerShellImplementation,
         shellReadySupported: payload.shellReadySupported,
         historySeedChunks,
+        ...(process.platform !== 'win32' && payload.historySeedAfterContent === true
+          ? { historySeedAfterContent: true }
+          : {}),
         startupIngress: parsePtyStartupIngressIntent(payload.startupIngress),
         ...(payload.shellReadyTimeoutMs !== undefined
           ? { shellReadyTimeoutMs: payload.shellReadyTimeoutMs }
@@ -154,15 +167,28 @@ export class DaemonTerminalAdmission {
     }
 
     routedSessionId = result.agentSessionEnsure?.owner.ptyId ?? payload.sessionId
+    const previousClientId = this.options.attachments.clientIdForSession(routedSessionId)
     if (
       this.options.connections.get(clientId) !== client ||
       !client.authenticatedPairEstablished ||
       client.streamSocket === null
     ) {
       this.options.host.detach(routedSessionId, result.attachToken)
+      notifyDaemonSessionFocusInvalidated(
+        this.options.streamDataBatcher,
+        previousClientId,
+        clientId,
+        routedSessionId
+      )
       throw new TerminalAttachCanceledError(routedSessionId)
     }
     this.options.attachments.attach(routedSessionId, clientId, result.attachToken)
+    notifyDaemonSessionFocusInvalidated(
+      this.options.streamDataBatcher,
+      previousClientId,
+      clientId,
+      routedSessionId
+    )
     this.options.streamDataBatcher.refreshSessionDroppability(routedSessionId)
     if (this.options.transientFactRelay.isBackgrounded(routedSessionId)) {
       this.options.streamDataBatcher.enqueueControlEvent(clientId, routedSessionId, {
@@ -176,8 +202,10 @@ export class DaemonTerminalAdmission {
       sessionId: routedSessionId,
       pid: result.pid
     })
+    const rustPtyHostLaunch = getLastRustPtyHostLaunchStatus()
     return {
       isNew: result.isNew,
+      appliedCell: result.appliedCell,
       snapshot: result.snapshot,
       pid: result.pid,
       shellState: result.shellState,
@@ -186,11 +214,22 @@ export class DaemonTerminalAdmission {
       ...(result.launchNote !== undefined ? { launchNote: result.launchNote } : {}),
       wslDistro: result.wslDistro,
       ...(result.historySeeded !== undefined ? { historySeeded: result.historySeeded } : {}),
+      ...(result.historySeedShellPosition
+        ? { historySeedShellPosition: result.historySeedShellPosition }
+        : {}),
       ...(result.agentSessionEnsure ? { agentSessionEnsure: result.agentSessionEnsure } : {}),
       ...(result.cwdReadableByDaemon !== undefined
         ? { cwdReadableByDaemon: result.cwdReadableByDaemon }
         : {}),
-      ...(result.inputClosed ? { inputClosed: true as const } : {})
+      ...(result.inputClosed ? { inputClosed: true as const } : {}),
+      ...(rustPtyHostLaunch ? { rustPtyHostLaunch } : {}),
+      // The gate's count as this spawn left it, so a start can report it with no request of its own.
+      ...(result.isNew
+        ? {
+            hostTerminalUsage: this.options.hostTerminalUsage(),
+            releaseUsersRecorded: true as const
+          }
+        : {})
     }
   }
 
@@ -230,7 +269,7 @@ export class DaemonTerminalAdmission {
         this.options.log.log('session-exited', {
           sessionId: routedSessionId,
           code,
-          cause: cause?.kind
+          ...sessionExitCauseLogFields(cause)
         })
         this.options.streamDataBatcher.enqueueControlEvent(clientId, routedSessionId, {
           type: 'event',

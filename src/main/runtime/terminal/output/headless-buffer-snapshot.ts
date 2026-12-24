@@ -1,20 +1,55 @@
 import type { TerminalIdentityReadContext } from '../query/terminal-identity-read-context'
 import { OrcaRuntimeWithRestoredAgentDialogScreen } from './restored-agent-dialog-screen'
 import type { TerminalOscLinkRange } from '../../../../shared/terminal/links/terminal-osc-link-ranges'
+import type { TerminalColorState } from '../../../../shared/terminal/protocol/queries/terminal-view-attributes'
 import { parseTerminalKittyKeyboardFlags } from '../../../../shared/terminal/protocol/input-modes/terminal-kitty-keyboard-flags'
+import { OrchestrationCallerVerifier } from '../../orchestration/terminal-authority/verify-orchestration-compatibility-caller'
+import type { OrchestrationCompatibilityEvidence } from '../../../../shared/orchestration/orchestration-compatibility-evidence'
 import type {
+  OrchestrationCompatibilityCallerAuthority,
   OrchestrationCompatibilitySshAttachmentAuthority,
-  OrchestrationCompatibilitySshTerminal
+  OrchestrationCompatibilitySshTerminal,
+  OrchestrationCompatibilityTerminalAuthority
 } from '../../orchestration/terminal-authority/orchestration-compatibility-authority'
+import { resolveRemotePaneTerminalHandle } from '../surface/remote-layout-subscription-pool'
 import { randomUUID } from 'node:crypto'
+import { RuntimeKittyFileReader } from '../../files/paths/runtime-kitty-file-reader'
 import type { RuntimeHeadlessTerminal } from '../records/runtime-terminal-state-records'
 
 export abstract class OrcaRuntimeWithSerializeHeadlessTerminalBuffer extends OrcaRuntimeWithRestoredAgentDialogScreen {
+  readonly kittyFiles = new RuntimeKittyFileReader({
+    resolveLiveLeafForHandle: (handle) => this.resolveLiveLeafForHandle(handle),
+    getPty: (ptyId) => this.ptysById.get(ptyId),
+    getWslDistro: (ptyId) => this.wslDistroByPtyId.get(ptyId),
+    resolveWorkspaceSelector: (selector) => this.resolveWorkspaceSelector(selector)
+  })
+
   /** Keyed by the attachment that carries each one, so releasing it forgets the terminal. */
   protected readonly orchestrationCompatibilitySshTerminals = new Map<
     string,
     OrchestrationCompatibilitySshTerminal
   >()
+
+  protected readonly orchestrationCallerVerifier = new OrchestrationCallerVerifier({
+    getDispatchAuthority: (handle) => this.getOrchestrationDispatchAuthority(handle),
+    attestHookAuthority: (claim) => this.attestAgentHookCompatibilityAuthorityFn?.(claim) ?? null,
+    paneOf: (pty) => this.paneOfPty(pty),
+    restoredAuthorityByPtyId: this.restoredOrchestrationAuthorityByPtyId,
+    sshTerminals: this.orchestrationCompatibilitySshTerminals,
+    sshAttachments: this.orchestrationCompatibilitySshAttachments
+  })
+
+  abstract getOrchestrationDispatchAuthority(
+    handle: string
+  ): OrchestrationCompatibilityTerminalAuthority | null
+
+  verifyOrchestrationCompatibilityCaller(
+    evidence: OrchestrationCompatibilityEvidence | null | undefined,
+    options?: { currentRuntimeLaunchSufficient?: boolean }
+  ): OrchestrationCompatibilityCallerAuthority | null {
+    return this.orchestrationCallerVerifier.verify(evidence, options)
+  }
+
   private readonly headlessExitHolds = new Map<
     string,
     { count: number; exited: RuntimeHeadlessTerminal | null }
@@ -39,49 +74,77 @@ export abstract class OrcaRuntimeWithSerializeHeadlessTerminalBuffer extends Orc
     // Restore dangling escapes last, after resets, so the next live chunk completes them (#7329).
     pendingEscapeTailAnsi?: string
   } | null> {
-    // An exited PTY's held model answers only while no live PTY has taken its id.
-    const state =
-      this.headlessTerminals.get(ptyId) ??
-      (this.ptysById.get(ptyId)?.connected === true
-        ? undefined
-        : this.headlessExitHolds.get(ptyId)?.exited)
+    const state = this.readableHeadlessTerminal(ptyId)
     if (!state) {
       return null
     }
     await state.writeChain
     await state.ownership.settle()
-    // Why: normal history is separated from an active alternate frame, so the
-    // caller's scrollback policy can be honored without painting it into alt.
-    const scrollbackRows = opts.scrollbackRows ?? 0
-    const snapshot = state.emulator.getSnapshot({ scrollbackRows })
-    const terminalOwner = state.ownership.owner
-    const data = snapshot.rehydrateSequences + snapshot.snapshotAnsi
-    return data.length > 0 || opts.includeEmpty === true
-      ? this.preferTrackedLastTitle(ptyId, {
-          data,
-          frameRestoreAnsi: snapshot.frameRestoreAnsi,
-          cols: snapshot.cols,
-          rows: snapshot.rows,
-          cwd: snapshot.cwd ?? this.terminalCwdByPtyId.get(ptyId),
-          lastTitle: snapshot.lastTitle,
-          seq: state.outputSequence,
-          source: 'headless' as const,
-          oscLinks: snapshot.oscLinks,
-          scrollbackAnsi: snapshot.scrollbackAnsi,
-          // Capture flags at the image's stream position to prevent duplicate/out-of-order replay pushes and pops.
-          ...(parseTerminalKittyKeyboardFlags(snapshot.modes?.kittyKeyboardFlags) !== undefined
-            ? { kittyKeyboardFlags: snapshot.modes.kittyKeyboardFlags }
-            : {}),
-          ...(snapshot.pendingEscapeTailAnsi
-            ? { pendingEscapeTailAnsi: snapshot.pendingEscapeTailAnsi }
-            : {}),
-          ...(terminalOwner ? { terminalOwner } : {}),
-          // Alt snapshots must preserve xterm history used for TUI scroll-up after tab return.
-          alternateScreen: snapshot.modes?.alternateScreen ?? state.emulator.isAlternateScreen,
-          // Do not fold into data: the restorer's later reset would abort this partial escape.
-          pendingEscapeTailAnsi: snapshot.pendingEscapeTailAnsi
-        })
-      : null
+    // Capture image and applied progress in the same ordered operation as parsing.
+    const completion = state.writeChain.then(() => {
+      if (this.readableHeadlessTerminal(ptyId) !== state) {
+        return null
+      }
+      // Why: normal history is separated from an active alternate frame, so the
+      // caller's scrollback policy can be honored without painting it into alt.
+      const scrollbackRows = opts.scrollbackRows ?? 0
+      const snapshot = state.emulator.getSnapshot({ scrollbackRows })
+      const terminalOwner = state.ownership.owner
+      const pendingEscapeTailAnsi =
+        state.rendererSeedSeq !== undefined
+          ? state.rendererSeedEscapeTail
+          : snapshot.pendingEscapeTailAnsi
+      const data = snapshot.rehydrateSequences + snapshot.snapshotAnsi
+      return data.length > 0 || opts.includeEmpty === true
+        ? this.preferTrackedLastTitle(ptyId, {
+            data,
+            frameRestoreAnsi: snapshot.frameRestoreAnsi,
+            cols: snapshot.cols,
+            rows: snapshot.rows,
+            cwd: snapshot.cwd ?? this.terminalCwdByPtyId.get(ptyId),
+            lastTitle: snapshot.lastTitle,
+            seq: state.outputSequence,
+            source: 'headless' as const,
+            oscLinks: snapshot.oscLinks,
+            scrollbackAnsi: snapshot.scrollbackAnsi,
+            // Capture flags at the image's stream position to prevent duplicate/out-of-order replay pushes and pops.
+            ...(parseTerminalKittyKeyboardFlags(snapshot.modes?.kittyKeyboardFlags) !== undefined
+              ? { kittyKeyboardFlags: snapshot.modes.kittyKeyboardFlags }
+              : {}),
+            ...(terminalOwner ? { terminalOwner } : {}),
+            // Alt snapshots must preserve xterm history used for TUI scroll-up after tab return.
+            alternateScreen: snapshot.modes?.alternateScreen ?? state.emulator.isAlternateScreen,
+            // Do not fold into data: the restorer's later reset would abort this partial escape.
+            pendingEscapeTailAnsi
+          })
+        : null
+    })
+    state.writeChain = completion.then(
+      () => {},
+      () => {}
+    )
+    return completion
+  }
+
+  /** OSC color state of this PTY's model, which alone sees this host's theme pushes; undefined when unknown. */
+  readHeadlessTerminalColorState(
+    ptyId: string,
+    parsedThroughSeq: number
+  ): TerminalColorState | undefined {
+    const state = this.readableHeadlessTerminal(ptyId)
+    // Why not await writeChain: a reveal must not wait for main to parse a flood backlog.
+    // A lagging model may hold older colors than the pane painted before hiding; unknown keeps the pane's.
+    return state && state.outputSequence >= parsedThroughSeq ? state.emulator.colorState : undefined
+  }
+
+  // An exited PTY's held model answers only while no live PTY has taken its id.
+  private readableHeadlessTerminal(ptyId: string): RuntimeHeadlessTerminal | undefined {
+    return (
+      this.headlessTerminals.get(ptyId) ??
+      (this.ptysById.get(ptyId)?.connected === true
+        ? undefined
+        : (this.headlessExitHolds.get(ptyId)?.exited ?? undefined))
+    )
   }
 
   /** Keeps the PTY's model readable through its exit until released, so a stream mid-publication can still serialize it. */
@@ -174,11 +237,24 @@ export abstract class OrcaRuntimeWithSerializeHeadlessTerminalBuffer extends Orc
     }
     if (
       record.ptyId !== null &&
-      (leaf.ptyId !== record.ptyId || leaf.ptyGeneration !== record.ptyGeneration)
+      (leaf.ptyId !== record.ptyId || leaf.ptyGeneration !== record.ptyGeneration) &&
+      !this.isSleptLeafBinding(handle, leaf)
     ) {
       throw new Error('terminal_handle_stale')
     }
     return { ptyId: leaf.ptyId }
+  }
+
+  protected resolveRemotePaneTerminalHandle(ptyId: string) {
+    return resolveRemotePaneTerminalHandle(
+      {
+        pty: this.ptysById.get(ptyId),
+        verdictStatus: this.getPtyLivenessVerdict(ptyId)?.status,
+        issueHandle: (pty) => this.issuePtyHandle(pty),
+        resolveLiveLeafPtyId: (handle) => this.resolveLiveLeafForHandle(handle)?.ptyId
+      },
+      ptyId
+    )
   }
 
   getOrchestrationCompatibilityHostId(): 'local' {

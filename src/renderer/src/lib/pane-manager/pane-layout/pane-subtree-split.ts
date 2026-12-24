@@ -2,19 +2,13 @@ import type {
   ManagedPane,
   ManagedPaneInternal,
   PaneManagerOptions,
+  PaneSplitOptions,
   PaneStyleOptions
 } from '../pane-manager-types'
 import type { DragReorderCallbacks } from './pane-drag-reorder'
 import { splitManagedPane } from './pane-split-close'
 
-export type SplitPaneAroundLeafIdsOptions = {
-  ratio?: number
-  cwd?: string
-  cwdPromise?: Promise<string>
-  leafId?: string
-  ptyId?: string
-  placement?: 'before' | 'after'
-}
+export type SplitPaneAroundLeafIdsOptions = PaneSplitOptions & { placement?: 'before' | 'after' }
 
 type SplitPaneAroundLeafIdsArgs = {
   sourceLeafIds: readonly string[]
@@ -33,6 +27,7 @@ type SplitPaneAroundLeafIdsArgs = {
     spawnHints?: Parameters<NonNullable<PaneManagerOptions['onPaneCreated']>>[1]
   ) => void
   getDragCallbacks: () => DragReorderCallbacks
+  activePaneId: number | null
   setActivePaneId: (paneId: number | null) => void
   isDestroyed: () => boolean
 }
@@ -61,6 +56,7 @@ export function splitPaneAroundMountedSubtree(
     createDivider: args.createDivider,
     publishPaneCreated: args.publishPaneCreated,
     getDragCallbacks: args.getDragCallbacks,
+    activePaneId: args.activePaneId,
     setActivePaneId: args.setActivePaneId,
     isDestroyed: args.isDestroyed
   })

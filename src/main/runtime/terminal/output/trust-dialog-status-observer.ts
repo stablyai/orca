@@ -6,7 +6,7 @@ import type { LaunchedAgentForeground } from '../wait/launched-agent-foreground'
 import { startupDialogPrompt, startupDialogReason } from './startup-dialog-screen'
 
 // Cell-diff painters (Claude's Ink) replace spaces with cursor moves, so match one key-row word, not the phrase.
-const TRUST_KEYWORD_RE = /trust|confirm|continue|skip/i
+const TRUST_KEYWORD_RE = /trust|confirm|continue|skip|reject/i
 const TRUST_KEYWORD_CARRY_CHARS = 'continue'.length - 1
 const TRUST_DIALOG_PAINT_BYTES = 4096
 /** Screen reads while our row is up are throttled to this; a working agent's output cannot hold the row. */
@@ -20,7 +20,7 @@ type PaneScan = {
   pendingBytes: number
   resolvingAgent?: boolean
   /** The waiting row we published, identified by its receipt stamp like hook-silence rechecks. */
-  owned?: { agent: 'claude' | 'codex'; receivedAt: number }
+  owned?: { agent: 'claude' | 'codex' | 'omp'; receivedAt: number }
   /** The card we published; republished when the terminal moves the cursor. */
   prompt?: string
   /** An unaimable card seen once; it replaces ours only if the next read still shows it. */
@@ -41,9 +41,11 @@ type TrustDialogStatusDeps = {
   publish: (ptyId: string, payload: ParsedAgentStatusPayload) => void
 }
 
-/** Projects a Claude/Codex startup dialog (folder trust, MCP servers, updates…) into the pane's status row; hooks only start after it. */
+/** Projects a Claude/Codex/OMP startup dialog into the pane's status row; hooks only start after it. */
 export class TrustDialogStatusObserver {
   private readonly panes = new Map<string, PaneScan>()
+  /** The received-output sequence each pane's last card choice was written at. */
+  private readonly choiceAt = new Map<string, number>()
 
   constructor(private readonly deps: TrustDialogStatusDeps) {}
 
@@ -96,9 +98,33 @@ export class TrustDialogStatusObserver {
     void this.deps.refreshForegroundAgent(ptyId).then(resolved, resolved)
   }
 
+  /**
+   * Claims a card choice while the dialog on screen still reads as `prompt` (its keys are aimed from that
+   * screen's highlight). One choice per screen: a second client's keys would land on whatever the first opens.
+   */
+  claimChoice(ptyId: string, prompt: string, outputSequence: number): boolean {
+    if (this.choiceAt.get(ptyId) === outputSequence) {
+      return false
+    }
+    // A card restored after an Orca restart has no owner here until new output arrives.
+    const agent = this.panes.get(ptyId)?.owned?.agent ?? this.deps.getPaneAgent(ptyId)
+    const emulator = this.deps.getEmulator(ptyId)
+    if (
+      !agent ||
+      !emulator ||
+      emulator.isSynchronizedOutput ||
+      startupDialogPrompt(emulator, agent)?.prompt !== prompt
+    ) {
+      return false
+    }
+    this.choiceAt.set(ptyId, outputSequence)
+    return true
+  }
+
   forget(ptyId: string): void {
     clearTimeout(this.panes.get(ptyId)?.readTimer)
     this.panes.delete(ptyId)
+    this.choiceAt.delete(ptyId)
   }
 
   private publishWaiting(
@@ -108,8 +134,8 @@ export class TrustDialogStatusObserver {
     emulator: HeadlessEmulator,
     read?: { prompt: string }
   ): void {
-    // Only Claude's and Codex's dialogs are verified to precede their hooks and repaint without flicker.
-    if (agent !== 'claude' && agent !== 'codex') {
+    // Only Claude's, Codex's, and OMP's startup dialogs are verified to precede their hooks and repaint without flicker.
+    if (agent !== 'claude' && agent !== 'codex' && agent !== 'omp') {
       return
     }
     const before = this.deps.readStatus(ptyId)

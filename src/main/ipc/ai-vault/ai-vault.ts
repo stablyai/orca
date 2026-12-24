@@ -1,26 +1,29 @@
+import { scanLocalAiVaultSessionsAsIssue } from './ai-vault-local-scan'
 import {
   captureRuntimeAiVaultProjectionDependency,
   type AiVaultProjectionDependency
 } from './ai-vault-projection-dependency'
-import { app, ipcMain } from 'electron'
-import {
-  configureAiVaultSessionSources,
-  listAiVaultSessions as listCachedLocalAiVaultSessions,
-  AiVaultLocalScanError,
-  resetAiVaultSessionListCacheForTests,
-  type AiVaultSessionSources
-} from '../../ai-vault/cached-session-list'
+import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
+import type {
+  AiVaultScanPartialSessionsUpdate,
+  AiVaultScanProgressUpdate
+} from '../../../shared/ai-vault/scanning/ai-vault-scan-progress'
+import type { AiVaultSessionPathRemover } from '../../ai-vault/deletion/session-delete'
+import { configureAiVaultSessionSources } from '../../ai-vault/discovery/ai-vault-scan-roots'
+import { resetAiVaultSessionListCacheForTests } from '../../ai-vault/listing/cached-session-list'
+import type { AiVaultSessionSources } from '../../ai-vault/discovery/ai-vault-scan-roots'
 import { deleteAiVaultSession, registerAiVaultDeleteHandler } from './ai-vault-delete'
 import { listAiVaultSubagentSessions } from './ai-vault-subagent-list'
 import {
   aiVaultScanIssueResult,
   cancelledAiVaultListResult,
   mergeAiVaultListResults
-} from '../../ai-vault/session-list-results'
+} from '../../ai-vault/listing/session-list-results'
 import type { AiVaultDeleteSessionArgs } from '../../../shared/ai-vault/contracts/ai-vault-session-deletion'
-import { classifyAiVaultScanError } from '../../../shared/ai-vault/scanning/ai-vault-scan-error-message'
+
 import {
   AI_VAULT_SCOPE_PATHS_MAX_COUNT,
+  AI_VAULT_SINGLE_HOST_LIST_TIMEOUT_MS,
   isAiVaultScanCancelledError,
   type AiVaultFirstUserPromptArgs,
   type AiVaultListArgs,
@@ -28,7 +31,7 @@ import {
   type AiVaultSubagentListArgs,
   type AiVaultSubagentListResult
 } from '../../../shared/ai-vault/contracts/ai-vault-types'
-import { handleAiVaultGetFirstUserPrompt } from '../../ai-vault/session-first-user-prompt-handler'
+import { handleAiVaultGetFirstUserPrompt } from '../../ai-vault/prompts/session-first-user-prompt-handler'
 import { registerAiVaultResumeHandler, type AiVaultResumeHandlerOptions } from './ai-vault-resume'
 import {
   LOCAL_EXECUTION_HOST_ID,
@@ -36,14 +39,14 @@ import {
   requestedExecutionHostScope,
   toRuntimeExecutionHostId,
   type ExecutionHostId
-} from '../../../shared/execution-host'
-import { createSenderScopedRequestCancellations } from '../sender-scoped-request-cancellation'
+} from '../../../shared/execution-host/execution-host'
+import { createSenderScopedRequestCancellations } from '../renderer-requests/sender-scoped-request-cancellation'
 import { discoverAiVaultHosts, type AiVaultHostDiscoveryResult } from './ai-vault-host-discovery'
 import {
   scanRuntimeAiVaultSessions,
   type RuntimeAiVaultHostInfo,
   type RuntimeAiVaultScanner
-} from '../../ai-vault/ai-vault-runtime-scan'
+} from '../../ai-vault/runtime-hosts/ai-vault-runtime-scan'
 import {
   createAiVaultListScanCoordinator,
   invalidateAiVaultHostLegCache,
@@ -62,14 +65,21 @@ import {
 import {
   OPENS_EVERY_STRUCTURED_CHAT,
   projectStructuredAiVaultSessions
-} from '../../ai-vault/structured-session-ownership'
+} from '../../ai-vault/structured-sessions/structured-session-ownership'
 import { allHostsRuntimeScanTimeoutMs } from './ai-vault-all-host-timeouts'
 import { registerAiVaultScanProgressBroadcast } from './ai-vault-scan-progress-broadcast'
+import { englishTranslate } from '../../../shared/i18n/english-translate'
+import { getRuntimeDesktopSurface } from '../../runtime/construction/runtime-desktop-surface'
 
 type AiVaultHandlerOptions = AiVaultSessionSources &
   AiVaultResumeHandlerOptions & {
     getUserDataPath?: () => string
-    getActiveRuntimeAiVaultHostInfos?: () => readonly RuntimeAiVaultHostInfo[]
+    removePath?: AiVaultSessionPathRemover
+    broadcastScanProgress?: (update: AiVaultScanProgressUpdate) => void
+    broadcastScanPartialSessions?: (update: AiVaultScanPartialSessionsUpdate) => void
+    getActiveRuntimeAiVaultHostInfos?: () =>
+      | readonly RuntimeAiVaultHostInfo[]
+      | Promise<readonly RuntimeAiVaultHostInfo[]>
     scanRuntimeAiVaultSessions?: RuntimeAiVaultScanner
     resolveRuntimeAiVaultSessionTitles?: RuntimeAiVaultSessionTitleResolver
   }
@@ -98,10 +108,10 @@ async function listAiVaultSessions(
   const executionHostScope = requestedExecutionHostScope(args?.executionHostScope)
   const hostScope: AiVaultScanHostScope =
     executionHostScope === 'all'
-      ? { scope: executionHostScope, runtimeHosts: getActiveRuntimeAiVaultHostInfosResult() }
+      ? { scope: executionHostScope, runtimeHosts: await getActiveRuntimeAiVaultHostInfosResult() }
       : { scope: executionHostScope }
   const parsedHost = parseRoutableExecutionHostId(executionHostScope)
-  const dependency = captureRuntimeAiVaultProjectionDependency(
+  const dependency = await captureRuntimeAiVaultProjectionDependency(
     hostScope.scope === 'all'
       ? hostScope.runtimeHosts.hostInfos.map((host) => host.environmentId)
       : parsedHost?.kind === 'runtime'
@@ -121,16 +131,15 @@ async function listAiVaultSessions(
     ...(args?.scopeOnly === true ? { scopeOnly: true } : {})
   })
   const depth = requestedAiVaultSessionDepth(args)
-  const afterFingerprint =
-    parseRoutableExecutionHostId(executionHostScope)?.kind === 'runtime'
-      ? args?.afterFingerprint
-      : undefined
+  const afterFingerprint = parsedHost?.kind === 'runtime' ? args?.afterFingerprint : undefined
+  const poll = args?.background === true ? true : args?.wake === true ? 'wake' : undefined
   // Why: every renderer request carries its own cancellation signal, so
   // coalescing has to survive them — the coordinator hands all same-key callers
   // one scan and only aborts it once every one of them has cancelled.
   return scanCoordinator
     .run({
-      key: JSON.stringify({ key, depth, afterFingerprint, projection: dependency.key }),
+      // A person's list never joins an automatic refresh's scan, which an idle host refuses.
+      key: JSON.stringify({ key, depth, afterFingerprint, projection: dependency.key, poll }),
       force: args?.force,
       signal: options.signal,
       start: (scanSignal) => {
@@ -181,7 +190,10 @@ async function scanAiVaultSessionsByHostScope(
             scanRuntimeAiVaultSessions({
               hostInfo,
               scanner: handlerOptions.scanRuntimeAiVaultSessions,
-              listArgs: args ? { ...args, afterFingerprint: undefined } : undefined,
+              // "All hosts" is no person's ask of any one host, so it never wakes one.
+              listArgs: args
+                ? { ...args, afterFingerprint: undefined, wake: undefined }
+                : undefined,
               options: {
                 signal,
                 timeoutMs: allHostsRuntimeScanTimeoutMs(hostInfo)
@@ -208,52 +220,42 @@ async function scanAiVaultSessionsByHostScope(
       },
       scanner: handlerOptions.scanRuntimeAiVaultSessions,
       listArgs: args,
-      options: { signal }
+      options: { signal, responseTimeoutMs: AI_VAULT_SINGLE_HOST_LIST_TIMEOUT_MS }
     })
   }
 
+  const translate = getRuntimeDesktopSurface().translateNotification ?? englishTranslate
   return aiVaultScanIssueResult({
     executionHostId: executionHostScope,
     path: executionHostScope,
-    message: 'Agent Session History is not available for this execution host.'
+    message: translate(
+      'auto.web.webPreloadApi.aiVaultUnavailableForHost',
+      'Agent Session History is not available for this execution host.'
+    )
   })
 }
 
-export function getActiveRuntimeAiVaultHostInfosResult(): AiVaultHostDiscoveryResult<RuntimeAiVaultHostInfo> {
+export async function getActiveRuntimeAiVaultHostInfosResult(): Promise<
+  AiVaultHostDiscoveryResult<RuntimeAiVaultHostInfo>
+> {
+  const translate = getRuntimeDesktopSurface().translateNotification ?? englishTranslate
   return discoverAiVaultHosts(() => handlerOptions.getActiveRuntimeAiVaultHostInfos?.() ?? [], {
     path: 'runtime environments',
-    fallbackMessage: 'Runtime hosts are unavailable.'
+    fallbackMessage: translate(
+      'aiVault.errors.runtimeHostsUnavailable',
+      'Runtime hosts are unavailable.'
+    )
   })
 }
 
-// Like remote failures, local scanner/cache/WSL failures must degrade to issues without discarding healthy hosts.
-async function scanLocalAiVaultSessionsAsIssue(
-  args: AiVaultListArgs | undefined,
-  signal: AbortSignal | undefined
-): Promise<AiVaultListResult> {
-  try {
-    return await listCachedLocalAiVaultSessions(args, { signal })
-  } catch (error) {
-    if (isAiVaultScanCancelledError(error)) {
-      throw error
-    }
-    // Keep raw supervision details in logs; show an actionable host issue.
-    const raw = error instanceof Error ? error.message : 'Local session scan failed.'
-    console.error('[ai-vault] local session scan failed:', raw)
-    const result = aiVaultScanIssueResult({
-      executionHostId: LOCAL_EXECUTION_HOST_ID,
-      path: 'this computer',
-      ...classifyAiVaultScanError(raw)
-    })
-    return error instanceof AiVaultLocalScanError ? { ...result, scanId: error.scanId } : result
-  }
-}
-
-export function registerAiVaultHandlers(options: AiVaultHandlerOptions = {}): void {
+export function registerAiVaultHandlers(
+  options: AiVaultHandlerOptions,
+  ipc: IpcHandleRegistrar
+): void {
   handlerOptions = options
   // Configure the same source/cache instance used by runtime RPC and headless serve.
   configureAiVaultSessionSources(options)
-  ipcMain.handle('aiVault:listSessions', async (event, args?: AiVaultListArgs) => {
+  ipc.handle('aiVault:listSessions', async (event, args?: AiVaultListArgs) => {
     const requestToken =
       typeof args?.requestToken === 'string' && args.requestToken.length <= 128
         ? args.requestToken
@@ -273,12 +275,12 @@ export function registerAiVaultHandlers(options: AiVaultHandlerOptions = {}): vo
       listCancellations.finish(event, requestToken, controller)
     }
   })
-  ipcMain.handle(
+  ipc.handle(
     'aiVault:resolveSessionTitles',
     (_event, args: AiVaultSessionTitlesArgs): Promise<AiVaultSessionTitlesResult> =>
       resolveAiVaultSessionTitles(args)
   )
-  ipcMain.handle(
+  ipc.handle(
     'aiVault:cancelListSessions',
     (event, args: { requestToken?: string } | undefined): void => {
       if (typeof args?.requestToken === 'string' && args.requestToken.length <= 128) {
@@ -286,23 +288,21 @@ export function registerAiVaultHandlers(options: AiVaultHandlerOptions = {}): vo
       }
     }
   )
-  registerAiVaultResumeHandler(options)
-  ipcMain.handle(
+  registerAiVaultResumeHandler(options, ipc, invalidateAiVaultHostLegCache)
+  ipc.handle(
     'aiVault:listSubagentSessions',
     (_event, args?: AiVaultSubagentListArgs): Promise<AiVaultSubagentListResult> =>
       listAiVaultSubagentSessions(args)
   )
-  ipcMain.handle('aiVault:getFirstUserPrompt', (_event, args?: AiVaultFirstUserPromptArgs) =>
+  ipc.handle('aiVault:getFirstUserPrompt', (_event, args?: AiVaultFirstUserPromptArgs) =>
     handleAiVaultGetFirstUserPrompt(args)
   )
-  registerAiVaultDeleteHandler(aiVaultDeleteDeps)
-  registerAiVaultScanProgressBroadcast()
-  // macOS app activation skips DOM focus events, so emit the refresh signal here.
-  app.on('browser-window-focus', (_event, window) => {
-    if (!window.isDestroyed()) {
-      window.webContents.send('aiVault:windowFocused')
-    }
-  })
+  registerAiVaultDeleteHandler(aiVaultDeleteDeps, ipc, options)
+  registerAiVaultScanProgressBroadcast(
+    ipc,
+    options.broadcastScanProgress ?? (() => {}),
+    options.broadcastScanPartialSessions
+  )
 }
 
 function resetAiVaultCacheForTests(): void {

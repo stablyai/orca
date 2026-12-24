@@ -1,9 +1,14 @@
 import { getAgentRowPrimaryText } from '../../../src/shared/agent-status/presentation/agent-row-primary-text'
 import { formatAgentToolPreviewLine } from '../../../src/shared/agent-status/presentation/agent-tool-preview'
 import { formatAgentTypeLabel } from '../../../src/shared/agent-status/presentation/agent-type-label'
-import { withoutNativeChatVisualDirectiveLines } from '../../../src/shared/native-chat/native-chat-visual-directive'
-import type { RuntimeWorktreeAgentRow } from '../../../src/shared/runtime-types'
-import type { HomeAgentEntry } from '../worktree/home-worktree-info'
+import { withoutNativeChatVisualDirectiveLines } from '../../../src/shared/native-chat/visuals/native-chat-visual-directive'
+import {
+  type ComposedSearchQuery,
+  includesComposedSearchText
+} from '../../../src/shared/quick-open/quick-open-path-search'
+import { markdownPreviewLine } from '../components/markdown/parsing/markdown-preview-line'
+import type { RuntimeWorktreeAgentRow } from '../../../src/shared/worktree/catalog/runtime-worktree-contracts'
+import type { HomeAgentEntry } from '../worktree/catalog/home-worktree-info'
 import type { AgentStatusGroup } from './agent-list-rows'
 
 /** The row's name: what the conversation is called, else its task, else what it was asked. */
@@ -21,21 +26,30 @@ function oneLine(text: string | null | undefined): string {
   return text?.replace(/\s+/g, ' ').trim() ?? ''
 }
 
-function lastMessage(agent: RuntimeWorktreeAgentRow): string {
+// A worktree agent row or a session tab's AgentStatusEntry, which leaves these optional.
+type AgentPreviewSource = Pick<RuntimeWorktreeAgentRow, 'prompt'> & {
+  lastAssistantMessage?: string | null
+  toolName?: string | null
+  toolInput?: string | null
+}
+
+function lastMessage(agent: AgentPreviewSource): string {
   const message = agent.lastAssistantMessage
-  return message ? oneLine(withoutNativeChatVisualDirectiveLines(message)) : ''
+  return message ? markdownPreviewLine(withoutNativeChatVisualDirectiveLines(message)) : ''
 }
 
 /**
  * The row's second line: what it waits on or is doing, else what it last said. A last-seen row
- * (`group` null) shows no tool, since the tool call is long over.
+ * (`group` null) shows no tool, since the tool call is long over. Messages lose their Markdown;
+ * tool text stays exact, since it can be a command to approve.
  */
 export function agentListPreview(
-  agent: RuntimeWorktreeAgentRow,
+  agent: AgentPreviewSource,
   group: AgentStatusGroup | null,
   title: string
 ): string {
-  const tool = group === null ? '' : oneLine(formatAgentToolPreviewLine(agent, false))
+  const tool =
+    group === null ? '' : oneLine(formatAgentToolPreviewLine(agent, false, group !== 'needs-you'))
   const preview =
     group === 'needs-you' || group === 'working'
       ? tool || lastMessage(agent)
@@ -43,12 +57,13 @@ export function agentListPreview(
   if (preview) {
     return preview
   }
-  const prompt = oneLine(getAgentRowPrimaryText({ prompt: agent.prompt }))
-  return prompt === title ? '' : prompt
+  const prompt = getAgentRowPrimaryText({ prompt: agent.prompt })
+  // Titles keep their Markdown, so compare before cleaning.
+  return oneLine(prompt) === title ? '' : markdownPreviewLine(prompt)
 }
 
-/** Search covers what the row shows plus the prompt; `query` is already lower-cased. */
-export function agentListEntryMatches(entry: HomeAgentEntry, query: string): boolean {
+/** Search covers what the row shows plus the prompt. */
+export function agentListEntryMatches(entry: HomeAgentEntry, query: ComposedSearchQuery): boolean {
   const { agent } = entry
   return [
     agentListTitle(agent),
@@ -59,5 +74,5 @@ export function agentListEntryMatches(entry: HomeAgentEntry, query: string): boo
     formatAgentTypeLabel(agent.agentType),
     agent.prompt,
     agent.lastAssistantMessage
-  ].some((field) => field?.toLowerCase().includes(query))
+  ].some((field) => field != null && includesComposedSearchText(field.toLowerCase(), query))
 }

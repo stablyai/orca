@@ -1,4 +1,4 @@
-import type { CliInstallState, CliInstallStatus } from '../../../shared/cli-install-types'
+import type { CliInstallState, CliInstallStatus } from '../../../shared/cli/cli-install-types'
 import { listWslDistrosAsync } from '../../wsl/discovery/distro-catalog'
 import {
   deferUntilWslDistroRunning,
@@ -13,7 +13,8 @@ import {
 } from './wsl-cli-registration-registry'
 import { WslCliInstaller } from './wsl-cli-installer'
 import { runSerializedWslCliRegistrationOperation } from './wsl-cli-registration-operation'
-import { readWslHostDeployments } from '../../../shared/remote-runtime/host-store/wsl-host-deployment-store'
+import { readWslHostDeployments } from '../../../shared/remote-runtime/host-store/runtime-environment-registry'
+import { errorMessage } from '../../../shared/errors/error-message'
 
 // Why: each repair spawns a guest shell; a small cap bounds the startup fan-out.
 const MAX_CONCURRENT_DISTRO_REPAIRS = 2
@@ -116,8 +117,8 @@ export async function reconcileManagedWslCliRegistrations(
     ? await getHostLauncherTarget().catch(() => null)
     : null
   const appVersion = options.appVersion ?? ''
-  const inspectableDistros = (
-    options.listOrcaHostDistros ?? (() => orcaHostDistros(options.userDataPath))
+  const inspectableDistros = await (
+    options.listOrcaHostDistros ?? (async () => await orcaHostDistros(options.userDataPath))
   )()
   const candidates = await registry.getCandidates(availableDistros, {
     currentTarget,
@@ -161,7 +162,7 @@ export async function reconcileManagedWslCliRegistrations(
       return {
         distro,
         outcome: 'failed',
-        error: error instanceof Error ? error.message : String(error)
+        error: errorMessage(error)
       }
     }
     const result: WslCliRegistrationReconciliationResult = {
@@ -189,7 +190,7 @@ export async function reconcileManagedWslCliRegistrations(
       // Advisory bookkeeping failure must not reclassify a completed on-disk repair.
       console.warn(
         `[wsl-cli] Failed to record ${distro} registration observation:`,
-        error instanceof Error ? error.message : String(error)
+        errorMessage(error)
       )
     }
     return result
@@ -217,9 +218,9 @@ export async function reconcileManagedWslCliRegistrations(
   return [...results, ...deferred]
 }
 
-function orcaHostDistros(userDataPath: string): string[] {
+async function orcaHostDistros(userDataPath: string): Promise<string[]> {
   try {
-    return readWslHostDeployments(userDataPath).deployments.map((record) => record.distro)
+    return (await readWslHostDeployments(userDataPath)).deployments.map((record) => record.distro)
   } catch {
     // An unreadable store names no host; registered distros are still reconciled.
     return []

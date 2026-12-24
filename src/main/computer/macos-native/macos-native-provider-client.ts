@@ -2,11 +2,13 @@ import { rmSync } from 'node:fs'
 import type net from 'node:net'
 import type {
   ComputerActionResult,
+  ComputerLaunchAppResult,
   ComputerListAppsResult,
   ComputerListWindowsResult,
   ComputerProviderCapabilities,
   ComputerSnapshotResult
-} from '../../../shared/computer-use-runtime-types'
+} from '../../../shared/computer/computer-use-runtime-types'
+import { errorMessage } from '../../../shared/errors/error-message'
 import {
   assertMacOSProviderCapability,
   macOSActionCapabilityKey,
@@ -50,6 +52,11 @@ export class MacOSNativeProviderClient {
     await this.ensureCompatible()
     return this.providerCapabilities!
   }
+  async launchApp(params: unknown): Promise<ComputerLaunchAppResult> {
+    await this.ensureCapability('apps', 'launch')
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the helper's launchApp reply has this shape; sibling methods cast the same way.
+    return (await this.call('launchApp', params)) as ComputerLaunchAppResult
+  }
   async listWindows(params: unknown): Promise<ComputerListWindowsResult> {
     await this.ensureCapability('windows', 'list')
     return (await this.call('listWindows', params)) as ComputerListWindowsResult
@@ -71,7 +78,6 @@ export class MacOSNativeProviderClient {
     this.socket = null
     this.socketStartPromise = null
     this.socketStartGeneration++
-    this.providerCapabilities = null
     this.socketBuffer.clear()
     this.cleanupActiveSocketListeners()
     if (socket && !socket.destroyed) {
@@ -114,13 +120,13 @@ export class MacOSNativeProviderClient {
 
       this.pending.set(id, { resolve, reject, timer })
     })
+    // Socket errors, closes and shutdown can reject `result` while the write is still pending;
+    // without a handler attached now, that rejection crashes the sidecar. `await result` still sees it.
+    result.catch(() => {})
     try {
       await writeNativeProviderLine(transport, line)
     } catch (error) {
-      const wrapped = new RuntimeClientError(
-        'accessibility_error',
-        error instanceof Error ? error.message : String(error)
-      )
+      const wrapped = new RuntimeClientError('accessibility_error', errorMessage(error))
       const pending = this.pending.get(id)
       if (pending) {
         clearTimeout(pending.timer)
@@ -271,6 +277,7 @@ export class MacOSNativeProviderClient {
     this.rejectPending(error)
   }
   private releaseHelperGeneration(): void {
+    this.providerCapabilities = null
     // A wedged helper may never read terminate; also reap its process.
     this.providerProcess.reap()
     if (!this.socketDirectory) {

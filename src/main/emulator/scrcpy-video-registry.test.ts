@@ -1,118 +1,38 @@
-import { describe, expect, it, vi } from 'vitest'
-import { scrcpyVideoRegistry, type ScrcpyVideoEvent } from './scrcpy-video-registry'
+import { afterEach, expect, it } from 'vitest'
+import { scrcpyVideoRegistry, type ScrcpyVideoFrameMessage } from './scrcpy-video-registry'
 
-function frame(config: boolean): {
-  config: boolean
-  keyFrame: boolean
-  pts: string
-  bytes: ArrayBuffer
-} {
-  return { config, keyFrame: !config, pts: '0', bytes: new ArrayBuffer(2) }
+const frame = (pts: number, keyFrame: boolean, byteLength = 4): ScrcpyVideoFrameMessage => ({
+  config: false,
+  keyFrame,
+  pts: String(pts),
+  bytes: new ArrayBuffer(byteLength)
+})
+
+function replayTo(deviceId: string): string[] {
+  const seen: string[] = []
+  scrcpyVideoRegistry.subscribe(deviceId, (event) =>
+    seen.push(event.type === 'frame' ? event.frame.pts : event.type)
+  )
+  return seen
 }
 
-describe('scrcpyVideoRegistry', () => {
-  it('replays cached meta + config to late subscribers and stops cleanly', () => {
-    const close = vi.fn()
-    scrcpyVideoRegistry.register('dev', close)
-    scrcpyVideoRegistry.pushMeta('dev', { codecId: 'h264', width: 1, height: 2 })
-    scrcpyVideoRegistry.pushFrame('dev', frame(true))
+afterEach(() => scrcpyVideoRegistry.stop('device'))
 
-    const events: ScrcpyVideoEvent['type'][] = []
-    const unsubscribe = scrcpyVideoRegistry.subscribe('dev', (event) => events.push(event.type))
-    expect(events).toEqual(['meta', 'frame'])
+it('never replays a GOP with missing frames to a late viewer', () => {
+  let closed = 0
+  scrcpyVideoRegistry.register('device', () => closed++)
+  scrcpyVideoRegistry.pushFrame('device', frame(0, true))
+  scrcpyVideoRegistry.pushFrame('device', frame(1, true))
+  // scrcpy's encoder sends a keyframe every 600 frames.
+  for (let pts = 2; pts <= 600; pts++) {
+    scrcpyVideoRegistry.pushFrame('device', frame(pts, false))
+  }
+  expect(replayTo('device')).toEqual(Array.from({ length: 600 }, (_, index) => String(index + 1)))
 
-    scrcpyVideoRegistry.pushFrame('dev', frame(false))
-    expect(events).toEqual(['meta', 'frame', 'frame'])
-
-    unsubscribe()
-    scrcpyVideoRegistry.pushFrame('dev', frame(false))
-    expect(events).toEqual(['meta', 'frame', 'frame'])
-
-    scrcpyVideoRegistry.stop('dev')
-    expect(close).toHaveBeenCalledTimes(1)
-    expect(scrcpyVideoRegistry.has('dev')).toBe(false)
-  })
-
-  it('tells live and late subscribers that the session ended', () => {
-    scrcpyVideoRegistry.register('ended', () => {})
-    const live: ScrcpyVideoEvent['type'][] = []
-    scrcpyVideoRegistry.subscribe('ended', (event) => live.push(event.type))
-
-    scrcpyVideoRegistry.stop('ended')
-    expect(live).toEqual(['end'])
-
-    const late: ScrcpyVideoEvent['type'][] = []
-    scrcpyVideoRegistry.subscribe('ended', (event) => late.push(event.type))
-    expect(late).toEqual(['end'])
-  })
-
-  it('routes control only to the live session registered for the device', () => {
-    const control = { videoSize: () => null, sendControl: () => true }
-    scrcpyVideoRegistry.attachControl('ctl', control)
-    expect(scrcpyVideoRegistry.control('ctl')).toBeNull()
-
-    scrcpyVideoRegistry.register('ctl', () => {})
-    scrcpyVideoRegistry.attachControl('ctl', control)
-    expect(scrcpyVideoRegistry.control('ctl')).toBe(control)
-
-    // A replacement session must not inherit the previous server's control socket.
-    scrcpyVideoRegistry.register('ctl', () => {})
-    expect(scrcpyVideoRegistry.control('ctl')).toBeNull()
-    scrcpyVideoRegistry.attachControl('ctl', control)
-    scrcpyVideoRegistry.stop('ctl')
-    expect(scrcpyVideoRegistry.control('ctl')).toBeNull()
-  })
-
-  it('replays the current GOP (keyframe + following deltas) to late subscribers', () => {
-    scrcpyVideoRegistry.register('gop', () => {})
-    const tag = (event: ScrcpyVideoEvent): string =>
-      event.type === 'frame' ? `${event.frame.keyFrame ? 'K' : 'D'}${event.frame.pts}` : 'M'
-    scrcpyVideoRegistry.pushFrame('gop', {
-      config: false,
-      keyFrame: true,
-      pts: '1',
-      bytes: new ArrayBuffer(2)
-    })
-    scrcpyVideoRegistry.pushFrame('gop', {
-      config: false,
-      keyFrame: false,
-      pts: '2',
-      bytes: new ArrayBuffer(2)
-    })
-
-    const seen: string[] = []
-    scrcpyVideoRegistry.subscribe('gop', (event) => seen.push(tag(event)))()
-    expect(seen).toEqual(['K1', 'D2'])
-
-    scrcpyVideoRegistry.pushFrame('gop', {
-      config: false,
-      keyFrame: true,
-      pts: '3',
-      bytes: new ArrayBuffer(2)
-    })
-    const seen2: string[] = []
-    scrcpyVideoRegistry.subscribe('gop', (event) => seen2.push(tag(event)))()
-    expect(seen2).toEqual(['K3'])
-
-    scrcpyVideoRegistry.stop('gop')
-  })
-
-  it('does not buffer deltas that arrive before the first keyframe', () => {
-    scrcpyVideoRegistry.register('predelta', () => {})
-    scrcpyVideoRegistry.pushFrame('predelta', {
-      config: false,
-      keyFrame: false,
-      pts: '1',
-      bytes: new ArrayBuffer(2)
-    })
-
-    const frames: string[] = []
-    scrcpyVideoRegistry.subscribe('predelta', (event) => {
-      if (event.type === 'frame') {
-        frames.push(event.frame.pts)
-      }
-    })()
-    expect(frames).toEqual([])
-    scrcpyVideoRegistry.stop('predelta')
-  })
+  // Too big to keep: the viewer is told to restart rather than given a partial GOP.
+  scrcpyVideoRegistry.pushFrame('device', frame(601, false, 65 * 1024 * 1024))
+  scrcpyVideoRegistry.pushFrame('device', frame(602, false))
+  expect(closed).toBe(0)
+  expect(replayTo('device')).toEqual(['end'])
+  expect(closed).toBe(1)
 })

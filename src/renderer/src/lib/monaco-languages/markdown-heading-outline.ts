@@ -14,10 +14,19 @@ export type MarkdownHeadingSection = {
 const MAX_HEADING_LINE_LENGTH = 1000
 const ATX_HEADING = /^ {0,3}(#{1,6})(?:[ \t]+(.*?))?(?:[ \t]+#+)?[ \t]*$/
 const SETEXT_UNDERLINE = /^ {0,3}(=+|-+)[ \t]*$/
-const FENCE_OPEN = /^ {0,3}(`{3,}|~{3,})/
+// Backtick fence info strings cannot contain backticks (CommonMark §4.5), so ```x``` is inline.
+const FENCE_OPEN = /^ {0,3}(`{3,}(?![^`]*`)|~{3,})/
 const FRONT_MATTER_FENCE = /^(---|\+\+\+)[ \t]*$/
+// HTML blocks that continue across blank lines until their closer (CommonMark §4.6).
+const HTML_COMMENT_OPEN = /^ {0,3}<!--/
+const HTML_COMMENT_CLOSE = /-->/
+// Mixed case (<Script>) is a JSX component, not raw HTML.
+const RAW_HTML_OPEN = /^ {0,3}<(pre|script|style|textarea|PRE|SCRIPT|STYLE|TEXTAREA)(?=[ \t>]|$)/
+const RAW_HTML_CLOSE = /<\/(?:pre|script|style|textarea)>/i
 // Lines that cannot be a setext heading's text: they open their own block.
 const NON_PARAGRAPH_START = /^ {0,3}(?:[-+*>|]|\d{1,9}[.)]|#{1,6}(?:[ \t]|$)|<)|^(?: {4}|\t)/
+// "1.2.3" and "**Bold**" only look like list markers; they are text only when unindented at a block start.
+const MARKER_LIKE_TEXT = /^(?:\d{1,9}[.)]|\*{1,3})[^ \t*]/
 
 function isFenceClose(line: string, fence: string): boolean {
   const trimmed = line.trimStart()
@@ -42,18 +51,65 @@ function frontMatterEnd(lines: readonly string[]): number {
   return 0
 }
 
+// Why: self-closing JSX (<script src="a" />) and half-typed tags have no closer and must not hide the rest of the file.
+function isRawHtmlClosed(lines: readonly string[], index: number, open: RegExpMatchArray): boolean {
+  const sameTag = new RegExp(`<(?:(/)${open[1]}>|${open[1]}(?=[ \\t>/]|$))`)
+  let rest = lines[index].slice(open[0].length)
+  for (let next = index + 1; ; next += 1) {
+    const tag = rest.match(sameTag)
+    if (tag) {
+      return tag[1] !== undefined
+    }
+    if (next >= lines.length) {
+      return false
+    }
+    rest = lines[next]
+  }
+}
+
+function htmlBlockCloser(lines: readonly string[], index: number): RegExp | null {
+  if (HTML_COMMENT_OPEN.test(lines[index])) {
+    return HTML_COMMENT_CLOSE
+  }
+  const open = lines[index].match(RAW_HTML_OPEN)
+  return open && isRawHtmlClosed(lines, index, open) ? RAW_HTML_CLOSE : null
+}
+
 type FlatHeading = Omit<MarkdownHeadingSection, 'endLine' | 'children'>
+
+function startsBlock(
+  lines: readonly string[],
+  index: number,
+  firstLine: number,
+  headings: readonly FlatHeading[]
+): boolean {
+  return (
+    index === firstLine ||
+    lines[index - 1].trim() === '' ||
+    headings.at(-1)?.headingEndLine === index
+  )
+}
 
 // Why: a line scan keeps sticky scroll cheap on every edit; a full remark parse would block typing in large files.
 function scanHeadings(lines: readonly string[]): FlatHeading[] {
   const headings: FlatHeading[] = []
   let fence: string | null = null
+  let htmlBlockClose: RegExp | null = null
   let previousIsParagraph = false
-  for (let index = frontMatterEnd(lines); index < lines.length; index += 1) {
+  const firstLine = frontMatterEnd(lines)
+  for (let index = firstLine; index < lines.length; index += 1) {
     const line = lines[index]
     if (fence) {
       if (isFenceClose(line, fence)) {
         fence = null
+      }
+      previousIsParagraph = false
+      continue
+    }
+    htmlBlockClose ??= htmlBlockCloser(lines, index)
+    if (htmlBlockClose) {
+      if (htmlBlockClose.test(line)) {
+        htmlBlockClose = null
       }
       previousIsParagraph = false
       continue
@@ -90,7 +146,10 @@ function scanHeadings(lines: readonly string[]): FlatHeading[] {
       previousIsParagraph = false
       continue
     }
-    previousIsParagraph = line.trim() !== '' && !NON_PARAGRAPH_START.test(line)
+    previousIsParagraph =
+      line.trim() !== '' &&
+      (!NON_PARAGRAPH_START.test(line) ||
+        (MARKER_LIKE_TEXT.test(line) && startsBlock(lines, index, firstLine, headings)))
   }
   return headings
 }

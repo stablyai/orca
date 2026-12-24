@@ -1,7 +1,7 @@
 import { OrcaRuntimeWithWorktreeSleepResumeRecording } from '../stop/worktree-sleep-resume-recording'
 import { AgentGeneratedTabTitles, type GeneratedTitleTarget } from './agent-generated-tab-titles'
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
-import { parseExecutionHostId } from '../../../../shared/execution-host'
+import { parseExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import {
   parseLegacyNumericPaneKey,
   parsePaneKey
@@ -19,7 +19,7 @@ export abstract class OrcaRuntimeWithAgentGeneratedTabTitles extends OrcaRuntime
     apply: (command) => this.applyLayoutCommand(command)
   })
 
-  /** A layout-owner build's generated tab title from the hook status main accepted. */
+  /** Derives the generated tab title from the hook status main accepted. */
   recordHookStatusTitle(row: AgentStatusIpcPayload): void {
     this.agentGeneratedTabTitles.noteStatus(row)
   }

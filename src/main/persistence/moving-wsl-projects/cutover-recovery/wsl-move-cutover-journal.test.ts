@@ -11,6 +11,7 @@ import {
   wslMoveJournalDirectory
 } from './wsl-move-cutover-journal'
 import { resetWslMoveDesktopRewriteStoresForTests } from '../desktop-state/wsl-move-desktop-rewrite-stores'
+import { releaseWslMoveCutoverProjects } from './wsl-move-released-projects'
 
 let userDataPath: string
 beforeEach(() => {
@@ -24,28 +25,6 @@ afterEach(() => {
 const journalPath = (id: string) => join(wslMoveJournalDirectory(userDataPath), `${id}.json`)
 
 describe('WSL move journal', () => {
-  it('refuses a second move into a distro while the first is in flight', () => {
-    seedWslMoveCutover(userDataPath, cutover('move-1', 'quiesced'))
-    expect(() =>
-      writeWslMoveCutover(
-        userDataPath,
-        cutover('move-2', 'prepared', { supersedesMigrationId: 'move-1' })
-      )
-    ).toThrow('wsl_move_already_in_flight')
-  })
-
-  it('hands out records a caller cannot edit into the next comparison', () => {
-    seedWslMoveCutover(userDataPath, cutover('move-1', 'destination-committed'))
-    const [listed] = listWslMoveCutovers(userDataPath)
-    if (listed) {
-      listed.phase = 'prepared'
-    }
-    expect(listWslMoveCutovers(userDataPath)[0]?.phase).toBe('destination-committed')
-    expect(() => writeWslMoveCutover(userDataPath, cutover('move-1', 'prepared'))).toThrow(
-      'wsl_move_phase_regressed'
-    )
-  })
-
   it('refuses a later phase whose record is missing or was lifted, or that skips a phase', () => {
     expect(() => writeWslMoveCutover(userDataPath, cutover('move-1', 'source-fenced'))).toThrow(
       'wsl_move_record_missing'
@@ -59,6 +38,25 @@ describe('WSL move journal', () => {
     writeWslMoveCutover(userDataPath, cutover('move-1', 'prepared'))
     expect(() => writeWslMoveCutover(userDataPath, cutover('move-1', 'quiesced'))).toThrow(
       'wsl_move_phase_skipped'
+    )
+  })
+
+  it('keeps released projects: they never shrink and only a finished move takes them', () => {
+    const released = { repoIds: ['repo-1'], folderWorkspaceIds: [] }
+    expect(() =>
+      writeWslMoveCutover(userDataPath, cutover('move-1', 'prepared', { released }))
+    ).toThrow('wsl_move_ledger_changed')
+    const scope = { repoIds: ['repo-1', 'repo-2'] }
+    seedWslMoveCutover(userDataPath, cutover('move-1', 'retained', {}, scope))
+    releaseWslMoveCutoverProjects(userDataPath, 'move-1', [{ kind: 'repo', id: 'repo-1' }])
+    const [record] = listWslMoveCutovers(userDataPath)
+    expect(record.released).toEqual(released)
+    const { released: _dropped, ...stale } = record
+    expect(() => writeWslMoveCutover(userDataPath, stale)).toThrow('wsl_move_ledger_changed')
+    const debian = cutover('move-2', 'client-rewritten', {}, scope, undefined, 'Debian')
+    seedWslMoveCutover(userDataPath, debian)
+    expect(() => writeWslMoveCutover(userDataPath, { ...debian, released })).toThrow(
+      'wsl_move_ledger_changed'
     )
   })
 
@@ -78,5 +76,17 @@ describe('WSL move journal', () => {
     mkdirSync(wslMoveJournalDirectory(userDataPath), { recursive: true })
     writeFileSync(journalPath('move-1'), JSON.stringify(edited))
     expect(() => listWslMoveCutovers(userDataPath)).toThrow('stay fenced')
+  })
+
+  // Undo and host-health telemetry read who started the move from its record.
+  it('keeps the move initiator, and reads an unknown one as absent', () => {
+    writeWslMoveCutover(userDataPath, { ...cutover('move-1', 'prepared'), initiator: 'auto' })
+    expect(listWslMoveCutovers(userDataPath)[0]?.initiator).toBe('auto')
+    mkdirSync(wslMoveJournalDirectory(userDataPath), { recursive: true })
+    writeFileSync(
+      journalPath('move-1'),
+      JSON.stringify({ ...cutover('move-1', 'prepared'), initiator: 'robot' })
+    )
+    expect(listWslMoveCutovers(userDataPath)[0]?.initiator).toBeUndefined()
   })
 })

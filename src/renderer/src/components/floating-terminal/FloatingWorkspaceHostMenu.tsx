@@ -10,18 +10,26 @@ import {
   DropdownMenuSubContent,
   DropdownMenuSubTrigger
 } from '@/components/ui/dropdown-menu'
-import { useDetectedAgents, type AgentDetectionTarget } from '@/hooks/useDetectedAgents'
+import {
+  useDetectedAgents,
+  type AgentDetectionTarget
+} from '@/lib/agent-session/launch/inventory/useDetectedAgents'
 import { useTranslate } from '@/i18n/use-translate'
 import { getAgentCatalog } from '@/lib/agent-catalog/agent-catalog'
 import { getExecutionHostHealthLabel } from '@/runtime/hosts/display/runtime-host-copy'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import type { RuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
+import { useRuntimeStatusByEnvironmentId } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import type { AppState } from '@/store/types'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import { orderAgentLaunchPickerAgents } from '../../../../shared/agent-launch/picker/agent-launch-picker-rows'
-import { parseExecutionHostId, type ExecutionHostId } from '../../../../shared/execution-host'
+import {
+  parseExecutionHostId,
+  type ExecutionHostId
+} from '../../../../shared/execution-host/execution-host'
 import { buildExecutionHostRegistry } from '../../../../shared/execution-host/execution-host-registry'
 import type { ExecutionHostRegistryEntry } from '../../../../shared/execution-host/execution-host-registry-entry'
-import { getHostDisplayLabelOverrides } from '../../../../shared/host-setting-overrides'
+import { getHostDisplayLabelOverrides } from '../../../../shared/execution-host/host-setting-overrides'
 
 type FloatingWorkspaceHostMenuActions = {
   onNewTerminal: (hostId: ExecutionHostId) => void
@@ -33,7 +41,9 @@ type FloatingWorkspaceHostMenuActions = {
  * directly dialed SSH host is left out: it has no floating directory of its own to start in.
  */
 export function floatingWorkspaceRemoteHosts(
-  state: Pick<AppState, 'runtimeEnvironments' | 'runtimeStatusByEnvironmentId' | 'settings'>
+  state: Pick<AppState, 'runtimeEnvironments' | 'settings'> & {
+    runtimeStatusByEnvironmentId: RuntimeStatuses
+  }
 ): ExecutionHostRegistryEntry[] {
   return buildExecutionHostRegistry({
     repos: [],
@@ -50,9 +60,9 @@ export function FloatingWorkspaceHostMenu(
   actions: FloatingWorkspaceHostMenuActions
 ): React.JSX.Element | null {
   const t = useTranslate()
-  const runtimeEnvironments = useAppStore((state) => state.runtimeEnvironments)
-  const runtimeStatusByEnvironmentId = useAppStore((state) => state.runtimeStatusByEnvironmentId)
-  const settings = useAppStore((state) => state.settings)
+  const runtimeEnvironments = useAppStoreKey('runtimeEnvironments')
+  const runtimeStatusByEnvironmentId = useRuntimeStatusByEnvironmentId()
+  const settings = useAppStoreKey('settings')
   const hosts = useMemo(
     () =>
       floatingWorkspaceRemoteHosts({ runtimeEnvironments, runtimeStatusByEnvironmentId, settings }),
@@ -107,8 +117,8 @@ function FloatingWorkspaceHostItems({
     [environmentId]
   )
   const { detectedIds, isLoading } = useDetectedAgents(target)
-  const defaultAgent = useAppStore((state) => state.settings?.defaultTuiAgent)
-  const disabledAgents = useAppStore((state) => state.settings?.disabledTuiAgents)
+  const defaultAgent = useAppStoreKey('settings', (settings) => settings?.defaultTuiAgent)
+  const disabledAgents = useAppStoreKey('settings', (settings) => settings?.disabledTuiAgents)
   const agents = orderAgentLaunchPickerAgents(defaultAgent, detectedIds ?? [], disabledAgents)
   return (
     <>

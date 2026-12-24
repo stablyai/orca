@@ -1,4 +1,4 @@
-// Persist pane grids once per resize burst so main restarts terminals at their last size.
+// Persist pane grids once per resize burst so main restarts terminals at their last size; a start's grid fills in until one resizes.
 
 import type { TerminalGrid } from '../../../../shared/workspace-layout/terminal-tab-types'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
@@ -27,13 +27,29 @@ export function paneShowingTerminal(
   return null
 }
 
+/** A cold restore starts at its history's grid; an unmeasured start saves only that, and never over a saved grid. */
+export function startGridToRecord(
+  coldRestore: { cols?: number; rows?: number } | undefined,
+  committed: TerminalGrid,
+  unmeasured: boolean
+): { grid: TerminalGrid; keepSaved: boolean } | null {
+  if (coldRestore?.cols && coldRestore.rows) {
+    return { grid: { cols: coldRestore.cols, rows: coldRestore.rows }, keepSaved: unmeasured }
+  }
+  return unmeasured ? null : { grid: committed, keepSaved: false }
+}
+
 export type PaneGridRecordingPorts = {
   sessions: () => Iterable<WorkspaceSessionState>
   apply: (command: WindowLayoutCommand) => Promise<unknown>
 }
 
+type PendingGrid = { grid: TerminalGrid; timer: NodeJS.Timeout; keepSaved: boolean }
+
 export class PaneGridRecorder {
-  private readonly pending = new Map<string, { grid: TerminalGrid; timer: NodeJS.Timeout }>()
+  private readonly pending = new Map<string, PendingGrid>()
+  /** A resize supersedes both a late start grid and any saved hold still waiting to be cleared. */
+  private readonly resized = new Map<string, 'held' | 'released'>()
 
   constructor(
     private readonly ports: PaneGridRecordingPorts,
@@ -44,10 +60,34 @@ export class PaneGridRecorder {
     if (grid.cols <= 0 || grid.rows <= 0) {
       return
     }
+    this.resized.set(ptyId, grid.desktopBeforePhone ? 'held' : 'released')
+    this.schedule(ptyId, grid, false)
+  }
+
+  hasReleasedPhoneFit(ptyId: string): boolean {
+    return this.resized.get(ptyId) === 'released'
+  }
+
+  /** A terminal's starting grid; never replaces a resize. `keepSaved`: a pane's saved grid outranks it. */
+  recordStart(ptyId: string, grid: TerminalGrid, keepSaved: boolean): void {
+    if (grid.cols <= 0 || grid.rows <= 0 || this.resized.has(ptyId)) {
+      return
+    }
+    this.schedule(ptyId, grid, keepSaved)
+  }
+
+  /** An exited terminal's id may come back for a new start (cold restore reuses ids). */
+  forget(ptyId: string): void {
     clearTimeout(this.pending.get(ptyId)?.timer)
-    const timer = setTimeout(() => void this.write(ptyId), this.delayMs)
+    this.pending.delete(ptyId)
+    this.resized.delete(ptyId)
+  }
+
+  private schedule(ptyId: string, grid: TerminalGrid, keepSaved: boolean): void {
+    clearTimeout(this.pending.get(ptyId)?.timer)
+    const timer = setTimeout(() => void this.flushPane(ptyId), this.delayMs)
     timer.unref?.()
-    this.pending.set(ptyId, { grid, timer })
+    this.pending.set(ptyId, { grid, timer, keepSaved })
   }
 
   /** Writes every grid still waiting, for a quit's final save, within the budget; null when none waits. */
@@ -57,7 +97,7 @@ export class PaneGridRecorder {
     }
     let timer: NodeJS.Timeout | undefined
     // A grid that cannot be written must never cost the quit its final save.
-    const writes = Promise.all([...this.pending.keys()].map((ptyId) => this.write(ptyId))).then(
+    const writes = Promise.all([...this.pending.keys()].map((ptyId) => this.flushPane(ptyId))).then(
       () => {},
       () => {}
     )
@@ -67,7 +107,7 @@ export class PaneGridRecorder {
     return Promise.race([writes, budget]).finally(() => clearTimeout(timer))
   }
 
-  private async write(ptyId: string): Promise<void> {
+  async flushPane(ptyId: string): Promise<void> {
     const entry = this.pending.get(ptyId)
     if (!entry) {
       return
@@ -77,6 +117,10 @@ export class PaneGridRecorder {
     for (const session of this.ports.sessions()) {
       const pane = paneShowingTerminal(session, ptyId)
       if (pane) {
+        const saved = session.terminalLayoutsByTabId?.[pane.tabId]?.lastGridsByLeafId?.[pane.leafId]
+        if (entry.keepSaved && saved) {
+          return
+        }
         // A refusal means the pane went away meanwhile: nothing to remember.
         await this.ports.apply({ type: 'setPaneGrid', ...pane, grid: entry.grid }).catch(() => {})
         return

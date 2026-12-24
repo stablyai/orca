@@ -1,22 +1,23 @@
 import { join } from 'node:path'
-import { getAppEnvironment } from '../../shared/app-environment'
-import { toWindowsWslPath } from '../../shared/wsl-paths'
-import { resolveLocalAccountRuntimeTarget } from '../../shared/local-account-runtime'
+import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
+import { toWindowsWslPath } from '../../shared/file-access/wsl-paths'
+import { resolveLocalAccountRuntimeTarget } from '../../shared/agent-accounts/local-account-runtime'
+import { CLAUDE_ACCOUNT_NEEDS_SIGN_IN_MESSAGE } from '../../shared/agent-accounts/claude/claude-sign-in-link'
+import { errorMessage } from '../../shared/errors/error-message'
 import type { Store } from '../persistence/loading-store/store'
 import { isWslDistroRunning } from '../wsl/discovery/wsl-background-distro-gate'
 import { getDefaultWslDistro, getWslHome } from '../wsl/discovery/distro-catalog'
-import { ClaudeProfileRouter } from './claude-profile-router'
-import { ClaudeWslProfileRouter } from './claude-profile-wsl-router'
+import { ClaudeProfileRouter } from './profiles/routing/claude-profile-router'
+import { isClaudeAccountFolderMismatchedAsync } from './profiles/routing/claude-account-usage-preparation'
+import { ClaudeWslProfileRouter } from './profiles/wsl/claude-profile-wsl-router'
 import {
   installClaudeObservedConfigDirs,
   installClaudeProfileRouter,
   installClaudeWslProfileRouter
-} from './claude-profile-installed-router'
-import { ClaudeObservedConfigDirs } from './claude-observed-config-dirs'
-import type { ClaudeAccountSelectionTarget } from './runtime-selection'
+} from './profiles/routing/claude-profile-installed-router'
+import { ClaudeObservedConfigDirs } from './profiles/routing/claude-observed-config-dirs'
+import type { ClaudeAccountSelectionTarget } from './selection/runtime-selection'
 import type { ClaudeRuntimeAuthPreparation } from './runtime-auth/runtime-auth-types'
-
-export type { ClaudeRuntimeAuthPreparation } from './runtime-auth/runtime-auth-types'
 
 /** `readPath` exposes a guest configDir to the host through UNC on WSL. */
 export type ClaudeAccountFolder = { configDir: string; readPath: string }
@@ -47,10 +48,11 @@ export class ClaudeRuntimeAuthService {
   }
 
   prepareForClaudeLaunch(
-    target?: ClaudeAccountSelectionTarget
+    target?: ClaudeAccountSelectionTarget,
+    purpose?: 'launch' | 'push'
   ): Promise<ClaudeRuntimeAuthPreparation> {
     const wsl = this.wslRouteFor(target)
-    return wsl ? wsl.router.prepareLaunch(wsl.distro) : this.router.prepareLaunch()
+    return wsl ? wsl.router.prepareLaunch(wsl.distro, purpose) : this.router.prepareLaunch()
   }
 
   async prepareForRateLimitFetch(
@@ -67,14 +69,45 @@ export class ClaudeRuntimeAuthService {
       }
     }
     try {
-      return await (wsl ? wsl.router.preparation(wsl.distro) : this.router.preparation())
+      if (wsl) {
+        return await wsl.router.preparation(wsl.distro)
+      }
+      for (let attempt = 0; attempt < 3; attempt += 1) {
+        const selected = this.router.selectedProfile()
+        if (!selected) {
+          return this.router.preparation()
+        }
+        const mismatched = await isClaudeAccountFolderMismatchedAsync(
+          this.router,
+          selected.accountId
+        )
+        const current = this.router.selectedProfile()
+        if (current?.accountId !== selected.accountId) {
+          continue
+        }
+        if (mismatched) {
+          return {
+            configDir: selected.home,
+            envPatch: {},
+            provenance: 'profile:unavailable',
+            usageError: CLAUDE_ACCOUNT_NEEDS_SIGN_IN_MESSAGE
+          }
+        }
+        return this.router.preparation()
+      }
+      return {
+        configDir: '',
+        envPatch: {},
+        provenance: 'profile:unavailable',
+        usageError: 'Claude account selection changed while reading auth.'
+      }
     } catch (error) {
       // An unavailable account must not interrupt polling other providers.
       return {
         configDir: '',
         envPatch: {},
         provenance: 'profile:unavailable',
-        usageError: error instanceof Error ? error.message : String(error)
+        usageError: errorMessage(error)
       }
     }
   }

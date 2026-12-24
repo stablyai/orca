@@ -1,26 +1,38 @@
-import { useCallback, useMemo, useState } from 'react'
-import type {
-  AgentJournalRenderItem,
-  AgentJournalThreadGoal
-} from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
+import { runWithFinally } from '@/lib/run-with-finally'
+import { toast } from 'sonner'
+import type { AgentSessionGoalDisplay } from '../../../../../../shared/agent-session/thread-goals/agent-session-goal-check-display'
+import { useCallback, useMemo } from 'react'
+import type { AgentJournalRenderItem } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
 import {
-  AGENT_OWNED_THREAD_GOAL_CLEAR_COMMAND,
+  agentOwnedThreadGoalCommand,
   agentSessionThreadGoalReport
-} from '../../../../../../shared/agent-session/agent-session-thread-goal-report'
-import type { AgentSessionOptionsResult } from '../../../../../../shared/agent-session/options/agent-session-options-result'
+} from '../../../../../../shared/agent-session/thread-goals/agent-session-thread-goal-report'
+import type { AgentSessionOptionsResult } from '../../../../../../shared/agent-session/options/protocol/agent-session-options-result'
 import type {
   AgentSessionThreadGoalChange,
   AgentSessionThreadGoalResult
-} from '../../../../../../shared/agent-session/agent-session-thread-goal-wire'
-import type { StructuredAgentSessionMutate } from '../structured/writes/use-structured-agent-session-mutate'
+} from '../../../../../../shared/agent-session/thread-goals/agent-session-thread-goal-wire'
+import {
+  agentSessionThreadGoalFailureOutcome,
+  type AgentSessionThreadGoalOutcome
+} from '../../../../../../shared/agent-session/failures/agent-session-write-failure'
+import { getNativeChatAgentProfile } from '../../../../../../shared/native-chat/input/commands/native-chat-agent-profiles'
+import type {
+  CaptureStructuredAgentSessionPresentation,
+  StructuredAgentSessionWrite
+} from '../structured/writes/use-structured-agent-session-mutate'
+import { rowsBesideStreamedText } from '../../../../../../shared/agent-session/view/structured-agent-session-streamed-text-rows'
+import { useNativeChatViewGuard } from '../../pane/ownership/native-chat-view-memory'
 
 export type StructuredAgentSessionThreadGoal = {
-  goal: AgentJournalThreadGoal | null
+  goal: AgentSessionGoalDisplay | null
   pending: boolean
   /** False for agent-owned /goal: clear uses a command and pause is unavailable. */
   hostChanges: boolean
-  /** Resolves false when the change was refused or not sent; the error surfaces separately. */
-  change: (change: AgentSessionThreadGoalChange) => Promise<boolean>
+  /** An agent-owned goal resumes through the agent's `/goal resume`. */
+  agentResumes: boolean
+  /** A change not accepted has its error shown separately. */
+  change: (change: AgentSessionThreadGoalChange) => Promise<AgentSessionThreadGoalOutcome>
 }
 
 /** Null unless the host advertises goal changes or goal reports for this session. */
@@ -29,38 +41,58 @@ export function useStructuredAgentSessionThreadGoal(args: {
   support: AgentSessionOptionsResult['threadGoal']
   reported: AgentSessionOptionsResult['reportedThreadGoal']
   journalEpoch?: string | null
-  mutate: StructuredAgentSessionMutate
+  write: StructuredAgentSessionWrite
+  capturePresentation: CaptureStructuredAgentSessionPresentation
   /** Sends the agent a command, for a goal only its own `/goal` changes. */
   send: (text: string) => boolean | 'queued'
+  agent: string
 }): StructuredAgentSessionThreadGoal | null {
-  const { journalItems, mutate, support, reported, journalEpoch, send } = args
-  const [pendingCount, setPendingCount] = useState(0)
+  const { journalItems, write, capturePresentation, support, reported, journalEpoch, send } = args
+  const agentResumes = getNativeChatAgentProfile(args.agent)?.resumesOwnGoal === true
+  // Kept with the chat tab: a view released mid-change returns still pending.
+  const [pendingCount, setPendingCount] = useNativeChatViewGuard('thread-goal-pending', 0)
+  const goalRows = rowsBesideStreamedText(journalItems)
   const report = useMemo(
-    () => agentSessionThreadGoalReport({ journalItems, support, reported, journalEpoch }),
-    [journalItems, support, reported, journalEpoch]
+    // Goal rows never carry reply text, so a streaming reply keeps the memo.
+    () => agentSessionThreadGoalReport({ journalItems: goalRows, support, reported, journalEpoch }),
+    [goalRows, support, reported, journalEpoch]
   )
   const hostChanges = support !== undefined
   const change = useCallback(
-    async (next: AgentSessionThreadGoalChange): Promise<boolean> => {
+    async (next: AgentSessionThreadGoalChange): Promise<AgentSessionThreadGoalOutcome> => {
       if (!hostChanges) {
-        return next.kind === 'clear' && send(AGENT_OWNED_THREAD_GOAL_CLEAR_COMMAND) !== false
+        const command = agentOwnedThreadGoalCommand(next, agentResumes)
+        return command !== null && send(command) !== false ? 'accepted' : 'refused'
       }
       setPendingCount((count) => count + 1)
-      try {
-        const result = await mutate<AgentSessionThreadGoalResult>(
-          'agentSession.threadGoal',
-          'agentSession.threadGoal',
-          { change: next }
-        )
-        return result !== null
-      } finally {
-        setPendingCount((count) => count - 1)
-      }
+      const isCurrent = capturePresentation()
+      return await runWithFinally(
+        async (): Promise<AgentSessionThreadGoalOutcome> => {
+          const outcome = await write<AgentSessionThreadGoalResult>(
+            'agentSession.threadGoal',
+            'agentSession.threadGoal',
+            { change: next }
+          )
+          if (outcome.kind === 'done') {
+            return 'accepted'
+          }
+          if (outcome.kind === 'dropped') {
+            return 'refused'
+          }
+          if (isCurrent()) {
+            toast.error(outcome.notice)
+          }
+          return agentSessionThreadGoalFailureOutcome(outcome.failure)
+        },
+        () => {
+          setPendingCount((count) => count - 1)
+        }
+      )
     },
-    [hostChanges, mutate, send]
+    [agentResumes, capturePresentation, hostChanges, send, setPendingCount, write]
   )
   if (report === null) {
     return null
   }
-  return { goal: report.goal, pending: pendingCount > 0, hostChanges, change }
+  return { goal: report.goal, pending: pendingCount > 0, hostChanges, agentResumes, change }
 }

@@ -1,3 +1,4 @@
+import { useMountedRef } from '@/hooks/useMountedRef'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
   Accessibility,
@@ -12,11 +13,12 @@ import {
   Usb,
   Workflow
 } from 'lucide-react'
+import { useStatusAnnouncement } from '@/hooks/use-status-announcement'
 import { toast } from 'sonner'
 import type {
   DeveloperPermissionId,
   DeveloperPermissionState
-} from '../../../../../shared/developer-permissions-types'
+} from '../../../../../shared/app-lifecycle/permissions/developer-permissions-types'
 import { Button } from '../../ui/button'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
@@ -28,11 +30,12 @@ import {
 } from './developer-permission-status'
 import { showDeveloperPermissionRequestNotice } from './developer-permission-request-notice'
 import { TerminalTccAttributionNotice } from './TerminalTccAttributionNotice'
-import { SettingsGroup } from '../section-layout/SettingsGroup'
-
-type DeveloperPermissionsPaneProps = {
-  highlightedSettingId?: string | null
-}
+import { SETTINGS_GROUP_ROW_BLEED_CLASS, SettingsGroup } from '../section-layout/SettingsGroup'
+import { cn } from '@/lib/class-names'
+import {
+  DEVELOPER_PERMISSIONS_OVERVIEW_ID,
+  getDeveloperPermissionSettingId
+} from './developer-permissions-search'
 
 type PermissionDefinition = {
   id: DeveloperPermissionId
@@ -127,7 +130,7 @@ const PERMISSIONS: PermissionDefinition[] = [
     get description() {
       return translate(
         'auto.components.settings.DeveloperPermissionsPane.7ca17b62c8',
-        "macOS names Orca when the agents it runs read other apps' data, because Orca is the responsible process for terminal commands. Grant this to Orca to reduce those prompts. Then quit and reopen Orca."
+        'macOS attributes agent and terminal access to Orca. Grant access and restart Orca to reduce prompts when reading other apps’ data.'
       )
     },
     get actionLabel() {
@@ -168,7 +171,7 @@ const PERMISSIONS: PermissionDefinition[] = [
     get description() {
       return translate(
         'auto.components.settings.DeveloperPermissionsPane.f903bf20b5',
-        "Allows terminals and development tools to connect to services on your local network. macOS does not report this permission's current status to Orca."
+        'Let terminals and tools connect to services on your local network. macOS doesn’t report this permission’s status.'
       )
     },
     get actionLabel() {
@@ -222,37 +225,29 @@ const PERMISSIONS: PermissionDefinition[] = [
   }
 ]
 
-export function DeveloperPermissionsPane({
-  highlightedSettingId = null
-}: DeveloperPermissionsPaneProps): React.JSX.Element {
+export function DeveloperPermissionsPane(): React.JSX.Element {
   const t = useTranslate()
   const [states, setStates] = useState<DeveloperPermissionState[]>([])
   const [loading, setLoading] = useState(true)
   const [pendingId, setPendingId] = useState<DeveloperPermissionId | null>(null)
-  const mountedRef = useRef(true)
+  const mountedRef = useMountedRef()
   const refreshSequenceRef = useRef(0)
+
+  const { announce, statusRegion } = useStatusAnnouncement()
 
   const stateById = useMemo(
     () => new Map(states.map((state) => [state.id, state] as const)),
     [states]
   )
 
-  useEffect(() => {
-    mountedRef.current = true
-    return () => {
-      mountedRef.current = false
-      refreshSequenceRef.current += 1
-    }
-  }, [])
-
-  const refresh = useCallback(async (): Promise<void> => {
-    const refreshId = refreshSequenceRef.current + 1
-    refreshSequenceRef.current = refreshId
+  const refresh = useCallback(async () => {
+    const refreshId = ++refreshSequenceRef.current
     setLoading(true)
     try {
       const nextStates = await window.api.developerPermissions.getStatus()
       if (mountedRef.current && refreshId === refreshSequenceRef.current) {
         setStates(nextStates)
+        return nextStates
       }
     } catch {
       if (mountedRef.current && refreshId === refreshSequenceRef.current) {
@@ -268,7 +263,8 @@ export function DeveloperPermissionsPane({
         setLoading(false)
       }
     }
-  }, [])
+    return []
+  }, [mountedRef])
 
   useEffect(() => {
     void refresh()
@@ -290,13 +286,18 @@ export function DeveloperPermissionsPane({
       if (!mountedRef.current) {
         return
       }
-      await refresh()
+      const refreshed = await refresh()
       if (!mountedRef.current) {
         return
       }
-      showDeveloperPermissionRequestNotice(result, () => {
-        void window.api.developerPermissions.openSettings({ id: 'local-network' })
-      })
+      const granted = refreshed.some((entry) => entry.id === id && entry.status === 'granted')
+      showDeveloperPermissionRequestNotice(
+        result,
+        () => {
+          void window.api.developerPermissions.openSettings({ id: 'local-network' })
+        },
+        granted ? announce : undefined
+      )
     } catch {
       if (mountedRef.current) {
         toast.error(
@@ -314,9 +315,11 @@ export function DeveloperPermissionsPane({
   }
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-10">
       <TerminalTccAttributionNotice />
+      {statusRegion}
       <SettingsGroup
+        id={DEVELOPER_PERMISSIONS_OVERVIEW_ID}
         title={
           <span className="flex items-center gap-2">
             <ShieldCheck className="size-4" />
@@ -328,7 +331,7 @@ export function DeveloperPermissionsPane({
         }
         description={t(
           'auto.components.settings.DeveloperPermissionsPane.6326a4c5cc',
-          'Use these controls when a CLI, local app, or automation tool needs macOS privacy access. Orca does not ask at startup.'
+          'Grant macOS privacy permissions as needed for commands, apps or automations.'
         )}
         action={
           <Button variant="outline" size="sm" className="gap-1.5" onClick={() => void refresh()}>
@@ -341,16 +344,18 @@ export function DeveloperPermissionsPane({
           const state = stateById.get(permission.id)
           const status = state?.status
           const pending = pendingId === permission.id
-          const settingId = `developer-permissions-${permission.id}`
+          const settingId = getDeveloperPermissionSettingId(permission.id)
 
           return (
             <div key={permission.id} data-settings-row="">
               <div
                 data-settings-section={settingId}
-                data-highlighted={highlightedSettingId === settingId ? 'true' : undefined}
-                className="-mx-5 flex items-center justify-between gap-4 px-5 py-3 transition-[background-color,box-shadow] duration-500 data-[highlighted=true]:bg-accent data-[highlighted=true]:ring-2 data-[highlighted=true]:ring-inset data-[highlighted=true]:ring-ring/50 motion-reduce:transition-none"
+                className={cn(
+                  SETTINGS_GROUP_ROW_BLEED_CLASS,
+                  'flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-3'
+                )}
               >
-                <div className="flex min-w-0 items-start gap-3">
+                <div className="flex min-w-0 grow basis-56 items-start gap-3">
                   <div className="mt-0.5 text-muted-foreground">{permission.icon}</div>
                   <div className="min-w-0 space-y-1">
                     <div className="flex flex-wrap items-center gap-2">
@@ -378,7 +383,7 @@ export function DeveloperPermissionsPane({
                             {' '}
                             {t(
                               'auto.components.settings.DeveloperPermissionsPane.terminalHostRecovery',
-                              'If a terminal cannot read protected files, save its work and close it in Terminal → Manage Sessions. Restart the daemon if new terminals are also affected; restarting closes its current terminals.'
+                              'Save work and close affected terminals in Terminal → Manage Sessions. If new terminals still fail, restart the daemon. This closes its terminals.'
                             )}
                           </>
                         )}

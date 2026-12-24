@@ -1,12 +1,17 @@
 import { gitLabPipelineJobOutcome } from '../../../shared/source-control/checks/gitlab/gitlab-pipeline-checks'
-import type { CheckStatus } from '../../../shared/github/pull-request-types'
-import type { GitLabIssueInfo, GitLabWorkItem, MRInfo, MRState } from '../../../shared/gitlab-types'
+import type { CheckStatus } from '../../../shared/github/pull-requests/pull-request-types'
+import type {
+  GitLabIssueInfo,
+  GitLabWorkItem,
+  MRInfo,
+  MRState
+} from '../../../shared/gitlab/gitlab-types'
 
 import { summarizeProviderChecks } from '../../../shared/source-control/checks/provider-check-summary'
 
 // Split GitLab's combined job lifecycle/outcome into the common check-row shape.
 
-export function mapMRState(state: string, isDraft?: boolean, title?: string): MRState {
+export function mapMRState(state: string, isDraft?: boolean): MRState {
   const s = state?.toLowerCase()
   if (s === 'merged') {
     return 'merged'
@@ -17,8 +22,7 @@ export function mapMRState(state: string, isDraft?: boolean, title?: string): MR
   if (s === 'locked') {
     return 'locked'
   }
-  // Accept modern draft flags and legacy Draft:/WIP: title prefixes.
-  if (isDraft || (title && /^(draft|wip):\s*/i.test(title))) {
+  if (isDraft) {
     return 'draft'
   }
   return 'opened'
@@ -59,12 +63,16 @@ type GitLabMRRaw = {
   title: string
   state: string
   draft?: boolean
+  /** Pre-14.0 servers send only this draft flag; glab's `mr view` JSON zero-fills `draft` beside it. */
+  work_in_progress?: boolean
   web_url?: string
   url?: string
   updated_at?: string
   updatedAt?: string
   sha?: string
   has_conflicts?: boolean
+  /** Absent from list responses; null until GitLab persists a diff with commits. */
+  changes_count?: string | null
   detailed_merge_status?: string
   /** Deprecated since GitLab 15.6, but the only merge signal older instances return. */
   merge_status?: string
@@ -81,7 +89,7 @@ export function mapMRInfo(data: GitLabMRRaw, pipelineStatus: CheckStatus): MRInf
   return {
     number: data.iid ?? data.number ?? 0,
     title: data.title,
-    state: mapMRState(data.state, data.draft, data.title),
+    state: mapMRState(data.state, data.draft || data.work_in_progress),
     url: data.web_url ?? data.url ?? '',
     pipelineStatus: settleManualPipelineStatus(data, pipelineStatus),
     updatedAt: data.updated_at ?? data.updatedAt ?? '',
@@ -110,14 +118,20 @@ export function settleManualPipelineStatus(
 }
 
 function deriveMergeable(data: GitLabMRRaw): MRInfo['mergeable'] {
-  if (data.has_conflicts === true) {
+  // GitLab marks merge requests without commits unmergeable (has_conflicts, broken_status), but
+  // with no diff there is nothing to conflict.
+  const noDiff = data.changes_count === null
+  if (data.has_conflicts === true && !noDiff) {
     return 'CONFLICTING'
   }
   // Only positive mergeable is stable enough to enable merging; pending prerequisites remain unknown.
   if (data.detailed_merge_status === 'mergeable') {
     return 'MERGEABLE'
   }
-  if (data.detailed_merge_status === 'broken_status' || data.detailed_merge_status === 'conflict') {
+  if (
+    (data.detailed_merge_status === 'broken_status' || data.detailed_merge_status === 'conflict') &&
+    !noDiff
+  ) {
     return 'CONFLICTING'
   }
   // GitLab <15.6 supplies only legacy merge_status; trust its positive value while conflicts use has_conflicts.
@@ -173,8 +187,10 @@ type GitLabMRRawForWorkItem = {
   title: string
   state: string
   draft?: boolean
+  work_in_progress?: boolean
   web_url?: string
   url?: string
+  created_at?: string
   updated_at?: string
   source_branch?: string
   target_branch?: string
@@ -184,6 +200,7 @@ type GitLabMRRawForWorkItem = {
   source_project_id?: number
   target_project_id?: number
   has_conflicts?: boolean
+  changes_count?: string | null
   detailed_merge_status?: string
 }
 
@@ -200,9 +217,10 @@ export function mapMRToWorkItem(
     type: 'mr',
     number,
     title: data.title,
-    state: mapMRState(data.state, data.draft, data.title),
+    state: mapMRState(data.state, data.draft || data.work_in_progress),
     url: data.web_url ?? data.url ?? '',
     labels,
+    ...(data.created_at ? { createdAt: data.created_at } : {}),
     updatedAt: data.updated_at ?? '',
     author: data.author?.username ?? null,
     branchName: data.source_branch,
@@ -226,6 +244,7 @@ type GitLabIssueRawForWorkItem = {
   state: string
   web_url?: string
   url?: string
+  created_at?: string
   updated_at?: string
   author?: { username?: string | null } | null
   labels?: ({ name: string } | string)[]
@@ -247,6 +266,7 @@ export function mapIssueToWorkItem(
     state,
     url: data.web_url ?? data.url ?? '',
     labels,
+    ...(data.created_at ? { createdAt: data.created_at } : {}),
     updatedAt: data.updated_at ?? '',
     author: data.author?.username ?? null,
     repoId,

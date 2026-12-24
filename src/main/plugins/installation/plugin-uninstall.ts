@@ -1,10 +1,15 @@
 import type { PluginLockfile } from '../../../shared/plugins/installation/plugin-install-lockfile'
 import type { Store } from '../../persistence/loading-store/store'
-import { isBundledPluginKey } from '../plugin-bundled-bootstrap'
-import { getPluginsDataDir, getUserPluginsDir } from '../plugin-discovery'
-import { clearRemovedPluginSettings } from '../plugin-removal-settings'
+import { isBundledPluginKey } from '../bootstrap/plugin-bundled-bootstrap'
+import { getPluginsDataDir, getUserPluginsDir } from '../discovery/plugin-discovery'
+import { clearRemovedPluginSettings } from './plugin-removal-settings'
 import type { PluginService } from '../plugin-service'
 import { readPluginLockfile, removeInstalledPlugin } from './plugin-install'
+import { assertPluginIsNotRequired } from './plugin-team-install-policy'
+import {
+  hasPersistedPluginFramePartition,
+  markPendingPluginFrameClear
+} from '../panels/guest-isolation/plugin-frame-storage-cleanup'
 
 type UninstallingPluginService = Pick<
   PluginService,
@@ -38,6 +43,7 @@ export async function uninstallInstalledPlugin(input: {
   const { pluginService, pluginKey, store } = input
   const pluginsDir = getUserPluginsDir(pluginService.options.userDataPath)
   const lock = await readPluginLockfile(pluginsDir)
+  assertPluginIsNotRequired(lock.plugins[pluginKey])
   if (!canRemoveInstalledPlugin(pluginService, pluginKey, lock)) {
     return false
   }
@@ -50,11 +56,22 @@ export async function uninstallInstalledPlugin(input: {
       pluginsDir,
       pluginsDataDir: getPluginsDataDir(pluginService.options.userDataPath),
       pluginKey,
-      // Why before deletion: a crash mid-delete must not leave an approved half-removed plugin.
-      beforeRemove: () => clearRemovedPluginSettings(store, pluginKey, { keepDisabled: shipped })
+      // Why before deletion: a crash or failed frame clear must not leave dirty storage reusable on reinstall.
+      beforeRemove: async () => {
+        if (
+          input.afterRemove ||
+          (await hasPersistedPluginFramePartition(pluginService.options.userDataPath, pluginKey))
+        ) {
+          await markPendingPluginFrameClear(pluginService.options.userDataPath, pluginKey)
+        }
+        clearRemovedPluginSettings(store, pluginKey, { keepDisabled: shipped })
+      }
     })
   )
-  await input.afterRemove?.(pluginKey)
-  await pluginService.refresh()
+  try {
+    await input.afterRemove?.(pluginKey)
+  } finally {
+    await pluginService.refresh()
+  }
   return true
 }

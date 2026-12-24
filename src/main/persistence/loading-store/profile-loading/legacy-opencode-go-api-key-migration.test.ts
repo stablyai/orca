@@ -1,137 +1,120 @@
-import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
-
-const secretStore = vi.hoisted(() => ({
-  isEncryptionAvailable: vi.fn(() => true),
-  encryptString: vi.fn((value: string) => Buffer.from(`enc:${value}`)),
-  decryptString: vi.fn((value: Buffer) => value.toString().slice(4))
-}))
-
-vi.mock('../../../../shared/secret-store', () => ({ getSecretStore: () => secretStore }))
-
-const { ProtectedSecretPersistence } =
-  await import('../../../credentials/protected-secret-persistence')
-const {
-  LEGACY_OPENCODE_GO_API_KEY_SLOT,
-  migrateLegacyOpenCodeGoApiKey,
-  retainLegacyOpenCodeGoApiKey
-} = await import('./legacy-opencode-go-api-key-migration')
-
-const SEALED = Buffer.from('enc:fake-legacy-key').toString('base64')
-
-function memoryStore(initial: string | null = null): {
-  has: () => boolean
-  read: () => string | null
-  save: Mock<(key: string) => void>
-  value: () => string | null
-} {
-  let saved = initial
-  return {
-    has: () => saved !== null,
-    read: () => saved,
-    save: vi.fn((key: string) => {
-      saved = key
-    }),
-    value: () => saved
-  }
-}
-
-function parked(value: unknown = SEALED): InstanceType<typeof ProtectedSecretPersistence> {
-  const secrets = new ProtectedSecretPersistence()
-  retainLegacyOpenCodeGoApiKey({ opencodeGoApiKey: value }, secrets)
-  return secrets
-}
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
+import { afterEach, beforeEach, expect, it } from 'vitest'
+import { installFakeAppEnvironment } from '../../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
+import { getDefaultPersistedState } from '../../../../shared/orca-profiles/constants'
+import { getSecretStore, setSecretStore } from '../../../../shared/secure-storage/secret-store'
+import {
+  closeTestStores,
+  createSqliteTestStore,
+  readPersistedStateJson,
+  testState,
+  writePersistedStateJson
+} from '../../persistence-test-harness'
+import { Store } from '../store'
 
 beforeEach(() => {
-  vi.clearAllMocks()
-  secretStore.isEncryptionAvailable.mockReturnValue(true)
-  secretStore.decryptString.mockImplementation((value: Buffer) => value.toString().slice(4))
-  vi.spyOn(console, 'warn').mockImplementation(() => {})
+  testState.dir = mkdtempSync(join(tmpdir(), 'orca-opencode-go-key-'))
+  installFakeAppEnvironment({ getPath: () => testState.dir })
 })
 
-afterEach(() => {
-  vi.restoreAllMocks()
+afterEach(async () => {
+  await closeTestStores()
+  rmSync(testState.dir, { recursive: true, force: true })
 })
 
-describe('migrateLegacyOpenCodeGoApiKey', () => {
-  it('saves the key into an empty store, then releases the legacy value', () => {
-    const secrets = parked()
-    const store = memoryStore()
+const profileFile = (profile: string): string =>
+  join(testState.dir, 'profiles', profile, 'orca-data.json')
 
-    expect(migrateLegacyOpenCodeGoApiKey(secrets, store)).toBe(true)
-    expect(store.value()).toBe('fake-legacy-key')
-    expect(secrets.sealedBlob(LEGACY_OPENCODE_GO_API_KEY_SLOT)).toBeNull()
-  })
+function seedProfile(profile: string, key: string): void {
+  const state = getDefaultPersistedState(testState.dir)
+  const opencodeGoApiKey = getSecretStore().encryptString(key).toString('base64')
+  writePersistedStateJson(
+    profileFile(profile),
+    JSON.stringify({ ...state, settings: { ...state.settings, opencodeGoApiKey } })
+  )
+}
 
-  it('keeps the legacy value when the existing store file cannot be read by this build', () => {
-    const secrets = parked()
-    const store = {
-      ...memoryStore('fake-other-build-key'),
-      read: () => {
-        throw new Error('OpenCode Go API key could not be decrypted')
+function savedProfileKey(profile: string): string | null {
+  const sealed = JSON.parse(readPersistedStateJson(profileFile(profile))).settings.opencodeGoApiKey
+  return sealed ? getSecretStore().decryptString(Buffer.from(sealed, 'base64')) : null
+}
+
+it('drops a profile key only once the machine-wide store holds that same key', async () => {
+  let machineKey: string | null = null
+  async function launch(profile: string): Promise<void> {
+    const store = createSqliteTestStore(Store, { dataFile: profileFile(profile) })
+    await store.migrateLegacyOpenCodeGoApiKey({
+      has: () => machineKey !== null,
+      read: () => machineKey,
+      save: (key) => {
+        machineKey = key
       }
-    }
-
-    expect(migrateLegacyOpenCodeGoApiKey(secrets, store)).toBe(false)
-    expect(store.save).not.toHaveBeenCalled()
-    expect(secrets.sealedBlob(LEGACY_OPENCODE_GO_API_KEY_SLOT)).toBe(SEALED)
-  })
-
-  it('keeps the ciphertext while safeStorage is unavailable so a later startup retries', () => {
-    const secrets = parked()
-    const store = memoryStore()
-    secretStore.isEncryptionAvailable.mockReturnValue(false)
-
-    expect(migrateLegacyOpenCodeGoApiKey(secrets, store)).toBe(false)
-    expect(secrets.sealedBlob(LEGACY_OPENCODE_GO_API_KEY_SLOT)).toBe(SEALED)
-
-    secretStore.isEncryptionAvailable.mockReturnValue(true)
-    expect(migrateLegacyOpenCodeGoApiKey(secrets, store)).toBe(true)
-    expect(store.value()).toBe('fake-legacy-key')
-  })
-
-  it('keeps the ciphertext after a definitive decrypt failure', () => {
-    const secrets = parked()
-    const store = memoryStore()
-    secretStore.decryptString.mockImplementation(() => {
-      throw new Error('bad key')
     })
+    // An unrelated save must not lose a parked key either.
+    store.updateSettings({ terminalFontSize: 17 })
+    await store.flushAsync()
+    expect(store.getSettings()).not.toHaveProperty('opencodeGoApiKey')
+    await closeTestStores()
+  }
+  seedProfile('first', 'sk-first')
+  seedProfile('second', 'sk-second')
+  seedProfile('duplicate', 'sk-first')
 
-    expect(migrateLegacyOpenCodeGoApiKey(secrets, store)).toBe(false)
-    expect(store.save).not.toHaveBeenCalled()
-    expect(secrets.sealedBlob(LEGACY_OPENCODE_GO_API_KEY_SLOT)).toBe(SEALED)
-  })
+  await launch('first')
+  await launch('second')
+  await launch('second')
+  await launch('duplicate')
 
-  it('moves a plaintext key #22551 accepted when it failed to decrypt', () => {
-    secretStore.isEncryptionAvailable.mockReturnValue(false)
-    const secrets = parked('sk-fake-plaintext-key')
-    secretStore.isEncryptionAvailable.mockReturnValue(true)
-    const store = memoryStore()
-    secretStore.decryptString.mockImplementation(() => {
-      throw new Error('not ciphertext')
-    })
+  expect(machineKey).toBe('sk-first')
+  expect(savedProfileKey('first')).toBeNull()
+  expect(savedProfileKey('second')).toBe('sk-second')
+  expect(savedProfileKey('duplicate')).toBeNull()
 
-    expect(migrateLegacyOpenCodeGoApiKey(secrets, store)).toBe(true)
-    expect(store.value()).toBe('sk-fake-plaintext-key')
-  })
+  // Clearing the machine-wide key must not bring the parked one back into use.
+  machineKey = null
+  await launch('second')
+  expect(machineKey).toBeNull()
+  expect(savedProfileKey('second')).toBe('sk-second')
 
-  it('keeps the ciphertext when the store cannot save, without logging the key', () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    const secrets = parked()
-    const store = {
-      has: () => false,
-      read: () => null,
-      save: () => {
-        throw new Error('disk full')
+  // A new key saved by an older build after a rollback is not the one that lost.
+  const saved = JSON.parse(readPersistedStateJson(profileFile('second')))
+  saved.settings.opencodeGoApiKey = getSecretStore()
+    .encryptString('sk-after-rollback')
+    .toString('base64')
+  rmSync(dirname(profileFile('second')), { recursive: true })
+  writePersistedStateJson(profileFile('second'), JSON.stringify(saved))
+  await launch('second')
+  expect(machineKey).toBe('sk-after-rollback')
+  expect(savedProfileKey('second')).toBeNull()
+})
+
+it('keeps a cleared key cleared once a keyring seals the parked plaintext one', async () => {
+  let machineKey: string | null = 'sk-machine'
+  const secrets = getSecretStore()
+  async function launch(keyring: boolean): Promise<void> {
+    setSecretStore({ ...secrets, isEncryptionAvailable: () => keyring })
+    const store = createSqliteTestStore(Store, { dataFile: profileFile('plain') })
+    await store.migrateLegacyOpenCodeGoApiKey({
+      has: () => machineKey !== null,
+      read: () => machineKey,
+      save: (key) => {
+        machineKey = key
       }
-    }
+    })
+    await store.flushAsync()
+    await closeTestStores()
+  }
+  const state = getDefaultPersistedState(testState.dir)
+  const settings = { ...state.settings, opencodeGoApiKey: 'sk-parked' }
+  writePersistedStateJson(profileFile('plain'), JSON.stringify({ ...state, settings }))
 
-    expect(migrateLegacyOpenCodeGoApiKey(secrets, store)).toBe(false)
-    expect(secrets.sealedBlob(LEGACY_OPENCODE_GO_API_KEY_SLOT)).toBe(SEALED)
-    expect(JSON.stringify(warn.mock.calls)).not.toContain('fake-legacy-key')
-
-    const working = memoryStore()
-    expect(migrateLegacyOpenCodeGoApiKey(secrets, working)).toBe(true)
-    expect(working.value()).toBe('fake-legacy-key')
-    expect(secrets.sealedBlob(LEGACY_OPENCODE_GO_API_KEY_SLOT)).toBeNull()
-  })
+  await launch(false)
+  machineKey = null
+  for (const keyring of [false, true, true, false, true]) {
+    await launch(keyring)
+    expect(machineKey).toBeNull()
+  }
+  expect(savedProfileKey('plain')).toBe('sk-parked')
 })

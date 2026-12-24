@@ -1,12 +1,7 @@
-import { expect, vi } from 'vitest'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentJournalItemIdentity } from '../../../../../shared/agent-session/journal/agent-session-journal-identity'
 import { agentJournalItemKey } from '../../../../../shared/agent-session/journal/agent-session-journal-item-key'
-import { readAgentJournalTurn } from '../../../../../shared/agent-session/lifecycle/agent-session-turn-record'
-import {
-  readTestJournalOutcomes,
-  openTestJournalHostDatabase
-} from '../../../agent-session-journal/store-lifecycle/journal-host-database-test-support'
+import { readAgentJournalTurn } from '../../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import type { StructuredAgentSessionCurrentWork } from '../../observations/structured-agent-session-current-work'
 import { hostStructuredAgentSessionCurrentWork } from '../../observations/structured-agent-session-host-current-work'
 import {
@@ -14,7 +9,7 @@ import {
   HOST_TEST_THREAD as THREAD,
   hostTestMessage,
   hostTestOperationId
-} from './structured-agent-session-host-test-data'
+} from './structured-agent-session-host-test-data.test-fixture'
 import {
   QUEUED_RIG_CALLER as CALLER,
   type QueuedMessageTestRig
@@ -26,17 +21,9 @@ export const TURN: AgentJournalItemIdentity = {
   turnId: 'unfinished',
   ordinal: 1
 }
-export const TURN_KEY = agentJournalItemKey(TURN)
+const TURN_KEY = agentJournalItemKey(TURN)
 const IN_TURN = { kind: 'turn' as const, turnItemId: TURN_KEY }
 export const APPROVAL: AgentJournalItemIdentity = { ...TURN, ordinal: 2 }
-/** Recovered outcome values carry recovered=true. */
-export const REJECT_RECOVERED_ROWS = `
-  CREATE TEMP TRIGGER reject_recovered BEFORE INSERT ON journal_outcomes
-  WHEN (NEW.field = 'items' AND json_extract(NEW.value_json, '$.recovered') = 1)
-    OR (NEW.field = 'submissions' AND json_extract(NEW.value_json, '$[1].recovered') = 1)
-  BEGIN SELECT RAISE(ABORT, 'temporary storage failure'); END;
-`
-
 export async function leaveUnfinishedWork(
   current: QueuedMessageTestRig,
   options: { prompt?: true } = {}
@@ -61,37 +48,6 @@ export async function leaveUnfinishedWork(
     )
   }
   await current.host.flushStreamedEvents(SESSION)
-}
-
-/** Release the exited child’s lease while refusing settlement, leaving saved work running. */
-export async function exitWhileSettlementFails(current: QueuedMessageTestRig) {
-  const context = current.host.collaboratorsForTests()
-  const session = context.sessions.get(SESSION)
-  const child = session?.child
-  if (!session || !child?.generation) {
-    throw new Error('expected the original child')
-  }
-  const database = openTestJournalHostDatabase(current.root)
-  const before = readTestJournalOutcomes(database.db, SESSION)
-  vi.spyOn(console, 'warn').mockImplementation(() => undefined)
-  database.db.exec(REJECT_RECOVERED_ROWS)
-  await current.host.handleAdapterEvent({
-    type: 'ended',
-    sessionId: SESSION,
-    cause: 'unexpected-exit',
-    reason: 'observed exit',
-    fence: child.fence,
-    acquisitionGeneration: child.generation
-  })
-  await context.serialize(SESSION, async () => {})
-  expect(session.child).toBeNull()
-  expect(current.store.getRecord(SESSION)?.lease).toMatchObject({
-    claimStatus: 'released',
-    runtimeFence: child.fence + 1,
-    deathEvidence: { kind: 'exit-observed', ownerFence: child.fence }
-  })
-  expect(readTestJournalOutcomes(database.db, SESSION)).toEqual(before)
-  return { session, database, deadFence: child.fence }
 }
 
 export async function exitChild(current: QueuedMessageTestRig): Promise<void> {
@@ -138,8 +94,10 @@ export function currentJournal(current: QueuedMessageTestRig) {
   return journal
 }
 
-export function currentWork(current: QueuedMessageTestRig): StructuredAgentSessionCurrentWork {
-  const work = hostStructuredAgentSessionCurrentWork(
+export async function currentWork(
+  current: QueuedMessageTestRig
+): Promise<StructuredAgentSessionCurrentWork> {
+  const work = await hostStructuredAgentSessionCurrentWork(
     { store: current.store, sessions: current.host.collaboratorsForTests().sessions },
     SESSION
   )
@@ -149,6 +107,7 @@ export function currentWork(current: QueuedMessageTestRig): StructuredAgentSessi
   return work
 }
 
-export function turnState(current: QueuedMessageTestRig): string | undefined {
-  return readAgentJournalTurn(currentJournal(current).itemBody(TURN_KEY) ?? undefined)?.state
+export async function turnState(current: QueuedMessageTestRig): Promise<string | undefined> {
+  return readAgentJournalTurn((await currentJournal(current).reads.itemBody(TURN_KEY)) ?? undefined)
+    ?.state
 }

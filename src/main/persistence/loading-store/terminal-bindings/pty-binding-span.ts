@@ -1,15 +1,15 @@
 import { startSpan } from '../../../observability/tracer'
+import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import type { PtyBindingFastLaneMiss } from './pty-binding-fast-lane'
 import {
   terminalPanePlacementAgreement,
   type TerminalPanePlacementAgreement
-} from '../../terminal-topology/terminal-pane-placement-agreement'
+} from '../../terminal-topology/pane-admission/terminal-pane-placement-agreement'
 import {
   findTerminalBindingConflict,
   type TerminalOwnerConflictReason
-} from '../../../../shared/workspace-layout/terminal-owner-invariants'
-import type { ExecutionHostId } from '../../../../shared/execution-host'
-import type { TerminalPanePlacement } from '../../../../shared/workspace-layout/terminal-pane-placement'
+} from '../../../../shared/workspace-layout/terminal-topology/terminal-owner-invariants'
+import type { TerminalPanePlacement } from '../../../../shared/workspace-layout/terminal-topology/terminal-pane-placement'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 
 export type PtyBindingPath = 'durable_match' | 'durability_only' | 'mutation'
@@ -134,7 +134,7 @@ export function reportPtyBindingPlacement(
 export function reportPtyBindingOwnerConflict(
   span: PtyBindingSpan,
   binding: Parameters<typeof findTerminalBindingConflict>[0],
-  hostId: ExecutionHostId,
+  hostId: WorkspaceSessionPartitionId,
   partitions: Parameters<typeof findTerminalBindingConflict>[2]
 ): void {
   try {

@@ -1,3 +1,5 @@
+// @protected-copy scope=file
+// A permission's name and description: a language pack must never make Full access read as Ask.
 import type { LucideIcon } from 'lucide-react'
 import { FilePenLine, Hand, ShieldAlert, ShieldCheck } from 'lucide-react'
 import { translate } from '@/i18n/i18n'
@@ -87,7 +89,7 @@ export function nativeChatPermissionModeDescription(
       }
       return t(
         'components.native-chat.composer.permissionFullAccessDescription',
-        'Never asks before edits or commands'
+        'Never asks; in chats, not even for your ask rules and hooks'
       )
   }
 }

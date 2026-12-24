@@ -1,3 +1,4 @@
+import type { RpcMethodName } from '../../../../shared/rpc-contract/rpc-params-catalog.generated'
 import { JIRA_IMAGE_CAPABILITY } from '../../../../shared/jira/jira-attachment-image'
 import { migrateLegacyJiraImages } from './runtime-jira-image-cache'
 import type {
@@ -8,7 +9,7 @@ import type {
   JiraPriority,
   JiraTransition
 } from '../../../../shared/jira/jira-types'
-import type { RuntimeClientTarget } from '../../../../shared/runtime-client-target'
+import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   assertRuntimeEnvironmentCapability,
   runtimeEnvironmentSupportsCapability
@@ -23,8 +24,8 @@ export type JiraCommentResult = { ok: true; id: string } | { ok: false; error: s
 
 async function readRemoteJiraPayload<TResult>(
   target: { kind: 'environment'; environmentId: string },
-  streamMethod: string,
-  fallbackMethod: string,
+  streamMethod: RpcMethodName,
+  fallbackMethod: RpcMethodName,
   args: unknown
 ): Promise<TResult> {
   try {
@@ -119,6 +120,7 @@ export async function jiraIssueCommentsForTarget(
   const args = {
     key,
     siteId: siteId ?? undefined,
+    strict: true,
     ...(references ? { mediaFormat: 'reference' as const } : {})
   }
   const comments =

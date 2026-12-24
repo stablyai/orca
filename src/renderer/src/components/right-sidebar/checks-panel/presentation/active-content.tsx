@@ -1,16 +1,8 @@
-import {
-  forgeCredentialTarget,
-  forgeOwnerHostIdForWorkspace
-} from '@/runtime/source-control/forge/forge-credential-target'
-import { ImeInput } from '@/lib/text-input/ime/ime-text-field'
 import React from 'react'
-import { Check, LoaderCircle, Pencil, X } from 'lucide-react'
-import { DetachedHeadBadge } from '@/components/DetachedHeadBadge'
+import { DetachedHeadBadge } from '@/components/source-control/DetachedHeadBadge'
 import HostedReviewActions from '../../hosted-review/provider-actions/HostedReviewActions'
 import { GitHubPRStackMap } from '../../hosted-review/provider-actions/GitHubPRStackMap'
-import { SourceControlAgentActionDialog } from '../../source-control/ai/SourceControlAgentActionDialog'
 import { ChecksPanelUpdatedAtMetadata } from './checks-panel-updated-at-metadata'
-import { getChecksPanelRefreshErrorBannerLine } from '../../hosted-review/provider-actions/github-refresh-error-copy'
 import { resolveChecksPanelHostedReviewModifierDestination } from '../review-actions/checks-panel-hosted-review-click-routing'
 import { clearPendingPRCommentAiAck } from '../comments/pr-comments-ai-launch-ack'
 import {
@@ -22,16 +14,27 @@ import { ConflictingFilesSection, MergeConflictNotice } from './conflict-summary
 import { ChecksList } from './checks-list'
 import { PRCommentsList } from '../comments/comments-list'
 import { openAnnotationLocation } from '@/components/editor/check-details/actions/check-annotation-open'
-import { useTranslate } from '@/i18n/use-translate'
+import { isDetailedChecksPanelReviewProvider } from '../review-state/checks-panel-review'
 import type { ChecksPanelActiveContentModel } from './active-content-props'
+import { ChecksPanelAgentActionDialog } from './agent-action-dialog'
+import { prCommentImageUploadAddresses } from '../comments/pr-comment-image-upload-addresses'
 import { ChecksPanelReviewHeader } from './review-header'
+import { ChecksPanelReviewTitle } from './review-title'
+import { SummaryOnlyHostedReviewChecks } from './summary-only-review-section'
 
 export function ChecksPanelActiveContent({
-  model
+  model,
+  refreshError,
+  coldChecks,
+  coldComments,
+  commentsError
 }: {
   model: ChecksPanelActiveContentModel
+  refreshError: string | null
+  coldChecks: boolean
+  coldComments: boolean
+  commentsError: string | null
 }): React.JSX.Element | null {
-  const t = useTranslate()
   const {
     activeConnectionId,
     activeConflictReview,
@@ -44,14 +47,16 @@ export function ChecksPanelActiveContent({
     aiActionDisabledReason,
     fixChecksDisabledReason,
     canTargetPRComments,
+    canUnlinkReview,
     checks,
     checksError,
+    checksLoaded,
     checksLoading,
     claimedCommentResolutionRef,
     commentResolutionLaunchAcceptedRef,
     comments,
+    commentsLoaded,
     commentsDisabledReason,
-    commentsError,
     commentsLoading,
     commentsSelectionClearRequest,
     conflictDetailsRefreshing,
@@ -78,14 +83,13 @@ export function ChecksPanelActiveContent({
     handleStartEdit,
     handleTitleKeyDown,
     handleUnlinkReview,
+    hostedReviewActionState,
     isFixingChecksWithAI,
     isRefreshing,
     isResolvingConflictsWithAI,
-    linkedGitLabMR,
     manualRefreshError,
     pendingCommentResolutionRef,
     pr,
-    prRefreshState,
     refreshHostedReviewAfterMutation,
     repo,
     resolveCommentsWithAIDisabledReason,
@@ -103,6 +107,7 @@ export function ChecksPanelActiveContent({
   if (!activeReview) {
     return null
   }
+  const isDetailedReviewProvider = isDetailedChecksPanelReviewProvider(activeReview.provider)
   const reviewShortLabel = activeReview.provider === 'gitlab' ? 'MR' : 'PR'
   // A failed GitLab parent leads even when its partial job list passes; failed jobs keep their Fix.
   const shouldShowReviewTriageStrip =
@@ -113,11 +118,20 @@ export function ChecksPanelActiveContent({
     settings,
     Boolean(activeWorktreeId)
   )
-  // A classified GitHub failure says more than a manual one, so it wins; one banner either way.
-  const refreshError =
-    (activeReview.provider === 'github' && prRefreshState?.status === 'error'
-      ? getChecksPanelRefreshErrorBannerLine(prRefreshState.errorType, t)
-      : null) ?? manualRefreshError
+  const commentImageAddresses = prCommentImageUploadAddresses({
+    pr,
+    repo,
+    worktree: activeWorktree
+  })
+  const closeAgentActionDialog = (): void => {
+    setAgentComposerState(null)
+    // Keep accepted-launch payloads; other closes must drop them so later actions cannot post stale replies.
+    if (!commentResolutionLaunchAcceptedRef.current) {
+      pendingCommentResolutionRef.current = null
+      claimedCommentResolutionRef.current = null
+      clearPendingPRCommentAiAck()
+    }
+  }
   return (
     <div ref={setChecksPanelContentRef} className="flex-1 overflow-auto scrollbar-sleek">
       {refreshError ? (
@@ -132,7 +146,8 @@ export function ChecksPanelActiveContent({
         <ChecksPanelReviewHeader
           review={activeReview}
           isRefreshing={isRefreshing}
-          canUnlinkReview={activeReview.provider === 'github' ? true : linkedGitLabMR !== null}
+          canUnlinkReview={canUnlinkReview}
+          canLinkAnotherReview={isDetailedReviewProvider}
           modifierHintDestination={hostedReviewModifierHintDestination}
           onRefresh={() => void handleRefresh()}
           onOpenReview={handleOpenPR}
@@ -150,48 +165,19 @@ export function ChecksPanelActiveContent({
           />
         ) : null}
 
-        {editingTitle ? (
-          <div className="flex items-center gap-1">
-            <ImeInput
-              ref={titleInputRef}
-              className="flex-1 text-[12px] bg-background border border-border rounded px-2 py-1 text-foreground outline-none focus:ring-1 focus:ring-ring"
-              value={titleDraft}
-              onChange={(e) => setTitleDraft(e.target.value)}
-              onKeyDown={handleTitleKeyDown}
-              disabled={titleSaving}
-            />
-            <button
-              className="cursor-pointer rounded p-1 text-emerald-500 transition-colors hover:bg-accent hover:text-emerald-400 disabled:cursor-default disabled:opacity-50"
-              title={t('auto.components.right.sidebar.ChecksPanel.2ab7fd4b6d', 'Save')}
-              onClick={() => void handleSaveTitle()}
-              disabled={titleSaving}
-            >
-              {titleSaving ? (
-                <LoaderCircle className="size-3.5 animate-spin" />
-              ) : (
-                <Check className="size-3.5" />
-              )}
-            </button>
-            <button
-              className="cursor-pointer rounded p-1 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:cursor-default disabled:opacity-50"
-              title={t('auto.components.right.sidebar.ChecksPanel.058039787c', 'Cancel')}
-              onClick={handleCancelEdit}
-              disabled={titleSaving}
-            >
-              <X className="size-3.5" />
-            </button>
-          </div>
-        ) : (
-          <div
-            className="group/title flex items-start gap-1.5 cursor-pointer -mx-1 px-1 py-0.5 rounded hover:bg-accent/40 transition-colors"
-            onClick={handleStartEdit}
-          >
-            <span className="text-[12px] text-foreground leading-snug flex-1">
-              {activeReview.title}
-            </span>
-            <Pencil className="size-3 text-muted-foreground/40 can-hover:opacity-0 group-hover/title:opacity-100 transition-opacity shrink-0 mt-0.5" />
-          </div>
-        )}
+        <ChecksPanelReviewTitle
+          title={activeReview.title}
+          editable={isDetailedReviewProvider}
+          editing={editingTitle}
+          draft={titleDraft}
+          saving={titleSaving}
+          inputRef={titleInputRef}
+          onStartEdit={handleStartEdit}
+          onDraftChange={setTitleDraft}
+          onKeyDown={handleTitleKeyDown}
+          onSave={() => void handleSaveTitle()}
+          onCancel={handleCancelEdit}
+        />
 
         {activeReview.updatedAt && (
           <ChecksPanelUpdatedAtMetadata
@@ -205,12 +191,13 @@ export function ChecksPanelActiveContent({
             githubPR={pr}
             repo={repo}
             worktree={activeWorktree}
+            actionState={hostedReviewActionState}
             onRefreshReview={refreshHostedReviewAfterMutation}
           />
         )}
       </div>
 
-      {shouldShowReviewTriageStrip && sourceControlAiActionsVisible && (
+      {isDetailedReviewProvider && shouldShowReviewTriageStrip && sourceControlAiActionsVisible && (
         <PRTriageStrip
           review={activeConflictReview ?? activeReview}
           reviewKind={reviewShortLabel}
@@ -236,111 +223,75 @@ export function ChecksPanelActiveContent({
           />
         </>
       )}
-      {/* Conflicts can prevent checks running; do not claim no checks are configured before resolving them. */}
-      {!(activeConflictReview && checks.length === 0 && !gitLabPipelineCheck && !checksLoading) && (
-        <ChecksList
-          checks={checks}
-          pipelineCheck={gitLabPipelineCheck}
-          checksError={manualRefreshError ? null : checksError}
-          checksLoading={checksLoading}
-          checkDetailsContextKey={stateRequestKey}
-          onLoadCheckDetails={handleLoadCheckDetails}
-          githubRepository={pr?.prRepo ?? null}
-          getGitLabProjectRef={getGitLabProjectRef}
-        />
-      )}
-      <PRCommentsList
-        imageUploadAddress={
-          pr && model.repo
-            ? () => ({
-                runtime: forgeCredentialTarget({
-                  repoOwnerExecutionHostId: forgeOwnerHostIdForWorkspace(
-                    model.repo!,
-                    activeWorktree
-                  )
-                }),
-                target: {
-                  kind: 'repo',
-                  repo: model.repo!.id,
-                  source: 'origin',
-                  ownerRepo: pr.prRepo ?? undefined
-                }
-              })
-            : undefined
-        }
-        editImageUploadAddress={
-          pr?.prRepo && model.repo
-            ? () => ({
-                runtime: forgeCredentialTarget({
-                  repoOwnerExecutionHostId: forgeOwnerHostIdForWorkspace(
-                    model.repo!,
-                    activeWorktree
-                  )
-                }),
-                target: { kind: 'slug', ...pr.prRepo!, wakeWslDistro: true }
-              })
-            : undefined
-        }
-        comments={comments}
-        commentsError={manualRefreshError ? null : commentsError}
-        commentsLoading={commentsLoading}
-        reviewKind={reviewShortLabel}
-        commentsDisabled={!canTargetPRComments}
-        commentsDisabledReason={commentsDisabledReason}
-        selectionContextKey={stateRequestKey}
-        selectionClearRequest={commentsSelectionClearRequest}
-        resolveCommentsWithAIDisabled={Boolean(resolveCommentsWithAIDisabledReason)}
-        resolveCommentsWithAIDisabledReason={resolveCommentsWithAIDisabledReason}
-        onAddComment={pr ? handleAddPRComment : undefined}
-        onResolveSelectedCommentsWithAI={
-          sourceControlAiActionsVisible ? handleResolveCommentsWithAI : undefined
-        }
-        onReply={pr ? handleReplyToComment : undefined}
-        onResolve={pr || activeGitLabReview ? handleResolve : undefined}
-        onEditComment={pr ? handleEditComment : undefined}
-        onDeleteComment={pr ? handleDeleteComment : undefined}
-        onSetReaction={canTargetPRComments ? handleSetReaction : undefined}
-        onOpenLocation={
-          activeWorktree
-            ? (path, line) =>
-                openAnnotationLocation({
-                  worktreeId: activeWorktree.id,
-                  executionHostId: activeWorktree.hostId,
-                  path,
-                  line
-                })
-            : undefined
-        }
-      />
-      <SourceControlAgentActionDialog
-        open={sourceControlAiActionsVisible && agentComposerState !== null}
-        onOpenChange={(open) => {
-          if (!open) {
-            setAgentComposerState(null)
-            // Keep accepted-launch payloads; other closes must drop them so later actions cannot post stale replies.
-            if (!commentResolutionLaunchAcceptedRef.current) {
-              pendingCommentResolutionRef.current = null
-              claimedCommentResolutionRef.current = null
-              clearPendingPRCommentAiAck()
+      {!isDetailedReviewProvider ? (
+        <SummaryOnlyHostedReviewChecks review={activeReview} />
+      ) : (
+        <>
+          {/* Conflicts can prevent checks running; do not claim no checks are configured before resolving them. */}
+          {(!activeConflictReview ||
+            checks.length > 0 ||
+            gitLabPipelineCheck ||
+            coldChecks ||
+            (checksError && !manualRefreshError)) && (
+            <ChecksList
+              checks={checks}
+              pipelineCheck={gitLabPipelineCheck}
+              checksError={manualRefreshError ? null : checksError}
+              checksLoading={checksLoading}
+              loadingSkeleton={coldChecks}
+              checksRead={checksLoaded}
+              checkDetailsContextKey={stateRequestKey}
+              onLoadCheckDetails={handleLoadCheckDetails}
+              githubRepository={pr?.prRepo ?? null}
+              getGitLabProjectRef={getGitLabProjectRef}
+            />
+          )}
+          <PRCommentsList
+            {...commentImageAddresses}
+            comments={comments}
+            commentsError={manualRefreshError ? null : commentsError}
+            commentsLoading={commentsLoading}
+            loadingSkeleton={coldComments}
+            commentsRead={commentsLoaded}
+            reviewKind={reviewShortLabel}
+            commentsDisabled={!canTargetPRComments}
+            commentsDisabledReason={commentsDisabledReason}
+            selectionContextKey={stateRequestKey}
+            selectionClearRequest={commentsSelectionClearRequest}
+            resolveCommentsWithAIDisabled={Boolean(resolveCommentsWithAIDisabledReason)}
+            resolveCommentsWithAIDisabledReason={resolveCommentsWithAIDisabledReason}
+            onAddComment={pr ? handleAddPRComment : undefined}
+            onResolveSelectedCommentsWithAI={
+              sourceControlAiActionsVisible ? handleResolveCommentsWithAI : undefined
             }
-          }
-        }}
-        actionId={agentComposerState?.actionId ?? 'fixChecks'}
-        title={
-          agentComposerState?.title ??
-          t('auto.components.right.sidebar.ChecksPanel.7fad8509fe', 'Fix With AI')
-        }
-        description={agentComposerState?.description ?? ''}
-        baseCommandInput={agentComposerState?.prompt ?? ''}
+            onReply={pr ? handleReplyToComment : undefined}
+            onResolve={pr || activeGitLabReview ? handleResolve : undefined}
+            onEditComment={pr ? handleEditComment : undefined}
+            onDeleteComment={pr ? handleDeleteComment : undefined}
+            onSetReaction={canTargetPRComments ? handleSetReaction : undefined}
+            onOpenLocation={
+              activeWorktree
+                ? (path, line) =>
+                    openAnnotationLocation({
+                      worktreeId: activeWorktree.id,
+                      executionHostId: activeWorktree.hostId,
+                      path,
+                      line
+                    })
+                : undefined
+            }
+          />
+        </>
+      )}
+      <ChecksPanelAgentActionDialog
+        open={sourceControlAiActionsVisible && agentComposerState !== null}
+        action={agentComposerState}
+        onClose={closeAgentActionDialog}
         worktreeId={activeWorktreeId}
-        groupId={activeWorktreeId}
         connectionId={activeConnectionId}
         repoId={repo?.id ?? null}
-        promptDelivery="submit-after-ready"
         launchPlatform={activeSourceControlLaunchPlatform}
-        launchSource={agentComposerState?.launchSource ?? 'task_page'}
         onSaveAgentDefault={saveLaunchActionDefault}
-        {...agentComposerState?.launchContext}
       />
     </div>
   )

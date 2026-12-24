@@ -1,30 +1,24 @@
 import { describe, expect, it } from 'vitest'
-import { parseCursorModels } from './commit-message-model-parsers'
+import { claudeModelListing } from '../../../agent-session/options/model-catalog/claude-model-list.test-fixture'
+import { parseClaudeModels } from './commit-message-model-parsers'
 
-describe('parseCursorModels', () => {
-  it('reads named and bare cursor-agent rows, including a shared current and default marker', () => {
-    const stdout = [
-      'Available models',
-      '',
-      'auto - Auto (current, default)',
-      'gpt-5.3-codex-low - Codex 5.3 Low',
-      'composer-2',
-      'claude-opus-4-8-thinking-high - Claude Opus 4.8 Thinking High (current)',
-      '',
-      'Tip: use --model <id> (or /model <id> in interactive mode) to switch.'
-    ].join('\n')
+describe('parseClaudeModels', () => {
+  it('preserves isDefault on the model resolved by Claude default entry', () => {
+    const models = parseClaudeModels(
+      claudeModelListing([
+        {
+          value: 'default',
+          displayName: 'Default (recommended)',
+          resolvedModel: 'claude-sonnet-5'
+        },
+        { value: 'claude-opus-5-5', displayName: 'Claude Opus 5.5' },
+        { value: 'claude-sonnet-5', displayName: 'Claude Sonnet 5' }
+      ])
+    )
 
-    expect(
-      parseCursorModels(stdout).map(({ id, label, isDefault }) => ({ id, label, isDefault }))
-    ).toEqual([
-      { id: 'auto', label: 'Auto', isDefault: true },
-      { id: 'gpt-5.3-codex-low', label: 'Codex 5.3 Low', isDefault: undefined },
-      { id: 'composer-2', label: 'composer-2', isDefault: undefined },
-      {
-        id: 'claude-opus-4-8-thinking-high',
-        label: 'Claude Opus 4.8 Thinking High',
-        isDefault: undefined
-      }
+    expect(models.map((model) => [model.id, model.isDefault])).toEqual([
+      ['claude-opus-5-5', undefined],
+      ['claude-sonnet-5', true]
     ])
   })
 })

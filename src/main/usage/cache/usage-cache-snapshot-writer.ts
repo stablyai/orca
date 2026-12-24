@@ -3,26 +3,36 @@ import { dirname } from 'node:path'
 import {
   durableWriteTempPath,
   removeStaleDurableWriteTempFiles,
-  writeFileDurableIfCurrent
+  writeFileDurableIfCurrent,
+  type DurableFilePayload
 } from '../../filesystem/durable-file-write'
+
+const STALE_WRITE_TEMP_AGE_MS = 60_000
 
 // Serialize durable writes per store and skip superseded snapshots.
 export class UsageCacheSnapshotWriter {
   private generation = 0
-  private pending: Promise<void>
+  private pending: Promise<void> = Promise.resolve()
+  private cleanedStaleTemps = false
 
   constructor(
     private readonly logTag: string,
     private readonly resolveFile: () => string
-  ) {
-    // Reclaim crash-orphaned temp files before the first write.
-    this.pending = removeStaleDurableWriteTempFiles(resolveFile())
-  }
+  ) {}
 
   /** `serialize` runs only if this snapshot is still the newest one when its turn comes. */
-  write(serialize: () => string): Promise<void> {
+  write(serialize: () => DurableFilePayload): Promise<void> {
     const generation = ++this.generation
-    const write = this.pending.then(() => this.commit(generation, serialize))
+    const write = this.pending.then(async () => {
+      // Reclaim crash-orphaned temp files before the first write without touching disk when idle.
+      if (!this.cleanedStaleTemps) {
+        this.cleanedStaleTemps = true
+        await removeStaleDurableWriteTempFiles(this.resolveFile(), {
+          minimumAgeMs: STALE_WRITE_TEMP_AGE_MS
+        })
+      }
+      return this.commit(generation, serialize)
+    })
     // Keep the queue usable after failure; the caller still receives the rejection.
     this.pending = write.catch((error: unknown) => {
       console.error(`${this.logTag} Failed to persist usage cache:`, error)
@@ -35,7 +45,7 @@ export class UsageCacheSnapshotWriter {
     return this.pending
   }
 
-  private async commit(generation: number, serialize: () => string): Promise<void> {
+  private async commit(generation: number, serialize: () => DurableFilePayload): Promise<void> {
     if (generation !== this.generation) {
       return
     }

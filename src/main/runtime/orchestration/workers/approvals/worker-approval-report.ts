@@ -1,8 +1,10 @@
 /** Approvals as Orca's own stop reports stored them. Only a row whose id is the report's stable id
  *  for that approval counts: a worker's `send` can carry any payload, but cannot choose a message id. */
 import { z } from 'zod'
+import { lazyZodSchema } from '../../../../../shared/schema/lazy-zod-schema'
 import {
   WorkerApprovalPayloadSchema,
+  closedApproval,
   type WorkerApprovalOutcome,
   type WorkerApprovalPayload
 } from '../../../../../shared/orchestration/approvals/worker-approval-payload'
@@ -13,7 +15,6 @@ import {
   stopReportId,
   type WorkerTurnStopReportDeps
 } from '../turn-stops/worker-turn-stop-report'
-import { closedApproval } from './worker-approval'
 
 /** A Claude terminal worker's approval id; a chat worker's is its journal item id. */
 export const TERMINAL_APPROVAL_ID_PREFIX = 'apr_'
@@ -28,7 +29,7 @@ export function approvalReportId(
   return stopReportId(dispatchId, `approval:${approvalId}${kind === 'open' ? '' : `:${kind}`}`)
 }
 
-const Carrier = z.object({ approval: WorkerApprovalPayloadSchema })
+const Carrier = lazyZodSchema(() => z.object({ approval: WorkerApprovalPayloadSchema }))
 
 /** The approval a stored row carries, when Orca's own report wrote it; null for anything else. */
 export function readApprovalReport(row: {
@@ -58,11 +59,14 @@ export function recentOpenApprovalReports(
     .array()
     .parse(
       db.db
-        .prepare(`SELECT o.id, o.payload, o.from_handle FROM messages o
+        // Both sides read only Orca's stop reports through their partial index, never all mail.
+        .prepare(`SELECT o.id, o.payload, o.from_handle
+          FROM messages o INDEXED BY idx_messages_stop_reports_type_seq
           WHERE o.type = 'escalation' AND o.id LIKE 'msg\\_stop\\_%' ESCAPE '\\'
             AND json_valid(o.payload) AND json_extract(o.payload, '$.approval.state') = 'open'
             -- A closed approval keeps its open report; leave it out before the bound.
-            AND NOT EXISTS (SELECT 1 FROM messages c WHERE c.run_id = o.run_id
+            AND NOT EXISTS (SELECT 1 FROM messages c INDEXED BY idx_messages_stop_reports
+              WHERE c.run_id = o.run_id
               AND c.id LIKE 'msg\\_stop\\_%' ESCAPE '\\' AND json_valid(c.payload)
               AND json_extract(c.payload, '$.approval.approvalId') = json_extract(o.payload, '$.approval.approvalId')
               AND json_extract(c.payload, '$.approval.state') <> 'open')

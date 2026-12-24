@@ -5,13 +5,17 @@
  * ids are rebuilt by the export's composite rewriters; user text is never touched.
  */
 import { isDeepStrictEqual } from 'node:util'
-import { normalizeRuntimePathForComparison } from '../../../shared/cross-platform-path'
-import { LOCAL_EXECUTION_HOST_ID, parseExecutionHostId } from '../../../shared/execution-host'
+import { normalizeRuntimePathForComparison } from '../../../shared/file-access/cross-platform-path'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  parseExecutionHostId
+} from '../../../shared/execution-host/execution-host'
 import {
   PTY_SESSION_ID_SEPARATOR,
   WORKTREE_ID_SEPARATOR
 } from '../../../shared/terminal/pty/lifecycle/pty-session-id-format'
-import { parseWorkspaceKey } from '../../../shared/workspace-scope'
+import { parseWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
+import { MARKDOWN_PREVIEW_ID_PREFIX } from '../../../shared/workspace-layout/editor-tabs/markdown-preview-file-id'
 import { getRepoIdFromWorktreeId } from '../../../shared/worktree/id'
 import {
   parseEditorFileId,
@@ -21,7 +25,7 @@ import {
   rewriteOrcadMigrationPathValue,
   type OrcadMigrationPathRewriter
 } from '../../persistence/migrating-orcad-catalog/path-rewrite/orcad-migration-path-rewrite'
-import { wslUncDrivePathToWindows } from '../../../shared/wsl-paths'
+import { wslUncDrivePathToWindows } from '../../../shared/file-access/wsl-paths'
 
 export type WslDriveUncRewriteScope = {
   distro: string
@@ -117,6 +121,10 @@ export function createWslDriveUncRewriter(scope: WslDriveUncRewriteScope): WslDr
       return value.slice(0, bar) === LOCAL_EXECUTION_HOST_ID
         ? `${value.slice(0, bar + 1)}${identity(value.slice(bar + 1))}`
         : value
+    }
+    if (value.startsWith(MARKDOWN_PREVIEW_ID_PREFIX)) {
+      const documentId = value.slice(MARKDOWN_PREVIEW_ID_PREFIX.length)
+      return `${MARKDOWN_PREVIEW_ID_PREFIX}${identity(documentId)}`
     }
     const editor = parseEditorFileId(value)
     if (editor) {

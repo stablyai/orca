@@ -107,13 +107,18 @@ export function WslMoveResultBody({
             {result.browserLoginsNotCopiedReason ? (
               <p>{wslMoveBrowserLoginsNotCopied(result.browserLoginsNotCopiedReason, t)}</p>
             ) : null}
-            <p className="text-muted-foreground">
-              {t(
-                'wslMove.result.undoHint',
-                'Changed your mind? After the reload, the sidebar lists these projects as “Moved to {{distro}} host”. Choose “Use on this computer again” there to bring them back as they were before the move.',
-                { distro }
-              )}
-            </p>
+            {result.droppedForMappedDrives?.length ? (
+              <p data-testid="wsl-move-dropped-for-drives">
+                {t(
+                  'wslMove.result.droppedForMappedDrives',
+                  'Not moved, because their drive letter no longer points into {{distro}}: {{names}}. Check the drive, then move them again.',
+                  {
+                    distro,
+                    names: result.droppedForMappedDrives.map((project) => project.name).join(', ')
+                  }
+                )}
+              </p>
+            ) : null}
           </>
         ) : null}
         {result.outcome === 'reset' ? (
@@ -146,7 +151,7 @@ export function WslMoveResultBody({
           <div className="space-y-1">
             <p>{wslMoveRefusalMessage(result, distro, undefined, t)}</p>
             {result.reasons?.length ? (
-              <ul className="list-disc space-y-0.5 pl-5 text-xs text-muted-foreground">
+              <ul className="list-disc space-y-0.5 pl-5 text-xs text-muted-foreground wrap-anywhere">
                 {result.reasons.map((reason) => (
                   <li key={reason}>{reason}</li>
                 ))}

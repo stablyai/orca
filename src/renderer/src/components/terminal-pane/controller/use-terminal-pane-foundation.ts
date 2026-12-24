@@ -1,9 +1,13 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { useShallow } from 'zustand/react/shallow'
+import { shallow } from '@/store/shallow'
 import type { IDisposable } from '@xterm/xterm'
 import { useAppStore } from '../../../store/index'
+import { useAppStoreWithHostStatuses } from '../../../store/slices/runtime-status/views/use-runtime-status-view'
 import { hydrateRuntimeEnvironmentSshState } from '@/runtime/hosts/ssh/runtime-environment-ssh-state'
-import { LOCAL_EXECUTION_HOST_ID, type ExecutionHostId } from '../../../../../shared/execution-host'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '../../../../../shared/execution-host/execution-host'
 import type { TerminalKittyKeyboardModeTracker } from '../../../../../shared/terminal/protocol/input-modes/terminal-kitty-keyboard-mode-tracker'
 import type { PaneManager } from '@/lib/pane-manager/pane-manager'
 import type { PtyTransport } from '../pty-transport/pty-transport-types'
@@ -13,8 +17,8 @@ import type { CloseTerminalDialogCopyKind } from '../layout/close/CloseTerminalD
 import type { TerminalLinkActionRequest } from '../links/terminal-link-action-request'
 import { closeLinkActionRequest as closeTerminalLinkActionRequest } from '@/components/link-actions/link-action-request'
 import type { PreparedAgentSessionFork } from '../session-fork/terminal-agent-session-fork'
-import type { AgentSessionContinuationRequest } from '@/lib/agent-session/context/agent-session-continuation'
-import { createTerminalQuickCommandDraft } from '@/components/terminal-quick-commands/TerminalQuickCommandDialog'
+import type { AgentSessionContinuationRequest } from '../../../../../shared/agent-session/conversation-context/agent-session-continuation'
+import { createTerminalQuickCommandDraft } from '@/components/terminal-quick-commands/terminal-quick-command-dialog-draft'
 import { useDaemonActions } from '@/components/shared/useDaemonActions'
 import { useMobileOverlayTicks } from '../mobile-driver/use-mobile-overlay-ticks'
 import type { TerminalPaneProps } from './terminal-pane-types'
@@ -71,7 +75,10 @@ export function useTerminalPaneFoundation(props: TerminalPaneProps) {
     sshReconnectTargetId,
     sshReconnectTargetLabel,
     sshReconnectTargetRemoved
-  } = useAppStore(useShallow((store) => selectTerminalPaneHostState(store, worktreeId)))
+  } = useAppStoreWithHostStatuses(
+    (store, statuses) => selectTerminalPaneHostState(store, statuses, worktreeId),
+    shallow
+  )
   const sshReconnectOwnsTerminalErrors = Boolean(
     sshReconnectTargetId && sshReconnectStatus && sshReconnectStatus !== 'connected'
   )
@@ -137,10 +144,25 @@ export function useTerminalPaneFoundation(props: TerminalPaneProps) {
     Record<number, PaneProcessExit>
   >({})
   const handlePaneProcessDied = useCallback((processExit: PaneProcessExit) => {
-    setPaneProcessExitsByPaneId((current) => ({
-      ...current,
-      [processExit.paneId]: processExit
-    }))
+    setPaneProcessExitsByPaneId((current) => {
+      const shown = current[processExit.paneId]
+      // Every refused keystroke reports closed input again.
+      if (shown && processExit.reason === 'input-closed' && shown.ptyId === processExit.ptyId) {
+        return current
+      }
+      return { ...current, [processExit.paneId]: processExit }
+    })
+  }, [])
+  const clearPaneProcessExit = useCallback((paneId: number, ptyId?: string) => {
+    setPaneProcessExitsByPaneId((current) => {
+      const shown = current[paneId]
+      if (!shown || (ptyId !== undefined && shown.ptyId !== ptyId)) {
+        return current
+      }
+      const next = { ...current }
+      delete next[paneId]
+      return next
+    })
   }, [])
   const [ptyRecoveryStatesByPaneId, setPtyRecoveryStatesByPaneId] = useState<
     Record<number, VisiblePtyRecoveryState>
@@ -229,6 +251,7 @@ export function useTerminalPaneFoundation(props: TerminalPaneProps) {
     paneProcessExitsByPaneId,
     setPaneProcessExitsByPaneId,
     handlePaneProcessDied,
+    clearPaneProcessExit,
     setTerminalError,
     ptyRecoveryStatesByPaneId,
     setPtyRecoveryStatesByPaneId,

@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { track } from '../../telemetry/client'
-import type { EventProps } from '../../../shared/telemetry-events'
+import type { EventProps } from '../../../shared/telemetry/telemetry-event-classification'
 import type { DaemonAuditObservation } from './daemon-audit-classifier'
 import { PROTOCOL_VERSION } from '../protocol/daemon-protocol-version'
 
@@ -11,14 +11,6 @@ type AuditEligibilityCommonProperties = Omit<
   Extract<EventProps<'daemon_audit_eligibility'>, { exact_incarnation: 'unavailable' }>,
   'exact_incarnation'
 >
-
-export function trackDaemonAuditEligibility(observation: DaemonAuditObservation): void {
-  try {
-    track('daemon_audit_eligibility', auditEligibilityProperties(observation, hashLaunchNonce))
-  } catch {
-    // Audit telemetry cannot affect daemon availability.
-  }
-}
 
 export function createDaemonAuditEligibilityTracker(
   // Use monotonic time so clock corrections cannot postpone heartbeats.

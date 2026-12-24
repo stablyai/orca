@@ -4,10 +4,10 @@ import type {
   OrcadMigrationManifestSource
 } from '../../../../../shared/orcad-migration/orcad-migration-manifest'
 import type { OrcadMigrationDependencyKind } from '../../../../../shared/orcad-migration/orcad-migration-preflight'
-import type { PersistedState } from '../../../../../shared/persisted-state-types'
+import type { PersistedState } from '../../../../../shared/orca-profiles/persisted-state-types'
 import type { TerminalScrollbackSnapshotStorage } from '../../../../pty/scrollback/terminal-scrollback-snapshots'
-import { projectHostSetupProjectionFromRepos } from '../../../../../shared/project-host-setup-projection'
-import { isEmptyRetiredNameRegistry } from '../../../../../shared/worktree/retired-name-registry'
+import { projectHostSetupProjectionFromRepos } from '../../../../../shared/project/host-setup/project-host-setup-projection'
+import { isEmptyRetiredNameRegistry } from '../../../../../shared/worktree/naming/retired-name-registry'
 import { getRepoIdFromWorktreeId } from '../../../../../shared/worktree/id'
 import { toOrcadDestinationRepository } from '../../destination/orcad-destination-catalog-projection'
 import { collectOrcadMigrationRetiredWorktreeNamespaces } from '../worktrees/orcad-source-retired-worktree-names'
@@ -22,7 +22,7 @@ import {
 import { collectOrcadMigrationSourceClientState } from '../clients/orcad-source-client-state'
 import { inspectOrcadSourceWorktreeMetadata } from '../worktrees/orcad-source-worktree-metadata'
 import { compareKeys } from '../catalog/orcad-source-key-order'
-import { assertNoCrossStoreLinkedWorkspaceInMove } from '../../../../../shared/worktree/cross-store-lineage-move-refusal'
+import { assertNoCrossStoreLinkedWorkspaceInMove } from '../../../../../shared/worktree/lineage/cross-store-lineage-move-refusal'
 
 export const ORCAD_MIGRATION_TRANSFERRED_DORMANT_KINDS = [
   'worktree-metadata',
@@ -47,6 +47,8 @@ export type OrcadMigrationSourceDormantInspection = {
   blockedSessionItems: string[]
   /** Automations that move once their in-flight run finishes. */
   runningAutomationItems: string[]
+  /** Their share of `blockedCounts` and their unfinished runs: a wait, not a refusal, for a WSL move. */
+  inFlightAutomations: { automations: number; runs: number; runIds: string[] }
   /** Retained on this desktop after confirmed "Move anyway". */
   leftBehindItems: string[]
   /** Automations a local WSL move carries disabled, to re-enable on the host once it commits. */
@@ -259,6 +261,9 @@ export function collectOrcadMigrationSourceDormantState(
       : automationState.runningAutomationNames.map(
           (name) => `${name} is running; wait for it to finish, then connect again`
         ),
+    inFlightAutomations: leaveBehind
+      ? { automations: 0, runs: 0, runIds: [] }
+      : automationState.inFlight,
     leftBehindItems,
     automationsEnabledAtSource: automationState.enabledAtSourceIds
   }

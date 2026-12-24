@@ -4,10 +4,11 @@
  * moved distro changes, through the same rewrite the manifest was built with.
  */
 import { getRepoIdFromWorktreeId } from '../../../../shared/worktree/id'
+import { wslMoveCutoverScope } from '../../../../shared/wsl-move/wsl-move-cutover'
 import {
   normalizeWorkspaceSessionKeyToWorkspaceId,
   parseWorkspaceKey
-} from '../../../../shared/workspace-scope'
+} from '../../../../shared/workspace/identity/workspace-scope'
 import { rewriteOrcadMigrationWorktreeId } from '../../migrating-orcad-catalog/path-rewrite/orcad-migration-path-rewrite'
 import type { WslMoveDesktopRewriteContext } from './wsl-move-desktop-rewrite-stores'
 
@@ -23,9 +24,9 @@ export type WslMoveRewriteScope = {
 }
 
 export function wslMoveRewriteScope(context: WslMoveDesktopRewriteContext): WslMoveRewriteScope {
-  const { source } = context.cutover.manifest
-  const repoIds = new Set(source.scopeRepoIds)
-  const folderWorkspaceIds = new Set(source.scopeFolderWorkspaceIds)
+  const scope = wslMoveCutoverScope(context.cutover)
+  const repoIds = new Set(scope.repoIds)
+  const folderWorkspaceIds = new Set(scope.folderWorkspaceIds)
   return {
     inScope: (owner) => {
       const parsed = parseWorkspaceKey(owner)

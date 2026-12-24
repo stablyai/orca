@@ -12,9 +12,11 @@ import type {
 } from './agent-status-child-work-evidence'
 import {
   applyAgentChildWorkLive,
+  applyResultModel,
   settleAgentChildWork,
   agentChildWorkRunVerdict,
   type AgentChildWorkEvidenceContext,
+  type AgentChildWorkLiveAdmissionObserver,
   type AgentChildWorkReconcileOutcome
 } from './agent-status-child-work-evidence-admission'
 import {
@@ -27,6 +29,8 @@ import {
 export type AgentChildWorkReconcileInput = AgentChildWorkEvidenceScope & {
   admission: AgentChildWorkAdmission
   evidence: readonly AgentChildWorkEvidence[]
+  /** Only provider live edges reach it; synthesized operation updates never do. */
+  liveAdmission?: AgentChildWorkLiveAdmissionObserver
 }
 
 type ReconcileContext = AgentChildWorkEvidenceContext
@@ -47,6 +51,7 @@ function applyEnded(ctx: ReconcileContext, edge: AgentChildWorkEndedEvidence): v
   }
   // Admission preserves definite outcomes against unknown evidence and refuses contradictory definite endings as stale-invocation.
   settleAgentChildWork(ctx, existing, edge.outcome, edge.observedAt, {
+    ...(edge.effort !== undefined ? { effort: edge.effort } : {}),
     ...(edge.lastMessage !== undefined ? { lastMessage: edge.lastMessage } : {}),
     ...(edge.totalTokens !== undefined ? { totalTokens: edge.totalTokens } : {})
   })
@@ -70,7 +75,7 @@ function applyStopAcknowledged(
   }
 }
 
-/** A live child's current operation, and nothing else about it. */
+/** A live child's current operation and the model it runs on, and nothing else about it. */
 function applyOperation(ctx: ReconcileContext, edge: AgentChildWorkOperationEvidence): void {
   const resolution = resolveAgentChildWorkHandle(
     ctx,
@@ -93,7 +98,8 @@ function applyOperation(ctx: ReconcileContext, edge: AgentChildWorkOperationEvid
       residency: record.residency,
       state: record.state,
       stoppable: record.stoppable,
-      operation: edge.operation
+      operation: edge.operation,
+      ...(edge.model !== undefined ? { model: edge.model } : {})
     },
     edge.observedAt,
     false
@@ -157,9 +163,17 @@ export function reconcileAgentChildWorkEvidence(
       continue
     }
     if (edge.type === 'live') {
-      applyAgentChildWorkLive(ctx, edge.child, edge.observedAt, edge.restart === true)
+      applyAgentChildWorkLive(
+        ctx,
+        edge.child,
+        edge.observedAt,
+        edge.restart === true,
+        input.liveAdmission
+      )
     } else if (edge.type === 'operation') {
       applyOperation(ctx, edge)
+    } else if (edge.type === 'result-model') {
+      applyResultModel(ctx, edge)
     } else if (edge.type === 'ended') {
       applyEnded(ctx, edge)
     } else if (edge.type === 'removed') {

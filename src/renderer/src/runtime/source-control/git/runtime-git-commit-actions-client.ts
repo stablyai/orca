@@ -1,7 +1,9 @@
+import type { GitAbortOperationRequest } from '../../../../../shared/git/status/git-status-types'
 import type {
   GitCommitAction,
   GitCommitActionResult
 } from '../../../../../shared/git/commands/git-commit-action'
+import { GIT_WRITE_RPC_RESPONSE_TIMEOUT_MS } from '../../../../../shared/git/commands/git-write-rpc-timeout'
 import { resolveLocalWorktreePath, type RuntimeGitContext } from './runtime-git-client-context'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-selector'
@@ -21,7 +23,7 @@ export async function createRuntimeGitBranch(
       startPoint
     })
   }
-  return callRuntimeRpc(
+  return callRuntimeRpc<GitCommitActionResult>(
     context.target,
     'git.createBranch',
     {
@@ -46,11 +48,11 @@ export async function cherryPickRuntimeGit(
       commitId
     })
   }
-  return callRuntimeRpc(
+  return callRuntimeRpc<GitCommitActionResult>(
     context.target,
     'git.cherryPick',
     { worktree: toRuntimeWorktreeSelector(context.worktreeId), commitId },
-    { timeoutMs: 30_000, beforeSend }
+    { timeoutMs: 30_000, responseTimeoutMs: GIT_WRITE_RPC_RESPONSE_TIMEOUT_MS, beforeSend }
   )
 }
 
@@ -67,29 +69,35 @@ export async function revertRuntimeGit(
       commitId
     })
   }
-  return callRuntimeRpc(
+  return callRuntimeRpc<GitCommitActionResult>(
     context.target,
     'git.revert',
     { worktree: toRuntimeWorktreeSelector(context.worktreeId), commitId },
-    { timeoutMs: 30_000, beforeSend }
+    { timeoutMs: 30_000, responseTimeoutMs: GIT_WRITE_RPC_RESPONSE_TIMEOUT_MS, beforeSend }
   )
 }
 
 export async function sequencerAbortRuntimeGit(
   context: RuntimeGitContext,
-  operation: GitCommitAction
+  operation: GitCommitAction,
+  request: GitAbortOperationRequest = {}
 ): Promise<void> {
+  const expected = request.expectedRunIdentity
+    ? { expectedRunIdentity: request.expectedRunIdentity }
+    : {}
   if (context.target.kind === 'local' || !context.worktreeId) {
     return window.api.git.sequencerAbort({
       worktreePath: resolveLocalWorktreePath(context),
       connectionId: context.connectionId,
-      operation
+      operation,
+      ...expected
     })
   }
+  // Older servers drop the unknown field and abort as before.
   await callRuntimeRpc(
     context.target,
     'git.sequencerAbort',
-    { worktree: toRuntimeWorktreeSelector(context.worktreeId), operation },
+    { worktree: toRuntimeWorktreeSelector(context.worktreeId), operation, ...expected },
     { timeoutMs: 30_000 }
   )
 }
@@ -109,7 +117,7 @@ export async function sequencerContinueRuntimeGit(
     context.target,
     'git.sequencerContinue',
     { worktree: toRuntimeWorktreeSelector(context.worktreeId), operation },
-    { timeoutMs: 30_000 }
+    { timeoutMs: 30_000, responseTimeoutMs: GIT_WRITE_RPC_RESPONSE_TIMEOUT_MS }
   )
   return typeof result === 'object' && result !== null && 'outcome' in result ? result : undefined
 }

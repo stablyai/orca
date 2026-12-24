@@ -41,10 +41,12 @@ export type AgentChildWorkObservationFields = {
   description?: string
   agentType?: string
   model?: string
+  effort?: string
   totalTokens?: number
   providerTiming?: AgentChildWorkProviderTiming
   parentChildWorkId?: AgentChildWorkId
   residency?: AgentChildWorkResidency
+  startUnsaved?: true
   /** Clamp observedAt to the child evidence window; settled/idle/unverifiable states cannot retain operations. */
   operation?: AgentChildWorkOperation
   lastMessage?: string

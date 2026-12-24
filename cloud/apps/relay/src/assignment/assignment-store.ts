@@ -249,8 +249,6 @@ export type RegionalRehomeAttempt = AssignmentIdentity & {
   sendAttempts: number
 }
 
-export type RegionalHostDrainOutcome = 'accepted' | 'already-accepted' | 'host-not-connected'
-
 export type RegionalRehomeFleetSafety = RegionalRehomeSafetySnapshot & {
   requiredCells: number
   missingCells: number
@@ -478,11 +476,6 @@ const ROLL_ISOLATION_STAMP_MAX_AGE_MS = 2 * 60 * 60_000
 const REGION_PREFERENCE_RETENTION_MS = 30 * 24 * 60 * 60_000
 const REGIONAL_REHOME_UNREGISTERED_REFRESH_MS = 5 * 60_000
 const REGIONAL_REHOME_MAX_REFRESH_MS = 24 * 60 * 60_000
-// Drain grace is enforced by session-scoped cell state that any control
-// reconnect sheds, so receipted attempts can stall dual-homed past grace;
-// redrains re-dispatch them with the elapsed (zero) grace until they detach.
-export const REGIONAL_REHOME_REDRAIN_INTERVAL_MS = 60_000
-export const REGIONAL_REHOME_REDRAIN_SEND_LIMIT = 20
 export const REGIONAL_REHOME_QUARANTINE_FAILURES = 3
 export const REGIONAL_REHOME_QUARANTINE_MS = 15 * 60_000
 const REGIONAL_REHOME_QUARANTINE_EXCLUSION_LIMIT = 50
@@ -826,7 +819,7 @@ export class RelayAssignmentStore {
     await this.database.transaction(async (transaction) => {
       if (admitMode === 'reserve') {
         // One locked read per table: Postgres refuses FOR UPDATE on a UNION.
-        const openFlows: Array<[string, string, unknown[]]> = [
+        const openFlows: [string, string, unknown[]][] = [
           [
             'migration',
             `SELECT user_id FROM relay_assignment_migrations
@@ -4376,7 +4369,7 @@ export class RelayAssignmentStore {
   ): Promise<ControlRenewalOutcome[]> {
     const now = this.now()
     const outcomes = new Array<ControlRenewalOutcome>(rows.length)
-    const accepted: Array<ControlRenewalRequest & { index: number }> = []
+    const accepted: (ControlRenewalRequest & { index: number })[] = []
     for (const [index, row] of rows.entries()) {
       const rejection = controlRenewalRejection(row, now)
       if (rejection) outcomes[index] = rejection

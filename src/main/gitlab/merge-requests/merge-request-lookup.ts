@@ -2,17 +2,16 @@ import { getReviewBranchSource } from '../../github/client/lookup/tracked-upstre
 import { createGitLabBranchDiscovery } from './branch-review-discovery'
 import { resolveReviewSourceProject } from './branch-review-source'
 import { forgetReviewProjectIdentity } from './review-project-identity'
-import { mergedMRContainsHead, forgetMergedMRCommitMembership } from './merged-mr-commit-membership'
-import { readCurrentReviewHead } from '../../source-control/review-current-head'
-import { shouldHideMergedImplicitReview } from '../../source-control/branch-review-selection'
+import { forgetMergedMRCommitMembership } from './merged-mr-commit-membership'
+import { isStaleCompletedImplicitMR } from './completed-mr-visibility'
 import {
   getRemoteHeadBranchName,
   getRepoDefaultBranchName,
   shouldHideNonOpenReviewOnDefaultBranch
 } from '../../source-control/repo-default-branch'
-import { extractExecError } from '../../git/exec-error'
+import { extractExecError } from '../../git/command-runner/process-capture/exec-error'
 import { classifyGlabError } from '../requests/glab-error-classification'
-import type { MRInfo } from '../../../shared/gitlab-types'
+import type { MRInfo } from '../../../shared/gitlab/gitlab-types'
 import { derivePipelineStatus, mapMRInfo } from '../requests/gitlab-response-mapping'
 import { acquire, release } from '../requests/glab-request-admission'
 import { getGlabKnownHosts } from '../projects/gitlab-known-host-probe'
@@ -21,8 +20,7 @@ import {
   glabHostnameArgs,
   glabRepoExecOptions
 } from '../projects/gitlab-project-ref-resolution'
-import { glabExecFileAsync } from '../../git/command-runner/glab-exec-file'
-import type { ProjectRef } from '../projects/project-ref-parser'
+import { glabExecFileAsync } from '../../git/command-runner/hosted-cli/glab-exec-file'
 import { encodedProject } from '../projects/project-path-encoding'
 import {
   hasHostedReviewLocalGitOptions,
@@ -41,16 +39,6 @@ function hostedReviewLocalGitOptionArgs(
   options: HostedReviewExecutionOptions = {}
 ): [] | [HostedReviewLocalGitOptions] {
   return hasHostedReviewLocalGitOptions(options) ? [getHostedReviewLocalGitOptions(options)] : []
-}
-
-export async function getProjectSlug(
-  repoPath: string,
-  connectionId?: string | null,
-  options: HostedReviewExecutionOptions = {}
-): Promise<ProjectRef | null> {
-  const localGitArgs = hostedReviewLocalGitOptionArgs(options)
-  const knownHosts = await getGlabKnownHosts(connectionId, localGitArgs[0])
-  return getProjectRef(repoPath, knownHosts, connectionId, ...localGitArgs)
 }
 
 /** Failures and confirmed absence return null. */
@@ -80,6 +68,10 @@ export async function getMergeRequest(
     const data = JSON.parse(stdout) as Parameters<typeof mapMRInfo>[0] & {
       head_pipeline?: { status?: string } | null
       pipeline?: { status?: string } | null
+    }
+    // glab serializes GitLab's null changes_count as ''.
+    if (data.changes_count === '') {
+      data.changes_count = null
     }
     // Why: older GitLab instances expose `pipeline` instead of `head_pipeline`; try both.
     const pipelineStatus = derivePipelineStatus(data.head_pipeline ?? data.pipeline ?? null)
@@ -130,10 +122,8 @@ export async function getMergeRequestForBranch(
         source_branch?: string
         diff_refs?: unknown
       } = JSON.parse(stdout)
-      return {
-        raw,
-        info: mapMRInfo(raw, derivePipelineStatus(raw.head_pipeline ?? raw.pipeline ?? null))
-      }
+      const pipelineStatus = derivePipelineStatus(raw.head_pipeline ?? raw.pipeline ?? null)
+      return { raw, info: { ...mapMRInfo(raw, pipelineStatus), projectRef } }
     }
     if (typeof linkedMRIid === 'number') {
       return (await fetchByIid(linkedMRIid)).info
@@ -202,48 +192,30 @@ export async function getMergeRequestForBranch(
         ) {
           throw new Error('GitLab merge request identity changed during lookup')
         }
-        if (info.state === 'merged') {
-          const currentHead =
-            options.currentHeadOid?.trim() ||
-            (await readCurrentReviewHead(repoPath, connectionId, localGitOptions))
-          if (shouldHideMergedImplicitReview(info.state, linkedMRIid, info.headSha, currentHead)) {
-            if (!currentHead) {
-              return null
-            }
-            const targetProjectId = raw.target_project_id ?? raw.project_id
-            if (
-              !Number.isSafeInteger(targetProjectId) ||
-              !targetProjectId ||
-              targetProjectId <= 0
-            ) {
-              throw new Error('Invalid GitLab target project identity')
-            }
-            if (
-              (await mergedMRContainsHead({
-                repoPath,
-                project: projectRef,
-                targetProjectId,
-                iid: info.number,
-                headOid: currentHead,
-                revisionHeadSha: info.headSha,
-                diffRefs: raw.diff_refs,
-                connectionId,
-                localGitOptions,
-                userRefresh: options.userRefresh
-              })) !== 'contained'
-            ) {
-              return null
-            }
-          }
-        }
+        // Why: the default-branch guard hides every non-open MR from its cached branch name, so it
+        // runs before the stale check, which costs glab reads while holding an admission slot.
         if (
-          !(await shouldHideNonOpenReviewOnDefaultBranch({
+          await shouldHideNonOpenReviewOnDefaultBranch({
             state: info.state,
             reviewNumber: info.number,
             branchName,
             repoPath,
             connectionId,
             localGitOptions
+          })
+        ) {
+          return null
+        }
+        if (
+          !(await isStaleCompletedImplicitMR({
+            repoPath,
+            project: projectRef,
+            info,
+            raw,
+            currentHeadOid: options.currentHeadOid,
+            connectionId,
+            localGitOptions,
+            userRefresh: options.userRefresh
           }))
         ) {
           return info
@@ -269,21 +241,20 @@ export async function getMergeRequestForBranch(
       [detail.stderr, detail.stdout, error instanceof Error ? error.message : ''].join('\n')
     ).type
     if (
-      kind === 'not_found' ||
-      kind === 'permission_denied' ||
-      /HTTP\s+401|unauthorized/i.test(
-        [detail.stderr, detail.stdout, error instanceof Error ? error.message : ''].join('\n')
-      )
+      (kind === 'not_found' ||
+        kind === 'permission_denied' ||
+        /HTTP\s+401|unauthorized/i.test(
+          [detail.stderr, detail.stdout, error instanceof Error ? error.message : ''].join('\n')
+        )) &&
+      membershipTargetId !== undefined
     ) {
-      if (membershipTargetId !== undefined) {
-        forgetMergedMRCommitMembership({
-          targetProjectId: membershipTargetId,
-          repoPath,
-          project: projectRef,
-          connectionId,
-          localGitOptions
-        })
-      }
+      forgetMergedMRCommitMembership({
+        targetProjectId: membershipTargetId,
+        repoPath,
+        project: projectRef,
+        connectionId,
+        localGitOptions
+      })
     }
     if (throwOnFailure) {
       throw error

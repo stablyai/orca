@@ -2,6 +2,7 @@ import {
   coldRestorePayloadFromInfo,
   type ColdRestorePayload
 } from '../../history/restoration/cold-restore-payload-cache'
+import { loadHeadlessEmulator } from '../../emulation/headless-emulator-loader'
 import { isUnknownRequestTypeError } from '../../endpoint/identity/daemon-endpoint-errors'
 import { GET_SIZE_PROTOCOL_VERSION } from '../../protocol/daemon-protocol-version'
 import { readDaemonAppliedPtySize, type DaemonAppliedPtySize } from './daemon-pty-applied-size'
@@ -15,8 +16,8 @@ import { logSleepFolderRead, readDaemonWslSleepCwdWithFacts } from '../wsl/daemo
 import * as unlistedSession from '../routing/daemon-unlisted-session'
 import { SessionNotFoundError } from '../../protocol/daemon-errors'
 import type { ListSessionsResult } from '../../protocol/daemon-rpc-contract'
-import { resolveSafePtyDefaultCwd } from '../../../providers/pty-default-cwd'
-import type { PtySpawnResult } from '../../../providers/pty-provider-contract'
+import { resolveSafePtyDefaultCwd } from '../../../providers/working-directory/default-cwd'
+import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
 
 export const LIVENESS_PROBE_TIMEOUT_MS = 2_000
 
@@ -119,6 +120,8 @@ export abstract class DaemonPtySessionControl extends DaemonPtySessionInput {
     const shutdown = Promise.resolve().then(async () => {
       // Outside the spawn lock, which adopting the session's history takes itself.
       await this.ensureConnected(opts.deadlineMs)
+      // An import failure must leave the PTY and its pending output untouched.
+      await loadHeadlessEmulator()
       await this.adoptListedSessionForSleep(id, opts.deadlineMs).catch(() => {})
       await this.withHistorySpawnLock(id, () => this.shutdownWithHistoryLock(id, opts))
     })
@@ -241,6 +244,7 @@ export abstract class DaemonPtySessionControl extends DaemonPtySessionInput {
   ): Promise<void> {
     this.ptyInventory.retire(id, this.ptyInventory.currentIncarnation(id))
     this.activeSessionIds.delete(id)
+    this.focusTracker.forget(id)
     this.hostLossSessionIds.delete(id)
     this.clearSessionAwaitingDaemonRecovery(id)
     this.dirtySessionVersions.delete(id)
