@@ -401,6 +401,14 @@
     }
   },
   "chat": {
+    "turnEffects": {
+      "automationUpdated": "{{name}} · mise à jour",
+      "automationCreated": "{{name}} · créée",
+      "title": "Ce qui a changé",
+      "remembered_one": "{{count}} information mémorisée",
+      "remembered_other": "{{count}} informations mémorisées",
+      "remembered_many": "{{count}} informations mémorisées"
+    },
     "card": {
       "savedForLater": "{{what}} · enregistré pour plus tard",
       "moreOptions": "Plus d’options",
@@ -8279,6 +8287,25 @@
     },
     "items": {
       "chat": {
+        "card": {
+          "byYou": "par vous",
+          "byAnotherAgent": "par un autre agent",
+          "inChat": "dans {{chat}}",
+          "newStatus": "Nouveau · {{status}}",
+          "forOwner": "pour {{name}}",
+          "commented": "Commentaire ajouté · {{status}}",
+          "linkedTo": "Lien ajouté : {{name}} · {{status}}",
+          "linked": "Lien ajouté · {{status}}",
+          "itemsAdded_one": "{{count}} élément ajouté",
+          "itemsAdded_other": "{{count}} éléments ajoutés",
+          "itemsAdded_many": "{{count}} éléments ajoutés",
+          "itemsDone_one": "{{count}} élément terminé",
+          "itemsDone_other": "{{count}} éléments terminés",
+          "itemsDone_many": "{{count}} éléments terminés",
+          "itemsUpdated_one": "{{count}} élément mis à jour",
+          "itemsUpdated_other": "{{count}} éléments mis à jour",
+          "itemsUpdated_many": "{{count}} éléments mis à jour"
+        },
         "opensInItems": "S’ouvre dans Éléments",
         "marked": "A appliqué le statut « Terminé » à {{items}}",
         "canceled": "A annulé {{items}}",
