@@ -1066,6 +1066,7 @@
       },
       "dockUnreadBadge": {
         "label": "Dock 아이콘에 읽지 않은 항목 수 표시",
+        "taskbarLabel": "작업 표시줄 아이콘에 읽지 않은 항목 수 표시",
         "description": "읽지 않은 활동이 있는 워크스페이스 수를 표시합니다. 기본적으로 꺼져 있습니다.",
         "search": {
           "dock": "dock",
@@ -24903,6 +24904,13 @@
         "turnDiffsSearchEdits": "편집",
         "promptSuggestionsTitle": "추천 프롬프트",
         "promptSuggestionsCopy": "Tab 키로 수락하세요. 제안마다 Claude 또는 Codex 요청이 추가로 발생합니다.",
+        "promptSuggestionsFallbackTitle": "다른 에이전트에 다음 프롬프트 제안",
+        "promptSuggestionsFallbackCopy": "활성화된 에이전트에 빠른 추가 요청을 보내 Antigravity, OpenCode, Grok 등 ACP 채팅의 다음 프롬프트를 예측합니다.",
+        "promptSuggestionsFallbackRemoteCopy": "{{host}}에서 Antigravity, OpenCode, Grok 등 ACP 채팅의 다음 프롬프트를 예측합니다. {{host}}에서 ‘추천 프롬프트’를 켜야 합니다.",
+        "promptSuggestionsPredictorTitle": "제안 생성 에이전트",
+        "promptSuggestionsPredictorCopy": "활성화된 에이전트 중 사용 가능할 때 추가 요청으로 제안을 생성할 에이전트를 선택합니다. Claude와 Codex 채팅에서는 항상 자체 제안을 사용합니다.",
+        "promptSuggestionsPredictorAuto": "자동(사용 가능한 가장 빠른 에이전트)",
+        "promptSuggestionsPredictorDisabled": "{{agent}} (비활성화됨)",
         "promptSuggestionsSearchNext": "다음 프롬프트",
         "promptSuggestionsSearchGhost": "고스트 텍스트",
         "usageLimitContinueForcedBySwitching": "계정 자동 전환이 켜져 있는 동안 항상 켜집니다.",
@@ -25154,6 +25162,7 @@
         "orcaYamlApprovalDescription": "저장소의 공유 스크립트가 확인 메시지 없이 실행될 수 있도록 승인합니다.",
         "orcaYamlApprovalTitle": "orca.yaml 스크립트",
         "orcaYamlApproved": "승인됨",
+        "orcaYamlApprovalUnavailable": "서버 승인 상태 확인 불가",
         "orcaYamlNeedsApproval": "승인 필요",
         "revokeOrcaYamlApproval": "승인 철회",
         "revokeOrcaYamlApprovalAria": "orca.yaml 스크립트 승인 철회",
@@ -28792,6 +28801,11 @@
     "itemLabel": "{{number}} — {{title}}"
   },
   "projectViews": {
+    "hiddenByRepoScope": "저장소 범위로 인해 {{count}}개 숨김",
+    "empty": {
+      "unmatchedRepos_other": "저장소가 Orca에 추가되지 않았거나 일치하는 GitHub 원격 저장소를 찾을 수 없어 항목 {{count}}개가 숨겨졌습니다.",
+      "unselectedRepos_other": "저장소가 Orca에서 선택되지 않아 항목 {{count}}개가 숨겨졌습니다."
+    },
     "layout": {
       "board": "보드",
       "roadmap": "로드맵",
