@@ -16,7 +16,11 @@ export abstract class AgentHookServerIngestLaunch extends AgentHookServerModelWa
     if (!parsedPaneKey || paneKey.length > MAX_PANE_KEY_LEN) {
       return
     }
-    const worktreeId = this.filedHookWorkspace(paneKey, event.worktreeId?.trim() || undefined, null)
+    const worktreeId = this.rowFiling.workspaceFor(
+      paneKey,
+      event.worktreeId?.trim() || undefined,
+      null
+    )
     if (worktreeId === null) {
       return
     }
