@@ -210,7 +210,7 @@ function DuoFoldControls({
       }}
     >
       {poses.map(({ angle, icon: Icon, label }) => (
-        <ToggleGroupItem key={angle} value={String(angle)} className="gap-1 px-1">
+        <ToggleGroupItem key={angle} value={String(angle)}>
           <Icon className="hidden size-3.5 @sm:inline" />
           {label}
           <span className="hidden @md:inline">{angle}°</span>

@@ -60,19 +60,18 @@ export function useEmulatorPaneControls(worktreeId: string, onRotateSettled?: ()
             command: `fold ${command.hinge}`,
             worktree: worktreeId
           })
-          return
+        } else {
+          const { view } = command
+          const landscape = view
+            ? view === 'landscape_left' || view === 'landscape_right'
+            : visualOrientation === 'landscape'
+          const orientation = landscape ? 'portrait' : 'landscape_left'
+          await callRuntimeRpc(target, 'emulator.rotate', { orientation, worktree: worktreeId })
+          if (!view && deviceEpochRef.current === epoch) {
+            setVisualOrientation(orientation === 'landscape_left' ? 'landscape' : 'portrait')
+            onRotateSettled?.()
+          }
         }
-        const { view } = command
-        const landscape = view
-          ? view === 'landscape_left' || view === 'landscape_right'
-          : visualOrientation === 'landscape'
-        const orientation = landscape ? 'portrait' : 'landscape_left'
-        await callRuntimeRpc(target, 'emulator.rotate', { orientation, worktree: worktreeId })
-        if (view || deviceEpochRef.current !== epoch) {
-          return
-        }
-        setVisualOrientation(orientation === 'landscape_left' ? 'landscape' : 'portrait')
-        onRotateSettled?.()
       } catch (error) {
         if (deviceEpochRef.current === epoch) {
           toast.error(
@@ -82,10 +81,9 @@ export function useEmulatorPaneControls(worktreeId: string, onRotateSettled?: ()
             )
           )
         }
-      } finally {
-        if (deviceEpochRef.current === epoch) {
-          setChangingPose(false)
-        }
+      }
+      if (deviceEpochRef.current === epoch) {
+        setChangingPose(false)
       }
     },
     [onRotateSettled, visualOrientation, worktreeId]
