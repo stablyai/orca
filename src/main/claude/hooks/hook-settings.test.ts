@@ -2,6 +2,7 @@ import { win32 } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type {
   HookCommandConfig,
+  HookDefinition,
   HooksConfig
 } from '../../agent-hooks/installation/configuration/hook-config-schema'
 import { claudeAcceptsExecFormHooks } from '../cli-capabilities/claude-hook-event-versions'
@@ -213,6 +214,20 @@ describe('Claude UserPromptSubmit async across unknown version probes', () => {
       expect(promptHooks(explicitFalse)).toEqual([
         userHook,
         { ...target.hookFor('UserPromptSubmit'), async: false }
+      ])
+
+      const besideMalformed = merge({
+        hooks: {
+          UserPromptSubmit: [
+            null,
+            { hooks: [null, { ...target.hookFor('UserPromptSubmit', '2.1.280'), async: true }] }
+          ] as unknown as HookDefinition[]
+        }
+      })
+      expect(besideMalformed.hooks?.UserPromptSubmit).toEqual([
+        null,
+        { hooks: [null] },
+        { hooks: [{ ...target.hookFor('UserPromptSubmit'), async: true }] }
       ])
     }
   })
