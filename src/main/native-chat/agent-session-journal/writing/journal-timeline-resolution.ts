@@ -64,6 +64,7 @@ type TimelineItemResolution =
       body: AgentJournalItemBody
       absentItemId: string
     }
+  | timeline.MissingMcpAppResolution
   | timeline.UrlApprovalSubjectResolution
   | { kind: 'acp-loss-warning'; identity: AgentJournalItemIdentity; body: AgentJournalItemBody }
   | {
@@ -164,6 +165,8 @@ function resolveTimelineItem(
       return view.item(resolution.absentItemId)
         ? nothing
         : resolved({ identity: resolution.identity, body: resolution.body })
+    case 'missing-mcp-app':
+      return resolved(timeline.resolveMissingMcpApp(view, resolution))
     case 'approval-subject':
       return resolved(timeline.resolveUrlApprovalSubject(view, resolution))
     case 'acp-loss-warning': {
