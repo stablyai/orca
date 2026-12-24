@@ -5,6 +5,7 @@ import type { BotGroup } from '../../../../shared/bots/bot-group'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import {
   workspaceIdentityOf,
+  type WindowClaims,
   type WindowOwnershipSnapshot
 } from '../../../../shared/window-ownership/window-claims'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
@@ -42,7 +43,85 @@ function makeGroupEntry(id: string): BotSidebarSelectionEntry {
   return { kind: 'group', id: `local/${id}`, group, home }
 }
 
+function makeBotWindow(windowKey: string, botIds: readonly string[]): WindowClaims {
+  return {
+    windowKey,
+    claims: botIds.map((botId) => ({
+      kind: 'bot',
+      hostId: LOCAL_EXECUTION_HOST_ID,
+      homeWorkspaceKey: folderWorkspaceKey(`home-${botId}`),
+      botId
+    }))
+  }
+}
+
 describe('resolveBotBatchMenuPlan', () => {
+  it('names each held bot once however many bots are selected', () => {
+    const described: string[] = []
+    const plan = resolveBotBatchMenuPlan({
+      entries: ['a', 'b', 'c', 'd', 'e'].map(makeBotEntry),
+      snapshot: {
+        claims: [makeBotWindow('win-1', ['held-1', 'held-2']), makeBotWindow('win-2', ['held-3'])],
+        ownerByWorkspace: {}
+      },
+      thisWindowKey: 'main',
+      notificationsMutedByWorktree: {},
+      isHostOffline: () => false,
+      isSharedHost: () => false,
+      describeClaim: (claim) => {
+        const label = claim.kind === 'bot' ? claim.botId : ''
+        described.push(label)
+        return label
+      }
+    })
+
+    expect(plan.moveDestinations.map((d) => d.label)).toEqual(['held-1, held-2', 'held-3'])
+    expect(described).toEqual(['held-1', 'held-2', 'held-3'])
+  })
+
+  it('lists every window for a selection spread over this window, another window and a group', () => {
+    const names: Record<string, string> = {
+      here: 'Here',
+      there: 'There (studio-mac)',
+      'big-1': 'One',
+      'big-2': 'Two',
+      'big-3': 'Three'
+    }
+    const plan = resolveBotBatchMenuPlan({
+      entries: [makeBotEntry('here'), makeBotEntry('there'), makeGroupEntry('group')],
+      snapshot: {
+        claims: [
+          makeBotWindow('win-here', ['here']),
+          makeBotWindow('win-there', ['there']),
+          makeBotWindow('win-big', ['big-1', 'big-2', 'big-3', 'big-4', 'big-5']),
+          makeBotWindow('win-unnamed', ['unknown'])
+        ],
+        ownerByWorkspace: {}
+      },
+      thisWindowKey: 'win-here',
+      notificationsMutedByWorktree: {},
+      isHostOffline: () => false,
+      isSharedHost: () => false,
+      describeClaim: (claim) => (claim.kind === 'bot' ? (names[claim.botId] ?? null) : null),
+      formatOverflow: (count) => `plus ${count}`,
+      fallbackWindowLabel: (windowKey) => `Window ${windowKey}`
+    })
+
+    expect(plan.moveDestinations).toEqual([
+      { kind: 'bot', windowKey: 'win-there', label: 'There (studio-mac)', action: 'claim' },
+      {
+        kind: 'bot',
+        windowKey: 'win-big',
+        label: 'One, Two, Three plus 2',
+        namesLabel: 'One, Two, Three',
+        overflowLabel: 'plus 2',
+        action: 'claim'
+      },
+      { kind: 'bot', windowKey: 'win-unnamed', label: 'Window win-unnamed', action: 'claim' },
+      { kind: 'bot', windowKey: 'win-here', label: 'Here', action: 'claim' }
+    ])
+  })
+
   it('includes group chats in mixed selections and computes shared Move to Window destinations', () => {
     const botA = makeBotEntry('bot-a')
     const groupRoom = makeGroupEntry('group-studio')

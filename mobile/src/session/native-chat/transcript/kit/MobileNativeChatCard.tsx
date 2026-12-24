@@ -39,8 +39,13 @@ import {
 
 export type MobileNativeChatCardMaybeAction = MobileNativeChatCardAction | null | undefined | false
 
-/** Why the card is stuck, or why the last press was refused, in place of its line. */
-export type MobileNativeChatCardProblem = { tone: 'red' | 'amber'; text: ReactNode }
+/** Why the card is stuck, or why the last press was refused, in place of its line (unless `keepText`). */
+export type MobileNativeChatCardProblem = {
+  tone: 'red' | 'amber'
+  text: ReactNode
+  /** Keeps the card's `text` line visible and announced above the problem instead of replacing it. */
+  keepText?: boolean
+}
 
 export type MobileNativeChatCardLater = {
   /** What its line says once closed: "Slack saved for later". */
@@ -210,6 +215,7 @@ function CardFace({
   const styles = useThemedStyles(stylesSheet)
   const colors = useMobileColors()
   const t = useMobileTranslation()
+  const showText = Boolean(text) && (!problem || problem.keepText === true)
   const words = (
     <>
       <Text
@@ -220,9 +226,7 @@ function CardFace({
       >
         {title}
       </Text>
-      {text && !problem ? (
-        <Text style={[styles.text, chatCardTextType(fontScale)]}>{text}</Text>
-      ) : null}
+      {showText ? <Text style={[styles.text, chatCardTextType(fontScale)]}>{text}</Text> : null}
     </>
   )
   return (
@@ -236,7 +240,7 @@ function CardFace({
         {onOpen ? (
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={[title, problem ? null : text].filter(Boolean).join('. ')}
+            accessibilityLabel={[title, showText ? text : null].filter(Boolean).join('. ')}
             accessibilityHint={onOpenHint ?? t('chat.card.moreOptions', 'More options')}
             hitSlop={{ top: 12, bottom: 8 }}
             onPress={onOpen}
