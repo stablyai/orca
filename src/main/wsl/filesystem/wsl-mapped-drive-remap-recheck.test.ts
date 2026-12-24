@@ -17,7 +17,7 @@ const { readState, runProcess, seenRunning, persistent, listing, registryReads }
     persistent: new Map<string, string>(),
     registryReads: { count: 0 },
     readState: vi.fn(async (_distro: string): Promise<'running' | 'stopped'> => 'stopped'),
-    // The classifier's PowerShell: the registry and connection list, never the drive.
+    // The classifier's PowerShell: the registry and device type, never the drive.
     runProcess: vi.fn(async (_request: { args: string[] }): Promise<RunResult> => ({
       code: 0,
       timedOut: false,

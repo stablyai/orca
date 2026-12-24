@@ -6,6 +6,7 @@ import {
   rememberWslMappedDriveFailure,
   rememberWslMappedDriveRead
 } from './wsl-mapped-drive-last-known'
+import { readWindowsDriveConnections } from './windows-drive-connections'
 
 export type DriveLetterKind = { letter: string; share: string | null }
 
@@ -16,14 +17,12 @@ const TIMEOUT_MS = 5_000
 
 /**
  * HKCU\Network first; GetDriveType only for a letter with no saved mapping. A network letter mapped
- * for this session only has no saved mapping, so its remote name comes from the connection list
- * (WNetEnumResource), asked once per run. None of these opens the drive.
+ * for this session only has none, so Windows is asked for it after the run. None opens the drive.
  */
 export function driveKindsScript(letters: readonly string[]): string {
   const list = letters.map((letter) => `'${letter}'`).join(',')
-  const sessionShare = `if ($t -eq 'Network') { if ($null -eq $n) { $n = @{}; try { $d = (New-Object -ComObject WScript.Network).EnumNetworkDrives(); for ($i = 0; $i -lt $d.Count(); $i += 2) { $k = "$($d.Item($i))".TrimEnd(':').ToUpper(); if ($k) { $n[$k] = $d.Item($i + 1) } } } catch {} }; $r = $n[$l] }`
   // UTF-8 out, so a share named outside the console's code page reaches Node intact.
-  return `[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; $n = $null; foreach ($l in @(${list})) { $r = (Get-ItemProperty -Path "HKCU:\\Network\\$l" -Name RemotePath -ErrorAction SilentlyContinue).RemotePath; if ($r) { "$l||$r" } else { $t = ([System.IO.DriveInfo]::new($l)).DriveType; ${sessionShare}; "$l|$t|$r" } }`
+  return `[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; foreach ($l in @(${list})) { $r = (Get-ItemProperty -Path "HKCU:\\Network\\$l" -Name RemotePath -ErrorAction SilentlyContinue).RemotePath; if ($r) { "$l||$r" } else { $t = ([System.IO.DriveInfo]::new($l)).DriveType; "$l|$t|" } }`
 }
 
 /** A saved mapping names the share; a fixed or removable disk without one is local; anything else stays unknown. */
@@ -45,6 +44,14 @@ export function parseDriveKinds(output: string, letters: readonly string[]): Dri
 
 // No drive there now (an unplugged disk, a removed subst), an optical drive or a RAM disk: never a WSL share.
 const NEVER_WSL_TYPES = new Set(['NoRootDirectory', 'CDRom', 'Ram'])
+
+/** Network letters the script found no saved mapping for: mapped for this session only, or a subst. */
+function unnamedNetworkLetters(output: string, letters: readonly string[]): string[] {
+  return output.split(/\r?\n/).flatMap((line) => {
+    const [letter = '', type = '', remote = ''] = line.trim().split('|')
+    return type === 'Network' && !remote.trim() && letters.includes(letter) ? [letter] : []
+  })
+}
 
 /** Letters the script reports as no drive, an optical drive or a RAM disk: settled, never WSL. */
 function neverWslLetters(output: string): Set<string> {
@@ -93,7 +100,11 @@ async function settle(letters: readonly string[], deps: DriveKindDeps): Promise<
     return
   }
   failure = null
-  const found = parseDriveKinds(output, letters)
+  const connections = await readWindowsDriveConnections(unnamedNetworkLetters(output, letters))
+  const found = [
+    ...parseDriveKinds(output, letters),
+    ...[...connections].map(([letter, share]) => ({ letter, share }))
+  ]
   const neverWsl = neverWslLetters(output)
   const at = deps.now()
   for (const letter of letters) {

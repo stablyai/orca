@@ -6,7 +6,7 @@ type RunResult = { code: number; timedOut: boolean; stdout: string }
 
 const { readState, runProcess } = vi.hoisted(() => ({
   readState: vi.fn(async (_distro: string): Promise<RunningState> => 'stopped'),
-  // The classifier's PowerShell: the registry and connection list, never the drive.
+  // The classifier's PowerShell: the registry and device type, never the drive.
   runProcess: vi.fn(async (_request: { args: string[] }): Promise<RunResult> => ({
     code: 0,
     timedOut: false,
@@ -247,13 +247,19 @@ describe('user acts and live shells on the drive', () => {
 })
 
 describe('classifying project drive letters at launch', () => {
-  it('names a session-only network drive from the connection list, as WSL', async () => {
-    classifierSays(`M|Network|${SHARE}`)
+  it('names a session-only network drive as this logon maps it, as WSL', async () => {
+    classifierSays('D|Fixed|\r\nM|Network|')
+    const security = await import('../../../shared/secure-storage/windows-security-addon')
+    const { createFakeWindowsSecurity } =
+      await import('../../../shared/secure-storage/windows-security-addon.test-fixture')
+    security.setWindowsSecurityForTests({
+      ...createFakeWindowsSecurity(),
+      driveConnectionsAsync: async (letters) => (letters === 'M' ? [SHARE] : [])
+    })
     const { classifyProjectDriveLetters } = await import('./wsl-mapped-drive-verification')
     const lastKnown = await import('./wsl-mapped-drive-last-known')
-    await classifyProjectDriveLetters(['M:\\src\\app'])
+    await classifyProjectDriveLetters(['D:\\src\\app', 'M:\\src\\app'])
     expect(lastKnown.wslMappedDriveDistroForPath('M:\\src\\app')).toBe('orca-qa-own')
-    expect(String(runProcess.mock.calls[0]?.[0].args.at(-1))).toContain('EnumNetworkDrives')
   })
 
   it('fails open for a network drive it cannot name, and says so once', async () => {

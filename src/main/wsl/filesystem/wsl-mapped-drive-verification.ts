@@ -1,6 +1,6 @@
 /**
  * Keeps each drive letter's saved answer true without opening the drive: the classifier reads the
- * registry and the connection list, never the share, so a stopped distro stays stopped.
+ * registry and this logon's drive names, never the share, so a stopped distro stays stopped.
  */
 import { getCachedWslDistros } from '../discovery/distro-catalog'
 import {
