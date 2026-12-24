@@ -1,4 +1,5 @@
 import type { PtyCellSize } from '../../../shared/terminal/pty/pty-cell-size'
+import { writeNativePty } from '../../pty/write-native-pty'
 import { resizeNativePty } from '../../pty/resize-native-pty'
 import { existsSync } from 'node:fs'
 import { basename } from 'node:path'
@@ -37,7 +38,7 @@ export function writeLocalPty(id: string, data: string): boolean {
   if (!proc) {
     return false
   }
-  proc.write(data)
+  writeNativePty(proc, data)
   return true
 }
 
