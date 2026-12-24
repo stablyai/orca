@@ -4,10 +4,16 @@ import {
   afterLayoutFrame,
   layoutFramePositionKey
 } from '@/runtime/workspace-layout/frames/layout-frame-position'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { LayoutApplyReply } from '../../../../../shared/workspace-layout/workspace-layout-command-types'
 import type { WindowLayoutCommand } from './layout-apply-send'
+
+export function layoutCommandForWire(command: WindowLayoutCommand) {
+  return command.type === 'setGroupRatios' && command.ratios.some((intent) => intent.drawn)
+    ? { ...command, type: 'setDrawnGroupRatios' as const }
+    : command
+}
 
 /** `answer` gets the reply once the frame holding it is in, or null when the call failed; `replied` runs as the reply arrives. */
 export function callLayoutApply(
@@ -17,13 +23,15 @@ export function callLayoutApply(
   answer: (reply: LayoutApplyReply | null) => void,
   replied?: () => void,
   call?: () => Promise<LayoutApplyReply>,
-  positionKey?: string,
-  workspaceHostId?: ExecutionHostId
+  server?: { readonly route: { readonly environmentId: string }; readonly viaDesktopMain?: true }
 ): void {
+  const workspaceHostId = server?.viaDesktopMain
+    ? toRuntimeExecutionHostId(server.route.environmentId)
+    : undefined
   void (
     call?.() ??
     callRuntimeRpc<LayoutApplyReply>(target, 'layout.apply', {
-      command: { ...command, workspace: worktreeId },
+      command: { ...layoutCommandForWire(command), workspace: worktreeId },
       ...(workspaceHostId ? { workspaceHostId } : {})
     })
   )
@@ -33,7 +41,7 @@ export function callLayoutApply(
         afterLayoutFrame(
           reply.frameSeq,
           () => answer(reply),
-          positionKey ?? layoutFramePositionKey(target)
+          server?.route.environmentId ?? layoutFramePositionKey(target)
         )
       },
       (error: unknown) => {

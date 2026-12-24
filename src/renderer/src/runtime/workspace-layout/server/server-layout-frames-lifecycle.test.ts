@@ -15,7 +15,7 @@ import {
   setFrameDrawnServerWorkspaces,
   setPureClientServerEnvironment
 } from '../../web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
-import { resetMirroredTerminalHandlesForTests } from '../../web-session-tabs-sync/terminal-handles/mirrored-terminal-handle-index'
+import { resetMirroredTerminalTabsForTests } from '../../web-session-tabs-sync/terminal-handles/mirrored-terminal-tab-index'
 import { setWindowOwnershipSnapshot } from '@/lib/workspace/ownership/window-ownership-client'
 import { layoutFrameSourceHolds } from '../frames/layout-frame-source-holds'
 import { createTestStore } from '../../../store/testing/app-store-test-fixture'
@@ -112,14 +112,14 @@ describe('paired server layout frames lifecycle (C3/C4 edge cases)', () => {
     mocks.resyncCalls.length = 0
     setFrameDrawnServerWorkspaces(ENV, new Set())
     setPureClientServerEnvironment(ENV, null)
-    resetMirroredTerminalHandlesForTests()
+    resetMirroredTerminalTabsForTests()
   })
 
   afterEach(() => {
     harness.uninstallAll()
     setFrameDrawnServerWorkspaces(ENV, new Set())
     setPureClientServerEnvironment(ENV, null)
-    resetMirroredTerminalHandlesForTests()
+    resetMirroredTerminalTabsForTests()
     vi.unstubAllGlobals()
   })
 
@@ -558,5 +558,23 @@ describe('paired server layout frames lifecycle (C3/C4 edge cases)', () => {
           call.params.closed === true
       )
     ).toBe(true)
+  })
+
+  it('does not open desktop-main paired layout streams in paired web clients', async () => {
+    const previousWebClient = Object.getOwnPropertyDescriptor(window, '__ORCA_WEB_CLIENT__')
+    Reflect.set(window, '__ORCA_WEB_CLIENT__', true)
+    try {
+      const store = createTestStore()
+      harness.setServers(store, [{ ...CAPABLE, remoteClient: true }])
+      harness.install(store)
+      await settle()
+      expect(mocks.streams!.all).toHaveLength(0)
+    } finally {
+      if (previousWebClient) {
+        Object.defineProperty(window, '__ORCA_WEB_CLIENT__', previousWebClient)
+      } else {
+        Reflect.deleteProperty(window, '__ORCA_WEB_CLIENT__')
+      }
+    }
   })
 })

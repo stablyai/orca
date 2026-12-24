@@ -1,70 +1,8 @@
 import React, { useCallback } from 'react'
 import { ChevronDown } from 'lucide-react'
 import { AgentStateDot } from '@/components/agent/status/AgentStateDot'
-import type { DashboardAgentRow as DashboardAgentRowData } from '@/components/dashboard/rows/dashboard-agent-row'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
-import { CompactAgentExpansion } from './worktree-card-compact-agents'
-import { SUMMARY_STATE_ORDER } from './worktree-card-agent-summary'
-import { agentRowDisplayDotState as getAgentDotState } from '../../../../../../shared/agent-row-dot-state'
-import type { AgentDotState } from '@/components/agent/status/AgentStateDot'
-
-// A lone idle child costs the same row as its group, so only fold two or more.
-const MIN_IDLE_CHILDREN_TO_GROUP = 2
-
-export function partitionIdleChildAgents(childAgents: DashboardAgentRowData[]): {
-  activeChildren: DashboardAgentRowData[]
-  idleChildren: DashboardAgentRowData[]
-} {
-  const idleChildren = childAgents.filter((agent) => getAgentDotState(agent) === 'idle')
-  if (idleChildren.length < MIN_IDLE_CHILDREN_TO_GROUP) {
-    return { activeChildren: childAgents, idleChildren: [] }
-  }
-  return {
-    activeChildren: childAgents.filter((agent) => getAgentDotState(agent) !== 'idle'),
-    idleChildren
-  }
-}
-
-const QUIET_CHILD_STATES: ReadonlySet<AgentDotState> = new Set(['idle', 'done', 'unverifiable'])
-
-const SUMMARY_STATE_RANK = new Map(SUMMARY_STATE_ORDER.map((state, rank) => [state, rank]))
-
-/** Each parent's most urgent non-quiet descendant state, so a collapsed parent still signals live sub-agent work. */
-export function buildCollapsedChildAgentSignalStates(
-  childrenByParentPaneKey: ReadonlyMap<string, readonly DashboardAgentRowData[]>
-): ReadonlyMap<string, AgentDotState> {
-  // One bottom-up pass; per-parent subtree walks were quadratic on deep chains.
-  const bestRankByPaneKey = new Map<string, number>()
-  const visiting = new Set<string>()
-  const bestDescendantRank = (paneKey: string): number => {
-    const cached = bestRankByPaneKey.get(paneKey)
-    if (cached !== undefined) {
-      return cached
-    }
-    // Lineage metadata may cycle; a pane never counts its own subtree twice.
-    if (visiting.has(paneKey)) {
-      return Infinity
-    }
-    visiting.add(paneKey)
-    let best = Infinity
-    for (const child of childrenByParentPaneKey.get(paneKey) ?? []) {
-      const childRank = SUMMARY_STATE_RANK.get(getAgentDotState(child)) ?? Infinity
-      best = Math.min(best, childRank, bestDescendantRank(child.paneKey))
-    }
-    visiting.delete(paneKey)
-    bestRankByPaneKey.set(paneKey, best)
-    return best
-  }
-  const signalStates = new Map<string, AgentDotState>()
-  for (const parentPaneKey of childrenByParentPaneKey.keys()) {
-    const top = SUMMARY_STATE_ORDER[bestDescendantRank(parentPaneKey)]
-    if (top && !QUIET_CHILD_STATES.has(top)) {
-      signalStates.set(parentPaneKey, top)
-    }
-  }
-  return signalStates
-}
 
 type IdleChildAgentGroupRowProps = {
   count: number
@@ -143,53 +81,5 @@ export function IdleChildAgentGroupRow({
         aria-hidden
       />
     </button>
-  )
-}
-
-type ChildAgentsWithIdleGroupProps = {
-  childAgents: DashboardAgentRowData[]
-  flat: boolean
-  idleExpanded: boolean
-  onToggleIdle: () => void
-  layout: 'compact' | 'full'
-  ariaLevel: number
-  renderChild: (childAgent: DashboardAgentRowData, idleGroupExpanded: boolean) => React.ReactNode
-}
-
-/** Idle children fold behind one row so held-but-idle subagents don't crowd live work. */
-export function ChildAgentsWithIdleGroup({
-  childAgents,
-  flat,
-  idleExpanded,
-  onToggleIdle,
-  layout,
-  ariaLevel,
-  renderChild
-}: ChildAgentsWithIdleGroupProps): React.JSX.Element {
-  const { activeChildren, idleChildren } = flat
-    ? { activeChildren: childAgents, idleChildren: [] }
-    : partitionIdleChildAgents(childAgents)
-  return (
-    <>
-      {activeChildren.map((childAgent) => renderChild(childAgent, true))}
-      {idleChildren.length > 0 ? (
-        <>
-          <IdleChildAgentGroupRow
-            count={idleChildren.length}
-            expanded={idleExpanded}
-            onToggle={onToggleIdle}
-            layout={layout}
-            ariaLevel={ariaLevel}
-          />
-          {layout === 'compact' ? (
-            <CompactAgentExpansion expanded={idleExpanded}>
-              {idleChildren.map((childAgent) => renderChild(childAgent, idleExpanded))}
-            </CompactAgentExpansion>
-          ) : idleExpanded ? (
-            idleChildren.map((childAgent) => renderChild(childAgent, true))
-          ) : null}
-        </>
-      ) : null}
-    </>
   )
 }

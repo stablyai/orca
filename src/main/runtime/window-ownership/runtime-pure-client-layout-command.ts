@@ -58,7 +58,7 @@ export function applyRunOf(
   }
 }
 
-export function guardPureClientHostCommand(
+function guardPureClientHostCommand(
   remoteServerLayouts: Pick<RemoteServerLayoutManager, 'isPureClientHost'>,
   command: WindowLayoutCommand,
   hostId: ExecutionHostId | undefined
@@ -142,7 +142,7 @@ export function applySplitWorkspaceCommit(
 
 // Only S4 window group commands route via desktop main for split pure-client workspaces; other desktop-main
 // callers (titles, launch tabs, restored placement) stay untouched here until PR 4 freezes runtime:* partitions.
-export function applyPureClientRemoteLayoutCommand(
+function applyPureClientRemoteLayoutCommand(
   remoteServerLayouts: Pick<
     RemoteServerLayoutManager,
     'applyDirect' | 'isPureClientHost' | 'readWorkspace'
@@ -180,5 +180,36 @@ export function applyPureClientRemoteLayoutCommand(
   return (
     remoteServerLayouts.applyDirect(ws, checkedCommand) ??
     (explicitHostId !== undefined ? Promise.resolve({ ok: false, code: 'host_not_owned' }) : null)
+  )
+}
+
+type SplitOrPureClientLayoutHost = {
+  readonly remoteServerLayouts: Pick<
+    RemoteServerLayoutManager,
+    'applyDirect' | 'isPureClientHost' | 'readWorkspace'
+  >
+  readonly splitWorkspaces: {
+    route(
+      command: WindowLayoutCommand,
+      run: Pick<RuntimeLayoutApplyRun, 'visibility' | 'onApplied' | 'workspaceHostId'> | undefined
+    ): Promise<LayoutApplyReply> | null
+  }
+  resolveWorkspaceIdentity(worktreeId: string, hostHint?: ExecutionHostId): WorkspaceIdentity
+}
+
+export function applySplitOrPureClientLayoutCommand(
+  host: SplitOrPureClientLayoutHost,
+  command: WindowLayoutCommand,
+  run?: RuntimeLayoutApplyRun
+): Promise<LayoutApplyReply> | null {
+  return (
+    guardPureClientHostCommand(host.remoteServerLayouts, command, run?.workspaceHostId) ??
+    host.splitWorkspaces.route(command, run) ??
+    applyPureClientRemoteLayoutCommand(
+      host.remoteServerLayouts,
+      (key) => host.resolveWorkspaceIdentity(key, run?.workspaceHostId),
+      command,
+      run
+    )
   )
 }

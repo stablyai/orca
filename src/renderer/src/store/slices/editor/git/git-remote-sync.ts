@@ -1,4 +1,3 @@
-import type { EditorGet, EditorSet } from '../types/editor-set-get'
 import type { EditorSlice } from '../types/editor-slice'
 import { gitOperationExecutionHostId, resolveGitOperationTarget } from './git-operation-target'
 import { toast } from 'sonner'
@@ -24,10 +23,11 @@ import {
   hasUpstreamPatchIdCollision,
   shouldForcePushWithLeaseForUpstream
 } from '../../../../../../shared/git/remotes/git-upstream-status'
+import type { AppStoreGet, AppStoreSet } from '../../../types'
 
 export function createGitRemoteSync(
-  _set: EditorSet,
-  get: EditorGet
+  _set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<EditorSlice, 'syncBranch' | 'rebaseFromBase' | 'fetchBranch'> {
   return {
     syncBranch: async (worktreeId, worktreePath, connectionId, pushTarget, options) => {
@@ -39,7 +39,10 @@ export function createGitRemoteSync(
         const context = { target: runtimeTarget, worktreeId, worktreePath, connectionId }
         await fetchRuntimeGit(context, pushTarget, true)
         const upstreamStatusBeforePull = await getRuntimeGitUpstreamStatus(context, pushTarget)
-        const divergedTwins = hasUpstreamPatchIdCollision(upstreamStatusBeforePull)
+        // Under pull.ff=only, Pull refuses the twin merge with Git's own error instead.
+        const divergedTwins =
+          hasUpstreamPatchIdCollision(upstreamStatusBeforePull) &&
+          upstreamStatusBeforePull.pullFastForwardOnly !== true
         if (shouldForcePushWithLeaseForUpstream(upstreamStatusBeforePull) || divergedTwins) {
           // Keep the comparison that stopped Sync even if a pre-fetch poll finishes later.
           beginRemoteMutationUpstreamRefresh(worktreeId)
@@ -58,7 +61,9 @@ export function createGitRemoteSync(
         })
         if (upstreamStatus.ahead > 0) {
           inPushStage = true
-          await pushRuntimeGit(context, { pushTarget })
+          await (options?.reviewedPush
+            ? options.reviewedPush()
+            : pushRuntimeGit(context, { pushTarget }))
         }
       } catch (error) {
         toast.error(

@@ -4,6 +4,7 @@ import type React from 'react'
 import { toast } from 'sonner'
 import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { copyPathText } from '@/lib/clipboard/copy-path-text'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import type { InlineInput } from '../mutations/file-explorer-inline-input-row'
@@ -201,6 +202,9 @@ export function useFileExplorerKeys(opts: {
         return
       }
 
+      const focusedButton = document.activeElement
+      const segmentPath =
+        focusedButton instanceof HTMLElement ? focusedButton.dataset.compactPath : undefined
       if (
         applyFileExplorerNavigation(
           {
@@ -232,6 +236,7 @@ export function useFileExplorerKeys(opts: {
         document.activeElement.closest('[data-explorer-toolbar]') !== null
       const focused = findFocusedIndex()
       const node =
+        (segmentPath ? rowProjectionRef.current.getRowByPath(segmentPath) : null) ??
         (focused !== null ? rowProjectionRef.current.getRowAtIndex(focused) : null) ??
         selectedNodeRef.current
       if (!inToolbar && e.key === ' ' && !e.shiftKey && node) {
@@ -241,19 +246,19 @@ export function useFileExplorerKeys(opts: {
       }
 
       // Rows listed through an outside folder link are browse-only; main refuses their writes.
-      if (node && !node.outsideProject) {
-        if (
-          !inToolbar &&
-          e.key === 'Enter' &&
-          !e.metaKey &&
-          !e.ctrlKey &&
-          !e.altKey &&
-          !e.shiftKey
-        ) {
-          e.preventDefault()
-          startRenameRef.current(node)
-          return
-        }
+      if (
+        node &&
+        !node.outsideProject &&
+        !inToolbar &&
+        e.key === 'Enter' &&
+        !e.metaKey &&
+        !e.ctrlKey &&
+        !e.altKey &&
+        !e.shiftKey
+      ) {
+        e.preventDefault()
+        startRenameRef.current(node)
+        return
       }
 
       const wantsDelete = keybindingMatchesAction('fileExplorer.delete', e, platform, keybindings)
@@ -289,14 +294,14 @@ export function useFileExplorerKeys(opts: {
       }
       if (wantsCopyRelativePath) {
         e.preventDefault()
-        window.api.ui.writeClipboardText(
+        void copyPathText(
           formatFileExplorerPathsForClipboard(targetNodes, 'relative', pathOwnerRef.current)
         )
         return
       }
       if (wantsCopyPath) {
         e.preventDefault()
-        window.api.ui.writeClipboardText(
+        void copyPathText(
           formatFileExplorerPathsForClipboard(targetNodes, 'absolute', pathOwnerRef.current)
         )
       }

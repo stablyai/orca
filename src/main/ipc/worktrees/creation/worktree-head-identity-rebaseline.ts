@@ -32,6 +32,16 @@ export function createWorktreeHeadIdentityCache(): WorktreeHeadIdentityCache {
   }
 }
 
+/**
+ * The cache keeps HEAD's symref target so packed-refs passes can still re-resolve it; only local
+ * branches leave the reader as a branch, and any other ref reads as detached.
+ */
+export function publishedHeadIdentity(identity: WorktreeHeadIdentity): WorktreeHeadIdentity {
+  return identity.branch === null || identity.branch.startsWith('refs/heads/')
+    ? identity
+    : { ...identity, branch: null }
+}
+
 // Shared branches can move without sibling reflog events; replay resolved refs onto cached siblings, evicting unresolved ones.
 function retargetCachedIdentity(
   identity: WorktreeHeadIdentity,

@@ -17,7 +17,7 @@ import { withRepositoryGitCause } from '../../repository-git-cause'
 const inFlightRawWorktreeGraphs = new Map<string, Promise<GitWorktreeInfo[]>>()
 const worktreeScanGenerations = new Map<string, number>()
 
-function hasInFlightWorktreeScanForRepo(canonicalRepoPath: string): boolean {
+export function hasInFlightWorktreeScanForRepo(canonicalRepoPath: string): boolean {
   const keyPrefix = `${canonicalRepoPath}\0`
   for (const key of inFlightRawWorktreeGraphs.keys()) {
     if (key.startsWith(keyPrefix)) {

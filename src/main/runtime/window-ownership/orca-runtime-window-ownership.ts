@@ -19,6 +19,7 @@ import type * as WorkspaceLayouts from '../terminal/surface/workspace-layout-str
 import { resumeQuitAbortedRuntimeProjection } from '../terminal/surface/main-terminal-surfaces'
 import { RemoteServerLayoutManager } from '../workspace-layout/remote-server-layout-client'
 import { createRuntimeWindowOwnershipCatalog } from './runtime-window-ownership-catalog'
+import { WindowMembershipScan } from './runtime-window-ownership-catalog-rows'
 import {
   prunePendingWorktreesForItemGone,
   prunePendingWorktreesFromScan,
@@ -31,10 +32,7 @@ import { RuntimeSplitWorkspaces } from './runtime-split-workspace-layout'
 import type { LayoutApplyReply } from '../../../shared/workspace-layout/workspace-layout-command-types'
 import type { BrowserOwnerWindowTarget } from '../browser/commands/browser-command-contracts'
 import { resolveBrowserTargetOwnerWindowKey } from './browser-target-window-owner'
-import {
-  applyPureClientRemoteLayoutCommand,
-  guardPureClientHostCommand
-} from './runtime-pure-client-layout-command'
+import { applySplitOrPureClientLayoutCommand } from './runtime-pure-client-layout-command'
 import type {
   RuntimeLayoutApplyRun,
   WindowLayoutCommand
@@ -96,6 +94,7 @@ export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClos
     )
     this.windowOwnership.groups.resolveLayoutWorkspace = (key, hostHint) =>
       this.resolveWorkspaceIdentity(key, hostHint)
+    const membershipScan = new WindowMembershipScan()
     this.windowOwnership.setPorts({
       layout: {
         publishOwnerChange: (workspaces) => {
@@ -107,14 +106,13 @@ export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClos
         ...this.splitWorkspaces.layoutPort()
       },
       catalog: createRuntimeWindowOwnershipCatalog({
+        membershipScan,
         getStore: () => this.store,
         getWorkspaceRows: () => this.getOwnershipWorkspaceRows(),
         getPairedServerRows: () => this.getOwnershipPairedServerRows(),
         getRemoteServerLayouts: () => this.remoteServerLayouts,
         getCachedResolvedWorktrees: () => this.resolvedWorktrees.peek()?.worktrees,
-        refreshResolvedWorktrees: async () => {
-          await this.listResolvedWorktrees()
-        },
+        refreshResolvedWorktrees: () => this.listResolvedWorktrees(),
         getPendingCreatedWorktrees: () => this.pendingCreatedWorktrees,
         getOwnInstallationId: () => this.ownStoreInstallationId,
         areBotsEnabled: () => this.bots.enabled(),
@@ -131,6 +129,7 @@ export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClos
       stopMembershipWatches?.()
       stopMembershipWatches = null
       if (!hasClaims) {
+        membershipScan.clear()
         this.pendingCreatedWorktrees.clear()
         return
       }
@@ -143,6 +142,8 @@ export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClos
         })
         void workspaceRows.ready()
       } else {
+        // A scan can finish and be invalidated again before the queued reconcile sees it.
+        this.resolvedWorktrees.onInvalidate = (rows) => membershipScan.read(rows)
         unsubRows = watchFallbackOwnershipRows({
           listResolvedWorktrees: () => this.listResolvedWorktrees(),
           hasResolvedWorktrees: () => Boolean(this.resolvedWorktrees.peek()),
@@ -156,6 +157,9 @@ export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClos
         this.windowOwnership.scheduleMembershipReconcile()
       )
       const unsubGone = onOwnershipItemGone((event) => {
+        if (!workspaceRows) {
+          membershipScan.remove(event, this.resolvedWorktrees.peek()?.worktrees, this.store)
+        }
         prunePendingWorktreesForItemGone(this.pendingCreatedWorktrees, event)
         this.windowOwnership.itemGone(event)
       })
@@ -171,6 +175,7 @@ export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClos
       const unsubLayout = this.getOwnershipLayoutStream().onLayoutOperationCommitted(onCommitted)
       const unsubRemoteLayout = this.remoteServerLayouts.onLayoutCommitted(onCommitted)
       stopMembershipWatches = () => {
+        this.resolvedWorktrees.onInvalidate = undefined
         unsubRows?.()
         unsubPaired?.()
         unsubGone()
@@ -228,14 +233,7 @@ export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClos
     run?: RuntimeLayoutApplyRun
   ): Promise<LayoutApplyReply> {
     return (
-      guardPureClientHostCommand(this.remoteServerLayouts, command, run?.workspaceHostId) ??
-      this.splitWorkspaces.route(command, run) ??
-      applyPureClientRemoteLayoutCommand(
-        this.remoteServerLayouts,
-        (key) => this.resolveWorkspaceIdentity(key, run?.workspaceHostId),
-        command,
-        run
-      ) ??
+      applySplitOrPureClientLayoutCommand(this, command, run) ??
       this.applyRoutedLayoutCommand(command, this.splitWorkspaces.withOwnerPlacement(command, run))
     )
   }

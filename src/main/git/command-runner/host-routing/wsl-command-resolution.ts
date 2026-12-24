@@ -1,6 +1,10 @@
 import { assertWslBridgePathOnline } from '../../../wsl/host-lifecycle/wsl-bridge-offline'
 import { assertWslDistroAllowed } from '@orca/process-host/wsl-distro-allowlist'
-import { resolveWindowsPathExecutable } from '@orca/process-host/windows-path-executable'
+import {
+  isBareWindowsExecutable,
+  resolveWindowsPathExecutable,
+  resolveWindowsPathExecutableAsync
+} from '@orca/process-host/windows-path-executable'
 import { windowsSystem32Binary } from '@orca/process-host/windows-system-binary'
 import { getDefaultWslDistro, listWslDistrosAsync } from '../../../wsl/discovery/distro-catalog'
 import { parseWslPath } from '../../../wsl/filesystem/unc-path-access'
@@ -23,7 +27,12 @@ import { translateUncArgForWsl } from './wsl-path-translation'
 import { wslGuestShellPaths } from '../../../wsl/filesystem/wsl-guest-drive-path'
 import { resolveWslInteropSpawnCwd } from '../../../wsl/execution/wsl-interop-spawn-directory'
 import { noteWslDistroLaunched } from '../../../wsl/discovery/wsl-background-distro-gate'
-import { OFFLINE_GIT_ENV, PATHSPEC_MODE_RESET_GIT_ENV } from '../git-environment/git-process-env'
+import {
+  CHECKPOINT_IDENTITY_GIT_ENV,
+  OFFLINE_GIT_ENV,
+  PATHSPEC_MODE_RESET_GIT_ENV
+} from '../git-environment/git-process-env'
+import { wslGitObjectStorePrefix } from './wsl-command-env-prefix'
 
 const WSL_GIT_ZERO_RESET_ENV_KEYS = [
   'GIT_OPTIONAL_LOCKS',
@@ -34,10 +43,7 @@ const WSL_GIT_ZERO_RESET_ENV_KEY_SET: ReadonlySet<string> = new Set(WSL_GIT_ZERO
 const WSL_CHECKPOINT_ENV_KEYS = [
   ...WSL_GIT_ZERO_RESET_ENV_KEYS,
   'GIT_INDEX_FILE',
-  'GIT_AUTHOR_NAME',
-  'GIT_AUTHOR_EMAIL',
-  'GIT_COMMITTER_NAME',
-  'GIT_COMMITTER_EMAIL'
+  ...Object.keys(CHECKPOINT_IDENTITY_GIT_ENV)
 ] as const
 
 /** Git settings direct WSL reads pass on the command line, so they need no login shell to reach the distro. */
@@ -57,7 +63,9 @@ function wslGitForwardedEnvValue(key: string, env: NodeJS.ProcessEnv | undefined
     value !== process.env[key] ||
     // Forward explicit `'0'` resets even when the host matches so WSL guest profiles cannot override them.
     (value === '0' && WSL_GIT_ZERO_RESET_ENV_KEY_SET.has(key)) ||
-    (Object.hasOwn(OFFLINE_GIT_ENV_VALUES, key) && value === OFFLINE_GIT_ENV_VALUES[key])
+    (Object.hasOwn(OFFLINE_GIT_ENV_VALUES, key) && value === OFFLINE_GIT_ENV_VALUES[key]) ||
+    // Checkpoint identity is an explicit override, not a host default; it must reach the guest verbatim.
+    (Object.hasOwn(CHECKPOINT_IDENTITY_GIT_ENV, key) && value === CHECKPOINT_IDENTITY_GIT_ENV[key])
   ) {
     return value
   }
@@ -90,24 +98,6 @@ const GIT_OUTPUT_LOCALE_ENV_ARGS = Object.entries(UNTRANSLATED_GIT_OUTPUT_ENV).m
 
 const GH_NON_INTERACTIVE_SHELL_PREFIX =
   "GH_PROMPT_DISABLED=1 GH_NO_UPDATE_NOTIFIER=1 GH_NO_EXTENSION_UPDATE_NOTIFIER=1 GH_SPINNER_DISABLED=1 GH_PAGER='' NO_COLOR=1 CLICOLOR_FORCE=0 GH_FORCE_TTY='' GH_DEBUG='' "
-
-// Override object-store values after login profiles run, appending profile alternates.
-function wslGitObjectStorePrefix(env: NodeJS.ProcessEnv | undefined): string {
-  const objectDirectory = env?.GIT_OBJECT_DIRECTORY
-  const alternates = env?.GIT_ALTERNATE_OBJECT_DIRECTORIES
-  // Forward only this quarantine's overrides, never inherited Windows-side paths.
-  if (
-    objectDirectory === undefined ||
-    alternates === undefined ||
-    objectDirectory === process.env.GIT_OBJECT_DIRECTORY
-  ) {
-    return ''
-  }
-  return (
-    `GIT_OBJECT_DIRECTORY=${quotePosixShell(objectDirectory)} ` +
-    `GIT_ALTERNATE_OBJECT_DIRECTORIES="\${GIT_ALTERNATE_OBJECT_DIRECTORIES:+$GIT_ALTERNATE_OBJECT_DIRECTORIES:}"${quotePosixShell(alternates)} `
-  )
-}
 
 export type ResolvedCommand = {
   binary: string
@@ -156,6 +146,8 @@ export function resolveCommand(
     wslShellCommand?: string
     /** Distinguish failed cd from rg's no-match exit 1. */
     cwdFailureExitCode?: number
+    /** Skip Windows PATH probing for non-spawning callers (e.g. command-line length budgeting). */
+    skipWindowsPathResolution?: boolean
   } = {}
 ): ResolvedCommand {
   if (process.platform !== 'win32') {
@@ -167,11 +159,12 @@ export function resolveCommand(
   assertWslBridgePathOnline(cwd)
   // Distro hints route global CLI calls that have no cwd to identify a WSL guest.
   const cwdWsl = cwd ? parseWslPath(cwd) : null
-  const wsl: WslPathInfo | null =
-    cwdWsl ?? (wslDistroOverride ? { distro: wslDistroOverride, linuxPath: '' } : null)
+  const wsl = cwdWsl ?? (wslDistroOverride ? { distro: wslDistroOverride, linuxPath: '' } : null)
   if (!wsl) {
     return {
-      binary: resolveWindowsPathExecutable(command, options.env),
+      binary: options.skipWindowsPathResolution
+        ? command
+        : resolveWindowsPathExecutable(command, options.env),
       command,
       args: command === 'git' ? withWindowsLongPathGitArgs(args) : args,
       cwd,
@@ -223,6 +216,7 @@ export function resolveCommand(
     : ''
   const shellCmd = `${guest.prelude}${enterCwd}${invocation}`
 
+  const wslSpawnCwd = resolveWslInteropSpawnCwd()
   if (command === 'git' && options.wslGitReadEnvironment) {
     const directArgv = [
       '/usr/bin/env',
@@ -258,7 +252,7 @@ export function resolveCommand(
       {
         binary: wslExe,
         args: ['-d', wsl.distro, '--exec', ...guestArgv],
-        cwd: resolveWslInteropSpawnCwd(),
+        cwd: wslSpawnCwd,
         wsl,
         wslMode: 'direct-git'
       },
@@ -266,7 +260,7 @@ export function resolveCommand(
     )
   }
 
-  const base = { binary: wslExe, cwd: resolveWslInteropSpawnCwd(), wsl }
+  const base = { binary: wslExe, cwd: wslSpawnCwd, wsl }
   if (options.useWslLoginShell) {
     // Fence only buffered reads: login rc output contaminates stdout, but markers would corrupt streaming records.
     if (options.captureLoginShellOutput) {
@@ -301,6 +295,32 @@ export function resolveCommand(
   )
 }
 
+/** Async counterpart of `resolveCommand` that avoids main-thread sync PATH probing on Windows. */
+export async function resolveCommandAsync(
+  command: string,
+  args: string[],
+  cwd: string | undefined,
+  wslDistroOverride?: string,
+  options: Parameters<typeof resolveCommand>[4] = {}
+): Promise<ResolvedCommand> {
+  const resolved = resolveCommand(command, args, cwd, wslDistroOverride, {
+    ...options,
+    skipWindowsPathResolution: true
+  })
+  if (
+    process.platform !== 'win32' ||
+    resolved.wsl !== null ||
+    options.skipWindowsPathResolution ||
+    !isBareWindowsExecutable(resolved.binary)
+  ) {
+    return resolved
+  }
+  return {
+    ...resolved,
+    binary: await resolveWindowsPathExecutableAsync(resolved.binary, options.env)
+  }
+}
+
 function withWslProcessGroupTermination(
   command: ResolvedCommand,
   enabled: boolean | undefined
@@ -323,24 +343,4 @@ function withWslProcessGroupTermination(
   }
 }
 
-/** Prefix only the opt-in preparation; retain the resolver's original guest argv intact. */
-export function withWslPreparation(
-  command: ResolvedCommand,
-  preparation: { script: string; args: string[] }
-): ResolvedCommand {
-  const execIndex = command.args.indexOf('--exec')
-  const head = command.args.slice(0, execIndex + 1)
-  const tail = command.args.slice(execIndex + 1)
-  return {
-    ...command,
-    args: [
-      ...head,
-      '/bin/sh',
-      '-c',
-      preparation.script,
-      'orca-generation',
-      ...preparation.args,
-      ...tail
-    ]
-  }
-}
+export { withWslPreparation } from './wsl-command-env-prefix'

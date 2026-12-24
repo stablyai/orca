@@ -282,6 +282,13 @@ async function loadDiff(
     options.maxContentBytes,
     !rightBlob.exists && !rightBlob.failed
   )
+  // An empty text side would show every line as removed. Changes mode (compareAgainstHead) shows the editor's
+  // own text, so it still needs the HEAD side; a binary result makes no such claim.
+  if (rightBlob.failed && result.kind === 'text' && !compareAgainstHead) {
+    throw new Error(
+      `Could not read ${filePath}. Another program may be using it, or Orca may lack permission.`
+    )
+  }
   // Converted output and the LFS store can change independently of the stamp.
   const reusable =
     canReuseBlob(leftBlob) &&
@@ -290,6 +297,9 @@ async function loadDiff(
     !(await leftConversion.hasDriver)
   if (result.kind === 'text' && !result.largeDiffRenderLimit && rightBlob.utf8DiskSignature) {
     result.modifiedUtf8DiskSignature = await rightBlob.utf8DiskSignature()
+  }
+  if (result.kind === 'text' && rightBlob.isSymlink) {
+    result.modifiedIsSymlink = true
   }
   return { result, reusable }
 }
