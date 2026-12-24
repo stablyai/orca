@@ -245,9 +245,7 @@ function BotSlackSetupFlow({
           <SlackSetupPrepare
             update={step.update}
             ownApproval={step.ownApproval ? bot.name : undefined}
-            onContinue={() =>
-              void (step.handOff ? handOff(step.teamId) : setUp(step.teamId, step.sharedAccountId))
-            }
+            onContinue={() => void (step.handOff ? handOff(step.teamId) : setUp(step.teamId))}
             onClose={onClose}
           />
         )

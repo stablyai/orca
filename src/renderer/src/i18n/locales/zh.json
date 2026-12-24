@@ -23036,14 +23036,14 @@
         "expand": "显示完整目标",
         "pause": "暂停目标",
         "resume": "恢复目标",
-        "pursuing": "正在追求目标",
+        "pursuing": "目标",
         "paused": "目标已暂停",
         "blocked": "目标受阻",
         "limited": "目标受限",
         "attachmentsUnsupported": "在设定目标之前删除附件",
         "checks_other": "{{count}} 次检查",
         "last-check": "上次目标检查",
-        "set": "目标已设定",
+        "set": "目标",
         "checks_one": "{{count}} 项检查"
       },
       "fileLinks": {
