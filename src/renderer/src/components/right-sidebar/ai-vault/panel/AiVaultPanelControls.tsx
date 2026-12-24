@@ -261,10 +261,7 @@ export function VaultViewMenu({
               type="button"
               variant="ghost"
               size="icon-xs"
-              className={cn(
-                VAULT_HEADER_CONTROL_CLASS,
-                'text-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground'
-              )}
+              className={VAULT_HEADER_CONTROL_CLASS}
               aria-label={
                 adjustmentCount > 0
                   ? t(
