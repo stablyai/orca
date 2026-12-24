@@ -418,6 +418,10 @@
       "madeWithCli": "Made with the Orca CLI",
       "stopPort": "Stop",
       "stopNamedPort": "Stop {{name}}"
+    },
+    "workspaceDelete": {
+      "startFailed": "Couldn't start the delete",
+      "startFailedDetail": "Nothing was deleted. Try again."
     }
   },
   "app": {
@@ -1010,7 +1014,8 @@
         "cap": "You can choose up to {{max}} sites.",
         "cookieCount_one": "{{count}} cookie",
         "cookieCount_other": "{{count}} cookies"
-      }
+      },
+      "detectFailed": "Couldn't look for installed browsers."
     },
     "docPreview": {
       "permissionRequired": "This file needs permission before the preview can read it."
@@ -1284,7 +1289,17 @@
         "increase": "Increase font size"
       },
       "manageSessions": {
-        "degraded": "New local shells will end when you quit Orca. Restart the daemon to restore persistent terminals."
+        "currentHost": "On the current terminal host",
+        "degraded": "New local shells will end when you quit Orca. Restart the daemon to restore persistent terminals.",
+        "hostStarted": "Host started {{when}}",
+        "olderHosts": "On older terminal hosts, kept from before an update",
+        "olderHostsRemaining": "Some sessions on older hosts may still be running.",
+        "olderHostsStopFailed": "Couldn’t stop sessions on older hosts.",
+        "olderHostsStopped": "Stopped all sessions on older hosts.",
+        "stopAll": "Stop all",
+        "stopAllOlderHosts": "Stop all on older hosts",
+        "stopOlderHostsDescription": "Force-quits every listed session on an older terminal host and its agents, including ones with an open tab. Any unsaved work is lost. This can’t be undone.",
+        "stopOlderHostsTitle": "Stop all sessions on older hosts?"
       }
     },
     "appearance": {
@@ -1951,6 +1966,12 @@
       }
     },
     "general": {
+      "ambiguousCharactersTitle": "Highlight ambiguous characters",
+      "ambiguousCharactersDescription": "Box letters that look like common ASCII ones, such as the Turkish dotless i. Markdown is never boxed.",
+      "ambiguousCharactersKeywordUnicode": "unicode",
+      "ambiguousCharactersKeywordAmbiguous": "ambiguous",
+      "ambiguousCharactersKeywordConfusable": "confusable",
+      "ambiguousCharactersKeywordHighlight": "highlight",
       "openInMenu": {
         "keyword": {
           "windsurf": "windsurf",
@@ -2104,6 +2125,7 @@
       },
       "settingsFile": {
         "edit": "Edit file",
+        "footer": "Portable preferences are saved in <path />.",
         "unreadable": "Orca can’t read this file, so your last settings stay in use.",
         "unwritable": "Orca can’t save to this file.",
         "pending": "Changes you make here are kept on this computer.",
@@ -2197,6 +2219,7 @@
         "chatFrom": "{{chat}} · from {{source}}",
         "kept": "Orca · {{chat}} wrote over it",
         "owner": "You, in Settings",
+        "cli": "From the Orca CLI",
         "bot": "Forget, from {{chat}}",
         "undo": "Undo",
         "tidyUp": "Tidy-up · Undo puts back all of its MEMORY.md changes",
@@ -4791,6 +4814,7 @@
           "museApiKeySignIn": "Muse usage is unavailable. Muse is signed in with an API key, not a subscription.",
           "museNoAllowance": "Muse usage is unavailable. This account has no Muse subscription allowance.",
           "museAllowanceNotReported": "Muse usage is unavailable. Muse did not report a subscription allowance.",
+          "museUsageNotReported": "Muse has not reported usage in this window yet. Usage appears after you next use Muse.",
           "opencodeGoFailedStatus": "OpenCode Go usage request failed ({{status}})",
           "opencodeGoFailedNetwork": "OpenCode Go usage request failed (network error)",
           "opencodeGoFailedErrorName": "OpenCode Go usage request failed ({{errorName}})",
@@ -4815,6 +4839,7 @@
           "antigravityNoQuotaReported": "Antigravity usage is not available. The Antigravity CLI did not report a quota.",
           "antigravityNoQuotaReportedExit": "Antigravity usage is not available. The Antigravity CLI did not report a quota (exit {{code}}).",
           "antigravitySignedOut": "Antigravity usage is not available. Sign in with `agy` to report this account’s quota.",
+          "antigravityAccountUnconfirmed": "Antigravity usage is not available. Orca could not confirm which account it belongs to. Refresh usage to try again.",
           "antigravityRefreshCancelled": "Antigravity usage refresh was cancelled.",
           "antigravityCliTooOld": "Antigravity usage needs agy {{minVersion}} or newer (found {{detectedVersion}}). Update the agy CLI to show quota in the status bar.",
           "antigravityCliVersionUnreadable": "Antigravity usage is unavailable because the agy CLI version could not be read. Update agy to {{minVersion}} or newer.",
@@ -5737,6 +5762,26 @@
         "moreActions": "More actions",
         "markedReady": "Pull request marked ready",
         "markReadyFailed": "Failed to mark ready",
+        "reviewSubmitAction": "Submit a review",
+        "reviewPlaceholder": "Leave a comment",
+        "reviewSummary": "Review summary",
+        "reviewComment": "Comment",
+        "reviewCommentNote": "Leave feedback without approving.",
+        "reviewApprove": "Approve",
+        "reviewApproveNote": "These changes can merge.",
+        "reviewRequestChanges": "Request changes",
+        "reviewRequestChangesNote": "Feedback that must be addressed before merging.",
+        "reviewSubmit": "Submit review",
+        "reviewApproved": "Pull request approved",
+        "reviewChangesRequested": "Changes requested",
+        "reviewCommented": "Review submitted",
+        "reviewFailed": "Failed to submit review",
+        "approveCommentPlaceholder": "Leave a comment (optional)",
+        "approveSubmit": "Approve pull request",
+        "approvedState": "Approved",
+        "approvedByYou": "You approved this pull request",
+        "approveOwnUnavailable": "GitHub doesn't let you approve your own pull request",
+        "reviewOwnVerdictUnavailable": "Not available on your own pull request.",
         "filesTab": "Files",
         "hideWhitespace": "Hide whitespace",
         "diffUnified": "Unified",
@@ -7893,6 +7938,11 @@
                 "message": "Codex usage updates the next time Codex runs."
               }
             },
+            "muse": {
+              "notReported": {
+                "label": "No usage in this window yet"
+              }
+            },
             "justNow": "just now",
             "minutesAgo": "{{minutes}}m ago",
             "hoursAgo": "{{hours}}h ago",
@@ -7947,6 +7997,7 @@
             "detailed": "Detailed",
             "compact": "Compact",
             "notChecked": "No reading yet",
+            "earlierReading": "Earlier reading from {{time}}",
             "modelWeeklyLimit": "{{model}} weekly limit: {{usage}}",
             "resetsIn": "Resets in {{duration}}",
             "resetsNow": "Resets now",
@@ -18348,7 +18399,9 @@
             "currentProjectLower": "current project",
             "project": "Project",
             "hostScopeAriaLabel": "Session History host: {{value0}}",
-            "host": "Host"
+            "host": "Host",
+            "viewOptionsChangedAriaLabel": "Session History view options ({{count}} changed from default)",
+            "viewOptionsChanged": "View options ({{count}} changed)"
           },
           "AiVaultSessionDetails": {
             "latestTurns": "Latest turns",
@@ -18427,7 +18480,7 @@
             "resumeInNewNativeChat": "Resume in New Chat",
             "resumeInNewCli": "Resume in New Terminal",
             "resumeInNewCliTooltipFork": "Start a new terminal agent session with a copy of this conversation.",
-            "resumeInNewCliTooltipChat": "This chat stays unchanged."
+            "resumeInNewCliTooltipChat": "This chat keeps its own session and any running work."
           },
           "AiVaultSessionDeleteDialog": {
             "description": "\"{{value0}}\" will be deleted. Once deleted, it will no longer be resumable from {{value1}}'s own command line either.",
@@ -23715,7 +23768,7 @@
         "permissionAgentSettingsUsedHint": "Uses your {{agent}} permission settings.",
         "permissionAgentSettingsUnnamedHint": "Uses your {{agent}} permission settings. Orca can't show this mode.",
         "permissionFromAgentSettings": "{{mode}}, from {{agent}} settings",
-        "permissionFullAccessDescription": "Never asks before edits or commands",
+        "permissionFullAccessDescription": "Never asks; in chats, not even for your ask rules and hooks",
         "permissionFullAccessCodexDescription": "Never asks; can edit any file and use the network",
         "permissionFullAccessSharedDescription": "Never asks before edits or commands",
         "pasteFailed": "Paste failed.",
@@ -24009,6 +24062,8 @@
         "showTerminal": "Show terminal"
       },
       "resumeInNewChat": {
+        "tooltipMove": "Moves the conversation to a new chat.",
+        "tooltipClose": "If the agent is still running, this terminal closes.",
         "hostUpdateRequired": "Update Orca on this host to continue in Chat UI.",
         "exitUnconfirmedFromTerminal": "{{agent}} is still running this conversation in this terminal. Quit {{agent}} here, then open this conversation from Session History.",
         "exitUnconfirmed": "{{agent}} is running this conversation in another terminal. Quit it there or close that terminal, then try again.",
@@ -24333,9 +24388,9 @@
         "expand": "Show full goal",
         "pause": "Pause goal",
         "resume": "Resume goal",
-        "pursuing": "Pursuing goal",
-        "set": "Goal set",
-        "paused": "Paused goal",
+        "pursuing": "Goal",
+        "set": "Goal",
+        "paused": "Goal paused",
         "blocked": "Goal blocked",
         "limited": "Goal limited",
         "attachmentsUnsupported": "Remove attachments before setting a goal.",
@@ -25688,6 +25743,7 @@
     "tab": {
       "bar": {
         "SortableTabContextMenu": {
+          "openTerminalCopy": "Open a copy in terminal",
           "switchToTerminalView": "Continue in terminal",
           "switchToChatView": "Continue in chat",
           "allowAutoClose": "Allow Auto-Close",
@@ -26139,7 +26195,7 @@
         "composerDetailsSearchRow": "bottom row",
         "composerDetailsSearchBranch": "branch",
         "composerDetailsSearchFolder": "folder",
-        "continueInTerminalButtonTitle": "Show Continue in terminal button",
+        "continueInTerminalButtonTitle": "Show \"Open a copy in terminal\" button",
         "continueInTerminalButtonSearchCli": "CLI",
         "composerMarkdownTitle": "Format Markdown as you type",
         "composerMarkdownCopy": "Preview formatting in the message box. The agent receives your original Markdown.",
@@ -27583,11 +27639,11 @@
     "createReviewFailure": {
       "authRequiredCommand": "{{providerName}} is not authenticated. Next step: run {{command}} in this environment.",
       "authRequiredVariable": "{{providerName}} is not authenticated. Next step: set {{variable}} in this environment.",
-      "authRequiredGitea": "Gitea is not authenticated. Next step: set ORCA_GITEA_TOKEN and your Gitea server URL in Settings > Integrations (or ORCA_GITEA_API_BASE_URL) in this environment.",
+      "authRequiredGitea": "Gitea is not authenticated. Next step: set ORCA_GITEA_TOKEN in this environment (on macOS and Linux, in your shell profile) and restart Orca. In Settings > Integrations, enter only your Gitea server URL (or set ORCA_GITEA_API_BASE_URL).",
       "authRequiredBitbucket": "Bitbucket is not authenticated. Next step: connect Bitbucket in Settings > Integrations, or set ORCA_BITBUCKET_* in this environment.",
       "signInHintCommand": "Run {{command}} in this environment",
       "signInHintVariable": "Set {{variable}} in this environment",
-      "signInHintGitea": "Set ORCA_GITEA_TOKEN and your Gitea server URL in Settings > Integrations",
+      "signInHintGitea": "Set ORCA_GITEA_TOKEN in this environment and your Gitea server URL in Settings > Integrations",
       "signInHintBitbucket": "Connect Bitbucket in Settings > Integrations",
       "dirty": "commit or discard local changes before creating a {{reviewLabel}}.",
       "detachedHead": "switch to a branch before creating a {{reviewLabel}}.",
@@ -28606,6 +28662,7 @@
       "systemDefaultNamed": "System default: {{value0}}",
       "systemDefaultMissingSignIn": "No Claude sign-in was found for {{value0}}.",
       "systemDefaultExpiredSignIn": "The Claude login for {{value0}} needs a fresh sign-in.",
+      "systemDefaultSignInHelp": "Run claude auth login in a new terminal on {{value0}}, then refresh usage.",
       "systemDefaultIsSaved": "System default is signed in as {{value0}}, which is also a saved account. An earlier Orca version may have copied that login there. If it is not your own login, select System default and run claude /login.",
       "systemDefaultIsSavedDismiss": "Dismiss",
       "signInRequired": "Sign in again to use this account",
@@ -28962,7 +29019,13 @@
       "taskBatchDescription": "Removes these workspaces from Orca and deletes their Git worktrees, including ignored files. Original repositories and linked folders are kept.",
       "taskDescription": "Deletes all worktrees in this workspace from disk, including ignored files. Original repositories and linked folders are kept.",
       "taskChanges": "Commit or stash changes in each repository before deleting.",
-      "taskUnavailable": "Orca couldn’t check every repository. Restore missing checkouts to their original paths and try again."
+      "taskUnavailable": "Orca couldn’t check every repository. Restore missing checkouts to their original paths and try again.",
+      "deletesChats_one": "Chats are permanently deleted too, because {{settings}} is on in Settings.",
+      "deletesChats_other": "Chats are permanently deleted too, because {{settings}} are on in Settings.",
+      "deletesChats": "Chats are permanently deleted too, because {{settings}} are on in Settings.",
+      "deletesSomeChats_one": "Chats in some of these workspaces are permanently deleted too, because {{settings}} is on in Settings.",
+      "deletesSomeChats_other": "Chats in some of these workspaces are permanently deleted too, because {{settings}} are on in Settings.",
+      "deletesSomeChats": "Chats in some of these workspaces are permanently deleted too, because {{settings}} are on in Settings."
     }
   },
   "projectBoard": {
@@ -29068,6 +29131,9 @@
     "unavailable": "Unable to play this media file. The file may be unavailable or use an unsupported codec."
   },
   "workspace": {
+    "sourceSearch": {
+      "failed": "Could not search {{value0}}."
+    },
     "branchChoice": {
       "title": "Branch for this worktree",
       "existing": "Existing branch",
@@ -29523,6 +29589,7 @@
       "blockedOtherRepo": "{{path}} (its folder now holds another repository’s worktree)",
       "blockedWindowsGit": "Every worktree must be repairable, and these aren’t: {{list}}. For one whose folder is gone, run git worktree remove --force followed by its path in the project with Git for Windows; for any other, check git worktree list there. Then choose Repair again.",
       "blockedWslGit": "Every worktree must be repairable, and these aren’t: {{list}}. For one whose folder is gone, run git worktree remove --force followed by its path in the project from WSL; for any other, check git worktree list there. Then choose Repair again.",
+      "partial": "Some worktree links were repaired, but these weren’t: {{paths}}. Choose Repair again.",
       "done": "Worktree links repaired.",
       "failed": "Orca couldn’t repair these worktrees. Nothing was deleted. Check them with git worktree list, then try again."
     },
@@ -30381,7 +30448,8 @@
       "unreadable": "Orca couldn’t read these workspace folders: {{paths}}. Check that their drive is available, then try again.",
       "otherRepo": "These workspace folders now belong to another repository: {{paths}}. Fix or remove them with git in a WSL terminal, then try again."
     },
-    "reviewWorktreeLinks": "Orca pauses this project’s terminals, restarts, and reopens it at {{drivePath}}. Tabs, terminals with their history, chats and settings come along."
+    "reviewWorktreeLinks": "Orca pauses this project’s terminals, restarts, and reopens it at {{drivePath}}. Tabs, terminals with their history, chats and settings come along.",
+    "reviewSiblings": "The project’s other repositories reopen at their Windows paths too: {{paths}}."
   },
   "runtime": {
     "health": {
@@ -30719,6 +30787,7 @@
       "agentCommandMissing": "Automation agent did not start; this host could not run its command ({{missingCommandLine}}).",
       "agentNoResultWithin6h": "{{agent}} did not report a result within 6 hours. Open the chat before running again.",
       "agentUnconfirmedAfterRestart": "{{agent}} could not confirm this run after Orca restarted. Open its workspace before running again.",
+      "agentStoppedOnError": "{{agent}} stopped on an error before it finished this run.",
       "agentStoppedReporting": "{{agent}} stopped reporting this run's result. Open the chat before running again."
     },
     "extraAgentArgs": {
@@ -30881,7 +30950,11 @@
         "rerunPermissionDenied": "You don't have permission to rerun checks on this repository. Check your GitHub token scopes.",
         "rerunTargetNotFound": "GitHub resource to rerun was not found — it may have expired or been deleted.",
         "rerunRejected": "Could not rerun checks — {{detail}}",
-        "rerunFailed": "Failed to rerun checks: {{detail}}"
+        "rerunFailed": "Failed to rerun checks: {{detail}}",
+        "reviewBodyRequired": "Write a comment to submit this review.",
+        "reviewHeadChanged": "Refresh the pull request and review its latest commit before submitting.",
+        "reviewOwnPullRequest": "GitHub doesn't let you approve or request changes on your own pull request.",
+        "reviewPendingElsewhere": "You have a review in progress on GitHub for this pull request. Submit or discard it on GitHub first."
       },
       "gitlab": {
         "projectUnresolved": "Could not resolve GitLab project for this repository",
@@ -31602,6 +31675,12 @@
         "continue": "Continue in Slack",
         "ownApproval": "Slack wants {{name}} approved separately.",
         "adding": "Adding {{name}} to Slack…"
+      },
+      "admin": {
+        "ask": "Ask your admin",
+        "asked": "Your Slack admin has been notified.",
+        "check": "Check again",
+        "denied": "Slack didn’t allow this. Only your Slack admin can change that."
       }
     },
     "whoCanAsk": {
@@ -35721,7 +35800,6 @@
     "showInstructions": "Show instructions",
     "updateAllCount_one": "Update all ({{count}})",
     "updateAllCount_other": "Update all ({{count}})",
-    "updateFailedFallback": "Update failed.",
     "machinesCount": "{{count}} machines",
     "retryFailedCount": "Retry failed ({{count}})",
     "updateAllCount": "Update all ({{count}})",

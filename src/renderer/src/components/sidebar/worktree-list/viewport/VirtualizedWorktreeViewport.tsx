@@ -323,7 +323,6 @@ export const VirtualizedWorktreeViewport = React.memo(function VirtualizedWorktr
     primaryActive,
     reveal,
     statusDrag,
-    nativeDrag,
     headerDrag,
     projectHeaderHostContexts,
     getCachedFolderWorkspacePathStatus,

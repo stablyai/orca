@@ -4,7 +4,6 @@ import {
   applyAllRepoInsertAt,
   getProjectHeaderDragBucketKey,
   getProjectGroupOrderForSidebarDrop,
-  mapSidebarProjectHeaderDropIndexToSiblingInsertIndex,
   mapSidebarRepoDropIndexToAllRepoInsertAt
 } from './project-header-drop'
 import type {
@@ -16,6 +15,7 @@ import { isSameRepoRow } from '@/store/repos/repo-host-identity'
 import type { ProjectHeaderCrossGroupDrop } from './project-header-cross-group-drop'
 import type { ProjectGroup } from '../../../../../../shared/project/groups/project-group-types'
 import { planRootInsertion, type RootProjectHeaderDrag } from './root-project-header-drop'
+import { mapSidebarDropIndexToSiblingInsertIndex } from './sibling-insert-index'
 
 export function commitProjectHeaderDragDrop(
   args: RootProjectHeaderDrag & {
@@ -107,7 +107,7 @@ export function commitProjectHeaderDragDrop(
       .filter((repoId) => repoId !== draggedRepo.id)
       .map((repoId) => inGroup.get(repoId))
       .filter((repo): repo is Repo => repo !== undefined)
-    const siblingDropIndex = mapSidebarProjectHeaderDropIndexToSiblingInsertIndex({
+    const siblingDropIndex = mapSidebarDropIndexToSiblingInsertIndex({
       sidebarDropIndex: args.sidebarDropIndex,
       sourceIndex,
       siblingCount: siblings.length

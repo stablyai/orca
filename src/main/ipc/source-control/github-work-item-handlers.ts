@@ -150,7 +150,12 @@ export function registerGitHubWorkItemHandlers(store: Store, ipc: IpcHandleRegis
   ipc.handle('gh:workItem', (_event, args: WorkItemArgs & { wakeWslDistro?: boolean }) => {
     const repo = assertRegisteredGitHubRepo(args, store)
     const read = async () =>
-      dispatchWorkItem(args, repo, getWorkItem, getGitHubLocalGitOptionArgs(store, repo)[0])
+      dispatchWorkItem(
+        args,
+        repo,
+        (...params) => getWorkItem(...params, { rejectOnFailure: true }),
+        getGitHubLocalGitOptionArgs(store, repo)[0]
+      )
     return readGitHubRepoUnlessWslStopped(store, repo, read, { wake: args.wakeWslDistro === true })
   })
 

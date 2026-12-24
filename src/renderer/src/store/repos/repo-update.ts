@@ -6,7 +6,7 @@ import { normalizeRepoBadgeColor } from '../../../../shared/repository/appearanc
 import { normalizeGhAccountBinding } from '../../../../shared/github/accounts/account-binding'
 import { normalizeJiraProjectReference } from '../../../../shared/jira/jira-project-reference'
 import { sanitizeAgentWorkspaceTrustDecision } from '../../../../shared/agent-launch/permissions/agent-workspace-trust-decision'
-import { findRepoForHost, isSameRepoTarget, repoMatchesHostIdentity } from './repo-host-identity'
+import { findRepoForHost, matchesRegistration, repoMatchesHostIdentity } from './repo-host-identity'
 import { getRepoHostIdentityForParts } from '../../../../shared/repository/repo-host-identity'
 import { callRuntimeRpc } from '../../runtime/rpc/calls/runtime-rpc-call'
 import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
@@ -130,14 +130,11 @@ export function createRepoUpdateActions(
       const ownerTarget = getProjectSetupRuntimeTarget(ownerHostId)
       const updateChainKey = getRepoHostIdentityForParts(projectId, ownerHostId)
       const applyRepoUpdate = async () => {
-        if (options?.expectedRepo) {
-          // A paired server accepts only a bare repo ID. Refuse ambiguous or replaced registrations.
-          const matches = get().repos.filter((r) =>
-            repoMatchesHostIdentity(r, projectId, ownerHostId)
-          )
-          if (matches.length !== 1 || !isSameRepoTarget(matches[0], options.expectedRepo)) {
-            return false
-          }
+        const expectedRepo = options?.expectedRepo
+        const registrationMatches = () =>
+          matchesRegistration(get().repos, projectId, ownerHostId, expectedRepo)
+        if (!registrationMatches()) {
+          return false
         }
         // Why at dispatch: an earlier queued update (an account change) may legitimately replace the owner.
         const sourceOwner = get().githubSourceCollections?.capture(
@@ -190,18 +187,18 @@ export function createRepoUpdateActions(
           ) {
             return false
           }
+          if (
+            !registrationMatches() ||
+            (expectedRepo && sourceOwner && !get().githubSourceCollections?.owns(sourceOwner))
+          ) {
+            return false
+          }
           set((s) => {
             const nextRepos = s.repos.map((r) => {
               const matchesOwner = ownerHasExplicitHost
                 ? repoMatchesHostIdentity(r, projectId, ownerHostId)
                 : repoMatchesHostIdentity(r, projectId, ownerHostId) || r === ownerRepo
-              if (
-                !matchesOwner ||
-                (options?.expectedRepo && !isSameRepoTarget(r, options.expectedRepo))
-              ) {
-                return r
-              }
-              if (sourceOwner && !s.githubSourceCollections?.owns(sourceOwner)) {
+              if (!matchesOwner || (sourceOwner && !s.githubSourceCollections?.owns(sourceOwner))) {
                 return r
               }
               if (updatedRepo) {

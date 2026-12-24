@@ -48,13 +48,19 @@ export function mobilePermissionModeDescription(
         'Reviews approval requests for you'
       )
     case 'full-access':
-      return agent === 'codex'
+      if (agent === 'codex') {
+        return t(
+          'components.native-chat.composer.permissionFullAccessCodexDescription',
+          'Never asks; can edit any file and use the network'
+        )
+      }
+      return agent === 'claude'
         ? t(
-            'components.native-chat.composer.permissionFullAccessCodexDescription',
-            'Never asks; can edit any file and use the network'
+            'components.native-chat.composer.permissionFullAccessDescription',
+            'Never asks; in chats, not even for your ask rules and hooks'
           )
         : t(
-            'components.native-chat.composer.permissionFullAccessDescription',
+            'components.native-chat.composer.permissionFullAccessSharedDescription',
             'Never asks before edits or commands'
           )
   }

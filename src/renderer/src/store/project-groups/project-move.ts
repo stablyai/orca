@@ -51,10 +51,10 @@ export function createProjectMove(
         isProjectGroupJoinableFromCatalog([group], group.id, target)
       )
       const choices = own.length ? own : groups
-      if (!options?.nativeOnly && groupId !== null && choices.length !== 1) {
+      // Older catalogs can silently ungroup a repo when the requested destination is missing.
+      if (groupId !== null && (options?.nativeOnly ? own : choices).length !== 1) {
         return fail(notifyProjectMoveFailed)
       }
-      // Folder refresh targets the importing catalog even while its group list is stale.
       const localEdit = options?.nativeOnly
         ? null
         : localMembershipEdit(get(), repo, target, choices[0], order)
