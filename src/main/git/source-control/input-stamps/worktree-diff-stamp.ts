@@ -1,4 +1,5 @@
-import { readFile, stat } from 'node:fs/promises'
+import type { Stats } from 'node:fs'
+import { lstat, readFile, stat } from 'node:fs/promises'
 import * as path from 'node:path'
 import { mapWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
 import { joinWslUncGitPath } from '../../../../shared/file-access/wsl-paths'
@@ -132,11 +133,13 @@ async function readStamp(
       readFileStampComponent(path.join(hostWorktreePath, '.gitmodules')),
       workingTreePaths.length > 0
         ? mapWithConcurrency(workingTreePaths, STAMP_STAT_CONCURRENCY, (filePath) =>
-            readWorkingTreeComponent(
+            // Git compares a symlink itself, not the file it points to.
+            readStatsComponent(
               joinWslUncGitPath(
                 hostWorktreePath,
                 gitReportedPath(filePath, worktreePath, options)
-              ) ?? path.join(hostWorktreePath, filePath)
+              ) ?? path.join(hostWorktreePath, filePath),
+              lstat
             )
           )
         : Promise.resolve([ABSENT]),
@@ -245,9 +248,16 @@ export async function readFileStampComponent(filePath: string): Promise<StampCom
   }
 }
 
-export async function readWorkingTreeComponent(filePath: string): Promise<StampComponent> {
+export function readWorkingTreeComponent(filePath: string): Promise<StampComponent> {
+  return readStatsComponent(filePath, stat)
+}
+
+async function readStatsComponent(
+  filePath: string,
+  readStats: (filePath: string) => Promise<Stats>
+): Promise<StampComponent> {
   try {
-    const stats = await stat(filePath)
+    const stats = await readStats(filePath)
     // Inodes detect atomic replacement, but zero/unstable network-redirector values cannot improve the stamp.
     const inode = isUsableInode(stats.ino) ? String(stats.ino) : MISSING
     const mtimeMs = requireTimestampMs(stats.mtimeMs)

@@ -44,7 +44,7 @@ import { hasBranchConditionalConfigInclude } from '../../../git/worktrees/creati
 import { warmCowTemplateInBackground } from '../../../git/worktrees/creation/worktree-cow-template'
 import {
   getLocalProjectWorktreeGitOptions,
-  getWorktreeMirrorDistro
+  getWorktreeCreationMirrorDistro
 } from '../../execution-host/project-runtime-git-options'
 import {
   computeWorkspaceRootAsync,
@@ -108,10 +108,11 @@ async function prepareWorktreeCreateInBackground(
   }
   const options = getLocalProjectWorktreeGitOptions(store, repo)
   // Resolve WSL homes asynchronously with createLocalWorktree's mirror distro and root key.
+  const mirrorDistro = getWorktreeCreationMirrorDistro(store, repo)
   const [workspaceRoot, canonicalBase, hasBranchInclude] = await Promise.all([
     computeWorkspaceRootAsync(
       repo.path,
-      getWorktreePathSettings(repo, store.getSettings(), getWorktreeMirrorDistro(store, repo))
+      getWorktreePathSettings(repo, store.getSettings(), mirrorDistro)
     ),
     canonicalBaseRef(repo.path, baseBranch, options),
     hasBranchConditionalConfigInclude(repo.path, options)

@@ -28,6 +28,18 @@ describe('deriveToolInputPreview', () => {
     ).toBe('/repo/analysis.ipynb')
   })
 
+  it('previews Claude Agent and Qwen agent by the subagent description', () => {
+    for (const toolName of ['Agent', 'Task', 'agent']) {
+      expect(
+        deriveToolInputPreview(toolName, {
+          description: 'Explore auth flow',
+          prompt: 'Find where login tokens are refreshed',
+          subagent_type: 'Explore'
+        })
+      ).toBe('Explore auth flow')
+    }
+  })
+
   it('previews AskUserQuestion by its questions[].question text', () => {
     expect(
       deriveToolInputPreview('AskUserQuestion', {

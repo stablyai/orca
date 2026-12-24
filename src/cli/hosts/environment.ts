@@ -5,6 +5,7 @@ import { printResult } from '../output/command-result-output'
 import { parseHostFlag } from './execution-host-flag'
 import {
   fetchSshTargetSummaries,
+  formatSavedEnvironmentSelector,
   listSshTargets,
   LOCAL_HOST_LIST_NAME,
   type SshTargetSummary
@@ -29,7 +30,6 @@ import {
 import { probeCliPairingCode } from '../runtime/pairing/environment-pairing-exchange'
 import { exchangeSavedEnvironmentPairing } from '../../shared/remote-runtime/host-store/runtime-environment-pairing-exchange'
 import { refuseReservedEnvironmentName } from './local-environment-selector'
-import { quoteCliCommandArgument } from '../arguments/shell-command-quote'
 import { listEnvironments } from '../../shared/remote-runtime/host-store/runtime-environment-store'
 
 export const ENVIRONMENT_HANDLERS: Record<string, CommandHandler> = {
@@ -67,7 +67,8 @@ export const ENVIRONMENT_HANDLERS: Record<string, CommandHandler> = {
       ? await addOrUpdateEnvironmentFromPairingCode(userDataPath, {
           name,
           pairingCode,
-          runtimeId: probe.runtimeId
+          runtimeId: probe.runtimeId,
+          hostPlatform: probe.hostPlatform
         })
       : {
           environment: await addEnvironmentFromPairingCode(userDataPath, { name, pairingCode }),
@@ -111,16 +112,17 @@ export const ENVIRONMENT_HANDLERS: Record<string, CommandHandler> = {
     // Read the local pairing store without dialing every server, so listing works offline.
     const localStatus = await readLocalHostDescriptor(client)
     const paired = await listEnvironments(getDefaultUserDataPath())
+    const relayed =
+      flags.get('include-wsl') === true
+        ? await listRelayedWslHostsForCli(paired)
+        : { hosts: [], unknown: [], platforms: new Map<string, NodeJS.Platform>() }
     const environments = paired.map((environment) => ({
       kind: 'environment' as const,
       name: environment.name,
       id: environment.id,
-      selector: `--environment ${quoteCliCommandArgument(environment.name)}`
+      platform: relayed.platforms.get(environment.id) ?? environment.hostPlatform,
+      selector: formatSavedEnvironmentSelector(environment)
     }))
-    const relayed =
-      flags.get('include-wsl') === true
-        ? await listRelayedWslHostsForCli(paired)
-        : { hosts: [], unknown: [] }
     const hosts = [
       {
         kind: 'local' as const,
@@ -207,7 +209,7 @@ async function listRelayedWslHostsForCli(
   paired: readonly { id: string; name: string; source?: string; orcadDeployment?: unknown }[]
 ) {
   if (paired.length === 0) {
-    return { hosts: [], unknown: [] }
+    return { hosts: [], unknown: [], platforms: new Map<string, NodeJS.Platform>() }
   }
   const [
     { listRelayedWslHostEntries, couldRelayWslHosts },

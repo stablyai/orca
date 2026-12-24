@@ -240,6 +240,8 @@ export function createWslHostConnector(options: {
     isReachable: async (distro, environmentId) =>
       (await readyWhileRunning(distro, environmentId)) ||
       (await coldReachability(distro, environmentId)) === 'available',
+    isConnecting: (distro) =>
+      livenessConnects.has(wslDistroHolderKey(distro)) || manager.isConnecting(distro),
     isSettling: (distro) => liveness.isSettling(distro),
     reachability: async (distro, environmentId) =>
       (await readyWhileRunning(distro, environmentId))
