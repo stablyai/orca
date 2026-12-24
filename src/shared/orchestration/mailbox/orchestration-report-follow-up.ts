@@ -1,8 +1,8 @@
 import { quotePosixDoubleQuotedUnlessPlain } from '../../shell/launch/shell-argument-quoting'
 
 /** What to do with mail `reply` would refuse: a finished worker's report, or a bot's mail sent to someone
- *  else; or, for status a bot got from another, that there is nothing to answer. The runtime decides,
- *  every renderer prints it. */
+ *  else; or, for status a bot got from another or a bot's answer to a request, that there is nothing
+ *  to answer. The runtime decides, every renderer prints it. */
 export type ReportFollowUpAction =
   // `active`: the report's task already has a follow-up running, which the send steers.
   | { kind: 'send'; dispatchId: string; active: boolean }
