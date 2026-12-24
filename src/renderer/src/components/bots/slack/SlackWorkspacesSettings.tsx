@@ -17,9 +17,11 @@ import {
   SettingsGroupInsetList
 } from '@/components/settings/section-layout/SettingsGroup'
 import { useBots, useHostBots } from '@/lib/bot-catalog'
-import { useBotHostPagesOpen } from '@/lib/bot-host-page'
 import { botSlackCalls } from '@/lib/bot-connector-host-calls'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '../../../../../shared/execution-host/execution-host'
 import {
   slackTeamState,
   useBotSlack,
@@ -185,15 +187,13 @@ function ReconnectForm({
   )
 }
 
+type GrantTarget = { hostId: ExecutionHostId; teamId: string | null }
+
 function ReconnectDialog({
   hostId,
   teamId,
   onOpenChange
-}: {
-  hostId: ExecutionHostId
-  teamId: string | null
-  onOpenChange: (open: boolean) => void
-}): React.JSX.Element {
+}: GrantTarget & { onOpenChange: (open: boolean) => void }): React.JSX.Element {
   const t = useTranslate()
   return (
     <Dialog open={teamId !== null} onOpenChange={onOpenChange}>
@@ -217,27 +217,22 @@ function ReconnectDialog({
   )
 }
 
-/**
- * Settings › Bots › Slack workspaces: the host account's grant per workspace, renewed or forgotten
- * here. `account` names the Orca account the grants belong to; `hostId` answers for it, and
- * `botHostIds` are every computer on it, whose bots share its grants.
- */
-export function SlackWorkspacesSettings({
+/** One workspace, whose grant `hostId` renews or forgets. */
+function SlackWorkspaceRow({
   hostId,
-  botHostIds,
-  account
+  teamId,
+  bots,
+  onReconnect
 }: {
   hostId: ExecutionHostId
-  botHostIds: readonly ExecutionHostId[]
-  account: string | null
-}): React.JSX.Element | null {
+  teamId: string
+  bots: Bot[]
+  onReconnect: () => void
+}): React.JSX.Element {
   const t = useTranslate()
   const hostName = useBotHostLabel(hostId)
-  const workspaces = slackWorkspaces(useBots().filter((bot) => botHostIds.includes(bot.hostId)))
-  const [reconnecting, setReconnecting] = useState<string | null>(null)
-  const pagesOpen = useBotHostPagesOpen(hostId)
 
-  const forget = async (teamId: string): Promise<void> => {
+  const forget = async (): Promise<void> => {
     const result = await botSlackCalls(hostId).forgetGrant({ teamId })
     if (!result.ok) {
       toast.error(botSlackErrorMessage(result, hostName))
@@ -250,6 +245,50 @@ export function SlackWorkspacesSettings({
       )
     )
   }
+
+  return (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2">
+      <div className="min-w-0 grow basis-40">
+        <p className="truncate text-sm font-medium">
+          <SlackTeamLabel bot={bots[0]} teamId={teamId} />
+        </p>
+        <p className="truncate text-xs text-muted-foreground">
+          <SlackTeamDetail bots={bots} teamId={teamId} />
+        </p>
+      </div>
+      <Button size="sm" variant="outline" onClick={onReconnect}>
+        {t('bots.slack.workspaces.reconnect', 'Reconnect')}
+      </Button>
+      <Button size="sm" variant="ghost" onClick={() => void forget()}>
+        {t('bots.slack.workspaces.forget', 'Forget')}
+      </Button>
+    </div>
+  )
+}
+
+/**
+ * Settings › Bots › Slack workspaces: the host account's grant per workspace, renewed or forgotten
+ * here. `account` names the Orca account the grants belong to; `hostId` answers for it, or a computer
+ * with a bot in the workspace when that server has no bots. `botHostIds` are every computer on it,
+ * whose bots share its grants.
+ */
+export function SlackWorkspacesSettings({
+  hostId,
+  botHostIds,
+  account
+}: {
+  hostId: ExecutionHostId
+  botHostIds: readonly ExecutionHostId[]
+  account: string | null
+}): React.JSX.Element | null {
+  const t = useTranslate()
+  const hostHasBots = useHostBots(hostId).length > 0
+  const workspaces = slackWorkspaces(useBots().filter((bot) => botHostIds.includes(bot.hostId)))
+  const [reconnecting, setReconnecting] = useState<GrantTarget>({ hostId, teamId: null })
+
+  // A paired server with no bots may have bots turned off, and then refuses grants.
+  const grantHost = (teamBots: readonly Bot[]): ExecutionHostId =>
+    hostId === LOCAL_EXECUTION_HOST_ID || hostHasBots ? hostId : (teamBots[0]?.hostId ?? hostId)
 
   // The Connectors list already says when there are none.
   if (workspaces.length === 0) {
@@ -275,32 +314,21 @@ export function SlackWorkspacesSettings({
       />
       <SettingsGroupInsetList rowCount={workspaces.length} label={title}>
         {workspaces.map(({ teamId, bots: teamBots }) => (
-          <div key={teamId} className="flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2">
-            <div className="min-w-0 grow basis-40">
-              <p className="truncate text-sm font-medium">
-                <SlackTeamLabel bot={teamBots[0]} teamId={teamId} />
-              </p>
-              <p className="truncate text-xs text-muted-foreground">
-                <SlackTeamDetail bots={teamBots} teamId={teamId} />
-              </p>
-            </div>
-            {pagesOpen ? (
-              <Button size="sm" variant="outline" onClick={() => setReconnecting(teamId)}>
-                {t('bots.slack.workspaces.reconnect', 'Reconnect')}
-              </Button>
-            ) : null}
-            <Button size="sm" variant="ghost" onClick={() => void forget(teamId)}>
-              {t('bots.slack.workspaces.forget', 'Forget')}
-            </Button>
-          </div>
+          <SlackWorkspaceRow
+            key={teamId}
+            hostId={grantHost(teamBots)}
+            teamId={teamId}
+            bots={teamBots}
+            onReconnect={() => setReconnecting({ hostId: grantHost(teamBots), teamId })}
+          />
         ))}
       </SettingsGroupInsetList>
       <ReconnectDialog
-        hostId={hostId}
-        teamId={reconnecting}
+        hostId={reconnecting.hostId}
+        teamId={reconnecting.teamId}
         onOpenChange={(open) => {
           if (!open) {
-            setReconnecting(null)
+            setReconnecting((current) => ({ ...current, teamId: null }))
           }
         }}
       />
