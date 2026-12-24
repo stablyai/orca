@@ -18,6 +18,7 @@ import { copyStructuredChatConversation } from '../../ai-vault/structured-sessio
 import { copyTerminalChatForkCut } from '../../ai-vault/terminal-chat-fork-cut'
 import { wakeNativeChatTranscriptDistro } from '../../native-chat/transcript-discovery/native-chat-open-wake'
 import { wslDistroForPath } from '../../wsl/filesystem/wsl-unc-access-gate'
+import { withInstalledOpenCode2Command } from '../../opencode2/installed-opencode2-command'
 import { prepareAiVaultSessionHandoff } from './ai-vault-handoff'
 import type { AiVaultSessionHandoffArgs } from '../../../shared/ai-vault/contracts/ai-vault-session-handoff'
 
@@ -101,5 +102,8 @@ export async function prepareAiVaultSessionResume(
     return copied
   }
   await prepareAntigravitySlotTerminalResume(args, options.getUserDataPath?.())
-  return options.prepareSessionResume?.(args) ?? { useRealCodexHome: false }
+  return withInstalledOpenCode2Command(
+    args,
+    (await options.prepareSessionResume?.(args)) ?? { useRealCodexHome: false }
+  )
 }

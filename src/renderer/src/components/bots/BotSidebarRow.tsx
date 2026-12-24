@@ -28,6 +28,7 @@ import {
 } from './BotRowText'
 import type { BotSidebarRowSelection, BotSidebarSelectionEntry } from './use-bot-sidebar-selection'
 import type { UsageLimitStopBadgeTip } from './BotUsageLimitMark'
+import { BOT_NAME_MAX_LENGTH } from '../../../../shared/bot-types'
 
 export type { BotSidebarRowSelection }
 
@@ -37,7 +38,7 @@ export type BotSidebarRowProps = {
   /** The row's picture: a bot's avatar, or a group's member faces. */
   avatar: React.ReactNode
   name: string
-  /** A mark right before the time, such as a shared agent's people icon. */
+  /** A mark right after the name, such as a shared agent's people icon. */
   nameMark?: React.ReactNode
   /** A window ownership icon rendered in the timestamp slot on popped-out bot marker rows. */
   windowBadge?: React.ReactNode
@@ -264,7 +265,6 @@ export function BotSidebarRow({
                   {...(renaming
                     ? null
                     : {
-                        beforeEnd: nameMark,
                         // The icon's box is 3px wider than its ink.
                         value: windowBadge ? (
                           <span className="-mr-0.75 flex items-center gap-1.5">
@@ -293,6 +293,7 @@ export function BotSidebarRow({
                     editingClassName="flex-1"
                     editingPresentation="field"
                     inputClassName="h-5 focus-visible:ring-inset"
+                    maxLength={BOT_NAME_MAX_LENGTH}
                     onEditingChange={(editing) => {
                       setRenaming(editing)
                       if (editing) {
@@ -310,7 +311,10 @@ export function BotSidebarRow({
                     }}
                   />
                   {renaming ? null : (
-                    <WorktreeCardNotificationsMutedBadge worktreeId={workspaceId} />
+                    <>
+                      {nameMark}
+                      <WorktreeCardNotificationsMutedBadge worktreeId={workspaceId} />
+                    </>
                   )}
                 </BotRowText>
               </div>

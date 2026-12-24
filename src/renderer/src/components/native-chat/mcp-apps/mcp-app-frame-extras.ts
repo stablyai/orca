@@ -7,6 +7,7 @@ import type { Translate } from '@/i18n/use-translate'
 import type { McpAppDisplayMode, McpAppDownload, McpAppHostExtras } from './mcp-app-host-extras'
 import type { NativeChatMcpAppChat } from './native-chat-mcp-app-chat'
 import { readMcpAppResource, setMcpAppModelContext, type McpAppRow } from './mcp-app-requests'
+import { isPlainRecord } from '../../../../../shared/validation/plain-record'
 
 export const MCP_APP_FULLSCREEN_SUPPORTED =
   typeof HTMLElement !== 'undefined' && 'popover' in HTMLElement.prototype
@@ -28,9 +29,6 @@ export type McpAppFrameExtrasDeps = {
   isCurrent: () => boolean
 }
 
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value)
-
 // Content goes to the save dialog as the app sent it: no decode and re-encode on the UI thread.
 async function fileContent(
   row: McpAppRow,
@@ -40,12 +38,12 @@ async function fileContent(
     return file
   }
   const reply = await readMcpAppResource(row, file.uri)
-  const contents = isRecord(reply) && Array.isArray(reply.contents) ? reply.contents : []
+  const contents = isPlainRecord(reply) && Array.isArray(reply.contents) ? reply.contents : []
   const content: unknown = contents[0]
-  if (isRecord(content) && typeof content.text === 'string') {
+  if (isPlainRecord(content) && typeof content.text === 'string') {
     return { content: content.text, encoding: 'utf8' }
   }
-  if (isRecord(content) && typeof content.blob === 'string') {
+  if (isPlainRecord(content) && typeof content.blob === 'string') {
     return { content: content.blob, encoding: 'base64' }
   }
   throw new Error(`${file.name} has no contents.`)

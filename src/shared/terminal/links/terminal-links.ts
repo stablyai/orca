@@ -34,6 +34,7 @@ import { createTerminalLineSuffixReader } from './terminal-file-link-line-suffix
 import { detectTerminalMarkdownFileLinks } from './terminal-markdown-file-links'
 import { readGrepContextLineLinks } from './terminal-grep-context-line-link'
 import { detectGitBraceRenameLinks } from './terminal-git-brace-rename-links'
+import { createRemoteTargetClassifier } from './terminal-remote-target'
 
 export type ParsedTerminalFileLink = {
   pathText: string
@@ -138,6 +139,7 @@ function detectLocalPathLinks(
     return { paths, spacedPaths, repoRootPaths }
   }
   const hasDollar = lineText.includes('$')
+  const isInsideRemoteTarget = createRemoteTargetClassifier(lineText)
   let grownWordEndIndex = 0
   let matchEndIndex = 0
   let dollarPathEndIndex = 0
@@ -146,6 +148,9 @@ function detectLocalPathLinks(
     const rawStart = match.index ?? 0
     const previousMatchEndIndex = matchEndIndex
     matchEndIndex = rawStart + match[0].length
+    if (isInsideRemoteTarget(rawStart)) {
+      continue
+    }
     const literalRange = trimTerminalPathBoundaryPunctuation(match[0], rawStart)
     const parenthesizedRange = readParenthesizedTerminalPathRange(match[0], rawStart)
     const range = parenthesizedRange ?? literalRange

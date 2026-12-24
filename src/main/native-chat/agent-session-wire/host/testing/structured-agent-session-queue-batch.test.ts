@@ -118,7 +118,7 @@ it('admits all 51 published cards once and preserves byte-for-byte text order', 
       blocks: [
         {
           type: 'text',
-          text: texts.map((line, index) => `Queued #${index + 1}\n\n${line}`).join('\n\n---\n\n')
+          text: texts.map((line, index) => `Queued ${index + 1}\n\n${line}`).join('\n\n---\n\n')
         }
       ]
     }
@@ -170,9 +170,9 @@ it.each(['idle', 'live'])('%s restores rejected cards in order for retry', async
   )
   expect(rig!.dispatch.mock.calls[1]![0].body).toMatchObject({
     blocks: [
-      { type: 'text', text: 'Queued #1\n\n' },
+      { type: 'text', text: 'Queued 1\n\n' },
       image,
-      { type: 'text', text: '\n\n---\n\nQueued #2 (from Jamie)\n\ncheck\nthis with $review' }
+      { type: 'text', text: '\n\n---\n\nQueued 2 (from Jamie)\n\ncheck\nthis with $review' }
     ],
     skills: [skill]
   })
@@ -364,7 +364,7 @@ it('binds the ordered sources and one durable receipt to the requested turn', as
   expect(await request()).toMatchObject(accepted(false))
   await eventually(() => expect(rig!.dispatch).toHaveBeenCalledTimes(2))
   expect(rig!.dispatch.mock.calls[1]![0].body.blocks).toEqual([
-    { type: 'text', text: 'Queued #1\n\none\n\n---\n\nQueued #2\n\ntwo' }
+    { type: 'text', text: 'Queued 1\n\none\n\n---\n\nQueued 2\n\ntwo' }
   ])
   await rig!.settleAccepted(id, 'batch')
   await finish()
