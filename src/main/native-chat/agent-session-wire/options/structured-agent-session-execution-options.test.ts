@@ -7,6 +7,10 @@ import {
 } from '../../../../shared/agent-session/options/view/structured-agent-session-option-view'
 import { acpStructuredAgentDefinition } from '../../../acp/session/acp-structured-agent-definitions'
 import { ANTIGRAVITY_LAUNCH_SPEC } from '../../../antigravity/antigravity-acp-launch-spec'
+import { agentSessionRecordFixture } from '../../../../shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
+import { foundAgentSessionRecord } from '../../../runtime/agent-session/records/agent-session-record-founding'
+import { pickAgentSessionOption } from '../../../runtime/agent-session/records/agent-session-record-options'
+import { claudeAndCodexDeclared } from '../providers/testing/structured-agent-session-adapter-router.test-fixture'
 import { StructuredAgentRegistry } from '../providers/structured-agent-registry'
 import type { StructuredAgentSessionAdapter } from '../providers/structured-agent-session-adapter'
 import {
@@ -29,6 +33,44 @@ const antigravityAgents = new StructuredAgentRegistry([
 const antigravityCatalog = structuredAgentSessionSeedCatalog('antigravity')
 
 describe('structured agent session execution options', () => {
+  it('keeps recalled Fast on its Codex model before and after a model pick settles', () => {
+    const record = foundAgentSessionRecord(
+      {
+        ...agentSessionRecordFixture(),
+        provider: 'codex',
+        options: { model: 'a', rememberedServiceTier: 'priority' }
+      },
+      { now: 1, claimKeyId: 'test' }
+    )
+    const ctx = {
+      agent: 'codex',
+      agents: claudeAndCodexDeclared(),
+      persistedOptions: record.options,
+      serviceTierFromMemory: record.serviceTierFromMemory
+    }
+    expect(captureStructuredExecutionOptions(ctx, undefined, { model: 'a' })).toEqual({
+      options: { model: 'a', serviceTier: 'priority' }
+    })
+    expect(captureStructuredExecutionOptions(ctx, undefined, { model: 'b' })).toEqual({
+      options: { model: 'b', serviceTier: 'default' }
+    })
+    const at = {
+      sessionId: record.sessionId,
+      fence: record.lease.runtimeFence,
+      models: undefined,
+      now: 2
+    }
+    const switchModel = (from: typeof record) =>
+      pickAgentSessionOption(from, { ...at, key: 'model', value: 'b' }).options
+    expect(switchModel(record)).toEqual({ model: 'b', serviceTier: 'default' })
+    const explicit = pickAgentSessionOption(record, {
+      ...at,
+      key: 'serviceTier',
+      value: 'priority'
+    })
+    expect(switchModel(explicit)).toEqual({ model: 'b', serviceTier: 'priority' })
+  })
+
   it('keeps standalone effort in openingMessageOptions when model is unset', () => {
     expect(openingMessageOptions({ effort: 'xhigh' })).toEqual({ options: { effort: 'xhigh' } })
     expect(openingMessageOptions({ effort: 'xhigh', interactionMode: 'plan' })).toEqual({

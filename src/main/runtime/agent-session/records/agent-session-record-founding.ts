@@ -24,9 +24,19 @@ export function agentSessionRecordIdentityFields(
   identity: AgentSessionRecordIdentity,
   now: number
 ) {
-  // Wire options carry permission mode; records store it separately.
-  const { [AGENT_CHAT_PERMISSION_MODE_OPTION_ID]: permissionMode, ...options } =
-    identity.options ?? {}
+  const {
+    [AGENT_CHAT_PERMISSION_MODE_OPTION_ID]: permissionMode,
+    rememberedServiceTier,
+    ...picks
+  } = identity.options ?? {}
+  // The client's explicit speed wins when it overlays the host's interactive seed.
+  const recalled =
+    identity.provider === 'codex' &&
+    picks.model &&
+    rememberedServiceTier &&
+    picks.serviceTier === undefined &&
+    picks.fastMode === undefined
+  const options = recalled ? { ...picks, serviceTier: rememberedServiceTier } : picks
   const conversationName = normalizeAgentSessionConversationName(identity.conversationName)
   return {
     schemaVersion: AGENT_SESSION_RECORD_SCHEMA_VERSION,
@@ -37,6 +47,7 @@ export function agentSessionRecordIdentityFields(
     ...(identity.forkedFrom ? { forkedFrom: identity.forkedFrom } : {}),
     ...(Object.keys(options).length > 0 ? { options } : {}),
     ...(permissionMode ? { permissionMode } : {}),
+    ...(recalled ? { serviceTierFromMemory: true as const } : {}),
     ...(identity.launchArgs ? { launchArgs: [...identity.launchArgs] } : {}),
     // /clear retains its tab and launch directory.
     ...(identity.launchDirectory ? { launchDirectory: identity.launchDirectory } : {}),

@@ -87,7 +87,9 @@ export function createStructuredSessionSelectionController(
     }
     if (outcome.kind === 'accepted') {
       const model =
-        operation.key === 'model' ? (outcome.options.model ?? operation.model) : operation.model
+        operation.key === 'model' || operation.key === 'serviceTier'
+          ? (outcome.options.model ?? operation.model)
+          : operation.model
       const value = decodeStructuredAgentSessionOptionValue(
         operation.key,
         outcome.options[operation.key] ?? operation.value

@@ -1,3 +1,4 @@
+import { STANDARD_SERVICE_TIER } from '../../../../shared/agent-session/options/reconciliation/structured-agent-session-effective-tier'
 import { agentSessionRefusalError } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import type { AgentSessionOptionsReplacement } from '../../../../shared/agent-session/options/protocol/agent-session-options-replacement'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
@@ -33,7 +34,7 @@ export function replaceAgentSessionRecordOptions(
     return record
   }
   if ('options' in replacement) {
-    const { pendingModelChange: existingPending, ...rest } = record
+    const { pendingModelChange: existingPending, serviceTierFromMemory, ...rest } = record
     const nextPending =
       replacement.pendingModelChange === undefined
         ? existingPending
@@ -41,6 +42,9 @@ export function replaceAgentSessionRecordOptions(
     return {
       ...rest,
       options: { ...replacement.options },
+      ...(serviceTierFromMemory && !replacement.clearRememberedServiceTier
+        ? { serviceTierFromMemory }
+        : {}),
       ...(nextPending ? { pendingModelChange: nextPending } : {}),
       updatedAt: replacement.now
     }
@@ -100,9 +104,20 @@ export function pickAgentSessionOption(
   record: AgentSessionRecord,
   { key, value, models: _models, ...at }: AgentSessionOptionPick
 ): AgentSessionRecord {
+  const options = { ...record.options, [key]: value }
+  if (record.serviceTierFromMemory === true) {
+    if (key === 'model' && value !== record.options?.model) {
+      // Omitting speed on a live thread can keep the previous model's Fast.
+      options.serviceTier = STANDARD_SERVICE_TIER
+    }
+    if (key === 'fastMode') {
+      delete options.serviceTier
+    }
+  }
   return replaceAgentSessionRecordOptions(record, {
     ...at,
-    options: { ...record.options, [key]: value },
+    options,
+    clearRememberedServiceTier: key === 'serviceTier' || key === 'fastMode',
     ...(key === 'model' ? { pendingModelChange: null } : {})
   })
 }
@@ -152,7 +167,8 @@ export type LaunchPatchMeta = {
 export async function buildLaunchOptionsPatch(
   r: AgentSessionRecord,
   options: Record<string, string>,
-  meta: LaunchPatchMeta
+  meta: LaunchPatchMeta,
+  clearRememberedServiceTier = false
 ): Promise<AgentSessionOptionsReplacement> {
   let pmc: AgentSessionPendingModelChange | null | undefined
   const toModel = options.model
@@ -183,16 +199,24 @@ export async function buildLaunchOptionsPatch(
     pmc = same ? (prev ? null : undefined) : nextPmc
   }
   const pending = pmc !== undefined ? { pendingModelChange: pmc } : {}
-  return { sessionId: r.sessionId, fence: r.lease.runtimeFence, options, ...pending, now: meta.now }
+  return {
+    sessionId: r.sessionId,
+    fence: r.lease.runtimeFence,
+    options,
+    clearRememberedServiceTier,
+    ...pending,
+    now: meta.now
+  }
 }
 
 export const buildAtRestLaunchPatch = async (
   r: AgentSessionRecord,
   options: Record<string, string>,
   expectedOptions: Readonly<Record<string, string>>,
-  meta: LaunchPatchMeta
+  meta: LaunchPatchMeta,
+  clearRememberedServiceTier = false
 ): Promise<AtRestAgentSessionOptionsReplacement> => ({
-  ...(await buildLaunchOptionsPatch(r, options, meta)),
+  ...(await buildLaunchOptionsPatch(r, options, meta, clearRememberedServiceTier)),
   expectedUpdatedAt: r.updatedAt,
   expectedOptions
 })

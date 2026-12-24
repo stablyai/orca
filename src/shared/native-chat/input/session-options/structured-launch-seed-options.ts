@@ -45,7 +45,8 @@ export function narrowStructuredLaunchSeedOptions(
 /** An already-encoded seed read from another host or from storage: the seedable ids whose value
  *  decodes, or `undefined` when nothing usable remains. */
 export function parseStructuredLaunchSeedOptions(
-  value: unknown
+  value: unknown,
+  target?: 'preview'
 ): Record<string, string> | undefined {
   if (!value || typeof value !== 'object') {
     return undefined
@@ -61,6 +62,17 @@ export function parseStructuredLaunchSeedOptions(
     ) {
       parsed[id] = encoded
     }
+  }
+  const tier = entries.get('rememberedServiceTier')
+  if (
+    target &&
+    parsed.model &&
+    !parsed.serviceTier &&
+    !parsed.fastMode &&
+    typeof tier === 'string' &&
+    tier.trim()
+  ) {
+    parsed.rememberedServiceTier = tier
   }
   const permissionMode = entries.get(AGENT_CHAT_PERMISSION_MODE_OPTION_ID)
   if (isAgentChatPermissionChoice(permissionMode)) {

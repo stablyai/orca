@@ -85,6 +85,7 @@ type SendContext = Pick<
   | 'agents'
   | 'agent'
   | 'persistedOptions'
+  | 'serviceTierFromMemory'
   | 'currentWork'
 >
 

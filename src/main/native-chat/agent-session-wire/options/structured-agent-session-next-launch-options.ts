@@ -1,4 +1,5 @@
 // What a session's saved options become when its bot's launch is edited.
+import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import { unpickedFastModeIsOff } from '../../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
 import { seatOptionsAfterLaunchEdit } from '../../../../shared/bots/bot-launch'
 import { STRUCTURED_LAUNCH_SEED_OPTION_IDS } from '../../../../shared/native-chat/input/session-options/native-chat-session-option-defaults'
@@ -14,8 +15,7 @@ export type LaunchOptionsEdit = {
 }
 
 export function computeNextLaunchOptions(
-  previous: Readonly<Record<string, string>>,
-  provider: string,
+  { options: previous = {}, provider, serviceTierFromMemory }: AgentSessionRecord,
   def: { restingOptions: { acceptsKey: (key: string) => boolean } },
   { options: botOptions, previousOptions: prevLaunch, editedKeys }: LaunchOptionsEdit
 ) {
@@ -44,7 +44,13 @@ export function computeNextLaunchOptions(
       nextOptions[key] = previous[key]
     }
   }
-  return shallowOptionsEqual(previous, nextOptions)
+  // An explicit bot speed owns the tier even if it matches the recalled value.
+  const clearRememberedServiceTier =
+    serviceTierFromMemory === true &&
+    (nextOptions.serviceTier !== previous.serviceTier ||
+      (botOptions.serviceTier === nextOptions.serviceTier &&
+        (!editedKeys || editedKeys.includes('model') || editedKeys.includes('serviceTier'))))
+  return !clearRememberedServiceTier && shallowOptionsEqual(previous, nextOptions)
     ? null
-    : { nextOptions, clearedKeys, fastHandledInPlace }
+    : { nextOptions, clearedKeys, fastHandledInPlace, clearRememberedServiceTier }
 }

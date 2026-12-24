@@ -6,6 +6,7 @@ import { agentPickerChoiceSeeds } from '../../../agent-launch/picker/agent-launc
 import {
   applyNativeChatSessionOptionSettingsMutation,
   explicitStructuredLaunchSeedOptions,
+  parseStructuredLaunchSeedOptions,
   structuredLaunchModelSeedOptions,
   structuredLaunchSeedOptions
 } from './native-chat-session-option-defaults'
@@ -79,6 +80,64 @@ it('keeps the last Codex pair across an independent utility launch and explicit 
     effort: 'low',
     permissionMode: 'ask'
   })
+})
+
+it('round-trips Codex Fast and Standard for the same interactive model only', () => {
+  const model = 'gpt-6.2-sol'
+  const pick = (value: string) => ({ modelId: model, optionId: 'serviceTier', value })
+  const unconfirmed = applyNativeChatSessionOptionSettingsMutation(undefined, {
+    type: 'apply-picks',
+    agent: 'codex',
+    picks: [pick('priority')]
+  })
+  expect(
+    structuredLaunchSeedOptions(
+      { nativeChatSessionOptions: unconfirmed ?? undefined },
+      'codex',
+      'chat'
+    )
+  ).toEqual({ permissionMode: 'ask' })
+  const fast = applyNativeChatSessionOptionSettingsMutation(unconfirmed, {
+    type: 'apply-picks',
+    agent: 'codex',
+    picks: [{ modelId: model, optionId: 'model', value: model }]
+  })
+  const settings = { nativeChatSessionOptions: fast ?? undefined }
+  expect(agentPickerChoiceSeeds('codex', settings, 'chat').structured).toEqual({
+    model,
+    options: {},
+    rememberedServiceTier: 'priority',
+    permissionMode: 'ask'
+  })
+  expect(structuredLaunchSeedOptions(settings, 'codex')).toEqual({ permissionMode: 'ask' })
+  const standard = applyNativeChatSessionOptionSettingsMutation(fast, {
+    type: 'apply-picks',
+    agent: 'codex',
+    picks: [pick('default')]
+  })
+  const reloaded = { nativeChatSessionOptions: standard ?? undefined }
+  const preview = parseStructuredLaunchSeedOptions(
+    structuredLaunchSeedOptions(reloaded, 'codex', 'chat'),
+    'preview'
+  )
+  const state = createStructuredAgentSessionOptionState(
+    'codex',
+    getAgentSessionOptionCatalog('codex')
+  )
+  const shown = (picks: Record<string, string>) =>
+    structuredAgentSessionOptionView(state, preview, picks).record.values.serviceTier?.value
+  expect(shown({})).toBe('default')
+  expect(shown({ model: 'other' })).toBeUndefined()
+  expect(
+    structuredLaunchSeedOptions(
+      {
+        ...reloaded,
+        agentLaunchChoices: { codex: { model: 'other' } }
+      },
+      'codex',
+      'chat'
+    )
+  ).toEqual({ model: 'other', permissionMode: 'ask' })
 })
 
 describe('other agents ignore remembered chat picks', () => {

@@ -14,7 +14,8 @@ export function mutationTurnContext<TValue>(
 ): AgentSessionTurnContext {
   const fence = record.lease.runtimeFence
   const { sessionId } = request.envelope
-  const persistedOptions = request.store.getRecord(sessionId)?.options
+  const saved = request.store.getRecord(sessionId)
+  const persistedOptions = saved?.options
   return {
     sessionId,
     journal,
@@ -26,6 +27,7 @@ export function mutationTurnContext<TValue>(
     agent: record.provider,
     logger: request.logger,
     ...(persistedOptions ? { persistedOptions } : {}),
+    serviceTierFromMemory: saved?.serviceTierFromMemory,
     persistOptions: (options) =>
       request.store
         .replaceSessionOptions({

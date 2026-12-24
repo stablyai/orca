@@ -21,7 +21,7 @@ import {
 } from '@/runtime/native-chat/model-catalogs/host-model-catalog-snapshots'
 import { subscribeModelMenuInvalidation } from '@/runtime/native-chat/model-catalogs/model-menu-invalidation'
 import { parseStructuredLaunchSeedOptions } from '../../../../shared/native-chat/input/session-options/native-chat-session-option-defaults'
-import { isAgentChatPermissionChoice } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
+import { agentPickerChatDefaults } from '../../../../shared/agent-launch/picker/agent-launch-picker-defaults'
 import type { AgentPickerEntry } from '../../../../shared/agent-launch/picker/agent-launch-picker'
 import type { StructuredAgentCreateSupportReply } from '../../../../shared/agent-session/lifecycle/operations/structured-agent-create-support-reply'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
@@ -141,11 +141,5 @@ export async function readAgentPickerLaunchSupport(
   if (!support.supported) {
     return undefined
   }
-  const { model, permissionMode, ...options } =
-    parseStructuredLaunchSeedOptions(support.seedOptions) ?? {}
-  return {
-    ...(model ? { model } : {}),
-    options,
-    ...(isAgentChatPermissionChoice(permissionMode) ? { permissionMode } : {})
-  }
+  return agentPickerChatDefaults(parseStructuredLaunchSeedOptions(support.seedOptions, 'preview'))
 }

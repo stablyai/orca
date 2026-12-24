@@ -25,16 +25,22 @@ export function agentPickerChoiceSeeds(
   source: 'configured' | 'chat' = 'configured'
 ): Pick<AgentPickerEntry, 'terminal' | 'structured' | 'arguments'> {
   const profile = projectAgentLaunchProfile(agent, settings, { target: 'structured' })
-  const { model, permissionMode, ...options } =
-    structuredLaunchSeedOptions(settings, agent, source) ?? {}
   return {
     terminal: profile.choices,
-    structured: {
-      ...(model ? { model } : {}),
-      options,
-      ...(isAgentChatPermissionChoice(permissionMode) ? { permissionMode } : {})
-    },
+    structured: agentPickerChatDefaults(structuredLaunchSeedOptions(settings, agent, source)),
     arguments: profile.args
+  }
+}
+
+export function agentPickerChatDefaults(
+  seed: Record<string, string> | undefined
+): AgentPickerEntry['structured'] {
+  const { model, permissionMode, rememberedServiceTier, ...options } = seed ?? {}
+  return {
+    ...(model ? { model } : {}),
+    options,
+    ...(rememberedServiceTier ? { rememberedServiceTier } : {}),
+    ...(isAgentChatPermissionChoice(permissionMode) ? { permissionMode } : {})
   }
 }
 

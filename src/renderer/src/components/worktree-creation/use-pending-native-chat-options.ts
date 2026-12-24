@@ -214,7 +214,12 @@ export function usePendingNativeChatOptions(
     () =>
       state
         ? structuredAgentSessionShownSnapshot(
-            structuredAgentSessionOptionView(state, launchSeed, picks ?? {})
+            structuredAgentSessionOptionView(
+              state,
+              launchSeed,
+              picks ?? {},
+              state.record.agent === 'codex' && picks?.model ? picks : undefined
+            )
           ).map((option) => ({
             ...option,
             settable: option.settable && entry?.chatInputHandedOff !== true

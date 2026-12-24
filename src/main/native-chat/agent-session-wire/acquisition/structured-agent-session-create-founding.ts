@@ -221,6 +221,7 @@ export async function foundConversation(
               logger: deps.logger,
               resolvedBy: callerKey,
               persistedOptions: candidate.record.options,
+              serviceTierFromMemory: candidate.record.serviceTierFromMemory,
               persistOptions: async () => {},
               publish: () => {},
               operationReceipt: observedReceipt(

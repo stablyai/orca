@@ -2,9 +2,17 @@ import { AGENT_SESSION_GOAL_CONTROL_COPY } from '../../../../shared/agent-sessio
 import type { AgentSessionExecutionOptions } from '../../../../shared/agent-session/options/protocol/agent-session-execution-options'
 import { throwIfSignalAborted } from '../../../../shared/concurrency/abort-signal-reason'
 import type { CodexSession } from '../session-lifecycle/codex-structured-session-state'
-import type { CodexAppliedSettings } from './codex-structured-applied-settings'
+import {
+  codexMessageInputOptions,
+  compileCodexMessageOptions
+} from '../../../../shared/agent-session/options/codex-message-compiler'
+import { captureCodexMessageCompilerInputs } from './codex-structured-service-tier'
+import {
+  CODEX_THREAD_SETTING_KEYS,
+  type CodexAppliedSettings
+} from './codex-structured-applied-settings'
 
-/** Work that starts without turn/start must install the picked model and effort itself. */
+/** Work that starts without turn/start must install the picked settings itself. */
 export async function installCodexRequestedSettings(
   session: CodexSession,
   input: { fence: number; executionOptions?: AgentSessionExecutionOptions; signal?: AbortSignal },
@@ -13,11 +21,22 @@ export async function installCodexRequestedSettings(
   awaitEcho = true
 ): ReturnType<CodexAppliedSettings['install']> {
   const generation = session.acquisitionGeneration
-  const { model, effort } = input.executionOptions ?? {}
+  const { model, effort, serviceTier, fastMode } = input.executionOptions ?? {}
+  const choices = { model, effort, serviceTier, fastMode }
+  const speed =
+    serviceTier !== undefined || fastMode !== undefined
+      ? compileCodexMessageOptions(captureCodexMessageCompilerInputs(session), choices).serviceTier
+      : undefined
   const requested = {
     ...(model !== undefined ? { model } : {}),
-    ...(effort !== undefined ? { effort } : {})
+    ...(effort !== undefined ? { effort } : {}),
+    ...(speed !== undefined ? { serviceTier: speed } : {})
   }
+  const requestedInput = codexMessageInputOptions(
+    choices,
+    session.appliedTurnInputOptions,
+    requested
+  )
   let previousApplied = session.appliedTurnOptions
   let previousInput = session.appliedTurnInputOptions
   let invalidatedApplied: CodexSession['appliedTurnOptions']
@@ -43,7 +62,7 @@ export async function installCodexRequestedSettings(
           session.appliedTurnOptions = { ...invalidatedApplied, ...requested }
         }
         if (session.appliedTurnInputOptions === invalidatedInput) {
-          session.appliedTurnInputOptions = { ...invalidatedInput, ...requested }
+          session.appliedTurnInputOptions = requestedInput
         }
       },
       () => {
@@ -62,11 +81,11 @@ export async function installCodexRequestedSettings(
         previousInput = session.appliedTurnInputOptions
         const known = { ...previousApplied }
         const knownInput = { ...previousInput }
-        for (const key of ['model', 'effort'] as const) {
+        for (const key of CODEX_THREAD_SETTING_KEYS) {
           if (requested[key] !== undefined && requested[key] !== known[key]) {
             delete known[key]
           }
-          if (requested[key] !== undefined && requested[key] !== knownInput[key]) {
+          if (requestedInput[key] !== knownInput[key]) {
             delete knownInput[key]
           }
         }
