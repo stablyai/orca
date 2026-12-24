@@ -28,9 +28,16 @@ function memberIds(group: BotGroup): string[] {
 async function findGroup(client: HandlerContext['client'], selector: string): Promise<BotGroup> {
   const { result } = await callBots<GroupListResult>(client, 'bots.groups.list')
   const key = selector.toLowerCase()
-  const group =
-    result.groups.find((entry) => entry.id === selector) ??
-    result.groups.find((entry) => entry.name.toLowerCase() === key)
+  const byId = result.groups.find((entry) => entry.id === selector)
+  const byName = result.groups.filter((entry) => entry.name.toLowerCase() === key)
+  if (!byId && byName.length > 1) {
+    const ids = byName.map((entry) => entry.id).join(', ')
+    throw new RuntimeClientError(
+      'invalid_argument',
+      `More than one bot group named ${selector}; use an id: ${ids}`
+    )
+  }
+  const group = byId ?? byName[0]
   if (!group) {
     throw new RuntimeClientError('invalid_argument', `No bot group named ${selector}`)
   }
@@ -70,9 +77,12 @@ export const BOT_GROUP_HANDLERS: Record<string, CommandHandler> = {
       }
       return groups
         .map((group) => {
-          const members = memberIds(group)
-            .map((id) => names.get(id) ?? id)
-            .join(', ')
+          const remote = (group.remoteMembers ?? []).map(
+            (member) => `${member.name} @ ${member.computer}`
+          )
+          const members = [...memberIds(group).map((id) => names.get(id) ?? id), ...remote].join(
+            ', '
+          )
           return `${group.name}  id: ${group.id}  members: ${members || '(none)'}`
         })
         .join('\n')
