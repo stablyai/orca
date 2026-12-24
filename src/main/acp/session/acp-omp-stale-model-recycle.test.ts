@@ -202,6 +202,14 @@ async function openOmpChat(
   const mail = (text: string, model: string) => send(text, model, MAIL)
   const queue = (text: string, model: string, options: RigSendOptions = {}) =>
     rig.send(text, 'queue-if-active', { ...options, carried: { model }, fence: 1 })
+  /** What the model picker saves on the chat. */
+  const pick = (model: string) =>
+    rig.store.replaceSessionOptions({
+      sessionId: HOST_TEST_SESSION,
+      fence: rig.store.getRecord(HOST_TEST_SESSION)!.lease.runtimeFence,
+      options: { model },
+      now: Date.now()
+    })
   const finish = async (agent: AcpScriptedAgent, id: string, nth = 0) => {
     await vi.waitFor(() => expect(work(agent)).toHaveLength(nth + 1))
     agent.reply(work(agent)[nth]!, { stopReason: 'end_turn' })
@@ -245,6 +253,7 @@ async function openOmpChat(
     send,
     mail,
     queue,
+    pick,
     drafts: rig.drafts,
     journal: rig.journal,
     queuePause: rig.queuePause,
@@ -542,6 +551,8 @@ describe('OMP stale model list recycle', () => {
     await vi.waitFor(() => expect(chat.work(chat.agents[0]!)).toHaveLength(1))
     const card = chat.queue('Queued card.', ADDED, sender)
     expect(await card.result).toMatchObject({ ok: true, value: { queued: {} } })
+    // A connector's message runs on the chat's model, so the switch comes from there.
+    await chat.pick(ADDED)
     await chat.finish(chat.agents[0]!, first.id)
 
     await vi.waitFor(() => expect(chat.work(chat.agents[1]!).map(textOf)).toEqual(['Queued card.']))
