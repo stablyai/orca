@@ -39,7 +39,8 @@ import type {
   ToolCallUpdate
 } from '../generated/acp-protocol.generated'
 import type { AgentSessionCompactionTokens } from '../../../shared/agent-session/conversation-context/agent-session-compaction'
-import type { CodebuddyTurnUsage } from './codebuddy-turn-usage'
+import type { AcpTurnUsageEnding, AcpTurnUsageHook } from './codebuddy-turn-usage'
+import type { AcpListedChatModel } from './acp-listed-chat-model'
 
 export const pendingAcpResolution = {
   state: 'pending',
@@ -212,9 +213,7 @@ export type AcpTurnEnding = {
   cancel?: AcpPromptCancel
   /** The concurrent steer opening synchronously after this turn yields, keeping live tasks in the dock. */
   nextTurn?: string
-  /** Per-turn billing read from the provider's on-disk transcript at prompt end (CodeBuddy). */
-  turnUsage?: CodebuddyTurnUsage
-}
+} & AcpTurnUsageEnding
 
 type AcpReportedFailure = Omit<
   AcpTurnEnding,
@@ -227,16 +226,9 @@ export type AcpPromptCancel = 'stop' | 'steer' | 'close'
 /** Undefined means a normally ended /compact succeeded. */
 export type AcpCompactionReply = { outcome: 'skipped' | 'failed'; detail: string }
 
-/** A listed chat model and the choices a CLI model id encodes for it. */
-export type AcpListedChatModel = {
-  model: string
-  effort?: string
-  fastMode: 'true' | 'false'
-  thinking: 'true' | 'false'
-}
-
 /** Hooks interpret extensions; lifecycle and row identity stay shared. */
-export type AcpDialect = AcpHiddenCommands & {
+type AcpDialectBase = AcpHiddenCommands & AcpTurnUsageHook
+export type AcpDialect = AcpDialectBase & {
   /** Session steering can join a prompt without cancelling it. */
   sessionSteering?: AcpSessionSteering
   /** Dedicated permission config selector when separate from `mode` (e.g. Copilot's `permissions`/`allow_all`). */
@@ -394,11 +386,6 @@ export type AcpDialect = AcpHiddenCommands & {
   hookBlock?(meta: unknown): AcpHookBlock | undefined
   /** Context the agent reports in the prompt result's `_meta`. */
   promptUsage?(meta: unknown, at: number): AgentSessionContextUsage | undefined
-  /** Per-turn billing the agent records only on disk, read asynchronously by provider session id at prompt end. */
-  turnUsage?(
-    providerSessionId: string,
-    launchEnv?: Readonly<Record<string, string>>
-  ): Promise<CodebuddyTurnUsage | undefined>
   failedTurnText?(stopReason: string): string
   compactionReply?(text: string): AcpCompactionReply | undefined
   /** Context tokens before and after a compaction, as its reply states them. */

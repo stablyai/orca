@@ -84,6 +84,50 @@ export function settleAcpAnsweredPrompt(
   withdrawPromptRequests(clientMessageId)
 }
 
+/** Settles an answered prompt after optional on-disk billing, keeping the answer confirmed for teardown. */
+export function answerAcpPrompt(
+  ctx: AcpTurnFlightContext,
+  entry: AcpInFlightTurn,
+  result: PromptResponse,
+  forcedCancel: AcpPromptCancel | undefined,
+  options: {
+    keepsReplying: boolean
+    next: () => AcpTurnSend | undefined
+    isActive: () => boolean
+    finish: (entry: AcpInFlightTurn, lost: Error | undefined) => void
+  }
+): void {
+  if (options.keepsReplying) {
+    entry.settled = { ok: true, result }
+    return
+  }
+  if (entry.settlingUsage) {
+    return
+  }
+  const translator = ctx.deps.lane.translator
+  const settle = (turnUsage?: AcpTurnEnding['turnUsage']): void => {
+    entry.settlingUsage = undefined
+    entry.confirmedAnswer = undefined
+    const lost = translator.failures.takeSessionLoss()
+    settleAcpAnsweredPrompt(ctx, entry.send, result, options.next(), lost, forcedCancel, turnUsage)
+    options.finish(entry, lost)
+  }
+  if (!translator.turnUsage.available) {
+    settle()
+    return
+  }
+  entry.confirmedAnswer = result
+  entry.settlingUsage = true
+  void translator.turnUsage.read(entry.send.requestedAt).then((turnUsage) => {
+    if (!options.isActive()) {
+      entry.settlingUsage = undefined
+      entry.confirmedAnswer = undefined
+      return
+    }
+    settle(turnUsage)
+  })
+}
+
 /** Opens an adopted prompt's turn in the lane and returns its prompt id. */
 export function openAdoptedAcpPrompt(
   ctx: AcpTurnFlightContext,

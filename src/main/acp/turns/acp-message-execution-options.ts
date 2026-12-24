@@ -12,7 +12,7 @@ import { AcpAgentError } from '../transport/acp-errors'
 import { AcpModelCommandRefusedError } from './acp-model-command'
 import { acpHasHiddenBackgroundWork } from '../session/acp-child-relay-open-work'
 import type { AcpStructuredSession } from '../session/acp-structured-session-contract'
-import type { AcpListedChatModel } from '../acp-dialects/acp-dialect'
+import type { AcpListedChatModel } from '../acp-dialects/acp-listed-chat-model'
 import { acpEffortOption } from '../options/acp-select-choices'
 import {
   assertAcpConfirmedModel,

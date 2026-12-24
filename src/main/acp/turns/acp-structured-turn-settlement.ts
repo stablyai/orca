@@ -20,6 +20,8 @@ export type AcpInFlightTurn = {
   sent: boolean
   /** Final answer is waiting for the async turn-usage reader before settlement. */
   settlingUsage?: true
+  /** Confirmed answer kept for teardown while `settlingUsage` waits on billing. */
+  confirmedAnswer?: PromptResponse
   /** Buffered: a steer answered before the active prompt yields, or an active prompt answered while
    *  its reply still streams ahead of a steer. */
   settled?: { ok: true; result: PromptResponse } | { ok: false; error: unknown }
@@ -211,9 +213,10 @@ export function settleAcpEndedTurns(
     ...(inFlight.active ? [{ entry: inFlight.active, opened: true }] : []),
     ...inFlight.steering.map((entry) => ({ entry, opened: false }))
   ]
+  deps.lane.translator.turnUsage.abort()
   for (const { entry, opened } of entries) {
     const { send } = entry
-    if (entry.settled?.ok) {
+    if (entry.settled?.ok || entry.confirmedAnswer !== undefined) {
       sink.accept(send.clientMessageId, undefined, opened ? undefined : inFlight.steerStop)
     } else if (cause instanceof AcpAuthRequiredError) {
       if (opened) {

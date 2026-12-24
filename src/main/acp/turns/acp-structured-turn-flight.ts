@@ -21,13 +21,13 @@ import {
 } from './acp-structured-turn-settlement'
 import type { AcpTurnSend } from './acp-turn-dispatch-contract'
 import {
+  answerAcpPrompt,
   acpFlightKeepsReplying,
   acpFlightTakesSteer,
   finishEndedAcpFlight,
   openAdoptedAcpPrompt,
   pickAcpCancel,
   requestAcpSteerCancel,
-  settleAcpAnsweredPrompt,
   type AcpTurnFlightContext
 } from './acp-turn-flight-context'
 import { AcpQueueBoundary } from './acp-queue-boundary'
@@ -222,40 +222,12 @@ export class AcpTurnFlight {
 
   private answerActive(result: PromptResponse, forcedCancel?: AcpPromptCancel): void {
     const entry = this.active!
-    if (this.keepsReplying(result)) {
-      entry.settled = { ok: true, result }
-      return
-    }
-    if (entry.settlingUsage) {
-      return
-    }
-    const translator = this.ctx.deps.lane.translator
-    if (!translator.hasTurnUsageReader()) {
-      this.settleAnswer(entry, result, forcedCancel)
-      return
-    }
-    entry.settlingUsage = true
-    void translator.readTurnUsage().then((turnUsage) => {
-      if (this.active !== entry) {
-        entry.settlingUsage = undefined
-        return
-      }
-      this.settleAnswer(entry, result, forcedCancel, turnUsage)
+    answerAcpPrompt(this.ctx, entry, result, forcedCancel, {
+      keepsReplying: this.keepsReplying(result),
+      next: () => (this.ctx.stopCancel() === null ? this.steering[0]?.send : undefined),
+      isActive: () => this.active === entry,
+      finish: (finished, lost) => this.finish(finished, lost)
     })
-  }
-
-  private settleAnswer(
-    entry: AcpInFlightTurn,
-    result: PromptResponse,
-    forcedCancel?: AcpPromptCancel,
-    turnUsage?: Parameters<typeof settleAcpAnsweredPrompt>[6]
-  ): void {
-    entry.settlingUsage = undefined
-    const lost = this.ctx.deps.lane.translator.failures.takeSessionLoss()
-    // Under a Stop no waiting steer opens a turn, so none takes over this one's background work.
-    const next = this.ctx.stopCancel() === null ? this.steering[0]?.send : undefined
-    settleAcpAnsweredPrompt(this.ctx, entry.send, result, next, lost, forcedCancel, turnUsage)
-    this.finish(entry, lost)
   }
 
   private onError(entry: AcpInFlightTurn, error: unknown): void {
