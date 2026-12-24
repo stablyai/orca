@@ -34,17 +34,22 @@ import { PartialAccountUpdateError, toRuntimeList } from './accounts-pane-partia
 type ActionSetter = Dispatch<SetStateAction<ProviderAccountAction>>
 type PaneRunners = { codex: CodexAccountActionRunner; claude: ClaudeAccountActionRunner }
 type Provider = keyof PaneRunners
-type Retry = (runners: PaneRunners) => void
+type Retry = (runners: PaneRunners) => Promise<void>
 type Roster = { codexAccountsLoaded: boolean; claudeAccountsLoaded: boolean; rosterFailed: boolean }
 const mounted = new Set<{ key: string; retry: (provider: Provider, run: Retry) => void }>()
 
 export function createRetryTarget(key: string) {
   const waiting = new Map<Provider, Retry>()
+  const active = new Set<Provider>()
   return (runners: PaneRunners, roster: Roster) => {
     const retry = (provider: Provider, run: Retry) => {
+      if (active.has(provider)) {
+        return
+      }
       if (roster[`${provider}AccountsLoaded`]) {
         waiting.delete(provider)
-        run(runners)
+        active.add(provider)
+        void run(runners).finally(() => active.delete(provider))
       } else if (roster.rosterFailed) {
         waiting.delete(provider)
       } else {
@@ -58,33 +63,20 @@ export function createRetryTarget(key: string) {
   }
 }
 
-const pending = new Set<string>()
-function trackAction(provider: Provider, owner: RuntimeClientTarget, setAction: ActionSetter) {
+function showRetry(provider: Provider, owner: RuntimeClientTarget, error: unknown, run: Retry) {
   const key = getProviderAccountsOwnerKey(owner)
-  const id = `${provider}:${key}`
-  return {
-    showRetry: (title: string, run: Retry) => {
-      const label = translate('auto.store.slices.runtime.status.tryAgain', 'Try again')
-      const onClick = () => [...mounted].findLast((pane) => pane.key === key)?.retry(provider, run)
-      toast.error(title, {
-        duration: 10_000,
-        classNames: INLINE_ACTION_CLASS_NAMES,
-        action: { label, onClick }
-      })
-    },
-    begin: (action: ProviderAccountAction) => {
-      if (pending.has(id)) {
-        return false
-      }
-      pending.add(id)
-      setAction(action)
-      return true
-    },
-    end: () => {
-      pending.delete(id)
-      setAction('idle')
+  const title =
+    provider === 'codex'
+      ? errors.getCodexAccountErrorDescription(error)
+      : errors.getClaudeAccountErrorDescription(error)
+  toast.error(title, {
+    duration: 10_000,
+    classNames: INLINE_ACTION_CLASS_NAMES,
+    action: {
+      label: translate('auto.store.slices.runtime.status.tryAgain', 'Try again'),
+      onClick: () => [...mounted].findLast((pane) => pane.key === key)?.retry(provider, run)
     }
-  }
+  })
 }
 
 type SharedActionContext = {
@@ -110,7 +102,6 @@ export function createCodexAccountActionRunner(
   context: CodexActionContext
 ): CodexAccountActionRunner {
   const { accountOwner, accountRuntime, isRemoteAccountScope } = context
-  const tracker = trackAction('codex', accountOwner, context.setCodexAction)
   let current = context.codexAccounts
   const syncCodexAccounts = async (next: CodexRateLimitAccountsState): Promise<void> => {
     current = next
@@ -181,9 +172,7 @@ export function createCodexAccountActionRunner(
 
   // Remote Windows combines host/WSL rows; compare the selected row’s runtime slot, not the forced host view.
   return async (action, operation, actionRuntime = accountRuntime): Promise<void> => {
-    if (!tracker.begin(action)) {
-      return
-    }
+    context.setCodexAction(action)
     const before = current
     try {
       await applyCodexResult(action, before, await operation(), toRuntimeList(actionRuntime))
@@ -201,9 +190,9 @@ export function createCodexAccountActionRunner(
         return
       }
       if (errors.isCodexSignInClosedEarly(error)) {
-        return tracker.showRetry(errors.getCodexAccountErrorDescription(error), (pane) => {
-          void pane.codex(action, operation, actionRuntime)
-        })
+        return showRetry('codex', accountOwner, error, (pane) =>
+          pane.codex(action, operation, actionRuntime)
+        )
       }
       toast.error(
         isRemoteAccountScope && action === 'adding'
@@ -219,7 +208,7 @@ export function createCodexAccountActionRunner(
         { description: errors.getCodexAccountErrorDescription(error) }
       )
     } finally {
-      tracker.end()
+      context.setCodexAction('idle')
     }
   }
 }
@@ -234,7 +223,6 @@ export function createClaudeAccountActionRunner(
   context: ClaudeActionContext
 ): ClaudeAccountActionRunner {
   const { accountOwner, accountRuntime, isRemoteAccountScope } = context
-  const tracker = trackAction('claude', accountOwner, context.setClaudeAction)
   let current = context.claudeAccounts
   const syncClaudeAccounts = async (next: ClaudeRateLimitAccountsState): Promise<void> => {
     current = next
@@ -247,9 +235,7 @@ export function createClaudeAccountActionRunner(
   }
 
   return async (action, operation, actionRuntime = accountRuntime): Promise<void> => {
-    if (!tracker.begin(action)) {
-      return
-    }
+    context.setClaudeAction(action)
     const before = current
     const previousActiveAccountId = getProviderAccountActiveIdForView(before, actionRuntime)
     try {
@@ -299,9 +285,9 @@ export function createClaudeAccountActionRunner(
         return
       }
       if (errors.isClaudeSignInClosedEarly(error)) {
-        return tracker.showRetry(errors.getClaudeAccountErrorDescription(error), (pane) => {
-          void pane.claude(action, operation, actionRuntime)
-        })
+        return showRetry('claude', accountOwner, error, (pane) =>
+          pane.claude(action, operation, actionRuntime)
+        )
       }
       toast.error(
         translate(
@@ -311,14 +297,18 @@ export function createClaudeAccountActionRunner(
         { description: errors.getClaudeAccountErrorDescription(error) }
       )
     } finally {
-      tracker.end()
+      context.setClaudeAction('idle')
     }
   }
 }
 
 export function createAccountsPaneRunners(
   context: CodexActionContext & ClaudeActionContext & AccountRenameContext
-) {
+): {
+  runCodexAccountAction: CodexAccountActionRunner
+  runClaudeAccountAction: ClaudeAccountActionRunner
+  renameAccount: ReturnType<typeof createAccountRenameRunner>
+} {
   return {
     runCodexAccountAction: createCodexAccountActionRunner(context),
     runClaudeAccountAction: createClaudeAccountActionRunner(context),

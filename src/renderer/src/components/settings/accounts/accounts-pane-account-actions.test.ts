@@ -177,6 +177,19 @@ describe('Account failure toasts', () => {
     expect(retired.setClaudeAccounts).not.toHaveBeenCalled()
   })
 
+  it('lets a reopened pane start actions while an abandoned sign-in is pending', async () => {
+    const [retired, live, op] = [
+      pane(null, 'a'),
+      pane(null, 'a'),
+      vi.fn().mockResolvedValue(result)
+    ]
+    void retired.run('reauth:a', () => new Promise(() => {}))
+    void retired.claude('reauth:a', () => new Promise(() => {}))
+    await Promise.all([live.run('reauth:a', op), live.claude('reauth:a', op)])
+    expect(op).toHaveBeenCalledTimes(2)
+    expect(live.setCodexAction.mock.calls).toEqual([['reauth:a'], ['idle']])
+  })
+
   it('recognizes closed sign-ins across IPC wrappers before localizing', async () => {
     const path = 'auto.components.settings.accountsPaneActionErrors'
     i18n.addResource('x-pseudo', 'translation', `${path}.codexSignInClosedEarly`, '[Codex]')
