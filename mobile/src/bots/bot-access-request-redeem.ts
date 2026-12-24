@@ -27,12 +27,16 @@ const accessRequestRedeem = bindDeferredRpcOperation(
 export async function redeemBotAccessRequest(
   client: RpcClient,
   token: string
-): Promise<AccessRequestRedeemOutcome> {
+): Promise<AccessRequestRedeemOutcome<{ botId: string; runtimeId?: string }>> {
   try {
-    const reply = accessRequestRedeem.interpret(
-      await accessRequestRedeem.request(client, { token })
-    )
-    return reply.accepted ? reply.value : { kind: 'failed' }
+    const response = await accessRequestRedeem.request(client, { token })
+    const reply = accessRequestRedeem.interpret(response)
+    if (!reply.accepted) {
+      return { kind: 'failed' }
+    }
+    return reply.value.kind === 'redeemed'
+      ? { ...reply.value, runtimeId: response._meta?.runtimeId }
+      : reply.value
   } catch {
     return { kind: 'failed' }
   }
