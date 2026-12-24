@@ -669,7 +669,7 @@ describe('a phone opened by sign-in, once connected', () => {
         sessionId: 'rtf_bob',
         phoneKey: b64(phone.publicKey)
       })
-      expect(restarted['teammatePhones'].refuses(accountPhone, 'status.get')).toBe(true)
+      expect(restarted['teammateDevices'].phones.refuses(accountPhone, 'status.get')).toBe(true)
     })
 
     it('is cut off and deleted when its sign-in ends, and nothing else is', async () => {
@@ -856,7 +856,9 @@ describe('a phone opened by sign-in, once connected', () => {
       )
       const damaged = new BotShareDeviceStore(root, () => true).get(deviceId)!
       expect(damaged.accountPhone).toEqual({ accountId: '', sessionId: '', phoneKey: '' })
-      expect(server['teammatePhones'].refuses(damaged.accountPhone, 'status.get')).toBe(true)
+      expect(server['teammateDevices'].phones.refuses(damaged.accountPhone, 'status.get')).toBe(
+        true
+      )
       expect(await access.teammates.check(damaged.accountPhone!, bobs())).toBe('not_this_account')
     })
   })

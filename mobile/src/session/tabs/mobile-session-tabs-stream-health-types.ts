@@ -37,6 +37,7 @@ export type MobileSessionTabsStreamHealthOptions<Result, Tab> = {
     source: SessionTabsStreamSource
   ) => void
   observeListResult?: (result: Result, listFence?: number) => void
+  canApplyConcurrentList?: (result: Result) => boolean
   captureListFence?: () => number
   hasRecoveryNeed: () => boolean
   allowRecoveryPoll?: () => boolean

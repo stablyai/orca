@@ -61,12 +61,12 @@ export function openSimulatorTabThroughLayoutOwner(
   return tabId
 }
 
-/** A simulator tab this desktop drew in that server's workspace: its frames keep it (L273). */
+/** A simulator tab this desktop drew in that server's workspace: its frames keep it. */
 export function noteSimulatorTabCreatedHere(
   environmentId: string,
   worktreeId: string,
   tabId: string
 ): void {
-  // L290 deletes this: post-flip, the host runs the simulator and streams it (#6701).
+  // Goes away once the host runs the simulator and streams it (#6701).
   noteDesktopCreatedServerTab(environmentId, worktreeId, tabId)
 }
