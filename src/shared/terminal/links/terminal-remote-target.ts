@@ -1,5 +1,3 @@
-import { terminalFileLinkRangesOverlap } from './terminal-file-link-detection-ranges'
-
 const TARGET_CHAR = String.raw`[^\s"'\x60<>|,;]`
 // Why: Yarn and pnpm print local packages as `pkg@workspace:packages/pkg`; a one-letter host is a Windows drive, and `:40:` a grep line number.
 const HOST = String.raw`@(?!(?:workspace|file|link|portal|patch):)(?:\[[^\s[\]]+\]|[\p{L}\p{N}][\p{L}\p{N}._-]+):(?!\d+:|\s)`
@@ -18,11 +16,11 @@ const LINE_START_PROMPT_REGEX = new RegExp(
 
 const REMOTE_TARGET_REGEX = new RegExp(`${URL_TOKEN}|${QUOTED_TARGET}|${UNQUOTED_TARGET}`, 'gu')
 
-/** Whether an index is past the `@` of an scp target (`user@host:path`) or a URL with userinfo: a path on another machine. */
-export function createRemoteTargetClassifier(lineText: string): (index: number) => boolean {
+/** Ranges past the `@` of an scp target (`user@host:path`) or a URL with userinfo: a path on another machine. */
+export function findRemoteTargetRanges(lineText: string): [number, number][] {
   const ranges: [number, number][] = []
   if (!lineText.includes('@')) {
-    return () => false
+    return ranges
   }
   const promptPrefixEnd = LINE_START_PROMPT_REGEX.exec(lineText)?.[0].length ?? 0
   for (const match of lineText.matchAll(REMOTE_TARGET_REGEX)) {
@@ -34,6 +32,5 @@ export function createRemoteTargetClassifier(lineText: string): (index: number) 
       ranges.push([start + markOffset, start + match[0].length])
     }
   }
-  return (index) =>
-    terminalFileLinkRangesOverlap({ text: '', startIndex: index, endIndex: index + 1 }, ranges)
+  return ranges
 }

@@ -11,6 +11,12 @@ import {
   assertAgentBrowserPassthroughStaysOnPage,
   splitAgentBrowserCommandLine
 } from '../../../browser/agent-browser/protocol/agent-browser-passthrough-arguments'
+import {
+  toBrowserConsoleResult,
+  toBrowserNetworkLogResult,
+  type AgentBrowserConsoleOutput,
+  type AgentBrowserNetworkOutput
+} from '../../../browser/agent-browser/observation/agent-browser-log-entries'
 
 export function externalChromiumWaitCommand(
   params: Record<string, unknown>
@@ -150,7 +156,14 @@ export function normalizeExternalChromiumCommandResult(
   params: Record<string, unknown>,
   result: unknown
 ): unknown {
+  const limit = typeof params.limit === 'number' ? params.limit : undefined
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: read only after `network requests` and `console`, which reply in these shapes.
+  const log = result as AgentBrowserNetworkOutput & AgentBrowserConsoleOutput
   switch (method) {
+    case 'browserNetworkLog':
+      return toBrowserNetworkLogResult(log, limit)
+    case 'browserConsoleLog':
+      return toBrowserConsoleResult(log, limit)
     case 'browserInterceptList':
       return toInterceptList(result)
     case 'browserInterceptDisable':

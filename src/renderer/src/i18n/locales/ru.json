@@ -8311,7 +8311,6 @@
             "earlierReading": "Более ранние данные: {{time}}",
             "modelWeeklyLimit": "Недельный лимит {{model}}: {{usage}}",
             "resetsIn": "Сброс через {{duration}}",
-            "resetsNow": "Сброс сейчас",
             "refreshProvider": "Обновить данные об использовании {{provider}}",
             "refreshing": "Обновление…",
             "apiSpendTokens": "{{tokens}} ток.",
@@ -8511,8 +8510,6 @@
             "accounts": "Аккаунты"
           },
           "InlineUsageBars": {
-            "now": "сейчас",
-            "resetsNow": "сброс сейчас",
             "resetsIn": "сброс через {{duration}}"
           },
           "UsageDisplayToggle": {
@@ -32256,6 +32253,22 @@
       "keywordClipboard": "буфер обмена",
       "keywordCopy": "копировать",
       "keywordAndroid": "Android"
+    },
+    "boot": {
+      "androidGpu": "Графика Android",
+      "androidGpuDescription": "Средство отрисовки для виртуальных устройств Android, которые запускает Orca. «Настройка AVD» всегда следует графическому режиму каждого устройства. «Автоматически» — тоже, но на macOS использует GPU хоста для устройств, у которых режим автоматический или не задан.",
+      "gpuAuto": "Автоматически",
+      "gpuHost": "GPU хоста",
+      "gpuAvd": "Настройка AVD",
+      "androidGpuSearch": "Выберите, использовать ли GPU хоста для отрисовки виртуальных устройств Android.",
+      "keywordGpu": "gpu",
+      "keywordRenderer": "отрисовка"
+    },
+    "iosClipboard": {
+      "label": "Копирование из iOS Simulator на этот компьютер",
+      "description": "Синхронизировать с этим компьютером текст, скопированный в симуляторах, открытых после включения.",
+      "searchDescription": "Помещать текст, скопированный в симуляторе iOS, в буфер обмена этого компьютера.",
+      "keywordIos": "симулятор ios"
     },
     "control": {
       "updateServer": "Обновите Orca на {{host}}, чтобы использовать эту функцию.",
