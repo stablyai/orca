@@ -183,7 +183,8 @@ function dedupeWorktreeTabGroups(
         : (baseRecent?.[0] ?? nextOrder[0] ?? null)
     const nextRecent = baseRecent
       ? promoteHere
-        ? [promotedFocusTabId, ...baseRecent.filter((id) => id !== promotedFocusTabId)]
+        ? // Why: close and live selection treat the MRU tail as newest.
+          [...baseRecent.filter((id) => id !== promotedFocusTabId), promotedFocusTabId]
         : baseRecent
       : undefined
     changed ||=
