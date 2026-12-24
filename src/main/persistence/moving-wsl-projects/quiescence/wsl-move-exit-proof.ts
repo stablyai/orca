@@ -13,6 +13,7 @@ import type { SessionInfo } from '../../../daemon/protocol/daemon-session-info'
 import type { WslMappedDrive } from '../../../../shared/wsl-move/wsl-mapped-drive-paths'
 import type { WslMoveOtherDaemon } from '../../../../shared/wsl-move/wsl-move-other-daemon'
 import type { WslMovePauseReason } from '../../../../shared/wsl-move/wsl-move-pause-reason'
+import { errorMessage } from '../../../../shared/errors/error-message'
 
 export type WslMoveExitProof =
   | { verdict: 'exited' }
@@ -84,7 +85,7 @@ export async function proveWslMoveTerminalsExited(
     const proof = await proveFromCensus(sources, scope)
     return sources.isScopeFenced() ? proof : unproven('the move fence lifted during the census')
   } catch (error) {
-    return unproven(error instanceof Error ? error.message : String(error))
+    return unproven(errorMessage(error))
   }
 }
 
