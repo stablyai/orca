@@ -59,13 +59,12 @@ export const pi: TerminalMcpAdapter = {
   wsl: true,
   async deliver(launch, executable) {
     const platform = platformOf(launch)
+    const shaped = await shimmed(launch.servers, platform)
     const delivered = (command?: string): TerminalMcpDelivery => ({
       delivered: true,
       ...(command ? { command } : {}),
       env: {
-        [PI_TERMINAL_MCP_SERVERS_ENV]: piMcpServersConfig(
-          launch.servers.map((server) => shimmed(server, platform))
-        )
+        [PI_TERMINAL_MCP_SERVERS_ENV]: piMcpServersConfig(shaped)
       },
       tokenInEnv: true
     })

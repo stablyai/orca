@@ -1,4 +1,4 @@
-import { posix as pathPosix } from 'node:path'
+import { join, posix as pathPosix } from 'node:path'
 import {
   parseWslUncPath,
   toLinuxPath,
@@ -9,6 +9,7 @@ import { getDefaultWslDistro, getWslHome } from '../../../wsl/discovery/distro-c
 import { getCachedWslHome } from '../../../wsl/discovery/wsl-home-cache'
 import { isWslDistroRunning } from '../../../wsl/discovery/wsl-background-distro-gate'
 import {
+  getOrcaUserDataPath,
   getSystemCodexHomePath,
   resolveOrcaManagedCodexHomePath,
   syncSystemCodexResourcesIntoManagedHome
@@ -29,7 +30,11 @@ import {
 import { ManagedCodexHomeTemporarilyUnavailableError } from '../../managed-homes/host-codex-managed-home-ownership'
 import { syncLegacySharedCodexConfigForRetainedPanes } from '../legacy-host/legacy-shared-config-compatibility'
 import type { CodexManagedAccount } from '../../../../shared/agent-accounts/managed-account-types'
-import type { CodexRateLimitHomeResolution } from '../runtime-home-service-types'
+import { getWslManagedHomePath } from '../wsl/wsl-managed-accounts'
+import type {
+  CodexMirroredHomeStatus,
+  CodexRateLimitHomeResolution
+} from '../runtime-home-service-types'
 import { CodexRuntimeHomeManagedHome } from './runtime-home-service-managed-home'
 
 export abstract class CodexRuntimeHomeRouting extends CodexRuntimeHomeManagedHome {
@@ -44,6 +49,36 @@ export abstract class CodexRuntimeHomeRouting extends CodexRuntimeHomeManagedHom
       homes.push(perAccountHome)
     }
     return homes.filter((home, index) => homes.indexOf(home) === index)
+  }
+
+  /** Resolve config-mirror status without side effects; a ready null path means no mirror runs. */
+  async getMirroredHostHomePathForStatus(): Promise<CodexMirroredHomeStatus> {
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      const selfContainedAccount = this.getSelfContainedManagedHostAccount()
+      if (selfContainedAccount) {
+        const resolved = await this.resolveSelfContainedManagedHomeAsync(selfContainedAccount)
+        const current = this.getSelfContainedManagedHostAccount()
+        if (
+          current?.id !== selfContainedAccount.id ||
+          current.managedHomePath !== selfContainedAccount.managedHomePath
+        ) {
+          continue
+        }
+        if (resolved.kind === 'indeterminate') {
+          // An unreadable home cannot claim the healthy no-mirror status.
+          return { kind: 'unavailable' }
+        }
+        return { kind: 'ready', homePath: resolved.kind === 'owned' ? resolved.homePath : null }
+      }
+      if (this.isHostSystemDefaultRealHomeSelected()) {
+        return { kind: 'ready', homePath: null }
+      }
+      return {
+        kind: 'ready',
+        homePath: join(getOrcaUserDataPath(), 'codex-runtime-home', 'home')
+      }
+    }
+    return { kind: 'unavailable' }
   }
 
   /** Read-only host-account home for session discovery; null means no trusted host-account home. */
@@ -75,7 +110,7 @@ export abstract class CodexRuntimeHomeRouting extends CodexRuntimeHomeManagedHom
   async resolveCodexManagedAccountHomeForInactiveFetch(
     account: CodexManagedAccount
   ): Promise<{ kind: 'ready'; homePath: string } | { kind: 'skip' }> {
-    if (account.managedHomeRuntime === 'wsl' || this.getWslManagedHomePath(account)) {
+    if (account.managedHomeRuntime === 'wsl' || getWslManagedHomePath(account)) {
       return { kind: 'ready', homePath: account.managedHomePath }
     }
     const resolved = await this.resolveSelfContainedManagedHomeAsync(account)
@@ -93,7 +128,7 @@ export abstract class CodexRuntimeHomeRouting extends CodexRuntimeHomeManagedHom
         continue
       }
       if (record.homeRoute === undefined || record.homeRoute === 'shared-home') {
-        const homePath = this.getRuntimeHomePath()
+        const homePath = this.homeLayout.getRuntimeHomePath()
         homes.set(normalizeRuntimePathForComparison(homePath), homePath)
         continue
       }
@@ -103,7 +138,7 @@ export abstract class CodexRuntimeHomeRouting extends CodexRuntimeHomeManagedHom
       const account = settings.codexManagedAccounts.find(
         (candidate) => candidate.id === record.accountId
       )
-      if (!account || this.getWslManagedHomePath(account)) {
+      if (!account || getWslManagedHomePath(account)) {
         continue
       }
       const homePath = this.getTrustedSelfContainedManagedHomePath(account)
@@ -128,33 +163,6 @@ export abstract class CodexRuntimeHomeRouting extends CodexRuntimeHomeManagedHom
     }
     this.syncLegacySharedSystemDefaultAuthForRetainedPanes()
     syncLegacySharedCodexConfigForRetainedPanes()
-  }
-
-  // A null system baseline allows one mirror-login import; recording the baseline ends eligibility.
-  protected copyMirrorLoginIntoEmptySystemHome(): void {
-    if (process.platform !== 'win32') {
-      return
-    }
-    try {
-      const provenance = this.resolveSharedRuntimeAuthProvenanceStatus()
-      const runtimeAuth = this.readRuntimeAuthForProvenance()
-      if (
-        provenance.kind !== 'committed' ||
-        provenance.provenance.owner !== 'system-default' ||
-        provenance.provenance.authJson !== null ||
-        runtimeAuth === null
-      ) {
-        return
-      }
-      const copied = this.writeSystemDefaultAuth(runtimeAuth, { expectedContents: null })
-      // Record even declined copies so a later logout cannot resurrect this stale login (#5370).
-      this.persistSharedRuntimeAuthProvenance({ owner: 'system-default', authJson: runtimeAuth })
-      if (copied) {
-        this.captureSystemDefaultSnapshot({ force: true })
-      }
-    } catch (error) {
-      console.warn('[codex-runtime-home] Failed to copy the mirror login into ~/.codex:', error)
-    }
   }
 
   /** Preserve refreshed auth from retained legacy WSL panes before restart. */
@@ -284,7 +292,7 @@ export abstract class CodexRuntimeHomeRouting extends CodexRuntimeHomeManagedHom
       }
     }
     this.syncMirrorForReadOnlyAppServer()
-    const codexHomePath = this.getRuntimeHomePath()
+    const codexHomePath = this.homeLayout.getRuntimeHomePath()
     // With no host account selected, the sync just gave the mirror System default's login.
     return normalizeCodexRuntimeSelection(this.store.getSettings()).host === null
       ? {

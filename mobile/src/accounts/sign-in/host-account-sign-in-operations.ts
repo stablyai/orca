@@ -16,6 +16,7 @@ import {
   ANTIGRAVITY_CHAT_SIGN_IN_PHASES
 } from '../../../../src/shared/agent-accounts/antigravity/antigravity-account-types'
 import { CODEX_LOGIN_CANCELLED_MESSAGE } from '../../../../src/shared/agent-accounts/codex/codex-auth-errors'
+import { errorMessage } from '../../../../src/shared/errors/error-message'
 import { translate } from '../../i18n/mobile-i18n'
 import { hostCopyCodeText } from '../../session/native-chat/host-copy-text'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../../transport/rpc/rpc-operation'
@@ -88,7 +89,7 @@ async function answered<T>(
   interpret: (reply: RpcResponse) => T
 ): Promise<T> {
   const reply = await sent.catch((error: unknown) => {
-    throw new LostAnswer(error instanceof Error ? error.message : String(error))
+    throw new LostAnswer(errorMessage(error))
   })
   return interpret(reply)
 }
