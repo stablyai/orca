@@ -224,7 +224,7 @@ export class LarkBridge {
       if (card && !turn) {
         void ((await this.turns.joined(card, messageId)) || (await openTurn()))
       } else if (turn && delivery.inTurn) {
-        await releaseLarkTurn(this.turnUi, externalId, turn, true)
+        await this.turns.run(externalId, () => releaseLarkTurn(this.turnUi, externalId, turn, true))
       }
       return
     }
