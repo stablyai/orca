@@ -185,13 +185,15 @@ type ExpectedDaemonProcess = {
   launchTokenPath?: string | null
   requiredLaunchNonce?: string
   expectedLaunchNonce?: string
+  /** Only for callers that never signal the pid. */
+  psToleranceMs?: number
 }
 
 export async function inspectDaemonProcessIdentity(
   pid: number,
   expected: ExpectedDaemonProcess
 ): Promise<DaemonProcessIdentity> {
-  const { recorded, requiredLaunchNonce } = expected
+  const { recorded, requiredLaunchNonce, psToleranceMs = START_TIME_TOLERANCE_MS } = expected
   const probeSignalZero = (): 'alive' | 'exited' | 'denied' => {
     try {
       process.kill(pid, 0)
@@ -259,7 +261,7 @@ export async function inspectDaemonProcessIdentity(
     if (!identity) {
       return probeSignalZero() === 'exited' ? 'mismatch' : 'unknown'
     }
-    return verdict(matches(identity.commandLine), identity.startedAtMs, PS_START_TIME_TOLERANCE_MS)
+    return verdict(matches(identity.commandLine), identity.startedAtMs, psToleranceMs)
   }
 }
 
@@ -323,7 +325,8 @@ export async function readVerifiedDaemonPid(
       tokenPath,
       recorded: parsedPid,
       launchSocketPath: parsedPid.launchSocketPath,
-      launchTokenPath: parsedPid.launchTokenPath
+      launchTokenPath: parsedPid.launchTokenPath,
+      psToleranceMs: PS_START_TIME_TOLERANCE_MS
     })) !== 'match'
   ) {
     return null
