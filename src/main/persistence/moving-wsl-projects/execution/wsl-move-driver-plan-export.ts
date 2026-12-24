@@ -4,7 +4,10 @@ import type {
   WslMoveRequest
 } from '../../../../shared/wsl-move/wsl-move-driver-types'
 import { CrossStoreLinkedWorkspaceMoveError } from '../../../../shared/worktree/lineage/cross-store-lineage-move-refusal'
-import { ORCAD_MIGRATION_SCROLLBACK_OVER_LIMIT } from '../../migrating-orcad-catalog/source/scrollback/orcad-source-scrollback-state'
+import {
+  ORCAD_MIGRATION_SCROLLBACK_OVER_LIMIT,
+  type OrcadMigrationScrollbackDigests
+} from '../../migrating-orcad-catalog/source/scrollback/orcad-source-scrollback-state'
 import type { WslMovePlan } from '../manifest-scope/wsl-move-delta-plan'
 import { assertWslMoveManifestFits } from '../manifest-scope/wsl-move-manifest-budget'
 import {
@@ -107,9 +110,13 @@ export async function exportPlannedWslMove(
   }
 ): Promise<{ plan: WslMovePlan; exported: WslMoveManifestExport } | WslMoveRefusal> {
   const { host, migrationId, startedAt, request } = args
+  const scrollbackDigests: OrcadMigrationScrollbackDigests = new Map()
   const check = (plan: WslMovePlan): WslMoveExportCheck<WslMoveManifestExport> & FailedCheck => {
     try {
-      const exported = deps.exportManifest(exportRequestOf({ plan, host }, migrationId, startedAt))
+      const exported = deps.exportManifest({
+        ...exportRequestOf({ plan, host }, migrationId, startedAt),
+        scrollbackDigests
+      })
       if (exported.blockers.includes(ORCAD_MIGRATION_SCROLLBACK_OVER_LIMIT)) {
         throw new WholeWslMoveBlockedError([...exported.blockers])
       }
