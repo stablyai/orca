@@ -1265,11 +1265,6 @@
       "switchAccount": "계정 전환",
       "accounts": "계정",
       "accountUnavailable": "이 채팅을 다른 계정으로 옮길 수 없습니다. 다른 에이전트에게 인계하세요.",
-      "title": "사용량 한도",
-      "titleSession": "세션 한도",
-      "titleWeekly": "주간 한도",
-      "titleWeeklyModel": "모델별 주간 한도",
-      "titleCredits": "추가 사용량 한도",
       "metaReset": "초기화됨",
       "metaResets": "{{time}}에 초기화",
       "metaLimitedAccount": "{{account}} · {{time}}",
@@ -3717,8 +3712,7 @@
       "stateClosed": "닫힘",
       "stateDraft": "초안",
       "stateMerged": "병합됨",
-      "stateOpen": "열림",
-      "unavailable": "체크를 사용할 수 없습니다."
+      "stateOpen": "열림"
     },
     "prSidebarCreateEmptyState": {
       "branchRequired": "PR을 만들기 전에 브랜치를 체크아웃하세요.",
@@ -4340,7 +4334,7 @@
       "workspaceFile": "워크스페이스 파일"
     },
     "nativeChatCliFork": {
-      "continueInTerminal": "터미널에서 계속"
+      "continueInTerminal": "터미널에서 복사본 열기"
     },
     "nativeChatFloatingControls": {
       "scrollToLatest": "최신 내용으로 스크롤"
@@ -4947,7 +4941,7 @@
     },
     "terminalChatContinuation": {
       "busy": "다른 채팅이나 터미널을 여는 중입니다. 잠시 후 다시 시도하세요.",
-      "continueInChat": "채팅에서 계속",
+      "continueInChat": "새 채팅에서 재개",
       "failed": "채팅에서 계속할 수 없습니다. {{detail}}",
       "failedAfterClose": "채팅에서 계속할 수 없습니다. {{detail}} 대화는 에이전트 기록에 있습니다.",
       "otherJob": "이 터미널에서 {{process}}이(가) 실행 중입니다. 종료한 뒤 채팅에서 계속하세요.",
@@ -4957,11 +4951,6 @@
       "uncheckable": "Orca가 이 터미널에서 실행 중인 항목을 확인하지 못했습니다. 다시 시도하세요.",
       "unconfirmed": "Orca가 채팅이 열렸는지 확인하지 못했습니다. 다시 시도하기 전에 탭을 확인하세요.",
       "workerTaskOpen": "이 터미널에 아직 열려 있는 워커 작업이 있습니다. 작업이 끝난 후 다시 시도하세요."
-    },
-    "textSizeSheet": {
-      "chatTitle": "채팅 텍스트",
-      "size": "크기",
-      "moreChat": "추가 텍스트 설정"
     },
     "terminalToolbar": {
       "directionPad": "방향 패드",
@@ -7628,7 +7617,8 @@
         "ask": "관리자에게 요청",
         "asked": "Slack 관리자에게 알렸습니다.",
         "check": "다시 확인",
-        "denied": "Slack에서 허용하지 않았습니다. Slack 관리자만 변경할 수 있습니다."
+        "denied": "Slack에서 허용하지 않았습니다. Slack 관리자만 변경할 수 있습니다.",
+        "noAnswer": "Slack 관리자가 아직 답변하지 않았습니다."
       }
     },
     "connectors": {

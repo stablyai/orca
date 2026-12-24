@@ -3,8 +3,6 @@ import { chatReadingSize } from '../../../../theme/chat-reading-size'
 import { feedback, radii, spacing, type, typography } from '../../../../theme/mobile-theme'
 import { themedStyleSheet } from '../../../../theme/themed-styles'
 
-export const CHAT_PROSE_SCALE = 1.25
-
 /** Pinch-zoomed type keeps its leading, so zoomed lines never overlap. */
 export function scaledType(size: number, fontScale: number, leading = 6) {
   return { fontSize: size * fontScale, lineHeight: (size + leading) * fontScale }

@@ -981,11 +981,6 @@
       "switchAccount": "Hesap değiştir",
       "accounts": "Hesaplar",
       "accountUnavailable": "Bu sohbet başka bir hesaba taşınamaz. Bunun yerine sohbeti başka bir ajana devredin.",
-      "title": "Kullanım sınırı",
-      "titleSession": "Oturum sınırı",
-      "titleWeekly": "Haftalık sınır",
-      "titleWeeklyModel": "Haftalık model sınırı",
-      "titleCredits": "Ek kullanım sınırı",
       "metaReset": "Sıfırlandı",
       "metaResets": "Sıfırlanma zamanı: {{time}}",
       "metaLimitedAccount": "{{account}} · {{time}}",
@@ -3717,8 +3712,7 @@
       "stateClosed": "Kapalı",
       "stateDraft": "Taslak",
       "stateMerged": "Merge edildi",
-      "stateOpen": "Açık",
-      "unavailable": "Kontroller kullanılamıyor"
+      "stateOpen": "Açık"
     },
     "prSidebarCreateEmptyState": {
       "branchNotLinked": "{{branch}} branch'i açık bir PR'a bağlı değil.",
@@ -4334,7 +4328,7 @@
       "goal": "Hedef belirle"
     },
     "nativeChatCliFork": {
-      "continueInTerminal": "Terminalde devam et"
+      "continueInTerminal": "Terminalde bir kopya aç"
     },
     "nativeChatFloatingControls": {
       "scrollToLatest": "En sona kaydır"
@@ -4947,7 +4941,7 @@
     },
     "terminalChatContinuation": {
       "busy": "Başka bir sohbet veya terminal açılıyor. Bekleyin, sonra tekrar deneyin.",
-      "continueInChat": "Sohbette devam et",
+      "continueInChat": "Yeni sohbette sürdür",
       "failed": "Sohbette devam edilemedi. {{detail}}",
       "failedAfterClose": "Sohbette devam edilemedi. {{detail}} Konuşma Ajan Geçmişi'nde.",
       "otherJob": "Bu terminalde {{process}} çalışıyor. Kapatın, ardından sohbette devam edin.",
@@ -4957,11 +4951,6 @@
       "uncheckable": "Orca bu terminalde neyin çalıştığını kontrol edemedi. Tekrar deneyin.",
       "unconfirmed": "Orca sohbetin açıldığını doğrulayamadı. Tekrar denemeden önce sekmelerinizi kontrol edin.",
       "workerTaskOpen": "Bu terminalde hâlâ açık bir çalışan görevi var. Görev bittikten sonra tekrar deneyin."
-    },
-    "textSizeSheet": {
-      "chatTitle": "Sohbet metni",
-      "size": "Boyut",
-      "moreChat": "Daha fazla metin ayarı"
     },
     "terminalToolbar": {
       "directionPad": "Yön tuşları",
@@ -7577,7 +7566,8 @@
         "ask": "Yöneticinize sorun",
         "asked": "Slack yöneticiniz bilgilendirildi.",
         "check": "Yeniden kontrol et",
-        "denied": "Slack buna izin vermedi. Bunu yalnızca Slack yöneticiniz değiştirebilir."
+        "denied": "Slack buna izin vermedi. Bunu yalnızca Slack yöneticiniz değiştirebilir.",
+        "noAnswer": "Slack yöneticiniz henüz yanıt vermedi."
       }
     },
     "cloudSignIn": {

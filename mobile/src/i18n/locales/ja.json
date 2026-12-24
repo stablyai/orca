@@ -982,11 +982,6 @@
       "switchAccount": "アカウントを切り替え",
       "accounts": "アカウント",
       "accountUnavailable": "このチャットは別のアカウントに移せません。別の Agent に引き継いでください。",
-      "title": "使用量の上限",
-      "titleSession": "セッションの上限",
-      "titleWeekly": "週間の上限",
-      "titleWeeklyModel": "モデル別の週間上限",
-      "titleCredits": "追加使用量の上限",
       "metaReset": "リセット済み",
       "metaResets": "{{time}} にリセット",
       "metaLimitedAccount": "{{account}} · {{time}}",
@@ -3711,8 +3706,7 @@
       "stateClosed": "クローズ",
       "stateDraft": "下書き",
       "stateMerged": "マージ済み",
-      "stateOpen": "オープン",
-      "unavailable": "チェックは利用できません"
+      "stateOpen": "オープン"
     },
     "tab": {
       "updated": "更新: {{time}}",
@@ -4334,7 +4328,7 @@
       "workspaceFile": "ワークスペースファイル"
     },
     "nativeChatCliFork": {
-      "continueInTerminal": "ターミナルで続行"
+      "continueInTerminal": "ターミナルでコピーを開く"
     },
     "nativeChatFloatingControls": {
       "scrollToLatest": "最新の内容にスクロール"
@@ -4941,7 +4935,7 @@
     },
     "terminalChatContinuation": {
       "busy": "別のチャットまたはターミナルを開いています。しばらく待ってから再試行してください。",
-      "continueInChat": "チャットで続行",
+      "continueInChat": "新しいチャットで再開",
       "failed": "チャットで続行できませんでした。{{detail}}",
       "failedAfterClose": "チャットで続行できませんでした。{{detail}} 会話は Agent の履歴にあります。",
       "otherJob": "このターミナルで {{process}} が実行中です。終了してからチャットで続行してください。",
@@ -4951,11 +4945,6 @@
       "uncheckable": "このターミナルで何が実行中か Orca が確認できませんでした。再試行してください。",
       "unconfirmed": "チャットが開いたことを Orca が確認できませんでした。再試行する前にタブを確認してください。",
       "workerTaskOpen": "このターミナルには実行中のワーカータスクが残っています。タスクが終了してからもう一度お試しください。"
-    },
-    "textSizeSheet": {
-      "chatTitle": "チャットの文字",
-      "size": "サイズ",
-      "moreChat": "その他の文字設定"
     },
     "terminalToolbar": {
       "directionPad": "方向パッド",
@@ -9618,7 +9607,8 @@
         "ask": "管理者に依頼",
         "asked": "Slack の管理者に通知しました。",
         "check": "再確認",
-        "denied": "Slack で許可されませんでした。変更できるのは Slack の管理者だけです。"
+        "denied": "Slack で許可されませんでした。変更できるのは Slack の管理者だけです。",
+        "noAnswer": "Slack の管理者からまだ回答がありません。"
       }
     },
     "cloudSignIn": {

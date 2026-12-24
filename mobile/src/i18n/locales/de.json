@@ -987,11 +987,6 @@
       "switchAccount": "Konto wechseln",
       "accounts": "Konten",
       "accountUnavailable": "Dieser Chat kann nicht zu einem anderen Konto wechseln. Stattdessen an einen anderen Agenten übergeben.",
-      "title": "Nutzungslimit",
-      "titleSession": "Sitzungslimit",
-      "titleWeekly": "Wochenlimit",
-      "titleWeeklyModel": "Wochenlimit für das Modell",
-      "titleCredits": "Limit für zusätzliche Nutzung",
       "metaReset": "Zurückgesetzt",
       "metaResets": "Zurücksetzung: {{time}}",
       "metaLimitedAccount": "{{account}} · {{time}}",
@@ -3717,8 +3712,7 @@
       "stateClosed": "Geschlossen",
       "stateDraft": "Entwurf",
       "stateMerged": "Gemergt",
-      "stateOpen": "Offen",
-      "unavailable": "Checks nicht verfügbar"
+      "stateOpen": "Offen"
     },
     "tab": {
       "updated": "aktualisiert {{time}}",
@@ -4340,7 +4334,7 @@
       "workspaceFile": "Datei im Arbeitsbereich"
     },
     "nativeChatCliFork": {
-      "continueInTerminal": "Im Terminal fortsetzen"
+      "continueInTerminal": "Kopie im Terminal öffnen"
     },
     "nativeChatFloatingControls": {
       "scrollToLatest": "Zur neuesten Nachricht scrollen"
@@ -4947,7 +4941,7 @@
     },
     "terminalChatContinuation": {
       "busy": "Ein anderer Chat oder ein anderes Terminal wird geöffnet. Warte kurz und versuche es dann erneut.",
-      "continueInChat": "Im Chat fortsetzen",
+      "continueInChat": "In neuem Chat fortsetzen",
       "failed": "Fortsetzen im Chat nicht möglich. {{detail}}",
       "failedAfterClose": "Fortsetzen im Chat nicht möglich. {{detail}} Die Unterhaltung findest du im Agentenverlauf.",
       "otherJob": "In diesem Terminal läuft {{process}}. Beende es und setze dann im Chat fort.",
@@ -4957,11 +4951,6 @@
       "uncheckable": "Orca konnte nicht prüfen, was in diesem Terminal läuft. Versuche es erneut.",
       "unconfirmed": "Orca konnte nicht bestätigen, dass der Chat geöffnet wurde. Prüfe deine Tabs, bevor du es erneut versuchst.",
       "workerTaskOpen": "In diesem Terminal ist noch eine Worker-Aufgabe offen. Versuche es nach Abschluss der Aufgabe erneut."
-    },
-    "textSizeSheet": {
-      "chatTitle": "Chat-Text",
-      "size": "Größe",
-      "moreChat": "Weitere Texteinstellungen"
     },
     "terminalToolbar": {
       "directionPad": "D-Pad",
@@ -9627,7 +9616,8 @@
         "ask": "Admin fragen",
         "asked": "Dein Slack-Admin wurde benachrichtigt.",
         "check": "Erneut prüfen",
-        "denied": "Slack hat das nicht erlaubt. Nur dein Slack-Admin kann das ändern."
+        "denied": "Slack hat das nicht erlaubt. Nur dein Slack-Admin kann das ändern.",
+        "noAnswer": "Dein Slack-Admin hat noch nicht geantwortet."
       }
     },
     "cloudSignIn": {

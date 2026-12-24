@@ -1012,11 +1012,6 @@
       "switchAccount": "Cambiar de cuenta",
       "accounts": "Cuentas",
       "accountUnavailable": "Este chat no se puede mover a otra cuenta. Transfiérelo a otro agente.",
-      "title": "Límite de uso",
-      "titleSession": "Límite de la sesión",
-      "titleWeekly": "Límite semanal",
-      "titleWeeklyModel": "Límite semanal del modelo",
-      "titleCredits": "Límite de uso adicional",
       "metaReset": "Restablecido",
       "metaResets": "Se restablece: {{time}}",
       "metaLimitedAccount": "{{account}} · {{time}}",
@@ -3813,8 +3808,7 @@
       "stateClosed": "Cerrado",
       "stateDraft": "Borrador",
       "stateMerged": "Fusionado",
-      "stateOpen": "Abierto",
-      "unavailable": "Checks no disponibles"
+      "stateOpen": "Abierto"
     },
     "tab": {
       "updated": "actualizado {{time}}",
@@ -4469,7 +4463,7 @@
       "workspaceFile": "Archivo del espacio de trabajo"
     },
     "nativeChatCliFork": {
-      "continueInTerminal": "Continuar en terminal"
+      "continueInTerminal": "Abrir una copia en el terminal"
     },
     "nativeChatFloatingControls": {
       "scrollToLatest": "Ir a lo más reciente"
@@ -5081,7 +5075,7 @@
     },
     "terminalChatContinuation": {
       "busy": "Se está abriendo otro chat o terminal. Espera y vuelve a intentarlo.",
-      "continueInChat": "Continuar en el chat",
+      "continueInChat": "Reanudar en un nuevo chat",
       "failed": "No se pudo continuar en el chat. {{detail}}",
       "failedAfterClose": "No se pudo continuar en el chat. {{detail}} La conversación está en el historial de agentes.",
       "otherJob": "{{process}} se está ejecutando en esta terminal. Ciérralo y luego continúa en el chat.",
@@ -5091,11 +5085,6 @@
       "uncheckable": "Orca no pudo comprobar qué se está ejecutando en esta terminal. Vuelve a intentarlo.",
       "unconfirmed": "Orca no pudo confirmar que el chat se abrió. Revisa tus pestañas antes de volver a intentarlo.",
       "workerTaskOpen": "Esta terminal aún tiene una tarea de worker abierta. Vuelve a intentarlo cuando termine."
-    },
-    "textSizeSheet": {
-      "chatTitle": "Texto del chat",
-      "size": "Tamaño",
-      "moreChat": "Más ajustes de texto"
     },
     "terminalToolbar": {
       "directionPad": "Cruceta",
@@ -9837,7 +9826,8 @@
         "ask": "Pedir al administrador",
         "asked": "Se notificó a tu administrador de Slack.",
         "check": "Verificar de nuevo",
-        "denied": "Slack no lo permitió. Solo tu administrador de Slack puede cambiarlo."
+        "denied": "Slack no lo permitió. Solo tu administrador de Slack puede cambiarlo.",
+        "noAnswer": "Tu administrador de Slack aún no ha respondido."
       }
     },
     "cloudSignIn": {

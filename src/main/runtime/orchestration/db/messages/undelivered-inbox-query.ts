@@ -2,10 +2,15 @@ import type { MessageRow, MessageType } from '../orchestration-records'
 import type { OrchestrationDb } from '../orchestration-db'
 import { runOwnsDirectMessageSql } from '../runs/run-coordinator-mail-routing'
 
+/** Shared with its partial index: SQLite uses the index only for this exact expression. */
+export const URGENT_MAIL_SQL = "(type IN ('escalation', 'question') OR priority = 'urgent')"
+
 export type UndeliveredInboxOptions = {
   excludeTypes?: readonly string[]
   excludeIds?: readonly string[]
   excludeRunOwnedDirect?: boolean
+  /** Only mail that goes in while the agent writes its answer. */
+  urgentOnly?: boolean
   newestFirst?: boolean
   afterSequence?: number
   limit?: number
@@ -33,6 +38,9 @@ export function undeliveredInboxQuery(
     conditions.push(`type IN (${types.map(() => '?').join(',')})`)
     params.push(...types)
   }
+  if (options?.urgentOnly) {
+    conditions.push(URGENT_MAIL_SQL)
+  }
   if (options?.excludeTypes?.length) {
     conditions.push(`type NOT IN (${options.excludeTypes.map(() => '?').join(',')})`)
     params.push(...options.excludeTypes)
@@ -50,7 +58,7 @@ export function undeliveredInboxQuery(
     params.push(Math.max(1, Math.floor(options.limit)))
   }
   return {
-    sql: `FROM messages WHERE ${conditions.join(' AND ')} ORDER BY sequence${options?.newestFirst ? ' DESC' : ''}${limitSql}`,
+    sql: `FROM messages${options?.urgentOnly ? ' INDEXED BY idx_messages_undelivered_urgent' : ''} WHERE ${conditions.join(' AND ')} ORDER BY sequence${options?.newestFirst ? ' DESC' : ''}${limitSql}`,
     params
   }
 }

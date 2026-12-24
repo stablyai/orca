@@ -45,7 +45,7 @@ import {
 } from '../observability/relay-observability.js'
 import type { PendingHostDataReservation } from './relay-connection-ledger.js'
 import { closeRelayWebSocket } from './relay-websocket-close.js'
-import { ProcessQueuedByteBudget, wireSplice } from './splice-forwarder.js'
+import { type ProcessQueuedByteBudget, wireSplice } from './splice-forwarder.js'
 
 type VerifyRelayToken = (token: string) => Promise<RelayTokenClaims | null>
 type HostState = 'proving' | 'active' | 'orphaned' | 'drain-only' | 'closed'
