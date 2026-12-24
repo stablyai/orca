@@ -22,6 +22,16 @@ import {
 } from '../../activity/threads/activity-thread-projection.test-fixture'
 import { sidebarThreads } from './sidebar-threads'
 import { useThreadHistory } from './thread-history'
+import { useFinishedRunsDone } from './use-finished-runs-done'
+import { emitAutomationsChangedWindowEvent } from '@/components/automations/events/automations-changed-window-event'
+import type { RuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-host-status-entry'
+
+let finished: Record<string, string[]> = {}
+vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({
+  callRuntimeRpc: async (target: { environmentId?: string }) => ({
+    threads: finished[target.environmentId ?? 'local'] ?? []
+  })
+}))
 
 const initialAppState = useAppStore.getState()
 const worktreeId = 'repo-1::/wt/1'
@@ -30,6 +40,7 @@ const right = paneKeyForTab('tab', 2)
 const isBot = () => false
 
 beforeEach(() => {
+  finished = {}
   vi.useFakeTimers()
   vi.setSystemTime(BASE_NOW)
   useAppStore.setState(initialAppState, true)
@@ -59,7 +70,8 @@ beforeEach(() => {
       ]
     },
     ptyIdsByTabId: { tab: ['pty'] },
-    agentStatusByPaneKey: acceptedAgentStatuses()
+    agentStatusByPaneKey: acceptedAgentStatuses(),
+    refreshGitHubForWorktreeIfStale: () => {}
   })
 })
 
@@ -109,12 +121,14 @@ function focus(sessionId: string, title: string) {
   }))
 }
 
-function showThreads() {
+function showThreads(statuses: RuntimeStatuses = new Map()) {
   const hook = renderHook(() => {
     const inputs = getActivityThreadInputs('all')
     const { allThreads, storeData } = readActivityThreadSnapshot('all', inputs)
     const live = sidebarThreads({ allThreads, storeData }, inputs.chatNames, 'New thread', isBot)
-    return useThreadHistory(live, storeData, isBot, allThreads)
+    const history = useThreadHistory(live, storeData, isBot, allThreads)
+    useFinishedRunsDone(history, statuses, useAppStore.getState().activeView)
+    return history
   })
   return {
     history: () => hook.result.current,
@@ -131,6 +145,96 @@ function showThreads() {
     }
   }
 }
+
+function report(state: 'working' | 'waiting' | 'done', outcome?: 'failure', pane = left) {
+  vi.advanceTimersByTime(1_000)
+  const now = Date.now()
+  const mainAgent = outcome && { state: 'done' as const, outcome, stateStartedAt: now }
+  useAppStore
+    .getState()
+    .setAgentStatus(
+      pane,
+      { state, prompt: 'Run', agentType: 'claude', ...(mainAgent && { mainAgent }) },
+      undefined,
+      { updatedAt: now, stateStartedAt: now, ...(state === 'working' && { turnStartedAt: now }) },
+      { tabId: pane.split(':')[0], worktreeId },
+      { providerSession: { key: 'session_id', id: pane } }
+    )
+}
+
+function closeTab() {
+  useAppStore.setState({ tabsByWorktree: { [worktreeId]: [] }, unifiedTabsByWorktree: {} })
+  useAppStore.getState().removeAgentStatus(left)
+}
+
+/** Whether the run's thread is in the list or in Done, after `change` and any read it causes. */
+async function placed(list: ReturnType<typeof showThreads>, change: () => unknown) {
+  await act(async () => void (await change()))
+  list.after(() => {})
+  const { threads, doneThreads, closed } = list.history()
+  const has = (rows: readonly { paneTitle: string }[]) =>
+    rows.some((row) => row.paneTitle === 'Run')
+  return [
+    ...(has([...threads, ...closed.threads]) ? ['list'] : []),
+    ...(has([...doneThreads, ...closed.doneThreads]) ? ['done'] : [])
+  ].join()
+}
+
+function runEnded() {
+  finished = { local: [left] }
+  emitAutomationsChangedWindowEvent({ reason: 'run' })
+}
+
+it('moves a scheduled run that ended well to Done, until a person writes in it or reopens it', async () => {
+  const list = showThreads()
+  await placed(list, () => report('working'))
+  expect(await placed(list, () => report('done'))).toBe('list')
+  expect(await placed(list, runEnded)).toBe('done')
+  expect(await placed(list, () => list.history().setDone(left, false))).toBe('list')
+  expect(await placed(list, runEnded)).toBe('list')
+  expect(await placed(list, () => list.history().setDone(left, true))).toBe('done')
+  expect(await placed(list, () => report('working'))).toBe('list')
+  expect(await placed(list, () => report('done'))).toBe('list')
+  expect(await placed(list, runEnded)).toBe('list')
+})
+
+it.each(['failed', 'waiting'])('keeps a %s run in the list, also once closed', async (how) => {
+  const list = showThreads()
+  await placed(list, () => (how === 'failed' ? report('done', 'failure') : report('waiting')))
+  expect(await placed(list, runEnded)).toBe('list')
+  expect(await placed(list, closeTab)).toBe('list')
+})
+
+it.each([
+  ['leaves', () => useAppStore.setState({ activeView: 'settings' })],
+  ['closes', closeTab]
+])('keeps the run a person looks at in the list until they %s it', async (_how, leave) => {
+  const activeGroupIdByWorktree = { [worktreeId]: 'group' }
+  const group = { id: 'group', worktreeId, activeTabId: 'unified', tabOrder: ['unified'] }
+  const layout = { root: null, activeLeafId: left.split(':')[1]!, expandedLeafId: null }
+  useAppStore.setState({
+    activeView: 'terminal',
+    activeWorktreeId: worktreeId,
+    activeGroupIdByWorktree,
+    groupsByWorktree: { [worktreeId]: [group] },
+    terminalLayoutsByTabId: { tab: layout }
+  })
+  const list = showThreads()
+  await placed(list, () => report('done'))
+  expect(await placed(list, runEnded)).toBe('list')
+  expect(await placed(list, leave)).toBe('done')
+})
+
+it('moves a run of a paired computer, which names the pane its own way', async () => {
+  const mirrored = `web-terminal-${left}`
+  const tab = makeTerminalTab('web-terminal-tab', worktreeId, 'Run', { launchAgent: 'claude' })
+  useAppStore.setState({ tabsByWorktree: { [worktreeId]: [tab] } })
+  finished = { server: [left] }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only that a status is there is read.
+  const connected = new Map([['server', { status: {} }]]) as unknown as RuntimeStatuses
+  const list = showThreads(connected)
+  expect(await placed(list, () => report('done', undefined, mirrored))).toBe('done')
+})
 
 it('keeps both resumed agents of a split tab open under their own names as focus moves', () => {
   const list = showThreads()

@@ -27,6 +27,7 @@ import {
 } from '@/lib/workspace/ownership/active-workspace-host'
 import { appStoreActions } from '@/store/actions'
 import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
+import { useFinishedRunsDone } from './use-finished-runs-done'
 import { useDeleteThread } from './use-delete-thread'
 import { ThreadMenu } from './ThreadMenu'
 import { ThreadList } from './ThreadList'
@@ -174,6 +175,7 @@ export default function SidebarThreads({
         : terminalId && leaf && isTerminalLeafId(leaf)
           ? makePaneKey(terminalId, leaf)
           : undefined
+  useFinishedRunsDone(history, statuses, selectedKey)
   const { selectThread, markThreadRead } = useActivityThreadActionBindings({
     visibleThreads: noBulkThreads,
     markAllReadThreads: noBulkThreads,

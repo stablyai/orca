@@ -68,6 +68,7 @@ export type JournalSqlDatabaseRead =
   | { kind: 'usage-limit-chats'; sessionIds: readonly string[] }
   | { kind: 'running-root-chats'; sessionIds: readonly string[] }
   | { kind: 'run-only-chats'; sessionIds: readonly string[] }
+  | { kind: 'single-prompt-chats'; sessionIds: readonly string[] }
   | { kind: 'async-question-chats'; sessionIds: readonly string[] }
   | {
       kind: 'turns-ran-since'
@@ -110,6 +111,7 @@ export type JournalSqlDatabaseReadResult =
   | { kind: 'usage-limit-chats'; sessionIds: string[] | null }
   | { kind: 'running-root-chats'; sessionIds: string[] | null }
   | { kind: 'run-only-chats'; chats: [string, string][] }
+  | { kind: 'single-prompt-chats'; chats: string[] }
   | { kind: 'async-question-chats'; sessionIds: string[] | null }
   | { kind: 'turns-ran-since'; sessionIds: string[]; unconverted: string[] }
   | { kind: 'bot-memory-sources-batch'; sources: BotMemorySources; unconverted: string[] }

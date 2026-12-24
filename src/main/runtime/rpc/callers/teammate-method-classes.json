@@ -755,6 +755,7 @@
     "automation.runNow",
     "automation.runs",
     "automation.show",
+    "automation.untouchedFinishedRuns",
     "automation.update",
     "bitbucket.connect",
     "bitbucket.disconnect",

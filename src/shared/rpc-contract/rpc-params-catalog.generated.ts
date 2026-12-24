@@ -1492,6 +1492,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'automation.runNow': AutomationRunNow,
   'automation.runs': AutomationRuns,
   'automation.show': AutomationId,
+  'automation.untouchedFinishedRuns': null,
   'automation.update': AutomationUpdate,
   'bitbucket.connect': BitbucketConnectParams,
   'bitbucket.disconnect': null,
