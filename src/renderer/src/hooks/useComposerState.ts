@@ -20,6 +20,8 @@ import {
   type ComposerDecisions
 } from './composer-state/composer-decisions'
 import { useComposerTargetState } from './composer-state/composer-target-state'
+import type { BaseBranchStartPoint } from './composer-state/workspace-target/target-store-model'
+import type { ParentBranchPrefill } from './composer-state/workspace-start-point/parent-branch-start-point'
 import { useComposerExternalSync } from './composer-state/composer-external-sync'
 import { useComposerSourceState } from './composer-state/composer-source-state'
 import { useComposerSubmitOrchestration } from './composer-state/composer-submit-orchestration'
@@ -42,6 +44,7 @@ export type UseComposerStateOptions = {
   initialWorkspaceTarget?: WorkspaceCreationTargetHint | null
   initialWorkspaceStatus?: WorkspaceStatus
   initialBaseBranch?: string
+  initialBaseBranchStartPoint?: BaseBranchStartPoint
   initialParentWorktreeId?: string
   persistDraft: boolean
   onCreated?: () => void
@@ -62,6 +65,7 @@ export type UseComposerStateResult = {
   nameInputRef: RefObject<HTMLInputElement | null>
   submitQuick: (agent: TuiAgent | null, options?: QuickSubmitOptions) => Promise<void>
   createDisabled: boolean
+  parentBranchPrefill?: ParentBranchPrefill
   selectAddedProjectGroup: (groupId: string) => boolean
   selectAddedProjectRepo: (repoId: string) => void
 }
@@ -94,6 +98,7 @@ export function useComposerState(options: UseComposerStateOptions): UseComposerS
     nameInputRef: model.nameInputRef,
     submitQuick: model.submitQuick,
     createDisabled,
+    parentBranchPrefill: model.parentBranchPrefill,
     selectAddedProjectRepo: model.selectAddedProjectRepo,
     selectAddedProjectGroup: model.selectAddedProjectGroup
   }

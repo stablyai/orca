@@ -1,7 +1,9 @@
 // @protected-copy scope=file
-import type { Translate } from '@/i18n/use-translate'
-import { HOST_COPY } from '../../../../../shared/host-copy/host-copy'
-import { GOOGLE_CREDENTIALS_PAGE } from '../../../../../shared/google/google-client-config'
+import { GOOGLE_CREDENTIALS_PAGE } from '../google/google-client-config'
+import { HOST_COPY } from './host-copy'
+
+/** Desktop and mobile each pass their own translator, so the copy resolves in that surface's catalog. */
+type Translate = (key: string, fallback: string, values?: Record<string, unknown>) => string
 
 /** Where to get a Desktop app client file; the link is always Orca's own constant, never the host's. */
 function desktopClientSteps(t: Translate): string {
@@ -10,7 +12,7 @@ function desktopClientSteps(t: Translate): string {
   })
 }
 
-/** A Google code from the host (sign-in, client file, readiness) in the UI language; null for
+/** A Google code from the host (sign-in, client file, readiness) in the reader's language; null for
  *  any other code. */
 export function googleHostCopyText(code: string, t: Translate): string | null {
   switch (code) {
