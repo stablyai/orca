@@ -7,6 +7,11 @@ import {
   nativeChatFlushLines,
   nativeWindowType
 } from './agent-status-native-candidates-source'
+import {
+  handlerReplacementLines,
+  managedSubscriptions,
+  takeRosterHandlersLines
+} from './agent-status-subagent-roster-handlers-source'
 import { runTimers, runnerExitHandlers } from './agent-status-subagent-timers-source'
 import { HOOK_REQUEST_MAX_BYTES } from '../../../../shared/agent-hook-listener/request-body'
 import {
@@ -144,7 +149,7 @@ export function getPiSubagentRosterSetupSourceLines(kind: PiAgentKind, managed =
       ? []
       : [
           // Older managed extensions retain their callback after their subscriptions are retired.
-          "  pi.on('session_shutdown', () => { lifecycleState.shutdownOwner = lifecycleState.onEvent; delete lifecycleState.detachFallback })",
+          "  pi.on('session_shutdown', (event, ctx) => { if (!ownsSessionStatus(ctx, event, 'session_shutdown')) return; lifecycleState.shutdownOwner = lifecycleState.onEvent; delete lifecycleState.detachFallback })",
           '  if (lifecycleState.onEvent && lifecycleState.onEvent !== lifecycleState.shutdownOwner) return'
         ]),
     '  if (runStateHome) runStateHome.__orcaPiSubagents = lifecycleState',
@@ -170,27 +175,8 @@ export function getPiSubagentRosterSetupSourceLines(kind: PiAgentKind, managed =
     '    lifecycleState.waiting = false',
     ...(kind === 'pi' ? [] : ['    nativeChatRosterChanged()']),
     '  }',
-    ...(kind === 'pi'
-      ? ['  delete lifecycleState.shutdownOwner', '  lifecycleState.detachFallback?.()']
-      : []),
+    ...(kind === 'pi' ? handlerReplacementLines : []),
     ...(managed ? managedSubscriptions() : [])
-  ]
-}
-
-function managedSubscriptions(): string[] {
-  return [
-    // Replaced Pi registrations lose their subscriptions; subscribe once per bus.
-    '  if (ownsPaneRoster && piEventBus?.on && !piEventBus.__orcaPiSubagentsHeard && !busRoster?.listener) {',
-    '    piEventBus.__orcaPiSubagentsHeard = true',
-    "    piEventBus.on('task:subagent:lifecycle', (event: unknown) => lifecycleState.onEvent?.(event))",
-    "    piEventBus.on('subagent:async-started', (event: unknown) => lifecycleState.onEvent?.(event, 'started'))",
-    "    piEventBus.on('subagent:async-complete', (event: unknown) => lifecycleState.onEvent?.(event, 'completed'))",
-    '    forwardSubagentsFamily((name, handler) => piEventBus.on?.(name, handler), (event, status) => lifecycleState.onEvent?.(event, status))',
-    '  }',
-    '  if (ownsPaneRoster && piEventBus?.on && !piEventBus.__orcaPiRunnerExitsHeard && !busRoster?.runnerExitListener) {',
-    '    piEventBus.__orcaPiRunnerExitsHeard = true',
-    "    piEventBus.on('subagent:process-terminal', (event: unknown) => lifecycleState.onRunnerExit?.(event))",
-    '  }'
   ]
 }
 
@@ -271,7 +257,7 @@ export function getPiSubagentRosterEventSourceLines(kind: PiAgentKind, managed =
     '  }',
     ...(managed ? managedStatusUpdates() : []),
     "  const readLabel = (value: unknown): string | undefined => typeof value === 'string' && value.trim() ? value : undefined",
-    '  lifecycleState.onEvent = (event: unknown, forcedStatus?: string): void => {',
+    '  const onEvent = (event: unknown, forcedStatus?: string): void => {',
     "    if (!event || typeof event !== 'object') return",
     '    const record = event as { id?: unknown; runId?: unknown; agent?: unknown; description?: unknown; workflowKey?: unknown; mode?: unknown; inProcess?: unknown; parentWorkflowRunId?: unknown; success?: unknown; state?: unknown }',
     "    const id = typeof record.id === 'string' && record.id ? record.id : typeof record.runId === 'string' ? record.runId : ''",
@@ -326,6 +312,7 @@ export function getPiSubagentRosterEventSourceLines(kind: PiAgentKind, managed =
       : ['    clearRunnerExitCheck()', drainExitedSubagentsLine]),
     '  }',
     ...runnerExitHandlers(kind, statusOnly),
+    ...takeRosterHandlersLines(kind, managed),
     // Exited child runners retain ownership through their grace period.
     '  function isHeldByChildren(): boolean {',
     '    return lifecycleState.active.size > 0',

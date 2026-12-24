@@ -49,7 +49,7 @@ export function runnerExitHandlers(
 ): string[] {
   return [
     // Awaited workflow children publish only runner exit, never async-complete.
-    '  lifecycleState.onRunnerExitSettled = (): void => {',
+    '  const onRunnerExitSettled = (): void => {',
     ...(kind === 'pi'
       ? [
           // Set insertion order puts the next deadline first, including across reloads.
@@ -65,7 +65,7 @@ export function runnerExitHandlers(
       : []),
     ...statusOnly('    if (lifecycleState.waiting) postAgentEndOnce()'),
     '  }',
-    '  lifecycleState.onRunnerExit = (event: unknown): void => {',
+    '  const onRunnerExit = (event: unknown): void => {',
     "    const runId = event && typeof event === 'object' ? (event as { runId?: unknown }).runId : undefined",
     "    if (typeof runId !== 'string' || !lifecycleState.active.has(runId)) return",
     ...statusOnly('    lifecycleState.lastChildEventAt = Date.now()'),

@@ -261,6 +261,43 @@ it.each([
   expect(pi.piEventListenerCount('subagents:failed')).toBe(1)
 })
 
+it.each([
+  ['managed', false, getPiAgentStatusExtensionSource('pi')],
+  ['managed', true, getPiAgentStatusExtensionSource('pi')],
+  ['fallback', false, fallback],
+  ['fallback', true, fallback]
+])(
+  'keeps reporting children whose sessions load Orca again (%s, fresh module: %s)',
+  async (_, freshModule, source) => {
+    const pi = rosterHarness(source)
+    const { chat, evidence } = await captureRoster(pi)
+    const child = { sessionManager: { getSessionId: () => 'child', getSessionFile: () => 'child' } }
+    for (const id of ['a', 'b']) {
+      pi.emitPiEvent('subagents:started', { id, type: 'Explore' })
+      await Promise.resolve()
+      expect(chat.liveIds()).toEqual([id])
+      const callChildHook = pi.registerChildSession(freshModule)
+      await callChildHook('session_start', { reason: 'startup' }, child)
+      pi.emitPiEvent('subagents:completed', { id, type: 'Explore', status: 'completed' })
+      await Promise.resolve()
+      expect(evidence.at(-1)).toMatchObject({ handle: { id }, outcome: 'succeeded' })
+      await callChildHook('session_shutdown', { reason: 'quit' }, child)
+    }
+    expect(pi.rosterSizes()).toEqual([0, 0, 0])
+  }
+)
+
+it('replaces the child handlers of an older build on reload', async () => {
+  const pi = rosterHarness(await previousManagedSource())
+  const { ctx } = await captureRoster(pi)
+  await pi.reloadPi([getPiAgentStatusExtensionSource('pi')])
+  await pi.callHook('session_start', { reason: 'reload' }, ctx)
+  pi.emitPiEvent('subagents:started', { id: 'a', type: 'Explore' })
+  expect(pi.rosterSizes()).toEqual([1, 1, 0])
+  await pi.callHook('session_shutdown', { reason: 'reload' }, ctx)
+  expect(pi.rosterSizes()).toEqual([0, 0, 0])
+})
+
 it('uses the roster fallback without writing managed Pi hooks while birth proof is pending', async () => {
   using dir = tempRoot()
   const root = dir.path

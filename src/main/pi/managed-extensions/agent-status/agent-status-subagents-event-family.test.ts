@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { createAgentStatusExtensionHarness } from './agent-status-extension-test-harness'
-import { agentEndCount, endTurn, posts } from './agent-status-subagent-event-fixtures'
+import { agentEndCount, endTurn, idle, posts } from './agent-status-subagent-event-fixtures'
 
 afterEach(() => {
   vi.useRealTimers()
@@ -75,5 +75,31 @@ it.each(['reload', 'resume'] as const)(
     expect(posts(harness).at(-1)?.hook_event_name).toBe(
       reason === 'reload' ? 'agent_end' : 'session_start'
     )
+  }
+)
+
+it.each([false, true])(
+  'reports a cancelled turn as interrupted after its child session loads Orca again (fresh module: %s)',
+  async (freshModule) => {
+    vi.useFakeTimers()
+    const harness = createAgentStatusExtensionHarness({ kind: 'pi' })
+    const session = (id: string) => ({
+      ...idle,
+      sessionManager: { getSessionId: () => id, getSessionFile: () => id }
+    })
+    const lead = session('lead')
+    await harness.callHook('session_start', { reason: 'startup' }, lead)
+    await harness.callHook('agent_start', {}, lead)
+    harness.emitPiEvent('subagents:started', { id: 'tw-4', type: 'Explore' })
+    const callChildHook = harness.registerChildSession(freshModule)
+    await callChildHook('session_start', { reason: 'startup' }, session('child'))
+
+    const messages = [{ role: 'assistant', stopReason: 'aborted' }]
+    await harness.callHook('agent_end', { messages }, lead)
+    await harness.callHook('agent_settled', undefined, lead)
+    harness.emitPiEvent('subagents:failed', { id: 'tw-4', type: 'Explore', status: 'stopped' })
+    await vi.advanceTimersByTimeAsync(0)
+
+    expect(posts(harness).at(-1)).toMatchObject({ hook_event_name: 'agent_end', interrupted: true })
   }
 )
