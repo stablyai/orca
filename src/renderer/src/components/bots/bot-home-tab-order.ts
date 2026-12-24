@@ -17,6 +17,8 @@ import {
   type VisibleTabRef
 } from '@/lib/workspace/tabs/order/group-tab-order'
 
+export type ChatTabBotLookup = (hostId: Tab['executionHostId']) => Bot | null
+
 const NO_HOSTLESS_CHATS: HostlessChatsAreLocal = () => false
 
 /**
@@ -28,7 +30,7 @@ export function homeBotLookupFor(
   bots: readonly Bot[],
   worktreeId: string,
   hostlessAreLocal: HostlessChatsAreLocal = NO_HOSTLESS_CHATS
-): HomeBotLookup | null {
+): ChatTabBotLookup | null {
   // Why the host-free lookup decides: every bot is indexed by its home alone as well as by host and home.
   if (findBotByWorkspace(bots, worktreeId) === null) {
     return null
