@@ -109,3 +109,51 @@ it('takes a read Windows cancelled as a hung distro, not as an answer', async ()
   await vi.advanceTimersByTimeAsync(18_000)
   expect(settled).toEqual(['timeout', 'unavailable', 'unavailable'])
 })
+
+it("keeps a chat's reads in a distro whose history scan stalled", async () => {
+  const scans = outcomes([read('Loaded', 'a', 'scan', never), read('Loaded', 'b', 'scan', never)])
+  await vi.advanceTimersByTimeAsync(9_990)
+  const waiting = outcomes(
+    ['c', 'd'].map((file) => read('Loaded', file, 'exact', answerAfter(100)))
+  )
+  await vi.advanceTimersByTimeAsync(20)
+  const after = outcomes([
+    read('Loaded', 'e', 'exact', answerAfter(100)),
+    read('Loaded', 'f', 'scan', answerAfter(100))
+  ])
+  await vi.advanceTimersByTimeAsync(1_000)
+  expect(await scans).toEqual(['timeout', 'unavailable'])
+  expect(await waiting).toEqual(['ok', 'ok'])
+  expect(await after).toEqual(['ok', 'unavailable'])
+})
+
+it('gives up on a distro that answers every scan slowly, and not on its chats', async () => {
+  const folders = outcomes(
+    Array.from({ length: 100 }, (_, index) =>
+      read('Slow', `f-${index}`, 'scan', answerAfter(9_000))
+    )
+  )
+  let settled: string[] = []
+  void folders.then((values) => (settled = values))
+  await vi.advanceTimersByTimeAsync(36_100)
+  expect(settled.filter((result) => result === 'ok')).toHaveLength(4)
+  expect(settled.filter((result) => result === 'unavailable')).toHaveLength(96)
+  const chat = outcomes([read('Slow', 'chat', 'exact', answerAfter(9_000))])
+  await vi.advanceTimersByTimeAsync(9_100)
+  expect(await chat).toEqual(['ok'])
+})
+
+it('gives up a stuck chat read turn after 5 seconds, so other distros are read', async () => {
+  const stuck = outcomes([read('StuckA', 'a', 'exact', never), read('StuckB', 'a', 'exact', never)])
+  await vi.advanceTimersByTimeAsync(100)
+  let answered: string[] = []
+  void outcomes([read('Ubuntu', 'chat', 'exact', answerAfter(10))]).then(
+    (values) => (answered = values)
+  )
+  await vi.advanceTimersByTimeAsync(4_800)
+  expect(answered).toEqual([])
+  await vi.advanceTimersByTimeAsync(200)
+  expect(answered).toEqual(['ok'])
+  await vi.advanceTimersByTimeAsync(30_000)
+  expect(await stuck).toEqual(['timeout', 'timeout'])
+})

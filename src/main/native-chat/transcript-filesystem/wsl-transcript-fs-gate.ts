@@ -12,9 +12,9 @@ import type {
   WslTranscriptFsTaskPriority
 } from './wsl-transcript-fs-scheduled-task'
 import {
-  liftRouteQuarantine,
-  quarantineRoute,
-  routeIsBlocked
+  blockStalledLane,
+  laneIsBlocked,
+  noteMountAnswer
 } from './wsl-transcript-fs-route-quarantine'
 
 const MAX_CONCURRENT_WSL_TRANSCRIPT_FS_TASKS = 2
@@ -91,8 +91,8 @@ function timeoutMs(priority: WslTranscriptFsTaskPriority): number {
 }
 
 // Fail queued peers immediately so sequential scans do not pay a full deadline per file on a stuck route.
-function failQueuedRouteTasks(route: string): void {
-  const doomed = queuedTasks.filter((task) => task.route === route && task.state === 'queued')
+function failBlockedQueuedTasks(): void {
+  const doomed = queuedTasks.filter((task) => task.state === 'queued' && laneIsBlocked(task))
   for (const task of doomed) {
     task.state = 'settled'
     removeQueuedTask(task)
@@ -148,16 +148,16 @@ function releaseSlot(task: UnknownScheduledTask): void {
   }
 }
 
-function blockStalledRoute(task: UnknownScheduledTask): void {
+function blockStalledTask(task: UnknownScheduledTask): void {
   // Keep polling from churning replacement processes on the same stalled mount.
-  quarantineRoute(task.route, timeoutMs(task.priority), task.startedAt ?? performance.now())
-  failQueuedRouteTasks(task.route)
+  blockStalledLane(task, timeoutMs(task.priority))
+  failBlockedQueuedTasks()
 }
 
 function settleTask<T>(task: ScheduledTask<T>, outcome: { value: T } | { error: unknown }): void {
   let result = outcome
   if (task.state === 'running' && 'error' in result && isWslShareStall(result.error)) {
-    blockStalledRoute(task as UnknownScheduledTask)
+    blockStalledTask(task as UnknownScheduledTask)
     result = { error: timeoutError() }
   }
   if (task.state !== 'running') {
@@ -177,7 +177,9 @@ function settleTask<T>(task: ScheduledTask<T>, outcome: { value: T } | { error: 
     (result.error !== task.controller.signal.reason &&
       !(result.error instanceof WslTranscriptFsError))
   ) {
-    liftRouteQuarantine(task.route)
+    if (noteMountAnswer(task) === 'too-slow') {
+      blockStalledTask(task as UnknownScheduledTask)
+    }
   }
   task.state = 'settled'
   releaseSlot(task as UnknownScheduledTask)
@@ -214,9 +216,7 @@ function nextTaskIndex(): number {
     }
     const index = queuedTasks.findIndex(
       (task) =>
-        task.priority === priority &&
-        !activeLaneKeys.has(task.laneKey) &&
-        !routeIsBlocked(task.route)
+        task.priority === priority && !activeLaneKeys.has(task.laneKey) && !laneIsBlocked(task)
     )
     if (index !== -1) {
       return index
@@ -253,7 +253,7 @@ function pumpTasks(): void {
         `[wsl-transcript-fs-gate] ${task.priority} filesystem task exceeded ` +
           `${timeoutMs(task.priority)}ms; replacing its I/O process: ${task.key}`
       )
-      blockStalledRoute(task)
+      blockStalledTask(task)
       task.controller.abort(error)
       settleTask(task, { error })
     }, timeoutMs(task.priority))
@@ -309,7 +309,8 @@ export function runWslTranscriptFsTask<T>(
     return attachWaiter(existing, options.signal)
   }
   const route = wslTranscriptFsRouteKey(options.path)
-  if (routeIsBlocked(route)) {
+  const laneKey = wslTranscriptFsLaneKey(options.path, options.priority)
+  if (laneIsBlocked({ route, laneKey, priority: options.priority })) {
     return Promise.reject(unavailableError())
   }
   if (!hasQueueRoom(route, options.priority)) {
@@ -318,7 +319,7 @@ export function runWslTranscriptFsTask<T>(
 
   const scheduled: ScheduledTask<T> = {
     key,
-    laneKey: wslTranscriptFsLaneKey(options.path, options.priority),
+    laneKey,
     route,
     priority: options.priority,
     operation: task,
