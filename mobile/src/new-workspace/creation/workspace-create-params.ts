@@ -9,13 +9,8 @@ import {
   buildJiraWorkspaceSource,
   getWorkspaceSourceName
 } from '../../../../src/shared/new-workspace/workspace-source'
-import { resolveMobileWorkspaceCreateName } from './mobile-workspace-name'
+import { resolveWorkspaceCreateName } from '../../../../src/shared/workspace/naming/workspace-name'
 import type { WorkspaceAgentChoice } from './workspace-agent-selection'
-
-export type WorkspaceCreateHostedStartPoint = {
-  baseBranch: string
-  pushTarget?: WorkspaceCreateGitPushTarget
-}
 
 type WorkspaceCreateGitHubItem = {
   provider: 'github'
@@ -66,6 +61,7 @@ export type WorkspaceCreateTaskItem =
   | WorkspaceCreateJiraItem
 
 export type WorkspaceCreateParams = RpcSendParams<'worktree.create'>
+export type RepoChoices = Pick<WorkspaceCreateParams, 'selectedGitMemberIds' | 'memberBaseBranches'>
 
 // Send agent ids so the host applies launch flags and quoting; legacy create retains them while agent.launch strips them to choose a surface.
 export function startupAgentCreateFields(agentId: TuiAgent | undefined): {
@@ -90,7 +86,6 @@ export function buildTaskWorkspaceCreateParams(args: {
   branchNameOverride?: string
   pushTarget?: WorkspaceCreateGitPushTarget
   sparseCheckout?: WorkspaceCreateSparseCheckout
-  hostedStartPoint?: WorkspaceCreateHostedStartPoint
   nameIsAutoManaged?: boolean
 }): WorkspaceCreateParams {
   const {
@@ -105,14 +100,11 @@ export function buildTaskWorkspaceCreateParams(args: {
     branchNameOverride,
     pushTarget,
     sparseCheckout,
-    hostedStartPoint,
     nameIsAutoManaged = true
   } = args
   const shouldLaunchAgent = agent !== 'blank'
   const createdWithAgent = shouldLaunchAgent ? (agent as TuiAgent) : undefined
   const comment = note?.trim()
-  const selectedBaseBranch = baseBranch || hostedStartPoint?.baseBranch
-  const selectedPushTarget = pushTarget ?? hostedStartPoint?.pushTarget
   // Retain provenance so the host distinguishes deliberate names from generated titles.
   const sourceName =
     item.provider === 'linear'
@@ -137,10 +129,10 @@ export function buildTaskWorkspaceCreateParams(args: {
     activate: true,
     ...(shouldLaunchAgent ? { startupDraft: item.source.url } : {}),
     ...(createdWithAgent ? { createdWithAgent } : {}),
-    ...(selectedBaseBranch ? { baseBranch: selectedBaseBranch } : {}),
+    ...(baseBranch ? { baseBranch } : {}),
     ...(compareBaseRef ? { compareBaseRef } : {}),
     ...(branchNameOverride ? { branchNameOverride } : {}),
-    ...(selectedPushTarget ? { pushTarget: selectedPushTarget } : {}),
+    ...(pushTarget ? { pushTarget } : {}),
     ...(sparseCheckout ? { sparseCheckout } : {}),
     ...(comment ? { comment } : {})
   }
@@ -149,7 +141,7 @@ export function buildTaskWorkspaceCreateParams(args: {
     const fallback = `${item.source.type}-${item.source.number}`
     return {
       repo: `id:${item.source.repoId}`,
-      name: resolveMobileWorkspaceCreateName({ draft: workspaceName, fallback }),
+      name: resolveWorkspaceCreateName({ draft: workspaceName, fallback }),
       ...displayName,
       ...common,
       ...(item.source.type === 'issue'
@@ -162,7 +154,7 @@ export function buildTaskWorkspaceCreateParams(args: {
     const fallback = `${item.source.type}-${item.source.number}`
     return {
       repo: `id:${item.source.repoId}`,
-      name: resolveMobileWorkspaceCreateName({ draft: workspaceName, fallback }),
+      name: resolveWorkspaceCreateName({ draft: workspaceName, fallback }),
       ...displayName,
       ...common,
       ...(item.source.type === 'issue'
@@ -174,7 +166,7 @@ export function buildTaskWorkspaceCreateParams(args: {
   if (item.provider === 'jira') {
     return {
       repo: `id:${targetRepoId}`,
-      name: resolveMobileWorkspaceCreateName({
+      name: resolveWorkspaceCreateName({
         draft: workspaceName,
         fallback: item.source.key.toLowerCase()
       }),
@@ -186,7 +178,7 @@ export function buildTaskWorkspaceCreateParams(args: {
 
   return {
     repo: `id:${targetRepoId}`,
-    name: resolveMobileWorkspaceCreateName({
+    name: resolveWorkspaceCreateName({
       draft: workspaceName,
       fallback: item.source.identifier.toLowerCase()
     }),

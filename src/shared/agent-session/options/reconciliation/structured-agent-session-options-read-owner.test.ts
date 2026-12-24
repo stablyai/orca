@@ -1,70 +1,164 @@
 import { expect, it, vi } from 'vitest'
-import { createStructuredAgentSessionOptionsReadOwner } from './structured-agent-session-options-read-owner'
+import type { AgentSessionOptionsResult } from '../protocol/agent-session-options-result'
+import { structuredAgentSessionSeedCatalog } from '../model-catalog/structured-agent-session-seed-catalog'
 import { createStructuredSessionSelectionController } from '../selection/structured-agent-session-selection-operations'
-import { createStructuredAgentSessionOptionState } from '../structured-agent-session-options'
-import { structuredAgentSessionShownSnapshot } from '../view/structured-agent-session-option-view'
-import { getAgentSessionOptionCatalog } from '../agent-session-option-catalog'
+import {
+  applyStructuredAgentSessionModelCatalog,
+  applyStructuredAgentSessionOptions,
+  createStructuredAgentSessionOptionState
+} from '../structured-agent-session-options'
+import {
+  structuredAgentSessionMessageSendControl,
+  structuredAgentSessionOptionView
+} from '../view/structured-agent-session-option-view'
+import { createStructuredAgentSessionOptionsReadOwner } from './structured-agent-session-options-read-owner'
 
-it('keeps retained catalog evidence across same-owner resets and retires failed/away observations', async () => {
-  const seed = getAgentSessionOptionCatalog('codex')!
-  const initial = () => createStructuredAgentSessionOptionState('codex', seed)
-  const reader = createStructuredAgentSessionOptionsReadOwner(initial())
-  const context = {
-    owner: ['host', 'chat'],
-    reset: ['live'],
-    sessionId: 'chat',
+it('hides canSwitchAccount after a failed options read until the next accepted read', async () => {
+  vi.useFakeTimers()
+  const seed = () => createStructuredAgentSessionOptionState('claude')
+  const reader = createStructuredAgentSessionOptionsReadOwner(seed())
+  const owner = ['claude', 'session-a']
+  const recovered: AgentSessionOptionsResult = {
+    models: [],
+    current: {},
+    acceptsImages: true,
+    canSwitchAccount: true
+  }
+  let unavailable = false
+  const detach = reader.attach({
+    owner,
+    reset: [],
+    sessionId: 'session-a',
     fence: 1,
-    seed: initial,
+    seed,
     controller: createStructuredSessionSelectionController(() => {}),
     eligible: true,
-    optionCatalog: seed,
+    optionCatalog: null,
     newLaunch: false,
-    coherentCatalog: true,
-    authority: () => 'same-host',
+    coherentCatalog: false,
+    authority: () => 'host',
     isCurrent: () => true,
-    request: async () => ({
-      models: [],
-      modelsKnown: false as const,
-      sessionNeverStarted: true,
-      current: { defaulted: [], acceptedInputSources: {} }
-    })
-  }
-  const shown = () =>
-    structuredAgentSessionShownSnapshot(reader.getSnapshot().optionState).find(
-      ({ id }) => id === 'model'
-    )?.kind.currentValue
-  const catalog = {
-    origin: 'probe' as const,
-    fetchedAt: 1,
-    listingNamesConfiguredModel: true,
-    models: [
-      {
-        id: 'gpt-native',
-        label: 'GPT Native',
-        isDefault: true,
-        defaultEffort: 'medium',
-        efforts: [{ value: 'medium', label: 'Medium' }]
+    request: async () => {
+      if (unavailable) {
+        throw new Error('options unavailable')
       }
-    ]
+      return structuredClone(recovered)
+    }
+  })
+  try {
+    await vi.advanceTimersByTimeAsync(0)
+    expect(reader.supportFor(owner)?.result.canSwitchAccount).toBe(true)
+
+    unavailable = true
+    reader.invalidate()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(reader.supportFor(owner)?.result).toMatchObject({
+      canSwitchAccount: false,
+      acceptsImages: true
+    })
+
+    unavailable = false
+    await vi.runAllTimersAsync()
+    expect(reader.supportFor(owner)?.result.canSwitchAccount).toBe(true)
+  } finally {
+    detach()
+    vi.useRealTimers()
   }
-  let detach = reader.attach(context)
-  reader.receiveCatalog(catalog, 'settled')
-  await vi.waitFor(() => expect(shown()).toBe('gpt-native'))
-  detach()
-  detach = reader.attach({ ...context, reset: ['unverifiable'] })
-  await vi.waitFor(() => expect(reader.getSnapshot().optionState.sessionNeverStarted).toBe(true))
-  expect(shown()).toBe('gpt-native')
-  reader.receiveCatalog(null, 'settled')
-  expect(shown()).toBeUndefined()
-  detach()
-  detach = reader.attach({ ...context, reset: ['live-again'] })
-  await vi.waitFor(() => expect(reader.getSnapshot().optionState.sessionNeverStarted).toBe(true))
-  expect(shown()).toBeUndefined()
-  reader.receiveCatalog(catalog, 'settled')
-  expect(shown()).toBe('gpt-native')
+})
+
+it('omits authoritative selection after markAway until the next options answer, forwarding only local picks', async () => {
+  vi.useFakeTimers()
+  const antigravityCatalog = structuredAgentSessionSeedCatalog('antigravity')
+  const claudeCatalog = structuredAgentSessionSeedCatalog('claude')
+  const answer: AgentSessionOptionsResult = {
+    models: [],
+    current: {
+      effort: 'xhigh',
+      acceptedInputSources: { effort: 'saved' },
+      defaulted: []
+    },
+    acceptsImages: true
+  }
+  const seed = () => createStructuredAgentSessionOptionState('antigravity', antigravityCatalog)
+  const reader = createStructuredAgentSessionOptionsReadOwner(
+    applyStructuredAgentSessionOptions(seed(), antigravityCatalog, answer, { newLaunch: false })
+  )
+
+  expect(
+    structuredAgentSessionMessageSendControl(
+      structuredAgentSessionOptionView(reader.optionStateRef.current, undefined, {}),
+      false
+    )
+  ).toEqual({ selection: { effort: 'xhigh' } })
+
   reader.markAway()
-  expect(shown()).toBeUndefined()
-  reader.receiveCatalog(catalog, 'settled')
-  expect(shown()).toBeUndefined()
-  detach()
+  expect(
+    structuredAgentSessionMessageSendControl(
+      structuredAgentSessionOptionView(reader.optionStateRef.current, undefined, {}),
+      false
+    )
+  ).toEqual({})
+  expect(
+    structuredAgentSessionMessageSendControl(
+      structuredAgentSessionOptionView(reader.optionStateRef.current, undefined, {
+        effort: 'medium'
+      }),
+      false
+    )
+  ).toEqual({ options: { effort: 'medium' } })
+
+  // Unpicked policy defaults (e.g. Claude fastMode=false from catalog load) must not ship as options.
+  const claudeWithCatalog = applyStructuredAgentSessionModelCatalog(
+    createStructuredAgentSessionOptionState('claude', claudeCatalog),
+    claudeCatalog,
+    {
+      origin: 'probe',
+      models: [
+        {
+          id: 'claude-sonnet-4-6',
+          label: 'Sonnet 4.6',
+          isDefault: true,
+          efforts: [],
+          supportsFastMode: true
+        }
+      ],
+      fastModeSupport: { supported: true },
+      fetchedAt: 1
+    },
+    { newLaunch: false }
+  )
+  expect(
+    structuredAgentSessionMessageSendControl(
+      structuredAgentSessionOptionView(claudeWithCatalog, undefined, {}),
+      false
+    )
+  ).toEqual({})
+
+  const detach = reader.attach({
+    owner: ['antigravity', 'session-1'],
+    reset: [],
+    sessionId: 'session-1',
+    fence: 1,
+    seed,
+    controller: createStructuredSessionSelectionController(() => {}),
+    eligible: true,
+    optionCatalog: antigravityCatalog,
+    newLaunch: false,
+    coherentCatalog: false,
+    authority: () => 'host',
+    isCurrent: () => true,
+    request: async () => structuredClone(answer)
+  })
+  try {
+    await vi.advanceTimersByTimeAsync(0)
+    expect(
+      structuredAgentSessionMessageSendControl(
+        structuredAgentSessionOptionView(reader.optionStateRef.current, undefined, {}),
+        false
+      )
+    ).toEqual({ selection: { effort: 'xhigh' } })
+  } finally {
+    detach()
+    vi.useRealTimers()
+  }
 })

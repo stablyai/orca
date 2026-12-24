@@ -77,12 +77,40 @@ export const getAdvancedSearchEntry = createLocalizedCatalog(
           ...translateSearchKeyword('settings.uninstall.keywords.cleanup', 'cleanup'),
           ...translateSearchKeyword('settings.uninstall.keywords.hooks', 'hooks')
         ]
+      },
+      deleteAccount: {
+        title: translate('settings.deleteAccount.title', 'Delete Orca account'),
+        description: translate(
+          'settings.deleteAccount.description',
+          'Permanently deletes your Orca account and its cloud data.'
+        ),
+        keywords: [
+          ...translateSearchKeyword(
+            'settings.deleteAccount.keywords.deleteAccount',
+            'delete account'
+          ),
+          ...translateSearchKeyword(
+            'settings.deleteAccount.keywords.removeAccount',
+            'remove account'
+          ),
+          ...translateSearchKeyword('settings.deleteAccount.keywords.erase', 'erase'),
+          ...translateSearchKeyword(
+            'settings.deleteAccount.keywords.closeAccount',
+            'close account'
+          ),
+          ...translateSearchKeyword('settings.deleteAccount.keywords.gdpr', 'GDPR')
+        ]
       }
     }) satisfies Record<string, SettingsSearchEntry>
 )
 
-export const getAdvancedPaneSearchEntries = createLocalizedCatalog((): SettingsSearchEntry[] => [
-  ...getAdvancedNetworkSearchEntries(),
-  getAdvancedSearchEntry().http1Compatibility,
-  getAdvancedSearchEntry().uninstall
-])
+export function getAdvancedPaneSearchEntries(
+  options: { includeDeleteAccount?: boolean } = {}
+): SettingsSearchEntry[] {
+  return [
+    ...getAdvancedNetworkSearchEntries(),
+    getAdvancedSearchEntry().http1Compatibility,
+    getAdvancedSearchEntry().uninstall,
+    ...(options.includeDeleteAccount ? [getAdvancedSearchEntry().deleteAccount] : [])
+  ]
+}

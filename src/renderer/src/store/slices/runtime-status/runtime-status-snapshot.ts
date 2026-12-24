@@ -8,11 +8,14 @@ import type { RuntimeStatusSlice, RuntimeStatusStoreState } from './runtime-stat
 import { ensureBrowserClientHostsForRestoredPages } from '@/runtime/browser/client-hosting/restored-client-hosted-browser-host-attach'
 import { replayClientHostedBrowserCloseIntents } from '@/runtime/browser/closing/client-hosted-browser-close-intent-replay'
 
-/** A snapshot’s newer pairing revision signals a CLI update/rollback the renderer catalog missed (P1-C). */
+/** A snapshot before initial hydration or with a newer pairing revision outruns the renderer catalog (P1-C, #47481). */
 export function snapshotOutrunsCatalog(
   snapshot: RuntimeHostStatusSnapshot,
-  state: Pick<RuntimeStatusSlice, 'runtimeEnvironments'>
+  state: Pick<RuntimeStatusSlice, 'runtimeEnvironments' | 'runtimeEnvironmentCatalogHydrated'>
 ): boolean {
+  if (!state.runtimeEnvironmentCatalogHydrated && !snapshot.sharedHost) {
+    return true
+  }
   const environment = state.runtimeEnvironments.find((entry) => entry.id === snapshot.environmentId)
   return (
     environment !== undefined &&
@@ -26,10 +29,11 @@ export function applyRuntimeHostStatusSnapshot(
   publishEvidence: (entry: RuntimeEnvironmentStatus) => void
 ): void {
   const environment = state.runtimeEnvironments.find((entry) => entry.id === snapshot.environmentId)
-  if (
-    !environment ||
-    (environment.pairingRevision ?? environment.createdAt) !== snapshot.pairingRevision
-  ) {
+  // A shared host is in no paired catalog; main alone says it is one.
+  const listed = environment
+    ? (environment.pairingRevision ?? environment.createdAt) === snapshot.pairingRevision
+    : snapshot.sharedHost === true
+  if (!listed) {
     return
   }
   const previous = state.runtimeStatusByEnvironmentId.get(snapshot.environmentId)

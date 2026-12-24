@@ -7,6 +7,7 @@ import {
   type DeviceScreenSize
 } from './android-input-mapping'
 import type { EmulatorGesturePoint } from '../emulator-gesture-sender'
+import { EmulatorError } from '../emulator-errors'
 import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
 
 export function androidShellArgs(serial: string, command: readonly string[]): string[] {
@@ -69,14 +70,23 @@ export async function androidTypeText(
   serial: string,
   text: string
 ): Promise<void> {
-  // adb input text uses %s for spaces and cannot carry newlines.
-  ensureAdbOk(
-    await runner(
-      sdk.adb,
-      androidShellArgs(serial, ['input', 'text', quotePosixShell(text.replace(/ /g, '%s'))])
-    ),
-    'adb type'
-  )
+  // adb input text uses %s for spaces, cannot carry newlines, and crashes on non-ASCII.
+  if (!/^[\x20-\x7e]*$/.test(text)) {
+    throw new EmulatorError(
+      'emulator_unsupported',
+      'Without a live stream, Android typing is limited to US ASCII on one line. Run `orca emulator attach` first to type any text.'
+    )
+  }
+  // input text has no escape for a typed "%s", so split it across calls to keep it literal.
+  for (const chunk of text.split(/(?<=%)(?=s)/)) {
+    ensureAdbOk(
+      await runner(
+        sdk.adb,
+        androidShellArgs(serial, ['input', 'text', quotePosixShell(chunk.replace(/ /g, '%s'))])
+      ),
+      'adb type'
+    )
+  }
 }
 
 export async function androidButton(

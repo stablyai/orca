@@ -18,6 +18,8 @@ import {
   setCodexMainAgentTurnState,
   type CodexRemoteRosterAuthority
 } from './codex-state'
+import { retireCodexPaneTranscripts } from './codex-pane-transcript-retirement'
+import { settleRetiredRolloutReads } from './codex-rollout-async-reads'
 
 /** Only a definite root replacement excludes an execution host's previous turn facts. */
 export function previousCodexTurnContext<T extends AgentHookEventPayload>(
@@ -35,8 +37,7 @@ export function previousCodexTurnContext<T extends AgentHookEventPayload>(
 
 function clearCodexSessionState(state: HookListenerState, paneKey: string): void {
   state.codexAsyncQuestionsByPaneKey.delete(paneKey)
-  state.codexSubagentRosterByPaneKey.delete(paneKey)
-  state.codexSubagentTranscriptByPaneKey.delete(paneKey)
+  retireCodexPaneTranscripts(state, paneKey)
   state.codexLeadStateByPaneKey.delete(paneKey)
 }
 
@@ -99,17 +100,21 @@ export function reconcileCodexStatusEvent(
   previous: (AgentHookEventPayload & { stateStartedAt?: number }) | undefined,
   remoteRosterAuthority?: CodexRemoteRosterAuthority
 ): AgentHookEventPayload | null {
-  if (
-    (!event.connectionId && event.hookEventName) ||
-    event.payload.agentType !== 'codex' ||
-    (!event.hookEventName && !event.payload.mainAgent)
-  ) {
+  if (event.payload.agentType !== 'codex' || (!event.hookEventName && !event.payload.mainAgent)) {
     return event
   }
   const replayedStart = event.hookEventName === 'SessionStart' && event.isReplay === true
   if (
     replayedStart &&
     previous?.payload.agentType === 'codex' &&
+    // A local spooled resume must not replace a saved completion with an idle boundary.
+    (event.connectionId ||
+      (event.payload.sessionBoundary === true &&
+        event.payload.state === 'done' &&
+        event.toolAgentId === undefined &&
+        previous.payload.state === 'done' &&
+        previous.payload.sessionBoundary !== true &&
+        previous.providerSessionOnly !== true)) &&
     previous.providerSession?.id &&
     previous.providerSession.id === event.providerSession?.id &&
     sameAgentStatusTerminalOwner(previous, event)
@@ -129,6 +134,9 @@ export function reconcileCodexStatusEvent(
       turnId: oldLead?.sessionId === previous.providerSession.id ? oldLead.turnId : null
     })
     return previous
+  }
+  if (!event.connectionId && event.hookEventName) {
+    return event
   }
   let context = previous
   if (event.hookEventName === 'SessionStart' && (replayedStart || !event.hasExplicitPrompt)) {
@@ -201,6 +209,7 @@ export function reconcileCodexStatusEvent(
             )
           }
       state.codexSubagentRosterByPaneKey.delete(event.paneKey)
+      settleRetiredRolloutReads(event.paneKey)
       return {
         ...event,
         restoredUnconfirmed: unconfirmedRoot ? true : undefined,

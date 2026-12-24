@@ -1,11 +1,12 @@
-import type { ArtifactWriteRequest } from '../../../../../shared/artifacts/artifacts'
 import {
-  getConnectionExecutionHostId,
-  toRuntimeExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+  ARTIFACT_MAX_CONTENT_BYTES,
+  type ArtifactWriteRequest
+} from '../../../../../shared/artifacts/artifacts'
+import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type { DocPreviewGrantOwner } from '../../../../../preload/api/document-preview/doc-preview-api'
 import { ArtifactPublishButton } from '@/components/artifacts/ArtifactPublishButton'
 import { ArtifactPublishPreparationError } from '@/components/artifacts/artifact-publish-flow'
+import { withSharedVisualImages } from '@/components/native-chat/media/visuals/native-chat-visual-share'
 import { isShareableHtmlPath } from '@/components/editor/panel/editor-artifact-upload'
 import type { DocPreviewGrantLocation } from '@/lib/browser/documents/doc-preview-grants'
 import {
@@ -13,14 +14,16 @@ import {
   type FileArtifactOwner
 } from '@/lib/files/artifacts/file-artifact-source-key'
 import { basename } from '@/lib/path'
-import { readRuntimeFilePreview } from '@/runtime/files/reads/runtime-file-read-client'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
+import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
+import { readRemoteFilePreview } from '@/runtime/files/reads/runtime-paged-file-read'
 import {
+  isCaseInsensitiveRuntimeRoot,
   isWindowsAbsolutePathLike,
-  normalizeRuntimePathForComparison,
   relativePathInsideRoot
 } from '../../../../../shared/file-access/cross-platform-path'
 import type { RuntimeFilePreviewResult } from '../../../../../shared/file-content/runtime-file-read'
+import type { RuntimeTerminalPathResolution } from '../../../../../shared/terminal/runtime-terminal-file-path'
 import {
   acquireTerminalArtifactGrant,
   pinTerminalArtifactGrantTarget,
@@ -29,81 +32,114 @@ import {
 
 /** The host a grant reads from, spelled as the editor's route for that host. */
 export function docPreviewGrantFileOwner(owner: DocPreviewGrantOwner): FileArtifactOwner {
-  return owner.kind === 'ssh'
-    ? {
-        executionHostId: getConnectionExecutionHostId(owner.connectionId),
-        runtimeEnvironmentId: null
-      }
-    : {
-        executionHostId: toRuntimeExecutionHostId(owner.environmentId),
-        runtimeEnvironmentId: owner.environmentId
-      }
+  return {
+    executionHostId: toRuntimeExecutionHostId(owner.environmentId),
+    runtimeEnvironmentId: owner.environmentId
+  }
+}
+
+function preparationCauseError(code: string): Error & { code: string } {
+  return Object.assign(new Error(code), { code })
+}
+
+function matchesGrantEntryPath(location: DocPreviewGrantLocation, filePath: string): boolean {
+  const relative = relativePathInsideRoot(location.requestBase, filePath)
+  if (!relative) {
+    return false
+  }
+  const entry = location.entryRelativePath.replace(/\\/g, '/')
+  return isCaseInsensitiveRuntimeRoot(location.requestBase)
+    ? relative.toLowerCase() === entry.toLowerCase()
+    : relative === entry
 }
 
 async function readDocPreviewGrantFile(
-  owner: DocPreviewGrantOwner,
+  location: DocPreviewGrantLocation,
   filePath: string
 ): Promise<RuntimeFilePreviewResult> {
-  if (owner.kind === 'ssh') {
-    // Why the connection id is kept: dropping it would read this path on this machine.
-    const context = { target: { kind: 'local' as const }, worktreeId: null, worktreePath: null }
-    return readRuntimeFilePreview({ ...context, connectionId: owner.connectionId }, filePath)
+  if (!matchesGrantEntryPath(location, filePath)) {
+    throw preparationCauseError('outside_grant_root')
   }
+  const { owner } = location
+  const target = { kind: 'environment' as const, environmentId: owner.environmentId }
   if (owner.fileAccess === 'terminal-artifact') {
-    const target = { kind: 'environment' as const, environmentId: owner.environmentId }
     const context: TerminalArtifactGrantTarget = pinTerminalArtifactGrantTarget({
       target,
       worktreeId: owner.worktreeSelector,
       absolutePath: filePath
     })
-    const grant = await acquireTerminalArtifactGrant(context)
-    const samePath =
-      grant &&
-      (isWindowsAbsolutePathLike(filePath)
-        ? normalizeRuntimePathForComparison(grant.absolutePath) ===
-          normalizeRuntimePathForComparison(filePath)
-        : grant.absolutePath === filePath)
-    if (!grant || !samePath) {
-      throw new Error('outside_grant_root')
+    const [grant, baseResolution] = await Promise.all([
+      acquireTerminalArtifactGrant(context),
+      callRuntimeRpc<RuntimeTerminalPathResolution>(
+        target,
+        'files.resolveTerminalPath',
+        { worktree: owner.worktreeSelector, pathText: location.requestBase },
+        {
+          timeoutMs: 15_000,
+          expectedEnvironmentPairingRevision: context.expectedEnvironmentPairingRevision
+        }
+      )
+    ])
+    if (!grant) {
+      throw preparationCauseError('file_not_found')
     }
-    return callRuntimeRpc<RuntimeFilePreviewResult>(
-      target,
-      'files.readTerminalArtifactPreview',
+    // Byte-exact on host-canonical paths, matching doc-preview-grant-registry.ts isInsideRoot.
+    const canonicalBase =
+      baseResolution.exists && baseResolution.isDirectory ? baseResolution.absolutePath : null
+    const sep = canonicalBase && isWindowsAbsolutePathLike(canonicalBase) ? '\\' : '/'
+    const prefix =
+      canonicalBase && (canonicalBase.endsWith(sep) ? canonicalBase : `${canonicalBase}${sep}`)
+    if (
+      !prefix ||
+      !grant.absolutePath.startsWith(prefix) ||
+      grant.absolutePath.length <= prefix.length
+    ) {
+      throw preparationCauseError('outside_grant_root')
+    }
+    return readRemoteFilePreview(
       {
+        target,
         worktree: owner.worktreeSelector,
         grantId: grant.grantId,
-        absolutePath: grant.absolutePath
-      },
-      {
-        timeoutMs: 15_000,
+        absolutePath: grant.absolutePath,
         expectedEnvironmentPairingRevision: context.expectedEnvironmentPairingRevision
-      }
+      },
+      { pageOversized: true, maxPagedBytes: ARTIFACT_MAX_CONTENT_BYTES }
     )
   }
   // The grant's own selector and root, which may be a chat's scratch folder rather than a workspace.
   const relativePath = relativePathInsideRoot(owner.worktreeRoot, filePath)
   if (!relativePath) {
-    throw new Error('outside_grant_root')
+    throw preparationCauseError('outside_grant_root')
   }
-  return callRuntimeRpc<RuntimeFilePreviewResult>(
-    { kind: 'environment', environmentId: owner.environmentId },
-    'files.readPreview',
-    { worktree: owner.worktreeSelector, relativePath },
-    { timeoutMs: 15_000 }
+  return readRemoteFilePreview(
+    { target, worktree: owner.worktreeSelector, relativePath },
+    { pageOversized: true, maxPagedBytes: ARTIFACT_MAX_CONTENT_BYTES }
   )
 }
 
 /** Reads the document from the host its grant was minted for, never the one selected now. */
-async function readDocPreviewArtifactRequest(
+export async function readDocPreviewArtifactRequest(
   location: DocPreviewGrantLocation,
   filePath: string,
   sourceKey: string
 ): Promise<ArtifactWriteRequest> {
   let result: RuntimeFilePreviewResult
   try {
-    result = await readDocPreviewGrantFile(location.owner, filePath)
-  } catch {
-    throw new ArtifactPublishPreparationError('unreadable')
+    result = await readDocPreviewGrantFile(location, filePath)
+  } catch (error) {
+    if (error instanceof ArtifactPublishPreparationError) {
+      throw error
+    }
+    if (error instanceof RuntimeRpcCallError) {
+      if (error.message === 'file_too_large') {
+        throw new ArtifactPublishPreparationError('too-large', { cause: error })
+      }
+      if (error.message === 'binary_file') {
+        throw new ArtifactPublishPreparationError('binary', { cause: error })
+      }
+    }
+    throw new ArtifactPublishPreparationError('unreadable', { cause: error })
   }
   if (result.isBinary) {
     throw new ArtifactPublishPreparationError('binary')
@@ -130,7 +166,12 @@ export function buildDocPreviewShareControl(
       sourceKey={sourceKey}
       size="icon-xs"
       variant="muted-field-icon"
-      createRequest={() => readDocPreviewArtifactRequest(location, filePath, sourceKey)}
+      createRequest={async () =>
+        withSharedVisualImages(await readDocPreviewArtifactRequest(location, filePath, sourceKey), {
+          target: { kind: 'environment', environmentId: location.owner.environmentId },
+          path: filePath
+        })
+      }
     />
   )
 }

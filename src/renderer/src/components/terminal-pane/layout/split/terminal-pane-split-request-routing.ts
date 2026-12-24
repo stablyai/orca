@@ -164,6 +164,23 @@ export function hasTerminalPaneSplitMountLease(tabId: string, worktreeId?: strin
   )
 }
 
+export function hasAnyTerminalPaneSplitMountLeaseForWorktree(worktreeId: string): boolean {
+  if (splitMountLeasesByTarget.size === 0 && mountHoldsByTarget.size === 0) {
+    return false
+  }
+  for (const lease of splitMountLeasesByTarget.values()) {
+    if (lease.worktreeId === worktreeId || lease.worktreeId === undefined) {
+      return true
+    }
+  }
+  for (const hold of mountHoldsByTarget.values()) {
+    if (hold.worktreeId === worktreeId) {
+      return true
+    }
+  }
+  return false
+}
+
 export function subscribeTerminalPaneSplitMountLeases(listener: () => void): () => void {
   splitMountLeaseListeners.add(listener)
   return () => splitMountLeaseListeners.delete(listener)
@@ -207,15 +224,4 @@ export function resolveTerminalPaneSplitSourceId(
   return detail.sourceLeafId
     ? (getNumericIdForLeaf(detail.sourceLeafId) ?? -1)
     : detail.paneRuntimeId
-}
-
-export function _resetTerminalPaneSplitRequestRoutingForTests(): void {
-  queuedRequests.splice(0)
-  for (const lease of splitMountLeasesByTarget.values()) {
-    clearTimeout(lease.timer)
-  }
-  splitMountLeasesByTarget.clear()
-  mountHoldsByTarget.clear()
-  splitMountLeaseListeners.clear()
-  splitMountLeaseTabIds = new Set()
 }

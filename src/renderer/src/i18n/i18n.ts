@@ -17,7 +17,7 @@ import {
   getTranslationResourceVersion
 } from './translation-resource-version'
 import { resolveUiLocale } from './supported-languages'
-import type { SupportedUiLocale } from '../../../shared/i18n/ui-locale'
+import { DEFAULT_UI_LOCALE, type SupportedUiLocale } from '../../../shared/i18n/ui-locale'
 import type { UiLanguage } from '../../../shared/i18n/ui-language'
 import type { PluginLanguagePackRegistration } from '../../../shared/plugins/artifacts/plugin-language-pack-artifact'
 import { withTimeout } from '../../../shared/concurrency/promise-timeout-fallback'
@@ -181,11 +181,22 @@ export async function setRendererUiLanguage(language: UiLanguage): Promise<void>
   }
 }
 
-/** Resolve an Intl-compatible BCP-47 tag: plugin pack resources use the pack’s declared tag, then the default locale. */
-export function getIntlLocale(): string {
+/** Active UI language as a BCP-47 tag: plugin pack resources map to the pack’s declared tag. */
+export function getUiLanguageTag(): string {
   const active = i18n.language
   const pack = orcaI18n.getPluginLanguagePacks().find((entry) => entry.resourceLanguage === active)
-  return supportedIntlLocale(pack?.locale ?? active, Intl.DateTimeFormat)
+  return pack?.locale ?? active
+}
+
+/** getUiLanguageTag() when Intl supports it, else the default locale. */
+export function getIntlLocale(): string {
+  return supportedIntlLocale(getUiLanguageTag(), Intl.DateTimeFormat)
+}
+
+/** getIntlLocale() for values inside `key`'s copy; English when that copy falls back to English. */
+export function getIntlLocaleForCopy(key: string): string {
+  const copy = i18n.getResource(i18n.language, 'translation', key)
+  return typeof copy === 'string' && copy !== '' ? getIntlLocale() : DEFAULT_UI_LOCALE
 }
 
 export function setRendererPluginLanguagePacks(

@@ -1,6 +1,9 @@
 import { structuredLaunchSlotIds } from '@/lib/agent-session/launch/structured-agent-session-launch-persistence'
 import type { AppState } from '../../types'
-import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
+import {
+  TAB_CONTENT_TRAITS,
+  type Tab
+} from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import { dedupeTabOrder } from '../../../../../shared/workspace-layout/tab-groups/tab-order'
 import { ensureWorktreeGroup, updateGroup } from './tab-group-state'
 import { sanitizeRecentTabIds } from './tab-selection-history'
@@ -13,8 +16,7 @@ import {
 import {
   createReconciliationDrafts,
   finishReconciliationDrafts,
-  type ReconciliationDraftField,
-  type WorktreeTabModelReconciliationBatch
+  type ReconciliationDraftField
 } from './tabs-reconciliation-batch'
 
 export type WorktreeTabModelReconciliation = {
@@ -23,14 +25,21 @@ export type WorktreeTabModelReconciliation = {
   activeRenderableTabId: string | null
 }
 
-/** Pure single-workspace patch; optional batch reuses map drafts/openFiles index without changing projected values. */
+export function hasRecordIndependentRenderableTab(
+  state: Pick<AppState, 'unifiedTabsByWorktree'>,
+  worktreeId: string
+): boolean {
+  return (state.unifiedTabsByWorktree[worktreeId] ?? []).some(
+    (tab) => TAB_CONTENT_TRAITS[tab.contentType].renderableWithoutRecord
+  )
+}
+
+/** Pure single-workspace reconciliation patch. */
 export function projectWorktreeTabModelReconciliation(
   state: AppState,
-  worktreeId: string,
-  batch?: WorktreeTabModelReconciliationBatch
+  worktreeId: string
 ): WorktreeTabModelReconciliation {
-  // A batch's drafts hold earlier workspaces' writes; a single reconciliation drafts from `state`.
-  const drafts = batch?.drafts ?? createReconciliationDrafts(state)
+  const drafts = createReconciliationDrafts(state)
   const unifiedTabs = drafts.unifiedTabs.get(worktreeId) ?? []
   const storedGroups = drafts.groups.get(worktreeId)
   const groups = storedGroups ?? []
@@ -112,8 +121,7 @@ export function projectWorktreeTabModelReconciliation(
   const liveTerminalIds = new Set(
     runtimeTerminalTabs.filter((tab) => !orphanTerminalIds.has(tab.id)).map((tab) => tab.id)
   )
-  // Batch index avoids O(workspaces × openFiles) rescanning.
-  const liveEditorIds = batch?.liveEditorIds ?? new Set(state.openFiles.map((file) => file.id))
+  let liveEditorIds: ReadonlySet<string> | undefined
   const liveBrowserIds = new Set(
     (state.browserTabsByWorktree[worktreeId] ?? []).map((browserTab) => browserTab.id)
   )
@@ -125,10 +133,10 @@ export function projectWorktreeTabModelReconciliation(
     if (tab.contentType === 'browser') {
       return liveBrowserIds.has(tab.entityId)
     }
-    if (tab.contentType === 'simulator' || tab.contentType === 'agent-session') {
-      return true
-    }
-    return liveEditorIds.has(tab.entityId)
+    return (
+      TAB_CONTENT_TRAITS[tab.contentType].renderableWithoutRecord ||
+      (liveEditorIds ??= new Set(state.openFiles.map((file) => file.id))).has(tab.entityId)
+    )
   }
 
   const renderableTabs = reconciledUnifiedTabs.filter(isRenderableTab)
@@ -137,8 +145,12 @@ export function projectWorktreeTabModelReconciliation(
     renderableTabs.length === reconciledUnifiedTabs.length ? reconciledUnifiedTabs : renderableTabs
   const validTabIds = new Set(validTabs.map((tab) => tab.id))
   const nextGroupsWithEmpty = reconciledGroups.map((group) => {
-    const slots = structuredLaunchSlotIds(worktreeId, group.id)
-    const tabOrder = group.tabOrder.filter((tabId) => validTabIds.has(tabId) || slots.has(tabId))
+    let slots: Set<string> | undefined
+    const tabOrder = group.tabOrder.filter(
+      (tabId) =>
+        validTabIds.has(tabId) ||
+        (slots ??= structuredLaunchSlotIds(worktreeId, group.id)).has(tabId)
+    )
     const realOrder = tabOrder.filter((id) => validTabIds.has(id))
     const activeTabId =
       group.activeTabId && validTabIds.has(group.activeTabId)
@@ -203,10 +215,7 @@ export function projectWorktreeTabModelReconciliation(
     )
     let nextUnreadTerminalTabs = state.unreadTerminalTabs
     if (droppedTerminalEntityIds.length > 0) {
-      // A batch that already owns this map published it in an earlier patch, so
-      // draining further entries in place needs no second patch entry.
-      const owned = batch?.ownedStateKeys.has('unreadTerminalTabs') === true
-      const copy = owned ? state.unreadTerminalTabs : { ...state.unreadTerminalTabs }
+      const copy = { ...state.unreadTerminalTabs }
       let changed = false
       for (const entityId of droppedTerminalEntityIds) {
         if (copy[entityId]) {
@@ -216,7 +225,6 @@ export function projectWorktreeTabModelReconciliation(
       }
       if (changed) {
         nextUnreadTerminalTabs = copy
-        batch?.ownedStateKeys.add('unreadTerminalTabs')
       }
     }
     const written = new Set<ReconciliationDraftField>(['unifiedTabs', 'groups', 'activeGroups'])
@@ -228,11 +236,8 @@ export function projectWorktreeTabModelReconciliation(
       drafts.layout.set(worktreeId, nextLayout)
       written.add('layout')
     }
-    if (batch) {
-      written.forEach((field) => batch.writtenDraftFields.add(field))
-    }
     patch = {
-      ...(batch ? {} : finishReconciliationDrafts(drafts, written)),
+      ...finishReconciliationDrafts(drafts, written),
       ...(nextUnreadTerminalTabs !== state.unreadTerminalTabs
         ? { unreadTerminalTabs: nextUnreadTerminalTabs }
         : {}),

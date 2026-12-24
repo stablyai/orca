@@ -1,4 +1,6 @@
 import { z } from 'zod'
+import { lazyZodSchema } from '../../schema/lazy-zod-schema'
+import { WSL_MOVE_PAUSE_REASON_VALUES } from '../../wsl-move/wsl-move-pause-reason'
 import { SSH_RUNTIME_DURATION_BUCKETS } from './telemetry-ssh-runtime-event-schemas'
 
 // Why enum-only: these rows size how WSL moves end. A distro, repo or path name, a migration
@@ -56,18 +58,36 @@ export const WSL_MOVE_BYTES_BUCKETS = [
   'gte_100mb'
 ] as const
 
+/** Chats a move paused though nothing proved their agent gone; absent for none. */
+export const WSL_MOVE_UNPROVEN_CHATS_BUCKETS = ['1', '2_5', 'gte_6'] as const
+
+/** Who started the move: the orchestrator on its own, or the user (dialog, prompt or Retry). */
+export const WSL_MOVE_INITIATOR_VALUES = ['auto', 'user'] as const
+/** A recorded move's initiator; `unknown` for no move, or one journaled before it was recorded. */
+export const WSL_MOVE_RECORDED_INITIATOR_VALUES = [...WSL_MOVE_INITIATOR_VALUES, 'unknown'] as const
+
+/** Time since a move started; never the timestamp itself. */
+export const WSL_MOVE_AGE_BUCKETS = ['lt_1h', '1h_24h', '1d_7d', '7d_30d', 'gte_30d'] as const
+
 // `started` counts attempts (it precedes refusals too) and carries placeholder buckets.
-export const wslMoveSchema = z
-  .object({
-    outcome: z.enum(['started', 'finished', 'reset', 'refused', 'waiting_for_host']),
-    refusal: z.enum(WSL_MOVE_REFUSAL_VALUES),
-    phase: z.enum(WSL_MOVE_PHASE_VALUES),
-    reset_reason: z.enum(WSL_MOVE_RESET_REASON_VALUES),
-    duration_bucket: z.enum(SSH_RUNTIME_DURATION_BUCKETS),
-    // Scrollback, shell history and restore hints sent: what the move had to carry.
-    bytes_bucket: z.enum(WSL_MOVE_BYTES_BUCKETS)
-  })
-  .strict()
+export const wslMoveSchema = lazyZodSchema(() =>
+  z
+    .object({
+      outcome: z.enum(['started', 'finished', 'reset', 'refused', 'waiting_for_host']),
+      refusal: z.enum(WSL_MOVE_REFUSAL_VALUES),
+      phase: z.enum(WSL_MOVE_PHASE_VALUES),
+      reset_reason: z.enum(WSL_MOVE_RESET_REASON_VALUES),
+      duration_bucket: z.enum(SSH_RUNTIME_DURATION_BUCKETS),
+      // Scrollback, shell history and restore hints sent: what the move had to carry.
+      bytes_bucket: z.enum(WSL_MOVE_BYTES_BUCKETS),
+      // Optional, so older builds' payloads still validate.
+      initiator: z.enum(WSL_MOVE_INITIATOR_VALUES).optional(),
+      // Only with a `pause_failed` refusal.
+      pause_reason: z.enum(WSL_MOVE_PAUSE_REASON_VALUES).optional(),
+      unproven_chats_bucket: z.enum(WSL_MOVE_UNPROVEN_CHATS_BUCKETS).optional()
+    })
+    .strict()
+)
 
 /** What woke the move orchestrator (D3a) for a distro; `timer` is a retry or deferred re-check. */
 export const WSL_MOVE_ORCHESTRATOR_TRIGGER_VALUES = [
@@ -89,7 +109,20 @@ export const WSL_MOVE_ORCHESTRATOR_TRANSITION_VALUES = [
   'parked',
   'done',
   'distro_gone',
-  'restore_offered'
+  'distro_replaced',
+  // Not state changes: Orca's own move waiting for the user (once a day), and its notice.
+  'away_wait',
+  'notice_shown',
+  'notice_seen',
+  // Its re-check could not tell whether the distro runs (once a day while that lasts).
+  'host_unverified'
+] as const
+
+/** Why Orca's own move waited: input with the window shown, no idle time, or a fresh wake. */
+export const WSL_MOVE_ORCHESTRATOR_PRESENCE_VALUES = [
+  'active',
+  'idle_unreadable',
+  'resumed'
 ] as const
 
 export const WSL_MOVE_ORCHESTRATOR_PARK_REASON_VALUES = [
@@ -102,42 +135,36 @@ export const WSL_MOVE_ORCHESTRATOR_PARK_REASON_VALUES = [
   'declined',
   'removal_pending',
   'stuck',
-  'finish_pending'
+  'finish_pending',
+  'path_conflict'
 ] as const
 
 export const WSL_MOVE_ORCHESTRATOR_ATTEMPT_BUCKETS = ['0', '1', '2_3', 'gte_4'] as const
 
 // Same enum-only rule as `wsl_move`: no distro, project or migration id leaves.
-export const wslMoveOrchestratorSchema = z
-  .object({
-    trigger: z.enum(WSL_MOVE_ORCHESTRATOR_TRIGGER_VALUES),
-    transition: z.enum(WSL_MOVE_ORCHESTRATOR_TRANSITION_VALUES),
-    refusal: z.enum(WSL_MOVE_REFUSAL_VALUES),
-    reset_reason: z.enum(WSL_MOVE_RESET_REASON_VALUES),
-    park_reason: z.enum(WSL_MOVE_ORCHESTRATOR_PARK_REASON_VALUES),
-    attempt_bucket: z.enum(WSL_MOVE_ORCHESTRATOR_ATTEMPT_BUCKETS)
-  })
-  .strict()
+export const wslMoveOrchestratorSchema = lazyZodSchema(() =>
+  z
+    .object({
+      trigger: z.enum(WSL_MOVE_ORCHESTRATOR_TRIGGER_VALUES),
+      transition: z.enum(WSL_MOVE_ORCHESTRATOR_TRANSITION_VALUES),
+      refusal: z.enum(WSL_MOVE_REFUSAL_VALUES),
+      reset_reason: z.enum(WSL_MOVE_RESET_REASON_VALUES),
+      pause_reason: z.enum(WSL_MOVE_PAUSE_REASON_VALUES).optional(),
+      park_reason: z.enum(WSL_MOVE_ORCHESTRATOR_PARK_REASON_VALUES),
+      attempt_bucket: z.enum(WSL_MOVE_ORCHESTRATOR_ATTEMPT_BUCKETS),
+      presence: z.enum(WSL_MOVE_ORCHESTRATOR_PRESENCE_VALUES).optional()
+    })
+    .strict()
+)
 
-/** How "use this project here again" ended; refusals keep the result's own reason. */
-export const WSL_MOVE_UNDO_OUTCOME_VALUES = [
-  'released',
-  'not_moved',
-  'superseded',
-  'move_running',
-  'host_still_running',
-  'host_unreachable',
-  'unsaved_files',
-  'failed',
-  // The undo threw instead of returning a refusal.
-  'threw',
-  'other'
-] as const
-
-// Same enum-only rule as `wsl_move`: no distro, project or migration id leaves.
-export const wslMoveUndoSchema = z
-  .object({
-    outcome: z.enum(WSL_MOVE_UNDO_OUTCOME_VALUES),
-    duration_bucket: z.enum(SSH_RUNTIME_DURATION_BUCKETS)
-  })
-  .strict()
+// A moved distro's host connecting or failing to within 7 days of the move: at most one row of
+// each outcome per move per run, from host status changes Orca already publishes (no polling).
+export const wslMoveHostHealthSchema = lazyZodSchema(() =>
+  z
+    .object({
+      outcome: z.enum(['connected', 'failed']),
+      since_move_bucket: z.enum(['lt_1h', '1h_24h', '1d_7d']),
+      initiator: z.enum(WSL_MOVE_RECORDED_INITIATOR_VALUES)
+    })
+    .strict()
+)

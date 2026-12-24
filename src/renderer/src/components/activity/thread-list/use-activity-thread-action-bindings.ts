@@ -8,7 +8,7 @@ type ActivityThreadActionBindings = {
   markThreadUnread: (thread: AgentPaneThread) => void
   markThreadsRead: (threads: readonly AgentPaneThread[]) => void
   markThreadsUnread: (threads: readonly AgentPaneThread[]) => void
-  selectThread: (thread: AgentPaneThread) => void
+  selectThread: ReturnType<typeof createActivityThreadActions>['selectThread']
   jumpToWorkspace: (thread: AgentPaneThread) => void
   markAllThreadsRead: () => void
   hasUnreadThreads: boolean
@@ -28,7 +28,7 @@ export function useActivityThreadActionBindings({
   markAllReadThreads: AgentPaneThread[]
   acknowledgeAgents: (paneKeys: string[], reads?: undefined, intent?: 'explicit') => void
   unacknowledgeAgents: (paneKeys: string[]) => void
-  setSelectedPaneKey: (paneKey: string | null) => void
+  setSelectedPaneKey?: (paneKey: string | null) => void
 }): ActivityThreadActionBindings {
   // Keep row handlers stable across status pings; refs supply current thread sets without invalidating every memoized row.
   const visibleThreadsRef = useRef(visibleThreads)

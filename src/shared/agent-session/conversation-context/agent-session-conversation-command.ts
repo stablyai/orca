@@ -4,9 +4,18 @@ import type { AgentSessionQueuedSendReceipt } from '../agent-session-wire'
 
 export type AgentSessionConversationCommand = 'clear' | 'compact'
 
-/** What the user typed and what a text-driven agent receives. */
-export function agentSessionCompactCommandText(instructions?: string): string {
-  return instructions ? `/compact ${instructions}` : '/compact'
+/** What the user typed and what a text-driven agent receives; `command` is the agent's own name for it. */
+export function agentSessionCompactCommandText(
+  instructions?: string,
+  command = '/compact'
+): string {
+  return instructions ? `${command} ${instructions}` : command
+}
+
+/** The text after a typed `/compact`, empty when bare; null when `text` is not that command. */
+export function agentSessionCompactCommandArgument(text: string): string | null {
+  const match = /^\/compact(?:\s+([\s\S]*))?$/i.exec(text.trimEnd())
+  return match ? (match[1]?.trim() ?? '') : null
 }
 
 /** The fields a command's mutation is fingerprinted over: host and clients must build the same ones. */

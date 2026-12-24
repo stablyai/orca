@@ -1,4 +1,8 @@
-import { useAppStore } from '@/store/index'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
+import {
+  SEAM_TAB_MAP_FIELDS,
+  SEAM_SCOPED_TAB_RECORD_FIELDS
+} from '@/store/workspace-layout/seam-record-fields'
 import { getAgentStatusEpochNow } from '@/lib/agent-status/evidence/agent-status-epoch-clock'
 import {
   getWorktreeIdsWithLiveAgent,
@@ -82,10 +86,18 @@ export function selectIsSleepingWorktree(state: SleepStateInput, worktreeId: str
   )
 }
 
-export function useIsSleepingWorktree(worktreeId: string): boolean {
-  return useAppStore((state) => selectIsSleepingWorktree(state, worktreeId))
-}
+const SEAM_BROWSER_TAB_FIELDS = ['browserTabsByWorktree'] as const
+export const WORKTREE_SLEEP_FIELDS = [
+  'agentStatusByPaneKey',
+  'agentStatusEpoch',
+  ...SEAM_TAB_MAP_FIELDS,
+  SEAM_SCOPED_TAB_RECORD_FIELDS[0],
+  ...SEAM_BROWSER_TAB_FIELDS,
+  'structuredChatSleptAtByPaneKey'
+] as const satisfies readonly (keyof SleepStateInput)[]
 
-export function resetWorktreeSleepStateCacheForTests(): void {
-  liveAgentGeneration = null
+export function useIsSleepingWorktree(worktreeId: string): boolean {
+  return useAppStoreFields(WORKTREE_SLEEP_FIELDS, (state) =>
+    selectIsSleepingWorktree(state, worktreeId)
+  )
 }

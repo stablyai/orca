@@ -2,8 +2,11 @@ import type { GitHubRepositoryIdentity as OwnerRepo } from '../../../../shared/g
 import { githubRepoIdentityKey } from '../../../../shared/github/repositories/repository-identity-key'
 import {
   getRemoteHeadBranchName,
-  getRepoDefaultBranchName
+  getRepoDefaultBranchName,
+  shouldHideNonOpenReviewOnDefaultBranch
 } from '../../../source-control/repo-default-branch'
+import { mapPRState } from '../../api/github-read-response'
+import type { MergedPRHeadRelationship } from '../../pull-requests/refresh/merged-pr-commit-membership'
 import {
   type GhExecOptions,
   type HostedReviewLocalGitOptions,
@@ -14,6 +17,7 @@ import type { BranchHead } from './branch-review-heads'
 import {
   pullRequestHeadRepository,
   pullRequestMatchesHeadRepository,
+  shouldHideMergedImplicitPR,
   type PullRequestLookupData,
   type PullRequestLookupPolicy
 } from './pull-request-lookup-data'
@@ -29,6 +33,62 @@ export type ImplicitDefaultBranchPRContext = {
   connectionId?: string | null
   localGitOptions: HostedReviewLocalGitOptions
   ghOptions: GhExecOptions
+}
+
+export async function shouldHideSettledBranchPR(input: {
+  context: ImplicitDefaultBranchPRContext
+  data: PullRequestLookupData
+  dataRepo: OwnerRepo | null
+  explicitCurrentHeadOid: string | null
+  fallbackPRNumber?: number | null
+  mergedBranchLookupNumber: number | null
+  acceptMergedFallbackPR?: boolean
+  mergedPRHeadRelationship: (
+    data: PullRequestLookupData,
+    dataRepo: OwnerRepo | null,
+    headOid: string
+  ) => Promise<MergedPRHeadRelationship>
+  hideMergedImplicitPR: (
+    data: PullRequestLookupData,
+    dataRepo: OwnerRepo | null
+  ) => Promise<boolean>
+}): Promise<boolean> {
+  const {
+    context,
+    data,
+    dataRepo,
+    explicitCurrentHeadOid,
+    fallbackPRNumber,
+    mergedBranchLookupNumber
+  } = input
+  const fallbackConfirmedMergedBranch =
+    typeof fallbackPRNumber === 'number' &&
+    mergedBranchLookupNumber === fallbackPRNumber &&
+    data.number === fallbackPRNumber
+  const explicitHeadHidesMergedImplicitPR =
+    explicitCurrentHeadOid !== null &&
+    shouldHideMergedImplicitPR(data, context.linkedPRNumber, explicitCurrentHeadOid) &&
+    !['contained', 'associated'].includes(
+      await input.mergedPRHeadRelationship(data, dataRepo, explicitCurrentHeadOid)
+    )
+  // Fallback preservation already checked head identity; repeating lazy-HEAD checks could hide valid deleted heads.
+  const shouldPreserveMergedFallback =
+    !explicitHeadHidesMergedImplicitPR &&
+    (fallbackConfirmedMergedBranch || input.acceptMergedFallbackPR === true)
+  // Refresh caller-preserved fallbacks after external merges or head-branch deletion.
+  if ((await input.hideMergedImplicitPR(data, dataRepo)) && !shouldPreserveMergedFallback) {
+    return true
+  }
+  // Default-branch non-open matches stay hidden even at merged HEAD; exact linked lookups remain exempt.
+  return shouldHideNonOpenReviewOnDefaultBranch({
+    state: mapPRState(data.state, data.isDraft),
+    reviewNumber: data.number,
+    linkedReviewNumber: context.linkedPRNumber,
+    branchName: context.branchName,
+    repoPath: context.repoPath,
+    connectionId: context.connectionId,
+    localGitOptions: context.localGitOptions
+  })
 }
 
 export function createImplicitDefaultBranchPRPolicy(

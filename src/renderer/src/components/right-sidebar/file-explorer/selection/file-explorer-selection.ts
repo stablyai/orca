@@ -16,6 +16,13 @@ export type FileExplorerSelectionModifiers = {
   shiftKey: boolean
 }
 
+export function isFileExplorerSecondaryClick(
+  event: Pick<MouseEvent, 'button' | 'ctrlKey'>,
+  isMac = typeof navigator !== 'undefined' && navigator.userAgent.includes('Mac')
+): boolean {
+  return event.button !== 0 || (isMac && event.ctrlKey)
+}
+
 export function createEmptyFileExplorerSelection(): FileExplorerSelectionState {
   return {
     activePath: null,

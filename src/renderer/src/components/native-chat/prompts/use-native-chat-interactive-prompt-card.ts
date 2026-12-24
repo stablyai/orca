@@ -1,12 +1,15 @@
-import { useAgentStatus } from '@/runtime/agent-status/use-agent-status'
+import { useAgentStatus, useAgentStatusSelector } from '@/runtime/agent-status/use-agent-status'
 import { asyncQuestionSourceScope } from '../../../../../shared/native-chat/input/native-chat-ask'
 import { useNativeChatAsyncQuestions } from './use-native-chat-async-questions'
 import { useNativeChatPromptCardPresentation } from './use-native-chat-prompt-card-presentation'
 import { useMemo } from 'react'
-import { useAppStore } from '../../../store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { AskPrompt } from '../../../../../shared/native-chat/input/questions/native-chat-ask-types'
 import type { NativeChatMessage } from '../../../../../shared/native-chat/native-chat-types'
-import { resolveNativeChatInteractivePromptCard } from '../../../../../shared/native-chat/input/native-chat-interactive-prompt'
+import {
+  programReportedApproval,
+  resolveNativeChatInteractivePromptCard
+} from '../../../../../shared/native-chat/input/native-chat-interactive-prompt'
 import { sayNativeChatApprovalTranslated } from './native-chat-interactive-prompt'
 import type { InteractivePromptCard } from '../../../../../shared/native-chat/input/native-chat-interactive-prompt'
 
@@ -24,23 +27,33 @@ export function useNativeChatInteractivePromptCard({
 }): InteractivePromptCard {
   const interactivePrompt = useAgentStatus(paneKey)?.interactivePrompt ?? null
   // Read toolName only beside a prompt for parser dispatch; ordinary tool changes would rerender the whole pane.
-  const interactiveToolName = useAppStore((s) => {
-    const entry = s.agentStatusByPaneKey.get(paneKey)
+  const interactiveToolName = useAppStoreKey('agentStatusByPaneKey', (agentStatusByPaneKey) => {
+    const entry = agentStatusByPaneKey.get(paneKey)
     return entry?.interactivePrompt ? (entry.toolName ?? null) : null
   })
   const agent = useAgentStatus(paneKey)?.agentType
+  const reportedApproval = useAgentStatusSelector(paneKey, programReportedApproval)
   return useMemo(
     () =>
       resolveNativeChatInteractivePromptCard({
         interactivePrompt,
         toolName: interactiveToolName ?? undefined,
         agent,
+        reportedApproval,
         messages,
         transcriptSettled,
         transcriptAsk,
         say: sayNativeChatApprovalTranslated
       }),
-    [interactivePrompt, interactiveToolName, agent, messages, transcriptSettled, transcriptAsk]
+    [
+      interactivePrompt,
+      interactiveToolName,
+      agent,
+      reportedApproval,
+      messages,
+      transcriptSettled,
+      transcriptAsk
+    ]
   )
 }
 

@@ -5,11 +5,11 @@ import {
   getClaudeSubagentNavigationSearchKeywords
 } from './behavior/claude-subagent-navigation-copy'
 import { getAgentCatalog } from '@/lib/agent-catalog/agent-catalog'
+import { AGENT_AWAKE_SEARCH_ENTRY_ID, getAgentAwakeSearchEntry } from './behavior/agent-awake-copy'
 import {
-  getAgentAwakeDescription,
-  getAgentAwakeSearchKeywords,
-  getAgentAwakeTitle
-} from './behavior/agent-awake-copy'
+  getKeepScreenOnSearchEntry,
+  KEEP_SCREEN_ON_SEARCH_ENTRY_ID
+} from './behavior/keep-screen-on-copy'
 import {
   getAgentGeneratedTabTitlesDescription,
   getAgentGeneratedTabTitlesSearchKeywords,
@@ -21,11 +21,19 @@ import {
   getAgentStatusHooksTitle
 } from './behavior/agent-status-hooks-copy'
 import {
+  getAgentCliUpdateCheckDescription,
+  getAgentCliUpdateCheckSearchKeywords,
+  getAgentCliUpdateCheckTitle
+} from './behavior/agent-cli-update-check-copy'
+import {
   getAgentWorkspaceTrustDescription,
   getAgentWorkspaceTrustSearchKeywords,
   getAgentWorkspaceTrustTitle
 } from './behavior/agent-workspace-trust-copy'
-import { getAgentCacheTimerSearchEntries } from './behavior/agent-cache-timer-search'
+import {
+  getAgentCacheTimerDurationSearchEntry,
+  getAgentCacheTimerSearchEntries
+} from './behavior/agent-cache-timer-search'
 import {
   getCodexTerminalServerIsolationDescription,
   getCodexTerminalServerIsolationSearchKeywords,
@@ -36,6 +44,11 @@ import {
   getCodexHistorySharingSearchKeywords,
   getCodexHistorySharingTitle
 } from './behavior/codex-history-sharing-copy'
+import {
+  getDeleteAgentHistorySearchEntry,
+  getDeleteOrcaChatsSearchEntry
+} from './behavior/delete-agent-history-search'
+import { getDefaultAgentSearchEntry } from './launch/default-agent-search'
 import { translate } from '@/i18n/i18n'
 import {
   searchKeywords,
@@ -89,14 +102,17 @@ function expandAgentSearchText(value: string): string[] {
 
 type AgentsPaneSearchOptions = {
   includeAgentAwake?: boolean
+  includeDeleteAgentHistory?: boolean
   /** Chat UI's per-agent Chat | CLI choice, shown in the Installed list. */
   includeAgentChatChoice?: boolean
   includeAgentRuntime?: boolean
   includeAgentWorkspaceTrust?: boolean
   includeCodexTerminalServerIsolation?: boolean
+  includeAgentCacheTimerDuration?: boolean
 }
 
-const AGENT_AWAKE_SEARCH_ENTRY_ID = 'agent-awake'
+const DELETE_AGENT_HISTORY_SEARCH_ENTRY_ID = 'delete-agent-history'
+const DELETE_ORCA_CHATS_SEARCH_ENTRY_ID = 'delete-orca-chats'
 const AGENT_CHAT_CHOICE_SEARCH_ENTRY_ID = 'agent-chat-choice'
 /** The Installed list, where each chat agent's row holds its Chat | CLI choice. */
 export const AGENTS_INSTALLED_SECTION_ID = 'agents-installed'
@@ -107,13 +123,14 @@ export const AGENT_PERMISSIONS_SECTION_ID = 'agents-permissions'
 const AGENT_WORKSPACE_TRUST_SEARCH_ENTRY_ID = 'agent-workspace-trust'
 const AGENT_RUNTIME_SEARCH_ENTRY_ID = 'agent-runtime'
 const CODEX_TERMINAL_SERVER_ISOLATION_SEARCH_ENTRY_ID = 'codex-terminal-server-isolation'
+const AGENT_CACHE_TIMER_DURATION_SEARCH_ENTRY_ID = 'agent-cache-timer-duration'
 
 const getAllAgentsPaneSearchEntries = createLocalizedCatalog(() => [
   {
     title: translate('auto.components.settings.agents.search.bb9ad95777', 'Agents'),
     description: translate(
       'auto.components.settings.agents.search.01926b9d8c',
-      'Configure AI coding agents, default agent, and command overrides.'
+      'Choose a default agent and customize launch commands.'
     ),
     keywords: buildAgentSettingsKeywords()
   },
@@ -128,7 +145,7 @@ const getAllAgentsPaneSearchEntries = createLocalizedCatalog(() => [
     id: AGENT_RUNTIME_SEARCH_ENTRY_ID,
     description: translate(
       'auto.components.settings.agents.search.agentRuntimeDescription',
-      'Choose whether agents are detected and launched on Windows or in WSL by default.'
+      'Choose Windows or WSL for agent detection and launch.'
     ),
     keywords: [
       ...translateSearchKeyword('auto.components.settings.agents.search.96ba2373b6', 'agent'),
@@ -169,7 +186,7 @@ const getAllAgentsPaneSearchEntries = createLocalizedCatalog(() => [
     title: translate('settings.agents.chatChoiceTitle', 'Open as chat or CLI'),
     description: translate(
       'settings.agents.chatChoiceDescription',
-      'Choose whether each agent opens as a chat or in its CLI.'
+      'Open each agent in chat or its CLI.'
     ),
     keywords: [
       ...translateSearchKeyword('settings.appearance.chat.title', 'Chat UI'),
@@ -185,6 +202,11 @@ const getAllAgentsPaneSearchEntries = createLocalizedCatalog(() => [
     title: getAgentStatusHooksTitle(),
     description: getAgentStatusHooksDescription(),
     keywords: getAgentStatusHooksSearchKeywords()
+  },
+  {
+    title: getAgentCliUpdateCheckTitle(),
+    description: getAgentCliUpdateCheckDescription(),
+    keywords: getAgentCliUpdateCheckSearchKeywords()
   },
   {
     id: 'claude-subagent-navigation',
@@ -203,6 +225,8 @@ const getAllAgentsPaneSearchEntries = createLocalizedCatalog(() => [
     description: getCodexHistorySharingDescription(),
     keywords: getCodexHistorySharingSearchKeywords()
   },
+  { ...getDeleteOrcaChatsSearchEntry(), id: DELETE_ORCA_CHATS_SEARCH_ENTRY_ID },
+  { ...getDeleteAgentHistorySearchEntry(), id: DELETE_AGENT_HISTORY_SEARCH_ENTRY_ID },
   {
     title: getCodexTerminalServerIsolationTitle(),
     id: CODEX_TERMINAL_SERVER_ISOLATION_SEARCH_ENTRY_ID,
@@ -214,12 +238,9 @@ const getAllAgentsPaneSearchEntries = createLocalizedCatalog(() => [
     description: getAgentGeneratedTabTitlesDescription(),
     keywords: getAgentGeneratedTabTitlesSearchKeywords()
   },
-  {
-    title: getAgentAwakeTitle(),
-    id: AGENT_AWAKE_SEARCH_ENTRY_ID,
-    description: getAgentAwakeDescription(),
-    keywords: getAgentAwakeSearchKeywords()
-  },
+  getAgentAwakeSearchEntry(),
+  getKeepScreenOnSearchEntry(),
+  getDefaultAgentSearchEntry(),
   {
     targetSectionId: AGENT_PERMISSIONS_SECTION_ID,
     title: translate('auto.components.settings.agents.search.788559d398', 'Agent permissions'),
@@ -245,31 +266,38 @@ const getAllAgentsPaneSearchEntries = createLocalizedCatalog(() => [
       ...translateSearchKeyword('auto.components.settings.agents.search.checks', 'checks')
     ]
   },
-  ...getAgentCacheTimerSearchEntries()
+  ...getAgentCacheTimerSearchEntries(),
+  {
+    ...getAgentCacheTimerDurationSearchEntry(),
+    id: AGENT_CACHE_TIMER_DURATION_SEARCH_ENTRY_ID
+  }
 ])
 
 export function getAgentsPaneSearchEntries({
   includeAgentAwake = true,
+  includeDeleteAgentHistory = true,
   includeAgentChatChoice = false,
   includeAgentRuntime = true,
   includeAgentWorkspaceTrust = true,
-  includeCodexTerminalServerIsolation = true
+  includeCodexTerminalServerIsolation = true,
+  includeAgentCacheTimerDuration = false
 }: AgentsPaneSearchOptions = {}) {
+  const hiddenRules: readonly (readonly [boolean, string])[] = [
+    [!includeAgentAwake, AGENT_AWAKE_SEARCH_ENTRY_ID],
+    [!includeAgentAwake, KEEP_SCREEN_ON_SEARCH_ENTRY_ID],
+    [!includeDeleteAgentHistory, DELETE_AGENT_HISTORY_SEARCH_ENTRY_ID],
+    [!includeDeleteAgentHistory, DELETE_ORCA_CHATS_SEARCH_ENTRY_ID],
+    [!includeAgentChatChoice, AGENT_CHAT_CHOICE_SEARCH_ENTRY_ID],
+    [!includeAgentRuntime, AGENT_RUNTIME_SEARCH_ENTRY_ID],
+    [!includeAgentWorkspaceTrust, AGENT_WORKSPACE_TRUST_SEARCH_ENTRY_ID],
+    [!includeCodexTerminalServerIsolation, CODEX_TERMINAL_SERVER_ISOLATION_SEARCH_ENTRY_ID],
+    [!includeAgentCacheTimerDuration, AGENT_CACHE_TIMER_DURATION_SEARCH_ENTRY_ID]
+  ]
   const hiddenIds = new Set<string>()
-  if (!includeAgentAwake) {
-    hiddenIds.add(AGENT_AWAKE_SEARCH_ENTRY_ID)
-  }
-  if (!includeAgentChatChoice) {
-    hiddenIds.add(AGENT_CHAT_CHOICE_SEARCH_ENTRY_ID)
-  }
-  if (!includeAgentRuntime) {
-    hiddenIds.add(AGENT_RUNTIME_SEARCH_ENTRY_ID)
-  }
-  if (!includeAgentWorkspaceTrust) {
-    hiddenIds.add(AGENT_WORKSPACE_TRUST_SEARCH_ENTRY_ID)
-  }
-  if (!includeCodexTerminalServerIsolation) {
-    hiddenIds.add(CODEX_TERMINAL_SERVER_ISOLATION_SEARCH_ENTRY_ID)
+  for (const [hidden, id] of hiddenRules) {
+    if (hidden) {
+      hiddenIds.add(id)
+    }
   }
   return getAllAgentsPaneSearchEntries().filter(
     (entry) => !('id' in entry) || typeof entry.id !== 'string' || !hiddenIds.has(entry.id)

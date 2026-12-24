@@ -8,12 +8,15 @@ import type {
   AgentSessionSubscribeEvent
 } from '../../../../../shared/agent-session/agent-session-wire'
 import type { AgentSessionBackgroundTaskState } from '../../../../../shared/agent-session/background-tasks/agent-session-background-task-wire'
+import type { AgentSessionCommandDetailTuple } from '../../../../../shared/agent-session/background-tasks/agent-session-command-details'
 import type { QueuePublication } from '../../delivery/structured-agent-session-queued-publication'
 import { boundedFrames } from '../history/agent-session-bounded-frames'
+import { rememberSubscriberHostWork } from './agent-session-subscriber-live-text'
 // Deduplicate against last sent values only; withheld fields must not suppress final replacements.
 
 export type SubscriberFieldState = {
   commandsOnRequest?: boolean
+  commandsPending?: boolean
   sessionId: string
   cursor?: AgentJournalCursor
   /** Every frame to fit a phone's bridge frame; see `boundedFrames`. */
@@ -30,9 +33,30 @@ export type SubscriberFieldState = {
   /** Deduplicate canonical state before reader-specific projection. */
   queuePublication?: QueuePublication
   backgroundTasks?: string
+  /** This reader's audience projection, applied before fitting, fingerprint and comparison. */
+  projectBackgroundTasks?: (
+    state: AgentSessionBackgroundTaskState | null
+  ) => AgentSessionBackgroundTaskState | null
+  /** The last roster sent carried at least one exact-command tuple. Set only at emission. */
+  detailCredit?: boolean
+  /** That roster as sent (projected), kept while it holds credit. */
+  creditedRoster?: AgentSessionBackgroundTaskState
+  /** The fence on the frame that carried it. */
+  creditedFence?: number
 }
 
+/** What a background-task lane entry sends, sampled in one synchronous host read when it runs. */
+export type BackgroundTaskLaneRead =
+  | { kind: 'roster'; fence: number; state: AgentSessionBackgroundTaskState | null }
+  | {
+      kind: 'availability'
+      fence: number
+      /** Re-checks credited tuples against current authority; never reopens the conversation. */
+      keep: (tuples: readonly AgentSessionCommandDetailTuple[]) => AgentSessionCommandDetailTuple[]
+    }
+
 export type SubscriberFieldHooks = {
+  commandsPending?: (sessionId: string) => boolean
   readCommands?: (
     sessionId: string,
     commandsOnRequest?: boolean
@@ -45,6 +69,8 @@ export type SubscriberFieldHooks = {
   ) => QueuePublication | null | undefined | Promise<QueuePublication | null | undefined>
   /** Read expensive child-derived rosters only when a frame owes them. */
   readBackgroundTasks?: (sessionId: string) => AgentSessionBackgroundTaskState | null
+  /** The fence and roster (or, without a conversation, availability) a lane entry sends. */
+  readBackgroundTaskLane?: (sessionId: string) => BackgroundTaskLaneRead | undefined
 }
 
 type SubscriberFrame = {
@@ -52,9 +78,11 @@ type SubscriberFrame = {
   frames: AgentSessionSubscribeEvent[]
   /** Last observed inventory also deduplicates bounded command-change hints. */
   commands: AgentSessionSlashCommand[] | null | undefined
+  commandsPending: boolean
   attachedQueued: boolean
   queued: QueuePublication | undefined
   backgroundTasks: string | undefined
+  backgroundTaskState: AgentSessionBackgroundTaskState | null | undefined
 }
 
 export function backgroundTaskFingerprint(state: AgentSessionBackgroundTaskState | null): string {
@@ -75,6 +103,9 @@ async function buildSubscriberFrame(
     subscriber.boundedFrames && !subscriber.commandsOnRequest
       ? undefined
       : (hooks.readCommands?.(subscriber.sessionId, subscriber.commandsOnRequest) ?? null)
+  const commandsPending =
+    subscriber.commandsOnRequest === true && hooks.commandsPending?.(subscriber.sessionId) === true
+  const pendingChanged = commandsPending !== !!subscriber.commandsPending
   const includeCommands =
     !subscriber.boundedFrames &&
     hooks.readCommands !== undefined &&
@@ -110,13 +141,17 @@ async function buildSubscriberFrame(
             index === 0 &&
             frame.type !== 'end' &&
             subscriber.commandsOnRequest &&
-            (event.type !== 'batch' || event.commandsChanged || commands !== subscriber.commands)
+            (event.type !== 'batch' ||
+              event.commandsChanged ||
+              pendingChanged ||
+              commands !== subscriber.commands)
               ? { ...frame, commandsChanged: true }
               : frame
         )
       : [
           {
             ...event,
+            ...(pendingChanged && event.type !== 'end' ? { commandsChanged: true as const } : {}),
             ...(includeCommands ? { commands: commands ?? null } : {}),
             ...(sideQueued
               ? {
@@ -129,10 +164,12 @@ async function buildSubscriberFrame(
           }
         ],
     commands,
+    commandsPending,
     attachedQueued,
     queued,
     backgroundTasks:
-      backgroundTasks === undefined ? undefined : backgroundTaskFingerprint(backgroundTasks)
+      backgroundTasks === undefined ? undefined : backgroundTaskFingerprint(backgroundTasks),
+    backgroundTaskState: backgroundTasks
   }
 }
 
@@ -145,12 +182,32 @@ function subscriberBackgroundTasks(
   if (event.type === 'end') {
     return undefined
   }
-  if (event.backgroundTasks !== undefined) {
-    return event.backgroundTasks
+  const state =
+    event.backgroundTasks !== undefined
+      ? event.backgroundTasks
+      : event.type !== 'batch' || subscriber.backgroundTasks === undefined
+        ? hooks.readBackgroundTasks?.(subscriber.sessionId)
+        : undefined
+  return state === undefined || !subscriber.projectBackgroundTasks
+    ? state
+    : subscriber.projectBackgroundTasks(state)
+}
+
+/** Credit, the credited roster and its fence move together, only after a roster was sent. */
+function recordDetailCredit(
+  subscriber: SubscriberFieldState & { fence: number },
+  state: AgentSessionBackgroundTaskState | null,
+  fence: number
+): void {
+  if (state?.commandDetailsAvailable?.length) {
+    subscriber.creditedRoster = state
+    subscriber.detailCredit = true
+    subscriber.creditedFence = fence
+    return
   }
-  return event.type !== 'batch' || subscriber.backgroundTasks === undefined
-    ? hooks.readBackgroundTasks?.(subscriber.sessionId)
-    : undefined
+  subscriber.creditedRoster = undefined
+  subscriber.detailCredit = false
+  subscriber.creditedFence = undefined
 }
 
 /** Capable phones receive a small invalidation hint instead of the inventory. */
@@ -161,8 +218,10 @@ export function subscriberCommandsChanged(
   return (
     (!subscriber.boundedFrames || subscriber.commandsOnRequest === true) &&
     hooks.readCommands !== undefined &&
-    (hooks.readCommands(subscriber.sessionId, subscriber.commandsOnRequest) ?? null) !==
-      subscriber.commands
+    ((hooks.readCommands(subscriber.sessionId, subscriber.commandsOnRequest) ?? null) !==
+      subscriber.commands ||
+      (subscriber.commandsOnRequest === true &&
+        (hooks.commandsPending?.(subscriber.sessionId) === true) !== !!subscriber.commandsPending))
   )
 }
 
@@ -207,10 +266,17 @@ export async function emitSubscriberFrame(
     subscriber.requestVersion = marker.version
   }
   subscriber.commands = built.commands
+  subscriber.commandsPending = built.commandsPending
   if (built.attachedQueued) {
     subscriber.queuePublication = built.queued
   }
   if (built.backgroundTasks !== undefined) {
     subscriber.backgroundTasks = built.backgroundTasks
+    // The one place credit is set, for every roster-bearing frame kind.
+    if (built.backgroundTaskState !== undefined) {
+      const fence = event.type !== 'end' ? (event.fence ?? subscriber.fence) : subscriber.fence
+      recordDetailCredit(subscriber, built.backgroundTaskState, fence)
+    }
   }
+  rememberSubscriberHostWork(subscriber, event)
 }

@@ -154,6 +154,7 @@ function binaryReceipt(snapshot) {
     join(dirname(require.resolve('node-pty/package.json')), 'build/Release/conpty/conpty.dll'),
     join(dirname(require.resolve('node-pty/package.json')), 'build/Release/conpty/OpenConsole.exe'),
     join(snapshot, 'native/windows-notifications/build/Release/orca_windows_notifications.node'),
+    join(snapshot, 'native/windows-power/build/Release/orca_windows_power.node'),
     join(snapshot, 'native/windows-registry/build/Release/orca_windows_registry.node'),
     join(snapshot, 'native/windows-security/build/Release/orca_windows_security.node'),
     join(
@@ -270,7 +271,7 @@ export async function benchmarkWindowsNativePreparation(
     await command('source-clean', 'git', ['diff', '--exit-code', 'HEAD', '--'])
     const tree = (await command('source-tree', 'git', ['rev-parse', 'HEAD^{tree}'])).stdout.trim()
     const pnpmVersion = (await pnpmCommand('pnpm-version', ['--version'], root)).stdout.trim()
-    assert.equal(pnpmVersion, '12.14.0', 'Comparison requires pinned pnpm')
+    assert.equal(pnpmVersion, '12.18.0', 'Comparison requires pinned pnpm')
     const action = readFileSync(
       join(root, '.github/actions/prepare-native-runtime/action.yml'),
       'utf8'

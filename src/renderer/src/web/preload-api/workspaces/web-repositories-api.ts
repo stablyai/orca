@@ -2,14 +2,17 @@ import type { PreloadApi } from '../../../../../preload/api-types'
 import { legacyBaseRefSearchResult } from '../../../../../shared/worktree/base-refs/base-ref-search-result'
 import type { CloneTargetCheck } from '../../../../../shared/git/clone/clone-target-check'
 import type { Repo } from '../../../../../shared/repository/repo-types'
-import { getDefaultCreateProjectParent } from '@/components/sidebar/project-admission/create/create-project-defaults'
+import { getRuntimeDefaultCreateProjectParent } from '@/components/sidebar/project-admission/create/runtime-create-project-parent'
 import {
   callRuntimeResult,
   callRuntimeResultWithOwner,
   withRuntimeRepoMutationOwner,
   withRuntimeRepoOwner
 } from '../../runtime/client/web-runtime-calls'
-import { invalidateRuntimeWorktreeCaches } from '../../runtime/client/web-runtime-session'
+import {
+  invalidateRuntimeWorktreeCaches,
+  requireActiveEnvironment
+} from '../../runtime/client/web-runtime-session'
 import { noopUnsubscribe } from '../web-storage'
 
 export function createReposApi(): NonNullable<Partial<PreloadApi>['repos']> {
@@ -49,11 +52,11 @@ export function createReposApi(): NonNullable<Partial<PreloadApi>['repos']> {
     pickFolder: () => Promise.resolve(null),
     pickFolders: () => Promise.resolve([]),
     pickDirectory: () => Promise.resolve(null),
-    clone: async ({ url, destination, folderName }) => {
+    clone: async ({ url, destination, folderName, displayName }) => {
       invalidateRuntimeWorktreeCaches()
       const owned = await callRuntimeResultWithOwner<{ repo: Repo }>(
         'repo.clone',
-        { url, destination, folderName },
+        { url, destination, folderName, displayName },
         10 * 60_000
       )
       return withRuntimeRepoOwner(owned.result.repo, owned.hostId)
@@ -71,15 +74,14 @@ export function createReposApi(): NonNullable<Partial<PreloadApi>['repos']> {
     },
     isGitAvailable: async () =>
       (await callRuntimeResult<{ available: boolean }>('repo.gitAvailable')).available,
-    getDefaultCreateProjectParent: async () => {
-      const result = await callRuntimeResult<{ resolvedPath: string }>('files.browseServerDir', {
-        path: '~'
-      })
-      return getDefaultCreateProjectParent(result.resolvedPath)
-    },
+    getDefaultCreateProjectParent: async () =>
+      getRuntimeDefaultCreateProjectParent(requireActiveEnvironment().id, 15_000),
     onCloneProgress: () => noopUnsubscribe,
-    getBaseRefDefault: async ({ repoId }) =>
-      callRuntimeResult('repo.baseRefDefault', { repo: repoId }),
+    getBaseRefDefault: async ({ repoId, wakeWslDistro }) =>
+      callRuntimeResult('repo.baseRefDefault', {
+        repo: repoId,
+        ...(wakeWslDistro ? { wakeWslDistro: true } : {})
+      }),
     searchBaseRefs: async ({ repoId, query, limit }) =>
       (
         await callRuntimeResult<{ refs: string[] }>('repo.searchRefs', {

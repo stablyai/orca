@@ -4,25 +4,27 @@ import {
   readSeveredDaemonStatus,
   restartSeveredDaemon
 } from '../../../../daemon/providers/lifecycle/daemon-host-image-state'
-import { getAppEnvironment } from '../../../../../shared/app-lifecycle/app-environment'
 import { defineMethod } from '../../core'
 
 export const TERMINAL_DAEMON_METHODS = [
   defineMethod({
     name: 'terminalDaemon.limit',
     permission: 'workspace',
+    share: 'not-shared',
     params: null,
     handler: async (_params, { runtime }) => runtime.terminalLimit()
   }),
   defineMethod({
     name: 'terminalDaemon.setLimit',
     permission: 'host-admin',
+    share: 'not-shared',
     params: TerminalLimitUpdateParams,
     handler: async (params, { runtime }) => runtime.terminalLimit(params)
   }),
   defineMethod({
     name: 'terminalDaemon.severedStatus',
     permission: 'workspace',
+    share: 'not-shared',
     params: null,
     // Why `daemon` is additive: older CLIs read only `severed`.
     handler: async () => ({
@@ -36,19 +38,8 @@ export const TERMINAL_DAEMON_METHODS = [
   defineMethod({
     name: 'terminalDaemon.restartSevered',
     permission: 'host-admin',
+    share: 'not-shared',
     params: TerminalDaemonRestartSeveredParams,
     handler: async (params) => restartSeveredDaemon(params)
-  }),
-  defineMethod({
-    name: 'terminalDaemon.stopForUninstall',
-    permission: 'host-admin',
-    params: null,
-    // `orca uninstall` comes here so the app that owns the daemon stops it without respawning one.
-    handler: async () => {
-      const { stopTerminalDaemonsForUninstall } =
-        await import('../../../../daemon/providers/lifecycle/daemon-uninstall-shutdown')
-      await stopTerminalDaemonsForUninstall(getAppEnvironment().getPath('userData'))
-      return { stopped: true }
-    }
   })
 ]

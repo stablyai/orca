@@ -1,3 +1,4 @@
+import { paneAgentIdentity } from '../../../agent-hooks/server/pane-agent-identity'
 import {
   pickParsedAgentStatusPayload,
   type ParsedAgentStatusPayload
@@ -10,20 +11,24 @@ import {
 import { agentVerdictFields } from '../../../../shared/agent-status/lifecycle/agent-main-agent-verdict'
 import { isLocalHookConnectionId } from '../../../../shared/agent-hook-listener/transport/wsl-hook-relay-contract'
 import type { AgentSessionStatusSummary } from '../../../../shared/agent-session/agent-session-wire'
-import { structuredAgentSessionPaneKey } from '../../../../shared/agent-session/view/structured-agent-session-projection'
 import { structuredAgentSessionIdFromTabId } from '../../../../shared/agent-session/view/structured-agent-session-tab-id'
 import type { RuntimeWorktreeAgentSource } from './runtime-worktree-agent-source'
+import { agentAttentionTurnAt } from '../../../../shared/agent-status/presentation/agent-turn-unread'
 import { createChatOrcaSessionIdResolver } from '../../orchestration/addressing/session-lineage/canonical-orca-session-id'
+import { chatPaneKey } from '../../../../shared/agent-session/view/structured-agent-session-projection'
+import { isHeldRestoredPermission } from './runtime-hook-agent-row-selection'
 
 export type ConnectedPtyEvidence = {
   tabIds: ReadonlySet<string>
   paneKeys: ReadonlySet<string>
   /** Join status rows to connected PTYs by issued handle; this also rescues rows whose pane binding was cleared. */
   ptyIdByTerminalHandle: ReadonlyMap<string, string>
+  /** A pane's handle when exactly one connected PTY holds it; a restored hook row has none of its own. */
+  terminalHandleByPaneKey: ReadonlyMap<string, string>
 }
 
 /** Join only the host-owned summary of this exact chat, never a remote pane with a similar id. */
-function publishedStructuredChildren(
+function publishedStructuredSummary(
   entry: AgentStatusIpcPayload,
   read: ((sessionId: string) => AgentSessionStatusSummary | undefined) | undefined
 ) {
@@ -32,11 +37,11 @@ function publishedStructuredChildren(
   if (!read || !entry.structuredHost || entry.connectionId !== null || !tabId || !sessionId) {
     return undefined
   }
-  if (entry.paneKey !== structuredAgentSessionPaneKey(tabId, sessionId)) {
+  if (entry.paneKey !== chatPaneKey(sessionId)) {
     return undefined
   }
   const summary = read(sessionId)
-  return summary?.workspaceId === entry.worktreeId ? (summary?.children ?? []) : undefined
+  return summary?.workspaceId === entry.worktreeId ? summary : undefined
 }
 
 /** Admit hook-server rows using their execution-host evidence. */
@@ -47,18 +52,42 @@ export function collectRuntimeWorktreePtyAgentSources(args: {
   connectedPtyEvidence: ConnectedPtyEvidence
   /** A chat's /clear root: the Orca session ID its row names. Defaults to this host's records. */
   chatOrcaSessionId?: (sessionId: string) => string
+  /** Whether a live PTY's screen may still show the dialog its restored hook row waits on (#35962). */
+  screenMayHoldDialog: (ptyId: string) => boolean
 }): RuntimeWorktreeAgentSource[] {
   const rowSources = new Map<
     string,
     RuntimeWorktreeAgentSource & { payload: ParsedAgentStatusPayload }
   >()
   let chatOrcaSessionId = args.chatOrcaSessionId
-  for (const entry of args.hookSnapshots) {
-    if (entry.restoredUnconfirmed === true || entry.providerSessionOnly === true) {
+  for (const source of args.hookSnapshots) {
+    const identity = source.structuredHost
+      ? null
+      : paneAgentIdentity({ paneKey: source.paneKey, row: source })
+    const entry = source.structuredHost ? source : identity?.status
+    if (!entry || identity?.ended || source.providerSessionOnly === true) {
+      continue
+    }
+    const terminalHandle =
+      entry.terminalHandle ??
+      (entry.structuredHost
+        ? undefined
+        : args.connectedPtyEvidence.terminalHandleByPaneKey.get(entry.paneKey))
+    const ptyId = terminalHandle
+      ? args.connectedPtyEvidence.ptyIdByTerminalHandle.get(terminalHandle)
+      : undefined
+    if (
+      entry.restoredUnconfirmed === true &&
+      (ptyId === undefined ||
+        !isHeldRestoredPermission(entry, {
+          screenMayHoldDialog: () => args.screenMayHoldDialog(ptyId)
+        }))
+    ) {
       continue
     }
     const hookPayload = pickParsedAgentStatusPayload(entry)
-    const children = publishedStructuredChildren(entry, args.readStructuredSummary)
+    const published = publishedStructuredSummary(entry, args.readStructuredSummary)
+    const children = published ? (published.children ?? []) : undefined
     const chatSessionId =
       entry.structuredHost && entry.connectionId === null && entry.tabId
         ? structuredAgentSessionIdFromTabId(entry.tabId)
@@ -70,10 +99,8 @@ export function collectRuntimeWorktreePtyAgentSources(args: {
         : undefined)
     rowSources.set(entry.paneKey, {
       paneKey: entry.paneKey,
-      ptyId: entry.terminalHandle
-        ? args.connectedPtyEvidence.ptyIdByTerminalHandle.get(entry.terminalHandle)
-        : undefined,
-      terminalHandle: entry.terminalHandle,
+      ptyId,
+      terminalHandle,
       tabId: entry.tabId,
       worktreeId: entry.worktreeId,
       connectionId: entry.connectionId,
@@ -90,9 +117,16 @@ export function collectRuntimeWorktreePtyAgentSources(args: {
       interrupted: false,
       ...agentVerdictFields(entry),
       stateStartedAt: entry.stateStartedAt,
+      ...(entry.state === 'done' && entry.sessionBoundary === true
+        ? { attentionTurnAt: agentAttentionTurnAt(entry) }
+        : {}),
+      ...(entry.restoredUnconfirmed === true ? { restoredUnconfirmed: true as const } : {}),
       // A replay advances delivery order, not the age of the evidence shown by worktree.ps.
       updatedAt: entry.evidenceObservedAt ?? entry.receivedAt,
       ...(children !== undefined ? { children } : {}),
+      ...(published?.botLatestRequest !== undefined
+        ? { botLatestRequest: published.botLatestRequest }
+        : {}),
       ...(entry.subagents !== undefined ? { subagents: entry.subagents } : {}),
       ...(entry.structuredHost ? { structuredHost: entry.structuredHost } : {}),
       ...(entry.programStatus ? { programStatus: entry.programStatus } : {})

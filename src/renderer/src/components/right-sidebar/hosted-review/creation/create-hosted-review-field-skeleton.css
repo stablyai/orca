@@ -1,0 +1,34 @@
+/* Bars sweep a highlight via transform so the shimmer stays on the compositor. */
+[data-composer-field-skeleton-bar] {
+  position: relative;
+  overflow: hidden;
+  border-radius: 4px;
+  background-color: color-mix(in oklch, var(--foreground) 7%, transparent);
+}
+
+[data-composer-field-skeleton-bar]::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-image: linear-gradient(
+    90deg,
+    transparent,
+    color-mix(in oklch, var(--foreground) 9%, transparent),
+    transparent
+  );
+  transform: translateX(-100%);
+  animation: composer-field-skeleton-sweep 1.6s linear infinite;
+}
+
+@keyframes composer-field-skeleton-sweep {
+  to {
+    transform: translateX(100%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-composer-field-skeleton-bar]::after {
+    animation: none;
+    display: none;
+  }
+}

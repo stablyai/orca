@@ -5,14 +5,13 @@ import type {
 } from '../../../shared/agent-accounts/managed-account-types'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import {
-  getManagedAccountDisplayName,
   normalizeManagedAccountDisplayName,
   withManagedAccountDisplayName
 } from '../../../shared/agent-accounts/managed-account-display-names'
 import type { RateLimitService } from '../../rate-limits/service/rate-limit-service'
+import { clearUnsharedClaudeHomeHolds } from '../../rate-limits/providers/claude/claude-usage-holds'
 import { claudeStateFile, readClaudeFolderLogin } from '../sign-in/claude-account-folder'
-import { readClaudeOAuthCredentials } from '../../rate-limits/providers/claude/claude-oauth-credentials'
-import { resolveLoginShellEnvironment } from '../../startup/shell-environment/login-shell-environment'
+import { invalidateClaudeLoginRenewalChecks } from '../runtime-auth/claude-login-renewal-due'
 import { savedWslClaudeAccountHome } from '../profiles/wsl/claude-profile-wsl-paths'
 import type { ClaudeRuntimeAuthService } from '../runtime-auth-service'
 import {
@@ -26,9 +25,17 @@ import {
   setSelectedClaudeAccountIdForTarget,
   type ClaudeAccountSelectionTarget
 } from './runtime-selection'
-
-export const CLAUDE_ACCOUNT_NEEDS_SIGN_IN_MESSAGE =
-  'Sign in to this Claude account again before selecting it.'
+import { hostSystemDefaultUsageId } from '../../../shared/agent-accounts/host-system-default-usage'
+import { CLAUDE_ACCOUNT_NEEDS_SIGN_IN_MESSAGE } from '../../../shared/agent-accounts/claude/claude-sign-in-link'
+import {
+  accountHoldsNoLogin,
+  claudeSelectionApplier,
+  type ClaudeSelectionOutcome
+} from './claude-account-selection-sync'
+import {
+  resolveObservedClaudeFolderSummary,
+  savedClaudeManagedAccountSummary
+} from './observed-claude-managed-login'
 
 export const CLAUDE_ACCOUNT_FOLDER_IN_USE_MESSAGE =
   "Orca couldn't delete this Claude account's folder. Quit any Claude running in this account, then remove it again."
@@ -39,6 +46,7 @@ export type ClaudeAccountSettings = Pick<
   | 'activeClaudeManagedAccountId'
   | 'activeClaudeManagedAccountIdsByRuntime'
   | 'managedAccountDisplayNames'
+  | 'automaticAccountSwitchFloors'
 >
 
 export type ClaudeAccountStore = {
@@ -66,92 +74,87 @@ export type ClaudeAccountRuntime = Pick<
 export type ClaudeAccountUsage = Pick<
   RateLimitService,
   'evictInactiveClaudeCache' | 'refreshForClaudeAccountChange'
->
+> &
+  Partial<Pick<RateLimitService, 'deleteAccountReadings'>>
 
 export class ClaudeAccountSelection {
   constructor(
     private readonly store: ClaudeAccountStore,
     private readonly rateLimits: ClaudeAccountUsage,
-    private readonly runtimeAuth: ClaudeAccountRuntime
+    private readonly runtimeAuth: ClaudeAccountRuntime,
+    /** A saved selection reached new launches (`moved`: running agents may need to follow it). */
+    private readonly selectionApplied: (outcome: ClaudeSelectionOutcome) => void = () => {}
   ) {}
 
-  list(): ClaudeRateLimitAccountsState {
-    this.pruneSelection()
+  /** Saves and publishes a selection, restoring the earlier one on failure. */
+  private readonly applySelection = claudeSelectionApplier(
+    () => this.runtimeAuth,
+    (patch) => this.saveSettings(patch),
+    (outcome) => this.selectionApplied(outcome)
+  )
+
+  list(mode?: 'folders'): ClaudeRateLimitAccountsState {
+    if (!mode) {
+      this.pruneSelection()
+    }
     const settings = this.store.getSettings()
     const selection = normalizeClaudeRuntimeSelection(settings)
     const accounts = settings.claudeManagedAccounts
       .map((account): ClaudeManagedAccountSummary => {
         try {
-          return this.summarize(account)
+          return this.summarize(account, mode)
         } catch (error) {
           console.warn('[claude-accounts] Could not read account folder:', error)
           return { ...this.savedSummary(account), needsSignIn: true }
         }
       })
       .sort((a, b) => b.updatedAt - a.updatedAt)
-    const userConfigDir = this.runtimeAuth.router.userConfigDir()
-    // Throttle parsing of the large, frequently rewritten personal state file.
-    const systemDefault =
-      accounts.length > 0 ? readClaudeFolderLogin(claudeStateFile(userConfigDir), 5_000) : null
+    const { router } = this.runtimeAuth
+    const userConfigDir = router.userConfigDir()
+    const login =
+      !mode && accounts.length ? readClaudeFolderLogin(claudeStateFile(userConfigDir), 5_000) : null
     return {
       accounts,
       activeAccountId: selection.host,
       activeAccountIdsByRuntime: selection,
-      ...(accounts.length > 0
-        ? { systemDefaultHome: this.runtimeAuth.router.systemDefaultHome() }
-        : {}),
-      ...(systemDefault ? { systemDefaultEmail: systemDefault.email } : {}),
-      ...(systemDefault?.organizationUuid
-        ? { systemDefaultOrganizationUuid: systemDefault.organizationUuid }
-        : {}),
-      ...(systemDefault && this.runtimeAuth.router.copiedLoginIntoSystemDefault()
-        ? { systemDefaultMayBeCopied: true }
-        : {})
+      ...(accounts.length && { systemDefaultHome: router.systemDefaultHome() }),
+      ...(login && { systemDefaultEmail: login.email }),
+      ...(login?.organizationUuid && { systemDefaultOrganizationUuid: login.organizationUuid }),
+      ...(login && router.copiedLoginIntoSystemDefault() && { systemDefaultMayBeCopied: true })
     }
   }
 
-  private summarize(account: ClaudeManagedAccount): ClaudeManagedAccountSummary {
-    const summary = this.savedSummary(account)
+  private summarize(account: ClaudeManagedAccount, mode?: 'folders'): ClaudeManagedAccountSummary {
     if (account.managedAuthRuntime === 'wsl') {
-      // Avoid starting stopped distros; only legacy layouts are known to need sign-in.
+      const summary = this.savedSummary(account)
       return savedWslClaudeAccountHome(account) ? summary : { ...summary, needsSignIn: true }
     }
     const home = this.runtimeAuth.router.accountHome(account.id)
+    if (mode === 'folders') {
+      return { ...this.savedSummary(account), home }
+    }
     const login = readClaudeFolderLogin(claudeStateFile(home))
     if (login) {
-      return {
-        ...summary,
-        home,
-        email: login.email,
-        organizationUuid: login.organizationUuid,
-        organizationName: login.organizationName
-      }
+      const settings = this.store.getSettings()
+      return resolveObservedClaudeFolderSummary(account, home, login, {
+        accounts: settings.claudeManagedAccounts,
+        names: settings.managedAccountDisplayNames,
+        saveSettings: (patch) => this.saveSettings(patch),
+        findAccount: (id) => this.findAccount(id),
+        evictCache: (id) => this.rateLimits.evictInactiveClaudeCache(id)
+      })
     }
-    // Allow System default to supply the login until the account signs in separately.
+    const summary = this.savedSummary(account)
     return this.runtimeAuth.router.coveredBySystemDefault(account.id)
       ? { ...summary, home, runsOnSystemDefault: true }
       : { ...summary, home, needsSignIn: true }
   }
 
   private savedSummary(account: ClaudeManagedAccount): ClaudeManagedAccountSummary {
-    const displayName = getManagedAccountDisplayName(
-      this.store.getSettings().managedAccountDisplayNames,
-      'claude',
-      account.id
+    return savedClaudeManagedAccountSummary(
+      account,
+      this.store.getSettings().managedAccountDisplayNames
     )
-    return {
-      id: account.id,
-      email: account.email,
-      ...(displayName ? { displayName } : {}),
-      managedAuthRuntime: account.managedAuthRuntime ?? 'host',
-      wslDistro: account.wslDistro ?? null,
-      authMethod: account.authMethod ?? 'unknown',
-      organizationUuid: account.organizationUuid ?? null,
-      organizationName: account.organizationName ?? null,
-      createdAt: account.createdAt,
-      updatedAt: account.updatedAt,
-      lastAuthenticatedAt: account.lastAuthenticatedAt
-    }
   }
 
   async remove(accountId: string): Promise<ClaudeRateLimitAccountsState> {
@@ -163,38 +166,39 @@ export class ClaudeAccountSelection {
       normalizeClaudeRuntimeSelection(settings),
       accountId
     )
-    this.saveSettings({
+    await this.applySelection(settings, target, {
       activeClaudeManagedAccountId:
         settings.activeClaudeManagedAccountId === accountId ? null : nextSelection.host,
       activeClaudeManagedAccountIdsByRuntime: nextSelection
     })
-    // Stop new launches from selecting the folder before deleting it.
-    await this.runtimeAuth.syncForCurrentSelection(target)
+    this.selectionApplied(wasSelected ? 'moved' : 'unchanged')
     try {
       await this.runtimeAuth.removeAccountFolder(accountId, target)
     } catch (error) {
-      // Keep the account available to retry folder deletion.
       console.warn('[claude-accounts] Could not delete the account folder:', error)
       throw new Error(CLAUDE_ACCOUNT_FOLDER_IN_USE_MESSAGE)
     }
-    // Re-read after the folder delete: a rename may have landed meanwhile.
-    const remaining = this.store.getSettings()
-    const names = withManagedAccountDisplayName(
-      remaining.managedAccountDisplayNames,
-      'claude',
-      accountId,
-      null
-    )
+    const { claudeManagedAccounts, managedAccountDisplayNames: display } = this.store.getSettings()
+    const accounts = claudeManagedAccounts.filter((entry) => entry.id !== accountId)
+    const names = withManagedAccountDisplayName(display, 'claude', accountId, null)
+    this.rateLimits.deleteAccountReadings?.('claude', accountId)
     this.saveSettings({
-      claudeManagedAccounts: remaining.claudeManagedAccounts.filter(
-        (entry) => entry.id !== accountId
-      ),
+      claudeManagedAccounts: accounts,
       ...(names ? { managedAccountDisplayNames: names } : {})
     })
-    // Removing the last account also removes the selection file.
-    await this.runtimeAuth.syncForCurrentSelection(target)
     this.rateLimits.evictInactiveClaudeCache(accountId)
+    const { router } = this.runtimeAuth
+    const toH = (a: ClaudeManagedAccount) => ({
+      configDir:
+        a.managedAuthRuntime === 'wsl' ? savedWslClaudeAccountHome(a) : router.accountHome(a.id),
+      runtime: a.managedAuthRuntime,
+      wslDistro: a.wslDistro
+    })
+    const sys = target.runtime === 'wsl' ? [] : [router.systemDefaultHome(), router.userConfigDir()]
+    clearUnsharedClaudeHomeHolds(account, accounts, toH, sys)
+    await this.runtimeAuth.syncForCurrentSelection(target)
     this.refreshUsage(wasSelected ? accountId : undefined, target)
+    this.rateLimits.deleteAccountReadings?.('claude', accountId)
     return this.list()
   }
 
@@ -215,7 +219,8 @@ export class ClaudeAccountSelection {
 
   async select(
     accountId: string | null,
-    target?: ClaudeAccountSelectionTarget
+    target?: ClaudeAccountSelectionTarget,
+    beforeCommit?: () => void
   ): Promise<ClaudeRateLimitAccountsState> {
     let effectiveTarget = target
     if (accountId !== null) {
@@ -231,17 +236,13 @@ export class ClaudeAccountSelection {
       ) {
         throw new Error('That Claude account belongs to a different runtime.')
       }
-      // CLI and paired clients bypass the renderer's sign-in check. An identity file alone can't
-      // start Claude, and chats follow the selection on their next start.
-      const summary = this.summarize(account)
-      if (
-        summary.needsSignIn ||
-        (summary.home && !summary.runsOnSystemDefault && (await accountHoldsNoLogin(summary.home)))
-      ) {
+      const { needsSignIn, home, runsOnSystemDefault } = this.summarize(account)
+      if (needsSignIn || (home && !runsOnSystemDefault && (await accountHoldsNoLogin(home)))) {
         throw new Error(CLAUDE_ACCOUNT_NEEDS_SIGN_IN_MESSAGE)
       }
       effectiveTarget = accountTarget
     }
+    beforeCommit?.()
     const previous = this.store.getSettings()
     const outgoingAccountId = getSelectedClaudeAccountIdForTarget(previous, effectiveTarget)
     const nextSelection = setSelectedClaudeAccountIdForTarget(
@@ -249,37 +250,29 @@ export class ClaudeAccountSelection {
       accountId,
       effectiveTarget
     )
-    this.saveSettings({
+    await this.applySelection(previous, effectiveTarget, {
       activeClaudeManagedAccountId:
         effectiveTarget?.runtime === 'wsl' ? nextSelection.host : accountId,
       activeClaudeManagedAccountIdsByRuntime: nextSelection
     })
-    try {
-      await this.runtimeAuth.syncForCurrentSelection(effectiveTarget)
-    } catch (error) {
-      this.saveSettings({
-        activeClaudeManagedAccountId: previous.activeClaudeManagedAccountId,
-        activeClaudeManagedAccountIdsByRuntime: previous.activeClaudeManagedAccountIdsByRuntime
-      })
-      await this.runtimeAuth.publishAll().catch((rollbackError: unknown) => {
-        console.warn('[claude-accounts] Rollback republish failed:', rollbackError)
-      })
-      throw error
-    }
-    this.refreshUsage(outgoingAccountId, effectiveTarget)
+    this.selectionApplied('moved')
+    this.refreshUsage(
+      outgoingAccountId ?? hostSystemDefaultUsageId('claude', effectiveTarget),
+      effectiveTarget,
+      beforeCommit ? { skipFetch: true } : undefined
+    )
     return this.list()
   }
 
   /** Usage failures must not undo account changes. */
   refreshUsage(
     outgoingAccountId: string | null | undefined,
-    target: ClaudeAccountSelectionTarget | undefined
+    target: ClaudeAccountSelectionTarget | undefined,
+    options?: { skipFetch?: boolean }
   ): void {
     void this.rateLimits
-      .refreshForClaudeAccountChange(outgoingAccountId ?? undefined, target)
-      .catch((error: unknown) =>
-        console.warn('[claude-accounts] Usage unavailable after account change:', error)
-      )
+      .refreshForClaudeAccountChange(outgoingAccountId ?? undefined, target, options)
+      .catch((error: unknown) => console.warn('[claude-accounts] Usage unavailable:', error))
   }
 
   findAccount(accountId: string): ClaudeManagedAccount | undefined {
@@ -294,8 +287,14 @@ export class ClaudeAccountSelection {
     return account
   }
 
-  // Notify every window of selections made by the CLI, paired clients, or other windows.
   saveSettings(patch: Partial<ClaudeAccountSettings>): void {
+    if (
+      patch.claudeManagedAccounts ||
+      patch.activeClaudeManagedAccountId !== undefined ||
+      patch.activeClaudeManagedAccountIdsByRuntime
+    ) {
+      invalidateClaudeLoginRenewalChecks()
+    }
     this.store.updateSettings(patch, { notifyListeners: true })
   }
 
@@ -307,23 +306,14 @@ export class ClaudeAccountSelection {
       next.host !== settings.activeClaudeManagedAccountId ||
       JSON.stringify(next) !== JSON.stringify(current)
     ) {
-      this.store.updateSettings({
-        activeClaudeManagedAccountId: next.host,
-        activeClaudeManagedAccountIdsByRuntime: next
-      })
+      try {
+        this.saveSettings({
+          activeClaudeManagedAccountId: next.host,
+          activeClaudeManagedAccountIdsByRuntime: next
+        })
+      } catch (error) {
+        console.warn('[claude-accounts] Could not save pruned selection:', error)
+      }
     }
   }
-}
-
-/** The read usage already makes for this account; an unreadable store is no answer. */
-async function accountHoldsNoLogin(home: string): Promise<boolean> {
-  // Claude then keeps every login elsewhere, so an empty account folder proves nothing.
-  if ((await resolveLoginShellEnvironment()).CLAUDE_SECURESTORAGE_CONFIG_DIR !== undefined) {
-    return false
-  }
-  const login = await readClaudeOAuthCredentials({
-    credentialsFileConfigDir: home,
-    keychainConfigDir: home
-  })
-  return !login.token && !login.hasRefreshableCredentials && !login.unavailable
 }

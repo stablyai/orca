@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef } from 'react'
 
+import { takesTyping } from '@/components/languages/focus-return'
+import { isTerminalImeInputContextRefocusPending } from '@/components/terminal-pane/input/ime/terminal-ime-input-context-refresh'
 import { useAppStore } from '../../../store/index'
 import { focusTerminalTabSurface } from '../../../components/terminal-pane/input/focus/focus-terminal-tab-surface'
 import {
@@ -17,9 +19,21 @@ function isRestorableFocusedElement(element: HTMLElement | null): element is HTM
 }
 
 /** Restore the pre-open surface after Radix’s default return is canceled; capture before modal focus steals document.activeElement. */
-export function useModalReturnFocus(visible: boolean): {
+export function useModalReturnFocus(
+  visible: boolean,
+  {
+    preferCapturedElement = false
+  }: {
+    /**
+     * Return to the opening element while it exists; store state cannot see floating panels or chat tabs.
+     * `if-takes-typing` does so only for a text field.
+     */
+    preferCapturedElement?: boolean | 'if-takes-typing'
+  } = {}
+): {
   captureReturnFocus: () => void
   skipReturnFocus: () => void
+  rearmReturnFocus: () => void
 } {
   const capturedRef = useRef<ModalReturnFocusSurface | null>(null)
   const capturedElementRef = useRef<HTMLElement | null>(null)
@@ -47,7 +61,11 @@ export function useModalReturnFocus(visible: boolean): {
       return false
     }
     target.focus()
-    return document.activeElement === target || target.contains(document.activeElement)
+    return (
+      document.activeElement === target ||
+      target.contains(document.activeElement) ||
+      isTerminalImeInputContextRefocusPending(target)
+    )
   }, [])
 
   const focusFirstMatchingSurface = useCallback(
@@ -147,9 +165,22 @@ export function useModalReturnFocus(visible: boolean): {
     }
 
     if (!visible && wasVisibleRef.current) {
-      const action = resolveModalReturnFocusAction(skipRef.current ? null : capturedRef.current)
+      const skipped = skipRef.current
+      const action = resolveModalReturnFocusAction(skipped ? null : capturedRef.current)
       capturedRef.current = null
-      if (action.kind === 'browser') {
+      const returnToElement =
+        preferCapturedElement === 'if-takes-typing'
+          ? takesTyping(capturedElementRef.current)
+          : preferCapturedElement
+      // Webview guests still need browser focus requests; other openers outrank the main-workspace store tab.
+      if (
+        returnToElement &&
+        !skipped &&
+        capturedElementRef.current?.tagName !== 'WEBVIEW' &&
+        focusCapturedElement()
+      ) {
+        cancelFrames()
+      } else if (action.kind === 'browser') {
         cancelFrames()
         requestBrowserFocus({ pageId: action.pageId, target: action.target })
       } else if (action.kind === 'terminal') {
@@ -159,7 +190,7 @@ export function useModalReturnFocus(visible: boolean): {
         focusEditorSurface()
       } else if (action.kind === 'simulator') {
         focusSimulatorSurface()
-      } else if (action.kind === 'surface') {
+      } else if (action.kind === 'surface' && preferCapturedElement !== true) {
         focusFallbackSurface()
       }
       capturedElementRef.current = null
@@ -170,9 +201,11 @@ export function useModalReturnFocus(visible: boolean): {
     visible,
     cancelFrames,
     captureReturnFocus,
+    focusCapturedElement,
     focusEditorSurface,
     focusFallbackSurface,
     focusSimulatorSurface,
+    preferCapturedElement,
     requestBrowserFocus
   ])
 
@@ -181,5 +214,10 @@ export function useModalReturnFocus(visible: boolean): {
     skipRef.current = true
   }, [])
 
-  return { captureReturnFocus, skipReturnFocus }
+  // Undo an earlier skip when the modal stayed open and is now dismissed.
+  const rearmReturnFocus = useCallback((): void => {
+    skipRef.current = false
+  }, [])
+
+  return { captureReturnFocus, skipReturnFocus, rearmReturnFocus }
 }

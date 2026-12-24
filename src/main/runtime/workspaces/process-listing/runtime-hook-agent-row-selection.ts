@@ -1,3 +1,4 @@
+import { paneAgentIdentity } from '../../../agent-hooks/server/pane-agent-identity'
 import { AGENT_STATUS_STALE_AFTER_MS } from '../../../../shared/agent-status/contracts/agent-status-freshness'
 import {
   pickHostTurnEnd,
@@ -32,8 +33,15 @@ export type RuntimeAgentRowSnapshot = {
 }
 
 function isLiveObservation(row: AgentStatusIpcPayload): boolean {
+  if (row.structuredHost) {
+    return row.restoredUnconfirmed !== true
+  }
   // Restored rows cannot prove current liveness; resume-identity rows carry no status.
-  return row.restoredUnconfirmed !== true && row.providerSessionOnly !== true
+  if (row.restoredUnconfirmed === true || row.providerSessionOnly === true) {
+    return false
+  }
+  const identity = paneAgentIdentity({ paneKey: row.paneKey, row })
+  return identity !== null && !identity.ended
 }
 
 type HookRowJoin = {
@@ -49,7 +57,10 @@ function isPermissionState(state: AgentStatusEntry['state']): boolean {
 }
 
 // No input reaches a pane while its runtime is down, so a dialog open at shutdown is still open (#35962).
-function isHeldRestoredPermission(row: AgentStatusIpcPayload, join: HookRowJoin): boolean {
+export function isHeldRestoredPermission(
+  row: Pick<AgentStatusIpcPayload, 'restoredUnconfirmed' | 'providerSessionOnly' | 'state'>,
+  join: Pick<HookRowJoin, 'screenMayHoldDialog'>
+): boolean {
   return (
     row.restoredUnconfirmed === true &&
     row.providerSessionOnly !== true &&
@@ -58,8 +69,12 @@ function isHeldRestoredPermission(row: AgentStatusIpcPayload, join: HookRowJoin)
   )
 }
 
-/** The freshest live hook row for a terminal, joined on any of its handles or pane keys. */
-export function selectFreshExplicitAgentStatusRow(args: HookRowJoin): AgentStatusIpcPayload | null {
+/** The freshest live hook row for a terminal, joined on any of its handles or pane keys.
+ *  A caller that confirms the row on screen may accept stale rows through `ignoreStaleness`. */
+export function selectFreshExplicitAgentStatusRow(
+  args: HookRowJoin,
+  options: { ignoreStaleness?: boolean } = {}
+): AgentStatusIpcPayload | null {
   const now = Date.now()
   const handles = new Set(args.handles)
   const paneKeys = new Set(args.paneKeys)
@@ -72,6 +87,7 @@ export function selectFreshExplicitAgentStatusRow(args: HookRowJoin): AgentStatu
       !row.state ||
       typeof row.receivedAt !== 'number' ||
       (!row.paneSleep &&
+        !options.ignoreStaleness &&
         now - (row.evidenceObservedAt ?? row.receivedAt) > AGENT_STATUS_STALE_AFTER_MS) ||
       !(isLiveObservation(row) || isHeldRestoredPermission(row, args))
     ) {
@@ -109,25 +125,15 @@ export function selectLatestAgentStatusRow(args: {
   return latest
 }
 
-/** The freshest explicit state for a terminal, matched on its handle or its pane key. */
-export function selectFreshExplicitAgentStatus(args: {
-  handle: string
-  paneKey: string | null
-  hookRows: readonly AgentStatusIpcPayload[]
-  screenMayHoldDialog?: () => boolean
-}): {
+/** The freshest explicit state for a terminal, joined on any of its handles or pane keys. */
+export function selectFreshExplicitAgentStatus(args: HookRowJoin): {
   status: NonNullable<RuntimeTerminalAgentStatus['status']>
   updatedAt: number
   stateStartedAt: number
   /** When the main agent's own turn began; null while it rests, even if child work keeps the row working. */
   mainAgentWorkingStartedAt: number | null
 } | null {
-  const row = selectFreshExplicitAgentStatusRow({
-    handles: [args.handle],
-    paneKeys: args.paneKey ? [args.paneKey] : [],
-    hookRows: args.hookRows,
-    screenMayHoldDialog: args.screenMayHoldDialog
-  })
+  const row = selectFreshExplicitAgentStatusRow(args)
   if (!row) {
     return null
   }

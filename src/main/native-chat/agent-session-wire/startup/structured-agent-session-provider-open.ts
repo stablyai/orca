@@ -1,5 +1,8 @@
 import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
+import { structuredAgentSessionImmediatePermission } from '../options/structured-agent-session-launch-permission'
+import { canFirstStartAutoFallBack } from './structured-agent-session-refused-auto-fallback'
 import { agentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
+import { sameProviderChild } from '../host/structured-agent-session-provider-child'
 import type { StructuredAgentSessionProviderChildIdentity } from '../host/structured-agent-session-host-types'
 import {
   settleStructuredAgentSessionProviderStarted,
@@ -55,7 +58,11 @@ export async function openStructuredAgentSessionProviderChild(
     if (outcome === 'ready') {
       return
     }
-    if (!(outcome instanceof Error)) {
+    // A kept agent that ended before this acquisition fails no start: its send goes to a fresh one.
+    const endedBefore =
+      child.generation !== null &&
+      context.deps.adapter.endedBeforeAcquire?.(sessionId, child.generation) === true
+    if (!(outcome instanceof Error) || endedBefore) {
       startupAttempts.released(sessionId, child)
       return
     }
@@ -94,8 +101,22 @@ async function openAndSettle(
   if (acquisitionGeneration === null) {
     throw new Error('An unopened provider child has no acquisition generation')
   }
+  const liveChild = context.sessions.get(sessionId)?.child
+  const accountHome =
+    liveChild && sameProviderChild(liveChild, child) ? liveChild.accountHome : undefined
   const result = await waitForPromiseWithSignal(
-    context.deps.adapter.open({ sessionId, fence: child.fence, acquisitionGeneration, signal }),
+    context.deps.adapter.open({
+      sessionId,
+      fence: child.fence,
+      acquisitionGeneration,
+      signal,
+      ...(accountHome ? { accountHome } : {}),
+      permissionMode: () => {
+        const record = context.deps.store.getRecord(sessionId)
+        return record ? structuredAgentSessionImmediatePermission(context.deps, record) : null
+      },
+      allowAutoFallback: canFirstStartAutoFallBack(context.deps, sessionId)
+    }),
     signal
   )
   return waitForPromiseWithSignal(

@@ -7,6 +7,7 @@ import { getOverlayFocusOwners } from '@/lib/overlay-interaction/overlay-focus-o
 import type { NativeChatComposerHandle } from '../native-chat-composer-types'
 import { registerNativeChatPane } from './native-chat-composer-mount'
 import {
+  type ComposerFocusText,
   getNativeChatComposerFocusRequestGeneration,
   registerNativeChatComposerReclaim
 } from './native-chat-composer-focus-intent'
@@ -51,6 +52,7 @@ export function useNativeChatComposerRevealFocus({
     }
     return undefined
   }, [composerReady, composerRef, surfaceReady, tabId])
+  const claimedTabIdRef = useRef<string | null>(null)
   const claimedRef = useRef(false)
   // An explicit tab activation takes focus from inside the pane too, short of a text field.
   const explicitRef = useRef(false)
@@ -59,6 +61,7 @@ export function useNativeChatComposerRevealFocus({
 
   useLayoutEffect(
     () => () => {
+      claimedTabIdRef.current = null
       claimedRef.current = false
       explicitRef.current = false
       sourceOverlaysRef.current = []
@@ -79,8 +82,14 @@ export function useNativeChatComposerRevealFocus({
     }
     const reclaim = (
       onlyIfFocusUnclaimed = false,
-      sourceOverlays: readonly HTMLElement[] = []
+      sourceOverlays: readonly HTMLElement[] = [],
+      text?: ComposerFocusText
     ): void => {
+      if (text && 'append' in text) {
+        composerRef.current?.appendText(text.append, { glow: true })
+      } else if (text?.revealDraft) {
+        composerRef.current?.focus({ caretAtEnd: true, glow: true })
+      }
       if (getOverlayFocusOwners(rootRef.current ?? undefined).length > 0) {
         claimedRef.current = true
         explicitRef.current = false
@@ -131,10 +140,15 @@ export function useNativeChatComposerRevealFocus({
 
   useEffect(() => {
     if (!revealed || !composerReady) {
+      claimedTabIdRef.current = null
       claimedRef.current = false
       explicitRef.current = false
       sourceOverlaysRef.current = []
       return
+    }
+    if (claimedTabIdRef.current !== tabId) {
+      claimedTabIdRef.current = tabId
+      claimedRef.current = false
     }
     if (claimedRef.current) {
       return
@@ -211,5 +225,5 @@ export function useNativeChatComposerRevealFocus({
       cancelled = true
       stopWatchingUserIntent()
     }
-  }, [composerReady, composerRef, reclaimCount, revealed, rootRef, scheduleFrame])
+  }, [composerReady, composerRef, reclaimCount, revealed, rootRef, scheduleFrame, tabId])
 }

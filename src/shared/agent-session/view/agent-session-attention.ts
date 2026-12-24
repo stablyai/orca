@@ -48,7 +48,7 @@ export function isStructuredAttentionRead(value: unknown): value is StructuredAt
   )
 }
 
-function isAttentionCursor(value: unknown): value is AgentJournalCursor {
+export function isAttentionCursor(value: unknown): value is AgentJournalCursor {
   return (
     !!value &&
     typeof value === 'object' &&
@@ -66,6 +66,37 @@ export type StructuredAttentionState = {
   sessionId: string
   pendingPromptIds: readonly string[]
   executionHost?: `runtime:${string}`
+  /** Where in the journal this state was read; a prompt raised later is not settled by it. */
+  journalCursor?: AgentJournalCursor
+}
+
+/** The state shows its session no longer waits on this prompt. */
+export function structuredPromptNoLongerPending(
+  origin: StructuredAttentionOrigin | undefined,
+  executionHost: StructuredAttentionState['executionHost'],
+  state: StructuredAttentionState
+): boolean {
+  return (
+    origin?.cause.kind === 'prompt' &&
+    origin.sessionId === state.sessionId &&
+    executionHost === state.executionHost &&
+    agentSessionExecutionLocationsEqual(origin.scope, state.scope) &&
+    !state.pendingPromptIds.includes(origin.cause.promptId)
+  )
+}
+
+/** Like structuredPromptNoLongerPending, but a state read before the prompt was raised knows nothing of it. */
+export function structuredPromptWasSettled(
+  origin: StructuredAttentionOrigin | undefined,
+  executionHost: StructuredAttentionState['executionHost'],
+  state: StructuredAttentionState
+): boolean {
+  return (
+    origin !== undefined &&
+    structuredPromptNoLongerPending(origin, executionHost, state) &&
+    (state.journalCursor?.epoch !== origin.journalCursor.epoch ||
+      state.journalCursor.sequence >= origin.journalCursor.sequence)
+  )
 }
 
 export function structuredAttentionOrigin(
@@ -156,6 +187,19 @@ export function agentSessionPromptAttentionKey(
   return `${agentSessionAttentionSubjectPrefix(scope, sessionId)}prompt:${encodeURIComponent(promptId)}`
 }
 
+export function agentSessionQuestionAttentionKey(
+  scope: AgentSessionExecutionLocation,
+  sessionId: string,
+  questionId: string
+): string {
+  return `${agentSessionAttentionSubjectPrefix(scope, sessionId)}question:${encodeURIComponent(questionId)}`
+}
+
+export function isAgentSessionQuestionAttentionKey(key: string | undefined): boolean {
+  const parts = key?.startsWith('agent-attention:') ? key.split(':') : undefined
+  return parts?.length === 5 && parts[0] === 'agent-attention' && parts[3] === 'question'
+}
+
 /** Share edge wording across surfaces; blocked means needs input, and null carries no news. */
 export function agentSessionAttentionNews(
   edge: AgentSessionAttentionEdge
@@ -163,9 +207,13 @@ export function agentSessionAttentionNews(
   if (edge.type === 'prompt') {
     return { agentState: 'blocked' }
   }
-  const { outcome, awaitingUser } = edge.completion
+  const { outcome, awaitingUser, quiet } = edge.completion
   // ABSENT OUTCOME IS UNKNOWN: a host that predates the field must not read as any verdict.
   if (!AGENT_JOURNAL_TURN_OUTCOMES.includes(outcome)) {
+    return null
+  }
+  // A bot that ended on its quiet marker, or a failure its host already told of, is no news.
+  if (quiet === true && awaitingUser !== true) {
     return null
   }
   // A failure is news of its own even while a prompt waits; only a clean settle reads as the prompt.

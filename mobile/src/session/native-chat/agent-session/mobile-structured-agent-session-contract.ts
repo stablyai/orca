@@ -1,7 +1,14 @@
+import type { MobileComposerWriter } from '../composer/drafts/mobile-native-chat-draft-store'
+import type { MobileSessionItemLink } from '../../mobile-session-item-target'
 import type { AgentSessionSlashCommand } from '../../../../../src/shared/agent-session/agent-session-wire'
 import type { NativeChatSendFollowUp } from '../../../../../src/shared/native-chat/input/composer/native-chat-follow-up-behavior'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
-import type { StructuredAgentSessionHostSupport } from './mobile-structured-agent-session-host-support'
+import type { StructuredAgentSessionTargetSelection } from '../../../../../src/shared/agent-session/requests/structured-agent-session-send-mutation'
+import type { AgentSessionChangeSurface } from '../../../../../src/shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
+import type {
+  MobileHarnessSwitchUnavailableReason,
+  StructuredAgentSessionHostSupport
+} from './mobile-structured-agent-session-host-support'
 import type {
   MobileNativeChatSendIntent,
   MobileNativeChatSendOutcome
@@ -17,6 +24,7 @@ import type { useMobileStructuredAgentTurnTiming } from '../transcript/ingestion
 import type { StructuredMobileSendAttachment } from '../composer/delivery/use-mobile-structured-send-with-outcome'
 import type {
   AgentJournalSkillRef,
+  AgentJournalSnapshot,
   AgentJournalSubmission
 } from '../../../../../src/shared/agent-session/journal/agent-session-journal-types'
 import type {
@@ -30,15 +38,44 @@ import type { MobileStructuredInterruptedContinue } from '../composer/delivery/u
 import type { MobileStructuredThreadGoal } from '../input/tasks/use-mobile-structured-thread-goal'
 import type { MobileStructuredSends } from '../composer/delivery/use-mobile-structured-sends'
 import type { AgentSessionRewindSurface } from '../../../../../src/shared/agent-session/lifecycle/rewind/agent-session-rewind-request'
+import type { MobileNativeChatRewindUnavailable } from '../transcript/message-actions/mobile-native-chat-rewind-context'
 import type { MobileNativeChatUsageLimit } from '../status/use-mobile-native-chat-usage-limit'
 import type { MobileStructuredMcpPanel } from '../mcp/use-mobile-structured-mcp-panel'
+import type { MobileStructuredAccountUsage } from '../usage/use-mobile-structured-account-usage'
 import type { MobileStructuredAsyncQuestionSkip } from './use-mobile-structured-async-questions'
+
+type HarnessSwitchOptions = Readonly<Record<string, string>>
+export type MobileStructuredHarnessSwitch = {
+  activeAgent: string | null
+  pendingSwitch: {
+    agent: string
+    model?: string
+    effort?: string
+    fastMode?: string
+    serviceTier?: string
+    modelLabel?: string
+    /** Set when the bot's agent was changed outside this chat, e.g. 'cli'. */
+    changedVia?: AgentSessionChangeSurface
+  } | null
+  queuedSwitchAgent: string | null
+  selectedAgent: string | null
+  switching: boolean
+  targetSelection?: StructuredAgentSessionTargetSelection
+  pickedTargetSelection?: StructuredAgentSessionTargetSelection
+  targetModelLabel?: string
+  /** Label the pick or host stage carried; unset when targetModelLabel is a fallback. */
+  pickedModelLabel?: string
+  unavailableReason: MobileHarnessSwitchUnavailableReason | null
+  switchTo: (a: string, o?: HarnessSwitchOptions, m?: string, p?: string) => Promise<boolean>
+  cancelSwitch: () => Promise<boolean>
+}
 
 export type StructuredMobileSession = Omit<
   ReturnType<typeof useMobileStructuredAgentOptions>,
-  'contextUsageSupport'
+  'contextUsageSupport' | 'accountUsageReported'
 > &
   ReturnType<typeof useMobileStructuredAgentTurnTiming> & {
+    journal: Pick<AgentJournalSnapshot, 'items' | 'submissions'>
     /** The composer ring's readout; null until the session reports usage. */
     contextUsage: NativeChatContextUsageSummary | null
     submissions: readonly AgentJournalSubmission[]
@@ -67,7 +104,7 @@ export type StructuredMobileSession = Omit<
     actionablePromptIds: readonly string[] | undefined
     permission: MobileChatPermission | null
     question: MobileChatQuestion | null
-    respondPermission: (optionId: string) => Promise<boolean>
+    respondPermission: (optionId: string, words?: string) => Promise<boolean>
     respondQuestion: (answer: string, prompt?: MobileChatQuestion['prompt']) => Promise<boolean>
     cancelPrompt: (prompt?: { itemId: string; expectedRevision: number }) => Promise<boolean>
     queued: MobileStructuredQueuedMessageControls
@@ -78,14 +115,25 @@ export type StructuredMobileSession = Omit<
     threadGoal: MobileStructuredThreadGoal | null
     /** Null unless the host manages this agent's MCP servers. */
     mcpPanel: MobileStructuredMcpPanel | null
+    accountUsage: MobileStructuredAccountUsage | null
     /** "Rewind to here" for the chat's own turn openers; absent where the chat cannot rewind. */
     rewind: AgentSessionRewindSurface | undefined
+    /** Why Rewind is unavailable when `rewind` is absent (legacy Codex history, old host, unsupported, connecting). */
+    rewindUnavailable: MobileNativeChatRewindUnavailable | null
     visualSource: MobileNativeChatVisualSource | null
     imagePreviewsByMessageId: Record<string, string[]>
     usageLimit: MobileNativeChatUsageLimit | null
+    /** Rows whose failure no later successful turn resolved. */
+    unresolvedFailureRows: ReadonlySet<string>
+    /** The agent's suggested next message for an empty, idle composer; null when unavailable. */
+    promptSuggestion: string | null
+    preWorkAgent: string | null
+    harnessSwitch: MobileStructuredHarnessSwitch
   }
 
 export type MobileStructuredAgentSessionArgs = {
+  botChat?: boolean
+  itemLink?: MobileSessionItemLink
   client: RpcClient | null
   /** The paired host the route opened: its query cache holds the chat's last model lists. */
   hostId?: string
@@ -99,14 +147,18 @@ export type MobileStructuredAgentSessionArgs = {
   connected: boolean
   /** Capability facts from the shared runtime status probe; null follows the legacy wire. */
   hostSupport: StructuredAgentSessionHostSupport | null
+  hostAppVersion?: string | null
+  clientAppVersion?: string | null
   agent: string | null
   /** What the session reported for its `/` menu; undefined until read or on an older host. */
   onCommandsChanged?: () => void
   sessionCommands?: readonly AgentSessionSlashCommand[]
   composerScopeKey?: string | null
-  appendComposerText?: (text: string) => boolean
+  appendComposerText?: MobileComposerWriter
   onQueuedEditNotice?: (message: string) => void
   onSendError: MobileNativeChatSendErrorReporter
   // Accepted queued actions retire the route’s failure banner.
   onActionResolved?: () => void
+  /** This surface shows next-message prompt suggestions in its composer. */
+  showsPromptSuggestions?: boolean
 }

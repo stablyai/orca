@@ -1,3 +1,5 @@
+import { foldLatinAccents } from '../../text/latin-accent-folding'
+
 const HOST_LABEL_MAX_LENGTH = 48
 const TRAILING_MAIN_PATTERN = /(?:^|[-_\s/])main$/i
 
@@ -7,8 +9,7 @@ export function normalizeLocalhostHostname(hostname: string): string {
   return hostname.replace(/^\[|\]$/g, '').toLowerCase()
 }
 
-// Only explicit-port http(s) loopback URLs can be attributed to scanned workspace ports.
-export function parseLoopbackUrlWithPort(rawUrl: string): URL | null {
+function parseLoopbackHttpUrl(rawUrl: string): URL | null {
   let url: URL
   try {
     url = new URL(rawUrl)
@@ -18,13 +19,21 @@ export function parseLoopbackUrlWithPort(rawUrl: string): URL | null {
   if (url.protocol !== 'http:' && url.protocol !== 'https:') {
     return null
   }
-  if (!url.port || !LOOPBACK_LOCALHOST_HOSTS.has(normalizeLocalhostHostname(url.hostname))) {
-    return null
-  }
-  return url
+  return LOOPBACK_LOCALHOST_HOSTS.has(normalizeLocalhostHostname(url.hostname)) ? url : null
+}
+
+export function isLoopbackHttpUrl(rawUrl: string): boolean {
+  return parseLoopbackHttpUrl(rawUrl) !== null
+}
+
+// Only explicit-port http(s) loopback URLs can be attributed to scanned workspace ports.
+export function parseLoopbackUrlWithPort(rawUrl: string): URL | null {
+  const url = parseLoopbackHttpUrl(rawUrl)
+  return url?.port ? url : null
 }
 
 // Wildcard bind addresses are not connectable on Windows; use their matching loopback for proxy targets.
+// Sockets take the bare IPv6 literal; URL hosts need the brackets back.
 export function connectableLoopbackHost(hostname: string): string {
   const bare = normalizeLocalhostHostname(hostname)
   if (bare === '0.0.0.0') {
@@ -33,7 +42,7 @@ export function connectableLoopbackHost(hostname: string): string {
   if (bare === '::') {
     return '::1'
   }
-  return hostname
+  return bare
 }
 
 export type LocalhostWorktreeLabelInput = {
@@ -59,7 +68,7 @@ export type LocalhostWorktreeLabelResult = {
 }
 
 export function slugifyLocalhostWorktreeLabel(value: string): string {
-  const normalized = value
+  const normalized = foldLatinAccents(value)
     .trim()
     .toLowerCase()
     .replace(/['"]/g, '')

@@ -2,16 +2,29 @@ import {
   hasAgentSenderPublication,
   selectAgentSenderAssociation
 } from '@/runtime/native-chat/agent-senders/agent-sender-associations'
-import { useMemo } from 'react'
-import { agentMessageSenderLabel } from '../../../../../../shared/agent-session/view/messages/agent-message-presentation'
+import { useCallback, useMemo, useSyncExternalStore } from 'react'
+import { readHostBots, subscribeToBotCatalog, useBotsEnabled } from '@/lib/bot-catalog'
+import {
+  createSameHostBotIndexCache,
+  isLocalBotSender,
+  resolveSameHostSenderBot
+} from '../../../../../../shared/agent-session/view/messages/agent-message-sender-bot'
+import {
+  useLeasedSenderSelector,
+  useStableSenderTarget
+} from './native-chat-agent-message-sender-source'
+import {
+  agentMessageSavedName,
+  resolveAgentMessageSenderName
+} from '../../../../../../shared/agent-session/view/messages/agent-message-presentation'
 import { translate } from '@/i18n/i18n'
-import { useTranslate } from '@/i18n/use-translate'
-import type { Translate } from '@/i18n/use-translate'
+import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { pairedLabelParts } from '../../../../../../shared/orchestration/mailbox/sender-address-name'
 import {
   structuredChatTabBySessionId,
   structuredChatWorkspacesBySessionId
 } from '@/lib/agent-session/tab-identity/structured-chat-tab-index'
-import { useStructuredConversationName } from '@/runtime/native-chat/naming/structured-conversation-name'
+import { useStructuredChatNaming } from '@/runtime/native-chat/naming/structured-conversation-name'
 import {
   structuredAgentSessionOwnerForTab,
   structuredAgentSessionOwnerInputs,
@@ -23,10 +36,26 @@ import type { AppState } from '@/store/types'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { AgentMessageSender } from '../../../../../../shared/agent-session/journal/agent-session-message-source'
 import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
-import {
-  useLeasedSenderSelector,
-  useStableSenderTarget
-} from './native-chat-agent-message-sender-source'
+import { useBotForWorkspace } from '@/components/bots/bot-workspace'
+import type { Bot } from '../../../../../../shared/bot-types'
+import { normalizeExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import { useCrossHostSenderBot } from './use-cross-host-sender-bot'
+
+export function systemSenderDisplayLabel(address: string, t: Translate = translate): string | null {
+  const { own, suffix } = pairedLabelParts(address)
+  switch (own) {
+    case 'orca:automations':
+      return `${t('components.native-chat.agentMessage.automationsSender', 'Automations')}${suffix}`
+    case 'orca:items':
+      return `${t('components.native-chat.agentMessage.itemsSender', 'Items')}${suffix}`
+    case 'orca:background-tasks':
+      return `${t('components.native-chat.agentMessage.backgroundTasksSender', 'Background tasks')}${suffix}`
+    case 'orca:side-chat':
+      return `${t('components.native-chat.agentMessage.sideChatSender', 'Side chat')}${suffix}`
+    default:
+      return null
+  }
+}
 
 export function unnamedSenderLabel(t: Translate = translate): string {
   return t('components.native-chat.agentMessage.unnamedSender', 'an agent')
@@ -103,40 +132,50 @@ export function agentMessageSenderOwner(
       : null
 }
 
-type LabelSource = { host: string | null; tab?: Tab; sessionId?: string }
+type LabelSource = {
+  host: string | null
+  tab?: Tab
+  sessionId?: string
+  worktreeId: string | null
+}
 const NO_ROWS: readonly [] = []
 
 /** The chat a label names its sender by; the same object until its host, tab or session moves. */
 function labelSourceSelector(
-  party: AgentMessageSender['party'],
+  party: AgentMessageSender['party'] | undefined,
   chatWorktreeId: string | null,
   target: RuntimeClientTarget | undefined,
   dispatchId: string | undefined
 ): (state: AppState) => LabelSource {
-  const identity: AgentMessageSender = { party, name: null }
-  const { address, orcaSessionId } = party
-  let previous: LabelSource = { host: null }
+  const identity = party ? { party, name: null } : undefined
+  const { address, orcaSessionId } = party ?? {}
+  let previous: LabelSource = { host: null, worktreeId: null }
   return (state) => {
     const owner = agentMessageSenderOwner(state, chatWorktreeId, target)
-    const association = owner
-      ? selectAgentSenderAssociation(state, owner, identity, dispatchId)
-      : undefined
+    const association =
+      owner && identity
+        ? selectAgentSenderAssociation(state, owner, identity, dispatchId)
+        : undefined
     const legacyTab =
       owner &&
       orcaSessionId &&
+      address !== undefined &&
       !address.startsWith('dispatch:') &&
       !hasAgentSenderPublication(state, owner)
         ? findAgentMessageSenderChatTab(state, orcaSessionId, owner)
         : undefined
+    const sessionId = association?.sessionId ?? legacyTab?.entityId
     const next = {
       host: association?.host ?? owner,
       tab: association?.tab ?? legacyTab,
-      sessionId: association?.sessionId ?? legacyTab?.entityId
+      sessionId,
+      worktreeId: sessionId ? (association?.worktreeId ?? legacyTab?.worktreeId ?? null) : null
     }
     if (
       next.host !== previous.host ||
       next.tab !== previous.tab ||
-      next.sessionId !== previous.sessionId
+      next.sessionId !== previous.sessionId ||
+      next.worktreeId !== previous.worktreeId
     ) {
       previous = next
     }
@@ -144,34 +183,117 @@ function labelSourceSelector(
   }
 }
 
-/** Live chat names follow the sender's chat on the receiving chat's host; CLI names stay as recorded. */
-export function useAgentMessageSenderLabel(
-  sender: AgentMessageSender,
+function useAgentMessageSenderChat(
+  sender: AgentMessageSender | undefined,
   chatWorktreeId: string | null,
   target?: RuntimeClientTarget,
   dispatchId?: string
-): string {
-  const t = useTranslate()
-  const { address, orcaSessionId, terminalHandle } = sender.party
+): LabelSource {
+  // A peer label can name an attached chat and change which host cross-host lookup excludes.
+  const party = sender?.bot && !isLocalBotSender(sender) ? undefined : sender?.party
+  const { address, orcaSessionId, terminalHandle } = party ?? {}
   const stableTarget = useStableSenderTarget(target)
   const select = useMemo(
     () =>
       labelSourceSelector(
-        { address, orcaSessionId, terminalHandle },
+        address !== undefined
+          ? {
+              address,
+              orcaSessionId: orcaSessionId ?? null,
+              terminalHandle: terminalHandle ?? null
+            }
+          : undefined,
         chatWorktreeId,
         stableTarget,
         dispatchId
       ),
     [address, orcaSessionId, terminalHandle, chatWorktreeId, stableTarget, dispatchId]
   )
-  const { host, tab, sessionId } = useLeasedSenderSelector(NO_ROWS, select)
-  const conversationName = useStructuredConversationName(host, sessionId)
-  return agentMessageSenderLabel({
-    localChat: Boolean(sessionId),
-    customLabel: tab?.customLabel,
-    conversationName,
+  return useLeasedSenderSelector(NO_ROWS, select)
+}
+
+const subscribeToNothing = (): (() => void) => () => {}
+const sameHostBotIndex = createSameHostBotIndexCache<Bot>()
+
+function useSameHostFallbackBot(
+  sender: AgentMessageSender | undefined,
+  receivingHostId: ReturnType<typeof normalizeExecutionHostId>,
+  enabled: boolean
+): Bot | null {
+  const botsEnabled = useBotsEnabled()
+  const active = enabled && botsEnabled && receivingHostId !== null
+  const read = useCallback((): Bot | null => {
+    if (!active || !receivingHostId) {
+      return null
+    }
+    return resolveSameHostSenderBot(sender, sameHostBotIndex(readHostBots(receivingHostId)))
+  }, [active, receivingHostId, sender])
+  return useSyncExternalStore(active ? subscribeToBotCatalog : subscribeToNothing, read, read)
+}
+
+function useSenderChatBot(chat: LabelSource, sender: AgentMessageSender | undefined): Bot | null {
+  const hostId = normalizeExecutionHostId(chat.host)
+  return useBotForWorkspace(
+    hostId && isLocalBotSender(sender) ? chat.worktreeId : null,
+    hostId ?? undefined
+  )
+}
+
+/** The bot whose home the sender's chat is in, or its paired host's bot for cross-machine bot mail; null for any other sender. */
+export function useAgentMessageSenderBot(
+  sender: AgentMessageSender | undefined,
+  chatWorktreeId: string | null,
+  target?: RuntimeClientTarget,
+  dispatchId?: string
+): Bot | null {
+  const chat = useAgentMessageSenderChat(sender, chatWorktreeId, target, dispatchId)
+  const localBot = useSenderChatBot(chat, sender)
+  const receivingHostId = normalizeExecutionHostId(
+    chat.host ?? (target ? executionHostIdForStructuredTarget(target) : null)
+  )
+  const sameHostFallbackBot = useSameHostFallbackBot(
+    sender,
+    receivingHostId,
+    localBot === null && isLocalBotSender(sender) && sender.bot === true
+  )
+  const needsCrossHost =
+    receivingHostId !== null &&
+    sender?.bot === true &&
+    !sender.teammate &&
+    Boolean(sender.botHostId || sender.botId || sender.host)
+  const crossHostBot = useCrossHostSenderBot(sender, receivingHostId, needsCrossHost)
+  return localBot ?? sameHostFallbackBot ?? crossHostBot
+}
+
+/** Live chat names follow the sender's chat on the receiving chat's host; CLI names stay as recorded. */
+export function useAgentMessageSenderName(
+  sender: AgentMessageSender | undefined,
+  chatWorktreeId: string | null,
+  target?: RuntimeClientTarget,
+  dispatchId?: string
+): string | null {
+  const t = useTranslate()
+  const chat = useAgentMessageSenderChat(sender, chatWorktreeId, target, dispatchId)
+  const bot = useSenderChatBot(chat, sender)
+  const chatNaming = useStructuredChatNaming(chat.host, chat.sessionId)
+  if (!sender) {
+    return null
+  }
+  const systemLabel = systemSenderDisplayLabel(sender.party.address, t)
+  if (systemLabel !== null) {
+    return systemLabel
+  }
+  return resolveAgentMessageSenderName({
+    localChat: Boolean(chat.sessionId),
+    // Keep the sender's saved name when its host's catalog has no matching bot.
+    botName:
+      agentMessageSavedName(bot ?? undefined) ??
+      (sender.bot ? agentMessageSavedName(sender) : null),
+    customLabel: chat.tab?.customLabel,
+    conversationName: chatNaming.name,
+    conversationNameSource: chatNaming.userNamed ? 'user' : undefined,
     snapshotName: sender.name,
-    tabLabel: tab?.label,
-    fallback: unnamedSenderLabel(t)
+    tabLabel: chat.tab?.label,
+    address: sender.party.address
   })
 }

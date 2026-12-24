@@ -27,6 +27,7 @@ export const STRUCTURED_AGENT_SESSION_AGENTS_METHODS = [
   defineMethod({
     name: AGENT_SESSION_AGENTS_METHOD,
     permission: 'workspace',
+    share: 'not-shared',
     params: AgentsParams,
     // Read build-time registrations without installing the host, matching createSupport.
     handler: async (_params, ctx): Promise<AgentSessionAgentsResult> => {
@@ -36,7 +37,11 @@ export const STRUCTURED_AGENT_SESSION_AGENTS_METHODS = [
           clientReadsStructuredSessionAgent(ctx, definition.agent)
         ).map(({ definition }) => ({
           agent: definition.agent,
-          capabilities: { ...definition.capabilities },
+          capabilities: {
+            ...definition.capabilities,
+            // Orca lists the servers of an agent with no `/mcp` of its own.
+            mcpServers: true
+          },
           ...(definition.managedRuntime?.() ? { managedRuntime: true as const } : {})
         }))
       }
@@ -45,6 +50,7 @@ export const STRUCTURED_AGENT_SESSION_AGENTS_METHODS = [
   defineStreamingMethod({
     name: AGENT_SESSION_AVAILABILITY_METHOD,
     permission: 'workspace',
+    share: 'not-shared',
     params: AvailabilityParams,
     handler: async (_params, ctx, emit) => {
       requireStructuredCapability(ctx)

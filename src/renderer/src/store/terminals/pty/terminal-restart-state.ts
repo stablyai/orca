@@ -1,4 +1,7 @@
-import { isSameCodexRestartNoticeAccount } from './codex-restart-notice-account-identity'
+import {
+  applyCodexAccountChangeInvalidation,
+  isSameCodexRestartNoticeAccount
+} from './codex-restart-notice-account-identity'
 import type { AccountRestartAgent } from '../terminal-contracts'
 import type { TerminalSlice, TerminalStoreGet, TerminalStoreSet } from '../terminal-state'
 
@@ -18,10 +21,13 @@ export function createTerminalRestartActions(
   | 'isPtyShutdownPending'
   | 'suppressPtyExit'
   | 'queuePaneAccountRestarts'
+  | 'discardPendingPaneAccountRestarts'
   | 'consumePendingPaneAccountRestart'
   | 'markCodexRestartNotices'
   | 'clearCodexRestartNotice'
   | 'dismissCodexRestartNotices'
+  | 'cancelPendingCodexRestart'
+  | 'invalidateCodexNoticesForAccountChange'
   | 'reopenCodexRestartPrompt'
 > {
   return {
@@ -44,7 +50,7 @@ export function createTerminalRestartActions(
         suppressedPtyExitIds: { ...s.suppressedPtyExitIds, [ptyId]: true }
       }))
     },
-    queuePaneAccountRestarts: (ptyIds, agent) => {
+    queuePaneAccountRestarts: (ptyIds, agent, options) => {
       if (ptyIds.length === 0) {
         return
       }
@@ -53,7 +59,7 @@ export function createTerminalRestartActions(
           ...s.pendingPaneAccountRestarts,
           ...Object.fromEntries(ptyIds.map((ptyId) => [ptyId, agent] as const))
         }
-        if (agent === 'claude') {
+        if (agent !== 'codex') {
           return { pendingPaneAccountRestarts }
         }
         // Restart request answers the prompt immediately; unmounted tabs wait for mount and must not show an inert restart button.
@@ -62,14 +68,33 @@ export function createTerminalRestartActions(
           const notice = nextCodexRestartNoticeByPtyId[ptyId]
           if (notice) {
             // Queued restart must remove dismissal’s input exemption while the pane still runs on the old account.
-            const { dismissed: _dismissed, ...kept } = notice
-            nextCodexRestartNoticeByPtyId[ptyId] = { ...kept, restartRequested: true }
+            const { dismissed: _dismissed, restartConsent: existingConsent, ...kept } = notice
+            const explicitConsent = options?.codexConsentByPtyId?.[ptyId]
+            // Preserve existing consent only on an already-requested re-queue (e.g. detached->mounted handoff).
+            const nextConsent =
+              explicitConsent ?? (notice.restartRequested ? existingConsent : undefined)
+            nextCodexRestartNoticeByPtyId[ptyId] = {
+              ...kept,
+              restartRequested: true,
+              ...(nextConsent ? { restartConsent: nextConsent } : {})
+            }
           }
         }
         return {
           pendingPaneAccountRestarts,
           codexRestartNoticeByPtyId: nextCodexRestartNoticeByPtyId
         }
+      })
+    },
+    discardPendingPaneAccountRestarts: (agent, keepPtyIds) => {
+      set((s) => {
+        const entries = Object.entries(s.pendingPaneAccountRestarts)
+        const kept = entries.filter(
+          ([ptyId, queuedAgent]) => queuedAgent !== agent || keepPtyIds?.has(ptyId)
+        )
+        return kept.length === entries.length
+          ? s
+          : { pendingPaneAccountRestarts: Object.fromEntries(kept) }
       })
     },
     consumePendingPaneAccountRestart: (ptyId) => {
@@ -110,6 +135,22 @@ export function createTerminalRestartActions(
             dropQueuedCodexRestart(nextPendingPaneAccountRestarts, notice.ptyId)
             continue
           }
+          const laneKey = notice.laneKey ?? existing?.laneKey
+          const consentInvalidated = Boolean(
+            existing?.restartRequested &&
+            existing.restartConsent &&
+            !isSameCodexRestartNoticeAccount(
+              {
+                id: existing.restartConsent.nextAccountId,
+                label: existing.restartConsent.nextAccountLabel
+              },
+              target
+            )
+          )
+          if (consentInvalidated) {
+            dropQueuedCodexRestart(nextPendingPaneAccountRestarts, notice.ptyId)
+          }
+          const keepRestartRequested = Boolean(existing?.restartRequested && !consentInvalidated)
           next[notice.ptyId] = {
             previousAccountLabel: launch.previousAccountLabel,
             nextAccountLabel: notice.nextAccountLabel,
@@ -117,9 +158,12 @@ export function createTerminalRestartActions(
               ? {}
               : { previousAccountId: launch.previousAccountId }),
             ...(notice.nextAccountId === undefined ? {} : { nextAccountId: notice.nextAccountId }),
-            // Why: a queued restart relaunches under whatever account is selected
-            // when it runs, so a later switch does not reopen an answered prompt.
-            ...(existing?.restartRequested ? { restartRequested: true as const } : {}),
+            ...(laneKey ? { laneKey } : {}),
+            // Bulk consent stays bound to its consented destination; legacy single-pane requests keep their prior behavior.
+            ...(keepRestartRequested ? { restartRequested: true as const } : {}),
+            ...(keepRestartRequested && existing?.restartConsent
+              ? { restartConsent: existing.restartConsent }
+              : {}),
             // Dismissal covers one target account; re-ask only on target change, never same-account add/reauth that would reblock input.
             ...(existing?.dismissed &&
             isSameCodexRestartNoticeAccount(
@@ -164,7 +208,11 @@ export function createTerminalRestartActions(
           if (!notice || notice.dismissed) {
             continue
           }
-          const { restartRequested: _restartRequested, ...kept } = notice
+          const {
+            restartRequested: _restartRequested,
+            restartConsent: _restartConsent,
+            ...kept
+          } = notice
           next[ptyId] = { ...kept, dismissed: true }
           dropQueuedCodexRestart(nextPendingPaneAccountRestarts, ptyId)
           changed = true
@@ -178,13 +226,55 @@ export function createTerminalRestartActions(
         }
       })
     },
+    cancelPendingCodexRestart: (ptyId) => {
+      let cancelled = false
+      set((s) => {
+        if (s.pendingPaneAccountRestarts[ptyId] !== 'codex') {
+          return s
+        }
+        cancelled = true
+        const nextPendingPaneAccountRestarts = { ...s.pendingPaneAccountRestarts }
+        dropQueuedCodexRestart(nextPendingPaneAccountRestarts, ptyId)
+        const notice = s.codexRestartNoticeByPtyId[ptyId]
+        if (!notice) {
+          return { pendingPaneAccountRestarts: nextPendingPaneAccountRestarts }
+        }
+        const {
+          restartRequested: _restartRequested,
+          restartConsent: _restartConsent,
+          ...kept
+        } = notice
+        return {
+          codexRestartNoticeByPtyId: {
+            ...s.codexRestartNoticeByPtyId,
+            [ptyId]: { ...kept, dismissed: true }
+          },
+          pendingPaneAccountRestarts: nextPendingPaneAccountRestarts
+        }
+      })
+      return cancelled
+    },
+    invalidateCodexNoticesForAccountChange: (args) => {
+      set((s) => {
+        const updated = applyCodexAccountChangeInvalidation(
+          s.codexRestartNoticeByPtyId,
+          s.pendingPaneAccountRestarts,
+          args
+        )
+        return updated ?? s
+      })
+    },
     reopenCodexRestartPrompt: (ptyId) => {
       set((s) => {
         const notice = s.codexRestartNoticeByPtyId[ptyId]
         if (!notice?.restartRequested) {
           return s
         }
-        const { restartRequested: _restartRequested, ...kept } = notice
+        const {
+          restartRequested: _restartRequested,
+          restartConsent: _restartConsent,
+          ...kept
+        } = notice
         const nextPendingPaneAccountRestarts = { ...s.pendingPaneAccountRestarts }
         dropQueuedCodexRestart(nextPendingPaneAccountRestarts, ptyId)
         return {

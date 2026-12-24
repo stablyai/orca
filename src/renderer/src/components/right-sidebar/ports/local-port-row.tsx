@@ -1,5 +1,5 @@
 import React, { useCallback } from 'react'
-import { Box, Copy, ExternalLink, Info, Server, Trash2 } from 'lucide-react'
+import { Box, Copy, ExternalLink, Info, Plug, Server, Trash2 } from 'lucide-react'
 import { getPortOpenBrowserTooltipLabel } from '@/lib/workspace-ports/workspace-port-browser-open'
 import { addressForPort } from '@/lib/workspace-ports/workspace-port-urls'
 import { Button } from '@/components/ui/button'
@@ -14,6 +14,7 @@ import {
 } from '@/components/ui/context-menu'
 import type { WorkspacePort } from '../../../../../shared/workspace/ports/workspace-ports'
 import { useTranslate } from '@/i18n/use-translate'
+import { copyPortText } from './copy-port-text'
 
 const LOCAL_PORT_MENU_CONTENT_CLASS =
   '!rounded-md !border-border/60 !bg-popover !text-popover-foreground !shadow-[0_10px_24px_rgba(0,0,0,0.18)] !backdrop-blur-none'
@@ -25,17 +26,20 @@ export function LocalPortRow({
   port,
   onStop,
   onShowDetails,
-  onOpenInBrowser
+  onOpenInBrowser,
+  onForward
 }: {
   port: WorkspacePort
   onStop: (port: WorkspacePort) => void
   onShowDetails: (port: WorkspacePort) => void
   /** Absent when this client has no route to the port's host. */
   onOpenInBrowser?: (port: WorkspacePort, event?: React.MouseEvent<HTMLButtonElement>) => void
+  /** Present only when this client can forward the port over SSH and it isn't forwarded yet. */
+  onForward?: (port: WorkspacePort) => void
 }): React.JSX.Element {
   const t = useTranslate()
   const handleCopy = useCallback(() => {
-    void window.api.ui.writeClipboardText(addressForPort(port))
+    void copyPortText(addressForPort(port))
   }, [port])
 
   const handleOpenBrowser = useCallback(
@@ -64,6 +68,16 @@ export function LocalPortRow({
       }
     },
     [handleOpenBrowser]
+  )
+
+  const handleForwardButtonClick = useCallback(
+    (event: React.MouseEvent<HTMLButtonElement>) => {
+      onForward?.(port)
+      if (event.detail > 0) {
+        event.currentTarget.blur()
+      }
+    },
+    [onForward, port]
   )
 
   const handleStopButtonClick = useCallback(
@@ -95,6 +109,7 @@ export function LocalPortRow({
     'auto.components.right.sidebar.PortsPanel.b22b128b2a',
     'Open in Browser'
   )
+  const forwardLabel = t('auto.components.right.sidebar.PortsPanel.c9d106547a', 'Forward')
   const confidenceLabel =
     port.kind === 'workspace' ? (port.owner.confidence === 'cwd' ? 'cwd' : 'command') : null
   const canStopProcess =
@@ -151,6 +166,25 @@ export function LocalPortRow({
                 </TooltipTrigger>
                 <TooltipContent side="top" sideOffset={4}>
                   {getPortOpenBrowserTooltipLabel(openBrowserLabel)}
+                </TooltipContent>
+              </Tooltip>
+            )}
+            {onForward && (
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-xs"
+                    className="text-muted-foreground hover:text-foreground"
+                    onClick={handleForwardButtonClick}
+                    aria-label={forwardLabel}
+                  >
+                    <Plug size={13} />
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent side="top" sideOffset={4}>
+                  {forwardLabel}
                 </TooltipContent>
               </Tooltip>
             )}
@@ -215,6 +249,12 @@ export function LocalPortRow({
             {openBrowserLabel}
           </ContextMenuItem>
         )}
+        {onForward && (
+          <ContextMenuItem className={LOCAL_PORT_MENU_ITEM_CLASS} onSelect={() => onForward(port)}>
+            <Plug size={13} />
+            {forwardLabel}
+          </ContextMenuItem>
+        )}
         <ContextMenuItem className={LOCAL_PORT_MENU_ITEM_CLASS} onSelect={handleCopy}>
           <Copy size={13} />
           {t('auto.components.right.sidebar.PortsPanel.792baeb7ed', 'Copy Address')}
@@ -222,7 +262,7 @@ export function LocalPortRow({
         <ContextMenuItem
           className={LOCAL_PORT_MENU_ITEM_CLASS}
           onSelect={() => {
-            void window.api.ui.writeClipboardText(JSON.stringify(port, null, 2))
+            void copyPortText(JSON.stringify(port, null, 2))
           }}
         >
           <Copy size={13} />

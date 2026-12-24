@@ -1,7 +1,7 @@
 import type { Notification } from 'electron'
+import { closeDesktopNotification } from '../../notifications/desktop-notification'
 
 const NOTIFICATION_DISPLAY_CONFIRMATION_TIMEOUT_MS = 2500
-const NOTIFICATION_RELEASE_FALLBACK_MS = 5 * 60 * 1000
 const NOTIFICATION_HISTORY_LIMIT = 256
 const retainedHistoryNotifications = new Map<Notification, () => void>()
 
@@ -18,7 +18,6 @@ export function retainNotificationUntilRelease(
 ): () => void {
   activeNotifications.add(notification)
   let released = false
-  let releaseTimer: ReturnType<typeof setTimeout> | null = null
 
   function release(): void {
     if (released) {
@@ -28,10 +27,6 @@ export function retainNotificationUntilRelease(
     activeNotifications.delete(notification)
     notification.removeListener('close', onClose)
     retainedHistoryNotifications.delete(notification)
-    if (releaseTimer) {
-      clearTimeout(releaseTimer)
-      releaseTimer = null
-    }
     onRelease?.()
   }
 
@@ -44,61 +39,61 @@ export function retainNotificationUntilRelease(
   }
 
   notification.on('close', onClose)
-  if (process.platform === 'win32' || process.platform === 'linux') {
-    retainedHistoryNotifications.set(notification, release)
-    if (retainedHistoryNotifications.size > NOTIFICATION_HISTORY_LIMIT) {
-      const oldest = retainedHistoryNotifications.entries().next().value
-      if (oldest) {
-        // Remove the toast too, so history never contains a target whose handler we discarded.
-        oldest[0].close()
-        oldest[1]()
-      }
-    }
-  } else {
-    releaseTimer = setTimeout(release, NOTIFICATION_RELEASE_FALLBACK_MS)
-    if (typeof releaseTimer.unref === 'function') {
-      releaseTimer.unref()
+  // Bounded by count, not time: a notification stays clickable in the system's history for hours.
+  retainedHistoryNotifications.set(notification, release)
+  if (retainedHistoryNotifications.size > NOTIFICATION_HISTORY_LIMIT) {
+    const oldest = retainedHistoryNotifications.entries().next().value
+    if (oldest) {
+      // Remove the toast too, so history never contains a target whose handler we discarded.
+      closeDesktopNotification(oldest[0])
+      oldest[1]()
     }
   }
 
   return release
 }
 
-export function waitForNotificationDisplay(notification: Notification): Promise<boolean> {
-  return new Promise((resolve) => {
-    let settled = false
-    let timer: ReturnType<typeof setTimeout> | null = null
+export function trackNotificationDisplay(notification: Notification): {
+  result: Promise<boolean>
+  start: () => void
+  cancel: () => void
+} {
+  const { promise: result, resolve } = Promise.withResolvers<boolean>()
+  let settled = false
+  let timer: ReturnType<typeof setTimeout> | undefined
 
-    function cleanup(): void {
-      notification.removeListener('show', onShow)
-      notification.removeListener('failed', onFailed)
-      if (timer) {
-        clearTimeout(timer)
-        timer = null
+  function settle(displayed: boolean): void {
+    if (settled) {
+      return
+    }
+    settled = true
+    notification.removeListener('show', onShow)
+    notification.removeListener('failed', cancel)
+    notification.removeListener('close', cancel)
+    clearTimeout(timer)
+    resolve(displayed)
+  }
+
+  function onShow(): void {
+    settle(true)
+  }
+
+  function cancel(): void {
+    settle(false)
+  }
+
+  notification.once('show', onShow)
+  notification.once('failed', cancel)
+  notification.once('close', cancel)
+  return {
+    result,
+    start: () => {
+      if (!settled) {
+        timer = setTimeout(cancel, NOTIFICATION_DISPLAY_CONFIRMATION_TIMEOUT_MS)
       }
-    }
-
-    function settle(displayed: boolean): void {
-      if (settled) {
-        return
-      }
-      settled = true
-      cleanup()
-      resolve(displayed)
-    }
-
-    function onShow(): void {
-      settle(true)
-    }
-
-    function onFailed(): void {
-      settle(false)
-    }
-
-    notification.once('show', onShow)
-    notification.once('failed', onFailed)
-    timer = setTimeout(() => settle(false), NOTIFICATION_DISPLAY_CONFIRMATION_TIMEOUT_MS)
-  })
+    },
+    cancel
+  }
 }
 
 export function logNativeNotificationFailure(context: string, error?: string): void {

@@ -5,6 +5,28 @@ import {
   orchestrationMailNotice,
   readAgentMessageSource
 } from '../../../../../shared/agent-session/journal/agent-session-message-source'
+import { botItemMailImageBlocks } from './bot-item-mail-images'
+
+type Notice = NonNullable<ReturnType<typeof orchestrationMailNotice>>
+type Member = Notice['messages'][number]
+type Card = { mail: Notice | null; members: Map<string, Member | null> }
+const cards = new WeakMap<object, Card>()
+
+/** A card's source and its members by id, parsed once per admitted body however many of its rows
+ *  ask: every row of a card is settled against the same observed body. Null when an id repeats. */
+function admittedCard(body: Extract<JournalMailObservation['body'], object>): Card {
+  let card = cards.get(body)
+  if (!card) {
+    const mail = orchestrationMailNotice(readAgentMessageSource(body.from))
+    const members = new Map<string, Member | null>()
+    for (const member of mail?.messages ?? []) {
+      members.set(member.messageId, members.has(member.messageId) ? null : member)
+    }
+    card = { mail, members }
+    cards.set(body, card)
+  }
+  return card
+}
 
 /** Compare the admitted fields, never a newly rendered address or reply line. */
 export function structuredMailWasDeliveredWhole(
@@ -21,12 +43,18 @@ export function structuredMailWasDeliveredWhole(
   ) {
     return false
   }
-  const mail = orchestrationMailNotice(readAgentMessageSource(body.from))
+  const { mail, members } = admittedCard(body)
+  // Item mail's stored images follow its one text block, exactly as the mail source appends them.
+  const images = botItemMailImageBlocks(message)
   if (
     !mail ||
     mail.mailbox !== attempt.mailbox_handle ||
     !Array.isArray(body.blocks) ||
-    body.blocks.length !== 1
+    body.blocks.length !== 1 + images.length ||
+    images.some((image, index) => {
+      const sent = body.blocks[index + 1]
+      return sent?.type !== 'image-ref' || sent.path !== image.path
+    })
   ) {
     return false
   }
@@ -34,8 +62,7 @@ export function structuredMailWasDeliveredWhole(
   if (block?.type !== 'text' || typeof block.text !== 'string') {
     return false
   }
-  const matches = mail.messages.filter((member) => member.messageId === attempt.message_id)
-  const member = matches.length === 1 ? matches[0] : undefined
+  const member = members.get(attempt.message_id) ?? undefined
   const content = member?.content
   if (
     !member ||

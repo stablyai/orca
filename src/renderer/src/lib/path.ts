@@ -1,7 +1,10 @@
 import {
+  getRuntimePathBasename,
+  isPosixAbsolutePath,
   isWindowsAbsolutePathLike,
   relativePathInsideRoot
 } from '../../../shared/file-access/cross-platform-path'
+import { isWslUncPath, joinWslUncGitPath } from '../../../shared/file-access/wsl-paths'
 
 function stripTrailingSeparators(path: string): string {
   return path.replace(/[\\/]+$/, '')
@@ -27,13 +30,7 @@ export function getRelativePathInsideRoot(
 }
 
 export function basename(path: string): string {
-  const normalizedPath = stripTrailingSeparators(path)
-  const lastSeparatorIndex = Math.max(
-    normalizedPath.lastIndexOf('/'),
-    normalizedPath.lastIndexOf('\\')
-  )
-
-  return lastSeparatorIndex === -1 ? normalizedPath : normalizedPath.slice(lastSeparatorIndex + 1)
+  return getRuntimePathBasename(path)
 }
 
 // Why: backslash is legal in POSIX file names, so it separates only on Windows paths.
@@ -46,7 +43,8 @@ export function absolutePathBasename(path: string): string {
 }
 
 export function dirname(path: string): string {
-  const normalizedPath = stripTrailingSeparators(path)
+  const posixAbsolute = isPosixAbsolutePath(path)
+  const normalizedPath = posixAbsolute ? path.replace(/\/+$/, '') : stripTrailingSeparators(path)
 
   if (!normalizedPath) {
     return getSeparator(path)
@@ -56,10 +54,10 @@ export function dirname(path: string): string {
     return normalizedPath
   }
 
-  const lastSeparatorIndex = Math.max(
-    normalizedPath.lastIndexOf('/'),
-    normalizedPath.lastIndexOf('\\')
-  )
+  const slashIndex = normalizedPath.lastIndexOf('/')
+  const lastSeparatorIndex = posixAbsolute
+    ? slashIndex
+    : Math.max(slashIndex, normalizedPath.lastIndexOf('\\'))
 
   if (lastSeparatorIndex === -1) {
     return '.'
@@ -91,4 +89,17 @@ export function joinPath(basePath: string, relativePath: string): string {
     : relativePath.replace(/^\/+/, '').replace(/\/+/g, '/')
 
   return `${normalizedBasePath}${separator}${normalizedRelativePath}`
+}
+
+/** Join a git-reported path onto its worktree; a WSL UNC worktree names it as the share does. */
+export function joinGitFilePath(worktreePath: string, gitRelativePath: string): string {
+  return joinWslUncGitPath(worktreePath, gitRelativePath) ?? joinPath(worktreePath, gitRelativePath)
+}
+
+/** Join an editor tab's relative path, which can have backslash folders on Windows; git paths use `joinGitFilePath`. */
+export function joinHostRelativeFilePath(worktreePath: string, relativePath: string): string {
+  return joinGitFilePath(
+    worktreePath,
+    isWslUncPath(worktreePath) ? relativePath.replace(/\\/g, '/') : relativePath
+  )
 }

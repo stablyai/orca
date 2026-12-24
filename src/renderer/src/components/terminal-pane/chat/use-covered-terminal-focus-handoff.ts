@@ -1,11 +1,12 @@
 import { useLayoutEffect, type RefObject } from 'react'
 import type { Terminal } from '@xterm/xterm'
+import { deferCoveredDomRows } from '@/lib/pane-manager/terminal-rendering/terminal-hidden-dom-renderer'
 import { focusNativeChatPromptCard } from '../../native-chat/prompts/use-native-chat-prompt-card-focus'
 
 /** Commit focus to the visible chat cover before making xterm inert, preventing later terminal.focus from sending keys to a hidden agent. */
 export function useCoveredTerminalFocusHandoff(
   coverRef: RefObject<HTMLElement | null>,
-  terminal: Pick<Terminal, 'element' | 'focus'>
+  terminal: Terminal
 ): void {
   useLayoutEffect(() => {
     const cover = coverRef.current
@@ -21,8 +22,10 @@ export function useCoveredTerminalFocusHandoff(
       }
     }
     terminalElement.inert = true
+    const resumeDomRows = deferCoveredDomRows(terminal)
     return () => {
       terminalElement.inert = false
+      resumeDomRows?.()
       // Unmount cleanup runs before React detaches the cover, so this still sees chat focus.
       if (cover.contains(ownerDocument.activeElement)) {
         terminal.focus()

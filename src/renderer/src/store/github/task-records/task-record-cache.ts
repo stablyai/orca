@@ -1,3 +1,4 @@
+import { mergeGitHubLabelColors } from '../../../../../shared/github/work-items/label-colors'
 import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
 import type { GitHubAssignableUser } from '../../../../../shared/github/pull-requests/pull-request-types'
 import type { Repo } from '../../../../../shared/repository/repo-types'
@@ -11,7 +12,7 @@ import { structuralValuesEqual } from '../../../../../shared/collections/structu
 import { projectViewSourceScope } from '../cache/cache-identity'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { githubRepoIdentityKey } from '../../../../../shared/github/repositories/repository-identity-key'
-import { patchGitHubProjectRowContent } from '../projects/project-row-actions'
+import { patchGitHubProjectRowContent } from '../projects/project-row-content'
 import { buildProjectWorkItem } from '@/components/github-project/row-actions/project-work-item'
 import { isEmptyTaskChange, type TaskChange, type TaskFacts } from './task-change'
 import type {
@@ -32,6 +33,7 @@ import {
   type AcceptedTask
 } from './task-record-model'
 import { TaskRecordReads } from './task-record-reads'
+import { runtimeStatusSubscriptionsFor } from '../../slices/runtime-status/views/runtime-status-subscriptions'
 
 /** The shared task record cache: owners and reads, plus the Project board surfaces of the same records. */
 export class GitHubTaskRecordCache extends TaskRecordReads {
@@ -180,7 +182,7 @@ export class GitHubTaskRecordCache extends TaskRecordReads {
       this.wake(incarnation)
     }
   }
-  /** Publish only title, state and label/assignee membership; board fields and profiles stay the row's. */
+  /** Publish title, state, labels and assignee membership; board fields and profiles stay the row's. */
   projectTable(table: GitHubProjectTable, scope: string): GitHubProjectTable {
     if (!this.records.size) {
       return table
@@ -193,13 +195,24 @@ export class GitHubTaskRecordCache extends TaskRecordReads {
         return row
       }
       // The newest accepted reading wins; owners without one add only their own edits.
-      let item: TaskFacts = matches.find((match) => match.visible)?.visible ?? projectRowFacts(row)
+      const owner = matches.find((match) => match.visible)
+      const board = projectRowFacts(row)
+      let item: TaskFacts = board
+      if (owner?.visible) {
+        // Keep refreshed board colors unless an edit explicitly supplies a new one.
+        const edited = contribute(board, owner)
+        item = {
+          ...owner.visible,
+          labelColors: mergeGitHubLabelColors(owner.visible.labelColors, edited.labelColors)
+        }
+      }
       for (const match of matches) {
         item = match.base ? item : contribute(item, match)
       }
       const next = patchGitHubProjectRowContent(row, {
         title: item.title,
         state: item.state,
+        labelColors: item.labelColors,
         labels: projectList(
           row.content.labels.map((label) => label.name),
           item.labels,
@@ -228,10 +241,12 @@ export class GitHubTaskRecordCache extends TaskRecordReads {
 
 export function createGitHubTaskRecordCache(store: StoreApi<AppState>) {
   const cache = new GitHubTaskRecordCache(store)
+  runtimeStatusSubscriptionsFor(store).subscribeStatusChanges((change) =>
+    cache.syncRuntimeEnvironments(change.ids)
+  )
   store.subscribe((state, previous) => {
     if (
       state.repos !== previous.repos ||
-      state.runtimeStatusByEnvironmentId !== previous.runtimeStatusByEnvironmentId ||
       state.runtimeEnvironments !== previous.runtimeEnvironments ||
       state.sshConnectionStates !== previous.sshConnectionStates ||
       state.sshStateByEnvironment !== previous.sshStateByEnvironment

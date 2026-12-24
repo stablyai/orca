@@ -189,20 +189,14 @@ export function AddRemoteHostSshConfigPicker({
                       )}
                     </span>
                   ) : host.alreadyInOrca ? (
-                    <Badge
-                      variant="outline"
-                      className="mt-0.5 shrink-0 border-emerald-500/40 text-[10.5px] text-emerald-400"
-                    >
+                    <Badge variant="success" className="mt-0.5 shrink-0">
                       {t(
                         'auto.components.sidebar.AddRemoteHostDialog.sshConfigPickerInOrca',
                         'In Orca'
                       )}
                     </Badge>
                   ) : host.previouslyRemoved ? (
-                    <Badge
-                      variant="outline"
-                      className="mt-0.5 shrink-0 text-[10.5px] text-muted-foreground"
-                    >
+                    <Badge variant="compactMuted" className="mt-0.5 shrink-0">
                       {t(
                         'auto.components.sidebar.AddRemoteHostDialog.sshConfigPickerPreviouslyRemoved',
                         'Removed from Orca'
@@ -242,7 +236,7 @@ export function AddRemoteHostSshConfigPicker({
             : newHostCount > 0
               ? t(
                   'auto.components.sidebar.AddRemoteHostDialog.sshConfigPickerAddAll',
-                  'Add all {{value0}} to Orca',
+                  'Add all ({{value0}})',
                   { value0: newHostCount }
                 )
               : // Remaining hosts may be saved or tombstoned; copy must not assume either.
