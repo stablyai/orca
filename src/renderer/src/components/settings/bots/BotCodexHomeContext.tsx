@@ -48,17 +48,20 @@ export function BotCodexHomeContext({
   const model = bot.launch?.model
   const saved = bot.codexHomeContext
   const current = saved?.model === model ? saved : undefined
-  const [windowText, setWindowText] = useState(String(current?.window ?? ''))
-  const [compactText, setCompactText] = useState(String(current?.compact ?? ''))
+  const [draft, setDraft] = useState<{ windowText: string; compactText: string }>()
+  const windowText = draft?.windowText ?? String(current?.window ?? '')
+  const compactText = draft?.compactText ?? String(current?.compact ?? '')
   const [saving, setSaving] = useState(false)
-  const [failed, setFailed] = useState(false)
+  const [failed, setFailed] = useState<'save' | 'reset'>()
   const parsed = CodexHomeContextSchema.safeParse({
     model,
     window: /^\d+$/.test(windowText) ? Number(windowText) : undefined,
     ...(compactText ? { compact: /^\d+$/.test(compactText) ? Number(compactText) : null } : {})
   })
   const dirty =
-    windowText !== String(current?.window ?? '') || compactText !== String(current?.compact ?? '')
+    failed === 'save' ||
+    windowText !== String(current?.window ?? '') ||
+    compactText !== String(current?.compact ?? '')
   const invalid = dirty && !parsed.success
   const windowId = useId()
   const compactId = useId()
@@ -68,15 +71,19 @@ export function BotCodexHomeContext({
     return { 'aria-invalid': error, 'aria-describedby': error ? errorId : undefined }
   }
   const submit = async (value: CodexHomeContext | null) => {
+    setDraft({ windowText, compactText })
     setSaving(true)
-    setFailed(false)
+    setFailed(undefined)
+    const action = value ? 'save' : 'reset'
     try {
       const result = await save(value)
       if (!result || JSON.stringify(result.codexHomeContext ?? null) !== JSON.stringify(value)) {
-        setFailed(true)
+        setFailed(action)
+      } else {
+        setDraft(undefined)
       }
     } catch {
-      setFailed(true)
+      setFailed(action)
     }
     setSaving(false)
   }
@@ -119,7 +126,7 @@ export function BotCodexHomeContext({
                 disabled={saving}
                 {...invalidField('window')}
                 placeholder={t('settings.bots.codexHomeDefault', 'Codex default')}
-                onChange={(event) => setWindowText(event.target.value)}
+                onChange={(event) => setDraft({ windowText: event.target.value, compactText })}
               />
             </div>
             <div className="space-y-1">
@@ -134,7 +141,7 @@ export function BotCodexHomeContext({
                 disabled={saving}
                 {...invalidField('compact')}
                 placeholder={t('settings.bots.codexHomeDefault', 'Codex default')}
-                onChange={(event) => setCompactText(event.target.value)}
+                onChange={(event) => setDraft({ windowText, compactText: event.target.value })}
               />
             </div>
             {invalid && (
@@ -170,9 +177,9 @@ export function BotCodexHomeContext({
             )}
           </p>
         )}
-        {(saved || model) && (
+        {(saved || model || saving || failed) && (
           <div className="flex flex-wrap justify-end gap-2">
-            {saved && (
+            {(saved || saving || failed === 'reset') && (
               <Button
                 type="button"
                 variant="outline"

@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { openHomeAwareThread, staleHomeTurn } from './codex-home-context'
+import { homeModelRestart, openHomeAwareThread, staleHomeTurn } from './codex-home-context'
 import { codexSessionLaunchOutgrown } from './codex-background-compaction'
 import type { CodexStructuredLaunch } from '../session-lifecycle/codex-structured-session-state'
 
@@ -71,6 +71,29 @@ it('retries a failed probe only once at idle, including across a kept relay', as
   const exhausted = await resume(true, kept.codexHomeAttempt)
   expect(await refresh(exhausted)).toBeFalsy()
   expect(await refresh(await resume(false, exhausted.codexHomeAttempt, true))).toBeFalsy()
+  const cold = await resume(true, exhausted.codexHomeAttempt)
+  expect(await refresh(cold)).toBe(true)
+  expect(await refresh(await resume(true, cold.codexHomeAttempt))).toBeFalsy()
+})
+
+it('holds a queued model switch on a retained Home until replay is durable and work is idle', async () => {
+  const first = await resume(false)
+  const kept = await resume(false, first.codexHomeAttempt, true)
+  let acked = false
+  const session = {
+    ...kept,
+    fence: 1,
+    options: new Map<string, string>(),
+    reportedOptions: { model: 'fixture' },
+    connection: { relay: { ...kept.connection.relay, settleReplayForOutgrown: async () => acked } }
+  }
+  const restart = homeModelRestart(new Map([['s', session]]))
+  expect(restart({ sessionId: 's', fence: 1, executionOptions: { model: 'other' } })).toBe(false)
+  const refresh = (busy: boolean) => codexSessionLaunchOutgrown(session, false, async () => busy)
+  expect(await refresh(false)).toBe('pending')
+  acked = true
+  expect(await refresh(true)).toBe(false)
+  expect(await refresh(false)).toBe(true)
 })
 
 it('fences first enablement between preflight and dispatch only on the selected model', () => {

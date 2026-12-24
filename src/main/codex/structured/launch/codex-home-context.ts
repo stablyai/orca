@@ -73,8 +73,13 @@ export function staleHomeTurn(host: CodexHomeState, model?: string): boolean {
   )
 }
 
+type HomeSession = CodexHomeState &
+  Pick<CodexSession, 'fence' | 'options' | 'reportedOptions'> & {
+    connection: Pick<CodexAppServerConnection, 'relay'>
+  }
+
 export function homeModelRestart(
-  sessions: ReadonlyMap<string, CodexSession>
+  sessions: ReadonlyMap<string, HomeSession>
 ): NonNullable<StructuredAgentSessionAdapter['requiresModelTransitionRestart']> {
   return ({ sessionId, fence, executionOptions }) => {
     const session = sessions.get(sessionId)
@@ -83,7 +88,13 @@ export function homeModelRestart(
     }
     const model =
       executionOptions?.model ?? session.options.get('model') ?? session.reportedOptions.model
-    return session.codexHomeAttempt?.outcome === 'retry' || staleHomeTurn(session, model)
+    const changed = session.codexHomeAttempt?.outcome === 'retry' || staleHomeTurn(session, model)
+    if (session.connection.relay?.settleReplayForOutgrown) {
+      // Route retained transitions through the asynchronous replay and idle checks.
+      session.homeTransitionModel = changed ? model : undefined
+      return false
+    }
+    return changed
   }
 }
 
@@ -126,10 +137,7 @@ export async function openHomeAwareThread(
         state.codexHomeAttempt = {
           stamp,
           relayId: relay?.relayId,
-          outcome:
-            limited === null && matching?.outcome !== 'retry' && matching?.outcome !== 'default'
-              ? 'retry'
-              : 'default'
+          outcome: limited === null && matching?.outcome !== 'retry' ? 'retry' : 'default'
         }
       }
     }

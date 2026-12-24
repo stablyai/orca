@@ -152,7 +152,17 @@ export async function codexSessionLaunchOutgrown(
     return undefined
   }
   const changed =
-    session.codexHomeAttempt?.outcome === 'retry' || staleHomeTurn(session, session.homeLaunchModel)
+    session.codexHomeAttempt?.outcome === 'retry' ||
+    staleHomeTurn(session, session.homeTransitionModel ?? session.homeLaunchModel)
+  const settle = session.connection.relay?.settleReplayForOutgrown
+  if (changed && settle) {
+    if (await owes()) {
+      return false
+    }
+    if (!(await settle())) {
+      return 'pending'
+    }
+  }
   const relay = await session.connection.relay?.launchOutgrown?.(outdated || Boolean(changed), owes)
   if (relay !== undefined) {
     return relay

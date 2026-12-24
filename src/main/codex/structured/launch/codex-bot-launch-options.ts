@@ -11,6 +11,7 @@ export type CodexHomeState = Pick<
   requestedHomeContext?: CodexHomeContext
   codexHomeAttempt?: AgentSessionProviderHandleLink['codexHomeAttempt']
   homeLaunchModel?: string
+  homeTransitionModel?: string
   homeContextModel?: string
   homeContextStale?: boolean
 }

@@ -93,13 +93,7 @@ export function BotAgentSettings({ bot, update }: { bot: Bot; update: Update }):
       </SettingsInsetGroup>
       {bot.agent === 'codex' && !bot.shareViewer && (
         <BotCodexHomeContext
-          key={JSON.stringify([
-            bot.id,
-            bot.hostId,
-            bot.chatSessionId,
-            bot.launch?.model,
-            bot.codexHomeContext
-          ])}
+          key={JSON.stringify([bot.id, bot.hostId, bot.chatSessionId, bot.launch?.model])}
           bot={bot}
           save={(codexHomeContext) => update({ codexHomeContext })}
         />
