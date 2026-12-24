@@ -44,20 +44,17 @@ export function OpenCodeGoIcon({ size = 14 }: { size?: number }): React.JSX.Elem
 }
 
 export function FireworksNexusIcon({ size = 14 }: { size?: number }): React.JSX.Element {
+  // Fireworks symbol (866x400) from the Nexus CLI brand asset; Nexus uses it for every surface.
   return (
     <svg
       aria-hidden="true"
       height={size}
-      width={size}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.8"
-      strokeLinecap="round"
-      strokeLinejoin="round"
+      width={(size * 866) / 400}
+      viewBox="0 0 866 400"
+      fill="currentColor"
       xmlns="http://www.w3.org/2000/svg"
     >
-      <path d="M12 2.5c.6 3.2-1.9 4.7-3.6 6.6C6.5 11.2 5 13.2 5 15.6A7 7 0 0 0 12 22a7 7 0 0 0 7-6.4c0-2-.8-3.5-2.1-4.9-.4 1.5-1.2 2.4-2.4 2.9.5-3.6-.4-8.2-2.5-11.1Z" />
+      <path d="M598.57,0l-106.07,256.46c-32.72,79.11-86.28,79.11-118.99,0L267.43,0h87.73c7.61,28.53,77.84,257.49,77.84,257.49,0,0,69.4-225.83,77.85-257.49h87.72ZM126.94,93.99l-33.53,81.06c23.45,17.94,208.18,170.36,208.18,170.36,0,0-235.2-22.2-267.69-26.5L.35,399.98l277.53.02c85.61,0,106.08-49.48,45.49-109.95L126.94,93.99ZM832.11,318.92c-32.49,4.3-267.69,26.5-267.69,26.5,0,0,184.72-152.42,208.18-170.36l-33.53-81.06-196.43,196.05c-60.59,60.47-40.12,109.96,45.49,109.95l277.53-.02-33.53-81.06Z" />
     </svg>
   )
 }
