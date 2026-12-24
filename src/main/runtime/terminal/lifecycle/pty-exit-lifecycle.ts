@@ -48,7 +48,7 @@ export abstract class OrcaRuntimeWithOnPtyExit extends RuntimeTerminalWorkerMode
       cause?: TerminalExitCause
       /** Physical provider exit differs from hostExitConfirmed: node-pty can report a real exit as -1, indistinguishable numerically from failed stops. */
       providerExitObserved?: boolean
-      /** A window's view of the pane was showing when it ended (layout-owner build). */
+      /** A window's view of the pane was showing when it ended. */
       viewShown?: boolean
       /** Its host went away (a WSL bridge pane's distro stopped): keep the pane to cold-restore, as after a daemon crash. */
       hostLost?: boolean
@@ -74,6 +74,7 @@ export abstract class OrcaRuntimeWithOnPtyExit extends RuntimeTerminalWorkerMode
     const exitCause: TerminalExitCause =
       stopRequested && !stopNeverConfirmed ? OPERATOR_CLOSE_EXIT_CAUSE : observedCause
     this.stopRequestedPtyIds.delete(ptyId)
+    const exitView = { ...options, stopRequested, cause: exitCause }
     // Read before the transcript prune below empties it: a worker gone without reporting is told with it.
     const lastOutput = this.readPtyLastOutput(ptyId)
     const preservesAbnormalSshSurface =
@@ -283,7 +284,7 @@ export abstract class OrcaRuntimeWithOnPtyExit extends RuntimeTerminalWorkerMode
             incarnationId,
             [...exactSurfaceByKey.values()],
             // Main decides an exited split pane's close.
-            exitedSplitPaneFacts(this.terminalRunFacts, pty, ptyId, exitCode, options),
+            exitedSplitPaneFacts(this.terminalRunFacts, pty, ptyId, exitCode, exitView),
             closedPane ?? undefined
           )
         } catch (error) {

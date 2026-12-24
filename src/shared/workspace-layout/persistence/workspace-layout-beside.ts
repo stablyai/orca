@@ -42,8 +42,6 @@ export const SESSION_FIELD_OWNERS = {
   activeGroupIdByWorktree: 'view',
   activeConnectionIdsAtShutdown: 'carried',
   remoteSessionIdsByTabId: 'carried',
-  desktopRelayOwnerByTabId: 'carried',
-  desktopRelayAdoptionVersion: 'carried',
   lastVisitedAtByWorktreeId: 'view',
   // Stamped by the host on its teammates' partition; no window writes it.
   tabListChangedAtByWorktree: 'carried',
@@ -90,9 +88,13 @@ export type DesktopLayoutView = Pick<WorkspaceSessionState, ViewSessionField> & 
   editorDrafts: Record<string, Record<string, EditorDraft>>
 }
 
-export type EditorDraft = Pick<PersistedOpenFile, 'dirtyDraftContent' | 'lastKnownDiskSignature'>
+export const EDITOR_DRAFT_FIELDS = [
+  'dirtyDraftContent',
+  'lastKnownDiskSignature',
+  'strandedDrafts'
+] as const
 
-export const EDITOR_DRAFT_FIELDS = ['dirtyDraftContent', 'lastKnownDiskSignature'] as const
+export type EditorDraft = Pick<PersistedOpenFile, (typeof EDITOR_DRAFT_FIELDS)[number]>
 
 export const BROWSER_TAB_LAYOUT_FIELDS = [
   'id',

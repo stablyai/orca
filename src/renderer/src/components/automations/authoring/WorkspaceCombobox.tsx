@@ -5,7 +5,6 @@ import { Button } from '@/components/ui/button'
 import { Command, CommandInput, CommandList, CommandOption } from '@/components/ui/command'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { cn } from '@/lib/class-names'
-import { resolveWorktreeBranchLabel } from '@/lib/workspace/display/worktree-default-display-name'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import {
   getWindowedCommandNavigation,
@@ -14,7 +13,11 @@ import {
 import { useWindowedCommandVirtualizer } from '@/lib/list-interaction/use-windowed-command-virtualizer'
 import type { Worktree } from '../../../../../shared/worktree/types'
 import { useTranslate } from '@/i18n/use-translate'
-import { filterWorkspaceComboboxOptions } from './automation-picker-search'
+import {
+  filterWorkspaceComboboxOptions,
+  sharedWorkspaceNames,
+  shownWorkspaceBranch
+} from './automation-picker-search'
 
 // Why: `py-1.5` around a 20px text line; fixed so rows never need measuring.
 const WORKSPACE_OPTION_HEIGHT = 32
@@ -26,19 +29,6 @@ function estimateWorkspaceOptionSize(): number {
   return WORKSPACE_OPTION_HEIGHT
 }
 
-/** Names two or more workspaces share; only those need their branch to be told apart. */
-function sharedWorkspaceNames(worktrees: readonly Worktree[]): ReadonlySet<string> {
-  const seen = new Set<string>()
-  const shared = new Set<string>()
-  for (const { displayName } of worktrees) {
-    if (seen.has(displayName)) {
-      shared.add(displayName)
-    }
-    seen.add(displayName)
-  }
-  return shared
-}
-
 function WorkspaceName({
   worktree,
   sharedNames
@@ -46,7 +36,7 @@ function WorkspaceName({
   worktree: Worktree
   sharedNames: ReadonlySet<string>
 }): React.JSX.Element {
-  const branch = sharedNames.has(worktree.displayName) ? resolveWorktreeBranchLabel(worktree) : ''
+  const branch = shownWorkspaceBranch(worktree, sharedNames)
   return (
     <>
       {worktree.displayName}
@@ -76,8 +66,8 @@ function WorkspaceComboboxList({
   const [highlightedId, setHighlightedId] = React.useState<string | null>(null)
 
   const filtered = React.useMemo(
-    () => filterWorkspaceComboboxOptions(worktrees, query),
-    [worktrees, query]
+    () => filterWorkspaceComboboxOptions(worktrees, query, sharedNames),
+    [worktrees, query, sharedNames]
   )
   const itemIds = React.useMemo(() => filtered.map((worktree) => worktree.id), [filtered])
   const indexById = React.useMemo(() => new Map(itemIds.map((id, index) => [id, index])), [itemIds])

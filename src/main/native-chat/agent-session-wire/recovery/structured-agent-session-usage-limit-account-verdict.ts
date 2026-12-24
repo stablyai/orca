@@ -1,7 +1,10 @@
 import * as demandEval from '../../../../shared/agent-accounts/next-account-in-order'
 import type { ProviderRateLimits } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { withoutResetWindows } from '../../../../shared/agent-usage/rate-limits/without-reset-windows'
-import { NATIVE_CHAT_USAGE_LIMIT_MAX_OVERDUE_MS } from '../../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
+import {
+  NATIVE_CHAT_USAGE_LIMIT_MAX_OVERDUE_MS,
+  type NativeChatUsageLimitCut
+} from '../../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
 import type { SwitchReset } from './structured-agent-session-usage-limit-chain'
 import type {
   UsageLimitAccountScope,
@@ -31,6 +34,16 @@ export type UsageLimitAccountHold = {
 const GRACE_MS = 15_000
 const READING_WAIT_MS = 120_000
 const UNKNOWN_RESET_ASK_MS = 10 * 60_000
+// A reading can still lag a little under 100% right after a limit; a plan upgrade drops far below.
+const RECOVERED_MAX_USED_PERCENT = 50
+
+/** Only the window that stopped the turn counts: account room says nothing about a model's limit. */
+const stoppingWindowRecovered = (
+  { window }: Pick<NativeChatUsageLimitCut, 'window'>,
+  reading: ProviderRateLimits
+) =>
+  (window === 'session' || window === 'weekly') &&
+  (reading[window]?.usedPercent ?? 100) <= RECOVERED_MAX_USED_PERCENT
 
 export function accountHoldVerdict({
   cut,
@@ -43,7 +56,8 @@ export function accountHoldVerdict({
   now,
   roomAt
 }: {
-  cut: { turnItemId: string; resetsAt: number; turnEndedAt?: number } & SwitchReset
+  cut: { turnItemId: string; resetsAt: number; turnEndedAt?: number } & SwitchReset &
+    Pick<NativeChatUsageLimitCut, 'window'>
   movedCut: boolean
   awaitingRoom: boolean
   relaunched: boolean
@@ -80,6 +94,12 @@ export function accountHoldVerdict({
     typeof covering === 'number' ? covering : cut.resetsAt
   )
   const spentUntil = spent(currentReading)
+  const resolvesUnknown =
+    hold.unknownReset === true &&
+    typeof spentUntil === 'number' &&
+    reading?.status === 'ok' &&
+    reading.usageMetadata?.source !== 'live-session' &&
+    reading.updatedAt > (hold.spentSeenAt ?? Number.NEGATIVE_INFINITY)
   // A spent reading always holds a still-recoverable moved or relaunched cut, even when the reading
   // itself is older than its turn. It cannot make an expired task eligible again. Only non-live room
   // clears an unknown reset, so a live-session reading without one can't latch it.
@@ -93,6 +113,7 @@ export function accountHoldVerdict({
     if (spentUntil === null) {
       hold.unknownReset = true
     } else {
+      hold.unknownReset &&= !resolvesUnknown
       hold.heldUntil = Math.max(hold.heldUntil ?? spentUntil, spentUntil)
     }
     hold.spentSeenAt = Math.max(hold.spentSeenAt ?? reading.updatedAt, reading.updatedAt)
@@ -110,6 +131,7 @@ export function accountHoldVerdict({
       if (spentUntil === null) {
         hold.unknownReset = true
       } else {
+        hold.unknownReset &&= !resolvesUnknown
         hold.heldUntil = Math.max(hold.heldUntil ?? spentUntil, spentUntil)
       }
       hold.spentSeenAt = Math.max(hold.spentSeenAt ?? reading.updatedAt, reading.updatedAt)
@@ -125,10 +147,18 @@ export function accountHoldVerdict({
       hold.unknownReset = false
     }
   }
+  // A plan upgrade frees the same account's window while its reset stays the same.
+  const sameAccountRoom =
+    !movedCut &&
+    cut.turnEndedAt !== undefined &&
+    currentReading &&
+    currentReading.updatedAt >
+      Math.max(cut.turnEndedAt, hold.spentSeenAt ?? Number.NEGATIVE_INFINITY) &&
+    stoppingWindowRecovered(cut, currentReading)
   // Room too old to schedule from never replaces the reset; the normal reading wait asks again.
   const room =
     !relaunched &&
-    movedCut &&
+    (movedCut || sameAccountRoom) &&
     currentReading &&
     fresh(cut.turnEndedAt ?? Number.NEGATIVE_INFINITY) &&
     now - currentReading.updatedAt <= NATIVE_CHAT_USAGE_LIMIT_MAX_OVERDUE_MS &&

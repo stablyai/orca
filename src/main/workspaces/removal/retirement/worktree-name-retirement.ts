@@ -18,7 +18,7 @@ import {
   computeWorktreePathAsync,
   getWorktreePathSettings,
   hasRepoWorktreeBasePath
-} from '../../../ipc/worktrees/paths/worktree-logic'
+} from '../../paths/worktree-logic'
 import { worktreePathComparisonKey } from '../../catalog/worktree-path-comparison-key'
 import {
   retirementHostIdentity,

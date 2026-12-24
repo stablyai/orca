@@ -557,6 +557,23 @@ describe('ConnectorPollClient', () => {
     client.stop()
   })
 
+  it('stops on a final poll refusal without waiting for a hello in flight', async () => {
+    const { client, machine } = startClient()
+    await settle()
+    h.fake.holdAfter.add(CONNECTOR_PATHS.hello)
+    machine.botList = [FAKE_BOT]
+    client.sayChanged()
+    await settle()
+    h.fake.answerPoll({ status: 426, body: { error: 'client_too_old' } })
+    await settle()
+    expect(client.hasActiveHello()).toBe(false)
+    // The late hello answer must not bring the stopped client back.
+    h.fake.release(CONNECTOR_PATHS.hello)
+    await settle(60_000)
+    expect(client.hasActiveHello()).toBe(false)
+    expect(h.fake.requestsTo(CONNECTOR_PATHS.poll)).toHaveLength(1)
+  })
+
   it('says a change made during its first hello once that hello lands, not a held poll later', async () => {
     h.fake.holdAfter.add(CONNECTOR_PATHS.hello)
     const { client, machine } = startClient()
