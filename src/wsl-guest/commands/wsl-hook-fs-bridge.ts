@@ -3,6 +3,7 @@ import { promises as fs } from 'node:fs'
 import { posix } from 'node:path'
 
 import type { RelayDispatcher } from '../transport/publication/dispatcher'
+import { isHardLinkUnsupported } from '../../main/filesystem/hard-link-unsupported-error'
 import {
   WSL_HOOK_FS_METHODS,
   type WslFsFailure,
@@ -13,6 +14,34 @@ import {
 function failure(err: unknown): WslFsFailure {
   const e = err as NodeJS.ErrnoException
   return { ok: false, errno: e?.code ?? 'EUNKNOWN', message: e?.message ?? String(err) }
+}
+
+// OpenSSH process_rename semantics: link+unlink refuses overwriting dst; fall back to lstat+rename only when link is unsupported.
+async function renameNoOverwrite(src: string, dst: string): Promise<void> {
+  try {
+    await fs.link(src, dst)
+  } catch (err) {
+    if (!isHardLinkUnsupported(err)) {
+      throw err
+    }
+    try {
+      await fs.lstat(dst)
+    } catch (lstatErr) {
+      if ((lstatErr as NodeJS.ErrnoException)?.code === 'ENOENT') {
+        await fs.rename(src, dst)
+        return
+      }
+      throw lstatErr
+    }
+    throw Object.assign(new Error(`EEXIST: file already exists, rename '${src}' -> '${dst}'`), {
+      code: 'EEXIST'
+    })
+  }
+  try {
+    await fs.unlink(src)
+  } catch {
+    // Best-effort cleanup; dst is already linked.
+  }
 }
 
 export function registerWslHookFsHandlers(
@@ -114,20 +143,12 @@ export function registerWslHookFsHandlers(
     }
   )
 
-  dispatcher.onRequest(WSL_HOOK_FS_METHODS.link, async (params): Promise<WslFsResult> => {
-    try {
-      await fs.link(scoped(params.src), scoped(params.dst))
-      return { ok: true }
-    } catch (err) {
-      return failure(err)
-    }
-  })
-
   dispatcher.onRequest(WSL_HOOK_FS_METHODS.rename, async (params): Promise<WslFsResult> => {
     try {
-      // Why: POSIX rename overwrites atomically — exactly the OpenSSH
-      // overwrite-rename semantics the installers prefer.
-      await fs.rename(scoped(params.src), scoped(params.dst))
+      const src = scoped(params.src)
+      const dst = scoped(params.dst)
+      // Why: overwrite-false matches SFTP plain rename; default POSIX rename overwrites atomically.
+      await (params.overwrite === false ? renameNoOverwrite(src, dst) : fs.rename(src, dst))
       return { ok: true }
     } catch (err) {
       return failure(err)

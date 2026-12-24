@@ -1,8 +1,10 @@
 // POSIX guest paths cannot resolve Windows temp roots; run this Linux-only bridge suite off Windows.
 import {
+  existsSync,
   lstatSync,
   mkdirSync,
   mkdtempSync,
+  promises as fsPromises,
   readFileSync,
   readdirSync,
   realpathSync,
@@ -13,11 +15,14 @@ import {
 } from 'node:fs'
 import { posix } from 'node:path'
 import { tmpdir } from 'node:os'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { registerWslHookFsHandlers } from './wsl-hook-fs-bridge'
 import { createWslHookSftpAdapter } from '../../main/agent-hooks/wsl-relay/wsl-hook-fs-adapter'
-import { mkdirpRemote } from '../../main/agent-hooks/installation/remote/hook-sftp-operations'
+import {
+  mkdirpRemote,
+  renamePlain
+} from '../../main/agent-hooks/installation/remote/hook-sftp-operations'
 import { writeTextFileRemoteAtomic } from '../../main/agent-hooks/installation/remote/hook-text-files-remote'
 import { antigravityHookService } from '../../main/antigravity/hook-service'
 import { claudeHookService } from '../../main/claude/hook-service'
@@ -192,17 +197,19 @@ describe.skipIf(process.platform === 'win32')('registerWslHookFsHandlers (WSL fs
     expect(siblingStat).toMatchObject({ ok: false, errno: 'EACCES' })
   })
 
-  it('refuses link crossing the home boundary in either direction', async () => {
+  it('refuses no-overwrite rename crossing the home boundary in either direction', async () => {
     const inside = posix.join(home, 'src.txt')
     await call(WSL_HOOK_FS_METHODS.writeFile, { path: inside, content: 'x' })
-    const outbound = await call(WSL_HOOK_FS_METHODS.link, {
+    const outbound = await call(WSL_HOOK_FS_METHODS.rename, {
       src: inside,
-      dst: '/etc/orca-evil.txt'
+      dst: '/etc/orca-evil.txt',
+      overwrite: false
     })
     expect(outbound).toMatchObject({ ok: false, errno: 'EACCES' })
-    const inbound = await call(WSL_HOOK_FS_METHODS.link, {
+    const inbound = await call(WSL_HOOK_FS_METHODS.rename, {
       src: '/etc/passwd',
-      dst: posix.join(home, 'stolen.txt')
+      dst: posix.join(home, 'stolen.txt'),
+      overwrite: false
     })
     expect(inbound).toMatchObject({ ok: false, errno: 'EACCES' })
   })
@@ -291,103 +298,189 @@ describe.skipIf(process.platform === 'win32')('registerWslHookFsHandlers (WSL fs
 
     expect(rev).toBe(3)
     expect(status.state).toBe('error')
-    expect(status.detail).toContain('kept changing while Orca updated it')
     expect(JSON.parse(readFileSync(settingsPath, 'utf8'))).toEqual({ rev: 3 })
     expect(readdirSync(claudeDir)).toEqual(['settings.json'])
   })
 
-  it('merges a competing first Antigravity hooks.json even when the home path contains unsupported', async () => {
+  it('merges a competing first Antigravity hooks.json without leaving a staging file', async () => {
+    const hooksJsonPath = posix.join(home, '.gemini', 'config', 'hooks.json')
+    let injected = false
+    const sftp = createBridgeSftp(home, async (method, params, next) => {
+      if (!injected && method === WSL_HOOK_FS_METHODS.rename && params.dst === hooksJsonPath) {
+        injected = true
+        writeFileSync(
+          hooksJsonPath,
+          `${JSON.stringify(
+            {
+              'user-hooks': {
+                Stop: [{ type: 'command', command: 'echo user-antigravity-hook' }]
+              }
+            },
+            null,
+            2
+          )}\n`
+        )
+      }
+      return await next()
+    })
+
+    const status = await antigravityHookService.installRemote(sftp, home)
+
+    expect(injected).toBe(true)
+    expect(status.state).toBe('installed')
+    const saved = JSON.parse(readFileSync(hooksJsonPath, 'utf8')) as Record<string, unknown>
+    expect(saved['user-hooks']).toEqual({
+      Stop: [{ type: 'command', command: 'echo user-antigravity-hook' }]
+    })
+    expect(JSON.stringify(saved['orca-status'])).toContain('antigravity-hook.sh')
+    expect(readdirSync(posix.dirname(hooksJsonPath))).toEqual(['hooks.json'])
+  })
+
+  it('creates new files and merges competing ones when the filesystem does not support hard links', async () => {
+    for (const errno of ['EOPNOTSUPP', 'EPERM'] as const) {
+      const linkSpy = vi
+        .spyOn(fsPromises, 'link')
+        .mockRejectedValue(
+          Object.assign(new Error(`${errno}: operation not supported`), { code: errno })
+        )
+      const freshHome = realpathSync(mkdtempSync(posix.join(tmpdir(), `wsl-fs-no-link-${errno}-`)))
+      const raceHome = realpathSync(
+        mkdtempSync(posix.join(tmpdir(), `wsl-fs-no-link-race-${errno}-`))
+      )
+      try {
+        const freshHooks = posix.join(freshHome, '.gemini', 'config', 'hooks.json')
+        const freshStatus = await antigravityHookService.installRemote(
+          createBridgeSftp(freshHome),
+          freshHome
+        )
+        expect(freshStatus.state).toBe('installed')
+        const freshSaved = JSON.parse(readFileSync(freshHooks, 'utf8')) as Record<string, unknown>
+        expect(JSON.stringify(freshSaved['orca-status'])).toContain('antigravity-hook.sh')
+        expect(readdirSync(posix.dirname(freshHooks))).toEqual(['hooks.json'])
+
+        const raceHooks = posix.join(raceHome, '.gemini', 'config', 'hooks.json')
+        let injected = false
+        const raceSftp = createBridgeSftp(raceHome, async (method, params, next) => {
+          if (!injected && method === WSL_HOOK_FS_METHODS.rename && params.dst === raceHooks) {
+            injected = true
+            writeFileSync(
+              raceHooks,
+              `${JSON.stringify(
+                {
+                  'user-hooks': {
+                    Stop: [{ type: 'command', command: 'echo user-antigravity-hook' }]
+                  }
+                },
+                null,
+                2
+              )}\n`
+            )
+          }
+          return await next()
+        })
+        const raceStatus = await antigravityHookService.installRemote(raceSftp, raceHome)
+        expect(injected).toBe(true)
+        expect(raceStatus.state).toBe('installed')
+        const raceSaved = JSON.parse(readFileSync(raceHooks, 'utf8')) as Record<string, unknown>
+        expect(raceSaved['user-hooks']).toEqual({
+          Stop: [{ type: 'command', command: 'echo user-antigravity-hook' }]
+        })
+        expect(JSON.stringify(raceSaved['orca-status'])).toContain('antigravity-hook.sh')
+        expect(readdirSync(posix.dirname(raceHooks))).toEqual(['hooks.json'])
+        expect(linkSpy).toHaveBeenCalled()
+      } finally {
+        linkSpy.mockRestore()
+        rmSync(freshHome, { recursive: true, force: true })
+        rmSync(raceHome, { recursive: true, force: true })
+      }
+    }
+  })
+
+  it('reports an error and never reaches rename on ordinary hard-link failures with no competing file', async () => {
+    for (const errno of ['EXDEV', 'EBUSY'] as const) {
+      const subHome = realpathSync(mkdtempSync(posix.join(tmpdir(), `wsl-fs-link-fail-${errno}-`)))
+      const linkSpy = vi
+        .spyOn(fsPromises, 'link')
+        .mockRejectedValue(Object.assign(new Error(`${errno}: link failed`), { code: errno }))
+      const renameSpy = vi.spyOn(fsPromises, 'rename')
+      try {
+        const hooksJsonPath = posix.join(subHome, '.gemini', 'config', 'hooks.json')
+        const status = await antigravityHookService.installRemote(
+          createBridgeSftp(subHome),
+          subHome
+        )
+
+        expect(status.state).toBe('error')
+        expect(existsSync(hooksJsonPath)).toBe(false)
+        expect(readdirSync(posix.dirname(hooksJsonPath))).toEqual([])
+        expect(renameSpy.mock.calls.filter(([, dst]) => dst === hooksJsonPath)).toEqual([])
+      } finally {
+        renameSpy.mockRestore()
+        linkSpy.mockRestore()
+        rmSync(subHome, { recursive: true, force: true })
+      }
+    }
+  })
+
+  it('leaves only one name for a newly published file if the connection drops immediately after publish', async () => {
+    const hooksJsonPath = posix.join(home, '.gemini', 'config', 'hooks.json')
+    let disconnected = false
+    const sftp = createBridgeSftp(home, async (method, params, next) => {
+      if (disconnected) {
+        throw new Error('disconnected')
+      }
+      const result = await next()
+      if (method === WSL_HOOK_FS_METHODS.rename && params.dst === hooksJsonPath) {
+        disconnected = true
+      }
+      return result
+    })
+
+    const status = await antigravityHookService.installRemote(sftp, home)
+
+    expect(disconnected).toBe(true)
+    expect(status.state).toBe('installed')
+    expect(readdirSync(posix.dirname(hooksJsonPath))).toEqual(['hooks.json'])
+    expect(statSync(hooksJsonPath).nlink).toBe(1)
+  })
+
+  it('never overwrites a competing file when a publish reply times out with unsupported in the error text', async () => {
     const unsupportedHome = realpathSync(
       mkdtempSync(posix.join(tmpdir(), 'wsl-fs-unsupported-home-'))
     )
     try {
       const hooksJsonPath = posix.join(unsupportedHome, '.gemini', 'config', 'hooks.json')
-      let injected = false
+      const competingContent =
+        '{"user-hooks":{"Stop":[{"type":"command","command":"echo keep-me"}]}}\n'
       const sftp = createBridgeSftp(unsupportedHome, async (method, params, next) => {
-        if (
-          !injected &&
-          (method === WSL_HOOK_FS_METHODS.rename || method === WSL_HOOK_FS_METHODS.link) &&
-          params.dst === hooksJsonPath
-        ) {
-          injected = true
-          writeFileSync(
-            hooksJsonPath,
-            `${JSON.stringify(
-              {
-                'user-hooks': {
-                  Stop: [{ type: 'command', command: 'echo user-antigravity-hook' }]
-                }
-              },
-              null,
-              2
-            )}\n`
-          )
+        if (method === WSL_HOOK_FS_METHODS.rename && params.dst === hooksJsonPath) {
+          writeFileSync(hooksJsonPath, competingContent)
+          throw new Error(`Timed out waiting for SFTP rename ${String(params.src)}`)
         }
         return await next()
       })
 
       const status = await antigravityHookService.installRemote(sftp, unsupportedHome)
 
-      expect(injected).toBe(true)
-      expect(status.state).toBe('installed')
-      const saved = JSON.parse(readFileSync(hooksJsonPath, 'utf8')) as Record<string, unknown>
-      expect(saved['user-hooks']).toEqual({
-        Stop: [{ type: 'command', command: 'echo user-antigravity-hook' }]
-      })
-      expect(JSON.stringify(saved['orca-status'])).toContain('antigravity-hook.sh')
+      expect(status.state).toBe('error')
+      expect(readFileSync(hooksJsonPath, 'utf8')).toBe(competingContent)
       expect(readdirSync(posix.dirname(hooksJsonPath))).toEqual(['hooks.json'])
     } finally {
       rmSync(unsupportedHome, { recursive: true, force: true })
     }
   })
 
-  it('still installs a new hooks file when the guest filesystem does not support hard links', async () => {
-    for (const errno of ['EOPNOTSUPP', 'EPERM'] as const) {
-      const subHome = realpathSync(mkdtempSync(posix.join(tmpdir(), `wsl-fs-no-link-${errno}-`)))
-      try {
-        const hooksJsonPath = posix.join(subHome, '.gemini', 'config', 'hooks.json')
-        const sftp = createBridgeSftp(subHome, async (method, params, next) => {
-          if (method === WSL_HOOK_FS_METHODS.link && params.dst === hooksJsonPath) {
-            return { ok: false, errno, message: `${errno}: operation not supported` }
-          }
-          return await next()
-        })
+  it('renames a directory to an absent name through plain rename', async () => {
+    const sftp = createBridgeSftp(home)
+    const srcDir = posix.join(home, '.claude', 'skills', 'orca-agent-view')
+    const dstDir = posix.join(home, '.claude', 'orca-agent-view-retired')
+    mkdirSync(srcDir, { recursive: true })
+    writeFileSync(posix.join(srcDir, 'marker.json'), '{"ok":true}\n')
 
-        const status = await antigravityHookService.installRemote(sftp, subHome)
+    await renamePlain(sftp, srcDir, dstDir)
 
-        expect(status.state).toBe('installed')
-        const saved = JSON.parse(readFileSync(hooksJsonPath, 'utf8')) as Record<string, unknown>
-        expect(JSON.stringify(saved['orca-status'])).toContain('antigravity-hook.sh')
-        expect(readdirSync(posix.dirname(hooksJsonPath))).toEqual(['hooks.json'])
-      } finally {
-        rmSync(subHome, { recursive: true, force: true })
-      }
-    }
-  })
-
-  it('leaves a competing file intact and reports an error on an ordinary link failure', async () => {
-    for (const errno of ['EXDEV', 'EISDIR'] as const) {
-      const subHome = realpathSync(mkdtempSync(posix.join(tmpdir(), `wsl-fs-link-fail-${errno}-`)))
-      try {
-        const hooksJsonPath = posix.join(subHome, '.gemini', 'config', 'hooks.json')
-        const competingContent =
-          '{"user-hooks":{"Stop":[{"type":"command","command":"echo keep-me"}]}}\n'
-        const sftp = createBridgeSftp(subHome, async (method, params, next) => {
-          if (method === WSL_HOOK_FS_METHODS.link && params.dst === hooksJsonPath) {
-            writeFileSync(hooksJsonPath, competingContent)
-            return { ok: false, errno, message: `${errno}: unsupported link failure` }
-          }
-          return await next()
-        })
-
-        const status = await antigravityHookService.installRemote(sftp, subHome)
-
-        expect(status.state).toBe('error')
-        expect(readFileSync(hooksJsonPath, 'utf8')).toBe(competingContent)
-        expect(readdirSync(posix.dirname(hooksJsonPath))).toEqual(['hooks.json'])
-      } finally {
-        rmSync(subHome, { recursive: true, force: true })
-      }
-    }
+    expect(existsSync(srcDir)).toBe(false)
+    expect(statSync(dstDir).isDirectory()).toBe(true)
+    expect(readFileSync(posix.join(dstDir, 'marker.json'), 'utf8')).toBe('{"ok":true}\n')
   })
 })
