@@ -1,4 +1,3 @@
-import { BoundedMap } from '../../../src/shared/collections/bounded-map'
 import { sha256 } from '@noble/hashes/sha256'
 import { bytesToHex } from '@noble/hashes/utils'
 import * as z from 'zod'
@@ -26,8 +25,7 @@ import {
 } from '../../../src/shared/bots/bot-link-resolution'
 
 // Navigation has no delivery acknowledgement. Keep the receipt until expiry, never the token.
-type Receipt = { botId: string; runtime: string; expires: number }
-const pending = new BoundedMap<string, Receipt>({ maxEntries: 8 })
+const pending = new Map<string, { botId: string; runtime: string; expires: number }>()
 
 type Routes = Pick<BotLinkHostAnswers, 'computers' | 'clientFor'> & {
   replies: Map<string, RpcResponse>
@@ -87,7 +85,7 @@ export async function redeemBotAccessRequest(
     if (!paired) {
       return
     }
-    const { executionHost, installationEpoch, peer } = entry
+    let { executionHost, peer, installationEpoch: verifiedEpoch, runtimeId } = entry
     const client = botPlaceClient(paired, entry)
     const envelope = peer ? { expectedPeerFingerprint: peer } : undefined
     const send = { signal, failWhenDisconnected: true, envelope }
@@ -98,8 +96,6 @@ export async function redeemBotAccessRequest(
     const listed = () =>
       executionHost === LOCAL_EXECUTION_HOST_ID ||
       (expected && relayInstall(feed(), executionHost) === expected)
-    let verifiedEpoch = installationEpoch
-    let runtimeId = entry.runtimeId
     const bound = () => routes.clientFor(entry.pairedHostId) === paired
     const valid = (checking = false) => {
       if (!bound() || signal.aborted || paired.getState() === 'auth-failed') {
@@ -139,7 +135,7 @@ export async function redeemBotAccessRequest(
       runtimeId = status.runtimeId
       return valid()
     }
-    const runtime = (id = runtimeId) => expected && id && JSON.stringify([expected, id])
+    const runtime = (id = runtimeId, host = expected) => host && id && JSON.stringify([host, id])
     return { entry, paired, client, send, read, valid, epoch, revalidate, bound, runtime, listed }
   }
   type Route = NonNullable<ReturnType<typeof bind>>
@@ -150,7 +146,7 @@ export async function redeemBotAccessRequest(
     return { kind: 'failed' }
   }
   const digest = bytesToHex(sha256(token))
-  const receipt = pending.peek(digest)
+  const receipt = pending.get(digest)
   if (receipt && receipt.expires > Date.now()) {
     const { botId, runtime } = receipt
     if ((verify(original) && !(await original.revalidate())) || original.runtime() !== runtime) {
@@ -159,9 +155,8 @@ export async function redeemBotAccessRequest(
     const answer = await readHostBots(original.client, computer.key, original.read, original.valid)
     if (
       answer.kind !== 'bots' ||
-      answer.listedInstallationId !== computer.installationId ||
       !answer.listedRuntimeId ||
-      original.runtime(answer.listedRuntimeId) !== runtime
+      original.runtime(answer.listedRuntimeId, answer.listedInstallationId) !== runtime
     ) {
       return { kind: 'not-here' }
     }
@@ -249,7 +244,14 @@ export async function redeemBotAccessRequest(
   const runtimeId = result._meta?.runtimeId
   const runtime = original.runtime(runtimeId)
   if (runtime) {
-    pending.set(digest, { runtime, botId, expires: Date.now() + 300_000 })
+    const now = Date.now()
+    for (const [key, prior] of pending) {
+      if (prior.expires > now) {
+        break
+      }
+      pending.delete(key)
+    }
+    pending.set(digest, { runtime, botId, expires: now + 300_000 })
   }
 
   // The token is spent. Only the same installation can supply a missing bot.
