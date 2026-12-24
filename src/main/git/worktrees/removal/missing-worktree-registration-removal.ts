@@ -288,16 +288,12 @@ export async function removeMissingWorktreeRegistration(
       beforeDisposeStaged: options.beforeDisposeStaged
     })
   }
-  if (adminDir) {
-    try {
-      await verifyRegistrationRemovedFromGit(repoPath, worktreePath, options)
-    } catch (error) {
-      // The admin directory was just disposed, so a withheld EOF cannot mean the row survived.
-      if (!isIncompleteChildOutput(error) || options.signal?.aborted) {
-        throw error
-      }
+  try {
+    await verifyRegistrationRemovedFromGit(repoPath, worktreePath, options)
+  } catch (error) {
+    // The admin directory was just disposed, so a withheld EOF cannot mean the row survived.
+    if (!adminDir || !isIncompleteChildOutput(error) || options.signal?.aborted) {
+      throw error
     }
-    return
   }
-  await verifyRegistrationRemovedFromGit(repoPath, worktreePath, options)
 }
