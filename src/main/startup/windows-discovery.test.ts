@@ -1,5 +1,5 @@
 import { launchProcessSpecOnWindowsWorker } from '../git/command-runner/process-capture/process-spec-worker-launch'
-import { buildLocalPreflightEnv } from '../ipc/preflight/preflight-local-env'
+import { buildLocalPreflightEnv } from '../preflight/preflight-local-env'
 import { EventEmitter } from 'node:events'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -216,6 +216,39 @@ it('discards both captures if the configured shell changes while they run', asyn
   await path
   expect((await login).status).toBe('fallback')
   expect(merged).toEqual([])
+})
+
+it('drops the old shell when a switch fails, then loads the new one without being asked', async () => {
+  const marked = () => {
+    const path = Object.entries(process.env).find(([name]) => name.toLowerCase() === 'path')?.[1]
+    return ['old-tool', 'new-tool'].filter((name) => path?.includes(name))
+  }
+  const owner = createWindowsShellPathHydration()
+  const first = owner.hydrate('pwsh.exe')
+  replyShell('C:\\old\\pwsh.exe')
+  await tick()
+  close(latest('spawn').id, pathOutput('old-tool'))
+  await first
+  expect(marked()).toEqual(['old-tool'])
+
+  const failed = owner.hydrate('git-bash')
+  transport.emit('exit', 1)
+  await failed
+  expect(marked()).toEqual([])
+  expect(shellPath.resolveProfileLoadingShell()).toBeNull()
+
+  await vi.advanceTimersByTimeAsync(1_000)
+  const bash = 'C:\\Program Files\\Git\\bin\\bash.exe'
+  replyShell('git-bash', undefined, bash)
+  await tick()
+  expect(latest('spawn').spec.program).toBe(bash)
+  close(latest('spawn').id, pathOutput('new-tool'))
+  await owner.whenReady()
+  expect(marked()).toEqual(['new-tool'])
+
+  const cmd = owner.hydrate('cmd.exe')
+  await cmd
+  expect(marked()).toEqual([])
 })
 
 it('withdraws slow shell captures and backs off only timed-out login fallbacks', async () => {

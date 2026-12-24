@@ -63,13 +63,27 @@ export async function extractBatchedMarketplaceImages(
   for (;;) {
     const missing = new Map<string, number>()
     const expectedHashes = new Map<string, string>()
+    const requesterByHash = new Map<string, string>()
+    const failedHashes = new Set<string>()
     const readBlob: CatalogBlobReader = async (path, maxBytes, expectedSha256) => {
       if (isPendingCatalogFile(state.files, path, maxBytes)) {
-        missing.set(path, Math.max(missing.get(path) ?? 0, maxBytes))
-        if (expectedSha256 && !state.missedImageHashes.has(expectedSha256)) {
-          expectedHashes.set(path, expectedSha256)
+        if (expectedSha256 && !failedHashes.has(expectedSha256)) {
+          const requester = requesterByHash.get(expectedSha256) ?? path
+          // Paths sharing one picture wait on the first; extraction reuses its bytes once they verify.
+          if (requester !== path) {
+            return null
+          }
+          requesterByHash.set(expectedSha256, path)
+          if (!state.missedImageHashes.has(expectedSha256)) {
+            expectedHashes.set(path, expectedSha256)
+          }
         }
+        missing.set(path, Math.max(missing.get(path) ?? 0, maxBytes))
         return null
+      }
+      if (expectedSha256) {
+        // Extraction asks for a hash again only if this read fails it; the other paths then load together.
+        failedHashes.add(expectedSha256)
       }
       return loadedCatalogBytes(state.files, path, maxBytes)
     }
@@ -149,10 +163,18 @@ export async function loadCatalogFiles(
   requests: ReadonlyMap<string, number>,
   { files, listed, failed }: CatalogLoadState
 ): Promise<boolean> {
-  let retainedBytes = 0
-  for (const file of files.values()) {
-    retainedBytes += file?.bytes?.byteLength ?? 0
+  const heldByObject = new Map<string, Buffer>()
+  for (const [path, blob] of listed) {
+    const bytes = files.get(path)?.bytes
+    if (blob && bytes) {
+      heldByObject.set(blob.object, bytes)
+    }
   }
+  let retainedBytes = 0
+  for (const bytes of heldByObject.values()) {
+    retainedBytes += bytes.byteLength
+  }
+  const roundObjects = new Set<string>()
   const reads: Extract<PluginGitTreeEntry, { kind: 'blob' }>[] = []
   let roundBytes = 0
   // List in request order only until the round fills, so paths past it wait for a later pass.
@@ -171,15 +193,24 @@ export async function loadCatalogFiles(
         files.set(path, null)
         continue
       }
-      if (retainedBytes + found.size > CATALOG_BLOB_CACHE_MAX_BYTES) {
-        // Sequential reads keep only what extraction holds, so a catalog this large still loads.
-        return false
+      // Paths of one Git object share its bytes, so only the first of them is read and counted.
+      const held = heldByObject.get(found.object)
+      if (held) {
+        files.set(path, { size: found.size, bytes: held })
+        continue
       }
-      if (reads.length > 0 && roundBytes + found.size > CATALOG_BLOB_ROUND_MAX_BYTES) {
-        return readCatalogRound(repository, reads, files, failed)
+      if (!roundObjects.has(found.object)) {
+        if (retainedBytes + found.size > CATALOG_BLOB_CACHE_MAX_BYTES) {
+          // Sequential reads keep only what extraction holds, so a catalog this large still loads.
+          return false
+        }
+        if (reads.length > 0 && roundBytes + found.size > CATALOG_BLOB_ROUND_MAX_BYTES) {
+          return readCatalogRound(repository, reads, files, failed)
+        }
+        roundObjects.add(found.object)
+        roundBytes += found.size
+        retainedBytes += found.size
       }
-      roundBytes += found.size
-      retainedBytes += found.size
       reads.push({ kind: 'blob', path, object: found.object, size: found.size, executable: false })
     }
   }

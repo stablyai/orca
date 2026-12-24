@@ -7,6 +7,8 @@ export class SharedControlReconnectScheduler {
   private timer: ReturnType<typeof setTimeout> | null = null
   private attempt = 0
   private pendingOpen: (() => void) | null = null
+  private preparing = false
+  private skipsNextWait = false
 
   get isScheduled(): boolean {
     return this.timer !== null
@@ -39,6 +41,11 @@ export class SharedControlReconnectScheduler {
     })
     this.timer = scheduled.timer
     this.attempt = scheduled.reconnectAttempt
+    this.preparing = false
+    // Not the wait a refusing host set.
+    if (this.skipsNextWait && !args.notBeforeMs) {
+      this.endWait()
+    }
   }
 
   scheduleWithDefaultBackoff(
@@ -84,11 +91,16 @@ export class SharedControlReconnectScheduler {
   retryNow(): boolean {
     // Wake evidence resets backoff even with an open in flight, without starting a parallel retry (#9092).
     this.attempt = 0
-    return this.endWait()
+    return this.openWaiting()
   }
 
-  /** Opens now if a retry is waiting. Its count stays: if this one fails too, the next waits longer. */
-  endWait(): boolean {
+  /** Opens now, or as soon as the retry still being prepared would start to wait. The count stays: if
+   *  this one fails too, the next waits longer. */
+  endWait(): void {
+    this.skipsNextWait = !this.openWaiting() && this.preparing
+  }
+
+  private openWaiting(): boolean {
     if (!this.timer || !this.pendingOpen) {
       return false
     }
@@ -100,7 +112,14 @@ export class SharedControlReconnectScheduler {
     return true
   }
 
+  /** The connection dropped and a retry is to be scheduled, once what may hold it back is known. */
+  prepare(): void {
+    this.preparing = true
+  }
+
   clear(): void {
+    this.preparing = false
+    this.skipsNextWait = false
     if (this.timer) {
       clearTimeout(this.timer)
       this.timer = null

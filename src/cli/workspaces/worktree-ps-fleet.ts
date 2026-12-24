@@ -5,7 +5,10 @@ import {
   parseExecutionHostId,
   type ExecutionHostId
 } from '../../shared/execution-host/execution-host'
-import type { RuntimeWorktreePsResult } from '../../shared/worktree/catalog/runtime-worktree-contracts'
+import type {
+  RuntimeWorktreePsResult,
+  RuntimeWorktreePsSummary
+} from '../../shared/worktree/catalog/runtime-worktree-contracts'
 import { nameBotOwners } from '../../shared/bots/bot-workspace-owner'
 import { listEnvironments } from '../../shared/remote-runtime/host-store/runtime-environment-store'
 import { getDefaultUserDataPath } from '../runtime/profile/metadata'
@@ -15,6 +18,9 @@ import type { WithAnnotatedHostScope } from '../hosts/omitted-host-scope-selecto
 
 /** A paired host enriches `--since`; it must never hold the local listing open. */
 export const WORKTREE_PS_PAIRED_READ_TIMEOUT_MS = 500
+
+/** How long a reader that already has its answer still waits for the other servers. */
+export const PAIRED_ROWS_SETTLE_MS = 15_000
 
 type PsParams = { limit?: number; includeAgentWait?: true }
 
@@ -35,7 +41,7 @@ export type PairedWorktreePsClient = {
 
 export type ServerRowsDependencies = {
   findEnvironmentId: (environmentId: string) => Promise<string | null>
-  createClient: (timeoutMs: number | undefined, environmentId: string) => PairedWorktreePsClient
+  createClient: (environmentId: string) => PairedWorktreePsClient
 }
 
 const serverRowsDependencies: ServerRowsDependencies = {
@@ -43,14 +49,13 @@ const serverRowsDependencies: ServerRowsDependencies = {
     (await listEnvironments(getDefaultUserDataPath())).find(
       (environment) => environment.id === environmentId
     )?.id ?? null,
-  createClient: (timeoutMs, environmentId) =>
-    new RuntimeClient(undefined, timeoutMs, null, environmentId)
+  createClient: (environmentId) => new RuntimeClient(undefined, undefined, null, environmentId)
 }
 
 export async function serverRows(
   hostId: ExecutionHostId,
   params: PsParams,
-  signal?: AbortSignal,
+  signal: AbortSignal,
   dependencies = serverRowsDependencies
 ): Promise<RuntimeWorktreePsResult | null> {
   const host = parseExecutionHostId(hostId)
@@ -58,17 +63,12 @@ export async function serverRows(
     return null
   }
   const environmentId = await dependencies.findEnvironmentId(host.environmentId)
-  if (!environmentId || signal?.aborted) {
+  if (!environmentId || signal.aborted) {
     return null
   }
-  const server = dependencies.createClient(
-    signal ? WORKTREE_PS_PAIRED_READ_TIMEOUT_MS : undefined,
-    environmentId
-  )
+  const server = dependencies.createClient(environmentId)
   // An unreachable server stays listed as not covered.
-  const reply = await server
-    .call('worktree.ps', params, signal ? { signal } : undefined)
-    .catch(() => null)
+  const reply = await server.call('worktree.ps', params, { signal }).catch(() => null)
   if (!reply) {
     return null
   }
@@ -97,12 +97,52 @@ async function readWithinPairedServerBudget<T>(
   }
 }
 
+/**
+ * Paired servers' rows for a reader looking for named workspaces: waits while `foundIn(rows)` is
+ * 'none', stops at 'all', and at 'maybe-ambiguous' gives the other servers until the settle time.
+ */
+export async function readPairedRowsUntilFound(
+  hostIds: readonly ExecutionHostId[],
+  params: PsParams,
+  foundIn: (rows: RuntimeWorktreePsSummary[]) => 'none' | 'maybe-ambiguous' | 'all',
+  readRows: typeof serverRows = serverRows
+): Promise<RuntimeWorktreePsSummary[]> {
+  const controller = new AbortController()
+  const rows: RuntimeWorktreePsSummary[] = []
+  let settleTimer: ReturnType<typeof setTimeout> | undefined
+  try {
+    await new Promise<void>((resolve, reject) => {
+      let settleTimeOver = false
+      const stopWhenFound = () => {
+        const found = foundIn(rows)
+        if (found === 'all' || (found === 'maybe-ambiguous' && settleTimeOver)) {
+          resolve()
+        }
+      }
+      settleTimer = setTimeout(() => {
+        settleTimeOver = true
+        stopWhenFound()
+      }, PAIRED_ROWS_SETTLE_MS)
+      Promise.all(
+        hostIds.map(async (hostId) => {
+          const read = await readRows(hostId, params, controller.signal)
+          rows.push(...(read?.worktrees ?? []))
+          stopWhenFound()
+        })
+      ).then(() => resolve(), reject)
+    })
+    return [...rows]
+  } finally {
+    clearTimeout(settleTimer)
+    controller.abort()
+  }
+}
+
 /** The local list plus each paired server it leaves out; servers that can't answer stay uncovered. */
 export async function readWorktreePsAcrossServers(
   client: WorktreePsClient,
   params: PsParams,
-  readRows: typeof serverRows = serverRows,
-  budgeted = true
+  readRows: typeof serverRows = serverRows
 ): Promise<RuntimeRpcSuccess<WithAnnotatedHostScope<RuntimeWorktreePsResult>>> {
   const local = await client.call('worktree.ps', params)
   const result = local.result
@@ -110,9 +150,7 @@ export async function readWorktreePsAcrossServers(
   const servers = await Promise.all(
     omitted.map(async (hostId) => ({
       hostId,
-      rows: budgeted
-        ? await readWithinPairedServerBudget((signal) => readRows(hostId, params, signal))
-        : await readRows(hostId, params)
+      rows: await readWithinPairedServerBudget((signal) => readRows(hostId, params, signal))
     }))
   )
   const reached = servers.flatMap((server) => {

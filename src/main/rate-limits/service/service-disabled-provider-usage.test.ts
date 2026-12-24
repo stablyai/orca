@@ -303,8 +303,8 @@ describe('RateLimitService disabled and hidden provider usage gating', () => {
           })
         )
       ).toEqual({
-        claude: { accountId: null, reading: null },
-        codex: { accountId: null, reading: null }
+        claude: { accountId: null, reading: null, automaticUsageOff: true },
+        codex: { accountId: null, reading: null, automaticUsageOff: true }
       })
 
       // Active native-chat quota recovery keeps working even when the TUI agent is disabled.

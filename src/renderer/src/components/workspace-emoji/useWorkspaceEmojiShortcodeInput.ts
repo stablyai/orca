@@ -12,11 +12,18 @@ import {
   loadWorkspaceEmojiShortcodeDataset,
   useWorkspaceEmojiShortcodeDataset
 } from '@/lib/workspace/display/workspace-emoji-shortcode-dataset'
+import {
+  scheduleReplacementFocus,
+  useCompleteShortcodesOnLoad,
+  writeReplacementToFocusedInput
+} from './emoji-replacement-input'
 import type { StandardEmojiShortcodeEntry } from '../../../../shared/text/emoji-shortcode-catalog'
 
 type WorkspaceEmojiShortcodeInputOptions = {
   disabled?: boolean
   inputRef: RefObject<HTMLInputElement | null>
+  /** The field's maxLength; it stops typing only, so a replacement that would pass it is not applied. */
+  maxLength?: number
   onValueChange: (value: string) => void
   value: string
 }
@@ -24,6 +31,7 @@ type WorkspaceEmojiShortcodeInputOptions = {
 export function useWorkspaceEmojiShortcodeInput({
   disabled = false,
   inputRef,
+  maxLength,
   onValueChange,
   value
 }: WorkspaceEmojiShortcodeInputOptions) {
@@ -62,31 +70,29 @@ export function useWorkspaceEmojiShortcodeInput({
   useEffect(() => cancelFocusFrame, [cancelFocusFrame])
 
   const applyReplacement = useCallback(
-    (replacement: WorkspaceEmojiReplacement) => {
+    (replacement: WorkspaceEmojiReplacement, refocus = true): boolean => {
+      // Why: cutting the result to fit would drop the user's text after the shortcode, or half an emoji.
+      if (maxLength !== undefined && replacement.value.length > maxLength) {
+        return false
+      }
+      writeReplacementToFocusedInput(inputRef.current, replacement)
       onValueChange(replacement.value)
       setCursor(null)
       cancelFocusFrame()
-      focusFrameRef.current = requestAnimationFrame(() => {
-        focusFrameRef.current = null
-        inputRef.current?.focus({ preventScroll: true })
-        inputRef.current?.setSelectionRange(replacement.cursor, replacement.cursor)
-      })
+      if (refocus) {
+        scheduleReplacementFocus(focusFrameRef, inputRef, replacement)
+      }
+      return true
     },
-    [cancelFocusFrame, inputRef, onValueChange]
+    [cancelFocusFrame, inputRef, maxLength, onValueChange]
   )
 
-  // An edit made before the dataset resolved skipped completion; re-run it once when the dataset lands.
-  const skippedCompletionRef = useRef(false)
-  useEffect(() => {
-    if (!datasetReady || !skippedCompletionRef.current) {
-      return
-    }
-    skippedCompletionRef.current = false
-    const completedEmoji = replaceCompletedWorkspaceEmojiShortcode(value, cursor)
-    if (completedEmoji) {
-      applyReplacement(completedEmoji)
-    }
-  }, [applyReplacement, cursor, datasetReady, value])
+  const skippedCompletionRef = useCompleteShortcodesOnLoad({
+    applyReplacement,
+    datasetReady,
+    inputRef,
+    value
+  })
 
   const handleValueChange = useCallback(
     (
@@ -98,14 +104,13 @@ export function useWorkspaceEmojiShortcodeInput({
         void loadWorkspaceEmojiShortcodeDataset()
       }
       const completedEmoji = replaceCompletedWorkspaceEmojiShortcode(nextValue, nextCursor)
-      if (completedEmoji) {
-        applyReplacement(completedEmoji)
+      if (completedEmoji && applyReplacement(completedEmoji)) {
         return
       }
       onValueChange(nextValue)
       setCursor(nextCursor)
     },
-    [applyReplacement, inputRef, onValueChange]
+    [applyReplacement, inputRef, onValueChange, skippedCompletionRef]
   )
 
   const syncCursor = useCallback(
@@ -120,7 +125,9 @@ export function useWorkspaceEmojiShortcodeInput({
       if (!activeShortcode) {
         return
       }
-      applyReplacement(applyWorkspaceEmojiSuggestion(value, activeShortcode, suggestion))
+      if (!applyReplacement(applyWorkspaceEmojiSuggestion(value, activeShortcode, suggestion))) {
+        setCursor(null)
+      }
     },
     [activeShortcode, applyReplacement, value]
   )

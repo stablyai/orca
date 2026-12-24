@@ -14,7 +14,7 @@ import {
   type ChatAppSource
 } from '../../shared/connectors/chat-app-registry'
 import { botNameLine } from '../../shared/bots/bot-rules-update-text'
-import { buildNonSlackChatAppLines, renderBotBlockWithChatApps } from './bot-preamble-chat-apps'
+import { renderBotBlockWithChatApps } from './bot-preamble-chat-apps'
 
 export { botNameLine }
 import {
@@ -137,9 +137,10 @@ const APPEND_SOUL_RULE =
 
 // Until the owner's first turn in a new bot's Chat is handled: greet and ask, then one small real result.
 // Sent with each turn rather than at launch, so they stop the moment first run ends. Placeholder copy,
-// pending sign-off.
+// pending sign-off. The tags mark where the rules end and the owner's own words begin.
 const firstRunText = (soulRule: string, cli: string): string =>
   [
+    '<orca-first-run>',
     "[Orca: you are in your first run until your owner's first message here is handled. These rules are for this turn; once first run ends Orca stops sending them, and they no longer apply.]",
     `## First run\n\n${[
       "- You are new. When Orca tells you that you were just created, run no commands and read nothing. Reply with one short sentence: a greeting that ends with the first question, e.g. 'Hi! What should I start on?' (use your own words for your job). Don't restate your name, your purpose, or who set you up; the chat already shows them. Nothing else: no list of what you can do, no ideas, no choices.",
@@ -149,7 +150,8 @@ const firstRunText = (soulRule: string, cli: string): string =>
       `- Offer only what the work needs, one at a time: when it needs Slack, Linear, GitHub or Google and \`${cli} bot connectors\` shows it isn't connected, run \`${cli} bot connectors --offer <service>\`; when the work should repeat, ask once in one line, and on yes create the automation. When Orca's first message names workspaces your owner made you for, offer to take them over now, in one line.`,
       soulRule,
       "- Don't ask how to check in or what is off-limits, and don't give a tour. Explain a feature when it comes up."
-    ].join('\n')}`
+    ].join('\n')}`,
+    '</orca-first-run>'
   ].join('\n\n')
 
 /** The first run's rules. When SOUL.md may be its owner's, the bot keeps what is in it and only adds to it. */
@@ -160,7 +162,7 @@ export const botFirstRunRules = (mayWriteSoul: boolean, cli = BOT_ORCA_CLI): str
 export const BOT_FIRST_RUN_RULES = botFirstRunRules(true)
 
 /** Keeps the first `cap` lines and says how many were left out. */
-export function capBotMemoryIndex(text: string, cap = BOT_MEMORY_INDEX_LINE_CAP): string {
+function capBotMemoryIndex(text: string, cap = BOT_MEMORY_INDEX_LINE_CAP): string {
   const { lines, omitted } = loadedBotMemoryLines(text, cap)
   return omitted === 0 ? lines.join('\n') : [...lines, botMemoryOmittedNote(omitted)].join('\n')
 }
@@ -180,10 +182,6 @@ export function botSessionAgent(botAgent: BotAgent, provider: string | undefined
 }
 
 export type BotRulesOwner = Pick<Bot, 'name'> & BotChatAppLinks & BotWakeConnectionOwner
-
-/** Short lines for connected non-Slack chat apps with an available entry point, built per bot outside the shared cache. */
-export const botChatAppLines = (chatApps: readonly ChatAppSource[] | undefined): string[] =>
-  buildNonSlackChatAppLines('orca', chatApps)
 
 export function buildBotPreamble(
   input: {
