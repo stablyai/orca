@@ -24515,7 +24515,7 @@
         "permissionAgentSettingsUsedHint": "Использует ваши настройки разрешений {{agent}}.",
         "permissionAgentSettingsUnnamedHint": "Использует ваши настройки разрешений {{agent}}. Orca не может показать этот режим.",
         "permissionFromAgentSettings": "{{mode}}, из настроек {{agent}}",
-        "permissionFullAccessDescription": "Не спрашивает, даже если этого требуют ваши правила ask или хуки",
+        "permissionFullAccessDescription": "Не спрашивает; в чатах — даже если этого требуют ваши правила ask или хуки",
         "permissionFullAccessCodexDescription": "Не спрашивает разрешение; может менять любые файлы и использовать сеть",
         "permissionFullAccessSharedDescription": "Не спрашивает перед правками и командами",
         "pasteFailed": "Не удалось вставить.",

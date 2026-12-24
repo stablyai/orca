@@ -21,7 +21,7 @@ const MODE_COPY: Readonly<Record<AgentChatPermissionMode, { label: string; descr
     auto: { label: 'Approve for me', description: 'Reviews approval requests for you' },
     'full-access': {
       label: 'Full access',
-      description: 'Never asks, even when your ask rules or hooks do'
+      description: 'Never asks; in chats, not even for your ask rules and hooks'
     }
   }
 
