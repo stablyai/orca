@@ -31,6 +31,7 @@ vi.mock('@/lib/bot-host-views', () => ({
   useBotHostOffline: (hostId: string) => offlineHosts.has(hostId),
   useBotHostDown: (hostId: string) => (offlineHosts.has(hostId) ? 'offline' : null),
   isBotHostDown: (hostId: string) => offlineHosts.has(hostId),
+  isBotHostAway: (hostId: string) => offlineHosts.has(hostId),
   readBotHostDown: (hostId: string) => (offlineHosts.has(hostId) ? 'offline' : null)
 }))
 

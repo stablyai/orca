@@ -7,6 +7,7 @@ import type {
   MailboxDeliveryBatch,
   MailboxDeliveryParams
 } from '../../../../orchestration/db/messages/role-mailbox-delivery'
+import { resetRunMailboxAudienceCache } from '../../../../orchestration/db/messages/run-mailbox-audience-cache'
 import { runLifecycleWriteTransaction } from '../../../../orchestration/db/lifecycle-write-transaction-runner'
 import { settleStructuredMailAttempt } from '../../../../orchestration/mailbox/structured-mail/structured-mail-custody'
 import { createStructuredMailboxPointerHost } from '../../../../orchestration/mailbox/structured-pointer/structured-mailbox-pointer-host'
@@ -277,8 +278,19 @@ export class CheckMailReconciliation {
           args.record?.(args.respond(shared))
           return shared
         }
+        const takeOrResetCache = () => {
+          try {
+            return take()
+          } catch (error) {
+            // `respond` may have cached this take's uncommitted reads; a changed reservation rolled back before it.
+            if (!(error instanceof ChangedMailReservation)) {
+              resetRunMailboxAudienceCache(this.db, args.mailbox.mailboxHandle)
+            }
+            throw error
+          }
+        }
         // Publish the shared result only after the take and its receipt have committed.
-        return args.wake ? args.wake.share(key, take) : take()
+        return args.wake ? args.wake.share(key, takeOrResetCache) : takeOrResetCache()
       },
       finalize: (messages) => {
         const batch = this.db.finalizeMailboxDelivery({

@@ -137,6 +137,15 @@ export const codexServerLaunchedSchema = lazyZodSchema(() =>
     .strict()
 )
 
+export const codexServerStartedSchema = lazyZodSchema(() =>
+  z
+    .object({
+      mode: z.enum(['shared', 'dedicated', 'fallback']),
+      relayed: z.boolean()
+    })
+    .strict()
+)
+
 export const CODEX_PROBLEM_VERSION_PATTERN = /^\d{1,4}\.\d{1,4}\.\d{1,6}(?![\s\S])/
 
 export const codexSharedServerProblemSchema = lazyZodSchema(() =>
@@ -201,6 +210,18 @@ export const codexSharedServerProblemSchema = lazyZodSchema(() =>
         .optional(),
       auth_mode: z.enum(['chatgpt', 'api_key', 'other', 'unknown']).optional(),
       relayed: z.boolean().optional(),
+      mode: z.enum(['shared', 'dedicated', 'fallback']).optional(),
+      reattached: z.boolean().optional(),
+      exit_cause: z
+        .enum([
+          'host_quitting',
+          'watcher_lost',
+          'input_failed',
+          'input_open',
+          'input_closed',
+          'unknown'
+        ])
+        .optional(),
       server_age: z.enum(['lt_15s', 'lt_1m', 'lt_10m', 'lt_1h', 'ge_1h']).optional(),
       chats_on_server: z.enum(['1', '2', '3_5', '6_plus']).optional(),
       reader_paused: z.boolean().optional(),
@@ -236,7 +257,7 @@ export const agentHookInstallFailedSchema = lazyZodSchema(() =>
     .strict()
 )
 
-// Measure paneKey routing failures; see docs/cli-terminal-hook-pane-key.md.
+// Measure paneKey routing failures.
 export const agentHookUnattributedSchema = lazyZodSchema(() =>
   z.object({ reason: z.enum(['empty_pane_key', 'unknown_tab_id']) }).strict()
 )

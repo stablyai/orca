@@ -159,6 +159,10 @@ export function routeBackendHostSend(
     }
     return
   }
+  if (parsed.channel === 'settings:file-status-changed') {
+    options.broadcastToWindows(parsed.channel, parsed.args)
+    return
+  }
   if (parsed.channel === 'ui:stateChanged') {
     if (uiStateChangedHandler) {
       uiStateChangedHandler(parsed.args[0])

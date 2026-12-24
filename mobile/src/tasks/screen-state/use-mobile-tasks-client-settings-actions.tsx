@@ -80,6 +80,11 @@ export function useMobileTasksClientSettingsActions(model: ProjectRepositoryReso
       patchTaskHydration(queryClient, hostId, (kept) => ({ ...kept, ui: { ...kept.ui, ...ui } })),
     [hostId, queryClient]
   )
+  const keepLinearWorkspace = useCallback(
+    (linearWorkspaceId: string | null) =>
+      patchTaskHydration(queryClient, hostId, (kept) => ({ ...kept, linearWorkspaceId })),
+    [hostId, queryClient]
+  )
   // Commit stale-client guards before task-loading passive effects run.
   const resetGitHubItemsState = useCallback(() => {
     setGithubRepoSources({})
@@ -235,6 +240,7 @@ export function useMobileTasksClientSettingsActions(model: ProjectRepositoryReso
   }, [])
   return {
     ...model,
+    keepLinearWorkspace,
     keepSettings,
     resetGitHubItemsState,
     boundClient,

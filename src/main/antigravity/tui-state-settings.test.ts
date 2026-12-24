@@ -4,7 +4,49 @@ import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
+import type * as Os from 'node:os'
+import type * as ScriptPath from '../agent-hooks/installation/scripts/managed-hook-script-path'
+import type * as ScriptRefresh from '../agent-hooks/installation/scripts/managed-hook-script-refresh'
+
+const testPaths = vi.hoisted((): { dir: string | null; winCmdScriptPath: string | null } => ({
+  dir: null,
+  winCmdScriptPath: null
+}))
+
+vi.mock('node:os', async (original) => {
+  const os = await original<typeof Os>()
+  return { ...os, homedir: () => testPaths.dir ?? os.homedir() }
+})
+vi.mock('../agent-hooks/installation/scripts/managed-hook-script-path', async (original) => {
+  const mod = await original<typeof ScriptPath>()
+  return {
+    ...mod,
+    getSharedManagedScriptPath: (fileName: string) =>
+      testPaths.winCmdScriptPath && fileName === 'antigravity-tui-state.cmd'
+        ? testPaths.winCmdScriptPath
+        : mod.getSharedManagedScriptPath(fileName)
+  }
+})
+vi.mock('../agent-hooks/installation/scripts/managed-hook-script-refresh', async (original) => {
+  const mod = await original<typeof ScriptRefresh>()
+  return {
+    ...mod,
+    restoreManagedScript: (
+      scriptPath: string,
+      content: string | Buffer,
+      options?: Parameters<typeof mod.restoreManagedScript>[2]
+    ) =>
+      mod.restoreManagedScript(
+        testPaths.dir && scriptPath === testPaths.winCmdScriptPath
+          ? join(testPaths.dir, '.orca', 'agent-hooks', 'antigravity-tui-state.cmd')
+          : scriptPath,
+        content,
+        options
+      )
+  }
+})
+
 import { ANTIGRAVITY_TUI_CONVERSATION_EVENT } from '../../shared/agent-hook-listener/providers/antigravity/antigravity-event-rules'
 import * as tui from './tui-state-settings'
 
@@ -120,3 +162,60 @@ it.skipIf(process.platform === 'win32')(
     }
   }
 )
+
+it('replaces a v1.4.319 quoted Windows title and statusLine once on normal install, and a second install skips rewriting settings.json', async () => {
+  const prevPlatform = process.platform
+  const prevRoot = process.env.SystemRoot
+  Object.defineProperty(process, 'platform', { configurable: true, value: 'win32' })
+  process.env.SystemRoot = 'C:\\Windows'
+  const dir = fs.mkdtempSync(join(tmpdir(), 'orca-agy-tui-install-'))
+  testPaths.dir = dir
+  testPaths.winCmdScriptPath = 'C:\\Users\\alice\\.orca\\agent-hooks\\antigravity-tui-state.cmd'
+  try {
+    const settingsPath = join(dir, '.gemini', 'antigravity-cli', 'settings.json')
+    const quotedTui =
+      'C:\\Windows\\System32\\cmd.exe /d /v:off /c "if exist C:\\Users\\alice\\.orca\\agent-hooks\\antigravity-tui-state.cmd (call C:\\Users\\alice\\.orca\\agent-hooks\\antigravity-tui-state.cmd 2>nul || exit /b 0)"'
+    const expectedTui =
+      'C:\\Windows\\System32\\cmd.exe /d /v:off /c if exist C:\\Users\\alice\\.orca\\agent-hooks\\antigravity-tui-state.cmd (call C:\\Users\\alice\\.orca\\agent-hooks\\antigravity-tui-state.cmd 2^>nul ^|^| exit /b 0)'
+    fs.mkdirSync(join(dir, '.gemini', 'antigravity-cli'), { recursive: true })
+
+    for (const [initial, expected] of [
+      [
+        { title: { type: 'command', command: quotedTui } },
+        { title: { type: 'command', command: expectedTui } }
+      ],
+      [
+        {
+          title: { type: 'command', command: 'echo user' },
+          statusLine: { type: 'command', command: quotedTui, stack_with_default: true }
+        },
+        {
+          title: { type: 'command', command: 'echo user' },
+          statusLine: { type: 'command', command: expectedTui, stack_with_default: true }
+        }
+      ]
+    ] as const) {
+      fs.rmSync(`${settingsPath}.bak`, { force: true })
+      fs.writeFileSync(settingsPath, `${JSON.stringify(initial, null, 2)}\n`)
+      await tui.installLocalAntigravityTuiStateSettings({ runtimePath: 'C:\\Orca\\Orca.exe' })
+      expect(JSON.parse(fs.readFileSync(settingsPath, 'utf8'))).toEqual(expected)
+      expect(fs.existsSync(`${settingsPath}.bak`)).toBe(true)
+
+      fs.rmSync(`${settingsPath}.bak`, { force: true })
+      const afterFirst = fs.readFileSync(settingsPath, 'utf8')
+      await tui.installLocalAntigravityTuiStateSettings({ runtimePath: 'C:\\Orca\\Orca.exe' })
+      expect(fs.existsSync(`${settingsPath}.bak`)).toBe(false)
+      expect(fs.readFileSync(settingsPath, 'utf8')).toBe(afterFirst)
+    }
+  } finally {
+    testPaths.dir = null
+    testPaths.winCmdScriptPath = null
+    Object.defineProperty(process, 'platform', { configurable: true, value: prevPlatform })
+    if (prevRoot === undefined) {
+      delete process.env.SystemRoot
+    } else {
+      process.env.SystemRoot = prevRoot
+    }
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+})

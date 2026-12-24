@@ -3,6 +3,7 @@ import {
   normalizeBrowserNavigationUrl,
   redactKagiSessionToken
 } from '../../../../shared/browser/navigation/browser-url'
+import { checkedBrowserCommandSignal } from '../../desktop-browser-bridge/remote-cli-browser-scope'
 import { createBrowserTabInRenderer } from './browser-tab-renderer-create'
 import type { RuntimeNavigationTarget } from '../../../../shared/remote-runtime/session-graph/runtime-navigation'
 import type { BrowserPageCreationPlacement } from '../../../../shared/browser/client-hosting/browser-client-host-placement'
@@ -118,6 +119,7 @@ export class RuntimeBrowserTabCreation {
     const worktree = params.worktree
       ? await this.host.resolveBrowserWorkspace(params.worktree)
       : undefined
+    const signal = checkedBrowserCommandSignal(caller?.signal)
     const worktreeId = worktree?.id
     const sessionPartition = browserSessionRegistry.resolveKnownPartition(params.profileId)
     if (!sessionPartition) {
@@ -140,7 +142,7 @@ export class RuntimeBrowserTabCreation {
         {
           worktree,
           browserProfileId: params.profileId ?? browserSessionRegistry.getDefaultNewTabProfile().id,
-          caller
+          caller: caller && { ...caller, signal }
         }
       )
     }
@@ -148,6 +150,7 @@ export class RuntimeBrowserTabCreation {
     if (this.host.getAvailableAuthoritativeWindowId() === null) {
       const offscreen = this.host.getOffscreenBrowserBackend()
       const createOffscreen = async (): Promise<{ browserPageId: string }> => {
+        signal?.throwIfAborted()
         if (!offscreen) {
           throw new BrowserError('browser_error', 'This host does not support browser panes.')
         }
@@ -157,14 +160,14 @@ export class RuntimeBrowserTabCreation {
       // Shared workspaces and multi-desktop hosts stay on the server browser so every member sees them.
       if (
         opensOnPairedDesktop(this.host, params, caller, Boolean(offscreen)) &&
-        !(offscreen && (await hasSharedBrowserAudience(this.host, () => worktree, caller?.signal)))
+        !(offscreen && (await hasSharedBrowserAudience(this.host, () => worktree, signal)))
       ) {
         return createBrowserPageOnPairedHost(
           this.host,
           params,
           params.profileId ?? browserSessionRegistry.getDefaultNewTabProfile().id,
           offscreen ? createOffscreen : undefined,
-          caller?.signal
+          signal
         )
       }
       return createOffscreen()
@@ -184,7 +187,7 @@ export class RuntimeBrowserTabCreation {
       params.split ? { direction: params.split, fromTabId: params.splitFromTabId } : undefined,
       undefined,
       // A window's page joins, or follows, the tab or group a paired desktop named.
-      { browserTabId, targetGroupId, afterTabId, hostId: worktree?.hostId }
+      { browserTabId, targetGroupId, afterTabId, hostId: worktree?.hostId, signal }
     )
 
     // Wait for operability, but retain the created id if mounting times out.
