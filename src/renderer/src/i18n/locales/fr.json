@@ -1944,6 +1944,10 @@
         "link": "Lier un projet",
         "search": "Rechercher des projets",
         "noMatch": "Aucun projet ne correspond à votre recherche.",
+        "noProjects": "Aucun projet sur l’hôte de ce bot pour le moment.",
+        "loadingProjects": "Chargement des projets…",
+        "projectsFailed": "Impossible de charger les projets de cet hôte.",
+        "otherHost": "Ce projet se trouve sur un autre hôte. {{bot}} ne peut charger que les skills des projets de son propre hôte.",
         "title": "Skills",
         "listedTitle": "{{agent}} ne peut pas charger ces skills directement.",
         "listedBody": "{{bot}} en reçoit la liste dans ses instructions et les lit au besoin. Ces skills n’apparaîtront pas dans son menu /.",
@@ -2489,6 +2493,7 @@
         "restartIdle_many": "Redémarrer {{count}} sessions inactives"
       },
       "fileAgent": {
+        "terminalsWait": "Indisponible dans les terminaux de l’agent {{agent}} tant qu’Orca ne peut pas modifier son fichier MCP",
         "title": "Autoriser Orca à modifier le fichier MCP de {{agent}} ?",
         "line": "Orca gère ses serveurs dans les paramètres de {{agent}} ({{file}}) et conserve vos entrées.",
         "allow": "Autoriser"
@@ -27783,6 +27788,9 @@
       "moveToWindow": "Déplacer vers la fenêtre",
       "showWindow": "Afficher la fenêtre",
       "mainWindow": "Fenêtre principale",
+      "andMore_one": "et {{count}} de plus",
+      "andMore_many": "et {{count}} de plus",
+      "andMore_other": "et {{count}} de plus",
       "moveBackToMainWindow": "Déplacer vers la fenêtre principale",
       "moveAllBackToMainWindow": "Déplacer les {{count}} vers la fenêtre principale",
       "moveCountBackToMainWindow": "Déplacer {{count}} vers la fenêtre principale",
@@ -30915,6 +30923,10 @@
       "outsideTerminalsNamed": "Rien n'a été déplacé, car Orca ne peut pas déterminer dans quel dossier se trouvent ces terminaux : {{names}}. Fermez-les, ou redémarrez Orca pour les fermer, puis réessayez.",
       "outsideTerminals": "Rien n'a été déplacé, car Orca ne peut pas déterminer dans quel dossier se trouvent certains terminaux ouverts. Redémarrez Orca pour les fermer, puis réessayez.",
       "terminalServiceSilent": "Rien n'a été déplacé, car le service de terminaux d'Orca n'a pas répondu. Réessayez dans une minute. Si le problème persiste, redémarrez Orca.",
+      "newerTerminalService": "Rien n'a été déplacé, car des terminaux d'une version plus récente d'Orca sont encore en cours d'exécution. Rouvrez-les depuis un terminal indiquant qu'il a été ouvert dans une version plus récente, ou mettez Orca à jour. Réessayez ensuite.",
+      "newerTerminalServiceChats": "Rien n'a été déplacé, car une version plus récente d'Orca exécute encore des terminaux et des discussions. Mettez Orca à jour ou mettez fin à ces discussions, puis réessayez.",
+      "olderTerminalService": "Rien n'a été déplacé, car des terminaux d'une version antérieure d'Orca sont encore en cours d'exécution. Redémarrez Orca pour vous y reconnecter, puis réessayez.",
+      "unknownTerminalService": "Rien n'a été déplacé, car Orca ne peut pas déterminer si une autre version de son service de terminaux est encore en cours d'exécution. Réessayez dans une minute. Si le problème persiste, redémarrez votre ordinateur.",
       "scopeChanged": "Un projet a changé pendant la préparation du déplacement : rien n'a donc été déplacé. Vérifiez les projets et réessayez.",
       "cancelled": "Déplacement annulé. Rien n'a été déplacé.",
       "finishedEarlierMove": "Orca a d'abord terminé un déplacement précédent vers {{distro}}. Rechargez la fenêtre, puis relancez ce déplacement.",
@@ -35678,6 +35690,7 @@
       "notFound": "Le bot n’est plus disponible.",
       "failed": "Impossible d’ouvrir le bot dans une nouvelle fenêtre.",
       "moveBackFailed": "Impossible de ramener le bot dans la fenêtre principale.",
+      "openItemsInNewWindow": "Ouvrir {{count}} dans une nouvelle fenêtre",
       "openCountInNewWindow_one": "Ouvrir {{count}} bot dans une nouvelle fenêtre",
       "openCountInNewWindow_many": "Ouvrir {{count}} bots dans une nouvelle fenêtre",
       "openCountInNewWindow_other": "Ouvrir {{count}} bots dans une nouvelle fenêtre"
@@ -36528,6 +36541,8 @@
       "selected_many": "{{count}} sur {{total}}",
       "selected_other": "{{count}} sur {{total}}"
     },
+    "looseFilesAcrossDrives": "Orca n’a pas pu lier certains fichiers hors Git entre deux lecteurs. Ouvrez-les dans le dossier du projet ou créez un espace de travail sur le même lecteur que le projet.",
+    "looseFilesUnavailable": "Orca n’a pas pu lier certains fichiers hors Git à cet espace de travail. Ouvrez-les dans le dossier du projet.",
     "memberOnOtherFilesystem": "« {{member}} » se trouve sur {{memberPlace}}, mais le dossier de cet espace de travail est sur {{rootPlace}}, où son checkout ne fonctionnerait pas. Choisissez un dossier d’espaces de travail sur {{memberPlace}} dans les paramètres de ce projet, ou retirez « {{member}} », puis réessayez."
   },
   "orchestration": {
