@@ -505,7 +505,8 @@
       "antigravityOutdated": "Версия Antigravity CLI ниже 1.5.15. Фоновый субагент может быть остановлен, когда этот чат простаивает, а завершённая фоновая команда может не отображаться до вашего следующего сообщения. Выполните \"agy update\" и начните новый чат.",
       "antigravityUpdated": "Antigravity CLI обновлён. Начните новый чат, чтобы использовать новую версию.",
       "historyItemTooLarge": "Эта часть чата слишком велика для отображения.",
-      "historyRepaired": "Часть истории этого чата не удалось загрузить."
+      "historyRepaired": "Часть истории этого чата не удалось загрузить.",
+      "dshSandboxKept": "Этот чат был сохранён с включённой песочницей DeepSeek Harness, поэтому команды и изменения файлов запускаются в ней. При «Полном доступе» Orca автоматически одобряет запросы на выход за её пределы. Чтобы работать без песочницы, начните новый чат."
     },
     "message": {
       "copyMessage": "Копировать сообщение",
@@ -644,7 +645,9 @@
       "harnessSwitched": "Переключено: {{from}} → {{to}}",
       "changedFromCli": "Изменено из командной строки · {{when}}",
       "changedInChat": "Изменено в этом чате · {{when}}",
-      "changedAt": "Изменено · {{when}}"
+      "changedAt": "Изменено · {{when}}",
+      "configurationWarning": "Предупреждение конфигурации {{agent}}. Подробнее.",
+      "deprecationNotice": "Уведомление об устаревании {{agent}}. Подробнее."
     },
     "ciResultLine": {
       "failingLead": "CI с ошибками в",
@@ -1039,7 +1042,8 @@
       "temporaryErrorWithHttpStatusRetryingIn": "Временная ошибка · повтор через {{duration}} (HTTP {{httpStatus}})",
       "temporaryErrorWithHttpStatusRetryingAttempts": "Временная ошибка · повтор ({{attempt}}/{{maxAttempts}}) (HTTP {{httpStatus}})",
       "temporaryErrorWithHttpStatusRetrying": "Временная ошибка · повтор (HTTP {{httpStatus}})",
-      "retryWithAttemptNumber": "{{label}} (#{{attempt}})"
+      "retryWithAttemptNumber": "{{label}} (#{{attempt}})",
+      "waitingForYou": "Ждёт вас"
     },
     "usageLimit": {
       "reached": "{{agent}} достиг лимита использования.",
@@ -1269,7 +1273,9 @@
         "update": "Обновление от",
         "message": "Сообщение от",
         "notSentYet": "ещё не отправлено",
-        "forItems": "для"
+        "forItems": "для",
+        "notTakenYet": "Ещё не взято в работу",
+        "namesAndMore": "{{names}} и ещё {{count}}"
       },
       "kind": {
         "started": "Запущен",
@@ -1319,7 +1325,9 @@
         "pairedComputer": "Сопряжённый компьютер",
         "notConnected": "Не был подключён",
         "declined": "Отклонено",
-        "waitingOn": "Ожидает одобрения ({{computer}})"
+        "waitingOn": "Ожидает одобрения ({{computer}})",
+        "couldNotReach": "Не удалось связаться с {{name}}",
+        "waiting": "Ожидание ответа"
       },
       "offer": {
         "unknownAgent": "{{bot}} запускает агента, которого это приложение не знает. Измените, чтобы выбрать другого.",
@@ -1566,7 +1574,16 @@
         "headerKey": "Ключ заголовка",
         "signingSecret": "Секрет подписи"
       },
-      "finishOnComputer": "Завершите в Orca на компьютере"
+      "finishOnComputer": "Завершите в Orca на компьютере",
+      "tool": {
+        "needsSignIn": "Для {{tool}} требуется вход",
+        "signInAgain": "Войдите в {{tool}} снова",
+        "finishInBrowser": "Завершите вход в {{tool}}",
+        "finishing": "Завершение входа в {{tool}}…",
+        "cantReach": "Нет связи с {{tool}}",
+        "unsupported": "{{tool}} пока не поддерживается",
+        "updateNeeded": "Для {{tool}} нужна более новая версия Orca"
+      }
     },
     "eventRow": {
       "running": "Выполняется",
@@ -1614,7 +1631,12 @@
       "turnedOff_one": "Уборка отключена после {{count}} неудачной уборки подряд. {{error}}",
       "turnedOff_few": "Уборка отключена после {{count}} неудачных уборок подряд. {{error}}",
       "turnedOff_many": "Уборка отключена после {{count}} неудачных уборок подряд. {{error}}",
-      "turnedOff_other": "Уборка отключена после {{count}} неудачной уборки подряд. {{error}}"
+      "turnedOff_other": "Уборка отключена после {{count}} неудачной уборки подряд. {{error}}",
+      "title": "Уборка выключена",
+      "meta_one": "Последняя уборка не удалась",
+      "meta_few": "Последние {{count}} уборки не удались",
+      "meta_many": "Последние {{count}} уборок не удались",
+      "meta_other": "Последние {{count}} уборок не удались"
     },
     "approvalRecord": {
       "cancelled": "Запрос на <tool>{{tool}}</tool> отменён",
@@ -1631,7 +1653,12 @@
       "turnedOff_one": "Осмотр отключён: последний {{count}} осмотр не удался. Включите его снова в настройках.",
       "turnedOff_few": "Осмотр отключён: последние {{count}} осмотра не удались. Включите его снова в настройках.",
       "turnedOff_many": "Осмотр отключён: последние {{count}} осмотров не удались. Включите его снова в настройках.",
-      "turnedOff_other": "Осмотр отключён: последние {{count}} осмотра не удались. Включите его снова в настройках."
+      "turnedOff_other": "Осмотр отключён: последние {{count}} осмотра не удались. Включите его снова в настройках.",
+      "title": "Осмотр выключен",
+      "meta_one": "Последний осмотр не удался",
+      "meta_few": "Последние {{count}} осмотра не удались",
+      "meta_many": "Последние {{count}} осмотров не удались",
+      "meta_other": "Последние {{count}} осмотров не удались"
     },
     "sharedHeld": {
       "waiting": "Ожидание компьютера {{owner}}",
@@ -1802,6 +1829,39 @@
       "wordsOnly": "Здесь доступен только текст. Закройте эту панель, чтобы отправить файлы в чат.",
       "noLongerOpen": "Ответ больше не нужен. Закройте эту панель, чтобы вернуться в чат.",
       "openInItems": "Открыть в «Элементах»"
+    },
+    "piGoal": {
+      "label": "Цель",
+      "statusLabel": "Статус",
+      "objectiveLabel": "Цель",
+      "usageLabel": "Использование",
+      "tokenUsage": "{{used}} / {{budget}} токенов",
+      "status": {
+        "active": "активна",
+        "continuation": "продолжается",
+        "paused": "на паузе",
+        "resumed": "возобновлена",
+        "cleared": "сброшена",
+        "budgetLimited": "лимит исчерпан",
+        "complete": "достигнута"
+      }
+    },
+    "botNotice": {
+      "settings": "Настройки"
+    },
+    "automation": {
+      "waitingUntil": "Ожидание до {{time}}",
+      "updated": "Обновлено",
+      "created": "Создано",
+      "ran": "Выполнено"
+    },
+    "sessionDivider": {
+      "newAgentSession": "Новая сессия {{agent}}",
+      "newSession": "Новая сессия агента",
+      "historyNotCarried": "Предыдущие сообщения не перенесены",
+      "earlierMessages": "Предыдущие сообщения",
+      "notCarriedOver": "Не перенесены",
+      "carriedOver": "Перенесены"
     }
   },
   "common": {
@@ -7478,6 +7538,11 @@
                 "label": "Запустите Vibe для обновления",
                 "message": "Запустите vibe в терминале на компьютере, где работает Orca. Дождитесь запуска и снова запросите данные об использовании."
               }
+            },
+            "copilot": {
+              "cached": {
+                "label": "Из кэша"
+              }
             }
           },
           "StatusBar": {
@@ -7610,7 +7675,12 @@
           "antigravityCliTooOld": "Для данных об использовании Antigravity нужен agy {{minVersion}} или новее (обнаружен {{detectedVersion}}). Обновите agy CLI, чтобы видеть квоту в строке состояния.",
           "antigravityCliVersionUnreadable": "Данные об использовании Antigravity недоступны: не удалось прочитать версию agy CLI. Обновите agy до версии {{minVersion}} или новее.",
           "antigravityUnifiedSessionCliTooOld": "Для данных об использовании Antigravity в активном едином сеансе нужен agy {{minVersion}} или новее (обнаружен {{detectedVersion}}). Выполните `agy update`, чтобы видеть точную квоту.",
-          "zcodeAccountChanged": "Аккаунт ZCode Coding Plan изменился во время обновления"
+          "zcodeAccountChanged": "Аккаунт ZCode Coding Plan изменился во время обновления",
+          "copilotCachedGhSignedOut": "Показаны кэшированные данные использования Copilot CLI. Выполните `gh auth login`, чтобы обновить.",
+          "copilotCachedGhMissing": "Показаны кэшированные данные использования Copilot CLI. Установите GitHub CLI и войдите в аккаунт, чтобы обновить.",
+          "copilotCachedGhMismatch": "Показаны кэшированные данные использования Copilot CLI для @{{copilotLogin}}. В GitHub CLI выполнен вход как @{{ghLogin}}.",
+          "copilotCachedRefreshFailed": "GitHub CLI не удалось обновить кэшированные данные использования Copilot CLI.",
+          "copilotCachedWslGhSetup": "Показаны кэшированные данные использования Copilot CLI из WSL ({{distro}}). Войдите в Windows GitHub CLI как @{{login}}, чтобы обновить."
         }
       },
       "codex": {
@@ -7736,7 +7806,8 @@
       "memoryFiles_many": "{{count}} файлов",
       "memoryFiles_other": "{{count}} файла",
       "tidyEveryDayLine": "Ежедневно после {{time}}",
-      "tidyEveryWeekLine": "Каждые 7 дней после {{time}}"
+      "tidyEveryWeekLine": "Каждые 7 дней после {{time}}",
+      "backToChat": "Вернуться в чат"
     },
     "newHomeChat": {
       "action": "Новый главный чат",
@@ -10875,5 +10946,62 @@
       "app": "Аварийно завершить приложение"
     },
     "dontSend": "Не отправлять"
+  },
+  "account": {
+    "title": "Учётная запись",
+    "signIn": {
+      "title": "Войти в Orca",
+      "apple": "Продолжить с Apple",
+      "google": "Продолжить с Google",
+      "github": "Продолжить с GitHub",
+      "email": "Продолжить по электронной почте",
+      "company": "Войти через корпоративный SSO",
+      "companyRequired": "Ваша компания разрешает вход только через SSO.",
+      "unreachable": "Не удалось подключиться к Orca. Проверьте подключение к интернету.",
+      "failed": "Не удалось войти. Попробуйте ещё раз."
+    },
+    "delete": {
+      "confirmEmail": "Введите свой email для подтверждения",
+      "title": "Удалить ваш аккаунт Orca?",
+      "message": "Это навсегда удалит {{email}} и связанные облачные данные. Проекты и файлы на ваших компьютерах останутся.",
+      "action": "Удалить аккаунт",
+      "manualTitle": "Мы не можем удалить этот аккаунт автоматически",
+      "manualMessage": "Напишите на help@stably.ai, и мы удалим его.",
+      "unnamedTeam": "команда",
+      "ownerTitle": "Вы владелец: {{name}}",
+      "ownerMessage": "Передайте право владения другому участнику и попросите его исключить вас, либо удалите команду.",
+      "memberTitle": "Вы участник: {{name}}",
+      "memberMessage": "Попросите администратора команды исключить вас, затем удалите аккаунт.",
+      "startedTitle": "Удаление началось, но возникла ошибка",
+      "startedMessage": "Напишите на help@stably.ai, если нужна помощь.",
+      "unsureTitle": "Не удалось подтвердить удаление",
+      "unsureMessage": "Напишите на help@stably.ai перед повторной попыткой.",
+      "failedTitle": "Не удалось удалить аккаунт",
+      "failedMessage": "Ничего не изменилось. Попробуйте снова или напишите на help@stably.ai.",
+      "failed": "Не удалось удалить аккаунт. Ничего не изменилось. Попробуйте снова или напишите на help@stably.ai."
+    },
+    "noComputer": {
+      "message": "Войдите там как {{email}}, и компьютер появится здесь.",
+      "title": "Откройте Orca на\nкомпьютере",
+      "scan": "Или отсканируйте QR-код",
+      "waiting": "Ожидание компьютера"
+    },
+    "signOut": {
+      "title": "Выйти из учётной записи Orca?",
+      "message": "Компьютеры, подключённые по QR-коду, останутся на этом телефоне.",
+      "action": "Выйти"
+    },
+    "signedInAs": "Выполнен вход как",
+    "start": {
+      "scan": "Сканировать QR-код",
+      "or": "или",
+      "title": "Ваши агенты —\nна телефоне",
+      "message": "Отсканируйте код в Orca на компьютере или войдите в аккаунт."
+    },
+    "workEmail": {
+      "placeholder": "Эл. почта",
+      "title": "Введите рабочий email",
+      "unknownCompany": "Этот адрес не настроен для корпоративного входа."
+    }
   }
 }

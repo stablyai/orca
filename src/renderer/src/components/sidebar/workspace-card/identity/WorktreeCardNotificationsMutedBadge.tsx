@@ -24,7 +24,7 @@ export function WorktreeCardNotificationsMutedBadge({
       aria-label={label}
       title={label}
       data-worktree-card-muted-indicator=""
-      className="inline-flex size-4 shrink-0 items-center justify-center text-muted-foreground/70"
+      className="inline-flex size-4 shrink-0 items-center justify-center text-muted-foreground opacity-70 forced-colors:opacity-100"
     >
       <BellOff className="size-3" aria-hidden="true" />
     </span>
