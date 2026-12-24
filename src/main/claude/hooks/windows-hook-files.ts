@@ -31,20 +31,19 @@ const PAYLOAD_FILE_NAME = 'claude-hook-impl.cmd'
 const HELPER_CHECK_TIMEOUT_MS = 3_000
 
 let helperCheck: Promise<void> | null = null
-let helperCheckTimedOut = false
 let placedExecutablePath: string | null = null
 
 /** Run the bundled helper once per Windows process so blocked hosts fall back to .cmd quietly. */
 function checkWindowsClaudeHookExecutable(entryPath: string): Promise<void> {
   return (helperCheck ??= (async () => {
     const exePath = getWindowsClaudeHookExecutablePath(entryPath)
+    placedExecutablePath = exePath
     try {
       await rm(getLockedExecutableAsidePath(exePath), { force: true }).catch(() => undefined)
       await publishBundledWindowsNativeHookExecutable(exePath, { createMissing: true })
       if (!(await scriptStillExists(exePath))) {
         return recordWindowsClaudeHookHelperProblem('missing')
       }
-      placedExecutablePath = exePath
       const systemRoot = process.env.SystemRoot ?? process.env.SYSTEMROOT
       const out = await runProcess({
         program: exePath,
@@ -56,14 +55,11 @@ function checkWindowsClaudeHookExecutable(entryPath: string): Promise<void> {
         terminationBarrier: true
       })
       const reason = out.timedOut
-        ? helperCheckTimedOut
-          ? null
-          : 'timeout'
+        ? 'timeout'
         : out.signal !== null || out.code !== 0 || out.stdoutTruncated || out.stdout.trim() !== '{}'
           ? 'bad_result'
           : null
       if (reason) {
-        helperCheckTimedOut ||= reason === 'timeout'
         recordWindowsClaudeHookHelperProblem(reason)
       }
     } catch (error) {
@@ -88,8 +84,7 @@ export async function probeClaudeHookInstall(
   if (options?.probeHelper && process.platform === 'win32') {
     const check = checkWindowsClaudeHookExecutable(getManagedScriptPath(CLAUDE_HOOK_SETTINGS))
     const result = await withTimeout<void | 'timeout'>(check, HELPER_CHECK_TIMEOUT_MS, 'timeout')
-    if (result === 'timeout' && !helperCheckTimedOut) {
-      helperCheckTimedOut = true
+    if (result === 'timeout') {
       recordWindowsClaudeHookHelperProblem('timeout')
     }
   }

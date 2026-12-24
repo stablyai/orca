@@ -330,4 +330,62 @@ describe('Windows Claude hook helper check', () => {
     vi.useRealTimers()
     expect(await readPluginHook(exePath())).toEqual(directHook)
   })
+
+  it('avoids competing writes during slow placement and reports only the first problem while applying late blocks', async () => {
+    vi.useFakeTimers()
+
+    const missingPlacement = holdPublish()
+    const missingHeld = holdHelper()
+    const missingStart = await startFreshProcess()
+    const missingStartup = missingStart.reconcileStartup()
+    await missingPlacement.started
+    const missingSettings = missingStart.applySettings()
+
+    await vi.advanceTimersByTimeAsync(3_000)
+    await Promise.all([missingStartup, missingSettings])
+    expect(existsSync(exePath())).toBe(false)
+    expect(readHook(settingsPath())).toEqual(FALLBACK_HOOK)
+    expect(missingStart.reasons).toEqual(['timeout'])
+
+    missingPlacement.release()
+    await missingHeld.started
+    expect(existsSync(exePath())).toBe(true)
+
+    missingHeld.reject(Object.assign(new Error('denied'), { code: 'EACCES' }))
+    await vi.advanceTimersByTimeAsync(0)
+    expect(missingStart.reasons).toEqual(['timeout'])
+    await missingStart.applySettings()
+    expect(readHook(settingsPath())).toEqual(FALLBACK_HOOK)
+
+    writeFileSync(exePath(), 'MZ-helper-old')
+    writeFileSync(p('resources', 'bin', 'orca-agent-hook.exe'), 'MZ-helper-old')
+    const existingPlacement = holdPublish()
+    const existingHeld = holdHelper()
+    const existingStart = await startFreshProcess()
+    const existingStartup = existingStart.reconcileStartup()
+    await existingPlacement.started
+    writeFileSync(p('resources', 'bin', 'orca-agent-hook.exe'), 'MZ-helper-v2')
+
+    await vi.advanceTimersByTimeAsync(3_000)
+    await existingStartup
+    expect(readFileSync(exePath(), 'utf8')).toBe('MZ-helper-old')
+    expect(readHook(settingsPath())).toEqual(directHook)
+    expect(existingStart.reasons).toEqual(['timeout'])
+
+    existingPlacement.release()
+    await existingHeld.started
+    expect(readFileSync(exePath(), 'utf8')).toBe('MZ-helper-v2')
+
+    existingHeld.resolve({ ...OK, code: 1, stdout: '' })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(existingStart.reasons).toEqual(['timeout'])
+    expect(readHook(settingsPath())).toEqual(directHook)
+
+    await existingStart.applySettings()
+    expect(readHook(settingsPath())).toEqual(FALLBACK_HOOK)
+    expect(existingStart.reasons).toEqual(['timeout'])
+
+    vi.useRealTimers()
+    expect(await readPluginHook(FALLBACK_HOOK.command)).toEqual(FALLBACK_HOOK)
+  })
 })

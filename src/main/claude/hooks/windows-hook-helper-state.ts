@@ -2,6 +2,7 @@ import type { WindowsClaudeHookHelperCheckReason } from '../../../shared/telemet
 
 type Sink = (reason: WindowsClaudeHookHelperCheckReason) => void
 let blocked = false
+let reported = false
 let telemetry: Sink = () => {}
 
 export const isWindowsClaudeHookHelperBlocked = (): boolean => blocked
@@ -15,9 +16,12 @@ export function recordWindowsClaudeHookHelperProblem(
   reason: WindowsClaudeHookHelperCheckReason
 ): void {
   blocked = blocked || reason !== 'timeout'
-  try {
-    telemetry(reason)
-  } catch {
-    // Telemetry failure must not block hook installation.
+  if (!reported) {
+    reported = true
+    try {
+      telemetry(reason)
+    } catch {
+      // Telemetry failure must not block hook installation.
+    }
   }
 }
