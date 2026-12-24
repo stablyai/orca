@@ -14,6 +14,8 @@ import type {
   BrowserChromeElementTools,
   BrowserChromeNoteActions
 } from './toolbar/browser-annotate-tool-button'
+import type { BrowserScreenshotToChatAction } from '../screenshot-to-chat/use-browser-page-screenshot-to-chat'
+import { useBrowserScreenshotToChat } from '../screenshot-to-chat/use-browser-page-screenshot-to-chat'
 
 export function BrowserPageChromeHeader({
   chromeHeaderRef,
@@ -72,6 +74,11 @@ export function BrowserPageChromeHeader({
   resourceNotice: BrowserResourceNotice | null
   setResourceNotice: (notice: string | BrowserResourceNotice | null) => void
 }): React.JSX.Element {
+  const screenshotToChat: BrowserScreenshotToChatAction = useBrowserScreenshotToChat(
+    webviewRef,
+    worktreeId,
+    browserTab
+  )
   return (
     <div ref={chromeHeaderRef} className="pointer-events-auto shrink-0">
       <BrowserPageToolbar
@@ -107,6 +114,7 @@ export function BrowserPageChromeHeader({
         markupIsActive={markupIsActive}
         markupStart={markupStart}
         markupCancel={markupCancel}
+        screenshotToChat={screenshotToChat}
         notes={notes}
         onOpenFind={onOpenFind}
         shareableArtifactFile={shareableArtifactFile}
