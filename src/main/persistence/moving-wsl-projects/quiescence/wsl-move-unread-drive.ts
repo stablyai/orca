@@ -1,4 +1,4 @@
-/** While a move record can't be read: drives Windows won't name may be the moved project's, so nothing opens them. */
+/** While a move record can't be read, a drive Windows won't name may be a moved project's: callers of these checks leave it closed. */
 import { WorktreeCatalogUnavailableError } from '../../../../shared/worktree/catalog/worktree-catalog-availability'
 import { reverifyWslMappedDriveFromGate } from '../../../wsl/filesystem/wsl-mapped-drive-gate-checks'
 import {

@@ -50,9 +50,10 @@ export async function listWorktreeRootsWithConcurrency(
           const roots = new Set([resolve(repoPath)])
           // Any authorization miss rebuilds; listing a stopped distro's repo would boot it (E9).
           if (
+            // First: it can settle that the drive is in WSL, which the distro check then sees.
+            (await isUnreadWslMoveScanHeld(repo)) ||
             (wslDistroForPath(repoPath, wslDistro) &&
-              (await blockedWslDistroForPath(repoPath, wslDistro))) ||
-            (await isUnreadWslMoveScanHeld(repo))
+              (await blockedWslDistroForPath(repoPath, wslDistro)))
           ) {
             results[index] = { roots, listingFailed: true, wslDistro, deferred: true }
             continue

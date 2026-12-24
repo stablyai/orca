@@ -24,6 +24,7 @@ import {
   rememberWslMappedDriveFailure,
   rememberWslMappedDriveRead
 } from '../../../wsl/filesystem/wsl-mapped-drive-last-known'
+import { holdWslDistroStopped } from '../../../wsl/filesystem/wsl-stopped-distro-hold'
 import { ensureAuthorizedRootsCache } from '../removal/registered-worktree-roots-cache'
 import { listDetectedWorktreesForCapturedRepo } from './detected-provider-listing'
 
@@ -33,25 +34,26 @@ afterEach(() => {
   cleanup()
 })
 
-it('scans a project on an unnamed drive only once Windows says it is local, while a move record is unreadable', async () => {
+/** One damaged move record, and a project on a drive Windows could not name until `answer` says. */
+async function projectOnUnnamedDrive(letter: string) {
   const seeded = await seedRecordedWslMove()
   cleanup = seeded.cleanup
   writeFileSync(join(seeded.userDataPath, 'orcad-migration-cutovers-wsl', 'corrupt.json'), '{')
   loadWslMoveFence(seeded.userDataPath)
   vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
-  rememberWslMappedDriveFailure('Q', 1)
-  let answer = (): void => {}
+  rememberWslMappedDriveFailure(letter, 1)
+  const windows = { answer: (): void => {} }
   const nothing = async (): Promise<void> => {}
   installWslMappedDriveChecks({
     recheckInBackground: () => {},
     confirmWslLetter: nothing,
     recheckWslLetterInBackground: () => {},
-    reverify: async () => answer(),
+    reverify: async () => windows.answer(),
     refreshForUserAct: nothing
   })
   const repo: Repo = {
     id: 'other',
-    path: 'Q:\\repo',
+    path: `${letter}:\\repo`,
     displayName: 'other',
     badgeColor: 'blue',
     addedAt: 0,
@@ -63,9 +65,13 @@ it('scans a project on an unnamed drive only once Windows says it is local, whil
     getAllWorktreeMeta: () => ({}),
     getProjectHostSetups: () => []
   })
+  readTranslatedWorktreeGraph.mockReset().mockRejectedValue(new Error('scanned'))
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the listing reads repos and worktree meta, which this store fake serves.
-  const desktopStore = store as unknown as Store
-  readTranslatedWorktreeGraph.mockRejectedValue(new Error('scanned'))
+  return { desktopStore: store as unknown as Store, repo, windows }
+}
+
+it('scans a project on an unnamed drive only once Windows says it is local, while a move record is unreadable', async () => {
+  const { desktopStore, repo, windows } = await projectOnUnnamedDrive('Q')
 
   const held = await listDetectedWorktreesForCapturedRepo(desktopStore, repo, () => true)
   expect(held).toMatchObject({ authoritative: false, worktrees: [{ path: 'Q:/repo' }] })
@@ -73,7 +79,18 @@ it('scans a project on an unnamed drive only once Windows says it is local, whil
   await ensureAuthorizedRootsCache(desktopStore)
   expect(readTranslatedWorktreeGraph).not.toHaveBeenCalled()
 
-  answer = () => void rememberWslMappedDriveRead('Q', 'Q:\\', 2)
+  windows.answer = () => void rememberWslMappedDriveRead('Q', 'Q:\\', 2)
   await listDetectedWorktreesForCapturedRepo(desktopStore, repo, () => true)
   expect(readTranslatedWorktreeGraph).toHaveBeenCalled()
+})
+
+it("runs no Git on a drive the hold's own question places in a stopped distro", async () => {
+  const { desktopStore, windows } = await projectOnUnnamedDrive('R')
+  holdWslDistroStopped('Ubuntu')
+  windows.answer = () =>
+    void rememberWslMappedDriveRead('R', '\\\\wsl.localhost\\Ubuntu\\home\\dev', 2)
+
+  await ensureAuthorizedRootsCache(desktopStore)
+
+  expect(readTranslatedWorktreeGraph).not.toHaveBeenCalled()
 })
