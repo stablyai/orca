@@ -295,7 +295,6 @@ export function ClaudeSwitcherForOwner({
       detail={target.detail ?? target.hint}
       active={target.active}
       paused={
-        chatAction &&
         owner.wslHostDistro === null &&
         target.runtimeTarget.runtime === 'host' &&
         target.id !== null &&
