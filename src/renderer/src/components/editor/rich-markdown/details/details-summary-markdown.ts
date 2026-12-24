@@ -1,11 +1,16 @@
 import {
   decodeHtmlEntities as decodeSerializedEntities,
   encodeHtmlEntities,
+  type AnyExtension,
   type JSONContent,
   type MarkdownToken
 } from '@tiptap/core'
+import { DetailsSummary } from '@tiptap/extension-details'
 import { replaceInlineCodeSpans } from '../../../../../../shared/markdown/markdown-inline-code-spans'
 import { decodeHtmlEntities } from '../../../../../../shared/text/html-entities'
+import { guardMarkdownDirectiveTokenizer } from '../../markdown/source-scanning/markdown-directive-tokenizer'
+import type { RichMarkdownEditorCodec } from '../document/rich-markdown-source-transport'
+import { encodeEdgeSpaces } from '../schema/rich-markdown-prose-entities'
 import { escapeDetailsHtml } from './details-markdown-html'
 
 type InlineLexer = (markdown: string) => MarkdownToken[]
@@ -106,7 +111,7 @@ function withoutBareUrlLink(node: JSONContent): JSONContent {
 }
 
 /** GitHub shows a title's backslashes, so a character Orca would read as syntax is a reference. */
-export function renderDetailsSummary(
+function renderDetailsSummary(
   content: JSONContent[],
   renderInline: (content: JSONContent[]) => string,
   lexInline: InlineLexer
@@ -118,4 +123,23 @@ export function renderDetailsSummary(
     plain === exact ||
     (plain.length <= MAX_PLAIN_TITLE_LENGTH && describe(plain) === describe(exact))
   return readsTheSame ? plain : exact
+}
+
+export function createDetailsSummaryExtension(codec: RichMarkdownEditorCodec): AnyExtension {
+  return DetailsSummary.extend({
+    markdownTokenizer: guardMarkdownDirectiveTokenizer(
+      DetailsSummary.config.markdownTokenizer,
+      'detailsSummary'
+    ),
+    // parseInline emits images/math; upstream’s text-only summary becomes invalid and crashes when the first edit rebuilds it.
+    content: 'inline*',
+    renderMarkdown: (node, helpers) => {
+      const title = renderDetailsSummary(
+        node.content ?? [],
+        (content) => helpers.renderChildren(content),
+        (text) => new codec.marked.Lexer().inlineTokens(text)
+      )
+      return `<summary>${encodeEdgeSpaces(title)}</summary>`
+    }
+  })
 }

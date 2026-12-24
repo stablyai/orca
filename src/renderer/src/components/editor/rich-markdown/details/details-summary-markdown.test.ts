@@ -1,3 +1,4 @@
+// @vitest-environment happy-dom
 import { Editor } from '@tiptap/core'
 import { expect, it } from 'vitest'
 import { createRichMarkdownEditorCodec } from '../document/rich-markdown-source-transport'

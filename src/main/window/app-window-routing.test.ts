@@ -39,6 +39,7 @@ vi.mock('electron', () => ({
 }))
 
 import {
+  isFullTrustWindowSender,
   registerAppWindow,
   resetAppWindowRegistryForTests,
   type AppWindowKind
@@ -173,6 +174,7 @@ describe('app window IPC routing', () => {
           skillHandlers.set(channel, listener)
         }
       },
+      isFullTrustWindowSender,
       () => {
         handleMainWindowSkillIpc('skills:discover', (event) => `discovered:${event.sender.id}`)
         handleMainWindowSkillIpc('skills:bundledPlan', (event) => `planned:${event.sender.id}`)
