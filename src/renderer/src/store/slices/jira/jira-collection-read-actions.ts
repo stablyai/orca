@@ -3,7 +3,7 @@ import { jiraListIssuesForTarget, jiraSearchIssues } from '@/runtime/jira/runtim
 import { rowLessSourceTarget } from '@/runtime/hosts/selection/default-creation-host'
 import { isIntegrationCredentialDecryptionError } from '../../../../../shared/secure-storage/integration-credential-errors'
 import type { JiraIssue, JiraSiteSelection } from '../../../../../shared/jira/jira-types'
-import type { JiraSlice, JiraSliceGet, JiraSliceSet } from './jira-slice-contract'
+import type { JiraSlice } from './jira-slice-contract'
 import {
   canWriteJiraReadResult,
   createJiraAbortError,
@@ -20,6 +20,7 @@ import {
   type InflightJiraReadRequest,
   type JiraReadScope
 } from './jira-read-coordination'
+import type { AppStoreGet, AppStoreSet } from '../../types'
 import { evictStaleEntries } from '@/store/slices/cache-entry-eviction'
 
 type JiraCollectionReadActions = Pick<JiraSlice, 'searchJiraIssues' | 'listJiraIssues'>
@@ -27,7 +28,7 @@ type JiraCollectionReadActions = Pick<JiraSlice, 'searchJiraIssues' | 'listJiraI
 function canWriteCollectionResult(
   scope: JiraReadScope,
   mutationGeneration: number,
-  get: JiraSliceGet
+  get: AppStoreGet
 ): boolean {
   return canWriteJiraReadResult(
     scope.contextKey,
@@ -42,8 +43,8 @@ function handleJiraCollectionReadError(
   scope: JiraReadScope,
   siteId: JiraSiteSelection | null | undefined,
   mutationGeneration: number,
-  set: JiraSliceSet,
-  get: JiraSliceGet,
+  set: AppStoreSet,
+  get: AppStoreGet,
   options: { abortable?: boolean; currentRequest: boolean }
 ): JiraIssue[] {
   const canWrite =
@@ -62,8 +63,8 @@ function handleJiraCollectionReadError(
 }
 
 export function createJiraCollectionReadActions(
-  set: JiraSliceSet,
-  get: JiraSliceGet
+  set: AppStoreSet,
+  get: AppStoreGet
 ): JiraCollectionReadActions {
   return {
     searchJiraIssues: async (jql, limit = 30, options) => {

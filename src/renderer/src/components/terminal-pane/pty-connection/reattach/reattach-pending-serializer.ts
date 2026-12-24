@@ -53,7 +53,7 @@ export function declareReattachPendingSerializer(
   abandon: (generation: number) => Promise<void>
   settle: (accepted: boolean, result: unknown) => Promise<void>
 } {
-  // Declare before connect; Electron's ordered IPC suppresses daemon seeding before reattach (docs/mobile-prefer-renderer-scrollback.md, prerequisite #4).
+  // Declare before connect; Electron's ordered IPC suppresses daemon seeding before reattach.
   const preSignalPromise =
     session.runtimeEnvironmentId || isRemoteRuntimePtyId(deferredReattachSessionId)
       ? Promise.resolve(null)

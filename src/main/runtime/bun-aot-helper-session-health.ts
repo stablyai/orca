@@ -23,7 +23,23 @@ export type BunAotHelper = {
   runtime_mode: BunAotRuntimeHealthPayload['runtime_mode']
   child_role: BunAotRuntimeHealthPayload['child_role']
   daemon_kind?: BunAotRuntimeHealthPayload['daemon_kind']
+  daemon_build?: BunAotRuntimeHealthPayload['daemon_build']
   enrollment?: BunAotRolloutEnrollment
+}
+
+/** `jit_daemon` has its own switch and failures; telemetry calls it a `daemon` with `daemon_build: 'jit'`. */
+export type BunAotHealthRole = 'daemon' | 'jit_daemon' | 'backend' | 'scanner' | 'sidecar'
+
+export function telemetryRole(
+  role: BunAotHealthRole,
+  isAboutBun: boolean
+): Pick<BunAotHelper, 'child_role' | 'daemon_build'> {
+  if (role === 'jit_daemon') {
+    return { child_role: 'daemon', daemon_build: 'jit' }
+  }
+  return role === 'daemon' && isAboutBun
+    ? { child_role: role, daemon_build: 'aot' }
+    : { child_role: role }
 }
 
 export const bunAotDaemonKind = (entryPath: string): 'terminal' | 'provider_relay' =>
@@ -56,7 +72,7 @@ export function setHelperSessionHealthSink(next: BunAotRuntimeHealthSink | null)
 }
 
 export const bunAotHelperKey = (helper: BunAotHelper): string =>
-  `${helper.child_role}:${helper.daemon_kind ?? ''}:${helper.runtime_mode}`
+  `${helper.child_role}:${helper.daemon_kind ?? ''}:${helper.daemon_build ?? ''}:${helper.runtime_mode}`
 
 function uptimeBucket(startedAtMs: number): (typeof BUN_AOT_HELPER_UPTIME_BUCKETS)[number] {
   const minutes = (Date.now() - startedAtMs) / 60_000

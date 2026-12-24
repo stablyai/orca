@@ -8,7 +8,7 @@ import {
   wireRefusalIsTransientStartFailure
 } from '../../shared/agent-session/requests/structured-agent-session-dispatch-rejection'
 import { AutomationRetryableStartError } from '../automations/launch/automation-launch'
-import type { BotAutomationSessions } from '../automations/bot-automation-launch'
+import type { BotAutomationSessions, BotRunReconcile } from '../automations/bot-automation-launch'
 import type { BotRunSend } from './bot-run-turn-watch'
 import type { InProcessCreateOptions } from '../native-chat/agent-session-wire/acquisition/structured-agent-session-create-options'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
@@ -234,12 +234,7 @@ async function reconcileLimitedBackgroundRuns(
   runtime: OrcaRuntimeService,
   host: NonNullable<ReturnType<typeof getStructuredAgentSessionHost>>,
   sessionId: string,
-  {
-    automationId,
-    bot,
-    scheduledFor,
-    succeeded
-  }: { automationId: string; bot: Bot; scheduledFor: number; succeeded: boolean }
+  { automationId, bot, scheduledFor, rerun, succeeded }: BotRunReconcile
 ): Promise<void> {
   if (!succeeded) {
     if (!host.deps.store.isSessionInBackground(sessionId)) {
@@ -283,7 +278,8 @@ async function reconcileLimitedBackgroundRuns(
   const eligible: string[] = []
   const stale: string[] = []
   for (const [failedId, failedAt] of tracked.entries()) {
-    if (failedId === sessionId || failedAt >= scheduledFor) {
+    const superseded = rerun ? failedAt <= scheduledFor : failedAt < scheduledFor
+    if (failedId === sessionId || !superseded) {
       continue
     }
     const root = rootOf(failedId)

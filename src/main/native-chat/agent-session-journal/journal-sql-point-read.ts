@@ -266,6 +266,7 @@ function read(
     case 'saved-item-ids':
     case 'item':
     case 'item-detail':
+    case 'item-launch-account':
     case 'submission':
     case 'submission-body':
     case 'acceptance':
