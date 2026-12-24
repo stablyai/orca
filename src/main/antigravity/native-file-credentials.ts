@@ -63,32 +63,33 @@ export async function antigravityUsesFileStoreAsync(
   return CONTAINER_OR_WSL_MARKERS.some(([, pattern], index) => pattern.test(texts[index] ?? ''))
 }
 
-const FILE_STORE_ENV_KEYS = [
-  'SSH_TTY',
-  'SSH_CLIENT',
-  'SSH_CONNECTION',
-  'WSL_DISTRO_NAME',
-  'WSL_INTEROP'
-] as const
+const SSH_FILE_STORE_ENV_KEYS = ['SSH_TTY', 'SSH_CLIENT', 'SSH_CONNECTION'] as const
+const WSL_FILE_STORE_ENV_KEYS = ['WSL_DISTRO_NAME', 'WSL_INTEROP'] as const
+const FILE_STORE_ENV_KEYS = [...SSH_FILE_STORE_ENV_KEYS, ...WSL_FILE_STORE_ENV_KEYS] as const
 const FILE_STORE_ENV_KEY_SET: ReadonlySet<string> = new Set(FILE_STORE_ENV_KEYS)
 
 const isForcedFileStorage = (value: string | undefined): boolean =>
   /^(?:1|true)$/i.test(value ?? '')
 
-/** agy keeps its login in a file, not a keyring, in a remote or WSL session or when told to. */
+/** agy keeps its login in a file, not a keyring, when forced, in WSL, or in SSH on non-macOS hosts. */
 export function forcesAntigravityFileStore(
   env: NodeJS.ProcessEnv,
   platform: NodeJS.Platform = process.platform
 ): boolean {
   // agy 1.5.23 accepts only `1` or `true` in any case for AGY_CLI_FORCE_FILE_TOKEN_STORAGE.
-  return platform !== 'win32'
-    ? isForcedFileStorage(env.AGY_CLI_FORCE_FILE_TOKEN_STORAGE) ||
-        FILE_STORE_ENV_KEYS.some((name) => Boolean(env[name]))
-    : Object.entries(env).some(([key, value]) =>
-        key.toUpperCase() === 'AGY_CLI_FORCE_FILE_TOKEN_STORAGE'
-          ? isForcedFileStorage(value)
-          : Boolean(value) && FILE_STORE_ENV_KEY_SET.has(key.toUpperCase())
-      )
+  if (platform === 'win32') {
+    return Object.entries(env).some(([key, value]) =>
+      key.toUpperCase() === 'AGY_CLI_FORCE_FILE_TOKEN_STORAGE'
+        ? isForcedFileStorage(value)
+        : Boolean(value) && FILE_STORE_ENV_KEY_SET.has(key.toUpperCase())
+    )
+  }
+  // On macOS, agy's sshDetector still uses Keychain when unlocked, so inherited SSH_* vars do not force file storage.
+  const envKeys = platform === 'darwin' ? WSL_FILE_STORE_ENV_KEYS : FILE_STORE_ENV_KEYS
+  return (
+    isForcedFileStorage(env.AGY_CLI_FORCE_FILE_TOKEN_STORAGE) ||
+    envKeys.some((name) => Boolean(env[name]))
+  )
 }
 
 /** `isAntigravityFileStorageHost` without blocking. */
