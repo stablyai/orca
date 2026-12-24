@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from 'node:util'
-import { parse } from 'yaml'
+import { parse, YAMLParseError } from 'yaml'
 
 import { ORCA_STRUCTURED_SESSION_ENV } from '../../shared/agent-launch/environment/structured-session-marker'
 import {
@@ -37,7 +37,9 @@ export const HERMES_CLIENT_ENV_PASSTHROUGH: readonly string[] = [
   'ORCA_AGENT_HOOK_VERSION'
 ]
 
-export type ConfigParseResult = { ok: true; config: HermesConfig } | { ok: false; detail: string }
+export type ConfigParseResult =
+  | { ok: true; config: HermesConfig }
+  | { ok: false; detail: string; failureKind: 'parse' | 'read' }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -64,12 +66,18 @@ export function parseHermesConfig(content: string | null): ConfigParseResult {
       return { ok: true, config: {} }
     }
     if (!isRecord(parsed)) {
-      return { ok: false, detail: 'Hermes config.yaml root must be a mapping' }
+      return { ok: false, failureKind: 'read', detail: 'Hermes config.yaml root must be a mapping' }
     }
     return { ok: true, config: { ...parsed } }
   } catch (error) {
+    // Several documents or too many aliases are valid YAML that Hermes config does not allow.
+    const isSyntax =
+      error instanceof YAMLParseError &&
+      error.code !== 'MULTIPLE_DOCS' &&
+      error.code !== 'RESOURCE_EXHAUSTION'
     return {
       ok: false,
+      failureKind: isSyntax ? 'parse' : 'read',
       detail: error instanceof Error ? error.message : String(error)
     }
   }

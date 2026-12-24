@@ -1,5 +1,5 @@
 import { Settings } from 'lucide-react'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -28,8 +28,14 @@ export function AgentDashboardSettingsMenu({
   onOpenChange
 }: AgentDashboardSettingsMenuProps): React.JSX.Element {
   const t = useTranslate()
-  const mode = useAppStore((s) => s.settings?.experimentalAgentDashboardMode ?? 'in-window')
-  const showIdle = useAppStore((s) => s.settings?.experimentalAgentDashboardShowIdle === true)
+  const mode = useAppStoreKey(
+    'settings',
+    (settings) => settings?.experimentalAgentDashboardMode ?? 'in-window'
+  )
+  const showIdle = useAppStoreKey(
+    'settings',
+    (settings) => settings?.experimentalAgentDashboardShowIdle === true
+  )
   const updateSettings = appStoreActions.updateSettings
 
   const handleModeChange = (next: AgentDashboardMode): void => {

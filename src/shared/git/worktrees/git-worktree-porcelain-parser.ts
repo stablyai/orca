@@ -3,13 +3,19 @@ import type { GitWorktreeInfo } from '../../worktree/types'
 
 const utf8Encoder = new TextEncoder()
 const utf8Decoder = new TextDecoder()
+const fieldBuffer = new Uint8Array(1024)
 
 /** Copy substrings >= 13 chars so V8 SlicedStrings don't pin the full `git worktree list` stdout in memory. */
 function detachPorcelainString(value: string): string {
   if (value.length < 13) {
     return value
   }
-  return utf8Decoder.decode(utf8Encoder.encode(value))
+  // UTF-8 needs at most three bytes per UTF-16 code unit, including lone surrogates.
+  if (value.length * 3 > fieldBuffer.length) {
+    return utf8Decoder.decode(utf8Encoder.encode(value))
+  }
+  const { written } = utf8Encoder.encodeInto(value, fieldBuffer)
+  return utf8Decoder.decode(fieldBuffer.subarray(0, written))
 }
 
 export function parseWorktreeList(
@@ -40,7 +46,9 @@ export function parseWorktreeList(
       } else if (line.startsWith('HEAD ')) {
         head = detachPorcelainString(line.slice('HEAD '.length))
       } else if (line.startsWith('branch ')) {
-        branch = detachPorcelainString(line.slice('branch '.length))
+        // Only local branches count; a HEAD on any other ref is treated as detached.
+        const ref = line.slice('branch '.length)
+        branch = ref.startsWith('refs/heads/') ? detachPorcelainString(ref) : ''
       } else if (line === 'bare') {
         isBare = true
       } else if (line === 'sparse') {

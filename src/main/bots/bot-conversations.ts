@@ -13,6 +13,8 @@ import { handleBotItemAskPress, runtimeBotItemAskPress } from './bot-item-ask-pr
 import type { BotController } from './bot-controller'
 import type { BotWorkRecord } from './bot-work-record'
 import type { BotRequestAsker } from '../../shared/bots/bot-acts-for'
+import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { botSessionAgent } from './bot-preamble'
 import { connectorOpenerActsFor } from './bot-stamped-askers'
 
 export function botConversations(deps: {
@@ -21,6 +23,8 @@ export function botConversations(deps: {
   ensureChat: (botId: string) => Promise<string>
   /** A new native chat in the bot's home, acting for whom it is opened for. */
   startSession: (bot: Bot, actsFor: BotRequestAsker[]) => Promise<string>
+  /** Live provider of an existing session; absent falls back to `bot.agent`. */
+  sessionProvider?: (sessionId: string) => string | undefined
   botWork: Pick<BotWorkRecord, 'pullRequests'>
   launchOptions: (bot: Bot) => Record<string, string>
   pressItemAsk?: ConversationBots['pressItemAsk']
@@ -41,7 +45,8 @@ export function botConversations(deps: {
         kind === 'bot-chat'
           ? await deps.ensureChat(botId)
           : await deps.startSession(bot, connectorOpenerActsFor(opener))
-      return { worktreeId: folderWorkspaceKey(bot.folderWorkspaceId), sessionId, agent: bot.agent }
+      const agent = botSessionAgent(bot.agent, deps.sessionProvider?.(sessionId))
+      return { worktreeId: folderWorkspaceKey(bot.folderWorkspaceId), sessionId, agent }
     },
     workLinks: async ({ bot, source, externalId }) =>
       bot
@@ -79,6 +84,8 @@ export function runtimeBotConversations(runtime: OrcaRuntimeService): Conversati
     // Stamped as it is made, so whose its work is never waits on its first message being read.
     startSession: (bot, actsFor) =>
       startBotSession(runtime, bot, { background: true, actsFor: { actsFor } }),
+    sessionProvider: (sessionId) =>
+      getStructuredAgentSessionHost()?.deps.store.getConversation(sessionId)?.provider,
     botWork: runtime.botWork,
     launchOptions: (bot) => botEffectiveLaunchOptions(runtime.requireStore().getSettings(), bot),
     pressItemAsk: (input) => handleBotItemAskPress(runtimeBotItemAskPress(runtime), input)

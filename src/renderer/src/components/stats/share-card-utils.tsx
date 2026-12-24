@@ -56,11 +56,13 @@ export const RANGE_LABELS: Record<string, string> = {
   all: 'All time'
 }
 
-export function getDailyTotal(entry: ClaudeUsageDailyPoint | CodexUsageDailyPoint): number {
-  if ('cacheReadTokens' in entry) {
-    return entry.inputTokens + entry.outputTokens + entry.cacheReadTokens + entry.cacheWriteTokens
+export function getTotalTokens(
+  usage: Omit<ClaudeUsageDailyPoint, 'day'> | Pick<CodexUsageDailyPoint, 'totalTokens'>
+): number {
+  if ('cacheReadTokens' in usage) {
+    return usage.inputTokens + usage.outputTokens + usage.cacheReadTokens + usage.cacheWriteTokens
   }
-  return entry.totalTokens
+  return usage.totalTokens
 }
 
 export type DailySegment = { key: string; value: number; color: string }
@@ -77,9 +79,18 @@ export function getDailySegments(
       { key: 'input', value: entry.inputTokens, color: 'rgba(56, 189, 248, 0.8)' }
     ]
   }
+  // Why: Codex input already counts cached input and output already counts reasoning.
   return [
-    { key: 'input', value: entry.inputTokens, color: 'rgba(56, 189, 248, 0.8)' },
-    { key: 'output', value: entry.outputTokens, color: 'rgba(52, 211, 153, 0.8)' },
+    {
+      key: 'input',
+      value: Math.max(0, entry.inputTokens - entry.cachedInputTokens),
+      color: 'rgba(56, 189, 248, 0.8)'
+    },
+    {
+      key: 'output',
+      value: Math.max(0, entry.outputTokens - entry.reasoningOutputTokens),
+      color: 'rgba(52, 211, 153, 0.8)'
+    },
     { key: 'cached', value: entry.cachedInputTokens, color: 'rgba(251, 191, 36, 0.7)' },
     { key: 'reasoning', value: entry.reasoningOutputTokens, color: 'rgba(217, 70, 239, 0.7)' }
   ]

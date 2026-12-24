@@ -2,8 +2,9 @@ import { parseWslUncPath } from '../../../../../shared/file-access/wsl-paths'
 import { useEffect, useMemo, useState } from 'react'
 import { Plus, RefreshCw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { keepPaneFocusPressProps } from '@/lib/overlay-interaction/focus-keeping-press'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import {
   isRepoOnCatalogHost,
@@ -24,7 +25,7 @@ export function OriginalFolderOverview({
   project: Project
 }): React.JSX.Element {
   const t = useTranslate()
-  const repos = useAppStore((s) => s.repos)
+  const repos = useAppStoreKey('repos')
   const members = useMemo(() => {
     const local = new Map(repos.filter(isRepoOnCatalogHost).map((r) => [r.id, r.path]))
     return (
@@ -112,6 +113,7 @@ export function OriginalFolderOverview({
         <Button
           size="xs"
           className="w-full"
+          {...keepPaneFocusPressProps}
           onClick={() => openHeaderCreateComposer(repo, { pinHost: true, hostLocalized: true })}
         >
           <Plus className="size-3.5" />

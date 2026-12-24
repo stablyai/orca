@@ -46,7 +46,7 @@ function lookup(relativePath: string, sourceText: string, lineText: string, symb
     languageId: 'java',
     sourceText,
     lineText,
-    lineNumber: 2,
+    lineNumber: sourceText.split('\n').indexOf(lineText) + 1,
     column: lineText.indexOf(symbolName) + 1,
     symbolName
   }
@@ -54,7 +54,8 @@ function lookup(relativePath: string, sourceText: string, lineText: string, symb
 
 async function resolveHelper(files: Record<string, string>) {
   const host = createHost(files)
-  const request = lookup(TEST_FILE, TEST_SOURCE, 'class MainTest { Helper helper; }', 'Helper')
+  const sourceText = files[`/repo/${TEST_FILE}`]
+  const request = lookup(TEST_FILE, sourceText, 'class MainTest { Helper helper; }', 'Helper')
   const targets = await resolveSymbolDefinitions({ ...request, disableWorkspaceSearch: true }, host)
   const hover = await resolveSymbolHoverPreview(request, host, () => 'java')
   return {
@@ -96,6 +97,30 @@ describe('Java same-package classes across source roots', () => {
 
     expect(result.definitions).toEqual([`${MAIN_FILE}:3`])
     expect(result.hover).toBe(`${MAIN_FILE}:3`)
+  })
+
+  it('resolves a same-package class when a long comment header precedes the package declaration', async () => {
+    const header = `/*\n${' * license line\n'.repeat(400)} */\n`
+    const result = await resolveHelper({
+      ...fixtureFiles(),
+      [`/repo/${TEST_FILE}`]: `${header}${TEST_SOURCE}`
+    })
+
+    expect(result.definitions).toEqual([`${MAIN_FILE}:3`])
+    expect(result.hover).toBe(`${MAIN_FILE}:3`)
+  })
+
+  it('keeps the hover doc when the sibling definition file has a long comment header', async () => {
+    const header = `/*\n${' * Licensed under the Apache License, Version 2.0.\n'.repeat(120)} */\n`
+    const result = await resolveHelper({
+      ...fixtureFiles(),
+      [`/repo/${MAIN_FILE}`]: `${header}${helperSource('com.acme.app', 'Licensed.')}`
+    })
+    const helperLine = header.split('\n').length + 2
+
+    expect(result.definitions).toEqual([`${MAIN_FILE}:${helperLine}`])
+    expect(result.hover).toBe(`${MAIN_FILE}:${helperLine}`)
+    expect(result.docComment).toBe('Licensed.')
   })
 
   it('leaves a method name that only a main-root file declares to workspace search', async () => {

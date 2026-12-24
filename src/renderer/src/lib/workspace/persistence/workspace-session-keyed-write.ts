@@ -1,4 +1,4 @@
-import { TERMINAL_TITLE_SCOPE, UNIFIED_TITLE_SCOPE } from './workspace-session-title-partitions'
+import { TERMINAL_TITLE_SCOPE } from './workspace-session-title-partitions'
 import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { getOpenFileExecutionHostId } from '@/lib/workspace/ownership/unified-tab-host-ownership'
@@ -26,10 +26,10 @@ import { withoutSecondaryDiscardedPatchFields } from './secondary-window-session
 import {
   ACTIVE_BROWSER_TAB_KEYED_FIELD,
   ACTIVE_FILE_ID_KEYED_FIELD,
-  ACTIVE_GROUP_KEYED_FIELD,
   ACTIVE_TAB_TYPE_KEYED_FIELD,
   DEFAULT_TABS_APPLIED_KEYED_FIELD,
   GLOBAL_KEYED_SESSION_FIELDS,
+  isUnifiedTabSessionInput,
   LAST_VISITED_KEYED_FIELD,
   TERMINAL_LAYOUTS_KEYED_FIELD
 } from './workspace-session-keyed-scopes'
@@ -97,7 +97,7 @@ export function buildWorkspaceSessionKeyedWrite(
       entries[field] = builtLayouts
       continue
     }
-    if (field === UNIFIED_TITLE_SCOPE || field === ACTIVE_GROUP_KEYED_FIELD) {
+    if (isUnifiedTabSessionInput(field)) {
       unifiedWorktrees ??= new Set()
       scope.forEach((wt) => unifiedWorktrees!.add(wt))
       continue

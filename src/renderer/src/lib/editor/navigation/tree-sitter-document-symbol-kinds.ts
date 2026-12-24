@@ -22,16 +22,40 @@ export function resolveDeclarationNode(captureNode: Node): Node {
   if (current.type === 'qualified_identifier' && current.parent?.type === 'function_declarator') {
     current = current.parent
   }
+  // Python 3.12 type aliases (`type Alias = ...`, `type Box[T] = ...`) nest their name under `type`/`generic_type`.
+  if (current.type === 'type' || current.type === 'generic_type') {
+    const aliasOwner =
+      current.parent?.type === 'type_alias_statement'
+        ? current.parent
+        : current.parent?.type === 'type' && current.parent.parent?.type === 'type_alias_statement'
+          ? current.parent.parent
+          : null
+    if (aliasOwner) {
+      current = aliasOwner
+    }
+  }
   // Ruby namespaced declarations (`class Admin::UsersController`) name their `class`/`module` via a `scope_resolution`.
   const scopeOwner = current.type === 'scope_resolution' ? current.parent : null
   if (scopeOwner?.type === 'class' || scopeOwner?.type === 'module') {
     current = scopeOwner
   }
+  // TypeScript dotted namespaces/modules (`namespace A.B`) name their final segment via a `nested_identifier`.
+  const namespaceOwner = current.type === 'nested_identifier' ? current.parent : null
+  if (namespaceOwner?.type === 'internal_module' || namespaceOwner?.type === 'module') {
+    current = namespaceOwner
+  }
+  // Ruby `attr_accessor :name` lists its symbols inside the macro call's `argument_list`.
+  if (current.type === 'argument_list' && current.parent?.type === 'call') {
+    current = current.parent
+  }
   return current
 }
 
-/** Class fields: Java and C# `int count;` / `string _name;` declarators under a `field_declaration`, Java interface constants, C# `event Handler Changed;` fields, C++ and Go `field_declaration`s, PHP `public $name;` elements under a `property_declaration`, and Python class-body `name = ...` assignments. */
+/** Class fields: Ruby `attr_reader`/`attr_writer`/`attr_accessor` calls (the only Ruby `call` the definition query captures), Java and C# `int count;` / `string _name;` declarators under a `field_declaration`, Java interface constants, C# `event Handler Changed;` fields, C++ and Go `field_declaration`s, PHP `public $name;` elements under a `property_declaration` and promoted constructor parameters, TypeScript `public_field_definition`s and JavaScript `field_definition`s, and Python class-body `name = ...` assignments. */
 export function isClassFieldDeclarator(decl: Node): boolean {
+  if (decl.type === 'call') {
+    return true
+  }
   if (decl.type === 'property_element') {
     return decl.parent?.type === 'property_declaration'
   }
@@ -41,6 +65,9 @@ export function isClassFieldDeclarator(decl: Node): boolean {
   }
   return (
     decl.type === 'field_declaration' ||
+    decl.type === 'public_field_definition' ||
+    decl.type === 'field_definition' ||
+    decl.type === 'property_promotion_parameter' ||
     (decl.type === 'variable_declarator' &&
       (decl.parent?.type === 'field_declaration' ||
         decl.parent?.type === 'constant_declaration' ||
@@ -132,22 +159,43 @@ export function classifyDocumentSymbolKind(declNode: Node): DocumentSymbolKindNa
   if (parentType === 'annotation_type_declaration' || /interface|trait/.test(parentType)) {
     return 'interface'
   }
+  if (parentType === 'indexer_declaration') {
+    return 'property'
+  }
+  if (parentType === 'operator_declaration' || parentType === 'conversion_operator_declaration') {
+    return 'method'
+  }
   if (/class/.test(parentType)) {
     return 'class'
   }
-  if (/(?:^|_)(?:struct|union)|record/.test(parentType)) {
+  if (parentType === 'record_declaration') {
+    // C# `record struct` is a value type; Java records and C# `record` / `record class` are classes.
+    return declNode.children.some((child) => child?.type === 'struct') ? 'struct' : 'class'
+  }
+  if (/(?:^|_)(?:struct|union)/.test(parentType)) {
     return 'struct'
   }
   if (/enum/.test(parentType)) {
     return 'enum'
   }
-  if (/method|constructor|destructor/.test(parentType)) {
+  if (
+    parentType === 'annotation_type_element_declaration' ||
+    /method|constructor|destructor/.test(parentType)
+  ) {
     return 'method'
   }
   if (/function|macro/.test(parentType)) {
     return 'function'
   }
-  if (parentType === 'delegate_declaration' || /type_|alias/.test(parentType)) {
+  if (parentType === 'namespace_alias_definition') {
+    return 'module'
+  }
+  if (
+    parentType === 'delegate_declaration' ||
+    parentType === 'associated_type' ||
+    parentType === 'concept_definition' ||
+    /type_|alias/.test(parentType)
+  ) {
     return 'type'
   }
   if (/module|namespace|mod_/.test(parentType)) {

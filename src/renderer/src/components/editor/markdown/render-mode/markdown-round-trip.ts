@@ -86,6 +86,7 @@ export function getRichMarkdownRoundTripOutput(content: string): string | null {
   }
 }
 
+// Why: callers strip inline code from both sides because code spans are not HTML.
 export function preservesEmbeddedHtml(
   contentWithoutCode: string,
   roundTripOutput: string
@@ -94,7 +95,7 @@ export function preservesEmbeddedHtml(
   return forEachEmbeddedHtmlFragment(contentWithoutCode, (fragment) => {
     const normalized = normalizeDetailsOpeningTag(fragment)
     const exactIndex = roundTripOutput.indexOf(fragment, searchIndex)
-    // Details serialization adds Orca's class and canonicalizes supported attributes.
+    // Details serialization canonicalizes supported attributes.
     const normalizedIndex =
       normalized === fragment ? -1 : roundTripOutput.indexOf(normalized, searchIndex)
     const useNormalized =

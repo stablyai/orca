@@ -2,9 +2,15 @@ import React, { useCallback, useMemo, useState } from 'react'
 
 import { DEFAULT_AGENT_ACTIVITY_DISPLAY_MODE } from '../../../../../../shared/agent-status/presentation/agent-activity-display-mode'
 import { getWorktreeCardDetails } from '../../../../../../shared/worktree/row-display/card-properties'
-import { getWorkspacePortsByWorktreeId } from '@/lib/workspace-ports/workspace-port-groups'
+import { workspacePortScanKeyForTarget } from '@/lib/workspace-ports/workspace-port-scan-requests'
+import {
+  getWorkspacePortsByWorktreeId,
+  workspacePortTargetForWorktree
+} from '@/lib/workspace-ports/workspace-port-groups'
 import { useAppStore } from '@/store'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
+import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
+import { useShallow } from '@/store/shallow'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   EMPTY_WORKSPACE_PORTS,
   shouldBeginWorktreeRename,
@@ -16,6 +22,21 @@ import { useWorktreeCardHostStatus } from './use-worktree-card-host-status'
 
 // Non-hook helper so React Compiler does not treat `useAppStore.getState()` as a bare hook reference.
 const getAppStoreState = (): ReturnType<typeof useAppStore.getState> => useAppStore.getState()
+
+function selectWorktreeCardSettings(settings: GlobalSettings | null) {
+  if (!settings) {
+    return null
+  }
+  return {
+    hostSettingOverrides: settings.hostSettingOverrides,
+    compactWorktreeCards: settings.compactWorktreeCards,
+    worktreeCardDetailsRow: settings.worktreeCardDetailsRow,
+    worktreeCardProjectBadge: settings.worktreeCardProjectBadge,
+    worktreeCardProjectName: settings.worktreeCardProjectName,
+    botsEnabled: settings.botsEnabled,
+    promptCacheTtlMs: settings.promptCacheTtlMs
+  }
+}
 
 export function useWorktreeCardFoundation({
   worktree,
@@ -41,17 +62,19 @@ export function useWorktreeCardFoundation({
   const shouldBeginRename = useAppStoreKey('renamingWorktreeId', (id) =>
     shouldBeginWorktreeRename(id, worktree.id, renameRowKey)
   )
-  const settings = useAppStoreKey('settings')
+  const settings = useAppStoreKey('settings', useShallow(selectWorktreeCardSettings))
   const cardProps = useAppStoreKey('worktreeCardProperties')
   const agentActivityDisplayMode =
     useAppStoreKey('agentActivityDisplayMode') ?? DEFAULT_AGENT_ACTIVITY_DISPLAY_MODE
   const hasProjectGroups = useAppStoreKey('projectGroups', (groups) => groups.length > 0)
-  // A one-line card is always the Compact card, which only the default style has.
-  const worktreeCardsIntroChoice = useAppStoreKey('worktreeCardsIntroChoice')
-  const drawnCardStyle = selectDrawnWorktreeCardStyle({ settings, worktreeCardsIntroChoice })
-  const newCardStyle = drawnCardStyle !== 'classic' && !compactLine
-  const newCardStyleV2 = drawnCardStyle === 'v2' && !compactLine
-  const compactWorktreeCards = compactLine || settings?.compactWorktreeCards === true
+  const drawnCardStyle = useAppStoreFields(
+    ['settings', 'worktreeCardsIntroChoice'],
+    selectDrawnWorktreeCardStyle
+  )
+  // A one-line card is always the Minimal card, whichever style the workspace list draws.
+  const newCardStyle = compactLine || drawnCardStyle !== 'classic'
+  const newCardStyleV2 = compactLine || drawnCardStyle === 'v2'
+  const compactWorktreeCards = settings?.compactWorktreeCards === true
   const cardDetails = useMemo(
     () => getWorktreeCardDetails(cardProps, { compactWorktreeCards, newCardStyle }),
     [cardProps, compactWorktreeCards, newCardStyle]
@@ -165,11 +188,10 @@ export function useWorktreeCardFoundation({
     'remoteBranchConflictByWorktreeId',
     (map) => map[worktree.id]
   )
-  const workspacePorts = useAppStoreKey('workspacePortScan', (scan) => {
-    const scanResult = scan?.result
-    return scanResult
-      ? (getWorkspacePortsByWorktreeId(scanResult).get(worktree.id) ?? EMPTY_WORKSPACE_PORTS)
-      : EMPTY_WORKSPACE_PORTS
+  const workspacePortTarget = workspacePortTargetForWorktree(worktree, repo)
+  const workspacePorts = useAppStoreKey('workspacePortScansByKey', (scans) => {
+    const scan = workspacePortTarget && scans[workspacePortScanKeyForTarget(workspacePortTarget)]
+    return getWorkspacePortsByWorktreeId(scan).get(worktree.id) ?? EMPTY_WORKSPACE_PORTS
   })
 
   const hostStatus = useWorktreeCardHostStatus({ worktree, repo, settings })
@@ -204,6 +226,7 @@ export function useWorktreeCardFoundation({
     conflictOperation,
     remoteBranchConflict,
     workspacePorts,
+    workspacePortTarget,
     ...hostStatus,
     titleRenaming,
     setTitleRenaming

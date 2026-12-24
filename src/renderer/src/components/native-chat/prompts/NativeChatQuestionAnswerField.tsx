@@ -15,6 +15,7 @@ const LINE_BREAKS = /[\r\n\u2028\u2029]/g
 export function NativeChatQuestionAnswerField({
   step,
   multiline,
+  compact,
   value,
   chosen,
   disabled,
@@ -30,6 +31,8 @@ export function NativeChatQuestionAnswerField({
   /** The card's question index: each question's answer has its own hidden-character notice. */
   step: number
   multiline: boolean
+  /** No options above: no marker, and the text sits on the card's question edge. */
+  compact: boolean
   value: string
   /** The typed text is the chosen answer: the marker turns into the picked check. */
   chosen: boolean
@@ -65,23 +68,28 @@ export function NativeChatQuestionAnswerField({
     <>
       <div
         className={cn(
-          'mx-3.5 mt-2 flex shrink-0 gap-2.5 rounded-[10px] bg-foreground/5 px-3 py-2 outline-offset-2 outline-foreground/45 has-[textarea:focus-visible]:outline-[1.5px] has-[textarea:focus-visible]:outline-solid',
+          // Sized like an option row; under the options, mt-0.5 plus their pb-1 matches their 6px gap.
+          // The ring is inset: the card body's fade mask clips anything drawn outside it.
+          'mt-2 flex shrink-0 gap-2.5 rounded-[10px] bg-foreground/5 py-2.5 -outline-offset-[1.5px] [.native-chat-question-card-options+&]:mt-0.5 outline-foreground/45 has-[textarea:focus-visible]:outline-[1.5px] has-[textarea:focus-visible]:outline-solid',
+          compact ? 'mx-1.5 px-2' : 'mx-3.5 px-3',
           multiline ? 'items-start' : 'items-center'
         )}
       >
-        <span
-          aria-hidden
-          className={cn(
-            'flex size-5.5 shrink-0 items-center justify-center rounded-md',
-            chosen ? 'bg-primary text-primary-foreground' : 'text-muted-foreground'
-          )}
-        >
-          {chosen ? (
-            <Check className="size-3.5" strokeWidth={3} />
-          ) : (
-            <Pencil className="size-3.5" />
-          )}
-        </span>
+        {compact ? null : (
+          <span
+            aria-hidden
+            className={cn(
+              'flex size-5.5 shrink-0 items-center justify-center rounded-md',
+              chosen ? 'bg-primary text-primary-foreground' : 'text-muted-foreground'
+            )}
+          >
+            {chosen ? (
+              <Check className="size-3.5" strokeWidth={3} />
+            ) : (
+              <Pencil className="size-3.5" />
+            )}
+          </span>
+        )}
         {/* Deliver free text verbatim as a tool result; composer slash commands and autocomplete do not apply. */}
         {multiline ? (
           <ImeTextarea
@@ -138,7 +146,10 @@ export function NativeChatQuestionAnswerField({
           />
         ) : null}
       </div>
-      <NativeChatComposerNotices notices={notice ? [notice] : []} className="mx-3.5 mt-2" />
+      <NativeChatComposerNotices
+        notices={notice ? [notice] : []}
+        className={cn('mt-2', compact ? 'mx-1.5' : 'mx-3.5')}
+      />
     </>
   )
 }
