@@ -16,26 +16,10 @@ import {
   codexEchoVia
 } from '../journal/codex-structured-journal-translation-turns'
 
-export function codexSessionModel(
-  sessions: ReadonlyMap<string, CodexSession>,
-  sessionId: string,
-  connection: CodexAppServerConnection | null | undefined
-): string | undefined {
-  const session = sessions.get(sessionId)
-  if (!connection || session?.connection !== connection) {
-    return undefined
-  }
-  return (
-    session.appliedTurnOptions?.model ||
-    session.options.get('model') ||
-    session.reportedOptions.model
-  )
-}
-
 export function createCodexSessionJournalTranslator(input: {
   sink: StructuredAgentSessionEventSink | undefined
   account: () => AgentSessionAccountKind | undefined
-  model?: () => string | undefined
+  session: () => CodexSession | undefined
   localClock: boolean
   sessionId: string
   acquisitionId: string
@@ -53,7 +37,12 @@ export function createCodexSessionJournalTranslator(input: {
     ? createCodexJournalTranslator({
         sink,
         account,
-        ...(input.model ? { model: input.model } : {}),
+        model: () => {
+          const session = input.session()
+          return session && session.connection === input.connection()
+            ? (session.appliedTurnOptions?.model ?? session.options.get('model'))
+            : undefined
+        },
         localClock: input.localClock,
         sessionId,
         acquisitionId,

@@ -23,7 +23,6 @@ import {
 } from './codex-structured-journal-contracts'
 import { MAX_CODEX_GENERIC_TURN_BUCKETS } from './codex-structured-journal-limits'
 import type { CodexFrameRow } from './codex-frame-row-write'
-import { codexRejectedModel } from './codex-rejected-model'
 
 type ErrorInfo = { error: string; status?: number }
 type TerminalSignature = { code?: string; message?: string; status?: number }
@@ -51,6 +50,16 @@ function failureText(payload: unknown): string | undefined {
     : typeof error.message === 'string'
       ? error.message
       : undefined
+}
+
+/** OpenAI's wordings: "The 'gpt-6' model is not supported…", "The model `gpt-6` does not exist…". */
+const REJECTED_MODEL =
+  /(['"`])(?<named>[\w.:/-]{1,128})\1 model is not supported\b|\bmodel (['"`])(?<missing>[\w.:/-]{1,128})\3 does not exist\b/i
+
+function rejectedModel(payload: unknown): string | undefined {
+  const message = readRecord(readRecord(payload).error).message
+  const names = typeof message === 'string' ? REJECTED_MODEL.exec(message)?.groups : undefined
+  return names?.named ?? names?.missing
 }
 
 function terminalSignature(payload: unknown): TerminalSignature {
@@ -206,9 +215,10 @@ export class CodexTurnFailures {
     }
     switch (info?.error ?? 'other') {
       case 'modelNotFound': {
-        const model = codexRejectedModel(payload, this.deps.model?.(threadId))
-        const detail = model ? providerDiagnostic(model, 'log') : undefined
-        return agentSessionFailureFact('modelUnavailable', detail ? { detail } : undefined)
+        const model = rejectedModel(payload) ?? this.deps.model?.(threadId) ?? ''
+        return agentSessionFailureFact('modelUnavailable', {
+          detail: providerDiagnostic(model, 'log')
+        })
       }
       case 'serverOverloaded':
       case 'flexUnavailable':
