@@ -5,6 +5,7 @@ import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import CommentMarkdown from '@/components/comment-markdown/CommentMarkdown'
+import { gitHubEmojiMarkdown } from '@/components/github/github-emoji-shortcodes'
 import { useAppStoreEntry } from '@/store/use-app-store-keys'
 import { useGitHubTaskProjectTable } from '@/lib/work-items/github/useGitHubTaskItems'
 import { gitHubSlugApiForTarget } from '@/runtime/repository-github/github-slug-owner-api'
@@ -347,6 +348,7 @@ export function SlugDialogBody({
                   <CommentMarkdown
                     content={body}
                     bodyImageUrls={details?.bodyImageUrls}
+                    extension={gitHubEmojiMarkdown}
                     variant="document"
                   />
                 </button>
