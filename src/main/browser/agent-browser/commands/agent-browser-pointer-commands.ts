@@ -1,7 +1,7 @@
-import { BrowserWindow } from 'electron'
-import { restoreFailedPointerInput } from './agent-browser-pointer-recovery'
-import type { ResolvedBrowserCommandTarget } from '../session-routing/agent-browser-command-target'
 import { BrowserError } from '../../browser-error'
+import { sendGuestCdpCommand } from '../../cdp/debugger/guest-cdp-command'
+import type { ResolvedBrowserCommandTarget } from '../session-routing/agent-browser-command-target'
+import { restoreFailedPointerInput } from './agent-browser-pointer-recovery'
 import {
   cdpMouseModifierMask,
   normalizeCdpPointerButton,
@@ -17,12 +17,7 @@ import {
 } from '../../cdp/input/cdp-pointer-input'
 import { acquireElectronDebugger } from '../../cdp/debugger/electron-debugger-lease'
 import { assertExpectedPageUrlForStep } from '../../cdp/input/browser-expected-page-url'
-import { sendGuestCdpCommand } from '../../cdp/debugger/guest-cdp-command'
 import { prepareGuestCdpInput } from '../../cdp/debugger/guest-cdp-input-scale'
-import { AgentBrowserBridgeInputCommands } from './agent-browser-bridge-input-commands'
-import { isEmbeddedGuest } from '../../cdp/input/guest-direct-key-input'
-import { enablePageFocusEmulation } from '../../cdp/input/agent-input-focus-guard'
-import { waitForGuestFirstPaint } from '../../cdp/debugger/guest-first-paint'
 import { noteInjectedRightPress } from '../../guest-lifecycle/input/browser-guest-context-menu-target'
 import { activeRpcBrowserPagePicker } from '../session-routing/person-pick-hold'
 import {
@@ -30,6 +25,8 @@ import {
   runPreparedViewerClipboardCapture,
   type StreamedBrowserClipboardCaptureOption
 } from '../../guest-lifecycle/input/browser-streamed-clipboard-rpc'
+import type { AgentBrowserCommandExecutor } from '../command-queue/agent-browser-command-executor'
+import { waitForPagePaint, focusPageForPress } from './agent-browser-page-input'
 
 type CdpPointerEventParams = {
   type: 'mouseMoved' | 'mousePressed' | 'mouseReleased' | 'mouseWheel'
@@ -44,7 +41,18 @@ type CdpPointerEventParams = {
 }
 
 /** Coordinate input needs no snapshot and can bypass the helper. */
-export abstract class AgentBrowserBridgePointerCommands extends AgentBrowserBridgeInputCommands {
+export class AgentBrowserPointerCommands {
+  constructor(
+    private readonly executor: Pick<
+      AgentBrowserCommandExecutor,
+      | 'browserManager'
+      | 'createPageUnavailableError'
+      | 'enqueueInertAction'
+      | 'enqueuePageAction'
+      | 'getWebContents'
+    >
+  ) {}
+
   private async dispatchPointerEvent<T extends object>(
     sessionName: string,
     target: ResolvedBrowserCommandTarget,
@@ -56,7 +64,7 @@ export abstract class AgentBrowserBridgePointerCommands extends AgentBrowserBrid
       result: T
     }
   ): Promise<T> {
-    const wc = this.getWebContents(target.webContentsId)
+    const wc = this.executor.getWebContents(target.webContentsId)
     if (!wc || wc.isDestroyed()) {
       throw new BrowserError(
         'browser_tab_not_found',
@@ -76,11 +84,11 @@ export abstract class AgentBrowserBridgePointerCommands extends AgentBrowserBrid
       const press = params.type === 'mousePressed'
       release = params.type === 'mouseReleased' ? params : undefined
       const clip = params.button === 'left' ? captureClipboard : undefined
-      const isPerson = this.browserManager.isPersonCommandRunning(wc.id)
+      const isPerson = this.executor.browserManager.isPersonCommandRunning(wc.id)
       prepareViewerPointerClipboard(wc, params.type, isPerson, clip)
-      await this.waitForPagePaint(wc, target.webContentsId)
+      await waitForPagePaint(this.executor.browserManager, wc, target.webContentsId)
       if (preMoveParams) {
-        await this.browserManager.showAgentPointer(wc, preMoveParams)
+        await this.executor.browserManager.showAgentPointer(wc, preMoveParams)
         assertExpectedPageUrlForStep()
         if (params.type === 'mouseWheel') {
           prepareGuestCdpInput(wc, 'Input.dispatchMouseEvent', params)
@@ -89,9 +97,13 @@ export abstract class AgentBrowserBridgePointerCommands extends AgentBrowserBrid
         Object.assign(preDispatch, { x: preMoveParams.x, y: preMoveParams.y })
         moved = true
       }
-      await this.browserManager.showAgentPointer(wc, params)
+      await this.executor.browserManager.showAgentPointer(wc, params)
       if (press) {
-        releaseFocusGuard = await this.focusPageForPress(wc, target.webContentsId)
+        releaseFocusGuard = await focusPageForPress(
+          this.executor.browserManager,
+          wc,
+          target.webContentsId
+        )
       }
       assertExpectedPageUrlForStep()
       if (params.button === 'right' && (press || params.type === 'mouseReleased')) {
@@ -108,8 +120,8 @@ export abstract class AgentBrowserBridgePointerCommands extends AgentBrowserBrid
         error.message += moved ? ` Pointer moved to (${preDispatch.x}, ${preDispatch.y}).` : ''
         throw error
       }
-      if (!this.getWebContents(target.webContentsId)) {
-        throw this.createPageUnavailableError(sessionName)
+      if (!this.executor.getWebContents(target.webContentsId)) {
+        throw this.executor.createPageUnavailableError(sessionName)
       }
       throw new BrowserError(
         'browser_error',
@@ -121,39 +133,13 @@ export abstract class AgentBrowserBridgePointerCommands extends AgentBrowserBrid
     }
   }
 
-  // Bridge input skips the CDP proxy's queue, so it waits for the first paint itself.
-  protected async waitForPagePaint(wc: Electron.WebContents, webContentsId: number): Promise<void> {
-    await waitForGuestFirstPaint(
-      wc,
-      (method, params, sessionId) => sendGuestCdpCommand(wc, method, params, sessionId),
-      () => this.browserManager.holdPaintForCapture(webContentsId)
-    )
-  }
-
-  // Emulation keeps the page focused for the agent without taking the user's keyboard.
-  protected async focusPageForPress(
-    wc: Electron.WebContents,
-    webContentsId: number
-  ): Promise<() => void> {
-    await enablePageFocusEmulation((method, params) => wc.debugger.sendCommand(method, params), wc)
-    if (!isEmbeddedGuest(wc)) {
-      // Native focus activates and raises a popup or serve window, so only use it inside a focused one.
-      // fromWebContents also returns the BaseWindow that hosts a popup's view.
-      if (BrowserWindow.fromWebContents(wc)?.isFocused()) {
-        wc.focus()
-      }
-      return () => {}
-    }
-    return await this.browserManager.guardUserFocusForAgentInput(webContentsId)
-  }
-
   async mouseMove(
     x: number,
     y: number,
     worktreeId?: string,
     browserPageId?: string
   ): Promise<unknown> {
-    return this.enqueueInertAction(
+    return this.executor.enqueueInertAction(
       worktreeId,
       browserPageId,
       async (sessionName, target) =>
@@ -209,7 +195,7 @@ export abstract class AgentBrowserBridgePointerCommands extends AgentBrowserBrid
     y?: number,
     captureClipboard?: StreamedBrowserClipboardCaptureOption
   ): Promise<unknown> {
-    return this.enqueuePageAction(
+    return this.executor.enqueuePageAction(
       worktreeId,
       browserPageId,
       async (sessionName, target) =>
@@ -245,7 +231,7 @@ export abstract class AgentBrowserBridgePointerCommands extends AgentBrowserBrid
     y?: number,
     captureClipboard?: StreamedBrowserClipboardCaptureOption
   ): Promise<unknown> {
-    return this.enqueuePageAction(
+    return this.executor.enqueuePageAction(
       worktreeId,
       browserPageId,
       async (sessionName, target) =>
@@ -284,7 +270,7 @@ export abstract class AgentBrowserBridgePointerCommands extends AgentBrowserBrid
     x?: number,
     y?: number
   ): Promise<unknown> {
-    return this.enqueueInertAction(
+    return this.executor.enqueueInertAction(
       worktreeId,
       browserPageId,
       async (sessionName, target) =>
