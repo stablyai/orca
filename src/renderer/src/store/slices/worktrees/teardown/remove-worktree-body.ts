@@ -179,6 +179,7 @@ export function createCompleteWorktreeRemoval(
     } finally {
       branchCleanup.claim?.release()
     }
+    resolveArchiveDisposition(removalResult, false, outcome)
 
     if (original?.awaitingIdentity()) {
       await refreshRuntimeEnvironmentCatalog()

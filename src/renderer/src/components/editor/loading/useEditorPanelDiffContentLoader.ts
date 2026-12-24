@@ -27,7 +27,7 @@ import {
 } from '../../../../../shared/git/diff/git-diff-encoding'
 import { findTaskFolderGitMemberForPath } from '../../../../../shared/project/task-folder/task-folder-git-member-path'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
-import { observeExternalReadError, observeExternalReadSuccess } from './editor-panel-file-reads'
+import * as extTel from './editor-external-read-telemetry'
 
 const inFlightDiffReads = new Map<string, InFlightContentRead<DiffContent>>()
 
@@ -215,7 +215,13 @@ export function useEditorPanelDiffContentLoader({
               ...prev,
               [file.id]: { ...result, encodingKey }
             }))
-            observeExternalReadSuccess('diff', options, useAppStore.getState(), file.id, result)
+            extTel.observeExternalReadSuccess(
+              'diff',
+              options,
+              useAppStore.getState(),
+              file.id,
+              result
+            )
             // Why: an unstaged diff saves its modified side to the working-tree file, so that side is its baseline.
             if (
               file.diffSource === 'unstaged' &&
@@ -233,7 +239,7 @@ export function useEditorPanelDiffContentLoader({
               return
             }
             const liveState = useAppStore.getState()
-            observeExternalReadError('diff', options, liveState, file.id, err)
+            extTel.observeExternalReadError('diff', options, liveState, file.id, err)
             const hasDraft = liveState.editorDrafts[file.id] !== undefined
             setDiffContents((prev) => {
               const shown = prev[file.id]

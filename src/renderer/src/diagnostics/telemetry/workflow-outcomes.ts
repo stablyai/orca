@@ -93,13 +93,7 @@ export function classifyTransportError(err: unknown, raw: string, code = '') {
     /^(?:econnrefused|econnreset|enotfound|enetunreach|ehostunreach)$/.test(c) ||
     NET_RE.test(raw)
   const isPerm = /^(?:eacces|eperm|permission_denied|forbidden)$/.test(c) || PERM_RE.test(raw)
-  return isTime
-    ? ('timeout' as const)
-    : isNet
-      ? ('offline' as const)
-      : isPerm
-        ? ('permission' as const)
-        : null
+  return isTime ? 'timeout' : isPerm ? 'permission' : isNet ? 'offline' : null
 }
 export function classifyGitRemoteOutcomeError(op: GitOp, st: GitSt, err: unknown) {
   const raw = re.unwrapRemoteOperationRawError(err) ?? ''
@@ -156,11 +150,9 @@ export function recordGitRemote(t: Tel, op: GitOp, stage: GitSt, ...a: GitArgs) 
 }
 export function recordGitRemoteError(t: Tel, op: GitOp, stage: GitSt, err: unknown) {
   try {
-    if (hasStop(t, 'git_remote_outcome', op)) {
-      const v = classifyGitRemoteOutcomeError(op, stage, err)
-      if (claim(t, 'git_remote_outcome', op, v.result)) {
-        track('git_remote_outcome', { operation: op, stage, ...v })
-      }
+    const v = hasStop(t, 'git_remote_outcome', op) && classifyGitRemoteOutcomeError(op, stage, err)
+    if (v && claim(t, 'git_remote_outcome', op, v.result)) {
+      track('git_remote_outcome', { operation: op, stage, ...v })
     }
   } catch {}
 }
@@ -196,14 +188,15 @@ export function resolveArchiveDisposition(
     (r?.archiveHookRan === true && 'ran') ||
     (skip && 'skipped') ||
     'none_reported'
-  if (out) {
-    out.archive = v
-  }
-  return v
+  return out ? (out.archive = v) : v
 }
 export function markHostError<T>(out: Out, err: T, make?: () => Error): T {
-  const upd = err instanceof rm.PairedServerUpdateRequiredRemovalError
-  if (out && (!make || (!upd && errorMessage(err) === make().message))) {
+  if (
+    out &&
+    (!make ||
+      (!(err instanceof rm.PairedServerUpdateRequiredRemovalError) &&
+        errorMessage(err) === make().message))
+  ) {
     out.hostSelection = true
   }
   return err
@@ -218,14 +211,13 @@ export function assertDeleteGuard(g: Guard, out: Out, id?: string) {
 export function recordDeleteResult(t: Tel, o: DelOpts, p: DelOpts, out?: Out, res?: Kept) {
   const mode = delMode(o, p)
   const r = res?.replacementCheckoutUnconfirmed ? 'checkout_unconfirmed' : 'checkout_replaced'
-  emitDel(
-    t,
+  const payload: DelP =
     !out || !res
       ? { mode, archive: 'none_reported', result: 'failed', reason: 'host_selection' }
       : res.replacementCheckoutAtPath === true
         ? { mode, archive: out.archive, result: 'blocked', reason: r }
         : { mode, archive: out.archive, result: out.mirrorOnly ? 'mirror_only' : 'success' }
-  )
+  emitDel(t, payload)
 }
 export function recordDeleteCatch(t: Tel, o: DelOpts, p: DelOpts, c: DelCtx) {
   const mode = delMode(o, p)
@@ -258,8 +250,8 @@ export function recordDeleteCatch(t: Tel, o: DelOpts, p: DelOpts, c: DelCtx) {
   emitDel(
     t,
     blocked
-      ? { mode, archive: 'none_reported', result: 'blocked', reason: blocked }
-      : { mode, archive: 'none_reported', result: 'failed', reason: failReason }
+      ? { mode, archive: out.archive, result: 'blocked', reason: blocked }
+      : { mode, archive: out.archive, result: 'failed', reason: failReason }
   )
 }
 type RefreshArgs =

@@ -31,11 +31,17 @@ function update(set: Set<string>, rootPath: string, on: boolean): void {
   subscribers.notify()
 }
 
-export const disarmLocalWatchLossEligibility = (p: string) =>
-  void watchingLossEligibleRoots.delete(rootKey(p))
-export const armLocalWatchLossEligibility = (p: string, t: wo.WorkflowTelemetryInput) => {
-  if (wo.isWorkflowOutcomeCohortSelected(t) && heldRoots.has(rootKey(p))) {
-    watchingLossEligibleRoots.add(rootKey(p))
+export const disarmLocalWatchLossEligibility = (p: string): void => {
+  if (watchingLossEligibleRoots.size > 0) {
+    watchingLossEligibleRoots.delete(rootKey(p))
+  }
+}
+export const armLocalWatchLossEligibility = (p: string, t: wo.WorkflowTelemetryInput): void => {
+  if (wo.isWorkflowOutcomeCohortSelected(t)) {
+    const key = rootKey(p)
+    if (heldRoots.has(key)) {
+      watchingLossEligibleRoots.add(key)
+    }
   }
 }
 export function applyLocalWatchPausedPayload(payload: FsWatchPausedPayload): void {
@@ -66,7 +72,9 @@ export function setLocalWatchRequestFailed(rootPath: string, failed: boolean): v
 
 /** The renderer stopped holding this root, so main will no longer report on it. */
 export function forgetLocalWatchRoot(rootPath: string): void {
-  watchingLossEligibleRoots.delete(rootKey(rootPath))
+  if (watchingLossEligibleRoots.size > 0) {
+    watchingLossEligibleRoots.delete(rootKey(rootPath))
+  }
   update(heldRoots, rootPath, false)
   update(pausedByMain, rootPath, false)
   update(failedRequests, rootPath, false)
