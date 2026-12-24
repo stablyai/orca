@@ -115,7 +115,11 @@ export function useHostStructuredAgentsSync(): void {
 }
 
 /** A visible chat needs its paired host's agents even when new agents open in terminals here. */
-export function useVisibleChatHostAgents(target: RuntimeClientTarget, isVisible: boolean): void {
+export function useVisibleChatHostAgents(
+  target: RuntimeClientTarget,
+  isVisible: boolean,
+  sessionId: string
+): void {
   const viewActive = useAppStateViewActive()
   const environmentId = target.kind === 'environment' ? target.environmentId : null
   // Not every status write: a refused read waits for new contact or the next chat shown.
@@ -127,5 +131,5 @@ export function useVisibleChatHostAgents(target: RuntimeClientTarget, isVisible:
     if (viewActive && isVisible && environmentId !== null) {
       loadPairedHost(environmentId, readRuntimeStatuses())
     }
-  }, [contact, environmentId, isVisible, viewActive])
+  }, [contact, environmentId, isVisible, sessionId, viewActive])
 }
