@@ -28356,7 +28356,9 @@
       "historyCannotMove": "{{agent}} 用量已用尽，但此对话无法切换到其他账户继续。请新建对话以使用其他账户",
       "onwardMoved": "{{from}} 未登录，已切换至 {{to}}",
       "onwardStopped": "{{from}} 未登录，且没有其他可用的 {{agent}} 账户。请登录 {{from}} 以继续",
-      "staysOnProfile": "此对话继续使用 {{from}}。新对话将使用 {{to}}。"
+      "staysOnProfile": "此对话继续使用 {{from}}。新对话将使用 {{to}}。",
+      "externalLogin": "此登录方式无法切换账户。",
+      "switchFailed": "无法切换账户。"
     },
     "order": {
       "handle": "调整 {{account}} 的顺序",

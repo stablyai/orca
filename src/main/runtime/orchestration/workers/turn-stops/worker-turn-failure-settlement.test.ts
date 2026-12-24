@@ -19,6 +19,7 @@ import {
   type QueuedMessageTestRig
 } from '../../../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
 import { usageLimitContinueMutation } from '../../../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-continue-message'
+import type { AutomaticSwitchAdapter } from '../../../../providers/accounts/automatic-switch-adapter'
 import type { StructuredAgentSessionRequestFailure } from '../../../../native-chat/agent-session-wire/observations/structured-agent-session-request-failures'
 import { OrchestrationDb } from '../../db/orchestration-db'
 import { readWorkerPresence } from '../../db/worker-presence/worker-presence-store'
@@ -145,7 +146,7 @@ function seed(paired = false, stage: 'ready' | 'stopping' = 'ready') {
 async function startChat(
   paired = false,
   wrap?: (f: StructuredAgentSessionRequestFailure) => StructuredAgentSessionRequestFailure,
-  autoContinue = { enabled: false }
+  autoContinue: { enabled: boolean; switch?: AutomaticSwitchAdapter['switch'] } = { enabled: false }
 ) {
   const base = seed(paired)
   const reports: Promise<void>[] = []
@@ -156,6 +157,24 @@ async function startChat(
     hostDeps: {
       usageLimitAutoContinue: {
         isEnabled: () => autoContinue.enabled,
+        ...(autoContinue.switch
+          ? {
+              isAccountSwitchingEnabled: () => true,
+              automaticSwitchAdapters: new Map([
+                [
+                  'codex' as const,
+                  {
+                    provider: 'codex' as const,
+                    label: 'Codex',
+                    after: () => 0,
+                    idle: () => true,
+                    stateKey: () => 'same',
+                    switch: autoContinue.switch
+                  }
+                ]
+              ])
+            }
+          : {}),
         isWorkspaceAsleep: () => false,
         subscribe: () => () => {}
       },
@@ -327,6 +346,18 @@ describe('settleFailedWorkerTurn', () => {
       release.resolve()
       await sweep
     }
+  })
+
+  it('tells the coordinator why a limited chat worker could not switch accounts', async () => {
+    const w = await startChat(false, undefined, {
+      enabled: true,
+      switch: async ({ stop }) => stop?.('timeout')
+    })
+    await w.failTurn('usageLimitReached', 'work', NOW + 60_000)
+    await rig!.host.usageLimitContinue.tick()
+    expect(await w.mail()).toMatchObject([
+      { error: "The worker reached its usage limit. Couldn't switch accounts." }
+    ])
   })
 
   it('keeps paired auto-retries quiet until the limit or worker activity changes', async () => {

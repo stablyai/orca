@@ -7,8 +7,10 @@ import { canActOnTerminalLimit, noteFreshOffHostLimit } from './terminal-usage-l
 import type {
   AutomaticAccountSwitchResult,
   AutomaticSwitchProvider,
+  AutomaticSwitchStop,
   AutomaticSwitchTerminalAdapter
 } from '../../../providers/accounts/automatic-switch-adapter'
+import { automaticSwitchRefusalText } from '../../../providers/accounts/automatic-switch-refusal'
 import {
   isTerminalAccountSpent,
   terminalCut,
@@ -130,6 +132,15 @@ export async function continueLimitedTerminal(
     noteFreshOffHostLimit(adapter, account, limit, turnEndedAt, resetAt, deps.now())
   const recorded = recordOffHost()
   const originalCut = onward?.originalCut ?? terminalCut(turnEndedAt, limit)
+  const denied = prediction || onward?.cause === 'quota'
+  let stopped: AutomaticSwitchStop | undefined
+  const refused = (outcome = UNMOVED, failed = false): TerminalLimitSwitchOutcome => {
+    const reasonText =
+      outcome.outcome === 'unmoved' && !outcome.reasonText && !denied && !onward
+        ? automaticSwitchRefusalText(account, stopped, failed)
+        : undefined
+    return reasonText ? { ...outcome, outcome: 'unmoved', reasonText } : outcome
+  }
   const switched = await joinOrRunTerminalSwitch({
     inFlightMap: args.inFlightMap,
     paneKey,
@@ -144,12 +155,18 @@ export async function continueLimitedTerminal(
     onwardAccount,
     deps,
     isCurrent,
-    deadline
+    deadline,
+    stop: (reason): undefined => {
+      stopped ??= reason
+    }
   })
+  // A switch that threw also reads as not ok; a pane that moved on stays silent.
+  if (!switched.ok && (isCurrent() || deps.now() >= deadline)) {
+    return refused(UNMOVED, true)
+  }
   if (!switched.ok || !isCurrent() || args.worker?.dispatchId !== args.dispatchId) {
     return UNMOVED
   }
-  const denied = prediction || onward?.cause === 'quota'
   const reason = terminalSwitchReasonOutcome(switched.value, adapter.label, denied)
   const freshLimit = recorded || recordOffHost()
   if (reason && !freshLimit) {
@@ -164,7 +181,7 @@ export async function continueLimitedTerminal(
     (adapter.followHostMove?.(root, account, originalCut.turnEndedAt, !!onward, true) ??
       terminal.hostAccount() !== account)
   if (agy && !ack) {
-    return UNMOVED
+    return refused()
   }
   const outcome = await moveLimitedTerminalPane({
     adapter,
@@ -192,5 +209,5 @@ export async function continueLimitedTerminal(
     originalId
   )
   trackTerminalSwitchContinued(adapter.provider, switched.value, outcome, deps.now() - turnEndedAt)
-  return outcome
+  return refused(outcome)
 }

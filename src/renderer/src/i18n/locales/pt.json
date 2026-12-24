@@ -29072,7 +29072,9 @@
       "historyCannotMove": "{{agent}} ficou sem uso disponível, mas este chat não pode continuar em outra conta. Inicie um novo chat para usar outra conta.",
       "onwardMoved": "{{from}} não está conectado. Alternado para {{to}}.",
       "onwardStopped": "{{from}} não está conectado e nenhuma outra conta de {{agent}} está pronta. Entre em {{from}} para continuar.",
-      "staysOnProfile": "Este chat permanece em {{from}}. Novos chats usam {{to}}."
+      "staysOnProfile": "Este chat permanece em {{from}}. Novos chats usam {{to}}.",
+      "externalLogin": "Este login não permite trocar de conta.",
+      "switchFailed": "Não foi possível trocar de conta."
     },
     "automaticSwitch": {
       "saveFailed": "Não foi possível salvar a troca automática de contas",

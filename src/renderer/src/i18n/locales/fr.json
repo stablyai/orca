@@ -28809,7 +28809,9 @@
       "historyCannotMove": "{{agent}} n’a plus de quota, mais ce chat ne peut pas continuer sur un autre compte. Démarrez un nouveau chat pour en utiliser un.",
       "onwardMoved": "Vous n’êtes pas connecté à {{from}}. Basculé sur {{to}}.",
       "onwardStopped": "Vous n’êtes pas connecté à {{from}} et aucun autre compte {{agent}} n’est prêt. Connectez-vous à {{from}} pour continuer.",
-      "staysOnProfile": "Ce chat reste sur {{from}}. Les nouveaux chats utilisent {{to}}."
+      "staysOnProfile": "Ce chat reste sur {{from}}. Les nouveaux chats utilisent {{to}}.",
+      "externalLogin": "Cette connexion ne permet pas de changer de compte.",
+      "switchFailed": "Impossible de changer de compte."
     },
     "automaticSwitch": {
       "saveFailed": "Impossible d’enregistrer le changement de compte automatique",

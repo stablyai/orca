@@ -4,7 +4,8 @@ import { agentJournalItemKey } from '../../../../../shared/agent-session/journal
 import type {
   AutomaticAccountSwitchResult,
   AutomaticSwitchAdapter,
-  AutomaticSwitchProvider
+  AutomaticSwitchProvider,
+  AutomaticSwitchStop
 } from '../../../../providers/accounts/automatic-switch-adapter'
 import { ACP_LAUNCH_SPECS } from '../../../../acp/launch/acp-launch-registry'
 import { acpStructuredAgentDefinition } from '../../../../acp/session/acp-structured-agent-definitions'
@@ -450,3 +451,92 @@ it.each([true, false])(
     expect(attempts(tracked).map((c) => c.reason)).toEqual(['not_eligible'])
   }
 )
+
+async function switchNotes(rig: Awaited<ReturnType<typeof createCodexSwitchRig>>) {
+  const { journal } = await rig.host.conversation(SESSION)
+  return (await readTestJournalSnapshot(journal)).items.flatMap((item) =>
+    item.body.kind === 'status' && item.itemId.includes('automatic-switch') ? [item.body.text] : []
+  )
+}
+const LOGIN = "This login can't switch accounts."
+const FAILED = "Couldn't switch accounts."
+
+it.each<[AutomaticSwitchStop | 'throws', string, string[]]>([
+  ['external_login', 'acct-a', [LOGIN]],
+  ['source_unknown', 'auth:gemini-api-key', [LOGIN]],
+  ['could-not-check', 'acct-a', [FAILED]],
+  ['timeout', 'acct-a', [FAILED]],
+  ['switch_failed', 'acct-a', [FAILED]],
+  ['throws', 'acct-a', [FAILED]],
+  ['waiting', 'acct-a', []],
+  ['person_or_newer_work', 'auth:gemini-api-key', []],
+  ['source_unknown', 'acct-a', []]
+])('says once why a chat could not switch (%s on %s)', async (stopped, account, expected) => {
+  let now = NOW
+  let calls = 0
+  const rig = await createCodexSwitchRig({
+    now: () => now,
+    accountKey: () => account,
+    launchAccountId: () => account,
+    switchFn: async ({ stop }) => {
+      calls += 1
+      if (stopped === 'throws') {
+        throw new Error('switch broke')
+      }
+      return stop?.(stopped)
+    }
+  })
+  await rig.limitChat()
+  await rig.host.usageLimitContinue.tick()
+  expect(await rig.host.usageLimitContinue.awaitLimitSwitch(SESSION, turn)).toBe('stays')
+  expect(rig.host.usageLimitContinue.switchRefusal(SESSION, turn)).toBe(expected[0])
+  now += 301_000
+  await eventually(async () => {
+    await rig.host.usageLimitContinue.tick()
+    expect(calls).toBeGreaterThan(1)
+  })
+  expect(await switchNotes(rig)).toEqual(expected)
+})
+
+it('revises the line when a later attempt moves the chat, and never replaces a fuller reason', async () => {
+  let now = NOW
+  const answers: AutomaticSwitchAdapter['switch'][] = [
+    async ({ stop }) => stop?.('timeout'),
+    async ({ cuts }) => ({ reasons: [{ cut: cuts[0]!, reason: 'all-paused' }] }),
+    async ({ stop }) => stop?.('timeout'),
+    async ({ cuts }) => ({ ...cuts[0]!, movedTo: 'B' })
+  ]
+  let calls = 0
+  const rig = await createCodexSwitchRig({
+    now: () => now,
+    switchFn: (request) => answers[Math.min(calls++, 3)]!(request)
+  })
+  await rig.limitChat(48 * 3_600_000)
+  const paused = expect.stringContaining('your other accounts are paused')
+  for (const [index, expected] of [FAILED, paused, paused, 'Moved to B.'].entries()) {
+    await eventually(async () => {
+      await rig.host.usageLimitContinue.tick()
+      expect(calls).toBeGreaterThan(index)
+    })
+    expect(await switchNotes(rig)).toEqual([expected])
+    now += 301_000
+  }
+})
+
+it('takes the line back when the chat follows the host to another account', async () => {
+  let now = NOW
+  const rig = await createCodexSwitchRig({
+    now: () => now,
+    targetHold: () => (now < NOW + 5_000 ? NOW + 5_000 : undefined),
+    switchFn: async ({ stop }) => stop?.('timeout')
+  })
+  rig.moveHost()
+  await rig.limitChat()
+  await rig.host.usageLimitContinue.tick()
+  expect(await switchNotes(rig)).toEqual([FAILED])
+  now += 21_000
+  await eventually(async () => {
+    await rig.host.usageLimitContinue.tick()
+    expect(await switchNotes(rig)).toEqual([])
+  })
+})

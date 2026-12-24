@@ -279,6 +279,9 @@ export class StructuredAgentSessionUsageLimitContinue {
   awaitLimitSwitch = (id: string, turnItemId: string): Promise<AccountSwitchVerdict | null> =>
     this.deps.accountSwitch?.awaitSwitch(id, turnItemId) ?? Promise.resolve(null)
 
+  switchRefusal = (id: string, turnItemId: string): string | undefined =>
+    this.deps.accountSwitch?.refusalText(id, turnItemId)
+
   disposition = (id: string, turnItemId: string): Promise<UsageLimitCutDisposition> =>
     readUsageLimitCutDispositionForController(
       id,

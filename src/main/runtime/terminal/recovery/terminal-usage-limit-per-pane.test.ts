@@ -222,6 +222,25 @@ it.each(['restored', 'live', 'rejected', 'denied snapshot', 'denied journal'])(
   }
 )
 
+it.each([
+  ['external_login', "This login can't switch accounts."],
+  ['timeout', "Couldn't switch accounts."],
+  ['throws', "Couldn't switch accounts."],
+  ['person_or_newer_work', undefined]
+] as const)(
+  'gives a waiting coordinator the reason it could not switch (%s)',
+  async (why, text) => {
+    const h = harness(1)
+    h.switchAccount.mockImplementation(async ({ stop }) => {
+      if (why === 'throws') {
+        throw new Error('switch broke')
+      }
+      return stop?.(why)
+    })
+    expect(await h.stop(0)).toEqual({ outcome: 'unmoved', ...(text ? { reasonText: text } : {}) })
+  }
+)
+
 it('consumes an already-started rejection at the deadline', async () => {
   const rejected = Promise.reject(new Error('expired'))
   expect(await awaitWithinDeadline(rejected, 0, () => 0)).toEqual({ ok: false })

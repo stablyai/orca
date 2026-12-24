@@ -28526,7 +28526,9 @@
       "historyCannotMove": "Das Kontingent von {{agent}} ist erschöpft, aber dieser Chat kann nicht auf einem anderen Konto fortgesetzt werden. Starte einen neuen Chat, um eines zu nutzen.",
       "onwardMoved": "Bei {{from}} bist du nicht angemeldet. Zu {{to}} gewechselt.",
       "onwardStopped": "Bei {{from}} bist du nicht angemeldet, und kein anderes {{agent}}-Konto ist bereit. Melde dich bei {{from}} an, um fortzufahren.",
-      "staysOnProfile": "Dieser Chat bleibt bei {{from}}. Neue Chats verwenden {{to}}."
+      "staysOnProfile": "Dieser Chat bleibt bei {{from}}. Neue Chats verwenden {{to}}.",
+      "externalLogin": "Mit dieser Anmeldung ist kein Kontowechsel möglich.",
+      "switchFailed": "Kontowechsel fehlgeschlagen."
     },
     "automaticSwitch": {
       "saveFailed": "Automatischer Kontowechsel konnte nicht gespeichert werden",

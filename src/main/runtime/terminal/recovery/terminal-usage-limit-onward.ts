@@ -11,7 +11,8 @@ import type {
   AutomaticSwitchOnwardCause,
   AutomaticSwitchProvider,
   AutomaticSwitchTerminalLimit,
-  AutomaticSwitchTerminalPane
+  AutomaticSwitchTerminalPane,
+  HostAutomaticAccountSwitchRequest
 } from '../../../providers/accounts/automatic-switch-adapter'
 import {
   TERMINAL_LIMIT_FOLLOWUP_TIMEOUT_MS as FOLLOWUP_MS,
@@ -279,10 +280,11 @@ export async function runTerminalSwitch(args: {
   onwardAccount: string | undefined
   hostLaunchHome: TerminalUsageLimitDeps['hostLaunchHome']
   isCurrent: () => boolean
+  stop?: HostAutomaticAccountSwitchRequest['stop']
 }): Promise<AutomaticAccountSwitchResult | undefined> {
   const home = await args.hostLaunchHome(args.adapter.provider)
   if (!home || !args.isCurrent()) {
-    return undefined
+    return home ? undefined : args.stop?.('could-not-check')
   }
   const base = buildTerminalSwitchCut({ ...args, terminal: args.adapter.terminal!, home })
   const cut = withTerminalOnwardCut(
@@ -297,6 +299,7 @@ export async function runTerminalSwitch(args: {
       hostId: LOCAL_EXECUTION_HOST_ID,
       cuts: [cut],
       isCurrent: args.isCurrent,
+      stop: args.stop,
       commitAtCut: async (_trigger, run) => (args.isCurrent() ? run() : undefined)
     })
   )

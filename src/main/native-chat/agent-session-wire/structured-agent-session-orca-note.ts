@@ -70,7 +70,7 @@ export function createAutomaticSwitchNoteWriter(
   isOpen: (id: string) => boolean,
   onError: (error: unknown) => void
 ) {
-  const noted = new Map<string, { id: string; text: string }>()
+  const noted = new Map<string, { id: string; turn: string; text: string; refusal: boolean }>()
   const pendingMoved = new Map<
     string,
     { id: string; cut: HostUsageLimitCut; text: string; hop?: number }
@@ -83,22 +83,27 @@ export function createAutomaticSwitchNoteWriter(
     id: string,
     cut: HostUsageLimitCut,
     text: string,
-    hop?: number
+    hop?: number,
+    refusal = false
   ): Promise<boolean> => {
     const key = noteKey(id, cut, hop)
-    if (noted.get(key)?.text === text) {
+    const prior = noted.get(key)
+    // A refusal says less than any other note on this limit.
+    if (prior?.text === text || (refusal && prior && !prior.refusal)) {
       return true
     }
     const baseId = automaticSwitchNoteClientMessageId(cut.turnItemId)
     const clientMessageId = hop !== undefined ? `${baseId}:${hop}` : baseId
     try {
-      await writeStructuredAgentSessionOrcaNote(host, id, clientMessageId, {
-        kind: 'status',
-        text,
-        tone: 'notice',
-        presentation: AGENT_SESSION_TURN_NOTICE_PRESENTATION
-      })
-      noted.set(key, { id, text })
+      await (text
+        ? writeStructuredAgentSessionOrcaNote(host, id, clientMessageId, {
+            kind: 'status',
+            text,
+            tone: 'notice',
+            presentation: AGENT_SESSION_TURN_NOTICE_PRESENTATION
+          })
+        : removeStructuredAgentSessionOrcaNote(host, id, clientMessageId))
+      noted.set(key, { id, turn: cut.turnItemId, text, refusal })
       return true
     } catch (error) {
       onError(error)
@@ -106,6 +111,17 @@ export function createAutomaticSwitchNoteWriter(
     }
   }
   return {
+    refusalText: (id: string, turn: string): string | undefined =>
+      [...noted.values()].find((n) => n.refusal && n.id === id && n.turn === turn)?.text,
+    /** Takes back the refusals of chats that moved after all without a note of their own. */
+    retractRefusals: async (moved: readonly AutomaticAccountSwitchCut[]) => {
+      for (const { id, cut } of moved) {
+        const key = noteKey(id, cut)
+        if (noted.get(key)?.refusal && !pendingMoved.has(key) && !(await write(id, cut, ''))) {
+          pendingMoved.set(key, { id, cut, text: '' })
+        }
+      }
+    },
     flush: async (canWrite: () => boolean = () => true) => {
       for (const [key, entry] of noted) {
         if (!isOpen(entry.id)) {
@@ -123,7 +139,8 @@ export function createAutomaticSwitchNoteWriter(
     writeResult: async (
       result: AutomaticAccountSwitchResult,
       label: string,
-      canWriteReason: (cut: AutomaticAccountSwitchCut) => boolean
+      canWriteReason: (cut: AutomaticAccountSwitchCut) => boolean,
+      refusals: readonly { cut: AutomaticAccountSwitchCut; text: string }[] = []
     ): Promise<boolean> => {
       if (!('reasons' in result)) {
         const text =
@@ -211,6 +228,11 @@ export function createAutomaticSwitchNoteWriter(
             }
           }
           ok = ok && wrote
+        }
+      }
+      for (const { cut, text } of refusals) {
+        if (canWriteReason(cut)) {
+          ok = (await write(cut.id, cut.cut, text, undefined, true)) && ok
         }
       }
       return ok

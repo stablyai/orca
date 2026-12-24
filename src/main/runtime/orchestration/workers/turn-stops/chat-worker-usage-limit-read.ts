@@ -39,6 +39,10 @@ export async function awaitChatWorkerLimitSwitch(
   }
 }
 
+/** The short reason the chat shows for not switching accounts. */
+export const readChatWorkerSwitchRefusal = (sessionId: string, turnItemId: string) =>
+  getStructuredAgentSessionHost()?.usageLimitContinue?.switchRefusal?.(sessionId, turnItemId)
+
 /** Awaits any automatic account switch first; returns 'moved' when another account took over. */
 export async function readChatWorkerUsageLimitAfterSwitch(
   sessionId: string,

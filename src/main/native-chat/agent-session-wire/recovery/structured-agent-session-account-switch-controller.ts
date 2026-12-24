@@ -17,6 +17,7 @@ import type {
   AutomaticSwitchStop,
   AutomaticSwitchProvider
 } from '../../../providers/accounts/automatic-switch-adapter'
+import { automaticSwitchRefusals } from '../../../providers/accounts/automatic-switch-refusal'
 import { createAutomaticSwitchNoteWriter } from '../structured-agent-session-orca-note'
 import {
   createAccountSwitchVerdicts,
@@ -159,6 +160,7 @@ export function createAccountSwitchController(
         const deferredKeys = new Set<string>()
         const processedKeys = new Set<string>()
         let movedAny = false
+        const movedCuts: AutomaticAccountSwitchCut[] = []
         for (const { provider, adapter, cuts: batch } of switchBatches(adapters, cuts)) {
           const currentAfter = adapter.after()
           const candidates = batch.filter(
@@ -190,7 +192,10 @@ export function createAccountSwitchController(
               deferredKeys,
               processedKeys,
               released,
-              report
+              (c, didMove, key) => {
+                report(c, didMove, key)
+                movedCuts.push(...(didMove ? [c] : []))
+              }
             )
             movedAny ||= changed
           }
@@ -261,9 +266,15 @@ export function createAccountSwitchController(
             cut.cut.turnEndedAt > adapter.after() &&
             isCurrent(cut) &&
             (!!moved || attributionCurrent(cut.id))
+          const refusals = automaticSwitchRefusals(result, decided, stopped, failed)
           const wroteReasons =
-            result && 'reasons' in result && active()
-              ? await notes.writeResult(result, adapter.label, canNote)
+            !moved && (result || refusals.length) && active()
+              ? await notes.writeResult(
+                  result ?? { reasons: [] },
+                  adapter.label,
+                  canNote,
+                  refusals.filter(({ cut }) => !isMovedBySwitch(cut.id, cut.cut))
+                )
               : true
           if (moved) {
             skipped.delete(provider)
@@ -282,6 +293,7 @@ export function createAccountSwitchController(
             record(decided, report)
           }
         }
+        await notes.retractRefusals(movedCuts)
         await verdicts.reconcilePass(pendingAtStart, processedKeys, deferredKeys, released, {
           scopedSessionIds
         })
@@ -289,5 +301,5 @@ export function createAccountSwitchController(
       }
     }
   }
-  return { ...verdicts, begin, limits }
+  return { ...verdicts, begin, limits, refusalText: notes.refusalText }
 }
