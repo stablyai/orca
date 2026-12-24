@@ -1,5 +1,6 @@
 import type * as RuntimeRpcCallModule from '@/runtime/rpc/calls/runtime-rpc-call'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { RpcMethodName } from '../../../../../../shared/rpc-contract/rpc-params-catalog.generated'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import { CreateTerminalTabCommand } from '../../../../../../shared/rpc-contract/workspace-layout/workspace-layout-terminal-tab-params'
 import { layoutApplyTestTransport } from '@/runtime/workspace-layout/testing/layout-apply-test-transport.test-fixture'
@@ -20,7 +21,7 @@ vi.mock('@/runtime/rpc/calls/runtime-rpc-call', async (importOriginal) => {
   })
   async function callRuntimeRpc<TResult>(
     target: Parameters<typeof actual.callRuntimeRpc>[0],
-    method: string,
+    method: RpcMethodName,
     params?: unknown,
     options?: Parameters<typeof actual.callRuntimeRpc>[3]
   ): Promise<TResult> {
