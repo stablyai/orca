@@ -54,6 +54,14 @@ export function useBotRowCardKeyboard({
           }
           if (by === 'escape') {
             toRow()
+            // Offline the title is disabled and takes no focus, so the row around it does.
+            const title = nodes.trigger.current
+            const row = title?.matches(':disabled') && title.closest<HTMLElement>('[data-bot-item]')
+            if (row) {
+              row.tabIndex = -1
+              row.addEventListener('blur', () => row.removeAttribute('tabindex'), { once: true })
+              row.focus()
+            }
           }
         }
         root.onOpenChange(next)
