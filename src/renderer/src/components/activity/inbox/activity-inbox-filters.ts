@@ -13,18 +13,23 @@ import { needsActivityInboxAttention } from './activity-inbox-entry-state'
 
 export type { ActivityInboxStatusFilter }
 
+const NO_KEYS: ReadonlySet<string> = new Set()
+
 export function filterActivityInboxEntries(
   entries: readonly ActivityInboxEntry[],
   {
     unreadsOnly,
     keptWhileUnreadsOnly,
     statusFilter,
-    searchQuery
+    searchQuery,
+    leftNeedsYouItemKeys = NO_KEYS
   }: {
     unreadsOnly: boolean
     keptWhileUnreadsOnly: ReadonlySet<string>
     statusFilter: ActivityInboxStatusFilter
     searchQuery: string
+    /** Opened item rows a live host's fresh read confirms left Needs you; only the attention filter hides them. */
+    leftNeedsYouItemKeys?: ReadonlySet<string>
   }
 ): ActivityInboxEntry[] {
   return entries.filter((entry) => {
@@ -32,7 +37,7 @@ export function filterActivityInboxEntries(
       return false
     }
     return (
-      matchesActivityInboxStatusFilter(entry, statusFilter) &&
+      matchesActivityInboxStatusFilter(entry, statusFilter, leftNeedsYouItemKeys) &&
       matchesActivityInboxSearch(entry, searchQuery)
     )
   })
@@ -47,13 +52,17 @@ export function isListedUnderUnreads(
 
 export function matchesActivityInboxStatusFilter(
   entry: ActivityInboxEntry,
-  filter: ActivityInboxStatusFilter
+  filter: ActivityInboxStatusFilter,
+  leftNeedsYouItemKeys: ReadonlySet<string> = NO_KEYS
 ): boolean {
   if (filter === 'all') {
     return true
   }
-  if (entry.kind === 'access' || entry.kind === 'item') {
+  if (entry.kind === 'access') {
     return filter === 'attention'
+  }
+  if (entry.kind === 'item') {
+    return filter === 'attention' && !leftNeedsYouItemKeys.has(entry.key)
   }
   const status = activityThreadStatusId(entry.thread)
   switch (filter) {
