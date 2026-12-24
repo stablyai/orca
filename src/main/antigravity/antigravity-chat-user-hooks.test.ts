@@ -399,6 +399,11 @@ describe('syncAntigravityUserHooks', () => {
         Stop: [
           { type: 'command', powershell: 'pwsh -Command "& .\\hook.ps1 \'$env:HOOK_ARG\'"' },
           { type: 'command', powershell: "pwsh -Command \"& './my` hook.ps1' '$env:HOOK_ARG'\"" },
+          { type: 'command', powershell: 'powershell -Command "& \'./a`ehook.ps1\'"' },
+          {
+            type: 'command',
+            powershell: 'powershell -Command "Write-Host \'`e[31m\'; .\\hook.ps1"'
+          },
           { type: 'command', powershell: 'cmd.exe /c ".\\hook.cmd $env:HOOK_ARG"' },
           { type: 'command', command: 'if exist .\\ready .\\hook.cmd' },
           { type: 'command', command: 'if not exist .\\ready node .\\hook.mjs --cfg=.\\a.json' },
@@ -428,6 +433,11 @@ describe('syncAntigravityUserHooks', () => {
       {
         type: 'command',
         powershell: `pwsh -Command "& '${wp('my hook.ps1')}' '$env:HOOK_ARG'"`
+      },
+      { type: 'command', powershell: 'powershell -Command "& \'./a`ehook.ps1\'"' },
+      {
+        type: 'command',
+        powershell: `powershell -Command "Write-Host '\`e[31m'; & '${wp('hook.ps1')}'"`
       },
       {
         type: 'command',

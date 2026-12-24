@@ -132,7 +132,6 @@ const PS_DOUBLE_ESCAPES: Record<string, string> = {
   0: '\0',
   a: '\u0007',
   b: '\b',
-  e: '\u001b',
   f: '\f',
   n: '\n',
   r: '\r',
@@ -159,7 +158,12 @@ export function decodePowerShellDoubleQuoted(rawInner: string): {
       index += 2
       continue
     }
-    if (ch === '`' && next !== undefined && !(next === 'u' && rawInner[index + 2] === '{')) {
+    if (
+      ch === '`' &&
+      next !== undefined &&
+      next !== 'e' &&
+      !(next === 'u' && rawInner[index + 2] === '{')
+    ) {
       value += Object.hasOwn(PS_DOUBLE_ESCAPES, next) ? PS_DOUBLE_ESCAPES[next]! : next
       charStarts.push(index)
       charEnds.push(index + 2)
