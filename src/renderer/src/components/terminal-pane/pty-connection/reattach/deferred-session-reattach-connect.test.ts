@@ -63,6 +63,7 @@ import { startDeferredSessionReattach } from './deferred-session-reattach-connec
 import { startPaneThroughMainThenAttach } from '../spawn/main-pane-start-request'
 import { PANE_NOT_LIVE_ERROR } from '../../../../../../shared/terminal/pty/lifecycle/pane-attach-only-view'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+import type { SpawnDeferralReason } from '../../../../../../shared/terminal/pty/admission/spawn-admission-contract'
 
 const WORKTREE = 'repo::/wt'
 const TAB_ID = 'tab-1'
@@ -143,7 +144,7 @@ function makeSession(
         onData: () => {},
         onExit: () => {},
         onError,
-        onSpawnDeferred: (reason: string) => {
+        onSpawnDeferred: (reason: SpawnDeferralReason) => {
           session.pendingSpawnDeferral = reason
         }
       }
