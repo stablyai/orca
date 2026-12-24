@@ -21,9 +21,12 @@ import type {
   StructuredNotificationRead
 } from '../../../shared/notifications/notification-settings-types'
 import type { AgentSessionExecutionLocation } from '../../../shared/agent-session/lifecycle/agent-session-record'
+import type { AgentPopupDisplay } from '../../../shared/notifications/agent-popup'
 import type { AgentJournalCursor } from '../../../shared/agent-session/journal/agent-session-journal-identity'
 
 export type NotificationsApi = {
+  listPopupDisplays: () => Promise<AgentPopupDisplay[]>
+  onPopupDisplaysChanged: (callback: () => void) => () => void
   getDesktopAwayState: () => Promise<boolean | undefined>
   dispatch: (args: NotificationDispatchRequest) => Promise<NotificationDispatchResult>
   acknowledgeAttention: (

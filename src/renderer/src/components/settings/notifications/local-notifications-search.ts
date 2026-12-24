@@ -1,13 +1,40 @@
 import { translate } from '@/i18n/i18n'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 import type { Translate } from '@/i18n/use-translate'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { getRendererAppPlatform } from '@/app-shell/platform/renderer-app-platform'
 import { supportsUnreadIconBadge } from '@/app-shell/platform/unread-icon-badge-support'
 import type { SettingsSearchEntry } from '../search/settings-search'
 import { translateSearchKeyword } from '../search/settings-search-keywords'
 import { createHiddenWorkspacesSearchEntry } from './hidden-workspaces-search'
 
+export function supportsWindowsAgentPopups(): boolean {
+  return getRendererAppPlatform() === 'win32' && !isWebClientLocation()
+}
+
+export function getAgentStyleLabel(t: Translate): string {
+  return t('settings.notifications.agentStyle.label', 'Agent notification style')
+}
+
 const getLocalNotificationsCatalog = createLocalizedCatalog((): SettingsSearchEntry[] => [
+  ...(supportsWindowsAgentPopups()
+    ? [
+        {
+          title: getAgentStyleLabel(translate),
+          description: translate(
+            'settings.notifications.agentStyle.description',
+            'Orca popups show message previews over other apps, even when Windows banners are off. They skip Notification Center and the system sound.'
+          ),
+          keywords: [
+            translate('settings.notifications.agentStyle.system', 'Windows Notification Center'),
+            translate('settings.notifications.agentStyle.popup', 'Orca popups'),
+            translate('settings.notifications.agentStyle.display', 'Popup display'),
+            translate('settings.notifications.agentStyle.primary', 'Primary display'),
+            translate('settings.notifications.agentStyle.position', 'Popup position')
+          ]
+        }
+      ]
+    : []),
   {
     title: translate('auto.components.settings.notifications.search.machines', 'Machines'),
     description: translate(
@@ -156,10 +183,15 @@ const getLocalNotificationsCatalog = createLocalizedCatalog((): SettingsSearchEn
       'auto.components.settings.notifications.search.55ecae5b7e',
       'Send test notification'
     ),
-    description: translate(
-      'auto.components.settings.notifications.search.4e30b1925e',
-      'Trigger a sample desktop notification using the native delivery path.'
-    ),
+    description: supportsWindowsAgentPopups()
+      ? translate(
+          'settings.notifications.agentStyle.test',
+          'Preview the selected notification style.'
+        )
+      : translate(
+          'auto.components.settings.notifications.search.4e30b1925e',
+          'Trigger a sample desktop notification using the native delivery path.'
+        ),
     keywords: [
       ...translateSearchKeyword(
         'auto.components.settings.notifications.search.ca8faa40d7',

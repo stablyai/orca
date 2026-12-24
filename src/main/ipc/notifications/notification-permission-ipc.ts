@@ -1,4 +1,11 @@
-import { Notification, ipcMain } from 'electron'
+import { Notification, ipcMain, screen } from 'electron'
+import {
+  isAgentPopupDisplayId,
+  type AgentPopupDisplay
+} from '../../../shared/notifications/agent-popup'
+import { POPUP_DISPLAYS_CHANGED_CHANNEL } from '../../../shared/notifications/notification-channels'
+import { sendToAllFullWindows } from '../../window/app-window-routing'
+import { isFullTrustUIRendererMainFrame } from '../ui'
 import type { Store } from '../../persistence/loading-store/store'
 import type {
   NotificationDeliveryProbeResult,
@@ -16,11 +23,36 @@ import {
 
 type NotificationPermissionIpc = Pick<typeof ipcMain, 'handle'>
 
+let watchingDisplays = false
+
+function notifyDisplaysChanged(): void {
+  sendToAllFullWindows(POPUP_DISPLAYS_CHANGED_CHANNEL)
+}
+
 export function registerNotificationPermissionHandlers(
   store: Store,
   ipc: NotificationPermissionIpc = ipcMain
 ): void {
   resetNotificationPermissionEvidence()
+
+  ipc.handle('notifications:listPopupDisplays', (event): AgentPopupDisplay[] => {
+    if (process.platform !== 'win32' || !isFullTrustUIRendererMainFrame(event)) {
+      return []
+    }
+
+    // 화면 정보는 설정 창에서 요청할 때만 읽고 변경 알림에는 담지 않는다.
+    if (!watchingDisplays) {
+      screen.on('display-added', notifyDisplaysChanged)
+      screen.on('display-removed', notifyDisplaysChanged)
+      screen.on('display-metrics-changed', notifyDisplaysChanged)
+      watchingDisplays = true
+    }
+    const primaryId = screen.getPrimaryDisplay().id
+    return screen
+      .getAllDisplays()
+      .filter(({ id }) => isAgentPopupDisplayId(id))
+      .map(({ id, label }) => ({ id, label, primary: id === primaryId }))
+  })
 
   ipc.handle('notifications:openSystemSettings', (): void => {
     openNotificationSystemSettings()

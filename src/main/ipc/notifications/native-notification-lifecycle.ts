@@ -7,10 +7,18 @@ const retainedHistoryNotifications = new Map<Notification, () => void>()
 
 // Keep strong references so GC cannot discard displayed notifications and click handlers.
 export const activeNotifications = new Set<Notification>()
-export const activeNotificationsById = new Map<
-  string,
-  { notification: Notification; release: () => void }
->()
+export const activeNotificationsById = new Map<string, () => void>()
+
+export function trackDesktopNotification(id: string | undefined, close: () => void): () => void {
+  if (id) {
+    activeNotificationsById.set(id, close)
+  }
+  return () => {
+    if (id && activeNotificationsById.get(id) === close) {
+      activeNotificationsById.delete(id)
+    }
+  }
+}
 
 export function retainNotificationUntilRelease(
   notification: Notification,

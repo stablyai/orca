@@ -1064,6 +1064,30 @@
           "memory": "메모리"
         }
       },
+      "agentStyle": {
+        "enabled": "백그라운드에서 발생한 이벤트를 데스크톱 알림으로 받습니다.",
+        "label": "에이전트 알림 방식",
+        "system": "Windows 알림 센터",
+        "popup": "Orca 내장 알림",
+        "systemHelp": "Windows에서 알림 배너를 표시할 모니터와 위치를 관리합니다.",
+        "display": "표시 모니터",
+        "position": "표시 위치",
+        "window": "작업 창이 있는 모니터",
+        "primary": "주 모니터",
+        "displayName": "{{number}}. {{name}}",
+        "primaryName": "{{name}} (주 모니터)",
+        "unnamed": "모니터 {{number}}",
+        "unavailable": "선택한 모니터 연결 끊김",
+        "loading": "모니터 목록 불러오는 중",
+        "loadError": "모니터 목록을 불러오지 못했습니다",
+        "fallback": "선택한 모니터를 다시 연결할 때까지 새 알림은 주 모니터에 표시됩니다.",
+        "topLeft": "왼쪽 위",
+        "topRight": "오른쪽 위",
+        "bottomLeft": "왼쪽 아래",
+        "bottomRight": "오른쪽 아래",
+        "description": "Windows 배너를 꺼도 다른 앱 위에 메시지 미리보기가 표시됩니다. Orca 팝업은 알림 센터에 남지 않으며 시스템 알림음이 울리지 않습니다.",
+        "test": "선택한 방식으로 테스트 알림을 표시합니다."
+      },
       "dockUnreadBadge": {
         "label": "Dock 아이콘에 읽지 않은 항목 수 표시",
         "taskbarLabel": "작업 표시줄 아이콘에 읽지 않은 항목 수 표시",

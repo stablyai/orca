@@ -3,6 +3,10 @@ import type {
   OnboardingOutcome,
   OnboardingState
 } from '../../../shared/onboarding/onboarding-state-types'
+import {
+  AGENT_POPUP_POSITIONS,
+  isAgentPopupDisplayId
+} from '../../../shared/notifications/agent-popup'
 import type { NotificationSettings } from '../../../shared/notifications/notification-settings-types'
 import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
 import { getDefaultNotificationSettings } from '../../../shared/notifications/notification-settings-defaults'
@@ -39,6 +43,7 @@ export function normalizeNotificationSettings(value: unknown): NotificationSetti
           : typeof candidate.customSoundPath === 'string'
             ? 'custom'
             : defaults.customSoundId
+  const display = candidate.windowsAgentPopupDisplay
   const rawVolume = candidate.customSoundVolume
   const customSoundVolume =
     typeof rawVolume === 'number' && Number.isFinite(rawVolume)
@@ -49,6 +54,15 @@ export function normalizeNotificationSettings(value: unknown): NotificationSetti
     typeof raw === 'boolean' ? raw : fallback
   return {
     enabled: booleanOr(candidate.enabled, defaults.enabled),
+    windowsAgentPopups: booleanOr(candidate.windowsAgentPopups, defaults.windowsAgentPopups),
+    // 연결이 끊겨도 저장한 화면 ID는 재연결에 쓴다.
+    windowsAgentPopupDisplay:
+      display === 'primary' || isAgentPopupDisplayId(display)
+        ? display
+        : defaults.windowsAgentPopupDisplay,
+    windowsAgentPopupPosition:
+      AGENT_POPUP_POSITIONS.find((corner) => corner === candidate.windowsAgentPopupPosition) ??
+      defaults.windowsAgentPopupPosition,
     agentTaskComplete: booleanOr(candidate.agentTaskComplete, defaults.agentTaskComplete),
     // Upgrades inherit the old shared toggle so turning completions off never starts new alerts.
     agentNeedsInput: booleanOr(
@@ -108,9 +122,14 @@ export function persistedNotificationSettingsRepaired(
   const raw = value as Record<string, unknown>
   return Object.entries(normalized).some(
     ([key, normalizedValue]) =>
-      // Why: a missing Dock flag reads as off; writing it alone is not worth an upgrade-time profile save.
-      !(key === 'dockUnreadBadge' && raw[key] === undefined) &&
-      !sameNotificationSettingValue(raw[key], normalizedValue)
+      // 이전 프로필에 없는 로컬 옵션은 기본값만으로 다시 저장하지 않는다.
+      !(
+        raw[key] === undefined &&
+        (key === 'dockUnreadBadge' ||
+          key === 'windowsAgentPopups' ||
+          key === 'windowsAgentPopupDisplay' ||
+          key === 'windowsAgentPopupPosition')
+      ) && !sameNotificationSettingValue(raw[key], normalizedValue)
   )
 }
 

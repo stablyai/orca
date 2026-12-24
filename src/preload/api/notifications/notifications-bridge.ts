@@ -1,6 +1,9 @@
 import { ipcRenderer } from 'electron'
 import { subscribeToIpc } from '../subscribe-to-ipc'
-import { NOTIFICATION_PLAY_SOUND_REQUESTED_CHANNEL } from '../../../shared/notifications/notification-channels'
+import {
+  NOTIFICATION_PLAY_SOUND_REQUESTED_CHANNEL,
+  POPUP_DISPLAYS_CHANGED_CHANNEL
+} from '../../../shared/notifications/notification-channels'
 import type {
   NotificationAttentionAcknowledgement,
   NotificationDispatchRequest,
@@ -33,6 +36,9 @@ function disposeCachedNotificationSound(): void {
 }
 
 export const notificationsApi = {
+  listPopupDisplays: () => ipcRenderer.invoke('notifications:listPopupDisplays'),
+  onPopupDisplaysChanged: (callback) =>
+    subscribeToIpc(POPUP_DISPLAYS_CHANGED_CHANNEL, () => callback()),
   getDesktopAwayState: (): Promise<boolean | undefined> =>
     ipcRenderer.invoke('notifications:getDesktopAwayState'),
   dispatch: (args: Record<string, unknown>): Promise<NotificationDispatchResult> =>
