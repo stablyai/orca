@@ -30976,6 +30976,13 @@
       "recent": "最近的链接",
       "clearRecent": "清除",
       "invalid": "请输入不含空格的完整链接，例如 https://example.com 或 myapp://path"
+    },
+    "frame": {
+      "label": "设备边框",
+      "match": "匹配设备",
+      "ios": "iOS",
+      "android": "Android",
+      "none": "无边框"
     }
   },
   "ephemeralVm": {

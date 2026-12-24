@@ -30911,6 +30911,13 @@
       "recent": "Letzte Links",
       "clearRecent": "Löschen",
       "invalid": "Gib einen vollständigen Link ohne Leerzeichen ein, z. B. https://example.com oder myapp://path."
+    },
+    "frame": {
+      "label": "Geräterahmen",
+      "match": "Wie Gerät",
+      "ios": "iOS",
+      "android": "Android",
+      "none": "Kein Rahmen"
     }
   },
   "ephemeralVm": {

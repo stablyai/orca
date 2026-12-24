@@ -30945,6 +30945,13 @@
       "recent": "最近のリンク",
       "clearRecent": "クリア",
       "invalid": "https://example.com や myapp://path のように、スペースを含まない完全なリンクを入力してください。"
+    },
+    "frame": {
+      "label": "デバイスフレーム",
+      "match": "デバイスに合わせる",
+      "ios": "iOS",
+      "android": "Android",
+      "none": "フレームなし"
     }
   },
   "ephemeralVm": {

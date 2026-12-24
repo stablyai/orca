@@ -31540,6 +31540,13 @@
       "recent": "Liens récents",
       "clearRecent": "Effacer",
       "invalid": "Saisissez un lien complet sans espaces, comme https://example.com ou myapp://path."
+    },
+    "frame": {
+      "label": "Cadre de l'appareil",
+      "match": "Selon l'appareil",
+      "ios": "iOS",
+      "android": "Android",
+      "none": "Sans cadre"
     }
   },
   "ephemeralVm": {

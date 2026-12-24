@@ -30945,6 +30945,13 @@
       "recent": "최근 링크",
       "clearRecent": "지우기",
       "invalid": "https://example.com 또는 myapp://path처럼 공백 없는 전체 링크를 입력하세요."
+    },
+    "frame": {
+      "label": "기기 프레임",
+      "match": "기기에 맞춤",
+      "ios": "iOS",
+      "android": "Android",
+      "none": "프레임 없음"
     }
   },
   "ephemeralVm": {
