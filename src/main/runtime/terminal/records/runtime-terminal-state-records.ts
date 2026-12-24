@@ -183,6 +183,12 @@ export type RuntimePtyWorktreeRecord = RuntimeTerminalTailState & {
     /** When OSC 7501 first reported blocked on sign-in: input would go to the login menu. */
     programSignInRequiredSince?: number
   } | null
+  /** The agent whose ready screen, not a report, set lastAgentStatus idle: a shell it exits to can leave that standing. */
+  screenIdleAgent?: 'command-code' | null
+  /** Fresh foreground reads since the last new mail that did not name `screenIdleAgent`. */
+  screenIdleRefusals?: number
+  /** The last fresh foreground read did not name `screenIdleAgent`. */
+  screenIdleUnnamed?: boolean
   lastAgentStatusStartedAtEpochMs: number | null
   /** When lastAgentStatus last turned working: a later title turn starts after an earlier Done. */
   lastAgentStatusWorkingStartedAtEpochMs?: number | null
@@ -208,6 +214,8 @@ export type RuntimePtyWorktreeRecord = RuntimeTerminalTailState & {
   /** The name a launch or a rename gave this terminal: display only, never title evidence (#20626). */
   manualTitle?: string | null
   lastOutputAt: number | null
+  /** When output last carried text: a repeated title moves only `lastOutputAt`. */
+  lastTextOutputAt?: number
   /** When main began receiving a stream that had printed nothing yet; silence since then is measured quiet. */
   outputObservedSince?: number | null
   /** See terminal-command-paint.ts; absent until the pane's first output, and again after a gap or a new process. */

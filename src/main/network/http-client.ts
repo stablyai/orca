@@ -1,10 +1,13 @@
 import type { Session } from 'electron'
 import {
   buildConfiguredProxyEnv,
+  normalizeProxyBypassRules,
   normalizeProxyUrl,
   type NetworkProxySettings
 } from '../../shared/network/network-proxy'
+import { matchesProxyBypassRules } from '../../shared/network/proxy-bypass-rules'
 import { fetchWithNodeEnvProxy } from './node-env-proxy-fetch'
+import { directFetchWithOsTrust } from './node-system-ca'
 
 /** Desktop uses Chromium proxy/TLS state without ambient session cookies (use fetchFromPartition for isolated cookie jars); headless hosts use Node/environment defaults.
  * Callers must consume or cancel response bodies: unread undici bodies can crash the process. */
@@ -35,6 +38,14 @@ export type MainHttpClient = {
   partitionSession?(partition: string): Session
 }
 
+// Empty rules never match: link previews pass none and must not reach loopback directly.
+function isBypassedByRules(proxy: NetworkProxySettings, url: string): boolean {
+  const rules = normalizeProxyBypassRules(proxy.httpProxyBypassRules)
+  const { hostname, port, protocol } = new URL(url)
+  const target = { host: hostname, port: Number(port) || (protocol === 'https:' ? 443 : 80) }
+  return rules !== '' && matchesProxyBypassRules(target, rules, 'no-proxy')
+}
+
 async function fetchThroughNodeProxy(
   proxy: NetworkProxySettings,
   url: string,
@@ -45,19 +56,21 @@ async function fetchThroughNodeProxy(
     throw new Error('Proxy settings are invalid')
   }
   const proxyUrl = new URL(normalized.value)
-  // Fail closed: node env proxy fetch only tunnels HTTP/HTTPS proxies; never fall back to direct fetch for SOCKS etc.
+  const { beforeSend, ...requestInit } = init ?? {}
+  // Fail closed: node env proxy fetch only tunnels HTTP/HTTPS proxies; only bypassed targets may skip SOCKS etc.
   if (proxyUrl.protocol !== 'http:' && proxyUrl.protocol !== 'https:') {
+    if (isBypassedByRules(proxy, url)) {
+      // A followed redirect could leave the bypassed host without the proxy.
+      const redirect = requestInit.redirect === 'manual' ? 'manual' : 'error'
+      return directFetchWithOsTrust(url, { ...requestInit, redirect }, beforeSend)
+    }
     throw new Error(`Unsupported proxy protocol for headless fetch: ${proxyUrl.protocol}`)
   }
   const port = proxyUrl.port ? Number(proxyUrl.port) : proxyUrl.protocol === 'https:' ? 443 : 80
   if (!Number.isInteger(port) || port < 1 || port > 65535) {
     throw new Error('Proxy settings are invalid')
   }
-  if (init?.beforeSend) {
-    const { beforeSend, ...requestInit } = init
-    return fetchWithNodeEnvProxy(url, requestInit, buildConfiguredProxyEnv(proxy), beforeSend)
-  }
-  return fetchWithNodeEnvProxy(url, init, buildConfiguredProxyEnv(proxy))
+  return fetchWithNodeEnvProxy(url, requestInit, buildConfiguredProxyEnv(proxy), beforeSend)
 }
 
 const nodeHttpClient: MainHttpClient = {
