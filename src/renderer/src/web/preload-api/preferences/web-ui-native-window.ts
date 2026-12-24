@@ -31,6 +31,7 @@ export function createWebUiNativeWindowApi() {
     setShortcutRecorderFocused: () => {},
     setSandboxedFrameFocused: () => {},
     onRichMarkdownContextCommand: () => noopUnsubscribe,
+    onToggleTabGroupMaximize: () => noopUnsubscribe,
     onFullscreenChanged: () => noopUnsubscribe,
     minimize: () => {},
     maximize: () => {},
