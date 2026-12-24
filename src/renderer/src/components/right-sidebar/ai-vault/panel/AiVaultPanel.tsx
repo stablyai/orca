@@ -303,6 +303,10 @@ export default function AiVaultPanel({
         adjustmentCount={viewAdjustmentCount}
         searchInputRef={searchInputRef}
         headerAction={headerAction}
+        sessions={filteredSessions}
+        getSessionResumeInChat={getSessionResumeInChat}
+        getSessionWorktreeInfo={getSessionWorktreeInfo}
+        getOriginalPaneTarget={paneActions.getOriginalPaneTarget}
         onSearchKeyDown={
           keyboardRows ? (event) => listKeyboardRef.current?.handleKeyDown(event) : undefined
         }

@@ -3,6 +3,7 @@ import {
   FileJson,
   FolderOpen,
   LocateFixed,
+  LayoutPanelLeft,
   MessageSquarePlus,
   PanelTopOpen,
   Play,
@@ -23,6 +24,7 @@ export function SessionActionMenuItems({
   onResume,
   onContinueInNewSession,
   onResumeInNewChat,
+  onResumeInNewWorkspace,
   onResumeInNewCli,
   onJumpToOriginalPane,
   showJumpToWorktree,
@@ -45,6 +47,8 @@ export function SessionActionMenuItems({
   onResume: () => void
   onContinueInNewSession?: () => void
   onResumeInNewChat?: () => void
+  // Folder projects only for folder-bound agents: see ai-vault-session-resume-in-new-workspace.
+  onResumeInNewWorkspace?: () => void
   // Offered only on rows native chat owns, where it forks: see ai-vault-session-cli-fork.
   onResumeInNewCli?: () => void
   onJumpToOriginalPane?: () => void
@@ -73,6 +77,7 @@ export function SessionActionMenuItems({
     showJumpToWorktree ||
     !resumeHidden ||
     onResumeInNewChat ||
+    onResumeInNewWorkspace ||
     onResumeInNewCli ||
     onCopyResume
   )
@@ -115,6 +120,15 @@ export function SessionActionMenuItems({
         onResumeInNewChat={onResumeInNewChat}
         onResumeInNewCli={onResumeInNewCli}
       />
+      {onResumeInNewWorkspace ? (
+        <Item onSelect={onResumeInNewWorkspace}>
+          <LayoutPanelLeft className="size-3.5" />
+          {t(
+            'auto.components.right.sidebar.AiVaultSessionRow.resumeInNewWorkspace',
+            'Resume in New Workspace'
+          )}
+        </Item>
+      ) : null}
       {onCopyResume ? (
         <Item onSelect={onCopyResume}>
           <Copy className="size-3.5" />

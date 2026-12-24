@@ -66,7 +66,7 @@ export async function resumeAiVaultSessionInNewChat(
   worktreeId: string,
   requestId: string,
   replacing?: AiVaultChatReplacement
-): Promise<void> {
+): Promise<StructuredAgentLaunchSettlement | null> {
   try {
     const recordingHost = parseRoutableExecutionHostId(session.executionHostId)
     // The owner listener already verified the prepared session's exact workspace and host.
@@ -93,7 +93,7 @@ export async function resumeAiVaultSessionInNewChat(
     if (send) {
       const { sessionId } = await prepared
       await send({ action: 'resume', agent: rowAgent, sessionId }, requestId)
-      return
+      return null
     }
     const intent = replacing ? undefined : watchChatOpenIntent()
     let stopIntentOnReturn = true
@@ -104,10 +104,10 @@ export async function resumeAiVaultSessionInNewChat(
       ])
       if (replacing?.current?.() === false) {
         replacing.onSettled(null)
-        return
+        return null
       }
       if (intent?.moved()) {
-        return
+        return null
       }
       const plan = adoptAgentSessionLaunchVerdict({
         route: 'structured-native-chat',
@@ -166,56 +166,56 @@ export async function resumeAiVaultSessionInNewChat(
       })
       if (!launch) {
         replacing?.onSettled(null)
-        return
+        return null
       }
       stopIntentOnReturn = false
-      void launch.settlement.then(async (settlement) => {
-        const moved = intent?.moved() ?? false
-        intent?.stop()
-        const state = useAppStore.getState()
-        const selectionUnchanged =
-          state.activeWorktreeId === selection.activeWorktreeId &&
-          state.activeWorkspaceExecutionHostId === selection.activeWorkspaceExecutionHostId &&
-          state.activeView === selection.activeView &&
-          state.worktreeNavHistory === selection.worktreeNavHistory &&
-          state.worktreeNavHistoryIndex === selection.worktreeNavHistoryIndex &&
-          resolveWebSessionVisibleTabId(state, selection.activeWorktreeId ?? '') ===
-            resolveWebSessionVisibleTabId(selection, selection.activeWorktreeId ?? '')
-        if (
-          waitForCreate &&
-          settlement.kind === 'structured' &&
-          !moved &&
-          state.activeWorktreeId !== worktreeId &&
-          selectionUnchanged
-        ) {
-          activateAiVaultResumeWorkspace(worktreeId, executionHostId)
-        }
-        const handled = replacing?.onSettled(settlement) === true
-        if (settlement.kind === 'failed' && !settlement.notified && !handled) {
-          const owner = !replacing && structuredLaunchConversationOwner(settlement.error)
-          if (owner) {
-            if (
-              moved ||
-              (waitForCreate && selection.activeWorktreeId !== worktreeId && !selectionUnchanged)
-            ) {
-              dropChat()
-              return
-            }
-            const openOwner = async (): Promise<void> => {
-              const opened = await activateAiVaultStructuredSession(
-                { structuredSession: owner },
-                { retry: openOwner, onSuperseded: dropChat },
-                workspaceOwner.target
-              )
-              if (opened) {
-                dropChat()
-              }
-            }
-            return openOwner()
+      const settlement = await launch.settlement
+      const moved = intent?.moved() ?? false
+      intent?.stop()
+      const state = useAppStore.getState()
+      const selectionUnchanged =
+        state.activeWorktreeId === selection.activeWorktreeId &&
+        state.activeWorkspaceExecutionHostId === selection.activeWorkspaceExecutionHostId &&
+        state.activeView === selection.activeView &&
+        state.worktreeNavHistory === selection.worktreeNavHistory &&
+        state.worktreeNavHistoryIndex === selection.worktreeNavHistoryIndex &&
+        resolveWebSessionVisibleTabId(state, selection.activeWorktreeId ?? '') ===
+          resolveWebSessionVisibleTabId(selection, selection.activeWorktreeId ?? '')
+      if (
+        waitForCreate &&
+        settlement.kind === 'structured' &&
+        !moved &&
+        state.activeWorktreeId !== worktreeId &&
+        selectionUnchanged
+      ) {
+        activateAiVaultResumeWorkspace(worktreeId, executionHostId)
+      }
+      const handled = replacing?.onSettled(settlement) === true
+      if (settlement.kind === 'failed' && !settlement.notified && !handled) {
+        const owner = !replacing && structuredLaunchConversationOwner(settlement.error)
+        if (owner) {
+          if (
+            moved ||
+            (waitForCreate && selection.activeWorktreeId !== worktreeId && !selectionUnchanged)
+          ) {
+            dropChat()
+            return settlement
           }
-          notifyAiVaultSessionResumeInChatFailure(settlement.error, rowAgent)
+          const openOwner = async (): Promise<void> => {
+            const opened = await activateAiVaultStructuredSession(
+              { structuredSession: owner },
+              { retry: openOwner, onSuperseded: dropChat },
+              workspaceOwner.target
+            )
+            if (opened) {
+              dropChat()
+            }
+          }
+          return await openOwner().then(() => settlement)
         }
-      })
+        notifyAiVaultSessionResumeInChatFailure(settlement.error, rowAgent)
+      }
+      return settlement
     } finally {
       if (stopIntentOnReturn) {
         intent?.stop()
@@ -224,6 +224,7 @@ export async function resumeAiVaultSessionInNewChat(
   } catch (error) {
     notifyAiVaultSessionResumeInChatFailure(error, rowAgent)
     replacing?.onSettled(null)
+    return null
   }
 }
 

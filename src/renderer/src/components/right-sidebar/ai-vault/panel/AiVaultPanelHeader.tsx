@@ -6,8 +6,13 @@ import { useTranslate } from '@/i18n/use-translate'
 import type {
   AiVaultAgent,
   AiVaultGroup,
-  AiVaultScope
+  AiVaultScope,
+  AiVaultSession
 } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
+import type { AiVaultSessionWorktreeInfo } from '../../../../../../shared/ai-vault/session-display/ai-vault-session-worktree'
+import type { AiVaultOriginalPaneTarget } from '../session-actions/ai-vault-original-pane'
+import type { AiVaultResumeInChatEligibility } from '../session-actions/ai-vault-session-resume-in-chat'
+import { AiVaultSplitChatsAction } from './AiVaultSplitChatsAction'
 import type { ExecutionHostScope } from '../../../../../../shared/execution-host/execution-host'
 import { VaultHostScopeMenu, VaultScopeSwitch, VaultViewMenu } from './AiVaultPanelControls'
 import type { AiVaultHostScopeOption } from '../scope/ai-vault-host-scope'
@@ -30,6 +35,10 @@ type AiVaultPanelHeaderProps = {
   adjustmentCount: number
   searchInputRef?: Ref<HTMLInputElement>
   headerAction?: ReactNode
+  sessions?: readonly AiVaultSession[]
+  getSessionResumeInChat?: (session: AiVaultSession) => AiVaultResumeInChatEligibility
+  getSessionWorktreeInfo?: (session: AiVaultSession) => AiVaultSessionWorktreeInfo | null
+  getOriginalPaneTarget?: (session: AiVaultSession) => AiVaultOriginalPaneTarget | null
   /** Sees search keys first; a handled key is default-prevented. */
   onSearchKeyDown?: (event: KeyboardEvent<HTMLInputElement>) => void
   onQueryChange: (query: string) => void
@@ -62,6 +71,10 @@ export function AiVaultPanelHeader({
   adjustmentCount,
   searchInputRef,
   headerAction,
+  sessions,
+  getSessionResumeInChat,
+  getSessionWorktreeInfo,
+  getOriginalPaneTarget,
   onSearchKeyDown,
   onQueryChange,
   onScopeChange,
@@ -143,6 +156,15 @@ export function AiVaultPanelHeader({
               <RefreshCw className="size-3" />
             )}
           </Button>
+          {sessions && getSessionResumeInChat && getSessionWorktreeInfo && getOriginalPaneTarget ? (
+            <AiVaultSplitChatsAction
+              sessions={sessions}
+              getSessionResumeInChat={getSessionResumeInChat}
+              getSessionWorktreeInfo={getSessionWorktreeInfo}
+              getOriginalPaneTarget={getOriginalPaneTarget}
+              hidden={searching}
+            />
+          ) : null}
           {headerAction}
         </div>
       </div>
