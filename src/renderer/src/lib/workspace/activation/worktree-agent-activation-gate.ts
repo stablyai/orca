@@ -1,6 +1,6 @@
 import { sleepingAgentRecordIndex } from '@/store/terminals/sleep/sleeping-agent-record-index'
 import { useAppStore } from '@/store/index'
-import { queueWorktreeActivation } from './worktree-activation-queue'
+import { queueWorktreeActivation, type MobileWake } from './worktree-activation-queue'
 import type { PtyListedSession } from '../../../../../shared/terminal/pty/lifecycle/pty-listed-session'
 import {
   parsePtySessionId,
@@ -294,7 +294,7 @@ export async function runWorktreeAgentActivationGate(
 
 export function gateWorktreeAgentActivation(
   worktreeId: string,
-  wake?: ResumeSleepingAgentSessionsOptions
+  wake?: MobileWake
 ): Promise<WorktreeAgentActivationOutcome> {
   return queueWorktreeActivation(
     worktreeId,

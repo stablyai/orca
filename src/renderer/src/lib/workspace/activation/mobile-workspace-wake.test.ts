@@ -46,6 +46,7 @@ function setupWake(result?: 'repeated' | 'live session' | 'unavailable inventory
   vi.stubGlobal('window', {
     dispatchEvent: () => true,
     api: {
+      worktrees: { retireStrandedSleepRecord: async () => undefined },
       runtime: {
         call: async ({ method }: { method: string }) => {
           if (method === 'layout.apply') {
@@ -234,6 +235,46 @@ it.each(['desktop', 'phone', 'joined', 'refresh'] as const)(
     expect(Boolean(state.sleepingAgentSessionsByPaneKey[secondKey])).toBe(caller === 'phone')
   }
 )
+
+it('recovers a newly stranded tab on desktop without adding it to a blocked phone wake', async () => {
+  const { started, firstInventory } = setupWake()
+  const state = useAppStore.getState()
+  const tab = state.createTab(worktreeId, undefined, undefined, {
+    activate: false,
+    recordInteraction: false
+  })
+  const placedKey = `${tab.id}:2298d567-252a-4291-8aa6-0284dd520d69`
+  const original = state.sleepingAgentSessionsByPaneKey[paneKey]!
+  useAppStore.setState({
+    sleepingAgentSessionsByPaneKey: {
+      [paneKey]: original,
+      [placedKey]: {
+        ...original,
+        paneKey: placedKey,
+        tabId: tab.id,
+        origin: 'worktree-sleep',
+        capturedAt: 200,
+        providerSession: { key: 'session_id', id: 'placed' }
+      }
+    }
+  })
+  const pending = wakeSleepingAgentsForWorktreeInBackground(worktreeId)
+  await started.promise
+  await switchAway()
+  firstInventory.resolve([])
+  await expect(pending).resolves.toBe('blocked')
+
+  // The preserved tab vanished while away. Only desktop recovery now owns this record.
+  useAppStore.setState({ tabsByWorktree: { [worktreeId]: [] } })
+  returnHome()
+  await expect(gateWorktreeAgentActivation(worktreeId)).resolves.toBe('resumed')
+  const { tabsByWorktree, pendingStartupByTabId } = useAppStore.getState()
+  const sessionId = (id: string) => pendingStartupByTabId[id]?.resumeProviderSession?.id
+  const restored = (tabsByWorktree[worktreeId] ?? []).map((tab) => sessionId(tab.id))
+  expect(restored.sort()).toEqual(['mobile-test', 'placed'])
+  const mounted = takePendingBackgroundTerminalWorktreeMount(worktreeId)
+  expect(mounted?.tabIds?.map(sessionId)).toEqual(['mobile-test'])
+})
 
 it('does not attach an abandoned wake to a replacement session in the same pane', async () => {
   const { started, firstInventory } = setupWake()
