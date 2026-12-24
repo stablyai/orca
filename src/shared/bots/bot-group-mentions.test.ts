@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { formatNativeChatFileReference } from '../native-chat/input/composer/agent-image-paste'
 import {
   botGroupAudience,
+  botGroupDraftAudience,
   botGroupQuotedReplyDraft,
   botGroupReplyDraft,
   botGroupReplyMentions
@@ -211,4 +212,36 @@ describe('a member @Name glued to Korean, Japanese or Chinese text', () => {
       expect(replyTo(text, roster)).toEqual(reply)
     }
   })
+})
+
+describe('code the renderer shows verbatim addresses no one', () => {
+  const everyone = {
+    members: [
+      { botId: 'bot-alice', sessionId: 'session-alice' },
+      { botId: 'bot-bob', sessionId: 'session-bob' },
+      { botId: 'bot-carol', sessionId: 'session-carol' }
+    ],
+    replyMode: { kind: 'all' as const }
+  }
+  const roster = [...bots, { id: 'bot-carol', name: 'Carol' }]
+
+  it.each([
+    'Heads up ``@everyone`` about this, @Bob can you take it?',
+    'Take ``@Alice and `@Bob` inside`` too, @Bob please',
+    'Example:\n\n    @everyone please review\n\n@Bob can you check this?',
+    'Example:\n\n\t@everyone please review\n\n@Bob can you check this?'
+  ])('only reaches @Bob in %j', (text) => {
+    expect(botGroupAudience(text, everyone, roster)).toEqual(['bot-bob'])
+    expect(botGroupDraftAudience(text, everyone, roster)).toEqual({
+      ids: ['bot-bob'],
+      addressed: true
+    })
+  })
+
+  it.each(['Steps:\n    - @Bob please check', '1. Steps:\n    - @Bob please check'])(
+    'still reads a mention in an indented line that is prose: %j',
+    (text) => {
+      expect(botGroupAudience(text, everyone, roster)).toEqual(['bot-bob'])
+    }
+  )
 })

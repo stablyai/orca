@@ -3,6 +3,7 @@ import { replaceImageReferences } from '../native-chat/attachments/native-chat-i
 import { NATIVE_CHAT_QUOTED_FILE_REFERENCE } from '../native-chat/input/composer/agent-image-paste'
 import type { BotGroup, BotGroupRemoteMember } from './bot-group-schema'
 import { botGroupCompactCommand } from './bot-group-compact-command'
+import { blankUnrenderedCode } from './bot-group-mention-code'
 import { addressBotReply } from './bot-group-reply-address'
 import { BotFailureError } from './bot-failure-copy'
 
@@ -166,7 +167,7 @@ export function roomMentions(
   unaddressed = UNADDRESSED_TEXT
 ): BotGroupMention[] {
   return botGroupMentions(
-    text.replace(QUOTED_FILE_REFERENCES, blank).replace(unaddressed, blank),
+    blankUnrenderedCode(text).replace(QUOTED_FILE_REFERENCES, blank).replace(unaddressed, blank),
     roomNamed(group, bots),
     roomMemberIds(group),
     nameEnd
