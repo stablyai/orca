@@ -266,7 +266,7 @@ it('keeps the 👀, working message and typing of a message queued behind a work
   const typed = w.typing()
   w.clock.now += 15 * 60_000
   await vi.advanceTimersByTimeAsync(10_000)
-  expect(w.typing()).toBeGreaterThan(typed)
+  await vi.waitFor(() => expect(w.typing()).toBeGreaterThan(typed))
   w.owe(40, 'The answer.')
   w.end({ opener: ask(40), stamps: [stamp(40)] })
   await vi.waitFor(() => {
@@ -274,8 +274,10 @@ it('keeps the 👀, working message and typing of a message queued behind a work
     expect(w.cleared()).toEqual([40])
     expect(w.deletedIds()).toHaveLength(1)
   })
+  await w.settled()
   const stopped = w.typing()
   await vi.advanceTimersByTimeAsync(10_000)
+  await w.settled()
   expect(w.typing()).toBe(stopped)
 })
 
@@ -332,6 +334,7 @@ it('drops a waiting message that no turn takes, ten minutes after the turn befor
   w.end({ opener: report, stamps: [] })
   await w.settled()
   await vi.advanceTimersByTimeAsync(5_000)
+  await w.settled()
   expect(w.deletedIds()).toEqual([])
   w.clock.now += 10 * 60_000
   await vi.advanceTimersByTimeAsync(5_000)
