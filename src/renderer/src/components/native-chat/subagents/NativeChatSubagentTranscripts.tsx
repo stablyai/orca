@@ -2,6 +2,10 @@ import {
   NativeChatMcpAppChatContext,
   useNativeChatMcpAppChat
 } from '../mcp-apps/native-chat-mcp-app-chat'
+import {
+  NativeChatFollowUpsContext,
+  type NativeChatFollowUps
+} from '../follow-ups/native-chat-follow-ups'
 import type { NativeChatStructuredComposerTransport } from '../composer/submit/native-chat-structured-composer-transport'
 import { NativeChatWaitingAgentMailRowsContext } from '../queue/NativeChatWaitingAgentMailActions'
 import { slackPeopleOf } from '../../../../../shared/connectors/slack-mention-tokens'
@@ -77,6 +81,7 @@ export function NativeChatSubagentTranscripts({
   paneKey,
   find,
   transport,
+  followUps = null,
   ...props
 }: React.ComponentProps<typeof NativeChatMessageList> & {
   /** The chat's status pane key, which also names it to the sidebar's subagent rows. */
@@ -84,6 +89,8 @@ export function NativeChatSubagentTranscripts({
   find: Pick<NativeChatFind, 'isOpen' | 'query'>
   /** The chat's own composer transport, through which its MCP Apps send messages. */
   transport?: NativeChatStructuredComposerTransport
+  /** Sends the latest reply's follow-ups; absent where the chat only shows. */
+  followUps?: NativeChatFollowUps | null
 }): React.JSX.Element {
   const mcpAppChat = useNativeChatMcpAppChat(
     transport,
@@ -228,5 +235,9 @@ export function NativeChatSubagentTranscripts({
       ) : null}
     </NativeChatToolRunWindowProvider>
   )
-  return <NativeChatMcpAppChatContext value={mcpAppChat}>{transcripts}</NativeChatMcpAppChatContext>
+  return (
+    <NativeChatMcpAppChatContext value={mcpAppChat}>
+      <NativeChatFollowUpsContext value={followUps}>{transcripts}</NativeChatFollowUpsContext>
+    </NativeChatMcpAppChatContext>
+  )
 }
