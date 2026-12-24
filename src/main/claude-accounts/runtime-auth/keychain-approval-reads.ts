@@ -16,7 +16,7 @@ export function forgetKeychainApproval(service: string): void {
   approvalReads.delete(service)
 }
 
-/** A read that started before a new write can hold the old login. */
+/** A read that started earlier can hold the old login, so a new write or re-auth snapshot must not join it. */
 export function detachKeychainApprovalRead(service: string): void {
   if (approvalReads.has(service)) {
     approvalReads.set(service, null)

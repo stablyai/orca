@@ -2,7 +2,9 @@ import type * as ChildProcess from 'node:child_process'
 import type * as FsPromises from 'node:fs/promises'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import {
+  claudeKeychainService,
   readActiveClaudeKeychainCredentialsStrict,
+  snapshotClaudeKeychainCredentials,
   writeActiveClaudeKeychainCredentials
 } from './keychain'
 
@@ -67,4 +69,38 @@ it('keeps one Keychain prompt open for all reads after a large write (#80448)', 
   expect(prompts[1].kill).not.toHaveBeenCalled()
   prompts[1].answer(null, login)
   await expect(late).resolves.toBe(login)
+})
+
+it('re-auth snapshots the current login while an older Keychain prompt is still open', async () => {
+  const config = `${dir}-snapshot`
+  const service = claudeKeychainService(config)
+  const rotated = JSON.stringify({ claudeAiOauth: { accessToken: 'rotated' } })
+  let stored = login
+  let holdPrompt = false
+  let answerOldPrompt = (): void => {}
+  execFile.mockImplementation((_file, args, _options, answer) => {
+    if (!args.includes(service)) {
+      answer(Object.assign(new Error('missing'), { code: 44 }), '', '')
+    } else if (holdPrompt) {
+      const old = stored
+      answerOldPrompt = () => answer(null, old, '')
+    } else {
+      answer(null, stored, '')
+    }
+    return { kill: vi.fn() }
+  })
+  writeLarge.mockResolvedValue(undefined)
+  await writeActiveClaudeKeychainCredentials(config, login)
+
+  holdPrompt = true
+  const poll = expect(readActiveClaudeKeychainCredentialsStrict(config)).rejects.toThrow()
+  await vi.advanceTimersByTimeAsync(3_250)
+  await poll
+
+  holdPrompt = false
+  stored = rotated
+  const snapshot = snapshotClaudeKeychainCredentials(config)
+  await vi.advanceTimersByTimeAsync(0)
+  answerOldPrompt()
+  expect((await snapshot).active).toBe(rotated)
 })

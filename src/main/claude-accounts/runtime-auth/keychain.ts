@@ -256,6 +256,7 @@ export async function snapshotClaudeKeychainCredentials(configDir: string): Prom
       continue
     }
     services.add(service)
+    detachKeychainApprovalRead(service)
     const value = await readClaudeKeychainPassword(service, account)
     if (value) {
       entries.set(dir, decodeKeychainPasswordText(value))
