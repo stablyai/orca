@@ -27064,6 +27064,7 @@
       "moveToWindow": "ウィンドウへ移動",
       "showWindow": "ウィンドウを表示",
       "mainWindow": "メインウィンドウ",
+      "andMore_other": "ほか {{count}} 件",
       "moveBackToMainWindow": "メインウィンドウに移動",
       "moveAllBackToMainWindow": "{{count}} 件すべてをメインウィンドウに移動",
       "moveCountBackToMainWindow": "{{count}} 件をメインウィンドウに移動",
@@ -35099,6 +35100,7 @@
       "notFound": "ボットは利用できなくなりました。",
       "failed": "ボットを新規ウィンドウで開けませんでした。",
       "moveBackFailed": "ボットをメインウィンドウに戻せませんでした。",
+      "openItemsInNewWindow": "{{count}} 件を新規ウィンドウで開く",
       "openCountInNewWindow_one": "{{count}} 件のボットを新規ウィンドウで開く",
       "openCountInNewWindow_other": "{{count}} 件のボットを新規ウィンドウで開く"
     },

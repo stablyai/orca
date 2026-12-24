@@ -27783,6 +27783,9 @@
       "moveToWindow": "Déplacer vers la fenêtre",
       "showWindow": "Afficher la fenêtre",
       "mainWindow": "Fenêtre principale",
+      "andMore_one": "et {{count}} de plus",
+      "andMore_many": "et {{count}} de plus",
+      "andMore_other": "et {{count}} de plus",
       "moveBackToMainWindow": "Déplacer vers la fenêtre principale",
       "moveAllBackToMainWindow": "Déplacer les {{count}} vers la fenêtre principale",
       "moveCountBackToMainWindow": "Déplacer {{count}} vers la fenêtre principale",
@@ -35678,6 +35681,7 @@
       "notFound": "Le bot n’est plus disponible.",
       "failed": "Impossible d’ouvrir le bot dans une nouvelle fenêtre.",
       "moveBackFailed": "Impossible de ramener le bot dans la fenêtre principale.",
+      "openItemsInNewWindow": "Ouvrir {{count}} dans une nouvelle fenêtre",
       "openCountInNewWindow_one": "Ouvrir {{count}} bot dans une nouvelle fenêtre",
       "openCountInNewWindow_many": "Ouvrir {{count}} bots dans une nouvelle fenêtre",
       "openCountInNewWindow_other": "Ouvrir {{count}} bots dans une nouvelle fenêtre"

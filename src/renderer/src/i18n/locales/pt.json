@@ -879,6 +879,9 @@
       "moveToWindow": "Mover para Janela",
       "showWindow": "Mostrar Janela",
       "mainWindow": "Janela Principal",
+      "andMore_one": "e mais {{count}}",
+      "andMore_many": "e mais {{count}}",
+      "andMore_other": "e mais {{count}}",
       "moveBackToMainWindow": "Mover para a Janela Principal",
       "moveAllBackToMainWindow": "Mover todos os {{count}} para a Janela Principal",
       "moveCountBackToMainWindow": "Mover {{count}} para a Janela Principal",
@@ -35593,6 +35596,7 @@
       "notFound": "O bot não está mais disponível.",
       "failed": "Não foi possível abrir o bot em uma nova janela.",
       "moveBackFailed": "Não foi possível mover o bot de volta para a janela principal.",
+      "openItemsInNewWindow": "Abrir {{count}} em Nova Janela",
       "openCountInNewWindow_one": "Abrir {{count}} Bot em Nova Janela",
       "openCountInNewWindow_many": "Abrir {{count}} Bots em Nova Janela",
       "openCountInNewWindow_other": "Abrir {{count}} Bots em Nova Janela"
