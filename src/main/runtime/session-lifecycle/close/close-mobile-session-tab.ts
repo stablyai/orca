@@ -28,8 +28,8 @@ export abstract class OrcaRuntimeWithCloseMobileSessionTab extends OrcaRuntimeWi
   ): boolean
 
   abstract currentLocalStructuredSessionPresentation(
-    ...args: Parameters<ChatPresentation['currentLocalStructuredSessionPresentation']>
-  ): ReturnType<ChatPresentation['currentLocalStructuredSessionPresentation']>
+    sessionId: string
+  ): { worktreeId: string; tabId: string } | null
 
   abstract captureStructuredAgentSessionPresentation(
     ...args: Parameters<ChatPresentation['captureStructuredAgentSessionPresentation']>

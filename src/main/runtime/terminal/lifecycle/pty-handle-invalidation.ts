@@ -1,8 +1,28 @@
 import { RuntimePreallocatedTerminalHandles } from '../identity/preallocated-terminal-handles'
 import type { PtyIncarnationId } from '../../../../shared/terminal/pty/lifecycle/pty-incarnation'
 import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
+import { DaemonLaunchNotes } from './daemon-launch-note'
+import type { LaunchedAgentForeground } from '../wait/launched-agent-foreground'
+import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 
 export abstract class OrcaRuntimeWithInvalidateAllHandlesForPty extends RuntimePreallocatedTerminalHandles {
+  protected readonly daemonLaunchNotes = new DaemonLaunchNotes({
+    getPtyController: () => this.ptyController,
+    getPty: (ptyId) => this.ptysById.get(ptyId),
+    getLeavesForPty: (ptyId) => this.getLeavesForPty(ptyId),
+    watchLaunchComposer: (ptyId, agent) => this.watchLaunchComposer(ptyId, agent),
+    readLaunchedAgentForeground: (ptyId, agent) => this.readLaunchedAgentForeground(ptyId, agent),
+    retireLaunchlessAgent: (paneKey) =>
+      this.retireAgentHookCompatibilityAuthorityFn?.(paneKey, { launchRetired: true })
+  })
+
+  abstract readLaunchedAgentForeground(
+    ptyId: string,
+    agent: TuiAgent
+  ): Promise<LaunchedAgentForeground>
+
+  protected abstract watchLaunchComposer(ptyId: string, agent: TuiAgent | null): void
+
   protected abstract getOrCreatePtyWorktreeRecord(ptyId: string): RuntimePtyWorktreeRecord | null
 
   protected retirePredecessorPtyExitEvidence(pty: RuntimePtyWorktreeRecord): void {
