@@ -1284,6 +1284,7 @@
       },
       "dockUnreadBadge": {
         "label": "Dock アイコンの未読数",
+        "taskbarLabel": "タスクバーアイコンの未読数",
         "description": "未読のアクティビティがあるワークスペースを数えます。デフォルトではオフです。",
         "search": {
           "dock": "ドック",
