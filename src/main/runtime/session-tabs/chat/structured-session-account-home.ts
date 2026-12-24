@@ -1,3 +1,4 @@
+import { claudeSessionPinnedHome } from '../../../claude/structured/launch/claude-launch-account'
 import * as codexLaunch from '../../../codex-accounts/runtime-home/routing/named-codex-launch-home'
 import type { TargetAccount } from '../../agent-session/launch/structured-agent-account-route'
 import type { StructuredAgentId } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
@@ -90,6 +91,13 @@ export abstract class OrcaRuntimeWithStructuredSessionAccountHome extends OrcaRu
     purpose: 'read' | 'identity' = 'read'
   ): Promise<AgentSessionAccountHome | null> {
     const { provider, location } = record
+    if (provider === 'claude' && record.claudeAccount) {
+      const env = this.structuredAgentLaunchEnv(provider, this.requireStore().getSettings())
+      return accountHome.agentSessionAccountHome(
+        { accountHomeVariable: 'CLAUDE_CONFIG_DIR' },
+        await claudeSessionPinnedHome(record.claudeAccount.accountId, env)
+      )
+    }
     const metadata = structuredAgentRuntimeMetadata(provider)
     // A chat with no conversation yet starts wherever the selection now points (its catalog read).
     const beforeFirstTurn =
@@ -106,28 +114,11 @@ export abstract class OrcaRuntimeWithStructuredSessionAccountHome extends OrcaRu
     return (await read?.({ launchEnv, location })) ?? null
   }
 
-  /** This desktop selects the real System Default for Codex now: no managed account, and the
-   *  installed read-only route keeps ~/.codex under the current launch overlay. Only a synchronous
-   *  answer counts; any doubt is false. */
   codexSystemDefaultHomeSelected(): boolean {
-    const read = this.resolveCodexStructuredLaunchHomeFn
-    if (!read || process.versions.electron === undefined) {
-      return false
-    }
-    const settings = this.requireStore().getSettings()
-    if (normalizeCodexRuntimeSelection(settings).host !== null) {
-      return false
-    }
-    try {
-      const home = read({ launchEnv: this.structuredAgentLaunchEnv('codex', settings) })
-      if (home instanceof Promise) {
-        home.catch(() => {})
-        return false
-      }
-      return home === null
-    } catch {
-      return false
-    }
+    return codexLaunch.systemDefaultSelected(this.resolveCodexStructuredLaunchHomeFn, () => {
+      const settings = this.requireStore().getSettings()
+      return { settings, launchEnv: () => this.structuredAgentLaunchEnv('codex', settings) }
+    })
   }
 
   /** The same account, prepared for a start in `launchDirectory` as a create prepares it. */
@@ -138,6 +129,9 @@ export abstract class OrcaRuntimeWithStructuredSessionAccountHome extends OrcaRu
     targetAccount?: TargetAccount
   ): Promise<AgentSessionAccountHome | codexAccount.CodexPreparedLaunchAccount | null> {
     const { provider, location } = record
+    if (provider === 'claude' && record.claudeAccount) {
+      return this.resolveStructuredAgentLaunchAccountHome(record)
+    }
     if (!structuredAgentRuntimeMetadata(provider)?.launchFollowsSelection?.()) {
       return null
     }

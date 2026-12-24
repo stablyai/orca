@@ -1,3 +1,4 @@
+import { claudeSessionAccountTarget } from '../records/claude-session-account-choice'
 // Compose shared admission, cwd, environment, visuals and child sealing; agent parts add only agent-specific inputs and never set cwd/sealed env.
 
 import type { StructuredLaunchRequest } from './structured-agent-account-route'
@@ -186,7 +187,7 @@ async function composedPart<L>(
     record,
     start,
     accountFence,
-    ...(input.targetAccount ? { targetAccount: input.targetAccount } : {}),
+    targetAccount: input.targetAccount ?? claudeSessionAccountTarget(record, sources.store),
     launchDirectory,
     baseEnvironment: () => environments.base(),
     launchEnv,

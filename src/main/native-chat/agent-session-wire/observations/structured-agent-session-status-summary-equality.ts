@@ -21,6 +21,7 @@ export function structuredStatusSummariesEqual(
     a.usageLimitContinue?.limitedAccount === b.usageLimitContinue?.limitedAccount &&
     a.usageLimitContinue?.limitedAccountMethod === b.usageLimitContinue?.limitedAccountMethod &&
     a.agent === b.agent &&
+    a.claudeAccount?.accountId === b.claudeAccount?.accountId &&
     a.status === b.status &&
     a.commandOnly === b.commandOnly &&
     a.hostExecutionOwned === b.hostExecutionOwned &&

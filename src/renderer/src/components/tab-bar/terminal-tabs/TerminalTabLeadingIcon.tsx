@@ -57,9 +57,7 @@ export function TerminalTabLeadingIcon({
 }: TerminalTabLeadingIconProps): React.JSX.Element {
   const t = useTranslate()
   const identityIcon = identity ? (
-    <span className={cn('inline-flex', !isActive && 'opacity-70')} aria-hidden>
-      {identity}
-    </span>
+    <span className={cn('inline-flex', !isActive && 'opacity-70')}>{identity}</span>
   ) : agent ? (
     <TerminalTabAgentIdentityIcon agent={agent} isActive={isActive} />
   ) : null

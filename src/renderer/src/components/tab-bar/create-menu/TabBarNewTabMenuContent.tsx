@@ -1,6 +1,7 @@
 import React from 'react'
 import { DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
 import { ProjectedAgentMenuItems } from '../../agent/launch-menu/AgentMenuItems'
+import { ClaudeTerminalAccountMenu } from '../../provider-accounts/ClaudeTerminalAccount'
 import { OpenAgentSettingsMenuItem } from '../../agent/launch-menu/OpenAgentSettingsMenuItem'
 import { TabBarAgentPickerEntry } from '../create-entry/TabBarAgentPickerEntry'
 import type { TabBarProps } from '../tab-bar-props'
@@ -236,13 +237,25 @@ const TabBarNewTabMenuBody = React.memo(function TabBarNewTabMenuBody({
           {bot ? (
             <OpenAgentSettingsMenuItem variant="create" />
           ) : (
-            <ProjectedAgentMenuItems
-              model={agentMenu}
-              pickerInventory={agentPickerInventory}
-              onSelectPickerAgent={selectPickerAgent}
-              hidePickerSearch={!terminalOnly && Boolean(onOpenEntry)}
-              runLaunch={launchAgentRow}
-            />
+            <>
+              <ProjectedAgentMenuItems
+                model={agentMenu}
+                pickerInventory={agentPickerInventory}
+                onSelectPickerAgent={selectPickerAgent}
+                hidePickerSearch={!terminalOnly && Boolean(onOpenEntry)}
+                runLaunch={launchAgentRow}
+              />
+              {agentMenu.state === 'settled' &&
+              agentMenu.detection.detectedIds?.includes('claude') &&
+              agentMenu.pickerContext ? (
+                <ClaudeTerminalAccountMenu
+                  worktreeId={worktreeId}
+                  groupId={resolvedGroupId}
+                  executionHostId={agentMenu.pickerContext.executionHostId}
+                  disabled={agentMenu.terminalPending}
+                />
+              ) : null}
+            </>
           )}
         </>
       ) : null}

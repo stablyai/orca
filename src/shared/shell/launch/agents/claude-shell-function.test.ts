@@ -28,6 +28,52 @@ function resolvePosixTool(name: string): string | null {
 const bashPath = resolvePosixTool('bash')
 const zshPath = resolvePosixTool('zsh')
 
+it.skipIf(!bashPath || !zshPath)(
+  'keeps a pane on its account after the pointer changes and refuses a missing pinned home',
+  () => {
+    const root = mkdtempSync(join(tmpdir(), 'orca-claude-pin-'))
+    try {
+      const bin = join(root, 'bin')
+      const accountA = join(root, 'account-a')
+      const accountB = join(root, 'account-b')
+      const pointer = join(root, 'pointer')
+      for (const dir of [bin, accountA, accountB]) {
+        mkdirSync(dir)
+      }
+      const claude = join(bin, 'claude')
+      writeFileSync(
+        claude,
+        '#!/bin/sh\nprintf "%s|%s|%s" "$CLAUDE_CONFIG_DIR" "${CLAUDE_CODE_OAUTH_TOKEN-unset}" "$1"\n'
+      )
+      chmodSync(claude, 0o755)
+      writeFileSync(pointer, accountB)
+      for (const shell of [bashPath!, zshPath!]) {
+        const env = {
+          ...process.env,
+          PATH: `${bin}:${process.env.PATH}`,
+          ORCA_CLAUDE_PROFILE_POINTER: pointer,
+          ORCA_CLAUDE_PINNED_CONFIG_DIR: accountA,
+          CLAUDE_CONFIG_DIR: accountB,
+          CLAUDE_CODE_OAUTH_TOKEN: 'ambient'
+        }
+        const run = (home: string) =>
+          spawnSync(shell, ['-c', `${getPosixClaudeShellFunction()}\nclaude "arg with spaces"`], {
+            env: { ...env, ORCA_CLAUDE_PINNED_CONFIG_DIR: home },
+            encoding: 'utf8'
+          })
+        expect(run(accountA)).toMatchObject({
+          status: 0,
+          stdout: `${accountA}|unset|arg with spaces`,
+          stderr: ''
+        })
+        expect(run(join(root, 'missing'))).toMatchObject({ status: 1, stdout: '', stderr: '' })
+      }
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  }
+)
+
 function runManagedLaunchCheck(
   shellPath: string,
   shellArgs: string[],

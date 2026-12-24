@@ -1,5 +1,4 @@
-import type { RuntimeAccountController } from '../../agent-session/environment/runtime-account-controller'
-import { applyRemoteViewerLaunchEnv } from './remote-viewer-launch-env'
+import { CLAUDE_PINNED_CONFIG_DIR_ENV } from '../../../../shared/agent-accounts/claude/claude-profile-routing'
 import type { SessionOptionValue } from '../../../../shared/native-chat/input/native-chat-session-options'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import type { AgentLaunchPreferences } from '../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
@@ -142,25 +141,7 @@ export async function resolveAgentTerminalCreateOptions(
   return runtime ? { ...qoderLaunch, launchRuntime: runtime } : qoderLaunch
 }
 
-/** Desktop-selected account env overrides the launch plan; explicit caller env/accountEnv still wins. */
-export function withHostAccountLaunchEnv(
-  requested: Pick<TerminalCreateOptions, 'env' | 'accountEnv'>,
-  launch: TerminalCreateOptions,
-  accountEnv: Readonly<Record<string, string>>
-): TerminalCreateOptions {
-  if (Object.keys(accountEnv).length === 0) {
-    return launch
-  }
-  return {
-    ...launch,
-    env: {
-      ...launch.env,
-      ...accountEnv,
-      ...requested.env,
-      ...requested.accountEnv
-    }
-  }
-}
+export { withHostAccountLaunchEnv } from './host-agent-terminal-account'
 
 async function buildRuntimeAgentTerminalStartupOptions(
   workspace: TerminalWorkspaceLaunchScope,
@@ -249,7 +230,12 @@ async function buildRuntimeAgentTerminalStartupOptions(
     ...opts,
     command: startupPlan.launchCommand,
     ...(env ? { env } : {}),
-    launchConfig: startupPlan.launchConfig,
+    launchConfig: env?.[CLAUDE_PINNED_CONFIG_DIR_ENV]
+      ? {
+          ...startupPlan.launchConfig,
+          agentEnv: { ...startupPlan.launchConfig?.agentEnv, ...opts.accountEnv }
+        }
+      : startupPlan.launchConfig,
     launchAgent: agent,
     ...(startupPlan.sessionOptions ? { appliedSessionOptions: startupPlan.sessionOptions } : {}),
     ...(fallbackPrompt && !opts.onStartupPromptCarry
@@ -284,20 +270,4 @@ function resolveQoderLaunchCommand(
   })
 }
 
-export async function prepareHostAgentTerminalLaunch(
-  workspace: TerminalWorkspaceLaunchScope,
-  opts: TerminalCreateOptions,
-  resolvedLaunch: TerminalCreateOptions,
-  accounts: Pick<RuntimeAccountController, 'prepareHostAgentLaunch' | 'hostLaunchEnvFor'>
-): Promise<TerminalCreateOptions> {
-  // An SSH workspace's shell runs on that machine, where this distro's account paths mean nothing.
-  if (workspace.connectionId) {
-    return applyRemoteViewerLaunchEnv(resolvedLaunch, opts.terminalImageViewerSupported)
-  }
-  if (resolvedLaunch.launchAgent) {
-    await accounts.prepareHostAgentLaunch(resolvedLaunch.launchAgent)
-  }
-  const hostLaunchEnv = accounts.hostLaunchEnvFor(resolvedLaunch.launchAgent)
-  const launch = withHostAccountLaunchEnv(opts, resolvedLaunch, hostLaunchEnv)
-  return applyRemoteViewerLaunchEnv(launch, opts.terminalImageViewerSupported)
-}
+export { prepareHostAgentTerminalLaunch } from './host-agent-terminal-account'

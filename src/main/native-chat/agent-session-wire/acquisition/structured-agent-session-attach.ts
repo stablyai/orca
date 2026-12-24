@@ -50,6 +50,7 @@ export type AgentSessionAttachParams = {
   provider: StructuredAgentId
   agent: StructuredAgentId
   accountHome: AgentSessionAccountHome
+  claudeAccount?: AgentSessionRecord['claudeAccount']
   /** Retain native in params because fingerprints include it. */
   runtimeKind: 'native'
   /** Host-only create defaults; remote schemas reject these. */
@@ -99,6 +100,7 @@ export function attachFingerprintFields(params: AgentSessionAttachParams): Recor
     provider: params.provider,
     agent: params.agent,
     accountHome: params.accountHome,
+    ...(params.claudeAccount ? { claudeAccount: params.claudeAccount } : {}),
     runtimeKind: params.runtimeKind,
     providerHandle: params.providerHandle,
     // Adoption changes identity; transcript location is transient and excluded.
@@ -240,6 +242,7 @@ export function reserveRequestFor(input: {
     location: params.location,
     provider: params.provider,
     accountHome: params.accountHome,
+    ...(params.claudeAccount ? { claudeAccount: params.claudeAccount } : {}),
     ...(params.options ? { options: params.options, models: input.models } : {}),
     ...(params.envelope.expectedRuntimeFence === null && params.surfaceTabId
       ? { surfaceTabId: params.surfaceTabId }

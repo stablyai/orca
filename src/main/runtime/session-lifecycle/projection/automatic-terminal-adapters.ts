@@ -1,15 +1,10 @@
-import {
-  offHostLimitRecorder,
-  type CooldownStore
-} from '../../terminal/recovery/terminal-usage-limit-cooldown'
-import type { AgentProviderSessionMetadata } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
-import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
+import { CLAUDE_PINNED_CONFIG_DIR_ENV } from '../../../../shared/agent-accounts/claude/claude-profile-routing'
+import { offHostLimitRecorder } from '../../terminal/recovery/terminal-usage-limit-cooldown'
 import {
   claudeLaunchAccountId,
   claudeTranscriptConfigDir,
   resolveClaudePaneFolder
 } from '../../../../shared/agent-accounts/claude/claude-pane-account-folder'
-import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import { AGY_HOST_SELECTION } from '../../../antigravity/agy-account-selection'
 import { isAgyAccountCoolingDown } from '../../../antigravity/agy-quota-group'
 import { agyTerminalIsForeign } from '../../../antigravity/agy-terminal-authority'
@@ -24,55 +19,11 @@ import type {
   AutomaticSwitchTerminalAdapter,
   AutomaticSwitchTerminalPane
 } from '../../../providers/accounts/automatic-switch-adapter'
-import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
-import type { RuntimePtyController } from '../../terminal/lifecycle/runtime-pty-controller-contract'
 import { readAgentPaneForeground } from './agent-pane-foreground-read'
 import type { ClaudeRateLimitAccountsState } from '../../../../shared/agent-accounts/managed-account-types'
 
-type PaneRecord = { pty: RuntimePtyWorktreeRecord; session: AgentProviderSessionMetadata | null }
-type RestartedClaudeEntry = {
-  session: AgentProviderSessionMetadata
-  accountId: string | null | undefined
-}
-type AgyNote = { account: string; conversationId: string | null; exit: () => void; inferred?: true }
-
-export type AutomaticTerminalRuntime = {
-  readonly ptysById: ReadonlyMap<string, RuntimePtyWorktreeRecord>
-  readonly ptyController: () => RuntimePtyController | null
-  readonly restartedClaudePanes: Map<string, RestartedClaudeEntry>
-  readonly getClaudeSelectionEpoch: () => number
-  readonly agyTerminalNotes: Map<string, AgyNote>
-  readonly agyPanePlans: () => Promise<unknown>
-  readonly handleByPtyId: ReadonlyMap<string, string>
-  readonly claudeAgentTeams: { holdsHandle(handle: string): boolean }
-  readonly accounts: {
-    getClaudeAccountsSnapshot(mode?: 'folders'): ClaudeRateLimitAccountsState
-  }
-  readonly store: () =>
-    | CooldownStore<
-        Partial<
-          Pick<
-            GlobalSettings,
-            | 'activeClaudeManagedAccountId'
-            | 'activeClaudeManagedAccountIdsByRuntime'
-            | 'claudeManagedAccounts'
-          >
-        >
-      >
-    | undefined
-  isReattachedPty(pty: RuntimePtyWorktreeRecord): boolean
-  getPtyRecordForPaneKey?(paneKey: string): RuntimePtyWorktreeRecord | undefined
-  paneOfPty(pty: RuntimePtyWorktreeRecord | undefined): { paneKey: string | null }
-  listClaudePanes(): readonly PaneRecord[]
-  snapshotAgyHostPtys(): readonly RuntimePtyWorktreeRecord[]
-  claudePaneOf(pty: RuntimePtyWorktreeRecord): PaneRecord | null
-  getAgentStatusRowsForPane(paneKey: string): readonly AgentStatusIpcPayload[]
-  getAgentStatusRowsForSessionId?(sessionId: string): readonly AgentStatusIpcPayload[]
-  agyTerminalOf(pty: RuntimePtyWorktreeRecord): PaneRecord | null
-  agyInFront(ptyId: string): Promise<boolean | 'unchecked' | 'team'>
-  forgetAgyInvocation(ptyId: string): void
-  readonly persistedPaneAccounts?: paneAccounts.PersistedPaneAccountOps
-}
+import type { AutomaticTerminalRuntime, PaneRecord } from './automatic-terminal-runtime'
+export type { AutomaticTerminalRuntime } from './automatic-terminal-runtime'
 
 export const liveSnapshotGuards = (
   rt: Pick<AutomaticTerminalRuntime, 'ptysById' | 'getAgentStatusRowsForSessionId'>,
@@ -122,7 +73,11 @@ export function createClaudeAutomaticTerminalAdapter(
     pty: pane.pty,
     paneKey,
     session: pane.session,
-    ...(!pane.session || isTeam(pane.pty.ptyId) ? { cannotFollow: true } : {})
+    ...(!pane.session ||
+    isTeam(pane.pty.ptyId) ||
+    pane.pty.launchConfig?.agentEnv[CLAUDE_PINNED_CONFIG_DIR_ENV]
+      ? { cannotFollow: true }
+      : {})
   })
   return {
     agents: ['claude'],

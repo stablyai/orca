@@ -1,3 +1,4 @@
+import { claudeSessionAccountTarget } from '../../../runtime/agent-session/records/claude-session-account-choice'
 import { checkClaudeTarget } from '../../../claude/structured/launch/claude-launch-account'
 import { getClaudeProfileRouter } from '../../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import { isStructuredAgentSessionStartupExpired } from '../startup/structured-agent-session-startup-attempt-contract'
@@ -87,7 +88,11 @@ export async function acquireOwner(
     if (input.acquireSignal?.aborted) {
       throw new AgentSessionPreSpawnError(abortSignalReason(input.acquireSignal))
     }
-    const target = input.targetAccount
+    const pinned = claudeSessionAccountTarget(record, input.store)
+    if (pinned && input.targetAccount && pinned.accountId !== input.targetAccount.accountId) {
+      throw launchAccountFencedError()
+    }
+    const target = pinned ?? input.targetAccount
     if (
       target &&
       ((record.provider !== 'claude' && record.provider !== 'codex') ||

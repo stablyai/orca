@@ -205,13 +205,11 @@ export type AgentSessionSubscribeEvent =
     } & AgentSessionFrameFields)
   | { type: 'end' }
 
-// ─── Status feed ────────────────────────────────────────────────────────────
-
 /** An open approval: the tool it asks to run and its command's first line, bounded like a status preview. */
 export type AgentSessionAwaitedApproval = { tool: string; input?: string }
 
 /** Host-projected list status avoids client transcript replay; older hosts lack this additive method. */
-export type AgentSessionStatusSummary = {
+export type AgentSessionStatusSummary = Pick<AgentSessionRecord, 'claudeAccount'> & {
   usageLimitContinue?: AgentSessionUsageLimitContinue
   rewindBlockedReason?: AgentSessionRewindReason
   sessionId: string

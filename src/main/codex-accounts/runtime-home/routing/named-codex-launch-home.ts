@@ -1,3 +1,5 @@
+import type { RuntimeConstructionDependencies } from '../../../runtime/construction/runtime-construction-dependencies'
+import { normalizeCodexRuntimeSelection } from '../../account-management/runtime-selection'
 import type { StructuredAgentLaunchBasis } from '../../../runtime/agent-session/launch/structured-agent-launch-composition'
 import { mergeSessionEnvironment } from '../../../runtime/agent-session/environment/structured-session-child-env'
 import { resolveProviderChildEnv } from '../../../provider-process/provider-process-launch'
@@ -262,5 +264,31 @@ export async function checkNamedEnvironment(
   const { env } = mergeSessionEnvironment(session ?? null, environment, [])
   if (codexEnvironmentOverridesLogin(resolveProviderChildEnv({ env }, process.env))) {
     throw launchAccountFencedError()
+  }
+}
+
+export function systemDefaultSelected(
+  read: RuntimeConstructionDependencies['resolveCodexStructuredLaunchHome'] | null,
+  inputs: () => {
+    settings: Parameters<typeof normalizeCodexRuntimeSelection>[0]
+    launchEnv: () => Record<string, string>
+  }
+): boolean {
+  if (!read || process.versions.electron === undefined) {
+    return false
+  }
+  const { settings, launchEnv } = inputs()
+  if (normalizeCodexRuntimeSelection(settings).host !== null) {
+    return false
+  }
+  try {
+    const home = read({ launchEnv: launchEnv() })
+    if (home instanceof Promise) {
+      home.catch(() => {})
+      return false
+    }
+    return home === null
+  } catch {
+    return false
   }
 }

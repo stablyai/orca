@@ -25,7 +25,7 @@ import {
 export function getPosixClaudeShellFunction(): string {
   return `__orca_claude_binary="$(unalias claude 2>/dev/null || :; command -v claude 2>/dev/null || :)"
 if ! typeset -f claude >/dev/null 2>&1 && [[ -n "\${__orca_claude_binary:-}" && -x "\${__orca_claude_binary}" ]] &&
-   [[ -n "\${ORCA_CLAUDE_PROFILE_POINTER:-}" || -n "\${${CLAUDE_HOOK_PLUGIN_DIR_ENV}:-}" || "\${${ORCA_IMAGE_PROTOCOL_ENV}:-}" == '${ORCA_IMAGE_PROTOCOL_VALUE}' ]]; then
+   [[ -n "\${ORCA_CLAUDE_PINNED_CONFIG_DIR:-}" || -n "\${ORCA_CLAUDE_PROFILE_POINTER:-}" || -n "\${${CLAUDE_HOOK_PLUGIN_DIR_ENV}:-}" || "\${${ORCA_IMAGE_PROTOCOL_ENV}:-}" == '${ORCA_IMAGE_PROTOCOL_VALUE}' ]]; then
   function __orca_claude_hook_plugin {
     local __orca_plugin="\${${CLAUDE_HOOK_PLUGIN_DIR_ENV}:-}" __orca_sep=':'
     __orca_claude_plugins=
@@ -41,14 +41,19 @@ if ! typeset -f claude >/dev/null 2>&1 && [[ -n "\${__orca_claude_binary:-}" && 
     if [[ "\${${ORCA_IMAGE_PROTOCOL_ENV}:-}" == '${ORCA_IMAGE_PROTOCOL_VALUE}' && -z "\${CLAUDE_CODE_FORCE_TERMINAL_IMAGES+x}" ]]; then
       local -x CLAUDE_CODE_FORCE_TERMINAL_IMAGES=1
     fi
-    if [ -z "$__orca_claude_pointer" ]; then
+    if [ -z "$__orca_claude_pointer" ] && [ -z "\${ORCA_CLAUDE_PINNED_CONFIG_DIR:-}" ]; then
       __orca_claude_hook_plugin "\${CLAUDE_CONFIG_DIR:-}"
       if [ -n "$__orca_claude_plugins" ]; then local -x CLAUDE_CODE_PLUGIN_DIRS="$__orca_claude_plugins"; fi
       command claude "$@"; return
     fi
     case "$__orca_claude_pointer" in '~/'*) __orca_claude_pointer="\${HOME:-}/\${__orca_claude_pointer#??}" ;; esac
-    __orca_claude_home="$(cat "$__orca_claude_pointer" 2>/dev/null || :)"
-    if [ -n "\${CLAUDE_CONFIG_DIR:-}" ] && [ "$CLAUDE_CONFIG_DIR" != "\${ORCA_CLAUDE_INJECTED_CONFIG_DIR:-}" ] &&
+    if [ -n "\${ORCA_CLAUDE_PINNED_CONFIG_DIR:-}" ]; then
+      __orca_claude_home="$ORCA_CLAUDE_PINNED_CONFIG_DIR"
+      [ -d "$__orca_claude_home" ] || return 1
+    else
+      __orca_claude_home="$(cat "$__orca_claude_pointer" 2>/dev/null || :)"
+    fi
+    if [ -z "\${ORCA_CLAUDE_PINNED_CONFIG_DIR:-}" ] && [ -n "\${CLAUDE_CONFIG_DIR:-}" ] && [ "$CLAUDE_CONFIG_DIR" != "\${ORCA_CLAUDE_INJECTED_CONFIG_DIR:-}" ] &&
       { [ -z "\${ORCA_CLAUDE_USER_CONFIG_DIR:-}" ] || [ "\${CLAUDE_CONFIG_DIR%/}" != "\${ORCA_CLAUDE_USER_CONFIG_DIR%/}" ]; }; then
       __orca_claude_hook_plugin "$CLAUDE_CONFIG_DIR"
       if [ -n "$__orca_claude_plugins" ]; then local -x CLAUDE_CODE_PLUGIN_DIRS="$__orca_claude_plugins"; fi
@@ -82,7 +87,7 @@ unset __orca_claude_binary
 export function getFishClaudeShellFunction(): string {
   return `
 set -l __orca_claude_type (type -t claude 2>/dev/null)
-if test "$__orca_claude_type" = file; and begin; test -n "$ORCA_CLAUDE_PROFILE_POINTER"; or test -n "$${CLAUDE_HOOK_PLUGIN_DIR_ENV}"; or test "$${ORCA_IMAGE_PROTOCOL_ENV}" = '${ORCA_IMAGE_PROTOCOL_VALUE}'; end
+if test "$__orca_claude_type" = file; and begin; test -n "$ORCA_CLAUDE_PINNED_CONFIG_DIR"; or test -n "$ORCA_CLAUDE_PROFILE_POINTER"; or test -n "$${CLAUDE_HOOK_PLUGIN_DIR_ENV}"; or test "$${ORCA_IMAGE_PROTOCOL_ENV}" = '${ORCA_IMAGE_PROTOCOL_VALUE}'; end
   function __orca_claude_hook_plugin
     set -l plugin "$${CLAUDE_HOOK_PLUGIN_DIR_ENV}"
     test -n "$argv[1]"; and test "$argv[1]" != "$ORCA_CLAUDE_INJECTED_CONFIG_DIR"; and test -n "$plugin"; or return 0
@@ -95,17 +100,22 @@ if test "$__orca_claude_type" = file; and begin; test -n "$ORCA_CLAUDE_PROFILE_P
   end
   function claude
     test "$${ORCA_IMAGE_PROTOCOL_ENV}" = '${ORCA_IMAGE_PROTOCOL_VALUE}'; and not set -q CLAUDE_CODE_FORCE_TERMINAL_IMAGES; and set -lx CLAUDE_CODE_FORCE_TERMINAL_IMAGES 1
-    if test -z "$ORCA_CLAUDE_PROFILE_POINTER"
+    if test -z "$ORCA_CLAUDE_PROFILE_POINTER"; and test -z "$ORCA_CLAUDE_PINNED_CONFIG_DIR"
       set -l plugins (__orca_claude_hook_plugin "$CLAUDE_CONFIG_DIR")
       test -n "$plugins"; and set -lx CLAUDE_CODE_PLUGIN_DIRS "$plugins"
       command claude $argv
       return $status
     end
     set -l pointer (string replace -r '^~/' "$HOME/" -- "$ORCA_CLAUDE_PROFILE_POINTER")
-    set -l profile (cat "$pointer" 2>/dev/null)
+    set -l profile "$ORCA_CLAUDE_PINNED_CONFIG_DIR"
+    if test -n "$profile"
+      test -d "$profile"; or return 1
+    else
+      set profile (cat "$pointer" 2>/dev/null)
+    end
     set -l own (string trim -r -c / -- "$ORCA_CLAUDE_USER_CONFIG_DIR")
     set -l current (string trim -r -c / -- "$CLAUDE_CONFIG_DIR")
-    if test -n "$CLAUDE_CONFIG_DIR"; and test "$CLAUDE_CONFIG_DIR" != "$ORCA_CLAUDE_INJECTED_CONFIG_DIR"; and begin; test -z "$own"; or test "$current" != "$own"; end
+    if test -z "$ORCA_CLAUDE_PINNED_CONFIG_DIR"; and test -n "$CLAUDE_CONFIG_DIR"; and test "$CLAUDE_CONFIG_DIR" != "$ORCA_CLAUDE_INJECTED_CONFIG_DIR"; and begin; test -z "$own"; or test "$current" != "$own"; end
       set -l plugins (__orca_claude_hook_plugin "$CLAUDE_CONFIG_DIR")
       test -n "$plugins"; and set -lx CLAUDE_CODE_PLUGIN_DIRS "$plugins"
       command claude $argv
@@ -138,7 +148,7 @@ set -e __orca_claude_type
  * `Remove-Item` (on .NET 9+, setting `$null` writes `""` instead of deleting the env var).
  */
 export function getPowerShellClaudeShellFunction(): string {
-  return `if (($env:ORCA_CLAUDE_PROFILE_POINTER -or $env:${CLAUDE_HOOK_PLUGIN_DIR_ENV} -or $env:${ORCA_IMAGE_PROTOCOL_ENV} -ceq '${ORCA_IMAGE_PROTOCOL_VALUE}') -and
+  return `if (($env:ORCA_CLAUDE_PINNED_CONFIG_DIR -or $env:ORCA_CLAUDE_PROFILE_POINTER -or $env:${CLAUDE_HOOK_PLUGIN_DIR_ENV} -or $env:${ORCA_IMAGE_PROTOCOL_ENV} -ceq '${ORCA_IMAGE_PROTOCOL_VALUE}') -and
     (Get-Command claude -ea 0 | Select-Object -First 1 | Where-Object CommandType -in Application, ExternalScript)) {
 function Global:claude {
     $names = @('CLAUDE_CONFIG_DIR', 'ORCA_CLAUDE_INJECTED_CONFIG_DIR', 'CLAUDE_CODE_FORCE_TERMINAL_IMAGES', 'CLAUDE_CODE_PLUGIN_DIRS', 'CLAUDE_CODE_OAUTH_TOKEN')
@@ -149,6 +159,12 @@ function Global:claude {
             $env:CLAUDE_CODE_FORCE_TERMINAL_IMAGES = '1'
         }
         $orcaPointer = $env:ORCA_CLAUDE_PROFILE_POINTER
+        if ($env:ORCA_CLAUDE_PINNED_CONFIG_DIR) {
+            if (-not [IO.Directory]::Exists($env:ORCA_CLAUDE_PINNED_CONFIG_DIR)) { $global:LASTEXITCODE = 1; return }
+            $env:CLAUDE_CONFIG_DIR = $env:ORCA_CLAUDE_PINNED_CONFIG_DIR
+            Remove-Item Env:CLAUDE_CODE_OAUTH_TOKEN -ea 0
+            $orcaPointer = ''
+        }
         $orcaClaudeHome = ''
         if ($orcaPointer -and (Test-Path -LiteralPath $orcaPointer -PathType Leaf)) {
             $orcaClaudeHome = [IO.File]::ReadAllText($orcaPointer).TrimEnd()

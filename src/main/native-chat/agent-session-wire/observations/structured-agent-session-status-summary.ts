@@ -87,6 +87,7 @@ export function structuredAgentSessionStatusSummary({
     ...(usageLimitContinue ? { usageLimitContinue } : {}),
     workspaceId: session.params.location.workspaceId,
     agent: session.params.provider,
+    ...(record?.claudeAccount ? { claudeAccount: record.claudeAccount } : {}),
     ...(session.child || starting
       ? {
           hostExecutionOwned: true as const,

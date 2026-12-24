@@ -87,6 +87,7 @@ export function structuredAgentSessionOptionStamp(
         | 'fastMode'
         | 'serviceTier'
         | 'interactionMode'
+        | 'claudeAccount'
       >
     | undefined
 ): string {
@@ -98,7 +99,8 @@ export function structuredAgentSessionOptionStamp(
     summary?.effort,
     summary?.fastMode,
     summary?.serviceTier,
-    summary?.interactionMode
+    summary?.interactionMode,
+    ...(summary?.claudeAccount ? [`claude:${JSON.stringify(summary.claudeAccount)}`] : [])
   ]
     .map((value) => value ?? '')
     .join('|')

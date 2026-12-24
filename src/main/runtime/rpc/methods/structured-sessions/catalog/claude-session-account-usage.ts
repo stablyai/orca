@@ -1,3 +1,4 @@
+import { HOST_SYSTEM_DEFAULT_USAGE_IDS } from '../../../../../../shared/agent-accounts/host-system-default-usage'
 import { stat } from 'node:fs/promises'
 import { getManagedAccountDisplayName } from '../../../../../../shared/agent-accounts/managed-account-display-names'
 import type { AgentSessionUsageAccount } from '../../../../../../shared/agent-session/lifecycle/accounts/agent-session-account-usage'
@@ -63,8 +64,17 @@ export const readClaudeAccountUsage: SessionAccountUsageReader = async ({
       rateLimits: makeClaudeUsageResult('unavailable', null, {})
     }
   }
-  const id = router.selectedProfile()?.accountId
-  const preparation = id ? router.accountUsagePreparation(id) : router.preparation()
+  const id = record.claudeAccount
+    ? record.claudeAccount.accountId
+    : router.selectedProfile()?.accountId
+  if (id && !router.savedAccount(id)) {
+    return { status: 'failed' }
+  }
+  const preparation = record.claudeAccount
+    ? router.accountUsagePreparation(id ?? HOST_SYSTEM_DEFAULT_USAGE_IDS.claude)
+    : id
+      ? router.accountUsagePreparation(id)
+      : router.preparation()
   const configDir = claudeLaunchDestinationHome(preparation, env, preparation.configDir)
   const custom =
     normalizeRuntimePathForLocalPlatform(configDir, process.platform) !==

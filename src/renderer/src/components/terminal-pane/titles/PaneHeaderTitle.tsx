@@ -4,6 +4,8 @@ import { AgentTypeIcon } from '@/components/agent/icons/agent-type-icon'
 import { ShellIcon } from '@/components/terminal/shells/ShellIcon'
 import { FilledBellIcon } from '@/components/sidebar/workspace-card/identity/worktree-card-glyphs'
 import { useTranslate } from '@/i18n/use-translate'
+import { ClaudeTerminalAccountIcon } from '@/components/provider-accounts/ClaudeTerminalAccount'
+import { makePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
 import { cn } from '@/lib/class-names'
 import { usePaneHeaderTitle, type PaneHeaderTabSources } from './use-pane-header-title'
 
@@ -96,11 +98,13 @@ export const PaneHeaderTitle = memo(function PaneHeaderTitle({
         ) : null}
         <span
           className="inline-flex"
-          role={iconLabel ? 'img' : undefined}
-          aria-label={iconLabel}
-          aria-hidden={!iconLabel}
+          role={iconAgentType === 'claude' ? undefined : iconLabel ? 'img' : undefined}
+          aria-label={iconAgentType === 'claude' ? undefined : iconLabel}
+          aria-hidden={iconAgentType === 'claude' ? undefined : !iconLabel}
         >
-          {iconAgentType ? (
+          {iconAgentType === 'claude' ? (
+            <ClaudeTerminalAccountIcon paneKey={makePaneKey(tabId, leafId)} />
+          ) : iconAgentType ? (
             <AgentTypeIcon agentType={iconAgentType} size={12} />
           ) : (
             <ShellIcon shell={tabSources.shell} size={12} />
