@@ -66,6 +66,8 @@ function isFolderHandoff(value: unknown): value is FolderHandoff {
   return (
     typeof value === 'object' &&
     value !== null &&
+    'onPendingChange' in value &&
+    typeof value.onPendingChange === 'function' &&
     'onProjectAdded' in value &&
     typeof value.onProjectAdded === 'function' &&
     (!('onCloseAutoFocus' in value) ||
@@ -110,7 +112,12 @@ const NonGitFolderDialog = React.memo(function NonGitFolderDialog() {
       : t('auto.components.sidebar.NonGitFolderDialog.8851b77327', 'This path was checked locally.')
 
   const handleConfirm = useCallback(() => {
-    if (connectionId && folderPath) {
+    if (!folderPath) {
+      closeModal()
+      return
+    }
+    folderHandoff?.onPendingChange(true)
+    if (connectionId) {
       void (async () => {
         try {
           const stateBeforeAdd = useAppStore.getState()
@@ -120,10 +127,9 @@ const NonGitFolderDialog = React.memo(function NonGitFolderDialog() {
             remotePath: folderPath,
             displayName
           })
-          const state = useAppStore.getState()
           const hadProjectBeforeAdd = stateBeforeAdd.repos.length > 0
           const onboardingBeforeAdd = await markOnboardingProjectAdded('addedFolder')
-          await state.fetchWorktrees(repo.id, ownerOptions)
+          await appStoreActions.fetchWorktrees(repo.id, ownerOptions)
           if (folderHandoff) {
             await folderHandoff.onProjectAdded(repo.id, ownerOptions.executionHostId)
             return
@@ -157,9 +163,11 @@ const NonGitFolderDialog = React.memo(function NonGitFolderDialog() {
                   'Failed to add folder on this host'
                 )
           )
+        } finally {
+          folderHandoff?.onPendingChange(false)
         }
       })()
-    } else if (folderPath) {
+    } else {
       // Reported before closeModal, whose eviction would otherwise settle the waiting add as none.
       const added = addNonGitFolder(folderPath, {
         runtimeEnvironmentId: runtimeEnvironmentId || null,
@@ -169,6 +177,7 @@ const NonGitFolderDialog = React.memo(function NonGitFolderDialog() {
       reportNonGitFolderAdd(modalData, added)
       if (folderHandoff) {
         void added.then((repo) => {
+          folderHandoff.onPendingChange(false)
           if (repo) {
             return folderHandoff.onProjectAdded(repo.id, getRepoExecutionHostId(repo))
           }
@@ -205,10 +214,10 @@ const NonGitFolderDialog = React.memo(function NonGitFolderDialog() {
         onInteractOutside={(event) => event.preventDefault()}
       >
         <DialogHeader>
-          <DialogTitle className="text-sm">
+          <DialogTitle size="compact">
             {t('auto.components.sidebar.NonGitFolderDialog.e52454b7f6', 'Open as Folder')}
           </DialogTitle>
-          <DialogDescription className="text-xs">
+          <DialogDescription size="compact">
             {t(
               'auto.components.sidebar.NonGitFolderDialog.8fba4b8cbb',
               "This folder isn't a Git repository. You'll have the editor, terminal, and search, but Git-based features won't be available."

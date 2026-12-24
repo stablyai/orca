@@ -4,6 +4,7 @@ import type { ExecutionHostId } from '../../../../../../shared/execution-host/ex
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { AddProjectMenu } from '@/components/sidebar/project-admission/menu/AddProjectMenu'
 import type { AddRepoDialogEntryRequest } from '@/components/sidebar/project-admission/dialog/add-repo-dialog-types'
+import { addRepoBusyLabels } from '@/components/sidebar/project-admission/dialog/add-repo-busy-labels'
 import { Button } from '@/components/ui/button'
 import { DelayedLoadingStatus } from '@/components/ui/DelayedLoadingStatus'
 import { useTranslate } from '@/i18n/use-translate'
@@ -31,6 +32,7 @@ export function AddSettingsProjectButton({
   const t = useTranslate()
   const trigger = useRef<HTMLButtonElement>(null)
   const [entryRequest, setEntryRequest] = useState<AddRepoDialogEntryRequest | null>(null)
+  const [openingFolder, setOpeningFolder] = useState(false)
   const latestMenu = useRef(0)
   const [menuId, setMenuId] = useState(0)
 
@@ -54,8 +56,10 @@ export function AddSettingsProjectButton({
     }
   }
 
+  const completion = { onProjectAdded: showProject, onCloseAutoFocus: restoreFocus }
   return (
     <div className="relative">
+      {openingFolder && renderPending(addRepoBusyLabels.openingFolder())}
       <AddProjectMenu
         align="end"
         rowVariant="combobox"
@@ -76,7 +80,7 @@ export function AddSettingsProjectButton({
           type="button"
           variant="outline"
           size="sm"
-          disabled={entryRequest !== null}
+          disabled={entryRequest !== null || openingFolder}
         >
           <Plus />
           {t('auto.components.sidebar.SidebarHeader.addProject', 'Add project')}
@@ -93,10 +97,9 @@ export function AddSettingsProjectButton({
                   setEntryRequest(null)
                 }
               },
-              onProjectAdded: showProject,
-              includeFolders: true,
-              renderPending,
-              onCloseAutoFocus: restoreFocus
+              ...completion,
+              folderHandoff: { ...completion, onPendingChange: setOpeningFolder },
+              renderPending
             }}
           />
         </Suspense>

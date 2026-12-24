@@ -1,7 +1,11 @@
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import type { Repo } from '../../../../../../shared/repository/repo-types'
+import {
+  getRepoExecutionHostId,
+  type ExecutionHostId
+} from '../../../../../../shared/execution-host/execution-host'
 import type { CompleteGitRepoAdd } from '../completion/use-complete-git-repo-add'
-import type { AddRepoDialogEntryRequest } from '../dialog/add-repo-dialog-types'
-import { useCallback, useMemo, type ReactNode } from 'react'
+import type { AddRepoDialogEntryRequest, AddRepoDialogStep } from '../dialog/add-repo-dialog-types'
+import { useCallback, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react'
 import type { AddRepoPathOptions } from '@/store/repos/repo-state'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { markOnboardingProjectAdded } from '@/components/onboarding/onboarding-project-checklist'
@@ -18,7 +22,7 @@ export type AddRepoDialogHostedController = {
   /** Select the added Git project instead of navigating to its default checkout. */
   onProjectAdded: (repoId: string, hostId?: ExecutionHostId) => void | Promise<void>
   /** Settings can configure folders too. Other hosts hand off to the folder workspace. */
-  includeFolders?: boolean
+  folderHandoff?: FolderHandoff
   renderPending?: (label: string) => ReactNode
   onProjectGroupImported?: (groupId: string) => boolean | Promise<boolean>
   /** Let the host redirect focus because the opening combobox row may already be unmounted. */
@@ -28,29 +32,36 @@ export type AddRepoDialogHostedController = {
 export type FolderHandoff = Pick<
   AddRepoDialogHostedController,
   'onProjectAdded' | 'onCloseAutoFocus'
->
+> & { onPendingChange: (pending: boolean) => void }
+
+export type FolderConfirmation = (isCurrent: () => boolean) => AddRepoPathOptions['onNonGitFolder']
 
 export type AddRepoDialogProps = {
   hosted?: AddRepoDialogHostedController
 }
 
-export function useAddRepoHostedController(hosted: AddRepoDialogHostedController | undefined): {
+export function useAddRepoHostedController(
+  hosted: AddRepoDialogHostedController | undefined,
+  selectedHostId: ExecutionHostId | null,
+  step: AddRepoDialogStep
+): {
   closeModal: () => void
   /** Close the composer too when folder/non-Git outcomes navigate outside project selection. */
-  closeForFolderHandoff: () => void
+  closeForFolderHandoff: (repo?: Repo) => void
   finishProjectAdd: CompleteGitRepoAdd | undefined
   folderHandoff?: FolderHandoff
   openModal: typeof appStoreActions.openModal
-  addLocalRepoPath: typeof appStoreActions.addRepoPath
-  onNonGitFolder?: AddRepoPathOptions['onNonGitFolder']
+  folderConfirmation: FolderConfirmation
 } {
   const mounted = useMountedRef()
-  const folderHandoff = useMemo<FolderHandoff | undefined>(
-    () =>
-      hosted?.includeFolders
-        ? { onProjectAdded: hosted.onProjectAdded, onCloseAutoFocus: hosted.onCloseAutoFocus }
-        : undefined,
-    [hosted]
+  const folderHandoff = hosted?.folderHandoff
+  // A host round trip or a new step can supersede the add while onboarding is saved.
+  const completionGen = useRef(0)
+  useLayoutEffect(
+    () => () => {
+      completionGen.current++
+    },
+    [selectedHostId, step, hosted?.open]
   )
   const storeCloseModal = appStoreActions.closeModal
   const hostedOnOpenChange = hosted?.onOpenChange
@@ -65,8 +76,9 @@ export function useAddRepoHostedController(hosted: AddRepoDialogHostedController
     () =>
       hostedOnOpenChange && hostedOnProjectAdded
         ? async (repoId, _source, executionHostId, outcome): Promise<void> => {
+            const gen = ++completionGen.current
             await markOnboardingProjectAdded('addedRepo')
-            if (!mounted.current) {
+            if (!mounted.current || gen !== completionGen.current) {
               return
             }
             hostedOnOpenChange(false)
@@ -81,15 +93,17 @@ export function useAddRepoHostedController(hosted: AddRepoDialogHostedController
         : undefined,
     [hostedOnOpenChange, hostedOnProjectAdded, hostedOnProjectGroupImported, mounted]
   )
-  const closeForFolderHandoff = useMemo(
-    () =>
-      hostedOnOpenChange
-        ? () => {
-            hostedOnOpenChange(false)
-            storeCloseModal()
-          }
-        : storeCloseModal,
-    [hostedOnOpenChange, storeCloseModal]
+  const closeForFolderHandoff = useCallback(
+    (repo?: Repo) => {
+      closeModal()
+      if (hostedOnOpenChange && !folderHandoff) {
+        storeCloseModal()
+      }
+      if (repo) {
+        void folderHandoff?.onProjectAdded(repo.id, getRepoExecutionHostId(repo))
+      }
+    },
+    [closeModal, hostedOnOpenChange, folderHandoff, storeCloseModal]
   )
   // Both the initial scan and a failed Git open can lead to the same folder confirmation.
   const openModal = useCallback<typeof appStoreActions.openModal>(
@@ -100,27 +114,26 @@ export function useAddRepoHostedController(hosted: AddRepoDialogHostedController
     },
     [folderHandoff, mounted]
   )
-  const onNonGitFolder = useCallback<NonNullable<AddRepoPathOptions['onNonGitFolder']>>(
-    (data) => {
-      if (mounted.current) {
-        closeModal()
-        openModal('confirm-non-git-folder', data)
+  const folderConfirmation = useCallback<FolderConfirmation>(
+    (isCurrent) => {
+      if (!folderHandoff) {
+        return undefined
+      }
+      return (data) => {
+        if (mounted.current && isCurrent()) {
+          closeModal()
+          openModal('confirm-non-git-folder', data)
+        }
       }
     },
-    [closeModal, mounted, openModal]
-  )
-  const addLocalRepoPath = useCallback<typeof appStoreActions.addRepoPath>(
-    (path, kind, options) =>
-      appStoreActions.addRepoPath(path, kind, { ...options, onNonGitFolder }),
-    [onNonGitFolder]
+    [closeModal, folderHandoff, mounted, openModal]
   )
   return {
     closeModal,
-    closeForFolderHandoff: folderHandoff ? closeModal : closeForFolderHandoff,
+    closeForFolderHandoff,
     finishProjectAdd,
     folderHandoff,
     openModal: folderHandoff ? openModal : appStoreActions.openModal,
-    addLocalRepoPath: folderHandoff ? addLocalRepoPath : appStoreActions.addRepoPath,
-    onNonGitFolder: folderHandoff ? onNonGitFolder : undefined
+    folderConfirmation
   }
 }

@@ -39,6 +39,7 @@ export function useAddRepoWindowsDriveRefusal({
   /** Closes the dialog once the agents-only folder is added on the WSL host. */
   closeForFolderHandoff: (repo: Repo) => void
 }): {
+  busy: boolean
   notice: ReactNode
   showRefusal: (
     refusal: WslHostWindowsDriveRefusal,
@@ -125,6 +126,7 @@ export function useAddRepoWindowsDriveRefusal({
   })
 
   return {
+    busy: addForAgents?.busy ?? false,
     // A refusal belongs to the host that produced it.
     notice:
       shown && shown.hostId === selectedHostId ? (

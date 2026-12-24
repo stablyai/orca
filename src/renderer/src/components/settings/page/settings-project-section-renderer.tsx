@@ -29,6 +29,7 @@ export function renderProjectSettingsSections(
   t: Translate = translate
 ): React.ReactNode {
   const { model, navigation, terminal, view, interactions, actions } = context
+  const canAddProject = isMainWindow()
   const fallbackHostId = model.settingsHostScope
     ? getRuntimeTargetHostId(model.settingsHostScope.target)
     : undefined
@@ -50,8 +51,8 @@ export function renderProjectSettingsSections(
           'Choose a project to edit repositories, secrets, hooks and workspace defaults.'
         )}
         searchEntries={navigation.getSectionSearchEntries(PROJECT_SETTINGS_SECTION_ID)}
-        headerAction={isMainWindow() && <AddSettingsProjectButton defaultHostId={fallbackHostId} />}
-        fullWidthDescriptionOnNarrow
+        headerAction={canAddProject && <AddSettingsProjectButton defaultHostId={fallbackHostId} />}
+        fullWidthDescriptionOnNarrow={canAddProject}
       >
         {view.isSectionMounted(PROJECT_SETTINGS_SECTION_ID) ? (
           <ProjectSettingsOverviewPane

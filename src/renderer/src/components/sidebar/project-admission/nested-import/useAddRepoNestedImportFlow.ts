@@ -121,13 +121,19 @@ export function useAddRepoNestedImportFlow({
       const runtimeKind = nestedRuntimeKind ?? getNestedRepoRuntimeKind(nestedConnectionId)
       const gen = ++nestedImportGenRef.current
       setIsAdding(true)
+      const action =
+        mode === 'project'
+          ? 'import_project'
+          : mode === 'group'
+            ? 'import_group'
+            : 'import_separate'
       track(
         'add_repo_nested_import_action',
         buildNestedRepoImportActionTelemetry({
           attemptId,
           surface: 'sidebar',
           runtimeKind,
-          action: `import_${mode}`,
+          action,
           foundCount,
           selectedCount
         })
@@ -176,12 +182,9 @@ export function useAddRepoNestedImportFlow({
               }
               return
             }
-            const ownerOptions = worktreeRefreshOptions(
-              nestedRuntimeEnvironmentId,
-              nestedConnectionId
-            )
+            const owner = worktreeRefreshOptions(nestedRuntimeEnvironmentId, nestedConnectionId)
             for (const projectId of importedRepoIds) {
-              await fetchWorktrees(projectId, ownerOptions)
+              await fetchWorktrees(projectId, owner)
             }
             if (gen !== nestedImportGenRef.current) {
               return
@@ -194,7 +197,7 @@ export function useAddRepoNestedImportFlow({
               const reporter = takeNestedProjectReporter()
               closeModal()
               reporter?.({ repo })
-              await folderHandoff?.onProjectAdded(repo.id, ownerOptions.executionHostId)
+              await folderHandoff?.onProjectAdded(repo.id, owner.executionHostId)
             } else if (repo) {
               const source: AddRepoExistingWorkspaceSource = nestedConnectionId
                 ? 'ssh_remote_path'
@@ -209,7 +212,7 @@ export function useAddRepoNestedImportFlow({
                   onGitRepoReady(
                     repo.id,
                     source,
-                    ownerOptions.executionHostId,
+                    owner.executionHostId,
                     mode === 'group' && result.group
                       ? { importedProjectGroupId: result.group.id }
                       : undefined
@@ -258,7 +261,6 @@ export function useAddRepoNestedImportFlow({
     if (!nestedScan) {
       return Promise.resolve()
     }
-    const generation = ++nestedImportGenRef.current
     // Only edited names override host defaults, such as an SSH label for its home directory.
     const enteredName = nestedGroupName.trim()
     const displayName =
@@ -267,7 +269,7 @@ export function useAddRepoNestedImportFlow({
         : undefined
     return completeNestedFolderOpen({
       scan: nestedScan,
-      generation,
+      generation: ++nestedImportGenRef.current,
       currentGeneration: () => nestedImportGenRef.current,
       attemptId: nestedAttemptId,
       runtimeKind: nestedRuntimeKind,

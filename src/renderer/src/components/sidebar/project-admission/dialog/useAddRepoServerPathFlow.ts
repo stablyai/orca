@@ -25,7 +25,10 @@ import { getWindowsPathAccess } from '@/lib/files/os-open/windows-path-access'
 import type { AddRepoPathOptions } from '@/store/repos/repo-state'
 import { addRepoBusyLabels } from './add-repo-busy-labels'
 import { runWithFinally } from '@/lib/run-with-finally'
-import type { FolderHandoff } from '../host-selection/use-add-repo-hosted-controller'
+import type {
+  FolderConfirmation,
+  FolderHandoff
+} from '../host-selection/use-add-repo-hosted-controller'
 
 type ShowNestedRepoReview = (args: {
   scan: NestedRepoScanResult
@@ -40,7 +43,7 @@ type ShowNestedRepoReview = (args: {
 
 export function useAddRepoServerPathFlow({
   addRepoPath,
-  onNonGitFolder,
+  folderConfirmation,
   addNonGitFolder,
   folderHandoff,
   activeRuntimeEnvironmentId,
@@ -60,7 +63,7 @@ export function useAddRepoServerPathFlow({
     kind?: 'git' | 'folder',
     options?: AddRepoPathOptions
   ) => Promise<Repo | null>
-  onNonGitFolder?: AddRepoPathOptions['onNonGitFolder']
+  folderConfirmation: FolderConfirmation
   folderHandoff?: FolderHandoff
   addNonGitFolder: (path: string, options?: AddRepoPathOptions) => Promise<Repo | null>
   activeRuntimeEnvironmentId: string | null
@@ -198,16 +201,10 @@ export function useAddRepoServerPathFlow({
           )
           const options: AddRepoPathOptions = {
             runtimeEnvironmentId: activeRuntimeEnvironmentId,
+            onNonGitFolder: folderConfirmation(() => gen === serverAddGenRef.current),
             onWindowsDriveRefusal: (refusal) => {
               if (gen === serverAddGenRef.current) {
                 onWindowsDriveRefusal(refusal)
-              }
-            }
-          }
-          if (onNonGitFolder) {
-            options.onNonGitFolder = (data) => {
-              if (gen === serverAddGenRef.current) {
-                onNonGitFolder(data)
               }
             }
           }
@@ -243,7 +240,7 @@ export function useAddRepoServerPathFlow({
     },
     [
       addRepoPath,
-      onNonGitFolder,
+      folderConfirmation,
       addNonGitFolder,
       folderHandoff,
       activeRuntimeEnvironmentId,

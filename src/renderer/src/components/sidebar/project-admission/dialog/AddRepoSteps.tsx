@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
-import { useAppStore } from '@/store/index'
+import { appStoreActions } from '@/store/actions'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { addRuntimeSshRepo } from '@/runtime/hosts/ssh/runtime-ssh-target-management'
@@ -141,9 +141,9 @@ export function useRemoteRepo(
 
           const ownerOptions = worktreeRefreshOptions(serverEnvironmentId)
           if (alreadyPresent) {
-            useAppStore
-              .getState()
-              .clearOrcaHookTrustForRepo(repo.id, ownerOptions.executionHostId, { silent: true })
+            appStoreActions.clearOrcaHookTrustForRepo(repo.id, ownerOptions.executionHostId, {
+              silent: true
+            })
           }
 
           if (!mountedRef.current || gen !== remoteGenRef.current) {
@@ -170,7 +170,7 @@ export function useRemoteRepo(
           if (message.includes('Not a valid git repository')) {
             // Match local adds: confirm non-git feature limits before handing off to a folder workspace.
             closeModal()
-            useAppStore.getState().openModal('confirm-non-git-folder', {
+            appStoreActions.openModal('confirm-non-git-folder', {
               folderHandoff,
               folderPath: trimmedRemotePath,
               connectionId: selectedTargetId,
