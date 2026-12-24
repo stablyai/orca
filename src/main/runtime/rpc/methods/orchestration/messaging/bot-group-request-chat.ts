@@ -39,7 +39,8 @@ export function groupRequestChat(
 
 /** From outside a room, a member's session takes mail only from the same bot's own owner chats: how a
  *  bot speaks in its own seat. Another bot, a teammate's chat, a worker, a terminal or an outside
- *  process stays out. `loadGroupMember` for the seat comes first, so its room can be read here. */
+ *  process stays out, by the seat's address or by a Run its chat coordinates. `loadGroupMember` for
+ *  the seat comes first, so its room can be read here. */
 export function assertOwnGroupSeat(
   runtime: OrcaRuntimeService,
   callerSessionId: string | null | undefined,

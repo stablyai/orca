@@ -122,7 +122,6 @@ async function admitBotRequestMail(
   const inGroup = isBotGroupMemberSession(acting.sessionId)
   /** Checked now and again just before storing, after every wait, against the bot as it is then. */
   const check = (landsInOtherChat: boolean) => {
-    // A Run's address can name a seat too, so this goes by the chat.
     if (isBotGroupMemberSession(receiving.chat)) {
       assertOwnGroupSeat(runtime, acting.worker ? null : acting.sessionId, receiving)
     }
