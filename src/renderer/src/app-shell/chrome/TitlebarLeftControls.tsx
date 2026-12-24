@@ -100,7 +100,7 @@ export function TitlebarLeftControls({ layout }: { layout: AppChromeLayout }): R
   const { movingBack, moveBack } = useMoveBackAction()
   const moveBackLabel = useMoveBackDestinationLabel()
   const updateSettings = appStoreActions.updateSettings
-  // Pass the subscribed snapshot into the history selectors so they stay pure across ownership moves (W28, LOW 11).
+  // Pass the subscribed snapshot into the history selectors so they stay pure across ownership moves.
   const ownershipSnapshot = useWindowOwnershipSnapshot()
   const canGoBackWorktree = useAppStore((s) => canGoBackWorktreeHistory(s, ownershipSnapshot))
   const canGoForwardWorktree = useAppStore((s) => canGoForwardWorktreeHistory(s, ownershipSnapshot))
