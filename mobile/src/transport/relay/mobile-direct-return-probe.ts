@@ -155,7 +155,9 @@ export class DirectReturnProbe {
         this.hooks.hysteresis.recordDirectFailure(this.deps.now())
         return
       }
+      const preferredLan = this.deps.directFallback !== undefined && path === 'lan'
       if (
+        !preferredLan &&
         !this.hooks.adoptsAtOnce() &&
         !(await this.confirmsFasterDirect(successful, controller.signal, startedAt))
       ) {

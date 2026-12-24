@@ -36,8 +36,7 @@ export function createSupervisorDirectReturnProbe(args: {
       args.logical.getActivePath() === 'relay',
     canAttempt: () =>
       args.isActive() && !args.isOperationInFlight() && args.logical.getActivePath() === 'relay',
-    adoptsAtOnce: () =>
-      !!args.dependencies.directFallback || args.logical.getState() !== 'connected',
+    adoptsAtOnce: () => args.logical.getState() !== 'connected',
     sampleRelayRoundTripMs: (signal) =>
       sampleRoundTripMs(args.logical, args.dependencies.now, signal),
     onProbeResult: (reachable) => args.directGrace().recordDirectProbe(reachable),

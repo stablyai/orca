@@ -25,6 +25,27 @@ const primary = host.endpoint
 describe('ordered direct routes on one paired host', () => {
   afterEach(() => vi.useRealTimers())
 
+  it('keeps the pairing when a learned LAN probe refuses and the paired remote is unreachable', async () => {
+    const logical = createStableLogicalRpcClient(new FakeSession('reconnecting'), 'relay')
+    const refusedLan = Object.assign(new FakeSession('auth-failed'), {
+      hasVerifiedPairingRejection: () => true
+    })
+    const fallback = new MobileDirectFallback(logical, null, remoteEndpoint, (endpoint) => {
+      if (endpoint === tunnel) {
+        throw new Error('Gateway unreachable')
+      }
+      return refusedLan
+    })
+    try {
+      fallback.updateLanEndpoints([primary])
+      expect(await fallback.openBestDirect(new AbortController().signal)).toBeNull()
+      expect(logical.isPairingRejected()).toBe(false)
+    } finally {
+      fallback.stop()
+      logical.close()
+    }
+  })
+
   it('honors a terminal paired-remote refusal even on a later offline round', async () => {
     vi.useFakeTimers()
     const lan = new FakeSession('reconnecting')
@@ -346,7 +367,7 @@ describe('ordered direct routes on one paired host', () => {
     }
   )
 
-  it('takes Relay only after both addresses fail, then returns to the best authenticated route', async () => {
+  it('keeps a healthy Relay over an equally fast gateway but takes an authenticated LAN immediately', async () => {
     vi.useFakeTimers()
     const logical = createStableLogicalRpcClient(new FakeSession('reconnecting'), 'lan')
     const remote = new FakeSession('handshaking')
@@ -385,13 +406,13 @@ describe('ordered direct routes on one paired host', () => {
       network = 'WIFI:10.0.0'
       supervisor.nudge('network-change')
       await vi.advanceTimersByTimeAsync(1)
-      expect(logical.getActivePath()).toBe('fallback')
+      expect(logical.getActivePath()).toBe('relay')
       home = true
       network = 'WIFI:192.168.1'
       supervisor.nudge('network-change')
       await vi.advanceTimersByTimeAsync(1)
       expect(logical.getActivePath()).toBe('lan')
-      expect(logical.getGeneration()).toBe(4)
+      expect(logical.getGeneration()).toBe(3)
     } finally {
       directFallback.stop()
       supervisor.stop()

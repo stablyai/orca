@@ -58,7 +58,9 @@ On supported paired computers, open **New workspace** and choose **Add project�
 1. Prefer **Orca Relay** for pairing when it is available — sign-in is required for Relay only. The local network address picker is optional on Relay (expand it when you want a LAN fast path); LAN pairing still needs an address.
 1. The pairing exchange establishes a device token for that phone; keep desktop reachable on the path you chose. With updated clients and desktop, the code stops working once the paired device saves its own sign-in; existing paired devices are unaffected.
 
-If you use a public `wss://` tunnel or Tailscale, select that address on the desktop before scanning the code. The iOS and Android apps reuse the address in the code. Once the phone authenticates the computer at a LAN address advertised by that computer, it prefers LAN, then the paired address, then Orca Relay if available. You don't need to enter a second address on the phone.
+If you use a public `wss://` tunnel or Tailscale, select that address on the desktop before scanning the code. The iOS and Android apps reuse it automatically.
+
+The phone switches to LAN as soon as it authenticates the paired computer at an advertised local address. If LAN is unavailable, the phone tries the paired address before Orca Relay. Once on a healthy Relay connection, it switches back to the tunnel or Tailscale only if repeated checks show a clear speed advantage.
 
 To pair a phone with a **Remote Orca Server** from desktop Settings, select the server in the Settings host picker, open **Settings → Mobile**, and choose how the phone reaches that server. **Relay** works over cellular or any Wi‑Fi but requires the server to be signed in to Orca; **Local only** requires the phone to share the server's network or Tailscale path. Generate the QR code there, then use **Pair** on the phone. The same screen lists paired phones and lets you revoke one.
 
