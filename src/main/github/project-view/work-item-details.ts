@@ -1,4 +1,5 @@
 import { githubBodyImageUrls } from '../attachments/body-image-urls'
+import { hiddenCommentFields } from '../comments/hidden-comment-fields'
 import { assertPositiveInt, validateSlugArgs } from './project-argument-validation'
 import { projectGhExecOptions } from './project-host-execution'
 import { runGraphql } from './project-graphql'
@@ -28,6 +29,7 @@ type RawComment = {
   createdAt?: string
   url?: string
   isMinimized?: boolean
+  minimizedReason?: string | null
 }
 type RawWorkItemContent = {
   id?: string
@@ -145,8 +147,7 @@ async function mapWorkItemDetails(
       createdAt: typeof comment.createdAt === 'string' ? comment.createdAt : '',
       url: typeof comment.url === 'string' ? comment.url : '',
       isBot: comment.author?.__typename === 'Bot',
-      // GitHub collapses a comment hidden as spam, off-topic or resolved; the dialog folds it too.
-      ...(comment.isMinimized === true ? { isResolved: true } : {})
+      ...hiddenCommentFields(comment)
     })
   }
   const participants: GitHubAssignableUser[] = []

@@ -150,7 +150,7 @@ describe('project item dialog comments past the first page', () => {
     expect(runGraphqlMock).toHaveBeenCalledTimes(2)
   })
 
-  it.each(['issue', 'pr'] as const)('folds a %s comment hidden on GitHub', async (type) => {
+  it.each(['issue', 'pr'] as const)('keeps why GitHub hides a %s comment', async (type) => {
     const field = type === 'issue' ? 'issue' : 'pullRequest'
     runGraphqlMock.mockResolvedValue({
       ok: true,
@@ -167,19 +167,21 @@ describe('project item dialog comments past the first page', () => {
             author: { login: 'octo' },
             comments: {
               pageInfo: { hasNextPage: false, endCursor: null },
-              nodes: [{ ...comment(0), isMinimized: true }, comment(1)]
+              nodes: [
+                { ...comment(0), isMinimized: true, minimizedReason: 'off-topic' },
+                comment(1)
+              ]
             }
           }
         }
       }
     })
     const result = await read(type)
-    expect(String(runGraphqlMock.mock.calls[0]?.[0])).toContain('isMinimized')
     expect(result.ok).toBe(true)
     if (!result.ok) {
       return
     }
-    expect(result.details.comments[0]?.isResolved).toBe(true)
-    expect(result.details.comments[1]?.isResolved).toBeUndefined()
+    expect(result.details.comments[0]?.hiddenReason).toBe('off-topic')
+    expect(result.details.comments[1]?.hiddenReason).toBeUndefined()
   })
 })

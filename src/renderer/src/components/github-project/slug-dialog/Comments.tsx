@@ -4,14 +4,9 @@ import React, { useState } from 'react'
 import { Send } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
-import {
-  Accordion,
-  AccordionContent,
-  AccordionItem,
-  AccordionTrigger
-} from '@/components/ui/accordion'
 import CommentMarkdown from '@/components/comment-markdown/CommentMarkdown'
 import { gitHubEmojiMarkdown } from '@/components/github/github-emoji-shortcodes'
+import { HiddenCommentFold } from '@/components/github/HiddenCommentFold'
 import { gitHubSlugApiForTarget } from '@/runtime/repository-github/github-slug-owner-api'
 import { getCommentBodySubmitState } from '@/lib/source-control/review/comments/comment-body-submit-state'
 import type { PRComment } from '../../../../../shared/github/comments/comment-types'
@@ -168,23 +163,12 @@ function CommentRow({
       )}
     </div>
   )
-  // GitHub collapses a comment hidden as spam, off-topic or resolved; the dialog folds it like a resolved comment.
-  if (!comment.isResolved) {
-    return card
-  }
-  return (
-    <Accordion type="single" collapsible>
-      <AccordionItem value={`hidden-comment-${comment.id}`}>
-        <AccordionTrigger>
-          {t(
-            'auto.components.GitHubItemDialog.resolvedCommentBy',
-            'Resolved comment by {{author}}',
-            { author: comment.author }
-          )}
-        </AccordionTrigger>
-        <AccordionContent>{card}</AccordionContent>
-      </AccordionItem>
-    </Accordion>
+  return comment.hiddenReason ? (
+    <HiddenCommentFold hiddenReason={comment.hiddenReason} author={comment.author}>
+      {card}
+    </HiddenCommentFold>
+  ) : (
+    card
   )
 }
 
