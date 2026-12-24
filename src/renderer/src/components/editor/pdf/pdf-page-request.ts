@@ -9,6 +9,7 @@ export type PdfPageRequest = {
   claim?: () => Promise<boolean>
   isClaimValid?: () => boolean
   releaseClaim?: () => void
+  suspendClaim?: () => void
   finishClaim?: () => void
   canApply: () => boolean
 }

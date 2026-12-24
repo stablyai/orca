@@ -132,7 +132,11 @@ export function createPdfPageNavigation(
     },
     dispose: () => {
       disposed = true
-      pending?.request.releaseClaim?.()
+      if (pending?.request.suspendClaim) {
+        pending.request.suspendClaim()
+      } else {
+        pending?.request.releaseClaim?.()
+      }
       pending = null
       observer?.disconnect()
       unsubscribe()

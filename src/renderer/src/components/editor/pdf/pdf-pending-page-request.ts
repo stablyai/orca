@@ -43,6 +43,16 @@ export function createPendingPdfPageRequest(
           }
         }
       : {}),
+    ...(original.releaseClaim && original.watchRevocation
+      ? {
+          suspendClaim: () => {
+            if (active && owns()) {
+              original.releaseClaim?.()
+              original.watchRevocation?.(complete)
+            }
+          }
+        }
+      : {}),
     ...(original.finishClaim
       ? {
           finishClaim: () => {
