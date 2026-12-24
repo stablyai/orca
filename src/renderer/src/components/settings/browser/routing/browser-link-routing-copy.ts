@@ -129,8 +129,8 @@ export function getLinkPlacementSearchEntry(t: Translate = translate): SettingsS
   return {
     title: t('auto.components.settings.BrowserLinkPlacementSetting.title', 'Open links as'),
     description: t(
-      'auto.components.settings.BrowserLinkPlacementSetting.description',
-      'Split opens beside the current pane. Tab opens inside it.'
+      'auto.components.settings.BrowserLinkPlacementSetting.descriptionV2',
+      'Split opens a link or file beside the pane you clicked. Tab opens it as a tab in that pane.'
     ),
     keywords: [
       ...translateSearchKeyword(
@@ -142,6 +142,12 @@ export function getLinkPlacementSearchEntry(t: Translate = translate): SettingsS
       ...translateSearchKeyword(
         'auto.components.settings.browser.search.bea27bac4b',
         'links',
+        undefined,
+        t
+      ),
+      ...translateSearchKeyword(
+        'auto.components.settings.browser.search.8dd4805991',
+        'file',
         undefined,
         t
       ),

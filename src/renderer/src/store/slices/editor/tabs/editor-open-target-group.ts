@@ -1,7 +1,11 @@
 import { editorTabContentTypeForMode, isEditorTabContentType } from './editor-tab-content-type'
 import { ownsGlobalSelection } from '../../../workspaces/selection/global-selection-owner'
 import { pickAdjacentEditorOpenGroupId } from './editor-open-adjacent-group'
-import { captureLinkOpenIntent, isLiveLinkOpenGroup } from '@/lib/links/placement/link-open-intent'
+import {
+  captureLinkOpenIntent,
+  isLiveLinkOpenGroup,
+  liveLinkOpenGroupIds
+} from '@/lib/links/placement/link-open-intent'
 import type { LinkPlacementState } from '@/lib/links/placement/link-open-intent'
 import { collectTabGroupLayoutGroupIds } from '../../../../../../shared/workspace-layout/tab-groups/tab-group-moves'
 import { resolveLinkOpenSidePlacement } from '@/lib/links/placement/adjacent-link-open-group'
@@ -15,6 +19,7 @@ import type {
 import type { OpenFile } from '../types/open-file'
 import type { EditorOpenLinkIntent } from '../types/editor-open-link-intent'
 import type { TabSplitTarget } from '../../tabs/tabs-slice-contract'
+import { opensLinksAsTab } from '../../../../../../shared/browser/navigation/browser-link-opening-settings'
 
 export function captureEditorOpenLinkIntent(
   state: Pick<AppState, 'unifiedTabsByWorktree'>,
@@ -130,9 +135,35 @@ export type EditorLinkOpenPlacement =
   | { kind: 'default' }
   | { kind: 'refused' }
 
+/** A visible view of the file wins, then the source pane's own view, then any live pane's, then the source pane. */
+function pickTabModeEditorGroupId(
+  state: LinkPlacementState,
+  worktreeId: string,
+  sourceGroupId: string,
+  fileId: string,
+  mode: OpenFile['mode']
+): string | null {
+  const live = liveLinkOpenGroupIds(state, worktreeId)
+  const contentType = editorTabContentTypeForMode(mode)
+  const fileTabs = (state.unifiedTabsByWorktree?.[worktreeId] ?? []).filter(
+    (tab) => tab.entityId === fileId && tab.contentType === contentType && live.has(tab.groupId)
+  )
+  const groups = state.groupsByWorktree?.[worktreeId] ?? []
+  const visible = fileTabs.find((tab) =>
+    groups.some((group) => group.id === tab.groupId && group.activeTabId === tab.id)
+  )
+  const inSource = fileTabs.find((tab) => tab.groupId === sourceGroupId)
+  return (
+    visible?.groupId ??
+    inSource?.groupId ??
+    fileTabs[0]?.groupId ??
+    (live.has(sourceGroupId) ? sourceGroupId : null)
+  )
+}
+
 /** Honor/refuse explicit captured targets; automatic links rank around source’s current group. */
 export function resolveEditorLinkOpenPlacement(
-  state: LinkPlacementState,
+  state: LinkPlacementState & Pick<AppState, 'settings'>,
   worktreeId: string,
   intent: EditorOpenLinkIntent,
   fileId: string,
@@ -154,6 +185,11 @@ export function resolveEditorLinkOpenPlacement(
   // Why: a closed or re-hosted source falls back to defaults, never to its stale initial group.
   if (!layout || !source || (source.executionHostId ?? null) !== intent.hostId) {
     return { kind: 'default' }
+  }
+  // "Open links as: Tab" reuses an open view of the file like HTML links, else opens in the clicked pane.
+  if (opensLinksAsTab(state.settings)) {
+    const groupId = pickTabModeEditorGroupId(state, worktreeId, source.groupId, fileId, mode)
+    return groupId ? { kind: 'group', groupId } : { kind: 'default' }
   }
   const groupId = pickAdjacentEditorOpenGroupId({
     layout,

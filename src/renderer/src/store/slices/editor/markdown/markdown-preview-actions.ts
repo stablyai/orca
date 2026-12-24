@@ -79,7 +79,7 @@ export function createMarkdownPreviewActions(
         resolvedRuntimeEnvironmentId,
         options?.sourceFileId
       )
-      // A link open lands where an editor open of the same link would: beside its source, never over it.
+      // A link open lands where an editor open of the same link would, per the "Open links as" setting.
       const linkIntent = options?.linkIntent
       const placement = linkIntent
         ? resolveEditorLinkOpenPlacement(
