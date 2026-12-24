@@ -25,6 +25,7 @@ export const MUSE_HOOK_EVENTS = [
   'Notification',
   'UserPromptSubmit',
   'PreToolUse',
+  'PreLLMCall',
   'PostToolUse',
   'PostToolUseFailure',
   'PermissionRequest',

@@ -198,7 +198,7 @@ export function useBotRowLine(
     },
     t
   )
-  const limit = botRowLimit(stop, line, busy, bot.chatSessionId, t)
+  const limit = botRowLimit(stop, line, busy, { chatSessionId: bot.chatSessionId, chats }, t)
   // A paired server's prompt waits in its Home chat: the row's dot says it needs the owner.
   const status =
     pairedServerAsk && !bot.paused ? 'permission' : foldBotStatus(homeStatus, bot.paused)
