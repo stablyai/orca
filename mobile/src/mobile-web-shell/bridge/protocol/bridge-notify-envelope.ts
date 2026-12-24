@@ -8,6 +8,7 @@ import { BRIDGE_PAGE_LOCATION } from '../page-lifecycle/bridge-page-location'
 import { BridgeRouteTrailSchema } from './bridge-init-route'
 import { BRIDGE_SWAP_SAFE_NOTIFY } from '../page-lifecycle/bridge-app-resumed'
 import { BRIDGE_CONNECTOR_RETURN_CLAIM_NOTIFY_FIELDS } from '../page-lifecycle/bridge-connector-return'
+import { BRIDGE_CHAT_DISMISS_ZONE_NOTIFY_FIELDS } from '../page-geometry/bridge-chat-dismiss-zone'
 import { BRIDGE_PAGE_PAINTED } from '../page-lifecycle/bridge-page-painted'
 import {
   BRIDGE_TERMINAL_KEY_RAIL_CLAIM_NOTIFY,
@@ -72,6 +73,7 @@ export const BridgeNotifySchema = z.discriminatedUnion('name', [
     v: versionSchema,
     type: z.literal('notify'),
     name: z.literal('storage'),
+    writeId: z.number().int().positive().optional().catch(undefined),
     key: z.string().min(1).max(PAGE_STORAGE_MAX_KEY_CHARS).refine(isPageStorageKey),
     value: z.string().max(PAGE_STORAGE_MAX_VALUE_CHARS).nullable()
   }),
@@ -95,7 +97,7 @@ export const BridgeNotifySchema = z.discriminatedUnion('name', [
   }),
   z.object({ v: versionSchema, ...BRIDGE_HAPTICS_NOTIFY_FIELDS }),
   z.object({ v: versionSchema, ...BRIDGE_LIVENESS_PROBE_NOTIFY_FIELDS }),
-  // Allow only the shell-provided one-shot param; its holder ignores a clear naming an older value (ruling 34).
+  // Allow only the shell-provided one-shot param; its holder ignores a clear naming an older value.
   z.object({
     v: versionSchema,
     type: z.literal('notify'),
@@ -144,7 +146,7 @@ export const BridgeNotifySchema = z.discriminatedUnion('name', [
     toolbar: BridgeTerminalToolbarSchema.optional()
   }),
   // Whole-state claim of connector sources this page awaits, behind the `connectorReturn` grant.
-  z.object({ v: versionSchema, ...BRIDGE_CONNECTOR_RETURN_CLAIM_NOTIFY_FIELDS })
+  z.object({ v: versionSchema, ...BRIDGE_CONNECTOR_RETURN_CLAIM_NOTIFY_FIELDS }),
+  // Active chat composer bar bounds for native interactive drag-down keyboard dismissal.
+  z.object({ v: versionSchema, ...BRIDGE_CHAT_DISMISS_ZONE_NOTIFY_FIELDS })
 ])
-
-export type BridgeNotifyMessage = z.infer<typeof BridgeNotifySchema>

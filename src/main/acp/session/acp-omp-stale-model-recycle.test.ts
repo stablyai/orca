@@ -1,17 +1,22 @@
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { journalDomainDatabasePath } from '../../native-chat/agent-session-journal/database/journal-host-database'
 import { createQueuedMessageTestRig } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
 import {
   eventually,
   type RigSendOptions
 } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
 import type { StructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-host'
-import { HOST_TEST_SESSION } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
+import {
+  HOST_TEST_NOW,
+  HOST_TEST_SESSION
+} from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
 import { StructuredAgentSessionAdapterRouter } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-router'
 import { StructuredAgentRegistry } from '../../native-chat/agent-session-wire/providers/structured-agent-registry'
 import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { agentSessionProviderHandleKey } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
+import Database from '../../sqlite/sync-database'
 import { acpLaunchSpecFor } from '../launch/acp-launch-registry'
 import { FakeAcpChild } from '../process/testing/acp-scripted-connection.test-fixture'
 import { AcpScriptedAgent } from '../process/testing/acp-scripted-agent.test-support'
@@ -198,6 +203,16 @@ async function openOmpChat(
       fence: rig.store.getRecord(HOST_TEST_SESSION)!.lease.runtimeFence
     })
   const mail = (text: string, model: string) => send(text, model, MAIL)
+  const queue = (text: string, model: string, options: RigSendOptions = {}) =>
+    rig.send(text, 'queue-if-active', { ...options, carried: { model }, fence: 1 })
+  /** What the model picker saves on the chat. */
+  const pick = (model: string) =>
+    rig.store.replaceSessionOptions({
+      sessionId: HOST_TEST_SESSION,
+      fence: rig.store.getRecord(HOST_TEST_SESSION)!.lease.runtimeFence,
+      options: { model },
+      now: HOST_TEST_NOW
+    })
   const finish = async (agent: AcpScriptedAgent, id: string, nth = 0) => {
     await vi.waitFor(() => expect(work(agent)).toHaveLength(nth + 1))
     agent.reply(work(agent)[nth]!, { stopReason: 'end_turn' })
@@ -223,12 +238,29 @@ async function openOmpChat(
     eventually(async () => {
       expect(await rig.submission(id)).toMatchObject({ dispatchState: 'rejected' })
     })
+  /** A card saved before the single-list format carries no `unattended` flag. */
+  const forgetAuthorFlag = async (messageId: string) => {
+    const db = new Database(journalDomainDatabasePath(rig.root))
+    db.prepare(
+      `UPDATE journal_queue_cards SET payload_json=json_remove(payload_json,'$.unattended')
+        WHERE message_id=?`
+    ).run(messageId)
+    db.close()
+    expect(await rig.journal().queuedMessages.get(messageId)).not.toHaveProperty('unattended')
+  }
   return {
+    forgetAuthorFlag,
     agents,
     children,
     work,
     send,
     mail,
+    queue,
+    pick,
+    drafts: rig.drafts,
+    journal: rig.journal,
+    queuePause: rig.queuePause,
+    resume: rig.resume,
     finish,
     rejected,
     stop: rig.stop,
@@ -385,6 +417,148 @@ describe('OMP stale model list recycle', () => {
     expect(await resent.result).toMatchObject({ ok: true })
     await chat.finish(chat.agents[1]!, resent.id)
     expect(chat.agents).toHaveLength(2)
+  })
+
+  it("holds the person's next queued message when it returns the one before it", async () => {
+    let listed!: (value: boolean) => void
+    const freshlyListsModel = vi.fn(() => new Promise<boolean>((resolve) => (listed = resolve)))
+    const chat = await openOmpChat((model) => `Unknown model: ${model}.`, undefined, {
+      losesSession: true,
+      freshlyListsModel
+    })
+    const first = chat.send('Start on old.', OLD)
+    expect(await first.result).toMatchObject({ ok: true })
+    await chat.finish(chat.agents[0]!, first.id)
+
+    const lost = chat.send('Continue on the added model.', ADDED)
+    expect(await lost.result).toMatchObject({ ok: true })
+    await vi.waitFor(() => expect(freshlyListsModel).toHaveBeenCalledOnce())
+    const next = chat.queue('Then this.', ADDED)
+    expect(await next.result).toMatchObject({ ok: true, value: { queued: {} } })
+    listed(true)
+    await chat.rejected(lost.id)
+
+    // Mail runs, and its turns do not release the person's card.
+    for (const [nth, text] of ['First mail.', 'Second mail.'].entries()) {
+      const mailed = chat.mail(text, ADDED)
+      expect(await mailed.result).toMatchObject({ ok: true })
+      await vi.waitFor(() => expect(chat.work(chat.agents[1]!)).toHaveLength(nth + 1))
+      expect(textOf(chat.work(chat.agents[1]!)[nth]!)).toContain(text)
+      await chat.finish(chat.agents[1]!, mailed.id, nth)
+    }
+    expect(await chat.drafts()).toMatchObject([{ messageId: next.id, state: 'waiting' }])
+  })
+
+  it.each([
+    ['', false],
+    [' and saving the hold failed', true]
+  ])(
+    'sends a returned card once, on Resume, after a restart lost the conversation%s',
+    async (_what, unsaved) => {
+      const chat = await openOmpChat((model) => `Unknown model: ${model}.`, undefined, {
+        losesSession: true
+      })
+      const first = chat.send('Start on old.', OLD)
+      expect(await first.result).toMatchObject({ ok: true })
+      await vi.waitFor(() => expect(chat.work(chat.agents[0]!)).toHaveLength(1))
+      const card = chat.queue('Queued on the added model.', ADDED)
+      expect(await card.result).toMatchObject({ ok: true, value: { queued: {} } })
+      // Agent mail waiting behind it keeps running.
+      const mailed = chat.queue('Agent mail.', ADDED, MAIL)
+      expect(await mailed.result).toMatchObject({ ok: true, value: { queued: {} } })
+      if (unsaved) {
+        const journal = chat.journal()
+        const write = journal.write.bind(journal)
+        vi.spyOn(journal, 'write').mockImplementation((operation, prepare) =>
+          operation.kind === 'queue-reopen-mark'
+            ? Promise.reject(new Error('disk full'))
+            : write(operation, prepare)
+        )
+      }
+      await chat.finish(chat.agents[0]!, first.id)
+
+      const sent = () => chat.work(chat.agents[1]!).map(textOf)
+      const mail = expect.stringContaining('Agent mail.')
+      await vi.waitFor(() => expect(sent()).toEqual([mail]))
+      chat.agents[1]!.reply(chat.work(chat.agents[1]!)[0]!, { stopReason: 'end_turn' })
+      await eventually(async () => expect(await chat.queuePause()).toEqual({ reason: 'restarted' }))
+      expect(await chat.drafts()).toMatchObject([{ messageId: card.id, state: 'waiting' }])
+
+      expect(await chat.resume()).toMatchObject({ ok: true })
+      await vi.waitFor(() => expect(sent()).toEqual([mail, 'Queued on the added model.']))
+      chat.agents[1]!.reply(chat.work(chat.agents[1]!)[1]!, { stopReason: 'end_turn' })
+      const later = chat.mail('Later mail.', ADDED)
+      expect(await later.result).toMatchObject({ ok: true })
+      await vi.waitFor(() =>
+        expect(sent()).toEqual([
+          mail,
+          'Queued on the added model.',
+          expect.stringContaining('Later mail.')
+        ])
+      )
+      expect(await chat.drafts()).toEqual([])
+    }
+  )
+
+  it.each([
+    ['waits behind the returned one', true],
+    ['is the returned one', false]
+  ])('keeps an older card with no author flag held when it %s', async (_what, behind) => {
+    const chat = await openOmpChat((model) => `Unknown model: ${model}.`, undefined, {
+      losesSession: true
+    })
+    const first = chat.send('Start on old.', OLD)
+    expect(await first.result).toMatchObject({ ok: true })
+    await vi.waitFor(() => expect(chat.work(chat.agents[0]!)).toHaveLength(1))
+    const held: string[] = []
+    for (const text of behind ? ["The person's card.", 'Older card.'] : ['Older card.']) {
+      const queued = chat.queue(text, ADDED)
+      expect(await queued.result).toMatchObject({ ok: true, value: { queued: {} } })
+      held.push(queued.id)
+    }
+    await chat.forgetAuthorFlag(held.at(-1)!)
+    const internal = chat.queue('Internal card.', ADDED, { internal: true })
+    expect(await internal.result).toMatchObject({ ok: true, value: { queued: {} } })
+    await chat.finish(chat.agents[0]!, first.id)
+
+    await vi.waitFor(() =>
+      expect(chat.work(chat.agents[1]!).map(textOf)).toEqual(['Internal card.'])
+    )
+    chat.agents[1]!.reply(chat.work(chat.agents[1]!)[0]!, { stopReason: 'end_turn' })
+    // Later mail running next shows the queue drained past the held cards.
+    const mailed = chat.mail('After.', ADDED)
+    expect(await mailed.result).toMatchObject({ ok: true })
+    await vi.waitFor(() =>
+      expect(chat.work(chat.agents[1]!).map(textOf)).toEqual([
+        'Internal card.',
+        expect.stringContaining('After.')
+      ])
+    )
+    expect(await chat.drafts()).toMatchObject(
+      held.map((messageId) => ({ messageId, state: 'waiting' }))
+    )
+  })
+
+  it.each([
+    ['card no person sent', { internal: true }],
+    [
+      'connector message, whose sender has no Resume',
+      { internal: true, personsMessage: true, origin: 'connector' }
+    ]
+  ] as const)('still delivers a queued %s', async (_what, sender) => {
+    const chat = await openOmpChat((model) => `Unknown model: ${model}.`, undefined, {
+      losesSession: true
+    })
+    const first = chat.send('Start on old.', OLD)
+    expect(await first.result).toMatchObject({ ok: true })
+    await vi.waitFor(() => expect(chat.work(chat.agents[0]!)).toHaveLength(1))
+    const card = chat.queue('Queued card.', ADDED, sender)
+    expect(await card.result).toMatchObject({ ok: true, value: { queued: {} } })
+    // A connector's message runs on the chat's model, so the switch comes from there.
+    await chat.pick(ADDED)
+    await chat.finish(chat.agents[0]!, first.id)
+
+    await vi.waitFor(() => expect(chat.work(chat.agents[1]!).map(textOf)).toEqual(['Queued card.']))
   })
 
   it.each([

@@ -3,7 +3,6 @@ import { getWorkspaceAttachments } from '../../../../../../shared/workspace-atta
 import { HoverCard, HoverCardTrigger } from '@/components/ui/hover-card'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { useLatchedOpen } from '@/app-shell/root-surfaces/use-latched-open'
-import '../../workspace-actions/context-menu/WorktreeContextMenu'
 import { hasComment, hasWorktreeCardDetails } from '../metadata/WorktreeCardMetaBadges'
 import { useWorktreeCardDetailsHoverControl } from './worktree-card-details-hover-state'
 import type { WorktreeCardDetailsHoverProps } from '../metadata/worktree-card-meta-types'
@@ -24,40 +23,15 @@ const LazyWorktreeCardHoverContent = lazyWithRetry(
 )
 
 export function WorktreeCardDetailsHover({
-  workspace,
-  referenceDetails,
-  onManageLinks,
-  issue,
-  linearIssue,
-  jiraIssue,
-  review,
-  comment,
-  automationProvenance,
-  cliProvenance,
-  bot,
   children,
-  branchName,
-  workspaceTitle,
-  identityOrder = 'workspace-first',
-  workspaceTitleRenameDisabled = false,
-  autoNameFailure,
-  detailsAfter,
   openDelay = 250,
   closeDelay = 120,
-  onRenameWorkspaceTitle,
-  onWorkspaceTitleEditingChange,
-  onEditIssue,
-  onEditComment,
-  onOpenGitHubIssueInOrca,
-  onOpenIssueInBrowser,
-  onOpenLinearIssueInOrca,
-  onOpenReviewInOrca,
-  onUnlinkReview,
-  onOpenAutomation,
-  onOpenAutomationRun,
   hoverControl,
-  linkedItems = true
+  linkedItems = true,
+  onWorkspaceTitleEditingChange,
+  ...content
 }: WorktreeCardDetailsHoverProps): React.JSX.Element {
+  const { workspace, referenceDetails, issue, linearIssue, jiraIssue, review, comment } = content
   const internalHoverControl = useWorktreeCardDetailsHoverControl()
   const detailsHoverControl = hoverControl ?? internalHoverControl
   const { hoverOpen, contextMenuOpen, handleHoverOpenChange } = detailsHoverControl
@@ -91,7 +65,6 @@ export function WorktreeCardDetailsHover({
     onOpenChange: handleEffectiveHoverOpenChange,
     openDelay
   })
-  const showIdentityHeader = Boolean(branchName || workspaceTitle)
   const attachments = getWorkspaceAttachments(workspace ?? {})
   const linkedItemsFilter =
     linkedItems === 'reviews' || linkedItems === 'tasks' ? linkedItems : undefined
@@ -112,21 +85,12 @@ export function WorktreeCardDetailsHover({
   const hasOpenedHover = useLatchedOpen(effectiveOpen)
 
   if (
-    !showIdentityHeader &&
+    !content.branchName &&
+    !content.workspaceTitle &&
     attachments.length === 0 &&
-    !onManageLinks &&
-    !hasWorktreeCardDetails({
-      issue,
-      linearIssue,
-      jiraIssue,
-      review,
-      comment,
-      automationProvenance,
-      cliProvenance,
-      bot
-    }) &&
-    !autoNameFailure &&
-    !detailsAfter
+    !hasWorktreeCardDetails(content) &&
+    !content.autoNameFailure &&
+    !content.ports?.length
   ) {
     return children
   }
@@ -154,36 +118,9 @@ export function WorktreeCardDetailsHover({
       {hasOpenedHover ? (
         <React.Suspense fallback={null}>
           <LazyWorktreeCardHoverContent
-            workspace={workspace}
-            referenceDetails={referenceDetails}
-            onManageLinks={onManageLinks}
-            issue={issue}
-            linearIssue={linearIssue}
-            jiraIssue={jiraIssue}
-            review={review}
-            comment={comment}
-            automationProvenance={automationProvenance}
-            cliProvenance={cliProvenance}
-            bot={bot}
-            branchName={branchName}
-            workspaceTitle={workspaceTitle}
-            identityOrder={identityOrder}
-            workspaceTitleRenameDisabled={workspaceTitleRenameDisabled}
-            autoNameFailure={autoNameFailure}
-            detailsAfter={detailsAfter}
-            onRenameWorkspaceTitle={onRenameWorkspaceTitle}
+            {...content}
             onWorkspaceTitleEditingChange={handleWorkspaceTitleEditingChange}
-            onEditIssue={onEditIssue}
-            onEditComment={onEditComment}
-            onOpenGitHubIssueInOrca={onOpenGitHubIssueInOrca}
-            onOpenIssueInBrowser={onOpenIssueInBrowser}
-            onOpenLinearIssueInOrca={onOpenLinearIssueInOrca}
-            onOpenReviewInOrca={onOpenReviewInOrca}
-            onUnlinkReview={onUnlinkReview}
-            onOpenAutomation={onOpenAutomation}
-            onOpenAutomationRun={onOpenAutomationRun}
             detailsHoverControl={detailsHoverControl}
-            showIdentityHeader={showIdentityHeader}
             showAttachmentCollection={showAttachmentCollection}
             linkedItemsFilter={linkedItemsFilter}
           />

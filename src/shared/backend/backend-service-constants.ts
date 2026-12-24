@@ -143,7 +143,9 @@ export const BACKEND_RUNTIME_RPC_LIMITS: BackendChannelLimits = {
     'runtime-ipc': 256,
     'runtime-control': 256,
     secrets: 64
-  }
+  },
+  maxWaiting: 4_096,
+  neverWait: ['runtime-subscribe']
 }
 
 export type AutomationUsageInput = {

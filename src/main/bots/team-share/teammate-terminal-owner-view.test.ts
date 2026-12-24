@@ -14,7 +14,7 @@ import {
   setPtyHostBindings,
   type PtyIpcSurface
 } from '../../ipc/pty/pty-host-bindings'
-import { getLocalPtyProvider, setLocalPtyProvider } from '../../ipc/pty/provider/registry'
+import { getLocalPtyProvider, setLocalPtyProvider } from '../../providers/pty/registry'
 import { installPtySessionListingIpcHandler } from '../../ipc/pty/ipc/session-listing'
 import { partitionRegisteredPtys, registerPty, unregisterPty } from '../../memory/pty-registry'
 import type { IPtyProvider } from '../../providers/pty/provider-contract'
@@ -164,4 +164,26 @@ it('finds a teammate’s terminal in the Home they address: focus, resolve, spli
   } finally {
     probe.close()
   }
+})
+
+it('never resolves a teammate’s terminal for a call that names no workspace', async () => {
+  const r = await rig()
+  startTerminalsOnTheHost(r)
+  await openTerminal(r, 'mate-desk')
+  await chatTabCommandsSettled()
+  await expect(r.runtime.resolveActiveTerminal()).rejects.toThrow('no_active_terminal')
+  // The host's own graph holds the teammate's pane too.
+  await r.runtime.syncWindowGraph(1, { tabs: [], leaves: [] })
+  expect([...r.runtime['leaves'].values()].map((leaf) => leaf.worktreeId)).toEqual([ownKeyOf(r)])
+  await expect(r.runtime.resolveActiveTerminal()).rejects.toThrow('no_active_terminal')
+
+  const owners = await openTerminal(r, 'owner-desk')
+  await chatTabCommandsSettled()
+  expect(await r.runtime.resolveActiveTerminal()).toBe(owners.terminal)
+  // The caller may sit in the teammate's shell, so it is no proof of being the owner's.
+  await expect(
+    r.runtime.resolveActiveTerminal(undefined, { requireUnambiguous: true })
+  ).rejects.toThrow('no_active_terminal')
+  r.runtime['graphStatus'] = 'unavailable'
+  expect(await r.runtime.resolveActiveTerminal()).toBe(owners.terminal)
 })

@@ -11,8 +11,10 @@ import {
   isGoogleClientsPage,
   type GoogleSetupRun
 } from '../../shared/google/google-setup-run'
+import { physicalWorkspaceOf } from '../../shared/workspace/identity/person-workspace-key'
+import { errorMessage } from '../../shared/errors/error-message'
 import type { PageTextWithheldTarget } from '../browser/agent-browser/agent-browser-withheld-page-text'
-import type { StandingDownloadClaimResolver } from '../browser/guest-lifecycle/manager/downloads/browser-manager-download-creation'
+import type { StandingDownloadClaimResolver } from '../browser/guest-lifecycle/manager/downloads/browser-download-claims'
 import type { ClientDownloadClaimant } from '../runtime/browser/downloads/client-download-claims'
 import { parseGoogleClientFile } from './google-client-file'
 import { GOOGLE_KEY_FILE_NAME } from './google-key-download-watch'
@@ -36,36 +38,76 @@ export function googleSetupKeyRefusedLine(reason: string): string {
   return `The key download didn't reach Orca: ${reason}`
 }
 
-/** Whether a click's effects must leave out this page's text: Google Cloud's client page in a setup's
- *  tab. The Create dialog shows the client secret until it's closed, and saving the key doesn't
- *  close it, so this holds whatever the run's state rather than until the key arrives. */
-export function googleSetupWithholdsPageText(
-  runs: () => readonly GoogleSetupRun[],
-  page: PageTextWithheldTarget,
+export type GoogleSetupWithheldPageOptions = {
   botWorkspace?: (botId: string) => string | null
-): boolean {
+  workspaceOfPage?: (browserPageId: string) => string | null
+  isLoaded?: () => boolean
+  load?: () => Promise<unknown>
+  /** True when this desktop is running a browser action for a remote host whose runs live there. */
+  isRemoteHostedPage?: (browserPageId?: string) => boolean
+}
+
+/** Whether a click's effects must leave out this page's text: Google Cloud's client page in a setup's
+ *  tab or workspace. The Create dialog shows the client secret until it's closed, and saving the key
+ *  doesn't close it, so this holds whatever the run's state rather than until the key arrives. */
+export async function googleSetupWithholdsPageText(
+  runs: (scope: 'all' | 'active') => readonly GoogleSetupRun[],
+  page: PageTextWithheldTarget,
+  options?: GoogleSetupWithheldPageOptions
+): Promise<boolean> {
+  if (page.url && !isGoogleClientsPage(page.url)) {
+    return false
+  }
+  if (page.url && options?.isRemoteHostedPage?.(page.browserPageId)) {
+    return true
+  }
+  if (options?.load && !options.isLoaded?.()) {
+    await options.load().catch(() => undefined)
+    if (options.isLoaded && !options.isLoaded()) {
+      return true
+    }
+  }
+  const activeOnly = !page.url
+  const list = runs(activeOnly ? 'active' : 'all')
+  // If the runs file could not be read, fail closed rather than assuming no setup owns this page.
+  if (options?.isLoaded && !options.isLoaded()) {
+    return true
+  }
+  // Without a fresh URL from an out-of-process reply, fail closed while a setup run is active
+  // (regardless of step status), and stop once the setup ends so later browsing is unaffected.
+  if (list.length === 0) {
+    return false
+  }
+  const workspaceId =
+    page.workspaceId ??
+    (page.browserPageId && !page.unverifiedPageId
+      ? (options?.workspaceOfPage?.(page.browserPageId) ?? undefined)
+      : undefined)
+  if (page.url && !workspaceId) {
+    // A setup run exists and the Clients page's workspace is unknown (e.g. a bridged --page call
+    // without --worktree); fail closed in case it is an unbound or moved setup tab.
+    return true
+  }
+  const pageWorkspace = workspaceId ? physicalWorkspaceOf(workspaceId) : undefined
   const matchesRun = (run: GoogleSetupRun): boolean => {
-    if (!run.browserPageId && !page.workspaceId) {
+    if (activeOnly && !googleSetupRunActive(run)) {
+      return false
+    }
+    if (!run.browserPageId && !pageWorkspace) {
       return false
     }
     if (page.browserPageId && run.browserPageId === page.browserPageId) {
       return true
     }
-    if (page.browserPageId && !page.unverifiedPageId && !page.workspaceId) {
+    if (page.browserPageId && !page.unverifiedPageId && !pageWorkspace) {
       return false
     }
-    if (page.workspaceId && botWorkspace) {
-      return botWorkspace(run.botId) === page.workspaceId
+    if (pageWorkspace && options?.botWorkspace) {
+      return options.botWorkspace(run.botId) === pageWorkspace
     }
     return true
   }
-  if (page.url) {
-    // A previous setup tab can still show the secret after the run moves.
-    return isGoogleClientsPage(page.url)
-  }
-  // Without a fresh URL from an out-of-process reply, fail closed while the setup run is active
-  // (regardless of step status), and stop once the setup ends so later browsing is unaffected.
-  return runs().some((run) => googleSetupRunActive(run) && matchesRun(run))
+  return list.some(matchesRun)
 }
 
 /** A download as it starts: which page, in which workspace, from which document. */
@@ -224,7 +266,7 @@ async function takeKey(
       outcome = { ok: true }
     }
   } catch (error) {
-    outcome = { ok: false, reason: error instanceof Error ? error.message : String(error) }
+    outcome = { ok: false, reason: errorMessage(error) }
   } finally {
     await file.remove().catch((error: unknown) => {
       console.error('[google-setup] could not delete the staged key download', error)
