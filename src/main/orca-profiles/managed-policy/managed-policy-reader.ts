@@ -7,6 +7,7 @@ import {
 } from '../../../shared/orca-profiles/orca-managed-policy'
 import { getAppEnvironment, hasAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import { parseJsonWithoutByteOrderMark } from '../../../shared/text/byte-order-mark'
+import { errorMessage } from '../../../shared/errors/error-message'
 import {
   getMacOsManagedPreferencesPaths,
   hasWindowsSubkey,
@@ -55,7 +56,7 @@ async function readDevOverrideManagedPolicy(
       return {
         status: 'invalid',
         source: 'dev-override',
-        error: `Could not read ORCA_MANAGED_POLICY_FILE: ${error instanceof Error ? error.message : String(error)}`
+        error: `Could not read ORCA_MANAGED_POLICY_FILE: ${errorMessage(error)}`
       }
     }
   }

@@ -12,6 +12,7 @@ import {
 } from '../../../shared/shell/wsl/wsl-login-shell-command'
 import { normalizeRuntimePathForLocalPlatform } from '../../../shared/file-access/cross-platform-path'
 import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
+import { errorMessage } from '../../../shared/errors/error-message'
 import { resolveWslExecutablePathAsync } from '../../wsl/execution/wsl-executable-path'
 import { resolveWslInteropSpawnCwdAsync } from '../../wsl/execution/wsl-interop-spawn-directory'
 import { signalWslDistroLaunched } from '../../wsl/discovery/wsl-distro-launch-signal'
@@ -151,7 +152,7 @@ async function runNativeDelete(
       code: null,
       output: '',
       timedOut: false,
-      spawnError: error instanceof Error ? error.message : String(error)
+      spawnError: errorMessage(error)
     }
   }
 }
@@ -193,7 +194,7 @@ async function runWslDelete(args: {
       code: null,
       output: '',
       timedOut: false,
-      spawnError: error instanceof Error ? error.message : String(error)
+      spawnError: errorMessage(error)
     }
   }
 }

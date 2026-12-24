@@ -18,6 +18,7 @@ import {
 import type { PluginFrameTheme } from '../../../shared/plugins/frames/plugin-frame-bridge'
 import { isPluginSourceModulePath } from '../../../shared/plugins/frames/plugin-frame-source-modules'
 import { normalizePluginManifestEntryPath } from '../../../shared/plugins/installation/plugin-path-safety'
+import { errorMessage } from '../../../shared/errors/error-message'
 import type { ValidDiscoveredPlugin } from '../discovery/plugin-discovery'
 import {
   readBoundedFileBytes,
@@ -242,7 +243,7 @@ export function createPluginFrameRequestHandler(
       if (!isFileMissing(error)) {
         dependencies.log?.(
           plugin.pluginKey,
-          `frame asset ${relativePath} rejected: ${error instanceof Error ? error.message : String(error)}`
+          `frame asset ${relativePath} rejected: ${errorMessage(error)}`
         )
       }
       return notFound()
