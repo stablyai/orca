@@ -1,5 +1,10 @@
 import type { ArtifactListItem } from '../../../../shared/artifacts/artifacts'
 import { isClipboardTextByteLengthOverLimit } from '../../../../shared/clipboard/clipboard-text'
+import {
+  type ComposedSearchQuery,
+  includesComposedSearchText,
+  toComposedSearchQuery
+} from '../../../../shared/quick-open/quick-open-path-search'
 import { artifactName, artifactTypeLabel } from './artifact-display-labels'
 import type { Translate } from '../../i18n/use-translate'
 
@@ -26,21 +31,24 @@ export function clampArtifactListSearchQuery(
   return rawQuery.length <= maxBytes + 1 ? rawQuery : rawQuery.slice(0, maxBytes + 1)
 }
 
-/** Active lowercase query, or null when the list must stay unfiltered. */
+/** Active query, or null when the list must stay unfiltered. */
 export function activeArtifactListSearchQuery(
   rawQuery: string,
   maxBytes = ARTIFACT_LIST_SEARCH_QUERY_MAX_BYTES
-): string | null {
+): ComposedSearchQuery | null {
   // Why: length pre-check short-circuits multi-MB pastes before the UTF-8 scan.
   if (isClipboardTextByteLengthOverLimit(rawQuery, maxBytes)) {
     return null
   }
-  return rawQuery.trim().toLowerCase() || null
+  const trimmed = rawQuery.trim()
+  return trimmed.length === 0 ? null : toComposedSearchQuery(trimmed)
 }
 
 export function artifactMatchesSearchQuery(item: ArtifactListItem, query: string): boolean {
   const activeQuery = activeArtifactListSearchQuery(query)
-  return activeQuery === null || artifactSearchHaystack(item).includes(activeQuery)
+  return (
+    activeQuery === null || includesComposedSearchText(artifactSearchHaystack(item), activeQuery)
+  )
 }
 
 export function filterArtifactsBySearchQuery(
@@ -53,5 +61,7 @@ export function filterArtifactsBySearchQuery(
   if (activeQuery === null) {
     return artifacts
   }
-  return artifacts.filter((item) => artifactSearchHaystack(item, t).includes(activeQuery))
+  return artifacts.filter((item) =>
+    includesComposedSearchText(artifactSearchHaystack(item, t), activeQuery)
+  )
 }

@@ -1,6 +1,7 @@
 import React, { useState } from 'react'
-import { Bot, UserRound, Users, X } from 'lucide-react'
+import { UserRound, Users, X } from 'lucide-react'
 import { ConnectorAvatar } from '@/components/ConnectorAvatar'
+import { BotFaceIcon } from '@/components/icons/BotFaceIcon'
 import { useTranslate } from '@/i18n/use-translate'
 import { useBotConnectorPaged } from './bot-connector-page'
 import { LOGO_TILES } from './apps/brand-logo-tiles'
@@ -130,7 +131,7 @@ export function BotMemberAvatar({
             aria-hidden
             className="flex size-full items-center justify-center rounded-full bg-muted text-muted-foreground"
           >
-            <Bot className="size-3" />
+            <BotFaceIcon className="size-3.5" />
           </span>
         ) : undefined
       }

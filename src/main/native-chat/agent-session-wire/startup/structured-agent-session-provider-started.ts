@@ -1,3 +1,4 @@
+import { agentChatPermissionModeCopy } from '../../../../shared/agent-session/options/permissions/structured-agent-session-permission-option'
 import type { StructuredAgentSessionOptionsReportedEvent } from '../providers/structured-agent-session-adapter'
 import type {
   StructuredAgentSessionHostDeps,
@@ -22,7 +23,8 @@ import { applyStructuredAgentSessionPermissionPick } from '../options/structured
 import {
   canFirstStartAutoFallBack,
   lowerFirstStartAutoToAsk,
-  recordHandshakeAutoFallback
+  recordHandshakeAutoFallback,
+  recordPermissionFallbackNotice
 } from './structured-agent-session-refused-auto-fallback'
 import { AgentSessionStartFailure } from './structured-agent-session-start-failure'
 import {
@@ -124,6 +126,7 @@ function settleReady(
         return ending ?? 'stale'
       }
       local.started = true
+      const fallback = event.permissionFallback
       const fallbackOutcome =
         event.permissionFallback === 'ask' &&
         canFirstStartAutoFallBack(context.deps, event.sessionId)
@@ -147,6 +150,27 @@ function settleReady(
         return refusedStart()
       }
       signal?.throwIfAborted()
+      if (fallback && fallback !== 'ask' && current.permissionPickedAtFence !== child.fence) {
+        const { sessionId, fence } = event
+        const { store, logger } = context.deps
+        const record = store.getRecord(sessionId)
+        if (record?.permissionMode === fallback.from) {
+          const label = agentChatPermissionModeCopy(record.provider, fallback.to).label
+          const saved = await recordPermissionFallbackNotice(
+            current,
+            `This imported conversation keeps its existing permission mode (${label}).`,
+            `adopted-permission:${event.acquisitionGeneration}`,
+            fence,
+            logger,
+            sessionId,
+            store.conversationReceipts.permission(sessionId, fence, fallback.to, context.now())
+          )
+          if (!saved) {
+            return refusedStart()
+          }
+        }
+      }
+      signal?.throwIfAborted()
       // The writes succeeded; a death meanwhile is still this start's outcome.
       const endedWhileWriting = ended()
       if (endedWhileWriting) {
@@ -154,7 +178,7 @@ function settleReady(
       }
       if (
         !context.runtimeState.startupAttempts.onClock(event.sessionId, child) ||
-        !markProviderChildStarted(current, child, event.permissionFallback)
+        !markProviderChildStarted(current, child, fallback === 'ask' ? fallback : fallback?.to)
       ) {
         return 'stale'
       }

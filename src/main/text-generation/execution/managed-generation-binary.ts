@@ -9,6 +9,10 @@ import {
   managedAgentCommand
 } from '../../managed-agent-cli/managed-agent-cli-registry'
 import { resolveGuestNativeProgramAsync } from '../../wsl/filesystem/wsl-guest-windows-drive-path'
+import {
+  inheritWindowsDiscoveryPath,
+  readWindowsDiscoveryPath
+} from '../../pty/environment/windows-app-path'
 import type { LocalGenerationTarget } from '../source-control-text-generation-types'
 
 /** The user's own resolved executable, else Orca's installed copy; null keeps the planned command.
@@ -29,8 +33,11 @@ export async function managedGenerationBinary(
     return null
   }
   const env = mergeCommandEnvironment(target.env, plan.env, process.platform) ?? process.env
+  if (target.env) {
+    inheritWindowsDiscoveryPath(target.env, env)
+  }
   const pathEnv = pathEnvRelativeTo(
-    env.PATH ?? env.Path,
+    readWindowsDiscoveryPath(env) ?? env.PATH ?? env.Path,
     useCwdForNative ? target.cwd : process.cwd()
   )
   const own = await resolveGuestNativeProgramAsync(plan.binary, {

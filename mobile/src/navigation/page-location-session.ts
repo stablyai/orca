@@ -8,7 +8,11 @@ export function sessionOfPageLocation(href: string): ViewedWorkspace | null {
     return null
   }
   try {
-    const executionHost = new URLSearchParams(match[2] ?? '').get('executionHost')
+    const query = new URLSearchParams(match[2] ?? '')
+    if (query.getAll('expectedPeerFingerprint').some(Boolean)) {
+      return null
+    }
+    const executionHost = query.get('executionHost')
     return {
       worktreeId: decodeURIComponent(match[1]!),
       ...(executionHost ? { executionHost } : {})

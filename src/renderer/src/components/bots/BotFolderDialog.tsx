@@ -13,6 +13,7 @@ import {
 } from '@/components/ui/dialog'
 import { ImeInput } from '@/lib/text-input/ime/ime-text-field'
 import { cn } from '@/lib/class-names'
+import { isSecondaryAppWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { useTranslate } from '@/i18n/use-translate'
 import { BotFolderIconPicker } from './BotFolderIconPicker'
 import { BotFolderIconPopover } from './BotFolderIconPopover'
@@ -25,19 +26,22 @@ import {
   type BotFolder,
   type FolderLayout
 } from './bot-sidebar-folders'
-import { saveFolders } from './bot-folder-storage'
+import { saveFolders, toggleBotFolder } from './bot-folder-storage'
 import type { BotSidebarSelectionEntry as Entry } from './use-bot-sidebar-selection'
 
 export function BotFolderDialog({
   action,
   layout,
   entries,
+  order,
   onClose,
   onSaved
 }: {
   action: FolderAction
   layout: FolderLayout
   entries: readonly Entry[]
+  /** Every entry's id, also of those in other windows. */
+  order: readonly string[]
   onClose: () => void
   onSaved: (folderId: string | null) => void
 }) {
@@ -51,8 +55,10 @@ export function BotFolderDialog({
   })
   const [loading, setLoading] = useState(false)
   const [keys, setKeys] = useState<readonly string[]>(action.kind === 'new' ? action.keys : [])
-  const [saving, setSaving] = useState(false)
+  const [savingLayout, setSavingLayout] = useState<FolderLayout | null>(null)
   const [stale, setStale] = useState(false)
+  const saving = savingLayout !== null
+  const visibleLayout = savingLayout ?? layout
   const adding = action.kind === 'add'
   const deleting = action.kind === 'delete'
   const creating = action.kind === 'new'
@@ -63,17 +69,20 @@ export function BotFolderDialog({
   const duplicate = (value: FolderLayout) =>
     value.folders.some((f) => f.id !== folder?.id && folderNameKey(f.name) === nameKey)
   const invalid =
-    naming && (duplicate(layout) || nameKey === folderNameKey(t('bots.folders.none', 'No folder')))
+    naming &&
+    (duplicate(visibleLayout) || nameKey === folderNameKey(t('bots.folders.none', 'No folder')))
   const eligible = useMemo(() => {
     if (!adding) {
       return []
     }
-    const parents = new Map(layout.folders.flatMap((f) => f.keys.map((key) => [key, f] as const)))
+    const parents = new Map(
+      visibleLayout.folders.flatMap((f) => f.keys.map((key) => [key, f] as const))
+    )
     return entries.flatMap((entry) => {
       const parent = parents.get(entry.id)
       return parent?.id === folder?.id ? [] : [{ entry, parent }]
     })
-  }, [adding, layout.folders, entries, folder?.id])
+  }, [adding, visibleLayout.folders, entries, folder?.id])
   const selected = useMemo(() => new Set(keys), [keys])
   const chosen = adding
     ? eligible.filter(({ entry }) => selected.has(entry.id)).map(({ entry }) => entry.id)
@@ -89,58 +98,67 @@ export function BotFolderDialog({
     if (saving || loading || invalid || (naming && !nameKey) || (adding && !chosen.length)) {
       return
     }
-    setSaving(true)
+    setSavingLayout(layout)
+    const unfoldsHere = isSecondaryAppWindow()
     const id = folder?.id ?? createNonSecureContextUuid()
-    const entryIds = entries.map((entry) => entry.id)
-    const saved = await saveFolders((value) => {
-      if (naming && duplicate(value)) {
-        return value
-      }
-      if (creating) {
-        const next: BotFolder = { id, name: name.trim(), ...appearance, folded: false, keys: [] }
-        return moveToFolder(
-          { ...value, folders: [next, ...value.folders] },
-          chosen,
-          { folder: id },
-          entryIds
-        )
-      }
-      const current = value.folders.find((f) => f.id === id)
-      if (!current || !folder || current.name !== folder.name) {
-        return value
-      }
-      if (
-        action.kind === 'icon' &&
-        (current.color !== folder.color ||
-          JSON.stringify(current.icon) !== JSON.stringify(folder.icon))
-      ) {
-        return value
-      }
-      if (deleting) {
-        const original = new Set(folder.keys)
-        if (current.keys.some((key) => !original.has(key))) {
+    let saved = false
+    try {
+      saved = await saveFolders((value) => {
+        if (naming && duplicate(value)) {
           return value
         }
-        return deleteBotFolder(value, id)
-      }
-      const updated = {
-        ...value,
-        folders: value.folders.map((f) =>
-          f.id !== id
-            ? f
-            : adding
-              ? { ...f, folded: false }
-              : action.kind === 'icon'
-                ? { ...f, ...appearance }
-                : { ...f, name: name.trim() }
-        )
-      }
-      return adding ? moveToFolder(updated, chosen, { folder: id }, entryIds) : updated
-    }, creating)
-    setSaving(false)
+        if (creating) {
+          const next: BotFolder = { id, name: name.trim(), ...appearance, folded: false, keys: [] }
+          return moveToFolder(
+            { ...value, folders: [next, ...value.folders] },
+            chosen,
+            { folder: id },
+            order
+          )
+        }
+        const current = value.folders.find((f) => f.id === id)
+        if (!current || !folder || current.name !== folder.name) {
+          return value
+        }
+        if (
+          action.kind === 'icon' &&
+          (current.color !== folder.color ||
+            JSON.stringify(current.icon) !== JSON.stringify(folder.icon))
+        ) {
+          return value
+        }
+        if (deleting) {
+          const original = new Set(folder.keys)
+          if (current.keys.some((key) => !original.has(key))) {
+            return value
+          }
+          return deleteBotFolder(value, id)
+        }
+        const updated = {
+          ...value,
+          folders: value.folders.map((f) =>
+            f.id !== id
+              ? f
+              : adding
+                ? { ...f, folded: unfoldsHere ? f.folded : false }
+                : action.kind === 'icon'
+                  ? { ...f, ...appearance }
+                  : { ...f, name: name.trim() }
+          )
+        }
+        return adding ? moveToFolder(updated, chosen, { folder: id }, order) : updated
+      }, creating)
+    } catch {
+      setSavingLayout(null)
+      return
+    }
     if (saved) {
+      if (unfoldsHere && adding && folder?.folded) {
+        toggleBotFolder(folder)
+      }
       onSaved(deleting ? null : id)
     } else {
+      setSavingLayout(null)
       setStale(true)
     }
   }
