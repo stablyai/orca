@@ -12,15 +12,13 @@ import {
 } from '../../endpoint/publication/daemon-endpoint-probe'
 import { parseDaemonPidFile } from '../../endpoint/identity/daemon-pid-file-parse'
 import { getPsProcessIdentityAsync } from '../../endpoint/identity/daemon-process-identity-query'
-import {
-  hasErrorCode,
-  inspectProcessLiveness
-} from '../../endpoint/identity/daemon-process-inspection'
+import { inspectProcessLiveness } from '../../endpoint/identity/daemon-process-inspection'
 import { sendDaemonHello } from '../../transport/client/daemon-client-hello-handshake'
 import { releaseMacDaemonJob } from './macos-daemon-job-state'
 import { readMacDaemonRecoveryJob, type RetiredMacDaemonJob } from './macos-retired-daemon-jobs'
 import { readDetachedTerminalHostPids } from '../../../pty/rust-pty-host/rust-pty-host-pid-files'
 import { terminateShutdownDescendants } from '../../sessions/terminal-descendant-shutdown'
+import { hasErrorCode, isFileMissing } from '../../../../shared/errors/errno-code'
 
 const CANONICAL_OWNER_VERIFY_TIMEOUT_MS = 1_500
 
@@ -29,7 +27,7 @@ async function pidRecordWasRetired(path: string): Promise<boolean> {
     await lstat(path)
     return false
   } catch (error) {
-    return hasErrorCode(error, 'ENOENT')
+    return isFileMissing(error)
   }
 }
 
@@ -148,7 +146,7 @@ export async function isRetiredMacDaemonEndpointRetired(
     }
     return await canonicalSocketOwnedByDifferentDaemon(job, parsed.pid, parsed.launchNonce)
   } catch (error) {
-    if (!hasErrorCode(error, 'ENOENT')) {
+    if (!isFileMissing(error)) {
       return false
     }
     return endpointIsProvenDead(await probeSocketConnect(job.canonicalSocketPath))

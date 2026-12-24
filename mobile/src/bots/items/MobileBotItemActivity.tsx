@@ -25,7 +25,7 @@ import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { pressedStyle } from '../../theme/mobile-theme'
 import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
 import type { MobileBotAvatarSource } from '../host-bot-row-facts'
-import { MobileBotTextButton } from '../MobileBotTextButton'
+import { MobileBotTextButton } from '../core/MobileBotTextButton'
 import {
   botItemFoldedAskSummary,
   splitBotItemActivityBeforeLiveAsk
