@@ -14,7 +14,7 @@ import { MobileHomeFeedAskRow } from './MobileHomeFeedAskRow'
 import { feedAskRows, feedAskText, type FeedAskRow } from './feed-ask-rows'
 import type { HomeBotRow } from './bots/home-bot-row-views'
 import { MobileAgentIcon } from '../components/icons/MobileAgentIcon'
-import { MobileBotAvatar } from '../bots/MobileBotAvatar'
+import { MobileBotAvatar } from '../bots/avatars/MobileBotAvatar'
 import { mobileBotAvatarSource } from '../bots/host-bot-row-facts'
 import { MobileHomeSectionHeading } from './MobileHomeSectionHeading'
 import { FEED_ASKS_SHOWN, type FeedAsk } from './use-feed-asks'
@@ -27,7 +27,7 @@ const noToggle = () => {}
 /**
  * Feed's agents: one row per thing waiting on you, each saying what (a chat's ask, an item's question,
  * someone asking to use a bot), then what's working and where. With nothing waiting, Working leads;
- * with nothing at all, one muted line says so.
+ * with nothing at all, one muted line says so, once a computer has answered.
  */
 export const MobileHomeFeedAgents = memo(function MobileHomeFeedAgents(props: {
   rows: readonly AgentListRow[]
@@ -44,6 +44,8 @@ export const MobileHomeFeedAgents = memo(function MobileHomeFeedAgents(props: {
   handlers: AgentListRowHandlers
   /** Chats are still being read: only the placeholder shows until they land. */
   pending: boolean
+  /** A computer in reach has listed its agents. Without one, an empty Feed can't say nothing waits. */
+  known: boolean
   placeholder: ReactNode
   /** No section sits above it. */
   first: boolean
@@ -155,7 +157,7 @@ export const MobileHomeFeedAgents = memo(function MobileHomeFeedAgents(props: {
             />
           ) : null}
         </>
-      ) : working.length === 0 && !props.asksLoading ? (
+      ) : props.known && working.length === 0 && !props.asksLoading ? (
         <Text style={styles.calm}>{t('home.feed.nothingNeedsYou', 'Nothing needs you')}</Text>
       ) : null}
       {working.length > 0 ? (

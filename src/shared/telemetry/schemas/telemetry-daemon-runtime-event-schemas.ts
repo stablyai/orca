@@ -236,7 +236,7 @@ export const agentHookInstallFailedSchema = lazyZodSchema(() =>
     .strict()
 )
 
-// Measure paneKey routing failures; see docs/cli-terminal-hook-pane-key.md.
+// Measure paneKey routing failures.
 export const agentHookUnattributedSchema = lazyZodSchema(() =>
   z.object({ reason: z.enum(['empty_pane_key', 'unknown_tab_id']) }).strict()
 )

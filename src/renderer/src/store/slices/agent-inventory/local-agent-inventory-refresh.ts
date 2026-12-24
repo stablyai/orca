@@ -13,8 +13,7 @@ import {
   isWslDistroNotRunningRefusal,
   isWslDistroStoppedRefusal
 } from '../../../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
-import type { StoreApi } from 'zustand'
-import type { AppState } from '../../types'
+import type { AppStoreGet, AppStoreSet } from '../../types'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import type {
   LocalAgentInventoryLifecycle,
@@ -41,8 +40,8 @@ export const sameAgentList = (
 }
 
 export function refreshLocalAgentInventory(
-  set: StoreApi<AppState>['setState'],
-  get: StoreApi<AppState>['getState'],
+  set: AppStoreSet,
+  get: AppStoreGet,
   lifecycle: LocalAgentInventoryLifecycle,
   scope?: LocalAgentInventoryScope,
   includeDisabled = false,

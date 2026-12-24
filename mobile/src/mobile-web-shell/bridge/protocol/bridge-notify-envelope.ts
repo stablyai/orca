@@ -147,5 +147,3 @@ export const BridgeNotifySchema = z.discriminatedUnion('name', [
   // Active chat composer bar bounds for native interactive drag-down keyboard dismissal.
   z.object({ v: versionSchema, ...BRIDGE_CHAT_DISMISS_ZONE_NOTIFY_FIELDS })
 ])
-
-export type BridgeNotifyMessage = z.infer<typeof BridgeNotifySchema>
