@@ -128,6 +128,18 @@ describe('health sampling and deleted_chats_discard gating', () => {
     ).toBe('disk_error')
     expect(
       classifyDeletedChatsDiscardFailure(
+        'find',
+        Object.assign(new Error('oom'), { code: 'ERR_SQLITE_ERROR', errcode: 7 })
+      )
+    ).toBe('unexpected')
+    expect(
+      classifyDeletedChatsDiscardFailure(
+        'delete',
+        Object.assign(new Error('oom'), { code: 'ERR_SQLITE_ERROR', errcode: 7 })
+      )
+    ).toBe('unexpected')
+    expect(
+      classifyDeletedChatsDiscardFailure(
         'delete',
         Object.assign(new Error('corrupt'), { code: 'ERR_SQLITE_ERROR', errcode: 11 })
       )

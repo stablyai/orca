@@ -11,7 +11,10 @@ import {
   JOURNAL_WRITER_EXITED_CODE,
   JournalIndeterminateWriteError
 } from '../native-chat/agent-session-journal/journal-sql-owner-worker'
-import { systemPowerGeneration } from '../power/system-power-lifecycle'
+import {
+  isBackgroundRefreshSuspended,
+  systemPowerGeneration
+} from '../power/system-power-lifecycle'
 import { isHostStoppingOrShuttingDown } from '../startup/quit/host-shutdown-state'
 import { track } from './client'
 import { HEALTH_SAMPLE_RATE } from './event-sampling'
@@ -137,7 +140,8 @@ export function reportChatHistoryCleanupRun(run: {
 
 const SQLITE_BUSY = 5
 const SQLITE_LOCKED = 6
-const SQLITE_DISK_ERRCODES = new Set([7, 8, 10, 14])
+const SQLITE_NOMEM = 7
+const SQLITE_DISK_ERRCODES = new Set([8, 10, 14])
 
 function errorCode(error: unknown): string | undefined {
   return error !== null &&
@@ -183,6 +187,9 @@ export function classifyDeletedChatsDiscardFailure(
     if (primary === SQLITE_BUSY || primary === SQLITE_LOCKED) {
       return 'database_busy'
     }
+    if (primary === SQLITE_NOMEM) {
+      return 'unexpected'
+    }
     if (primary !== null && SQLITE_DISK_ERRCODES.has(primary)) {
       return 'disk_error'
     }
@@ -219,6 +226,7 @@ export class DeletedChatsDiscardPass {
     if (
       this.stopped?.aborted ||
       isHostStoppingOrShuttingDown() ||
+      isBackgroundRefreshSuspended() ||
       systemPowerGeneration() !== this.powerGeneration
     ) {
       return

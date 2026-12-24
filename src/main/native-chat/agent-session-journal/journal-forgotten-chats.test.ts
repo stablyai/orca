@@ -362,6 +362,8 @@ it('skips reporting discard failures during sleep, quit, or stop, and reports re
   resetEventSamplingForSession()
 
   let mode: 'sleep' | 'quit' | 'stop' | 'find-timeout' | 'delete-exit' = 'sleep'
+  let stopSignal: AbortSignal | undefined
+  let loggedErrors = 0
   const createMaintenance = () => {
     const maintenance = new JournalSqlBackgroundMaintenance(
       {
@@ -384,8 +386,8 @@ it('skips reporting discard failures during sleep, quit, or stop, and reports re
             throw journalReaderStartTimeoutError()
           }
           if (mode === 'stop') {
+            stopSignal = options?.signal
             maintenance.stop()
-            expect(options?.signal?.aborted).toBe(true)
             throw journalReaderStartTimeoutError()
           }
           if (mode === 'find-timeout') {
@@ -404,7 +406,9 @@ it('skips reporting discard failures during sleep, quit, or stop, and reports re
         deferPass: () => {}
       },
       new JournalSqlActivity(),
-      () => {}
+      () => {
+        loggedErrors += 1
+      }
     )
     return maintenance
   }
@@ -415,6 +419,17 @@ it('skips reporting discard failures during sleep, quit, or stop, and reports re
     await maintenance.requestSweep()
     expect(discardEvents).toEqual([])
 
+    const errorsBeforeSuspended = loggedErrors
+    publishSystemSuspend()
+    try {
+      mode = 'find-timeout'
+      await maintenance.requestSweep()
+    } finally {
+      publishSystemResume()
+    }
+    expect(loggedErrors).toBe(errorsBeforeSuspended + 1)
+    expect(discardEvents).toEqual([])
+
     mode = 'quit'
     await maintenance.requestSweep()
     clearHostQuitPending()
@@ -423,6 +438,8 @@ it('skips reporting discard failures during sleep, quit, or stop, and reports re
     const stopping = createMaintenance()
     mode = 'stop'
     await stopping.requestSweep()
+    expect(stopSignal).toBe(stopping.stopped.signal)
+    expect(stopSignal?.aborted).toBe(true)
     expect(discardEvents).toEqual([])
 
     mode = 'find-timeout'
