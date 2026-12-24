@@ -28870,8 +28870,21 @@
       "unselectedRepos_one": "{{count}} Element ist ausgeblendet, weil sein Repository in Orca nicht ausgewählt ist.",
       "unselectedRepos_other": "{{count}} Elemente sind ausgeblendet, weil ihre Repositorys in Orca nicht ausgewählt sind."
     },
+    "calendar": {
+      "mode": "Kalenderansicht",
+      "week": "Woche",
+      "previousWeek": "Vorherige Woche",
+      "nextWeek": "Nächste Woche",
+      "jump": "Zum Datum",
+      "more": "+{{value0}} weitere",
+      "emptyRange": "Für diesen Zeitraum ist nichts geplant.",
+      "noDates": "Keine Einträge mit Datum. Lege in GitHub ein Datum oder eine Iteration fest.",
+      "scopeAll": "Kein GitHub-Filter",
+      "scopeQuery": "GitHub-Filter: {{query}}"
+    },
     "layout": {
       "board": "Board",
+      "calendar": "Kalender",
       "roadmap": "Roadmap",
       "table": "Tabelle"
     },
@@ -28909,6 +28922,9 @@
       "chooseProject": "Projekt auswählen"
     },
     "error": {
+      "filterClearUnsupported": "Aktualisiere den Orca-Server, um den gespeicherten Filter zu löschen, oder gib eine Suchanfrage ein.",
+      "tooManyMatches": "{{total}} Treffer. Grenze die Ergebnisse oben über die GitHub-Projektsuche auf höchstens 500 ein.",
+      "tooManyMatchesUnknown": "Über 500 Treffer. Grenze die Ergebnisse oben über die GitHub-Projektsuche ein.",
       "notFoundState": "Dieses Projekt oder diese Ansicht konnte nicht gefunden werden.",
       "schemaDrift": "Diese Projektansicht konnte nicht gelesen werden.",
       "projectOrViewNotFound": "Projekt oder Ansicht nicht gefunden.",

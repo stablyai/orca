@@ -1,5 +1,11 @@
 import React from 'react'
-import { ExternalLink, KanbanSquare, Map as MapIcon, Table as TableIcon } from 'lucide-react'
+import {
+  CalendarDays,
+  ExternalLink,
+  KanbanSquare,
+  Map as MapIcon,
+  Table as TableIcon
+} from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/ui/hover-card'
 import { cn } from '@/lib/class-names'
@@ -19,24 +25,51 @@ const ORCA_FEATURE_REQUEST_URL = 'https://github.com/stablyai/orca/issues/new'
 
 export function ProjectViewTabStrip({
   views,
+  calendarActive,
+  onCalendar,
   activeViewId,
   onPick
 }: {
   views: GitHubProjectViewSummary[]
+  calendarActive: boolean
+  onCalendar: () => void
   activeViewId: string | null
   onPick: (viewId: string) => void
 }): React.JSX.Element {
+  const t = useTranslate()
+  const roadmap = views.findLastIndex((view) => view.layout === 'ROADMAP_LAYOUT')
+  const insertAfter = roadmap === -1 ? views.length - 1 : roadmap
   return (
     <div className="project-view-tab-strip flex min-h-[41px] min-w-0 flex-none items-end gap-1 overflow-x-auto overflow-y-hidden border-b border-border/50 bg-muted/20 px-3 pt-3">
-      {views.map((view) => (
-        <ProjectViewTab
-          key={view.id}
-          view={view}
-          active={view.id === activeViewId}
-          onPick={onPick}
-        />
+      {views.map((view, index) => (
+        <React.Fragment key={view.id}>
+          <ProjectViewTab view={view} active={view.id === activeViewId} onPick={onPick} />
+          {index === insertAfter && (
+            <button
+              type="button"
+              data-project-calendar-tab
+              onClick={onCalendar}
+              aria-pressed={calendarActive}
+              className={tabClass(calendarActive)}
+            >
+              <CalendarDays className="size-3.5 shrink-0 text-muted-foreground" />
+              <span className={cn(calendarActive && 'font-medium')}>
+                {t('projectViews.layout.calendar', 'Calendar')}
+              </span>
+            </button>
+          )}
+        </React.Fragment>
       ))}
     </div>
+  )
+}
+
+function tabClass(active: boolean): string {
+  return cn(
+    'inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-t-md border-x border-t px-3 py-1.5 text-xs',
+    active
+      ? '-mb-px border-border/60 bg-background text-foreground'
+      : 'border-transparent text-muted-foreground hover:bg-background/40 hover:text-foreground'
   )
 }
 
@@ -80,10 +113,7 @@ function ProjectViewTab({
             )
       }
       className={cn(
-        'inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-t-md border-x border-t px-3 py-1.5 text-xs',
-        active
-          ? '-mb-px border-border/60 bg-background text-foreground'
-          : 'border-transparent text-muted-foreground hover:bg-background/40 hover:text-foreground',
+        tabClass(active),
         !supported &&
           'pointer-events-none cursor-not-allowed opacity-50 hover:bg-transparent hover:text-muted-foreground'
       )}
@@ -151,7 +181,7 @@ export function ProjectViewErrorState({
   error: GitHubProjectViewError
   totalCount?: number
   host?: string
-  onOpenInGitHub: () => void
+  onOpenInGitHub?: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   if (error.type === 'auth_required' || error.type === 'scope_missing') {
@@ -161,20 +191,34 @@ export function ProjectViewErrorState({
           error={error as GitHubProjectViewError & { type: 'auth_required' | 'scope_missing' }}
           host={host}
         />
-        <OpenInGitHubButton onClick={onOpenInGitHub} />
+        {onOpenInGitHub ? <OpenInGitHubButton onClick={onOpenInGitHub} /> : null}
       </div>
     )
   }
-  const copy =
-    error.type === 'not_found'
-      ? t('projectViews.error.notFoundState', 'Could not find this project or view.')
-      : error.type === 'schema_drift'
-        ? t('projectViews.error.schemaDrift', 'Could not read this project view.')
-        : projectViewErrorMessage(error, { host, totalCount }, t)
+  let copy: string
+  if (error.type === 'too_large') {
+    copy =
+      totalCount === undefined
+        ? t(
+            'projectViews.error.tooManyMatchesUnknown',
+            'More than 500 items match. Use GitHub project search above to narrow the results.'
+          )
+        : t(
+            'projectViews.error.tooManyMatches',
+            '{{total}} items match. Use GitHub project search above to narrow the results to 500 items or fewer.',
+            { total: totalCount }
+          )
+  } else if (error.type === 'not_found') {
+    copy = t('projectViews.error.notFoundState', 'Could not find this project or view.')
+  } else if (error.type === 'schema_drift') {
+    copy = t('projectViews.error.schemaDrift', 'Could not read this project view.')
+  } else {
+    copy = projectViewErrorMessage(error, { host, totalCount }, t)
+  }
   return (
     <div className="flex flex-1 flex-col items-start gap-3 p-6 text-sm">
       <div className="text-muted-foreground">{copy}</div>
-      <OpenInGitHubButton onClick={onOpenInGitHub} />
+      {onOpenInGitHub ? <OpenInGitHubButton onClick={onOpenInGitHub} /> : null}
     </div>
   )
 }

@@ -1,4 +1,7 @@
-import React, { useCallback, useMemo } from 'react'
+import React, { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { RecoverableRenderErrorBoundary } from '@/components/error-boundaries/RecoverableRenderErrorBoundary'
+import { localTodayAsUtcMidnightMs } from '../../../../shared/github/projects/project-roadmap-timeline'
+import ProjectCalendar, { type CalendarNavigation } from './calendar/ProjectCalendar'
 import GitHubItemDialog from '@/components/github-item-dialog/open-dialog/github-item-dialog'
 import { launchWorkItemDirect } from '@/lib/workspace/creation/work-item/launch-work-item-direct'
 import { projectViewCacheKeyTarget } from '@/store/github/cache/cache-identity'
@@ -10,6 +13,7 @@ import ProjectItemSlugDialog from './slug-dialog/ProjectItemSlugDialog'
 import { ProjectMissingRepoDialog } from './row-actions/ProjectMissingRepoDialog'
 import { ProjectViewToolbar } from './view/ProjectViewToolbar'
 import {
+  ProjectItemsEmptyState,
   ProjectTableSkeleton,
   ProjectViewErrorState,
   ProjectViewTabStrip
@@ -61,11 +65,14 @@ export default function ProjectViewWrapper({
       {tableState.activeProject ? (
         <ProjectViewTabStrip
           views={tableState.views}
-          activeViewId={tableState.viewId ?? null}
+          activeViewId={tableState.calendarActive ? null : (tableState.viewId ?? null)}
+          calendarActive={tableState.calendarActive}
+          onCalendar={tableState.showCalendar}
           onPick={(viewId) => void tableState.switchView(viewId)}
         />
       ) : null}
       <ProjectViewBody
+        key={tableState.currentProjectViewKey}
         tableState={tableState}
         rowActions={rowActions}
         selectedRepoIds={selectedRepoIds}
@@ -95,6 +102,30 @@ function ProjectViewBody({
 }): React.JSX.Element | null {
   const t = useTranslate()
   const { activeProject, error, loading, table, visibleTable } = tableState
+  const [navigation, setNavigation] = useState<CalendarNavigation>(() => ({
+    mode: 'month',
+    anchorDay: localTodayAsUtcMidnightMs()
+  }))
+  const calendarHost = useRef<HTMLDivElement>(null)
+  const [origin, setOrigin] = useState<
+    { itemId: string; day: number } | { itemId: string; week: string }
+  >()
+  const dialog = rowActions.resolvedDialogRepoItem
+  useLayoutEffect(() => {
+    const host = calendarHost.current
+    if (!dialog && origin && host) {
+      const selector = `[data-calendar-item="${CSS.escape(origin.itemId)}"]`
+      const target =
+        'week' in origin
+          ? host.querySelector<HTMLElement>(`[data-calendar-week="${origin.week}"] ${selector}`)
+          : null
+      const focusTarget =
+        target ??
+        host.querySelector<HTMLElement>(selector) ??
+        host.querySelector<HTMLElement>('[data-calendar-today]')
+      focusTarget?.focus()
+    }
+  }, [dialog, origin])
   // Keep the board's document drop subscription stable across wrapper renders.
   const { editField } = rowActions
   const onEditField = useCallback(
@@ -121,11 +152,11 @@ function ProjectViewBody({
         error={error.error}
         totalCount={error.totalCount}
         host={activeProject.host}
-        onOpenInGitHub={() => {
-          if (table) {
-            openAppHttpLink(`${table.project.url}/views/${table.selectedView.number ?? ''}`)
-          }
-        }}
+        onOpenInGitHub={
+          table?.project.url && table.selectedView.number && !tableState.calendarActive
+            ? () => openAppHttpLink(`${table.project.url}/views/${table.selectedView.number}`)
+            : undefined
+        }
       />
     )
   }
@@ -165,6 +196,49 @@ function ProjectViewBody({
   }
   if (!visibleTable) {
     return null
+  }
+  if (tableState.calendarActive) {
+    if (visibleTable.rows.length === 0) {
+      return (
+        <ProjectItemsEmptyState
+          table={{
+            ...visibleTable,
+            selectedView: {
+              ...visibleTable.selectedView,
+              filter: tableState.currentAppliedOverride ?? ''
+            }
+          }}
+        />
+      )
+    }
+    return (
+      <RecoverableRenderErrorBoundary
+        surface="page"
+        boundaryId="github-project-calendar"
+        resetKey={tableState.currentCacheKey}
+      >
+        <div ref={calendarHost} className="flex min-h-0 flex-1 flex-col">
+          <ProjectCalendar
+            table={visibleTable}
+            navigation={navigation}
+            onNavigate={setNavigation}
+            restoreOverflow={
+              origin && 'day' in origin
+                ? { ...origin, onRestored: () => setOrigin(undefined) }
+                : undefined
+            }
+            onOpenDialog={(row, button) => {
+              const day = button.closest<HTMLElement>('[data-calendar-day]')?.dataset.calendarDay
+              const week = button.closest<HTMLElement>('[data-calendar-week]')?.dataset.calendarWeek
+              setOrigin(
+                day ? { itemId: row.id, day: Number(day) } : { itemId: row.id, week: week ?? '' }
+              )
+              rowActions.openDialog(row)
+            }}
+          />
+        </div>
+      </RecoverableRenderErrorBoundary>
+    )
   }
   const list = (
     <ProjectViewList

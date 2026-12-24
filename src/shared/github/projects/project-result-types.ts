@@ -53,7 +53,7 @@ export type GitHubProjectViewError = {
   reason?: GitHubProjectViewErrorReason
   /** GitHub host for sign-in commands. */
   host?: string
-  rateLimit?: { remaining: number; limit: number; resetMinutes: number }
+  rateLimit?: { remaining: number; limit: number; resetMinutes: number; resetAt?: number }
   /** Untranslated diagnostic or field name that follows Orca's own prefix. */
   detail?: string
   /** Rejected slug value for `invalid_slug`. */
@@ -67,6 +67,7 @@ export type GetProjectViewTableResult =
   | {
       ok: false
       error: GitHubProjectViewError
+      viewFilter?: string
       /** Populated for the `too_large` case and best-effort for
        *  `unsupported_layout` when a cheap count-only query succeeds. */
       totalCount?: number

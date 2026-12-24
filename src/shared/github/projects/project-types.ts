@@ -187,8 +187,9 @@ export type GitHubProjectTable = {
     url: string
   }
   selectedView: GitHubProjectView
+  viewFilterCleared?: true
   rows: GitHubProjectRow[]
-  /** Echoes ProjectV2.items.totalCount for the view filter. */
+  /** Echoes ProjectV2.items.totalCount for the effective query. */
   totalCount: number
   /** True after parent-field fallback; permits a sub-issues-unavailable hint without a hard error. */
   parentFieldDropped: boolean

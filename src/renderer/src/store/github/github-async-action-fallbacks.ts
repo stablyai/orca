@@ -36,8 +36,7 @@ export const gitHubAsyncActionFallbacks: DeferredActionFallbacks<
   | 'resolveReviewThread'
 > = {
   fetchProjectViewTable: (error) => ({
-    ok: false,
-    error: {
+    unavailable: {
       type: 'unknown',
       message: message(
         error,

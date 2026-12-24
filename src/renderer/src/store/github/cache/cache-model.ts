@@ -50,7 +50,11 @@ export type RepoScopedFetchOptions = FetchOptions & {
 export type GitHubPRFallbackSource = NonNullable<GitHubPRRefreshAlias['fallbackPRSource']>
 
 export type ProjectViewCacheEntry<T> = {
+  requestId: number
+  queryOverride?: string
+  viewFilter?: string
   data: T | null
   fetchedAt: number
   error?: GitHubProjectViewError
+  totalCount?: number
 }

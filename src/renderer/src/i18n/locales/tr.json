@@ -28873,8 +28873,21 @@
       "unselectedRepos_one": "Repo Orca'da seçili olmadığı için {{count}} öğe gizlendi.",
       "unselectedRepos_other": "Repolar Orca'da seçili olmadığı için {{count}} öğe gizlendi."
     },
+    "calendar": {
+      "mode": "Takvim görünümü",
+      "week": "Hafta",
+      "previousWeek": "Önceki hafta",
+      "nextWeek": "Sonraki hafta",
+      "jump": "Tarihe git",
+      "more": "+{{value0}} daha",
+      "emptyRange": "Bu tarihlerde planlanmış öğe yok.",
+      "noDates": "Tarihi olan öğe yok. Planlama için GitHub’da bir tarih veya yineleme ekleyin.",
+      "scopeAll": "GitHub filtresi yok",
+      "scopeQuery": "GitHub filtresi: {{query}}"
+    },
     "layout": {
       "board": "Pano",
+      "calendar": "Takvim",
       "roadmap": "Yol haritası",
       "table": "Tablo"
     },
@@ -28912,6 +28925,9 @@
       "chooseProject": "Bir proje seçin"
     },
     "error": {
+      "filterClearUnsupported": "Kayıtlı filtreyi temizlemek için Orca sunucusunu güncelleyin veya bir arama sorgusu girin.",
+      "tooManyMatches": "{{total}} öğe eşleşti. Yukarıdaki GitHub proje aramasını kullanarak sonuçları en fazla 500 öğeyle sınırlayın.",
+      "tooManyMatchesUnknown": "500’den fazla öğe eşleşti. Yukarıdaki GitHub proje aramasını kullanarak sonuçları daraltın.",
       "notFoundState": "Bu proje veya görünüm bulunamadı.",
       "schemaDrift": "Bu proje görünümü okunamadı.",
       "projectOrViewNotFound": "Proje veya görünüm bulunamadı.",

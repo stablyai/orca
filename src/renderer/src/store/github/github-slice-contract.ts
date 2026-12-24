@@ -23,7 +23,8 @@ import type {
 } from '../../../../shared/github/projects/project-types'
 import type {
   GetProjectViewTableResult,
-  GitHubProjectMutationResult
+  GitHubProjectMutationResult,
+  GitHubProjectViewError
 } from '../../../../shared/github/projects/project-result-types'
 import type { GetProjectViewTableArgs } from '../../../../shared/github/projects/project-request-types'
 import type { TaskSourceContext } from '../../../../shared/work-items/task-source-context'
@@ -44,6 +45,11 @@ import type {
   ProjectRowContentUpdate
 } from './projects/project-row-content'
 import type { PRRefreshState, PRRefreshStateClearToken } from './refresh/pr-refresh-state'
+
+export type ProjectViewLoadResult =
+  | GetProjectViewTableResult
+  | { invalidated: true; requestId: number }
+  | { unavailable: GitHubProjectViewError }
 
 /** One repo in a work-item fan-out. */
 export type GitHubWorkItemRepoArg = {
@@ -297,7 +303,7 @@ export type GitHubSlice = {
     sourceTarget: RuntimeClientTarget,
     args: GetProjectViewTableArgs,
     options?: FetchOptions
-  ) => Promise<GetProjectViewTableResult>
+  ) => Promise<ProjectViewLoadResult>
   updateProjectFieldValue: (
     cacheKey: string,
     rowId: string,

@@ -1,7 +1,7 @@
 import { translate } from '@/i18n/i18n'
 import type { StateCreator } from 'zustand'
 import type { AppState } from '../../types'
-import type { GitHubSlice } from '../github-slice-contract'
+import type { GitHubSlice, ProjectViewLoadResult } from '../github-slice-contract'
 import type { GetProjectViewTableResult } from '../../../../../shared/github/projects/project-result-types'
 import { callRuntimeRpc } from '../../../runtime/rpc/calls/runtime-rpc-call'
 import {
@@ -25,8 +25,13 @@ export const createProjectActions = (
 ): Pick<
   GitHubSlice,
   'fetchProjectViewTable' | 'updateProjectFieldValue' | 'clearProjectFieldValue'
-> => ({
-  fetchProjectViewTable: async (target, args, options) => {
+> => {
+  const { actions, pendingWriteFor } = createProjectFieldActions(set, get)
+  const fetchProjectViewTable: GitHubSlice['fetchProjectViewTable'] = async (
+    target,
+    args,
+    options
+  ) => {
     const sourceScope = projectViewSourceScope(target)
     const requestKey = projectViewRequestKey(args, sourceScope)
 
@@ -42,15 +47,20 @@ export const createProjectActions = (
           args.host
         )
       : null
-    if (!options?.force && maybeKnownKey) {
+    if (!options?.force && !options?.noCache && maybeKnownKey) {
       const cached = get().projectViewCache[maybeKnownKey]
-      if (cached?.data && Date.now() - cached.fetchedAt < WORK_ITEMS_CACHE_TTL) {
+      if (cached?.data && !cached.error && Date.now() - cached.fetchedAt < WORK_ITEMS_CACHE_TTL) {
         return { ok: true, data: cached.data }
       }
     }
 
     let waitedForUpgrade = false
     for (;;) {
+      const write = pendingWriteFor(requestKey)
+      if (write) {
+        await write
+        continue
+      }
       const existing = inflightProjectViewRequests.get(requestKey)
       if (!existing) {
         break
@@ -68,10 +78,11 @@ export const createProjectActions = (
     }
 
     const requestId = nextProviderRequestId()
-    const request = (async (): Promise<GetProjectViewTableResult> => {
+    const request = (async (): Promise<ProjectViewLoadResult> => {
       await acquireWorkItemSlot()
+      let envelope: GetProjectViewTableResult
       try {
-        const envelope =
+        envelope =
           target.kind === 'environment'
             ? await callRuntimeRpc<GetProjectViewTableResult>(
                 target,
@@ -80,46 +91,8 @@ export const createProjectActions = (
                 { timeoutMs: 60_000 }
               )
             : await window.api.gh.getProjectViewTable(args)
-        if (envelope.ok) {
-          // Board rows are partial and unversioned: they can only ask task records to verify.
-          get().githubTaskCache.observeProject(envelope.data, target)
-        }
-        // Bounded waits may overlap stronger requests; late non-OK results must not overwrite their newer data/errors.
-        if (!ownsInflightRequest(inflightProjectViewRequests, requestKey, requestId)) {
-          return envelope
-        }
-        if (envelope.ok) {
-          const table = envelope.data
-          const key = projectViewCacheKey(
-            table.project.ownerType,
-            table.project.owner,
-            table.project.number,
-            table.selectedView.id,
-            args.queryOverride,
-            sourceScope,
-            table.project.host
-          )
-          set((s) => ({
-            projectViewCache: withBoundedCacheEntry(s.projectViewCache, key, {
-              data: table,
-              fetchedAt: Date.now()
-            })
-          }))
-        } else if (maybeKnownKey) {
-          // Why: only stamp the error when we have a resolved key; without one there's nowhere to write it and the renderer classifies from the envelope.
-          set((s) => ({
-            projectViewCache: withBoundedCacheEntry(s.projectViewCache, maybeKnownKey, {
-              data: s.projectViewCache[maybeKnownKey]?.data ?? null,
-              fetchedAt: Date.now(),
-              error: envelope.error
-            })
-          }))
-        }
-        return envelope
       } catch (err) {
-        // Classify unexpected IPC failures into the same envelope so renderer handles one error shape.
-        console.error('Failed to fetch GitHub project view:', err)
-        return {
+        envelope = {
           ok: false,
           error: {
             type: 'unknown',
@@ -132,6 +105,73 @@ export const createProjectActions = (
       } finally {
         releaseWorkItemSlot()
       }
+      if (
+        !ownsInflightRequest(inflightProjectViewRequests, requestKey, requestId) ||
+        pendingWriteFor(requestKey)
+      ) {
+        return { invalidated: true, requestId }
+      }
+      if (
+        envelope.ok &&
+        args.queryOverride === '' &&
+        envelope.data.selectedView.filter &&
+        !envelope.data.viewFilterCleared
+      ) {
+        envelope = {
+          ok: false,
+          error: {
+            type: 'unknown',
+            message: translate(
+              'projectViews.error.filterClearUnsupported',
+              'Update the Orca server to clear the saved filter, or enter a search query.'
+            )
+          }
+        }
+      }
+      if (
+        !envelope.ok &&
+        args.queryOverride === '' &&
+        envelope.error.type === 'too_large' &&
+        envelope.viewFilter === undefined
+      ) {
+        // Older servers may have counted a filtered subset. Only the lower bound is reliable.
+        envelope = { ...envelope, totalCount: undefined }
+      }
+      if (envelope.ok) {
+        const table = envelope.data
+        get().githubTaskCache.observeProject(table, target)
+        const key = projectViewCacheKey(
+          table.project.ownerType,
+          table.project.owner,
+          table.project.number,
+          table.selectedView.id,
+          args.queryOverride,
+          sourceScope,
+          table.project.host
+        )
+        set((s) => ({
+          projectViewCache: withBoundedCacheEntry(s.projectViewCache, key, {
+            requestId,
+            queryOverride: args.queryOverride,
+            data: table,
+            fetchedAt: Date.now()
+          })
+        }))
+      } else if (maybeKnownKey) {
+        // Why: only stamp the error when we have a resolved key; without one there's nowhere to write it and the renderer classifies from the envelope.
+        set((s) => ({
+          projectViewCache: withBoundedCacheEntry(s.projectViewCache, maybeKnownKey, {
+            requestId,
+            queryOverride: args.queryOverride,
+            viewFilter: envelope.viewFilter,
+            data: s.projectViewCache[maybeKnownKey]?.data ?? null,
+            fetchedAt: Date.now(),
+            error: envelope.error,
+            totalCount: envelope.totalCount
+          })
+        }))
+      }
+      return envelope
     })().finally(() => {
       if (ownsInflightRequest(inflightProjectViewRequests, requestKey, requestId)) {
         inflightProjectViewRequests.delete(requestKey)
@@ -144,7 +184,6 @@ export const createProjectActions = (
       force: Boolean(options?.force)
     })
     return request
-  },
-
-  ...createProjectFieldActions(set, get)
-})
+  }
+  return { fetchProjectViewTable, ...actions }
+}

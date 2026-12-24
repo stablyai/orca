@@ -28826,8 +28826,21 @@
       "unmatchedRepos_other": "リポジトリが Orca に追加されていないか、GitHub のリモートと照合できなかったため、{{count}} 件の項目が非表示になっています。",
       "unselectedRepos_other": "リポジトリが Orca で選択されていないため、{{count}} 件の項目が非表示になっています。"
     },
+    "calendar": {
+      "mode": "カレンダー表示",
+      "week": "週",
+      "previousWeek": "前の週",
+      "nextWeek": "次の週",
+      "jump": "日付に移動",
+      "more": "他 {{value0}} 件",
+      "emptyRange": "この期間に予定された項目はありません。",
+      "noDates": "日付のある項目はありません。GitHub で日付またはイテレーションを設定してください。",
+      "scopeAll": "GitHub フィルターなし",
+      "scopeQuery": "GitHub フィルター: {{query}}"
+    },
     "layout": {
       "board": "ボード",
+      "calendar": "カレンダー",
       "roadmap": "ロードマップ",
       "table": "テーブル"
     },
@@ -28865,6 +28878,9 @@
       "chooseProject": "プロジェクトを選択"
     },
     "error": {
+      "filterClearUnsupported": "保存済みフィルターを解除するには Orca サーバーを更新するか、検索条件を入力してください。",
+      "tooManyMatches": "{{total}} 件が一致しました。上の GitHub プロジェクト検索で 500 件以下に絞り込んでください。",
+      "tooManyMatchesUnknown": "500 件を超えています。上の GitHub プロジェクト検索で絞り込んでください。",
       "notFoundState": "このプロジェクトまたはビューが見つかりませんでした。",
       "schemaDrift": "このプロジェクトビューを読み取れませんでした。",
       "projectOrViewNotFound": "プロジェクトまたはビューが見つかりません。",

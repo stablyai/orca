@@ -209,6 +209,11 @@ export function rateLimitedError(blocked: {
   return {
     type: 'rate_limited',
     message: `GitHub rate limit nearly exhausted (${blocked.remaining}/${blocked.limit} left). Resets in ~${mins}m.`,
-    rateLimit: { remaining: blocked.remaining, limit: blocked.limit, resetMinutes: mins }
+    rateLimit: {
+      remaining: blocked.remaining,
+      limit: blocked.limit,
+      resetMinutes: mins,
+      resetAt: blocked.resetAt
+    }
   }
 }

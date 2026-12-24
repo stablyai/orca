@@ -3,6 +3,7 @@ import { flushSync } from 'react-dom'
 import { ExternalLink, RefreshCw, Search, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import ProjectPicker from '../picker/ProjectPicker'
@@ -21,39 +22,30 @@ export function ProjectViewToolbar({ tableState }: { tableState: ProjectViewTabl
     activeProject,
     table,
     visibleTable,
-    currentProjectViewKey,
-    appliedQueryByView,
+    tabKey,
+    calendarActive,
     currentAppliedOverride,
     loading,
-    viewId,
-    doFetch,
-    setAppliedQueryByView,
+    error,
+    refresh,
     sourceTarget
   } = tableState
-  const selectedViewUrl = table
-    ? `${table.project.url}/views/${table.selectedView.number ?? ''}`
-    : null
+  const selectedViewUrl =
+    !calendarActive && table?.project.url
+      ? `${table.project.url}/views/${table.selectedView.number}`
+      : null
   const refreshLabel = loading
     ? t('auto.components.github.project.ProjectViewWrapper.a8fa0d2bf5', 'Refreshing')
-    : t('auto.components.github.project.ProjectViewWrapper.71fb69926c', 'Refresh')
-  const refresh = (): void => {
-    if (!activeProject || !viewId) {
-      return
-    }
-    void doFetch(
-      {
-        owner: activeProject.owner,
-        ownerType: activeProject.ownerType,
-        projectNumber: activeProject.number,
-        host: githubProjectHost(activeProject.host),
-        viewId
-      },
-      true,
-      currentAppliedOverride
-    )
-  }
+    : error
+      ? t('common.retry', 'Retry')
+      : t('auto.components.github.project.ProjectViewWrapper.71fb69926c', 'Refresh')
   return (
-    <div className="flex min-w-0 flex-none flex-wrap items-center gap-2 border-b border-border/50 bg-muted/30 px-3 py-2">
+    <div
+      className={cn(
+        'flex min-w-0 flex-none flex-wrap gap-2 border-b border-border/50 bg-muted/30 px-3 py-2',
+        calendarActive ? 'items-start' : 'items-center'
+      )}
+    >
       <ProjectPicker
         activeProject={
           activeProject
@@ -66,42 +58,20 @@ export function ProjectViewToolbar({ tableState }: { tableState: ProjectViewTabl
               }
             : null
         }
-        onSelect={(selection) => void doFetch(selection, true)}
+        onSelect={tableState.onSelectProject}
         sourceTarget={sourceTarget}
       />
-      {currentProjectViewKey ? (
+      {tabKey ? (
         <ProjectSearchInput
-          key={currentProjectViewKey}
-          viewFilter={table?.selectedView.filter ?? ''}
-          appliedOverride={appliedQueryByView[currentProjectViewKey]}
-          onApply={(override) => {
-            if (!activeProject || !viewId) {
-              return
-            }
-            setAppliedQueryByView((previous) => {
-              const next = { ...previous }
-              if (override === undefined) {
-                delete next[currentProjectViewKey]
-              } else {
-                next[currentProjectViewKey] = override
-              }
-              return next
-            })
-            void doFetch(
-              {
-                owner: activeProject.owner,
-                ownerType: activeProject.ownerType,
-                projectNumber: activeProject.number,
-                host: githubProjectHost(activeProject.host),
-                viewId
-              },
-              true,
-              override
-            )
-          }}
+          key={tabKey}
+          calendarActive={calendarActive}
+          viewFilter={calendarActive ? undefined : table?.selectedView.filter}
+          appliedOverride={currentAppliedOverride}
+          filterSuggestions={tableState.filterSuggestions}
+          onApply={tableState.applyQuery}
         />
       ) : null}
-      {table ? (
+      {table && !error ? (
         <>
           <span className="ml-auto rounded-full border border-border/50 bg-background px-2 py-0.5 text-[11px]">
             {visibleTable?.totalCount ?? table.totalCount}
@@ -127,31 +97,41 @@ export function ProjectViewToolbar({ tableState }: { tableState: ProjectViewTabl
               <ExternalLink className="size-3.5" />
             </Button>
           ) : null}
-          <Button
-            variant="outline"
-            size="icon"
-            className="h-7 w-7 cursor-pointer disabled:pointer-events-auto disabled:cursor-wait"
-            onClick={refresh}
-            disabled={loading}
-            aria-busy={loading}
-            aria-label={refreshLabel}
-            title={refreshLabel}
-          >
-            <RefreshCw className={cn('size-3.5', loading && 'animate-spin')} />
-          </Button>
         </>
+      ) : null}
+      {tabKey ? (
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button
+              variant="outline"
+              size="icon"
+              className="h-7 w-7 cursor-pointer disabled:pointer-events-auto disabled:cursor-wait"
+              onClick={refresh}
+              disabled={loading}
+              aria-busy={loading}
+              aria-label={refreshLabel}
+            >
+              <RefreshCw className={cn('size-3.5', loading && 'motion-safe:animate-spin')} />
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent>{refreshLabel}</TooltipContent>
+        </Tooltip>
       ) : null}
     </div>
   )
 }
 
 function ProjectSearchInput({
+  calendarActive,
   viewFilter,
   appliedOverride,
+  filterSuggestions,
   onApply
 }: {
-  viewFilter: string
+  calendarActive: boolean
+  viewFilter: string | undefined
   appliedOverride: string | undefined
+  filterSuggestions: readonly string[]
   onApply: (nextOverride: string | undefined) => void
 }): React.JSX.Element {
   const t = useTranslate()
@@ -159,11 +139,15 @@ function ProjectSearchInput({
     'auto.components.github.project.ProjectViewWrapper.067119985c',
     'GitHub search, e.g. assignee:@me is:open'
   )
-  const applied = appliedOverride !== undefined ? appliedOverride : viewFilter
-  const [value, setValue] = useState(applied)
+  const applied = appliedOverride ?? viewFilter ?? ''
+  const [draft, setValue] = useState<string>()
+  const value = draft ?? applied
   const inputRef = useRef<HTMLInputElement>(null)
   const dirty = value !== applied
-  const apply = (next: string): void => onApply(next === viewFilter ? undefined : next)
+  const apply = (next: string): void => {
+    setValue(undefined)
+    onApply(next === viewFilter ? undefined : next)
+  }
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent): void => {
@@ -206,7 +190,7 @@ function ProjectSearchInput({
 
   return (
     <div className="relative min-w-0 max-w-xl flex-1 basis-64">
-      <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
+      <Search className="pointer-events-none absolute left-2.5 top-3.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
       <Input
         ref={inputRef}
         data-github-project-search-input
@@ -225,7 +209,7 @@ function ProjectSearchInput({
           }
         }}
         onBlur={() => {
-          if (dirty) {
+          if (!calendarActive && dirty) {
             apply(value)
           }
         }}
@@ -252,14 +236,36 @@ function ProjectSearchInput({
             'Clear search'
           )}
           onMouseDown={(event) => event.preventDefault()}
-          onClick={() => {
-            setValue('')
-            apply('')
-          }}
-          className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground transition hover:text-foreground"
+          onClick={() => apply('')}
+          className="absolute right-2 top-3.5 -translate-y-1/2 text-muted-foreground transition hover:text-foreground"
         >
           <X className="size-3.5" />
         </button>
+      ) : null}
+      {calendarActive ? (
+        <div className="scrollbar-sleek mt-1 overflow-x-auto whitespace-nowrap text-2xs text-muted-foreground">
+          {applied
+            ? t('projectViews.calendar.scopeQuery', 'GitHub filter: {{query}}', { query: applied })
+            : t('projectViews.calendar.scopeAll', 'No GitHub filter')}
+        </div>
+      ) : null}
+      {!dirty && filterSuggestions.length > 0 ? (
+        <div className="mt-1 flex flex-wrap gap-1">
+          {filterSuggestions.map((query) => (
+            <Button
+              key={query}
+              size="xs"
+              variant="outline"
+              className="max-w-full"
+              title={query}
+              onClick={() => apply(query)}
+            >
+              <span className="truncate">
+                {t('projectViews.calendar.scopeQuery', 'GitHub filter: {{query}}', { query })}
+              </span>
+            </Button>
+          ))}
+        </div>
       ) : null}
     </div>
   )
