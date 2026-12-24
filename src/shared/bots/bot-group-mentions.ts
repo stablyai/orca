@@ -1,4 +1,7 @@
 import type { Bot } from '../bot-types'
+import { INDENTED_CODE } from '../markdown/markdown-code-span-scanner'
+import { getMarkdownFenceRanges } from '../markdown/markdown-fence-scanner'
+import { createMarkdownIndentedCodeCursor } from '../markdown/markdown-indented-code-cursor'
 import { replaceImageReferences } from '../native-chat/attachments/native-chat-image-reference'
 import { NATIVE_CHAT_QUOTED_FILE_REFERENCE } from '../native-chat/input/composer/agent-image-paste'
 import type { BotGroup, BotGroupRemoteMember } from './bot-group-schema'
@@ -47,7 +50,27 @@ const withFileReferences = (unaddressed: RegExp) =>
   new RegExp(`@(?:[\\\\/~]|[a-zA-Z]:[\\\\/])\\S*|${unaddressed.source}`, 'gmu')
 const UNADDRESSED_TEXT = withFileReferences(UNADDRESSED_PROSE)
 const UNADDRESSED_REPLY = withFileReferences(QUOTED_STRINGS)
+const INDENTED_LINE = new RegExp(`${INDENTED_CODE.source}.*`, 'gm')
+// Only a blank line ends a quote: indented text right under one continues it.
+const LEADING_QUOTE = /^\s*(?:(?:>.*\r?\n[ \t]*)+\r?\n\s*)*/u
 const blank = (span: string) => ' '.repeat(span.length)
+
+/** Typed `text` with every `@` in its indented code blanked; the rest stays, as a fence or quote may
+ *  end there. The first words, also those after a reply's quote, are never code: a send trims its
+ *  text, and the preview sees the draft without the quote. Run it before image markers go: the
+ *  spaces they leave are no indent. */
+export function blankIndentedMentions(text: string): string {
+  const words = text.replace(LEADING_QUOTE, '')
+  const first = text.length - words.length
+  let inCode: ReturnType<typeof createMarkdownIndentedCodeCursor> | undefined
+  return text.replace(INDENTED_LINE, (line, offset: number) => {
+    if (offset <= first) {
+      return line
+    }
+    inCode ??= createMarkdownIndentedCodeCursor(words, getMarkdownFenceRanges(words))
+    return inCode(offset - first) ? line.replaceAll('@', ' ') : line
+  })
+}
 
 // One reused list per `@`: a longer name resets it, a tie appends.
 function putCandidate(list: string[] | undefined, id: string, reset: boolean): string[] {
@@ -280,9 +303,10 @@ export function botGroupDraftAudience(
   bots: readonly Named[],
   noCommand = false
 ): { ids: string[]; addressed: boolean } | 'invalid' {
-  const prose = replaceImageReferences(draft, () => '')
+  const typed = blankIndentedMentions(draft)
+  const prose = replaceImageReferences(typed, () => '')
   const all = roomMentions(prose, group, bots)
-  const compact = noCommand || prose !== draft ? null : botGroupCompactCommand(prose, all)
+  const compact = noCommand || prose !== typed ? null : botGroupCompactCommand(prose, all)
   const mentions = all.filter(
     ({ match, start, end }) =>
       start < (compact?.at ?? Infinity) && !(match === 'none' && end === prose.length)
