@@ -92,8 +92,8 @@ export function runConsentTransition(
   const run = (async (): Promise<void> => {
     const prev = store.getSettings().telemetry
     const alreadyOptedOut = !optedIn && (prev?.optedIn === false || priorPersistFailed)
-    const write = (telemetry: NonNullable<typeof prev>) =>
-      store.updateSettings({ telemetry }, { notifyListeners: true })
+    const write = (telemetry: NonNullable<typeof prev>, notifyListeners = true) =>
+      store.updateSettings({ telemetry }, { notifyListeners })
     hooks.setPending(!optedIn)
     let persistFailed = false
     try {
@@ -103,14 +103,17 @@ export function runConsentTransition(
           return
         }
       }
-      write(telemetryWithOptIn(store.getSettings(), optedIn))
+      const next = telemetryWithOptIn(store.getSettings(), optedIn)
+      write(next, optedIn)
       try {
         await persistOptOut(store, optedIn)
+        if (!optedIn && generation === consentGeneration) {
+          write(store.getSettings().telemetry ?? next, true)
+        }
       } catch {
         persistFailed = true
         if (generation === consentGeneration && !optedIn && prev) {
-          const { sharingWasOff, mobileOutcomes } = prev
-          write({ ...prev, sharingWasOff, mobileOutcomes })
+          write({ ...prev, sharingWasOff: prev.sharingWasOff, mobileOutcomes: next.mobileOutcomes })
         }
       }
     } finally {
