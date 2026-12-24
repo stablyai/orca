@@ -17,6 +17,12 @@ import type { TerminalWorkspaceLaunchScope } from '../orchestration/terminal-aut
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
 import type { ScopedWorktreeReads } from './catalog/scoped-worktree-row-resolution'
 import { launchTargetGitSelector } from './catalog/launch-target-git-selector'
+import { RuntimeProjectLaunchContext } from './startup/runtime-project-launch-context'
+import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
+import {
+  RuntimeWorkspaceFileTargetLookup,
+  type FileTargetRequest
+} from './known-workspace-file-target'
 import { RuntimeWorkspacePortCommands } from './ports/runtime-workspace-port-commands'
 import { RuntimeWorkspaceSleepOperations } from './sleep/runtime-workspace-sleep-operations'
 import { resolveKeyedFolderWorkspaceSelection } from './catalog/workspace-selector-candidates'
@@ -26,6 +32,24 @@ export abstract class OrcaRuntimeWithListManagedWorktrees extends RuntimeWorkspa
     requireStore: () => this.requireStore(),
     listResolvedWorktrees: () => this.listResolvedWorktrees(),
     resolveRuntimeFileTarget: (selector) => this.resolveRuntimeFileTarget(selector)
+  })
+
+  private readonly workspaceFileTargets = new RuntimeWorkspaceFileTargetLookup({
+    getStore: () => this.store,
+    listResolvedWorktrees: () => this.listResolvedWorktrees(),
+    peekResolvedWorktrees: () => this.resolvedWorktrees.peek()?.worktrees,
+    buildVisibilityMatchers: (...args) =>
+      this.buildRuntimeVisibilitySourceMatchersByRepoId(...args),
+    isWorktreeVisible: (...args) => this.isRuntimeWorktreeVisible(...args),
+    resolveFolderWorkspaceConnectionId: (workspace) =>
+      this.resolveFolderWorkspaceConnectionId(workspace),
+    folderWorkspaceToResolvedWorktree: (workspace) =>
+      this.folderWorkspaceToResolvedWorktree(workspace)
+  })
+
+  private readonly projectLaunch = new RuntimeProjectLaunchContext({
+    resolveRepoSelector: (selector) => this.resolveRepoSelector(selector),
+    requireStore: () => this.requireStore()
   })
 
   protected abstract resolveFolderWorkspaceSelector(
@@ -40,6 +64,21 @@ export abstract class OrcaRuntimeWithListManagedWorktrees extends RuntimeWorkspa
   ): ReturnType<
     OrcaRuntimeWithResolveBrowserNetworkExecutionHostForWorktree['resolveTerminalWorkspaceLaunchTarget']
   >
+
+  protected resolveKnownWorkspaceFileTarget(
+    absolutePath: string,
+    executionHostId: ExecutionHostId
+  ) {
+    return this.workspaceFileTargets.resolveKnown(absolutePath, executionHostId)
+  }
+
+  peekPublishedWorkspaceFileTarget(request: FileTargetRequest) {
+    return this.workspaceFileTargets.peekPublished(request)
+  }
+
+  detectProjectLaunchContext(repoSelector: string, onlyTuiAgent?: TuiAgent) {
+    return this.projectLaunch.detect(repoSelector, onlyTuiAgent)
+  }
 
   listManagedWorktrees(
     repoSelector?: string,

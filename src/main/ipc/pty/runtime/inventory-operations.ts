@@ -1,5 +1,5 @@
-import { getPtyIdsForHost } from '../provider/ownership-state'
-import { getProvider, localProvider, registeredPtyProviders } from '../provider/registry'
+import { getPtyIdsForHost } from '../../../providers/pty/ownership-state'
+import { getProvider, localProvider, registeredPtyProviders } from '../../../providers/pty/registry'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId

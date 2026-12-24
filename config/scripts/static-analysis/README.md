@@ -70,3 +70,27 @@ Each list is `config/<list>-baseline.txt`.
 | `workspace-record-read`                                               | raw workspace record reads outside the selectors                                                          | [script](ratchets/renderer-state/check-workspace-record-read-ratchet.mjs)      |
 | `worktree-id-composer`                                                | hand-built worktree ids                                                                                   | [script](ratchets/renderer-state/check-worktree-id-composer-ratchet.mjs)       |
 | `zod-prefer-lazy`                                                     | schemas built at startup even when never used                                                             | [script](ratchets/main-startup/check-zod-prefer-lazy-ratchet.mjs)              |
+
+## Function length
+
+Not a ratchet, so it has no list. The changed-code check
+([script](../preflight/changed-checks/function-length-growth.mjs)) compares the change with its base and
+fails when a function over 200 code lines is new or grew by more than 25. Splitting, shrinking, renaming,
+moving or restoring one passes. Tests, fixtures and generated files are skipped.
+
+## Class chains and upward imports
+
+Also part of the changed-code check, with no list. A change fails when it
+
+- makes an `extends` chain of more than 3 classes longer ([script](../preflight/changed-checks/class-chain-growth.mjs)),
+  in `src/main` and `src/shared`;
+- makes a layer import more modules of the layer above ([script](../preflight/changed-checks/upward-import-growth.mjs)):
+  renderer `lib/`, `store/`, `hooks/` or `runtime/` importing `components/` (except `components/ui/`), or
+  `src/main/runtime` importing `src/main/ipc`.
+
+If there is no better way, put `// class-chain-ok: <reason>` above the class or `// upward-import-ok: <reason>`
+above the import.
+
+These checks and function length fail only pull requests opened from the date in
+[growth-rule-scope.mjs](../preflight/changed-checks/growth-rule-scope.mjs). Older ones and local runs get
+warnings.
