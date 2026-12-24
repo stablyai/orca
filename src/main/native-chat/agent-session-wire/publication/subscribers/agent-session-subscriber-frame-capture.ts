@@ -39,6 +39,26 @@ export class SubscriberFrameOwed extends Error {
   }
 }
 
+/** An owed frame leaves what follows it to run: the catch-up that replaces it resends none of that. */
+export async function followSubscriberFrame(
+  frame: Promise<unknown>,
+  follow: () => Promise<unknown>
+): Promise<void> {
+  const owed = await frame.then(
+    () => undefined,
+    (error: unknown) => {
+      if (error instanceof SubscriberFrameOwed) {
+        return error
+      }
+      throw error
+    }
+  )
+  await follow()
+  if (owed) {
+    throw owed
+  }
+}
+
 /** Hold the chat's lane for one bounded read of rows, work and queue, then release it before any
  *  emission. Undefined abandons the frame: not `live`, a closed or replaced journal, or live
  *  authority that changed during any part of the read, whose own publication schedules the

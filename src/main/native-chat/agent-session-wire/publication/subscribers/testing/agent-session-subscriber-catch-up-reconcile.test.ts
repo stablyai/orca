@@ -411,4 +411,69 @@ describe('subscriber catch-up reconciliation after transient authority changes',
       close()
     }
   })
+
+  it('sends a resuming reader the reply being written when its first frame gives way to a waiting one', async () => {
+    const journal = await openCodexJournal()
+    await journal.appendItem(
+      { provider: 'codex', threadId: 'thread-1', turnId: 'turn-1', ordinal: 1 },
+      { kind: 'message', role: 'assistant', blocks: [{ type: 'text', text: 'the' }] },
+      { fence: 1, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+    )
+    let failures = 0
+    let streaming = false
+    let republish = (): void => {}
+    let clientState: StructuredAgentSessionState = EMPTY_STRUCTURED_AGENT_SESSION
+    const subscribers = new AgentSessionSubscribers({
+      readSessionJournal: () => journal,
+      readLiveText: () =>
+        (streaming ? clientState.items : []).map((item) => ({
+          ...item,
+          body: {
+            kind: 'message',
+            role: 'assistant',
+            blocks: [{ type: 'text', text: 'the reply being written' }]
+          }
+        })),
+      readWorkFrame: async (_sessionId, _journal, read) => {
+        const { value } = await read(undefined)
+        if (failures > 0) {
+          failures -= 1
+          republish()
+          return null
+        }
+        return { work: null, value, current: () => true }
+      }
+    })
+    republish = () => subscribers.deliverFrames(SESSION, journal, undefined, true)
+    const ended = vi.fn()
+    const open = (id: string) =>
+      subscribers.open({
+        id,
+        sessionId: SESSION,
+        journal,
+        fence: 1,
+        ...(clientState.cursor ? { cursor: clientState.cursor } : {}),
+        emit: (event) => {
+          clientState = reduceStructuredAgentSession(clientState, { type: 'event', event })
+        },
+        end: ended
+      })
+    const closeFirst = open('sub-first')
+    await vi.waitFor(() => expect(clientState.items).toHaveLength(1))
+    closeFirst()
+
+    streaming = true
+    failures = 3
+    const close = open('sub-resumed')
+    try {
+      await vi.waitFor(() =>
+        expect(clientState.items.map((item) => item.body)).toMatchObject([
+          { blocks: [{ text: 'the reply being written' }] }
+        ])
+      )
+      expect(ended).not.toHaveBeenCalled()
+    } finally {
+      close()
+    }
+  })
 })

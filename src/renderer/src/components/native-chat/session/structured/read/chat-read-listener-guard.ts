@@ -3,6 +3,13 @@ import { recordRendererCrashBreadcrumb } from '@/diagnostics/crash-reporting/cra
 const MAX_REPORTS_PER_LISTENER = 5
 const reports = new Map<string, number>()
 
+/** A frame's function and file name: the folders can hold a person's name. */
+function stackFrameSite(frame: string): string {
+  const caller = frame.endsWith(')') ? /^at (.*?) \(/.exec(frame)?.[1] : undefined
+  const file = frame.replace(/\)$/, '').split(/[\\/]/).at(-1)!.replace(/^at /, '')
+  return caller ? `at ${caller} (${file})` : `at ${file}`
+}
+
 /** Where the error was thrown, never its message: that can quote chat text. */
 function throwSite(error: unknown): { errorName: string; reactError?: string; stack?: string } {
   if (!(error instanceof Error)) {
@@ -15,8 +22,7 @@ function throwSite(error: unknown): { errorName: string; reactError?: string; st
     .split('\n')
     .filter((line) => /^\s+at .+:\d+:\d+\)?$/.test(line))
     .slice(0, 4)
-    // File names only: install paths can hold a person's name.
-    .map((line) => line.trim().replace(/(\(|at )[^()]*[\\/](?=[^\\/]+:\d+:\d+\)?$)/, '$1'))
+    .map((line) => stackFrameSite(line.trim()))
   return {
     errorName: error.name,
     ...(reactError ? { reactError } : {}),

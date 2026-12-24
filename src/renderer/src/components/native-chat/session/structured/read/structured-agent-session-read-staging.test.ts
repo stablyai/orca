@@ -653,7 +653,10 @@ describe('warm read owner catch-up staging', () => {
     try {
       const owner = warmOwner(sessionId)
       const fail = (): void => {
-        throw new TypeError(chatText)
+        const error = new TypeError(chatText)
+        const installed = 'file:///C:/Users/Ann (Work)/app/index.js:1:2'
+        error.stack = `TypeError: ${chatText}\n    at draw (${installed})\n    at ${installed}`
+        throw error
       }
       owner.subscribe(fail)
       owner.subscribeCommandsChanged(fail)
@@ -683,7 +686,8 @@ describe('warm read owner catch-up staging', () => {
         data: expect.objectContaining({ listener: 'commands', errorName: 'TypeError' })
       })
       const reported = JSON.stringify([recordBreadcrumb.mock.calls, consoleError.mock.calls])
-      expect(reported).toContain('structured-agent-session-read-staging.test.ts')
+      expect(reported).toContain('at draw (index.js:1:2) | at index.js:1:2')
+      expect(reported).not.toContain('Ann')
       expect(reported).not.toContain('private')
       stopWarm()
     } finally {
