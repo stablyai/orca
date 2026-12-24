@@ -1066,6 +1066,7 @@
       },
       "dockUnreadBadge": {
         "label": "Dock 아이콘에 읽지 않은 항목 수 표시",
+        "taskbarLabel": "작업 표시줄 아이콘에 읽지 않은 항목 수 표시",
         "description": "읽지 않은 활동이 있는 워크스페이스 수를 표시합니다. 기본적으로 꺼져 있습니다.",
         "search": {
           "dock": "dock",
@@ -2364,6 +2365,19 @@
           "cards": "카드",
           "bots": "봇",
           "items": "항목"
+        }
+      },
+      "macTerminalHostIdentity": {
+        "title": "터미널의 로컬 네트워크 접근 유지",
+        "description": "Orca 업데이트나 비정상 종료 후 이 Mac의 터미널이 로컬 네트워크에 연결하지 못하는 문제를 막습니다.",
+        "copy": "이 설정을 끄면 Orca가 업데이트되거나 터미널 서비스가 비정상 종료된 후 이 Mac의 터미널이 로컬 네트워크에 연결하지 못할 수 있습니다(“No route to host”). 켜거나 끈 설정은 터미널 서비스를 다시 시작해야 적용됩니다. 다시 시작하면 실행 중인 세션이 종료되며, Orca를 종료하는 것만으로는 적용되지 않습니다.",
+        "restartBanner": "변경 사항을 적용하려면 터미널 서비스를 다시 시작하세요. 실행 중인 세션이 종료됩니다.",
+        "restart": "터미널 다시 시작",
+        "kw": {
+          "localNetwork": "로컬 네트워크",
+          "lan": "lan",
+          "noRoute": "no route to host",
+          "terminal": "터미널"
         }
       }
     },
@@ -13997,7 +14011,7 @@
           "description": "웹 링크를 Orca에서 엽니다. 로그인 페이지와 {{shortcut}}은(는) 시스템 브라우저를 사용합니다.",
           "descriptionBase": "웹 링크를 Orca에서 엽니다. 로그인 페이지는 계속 시스템 브라우저를 사용합니다.",
           "shortcutMac": "⇧⌘+클릭",
-          "shortcutOther": "Shift+Ctrl+클릭"
+          "shortcutOther": "⇧+Ctrl+클릭"
         },
         "BrowserLinkRoutingModifierSetting": {
           "titleSystem": "Shift를 누른 채 클릭하면 웹 브라우저에서 열기",
@@ -24890,6 +24904,13 @@
         "turnDiffsSearchEdits": "편집",
         "promptSuggestionsTitle": "추천 프롬프트",
         "promptSuggestionsCopy": "Tab 키로 수락하세요. 제안마다 Claude 또는 Codex 요청이 추가로 발생합니다.",
+        "promptSuggestionsFallbackTitle": "다른 에이전트에 다음 프롬프트 제안",
+        "promptSuggestionsFallbackCopy": "활성화된 에이전트에 빠른 추가 요청을 보내 Antigravity, OpenCode, Grok 등 ACP 채팅의 다음 프롬프트를 예측합니다.",
+        "promptSuggestionsFallbackRemoteCopy": "{{host}}에서 Antigravity, OpenCode, Grok 등 ACP 채팅의 다음 프롬프트를 예측합니다. {{host}}에서 ‘추천 프롬프트’를 켜야 합니다.",
+        "promptSuggestionsPredictorTitle": "제안 생성 에이전트",
+        "promptSuggestionsPredictorCopy": "활성화된 에이전트 중 사용 가능할 때 추가 요청으로 제안을 생성할 에이전트를 선택합니다. Claude와 Codex 채팅에서는 항상 자체 제안을 사용합니다.",
+        "promptSuggestionsPredictorAuto": "자동(사용 가능한 가장 빠른 에이전트)",
+        "promptSuggestionsPredictorDisabled": "{{agent}} (비활성화됨)",
         "promptSuggestionsSearchNext": "다음 프롬프트",
         "promptSuggestionsSearchGhost": "고스트 텍스트",
         "usageLimitContinueForcedBySwitching": "계정 자동 전환이 켜져 있는 동안 항상 켜집니다.",
@@ -25141,6 +25162,7 @@
         "orcaYamlApprovalDescription": "저장소의 공유 스크립트가 확인 메시지 없이 실행될 수 있도록 승인합니다.",
         "orcaYamlApprovalTitle": "orca.yaml 스크립트",
         "orcaYamlApproved": "승인됨",
+        "orcaYamlApprovalUnavailable": "서버 승인 상태 확인 불가",
         "orcaYamlNeedsApproval": "승인 필요",
         "revokeOrcaYamlApproval": "승인 철회",
         "revokeOrcaYamlApprovalAria": "orca.yaml 스크립트 승인 철회",
@@ -28574,6 +28596,7 @@
   "fileSearch": {
     "failed": "검색에 실패했습니다. 다시 시도하세요.",
     "filters": {
+      "textOnlyNote": "필터와 일치 옵션은 ‘텍스트’ 결과에만 적용되며 ‘파일’ 결과에는 적용되지 않습니다.",
       "toggle": "검색 세부 정보 전환",
       "active": "{{count}}개 활성",
       "includeSummary": "포함: {{patterns}}",
@@ -28778,6 +28801,11 @@
     "itemLabel": "{{number}} — {{title}}"
   },
   "projectViews": {
+    "hiddenByRepoScope": "저장소 범위로 인해 {{count}}개 숨김",
+    "empty": {
+      "unmatchedRepos_other": "저장소가 Orca에 추가되지 않았거나 일치하는 GitHub 원격 저장소를 찾을 수 없어 항목 {{count}}개가 숨겨졌습니다.",
+      "unselectedRepos_other": "저장소가 Orca에서 선택되지 않아 항목 {{count}}개가 숨겨졌습니다."
+    },
     "layout": {
       "board": "보드",
       "roadmap": "로드맵",
@@ -30286,6 +30314,12 @@
       "exportIncompletePreview": "이 프로젝트의 일부 저장된 상태를 아직 이동할 수 없습니다:",
       "tooLarge": "이 프로젝트에 저장된 상태가 너무 많아 한 번에 이동할 수 없습니다. 한 번에 더 적은 프로젝트를 이동하세요.",
       "pauseFailed": "Orca가 이 프로젝트의 터미널을 일시 중지하지 못해 아무것도 이동하지 않았습니다. 일시 중지된 터미널은 열면 다시 시작됩니다. 다시 시도하세요.",
+      "terminalsStillOpen": "다음 터미널이 프로젝트 폴더에 아직 열려 있어 아무것도 이동하지 않았습니다: {{names}}. 닫은 다음 다시 시도하세요.",
+      "unknownTerminalsNamed": "다음 터미널이 어느 폴더에 있는지 Orca가 확인할 수 없어 아무것도 이동하지 않았습니다: {{names}}. 닫은 다음 다시 시도하세요.",
+      "unknownTerminals": "열려 있는 일부 터미널이 어느 폴더에 있는지 Orca가 확인할 수 없어 아무것도 이동하지 않았습니다. 플로팅, 설정 및 로그인 터미널을 닫은 다음 다시 시도하세요.",
+      "outsideTerminalsNamed": "다음 터미널이 어느 폴더에 있는지 Orca가 확인할 수 없어 아무것도 이동하지 않았습니다: {{names}}. 직접 닫거나 Orca를 다시 시작하여 닫은 다음 다시 시도하세요.",
+      "outsideTerminals": "열려 있는 일부 터미널이 어느 폴더에 있는지 Orca가 확인할 수 없어 아무것도 이동하지 않았습니다. Orca를 다시 시작하여 닫은 다음 다시 시도하세요.",
+      "terminalServiceSilent": "Orca의 터미널 서비스가 응답하지 않아 아무것도 이동하지 않았습니다. 1분 후에 다시 시도하세요. 문제가 계속되면 Orca를 다시 시작하세요.",
       "scopeChanged": "이동을 준비하는 동안 프로젝트가 변경되어 아무것도 이동하지 않았습니다. 프로젝트를 확인한 후 다시 시도하세요.",
       "cancelled": "이동이 취소되었습니다. 이동된 항목이 없습니다.",
       "finishedEarlierMove": "Orca가 먼저 {{distro}}(으)로의 이전 이동을 완료했습니다. 창을 다시 로드한 후 이 이동을 다시 시작하세요.",
