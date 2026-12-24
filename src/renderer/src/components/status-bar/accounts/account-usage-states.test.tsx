@@ -21,6 +21,10 @@ vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({ callRuntimeRpc: async (
 vi.mock('@/runtime/provider-accounts/usage/runtime-claude-reset-grant-client', () => ({
   hostSupportsClaudeResetGrant: async () => true
 }))
+vi.mock('@/runtime/provider-accounts/usage/runtime-codex-reset-credit-client', () => ({
+  hostSupportsCodexResetCredit: async () => true,
+  hasUnansweredHostCodexReset: () => false
+}))
 vi.mock('@/runtime/hosts/capabilities/windows-terminal-capabilities', () => ({
   getWindowsTerminalCapabilityOwnerKey: () => 'host',
   useWindowsTerminalCapabilities: () => ({ wslAvailable: false, wslDistros: [], isLoading: false })
@@ -120,24 +124,33 @@ const pairedCodex = {
     email: `${name}@example.test`,
     managedHomeRuntime: 'host' as const
   })),
-  activeAccountId: 'a'
+  activeAccountId: 'a',
+  activeAccountIdsByRuntime: { host: 'a', wsl: {} }
 }
 
-it('gives a Codex reading and its resets to the account it names during a switch', async () => {
+// Why undefined: older hosts name no account on their reading.
+it.each([
+  ['a', 1],
+  ['b', 0],
+  [undefined, 1]
+])('gives a Codex reading and its resets to the account it names (%s)', async (id, offers) => {
   const codex = reading('codex', 100, {
     planType: 'pro',
     rateLimitResetCredits: { availableCount: 1, nextExpiresAt: null },
-    usageMetadata: { readingAccount: slot('b') }
+    usageMetadata: id ? { readingAccount: slot(id) } : undefined
   })
   await openMenu(
     <CodexSwitcherMenu codex={codex} ownerUsage={pairedHost({ codex: pairedCodex }, { codex })} />
   )
-  const other = accountRow(/other@example/)
-  expect(within(other).getByRole('img', percent(100))).toBeDefined()
-  expect(within(other).getByText('Pro')).toBeDefined()
-  expect(within(other.parentElement!).getByText('1 reset available')).toBeDefined()
-  expect(within(accountRow(/current@example/)).queryByRole('img')).toBeNull()
-  expect(screen.queryByText('Use reset')).toBeNull()
+  const [own, spare] = [accountRow(/current@example/), accountRow(/other@example/)]
+  const [row, rest] = id === 'b' ? [spare, own] : [own, spare]
+  expect(within(row).getByRole('img', percent(100))).toBeDefined()
+  expect(within(row).getByText('Pro')).toBeDefined()
+  expect(within(row.parentElement!).getByText('1 reset available')).toBeDefined()
+  expect(within(rest).queryByRole('img')).toBeNull()
+  await vi.waitFor(() =>
+    expect(screen.queryAllByRole('menuitem', { name: 'Use reset' })).toHaveLength(offers)
+  )
 })
 
 it('keeps a Codex reading of an unlisted account off the current row', async () => {
@@ -164,7 +177,8 @@ it('shows a Claude failure on the account it was tried for', async () => {
 
 it.each([
   ['a', 1],
-  ['b', 0]
+  ['b', 0],
+  [undefined, 1]
 ])('offers a Claude reset only for the current account (reading of %s)', async (id, offers) => {
   const claude = reading('claude', 100, {
     planType: 'max_20x',
@@ -181,7 +195,7 @@ it.each([
       ],
       exhausted: ['five_hour']
     },
-    usageMetadata: { readingAccount: slot(id) }
+    usageMetadata: id ? { readingAccount: slot(id) } : undefined
   })
   await openMenu(
     <ClaudeSwitcherMenu
@@ -189,7 +203,7 @@ it.each([
       ownerUsage={pairedHost({ claude: pairedClaude }, { claude })}
     />
   )
-  const row = accountRow(id === 'a' ? /current@example/ : /other@example/)
+  const row = accountRow(id === 'b' ? /other@example/ : /current@example/)
   expect(within(row).getByRole('img', percent(100))).toBeDefined()
   expect(within(row).getByText('Personal (Ultra)')).toBeDefined()
   expect(within(row.parentElement!).getByText(/1 .*reset/)).toBeDefined()
