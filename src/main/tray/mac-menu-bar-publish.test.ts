@@ -174,3 +174,60 @@ it('routes clicks on an open menu to the displayed row target even after a newer
   await settle()
   expect(clickUnreadB).toHaveBeenCalledTimes(1)
 })
+
+it('does not deduplicate or rebind an open menu when equal-label activity rows reorder to different targets', async () => {
+  const plain = icon('plain')
+  tray = new MacMenuBarTray(plain)
+  const clickA = vi.fn()
+  const clickB = vi.fn()
+
+  // Two distinct sessions share the exact same formatted label; targetIdentity distinguishes them.
+  tray.setMenu([
+    { id: 'unread:0', label: 'Home · Done', targetIdentity: 'sess-A', click: clickA },
+    { id: 'unread:1', label: 'Home · Done', targetIdentity: 'sess-B', click: clickB },
+    { id: 'open', label: 'Open Orca' }
+  ])
+  await settle()
+  const helper = helpers[0]
+  helper.send({ type: 'ready' })
+  await settle()
+  helper.send({ type: 'applied', id: helper.states.at(-1)?.id })
+  await settle()
+
+  const sendsBeforeDup = helper.states.length
+  // Identical labels AND identical target identities still deduplicate without an IPC write.
+  tray.setMenu([
+    { id: 'unread:0', label: 'Home · Done', targetIdentity: 'sess-A', click: clickA },
+    { id: 'unread:1', label: 'Home · Done', targetIdentity: 'sess-B', click: clickB },
+    { id: 'open', label: 'Open Orca' }
+  ])
+  await settle()
+  expect(helper.states.length).toBe(sendsBeforeDup)
+
+  // Reordering B ahead of A keeps the exact same serialized JSON menu, but targetSignature changes.
+  tray.setMenu([
+    { id: 'unread:0', label: 'Home · Done', targetIdentity: 'sess-B', click: clickB },
+    { id: 'unread:1', label: 'Home · Done', targetIdentity: 'sess-A', click: clickA },
+    { id: 'open', label: 'Open Orca' }
+  ])
+  await settle()
+  expect(helper.states.length).toBe(sendsBeforeDup + 1)
+
+  const reorderedId = helper.states.at(-1)?.id
+  helper.send({ type: 'deferred', id: reorderedId })
+  await settle()
+
+  // While the old menu stays open, unread:0 must still route to A rather than being rebound to B.
+  helper.send({ type: 'action', sequence: 1, action: 'unread:0' })
+  await settle()
+  expect(clickA).toHaveBeenCalledTimes(1)
+  expect(clickB).not.toHaveBeenCalled()
+
+  // Only after the helper applies the reordered snapshot does unread:0 route to B.
+  helper.send({ type: 'applying', id: reorderedId })
+  helper.send({ type: 'applied', id: reorderedId })
+  await settle()
+  helper.send({ type: 'action', sequence: 2, action: 'unread:0' })
+  await settle()
+  expect(clickB).toHaveBeenCalledTimes(1)
+})

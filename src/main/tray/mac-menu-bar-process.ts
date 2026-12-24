@@ -100,6 +100,7 @@ export class MacMenuBarProcess {
       output: new MenuBarOutput(),
       sentRevision: 0,
       sentText: null,
+      sentTargetSignature: '',
       sentState: null,
       appliedState: null,
       appliedRevision: 0,
@@ -238,8 +239,9 @@ export class MacMenuBarProcess {
     // Encode only the state actually sent, so updates superseded behind an open menu cost nothing.
     const stateToSend = this.desired
     const text = JSON.stringify(stateToSend.build())
-    if (text === generation.sentText) {
-      // The helper already shows this visual state; refresh callbacks in place so equal labels bind latest handlers.
+    const targetSignature = stateToSend.targetSignature ?? ''
+    if (text === generation.sentText && targetSignature === generation.sentTargetSignature) {
+      // Visual state and dynamic row targets are both identical; skip IPC write.
       generation.sentState = stateToSend
       generation.appliedState = stateToSend
       generation.sentRevision = generation.appliedRevision = this.revision
@@ -247,6 +249,7 @@ export class MacMenuBarProcess {
     }
     generation.sentRevision = this.revision
     generation.sentText = text
+    generation.sentTargetSignature = targetSignature
     generation.sentState = stateToSend
     generation.deferred = false
     this.write(generation, `{"type":"state","id":${this.revision},"snapshot":${text}}`)

@@ -2,6 +2,7 @@ import type { NativeSettingsProjection } from '../core-desktop/native-settings-p
 import type { MainThreadHangWatchdogHandle } from '../hang-watchdog/main-thread-hang-watchdog'
 import { writeHttp1CompatibilityMarker } from './network-compatibility/http1-compatibility-marker'
 import { syncMacMenuBarIcon } from './main-window/main-window-actions'
+import { syncMenuBarActivityPreference } from '../dock/unread-menu-bar-coordinator'
 import { isTeamBrowserExtensionsBlocked } from '../browser/browser-team-policy'
 import { onTeamFeatureBlockChanged } from '../orca-profiles/cloud-auth/active-team-capabilities'
 import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../shared/orca-profiles/orca-cloud-team-policy'
@@ -48,6 +49,10 @@ export function followNativeSettingChanges(
       options.hangWatchdog?.setMenuBarIconSetting(settings.showMenuBarIcon !== false)
       // Store owns settings mutations; sync every menu-bar toggle through this listener.
       syncMacMenuBarIcon(settings.showMenuBarIcon !== false)
+      syncMenuBarActivityPreference()
+    }
+    if ('notifications' in updates) {
+      syncMenuBarActivityPreference()
     }
   })
 }

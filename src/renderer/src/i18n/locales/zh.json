@@ -16118,11 +16118,11 @@
             "a1f2c8d901": "查看"
           },
           "SourceControl": {
-            "1406954883": "清除所有笔记...",
             "memberPushSkipped": "已在本地提交。另一项操作正在进行，请在操作完成后推送",
             "memberReviewChanged": "仓库已发生变化。请刷新并检查更改后重试",
             "incompleteTaskIndex": "源代码控制无法显示所有更改。请缩小更改范围并刷新，然后再提交",
             "createPrIntentReviewStaged": "请检查已暂存的更改，然后重试“创建 PR”",
+            "1406954883": "清除所有笔记...",
             "conflictsSection": "冲突",
             "cc05b2d088": "在文件资源管理器中打开",
             "03194cfff4": "本地会话状态源自你在此处打开的冲突",

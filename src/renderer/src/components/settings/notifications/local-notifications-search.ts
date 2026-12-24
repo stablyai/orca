@@ -163,15 +163,12 @@ const getMenuBarUnreadCountCatalog = createLocalizedCatalog((): SettingsSearchEn
       'settings.notifications.menuBarUnreadCount.description',
       'Show the unread count and a quick-jump list of unread and working items in the macOS menu bar. Off by default.'
     ),
-    keywords: [
-      ...translateSearchKeyword(
-        'settings.notifications.menuBarUnreadCount.search.menuBar',
-        'menu bar'
-      ),
-      ...translateSearchKeyword('settings.notifications.menuBarUnreadCount.search.tray', 'tray'),
-      ...translateSearchKeyword('settings.notifications.dockUnreadBadge.search.badge', 'badge'),
-      ...translateSearchKeyword('settings.notifications.dockUnreadBadge.search.unread', 'unread')
-    ]
+    keywords: searchKeywords([
+      ['settings.notifications.menuBarUnreadCount.search.menuBar', 'menu bar'],
+      ['settings.notifications.menuBarUnreadCount.search.tray', 'tray'],
+      ['settings.notifications.dockUnreadBadge.search.badge', 'badge'],
+      ['settings.notifications.dockUnreadBadge.search.unread', 'unread']
+    ])
   }
 ])
 

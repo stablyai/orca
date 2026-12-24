@@ -4,6 +4,7 @@ import type * as RuntimeLayoutClientModule from '@/runtime/workspace-layout/fram
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useWorkspaceBoardPanel } from '@/components/sidebar/workspace-board/surface/useWorkspaceBoardPanel'
+import { registerSettingsLeaveGuard } from '@/components/settings/page/settings-leave-guard'
 import { useAppStore } from '@/store/index'
 import { applyLocalStructuredSessionTabSnapshots } from '@/runtime/local-structured-session-tabs-sync/snapshot-apply'
 import { applyWebSessionTabsStorePatch } from '@/runtime/web-session-tabs-sync/snapshots/store-patch'
@@ -308,4 +309,45 @@ describe('main-owned layout frames', () => {
       expect(newHome.lastFocusedAt).toBeUndefined()
     }
   )
+})
+
+it('consults the Settings leave guard before onFocusTerminal or onFocusEditorTab leaves Settings', async () => {
+  useAppStore.setState({ activeWorktreeId: HOME, activeView: 'settings' })
+  hostLists(['side'], 1)
+
+  let approve = false
+  const confirmLeave = vi.fn(async () => approve)
+  const unregister = registerSettingsLeaveGuard(confirmLeave)
+  try {
+    act(() => {
+      listeners.get('onFocusTerminal')!({ worktreeId: HOME, tabId: 'term-1', leafId: null })
+    })
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(confirmLeave).toHaveBeenCalledTimes(1)
+    expect(useAppStore.getState().activeView).toBe('settings')
+
+    act(() => {
+      listeners.get('onFocusEditorTab')!({
+        worktreeId: HOME,
+        tabId: 'agent-session:side',
+        userInitiated: true
+      })
+    })
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(confirmLeave).toHaveBeenCalledTimes(2)
+    expect(useAppStore.getState().activeView).toBe('settings')
+
+    approve = true
+    act(() => {
+      listeners.get('onFocusTerminal')!({ worktreeId: HOME, tabId: 'term-1', leafId: null })
+    })
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(confirmLeave).toHaveBeenCalledTimes(3)
+    expect(useAppStore.getState().activeView).toBe('terminal')
+  } finally {
+    unregister()
+  }
 })

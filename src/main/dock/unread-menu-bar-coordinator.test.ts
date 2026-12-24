@@ -171,6 +171,32 @@ describe('MenuBarActivityCoordinator', () => {
       EMPTY_MENU_BAR_ACTIVITY_SNAPSHOT
     )
   })
+
+  it('enforces the main-process activity-display preference even when a renderer publishes non-empty activity', () => {
+    const live: UnreadDockBadgeWindowRef[] = [{ windowKey: MAIN_WINDOW_KEY, webContentsId: 1 }]
+    let enabled = false
+    const applySnapshot = vi.fn()
+    const coordinator = new MenuBarActivityCoordinator({
+      getLiveFullWindows: () => live,
+      applySnapshot,
+      isEnabled: () => enabled
+    })
+
+    const snap = sampleSnapshot('Should stay hidden while off')
+    coordinator.reportSnapshot(1, snap)
+    expect(applySnapshot).toHaveBeenCalledTimes(1)
+    expect(applySnapshot).toHaveBeenLastCalledWith(EMPTY_MENU_BAR_ACTIVITY_SNAPSHOT)
+
+    // Turning the preference on allows subsequent snapshots; turning it off clears immediately.
+    enabled = true
+    coordinator.syncPreference()
+    coordinator.reportSnapshot(1, snap)
+    expect(applySnapshot).toHaveBeenLastCalledWith(snap)
+
+    enabled = false
+    coordinator.syncPreference()
+    expect(applySnapshot).toHaveBeenLastCalledWith(EMPTY_MENU_BAR_ACTIVITY_SNAPSHOT)
+  })
 })
 
 describe('parseMenuBarActivitySnapshot identifier preservation', () => {

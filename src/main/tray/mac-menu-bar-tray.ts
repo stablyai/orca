@@ -7,7 +7,11 @@ import type {
 } from './mac-menu-bar-protocol'
 import { MacMenuBarProcess } from './mac-menu-bar-process'
 
-export type TrayMenuItem = MenuBarItem & { click?: () => void }
+export type TrayMenuItem = MenuBarItem & {
+  click?: () => void
+  /** Stable routing identity (never sent to the native helper); distinguishes equal-label dynamic rows. */
+  targetIdentity?: string
+}
 let retirement: Promise<void> = Promise.resolve()
 
 export function waitForMacMenuBarRetirement(): Promise<void> {
@@ -105,16 +109,23 @@ export class MacMenuBarTray {
         return
       }
       const menuSnapshot = this.menu
+      const wireMenu = menuSnapshot.map(
+        ({ click: _click, targetIdentity: _targetIdentity, ...item }) => item
+      )
+      const targetSignature = JSON.stringify(
+        menuSnapshot.map((item) => [item.id ?? '', item.targetIdentity ?? ''])
+      )
       this.owner.update({
-        menu: menuSnapshot.map(({ click: _click, ...item }) => item),
-        build: () => this.snapshot(menuSnapshot),
+        menu: wireMenu,
+        targetSignature,
+        build: () => this.snapshot(wireMenu),
         onAction: (action: MenuBarAction) =>
           menuSnapshot.find((item) => item.id === action)?.click?.()
       })
     })
   }
 
-  private snapshot(menu: TrayMenuItem[] = this.menu): MenuBarSnapshot {
+  private snapshot(menu: MenuBarItem[]): MenuBarSnapshot {
     const image = this.image
     if (this.encoded?.image !== image) {
       const images = [...new Set(image.getScaleFactors())].map((scale) => ({
@@ -128,7 +139,7 @@ export class MacMenuBarTray {
       template: image.isTemplateImage(),
       title: this.title,
       tooltip: this.tooltip,
-      menu: menu.map(({ click: _click, ...item }) => item)
+      menu
     }
   }
 }

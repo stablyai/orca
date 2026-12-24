@@ -31,6 +31,8 @@ export type MenuBarSnapshot = {
 export type MenuBarState = {
   menu: MenuBarItem[]
   build: () => MenuBarSnapshot
+  /** Stable routing identity for dynamic rows; prevents equal-label reorders from deduplicating and rebinding an open menu. */
+  targetSignature?: string
   /** Resolves an action against the menu snapshot that was actually applied in the helper. */
   onAction?: (action: MenuBarAction) => void
 }
@@ -159,6 +161,8 @@ export type MenuBarGeneration = {
   sentRevision: number
   /** The last snapshot written to this helper; an equal one is not sent again. */
   sentText: string | null
+  /** Target identity signature of `sentText`; paired with `sentText` for deduplication. */
+  sentTargetSignature: string
   /** State currently in flight to the helper; becomes `appliedState` on `applied`. */
   sentState: MenuBarState | null
   /** State currently displayed by the helper; clicks resolve against this even while a newer update is deferred. */

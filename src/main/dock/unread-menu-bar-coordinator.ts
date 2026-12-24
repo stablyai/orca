@@ -19,6 +19,8 @@ import {
 export type MenuBarActivityCoordinatorPorts = {
   readonly getLiveFullWindows: () => readonly UnreadDockBadgeWindowRef[]
   readonly applySnapshot: (snapshot: MenuBarActivitySnapshot) => void
+  /** Optional authoritative main-process preference gate; defaults to enabled when omitted. */
+  readonly isEnabled?: () => boolean
 }
 
 /**
@@ -38,8 +40,21 @@ export class MenuBarActivityCoordinator {
     if (!live.some((entry) => entry.webContentsId === webContentsId)) {
       return
     }
+    if (this.ports.isEnabled && !this.ports.isEnabled()) {
+      this.snapshotByWebContentsId.delete(webContentsId)
+      this.sync(live)
+      return
+    }
     this.snapshotByWebContentsId.set(webContentsId, snapshot)
     this.sync(live)
+  }
+
+  /** Re-evaluate displayed state after the main-process activity-display preference changes. */
+  syncPreference(): void {
+    if (this.ports.isEnabled && !this.ports.isEnabled()) {
+      this.snapshotByWebContentsId.clear()
+    }
+    this.sync(this.ports.getLiveFullWindows())
   }
 
   dropWindow(webContentsId: number): void {
@@ -85,7 +100,8 @@ export class MenuBarActivityCoordinator {
   }
 
   private sync(live: readonly UnreadDockBadgeWindowRef[]): void {
-    const driver = this.pickActiveDriver(live)
+    const enabled = this.ports.isEnabled ? this.ports.isEnabled() : true
+    const driver = enabled ? this.pickActiveDriver(live) : null
     const next = driver
       ? (this.snapshotByWebContentsId.get(driver.webContentsId) ?? EMPTY_MENU_BAR_ACTIVITY_SNAPSHOT)
       : EMPTY_MENU_BAR_ACTIVITY_SNAPSHOT
@@ -115,6 +131,17 @@ export class MenuBarActivityCoordinator {
   }
 }
 
+let activityPreferenceReader: (() => boolean) | null = null
+
+export function setMenuBarActivityPreferenceReader(reader: (() => boolean) | null): void {
+  activityPreferenceReader = reader
+  defaultMenuBarActivityCoordinator.syncPreference()
+}
+
+export function syncMenuBarActivityPreference(): void {
+  defaultMenuBarActivityCoordinator.syncPreference()
+}
+
 const liveNonCrashedFullWindows = () =>
   fullAppWindows().filter((entry) => !isAppWindowRendererCrashed(entry))
 
@@ -125,7 +152,8 @@ const defaultMenuBarCoordinator = new UnreadDockBadgeCoordinator({
 
 const defaultMenuBarActivityCoordinator = new MenuBarActivityCoordinator({
   getLiveFullWindows: liveNonCrashedFullWindows,
-  applySnapshot: setTrayActivitySnapshot
+  applySnapshot: setTrayActivitySnapshot,
+  isEnabled: () => (activityPreferenceReader ? activityPreferenceReader() : true)
 })
 
 let windowSyncInstalled = false

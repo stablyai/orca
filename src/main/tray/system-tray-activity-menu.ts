@@ -50,6 +50,28 @@ export function formatMenuBarActivityItemLabel(item: MenuBarActivityItem): strin
   return parts.join(' · ')
 }
 
+function formatTargetIdentity(item: MenuBarActivityItem): string {
+  const { target } = item
+  if (target.kind === 'bot') {
+    return JSON.stringify([
+      'bot',
+      item.key,
+      target.hostId,
+      target.homeWorkspaceKey,
+      target.botId,
+      target.sessionId ?? ''
+    ])
+  }
+  return JSON.stringify([
+    'workspace',
+    item.key,
+    target.executionHostId ?? '',
+    target.worktreeId,
+    target.paneKey ?? '',
+    target.isChat === true
+  ])
+}
+
 function buildItemRow(
   item: MenuBarActivityItem,
   id: `unread:${number}` | `working:${number}`,
@@ -58,6 +80,7 @@ function buildItemRow(
   return {
     id,
     label: formatMenuBarActivityItemLabel(item),
+    targetIdentity: formatTargetIdentity(item),
     click: safeMenuAction(() => onSelectActivityItem(item.target))
   }
 }
