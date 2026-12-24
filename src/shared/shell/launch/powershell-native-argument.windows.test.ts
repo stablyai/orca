@@ -148,5 +148,43 @@ describe.each(POWERSHELLS)(
         await rm(root, { recursive: true, force: true })
       }
     })
+
+    it.skipIf(!available)(
+      'leaves arguments untouched for .ps1 scripts and still quotes .cmd',
+      async () => {
+        const root = await mkdtemp(join(tmpdir(), 'orca-ps-script-args-'))
+        try {
+          const values = ['--add-dir', 'C:\\Users\\alice\\repo', 'say "hello"', 'C:\\last\\']
+          const escapedArgs = values.map((v) => quotePowerShellLiteral(v)).join(', ')
+          const script = [
+            prelude,
+            getPowerShellEscapeNativeArgsFunction(),
+            `$ps1 = @(__OrcaEscapeNativeArgs 'claude.ps1' @(${escapedArgs}))`,
+            `$ps1Upper = @(__OrcaEscapeNativeArgs 'CLAUDE.PS1' @(${escapedArgs}))`,
+            `$cmd = @(__OrcaEscapeNativeArgs 'claude.cmd' @(${escapedArgs}))`,
+            `[PSCustomObject]@{ ps1 = $ps1; ps1Upper = $ps1Upper; cmd = $cmd } | ConvertTo-Json -Compress`
+          ].join('\n')
+          const result = await runProcess({
+            program: powershell,
+            args: ['-NoProfile', '-NonInteractive', '-Command', script],
+            cwd: root
+          })
+          expect(result.code, JSON.stringify(result)).toBe(0)
+          const parsed: { ps1: string[]; ps1Upper: string[]; cmd: string[] } = JSON.parse(
+            result.stdout.trim()
+          )
+          expect(parsed.ps1).toEqual(values)
+          expect(parsed.ps1Upper).toEqual(values)
+          expect(parsed.cmd).toEqual([
+            '--add-dir',
+            '"C:\\Users\\alice\\repo"',
+            '"say ""hello"""',
+            '"C:\\last\\\\"'
+          ])
+        } finally {
+          await rm(root, { recursive: true, force: true })
+        }
+      }
+    )
   }
 )

@@ -42,11 +42,12 @@ export function escapePowerShellNativeArgQuotesExpression(variable: string): str
  * For cmd/naive quote counting, double quotes; backslash-quote changes cmd parity
  * and could expose a later & as an operator. */
 export function getPowerShellEscapeNativeArgsFunction(): string {
+  // PowerShell invokes .ps1 scripts in-process, so native argv escaping corrupts their args.
   return `function Global:__OrcaEscapeNativeArgs([string]$Program, [object[]]$Arguments) {
     Set-StrictMode -Off
     $mode = $PSNativeCommandArgumentPassing
     $cmd = $Program -match '\\.(bat|cmd)$'
-    if ($mode -eq 'Standard' -or ($mode -eq 'Windows' -and -not $cmd)) { return $Arguments }
+    if ($Program -match '\\.ps1$' -or $mode -eq 'Standard' -or ($mode -eq 'Windows' -and -not $cmd)) { return $Arguments }
     $selfQuote = $cmd -or $PSVersionTable.PSVersion.Major -lt 6
     foreach ($arg in $Arguments) {
         if ($arg -isnot [string] -or $arg -notmatch '["\\\\]') { $arg; continue }
