@@ -11,9 +11,9 @@ const HELPER_TIMEOUT_MS = 1000
 const MAX_HELPER_OUTPUT_BYTES = 64 * 1024
 
 let cachedHelperPath: Promise<string | null> | undefined
-let cachedSnapshot: KeyboardLayoutSnapshot | null = null
+let cached: { snapshot: KeyboardLayoutSnapshot; keyboardType: number } | null = null
 let snapshotEpoch = 0
-let invalidationSubscribed = false
+let readKeyboardType: (() => number | null) | null = null
 let readInFlight: Promise<KeyboardLayoutSnapshot | null> | null = null
 
 function resolveHelperPath(): Promise<string | null> {
@@ -67,21 +67,20 @@ export function parseKeyboardLayoutSnapshot(stdout: string): KeyboardLayoutSnaps
 }
 
 export function invalidateMacKeyboardLayoutSnapshot(): void {
-  cachedSnapshot = null
+  cached = null
   snapshotEpoch += 1
 }
 
-export function setMacKeyboardLayoutSnapshotInvalidationSubscribed(subscribed: boolean): void {
-  if (invalidationSubscribed === subscribed) {
-    return
-  }
-  invalidationSubscribed = subscribed
+/** Allows caching while input-source changes are observed; the characters also depend on the physical keyboard, which has no notification. */
+export function setMacKeyboardLayoutSnapshotCaching(reader: (() => number | null) | null): void {
+  readKeyboardType = reader
   invalidateMacKeyboardLayoutSnapshot()
 }
 
 export function readMacKeyboardLayoutSnapshot(): Promise<KeyboardLayoutSnapshot | null> {
-  if (cachedSnapshot) {
-    return Promise.resolve(cachedSnapshot)
+  const keyboardType = readKeyboardType?.() ?? null
+  if (cached && cached.keyboardType === keyboardType) {
+    return Promise.resolve(cached.snapshot)
   }
   if (readInFlight) {
     return readInFlight
@@ -91,8 +90,8 @@ export function readMacKeyboardLayoutSnapshot(): Promise<KeyboardLayoutSnapshot 
     .then((helperPath) => (helperPath ? runHelper(helperPath) : null))
     .then((snapshot) => {
       // A read spanning an input-source change carries the old layout; never cache it.
-      if (snapshot !== null && epoch === snapshotEpoch && invalidationSubscribed) {
-        cachedSnapshot = snapshot
+      if (snapshot !== null && epoch === snapshotEpoch && keyboardType !== null) {
+        cached = { snapshot, keyboardType }
       }
       return snapshot
     })

@@ -5,9 +5,10 @@ import {
 } from '../../../shared/keybindings/keyboard-layout-events'
 import {
   invalidateMacKeyboardLayoutSnapshot,
-  setMacKeyboardLayoutSnapshotInvalidationSubscribed,
+  setMacKeyboardLayoutSnapshotCaching,
   waitForMacKeyboardLayoutSnapshotIdle
 } from './macos-keyboard-layout-snapshot'
+import { readMacKeyboardType } from './macos-keyboard-type'
 
 const INPUT_SOURCE_CHANGED_NOTIFICATION =
   'com.apple.Carbon.TISNotifySelectedKeyboardInputSourceChanged'
@@ -51,9 +52,8 @@ export function registerMacKeyboardLayoutChangeNotifications(): () => void {
         void refreshAfterCurrentRead(nextGeneration)
       }
     )
-    setMacKeyboardLayoutSnapshotInvalidationSubscribed(true)
+    setMacKeyboardLayoutSnapshotCaching(readMacKeyboardType)
   } catch {
-    setMacKeyboardLayoutSnapshotInvalidationSubscribed(false)
     return () => undefined
   }
 
@@ -68,7 +68,7 @@ export function registerMacKeyboardLayoutChangeNotifications(): () => void {
     } catch {
       // Native notification teardown is best-effort during process exit.
     }
-    setMacKeyboardLayoutSnapshotInvalidationSubscribed(false)
+    setMacKeyboardLayoutSnapshotCaching(null)
   }
   app.once('will-quit', dispose)
   return dispose

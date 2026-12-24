@@ -14,130 +14,67 @@ vi.mock('node:fs/promises', async (importOriginal) => {
   return { ...actual, access: accessMock }
 })
 
-describe('readMacKeyboardLayoutSnapshot', () => {
-  const originalPlatform = process.platform
-  const helperStdout = (inputSourceId: string): string =>
-    JSON.stringify({
-      inputSourceId,
-      layoutSourceId: 'layout.us',
-      keyCharacters: { KeyA: { unmodified: 'a', shifted: 'A' } }
-    })
+type HelperCallback = (error: Error | null, stdout: string) => void
 
-  const loadSnapshotModule = () => import('./macos-keyboard-layout-snapshot')
-  let snapshotModule: Awaited<ReturnType<typeof loadSnapshotModule>>
+const ANSI = 40
+const JIS = 42
+
+describe('cached macOS keyboard layout', () => {
+  const originalPlatform = process.platform
+  const pendingReads: HelperCallback[] = []
+  let keyboardType: number | null = ANSI
+  const loadLayout = () => import('./macos-keyboard-layout-snapshot')
+  let layout: Awaited<ReturnType<typeof loadLayout>>
+
+  async function readAnswering(inputSourceId: string): Promise<string | null | undefined> {
+    execFileMock.mockImplementation((_file, _args, _options, callback: HelperCallback) =>
+      callback(null, JSON.stringify({ inputSourceId, keyCharacters: {} }))
+    )
+    return (await layout.readMacKeyboardLayoutSnapshot())?.inputSourceId
+  }
 
   beforeEach(async () => {
     vi.resetModules()
     execFileMock.mockReset()
     accessMock.mockReset().mockResolvedValue(undefined)
+    pendingReads.length = 0
+    keyboardType = ANSI
     Object.defineProperty(process, 'platform', { value: 'darwin', configurable: true })
-    snapshotModule = await loadSnapshotModule()
-    snapshotModule.setMacKeyboardLayoutSnapshotInvalidationSubscribed(true)
+    layout = await loadLayout()
+    layout.setMacKeyboardLayoutSnapshotCaching(() => keyboardType)
   })
 
   afterEach(() => {
     Object.defineProperty(process, 'platform', { value: originalPlatform, configurable: true })
   })
 
-  it('spawns the helper once and serves repeated reads from the cache', async () => {
-    execFileMock.mockImplementation(
-      (_file: string, _args: string[], _options: unknown, callback: HelperCallback) =>
-        callback(null, helperStdout('input.us'))
-    )
-
-    const first = await snapshotModule.readMacKeyboardLayoutSnapshot()
-    const second = await snapshotModule.readMacKeyboardLayoutSnapshot()
-
-    expect(execFileMock).toHaveBeenCalledTimes(1)
-    expect(first?.inputSourceId).toBe('input.us')
-    expect(second).toEqual(first)
+  it('reads again only after the input source or the physical keyboard changes', async () => {
+    expect(await readAnswering('us')).toBe('us')
+    expect(await readAnswering('unused')).toBe('us')
+    layout.invalidateMacKeyboardLayoutSnapshot()
+    expect(await readAnswering('french')).toBe('french')
+    keyboardType = JIS
+    expect(await readAnswering('french on jis')).toBe('french on jis')
+    expect(execFileMock).toHaveBeenCalledTimes(3)
   })
 
-  it('does not cache snapshots while invalidation is unsubscribed', async () => {
-    snapshotModule.setMacKeyboardLayoutSnapshotInvalidationSubscribed(false)
-    execFileMock.mockImplementation(
-      (_file: string, _args: string[], _options: unknown, callback: HelperCallback) =>
-        callback(null, helperStdout('input.us'))
-    )
-
-    expect((await snapshotModule.readMacKeyboardLayoutSnapshot())?.inputSourceId).toBe('input.us')
-    expect((await snapshotModule.readMacKeyboardLayoutSnapshot())?.inputSourceId).toBe('input.us')
-    expect(execFileMock).toHaveBeenCalledTimes(2)
+  it('never reuses a layout when it could miss a change', async () => {
+    keyboardType = null
+    expect(await readAnswering('us')).toBe('us')
+    expect(await readAnswering('french')).toBe('french')
+    layout.setMacKeyboardLayoutSnapshotCaching(null)
+    expect(await readAnswering('german')).toBe('german')
   })
 
-  it('refetches through the helper after invalidation', async () => {
-    execFileMock
-      .mockImplementationOnce(
-        (_file: string, _args: string[], _options: unknown, callback: HelperCallback) =>
-          callback(null, helperStdout('input.us'))
-      )
-      .mockImplementationOnce(
-        (_file: string, _args: string[], _options: unknown, callback: HelperCallback) =>
-          callback(null, helperStdout('input.jp'))
-      )
-
-    await snapshotModule.readMacKeyboardLayoutSnapshot()
-    snapshotModule.invalidateMacKeyboardLayoutSnapshot()
-    const refreshed = await snapshotModule.readMacKeyboardLayoutSnapshot()
-
-    expect(execFileMock).toHaveBeenCalledTimes(2)
-    expect(refreshed?.inputSourceId).toBe('input.jp')
-  })
-
-  it('does not cache failed helper runs', async () => {
-    execFileMock
-      .mockImplementationOnce(
-        (_file: string, _args: string[], _options: unknown, callback: HelperCallback) =>
-          callback(new Error('helper failed'), '')
-      )
-      .mockImplementationOnce(
-        (_file: string, _args: string[], _options: unknown, callback: HelperCallback) =>
-          callback(null, helperStdout('input.us'))
-      )
-
-    expect(await snapshotModule.readMacKeyboardLayoutSnapshot()).toBeNull()
-    expect((await snapshotModule.readMacKeyboardLayoutSnapshot())?.inputSourceId).toBe('input.us')
-    expect(execFileMock).toHaveBeenCalledTimes(2)
-  })
-
-  it('does not let a read that was in flight during invalidation repopulate the cache', async () => {
-    let finishHelper!: HelperCallback
-    execFileMock.mockImplementation(
-      (_file: string, _args: string[], _options: unknown, callback: HelperCallback) => {
-        finishHelper = callback
-      }
-    )
-
-    const pending = snapshotModule.readMacKeyboardLayoutSnapshot()
-    await vi.waitFor(() => expect(execFileMock).toHaveBeenCalledTimes(1))
-    snapshotModule.invalidateMacKeyboardLayoutSnapshot()
-    finishHelper(null, helperStdout('input.stale'))
-    await pending
-
-    execFileMock.mockImplementation(
-      (_file: string, _args: string[], _options: unknown, callback: HelperCallback) =>
-        callback(null, helperStdout('input.fresh'))
-    )
-    const fresh = await snapshotModule.readMacKeyboardLayoutSnapshot()
-
-    expect(execFileMock).toHaveBeenCalledTimes(2)
-    expect(fresh?.inputSourceId).toBe('input.fresh')
-  })
-
-  it('merges concurrent reads into one helper run', async () => {
-    execFileMock.mockImplementation(
-      (_file: string, _args: string[], _options: unknown, callback: HelperCallback) =>
-        callback(null, helperStdout('input.us'))
-    )
-
-    const [first, second] = await Promise.all([
-      snapshotModule.readMacKeyboardLayoutSnapshot(),
-      snapshotModule.readMacKeyboardLayoutSnapshot()
-    ])
-
-    expect(execFileMock).toHaveBeenCalledTimes(1)
-    expect(first).toEqual(second)
+  it('does not keep a layout whose read spanned an input-source change', async () => {
+    execFileMock.mockImplementation((_file, _args, _options, callback: HelperCallback) => {
+      pendingReads.push(callback)
+    })
+    const spanning = layout.readMacKeyboardLayoutSnapshot()
+    await vi.waitFor(() => expect(pendingReads).toHaveLength(1))
+    layout.invalidateMacKeyboardLayoutSnapshot()
+    pendingReads[0](null, JSON.stringify({ inputSourceId: 'stale', keyCharacters: {} }))
+    await spanning
+    expect(await readAnswering('fresh')).toBe('fresh')
   })
 })
-
-type HelperCallback = (error: Error | null, stdout: string) => void
