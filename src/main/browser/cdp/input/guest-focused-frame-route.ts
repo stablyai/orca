@@ -8,6 +8,7 @@ import {
   settle,
   type GuestSessionCdpSender
 } from './guest-frame-input-sessions'
+import { isPlainRecord } from '../../../../shared/validation/plain-record'
 
 // Cross-site frames need their own CDP session; widget input only reaches the guest renderer.
 
@@ -19,61 +20,102 @@ export type FocusedFrameRoute =
 
 // Refuse input if deeper nesting prevents a direct route.
 const MAX_FRAME_DEPTH = 6
+const MAX_CLOSED_ROOT_DEPTH = 6
 const PROBE_OBJECT_GROUP = 'orca-focused-frame-probe'
 const PROBE_WORLD_NAME = 'orca-focused-frame-probe'
 
-const FOCUSED_FRAME_ELEMENT_EXPRESSION = `(() => {
-  let element = document.activeElement
+// Runs on a document or a shadow root.
+const FOCUSED_ELEMENT_FUNCTION = `function () {
+  let element = this.activeElement
   while (element?.shadowRoot?.activeElement) element = element.shadowRoot.activeElement
   const tag = element?.tagName
-  const owner = tag === 'IFRAME' || tag === 'FRAME' || tag === 'FENCEDFRAME' || tag === 'OBJECT' || tag === 'EMBED'
+  if (tag === 'IFRAME' || tag === 'FRAME' || tag === 'FENCEDFRAME' || tag === 'OBJECT' || tag === 'EMBED') return element
   // A fresh body is not a text target, but an editable body is a valid editing host.
-  return owner ? element : Boolean(element) && (element.isContentEditable || (element !== document.body && element !== document.documentElement))
-})()`
+  if (!element || element.isContentEditable) return Boolean(element)
+  if (element === document.body || element === document.documentElement) return false
+  // Any other element may be the host of a closed shadow root that holds the focus.
+  return element.matches('input, textarea, select, button, a') || element
+}`
 
 type ProbeSite = { sessionId?: string; contextId?: number; targetId?: string }
 type FocusProbe =
   | { outcome: 'ok'; frameId: string | null; focusedElement: boolean }
   | { outcome: 'failed' | 'timeout' }
 
+function closedShadowRootId(node: Record<string, unknown> | null): number | null {
+  const roots = node?.shadowRoots
+  const root: unknown = Array.isArray(roots) ? roots[0] : null
+  return isPlainRecord(root) &&
+    root.shadowRootType === 'closed' &&
+    typeof root.backendNodeId === 'number'
+    ? root.backendNodeId
+    : null
+}
+
 async function probeFocusedFrame(send: GuestSessionCdpSender, at: ProbeSite): Promise<FocusProbe> {
-  const evaluated = await settle(
+  let evaluated = await settle(
     send(
       'Runtime.evaluate',
       {
-        expression: FOCUSED_FRAME_ELEMENT_EXPRESSION,
+        expression: `(${FOCUSED_ELEMENT_FUNCTION}).call(document)`,
         objectGroup: PROBE_OBJECT_GROUP,
         ...(at.contextId === undefined ? {} : { contextId: at.contextId })
       },
       at.sessionId
     )
   )
-  if (evaluated.outcome !== 'ok') {
-    return evaluated
-  }
-  const result = readRecord(evaluated.value, 'result')
-  if (!result) {
-    return { outcome: 'failed' }
-  }
-  const objectId = readString(result, 'objectId')
-  if (!objectId) {
-    return { outcome: 'ok', frameId: null, focusedElement: result.value === true }
-  }
+  let holdsObjects = false
   try {
-    const described = await settle(send('DOM.describeNode', { objectId }, at.sessionId))
-    return described.outcome === 'ok'
-      ? {
-          outcome: 'ok',
-          frameId: readString(readRecord(described.value, 'node'), 'frameId'),
-          focusedElement: false
-        }
-      : described
+    for (let depth = 0; depth < MAX_CLOSED_ROOT_DEPTH; depth += 1) {
+      if (evaluated.outcome !== 'ok') {
+        return evaluated
+      }
+      const result = readRecord(evaluated.value, 'result')
+      if (!result) {
+        return { outcome: 'failed' }
+      }
+      const objectId = readString(result, 'objectId')
+      if (!objectId) {
+        return { outcome: 'ok', frameId: null, focusedElement: depth > 0 || result.value === true }
+      }
+      holdsObjects = true
+      const described = await settle(send('DOM.describeNode', { objectId, depth: 0 }, at.sessionId))
+      if (described.outcome !== 'ok') {
+        return described
+      }
+      const node = readRecord(described.value, 'node')
+      const frameId = readString(node, 'frameId')
+      const backendNodeId = closedShadowRootId(node)
+      if (frameId || backendNodeId === null) {
+        return { outcome: 'ok', frameId, focusedElement: !frameId }
+      }
+      const root = await settle(
+        send('DOM.resolveNode', { backendNodeId, objectGroup: PROBE_OBJECT_GROUP }, at.sessionId)
+      )
+      if (root.outcome !== 'ok') {
+        return root
+      }
+      evaluated = await settle(
+        send(
+          'Runtime.callFunctionOn',
+          {
+            functionDeclaration: FOCUSED_ELEMENT_FUNCTION,
+            objectId: readString(readRecord(root.value, 'object'), 'objectId'),
+            objectGroup: PROBE_OBJECT_GROUP
+          },
+          at.sessionId
+        )
+      )
+    }
+    return { outcome: 'failed' }
   } finally {
-    void send(
-      'Runtime.releaseObjectGroup',
-      { objectGroup: PROBE_OBJECT_GROUP },
-      at.sessionId
-    ).catch(() => undefined)
+    if (holdsObjects) {
+      void send(
+        'Runtime.releaseObjectGroup',
+        { objectGroup: PROBE_OBJECT_GROUP },
+        at.sessionId
+      ).catch(() => undefined)
+    }
   }
 }
 
