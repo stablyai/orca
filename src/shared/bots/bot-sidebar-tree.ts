@@ -73,6 +73,7 @@ export function buildBotSidebarTree<T extends BotSidebarWorkspaceLike>(
   input: {
     /** In `orderBotChats` order. */
     chats: readonly BotChatTreeChat[]
+    listedChats?: readonly BotChatTreeChat[]
     /** The bot's workspaces in the list's order, hidden ones already left out. */
     workspaces: readonly T[]
     workspaceChats: Readonly<Record<string, string>>
@@ -94,7 +95,8 @@ export function buildBotSidebarTree<T extends BotSidebarWorkspaceLike>(
     input.workspaceChats,
     lineLive,
     input.workspaceChatsByHost,
-    input.botHostId
+    input.botHostId,
+    input.listedChats
   )
   const liveIds = botLiveWorkspaceIds(input.chats, lineLive)
   // Lines under Home Chat whose own chat is not listed (closed, or no tab here).
