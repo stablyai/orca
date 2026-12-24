@@ -12,6 +12,7 @@ import { removeTempDirs } from '../../../shared/testing/remove-temp-dirs.test-su
 import { getRemoteHostPlatform } from '../../ssh/remote-host/ssh-remote-platform'
 import { crossNsNodeSocketProbe, posixCrossNamespaceDeadProbeCommand } from './orcad-cross-ns-probe'
 import { portStillFreeShellFunction } from './orcad-loopback-owner-gone-script'
+import { orcadLaunchCommand, type OrcadLaunchDetach } from './orcad-remote-launch'
 
 const HEADER = '  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid\n'
 const row = (local: string, state: string): string =>
@@ -257,5 +258,64 @@ describe.skipIf(process.platform === 'win32')('the port table read just before t
     nodeFs.writeFileSync(path.join(dir, 'tcp'), HEADER + rows)
     const script = `${portStillFreeShellFunction(dir)} orcad_dport=1A90; orcad_port_still_free`
     expect(spawnSync('/bin/sh', ['-c', script]).status).toBe(status)
+  })
+})
+
+describe('the launch command around the check', () => {
+  const dirs: string[] = []
+  afterEach(async () => await removeTempDirs(dirs.splice(0)))
+
+  const launch = (home: string, detach: OrcadLaunchDetach): string =>
+    orcadLaunchCommand(
+      getRemoteHostPlatform('linux-x64'),
+      {
+        remoteInstallDir: path.posix.join(home, 'slot'),
+        nodePath: '/no/node',
+        fullVersion: '0.1.0',
+        userDataDir: path.posix.join(home, 'data'),
+        bindHost: '127.0.0.1',
+        port: 6800,
+        activationRoot: path.posix.join(home, 'activation')
+      },
+      detach
+    )
+
+  it.skipIf(process.platform === 'win32').each([
+    ['spawns while the port is still free', '', 'ORCAD_LAUNCH_SPAWNED'],
+    [
+      'spawns nothing once a server has taken the port',
+      row('0100007F:1A90', '0A'),
+      'ORCAD_LAUNCH_BLOCKED_REASON=U:UNKNOWN'
+    ]
+  ])('%s', (_label, rows, answer) => {
+    const home = nodeFs.mkdtempSync(path.join(tmpdir(), 'orcad-port-taken-'))
+    dirs.push(home)
+    for (const dir of ['slot', 'data', 'net', 'bin']) {
+      nodeFs.mkdirSync(path.join(home, dir))
+    }
+    // Any leftover makes the guard ask the runtime below about the port.
+    nodeFs.writeFileSync(path.join(home, 'slot', '.orcad-readiness'), 'leftover\n')
+    nodeFs.writeFileSync(path.join(home, 'net', 'tcp'), HEADER + rows)
+    // The check found the port free; the tables below are what the reread sees.
+    nodeFs.writeFileSync(
+      path.join(home, 'slot', 'orcad'),
+      '#!/bin/sh\n[ "$1" != -e ] || echo CLEAN@1A90\n',
+      { mode: 0o755 }
+    )
+    // macOS has no setsid.
+    nodeFs.writeFileSync(path.join(home, 'bin', 'setsid'), '#!/bin/sh\nexec "$@"\n', {
+      mode: 0o755
+    })
+    const command = launch(home, 'setsid').replaceAll('/proc/net', path.join(home, 'net'))
+    const { stdout, stderr } = spawnSync('/bin/sh', ['-c', command], {
+      encoding: 'utf8',
+      env: { ...process.env, PATH: `${path.join(home, 'bin')}:${process.env.PATH}` }
+    })
+    expect(`${stdout}${stderr}`).toContain(answer)
+  })
+
+  it('reads the port tables for a WSL launch, never for an SSH one', () => {
+    expect(launch('/home/u', 'setsid')).toContain('/proc/net/tcp')
+    expect(launch('/home/u', 'nohup')).not.toContain('/proc/net')
   })
 })
