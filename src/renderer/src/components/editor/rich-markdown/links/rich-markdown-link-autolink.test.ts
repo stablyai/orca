@@ -44,6 +44,8 @@ describe('rich markdown typed urls left unlinked', () => {
     ['https://example.com/a*b*c', 'https://example.com/a\\*b\\*c'],
     ['https://例子.测试/_a_/z', 'https://例子.测试/\\_a\\_/z'],
     ['http://my_app:80/a_b/_c_/d', 'http://my_app:80/a_b/\\_c\\_/d'],
+    ['See "www.example.com/_a_/b", ok', 'See "www.example.com/\\_a\\_/b", ok'],
+    ['Www.example.com/_a_/b, ok', 'Www.example.com/\\_a\\_/b, ok'],
     ['https://example.com/a(_b_', 'https://example.com/a(\\_b\\_'],
     ['https://example.com/a_b。_c_', 'https://example.com/a_b。\\_c\\_'],
     ['https://example.com/a\\*b', 'https://example.com/a\\\\\\*b'],
