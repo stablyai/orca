@@ -9,7 +9,7 @@ import type { useBotSlackSetup } from './use-bot-slack-setup'
 
 export function SlackAdminStep({
   botName,
-  step: { teamId, approval, busy },
+  step: { teamId, approval, busy, sharedAccountId },
   setup,
   onClose
 }: {
@@ -38,7 +38,7 @@ export function SlackAdminStep({
       <DialogFooter>
         {approval === 'needed' ? (
           // Not focused first: a stray Enter would message the admin.
-          <Button disabled={busy} onClick={() => void setup.askAdmin(teamId)}>
+          <Button disabled={busy} onClick={() => void setup.askAdmin(teamId, sharedAccountId)}>
             {t('bots.slack.admin.ask', 'Ask your admin')}
           </Button>
         ) : (
@@ -47,7 +47,7 @@ export function SlackAdminStep({
           </Button>
         )}
         {approval === 'denied' ? (
-          <Button variant="outline" onClick={() => void setup.setUp(teamId)}>
+          <Button variant="outline" onClick={() => void setup.setUp(teamId, sharedAccountId)}>
             {t('bots.slack.setup.retry', 'Try again')}
           </Button>
         ) : null}

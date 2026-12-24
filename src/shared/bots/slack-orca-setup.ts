@@ -35,6 +35,8 @@ export type SlackAdminStep = {
   approval: 'needed' | 'requested' | 'denied'
   /** Asking them. */
   busy?: true
+  /** Desktop: the Orca account the setup began with, which it stays on. */
+  sharedAccountId?: string
 }
 
 const ADDING_POLL_MS = 3_000

@@ -49,6 +49,8 @@ export function useBotSlackSetup(
   const [step, setStep] = useState<BotSlackSetupStep>({ kind: 'checking' })
   // A dismissed or replaced dialog never opens Slack when a slow answer lands.
   const mounted = useRef<SetupMount | null>(null)
+  // The newest request wins: an older check's answer is dropped.
+  const lastSetUp = useRef<object | null>(null)
   useLayoutEffect(() => {
     const mount = newSetupMount()
     mounted.current = mount
@@ -130,13 +132,11 @@ export function useBotSlackSetup(
       if (mount === null || mounted.current !== mount) {
         return
       }
-      const adding = (): void => {
-        if (!quiet && !admin) {
-          setStep({ kind: 'adding', teamId })
-        }
-      }
+      const attempt = (lastSetUp.current = {})
+      const current = (): boolean => mounted.current === mount && lastSetUp.current === attempt
+      const adding = quiet || admin ? () => {} : () => setStep({ kind: 'adding', teamId })
       if (admin === 'send') {
-        setStep({ kind: 'admin', teamId, approval: 'needed', busy: true })
+        setStep({ kind: 'admin', teamId, approval: 'needed', busy: true, sharedAccountId })
       } else if (unasked) {
         adding()
       } else {
@@ -151,7 +151,7 @@ export function useBotSlackSetup(
           sharedAccountId
             ? host.setUpAppForAccount({ ...args, expectedAccountId: sharedAccountId })
             : host.setUpApp(args),
-        { current: () => mounted.current === mount, onAdding: adding, unasked }
+        { current, onAdding: adding, unasked }
       )
       if (result === null) {
         return
@@ -167,11 +167,8 @@ export function useBotSlackSetup(
         } else {
           rememberSlackAdmin(bot.id, result.step)
           void refreshBotSlack(bot)
-          setStep(result.step)
+          setStep(result.step.kind === 'admin' ? { ...result.step, sharedAccountId } : result.step)
         }
-        return
-      }
-      if (admin === 'offer') {
         return
       }
       if (sharedAccountId && result.error === CONNECT_ACCOUNT_CHANGED) {
@@ -179,7 +176,10 @@ export function useBotSlackSetup(
         setStep({ kind: 'token', reconnect: false, error: null, only })
         return
       }
-      setStep(refusedSlackSetupStep(bot, teamId, sharedAccountId, only, result))
+      // Without an answer on return, the wait goes on.
+      if (admin !== 'offer' || result.error === 'grant_expired') {
+        setStep(refusedSlackSetupStep(bot, teamId, sharedAccountId, only, result))
+      }
     },
     [bot, install, showOrca]
   )
@@ -227,7 +227,8 @@ export function useBotSlackSetup(
         } else if (next.kind === 'adding') {
           void setUp(next.teamId, mount, { unasked: true })
         } else if (next.kind === 'prepare' && slackAdminAsked(bot.id, next.teamId)) {
-          void setUp(next.teamId, mount, { unasked: true, quiet: true })
+          const { sharedAccountId } = next
+          void setUp(next.teamId, mount, { sharedAccountId, unasked: true, quiet: true })
         } else {
           setStep(next)
         }
@@ -278,8 +279,8 @@ export function useBotSlackSetup(
       void setUp(allowedTeam, mounted.current, { unasked: true })
     }
   }, [allowedTeam, setUp])
-  useSlackAdminReturn(step, (waitingTeam) =>
-    setUp(waitingTeam, mounted.current, { unasked: true, admin: 'offer' })
+  useSlackAdminReturn(step, ({ teamId: waitingTeam, sharedAccountId }) =>
+    setUp(waitingTeam, mounted.current, { sharedAccountId, unasked: true, admin: 'offer' })
   )
   const continueInSlack = (): void => {
     const mount = mounted.current
@@ -319,7 +320,8 @@ export function useBotSlackSetup(
     connectOnly: (setupTeam: string, sharedAccountId?: string) =>
       setUp(setupTeam, mounted.current, { sharedAccountId, only: true }),
     continueInSlack,
-    askAdmin: (adminTeam: string) => setUp(adminTeam, mounted.current, { admin: 'send' }),
+    askAdmin: (adminTeam: string, sharedAccountId?: string) =>
+      setUp(adminTeam, mounted.current, { sharedAccountId, admin: 'send' }),
     handOff: (handOffTeam: string) => handOff(handOffTeam, mounted.current),
     submitToken,
     pasteToken,

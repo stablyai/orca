@@ -1,5 +1,6 @@
 // Slack doesn't say what the admin decided, so the setup asks when the person comes back to the window.
 import { useEffect, useEffectEvent } from 'react'
+import type { SlackAdminStep } from '../../../../../shared/bots/slack-orca-setup'
 import type { BotSlackSetupStep } from './slack-setup-step'
 
 // Switching between windows doesn't ask each time.
@@ -7,10 +8,15 @@ const CHECK_GAP_MS = 10_000
 
 export function useSlackAdminReturn(
   step: BotSlackSetupStep,
-  check: (teamId: string) => Promise<void>
+  check: (step: SlackAdminStep) => Promise<void>
 ): void {
-  const teamId = step.kind === 'admin' && step.approval === 'requested' ? step.teamId : null
-  const onCheck = useEffectEvent(check)
+  const waiting = step.kind === 'admin' && step.approval === 'requested' ? step : null
+  const teamId = waiting?.teamId ?? null
+  const onCheck = useEffectEvent(() => {
+    if (waiting) {
+      void check(waiting)
+    }
+  })
   useEffect(() => {
     if (teamId === null) {
       return
@@ -19,7 +25,7 @@ export function useSlackAdminReturn(
     const onFocus = (): void => {
       if (Date.now() - last >= CHECK_GAP_MS) {
         last = Date.now()
-        void onCheck(teamId)
+        onCheck()
       }
     }
     window.addEventListener('focus', onFocus)

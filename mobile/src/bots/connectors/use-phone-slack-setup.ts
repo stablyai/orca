@@ -74,6 +74,8 @@ export function usePhoneSlackSetup(props: {
       alive.current = false
     }
   }, [])
+  // The newest request wins: an older check's answer is dropped.
+  const lastSetUp = useRef<object | null>(null)
   const show = (next: PhoneSlackSetupStep) => {
     if (alive.current) {
       setStep(next)
@@ -96,11 +98,9 @@ export function usePhoneSlackSetup(props: {
       if (!client || !alive.current) {
         return
       }
-      const adding = () => {
-        if (!quiet && !admin) {
-          show({ kind: 'adding', teamId })
-        }
-      }
+      const attempt = (lastSetUp.current = {})
+      const current = () => alive.current && lastSetUp.current === attempt
+      const adding = quiet || admin ? () => {} : () => show({ kind: 'adding', teamId })
       if (admin === 'send') {
         show({ kind: 'admin', teamId, approval: 'needed', busy: true })
       } else if (unasked) {
@@ -117,17 +117,17 @@ export function usePhoneSlackSetup(props: {
             () => slackSetUpApp.request(client, params, { failWhenDisconnected: true }),
             slackSetUpApp.interpret
           ),
-        { current: () => alive.current, onAdding: adding, unasked }
+        { current, onAdding: adding, unasked }
       )
       if (result === null) {
         return
       }
       if ('error' in result) {
-        if (admin === 'offer') {
-          return
-        }
         if (result.error !== 'grant_expired') {
-          show({ kind: 'failed', code: result.error, detail: result.detail, teamId })
+          // Without an answer on return, the wait goes on.
+          if (admin !== 'offer') {
+            show({ kind: 'failed', code: result.error, detail: result.detail, teamId })
+          }
           return
         }
         // A token lapsed only where this bot's app was made with one, as its latest read says.
@@ -146,6 +146,9 @@ export function usePhoneSlackSetup(props: {
       }
       // The wait reads this attempt's state, never the last one's refusal.
       await slack.refresh()
+      if (!current()) {
+        return
+      }
       if ('app' in result) {
         show({ kind: 'ready', teamId, link: installLink(result.app), opened: false })
       } else if (orca && result.step.kind === 'orca') {

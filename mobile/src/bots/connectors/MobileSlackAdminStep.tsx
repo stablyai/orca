@@ -34,7 +34,7 @@ export function SlackAdminStep({
   const denied = approval === 'denied'
   return (
     <>
-      <SettingsNote>
+      <SettingsNote alert={denied}>
         {denied
           ? t(
               'bots.slack.admin.denied',
