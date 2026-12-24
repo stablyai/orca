@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { DaemonClient } from '../../transport/client/daemon-client'
 import { DaemonPtyAdapter } from '../../providers/adapter/daemon-pty-adapter'
 import { DaemonPtyRouter } from '../../providers/routing/daemon-pty-router'
 import { DaemonServer } from '../daemon-server'
@@ -434,13 +435,9 @@ describe('fenced daemon kill protocol', () => {
       }
     }
 
-    const adapter = harness.adapter as unknown as {
-      client: { request: (type: string, payload: unknown) => Promise<unknown> }
-      completeShutdownWithHistoryLock: (id: string, opts: unknown) => Promise<void>
-    }
     // Timeout and lost connection -> host_no_answer.
     const timeoutSpy = vi
-      .spyOn(adapter.client, 'request')
+      .spyOn(DaemonClient.prototype, 'request')
       .mockRejectedValueOnce(new DaemonRequestTimeoutError('Request kill timed out'))
     await expect(harness.adapter.killFenced(request)).resolves.toEqual({
       outcome: 'refused',
@@ -450,7 +447,7 @@ describe('fenced daemon kill protocol', () => {
     timeoutSpy.mockRestore()
 
     const noAnswerSpy = vi
-      .spyOn(adapter.client, 'request')
+      .spyOn(DaemonClient.prototype, 'request')
       .mockRejectedValueOnce(new DaemonConnectionLostError('Connection lost'))
     await expect(harness.adapter.killFenced(request)).resolves.toEqual({
       outcome: 'refused',
@@ -459,18 +456,31 @@ describe('fenced daemon kill protocol', () => {
     })
     noAnswerSpy.mockRestore()
 
-    const answeredEndedSpy = vi
-      .spyOn(adapter.client, 'request')
-      .mockResolvedValueOnce({ outcome: 'ended' })
-    const cleanupSpy = vi
-      .spyOn(adapter, 'completeShutdownWithHistoryLock')
-      .mockRejectedValueOnce(new Error('local cleanup failed'))
-    await expect(harness.adapter.killFenced(request)).resolves.toEqual({
-      outcome: 'refused',
-      reason: 'unverifiable',
-      cause: 'not_confirmed'
+    class FailingCleanupAdapter extends DaemonPtyAdapter {
+      protected override async completeShutdownWithHistoryLock(): Promise<void> {
+        throw new Error('local cleanup failed')
+      }
+    }
+    const failingAdapter = new FailingCleanupAdapter({
+      socketPath: getDaemonSocketPath(harness.dir),
+      tokenPath: join(harness.dir, 'test.token')
     })
-    cleanupSpy.mockRestore()
-    answeredEndedSpy.mockRestore()
+    try {
+      await failingAdapter.listProcesses()
+      const answeredEndedSpy = vi
+        .spyOn(DaemonClient.prototype, 'request')
+        .mockResolvedValueOnce({ outcome: 'ended' })
+      try {
+        await expect(failingAdapter.killFenced(request)).resolves.toEqual({
+          outcome: 'refused',
+          reason: 'unverifiable',
+          cause: 'not_confirmed'
+        })
+      } finally {
+        answeredEndedSpy.mockRestore()
+      }
+    } finally {
+      await failingAdapter.disconnectOnly()
+    }
   })
 })

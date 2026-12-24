@@ -63,6 +63,7 @@ function makeInventory(
   return {
     sessionInventory: { sessions: [...sessions], count: sessions.length },
     observedAt: 1_000,
+    loading: false,
     sessionsError: overrides.sessionsError ?? false,
     rereading: overrides.rereading ?? false,
     refreshSessions: vi.fn(async () => {}),
@@ -72,7 +73,7 @@ function makeInventory(
     invalidate: vi.fn(),
     hasSession: vi.fn(() => true),
     subscribeRemoval: vi.fn(() => () => {})
-  } as unknown as ReturnType<typeof useResourceSessionInventory>
+  }
 }
 
 function setupWindowApi(opts: {
@@ -80,19 +81,23 @@ function setupWindowApi(opts: {
   inspectProcess?: () => Promise<{ runningWork: 'idle' | 'running' | 'unverifiable' }>
 }) {
   const tracked: { name: string; props: Record<string, unknown> }[] = []
-  const win = window as unknown as { api?: Record<string, unknown> }
-  win.api = {
-    pty: {
-      killFenced: vi.fn(opts.killFenced),
-      inspectProcess: vi.fn(opts.inspectProcess ?? (async () => ({ runningWork: 'idle' }))),
-      cancelRunningWorkCheck: vi.fn()
-    },
-    telemetryTrack: vi.fn(async (name: string, props: Record<string, unknown>) => {
-      tracked.push({ name, props })
-      return true
-    })
-  }
-  return tracked
+  const killFenced = vi.fn(opts.killFenced)
+  Object.defineProperty(window, 'api', {
+    configurable: true,
+    writable: true,
+    value: {
+      pty: {
+        killFenced,
+        inspectProcess: vi.fn(opts.inspectProcess ?? (async () => ({ runningWork: 'idle' }))),
+        cancelRunningWorkCheck: vi.fn()
+      },
+      telemetryTrack: vi.fn(async (name: string, props: Record<string, unknown>) => {
+        tracked.push({ name, props })
+        return true
+      })
+    }
+  })
+  return { tracked, killFenced }
 }
 
 afterEach(() => {
@@ -103,7 +108,7 @@ afterEach(() => {
 describe('terminal_end_all_finished telemetry', () => {
   it('records each result, enforces reason precedence, maps legacy unverifiable, and omits non-End-all actions', async () => {
     const outcomes = new Map<string, PtyFencedTerminationOutcome | 'throw'>()
-    const tracked = setupWindowApi({
+    const { tracked } = setupWindowApi({
       killFenced: async ({ id }) => {
         const next = outcomes.get(id)
         if (next === 'throw') {
@@ -190,7 +195,7 @@ describe('terminal_end_all_finished telemetry', () => {
 
   it('tracks overlapping End all presses separately and still fires when unmounted mid-batch', async () => {
     const resolvers = new Map<string, (v: PtyFencedTerminationOutcome) => void>()
-    const tracked = setupWindowApi({
+    const { tracked } = setupWindowApi({
       killFenced: ({ id }) =>
         new Promise<PtyFencedTerminationOutcome>((resolve) => {
           resolvers.set(id, resolve)
@@ -229,16 +234,13 @@ describe('terminal_end_all_finished telemetry', () => {
   it('records dropped End all clicks when the list refreshes or fails during the check, skips empty groups, and sends nothing on cancel or close during check', async () => {
     const pendingInspects: ((v: { runningWork: 'idle' | 'running' | 'unverifiable' }) => void)[] =
       []
-    const tracked = setupWindowApi({
+    const { tracked, killFenced: killFencedMock } = setupWindowApi({
       killFenced: async () => ({ outcome: 'ended' }),
       inspectProcess: () =>
         new Promise((resolve) => {
           pendingInspects.push(resolve)
         })
     })
-    const killFencedMock = (
-      window as unknown as { api: { pty: { killFenced: ReturnType<typeof vi.fn> } } }
-    ).api.pty.killFenced
     const finishInspect = async (runningWork: 'idle' | 'running' | 'unverifiable', count = 1) => {
       await waitFor(() => expect(pendingInspects.length).toBeGreaterThanOrEqual(count))
       const resolvers = pendingInspects.splice(0)

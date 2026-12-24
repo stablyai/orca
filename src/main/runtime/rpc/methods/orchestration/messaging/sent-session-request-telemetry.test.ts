@@ -168,12 +168,13 @@ describe('chat_sent_request_recorded telemetry', () => {
   })
 
   it('samples chat_sent_request_recorded at 10% for every result and leaves terminal_end_all_finished unsampled', () => {
+    const fixedNow = 1_700_000_000_000
     for (const result of CHAT_SENT_REQUEST_RECORDED_RESULTS) {
       expect(
         telemetryEventSampleRate(
           'chat_sent_request_recorded',
           { kind: 'question', result },
-          Date.now(),
+          fixedNow,
           () => undefined
         )
       ).toBe(0.1)
@@ -182,7 +183,7 @@ describe('chat_sent_request_recorded telemetry', () => {
       telemetryEventSampleRate(
         'terminal_end_all_finished',
         { result: 'all_ended', asked_first: false },
-        Date.now(),
+        fixedNow,
         () => undefined
       )
     ).toBe(1)
