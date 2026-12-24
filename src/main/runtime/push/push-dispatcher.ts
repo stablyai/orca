@@ -1,13 +1,12 @@
 // Send background push after socket fan-out without making sockets wait or fail on gateway results.
-import {
-  allowsMobilePushDelivery,
-  mobilePushAlertContent
-} from '../../../shared/notifications/mobile-push-alert'
+import { mobilePushAlertContent } from '../../../shared/notifications/mobile-push-alert'
 import type { MobileNotificationEvent } from './notifications/runtime-mobile-notification-controller'
+import { isAgentSessionQuestionAttentionKey } from '../../../shared/agent-session/view/agent-session-attention'
 import {
   PushBurstSlots,
-  pushBurstHolder,
-  pushBurstSubject,
+  pushAlertId,
+  mirrorCoverage,
+  type MirrorCoverage,
   type ExecutionHostPushCoverage
 } from './push-burst-slots'
 import {
@@ -17,11 +16,11 @@ import {
 } from './mobile-push-delivery-policy'
 import { captureNotificationReplyTarget } from './notification-reply-target'
 import { dropDeadPushRegistrations, livePushTargets } from './push-target-registry'
-import type { PushGatewayClient, PushSendNotification } from './push-gateway-client'
+import type { PushSendResult, PushGatewayClient, PushSendNotification } from './push-gateway-client'
 import { PushOutcomeCounters } from './push-outcome-counters'
-import {
-  NOTIFICATION_PUSH_COVERAGE_MAX_DIGESTS,
-  type NotificationPushCoverageRequest
+import type {
+  PushCoverageRequest,
+  PushCoverageResult
 } from '../../../shared/rpc-contract/notifications/notifications-params'
 import {
   notificationReplyFields,
@@ -39,10 +38,10 @@ const PUSH_RETRY_DELAY_MS = 2_000
 // Split requests at the gateway's per-send limit so extra paired phones still receive notifications.
 export const MAX_REGISTRATIONS_PER_SEND = 20
 
-export type PushCoverageRequest = NotificationPushCoverageRequest
+export type { PushCoverageRequest }
 
-const NO_COVERAGE: ReadonlySet<string> = new Set()
-const NOTHING_QUEUED: ReadonlySet<string> = new Set()
+const NOTHING_QUEUED: ReadonlyMap<string, PushSendResult> = new Map()
+type PushReceipts = 'request' | ReadonlyMap<string, string>
 
 export class PushDispatcher {
   private readonly slots = new PushBurstSlots()
@@ -87,46 +86,30 @@ export class PushDispatcher {
       return
     }
     const replyTarget = captureNotificationReplyTarget(event, this.replyFor)
-    const executionHost = event.type === 'notification' ? event.executionHost : undefined
-    const tokenDigests = executionHost
-      ? livePushTargets(this.registry.listDevices(), Date.now()).flatMap(({ registration }) =>
-          registration.tokenDigest && allowsMobilePushDelivery(registration.filter, event)
-            ? [registration.tokenDigest]
-            : []
-        )
-      : []
-    if (!this.coverage || event.type !== 'notification' || !executionHost || !tokenDigests.length) {
-      this.send(event, NO_COVERAGE, replyTarget)
+    const answer =
+      event.type === 'notification' && this.coverage
+        ? mirrorCoverage(this.registry, event, this.coverage)
+        : undefined
+    if (!answer) {
+      this.send(event, undefined, replyTarget)
       return
     }
-    // A mirrored session's own host may already have pushed the phones it has; this copy is for the rest.
-    void this.coverage
-      .ask(executionHost, {
-        // Phones past the cap are not asked about, so they keep this desktop's copy.
-        tokenDigests: tokenDigests.slice(0, NOTIFICATION_PUSH_COVERAGE_MAX_DIGESTS),
-        subject: pushBurstSubject(event)
-      })
-      .catch((error: unknown) => {
-        console.warn('[push] Could not ask the execution host which phones it pushes:', error)
-        return NO_COVERAGE
-      })
-      .then((covered) => {
-        if (!this.stopped) {
-          this.send(event, covered, replyTarget)
-        }
-      })
+    void answer.then((covered) => {
+      if (!this.stopped) {
+        this.send(event, covered, replyTarget)
+      }
+    })
   }
 
-  /** Of these phones, the ones a push the gateway took already holds the subject's slot for. */
-  async coveredTokenDigests(request: PushCoverageRequest): Promise<string[]> {
+  async coveredTokenDigests(request: PushCoverageRequest): Promise<PushCoverageResult> {
     return !this.stopped && this.deliveryMode !== 'disabled'
-      ? this.slots.coveredDigests(this.registry.listDevices(), request, Date.now())
-      : []
+      ? this.slots.coveredDigests(this.registry, request)
+      : { coveredTokenDigests: [] }
   }
 
   private send(
     event: MobileNotificationEvent,
-    covered: ReadonlySet<string>,
+    covered: MirrorCoverage | undefined,
     replyTarget: NotificationReplyTarget | null
   ): void {
     try {
@@ -134,6 +117,10 @@ export class PushDispatcher {
       if (!plan) {
         return
       }
+      const alertId =
+        event.type === 'notification' && event.emittedAt !== undefined && !event.executionHost
+          ? pushAlertId(event)
+          : undefined
       for (const sound of [true, false]) {
         const targets = plan.targets.filter(
           (target) => (target.registration.filter.sound !== false) === sound
@@ -143,16 +130,19 @@ export class PushDispatcher {
           const queued = this.deliver(
             batch,
             { ...plan.notification, ...(!sound ? { sound: false } : {}) },
-            0
+            0,
+            alertId ? 'request' : covered?.receipts
           )
           for (const { slot, registration } of batch) {
-            if (slot) {
-              this.slots.recordDelivery(
-                slot,
-                queued.then((ids) =>
-                  ids.has(registration.registrationId) ? registration.tokenDigest : undefined
+            const { registrationId, tokenDigest } = registration
+            if (slot && tokenDigest) {
+              const receipt = queued.then((results) => {
+                const result = results.get(registrationId)
+                return (
+                  result && { digest: tokenDigest, registrationId, receiptId: result.receiptId }
                 )
-              )
+              })
+              this.slots.recordDelivery(slot, receipt, alertId)
             }
           }
         }
@@ -164,7 +154,7 @@ export class PushDispatcher {
 
   private planSend(
     event: MobileNotificationEvent,
-    covered: ReadonlySet<string>,
+    covered: MirrorCoverage | undefined,
     capturedReplyTarget: NotificationReplyTarget | null
   ): { targets: PushTarget[]; notification: PushSendNotification } | null {
     if (event.type === 'dismiss') {
@@ -178,7 +168,8 @@ export class PushDispatcher {
           kind: 'dismiss',
           expiresAt: Date.now() + 300_000,
           notificationId:
-            this.deliveryMode === 'redacted'
+            this.deliveryMode === 'redacted' ||
+            isAgentSessionQuestionAttentionKey(target.notificationId)
               ? redactedMobilePushNotificationId(target.notificationId)
               : target.notificationId,
           notificationSeq: target.notificationSeq,
@@ -195,26 +186,16 @@ export class PushDispatcher {
     if (!content) {
       return null
     }
-    const targets = livePushTargets(this.registry.listDevices(), Date.now()).flatMap((target) => {
-      const { deviceId, registration } = target
-      if (
-        !allowsMobilePushDelivery(registration.filter, event) ||
-        (registration.tokenDigest !== undefined && covered.has(registration.tokenDigest))
-      ) {
-        return []
-      }
-      if (event.emittedAt === undefined) {
-        return [target]
-      }
-      const holder = pushBurstHolder(deviceId, registration.tokenDigest)
-      const slot = this.slots.reserve(holder, pushBurstSubject(event), event.emittedAt)
-      return slot ? [{ ...target, slot }] : []
-    })
+    const targets = this.slots.reserveTargets(this.registry, event, covered)
     if (targets.length === 0) {
       return null
     }
-    const notification = buildMobilePushNotificationPayload(this.deliveryMode, event, content)
-    if (this.deliveryMode !== 'full') {
+    // Question previews cannot be recalled while gateway delivery is disabled.
+    const mode = isAgentSessionQuestionAttentionKey(event.notificationId)
+      ? 'redacted'
+      : this.deliveryMode
+    const notification = buildMobilePushNotificationPayload(mode, event, content)
+    if (mode !== 'full') {
       return { targets, notification }
     }
     this.replyCategory?.refresh()
@@ -230,8 +211,9 @@ export class PushDispatcher {
   private async deliver(
     targets: readonly PushTarget[],
     notification: PushSendNotification,
-    attempt: number
-  ): Promise<ReadonlySet<string>> {
+    attempt: number,
+    receipts?: PushReceipts
+  ): Promise<ReadonlyMap<string, PushSendResult>> {
     if (this.stopped) {
       return NOTHING_QUEUED
     }
@@ -251,13 +233,26 @@ export class PushDispatcher {
     try {
       const result = await this.client.send({
         registrationIds: currentTargets.map((target) => target.registration.registrationId),
-        notification
+        notification,
+        receipts:
+          receipts === 'request'
+            ? receipts
+            : receipts?.size
+              ? currentTargets.map(
+                  ({ registration }) =>
+                    registration.tokenDigest && receipts.get(registration.tokenDigest)
+                )
+              : undefined
       })
       if (this.stopped) {
         return NOTHING_QUEUED
       }
       if (result.ok) {
+        const queued = new Map<string, PushSendResult>()
         for (const entry of result.results) {
+          if (entry.status === 'queued') {
+            queued.set(entry.registrationId, entry)
+          }
           if (entry.status === 'error' || entry.status === 'rate_limited') {
             this.outcomes.record(entry.status)
           }
@@ -265,11 +260,7 @@ export class PushDispatcher {
         if (dropDeadPushRegistrations(this.registry, targets, result.results)) {
           this.onRegistrationsDropped?.()
         }
-        return new Set(
-          result.results.flatMap((entry) =>
-            entry.status === 'queued' ? [entry.registrationId] : []
-          )
-        )
+        return queued
       }
       this.outcomes.record(result.reason)
       // An older gateway rejects unknown reply fields and drops the whole alert. Send it once more
@@ -283,7 +274,8 @@ export class PushDispatcher {
         return await this.deliver(
           currentTargets,
           notificationWithoutReplyFields(notification),
-          attempt + 1
+          attempt + 1,
+          receipts
         )
       }
       // Retry transport misses once; an identical refused payload will be refused again.
@@ -291,7 +283,7 @@ export class PushDispatcher {
         // Inside this delivery, so a mirroring host's coverage ask waits for the retry's outcome.
         return await new Promise((resolve) => {
           this.scheduleRetry(
-            () => resolve(this.deliver(targets, notification, attempt + 1)),
+            () => resolve(this.deliver(targets, notification, attempt + 1, receipts)),
             PUSH_RETRY_DELAY_MS
           )
         })

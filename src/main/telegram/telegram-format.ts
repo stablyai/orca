@@ -2,6 +2,7 @@
 import { replaceInlineCodeSpans } from '../../shared/markdown/markdown-inline-code-spans'
 import { readFencedCodeBlock } from './telegram-markdown-code'
 import { replaceInlineLinks } from '../../shared/markdown/markdown-inline-links'
+import { GLOB_DOUBLE_STAR_PATTERN } from '../../shared/markdown/markdown-glob-stars'
 
 export const TELEGRAM_MAX_MESSAGE_CHARS = 4096
 export const TELEGRAM_MAX_CAPTION_CHARS = 1024
@@ -9,6 +10,13 @@ export const TELEGRAM_REPLY_DOCUMENT_THRESHOLD_BYTES = 12 * 1024
 export const TELEGRAM_REPLY_DOCUMENT_MAX_CHUNKS = 3
 
 const SAFE_LINK_PROTOCOL = /^(?:https?:|mailto:|tg:)/i
+// Why: `**` that would open bold in math (`2**10`, `x**2`) is text; a closer beside a digit still
+// closes (`**1**st`).
+const MATH_STARS = String.raw`(?<=\d)\*\*(?=[A-Za-z0-9])|(?<=[A-Za-z])\*\*(?=\d)`
+const BOLD = new RegExp(
+  String.raw`(?!${GLOB_DOUBLE_STAR_PATTERN}|${MATH_STARS})\*\*(?=[^\s*])((?:${GLOB_DOUBLE_STAR_PATTERN}|(?!\*\*).)+)(?<=\S)(?!${GLOB_DOUBLE_STAR_PATTERN})\*\*`,
+  'g'
+)
 
 export function escapeTelegramHtml(text: string): string {
   return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -47,17 +55,21 @@ function formatInlineMarkdown(raw: string): string {
 }
 
 function formatInlineEmphasis(raw: string): string {
-  let out = escapeTelegramHtml(raw)
+  // Why: Telegram has no <br> tag; a vertical tab is whitespace that emphasis can still span.
+  let out = escapeTelegramHtml(raw.replace(/ ?(?<!\\)<br\s*\/?> ?/gi, '\v'))
   // Why: CommonMark emphasis needs a delimiter that touches text, so `2 * 3 * 4` stays literal.
-  out = out.replace(/\*\*(?=[^\s*])((?:(?!\*\*).)+)(?<=\S)\*\*/g, '<b>$1</b>')
+  out = out.replace(BOLD, '<b>$1</b>')
   out = out.replace(/~~(?=\S)((?:(?!~~).)+)(?<=\S)~~/g, '<s>$1</s>')
   out = out.replace(/(^|[\s(])\*(?=\S)([^*\n]+)(?<=\S)\*(?=$|[\s).,!?:;])/g, '$1<i>$2</i>')
   out = out.replace(/(^|[\s(])_(?=\S)([^_\n]+)(?<=\S)_(?=$|[\s).,!?:;])/g, '$1<i>$2</i>')
-  return out
+  return out.replaceAll('\v', '\n')
 }
 
 function parseTableRow(line: string): string[] {
-  const trimmed = line.trim().replace(/^\|/, '').replace(/\|$/, '')
+  const trimmed = line
+    .trim()
+    .replace(/^\|/, '')
+    .replace(/(?<!\\)\|$/, '')
   return trimmed.split(/(?<!\\)\|/).map((cell) => cell.trim().replace(/\\\|/g, '|'))
 }
 
@@ -72,7 +84,9 @@ function isTableDelimiterRow(headerLine: string, line: string): boolean {
 }
 
 function formatTableAsCards(headerLine: string, bodyLines: readonly string[]): string {
-  const headers = parseTableRow(headerLine)
+  const headers = parseTableRow(headerLine).map((header) =>
+    formatInlineMarkdown(header).replaceAll('\n', ' ')
+  )
   const cards: string[] = []
   for (const rowLine of bodyLines) {
     const cells = parseTableRow(rowLine)
@@ -83,13 +97,9 @@ function formatTableAsCards(headerLine: string, bodyLines: readonly string[]): s
         continue
       }
       const key = headers[i] ?? ''
-      const formatted = formatInlineMarkdown(value)
+      const formatted = formatInlineMarkdown(value).replaceAll('\n', '\n  ')
       lines.push(
-        i === 0
-          ? `• <b>${formatted}</b>`
-          : key
-            ? `  ${escapeTelegramHtml(key)}: ${formatted}`
-            : `  ${formatted}`
+        i === 0 ? `• <b>${formatted}</b>` : key ? `  ${key}: ${formatted}` : `  ${formatted}`
       )
     }
     if (lines.length > 0) {

@@ -51,8 +51,8 @@ vi.mock('@/lib/bot-item-mark-host-sync', () => ({
   }
 }))
 vi.mock('@/components/bots/bot-host-capability', () => ({ botHostTakes: () => fake.canPrune }))
-vi.mock('@/components/bots/items/use-bot-items', () => ({
-  isBotItemsReadCurrent: () => fake.liveCurrent
+vi.mock('./use-bot-needs-you-items', () => ({
+  isBotNeedsYouItemsReadCurrent: () => fake.liveCurrent
 }))
 vi.mock('./activity-inbox', () => ({ isBotDroppedByLiveHost: () => false }))
 
@@ -99,13 +99,21 @@ beforeEach(() => {
 describe('withBotItemsNeedingYou', () => {
   it('takes a report whose list turned behind, so the prune stops trusting it', () => {
     const settled = state()
-    const before = withBotItemsNeedingYou(new Map(), botKey, settled)
-    // A re-read started (or the last one failed): same list, no longer current.
-    const behind = withBotItemsNeedingYou(before, botKey, { ...settled, current: false })
-    expect(behind).not.toBe(before)
+    const before = new Map([
+      [botKey, settled],
+      ['other', settled]
+    ])
+    const reports = new Map<string, BotItemsNeedingYou | undefined>([
+      [botKey, { ...settled, current: false }],
+      ['other', undefined]
+    ])
+    const behind = withBotItemsNeedingYou(before, reports)
     expect(behind.get(botKey)?.current).toBe(false)
-    // An unchanged report keeps the map.
-    expect(withBotItemsNeedingYou(behind, botKey, { ...settled, current: false })).toBe(behind)
+    expect(behind.has('other')).toBe(false)
+    expect(before.get(botKey)?.current).toBe(true)
+    expect(before.has('other')).toBe(true)
+    const unchanged = new Map([[botKey, { ...settled, current: false }]])
+    expect(withBotItemsNeedingYou(behind, unchanged)).toBe(behind)
   })
 })
 

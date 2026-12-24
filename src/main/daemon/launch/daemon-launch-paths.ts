@@ -27,8 +27,12 @@ export function getDaemonRuntimeDir(): string {
   return dir
 }
 
+export function getDaemonHistoryDirPath(): string {
+  return join(getAppEnvironment().getPath('userData'), 'terminal-history')
+}
+
 export function getDaemonHistoryDir(): string {
-  const dir = join(getAppEnvironment().getPath('userData'), 'terminal-history')
+  const dir = getDaemonHistoryDirPath()
   ensurePrivateDir(dir)
   // Schedule one deferred permission sweep per host, including WSL and SSH servers.
   void scheduleTerminalHistoryPermissionRepair(dir)
@@ -40,7 +44,7 @@ export async function repairExistingDaemonHistoryDirPermissions(): Promise<void>
   if (process.platform === 'win32') {
     return
   }
-  const dir = join(getAppEnvironment().getPath('userData'), 'terminal-history')
+  const dir = getDaemonHistoryDirPath()
   try {
     await access(dir)
   } catch {
@@ -121,9 +125,19 @@ export async function getAliveDaemonSessionCount(
   socketPath: string,
   tokenPath: string,
   recoveryDeadlineMs: number,
-  protocolVersion = PROTOCOL_VERSION
+  protocolVersion = PROTOCOL_VERSION,
+  onLiveOwnerObserved?: (owner: NonNullable<ReturnType<DaemonClient['getDaemonIdentity']>>) => void
 ): Promise<number | null> {
-  const client = new DaemonClient({ socketPath, tokenPath, protocolVersion })
+  const client = new DaemonClient({
+    socketPath,
+    tokenPath,
+    protocolVersion,
+    assertControlIdentity: (identity) => {
+      if (identity) {
+        onLiveOwnerObserved?.(identity)
+      }
+    }
+  })
   // Share one budget so a wedged handshake cannot leave the request a fresh 30 seconds.
   const probeTimeoutMs = daemonRecoveryProbeTimeoutMs(recoveryDeadlineMs)
   const probeDeadlineMs = Date.now() + probeTimeoutMs
