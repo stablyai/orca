@@ -23,6 +23,12 @@ export function isInertAntigravityMcpConnectInvocation(
   argv: readonly string[],
   env: NodeJS.ProcessEnv = process.env
 ): boolean {
+  // Leading flags can name another command in the full CLI, whose command index then differs from
+  // the MCP-only parse below. Synced entries start with literal `mcp connect`; let prefixed calls
+  // reach the full CLI.
+  if (argv[0] !== 'mcp' || argv[1] !== 'connect') {
+    return false
+  }
   const parsed = normalizeCommandPositionals(
     MCP_COMMAND_SPECS,
     parseArgs([...argv], MCP_COMMAND_PATHS, MCP_COMMAND_SPECS)

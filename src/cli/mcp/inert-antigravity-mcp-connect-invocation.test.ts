@@ -97,6 +97,32 @@ describe('CLI inert Antigravity MCP connect fast path', () => {
       env: SHARED_AGY,
       expected: false
     },
+    {
+      label: 'leading flag value naming another command',
+      argv: [
+        '--environment',
+        'status',
+        '--id',
+        'mcp',
+        'connect',
+        '--id=server',
+        '--agent=antigravity'
+      ],
+      env: SHARED_AGY,
+      expected: false
+    },
+    {
+      label: 'prefixed connect control without the first bare --id',
+      argv: ['--environment', 'status', 'mcp', 'connect', '--id=server', '--agent=antigravity'],
+      env: SHARED_AGY,
+      expected: false
+    },
+    {
+      label: 'literal connect with command-named values',
+      argv: ['mcp', 'connect', '--id', 'status', '--agent=antigravity'],
+      env: SHARED_AGY,
+      expected: true
+    },
     { label: 'other mcp subcommand', argv: ['mcp', 'list'], env: SHARED_AGY, expected: false }
   ])('classifies $label', ({ argv, env, expected }) => {
     expect(isInertAntigravityMcpConnectInvocation(argv, env)).toBe(expected)
