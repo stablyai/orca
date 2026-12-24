@@ -1,6 +1,7 @@
 // Activity as an inbox (app rail on): it lists what is addressed to you, requests only you can move and
 // outcomes, read or not, until you clear them; never work that is merely running. Live progress stays on workspace cards.
 import type { AppState } from '@/store/types'
+import { readWebChatMark } from '@/store/slices/agent-status/structured-sessions/chat-read-mark-aliases'
 import type { AgentStatusEntry } from '../../../../../shared/agent-status/contracts/agent-status-types'
 import type { Bot } from '../../../../../shared/bot-types'
 import { migrationUnsupportedToAgentStatusEntry } from '../../../../../shared/agent-status/presentation/migration-unsupported-agent-entry'
@@ -150,7 +151,7 @@ export function hasActivityInboxAgentAttention(
     }
     const mutedAt = Math.max(
       source.acknowledgedAgentsByPaneKey[paneKey] ?? 0,
-      source.activityClearedAtByPaneKey?.[paneKey] ?? 0
+      readWebChatMark(source, 'activityClearedAtByPaneKey', paneKey) ?? 0
     )
     const kind = paneAttention(entry, mutedAt, now)
     // The bot check runs only for a pane that would otherwise light the dot, so it costs nothing per heartbeat.

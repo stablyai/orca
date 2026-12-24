@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest'
+import { indexLoadedChatReadMarks } from '@/store/slices/agent-status/structured-sessions/chat-read-mark-aliases'
 import type { AppState } from '@/store/types'
+import { chatPaneKey } from '../../../../../shared/agent-session/view/chat-pane-address'
+import { paneKeyLeaf } from '../../../../../shared/agent-session/view/chat-read-mark-move'
 import type { AgentStatusEntry } from '../../../../../shared/agent-status/contracts/agent-status-types'
 import type { AgentPaneThread } from '../threads/activity-thread-types'
 import {
@@ -72,6 +75,30 @@ describe('hasActivityInboxAgentAttention', () => {
     expect(hasActivityInboxAgentAttention(source({ a: entry() }, { acked: { a: NOW } }), NOW)).toBe(
       false
     )
+  })
+
+  it('applies a restored tab clear time only to earlier outcomes in the same chat', ({
+    onTestFinished
+  }) => {
+    const chat = chatPaneKey('session-2')
+    const oldTab = `agent-chat-tab-v1-abc:${paneKeyLeaf(chat)}`
+    const empty = {
+      acknowledgedAgentsByPaneKey: {},
+      manuallyUnreadTurnsByPaneKey: {},
+      activityClearedAtByPaneKey: {}
+    }
+    const activityClearedAtByPaneKey = { [chat]: NOW - 1500, [oldTab]: NOW - 500 }
+    onTestFinished(() => indexLoadedChatReadMarks(empty, false))
+    indexLoadedChatReadMarks({ ...empty, activityClearedAtByPaneKey }, false)
+
+    function attention(paneKey: string, stateStartedAt: number): boolean {
+      const state = source({ [paneKey]: entry({ paneKey, stateStartedAt }) })
+      return hasActivityInboxAgentAttention({ ...state, activityClearedAtByPaneKey }, NOW)
+    }
+
+    expect(attention(chat, NOW - 1000)).toBe(false)
+    expect(attention(chat, NOW - 100)).toBe(true)
+    expect(attention(chatPaneKey('session-3'), NOW - 1000)).toBe(true)
   })
 
   it('goes dark once a new turn starts, as the row leaves the list', () => {
