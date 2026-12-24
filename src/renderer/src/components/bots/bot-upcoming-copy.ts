@@ -103,8 +103,6 @@ export function everyText(setting: Pick<BotLookAround, 'every' | 'weekdaysOnly'>
     : schedule
 }
 
-export const pausedText = (): string => translate('bots.automations.paused', 'Paused')
-
 /** "Ran 6:00 PM" today, "Ran yesterday", then "Ran Nov 11". */
 export function ranText(at: number, now = Date.now()): string {
   const day = lookedDay(at, now)

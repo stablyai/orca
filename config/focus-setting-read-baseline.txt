@@ -18,8 +18,8 @@
 1 src/renderer/src/components/automations/hosts/automation-host-client.ts
 1 src/renderer/src/components/automations/use-automations-page-controller.ts
 1 src/renderer/src/components/bots/BotSidebarOptionsMenu.tsx # Hosts reuses the projects' host list, which names the default host
-1 src/renderer/src/components/bots/bot-create-default-host.ts # New bot is a creation flow with no source row: it opens on the default host, read through defaultCreationHost
-1 src/renderer/src/components/bots/bot-create-hosts.ts # New bot opens on the default host (bot-create-default-host.ts)
+1 src/renderer/src/components/bots/create/bot-create-default-host.ts # New bot is a creation flow with no source row: it opens on the default host, read through defaultCreationHost
+1 src/renderer/src/components/bots/create/bot-create-hosts.ts # New bot opens on the default host (bot-create-default-host.ts)
 1 src/renderer/src/components/browser-pane/stream-remote/use-remote-browser-page-stream.ts
 1 src/renderer/src/components/browser-pane/stream-remote/use-remote-browser-stream-activation.ts
 2 src/renderer/src/components/cmd-j/quick-action-context.ts
@@ -208,13 +208,13 @@
 1 src/renderer/src/lib/workspace/ownership/runtime-session-mirror-owners.ts
 1 src/renderer/src/lib/workspace/ownership/single-runtime-legacy-owner.ts
 1 src/renderer/src/lib/workspace/ownership/terminal-close-route.ts
-4 src/renderer/src/lib/workspace/ownership/terminal-worktree-route.ts # resolveTerminalPtyOwner: teardown, close and PTY identity read spawn's attribution (round 3 F8), which retired the deprecated resolver's readers
+3 src/renderer/src/lib/workspace/ownership/terminal-worktree-route.ts # resolveTerminalPtyOwner: teardown, close and PTY identity read spawn's attribution (round 3 F8), which retired the deprecated resolver's readers
 1 src/renderer/src/lib/workspace/ownership/worktree-runtime-owner.ts # a setup terminal with no row spawns on the focused runtime
 2 src/renderer/src/runtime/browser/creation/web-runtime-browser-creation.ts
 1 src/renderer/src/runtime/hosted-terminals/creation/web-runtime-terminal-creation.ts
 1 src/renderer/src/runtime/hosted-terminals/restoration/web-runtime-worktree-terminal-after-wake.ts
 2 src/renderer/src/runtime/hosts/capabilities/useWindowsTerminalCapabilityOwnerKey.ts
-2 src/renderer/src/runtime/hosts/observations/provider-runtime-context.ts
+1 src/renderer/src/runtime/hosts/observations/provider-runtime-context.ts
 2 src/renderer/src/runtime/hosts/observations/use-integration-provider-status-refresh.ts
 1 src/renderer/src/runtime/hosts/preflight/local-preflight-context.ts
 1 src/renderer/src/runtime/hosts/selection/default-creation-host.ts # the sanctioned reader of the default host
@@ -260,30 +260,30 @@
 1 src/renderer/src/store/slices/hosted-review/refresh/visible-hosted-review-refresh-targets.ts
 3 src/renderer/src/store/slices/jira/jira-async-actions.ts
 5 src/renderer/src/store/slices/jira/jira-collection-read-actions.ts
-32 src/renderer/src/store/slices/jira/jira-connection-actions.ts
+26 src/renderer/src/store/slices/jira/jira-connection-actions.ts
 8 src/renderer/src/store/slices/jira/jira-issue-read-actions.ts
 6 src/renderer/src/store/slices/jira/jira-read-coordination.ts
-1 src/renderer/src/store/slices/jira/jira.ts
-3 src/renderer/src/store/slices/linear/linear-async-actions.ts
+2 src/renderer/src/store/slices/jira/jira.ts # connect, test, select and disconnect read the default host at the click, moved here from jira-connection-actions.ts
+4 src/renderer/src/store/slices/linear/linear-async-actions.ts # no new read: the scan now sees that createLinearConnectionActions compares the default host
 2 src/renderer/src/store/slices/linear/linear-cache.ts
-5 src/renderer/src/store/slices/linear/linear-custom-view-detail-actions.ts
+3 src/renderer/src/store/slices/linear/linear-custom-view-detail-actions.ts
 3 src/renderer/src/store/slices/linear/linear-custom-view-issue-actions.ts
-6 src/renderer/src/store/slices/linear/linear-custom-view-list-actions.ts
-5 src/renderer/src/store/slices/linear/linear-custom-view-project-actions.ts
+4 src/renderer/src/store/slices/linear/linear-custom-view-list-actions.ts
+3 src/renderer/src/store/slices/linear/linear-custom-view-project-actions.ts
 4 src/renderer/src/store/slices/linear/linear-invalidation-actions.ts
 1 src/renderer/src/store/slices/linear/linear-issue-cache-actions.ts
 5 src/renderer/src/store/slices/linear/linear-issue-detail-actions.ts
 5 src/renderer/src/store/slices/linear/linear-issue-list-actions.ts
 6 src/renderer/src/store/slices/linear/linear-issue-read-actions.ts
-5 src/renderer/src/store/slices/linear/linear-project-detail-actions.ts
+3 src/renderer/src/store/slices/linear/linear-project-detail-actions.ts
 3 src/renderer/src/store/slices/linear/linear-project-issue-actions.ts
-6 src/renderer/src/store/slices/linear/linear-project-list-actions.ts
-8 src/renderer/src/store/slices/linear/linear-slice-connection-actions.ts
+4 src/renderer/src/store/slices/linear/linear-project-list-actions.ts
+7 src/renderer/src/store/slices/linear/linear-slice-connection-actions.ts
 1 src/renderer/src/store/slices/linear/linear-slice-request-state.ts
 6 src/renderer/src/store/slices/linear/linear-slice-scope.ts
 11 src/renderer/src/store/slices/linear/linear-slice-status-actions.ts
-6 src/renderer/src/store/slices/linear/linear-team-actions.ts
-8 src/renderer/src/store/slices/linear/linear.ts
+4 src/renderer/src/store/slices/linear/linear-team-actions.ts
+9 src/renderer/src/store/slices/linear/linear.ts # connect, test, select and disconnect read the default host at the click, moved here from linear-slice-connection-actions.ts
 2 src/renderer/src/store/slices/preflight/preflight.ts
 1 src/renderer/src/store/slices/runtime-status/create-runtime-status-slice.ts
 5 src/renderer/src/store/slices/settings/create-settings-slice.ts
@@ -311,5 +311,4 @@
 13 src/renderer/src/web/preload-api/preferences/web-settings-api.ts
 8 src/renderer/src/web/preload-api/preferences/web-ui-api.ts
 1 src/renderer/src/web/preload-api/preferences/web-ui-state.ts
-3 src/renderer/src/web/preload-api/workspaces/web-workspace-session-api.ts
-3 src/renderer/src/web/web-preload-api.ts
+2 src/renderer/src/web/web-preload-api.ts

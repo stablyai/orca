@@ -1,8 +1,8 @@
 /**
- * The general migration's orchestrator (D3a). Per distro it decides when the move driver runs:
- * on a trigger that already woke the distro (never a background boot, A1), previewing first,
+ * The general migration's orchestrator. Per distro it decides when the move driver runs:
+ * on a trigger that already woke the distro (never a background boot), previewing first,
  * deferring while terminals are busy, backing off on transient failures and parking what needs
- * the user. A finished move's distro is checked for R38 (unregistered or replaced). It never moves
+ * the user. A finished move's distro is checked for being unregistered or replaced. It never moves
  * anything itself; the driver and its journal own every move.
  */
 import type { WslMovePreview, WslMoveResult } from '../../../shared/wsl-move/wsl-move-driver-types'
@@ -133,7 +133,7 @@ export class WslMoveOrchestrator {
     const running = (async () => {
       try {
         // The user's Retry is their act on this distro: the driver's reads may start it, as a
-        // click would. Every other trigger stays under the background gates (A1).
+        // click would. Every other trigger stays under the background gates.
         await (trigger === 'user'
           ? this.ports.runAsUserAct(distro, () => this.step(key, distro, trigger))
           : this.step(key, distro, trigger))
@@ -265,7 +265,7 @@ export class WslMoveOrchestrator {
     return { record: this.recordFor(key, distro) }
   }
 
-  /** Startup R38, from the registry alone: a moved distro replaced while Orca was closed is offered. */
+  /** The startup replaced-distro check, from the registry alone: a moved distro replaced while Orca was closed is offered. */
   async recheckMovedDistros(): Promise<void> {
     this.retryLoad()
     await recheckWslMovedDistros({
@@ -326,7 +326,7 @@ export class WslMoveOrchestrator {
     ).then((end) => this.timers.afterStep(key, this.recordFor(key, distro), end, this.disposed))
   }
 
-  /** The user's own move from a project's menu finished: a parked choice no longer hides R38. */
+  /** The user's own move from a project's menu finished: a parked choice no longer hides the replaced-distro check. */
   userMoveCommitted(distro: string): void {
     this.choose(distro, (record) => applyWslMoveMenuMove(record, this.ports.now()))
   }

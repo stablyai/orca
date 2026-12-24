@@ -129,7 +129,7 @@ function textVars(env: Partial<Record<DirectorVar, unknown>>): { vars: Partial<R
 // DIRECTOR_FRONT_DOOR_HOSTS entries: ids never contain these, so commas, semicolons, whitespace,
 // quotes and brackets all separate. A JSON array of strings (["id1","id2"]) and a value pasted
 // with its surrounding quotes therefore read as the plain list.
-const FRONT_DOOR_HOSTS_SEPARATORS = /[\s,;"'\[\]]+/
+const FRONT_DOOR_HOSTS_SEPARATORS = /[\s,;"'[\]]+/
 
 export function parseDirectorConfig(input: Partial<Record<DirectorVar, unknown>>): { config: DirectorConfig | null; problems: string[] } {
   const { vars: env, notText } = textVars(input)
