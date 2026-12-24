@@ -238,7 +238,15 @@ it("carries a bot item's origin_ref onto the paired server when retrying a local
 
     const retried = await retryOnServer('req_item')
     expect(retried).toMatchObject({ state: 'ready', taskId: stopped.taskId })
-    const dispatchId = (retried as { dispatchId: string }).dispatchId
+    if (
+      !retried ||
+      typeof retried !== 'object' ||
+      !('dispatchId' in retried) ||
+      typeof retried.dispatchId !== 'string'
+    ) {
+      throw new Error('expected a server dispatch ID')
+    }
+    const { dispatchId } = retried
     expect(getRemoteDispatch(home.db, dispatchId)?.origin_ref).toBe('bot-item:uid_1')
     expect(lastServerStartPayload(home)).not.toHaveProperty('origin')
   })
