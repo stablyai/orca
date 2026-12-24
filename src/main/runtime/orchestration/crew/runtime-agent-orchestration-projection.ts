@@ -23,6 +23,23 @@ import {
   type DispatchSessionObserver
 } from '../workers/lifecycle/session-worker-liveness'
 
+type ProjectionScope = ReturnType<typeof createOrchestrationProjectionScope>
+type PersistedReads = Pick<ProjectionScope, 'task' | 'run' | 'paneRuns'>
+
+// A terminal can rebind between status updates. Reuse only the database reads, never
+// the previous scope's terminal resolver, session reader or time.
+const historicalReads = new WeakMap<OrchestrationDb, { generation: number; reads: PersistedReads }>()
+
+function historicalScope(db: OrchestrationDb, generation: number, scope: ProjectionScope) {
+  const cached = historicalReads.get(db)
+  if (cached && cached.generation === generation) {
+    return { ...scope, ...cached.reads }
+  }
+  const { task, run, paneRuns } = scope
+  historicalReads.set(db, { generation, reads: { task, run, paneRuns } })
+  return scope
+}
+
 export type RuntimeAgentOrchestrationDependencies = {
   /** Opens a per-pass dependency view bound to one TerminalIdentityReadContext. */
   openReadDependencies?(): RuntimeAgentOrchestrationDependencies
@@ -269,6 +286,7 @@ export class RuntimeAgentOrchestrationProjection {
     scope: ReturnType<typeof createOrchestrationProjectionScope>,
     deps: RuntimeAgentOrchestrationDependencies
   ) {
+    const history = historicalScope(db, generation, scope)
     return restoredSessionContexts(db, generation, scope.records, scope.resolve, (row, paneKey) =>
       composeOrchestrationDispatch(
         deps,
@@ -276,7 +294,7 @@ export class RuntimeAgentOrchestrationProjection {
         row.assignee_handle ?? '',
         db,
         { paneKey, deferAttention: true },
-        scope
+        history
       )
     )
   }
