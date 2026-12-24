@@ -6,6 +6,7 @@ import {
   type BotChangeKind,
   type BotChangeScope
 } from '../../../shared/bots/bot-change-scope'
+import type { RpcMethodName } from '../../../shared/rpc-contract/rpc-params-catalog.generated'
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { onBotsChanged } from './bots-changed-window-event'
@@ -34,7 +35,7 @@ const joinWanted = (a: Wanted | null, b: Wanted): Wanted =>
 
 /** `method` answers every bot's value on its host; `pick` takes them out of the answer. */
 export function createBotHostPerBotRead<T, Answer>(args: {
-  method: string
+  method: RpcMethodName
   /** The kinds of change that can move the values. */
   kinds: readonly BotChangeKind[]
   pick: (answer: Answer) => ByBot<T>
@@ -259,7 +260,7 @@ export type BotHostUnseenCounts = {
 
 /** `method` answers `{ unseen: Record<botId, number> }` for every bot on its host. */
 export function createBotHostUnseenCounts(
-  method: string,
+  method: RpcMethodName,
   kinds: readonly BotChangeKind[],
   ownershipFilter?: {
     readonly shouldReadBot?: (hostId: ExecutionHostId, botId: string) => boolean
