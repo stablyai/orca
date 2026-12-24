@@ -394,6 +394,11 @@
     }
   },
   "chat": {
+    "card": {
+      "savedForLater": "{{what}} für später gespeichert",
+      "moreOptions": "Weitere Optionen",
+      "notNow": "Nicht jetzt"
+    },
     "botContext": {
       "soulUpdated": "Seele aktualisiert",
       "bothUpdated": "Seele und Gedächtnis aktualisiert",
@@ -986,6 +991,14 @@
       "providerAccounts": "{{agent}}-Konto",
       "providerAccountsNote": "Ändert das Konto für alle Chats mit {{agent}} auf diesem Computer.",
       "accountOutUntil": "Limit erreicht bis {{time}}",
+      "continuesAt": "Geht weiter · {{time}}",
+      "continueAt": "Fortsetzen · {{time}}",
+      "continueOnReset": "Nach dem Zurücksetzen fortsetzen",
+      "sessionReached": "Sitzungslimit erreicht",
+      "weeklyReached": "Wochenlimit erreicht",
+      "weeklyModelReached": "Wochenlimit für das Modell erreicht",
+      "creditsReached": "Limit für zusätzliche Nutzung erreicht",
+      "limitReached": "Nutzungslimit erreicht",
       "accountPercentUsed": "{{value}} % verbraucht"
     },
     "useImageUpload": {
@@ -1140,6 +1153,14 @@
       "hint": "Fügt den markierten Text als Zitat in die Nachricht ein"
     },
     "botCards": {
+      "step": {
+        "asks": "Wartet auf dich",
+        "done": "Erledigt",
+        "current": "In Bearbeitung",
+        "stopped": "Pausiert",
+        "failed": "Fehlgeschlagen",
+        "todo": "Noch nicht begonnen"
+      },
       "request": {
         "notSentTo": "Nicht gesendet an",
         "asked": "Anfrage an",
@@ -8635,6 +8656,8 @@
       "generic": "Etwas ist schiefgelaufen. Versuche es erneut."
     },
     "firstScreen": {
+      "settingUp": "{{name}} wird eingerichtet",
+      "fewMoments": "Das dauert einen Moment.",
       "stepCreate": "Bot erstellen",
       "stepReply": "Erste Nachricht",
       "retryFailed": "Erneuter Versuch nicht möglich. Versuche es gleich noch einmal.",

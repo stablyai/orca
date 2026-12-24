@@ -394,6 +394,11 @@
     }
   },
   "chat": {
+    "card": {
+      "savedForLater": "{{what}} を後で確認できるように保存しました",
+      "moreOptions": "その他のオプション",
+      "notNow": "後で"
+    },
     "botContext": {
       "soulUpdated": "ソウルを更新しました",
       "bothUpdated": "ソウルとメモリーを更新しました",
@@ -982,6 +987,14 @@
       "providerAccounts": "{{agent}} アカウント",
       "providerAccountsNote": "このコンピュータ上のすべての {{agent}} チャットで使用するアカウントが変わります。",
       "accountOutUntil": "上限に到達 · {{time}} に再開可能",
+      "continuesAt": "{{time}} に再開予定",
+      "continueAt": "{{time}} に再開",
+      "continueOnReset": "リセット後に再開",
+      "sessionReached": "セッションの上限に達しました",
+      "weeklyReached": "週間の上限に達しました",
+      "weeklyModelReached": "モデル別の週間上限に達しました",
+      "creditsReached": "追加使用量の上限に達しました",
+      "limitReached": "使用量の上限に達しました",
       "accountPercentUsed": "{{value}}% 使用済み"
     },
     "useImageUpload": {
@@ -1136,6 +1149,14 @@
       "hint": "選択したテキストを引用としてメッセージに追加します"
     },
     "botCards": {
+      "step": {
+        "asks": "あなたの操作待ち",
+        "done": "完了",
+        "current": "進行中",
+        "stopped": "一時停止中",
+        "failed": "失敗",
+        "todo": "未開始"
+      },
       "request": {
         "notSentTo": "未送信の依頼先",
         "asked": "質問先",
@@ -8631,6 +8652,8 @@
       "generic": "問題が発生しました。再試行してください。"
     },
     "firstScreen": {
+      "settingUp": "{{name}} を設定中",
+      "fewMoments": "少し時間がかかります。",
       "stepCreate": "ボットを作成",
       "startAgent": "{{agent}} を起動",
       "stepReply": "最初のメッセージ",
