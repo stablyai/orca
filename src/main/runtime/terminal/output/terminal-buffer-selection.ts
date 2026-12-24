@@ -36,6 +36,7 @@ export abstract class OrcaRuntimeWithSerializeTerminalBufferFromAvailableState e
     pendingEscapeTailAnsi?: string
     kittyKeyboardFlags?: number
     terminalOwner?: 'shell'
+    mode2031Subscribed?: boolean
   } | null> {
     const restoredSnapshot = await this.serializePreferredRestoredTerminalBuffer(ptyId, opts)
     if (restoredSnapshot) {

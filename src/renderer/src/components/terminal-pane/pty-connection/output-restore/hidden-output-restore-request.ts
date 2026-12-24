@@ -130,6 +130,7 @@ export function bindHiddenOutputRestoreRequest(session: ConnectPanePtySession): 
         // Captured before the fetch: the snapshot can only cover drops main reported by now.
         const coveredDropEpisode: number | null = session.hiddenOutputRestoreLatestDropEpisode
         session.hiddenOutputRestoreNeeded = false
+        const mode2031DecisionsAtRequest: number = session.mode2031LiveDecisions
         let snapshotResult: HiddenOutputSnapshotResult
         try {
           snapshotResult = await session.serializeHiddenOutputSnapshot(currentPtyId, {
@@ -206,7 +207,7 @@ export function bindHiddenOutputRestoreRequest(session: ConnectPanePtySession): 
         session.hiddenOutputRestoreRemoteOutcomeAttempts = 0
         session.hiddenOutputRestoreLocalGateAttempts = 0
         restoreIterations += 1
-        await session.applyMainBufferSnapshot(snapshot)
+        await session.applyMainBufferSnapshot(snapshot, mode2031DecisionsAtRequest)
         if (
           session.disposed ||
           session.hiddenOutputRestoreGeneration !== restoreGeneration ||

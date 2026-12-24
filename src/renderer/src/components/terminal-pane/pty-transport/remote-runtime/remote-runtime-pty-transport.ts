@@ -78,7 +78,10 @@ import type {
   PtyTransport,
   PtyTransportRecoveryState
 } from '../pty-transport-types'
-import { createPtyOutputProcessor } from '../output/pty-output-processor'
+import {
+  createPtyOutputProcessor,
+  type ProcessPtyOutputOptions
+} from '../output/pty-output-processor'
 import { localizeWslDistroHoldText } from '@/runtime/hosts/wsl/wsl-distro-hold-copy'
 import { isSshSessionGoneError } from '../host-ownership/ssh-session-gone-verdict'
 import {
@@ -678,13 +681,16 @@ export function createRemoteRuntimePtyTransport(
   ): void => {
     outputProcessor.processData(data, storedCallbacks, undefined, meta)
   }
-  // Why flagged: only pushed snapshots are buffered for this pty during a shutdown.
-  const shutdownReplayHandler = (data: string): void => {
-    outputProcessor.processData(data, storedCallbacks, {
+  // Why flagged: only pushed snapshots are buffered for this pty during a shutdown; they keep their own metadata.
+  const shutdownReplayHandler = (
+    data: string,
+    options: ProcessPtyOutputOptions = {
       replayingBufferedData: true,
       suppressAttentionEvents: true,
       carriesNormalBuffer: true
-    })
+    }
+  ): void => {
+    outputProcessor.processData(data, storedCallbacks, options)
   }
   const shutdownLifecycle = {
     pause: outputProcessor.pausePendingSideEffects,
@@ -3293,10 +3299,7 @@ export function createRemoteRuntimePtyTransport(
           if ((data || meta?.pendingEscapeTailAnsi) && isCurrentSubscription()) {
             // Why printable: a host model holding only mode/cursor bytes paints a cursor-only pane.
             subscriptionSnapshotHadContent ||= restoredSnapshotPaintsPrintableContent({ data })
-            if (subscribedPtyId && bufferPtyShutdownReplayData(subscribedPtyId, data)) {
-              return
-            }
-            outputProcessor.processData(data, storedCallbacks, {
+            const replayOptions: ProcessPtyOutputOptions = {
               replayingBufferedData: true,
               suppressAttentionEvents: true,
               ...(meta?.pendingEscapeTailAnsi
@@ -3327,7 +3330,15 @@ export function createRemoteRuntimePtyTransport(
                 : {}),
               ...(meta?.carriesHistory ? { carriesHistory: true } : {}),
               carriesNormalBuffer: true
-            })
+            }
+            // A shutdown that rolls back replays the image later; its 2031 state may be the only record of a withdrawal.
+            if (
+              subscribedPtyId &&
+              bufferPtyShutdownReplayData(subscribedPtyId, data, replayOptions)
+            ) {
+              return
+            }
+            outputProcessor.processData(data, storedCallbacks, replayOptions)
           }
         },
         onOutputPauseCapability: () => {

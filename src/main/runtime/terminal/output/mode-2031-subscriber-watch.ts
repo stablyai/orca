@@ -56,14 +56,17 @@ export async function readMode2031Subscriber(
   return mode2031SubscriberFromObservation(ptyId, inspection.foregroundObservation)
 }
 
-/** DECRST 2031 for main's model, behind the bytes already queued so DECRQM answers in parse order up to here.
- *  Set directly, not written: bytes would break an escape the stream left unfinished, and a later DECSET still wins. */
-export function retireHeadlessMode2031(state: RuntimeHeadlessTerminal | undefined): void {
+/** Mode 2031 for main's model, behind the bytes already queued so DECRQM answers in parse order up to here.
+ *  Set directly, not written: bytes would break an escape the stream left unfinished, and later bytes still win. */
+export function setHeadlessMode2031(
+  state: RuntimeHeadlessTerminal | undefined,
+  subscribed: boolean
+): void {
   if (!state) {
     return
   }
   state.writeChain = state.writeChain
-    .then(() => state.emulator.setColorSchemeUpdatesMode(false))
+    .then(() => state.emulator.setColorSchemeUpdatesMode(subscribed))
     .catch(() => {})
 }
 

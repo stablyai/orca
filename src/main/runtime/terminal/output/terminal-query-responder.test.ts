@@ -412,6 +412,22 @@ describe('mode 2031 DECRQM', () => {
     await settle(runtime, 'pty-2031-restart')
     expect(replies.map((reply) => reply.data)).toEqual(['\x1b[?2031;1$y'])
   })
+
+  it('answers set when output during the reattach built the model before the seed', async () => {
+    const { runtime, replies } = createResponderRuntime()
+    markHiddenRendererPty('pty-2031-live-first')
+
+    runtime.onPtyData('pty-2031-live-first', 'output while reattaching\r\n', Date.now())
+    seedHeadlessTerminalFromSpawnResult(runtime, {
+      id: 'pty-2031-live-first',
+      isReattach: true,
+      snapshot: 'restored prompt',
+      snapshotMode2031Subscribed: true
+    })
+    runtime.onPtyData('pty-2031-live-first', DECRQM_2031, Date.now())
+    await settle(runtime, 'pty-2031-live-first')
+    expect(replies.map((reply) => reply.data)).toEqual(['\x1b[?2031;1$y'])
+  })
 })
 
 describe('mode 2031 subscriber leaving the foreground', () => {

@@ -319,7 +319,7 @@ export abstract class OrcaRuntimeWithNotifyRemoteTerminalViewPresenceChanged ext
     opts: { scrollbackRows?: number } = {}
   ): Promise<RuntimeTerminalBufferSnapshot | null> {
     const snapshot = await this.serializeTerminalBufferFromAvailableState(ptyId, opts)
-    return snapshot && { ...snapshot, mode2031Subscribed: this.isPtyMode2031Subscribed(ptyId) }
+    return snapshot && this.withMode2031AtImage(ptyId, snapshot)
   }
 
   async serializeAuthoritativeTerminalBuffer(
@@ -331,7 +331,7 @@ export abstract class OrcaRuntimeWithNotifyRemoteTerminalViewPresenceChanged ext
       retireOnTimeout: true
     })
     if (providerSnapshot) {
-      return { ...providerSnapshot, mode2031Subscribed: this.isPtyMode2031Subscribed(ptyId) }
+      return this.withMode2031AtImage(ptyId, providerSnapshot)
     }
     return this.serializeTerminalBuffer(ptyId, opts)
   }

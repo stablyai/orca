@@ -72,23 +72,27 @@ export function bindHiddenOutputRestoreSnapshot(session: ConnectPanePtySession):
     window.api.pty.ackHiddenOutputRestoreApplied?.(ptyId, hiddenDropEpisode ?? undefined)
   }
 
-  session.applyMainBufferSnapshot = async function (snapshot: {
-    data: string
-    frameRestoreAnsi?: string
-    cols: number
-    rows: number
-    seq?: number
-    pendingDeliveryStartSeq?: number
-    alternateScreen?: boolean
-    scrollbackAnsi?: string
-    carriesNormalBuffer?: boolean
-    pendingEscapeTailAnsi?: string
-    kittyKeyboardFlags?: number
-    terminalOwner?: 'shell'
-    lastTitle?: string
-    colorState?: TerminalColorState
-    mode2031Subscribed?: boolean
-  }): Promise<void> {
+  session.applyMainBufferSnapshot = async function (
+    snapshot: {
+      data: string
+      frameRestoreAnsi?: string
+      cols: number
+      rows: number
+      seq?: number
+      pendingDeliveryStartSeq?: number
+      alternateScreen?: boolean
+      scrollbackAnsi?: string
+      carriesNormalBuffer?: boolean
+      pendingEscapeTailAnsi?: string
+      kittyKeyboardFlags?: number
+      terminalOwner?: 'shell'
+      lastTitle?: string
+      colorState?: TerminalColorState
+      mode2031Subscribed?: boolean
+    },
+    /** session.mode2031LiveDecisions when the snapshot was requested; a decision since (a retirement, scanned bytes) is newer than its 2031 state. */
+    mode2031DecisionsAtRequest: number
+  ): Promise<void> {
     const restorePtyId = session.transport.getPtyId()
     const restoreGeneration = session.hiddenOutputRestoreGeneration
     if (session.hiddenOutputSnapshotScrollRestore) {
@@ -192,7 +196,11 @@ export function bindHiddenOutputRestoreSnapshot(session: ConnectPanePtySession):
           // The image cannot carry palette mutations the program made while this pane missed its bytes.
           writeTerminalColorState(session.pane.terminal, snapshot.colorState)
           // A withdrawal or subscribe inside the bytes this pane missed is only visible in the owner's state.
-          if (snapshot.mode2031Subscribed !== undefined && restorePtyId) {
+          if (
+            snapshot.mode2031Subscribed !== undefined &&
+            restorePtyId &&
+            session.mode2031LiveDecisions === mode2031DecisionsAtRequest
+          ) {
             session.restoreMode2031Subscription(restorePtyId, snapshot.mode2031Subscribed)
           }
           if (snapshot.pendingEscapeTailAnsi) {

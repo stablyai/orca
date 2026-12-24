@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { Terminal } from '@xterm/xterm'
 import type { TerminalSideEffectBatch } from '../../../../../../shared/terminal/output/terminal-side-effect-facts'
 import {
   INITIAL_MODE_2031_REPLY_SCAN_STATE,
@@ -112,6 +113,24 @@ function installPaneDecrqm(session: ConnectPanePtySession): () => string | undef
     void query?.([2031])
     return replies.pop()
   }
+}
+
+/** A visible pane whose real xterm parses its output and answers DECRQM. */
+function mountPaneWithXterm(ptyId: string, subscribed: boolean) {
+  const pane = mountPane(ptyId)
+  const terminal = new Terminal({ allowProposedApi: true })
+  // The session is an open bag; these installers read only the pane's id and terminal.
+  Reflect.set(pane.session, 'pane', { id: 1, terminal })
+  const replies: string[] = []
+  pane.session.terminalCapabilityRepliesDisposable = installMode2031StatusQueryReplies({
+    parser: terminal.parser,
+    sendInput: (data) => void replies.push(data),
+    isReplaying: () => false,
+    subscribed
+  })
+  const write = (data: string): Promise<void> =>
+    new Promise((resolve) => terminal.write(data, resolve))
+  return { ...pane, terminal, replies, write }
 }
 
 beforeEach(() => {
@@ -232,9 +251,9 @@ describe('mode-2031 subscription across reattach, park and reveal', () => {
     pane.session.restoreMode2031Subscription('pty-visible-withdraw', true)
     expect(pane.sent).toEqual([DARK])
     expect(askDecrqm()).toBe('\x1b[?2031;1$y')
-    // The pane is not hidden-gated, yet the fact must still clear what the restore re-seeded.
+    // The pane is not hidden-gated, yet the fact must still clear what the restore re-seeded; its DECRQM answer
+    // moves when the withdrawal's bytes parse.
     pane.session.handleMode2031UnsubscribeFact()
-    expect(askDecrqm()).toBe('\x1b[?2031;2$y')
 
     appearance.prefersDark = false
     pane.pushAppearance()
@@ -282,6 +301,43 @@ describe('mode-2031 subscription across reattach, park and reveal', () => {
     expect(pane.sent).toEqual([])
     pane.session.dropSideEffectFactConsumer()
   })
+
+  it('answers a query ahead of a withdrawal in its chunk as set, though the fact came first', async () => {
+    const pane = mountPaneWithXterm('pty-query-first', true)
+    // Main sends the chunk's facts before its bytes.
+    pane.session.handleMode2031UnsubscribeFact()
+    await pane.write('\x1b[?2031$p\x1b[?2031l')
+    await pane.write('\x1b[?2031$p')
+    expect(pane.replies).toEqual(['\x1b[?2031;1$y', '\x1b[?2031;2$y'])
+  })
+
+  it('answers from a restored image after the older output still queued ahead of it', async () => {
+    const pane = mountPaneWithXterm('pty-queued-withdraw', false)
+    // An earlier chunk's withdrawal has not parsed when the image (owner: subscribed) arrives.
+    pane.terminal.write('\x1b[?2031h\x1b[?2031l')
+    pane.session.restoreMode2031Subscription('pty-queued-withdraw', true)
+    await pane.write('\x1b[?2031$p')
+    expect(pane.replies).toEqual(['\x1b[?2031;1$y'])
+  })
+
+  it.each(['bytes', 'a fact'])(
+    'still owes a remounted pane the flip its program missed when %s repeat the subscription',
+    (source) => {
+      const before = mountPane('pty-repeat')
+      before.session.observeLiveMode2031Chunk('\x1b[?2031h')
+      before.session.disposed = true
+      appearance.prefersDark = false
+
+      const remounted = mountPane('pty-repeat')
+      if (source === 'bytes') {
+        remounted.session.observeLiveMode2031Chunk('\x1b[?2031h')
+      } else {
+        remounted.session.handleMode2031SubscribeFact()
+      }
+      remounted.session.restoreMode2031Subscription('pty-repeat', true)
+      expect(remounted.sent).toEqual([LIGHT])
+    }
+  )
 
   it('keeps a live subscription’s seed when a snapshot restore lands after it', () => {
     const pane = mountPane('pty-live-first')

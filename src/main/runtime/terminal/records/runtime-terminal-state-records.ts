@@ -239,8 +239,9 @@ export type RuntimePtyTitleTrackerEntry = {
   /** The last observed title, so a program's activity change can re-classify it. */
   lastTitle: { raw: string; normalized: string } | null
   /** The program's standing DECSET 2031 subscription. Lives with the tracker, so exit and a
-   *  reused id's new process drop it; viewers re-seed from it on (re)attach. */
-  mode2031Subscribed: boolean
+   *  reused id's new process drop it; viewers re-seed from it on (re)attach. Undefined until
+   *  main reads a decision (bytes, a daemon fact, a retirement or a reattach seed). */
+  mode2031Subscribed?: boolean
 }
 
 export type RuntimeHeadlessTerminal = {

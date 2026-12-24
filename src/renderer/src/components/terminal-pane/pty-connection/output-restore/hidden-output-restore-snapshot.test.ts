@@ -1,5 +1,5 @@
 import { Terminal } from '@xterm/headless'
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { TerminalKittyKeyboardModeTracker } from '../../../../../../shared/terminal/protocol/input-modes/terminal-kitty-keyboard-mode-tracker'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 import { bindSnapshotKittyKeyboardModes } from '../emulation/snapshot-kitty-keyboard-modes'
@@ -61,6 +61,50 @@ it.each([
       await session.applyMainBufferSnapshot({ data: snapshotData, cols: 80, rows: 24 })
       await writeHeadlessTerminal(term, replay.join(''))
       expect(term.modes.sendFocusMode).toBe(focusReporting)
+    } finally {
+      term.dispose()
+    }
+  }
+)
+
+it.each([
+  { name: 'nothing decided since the request', decisionsSinceRequest: 0, restored: true },
+  { name: 'a retirement since the request', decisionsSinceRequest: 1, restored: false }
+])(
+  'restores the image’s 2031 state only while it is the newest: $name',
+  async ({ decisionsSinceRequest, restored }) => {
+    const term = new Terminal({ allowProposedApi: true })
+    const kittyKeyboardModes = new TerminalKittyKeyboardModeTracker()
+    kittyKeyboardModes.reset()
+    const restoreMode2031Subscription = vi.fn()
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the replay step of the restore reads only these fields; the coordinator skips the post-restore fit.
+    const session = {
+      disposed: false,
+      pane: { id: 1, terminal: term },
+      deps: { isVisibleRef: { current: false } },
+      transport: { getPtyId: () => 'pty-1' },
+      hiddenOutputRestoreGeneration: 0,
+      hiddenOutputSnapshotScrollRestore: null,
+      hiddenRendererStateDirty: true,
+      kittyKeyboardModes,
+      structuralReplayCoordinator: { run: async (restore: () => Promise<void>) => restore() },
+      recordRendererOrderedSeq: () => {},
+      hasLiveAgentReattachStatusOrTitleSignal: () => false,
+      isPaneOnAlternateScreen: () => false,
+      mode2031LiveDecisions: 3,
+      restoreMode2031Subscription
+    } as unknown as ConnectPanePtySession
+    bindFreshSpawnFollowReset(session)
+    bindSnapshotKittyKeyboardModes(session)
+    bindHiddenOutputRestoreSnapshot(session)
+    session.writeReplayData = () => {}
+    try {
+      // The snapshot was requested before main retired the subscription its image still holds.
+      await session.applyMainBufferSnapshot(
+        { data: 'tui frame', cols: 80, rows: 24, mode2031Subscribed: true },
+        3 - decisionsSinceRequest
+      )
+      expect(restoreMode2031Subscription).toHaveBeenCalledTimes(restored ? 1 : 0)
     } finally {
       term.dispose()
     }

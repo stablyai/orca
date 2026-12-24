@@ -38,6 +38,7 @@ export abstract class OrcaRuntimeWithSerializeHeadlessTerminalBuffer extends Orc
     scrollbackAnsi?: string
     kittyKeyboardFlags?: number
     terminalOwner?: 'shell'
+    mode2031Subscribed?: boolean
     // Restore dangling escapes last, after resets, so the next live chunk completes them (#7329).
     pendingEscapeTailAnsi?: string
   } | null> {
@@ -79,6 +80,10 @@ export abstract class OrcaRuntimeWithSerializeHeadlessTerminalBuffer extends Orc
               ? { kittyKeyboardFlags: snapshot.modes.kittyKeyboardFlags }
               : {}),
             ...(terminalOwner ? { terminalOwner } : {}),
+            // Read with the image, so it describes this seq; main's model also carries retirements.
+            ...(typeof snapshot.modes?.colorSchemeUpdates === 'boolean'
+              ? { mode2031Subscribed: snapshot.modes.colorSchemeUpdates }
+              : {}),
             // Alt snapshots must preserve xterm history used for TUI scroll-up after tab return.
             alternateScreen: snapshot.modes?.alternateScreen ?? state.emulator.isAlternateScreen,
             // Do not fold into data: the restorer's later reset would abort this partial escape.

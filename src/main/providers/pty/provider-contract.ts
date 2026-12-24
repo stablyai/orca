@@ -50,6 +50,8 @@ export type PtyProviderBufferSnapshot = {
   kittyKeyboardFlags?: number
   /** Ordered ownership evidence proven at this snapshot's `seq`. */
   terminalOwner?: TerminalOwner
+  /** DECSET 2031 as the provider's emulator held it at this `seq`; absent is unknown. */
+  mode2031Subscribed?: boolean
 }
 
 export type PtyHistorySeed = {

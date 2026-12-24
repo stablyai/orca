@@ -91,7 +91,10 @@ export abstract class DaemonPtyBufferSnapshots extends DaemonPtySessionControl {
       alternateScreen: snapshot.modes.alternateScreen,
       // Preserve known zero keyboard flags; absence means the source cannot report them.
       ...(kittyKeyboardFlags !== undefined ? { kittyKeyboardFlags } : {}),
-      ...(snapshot.terminalOwner ? { terminalOwner: snapshot.terminalOwner } : {})
+      ...(snapshot.terminalOwner ? { terminalOwner: snapshot.terminalOwner } : {}),
+      ...(typeof snapshot.modes.colorSchemeUpdates === 'boolean'
+        ? { mode2031Subscribed: snapshot.modes.colorSchemeUpdates }
+        : {})
     }
   }
 

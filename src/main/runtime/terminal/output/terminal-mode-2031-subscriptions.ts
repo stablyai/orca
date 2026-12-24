@@ -3,7 +3,7 @@ import type { TerminalSideEffectFact } from '../../../../shared/terminal/output/
 import {
   Mode2031SubscriberWatch,
   readMode2031Subscriber,
-  retireHeadlessMode2031
+  setHeadlessMode2031
 } from './mode-2031-subscriber-watch'
 
 export abstract class OrcaRuntimeWithMode2031Subscriptions extends OrcaRuntimeWithScheduleWaitBlockedCheck {
@@ -22,7 +22,7 @@ export abstract class OrcaRuntimeWithMode2031Subscriptions extends OrcaRuntimeWi
       }
       // The daemon scans the same bytes (as authority or shadow), so it drops its deferred decision too.
       this.ptyController?.retireMode2031Pending?.(ptyId)
-      retireHeadlessMode2031(this.headlessTerminals.get(ptyId))
+      setHeadlessMode2031(this.headlessTerminals.get(ptyId), false)
       this.recordTerminalSideEffectFact(ptyId, { kind: '2031-retired' })
     }
   })
@@ -51,10 +51,30 @@ export abstract class OrcaRuntimeWithMode2031Subscriptions extends OrcaRuntimeWi
     return this.ptyTitleTrackersByPtyId.get(ptyId)?.mode2031Subscribed === true
   }
 
+  /** Only the emulator that drew an image can say what 2031 was at its seq; a renderer image says nothing.
+   *  A daemon's emulator never hears of a retirement, so main's record vetoes it. A disagreement otherwise
+   *  means main has not read the image's bytes yet, and their fact follows; it only errs toward unsubscribed. */
+  protected withMode2031AtImage<T extends { mode2031Subscribed?: boolean }>(
+    ptyId: string,
+    snapshot: T
+  ): T {
+    return snapshot.mode2031Subscribed === true && !this.isPtyMode2031Subscribed(ptyId)
+      ? { ...snapshot, mode2031Subscribed: false }
+      : snapshot
+  }
+
   /** A restarted main learns a standing subscription from the daemon's emulator on reattach.
    *  Only a proven subscription seeds: a resumed or older daemon's silence is not a withdrawal. */
   seedPtyMode2031Subscription(ptyId: string): void {
-    this.getOrCreatePtyTitleTrackerEntry(ptyId).mode2031Subscribed = true
+    const entry = this.getOrCreatePtyTitleTrackerEntry(ptyId)
+    // Main's own record is newer than the daemon's emulator, which never hears of a retirement and can
+    // predate a withdrawal or reset main already read; it also keeps the subscriber main watched subscribe.
+    if (entry.mode2031Subscribed !== undefined) {
+      return
+    }
+    entry.mode2031Subscribed = true
+    // Output that arrived during the reattach may already have built main's model, which no seed rewrites.
+    setHeadlessMode2031(this.headlessTerminals.get(ptyId), true)
     this.mode2031Subscribers.noteRestored(ptyId)
   }
 }

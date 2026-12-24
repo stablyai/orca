@@ -8,7 +8,7 @@ export function seedHeadlessTerminalFromSpawnResult(
   result: PtySpawnResult
 ): void {
   if (runtime && result.snapshotMode2031Subscribed) {
-    // Seed even with a ready renderer serializer: a restarted main's tracker starts unsubscribed.
+    // Seed even with a ready renderer serializer: a restarted main's tracker starts with no 2031 record.
     runtime.seedPtyMode2031Subscription(result.id)
   }
   if (!runtime || (result.isReattach === true && rendererSerializerReadiness.has(result.id))) {

@@ -1,10 +1,13 @@
 import { clearPreHandlerPtyState, drainPreHandlerPtyData } from '../delivery/pty-pre-handler-buffer'
 import type { PtyDataMeta } from '../delivery/pty-dispatcher'
+import type { ProcessPtyOutputOptions } from '../output/pty-output-processor'
 import { PtyShutdownOutputQueue, type PtyShutdownOutputEvent } from './pty-shutdown-output-queue'
 
 export const ptyDataHandlers = new Map<string, (data: string, meta?: PtyDataMeta) => void>()
 export const ptyDataSidecars = new Map<string, Set<(data: string) => void>>()
-export const ptyReplayHandlers = new Map<string, (data: string) => void>()
+type PtyReplayHandler = (data: string, options?: ProcessPtyOutputOptions) => void
+
+export const ptyReplayHandlers = new Map<string, PtyReplayHandler>()
 export const ptyExitHandlers = new Map<string, (code: number) => void>()
 export const ptyTeardownHandlers = new Map<string, () => void>()
 export const ptyShutdownLifecycleHandlers = new Map<
@@ -15,7 +18,7 @@ export const ptyShutdownLifecycleHandlers = new Map<
 export type PtyDataHandlerShutdownSnapshot = {
   ptyId: string
   dataHandler?: (data: string, meta?: PtyDataMeta) => void
-  replayHandler?: (data: string) => void
+  replayHandler?: PtyReplayHandler
   teardownHandler?: () => void
   commit: () => void
   rollback: () => void
@@ -26,7 +29,7 @@ type PendingPtyHandlerShutdown = {
   committed: boolean
   outputQueue: PtyShutdownOutputQueue
   dataHandler?: (data: string, meta?: PtyDataMeta) => void
-  replayHandler?: (data: string) => void
+  replayHandler?: PtyReplayHandler
   teardownHandler?: () => void
   lifecycleHandler?: { pause: () => void; rollback: () => void; commit: () => void }
 }
@@ -89,8 +92,12 @@ export function isPtyDataHandlerShutdownPending(ptyId: string): boolean {
   return pendingPtyHandlerShutdowns.has(ptyId)
 }
 
-export function bufferPtyShutdownReplayData(ptyId: string, data: string): boolean {
-  return bufferPtyShutdownOutput(ptyId, { kind: 'replay', data })
+export function bufferPtyShutdownReplayData(
+  ptyId: string,
+  data: string,
+  options?: ProcessPtyOutputOptions
+): boolean {
+  return bufferPtyShutdownOutput(ptyId, { kind: 'replay', data, ...(options ? { options } : {}) })
 }
 
 export function bufferPtyShutdownData(ptyId: string, data: string, meta?: PtyDataMeta): boolean {
@@ -183,10 +190,10 @@ function deliverShutdownEvent(
   ptyId: string,
   event: PtyShutdownOutputEvent,
   dataHandler: (data: string, meta?: PtyDataMeta) => void,
-  replayHandler: (data: string) => void
+  replayHandler: PtyReplayHandler
 ): void {
   if (event.kind === 'replay') {
-    replayHandler(event.data)
+    replayHandler(event.data, event.options)
     return
   }
   dataHandler(event.data, event.meta)

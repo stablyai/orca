@@ -1,13 +1,15 @@
 import { TERMINAL_SCROLLBACK_SESSION_BUFFER_BYTE_LIMIT } from '../../../../../../shared/terminal/replay/terminal-scrollback-limits'
 import { clampUtf8Tail } from '../delivery/pty-eager-buffer-clamp'
 import type { PtyDataMeta } from '../delivery/pty-dispatcher'
+import type { ProcessPtyOutputOptions } from '../output/pty-output-processor'
 
 const EVENT_CHUNK_SIZE = 64
 const COMPACTION_MIN_HEAD_CHUNKS = 64
 
 export type PtyShutdownOutputEvent =
   | { kind: 'data'; data: string; meta?: PtyDataMeta }
-  | { kind: 'replay'; data: string }
+  /** options: the image's own metadata, which a rollback must replay with it. */
+  | { kind: 'replay'; data: string; options?: ProcessPtyOutputOptions }
 
 type PtyShutdownOutputChunk = {
   events: (PtyShutdownOutputEvent | undefined)[]

@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+import type { PtyProviderBufferSnapshot } from '../../../providers/pty/provider-contract'
 import { OrcaRuntimeService } from '../../orca-runtime'
 import { seedHeadlessTerminalFromSpawnResult } from '../../../ipc/pty/pane/terminal-spawn-restore'
 import { registerBoundPty } from '../layout/bind-first-pane.test-fixture'
@@ -143,6 +144,86 @@ describe('mode-2031 subscription held by the PTY owner', () => {
     })
     await settleReads()
     expect(snapshotSubscribed(runtime, 'pty-restarted-shell')).toBe(false)
+  })
+
+  it('keeps a withdrawal read during the reattach over the daemon’s older flag', () => {
+    const runtime = new OrcaRuntimeService()
+    runtime.onPtyData('pty-live-withdraw', '\x1b[?2031l$ ', 1)
+    seedHeadlessTerminalFromSpawnResult(runtime, {
+      id: 'pty-live-withdraw',
+      isReattach: true,
+      snapshotMode2031Subscribed: true
+    })
+    expect(snapshotSubscribed(runtime, 'pty-live-withdraw')).toBe(false)
+  })
+
+  it('keeps the shell’s own subscription across a reattach this main watched it make', async () => {
+    const runtime = runtimeWithForeground({ current: SHELL })
+    runtime.onPtyData('pty-fish-reattach', '\x1b[?2031h', 1)
+    await settleReads()
+
+    // A reload reattaches the PTY; the daemon's emulator still reports the subscription.
+    seedHeadlessTerminalFromSpawnResult(runtime, {
+      id: 'pty-fish-reattach',
+      isReattach: true,
+      snapshotMode2031Subscribed: true
+    })
+    await settleReads()
+    expect(snapshotSubscribed(runtime, 'pty-fish-reattach')).toBe(true)
+  })
+
+  it('keeps a retired subscription retired across a reattach while another program is in front', async () => {
+    const front: { current: typeof SHELL | typeof TUI } = { current: TUI }
+    const runtime = runtimeWithForeground(front)
+    runtime.onPtyData('pty-retired-reattach', '\x1b[?2031h', 1)
+    await settleReads()
+    front.current = SHELL
+    runtime.emitDaemonPtyTransientFact('pty-retired-reattach', {
+      kind: 'command-finished',
+      exitCode: 137
+    })
+    await settleReads()
+
+    // Another program now holds the foreground; the daemon's emulator never heard of the retirement.
+    front.current = { kind: 'non-shell', name: 'vim', pgid: 300 }
+    seedHeadlessTerminalFromSpawnResult(runtime, {
+      id: 'pty-retired-reattach',
+      isReattach: true,
+      snapshotMode2031Subscribed: true
+    })
+    await settleReads()
+    expect(snapshotSubscribed(runtime, 'pty-retired-reattach')).toBe(false)
+  })
+
+  it('publishes a daemon image’s own 2031 state, which main’s record can only veto', async () => {
+    const runtime = new OrcaRuntimeService()
+    runtime.onPtyData('pty-image', '\x1b[?2031h', 1)
+    const image = { data: 'image', cols: 80, rows: 24, seq: 5, source: 'headless' as const }
+    const provider = vi.spyOn(
+      runtime as unknown as {
+        serializeProviderTerminalBuffer: () => Promise<PtyProviderBufferSnapshot | null>
+      },
+      'serializeProviderTerminalBuffer'
+    )
+
+    // The image already holds a withdrawal main has not read yet.
+    provider.mockResolvedValueOnce({ ...image, mode2031Subscribed: false })
+    expect(
+      (await runtime.serializeAuthoritativeTerminalBuffer('pty-image'))?.mode2031Subscribed
+    ).toBe(false)
+
+    // An older daemon reports nothing: the image's 2031 state is unknown, not main's.
+    provider.mockResolvedValueOnce(image)
+    expect(await runtime.serializeAuthoritativeTerminalBuffer('pty-image')).not.toHaveProperty(
+      'mode2031Subscribed'
+    )
+
+    // Main's record says unsubscribed (here a withdrawal; a retirement never reaches the daemon's emulator).
+    runtime.onPtyData('pty-image', '\x1b[?2031l', 2)
+    provider.mockResolvedValueOnce({ ...image, mode2031Subscribed: true })
+    expect(
+      (await runtime.serializeAuthoritativeTerminalBuffer('pty-image'))?.mode2031Subscribed
+    ).toBe(false)
   })
 
   it('keeps a restarted main’s subscription while a program holds the foreground', async () => {
