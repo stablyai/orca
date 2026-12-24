@@ -39,37 +39,46 @@ function guestFaviconReadScript(iconUrl: string): string {
 
 /** Reads dropped same-origin icons inside the guest; each icon once, unless the read failed. */
 export class BrowserGuestFaviconReader {
-  private readonly cache = new BoundedMap<string, Promise<string | null>>({
-    maxEntries: MAX_CACHED_GUEST_FAVICONS
-  })
-  private unanswered = 0
+  private readonly icons = new BoundedMap<string, string>({ maxEntries: MAX_CACHED_GUEST_FAVICONS })
+  private readonly unanswered = new Map<string, Promise<string | null>>()
 
   constructor(private readonly execute: (script: string) => Promise<unknown>) {}
 
   read(iconUrl: string): Promise<string | null> {
-    const cached = this.cache.get(iconUrl)
-    if (cached) {
-      return cached
+    const icon = this.icons.get(iconUrl)
+    if (icon) {
+      return Promise.resolve(icon)
     }
-    if (this.unanswered >= MAX_UNANSWERED_GUEST_FAVICON_READS) {
+    const pending = this.unanswered.get(iconUrl)
+    if (pending) {
+      return pending
+    }
+    if (this.unanswered.size >= MAX_UNANSWERED_GUEST_FAVICON_READS) {
       return Promise.resolve(null)
     }
-    this.unanswered += 1
     // Timed here, not in the page: a navigation can discard the script and its timers unanswered.
-    const answer = withTimeout(
+    const answer: Promise<string | null> = withTimeout(
       this.execute(guestFaviconReadScript(iconUrl)).then(validatedGuestFaviconDataUrl),
       GUEST_FAVICON_READ_TIMEOUT_MS,
       null
-    ).then((icon) => {
-      this.unanswered -= 1
-      // A dev server that was briefly down gets another read on the next icon event.
-      if (!icon) {
-        this.cache.delete(iconUrl)
+    ).then((settled) => {
+      // A forgotten read may settle after a newer read of the same icon took its place.
+      if (this.unanswered.get(iconUrl) === answer) {
+        this.unanswered.delete(iconUrl)
+        // Only icons are kept, so a dev server that was briefly down is read again on the next finished load.
+        if (settled) {
+          this.icons.set(iconUrl, settled)
+        }
       }
-      return icon
+      return settled
     })
-    this.cache.set(iconUrl, answer)
+    this.unanswered.set(iconUrl, answer)
     return answer
+  }
+
+  /** The document those reads ran in is gone, so they may never answer. */
+  forgetUnanswered(): void {
+    this.unanswered.clear()
   }
 }
 
@@ -79,10 +88,12 @@ const readersByGuest = new WeakMap<Electron.WebviewTag, BrowserGuestFaviconReade
 export function browserGuestFaviconReaderFor(
   webview: Electron.WebviewTag
 ): BrowserGuestFaviconReader {
-  let reader = readersByGuest.get(webview)
-  if (!reader) {
-    reader = new BrowserGuestFaviconReader(async (script) => webview.executeJavaScript(script))
-    readersByGuest.set(webview, reader)
+  const existing = readersByGuest.get(webview)
+  if (existing) {
+    return existing
   }
+  const reader = new BrowserGuestFaviconReader(async (script) => webview.executeJavaScript(script))
+  webview.addEventListener('did-navigate', () => reader.forgetUnanswered())
+  readersByGuest.set(webview, reader)
   return reader
 }

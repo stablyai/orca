@@ -42,6 +42,33 @@ describe('BrowserGuestFaviconReader', () => {
     }
   })
 
+  it('keeps the slots and icons of new reads when a forgotten read answers late', async () => {
+    const answers: ((answer: unknown) => void)[] = []
+    const execute = vi.fn(
+      (_script: string) => new Promise<unknown>((resolve) => answers.push(resolve))
+    )
+    const reader = new BrowserGuestFaviconReader(execute)
+    const names = ['a', 'b', 'c', 'd', 'e']
+    const forgotten = names.map((name) => reader.read(icon(name)))
+    reader.forgetUnanswered()
+    const current = names.map((name) => reader.read(icon(name)))
+    expect(execute).toHaveBeenCalledTimes(10)
+
+    for (const answerForgotten of answers.slice(0, 5)) {
+      answerForgotten(null)
+    }
+    await Promise.all(forgotten)
+    expect(reader.read(icon('a'))).toBe(current[0])
+    await expect(reader.read(icon('f'))).resolves.toBeNull()
+    expect(execute).toHaveBeenCalledTimes(10)
+
+    answers[5]?.(PNG_16)
+    await expect(current[0]).resolves.toBe(PNG_16)
+    reader.forgetUnanswered()
+    await expect(reader.read(icon('a'))).resolves.toBe(PNG_16)
+    expect(execute).toHaveBeenCalledTimes(10)
+  })
+
   it('keeps at most 32 icons', async () => {
     const execute = vi.fn(async (_script: string) => PNG_16)
     const reader = new BrowserGuestFaviconReader(execute)

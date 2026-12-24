@@ -60,7 +60,21 @@ function loopbackGuest() {
     )
     setUrl(url)
   }
-  return { answers, bind, emitIcon, navigate }
+  // Electron repeats no icon event here: the reloaded page has the same icon list.
+  const commitReload = (): void => {
+    webview.dispatchEvent(
+      Object.assign(new Event('did-start-navigation'), {
+        isMainFrame: true,
+        isInPlace: false,
+        url: PAGE_URL
+      })
+    )
+    webview.dispatchEvent(Object.assign(new Event('did-navigate'), { url: PAGE_URL }))
+  }
+  const finishLoad = (): void => {
+    webview.dispatchEvent(new Event('did-finish-load'))
+  }
+  return { answers, bind, emitIcon, navigate, commitReload, finishLoad }
 }
 
 it('never clears the icon while a guest read is pending or cached', async () => {
@@ -100,4 +114,44 @@ it('shows an icon whose pane closed during the read once a pane returns', async 
   expect(closed.shown).toEqual([])
   expect(guest.answers).toHaveLength(1)
   reopened.unbind()
+})
+
+it('reads a failed icon again once a reload finishes, and never after it is shown', async () => {
+  const guest = loopbackGuest()
+  const pane = guest.bind()
+  guest.emitIcon()
+  guest.finishLoad()
+  expect(guest.answers).toHaveLength(1)
+  guest.answers[0]?.(null)
+  await vi.waitFor(() => expect(pane.shown).toEqual([null]))
+
+  guest.commitReload()
+  expect(guest.answers).toHaveLength(1)
+  guest.finishLoad()
+  expect(guest.answers).toHaveLength(2)
+  guest.answers[1]?.(PNG_16)
+  await vi.waitFor(() => expect(pane.shown).toEqual([null, PNG_16]))
+
+  guest.commitReload()
+  guest.finishLoad()
+  await new Promise((resolve) => setImmediate(resolve))
+  expect(guest.answers).toHaveLength(2)
+  expect(pane.shown).toEqual([null, PNG_16])
+  expect(pane.published).toEqual([null, PNG_16])
+  pane.unbind()
+})
+
+it('does not wait for a read whose document a reload replaced', async () => {
+  const guest = loopbackGuest()
+  const pane = guest.bind()
+  guest.emitIcon()
+  guest.commitReload()
+  guest.finishLoad()
+  expect(guest.answers).toHaveLength(2)
+  guest.answers[0]?.(null)
+  await new Promise((resolve) => setImmediate(resolve))
+  expect(pane.shown).toEqual([])
+  guest.answers[1]?.(PNG_16)
+  await vi.waitFor(() => expect(pane.shown).toEqual([PNG_16]))
+  pane.unbind()
 })
