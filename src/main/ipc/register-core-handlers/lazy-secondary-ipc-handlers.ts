@@ -36,6 +36,29 @@ export function registerLazyWorkspaceSpaceWindowHandlers(
   })
 }
 
+export const PET_WINDOW_IPC_CHANNELS = [
+  'petWindow:isSupported',
+  'petWindow:present',
+  'petWindow:getPresentation',
+  'petWindow:readPet',
+  'petWindow:fit',
+  'petWindow:drag',
+  'petWindow:endDrag',
+  'petWindow:openMenu'
+] as const
+
+export function registerLazyPetWindowHandlers(
+  loadNativeSettings: () => Promise<NativeSettingsProjection>
+): void {
+  registerLazyIpcHandleGroup(PET_WINDOW_IPC_CHANNELS, async (ipc) => {
+    const [{ registerPetWindowHandlers }, nativeSettings] = await Promise.all([
+      import('../pets/pet-window-ipc'),
+      loadNativeSettings()
+    ])
+    registerPetWindowHandlers(nativeSettings, ipc)
+  })
+}
+
 export const TERMINAL_PREVIEW_IPC_CHANNELS = [
   'terminalPreview:connect',
   'terminalPreview:unsubscribe',
@@ -108,6 +131,11 @@ export function registerLazySecondaryIpcHandlers(
       () => keybindings?.getOverrides(),
       ipc
     )
+  })
+  registerLazyPetWindowHandlers(async () => {
+    const { createStoreNativeSettingsProjection } =
+      await import('../../core-desktop/native-settings-projection')
+    return createStoreNativeSettingsProjection(store)
   })
   registerLazyIpcHandleGroup(TERMINAL_PREVIEW_IPC_CHANNELS, async (ipc) => {
     const { registerTerminalPreviewHandlers } = await import('../terminal-views/terminal-preview')

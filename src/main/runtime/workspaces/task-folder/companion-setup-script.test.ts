@@ -127,6 +127,30 @@ describe('companion-setup-script', () => {
   )
 
   it.skipIf(process.platform === 'win32')(
+    'keeps a shebang variable inside the setup step that declares it',
+    async () => {
+      const root = await makeTempDir('orca-shebang-env-')
+      const script = buildChainedTaskFolderSetupScript({
+        anchorScript:
+          '#!/usr/bin/env -S ORCA_SHEBANG_VAR=0 bash -eu\necho "$ORCA_SHEBANG_VAR" >anchor',
+        companionSteps: [
+          {
+            memberId: 'web',
+            displayName: 'web',
+            sourcePath: root,
+            checkoutPath: root,
+            script: 'echo "${ORCA_SHEBANG_VAR-unset}" >web'
+          }
+        ],
+        resolveRunner: () => ({ family: 'posix', toShellPath: (value) => value })
+      })
+      execFileSync('bash', [], { cwd: root, input: buildPosixRunnerScript(script ?? '') })
+      expect(await fs.readFile(path.join(root, 'anchor'), 'utf8')).toBe('0\n')
+      expect(await fs.readFile(path.join(root, 'web'), 'utf8')).toBe('unset\n')
+    }
+  )
+
+  it.skipIf(process.platform === 'win32')(
     'stops a setup chain at a failed pipeline with a sh named option',
     async () => {
       const root = await makeTempDir('orca-pipefail-')
