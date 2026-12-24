@@ -53,6 +53,7 @@ function TaskProviderShortcut({
       <TooltipTrigger asChild>
         <button
           type="button"
+          data-workspace-board-dismiss=""
           onClick={onOpen}
           className="rounded p-0.5 text-muted-foreground/70 transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-worktree-sidebar-ring"
           aria-label={label}
@@ -173,6 +174,7 @@ export function SidebarTaskNavButton(): React.JSX.Element | null {
         <div className="group relative">
           <button
             type="button"
+            data-workspace-board-dismiss=""
             onClick={() => openTaskPage()}
             onPointerEnter={handlePrefetch}
             onFocus={handlePrefetch}
@@ -193,7 +195,7 @@ export function SidebarTaskNavButton(): React.JSX.Element | null {
               {t('auto.components.sidebar.SidebarNav.fee535205b', 'Tasks')}
             </span>
           </button>
-          <span className="absolute right-2 top-1/2 flex -translate-y-1/2 items-center gap-1 can-hover:pointer-events-none can-hover:opacity-0 can-hover:group-hover:pointer-events-auto can-hover:group-hover:opacity-100 can-hover:group-focus-within:pointer-events-auto can-hover:group-focus-within:opacity-100">
+          <span className="absolute right-2 top-1/2 flex -translate-y-1/2 items-center gap-1 can-hover:pointer-events-none can-hover:opacity-0 can-hover:group-hover:pointer-events-auto can-hover:group-hover:opacity-100 can-hover:group-has-[:focus-visible]:pointer-events-auto can-hover:group-has-[:focus-visible]:opacity-100">
             {visibleTaskProviders.includes('github') ? (
               <TaskProviderShortcut
                 label={t('auto.components.sidebar.SidebarNav.0ccba862b8', 'Open GitHub tasks')}

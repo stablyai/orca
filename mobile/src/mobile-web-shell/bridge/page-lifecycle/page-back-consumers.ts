@@ -1,7 +1,7 @@
 export type PageBackConsumer = () => boolean
 
 // One LIFO stack per page client matches native BackHandler false-fallthrough. Publish shell claim changes only on empty/nonempty edges so stacked sheets cannot flicker native key registration.
-// 'default-pop' goes under the claims its own screen already holds, so a late-mounted one cannot pop past a leave guard or an open sheet; it still sits above the screens beneath.
+// A screen pop sits below its own guards. A page layout's pop sits below every screen's guards.
 export type PageBackHold = Readonly<{
   scope: string | null
   placement: 'top' | 'default-pop'
@@ -45,7 +45,7 @@ export function createPageBackConsumers(args: {
           ? held.findIndex(
               (other) =>
                 other.hold?.placement !== 'default-pop' &&
-                (other.hold?.scope ?? null) === hold.scope
+                (hold.scope === null || other.hold?.scope === hold.scope)
             )
           : -1
       held.splice(guard === -1 ? held.length : guard, 0, entry)

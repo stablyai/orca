@@ -59,7 +59,9 @@ export function useMobileScreenDictation(
   const sessionKey = route.key
   const routeName = route.name
   const [instance] = React.useState(() => ({}))
-  const [inFront, setInFront] = React.useState(true)
+  // The screen's own navigation: bringing it back pops what was pushed over it, never another session's screen.
+  const navigation = useNavigation()
+  const [inFront, setInFront] = React.useState(() => navigation.isFocused())
   useFocusEffect(
     React.useCallback(() => {
       setInFront(true)
@@ -76,9 +78,6 @@ export function useMobileScreenDictation(
     shown ? host.getDictation : host.getIdleDictation
   )
   const busyElsewhere = React.useSyncExternalStore(host.subscribe, host.getUnderway) && !shown
-  // The screen's own navigation: bringing it back pops what was pushed over it, never another session's screen.
-  const navigation = useNavigation()
-
   // A refusal only a newer Orca fixes names this screen's computer, or the server it runs on.
   const hostUpdate = useHostUpdateToast(hostId)
   // Share dictation error handling for start rejection and live errors so disabled host setup always opens the setup sheet.
@@ -208,9 +207,8 @@ export function useMobileScreenDictation(
     dictationTerms,
     silenceSeconds,
     dictationNeedsSetupRef,
-    closeDictationSetup,
-    refreshDictationMode
-  } = useMobileSessionDictationSetup(scope)
+    closeDictationSetup
+  } = useMobileSessionDictationSetup(scope, inFront || ownPageInFront)
   // Starting needs the host (unless the phone hears chat itself), but a reconnect must not end a recording: the host keeps the session through it.
   const dictationCanStart = showNativeChat
     ? connState === 'connected' || phoneDictation.ready
@@ -247,7 +245,7 @@ export function useMobileScreenDictation(
         target?.field === 'chat'
           ? target.scope === null
             ? null
-            : { field: 'chat', scope: target.scope }
+            : { field: 'chat', scope: target.scope, question: target.question }
           : target?.field === 'message'
             ? // A terminal's message draft lives on its screen; away, the words fall back to the clipboard.
               null
@@ -326,7 +324,6 @@ export function useMobileScreenDictation(
     handleDictationToggle,
     handleDictationPressIn,
     handleDictationPressOut,
-    closeDictationSetup,
-    refreshDictationMode
+    closeDictationSetup
   }
 }

@@ -123,6 +123,15 @@ function withEditorView(
   const workspace = model.workspaces[key]!
   return withWorkspace(model, key, {
     ...workspace,
+    ...(view.view.mode === 'pull-request' && view.file.sourceControlOwnerHostId
+      ? {
+          tabs: workspace.tabs.map((tab) =>
+            tab.id === tabId
+              ? { ...tab, sourceControlOwnerHostId: view.file.sourceControlOwnerHostId }
+              : tab
+          )
+        }
+      : {}),
     editorViews: { ...workspace.editorViews, [tabId]: view }
   })
 }

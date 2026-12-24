@@ -46,6 +46,7 @@ import {
   recordShellPageFault,
   useOfferPageCrashOnFailure
 } from './diagnostics/shell-page-fault-record'
+import { usePeerBoundPageRoute } from './routing/use-peer-bound-page-route'
 import { isStandaloneSessionHref } from '../navigation/host-stack-navigation'
 import { nativeSessionReturn, nativeStackReturn } from './routing/native-stack-return'
 import { useResponsiveLayout } from '../layout/responsive-layout'
@@ -247,7 +248,7 @@ export function MobileWebShellScreen({
     openNatively: openPageRoute,
     onRouteParamClear
   })
-  const pageRoute = openTarget.pageRoute
+  const pageRoute = usePeerBoundPageRoute(openTarget.pageRoute, hostId)
   const holdPageLocation = usePageLocationOnFold(
     isWideLayout,
     () => navigation.isFocused(),
@@ -414,7 +415,7 @@ export function MobileWebShellScreen({
         generationDirectory={state.generationDirectory}
         sessionId={state.sessionId}
         bridgeEnabled={bridge.bridgeEnabled}
-        onBridgeMessage={bridge.onBridgeMessage}
+        {...bridge.viewProps}
         backEdgeSwipe={backClaimed}
         onBackEdgeSwipe={bridge.sendBack}
         onExternalNavigation={(event) => {

@@ -5,10 +5,19 @@ import {
   type MobileNativeChatDictationPreview,
   type MobileNativeChatTextDestination
 } from '../session/native-chat/composer/drafts/mobile-native-chat-draft-inputs'
+import {
+  mobileNativeChatDraftTakesWords,
+  readMobileNativeChatBoxQuestion
+} from '../session/native-chat/composer/drafts/mobile-native-chat-draft-table'
 import { editMobileNativeChatDraft } from '../session/native-chat/composer/drafts/mobile-native-chat-draft-store'
 
 type MobileDictationTarget =
-  | { field: 'chat'; scope: string | null; anchor: MobileDictationAnchor | null }
+  | {
+      field: 'chat'
+      scope: string | null
+      question: string | null
+      anchor: MobileDictationAnchor | null
+    }
   // Live terminal input: the words show on that terminal's status row.
   | { field: 'live'; handle: string }
   // Message mode: the words fill that terminal's composer, to be sent with Send.
@@ -30,11 +39,15 @@ export function useMobileDictationDestination({
     (chatShown: boolean, terminalHandle: string | null, messageMode = false) => {
       const chat = captureMobileNativeChatTextDestination()
       chatRef.current = chat
+      const scope = chat ? chat.scope : (chatComposerScopeKey ?? null)
       targetRef.current =
         chat || chatShown
           ? {
               field: 'chat',
-              scope: chat ? chat.scope : (chatComposerScopeKey ?? null),
+              scope,
+              question: chat
+                ? (chat.question ?? null)
+                : scope && readMobileNativeChatBoxQuestion(scope),
               anchor: chat?.anchor ?? null
             }
           : terminalHandle
@@ -54,9 +67,16 @@ export function useMobileDictationDestination({
         return chat.insert(text) !== false
       }
       const append = (current: string) => insertDictationText(current, text, null).text
-      const captured = targetRef.current?.field === 'chat' ? targetRef.current.scope : null
-      if (captured && captured !== chatComposerScopeKey) {
-        editMobileNativeChatDraft(captured, append)
+      const captured = targetRef.current?.field === 'chat' ? targetRef.current : null
+      if (captured?.scope && !mobileNativeChatDraftTakesWords(captured.scope, captured.question)) {
+        return false
+      }
+      if (
+        captured?.scope &&
+        (captured.scope !== chatComposerScopeKey ||
+          captured.question !== readMobileNativeChatBoxQuestion(captured.scope))
+      ) {
+        editMobileNativeChatDraft(captured.scope, append, captured.question)
       } else {
         setChatComposerText(append)
       }
@@ -84,7 +104,7 @@ export function useMobileDictationPreviews(
   const chatDictationPreview = useMemo<MobileNativeChatDictationPreview | null>(
     () =>
       heard && target?.field === 'chat'
-        ? { scope: target.scope, anchor: target.anchor, text: heard }
+        ? { scope: target.scope, question: target.question, anchor: target.anchor, text: heard }
         : null,
     [heard, target]
   )

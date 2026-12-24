@@ -24,6 +24,7 @@ export function useTerminalMessageSendAction(
     deviceTokenRef,
     liveInputRef,
     liveInputFocusTimerRef,
+    blockLiveInputForMessageSend,
     flushPendingLiveInputBeforeExternalSend,
     getSendCompletionGeneration,
     canSend,
@@ -43,6 +44,7 @@ export function useTerminalMessageSendAction(
       return
     }
     sendingMessageRef.current = true
+    const unblockLiveInput = blockLiveInputForMessageSend(activeHandle)
     const sendOrigin = { tab: activeSessionTab, generation: getSendCompletionGeneration() }
     try {
       const flushed = await flushPendingLiveInputBeforeExternalSend(activeHandle)
@@ -77,6 +79,7 @@ export function useTerminalMessageSendAction(
     } catch {
       triggerError()
     } finally {
+      unblockLiveInput()
       sendingMessageRef.current = false
     }
   }

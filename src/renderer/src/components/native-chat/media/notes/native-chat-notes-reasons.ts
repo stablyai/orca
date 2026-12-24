@@ -102,7 +102,17 @@ export function notesStatusText(
       : t('components.native-chat.notes.removed', '{{count}} removed', { count })
 }
 
-export function notesCloseHint(t: Translate, videoContext?: 'chat'): string {
+export function notesCloseHint(
+  t: Translate,
+  videoContext?: 'chat',
+  status?: NativeChatNotesStatus | null
+): string {
+  if (status?.kind === 'error' && status.copy) {
+    return t(
+      'components.native-chat.notes.copyToRecover',
+      'Copy notes, paste them somewhere safe, then Discard to close.'
+    )
+  }
   if (videoContext === 'chat') {
     return t('components.native-chat.notes.draftOnly', 'Notes go to your draft. Nothing is sent.')
   }

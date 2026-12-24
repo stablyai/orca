@@ -122,6 +122,7 @@ export function useMobileSessionTerminalRuntime(scope: MobileSessionScreenStateM
     []
   )
   const {
+    blockLiveInputForMessageSend,
     clearPendingLiveInputCommit,
     flushPendingLiveInputBeforeExternalSend,
     getLiveInputInteractionGeneration,
@@ -223,6 +224,7 @@ export function useMobileSessionTerminalRuntime(scope: MobileSessionScreenStateM
     terminalFrameRef,
     activeSessionTab,
     clearPendingLiveInputCommit,
+    blockLiveInputForMessageSend,
     flushPendingLiveInputBeforeExternalSend,
     handleLiveInputAccessoryBytes,
     handleLiveInputChange,
