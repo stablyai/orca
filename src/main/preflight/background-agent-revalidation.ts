@@ -41,6 +41,7 @@ function cacheKeyForOptions(options?: InstalledAgentDetectionOptions): string {
     disabledTuiAgents,
     agentCmdOverrides,
     onlyTuiAgent,
+    skipSilentFolders,
     useCachedPathOnly: _forcedByPassiveRevalidation,
     ...unexpectedOptions
   } = options ?? {}
@@ -61,6 +62,7 @@ function cacheKeyForOptions(options?: InstalledAgentDetectionOptions): string {
     disabled,
     overrides,
     onlyTuiAgent ?? null,
+    skipSilentFolders === true,
     pathEnv,
     persistedWindowsPath
   ])

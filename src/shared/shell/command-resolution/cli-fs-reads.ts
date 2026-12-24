@@ -1,6 +1,7 @@
 import { accessSync, constants, readFileSync, readdirSync, statSync } from 'node:fs'
 import { access, readdir, readFile, stat } from 'node:fs/promises'
 import { dirname } from 'node:path'
+import { waitForPromiseWithSignal } from '../../concurrency/abort-signal-reason'
 import {
   hasNativeExecutableMagic,
   isNativeExecutable,
@@ -125,19 +126,23 @@ async function isNativeExecutableAsync(path: string): Promise<boolean> {
 }
 
 function readAsync(read: CliFsRead, options: AsyncCliFsReadOptions): Promise<CliFsReadResult> {
-  const { silentFolders, skipWindowsAppExecutionAliases } = options
+  const { silentFolders, signal, skipWindowsAppExecutionAliases } = options
   if (!silentFolders || read.kind === 'codex-app-dirs') {
     return readUnguarded(read, options)
   }
+  signal?.throwIfAborted()
   const kind =
     read.kind === 'runnable'
       ? `${read.kind}:${read.platform}:${skipWindowsAppExecutionAliases === true}`
       : read.kind
-  // Other walks may share this read, so one caller's abort must not end it.
-  return silentFolders.read(
-    read.kind === 'dirs' ? read.path : dirname(read.path),
-    `${kind}:${read.path}`,
-    () => readUnguarded(read, { ...options, signal: undefined })
+  // Other walks may share this read, so an abort ends only its own caller's wait.
+  return waitForPromiseWithSignal(
+    silentFolders.read(
+      read.kind === 'dirs' ? read.path : dirname(read.path),
+      `${kind}:${read.path}`,
+      () => readUnguarded(read, { ...options, signal: undefined })
+    ),
+    signal
   )
 }
 

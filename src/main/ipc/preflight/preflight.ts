@@ -40,7 +40,10 @@ export function registerPreflightHandlers(
   const detectionOptions = (args?: AgentDetectionRequest) => {
     if (!args?.enabledOnly) {
       // Overrides still apply: a configured CLI outside PATH must be listed in every inventory.
-      return agentCommandOverrideDetectionOptions(store?.getSettings().agentCmdOverrides)
+      return {
+        ...agentCommandOverrideDetectionOptions(store?.getSettings().agentCmdOverrides),
+        skipSilentFolders: true
+      }
     }
     if (!store) {
       throw new Error('Agent detection settings unavailable')
@@ -48,7 +51,8 @@ export function registerPreflightHandlers(
     const settings = store.getSettings()
     return {
       disabledTuiAgents: settings.disabledTuiAgents,
-      agentCmdOverrides: settings.agentCmdOverrides
+      agentCmdOverrides: settings.agentCmdOverrides,
+      skipSilentFolders: true
     }
   }
   ipc.handle(

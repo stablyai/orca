@@ -34,6 +34,10 @@ import {
   resolveCliCommandAsync,
   withCliCommandLookupPass
 } from '../../../shared/shell/command-resolution/node-cli-command-async-resolution'
+import {
+  isRunnableCommandAsync,
+  type SilentFolderGuard
+} from '../../../shared/shell/command-resolution/cli-fs-reads'
 import { createSilentFolderGuard } from './command-path-reads'
 import {
   findCommandsOnLocalPath,
@@ -227,6 +231,21 @@ describe.skipIf(process.platform === 'win32')('findCommandsOnLocalPath silent PA
     ])
     expect(guard.sawSilence).toBe(true)
     await expect(lookUp()).resolves.toEqual(new Set(['pi']))
+  })
+
+  it("ends only the aborted caller's wait on a shared read", async () => {
+    const answer = Promise.withResolvers<boolean>()
+    const shared: SilentFolderGuard = { read: () => answer.promise, sawSilence: false }
+    const abort = new AbortController()
+    const stopped = isRunnableCommandAsync('linux', '/mnt/slow/pi', {
+      silentFolders: shared,
+      signal: abort.signal
+    })
+    const other = isRunnableCommandAsync('linux', '/mnt/slow/pi', { silentFolders: shared })
+    abort.abort(new Error('stopped'))
+    await expect(stopped).rejects.toThrow('stopped')
+    answer.resolve(true)
+    await expect(other).resolves.toBe(true)
   })
 })
 

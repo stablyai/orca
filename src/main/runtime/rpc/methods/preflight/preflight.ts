@@ -24,17 +24,18 @@ import {
   PreflightAgentModels
 } from '../../../../../shared/rpc-contract/preflight/preflight-params'
 
-/** This host's command overrides, so a configured CLI outside PATH is listed like a detected one. */
-export function hostDetectionOptions(
-  runtime: OrcaRuntimeService
-): InstalledAgentDetectionOptions | undefined {
+/** For agent lists. This host's command overrides, so a configured CLI outside PATH is listed like a detected one. */
+export function hostDetectionOptions(runtime: OrcaRuntimeService): InstalledAgentDetectionOptions {
   try {
-    return agentCommandOverrideDetectionOptions(
-      runtime.requireStore().getSettings().agentCmdOverrides
-    )
+    return {
+      ...agentCommandOverrideDetectionOptions(
+        runtime.requireStore().getSettings().agentCmdOverrides
+      ),
+      skipSilentFolders: true
+    }
   } catch {
     // A runtime without its store still lists PATH-detected agents.
-    return undefined
+    return { skipSilentFolders: true }
   }
 }
 

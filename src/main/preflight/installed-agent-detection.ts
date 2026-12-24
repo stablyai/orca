@@ -31,6 +31,9 @@ export type InstalledAgentDetectionOptions = {
   onlyTuiAgent?: TuiAgent
   /** Passive revalidation: reuse already-hydrated Windows registry PATH and Codex app dirs without new queries. */
   useCachedPathOnly?: boolean
+  /** For agent lists only: skip a folder that never answers and keep its agents as last found.
+   *  The doctor and launch checks need the complete answer, so they wait instead. */
+  skipSilentFolders?: boolean
 }
 
 function activeDetectionCommands(
@@ -117,7 +120,7 @@ export async function detectInstalledAgents(
       ...[...overrides.values()].map((probe) => probe.command)
     ])
   ]
-  const silentFolders = createSilentFolderGuard()
+  const silentFolders = options?.skipSilentFolders ? createSilentFolderGuard() : undefined
   const found = await detectAgentCommandsOnHost(probeCommands, {
     context,
     silentFolders,
@@ -142,7 +145,7 @@ export async function detectInstalledAgents(
       detected.push(id)
     }
   }
-  if (detected.length === 0 && silentFolders.sawSilence) {
+  if (detected.length === 0 && silentFolders?.sawSilence) {
     // An empty list would claim nothing is installed.
     throw new Error('No agents found, and some folders never answered')
   }

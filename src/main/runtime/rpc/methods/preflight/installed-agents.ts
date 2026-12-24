@@ -142,10 +142,11 @@ export async function readInstalledAgentsOnHost(
   await assertAgentDetectionHostRunning(host)
   const settings = runtime.requireStore().getSettings()
   const overrides = agentCommandOverrideDetectionOptions(settings.agentCmdOverrides)
-  const terminalAgents = await detectAgentsOnHost(
-    host,
-    onlyTuiAgent ? { ...overrides, onlyTuiAgent } : overrides
-  )
+  const terminalAgents = await detectAgentsOnHost(host, {
+    ...overrides,
+    onlyTuiAgent,
+    skipSilentFolders: true
+  })
   const agents = [...terminalAgents]
   const known = new Set(terminalAgents)
   if (
