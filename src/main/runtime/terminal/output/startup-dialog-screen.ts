@@ -44,7 +44,7 @@ const DIALOG_RULE_RE = /^\u2500+$/
 const TRUST_DIALOG_CHOICE_RE =
   /^(?:[\u276f\u203a]\s*)?(?:\d+\.\s*)?(?:yes, i trust this folder|trust and continue)$/
 // Codex's folder already marked untrusted: neither choice changes the saved trust.
-const RESTRICTED_FOLDER_CHOICE_RE = /^(?:\u203a\s*)?1\. open restricted$/
+const RESTRICTED_FOLDER_CHOICE_RE = /^(?:\u203a\s*)?1\. open (?:restricted|existing task)$/
 const TRUST_DIALOG_CHOICE_ROWS = 6
 const TRUST_DIALOG_CURSOR_RE = /^[\u276f\u203a]/
 

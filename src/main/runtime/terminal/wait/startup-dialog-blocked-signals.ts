@@ -15,7 +15,7 @@ const VIBE_UPDATE_KEY_ROW_RE = /\u2190\u2192\s*navigate/
 // Why the composer (`>` under its rule): every first main frame paints it, only once the menu is answered.
 const VIBE_COMPOSER_RE = /\u2500\s*>/
 // Codex's menu for a folder marked untrusted; its heading wraps, so match the first two choices.
-const CODEX_RESTRICTED_FOLDER_MENU_RE = /1\.\s?open\s?restricted[\s\u203a]*2\./g
+const CODEX_RESTRICTED_FOLDER_MENU_RE = /1\.\s?open\s?(?:restricted|existing\s?task)[\s\u203a]*2\./g
 // Claude 2.1.316 menus shown before its first prompt; mid-session pickers share the key row, not these headings.
 const CLAUDE_STARTUP_MENU_HEADING_RE =
   /new\s*mcp\s*servers?\s*found|detected\s*a\s*custom\s*api\s*key|running\s*in\s*bypass\s*permissions\s*mode|allow\s*external\s*claude\.md\s*file\s*imports/g
