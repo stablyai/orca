@@ -22,10 +22,6 @@ type SshShutdownTask = { targetId: string; promise: Promise<unknown> }
 
 let sshShutdownDrain: Promise<SshShutdownResult> | null = null
 
-export function resetSshShutdownDrain(): void {
-  sshShutdownDrain = null
-}
-
 async function settleTasksWithinMs(
   tasks: readonly SshShutdownTask[],
   timeoutMs: number
