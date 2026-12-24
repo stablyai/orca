@@ -12346,7 +12346,6 @@
           "yamlNotDetected": "<yaml>orca.yaml</yaml> не обнаружен",
           "yamlNotDetectedDescription": "Добавьте его, чтобы делиться скриптами с командой.",
           "copyTemplate": "Копировать шаблон",
-          "saveIssueCommandFailed": "Не удалось сохранить команду задач GitHub.",
           "787ca433ef": "Поддерживаются следующие ключи верхнего уровня — {{keys}}. Укажите `setup` и `archive` в разделе `scripts`."
         },
         "RepositoryIconPicker": {
