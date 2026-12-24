@@ -79,10 +79,60 @@ export function getBotHomes<B extends BotHomeOwner, W extends BotHomeWorkspace>(
   folderWorkspaces: readonly W[],
   placedAt?: BotPlacedAt<B>
 ): { bot: B; home: W }[] {
-  return sortBotsBySidebarOrder(bots, placedAt).flatMap((bot) => {
-    const home = folderWorkspaces.find((workspace) => isBotHome(workspace, bot))
-    return home ? [{ bot, home }] : []
-  })
+  if (bots.length === 0 || folderWorkspaces.length === 0) {
+    return []
+  }
+  const ordered = sortBotsBySidebarOrder(bots, placedAt)
+  const rows: { bot: B; home: W }[] = []
+  // Short lists are cheaper to scan directly.
+  const homes =
+    bots.length >= 6 && folderWorkspaces.length >= 24
+      ? indexBotHomes(bots, folderWorkspaces)
+      : undefined
+  for (const bot of ordered) {
+    const home = homes
+      ? homes.get(bot.folderWorkspaceId)?.get(bot.hostId)
+      : folderWorkspaces.find((workspace) => isBotHome(workspace, bot))
+    if (home) {
+      rows.push({ bot, home })
+    }
+  }
+  return rows
+}
+
+function indexBotHomes<W extends BotHomeWorkspace>(
+  bots: readonly BotHomeOwner[],
+  folderWorkspaces: readonly W[]
+): Map<string, Map<ExecutionHostId, W | null>> {
+  // A null entry requests the first matching folder on that host.
+  const requested = new Map<string, Map<ExecutionHostId, W | null>>()
+  let remaining = 0
+  for (const bot of bots) {
+    let hosts = requested.get(bot.folderWorkspaceId)
+    if (!hosts) {
+      hosts = new Map()
+      requested.set(bot.folderWorkspaceId, hosts)
+    }
+    if (!hosts.has(bot.hostId)) {
+      hosts.set(bot.hostId, null)
+      remaining += 1
+    }
+  }
+  for (const workspace of folderWorkspaces) {
+    const hosts = requested.get(workspace.id)
+    if (!hosts) {
+      continue
+    }
+    const hostId = getRepoExecutionHostId(workspace)
+    if (hosts.get(hostId) === null) {
+      hosts.set(hostId, workspace)
+      remaining -= 1
+      if (remaining === 0) {
+        break
+      }
+    }
+  }
+  return requested
 }
 
 export type BotOwnerMatchTarget = {

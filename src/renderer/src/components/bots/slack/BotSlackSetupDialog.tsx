@@ -35,7 +35,7 @@ import {
 } from './SlackSetupProblem'
 import { SlackHandOffLines, SlackHandOffAside, SlackHandOffOfferStep } from './slack-hand-off-parts'
 import { SlackApproveStep } from './SlackApproveStep'
-import { SlackConnectOnlyButton, SlackOrcaStep } from './SlackOrcaStep'
+import { SlackAdminStep, SlackConnectOnlyButton, SlackOrcaStep } from './SlackOrcaStep'
 import { SlackSetupPrepare } from './SlackSetupPrepare'
 import { SlackSetupProgress } from './SlackSetupProgress'
 import { SlackUncertainStep } from './SlackUncertainStep'
@@ -128,6 +128,7 @@ function BotSlackSetupFlow({
     step.kind === 'failed' ||
     step.kind === 'token' ||
     step.kind === 'prepare' ||
+    step.kind === 'admin' ||
     step.kind === 'expired' ||
     step.kind === 'other-user'
   const { away, comeBack } = aside
@@ -303,6 +304,8 @@ function BotSlackSetupFlow({
             onOnly={() => void setup.connectOnly(step.teamId)}
           />
         )
+      case 'admin':
+        return <SlackAdminStep botName={bot.name} step={step} onSetUp={setUp} onClose={onClose} />
       case 'ready':
         return (
           <SlackApproveStep
