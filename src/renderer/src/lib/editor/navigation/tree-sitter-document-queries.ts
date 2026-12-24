@@ -9,6 +9,7 @@ import {
 import {
   classifyDocumentSymbolKind,
   isClassFieldDeclarator,
+  isContainerMemberDeclarator,
   isCppLocalDeclarator,
   resolveDeclarationNode
 } from './tree-sitter-document-symbol-kinds'
@@ -66,7 +67,7 @@ export async function findAllDefinitionsInText(
     (tree, grammar) => {
       const seen = new Set<string>()
       const items: DocumentSymbolItem[] = []
-      // Class fields, C++ file-scope variables and Bash top-level assignments only fill capacity left by other declarations so they never displace functions or methods.
+      // Container members, C++ file-scope variables and Bash top-level assignments only fill capacity left by other declarations so they never displace functions or methods.
       const secondary: DocumentSymbolItem[] = []
       for (const capture of grammar.query.captures(tree.rootNode)) {
         if (capture.name !== 'name' && capture.name !== 'outline_name') {
@@ -92,7 +93,9 @@ export async function findAllDefinitionsInText(
         }
         const isField = isClassFieldDeclarator(declNode)
         const isSecondary =
-          isField || declNode.type === 'variable_assignment' || declNode.type === 'declaration'
+          isContainerMemberDeclarator(declNode) ||
+          declNode.type === 'variable_assignment' ||
+          declNode.type === 'declaration'
         if (
           isSecondary
             ? secondary.length >= MAX_DOCUMENT_SYMBOLS
