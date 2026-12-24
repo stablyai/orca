@@ -1,17 +1,25 @@
 import { useEffect, useRef, type ReactNode } from 'react'
 import { requestBrowserFocus } from '@/components/browser-pane/host-guest/input/browser-focus'
 import { returnFocusFromBody } from '@/components/languages/focus-return'
+import { requestNativeChatComposerFocus } from '@/components/native-chat/composer/focus/native-chat-composer-focus-intent'
 import { dismissVisibleSparsePresetEditor } from '@/components/sparse/sparse-preset-draft'
+import { activePaneIsCoveredByNativeChat } from '@/components/terminal-pane/chat/native-chat-covered-pane'
 import { Dialog, DialogContent } from '@/components/ui/dialog'
 import { onWorkspaceActivation } from '@/lib/workspace/activation/workspace-activation-signal'
 import { queueWorkspaceActivationTerminalFocus } from '@/lib/workspace/activation/workspace-activation-terminal-focus'
 import { getWorkspaceComposerInitialFocusTarget } from '@/lib/workspace/creation/workspace-composer-initial-focus'
+import { findRegisteredTerminalTab } from '@/runtime/hosted-terminals/mounted-surfaces/mounted-terminal-tab-registry'
 import { useAppStore } from '@/store/index'
 
 /** Opening a workspace moves focus into it, but nothing does for the one already on screen. */
 function focusReopenedWorkspace(opener: HTMLElement | null | undefined): void {
-  const { activeBrowserTabId, activeTabType, activeWorktreeId, browserTabsByWorktree } =
-    useAppStore.getState()
+  const {
+    activeBrowserTabId,
+    activeTabType,
+    activeWorktreeId,
+    browserTabsByWorktree,
+    getActiveTab
+  } = useAppStore.getState()
   if (opener?.checkVisibility()) {
     returnFocusFromBody(opener)
   } else if (activeWorktreeId && activeTabType === 'browser') {
@@ -20,7 +28,16 @@ function focusReopenedWorkspace(opener: HTMLElement | null | undefined): void {
       requestBrowserFocus({ pageId: tab.activePageId, target: 'webview' })
     }
   } else if (activeWorktreeId) {
-    queueWorkspaceActivationTerminalFocus(activeWorktreeId, { primaryTabId: null })
+    const tab = getActiveTab(activeWorktreeId)
+    const terminal = tab && findRegisteredTerminalTab(tab.id, activeWorktreeId)?.tab.getManager()
+    const showsChat =
+      activeTabType === 'agent-session' || (terminal && activePaneIsCoveredByNativeChat(terminal))
+    if (tab && showsChat) {
+      requestNativeChatComposerFocus(tab.id)
+    } else {
+      // Skips editors and simulators, which get no focus when their workspace opens either.
+      queueWorkspaceActivationTerminalFocus(activeWorktreeId, { primaryTabId: null })
+    }
   }
 }
 
