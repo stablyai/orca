@@ -66,6 +66,7 @@ function harness(showResult: LiveAlertShowResult = 'foreground-service', pushEna
   let connected = true
   let push = pushEnabled
   let canPost = true
+  let nativeShowing = true
   const replies: Reply[] = []
   const calls: NativeCall[] = []
   const keepAlive: boolean[] = []
@@ -95,7 +96,8 @@ function harness(showResult: LiveAlertShowResult = 'foreground-service', pushEna
       keepAlive.push(active)
     },
     isPushEnabled: () => push,
-    canPostNotifications: () => canPost
+    canPostNotifications: () => canPost,
+    nativeIsShowing: () => nativeShowing
   })
   controller.setPreferences({ enabled: true })
   return {
@@ -115,6 +117,9 @@ function harness(showResult: LiveAlertShowResult = 'foreground-service', pushEna
     },
     setCanPost: (next: boolean) => {
       canPost = next
+    },
+    setNativeShowing: (next: boolean) => {
+      nativeShowing = next
     },
     /** One tick whose read answers with `worktrees`. */
     poll: async (worktrees: readonly Worktree[]) => {
@@ -261,6 +266,43 @@ describe('LiveAlertsController', () => {
     expect(h.shown()).toHaveLength(1)
   })
 
+  it('reposts an unchanged waiting card after the native watchdog expired it', async () => {
+    const h = harness()
+    const waiting = rows(row({ state: 'waiting', toolName: 'bash', toolInput: 'npm test' }))
+    await h.poll(waiting)
+    expect(h.shown()).toHaveLength(1)
+    // Nothing changes, so the deduplicated payload is not posted again.
+    h.advance(3_000)
+    await h.poll(waiting)
+    expect(h.shown()).toHaveLength(1)
+    // The service watchdog removed the card; its event clears the cache and reposts at once.
+    h.controller.expired()
+    await flush()
+    expect(h.shown()).toHaveLength(2)
+  })
+
+  it('clears the cache on resume when native no longer shows a card', async () => {
+    const h = harness()
+    const waiting = rows(row({ state: 'waiting', toolName: 'bash', toolInput: 'npm test' }))
+    await h.poll(waiting)
+    expect(h.shown()).toHaveLength(1)
+    // The expiry event never reached this runtime (frozen JS), so resume must reconcile.
+    h.setNativeShowing(false)
+    h.controller.resumed()
+    await flush()
+    expect(h.shown()).toHaveLength(2)
+  })
+
+  it('keeps the cache on resume while native still shows the card', async () => {
+    const h = harness()
+    const waiting = rows(row({ state: 'waiting', toolName: 'bash', toolInput: 'npm test' }))
+    await h.poll(waiting)
+    h.setNativeShowing(true)
+    h.controller.resumed()
+    await flush()
+    expect(h.shown()).toHaveLength(1)
+  })
+
   it('reports a lost desktop, then ends after 90 s without fresh rows', async () => {
     const h = harness()
     await h.poll(rows(row()))
@@ -308,7 +350,12 @@ describe('LiveAlertsController', () => {
 describe('startLiveAlertsController', () => {
   it('ticks from its sources, follows preferences and cancels when stopped', async () => {
     const h = harness()
-    const hooks: { nativeTick?: () => void; active?: () => void; dismissed?: () => void } = {}
+    const hooks: {
+      nativeTick?: () => void
+      active?: () => void
+      dismissed?: () => void
+      expired?: () => void
+    } = {}
     const stop = startLiveAlertsController(h.controller, {
       scheduleRepeating: () => () => {},
       subscribeAppActive: (onActive) => {
@@ -321,6 +368,10 @@ describe('startLiveAlertsController', () => {
       },
       subscribeDismissed: (onDismissed) => {
         hooks.dismissed = onDismissed
+        return () => {}
+      },
+      subscribeExpired: (onExpired) => {
+        hooks.expired = onExpired
         return () => {}
       },
       subscribePreferences: () => () => {},

@@ -21,6 +21,8 @@ type OrcaLiveAlertsEvents = {
   onDismissed: () => void
   /** Every 3 s while the foreground service runs, even when JavaScript timers are paused. */
   onTick: () => void
+  /** The service's watchdog ended the session: the card is gone and any cached payload is stale. */
+  onExpired: () => void
 }
 
 type OrcaLiveAlertsNativeModule = {
@@ -44,6 +46,8 @@ type OrcaLiveAlertsNativeModule = {
   cancel(): Promise<void>
   /** Proves JavaScript is still driving the session; a foreground service cannot be timed out. */
   heartbeat(): void
+  /** Whether a live card is posted right now; false once the service watchdog removed it. */
+  isShowing(): boolean
   /** The notification target the activity was launched with, removed once read. */
   consumeLaunchTarget(): string | null
   openPromotionSettings(): void

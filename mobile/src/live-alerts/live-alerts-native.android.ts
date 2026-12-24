@@ -35,6 +35,18 @@ function createAdapter(): LiveAlertsNativeAdapter | null {
       const subscription = native.addListener('onDismissed', listener)
       return () => subscription.remove()
     },
+    isShowing: () => {
+      try {
+        return native.isShowing()
+      } catch {
+        // An older binary without the call: assume the card is ours and keep the cache.
+        return true
+      }
+    },
+    subscribeExpired: (listener) => {
+      const subscription = native.addListener('onExpired', listener)
+      return () => subscription.remove()
+    },
     subscribeTaps: (listener) => {
       const deliver = (target: string | null) => {
         if (!target) {

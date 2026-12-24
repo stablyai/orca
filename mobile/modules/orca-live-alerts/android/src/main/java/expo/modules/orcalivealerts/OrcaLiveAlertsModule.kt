@@ -37,7 +37,12 @@ class OrcaLiveAlertsModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("OrcaLiveAlerts")
 
-    Events(EVENT_OPEN_TARGET, LiveAgentService.EVENT_DISMISSED, LiveAgentService.EVENT_TICK)
+    Events(
+      EVENT_OPEN_TARGET,
+      LiveAgentService.EVENT_DISMISSED,
+      LiveAgentService.EVENT_TICK,
+      LiveAgentService.EVENT_EXPIRED
+    )
 
     OnCreate {
       LiveAlertBridge.attachSink(sink)
@@ -72,6 +77,15 @@ class OrcaLiveAlertsModule : Module() {
     // changes, so the service cannot treat a post as a sign of life.
     Function("heartbeat") {
       LiveAlertBridge.service?.heartbeat()
+    }
+
+    // Whether a live card is posted right now. The service's watchdog can remove one while the JS
+    // runtime is frozen, so a resumed controller cannot trust its own cache.
+    Function("isShowing") {
+      val manager = notificationManager() ?: return@Function false
+      manager.activeNotifications.any {
+        it.id == LiveAlertNotificationFactory.NOTIFICATION_ID
+      }
     }
 
     Function("consumeLaunchTarget") {
@@ -157,6 +171,8 @@ class OrcaLiveAlertsModule : Module() {
 
   private fun finish(finalPayload: LiveAlertPayload?) {
     LiveAlertBridge.latestPayload = null
+    // Kept for a service start that is still queued: see LiveAgentService's ACTION_SHOW branch.
+    LiveAlertBridge.finalPayload = finalPayload
     val running = LiveAlertBridge.service
     if (running != null) {
       running.finish(finalPayload)

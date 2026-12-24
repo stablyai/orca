@@ -75,6 +75,10 @@ export type LiveAlertsNativeAdapter = {
   heartbeat(): void
   subscribeTick(listener: () => void): () => void
   subscribeDismissed(listener: () => void): () => void
+  /** The service's own watchdog ended the session, so the card is gone without a dismissal. */
+  subscribeExpired(listener: () => void): () => void
+  /** Whether a card is posted right now, so a resumed controller can reconcile its cache. */
+  isShowing(): boolean
   /** Delivers the target the app was launched with first, then later taps. */
   subscribeTaps(listener: (target: unknown) => void): () => void
   openPromotionSettings(): void

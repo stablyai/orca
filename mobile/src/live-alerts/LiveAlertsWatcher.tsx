@@ -132,6 +132,7 @@ function startLiveAlertsWatcher(
     hostName: (hostId) => names.get(hostId) ?? 'Desktop',
     isForeground: () => AppState.currentState === 'active',
     isPushEnabled: () => pushEnabled,
+    nativeIsShowing: () => native.isShowing(),
     // The capability is cached by the adapter's own try/catch, so a resume re-reads the platform.
     canPostNotifications: () => native.capabilities()?.notificationsEnabled === true,
     native,
@@ -167,6 +168,7 @@ function startLiveAlertsWatcher(
         onTick()
       }),
     subscribeDismissed: (onDismissed) => native.subscribeDismissed(onDismissed),
+    subscribeExpired: (onExpired) => native.subscribeExpired(onExpired),
     subscribePreferences: subscribeLiveAlertsPreferences,
     loadPreferences: loadLiveAlertsPreferences
   })

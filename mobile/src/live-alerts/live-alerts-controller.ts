@@ -46,6 +46,11 @@ export type LiveAlertsControllerDeps = {
   canPostNotifications: () => boolean
   /** Push notifications already announce a finished agent; the final live card would double it. */
   isPushEnabled: () => boolean
+  /**
+   * Whether the native side still owns a posted card. The service's watchdog can remove it while
+   * this runtime is frozen, and its event cannot arrive then.
+   */
+  nativeIsShowing: () => boolean
 }
 
 type ShowStep = Extract<LiveSessionStep, { kind: 'show' }>
@@ -102,10 +107,25 @@ export class LiveAlertsController {
    * until every agent went idle. A resume that still finds access denied changes nothing.
    */
   resumed(): void {
-    if (!this.unavailable || !this.deps.canPostNotifications()) {
-      return
+    // Native may have expired the card while this JS runtime was frozen, so its event never
+    // arrived. Reconcile ownership here too: an unchanged waiting payload must be able to return.
+    if (!this.deps.nativeIsShowing()) {
+      this.sentJson = null
     }
-    this.unavailable = false
+    if (this.unavailable && this.deps.canPostNotifications()) {
+      this.unavailable = false
+      this.sentJson = null
+    }
+    this.tick(true)
+  }
+
+  /**
+   * The service's own watchdog ended the session while JavaScript was not running. The card is
+   * gone, so the cached payload no longer describes what is on screen: without clearing it an
+   * unchanged waiting card would be deduplicated and never come back. A dismissal is the user's
+   * own choice, so it stays.
+   */
+  expired(): void {
     this.sentJson = null
     this.tick(true)
   }
@@ -278,6 +298,7 @@ export type LiveAlertsControllerWiring = {
   subscribeAppActive: (onActive: () => void, onResume: () => void) => () => void
   subscribeNativeTick: (onTick: () => void) => () => void
   subscribeDismissed: (onDismissed: () => void) => () => void
+  subscribeExpired: (onExpired: () => void) => () => void
   subscribePreferences: (onChange: (preferences: LiveAlertsPreferences) => void) => () => void
   loadPreferences: () => Promise<LiveAlertsPreferences>
 }
@@ -297,6 +318,7 @@ export function startLiveAlertsController(
     // Fires while the screen is off too, when React Native's own timers stand still.
     wiring.subscribeNativeTick(() => controller.tick()),
     wiring.subscribeDismissed(() => controller.dismissed()),
+    wiring.subscribeExpired(() => controller.expired()),
     wiring.subscribePreferences((preferences) => {
       preferencesChanged = true
       controller.setPreferences(preferences)
