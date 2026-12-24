@@ -4613,7 +4613,27 @@
         "wrapLines": "自动换行",
         "openFileOnGitHub": "在 GitHub 上打开文件",
         "review": "评审",
-        "reviewOnGitHub": "在 GitHub 上评审"
+        "reviewOnGitHub": "在 GitHub 上评审",
+        "reviewSubmitAction": "提交评审",
+        "reviewPlaceholder": "留下评论",
+        "reviewSummary": "评审总结",
+        "reviewComment": "评论",
+        "reviewCommentNote": "只提意见，不表态是否批准。",
+        "reviewApprove": "批准",
+        "reviewApproveNote": "这些改动可以合并。",
+        "reviewRequestChanges": "请求修改",
+        "reviewRequestChangesNote": "合并前必须处理的意见。",
+        "reviewSubmit": "提交评审",
+        "reviewApproved": "已批准该拉取请求",
+        "reviewChangesRequested": "已请求修改",
+        "reviewCommented": "评审已提交",
+        "reviewFailed": "提交评审失败",
+        "approveCommentPlaceholder": "留下评论（可选）",
+        "approveSubmit": "批准拉取请求",
+        "approvedState": "已批准",
+        "approvedByYou": "你已批准该拉取请求",
+        "approveOwnUnavailable": "GitHub 不允许批准自己的拉取请求",
+        "reviewOwnVerdictUnavailable": "不能用于自己的拉取请求。"
       },
       "QuickOpen": {
         "1dbd3f59ff": "移动",
@@ -30683,7 +30703,10 @@
         "rerunPermissionDenied": "你没有权限在此仓库中重新运行检查。请检查 GitHub 令牌范围",
         "rerunTargetNotFound": "未找到要重新运行的 GitHub 资源 — 可能已过期或被删除",
         "rerunRejected": "无法重新运行检查 — {{detail}}",
-        "rerunFailed": "重新运行检查失败：{{detail}}"
+        "rerunFailed": "重新运行检查失败：{{detail}}",
+        "reviewBodyRequired": "提交此评审前请先写评论。",
+        "reviewOwnPullRequest": "GitHub 不允许对自己的拉取请求批准或请求修改。",
+        "reviewPendingElsewhere": "你在 GitHub 上对该拉取请求有一个进行中的评审，请先在 GitHub 上提交或丢弃它。"
       },
       "gitlab": {
         "projectUnresolved": "无法确定此仓库的 GitLab 项目",

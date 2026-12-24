@@ -268,6 +268,7 @@ function PullRequestPageItem({
         localState={localState}
         Icon={Icon}
         stateActions={stateActions}
+        viewerReview={details?.viewerReview}
         onOpenOrUsePR={handleOpenOrUsePR}
         onUseWorkItem={handleUseWorkItem}
       />
@@ -331,6 +332,8 @@ function PullRequestPageItem({
                   localState={localState}
                   checks={checks}
                   actions={stateActions}
+                  viewerReview={details?.viewerReview}
+                  approveReady={detailsLoaded}
                   canFixChecks={Boolean(effectiveRepoId)}
                   fixChecksPending={fixChecksRequested || fixingChecks}
                   onFixChecks={() => {

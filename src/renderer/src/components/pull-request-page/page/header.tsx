@@ -29,6 +29,7 @@ import type { GitHubWorkItem } from '../../../../../shared/github/work-items/wor
 import { getSolidStateTone } from '../presentation/state-badge'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import type { PullRequestStateActions } from '../actions/pull-request-state-actions'
+import type { GitHubPRViewerReview } from '../../../../../shared/github/pull-requests/pr-review-submission'
 import { PRSubmitReviewPopover } from '../actions/submit-review-popover'
 
 const branchChip =
@@ -45,6 +46,7 @@ export function PullRequestPageHeader({
   localState,
   Icon,
   stateActions,
+  viewerReview,
   onOpenOrUsePR,
   onUseWorkItem
 }: {
@@ -58,6 +60,7 @@ export function PullRequestPageHeader({
   localState: GitHubWorkItem['state']
   Icon: React.ComponentType<{ className?: string }>
   stateActions: PullRequestStateActions
+  viewerReview: GitHubPRViewerReview | undefined
   onOpenOrUsePR: () => void
   onUseWorkItem: () => void
 }): React.JSX.Element {
@@ -118,6 +121,7 @@ export function PullRequestPageHeader({
         {canReview && stateActions.canMergeWithRepoContext ? (
           <PRSubmitReviewPopover
             pending={stateActions.reviewPending}
+            viewerReview={viewerReview}
             reviewUrl={reviewUrl}
             onSubmit={stateActions.submitReview}
           />

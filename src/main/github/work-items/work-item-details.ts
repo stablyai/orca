@@ -250,7 +250,7 @@ export async function getWorkItemDetails(
             )
           : Promise.resolve([])
       ])
-      const { viewedStates, participants, standingVerdicts } = context
+      const { viewedStates, participants, standingVerdicts, viewerReview } = context
 
       const headSha = metadata.headSha ?? item.headSha
       const [mentionParticipants, { checks, summary }] = await Promise.all([
@@ -298,6 +298,7 @@ export async function getWorkItemDetails(
         headSha: metadata.headSha,
         baseSha: metadata.baseSha,
         pullRequestId: viewedStates?.pullRequestId,
+        viewerReview,
         checks,
         files: files === null ? undefined : mergePRFileViewedStates(files, viewedStates),
         filesUnavailable: files === null,

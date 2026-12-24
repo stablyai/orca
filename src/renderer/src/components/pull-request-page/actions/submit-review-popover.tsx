@@ -15,8 +15,10 @@ import {
 } from '@/lib/keyboard/screen-submit-shortcut'
 import {
   GITHUB_PR_REVIEW_EVENTS,
+  canSubmitPRVerdict,
   prReviewNeedsBody,
-  type GitHubPRReviewEvent
+  type GitHubPRReviewEvent,
+  type GitHubPRViewerReview
 } from '../../../../../shared/github/pull-requests/pr-review-submission'
 
 function isReviewEvent(value: string): value is GitHubPRReviewEvent {
@@ -26,10 +28,12 @@ function isReviewEvent(value: string): value is GitHubPRReviewEvent {
 /** GitHub's "Review changes" box: a summary and one verdict, sent as a single review. */
 export function PRSubmitReviewPopover({
   pending,
+  viewerReview,
   reviewUrl,
   onSubmit
 }: {
   pending: boolean
+  viewerReview?: GitHubPRViewerReview
   /** The PR's Files page on GitHub, for line-by-line review Orca doesn't send yet. */
   reviewUrl: string
   onSubmit: (event: GitHubPRReviewEvent, body: string) => Promise<boolean>
@@ -41,6 +45,7 @@ export function PRSubmitReviewPopover({
   const [event, setEvent] = useState<GitHubPRReviewEvent>('COMMENT')
   const [body, setBody] = useState('')
   const bodyMissing = prReviewNeedsBody(event) && !body.trim()
+  const verdictRefused = !canSubmitPRVerdict(event, viewerReview)
   const triggerLabel = t('auto.components.PullRequestPage.reviewSubmitAction', 'Submit a review')
 
   const options: Record<GitHubPRReviewEvent, { title: string; note: string }> = {
@@ -65,7 +70,7 @@ export function PRSubmitReviewPopover({
   }
 
   const submit = async (): Promise<void> => {
-    if (bodyMissing || pending) {
+    if (bodyMissing || verdictRefused || pending) {
       return
     }
     if (await onSubmit(event, body)) {
@@ -125,10 +130,22 @@ export function PRSubmitReviewPopover({
           >
             {GITHUB_PR_REVIEW_EVENTS.map((option) => (
               <div key={option} className="flex items-start gap-2">
-                <RadioGroupItem id={`${id}-${option}`} value={option} className="mt-0.5" />
+                <RadioGroupItem
+                  id={`${id}-${option}`}
+                  value={option}
+                  className="mt-0.5"
+                  disabled={!canSubmitPRVerdict(option, viewerReview)}
+                />
                 <div className="flex min-w-0 flex-col gap-0.5">
                   <Label htmlFor={`${id}-${option}`}>{options[option].title}</Label>
-                  <p className="text-xs text-muted-foreground">{options[option].note}</p>
+                  <p className="text-xs text-muted-foreground">
+                    {canSubmitPRVerdict(option, viewerReview)
+                      ? options[option].note
+                      : t(
+                          'auto.components.PullRequestPage.reviewOwnVerdictUnavailable',
+                          'Not available on your own pull request.'
+                        )}
+                  </p>
                 </div>
               </div>
             ))}
@@ -145,7 +162,11 @@ export function PRSubmitReviewPopover({
               <ExternalLink className="size-3.5" />
               {t('auto.components.PullRequestPage.reviewOnGitHub', 'Review on GitHub')}
             </Button>
-            <Button type="submit" size="toolbar" disabled={bodyMissing || pending}>
+            <Button
+              type="submit"
+              size="toolbar"
+              disabled={bodyMissing || verdictRefused || pending}
+            >
               {pending ? <LoaderCircle className="size-3.5 animate-spin" /> : null}
               {t('auto.components.PullRequestPage.reviewSubmit', 'Submit review')}
               <ButtonKeyHint modifierLabel={getScreenSubmitModifierLabel()} />

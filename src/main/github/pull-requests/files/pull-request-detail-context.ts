@@ -5,6 +5,7 @@ import type {
   GitHubPRFileViewedState
 } from '../../../../shared/github/pull-requests/pull-request-types'
 import type { GitHubWorkItem } from '../../../../shared/github/work-items/work-item-types'
+import type { GitHubPRViewerReview } from '../../../../shared/github/pull-requests/pr-review-submission'
 import { extractExecError } from '../../../git/command-runner/process-capture/exec-error'
 import { ghExecFileAsync } from '../../../git/command-runner/hosted-cli/gh-exec-file'
 import {
@@ -27,7 +28,8 @@ function detailContextQuery(includeContext: boolean): string {
       participants(first: 100) {
         nodes { login avatarUrl(size: 48) ... on User { name } }
       }
-      latestOpinionatedReviews(first: 100) { nodes { state author { login } } }
+      viewerDidAuthor
+      latestOpinionatedReviews(first: 100) { nodes { state viewerDidAuthor author { login } } }
     }`
     : ''
   return `query($owner: String!, $repo: String!, $number: Int!, $after: String) {
@@ -71,7 +73,13 @@ const participantsSchema = lazyZodSchema(() =>
 const opinionatedReviewsSchema = lazyZodSchema(() =>
   z.object({
     nodes: z.array(
-      z.object({ state: z.string(), author: z.object({ login: z.string() }).nullable() }).nullable()
+      z
+        .object({
+          state: z.string(),
+          viewerDidAuthor: z.boolean().nullish().catch(undefined),
+          author: z.object({ login: z.string() }).nullable()
+        })
+        .nullable()
     )
   })
 )
@@ -108,6 +116,7 @@ type PRDetailContext = {
   viewedStates: PRFileViewedStatesResult | null
   /** Approvals and change requests GitHub still counts, by reviewer login. */
   standingVerdicts?: Map<string, string>
+  viewerReview?: GitHubPRViewerReview
   metadata?: PRDetailMetadata
   /** The body has attachments, whose URLs only the REST read's rendered body carries. */
   needsRenderedBody?: boolean
@@ -188,8 +197,16 @@ async function readPRDetailContext(
             user?.login ? [{ ...user, name: user.name ?? null }] : []
           )
         }
+        if (typeof pr?.viewerDidAuthor === 'boolean') {
+          result.viewerReview = { didAuthor: pr.viewerDidAuthor }
+        }
         const reviews = opinionatedReviewsSchema.safeParse(pr?.latestOpinionatedReviews)
         if (reviews.success && !sourceFailed(envelope, 'pullRequest', 'latestOpinionatedReviews')) {
+          if (result.viewerReview) {
+            result.viewerReview.approved = reviews.data.nodes.some(
+              (review) => review?.viewerDidAuthor === true && review.state === 'APPROVED'
+            )
+          }
           result.standingVerdicts = new Map(
             reviews.data.nodes.flatMap((review) =>
               review?.author && ['APPROVED', 'CHANGES_REQUESTED'].includes(review.state)
@@ -260,6 +277,7 @@ export async function getPRDetailContext(
     participants,
     viewedStates: context.viewedStates ?? null,
     standingVerdicts: context.standingVerdicts,
+    viewerReview: context.viewerReview,
     metadata: context.metadata,
     needsRenderedBody: context.needsRenderedBody
   }
