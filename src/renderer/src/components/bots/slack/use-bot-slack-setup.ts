@@ -222,13 +222,14 @@ export function useBotSlackSetup(
       const next = await initialSlackSetupStep(bot, view.slack, teamId, resume, viaHandOff, signal)
       if (mounted.current === mount) {
         const idle = ['pick', 'prepare', 'orca', 'adding'].includes(next.kind)
+        // A permissions update waits for its button.
+        const asks = next.kind === 'prepare' && !next.update
         if (returningToTokenForm && idle) {
           setStep({ kind: 'token', reconnect: false, error: null })
         } else if (next.kind === 'adding') {
           void setUp(next.teamId, mount, { unasked: true })
-        } else if (next.kind === 'prepare' && slackAdminAsked(bot.id, next.teamId)) {
-          const { sharedAccountId } = next
-          void setUp(next.teamId, mount, { sharedAccountId, unasked: true, quiet: true })
+        } else if (asks && slackAdminAsked(bot.id, next.teamId)) {
+          void setUp(next.teamId, mount, { ...next, unasked: true, quiet: true })
         } else {
           setStep(next)
         }
