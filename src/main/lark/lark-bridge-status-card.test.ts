@@ -8,14 +8,16 @@ import { ConnectorAckReactions } from '../external-conversations/connector-ack-r
 import { ConnectorPromptCards } from '../external-conversations/connector-prompt-cards'
 import { LocalTurnUi } from '../local-connectors/turn-ui'
 import { LarkBridge } from './lark-bridge'
+import type { LarkBridgeDeps } from './lark-bridge-types'
+import { LarkConversationTurns } from './lark-conversation-turns'
 import type { LarkReplyDrainer } from './lark-reply-drainer'
-import { settleLarkTurnEnd } from './lark-status-card-updater'
 import { recallAnsweredTurnCards, type LarkTurnContext } from './lark-status-cards'
 import { LarkApiError } from './lark-http-transport'
 import { larkConversationExternalId, larkReplyAccount } from './lark-message-text'
 import type { LarkRestClient } from './lark-rest-client'
 import type { LarkRoutedMessage, LarkRouter } from './lark-router'
 import { LarkStateStore } from './lark-state-store'
+import { settleLarkTurnEnd } from './lark-turn-end'
 
 const APP = 'cli_a1b2c3d4e5f60001'
 
@@ -176,13 +178,18 @@ function setup(send: { outcome: 'accepted'; inTurn?: boolean }) {
       teammateContext: []
     }) as unknown as LarkRoutedMessage
   const externalId = larkConversationExternalId(APP, 'oc_dm')
+  let answers = ['om_msg_0001']
+  let turnId = 0
   const startTurn = (at: number, deliveryId?: string) => {
+    answers = deliveryId ? [deliveryId] : answers
+    turnId = at
     for (const listener of listeners) {
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the bridge reads only kind, conversation, at and deliveryId
       listener({
         kind: 'turn-started',
         conversation: { source: 'lark', externalId },
         at,
+        answers,
         ...(deliveryId ? { deliveryId } : {})
       } as never)
     }
@@ -194,6 +201,8 @@ function setup(send: { outcome: 'accepted'; inTurn?: boolean }) {
         kind: 'turn-ended',
         conversation: { source: 'lark', externalId },
         stateOnly: true,
+        answers,
+        turnId,
         ...overrides
       } as never)
     }
@@ -202,11 +211,16 @@ function setup(send: { outcome: 'accepted'; inTurn?: boolean }) {
     text: string | undefined,
     steps?: { title: string; status: 'pending' | 'in_progress' | 'completed' }[]
   ) => {
+    if (turnId === 0) {
+      startTurn(1_001)
+    }
     for (const listener of listeners) {
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the bridge reads only kind, conversation, text and steps
       listener({
         kind: 'activity',
         conversation: { source: 'lark', externalId },
+        answers,
+        turnId,
         ...(text !== undefined ? { text } : {}),
         ...(steps !== undefined ? { steps } : {})
       } as never)
@@ -251,7 +265,7 @@ describe('LarkBridge status card recall', () => {
     await bridge.drainReplies(APP)
     expect(sent.has('om_msg_0001')).toBe(true)
 
-    // Turn 2 is still running: its "Thinking…" card with the Stop button must stay.
+    // Turn 2 is still running: its "Working…" card with the Stop button must stay.
     expect(deleted).not.toContain('om_card_2')
     close()
   })
@@ -324,6 +338,20 @@ describe('LarkBridge status card recall', () => {
     close()
   })
 
+  it('keeps the only card when its message joined a running turn', async () => {
+    const { bridge, routed, owed, deleted, store, close } = setup({
+      outcome: 'accepted',
+      inTurn: true
+    })
+    await bridge.dispatchInbound(routed('om_msg_0001'))
+    owed.push(answeredRow(1, 'oc_dm'))
+    await bridge.drainReplies(APP)
+    await bridge.dispatchInbound(routed('om_msg_0002'))
+    expect(deleted).toEqual([])
+    expect(store.listPendingStatusCards(APP).map((c) => c.deliveryIds)).toEqual([['om_msg_0002']])
+    close()
+  })
+
   it('keeps the status card live and rebinds Stop when a mid-turn follow-up becomes its own turn', async () => {
     const {
       bridge,
@@ -360,6 +388,7 @@ describe('LarkBridge status card recall', () => {
 
     // Turn 2 starts for om_msg_0002: tapping Stop on om_card_1 targets turnId 2002 even with stale button payload 1001.
     startTurn(2002, 'om_msg_0002')
+    await new Promise<void>((resolve) => setImmediate(resolve))
     await bridge.cancelConversation(APP, externalId, 'om_card_1', 1001)
     expect(cancelSpy).toHaveBeenLastCalledWith(
       expect.anything(),
@@ -449,7 +478,7 @@ describe('LarkBridge status card recall', () => {
         patchOrder.push('activity:end')
         return
       }
-      patchOrder.push(content.includes('"expanded":false') ? 'fold' : 'other')
+      patchOrder.push(content.includes('Done') ? 'fold' : 'other')
     })
 
     await bridge.dispatchInbound(routed('om_msg_0001'))
@@ -504,7 +533,14 @@ describe('LarkBridge status card recall', () => {
     expect(raw.patchCardMessage).toHaveBeenLastCalledWith(
       'om_card_1',
       expect.objectContaining({
-        body: { elements: [expect.objectContaining({ tag: 'collapsible_panel', expanded: false })] }
+        body: {
+          elements: [
+            expect.objectContaining({
+              tag: 'div',
+              icon: { tag: 'standard_icon', token: 'yes_outlined', color: 'green' }
+            })
+          ]
+        }
       })
     )
     expect(
@@ -539,7 +575,7 @@ describe('LarkBridge status card recall', () => {
     close()
   })
 
-  it('patches expanded deduplicated steps mid-turn, folds them in place, and posts a clean new answer card', async () => {
+  it('patches 1-line status + inline plan steps mid-turn, settles to 1-line Done, and posts a clean reply card', async () => {
     const { bridge, routed, owed, emitActivity, advanceNow, endTurn, raw, close } = setup({
       outcome: 'accepted'
     })
@@ -552,67 +588,69 @@ describe('LarkBridge status card recall', () => {
             wide_screen_mode: true,
             update_multi: true,
             width_mode: 'compact',
-            summary: { content: 'Thinking…' }
+            summary: { content: 'Working…' }
           },
           body: { elements: [expect.objectContaining({ tag: 'column_set' })] }
         })
       })
     )
 
-    // Throttled activity still records its step; later patches deduplicate repeated phases and plan snapshots.
-    advanceNow(1_000)
-    emitActivity('Reading files')
-    advanceNow(3_000)
-    emitActivity('Searching files', [
-      { title: 'Inspect export query', status: 'in_progress' },
-      { title: 'Summarize root cause', status: 'pending' }
-    ])
-    await vi.waitFor(() => expect(raw.patchCardMessage).toHaveBeenCalledTimes(1))
-
+    // Simple turn: raw tool activity updates only the single live status line, never adding a Steps panel.
     advanceNow(3_500)
-    emitActivity('Reading files', [
-      { title: 'Inspect export query', status: 'completed' },
-      { title: 'Summarize root cause', status: 'in_progress' }
+    emitActivity('Editing README.md')
+    await vi.waitFor(() => expect(raw.patchCardMessage).toHaveBeenCalledTimes(1))
+    expect(raw.patchCardMessage.mock.calls[0]?.[1]).toEqual(
+      expect.objectContaining({
+        config: {
+          wide_screen_mode: true,
+          update_multi: true,
+          width_mode: 'compact',
+          summary: { content: 'Editing README.md' }
+        },
+        body: { elements: [expect.objectContaining({ tag: 'column_set' })] }
+      })
+    )
+
+    // Explicit plan steps render inline as notation markdown with no raw tool calls mixed in.
+    advanceNow(3_500)
+    emitActivity('Editing README.md', [
+      { title: 'Check Quick Start links in README.md', status: 'completed' },
+      { title: 'Fix typo and broken anchor in README.md', status: 'in_progress' },
+      { title: 'Verify headings in CONTRIBUTING.md', status: 'pending' }
     ])
     await vi.waitFor(() => expect(raw.patchCardMessage).toHaveBeenCalledTimes(2))
-
     expect(raw.patchCardMessage.mock.calls[1]?.[1]).toEqual(
       expect.objectContaining({
         config: {
           wide_screen_mode: true,
           update_multi: true,
           width_mode: 'compact',
-          summary: { content: 'Reading files' }
+          summary: { content: 'Editing README.md' }
         },
         body: {
           elements: [
             expect.objectContaining({ tag: 'column_set' }),
-            expect.objectContaining({
-              tag: 'collapsible_panel',
-              expanded: true,
-              header: expect.objectContaining({
-                title: { tag: 'plain_text', content: 'Steps (4)' }
-              }),
-              elements: [
-                {
-                  tag: 'markdown',
-                  content:
-                    '✓ Searching files\n• **Reading files**\n✓ Inspect export query\n• **Summarize root cause**'
-                }
-              ]
-            })
+            {
+              tag: 'markdown',
+              text_size: 'notation',
+              content: [
+                '<font color="grey">✓ Check Quick Start links in README.md</font>',
+                '▸ **Fix typo and broken anchor in README.md**',
+                '<font color="grey">○ Verify headings in CONTRIBUTING.md</font>'
+              ].join('\n')
+            }
           ]
         }
       })
     )
 
-    // End the turn BEFORE draining replies (shifting the in-memory queue) to verify persisted steps survive into Done.
+    // Turn completion settles to 1-line "Done · 18s" with green check icon (no Steps panel) + reply card below.
     endTurn()
     owed.push({
       ...answeredRow(1, 'oc_dm'),
       fill: {
         outcome: 'answered',
-        prose: 'Root cause: missing date filter on billing rollup.',
+        prose: 'Fixed the typo in README.md and verified the anchor.',
         answerDeliveryId: 'om_msg_0001',
         tookMs: 18_000,
         filledAt: 1_700_000_018_000
@@ -623,23 +661,22 @@ describe('LarkBridge status card recall', () => {
     expect(raw.patchCardMessage).toHaveBeenCalledTimes(3)
     const foldedCard = raw.patchCardMessage.mock.calls[2]?.[1]
     expect(JSON.stringify(foldedCard)).not.toContain('"tag":"button"')
+    expect(JSON.stringify(foldedCard)).not.toContain('collapsible_panel')
     expect(foldedCard).toEqual({
       schema: '2.0',
       config: {
         wide_screen_mode: true,
         update_multi: true,
         width_mode: 'compact',
-        summary: { content: 'Worked for 18s · 4 steps' }
+        summary: { content: 'Done · 18s' }
       },
       body: {
         elements: [
-          expect.objectContaining({
-            tag: 'collapsible_panel',
-            expanded: false,
-            header: expect.objectContaining({
-              title: { tag: 'plain_text', content: 'Worked for 18s · 4 steps' }
-            })
-          })
+          {
+            tag: 'div',
+            icon: { tag: 'standard_icon', token: 'yes_outlined', color: 'green' },
+            text: { tag: 'plain_text', content: 'Done · 18s', lines: 1 }
+          }
         ]
       }
     })
@@ -649,11 +686,11 @@ describe('LarkBridge status card recall', () => {
       config: {
         wide_screen_mode: true,
         update_multi: true,
-        summary: { content: 'Root cause: missing date filter on billing rollup.' }
+        summary: { content: 'Fixed the typo in README.md and verified the anchor.' }
       },
       body: {
         elements: [
-          { tag: 'markdown', content: 'Root cause: missing date filter on billing rollup.' },
+          { tag: 'markdown', content: 'Fixed the typo in README.md and verified the anchor.' },
           { tag: 'markdown', content: '<font color="grey">Scout</font>' }
         ]
       }
@@ -661,97 +698,16 @@ describe('LarkBridge status card recall', () => {
     close()
   })
 
-  it('keeps the newest 20 steps and persists the full step count past 20 actions into the folded card', async () => {
-    const { bridge, routed, owed, emitActivity, advanceNow, endTurn, raw, close } = setup({
-      outcome: 'accepted'
-    })
-    await bridge.dispatchInbound(routed('om_msg_0001'))
-
-    for (let i = 0; i < 24; i += 1) {
-      advanceNow(100)
-      emitActivity(`Reading file-${i}.ts`)
-      await new Promise<void>((resolve) => setImmediate(resolve))
-    }
-    advanceNow(3_100)
-    emitActivity('Reading file-24.ts')
-    await vi.waitFor(() => expect(raw.patchCardMessage).toHaveBeenCalledTimes(1))
-
-    expect(raw.patchCardMessage.mock.calls.at(-1)?.[1]).toEqual(
-      expect.objectContaining({
-        body: {
-          elements: [
-            expect.objectContaining({ tag: 'column_set' }),
-            expect.objectContaining({
-              tag: 'collapsible_panel',
-              expanded: true,
-              header: expect.objectContaining({
-                title: { tag: 'plain_text', content: 'Steps (25)' }
-              }),
-              elements: [
-                {
-                  tag: 'markdown',
-                  content: expect.stringMatching(
-                    /^✓ Reading file-5\.ts[\s\S]*\n• \*\*Reading file-24\.ts\*\*$/
-                  )
-                }
-              ]
-            })
-          ]
-        }
-      })
-    )
-
-    endTurn()
-    owed.push({
-      ...answeredRow(1, 'oc_dm'),
-      fill: {
-        outcome: 'answered',
-        prose: 'Reviewed all 25 files.',
-        answerDeliveryId: 'om_msg_0001',
-        tookMs: 80_000,
-        filledAt: 1_700_000_080_000
-      }
-    })
-    await bridge.drainReplies(APP)
-
-    expect(raw.patchCardMessage.mock.calls.at(-1)?.[1]).toEqual(
-      expect.objectContaining({
-        config: expect.objectContaining({ width_mode: 'compact' }),
-        body: {
-          elements: [
-            expect.objectContaining({
-              tag: 'collapsible_panel',
-              expanded: false,
-              header: expect.objectContaining({
-                title: { tag: 'plain_text', content: 'Worked for 1m 20s · 25 steps' }
-              })
-            })
-          ]
-        }
-      })
-    )
-    expect(raw.sendMessage.mock.calls.at(-1)?.[0]?.content).toEqual(
-      expect.objectContaining({
-        body: {
-          elements: [
-            { tag: 'markdown', content: 'Reviewed all 25 files.' },
-            { tag: 'markdown', content: '<font color="grey">Scout</font>' }
-          ]
-        }
-      })
-    )
-    close()
-  })
-
   it('flushes throttled activity at the end of the 3s window and cancels the timer on turn end or dispose', async () => {
     vi.useFakeTimers()
     try {
-      const { bridge, routed, owed, emitActivity, advanceNow, endTurn, raw, close } = setup({
-        outcome: 'accepted'
-      })
+      const { bridge, routed, owed, startTurn, emitActivity, advanceNow, endTurn, raw, close } =
+        setup({
+          outcome: 'accepted'
+        })
       await bridge.dispatchInbound(routed('om_msg_0001'))
 
-      // Two steps arrive within the initial 3s throttle window: neither patches immediately, one trailing timer schedules.
+      // Two activities arrive within the initial 3s throttle window: neither patches immediately, one trailing timer schedules.
       advanceNow(1_000)
       emitActivity('Reading package.json')
       await vi.advanceTimersByTimeAsync(500)
@@ -760,31 +716,14 @@ describe('LarkBridge status card recall', () => {
       await vi.advanceTimersByTimeAsync(1_400)
       expect(raw.patchCardMessage).not.toHaveBeenCalled()
 
-      // At the end of the 3s window, a single trailing patch flushes both accumulated steps.
+      // At the end of the 3s window, a single trailing patch flushes the latest 1-line status with no Steps panel.
       advanceNow(1_500)
       await vi.advanceTimersByTimeAsync(150)
       expect(raw.patchCardMessage).toHaveBeenCalledTimes(1)
       expect(raw.patchCardMessage.mock.calls[0]?.[1]).toEqual(
         expect.objectContaining({
           config: expect.objectContaining({ summary: { content: 'Running ls -la' } }),
-          body: {
-            elements: [
-              expect.objectContaining({ tag: 'column_set' }),
-              expect.objectContaining({
-                tag: 'collapsible_panel',
-                expanded: true,
-                header: expect.objectContaining({
-                  title: { tag: 'plain_text', content: 'Steps (2)' }
-                }),
-                elements: [
-                  {
-                    tag: 'markdown',
-                    content: '✓ Reading package.json\n• **Running ls -la**'
-                  }
-                ]
-              })
-            ]
-          }
+          body: { elements: [expect.objectContaining({ tag: 'column_set' })] }
         })
       )
 
@@ -812,6 +751,7 @@ describe('LarkBridge status card recall', () => {
 
       // Pending trailing timer on a new turn is also cancelled on dispose (stopWatching).
       await bridge.dispatchInbound(routed('om_msg_0002'))
+      startTurn(2002, 'om_msg_0002')
       advanceNow(500)
       emitActivity('Checking logs')
       await vi.advanceTimersByTimeAsync(0)
@@ -860,10 +800,16 @@ describe('LarkBridge status card recall', () => {
     } as unknown as LarkReplyDrainer
 
     let settled = false
+    const stateStore = new LarkStateStore(':memory:')
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: no host is reached with no client
+    const deps = {
+      stateStore,
+      getClient: () => null,
+      getBotNameForApp: () => 'Scout'
+    } as unknown as LarkBridgeDeps
+    const turns = new LarkConversationTurns({ ...deps, turnUi, drain: () => undefined })
     void settleLarkTurnEnd(
-      turnUi,
-      ackReactions,
-      drainer,
+      { ...deps, turns, ackReactions, drainer },
       APP,
       {
         kind: 'turn-ended',
@@ -871,13 +817,14 @@ describe('LarkBridge status card recall', () => {
         worktreeId: 'ws-1',
         paneKey: 'pane-1',
         turnId: 1001,
+        answers: ['om_msg_0001'],
         answerDeliveryId: 'om_msg_0001',
         stopReason: 'success',
         lastAssistantMessage: 'Fallback answer',
         at: 1_700_000_001_000
       },
-      false,
-      1_700_000_001_000
+      1_700_000_001_000,
+      async () => undefined
     ).then(() => {
       settled = true
     })

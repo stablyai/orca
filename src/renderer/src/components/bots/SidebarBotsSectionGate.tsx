@@ -1,7 +1,7 @@
 import React, { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { lazyWithPreload } from '@/app-shell/startup/lazy-with-retry'
 import { LoadingMarker } from '@/components/sidebar/SidebarLoadingStatus'
-import { useBots } from '@/lib/bot-catalog'
+import { useBotPresence } from '@/lib/bot-catalog'
 import { useBotGroups } from '@/lib/bot-group-list'
 import { useKnownNoBot } from '@/lib/bot-known-no-bot'
 import { useSharedBotRequests } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
@@ -45,7 +45,10 @@ const Full = lazyWithPreload(
 
 // Already lazy inside; this keeps its wrapper out of the empty section's chunk too.
 const CreationDialog = lazyWithPreload(
-  () => import('./lazy-bot-dialogs').then((module) => ({ default: module.LazyBotCreationDialog })),
+  () =>
+    import('./create/lazy-bot-dialogs').then((module) => ({
+      default: module.LazyBotCreationDialog
+    })),
   { reloadKey: 'lazy-bot-dialogs' }
 )
 
@@ -86,11 +89,11 @@ export function SidebarBotsSectionGate({
   sidebarOpen = true,
   ...props
 }: SidebarBotsSectionProps & { sidebarOpen?: boolean }): React.JSX.Element {
-  const botCount = useBots().length
+  const hasBots = useBotPresence()
   const groupCount = useBotGroups().length
   const requestCount = useSharedBotRequests().length
   const hasFolders = useSyncExternalStore(subscribeBotFolders, hasBotFolderPreference, () => false)
-  const listed = botCount > 0 || groupCount > 0 || requestCount > 0 || hasFolders
+  const listed = hasBots || groupCount > 0 || requestCount > 0 || hasFolders
   const knownEmpty = useKnownNoBot(!listed) && !listed
   const collapsed = useAppStoreKey('collapsedGroups', (groups) => groups.has(BOTS_GROUP_KEY))
   // Sticky: the full section owns its dialogs and menus, so it never unmounts back to the light one.
@@ -229,6 +232,7 @@ export function SidebarBotsSectionGate({
   }
   const empty = (
     <SidebarBotsEmptySection
+      standalone={props.standalone}
       reorderable={props.reorderable ?? false}
       newMenuOpen={newMenuOpen}
       onNewMenuOpenChange={setNewMenuOpen}
