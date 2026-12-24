@@ -195,7 +195,6 @@ async function collectStatus(
   return collectMultiRepoWorkspaceStatus({
     workspaceRoot: path.resolve(args.workspaceRoot),
     explicitMembers: authorizedMembers,
-    includeStatusTokens: args.includeStatusTokens,
     discoverNested: args.discoverNested,
     discoveryOptions,
     refusedMembers

@@ -52,6 +52,20 @@ describe('multi-repo Source Control & nested .git discovery', () => {
     expect(second).not.toBe(first)
   })
 
+  it('distinguishes a missing upstream from a confirmed zero ahead count', async () => {
+    const root = await fs.mkdtemp(path.join(os.tmpdir(), 'orca-task-upstream-'))
+    tempDirs.push(root)
+    await initGitRepo(root, 'main', 'file.txt')
+    await execFileAsync('git', ['config', 'branch.main.remote', '.'], { cwd: root })
+    await execFileAsync('git', ['config', 'branch.main.merge', 'refs/heads/base'], { cwd: root })
+    const read = async () =>
+      (await collectMultiRepoWorkspaceStatus({ workspaceRoot: root })).repositories[0]
+
+    expect(await read()).toMatchObject({ upstream: 'base', ahead: 0, upstreamCompared: false })
+    await execFileAsync('git', ['branch', 'base'], { cwd: root })
+    expect(await read()).toMatchObject({ upstream: 'base', ahead: 0, upstreamCompared: true })
+  })
+
   it('retains both rename paths without consuming the following porcelain record', async () => {
     const root = await fs.mkdtemp(path.join(os.tmpdir(), 'orca-task-rename-'))
     tempDirs.push(root)

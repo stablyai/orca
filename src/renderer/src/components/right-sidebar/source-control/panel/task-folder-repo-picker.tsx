@@ -19,19 +19,11 @@ import {
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
 
-type RepoSummary = { changed: number; ahead: number }
+type RepoSummary = { changed: number; ahead: number | null }
 
 function RepoChanges({ summary }: { summary: RepoSummary | undefined }) {
   const t = useTranslate()
-  if (!summary) {
-    return (
-      <CircleHelp
-        className="size-3.5 shrink-0 text-muted-foreground"
-        aria-label={t('sourceControl.multiRepo.unavailable', 'Unavailable')}
-      />
-    )
-  }
-  const { changed, ahead } = summary
+  const { changed, ahead } = summary ?? { changed: 0, ahead: null }
   return (
     <>
       {changed > 0 ? (
@@ -49,7 +41,12 @@ function RepoChanges({ summary }: { summary: RepoSummary | undefined }) {
           {changed}
         </Badge>
       ) : null}
-      {ahead > 0 ? (
+      {ahead === null ? (
+        <CircleHelp
+          className="size-3.5 shrink-0 text-muted-foreground"
+          aria-label={t('sourceControl.multiRepo.unavailable', 'Unavailable')}
+        />
+      ) : ahead > 0 ? (
         <span
           className="inline-flex shrink-0 items-center text-2xs tabular-nums"
           aria-label={t(
@@ -108,7 +105,11 @@ export function TaskFolderRepoPicker({
       const next = new Map<string, RepoSummary>()
       for (const repo of repositories) {
         if (repo.error === undefined) {
-          next.set(repo.rootPath, { changed: repo.changes.length, ahead: repo.ahead })
+          const unknown = repo.upstream && !repo.upstreamCompared && repo.ahead === 0
+          next.set(repo.rootPath, {
+            changed: repo.changes.length,
+            ahead: unknown ? null : repo.ahead
+          })
         }
       }
       setSummaries(next)
@@ -127,7 +128,7 @@ export function TaskFolderRepoPicker({
   }, [gitMembers])
   const notClean = gitMembers.filter((member) => {
     const summary = summaries?.get(member.checkoutPath)
-    return !summary || summary.changed > 0 || summary.ahead > 0
+    return !summary || summary.changed > 0 || summary.ahead !== 0
   })
   const canFilter = notClean.length > 0 && notClean.length < gitMembers.length
   const visible = hideClean && canFilter ? notClean : gitMembers

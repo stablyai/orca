@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { runProcess } from '@orca/process-host'
+import { GIT_DISABLE_FSMONITOR_CONFIG_ARGS } from '../../../../shared/git/compatibility/git-background-fsmonitor-args'
 import { windowsLongPathGitArgs } from '../../../../shared/git/compatibility/windows-long-path-git-args'
 import { gitOptionalLocksDisabledEnv } from '../../../git/command-runner/git-environment/git-process-env'
 import type {
@@ -14,6 +15,7 @@ import type { TaskFolderMemberCheckout } from '../../../../shared/project/task-f
 import { assertWslUncPathRunning } from '../../../wsl/filesystem/wsl-unc-access-gate'
 import { blockedWslDistroForPath } from '../../../wsl/filesystem/wsl-path-blocked-distro'
 import { discoverNestedGitRoots, type NestedGitDiscoveryOptions } from './nested-git-root-discovery'
+import { assertStatusMemberCheckout } from './status-member-checkout'
 
 export type CollectMultiRepoStatusOptions = {
   workspaceRoot: string
@@ -27,22 +29,18 @@ export type CollectMultiRepoStatusOptions = {
   refusedMembers?: ReadonlyMap<string, Error>
 }
 
-type StatusCandidate = DiscoveredGitRepoRoot & { refusal?: Error }
+type StatusCandidate = DiscoveredGitRepoRoot & {
+  refusal?: Error
+  member?: TaskFolderMemberCheckout
+}
 
 const MAX_STATUS_CONCURRENCY = 4
 
-function parsePorcelainV2Status(stdout: string): {
-  branch: string | null
-  headOid?: string
-  upstream: string | null
-  ahead: number
-  behind: number
-  changes: MultiRepoFileChange[]
-} {
+function parsePorcelainV2Status(stdout: string) {
   let branch: string | null = null
   let headOid: string | undefined
   let upstream: string | null = null
-  let ahead = 0
+  let ahead: number | undefined
   let behind = 0
   const changes: MultiRepoFileChange[] = []
 
@@ -114,7 +112,8 @@ function parsePorcelainV2Status(stdout: string): {
     }
   }
 
-  return { branch, headOid, upstream, ahead, behind, changes }
+  const comparison = upstream ? { upstreamCompared: ahead !== undefined } : {}
+  return { branch, headOid, upstream, ...comparison, ahead: ahead ?? 0, behind, changes }
 }
 
 async function statusToken(
@@ -187,26 +186,21 @@ function failedRepoStatus(root: DiscoveredGitRepoRoot, error: unknown): MultiRep
 }
 
 async function queryRepoStatus(
-  root: DiscoveredGitRepoRoot,
+  root: StatusCandidate,
   ceilingDir: string,
   includeStatusTokens = true
 ): Promise<MultiRepoRepositoryStatus> {
   try {
     // A status poll is no user act: a member in a stopped WSL distro reports it, untouched (E9).
     await assertWslUncPathRunning(root.rootPath)
-    if (root.memberId) {
-      const [dir, marker] = await Promise.all([
-        fs.lstat(root.rootPath),
-        fs.lstat(path.join(root.rootPath, '.git'))
-      ])
-      if (!dir.isDirectory() || (!marker.isFile() && !marker.isDirectory())) {
-        throw new Error('The member checkout is unavailable.')
-      }
+    if (root.member) {
+      await assertStatusMemberCheckout(root.member, !includeStatusTokens)
     }
     const result = await runProcess({
       program: 'git',
       args: [
         ...windowsLongPathGitArgs(root.rootPath),
+        ...(includeStatusTokens ? [] : GIT_DISABLE_FSMONITOR_CONFIG_ARGS),
         'status',
         '--porcelain=v2',
         '--branch',
@@ -275,6 +269,7 @@ export async function collectMultiRepoWorkspaceStatus(
     }
     seenRealPaths.add(real)
     candidates.push({
+      member,
       rootPath: member.checkoutPath,
       relativePath: member.relativePath,
       displayName: member.displayName,
