@@ -5,6 +5,14 @@ import {
   readMcpAppResourceUri,
   readMcpAppToolResult
 } from '../../../../shared/native-chat/mcp-apps/native-chat-mcp-app'
+import {
+  appCall,
+  cachedDocument,
+  keep,
+  recheckCachedApp,
+  fileChecks,
+  CodexAppQueue
+} from './codex-mcp-app-cache'
 import { captureMcpAppSnapshot } from '../../../native-chat/mcp-apps/mcp-app-snapshot'
 import type { AgentJournalMcpApp } from '../../../../shared/native-chat/mcp-apps/native-chat-mcp-app'
 import { McpAppConfirmationRequired } from '../../../native-chat/mcp-apps/mcp-app-confirmation'
@@ -23,21 +31,16 @@ const CODEX_MCP_APP_CALL_TIMEOUT_MS = 5 * 60_000
 // An app calling tools in a loop reads its server's listing once in this window, not per call.
 const LISTING_TTL_MS = 30_000
 const MAX_KEPT = 64
-const MAX_QUEUED_CAPTURES = 4
 const listings = new Map<string, { at: number; tools: Promise<Record<string, unknown>> }>()
-// Captures already made or under way, by item: a resumed thread replays items it sent before.
-const captures = new Map<string, Promise<AgentJournalMcpApp | null>>()
 // The completion that last wrote each row: Codex reuses an item id, and so its row, in a later turn.
 const rowWriters = new Map<string, object>()
 
-function keep<T>(map: Map<string, T>, key: string, value: T, max: number): void {
-  map.delete(key)
-  map.set(key, value)
-  for (const oldest of map.keys()) {
-    if (map.size <= max) {
-      break
+function cachedWithdrawal(row: string, writer: object, attached: Promise<void | (() => void)>) {
+  return async () => {
+    const withdraw = await attached
+    if (typeof withdraw === 'function' && rowWriters.get(row) === writer) {
+      withdraw()
     }
-    map.delete(oldest)
   }
 }
 
@@ -80,10 +83,7 @@ function readResource(request: CodexMcpRequest, threadId: string, server: string
 
 /** Snapshots the app a completed MCP tool call rendered; any failure leaves the plain tool row. */
 export class CodexMcpAppCapture {
-  // One capture at a time, so a burst of results holds one document in memory, not one each.
-  private queue: Promise<unknown> = Promise.resolve()
-  private queued = 0
-
+  private readonly queue = new CodexAppQueue()
   constructor(private readonly request: () => CodexMcpRequest | null) {}
 
   /** Called for each live write of an item's row; a completed MCP App call captures its app, and
@@ -92,8 +92,9 @@ export class CodexMcpAppCapture {
     threadId: string,
     turnId: string | null,
     item: CodexThreadItem,
-    attach: (mcpApp: AgentJournalMcpApp) => void
-  ): void {
+    attach: (mcpApp: AgentJournalMcpApp) => void | (() => void),
+    repair = false
+  ): Promise<void> | undefined {
     const row = JSON.stringify([threadId, item.id])
     const writer = {}
     keep(rowWriters, row, writer, 4096)
@@ -101,23 +102,55 @@ export class CodexMcpAppCapture {
     const ui = isPlainRecord(item.mcpAppUi) ? item.mcpAppUi : {}
     const resourceUri = readMcpAppResourceUri(ui.resourceUri ?? item.mcpAppResourceUri)
     const { server, tool } = item
-    if (
-      !request ||
-      !resourceUri ||
-      item.type !== 'mcpToolCall' ||
-      item.status !== 'completed' ||
-      typeof server !== 'string' ||
-      typeof tool !== 'string'
-    ) {
+    if (item.type !== 'mcpToolCall' || typeof server !== 'string' || typeof tool !== 'string') {
+      this.queue.cancel(row)
       return
     }
     // Codex may reuse an item id in a later turn, for another call.
     const key = codexTurnItemKey(threadId, turnId, item.id)
-    let capture = captures.get(key)
-    // A stalled server must not pile results up behind it; past this, rows stay plain.
-    if (!capture && this.queued < MAX_QUEUED_CAPTURES) {
-      this.queued++
-      capture = this.queue.then(() =>
+    const owner = appCall(key, server, tool)
+    // A resource can change, but the same call cannot acquire another server or tool.
+    if (!owner) {
+      return
+    }
+    if (!request || !resourceUri || item.status !== 'completed') {
+      this.queue.cancel(row)
+      return
+    }
+    const resource = JSON.stringify([key, server, tool, resourceUri])
+    this.queue.cancel(row, resource)
+    const cached = cachedDocument(resource)
+    if (cached !== undefined) {
+      if (!cached) {
+        return
+      }
+      // Keep the app in the same publication as the replayed call while checking its files.
+      const attached = Promise.resolve()
+        .then(() => {
+          if (rowWriters.get(row) === writer) {
+            return attach(cached)
+          }
+        })
+        .catch(() => {})
+      const withdraw = cachedWithdrawal(row, writer, attached)
+      if (fileChecks.pendingCount) {
+        return recheckCachedApp(resource, cached, withdraw)
+      }
+      return recheckCachedApp(resource, cached, async () => {
+        await withdraw()
+        // New captures take priority. A replay can retry the missing document.
+        if (rowWriters.get(row) === writer && !this.queue.busy) {
+          return this.observe(threadId, turnId, item, attach, true)
+        }
+        return undefined
+      })
+    }
+    const { arguments: input, result } = item
+    return this.queue.add(
+      row,
+      owner,
+      resource,
+      () =>
         codexMcpTool(request, threadId, server, tool)
           .catch(() => null)
           .then((definition) =>
@@ -127,19 +160,20 @@ export class CodexMcpAppCapture {
                 tool,
                 resourceUri,
                 ...(definition ? { toolDefinition: definition } : {}),
-                input: item.arguments,
-                result: readMcpAppToolResult(item.result)
+                input,
+                result: readMcpAppToolResult(result)
               },
               (name, uri) => readResource(request, threadId, name, uri)
             )
-          )
-      )
-      this.queue = capture.catch(() => null).finally(() => this.queued--)
-      keep(captures, key, capture, 256)
-    }
-    void capture
-      ?.then((mcpApp) => mcpApp && rowWriters.get(row) === writer && attach(mcpApp))
-      .catch(() => {})
+          ),
+      (app) => {
+        if (rowWriters.get(row) === writer) {
+          attach(app)
+        }
+      },
+      () => rowWriters.get(row) === writer,
+      repair
+    )
   }
 }
 

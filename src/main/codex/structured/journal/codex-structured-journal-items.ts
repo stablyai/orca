@@ -182,14 +182,14 @@ export class CodexJournalItems {
     if (!admission.accepted) {
       return { handled: true, admission }
     }
-    const body = translated.body
     // Live non-message rows are keyed by item id alone: each write claims the row from an earlier
     // turn's call whose app is still being captured.
     if (source === 'live' && identity.provider === 'orca') {
-      this.deps.mcpApps?.observe(event.threadId, turnId, item, (mcpApp) => {
-        if (body?.kind === 'tool-call') {
-          const options = this.deps.attributionFor(event.threadId, turnId)
-          writeMcpAppRow(this.deps.sink, identity, { ...body, mcpApp }, options)
+      const { threadId } = event
+      void this.deps.mcpApps?.observe(threadId, turnId, item, (mcpApp) => {
+        if (translated.body?.kind === 'tool-call') {
+          const options = this.deps.attributionFor(threadId, turnId)
+          return writeMcpAppRow(this.deps.sink, identity, { ...translated.body, mcpApp }, options)
         }
       })
     }

@@ -8,6 +8,9 @@ import {
   parseLinuxStartTicks,
   readBootIdentity
 } from '../../agent-hooks/installation/locking/managed-hook-owner-identity'
+import { isBunStandaloneRuntime } from '../../../shared/runtime/bun-compiled-executable'
+import { ORCA_APP_RESOURCES_PATH_ENV } from '../../../shared/runtime/desktop-bun-aot-runtime'
+import { APPIMAGE_NODE_RUNTIME_SEGMENTS } from '../../../shared/desktop-distribution/appimage/appimage-node-runtime'
 import {
   resolveAppImageGenerationOfExecutable,
   type AppImageGenerationLocation,
@@ -71,6 +74,12 @@ if (process.platform === 'linux') {
   })
 }
 
+/** The JIT daemon's own file is outside the copy whose resources it uses, so it names that copy's Node. */
+function ownExecPath(): string {
+  const resourcesPath = isBunStandaloneRuntime() ? process.env[ORCA_APP_RESOURCES_PATH_ENV] : null
+  return resourcesPath ? join(resourcesPath, ...APPIMAGE_NODE_RUNTIME_SEGMENTS) : process.execPath
+}
+
 /** Records a lease for this process when it runs from an extracted generation; Linux only. */
 export async function leaseAppImageGenerationForCurrentProcess(
   options: {
@@ -83,7 +92,7 @@ export async function leaseAppImageGenerationForCurrentProcess(
   if ((options.platform ?? process.platform) !== 'linux') {
     return null
   }
-  const location = resolveAppImageGenerationOfExecutable(options.execPath ?? process.execPath)
+  const location = resolveAppImageGenerationOfExecutable(options.execPath ?? ownExecPath())
   if (!location) {
     return null
   }
