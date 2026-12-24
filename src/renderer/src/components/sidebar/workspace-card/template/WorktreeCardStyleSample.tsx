@@ -162,7 +162,7 @@ function sampleFacts(
     git: { conflictOperation: null, remoteBranchConflict: null, cacheTimerActive: false },
     review: { ...REVIEW, number: 1, title, url: null },
     checks: { total: 1, passing: 1, failing: 0, pending: 0 },
-    links: { count: 0, issue: false, linearIssue: false, jiraIssue: false },
+    links: { count: 0, issue: false, linearIssue: false, jiraIssue: false, pluginTask: false },
     provenance: { automation: false, cli: false, bot: false },
     ports: { count: 0 },
     agents: { count: 1 },
