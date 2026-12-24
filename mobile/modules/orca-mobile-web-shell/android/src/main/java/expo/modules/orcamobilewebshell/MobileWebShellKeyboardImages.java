@@ -16,8 +16,12 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.Locale;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.json.JSONObject;
 
@@ -30,18 +34,20 @@ final class MobileWebShellKeyboardImages {
   private static final String[] TYPES = {"image/*"};
   // Mirrors CLIPBOARD_IMAGE_MAX_SOURCE_BYTES in src/shared/clipboard/clipboard-image.ts.
   private static final int MAX_BYTES = 18 * 1024 * 1024;
+  private static final long READ_TIMEOUT_NANOS = TimeUnit.SECONDS.toNanos(10);
+  // A thread per image, so a provider that never answers holds up only itself.
+  private static final ExecutorService READERS = Executors.newCachedThreadPool();
   // One thread, so images reach the page in the order the keyboard committed them.
-  private static final ExecutorService READER = Executors.newSingleThreadExecutor();
-  private static final AtomicInteger IDS = new AtomicInteger();
-  // Records the field that accepted an image; a replaced document has no record of it.
-  private static final String REMEMBER =
-      "(window.orcaImageTargets||(window.orcaImageTargets={}))[%d]=document.activeElement";
+  private static final ExecutorService DELIVERY = Executors.newSingleThreadExecutor();
+  private static final AtomicInteger CONNECTIONS = new AtomicInteger();
+  // Marks the field a keyboard connection opened on, before that connection can commit anything.
+  private static final String STAMP =
+      "if(document.activeElement)document.activeElement.orcaImageConnection=%d";
   // No selector for the composer: older hosts serve composers with no marker to select them by.
   private static final String PASTE =
-      "(function(id,base64,type){"
-          + "var targets=window.orcaImageTargets||{},field=targets[id];"
-          + "delete targets[id];"
-          + "if(!field||field!==document.activeElement)return;"
+      "(function(connection,base64,type){"
+          + "var field=document.activeElement;"
+          + "if(!field||field.orcaImageConnection!==connection)return;"
           + "var binary=atob(base64),bytes=new Uint8Array(binary.length);"
           + "for(var i=0;i<binary.length;i++)bytes[i]=binary.charCodeAt(i);"
           + "var data=new DataTransfer();"
@@ -58,12 +64,15 @@ final class MobileWebShellKeyboardImages {
       return connection;
     }
     EditorInfoCompat.setContentMimeTypes(info, TYPES);
+    int id = CONNECTIONS.incrementAndGet();
+    view.post(() -> view.evaluateJavascript(String.format(Locale.ROOT, STAMP, id), null));
     return InputConnectionCompat.createWrapper(
-        connection, info, (content, flags, options) -> commit(view, content, flags));
+        connection, info, (content, flags, options) -> commit(view, content, flags, id));
   }
 
   /** Answers the keyboard at once: this thread also carries typing, so the image is read elsewhere. */
-  private static boolean commit(WebView view, InputContentInfoCompat content, int flags) {
+  private static boolean commit(
+      WebView view, InputContentInfoCompat content, int flags, int connection) {
     Uri uri = content.getContentUri();
     // A file: URI or one of this app's providers would let a keyboard name our private files.
     if (!"content".equals(uri.getScheme()) || isOwnProvider(view.getContext(), uri)) return false;
@@ -75,16 +84,18 @@ final class MobileWebShellKeyboardImages {
         return false;
       }
     }
-    int id = IDS.incrementAndGet();
-    view.post(() -> view.evaluateJavascript(String.format(Locale.ROOT, REMEMBER, id), null));
-    READER.execute(
+    long deadline = System.nanoTime() + READ_TIMEOUT_NANOS;
+    Future<String> script = READERS.submit(() -> pasteScript(view, uri, connection));
+    DELIVERY.execute(
         () -> {
-          // The provider is another app, and a large image can exhaust memory: drop, don't crash.
           try {
-            deliver(view, uri, id);
-          } catch (IOException | RuntimeException | OutOfMemoryError error) {
+            String paste = script.get(deadline - System.nanoTime(), TimeUnit.NANOSECONDS);
+            if (paste != null) view.post(() -> view.evaluateJavascript(paste, null));
+          } catch (ExecutionException | TimeoutException | InterruptedException error) {
+            // The reader only returns a value, so an abandoned one can never deliver late.
             Log.w("OrcaKeyboardImage", "Keyboard image dropped", error);
           } finally {
+            script.cancel(true);
             if (granted) content.releasePermission();
           }
         });
@@ -98,13 +109,12 @@ final class MobileWebShellKeyboardImages {
     return provider != null && context.getPackageName().equals(provider.packageName);
   }
 
-  private static void deliver(WebView view, Uri uri, int id) throws IOException {
+  private static String pasteScript(WebView view, Uri uri, int connection) throws IOException {
     String type = view.getContext().getContentResolver().getType(uri);
-    if (type == null || !type.startsWith("image/")) return;
+    if (type == null || !type.startsWith("image/")) return null;
     String base64 = read(view, uri);
-    if (base64 == null) return;
-    String script = PASTE + "(" + id + ",\"" + base64 + "\"," + JSONObject.quote(type) + ")";
-    view.post(() -> view.evaluateJavascript(script, null));
+    if (base64 == null) return null;
+    return PASTE + "(" + connection + ",\"" + base64 + "\"," + JSONObject.quote(type) + ")";
   }
 
   private static String read(WebView view, Uri uri) throws IOException {
