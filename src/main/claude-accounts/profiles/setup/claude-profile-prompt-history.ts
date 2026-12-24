@@ -100,7 +100,7 @@ function drainHistory(pending: string, destination: string, shared: Set<string>)
   writeFileSync(cursor, `${content.length}\n`, { mode: 0o600 })
 }
 
-function pendingGeneration(name: string): number | null {
+export function pendingGeneration(name: string): number | null {
   if (name === PENDING) {
     return 0
   }

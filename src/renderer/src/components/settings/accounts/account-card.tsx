@@ -68,6 +68,7 @@ export function AccountCard({
   renaming = false,
   attention,
   detail,
+  folder,
   info,
   usage,
   actions,
@@ -87,6 +88,8 @@ export function AccountCard({
   renaming?: boolean
   attention?: boolean | string
   detail?: React.ReactNode
+  /** A full-width line under the row, such as the account's config folder. */
+  folder?: React.ReactNode
   info?: React.ReactNode
   usage?: React.ReactNode
   actions?: React.ReactNode
@@ -242,6 +245,7 @@ export function AccountCard({
           </div>
         </div>
       </div>
+      {folder ? <div className="mt-1 min-w-0">{folder}</div> : null}
     </div>
   )
 }

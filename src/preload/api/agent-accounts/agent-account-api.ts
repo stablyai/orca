@@ -75,6 +75,15 @@ export type ClaudeAccountsApi = {
     accountId: string
     displayName: string | null
   }) => Promise<ClaudeRateLimitAccountsState>
+  /** null accountId is System default; null dir restores the default folder. Throws when unusable. */
+  setConfigDir: (args: {
+    accountId: string | null
+    dir: string | null
+  }) => Promise<ClaudeRateLimitAccountsState>
+  /** Opens a folder picker at the current folder and saves the pick; null when cancelled. */
+  pickConfigDir: (args: {
+    accountId: string | null
+  }) => Promise<ClaudeRateLimitAccountsState | null>
   select: (args: {
     accountId: string | null
     runtime?: 'host' | 'wsl'

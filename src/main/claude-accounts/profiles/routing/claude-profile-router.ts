@@ -2,7 +2,8 @@ import { checkSavedAccounts, checkCopiedAddress } from '../setup/claude-profile-
 import {
   claudeAccountUsagePreparation,
   claudeHostLaunchEnv,
-  claudeHostLaunchPreparation
+  claudeHostLaunchPreparation,
+  claudeHostTerminalEnv
 } from './claude-account-usage-preparation'
 import { claudeSystemDefaultRunsAnotherAccount } from './claude-profile-routed-home'
 import { claudeProfileSelectionHomes } from './claude-profile-selection-homes'
@@ -10,20 +11,14 @@ import * as profileLifecycle from './claude-profile-launch-preparation'
 import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
-import {
-  CLAUDE_PROFILE_POINTER_ENV,
-  CLAUDE_PROFILE_SETUP_FAILED_MESSAGE,
-  CLAUDE_USER_CONFIG_DIR_ENV
-} from '../../../../shared/agent-accounts/claude/claude-profile-routing'
 import { claudeProfileMissing } from './claude-profile-launch-errors'
+import { ClaudeConfigDirRoutes } from './claude-profile-config-dirs'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import type { ClaudeManagedAccount } from '../../../../shared/agent-accounts/managed-account-types'
 import { writeFileAtomically } from '../../../filesystem/atomic-file-publication'
 import {
   describeClaudeProfile,
   type ClaudeProfileDescriptor,
-  readUserClaudeConfigDir,
-  readUserClaudeConfigDirAsSet,
   resolveClaudeDefaultHome
 } from '../claude-profile-paths'
 import type { ClaudeEnvPatch } from '../../runtime-auth/environment'
@@ -33,7 +28,6 @@ import {
   getSelectedClaudeAccountIdForTarget,
   type ClaudeAccountSelectionTarget
 } from '../../selection/runtime-selection'
-import { wslClaudeProfilePointer } from '../wsl/claude-profile-wsl-paths'
 import {
   ClaudeProfileHomesCache,
   isDirectory,
@@ -58,6 +52,7 @@ export type ClaudeProfileRouterSettings = Pick<
   | 'agentDefaultEnv'
   | 'agentHookAdmission'
   | 'disabledTuiAgents'
+  | 'claudeConfigDirs'
 >
 
 /** Mirror the settings selection to a pointer file for Claude in existing terminals. */
@@ -65,6 +60,7 @@ export class ClaudeProfileRouter {
   readonly pointerPath: string
   private readonly setup: profileLifecycle.ClaudeProfileSetup
   private readonly homesCache: ClaudeProfileHomesCache
+  readonly configDirs: ClaudeConfigDirRoutes
   private env: NodeJS.ProcessEnv
   private readonly envReady: Promise<unknown>
   private readonly checks = new Map<string, Promise<string>>()
@@ -96,6 +92,7 @@ export class ClaudeProfileRouter {
             console.warn('[claude-profile] Could not update the Claude account pointer:', error)
           }
         })
+    this.configDirs = new ClaudeConfigDirRoutes(args, () => this.env, this.envReady)
     this.setup = new profileLifecycle.ClaudeProfileSetup(args, this, this.envReady, this.homesCache)
     void this.envReady
       .then(() => checkSavedAccounts(this))
@@ -215,28 +212,30 @@ export class ClaudeProfileRouter {
     if (!selected || !this.accountLogin(selected.accountId)) {
       await this.envReady
     }
-    // Login changes since publication can change the route.
-    this.writePointer()
-    let profile = this.routedProfile()
-    while (profile) {
-      const id = profile.accountId
-      const error = await this.prepareManagedLaunch(profile).catch((error: unknown) => error)
-      profile = this.routedProfile()
-      if (profile?.accountId === id) {
-        if (error) {
-          throw error
-        }
-        break
-      }
-    }
-    return this.preparation()
+    return profileLifecycle.prepareClaudeLaunchRoute(this, {
+      route: () => {
+        // Login changes since publication can change the route.
+        this.writePointer()
+        return this.routedProfile()
+      },
+      prepareProfile: (profile) => this.prepareManagedLaunch(profile)
+    })
   }
 
-  private prepareManagedLaunch(profile: ClaudeProfileDescriptor, explicit = false) {
+  private async prepareManagedLaunch(profile: ClaudeProfileDescriptor, explicit = false) {
+    // Read before setup starts, since setup records the new folder.
+    const { accountId, home } = profile
+    const sourceChanged = await this.configDirs.sourceChanged(accountId, home, this.envResolved)
     const setup = this.setup.setUp(profile)
     const check = this.checkAddress(profile.accountId)
     const wait = explicit ? null : this.args.refreshWaitMs
-    return profileLifecycle.prepareClaudeProfileForLaunch(profile, setup, check, wait)
+    return profileLifecycle.prepareClaudeProfileForLaunch(
+      profile,
+      setup,
+      check,
+      wait,
+      sourceChanged
+    )
   }
 
   accountHome(accountId: string): string {
@@ -249,11 +248,20 @@ export class ClaudeProfileRouter {
       await this.prepareManagedLaunch(profile, true)
       return profile.home
     }
-    const report = await this.setup.setUp(profile).catch(() => null)
-    if (report?.outcome !== 'prepared') {
-      throw new Error(CLAUDE_PROFILE_SETUP_FAILED_MESSAGE)
-    }
-    return profile.home
+    return this.prepareSetup(profile, false)
+  }
+
+  repointAccount(accountId: string): Promise<string> {
+    return this.prepareSetup(this.describe(accountId), true)
+  }
+
+  private prepareSetup(profile: ClaudeProfileDescriptor, onlyIfExisting: boolean): Promise<string> {
+    return profileLifecycle.prepareClaudeAccount({
+      profile,
+      onlyIfExisting,
+      waitRemoval: () => this.setup.waitRemoval(profile.accountId),
+      setUp: () => this.setup.setUp(profile, false, onlyIfExisting)
+    })
   }
 
   /** Wait for setup before deleting so it cannot recreate the folder or race junction unlinking. */
@@ -275,8 +283,9 @@ export class ClaudeProfileRouter {
     return this.homesCache.copiedLoginIntoSystemDefaultAsync()
   }
 
+  /** System default's folder: the one chosen in Settings, else the user's CLAUDE_CONFIG_DIR. */
   userConfigDir(): string | undefined {
-    return readUserClaudeConfigDir(this.env)
+    return this.configDirs.systemDefault()
   }
 
   private describe(accountId: string): ClaudeProfileDescriptor {
@@ -291,36 +300,22 @@ export class ClaudeProfileRouter {
   }
 
   launchEnv(): ClaudeEnvPatch {
-    return claudeHostLaunchEnv(this.pointerPath, this.routedHome())
+    return claudeHostLaunchEnv(this.pointerPath, this.routedHome(), this.configDirs.chosen(null))
   }
 
   /** A broken account selection must not prevent opening a terminal. */
   terminalEnv(target?: ClaudeAccountSelectionTarget): ClaudeEnvPatch {
-    // Pass the pointer without waiting on the guest.
-    if (target?.runtime === 'wsl') {
-      return { [CLAUDE_PROFILE_POINTER_ENV]: `~/${wslClaudeProfilePointer(this.args.dataRoot)}` }
-    }
-    // Save the user's value so the shell function can restore it on System default.
-    const userConfigDir = readUserClaudeConfigDirAsSet(this.env)
-    const base: ClaudeEnvPatch = {
-      [CLAUDE_PROFILE_POINTER_ENV]: this.pointerPath,
-      ...(userConfigDir ? { [CLAUDE_USER_CONFIG_DIR_ENV]: userConfigDir } : {})
-    }
-    // Defer routing until the shell env resolves; the shell function will read the updated pointer.
-    if (!this.envResolved) {
-      return base
-    }
-    try {
-      this.writePointer()
-      // Refresh without delaying terminal creation.
-      const profile = this.routedProfile()
-      if (profile) {
-        this.setup.setUpInBackground(profile)
-      }
-      return { ...base, ...this.launchEnv() }
-    } catch {
-      return base
-    }
+    return claudeHostTerminalEnv({
+      dataRoot: this.args.dataRoot,
+      pointerPath: this.pointerPath,
+      envResolved: this.envResolved,
+      target,
+      baseEnv: () => this.configDirs.terminalEnv(this.pointerPath),
+      writePointer: () => this.writePointer(),
+      routedProfile: () => this.routedProfile(),
+      setUpInBackground: (profile) => this.setup.setUpInBackground(profile),
+      launchEnv: () => this.launchEnv()
+    })
   }
 
   preparation(): ClaudeRuntimeAuthPreparation {

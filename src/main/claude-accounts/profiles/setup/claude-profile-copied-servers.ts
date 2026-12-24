@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises'
 import { parseJsonWithoutByteOrderMark } from '../../../../shared/text/byte-order-mark'
 import { writePluginFileAtomically } from '../../../plugins/installation/plugin-atomic-file-write'
 import { isRecord } from './claude-profile-private-settings'
-import { digestSettings, digestValue } from './claude-profile-settings'
+import { digestSettings, digestValue } from './claude-profile-settings-digests'
 
 /** Digests of the project MCP servers last copied from the default config, by project path and name. */
 export async function readCopiedServers(record: string): Promise<Record<string, unknown>> {

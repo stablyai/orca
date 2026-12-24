@@ -3,6 +3,7 @@ import {
   privateClaudeEnv,
   selectSharedSettings
 } from './claude-profile-private-settings'
+import { createHash } from 'node:crypto'
 import { withoutCopiedServers } from './claude-profile-copied-servers'
 
 // Unknown state belongs to the profile; only deliberate user configuration is shared.
@@ -190,4 +191,104 @@ export function mergeClaudeProfileState(
     }
   }
   return config
+}
+
+/** Digests of what a source contributed, so values are compared without storing secrets again. */
+export type ClaudeProfileStateRecord = {
+  keys: Record<string, string>
+  mcpServers: Record<string, string>
+  projects: Record<string, Record<string, string>>
+}
+
+function digest(value: unknown): string {
+  return createHash('sha256').update(JSON.stringify(value)).digest('hex')
+}
+
+function digestEntries(value: unknown): Record<string, string> {
+  return isPlainRecord(value)
+    ? Object.fromEntries(Object.entries(value).map(([key, entry]) => [key, digest(entry)]))
+    : {}
+}
+
+const ENTRY_MERGED_KEYS = new Set([
+  'projects',
+  'mcpServers',
+  'customApiKeyResponses',
+  'hasCompletedOnboarding'
+])
+
+export function recordClaudeProfileState(
+  shared: Record<string, unknown>
+): ClaudeProfileStateRecord {
+  const projects = isPlainRecord(shared.projects) ? shared.projects : {}
+  return {
+    keys: Object.fromEntries(
+      Object.entries(shared)
+        .filter(([key]) => !ENTRY_MERGED_KEYS.has(key))
+        .map(([key, value]) => [key, digest(value)])
+    ),
+    mcpServers: digestEntries(shared.mcpServers),
+    projects: Object.fromEntries(
+      Object.entries(projects).map(([path, entry]) => [path, digestEntries(entry)])
+    )
+  }
+}
+
+// Delete each name the old source gave that the new one lacks, unless the profile changed it since.
+function retireEntries(
+  current: Record<string, unknown>,
+  given: Record<string, string>,
+  kept: (name: string) => boolean
+): Record<string, unknown> {
+  const next = { ...current }
+  for (const [name, recorded] of Object.entries(given)) {
+    if (!kept(name) && Object.hasOwn(next, name) && digest(next[name]) === recorded) {
+      delete next[name]
+    }
+  }
+  return next
+}
+
+/** Remove what the previous source contributed and `shared` no longer does, before merging it. */
+export function retireClaudeProfileState(
+  current: Record<string, unknown>,
+  previous: ClaudeProfileStateRecord,
+  shared: Record<string, unknown>
+): Record<string, unknown> {
+  const config = retireEntries(current, previous.keys, (key) => Object.hasOwn(shared, key))
+  const sharedServers = isPlainRecord(shared.mcpServers) ? shared.mcpServers : {}
+  if (isPlainRecord(config.mcpServers)) {
+    config.mcpServers = retireEntries(config.mcpServers, previous.mcpServers, (name) =>
+      Object.hasOwn(sharedServers, name)
+    )
+  }
+  const sharedProjects = isPlainRecord(shared.projects) ? shared.projects : {}
+  if (isPlainRecord(config.projects)) {
+    const projects: Record<string, unknown> = { ...config.projects }
+    for (const [path, given] of Object.entries(previous.projects)) {
+      const own = projects[path]
+      const next = isPlainRecord(sharedProjects[path]) ? sharedProjects[path] : {}
+      if (isPlainRecord(own)) {
+        projects[path] = retireEntries(own, given, (key) => Object.hasOwn(next, key))
+      }
+    }
+    config.projects = projects
+  }
+  return config
+}
+
+/** What either record names; where both name an entry, the newer source's digest. */
+export function unionClaudeProfileStateRecords(
+  previous: ClaudeProfileStateRecord,
+  next: ClaudeProfileStateRecord
+): ClaudeProfileStateRecord {
+  const projects: Record<string, Record<string, string>> = { ...previous.projects }
+  for (const [path, entry] of Object.entries(next.projects)) {
+    projects[path] = { ...projects[path], ...entry }
+  }
+  return {
+    keys: { ...previous.keys, ...next.keys },
+    mcpServers: { ...previous.mcpServers, ...next.mcpServers },
+    projects
+  }
 }

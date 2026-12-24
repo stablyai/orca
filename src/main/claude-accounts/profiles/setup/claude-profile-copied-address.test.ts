@@ -251,6 +251,21 @@ it('prepares the account selected during an update', async () => {
   expect(JSON.parse(readFileSync(file, 'utf8')).env.ANTHROPIC_BASE_URL).toBe('')
 })
 
+it('moves on to the account selected while the previous one failed its check', async () => {
+  const other = describeClaudeProfile(f.dataRoot, 'other', f.profile.target)
+  prepareClaudeProfileDirectory(f.dataRoot, other, f.userHome)()
+  const write = publication.writePluginFileAtomically
+  vi.spyOn(publication, 'writePluginFileAtomically').mockImplementation(async (path, ...rest) => {
+    if (!path.startsWith(dirname(f.profile.home))) {
+      return write(path, ...rest)
+    }
+    f.selected = 'other'
+    throw Object.assign(new Error('unavailable'), { code: 'EIO' })
+  })
+  expect((await launchRouter().prepareLaunch()).configDir).toBe(other.home)
+  expect(f.read()).toBe(address)
+})
+
 it.each(['EIO', 'EBUSY'])('stops if a write leaves the unpaired address (%s)', async (code) => {
   vi.spyOn(publication, 'writePluginFileAtomically').mockImplementation(async () => {
     const error = Object.assign(new Error('unavailable'), { code })

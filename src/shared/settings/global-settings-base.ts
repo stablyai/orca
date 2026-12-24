@@ -49,6 +49,7 @@ import type { WorkspaceCleanupPolicySettings } from '../workspace-cleanup/worksp
 import type { PRAutoRefreshSettings } from '../source-control/hosted-review/review-refresh-policy'
 import type { GiteaGlobalSettings } from '../source-control/gitea-settings'
 import type { ManagedAccountNameSettings } from '../agent-accounts/managed-account-display-names'
+import type { ClaudeConfigDirSettings } from '../agent-accounts/claude/claude-config-dirs'
 import type { NewTabMenuSettings } from '../new-tab-menu/new-tab-menu-layout'
 import type { UiLanguageSettings } from '../i18n/ui-language-settings'
 import type { ChatDeleteSettings } from '../agent-session/chat-deletion/orca-chat-delete'
@@ -129,6 +130,7 @@ export type GlobalSettingsBase = AntigravityChatAuthSettings &
   PRAutoRefreshSettings &
   GiteaGlobalSettings &
   ManagedAccountNameSettings &
+  ClaudeConfigDirSettings &
   NewTabMenuSettings &
   UiLanguageSettings &
   ChatDeleteSettings &

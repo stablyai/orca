@@ -13,6 +13,8 @@ import { AccountProvider, useAccountFilter } from '../account-provider'
 import { AccountRosterStatus } from '../account-roster-status'
 import { managedProviderSummary } from '../managed-provider-summary'
 import { renderClaudeAccountRow } from './accounts-pane-claude-account-row'
+import { ClaudeConfigFolderLine } from './claude-config-folder-line'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { AccountCard, AccountCardPlaceholder } from '../account-card'
 import { getProviderAccountRuntime } from '../../../provider-accounts/provider-account-visibility'
 import { AccountUsageDetails, AccountUsageSummary } from '../account-card-usage'
@@ -229,6 +231,35 @@ function ClaudeAccounts({
                               { value0: accountRuntimeSentenceLabel }
                             )}
                   </span>
+                }
+                folder={
+                  claudeAccounts.systemDefaultConfigDir &&
+                  !isRemoteAccountScope &&
+                  !isWebClientLocation() &&
+                  accountRuntime.runtime === 'host' ? (
+                    <ClaudeConfigFolderLine
+                      dir={claudeAccounts.systemDefaultConfigDir}
+                      chosen={claudeAccounts.systemDefaultConfigDirChosen === true}
+                      problem={claudeAccounts.systemDefaultConfigDirProblem}
+                      systemDefault
+                      identity={systemLabel}
+                      disabled={claudeAction !== 'idle' || accountRuntimeUnavailable}
+                      t={t}
+                      onChange={() =>
+                        void runClaudeAccountAction(
+                          'configDir:system',
+                          async () =>
+                            (await window.api.claudeAccounts.pickConfigDir({ accountId: null })) ??
+                            claudeAccounts
+                        )
+                      }
+                      onReset={() =>
+                        void runClaudeAccountAction('configDir:system', () =>
+                          window.api.claudeAccounts.setConfigDir({ accountId: null, dir: null })
+                        )
+                      }
+                    />
+                  ) : undefined
                 }
                 onSelect={() =>
                   void runClaudeAccountAction('select:system', () =>
