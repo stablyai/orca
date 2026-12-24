@@ -6,8 +6,8 @@ import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { getGitPaneSearchEntries } from './git-search'
 import { BranchPrefixFeedback } from './BranchPrefixFeedback'
 import type { SettingsHostScope } from '../host-scope/settings-host-scope'
+import { getRendererAppPlatform } from '@/app-shell/platform/renderer-app-platform'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
-import { useLocalWindowsTerminalCapabilities } from '@/runtime/hosts/capabilities/windows-terminal-capabilities'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import { useRuntimeHostStatusSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import {
@@ -67,9 +67,7 @@ export function BranchPrefixSetting({
     hostScope.available ? environmentId : null,
     (entry) => entry?.status?.hostPlatform ?? null
   )
-  const { hostPlatform: localHostPlatform } = useLocalWindowsTerminalCapabilities(
-    showInput && hostScope.available && !onServer && !isWebClientLocation()
-  )
+  const localHostPlatform = isWebClientLocation() ? null : getRendererAppPlatform()
   const hostPlatform = onServer ? remoteHostPlatform : localHostPlatform
 
   return (
