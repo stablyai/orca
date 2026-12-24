@@ -15,6 +15,7 @@ import type {
   UsageProviderStoreLifecycleConfig,
   PublicUsageProviderScanState
 } from './usage-provider-store-contract'
+import { isFileMissing } from '../../../shared/errors/errno-code'
 import { errorMessage } from '../../../shared/errors/error-message'
 
 const STALE_MS = 5 * 60_000
@@ -167,7 +168,7 @@ export abstract class UsageProviderStoreLifecycle<
       }
       await this.applyReport(text, parsed)
     } catch (error) {
-      if (!isMissingFileError(error)) {
+      if (!isFileMissing(error)) {
         console.error(`${this.config.logTag} Failed to load persisted state:`, error)
       }
     }
@@ -317,8 +318,4 @@ export abstract class UsageProviderStoreLifecycle<
       )
     }
   }
-}
-
-function isMissingFileError(error: unknown): boolean {
-  return error instanceof Error && 'code' in error && error.code === 'ENOENT'
 }

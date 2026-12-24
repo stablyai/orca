@@ -14,7 +14,7 @@ type TerminalSurfacing = Pick<
 >
 
 export type WorktreeProvisionTerminalOptions = TerminalSurfacing & {
-  /** The pane main already wrote (layout-owner build): the terminal starts in it. */
+  /** The pane main already wrote: the terminal starts in it. */
   tabId?: string
   leafId?: string
   cwd?: string

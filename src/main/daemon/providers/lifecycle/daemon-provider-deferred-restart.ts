@@ -42,6 +42,7 @@ import {
 import { reclaimPreviousBootDaemonPid } from '../../launch/daemon-replacement-preflight'
 import { getDaemonPidPath, getDaemonSocketPath } from '../../launch/daemon-spawner'
 import { DegradedDaemonPtyProvider } from '../routing/degraded-daemon-pty-provider'
+import { hasErrorCode } from '../../../../shared/errors/errno-code'
 import { errorMessage } from '../../../../shared/errors/error-message'
 
 export function endProviderRelaysOfStoppedHost(client: DaemonClient | null): void {
@@ -85,7 +86,7 @@ export async function verifyRestartRelay(
     if (
       error instanceof DaemonHelloTimeoutError ||
       probes.isIdleCleanupDisconnectError(error) ||
-      procInspect.hasErrorCode(error, 'ETIMEDOUT') ||
+      hasErrorCode(error, 'ETIMEDOUT') ||
       (error instanceof DaemonProtocolError && error.message === 'Connection timed out')
     ) {
       const current = currentRestartRelay()

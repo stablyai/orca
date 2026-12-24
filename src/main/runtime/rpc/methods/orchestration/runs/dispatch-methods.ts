@@ -231,6 +231,7 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
               kind: 'terminal',
               runtime,
               handle: to,
+              refuseComposerDraft: true,
               turn
             })
           }
