@@ -36,8 +36,8 @@ export abstract class OrcaRuntimeWithMarkPtyLivenessUnverifiable extends OrcaRun
     this.rememberPtyLivenessVerdict(ptyId, { status: 'live', ptyIds: [ptyId] })
   }
 
-  markPtyStopRequested(ptyId: string): void {
-    this.intentionalPtyStops.noteStopRequest(ptyId)
+  markPtyStopRequested(ptyId: string, source?: 'operator'): void {
+    this.intentionalPtyStops.noteStopRequest(ptyId, source)
     this.stopRequestedPtyIds.add(ptyId) // Exit codes alone cannot identify operator closes (STA-4603).
   }
 

@@ -119,7 +119,7 @@ it('keeps a closed worker out of the dock when its agent ends before its termina
   expect(seen(db, id)).toEqual({ status: 'failed', reason: 'operator_close', dock: [] })
 })
 
-it.each(['acknowledged', 'lost reply', 'new user close'])(
+it.each(['acknowledged', 'lost reply', 'new user close', 'overlapping user close'])(
   'attributes a delayed cleanup exit to its own host and request (%s)',
   async (outcome) => {
     const { db, runtime, id } = await start()
@@ -132,6 +132,9 @@ it.each(['acknowledged', 'lost reply', 'new user close'])(
       stopAndWait: (ptyId: string) => {
         runtime.markPtyStopRequested(ptyId)
         pending.push(ptyId)
+        if (outcome === 'overlapping user close') {
+          runtime.markPtyStopRequested(ptyId, 'operator')
+        }
         if (outcome !== 'acknowledged') {
           runtime.clearPtyStopRequest(ptyId)
           return Promise.resolve(false)
@@ -154,7 +157,7 @@ it.each(['acknowledged', 'lost reply', 'new user close'])(
     }
     expect(runtime['ptysById'].get(ssh)?.connected).toBe(true)
     expect(runtime['ptysById'].get(paired)?.connected).toBe(true)
-    if (outcome === 'new user close') {
+    if (outcome === 'new user close' || outcome === 'overlapping user close') {
       expect(seen(db, id)).toEqual({ status: 'failed', reason: 'operator_close', dock: [] })
     } else {
       expectShownFailure(db, id)

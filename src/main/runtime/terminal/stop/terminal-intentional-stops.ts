@@ -9,7 +9,7 @@ export function isReplacedIntentionalStop(stops: readonly TerminalIntentionalSto
 
 // Missing worktrees share delayed-exit tracking but their panes must still be retired.
 type TrackedStopKind = TerminalIntentionalStopKind | 'missing-worktree'
-type IntentionalStopOwners = { inFlight: number; stopped: boolean }
+type IntentionalStopOwners = { inFlight: number; stopped: boolean; explicitClose?: true }
 
 type IntentionalStop = {
   /** Null until known; the first exit that claims the stop pins it to that process. */
@@ -70,12 +70,11 @@ export class TerminalIntentionalStops {
     }
   }
 
-  /** A new close supersedes an unconfirmed cleanup of the same process. */
-  noteStopRequest(ptyId: string): void {
-    const stop = this.stopsByPtyId.get(ptyId)
-    const cleanup = stop?.ownersByKind.get('missing-worktree')
-    if (cleanup?.inFlight === 0 && !cleanup.stopped) {
-      stop?.ownersByKind.delete('missing-worktree')
+  /** A separate close can arrive before the cleanup reports whether it landed. */
+  noteStopRequest(ptyId: string, source?: 'operator'): void {
+    const cleanup = this.stopsByPtyId.get(ptyId)?.ownersByKind.get('missing-worktree')
+    if (cleanup && (source === 'operator' || cleanup.inFlight === 0)) {
+      cleanup.explicitClose = true
     }
   }
 
@@ -98,7 +97,8 @@ export class TerminalIntentionalStops {
   }
 
   stoppedForMissingWorktree(ptyId: string, incarnationId: string | null): boolean {
-    return this.claim(ptyId, incarnationId)?.ownersByKind.has('missing-worktree') ?? false
+    const cleanup = this.claim(ptyId, incarnationId)?.ownersByKind.get('missing-worktree')
+    return !!cleanup && (cleanup.stopped || cleanup.inFlight > 0 || !cleanup.explicitClose)
   }
 
   private claim(

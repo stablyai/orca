@@ -178,6 +178,8 @@ function requestTrackedPtyShutdown(
   if (previousMode && (requestedMode !== 'force' || previousMode === 'force')) {
     return
   }
+  // Asked for now, whatever an earlier sweep that failed to land wanted.
+  ptyOrphanSweeps.delete(id)
   ptyTerminationMode.set(id, requestedMode)
   const revert = (error: unknown): never => {
     if (
@@ -261,8 +263,6 @@ export async function shutdownLocalPty(
   if (!proc) {
     return
   }
-  // A requested close can join an orphan sweep that has already signalled the process.
-  ptyOrphanSweeps.delete(id)
   const entry: PtyShutdownOperation = {
     promise: Promise.resolve(),
     immediate: opts.immediate === true,
