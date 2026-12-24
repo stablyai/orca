@@ -2009,7 +2009,7 @@
       "useExample": "Bu örneği kullan",
       "description": "Çalışma alanı oluştururken paylaşılan klasörde çalıştırın. Yerel betikler burada kalır. Ekibiniz `orca.yaml` dosyasını paylaşır.",
       "invalidSetup": "Dosya mevcut, ancak Orca geçerli bir kurulum betiği bulamadı.",
-      "supportedKeys": "Desteklenen üst düzey anahtarlar arasında {{keys}} bulunur. `setup` anahtarlarını `scripts` altına ekleyin.",
+      "supportedKeys": "Desteklenen üst düzey anahtarlar arasında {{keys}} bulunur. `setup` anahtarını `scripts` altına ekleyin.",
       "supportedArchiveKeys": "Desteklenen üst düzey anahtarlar arasında {{keys}} bulunur. `setup` ve `archive` anahtarlarını `scripts` altına ekleyin.",
       "invalidArchive": "Dosya mevcut, ancak Orca geçerli bir kurulum veya arşivleme betiği bulamadı."
     },
@@ -26276,6 +26276,7 @@
         "orcaYamlApprovalDescription": "Paylaşılan repository betiklerinin onay istemeden çalışabilmesi için onaylayın.",
         "orcaYamlApprovalTitle": "orca.yaml betikleri",
         "orcaYamlApproved": "Onaylandı",
+        "orcaYamlApprovalUnavailable": "Sunucu onayı alınamıyor",
         "orcaYamlNeedsApproval": "Onay gerekli",
         "revokeOrcaYamlApproval": "Onayı geri al",
         "revokeOrcaYamlApprovalAria": "orca.yaml betikleri için onayı geri al",

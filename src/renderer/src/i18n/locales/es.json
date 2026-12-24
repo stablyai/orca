@@ -25464,6 +25464,7 @@
         "orcaYamlApprovalDescription": "Aprueba los scripts compartidos del repositorio para que se puedan ejecutar sin pedir confirmación.",
         "orcaYamlApprovalTitle": "Scripts de orca.yaml",
         "orcaYamlApproved": "Aprobado",
+        "orcaYamlApprovalUnavailable": "Aprobación del servidor no disponible",
         "orcaYamlNeedsApproval": "Requiere aprobación",
         "revokeOrcaYamlApproval": "Revocar",
         "revokeOrcaYamlApprovalAria": "Revocar la aprobación de los scripts de orca.yaml",

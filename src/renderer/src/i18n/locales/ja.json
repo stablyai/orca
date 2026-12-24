@@ -25154,6 +25154,7 @@
         "orcaYamlApprovalDescription": "リポジトリで共有されているスクリプトを承認して、確認を求めずに実行できるようにします。",
         "orcaYamlApprovalTitle": "orca.yaml のスクリプト",
         "orcaYamlApproved": "承認済み",
+        "orcaYamlApprovalUnavailable": "サーバーの承認状態を取得できません",
         "orcaYamlNeedsApproval": "承認が必要",
         "revokeOrcaYamlApproval": "承認を取り消す",
         "revokeOrcaYamlApprovalAria": "orca.yaml のスクリプトの承認を取り消す",
