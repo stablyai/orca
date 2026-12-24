@@ -20,7 +20,9 @@ import {
   type TelegramRouteDecision
 } from './telegram-addressing'
 import type { TelegramBotCredential } from './telegram-credential-store'
+import { telegramTextWithLinks } from './telegram-linked-text'
 import { hasTelegramAttachments } from './telegram-media'
+import { claimTelegramMessage, releaseTelegramUpdate } from './telegram-message-claims'
 import { quotedTelegramContext } from './telegram-quoted-message'
 import type { TelegramRecentContext } from './telegram-recent-context'
 import type { TelegramStateStore } from './telegram-state-store'
@@ -84,12 +86,8 @@ export class TelegramRouter {
       : this.routeMessage(botRef, bot, update.message, now)
   }
 
-  /** Undoes this update's claims after its handler failed, so the poller's retry is not ignored. */
-  release(telegramBotId: string, update: TelegramUpdate): Promise<void> {
-    const msg = update.message
-    const keys = [`u:${update.update_id}`, ...(msg ? [`m:${msg.chat.id}:${msg.message_id}`] : [])]
-    return this.deps.stateStore.releaseMessages(telegramBotId, keys)
-  }
+  release = (telegramBotId: string, update: TelegramUpdate): Promise<void> =>
+    releaseTelegramUpdate(this.deps.stateStore, telegramBotId, update)
 
   private async routeMessage(
     botRef: TelegramBotRef,
@@ -115,7 +113,7 @@ export class TelegramRouter {
     const author = { id: String(from.id), name: displayNameOf(from), fromBot: from.is_bot }
     if (
       this.admission.isIgnoredSender(author, botId) ||
-      !(await this.deps.stateStore.claimMessage(botId, `m:${msg.chat.id}:${msg.message_id}`, now))
+      !(await claimTelegramMessage(this.deps.stateStore, botId, msg, now))
     ) {
       return IGNORE
     }
@@ -123,6 +121,7 @@ export class TelegramRouter {
     const person = { userId, name, username: from.username, seenInDm: msg.chat.type === 'private' }
     await this.deps.stateStore.recordPerson(botId, person, now)
     const rawText = (msg.text ?? msg.caption ?? '').trim()
+    const text = telegramTextWithLinks(msg)
     const ageSec = Math.floor(now / 1000) - msg.date
 
     if (msg.chat.type === 'private') {
@@ -176,7 +175,7 @@ export class TelegramRouter {
         message: msg,
         externalId: telegramConversationExternalId(target),
         target,
-        text: rawText,
+        text,
         senderId: author.id,
         senderName: author.name,
         role: decision.role,
@@ -225,7 +224,7 @@ export class TelegramRouter {
         accountId: botId,
         place: g.place,
         author,
-        text: rawText || null,
+        text: text || null,
         hasContent: Boolean(rawText || hasMedia),
         mentioned: isBotAddressed(msg, botId, botRef.botUsername),
         addressedToOther: isTopic && addressesOther(msg, botId, botRef.botUsername),
@@ -274,7 +273,7 @@ export class TelegramRouter {
       message: msg,
       externalId: g.externalId,
       target: g.target,
-      text: stripMention(rawText, botRef.botUsername) || (hasMedia ? '' : rawText),
+      text: stripMention(text, botRef.botUsername) || (hasMedia ? '' : text),
       senderId: author.id,
       senderName: author.name,
       role: decision.role,

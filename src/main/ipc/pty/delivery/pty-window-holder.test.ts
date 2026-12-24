@@ -14,8 +14,8 @@ import {
   disposePtyIpc,
   installPtyIpc
 } from '../register-handlers'
-import { getLocalPtyProvider, setLocalPtyProvider } from '../provider/registry'
-import { ptyIncarnationById, ptyOwnership } from '../provider/ownership-state'
+import { getLocalPtyProvider, setLocalPtyProvider } from '../../../providers/pty/registry'
+import { ptyIncarnationById, ptyOwnership } from '../../../providers/pty/ownership-state'
 import {
   PTY_RENDERER_IN_FLIGHT_HIGH_WATER_CHARS,
   PTY_RENDERER_TOTAL_IN_FLIGHT_HIGH_WATER_CHARS

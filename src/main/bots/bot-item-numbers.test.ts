@@ -32,3 +32,19 @@ it('reads the profile in use before answering, again after a switch, and says nu
   expect(await numbers.known()).toBeNull()
   expect(reads).toEqual(['/profile-a', '/profile-b', '/profile-c'])
 })
+
+it('keeps an item written while the first read, which missed it, is still running', async () => {
+  state.directory = '/profile-d'
+  let answer = (_newest: number): void => {}
+  const numbers = new BotItemNumbers(
+    () =>
+      new Promise((resolve) => {
+        answer = resolve
+      })
+  )
+  const first = numbers.known()
+  numbers.saw(1)
+  answer(0)
+  const known = await first
+  expect([known?.(1), known?.(2)]).toEqual([true, false])
+})
