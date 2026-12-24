@@ -24,6 +24,7 @@ import {
   rememberWslMappedDriveFailure,
   rememberWslMappedDriveRead
 } from '../../../wsl/filesystem/wsl-mapped-drive-last-known'
+import { ensureAuthorizedRootsCache } from '../removal/registered-worktree-roots-cache'
 import { listDetectedWorktreesForCapturedRepo } from './detected-provider-listing'
 
 let cleanup = (): void => {}
@@ -68,6 +69,8 @@ it('scans a project on an unnamed drive only once Windows says it is local, whil
 
   const held = await listDetectedWorktreesForCapturedRepo(desktopStore, repo, () => true)
   expect(held).toMatchObject({ authoritative: false, worktrees: [{ path: 'Q:/repo' }] })
+  // A path check that misses the known roots lists every project not listed yet.
+  await ensureAuthorizedRootsCache(desktopStore)
   expect(readTranslatedWorktreeGraph).not.toHaveBeenCalled()
 
   answer = () => void rememberWslMappedDriveRead('Q', 'Q:\\', 2)

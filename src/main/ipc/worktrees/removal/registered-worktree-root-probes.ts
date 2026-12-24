@@ -6,6 +6,7 @@ import { getErrorCode } from '../../../git/worktrees/worktree-operation-options'
 import { resolveLocalProjectRuntimesForRepos } from '../../../workspaces/execution-host/local-project-runtime-resolution'
 import type { RegisteredWorktreeRootStore as RootStore } from './registered-worktree-root-store'
 import { getWorktreeMirrorDistroForRuntime } from '../../../workspaces/execution-host/project-runtime-git-options'
+import { isUnreadWslMoveScanHeld } from '../../../persistence/moving-wsl-projects/quiescence/wsl-move-unread-drive'
 import { listRepoWorktreeGraph } from '../../../workspaces/catalog/repo-worktrees'
 import { isTrueEmptyWorktreeListing } from '../../../git/worktrees/catalog/worktree-listing'
 import { WorktreeCatalogUnavailableError } from '../../../../shared/worktree/catalog/worktree-catalog-availability'
@@ -19,7 +20,7 @@ const AUTHORIZED_ROOTS_REBUILD_CONCURRENCY = 8
 
 /**
  * `wslDistro` names the Git that listed the roots; undefined is host Git. `deferred`: the repo was
- * not listed for a reason that can pass (its distro is stopped, or the Git scan failed), so `roots`
+ * not listed for a reason that can pass (its distro is or may be stopped, or the Git scan failed), so `roots`
  * proves nothing; its owner keeps its last roots and stays dirty for a later rebuild.
  */
 type ListedRoots = {
@@ -49,8 +50,9 @@ export async function listWorktreeRootsWithConcurrency(
           const roots = new Set([resolve(repoPath)])
           // Any authorization miss rebuilds; listing a stopped distro's repo would boot it (E9).
           if (
-            wslDistroForPath(repoPath, wslDistro) &&
-            (await blockedWslDistroForPath(repoPath, wslDistro))
+            (wslDistroForPath(repoPath, wslDistro) &&
+              (await blockedWslDistroForPath(repoPath, wslDistro))) ||
+            (await isUnreadWslMoveScanHeld(repo))
           ) {
             results[index] = { roots, listingFailed: true, wslDistro, deferred: true }
             continue
