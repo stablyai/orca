@@ -14,10 +14,10 @@ const select = (p) => js(`const w=Object.values(g().worktreesByRepo).flat().find
 const key = async (name, vk) => js(`const t=[...document.querySelectorAll('.xterm-helper-textarea')].find(e=>e.closest('.xterm')?.offsetParent);if(!t)return 'no terminal';t.focus();t.dispatchEvent(new KeyboardEvent('keydown',{key:A.name,code:A.name,keyCode:A.vk,which:A.vk,bubbles:true,cancelable:true}));await zz(1200);return 'sent'`, { name, vk })
 const stop = () => step('kill the app after 6 s (an unsaved edit makes quitting ask)', async () => { await q.sleep(6000); return (await q.killApp()).slice(0, 60) })
 export async function run({ tag = 'sp', w = 'w8', restarts = 2 } = {}) {
-  app(); q.hold('qarun'); log(guest('qarun', 'guest-811.sh', w, 'trees8', 'wtgit', ''))
+  app(); q.hold('qarun'); log(guest('qarun', 'guest-811.sh', w, 'trees8', 'wtapp wtgit', ''))
   await step('start app', () => q.startApp(tag)); await step('settings', q.basics)
-  const at = await step('add project, create wtapp in Orca, show wtgit', () => js(`await g().updateSettings({worktreeVisibilityDefaults:{external:'show'}});const r=await g().addRepoPath(A.p,'git');await zz(2500);await g().updateRepo(r.id,{worktreeBasePath:A.C});await zz(1500);const x=await g().createWorktree(r.id,'wtapp').catch(e=>({error:String(e?.message||e)}));await zz(3000);await g().fetchWorktrees(r.id);await zz(2000);return {app:x.worktree?.path,error:x.error,all:g().worktreesByRepo[r.id].map(w=>w.path)}`, { p: `\\\\wsl.localhost\\qarun\\home\\u\\${w}\\cw`, C }))
-  const W = { wtapp: (at?.app ?? `${C}\\wtapp`).replaceAll('/', '\\'), wtgit: `${C}\\wtgit` }, linux = (n) => W[n].replace(/^C:/i, '/mnt/c').replaceAll('\\', '/')
+  await step('add project, show its other worktrees, rename wtapp', () => js(`const r=await g().addRepoPath(A.p,'git');await zz(2000);await g().updateRepo(r.id,{externalWorktreeVisibility:'show'});await zz(1000);await g().fetchWorktrees(r.id);await zz(2000);const w=g().worktreesByRepo[r.id].find(w=>/wtapp/.test(w.path));if(w)await g().updateWorktreeMeta(w.id,{displayName:'My app work',comment:'keep me'});await zz(1000);return g().worktreesByRepo[r.id].map(w=>[w.path,w.displayName])`, { p: `\\\\wsl.localhost\\qarun\\home\\u\\${w}\\cw` }))
+  const W = { wtapp: `${C}\\wtapp`, wtgit: `${C}\\wtgit` }, linux = (n) => `${L}/${n}`
   for (const n of ['wtapp', 'wtgit']) {
     const id = await step('open ' + n, () => select(W[n]))
     await step('type a command in its terminal', async () => { await key('Escape', 27); await js(`const t=[...document.querySelectorAll('.xterm-helper-textarea')].find(e=>e.closest('.xterm')?.offsetParent);t?.focus();return !!t`); await q.type(`echo hist-${n}`); return key('Enter', 13) })
