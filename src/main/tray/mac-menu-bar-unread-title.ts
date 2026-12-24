@@ -32,7 +32,7 @@ export function formatMenuBarActivityTitle(counts: MenuBarTitleCounts): string {
 
 /**
  * Format a descriptive tooltip suffix when menu bar counts are active, e.g.
- * `1 working · 2 unread` / `1 进行中 · 2 未读已完成`, or null when both counts are 0.
+ * `1 in progress · 2 unread` / `1 进行中 · 2 未读`, or null when both counts are 0.
  */
 export function formatMenuBarActivityTooltipSummary(counts: MenuBarTitleCounts): string | null {
   const working = normalizeMenuBarUnreadCount(counts.working)

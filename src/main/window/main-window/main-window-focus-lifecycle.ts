@@ -11,7 +11,10 @@ import { createLazyRendererRecoveryReloadWatchdog } from '../renderer-recovery/l
 import { createRendererLaunchFailureBackoff } from '../renderer-recovery/renderer-launch-failure-backoff'
 import { trackRendererLivenessAtDeath } from '../renderer-recovery/renderer-liveness-at-death'
 import { dropUnreadDockBadgeWindow } from '../../dock/unread-dock-badge-coordinator'
-import { dropUnreadMenuBarWindow } from '../../dock/unread-menu-bar-coordinator'
+import {
+  dropUnreadMenuBarWindow,
+  suspendUnreadMenuBarWindowForReload
+} from '../../dock/unread-menu-bar-coordinator'
 
 export type MainWindowFocusLifecycle = {
   dispose: () => void
@@ -56,6 +59,7 @@ export function installMainWindowFocusLifecycle(args: {
   installBrowserClientPagesWhenHubLoads(rendererWebContents, { primary: true })
   registerRendererDocumentNavigation(rendererWebContents, () => {
     resetAllFocus()
+    return suspendUnreadMenuBarWindowForReload(rendererWebContentsId)
   })
   let rendererRecoveryTimer: ReturnType<typeof setTimeout> | null = null
   // Bound deterministic renderer crash loops with a rolling recovery breaker.

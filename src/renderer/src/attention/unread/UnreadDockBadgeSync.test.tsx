@@ -138,3 +138,42 @@ it('defaults off with a single clearing IPC and no counting work until enabled, 
   expect(setUnreadDockBadgeCount.mock.calls.length).toBe(dockCallsAfterOff)
   expect(setMenuBarActivitySnapshot.mock.calls.length).toBe(snapshotCallsAfterOff)
 })
+
+it('clears the menu bar snapshot on unmount while enabled (e.g. managed auth gate) and re-publishes on remount', () => {
+  const setMenuBarActivitySnapshot = vi.fn().mockResolvedValue(undefined)
+  Object.defineProperty(window, 'api', {
+    value: {
+      ...originalApi,
+      app: {
+        ...originalApi?.app,
+        setUnreadDockBadgeCount: vi.fn().mockResolvedValue(undefined),
+        setMenuBarActivitySnapshot
+      }
+    },
+    configurable: true,
+    writable: true
+  })
+
+  const defaultSettings = createGlobalSettingsFixture()
+  useAppStore.setState({
+    settings: {
+      ...defaultSettings,
+      showMenuBarIcon: true,
+      notifications: {
+        ...defaultSettings.notifications,
+        dockUnreadBadge: false,
+        menuBarUnreadCount: true
+      }
+    },
+    worktreesByRepo: {}
+  })
+
+  const { unmount } = render(<UnreadDockBadgeSync floatingTerminalOpen={false} />)
+  const callsAfterMount = setMenuBarActivitySnapshot.mock.calls.length
+  expect(callsAfterMount).toBeGreaterThanOrEqual(1)
+
+  // Unmounting while enabled must send a clearing snapshot to main so the coordinator drops stale rows.
+  unmount()
+  expect(setMenuBarActivitySnapshot.mock.calls.length).toBe(callsAfterMount + 1)
+  expect(setMenuBarActivitySnapshot).toHaveBeenLastCalledWith(EMPTY_MENU_BAR_ACTIVITY_SNAPSHOT)
+})

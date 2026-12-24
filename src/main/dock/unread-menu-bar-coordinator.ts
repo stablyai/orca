@@ -6,7 +6,11 @@ import {
   type MenuBarActivitySnapshot
 } from '../../shared/tray/menu-bar-activity-types'
 import { setTrayActivitySnapshot, setTrayUnreadCount } from '../tray/system-tray'
-import { fullAppWindows, onAppWindowsChanged } from '../window/app-window-registry'
+import {
+  fullAppWindows,
+  isAppWindowRendererCrashed,
+  onAppWindowsChanged
+} from '../window/app-window-registry'
 import {
   UnreadDockBadgeCoordinator,
   type UnreadDockBadgeWindowRef
@@ -42,6 +46,35 @@ export class MenuBarActivityCoordinator {
     const hadEntry = this.snapshotByWebContentsId.delete(webContentsId)
     const live = this.ports.getLiveFullWindows()
     if (hadEntry || live.length === 0) {
+      this.sync(live)
+    }
+  }
+
+  /**
+   * Withhold a reloading window's cached snapshot so another live window can drive (or empty when none exists).
+   * Returns a cancel callback that restores the snapshot if the navigation aborts and the original document survives.
+   */
+  suspendWindowForReload(webContentsId: number): () => void {
+    const hadEntry = this.snapshotByWebContentsId.has(webContentsId)
+    const saved = this.snapshotByWebContentsId.get(webContentsId)
+    if (hadEntry) {
+      this.snapshotByWebContentsId.delete(webContentsId)
+      this.sync(this.ports.getLiveFullWindows())
+    }
+    let settled = false
+    return () => {
+      if (settled || !hadEntry || !saved) {
+        return
+      }
+      settled = true
+      if (this.snapshotByWebContentsId.has(webContentsId)) {
+        return
+      }
+      const live = this.ports.getLiveFullWindows()
+      if (!live.some((entry) => entry.webContentsId === webContentsId)) {
+        return
+      }
+      this.snapshotByWebContentsId.set(webContentsId, saved)
       this.sync(live)
     }
   }
@@ -82,25 +115,63 @@ export class MenuBarActivityCoordinator {
   }
 }
 
+const liveNonCrashedFullWindows = () =>
+  fullAppWindows().filter((entry) => !isAppWindowRendererCrashed(entry))
+
 const defaultMenuBarCoordinator = new UnreadDockBadgeCoordinator({
-  getLiveFullWindows: () => fullAppWindows(),
+  getLiveFullWindows: liveNonCrashedFullWindows,
   applyCount: setTrayUnreadCount
 })
 
 const defaultMenuBarActivityCoordinator = new MenuBarActivityCoordinator({
-  getLiveFullWindows: () => fullAppWindows(),
+  getLiveFullWindows: liveNonCrashedFullWindows,
   applySnapshot: setTrayActivitySnapshot
 })
 
 let windowSyncInstalled = false
+const rendererGoneCleanups = new Map<number, () => void>()
+
+function attachRendererGoneDrop(entry: ReturnType<typeof fullAppWindows>[number]): void {
+  if (entry.trust !== 'full' || rendererGoneCleanups.has(entry.webContentsId)) {
+    return
+  }
+  const contents = entry.window.webContents
+  if (typeof contents.on !== 'function') {
+    return
+  }
+  const onGone = (): void => {
+    defaultMenuBarCoordinator.dropWindow(entry.webContentsId)
+    defaultMenuBarActivityCoordinator.dropWindow(entry.webContentsId)
+  }
+  contents.on('render-process-gone', onGone)
+  rendererGoneCleanups.set(entry.webContentsId, () => {
+    if (typeof contents.off === 'function') {
+      contents.off('render-process-gone', onGone)
+    }
+  })
+}
+
+function detachRendererGoneDrop(webContentsId: number): void {
+  rendererGoneCleanups.get(webContentsId)?.()
+  rendererGoneCleanups.delete(webContentsId)
+}
 
 function ensureWindowSyncInstalled(): void {
   if (windowSyncInstalled) {
     return
   }
   windowSyncInstalled = true
+  for (const entry of fullAppWindows()) {
+    attachRendererGoneDrop(entry)
+  }
   onAppWindowsChanged((event) => {
-    if (event.type === 'unregistered' && event.entry.trust === 'full') {
+    if (event.entry.trust !== 'full') {
+      return
+    }
+    if (event.type === 'registered') {
+      attachRendererGoneDrop(event.entry)
+    } else if (event.type === 'unregistered') {
+      detachRendererGoneDrop(event.entry.webContentsId)
       defaultMenuBarCoordinator.dropWindow(event.entry.webContentsId)
       defaultMenuBarActivityCoordinator.dropWindow(event.entry.webContentsId)
     }
@@ -121,4 +192,9 @@ export function dropUnreadMenuBarWindow(webContentsId: number): void {
   ensureWindowSyncInstalled()
   defaultMenuBarCoordinator.dropWindow(webContentsId)
   defaultMenuBarActivityCoordinator.dropWindow(webContentsId)
+}
+
+export function suspendUnreadMenuBarWindowForReload(webContentsId: number): () => void {
+  ensureWindowSyncInstalled()
+  return defaultMenuBarActivityCoordinator.suspendWindowForReload(webContentsId)
 }

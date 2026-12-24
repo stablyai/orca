@@ -125,3 +125,52 @@ it('encodes and sends one completed state per change, and nothing for updates he
   expect(count()).toEqual({ encodes: before.encodes + 2, sends: before.sends + 1 })
   expect(helper.states.at(-1)?.snapshot.tooltip).toBe('burst 749')
 })
+
+it('routes clicks on an open menu to the displayed row target even after a newer snapshot reorders positional IDs', async () => {
+  const plain = icon('plain')
+  tray = new MacMenuBarTray(plain)
+  const clickUnreadA = vi.fn()
+  const clickUnreadB = vi.fn()
+  const clickWorkingA = vi.fn()
+  const clickWorkingB = vi.fn()
+
+  tray.setMenu([
+    { id: 'unread:0', label: 'Session A', click: clickUnreadA },
+    { id: 'working:0', label: 'Worker A', click: clickWorkingA },
+    { id: 'open', label: 'Open Orca' }
+  ])
+  await settle()
+  const helper = helpers[0]
+  helper.send({ type: 'ready' })
+  await settle()
+  helper.send({ type: 'applied', id: helper.states.at(-1)?.id })
+  await settle()
+
+  // Menu opens on Session A / Worker A; a snapshot refresh puts B at index 0 and is deferred by the helper.
+  tray.setMenu([
+    { id: 'unread:0', label: 'Session B', click: clickUnreadB },
+    { id: 'working:0', label: 'Worker B', click: clickWorkingB },
+    { id: 'open', label: 'Open Orca' }
+  ])
+  await settle()
+  const deferredId = helper.states.at(-1)?.id
+  helper.send({ type: 'deferred', id: deferredId })
+  await settle()
+
+  // User clicks displayed rows before the deferred snapshot applies: must invoke A's callbacks, not B's.
+  helper.send({ type: 'action', sequence: 1, action: 'unread:0' })
+  helper.send({ type: 'action', sequence: 2, action: 'working:0' })
+  await settle()
+  expect(clickUnreadA).toHaveBeenCalledTimes(1)
+  expect(clickUnreadB).not.toHaveBeenCalled()
+  expect(clickWorkingA).toHaveBeenCalledTimes(1)
+  expect(clickWorkingB).not.toHaveBeenCalled()
+
+  // Once the menu closes and the deferred snapshot applies, clicks resolve to B.
+  helper.send({ type: 'applying', id: deferredId })
+  helper.send({ type: 'applied', id: deferredId })
+  await settle()
+  helper.send({ type: 'action', sequence: 3, action: 'unread:0' })
+  await settle()
+  expect(clickUnreadB).toHaveBeenCalledTimes(1)
+})

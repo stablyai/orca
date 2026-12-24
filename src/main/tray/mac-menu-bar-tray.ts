@@ -104,14 +104,17 @@ export class MacMenuBarTray {
       if (this.destroyed) {
         return
       }
+      const menuSnapshot = this.menu
       this.owner.update({
-        menu: this.menu.map(({ click: _click, ...item }) => item),
-        build: () => this.snapshot()
+        menu: menuSnapshot.map(({ click: _click, ...item }) => item),
+        build: () => this.snapshot(menuSnapshot),
+        onAction: (action: MenuBarAction) =>
+          menuSnapshot.find((item) => item.id === action)?.click?.()
       })
     })
   }
 
-  private snapshot(): MenuBarSnapshot {
+  private snapshot(menu: TrayMenuItem[] = this.menu): MenuBarSnapshot {
     const image = this.image
     if (this.encoded?.image !== image) {
       const images = [...new Set(image.getScaleFactors())].map((scale) => ({
@@ -125,7 +128,7 @@ export class MacMenuBarTray {
       template: image.isTemplateImage(),
       title: this.title,
       tooltip: this.tooltip,
-      menu: this.menu.map(({ click: _click, ...item }) => item)
+      menu: menu.map(({ click: _click, ...item }) => item)
     }
   }
 }

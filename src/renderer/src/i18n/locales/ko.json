@@ -2468,7 +2468,7 @@
     },
     "activityWaiting": "Orca - 활동 대기 중",
     "activityWaitingSuffix": "활동 대기 중",
-    "menuBarCountsTooltip": "{{working}} 진행 중 · {{unread}} 읽지 않은 완료",
+    "menuBarCountsTooltip": "{{working}} 진행 중 · {{unread}} 읽지 않음",
     "unreadSectionHeader": "읽지 않음 ({{count}})",
     "workingSectionHeader": "작업 중 ({{count}})",
     "openActivityInbox": "활동 받은편지함 열기",

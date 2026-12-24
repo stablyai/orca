@@ -28,7 +28,12 @@ export type MenuBarSnapshot = {
   menu: MenuBarItem[]
 }
 /** A pending state: its menu validates actions, and `build` encodes it only when it is actually sent. */
-export type MenuBarState = { menu: MenuBarItem[]; build: () => MenuBarSnapshot }
+export type MenuBarState = {
+  menu: MenuBarItem[]
+  build: () => MenuBarSnapshot
+  /** Resolves an action against the menu snapshot that was actually applied in the helper. */
+  onAction?: (action: MenuBarAction) => void
+}
 
 export const FRAME_LIMIT = 256 * 1024
 const STATIC_ACTIONS = new Set<string>([
@@ -154,6 +159,10 @@ export type MenuBarGeneration = {
   sentRevision: number
   /** The last snapshot written to this helper; an equal one is not sent again. */
   sentText: string | null
+  /** State currently in flight to the helper; becomes `appliedState` on `applied`. */
+  sentState: MenuBarState | null
+  /** State currently displayed by the helper; clicks resolve against this even while a newer update is deferred. */
+  appliedState: MenuBarState | null
   appliedRevision: number
   sequence: number
   probe: number | null

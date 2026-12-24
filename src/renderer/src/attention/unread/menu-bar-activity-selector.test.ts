@@ -327,6 +327,25 @@ describe('buildMenuBarActivitySnapshot', () => {
       unread: true,
       latestTimestamp: 2000
     })
+    const unconfirmedWt = makeWorktree({ id: 'repo-1::/u', repoId: 'repo-1' })
+    const unconfirmedThread = makeThread({
+      paneKey: 'tab-unconfirmed:0',
+      worktreeId: 'repo-1::/u',
+      worktree: unconfirmedWt,
+      paneTitle: 'Unconfirmed run',
+      latestEvent: makeEvent(
+        unconfirmedWt,
+        makeTab('tab-unconfirmed', unconfirmedWt.id),
+        'tab-unconfirmed:0',
+        {
+          state: 'done',
+          mainAgent: { state: 'done', outcome: 'unconfirmed', stateStartedAt: 1500 }
+        },
+        true
+      ),
+      unread: true,
+      latestTimestamp: 1500
+    })
     // Same workspace has both an unread done pane and a working pane: both must appear independently.
     const workingSibling = makeThread({
       paneKey: 'tab-done:1',
@@ -345,6 +364,7 @@ describe('buildMenuBarActivitySnapshot', () => {
         waitingThread,
         failedThread,
         doneThread,
+        unconfirmedThread,
         workingSibling
       ],
       bots: [],
@@ -354,9 +374,10 @@ describe('buildMenuBarActivitySnapshot', () => {
     expect(snapshot.unread.map((i) => [i.title, i.status])).toEqual([
       ['Approve migration', 'needs-you'],
       ['Build broke', 'failed'],
-      ['Fix login redirect', 'done']
+      ['Fix login redirect', 'done'],
+      ['Unconfirmed run', 'unread']
     ])
-    expect(snapshot.unreadTotal).toBe(3)
+    expect(snapshot.unreadTotal).toBe(4)
     expect(snapshot.workingTotal).toBe(3)
     expect(snapshot.working.map((i) => i.title)).toEqual([
       'Live dispatched worker',

@@ -61,6 +61,12 @@ export function ActiveMenuBarActivitySync(): null {
     lastSentRef.current = snapshot
     setMenuBarActivitySnapshotBestEffort(snapshot)
   }, [snapshot])
+  useEffect(() => {
+    return () => {
+      lastSentRef.current = null
+      clearMenuBarActivitySnapshotBestEffort()
+    }
+  }, [])
 
   return null
 }

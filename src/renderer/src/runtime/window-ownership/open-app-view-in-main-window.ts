@@ -2,7 +2,7 @@ import type { OpenInMainWindowRequest } from '../../../../shared/window-ownershi
 import { openBotAutomation, openBotAutomations } from '@/components/bots/bot-automation-open'
 import { isSettingsNavigationTarget } from '@/components/settings/navigation/settings-navigation-types'
 import { isMainWindow } from '@/lib/workspace/ownership/window-ownership-client'
-import { returnToTerminalView } from '@/components/app-rail/app-rail-navigation'
+import { navigateFromRail, returnToTerminalView } from '@/components/app-rail/app-rail-navigation'
 import { openSkillsAfterSettings } from './open-skills-after-settings'
 import { appStoreActions } from '@/store/actions'
 import { useAppStore } from '@/store/index'
@@ -51,11 +51,14 @@ function applyMainWindowViewRequest(
       store.openPluginsPage()
       return
     case 'activity':
-      returnToTerminalView({ getState: useAppStore.getState, setState: useAppStore.setState })
-      store.setSidebarBody('agents')
-      if (!store.sidebarOpen) {
-        store.setSidebarOpen(true)
-      }
+      navigateFromRail(() => {
+        const current = useAppStore.getState()
+        returnToTerminalView({ getState: useAppStore.getState, setState: useAppStore.setState })
+        current.setSidebarBody('agents')
+        if (!current.sidebarOpen) {
+          current.setSidebarOpen(true)
+        }
+      })
       return
     case 'app-update':
       store.setUpdateCardCollapsed(false)

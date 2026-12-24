@@ -44,7 +44,7 @@ function mapUnreadStatus(status: AgentListStatus): MenuBarActivityItemStatus {
   if (status === 'failed') {
     return 'failed'
   }
-  if (status === 'done' || status === 'unconfirmed') {
+  if (status === 'done') {
     return 'done'
   }
   return 'unread'

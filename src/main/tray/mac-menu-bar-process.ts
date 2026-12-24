@@ -100,6 +100,8 @@ export class MacMenuBarProcess {
       output: new MenuBarOutput(),
       sentRevision: 0,
       sentText: null,
+      sentState: null,
+      appliedState: null,
       appliedRevision: 0,
       sequence: 0,
       probe: null,
@@ -182,6 +184,7 @@ export class MacMenuBarProcess {
         } else if (message.type === 'applied' && message.id === generation.sentRevision) {
           const first = generation.appliedRevision === 0
           generation.appliedRevision = message.id
+          generation.appliedState = generation.sentState ?? generation.appliedState
           generation.deferred = false
           if (generation.probe === null) {
             this.deadline.disarm()
@@ -203,10 +206,11 @@ export class MacMenuBarProcess {
             continue
           }
           generation.sequence = message.sequence
+          const activeState = generation.appliedState ?? this.desired
           if (
-            this.desired?.menu.some((item) => item.id === message.action && item.enabled !== false)
+            activeState?.menu.some((item) => item.id === message.action && item.enabled !== false)
           ) {
-            this.options.onAction(message.action)
+            ;(activeState.onAction ?? this.options.onAction)(message.action)
           }
         } else if (message.type === 'qa' && this.options.qa) {
           this.qa.resolve(message)
@@ -232,14 +236,18 @@ export class MacMenuBarProcess {
       return
     }
     // Encode only the state actually sent, so updates superseded behind an open menu cost nothing.
-    const text = JSON.stringify(this.desired.build())
+    const stateToSend = this.desired
+    const text = JSON.stringify(stateToSend.build())
     if (text === generation.sentText) {
-      // The helper already shows this state; nothing to write or watch.
+      // The helper already shows this visual state; refresh callbacks in place so equal labels bind latest handlers.
+      generation.sentState = stateToSend
+      generation.appliedState = stateToSend
       generation.sentRevision = generation.appliedRevision = this.revision
       return
     }
     generation.sentRevision = this.revision
     generation.sentText = text
+    generation.sentState = stateToSend
     generation.deferred = false
     this.write(generation, `{"type":"state","id":${this.revision},"snapshot":${text}}`)
     this.arm(generation)

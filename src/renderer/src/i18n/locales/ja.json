@@ -2468,7 +2468,7 @@
     },
     "activityWaiting": "Orca - アクティビティ待機中",
     "activityWaitingSuffix": "件のアクティビティが待機中",
-    "menuBarCountsTooltip": "{{working}} 進行中 · {{unread}} 未読完了",
+    "menuBarCountsTooltip": "{{working}} 進行中 · {{unread}} 未読",
     "unreadSectionHeader": "未読 ({{count}})",
     "workingSectionHeader": "作業中 ({{count}})",
     "openActivityInbox": "アクティビティ受信トレイを開く",

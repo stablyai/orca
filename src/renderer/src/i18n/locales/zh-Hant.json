@@ -3576,7 +3576,7 @@
     },
     "activityWaiting": "Orca - 活動等待中",
     "activityWaitingSuffix": "活動等待中",
-    "menuBarCountsTooltip": "{{working}} 進行中 · {{unread}} 未讀已完成",
+    "menuBarCountsTooltip": "{{working}} 進行中 · {{unread}} 未讀",
     "unreadSectionHeader": "未讀 ({{count}})",
     "workingSectionHeader": "工作中 ({{count}})",
     "openActivityInbox": "開啟活動收件匣",

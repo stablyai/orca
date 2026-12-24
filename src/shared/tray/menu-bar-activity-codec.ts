@@ -16,13 +16,14 @@ const VALID_STATUSES: ReadonlyMap<string, MenuBarActivityItemStatus> = new Map([
   ['working', 'working']
 ])
 
-const MAX_TEXT_LENGTH = 160
+const MAX_DISPLAY_TEXT_LENGTH = 160
+const MAX_IDENTIFIER_LENGTH = 4096
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value)
 }
 
-function sanitizeText(raw: unknown): string | null {
+function sanitizeDisplayText(raw: unknown): string | null {
   if (typeof raw !== 'string') {
     return null
   }
@@ -30,7 +31,18 @@ function sanitizeText(raw: unknown): string | null {
   if (!clean) {
     return null
   }
-  return clean.length > MAX_TEXT_LENGTH ? clean.slice(0, MAX_TEXT_LENGTH) : clean
+  return clean.length > MAX_DISPLAY_TEXT_LENGTH ? clean.slice(0, MAX_DISPLAY_TEXT_LENGTH) : clean
+}
+
+/** Validate a routing/dedup identifier without mutating or truncating it; reject control chars or oversized payloads. */
+function parseIdentifier(raw: unknown): string | null {
+  if (typeof raw !== 'string' || raw.length === 0 || raw.length > MAX_IDENTIFIER_LENGTH) {
+    return null
+  }
+  if (/\p{Cc}/u.test(raw) || raw.trim().length === 0) {
+    return null
+  }
+  return raw
 }
 
 function parseTarget(raw: unknown): MenuBarActivityTarget | null {
@@ -38,7 +50,7 @@ function parseTarget(raw: unknown): MenuBarActivityTarget | null {
     return null
   }
   if (raw.kind === 'workspace') {
-    const worktreeId = sanitizeText(raw.worktreeId)
+    const worktreeId = parseIdentifier(raw.worktreeId)
     if (!worktreeId) {
       return null
     }
@@ -47,7 +59,7 @@ function parseTarget(raw: unknown): MenuBarActivityTarget | null {
     if (raw.executionHostId !== undefined && !executionHostId) {
       return null
     }
-    const paneKey = raw.paneKey !== undefined ? sanitizeText(raw.paneKey) : undefined
+    const paneKey = raw.paneKey !== undefined ? parseIdentifier(raw.paneKey) : undefined
     if (raw.paneKey !== undefined && !paneKey) {
       return null
     }
@@ -61,13 +73,13 @@ function parseTarget(raw: unknown): MenuBarActivityTarget | null {
     }
   }
   if (raw.kind === 'bot') {
-    const botId = sanitizeText(raw.botId)
+    const botId = parseIdentifier(raw.botId)
     const hostId = parseExactHostId(raw.hostId)
-    const homeWorkspaceKey = sanitizeText(raw.homeWorkspaceKey)
+    const homeWorkspaceKey = parseIdentifier(raw.homeWorkspaceKey)
     if (!botId || !hostId || !homeWorkspaceKey) {
       return null
     }
-    const sessionId = raw.sessionId !== undefined ? sanitizeText(raw.sessionId) : undefined
+    const sessionId = raw.sessionId !== undefined ? parseIdentifier(raw.sessionId) : undefined
     if (raw.sessionId !== undefined && !sessionId) {
       return null
     }
@@ -86,14 +98,15 @@ function parseItem(raw: unknown): MenuBarActivityItem | null {
   if (!isPlainObject(raw)) {
     return null
   }
-  const key = sanitizeText(raw.key)
-  const title = sanitizeText(raw.title)
+  const key = parseIdentifier(raw.key)
+  const title = sanitizeDisplayText(raw.title)
   const status = typeof raw.status === 'string' ? (VALID_STATUSES.get(raw.status) ?? null) : null
   const target = parseTarget(raw.target)
   if (!key || !title || !status || !target) {
     return null
   }
-  const context = raw.context !== undefined ? (sanitizeText(raw.context) ?? undefined) : undefined
+  const context =
+    raw.context !== undefined ? (sanitizeDisplayText(raw.context) ?? undefined) : undefined
   return {
     key,
     title,
