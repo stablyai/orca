@@ -9,10 +9,8 @@ import { showWorkspaceListThen } from '@/components/app-rail/app-rail-navigation
 import { AppShellLeftColumn } from './AppShellLeftColumn'
 import { useAppChromeLayout } from './use-app-chrome-layout'
 
-// Invariant: with the rail on, the workspace list (which owns unsaved dialog drafts, dialog focus and the Workspace
-// Board) keeps its instance when views change, and across rail flag flips while the column header is mounted.
-// Accepted, not asserted: a flag flip with no header mounted (a rail page, or Landing with the list hidden) remounts
-// the list once, because the rail-off layout must stay exactly the plain one (see the component's comment).
+// Invariant: the workspace list (which owns unsaved dialog drafts, dialog focus and the Workspace Board) keeps its
+// instance when views change, when the sidebar toggles, and across rail flag flips.
 
 let mounts = 0
 
@@ -103,12 +101,21 @@ it('keeps the list instance from an active workspace to a rail page with the lis
   expect(probeInColumn(container)).toBe(true)
 })
 
-it('keeps the list instance across rail flag flips while the header is mounted', () => {
+it('keeps the list instance across sidebar toggles on Landing and Tasks with the rail off', () => {
+  start({ activeView: 'terminal', activeWorktreeId: null, sidebarOpen: false }, false)
+  act(() => useAppStore.getState().setSidebarOpen(true))
+  act(() => useAppStore.getState().openTaskPage())
+  act(() => useAppStore.getState().setSidebarOpen(false))
+  expect(mounts).toBe(1)
+})
+
+it('keeps the list instance across rail flag flips', () => {
   for (const state of [
     { ...ACTIVE_WORKSPACE, sidebarOpen: false },
     { ...ACTIVE_WORKSPACE, sidebarOpen: true },
-    // The startup state: no workspace yet, the list at its default (open).
-    { activeView: 'terminal' as const, activeWorktreeId: null, sidebarOpen: true }
+    // The startup state: no workspace yet, the list at its default (open), then hidden.
+    { activeView: 'terminal' as const, activeWorktreeId: null, sidebarOpen: true },
+    { activeView: 'terminal' as const, activeWorktreeId: null, sidebarOpen: false }
   ]) {
     mounts = 0
     start(state, true)
