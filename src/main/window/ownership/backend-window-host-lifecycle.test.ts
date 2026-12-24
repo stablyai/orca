@@ -94,6 +94,7 @@ class FakeWebContents extends EventEmitter {
   }
   isDestroyed = () => this.destroyed
   isCrashed = () => this.crashed
+  getTitle = () => 'Orca'
   send = (channel: string, payload: unknown) => void this.sent.push({ channel, payload })
 }
 

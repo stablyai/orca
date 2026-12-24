@@ -8,6 +8,7 @@ import { useVisibleReviewRefreshReporting } from '../store/slices/hosted-review/
 import { useRemoteHostPRAutoRefreshCadence } from '../store/github/refresh/use-remote-host-pr-auto-refresh-cadence'
 import { useBotPanelMemory } from '../components/bots/use-bot-panel-memory'
 import { LazyBackgroundService } from './LazyBackgroundService'
+import { useWindowTitle } from './use-window-title'
 
 const GitStatusPolling = lazy(() =>
   import('../components/right-sidebar/source-control/sync/useGitStatusPolling').then((module) => ({
@@ -25,6 +26,11 @@ function ActiveWorkspaceSessionSync(): null {
   // Learn each paired host's PR auto-refresh setting before the schedulers below plan with it.
   useRemoteHostPRAutoRefreshCadence()
   useVisibleReviewRefreshReporting()
+  return null
+}
+
+function WindowTitle(): null {
+  useWindowTitle()
   return null
 }
 
@@ -51,6 +57,7 @@ export function ActiveWorkspaceSyncGate(): React.JSX.Element {
   return (
     <>
       <ActiveWorkspaceSessionSync />
+      <WindowTitle />
       {/* Poll above the removable sidebar to keep rebase/merge badges fresh; wait for session readiness to protect first paint. */}
       {workspaceSessionReady && hasPollableWorktree ? (
         <LazyBackgroundService boundaryId="app.background.git-status-polling">
