@@ -31543,7 +31543,15 @@
       "openUrl": "Ouvrir une URL…",
       "shakeFailed": "Impossible de secouer l'appareil.",
       "screenshotFailed": "Impossible de faire une capture d'écran.",
-      "openUrlFailed": "Impossible d'ouvrir le lien."
+      "openUrlFailed": "Impossible d'ouvrir le lien.",
+      "failed": "L'appareil n'a pas répondu. Réessayez.",
+      "back": "Retour",
+      "recentApps": "Applications récentes",
+      "rotateLeft": "Pivoter à gauche",
+      "rotateRight": "Pivoter à droite",
+      "volumeUp": "Augmenter le volume",
+      "volumeDown": "Baisser le volume",
+      "power": "Bouton d'alimentation (verrouiller ou réveiller)"
     },
     "openUrl": {
       "label": "Lien web ou lien profond",
