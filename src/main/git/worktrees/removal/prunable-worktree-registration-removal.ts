@@ -4,7 +4,6 @@ import {
   throwIfSignalAborted,
   waitForPromiseWithSignal
 } from '../../../../shared/concurrency/abort-signal-reason'
-import { isMissingGitAdminEntry } from '../../../../shared/git/metadata/git-common-directory'
 import {
   CheckoutIdentityRefusal,
   differentCheckoutAtPathError,
@@ -25,6 +24,7 @@ import {
   stageAndDisposeLinkedWorktreeAdminDir,
   verifyRegistrationRemovedFromGit
 } from './missing-worktree-registration-removal'
+import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 
 const RMDIR_REMAINS_CODES = new Set(['ENOTEMPTY', 'EEXIST', 'EACCES', 'EPERM', 'EBUSY'])
 
@@ -87,7 +87,7 @@ export async function hasLinkedWorktreeSubmoduleStore(
     await waitForPromiseWithSignal(lstat(join(adminDir, 'modules')), options.signal)
     return true
   } catch (error) {
-    if (isMissingGitAdminEntry(error)) {
+    if (isDefinitiveAbsence(error)) {
       return false
     }
     throw error

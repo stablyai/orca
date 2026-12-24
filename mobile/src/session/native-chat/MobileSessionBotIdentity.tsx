@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState, type ReactNode } from 'react'
-import type { RouteBot } from '../../bots/use-route-bot'
+import type { RouteBot } from '../../bots/panel/use-route-bot'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { ConnectionState } from '../../transport/connection/connection-state'
 import {
