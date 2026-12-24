@@ -3,7 +3,7 @@ import type { AgentHookSettingChangeSource } from '../../shared/telemetry/schema
 import { getActiveRpcCaller } from '../runtime/rpc/callers/active-call'
 import { track } from './client'
 
-export function agentHookRpcSettingSource(): AgentHookSettingChangeSource | null {
+function agentHookRpcSettingSource(): AgentHookSettingChangeSource | null {
   switch (getActiveRpcCaller()?.kind) {
     case 'desktop':
       return 'desktop'
@@ -20,17 +20,21 @@ export function trackAgentHookMasterSettingUpdate(
   before: { agentStatusHooksEnabled?: boolean },
   after: { agentStatusHooksEnabled?: boolean },
   updates: { agentStatusHooksEnabled?: boolean },
-  source: AgentHookSettingChangeSource | null
+  source?: AgentHookSettingChangeSource | null
 ): void {
-  if (!source || typeof updates.agentStatusHooksEnabled !== 'boolean') {
+  if (source === null || typeof updates.agentStatusHooksEnabled !== 'boolean') {
     return
   }
   const enabled = after.agentStatusHooksEnabled !== false
   if ((before.agentStatusHooksEnabled !== false) === enabled) {
     return
   }
+  const resolvedSource = source === undefined ? agentHookRpcSettingSource() : source
+  if (!resolvedSource) {
+    return
+  }
   try {
-    track('agent_hook_setting_changed', { target: 'all', enabled, source })
+    track('agent_hook_setting_changed', { target: 'all', enabled, source: resolvedSource })
   } catch {
     // Telemetry never breaks settings persistence.
   }

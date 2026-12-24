@@ -40,6 +40,12 @@ type AgentHookFailure = Omit<AgentHookEdit, 'agents'> & { failed: FailedAgentHoo
 const pendingEdits = new Set<Set<TuiAgent>>()
 
 let shownFailure: (AgentHookFailure & { id: string | number }) | null = null
+let activeNoticeClaim: (() => boolean) | null = null
+
+function dismissNotice(): void {
+  activeNoticeClaim?.()
+  toast.dismiss(NOTICE_TOAST_ID)
+}
 
 // Updates the toast on screen; a new one gets its own id, since sonner drops an id reshown while it closes.
 function showFailure(failure: AgentHookFailure): void {
@@ -349,7 +355,7 @@ export function AgentHookNotices(): null {
       if (chosen) {
         pendingEdits.clear()
         if (off) {
-          toast.dismiss(NOTICE_TOAST_ID)
+          dismissNotice()
         }
       }
       const [shown, now] = [shownFailure, saved]
@@ -368,24 +374,29 @@ export function AgentHookNotices(): null {
     () =>
       window.api.settings.onAgentHookNotice?.((notice) => {
         if (notice.kind === 'on') {
-          let shown = false
+          activeNoticeClaim?.()
+          let claimed = false
           const claimShown = (): boolean => {
-            if (shown) {
+            if (claimed) {
               return false
             }
-            shown = true
+            claimed = true
+            if (activeNoticeClaim === claimShown) {
+              activeNoticeClaim = null
+            }
             return true
           }
+          activeNoticeClaim = claimShown
           toast.custom(
             () => (
               <CliHooksOnCard
                 notice={notice}
                 claimShown={claimShown}
                 onTurnOff={() => void setAllAgentHooks(false)}
-                onDismiss={() => toast.dismiss(NOTICE_TOAST_ID)}
+                onDismiss={dismissNotice}
               />
             ),
-            { ...CARD_TOAST, id: NOTICE_TOAST_ID }
+            { ...CARD_TOAST, id: NOTICE_TOAST_ID, onDismiss: () => void claimShown() }
           )
           return
         }

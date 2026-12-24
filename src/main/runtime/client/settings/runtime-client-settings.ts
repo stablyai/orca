@@ -179,16 +179,20 @@ export class RuntimeClientSettingsController {
     const heldProof = hookReconcile.pendingBirthProof()
     const pending = hookReconcile.loadAgentHookEdit(this.store, updates, heldProof)
     const hooks = pending ? await pending : null
-    const initialSettings = this.store.getSettings()
-    const patch = buildRuntimeClientSettingsPatch(initialSettings, updates, process.platform)
-    const beforeSettings = await hookReconcile.commitSettingsWithHookTelemetry(
-      this.store,
-      hooks,
-      initialSettings,
-      patch,
-      updates
-    )
+    let beforeSettings = this.store.getSettings()
+    const patch = buildRuntimeClientSettingsPatch(beforeSettings, updates, process.platform)
+    if (hooks) {
+      const saved = await hooks.saveAgentHookEdit(this.store, patch)
+      hookReconcile.trackHookSetting(saved.before, saved.result, updates)
+      beforeSettings = saved.before
+      if (!hookReconcile.isModeOnlyHookEdit(updates)) {
+        await saved.hookResult
+      }
+    } else {
+      this.store.updateSettings(patch, { notifyListeners: true })
+    }
     const settings = this.store.getSettings()
+    hookReconcile.trackHookSetting(beforeSettings, settings, updates, hooks ? null : undefined)
     trackAutomaticAccountSwitchingSettingUpdate(beforeSettings, settings, updates)
     await hookReconcile.reconcileAgentView(beforeSettings, settings, updates, this.store, heldProof)
     // Nesting or workspaceDir changes move the worktree roots the base-directory watcher follows.

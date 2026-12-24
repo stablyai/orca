@@ -352,4 +352,21 @@ describe('agent hook controls telemetry', () => {
       }
     ])
   })
+
+  it('keeps back-to-back ordinary RPC saves ordered without extra reads', async () => {
+    const { store } = await openTelemetryStore({ agentStatusHooksEnabled: true })
+    const { RuntimeClientSettingsController } =
+      await import('../runtime/client/settings/runtime-client-settings')
+    const controller = new RuntimeClientSettingsController(store)
+    const getSettings = vi.spyOn(store, 'getSettings')
+
+    const first = controller.update({ defaultTuiAgent: 'codex' })
+    expect(getSettings).toHaveBeenCalledTimes(2)
+    const second = Promise.resolve().then(() => controller.update({ defaultTuiAgent: 'claude' }))
+    const [firstReply, secondReply] = await Promise.all([first, second])
+
+    expect(firstReply.defaultTuiAgent).toBe('codex')
+    expect(secondReply.defaultTuiAgent).toBe('claude')
+    expect(capturedEvents()).toEqual([])
+  })
 })

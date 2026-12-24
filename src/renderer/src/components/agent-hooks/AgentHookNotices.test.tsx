@@ -389,18 +389,19 @@ it('counts the on-notice shown once on first visible display, skipping hidden no
       </StrictMode>
     )
 
-    // Hidden notice dismissed unseen (hooks turned off elsewhere) never counts.
+    // Hidden notice dismissed unseen never counts, even if the window wakes before the toast unmounts.
     await act(async () => notify({ kind: 'on', source: 'first_launch', agent: 'claude' }))
     await screen.findByText('Live agent status is on')
     expect(tracked).toEqual([])
-    await act(async () =>
+    await act(async () => {
       useAppStore.setState({
         settings: { ...getDefaultSettings('/qa'), agentStatusHooksEnabled: false }
       })
-    )
-    await waitFor(() => expect(screen.queryByText('Live agent status is on')).toBeNull())
-    await setVisibility('visible')
+      visibility = 'visible'
+      document.dispatchEvent(new Event('visibilitychange'))
+    })
     expect(tracked).toEqual([])
+    await waitFor(() => expect(screen.queryByText('Live agent status is on')).toBeNull())
 
     // Hidden notice that stays open until the window wakes counts once across visibility changes.
     visibility = 'hidden'

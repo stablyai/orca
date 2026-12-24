@@ -1,5 +1,4 @@
 import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
-import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import type { AgentLaunchProfileSettings } from '../../../../shared/agent-launch/choices/tui-agent-launch-defaults'
 import {
   isAgentStatusHooksEnabledForAgent,
@@ -9,13 +8,8 @@ import {
 import {
   editsAgentHooks,
   isHookStartupQuitting,
-  loadAgentHookEdit,
   pendingAgentHookBirthProof
 } from '../../../agent-hooks/installation/agent-hook-birth-proof'
-import {
-  agentHookRpcSettingSource,
-  trackAgentHookMasterSettingUpdate
-} from '../../../telemetry/agent-hook-controls-telemetry'
 import { recordManagedHookInstallFailure } from '../../../agent-hooks/installation/install-telemetry'
 import { getClaudeAgentViewService } from '../../../claude/agent-view/agent-view-service'
 import {
@@ -44,33 +38,8 @@ export type SettingsStore = Pick<
   | 'runDurableMutation'
   | 'isWritesFrozen'
 >
-export { loadAgentHookEdit }
-
-type RuntimeStoreSettings = ReturnType<NonNullable<SettingsStore['getSettings']>>
-
-export async function commitSettingsWithHookTelemetry(
-  store: SettingsStore,
-  hooks: Awaited<ReturnType<typeof loadAgentHookEdit>>,
-  beforeSettings: RuntimeStoreSettings,
-  patch: Partial<GlobalSettings>,
-  updates: RuntimeClientSettingsUpdate
-): Promise<RuntimeStoreSettings> {
-  if (!store.getSettings || !store.updateSettings) {
-    throw new Error('runtime_unavailable')
-  }
-  const source = agentHookRpcSettingSource()
-  if (hooks) {
-    const saved = await hooks.saveAgentHookEdit(store, patch)
-    trackAgentHookMasterSettingUpdate(saved.before, saved.result, updates, source)
-    if (!isModeOnlyHookEdit(updates)) {
-      await saved.hookResult
-    }
-    return saved.before
-  }
-  store.updateSettings(patch, { notifyListeners: true })
-  trackAgentHookMasterSettingUpdate(beforeSettings, store.getSettings(), updates, source)
-  return beforeSettings
-}
+export { loadAgentHookEdit } from '../../../agent-hooks/installation/agent-hook-birth-proof'
+export { trackAgentHookMasterSettingUpdate as trackHookSetting } from '../../../telemetry/agent-hook-controls-telemetry'
 
 export function isModeOnlyHookEdit(updates: RuntimeClientSettingsUpdate): boolean {
   return (
