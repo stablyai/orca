@@ -27,6 +27,7 @@ import slackLogo from '@/assets/connector-brands/slack.svg'
 import stripeLogo from '@/assets/connector-brands/stripe.svg'
 import supabaseLogo from '@/assets/connector-brands/supabase.svg'
 import telegramLogo from '@/assets/connector-brands/telegram.svg'
+import tinyfishLogo from '@/assets/connector-brands/tinyfish.svg'
 import todoistLogo from '@/assets/connector-brands/todoist.svg'
 import vercelLogo from '@/assets/connector-brands/vercel.svg'
 import zapierLogo from '@/assets/connector-brands/zapier.svg'
@@ -78,6 +79,7 @@ const BRANDS: Readonly<Record<string, BotAppBrand>> = {
   stripe: { logo: stripeLogo },
   clickup: { logo: clickupLogo },
   airtable: { logo: airtableLogo },
+  tinyfish: { logo: tinyfishLogo },
   todoist: { logo: todoistLogo },
   zapier: { logo: zapierLogo },
   granola: { logo: granolaLogo, darkLogo: granolaDarkLogo },
