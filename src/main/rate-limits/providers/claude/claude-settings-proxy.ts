@@ -11,6 +11,7 @@ import {
   withDefaultHttpProxyScheme,
   type NetworkProxySettings
 } from '../../../../shared/network/network-proxy'
+import { resolveTuiAgentLaunchEnv } from '../../../../shared/agent-launch/choices/tui-agent-launch-defaults'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import { claudeManagedSettingsFile } from '../../../claude/configuration/claude-managed-settings-file'
 
@@ -77,20 +78,6 @@ function resolveClaudeProxy(env: Env): NetworkProxySettings {
   }
 }
 
-function readClaudeAgentEnv(
-  settings: ClaudeUsageProxySettings | undefined
-): Record<string, string> | undefined {
-  const configured = settings?.agentDefaultEnv
-  const value: unknown = configured && Object.getOwnPropertyDescriptor(configured, 'claude')?.value
-  if (!value || typeof value !== 'object') {
-    return undefined
-  }
-  const entries = Object.entries(value).filter(
-    (entry): entry is [string, string] => typeof entry[1] === 'string'
-  )
-  return entries.length > 0 ? Object.fromEntries(entries) : undefined
-}
-
 /** The proxy Claude uses when its settings or agent env change it from the app-wide route; null keeps the app-wide path. */
 export async function readClaudeSettingsProxy(
   configDir: string,
@@ -102,9 +89,9 @@ export async function readClaudeSettingsProxy(
     readClaudeSettingsFile(claudeManagedSettingsFile())
   ])
   const settingsEnv = layerEnv(user.env, managed.env)
-  const agentEnv = readClaudeAgentEnv(networkProxySettings)
-  const hasProxyKey = (env: Env | undefined): boolean =>
-    Boolean(env && Object.keys(env).some((key) => CLAUDE_PROXY_ENV_KEYS.has(proxyEnvKey(key))))
+  const agentEnv = resolveTuiAgentLaunchEnv('claude', networkProxySettings)
+  const hasProxyKey = (env: Env): boolean =>
+    Object.keys(env).some((key) => CLAUDE_PROXY_ENV_KEYS.has(proxyEnvKey(key)))
   const agentSetsProxy = hasProxyKey(agentEnv)
   if (!hasProxyKey(settingsEnv) && !agentSetsProxy) {
     return null
