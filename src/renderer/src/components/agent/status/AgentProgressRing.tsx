@@ -24,14 +24,14 @@ export function AgentProgressRing({
   label,
   className
 }: {
-  /** 0–100. */
-  percent: number
+  /** 0–100; null draws a full ring and announces no value. */
+  percent: number | null
   tone?: AgentProgressRingTone
   /** Accessible name; defaults to the bare percentage. */
   label?: string
   className?: string
 }): React.JSX.Element {
-  const clamped = clampPercent(percent)
+  const clamped = clampPercent(percent ?? 100)
   const arc = clamped === 0 ? 0 : Math.max(MIN_VISIBLE_PERCENT, clamped)
   return (
     <svg
@@ -39,8 +39,8 @@ export function AgentProgressRing({
       role="progressbar"
       aria-valuemin={0}
       aria-valuemax={100}
-      aria-valuenow={clamped}
-      aria-label={label ?? formatAgentProgressPercent(clamped)}
+      aria-valuenow={percent === null ? undefined : clamped}
+      aria-label={label ?? (percent === null ? undefined : formatAgentProgressPercent(clamped))}
       data-agent-progress-ring=""
       className={cn('block shrink-0 -rotate-90', TONE_CLASS[tone], className)}
     >

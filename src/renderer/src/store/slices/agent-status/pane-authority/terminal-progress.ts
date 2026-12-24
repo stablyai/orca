@@ -6,7 +6,10 @@ import {
   type TerminalProgress
 } from '../../../../../../shared/terminal/output/terminal-progress'
 
-export type TerminalProgressEntry = TerminalProgress & { updatedAt: number }
+/** `order` rises with every report: two panes can report within one clock tick. */
+export type TerminalProgressEntry = TerminalProgress & { order: number }
+
+let lastOrder = 0
 
 export type TerminalProgressSlice = {
   /** Live OSC 9;4 progress by pane. Renderer-local; a missing pane reports none. */
@@ -25,10 +28,11 @@ export const createTerminalProgressSlice: StateCreator<AppState, [], [], Termina
       if (terminalProgressEqual(current, progress)) {
         return s
       }
+      lastOrder += 1
       return {
         terminalProgressByPaneKey: replaceRecordEntries<TerminalProgressEntry>(
           s.terminalProgressByPaneKey,
-          [[paneKey, progress ? { ...progress, updatedAt: Date.now() } : null]]
+          [[paneKey, progress ? { ...progress, order: lastOrder } : null]]
         )
       }
     })
@@ -63,7 +67,7 @@ export function selectTabTerminalProgress(
   let latest: TerminalProgressEntry | null = null
   for (const paneKey in entries) {
     const entry = entries[paneKey]
-    if (paneKey.startsWith(`${tabId}:`) && (!latest || entry.updatedAt > latest.updatedAt)) {
+    if (paneKey.startsWith(`${tabId}:`) && (!latest || entry.order > latest.order)) {
       latest = entry
     }
   }

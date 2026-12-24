@@ -8,6 +8,11 @@ export type TerminalProgress = {
   percent: number | null
 }
 
+/** The program is still working; an error or a pause waits for the user instead. */
+export function isTerminalProgressRunning(progress: TerminalProgress): boolean {
+  return progress.state === 'normal' || progress.state === 'indeterminate'
+}
+
 const PROGRESS_PREFIX = '\x1b]9;4'
 const findPrefixCarry = createTrailingMarkerPrefixFinder(PROGRESS_PREFIX)
 // A real report is under 16 characters; anything longer is another OSC 9 payload.

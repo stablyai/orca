@@ -26,8 +26,7 @@ export function TerminalProgressMark({
   }
   return (
     <AgentProgressRing
-      // An error or pause without a percentage colors the whole ring.
-      percent={percent ?? 100}
+      percent={percent}
       tone={state === 'normal' ? 'working' : state === 'error' ? 'failed' : 'paused'}
       label={percent === null ? stateLabel : `${stateLabel} · ${percent}%`}
       className="size-3"

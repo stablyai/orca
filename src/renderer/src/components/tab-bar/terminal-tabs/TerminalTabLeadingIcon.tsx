@@ -80,7 +80,8 @@ export function TerminalTabLeadingIcon({
         className="mr-1 inline-flex shrink-0 items-center gap-1"
       >
         <FilledBellIcon className="size-3 text-amber-500 drop-shadow-sm" />
-        {identityIcon}
+        {identityIcon ??
+          (terminalProgress ? <TerminalProgressMark progress={terminalProgress} /> : null)}
       </span>
     )
   }

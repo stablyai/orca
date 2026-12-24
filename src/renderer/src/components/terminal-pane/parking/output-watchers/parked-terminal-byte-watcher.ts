@@ -221,7 +221,7 @@ function startActiveParkedByteWatcherCycle(
     processor === null ? null : subscribeToPtyData(ptyId, processLiveData)
 
   return {
-    detachForHandoff: () => {
+    detachForHandoff: (options) => {
       if (stopped || detachedForHandoff) {
         return
       }
@@ -229,6 +229,10 @@ function startActiveParkedByteWatcherCycle(
       cycleActive = false
       unsubscribeByteParsers?.()
       unregisterFactConsumer?.({ deferFlush: true })
+      if (options?.toOtherTab) {
+        // The next owner hears the finish for its own pane only, so this ring would never clear.
+        useAppStore.getState().setTerminalProgress(paneKey, null)
+      }
     },
     stop: () => {
       if (stopped) {

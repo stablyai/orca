@@ -197,6 +197,7 @@ type HarnessState = {
   clearTabLaunchAgent: ReturnType<typeof vi.fn>
   setRuntimePaneTitle: ReturnType<typeof vi.fn>
   clearRuntimePaneTitle: ReturnType<typeof vi.fn>
+  setTerminalProgress: ReturnType<typeof vi.fn>
   markTerminalBell: ReturnType<typeof vi.fn>
   setTabLayout: (tabId: string, next: TerminalLayoutSnapshot) => void
   updateTabTitle: ReturnType<typeof vi.fn>
@@ -238,6 +239,7 @@ function createHarness(overrides: Partial<HarnessState>): { get: () => HarnessSt
     clearTabLaunchAgent: vi.fn(),
     setRuntimePaneTitle: vi.fn(),
     clearRuntimePaneTitle: vi.fn(),
+    setTerminalProgress: vi.fn(),
     markTerminalBell: vi.fn(),
     setTabLayout: (tabId, next) => {
       current = {
@@ -624,6 +626,10 @@ describe('closeUnmountedTerminalSplitPane invariants', () => {
     // Fact-authority mode: earlier parked tab regains fact consumer on split close without hidden-gate IPC bounce.
     const factPtyId = 'pty-shared-fact-watcher'
     const factHarness = setupSharedParkedPair(factPtyId)
+    expect(factHarness.get().setTerminalProgress).toHaveBeenCalledWith(
+      makePaneKey('tab-other', LEAF_C),
+      null
+    )
     expect(closeAiVaultSessionTabs(session)).toBe(1)
     expect(setHiddenRendererPty).toHaveBeenCalledTimes(1)
     expect(setHiddenRendererPty).toHaveBeenCalledWith(factPtyId, true)

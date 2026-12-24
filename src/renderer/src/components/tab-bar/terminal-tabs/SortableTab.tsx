@@ -30,6 +30,7 @@ import {
 } from './terminal-tab-activity-status'
 import { useTerminalTabActivity } from './use-terminal-tab-activity'
 import { selectTabTerminalProgress } from '@/store/slices/agent-status/pane-authority/terminal-progress'
+import { isTerminalProgressRunning } from '../../../../../shared/terminal/output/terminal-progress'
 import { CLOSE_ALL_CONTEXT_MENUS_EVENT } from '@/lib/overlay-interaction/close-all-context-menus'
 
 import { useNativeChatNamingFailure } from '../session-actions/use-native-chat-naming-failure'
@@ -152,7 +153,7 @@ export default function SortableTab({
     hasUnreadActivity &&
     !isEditing &&
     !isTerminalTabActivityLive(activityStatus) &&
-    !terminalProgress
+    !(terminalProgress && isTerminalProgressRunning(terminalProgress))
 
   const leadingIcon: TabLeadingIconSpec = {
     kind: 'terminal',
