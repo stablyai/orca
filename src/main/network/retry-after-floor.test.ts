@@ -7,6 +7,7 @@ import {
 } from '../runtime/mobile-cloud-relay/authentication/relay-retry-schedule'
 import { publishSystemResume, publishSystemSuspend } from '../power/system-power-lifecycle'
 import { RelayAssignRateGate } from '../runtime/mobile-cloud-relay/director/relay-assign-rate-gate'
+import { RetryAfterFloor } from './retry-after-floor'
 import { FakeWakeSockets } from '../connector-cloud/fake-wake-socket.test-fixture'
 
 const START = 1_800_000_000_000
@@ -83,6 +84,7 @@ describe('a Retry-After floor when the wall clock is corrected', () => {
     schedule.schedule(60_000, retry)
     await run(30_000)
     setClockBack(HOUR_MS)
+    expect(schedule.retryAt).toBe(Date.now() + 30_000)
     schedule.expediteOnResume()
     expect(await msUntil(() => retry.mock.calls.length > 0)).toBe(30_000)
   })
@@ -109,6 +111,15 @@ describe('a Retry-After floor when the wall clock is corrected', () => {
     await run(10_000)
     setClockBack(HOUR_MS)
     await expect(gate.reserve('host')).resolves.toBeUndefined()
+  })
+
+  it('stays passed when the clock that ended it is set back', () => {
+    const floor = new RetryAfterFloor()
+    floor.set(60_000)
+    vi.setSystemTime(Date.now() + 60_000)
+    expect(floor.remainingMs()).toBe(0)
+    setClockBack(HOUR_MS)
+    expect(floor.remainingMs()).toBe(0)
   })
 
   it('counts time asleep where the monotonic clock and timers stand still', async () => {

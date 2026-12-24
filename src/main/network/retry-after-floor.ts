@@ -11,7 +11,13 @@ export class RetryAfterFloor {
   remainingMs(): number {
     // Whole milliseconds, so a timer never fires just short of the monotonic deadline.
     const monotonicMs = Math.ceil(this.monotonicDueAt - performance.now())
-    return Math.max(0, Math.min(this.wallDueAt - Date.now(), monotonicMs))
+    const ms = Math.min(this.wallDueAt - Date.now(), monotonicMs)
+    if (ms > 0) {
+      return ms
+    }
+    // Once passed it stays passed, even if the clock that said so is set back.
+    this.clear()
+    return 0
   }
 
   /** Starts over at `ms` from now. */

@@ -9,7 +9,7 @@ const RETRY_MAX_MS = 5 * 60_000
 export class RelayRetrySchedule {
   private timer: ReturnType<typeof setTimeout> | null = null
   private attempt = 0
-  private dueAt: number | null = null
+  private readonly due = new RetryAfterFloor()
   private readonly floor = new RetryAfterFloor()
   private pendingRetry: (() => void) | null = null
   private readonly settledWaiters = new Set<() => void>()
@@ -25,7 +25,7 @@ export class RelayRetrySchedule {
   }
 
   get retryAt(): number | null {
-    return this.dueAt
+    return this.timer ? Date.now() + this.due.remainingMs() : null
   }
 
   settled(): Promise<void> {
@@ -40,7 +40,7 @@ export class RelayRetrySchedule {
       return
     }
     const delayMs = this.nextDelayMs(retryAfterMs, maxMs, minCapMs)
-    this.dueAt = Date.now() + delayMs
+    this.due.set(delayMs)
     this.floor.set(retryAfterMs)
     this.pendingRetry = retry
     this.timer = setTimeout(() => this.fire(retry), delayMs)
@@ -78,7 +78,7 @@ export class RelayRetrySchedule {
     const ms = this.floor.remainingMs()
     if (ms > 0) {
       clearTimeout(this.timer)
-      this.dueAt = Date.now() + ms
+      this.due.set(ms)
       this.timer = setTimeout(() => this.fire(retry), ms)
     } else {
       this.reset()
@@ -115,7 +115,6 @@ export class RelayRetrySchedule {
       clearTimeout(this.timer)
     }
     this.timer = null
-    this.dueAt = null
     this.pendingRetry = null
   }
 
