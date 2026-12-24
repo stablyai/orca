@@ -1,6 +1,3 @@
-import MarkdownIt from 'markdown-it'
-import cjkFriendly from 'markdown-it-cjk-friendly'
-import footnote from 'markdown-it-footnote'
 import type { AlignType, Image, Parent, PhrasingContent, Root, RootContent, Table } from 'mdast'
 import { forEachGitHubCallout } from '../../../../../src/shared/github/markdown/github-callouts'
 import {
@@ -10,9 +7,10 @@ import {
 import { codeNode, type Token } from '../blocks/mobile-markdown-code-nodes'
 import { inlineTagNode, inlineTagPairs } from './mobile-markdown-inline-html'
 import { numberChatListItem, readTaskMarker } from './mobile-markdown-list-item-markers'
+import { htmlMarkdown, markdown } from './mobile-markdown-parser'
 import { plainText } from './mobile-markdown-plain-text'
 import { appendHtmlBlock, noteInlineHtml, popContainer } from '../blocks/mobile-markdown-details'
-import { mobileMarkdownMath, type MathEnv } from '../math/mobile-markdown-math'
+import type { MathEnv } from '../math/mobile-markdown-math'
 import {
   displayFormulas,
   inlineMathNode,
@@ -22,28 +20,7 @@ import {
 } from '../math/mobile-markdown-math-nodes'
 import { htmlPieces, restoreImageTokens, unindentImages } from './mobile-markdown-html-images'
 import { normalizeMobileMarkdownPreviewHtml } from './mobile-markdown-preview-html'
-import { endLinkifyUrlsAtProsePunctuation } from './markdown-linkify-prose-boundary'
 import { withLastBlockClosed } from './mobile-markdown-forming-tail'
-
-// Like desktop and GitHub, support only reference-style footnotes. Pandoc's ^[...] eats regex classes like ^[0-9] and x^[2].
-const parser = (): MarkdownIt =>
-  new MarkdownIt({ html: true, linkify: true })
-    .use(footnote)
-    .disable('footnote_inline')
-    .use(cjkFriendly)
-    .use(mobileMarkdownMath)
-const markdown = parser()
-// Every href parses as a link, file: included; routeMarkdownHref decides what a tap opens.
-markdown.validateLink = () => true
-endLinkifyUrlsAtProsePunctuation(markdown.linkify)
-// Like desktop's GFM autolinks, a host without a scheme links only after `www.`, so README.md and
-// setup.py stay words. linkify-it's fuzzyLink: false would drop www. links too.
-const linkifyMatch = markdown.linkify.match.bind(markdown.linkify)
-markdown.linkify.match = (text) =>
-  (linkifyMatch(text) ?? []).filter((link) => link.schema !== '' || /^www\./i.test(link.raw))
-// Reads what an HTML block became: its indentation was the HTML's, never code.
-const { validateLink, linkify } = markdown
-const htmlMarkdown = Object.assign(parser().disable('code'), { validateLink, linkify })
 
 const PATH_FLANK = /[\w\\/]/
 const LINE_BREAK_TAG = /^<br\s*\/?>$/i
