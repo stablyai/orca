@@ -155,7 +155,7 @@ export function isFloatingWorkspacePanelFocused(
   return active instanceof HTMLElement && active.closest(FLOATING_WORKSPACE_PANEL_SELECTOR) !== null
 }
 
-// Use event-target membership when blur/IME churn leaves activeElement transiently body/null (F6/F7).
+// Use event-target membership when blur/IME churn leaves activeElement transiently body/null.
 export function isEventTargetInsideFloatingWorkspacePanel(target: EventTarget | null): boolean {
   return target instanceof HTMLElement && target.closest(FLOATING_WORKSPACE_PANEL_SELECTOR) !== null
 }
