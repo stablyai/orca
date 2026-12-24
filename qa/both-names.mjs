@@ -9,7 +9,7 @@ import { DatabaseSync } from 'node:sqlite'
 const { step, log, js, guest } = q, NEW = q.root, OLD = 'D:\\a\\v322', C = 'C:\\trees8', sha = (s) => createHash('sha256').update(s, 'utf8').digest('hex')
 const use = (r) => { q.setRoot(r); log(`== build ${r === OLD ? 'v1.4.322' : 'under test'} ${q.sh('git', ['-C', r, 'rev-parse', 'HEAD'])}`) }
 const set = (o, p, v) => { if (!p.length) return v; o ??= {}; o[p[0]] = set(o[p[0]], p.slice(1), v); return o }
-export function duplicate(tag, names) {
+export function duplicate(tag, names, tabToo = true) {
   const f = q.stateFiles(tag).find((f) => /profile-state\.db$/.test(f)), db = new DatabaseSync(f), D = 'workspaceSession'
   const legacy = db.prepare('select * from profile_state_documents where domain=?').get(D), meta = db.prepare('select * from profile_state_document_parts_meta where domain=?').get(D)
   let v; if (meta && meta.legacy_revision === legacy.revision) { for (const r of db.prepare('select part_key,payload from profile_state_document_parts where domain=? order by ordinal').all(D)) v = set(v, JSON.parse(r.part_key), JSON.parse(r.payload)); const ok = sha(JSON.stringify(v)) === meta.content_hash; log(`saved session read, same hash as Orca's: ${ok}`); if (!ok) throw new Error('hash differs') } else { v = JSON.parse(legacy.payload); log('saved session read from the unsplit row') }
@@ -18,12 +18,12 @@ export function duplicate(tag, names) {
     const ids = new Map(), re = /(?<!:)[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?!::)/g, tail = `::${C}\\${n}`
     const own = []; for (const [k, m] of Object.entries(v)) if (m && typeof m === 'object' && !Array.isArray(m)) for (const [e, x] of Object.entries(m)) if (e.endsWith(tail)) { own.push([k, e]); for (const u of JSON.stringify(x).match(re) ?? []) if (!ids.has(u)) ids.set(u, randomUUID()) }
     for (const m of [v.terminalLayoutsByTabId ?? {}]) for (const [e, x] of Object.entries(m)) if (ids.has(e)) for (const u of JSON.stringify(x).match(re) ?? []) if (!ids.has(u)) ids.set(u, randomUUID())
-    const slash = JSON.stringify(tail).slice(1, -1), conv = (x) => JSON.parse(JSON.stringify(x).replaceAll(slash, `::C:/trees8/${n}`).replace(re, (u) => ids.get(u) ?? u))
+    const slash = JSON.stringify(tail).slice(1, -1), fp = JSON.stringify(`${C}\\${n}\\a.txt`).slice(1, -1), conv = (x) => { let t = JSON.stringify(x).replaceAll(slash, `::C:/trees8/${n}`).replace(re, (u) => ids.get(u) ?? u); if (tabToo && n === names[1]) t = t.replaceAll(fp, `C:/trees8/${n}/a.txt`); return JSON.parse(t) }
     for (const [k, e] of own) { const c = conv(v[k][e]); if (k === 'openFilesByWorktree') for (const x of c) { if (x.dirtyDraftContent) x.dirtyDraftContent = x.dirtyDraftContent.replace('DRAFT-one', 'DRAFT-two'); if (n === names[1]) x.filePath = x.filePath.replaceAll('\\', '/') } v[k][e.replace(tail, `::C:/trees8/${n}`)] = c; did.push(`${k} ${n}`) }
     for (const [k, m] of Object.entries(v)) if (m && typeof m === 'object' && !Array.isArray(m)) for (const [e, x] of Object.entries(m)) if (ids.has(e)) { m[ids.get(e)] = conv(x); did.push(`${k} (tab of ${n})`) }
   }
   const text = JSON.stringify(v), rev = Number(db.prepare("select value from profile_state_meta where key='revision'").get().value) + 1
-  db.exec('begin'); db.prepare("update profile_state_meta set value=? where key='revision'").run(String(rev)); db.prepare('update profile_state_documents set payload=?,revision=?,content_hash=?,updated_at=? where domain=?').run(text, rev, sha(text), Date.now(), D); db.exec('commit; pragma wal_checkpoint(truncate)'); db.close(); log('PLANTED ' + JSON.stringify(Object.entries(v.openFilesByWorktree).map(([k, l]) => [k.replace(/^.*?::/, ''), l.map((x) => [x.filePath, x.dirtyDraftContent])]))); return did.length + ' entries copied'
+  db.exec('begin'); db.prepare("update profile_state_meta set value=? where key='revision'").run(String(rev)); db.prepare('update profile_state_documents set payload=?,revision=?,content_hash=?,updated_at=? where domain=?').run(text, rev, sha(text), Date.now(), D); db.exec('commit; pragma wal_checkpoint(truncate)'); db.close(); log('PLANTED TABS ' + JSON.stringify(Object.entries(v.unifiedTabs).map(([k, l]) => [k.replace(/^.*?::/, ''), l.map((x) => [x.contentType, x.entityId])]))); log('PLANTED ' + JSON.stringify(Object.entries(v.openFilesByWorktree).map(([k, l]) => [k.replace(/^.*?::/, ''), l.map((x) => [x.filePath, x.dirtyDraftContent])]))); return did.length + ' entries copied'
 }
 // every tab strip entry of the workspace, and the text each file tab shows when clicked
 const texts = async (n) => {
@@ -34,14 +34,18 @@ const texts = async (n) => {
 const look = async (t, N, P) => { log(`=== ${t}`); await show(t); for (const n of N) { await step(`open ${n}`, () => select(P(n))); await texts(n) } }
 const texts2 = (tag) => log('UNSAVED TEXTS SAVED ' + JSON.stringify([...new Set((saved(tag, ['/trees8/']).match(/^TEXT.*/gm) ?? []))]))
 const files = (N) => log(q.ps(N.map((n) => `'${n}: ' + ((Get-Content ${C}\\${n}\\a.txt) -join ' / ')`).join(';')))
-export async function run({ tag = 'bn', move = false, w = 'w61', n1 = 'ba', n2 = 'bb' } = {}) {
+export async function run({ tag = 'bn', move = false, w = 'w61', n1 = 'ba', n2 = 'bb', tabToo = true, quit = false } = {}) {
   const N = [n1, n2], here = (n) => `${C}\\${n}`; app(); q.hold('qarun'); log(guest('qarun', 'guest-811.sh', w, 'trees8', N.join(' '), ''))
   use(OLD); await step('v1.4.322 start', () => q.startApp(tag)); await step('settings', q.basics)
   await step('add project', () => js(`const r=await g().addRepoPath(A.p,'git');await zz(2000);await g().updateRepo(r.id,{externalWorktreeVisibility:'show'});await g().updateProject('repo:'+r.id,{localWindowsRuntimePreference:{kind:'wsl',distro:'qarun'}});await zz(500);await g().fetchWorktrees(r.id);await zz(2500);return g().worktreesByRepo[r.id].map(w=>w.path)`, { p: `\\\\wsl.localhost\\qarun\\home\\u\\${w}\\cw` }))
   for (const n of N) { const id = await step('open ' + n, () => select(here(n))); await step('a.txt', () => js(`await g().openFile({filePath:A.f,relativePath:'a.txt',worktreeId:A.id,language:'plaintext',mode:'edit'});await zz(3000);return 1`, { id, f: here(n) + '\\a.txt' })); log(await q.click(q.rect(`[...document.querySelectorAll('.monaco-editor .view-lines')].find(e=>e.offsetParent)`))); await q.type(`DRAFT-one-${n} `); await q.sleep(1500) }
-  await show('BEFORE'); await stop(); log('ROWS\n' + rows(tag)); await step('copy of the profile edited: the same worktrees also under C:/, with DRAFT-two', () => duplicate(tag, N)); log('KEYS\n' + keys(tag)); await q.sleep(1000)
+  await show('BEFORE'); await stop(); log('ROWS\n' + rows(tag)); await step('copy of the profile edited: the same worktrees also under C:/, with DRAFT-two', () => duplicate(tag, N, tabToo)); log('KEYS\n' + keys(tag)); await q.sleep(1000)
   use(NEW); await step('start the build under test', () => q.startApp(tag)); await q.sleep(12000); await look('AFTER START', N, here); files(N)
   if (move) { await step('add host', () => q.addHost('qarun'), 300); await step('move', () => q.moveAll('qarun'), 2500); await q.leaveSettings(); await q.sleep(6000); await look('AFTER MOVE', N, (n) => `/mnt/c/trees8/${n}`) }
+  if (quit) {
+    await q.mainJs("setTimeout(()=>require('electron').app.quit(),200);return 1").catch(() => {}); await q.sleep(6000); const d = await js(`return [...document.querySelectorAll('[role=dialog],[role=alertdialog]')].map(e=>e.innerText.replace(/\\n+/g,' | '))`).catch((e) => 'no window: ' + e.message); log('QUIT ASKS ' + JSON.stringify(d)); await q.shot('quit').catch(() => {})
+    log('save: ' + await q.click(q.rect(`[...document.querySelectorAll('[role=dialog] button,[role=alertdialog] button')].find(b=>/^Save/.test(b.innerText.trim()))`)).catch(String)); await q.sleep(8000); files(N); log(await q.killApp().then((r) => r.slice(0, 60)).catch(String)); texts2(tag); process.exit(0)
+  }
   await stop(); log('KEYS\n' + keys(tag)); texts2(tag); await step('start again', () => q.startApp(tag)); await q.sleep(12000); await look('AFTER ANOTHER START', N, move ? (n) => `/mnt/c/trees8/${n}` : here); files(N)
   await step('kill', () => q.killApp().then((r) => r.slice(0, 60))); process.exit(0)
 }
