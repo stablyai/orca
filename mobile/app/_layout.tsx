@@ -44,7 +44,7 @@ import { appUpdateChecker, isRetiredGithubAndroidApp } from '../src/app-update/a
 import { AppMoveScreen } from '../src/app-move/AppMoveScreen'
 import { SideSafeArea } from '../src/layout/side-safe-area'
 import { useBelowTopBarGestureResponseDistance } from '../src/navigation/below-top-bar-gesture-response-distance'
-import { BotLinkRouter } from '../src/bots/BotLinkRouter'
+import { BotLinkRouter } from '../src/bots/links/BotLinkRouter'
 import { SideRailProvider } from '../src/layout/side-rail'
 import { SessionListLongPressProvider } from '../src/navigation/session-list-long-press'
 import { useFollowDeviceUiLocale } from '../src/i18n/use-follow-device-ui-locale'

@@ -23,10 +23,15 @@ import {
   storageReadResultSchema
 } from '../src/mobile-web-shell/bridge/native-capabilities/bridge-native-verbs'
 import {
+  BRIDGE_CHAT_DISMISS_ZONE_GRANT,
   BRIDGE_CONNECTOR_RETURN_GRANT,
   BRIDGE_HOST_CATALOGS_GRANT,
   bridgeExternalLinkMaxChars
 } from '../src/mobile-web-shell/bridge/protocol/bridge-frame-fields'
+import {
+  publishChatDismissZonePublisher,
+  syncSettledKeyboardInset
+} from '../src/mobile-web-shell/bridge/page-geometry/bridge-chat-dismiss-zone'
 import {
   emitPageConnectorReturnWaitStart,
   onPageConnectorReturn,
@@ -72,7 +77,6 @@ import {
 import { publishExternalLinkOpener } from '../src/platform/external-links/external-link.web'
 import { publishHapticsNotifier } from '../src/platform/haptics/haptics.web'
 import { startBlurringOnKeyboardClose } from '../src/platform/keyboard/keyboard-close-blur.web'
-import { SessionListLongPressProvider } from '../src/navigation/session-list-long-press'
 import { publishShellKeyboardSource } from '../src/platform/keyboard/keyboard-occlusion.web'
 import { startKeepingArrowKeysInTextFields } from '../src/platform/keyboard/text-field-arrow-keys.web'
 // Select the page-client provider explicitly; the builder aliases extensionless screen imports to this same web module.
@@ -113,11 +117,9 @@ function createRootProviders(
     return (
       <RpcClientProvider client={client}>
         <OrcaQueryProvider client={queryClient}>
-          <SessionListLongPressProvider>
-            <RouteScreenPaintProvider report={reportRouteScreenPaint}>
-              {children}
-            </RouteScreenPaintProvider>
-          </SessionListLongPressProvider>
+          <RouteScreenPaintProvider report={reportRouteScreenPaint}>
+            {children}
+          </RouteScreenPaintProvider>
         </OrcaQueryProvider>
       </RpcClientProvider>
     )
@@ -253,6 +255,11 @@ bootstrapShellPage({
       publishConnectorReturnWaitStart(emitPageConnectorReturnWaitStart)
       onPageConnectorReturn(deliverConnectorReturn)
       publishPageConnectorReturnWaiting(hasWaitingConnectorReturn)
+    }
+    if (session.grants.native.includes(BRIDGE_CHAT_DISMISS_ZONE_GRANT)) {
+      publishChatDismissZonePublisher(client.publishChatDismissZone)
+      syncSettledKeyboardInset(session.keyboardInset)
+      client.onKeyboardInsetUpdate((height) => syncSettledKeyboardInset(height, true))
     }
     // Expose shell keyboard height to hooks and plain functions.
     publishShellKeyboardSource({

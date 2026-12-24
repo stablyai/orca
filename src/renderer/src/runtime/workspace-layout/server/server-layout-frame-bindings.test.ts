@@ -4,7 +4,7 @@ import { toRemoteRuntimePtyId } from '../../../../../shared/remote-runtime/remot
 import { toWebTerminalSurfaceTabId } from '../../../../../shared/workspace-layout/terminal-surface-id'
 import type { PublishedTab } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-published'
 import { setFrameDrawnServerWorkspaces } from '../../web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
-import { resetMirroredTerminalHandlesForTests } from '../../web-session-tabs-sync/terminal-handles/mirrored-terminal-handle-index'
+import { resetMirroredTerminalTabsForTests } from '../../web-session-tabs-sync/terminal-handles/mirrored-terminal-tab-index'
 import { mainLayoutFrameSender } from '../testing/main-loaded-layout-frames.test-fixture'
 import {
   CAPABLE,
@@ -49,13 +49,13 @@ beforeEach(() => {
   mocks.streams = createFakeLayoutStreams()
   mocks.owners.clear()
   setFrameDrawnServerWorkspaces(ENV, new Set())
-  resetMirroredTerminalHandlesForTests()
+  resetMirroredTerminalTabsForTests()
 })
 
 afterEach(() => {
   harness.uninstallAll()
   setFrameDrawnServerWorkspaces(ENV, new Set())
-  resetMirroredTerminalHandlesForTests()
+  resetMirroredTerminalTabsForTests()
   vi.unstubAllGlobals()
 })
 
