@@ -3,8 +3,8 @@ import type { GitCommitAction } from '../../../../shared/git/commands/git-commit
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import type { gitOptionsForWorktree } from '../../command-runner/git-runtime-options'
 import {
-  KEEP_MESSAGE_CONFIG,
-  keepCommentLines
+  keepCommentLines,
+  readKeepMessageConfig
 } from '../../source-control/mutations/prepared-commit-message'
 import { resolveGitDir } from '../../source-control/resolve-git-dir'
 
@@ -23,7 +23,7 @@ export async function runSequencerCommand(
     (await keepCommentLines(join(await resolveGitDir(execution.cwd, execution), 'MERGE_MSG')))
   // Without -e, Git passes its own --cleanup, which outranks the config.
   const command = keepsMessage
-    ? [...KEEP_MESSAGE_CONFIG, operation, '--continue', '-e']
+    ? [...(await readKeepMessageConfig(execution)), operation, '--continue', '-e']
     : [operation, '--continue']
   await gitExecFileAsync(command, { ...execution, env: { ...process.env, GIT_EDITOR: 'true' } })
 }

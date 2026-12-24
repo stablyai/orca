@@ -2,16 +2,29 @@ import { randomUUID } from 'node:crypto'
 import { readFile, rm, writeFile } from 'node:fs/promises'
 import * as path from 'node:path'
 import { renameFileWithWindowsRetryAsync } from '../../../../shared/file-write/windows-retry-file-operations'
+import { gitExecFileAsync } from '../../command-runner/git-exec-file'
+import type { gitOptionsForWorktree } from '../../command-runner/git-runtime-options'
 import { pathExists } from './git-conflict-operation'
 
 /** Commits a prepared message as it is; Git's default cleanup also deletes its own "#" lines. */
-export const KEEP_MESSAGE_CONFIG = ['-c', 'commit.cleanup=verbatim', '-c', 'commit.status=false']
+export async function readKeepMessageConfig(
+  execution: ReturnType<typeof gitOptionsForWorktree>
+): Promise<string[]> {
+  // An unset key exits 1.
+  const { stdout } = await gitExecFileAsync(['config', '--get', 'commit.cleanup'], execution).catch(
+    () => ({ stdout: '' })
+  )
+  // Scissors keeps "#" lines, and overriding it would leave a later conflict's list without its cut line.
+  return stdout.trim() === 'scissors'
+    ? []
+    : ['-c', 'commit.cleanup=verbatim', '-c', 'commit.status=false']
+}
 
 // "#", or ";" for users whose core.commentChar frees "#" for issue numbers.
 const COMMENT_LINE = /^[#;]/m
 
 // Git's own comments in a merge message: merge.log credits and a tag's signature.
-const GIT_MERGE_NOTES = /^(?:Merge tag |\S (?:By|Via) )/m
+const GIT_MERGE_NOTES = /^(?:Merge tag |\S (?:By|Via|-----BEGIN) )/m
 
 // Git appends this at a conflict, below a cut line with commit.cleanup=scissors.
 const CONFLICT_LIST = /\n(\S.*?) (?:-{24} >8 -{24}\n(?:\1.*\n){1,9}?\1 )?Conflicts:\n(?:\1\t.*\n)+$/

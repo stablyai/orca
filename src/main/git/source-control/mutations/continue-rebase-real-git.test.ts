@@ -140,6 +140,45 @@ describe('continueRebase against real git', () => {
     expect(git('log', '-1', '--format=%B')).toBe(`${MESSAGE}\n`)
   })
 
+  it.each([
+    { stop: 'pick', start: ['rebase', '--merge', 'main'] },
+    {
+      stop: 'fixup',
+      start: ['-c', 'sequence.editor=true', 'rebase', '-i', '--autosquash', 'main']
+    }
+  ])('keeps a later conflict list out of commits after a $stop with scissors', async (scenario) => {
+    const { repoPath, git, write } = createFeatureBehindConflictingMain()
+    git('config', 'commit.cleanup', 'scissors')
+    git('checkout', '--quiet', '-B', 'feature', 'main~1')
+    if (scenario.stop === 'fixup') {
+      git('commit', '--quiet', '--allow-empty', '-m', MESSAGE)
+    }
+    write('a.txt', 'feature a\n')
+    git(
+      'commit',
+      '--quiet',
+      '-am',
+      scenario.stop === 'fixup' ? 'fixup! #4123 Keep the query' : MESSAGE
+    )
+    write('b.txt', 'feature b\n')
+    git('commit', '--quiet', '-am', 'subject two')
+    expect(() => git(...scenario.start)).toThrow()
+
+    write('a.txt', 'resolved a\n')
+    git('add', 'a.txt')
+    const first = await continueRebase(repoPath, 'continue', {
+      expected: await stopToken(repoPath)
+    })
+    expect(first.outcome).toBe('conflicted')
+    write('b.txt', 'resolved b\n')
+    git('add', 'b.txt')
+    await continueRebase(repoPath, 'continue', { expected: first.stop })
+
+    await expect(detectConflictOperation(repoPath)).resolves.toBe('unknown')
+    expect(git('log', '-1', '--format=%B', 'HEAD~1')).toBe(`${MESSAGE}\n`)
+    expect(git('log', '-1', '--format=%B')).toBe('subject two\n\n')
+  })
+
   it.skipIf(process.platform === 'win32')(
     'drops the editor help of a merge whose editor was killed',
     async () => {
