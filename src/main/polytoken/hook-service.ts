@@ -15,8 +15,10 @@ import {
   writeTextFileRemoteAtomic
 } from '../agent-hooks/installation/remote/hook-text-files-remote'
 import { getSharedManagedScriptPath } from '../agent-hooks/installation/scripts/managed-hook-script-path'
-import { refreshManagedScriptIfPresent } from '../agent-hooks/installation/scripts/managed-hook-script-refresh'
-import { writeManagedScript } from '../agent-hooks/installation/scripts/managed-hook-script-write'
+import {
+  refreshManagedScriptIfPresent,
+  restoreManagedScript
+} from '../agent-hooks/installation/scripts/managed-hook-script-refresh'
 import { writeManagedScriptRemote } from '../agent-hooks/installation/scripts/managed-script-write-remote'
 import { polytokenHookScript } from './polytoken-hook-script'
 import { SCRIPT_NAME, updatePolytokenHooks } from './polytoken-hooks-json'
@@ -68,7 +70,7 @@ async function localHooks(action: Action): Promise<AgentHookInstallStatus> {
       return next
     }
     if (action === 'install') {
-      writeManagedScript(script, polytokenHookScript())
+      await restoreManagedScript(script, polytokenHookScript())
     }
     if (next.text && next.text !== raw) {
       await writeHooksJsonAsync(configPath, {}, { serialized: next.text, expectedRaw: raw })

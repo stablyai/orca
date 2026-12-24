@@ -73,7 +73,7 @@ export async function refreshManagedScriptIfPresent(
   )
 }
 
-// Callers must establish ownership from a surviving managed script or registration first.
+// Outside an explicit install, require a surviving managed script or registration first.
 export async function restoreManagedScript(
   scriptPath: string,
   content: string | Buffer,
