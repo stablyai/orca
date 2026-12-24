@@ -9,6 +9,7 @@ import {
 import type { MobileSessionTerminalStreamDisplayModel } from '../streaming/use-mobile-session-terminal-stream-display'
 import { MobileTerminalInventoryRequest } from './mobile-terminal-inventory-request'
 import type { MobileTerminalInventoryRefreshOptions } from './use-mobile-terminal-inventory-recovery'
+import { pendingCreatedHandle } from '../../../session/tabs/pending-session-selection'
 import { recomputeOn } from '../../../hooks/recompute-on'
 
 type MobileSessionTerminalListScope = Pick<
@@ -31,6 +32,7 @@ type MobileSessionTerminalListScope = Pick<
   | 'terminalUnsubsRef'
   | 'viewportResubscribeBudgetRef'
   | 'activeHandleRef'
+  | 'pendingSelectionRef'
   | 'showNativeChatRef'
   | 'unsubscribeTerminal'
   | 'nativeChatStream'
@@ -56,6 +58,7 @@ export function useMobileSessionTerminalList(scope: MobileSessionTerminalListSco
     terminalUnsubsRef,
     viewportResubscribeBudgetRef,
     activeHandleRef,
+    pendingSelectionRef,
     showNativeChatRef,
     unsubscribeTerminal,
     nativeChatStream
@@ -103,10 +106,12 @@ export function useMobileSessionTerminalList(scope: MobileSessionTerminalListSco
             }
 
             const liveHandles = new Set(result.terminals.map((terminal) => terminal.handle))
+            const createdHandle = pendingCreatedHandle(pendingSelectionRef.current)
             const pruneContext = {
               liveHandles,
               showNativeChat: showNativeChatRef.current,
-              activeHandle: activeHandleRef.current
+              activeHandle: activeHandleRef.current,
+              pendingCreatedHandle: createdHandle
             }
             const shouldPrune = createTerminalPrunePredicate(pruneContext)
             for (const handle of Array.from(terminalUnsubsRef.current.keys())) {
@@ -158,11 +163,19 @@ export function useMobileSessionTerminalList(scope: MobileSessionTerminalListSco
               return true
             })
 
-            const mergedTerminals = mergeTerminalListWithKnownRecords(
+            const mergedFromList = mergeTerminalListWithKnownRecords(
               deduped,
               terminalsRef.current,
               sessionTabsRef.current
             )
+            // Keep a newly created terminal record across lagging terminal.list replies until host publication catches up.
+            const pendingCreatedRecord =
+              createdHandle && !mergedFromList.some((terminal) => terminal.handle === createdHandle)
+                ? terminalsRef.current.find((terminal) => terminal.handle === createdHandle)
+                : undefined
+            const mergedTerminals = pendingCreatedRecord
+              ? [...mergedFromList, pendingCreatedRecord]
+              : mergedFromList
             setTerminals((prev) =>
               terminalRecordsEqual(prev, mergedTerminals) ? prev : mergedTerminals
             )

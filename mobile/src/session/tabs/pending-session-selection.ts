@@ -2,8 +2,8 @@ import type { MobileSessionTab } from './mobile-session-tabs'
 
 // Use one pending choice so tab, handle and launch selections cannot each leave stale state; later picks replace launch-owned locks.
 export type PendingSessionSelection =
-  | { kind: 'tab'; tabId: string }
-  | { kind: 'terminal'; handle: string; tabId: string | null }
+  | { kind: 'tab'; tabId: string; snapshotsLeft?: number }
+  | { kind: 'terminal'; handle: string; tabId: string | null; snapshotsLeft?: number }
   | LaunchedSessionSelection
 
 type LaunchedSessionSelection = {
@@ -74,6 +74,62 @@ export function pendingSelectionHandle(selection: PendingSessionSelection | null
   return selection?.kind === 'terminal' ? selection.handle : null
 }
 
+export function createdSelection(tabId: string, handle?: string | null): PendingSessionSelection {
+  return typeof handle === 'string'
+    ? {
+        kind: 'terminal',
+        handle,
+        tabId,
+        snapshotsLeft: LAUNCHED_SELECTION_SNAPSHOT_BUDGET
+      }
+    : {
+        kind: 'tab',
+        tabId,
+        snapshotsLeft: LAUNCHED_SELECTION_SNAPSHOT_BUDGET
+      }
+}
+
+export function pendingCreatedHandle(selection: PendingSessionSelection | null): string | null {
+  return selection?.kind === 'terminal' && selection.snapshotsLeft !== undefined
+    ? selection.handle
+    : null
+}
+
+function withoutCreationBudget(
+  selection: Extract<PendingSessionSelection, { kind: 'tab' | 'terminal' }>
+): PendingSessionSelection {
+  if (selection.kind === 'terminal') {
+    return { kind: 'terminal', handle: selection.handle, tabId: selection.tabId }
+  }
+  return { kind: 'tab', tabId: selection.tabId }
+}
+
+/** Hold a newly created tab/terminal across a few lagging snapshots until host publication lists it. */
+export function retainUnpublishedPendingSelection(
+  selection: PendingSessionSelection | null,
+  tabs: readonly MobileSessionTab[]
+): {
+  holding: boolean
+  selection: PendingSessionSelection | null
+  expiredTabId: string | null
+} {
+  if (!selection || selection.kind === 'launched' || selection.snapshotsLeft === undefined) {
+    return { holding: false, selection, expiredTabId: null }
+  }
+  const listed =
+    (selection.tabId !== null && tabs.some((tab) => tab.id === selection.tabId)) ||
+    (selection.kind === 'terminal' &&
+      tabs.some((tab) => tab.type === 'terminal' && tab.terminal === selection.handle))
+  if (listed) {
+    return { holding: false, selection: withoutCreationBudget(selection), expiredTabId: null }
+  }
+  const snapshotsLeft = selection.snapshotsLeft - 1
+  if (snapshotsLeft > 0) {
+    return { holding: true, selection: { ...selection, snapshotsLeft }, expiredTabId: null }
+  }
+  return { holding: false, selection: null, expiredTabId: selection.tabId }
+}
+
 export function withoutPendingTabId(
   selection: PendingSessionSelection | null
 ): PendingSessionSelection | null {
@@ -89,7 +145,13 @@ export function withoutPendingHandle(
   if (selection?.kind !== 'terminal') {
     return selection
   }
-  return selection.tabId ? { kind: 'tab', tabId: selection.tabId } : null
+  return selection.tabId
+    ? {
+        kind: 'tab',
+        tabId: selection.tabId,
+        ...(selection.snapshotsLeft !== undefined ? { snapshotsLeft: selection.snapshotsLeft } : {})
+      }
+    : null
 }
 
 // An explicit CLI pick pins only a tab this device would otherwise open as a chat.

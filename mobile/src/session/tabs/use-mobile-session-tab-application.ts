@@ -6,11 +6,10 @@ import { useOrphanedMarkdownDrafts } from '../../files/session-documents/use-orp
 import {
   pendingSelectionHandle,
   pendingSelectionTabId,
-  pinsLaunchedTerminal,
-  resolveLaunchedSelection,
   withoutPendingHandle,
   withoutPendingTabId
 } from './pending-session-selection'
+import { applyPendingSessionSelection } from './pending-session-tab-application'
 import { useCallback, useLayoutEffect, useRef } from 'react'
 import {
   getTerminalRecordsFromSessionTabs,
@@ -29,8 +28,6 @@ import type { SessionTabsApplyOutcome } from './mobile-session-tabs-stream-healt
 import { getActiveTabIdForHandle } from './terminal-tab-selection'
 import { rememberClosingTerminalHandles } from './closing-terminal-tab-handles'
 import { resolveActiveSessionTab } from './active-session-tab'
-import { activateMobileSessionTab } from './mobile-session-tab-activation'
-import { releaseTerminalCreateLock } from '../../terminal/session/creation/terminal-create-lock'
 import { withSessionTabStatusReceipts } from './mobile-session-tab-status-clock'
 import { withRememberedNativeChatIdentity } from '../native-chat/conversation/mobile-native-chat-eligibility'
 import type { MobileSessionTab, SessionTabsResult } from './mobile-session-tabs'
@@ -47,8 +44,7 @@ import {
   applyActiveTabTerminalSelection,
   clearPendingTerminalSelection,
   dropExitedTerminalPick,
-  releaseUnlistedActiveTerminal,
-  setPendingOpenTarget
+  releaseUnlistedActiveTerminal
 } from '../../terminal/session/streaming/mobile-terminal-stream-subscribe'
 import type { MobileSessionTabApplicationScope } from './mobile-session-tab-application-scope'
 
@@ -191,29 +187,8 @@ export function useMobileSessionTabApplication(scope: MobileSessionTabApplicatio
         s.tabSwitchSeqRef.current += 1
         clearPendingTerminalSelection(s, true)
         s.pendingBrowserFocusPageIdRef.current = null
-      } else {
-        const pending = pendingSelectionRef.current
-        const launch = resolveLaunchedSelection(pending, nextTabs)
-        pendingSelectionRef.current = launch.selection
-        if (launch.landed && pending?.kind === 'launched') {
-          // Release creation when its tab lands; prompt delivery can delay the reply by a minute.
-          releaseTerminalCreateLock(s, pending.lock)
-          // Pin before arming the open target: choosing the terminal view clears it as an explicit open.
-          if (pinsLaunchedTerminal(pending, launch.landed, s.nativeChatController)) {
-            s.nativeChatController.setTabView(launch.landed.id, 'terminal')
-          }
-          setPendingOpenTarget(s, launch.landed.id)
-        }
-        if (launch.landed && s.clientRef.current) {
-          // Launches carry no navigation; persist the pick or this device stays on its old host tab.
-          void activateMobileSessionTab(s.clientRef.current, {
-            worktree: `id:${result.worktree}`,
-            tabId: launch.landed.id,
-            notifyClients: false,
-            navigation: 'caller',
-            intent: 'user'
-          }).catch(() => {})
-        }
+      } else if (applyPendingSessionSelection(s, result, nextTabs)) {
+        return outcome
       }
       const pendingActiveSessionTabId = pendingSelectionTabId(pendingSelectionRef.current)
       const pendingActiveTerminalHandle = pendingSelectionHandle(pendingSelectionRef.current)

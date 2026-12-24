@@ -5,7 +5,7 @@ import { terminalCreateCopy } from './mobile-session-terminal-create-copy'
 import { useHostUpdateToast } from '../../../host-update-notice/HostUpdateNotice'
 import { createMobileSessionTerminalCreateFeedback } from './mobile-session-terminal-create-feedback'
 import { buildTerminalSendParams } from '../../input-delivery/terminal-send-request'
-import { terminalRecordsEqual } from '../inventory/mobile-terminal-records'
+import { upsertCreatedTerminalRecord } from './created-terminal-record'
 import type { MobileNewTabAgentOption } from '../../../session/agent-launch/mobile-new-tab-agent-options'
 import { formatAgentTypeLabel } from '../../../../../src/shared/agent-status/presentation/agent-type-label'
 import {
@@ -14,7 +14,6 @@ import {
   mobileChatForkRequestFailureMessage
 } from './mobile-chat-fork-create-feedback'
 import type { MobileSessionTab } from '../../../session/tabs/mobile-session-tabs'
-import type { TerminalRecord as Terminal } from '../inventory/mobile-terminal-records'
 import type { MobileSessionAttachmentsModel } from '../../../files/attachments/use-mobile-session-attachments'
 import { useMobileTerminalCreateRouteOwner } from './use-mobile-terminal-create-route-owner'
 import { launchMobileSessionQuickCommand } from '../../quick-commands/mobile-session-quick-command-launch'
@@ -30,6 +29,7 @@ import {
   launchNewTabAgentThroughHost
 } from '../../../session/agent-launch/new-tab-agent-host-launch'
 import {
+  createdSelection,
   launchedSelection,
   withLaunchReply,
   withoutUnansweredLaunch
@@ -51,6 +51,8 @@ export function useMobileSessionTerminalCreateActions(scope: MobileSessionTermin
     setSessionTabs,
     setActiveHandle,
     activeSessionTabId,
+    activeSessionTabIdRef,
+    selectedSessionTabIdRef,
     setActiveSessionTabId,
     setCreating,
     creatingTerminalRef,
@@ -195,7 +197,11 @@ export function useMobileSessionTerminalCreateActions(scope: MobileSessionTermin
       if (sourceFork || options?.terminalView) {
         scope.nativeChatController.setTabView(created.id, 'terminal')
       }
-      pendingSelectionRef.current = { kind: 'tab', tabId: created.id }
+      const createdHandle = typeof created.terminal === 'string' ? created.terminal : null
+      // Protect the newly created tab/handle across lagging host snapshots before publication catches up.
+      pendingSelectionRef.current = createdSelection(created.id, createdHandle)
+      selectedSessionTabIdRef.current = created.id
+      activeSessionTabIdRef.current = created.id
       activeSessionTabTypeRef.current = 'terminal'
       setActiveSessionTabId(created.id)
       // Forks and older hosts need the host snapshot's order, including its pin partition.
@@ -212,31 +218,20 @@ export function useMobileSessionTerminalCreateActions(scope: MobileSessionTermin
           })
         })
       }
-      if (typeof created.terminal === 'string') {
-        const createdHandle = created.terminal
-        // Protect the new active handle until host snapshots catch up or the pane can blank.
-        pendingSelectionRef.current = { kind: 'terminal', handle: createdHandle, tabId: created.id }
+      if (createdHandle !== null) {
         activeHandleRef.current = createdHandle
         setActiveHandle(createdHandle)
+        // Sync the ref immediately so an incoming snapshot before React commits still sees the handle.
+        terminalsRef.current = upsertCreatedTerminalRecord(
+          terminalsRef.current,
+          createdHandle,
+          created
+        )
         setTerminals((prev) => {
           if (!isCurrent()) {
             return prev
           }
-          const existing = prev.find((terminal) => terminal.handle === createdHandle)
-          const createdTerminal: Terminal = {
-            handle: createdHandle,
-            title: created.title || existing?.title || terminalCreateCopy.terminalTitle(),
-            terminalTheme: created.terminalTheme ?? existing?.terminalTheme,
-            isActive: true
-          }
-          if (existing) {
-            const next = prev.map((terminal) =>
-              terminal.handle === createdHandle ? { ...terminal, ...createdTerminal } : terminal
-            )
-            terminalsRef.current = next
-            return terminalRecordsEqual(prev, next) ? prev : next
-          }
-          const next = [...prev, createdTerminal]
+          const next = upsertCreatedTerminalRecord(prev, createdHandle, created)
           terminalsRef.current = next
           return next
         })
