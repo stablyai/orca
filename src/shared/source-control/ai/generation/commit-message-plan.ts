@@ -19,7 +19,7 @@ import {
 } from './commit-message-agent-spec'
 import { planCustomCommand, type CommandTemplateBackslash } from './commit-message-prompt'
 import {
-  KIMI_VALUE_OPTIONS,
+  agentRecipeValueOptions,
   findRecipeOption,
   insertAdditionalAgentArgs,
   planAdditionalAgentArgs,
@@ -183,7 +183,7 @@ export function planCommitMessageGeneration(
     prefixArgs,
     recipeArgs,
     singletonOptions: spec.singletonOptions ?? DEFAULT_SINGLETON_OPTIONS,
-    valueOptions: input.agentId === 'kimi' ? KIMI_VALUE_OPTIONS : []
+    valueOptions: agentRecipeValueOptions(input.agentId)
   })
   const args =
     input.agentId === 'kimi'
@@ -207,7 +207,7 @@ export function planCommitMessageGeneration(
       : null
   const kimiFormatOption =
     input.agentId === 'kimi'
-      ? findRecipeOption(generationArgs, ['--output-format'], KIMI_VALUE_OPTIONS)
+      ? findRecipeOption(generationArgs, ['--output-format'], agentRecipeValueOptions('kimi'))
       : null
   const directOpenCode = isDirectOpenCodeGenerationCommand(
     command.binary,
