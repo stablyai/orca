@@ -156,6 +156,7 @@ const PORTABLE_SETTING_CHECKS = {
   nativeChatCiResultLines: bool,
   nativeChatInlineVisuals: bool,
   nativeChatLinkPreviews: bool,
+  nativeChatLinkBareGitHubReferences: bool,
   nativeChatOpenedPullRequests: bool,
   nativeChatComposerSpellcheck: bool,
   nativeChatPromptSuggestions: bool,
