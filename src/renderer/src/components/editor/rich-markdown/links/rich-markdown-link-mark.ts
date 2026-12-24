@@ -48,13 +48,29 @@ function findBetweenProseTerminators(find: PasteRuleFinder): PasteRuleFinder {
 }
 
 export const RichMarkdownLink = Link.extend({
+  // @tiptap/markdown applies a parsed mark to text nodes only, so an image inside a link lost its target.
+  parseMarkdown: (token, helpers) => {
+    const attrs = { href: token.href, title: token.title || null }
+    const content = helpers
+      .parseInline(token.tokens ?? [])
+      .map((node) =>
+        node.type === 'image'
+          ? { ...node, marks: [...(node.marks ?? []), { type: 'link', attrs }] }
+          : node
+      )
+    return helpers.applyMark('link', content, attrs)
+  },
   // Tiptap makes an autolinking link inclusive, so text typed after it would join the link.
   inclusive: false,
   renderMarkdown: (node, helpers, context) =>
     Link.config.renderMarkdown?.(
       {
         ...node,
-        attrs: { ...node.attrs, href: encodeMarkdownLinkDestination(node.attrs?.href ?? '') }
+        attrs: {
+          ...node.attrs,
+          href: encodeMarkdownLinkDestination(node.attrs?.href ?? ''),
+          title: node.attrs?.title?.replace(/["\\]/g, '\\$&')
+        }
       },
       helpers,
       context
