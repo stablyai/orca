@@ -285,9 +285,9 @@ A missing line means the default.
 | ----------------------------------- | -------------------------------------------------- | ------------------------------ |
 | `terminal.fontFamily`               | Font name                                          | Depends on the system          |
 | `terminal.fontSize`                 | Pixels                                             | `14`                           |
-| `terminal.fontWeight`               | 1–1000                                             | Depends on the system          |
-| `terminal.boldFontWeight`           | 1–1000                                             | `700`                          |
-| `terminal.lineHeight`               | Multiple of the font size                          | `1`                            |
+| `terminal.fontWeight`               | 100–900                                            | Depends on the system          |
+| `terminal.boldFontWeight`           | 100–900                                            | `700`                          |
+| `terminal.lineHeight`               | 1–3 times the font size                            | `1`                            |
 | `terminal.ligatures`                | `"auto"`, `"on"`, `"off"`                          | `"auto"`                       |
 | `terminal.darkTheme`                | Theme name                                         | `"Ghostty Default Style Dark"` |
 | `terminal.lightTheme`               | Theme name                                         | `"Builtin Tango Light"`        |
@@ -326,9 +326,9 @@ A missing line means the default.
 | Name                                  | Values                                 | Default              |
 | ------------------------------------- | -------------------------------------- | -------------------- |
 | `editor.fontFamily`                   | Font name; `""` uses the terminal font | `""`                 |
-| `editor.fontSize`                     | Pixels                                 | Same as the terminal |
-| `editor.fontWeight`                   | 1–1000                                 | Regular              |
-| `editor.lineHeight`                   | Multiple of the font size, or pixels   | Automatic            |
+| `editor.fontSize`                     | 10–24 pixels                           | Same as the terminal |
+| `editor.fontWeight`                   | 100–900                                | Regular              |
+| `editor.lineHeight`                   | 1–3 times the font size, or pixels     | Automatic            |
 | `editor.ligatures`                    | `"auto"`, `"on"`, `"off"`              | `"off"`              |
 | `editor.wordWrap`                     | `true`, `false`                        | `true`               |
 | `editor.minimap`                      | `true`, `false`                        | `false`              |
@@ -336,7 +336,7 @@ A missing line means the default.
 | `editor.highlightAmbiguousCharacters` | `true`, `false`                        | `true`               |
 | `editor.previewTabs`                  | `true`, `false`                        | `true`               |
 | `editor.autoSave`                     | `true`, `false`                        | `false`              |
-| `editor.autoSaveDelayMs`              | Milliseconds                           | `1000`               |
+| `editor.autoSaveDelayMs`              | 250–10000 milliseconds                 | `1000`               |
 | `editor.formatOnSave`                 | `true`, `false`                        | `false`              |
 | `editor.insertFinalNewline`           | `true`, `false`                        | `false`              |
 | `editor.endOfLine`                    | `"auto"`, `"lf"`, `"crlf"`             | `"auto"`             |
