@@ -42,7 +42,7 @@ async function pressAndLandOn(user: UserEvent, key: string, label: RegExp): Prom
 
 it.each([
   ['Bot options', <BotSidebarOptionsMenu key="menu" entries={[]} />, /^Hide sleeping workers/],
-  ['Workspace options', <SidebarWorkspaceOptionsMenu key="menu" />, /^Hide detached HEAD/]
+  ['Workspace options', <SidebarWorkspaceOptionsMenu key="menu" />, /^Hide by status/]
 ])('%s: arrow keys stop on the switches and Space flips one', async (trigger, menu, second) => {
   const user = await openMenu(menu, trigger)
   screen.getByRole('menuitem', { name: 'Customize sidebar' }).focus()
@@ -61,7 +61,7 @@ it('board filter: Arrow Up leaves the project search only from its start', async
   await user.keyboard('{Shift>}{ArrowUp}{/Shift}')
   expect(document.activeElement).toBe(search)
 
-  await pressAndLandOn(user, '{ArrowUp}', /^Hide popped-out/)
+  await pressAndLandOn(user, '{ArrowUp}', /^Hide by status/)
   await user.keyboard('{ArrowDown}')
   expect(document.activeElement).toBe(search)
 })
