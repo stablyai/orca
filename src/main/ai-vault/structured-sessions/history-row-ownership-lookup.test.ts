@@ -496,3 +496,32 @@ describe('parseResumeInvocations for Goose', () => {
     expect(resumesOwned(command, ownedSession('goose', '20261213_12'))).toBe(expected)
   })
 })
+
+describe('parseResumeInvocations for Muse', () => {
+  const uuid = '0b6f3c1e-2d4a-4f8b-9c7e-1a2b3c4d5e6f'
+
+  it.each([
+    [`muse resume ${uuid}`, [{ provider: 'muse', target: uuid }]],
+    ['muse resume api-review-482731', [{ provider: 'muse', target: null }]],
+    ['muse resume --last', [{ provider: 'muse', target: null }]],
+    ['muse resume', [{ provider: 'muse', target: null }]],
+    [`muse exec --session-id ${uuid} "Continue"`, [{ provider: 'muse', target: uuid }]],
+    [`muse exec --session-id=${uuid} "Continue"`, [{ provider: 'muse', target: uuid }]],
+    ['muse exec --session-id', [{ provider: 'muse', target: null }]],
+    ['muse exec "resume the task"', []],
+    ['muse "exec --session-id 0b6f3c1e-2d4a-4f8b-9c7e-1a2b3c4d5e6f"', []],
+    ['muse acp', []]
+  ])('reads `%s`', (command, expected) => {
+    expect(targets(command)).toEqual(expected)
+  })
+
+  it.each([
+    [`muse exec --session-id ${uuid} "Continue"`, true],
+    [`muse exec --session-id=${uuid} "Continue"`, true],
+    ['muse resume api-review-482731', true],
+    ['muse exec --session-id 11111111-2222-4333-8444-555555555555 "Continue"', false],
+    ['muse exec "Continue"', false]
+  ])('guards `%s` against an owned session: %s', (command, expected) => {
+    expect(resumesOwned(command, ownedSession('muse', uuid))).toBe(expected)
+  })
+})
