@@ -94,6 +94,12 @@ export function accountHoldVerdict({
     typeof covering === 'number' ? covering : cut.resetsAt
   )
   const spentUntil = spent(currentReading)
+  const resolvesUnknown =
+    hold.unknownReset === true &&
+    typeof spentUntil === 'number' &&
+    reading?.status === 'ok' &&
+    reading.usageMetadata?.source !== 'live-session' &&
+    reading.updatedAt > (hold.spentSeenAt ?? Number.NEGATIVE_INFINITY)
   // A spent reading always holds a still-recoverable moved or relaunched cut, even when the reading
   // itself is older than its turn. It cannot make an expired task eligible again. Only non-live room
   // clears an unknown reset, so a live-session reading without one can't latch it.
@@ -107,6 +113,7 @@ export function accountHoldVerdict({
     if (spentUntil === null) {
       hold.unknownReset = true
     } else {
+      hold.unknownReset &&= !resolvesUnknown
       hold.heldUntil = Math.max(hold.heldUntil ?? spentUntil, spentUntil)
     }
     hold.spentSeenAt = Math.max(hold.spentSeenAt ?? reading.updatedAt, reading.updatedAt)
@@ -124,6 +131,7 @@ export function accountHoldVerdict({
       if (spentUntil === null) {
         hold.unknownReset = true
       } else {
+        hold.unknownReset &&= !resolvesUnknown
         hold.heldUntil = Math.max(hold.heldUntil ?? spentUntil, spentUntil)
       }
       hold.spentSeenAt = Math.max(hold.spentSeenAt ?? reading.updatedAt, reading.updatedAt)
