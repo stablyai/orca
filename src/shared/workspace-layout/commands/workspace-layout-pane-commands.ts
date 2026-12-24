@@ -185,15 +185,24 @@ export function setPaneGrid(
   }
   const workspace = model.workspaces[command.workspace]!
   const leaf = workspace.leaves?.[command.leafId]
-  const { cols, rows } = command.grid
-  if (leaf?.lastGrid?.cols === cols && leaf.lastGrid.rows === rows) {
+  const { cols, rows, desktopBeforePhone } = command.grid
+  const prior = leaf?.lastGrid
+  if (
+    prior?.cols === cols &&
+    prior.rows === rows &&
+    prior.desktopBeforePhone?.cols === desktopBeforePhone?.cols &&
+    prior.desktopBeforePhone?.rows === desktopBeforePhone?.rows
+  ) {
     return applied(model)
   }
   return applied(
     withWorkspace(
       model,
       command.workspace,
-      setLeaf(workspace, command.leafId, { ...leaf, lastGrid: { cols, rows } })
+      setLeaf(workspace, command.leafId, {
+        ...leaf,
+        lastGrid: { cols, rows, ...(desktopBeforePhone && { desktopBeforePhone }) }
+      })
     )
   )
 }
@@ -265,6 +274,7 @@ export function movePaneToNewTab(
     panes: { ...tab.panes, root: removeLayoutLeaf(tab.panes.root, leafId) }
   }
   if (source.panes.chatLeafId === leafId) {
+    source.viewMode = 'terminal'
     delete source.panes.chatLeafId
   }
   const sourceGroup = workspace.groups.find((group) => group.tabOrder.includes(tab.id))

@@ -80,6 +80,8 @@ export type UsageRateLimitFailureKind =
   | 'rate-limited'
   | 'cli-unavailable'
   | 'usage-unavailable'
+  /** Muse: signed in, but nothing was used in the current window, so there is no reading. */
+  | 'usage-not-reported'
   | 'unknown'
 
 /** Renderer-only: why a provider set up on this device shows no usage under the owning host. */
@@ -99,6 +101,8 @@ export type UsageRateLimitMetadata = {
   source?: UsageRateLimitSource
   attemptedSources?: UsageRateLimitSource[]
   failureKind?: UsageRateLimitFailureKind
+  /** Copilot: an ok CLI-cache reading that refreshes only once `gh` is set up; not a failure. Older hosts omit it. */
+  refreshNeedsGhSetup?: boolean
   credentialSource?: string
   authProvenance?: string
   lastSuccessfulSource?: UsageRateLimitSource
@@ -190,7 +194,7 @@ export type ProviderRateLimits = {
   planType?: string | null
   /** Unix ms timestamp of the last successful data update. */
   updatedAt: number
-  /** Human-readable error message, null when status is 'ok'. */
+  /** Human-readable error message; an 'ok' reading sets it only when it is a cached copy that could not refresh. */
   error: string | null
   status: ProviderRateLimitStatus
   usageMetadata?: UsageRateLimitMetadata

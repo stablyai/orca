@@ -66,7 +66,7 @@ export function createWorkspaceTabCloseCommands({
         if (isBotChatTab(live ?? item, state)) {
           return
         }
-        if (state.closeUnifiedTab(item.id)) {
+        if (state.closeUnifiedTab(item.id, { recordClose: 'user' })) {
           whenEmptied?.()
         }
       }
@@ -103,7 +103,7 @@ export function createWorkspaceTabCloseCommands({
               const chat = live ?? item
               const current = useAppStore.getState()
               if (
-                current.settings?.experimentalThreadsView &&
+                current.settings?.showThreadsSection === true &&
                 isListedThreadChat(
                   current.activeOrcaProfileId,
                   chat,
@@ -119,7 +119,7 @@ export function createWorkspaceTabCloseCommands({
                 copyKind: 'chat-agent',
                 agent: chat.agentSessionAgent,
                 worktreeId,
-                chat: { label: savedName ?? chat.label, owner },
+                chat: { tabId: chat.id, label: savedName ?? chat.label, owner },
                 onConfirm: confirmed,
                 onCancel: resolve
               })

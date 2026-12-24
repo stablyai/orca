@@ -96,6 +96,27 @@ function hasUnspacedExtensionContinuation(
   return extMatch !== null && knownExtensions.has(extMatch[1]!.toLowerCase())
 }
 
+export function isValidFileUriLeadingBoundary(text: string, matchIndex: number): boolean {
+  const { char: prev } = previousCodePointInfo(text, matchIndex)
+  if (prev === '') {
+    return true
+  }
+  // Reject RFC 3986 scheme continuation chars ([A-Za-z0-9+.-]) and path/identifier prefixes before file://.
+  if (
+    prev === ':' ||
+    prev === '/' ||
+    prev === '\\' ||
+    prev === '.' ||
+    prev === '+' ||
+    prev === '-' ||
+    prev === '@' ||
+    prev === '_'
+  ) {
+    return false
+  }
+  return !WORD_CHAR.test(prev) || UNSPACED_WORD_CHAR.test(prev)
+}
+
 export function isValidFilePathLeadingBoundary(
   text: string,
   matchIndex: number,

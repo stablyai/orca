@@ -91,6 +91,7 @@ export function createRepoUpdateSchema<T extends Readonly<Record<string, z.ZodTy
       externalWorktreeInboxBaselinePaths: z.array(z.string()).optional(),
       importedExternalWorktreePaths: z.array(z.string()).optional(),
       importedExternalWorktreePathsBase: z.array(z.string()).optional(),
+      forgottenWorktreePathsRestore: z.array(z.string()).optional(),
       agentWorktreeVisibility: z.enum(['hide', 'show']).nullable().optional(),
       customWorktreeVisibilitySources: z
         .unknown()
@@ -109,4 +110,11 @@ export function createRepoUpdateSchema<T extends Readonly<Record<string, z.ZodTy
       workspaceCleanupPolicy: RepoWorkspaceCleanupPolicyParam.optional()
     })
   })
+}
+
+/** JSON drops undefined, so a host would read "Use global" (a cleared worktree location) as no change; send null. */
+export function repoUpdateForRuntimeRpc(updates: object): Record<string, unknown> {
+  return 'worktreeBasePath' in updates && updates.worktreeBasePath === undefined
+    ? { ...updates, worktreeBasePath: null }
+    : { ...updates }
 }
