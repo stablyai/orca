@@ -17,6 +17,8 @@ export type StructuredAgentSessionPendingSend = {
   pickedAudio?: readonly ChatAttachmentSpan[]
   previewUris: readonly string[]
   queuedAt: number
+  /** Staged uploads join the dispatch queue only after their files are ready. */
+  dispatchQueuedAt?: number
   delivery?: 'queue-if-active'
   selection?: Readonly<Record<string, string>>
   options?: Readonly<Record<string, string>>

@@ -1,17 +1,25 @@
 // Connect Slack's pick and problem steps on the phone, as the desktop's BotSlackSetupDialog draws its
 // ConnectorWorkspacePicker and SlackSetupProblemStep.
 import { useEffect, useState } from 'react'
+import { ActivityIndicator, View } from 'react-native'
 import { ArrowUpRight } from 'lucide-react-native'
 import { botSlackApps } from '../../../../src/shared/bot-types'
 import { slackSetupProblemCode } from '../../../../src/shared/bots/slack-setup-problem-details'
 import { slackTeamState } from '../../../../src/shared/connector-bot-slack-contract'
-import { ListRow } from '../../components/list/ListGroup'
+import { LIST_ROW_PADDING, ListRow } from '../../components/list/ListGroup'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { SettingsSection } from '../../settings/settings-screen-frame'
+import { SettingsNote, SettingsSection } from '../../settings/settings-screen-frame'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { PhoneBot } from '../host-bots-operations'
 import { MobileConnectorLogo } from '../MobileConnectorSourceIcon'
-import { readSlack } from './use-phone-bot-slack'
+import { MobileBotTextButton } from '../MobileBotTextButton'
+import { spacing } from '../../theme/mobile-theme'
+import { readSlack, type PhoneSlackView } from './use-phone-bot-slack'
+import {
+  slackOrcaWorkspace,
+  type SlackAdminStep as AdminStep,
+  type SlackOrcaStep as OrcaStep
+} from '../../../../src/shared/bots/slack-orca-setup'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 
 /** Each workspace's name as one of the host's bots there reads it (one read per bot, again once the
@@ -62,6 +70,8 @@ export function SlackPickStep(props: {
   client: RpcClient | null
   hostBots: readonly PhoneBot[]
   teamIds: readonly string[]
+  /** The bot's own read, which names workspaces none of the host's bots is in. */
+  slack: PhoneSlackView
   online: boolean
   onPick: (teamId: string) => void
   onAnother: () => void
@@ -69,13 +79,15 @@ export function SlackPickStep(props: {
   const colors = useMobileColors()
   const t = useMobileTranslation()
   const names = useSlackTeamNames(props.client, props.hostBots, props.teamIds, props.online)
+  const orcaName = (teamId: string) =>
+    props.slack.status === 'ready' && slackOrcaWorkspace(props.slack.slack, teamId)?.teamName
   return (
     <SettingsSection first title={t('bots.slack.setup.pick', 'Choose a Slack workspace.')}>
       {props.teamIds.map((teamId) => (
         <ListRow
           key={teamId}
           leading={<MobileConnectorLogo source="slack" size={20} />}
-          title={names.get(teamId) ?? teamId}
+          title={names.get(teamId) || orcaName(teamId) || teamId}
           navigates
           disabled={!props.online}
           onPress={() => props.onPick(teamId)}
@@ -89,6 +101,163 @@ export function SlackPickStep(props: {
         onPress={props.onAnother}
       />
     </SettingsSection>
+  )
+}
+
+/** Today's way for this bot alone. */
+export function SlackConnectOnly(props: {
+  botName: string
+  disabled: boolean
+  onPress: () => void
+}) {
+  const t = useMobileTranslation()
+  return (
+    // The button pads its label by 4 pt; the label lines up with the notes.
+    <View
+      style={{
+        alignSelf: 'flex-start',
+        marginTop: spacing.md,
+        paddingLeft: LIST_ROW_PADDING - spacing.xs
+      }}
+    >
+      <MobileBotTextButton
+        label={t('bots.slack.orca.only', 'Connect only {{name}}', { name: props.botName })}
+        disabled={props.disabled}
+        onPress={props.onPress}
+      />
+    </View>
+  )
+}
+
+/** Slack asks about Orca once for the whole workspace; Orca then adds this bot and later ones. */
+export function SlackOrcaStep(props: {
+  step: OrcaStep
+  botName: string
+  online: boolean
+  onContinue: () => void
+  onOnly: () => void
+}) {
+  const colors = useMobileColors()
+  const t = useMobileTranslation()
+  const { step, botName: name } = props
+  const disabled = !props.online || step.busy === true
+  const opened = !step.already && step.link === null
+  return (
+    <>
+      <SettingsSection
+        first
+        footer={
+          step.already
+            ? t(
+                'bots.slack.orca.already',
+                '{{workspace}} already has Orca in Slack. Press Allow there to add {{name}}.',
+                { workspace: step.teamName ?? step.teamId, name }
+              )
+            : t(
+                'bots.slack.orca.waitingDetail',
+                'Finish in Slack. If an admin has to approve Orca, come back here once they do.'
+              )
+        }
+      >
+        <ListRow
+          leading={<ArrowUpRight size={18} color={colors.accentBlue} />}
+          accent
+          title={t('bots.slack.orca.continue', 'Continue in Slack')}
+          subtitle={opened ? t('bots.slack.setup.waiting', 'Waiting for Slack…') : undefined}
+          accessory={
+            opened ? <ActivityIndicator size="small" color={colors.textSecondary} /> : undefined
+          }
+          accessibilityRole="link"
+          disabled={disabled}
+          onPress={props.onContinue}
+        />
+      </SettingsSection>
+      {step.already && step.teamName ? null : (
+        <SlackConnectOnly botName={name} disabled={disabled} onPress={props.onOnly} />
+      )}
+    </>
+  )
+}
+
+/** An admin has to approve this bot by itself, as the desktop's SlackAdminStep draws it. */
+export function SlackAdminStep(props: {
+  step: AdminStep
+  botName: string
+  online: boolean
+  onSetUp: (teamId: string, ask?: true) => void
+}) {
+  const t = useMobileTranslation()
+  const { teamId, approval } = props.step
+  const [words, label] = {
+    needed: [
+      t('bots.slack.orca.ownApproval', 'Slack wants {{name}} approved separately.', {
+        name: props.botName
+      }),
+      t('bots.slack.admin.ask', 'Ask your admin')
+    ],
+    requested: [
+      t('bots.slack.admin.asked', 'Your Slack admin has been notified.'),
+      t('bots.slack.admin.check', 'Check again')
+    ],
+    denied: [
+      t(
+        'bots.slack.admin.denied',
+        'Slack didn’t allow this. Only your Slack admin can change that.'
+      ),
+      t('bots.slack.setup.retry', 'Try again')
+    ]
+  }[approval]
+  return (
+    <>
+      <SettingsNote alert={approval === 'denied'}>{words}</SettingsNote>
+      <SettingsSection>
+        <ListRow
+          title={label}
+          accent
+          disabled={!props.online}
+          onPress={() => props.onSetUp(teamId, approval === 'needed' || undefined)}
+        />
+      </SettingsSection>
+    </>
+  )
+}
+
+/** Slack may hold an app Orca has no secrets for: the person looks before another one is made. */
+export function SlackUncertainStep(props: {
+  botName: string
+  online: boolean
+  onAgain: () => void
+}) {
+  const t = useMobileTranslation()
+  const [checked, setChecked] = useState(false)
+  return (
+    <>
+      <SettingsNote>
+        {t(
+          'bots.slack.setup.uncertain',
+          'Slack may have created an app named {{name}} that Orca cannot use. Delete it in Slack app settings if it is there, then set up again.',
+          { name: props.botName }
+        )}
+      </SettingsNote>
+      <SettingsSection>
+        <ListRow
+          title={t(
+            'bots.slack.setup.uncertainChecked',
+            'I checked Slack: there is no such app, or I deleted it'
+          )}
+          wrapTitle
+          selected={checked}
+          accessibilityRole="checkbox"
+          onPress={() => setChecked((value) => !value)}
+        />
+        <ListRow
+          title={t('bots.slack.setup.again', 'Set up again')}
+          accent
+          disabled={!checked || !props.online}
+          onPress={props.onAgain}
+        />
+      </SettingsSection>
+    </>
   )
 }
 

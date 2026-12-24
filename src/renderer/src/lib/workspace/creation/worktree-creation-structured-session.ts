@@ -135,7 +135,7 @@ export async function launchStructuredWorktreeSession(
   preparePrompt.pickedAudio = audio
   const plan = adoptAgentSessionLaunchVerdict({
     route: args.agentLaunchRoute,
-    ...(needsChat() ? { requestedSurface: 'chat' as const } : {}),
+    requestedSurface: request.requestedSurface ?? (needsChat() ? 'chat' : undefined),
     requestId: args.creationId,
     agent,
     ...(request.launchInputs?.sessionOptions

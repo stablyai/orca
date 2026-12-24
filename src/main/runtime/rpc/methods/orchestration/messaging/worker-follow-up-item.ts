@@ -6,6 +6,8 @@ import type { OrchestrationDb } from '../../../../orchestration/db/orchestration
 import { parseWorkerTerminalPriorOwnerIds } from '../../../../orchestration/db/pane-key-match'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import type { WorkerTerminalResourceRow } from '../../../../orchestration/terminal-authority/release/worker-terminal-ownership'
+import { parseStartOptions } from '../worker/follow-up/worker-earlier-work'
+import { replacementWorkerCommand } from '../worker/start/replacement-worker-command'
 import type { FollowUpContext, WorkerFollowUpPlan } from './worker-follow-up'
 
 /** `send --to dispatch:<id> --item <n>`: new work for that item, which only a follow-up can take, so
@@ -39,7 +41,7 @@ export function assertFollowUpForItem(
     const steerHint = running ? ' Omit --item to message this running worker now.' : ''
     throw new OrchestrationError(
       'invalid_argument',
-      `--item gives a finished worker on this computer a follow-up for that item, and this one can't take one now: it is still working, runs on another computer, or another send just gave it work. Wait for its report, or start one with \`orchestration worker-start --item <n>\`.${steerHint} Nothing was sent.`,
+      `--item gives a finished worker on this computer a follow-up for that item, and this one can't take one now: it is still working, runs on another computer, or another send just gave it work. Wait for its report, or start a new one without --terminal, with \`orchestration worker-start --item <n>\`.${steerHint} Nothing was sent.`,
       { effectsApplied: false }
     )
   }
@@ -171,18 +173,21 @@ export async function assertSameItem(
     plan.resource,
     item.uid
   )
-  if (unchecked && !elsewhere) {
-    throw new OrchestrationError(
-      'invalid_argument',
-      `This worker's history is too long to check that it worked only for item ${item.number}. Start one for it with \`orchestration worker-start --item ${item.number}\`. Nothing was sent.`,
-      { effectsApplied: false }
-    )
+  if (!elsewhere && !unchecked) {
+    return
   }
-  if (elsewhere) {
-    throw new OrchestrationError(
-      'invalid_argument',
-      `This worker has worked for another item, so it can't take work for item ${item.number}. Start one for it with \`orchestration worker-start --item ${item.number}\`. Nothing was sent.`,
-      { effectsApplied: false }
-    )
-  }
+  const worker = db.getWorkerDispatch(plan.resource?.origin_dispatch_id ?? plan.latest.id)
+  const command = replacementWorkerCommand({
+    item: item.number,
+    workspaceId: plan.resource?.worktree_id ?? worker?.worktree_id,
+    agent: worker && parseStartOptions(worker.start_options).agent
+  })
+  const reason = elsewhere
+    ? `This worker has worked for another item, so it can't take work for item ${item.number}.`
+    : `This worker's history is too long to check that it worked only for item ${item.number}.`
+  throw new OrchestrationError(
+    'invalid_argument',
+    `${reason} Start a new worker for it, without --terminal: \`${command}\`. Nothing was sent.`,
+    { effectsApplied: false }
+  )
 }

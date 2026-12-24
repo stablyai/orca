@@ -59,7 +59,7 @@ export function combinedQueueBody(
       ' '
     )
     appendText(
-      `${index ? '\n\n---\n\n' : ''}Queued #${index + 1}${typist ? ` (from ${typist})` : ''}\n\n`
+      `${index ? '\n\n---\n\n' : ''}Queued ${index + 1}${typist ? ` (from ${typist})` : ''}\n\n`
     )
     // Audio splits a single prompt into fragments that already include their own whitespace.
     const splitPrompt = body.blocks.some((block) => block.type === 'text' && block.audioPath)

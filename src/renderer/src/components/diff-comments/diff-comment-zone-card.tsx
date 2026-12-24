@@ -4,7 +4,7 @@ import type { RefObject } from 'react'
 import type { Root } from 'react-dom/client'
 import { formatDiffComments } from '../../../../shared/file-review/diff-comments-format'
 import { TooltipProvider } from '@/components/ui/tooltip'
-import type { DiffCommentDeliverySnapshot } from '@/store/slices/diff-comments/create-diff-comments-slice'
+import { appStoreActions } from '@/store/actions'
 import { DiffCommentCard } from './DiffCommentCard'
 import { DiffCommentDraftCard } from './DiffCommentDraftCard'
 import type { DecoratedDiffComment } from './decorated-diff-comment'
@@ -12,6 +12,7 @@ import {
   NotesSendMenu,
   type NotesSendMenuScope
 } from '../editor/review-note-delivery/NotesSendMenu'
+import { NotesViewTabContext } from '../editor/review-note-delivery/notes-placement-workspace'
 import { translate } from '@/i18n/i18n'
 import { TranslationScopeProvider } from '@/i18n/translation-scope-provider'
 
@@ -44,8 +45,10 @@ function getSingleCommentSendScopes(
         'This note'
       ),
       notes: comment.sentAt ? [] : [comment],
-      formatPrompt: () =>
-        formatCommentPrompt ? formatCommentPrompt(comment) : formatDiffComments([comment])
+      formatPrompt: (notes) =>
+        formatCommentPrompt
+          ? notes.map((note) => formatCommentPrompt(note)).join('\n\n')
+          : formatDiffComments(notes)
     }
   ]
 }
@@ -56,14 +59,11 @@ export type DiffCommentZoneCardContext = {
   worktreeId: string
   filePath: string
   activeGroupId: string
+  viewTabId: string | null | undefined
   formatCommentPrompt?: (comment: DecoratedDiffComment) => string
   resizeZone: (commentId: string) => void
   onDeleteCommentRef: RefObject<(commentId: string) => void>
   onUpdateCommentRef: RefObject<((commentId: string, body: string) => Promise<boolean>) | undefined>
-  clearDeliveredDiffComments: (
-    owner: DiffCommentOwner,
-    comments: readonly DiffCommentDeliverySnapshot[]
-  ) => Promise<boolean>
 }
 
 export function renderDiffCommentZoneCard(
@@ -74,11 +74,11 @@ export function renderDiffCommentZoneCard(
     worktreeId,
     filePath,
     activeGroupId,
+    viewTabId,
     formatCommentPrompt,
     resizeZone,
     onDeleteCommentRef,
-    onUpdateCommentRef,
-    clearDeliveredDiffComments
+    onUpdateCommentRef
   }: DiffCommentZoneCardContext
 ): void {
   root.render(
@@ -111,23 +111,27 @@ export function renderDiffCommentZoneCard(
           observeRenderedSize
           headerActions={
             worktreeId && comment.author === undefined ? (
-              <NotesSendMenu
-                owner={owner}
-                worktreeId={worktreeId}
-                groupId={activeGroupId}
-                modeIdParts={['diff-comment-note', worktreeId, filePath, comment.id]}
-                scopes={getSingleCommentSendScopes(comment, formatCommentPrompt)}
-                targetModeLabel={translate(
-                  'auto.components.diff.comments.useDiffCommentDecorator.995fa28b50',
-                  'This note'
-                )}
-                triggerClassName="orca-diff-comment-edit"
-                disabledTooltip={translate(
-                  'auto.components.diff.comments.diffCommentZoneCard.noteAlreadySent',
-                  'Note already sent'
-                )}
-                onDelivered={(notes) => void (owner && clearDeliveredDiffComments(owner, notes))}
-              />
+              <NotesViewTabContext value={viewTabId}>
+                <NotesSendMenu
+                  owner={owner}
+                  worktreeId={worktreeId}
+                  groupId={activeGroupId}
+                  modeIdParts={['diff-comment-note', worktreeId, filePath, comment.id]}
+                  scopes={getSingleCommentSendScopes(comment, formatCommentPrompt)}
+                  targetModeLabel={translate(
+                    'auto.components.diff.comments.useDiffCommentDecorator.995fa28b50',
+                    'This note'
+                  )}
+                  triggerClassName="orca-diff-comment-edit"
+                  disabledTooltip={translate(
+                    'auto.components.diff.comments.diffCommentZoneCard.noteAlreadySent',
+                    'Note already sent'
+                  )}
+                  onDelivered={(notes) =>
+                    void (owner && appStoreActions.clearDeliveredDiffComments(owner, notes))
+                  }
+                />
+              </NotesViewTabContext>
             ) : null
           }
         />

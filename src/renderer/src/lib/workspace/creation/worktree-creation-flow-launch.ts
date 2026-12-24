@@ -196,6 +196,7 @@ export async function launchCreatedWorktreeFromCrossWindowPayload(
     setupDecision: 'inherit',
     agent: payload.agent,
     ...(payload.agentLaunchRoute ? { agentLaunchRoute: payload.agentLaunchRoute } : {}),
+    ...(payload.requestedSurface ? { requestedSurface: payload.requestedSurface } : {}),
     ...(payload.launchInputs ? { launchInputs: payload.launchInputs } : {}),
     ...(payload.issueCommand ? { issueCommand: payload.issueCommand } : {}),
     pendingFirstAgentMessageRename: false,

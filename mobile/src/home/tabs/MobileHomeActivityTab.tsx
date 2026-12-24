@@ -45,6 +45,8 @@ import { useWhileActive } from './use-while-active'
 
 // The picker's value for every computer at once; host ids are never empty.
 const ALL_COMPUTERS = ''
+// Revalidate on Activity open so a replaced same-count question updates without losing Feed/Bots caching.
+const ACTIVITY_BOT_ITEMS_OPTIONS = { staleTime: 0 } as const
 
 /** Everything that waits on the user and every finished turn, across computers: one inbox. */
 export function MobileHomeActivityTab(props: {
@@ -81,7 +83,8 @@ export function MobileHomeActivityTab(props: {
     useWhileActive(data.bots.rows, props.active),
     data.allClients,
     props.active,
-    hostFilter
+    hostFilter,
+    ACTIVITY_BOT_ITEMS_OPTIONS
   )
 
   const clears = useActivityItemClears()
@@ -180,7 +183,9 @@ export function MobileHomeActivityTab(props: {
 
   const pullToRefresh = () => {
     setRefreshing(true)
-    void Promise.all([data.refreshAgents(), refetchItems()]).finally(() => setRefreshing(false))
+    void Promise.all([data.refreshAgents(hostFilter), refetchItems()]).finally(() =>
+      setRefreshing(false)
+    )
   }
 
   // Named only when the list really spans computers.

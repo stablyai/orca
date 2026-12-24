@@ -90,9 +90,9 @@ it('keeps independent selections of one upload in a batch without promoting type
   const batch = combinedQueueBody([{ body }, { body }])
   expect(() => turnInputFor({}, batch, undefined, new Map([[path, 26 * 1024 * 1024]]))).toThrow()
   expect(turnInputFor({}, batch, undefined, new Map([[path, 100]]))).toEqual([
-    { type: 'text', text: 'Queued #1\n\nplay ' },
+    { type: 'text', text: 'Queued 1\n\nplay ' },
     { type: 'localAudio', path },
-    { type: 'text', text: ' then mention @/clips/a.wav\n\n---\n\nQueued #2\n\nplay ' },
+    { type: 'text', text: ' then mention @/clips/a.wav\n\n---\n\nQueued 2\n\nplay ' },
     { type: 'localAudio', path },
     { type: 'text', text: ' then mention @/clips/a.wav' }
   ])
