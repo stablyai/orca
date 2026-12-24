@@ -21,6 +21,7 @@ import {
 import { rawOrcaBridgeEntry } from '../../shared/mcp/agent-mcp-bridge-entry'
 import { toClaudeTrustKey } from '../claude/configuration/claude-folder-trust-file'
 import { resolveClaudeGlobalConfigFileAsync } from '../claude/configuration/claude-folder-trust-file-async'
+import { cmdShimmedCommand } from '../../shared/shell/launch/windows-cmd-shim-command'
 import { withoutByteOrderMark } from '../../shared/text/byte-order-mark'
 
 const style = process.platform === 'win32' ? 'win32' : 'posix'
@@ -141,30 +142,6 @@ export async function claudeOwnServerNames(
     ...Object.keys(claudeMirrorIn(config, cwd)),
     ...Object.keys(record(project.mcpServers))
   ]
-}
-
-// npm's launchers are .cmd shims on Windows, which Claude Code can only start through cmd.
-const WINDOWS_CMD_SHIMS = new Set(['npx', 'npm', 'pnpm', 'pnpx', 'yarn'])
-const CMD_SPECIAL = /[&|<>^()%]/g
-
-/**
- * An argument for `cmd /c <shim>`: cmd reads an unquoted one twice (its own line, then the shim's
- * %*), so each special character is escaped twice. Node quotes one with a space, and cmd keeps a
- * quoted one as it is, so that is left alone.
- */
-export function cmdShimArgument(arg: string): string {
-  return arg === '' || /[\s"]/.test(arg) ? arg : arg.replace(CMD_SPECIAL, '^^^$&')
-}
-
-/** A command server's program and args as a CLI that starts it with Node's spawn can run it. */
-export function cmdShimmedCommand(
-  server: { command: string; args: readonly string[] },
-  platform: NodeJS.Platform = process.platform
-): { command: string; args: string[] } {
-  const shim = platform === 'win32' && WINDOWS_CMD_SHIMS.has(server.command.toLowerCase())
-  return shim
-    ? { command: 'cmd', args: ['/c', server.command, ...server.args.map(cmdShimArgument)] }
-    : { command: server.command, args: [...server.args] }
 }
 
 /** The servers as Claude's own config writes them. */

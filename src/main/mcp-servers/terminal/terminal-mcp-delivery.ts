@@ -17,7 +17,7 @@ import {
 } from '../../../shared/agent-launch/startup/tui-agent-startup-shell'
 import { withClaudeResumeFolderEnv } from '../../../shared/agent-launch/startup/claude-resume-folder'
 import { overlayEnvironmentVariables } from '../../../shared/shell/launch/environment-overlay'
-import { cmdShimmedCommand } from '../../bots/bot-tools-claude'
+import { cmdShimmedCommand } from '../../../shared/shell/launch/windows-cmd-shim-command'
 import {
   CLAUDE_CACHED_FLAG_CHECK_BUDGET_MS,
   CLAUDE_MCP_CONFIG_FLAG,
