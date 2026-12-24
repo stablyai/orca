@@ -2387,7 +2387,8 @@
         "permissionAcceptEditsDescription": "Aprueba ediciones y comandos de archivos; pregunta por lo demás",
         "permissionAutoDescription": "Revisa las solicitudes de aprobación por ti",
         "permissionFullAccessCodexDescription": "Nunca pregunta; puede editar cualquier archivo y usar la red",
-        "permissionFullAccessDescription": "Nunca pregunta antes de ediciones o comandos",
+        "permissionFullAccessDescription": "Nunca pregunta; en los chats, ni siquiera por tus reglas ask y hooks",
+        "permissionFullAccessSharedDescription": "Nunca pregunta antes de ediciones o comandos",
         "permissionAgentSettings": "Configuración de {{agent}}",
         "permissionFromAgentSettings": "{{mode}}, según la configuración de {{agent}}",
         "mcpSkillConnecting": "Conectando… sus habilidades aparecerán cuando esté listo.",
@@ -3812,8 +3813,7 @@
       "stateClosed": "Cerrado",
       "stateDraft": "Borrador",
       "stateMerged": "Fusionado",
-      "stateOpen": "Abierto",
-      "unavailable": "Checks no disponibles"
+      "stateOpen": "Abierto"
     },
     "tab": {
       "updated": "actualizado {{time}}",
@@ -4468,7 +4468,7 @@
       "workspaceFile": "Archivo del espacio de trabajo"
     },
     "nativeChatCliFork": {
-      "continueInTerminal": "Continuar en terminal"
+      "continueInTerminal": "Abrir una copia en el terminal"
     },
     "nativeChatFloatingControls": {
       "scrollToLatest": "Ir a lo más reciente"
@@ -5080,7 +5080,7 @@
     },
     "terminalChatContinuation": {
       "busy": "Se está abriendo otro chat o terminal. Espera y vuelve a intentarlo.",
-      "continueInChat": "Continuar en el chat",
+      "continueInChat": "Reanudar en un nuevo chat",
       "failed": "No se pudo continuar en el chat. {{detail}}",
       "failedAfterClose": "No se pudo continuar en el chat. {{detail}} La conversación está en el historial de agentes.",
       "otherJob": "{{process}} se está ejecutando en esta terminal. Ciérralo y luego continúa en el chat.",
@@ -5090,11 +5090,6 @@
       "uncheckable": "Orca no pudo comprobar qué se está ejecutando en esta terminal. Vuelve a intentarlo.",
       "unconfirmed": "Orca no pudo confirmar que el chat se abrió. Revisa tus pestañas antes de volver a intentarlo.",
       "workerTaskOpen": "Esta terminal aún tiene una tarea de worker abierta. Vuelve a intentarlo cuando termine."
-    },
-    "textSizeSheet": {
-      "chatTitle": "Texto del chat",
-      "size": "Tamaño",
-      "moreChat": "Más ajustes de texto"
     },
     "terminalToolbar": {
       "directionPad": "Cruceta",
@@ -5384,6 +5379,7 @@
         "keptMany": "Conservó {{count}} líneas que otros chats sobrescribieron",
         "keptOne": "Conservó una línea que otro chat sobrescribió",
         "owner": "Tú, en Ajustes",
+        "cli": "Desde la CLI de Orca",
         "secret": "{{author}} · No se puede deshacer: contenía un secreto",
         "tidied_one": "Ordenó {{count}} línea",
         "tidied_other": "Ordenó {{count}} líneas",
@@ -7262,6 +7258,11 @@
                 "message": "El uso de Codex se actualizará la próxima vez que ejecutes Codex."
               }
             },
+            "muse": {
+              "notReported": {
+                "label": "Aún sin uso en esta ventana"
+              }
+            },
             "1804cd8c3f": "Actualizando inicio de sesión",
             "bf2e739f18": "Inicio de sesión no disponible",
             "f8f0f9d8cc": "Problema de red",
@@ -7308,6 +7309,9 @@
           },
           "StatusBar": {
             "c676918adc": "Predeterminado del sistema"
+          },
+          "UsageRosterPanel": {
+            "earlierReading": "Lectura anterior del {{time}}"
           }
         }
       }
@@ -7408,6 +7412,7 @@
           "museApiKeySignIn": "El uso de Muse no está disponible. Muse inició sesión con una clave de API, no con una suscripción.",
           "museNoAllowance": "El uso de Muse no está disponible. Esta cuenta no tiene cuota de suscripción de Muse.",
           "museAllowanceNotReported": "El uso de Muse no está disponible. Muse no informó de ninguna cuota de suscripción.",
+          "museUsageNotReported": "Muse aún no ha informado del uso en esta ventana. Aparecerá la próxima vez que uses Muse.",
           "opencodeGoFailedStatus": "Error en la solicitud de uso de OpenCode Go ({{status}})",
           "opencodeGoFailedNetwork": "Error en la solicitud de uso de OpenCode Go (error de red)",
           "opencodeGoFailedErrorName": "Error en la solicitud de uso de OpenCode Go ({{errorName}})",
@@ -7432,6 +7437,7 @@
           "antigravityNoQuotaReported": "El uso de Antigravity no está disponible. Antigravity CLI no informó de ninguna cuota.",
           "antigravityNoQuotaReportedExit": "El uso de Antigravity no está disponible. Antigravity CLI no informó de ninguna cuota (código {{code}}).",
           "antigravitySignedOut": "El uso de Antigravity no está disponible. Inicia sesión con `agy` para informar la cuota de esta cuenta.",
+          "antigravityAccountUnconfirmed": "El uso de Antigravity no está disponible. Orca no pudo confirmar a qué cuenta pertenece. Actualiza el uso para intentarlo de nuevo.",
           "antigravityRefreshCancelled": "Se canceló la actualización del uso de Antigravity.",
           "antigravityCliTooOld": "El uso de Antigravity requiere agy {{minVersion}} o posterior (versión detectada: {{detectedVersion}}). Actualiza la CLI de agy para mostrar la cuota en la barra de estado.",
           "antigravityCliVersionUnreadable": "El uso de Antigravity no está disponible porque no se pudo leer la versión de la CLI de agy. Actualiza agy a {{minVersion}} o posterior.",

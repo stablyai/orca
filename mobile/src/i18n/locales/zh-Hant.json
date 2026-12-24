@@ -2380,7 +2380,8 @@
         "permissionAcceptEditsDescription": "核准檔案編輯和檔案命令；其餘操作會詢問",
         "permissionAutoDescription": "代你審查核准要求",
         "permissionFullAccessCodexDescription": "從不詢問；可以編輯任何檔案並使用網路",
-        "permissionFullAccessDescription": "編輯或執行命令前從不詢問",
+        "permissionFullAccessDescription": "從不詢問；在聊天中，即使 ask 規則或鉤子要求確認也不詢問",
+        "permissionFullAccessSharedDescription": "編輯或執行命令前從不詢問",
         "permissionAgentSettings": "{{agent}} 設定",
         "permissionFromAgentSettings": "{{mode}}，來自 {{agent}} 設定",
         "clearDescription": "清除對話上下文",
@@ -3794,8 +3795,7 @@
       "stateClosed": "已關閉",
       "stateDraft": "草稿",
       "stateMerged": "已合併",
-      "stateOpen": "開放",
-      "unavailable": "無法取得檢查結果"
+      "stateOpen": "開放"
     },
     "tab": {
       "updated": "更新於 {{time}}",
@@ -4417,7 +4417,7 @@
       "workspaceFile": "工作區檔案"
     },
     "nativeChatCliFork": {
-      "continueInTerminal": "在終端機中繼續"
+      "continueInTerminal": "在終端機中開啟副本"
     },
     "nativeChatFloatingControls": {
       "scrollToLatest": "捲動至最新內容"
@@ -5024,7 +5024,7 @@
     },
     "terminalChatContinuation": {
       "busy": "另一個聊天或終端機正在開啟。請稍候再試。",
-      "continueInChat": "在聊天中繼續",
+      "continueInChat": "在新聊天中恢復",
       "failed": "無法在聊天中繼續。{{detail}}",
       "failedAfterClose": "無法在聊天中繼續。{{detail}} 對話在「代理程式歷史記錄」中。",
       "otherJob": "此終端機中正在執行 {{process}}。請先結束它，然後在聊天中繼續。",
@@ -5034,11 +5034,6 @@
       "uncheckable": "Orca 無法檢查此終端機中正在執行的內容。請再試一次。",
       "unconfirmed": "Orca 無法確認聊天已開啟。再試一次前請檢查你的分頁。",
       "workerTaskOpen": "此終端機仍有未完成的工作者任務。請等該任務結束後再試一次。"
-    },
-    "textSizeSheet": {
-      "chatTitle": "聊天文字",
-      "size": "大小",
-      "moreChat": "更多文字設定"
     },
     "terminalToolbar": {
       "directionPad": "方向鍵",
@@ -5324,6 +5319,7 @@
         "keptMany": "保留了其他聊天覆寫的 {{count}} 行",
         "keptOne": "保留了另一個聊天覆寫的一行",
         "owner": "你，在設定中",
+        "cli": "來自 Orca CLI",
         "secret": "{{author}} · 無法復原：其中包含機密",
         "tidied_other": "已整理 {{count}} 行",
         "tidied_one": "已整理 {{count}} 行",
@@ -7164,6 +7160,11 @@
                 "message": "Codex 用量將在下次執行 Codex 時更新。"
               }
             },
+            "muse": {
+              "notReported": {
+                "label": "此時段尚無用量"
+              }
+            },
             "1804cd8c3f": "正在重新整理登入",
             "bf2e739f18": "登入不可用",
             "f8f0f9d8cc": "網路問題",
@@ -7215,6 +7216,9 @@
           },
           "StatusBar": {
             "c676918adc": "系統預設"
+          },
+          "UsageRosterPanel": {
+            "earlierReading": "較早的讀數：{{time}}"
           }
         }
       }
@@ -7320,6 +7324,7 @@
           "museApiKeySignIn": "無法取得 Muse 用量。Muse 是以 API 金鑰登入，而不是訂閱方案。",
           "museNoAllowance": "無法取得 Muse 用量。這個帳戶沒有 Muse 訂閱額度。",
           "museAllowanceNotReported": "無法取得 Muse 用量。Muse 未回報訂閱額度。",
+          "museUsageNotReported": "Muse 尚未回報此時段的用量。下次使用 Muse 後會顯示。",
           "opencodeGoFailedStatus": "OpenCode Go 用量請求失敗（{{status}}）",
           "opencodeGoFailedNetwork": "OpenCode Go 用量請求失敗（網路錯誤）",
           "opencodeGoFailedErrorName": "OpenCode Go 用量請求失敗（{{errorName}}）",
@@ -7344,6 +7349,7 @@
           "antigravityNoQuotaReported": "無法取得 Antigravity 用量。Antigravity CLI 未回報配額。",
           "antigravityNoQuotaReportedExit": "無法取得 Antigravity 用量。Antigravity CLI 未回報配額（結束代碼 {{code}}）。",
           "antigravitySignedOut": "無法取得 Antigravity 用量。請使用 `agy` 登入，以回報這個帳戶的配額。",
+          "antigravityAccountUnconfirmed": "無法取得 Antigravity 用量。Orca 無法確認這份用量屬於哪個帳戶。請重新整理用量後再試一次。",
           "antigravityRefreshCancelled": "已取消重新整理 Antigravity 用量。",
           "antigravityCliTooOld": "Antigravity 用量需要 agy {{minVersion}} 或更新版本（目前為 {{detectedVersion}}）。請更新 agy CLI，以在狀態列中顯示配額。",
           "antigravityCliVersionUnreadable": "無法取得 Antigravity 用量，因為無法讀取 agy CLI 版本。請將 agy 更新至 {{minVersion}} 或更新版本。",

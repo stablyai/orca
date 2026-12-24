@@ -2317,7 +2317,8 @@
         "permissionAcceptEditsDescription": "ファイルの編集とファイル操作コマンドを承認し、それ以外は確認します",
         "permissionAutoDescription": "承認リクエストを代わりに審査します",
         "permissionFullAccessCodexDescription": "確認しません。任意のファイルを編集し、ネットワークを使用できます",
-        "permissionFullAccessDescription": "編集やコマンドの前に確認しません",
+        "permissionFullAccessDescription": "確認しません。チャットでは ask ルールやフックが求めても確認しません",
+        "permissionFullAccessSharedDescription": "編集やコマンドの前に確認しません",
         "permissionAgentSettings": "{{agent}} の設定",
         "permissionFromAgentSettings": "{{mode}}（{{agent}} の設定より）",
         "mcpSkillConnecting": "接続中… 準備ができるとスキルが表示されます。",
@@ -3710,8 +3711,7 @@
       "stateClosed": "クローズ",
       "stateDraft": "下書き",
       "stateMerged": "マージ済み",
-      "stateOpen": "オープン",
-      "unavailable": "チェックは利用できません"
+      "stateOpen": "オープン"
     },
     "tab": {
       "updated": "更新: {{time}}",
@@ -4333,7 +4333,7 @@
       "workspaceFile": "ワークスペースファイル"
     },
     "nativeChatCliFork": {
-      "continueInTerminal": "ターミナルで続行"
+      "continueInTerminal": "ターミナルでコピーを開く"
     },
     "nativeChatFloatingControls": {
       "scrollToLatest": "最新の内容にスクロール"
@@ -4940,7 +4940,7 @@
     },
     "terminalChatContinuation": {
       "busy": "別のチャットまたはターミナルを開いています。しばらく待ってから再試行してください。",
-      "continueInChat": "チャットで続行",
+      "continueInChat": "新しいチャットで再開",
       "failed": "チャットで続行できませんでした。{{detail}}",
       "failedAfterClose": "チャットで続行できませんでした。{{detail}} 会話は Agent の履歴にあります。",
       "otherJob": "このターミナルで {{process}} が実行中です。終了してからチャットで続行してください。",
@@ -4950,11 +4950,6 @@
       "uncheckable": "このターミナルで何が実行中か Orca が確認できませんでした。再試行してください。",
       "unconfirmed": "チャットが開いたことを Orca が確認できませんでした。再試行する前にタブを確認してください。",
       "workerTaskOpen": "このターミナルには実行中のワーカータスクが残っています。タスクが終了してからもう一度お試しください。"
-    },
-    "textSizeSheet": {
-      "chatTitle": "チャットの文字",
-      "size": "サイズ",
-      "moreChat": "その他の文字設定"
     },
     "terminalToolbar": {
       "directionPad": "方向パッド",
@@ -5240,6 +5235,7 @@
         "keptMany": "他のチャットが上書きした {{count}} 行を残しました",
         "keptOne": "別のチャットが上書きした 1 行を残しました",
         "owner": "あなた(設定から)",
+        "cli": "Orca CLI から",
         "secret": "{{author}} · 元に戻せません: シークレットが含まれていました",
         "tidied_other": "{{count}} 行を整理しました",
         "tidied_one": "{{count}} 行を整理しました",
@@ -7080,6 +7076,11 @@
                 "message": "Codex の使用状況は、次に Codex を実行したときに更新されます。"
               }
             },
+            "muse": {
+              "notReported": {
+                "label": "この期間の使用量はまだありません"
+              }
+            },
             "1804cd8c3f": "サインインを更新中",
             "bf2e739f18": "サインインを利用できません",
             "f8f0f9d8cc": "ネットワークの問題",
@@ -7126,6 +7127,9 @@
           },
           "StatusBar": {
             "c676918adc": "システムのデフォルト"
+          },
+          "UsageRosterPanel": {
+            "earlierReading": "{{time}} 時点の以前の値"
           }
         }
       }
@@ -7226,6 +7230,7 @@
           "museApiKeySignIn": "Muse の使用量は利用できません。Muse はサブスクリプションではなく API キーでサインインしています。",
           "museNoAllowance": "Muse の使用量は利用できません。このアカウントには Muse サブスクリプションの上限枠がありません。",
           "museAllowanceNotReported": "Muse の使用量は利用できません。Muse からサブスクリプションの上限枠が報告されませんでした。",
+          "museUsageNotReported": "Muse はこの期間の使用量をまだ報告していません。次に Muse を使用すると表示されます。",
           "opencodeGoFailedStatus": "OpenCode Go の使用量リクエストに失敗しました（{{status}}）",
           "opencodeGoFailedNetwork": "OpenCode Go の使用量リクエストに失敗しました（ネットワークエラー）",
           "opencodeGoFailedErrorName": "OpenCode Go の使用量リクエストに失敗しました（{{errorName}}）",
@@ -7250,6 +7255,7 @@
           "antigravityNoQuotaReported": "Antigravity の使用量は利用できません。Antigravity CLI からクォータが報告されませんでした。",
           "antigravityNoQuotaReportedExit": "Antigravity の使用量は利用できません。Antigravity CLI からクォータが報告されませんでした（終了コード {{code}}）。",
           "antigravitySignedOut": "Antigravity の使用量は利用できません。このアカウントのクォータを報告するには `agy` でサインインしてください。",
+          "antigravityAccountUnconfirmed": "Antigravity の使用量は利用できません。どのアカウントの使用量かを Orca が確認できませんでした。使用量を更新してもう一度お試しください。",
           "antigravityRefreshCancelled": "Antigravity 使用量の更新がキャンセルされました。",
           "antigravityCliTooOld": "Antigravity の使用量を取得するには agy {{minVersion}} 以降が必要です（検出: {{detectedVersion}}）。ステータスバーにクォータを表示するには、agy CLI を更新してください。",
           "antigravityCliVersionUnreadable": "agy CLI のバージョンを読み取れなかったため、Antigravity の使用量を取得できません。agy を {{minVersion}} 以降に更新してください。",

@@ -17,7 +17,7 @@ import type {
   AgentSessionQueuePause
 } from './requests/agent-session-queued-message-wire'
 
-// Use plain JSON and optional additions after structured.v1; hosts/clients update independently (docs/reference/remote-wire-compatibility.md).
+// Use plain JSON and optional additions after structured.v1; hosts/clients update independently.
 
 import type { AgentJournalCursor } from './journal/agent-session-journal-identity'
 import type {

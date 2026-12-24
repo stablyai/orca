@@ -2312,7 +2312,8 @@
         "permissionAcceptEditsDescription": "파일 편집과 파일 명령은 승인하고, 나머지는 묻습니다",
         "permissionAutoDescription": "승인 요청을 대신 검토합니다",
         "permissionFullAccessCodexDescription": "묻지 않습니다. 모든 파일을 편집하고 네트워크를 사용할 수 있습니다",
-        "permissionFullAccessDescription": "편집이나 명령 전에 묻지 않습니다",
+        "permissionFullAccessDescription": "묻지 않습니다. 채팅에서는 ask 규칙이나 훅이 요청해도 묻지 않습니다",
+        "permissionFullAccessSharedDescription": "편집이나 명령 전에 묻지 않습니다",
         "permissionAgentSettings": "{{agent}} 설정",
         "permissionFromAgentSettings": "{{mode}}, {{agent}} 설정에서",
         "mcpSkillConnecting": "연결 중… 준비되면 스킬이 표시됩니다.",
@@ -3716,8 +3717,7 @@
       "stateClosed": "닫힘",
       "stateDraft": "초안",
       "stateMerged": "병합됨",
-      "stateOpen": "열림",
-      "unavailable": "체크를 사용할 수 없습니다."
+      "stateOpen": "열림"
     },
     "prSidebarCreateEmptyState": {
       "branchRequired": "PR을 만들기 전에 브랜치를 체크아웃하세요.",
@@ -4339,7 +4339,7 @@
       "workspaceFile": "워크스페이스 파일"
     },
     "nativeChatCliFork": {
-      "continueInTerminal": "터미널에서 계속"
+      "continueInTerminal": "터미널에서 복사본 열기"
     },
     "nativeChatFloatingControls": {
       "scrollToLatest": "최신 내용으로 스크롤"
@@ -4946,7 +4946,7 @@
     },
     "terminalChatContinuation": {
       "busy": "다른 채팅이나 터미널을 여는 중입니다. 잠시 후 다시 시도하세요.",
-      "continueInChat": "채팅에서 계속",
+      "continueInChat": "새 채팅에서 재개",
       "failed": "채팅에서 계속할 수 없습니다. {{detail}}",
       "failedAfterClose": "채팅에서 계속할 수 없습니다. {{detail}} 대화는 에이전트 기록에 있습니다.",
       "otherJob": "이 터미널에서 {{process}}이(가) 실행 중입니다. 종료한 뒤 채팅에서 계속하세요.",
@@ -4956,11 +4956,6 @@
       "uncheckable": "Orca가 이 터미널에서 실행 중인 항목을 확인하지 못했습니다. 다시 시도하세요.",
       "unconfirmed": "Orca가 채팅이 열렸는지 확인하지 못했습니다. 다시 시도하기 전에 탭을 확인하세요.",
       "workerTaskOpen": "이 터미널에 아직 열려 있는 워커 작업이 있습니다. 작업이 끝난 후 다시 시도하세요."
-    },
-    "textSizeSheet": {
-      "chatTitle": "채팅 텍스트",
-      "size": "크기",
-      "moreChat": "추가 텍스트 설정"
     },
     "terminalToolbar": {
       "directionPad": "방향 패드",
@@ -5246,6 +5241,7 @@
         "keptMany": "다른 채팅이 덮어쓴 {{count}}줄 유지",
         "keptOne": "다른 채팅이 덮어쓴 줄 유지",
         "owner": "나(설정에서)",
+        "cli": "Orca CLI에서",
         "secret": "{{author}} · 실행 취소할 수 없음: 비밀 정보 포함",
         "tidied_other": "{{count}}줄 정리",
         "tidied_one": "{{count}}줄 정리",
@@ -7086,6 +7082,11 @@
                 "message": "Codex 사용량은 다음에 Codex를 실행할 때 업데이트됩니다."
               }
             },
+            "muse": {
+              "notReported": {
+                "label": "이 기간에는 아직 사용량 없음"
+              }
+            },
             "1804cd8c3f": "로그인 새로고침 중",
             "bf2e739f18": "로그인할 수 없음",
             "f8f0f9d8cc": "네트워크 문제",
@@ -7132,6 +7133,9 @@
           },
           "StatusBar": {
             "c676918adc": "시스템 기본값"
+          },
+          "UsageRosterPanel": {
+            "earlierReading": "{{time}}에 확인한 이전 값"
           }
         }
       }
@@ -7232,6 +7236,7 @@
           "museApiKeySignIn": "Muse 사용량을 확인할 수 없습니다. Muse는 구독이 아니라 API 키로 로그인되어 있습니다.",
           "museNoAllowance": "Muse 사용량을 확인할 수 없습니다. 이 계정에는 Muse 구독 할당량이 없습니다.",
           "museAllowanceNotReported": "Muse 사용량을 확인할 수 없습니다. Muse가 구독 할당량을 보고하지 않았습니다.",
+          "museUsageNotReported": "Muse가 이 기간의 사용량을 아직 보고하지 않았습니다. 다음에 Muse를 사용하면 표시됩니다.",
           "opencodeGoFailedStatus": "OpenCode Go 사용량 요청 실패 ({{status}})",
           "opencodeGoFailedNetwork": "OpenCode Go 사용량 요청 실패 (네트워크 오류)",
           "opencodeGoFailedErrorName": "OpenCode Go 사용량 요청 실패 ({{errorName}})",
@@ -7256,6 +7261,7 @@
           "antigravityNoQuotaReported": "Antigravity 사용량을 확인할 수 없습니다. Antigravity CLI가 할당량을 보고하지 않았습니다.",
           "antigravityNoQuotaReportedExit": "Antigravity 사용량을 확인할 수 없습니다. Antigravity CLI가 할당량을 보고하지 않았습니다(종료 코드 {{code}}).",
           "antigravitySignedOut": "Antigravity 사용량을 확인할 수 없습니다. 이 계정의 할당량을 보고하려면 `agy`로 로그인하세요.",
+          "antigravityAccountUnconfirmed": "Antigravity 사용량을 확인할 수 없습니다. Orca가 어느 계정의 사용량인지 확인하지 못했습니다. 사용량을 새로고침하여 다시 시도하세요.",
           "antigravityRefreshCancelled": "Antigravity 사용량 새로고침이 취소되었습니다.",
           "antigravityCliTooOld": "Antigravity 사용량을 확인하려면 agy {{minVersion}} 이상이 필요합니다(감지된 버전: {{detectedVersion}}). 상태 표시줄에 할당량을 표시하려면 agy CLI를 업데이트하세요.",
           "antigravityCliVersionUnreadable": "agy CLI 버전을 읽을 수 없어 Antigravity 사용량을 확인할 수 없습니다. agy를 {{minVersion}} 이상으로 업데이트하세요.",

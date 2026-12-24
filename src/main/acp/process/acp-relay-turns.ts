@@ -7,10 +7,7 @@ import { jsonRpcAnswerId } from '../../provider-relay/relayed-json-rpc-lines'
 import { AcpRelayAckFloor, type AcpInheritedCut } from './acp-relay-ack-floor'
 import { AcpRelayItemContinuation } from './acp-relay-item-continuation'
 import { acpSessionUpdateFields } from './acp-session-update-fields'
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
+import { isPlainRecord } from '../../../shared/validation/plain-record'
 
 /**
  * A relayed ACP agent's prompt turns, as the app sends, adopts and settles its prompts, read by
@@ -105,9 +102,9 @@ export class AcpRelayTurns {
   /** Every session update's params the connection parsed: a call's final status lets the floor
    *  past it. Acks follow the save barrier, so the parse is in before the floor is next read. */
   observeSessionUpdate(params: unknown): void {
-    const update = isRecord(params) ? params.update : undefined
+    const update = isPlainRecord(params) ? params.update : undefined
     if (
-      isRecord(update) &&
+      isPlainRecord(update) &&
       (update.sessionUpdate === 'tool_call' || update.sessionUpdate === 'tool_call_update') &&
       (update.status === 'completed' || update.status === 'failed') &&
       typeof update.toolCallId === 'string'

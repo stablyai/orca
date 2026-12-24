@@ -23,6 +23,7 @@ import { pickCloseIntents, type CloseIntentFields } from './workspace-session-cl
 import { buildSanitizedTabsByWorktree } from './workspace-session-sanitized-tabs'
 import { withStrandedEditorDrafts, type StrandedEditorDrafts } from './stranded-editor-drafts'
 import { filterPersistedActiveTabTypes } from './workspace-session-editor-filters'
+import { isEditDroppedOnClose } from '@/components/editor/save/flush/edits-dropped-on-close'
 
 /** Why (issue #1158): require both flags so a hydration failure can't overwrite orca-data.json with empty error-path state. */
 export function shouldPersistWorkspaceSession(
@@ -149,7 +150,10 @@ export function buildEditorSessionData(
     for (const f of editFiles) {
       const arr = byWorktree[f.worktreeId] ?? (byWorktree[f.worktreeId] = [])
       // Why: never persist a dirty draft for a read-only tab — restoring one would reintroduce writable/hot-exit state for an agent transcript.
-      const dirtyDraftContent = f.isDirty && f.readOnly !== true ? editorDrafts[f.id] : undefined
+      const dirtyDraftContent =
+        f.isDirty && f.readOnly !== true && !isEditDroppedOnClose(f.id)
+          ? editorDrafts[f.id]
+          : undefined
       arr.push({
         filePath: f.filePath,
         relativePath: f.relativePath,
@@ -318,7 +322,7 @@ export function buildWorkspaceSessionPayload(
       terminalSessionData.remoteSessionIdsByTabId ?? null
     ),
     remoteSessionIdsByTabId: terminalSessionData.remoteSessionIdsByTabId,
-    // Why: omit when empty so builds that never stamped focus-recency don't bloat the payload. See docs/cmd-j-empty-query-ordering.md.
+    // Why: omit when empty so builds that never stamped focus-recency don't bloat the payload.
     lastVisitedAtByWorktreeId: buildLastVisitedAtByWorktreeId(snapshot),
     defaultTerminalTabsAppliedByWorktreeId:
       snapshot.defaultTerminalTabsAppliedByWorktreeId &&

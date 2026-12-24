@@ -341,11 +341,6 @@ export function selectItemRow(
   )
 }
 
-export function DescriptorRows(props: DescriptorRowsProps): React.JSX.Element {
-  const t = useMobileTranslation()
-  return <>{descriptorRowElements(props, t)}</>
-}
-
 const stylesSheet = themedStyleSheet((colors) => ({
   pill: {
     flexDirection: 'row',
