@@ -1,4 +1,4 @@
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import { QueuedMessageSendParams } from '../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-queued-edit-params'
 import { QUEUE_BATCH_BLOCK_COPY } from '../../../../../shared/agent-session/requests/agent-session-queued-message-wire'
 import {
@@ -95,6 +95,41 @@ it.each([
     })
   }
 )
+
+it('requeues a confirmed card if the provider is replaced before handover on the same turn', async () => {
+  const { current, queue, offer, confirm } = await speedTurn()
+  const id = await queue({ serviceTier: 'default' })
+  const { key } = await offer(id)
+  const session = current.host.collaboratorsForTests().sessions.get(SESSION)!
+  const child = session.child!
+  const { reads } = session.journal
+  const readOptions = reads.messageOptions.bind(reads)
+  // Swap after the loop selects the submission but before it can start handover.
+  vi.spyOn(reads, 'messageOptions').mockImplementationOnce(async (messageId) => {
+    const options = await readOptions(messageId)
+    session.child = { ...child, generation: 'replacement' }
+    return options
+  })
+  const op = hostTestOperationId()
+  expect(await confirm(id, key, op)).toMatchObject({ ok: true })
+  await eventually(async () => {
+    expect(await current.submission(op)).toMatchObject({
+      dispatchState: 'rejected',
+      rejection: { neverReachedAgent: true }
+    })
+  })
+  expect(session.child?.generation).toBe('replacement')
+  expect((await current.submission(op))?.handedOverAt).toBeUndefined()
+  expect(await current.drafts()).toEqual([{ messageId: id, state: 'waiting' }])
+  expect(await current.journal().queuedMessages.get(id)).toMatchObject({
+    consumedAs: null,
+    options: { serviceTier: 'default' }
+  })
+  expect(await confirm(id, key)).toMatchObject({
+    ok: false,
+    refusal: { message: QUEUE_BATCH_BLOCK_COPY.changed }
+  })
+})
 
 it('accepts only one racing confirmation and replays only its own receipt', async () => {
   const { current, queue, offer, confirm } = await speedTurn()

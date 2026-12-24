@@ -159,7 +159,7 @@ export async function sendQueuedStructuredAgentMessage(
       try {
         const owed = admitQueuedMessage(context.deps, ctx.sessionId, messageId, row.body)
         // A confirmed speed exception must never start a new turn if the live one ends.
-        liveInput.bindLiveBatchTurn(journal, submissionId, prepared.liveTurnId)
+        liveInput.bindLiveBatchTurn(journal, submissionId, prepared.liveTurn)
         await journal.appendSubmission(
           {
             clientMessageId: submissionId,
@@ -206,7 +206,7 @@ export async function sendQueuedStructuredAgentMessage(
         }
         throw error
       } finally {
-        if (prepared.liveTurnId && !appended && !ctx.operationReceipt?.isCommitted()) {
+        if (prepared.liveTurn && !appended && !ctx.operationReceipt?.isCommitted()) {
           liveInput.unbindLiveBatchTurn(journal, submissionId)
         }
       }

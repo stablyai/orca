@@ -9,9 +9,12 @@ import { QUEUE_BATCH_BLOCK_COPY } from '../../../../shared/agent-session/request
 import { queuedByPersonInOrca } from '../../agent-session-journal/queued-messages/queued-message-table'
 import { structuredAgentSessionChildAcceptsInput } from './structured-agent-session-input-readiness'
 import { prepareQueuedSendDispatch } from './structured-agent-session-queued-send-pick'
+import type { ConfirmedLiveTurn } from '../providers/structured-agent-session-dispatch-input'
 
 type Send = Parameters<typeof prepareQueuedSendDispatch>[0]
-type Decision = Awaited<ReturnType<typeof prepareQueuedSendDispatch>> & { liveTurnId?: string }
+type Decision = Awaited<ReturnType<typeof prepareQueuedSendDispatch>> & {
+  liveTurn?: ConfirmedLiveTurn
+}
 
 function speed(tier?: string): 'fast' | 'standard' | undefined {
   if (tier === 'default') {
@@ -86,7 +89,8 @@ async function currentSpeedChoice({ context, sessionId, record, row, work }: Sen
     }
   })
   const { fastMode: _fast, ...rest } = options
-  return { turnId, offer: { current, key }, options: { ...rest, serviceTier } }
+  const liveTurn = { turnId, child: { generation: child.generation, fence: child.fence } }
+  return { liveTurn, offer: { current, key }, options: { ...rest, serviceTier } }
 }
 
 /** Ask only after the ordinary Send now path left the card queued for different settings. */
@@ -118,7 +122,7 @@ export async function prepareQueuedSpeedSend(
   }
   return {
     kind: 'send',
-    liveTurnId: choice.turnId,
+    liveTurn: choice.liveTurn,
     options: choice.options,
     switchesAgent: false,
     targetSelection: args.row.targetSelection

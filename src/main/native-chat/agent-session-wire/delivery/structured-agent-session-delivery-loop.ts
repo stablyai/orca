@@ -4,8 +4,11 @@ import type { StructuredAgentSessionDeliveryLoopDeps } from './structured-agent-
 // Recover earlier-process queued sends before any handover; running commands block input.
 
 import { beginStructuredAgentSessionInputHandover } from './structured-agent-session-input-handover'
-import { withLiveBatchTurn } from '../providers/structured-agent-session-dispatch-input'
-import { followRestartSelection } from './structured-agent-session-input-readiness'
+import * as liveInput from '../providers/structured-agent-session-dispatch-input'
+import {
+  followRestartSelection,
+  rejectUnreadyInput
+} from './structured-agent-session-input-readiness'
 import { agentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
 import type { StructuredAgentSessionStartClaim } from '../startup/structured-agent-session-agent-start'
 import type { StructuredAgentSessionProviderChildIdentity } from '../host/structured-agent-session-host-types'
@@ -223,7 +226,8 @@ export class StructuredAgentSessionDeliveryLoop {
       return this.stop(sessionId)
     }
     // Child identity may change during external readiness waits.
-    const { child } = session
+    const { child, journal } = session
+    const { adapter } = this.deps
     const awaitedChild = child && sameProviderChild(child, awaited) ? child : null
     if (!awaitedChild) {
       const ended = session.lastEndedChild
@@ -246,7 +250,7 @@ export class StructuredAgentSessionDeliveryLoop {
       (await this.deps.stopping(sessionId)) ||
       awaitedChild.phase !== 'ready' ||
       (awaitedChild.generation !== null &&
-        this.deps.adapter.endedBeforeAcquire?.(sessionId, awaitedChild.generation))
+        adapter.endedBeforeAcquire?.(sessionId, awaitedChild.generation))
     ) {
       return this.stop(sessionId)
     }
@@ -256,7 +260,7 @@ export class StructuredAgentSessionDeliveryLoop {
       awaitedChild.fence,
       this.deps.readWork(sessionId),
       work,
-      this.deps.adapter.takesSendNow?.(sessionId)
+      adapter.takesSendNow?.(sessionId)
     )
     if (!next) {
       return this.stop(sessionId)
@@ -268,30 +272,31 @@ export class StructuredAgentSessionDeliveryLoop {
         return 'continue'
       }
     }
-    if (
-      await waitsForCodexTurnOptions(
-        this.deps.record(sessionId),
-        session.journal,
-        next,
-        awaitedChild,
-        this.deps.adapter
-      )
-    ) {
-      return this.stop(sessionId)
+    const id = next.clientMessageId
+    const target = liveInput.liveBatchTurn(journal, id)
+    if (target?.child && !sameProviderChild(target.child, awaitedChild)) {
+      await rejectUnreadyInput(session, id, awaitedChild.fence, liveInput.liveInputNotDelivered())
+      liveInput.unbindLiveBatchTurn(journal, id)
+      return 'continue'
     }
+    const record = this.deps.record(sessionId)
+    const wait = await waitsForCodexTurnOptions(record, journal, next, awaitedChild, adapter)
     if (session.child !== awaitedChild || awaitedChild.close) {
       return 'continue'
     }
-    const handOver = (bound: typeof next) =>
-      beginStructuredAgentSessionInputHandover(
-        this.deps,
-        sessionId,
-        session,
-        awaitedChild,
-        bound,
-        () => this.disposed
-      )
-    return (await withLiveBatchTurn(session.journal, next, handOver)) ?? 'continue'
+    if (wait) {
+      return this.stop(sessionId)
+    }
+    const pending = await beginStructuredAgentSessionInputHandover(
+      this.deps,
+      sessionId,
+      session,
+      awaitedChild,
+      target ? { ...next, liveTurnId: target.turnId } : next,
+      () => this.disposed
+    )
+    liveInput.unbindLiveBatchTurn(journal, id)
+    return pending ?? 'continue'
   }
 
   private async fail(
