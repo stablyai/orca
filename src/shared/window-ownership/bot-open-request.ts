@@ -52,6 +52,7 @@ export type BotOpenFileTarget = {
   readonly path: string
   readonly line?: number
   readonly column?: number
+  readonly pdfPage?: number
   readonly confined: boolean
   readonly destination?: 'editor' | 'orca-browser'
 }
@@ -84,12 +85,13 @@ function isPositiveSafeInteger(value: unknown): value is number {
 }
 
 function parseBotOpenFileTarget(raw: Record<string, unknown>): BotOpenFileTarget | null {
-  const { path, line, column, confined, destination } = raw
+  const { path, line, column, pdfPage, confined, destination } = raw
   if (
     !isOpenableAbsolutePath(path) ||
     typeof confined !== 'boolean' ||
     (line !== undefined && !isPositiveSafeInteger(line)) ||
     (column !== undefined && (line === undefined || !isPositiveSafeInteger(column))) ||
+    (pdfPage !== undefined && (!isPositiveSafeInteger(pdfPage) || !/\.pdf$/i.test(path))) ||
     (destination !== undefined && destination !== 'editor' && destination !== 'orca-browser')
   ) {
     return null
@@ -99,6 +101,7 @@ function parseBotOpenFileTarget(raw: Record<string, unknown>): BotOpenFileTarget
     path,
     ...(line !== undefined ? { line } : {}),
     ...(column !== undefined ? { column } : {}),
+    ...(pdfPage !== undefined ? { pdfPage } : {}),
     confined,
     ...(destination !== undefined ? { destination } : {})
   }

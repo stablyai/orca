@@ -11,6 +11,7 @@ import type {
   EditorOpenResult
 } from '@/store/slices/editor/types/editor-open-link-intent'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import { requestPdfPage } from '@/components/editor/pdf/pdf-page-request'
 
 /** An explicit group request may only end in an editor in the scope it was captured from. */
 export function isExplicitEditorScopeKept(
@@ -42,7 +43,7 @@ function isOpenedEditorViewCurrent(worktreeId: string, opened: EditorOpenResult)
 export function openLinkedFileInEditor(
   file: Omit<OpenFile, 'id' | 'isDirty' | 'language' | 'mode'>,
   intent: EditorOpenLinkIntent | null,
-  position: { line: number | null; column: number | null },
+  position: { line: number | null; column: number | null; pdfPage?: number },
   isCurrentRequest: () => boolean
 ) {
   const language = detectLanguage(file.filePath)
@@ -58,6 +59,14 @@ export function openLinkedFileInEditor(
       existingViews.some((tab) => tab.id === shown.viewStateId && tab.entityId === shown.fileId)
     ) {
       flashRevealedEditorView(shown.viewStateId)
+    }
+    if (position.pdfPage && isCurrentRequest()) {
+      requestPdfPage({
+        fileId: shown.fileId,
+        viewStateId: shown.viewStateId,
+        page: position.pdfPage,
+        canApply: () => isCurrentRequest() && isOpenedEditorViewCurrent(file.worktreeId, shown)
+      })
     }
     if (position.line === null || !isCurrentRequest()) {
       return

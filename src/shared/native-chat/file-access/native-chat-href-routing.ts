@@ -14,6 +14,7 @@ export type NativeChatHrefRoute =
       pathText: string
       line: number | null
       column: number | null
+      page?: number
       pathKind?: 'literal'
     }
   | { kind: 'none' }
@@ -27,11 +28,12 @@ const MAX_NATIVE_CHAT_FILE_HREF_DECODES = 4
 /** Location text keeps reply parsing; known tool paths retain every filename character. */
 export function createNativeChatFileHref(
   pathText: string,
-  pathKind: 'location' | 'literal' = 'location'
+  pathKind: 'location' | 'literal' = 'location',
+  page?: number
 ): string {
   const prefix =
     pathKind === 'literal' ? NATIVE_CHAT_LITERAL_FILE_HREF_PREFIX : NATIVE_CHAT_FILE_HREF_PREFIX
-  return `${prefix}${encodeWellFormedURIComponent(pathText)}`
+  return `${prefix}${encodeWellFormedURIComponent(pathText)}${page ? `&page=${page}` : ''}`
 }
 
 function decodeNativeChatFileHref(
@@ -76,6 +78,11 @@ function stripQueryAndHash(value: string): { pathText: string; hash: string } {
 
 /** The `#L` fragment wins for line and column, so a `:line(:col)` path suffix leaves the path. */
 function toFileRoute(pathText: string, hash: string): NativeChatHrefRoute {
+  const pageMatch = /^page=(\d+)$/.exec(hash)
+  const page = pageMatch && Number(pageMatch[1])
+  if (/\.pdf$/i.test(pathText) && page && Number.isSafeInteger(page)) {
+    return { kind: 'file', pathText, line: null, column: null, page }
+  }
   const fragment = parseNativeChatLineFragment(hash)
   if (!fragment) {
     return { kind: 'file', pathText, line: null, column: null }
@@ -105,6 +112,17 @@ export function routeNativeChatHref(href: string | null | undefined): NativeChat
     return pathText
       ? { kind: 'file', pathText, line: null, column: null, pathKind: 'literal' }
       : { kind: 'none' }
+  }
+  const wrappedPage = /^#orca-native-chat-file=(.*?)&page=([1-9]\d*)$/.exec(trimmed)
+  if (wrappedPage) {
+    const page = Number(wrappedPage[2])
+    try {
+      const pathText = decodeURIComponent(wrappedPage[1])
+      if (/\.pdf$/i.test(pathText) && Number.isSafeInteger(page)) {
+        return { kind: 'file', pathText, line: null, column: null, page }
+      }
+    } catch {}
+    return { kind: 'none' }
   }
   let isLiteralFileLocation = false
   for (let depth = 0; depth < MAX_NATIVE_CHAT_FILE_HREF_DECODES; depth += 1) {

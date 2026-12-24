@@ -17,6 +17,11 @@ import { useTranslate } from '@/i18n/use-translate'
 import { createPdfDocumentLoader, type PdfDocumentLoader } from './pdf-document-loader'
 import type { EditorTabViewStateOwner } from '../model-lifetime/retention/editor-view-state-cache'
 import { createPdfViewerSession } from './pdf-viewer-session'
+import {
+  consumePdfPageRequest,
+  subscribePdfPageRequests,
+  type PdfPageRequest
+} from './pdf-page-request'
 import { useViewerPendingFocus, type ViewerFocusPane } from '../commands/use-viewer-pending-focus'
 import { usePdfFormEditing } from './use-pdf-form-editing'
 import {
@@ -96,11 +101,30 @@ function PdfDocumentViewer({
   const eventBusRef = useRef<InstanceType<typeof EventBus> | null>(null)
   const findControllerRef = useRef<InstanceType<typeof PDFFindController> | null>(null)
   const pdfViewerRef = useRef<InstanceType<typeof PdfJsViewer> | null>(null)
+  const sessionRef = useRef<ReturnType<typeof createPdfViewerSession> | null>(null)
+  const pageRequestRef = useRef<PdfPageRequest | null>(null)
   // Retain zoom through viewer rebuilds; durable preferences restore it after remount or restart.
   const scalePreferenceRef = useRef<PdfScalePreference>('page-width')
 
   const filename = useMemo(() => filePath.split(/[/\\]/).pop() || filePath, [filePath])
   const cleanedContent = useMemo(() => content.replace(/\s/g, ''), [content])
+  const requestFileId = focusPane?.file.id
+  const requestViewStateId = focusPane?.viewStateId
+
+  useEffect(() => {
+    if (!requestFileId || !requestViewStateId) {
+      return
+    }
+    return subscribePdfPageRequests(requestFileId, requestViewStateId, (request) => {
+      pageRequestRef.current = request
+      sessionRef.current?.requestPage(request, () => {
+        if (pageRequestRef.current === request) {
+          pageRequestRef.current = null
+        }
+        consumePdfPageRequest(request)
+      })
+    })
+  }, [requestFileId, requestViewStateId])
 
   // All zoom entry points must record preferences so content reloads restore the chosen scale.
   const recordScalePreference = useCallback(
@@ -143,6 +167,16 @@ function PdfDocumentViewer({
         eventBusRef.current = session.eventBus
         findControllerRef.current = session.findController
         pdfViewerRef.current = session.viewer
+        sessionRef.current = session
+        const request = pageRequestRef.current
+        if (request?.canApply()) {
+          session.requestPage(request, () => {
+            if (pageRequestRef.current === request) {
+              pageRequestRef.current = null
+            }
+            consumePdfPageRequest(request)
+          })
+        }
         return () => {
           runSyncWithFinally(
             () => session.dispose(),
@@ -150,6 +184,7 @@ function PdfDocumentViewer({
               eventBusRef.current = null
               findControllerRef.current = null
               pdfViewerRef.current = null
+              sessionRef.current = null
               setFindOpen(false)
             }
           )

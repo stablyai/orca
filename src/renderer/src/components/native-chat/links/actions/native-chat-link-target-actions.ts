@@ -48,6 +48,7 @@ export function nativeChatFileOpenDeps(
     worktreePath: context.worktreePath,
     runtimeEnvironmentId: context.runtimeEnvironmentId,
     hostFileOnly: true,
+    ...(target.page ? { pdfPage: target.page } : {}),
     sourceTabId: context.sourceTabId,
     onOpenFailure: (failure) => showFileLinkOpenFailureToast(target.absolutePath, failure),
     ...(context.openInOwnerWindow ? { openInOwnerWindow: context.openInOwnerWindow } : {})

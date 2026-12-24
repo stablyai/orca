@@ -24,6 +24,8 @@ import {
   attachPdfViewerViewportLifecycle,
   CanvasTrackingPdfViewer
 } from './pdf-viewer-hidden-canvases'
+import type { PdfPageRequest } from './pdf-page-request'
+import { createPdfPageNavigation } from './pdf-page-navigation'
 
 // Push buttons stay live: they are links, and a reset only changes this view's copy.
 const FORM_FIELD_SELECTOR =
@@ -68,6 +70,7 @@ export function createPdfViewerSession({
   viewer: InstanceType<typeof PdfJsViewer>
   eventBus: InstanceType<typeof EventBus>
   findController: InstanceType<typeof PDFFindController>
+  requestPage: (request: PdfPageRequest, onApplied: () => void) => void
   dispose: () => void
 } {
   let cancelled = false
@@ -156,6 +159,10 @@ export function createPdfViewerSession({
   const handlePagesInit = (): void => {
     // Why: pdf.js drops a preset scale set before its page views exist, leaving the PDF at 100%.
     applyPdfScalePreference(viewer, getScalePreference(), scaleBounds)
+    pageNavigation.initialize()
+    if (pageNavigation.hasRequest()) {
+      return
+    }
     const cached = scrollCacheKey ? pdfViewPositionCache.get(scrollCacheKey) : undefined
     const clamped = cached ? clampPdfViewPosition(cached, viewer.pagesCount) : null
     if (!clamped) {
@@ -213,6 +220,9 @@ export function createPdfViewerSession({
       return
     }
     disconnectVisibilityObserver()
+    if (pageNavigation.hasRequest()) {
+      return
+    }
     const destination = restored
     restored = null
     if (cancelled || !destination || userMoved) {
@@ -246,6 +256,15 @@ export function createPdfViewerSession({
     finishRestore(destination)
   }
 
+  const pageNavigation = createPdfPageNavigation(container, viewer, doc, () => recorder?.arm())
+
+  const requestPage = (request: PdfPageRequest, onApplied: () => void): void => {
+    restored = null
+    userMoved = true
+    detachInputWatcher?.()
+    pageNavigation.request(request, onApplied)
+  }
+
   // Why inert, not AnnotationMode.ENABLE: that mode prints a password field's value as plain text.
   const handleAnnotationLayerRendered = (evt: {
     source: { annotationLayer?: { div?: HTMLElement | null } | null }
@@ -272,6 +291,7 @@ export function createPdfViewerSession({
     // Why: teardown events must not overwrite the reader's final position.
     detachInputWatcher?.()
     disconnectVisibilityObserver()
+    pageNavigation.dispose()
     viewportLifecycle.dispose()
     recorder?.dispose()
     eventBus.off('annotationlayerrendered', handleAnnotationLayerRendered)
@@ -300,5 +320,5 @@ export function createPdfViewerSession({
     dispose()
     throw error
   }
-  return { viewer, eventBus, findController, dispose }
+  return { viewer, eventBus, findController, requestPage, dispose }
 }

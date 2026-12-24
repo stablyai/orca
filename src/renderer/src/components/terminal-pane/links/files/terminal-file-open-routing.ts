@@ -317,7 +317,7 @@ export function openDetectedFilePath(
           : {})
       },
       linkIntent,
-      { line, column },
+      { line, column, pdfPage: deps.pdfPage },
       isCurrentRequest
     )
     if (opened === null) {
