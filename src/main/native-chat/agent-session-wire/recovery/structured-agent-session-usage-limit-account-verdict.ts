@@ -125,10 +125,20 @@ export function accountHoldVerdict({
       hold.unknownReset = false
     }
   }
+  // A non-live reading taken after the cut's turn ended that shows room releases even on the same
+  // account (e.g. a plan upgrade that lowers usedPercent while keeping the same resetsAt).
+  const sameAccountRoom =
+    !relaunched &&
+    !movedCut &&
+    account !== undefined &&
+    cut.turnEndedAt !== undefined &&
+    reading !== undefined &&
+    reading !== null &&
+    reading.updatedAt > Math.max(cut.turnEndedAt, hold.spentSeenAt ?? Number.NEGATIVE_INFINITY)
   // Room too old to schedule from never replaces the reset; the normal reading wait asks again.
   const room =
     !relaunched &&
-    movedCut &&
+    (movedCut || sameAccountRoom) &&
     currentReading &&
     fresh(cut.turnEndedAt ?? Number.NEGATIVE_INFINITY) &&
     now - currentReading.updatedAt <= NATIVE_CHAT_USAGE_LIMIT_MAX_OVERDUE_MS &&
