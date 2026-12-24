@@ -1,8 +1,67 @@
 import type { BrowserClientPopupStateSnapshot } from '../../../../shared/browser/client-hosting/browser-client-popup-protocol'
+import { BrowserError } from '../../../browser/browser-error'
+import { toWireWorkspaceId } from '../../session-tabs/person/person-workspace-target'
 import type {
   RuntimeBrowserClientPage,
   RuntimeBrowserClientPopup
 } from './runtime-browser-client-page'
+
+export type ResolvedClientPopupAutomationTarget = {
+  opener: RuntimeBrowserClientPage
+  targetBrowserPageId: string
+  remotePopupPageId: string
+  publicPopupPageId: string
+}
+
+export async function resolveClientPopupAutomationTarget(
+  popup: RuntimeBrowserClientPopup | undefined,
+  getOpener: (browserPageId: string) => RuntimeBrowserClientPage | undefined,
+  requestedWorktree: string | undefined,
+  resolveWorkspace: (selector: string) => Promise<{ id: string }>
+): Promise<ResolvedClientPopupAutomationTarget | undefined> {
+  if (!popup) {
+    return undefined
+  }
+  const opener = getOpener(popup.openerBrowserPageId)
+  if (!opener) {
+    return undefined
+  }
+  if (requestedWorktree) {
+    const workspace = await resolveWorkspace(requestedWorktree)
+    if (toWireWorkspaceId(opener.workspaceId) !== workspace.id) {
+      throw new BrowserError(
+        'browser_tab_not_found',
+        `Browser page ${popup.browserPageId} was not found in this worktree`
+      )
+    }
+  }
+  return {
+    opener,
+    targetBrowserPageId: popup.remotePopupPageId,
+    remotePopupPageId: popup.remotePopupPageId,
+    publicPopupPageId: popup.browserPageId
+  }
+}
+
+export function remapClientPopupAutomationResult(
+  result: unknown,
+  remotePopupPageId: string | undefined,
+  publicPopupPageId: string | undefined
+): unknown {
+  if (
+    publicPopupPageId &&
+    remotePopupPageId &&
+    publicPopupPageId !== remotePopupPageId &&
+    result &&
+    typeof result === 'object' &&
+    !Array.isArray(result) &&
+    'browserPageId' in result &&
+    result.browserPageId === remotePopupPageId
+  ) {
+    return { ...result, browserPageId: publicPopupPageId }
+  }
+  return result
+}
 
 export type RuntimeBrowserClientPopupAttachSync = {
   adoptOpener(
@@ -52,6 +111,7 @@ export function createRuntimeBrowserClientPopupAttachSync(
     browserHostGeneration,
     liveMutations: new Map()
   }
+  const adoptedPreviousGenerationByOpener = new Map<string, number>()
   hooks.activeAttachSyncs.add(state)
   let finished = false
   return {
@@ -64,6 +124,7 @@ export function createRuntimeBrowserClientPopupAttachSync(
       ) {
         return
       }
+      adoptedPreviousGenerationByOpener.set(openerBrowserPageId, previousPageHostGeneration)
       applyAdoptedSnapshots(
         hooks,
         opener,
@@ -83,7 +144,13 @@ export function createRuntimeBrowserClientPopupAttachSync(
           page.placement.browserHostClientId === browserHostClientId &&
           page.placement.browserHostGeneration === browserHostGeneration
         ) {
-          syncForOpener(hooks, page, snapshots, state.liveMutations)
+          syncForOpener(
+            hooks,
+            page,
+            snapshots,
+            state.liveMutations,
+            adoptedPreviousGenerationByOpener.get(page.browserPageId)
+          )
         }
       }
     },
@@ -126,13 +193,18 @@ function syncForOpener(
   hooks: PopupSyncStoreHooks,
   opener: RuntimeBrowserClientPage,
   snapshots: readonly BrowserClientPopupStateSnapshot[],
-  liveMutations: ReadonlyMap<string, number>
+  liveMutations: ReadonlyMap<string, number>,
+  adoptedPreviousGeneration?: number
 ): void {
   const keepRemoteIds = new Set<string>()
   for (const snapshot of snapshots) {
+    const matchesGeneration =
+      snapshot.openerPageHostGeneration === opener.placement.pageHostGeneration ||
+      (adoptedPreviousGeneration !== undefined &&
+        snapshot.openerPageHostGeneration === adoptedPreviousGeneration)
     if (
       snapshot.openerBrowserPageId === opener.browserPageId &&
-      snapshot.openerPageHostGeneration === opener.placement.pageHostGeneration &&
+      matchesGeneration &&
       !hooks.pages.has(snapshot.browserPageId)
     ) {
       keepRemoteIds.add(snapshot.browserPageId)

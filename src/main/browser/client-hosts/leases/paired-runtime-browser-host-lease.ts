@@ -7,6 +7,7 @@ import {
   type BrowserClientAutomationResult as BrowserClientHostCommandResultType
 } from '../../../../shared/browser/client-hosting/browser-client-automation-protocol'
 import { assertBrowserClientHostAttachOptions } from '../lifecycle/browser-client-host-attach-request'
+import type { BrowserClientPopupStateSnapshot } from '../../../../shared/browser/client-hosting/browser-client-popup-protocol'
 import { validateBrowserClientHostLeaseCommand } from '../commands/browser-client-host-command-authority'
 import {
   BrowserHostReconnectDelay,
@@ -137,7 +138,7 @@ export class PairedRuntimeBrowserHostLease {
       reconnect,
       timeoutMs,
       expectedAuthority: reconnect ? this.authority : null,
-      onReady: (authority) => this.acceptAuthority(authority),
+      onReady: (authority, attachedPopups) => this.acceptAuthority(authority, attachedPopups),
       onCommand: (command, rejectReady) => this.handlePageCommand(command, rejectReady),
       onFailure: (failed, error) => this.handleConnectionFailure(failed, error),
       onCleanupError: (error) => this.reportError(error)
@@ -146,15 +147,18 @@ export class PairedRuntimeBrowserHostLease {
     return connection.start()
   }
 
-  private acceptAuthority(authority: BrowserClientHostLeaseAuthority): void {
+  private acceptAuthority(
+    authority: BrowserClientHostLeaseAuthority,
+    attachedPopups?: readonly BrowserClientPopupStateSnapshot[]
+  ): void {
     this.fileChannelActive = authority.fileChannelProtocolVersion === 1
     this.popupStateActive = authority.popupStateProtocolVersion === 1
     if (this.authority) {
       this.reconnectPromise = null
-      this.options.onReconnected?.(authority)
+      this.options.onReconnected?.(authority, attachedPopups)
       return
     }
-    this.options.onAuthority?.(authority)
+    this.options.onAuthority?.(authority, attachedPopups)
     this.authority = authority
   }
 

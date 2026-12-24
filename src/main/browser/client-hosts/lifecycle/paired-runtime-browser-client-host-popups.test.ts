@@ -247,4 +247,136 @@ describe('PairedRuntimeBrowserClientHost popup negotiation and attach sanitizati
       BROWSER_CLIENT_POPUP_TITLE_MAX_LENGTH
     )
   })
+
+  it('replays closed state on ready (and after reclaimPage) for popups that closed between attach snapshot and ready', async () => {
+    mocks.sendRequest.mockResolvedValue({
+      id: 'rpc-close',
+      ok: true,
+      result: { accepted: true },
+      _meta: { runtimeId: 'runtime-new' }
+    })
+    let livePopups = [
+      {
+        browserPageId: 'popup-10',
+        openerBrowserPageId: 'tab-1',
+        openerPageHostGeneration: 1,
+        revision: 2,
+        url: 'http://127.0.0.1:8000/popup-10.html',
+        title: 'Popup 10',
+        loading: false
+      },
+      {
+        browserPageId: 'popup-11',
+        openerBrowserPageId: 'tab-1',
+        openerPageHostGeneration: 1,
+        revision: 3,
+        url: 'http://127.0.0.1:8000/popup-11.html',
+        title: 'Popup 11',
+        loading: false
+      }
+    ]
+    const host = new PairedRuntimeBrowserClientHost({
+      environmentId: 'env-replay',
+      connection: createFakeConnection(),
+      authorityRuntimeId: 'runtime-new',
+      browserHostClientId: 'desktop-1',
+      hostCapabilities: ['webview', BROWSER_CLIENT_POPUP_PAGES_HOST_CAPABILITY],
+      getPageInventory: () => [],
+      getPopupInventory: () => livePopups,
+      pageReconciliationProtocolVersion: 1,
+      handler: vi.fn(async () => ({ status: 'completed' as const }))
+    })
+    try {
+      const startPromise = host.start()
+      await vi.waitFor(() => expect(mocks.callbacks).toHaveLength(1))
+
+      // Popup-10 closes after attach snapshot was taken, before `ready` arrives.
+      livePopups = [livePopups[1]]
+
+      mocks.callbacks[0].onResponse({
+        id: 'attach-1',
+        ok: true,
+        result: {
+          type: 'ready',
+          authorityEpoch: 'epoch-2',
+          browserHostGeneration: 2,
+          pageCommandProtocolVersion: 1,
+          pageInventoryProtocolVersion: 1,
+          leaseReconnectProtocolVersion: 1,
+          pageReconciliationProtocolVersion: 1,
+          popupStateProtocolVersion: 1
+        },
+        _meta: { runtimeId: 'runtime-new' }
+      })
+      await startPromise
+
+      await vi.waitFor(() =>
+        expect(mocks.sendRequest).toHaveBeenCalledWith(
+          BROWSER_CLIENT_POPUP_STATE_METHOD,
+          {
+            browserHostClientId: 'desktop-1',
+            browserHostGeneration: 2,
+            browserPageId: 'popup-10',
+            openerBrowserPageId: 'tab-1',
+            openerPageHostGeneration: 1,
+            revision: 3,
+            state: 'closed',
+            url: 'http://127.0.0.1:8000/popup-10.html',
+            title: 'Popup 10',
+            loading: false
+          },
+          15_000
+        )
+      )
+      expect(mocks.sendRequest).toHaveBeenCalledTimes(1)
+
+      // If tab-1 is subsequently reclaimed under generation 5, the closed state replays for generation 5 too.
+      mocks.callbacks[0].onResponse({
+        id: 'cmd-reclaim',
+        ok: true,
+        result: {
+          type: 'command',
+          authorityRuntimeId: 'runtime-new',
+          authorityEpoch: 'epoch-2',
+          browserHostClientId: 'desktop-1',
+          browserHostGeneration: 2,
+          browserPageId: 'tab-1',
+          pageHostGeneration: 5,
+          commandSequence: 1,
+          commandId: 'reclaim-1',
+          pageCommandProtocolVersion: 1,
+          pageReconciliationProtocolVersion: 1,
+          command: {
+            type: 'reclaimPage',
+            browserProfileId: 'default',
+            executionHostKey: 'exec-1',
+            previousAuthority: {
+              authorityRuntimeId: 'runtime-new',
+              authorityEpoch: 'epoch-1',
+              browserHostClientId: 'desktop-1',
+              browserHostGeneration: 1,
+              pageHostGeneration: 1
+            }
+          }
+        },
+        _meta: { runtimeId: 'runtime-new' }
+      })
+      await vi.waitFor(() =>
+        expect(mocks.sendRequest).toHaveBeenCalledWith(
+          BROWSER_CLIENT_POPUP_STATE_METHOD,
+          expect.objectContaining({
+            browserPageId: 'popup-10',
+            openerBrowserPageId: 'tab-1',
+            openerPageHostGeneration: 5,
+            revision: 3,
+            state: 'closed',
+            loading: false
+          }),
+          15_000
+        )
+      )
+    } finally {
+      await host.close()
+    }
+  })
 })

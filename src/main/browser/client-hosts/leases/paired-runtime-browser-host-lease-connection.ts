@@ -27,6 +27,7 @@ import {
   browserHostLeaseIdleStoppedError
 } from './browser-host-lease-idle-stop'
 import { sameBrowserClientHostLeaseAuthority } from '../commands/browser-client-host-command-authority'
+import type { BrowserClientPopupStateSnapshot } from '../../../../shared/browser/client-hosting/browser-client-popup-protocol'
 import type { PairedRuntimeBrowserHostLeaseOptions } from './paired-runtime-browser-host-lease-options'
 
 type PairedRuntimeBrowserHostLeaseConnectionOptions = {
@@ -34,7 +35,10 @@ type PairedRuntimeBrowserHostLeaseConnectionOptions = {
   reconnect: boolean
   timeoutMs: number
   expectedAuthority: BrowserClientHostLeaseAuthority | null
-  onReady(authority: BrowserClientHostLeaseAuthority): void
+  onReady(
+    authority: BrowserClientHostLeaseAuthority,
+    attachedPopups?: readonly BrowserClientPopupStateSnapshot[]
+  ): void
   onCommand(command: BrowserClientHostCommandEvent, rejectReady: (error: Error) => void): void
   onFailure(connection: PairedRuntimeBrowserHostLeaseConnection, error: Error): void
   onCleanupError(error: Error): void
@@ -254,7 +258,7 @@ export class PairedRuntimeBrowserHostLeaseConnection {
       return
     }
     try {
-      this.options.onReady(authority)
+      this.options.onReady(authority, request.params.popupInventory)
     } catch (error) {
       this.fail(asError(error))
       return

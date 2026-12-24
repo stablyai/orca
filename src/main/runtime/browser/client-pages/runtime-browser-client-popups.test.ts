@@ -262,8 +262,7 @@ describe('client-hosted ephemeral popups on remote host', () => {
       canPlacePairedPage: () => true,
       resolveWorkspace: async () => ({ id: 'repo::/worktree' })
     })
-    await Promise.resolve()
-    expect(delivered).toHaveLength(1)
+    await vi.waitFor(() => expect(delivered).toHaveLength(1))
     expect(delivered[0]).toMatchObject({
       browserPageId: 'tab-1',
       pageHostGeneration: placement.pageHostGeneration,
@@ -629,15 +628,11 @@ describe('client-hosted ephemeral popups on remote host', () => {
     expect(pages.popups.get('popup-61')).toMatchObject({ title: 'Post Ready' })
     expect(pages.popups.get('popup-60')).toBeUndefined()
 
-    // Adoption / reclaimPage generation bump carries surviving popups onto the new pageHostGeneration.
+    // Adoption / reclaimPage generation bump carries surviving popups through finish() without resurrecting live closes.
     const nextPlacement = { ...placement, pageHostGeneration: 9 }
     pages.replaceClientPagePlacement('tab-1', placement, nextPlacement)
     expect(pages.popups.get('popup-61')).toBeUndefined()
-    const adoptSync = pages.popups.beginAttachSync(
-      nextPlacement.browserHostClientId,
-      nextPlacement.browserHostGeneration
-    )
-    adoptSync.adoptOpener('tab-1', placement.pageHostGeneration, [
+    const adoptSnapshots = [
       {
         browserPageId: 'popup-88',
         openerBrowserPageId: 'tab-1',
@@ -646,14 +641,30 @@ describe('client-hosted ephemeral popups on remote host', () => {
         url: 'http://127.0.0.1:8000/popup.html',
         title: 'Survived Restart',
         loading: false
+      },
+      {
+        browserPageId: 'popup-89',
+        openerBrowserPageId: 'tab-1',
+        openerPageHostGeneration: placement.pageHostGeneration,
+        revision: 3,
+        url: 'http://127.0.0.1:8000/closed.html',
+        title: 'Closed After Ready',
+        loading: false
       }
-    ])
-    adoptSync.cancel()
+    ]
+    const adoptSync = pages.popups.beginAttachSync(
+      nextPlacement.browserHostClientId,
+      nextPlacement.browserHostGeneration
+    )
+    adoptSync.adoptOpener('tab-1', placement.pageHostGeneration, adoptSnapshots)
+    expect(pages.popups.close('popup-89', 'tab-1', nextPlacement, 4)).toBe(true)
+    adoptSync.finish(adoptSnapshots)
     expect(pages.popups.get('popup-88')).toMatchObject({
       browserPageId: 'popup-88',
       title: 'Survived Restart',
       placement: nextPlacement
     })
+    expect(pages.popups.get('popup-89')).toBeUndefined()
   })
 
   it('disambiguates identical popup-<wcId> across multiple paired desktops without clobbering either', async () => {
@@ -777,9 +788,8 @@ describe('client-hosted ephemeral popups on remote host', () => {
       canPlacePairedPage: () => true,
       resolveWorkspace: async () => ({ id: 'repo::/worktree' })
     })
-    await Promise.resolve()
+    await vi.waitFor(() => expect(delivered2).toHaveLength(1))
     expect(delivered1).toHaveLength(0)
-    expect(delivered2).toHaveLength(1)
     expect(delivered2[0]).toMatchObject({
       browserPageId: 'tab-2',
       command: {
@@ -791,10 +801,13 @@ describe('client-hosted ephemeral popups on remote host', () => {
     settleCommand(
       leases,
       delivered2[0],
-      { status: 'completed', value: { snapshot: 'two' } },
+      { status: 'completed', value: { browserPageId: 'popup-42', snapshot: 'two' } },
       { connectionId: 'conn-2', pairedDeviceId: 'device-2' }
     )
-    await expect(route2).resolves.toEqual({ handled: true, result: { snapshot: 'two' } })
+    await expect(route2).resolves.toEqual({
+      handled: true,
+      result: { browserPageId: popup2.browserPageId, snapshot: 'two' }
+    })
 
     // Closing desktop 2's popup leaves desktop 1's popup-42 intact.
     expect(pages.popups.close('popup-42', 'tab-2', placement2, 2)).toBe(true)

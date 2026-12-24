@@ -23,6 +23,7 @@ import type {
   DispatcherOptions
 } from '../commands/browser-client-host-command-state'
 import { PairedRuntimeBrowserHostLease } from '../leases/paired-runtime-browser-host-lease'
+import { PreReadyPopupCloseReplayer } from './browser-client-host-attach-request'
 import { stageBrowserHostCommandResult } from '../commands/browser-host-command-result-staging'
 
 type DispatcherLimits = Omit<DispatcherOptions, 'authority' | 'handler'>
@@ -57,6 +58,7 @@ export type PairedRuntimeBrowserClientHostOptions = {
 
 export class PairedRuntimeBrowserClientHost {
   private readonly lease: PairedRuntimeBrowserHostLease
+  private readonly preReadyPopupCloses: PreReadyPopupCloseReplayer
   private dispatcher: BrowserClientHostCommandDispatcher | null = null
   private authority: BrowserClientHostLeaseAuthority | null = null
   private closePromise: Promise<boolean> | null = null
@@ -64,6 +66,9 @@ export class PairedRuntimeBrowserClientHost {
   private errorReported = false
 
   constructor(private readonly options: PairedRuntimeBrowserClientHostOptions) {
+    this.preReadyPopupCloses = new PreReadyPopupCloseReplayer((method, params) =>
+      this.lease.sendHostRequest(method, params, options.timeoutMs ?? 15_000)
+    )
     this.lease = new PairedRuntimeBrowserHostLease({
       environmentId: options.environmentId,
       connection: options.connection,
@@ -85,10 +90,28 @@ export class PairedRuntimeBrowserClientHost {
             ...(options.getPopupInventory ? { getPopupInventory: options.getPopupInventory } : {})
           }
         : {}),
-      onAuthority: (authority) => this.activateDispatcher(authority),
-      onCommandResultSettled: options.onCommandResultSettled,
+      onAuthority: (authority, attachedPopups) => {
+        this.activateDispatcher(authority)
+        this.preReadyPopupCloses.replayOnReady(
+          authority,
+          attachedPopups,
+          options.getPopupInventory?.()
+        )
+      },
+      onCommandResultSettled: (command, result) => {
+        this.preReadyPopupCloses.handleCommandSettled(this.authority, command, result)
+        options.onCommandResultSettled?.(command, result)
+      },
       onTransportLost: options.onTransportLost,
-      onReconnected: options.onReconnected,
+      onReconnected: (authority, attachedPopups) => {
+        this.authority = authority
+        options.onReconnected?.(authority)
+        this.preReadyPopupCloses.replayOnReady(
+          authority,
+          attachedPopups,
+          options.getPopupInventory?.()
+        )
+      },
       onPageCommand: (command) => this.dispatch(command),
       timeoutMs: options.timeoutMs,
       reconnectRetryDelayMs: options.reconnectRetryDelayMs,
@@ -218,6 +241,7 @@ export class PairedRuntimeBrowserClientHost {
 
   private async closeHost(error: Error): Promise<boolean> {
     this.closed = true
+    this.preReadyPopupCloses.clear()
     let leaseError: Error | null = null
     try {
       await this.lease.close(error)

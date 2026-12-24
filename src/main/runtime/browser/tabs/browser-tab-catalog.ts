@@ -139,11 +139,16 @@ export class RuntimeBrowserTabCatalog {
   }
 
   describeClientHostedBrowserTab(
-    page: Pick<RuntimeBrowserClientPage, 'browserPageId' | 'workspaceId'>
+    page: Pick<RuntimeBrowserClientPage, 'browserPageId' | 'workspaceId'>,
+    explicitWorktreeId?: string
   ): BrowserTabListResult['tabs'][number] {
+    const registry = this.host.getRuntimeBrowserPageRegistry()
+    const opener =
+      registry.getPage(page.browserPageId) ?? registry.popups?.getOpener(page.browserPageId)
+    // Preserve the caller's scope so the returned index matches `tab list`, `switch`, and `close`.
     const tab = this.listLogicalBrowserTabs(
-      page.workspaceId,
-      this.host.getRuntimeBrowserPageRegistry().pagesOf(page.workspaceId)
+      explicitWorktreeId,
+      registry.pagesNamed(opener, explicitWorktreeId)
     ).find((candidate) => candidate.browserPageId === page.browserPageId)
     if (!tab) {
       throw new BrowserError(

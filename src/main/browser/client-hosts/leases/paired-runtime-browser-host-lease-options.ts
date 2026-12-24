@@ -28,9 +28,15 @@ export type PairedRuntimeBrowserHostLeaseOptions = {
     command: BrowserClientHostCommandEvent,
     result: BrowserClientHostCommandResult
   ) => void
-  onAuthority?: (authority: BrowserClientHostLeaseAuthority) => void
+  onAuthority?: (
+    authority: BrowserClientHostLeaseAuthority,
+    attachedPopups?: readonly BrowserClientPopupStateSnapshot[]
+  ) => void
   onTransportLost?: (error: Error) => void
-  onReconnected?: (authority: BrowserClientHostLeaseAuthority) => void
+  onReconnected?: (
+    authority: BrowserClientHostLeaseAuthority,
+    attachedPopups?: readonly BrowserClientPopupStateSnapshot[]
+  ) => void
   reconnectGraceMs?: number
   reconnectRetryDelayMs?: number
   maxConcurrentCommandResults?: number

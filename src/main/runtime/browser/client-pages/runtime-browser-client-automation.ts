@@ -1,4 +1,8 @@
 import type { ClientPageList } from './runtime-browser-client-page'
+import {
+  remapClientPopupAutomationResult,
+  resolveClientPopupAutomationTarget
+} from './runtime-browser-client-popup-sync'
 import { redactClientBrowserAutomationResult } from './browser-client-automation-result-metadata'
 import { browserClientNavigationFailure } from './browser-client-navigation-failure'
 import { redactBrowserMetadata } from '../../../../shared/browser/browser-metadata-redaction'
@@ -16,7 +20,6 @@ import { browserExpectedUrlMismatchError } from '../../../browser/cdp/input/brow
 import type { BrowserHostLeaseRegistry } from '../../browser-host/leases/browser-host-lease-registry'
 import type {
   RuntimeBrowserClientPage,
-  RuntimeBrowserClientPopup,
   RuntimeBrowserPageRegistry
 } from './runtime-browser-page-registry'
 import { isAgentRpcCaller, type RpcCallerIdentity } from '../../rpc/callers/rpc-caller-identity'
@@ -211,7 +214,11 @@ async function issueOnClientPage(
       ? browserExpectedUrlMismatchError(result.expectedUrlMismatch)
       : browserClientNavigationFailure(method, params, result.errorCode, result.errorMessage)
   }
-  const redacted = redactClientBrowserAutomationResult(method, result.value, params)
+  const redacted = remapClientPopupAutomationResult(
+    redactClientBrowserAutomationResult(method, result.value, params),
+    popupPageId,
+    publicPopupPageId
+  )
   return stripWithheldActionEffectsPage(redacted, {
     browserPageId: publicPopupPageId ?? page.browserPageId,
     workspaceId: page.workspaceId
@@ -225,46 +232,31 @@ type ResolvedClientAutomationTarget = {
   publicPopupPageId?: string
 }
 
-function resolvePopupTarget(
-  popup: RuntimeBrowserClientPopup | undefined,
-  pages: RuntimeBrowserPageRegistry
-): ResolvedClientAutomationTarget | undefined {
-  if (!popup) {
-    return undefined
-  }
-  const opener = pages.getPage(popup.openerBrowserPageId)
-  return opener
-    ? {
-        opener,
-        targetBrowserPageId: popup.remotePopupPageId,
-        remotePopupPageId: popup.remotePopupPageId,
-        publicPopupPageId: popup.browserPageId
-      }
-    : undefined
-}
-
 async function resolveTargetPage(
   params: Record<string, unknown>,
   pages: RuntimeBrowserPageRegistry,
   resolveWorkspace: (selector: string) => Promise<{ id: string }>,
   resolvePageAlias?: (page: string, worktree?: string) => Promise<string>
 ): Promise<ResolvedClientAutomationTarget | undefined> {
+  const worktree =
+    typeof params.worktree === 'string' && params.worktree.length > 0 ? params.worktree : undefined
   if (typeof params.page === 'string' && params.page.length > 0) {
     const direct = pages.getPage(params.page)
     if (direct) {
       return { opener: direct, targetBrowserPageId: direct.browserPageId }
     }
-    const directPopup = resolvePopupTarget(pages.popups?.get(params.page), pages)
+    const directPopup = await resolveClientPopupAutomationTarget(
+      pages.popups?.get(params.page),
+      (id) => pages.getPage(id),
+      worktree,
+      resolveWorkspace
+    )
     if (directPopup) {
       return directPopup
     }
     if (!resolvePageAlias) {
       return undefined
     }
-    const worktree =
-      typeof params.worktree === 'string' && params.worktree.length > 0
-        ? params.worktree
-        : undefined
     const resolved = await resolvePageAlias(params.page, worktree)
     if (resolved === params.page) {
       return undefined
@@ -272,12 +264,17 @@ async function resolveTargetPage(
     const aliased = pages.getPage(resolved)
     return aliased
       ? { opener: aliased, targetBrowserPageId: aliased.browserPageId }
-      : resolvePopupTarget(pages.popups?.get(resolved), pages)
+      : resolveClientPopupAutomationTarget(
+          pages.popups?.get(resolved),
+          (id) => pages.getPage(id),
+          worktree,
+          resolveWorkspace
+        )
   }
-  if (typeof params.worktree !== 'string' || params.worktree.length === 0) {
+  if (!worktree) {
     return undefined
   }
-  const workspace = await resolveWorkspace(params.worktree)
+  const workspace = await resolveWorkspace(worktree)
   const active = pages.pagesOf(workspace.id).find((page) => page.active)
   return active ? { opener: active, targetBrowserPageId: active.browserPageId } : undefined
 }

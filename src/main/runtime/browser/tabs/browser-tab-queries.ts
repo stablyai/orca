@@ -108,7 +108,10 @@ export class RuntimeBrowserTabQueries {
     const clientTarget = registry.getPage(page) ?? registry.popups?.get(page)
     if (clientTarget) {
       await this.catalog.assertClientPageWorkspace(clientTarget, params.worktree)
-      return { tab: this.catalog.describeClientHostedBrowserTab(clientTarget) }
+      const explicitWorktreeId = params.worktree
+        ? (await this.host.resolveBrowserWorkspace(params.worktree)).id
+        : undefined
+      return { tab: this.catalog.describeClientHostedBrowserTab(clientTarget, explicitWorktreeId) }
     }
     const target = await this.targets.resolveBrowserCommandTarget({ ...params, page })
     return { tab: this.catalog.describeBrowserTab(target.browserPageId ?? page, target.worktreeId) }
