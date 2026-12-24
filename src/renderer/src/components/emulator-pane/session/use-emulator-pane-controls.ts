@@ -6,6 +6,12 @@ import type {
   EmulatorStreamOrientation
 } from '../frame/emulator-device-frame-layout'
 import type { EmulatorGesturePoint } from '../input/emulator-screen-gesture'
+import {
+  isLandscapeOrientation,
+  nextEmulatorOrientation,
+  type EmulatorPlatform,
+  type EmulatorRotateDirection
+} from './emulator-rotation'
 
 export function useEmulatorPaneControls(worktreeId: string, onRotateSettled?: () => void) {
   const orientationRef = useRef<EmulatorStreamOrientation>('portrait')
@@ -45,9 +51,17 @@ export function useEmulatorPaneControls(worktreeId: string, onRotateSettled?: ()
   )
 
   const sendRotate = useCallback(
-    async (/** What the device last reported. */ reported: EmulatorStreamOrientation | null) => {
-      const current = reported ?? orientationRef.current
-      const orientation = current.startsWith('landscape') ? 'portrait' : 'landscape_left'
+    async (
+      platform: EmulatorPlatform,
+      /** What the device last reported. */
+      reported: EmulatorStreamOrientation | null,
+      direction?: EmulatorRotateDirection
+    ) => {
+      const orientation = nextEmulatorOrientation(
+        reported ?? orientationRef.current,
+        platform,
+        direction
+      )
       const epoch = visualOrientationEpochRef.current
       await callRuntimeRpc(emulatorRuntimeTarget(worktreeId), 'emulator.rotate', {
         orientation,
@@ -56,7 +70,7 @@ export function useEmulatorPaneControls(worktreeId: string, onRotateSettled?: ()
       if (visualOrientationEpochRef.current !== epoch) {
         return null
       }
-      const nextVisualOrientation = orientation === 'landscape_left' ? 'landscape' : 'portrait'
+      const nextVisualOrientation = isLandscapeOrientation(orientation) ? 'landscape' : 'portrait'
       setVisualOrientation(nextVisualOrientation)
       orientationRef.current = orientation
       onRotateSettled?.()
