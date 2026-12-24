@@ -77,7 +77,7 @@ export type PtyApi = PtyPaneAttachApi &
       terminalColorQueryReplies?: { foreground?: string; background?: string }
       // Set before the first byte so the delivery gate owns spawn-time queries.
       initiallyHidden?: boolean
-      // Layout-owner build: attach to `sessionId` or start nothing; older mains ignore it.
+      // Attach to `sessionId` or start nothing; older mains ignore it.
       attachOnlyView?: boolean
       // Main persists the pane-to-PTY binding before replying so SIGKILL cannot lose ownership.
       tabId?: string
