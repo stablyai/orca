@@ -11,9 +11,7 @@ import {
 import {
   getTightestUsageResetAt,
   getTightestUsageSection,
-  getTopScopedSection,
-  getUrgentScopedSection,
-  isUsageNearlySpent,
+  getFlaggedScopedSection,
   usedSections
 } from '../usage/usage-headline-sections'
 import { formatResetsInCaption } from '../usage/usage-reset-caption'
@@ -23,10 +21,10 @@ import { isClaudeUsageWaitingForClaude } from '../../../../../shared/agent-usage
 import {
   formatBareUsagePercentage,
   formatUsagePercentageLabel,
-  formatUsageReading,
-  usageLimitName
+  formatUsageRowReading,
+  fullUsageSection
 } from '../usage/usage-percentage-label'
-import { usageReadingProps, useUsageReadingSurface } from '../usage/UsageReadingTooltip'
+import { UsageReadingTooltip, useUsageReadingSurface } from '../usage/UsageReadingTooltip'
 import { UsageBar, UsageValue } from '../usage/usage-meter'
 import { formatSummaryPoolGroupLabel } from '../usage/usage-pool-label'
 import { InlineUsageBars } from '../usage/InlineProviderUsage'
@@ -47,16 +45,16 @@ export function AccountUsageReading(): React.JSX.Element {
 /** Muted state for an account whose read ended without a reading; the reason is a tooltip. */
 export function AccountUsageUnavailable({ reason }: { reason?: string }): React.JSX.Element {
   const t = useTranslate()
-  const inSurface = useUsageReadingSurface()
   const why = reason ?? t('accounts.usageRead.failed', "Orca couldn't read this account's usage")
-  return (
-    <span
-      data-usage-unavailable
-      {...usageReadingProps(inSurface, why, why)}
-      className="flex justify-end text-[11px] text-muted-foreground"
-    >
+  const line = (
+    <span data-usage-unavailable className="flex justify-end text-[11px] text-muted-foreground">
       {t('auto.components.status.bar.tooltip.f8b8dbed85', 'Usage unavailable')}
     </span>
+  )
+  return (
+    <UsageReadingTooltip read={() => why} title={why}>
+      {line}
+    </UsageReadingTooltip>
   )
 }
 
@@ -67,7 +65,6 @@ export function AccountUsageNotChecked({
   provider?: ProviderRateLimits['provider']
 }): React.JSX.Element {
   const t = useTranslate()
-  const inSurface = useUsageReadingSurface()
   const description = t(
     'accounts.usageRead.updatesOnRun',
     'Updates the next time {{agent}} runs.',
@@ -75,14 +72,15 @@ export function AccountUsageNotChecked({
       agent: getProviderDisplayName(provider)
     }
   )
-  return (
-    <span
-      data-usage-not-checked
-      {...usageReadingProps(inSurface, description, description)}
-      className="flex justify-end text-[11px] text-muted-foreground"
-    >
+  const line = (
+    <span data-usage-not-checked className="flex justify-end text-[11px] text-muted-foreground">
       {t('auto.components.status.bar.UsageRosterPanel.notChecked', 'No reading yet')}
     </span>
+  )
+  return (
+    <UsageReadingTooltip read={() => description} title={description}>
+      {line}
+    </UsageReadingTooltip>
   )
 }
 
@@ -155,11 +153,7 @@ export function AccountUsageGauge({
   const resetCaption = formatResetsInCaption(resetAt, now, intlLocale, t)
   // Show Antigravity's other pool whenever either pool is near/at exhaustion so multi-account rows stay scannable.
   const secondary =
-    limits.provider === 'antigravity'
-      ? isUsageNearlySpent(headline.window)
-        ? getTopScopedSection(limits, t)
-        : getUrgentScopedSection(limits, t)
-      : null
+    limits.provider === 'antigravity' ? getFlaggedScopedSection(limits, headline, t) : null
   const secondaryPoolLabel = secondary
     ? formatSummaryPoolGroupLabel(limits, secondary.window)
     : null
@@ -173,11 +167,10 @@ export function AccountUsageGauge({
   ]
     .filter((part): part is string => Boolean(part))
     .join(' · ')
-  return (
+  const line = (
     <div
       role="img"
       aria-label={ariaLabel}
-      {...usageReadingProps(inSurface, formatUsageReading(limits, headline, display, t), undefined)}
       className={`flex min-w-0 flex-col items-end ${isFetching ? 'animate-pulse motion-reduce:animate-none' : ''}`}
     >
       <div className="flex w-full min-w-0 items-center justify-end gap-2">
@@ -205,11 +198,11 @@ export function AccountUsageGauge({
       {secondary && secondaryPoolLabel ? (
         <span
           data-usage-secondary-pool
-          {...usageReadingProps(
-            inSurface,
-            formatUsageReading(limits, secondary, display, t),
-            `${usageLimitName(limits, secondary, t)}: ${formatUsagePercentageLabel(secondary.window.usedPercent, display, t)}`
-          )}
+          title={
+            inSurface
+              ? undefined
+              : `${fullUsageSection(limits, secondary.window, t).label}: ${formatUsagePercentageLabel(secondary.window.usedPercent, display, t)}`
+          }
           className="max-w-full truncate text-3xs tabular-nums text-muted-foreground"
         >
           {`${secondaryPoolLabel} ${formatBareUsagePercentage(secondary.window.usedPercent, display, t)}`}
@@ -224,6 +217,11 @@ export function AccountUsageGauge({
         </span>
       ) : null}
     </div>
+  )
+  return (
+    <UsageReadingTooltip read={() => formatUsageRowReading(limits, display, now, t, headline)}>
+      {line}
+    </UsageReadingTooltip>
   )
 }
 

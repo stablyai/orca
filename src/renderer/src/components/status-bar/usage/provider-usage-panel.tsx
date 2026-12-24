@@ -1,3 +1,4 @@
+import { useContext } from 'react'
 import { antigravityChatBillingSource } from '@/components/provider-accounts/antigravity-chat-billing-words'
 import type {
   ProviderRateLimits,
@@ -34,10 +35,10 @@ import {
 } from './provider-usage-labels'
 import { formatResetsInCaption } from './usage-reset-caption'
 import { getEarlierReadingLabel } from '../../../../../shared/agent-usage/status-copy/earlier-reading-copy'
-import { UsageBar, UsageValue } from './usage-meter'
+import { FullSpentBarContext, UsageBar, UsageValue } from './usage-meter'
 import { isUsageDimmed } from './usage-health-tone'
 import { formatUsageReading } from './usage-percentage-label'
-import { usageReadingProps, useUsageReadingSurface } from './UsageReadingTooltip'
+import { UsageReadingTooltip } from './UsageReadingTooltip'
 import { formatBlockedUsageReason } from './usage-blocked-reason'
 import { getBlockedUsageWindows } from '../../../../../shared/agent-usage/rate-limits/rate-limit-spent-windows'
 
@@ -67,20 +68,15 @@ function ProviderRateLimitWindowSection({
 }): React.JSX.Element | null {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
-  const inSurface = useUsageReadingSurface()
+  const fullWhenSpent = useContext(FullSpentBarContext)
   if (!window) {
     return null
   }
   const caption = formatResetsInCaption(window.resetsAt, now, intlLocale, t)
-  const blocked = blockedReason !== undefined
-  const reading = formatUsageReading(p, { label, window }, usagePercentageDisplay, t, blockedReason)
+  const dimmed = isUsageDimmed(window.usedPercent, blockedReason !== undefined, fullWhenSpent)
 
-  return (
-    <div
-      className={`space-y-1.5 ${isUsageDimmed(window.usedPercent, blocked) ? 'opacity-50' : ''}`}
-      data-usage-window={label}
-      {...usageReadingProps(inSurface, reading, blockedReason ?? undefined)}
-    >
+  const line = (
+    <div className={`space-y-1.5 ${dimmed ? 'opacity-50' : ''}`} data-usage-window={label}>
       <div className="flex items-baseline justify-between gap-2">
         <span className="min-w-0 truncate">
           <span className={`font-semibold ${textClass}`}>
@@ -98,12 +94,21 @@ function ProviderRateLimitWindowSection({
       <UsageBar
         usedPercent={window.usedPercent}
         display={usagePercentageDisplay}
-        tone="health"
-        blocked={blocked}
+        tone={dimmed ? 'plain' : 'health'}
         className="h-[6px] w-full"
         trackClassName={emptyBarClass}
       />
     </div>
+  )
+  return (
+    <UsageReadingTooltip
+      read={() =>
+        formatUsageReading(p, { label, window }, usagePercentageDisplay, t, blockedReason)
+      }
+      title={blockedReason}
+    >
+      {line}
+    </UsageReadingTooltip>
   )
 }
 

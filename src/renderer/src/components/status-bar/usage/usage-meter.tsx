@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { createContext, useContext } from 'react'
 import { ArrowUpDown } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
@@ -13,27 +13,27 @@ import { formatBareUsagePercentage } from './usage-percentage-label'
 import { usageFill, type UsageBarTone } from './usage-health-tone'
 import { appStoreActions } from '@/store/actions'
 
+/** Whether a spent limit draws a full red bar in Left too: account popover and Settings, not chat. */
+export const FullSpentBarContext = createContext(false)
+
 /**
- * Track stays neutral; the fill is the displayed %. Account cards and rows pass tone="health" to
- * color the fill by consumption; everywhere else it stays grey. No number leaves the space empty.
+ * Track stays neutral; the fill is the displayed %. Only account cards and rows pass tone="health"
+ * to color the fill by consumption; everywhere else it stays grey. No number leaves the space empty.
  */
 export function UsageBar({
   usedPercent,
   display,
   tone = 'plain',
-  blocked = false,
   className,
   trackClassName = 'bg-muted'
 }: {
   usedPercent: number
   display: UsagePercentageDisplay
   tone?: UsageBarTone
-  /** Another spent limit stops this one, so its fill turns grey unless it is spent too. */
-  blocked?: boolean
   className?: string
   trackClassName?: string
 }): React.JSX.Element {
-  const fill = usageFill(usedPercent, display, tone, blocked)
+  const fill = usageFill(usedPercent, display, tone, useContext(FullSpentBarContext))
   return (
     <span
       data-usage-bar

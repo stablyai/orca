@@ -24,7 +24,8 @@ import { getUsageRosterRowState, type UsageRosterRowState } from './usage-roster
 import type { StatusBarUsageMode } from '../../../../../shared/status-bar/status-bar-usage-mode'
 import { shortUsageLabel, sortUsageRosterProviders, usedSections } from './usage-headline-sections'
 import { soonestResetLabel } from './usage-reset-caption'
-import { formatUsageReading } from './usage-percentage-label'
+import { formatUsageReading, formatUsageRowReading } from './usage-percentage-label'
+import { UsageReadingTooltip } from './UsageReadingTooltip'
 import { UsageHeaderRefreshButton, UsageOptionsMenu } from './UsageOptionsMenu'
 import type { UsageMachineView } from './use-usage-host-options'
 import { UsageMachineSwitcher } from './UsageMachineSwitcher'
@@ -180,9 +181,11 @@ export function UsageRow({
         ) : (
           <span className="ml-auto flex shrink-0 items-center gap-2">
             {action}
-            <span className={pulseClass}>
-              <UsageRosterRowSummary p={p} display={display} now={now} />
-            </span>
+            <UsageReadingTooltip read={() => formatUsageRowReading(p, display, now, t)}>
+              <span className={pulseClass}>
+                <UsageRosterRowSummary p={p} display={display} now={now} />
+              </span>
+            </UsageReadingTooltip>
           </span>
         )}
       </div>
@@ -203,7 +206,7 @@ export function UsageRow({
                 section={section}
                 label={label}
                 display={display}
-                reading={formatUsageReading(p, section, display, t, reason)}
+                read={() => formatUsageReading(p, section, display, t, reason)}
                 blocked={blocker !== undefined}
               />
             )

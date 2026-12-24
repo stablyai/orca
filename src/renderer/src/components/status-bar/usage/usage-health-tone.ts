@@ -28,9 +28,13 @@ export function isUsageSpent(usedPercent: number): boolean {
   return clampUsedPercent(usedPercent) >= 100
 }
 
-/** A blocked window is dimmed, unless it is itself spent: that is worth seeing at full strength. */
-export function isUsageDimmed(usedPercent: number, blocked: boolean): boolean {
-  return blocked && !isUsageSpent(usedPercent)
+/** A blocked window is grey and dimmed, unless it is itself spent where spent limits fill their bar. */
+export function isUsageDimmed(
+  usedPercent: number,
+  blocked: boolean,
+  fullWhenSpent: boolean
+): boolean {
+  return blocked && !(fullWhenSpent && isUsageSpent(usedPercent))
 }
 
 /** A bar's color and width in %; null when the provider sent no number. */
@@ -38,18 +42,18 @@ export function usageFill(
   usedPercent: number,
   display: UsagePercentageDisplay,
   tone: UsageBarTone = 'health',
-  blocked = false
+  /** An empty bar in Left would hide the one limit that matters. */
+  fullWhenSpent = false
 ): { tone: UsageHealthTone; width: number; className: string } | null {
   if (!Number.isFinite(usedPercent)) {
     return null
   }
   const width = getDisplayedUsagePercentage(usedPercent, display)
-  if (tone === 'plain' || isUsageDimmed(usedPercent, blocked)) {
+  if (tone === 'plain') {
     return { tone: 'plain', width, className: BAR_CLASS.plain }
   }
   if (isUsageSpent(usedPercent)) {
-    // Why full in Left too: an empty bar would hide the one limit that matters.
-    return { tone: 'spent', width: 100, className: BAR_CLASS.spent }
+    return { tone: 'spent', width: fullWhenSpent ? 100 : width, className: BAR_CLASS.spent }
   }
   const health = clampUsedPercent(usedPercent) >= USAGE_WARNING_PERCENT ? 'warning' : 'healthy'
   return { tone: health, width, className: BAR_CLASS[health] }

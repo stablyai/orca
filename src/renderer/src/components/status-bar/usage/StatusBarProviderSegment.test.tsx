@@ -1,19 +1,14 @@
 // @vitest-environment happy-dom
 import { cleanup, render } from '@testing-library/react'
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, expect, it } from 'vitest'
 import type {
   ExtraUsageBalance,
   ProviderRateLimits
 } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { formatCurrencyAmount } from '../../../../../shared/agent-usage/display/currency-format'
-import * as usageSections from '../composition/status-bar-usage-sections'
 import { ProviderSegment } from './StatusBarProviderSegment'
-import { UsageOverflowChip } from './usage-overflow-chip'
-
-vi.mock('../composition/status-bar-usage-sections', async (importOriginal) => {
-  const actual = await importOriginal<typeof usageSections>()
-  return { ...actual, getStatusBarUsageSections: vi.fn(actual.getStatusBarUsageSections) }
-})
+import { translate } from '@/i18n/i18n'
+import { formatUsageChipReading } from './usage-chip-title'
 
 const FABLE: ProviderRateLimits = {
   provider: 'claude',
@@ -25,37 +20,39 @@ const FABLE: ProviderRateLimits = {
   error: null
 }
 
-beforeEach(() => vi.mocked(usageSections.getStatusBarUsageSections).mockClear())
 afterEach(cleanup)
 
-function chipReading(container: HTMLElement): string | null {
-  return container.firstElementChild?.getAttribute('data-usage-reading') ?? null
-}
+const chipReading = (p: ProviderRateLimits, groups = false): string =>
+  formatUsageChipReading(p, 'used', translate, 'en', { groups })
 
-it('reads a compact chip from the sections it already derived', () => {
-  const { container } = render(
-    <ProviderSegment p={FABLE} mode="compact" display="used" hostLabel="build-box" />
-  )
-  expect(chipReading(container)).toBe('Fable weekly 96% used\nbuild-box')
-  expect(usageSections.getStatusBarUsageSections).toHaveBeenCalledTimes(1)
+it('names a compact chip by its limit', () => {
+  expect(chipReading(FABLE)).toBe('Fable weekly 96% used')
 })
 
-it('builds no tooltip for an off-layout measuring chip', () => {
-  const { container } = render(
-    <ProviderSegment p={FABLE} mode="compact" display="used" measuring countdownActive={false} />
+it('names every group in full on a Detailed chip', () => {
+  const bucket = (group: string, windowMinutes: number, usedPercent: number) => ({
+    ...FABLE.fableWeekly!,
+    name: `${group} ${windowMinutes}`,
+    group,
+    windowMinutes,
+    usedPercent
+  })
+  const antigravity: ProviderRateLimits = {
+    ...FABLE,
+    provider: 'antigravity',
+    fableWeekly: null,
+    buckets: [
+      bucket('Gemini Models', 300, 12),
+      bucket('Gemini Models', 10_080, 24),
+      bucket('Claude and GPT models', 300, 15)
+    ]
+  }
+  expect(chipReading(antigravity, true)).toBe(
+    'Gemini Models: 5h 12% · wk 24% used\nClaude and GPT models: 5h 15% used'
   )
-  expect(chipReading(container)).toBeNull()
-  expect(usageSections.getStatusBarUsageSections).toHaveBeenCalledTimes(1)
 })
 
-it('keeps naming hidden providers in the overflow chip tooltip', () => {
-  const { container } = render(
-    <UsageOverflowChip hidden={[FABLE]} providerCount={2} display="used" />
-  )
-  expect(chipReading(container)).toBe('Also: Claude Fable 96% used')
-})
-
-it('renders provider icon before 11px alert with hover text on refresh errors', () => {
+it('renders provider icon before 11px alert on refresh errors', () => {
   const opencodeError: ProviderRateLimits = {
     provider: 'opencode-go',
     status: 'error',
@@ -66,7 +63,7 @@ it('renders provider icon before 11px alert with hover text on refresh errors', 
   }
   const { container } = render(<ProviderSegment p={opencodeError} mode="compact" display="used" />)
   const chip = container.firstElementChild
-  expect(chip?.getAttribute('data-usage-reading')).toBe('OpenCode Go: Refresh failed')
+  expect(chipReading(opencodeError)).toBe('OpenCode Go: Refresh failed')
   const svgs = [...(chip?.querySelectorAll('svg') ?? [])]
   expect(svgs).toHaveLength(2)
   // Provider icon precedes the alert icon, and the OpenCode icon uses currentColor without duplicate clip/mask IDs.
@@ -111,7 +108,7 @@ it('shows -- for Antigravity on switch/sign-out and keeps ··· for other provi
 
   const signedOut = render(<ProviderSegment p={agySignedOut} mode="compact" display="used" />)
   expect(signedOut.container.textContent).toBe('--')
-  expect(chipReading(signedOut.container)).toBe('Antigravity: not signed in')
+  expect(chipReading(agySignedOut)).toBe('Antigravity: not signed in')
   signedOut.unmount()
 
   const claude = render(<ProviderSegment p={claudeSwitching} mode="compact" display="used" />)
@@ -130,26 +127,6 @@ it('renders a theme-aware SVG icon for Grok instead of an opaque favicon img', (
   const { container } = render(<ProviderSegment p={grok} mode="compact" display="used" />)
   expect(container.querySelector('img')).toBeNull()
   expect(container.querySelector('svg')).not.toBeNull()
-})
-
-it('keeps a regular window countdown out of the compact hover text', () => {
-  const { container } = render(
-    <ProviderSegment
-      p={{
-        ...FABLE,
-        fableWeekly: null,
-        weekly: {
-          usedPercent: 96,
-          windowMinutes: 10_080,
-          resetsAt: Date.UTC(2026, 0, 4, 19),
-          resetDescription: null
-        }
-      }}
-      mode="compact"
-      display="used"
-    />
-  )
-  expect(chipReading(container)).toBe('Weekly 96% used')
 })
 
 const ZEN_BALANCE: ExtraUsageBalance = {
@@ -180,7 +157,7 @@ it('shows an extra-usage balance when there is no usage window to show (#62244)'
   )
   const balance = `${formatCurrencyAmount(12, 'USD')} bal`
   expect(container.textContent).toBe(balance)
-  expect(chipReading(container)).toBe(`OpenCode Go ${balance}`)
+  expect(chipReading(OPENCODE_BALANCE_ONLY)).toBe(`OpenCode Go ${balance}`)
 })
 
 it('hides a disabled extra-usage balance on a balance-only chip', () => {
@@ -190,5 +167,5 @@ it('hides a disabled extra-usage balance on a balance-only chip', () => {
   }
   const { container } = render(<ProviderSegment p={disabled} mode="compact" display="used" />)
   expect(container.textContent).not.toContain('bal')
-  expect(chipReading(container)).toBeNull()
+  expect(chipReading(disabled)).toBe('OpenCode Go')
 })

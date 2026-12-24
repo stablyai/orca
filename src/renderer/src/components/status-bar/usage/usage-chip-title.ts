@@ -16,7 +16,16 @@ import {
   formatUsagePercentageLabel,
   usageLimitName
 } from './usage-percentage-label'
-import { getHeadlineLimits, type UsageSection } from './usage-headline-sections'
+import { antigravityChatBillingSource } from '@/components/provider-accounts/antigravity-chat-billing-words'
+import { isGroupedUsagePool } from '../../../../../shared/agent-usage/display/grouped-usage-pool'
+import { getEarlierReadingLabel } from '../../../../../shared/agent-usage/status-copy/earlier-reading-copy'
+import {
+  getHeadlineLimits,
+  getUsageHeadlineSection,
+  type UsageSection
+} from './usage-headline-sections'
+import { formatPoolWindowLabel } from './usage-pool-label'
+import { getUsageChipDescription } from './UsageErrorAlert'
 import { formatBalanceOnlyLabel } from './format-compact-extra-usage'
 
 /**
@@ -41,13 +50,12 @@ export function formatUsageChipTitle(
 }
 
 /** A chip's two limits: "5h 12% · Weekly 100% used". The chip's own number is always one of them. */
-function formatUsageChipLimits(
+function formatUsageLimits(
   p: ProviderRateLimits,
-  headline: UsageSection,
+  limits: readonly UsageSection[],
   display: UsagePercentageDisplay,
   t: Translate
 ): string {
-  const limits = getHeadlineLimits(p, headline.window, t)
   if (!limits.some(({ window }) => Number.isFinite(window.usedPercent))) {
     return t('auto.components.status.bar.UsageRosterPanel.notChecked', 'No reading yet')
   }
@@ -60,32 +68,49 @@ function formatUsageChipLimits(
     .join(' · ')
 }
 
-/** Hover text for a chip with a reading: its limits, or its balance when it has none. */
-export function formatUsageChipReading(
+/** A Detailed chip shortens its group names, so its hover lists every group in full. */
+function formatUsageGroups(
   p: ProviderRateLimits,
-  headline: UsageSection | null,
-  earlierReading: string | null,
   display: UsagePercentageDisplay,
   t: Translate
 ): string {
-  const now = headline
-    ? formatUsageChipLimits(p, headline, display, t)
-    : formatBalanceOnlyLabel(p, t) && formatUsageChipTitle(p, undefined, display, t)
-  return [now, earlierReading].filter(Boolean).join('\n')
+  const groups = Map.groupBy((p.buckets ?? []).filter(isGroupedUsagePool), ({ group }) => group)
+  return [...groups]
+    .map(([group, windows]) => {
+      const limits = windows.map((window) => ({ window, label: formatPoolWindowLabel(window, t) }))
+      return `${group}: ${formatUsageLimits(p, limits, display, t)}`
+    })
+    .join('\n')
 }
 
-/** Hover names the machine; keyboard focus lists every chip, so there each one names its agent. */
-export function usageChipReadingProps(
-  reading: string | null,
-  hostLabel: string | undefined,
-  agentName?: string
-): { 'data-usage-reading'?: string; 'data-usage-focus-reading'?: string } {
-  return reading
-    ? {
-        'data-usage-reading': hostLabel ? `${reading}\n${hostLabel}` : reading,
-        'data-usage-focus-reading': agentName ? `${agentName}: ${reading}` : reading
-      }
-    : {}
+/** What a status bar chip's hover says; `named` starts it with the agent for lists of chips. */
+export function formatUsageChipReading(
+  p: ProviderRateLimits,
+  display: UsagePercentageDisplay,
+  t: Translate,
+  locale: string,
+  { groups = false, named = false }: { groups?: boolean; named?: boolean } = {}
+): string {
+  if (p.apiSpend) {
+    return formatApiSpendChipTitle(p, p.apiSpend, t, locale)
+  }
+  const name = getProviderDisplayName(p.provider)
+  const billing = antigravityChatBillingSource(p.usageMetadata?.chatBilledMethod, t)
+  if (billing) {
+    return `${name} · ${billing.label}`
+  }
+  const notice = getUsageChipDescription(p, t)
+  if (notice) {
+    return notice
+  }
+  const headline = getUsageHeadlineSection(p, t, 'all')
+  const reading = !headline
+    ? formatUsageChipTitle(p, undefined, display, t)
+    : groups && isGroupedUsagePool(headline.window)
+      ? formatUsageGroups(p, display, t)
+      : formatUsageLimits(p, getHeadlineLimits(p, headline.window, t), display, t)
+  const earlier = getEarlierReadingLabel(p, t, locale)
+  return [named && headline ? `${name}: ${reading}` : reading, earlier].filter(Boolean).join('\n')
 }
 
 /** OpenCode's spend covers every provider it bills, not only Go, so it drops "Go". */

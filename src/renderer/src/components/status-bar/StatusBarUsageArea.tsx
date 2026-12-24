@@ -1,4 +1,4 @@
-import React, { useId, useRef } from 'react'
+import React, { useId, useRef, useState } from 'react'
 import { lazyWithPreload } from '@/app-shell/startup/lazy-with-retry'
 import { Loader2, RefreshCw } from 'lucide-react'
 import { RecoverableRenderErrorBoundary } from '@/components/error-boundaries/RecoverableRenderErrorBoundary'
@@ -8,8 +8,9 @@ import {
   DropdownMenuContent,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
-import { useTranslate } from '@/i18n/use-translate'
+import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
+import { isKeyboardOrVirtualFocus } from '@/lib/keyboard/keyboard-input-modality'
 import { STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS } from './composition/status-bar-context-menu-policy'
 import { StatusBarUsageEmptyCta } from './usage/StatusBarUsageEmptyCta'
 import { StatusBarUsageChangeNotices } from './usage/StatusBarUsageChangeNotices'
@@ -28,7 +29,8 @@ import {
   type UsageRowLayout
 } from './composition/status-bar-usage-collapse'
 import { useUsageRowWidths } from './composition/use-usage-row-widths'
-import { UsageReadingTooltip } from './usage/UsageReadingTooltip'
+import { formatUsageChipReading } from './usage/usage-chip-title'
+import { UsageReadingSurface } from './usage/UsageReadingTooltip'
 import { UsageUnitLabel, usageChipShowsPercentage } from './usage/usage-unit-label'
 import type { useStatusBarController } from './composition/use-status-bar-controller'
 
@@ -46,14 +48,15 @@ const StatusBarUsageMenuPanel = lazyWithPreload(
 /** The status bar's usage chips, their roster popover and the refresh button. */
 export function StatusBarUsageArea(props: { controller: StatusBarController }): React.JSX.Element {
   return (
-    <UsageReadingTooltip>
+    <UsageReadingSurface>
       <UsageArea {...props} />
-    </UsageReadingTooltip>
+    </UsageReadingSurface>
   )
 }
 
 function UsageArea({ controller }: { controller: StatusBarController }): React.JSX.Element {
   const t = useTranslate()
+  const intlLocale = useIntlLocale()
   const [usageAreaRef, usageWidths] = useUsageRowWidths()
   const {
     anyFetching,
@@ -97,6 +100,14 @@ function UsageArea({ controller }: { controller: StatusBarController }): React.J
     .map((p) => getUsageChipDescription(p, t))
     .filter(Boolean)
     .join('. ')
+  const readingsId = useId()
+  const [readingsSpoken, setReadingsSpoken] = useState(false)
+  // Why on focus: the hover tooltips sit on the chips, which keyboard and screen reader focus never enter.
+  const describeReadings = (): string =>
+    rosterProviders
+      .filter((p) => !getUsageChipDescription(p, t))
+      .map((p) => formatUsageChipReading(p, usagePercentageDisplay, t, intlLocale, { named: true }))
+      .join('. ')
   // Why the setting, not usageMode: the measured gap and label must not depend on the layout choice.
   const compactBar = statusBarUsageMode === 'compact'
   const usageTriggerRef = useRef<HTMLButtonElement>(null)
@@ -131,20 +142,28 @@ function UsageArea({ controller }: { controller: StatusBarController }): React.J
                   type="button"
                   data-usage-trigger=""
                   onPointerEnter={StatusBarUsageMenuPanel.preload}
-                  onFocus={StatusBarUsageMenuPanel.preload}
+                  onFocus={() => {
+                    void StatusBarUsageMenuPanel.preload()
+                    setReadingsSpoken(isKeyboardOrVirtualFocus())
+                  }}
+                  onBlur={() => setReadingsSpoken(false)}
                   className={cn(
                     'inline-flex items-center rounded px-1 py-0.5',
                     compactBar ? 'gap-3.5' : 'gap-3'
                   )}
                   aria-label={t('auto.components.status.bar.UsageRosterPanel.title', 'Usage')}
-                  aria-describedby={alertDescription ? alertDescriptionId : undefined}
-                  data-usage-reading={remoteOwner?.label}
+                  aria-describedby={`${alertDescription ? `${alertDescriptionId} ` : ''}${readingsId}`}
                 >
                   {alertDescription ? (
                     <span id={alertDescriptionId} className="sr-only">
                       {alertDescription}
                     </span>
                   ) : null}
+                  <span id={readingsId} className="sr-only">
+                    {[readingsSpoken && describeReadings(), remoteOwner?.label]
+                      .filter(Boolean)
+                      .join('. ')}
+                  </span>
                   {showUnitLabel ? <UsageUnitLabel display={usagePercentageDisplay} /> : null}
                   {/* A picked machine with no usage still needs something to click. */}
                   {rosterProviders.length === 0 ? (

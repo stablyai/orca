@@ -43,16 +43,16 @@ export function AccountSwitchRowItem({
       <DropdownMenuItem
         // Why: a title on the whole row would open beside the usage tooltip, so there the name has it.
         title={inSurface ? undefined : fullName}
-        data-usage-focus-reading={
-          inSurface && paused
-            ? t('accounts.pause.badgeTooltip', 'Paused from automatic switching')
-            : undefined
-        }
         {...props}
         onFocus={(event) => {
           onFocus?.(event)
           if (paused) {
-            setKeyboardFocused(isKeyboardOrVirtualFocus())
+            const byKeyboard = isKeyboardOrVirtualFocus()
+            if (byKeyboard) {
+              // Why: Radix closes other tooltips on this event, but not when a controlled one opens.
+              document.dispatchEvent(new CustomEvent('tooltip.open'))
+            }
+            setKeyboardFocused(byKeyboard)
           }
         }}
         onBlur={(event) => {
@@ -86,7 +86,7 @@ export function AccountSwitchRowItem({
             >
               {label}
             </span>
-            {paused ? <PausedAccountBadge keyboardOpen={keyboardFocused && !inSurface} /> : null}
+            {paused ? <PausedAccountBadge keyboardOpen={keyboardFocused} /> : null}
           </span>
           {detail ? (
             <span className={cn('truncate text-2xs text-muted-foreground', paused && 'opacity-60')}>

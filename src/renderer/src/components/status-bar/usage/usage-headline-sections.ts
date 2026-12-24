@@ -30,10 +30,6 @@ import { formatPoolRosterLabel } from './usage-pool-label'
 /** Used % at which a row flags its other pool or model limit. Visibility, not color. */
 const NEARLY_SPENT_PERCENT = 90
 
-export function isUsageNearlySpent(window: RateLimitWindow): boolean {
-  return clampUsedPercent(window.usedPercent) >= NEARLY_SPENT_PERCENT
-}
-
 export type UsageSection = { label: string; window: RateLimitWindow }
 
 // Drop null and missing windows from partial/rehydrated snapshots before reading percentages.
@@ -251,4 +247,17 @@ export function getTopScopedSection(
 /** The most-used scoped window once it is nearly spent, so the roster can flag it beside the headline. */
 export function getUrgentScopedSection(p: ProviderRateLimits, t?: Translate): UsageSection | null {
   return getTopScopedSection(p, t, NEARLY_SPENT_PERCENT)
+}
+
+/** The other pool or model limit a row flags beside its headline once one of them is nearly spent. */
+export function getFlaggedScopedSection(
+  p: ProviderRateLimits,
+  headline: UsageSection,
+  t?: Translate
+): UsageSection | null {
+  if (clampUsedPercent(headline.window.usedPercent) < NEARLY_SPENT_PERCENT) {
+    return getUrgentScopedSection(p, t)
+  }
+  // Why: other providers keep the reset beside a nearly spent headline.
+  return p.provider === 'antigravity' ? getTopScopedSection(p, t) : null
 }

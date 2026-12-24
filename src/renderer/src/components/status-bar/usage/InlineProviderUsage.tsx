@@ -1,5 +1,5 @@
 import { Loader2 } from 'lucide-react'
-import React from 'react'
+import React, { useContext } from 'react'
 import { Button } from '@/components/ui/button'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
@@ -13,14 +13,15 @@ import { normalizeUsagePercentageDisplay } from '../../../../../shared/agent-usa
 import { useResetCountdownClock } from '@/components/status-bar/usage/useResetCountdownClock'
 import { formatCompactExtraUsage } from './format-compact-extra-usage'
 import { isUsageDimmed } from './usage-health-tone'
-import { UsageBar } from './usage-meter'
-import { usageReadingProps, useUsageReadingSurface } from './UsageReadingTooltip'
+import { FullSpentBarContext, UsageBar } from './usage-meter'
+import { UsageReadingTooltip } from './UsageReadingTooltip'
 import { formatWindowLabel } from '../../../../../shared/agent-usage/rate-limits/rate-limit-window-label'
 import { formatResetDuration } from '../../../../../shared/agent-usage/rate-limits/rate-limit-reset-format'
 import {
   formatBareUsagePercentage,
   formatUsagePercentageLabel,
-  formatUsageReading
+  formatUsageReading,
+  fullUsageSection
 } from './usage-percentage-label'
 import { getUsageRosterRowState } from './usage-roster-row-state'
 import { formatBlockedUsageReason } from './usage-blocked-reason'
@@ -51,7 +52,7 @@ export function InlineUsageBars({
 }): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
-  const inSurface = useUsageReadingSurface()
+  const fullWhenSpent = useContext(FullSpentBarContext)
   const display = normalizeUsagePercentageDisplay(useAppStoreKey('usagePercentageDisplay'))
   // Why: tick every displayed reset countdown live via one boundary-scheduled clock (#5399).
   const now = useResetCountdownClock([
@@ -134,17 +135,19 @@ export function InlineUsageBars({
                 )
         const blocker = blocked.get(window.source)
         const blockedReason = formatBlockedUsageReason(limits, blocker, now, t)
-        const section = { label: window.label, window: window.source }
-        return (
+        const dimmed = isUsageDimmed(window.used, blocker !== undefined, fullWhenSpent)
+        const read = (): string =>
+          formatUsageReading(
+            limits,
+            fullUsageSection(limits, window.source, t),
+            display,
+            t,
+            blockedReason
+          )
+        const line = (
           <div
-            key={window.key}
             role="img"
-            className={`col-span-full grid min-w-0 grid-cols-subgrid items-center text-3xs text-muted-foreground ${isUsageDimmed(window.used, blocker !== undefined) ? 'opacity-50' : ''}`}
-            {...usageReadingProps(
-              inSurface,
-              formatUsageReading(limits, section, display, t, blockedReason),
-              blockedReason ?? undefined
-            )}
+            className={`col-span-full grid min-w-0 grid-cols-subgrid items-center text-3xs text-muted-foreground ${dimmed ? 'opacity-50' : ''}`}
             aria-label={`${window.label}: ${formatUsagePercentageLabel(window.used, display, t)}${
               resetsAt == null
                 ? ''
@@ -157,8 +160,7 @@ export function InlineUsageBars({
             <UsageBar
               usedPercent={window.used}
               display={display}
-              tone="health"
-              blocked={blocker !== undefined}
+              tone={dimmed ? 'plain' : 'health'}
               className="h-1 [&>span]:transition-none"
             />
             <span className="text-right tabular-nums">
@@ -166,6 +168,11 @@ export function InlineUsageBars({
             </span>
             <span className="text-right break-keep tabular-nums">{resetDuration}</span>
           </div>
+        )
+        return (
+          <UsageReadingTooltip key={window.key} read={read} title={blockedReason}>
+            {line}
+          </UsageReadingTooltip>
         )
       })}
       {emptyState ? (
