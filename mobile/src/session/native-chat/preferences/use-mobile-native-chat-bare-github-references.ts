@@ -14,12 +14,16 @@ const bareGitHubReferencesQuery = defineHostQuery({
   refetchOnWindowFocus: true,
   gcTime: 30 * 60_000,
   signal: settingsSignal(['nativeChatLinkBareGitHubReferences']),
-  fetch: async (client, _target, _input: typeof NO_INPUT, previous: boolean | undefined) => {
+  fetch: async (client, _target, _input: typeof NO_INPUT) => {
     const reply = nativeChatBareGitHubReferencesRead.interpret(
       await nativeChatBareGitHubReferencesRead.request(client)
     )
+    // Failing keeps the cached answer but leaves it stale, so the next foreground or reconnect rereads.
+    if (!reply.accepted) {
+      throw new Error('Chat link settings unavailable')
+    }
     // Older hosts omit the setting, which means on.
-    return reply.accepted ? (reply.value ?? true) : (previous ?? true)
+    return reply.value ?? true
   }
 })
 

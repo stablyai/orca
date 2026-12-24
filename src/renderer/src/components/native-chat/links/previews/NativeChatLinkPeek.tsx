@@ -59,11 +59,7 @@ export function NativeChatLinkPeek({
 }): ReactNode {
   const imageFile = useNativeChatImageLinkFile(imageShown ? undefined : href)
   const bareGitHubReference = isBareGitHubReferenceLink(markdownLink)
-  const body = useUrlPeekBody(href, {
-    githubFallback,
-    githubFailedFallback,
-    bareGitHubReference
-  })
+  const body = useUrlPeekBody(href, { githubFallback, githubFailedFallback })
   if (!body && !imageFile) {
     return children
   }

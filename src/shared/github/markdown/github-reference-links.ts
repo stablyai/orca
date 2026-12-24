@@ -17,7 +17,9 @@ type MarkdownNode = {
 }
 
 const GITHUB_REFERENCE_PATTERN = /(?:\b([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+))?#([1-9][0-9]*)\b/g
-const RAW_ANCHOR_TAG_PATTERN = /<(\/?)a(?=[\s>])[^>]*>/gi
+const HTML_SPACE_PATTERN = /\s/
+const RAW_TAG_START_PATTERN = /[a-z/!?]/i
+const ANCHOR_TAG_NAME_PATTERN = /^a[\s/>]/i
 const LEADING_EMBEDDED_PATTERN = /[A-Za-z0-9_./#&-]/
 const TRAILING_CONTINUATION_PATTERN = /[A-Za-z0-9_#]/
 const DIGIT_PATTERN = /[0-9]/
@@ -64,9 +66,53 @@ function isEmbeddedGitHubReference(value: string, index: number, end: number): b
   return false
 }
 
+/** Index of the `>` ending a tag, skipping quoted attribute values; -1 when the tag never closes. */
+function rawTagEnd(html: string, from: number): number {
+  let quote = ''
+  let afterEquals = false
+  for (let index = from; index < html.length; index += 1) {
+    const char = html[index] ?? ''
+    if (quote) {
+      if (char === quote) {
+        quote = ''
+      }
+    } else if (char === '>') {
+      return index
+    } else if (afterEquals && (char === '"' || char === "'")) {
+      quote = char
+      afterEquals = false
+    } else if (!HTML_SPACE_PATTERN.test(char)) {
+      afterEquals = char === '='
+    }
+  }
+  return -1
+}
+
+// One pass: an unclosed comment or tag runs to the end, so nothing after it is scanned again.
 function endsInsideRawAnchor(html: string, inside: boolean): boolean {
-  const last = Array.from(html.matchAll(RAW_ANCHOR_TAG_PATTERN)).at(-1)
-  return last ? last[1] === '' : inside
+  let insideAnchor = inside
+  let start = html.indexOf('<')
+  while (start !== -1) {
+    let end = start
+    if (html.startsWith('<!--', start)) {
+      // From the opening dashes, because `<!-->` is a whole comment.
+      const close = html.indexOf('-->', start + 2)
+      end = close === -1 ? -1 : close + 2
+    } else if (RAW_TAG_START_PATTERN.test(html[start + 1] ?? '')) {
+      const closing = html[start + 1] === '/'
+      const nameStart = start + (closing ? 2 : 1)
+      end = rawTagEnd(html, nameStart)
+      // HTML ignores the slash in `<a/>`, so that opens an anchor too.
+      if (end !== -1 && ANCHOR_TAG_NAME_PATTERN.test(html.slice(nameStart, nameStart + 2))) {
+        insideAnchor = !closing
+      }
+    }
+    if (end === -1) {
+      break
+    }
+    start = html.indexOf('<', end + 1)
+  }
+  return insideAnchor
 }
 
 function splitGitHubReferenceText(

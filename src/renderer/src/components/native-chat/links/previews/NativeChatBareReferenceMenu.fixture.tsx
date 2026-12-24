@@ -1,9 +1,13 @@
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
 import { FIXTURE_REPO, seedWorkspaces } from '@/components/sidebar/worktree-card-slot-fixture-seeds'
 import { Toaster } from '@/components/ui/sonner'
+import { cn } from '@/lib/class-names'
 import { rememberRepoSlug, repoSlugCacheKey } from '@/lib/workspace/catalog/repo-slug-cache'
 import { NativeChatMarkdown } from '../../markdown/NativeChatMarkdown'
-import { NativeChatLinkPeekProvider } from './native-chat-link-peek-context'
+import {
+  NativeChatLinkPeekContext,
+  NativeChatLinkPeekProvider
+} from './native-chat-link-peek-context'
 
 const REPO = { ...FIXTURE_REPO, issueSourcePreference: 'origin' as const }
 const WORKSPACE = { id: `${REPO.id}::/repo/orca/checkout`, name: 'checkout', agents: [] }
@@ -17,7 +21,20 @@ const REPLY = [
   `<a href="https://github.com/${SLUG}/issues/${MERGED}" data-github-ref="bare">#${MERGED}</a> is raw HTML.`
 ].join('\n\n')
 
-const fixture = (number: number) =>
+const FORK_PEEK = {
+  githubRepo: {
+    repo: REPO,
+    identityKeys: [SLUG],
+    referenceRepo: { owner: 'upstream-org', repo: 'checkout' }
+  },
+  githubRoutingAuthorityKey: null,
+  webPreviews: { runtimeEnvironmentId: null }
+}
+
+const HERO_IMAGE = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 191 100"><rect width="191" height="100" fill="#24292f"/></svg>')}`
+
+/** `isFork`: a fork whose upstream GitHub can't answer for, so the card shows the web page instead. */
+const fixture = (number: number, isFork = false) =>
   defineFixture({
     width: 720,
     store: { repos: [REPO] },
@@ -26,6 +43,19 @@ const fixture = (number: number) =>
       const key = repoSlugCacheKey(REPO)
       if (key) {
         rememberRepoSlug(key, SLUG)
+      }
+      if (isFork) {
+        window.api.linkPreview.get = async ({ url }) => ({
+          kind: 'page',
+          preview: {
+            url,
+            title: 'Cart total is wrong after a refund',
+            description: 'Issue in upstream-org/checkout',
+            siteName: 'GitHub',
+            imageDataUrl: HERO_IMAGE,
+            faviconDataUrl: null
+          }
+        })
       }
       window.api.gh.workItemByOwnerRepo = async (args) => {
         if (args.number === LOADING) {
@@ -52,12 +82,23 @@ const fixture = (number: number) =>
       }
     },
     render: () => (
-      <div className="native-chat-appearance h-96 p-8 pt-48 text-sm text-chat-foreground">
-        <NativeChatLinkPeekProvider
-          fileLinkContext={{ worktreeId: WORKSPACE.id, runtimeEnvironmentId: null }}
-        >
-          <NativeChatMarkdown variant="document" content={REPLY} />
-        </NativeChatLinkPeekProvider>
+      <div
+        className={cn(
+          'native-chat-appearance h-96 p-8 pt-48 text-sm text-chat-foreground',
+          isFork && 'h-120 pt-88'
+        )}
+      >
+        {isFork ? (
+          <NativeChatLinkPeekContext value={FORK_PEEK}>
+            <NativeChatMarkdown variant="document" content={REPLY} />
+          </NativeChatLinkPeekContext>
+        ) : (
+          <NativeChatLinkPeekProvider
+            fileLinkContext={{ worktreeId: WORKSPACE.id, runtimeEnvironmentId: null }}
+          >
+            <NativeChatMarkdown variant="document" content={REPLY} />
+          </NativeChatLinkPeekProvider>
+        )}
         <Toaster />
       </div>
     ),
@@ -74,3 +115,4 @@ const fixture = (number: number) =>
 export const loaded = fixture(MERGED)
 export const missing = fixture(11854)
 export const loading = fixture(LOADING)
+export const fork = fixture(11854, true)

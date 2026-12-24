@@ -9,14 +9,11 @@ export function useUrlPeekBody(
   {
     githubFallback,
     githubFailedFallback,
-    githubRouting,
-    bareGitHubReference = false
+    githubRouting
   }: {
     githubFallback?: ReactNode
     githubFailedFallback?: ReactNode
     githubRouting?: 'known'
-    /** Chat linked this `#123` itself, so a failure shows as one, not as a web page. */
-    bareGitHubReference?: boolean
   } = {}
 ): ReactNode {
   const peek = useContext(NativeChatLinkPeekContext)
@@ -40,13 +37,11 @@ export function useUrlPeekBody(
           key={`${source.kind}:${source.kind === 'repo' ? source.repo.id : source.authorityKey}:${href}`}
           source={source.kind === 'routed' ? { ...source, routing: githubRouting } : source}
           link={github.link}
-          otherRepoFallback={
-            githubFallback ?? (github.ownRepo || bareGitHubReference ? undefined : webBody)
-          }
+          otherRepoFallback={githubFallback ?? (github.ownRepo ? undefined : webBody)}
           failedFallback={githubFailedFallback}
         />
       )
     }
     return webBody
-  }, [bareGitHubReference, githubFailedFallback, githubFallback, githubRouting, href, peek])
+  }, [githubFailedFallback, githubFallback, githubRouting, href, peek])
 }

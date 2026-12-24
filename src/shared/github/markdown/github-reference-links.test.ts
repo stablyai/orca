@@ -72,8 +72,8 @@ describe('marking the bare references it linked', () => {
 
   type Link = { label: string; url: string; marker: unknown }
 
-  function links(defaultRepo: { owner: string; repo: string } | null): Link[] {
-    const tree = unified().use(remarkParse).parse(MIXED)
+  function links(defaultRepo: { owner: string; repo: string } | null, markdown = MIXED): Link[] {
+    const tree = unified().use(remarkParse).parse(markdown)
     linkGitHubReferences(tree, defaultRepo)
     const found: Link[] = []
     const walk = (node: Root | RootContent): void => {
@@ -107,5 +107,14 @@ describe('marking the bare references it linked', () => {
       { label: 'acme/widgets#42', url, marker: undefined },
       { label: '#42', url, marker: undefined }
     ])
+  })
+
+  it.each([
+    ['<span title="<a>">#123</span> #456', ['bare', 'bare']],
+    ['Here <a href="https://a.com">#123 <!-- </a> --> **#456**</a>', [undefined, undefined]],
+    ['Here <a href="https://a.com"/>#123 **#456**</a> #789', [undefined, undefined, 'bare']]
+  ])('reads only real anchor tags in %s', (markdown, markers) => {
+    const found = links({ owner: 'acme', repo: 'widgets' }, markdown)
+    expect(found.map((link) => link.marker)).toEqual(markers)
   })
 })
