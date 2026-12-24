@@ -63,8 +63,12 @@ describe('createClaudeJournalTranslator disposal', () => {
   })
 })
 
-/** The saved item of one Write whose result carries `structuredPatch`. */
-function journaledWrite(content: string, structuredPatch: unknown): AgentJournalRenderItem {
+/** The saved item of one call on /repo/a.txt whose result carries `structuredPatch`. */
+function journaledEdit(
+  name: string,
+  given: Record<string, unknown>,
+  structuredPatch: unknown
+): AgentJournalRenderItem {
   const written: AgentJournalItemBody[] = []
   const translator = createClaudeJournalTranslator({
     sink: {
@@ -75,7 +79,7 @@ function journaledWrite(content: string, structuredPatch: unknown): AgentJournal
       publish: () => {}
     }
   })
-  const input = { file_path: '/repo/a.txt', content }
+  const input = { file_path: '/repo/a.txt', ...given }
   const frame = { session_id: 'session', parent_tool_use_id: null }
   for (const message of [
     {
@@ -84,7 +88,7 @@ function journaledWrite(content: string, structuredPatch: unknown): AgentJournal
       uuid: 'call',
       message: {
         role: 'assistant',
-        content: [{ type: 'tool_use', id: 'write', name: 'Write', input }]
+        content: [{ type: 'tool_use', id: 'edit', name, input }]
       }
     },
     {
@@ -93,9 +97,9 @@ function journaledWrite(content: string, structuredPatch: unknown): AgentJournal
       uuid: 'result',
       message: {
         role: 'user',
-        content: [{ type: 'tool_result', tool_use_id: 'write', content: 'The file was updated.' }]
+        content: [{ type: 'tool_result', tool_use_id: 'edit', content: 'The file was updated.' }]
       },
-      tool_use_result: { type: 'update', filePath: input.file_path, content, structuredPatch }
+      tool_use_result: { filePath: input.file_path, structuredPatch }
     }
   ]) {
     translator.handle({ type: 'message', sessionId: 'orca', observedAt: 1_000, message })
@@ -103,9 +107,9 @@ function journaledWrite(content: string, structuredPatch: unknown): AgentJournal
   translator.dispose()
   const body = written.findLast((row) => row.kind === 'tool-call')
   if (!body) {
-    throw new Error('The Write was not journaled')
+    throw new Error('The edit was not journaled')
   }
-  return { itemId: 'write', revision: 1, sequence: 1, observedAt: 1_000, body }
+  return { itemId: 'edit', revision: 1, sequence: 1, observedAt: 1_000, body }
 }
 
 function editCardFile(item: AgentJournalRenderItem) {
@@ -114,7 +118,8 @@ function editCardFile(item: AgentJournalRenderItem) {
 }
 
 it("journals Claude's own diff for a Write over an existing file, and the edit card shows it", () => {
-  const item = journaledWrite('line 1\nline 2\nline 3\nline 4\nline five\nline 5b\nline 6\n', [
+  const content = 'line 1\nline 2\nline 3\nline 4\nline five\nline 5b\nline 6\n'
+  const item = journaledEdit('Write', { content }, [
     {
       oldStart: 4,
       oldLines: 3,
@@ -139,7 +144,8 @@ it('keeps a huge diff small enough for a phone row, with whole lines and the tru
   const row = (side: string, index: number) => `${side} ${index} ${'x'.repeat(100)}`
   const indexes = Array.from({ length: 1_500 }, (_, index) => index)
   const lines = indexes.flatMap((index) => [`-${row('old', index)}`, `+${row('new', index)}`])
-  const item = journaledWrite(indexes.map((index) => row('new', index)).join('\n'), [
+  const content = indexes.map((index) => row('new', index)).join('\n')
+  const item = journaledEdit('Write', { content }, [
     { oldStart: 1, oldLines: 1_500, newStart: 1, newLines: 1_500, lines }
   ])
   expect(storageVerdict(strictStorage(storedItem), item)).toBe('stored')
@@ -150,4 +156,24 @@ it('keeps a huge diff small enough for a phone row, with whole lines and the tru
   const shown = file?.lines.map((line) => `${line.kind === 'del' ? '-' : '+'}${line.text}`) ?? []
   expect(shown.length).toBeGreaterThan(200)
   expect(shown).toEqual(lines.slice(0, shown.length))
+})
+
+it('never lets the saved diff show less than the call itself does', () => {
+  const hunk = { oldStart: 1, oldLines: 2, newStart: 1, newLines: 2 }
+  const lines = [` ${'x'.repeat(60_000)}`, '-before', '+after']
+  const written = editCardFile(
+    journaledEdit('Write', { content: `${'x'.repeat(60_000)}\nafter\n` }, [{ ...hunk, lines }])
+  )
+  expect(written).toMatchObject({ added: 1, removed: 1, truncated: true })
+  expect(written?.lines.map((line) => line.text.length)).toEqual([2_000, 6, 5])
+
+  const side = (word: string) =>
+    Array.from({ length: 900 }, (_, index) => `${word} number ${index}`)
+  const [before, after] = [side('before'), side('after')]
+  const edited = editCardFile(
+    journaledEdit('Edit', { old_string: before.join('\n'), new_string: after.join('\n') }, [
+      { ...hunk, lines: [...before.map((line) => `-${line}`), ...after.map((line) => `+${line}`)] }
+    ])
+  )
+  expect(edited).toMatchObject({ added: 900, removed: 900, truncated: false })
 })

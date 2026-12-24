@@ -238,7 +238,7 @@ export function journalClaudeMessage(
     const seen = ctx.tools.get(result.toolUseId)
     const tool = seen ?? { id: result.toolUseId, name: 'tool', input: null }
     const resultIdentity = claudeToolIdentity(envelope.sessionId, result.toolUseId)
-    const editPatch = results.length === 1 ? claudeJournalEditPatch(message) : null
+    const editPatch = results.length === 1 ? claudeJournalEditPatch(message, tool.input) : null
     const resultBody = claudeToolBody({ tool, result, editPatch })
     const resultOptions = stamp(resultIdentity, resultBody)
     const written = { ...resultOptions, lifecycle: true }
