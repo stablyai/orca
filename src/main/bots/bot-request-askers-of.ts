@@ -9,12 +9,12 @@ import {
 import type { BotActingTurn, BotRequestActsFor } from './bot-request-asker'
 import { typedInOrcaByPerson, typedOnAnotherDevice, type PersonSends } from './bot-typed-in-orca'
 
-/** The turn's askers, and someone Orca can't name when a paired device it can't place as the owner
- *  typed in the turn, so the receiving bot never reads the request as the owner's. */
+/** The turn's askers, and someone Orca can't name when a paired device it can't place as the owner or
+ *  a teammate typed in the turn, so the receiving bot never reads the request as the owner's. */
 export function requestAskersOf(
-  turn: Pick<BotActingTurn, 'askers' | 'typedByAnother'>
+  turn: Pick<BotActingTurn, 'askers' | 'typedByUnnamed'>
 ): BotRequestAsker[] {
-  return turn.typedByAnother === true
+  return turn.typedByUnnamed === true
     ? distinctAskers([...turn.askers, { kind: 'unknown' }])
     : turn.askers
 }

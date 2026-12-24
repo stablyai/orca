@@ -13,9 +13,15 @@ import {
   type SshExecOptions
 } from '../../ssh/connection/ssh-exec-options'
 import { writeStringViaExecStdin } from '../../ssh/file-transfer/ssh-exec-stdin-file-transfer'
+import { POSIX_STDIN_COMMAND_SCRIPT } from '../../ssh/remote-exec/ssh-posix-command-wrapper'
 import { resolveWslInteropSpawnCwd } from '../execution/wsl-interop-spawn-directory'
 import { wrapWslCommandProcess } from '../execution/wsl-command-channel'
 import { WSL_COMMAND_LOOP_ARGV0, WSL_COMMAND_LOOP_SCRIPT } from '../execution/wsl-command-loop'
+import {
+  isWslRunningWitnessWanted,
+  onWslRunningWitnessDemandEnded,
+  registerWslRunningWitness
+} from '../execution/wsl-running-witness'
 import {
   createWslCommandLoopPool,
   type WslCommandLoopPoolOptions
@@ -34,7 +40,7 @@ import {
 } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-idle-exit'
 import type { WslOrcadHostTarget } from './wsl-orcad-host-target'
 import { pinnedWslHostLinuxUser } from './wsl-orcad-host-user'
-import { WslDistroNotRunningError } from './wsl-orcad-connection-errors'
+import { isNoBootRefusal } from './wsl-orcad-connection-errors'
 
 export type WslOrcadHostTransport = OrcadHostTransport & {
   getTarget(): WslOrcadHostTarget
@@ -42,9 +48,10 @@ export type WslOrcadHostTransport = OrcadHostTransport & {
   dispose(): void
   /**
    * Runs `check` right before every wsl.exe this transport (or one derived from it) starts; a throw
-   * refuses the spawn. Returns the unregister.
+   * refuses the spawn. Before that, the command that asks for the wsl.exe (its own, or a new loop's)
+   * awaits `prove` with when it asked (performance.now()). Returns the unregister.
    */
-  gateSpawns(check: () => void): () => void
+  gateSpawns(check: () => void, prove?: (requestedAt: number) => Promise<void>): () => void
 }
 
 export type WslOrcadHostTransportOptions = {
@@ -68,16 +75,7 @@ export type WslOrcadHostTransportOptions = {
   signal?: AbortSignal
 }
 
-/**
- * Reads the whole command from stdin, then runs it with stdin closed like a loop command. `$1` is
- * its byte count: a payload cut short (wsl.exe or the relay died mid-write) exits 99 unrun.
- * Why the trailing `.`: `$(...)` would strip trailing newlines and skew the count.
- */
-export const WSL_STDIN_COMMAND_SCRIPT =
-  'c=$(cat; printf .) || exit 99; c=${c%.}; ' +
-  '[ "$(printf %s "$c" | wc -c | tr -d \' \')" = "$1" ] || exit 99; ' +
-  'exec sh -c "$c" </dev/null'
-export const WSL_STDIN_COMMAND_ARGV0 = 'orca-wsl-stdin-exec'
+const WSL_STDIN_COMMAND_ARGV0 = 'orca-wsl-stdin-exec'
 
 /** Reuse loops for stdin-free probes; stdin consumers get dedicated wsl.exe children. WSL is a Linux host without SFTP, so transfers use exec. */
 export function createWslOrcadHostTransport(
@@ -98,6 +96,13 @@ export function createWslOrcadHostTransport(
     return commandLineLength([program, ...args]) <= MAX_COMMAND_LINE_CHARS
   }
   const spawnGates = new Set<() => void>()
+  const spawnProofs = new Set<(requestedAt: number) => Promise<void>>()
+  // Sequential, one anchor: a later proof reuses a probe an earlier one started after it.
+  const proveSpawn = async (requestedAt: number): Promise<void> => {
+    for (const prove of spawnProofs) {
+      await prove(requestedAt)
+    }
+  }
   const spawnWsl = (shellArgs: string[]) => {
     // Checked at the spawn itself: a command can wait (e.g. on a loop self-test) after its caller's
     // own check, and a stop heard meanwhile must not let this wsl.exe boot the distro again.
@@ -134,18 +139,24 @@ export function createWslOrcadHostTransport(
           // while idle or busy after it, may be a terminate. Why note here: the stop's own note
           // (holder exit, bridge) can land after the fallback or replacement spawn, or never. An
           // ungated (user) transport notes nothing: its next wsl.exe may boot the distro anyway.
-          // At most one note per loop: the fence then fails the command, and no-boot reconnects
-          // follow the supervisor's backoff. A guest whose loop always ends before answering
-          // (other than 97/98) has a wsl.exe that cannot start it, so a direct one fails too.
+          // At most one note per loop: it proves nothing, so the fence makes the fallback prove the
+          // distro runs first, and refuses it only if a running list omits it. A guest whose loop
+          // always ends before answering (other than 97/98) has a wsl.exe that cannot start it, so
+          // a direct one fails too.
           onUnrequestedLoopExit: () => {
             if (spawnGates.size > 0) {
               noteWslDistroMayHaveStopped(target.distro)
             }
           },
           spawnRefused: (error) =>
-            error instanceof WslDistroNotRunningError ||
-            (error instanceof Error && error.name === 'AbortError')
+            isNoBootRefusal(error) || (error instanceof Error && error.name === 'AbortError'),
+          proveSpawn: (requestedAt) => (spawnProofs.size > 0 ? proveSpawn(requestedAt) : null),
+          keepWarm: () => isWslRunningWitnessWanted(target.distro)
         })
+  // A live loop witnesses the distro runs while its unasked exit notes a stop: on a gated transport.
+  const unregisterWitness = loops
+    ? registerWslRunningWitness(target.distro, () => spawnGates.size > 0 && loops.hasWitnessLoop())
+    : null
   const open = async (
     shellArgs: string[],
     execOptions?: SshExecOptions,
@@ -153,6 +164,9 @@ export function createWslOrcadHostTransport(
   ): Promise<RemoteCommandChannel> => {
     if (execOptions?.signal?.aborted || options.signal?.aborted) {
       throw createSshOperationAbortError()
+    }
+    if (spawnProofs.size > 0) {
+      await proveSpawn(performance.now())
     }
     const child = spawnWsl(shellArgs)
     const channel = wrapWslCommandProcess(child)
@@ -201,7 +215,7 @@ export function createWslOrcadHostTransport(
               [
                 'sh',
                 '-c',
-                WSL_STDIN_COMMAND_SCRIPT,
+                POSIX_STDIN_COMMAND_SCRIPT,
                 WSL_STDIN_COMMAND_ARGV0,
                 String(Buffer.byteLength(line))
               ],
@@ -210,12 +224,30 @@ export function createWslOrcadHostTransport(
             )
       },
       // The base transport owns the loops; a fenced one shares them.
-      dispose: () => (fence ? undefined : loops?.dispose()),
+      dispose: () => {
+        if (!fence) {
+          // A held background fence keeps one loop as its dials' witness until the last fence ends.
+          if (loops?.dispose()) {
+            onWslRunningWitnessDemandEnded(target.distro, () => {
+              loops.releaseWarm()
+              unregisterWitness?.()
+            })
+          } else {
+            unregisterWitness?.()
+          }
+        }
+      },
       withCommandFence: (next) => build(next),
-      gateSpawns: (check) => {
+      gateSpawns: (check, prove) => {
         spawnGates.add(check)
+        if (prove) {
+          spawnProofs.add(prove)
+        }
         return () => {
           spawnGates.delete(check)
+          if (prove) {
+            spawnProofs.delete(prove)
+          }
         }
       },
       // Without systemd, nohup children die with wsl.exe; launch orcad in a new session.

@@ -1,10 +1,16 @@
 import { DiffTooLargeNotice } from '../diff/large-files/DiffTooLargeNotice'
 import { useTranslate } from '@/i18n/use-translate'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
-import type { GitDiffResult } from '../../../../../shared/git/diff/git-diff-compare-types'
 import { getDiffContentSignature } from '../diff/sections/diff-content-signature'
 import { DiffViewer, ImageDiffViewer, MarkdownPreview } from '../editor-lazy-views'
 import { ExternalFileChangeBanner } from '../external-changes/ExternalFileChangeBanner'
+import { EditorFileLoadErrorView } from '../loading/EditorFileLoadErrorView'
+import {
+  HOST_STARTED,
+  USER_RETRY,
+  type DiffContent,
+  type ReloadContentOptions
+} from '../loading/editor-panel-content-types'
 import {
   MarkdownPreviewPane,
   MarkdownPreviewSizeGate
@@ -32,7 +38,7 @@ export function EditorDiffFileSurface({
   reloadContent
 }: {
   activeFile: OpenFile
-  diffContent: GitDiffResult | undefined
+  diffContent: DiffContent | undefined
   editBuffer: string | undefined
   resolvedLanguage: string
   sideBySide: boolean
@@ -46,7 +52,7 @@ export function EditorDiffFileSurface({
   markdownDocuments: MarkdownDocumentsController
   onContentChange: (content: string) => void
   onSave: (content: string) => Promise<boolean>
-  reloadContent: (file: OpenFile) => void
+  reloadContent: (file: OpenFile, options?: ReloadContentOptions) => void
 }): React.JSX.Element {
   const t = useTranslate()
   if (!diffContent) {
@@ -57,7 +63,21 @@ export function EditorDiffFileSurface({
     )
   }
 
-  const isEditable = activeFile.diffSource === 'unstaged'
+  // The failed diff's text is the error message, which an editable diff could save into the file.
+  if (diffContent.loadError && editBuffer === undefined) {
+    return (
+      <EditorFileLoadErrorView
+        message={diffContent.loadError}
+        worktreeId={activeFile.worktreeId}
+        onRetry={() => reloadContent(activeFile, USER_RETRY)}
+        onHostStarted={() => reloadContent(activeFile, HOST_STARTED)}
+      />
+    )
+  }
+
+  const isEditable =
+    activeFile.diffSource === 'unstaged' &&
+    !(diffContent.kind === 'text' && diffContent.modifiedIsSymlink)
   if (diffContent.kind === 'binary') {
     if (diffContent.tooLarge) {
       return <DiffTooLargeNotice forConnection={diffContent.tooLargeForConnection} />
@@ -107,6 +127,7 @@ export function EditorDiffFileSurface({
         file={activeFile}
         currentContent={modifiedDiffContent}
         reloadContent={reloadContent}
+        readOnly={!isEditable}
       />
     ) : null
 
@@ -153,7 +174,8 @@ export function EditorDiffFileSurface({
   const diffViewer = (
     <DiffViewer
       // Refresh through modifiedModelKey; keying the widget by content would remount and flash on save.
-      key={`${viewStateScopeId}:${diffReloadNonce}`}
+      // DiffViewer wires edit tracking and save only at mount, so a file/symlink swap must remount it.
+      key={`${viewStateScopeId}:${diffReloadNonce}:${isEditable}`}
       modelKey={diffViewStateKey}
       modelOwnerKey={activeFile.id}
       viewStateId={viewStateScopeId}

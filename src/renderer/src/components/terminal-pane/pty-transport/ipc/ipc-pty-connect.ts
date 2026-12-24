@@ -249,7 +249,7 @@ function handleConnectError(
     return undefined
   }
   if (connectionId && options.sessionId && message.includes(SSH_PTY_CONNECTION_MISMATCH_MARKER)) {
-    // An unaddressable cross-connection ID is unverifiable, not expired; reattach recovery avoids cold-resuming a second agent onto a live transcript (docs/reference/ssh-execution-boundary.md).
+    // An unaddressable cross-connection ID is unverifiable, not expired; reattach recovery avoids cold-resuming a second agent onto a live transcript (docs/agents-md-refs/ssh-execution-boundary.md).
     return undefined
   }
   if (connectionId && message.includes('No PTY provider for connection')) {

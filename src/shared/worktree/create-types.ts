@@ -118,6 +118,8 @@ export type CreateWorktreeArgs = {
   approvedSetupHash?: string
   /** Earlier approvals for the repo that also match; see ApprovedSetupHashes. */
   approvedSetupHashes?: string[]
+  /** Desktop IPC only. An anchor approval never covers a linked checkout. */
+  companionSetupApprovals?: { repoId: string; sourcePath: string; hashes: string[] | 'all' }[]
   /** Per-create choice; omitted callers use the execution host's saved default. */
   setupOnly?: boolean
   sparseCheckout?: CreateSparseCheckoutRequest
@@ -201,6 +203,8 @@ export type CreateWorktreeResult = {
     startupPolicy: 'start-immediately' | 'wait-for-setup'
     state: 'running' | 'skipped' | 'not_configured' | 'spawn_failed'
     terminalHandle?: string
+    /** True when unapproved shared setup or default-tab commands were skipped for lack of host trust. */
+    unapprovedSharedSetupSkipped?: true
   }
   defaultTabs?: WorktreeDefaultTabsLaunch
   /** Setup and default-tab commands were skipped because the created branch's differ from the approved ones. */
@@ -227,6 +231,7 @@ export type WorktreeCreateBaseFallback = {
 }
 
 export type PreservedWorktreeBranch = {
+  cleanupId?: string
   branchName: string
   head?: string
   /** 'detached-commits': Orca created this branch to hold a detached checkout's unpushed commits;
@@ -250,6 +255,8 @@ export type RemoveWorktreeResult = {
   /** Why the local branch was deleted or kept. Additive, older hosts and unsettled removals omit it. */
   branchDeleteOutcome?: WorktreeBranchDeleteOutcome
   preservedBranch?: PreservedWorktreeBranch
+  /** Only hosts that enforce a runtime-qualified branch selector return this. */
+  preservedBranchRuntimeId?: string
   nestedPreservedBranches?: (PreservedWorktreeBranch & { worktreeId: string })[]
   /** Present only when an explicit waiver allowed removal despite an archive-hook failure (#19334). */
   archiveHookOverride?: ArchiveHookOverride

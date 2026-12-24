@@ -1,8 +1,6 @@
 import { botGroupCompletedReply, botGroupTurnEndFields } from '../../shared/bots/bot-group'
-import {
-  botGroupTurnContinued,
-  indexBotGroupTurnStretches
-} from '../../shared/bots/bot-group-journal'
+import { indexBotGroupTurnStretches } from '../../shared/bots/bot-group-journal'
+import { botGroupTurnContinued } from '../../shared/bots/bot-group-turn-operations'
 import type { BotGroupTakesOver } from '../../shared/bots/bot-group-turn-takeovers'
 import { isQuietBotResult } from '../../shared/bot-quiet-result'
 import type { BotGroupRuntime } from './bot-group-runtime'

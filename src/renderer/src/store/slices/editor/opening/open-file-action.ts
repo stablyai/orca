@@ -8,7 +8,6 @@ import {
   afterPendingTab,
   pendingTabGroupId
 } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
-import type { EditorGet, EditorSet } from '../types/editor-set-get'
 import type { EditorSlice } from '../types/editor-slice'
 import type { OpenFile } from '../types/open-file'
 import type { OpenFileOptions } from '../types/editor-files-slice'
@@ -16,10 +15,11 @@ import type { EditorOpenLinkIntent, EditorOpenResult } from '../types/editor-ope
 import { resolveEditorPreviewIntent } from '../tabs/editor-preview-tab-setting'
 import { resolveEditorOpenTargetGroupId } from '../tabs/editor-open-target-group'
 import { editorFileAliasCandidates, findEditorFileAlias } from './local-editor-file-alias'
+import type { AppStoreGet, AppStoreSet } from '../../../types'
 
 export function createOpenFileAction(
-  set: EditorSet,
-  get: EditorGet
+  set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<EditorSlice, 'openFile' | 'openFileForLink'> {
   const open = (
     file: Omit<OpenFile, 'id' | 'isDirty'>,
@@ -144,7 +144,8 @@ export function createOpenFileAction(
           current.activeFileIdByWorktree[workspaceId] === activeFile &&
           current.activeTabTypeByWorktree[workspaceId] === activeType &&
           current.activeGroupIdByWorktree[workspaceId] === group &&
-          current.activeWorktreeId === activeWorktree &&
+          (current.activeWorktreeId === activeWorktree ||
+            current.activeWorktreeId === workspaceId) &&
           current.getActiveTab(workspaceId)?.id === activeTab
         )
       }
