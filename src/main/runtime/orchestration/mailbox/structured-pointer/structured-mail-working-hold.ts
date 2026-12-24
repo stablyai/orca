@@ -75,10 +75,11 @@ export class StructuredMailWorkingHold<TWaiter extends OrchestrationMessageWaite
     const idle = card.sessionId === sessionId ? await this.idle(sessionId) : undefined
     const { host } = this.admission().deps
     if (idle === false && (await host.waitingCard?.(sessionId, card.operationId))) {
-      for (const message of selectOwnedMail(this.admission().deps, {
+      const passing = await selectOwnedMail(this.admission().deps, {
         ...selection,
         ...(host.writingAnswer?.(sessionId) ? { urgentOnly: true } : { types: ['escalation'] })
-      })) {
+      })
+      for (const message of passing ?? []) {
         offered.add(`${message.id}:${sessionId}`)
         const step = await admitStructuredMailCard(
           this.admission(),
@@ -93,7 +94,9 @@ export class StructuredMailWorkingHold<TWaiter extends OrchestrationMessageWaite
         }
       }
       // A question's card went in at once: the earlier card is still the one that waits.
-      this.ordinaryCard.set(mailboxHandle, card)
+      if (passing) {
+        this.ordinaryCard.set(mailboxHandle, card)
+      }
       return { held: true }
     }
     // An idle chat takes its waiting card next; one that reads idle while paused must not strand mail.
