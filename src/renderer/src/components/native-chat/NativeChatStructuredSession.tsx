@@ -11,6 +11,7 @@ import { useNativeChatSessionSwapState } from './pane/ownership/use-native-chat-
 import { useStructuredChatLiveSession } from './session/structured/use-structured-chat-live-session'
 import { NativeChatStructuredPromptCard } from './prompts/NativeChatStructuredPromptCard'
 import { NativeChatHistoryPlaceholder } from './host-access/NativeChatHistoryPlaceholder'
+import { useNativeChatFollowUps } from './follow-ups/native-chat-follow-ups'
 import { NativeChatSubagentTranscripts } from './subagents/NativeChatSubagentTranscripts'
 import { NativeChatSubagentSheetLayer } from './subagents/NativeChatSubagentSheetLayer'
 import { useStructuredNativeChatSubagents } from './subagents/use-structured-native-chat-subagents'
@@ -203,6 +204,13 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
     reveal: submits,
     sendBlockedReason: hostSendGate.sendBlockedReason ?? install.sendBlockedReason
   })
+  const followUps = useNativeChatFollowUps({
+    agent: activeAgent,
+    sessionId: props.sessionId,
+    controller,
+    transport,
+    focusComposer
+  })
   const continuation = useNativeChatInterruptedContinuation({
     ...controller,
     target: props.target,
@@ -317,7 +325,8 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
                                   structuredAttachments
                                   runtimeContext={imageRuntimeContext}
                                   deliveryNotices={deliveryNotices}
-                                  {...{ turnBot, botHome: bot.kickoff, timedRows, transport }}
+                                  botHome={bot.kickoff}
+                                  {...{ turnBot, timedRows, transport, followUps }}
                                   workerChip={<NativeChatWorkerChipSlot />}
                                 />
                               )}
