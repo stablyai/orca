@@ -6,6 +6,9 @@ export function notPendingMessage(branchName: string): string {
 
 export const FOLDER_WORKSPACE_MESSAGE = 'Folder workspaces do not have local Git branches.'
 
+export const PROTECTED_BRANCH_MESSAGE = 'Orca keeps the default branch.'
+export const DEFAULT_BRANCH_UNVERIFIED_MESSAGE = 'Could not check the default branch. Try again.'
+
 export const INVALID_BRANCH_NAME_MESSAGE = 'Invalid branch name'
 
 export function missingSavedCommitMessage(branchName: string): string {
@@ -29,6 +32,8 @@ export type PreservedBranchForceDeleteRefusalCode =
   | 'cleanup_not_pending'
   | 'branch_checked_out'
   | 'branch_moved'
+  | 'branch_protected'
+  | 'default_branch_unverified'
   | 'host_ambiguous'
   | 'project_unavailable'
   | 'runtime_unavailable'
@@ -74,6 +79,10 @@ export function classifyPreservedBranchForceDeleteRefusal(
       return 'missing_saved_commit'
     case checkedOutMessage(branchName):
       return 'branch_checked_out'
+    case PROTECTED_BRANCH_MESSAGE:
+      return 'branch_protected'
+    case DEFAULT_BRANCH_UNVERIFIED_MESSAGE:
+      return 'default_branch_unverified'
     case branchMovedMessage(branchName):
       return 'branch_moved'
     default:

@@ -48,10 +48,7 @@ function getPreservedBranchTitle(isWorkspace: boolean, reason: PreservedBranchRe
 // Force Delete discards the only ref holding the user's commits.
 function getPreservedBranchDescription(reason: PreservedBranchReason): string {
   if (reason === 'protected') {
-    return translate(
-      'workspaceDeletion.protectedBranchDescription',
-      'Orca keeps the default branch.'
-    )
+    return translate('workspaceDeletion.protectedBranchDescription', 'This branch is protected.')
   }
   if (reason === 'unverified') {
     return translate(

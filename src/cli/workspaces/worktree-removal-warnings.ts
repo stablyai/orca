@@ -51,7 +51,7 @@ export function printPreservedBranchWarning(result: PreservedBranchResult, json:
     if (reason === 'protected' || reason === 'unverified') {
       console.error(
         reason === 'protected'
-          ? `warning: kept default branch "${branchName}"`
+          ? `warning: kept protected branch "${branchName}"`
           : `warning: kept "${branchName}" because Git could not verify the default branch`
       )
       return

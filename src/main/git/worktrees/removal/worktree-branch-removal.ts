@@ -11,6 +11,8 @@ import { buildWorktreeAdminOptions } from './missing-worktree-registration-remov
 import {
   branchMovedMessage,
   checkedOutMessage,
+  DEFAULT_BRANCH_UNVERIFIED_MESSAGE,
+  PROTECTED_BRANCH_MESSAGE,
   INVALID_BRANCH_NAME_MESSAGE,
   missingSavedCommitMessage
 } from '../../../../shared/git/branches/preserved-branch-force-delete-refusal'
@@ -213,9 +215,7 @@ export async function forceDeleteLocalBranch(
   const protection = await defaultBranchProtection(repoPath, branchName, options)
   if (protection) {
     throw new Error(
-      protection === 'protected'
-        ? 'Orca keeps the default branch.'
-        : 'Could not check the default branch. Try again.'
+      protection === 'protected' ? PROTECTED_BRANCH_MESSAGE : DEFAULT_BRANCH_UNVERIFIED_MESSAGE
     )
   }
   await deleteUnprotectedBranch(repoPath, branchName, expectedHead, runGit, options)
