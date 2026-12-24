@@ -94,16 +94,32 @@ export function beginProjectRemoval(repo: LedgerRepo): () => void {
   return () => teardown.resolve()
 }
 
-/** Waits for removals at this location to settle, so chats never move while teardown still closes them by the old id. */
-export async function settledRemovedProjects(repo: LedgerRepo): Promise<RemovedProjectTombstone[]> {
+/** Waits for matching removals to settle, so chats never move while teardown still closes them by the old id. Same path, or same filesystem identity when the folder was renamed. */
+export async function settledRemovedProjects(
+  repo: LedgerRepo,
+  identity?: string | null
+): Promise<RemovedProjectTombstone[]> {
+  const matches = (tombstone: RemovedProjectTombstone): boolean =>
+    isRemovedProjectAtRepoLocation(tombstone, repo) ||
+    (identity != null &&
+      tombstone.kind === getRepoKind(repo) &&
+      tombstone.executionHostId === getRepoExecutionHostId(repo) &&
+      tombstone.identity === identity)
   await Promise.all(
     [...pendingRemovals]
       .filter((pending) => isRemovedProjectAtRepoLocation(pending.location, repo))
       .map((pending) => pending.settled)
   )
-  return [...removedProjects.values()].filter((tombstone) =>
-    isRemovedProjectAtRepoLocation(tombstone, repo)
+  let matched = [...removedProjects.values()].filter(matches)
+  const matchedIds = new Set(matched.map((tombstone) => tombstone.repoId))
+  const stillTearingDown = [...pendingRemovals].filter((pending) =>
+    matchedIds.has(pending.location.repoId)
   )
+  if (stillTearingDown.length > 0) {
+    await Promise.all(stillTearingDown.map((pending) => pending.settled))
+    matched = [...removedProjects.values()].filter(matches)
+  }
+  return matched
 }
 
 /** Once a removed project's chats were moved, it cannot be claimed again by another re-add. */

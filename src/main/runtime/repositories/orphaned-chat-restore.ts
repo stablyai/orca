@@ -22,13 +22,13 @@ type ProjectStore = ProjectRuntimeResolutionStore & {
 export async function restoreOrphanedChats(store: ProjectStore, repo: Repo): Promise<void> {
   try {
     // A removed id that is live again keeps its chats.
-    const candidates = (await settledRemovedProjects(repo)).filter(
+    const identity = await readProjectIdentity(repo)
+    const candidates = (await settledRemovedProjects(repo, identity)).filter(
       (tombstone) => !store.getRepo(tombstone.repoId)
     )
     if (candidates.length === 0) {
       return
     }
-    const identity = await readProjectIdentity(repo)
     // The re-added project may itself have been removed while we waited.
     if (!store.getRepo(repo.id)) {
       return

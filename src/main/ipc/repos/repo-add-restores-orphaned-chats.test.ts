@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, realpath, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp, realpath, rename, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { BrowserWindow, ipcMain } from 'electron'
@@ -133,6 +133,29 @@ describe('desktop re-add of a removed project (#40409)', () => {
     // A folder project's root id is `<repoId>::<path>`, which Orca records as a git-worktree location.
     expect(chats.locations()).toEqual([
       { workspaceId: `${repo.id}::${dir}`, workspaceKind: 'git-worktree' }
+    ])
+  })
+
+  it('a renamed folder re-added at its new path gets the old chats back (#79529)', async () => {
+    sandbox = await realpath(await mkdtemp(join(tmpdir(), 'orca-readd-')))
+    const oldDir = join(sandbox, 'old-name')
+    await mkdir(oldDir)
+    const store = createSqliteTestStore(Store, { dataFile: join(sandbox, 'profile', 'data.json') })
+    const chats = savedChatStore(`${OLD}::${oldDir}`)
+    const shown = new Promise<string[]>((resolve) => {
+      chatHost.current = { deps: { store: chats }, tabs: { rekeyWorkspaceLocations: resolve } }
+    })
+    beginProjectRemoval({ id: OLD, path: oldDir, kind: 'folder' })()
+    const newDir = join(sandbox, 'new-name')
+    await rename(oldDir, newDir)
+    registerHandlers(store)
+
+    await ipcHandlers.get('repos:add')?.(null, { path: newDir, kind: 'folder' })
+    const [repo] = store.getRepos()
+    expect(await shown).toEqual(['chat-1'])
+    expect(repo.id).not.toBe(OLD)
+    expect(chats.locations()).toEqual([
+      { workspaceId: `${repo.id}::${newDir}`, workspaceKind: 'git-worktree' }
     ])
   })
 })

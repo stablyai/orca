@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, realpath, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp, realpath, rename, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
@@ -6,6 +6,7 @@ import type { Repo } from '../../../shared/repository/repo-types'
 import {
   beginProjectRemoval,
   isRemovedProjectAtRepoLocation,
+  readProjectIdentity,
   settledRemovedProjects
 } from './removed-project-ledger'
 
@@ -67,6 +68,20 @@ describe('removed-project ledger', () => {
     const path = await checkout('d')
     beginProjectRemoval(project('old-d', path, remote))
     expect(await settledRemovedProjects(project(NEW, path, remote))).toEqual([])
+  })
+
+  it('matches a renamed folder by filesystem identity (#79529)', async () => {
+    const oldPath = await checkout('e')
+    const finish = beginProjectRemoval(project('old-e', oldPath))
+    const newPath = join(sandbox, 'e-renamed')
+    await rename(oldPath, newPath)
+    finish()
+    const identity = await readProjectIdentity(project(NEW, newPath))
+    const tombstones = await settledRemovedProjects(project(NEW, newPath), identity)
+    expect(tombstones.map((tombstone) => tombstone.repoId)).toEqual(['old-e'])
+    // Without an identity, or when the on-disk folder is a different one, a renamed path matches nothing.
+    expect(await settledRemovedProjects(project(NEW, newPath), null)).toEqual([])
+    expect(await settledRemovedProjects(project(NEW, newPath), `${identity}z`)).toEqual([])
   })
 })
 
