@@ -49,6 +49,11 @@ function getSharedClient(): UsageScanWorkerClient {
   return sharedClient
 }
 
+function getAntigravityClient(): UsageScanWorkerClient {
+  antigravityClient ??= new UsageScanWorkerClient({ workerFactory: defaultWorkerFactory })
+  return antigravityClient
+}
+
 export function scanClaudeUsageFilesViaWorker(
   worktrees: UsageScanWorktreeRef[],
   sourceCache: UsageSourceCacheRef,
@@ -106,9 +111,12 @@ export function scanAntigravityUsageFilesViaWorker(
   sourceCache: UsageSourceCacheRef,
   roots: Parameters<typeof scanAntigravityUsageOnWorker>[3]
 ): ReturnType<typeof scanAntigravityUsageOnWorker> {
-  antigravityClient ??= new UsageScanWorkerClient({ workerFactory: defaultWorkerFactory })
-  const client = antigravityClient
-  return scanAntigravityUsageOnWorker((body) => client.scan(body), worktrees, sourceCache, roots)
+  return scanAntigravityUsageOnWorker(
+    (body) => getAntigravityClient().scan(body),
+    worktrees,
+    sourceCache,
+    roots
+  )
 }
 
 /** Split source records on the worker; return only report JSON and whether migration occurred. */
@@ -116,6 +124,12 @@ export function splitUsageCacheFileViaWorker(
   request: UsageCacheSplitRequest
 ): Promise<UsageCacheSplitResult> {
   return getSharedClient().splitCacheFile(request)
+}
+
+export function splitAntigravityUsageCacheFileViaWorker(
+  request: UsageCacheSplitRequest
+): Promise<UsageCacheSplitResult> {
+  return getAntigravityClient().splitCacheFile(request)
 }
 
 export async function stopUsageScanWorker(): Promise<void> {

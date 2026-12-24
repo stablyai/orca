@@ -87,6 +87,50 @@ describe('scanAntigravityUsageFiles', () => {
     expect(again.sessions).toEqual(result.sessions)
   })
 
+  it('drops a step whose final counters are zero', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'agy-usage-'))
+    dirs.push(root)
+    await writeTranscript(join(root, '.gemini', 'antigravity-cli'), 'conv-a', [
+      response(1, { input_tokens: 10, output_tokens: 5 }),
+      response(1, { input_tokens: 0, output_tokens: 0 }),
+      response(2, { input_tokens: 1, output_tokens: 1 })
+    ])
+    const { sessions } = await scanAntigravityUsageFiles([], [], undefined, undefined, root)
+    expect(sessions[0]).toMatchObject({ eventCount: 1, totalTokens: 2 })
+  })
+
+  it('attributes a conversation by opening prompt only when one legacy history row matches', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'agy-usage-'))
+    dirs.push(root)
+    const home = join(root, '.gemini', 'antigravity-cli')
+    const timestamp = '2026-05-01T09:59:00.000Z'
+    const prompt = (content: string) => ({
+      source: 'USER_EXPLICIT',
+      type: 'USER_INPUT',
+      created_at: timestamp,
+      content
+    })
+    const usage = response(1, { input_tokens: 1, output_tokens: 1 })
+    await writeTranscript(home, 'unique', [prompt('fix the login'), usage])
+    await writeTranscript(home, 'ambiguous', [prompt('continue'), usage])
+    const rows = [
+      { display: 'fix the login', workspace: '/work/app', timestamp },
+      { display: 'continue', workspace: '/work/app', timestamp },
+      { display: 'continue', workspace: '/work/other', timestamp }
+    ]
+    await writeFile(
+      join(home, 'history.jsonl'),
+      rows.map((row) => `${JSON.stringify(row)}\n`).join('')
+    )
+
+    const { sessions } = await scanAntigravityUsageFiles([], [], undefined, undefined, root)
+    expect(
+      Object.fromEntries(
+        sessions.map((session) => [session.sessionId, session.primaryProjectLabel])
+      )
+    ).toEqual({ unique: 'work/app', ambiguous: 'Unknown location' })
+  })
+
   it('retries project attribution after a failed history read without reparsing settled files', async () => {
     const root = await mkdtemp(join(tmpdir(), 'agy-usage-'))
     dirs.push(root)

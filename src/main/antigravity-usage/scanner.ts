@@ -2,7 +2,12 @@ import { readdir, readFile, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { isSafeAntigravityConversationId } from '../antigravity/transcripts/antigravity-brain-paths'
-import { indexAntigravityHistory } from '../ai-vault/scanners/antigravity/antigravity-history-prompt'
+import {
+  findAntigravityPromptBucketWorkspace,
+  indexAntigravityHistory,
+  type AntigravityHistoryIndex
+} from '../ai-vault/scanners/antigravity/antigravity-history-prompt'
+import { readAntigravityOpeningPrompt } from '../ai-vault/scanners/antigravity/session-scanner-antigravity-parser'
 import { ANTIGRAVITY_INDEX_MAX_BYTES } from '../ai-vault/scanners/antigravity/session-scanner-antigravity-metadata'
 import {
   NodeFileReadTooLargeError,
@@ -72,7 +77,7 @@ export function parseAntigravityUsageLine(
   const inputTokens = count(entry.input_tokens) + cachedInputTokens
   const outputTokens = count(entry.output_tokens)
   const totalTokens = inputTokens + outputTokens
-  if (Number.isNaN(timestamp.getTime()) || totalTokens === 0) {
+  if (Number.isNaN(timestamp.getTime())) {
     return null
   }
   return {
@@ -132,17 +137,17 @@ async function listTranscripts(homes: string[]): Promise<Transcript[]> {
 }
 
 /** Null when the read failed; an absent or oversized history is a settled empty index. */
-async function readHistoryWorkspaces(home: string): Promise<Map<string, string | null> | null> {
+async function readHistory(home: string): Promise<AntigravityHistoryIndex | null> {
   try {
     const read = await readNodeFileWithinLimit(
       join(home, 'history.jsonl'),
       ANTIGRAVITY_INDEX_MAX_BYTES,
       { regularFileOnly: true }
     )
-    return indexAntigravityHistory(read.buffer.toString('utf8')).byId
+    return indexAntigravityHistory(read.buffer.toString('utf8'))
   } catch (error) {
     return isDefinitiveAbsence(error) || error instanceof NodeFileReadTooLargeError
-      ? new Map()
+      ? indexAntigravityHistory(null)
       : null
   }
 }
@@ -169,7 +174,7 @@ export async function scanAntigravityUsageFiles(
   const transcripts = await listTranscripts(await listAntigravityHomes(roots, userHome))
   const previousByPath = new Map(previousFiles.map((file) => [file.path, file]))
   const resolveWorktree = await createUsageWorktreeResolver(worktrees)
-  const historyByHome = new Map<string, ReturnType<typeof readHistoryWorkspaces>>()
+  const historyByHome = new Map<string, ReturnType<typeof readHistory>>()
   const processedFiles: AntigravityUsagePersistedFile[] = []
   for (const transcript of transcripts) {
     const previous = previousByPath.get(transcript.path)
@@ -193,12 +198,20 @@ export async function scanAntigravityUsageFiles(
 
   async function parseTranscript(transcript: Transcript): Promise<AntigravityUsagePersistedFile> {
     if (!historyByHome.has(transcript.home)) {
-      historyByHome.set(transcript.home, readHistoryWorkspaces(transcript.home))
+      historyByHome.set(transcript.home, readHistory(transcript.home))
     }
     const history = await historyByHome.get(transcript.home)!
     const resolvedCwd =
-      history?.get(transcript.id) ?? (await readAcpCwd(transcript.home, transcript.id))
-    const cwd = resolvedCwd ?? null
+      history?.byId.get(transcript.id) ?? (await readAcpCwd(transcript.home, transcript.id))
+    // Older history rows carry no conversation id; only the opening prompt links them.
+    const cwd =
+      resolvedCwd ??
+      (history?.hasPromptOnlyEntries && !history.byId.has(transcript.id)
+        ? findAntigravityPromptBucketWorkspace(
+            await readAntigravityOpeningPrompt(transcript.path),
+            history.byPrompt
+          )
+        : null)
     // A step rewritten after streaming keeps only its final counters.
     const byStep = new Map<string | number, AntigravityUsageAttributedEvent>()
     let ordinal = 0
@@ -214,7 +227,7 @@ export async function scanAntigravityUsageFiles(
       mtimeMs: transcript.mtimeMs,
       size: transcript.size,
       ...(history === null || resolvedCwd === undefined ? { attributionIncomplete: true } : {}),
-      ...aggregation.aggregate([...byStep.values()])
+      ...aggregation.aggregate([...byStep.values()].filter((event) => event.totalTokens > 0))
     }
   }
 
