@@ -36,7 +36,7 @@ import {
   openCodeGenerationLauncherBoundary,
   mergeOpenCodeGenerationArgs
 } from '../../../text-generation/launch/opencode-generation-command'
-import { POLYTOKEN_TEXT_FACET } from './polytoken-text-facet'
+import { polytokenTextFacet } from './polytoken-text-facet'
 import { buildAntigravityGenerationInput } from '../../../text-generation/output/antigravity-generation-stream'
 
 // Share pure request/prompt-to-spawn validation and argv planning between local main and SSH JSON-RPC generators.
@@ -258,11 +258,7 @@ export function planCommitMessageGeneration(
           }
         : {}),
       ...(input.agentId === 'polytoken'
-        ? {
-            taskFiles: [
-              { ...POLYTOKEN_TEXT_FACET, argIndex: generationArgs.indexOf('--facets-dir') + 1 }
-            ]
-          }
+        ? { taskFiles: [polytokenTextFacet(merged.generatedArgs, merged.prefixArgs.length)] }
         : {}),
       ...(systemPromptArgIndex !== -1 && input.systemPrompt
         ? {

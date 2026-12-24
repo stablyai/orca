@@ -22,7 +22,12 @@ export function taskPolicyRecipeArgs(
     )
   }
   if (agent === 'polytoken') {
-    return compactRecipeOptions(args, ['--facet', '--facets-dir'])
+    // A wrapper's -- starts the CLI invocation; a recipe's -- ends option parsing.
+    const start = options.isPrefix ? args.indexOf('--') + 1 : 0
+    return [
+      ...args.slice(0, start),
+      ...compactRecipeOptions(args.slice(start), ['--facet', '--facets-dir'])
+    ]
   }
   if (agent === 'jcode') {
     return compactRecipeOptions(args, ['--tool-profile', '--tools'])

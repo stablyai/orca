@@ -1,3 +1,4 @@
+import { POLYTOKEN_TASK_DIRECTORY } from './polytoken-text-facet'
 import { parsePolytokenModelList } from './polytoken-model-list'
 import type { GenerationArgument } from './generation-argument'
 import {
@@ -138,7 +139,7 @@ export const COMMIT_MESSAGE_AGENT_SPECS: Partial<Record<TuiAgent, CommitMessageA
       '--facet',
       'orca-text',
       '--facets-dir',
-      '{task-directory}',
+      POLYTOKEN_TASK_DIRECTORY,
       ...(model && model !== 'default'
         ? ['--model', thinkingLevel ? `${model}(${thinkingLevel})` : model]
         : [])

@@ -1,5 +1,17 @@
+import type { GenerationArgument } from './generation-argument'
+
+export const POLYTOKEN_TASK_DIRECTORY = '{task-directory}'
+
+export function polytokenTextFacet(generated: readonly GenerationArgument[], prefixLength: number) {
+  const index = generated.indexOf(POLYTOKEN_TASK_DIRECTORY)
+  if (index === -1) {
+    throw new Error('Missing Polytoken task directory')
+  }
+  return { ...POLYTOKEN_TEXT_FACET, argIndex: prefixLength + index }
+}
+
 // exec otherwise inherits the user's facet, which may grant shell and write access.
-export const POLYTOKEN_TEXT_FACET = {
+const POLYTOKEN_TEXT_FACET = {
   name: 'orca-text.md',
   passDirectory: true,
   content: `---
