@@ -1,4 +1,4 @@
-import { expect, it, vi } from 'vitest'
+import { expect, it, onTestFinished, vi } from 'vitest'
 import type { BotGroupTurn } from '../../shared/bots/bot-group'
 import { botGroupRoomTimeline } from '../../shared/bots/bot-group-room-order'
 import { readBotGroupTranscript } from '../../shared/bots/bot-group-transcript'
@@ -19,6 +19,10 @@ const SCOUT = 'bot-group-member-release'
 const WRITER = 'bot-group-member-writer'
 
 function releaseRoom({ threadId, elsewhere }: { threadId?: string; elsewhere?: string }) {
+  vi.useFakeTimers({ toFake: ['Date'], now: 21 })
+  onTestFinished(() => {
+    vi.useRealTimers()
+  })
   const bots = {
     enabled: () => true,
     assertEnabled: () => {},
@@ -136,7 +140,7 @@ function releaseRoom({ threadId, elsewhere }: { threadId?: string; elsewhere?: s
     } as never)
     return store.operationMessage(operationId)!.id
   }
-  let clock = 20
+  const withdraw = (operationId: string) => groups.settleWithdrawnTurns(SCOUT, [operationId])
   /** Ends a member's turn, a tick after the one before it, with the operations that joined it. */
   const finish = async (
     sessionId: string,
@@ -149,8 +153,8 @@ function releaseRoom({ threadId, elsewhere }: { threadId?: string; elsewhere?: s
       role: 'assistant',
       blocks: [{ type: 'text', text }]
     })
-    clock += 1
-    const completedAt = clock
+    const completedAt = Date.now()
+    vi.setSystemTime(completedAt + 1)
     journal.mockResolvedValueOnce({
       snapshot: {
         items: items.map((item) =>
@@ -181,7 +185,7 @@ function releaseRoom({ threadId, elsewhere }: { threadId?: string; elsewhere?: s
     )
     return botGroupRoomTimeline(page.messages, page.replies).map((row) => row.id)
   }
-  return { store, post, workerMail, askWriter, answer, wake, finish, shown }
+  return { store, post, workerMail, askWriter, answer, wake, withdraw, finish, shown }
 }
 
 it.each([
@@ -248,6 +252,30 @@ it('leaves the reply last when the answer it asked for came while that turn stil
   expect(store.message(read)!.turns).toMatchObject([
     { operationId: 'read', reply: null, openerKeepsTurn: true, endedAt: 22 }
   ])
+  expect(await shown()).toEqual([
+    'post',
+    report,
+    asked,
+    read,
+    'later-post',
+    'newest-post',
+    'reply:report'
+  ])
+})
+
+it('leaves the reply last when the answer it asked for was withdrawn before its turn started', async () => {
+  const { post, workerMail, askWriter, answer, wake, withdraw, finish, shown } = releaseRoom({
+    elsewhere: 'thread-notes'
+  })
+  const report = wake(SCOUT, 'report', workerMail('worker_done'))
+  const question = askWriter('report')
+  const asked = wake(WRITER, 'writer-turn', question)
+  await finish(WRITER, 'writer-turn', 'Ready')
+  const read = wake(SCOUT, 'read', answer(question))
+  await withdraw('read')
+  post(undefined, 'newest-post')
+  await finish(SCOUT, 'report', 'Released.')
+
   expect(await shown()).toEqual([
     'post',
     report,

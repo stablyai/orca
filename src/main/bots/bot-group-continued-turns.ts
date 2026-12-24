@@ -51,7 +51,7 @@ export function settleContinuedGroupTurns(
     }
     const row = rows.find((item) => item.body.kind === 'turn')
     const said = botGroupCompletedReply(rows)?.text ?? null
-    const end = row?.body.kind === 'turn' ? botGroupTurnEndFields(row.body) : {}
+    const end = row ? botGroupTurnEndFields(row) : {}
     const settled = {
       ...turn,
       reply: said && !isQuietBotResult(said) ? said : null,

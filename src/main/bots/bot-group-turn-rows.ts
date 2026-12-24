@@ -16,8 +16,8 @@ const BOT_GROUP_PAGE_REPLY_LIMIT = 4_000
 
 /** Keep archived journals behind turnRows while preserving old records' reply and end summaries. */
 function presentBotGroupPageTurn({ frozenItems, ...turn }: BotGroupTurn): BotGroupTurn {
-  const lifecycle = frozenItems?.find((item) => item.body.kind === 'turn')?.body
-  if (frozenItems && lifecycle?.kind === 'turn' && lifecycle.state !== 'running') {
+  const lifecycle = frozenItems?.find((item) => item.body.kind === 'turn')
+  if (frozenItems && lifecycle?.body.kind === 'turn' && lifecycle.body.state !== 'running') {
     const end = botGroupTurnEndFields(lifecycle)
     if (turn.reply === undefined) {
       turn.reply = botGroupCompletedText(frozenItems)

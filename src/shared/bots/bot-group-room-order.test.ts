@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest'
 import { botGroupRoomTimeline } from './bot-group-room-order'
-import type { BotGroupMessage, BotGroupPostedReply } from './bot-group-schema'
+import type { BotGroupMessage, BotGroupPostedReply, BotGroupTurn } from './bot-group-schema'
+import { botGroupTurnEndFields } from './bot-group-turn-end'
 
 const line = (
   id: string,
@@ -112,4 +113,38 @@ it('keeps the order of hand-offs saved without a link to their turn', () => {
     'report',
     'writer'
   ])
+})
+
+it('places a turn that never ran by when its line was added', () => {
+  const dead = (id: string, sequence: number, end: Pick<BotGroupTurn, 'error' | 'revoked'>) => ({
+    ...line(id, sequence, ['asks']),
+    turns: [{ ...turn(id), reply: undefined, ...end }]
+  })
+  const messages = [
+    line('post', 1),
+    line('asks', 2, ['earlier'], 20),
+    dead('errored', 3, { error: 'Not started' }),
+    dead('revoked', 4, { revoked: true }),
+    line('later-post', 5),
+    dead('errored-after', 30, { error: 'Not started' })
+  ]
+  expect(shown(messages, [posted('asks', 5, 20)])).toEqual([
+    'post',
+    'asks',
+    'errored',
+    'revoked',
+    'later-post',
+    'asks',
+    'errored-after'
+  ])
+})
+
+it('dates the end of a turn whose row could not prove one', () => {
+  const row = {
+    body: { kind: 'turn', turnId: 'cut', state: 'unverifiable', startedAt: 10 },
+    observedAt: 10
+  } as const
+  expect(botGroupTurnEndFields({ ...row, recoveredAt: 40 }).endedAt).toBe(40)
+  expect(botGroupTurnEndFields(row).endedAt).toBe(10)
+  expect(botGroupTurnEndFields({ ...row, body: { ...row.body, state: 'running' } })).toEqual({})
 })

@@ -215,7 +215,7 @@ async function settleReply(
           itemId: row.itemId,
           completed: row.body.state === 'completed',
           turnId: row.body.turnId,
-          ...botGroupTurnEndFields(row.body)
+          ...botGroupTurnEndFields(row)
         }
       : null
   // A person post that joined a turn a person's post opened takes its reply from there on.

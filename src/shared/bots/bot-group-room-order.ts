@@ -85,7 +85,12 @@ export function botGroupRoomTimeline(
     if (!ranks.length) {
       continue
     }
-    const end = Math.max(...message.turns.map(({ endedAt }) => endedAt ?? Infinity))
+    const end = Math.max(
+      ...message.turns.map(
+        ({ endedAt, error, revoked }) =>
+          endedAt ?? (error !== undefined || revoked ? message.createdAt : Infinity)
+      )
+    )
     // A turn that had ended when a reply was posted is not news below that reply.
     const latest = latestBefore(ranks, end)
     if (latest >= 0) {

@@ -79,7 +79,7 @@ export async function completedGroupReplies(
   for (const [operationId, { items, continuedBy, openerKeepsTurn }] of read) {
     const row = items.find((item) => item.body.kind === 'turn' && item.body.state !== 'running')
     if (replies.has(operationId) || row) {
-      const end = row?.body.kind === 'turn' ? botGroupTurnEndFields(row.body) : {}
+      const end = row ? botGroupTurnEndFields(row) : {}
       settled.set(operationId, {
         reply: replies.get(operationId) ?? null,
         ...(continuedBy ? { continuedBy } : {}),
