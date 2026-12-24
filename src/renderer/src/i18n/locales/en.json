@@ -422,7 +422,8 @@
     "workspaceDelete": {
       "startFailed": "Couldn't start the delete",
       "startFailedDetail": "Nothing was deleted. Try again."
-    }
+    },
+    "workspaceChangeNotSaved": "Couldn't save the change. Try again."
   },
   "app": {
     "saving": {
@@ -28806,6 +28807,9 @@
         "keyring": "API key saved by Vibe in the system keyring",
         "oidc": "Vibe browser sign-in"
       }
+    },
+    "switchSessions": {
+      "notChecked": "Couldn't check for running {{agent}} sessions. Any still running stay on the previous account until you restart them."
     }
   },
   "fileSearch": {
@@ -36436,5 +36440,8 @@
     "noticeSettingsLink": "Settings › Agents",
     "turnOff": "Turn off",
     "gotIt": "Got it"
+  },
+  "links": {
+    "openRequestFailed": "Orca couldn't open that. Try again."
   }
 }
