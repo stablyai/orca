@@ -21,11 +21,14 @@ import {
   hookServerSettings,
   localAgentHookFilter
 } from '../installation/agent-hook-host-settings'
-import type { OpenCodeBinderLoopDeps } from './server-opencode-binder'
+import type { OpenCodeBinderLoopDeps } from './opencode-session-binding-loop'
 
 class FixtureServer extends AgentHookServer {
   constructor() {
     super()
+    const loop = this.openCodeSessionBinding
+    const runRound = loop.runRound.bind(loop)
+    loop.runRound = () => (this.round = runRound())
     this.binder({
       dbPath: () => ':memory:',
       listSessions: async () => [],
@@ -34,7 +37,7 @@ class FixtureServer extends AgentHookServer {
     })
   }
   binder(deps: Partial<OpenCodeBinderLoopDeps>) {
-    this._setOpenCodeBinderDepsForTests(deps)
+    this.openCodeSessionBinding.setDepsForTests(deps)
   }
   replay(record: SpoolRecord) {
     return this.ingestSpoolRecord(record)
@@ -46,10 +49,6 @@ class FixtureServer extends AgentHookServer {
     return this.canonicalStatusStore.getParent(subject)?.status
   }
   round?: Promise<number>
-  protected override runOpenCodeBinderRoundOnce() {
-    this.round = super.runOpenCodeBinderRoundOnce()
-    return this.round
-  }
 }
 
 const settings = (...selectedHookIds: AgentHookWriteTarget[]) => ({

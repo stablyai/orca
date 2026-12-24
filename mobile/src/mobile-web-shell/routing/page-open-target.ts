@@ -2,6 +2,7 @@ import { useEffect, useEffectEvent, useMemo, useState } from 'react'
 import { useRecordedPageSession } from '../../navigation/restore/launch-place-session'
 import {
   MOBILE_WEB_PAGE_VERSION_CLEARS_OPEN_INTENT,
+  MOBILE_WEB_PAGE_VERSION_CLEARS_PANE_INTENT,
   MOBILE_WEB_PAGE_VERSION_OPENS_TARGETS
 } from '../../transport/web-bundle/mobile-web-bundle-compat'
 import { acceptsWorkspacePeerHref } from '../bridge/page-lifecycle/workspace-peer-route-support'
@@ -122,6 +123,18 @@ export function usePageOpenTarget(args: {
       // Any `open` the page took, restored or tapped since, is newer than the place to restore.
       if (param === BRIDGE_OPEN_ROUTE_PARAM) {
         setRestore(null)
+      }
+      // Earlier pages only acknowledge the pane itself.
+      if (
+        param === 'paneKey' &&
+        pageVersion !== null &&
+        pageVersion < MOBILE_WEB_PAGE_VERSION_CLEARS_PANE_INTENT &&
+        route.params?.expectedBotRuntimeId &&
+        route.params.paneKey === value &&
+        route.params.paneIntent
+      ) {
+        args.onRouteParamClear?.('paneIntent', route.params.paneIntent)
+        return
       }
       args.onRouteParamClear?.(param, value)
     }
