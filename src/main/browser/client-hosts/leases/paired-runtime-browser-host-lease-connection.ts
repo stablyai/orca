@@ -8,7 +8,6 @@ import {
   BROWSER_CLIENT_PAGE_METADATA_RUNTIME_CAPABILITY,
   BROWSER_CLIENT_POPUP_STATE_RUNTIME_CAPABILITY
 } from '../../../../shared/browser/runtime/browser-runtime-capabilities'
-import '../../../../shared/remote-runtime/requests/remote-runtime-request-socket'
 import { subscribePreparedRemoteRuntimeTransport } from '../../../ipc/runtime-environments/shared-host-folder-scope'
 import type {
   RemoteRuntimeTransportSubscription,

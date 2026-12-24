@@ -119,7 +119,7 @@ export abstract class RuntimeConstructionServices extends RuntimeAgentStatusRead
   protected abstract readLiveTerminalLogicalScreenLines(ptyId?: string | null): string[] | null
   protected abstract readCaughtUpRuledScreen(ptyId: string): RuledScreen | null
   protected abstract readCaughtUpComposerTypedText(ptyId: string): string | null
-  protected abstract readScreenClearingBlockedTailForPty(ptyId: string): string | null
+  protected abstract readScreenClearingBlockedTailForPty(ptyId: string, tail: string): string | null
   protected abstract isAgentSettledForDelivery(ptyId: string): boolean
   protected abstract readRuledScreen(ptyId: string | null | undefined): RuledScreen | null
   abstract getPtyOutputSequence(ptyId: string): number
