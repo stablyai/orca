@@ -198,13 +198,22 @@ OUTPUT = "zxdg_output_manager_v1"
 
 
 def normalize_app(name):
-    return re.sub(r"[^a-z0-9]", "", name.casefold().removesuffix(".desktop"))
+    return name.casefold().removesuffix(".desktop")
 
 
 def matches_app(app_id, names):
-    # Desktop app IDs often include a reverse-DNS prefix.
-    variants = {normalize_app(app_id), normalize_app(app_id.removesuffix(".desktop").split(".")[-1])}
-    return bool((variants - {""}).intersection(normalize_app(name) for name in names if name))
+    identity = normalize_app(app_id)
+    if not identity:
+        return False
+    for name in names:
+        candidate = normalize_app(name)
+        if candidate == identity:
+            return True
+        # Desktop IDs with a namespace require a full match, never just their final component.
+        if "." not in identity and "." not in candidate:
+            if re.sub(r"[ _-]", "", candidate) == re.sub(r"[ _-]", "", identity):
+                return True
+    return False
 
 
 def app_names(name, pid):
@@ -213,6 +222,14 @@ def app_names(name, pid):
         names.append(os.path.basename(os.readlink(f"/proc/{pid}/exe")))
         with open(f"/proc/{pid}/comm", encoding="utf-8") as stream:
             names.append(stream.read().strip())
+    except OSError:
+        pass
+    try:
+        with open(f"/proc/{pid}/environ", "rb") as stream:
+            for entry in stream.read(1024 * 1024).split(b"\0"):
+                key, _, value = entry.partition(b"=")
+                if key in (b"GIO_LAUNCHED_DESKTOP_FILE", b"FLATPAK_ID") and value:
+                    names.append(os.path.basename(os.fsdecode(value)))
     except OSError:
         pass
     return names
@@ -255,7 +272,8 @@ def target_window(connection, names, title):
 
 def capture_ready():
     with Wayland() as connection:
-        return all(name in connection.globals for name in (WINDOW_LIST, SOURCE, CAPTURE, "wl_shm"))
+        return (all(name in connection.globals for name in (WINDOW_LIST, SOURCE, CAPTURE, "wl_shm"))
+                and all(connection.globals.get(name, (0, 0))[1] >= 2 for name in (WINDOW_INFO, OUTPUT)))
 
 
 def geometry_ready():
@@ -264,7 +282,7 @@ def geometry_ready():
                    for name, version in ((WINDOW_LIST, 1), (WINDOW_INFO, 2), (OUTPUT, 2)))
 
 
-def window_geometry(names, title):
+def window_geometry(names, title, pointer=False, screenshot=False):
     with Wayland() as connection:
         target, info = target_window(connection, names, title)
         # The compositor supplies an output-relative logical rectangle and active state.
@@ -295,8 +313,17 @@ def window_geometry(names, title):
         connection.sync()
         connection.wait(lambda: bool(geometry) or bool(state))
         connection.sync()
-        if len(geometry) != 1 or 2 not in state or 1 in state:
-            raise RuntimeError("the COSMIC target must be active and contained on one output")
+        if 2 not in state or 1 in state:
+            raise RuntimeError("the COSMIC target must be active")
+        if not pointer and not screenshot:
+            return info["identifier"]
+        if screenshot:
+            dimensions = {rect[2:] for rect in geometry.values()}
+            if len(dimensions) != 1:
+                raise RuntimeError("COSMIC window logical dimensions are ambiguous")
+            return info["identifier"], dimensions.pop()
+        if len(geometry) != 1:
+            raise RuntimeError("the COSMIC target must be contained on one output for pointer input")
         output, rect = next(iter(geometry.items()))
         metrics = outputs.get(output, {})
         position, size = metrics.get("logical_position"), metrics.get("logical_size")
@@ -308,9 +335,11 @@ def window_geometry(names, title):
         return info.get("identifier"), rect, position, size
 
 
-def capture(names, title):
+def capture(names, title, identifier):
     with Wayland() as connection:
-        target, _ = target_window(connection, names, title)
+        target, info = target_window(connection, names, title)
+        if info["identifier"] != identifier:
+            raise RuntimeError("COSMIC capture target changed")
         source_manager = connection.bind(SOURCE, 1)
         source = connection.request(source_manager, 0, "no", (None, target), "ext_image_capture_source_v1")
         manager = connection.bind(CAPTURE, 1)
@@ -371,6 +400,7 @@ class RemoteDesktop:
         self.pointer = pointer
         self.session = None
         self.streams = []
+        self.delivery_started = False
         self.owner = self.call("org.freedesktop.DBus", "GetNameOwner", "(s)", (self.SERVICE,), "(s)",
                                "/org/freedesktop/DBus", "org.freedesktop.DBus")[0]
         self.deadline = time.monotonic() + 15
@@ -437,6 +467,7 @@ class RemoteDesktop:
             else:
                 self.key(0, False)
             time.sleep(2)
+            self.delivery_started = False
             return self
         except BaseException:
             self.close()
@@ -454,6 +485,8 @@ class RemoteDesktop:
         self.close()
 
     def notify(self, method, signature, *args):
+        # The caller cannot know whether a failed D-Bus reply happened before or after delivery.
+        self.delivery_started = True
         self.call(self.DESKTOP, method, "(oa{sv}" + signature + ")", (self.session, {}, *args))
 
     def output_stream(self, position, size):

@@ -58,15 +58,24 @@ class PortalFileTest(unittest.TestCase):
 
 
 class CosmicTargetTest(unittest.TestCase):
+    def test_pointer_and_typing_fail_before_delivery_when_out_of_bounds(self):
+        runtime.require_cosmic_pointer_point((99, 79), (20, 30, 100, 80))
+        with self.assertRaisesRegex(RuntimeError, "outside the COSMIC"):
+            runtime.require_cosmic_pointer_point((100, 79), (20, 30, 100, 80))
+        with self.assertRaisesRegex(RuntimeError, "no input was sent"):
+            runtime.require_cosmic_key_budget(600, time.monotonic() + 25)
+
     def test_window_and_monitor_must_match_before_input(self):
         windows = {
             1: {"title": "Editor", "app_id": "org.example.Editor", "identifier": "one"},
             2: {"title": "Editor", "app_id": "org.example.Other", "identifier": "two"},
         }
-        self.assertEqual(cosmic_wayland.match_window(windows, ["Editor"], "Editor")[0], 1)
-        windows[3] = {"title": "Editor", "app_id": "org.example.Editor", "identifier": "three"}
+        self.assertEqual(cosmic_wayland.match_window(windows, ["org.example.Editor"], "Editor")[0], 1)
         with self.assertRaisesRegex(RuntimeError, "no single COSMIC window"):
             cosmic_wayland.match_window(windows, ["Editor"], "Editor")
+        windows[3] = {"title": "Editor", "app_id": "org.example.Editor", "identifier": "three"}
+        with self.assertRaisesRegex(RuntimeError, "no single COSMIC window"):
+            cosmic_wayland.match_window(windows, ["org.example.Editor"], "Editor")
 
         remote = object.__new__(cosmic_wayland.RemoteDesktop)
         remote.streams = [(4, {"source_type": 1, "position": (0, 0), "size": (1280, 800)})]

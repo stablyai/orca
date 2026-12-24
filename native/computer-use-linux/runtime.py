@@ -1352,7 +1352,10 @@ def capture_cosmic_png(bounds, request, app, window):
     if GdkPixbuf is None or GLib is None or bounds is None:
         return screenshot_failure("COSMIC window capture requires GdkPixbuf and accessibility bounds")
     try:
-        width, height, pixels = cosmic_backend().capture(cosmic_window_names(app), name_of(window))
+        before = cosmic_screenshot_target(app, window, bounds)
+        width, height, pixels = cosmic_backend().capture(cosmic_window_names(app), name_of(window), before[0])
+        if cosmic_screenshot_target(app, window, Placement(app, window).bounds()) != before:
+            return screenshot_failure("COSMIC window changed during capture; retry")
         logical_width, logical_height = round(bounds.width), round(bounds.height)
         if (not within_capture_limit(logical_width, logical_height)
                 or min(logical_width, logical_height) <= 0
@@ -1595,7 +1598,7 @@ def handshake_response():
     is_wayland = wayland_session()
     cosmic_input = attempt(cosmic_input_ready, False)
     has_hotkey = cosmic_input or (shutil.which("xdotool") is not None and not is_wayland)
-    has_clipboard = any(shutil.which(command) for command in ("wl-copy", "xclip", "xsel"))
+    has_clipboard = cosmic_session() or any(shutil.which(command) for command in ("wl-copy", "xclip", "xsel"))
     has_screenshot = GdkPixbuf is not None and (
         attempt(wayland_screenshot_ready, False) if wayland_session() else Gdk is not None
     )
@@ -2571,15 +2574,12 @@ def insert_element_text(node, saved, value):
     return action
 
 
-def paste_text(value, paste_key=None):
+def paste_text(value):
     text = str(value)
     previous = read_clipboard()
     try:
         write_clipboard(text)
-        if paste_key is None:
-            hotkey("ctrl+v")
-        else:
-            paste_key()
+        hotkey("ctrl+v")
         # Why: X11 paste consumers may read the selection after the key event
         # returns, so keep the pasted text as the owner briefly before restore.
         time.sleep(CLIPBOARD_PASTE_SETTLE_SECONDS)
@@ -2650,13 +2650,26 @@ def set_value(node, value):
     return False
 
 
-def cosmic_target(app, window, pointer=False):
-    target = cosmic_backend().window_geometry(cosmic_window_names(app), name_of(window))
-    bounds = Placement(app, window).bounds()
-    if pointer and not same_size(Rect(*target[1]), bounds):
-        raise RuntimeError("COSMIC compositor geometry differs from the accessibility window; no input was sent")
+def cosmic_active_window(window):
+    # AT-SPI and the compositor must independently agree that the requested window is active.
+    attempt(window.clear_cache)
     if not has_state(window, Atspi.StateType.ACTIVE):
-        raise RuntimeError("window_not_focused: bring the COSMIC target window forward before sending input")
+        raise RuntimeError("window_not_focused: bring the COSMIC target window forward before capture or input")
+
+
+def cosmic_screenshot_target(app, window, bounds):
+    cosmic_active_window(window)
+    identifier, size = cosmic_backend().window_geometry(cosmic_window_names(app), name_of(window), screenshot=True)
+    if bounds is None or not same_size(Rect(0, 0, *size), bounds):
+        raise RuntimeError("COSMIC compositor geometry differs from the accessibility window")
+    return identifier, size
+
+
+def cosmic_target(app, window, pointer=False):
+    cosmic_active_window(window)
+    target = cosmic_backend().window_geometry(cosmic_window_names(app), name_of(window), pointer=pointer)
+    if pointer and not same_size(Rect(*target[1]), Placement(app, window).bounds()):
+        raise RuntimeError("COSMIC compositor geometry differs from the accessibility window; no input was sent")
     return target
 
 
@@ -2667,7 +2680,12 @@ def cosmic_remote(app, window, pointer=False):
     with backend.RemoteDesktop(session_bus(), Gio, GLib, pointer) as remote:
         if cosmic_target(app, window, pointer) != before:
             raise RuntimeError("window_not_focused: the COSMIC target changed during permission setup; no input was sent")
-        yield remote, before
+        try:
+            yield remote, before
+        except Exception as error:
+            if remote.delivery_started:
+                raise RuntimeError(f"window_not_focused: COSMIC input may already have been delivered; inspect state before retrying ({error})") from error
+            raise
 
 
 def cosmic_keysym(name):
@@ -2718,6 +2736,12 @@ def cosmic_send_key(send_key, key):
         time.sleep(0.04)
 
 
+def require_cosmic_key_budget(key_count, deadline):
+    # Include target revalidation, key down/up and pacing; reserve the remainder for cleanup.
+    if key_count * 0.25 > deadline - time.monotonic():
+        raise RuntimeError("COSMIC typing exceeds the remaining operation time; split text into smaller chunks; no input was sent")
+
+
 def cosmic_keyboard(app, window, tool, value):
     text_key = tool == "type_text" or (tool == "press_key" and len(key_name(value)) == 1)
     if tool == "hotkey":
@@ -2730,11 +2754,15 @@ def cosmic_keyboard(app, window, tool, value):
     else:
         keys, values = [], [cosmic_keysym({"\n": "Return", "\r": "Return", "\t": "Tab"}.get(character, character))
                             for character in value]
-    with cosmic_remote(app, window) as (remote, _):
+    require_cosmic_key_budget(len(values) + len(keys), cosmic_operation_deadline)
+    with cosmic_remote(app, window) as (remote, target):
         send_key = remote.key if text_key else remote.keycode
+        require_cosmic_key_budget(len(values) + len(keys), cosmic_operation_deadline)
         with cosmic_held(remote.keycode, keys):
             for key in values:
-                if not has_state(window, Atspi.StateType.ACTIVE):
+                if time.monotonic() >= cosmic_operation_deadline:
+                    raise RuntimeError("COSMIC input time budget expired")
+                if cosmic_target(app, window) != target:
                     raise RuntimeError("window_not_focused: the COSMIC target lost focus while sending keys")
                 cosmic_send_key(send_key, key)
 
@@ -2755,15 +2783,26 @@ def cosmic_local_point(placed, saved_element, x, y, node):
     return point
 
 
-def cosmic_pointer(app, window, operation, points):
+def require_cosmic_pointer_point(point, rect):
+    if not (0 <= point[0] < rect[2] and 0 <= point[1] < rect[3]):
+        raise RuntimeError("coordinate action target lies outside the COSMIC compositor window")
+
+
+def cosmic_pointer(app, window, operation, resolve_points):
     tool = operation["tool"]
     with cosmic_remote(app, window, pointer=True) as (remote, target):
         _, rect, position, size = target
         stream = remote.output_stream(position, size)
+        points = resolve_points()
+        for point in points:
+            require_cosmic_pointer_point(point, rect)
         start = points[0]
         def move(point):
             if cosmic_target(app, window, pointer=True) != target:
                 raise RuntimeError("window_not_focused: COSMIC target changed while sending pointer input")
+            require_cosmic_pointer_point(point, rect)
+            if time.monotonic() >= cosmic_operation_deadline:
+                raise RuntimeError("COSMIC input time budget expired")
             remote.move(stream, (rect[0] + point[0], rect[1] + point[1]))
         if tool == "click":
             button = {"left": 272, "right": 273, "middle": 274}.get(operation.get("mouse_button", "left"))
@@ -2799,7 +2838,12 @@ def cosmic_pointer(app, window, operation, points):
                 remote.button(272, False)
 
 
+cosmic_operation_deadline = 0.0
+
+
 def run_operation(operation):
+    global cosmic_operation_deadline
+    cosmic_operation_deadline = time.monotonic() + 25
     _x11_windows_by_pid.clear()
     tool = operation.get("tool")
     screenshot_request = None if operation.get("noScreenshot") else screenshot_request_of(operation)
@@ -2832,9 +2876,10 @@ def run_operation(operation):
 
     def pointer_input(what, hint, points, send):
         if cosmic_session():
-            target_points = points(Placement(app, window))
+            points(Placement(app, window))
             require_pointer_route(operation, what, hint)
-            cosmic_pointer(app, window, operation, target_points)
+            # As with X11, resolve coordinates again after the foreground transition.
+            cosmic_pointer(app, window, operation, lambda: points(Placement(app, window)))
             return
         points(Placement(app, window))  # Why first: a stale or off-window target is not a reason to ask for a raise.
         require_pointer_route(operation, what, hint)
@@ -2863,7 +2908,7 @@ def run_operation(operation):
         if action is None:
             pointer_input(
                 "this click", "Click an element by --element-index that has an accessibility action, or use set-value.",
-                lambda placed: [point_for(placed, saved, operation.get("x"), operation.get("y"), node)],
+                lambda placed: [point_for(placed, saved, operation.get("x"), operation.get("y"), find_element(app, saved) if cosmic_session() else node)],
                 lambda point: click_at(*point, operation.get("mouse_button", "left"), click_count, operation.get("modifiers")),
             )
             action = {"path": "synthetic", "actionName": None, "fallbackReason": "actionUnsupported"}
@@ -2886,7 +2931,7 @@ def run_operation(operation):
         if action is None:
             pointer_input(
                 "scrolling", "This view exposes no scroll bar or scrollable document to scroll in the background.",
-                lambda placed: [point_for(placed, saved, operation.get("x"), operation.get("y"), node)],
+                lambda placed: [point_for(placed, saved, operation.get("x"), operation.get("y"), find_element(app, saved) if cosmic_session() else node)],
                 lambda point: scroll_at(*point, operation.get("direction"), operation.get("pages")),
             )
             action = {"path": "synthetic", "actionName": "scroll", "fallbackReason": None}
@@ -2896,8 +2941,8 @@ def run_operation(operation):
         pointer_input(
             "dragging", "",
             lambda placed: [
-                point_for(placed, operation.get("fromElement"), operation.get("from_x"), operation.get("from_y"), from_node),
-                point_for(placed, operation.get("toElement"), operation.get("to_x"), operation.get("to_y"), to_node),
+                point_for(placed, operation.get("fromElement"), operation.get("from_x"), operation.get("from_y"), find_element(app, operation.get("fromElement")) if cosmic_session() else from_node),
+                point_for(placed, operation.get("toElement"), operation.get("to_x"), operation.get("to_y"), find_element(app, operation.get("toElement")) if cosmic_session() else to_node),
             ],
             drag_between,
         )
@@ -2940,15 +2985,8 @@ def run_operation(operation):
         if action is None:
             require_keyboard_focus(app, window, operation, "paste-text")
             if cosmic_session():
-                with cosmic_remote(app, window) as (remote, _):
-                    def paste_key():
-                        if not has_state(window, Atspi.StateType.ACTIVE):
-                            raise RuntimeError("window_not_focused: the COSMIC target lost focus before paste")
-                        with cosmic_held(remote.keycode, cosmic_modified_keys(["ctrl"])):
-                            cosmic_send_key(remote.keycode, cosmic_keycode("v"))
-                    paste_text(text, paste_key)
-            else:
-                paste_text(text)
+                raise RuntimeError("unsupported capability: COSMIC clipboard paste requires an accessible editable field; use type-text for synthetic input")
+            paste_text(text)
             action = {"path": "clipboard", "actionName": "paste", "fallbackReason": None, "verification": {"state": "unverified", "reason": "clipboard_paste"}}
     elif tool == "set_value":
         if not set_value(node, operation.get("value", "")):

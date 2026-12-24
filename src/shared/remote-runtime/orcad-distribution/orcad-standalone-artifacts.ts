@@ -44,6 +44,7 @@ const STANDALONE_COMMON_FILES: readonly string[] = [
   'browser-cookie-source-sites-worker-entry.js',
   'computer-sidecar.js',
   'computer-use-linux/runtime.py',
+  'computer-use-linux/cosmic_wayland.py',
   'computer-use-windows/runtime.ps1',
   'node_modules/emojibase-data/en/shortcodes/emojibase.json',
   'ripgrep/licenses/JEMALLOC-COPYING',
