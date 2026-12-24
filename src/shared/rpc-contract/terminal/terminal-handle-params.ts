@@ -195,7 +195,7 @@ export const TerminalSend = lazyZodSchema(() =>
       .optional(),
     // Why: terminal-generated replies are valid input but must not transfer the shared terminal floor.
     inputKind: z.enum(['query-reply']).optional(),
-    // Identify the driver; older clients fall back to the latest mobile actor (docs/mobile-presence-lock.md).
+    // Identify the driver; older clients fall back to the latest mobile actor.
     client: z
       .object({
         id: requiredString('Missing client ID'),
