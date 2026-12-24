@@ -87,6 +87,7 @@ describe('Windows Claude-compatible hook ownership', () => {
     { profile: 'C:\\Users\\Jane Doe', direct: true },
     { profile: 'C:\\Users\\José 李', direct: true },
     { profile: 'C:\\Users\\50% off', direct: true },
+    { profile: 'C:\\Users\\dev#1', direct: true },
     { profile: '\\\\server\\share\\dev', direct: true },
     { profile: 'C:\\Users\\Jane & Doe', direct: false },
     { profile: "C:\\Users\\O'Neil", direct: false }
