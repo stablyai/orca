@@ -54,10 +54,6 @@ let burstIntervalId: ReturnType<typeof setInterval> | null = null
 let burstTimeoutId: ReturnType<typeof setTimeout> | null = null
 let burstTerminal: unknown = null
 
-export function getRenderDesyncEvidence(): SentinelEvidence[] {
-  return evidence
-}
-
 export function sampleRenderDesyncOnce(
   measure: typeof measureDivergence = measureDivergence
 ): void {

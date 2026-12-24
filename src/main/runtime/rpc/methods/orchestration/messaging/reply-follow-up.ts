@@ -19,13 +19,14 @@ import { orchestrationCallerIdentity } from '../runs/run-scope'
 import { resolveReplyRecipient } from './recipient-routing'
 import type { TerminalAgentRecipient } from './session-recipient'
 import { creatorSession } from './bot-recipient'
+import { isBotAnswerTo } from './bot-request-outcome'
 import { partyReadsRoleMailbox } from '../../../../orchestration/addressing/role-mailbox-reader'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import type { StructuredMailFollowUp } from '../../../../orchestration/mailbox/structured-pointer/structured-mailbox-pointer-host-contract'
 
 /** What a view prints in place of `[Reply:]` for this reader, in reply's own order: a finished task's
  *  report offers its follow-up, mail reply would refuse the reader names the send that works, and
- *  status a bot got from another says there is nothing to answer. */
+ *  status a bot got from another, or a bot's answer to a request, says no reply is due. */
 export function replyFollowUp(
   runtime: OrcaRuntimeService,
   db: OrchestrationDb,
@@ -40,6 +41,10 @@ export function replyFollowUp(
   const refused = refusedReplyFollowUp(runtime, db, message, hintReplier(runtime, message, reader))
   if (refused) {
     return refused
+  }
+  // A reply hint on an answer sets two polite bots acknowledging each other without end (#51377).
+  if (message.reply_to && isBotAnswerTo(message.payload, message.reply_to)) {
+    return { kind: 'information', answer: message.id }
   }
   return db.getBotRequest(message.id)?.purpose === 'status' ? { kind: 'information' } : undefined
 }

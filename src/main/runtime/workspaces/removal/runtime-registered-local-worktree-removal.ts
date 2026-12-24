@@ -10,6 +10,7 @@ import type {
 } from '../../../../shared/worktree/removal/archive-hook-removal-gate'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { LocalProjectWorktreeGitOptions } from '../../../workspaces/execution-host/project-runtime-git-options'
+import { hasCheckoutOnlyArchiveHook } from '../../../workspace-hooks/checkout-only-archive-hook'
 import { getEffectiveHooksAsync } from '../../../workspace-hooks/hooks'
 import { getWorktreeSharedLinkPathsAsync } from '../../../git/worktrees/content-paths/worktree-shared-directories'
 import {
@@ -144,6 +145,8 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
         archiveHookRan = true
       }
     }
+  } else if (await hasCheckoutOnlyArchiveHook(repo, canonicalPath)) {
+    archiveHookSkipped = { reason: 'checkout-only' }
   }
 
   await assertStoredWorktreeCompanionsClean(

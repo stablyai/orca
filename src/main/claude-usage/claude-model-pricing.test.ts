@@ -1,6 +1,9 @@
-import { describe, expect, it } from 'vitest'
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, describe, expect, it } from 'vitest'
 import { estimateCostUsd, normalizeModelForPricing } from './claude-model-pricing'
-import { parseClaudeUsageRecord } from './transcript-record-parser'
+import { readClaudeUsageScanFile } from './transcript-record-parser'
 
 describe('normalizeModelForPricing zero-minor aliases', () => {
   it.each([
@@ -18,9 +21,19 @@ describe('normalizeModelForPricing zero-minor aliases', () => {
   })
 })
 
-it('prices a turn in Fast at the Fast rate of its model', () => {
-  const costOfTurn = (model: string, speed: string): number | null => {
-    const turn = parseClaudeUsageRecord(
+let folder: string | undefined
+afterEach(async () => {
+  if (folder) {
+    await rm(folder, { recursive: true, force: true })
+  }
+})
+
+it('prices a turn in Fast at the Fast rate of its model', async () => {
+  const transcripts = (folder = await mkdtemp(join(tmpdir(), 'orca-claude-pricing-')))
+  const costOfTurn = async (model: string, speed: string): Promise<number | null> => {
+    const transcript = join(transcripts, 'session.jsonl')
+    await writeFile(
+      transcript,
       JSON.stringify({
         type: 'assistant',
         sessionId: 'session',
@@ -38,18 +51,19 @@ it('prices a turn in Fast at the Fast rate of its model', () => {
         }
       })
     )
-    return turn && estimateCostUsd(turn.model, turn)
+    const [turn] = (await readClaudeUsageScanFile(transcript)).turns
+    return estimateCostUsd(turn.model, turn)
   }
 
-  expect(costOfTurn('claude-opus-5-5', 'standard')).toBeCloseTo(
+  expect(await costOfTurn('claude-opus-5-5', 'standard')).toBeCloseTo(
     (100 * 4 + 1_000 * 20 + 50_000 * 0.2 + 2_000 * 5 + 3_000 * 8) / 1_000_000,
     10
   )
-  expect(costOfTurn('claude-opus-5-5', 'fast')).toBeCloseTo(
+  expect(await costOfTurn('claude-opus-5-5', 'fast')).toBeCloseTo(
     (100 * 8 + 1_000 * 40 + 50_000 * 0.4 + 2_000 * 10 + 3_000 * 16) / 1_000_000,
     10
   )
-  expect(costOfTurn('claude-opus-4-7', 'fast')).toBeCloseTo(
+  expect(await costOfTurn('claude-opus-4-7', 'fast')).toBeCloseTo(
     (100 * 30 + 1_000 * 150 + 50_000 * 3 + 2_000 * 37.5 + 3_000 * 60) / 1_000_000,
     10
   )
