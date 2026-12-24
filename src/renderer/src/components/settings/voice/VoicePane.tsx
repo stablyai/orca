@@ -350,7 +350,9 @@ export function VoicePane({
                   refreshModelStates()
                 }}
                 onCleared={() => {
-                  if (selectedModel?.provider === 'deepgram') {
+                  // Another model may have been picked while the key was being cleared.
+                  const currentId = voiceSettingsRef.current.sttModel
+                  if (catalog.find((m) => m.id === currentId)?.provider === 'deepgram') {
                     updateVoiceSettings({ sttModel: '' })
                   }
                   refreshModelStates()

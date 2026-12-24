@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import type { SecretAtRestProtection } from '../../../../../shared/secure-storage/secret-at-rest-protection'
 import type { VoiceSettings } from '../../../../../shared/speech/speech-types'
@@ -33,6 +33,11 @@ export function DeepgramTranscriptionKeySettings({
   const [status, setStatus] = useState<DeepgramKeyStatus>({ configured: false, protection: null })
   const [draft, setDraft] = useState('')
   const [pending, setPending] = useState(false)
+  // The dialog can be dismissed mid-save, which also drops its request to select a model.
+  const setupRef = useRef(setup)
+  useEffect(() => {
+    setupRef.current = setup
+  }, [setup])
 
   useEffect(() => {
     let cancelled = false
@@ -61,7 +66,7 @@ export function DeepgramTranscriptionKeySettings({
       .saveDeepgramApiKey(draft)
       .then((next) => {
         setStatus(next)
-        onSaved(setup?.modelId ?? null)
+        onSaved(setupRef.current?.modelId ?? null)
         close()
         toast.success(t('components.settings.voice.deepgram.saved', 'Deepgram API key saved'))
       })

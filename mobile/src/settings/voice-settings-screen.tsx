@@ -386,7 +386,7 @@ export default function VoiceSettingsScreen({
           ) : null}
         </>
       )}
-      {enabled && setup ? (
+      {operations && enabled && setup ? (
         <VoiceDeepgramSection setup={setup} onChange={(change) => void configure(change)} />
       ) : null}
       <VoiceTranscribeOnSection />
