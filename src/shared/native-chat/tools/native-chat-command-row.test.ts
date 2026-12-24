@@ -29,6 +29,15 @@ describe('nativeChatCommandRow', () => {
     }
   })
 
+  it('keeps the command around a shell run inside another program', () => {
+    // Why: `docker exec web /bin/sh` was read as one shell path, hiding the container from details and Find.
+    const command = "docker exec web /bin/sh -c 'npm test'"
+    expect(nativeChatCommandRow('Bash', { command, description: 'Run tests' })).toMatchObject({
+      command,
+      detail: command
+    })
+  })
+
   it('never strips code that runs', () => {
     for (const command of [
       'cd "$(evil | sh)" && ls',
