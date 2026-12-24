@@ -287,10 +287,6 @@ export function usePhoneSlackSetup(props: {
     }
   }
 
-  useSlackAdminReturn(step, props.online, (teamId) =>
-    setUp(teamId, { unasked: true, admin: 'offer' })
-  )
-
   // Watches for the install while Slack's page is open: every 3 s for 10 minutes, and on return to the app.
   const expired = useLinkExpired(step.kind === 'ready' ? step.link.expiresAt : null)
   const watching = step.kind === 'orca' || (step.kind === 'ready' && step.opened && !expired)
@@ -299,6 +295,9 @@ export function usePhoneSlackSetup(props: {
   useEffect(() => (watching ? followInstall(refresh) : undefined), [watching, step, refresh])
 
   const shown = phoneSlackShownStep(step, slack.view, expired)
+  useSlackAdminReturn(shown, props.online, (teamId) =>
+    setUp(teamId, { unasked: true, admin: 'offer' })
+  )
   const allowedTeam = step.kind === 'orca' && shown.kind === 'adding' ? shown.teamId : null
   useEffect(() => {
     if (allowedTeam) {

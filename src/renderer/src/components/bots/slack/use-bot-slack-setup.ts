@@ -280,7 +280,7 @@ export function useBotSlackSetup(
       void setUp(allowedTeam, mounted.current, { unasked: true })
     }
   }, [allowedTeam, setUp])
-  useSlackAdminReturn(step, ({ teamId: waitingTeam, sharedAccountId }) =>
+  useSlackAdminReturn(shown, ({ teamId: waitingTeam, sharedAccountId }) =>
     setUp(waitingTeam, mounted.current, { sharedAccountId, unasked: true, admin: 'offer' })
   )
   const continueInSlack = (): void => {
