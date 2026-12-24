@@ -12,13 +12,12 @@ const NPM_SHIM = `@ECHO off\r\n"%~dp0\\node_modules\\@anthropic-ai\\claude-code\
 const PROMPT = 'first line\nsecond "quoted words" line\nC:\\last\\'
 
 // Why native: only a real batch file ends its arguments at the first newline.
-it.each(['powershell.exe', 'pwsh.exe'])(
+it.skipIf(process.platform !== 'win32').each(['powershell.exe', 'pwsh.exe'])(
   'never hands %s a multi-line prompt cut by a claude.cmd shim',
   async (powershell) => {
     const available =
-      process.platform === 'win32' &&
       spawnSync(powershell, ['-NoProfile', '-Command', 'exit 0'], { windowsHide: true }).status ===
-        0
+      0
     if (!available) {
       return
     }
