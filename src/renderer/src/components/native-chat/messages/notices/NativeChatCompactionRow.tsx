@@ -23,7 +23,7 @@ export function NativeChatCompactionRow({
   const rule = failed ? 'to-destructive/40' : 'to-foreground/25 dark:to-foreground/15'
   const Icon = failed ? AlertCircle : Minimize2
   return (
-    <div
+    <span
       role="separator"
       aria-label={sizes ? `${label} · ${sizes}` : label}
       title={detail}
@@ -52,6 +52,6 @@ export function NativeChatCompactionRow({
         aria-hidden
         className={cn('h-px w-7 shrink-0 bg-linear-to-l from-transparent rtl:bg-linear-to-r', rule)}
       />
-    </div>
+    </span>
   )
 }
