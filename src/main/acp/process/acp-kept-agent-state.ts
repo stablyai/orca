@@ -71,8 +71,10 @@ export type AcpKeptAgent = {
   earlierPromptId: number | null
   /** All earlier prompts the agent still owes or answers in the replay, oldest first. */
   earlierPromptIds: number[]
-  /** Every line the agent sent for that prompt is in the replay, so its turn reads as live. */
+  /** Every kept prompt's every line is in the replay, so an unbound turn can still read as live. */
   earlierPromptWhole: boolean
+  /** The earlier prompts whose every line the agent sent is in the replay. */
+  wholePromptIds: number[]
   /** The model picked since that start; null: the start's own. */
   modelId: string | null
 }
@@ -209,13 +211,9 @@ function readKeptAgent(child: RelayedProviderChild, sessionId?: string): AcpKept
     (request) =>
       request.method === PROMPT && (sessionId === undefined || request.sessionId === sessionId)
   )
-  const unanswered = matching.filter((request) => request.answered !== true)
-  const prompts =
-    sessionId === undefined
-      ? matching.slice(-1)
-      : unanswered.length >= 2
-        ? unanswered.slice(-2)
-        : matching.slice(-2)
+  // Answered prompts are listed before the ones still owed, so the newest owed come last. A
+  // prompt-steered session keeps every one: each message on the wire binds its own.
+  const prompts = sessionId === undefined ? matching.slice(-1) : matching
   const earlierPromptIds = prompts
     .map((request) => request.id)
     .filter((id): id is number => typeof id === 'number')
@@ -240,7 +238,11 @@ function readKeptAgent(child: RelayedProviderChild, sessionId?: string): AcpKept
       .map((entry) => entry.update),
     earlierPromptId: earlierPromptIds.at(-1) ?? null,
     earlierPromptIds,
-    earlierPromptWhole: prompts[0]?.replayedWhole === true,
+    earlierPromptWhole:
+      prompts.length > 0 && prompts.every((prompt) => prompt.replayedWhole === true),
+    wholePromptIds: prompts.flatMap((request) =>
+      request.replayedWhole === true && typeof request.id === 'number' ? [request.id] : []
+    ),
     modelId: model && model.seq > startSeq ? model.id : null
   }
 }

@@ -21,12 +21,30 @@ describe('formatGroupHelp', () => {
 })
 
 describe('formatCommandHelp', () => {
-  it('documents every orchestration send option', () => {
-    const sendSpec = findCommandSpec(COMMAND_SPECS, ['orchestration', 'send'])
-    expect(sendSpec).toBeDefined()
+  it("shows terminal wait's --for conditions on terminal wait only", () => {
+    const withConditions = COMMAND_SPECS.filter((spec) =>
+      formatCommandHelp(spec).includes('exit|tui-idle')
+    ).map((spec) => spec.path.join(' '))
+    expect(withConditions).toEqual(['terminal wait'])
+  })
 
-    const sendHelp = formatCommandHelp(sendSpec!)
-    const optionsBlock = sendHelp.split('\n\nNotes:')[0]?.split('\nOptions:\n')[1] ?? ''
+  it("shows worktree rm's --force removal text on worktree rm only", () => {
+    const withRemovalText = COMMAND_SPECS.filter((spec) =>
+      formatCommandHelp(spec).includes('does not force branch deletion')
+    ).map((spec) => spec.path.join(' '))
+    expect(withRemovalText).toEqual(['worktree rm'])
+  })
+
+  it.each([
+    ['orchestration', 'send'],
+    ['worktree', 'create'],
+    ['worktree', 'rm'],
+    ['agent', 'launch']
+  ])('documents every %s %s option', (...path) => {
+    const spec = findCommandSpec(COMMAND_SPECS, path)
+    expect(spec).toBeDefined()
+    const optionsBlock =
+      formatCommandHelp(spec!).split('\n\nNotes:')[0]?.split('\nOptions:\n')[1] ?? ''
     const bareFlags = optionsBlock
       .split('\n')
       .map((line) => line.trim())
@@ -34,10 +52,23 @@ describe('formatCommandHelp', () => {
     expect(bareFlags).toEqual([])
   })
 
-  it("shows terminal wait's --for conditions on terminal wait only", () => {
-    const withConditions = COMMAND_SPECS.filter((spec) =>
-      formatCommandHelp(spec).includes('exit|tui-idle')
-    ).map((spec) => spec.path.join(' '))
-    expect(withConditions).toEqual(['terminal wait'])
+  it('describes --force on every command that accepts it', () => {
+    const bareForce = COMMAND_SPECS.filter((spec) => spec.allowedFlags.includes('force'))
+      .filter((spec) =>
+        formatCommandHelp(spec)
+          .split('\n')
+          .some((line) => line.trim() === '--force')
+      )
+      .map((spec) => spec.path.join(' '))
+    expect(bareForce).toEqual([])
+  })
+
+  it('lists valid --types names in orchestration check help', () => {
+    const spec = findCommandSpec(COMMAND_SPECS, ['orchestration', 'check'])
+    expect(spec).toBeDefined()
+    const help = formatCommandHelp(spec!)
+    expect(help).toContain(
+      'status, dispatch, worker_done, merge_ready, escalation, handoff, decision_gate, question, heartbeat'
+    )
   })
 })

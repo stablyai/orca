@@ -5,7 +5,10 @@ import {
   NativeChatTranscriptRow,
   type NativeChatTranscriptRowContext
 } from '../../messages/rows/NativeChatTranscriptRow'
-import { nativeChatSlotKey } from '../../conversation/slots/native-chat-transcript-slot-selection'
+import {
+  nativeChatSlotKey,
+  nativeChatSlotKeys
+} from '../../conversation/slots/native-chat-transcript-slot-selection'
 import type { NativeChatTranscriptSlot } from '../../conversation/slots/native-chat-transcript-slots'
 import { nativeChatSlotLeavesWhole } from '../../conversation/slots/native-chat-quiet-turn-rows'
 import { nativeChatSlotJoinsActivityAbove } from '../../conversation/slots/native-chat-activity-row-joins'
@@ -49,16 +52,21 @@ export function NativeChatTranscriptItems({
   navigationRequest?: Pick<NativeChatNavigationRequest, 'railJump' | 'revealIndex'>
   newRowsMarker?: NativeChatNewRowsMarkerState
 }): React.JSX.Element {
-  // A streamed text revision draws the same rows, so its keys are its base's.
+  const { newKeys, sizerRef, virtualItems, scrollMargin, measureRow, totalSize } = window
+  // Reveals need a fresh array on each revision, even when the virtualizer can keep its keys.
   const keySlots = stageBesideStreamedText(slots)
-  const rowKeys = useMemo(() => keySlots.map(nativeChatSlotKey), [keySlots])
-  const replyReveals = useNativeChatReplyReveals(transcriptKey, rowKeys, loadedMessageIds)
+  const rowKeys = useMemo(() => nativeChatSlotKeys(keySlots, newKeys), [newKeys, keySlots])
+  const replyReveals = useNativeChatReplyReveals(
+    transcriptKey,
+    rowKeys,
+    loadedMessageIds,
+    context.heldTextSession
+  )
   const placed = useNativeChatTimedRows(slots, timedRows)
   const rowContext = useMemo(
     () => (placed ? { ...context, timedRows: placed.afterMessage } : context),
     [context, placed]
   )
-  const { sizerRef, virtualItems, scrollMargin, measureRow, totalSize } = window
   const { railJump, revealIndex } = navigationRequest ?? {}
   const transcript = useRef<HTMLDivElement>(null)
   const setTranscript = useCallback(

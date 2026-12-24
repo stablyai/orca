@@ -34,6 +34,7 @@ export async function prepareRecordIdTranscriptImport(input: {
       {
         filePath: input.filePath,
         codex: false,
+        signal: input.signal,
         salvageTrailingZstdError: input.salvageTrailingZstdError
           ? () => observed && decoded > 0 && !input.signal?.aborted
           : undefined

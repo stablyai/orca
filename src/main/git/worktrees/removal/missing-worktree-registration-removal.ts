@@ -14,6 +14,7 @@ import {
   doesLinkedWorktreeAdminMatchPath,
   findLinkedWorktreeGitDirectory
 } from '../../../../shared/git/worktrees/git-worktree-admin'
+import { isIncompleteChildOutput } from '../../../../shared/process-streams/bounded-child-output-drain'
 import { SUBMODULE_REMOVAL_REFUSAL } from '../../../../shared/worktree/removal/removal'
 import { parseWslPath } from '../../../wsl/filesystem/unc-path-access'
 import { getLocalWorktreePathAccess } from '../../../workspaces/removal/local-worktree-filesystem'
@@ -21,6 +22,9 @@ import { isWorktreePathMissing } from '../../../workspaces/removal/worktree-remo
 import { translateWslOutputPath } from '../../command-runner/host-routing/wsl-path-translation'
 import { listWorktreesStrict } from '../catalog/worktree-listing'
 import { areWorktreePathsEqual } from '../catalog/worktree-path-comparison'
+import type { RemoveWorktreeResult } from '../../../../shared/worktree/create-types'
+import { isFullGitObjectId } from '../../refs/resolution/commit-object-ref'
+import { preserveDetachedHeadAfterWorktreeRemoval } from './detached-worktree-head-preservation'
 import { bumpWorktreeScanGeneration } from '../catalog/worktree-scan-cache'
 import { invalidateSparseCheckoutState } from '../sparse-checkout/worktree-sparse-checkout-cache'
 import type { GitWorktreeExecOptions } from '../worktree-operation-options'
@@ -112,6 +116,7 @@ export async function stageAndDisposeLinkedWorktreeAdminDir(args: {
   force: boolean
   verifyBeforeStage: () => Promise<void>
   verifyAfterStage?: () => Promise<void>
+  beforeDisposeStaged?: (stagedDir: string) => Promise<void>
 }): Promise<void> {
   const {
     repoPath,
@@ -121,7 +126,8 @@ export async function stageAndDisposeLinkedWorktreeAdminDir(args: {
     options,
     force,
     verifyBeforeStage,
-    verifyAfterStage
+    verifyAfterStage,
+    beforeDisposeStaged
   } = args
   await verifyBeforeStage()
   if (!(await doesLinkedWorktreeAdminMatchPath(adminDir, worktreePath, adminOptions))) {
@@ -155,6 +161,10 @@ export async function stageAndDisposeLinkedWorktreeAdminDir(args: {
     }
     await assertWorktreeAdminUnlocked(stagedDir, options.signal)
     await assertWorktreeAdminHasNoSubmodules(stagedDir, force, options.signal)
+    if (beforeDisposeStaged) {
+      await beforeDisposeStaged(stagedDir)
+      await verifyAfterStage?.()
+    }
   } catch (error) {
     // A concurrent checkout, repair, lock, or submodule appeared: put the admin entry back untouched.
     await rename(stagedDir, adminDir).catch(() => {})
@@ -180,11 +190,78 @@ export async function verifyRegistrationRemovedFromGit(
   }
 }
 
+export async function preserveStagedWorktreeDetachedHead(
+  stagedDir: string | null,
+  repoPath: string,
+  worktreePath: string,
+  fallback: { branch: string; head: string },
+  options: GitWorktreeExecOptions
+): Promise<RemoveWorktreeResult | undefined> {
+  const raw = stagedDir
+    ? (await readGitAdminFile(join(stagedDir, 'HEAD'), options.signal))?.trim()
+    : null
+  const head =
+    raw && !raw.startsWith('ref:') ? raw : !raw && !fallback.branch ? fallback.head.trim() : null
+  if (!head || !isFullGitObjectId(head) || /^0+$/.test(head)) {
+    return undefined
+  }
+  const preserved = await preserveDetachedHeadAfterWorktreeRemoval(
+    repoPath,
+    worktreePath,
+    { head },
+    options
+  )
+  if (preserved.unsavedDetachedHead) {
+    throw new Error(
+      preserved.warning ?? `Failed to preserve detached HEAD ${head} before unregistering.`
+    )
+  }
+  return preserved
+}
+
+export class MissingCheckoutReappearedError extends Error {
+  constructor(worktreePath: string) {
+    super(`Worktree path appeared during deletion: ${worktreePath}. Retry deletion.`)
+    this.name = 'MissingCheckoutReappearedError'
+  }
+}
+
+/** Decide whether a removed Windows checkout still has a registration row to purge. */
+export async function needsWindowsWorktreeRegistrationRemoval(
+  repoPath: string,
+  worktreePath: string,
+  options: GitWorktreeExecOptions
+): Promise<boolean> {
+  try {
+    return (await listWorktreesStrict(repoPath, options)).some((row) =>
+      areWorktreePathsEqual(row.path, worktreePath)
+    )
+  } catch (error) {
+    if (
+      !isIncompleteChildOutput(error) ||
+      options.signal?.aborted ||
+      !(await isWorktreePathMissing(worktreePath))
+    ) {
+      throw error
+    }
+    // Prefer the admin-directory witness when a withheld EOF blocks listing after disk removal.
+    const { adminOptions } = buildWorktreeAdminOptions(repoPath, options)
+    try {
+      return (await findLinkedWorktreeGitDirectory(repoPath, worktreePath, adminOptions)) !== null
+    } catch {
+      throw error
+    }
+  }
+}
+
 /** Unregisters one missing worktree by removing only its admin directory, never touching files at worktreePath. */
 export async function removeMissingWorktreeRegistration(
   repoPath: string,
   worktreePath: string,
-  options: GitWorktreeExecOptions & { force?: boolean } = {}
+  options: GitWorktreeExecOptions & {
+    force?: boolean
+    beforeDisposeStaged?: (stagedDir: string) => Promise<void>
+  } = {}
 ): Promise<void> {
   const { adminDir, adminOptions } = await resolveLinkedWorktreeAdminDir(
     repoPath,
@@ -194,6 +271,11 @@ export async function removeMissingWorktreeRegistration(
   if (adminDir) {
     await assertWorktreeAdminUnlocked(adminDir, options.signal)
     const access = getLocalWorktreePathAccess(options, worktreePath)
+    const assertPathStillMissing = async (): Promise<void> => {
+      if (!(await isWorktreePathMissing(worktreePath, access.statPath))) {
+        throw new MissingCheckoutReappearedError(worktreePath)
+      }
+    }
     await stageAndDisposeLinkedWorktreeAdminDir({
       repoPath,
       worktreePath,
@@ -201,14 +283,17 @@ export async function removeMissingWorktreeRegistration(
       adminOptions,
       options,
       force: options.force === true,
-      verifyBeforeStage: async () => {
-        if (!(await isWorktreePathMissing(worktreePath, access.statPath))) {
-          throw new Error(
-            `Worktree path appeared during deletion: ${worktreePath}. Retry deletion.`
-          )
-        }
-      }
+      verifyBeforeStage: assertPathStillMissing,
+      verifyAfterStage: assertPathStillMissing,
+      beforeDisposeStaged: options.beforeDisposeStaged
     })
   }
-  await verifyRegistrationRemovedFromGit(repoPath, worktreePath, options)
+  try {
+    await verifyRegistrationRemovedFromGit(repoPath, worktreePath, options)
+  } catch (error) {
+    // The admin directory was just disposed, so a withheld EOF cannot mean the row survived.
+    if (!adminDir || !isIncompleteChildOutput(error) || options.signal?.aborted) {
+      throw error
+    }
+  }
 }

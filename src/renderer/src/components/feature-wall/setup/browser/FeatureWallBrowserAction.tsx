@@ -4,8 +4,7 @@ import { bundledSkillSetupActionLabel } from '../../../skills/setup/bundled-skil
 import { ORCA_CLI_SKILL_NAME } from '@/lib/skills/installation/agent-feature-skill-names'
 import { useOnboardingSkillRuntime } from '@/hooks/skills/runtime/use-onboarding-skill-runtime'
 import { FeatureSetupInlineTerminal } from '../../../onboarding/FeatureSetupInlineTerminal'
-import { buildAgentFeatureSkillInstallCommand } from '@/lib/skills/installation/agent-feature-install-commands'
-import { buildSkillCommandForRuntime } from '../../../../lib/skills/runtime/skill-runtime-command'
+import { copyWslCapabilitySkillCommand } from '../agent-capabilities/copy-wsl-capability-skill-command'
 import { useCallback, useState } from 'react'
 import { ArrowUpRight, Download, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
@@ -32,6 +31,7 @@ import {
 } from '../FeatureWallSetupWorkflowActions'
 import { getClientCreationActionPolicy } from '@/lib/workspace/creation/surface-policy/client-creation-action-policy'
 import type { OnboardingFeatureSetupRuntimeContext } from '../../../onboarding/onboarding-feature-setup-runtime'
+import { appStoreActions } from '@/store/actions'
 
 export function BrowserAction(props: { done: boolean }): React.JSX.Element {
   const t = useTranslate()
@@ -41,11 +41,9 @@ export function BrowserAction(props: { done: boolean }): React.JSX.Element {
       getClientCreationActionPolicy(state, targetWorktree?.id ?? null, statuses)['managed-browser']
         .state === 'enabled'
   )
-  const openModal = useAppStore((s) => s.openModal)
-  const closeModal = useAppStore((s) => s.closeModal)
-  const openNewBrowserTabInActiveWorkspace = useAppStore(
-    (s) => s.openNewBrowserTabInActiveWorkspace
-  )
+  const openModal = appStoreActions.openModal
+  const closeModal = appStoreActions.closeModal
+  const openNewBrowserTabInActiveWorkspace = appStoreActions.openNewBrowserTabInActiveWorkspace
 
   const handleTryIt = useCallback(() => {
     if (!targetWorktree) {
@@ -111,7 +109,7 @@ function BrowserSkillInstallForRuntime({
   activeRuntime: ReturnType<typeof useOnboardingSkillRuntime>
 }): React.JSX.Element {
   const t = useTranslate()
-  const recordFeatureInteraction = useAppStore((s) => s.recordFeatureInteraction)
+  const recordFeatureInteraction = appStoreActions.recordFeatureInteraction
   const [busy, setBusy] = useState(false)
   const [wslSetup, setWslSetup] = useState<{
     command: string
@@ -136,10 +134,13 @@ function BrowserSkillInstallForRuntime({
       recordFeatureInteraction('agent-browser-setup')
       // COMPAT(wsl-bridge): removed when WSL runs as an orcad host.
       if (legacyWsl) {
-        const command = buildAgentFeatureSkillInstallCommand(result.skillNames)
-        await window.api.ui.writeClipboardText(
-          buildSkillCommandForRuntime(command, activeRuntime.agentRuntime)
+        const command = await copyWslCapabilitySkillCommand(
+          result.skillNames,
+          activeRuntime.agentRuntime
         )
+        if (command === null) {
+          return
+        }
         setWslSetup({ command, runtime: activeRuntime })
         return
       }

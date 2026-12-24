@@ -12,6 +12,7 @@ import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { translate } from '../../../../i18n/mobile-i18n'
 import { CLIPBOARD_IMAGE_TOO_LARGE_ERROR } from '../../../../../../src/shared/clipboard/clipboard-image'
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
+import { waitForRpcClientReconnected } from '../../../../transport/rpc/rpc-client-reconnect-wait'
 import type { ConnectionState } from '../../../../transport/connection/connection-state'
 import { useMediaPicker } from '../../../../platform/media-picking/media-picker'
 import {
@@ -19,6 +20,7 @@ import {
   type MobileImageSource
 } from '../../../../platform/media-picking/media-picker-contract'
 import {
+  NATIVE_CHAT_IMAGE_UPLOAD_RECONNECT_WAIT_MS,
   uploadMobileNativeChatImages,
   type PendingNativeChatImage
 } from './mobile-native-chat-image-attachment'
@@ -44,6 +46,7 @@ export function useMobileNativeChatImageUpload(args: {
   connState: ConnectionState
   scopeKey: string | null
   structuredNativeChat: boolean
+  attachmentSessionId?: string | null
   showToast: ShowToast
   onImagesUploaded: (
     scope: MobileNativeChatDraftDestination,
@@ -57,6 +60,7 @@ export function useMobileNativeChatImageUpload(args: {
 } {
   const {
     activeHandleRef,
+    attachmentSessionId,
     client,
     connState,
     getActiveWorktreeConnectionId,
@@ -117,7 +121,13 @@ export function useMobileNativeChatImageUpload(args: {
         await uploadMobileNativeChatImages(source, {
           canContinue: () => destination.active,
           client,
+          attachmentSessionId,
           getConnectionId: getActiveWorktreeConnectionId,
+          waitForReconnect: async () =>
+            (await waitForRpcClientReconnected(
+              client,
+              NATIVE_CHAT_IMAGE_UPLOAD_RECONNECT_WAIT_MS
+            )) && destination.active,
           pickImages: (from) =>
             typeof from === 'string'
               ? picker.pickImages(from)
@@ -234,6 +244,7 @@ export function useMobileNativeChatImageUpload(args: {
     },
     [
       activeHandleRef,
+      attachmentSessionId,
       client,
       connState,
       getActiveWorktreeConnectionId,

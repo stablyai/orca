@@ -174,6 +174,18 @@ export function publishBotGroups(
   reflatten()
 }
 
+/** A group its host just created is part of that host's answered list, even before the next read. */
+export function publishCreatedBotGroup(group: BotGroup): void {
+  const listed = byHost.get(group.hostId)
+  if (
+    livePublishedHosts.has(group.hostId) &&
+    listed &&
+    !listed.some((entry) => entry.id === group.id)
+  ) {
+    publishBotGroups([...listed, group], group.hostId)
+  }
+}
+
 /** Follows the listed hosts: a dropped host's groups go with it; a server first listed starts from its kept groups. */
 export function retainListedBotGroupHosts(): void {
   const hostIds = readBotHostIds()
@@ -194,6 +206,11 @@ export function retainListedBotGroupHosts(): void {
     byHost.set(hostId, stamp(hostId, groups))
   }
   reflatten()
+}
+
+/** True once this host has answered with a live group list (not merely seeded from its kept cache). */
+export function readBotGroupHostListed(hostId: ExecutionHostId): boolean {
+  return livePublishedHosts.has(hostId)
 }
 
 /** An empty list is a known answer; undefined means this host has yet to answer. */

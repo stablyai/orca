@@ -1,7 +1,8 @@
 import { createHash } from 'node:crypto'
 import { access, readFile, realpath, stat } from 'node:fs/promises'
-import { delimiter, dirname, isAbsolute, join, normalize } from 'node:path'
-import { resolveWindowsPathExecutable } from '@orca/process-host/windows-path-executable'
+import { delimiter, dirname, join, normalize, win32 } from 'node:path'
+import { resolveWindowsPathExecutableDetailedAsync } from '@orca/process-host/windows-path-executable'
+import { windowsSystem32Binary } from '@orca/process-host/windows-system-binary'
 import { findEnclosingGitDir, hasRelocatingGitEnv } from '../../git/source-control/resolve-git-dir'
 import {
   gitHomeDirectories,
@@ -62,24 +63,76 @@ function isGitConfigNoSystemEnabled(raw: string | undefined): boolean {
   return false
 }
 
-function windowsGitSystemConfigPaths(): string[] | null {
-  let gitExe: string
+async function windowsGitSystemConfigPaths(): Promise<string[] | null> {
+  let lookup: { resolved: string | null; timedOut: boolean }
   try {
-    gitExe = resolveWindowsPathExecutable('git')
+    lookup = await resolveWindowsPathExecutableDetailedAsync('git')
   } catch {
     return null
   }
-  if (!isAbsolute(gitExe)) {
+  // Stay conservative on timeout: never sign system gitconfig from a lower-priority PATH entry.
+  if (lookup.timedOut) {
     return null
   }
-  const binDir = dirname(gitExe)
-  const parentDir = dirname(binDir)
-  const grandParentDir = dirname(parentDir)
+  const gitExe = lookup.resolved ?? windowsSystem32Binary('git')
+  if (!win32.isAbsolute(gitExe)) {
+    return null
+  }
+  const binDir = win32.dirname(gitExe)
+  const parentDir = win32.dirname(binDir)
+  const grandParentDir = win32.dirname(parentDir)
   return [
-    join(parentDir, 'etc', 'gitconfig'),
-    join(parentDir, 'mingw64', 'etc', 'gitconfig'),
-    join(grandParentDir, 'etc', 'gitconfig')
+    win32.join(parentDir, 'etc', 'gitconfig'),
+    win32.join(parentDir, 'mingw64', 'etc', 'gitconfig'),
+    win32.join(grandParentDir, 'etc', 'gitconfig')
   ]
+}
+
+const POSIX_GIT_PATH_LOOKUP_TTL_MS = 30_000
+
+type PosixGitPathLookup = { pathEnv: string; expiresAt: number; found: Promise<string | null> }
+
+let posixGitPathLookup: PosixGitPathLookup | undefined
+
+async function scanPathForGit(pathEnv: string): Promise<string | null> {
+  for (const dir of pathEnv.split(delimiter)) {
+    if (!dir) {
+      continue
+    }
+    const candidate = join(dir, 'git')
+    try {
+      await access(candidate)
+      return candidate
+    } catch {
+      // Continue scanning PATH.
+    }
+  }
+  return null
+}
+
+/**
+ * First `git` on PATH. Why: warm ownership-cache hits sign protected config on every blob read, so the serial PATH walk
+ * is remembered briefly; the remembered binary is still re-probed per call, leaving only a newly shadowing binary to the TTL.
+ */
+async function findPosixGitOnPath(): Promise<string | null> {
+  const pathEnv = process.env.PATH ?? ''
+  const now = Date.now()
+  const remembered = posixGitPathLookup
+  if (remembered && remembered.pathEnv === pathEnv && now < remembered.expiresAt) {
+    const candidate = await remembered.found
+    if (candidate === null) {
+      return null
+    }
+    try {
+      await access(candidate)
+      return candidate
+    } catch {
+      // Remembered binary is gone: rescan below.
+    }
+  }
+  const found = scanPathForGit(pathEnv)
+  posixGitPathLookup = { pathEnv, expiresAt: now + POSIX_GIT_PATH_LOOKUP_TTL_MS, found }
+  return found
 }
 
 async function resolvePosixGitSystemConfigPaths(): Promise<string[]> {
@@ -93,22 +146,13 @@ async function resolvePosixGitSystemConfigPaths(): Promise<string[]> {
     paths.add('/Library/Developer/CommandLineTools/usr/share/git-core/gitconfig')
     paths.add('/Applications/Xcode.app/Contents/Developer/usr/share/git-core/gitconfig')
   }
-  const pathEnv = process.env.PATH ?? ''
-  for (const dir of pathEnv.split(delimiter)) {
-    if (!dir) {
-      continue
-    }
-    const candidate = join(dir, 'git')
-    try {
-      await access(candidate)
-      const resolvedBin = await realpath(candidate).catch(() => candidate)
-      const prefix = dirname(dirname(resolvedBin))
-      paths.add(join(prefix, 'etc', 'gitconfig'))
-      paths.add(join(prefix, 'share', 'git-core', 'gitconfig'))
-      break
-    } catch {
-      // Continue scanning PATH.
-    }
+  const candidate = await findPosixGitOnPath()
+  if (candidate !== null) {
+    // Resolved on every call so a retargeted symlink (package upgrade) moves the signed prefix immediately.
+    const resolvedBin = await realpath(candidate).catch(() => candidate)
+    const prefix = dirname(dirname(resolvedBin))
+    paths.add(join(prefix, 'etc', 'gitconfig'))
+    paths.add(join(prefix, 'share', 'git-core', 'gitconfig'))
   }
   return [...paths]
 }
@@ -153,14 +197,18 @@ export async function resolveRepoLocalGitConfigRoots(
   }
 }
 
-/** Resolve global/XDG/system config roots (declines signing for relative GIT_CONFIG_GLOBAL/SYSTEM overrides). */
+/**
+ * Resolve global/XDG/system config roots (declines signing for relative GIT_CONFIG_GLOBAL/SYSTEM overrides).
+ * `knownLocation` lets a caller that just located the repository skip a second Git-dir discovery walk.
+ */
 export async function resolveGlobalAndSystemGitConfigRoots(
-  repoPath: string
+  repoPath: string,
+  knownLocation?: { gitDir: string }
 ): Promise<LocalGitConfigRoots | null> {
   if (hasUnsignableGitConfigEnv()) {
     return null
   }
-  const located = await findEnclosingGitDir(repoPath, {})
+  const located = knownLocation ?? (await findEnclosingGitDir(repoPath, {}))
   if (!located) {
     return null
   }
@@ -183,7 +231,7 @@ export async function resolveGlobalAndSystemGitConfigRoots(
         systemPaths.push(process.env.GIT_CONFIG_SYSTEM)
       }
     } else if (process.platform === 'win32') {
-      const winSystem = windowsGitSystemConfigPaths()
+      const winSystem = await windowsGitSystemConfigPaths()
       if (!winSystem) {
         return null
       }

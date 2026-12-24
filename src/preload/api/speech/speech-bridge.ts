@@ -1,6 +1,7 @@
 import type { SecretAtRestProtection } from '../../../shared/secure-storage/secret-at-rest-protection'
 import type { DictationCleanupResult } from '../../../shared/speech/dictation/dictation-cleanup'
 import { ipcRenderer } from 'electron'
+import { subscribeToIpc } from '../subscribe-to-ipc'
 import type {
   DictationContext,
   OpenAiCompatibleSpeechProvider,
@@ -20,7 +21,8 @@ const audioPorts = new Map<string, MessagePort>()
 
 export const speechApi = {
   getCatalog: (): Promise<SpeechModelManifest[]> => ipcRenderer.invoke('speech:getCatalog'),
-  getModelStates: (): Promise<SpeechModelState[]> => ipcRenderer.invoke('speech:getModelStates'),
+  getModelStates: (waitForModel?: string): Promise<SpeechModelState[]> =>
+    ipcRenderer.invoke('speech:getModelStates', waitForModel),
   getOpenAiApiKeyStatus: (): Promise<{
     configured: boolean
     protection: SecretAtRestProtection | null
@@ -112,20 +114,17 @@ export const speechApi = {
   onPartialTranscript: (callback: (data: SpeechTranscriptEvent) => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, data: SpeechTranscriptEvent): void =>
       callback(data)
-    ipcRenderer.on('speech:partial', listener)
-    return () => ipcRenderer.removeListener('speech:partial', listener)
+    return subscribeToIpc('speech:partial', listener)
   },
   onFinalTranscript: (callback: (data: SpeechTranscriptEvent) => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, data: SpeechTranscriptEvent): void =>
       callback(data)
-    ipcRenderer.on('speech:final', listener)
-    return () => ipcRenderer.removeListener('speech:final', listener)
+    return subscribeToIpc('speech:final', listener)
   },
   onSpeechPending: (callback: (data: SpeechPendingEvent) => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, data: SpeechPendingEvent): void =>
       callback(data)
-    ipcRenderer.on('speech:pending', listener)
-    return () => ipcRenderer.removeListener('speech:pending', listener)
+    return subscribeToIpc('speech:pending', listener)
   },
   onDownloadProgress: (
     callback: (data: { modelId: string; progress: number }) => void
@@ -134,25 +133,21 @@ export const speechApi = {
       _event: Electron.IpcRendererEvent,
       data: { modelId: string; progress: number }
     ): void => callback(data)
-    ipcRenderer.on('speech:downloadProgress', listener)
-    return () => ipcRenderer.removeListener('speech:downloadProgress', listener)
+    return subscribeToIpc('speech:downloadProgress', listener)
   },
   onReady: (callback: (data: SpeechLifecycleEvent) => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, data: SpeechLifecycleEvent): void =>
       callback(data)
-    ipcRenderer.on('speech:ready', listener)
-    return () => ipcRenderer.removeListener('speech:ready', listener)
+    return subscribeToIpc('speech:ready', listener)
   },
   onStopped: (callback: (data: SpeechLifecycleEvent) => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, data: SpeechLifecycleEvent): void =>
       callback(data)
-    ipcRenderer.on('speech:stopped', listener)
-    return () => ipcRenderer.removeListener('speech:stopped', listener)
+    return subscribeToIpc('speech:stopped', listener)
   },
   onError: (callback: (data: SpeechErrorEvent) => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, data: SpeechErrorEvent): void =>
       callback(data)
-    ipcRenderer.on('speech:error', listener)
-    return () => ipcRenderer.removeListener('speech:error', listener)
+    return subscribeToIpc('speech:error', listener)
   }
 } satisfies PreloadApi['speech']

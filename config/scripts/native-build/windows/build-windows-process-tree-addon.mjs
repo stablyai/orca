@@ -26,7 +26,9 @@ import {
   windowsProcessTreeAddonDefect,
   KILL_ON_CLOSE_JOB_EXPORT,
   RELEASE_JOB_EXPORT,
+  SNAPSHOT_CREATION_TIME_EXPORT,
   SPAWN_IN_JOB_EXPORT,
+  SPAWN_WITH_JOB_LIST_EXPORT,
   WINDOWS_PROCESS_TREE_PACKAGE_DIR as INSTALLED_PACKAGE_DIR
 } from './windows-process-tree-gyp-rebuild.mjs'
 
@@ -92,8 +94,8 @@ function assertPatchApplied() {
         'config/patches/@vscode__windows-process-tree@0.8.0.patch; run pnpm install.'
     )
   }
-  // Every string the repair below can write, plus the src/process.cc patch it cannot
-  // repair, so a repaired tree cannot be declared patched while a piece is missing.
+  // Every string the repair below can write, plus the src/process.cc and snapshot-getter
+  // patches it cannot repair, so a repaired tree cannot be declared patched while a piece is missing.
   const requiredCreationTimeSources = [
     ['src/process.h', 'CREATIONTIME = 4'],
     ['src/process.h', 'ULONGLONG creationTimeMs'],
@@ -103,9 +105,11 @@ function assertPatchApplied() {
     ['src/process_worker.cc', 'object.Set("creationTimeMs"'],
     ['src/addon.cc', 'exports.Set("supportedProcessDataFlags"'],
     ['src/addon.cc', 'exports.Set("getProcessCreationTime"'],
+    ['src/addon.cc', `exports.Set("${SNAPSHOT_CREATION_TIME_EXPORT}"`],
     ['lib/index.js', '["CreationTime"] = 4'],
     ['lib/index.js', 'exports.supportedProcessDataFlags'],
     ['lib/index.js', 'exports.getProcessCreationTime'],
+    ['lib/index.js', `exports.${SNAPSHOT_CREATION_TIME_EXPORT}`],
     ['lib/index.js', 'creationTimeMs,'],
     ['lib/index.ts', 'CreationTime = 4'],
     ['lib/index.ts', 'export const supportedProcessDataFlags'],
@@ -141,7 +145,9 @@ function assertPatchApplied() {
     ['src/addon.cc', `exports.Set("${RELEASE_JOB_EXPORT}"`],
     // They start each agent suspended, outside the daemon's own job, in its own job.
     ['src/addon.cc', `exports.Set("${SPAWN_IN_JOB_EXPORT}"`],
-    ['src/process_job.cc', 'CREATE_BREAKAWAY_FROM_JOB']
+    ['src/process_job.cc', 'CREATE_BREAKAWAY_FROM_JOB'],
+    // Windows quota probes join their own job at creation, inside the caller's jobs.
+    ['src/addon.cc', `exports.Set("${SPAWN_WITH_JOB_LIST_EXPORT}"`]
   ]
   for (const [relativePath, expected] of requiredLauncherSources) {
     const filePath = join(PACKAGE_DIR, relativePath)

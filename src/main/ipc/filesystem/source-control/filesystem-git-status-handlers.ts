@@ -15,6 +15,7 @@ import type { GitAdmissionTier } from '../../../../shared/rpc-contract/source-co
 import { getStatus } from '../../../git/source-control/status/status-read'
 import { getSubmoduleStatus } from '../../../git/source-control/submodules/submodule-status'
 import { detectConflictOperation } from '../../../git/source-control/mutations/git-conflict-operation'
+import { readFolderAwareDiff } from '../../../source-control/original-folder-diff'
 import { getDiff } from '../../../git/source-control/diffs/file-diff'
 import { isGitWorktreeMutationInFlight } from '../../../git/command-runner/git-worktree-mutation-state'
 import type { GitMutationInFlight } from '../../../../shared/git/commands/git-mutation-in-flight'
@@ -30,26 +31,28 @@ import {
   getLocalGitOptionsForRepo,
   getLocalRepoForRegisteredWorktree
 } from '../../worktrees/local-worktree-runtime-options'
-import { getWorktreeSharedLinkPaths } from '../../../git/worktrees/content-paths/worktree-shared-directories'
+import { getWorktreeSharedLinkPathsAsync } from '../../../git/worktrees/content-paths/worktree-shared-directories'
 import { applyGitStatusUpstreamRefWatchRequest } from '../../worktrees/git/git-status-upstream-ref-watch-request'
 import type { FilesystemHandlerContext } from '../filesystem-handler-context'
-import { readWorktreeGitUnlessWslStopped } from './wsl-gated-worktree-git-read'
+import {
+  readWorktreeGitUnlessWslStopped,
+  wslWakeDistrosForWorktree
+} from './wsl-gated-worktree-git-read'
 import { requireReachableGitRoute } from '../../../providers/execution-host-provider-dispatch'
+import { broadcastWhenRefusedWslDistroRuns } from '../../preflight/preflight-wsl-refusal-retry'
+import { wslDistrosInUseBy } from '../wsl-distro-still-used'
 import { getConnectionExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import {
   assertWslUncPathRunning,
   noteWslDistroWokenForPath,
-  runAsWslUserAct,
-  wslDistroForPath
+  runAsWslUserAct
 } from '../../../wsl/filesystem/wsl-unc-access-gate'
 
-export async function registerFilesystemGitStatusHandlers(
+export function registerFilesystemGitStatusHandlers(
   context: FilesystemHandlerContext,
   ipc: IpcHandleRegistrar = ipcMain
-): Promise<void> {
+): void {
   const { store, gitStatusCancellations } = context
-  const { registerFilesystemGitHistoryHandlers } = await import('./filesystem-git-history-handlers')
-  registerFilesystemGitHistoryHandlers(context, ipc)
   ipc.handle(
     'git:status',
     async (
@@ -60,6 +63,7 @@ export async function registerFilesystemGitStatusHandlers(
         admissionTier?: GitAdmissionTier
         includeIgnored?: boolean
         includeLineStats?: boolean
+        includeUpstreamStatus?: boolean
         bypassEffectiveUpstreamNegativeCache?: boolean
         reuseLineStats?: boolean
         branchLineTotalMergeBase?: string
@@ -73,6 +77,7 @@ export async function registerFilesystemGitStatusHandlers(
         includeIgnored: args.includeIgnored ?? false,
         admissionTier: args.admissionTier ?? ('status' as const),
         ...(args.includeLineStats === false ? { includeLineStats: false } : {}),
+        ...(args.includeUpstreamStatus === false ? { includeUpstreamStatus: false } : {}),
         ...(args.reuseLineStats === true ? { reuseLineStats: true } : {}),
         ...(args.branchLineTotalMergeBase === undefined
           ? {}
@@ -85,14 +90,11 @@ export async function registerFilesystemGitStatusHandlers(
       try {
         requireReachableGitRoute(getConnectionExecutionHostId(args.connectionId))
         // The active workspace's first status is a user act: it may start its stopped WSL distro.
-        const wakeDistro = args.wakeWslDistro
-          ? wslDistroForPath(
-              args.worktreePath,
-              getLocalGitOptionsForRegisteredWorktree(store, args.worktreePath, args.worktreePath)
-                .wslDistro
-            )
-          : null
-        const status = await runAsWslUserAct(wakeDistro, async () => {
+        const wakeDistros = args.wakeWslDistro
+          ? await wslWakeDistrosForWorktree(store, args.worktreePath)
+          : []
+        const actStartedAt = performance.now()
+        const status = await runAsWslUserAct(wakeDistros, async () => {
           // Background poll: its Git or UNC read would boot a stopped WSL distro (E9).
           await assertWslUncPathRunning(args.worktreePath)
           const worktreePath = await resolveRegisteredWorktreePath(args.worktreePath, store)
@@ -100,17 +102,24 @@ export async function registerFilesystemGitStatusHandlers(
           const repo = getLocalRepoForRegisteredWorktree(store, args.worktreePath, worktreePath)
           const gitOptions = getLocalGitOptionsForRepo(store, repo)
           await assertWslUncPathRunning(worktreePath, gitOptions.wslDistro)
-          const sharedLinkPaths = repo ? getWorktreeSharedLinkPaths(repo) : []
+          const sharedLinkPaths = repo ? await getWorktreeSharedLinkPathsAsync(repo) : []
           return getStatus(worktreePath, {
             ...options,
             ...gitOptions,
             ...(sharedLinkPaths.length > 0 ? { sharedLinkPaths } : {})
           })
         })
-        if (wakeDistro) {
-          noteWslDistroWokenForPath(args.worktreePath, wakeDistro)
+        for (const distro of wakeDistros) {
+          noteWslDistroWokenForPath(args.worktreePath, distro, actStartedAt)
         }
         return status
+      } catch (error) {
+        // Polls may be paused (hidden window); the running signal re-asks once the distro runs.
+        void broadcastWhenRefusedWslDistroRuns(error, {
+          key: 'git-status',
+          inUse: wslDistrosInUseBy(store)
+        })
+        throw error
       } finally {
         gitStatusCancellations.finish(event, args.requestToken, controller)
       }
@@ -185,10 +194,11 @@ export async function registerFilesystemGitStatusHandlers(
 
   ipc.handle(
     'git:appendGitignore',
-    async (_event, args: { worktreePath: string; folderName: string }): Promise<boolean> => {
-      const worktreePath = await resolveRegisteredWorktreePath(args.worktreePath, store)
-      return appendFolderToGitignore(worktreePath, args.folderName)
-    }
+    async (_event, args: { worktreePath: string; folderName: string }): Promise<boolean> =>
+      // The toast's Add click is a user act, so it may start a stopped WSL distro.
+      readWorktreeGitUnlessWslStopped(store, args.worktreePath, true, (worktreePath, gitOptions) =>
+        appendFolderToGitignore(worktreePath, args.folderName, gitOptions)
+      )
   )
 
   // Filesystem probes clear inactive-worktree conflict badges without a full Git status.
@@ -242,6 +252,7 @@ export async function registerFilesystemGitStatusHandlers(
         connectionId?: string
         /** Showing the diff tab or its Retry: a user act that may start a stopped WSL distro. */
         wakeWslDistro?: boolean
+        taskFolderWorktreeId?: string
       }
     ): Promise<GitDiffResult> => {
       requireReachableGitRoute(getConnectionExecutionHostId(args.connectionId))
@@ -249,24 +260,31 @@ export async function registerFilesystemGitStatusHandlers(
         store,
         args.worktreePath,
         args.wakeWslDistro,
-        (worktreePath, gitOptions) =>
-          getDiff(
-            worktreePath,
-            validateGitRelativeFilePath(worktreePath, args.filePath),
-            args.staged,
-            args.compareAgainstHead,
+        (worktreePath, gitOptions, repo) =>
+          readFolderAwareDiff(
+            store,
+            repo,
             {
-              ...gitOptions,
-              admissionTier: 'interactive',
-              ...getGitDiffEncodingOptions(
-                args.encoding?.fileEncoding,
-                args.encoding?.guessFileEncoding
-              ),
-              ...(args.oldPath
-                ? { oldPath: validateGitRelativeFilePath(worktreePath, args.oldPath) }
-                : {})
-            }
-          )
+              staged: args.staged,
+              gitOptions,
+              worktreePath,
+              filePath: validateGitRelativeFilePath(worktreePath, args.filePath),
+              oldPath: args.oldPath
+                ? validateGitRelativeFilePath(worktreePath, args.oldPath)
+                : undefined
+            },
+            (paths) =>
+              getDiff(paths.worktreePath, paths.filePath, args.staged, args.compareAgainstHead, {
+                ...gitOptions,
+                admissionTier: 'interactive',
+                ...getGitDiffEncodingOptions(
+                  args.encoding?.fileEncoding,
+                  args.encoding?.guessFileEncoding
+                ),
+                ...(paths.oldPath ? { oldPath: paths.oldPath } : {})
+              })
+          ),
+        args.taskFolderWorktreeId
       )
     }
   )

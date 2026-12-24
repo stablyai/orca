@@ -10,6 +10,7 @@ import {
   clampLinearIssueListLimit
 } from '../../../shared/linear/issue-read-limits'
 import { isEmptyLinearIssueAttributeFilter } from '../../../shared/linear/issue-attribute-filter'
+import { chromiumNetError } from '../../network/chromium-net-error'
 import { acquire, release } from '../requests/linear-request-concurrency'
 import { clearToken } from '../accounts/linear-token-store'
 import {
@@ -63,7 +64,8 @@ function linearWorkspaceError(
     ? 'auth'
     : lower.includes('rate limit') || lower.includes('429')
       ? 'rate_limited'
-      : lower.includes('network') ||
+      : chromiumNetError(error) !== null ||
+          lower.includes('network') ||
           lower.includes('timeout') ||
           lower.includes('fetch failed') ||
           lower.includes('econnreset') ||

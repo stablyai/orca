@@ -1,0 +1,80 @@
+import { spawnWorkerThread } from '../../../worker-threads/worker-thread-spawn'
+import { PLUGIN_WORKER_SHUTDOWN_GRACE_MS } from '../../../../shared/plugins/workers/plugin-host-protocol'
+
+export const PLUGIN_WORKER_PARENT_WATCHDOG_ENV = 'ORCA_PLUGIN_WORKER_PARENT_WATCHDOG'
+export const PLUGIN_WORKER_PARENT_WATCHDOG_FD = 4
+
+// Cushion past the runtime's deactivate grace so a responsive worker exits cleanly before SIGKILL.
+const WATCHDOG_KILL_CUSHION_MS = 500
+
+const WATCH_PARENT = `
+const { parentPort, workerData } = require('node:worker_threads')
+const { Socket } = require('node:net')
+const shutdownStarted = new Int32Array(workerData.shutdownStarted)
+const socket = new Socket({ fd: workerData.fd, readable: true, writable: false })
+socket.on('error', () => {})
+socket.once('close', () => {
+  setTimeout(() => {
+    if (Atomics.load(shutdownStarted, 0) === 1) {
+      setTimeout(() => process.kill(process.pid, 'SIGKILL'), workerData.graceMs)
+      return
+    }
+    process.kill(process.pid, 'SIGKILL')
+  }, workerData.graceMs + workerData.cushionMs)
+})
+socket.resume()
+parentPort.postMessage('ready')
+`
+
+export type WindowsPluginWorkerParentWatchdog = {
+  ready: Promise<void>
+  markShutdownStarted: () => void
+}
+
+export function startWindowsPluginWorkerParentWatchdog(
+  onError: (error: unknown) => void
+): WindowsPluginWorkerParentWatchdog {
+  const shutdownStarted = new SharedArrayBuffer(4)
+  const shutdownFlag = new Int32Array(shutdownStarted)
+  // Watch a separate pipe so a blocked plugin cannot prevent the final kill.
+  const watchdog = spawnWorkerThread(WATCH_PARENT, {
+    name: 'orca-plugin-worker-parent-watchdog',
+    eval: true,
+    execArgv: [],
+    resourceLimits: {
+      codeRangeSizeMb: 8,
+      maxYoungGenerationSizeMb: 2,
+      maxOldGenerationSizeMb: 16
+    },
+    workerData: {
+      fd: PLUGIN_WORKER_PARENT_WATCHDOG_FD,
+      graceMs: PLUGIN_WORKER_SHUTDOWN_GRACE_MS,
+      cushionMs: WATCHDOG_KILL_CUSHION_MS,
+      shutdownStarted
+    }
+  })
+  let failed = false
+  const fail = (error: unknown): void => {
+    if (failed) {
+      return
+    }
+    failed = true
+    onError(error)
+  }
+  watchdog.once('error', fail)
+  watchdog.once('exit', (code) => {
+    fail(new Error(`plugin worker parent watchdog exited unexpectedly (code ${code})`))
+  })
+  const ready = new Promise<void>((resolve) => {
+    watchdog.once('message', () => {
+      watchdog.unref()
+      resolve()
+    })
+  })
+  return {
+    ready,
+    markShutdownStarted: () => {
+      Atomics.store(shutdownFlag, 0, 1)
+    }
+  }
+}

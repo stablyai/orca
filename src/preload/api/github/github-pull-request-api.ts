@@ -31,6 +31,8 @@ export type GithubPullRequestApi = {
   repoSlug: (args: {
     repoPath: string
     repoId?: string
+    /** A user act that may start a stopped WSL distro. */
+    wakeWslDistro?: boolean
   }) => Promise<{ owner: string; repo: string; host?: string } | null>
   repoUpstream: (args: {
     repoPath: string
@@ -63,6 +65,7 @@ export type GithubPullRequestApi = {
     candidates: GitHubPRRefreshCandidate[]
     generation: number
   }) => Promise<boolean>
+  onPRRefreshBackendReady?: (listener: () => void) => () => void
   onPRRefreshEvent: (callback: (event: GitHubPRRefreshEvent) => void) => () => void
   prFileContents: (
     args: GitHubRepoSelectorArgs & {
@@ -73,6 +76,8 @@ export type GithubPullRequestApi = {
       status: GitHubPRFile['status']
       headSha: string
       baseSha: string
+      /** A Reload or expand click may start a stopped WSL distro (E9). */
+      wakeWslDistro?: boolean
     }
   ) => Promise<GitHubPRFileContents>
   prChecks: (
@@ -96,6 +101,8 @@ export type GithubPullRequestApi = {
     checkName?: string
     url?: string | null
     prRepo?: GitHubOwnerRepo | null
+    /** A check action: a user act that may start a stopped WSL distro. */
+    wakeWslDistro?: boolean
   }) => Promise<PRCheckRunDetails | null>
   rerunPRChecks: (
     args: GitHubRepoSelectorArgs & {
@@ -113,6 +120,8 @@ export type GithubPullRequestApi = {
     prNumber: number
     prRepo?: GitHubOwnerRepo | null
     noCache?: boolean
+    /** A user's Refresh: may start a stopped WSL distro. */
+    wakeWslDistro?: boolean
   }) => Promise<PRComment[]>
   setPRCommentReaction: (args: {
     repoPath: string

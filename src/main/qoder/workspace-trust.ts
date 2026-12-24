@@ -5,6 +5,7 @@ import {
   readHooksJson
 } from '../agent-hooks/installation/configuration/hooks-json-read'
 import { writeHooksJson } from '../agent-hooks/installation/configuration/hooks-json-write'
+import { qoderUserConfigDir } from './qoder-config-dir'
 
 // permissions.trustDirectories shape shared by Qoder 1.1.64 (written on folder-trust accept) and Qwen Code 1.0.
 export function withTrustDirectory(
@@ -30,8 +31,9 @@ export function withTrustDirectory(
 
 export function markQoderWorkspaceTrusted(
   workspacePath: string,
+  env: Readonly<Record<string, string | undefined>>,
   home: string,
-  configDirName: '.qoder' | '.qoder-cn' = '.qoder'
+  configDirName: '.qoder' | '.qoder-cn'
 ): void {
   let canonicalPath = workspacePath
   try {
@@ -39,7 +41,7 @@ export function markQoderWorkspaceTrusted(
   } catch {
     // Missing paths retain their supplied spelling.
   }
-  const configPath = join(home, configDirName, 'settings.json')
+  const configPath = join(qoderUserConfigDir(env, home, configDirName), 'settings.json')
   const config = readHooksJson(configPath)
   if (!config) {
     return

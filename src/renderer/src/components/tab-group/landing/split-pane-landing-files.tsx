@@ -5,8 +5,12 @@ import { FileTypeIcon } from '@/components/icons/FileTypeIcon'
 import { splitTrailingSegment } from '@/components/file-actions/file-path-cursor-tooltip'
 import { CommandGroup, CommandItem } from '@/components/ui/command'
 import { useQuickOpenHistory } from '@/lib/files/search/quick-open-file-history'
+import { worktreeHostFoldsUnicodeSpellings } from '@/runtime/hosts/platform/worktree-host-folds-unicode-spellings'
 import { useRuntimeFileListForWorktree } from '@/components/file-actions/quick-open/quick-open-file-list'
-import { parseQuickOpenQueryTarget } from '../../../../../shared/quick-open/quick-open-query-target'
+import {
+  parseQuickOpenQueryTarget,
+  preferListedQuickOpenTarget
+} from '../../../../../shared/quick-open/quick-open-query-target'
 import { openQuickOpenFile } from '../../file-actions/quick-open/quick-open-file-navigation'
 import { rankQuickOpenFilesWithHistory } from '../../file-actions/quick-open/quick-open-history-ranking'
 import { useLandingResultsChange } from './split-pane-landing-item'
@@ -27,23 +31,26 @@ export function LandingFileResults({
 }): React.JSX.Element | null {
   const t = useTranslate()
   const deferredQuery = useDeferredValue(query.trim())
-  const target = useMemo(() => parseQuickOpenQueryTarget(deferredQuery), [deferredQuery])
+  const parsedTarget = useMemo(() => parseQuickOpenQueryTarget(deferredQuery), [deferredQuery])
   const history = useQuickOpenHistory(worktreeId, worktreePath)
   const { files } = useRuntimeFileListForWorktree({
     enabled: deferredQuery !== '',
     worktreeId,
-    query: target.pathQuery,
+    query: parsedTarget.pathQuery,
     recentPaths: history
   })
+  const target = useMemo(
+    () => preferListedQuickOpenTarget(deferredQuery, parsedTarget, files),
+    [deferredQuery, parsedTarget, files]
+  )
   const matches = useMemo(
     () =>
       deferredQuery === ''
         ? []
-        : rankQuickOpenFilesWithHistory(target.pathQuery, files, history).slice(
-            0,
-            MAX_FILE_RESULTS
-          ),
-    [deferredQuery, target.pathQuery, files, history]
+        : rankQuickOpenFilesWithHistory(target.pathQuery, files, history, () =>
+            worktreeHostFoldsUnicodeSpellings(worktreeId, worktreePath)
+          ).slice(0, MAX_FILE_RESULTS),
+    [deferredQuery, target.pathQuery, files, history, worktreeId, worktreePath]
   )
   useLandingResultsChange(
     matches.map(({ path }) => path),
