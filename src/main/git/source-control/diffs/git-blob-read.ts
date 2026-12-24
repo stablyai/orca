@@ -1,6 +1,6 @@
-import { readFile, stat } from 'node:fs/promises'
+import { lstat, readFile } from 'node:fs/promises'
 import { isRasterImagePath } from '../../../../shared/file-preview/file-preview-kind'
-import { isBinaryBuffer } from '../../../../shared/file-preview/binary-buffer'
+import { hasPdfHeader, isBinaryBuffer } from '../../../../shared/file-preview/binary-buffer'
 import { isMissingGitBlobPath } from '../../../../shared/git/diff/git-blob-absence'
 import { readGitCommandFailureStderr } from '../../../../shared/git/commands/git-command-failure-text'
 
@@ -20,6 +20,7 @@ import type { GitDiffEncodingOptions } from '../../../../shared/git/diff/git-dif
 import { diskSignatureOfUtf8 } from '../../../filesystem/local-file-io/utf8-disk-signature'
 import { decodeGitDiffUtf16Text, decodeLegacyGitDiffText } from './git-diff-text-encoding'
 import { tryReadGitBlobFromBatchPool } from './git-cat-file-batch-pool'
+import { readWorkingTreeSymlink } from './git-symlink-blob-read'
 import { subprojectCommitText } from '../submodules/submodule-gitlink-oid'
 
 export type GitDiffContentOptions = GitDiffEncodingOptions & { maxContentBytes?: number }
@@ -36,6 +37,8 @@ export type GitBlobReadResult = {
   lfsPointer?: string
   /** Past MAX_GIT_SHOW_BYTES: left unread and reported binary, so older diff readers stay safe. */
   tooLarge?: boolean
+  /** Working-tree symlink whose content is the link target path rather than an editable file. */
+  isSymlink?: boolean
 }
 
 const TOO_LARGE_BLOB: GitBlobReadResult = {
@@ -272,14 +275,16 @@ export async function readWorkingTreeFile(
 ): Promise<GitBlobReadResult> {
   let fileStat
   try {
-    fileStat = await stat(filePath)
+    fileStat = await lstat(filePath)
   } catch (error) {
     // Only ENOENT proves deletion; other stat errors leave presence unknown.
     const missing = (error as NodeJS.ErrnoException)?.code === 'ENOENT'
     return { content: '', isBinary: false, exists: !missing, ...(missing ? {} : { failed: true }) }
   }
   if (!fileStat.isFile()) {
-    return { content: '', isBinary: false, exists: false }
+    return fileStat.isSymbolicLink()
+      ? readWorkingTreeSymlink(filePath)
+      : { content: '', isBinary: false, exists: false }
   }
   if (fileStat.size > MAX_GIT_SHOW_BYTES) {
     // Mirror the Git buffer cap so filesystem reads cannot load huge assets.
@@ -299,9 +304,10 @@ async function bufferToBlob(
   options: GitDiffEncodingOptions | undefined,
   retainUtf8DiskSignature = false
 ): Promise<GitBlobReadResult> {
-  const isBinary = isBinaryBuffer(buffer)
   // Encode previewable binaries for the renderer.
   const isPreviewableBinary = isImageOrPdfPreviewPath(filePath)
+  // A PDF may hold no early NUL; only preview paths, so text starting with %PDF- stays text.
+  const isBinary = isBinaryBuffer(buffer) || (isPreviewableBinary && hasPdfHeader(buffer))
   const inspectLegacy =
     options &&
     (options.guessFileEncoding !== false ||

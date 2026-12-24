@@ -130,12 +130,18 @@ export const MobileGitHistoryList = memo(function MobileGitHistoryList({
       try {
         // The base PRs and rebases target; without one the host lists HEAD's whole history.
         // A failed lookup is a load failure; only a repo with no base gets HEAD's whole history.
-        const readBaseRef = async () =>
-          (await resolveMobileBranchBaseRefs(client, worktreeId)).readEffectiveBaseRef()
-        let baseRef = await readBaseRef()
+        const readBaseRefs = () => resolveMobileBranchBaseRefs(client, worktreeId)
+        const baseRefs = await readBaseRefs()
+        let baseRef = await baseRefs.readEffectiveBaseRef()
         let result = await fetchMobileGitHistory(client, worktreeId, { baseRef, skip: 0 }, wake)
-        // The passive base lookup may have met the distro this read just started; ask once more.
-        const startedBase = wake && baseRef === null ? await readBaseRef().catch(() => null) : null
+        // The passive base lookup was refused by the distro this read just started; ask once more.
+        const startedBase =
+          wake && baseRefs.defaultBaseRefused
+            ? await readBaseRefs().then(
+                (started) => started.readEffectiveBaseRef(),
+                () => null
+              )
+            : null
         if (startedBase !== null) {
           baseRef = startedBase
           result = await fetchMobileGitHistory(client, worktreeId, { baseRef, skip: 0 })
@@ -187,28 +193,38 @@ export const MobileGitHistoryList = memo(function MobileGitHistoryList({
       }
       const current = generation.current
       setMoreState('loading')
-      // The footer's Retry is a tap, so it may start a stopped distro; scrolling stays passive.
-      fetchMobileGitHistory(
-        client,
-        worktreeId,
-        { baseRef: loaded.baseRef, skip: loaded.pages.nextSkip },
-        retry
-      ).then(
-        (result) => {
+      const { baseRef, pages } = loaded
+      void (async () => {
+        try {
+          // The footer's Retry may start a stopped WSL distro; automatic reads stay passive.
+          let result = await fetchMobileGitHistory(
+            client,
+            worktreeId,
+            { baseRef, skip: pages.nextSkip },
+            retry
+          )
           if (generation.current !== current) {
             return
           }
-          setMoreState('idle')
-          setLoaded((prev) =>
-            prev ? { ...prev, pages: appendMobileGitHistoryPage(prev.pages, result) } : prev
-          )
-        },
-        () => {
+          // The old offset describes a different range after the base moves.
+          const baseMoved = pages.branch?.baseRef.revision !== result.branch?.baseRef.revision
+          if (baseMoved) {
+            result = await fetchMobileGitHistory(client, worktreeId, { baseRef, skip: 0 })
+          }
+          if (generation.current === current) {
+            setMoreState('idle')
+            setLoaded((prev) =>
+              prev?.pages === pages
+                ? { ...prev, pages: appendMobileGitHistoryPage(baseMoved ? null : pages, result) }
+                : prev
+            )
+          }
+        } catch {
           if (generation.current === current) {
             setMoreState('error')
           }
         }
-      )
+      })()
     },
     [client, connState, loaded, moreState, worktreeId]
   )

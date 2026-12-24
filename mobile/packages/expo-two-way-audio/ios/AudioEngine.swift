@@ -8,7 +8,7 @@ class AudioEngine {
     private var mediaServicesResetObserver: Any?
 
     public private(set) var voiceIOFormat: AVAudioFormat
-    public private(set) var isRecording = false
+    public var isRecording: Bool { activeRecording != nil }
     private var interruptionIntent = RecordingInterruptionIntent()
     private var isTornDown = false
     private var needsTapRebuild = false
@@ -17,8 +17,15 @@ class AudioEngine {
     public var onInputVolumeCallback: ((Float) -> Void)?
     public var onAudioInterruptionCallback: ((String) -> Void)?
 
+    private let recordingLock = NSLock()
+    private var recording = false
+    private var generation: UInt64 = 0
     private var inputBuffer = [Float](repeating: 0, count: 2048)
     private var inputBufferIndex = 0
+
+    private var activeRecording: UInt64? {
+        recordingLock.withLock { recording ? generation : nil }
+    }
 
     enum AudioEngineError: Error {
         case audioFormatError
@@ -121,15 +128,14 @@ class AudioEngine {
 
         let tapBufferSize = AVAudioFrameCount(max(1024.0, (hardwareFormat.sampleRate * 0.1).rounded()))
         input.installTap(onBus: 0, bufferSize: tapBufferSize, format: hardwareFormat) { [weak self] buffer, _ in
-            guard let self, self.isRecording else { return }
+            guard let self, let recording = self.activeRecording else { return }
             let pcmBuffer = if let converter {
                 Self.convert(buffer, with: converter)
             } else {
                 Optional(buffer)
             }
             if let pcmBuffer {
-                self.processMicrophoneBuffer(pcmBuffer)
-                self.updateInputVolume()
+                self.processMicrophoneBuffer(pcmBuffer, for: recording)
             }
         }
 
@@ -163,7 +169,7 @@ class AudioEngine {
         return output
     }
 
-    func processMicrophoneBuffer(_ buffer: AVAudioPCMBuffer) {
+    private func processMicrophoneBuffer(_ buffer: AVAudioPCMBuffer, for session: UInt64) {
         guard let channelData = buffer.floatChannelData?[0] else {
             print("Error: Could not access channel data")
             return
@@ -172,17 +178,25 @@ class AudioEngine {
         let frameCount = Int(buffer.frameLength)
         var int16Samples = [Int16](repeating: 0, count: frameCount)
 
-        for i in 0..<frameCount {
-            let floatSample = max(-1.0, min(1.0, channelData[i]))
-            int16Samples[i] = Int16(floatSample * Float(Int16.max))
+        let volume = recordingLock.withLock { () -> Float? in
+            // Stop can race an in-flight tap, including during resampling.
+            guard recording, generation == session else { return nil }
+            for i in 0..<frameCount {
+                let floatSample = max(-1.0, min(1.0, channelData[i]))
+                int16Samples[i] = Int16(floatSample * Float(Int16.max))
 
-            inputBuffer[inputBufferIndex] = floatSample
-            inputBufferIndex = (inputBufferIndex + 1) % inputBuffer.count
+                inputBuffer[inputBufferIndex] = floatSample
+                inputBufferIndex = (inputBufferIndex + 1) % inputBuffer.count
+            }
+            return calculateRMSLevel(from: inputBuffer)
         }
+        guard let volume else { return }
 
         let data = Data(bytes: int16Samples, count: frameCount * MemoryLayout<Int16>.size)
-
         onMicDataCallback?(data)
+        if activeRecording == session {
+            onInputVolumeCallback?(volume)
+        }
     }
 
     func start() {
@@ -217,15 +231,14 @@ class AudioEngine {
                     try avAudioEngine.start()
                 }
             } catch {
-                isRecording = false
+                setRecording(false)
                 print("Could not activate microphone recording: \(error)")
                 return false
             }
         }
-        isRecording = val
-        if !isRecording {
-            inputBuffer = [Float](repeating: 0, count: 2048)
-            updateInputVolume()
+        setRecording(val)
+        if !val {
+            onInputVolumeCallback?(0)
         }
         print("Recording \(isRecording ? "started" : "stopped")")
 
@@ -314,9 +327,14 @@ class AudioEngine {
         start()
     }
 
-    private func updateInputVolume() {
-        let volume = calculateRMSLevel(from: inputBuffer)
-        onInputVolumeCallback?(volume)
+    private func setRecording(_ enabled: Bool) {
+        recordingLock.withLock {
+            recording = enabled
+            if !enabled {
+                generation &+= 1
+                inputBuffer = [Float](repeating: 0, count: 2048)
+            }
+        }
     }
 
     private func calculateRMSLevel(from buffer: [Float]) -> Float {

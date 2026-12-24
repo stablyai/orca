@@ -1,5 +1,9 @@
 import { ipcMain, type WebContents } from 'electron'
 import { resolveNativeChatAppearanceSettings } from '../../shared/native-chat/settings/native-chat-appearance-settings'
+import {
+  APP_MENU_SELECTION_ACTION_METHODS,
+  isAppMenuSelectionAction
+} from '../../shared/ui-chrome/app-menu-selection-action'
 import { persistedUIValuesEqual } from '../../shared/collections/persisted-ui-equality'
 import { MAIN_WINDOW_KEY } from '../../shared/window-ownership/window-claims'
 import {
@@ -192,6 +196,11 @@ export function registerUIHandlers(
     return store.recordFeatureInteraction(id)
   })
 
+  registerNativeUIHandlers()
+}
+
+/** Registers Store-free native paste and selection IPC handlers shared by main and backend modes. */
+export function registerNativeUIHandlers(): () => void {
   // A popout's native paste can reach images and files, so it may only answer a paste main requested.
   const canRunNativePaste = (sender: WebContents): boolean =>
     isFullTrustUIRenderer(sender) ||
@@ -215,7 +224,7 @@ export function registerUIHandlers(
   ipcMain.handle('ui:performNativeSelectionAction', (event, action: unknown): boolean => {
     try {
       if (
-        (action !== 'copy' && action !== 'select-all') ||
+        !isAppMenuSelectionAction(action) ||
         event.sender.isDestroyed() ||
         (!isFullTrustUIRenderer(event.sender) && !senderIs(event.sender, 'dashboard'))
       ) {
@@ -225,16 +234,17 @@ export function registerUIHandlers(
       if (!window || window.isDestroyed() || window.webContents.isDestroyed()) {
         return false
       }
-      if (action === 'copy') {
-        window.webContents.copy()
-      } else {
-        window.webContents.selectAll()
-      }
+      window.webContents[APP_MENU_SELECTION_ACTION_METHODS[action]]()
       return true
     } catch {
       return false
     }
   })
+
+  return () => {
+    ipcMain.removeAllListeners?.('ui:performNativePaste')
+    ipcMain.removeHandler?.('ui:performNativeSelectionAction')
+  }
 }
 
 /** True for any full-trust app window renderer (main, workspace, project, tab). */

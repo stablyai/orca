@@ -28,9 +28,9 @@ import {
   addCost,
   buildOpenCodeUsageBreakdownRows,
   buildOpenCodeUsageDailyPoints,
-  buildOpenCodeUsageRecentSessions,
   buildOpenCodeUsageSummary
 } from './snapshot-rollups'
+import { buildScopedUsageRecentSessions } from '../usage/rollups/scoped-recent-session-rows'
 import { UsageProviderStoreLifecycle } from '../usage/provider-lifecycle/usage-provider-store-lifecycle'
 import {
   scanOpenCodeUsageDatabasesViaWorker,
@@ -164,7 +164,7 @@ export class OpenCodeUsageStore extends UsageProviderStoreLifecycle<
     range: OpenCodeUsageRange,
     limit = 10
   ): OpenCodeUsageSessionRow[] {
-    return buildOpenCodeUsageRecentSessions(this.getFilteredSessions(scope, range), limit)
+    return buildScopedUsageRecentSessions(scope, this.getFilteredSessions(scope, range), limit)
   }
 
   private getFilteredDaily(

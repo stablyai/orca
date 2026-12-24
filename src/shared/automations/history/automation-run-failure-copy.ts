@@ -168,6 +168,14 @@ export function automationRunFailure(
     : { error: template, errorCode }
 }
 
+// Main records a blocked agent as "Automation agent is blocked: <reason>." with no code.
+const BLOCKED_AGENT_ERROR = /^Automation agent is blocked: (?:agent-|codex-)?([a-z0-9-]+)\.?$/
+
+/** The prompt a blocked agent stopped at, such as `trust-workspace`; null for any other error. */
+export function automationRunBlockedPrompt(error: string): string | null {
+  return BLOCKED_AGENT_ERROR.exec(error)?.[1] ?? null
+}
+
 /** A run's provider detail, left out when a text already shown beside it contains it. */
 export function automationRunProviderDetail(
   detail: string | undefined,

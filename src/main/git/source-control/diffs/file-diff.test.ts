@@ -66,7 +66,10 @@ it('previews a cached LFS image only once the object matches the pointer digest'
   await writeFile(join(folder, oid), modified)
   vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 60_000 })
 
-  expect((await getDiff(dir, 'image.png', false)).originalContent).toBe(pointer)
+  expect(await getDiff(dir, 'image.png', false)).toMatchObject({
+    originalContent: '',
+    originalIsBinary: false
+  })
   await writeFile(
     join(folder, oid),
     Buffer.from(
@@ -80,7 +83,10 @@ it('previews a cached LFS image only once the object matches the pointer digest'
     originalIsBinary: true
   })
   await unlink(join(folder, oid))
-  expect((await getDiff(dir, 'image.png', false)).originalContent).toBe(pointer)
+  expect(await getDiff(dir, 'image.png', false)).toMatchObject({
+    originalContent: '',
+    originalIsBinary: false
+  })
 })
 
 it.skipIf(process.platform === 'win32')(
