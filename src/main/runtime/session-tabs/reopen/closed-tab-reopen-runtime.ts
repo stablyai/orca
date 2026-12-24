@@ -66,11 +66,21 @@ export abstract class OrcaRuntimeWithClosedTabReopen extends OrcaRuntimeWithRela
   protected readonly layoutFollowUps: WindowLayoutCommandFollowUps = {
     isPaneReplacing: (...args) => this.isPaneReplacing(...args),
     pendingPaneMove: (...args) => this.pendingPaneMove(...args),
-    onUserPaneClose: (close, { stoppedPtys }) => {
-      const pty = stoppedPtys?.[0]
-      if (pty && this.intentionalPtyStops.claimExit(pty.ptyId, pty.incarnationId).length === 0) {
-        this.retireUserClosedPaneResumeFn?.(paneKeyOf(close.tabId, close.leafId))
+    onUserPaneClose: (close, { stoppedPtys }, { alreadyClosed }) => {
+      // A stale close removed nothing: the pane may live on in another tab or workspace.
+      if (alreadyClosed) {
+        return
       }
+      const pty = stoppedPtys?.[0]
+      if (pty && this.intentionalPtyStops.claimExit(pty.ptyId, pty.incarnationId).length > 0) {
+        return
+      }
+      const paneKey = paneKeyOf(close.tabId, close.leafId)
+      if (pty) {
+        this.retireUserClosedPaneResumeFn?.(paneKey)
+      }
+      // A terminal that died with an earlier run sends no exit to clear the pane's agent row.
+      this.reconcileAgentStatusForEndedProcessFn?.([paneKey])
     },
     onTabNamed: (tabId, title) => {
       const panes = startedMainTerminalSurfaces(this)?.panesOfTab(tabId) ?? []
