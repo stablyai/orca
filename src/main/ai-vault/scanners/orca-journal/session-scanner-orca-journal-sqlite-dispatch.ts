@@ -6,6 +6,7 @@ import {
 } from '../../../../shared/ai-vault/contracts/ai-vault-types'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { extractString } from '../../../../shared/text/trimmed-string'
+import { journalDatabaseHoldsAgentSessions } from '../../../native-chat/agent-session-journal/database/journal-database-saved-chats'
 import { JOURNAL_READ_SNAPSHOT_SLOW_MS } from '../../../native-chat/agent-session-journal/journal-read-snapshot-span'
 import { tableExists } from '../../../opencode-usage/schema-helpers'
 import { asRecord } from '../../parsing/session-record-fields'
@@ -228,6 +229,13 @@ export function handleOrcaJournalSqliteRequest(
           ...slowSnapshotField(maxSnapshotMs)
         }
       }
+      case 'orcaJournalHoldsChats':
+        return {
+          id: request.id,
+          ok: true,
+          kind: 'orcaJournalHoldsChats',
+          value: journalDatabaseHoldsAgentSessions(request.dbPath)
+        }
     }
   } catch (err) {
     return {

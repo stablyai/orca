@@ -14,7 +14,15 @@ import {
   HOST_PR_BACKFILL_TTL_MS
 } from '../../github/pull-requests/refresh/host-pr-cache-backfill'
 import { repoIdsWithCachedOpenPR } from '../../github/pull-requests/refresh/host-pr-cache-read'
+import { openJournalDatabase } from '../../native-chat/agent-session-journal/database/journal-database'
+import { openJournalDomainDatabase } from '../../native-chat/agent-session-journal/database/journal-domain-database'
+import type Database from '../../sqlite/sync-database'
 import { publishSyntheticExit } from '../../ipc/pty/runtime/kill'
+import type * as OrcaJournalWorker from '../../ai-vault/scanners/orca-journal/session-scanner-orca-journal-worker'
+import {
+  disposeRealOrcaJournalWorker,
+  realOrcaJournalWorker
+} from '../../ai-vault/scanners/orca-journal/session-scanner-orca-journal-worker.test-fixture'
 import { Store } from '../../persistence/loading-store/store'
 import { PtyExitProof } from '../../pty/process-retirement/pty-exit-proof'
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
@@ -28,7 +36,12 @@ import {
 } from './workspace-cleanup-bot-holds'
 import { findBotCleanupPRBackfillIds } from './workspace-cleanup-host-evidence'
 import { readBotOrchestrationSnapshot } from './workspace-cleanup-bot-orchestration'
-import { checkPersistedChatDatabaseExists } from './workspace-cleanup-bot-usage-limit'
+import { checkPersistedChatsExist } from './workspace-cleanup-bot-usage-limit'
+
+vi.mock(
+  '../../ai-vault/scanners/orca-journal/session-scanner-orca-journal-worker',
+  async (importOriginal) => realOrcaJournalWorker(await importOriginal<typeof OrcaJournalWorker>())
+)
 
 const NOW = 1_800_000_000_000
 const OLD = NOW - 10 * 24 * 60 * 60 * 1000
@@ -53,12 +66,13 @@ const mkSum = (worktreeId: string, branch: string) =>
   }) as never
 
 afterEach(() => {
+  disposeRealOrcaJournalWorker()
   dbs.splice(0).forEach((db) => db.close())
   dirs.splice(0).forEach((d) => rmSync(d, { recursive: true, force: true }))
 })
 
 describe('bot workspace cleanup hold deadlocks', () => {
-  it('refreshes stale unlinked closed PRs for enabled repos only and separates ENOENT vs FS errors', async () => {
+  it('refreshes stale unlinked closed PRs for enabled repos only', async () => {
     const w = 'r1::/tmp/wt-closed'
     const br = 'refs/heads/bot/closed'
     const prCache: Record<string, { data: PRInfo | null; fetchedAt: number }> = {
@@ -133,13 +147,58 @@ describe('bot workspace cleanup hold deadlocks', () => {
     now = NOW + HOST_PR_BACKFILL_TTL_MS + 1
     await hc.backfill({ wait: true, worktreeIds: [w], includeClosedUnlinked: true })
     expect(held(now)).toBe(true)
+  })
 
-    const [eDir, dDir] = ['e-', 'd-'].map((p) => mkdtempSync(join(tmpdir(), `orca-ul-${p}`)))
-    dirs.push(eDir, dDir)
-    writeFileSync(join(dDir, 'agent-session-domain.db'), '')
-    const chk = checkPersistedChatDatabaseExists
-    expect([await chk(eDir), await chk(dDir)]).toEqual([false, true])
-    await expect(chk(join(dDir, 'agent-session-domain.db', '\0bad'))).rejects.toThrow()
+  it('holds for a chat database that has chats or cannot be read, not for one without chats', async () => {
+    const stateDirectory = () => {
+      const dir = mkdtempSync(join(tmpdir(), 'orca-ul-'))
+      dirs.push(dir)
+      return dir
+    }
+    const seed = ({ db }: { db: Database.Database }, chat: boolean) => {
+      if (chat) {
+        db.exec(`INSERT INTO agent_session_records VALUES ('chat-1', '{}')`)
+      }
+      db.close()
+    }
+    const seedCurrent = (dir: string, chat: boolean) =>
+      seed(openJournalDomainDatabase(join(dir, 'agent-session-domain.db')), chat)
+    const seedLegacy = (dir: string, chat: boolean) =>
+      seed(openJournalDatabase(join(dir, 'agent-session-journal.db')), chat)
+
+    const absent = stateDirectory()
+    expect(await checkPersistedChatsExist(absent)).toBe(false)
+
+    const empty = stateDirectory()
+    seedCurrent(empty, false)
+    seedLegacy(empty, false)
+    expect(await checkPersistedChatsExist(empty)).toBe(false)
+
+    const zeroBytes = stateDirectory()
+    writeFileSync(join(zeroBytes, 'agent-session-domain.db'), '')
+    expect(await checkPersistedChatsExist(zeroBytes)).toBe(false)
+
+    const withChat = stateDirectory()
+    seedCurrent(withChat, true)
+    expect(await checkPersistedChatsExist(withChat)).toBe(true)
+
+    const legacyChat = stateDirectory()
+    seedCurrent(legacyChat, false)
+    seedLegacy(legacyChat, true)
+    expect(await checkPersistedChatsExist(legacyChat)).toBe(true)
+
+    await expect(checkPersistedChatsExist(join(absent, '\0bad'))).rejects.toMatchObject({
+      code: 'ERR_INVALID_ARG_VALUE'
+    })
+
+    const corrupt = stateDirectory()
+    writeFileSync(join(corrupt, 'agent-session-domain.db'), 'not a database'.repeat(512))
+    await expect(checkPersistedChatsExist(corrupt)).rejects.toThrow('file is not a database')
+
+    const corruptLegacy = stateDirectory()
+    seedCurrent(corruptLegacy, false)
+    writeFileSync(join(corruptLegacy, 'agent-session-journal.db'), 'not a database'.repeat(512))
+    await expect(checkPersistedChatsExist(corruptLegacy)).rejects.toThrow('file is not a database')
   })
 
   it('bounds reused-PTY run pruning, unblocks pruned/deleted runs on ok storage, and fails closed on corrupt/malformed storage', () => {

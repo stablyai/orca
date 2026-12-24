@@ -682,7 +682,7 @@ describe('bot worktree auto-cleanup mandatory safety invariants', () => {
       store,
       getHost: () => null,
       getHostRefusal: () => new Error('journal refused'),
-      hasPersistedChatDb: async () => false
+      hasPersistedChats: async () => false
     })
     expect(
       await refusedChecker.checkWorkspace({ worktreeId: 'repo-1::/tmp/w', path: '/tmp/w', repo })
@@ -692,7 +692,7 @@ describe('bot worktree auto-cleanup mandatory safety invariants', () => {
       store,
       getHost: () => null,
       getHostRefusal: () => null,
-      hasPersistedChatDb: async () => true
+      hasPersistedChats: async () => true
     })
     expect(
       await unbootedDbChecker.checkWorkspace({ worktreeId: 'repo-1::/tmp/w', path: '/tmp/w', repo })
@@ -702,7 +702,7 @@ describe('bot worktree auto-cleanup mandatory safety invariants', () => {
       store,
       getHost: () => null,
       getHostRefusal: () => null,
-      hasPersistedChatDb: async () => false
+      hasPersistedChats: async () => false
     })
     expect(
       await cleanNoDbChecker.checkWorkspace({ worktreeId: 'repo-1::/tmp/w', path: '/tmp/w', repo })
