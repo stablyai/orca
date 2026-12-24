@@ -120,6 +120,9 @@ export function getRemoteManagedEventCommand(eventName: string, scriptPath: stri
     : getRemoteManagedCommand(scriptPath)
 }
 
+// Importers can paste the command unquoted into PowerShell; keep characters it acts on off the direct form.
+const POWERSHELL_UNSAFE_DIRECT_PATH = /[&;(){}$`'"#@,|<>?*[\]\u2018-\u201E\p{Cc}]/u
+
 export function getManagedLifecycleHook(
   scriptPath: string,
   settings = CLAUDE_HOOK_SETTINGS,
@@ -134,8 +137,9 @@ export function getManagedLifecycleHook(
     // The exe ignores argv[2]; the script path lets builds without exec-form support replace this entry.
     const direct = { command: nativeHookPath, args: [agent, scriptPath] }
     const guard = options.guarded ? buildWindowsNativeHookGuard(nativeHookPath, agent) : null
-    const hook = guard ?? direct
-    return { type: 'command', ...hook, timeout: MANAGED_HOOK_TIMEOUT_SECONDS }
+    if (guard || options.guarded || !POWERSHELL_UNSAFE_DIRECT_PATH.test(nativeHookPath)) {
+      return { type: 'command', ...(guard ?? direct), timeout: MANAGED_HOOK_TIMEOUT_SECONDS }
+    }
   }
   // Without exec form, a bare exe path launches consistently across Git Bash, PowerShell and CreateProcess.
   const nativeCommand = nativeHookPath ? wrapWindowsDirectCmdHookCommand(nativeHookPath) : null

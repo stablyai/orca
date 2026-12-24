@@ -82,51 +82,66 @@ describe('Windows Claude-compatible hook ownership', () => {
     }
   )
 
-  it.each(['C:\\Users\\dev', 'C:\\Users\\Jane Doe', 'C:\\Users\\José 李'])(
-    'writes the direct exec entry and migrates every older Windows form: %s',
-    (profile) => {
+  it.each([
+    { profile: 'C:\\Users\\dev', direct: true },
+    { profile: 'C:\\Users\\Jane Doe', direct: true },
+    { profile: 'C:\\Users\\José 李', direct: true },
+    { profile: 'C:\\Users\\50% off', direct: true },
+    { profile: '\\\\server\\share\\dev', direct: true },
+    { profile: 'C:\\Users\\Jane & Doe', direct: false },
+    { profile: "C:\\Users\\O'Neil", direct: false }
+  ])(
+    'writes the safe Windows entry and migrates every older form: $profile',
+    ({ profile, direct }) => {
       const agentHooks = win32.join(profile, '.orca', 'agent-hooks')
       const scriptPath = win32.join(agentHooks, 'claude-hook.cmd')
       const exePath = win32.join(agentHooks, 'orca-agent-hook.exe')
-      const expected = {
-        type: 'command' as const,
+      const directHook: HookCommandConfig = {
+        type: 'command',
         command: exePath,
         args: ['claude', scriptPath],
         timeout: 10
       }
+      const preExec = getManagedEventHook('PreToolUse', scriptPath, CLAUDE_HOOK_SETTINGS, exePath, {
+        execForm: false
+      })
+      const expected = direct ? directHook : preExec
       const hookFor = (eventName: string): HookCommandConfig =>
         getManagedEventHook(eventName, scriptPath, CLAUDE_HOOK_SETTINGS, exePath, {
           execForm: true
         })
 
       expect(hookFor('PreToolUse')).toEqual(expected)
+      if (!direct) {
+        expect(expected.command).toMatch(/powershell\.exe -NoProfile -EncodedCommand /)
+        expect(expected.args).toBeUndefined()
+      }
 
       const guard = getManagedEventHook('PreToolUse', scriptPath, CLAUDE_HOOK_SETTINGS, exePath, {
         execForm: true,
         guarded: true
       })
-      const paneGuardArg = toCmdPathArgument(exePath)!
-      const paneGuard: HookCommandConfig = {
-        type: 'command',
-        command: 'C:\\Windows\\System32\\cmd.exe',
-        args: [
-          '/d',
-          '/v:off',
-          '/c',
-          ...'(if not defined ORCA_PANE_KEY if not defined ORCA_AGENT_PANE (echo {}& exit 0)) & if exist'.split(
-            ' '
-          ),
-          paneGuardArg,
-          '(2>nul',
-          paneGuardArg,
-          'claude',
-          ...'|| (echo {}& exit 0)) else (echo {}& exit 0)'.split(' ')
-        ],
-        timeout: 10
-      }
-      const preExec = getManagedEventHook('PreToolUse', scriptPath, CLAUDE_HOOK_SETTINGS, exePath, {
-        execForm: false
-      })
+      const paneGuardArg = toCmdPathArgument(exePath)
+      const paneGuard: HookCommandConfig | null = paneGuardArg
+        ? {
+            type: 'command',
+            command: 'C:\\Windows\\System32\\cmd.exe',
+            args: [
+              '/d',
+              '/v:off',
+              '/c',
+              ...'(if not defined ORCA_PANE_KEY if not defined ORCA_AGENT_PANE (echo {}& exit 0)) & if exist'.split(
+                ' '
+              ),
+              paneGuardArg,
+              '(2>nul',
+              paneGuardArg,
+              'claude',
+              ...'|| (echo {}& exit 0)) else (echo {}& exit 0)'.split(' ')
+            ],
+            timeout: 10
+          }
+        : null
       const noExe = getManagedEventHook('PreToolUse', scriptPath, CLAUDE_HOOK_SETTINGS, null, {
         execForm: true
       })
@@ -145,7 +160,11 @@ describe('Windows Claude-compatible hook ownership', () => {
           formsFor
         )
         expect(status.missing).toEqual([])
-        expect(status.matchedForms[0]).toBeGreaterThan(0)
+        if (direct || existing === guard) {
+          expect(status.matchedForms[0]).toBeGreaterThan(0)
+        } else {
+          expect(status.matchedForms).toEqual([0])
+        }
       }
       expect(
         findManagedEventHookForms(
@@ -160,7 +179,15 @@ describe('Windows Claude-compatible hook ownership', () => {
         command: `"${scriptPath}"`,
         timeout: 10
       }
-      for (const older of [guard, paneGuard, preExec, noExe, legacyCmd]) {
+      const olderForms = [
+        guard,
+        ...(paneGuard ? [paneGuard] : []),
+        directHook,
+        preExec,
+        noExe,
+        legacyCmd
+      ]
+      for (const older of olderForms) {
         const installed = applyManagedHooks(
           { hooks: { PreToolUse: [{ hooks: [userHook, older] }] } },
           hookFor,

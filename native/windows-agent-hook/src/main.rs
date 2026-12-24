@@ -46,8 +46,6 @@ struct Agent {
     reply: &'static [u8],
     /// Set means the event is not this pane's to report: exit without owning stdin.
     exit_vars: &'static [&'static str],
-    /// Same veto when both env vars are set.
-    exit_var_pairs: &'static [(&'static str, &'static str)],
     /// Same veto when the env var holds exactly this value.
     exit_values: &'static [(&'static str, &'static str)],
     /// Some when the caller may hold stdin open after writing one JSON value.
@@ -77,8 +75,6 @@ fn agent(name: &str) -> Option<Agent> {
             // Background sessions inherit pane env (#9236); Grok/Devin replay Claude hooks.
             // Exit before draining: callers may hold stdin open indefinitely (#24907).
             exit_vars: &["CLAUDE_JOB_DIR", "GROK_HOOK_EVENT", "DEVIN_PROJECT_DIR"],
-            // Cursor replays Claude hooks; only its native hook may report its events.
-            exit_var_pairs: &[("CURSOR_VERSION", "CURSOR_PROJECT_DIR")],
             // A VS Code extension session can inherit the launching Orca pane's hook credentials.
             exit_values: &[("CLAUDE_CODE_ENTRYPOINT", "claude-vscode")],
             reply: CLAUDE_REPLY,
@@ -97,7 +93,6 @@ fn agent(name: &str) -> Option<Agent> {
             source: "antigravity",
             reply: b"",
             exit_vars: &[],
-            exit_var_pairs: &[],
             exit_values: &[],
             stdin_limits: Some(&ANTIGRAVITY_STDIN_LIMITS),
             event_var: Some("ORCA_ANTIGRAVITY_EVENT"),
@@ -184,10 +179,6 @@ fn var(name: &str) -> String {
 
 fn vetoes_reporting(agent: &Agent, lookup: impl Fn(&str) -> String) -> bool {
     agent.exit_vars.iter().any(|name| !lookup(name).is_empty())
-        || agent
-            .exit_var_pairs
-            .iter()
-            .any(|(first, second)| !lookup(first).is_empty() && !lookup(second).is_empty())
         || agent.exit_values.iter().any(|(name, value)| lookup(name) == *value)
 }
 
@@ -345,28 +336,6 @@ mod tests {
         assert!(!vetoes_reporting(&agent("antigravity").unwrap(), entrypoint("claude-vscode")));
         let job = |name: &str| if name == "CLAUDE_JOB_DIR" { "job" } else { "" }.into();
         assert!(vetoes_reporting(&claude, job));
-    }
-
-    #[test]
-    fn cursor_env_pair_vetoes_only_claude_when_both_are_set() {
-        let cursor = |version: &'static str, project_dir: &'static str| {
-            move |name: &str| -> String {
-                match name {
-                    "CURSOR_VERSION" => version,
-                    "CURSOR_PROJECT_DIR" => project_dir,
-                    _ => "",
-                }
-                .into()
-            }
-        };
-        let claude = agent("claude").unwrap();
-        assert!(vetoes_reporting(&claude, cursor("3.22.12", "C:\\proj")));
-        assert!(!vetoes_reporting(&claude, cursor("3.22.12", "")));
-        assert!(!vetoes_reporting(&claude, cursor("", "C:\\proj")));
-        assert!(!vetoes_reporting(
-            &agent("antigravity").unwrap(),
-            cursor("3.22.12", "C:\\proj")
-        ));
     }
 
     #[test]
