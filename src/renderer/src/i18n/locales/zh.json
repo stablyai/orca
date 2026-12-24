@@ -23487,6 +23487,8 @@
         "tooltip": "从此回复创建分支。新聊天将包含本轮结束前的完整回复",
         "unconfirmed": "{{agent}} 无法确认是否已创建分支",
         "unconfirmedDetail": "它可能已经打开。请先检查会话历史，再创建分支",
+        "sourceRuns": "工作者仍向原聊天汇报",
+        "sourceRunsDetail": "{{runs}} 的工作者提问和报告会留在原聊天中。如需改由分支协调，请让分支运行 {{command}}。分支随后会释放它协调的其他 Run",
         "failed": "{{agent}} 无法从此聊天创建分支",
         "hostUnsupported": "此主机运行的是旧版 Orca。请更新主机上的 Orca 后重试",
         "failedDetail": "聊天未发生更改。请重试",

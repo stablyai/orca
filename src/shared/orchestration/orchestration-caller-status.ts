@@ -24,6 +24,9 @@ export type OrchestrationCallerShowResult = {
 /** `orchestration.sessionAddress`: a session's Orca session ID, its `/clear` root's. */
 export type OrchestrationSessionAddressResult = { orcaSessionId: string }
 
+/** `orchestration.sessionActiveRuns`: the Runs with open work a chat coordinates, newest first. */
+export type OrchestrationSessionActiveRunsResult = { runIds: string[] }
+
 /** Where a party is now: a chat at its `/clear` lineage's live session, or a terminal. */
 export type OrchestrationPartyLocation =
   | { kind: 'chat'; sessionId: string; worktreeId: string }

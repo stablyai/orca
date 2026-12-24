@@ -24733,6 +24733,8 @@
         "tooltip": "從此回覆建立分支。新聊天將包含此回合結束前的完整回覆。",
         "unconfirmed": "{{agent}} 無法確認是否已建立分支",
         "unconfirmedDetail": "它可能已經開啟。請先檢查工作階段歷史記錄，再建立分支。",
+        "sourceRuns": "工作者仍向原聊天回報",
+        "sourceRunsDetail": "{{runs}} 的工作者提問和報告會留在原聊天中。如需改由分支協調，請讓分支執行 {{command}}。分支隨後會釋放它協調的其他 Run。",
         "failed": "{{agent}} 無法從此聊天建立分支",
         "hostUnsupported": "此主機執行的是舊版 Orca。請更新主機上的 Orca 後再試一次。",
         "failedDetail": "聊天未變更。請再試一次。",

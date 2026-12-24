@@ -24653,6 +24653,8 @@
         "tooltip": "Bu yanıttan çatallayın. Yeni sohbet bu yanıtın tamamını turun sonuna kadar içerir.",
         "unconfirmed": "{{agent}} çatallamayı doğrulayamadı",
         "unconfirmedDetail": "Yine de açılmış olabilir. Yeniden çatallamadan önce Oturum Geçmişini kontrol edin.",
+        "sourceRuns": "Worker’lar hâlâ asıl sohbete rapor veriyor",
+        "sourceRunsDetail": "{{runs}} için worker soruları ve raporları orada kalır. Bunun yerine çataldan koordine etmek için ondan {{command}} komutunu çalıştırmasını isteyin. Çatal bu durumda koordine ettiği diğer Run’ları bırakır.",
         "failed": "{{agent}} bu sohbeti çatallayamadı",
         "failedDetail": "Sohbetiniz değişmedi. Tekrar deneyin.",
         "commandWorking": "{{agent}} yanıt verirken çatallanamaz. Yanıt bittiğinde /fork komutunu yeniden çalıştırın.",

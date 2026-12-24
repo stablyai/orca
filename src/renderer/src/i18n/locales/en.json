@@ -24874,6 +24874,8 @@
         "tooltip": "Fork from this response. The new chat includes this whole response, up to the end of its turn.",
         "unconfirmed": "{{agent}} couldn't confirm the fork",
         "unconfirmedDetail": "It may have opened anyway. Check Session History before forking again.",
+        "sourceRuns": "Workers still report to the original chat",
+        "sourceRunsDetail": "Worker questions and reports for {{runs}} stay there. To coordinate from the fork instead, ask it to run {{command}}. The fork then releases any other Run it coordinates.",
         "failed": "{{agent}} couldn't fork this chat",
         "hostUnsupported": "This host runs an older Orca. Update Orca on the host, then try again.",
         "failedDetail": "Your chat is unchanged. Try again.",

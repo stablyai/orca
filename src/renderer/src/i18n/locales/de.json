@@ -24622,6 +24622,8 @@
         "tooltip": "Ab dieser Antwort abzweigen. Der neue Chat enthält diese vollständige Antwort bis zum Ende des Durchgangs.",
         "unconfirmed": "{{agent}} konnte das Abzweigen nicht bestätigen",
         "unconfirmedDetail": "Der Chat wurde möglicherweise dennoch geöffnet. Prüfe den Sitzungsverlauf, bevor du erneut abzweigst.",
+        "sourceRuns": "Worker melden sich weiterhin im ursprünglichen Chat",
+        "sourceRunsDetail": "Fragen und Berichte der Worker für {{runs}} bleiben dort. Um stattdessen aus der Abzweigung zu koordinieren, bitte sie, {{command}} auszuführen. Die Abzweigung gibt dann jeden anderen Run frei, den sie koordiniert.",
         "failed": "{{agent}} konnte diesen Chat nicht abzweigen",
         "hostUnsupported": "Auf diesem Host läuft eine ältere Orca-Version. Aktualisiere Orca auf dem Host und versuche es erneut.",
         "failedDetail": "Dein Chat ist unverändert. Versuche es erneut.",

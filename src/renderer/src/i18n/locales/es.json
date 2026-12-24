@@ -23857,6 +23857,8 @@
         "tooltip": "Crear una rama desde esta respuesta. El nuevo chat incluye esta respuesta completa, hasta el final de su turno.",
         "unconfirmed": "{{agent}} no pudo confirmar la creación de la rama",
         "unconfirmedDetail": "Es posible que se haya abierto. Revisa el historial de sesiones antes de volver a intentarlo.",
+        "sourceRuns": "Los workers siguen informando al chat original",
+        "sourceRunsDetail": "Las preguntas y los informes de los workers para {{runs}} se quedan allí. Para coordinar desde la rama, pídele que ejecute {{command}}. La rama liberará entonces cualquier otro Run que coordine.",
         "failed": "{{agent}} no pudo crear una rama de este chat",
         "hostUnsupported": "Este host ejecuta una versión anterior de Orca. Actualiza Orca en el host y vuelve a intentarlo.",
         "failedDetail": "Tu chat no ha cambiado. Inténtalo de nuevo.",

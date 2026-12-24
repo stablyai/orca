@@ -25863,6 +25863,8 @@
         "tooltip": "Crie uma ramificação a partir desta resposta. O novo chat inclui toda esta resposta, até o fim do turno.",
         "unconfirmed": "{{agent}} não conseguiu confirmar a ramificação",
         "unconfirmedDetail": "Ela pode ter sido aberta. Confira o histórico de sessões antes de tentar novamente.",
+        "sourceRuns": "Os workers continuam respondendo ao chat original",
+        "sourceRunsDetail": "As perguntas e os relatórios dos workers de {{runs}} continuam lá. Para coordenar pela ramificação, peça que ela execute {{command}}. A ramificação então libera qualquer outro Run que coordene.",
         "failed": "{{agent}} não conseguiu ramificar este chat",
         "failedDetail": "Seu chat não foi alterado. Tente novamente.",
         "commandDescription": "Criar uma ramificação deste chat a partir da resposta mais recente",
