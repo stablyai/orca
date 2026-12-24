@@ -46,11 +46,3 @@ export function releaseTerminalScrollIntentKey(key: TerminalScrollIntentKey): vo
   terminalScrollIntentByKey.delete(key)
   terminalScrollIntentBindingByKey.delete(key)
 }
-
-/** Retention probe for the leak tests. */
-export function readTerminalScrollIntentKeyRetention(): { intents: number; bindings: number } {
-  return {
-    intents: terminalScrollIntentByKey.size,
-    bindings: terminalScrollIntentBindingByKey.size
-  }
-}

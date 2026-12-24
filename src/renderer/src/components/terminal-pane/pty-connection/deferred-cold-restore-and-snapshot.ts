@@ -192,7 +192,6 @@ export function bindDeferredColdRestoreAndSnapshot(session: ConnectPanePtySessio
   ): void => {
     session.pendingReplayData = {
       data,
-      clearBeforeReplay: meta.clearBeforeReplay !== false,
       ptyId: session.transport.getPtyId(),
       generation: (session.replayPayloadGeneration += 1),
       streamGeneration,

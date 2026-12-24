@@ -1,5 +1,6 @@
-import { useCallback } from 'react'
+import { useCallback, useRef } from 'react'
 import type React from 'react'
+import { useLatestHandler } from '@/lib/use-latest-handler'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { lookupGitHubWorkItemByOwnerRepoForSource } from '@/lib/work-items/github/github-work-item-source-lookup'
@@ -147,11 +148,15 @@ export function useSmartWorkspaceNameFieldActions(
     },
     [activeEmojiShortcode, applyEmojiReplacement, value]
   )
+  const currentLink = useLatestHandler(() => crossRepoPrompt?.link)
+  const lookup = useRef(0)
   const acceptGitHubLink = useCallback(
     async (targetRepo: RepoOption): Promise<void> => {
-      if (!crossRepoPrompt) {
+      if (!crossRepoPrompt || currentLink() !== crossRepoPrompt.link) {
         return
       }
+      const request = ++lookup.current
+      const current = () => request === lookup.current && currentLink() === crossRepoPrompt.link
       handledCrossRepoUrlRef.current = debouncedQuery.trim()
       setGithubLoading(true)
       try {
@@ -170,7 +175,23 @@ export function useSmartWorkspaceNameFieldActions(
           number: crossRepoPrompt.link.number,
           type: crossRepoPrompt.link.type,
           wakeWslDistro: true
+        }).catch(() => {
+          if (!current()) {
+            return undefined
+          }
+          toast.error(
+            translate('workspace.sourceSearch.failed', 'Could not search {{value0}}.', {
+              value0: 'GitHub'
+            })
+          )
+          return undefined
         })
+        if (!current()) {
+          return
+        }
+        if (item === null && targetRepo === selectedRepo) {
+          setCrossRepoPrompt((prompt) => (prompt?.link === crossRepoPrompt.link ? null : prompt))
+        }
         if (!item) {
           return
         }
@@ -179,15 +200,19 @@ export function useSmartWorkspaceNameFieldActions(
         setOpen(false)
         setCrossRepoPrompt(null)
       } finally {
-        setGithubLoading(false)
+        if (current()) {
+          setGithubLoading(false)
+        }
       }
     },
     [
       crossRepoPrompt,
+      currentLink,
       debouncedQuery,
       handledCrossRepoUrlRef,
       onGitHubItemSelect,
       onRepoChange,
+      selectedRepo,
       setCrossRepoPrompt,
       setGithubLoading,
       setOpen
@@ -197,15 +222,15 @@ export function useSmartWorkspaceNameFieldActions(
     if (!selectedRepo) {
       return
     }
-    setCrossRepoPrompt(null)
     await acceptGitHubLink(selectedRepo)
-  }, [acceptGitHubLink, selectedRepo, setCrossRepoPrompt])
+  }, [acceptGitHubLink, selectedRepo])
   const handleAddMatchingRepo = useCallback(async (): Promise<void> => {
     if (!crossRepoPrompt || !allowCrossRepoProjectAdd) {
       return
     }
+    const request = lookup.current
     const added = await addRepo()
-    if (!added) {
+    if (!added || lookup.current !== request || currentLink() !== crossRepoPrompt.link) {
       return
     }
     const sourceContext = buildTaskSourceContextFromRepo({
@@ -216,14 +241,32 @@ export function useSmartWorkspaceNameFieldActions(
     const slug = await getRepoSlugCached(added, sourceContext, repoSlugCacheRef.current, {
       wake: true
     })
-    if (slug && sameSlug(slug, crossRepoPrompt.link.slug)) {
+    if (
+      lookup.current === request &&
+      currentLink() === crossRepoPrompt.link &&
+      slug &&
+      sameSlug(slug, crossRepoPrompt.link.slug)
+    ) {
+      setCrossRepoPrompt((prompt) =>
+        prompt === crossRepoPrompt ? { ...prompt, matchingRepo: added } : prompt
+      )
       await acceptGitHubLink(added)
     }
-  }, [acceptGitHubLink, addRepo, allowCrossRepoProjectAdd, crossRepoPrompt, repoSlugCacheRef])
+  }, [
+    acceptGitHubLink,
+    addRepo,
+    allowCrossRepoProjectAdd,
+    crossRepoPrompt,
+    currentLink,
+    repoSlugCacheRef,
+    setCrossRepoPrompt
+  ])
   const dismissCrossRepoPrompt = useCallback((): void => {
+    lookup.current++
+    setGithubLoading(false)
     handledCrossRepoUrlRef.current = debouncedQuery.trim()
     setCrossRepoPrompt(null)
-  }, [debouncedQuery, handledCrossRepoUrlRef, setCrossRepoPrompt])
+  }, [debouncedQuery, handledCrossRepoUrlRef, setCrossRepoPrompt, setGithubLoading])
 
   return {
     handleSelect,
