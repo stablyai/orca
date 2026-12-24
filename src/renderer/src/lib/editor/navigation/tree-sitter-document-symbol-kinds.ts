@@ -70,9 +70,13 @@ export function resolveDeclarationNode(captureNode: Node): Node {
   return current
 }
 
-/** TypeScript enum members as `resolveDeclarationNode` returns them: `A = 1`, or the bare name of a shorthand `A`. */
+/** Enum members: C++ `Red`, and TypeScript `A = 1` or the bare name of a shorthand `A`. */
 export function isEnumMember(decl: Node): boolean {
-  return decl.type === 'enum_assignment' || decl.type === 'property_identifier'
+  return (
+    decl.type === 'enumerator' ||
+    decl.type === 'enum_assignment' ||
+    decl.type === 'property_identifier'
+  )
 }
 
 /** Class fields: Ruby `attr_reader`/`attr_writer`/`attr_accessor` calls (the only Ruby `call` the definition query captures), Java and C# `int count;` / `string _name;` declarators under a `field_declaration`, Java interface constants, C# `event Handler Changed;` fields, C++ and Go `field_declaration`s, PHP `public $name;` elements under a `property_declaration` and promoted constructor parameters, TypeScript `public_field_definition`s and JavaScript `field_definition`s, and Python class-body `name = ...` assignments. */
