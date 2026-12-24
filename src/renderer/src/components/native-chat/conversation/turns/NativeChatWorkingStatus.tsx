@@ -90,6 +90,7 @@ export function NativeChatWorkingStatus({
         src={bot.src}
         outfit={bot.outfit}
         fallback={bot.fallback}
+        emojiFallback={bot.emojiFallback}
         className="size-6 text-xs @max-[18em]/turn:size-5"
       />
     </span>

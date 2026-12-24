@@ -1,7 +1,7 @@
 import { useContext, useSyncExternalStore } from 'react'
 import { parseBotAvatar } from '../../../../../shared/bot-avatar'
 import type { Bot } from '../../../../../shared/bot-types'
-import { botFallback } from '../../../../../shared/bots/bot-avatar-fallback'
+import { botTileFallback } from '../../../../../shared/bots/bot-avatar-fallback'
 import { BotAvatar, BotAvatarTile } from '../BotAvatar'
 import { DressedBotMascotTile } from '../BotMascotBitmapTile'
 import { wornBotOutfit } from '../../../../../shared/bots/bot-avatar-outfit'
@@ -54,5 +54,5 @@ function BotPanelFace({
       />
     )
   }
-  return <BotAvatarTile src={upload} fallback={botFallback(bot)} className={FACE_CLASS} />
+  return <BotAvatarTile src={upload} {...botTileFallback(bot)} className={FACE_CLASS} />
 }

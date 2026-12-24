@@ -38,6 +38,7 @@ export type BotPictureValue = { kind: 'mascot'; index: number } | { kind: 'custo
 export type BotPictureCustom = {
   src: string | null
   fallback: string
+  emojiFallback?: boolean
   after: number
   description: string
   /** A mascot the carousel no longer offers: drawn and dressed as that mascot. */
@@ -196,7 +197,12 @@ export function BotPicturePicker({
       : key === CUSTOM_FACE
         ? custom?.mascot
           ? { ...mascotFace(custom.mascot, lookOf(custom.mascot), color), key }
-          : { key, src: custom?.src ?? null, fallback: custom?.fallback ?? '' }
+          : {
+              key,
+              src: custom?.src ?? null,
+              fallback: custom?.fallback ?? '',
+              emojiFallback: custom?.emojiFallback
+            }
         : mascotFace(key, lookOf(key), color)
   )
   const shownFaces = !undecided
