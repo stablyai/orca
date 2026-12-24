@@ -13,6 +13,7 @@ import type { StandardEmojiShortcodeEntry } from '../../../../../shared/text/emo
 import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
 import { buildTaskSourceContextFromRepo } from '../../../../../shared/work-items/task-source-context'
 import type {
+  JiraIssueSelectOptions,
   RepoOption,
   RowEntry,
   SmartWorkspaceNameFieldProps
@@ -26,7 +27,7 @@ import { appStoreActions } from '@/store/actions'
 
 type Foundation = ReturnType<typeof useWorkItemSourceSearch> &
   SmartWorkspaceNameFieldProps &
-  ReturnType<typeof useSmartWorkspaceFieldFocusControls>
+  ReturnType<typeof useSmartWorkspaceFieldFocusControls> & { completeCurrentValue: () => void }
 type Presentation = ReturnType<typeof useWorkItemSourcePresentation> & {
   activeEmojiShortcode: ReturnType<typeof getActiveWorkspaceEmojiShortcode>
 }
@@ -49,6 +50,7 @@ export function useSmartWorkspaceNameFieldActions(
 ) {
   const {
     resolveRow,
+    completeCurrentValue,
     onBranchSelect,
     onGitHubItemSelect,
     onGitLabItemSelect,
@@ -76,8 +78,10 @@ export function useSmartWorkspaceNameFieldActions(
   const { selectJiraAccount, activeEmojiShortcode } = presentation
 
   const handleSelect = useCallback(
-    (row: RowEntry) => {
+    (row: RowEntry, options?: JiraIssueSelectOptions) => {
       if (row.kind === 'jira-account') {
+        // Choosing an account accepts the URL, so its issue links without a second pick.
+        completeCurrentValue()
         selectJiraAccount(row.site.id)
         return
       }
@@ -101,7 +105,7 @@ export function useSmartWorkspaceNameFieldActions(
           )
           return
         }
-        onJiraIssueSelect?.(row.issue, sourceContext)
+        onJiraIssueSelect?.(row.issue, sourceContext, options)
       } else {
         onLinearIssueSelect(row.issue)
       }
@@ -109,6 +113,7 @@ export function useSmartWorkspaceNameFieldActions(
     },
     [
       resolveRow,
+      completeCurrentValue,
       onBranchSelect,
       onGitHubItemSelect,
       onGitLabItemSelect,
