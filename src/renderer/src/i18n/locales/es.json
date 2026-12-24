@@ -17559,7 +17559,7 @@
             "resumeInNewNativeChat": "Reanudar en un nuevo chat",
             "resumeInNewCli": "Reanudar en un nuevo terminal",
             "resumeInNewCliTooltipFork": "Inicia una nueva sesión del agente de terminal con una copia de esta conversación.",
-            "resumeInNewCliTooltipChat": "Este chat permanece sin cambios."
+            "resumeInNewCliTooltipChat": "Este chat conserva su propia sesión y el trabajo en curso."
           },
           "AiVaultSessionDeleteDialog": {
             "description": "\"{{value0}}\" se eliminará. Una vez eliminada, tampoco podrá reanudarse desde la línea de comandos propia de {{value1}}.",
@@ -24815,6 +24815,7 @@
     "tab": {
       "bar": {
         "SortableTabContextMenu": {
+          "openTerminalCopy": "Abrir una copia en el terminal",
           "switchToTerminalView": "Continuar en terminal",
           "switchToChatView": "Continuar en el chat",
           "allowAutoClose": "Permitir cierre automático",
@@ -25205,7 +25206,7 @@
         "claudeArtifactToolSearchPublish": "publicar",
         "claudeArtifactToolSearchTokens": "tokens",
         "claudeArtifactToolTitle": "Claude Artifacts",
-        "continueInTerminalButtonTitle": "Mostrar el botón «Continuar en terminal»",
+        "continueInTerminalButtonTitle": "Mostrar el botón «Abrir una copia en el terminal»",
         "continueInTerminalButtonSearchCli": "CLI",
         "backgroundCompactionToggleLabel": "Activar o desactivar la compactación en segundo plano",
         "backgroundCompactionTitle": "Compactación en segundo plano",
