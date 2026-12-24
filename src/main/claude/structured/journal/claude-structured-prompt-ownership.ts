@@ -160,10 +160,7 @@ export async function answerClaudeStructuredPrompt(input: {
     const reply = prepareClaudePromptReply(claim.found.prompt, request.response)
     await request.commit()
     if (request.response.kind === 'answers') {
-      await grantClaudeAttachmentFolders(session, {
-        sessionId: request.sessionId,
-        blocks: request.response.answers.map(({ other = '' }) => ({ type: 'text', text: other }))
-      })
+      await grantClaudeAttachmentFolders(session, { sessionId: request.sessionId })
     }
     if (
       sessions.get(request.sessionId) !== session ||

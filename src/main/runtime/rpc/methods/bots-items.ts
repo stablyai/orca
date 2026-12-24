@@ -17,6 +17,10 @@ import {
   BotItemsShow
 } from '../../../../shared/rpc-contract/bots-items-params'
 import { noteBotItemWrite } from '../../../bots/bot-item-chat-notes'
+import {
+  claimTakenOverItemUploads,
+  itemCommentUploads
+} from '../../../bots/bot-item-attachment-claims'
 import { BotItemError } from '../../../bots/bot-item-error'
 import { botItemListScope } from '../../../bots/bot-item-access'
 import { botHomeFolder } from '../../../bots/bot-home'
@@ -196,6 +200,15 @@ async function runReassign(
   const updated = (await store.get(item.uid)) ?? item
   if (writerSessionId) {
     runtime.botItems.numbers.saw(updated.number)
+    // A chat that takes an item for itself gets no mail, which claims the item's files otherwise.
+    if (
+      item.chatId !== updated.chatId &&
+      runtime.botItems.chatRootOf(writerSessionId) === updated.chatId
+    ) {
+      await itemCommentUploads(store, [updated.uid])
+        .then((uploads) => claimTakenOverItemUploads(writerSessionId, uploads))
+        .catch((error: unknown) => console.warn('[bots] could not claim a taken item', error))
+    }
   }
   const prev = out.previousOwnerBotId
   const moved = prev && prev !== updated.ownerBotId

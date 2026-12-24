@@ -133,19 +133,17 @@ describe('Claude reads of the shared attachment store (#53896)', () => {
           }
         }
       }
-      const send = (text: string) =>
-        grantClaudeAttachmentFolders(session, {
-          sessionId: 's1',
-          blocks: [{ type: 'text', text }]
-        })
+      const send = () => grantClaudeAttachmentFolders(session, { sessionId: 's1' })
 
-      // A resumed chat's earlier claims go first, whatever its message names.
-      await send(`read ${join(root, other, 'secret.txt')}`)
+      await send()
       expect(given).toEqual([[join(root, own)]])
 
       claim(later, 's1')
-      await send(`read ${join(root, later, 'new.txt')}`)
+      await send()
       expect(given.at(-1)).toEqual([join(root, own), join(root, later)])
+
+      await send()
+      expect(given).toHaveLength(2)
     } finally {
       setAgentSessionAttachmentStore(null)
       db.close()

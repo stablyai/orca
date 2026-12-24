@@ -10,17 +10,16 @@ import { BOT_ITEM_MAIL_SENDER } from '../../../../shared/bots/bot-item-mail-send
 import { botMailSession, botMailSessionStillCurrent } from '../../../bots/bot-mail-chat'
 import { ownerCommentAttachmentBody } from '../../../bots/bot-item-comment-attachment-body'
 import { takeAdmittedCommentClaim } from '../../../bots/bot-item-comment-admitted-claims'
-import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import { isAgentSessionAttachmentExpiredError } from '../../../native-chat/agent-session-attachments/agent-session-attachment-claims'
+import {
+  claimItemMailUploads,
+  claimTakenOverItemUploads,
+  itemCommentUploads
+} from '../../../bots/bot-item-attachment-claims'
 import {
   getAgentSessionAttachmentClaimer,
-  getAgentSessionAttachmentStore,
-  type AgentSessionAttachmentClaimer
+  getAgentSessionAttachmentStore
 } from '../../../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
-import {
-  agentSessionAttachmentClaimWithoutUploads,
-  agentSessionAttachmentReferences
-} from '../../../native-chat/agent-session-attachments/agent-session-attachment-references'
+import { agentSessionAttachmentReferences } from '../../../native-chat/agent-session-attachments/agent-session-attachment-references'
 import type { BotItemNoteBy } from '../../../../shared/bots/bot-item-note'
 import { normalizeBotItemOwner } from '../../../../shared/bots/bot-item-owner'
 import { appendBotItemNote, botItemNote } from '../../../bots/bot-item-chat-notes'
@@ -103,37 +102,6 @@ function answeredChatQuestions(changes: BotItemMail['changes']): BotItemChatQues
   })
 }
 
-async function claimItemMailUploads(
-  claim: AgentSessionAttachmentClaimer,
-  root: string,
-  sessionId: string,
-  body: AgentJournalMessageItem,
-  expired: Set<string>
-): Promise<void> {
-  let remaining = expired.size
-    ? agentSessionAttachmentClaimWithoutUploads(root, body, expired)
-    : body
-  while (remaining.blocks.length > 0) {
-    try {
-      await claim(sessionId, remaining)
-      return
-    } catch (error) {
-      if (!isAgentSessionAttachmentExpiredError(error)) {
-        throw error
-      }
-      // Older mail can name files already lost. The other files still need the recipient's claim.
-      const previous = expired.size
-      for (const { uploadId } of error.expired) {
-        expired.add(uploadId)
-      }
-      if (expired.size === previous) {
-        throw error
-      }
-      remaining = agentSessionAttachmentClaimWithoutUploads(root, body, expired)
-    }
-  }
-}
-
 const notedSelfEchoes = new WeakMap<object, Set<number>>()
 
 function isSameBotSelfEcho(botId: string, changes: BotItemMail['changes']): boolean {
@@ -184,30 +152,47 @@ export async function sendBotItemMail(
   }
   let { chatId, sessionId } = await mailRecipient(runtime, bot, owed)
   if (!selfEcho) {
+    // Never opens a store: a drain only runs on one already open.
+    const items = runtime.botItems.openedStore()
+    let takenOver: readonly string[] = []
+    if (
+      items &&
+      (sessionId !== owed.chatId || owed.changes.some(({ event }) => event.kind === 'reassigned'))
+    ) {
+      takenOver = await itemCommentUploads(
+        items,
+        owed.changes.map(({ item }) => item.uid)
+      )
+      ;({ chatId, sessionId } = await mailRecipient(runtime, bot, owed))
+    }
     const expired = new Set<string>()
     const comment = owed.changes.find(
       ({ event }) => ownerCommentAttachmentBody(event) !== null
     )?.event
     const attachment = comment ? ownerCommentAttachmentBody(comment) : null
-    if (comment && attachment) {
+    if (attachment || takenOver.length > 0) {
       const store = getAgentSessionAttachmentStore()
       const claim = getAgentSessionAttachmentClaimer()
       if (!store || !claim) {
         return false
       }
-      const uploadIds = agentSessionAttachmentReferences(store.rootDir, attachment)
-      if (uploadIds.size > 0) {
-        // Never opens a store: a drain only runs on one already open.
-        const items = runtime.botItems.openedStore()
+      const uploadIds = attachment
+        ? agentSessionAttachmentReferences(store.rootDir, attachment)
+        : new Set<string>()
+      if (uploadIds.size > 0 || takenOver.length > 0) {
         // The outbox keeps the uploads until the actual recipient claims them.
         for (let attempt = 0; ; attempt++) {
           if (
-            attempt > 0 ||
-            !items ||
-            !takeAdmittedCommentClaim(items, comment.id, { sessionId, uploadIds })
+            comment &&
+            attachment &&
+            uploadIds.size > 0 &&
+            (attempt > 0 ||
+              !items ||
+              !takeAdmittedCommentClaim(items, comment.id, { sessionId, uploadIds }))
           ) {
             await claimItemMailUploads(claim, store.rootDir, sessionId, attachment, expired)
           }
+          await claimTakenOverItemUploads(sessionId, takenOver)
           if (botMailSessionStillCurrent(runtime, bot.id, chatId, sessionId)) {
             break
           }

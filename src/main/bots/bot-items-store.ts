@@ -13,7 +13,7 @@ import {
   type BotPrWatchSyncScope
 } from './bot-pr-watch-tables'
 import type { BotPrWatchPatch } from './bot-pr-watch-triggers'
-import { ownerCommentAttachmentBody } from './bot-item-comment-attachment-body'
+import { commentAttachmentBody } from './bot-item-comment-attachment-body'
 import { agentSessionAttachmentReferences } from '../native-chat/agent-session-attachments/agent-session-attachment-references'
 import { eventRecordOf } from './bot-items-rows'
 import { BotItemNeedsYouCounts } from './bot-item-needs-you-counts'
@@ -37,10 +37,12 @@ import {
 
 export { BotItemError }
 
+const NAMES_ATTACHMENT = `(json_array_length(data, '$.images') > 0
+    OR instr(lower(json_extract(data, '$.text')), '${AGENT_SESSION_ATTACHMENTS_DIR_NAME}') > 0)`
+
 const OWED_ATTACHMENT_COMMENTS = `mail = 'owed' AND kind = 'commented'
   AND json_extract(actor, '$.kind') = 'owner'
-  AND (json_array_length(data, '$.images') > 0
-    OR instr(lower(json_extract(data, '$.text')), '${AGENT_SESSION_ATTACHMENTS_DIR_NAME}') > 0)`
+  AND ${NAMES_ATTACHMENT}`
 
 export class BotItemsStore extends BotItemsOwner {
   private readonly needsYouCounts = new BotItemNeedsYouCounts(this.db)
@@ -124,14 +126,25 @@ export class BotItemsStore extends BotItemsOwner {
 
   /** Accepted uploads stay with the outbox until mail has custody, even when the first chat is deleted. */
   owedCommentAttachmentUploads(root: string): string[] {
+    return this.commentUploads(root, OWED_ATTACHMENT_COMMENTS)
+  }
+
+  /** Every upload these items' comments name, whoever wrote them. */
+  commentAttachmentUploads(uids: readonly string[], root: string): string[] {
+    return this.commentUploads(
+      root,
+      `item_uid IN (SELECT value FROM json_each(?)) AND kind = 'commented' AND ${NAMES_ATTACHMENT}`,
+      JSON.stringify(uids)
+    )
+  }
+
+  private commentUploads(root: string, where: string, ...args: string[]): string[] {
     const uploads = new Set<string>()
     const rows = this.db
-      .prepare(
-        `SELECT ${this.columns.event} FROM item_events WHERE ${OWED_ATTACHMENT_COMMENTS} ORDER BY id`
-      )
-      .iterate()
+      .prepare(`SELECT ${this.columns.event} FROM item_events WHERE ${where} ORDER BY id`)
+      .iterate(...args)
     for (const row of rows) {
-      const body = ownerCommentAttachmentBody(eventRecordOf(row))
+      const body = commentAttachmentBody(eventRecordOf(row))
       if (body) {
         for (const id of agentSessionAttachmentReferences(root, body)) {
           uploads.add(id)

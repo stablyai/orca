@@ -17,10 +17,9 @@ export function botItemCommentAttachmentBody(
   }
 }
 
-export function ownerCommentAttachmentBody(
-  event: BotItemEventRecord
-): AgentJournalMessageItem | null {
-  if (event.kind !== 'commented' || event.actor.kind !== 'owner') {
+/** Null unless the event is a comment that may name an attachment. */
+export function commentAttachmentBody(event: BotItemEventRecord): AgentJournalMessageItem | null {
+  if (event.kind !== 'commented') {
     return null
   }
   const text = typeof event.data.text === 'string' ? event.data.text : ''
@@ -28,4 +27,10 @@ export function ownerCommentAttachmentBody(
   return images.length > 0 || text.toLowerCase().includes(AGENT_SESSION_ATTACHMENTS_DIR_NAME)
     ? botItemCommentAttachmentBody(text, images)
     : null
+}
+
+export function ownerCommentAttachmentBody(
+  event: BotItemEventRecord
+): AgentJournalMessageItem | null {
+  return event.actor.kind === 'owner' ? commentAttachmentBody(event) : null
 }

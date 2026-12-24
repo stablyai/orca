@@ -269,7 +269,6 @@ export async function dispatchClaudeMessage(
       await waitForPromiseWithSignal(
         grantClaudeAttachmentFolders(session, {
           sessionId: input.sessionId,
-          blocks: input.body.blocks,
           timeoutMs,
           logger
         }),
