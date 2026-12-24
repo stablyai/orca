@@ -56,25 +56,28 @@ export const QWEN_CODE_LAUNCH_SPEC: AcpLaunchSpec = {
   permissionModeConfig: {
     values: { ask: 'default', 'accept-edits': 'auto-edit', auto: 'auto', 'full-access': 'yolo' }
   },
-  // 1.0.0 previews added `--list-models` without opening a session; older releases list in chats.
+  // 1.0.0 previews added `--list-models`; older releases list in a session, which 0.30.8 can delete.
   modelDiscovery: {
     kind: 'command',
     args: QWEN_CODE_MODEL_LISTING_ARGS,
     parse: parseQwenCodeModelListing,
     listingNamesConfiguredModel: false,
-    supportsVersion: (version) => hasReachedAppVersion(version, QWEN_CODE_MODEL_LISTING_MIN_VERSION)
+    supportsVersion: (version) =>
+      hasReachedAppVersion(version, QWEN_CODE_MODEL_LISTING_MIN_VERSION),
+    otherReleasesListInSession: true
   },
-  // Project config is left out: one listing serves every folder, so it must not follow any one.
-  modelConfigFiles: ({ env, homePath }) => {
-    const dir = qwenTrustConfigDir(env, homePath)
-    return [join(dir, 'settings.json'), join(dir, '.env')]
-  },
+  // Each chat folder has its own listing, and its settings can add models.
+  modelConfigFiles: ({ env, homePath, directory }) =>
+    [...new Set([qwenTrustConfigDir(env, homePath), join(directory, '.qwen')])].flatMap((dir) => [
+      join(dir, 'settings.json'),
+      join(dir, '.env')
+    ]),
   instructions: deliverQwenCodeInstructions,
   instructionsInWorkspace: true,
   compaction: true,
   compactionInstructions: true,
   transcriptImport: null,
   sessionHistory: QWEN_CODE_SESSION_HISTORY,
-  // No session/delete: a naming task's session would land in the user's Qwen history.
+  // 0.30.0 and older have no session/delete: a naming task's session would stay in Qwen's history.
   keepsEverySession: true
 }
