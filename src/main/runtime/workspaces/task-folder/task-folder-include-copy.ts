@@ -18,7 +18,7 @@ export async function readWorktreeIncludeFromOrcaYaml(
 
 function isPathInsideRoot(rootDir: string, candidatePath: string): boolean {
   const rel = path.relative(rootDir, candidatePath)
-  return rel !== '' && !rel.startsWith('..') && !path.isAbsolute(rel)
+  return rel !== '' && rel !== '..' && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel)
 }
 
 /** Copy untracked files listed in `worktree.include` into a newly created worktree.

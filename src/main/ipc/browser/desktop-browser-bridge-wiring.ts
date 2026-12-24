@@ -1,5 +1,5 @@
 /** Route eligible SSH hosts through their paired orcad connection to this desktop's browser bridge. */
-import { createHash, randomUUID } from 'node:crypto'
+import { createHash } from 'node:crypto'
 import path from 'node:path'
 import { app, webContents, type BrowserWindow } from 'electron'
 import {
@@ -42,6 +42,7 @@ import { persistedStore } from '../ssh/ssh-ipc-context'
 import { isTeamBrowserUseBlocked } from '../../browser/browser-team-policy'
 import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../../shared/orca-profiles/orca-cloud-team-policy'
 import { onTeamFeatureBlockChanged } from '../../orca-profiles/cloud-auth/active-team-capabilities'
+import { pairedDesktopInstanceId } from '../runtime-environments/connections/paired-desktop-instance-id'
 import {
   clearDesktopBrowserBridgeUnroutedStatusCache,
   isSshTargetBrowsingRouted,
@@ -49,7 +50,6 @@ import {
 } from './desktop-browser-bridge-unrouted-sync'
 
 const ATTACH_TIMEOUT_MS = 15_000
-const BRIDGE_CLIENT_ID = randomUUID()
 
 let manager: DesktopBrowserBridgeManager | null = null
 // One per host: creating one sweeps its staging, which live transfers still use.
@@ -164,14 +164,16 @@ export function installDesktopBrowserBridge(options: {
       const { ensureOrcadManagedTunnel } =
         await import('../../managed-server/lifecycle/orcad-managed-tunnel')
       await ensureOrcadManagedTunnel(userDataPath, environmentId)
-      const connection = getPreferredPairedRuntimeConnection(
-        await resolveEnvironment(userDataPath, environmentId)
-      )
+      const [environment, bridgeClientId] = await Promise.all([
+        resolveEnvironment(userDataPath, environmentId),
+        pairedDesktopInstanceId(userDataPath)
+      ])
+      const connection = getPreferredPairedRuntimeConnection(environment)
       return subscribePreparedRemoteRuntimeTransport(
         environmentId,
         connection,
         'desktopBrowserBridge.attach',
-        { bridgeClientId: BRIDGE_CLIENT_ID },
+        { bridgeClientId },
         ATTACH_TIMEOUT_MS,
         {
           onResponse: callbacks.onResponse,

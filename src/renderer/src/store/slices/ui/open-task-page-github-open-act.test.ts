@@ -12,6 +12,7 @@ it('stamps a new open act on every open of a GitHub item', () => {
     worktreeNavHistoryIndex: -1,
     recordViewVisit: () => {},
     recordFeatureInteraction: () => {},
+    recordTaskOpenAct: () => {},
     activeView: 'terminal',
     settings: { defaultTaskSource: 'github' },
     taskResumeState: { githubMode: 'project' }

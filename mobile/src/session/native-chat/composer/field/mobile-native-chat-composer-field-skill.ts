@@ -27,6 +27,8 @@ export type MobileNativeChatComposerFieldProps = Omit<
   onBlur?: () => void
   /** The host's bots, whose current name and picture a picked bot's pill shows on the page. */
   mentionBots?: MentionBots
+  /** Attached photos; the page shows each `[Image #N]` naming one as a pill. */
+  imageCount?: number
   draftScopeKey?: string | null
 }
 

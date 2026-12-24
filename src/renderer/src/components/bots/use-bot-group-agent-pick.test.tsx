@@ -207,6 +207,15 @@ describe('useBotGroupAgentPick', () => {
     expect(host.posts).toEqual(['@Scout still Claude'])
   })
 
+  it("holds an answer to a bot's question for that bot's pick", async () => {
+    const room = openRoom()
+    await room.pick('codex')
+    await act(async () => void room.result.current.post('@Scout yes'))
+    expect(host.posts).toEqual([])
+    await answer(0, true)
+    expect(host.posts).toEqual(['@Scout yes'])
+  })
+
   it('holds a post in a reopened room for a pick made before the room closed', async () => {
     const before = openRoom()
     await before.pick('codex')

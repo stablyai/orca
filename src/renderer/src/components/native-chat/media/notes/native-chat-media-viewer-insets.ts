@@ -25,25 +25,30 @@ export const MEDIA_VIEWER_NOTES_GAP = 16
 export const MEDIA_VIEWER_NOTES_EDGE_MARGIN = 12
 export const MEDIA_VIEWER_NOTES_MIN_TOP = MEDIA_VIEWER_PAN_INSETS.top + 8
 export const MEDIA_VIEWER_NOTES_BOTTOM_CLEARANCE = MEDIA_VIEWER_PAN_INSETS.bottom + 8
+export const MEDIA_VIEWER_VIDEO_TRANSPORT_MAX_WIDTH = 512
+export const MEDIA_VIEWER_DOCK_HORIZONTAL_MARGIN = 24
 
 export type NativeChatMediaNotesPosition = { left: number; top: number }
 
-/** Places the wide notes panel beside a fitted picture; returns null when there is no room so it
- *  falls back to the window's right edge. */
+/** Places the wide notes panel beside a fitted picture (and clear of the centered dock/playback bar);
+ *  returns null when there is no room so it falls back to the window's right edge. */
 export function nativeChatMediaNotesBesidePosition({
   stageWidth,
   pictureRight,
-  pictureTop
+  pictureTop,
+  controlsRight = 0
 }: {
   stageWidth: number
   pictureRight: number
   pictureTop: number
+  controlsRight?: number
 }): NativeChatMediaNotesPosition | null {
-  if (stageWidth <= 0 || pictureRight > stageWidth - MEDIA_VIEWER_NOTES_EDGE_MARGIN) {
+  const contentRight = Math.max(pictureRight, controlsRight)
+  if (stageWidth <= 0 || contentRight > stageWidth - MEDIA_VIEWER_NOTES_EDGE_MARGIN) {
     return null
   }
   return {
-    left: pictureRight + MEDIA_VIEWER_NOTES_GAP,
+    left: contentRight + MEDIA_VIEWER_NOTES_GAP,
     top: Math.max(MEDIA_VIEWER_NOTES_MIN_TOP, pictureTop)
   }
 }
@@ -54,17 +59,29 @@ export function nativeChatMediaViewerNotesPosition(
     isFitted: boolean
     scale: number
     offset: { x: number; y: number } | null
-    canvas: HTMLDivElement | null
+    viewport: { width: number; height: number } | null
   },
-  contentSize: { width: number; height: number } | null
+  contentSize: { width: number; height: number } | null,
+  dockWidth = 0,
+  hasTransport = false
 ): NativeChatMediaNotesPosition | null {
-  if (!wide || !panZoom.isFitted || !contentSize || !panZoom.offset || !panZoom.canvas) {
+  if (!wide || !panZoom.isFitted || !contentSize || !panZoom.offset || !panZoom.viewport) {
     return null
   }
+  const stageWidth = panZoom.viewport.width
+  const transportWidth = hasTransport
+    ? Math.min(
+        MEDIA_VIEWER_VIDEO_TRANSPORT_MAX_WIDTH,
+        Math.max(0, stageWidth - MEDIA_VIEWER_DOCK_HORIZONTAL_MARGIN)
+      )
+    : 0
+  const controlsWidth = Math.max(dockWidth, transportWidth)
+  const controlsRight = controlsWidth > 0 ? stageWidth / 2 + controlsWidth / 2 : 0
   return nativeChatMediaNotesBesidePosition({
-    stageWidth: panZoom.canvas.clientWidth,
+    stageWidth,
     pictureRight: panZoom.offset.x + contentSize.width * panZoom.scale,
-    pictureTop: panZoom.offset.y
+    pictureTop: panZoom.offset.y,
+    controlsRight
   })
 }
 

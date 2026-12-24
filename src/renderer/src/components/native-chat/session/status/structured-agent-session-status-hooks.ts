@@ -11,7 +11,7 @@ import { runtimePermissionReport } from '../../../../../../shared/agent-session/
 import type { StructuredAgentSessionViewArgs } from '../structured/structured-agent-session-view-contract'
 
 /** The host feed plus a subscription that wakes only for this chat's updates. */
-function useSessionFeed(
+export function useSessionFeed(
   sessionId: string,
   target: RuntimeClientTarget
 ): {
@@ -60,18 +60,6 @@ export function useStructuredAgentSessionPermissionStatus(
     () => undefined
   )
   return { permissionReport, launchPermissionMode, runningPermissionMode, observation }
-}
-
-export function useStructuredAgentSessionOptionStamp(
-  sessionId: string,
-  target: RuntimeClientTarget
-): string {
-  const { feed, subscribe } = useSessionFeed(sessionId, target)
-  return useSyncExternalStore(
-    subscribe,
-    () => structuredAgentSessionOptionStamp(feed.getSnapshot().get(sessionId)),
-    () => ''
-  )
 }
 
 /** Subscribe only to startup phase changes, avoiding unrelated status renders. */
@@ -123,31 +111,6 @@ export function useStructuredAgentSessionOwnLogin(
     subscribe,
     () => feed.getSnapshot().get(sessionId)?.ownLogin === true,
     () => false
-  )
-}
-
-/** Whether the host says a person's Stop is still ending the work; an older host never does. */
-export function useStructuredAgentSessionHostStopping(
-  sessionId: string,
-  target: RuntimeClientTarget
-): boolean {
-  const { feed, subscribe } = useSessionFeed(sessionId, target)
-  return useSyncExternalStore(
-    subscribe,
-    () => feed.getSnapshot().get(sessionId)?.stopping === true,
-    () => false
-  )
-}
-
-export function useStructuredAgentSessionActiveAgent(
-  sessionId: string,
-  target: RuntimeClientTarget
-): string | null {
-  const { feed, subscribe } = useSessionFeed(sessionId, target)
-  return useSyncExternalStore(
-    subscribe,
-    () => feed.getSnapshot().get(sessionId)?.agent ?? null,
-    () => null
   )
 }
 
