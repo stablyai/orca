@@ -38,6 +38,7 @@ import {
 import { isAgentSessionProviderSwitchReleased } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
 import type { StructuredAgentSessionCaller } from '../host/structured-agent-session-host-types'
 import { callerReadsAgentRefusal } from './structured-agent-session-queued-send-pick'
+import { sendContinuationFields } from './structured-agent-session-send-continuation'
 import {
   compactionAdmissionBlocked,
   type ConversationCommandAdmissionContext
@@ -245,16 +246,7 @@ export async function admitStructuredAgentSessionSend(
         ...(switchOwesWork ? { owesWork: true as const } : {}),
         ...(queueOnly ? { queueOnly: true } : {}),
         ...(!fromPerson && !params.options && !params.selection ? { followsChatModel: true } : {}),
-        ...(params.usageLimitContinuationOfTurnItemId !== undefined
-          ? { continuationOfTurnItemId: params.usageLimitContinuationOfTurnItemId }
-          : params.failedTurnContinuationOfTurnItemId !== undefined
-            ? {
-                continuationOfTurnItemId: params.failedTurnContinuationOfTurnItemId,
-                continuationMode: params.failedTurnStopped
-                  ? ('stopped-turn' as const)
-                  : ('failed-turn' as const)
-              }
-            : {}),
+        ...sendContinuationFields(params),
         ...(params.expectedContinuationLaunch
           ? { expectedContinuationLaunch: params.expectedContinuationLaunch }
           : {}),
