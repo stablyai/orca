@@ -66,7 +66,7 @@ export function AccountUsageList({
       <UsageListTimeContext value={now}>
         <div
           ref={listRef}
-          className="@container relative max-h-[720px] min-h-0 overflow-y-auto pb-1 scrollbar-sleek"
+          className="@container relative max-h-[min(400px,50vh)] min-h-0 overflow-y-auto pb-1 scrollbar-sleek"
         >
           {/* Too narrow for name and limits side by side: the limits move under the name. */}
           <div className="grid grid-cols-[26px_minmax(80px,1fr)_minmax(0,max-content)_max-content] gap-x-2 *:col-span-full @max-[320px]:grid-cols-[26px_minmax(0,1fr)_max-content] @max-[240px]:grid-cols-[10px_minmax(0,1fr)_max-content] @max-[240px]:gap-x-1">
