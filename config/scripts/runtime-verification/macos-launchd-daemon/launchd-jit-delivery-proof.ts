@@ -36,6 +36,10 @@ export async function proveTrust(): Promise<void> {
     ['ad-hoc', 'signature_invalid'],
     ['older', 'signature_invalid'],
     ['not-jit', 'signature_invalid'],
+    ['altered-nested-orca-terminal-host', 'signature_invalid'],
+    ['altered-nested-orca-process-query', 'signature_invalid'],
+    ['replaced-nested-orca-terminal-host', 'signature_invalid'],
+    ['replaced-nested-orca-process-query', 'signature_invalid'],
     ['parent-path', 'unpack_failed'],
     ['absolute-path', 'unpack_failed'],
     ['symlink', 'unpack_failed']

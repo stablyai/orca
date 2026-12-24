@@ -1,6 +1,6 @@
 // Release assets for the proof: the real JIT helper, and ones the app must refuse.
-import { execFileSync } from 'node:child_process'
-import { appendFileSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { execFileSync, spawnSync } from 'node:child_process'
+import { appendFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
 
@@ -18,6 +18,24 @@ const HANGS =
   '#include <signal.h>\n#include <unistd.h>\nint main(void) { signal(SIGTERM, SIG_IGN); for (;;) pause(); }\n'
 const leavesMark = (path) =>
   `#include <fcntl.h>\nint main(void) { open(${JSON.stringify(path)}, O_CREAT | O_WRONLY, 0600); return 1; }\n`
+
+/** Flips one byte of machine code and keeps the signature, so only a full check can notice. */
+function alterCodeInPlace(binary) {
+  const layout = execFileSync('/usr/bin/otool', ['-l', binary], { encoding: 'utf8' })
+  const text = /sectname __text\n[^]*?size (0x[0-9a-f]+)\n\s+offset (\d+)/.exec(layout)
+  if (!text) {
+    throw new Error(`${binary} has no code section`)
+  }
+  const bytes = readFileSync(binary)
+  bytes[Number(text[2]) + Math.floor(Number(text[1]) / 2)] ^= 0xff
+  writeFileSync(binary, bytes)
+  const verified = spawnSync('/usr/bin/codesign', ['--verify', '--strict', binary], {
+    encoding: 'utf8'
+  })
+  if (!verified.stderr.includes('code or signature have been modified')) {
+    throw new Error(`${binary} was not altered as intended: ${verified.stderr}`)
+  }
+}
 
 export async function buildProofAssets({
   scratch,
@@ -79,6 +97,17 @@ export async function buildProofAssets({
   const adHoc = await build('ad-hoc', marks)
   run('/usr/bin/codesign', ['--force', '--sign', '-', adHoc])
   packBundle('ad-hoc', adHoc)
+  // Their outer seal and main program stay valid, so only checking the nested code can refuse them.
+  for (const nested of ['orca-terminal-host', 'orca-process-query']) {
+    const modified = await build(`altered-nested-${nested}`, marks)
+    alterCodeInPlace(join(modified, 'Contents/MacOS', nested))
+    packBundle(`altered-nested-${nested}`, modified)
+    const replaced = await build(`replaced-nested-${nested}`, marks)
+    const program = join(replaced, 'Contents/MacOS', nested)
+    run('/bin/cp', [marks, program])
+    run('/usr/bin/codesign', ['--force', '--sign', '-', program])
+    packBundle(`replaced-nested-${nested}`, replaced)
+  }
 
   const evil = join(work, 'evil')
   mkdirSync(evil)
