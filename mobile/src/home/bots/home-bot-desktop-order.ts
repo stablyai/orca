@@ -6,7 +6,7 @@ import {
 } from '../../../../src/shared/bots/bot-sidebar-view'
 import { sortBotsBySidebarOrder } from '../../../../src/shared/bots/bot-homes'
 import type { HomeBotRow } from './home-bot-row-views'
-import type { HomeBotFolder, HomeBotRootItem } from './home-bot-folders'
+import type { HomeBotFolder, HomeBotFolderSource, HomeBotRootItem } from './home-bot-folders'
 
 /** Home's Bots order: Recent as it always was, Name or Agent Activity over every computer, or each
  *  computer's own order (Manual or its Sort by). */
@@ -30,6 +30,11 @@ export type HomeBotsOrderSource = {
   roots: ReadonlyMap<string, readonly HomeBotRootItem[]>
   /** Each computer's own Bot options sort. */
   sortByOf: (pairedHostId: string) => BotSidebarSortBy | undefined
+}
+
+// A relay can replace a desktop's route while its folders still belong to the original host.
+export function homeBotComputerIds(source: HomeBotFolderSource): string[] {
+  return [...source.hostNames.keys()]
 }
 
 function arrangeOwners(rows: readonly OwnerRow[], sortBy: BotSidebarSortBy): OwnerRow[] {

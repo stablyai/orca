@@ -4,6 +4,7 @@ import { useKeptByKey } from '../../hooks/use-kept-by-key'
 import { useSerializedStoredState } from '../../storage/use-serialized-stored-state'
 import {
   HOME_BOTS_SORT_MODES,
+  homeBotComputerIds,
   orderHomeBotRows,
   type HomeBotsSortMode
 } from './home-bot-desktop-order'
@@ -47,10 +48,10 @@ export function useHomeBotsOrder(bots: HomeBots): {
     },
     [setValue, persist]
   )
-  const { folderSource, computers, sortByByComputer } = bots
+  const { folderSource, sortByByComputer } = bots
   const foldersNow = useMemo(() => homeBotFolders(folderSource), [folderSource])
   const rootsNow = useMemo(() => homeBotRoots(folderSource), [folderSource])
-  const computerIds = useMemo(() => computers.map((computer) => computer.pairedHostId), [computers])
+  const computerIds = useMemo(() => homeBotComputerIds(folderSource), [folderSource])
   const foldersKey = useMemo(() => JSON.stringify(foldersNow), [foldersNow])
   const rootsKey = useMemo(() => JSON.stringify([...rootsNow]), [rootsNow])
   const computersKey = useMemo(() => computerIds.join('\n'), [computerIds])

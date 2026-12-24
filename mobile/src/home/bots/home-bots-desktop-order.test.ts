@@ -14,7 +14,7 @@ import { hostBotsKey } from '../../bots/host-bots-read'
 import { phoneBotSchema } from '../../bots/host-bots-operations'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { homeBotFolders, homeBotRoots } from './home-bot-folders'
-import { orderHomeBotRows } from './home-bot-desktop-order'
+import { homeBotComputerIds, orderHomeBotRows } from './home-bot-desktop-order'
 import { homeBotRows } from './home-bot-rows'
 import type { HomeComputerBots } from './home-bots-query'
 
@@ -117,4 +117,51 @@ it("lists a desktop's Manual order: folders, the root, and a bot not yet placed 
     sortByOf: () => 'manual'
   })
   expect(ordered.map((row) => row.title)).toEqual(['a', 'b', 'd', 'c', 'g1', 's1'])
+})
+
+it('keeps the original desktop folder in place when a relay takes over and hands back', () => {
+  const mirror = botFolderMirrorOf({
+    folders: [{ id: 'work', name: 'Work', folded: false, keys: ['local/b', 'local/a'] }],
+    loose: []
+  })
+  const direct = desktop('desk', LOCAL_EXECUTION_HOST_ID, 'studio', ['a', 'b'], mirror)
+  const laptop = desktop('laptop', LOCAL_EXECUTION_HOST_ID, 'travel', ['loose'])
+  const relay = desktop('laptop', SERVER, 'studio', ['a', 'b'])
+  const read = (answers: HomeComputerBots['answers']): HomeComputerBots => ({
+    answers,
+    groupsByKey: {},
+    accessRequests: {},
+    epoch: 'e',
+    readAt: 2
+  })
+  for (const online of [true, false, true]) {
+    const freshHosts = new Set(online ? ['desk', 'laptop'] : ['laptop'])
+    const bots = homeBotRows({
+      hosts: [
+        { id: 'desk', name: 'Desk', installationId: 'studio' },
+        { id: 'laptop', name: 'Laptop', installationId: 'travel' }
+      ],
+      hostStates: { desk: online ? 'connected' : 'disconnected', laptop: 'connected' },
+      unreachableHosts: new Set(online ? [] : ['desk']),
+      botsByHost: { ...(online ? { desk: read([direct]) } : {}), laptop: read([laptop, relay]) },
+      freshHosts,
+      kept: { desk: { answers: [{ ...direct, readAt: 1 }], groupsByKey: {}, lastActivity: {} } },
+      hydrated: new Set(['desk', 'laptop']),
+      worktreeInfo: {},
+      now: 2000,
+      t
+    })
+    const source = {
+      computers: homeBotComputerIds(bots.folderSource),
+      folders: homeBotFolders(bots.folderSource),
+      roots: homeBotRoots(bots.folderSource),
+      sortByOf: (id: string) => bots.sortByByComputer[id]
+    }
+    expect(source.folders.map((folder) => folder.id)).toEqual(['desk/work'])
+    expect(orderHomeBotRows(bots.rows, 'recent', source)).toBe(bots.rows)
+    for (const mode of ['manual', 'computer'] as const) {
+      const rows = orderHomeBotRows(bots.rows, mode, source)
+      expect(rows.map((row) => row.title)).toEqual(['b', 'a', 'loose'])
+    }
+  }
 })
