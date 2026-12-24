@@ -98,7 +98,7 @@ export class RemoteRuntimeTerminalMultiplexer extends RemoteRuntimeTerminalBinar
         }
       })
     }
-    this.streams.set(streamId, state)
+    this.addStream(state)
 
     const stream: RemoteRuntimeMultiplexedTerminal = {
       streamId,

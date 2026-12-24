@@ -235,6 +235,11 @@ export abstract class RemoteRuntimeTerminalMultiplexerBase {
     }
   }
 
+  protected addStream(stream: RemoteRuntimeMultiplexedTerminalState): void {
+    this.streams.set(stream.streamId, stream)
+    this.eventStreamIds.track(stream)
+  }
+
   protected removeStream(stream: RemoteRuntimeMultiplexedTerminalState): void {
     this.eventStreamIds.forget(stream)
     this.streams.delete(stream.streamId)

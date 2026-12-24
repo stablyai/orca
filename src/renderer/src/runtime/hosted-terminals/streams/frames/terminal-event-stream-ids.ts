@@ -7,10 +7,21 @@ type Stream = RemoteRuntimeMultiplexedTerminalState
  *  `subscribed` event naming its terminal: an end must never reach another pane. */
 export class TerminalEventStreamIds {
   private readonly learned = new Map<number, Stream>()
-
   private readonly idsByStream = new Map<Stream, Set<number>>()
+  private readonly streamsByTerminal = new Map<string, Set<Stream>>()
+
+  track(stream: Stream): void {
+    const sameTerminal = this.streamsByTerminal.get(stream.terminal) ?? new Set<Stream>()
+    sameTerminal.add(stream)
+    this.streamsByTerminal.set(stream.terminal, sameTerminal)
+  }
 
   forget(stream: Stream): void {
+    const sameTerminal = this.streamsByTerminal.get(stream.terminal)
+    sameTerminal?.delete(stream)
+    if (!sameTerminal?.size) {
+      this.streamsByTerminal.delete(stream.terminal)
+    }
     const ids = this.idsByStream.get(stream)
     if (ids) {
       for (const id of ids) {
@@ -23,6 +34,7 @@ export class TerminalEventStreamIds {
   clear(): void {
     this.learned.clear()
     this.idsByStream.clear()
+    this.streamsByTerminal.clear()
   }
 
   find(
@@ -32,12 +44,7 @@ export class TerminalEventStreamIds {
   ): Stream | undefined {
     const own = streams.get(id)
     if (event.type === 'subscribed') {
-      const named =
-        own?.terminal === event.terminal
-          ? own
-          : [...streams.values()].find(
-              (stream) => stream.terminal === event.terminal && !this.idsByStream.has(stream)
-            )
+      const named = own?.terminal === event.terminal ? own : this.firstUnlearned(event.terminal)
       const subscribed = named ?? own
       if (subscribed) {
         const previous = this.learned.get(id)
@@ -60,5 +67,17 @@ export class TerminalEventStreamIds {
       return learned
     }
     return own && !this.idsByStream.has(own) ? own : undefined
+  }
+
+  private firstUnlearned(terminal: unknown): Stream | undefined {
+    if (typeof terminal !== 'string') {
+      return undefined
+    }
+    for (const stream of this.streamsByTerminal.get(terminal) ?? []) {
+      if (!this.idsByStream.has(stream)) {
+        return stream
+      }
+    }
+    return undefined
   }
 }
