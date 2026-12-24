@@ -30112,6 +30112,7 @@
       "blockedOtherRepo": "{{path}} (klasöründe artık başka bir repository'nin worktree'si var)",
       "blockedWindowsGit": "Tüm worktree'lerin onarılabilir olması gerekir. Şunlar onarılamıyor: {{list}}. Klasörü artık bulunmayan bir worktree için proje dizininde Git for Windows ile git worktree remove --force komutunu sonuna worktree'nin yolunu ekleyerek çalıştırın. Diğerleri için aynı yerde git worktree list çıktısını inceleyin. Ardından yeniden “Onar”ı seçin.",
       "blockedWslGit": "Tüm worktree'lerin onarılabilir olması gerekir. Şunlar onarılamıyor: {{list}}. Klasörü artık bulunmayan bir worktree için WSL içinden proje dizininde git worktree remove --force komutunu sonuna worktree'nin yolunu ekleyerek çalıştırın. Diğerleri için aynı yerde git worktree list çıktısını inceleyin. Ardından yeniden “Onar”ı seçin.",
+      "partial": "Bazı worktree bağlantıları onarıldı, ancak şunlar onarılamadı: {{paths}}. Yeniden “Onar”ı seçin.",
       "done": "Worktree bağlantıları onarıldı.",
       "failed": "Orca bu worktree'leri onaramadı. Hiçbir şey silinmedi. Bunları git worktree list ile kontrol edip tekrar deneyin."
     },
@@ -35712,7 +35713,8 @@
       "unreadable": "Orca bu çalışma alanı klasörlerini okuyamadı: {{paths}}. Sürücülerinin kullanılabilir olduğunu kontrol edin, sonra yeniden deneyin.",
       "otherRepo": "Bu çalışma alanı klasörleri artık başka bir depoya ait: {{paths}}. Bunları bir WSL terminalinde git ile düzeltin veya kaldırın, sonra yeniden deneyin."
     },
-    "reviewWorktreeLinks": "Orca bu projenin terminallerini duraklatır, yeniden başlar ve projeyi {{drivePath}} konumunda yeniden açar. Sekmeler, geçmişiyle terminaller, sohbetler ve ayarlar korunur."
+    "reviewWorktreeLinks": "Orca bu projenin terminallerini duraklatır, yeniden başlar ve projeyi {{drivePath}} konumunda yeniden açar. Sekmeler, geçmişiyle terminaller, sohbetler ve ayarlar korunur.",
+    "reviewSiblings": "Projenin diğer repository’leri de Windows yollarında yeniden açılır: {{paths}}."
   },
   "activityInbox": {
     "accessRequest": "{{name}} erişim istedi",
