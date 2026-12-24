@@ -27196,6 +27196,23 @@
       "web": {
         "pairFromTerminal": "若要將手機與此伺服器配對，請開啟終端機並執行 `orca pair --mobile`。"
       }
+    },
+    "emulatorPane": {
+      "drop": {
+        "installed": "已安裝 {{name}}",
+        "addedToPhotos": "已將 {{name}} 加入照片",
+        "savedToDownloads": "已將 {{name}} 儲存到下載項目",
+        "adding": "正在加入到 {{device}}…",
+        "addingFile": "正在加入 {{name}}…",
+        "addingFileOfMany": "正在加入 {{name}}…（{{position}}/{{total}}）",
+        "unknownSource": "請從檔案總管拖曳這些檔案以加入。",
+        "serverCannotReceive": "無法將檔案複製到執行此裝置的電腦。不支援 SSH 主機上的工作區。",
+        "otherComputer": "這些檔案與此裝置不在同一部電腦上，因此無法加入。",
+        "addedCount": "已加入 {{count}} 個檔案",
+        "addedCount_one": "已加入 {{count}} 個檔案",
+        "addedCount_other": "已加入 {{count}} 個檔案",
+        "moreFailures": "…還有 {{count}} 個"
+      }
     }
   },
   "dashboardPopout": {
@@ -31004,7 +31021,14 @@
       "scrcpyDownloadFailed": "無法下載 scrcpy 伺服器：{{detail}}",
       "scrcpyServerInvalid": "下載的 scrcpy 伺服器無效或不完整。",
       "simulatorNotResponding": "模擬器已停止回應（simctl {{command}} 逾時）。請重新啟動模擬器，然後再試一次。",
-      "noAppForUrl": "此裝置上沒有可以開啟該連結的應用程式。"
+      "noAppForUrl": "此裝置上沒有可以開啟該連結的應用程式。",
+      "foldersUnsupported": "無法將資料夾加入裝置。",
+      "uninstallableFile": "無法在此安裝 {{extension}} 檔案。",
+      "androidAppOnIos": "Android 應用程式無法在 iOS Simulator 上執行。",
+      "iosAppOnAndroid": "iOS 應用程式無法在 Android 模擬器上執行。",
+      "droppedFileMissing": "找不到檔案。",
+      "noFilesStorage": "此模擬器沒有「檔案」儲存空間。",
+      "mediaScanFailed": "已儲存 {{name}}，但媒體掃描失敗，照片中可能不會顯示。"
     },
     "pane": {
       "listDevicesFailed": "無法列出模擬器裝置。",

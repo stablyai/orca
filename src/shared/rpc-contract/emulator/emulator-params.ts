@@ -3,6 +3,7 @@ import { ANDROID_GPU_MODES } from '../../emulator/emulator-boot-settings'
 import { EMULATOR_CAPTURE_CHUNK_BYTES } from '../../emulator/emulator-capture'
 import { EMULATOR_KEY_NAMES, normalizeEmulatorKeyName } from '../../emulator/emulator-key-name'
 import { parseEmulatorUrl } from '../../emulator/emulator-url'
+import { isRuntimePathAbsolute } from '../../file-access/cross-platform-path'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 
 export const WorktreeParam = lazyZodSchema(() =>
@@ -180,6 +181,17 @@ export const LogcatParams = lazyZodSchema(() =>
   z.object({
     lines: z.number().int().positive().optional(),
     filters: z.array(z.string()).optional(),
+    device: z.string().optional(),
+    emulator: z.string().optional(),
+    worktree: z.string().optional()
+  })
+)
+
+export const AddFileParams = lazyZodSchema(() =>
+  z.object({
+    path: z.string().refine((value) => isRuntimePathAbsolute(value), {
+      message: 'path must be absolute'
+    }),
     device: z.string().optional(),
     emulator: z.string().optional(),
     worktree: z.string().optional()

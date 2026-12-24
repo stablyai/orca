@@ -95,6 +95,7 @@ const {
   bunAotSqliteLibraryPath,
   assertBundledBunAotRuntimeReady,
   stageBundledBunAotRuntime,
+  stageBundledDaemonJitRuntime,
   verifyBundledBunAotRuntimeSmoke
 } = require('./bundled-bun-aot-runtime.cjs')
 const {
@@ -380,6 +381,7 @@ module.exports = {
     '!src{,/**/*}',
     '!out/desktop-bun-aot{,/**/*}',
     '!out/desktop-bun-aot-core{,/**/*}',
+    '!out/desktop-daemon-jit{,/**/*}',
     '!out/orcad{,/**/*}',
     // Never in app.asar: the template ships via orcadTemplateExtraResource; prebuilds are build inputs.
     '!out/orcad-*{,/**/*}',
@@ -742,6 +744,11 @@ module.exports = {
       platform: context.electronPlatformName,
       arch: packagedArch
     })
+    const bundledDaemonJitPath = stageBundledDaemonJitRuntime({
+      resourcesDir,
+      platform: context.electronPlatformName,
+      arch: packagedArch
+    })
     // Gate native glibc floor after pruning foreign CPU variants; GLIBC_2.34 once broke Ubuntu 20.04 startup (#9902).
     let appImageNodeRuntime = null
     if (context.electronPlatformName === 'linux') {
@@ -769,6 +776,14 @@ module.exports = {
       await signMacStandaloneHelper(
         bundledBunAotPath,
         'bun aot runtime',
+        context.packager,
+        resolve(__dirname, '../resources/build/entitlements.mac.plist')
+      )
+    }
+    if (context.electronPlatformName === 'darwin' && bundledDaemonJitPath) {
+      await signMacStandaloneHelper(
+        bundledDaemonJitPath,
+        'daemon JIT runtime',
         context.packager,
         resolve(__dirname, '../resources/build/entitlements.mac.plist')
       )
