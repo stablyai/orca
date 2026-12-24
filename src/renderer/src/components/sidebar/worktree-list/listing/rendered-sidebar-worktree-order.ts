@@ -16,7 +16,10 @@ import { selectSidebarLineageParentIdentities } from '@/store/slices/worktrees/m
 import { getProjectGroupingSettings } from '../../../../../../shared/project/grouping/project-grouping-settings'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import type { AppState } from '@/store/types'
-import { withWorkspaceActivityStamps } from '@/store/slices/worktrees/session/workspace-activity-stamps'
+import {
+  withFolderActivityStamps,
+  withWorkspaceActivityStamps
+} from '@/store/slices/worktrees/session/workspace-activity-stamps'
 import type { RuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { getHostDisplayLabelOverrides } from '../../../../../../shared/execution-host/host-setting-overrides'
 import {
@@ -234,7 +237,10 @@ export function computeRenderedSidebarRows(
       projectHostSetups: projection.setups,
       groupingSettings: getProjectGroupingSettings(state.settings)
     },
-    folderWorkspaces,
+    folderWorkspaces:
+      state.projectOrderBy === 'recent'
+        ? withFolderActivityStamps(folderWorkspaces, state)
+        : folderWorkspaces,
     // Why no hostLabelById: it only feeds display-only host context labels, never row order.
     defaultHostId,
     pinnedDisplayPolicy,

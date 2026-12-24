@@ -42,14 +42,20 @@ function guessDefaultBranchWorkspace(w: Worktree): boolean {
 export function phoneHiddenRowChecks(
   repoHostIdByRepoId: ReadonlyMap<string, ExecutionHostId>,
   hiddenProjects: HiddenProjects
-): { isHidden: (w: Worktree) => boolean; isFolderProjectAnchor?: (w: Worktree) => boolean } {
+): {
+  isHidden: (w: Worktree) => boolean
+  isShownDefaultBranch: (w: Worktree) => boolean
+  isFolderProjectAnchor?: (w: Worktree) => boolean
+} {
   const rowRef = (w: Worktree): HiddenProjectRowRef => ({
     repoId: w.repoId,
     hostId: w.hostId ?? repoHostIdByRepoId.get(w.repoId)
   })
   const { isFolderProjectAnchor } = hiddenProjects
+  const isHidden = (w: Worktree) => hiddenProjects.isRowHidden(rowRef(w))
   return {
-    isHidden: (w) => hiddenProjects.isRowHidden(rowRef(w)),
+    isHidden,
+    isShownDefaultBranch: (w) => isDefaultBranchRow(w) && !isHidden(w),
     ...(isFolderProjectAnchor
       ? { isFolderProjectAnchor: (w: Worktree) => isFolderProjectAnchor(rowRef(w)) }
       : {})
@@ -87,7 +93,7 @@ function hiddenWorkspacePredicate(
   return (w) => isHidden(w) && !isListedByFolderParent(getWorktreeRowIdentity(w))
 }
 
-export function isDefaultBranchRow(w: Worktree): boolean {
+function isDefaultBranchRow(w: Worktree): boolean {
   return w.defaultBranch ?? guessDefaultBranchWorkspace(w)
 }
 

@@ -326,3 +326,21 @@ export function withWorkspaceActivityStamps<T extends ActivityRow>(
   }
   return result ?? rows
 }
+
+/** Folder records with live stamps applied; their ids are unscoped, so each is looked up by host identity. */
+export function withFolderActivityStamps(
+  folders: readonly FolderWorkspace[],
+  { folderActivityStamps }: Pick<WorkspaceActivityStampSlots, 'folderActivityStamps'>
+): readonly FolderWorkspace[] {
+  if (folderActivityStamps.table.byKey.size === 0) {
+    return folders
+  }
+  return folders.map((folder) => {
+    const lastActivityAt = selectWorkspaceLastActivityAt(
+      folderActivityStamps,
+      folder,
+      getFolderWorkspaceHostIdentity(folder)
+    )
+    return lastActivityAt === folder.lastActivityAt ? folder : { ...folder, lastActivityAt }
+  })
+}

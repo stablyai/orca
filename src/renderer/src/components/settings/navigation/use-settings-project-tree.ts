@@ -1,5 +1,6 @@
 import { useMemo } from 'react'
 import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { getFolderWorkspaceWorktreeHostId } from '../../../../../shared/folder-workspaces/folder-workspace-worktree'
 import { isProjectsHiddenHost } from '../../../../../shared/project/catalog/hidden-projects'
 import type { Repo } from '../../../../../shared/repository/repo-types'
 import { useAppStore } from '@/store/index'
@@ -44,7 +45,9 @@ export function useSettingsProjectTree(args: {
         state.worktreeActivityStamps
       ),
       folderActivityByGroupId: collectFolderActivityByGroupId(
-        selectFolderWorkspaces(state),
+        selectFolderWorkspaces(state).filter(
+          (folder) => !isProjectsHiddenHost(getFolderWorkspaceWorktreeHostId(folder))
+        ),
         state.folderActivityStamps
       )
     }

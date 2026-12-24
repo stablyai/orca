@@ -44,11 +44,7 @@ import {
   isRepoHidden,
   withoutHiddenFilterRepoIds
 } from '../../../../src/shared/project/catalog/hidden-projects'
-import {
-  filterWorktrees,
-  isDefaultBranchRow,
-  phoneHiddenRowChecks
-} from './workspace-row-filtering'
+import { filterWorktrees, phoneHiddenRowChecks } from './workspace-row-filtering'
 import { buildSectionRepoMap } from './section-repo-map'
 import {
   NO_PROJECT_SECTION_CATALOG,
@@ -138,8 +134,11 @@ export function buildMobileWorkspacePlan({
       groupSearch.matchesRow
     )
   const filtered = listRows(filters, search)
-  const unhiddenRows = listRows({ ...filters, hideDefaultBranchWorkspace: false })
   const hiddenRows = phoneHiddenRowChecks(repoHostIdByRepoId, hiddenProjects)
+  // Same Recent ranking as the desktop: a hidden default-branch checkout's chats still count.
+  const activityOnlyItems = listRows({ ...filters, hideDefaultBranchWorkspace: false }).filter(
+    hiddenRows.isShownDefaultBranch
+  )
   const sorted = sortWorktrees(filtered, sortMode, Date.now(), hostSortsByStamps(worktrees))
   const visibleRows = hiddenProjects.any
     ? keepHiddenRowsBelowFolders({
@@ -207,8 +206,7 @@ export function buildMobileWorkspacePlan({
           placeholderRepoIds,
           repoOrder: projectCatalog.repoOrder,
           projectOrderBy: projectCatalog.projectOrderBy,
-          // Same Recent ranking as the desktop: a hidden default-branch checkout's chats still count.
-          activityOnlyItems: unhiddenRows.filter(isDefaultBranchRow)
+          activityOnlyItems
         })
         const projectSection = ([
           key,
@@ -224,6 +222,8 @@ export function buildMobileWorkspacePlan({
           entries: projectSections,
           catalog: projectCatalog,
           folderRowsByGroupId: folderLane.folderRowsByGroupId,
+          activityOnlyItems,
+          repoMap,
           narrowed: query.length > 0 || listedFilterIds.length > 0,
           projectSection,
           groupSection: (key, title, rows) =>

@@ -119,16 +119,11 @@ export function useWindowSidebarListModel(args: SidebarListModelArgs): SidebarLi
   const recencyRows = useProjectRecencyRows(
     visibleWorktrees,
     hiddenMainCheckouts,
+    visibleFolderWorkspacesForRows,
     args.projectOrderBy
   )
   // One snapshot for every ranking row, so a checkout keeps its stamp when a filter shows or hides it.
-  const heldRecency = useProjectRecencyHeldWhileEngaged(
-    useMemo(
-      () => ({ worktrees: recencyRows, folderWorkspaces: visibleFolderWorkspacesForRows }),
-      [recencyRows, visibleFolderWorkspacesForRows]
-    ),
-    args.projectOrderBy
-  )
+  const heldRecency = useProjectRecencyHeldWhileEngaged(recencyRows, args.projectOrderBy)
   const [worktreesForRows, activityOnlyWorktrees] = useMemo(
     () => [
       heldRecency.worktrees.slice(0, visibleWorktrees.length),

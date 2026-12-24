@@ -90,6 +90,9 @@ export function planProjectGroupTree<S extends object>(args: {
   entries: readonly ProjectEntry[]
   catalog: Pick<ProjectSectionCatalog, 'projectGroups' | 'projectOrderBy' | 'repoOrder' | 'repos'>
   folderRowsByGroupId: ReadonlyMap<string, Worktree[]>
+  /** Rows that rank their project's group even when the project has no section. */
+  activityOnlyItems: readonly Worktree[]
+  repoMap: ReadonlyMap<string, SectionRepo>
   /** Whether search or the project filter has narrowed the list. */
   narrowed: boolean
   projectSection: (entry: ProjectEntry) => S
@@ -112,6 +115,23 @@ export function planProjectGroupTree<S extends object>(args: {
   const atDepth = (depth: number) => (depth > 0 ? { projectGroupDepth: depth } : {})
   const placements = new Map<string, GroupTreePlacement>()
   const groupPath: string[] = []
+  const activityByGroupId = new Map<string, number>()
+  const folderRows = [...args.folderRowsByGroupId].flatMap(([groupId, rows]) =>
+    rows
+      .filter((row) => row.workspaceKind === 'folder-workspace')
+      .map((row) => [groupId, row] as const)
+  )
+  const hiddenRows = args.activityOnlyItems.map(
+    (row) => [args.repoMap.get(row.repoId)?.projectGroupId, row] as const
+  )
+  for (const [groupId, row] of [...folderRows, ...hiddenRows]) {
+    if (groupId) {
+      activityByGroupId.set(
+        groupId,
+        Math.max(activityByGroupId.get(groupId) ?? 0, row.lastActivityAt ?? 0)
+      )
+    }
+  }
   walkProjectGroupTree(
     {
       entries: args.entries,
@@ -125,15 +145,7 @@ export function planProjectGroupTree<S extends object>(args: {
       hideEmptyGroups: args.narrowed,
       hiddenGroupIds: fullyHiddenProjectGroupIds(args.catalog.projectGroups, args.catalog.repos),
       // Same Recent ranking as the desktop: a group's own sessions count as its activity.
-      folderActivityByGroupId: new Map(
-        [...args.folderRowsByGroupId].flatMap(([groupId, rows]) => {
-          const times = rows
-            .filter((row) => row.workspaceKind === 'folder-workspace')
-            .map((row) => row.lastActivityAt ?? 0)
-          const latest: [string, number] = [groupId, Math.max(...times)]
-          return times.length > 0 ? [latest] : []
-        })
-      ),
+      folderActivityByGroupId: activityByGroupId,
       projectOrderBy: args.catalog.projectOrderBy,
       repoOrder: args.catalog.repoOrder
     },
