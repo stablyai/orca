@@ -5,7 +5,6 @@ import {
   terminalOpenDocumentPaths,
   type TerminalOpenTool
 } from '../../shared/terminal/open-relay/terminal-open-document'
-import type { RuntimeClient } from '../runtime/client'
 
 const TERMINAL_OPEN_RELAY_TIMEOUT_MS = 5_000
 
@@ -13,10 +12,7 @@ const TERMINAL_OPEN_RELAY_TIMEOUT_MS = 5_000
  * Run by the `open`/`xdg-open` shim in the background, beside the real command, so a paired phone can
  * preview what the terminal opened. Silent and always exit 0: the real command's result is all the user sees.
  */
-export async function runTerminalOpenRelay(
-  argv: readonly string[],
-  createClient: (timeoutMs: number) => Promise<RuntimeClient>
-): Promise<void> {
+export async function runTerminalOpenRelay(argv: readonly string[]): Promise<void> {
   const [tool, ...openArgv] = argv
   const paneKey = process.env.ORCA_PANE_KEY
   if ((tool !== 'open' && tool !== 'xdg-open') || !paneKey) {
@@ -33,7 +29,9 @@ export async function runTerminalOpenRelay(
     return
   }
   try {
-    const client = await createClient(TERMINAL_OPEN_RELAY_TIMEOUT_MS)
+    const { RuntimeClient } = await import('../runtime/client.js')
+    // The pane is on this machine, so an exported pairing code or environment must not send the call elsewhere.
+    const client = new RuntimeClient(undefined, TERMINAL_OPEN_RELAY_TIMEOUT_MS, null, null)
     await client.call(
       'terminal.documentsOpened',
       { paneKey, paths },

@@ -21,7 +21,7 @@ export const ephemeralVmApi = {
     ): void => callback(event)
     return subscribeToIpc('ephemeralVm:provisionEvent', listener)
   },
-  listRuntimes: () => ipcRenderer.invoke('ephemeralVm:listRuntimes'),
+  listRuntimes: (workspaceId) => ipcRenderer.invoke('ephemeralVm:listRuntimes', workspaceId),
   attachWorkspace: (args) => ipcRenderer.invoke('ephemeralVm:attachWorkspace', args),
   resumeWorkspace: (args) => ipcRenderer.invoke('ephemeralVm:resumeWorkspace', args),
   suspendWorkspace: (args) => ipcRenderer.invoke('ephemeralVm:suspendWorkspace', args),

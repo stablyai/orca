@@ -150,6 +150,7 @@ export function configureLocalPtyProvider(args: {
       claudeSubagentNavigationEnabled: ptySettings?.claudeSubagentNavigationEnabled,
       claudeSideloadRefused,
       networkProxySettings: ptySettings,
+      explicitEnv: ctx?.explicitEnv,
       routeBrowserOpensToClient: runtime?.shouldRelayTerminalBrowserOpens?.(),
       hasPairedRemoteClients,
       terminalOpenRelayDir,

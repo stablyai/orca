@@ -39,6 +39,7 @@ export type LarkApiErrorRecord = {
 export class LarkApiError extends Error {
   readonly httpStatus: number
   readonly code: number | null
+  /** Lark's own words, `HTTP <status>` without them, and empty only for a response without a body. */
   readonly apiMessage: string
   readonly path: string
   readonly retryAfterSec: number | null
@@ -217,12 +218,8 @@ export class LarkHttpTransport {
         async (response) => {
           const result = await readLarkBinaryResponse(response, options.maxBytes)
           if (!result.ok) {
-            throw this.recordError(
-              path,
-              response.status,
-              result.error,
-              parseResetSeconds(response.headers)
-            )
+            const resetSec = parseResetSeconds(response.headers)
+            throw this.recordError(path, response.status, result.error, resetSec)
           }
           return { bytes: result.bytes, contentType: result.contentType }
         },
@@ -280,10 +277,12 @@ export class LarkHttpTransport {
   }
 
   private async readJsonResponse(path: string, response: Response): Promise<LarkRawRecord> {
-    const parsed = tryParseRecord(await response.text())
+    const text = await response.text()
+    const parsed = tryParseRecord(text)
     const code = asLarkNumber(parsed?.code) ?? null
     if (!response.ok || (code !== null && code !== 0)) {
-      throw this.recordError(path, response.status, parsed, parseResetSeconds(response.headers))
+      const resetSec = parseResetSeconds(response.headers)
+      throw this.recordError(path, response.status, parsed, resetSec, text ? undefined : '')
     }
     return parsed ?? {}
   }
@@ -292,7 +291,8 @@ export class LarkHttpTransport {
     path: string,
     httpStatus: number,
     parsed: LarkRawRecord | null,
-    retryAfterSec: number | null = null
+    retryAfterSec: number | null = null,
+    fallback = `HTTP ${httpStatus}`
   ): LarkApiError {
     const code = asLarkNumber(parsed?.code) ?? null
     const cleanPath = path.split('?')[0] ?? path
@@ -303,7 +303,7 @@ export class LarkHttpTransport {
     return new LarkApiError({
       httpStatus,
       code,
-      apiMessage: asLarkString(parsed?.msg) ?? `HTTP ${httpStatus}`,
+      apiMessage: asLarkString(parsed?.msg) ?? fallback,
       path: cleanPath,
       retryAfterSec
     })

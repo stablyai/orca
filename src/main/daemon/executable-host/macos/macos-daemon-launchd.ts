@@ -30,11 +30,12 @@ import { START_TIME_TOLERANCE_MS } from '../../endpoint/identity/daemon-process-
 import { discoverRetiredMacPrimary, RetiredMacPrimaryBlockedError } from './macos-retired-primary'
 import { recoverRetiredMacDaemonJob } from './macos-retired-daemon-recovery'
 import { PROTOCOL_VERSION } from '../../protocol/daemon-protocol-version'
-import { startBunAotHelperHealthProbe } from '../../../runtime/bun-aot-runtime-health'
+import { markDaemonReady, startDaemonHealthProbe } from '../../observability/daemon-runtime-health'
 
 const BOOTSTRAP_TIMEOUT_MS = 10_000
 const STARTUP_TIMEOUT_MS = 15_000
 const JOB_CHECK_INTERVAL_MS = 250
+const CONNECT_RETRY_INTERVAL_MS = 25
 
 export type MacStableBundleLaunchResult =
   | { kind: 'launched'; handle: DaemonProcessHandle }
@@ -211,7 +212,7 @@ export async function launchMacDaemonFromStableBundle(
     throw error
   }
   // Do not inherit the preparation abort signal: interrupted bootstrap leaves job ownership unknown.
-  const healthProbe = startBunAotHelperHealthProbe('daemon', false)
+  const healthProbe = startDaemonHealthProbe({ forkEntryPath: options.entryFileName ?? '' }, false)
   const bootstrap = await runProcess({
     program: '/bin/launchctl',
     args: ['bootstrap', domain, jobPath],
@@ -238,6 +239,7 @@ export async function launchMacDaemonFromStableBundle(
   // Clamp readiness polling inside deadlineMs (leaving 1 s margin for abandon's releaseMacDaemonJob).
   const readyByMs = Math.min(Date.now() + STARTUP_TIMEOUT_MS, deadlineMs - 1_000)
   let kickstarted = false
+  let nextJobCheckMs = 0
   for (;;) {
     try {
       if (Date.now() >= readyByMs) {
@@ -247,20 +249,23 @@ export async function launchMacDaemonFromStableBundle(
       break
     } catch (error) {
       client.disconnect()
-      // A helper refused at exec cannot answer; fall back once its job stops or readiness times out.
-      const state = await jobState.readMacDaemonStartupJobState(service)
-      if (state === 'stopped' || state === 'missing') {
-        return await abandon('exited-before-ready', error)
+      if (Date.now() >= Math.min(nextJobCheckMs, readyByMs)) {
+        // A helper refused at exec cannot answer; fall back once its job stops or readiness times out.
+        const state = await jobState.readMacDaemonStartupJobState(service)
+        nextJobCheckMs = Date.now() + JOB_CHECK_INTERVAL_MS
+        if (state === 'stopped' || state === 'missing') {
+          return await abandon('exited-before-ready', error)
+        }
+        if (Date.now() >= readyByMs) {
+          return await abandon('deadline', error)
+        }
+        // launchd can register a RunAtLoad job without ever spawning it.
+        if (state === 'starting' && !kickstarted) {
+          kickstarted = true
+          await jobState.kickstartMacDaemonJob(service, readyByMs)
+        }
       }
-      if (Date.now() >= readyByMs) {
-        return await abandon('deadline', error)
-      }
-      // launchd can register a RunAtLoad job without ever spawning it.
-      if (state === 'starting' && !kickstarted) {
-        kickstarted = true
-        await jobState.kickstartMacDaemonJob(service, readyByMs)
-      }
-      await delay(Math.max(1, Math.min(JOB_CHECK_INTERVAL_MS, readyByMs - Date.now())))
+      await delay(Math.max(1, Math.min(CONNECT_RETRY_INTERVAL_MS, readyByMs - Date.now())))
     }
   }
   const owner = client.getDaemonIdentity()
@@ -276,7 +281,7 @@ export async function launchMacDaemonFromStableBundle(
     const error = new DaemonEndpointOwnershipError('Another daemon owns the terminal endpoint')
     return fallBackToFork('endpoint-taken', error, deadlineMs)
   }
-  healthProbe.markReady(owner.pid)
+  markDaemonReady(healthProbe, owner)
   const shutdown = async (): Promise<void> => {
     const job = await readMacDaemonRecoveryJob(
       options.userDataPath,

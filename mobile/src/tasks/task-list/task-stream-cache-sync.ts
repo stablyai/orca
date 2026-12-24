@@ -1,5 +1,5 @@
 import type { QueryClient } from '@tanstack/react-query'
-import { useCallback, useRef, type RefObject, type SetStateAction } from 'react'
+import { useCallback, type RefObject, type SetStateAction } from 'react'
 import type { TaskProvider } from '../../../../src/shared/work-items/task-providers'
 import { hostScopeKey } from '../../query/host-query-key'
 import { hostQueryPersistenceOf } from '../../query/host-query-persistence'
@@ -15,62 +15,24 @@ import {
   taskItemStateBucket,
   type HostedTaskStateBucket
 } from './task-stream-state-match'
+import { createTaskCacheMatchers } from './hosted-stream-cache-diff'
+import { useStreamEpochTracker } from './stream-epoch-tracker'
+
 import {
-  bumpStreamEpoch,
-  createStreamEpochTracker,
-  createTaskCacheMatchers,
-  readStreamEpoch
-} from './hosted-stream-cache-diff'
+  clearStreamSnapshotSource,
+  readStreamSnapshotSource,
+  recordStreamSnapshotSource
+} from './stream-snapshot-sources'
 
-// Records the resolved hosted repo signature behind each live stream snapshot so a reconnect
-// or remount within STREAM_FRESH_MS detects stale widened snapshots before skipping reads.
-const streamSnapshotSources = new WeakMap<QueryClient, Map<string, string>>()
-
-function streamSnapshotSourcesOf(queryClient: QueryClient): Map<string, string> {
-  let map = streamSnapshotSources.get(queryClient)
-  if (!map) {
-    const entries = new Map<string, string>()
-    streamSnapshotSources.set(queryClient, entries)
-    queryClient.getQueryCache().subscribe((event) => {
-      if (event.type === 'removed') {
-        entries.delete(event.query.queryHash)
-      }
-    })
-    map = entries
-  }
-  return map
-}
-
-export function recordStreamSnapshotSource(
-  queryClient: QueryClient,
-  queryHash: string,
-  sourceSignature: string
-): void {
-  if (!queryClient.getQueryCache().get(queryHash)) {
-    streamSnapshotSources.get(queryClient)?.delete(queryHash)
-    return
-  }
-  streamSnapshotSourcesOf(queryClient).set(queryHash, sourceSignature)
-}
-
-export function readStreamSnapshotSource(
-  queryClient: QueryClient,
-  queryHash: string
-): string | undefined {
-  return streamSnapshotSources.get(queryClient)?.get(queryHash)
-}
-
-export function clearStreamSnapshotSource(queryClient: QueryClient, queryHash: string): void {
-  streamSnapshotSources.get(queryClient)?.delete(queryHash)
-}
+export { clearStreamSnapshotSource, readStreamSnapshotSource, recordStreamSnapshotSource }
 
 export type InvalidateTaskStreamsOptions = {
   provider?: TaskProvider
   gitlabView?: GitLabView
   /** When set, scope stream invalidation/reset to only these exact query hashes. */
   queryHashes?: ReadonlySet<string>
-  /** When set with resetData, scope GitHub tasks.list eviction/reset to only these saved `params.repos` keys. */
-  listRepoKeys?: ReadonlySet<string>
+  /** When set with resetData, scope GitHub tasks.list eviction/reset to only these exact query hashes. */
+  listQueryHashes?: ReadonlySet<string>
   removed?: TaskItem
   /** State bucket enforced by the active paged list (`null` for unfiltered/non-GitHub views). */
   activeListState?: HostedTaskStateBucket | null
@@ -80,33 +42,36 @@ export type InvalidateTaskStreamsOptions = {
   resetData?: boolean
 }
 
+export type ActiveTaskStreamEntry = {
+  queryKey: readonly unknown[]
+  queryHash: string
+}
+
 export function useTaskStreamCacheSync(
   queryClient: QueryClient,
   hostId: string,
   clientRef: RefObject<RpcClient | null>,
   inFlight: WeakMap<RpcClient, Map<string, Promise<string>>>,
   setItems: (update: SetStateAction<TaskItem[]>) => void,
-  activeListStateRef?: RefObject<HostedTaskStateBucket | null>
+  activeListStateRef?: RefObject<HostedTaskStateBucket | null>,
+  activeStreamsRef?: RefObject<readonly ActiveTaskStreamEntry[]>,
+  onCanceledActiveStreams?: () => void
 ) {
-  const epochRef = useRef(createStreamEpochTracker())
-  const getStreamInvalidationEpoch = useCallback(
-    (provider: TaskProvider, gitlabView?: GitLabView, queryHash?: string): number =>
-      readStreamEpoch(epochRef.current, provider, gitlabView, queryHash),
-    []
-  )
+  const { getStreamInvalidationEpoch, bumpInvalidationEpoch, retainStreamEpochRead } =
+    useStreamEpochTracker(queryClient)
 
   const invalidateTaskStreams = useCallback(
     (options: InvalidateTaskStreamsOptions = {}) => {
       const targetProvider =
         options.provider ?? (options.removed ? taskItemProvider(options.removed) : undefined)
       if (options.activeConnection !== false) {
-        bumpStreamEpoch(epochRef.current, {
+        bumpInvalidationEpoch({
           provider: targetProvider,
           gitlabView: options.gitlabView,
           queryHashes: options.queryHashes
         })
       }
-      invalidateCachedTaskStreams(
+      const { canceledStreamHashes } = invalidateCachedTaskStreams(
         queryClient,
         hostId,
         options.activeConnection === false || !clientRef.current
@@ -115,10 +80,28 @@ export function useTaskStreamCacheSync(
         options.activeConnection === false ? undefined : setItems,
         activeListStateRef && options.activeListState === undefined
           ? { ...options, activeListState: activeListStateRef.current }
-          : options
+          : options,
+        activeStreamsRef?.current
       )
+      if (
+        options.activeConnection !== false &&
+        canceledStreamHashes.size > 0 &&
+        activeStreamsRef?.current.some((stream) => canceledStreamHashes.has(stream.queryHash))
+      ) {
+        onCanceledActiveStreams?.()
+      }
     },
-    [activeListStateRef, clientRef, hostId, inFlight, queryClient, setItems]
+    [
+      activeListStateRef,
+      activeStreamsRef,
+      bumpInvalidationEpoch,
+      clientRef,
+      hostId,
+      inFlight,
+      onCanceledActiveStreams,
+      queryClient,
+      setItems
+    ]
   )
   const patchTaskItems = useCallback(
     (update: SetStateAction<TaskItem[]>) => {
@@ -129,7 +112,12 @@ export function useTaskStreamCacheSync(
     },
     [hostId, queryClient, setItems]
   )
-  return { getStreamInvalidationEpoch, invalidateTaskStreams, patchTaskItems }
+  return {
+    getStreamInvalidationEpoch,
+    invalidateTaskStreams,
+    patchTaskItems,
+    retainStreamEpochRead
+  }
 }
 
 /**
@@ -141,17 +129,19 @@ export function invalidateCachedTaskStreams(
   hostId: string,
   reads: Map<string, Promise<string>> | undefined,
   setItems: ((update: SetStateAction<TaskItem[]>) => void) | undefined,
-  options: InvalidateTaskStreamsOptions = {}
-): void {
+  options: InvalidateTaskStreamsOptions = {},
+  activeStreams?: readonly ActiveTaskStreamEntry[]
+): { canceledStreamHashes: Set<string> } {
   const { removed, activeListState, activeConnection = true, resetData = false } = options
   const targetProvider = options.provider ?? (removed ? taskItemProvider(removed) : undefined)
   const streamPrefix = [...hostScopeKey(hostId), taskStreamStorage.family]
   const listPrefix = [...hostScopeKey(hostId), taskListStorage.family]
+  const canceledStreamHashes = new Set<string>()
   const { matches, matchesStream, matchesList } = createTaskCacheMatchers({
     provider: targetProvider,
     gitlabView: options.gitlabView,
     queryHashes: options.queryHashes,
-    listRepoKeys: options.listRepoKeys
+    listQueryHashes: options.listQueryHashes
   })
   if (activeConnection) {
     const persistence = resetData ? hostQueryPersistenceOf(queryClient, hostId) : undefined
@@ -159,17 +149,27 @@ export function invalidateCachedTaskStreams(
       .getQueryCache()
       .findAll({ queryKey: streamPrefix, predicate: matchesStream })
     for (const query of matchingStreams) {
-      reads?.delete(query.queryHash)
+      const hadInFlight = reads?.delete(query.queryHash) ?? false
       if (query.state.fetchStatus === 'fetching') {
+        canceledStreamHashes.add(query.queryHash)
         void queryClient.cancelQueries(
           { queryKey: query.queryKey, exact: true, fetchStatus: 'fetching' },
           { silent: true }
         )
+      } else if (hadInFlight) {
+        canceledStreamHashes.add(query.queryHash)
       }
       if (resetData) {
-        streamSnapshotSources.get(queryClient)?.delete(query.queryHash)
+        clearStreamSnapshotSource(queryClient, query.queryHash)
         if (taskStreamStorage.persist) {
           persistence?.evict(query.queryKey, taskStreamStorage.persist)
+        }
+      }
+    }
+    if (activeStreams && reads) {
+      for (const stream of activeStreams) {
+        if (matchesStream(stream) && reads.delete(stream.queryHash)) {
+          canceledStreamHashes.add(stream.queryHash)
         }
       }
     }
@@ -180,10 +180,10 @@ export function invalidateCachedTaskStreams(
       // Avoid cancelling an active tasks.list read that isCurrent() still owns; only evict/reset settled entries.
       const settledLists = queryClient.getQueryCache().findAll({
         queryKey: listPrefix,
-        predicate: (e) => matchesList(e.queryKey) && e.state.fetchStatus !== 'fetching'
+        predicate: (e) => matchesList(e) && e.state.fetchStatus !== 'fetching'
       })
       for (const query of settledLists) {
-        streamSnapshotSources.get(queryClient)?.delete(query.queryHash)
+        clearStreamSnapshotSource(queryClient, query.queryHash)
         if (taskListStorage.persist) {
           persistence?.evict(query.queryKey, taskListStorage.persist)
         }
@@ -191,7 +191,7 @@ export function invalidateCachedTaskStreams(
       if (settledLists.length > 0) {
         void queryClient.resetQueries({
           queryKey: listPrefix,
-          predicate: (e) => matchesList(e.queryKey) && e.state.fetchStatus !== 'fetching'
+          predicate: (e) => matchesList(e) && e.state.fetchStatus !== 'fetching'
         })
       }
     }
@@ -232,9 +232,10 @@ export function invalidateCachedTaskStreams(
   })
   void queryClient.invalidateQueries({
     queryKey: listPrefix,
-    predicate: (entry) => matchesList(entry.queryKey) && isLiveTarget(entry),
+    predicate: (entry) => matchesList(entry) && isLiveTarget(entry),
     refetchType: 'none'
   })
+  return { canceledStreamHashes }
 }
 
 function dropRemovedFromCacheFamily(
