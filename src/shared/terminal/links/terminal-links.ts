@@ -18,6 +18,7 @@ import {
   LOCAL_PATH_LOCATION,
   mergeTerminalFileLinkRanges,
   readParenthesizedTerminalPathRange,
+  terminalFileLinkRangesOverlap,
   toParsedTerminalFileLink,
   trimGluedNonAsciiProse,
   trimLeadingGluedCjkProse,
@@ -34,7 +35,7 @@ import { createTerminalLineSuffixReader } from './terminal-file-link-line-suffix
 import { detectTerminalMarkdownFileLinks } from './terminal-markdown-file-links'
 import { readGrepContextLineLinks } from './terminal-grep-context-line-link'
 import { detectGitBraceRenameLinks } from './terminal-git-brace-rename-links'
-import { createRemoteTargetClassifier } from './terminal-remote-target'
+import { findRemoteTargetRanges } from './terminal-remote-target'
 
 export type ParsedTerminalFileLink = {
   pathText: string
@@ -126,7 +127,8 @@ function isInsideUriScheme(lineText: string, range: DetectedTerminalFileLinkRang
 /** Separator paths plus their spaced extensions, ported from VS Code TerminalLocalLinkDetector. */
 function detectLocalPathLinks(
   lineText: string,
-  windowsHost: boolean
+  windowsHost: boolean,
+  remote: readonly [number, number][]
 ): {
   paths: ParsedTerminalFileLink[]
   spacedPaths: ParsedTerminalFileLink[]
@@ -139,7 +141,6 @@ function detectLocalPathLinks(
     return { paths, spacedPaths, repoRootPaths }
   }
   const hasDollar = lineText.includes('$')
-  const isInsideRemoteTarget = createRemoteTargetClassifier(lineText)
   let grownWordEndIndex = 0
   let matchEndIndex = 0
   let dollarPathEndIndex = 0
@@ -148,7 +149,8 @@ function detectLocalPathLinks(
     const rawStart = match.index ?? 0
     const previousMatchEndIndex = matchEndIndex
     matchEndIndex = rawStart + match[0].length
-    if (isInsideRemoteTarget(rawStart)) {
+    const pathStart = { text: '', startIndex: rawStart, endIndex: rawStart + 1 }
+    if (terminalFileLinkRangesOverlap(pathStart, remote)) {
       continue
     }
     const literalRange = trimTerminalPathBoundaryPunctuation(match[0], rawStart)
@@ -241,32 +243,28 @@ export function extractTerminalFileLinkReadings(
   options?: { trimmedLineStart?: boolean }
 ): TerminalFileLinkReadings {
   const markdown = detectTerminalMarkdownFileLinks(lineText)
-  const uriLinks = detectTerminalFileUriLinks(markdown.remainingText)
-  const { paths, spacedPaths, repoRootPaths } = detectLocalPathLinks(
-    markdown.remainingText,
-    windowsHost
-  )
+  const text = markdown.remainingText
+  const uriLinks = detectTerminalFileUriLinks(text)
+  const remote = findRemoteTargetRanges(text)
+  const { paths, spacedPaths, repoRootPaths } = detectLocalPathLinks(text, windowsHost, remote)
   const claimingLinks = [...markdown.links, ...uriLinks, ...paths]
   const claimed = mergeTerminalFileLinkRanges(
     claimingLinks.map(({ startIndex, endIndex }): [number, number] => [startIndex, endIndex])
   )
-  const bare = detectBareFilenameLinks(
-    markdown.remainingText,
-    claimed,
-    lineText,
-    options?.trimmedLineStart !== true
-  )
-  const withLine = createTerminalLineSuffixReader(markdown.remainingText)
+  const bare = detectBareFilenameLinks(text, claimed, lineText, options?.trimmedLineStart !== true)
+  const withLine = createTerminalLineSuffixReader(text)
   return {
     links: [...claimingLinks, ...bare.links].map(withLine).sort(byStart),
     guesses: [
       ...spacedPaths,
       ...bare.guesses,
-      ...quotedPathLinks(markdown.remainingText, { claimingLinks, spacedPaths, ...bare })
+      ...quotedPathLinks(text, remote, {
+        claimingLinks,
+        spacedPaths,
+        ...bare
+      })
     ].map(withLine),
-    repoRootGuesses: [...repoRootPaths, ...detectGitBraceRenameLinks(markdown.remainingText)].map(
-      withLine
-    )
+    repoRootGuesses: [...repoRootPaths, ...detectGitBraceRenameLinks(text)].map(withLine)
   }
 }
 

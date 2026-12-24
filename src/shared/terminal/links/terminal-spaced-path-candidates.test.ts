@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { readingsAt } from './terminal-file-link-readings.test-support'
+import { extractTerminalFileLinkReadings } from './terminal-links'
 
 describe('terminal spaced path candidates', () => {
   it('keeps parenthesized folders in spaced stack frames and excludes wrappers and prose', () => {
@@ -39,5 +40,13 @@ describe('terminal spaced path candidates', () => {
         column: null
       })
     }
+  })
+
+  it.each([
+    'scp "deploy@host:/tmp/a.ts" .',
+    `scp "deploy@host:/tmp/it's.md" .`,
+    'eslint "src/**/*.ts" "</div>"'
+  ])('guesses no local file for quoted remote targets, globs and markup in %s', (line) => {
+    expect(extractTerminalFileLinkReadings(line).guesses).toEqual([])
   })
 })

@@ -1,6 +1,7 @@
 import {
   ROOTED_PATH_START_PATTERN,
   hasPathSeparator,
+  terminalFileLinkRangesOverlap,
   toParsedTerminalFileLink,
   trimTerminalPathBoundaryPunctuation,
   type DetectedTerminalFileLinkRange
@@ -158,8 +159,8 @@ export function growSpacedPathStartRanges(
 const QUOTED_TEXT_REGEX =
   /(?<![\p{L}\p{N}\p{M}_/\\])(?:[bBrRuUfF]{1,2})?(?:"([^"\r\n]*)"|'([^'\r\n]*)')/gu
 
-// Why: JSON quoted paths already read as links; shell-quoted names from ls (`"it's.md"`, `'a!b.md'`) have no plain token to read.
-const QUOTED_PATH_PLAIN_CHARS = /^[\p{L}\p{N}\p{M}._/+@%$-]+$/u
+// Why: plain quoted paths already read as links, unlike shell-quoted names from ls (`"it's.md"`, `'a!b.md'`); globs and markup (`"src/*.ts"`, `"</div>"`) would only cost a file check.
+const QUOTED_WORD_WITHOUT_GUESS_REGEX = /^(?:[\p{L}\p{N}\p{M}._/+@%$-]+|(?=\S*[*?<>])\S+)$/u
 
 /** Quoted path text (`'my dir/a.txt'`, `"it's.md"`): the quotes mark where the path starts, which growth alone cannot see. */
 export function detectQuotedSpacedPathRanges(lineText: string): DetectedTerminalFileLinkRange[] {
@@ -171,7 +172,7 @@ export function detectQuotedSpacedPathRanges(lineText: string): DetectedTerminal
     const text = match[1] ?? match[2]
     if (
       text.includes('://') ||
-      (!/\s/.test(text) && QUOTED_PATH_PLAIN_CHARS.test(text)) ||
+      QUOTED_WORD_WITHOUT_GUESS_REGEX.test(text) ||
       (!hasPathSeparator(text) && !FILENAME_PATTERN.test(text))
     ) {
       continue
@@ -184,9 +185,10 @@ export function detectQuotedSpacedPathRanges(lineText: string): DetectedTerminal
 
 type QuotedPathReading = Pick<DetectedTerminalFileLinkRange, 'startIndex' | 'endIndex'>
 
-/** Quoted path guesses whose span no existing reading already covers. */
+/** Local quoted path guesses whose span no existing reading already covers. */
 export function quotedPathLinks(
   lineText: string,
+  remoteRanges: readonly [number, number][],
   readings: {
     claimingLinks: readonly QuotedPathReading[]
     spacedPaths: readonly QuotedPathReading[]
@@ -203,6 +205,9 @@ export function quotedPathLinks(
     ].map((link) => `${link.startIndex}:${link.endIndex}`)
   )
   return detectQuotedSpacedPathRanges(lineText).flatMap((range) =>
-    read.has(`${range.startIndex}:${range.endIndex}`) ? [] : (toParsedTerminalFileLink(range) ?? [])
+    read.has(`${range.startIndex}:${range.endIndex}`) ||
+    terminalFileLinkRangesOverlap(range, remoteRanges)
+      ? []
+      : (toParsedTerminalFileLink(range) ?? [])
   )
 }
