@@ -160,7 +160,6 @@ export function createTerminalTabCloseActions(
             s.lastTerminalInputAtByPaneKey,
             tabId
           )
-          // Same pane-key/tab match as removeSleepingAgentSessionsForTab, as delete operations.
           const sleepingDraft = recordDraft(s.sleepingAgentSessionsByPaneKey)
           if (retiresSession) {
             for (const [paneKey, record] of Object.entries(s.sleepingAgentSessionsByPaneKey)) {
@@ -277,13 +276,14 @@ export function createTerminalTabCloseActions(
           retireTerminalNoticeLifetime(lifetime)
         }
       }
-      if (intentReason && closingWorktreeId && opts?.remoteCloseOwnedByHost !== true) {
-        // Main records the close through layout.apply.
-        if (
-          !recordTerminalTabCloseThroughLayoutOwner(get(), closingWorktreeId, tabId, intentReason)
-        ) {
-          commitTerminalSurfaceClose(closingWorktreeId, { kind: 'tab', tabId }, intentReason)
-        }
+      // Main records the close through layout.apply.
+      if (
+        intentReason &&
+        closingWorktreeId &&
+        opts?.remoteCloseOwnedByHost !== true &&
+        !recordTerminalTabCloseThroughLayoutOwner(get(), closingWorktreeId, tabId, intentReason)
+      ) {
+        commitTerminalSurfaceClose(closingWorktreeId, { kind: 'tab', tabId }, intentReason)
       }
       // Why only a user close: it is the explicit abandon. Other closes keep the drafts until their
       // workspace is removed in Orca; drafts have no budget that retires them.

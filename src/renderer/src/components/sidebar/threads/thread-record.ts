@@ -9,6 +9,7 @@ import {
   getWorktreeExecutionHostId,
   type ExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
+import { isAgentStatusHeldOpenByChildWork } from '../../../../../shared/agent-status/lifecycle/agent-lead-status-fold'
 import type { Worktree } from '../../../../../shared/worktree/types'
 import type { AgentPaneThread } from '../../activity/threads/activity-thread-types'
 import type { ActivityThreadSnapshot } from '../../activity/threads/activity-thread-projection'
@@ -26,6 +27,8 @@ export type SavedThread = {
   completionAt?: number
   turn?: number
   reopenedAt?: number
+  /** When its idle CLI last reopened the session; a resume opens no turn. */
+  resumedAt?: number
   protectedFromCompletion?: boolean
   key: string
   host: ExecutionHostId
@@ -38,7 +41,12 @@ export type SavedThread = {
   provider: string | null
   pane: string
 }
-export type SidebarThread = AgentPaneThread & { saved?: SavedThread; untitledChat?: boolean }
+export type SidebarThread = AgentPaneThread & {
+  saved?: SavedThread
+  untitledChat?: boolean
+  /** The pane has no name for its resumed session yet; a saved one is better. */
+  standInTitle?: boolean
+}
 
 const STORE = 'threads'
 let connect: (() => Promise<IDBDatabase>) | undefined
@@ -95,7 +103,13 @@ export function describe(
     cwd: entry?.providerSession?.cwd,
     pane,
     title: thread.paneTitle,
-    turn: entry?.turnStartedAt ?? (entry?.state === 'working' ? entry.stateStartedAt : undefined),
+    turn:
+      entry?.turnStartedAt ??
+      // A conversation command or background child work keeps the row working without a request turn.
+      (entry?.state === 'working' && !entry.commandOnly && !isAgentStatusHeldOpenByChildWork(entry)
+        ? entry.stateStartedAt
+        : undefined),
+    resumedAt: entry?.hasEarlierTurns ? entry.mainAgent?.stateStartedAt : undefined,
     protectedFromCompletion: Boolean(
       thread.currentAgentState ||
       thread.unread ||
@@ -157,6 +171,11 @@ export function completionDeadline(row: SavedThread) {
     : Math.max(row.at, row.reopenedAt ?? 0) + WEEK
 }
 
+/** What protects a thread ends with its pane, except a stop that is still unconfirmed. */
+export function closedDeadline(row: SavedThread) {
+  return completionDeadline(row.pendingClose ? row : { ...row, protectedFromCompletion: false })
+}
+
 export function settleInactive(row: SavedThread, now: number): SavedThread {
   if (now < completionDeadline(row)) {
     return row
@@ -197,13 +216,8 @@ export function pendingLaunchForPane(
     return
   }
   const pane = `launch-${tab.id}`
-  const key = JSON.stringify([
-    row.host,
-    row.workspace,
-    'terminal',
-    tab.launchAgent ?? row.agent,
-    pane
-  ])
+  const agent = tab.launchAgent ?? row.agent
+  const key = JSON.stringify([row.host, row.workspace, 'terminal', agent, pane])
   const launch = lookup(key)
   if (
     launch?.pane === pane &&
@@ -221,21 +235,24 @@ export function mergeThread(
   old: SavedThread | undefined,
   provisional: SavedThread | undefined,
   now: number,
-  named: boolean
+  named: boolean,
+  standInTitle = false,
+  stopSettled = false
 ): SavedThread {
   const prior =
     provisional && old && provisional !== old
       ? reconcileCompletion(old, provisional)
       : (old ?? provisional)
   const newTurn = !!prior && !!row.turn && row.turn > (prior.turn || prior.at)
-  const pendingClose = newTurn ? undefined : prior?.pendingClose
+  const pendingClose = newTurn || stopSettled ? undefined : prior?.pendingClose
   const turn = Math.max(row.turn ?? 0, prior?.turn ?? 0)
   const provider = row.provider ?? (newTurn ? null : (old?.provider ?? null))
   const cwd = row.cwd ?? (newTurn ? undefined : prior?.cwd)
   const completionAt = newTurn ? undefined : prior?.completionAt
   const done = newTurn ? false : (prior?.done ?? prior?.archived ?? false)
   const at = Math.max(old?.at ?? 0, prior?.at ?? 0, row.at)
-  const title = prior && prior.at > row.at && !newTurn && !named ? prior.title : row.title
+  const keepsTitle = standInTitle || (!!prior && prior.at > row.at && !newTurn && !named)
+  const title = (keepsTitle && prior?.title) || row.title
   const reopenedAt = newTurn ? now : prior?.reopenedAt
   if (
     old &&
@@ -250,6 +267,7 @@ export function mergeThread(
     old.completionAt === completionAt &&
     old.turn === turn &&
     old.reopenedAt === reopenedAt &&
+    old.resumedAt === row.resumedAt &&
     old.protectedFromCompletion === row.protectedFromCompletion
   ) {
     return settleInactive(old, now)
@@ -277,7 +295,11 @@ export function migrateThreadKeys(original: Map<string, SavedThread>, saving: Re
   let rows: Map<string, SavedThread> | undefined
   const removed: string[] = []
   const updates = new Map<string, SavedThread>()
+  const pendingChats: SavedThread[] = []
   for (const row of original.values()) {
+    if (row.pendingClose?.kind === 'chat') {
+      pendingChats.push(row)
+    }
     if (!row.provider || saving.has(row.key)) {
       continue
     }
@@ -295,5 +317,5 @@ export function migrateThreadKeys(original: Map<string, SavedThread>, saving: Re
       updates.set(key, next)
     }
   }
-  return { rows: rows ?? original, removed, updates }
+  return { rows: rows ?? original, removed, updates, pendingChats }
 }

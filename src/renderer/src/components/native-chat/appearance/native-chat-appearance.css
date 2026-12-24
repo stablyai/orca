@@ -41,6 +41,13 @@
   font-family: var(--chat-code-font-family, var(--font-mono));
 }
 
+:root:is([data-theme-background], [data-window-material]) {
+  --chat-canvas-opacity: calc(
+    max(var(--orca-theme-background-surface-opacity, var(--orca-window-surface-opacity, 1)), 0.8) *
+      100%
+  );
+}
+
 /* Chat keeps a readable canvas over either backdrop: a lone or zoomed chat clears the root's terminal paint,
    a split one its own pane's (neighboring terminal panes keep theirs). */
 :root:is([data-theme-background], [data-window-material])
@@ -99,16 +106,23 @@
     var(--chat-source-foreground) var(--chat-composer-mix),
     var(--chat-canvas)
   );
-  background-color: color-mix(
+  background-color: color-mix(in srgb, var(--chat-canvas) var(--chat-canvas-opacity), transparent);
+}
+
+/* Continue the canvas up to the tab strip, over the card's transparent top border. Terminal roots keep their box,
+   which terminals fit to, and paint that row instead. */
+:root:is([data-theme-background], [data-window-material])
+  [data-flush-edges]:is([data-structured-agent-session-overlay-tab-id], [data-room-overlay-tab-id])
+  .pane-card {
+  margin-top: -1px;
+}
+
+:root:is([data-theme-background], [data-window-material])
+  [data-flush-edges]
+  [data-terminal-chat-pane]:not([data-pane-zoomed]) {
+  border-top-color: color-mix(
     in srgb,
-    var(--chat-canvas)
-      calc(
-        max(
-            var(--orca-theme-background-surface-opacity, var(--orca-window-surface-opacity, 1)),
-            0.8
-          ) *
-          100%
-      ),
+    var(--terminal-chat-canvas) var(--chat-canvas-opacity),
     transparent
   );
 }

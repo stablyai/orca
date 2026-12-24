@@ -45,6 +45,8 @@ import { useWhileActive } from './use-while-active'
 
 // The picker's value for every computer at once; host ids are never empty.
 const ALL_COMPUTERS = ''
+// Revalidate on Activity open so a replaced same-count question updates without losing Feed/Bots caching.
+const ACTIVITY_BOT_ITEMS_OPTIONS = { staleTime: 0 } as const
 
 /** Everything that waits on the user and every finished turn, across computers: one inbox. */
 export function MobileHomeActivityTab(props: {
@@ -53,6 +55,8 @@ export function MobileHomeActivityTab(props: {
   /** Home is on screen and this tab is showing: only then does the list follow its reads and are
    *  bots' items read. */
   active: boolean
+  pickedHost: string | null
+  onPickHost: (hostId: string | null) => void
 }) {
   const t = useMobileTranslation()
   const colors = useMobileColors()
@@ -60,9 +64,8 @@ export function MobileHomeActivityTab(props: {
   const styles = useThemedStyles(stylesSheet)
   const { isWideLayout, contentMaxWidth } = useResponsiveLayout()
   const openBotHome = useOpenBotHome({ standalone: true })
-  const { data, agentHandlers } = props
+  const { data, agentHandlers, pickedHost, onPickHost } = props
   const hosts = data.sortedHosts
-  const [pickedHost, setPickedHost] = useState<string | null>(null)
   const [unreadOnly, setUnreadOnly] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
   const [refreshing, setRefreshing] = useState(false)
@@ -80,7 +83,8 @@ export function MobileHomeActivityTab(props: {
     useWhileActive(data.bots.rows, props.active),
     data.allClients,
     props.active,
-    hostFilter
+    hostFilter,
+    ACTIVITY_BOT_ITEMS_OPTIONS
   )
 
   const clears = useActivityItemClears()
@@ -179,7 +183,9 @@ export function MobileHomeActivityTab(props: {
 
   const pullToRefresh = () => {
     setRefreshing(true)
-    void Promise.all([data.refreshAgents(), refetchItems()]).finally(() => setRefreshing(false))
+    void Promise.all([data.refreshAgents(hostFilter), refetchItems()]).finally(() =>
+      setRefreshing(false)
+    )
   }
 
   // Named only when the list really spans computers.
@@ -272,7 +278,7 @@ export function MobileHomeActivityTab(props: {
     pickerTitle: t('agents.filterSheet.computer', 'Computer'),
     options: computerOptions,
     selected: hostFilter ?? ALL_COMPUTERS,
-    onPick: (value) => setPickedHost(value === ALL_COMPUTERS ? null : value),
+    onPick: (value) => onPickHost(value === ALL_COMPUTERS ? null : value),
     chooseLabel: t('home.tabs.chooseComputer', '{{desktop}}, choose another computer', {
       desktop: label
     })

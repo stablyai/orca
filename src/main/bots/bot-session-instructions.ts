@@ -6,6 +6,7 @@ import {
   type BotChatAppLinks,
   type ChatAppSource
 } from '../../shared/connectors/chat-app-registry'
+import type { BotSessionPlace } from './bot-orca-cli-command'
 import { botSessionPreamble, type BotRulesOwner } from './bot-preamble'
 import { type BotHomeFilesystem, localBotHomeFilesystem } from './bot-home'
 import type { BotTurnContext } from './bot-turn-context'
@@ -33,7 +34,7 @@ type BotSessionLaunch = Pick<
   | 'forkedFrom'
   | 'providerSwitchedAtFence'
 > & {
-  location: Pick<AgentSessionRecord['location'], 'workspaceId'>
+  location: Pick<AgentSessionRecord['location'], 'workspaceId'> & BotSessionPlace
   /** Empty until the provider has a conversation to resume. */
   providerHandleChain: readonly unknown[]
   /** See `StructuredAgentDefinition.instructionsEachStart`. */
@@ -98,10 +99,11 @@ export async function botSessionInstructions(
       workspaceId: record.location.workspaceId,
       launchDirectory,
       provider: record.provider,
-      imessageBotId: record.imessageBotId
+      imessageBotId: record.imessageBotId,
+      location: record.location
     },
     fs,
-    (bot, files, agent, block) => {
+    (bot, files, agent, block, cliCommand) => {
       // Unlinking leaves an empty list, so a bot without one never had linked skills to replace.
       neverLinked = bot.skillProjects === undefined
       context.launched(
@@ -114,6 +116,7 @@ export async function botSessionInstructions(
           block,
           agent,
           name: bot.name,
+          cliCommand,
           delivered: rulesDelivered(record),
           recorded: record.instructionsKey ?? null,
           rebuilt: record.instructionsEachStart

@@ -7,8 +7,10 @@ import { normalizeBotSidebarView } from '../../../src/shared/bots/bot-sidebar-vi
 import type { ExecutionHostId } from '../../../src/shared/execution-host/execution-host'
 import type { WorkspaceLineage, WorktreeLineage } from '../../../src/shared/worktree/lineage-types'
 import { keptServerBotStore as deviceStore } from './kept-server-bot-store'
+import { forgetHostBots } from './host-bot-store'
 import { phoneBotSchema } from './host-bots-operations'
 import type { ListedHostBots } from './host-bot-listing'
+import { createListenerSet } from '../../../src/shared/collections/listener-set'
 
 export const KEEP_SERVER_BOTS_AFTER_MS = 2_000
 
@@ -55,7 +57,7 @@ const slot = keptSlot
 const generations = new Map<string, number>()
 // Paired hosts that definitely revoked this phone: their kept bots go until it is accepted again.
 const revokedHosts = new Set<string>()
-const fenceListeners = new Set<() => void>()
+const fenceListeners = createListenerSet()
 let fenceVersion = 0
 
 export function keptBotsGeneration(pairedHostId: string): number {
@@ -73,10 +75,7 @@ export function keptBotsUsable(pairedHostId: string, generation: number): boolea
 }
 
 /** Changes when a paired host's kept bots are forgotten or revoked, for screens holding copies. */
-export function subscribeKeptBotsFence(listener: () => void): () => void {
-  fenceListeners.add(listener)
-  return () => fenceListeners.delete(listener)
-}
+export const subscribeKeptBotsFence = fenceListeners.subscribe
 
 export function keptBotsFenceVersion(): number {
   return fenceVersion
@@ -93,7 +92,7 @@ function dropHost(pairedHostId: string): void {
     }
   }
   fenceVersion += 1
-  fenceListeners.forEach((listener) => listener())
+  fenceListeners.notify()
 }
 
 /** A definite revocation (K6) drops what this world keeps of the host's bots; the device store fences
@@ -106,6 +105,7 @@ export function setKeptBotsRevoked(pairedHostId: string, revoked: boolean): void
   generations.set(pairedHostId, keptBotsGeneration(pairedHostId) + 1)
   if (revoked) {
     revokedHosts.add(pairedHostId)
+    forgetHostBots(pairedHostId)
   } else {
     revokedHosts.delete(pairedHostId)
   }
@@ -116,6 +116,7 @@ export function setKeptBotsRevoked(pairedHostId: string, revoked: boolean): void
 export function forgetKeptBots(pairedHostId: string): void {
   generations.set(pairedHostId, keptBotsGeneration(pairedHostId) + 1)
   revokedHosts.delete(pairedHostId)
+  forgetHostBots(pairedHostId)
   dropHost(pairedHostId)
 }
 

@@ -1,5 +1,6 @@
 import { getAgentPromptLabel } from './agent-row-primary-text'
 import { sliceAtCodeUnitLimit } from '../../text/surrogate-safe-text-slice'
+import { foldWhitespace } from '../../text/whitespace-folding'
 
 export const GENERATED_TAB_TITLE_MAX_LENGTH = 40
 export const GENERATED_TAB_TITLE_SOURCE_SCAN_LIMIT = 512
@@ -37,7 +38,7 @@ function truncateAtWordBoundary(value: string, maxLength: number): string {
   }
   const rawSlice = sliceAtCodeUnitLimit(value, maxLength)
   const sliced = rawSlice.trim()
-  if (sliced.length < rawSlice.length) {
+  if (sliced.length < rawSlice.length || value[rawSlice.length] === ' ') {
     return sliced
   }
   const lastSpace = sliced.lastIndexOf(' ')
@@ -45,41 +46,6 @@ function truncateAtWordBoundary(value: string, maxLength: number): string {
     return sliced.slice(0, lastSpace).trim()
   }
   return sliced.replace(/[.'\u2019\s]+$/u, '')
-}
-
-// Collapse pasted-prompt whitespace without a regex pass on renderer state paths.
-function foldGeneratedTabTitleWhitespace(value: string): string {
-  let normalized = ''
-  let pendingWhitespace = false
-  for (let index = 0; index < value.length; index += 1) {
-    const code = value.charCodeAt(index)
-    if (isGeneratedTabTitleWhitespace(code)) {
-      pendingWhitespace = normalized.length > 0
-      continue
-    }
-    if (pendingWhitespace) {
-      normalized += ' '
-      pendingWhitespace = false
-    }
-    normalized += value.charAt(index)
-  }
-  return normalized
-}
-
-function isGeneratedTabTitleWhitespace(code: number): boolean {
-  return (
-    code === 32 ||
-    (code >= 9 && code <= 13) ||
-    code === 160 ||
-    code === 5760 ||
-    (code >= 8192 && code <= 8202) ||
-    code === 8232 ||
-    code === 8233 ||
-    code === 8239 ||
-    code === 8287 ||
-    code === 12288 ||
-    code === 65279
-  )
 }
 
 export function deriveGeneratedTabTitle(prompt: string): string | null {
@@ -113,7 +79,7 @@ export function deriveGeneratedTabTitle(prompt: string): string | null {
     }
   }
 
-  candidate = foldGeneratedTabTitleWhitespace(candidate.replace(TITLE_SCRUB_RE, ' '))
+  candidate = foldWhitespace(candidate.replace(TITLE_SCRUB_RE, ' '))
 
   if (!candidate) {
     return null
