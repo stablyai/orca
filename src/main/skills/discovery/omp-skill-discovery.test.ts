@@ -45,6 +45,12 @@ describe('OMP skill discovery', () => {
       join(base, 'moved-omp', 'skills')
     )
 
+    // An agent dir inherited from the bypassed PI_PROFILE is not a relocation.
+    vi.stubEnv('PI_CODING_AGENT_DIR', join(base, '.omp-work', 'profiles', 'fallback', 'agent'))
+    expect(ompRootPath({ homeDir: base, includeCwd: false })).toBe(
+      join(base, '.omp-work', 'agent', 'skills')
+    )
+
     vi.stubEnv('OMP_PROFILE', undefined)
     expect(ompRootPath({ homeDir: base, includeCwd: false })).toBe(
       join(base, '.omp-work', 'profiles', 'fallback', 'agent', 'skills')

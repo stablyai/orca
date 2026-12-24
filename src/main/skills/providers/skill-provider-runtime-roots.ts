@@ -125,14 +125,17 @@ export function resolveOmpSkillsRoot(
   if (profile === null) {
     return defaultRoot
   }
+  const agentDirOf = (name: string) => resolve(homeDir, configDirName, 'profiles', name, 'agent')
   if (profile) {
-    const profileAgentDir = resolve(homeDir, configDirName, 'profiles', profile, 'agent')
+    const profileAgentDir = agentDirOf(profile)
     return isUsableProviderHome(profileAgentDir, resolvedHome, path)
       ? join(profileAgentDir, 'skills')
       : defaultRoot
   }
   const rawAgentDir = readEnvironmentVariable(env, 'PI_CODING_AGENT_DIR')?.trim()
-  if (rawAgentDir) {
+  // OMP ignores a folder a parent run derived from the PI_PROFILE that OMP_PROFILE now overrides.
+  const inheritedProfile = normalizedOmpProfile(piProfile)
+  if (rawAgentDir && !(inheritedProfile && rawAgentDir === agentDirOf(inheritedProfile))) {
     const relocated = normalizedRoot(expandLeadingHomePath(rawAgentDir, homeDir))
     if (relocated && isUsableProviderHome(relocated, resolvedHome, path)) {
       return join(relocated, 'skills')
