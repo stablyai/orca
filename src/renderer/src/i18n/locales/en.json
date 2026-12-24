@@ -1289,7 +1289,17 @@
         "increase": "Increase font size"
       },
       "manageSessions": {
-        "degraded": "New local shells will end when you quit Orca. Restart the daemon to restore persistent terminals."
+        "currentHost": "On the current terminal host",
+        "degraded": "New local shells will end when you quit Orca. Restart the daemon to restore persistent terminals.",
+        "hostStarted": "Host started {{when}}",
+        "olderHosts": "On older terminal hosts, kept from before an update",
+        "olderHostsRemaining": "Some sessions on older hosts may still be running.",
+        "olderHostsStopFailed": "Couldn’t stop sessions on older hosts.",
+        "olderHostsStopped": "Stopped all sessions on older hosts.",
+        "stopAll": "Stop all",
+        "stopAllOlderHosts": "Stop all on older hosts",
+        "stopOlderHostsDescription": "Force-quits every listed session on an older terminal host and its agents, including ones with an open tab. Any unsaved work is lost. This can’t be undone.",
+        "stopOlderHostsTitle": "Stop all sessions on older hosts?"
       }
     },
     "appearance": {
@@ -4804,6 +4814,7 @@
           "museApiKeySignIn": "Muse usage is unavailable. Muse is signed in with an API key, not a subscription.",
           "museNoAllowance": "Muse usage is unavailable. This account has no Muse subscription allowance.",
           "museAllowanceNotReported": "Muse usage is unavailable. Muse did not report a subscription allowance.",
+          "museUsageNotReported": "Muse has not reported usage in this window yet. Usage appears after you next use Muse.",
           "opencodeGoFailedStatus": "OpenCode Go usage request failed ({{status}})",
           "opencodeGoFailedNetwork": "OpenCode Go usage request failed (network error)",
           "opencodeGoFailedErrorName": "OpenCode Go usage request failed ({{errorName}})",
@@ -7926,6 +7937,11 @@
                 "message": "Codex usage updates the next time Codex runs."
               }
             },
+            "muse": {
+              "notReported": {
+                "label": "No usage in this window yet"
+              }
+            },
             "justNow": "just now",
             "minutesAgo": "{{minutes}}m ago",
             "hoursAgo": "{{hours}}h ago",
@@ -7980,6 +7996,7 @@
             "detailed": "Detailed",
             "compact": "Compact",
             "notChecked": "No reading yet",
+            "earlierReading": "Earlier reading from {{time}}",
             "modelWeeklyLimit": "{{model}} weekly limit: {{usage}}",
             "resetsIn": "Resets in {{duration}}",
             "resetsNow": "Resets now",

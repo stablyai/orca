@@ -5999,6 +5999,7 @@
           "museApiKeySignIn": "O uso do Muse está indisponível. O Muse está conectado com uma chave de API, não com uma assinatura.",
           "museNoAllowance": "O uso do Muse está indisponível. Esta conta não tem franquia de assinatura do Muse.",
           "museAllowanceNotReported": "O uso do Muse está indisponível. O Muse não informou uma franquia de assinatura.",
+          "museUsageNotReported": "O Muse ainda não informou o uso nesta janela. Ele aparecerá depois que você usar o Muse novamente.",
           "opencodeGoFailedStatus": "Falha na solicitação de uso do OpenCode Go ({{status}})",
           "opencodeGoFailedNetwork": "Falha na solicitação de uso do OpenCode Go (erro de rede)",
           "opencodeGoFailedErrorName": "Falha na solicitação de uso do OpenCode Go ({{errorName}})",
@@ -6693,6 +6694,11 @@
                 "message": "O uso do Codex será atualizado na próxima vez que ele for executado."
               }
             },
+            "muse": {
+              "notReported": {
+                "label": "Ainda sem uso nesta janela"
+              }
+            },
             "justNow": "agora mesmo",
             "minutesAgo": "há {{minutes}} min",
             "hoursAgo": "há {{hours}} h",
@@ -6743,6 +6749,7 @@
             "detailed": "Detalhado",
             "compact": "Compacto",
             "notChecked": "Ainda sem dados de uso",
+            "earlierReading": "Leitura anterior de {{time}}",
             "modelWeeklyLimit": "Limite semanal do {{model}}: {{usage}}",
             "resetsIn": "Redefinição em {{duration}}",
             "resetsNow": "Redefinição agora",

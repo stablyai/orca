@@ -3745,6 +3745,7 @@
           "museApiKeySignIn": "El uso de Muse no está disponible. Muse inició sesión con una clave API, no con una suscripción.",
           "museNoAllowance": "El uso de Muse no está disponible. Esta cuenta no tiene cuota de suscripción de Muse.",
           "museAllowanceNotReported": "El uso de Muse no está disponible. Muse no informó ninguna cuota de suscripción.",
+          "museUsageNotReported": "Muse aún no ha informado del uso en esta ventana. Aparecerá la próxima vez que uses Muse.",
           "opencodeGoFailedStatus": "Error en la solicitud de uso de OpenCode Go ({{status}})",
           "opencodeGoFailedNetwork": "Error en la solicitud de uso de OpenCode Go (error de red)",
           "opencodeGoFailedErrorName": "Error en la solicitud de uso de OpenCode Go ({{errorName}})",
@@ -6844,6 +6845,11 @@
                 "message": "El uso de Codex se actualizará la próxima vez que ejecutes Codex."
               }
             },
+            "muse": {
+              "notReported": {
+                "label": "Aún sin uso en esta ventana"
+              }
+            },
             "remoteOwnerNotConfigured": "No configurado",
             "remoteOwnerSignInSavedHere": "Su inicio de sesión solo está guardado en este equipo.",
             "claudeNoUsageFromHost": "Sin uso desde {{server}}",
@@ -6918,6 +6924,7 @@
             "detailed": "Detailed",
             "compact": "Compact",
             "notChecked": "Aún sin datos de uso",
+            "earlierReading": "Lectura anterior del {{time}}",
             "modelWeeklyLimit": "Límite semanal de {{model}}: {{usage}}",
             "resetsIn": "Se restablece en {{duration}}",
             "resetsNow": "Se restablece ahora",
