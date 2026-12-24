@@ -249,9 +249,9 @@ export function MobileNativeChatComposerField(props: MobileNativeChatComposerFie
     if (!view) {
       return
     }
-    // Nobody has put a caret in this draft yet, so an edit from outside must not claim one at its start.
-    const untouched = !reported.current && promptDoc.promptText(view.state.doc) !== ''
     const switched = draftScope.current !== draftScopeKey
+    // Nobody has put a caret in this draft yet, so an edit from outside must not claim one at its start.
+    const untouched = !switched && !reported.current && promptDoc.promptText(view.state.doc) !== ''
     draftScope.current = draftScopeKey
     let sync = promptDoc.draftSyncTransaction(view.state, value, imageCount)
     if ((view.composing || composition.text || composition.pending) && (sync || switched)) {
