@@ -1,3 +1,4 @@
+// @protected-copy scope=file
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { freeBotToolName } from '../../../../../shared/bot-tools'

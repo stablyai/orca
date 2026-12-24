@@ -1,3 +1,4 @@
+// @protected-copy scope=file
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { useTranslate } from '@/i18n/use-translate'
