@@ -161,20 +161,14 @@ describe('Orca-created project trust lifecycle', () => {
     )
   })
 
-  it('lets only the config the launch reads cancel the grant by being unreadable', async () => {
+  it('pre-trusts nothing when any config cannot be read to rule out a refusal', async () => {
     mkdirSync(systemConfigPath)
-
-    await expect(
-      markCodexProjectTrusted(PROJECT, [systemConfigPath, accountConfigPath])
-    ).rejects.toThrow()
-    expect(existsSync(accountConfigPath)).toBe(false)
-    expect(existsSync(ledgerPath)).toBe(false)
 
     await expect(
       markCodexProjectTrusted(PROJECT, [accountConfigPath, systemConfigPath])
     ).rejects.toThrow()
-    expect(readFileSync(accountConfigPath, 'utf-8')).toContain('trust_level = "trusted"')
-    expect(Object.keys(readLedger())).toEqual([accountConfigPath])
+    expect(existsSync(accountConfigPath)).toBe(false)
+    expect(existsSync(ledgerPath)).toBe(false)
   })
 
   it('withdraws tables it already published when a later config turns untrusted mid-grant', async () => {
@@ -244,32 +238,27 @@ describe('Orca-created project trust lifecycle', () => {
   it.each([
     ['managed', syncSystemConfigIntoManagedCodexHome],
     ['legacy shared', syncSystemConfigIntoLegacySharedCodexHome]
-  ])('lifts a refusal an older build copied once, in the %s home', (_, sync) => {
+  ])('never lifts a refusal it did not copy, in the %s home', (_, sync) => {
     const homes = {
       runtimeHomePath: join(accountConfigPath, '..'),
       systemHomePath: join(systemConfigPath, '..')
     }
     const refused = `[projects."${PROJECT}"]\ntrust_level = "untrusted"\n`
     const trusted = `[projects."${PROJECT}"]\ntrust_level = "trusted"\n`
-    const accountOnly = `[projects."${OTHER}"]\ntrust_level = "untrusted"\n`
+    // A baseline from before Orca recorded the refusals it copied.
     writeFileSync(
       join(homes.runtimeHomePath, '.orca-config-settings-baseline.json'),
       JSON.stringify({ version: 3, settings: {}, mcpServers: [] })
     )
-    writeFileSync(systemConfigPath, trusted)
-    writeFileSync(accountConfigPath, `${refused}\n${accountOnly}`)
-
-    sync(homes)
-    const lifted = readFileSync(accountConfigPath, 'utf-8')
-    expect(lifted).toContain(trusted)
-    expect(lifted).toContain(accountOnly)
-
-    // A refusal made after that pass is the account's own.
     writeFileSync(accountConfigPath, refused)
-    sync(homes)
-    const kept = readFileSync(accountConfigPath, 'utf-8')
-    expect(kept).toContain(refused)
-    expect(kept).not.toContain(trusted)
+
+    for (const systemConfig of [trusted, refused, trusted]) {
+      writeFileSync(systemConfigPath, systemConfig)
+      sync(homes)
+      const account = readFileSync(accountConfigPath, 'utf-8')
+      expect(account).toContain(refused)
+      expect(account).not.toContain(trusted)
+    }
   })
 
   it('does not delete a table the user replaced after Orca created the original', async () => {

@@ -172,10 +172,7 @@ export function syncSystemConfigIntoLegacySharedCodexHome(
       daemonGuarded
     )
     mirroredRuntimeConfig = content
-    if (
-      ownership.recorded &&
-      ownership.refusals?.symmetricDifference(mirroredRefusals).size !== 0
-    ) {
+    if (ownership.recorded && ownership.refusals.symmetricDifference(mirroredRefusals).size > 0) {
       changedRefusals = mirroredRefusals
     }
   }

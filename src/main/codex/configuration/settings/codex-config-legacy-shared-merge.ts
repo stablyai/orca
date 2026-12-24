@@ -14,7 +14,7 @@ type LegacySharedHomeOwnership = {
   recorded: boolean
   mcpServers: ReadonlySet<string>
   mcpServerRoot: boolean
-  refusals: ReadonlySet<string> | null
+  refusals: ReadonlySet<string>
 }
 
 // The last baseline identifies system-owned MCP servers; the one-way refresh advances only its refusals.

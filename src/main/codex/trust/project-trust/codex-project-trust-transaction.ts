@@ -133,9 +133,9 @@ function applyLedger(
 
 /**
  * Writes `trusted` into each config in order, or into none when any config marks the folder
- * untrusted or the first, which the launch reads, cannot be read to tell. Records the tables it is
- * about to create before publishing any config, so a worker stopped mid-grant still leaves cleanup
- * evidence; a record whose table never landed is harmless, removal forgets it on a byte mismatch.
+ * untrusted or cannot be read to tell. Records the tables it is about to create before publishing
+ * any config, so a worker stopped mid-grant still leaves cleanup evidence; a record whose table
+ * never landed is harmless, removal forgets it on a byte mismatch.
  */
 export function grantCodexProjectTrust(
   configFiles: readonly string[],
@@ -146,20 +146,12 @@ export function grantCodexProjectTrust(
   // Codex checks the starting folder before its repository root; no Git-layout lookup is needed.
   const projectPath = canonicalizeAgentTrustPath(workspacePath)
   const edits: ConfigEdit[] = []
-  let failure: unknown
   for (const configPath of configFiles) {
-    try {
-      const edit = planGrant(configPath, projectPath)
-      if (edit === null) {
-        return
-      }
-      edits.push(edit)
-    } catch (error) {
-      if (configPath === configFiles[0]) {
-        throw error
-      }
-      failure ??= error
+    const edit = planGrant(configPath, projectPath)
+    if (edit === null) {
+      return
     }
+    edits.push(edit)
   }
   // Records the ledger now holds for this grant, and the subset this grant added.
   const recorded: CreatedTrustRecord[] = []
@@ -185,6 +177,7 @@ export function grantCodexProjectTrust(
   }
   recordAhead(edits.flatMap(({ record }) => (record ? [record] : [])))
   const published: ConfigEdit[] = []
+  let failure: unknown
   try {
     for (const edit of edits) {
       const landed = publishEdit(
@@ -204,7 +197,7 @@ export function grantCodexProjectTrust(
       published.push(landed)
     }
   } catch (error) {
-    failure ??= error
+    failure = error
   }
   const landed = published.flatMap(({ record }) => (record ? [record] : []))
   const forget = added.filter((record) => !landed.some((other) => sameRecord(record, other)))

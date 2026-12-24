@@ -51,11 +51,8 @@ export type CodexSettingsBaseline = {
   /** MCP server names the last mirror copied from the canonical source. */
   mcpServers: ReadonlySet<string>
   mcpServerRoot: boolean
-  /**
-   * Folder refusals the last mirror copied from ~/.codex; any other refusal is the runtime's own.
-   * Null until a mirror records them: older mirrors copied refusals without a record.
-   */
-  mirroredRefusals: ReadonlySet<string> | null
+  /** Folder refusals the last mirror copied from ~/.codex; any other refusal is the runtime's own. */
+  mirroredRefusals: ReadonlySet<string>
   /** False for baselines from before Orca recorded which plugin tables it mirrored. */
   tracksRegistrations?: boolean
   /** Read-only: kept values a one-way WSL build left; the next two-way pass promotes them and drops this. */
@@ -134,8 +131,7 @@ function readParsedCodexSettingsBaseline(
       mcpServers: readStoredNames(parsed.mcpServers),
       // Older mirrors owned the whole MCP root; retain that removal policy for one pass.
       mcpServerRoot: parsed.mcpServers === undefined || parsed.mcpServerRoot === true,
-      mirroredRefusals:
-        parsed.mirroredRefusals === undefined ? null : readStoredNames(parsed.mirroredRefusals),
+      mirroredRefusals: readStoredNames(parsed.mirroredRefusals),
       // Version 3 came with registration tracking.
       tracksRegistrations: parsed.version === 3,
       nativeSource: parsed.nativeSource === true,
@@ -237,7 +233,7 @@ export function writeCodexSettingsBaseline(
   if (baseline.mcpServerRoot) {
     file.mcpServerRoot = true
   }
-  if (baseline.mirroredRefusals) {
+  if (baseline.mirroredRefusals.size > 0) {
     file.mirroredRefusals = [...baseline.mirroredRefusals]
   }
   if (baseline.nativeSource) {
