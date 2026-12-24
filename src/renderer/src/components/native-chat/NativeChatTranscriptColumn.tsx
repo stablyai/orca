@@ -19,7 +19,7 @@ export function NativeChatTranscriptColumn({
       ref={ref}
       data-native-chat-transcript-column
       data-native-chat-bot-find-unfolded={botFindUnfolded}
-      // Shares the composer's maximum width; rail clearance and the 5px inner inset narrow constrained panes.
+      // Shares the composer's maximum width; the side gutters and the 5px inner inset narrow constrained panes.
       className={cn(NATIVE_CHAT_TRANSCRIPT_COLUMN_CLASS, className)}
     >
       {children}

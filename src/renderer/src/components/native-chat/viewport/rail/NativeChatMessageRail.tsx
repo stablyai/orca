@@ -280,7 +280,7 @@ export const NativeChatMessageRail = memo(function NativeChatMessageRail({
         }}
         style={search ? { top: railSearchCenter(items.length, results.length) } : undefined}
         className={cn(
-          'pointer-events-auto absolute top-1/2 right-2.5 z-30 flex w-6 -translate-y-1/2 flex-col',
+          'pointer-events-auto absolute top-1/2 right-2.5 z-30 flex w-5 -translate-y-1/2 flex-col',
           search &&
             'motion-safe:transition-[top,height] motion-safe:duration-200 motion-safe:ease-out'
         )}

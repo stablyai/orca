@@ -92,7 +92,7 @@ export function NativeChatRailPreview({
         data-native-chat-typing-redirect-ignore="true"
         inert={!open}
         className={cn(
-          'absolute right-8.5 z-20 w-100 max-w-[calc(100%-var(--spacing)*12)] pr-2.5 [@container(height<320px)]:pr-8.5 duration-200 motion-safe:transition-[top,height] motion-safe:ease-out motion-reduce:animate-none',
+          'absolute right-7.5 z-20 w-100 max-w-[calc(100%-var(--spacing)*12)] pr-2.5 [@container(height<320px)]:pr-8.5 duration-200 motion-safe:transition-[top,height] motion-safe:ease-out motion-reduce:animate-none',
           open
             ? 'pointer-events-auto animate-in fade-in-0 motion-safe:slide-in-from-right-1'
             : 'pointer-events-none animate-out fade-out-0 motion-safe:slide-out-to-right-1'

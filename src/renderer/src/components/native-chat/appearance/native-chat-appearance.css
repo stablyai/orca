@@ -161,13 +161,6 @@
   padding-right: var(--chat-lane-start);
 }
 
-/* The message rail overlays the physical right edge, so only that side keeps its clearance. */
-@container native-chat-scroll (width >= 512px) {
-  .native-chat-transcript-inset {
-    padding-right: max(calc(var(--spacing) * 9), var(--chat-lane-half));
-  }
-}
-
 /* Registered so find reads the fade as px. */
 @property --native-chat-dock-fade {
   syntax: '<length>';
@@ -227,6 +220,13 @@
 @media (width >= 40rem) {
   :is(.native-chat-transcript-inset, .native-chat-composer-gutter) {
     --chat-lane-gutter: calc(var(--spacing) * 4);
+  }
+}
+
+/* Where the message rail shows, both sides keep room for it, so the text stays centered over the composer. */
+@container native-chat-scroll (width >= 512px) {
+  .native-chat-transcript-inset {
+    --chat-lane-gutter: calc(var(--spacing) * 6.5);
   }
 }
 
