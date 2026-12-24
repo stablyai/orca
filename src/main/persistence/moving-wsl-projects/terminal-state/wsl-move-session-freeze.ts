@@ -1,7 +1,8 @@
 /**
  * Once a move has paused a project, its workspaces' session stays exactly as the quiesce left it:
  * that slept state is what the move carries to the host, so a later renderer write must neither
- * change nor drop it. Every other workspace's rows, and the global fields, are taken as written.
+ * change nor drop it, except the text of unsaved files, which the move's checksum leaves out:
+ * people keep typing while it copies. Every other workspace's rows, and the global fields, are taken as written.
  * Once the host owns the project, its native chat tabs are taken as written too.
  */
 import { WORKSPACE_SESSION_FIELD_OWNERSHIP } from '../../../../shared/workspace-session/workspace-session-host-field-ownership'
@@ -25,6 +26,7 @@ import {
   isWslMoveWorkspaceHostOwned,
   isWslMoveWorkspaceSessionFrozen
 } from '../quiescence/wsl-move-scope-guard'
+import { openFilesWithUnsavedText } from './wsl-move-unsaved-text'
 import { hostOwnedChatTabRows } from '../desktop-state/wsl-move-host-owned-chat-tabs'
 import {
   canProveRepoIdsNotWslMoved,
@@ -56,7 +58,12 @@ export function keepWslMoveFrozenSessions(
   }
   const merged = withoutWorkspaces(next, frozen)
   if (prior) {
-    keepPriorRows(merged, prior, frozen)
+    const openFilesByWorktree = openFilesWithUnsavedText(
+      prior.openFilesByWorktree,
+      next.openFilesByWorktree,
+      (workspaceId) => frozen.has(workspaceId)
+    )
+    keepPriorRows(merged, { ...prior, openFilesByWorktree }, frozen)
   }
   for (const workspaceId of frozen) {
     const chatRows = acceptsChatTabs(workspaceId)

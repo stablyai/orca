@@ -34,6 +34,7 @@ import {
   wslMoveTabTitle,
   wslMoveSleptSpoolRoot
 } from '../../persistence/moving-wsl-projects/terminal-state/wsl-move-slept-scrollback'
+import { holdsUnsavedText } from '../../persistence/moving-wsl-projects/terminal-state/wsl-move-unsaved-text'
 import { wslMoveSessionFocus } from '../../persistence/moving-wsl-projects/terminal-state/wsl-move-session-rewrite'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
 import { scheduleWslMoveRewriteRetry } from '../../persistence/moving-wsl-projects/cutover-recovery/wsl-move-rewrite-retry'
@@ -48,7 +49,7 @@ import {
 import { buildWslMoveShellHistoryBlobs } from '../../persistence/moving-wsl-projects/terminal-state/wsl-move-shell-history-blobs'
 import { inspectPtyProviderProcessForRenderer } from '../../providers/pty/process-inspection'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
-import { mainWindow, mainWindowWebContents } from '../../window/app-window-registry'
+import { fullAppWindows, mainWindow, mainWindowWebContents } from '../../window/app-window-registry'
 import { sendToMainWindow } from '../../window/app-window-routing'
 import { readWslMoveBlockingChats } from './wsl-move-blocking-chats'
 import { proveWslMoveExitedInApp } from './wsl-move-exit-proof-wiring'
@@ -64,7 +65,7 @@ import {
 } from './wsl-move-reloadable-window'
 import {
   setWslMoveReloadLanding,
-  setWslMoveReloadableWindow
+  setWslMoveReloadableWindows
 } from '../../persistence/moving-wsl-projects/quiescence/wsl-move-window-write-hold'
 import { makeTerminalScrollbackSnapshotRef } from '../../pty/scrollback/terminal-scrollback-snapshots'
 import { pauseWorkspacesForProjectMove } from '../../window/renderer-relays/project-move-pause'
@@ -74,10 +75,9 @@ import { ptyPaneKey } from '../../pty/pane/key-state'
 import { tryGetProviderForPty } from '../../providers/pty/registry'
 /** The move's IPC handlers; its driver reads every move dependency from this module. */
 export function registerWslMoveWiring(store: Store, runtime: OrcaRuntimeService): void {
-  setWslMoveReloadableWindow(() => {
-    const contents = mainWindowWebContents()
-    return contents && wslMoveReloadableWindow(contents)
-  })
+  setWslMoveReloadableWindows(() =>
+    fullAppWindows().map(({ window }) => wslMoveReloadableWindow(window.webContents))
+  )
   setWslMoveReloadLanding(() => leaveSettingsForWslMoveReload(store))
   registerWslMoveHandlers(
     () => app.getPath('userData'),
@@ -182,6 +182,8 @@ export function createWslMoveDriverDeps(
     sessionFocus: () => wslMoveSessionFocus(store.getWorkspaceSession(LOCAL_EXECUTION_HOST_ID)),
     sleptSessionPanes: (workspaceIds, reported) =>
       listWslMoveSleptSessionPanes(store.getWorkspaceSession(), workspaceIds, reported),
+    holdsUnsavedText: (file) =>
+      holdsUnsavedText(store.getWorkspaceSession(LOCAL_EXECUTION_HOST_ID), file),
     quiesce: {
       sleepWorkspaces: async (workspaceIds, pausedIds) => {
         const window = mainWindow()

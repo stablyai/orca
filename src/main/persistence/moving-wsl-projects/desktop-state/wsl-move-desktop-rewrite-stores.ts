@@ -14,6 +14,8 @@ export type WslMoveDesktopRewriteContext = {
 export type WslMoveMainRewriteStore = {
   id: string
   side: 'main'
+  /** Rewrites state open windows also save, so they lock and save before it runs. */
+  windowState?: true
   /** Must be idempotent: crashes before the ledger write rerun this step. */
   run: (context: WslMoveDesktopRewriteContext) => Promise<void> | void
   /** Resolve durably before the journal records this store. */

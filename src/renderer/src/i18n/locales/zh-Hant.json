@@ -30394,7 +30394,9 @@
       "cancelled": "移動已取消。未移動任何內容。",
       "finishedEarlierMove": "Orca 先完成了先前一次移至 {{distro}} 的操作。請重新載入視窗，然後重新開始此次移動。",
       "mappedDriveUnverifiable": "Orca 無法檢查部分專案所在的磁碟機代號。請確認該磁碟機已連線，然後再試一次。",
-      "nothingMovable": "這些專案目前都還無法移至 {{distro}} 主機。每個專案都會說明原因。"
+      "nothingMovable": "這些專案目前都還無法移至 {{distro}} 主機。每個專案都會說明原因。",
+      "unsavedTextNotKept": "未移動任何內容，因為移動無法保留這些檔案中未儲存的變更。請儲存或關閉它們後再試一次：",
+      "windowNotSaved": "未移動任何內容，因為有 Orca 視窗未能及時儲存其未儲存的文字。請再試一次。"
     },
     "step": {
       "preparing": "準備中",
@@ -30559,6 +30561,10 @@
       "openSettings": "開啟 WSL 主機設定",
       "driveNoPathWhy": "Orca 不再透過 WSL 開啟 Windows 磁碟機上的專案，而此專案沒有 Orca 可以開啟的 Windows 磁碟機路徑。你可以將其從 Orca 中移除。你的檔案會保留在原處。",
       "folderDriveNoPathWhy": "Orca 不再透過 WSL 開啟 Windows 磁碟機上的資料夾，而這些資料夾沒有 Orca 可以開啟的 Windows 磁碟機路徑。你可以從 Orca 中移除這些資料夾工作區。你的檔案會保留在原處。"
+    },
+    "typingLock": {
+      "title": "正在完成專案移動…",
+      "description": "未儲存的文字會保留。稍後即可繼續輸入。終端機和聊天會繼續執行。"
     }
   },
   "automations": {

@@ -1,6 +1,10 @@
 /** The app window as the WSL move's write hold reloads it (wsl-move-window-write-hold.ts). */
 import type { WebContents } from 'electron'
 import type { Store } from '../../persistence/loading-store/store'
+import {
+  askWindowToLockTyping,
+  unlockWindowTyping
+} from '../../window/renderer-relays/wsl-move-typing-lock'
 import type { WslMoveReloadableWindow } from '../../persistence/moving-wsl-projects/quiescence/wsl-move-window-write-hold'
 
 /**
@@ -17,6 +21,8 @@ export function wslMoveReloadableWindow(contents: WebContents): WslMoveReloadabl
   return {
     isDestroyed: () => contents.isDestroyed(),
     reload: () => contents.reload(),
+    lockAndSave: () => askWindowToLockTyping(contents),
+    unlock: () => unlockWindowTyping(contents),
     allowUnload: () => {
       const allow = (event: Electron.Event): void => event.preventDefault()
       contents.on('will-prevent-unload', allow)

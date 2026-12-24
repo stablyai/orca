@@ -46,6 +46,7 @@ import {
   wslMoveCopyBytes
 } from './execution/wsl-move-driver-transfer'
 import { proveStillExited, WslMoveStop } from './execution/wsl-move-driver-exit-recheck'
+import { saveWindowsBeforeCommit } from './execution/wsl-move-driver-window-save'
 import { pauseWslMoveScope } from './execution/wsl-move-driver-pause'
 import { quiesceWslMove } from './quiescence/wsl-move-quiesce'
 import { finishWslMove as finish } from './execution/wsl-move-driver-finish'
@@ -90,7 +91,7 @@ export async function moveProjectsToWslHost(
           .finally(() => {
             releaseWslMoveRun(request.distro, running)
             // Committed runs settled it in `finish`; any other end leaves the window as it was.
-            settleWslMoveWindowWriteHoldForCommit(false)
+            settleWslMoveWindowWriteHoldForCommit(migrationId, false)
           }),
       () => pausedFocus
     )
@@ -239,6 +240,8 @@ async function moveQuiesced(
     bytesTotal
   })
   await sendWslMoveBlobs(host, staged, blobs)
+  stopIfCancelled()
+  await saveWindowsBeforeCommit(deps, prepared, migrationId)
   // Still short of `blobs-transferred`: no commit can exist yet, so a refusal here always resets.
   await proveStillExited(deps, quiesced, prepared)
   stopIfCancelled()
@@ -254,7 +257,7 @@ async function moveQuiesced(
   // From here a cancel can no longer be honoured: the host may commit whatever this run sees.
   running.commitRequested = true
   // The host publishes the moved projects at commit; an open window must not save its view of them.
-  holdWslMoveWindowWritesForCommit()
+  holdWslMoveWindowWritesForCommit(migrationId)
   deps.progress({ distro, step: 'switching', migrationId, phase: transferred.phase })
   const committed = await commitWslMove(deps, host, transferred, blobs.descriptors)
   return finish(deps, distro, committed.migrationId)

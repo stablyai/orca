@@ -24,7 +24,10 @@ import {
 } from './wsl-move-desktop-rewrite-stores'
 import { createUncToLinuxPathRewriter } from '../manifest-scope/wsl-move-path-rewriter'
 import { wslMoveScopeRootPaths } from '../manifest-scope/wsl-move-scope-roots'
-import { reloadWslMoveWindowWithWritesHeld } from '../quiescence/wsl-move-window-write-hold'
+import {
+  lockWslMoveWindows,
+  reloadWslMoveWindowWithWritesHeld
+} from '../quiescence/wsl-move-window-write-hold'
 
 // One hung store would stall every serialized pass.
 export const WSL_MOVE_REWRITE_STORE_TIMEOUT_MS = 30_000
@@ -134,7 +137,15 @@ async function rewriteMainStores(
   if (!initial) {
     return
   }
-  for (const store of pendingWslMoveDesktopRewriteStores(initial.rewrittenStores)) {
+  const pending = pendingWslMoveDesktopRewriteStores(initial.rewrittenStores)
+  // Forward only: a window that does not answer has no newer text than it last saved.
+  if (
+    pending.some((store) => store.side === 'main' && store.windowState) &&
+    !(await lockWslMoveWindows()).saved
+  ) {
+    console.warn('[wsl-move] A window did not save before the desktop rewrite')
+  }
+  for (const store of pending) {
     if (store.side !== 'main') {
       continue
     }
