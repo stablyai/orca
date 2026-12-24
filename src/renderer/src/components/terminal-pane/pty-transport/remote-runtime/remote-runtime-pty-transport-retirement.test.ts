@@ -218,10 +218,11 @@ async function openPanesOnOlderHost(count: number) {
   callbacks?.onResponse({ ok: true, result: { type: 'end', streamId: 1, closedChannel: true } })
   callbacks?.onClose?.()
   release()
-  const channels: { terminals: string[]; closed: boolean; end: () => void }[] = []
+  type Channel = { terminals: string[]; closed: boolean; end: () => void }
+  const channels: Channel[] = []
   bridge.runtimeSubscribe.mockImplementation(async (_, cb) => {
-    const channel = {
-      terminals: [] as string[],
+    const channel: Channel = {
+      terminals: [],
       closed: false,
       end: () => {
         cb.onResponse({ ok: true, result: { type: 'end', streamId: 1, closedChannel: true } })
