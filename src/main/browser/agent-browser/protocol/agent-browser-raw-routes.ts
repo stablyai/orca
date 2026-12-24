@@ -90,7 +90,8 @@ export function rawRoutePattern(command: readonly string[]): string | undefined 
       } else if (
         option === '--body' ||
         option === '--allow-origin' ||
-        option === '--resource-type'
+        option === '--resource-type' ||
+        option === '--resource-types'
       ) {
         index += 2
       } else {

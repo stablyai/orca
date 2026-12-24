@@ -1,3 +1,5 @@
+import { AGENT_BROWSER_EXEC_TIMEOUT_MS } from '../../../browser/agent-browser/helper-process/agent-browser-exec-options'
+import { runExternalChromiumWithinBudget } from './external-chromium-command-budget'
 import { BrowserError } from '../../../browser/browser-error'
 import { unconfirmedAgentBrowserReply } from '../../../browser/agent-browser/protocol/agent-browser-offline'
 import { InstalledRoutes } from '../../../browser/agent-browser/protocol/agent-browser-raw-routes'
@@ -24,6 +26,7 @@ export class ExternalChromiumIntercepts {
     params: Record<string, unknown>,
     targetId?: string
   ): Promise<{ enabled: true; patterns: string[] }> {
+    const deadline = Date.now() + AGENT_BROWSER_EXEC_TIMEOUT_MS
     const { applyInterceptPatterns: apply } = rules
     const { patterns, unique } = await rules.interceptPatterns(params.patterns, this.installed)
     const previous = this.last
@@ -33,15 +36,21 @@ export class ExternalChromiumIntercepts {
     const run = async (commands: string[][]) => {
       dispatched = false
       let firstStep = 0
-      const steps = await session.runSteps(commands, {
-        onFreshLaunch: (step) => {
-          firstStep = step
-        },
-        bail: true,
-        onDispatch: () => {
-          dispatched = true
-        }
-      })
+      const steps = await runExternalChromiumWithinBudget(
+        deadline,
+        'Browser interception',
+        (options) =>
+          session.runSteps(commands, {
+            ...options,
+            onFreshLaunch: (step) => {
+              firstStep = step
+            },
+            bail: true,
+            onDispatch: () => {
+              dispatched = true
+            }
+          })
+      )
       if (firstStep) {
         throw restart()
       }
