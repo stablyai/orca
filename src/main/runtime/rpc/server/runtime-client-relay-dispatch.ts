@@ -68,6 +68,24 @@ export async function relayRuntimeClientCall(
       call.reply(JSON.stringify(deps.buildError(request.id, refusal.code, refusal.message)))
       return null
     }
+    if (request.method === 'browser.screencast') {
+      const refusal = await relay.bringUpHostedPage({
+        request,
+        environmentId: admission.environmentId,
+        audience: 'computer'
+      })
+      // Its viewer left while the page opened: a stream started now would have no one to end it.
+      if (
+        socket.ws.readyState !== socket.ws.OPEN ||
+        relay.binaryLanes.closedWhileRouting(socket.connectionId, request.binaryChannel)
+      ) {
+        return null
+      }
+      if (refusal) {
+        call.reply(JSON.stringify(deps.buildError(request.id, refusal.code, refusal.message)))
+        return null
+      }
+    }
     // This computer renders the host's client-placed pages; the host itself can't screencast them.
     // Only calls on the render are served here; the host owns the page's record.
     const hostedHere = isRenderedBrowserPageMethod(request.method)

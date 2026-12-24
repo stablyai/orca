@@ -22,11 +22,8 @@ import { RuntimeClientHostWatch } from './runtime-client-host-watch'
 import type { RelayedRuntimeClients } from './relayed-runtime-clients'
 import type { RelayedPhoneServers } from './relayed-phone-servers'
 import { localHostedBrowserPageRequest } from './hosted-browser-page-route'
-import {
-  relayedStatusRewriter,
-  type MobileDesktopRelayHost,
-  type MobileDesktopRelayHosts
-} from './mobile-desktop-relay-hosts'
+import * as hostedPages from './relayed-hosted-page-bring-up'
+import { relayedStatusRewriter, type MobileDesktopRelayHosts } from './mobile-desktop-relay-hosts'
 import { RelayedBinaryLanes } from './relayed-binary-lanes'
 import {
   declareRelayedPhoneCapabilities,
@@ -54,7 +51,7 @@ export class MobileDesktopRelay {
       runtimeClients?: RelayedRuntimeClients
       relayedPhoneServers: RelayedPhoneServers
       allocateStreamId: () => number
-      prepareBrowserHost?: (host: MobileDesktopRelayHost) => Promise<string | null>
+      prepareBrowserHost?: hostedPages.PrepareRelayedBrowserHost
     }
   ) {
     this.grants = new DelegatedPhoneGrantCache(
@@ -82,6 +79,11 @@ export class MobileDesktopRelay {
   localRequestFor(request: RpcRequest, environmentId: string): RpcRequest | null {
     const { hostsBrowserPage } = this.options.hosts
     return localHostedBrowserPageRequest(request, environmentId, hostsBrowserPage)
+  }
+
+  /** Run before `localRequestFor`, so a stream finds the page it names open here. */
+  bringUpHostedPage(call: hostedPages.RelayedPageCall) {
+    return hostedPages.bringUpRelayedHostedPage({ ...this.options, ...call })
   }
 
   async forward(

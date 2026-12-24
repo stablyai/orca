@@ -97,6 +97,14 @@ export class RelayedBinaryLanes {
     }
   }
 
+  /** Whether the client dropped a stream whose request is still being routed (see `expect`). */
+  closedWhileRouting(connectionId: string, channel: unknown): boolean {
+    return (
+      isBinaryChannelNumber(channel) &&
+      this.closedEarlyBySocket.get(connectionId)?.has(channel) === true
+    )
+  }
+
   /** The client socket closed: nothing of it is left to drop frames for. */
   forgetSocket(connectionId: string): void {
     this.closedBySocket.delete(connectionId)

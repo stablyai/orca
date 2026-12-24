@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, useSyncExternalStore } from 'react'
 import { Globe, Monitor, Server } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
@@ -19,7 +19,11 @@ import {
 import { getHostSettingOverride } from '../../../../../../shared/execution-host/host-setting-overrides'
 import { getExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { resolveSshWorkspaceBrowserRouteEligibility } from '@/lib/browser/workspace/ssh-workspace-browser-route-eligibility'
-import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
+import {
+  relayedWslHostOf,
+  subscribeRelayedWslHosts
+} from '../../../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
+import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
 import {
   useClientHostViewer,
   type ClientHostViewerAnswer
@@ -27,15 +31,13 @@ import {
 import type { Translate } from '@/i18n/use-translate'
 import { appStoreActions } from '@/store/actions'
 
-function runtimeHostLabel(
-  settings: Pick<GlobalSettings, 'hostSettingOverrides'>,
-  environmentId: string,
-  environmentName: string | undefined
-): string {
-  return (
-    getHostSettingOverride(settings, toRuntimeExecutionHostId(environmentId), 'displayLabel') ??
-    environmentName ??
-    environmentId
+function useRuntimeHostLabel(environmentId: string | null): string | null {
+  const t = useTranslate()
+  const hostId = environmentId === null ? null : toRuntimeExecutionHostId(environmentId)
+  // The label reads this list outside the store.
+  useSyncExternalStore(subscribeRelayedWslHosts, () => relayedWslHostOf(hostId))
+  return useAppStore((state) =>
+    hostId === null ? null : selectExecutionHostDisplayLabel(state, hostId, { t })
   )
 }
 
@@ -173,10 +175,7 @@ export function SshEgressIndicator({
   )
   const runtimeEnvironments = useAppStoreKey('runtimeEnvironments')
   const host = parseExecutionHostId(executionHostId)
-  const environment =
-    host?.kind === 'runtime'
-      ? runtimeEnvironments.find((candidate) => candidate.id === host.environmentId)
-      : undefined
+  const runtimeLabel = useRuntimeHostLabel(host?.kind === 'runtime' ? host.environmentId : null)
   const routeEligibility = resolveSshWorkspaceBrowserRouteEligibility(
     executionHostId,
     { browserSshWorkspaceRoutingEnabled, browserSshWorkspaceRoutingDisabledTargetIds },
@@ -186,7 +185,7 @@ export function SshEgressIndicator({
   const routed = routeEligibility?.eligible ?? false
   const hostLabel =
     host?.kind === 'runtime'
-      ? runtimeHostLabel({ hostSettingOverrides }, host.environmentId, environment?.name)
+      ? runtimeLabel
       : targetId
         ? (getHostSettingOverride(
             { hostSettingOverrides },
@@ -320,20 +319,7 @@ export function RemoteRuntimeEgressIndicator({
   presentation: 'client-hosted' | 'streamed'
 }): React.JSX.Element {
   const t = useTranslate()
-  const hostSettingOverrides = useAppStoreKey(
-    'settings',
-    (settings) => settings?.hostSettingOverrides
-  )
-  const environmentName = useAppStoreKey(
-    'runtimeEnvironments',
-    (runtimeEnvironments) =>
-      runtimeEnvironments.find((environment) => environment.id === runtimeEnvironmentId)?.name
-  )
-  const hostLabel = runtimeHostLabel(
-    { hostSettingOverrides },
-    runtimeEnvironmentId,
-    environmentName
-  )
+  const hostLabel = useRuntimeHostLabel(runtimeEnvironmentId) ?? runtimeEnvironmentId
   const clientHosted = presentation === 'client-hosted'
   const viewer = useClientHostViewer(runtimeEnvironmentId, clientHosted)
   const copy = remoteRuntimeEgressCopy(t, { presentation, viewer, hostLabel })

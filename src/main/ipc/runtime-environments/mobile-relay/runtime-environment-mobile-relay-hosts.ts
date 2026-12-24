@@ -1,6 +1,7 @@
 import { describePairedServerHosts } from '../../../../shared/remote-runtime/host-catalog/paired-server-hosts'
 import * as recipeVmAsleep from '../../../ephemeral-vm/recipe-vm-asleep'
 import {
+  openPairedRuntimeBrowserClientHostPage,
   pairedRuntimeBrowserClientHostId,
   pairedRuntimeBrowserClientHostsPage
 } from '../../../browser/client-hosts/lifecycle/paired-runtime-browser-client-host-state'
@@ -224,6 +225,7 @@ export function createRuntimeEnvironmentMobileRelayHosts(
       await recipeVmServerState(userDataPath, environmentId),
     userDisconnects: runtimeEnvironmentManualDisconnectCount,
     hostsBrowserPage: pairedRuntimeBrowserClientHostsPage,
+    openHostedBrowserPage: openPairedRuntimeBrowserClientHostPage,
     browserHostClientId: pairedRuntimeBrowserClientHostId,
     prepareBrowserHost: (host, enabled) =>
       prepareRuntimeEnvironmentBrowserPlacement(userDataPath, {

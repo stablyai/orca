@@ -4,6 +4,7 @@ import { sharedHostKey } from '../../../../shared/remote-runtime/pairing/shared-
 import { recordClientHostViewer } from './paired-runtime-browser-client-host-viewers'
 import { publishClientHostLost } from './paired-runtime-browser-client-host-loss'
 import { createHash } from 'node:crypto'
+import { openBrowserClientHostPagesFrom } from './paired-runtime-browser-client-host-page-opener'
 import path from 'node:path'
 import { app } from 'electron'
 import {
@@ -187,6 +188,8 @@ const browserClientHosts =
 registerPairedRuntimeBrowserClientHostPageQuery((environmentId, browserPageId) =>
   browserClientHosts.hostsPage(environmentId, browserPageId)
 )
+
+openBrowserClientHostPagesFrom(browserClientHosts)
 
 export async function startPairedRuntimeBrowserClientHost(options: {
   environment: KnownRuntimeEnvironment

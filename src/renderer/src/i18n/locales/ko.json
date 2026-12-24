@@ -21311,6 +21311,8 @@
       "BrowserPane": {
         "streamConnectionLost": "원격 서버와의 연결이 끊어졌습니다.",
         "streamConnectionUnreachable": "원격 서버에 연결할 수 없습니다.",
+        "relayedPageNoWindow": "이 페이지는 이 WSL 호스트를 실행하는 페어링된 컴퓨터에서 열리지만, 그곳에 열린 Orca 창이 없습니다.",
+        "relayedPageNotOpened": "이 WSL 호스트를 실행하는 페어링된 컴퓨터에서 이 페이지를 열 수 없었습니다.",
         "streamRestartFailed": "원격 브라우저 스트림을 다시 시작하지 못했습니다.",
         "streamCapabilityUnsupported": "선택한 런타임은 원격 브라우저 스트리밍을 지원하지 않습니다.",
         "streamBrowserConnectionLost": "원격 브라우저와의 연결이 끊어졌습니다.",

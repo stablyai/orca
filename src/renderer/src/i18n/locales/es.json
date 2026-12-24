@@ -21764,6 +21764,8 @@
       "BrowserPane": {
         "streamConnectionLost": "Se perdió la conexión con el servidor remoto.",
         "streamConnectionUnreachable": "No se puede acceder al servidor remoto.",
+        "relayedPageNoWindow": "Esta página se abre en el equipo vinculado que ejecuta este host de WSL, pero Orca no tiene ninguna ventana abierta allí.",
+        "relayedPageNotOpened": "El equipo vinculado que ejecuta este host de WSL no pudo abrir esta página.",
         "streamRestartFailed": "No se pudo reiniciar la transmisión del navegador remoto.",
         "streamCapabilityUnsupported": "El entorno de ejecución seleccionado no admite la transmisión del navegador remoto.",
         "streamBrowserConnectionLost": "Se perdió la conexión con el navegador remoto.",

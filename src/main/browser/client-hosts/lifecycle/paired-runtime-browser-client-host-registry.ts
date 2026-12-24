@@ -43,6 +43,7 @@ export class PairedRuntimeBrowserClientHostRegistry<
 > {
   private readonly hosts = new Map<string, EnvironmentHostRecord<Start>>()
   private readonly operations = new Map<string, Promise<void>>()
+  private readonly activityWaiters = new Set<() => void>()
   private closePromise: Promise<void> | null = null
   private closed = false
   private readonly idleRelease: BrowserClientHostIdleRelease
@@ -101,7 +102,7 @@ export class PairedRuntimeBrowserClientHostRegistry<
         this.hosts.delete(input.environmentId)
       }
       const composition = this.options.createComposition(input, {
-        onActivitySettled: () => this.idleRelease.arm(input.environmentId)
+        onActivitySettled: () => this.noteActivitySettled(input.environmentId)
       })
       const authority = composition.start()
       const record = {
@@ -134,6 +135,32 @@ export class PairedRuntimeBrowserClientHostRegistry<
     return (
       record !== undefined && !record.cleanupPending && record.composition.hostsPage(browserPageId)
     )
+  }
+
+  /** Waits for the server to hand a page back after a start: that follows the lease, as commands. */
+  async whenHostsPage(
+    environmentId: string,
+    browserPageId: string,
+    signal: AbortSignal
+  ): Promise<boolean> {
+    while (!this.hostsPage(environmentId, browserPageId)) {
+      if (signal.aborted || !this.hosts.has(environmentId)) {
+        return false
+      }
+      const settled = Promise.withResolvers<void>()
+      this.activityWaiters.add(settled.resolve)
+      signal.addEventListener('abort', () => settled.resolve(), { once: true })
+      await settled.promise
+      this.activityWaiters.delete(settled.resolve)
+    }
+    return true
+  }
+
+  private noteActivitySettled(environmentId: string): void {
+    this.idleRelease.arm(environmentId)
+    for (const resume of this.activityWaiters) {
+      resume()
+    }
   }
 
   retirePage(

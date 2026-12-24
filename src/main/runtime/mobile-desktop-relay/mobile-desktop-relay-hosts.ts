@@ -107,6 +107,13 @@ export type MobileDesktopRelayHosts = {
   rewriteRelayedUpdaterStatus?: (result: Record<string, unknown>) => boolean
   /** Whether this desktop renders the page itself as a client-placed page of that server. */
   hostsBrowserPage: (environmentId: string, browserPageId: string) => boolean
+  /** Waits for a page this desktop hosts for that server and mounts it in a window here, shown or
+   *  not; false when it can't. */
+  openHostedBrowserPage?: (
+    environmentId: string,
+    browserPageId: string,
+    signal: AbortSignal
+  ) => Promise<boolean>
   /** Active desktop browser host, used only after the delegated phone is admitted on the server. */
   browserHostClientId?: (environmentId: string) => string | null
   prepareBrowserHost?: (

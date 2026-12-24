@@ -22263,6 +22263,8 @@
         "streamConnectionUnreachable": "Uzak sunucuya ulaşılamıyor.",
         "streamBrowserConnectionLost": "Uzak tarayıcıyla bağlantı kesildi.",
         "streamBrowserUnavailable": "Uzak tarayıcı kullanılamıyor. Sunucudaki kurulumunu kontrol edin.",
+        "relayedPageNoWindow": "Bu sayfa, bu WSL ana makinesini çalıştıran eşleştirilmiş bilgisayarda açılır, ancak orada açık bir Orca penceresi yok.",
+        "relayedPageNotOpened": "Bu WSL ana makinesini çalıştıran eşleştirilmiş bilgisayar bu sayfayı açamadı.",
         "streamRestartFailed": "Uzak tarayıcı akışı yeniden başlatılamadı.",
         "streamCapabilityUnsupported": "Seçilen çalışma zamanı uzak tarayıcı akışını desteklemiyor."
       },

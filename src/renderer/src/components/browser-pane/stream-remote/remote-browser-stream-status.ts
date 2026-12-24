@@ -63,6 +63,20 @@ export function remoteBrowserServiceUnavailableNotice(): string {
   )
 }
 
+export function relayedBrowserPageNoWindowNotice(): string {
+  return translate(
+    'auto.components.BrowserPane.relayedPageNoWindow',
+    'This page opens on the paired computer that runs this WSL host, but Orca has no window open there.'
+  )
+}
+
+export function relayedBrowserPageNotOpenedNotice(): string {
+  return translate(
+    'auto.components.BrowserPane.relayedPageNotOpened',
+    'The paired computer that runs this WSL host could not open this page.'
+  )
+}
+
 export function remoteBrowserStreamRestartFailedNotice(): string {
   return translate(
     'auto.components.BrowserPane.streamRestartFailed',

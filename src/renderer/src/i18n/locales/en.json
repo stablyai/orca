@@ -22379,6 +22379,8 @@
         "streamConnectionUnreachable": "Cannot reach the remote server.",
         "streamBrowserConnectionLost": "Lost connection to the remote browser.",
         "streamBrowserUnavailable": "The remote browser is unavailable. Check its setup on the server.",
+        "relayedPageNoWindow": "This page opens on the paired computer that runs this WSL host, but Orca has no window open there.",
+        "relayedPageNotOpened": "The paired computer that runs this WSL host could not open this page.",
         "streamRestartFailed": "Failed to restart remote browser stream.",
         "streamCapabilityUnsupported": "The selected runtime does not support remote browser streaming."
       },

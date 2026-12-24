@@ -53,7 +53,7 @@ function desktop(options: { ownsWslHost?: boolean } = {}) {
       owns: async (environmentId: string) =>
         options.ownsWslHost !== false && environmentId === 'wsl-ubuntu'
     },
-    binaryLanes: { expect: () => () => {} },
+    binaryLanes: { expect: () => () => {}, closedWhileRouting: () => false },
     forward,
     localRequestFor: (request: Parameters<typeof localHostedBrowserPageRequest>[0], id: string) =>
       localHostedBrowserPageRequest(
@@ -61,6 +61,7 @@ function desktop(options: { ownsWslHost?: boolean } = {}) {
         id,
         (environmentId, page) => environmentId === 'wsl-ubuntu' && page === 'hosted-page'
       ),
+    bringUpHostedPage: async () => null,
     forwardClientCapabilities: () => {},
     phonesChanged: () => {}
   } as never
@@ -68,6 +69,7 @@ function desktop(options: { ownsWslHost?: boolean } = {}) {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handler reads only these fields of a signed-in socket.
   const socket = {
     connectionId: `socket-${laptop.deviceId}`,
+    ws: { readyState: 1, OPEN: 1 },
     device: { ...devicePrincipalOf(laptop), deviceToken: laptop.token },
     transcriptHashB64: null,
     clientCapabilities: [],

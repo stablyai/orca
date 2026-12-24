@@ -13,6 +13,12 @@ export type ClientHostRouteIdentity = BrowserClientPageAuthorityIdentity & {
 let activeOrcaProfileId: string | null = null
 // Storage operations need a route identity even without an open page.
 export const clientHostRouteIdentities = new Map<string, ClientHostRouteIdentity>()
+type HostPageOpener = (
+  environmentId: string,
+  browserPageId: string,
+  signal: AbortSignal
+) => Promise<boolean>
+let hostPageOpener: HostPageOpener | null = null
 let hostPageQuery: ((environmentId: string | null, browserPageId: string) => boolean) | null = null
 
 export function configurePairedRuntimeBrowserClientHostsForOrcaProfile(options: {
@@ -42,6 +48,19 @@ export function registerPairedRuntimeBrowserClientHostPageQuery(
   query: (environmentId: string | null, browserPageId: string) => boolean
 ): void {
   hostPageQuery = query
+}
+
+export function registerPairedRuntimeBrowserClientHostPageOpener(opener: HostPageOpener): void {
+  hostPageOpener = opener
+}
+
+/** Waits for a page this desktop hosts for that server and mounts it here; false when it can't. */
+export function openPairedRuntimeBrowserClientHostPage(
+  environmentId: string,
+  browserPageId: string,
+  signal: AbortSignal
+): Promise<boolean> {
+  return hostPageOpener?.(environmentId, browserPageId, signal) ?? Promise.resolve(false)
 }
 
 export function hasLoadedPairedRuntimeBrowserClientHosts(): boolean {

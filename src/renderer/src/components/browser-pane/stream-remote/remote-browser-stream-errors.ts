@@ -5,6 +5,12 @@ import {
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import { BROWSER_UNAVAILABLE_ERROR_CODE } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import {
+  RELAYED_BROWSER_PAGE_NO_WINDOW_CODE,
+  RELAYED_BROWSER_PAGE_NOT_OPENED_CODE
+} from '../../../../../shared/remote-runtime/relay/relayed-browser-page-refusal'
+import {
+  relayedBrowserPageNoWindowNotice,
+  relayedBrowserPageNotOpenedNotice,
   remoteBrowserConnectionLostNotice,
   remoteBrowserStreamLostNotice,
   remoteBrowserStreamRestartFailedNotice,
@@ -117,6 +123,19 @@ export function resolveRemoteBrowserStreamFailure(
         : remoteBrowserConnectionLostNotice(),
       shouldRetry: !setup,
       transport: code === 'browser_timeout' || reason === 'transport',
+      logRawError: true
+    }
+  }
+  if (
+    code === RELAYED_BROWSER_PAGE_NO_WINDOW_CODE ||
+    code === RELAYED_BROWSER_PAGE_NOT_OPENED_CODE
+  ) {
+    return {
+      message:
+        code === RELAYED_BROWSER_PAGE_NO_WINDOW_CODE
+          ? relayedBrowserPageNoWindowNotice()
+          : relayedBrowserPageNotOpenedNotice(),
+      shouldRetry: true,
       logRawError: true
     }
   }

@@ -216,6 +216,27 @@ export class RuntimeRpcWebSocketDispatch extends RuntimeRpcShareDispatch {
       if (isUntaggedTrackerCall(request) && authenticatedSocket && !device.parentDeviceId) {
         request = await withDefaultScopeServer(request, this.runtime, this.mobileRelayHostCatalog)
       }
+      if (authenticatedSocket && request.method === 'browser.screencast') {
+        const { executionHost } = request
+        const target = parseExecutionHostId(
+          typeof executionHost === 'string' ? executionHost : null
+        )
+        const refusal =
+          target?.kind === 'runtime'
+            ? await this.mobileDesktopRelay?.bringUpHostedPage({
+                request,
+                environmentId: target.environmentId,
+                audience: 'phone'
+              })
+            : null
+        if (authenticatedSocket.ws.readyState !== authenticatedSocket.ws.OPEN) {
+          return
+        }
+        if (refusal) {
+          reply(JSON.stringify(this.buildError(request.id, refusal.code, refusal.message)))
+          return
+        }
+      }
       const localRequest = this.relayMobileRequest(
         request,
         raw,

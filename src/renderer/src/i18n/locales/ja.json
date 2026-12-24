@@ -21311,6 +21311,8 @@
       "BrowserPane": {
         "streamConnectionLost": "リモートサーバーへの接続が失われました。",
         "streamConnectionUnreachable": "リモートサーバーにアクセスできません。",
+        "relayedPageNoWindow": "このページは、この WSL ホストを実行しているペアリング済みのコンピューターで開かれますが、そこでは Orca のウィンドウが開いていません。",
+        "relayedPageNotOpened": "この WSL ホストを実行しているペアリング済みのコンピューターで、このページを開けませんでした。",
         "streamRestartFailed": "リモートブラウザストリームの再起動に失敗しました。",
         "streamCapabilityUnsupported": "選択したランタイムは、リモートブラウザストリーミングをサポートしていません。",
         "streamBrowserConnectionLost": "リモートブラウザとの接続が切れました。",

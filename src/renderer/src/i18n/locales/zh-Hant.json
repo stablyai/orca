@@ -22301,6 +22301,8 @@
         "streamConnectionUnreachable": "無法連線至遠端伺服器。",
         "streamBrowserConnectionLost": "與遠端瀏覽器的連線已中斷。",
         "streamBrowserUnavailable": "遠端瀏覽器不可用。請檢查其在伺服器上的設定。",
+        "relayedPageNoWindow": "此頁面會在執行此 WSL 主機的已配對電腦上開啟，但那裡沒有開啟的 Orca 視窗。",
+        "relayedPageNotOpened": "執行此 WSL 主機的已配對電腦無法開啟此頁面。",
         "streamRestartFailed": "無法重新啟動遠端瀏覽器串流。",
         "streamCapabilityUnsupported": "選取的執行環境不支援遠端瀏覽器串流。"
       },

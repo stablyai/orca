@@ -21348,6 +21348,8 @@
       "BrowserPane": {
         "streamConnectionLost": "与远程服务器的连接已断开",
         "streamConnectionUnreachable": "无法访问远程服务器",
+        "relayedPageNoWindow": "此页面在运行此 WSL 主机的已配对电脑上打开，但那里没有打开的 Orca 窗口。",
+        "relayedPageNotOpened": "运行此 WSL 主机的已配对电脑无法打开此页面。",
         "streamRestartFailed": "重启远程浏览器串流失败",
         "streamCapabilityUnsupported": "所选运行时不支持远程浏览器串流",
         "streamBrowserConnectionLost": "与远程浏览器的连接已断开。",

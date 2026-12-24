@@ -22260,6 +22260,8 @@
         "streamConnectionUnreachable": "Der entfernte Server ist nicht erreichbar.",
         "streamBrowserConnectionLost": "Verbindung zum entfernten Browser verloren.",
         "streamBrowserUnavailable": "Der entfernte Browser ist nicht verfügbar. Seine Einrichtung auf dem Server prüfen.",
+        "relayedPageNoWindow": "Diese Seite wird auf dem gekoppelten Computer geöffnet, auf dem dieser WSL-Host läuft, aber dort ist kein Orca-Fenster offen.",
+        "relayedPageNotOpened": "Der gekoppelte Computer, auf dem dieser WSL-Host läuft, konnte diese Seite nicht öffnen.",
         "streamRestartFailed": "Der Stream des entfernten Browsers konnte nicht neu gestartet werden.",
         "streamCapabilityUnsupported": "Die ausgewählte Laufzeitumgebung unterstützt kein Streaming entfernter Browser."
       },

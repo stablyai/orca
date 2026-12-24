@@ -160,11 +160,14 @@ export class RuntimeRpcPairing extends RuntimeRpcNetworkExposure {
             this.deviceRegistry?.getMobilePairingConnectionMode(deviceId) === 'local-only'
               ? 'local-only'
               : 'automatic',
-          prepareBrowserHost: async (host) => {
+          prepareBrowserHost: async (host, { ownPages } = {}) => {
             if (this.runtime.getStatus().capabilities?.includes('browser.screencast.v1')) {
               const placement = await hosts.prepareBrowserHost?.(
                 host,
-                this.runtime.requireStore().getSettings().browserClientHostedRemoteEnabled !== false
+                // Pages already placed here stay here whatever the setting says for new ones.
+                ownPages ||
+                  this.runtime.requireStore().getSettings().browserClientHostedRemoteEnabled !==
+                    false
               )
               return placement?.kind === 'client' ? placement.browserHostClientId : null
             }
