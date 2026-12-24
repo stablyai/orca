@@ -6,15 +6,17 @@ import { useTranslate } from '@/i18n/use-translate'
  *  the `group/suggestion` wrapper shows it only while that placeholder is showing. */
 export function NativeChatPromptSuggestionBadge({
   suggestion,
+  direction,
   onAccept
 }: {
   suggestion: string
+  direction: 'auto' | 'ltr' | 'rtl'
   onAccept: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   return (
     <div
-      dir="auto"
+      dir={direction}
       className="pointer-events-none absolute inset-x-2 inset-y-1 hidden overflow-hidden text-sm whitespace-break-spaces break-words group-has-[p.is-editor-empty:only-child]/suggestion:block"
     >
       <span className="invisible">{suggestion}</span>
