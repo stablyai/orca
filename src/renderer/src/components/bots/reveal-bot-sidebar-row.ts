@@ -26,16 +26,22 @@ type RevealableEntry = {
 
 const READY_DEADLINE_MS = 500
 
-// One owner for "show a Bots row": the sidebar search (focuses the row's name) and Cmd+K (never moves focus).
-
 /** Scrolls only the bot list, never its overflow-hidden ancestors, so the sidebar shell can't shift. */
-function scrollListToRow(list: HTMLElement, row: HTMLElement): void {
+export function showBotSidebarRow(list: HTMLElement, row: HTMLElement, focusName: boolean): void {
+  const card = row.querySelector<HTMLElement>('[data-worktree-card-surface]') ?? row
   const listBox = list.getBoundingClientRect()
-  const rowBox = row.getBoundingClientRect()
+  const rowBox = card.getBoundingClientRect()
   if (rowBox.top < listBox.top) {
     list.scrollTop -= listBox.top - rowBox.top
   } else if (rowBox.bottom > listBox.bottom) {
     list.scrollTop += rowBox.bottom - listBox.bottom
+  }
+  if (focusName) {
+    row
+      .querySelector<HTMLElement>(
+        '[data-worktree-title-inline-rename], [data-bot-sidebar-tree] [data-bot-sidebar-row-focus]'
+      )
+      ?.focus({ preventScroll: true })
   }
 }
 
@@ -107,15 +113,7 @@ export function revealBotSidebarRow({
       }
       return
     }
-    const card = found.row.querySelector<HTMLElement>('[data-worktree-card-surface]')
-    scrollListToRow(found.list, card ?? found.row)
-    if (focusName) {
-      found.row
-        .querySelector<HTMLElement>(
-          '[data-worktree-title-inline-rename], [data-bot-sidebar-tree] [data-bot-sidebar-row-focus]'
-        )
-        ?.focus({ preventScroll: true })
-    }
+    showBotSidebarRow(found.list, found.row, focusName)
   }
   if (defer) {
     frame = requestAnimationFrame(step)

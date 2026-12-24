@@ -297,7 +297,7 @@ export function SidebarBotsSectionContent({
                       drag={drag.listDrag}
                       revealId={revealId}
                       previewId={keyboardPreview?.botEntryKey}
-                      renderEntry={(entry, index, fallback, previewRef) => {
+                      renderEntry={(entry, index, fallback, entryRef) => {
                         if (entry.kind === 'folder') {
                           const onPointerDown = (event: React.PointerEvent<HTMLElement>) =>
                             drag.onHandlePointerDown(event, entry.id)
@@ -313,7 +313,7 @@ export function SidebarBotsSectionContent({
                             />
                           )
                         }
-                        const rowRef = focusRequest?.refFor(entry.id) ?? previewRef
+                        const rowRef = focusRequest?.refFor(entry.id) ?? entryRef
                         const dragIndex = canReorder ? index : undefined
                         const rename = renameProps(entry.id)
                         const folder = grouped?.byKey.get(entry.id)

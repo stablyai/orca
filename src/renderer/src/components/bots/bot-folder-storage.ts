@@ -153,7 +153,11 @@ export function toggleBotFolder({ id, folded }: BotFolder): void {
   void saveFolders(edit).then((saved) => saved || mirror(read().layout))
 }
 
-export function unfoldBotFolder(entryId: string, current: () => boolean): boolean {
+export function unfoldBotFolder(
+  entryId: string,
+  current: () => boolean,
+  onFailure?: () => void
+): boolean {
   if (isSecondaryAppWindow()) {
     const { collapsedGroups } = useAppStore.getState()
     const folder = read().layout.folders.find(
@@ -177,6 +181,13 @@ export function unfoldBotFolder(entryId: string, current: () => boolean): boolea
     return {
       ...layout,
       folders: layout.folders.map((f) => (f === folder ? { ...f, folded: false } : f))
+    }
+  }).then((saved) => {
+    if (!saved && onFailure) {
+      const snapshot = read()
+      if (snapshot === unavailable || snapshot.layout.folders.some(containsEntry)) {
+        onFailure()
+      }
     }
   })
   return true

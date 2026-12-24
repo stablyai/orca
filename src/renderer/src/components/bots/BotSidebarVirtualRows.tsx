@@ -87,7 +87,7 @@ type RenderEntry<Entry> = (
   entry: Entry,
   index: number,
   fallback: ReactNode,
-  previewRef?: RefCallback<HTMLDivElement>
+  rowRef?: RefCallback<HTMLDivElement>
 ) => ReactNode
 
 // Keep the entry's handlers and menus when only the virtual window moves.
@@ -96,19 +96,19 @@ function VirtualEntry<Entry>({
   index,
   renderEntry,
   placeholderRef,
-  previewRef
+  rowRef
 }: {
   entry: Entry
   index: number
   renderEntry: RenderEntry<Entry>
   placeholderRef: RefCallback<HTMLDivElement>
-  previewRef?: RefCallback<HTMLDivElement>
+  rowRef?: RefCallback<HTMLDivElement>
 }) {
   return renderEntry(
     entry,
     index,
     <div ref={placeholderRef} style={{ height: ESTIMATED_ENTRY_HEIGHT }} />,
-    previewRef
+    rowRef
   )
 }
 
@@ -141,11 +141,19 @@ export function BotSidebarVirtualRows<
   const rowsRef = useRef<HTMLDivElement>(null)
   const getList = useCallback(() => sidebarList(rowsRef.current), [])
   const tree = useBotSidebarTree(appearance, previewId, getList)
+  const focusRequest = tree?.focusRequest
+  const focusRequestId = focusRequest?.entryId
   const indexById = useMemo(() => new Map(entries.map(({ id }, index) => [id, index])), [entries])
   const rangeExtractor = useCallback(
     (range: Range) =>
-      getBotSidebarVirtualIndexes(range, indexById, { draggingId, revealId, focusedId, previewId }),
-    [indexById, draggingId, revealId, focusedId, previewId]
+      getBotSidebarVirtualIndexes(range, indexById, {
+        draggingId,
+        revealId,
+        focusedId,
+        previewId,
+        focusRequestId
+      }),
+    [indexById, draggingId, revealId, focusedId, previewId, focusRequestId]
   )
   const lifted = drag?.lifted ?? NO_LIFTED_ROWS
   const getItemKey = useCallback(
@@ -256,6 +264,12 @@ export function BotSidebarVirtualRows<
           }
           const shift = gap?.shiftOf(index) ?? 0
           const branch = tree?.branches.get(entry.id)
+          const rowRef =
+            focusRequest?.entryId === entry.id
+              ? focusRequest.onMount
+              : entry.id === previewId
+                ? revealOnMount
+                : undefined
           const rowStyle: (CSSProperties & { '--bot-tree-depth'?: number }) | undefined =
             shift || branch
               ? {
@@ -296,7 +310,7 @@ export function BotSidebarVirtualRows<
                 index={index}
                 renderEntry={renderEntry}
                 placeholderRef={placeholderRef}
-                previewRef={entry.id === previewId ? revealOnMount : undefined}
+                rowRef={rowRef}
               />
             </div>
           ]

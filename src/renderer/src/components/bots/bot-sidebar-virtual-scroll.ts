@@ -14,12 +14,15 @@ export function getBotSidebarVirtualIndexes(
     revealId?: string
     focusedId: string | null
     previewId?: string
+    focusRequestId?: string
   }
 ): number[] {
-  const { draggingId, revealId, focusedId, previewId } = pins
+  const { draggingId, revealId, focusedId, previewId, focusRequestId } = pins
   return extractPinnedVirtualRange(
     range,
-    [draggingId, revealId, focusedId, previewId].map((id) => (id ? indexById.get(id) : undefined))
+    [draggingId, revealId, focusedId, previewId, focusRequestId].map((id) =>
+      id ? indexById.get(id) : undefined
+    )
   )
 }
 

@@ -1,0 +1,98 @@
+import { useLayoutEffect, useRef, useState, type RefCallback } from 'react'
+import { hasLayoutBox } from '@/lib/list-interaction/virtualized-hidden-row-measurement'
+import { unfoldBotFolder } from './bot-folder-storage'
+import { showBotSidebarRow } from './reveal-bot-sidebar-row'
+import type { useBotSidebarList } from './use-bot-sidebar-list'
+
+type RevealList = Pick<ReturnType<typeof useBotSidebarList>, 'arranged' | 'grouped'>
+
+type FocusRequest = {
+  entryId: string
+  folderId: string
+  onLayout: (folded: boolean | undefined) => void
+  onMount: RefCallback<HTMLDivElement>
+}
+
+export function useBotTreeAvatarReveal(
+  list: RevealList | undefined,
+  getList: () => HTMLDivElement | null
+) {
+  const [request, setRequest] = useState<FocusRequest | null>(null)
+  const pending = useRef<AbortController | null>(null)
+  useLayoutEffect(() => () => pending.current?.abort(), [])
+
+  const folder = request ? list?.grouped?.byKey.get(request.entryId) : undefined
+  const targetFolder =
+    request &&
+    folder?.id === request.folderId &&
+    list?.arranged.some(({ id }) => id === request.entryId)
+      ? folder
+      : undefined
+  useLayoutEffect(() => request?.onLayout(targetFolder?.folded))
+
+  const revealEntry = (entryId: string): void => {
+    const element = getList()
+    const parent = list?.grouped?.byKey.get(entryId)
+    if (!element || !parent || !hasLayoutBox(element)) {
+      return
+    }
+    pending.current?.abort()
+    const controller = new AbortController()
+    pending.current = controller
+    const { signal } = controller
+    const doc = element.ownerDocument
+    const origin = doc.activeElement
+    const isCurrent = () =>
+      !signal.aborted &&
+      getList() === element &&
+      hasLayoutBox(element) &&
+      (doc.activeElement === origin || doc.activeElement === doc.body)
+    const cancel = (): void => {
+      controller.abort()
+      if (pending.current === controller) {
+        pending.current = null
+        setRequest(null)
+      }
+    }
+    const listen = { capture: true, signal }
+    doc.addEventListener('pointerdown', cancel, listen)
+    doc.addEventListener('focusin', cancel, listen)
+    doc.addEventListener(
+      'focusout',
+      () => {
+        queueMicrotask(() => {
+          if (origin?.isConnected && doc.activeElement !== origin) {
+            cancel()
+          }
+        })
+      },
+      listen
+    )
+    doc.defaultView?.addEventListener('blur', cancel, { signal })
+    let sawUnfolded = !parent.folded
+    setRequest({
+      entryId,
+      folderId: parent.id,
+      onLayout: (folded) => {
+        if (folded === undefined || (sawUnfolded && folded) || !isCurrent()) {
+          cancel()
+        } else {
+          sawUnfolded ||= !folded
+        }
+      },
+      onMount: (row) => {
+        if (!row) {
+          return
+        }
+        const moveFocus = isCurrent()
+        cancel()
+        if (moveFocus) {
+          showBotSidebarRow(element, row, true)
+        }
+      }
+    })
+    unfoldBotFolder(entryId, isCurrent, cancel)
+  }
+
+  return { focusRequest: targetFolder && !targetFolder.folded ? request : null, revealEntry }
+}

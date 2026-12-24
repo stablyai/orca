@@ -1,34 +1,11 @@
-import { useSyncExternalStore } from 'react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import { parseBotAvatar } from '../../../../shared/bot-avatar'
-import type { Bot } from '../../../../shared/bot-types'
-import { botFallback } from '../../../../shared/bots/bot-avatar-fallback'
 import { botPreviewSignal } from '../../../../shared/bots/bot-collapsed-preview'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
-import { BotAvatar, BotAvatarTile } from './avatars/BotAvatar'
-import { peekBotUploadSrc, subscribeToBotUploadLoads } from './avatars/bot-avatar-upload-cache'
+import { BotAvatar } from './avatars/BotAvatar'
 import { botHostDownText } from './BotRowActivityLine'
 import type { BotSidebarSelectionEntry as Entry } from './use-bot-sidebar-selection'
 import type { BotSidebarTree } from './use-bot-sidebar-tree'
-
-const pictureClass = 'size-5 rounded-full text-3xs'
-
-function CachedRemotePicture({ bot, version }: { bot: Bot; version: string }) {
-  const read = () => peekBotUploadSrc(bot, version) ?? null
-  const src = useSyncExternalStore(subscribeToBotUploadLoads, read, read)
-  return <BotAvatarTile src={src} fallback={botFallback(bot)} className={pictureClass} />
-}
-
-function FolderFacePicture({ bot }: { bot: Bot }) {
-  const avatar = parseBotAvatar(bot.avatar)
-  return bot.hostId !== LOCAL_EXECUTION_HOST_ID && avatar?.kind === 'upload' ? (
-    <CachedRemotePicture bot={bot} version={avatar.version} />
-  ) : (
-    <BotAvatar bot={bot} className={pictureClass} />
-  )
-}
 
 export function BotTreeFolderFaces({
   members,
@@ -88,7 +65,7 @@ export function BotTreeFolderFaces({
                 }}
               >
                 <span aria-hidden className={cn('flex rounded-full', hostDown && 'opacity-60')}>
-                  <FolderFacePicture bot={bot} />
+                  <BotAvatar bot={bot} className="size-5 rounded-full text-3xs" />
                 </span>
                 {signal && (
                   <span
