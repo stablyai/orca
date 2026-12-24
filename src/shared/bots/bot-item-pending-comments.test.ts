@@ -356,3 +356,32 @@ it('passes unrewritten text to returnText on item_changed so held answers strip 
   expect(returnedText).toBe(originalText)
   expect(botItemRefusedReplyText(returnedEntryIntent, returnedText ?? '', originalText)).toBe('')
 })
+
+it('posts the comments queued behind one whose failure callback throws, in order', async () => {
+  const key = 'throwing-callback'
+  const first = Promise.withResolvers<never>()
+  const posted: unknown[] = []
+  const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+  const sender = delivery(key, {
+    post: async ({ event }) => {
+      posted.push(event.data.text)
+      return event.data.text === 'A' ? first.promise : { eventId: 'e5' }
+    },
+    failed: () => {
+      throw new Error('callback threw')
+    }
+  })
+  const pending = () => readPendingComments(key, [], sender)
+  try {
+    pending().send('A', [], 'e2')
+    pending().send('B', [], 'e2')
+    await setImmediate()
+    first.reject(new Error('refused'))
+    await setImmediate()
+    pending().send('C', [], 'e2')
+    await setImmediate()
+    expect(posted).toEqual(['A', 'B', 'C'])
+  } finally {
+    logged.mockRestore()
+  }
+})

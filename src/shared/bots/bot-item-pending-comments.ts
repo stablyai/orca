@@ -206,10 +206,12 @@ function deliver(
       )
     }
   })
-  queues.set(key, queued)
-  void queued
-    .catch((error: unknown) => console.error('[bot-item-comments] delivery failed', error))
-    .then(() => queues.get(key) === queued && queues.delete(key))
+  // The tail never rejects, so a throwing callback cannot strand the comments queued behind it.
+  const tail = queued.catch((error: unknown) =>
+    console.error('[bot-item-comments] delivery failed', error)
+  )
+  queues.set(key, tail)
+  void tail.then(() => queues.get(key) === tail && queues.delete(key))
 }
 
 /** The hook takes each app's own React, as the phone's bundle resolves `react` apart from this file's. */
