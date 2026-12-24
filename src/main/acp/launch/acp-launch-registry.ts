@@ -6,7 +6,10 @@ import { directoryAccountBinding } from './acp-account-binding'
 import { openCodeAcpAccountBinding } from '../../opencode/accounts/opencode-structured-account-home'
 import { noteProfileSignIn } from '../../managed-data-accounts/profile-sign-in-marks'
 import { scrubOpenCodeAcpEnvironment } from '../../opencode/acp/opencode-acp-environment'
-import { compareAppVersions } from '../../../shared/app-lifecycle/identity/app-version'
+import {
+  compareAppVersions,
+  hasReachedAppVersion
+} from '../../../shared/app-lifecycle/identity/app-version'
 import { agentCliMinimumVersion } from '../../agent-launch/preflight/agent-cli-minimum-version'
 import { readGrokModelCatalog } from '../acp-dialects/grok-model-catalog'
 import {
@@ -16,6 +19,7 @@ import {
 import { openCodeModelConfigFiles } from '../../opencode/model-launch/opencode-model-config-files'
 
 import { agentSessionSetupFor } from '../../../shared/agent-session/lifecycle/launch/agent-session-setup-commands'
+import { readEnvironmentVariable } from '../../../shared/shell/launch/environment-overlay'
 import { loadGrokSkillRoots, loadOmpSkillRoots, loadOpenCodeSkillRoots } from './acp-skill-roots'
 import {
   deliverGrokInstructions,
@@ -48,6 +52,7 @@ import { QWEN_CODE_LAUNCH_SPEC } from '../../qwen-code/qwen-code-acp-launch-spec
 import { CLINE_LAUNCH_SPEC } from '../../cline/cline-acp-launch-spec'
 import { DEVIN_LAUNCH_SPEC } from '../../devin/devin-acp-launch-spec'
 import { CODEBUDDY_LAUNCH_SPEC } from '../../codebuddy/codebuddy-acp-launch-spec'
+import { MUSE_LAUNCH_SPEC } from '../../muse/muse-acp-launch-spec'
 import { DSH_LAUNCH_SPEC } from '../../dsh/dsh-acp-launch-spec'
 import { QODER_CN_LAUNCH_SPEC } from '../../qoder-cn/qoder-cn-acp-launch-spec'
 import type { AcpLaunchSpec } from './acp-launch-contract'
@@ -68,13 +73,16 @@ const GROK_LAUNCH_SPEC: AcpLaunchSpec = {
   loginCommand: agentSessionSetupFor('grok')?.loginCommand ?? [],
   // Prefer the launch environment's API key, then cached sign-in; never prompt interactively.
   authMethod: ({ advertised, env }) =>
-    env.XAI_API_KEY?.trim() && advertised.includes('xai.api_key')
+    readEnvironmentVariable(env, 'XAI_API_KEY')?.trim() && advertised.includes('xai.api_key')
       ? 'xai.api_key'
       : advertised.includes('cached_token')
         ? 'cached_token'
         : undefined,
   account: directoryAccountBinding('GROK_HOME', (homePath) => join(homePath, '.grok')),
-  installDirectories: ({ env }) => (env.GROK_HOME ? [join(env.GROK_HOME, 'bin')] : []),
+  installDirectories: ({ env }) => {
+    const grokHome = readEnvironmentVariable(env, 'GROK_HOME')
+    return grokHome ? [join(grokHome, 'bin')] : []
+  },
   // initialize's currentModelId is the user-level default every new session opens on.
   modelDiscovery: {
     kind: 'initialize',
@@ -173,10 +181,13 @@ const OMP_LAUNCH_SPEC: AcpLaunchSpec = {
   // First release verified to serve ACP.
   minimumVersions: ['17.0.5'],
   // CLI listings include disabled models; use a disposable session (OMP cannot delete sessions).
+  // OMP applies config.yml and workspace settings in session/new and reports them in configOptions.
   modelDiscovery: {
     kind: 'session',
-    listingNamesConfiguredModel: false,
-    argsInSessionFolder: (folder, args) => [...args, '--session-dir', folder]
+    listingNamesConfiguredModel: true,
+    argsInSessionFolder: (folder, args) => [...args, '--session-dir', folder],
+    // Earlier releases answer session/new while provider discovery still runs.
+    waitsForEveryProvider: (version) => hasReachedAppVersion(version, '19.3.0')
   },
   // Custom providers live in models.yml; enabledModels and disabledProviders in config.yml.
   // The account binding always sets PI_CODING_AGENT_DIR.
@@ -218,6 +229,7 @@ export const ACP_LAUNCH_SPECS: readonly AcpLaunchSpec[] = [
   CLINE_LAUNCH_SPEC,
   DEVIN_LAUNCH_SPEC,
   CODEBUDDY_LAUNCH_SPEC,
+  MUSE_LAUNCH_SPEC,
   DSH_LAUNCH_SPEC,
   QODER_CN_LAUNCH_SPEC
 ]

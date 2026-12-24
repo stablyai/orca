@@ -81,7 +81,7 @@ export function PRCommentGroupView({
     reacted: boolean
   ) => Promise<boolean>
   onQueueForAgent?: () => void
-  onOpenLocation?: (path: string, line: number) => void
+  onOpenLocation?: (path: string, line?: number) => void
 }): React.JSX.Element {
   const t = useTranslate()
   // Replies target any comment ID, including nested replies, rather than only the thread root.
@@ -153,7 +153,7 @@ export function PRCommentGroupView({
         <CommentRow
           comment={group.root}
           isReply={false}
-          showResolve={true}
+          showResolve
           showReply={Boolean(onReply)}
           selectionControl={selectionControl}
           onReply={startReply}
@@ -167,7 +167,7 @@ export function PRCommentGroupView({
                 <CommentRow
                   {...sharedRowProps}
                   comment={reply}
-                  isReply={true}
+                  isReply
                   showResolve={false}
                   showReply={Boolean(onReply)}
                   isQueued={false}
@@ -238,7 +238,7 @@ export function ResolvedCommentGroupsSection({
     content: GitHubReactionContent,
     reacted: boolean
   ) => Promise<boolean>
-  onOpenLocation?: (path: string, line: number) => void
+  onOpenLocation?: (path: string, line?: number) => void
 }): React.JSX.Element | null {
   const t = useTranslate()
   if (groups.length === 0) {

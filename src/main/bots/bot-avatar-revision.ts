@@ -14,7 +14,12 @@ import { BotAvatarColorSchema } from '../../shared/bots/bot-avatar-color'
 import { BotStoredOutfitSchema } from '../../shared/bots/bot-avatar-outfit'
 import { normalizeRuntimePathForComparison } from '../../shared/file-access/cross-platform-path'
 import type { FolderWorkspace } from '../../shared/folder-workspaces/folder-workspace-types'
-import { type BotHomeFilesystem, botHomeFolder, writeBotHome } from './bot-home'
+import {
+  assertBotHomePresent,
+  type BotHomeFilesystem,
+  botHomeFolder,
+  writeBotHome
+} from './bot-home'
 
 type RevisionHomes = { filesystem: BotHomeFilesystem; botsRoot: () => string }
 type AvatarUploadStore = {
@@ -102,28 +107,30 @@ export async function readBotHomePicture(homes: RevisionHomes, bot: Bot): Promis
   }
 }
 
-export function knownBotPicture(home: HomePicture): Bot {
+export async function knownBotPicture(homes: RevisionHomes, home: HomePicture): Promise<Bot> {
   if (!home.known) {
+    await assertBotHomePresent(botHomeFolder(home.bot, homes.botsRoot()), homes.filesystem)
     throw new Error('bot_avatar_home_unreadable')
   }
   return home.bot
 }
 
 /** Explicit choices may restart a damaged revision history in the bot's registered home. */
-export function botForManualPicture(
+export async function botForManualPicture(
   homes: RevisionHomes,
   home: HomePicture,
   workspaces: Workspaces
-): Bot {
+): Promise<Bot> {
   if (home.known) {
     return home.bot
   }
   const bot = home.bot
+  const folder = botHomeFolder(bot, homes.botsRoot())
+  await assertBotHomePresent(folder, homes.filesystem)
   if (home.ownership === 'unreadable') {
     throw new Error('bot_avatar_home_unreadable')
   }
   if (home.ownership === 'workspace') {
-    const folder = botHomeFolder(bot, homes.botsRoot())
     const workspace = workspaces().find((w) => w.id === bot.folderWorkspaceId)
     if (
       !workspace ||
@@ -152,8 +159,8 @@ export async function writeBotAvatarImage(
   const home = await readBotHomePicture(homes, bot)
   const current =
     expectedAvatarRevision === undefined
-      ? botForManualPicture(homes, home, workspaces)
-      : knownBotPicture(home)
+      ? await botForManualPicture(homes, home, workspaces)
+      : await knownBotPicture(homes, home)
   const revision = current.avatarRevision ?? 0
   if (
     expectedAvatarRevision !== undefined &&

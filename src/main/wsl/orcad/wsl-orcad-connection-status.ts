@@ -120,6 +120,9 @@ export function wslConnectFailedStatus(
     code,
     reason: why,
     forceable,
+    ...(deferral.firstBlockingChatTitle
+      ? { firstBlockingChatTitle: deferral.firstBlockingChatTitle }
+      : {}),
     ...(incumbentVersion !== undefined ? { incumbentVersion } : {}),
     ...(countedNoChats ? { countedNoChats } : {}),
     ...(incumbentStopped ? { incumbentStopped } : {})
