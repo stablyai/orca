@@ -64,6 +64,9 @@ export class MobilePairingOffers {
       )
       return pairingUnavailable('network_exposure_failed', NETWORK_EXPOSURE_FAILED_GUIDANCE)
     }
+    if (args.isCurrent?.() === false) {
+      return RELAY_PAIRING_REQUEST_SUPERSEDED
+    }
     const reach = args.reach ?? 'network'
     const offerArgs = { ...args, reach }
     if (args.connectionMode === 'local-only') {
@@ -78,7 +81,7 @@ export class MobilePairingOffers {
       inFlight.address === address &&
       inFlight.reach === reach &&
       inFlight.createdByDeviceId === args.createdByDeviceId &&
-      (inFlight.rotate || !rotate)
+      (inFlight.rotate || (!rotate && args.rotateFromDeviceId == null))
     ) {
       return inFlight.request
     }
@@ -183,19 +186,17 @@ export class MobilePairingOffers {
       reach: args.reach,
       createdByDeviceId: args.createdByDeviceId
     })
-    if (
-      (args.rotate || switchingPendingPolicy) &&
-      !this.queuePendingRelayRevokes(args.createdByDeviceId)
-    ) {
+    const rotate =
+      args.rotate ||
+      switchingPendingPolicy ||
+      (pending != null && pending.deviceId === args.rotateFromDeviceId)
+    if (rotate && !this.queuePendingRelayRevokes(args.createdByDeviceId)) {
       return pairingUnavailable(
         'device_registry_unavailable',
         'Could not persist Relay cleanup before rotating the pairing code.'
       )
     }
-    const direct = this.host.createDirectOffer({
-      ...args,
-      rotate: args.rotate || switchingPendingPolicy
-    })
+    const direct = this.host.createDirectOffer({ ...args, rotate })
     if (!direct.available) {
       return direct
     }
