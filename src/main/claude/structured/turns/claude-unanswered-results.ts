@@ -1,5 +1,6 @@
 import type { BackgroundTaskAnswers } from '#shared/agent-status/child-work/agent-background-work'
 import type { AgentChildWorkEvidence } from '#shared/agent-status/child-work/agent-status-child-work-evidence'
+import { readClaudeTaskNotification } from '#shared/agent-hook-listener/providers/claude/background-tasks/claude-task-notification-text'
 import {
   taskAliasId,
   terminalClaudeTaskRunState
@@ -69,12 +70,13 @@ export class ClaudeUnansweredResults {
     const root = launch && this.origins.rootOf(launch)
     if (!run) {
       // An untagged notification cannot claim a different task's queued reply.
-      const origin =
-        root && [...this.pending.values()].every((task) => this.rootOf(task) === root)
-          ? root
-          : undefined
+      const origin = this.soleOrigin(root)
       this.turn.ensureOpen(frame, claudeStreamTurnSource(frame), at, origin)
-      if (ending && (!origin || origin !== this.resumed?.originTurnItemId)) {
+      if (
+        ending &&
+        this.pending.size > 0 &&
+        (!origin || origin !== this.resumed?.originTurnItemId)
+      ) {
         this.setReplyOrigin(undefined)
       }
       return
@@ -91,10 +93,6 @@ export class ClaudeUnansweredResults {
     ) {
       return
     }
-    if (this.resumed?.originTurnItemId && this.resumed.originTurnItemId !== root) {
-      this.setReplyOrigin(undefined)
-    }
-    // Wait for actual output before opening a turn. A notification can be folded or skipped.
     const call = taskAliasId(frame.tool_use_id) ?? task?.toolUseId
     const previous = this.pending.get(run)
     if (previous) {
@@ -105,10 +103,34 @@ export class ClaudeUnansweredResults {
     }
     this.heardAt = performance.now()
     this.changed = true
+    this.turn.ensureOpen(frame, claudeStreamTurnSource(frame), at, this.soleOrigin(root))
+  }
+
+  private soleOrigin(root: string | undefined): string | undefined {
+    return [...this.pending.values()].every((task) => this.rootOf(task) === root) ? root : undefined
   }
 
   private rootOf(task: Pending): string | undefined {
     return task.launch && this.origins.rootOf(task.launch)
+  }
+
+  /** Monitor lines have no run id. Their text names the task. */
+  private sharesReplyOrigin(content: readonly unknown[]): boolean {
+    const scope = this.turn.turnScope
+    return (
+      content.length > 0 &&
+      content.every((part) => {
+        const text = claudeText(claudeRecord(part)?.text)
+        const task = text && readClaudeTaskNotification(text)?.taskId
+        const launch = task && this.origins.launchOf(task, this.invocations.get(task)?.toolUseId)
+        const root = launch && this.origins.rootOf(launch)
+        return (
+          root &&
+          ((scope.kind === 'turn' && root === scope.turnItemId) ||
+            root === (this.resumed?.originTurnItemId ?? this.soleOrigin(root)))
+        )
+      })
+    )
   }
 
   private setReplyOrigin(root: string | undefined): void {
@@ -143,10 +165,11 @@ export class ClaudeUnansweredResults {
     const run = origin?.kind === 'task-notification' ? taskAliasId(origin.runId) : undefined
     const matched = run ? this.pending.get(run) : undefined
     if (frame.type === 'user') {
+      const content = readClaudeMessageEnvelope(frame)?.content ?? []
       // A foreground call takes its own result. A folded notification shares this turn's reply.
       if (matched) {
         matched.merged = true
-      } else if (origin?.kind === 'task-notification') {
+      } else if (origin?.kind === 'task-notification' && !this.sharesReplyOrigin(content)) {
         this.setReplyOrigin(undefined)
       }
       // A late background launch receipt only confirms the start.
@@ -154,7 +177,6 @@ export class ClaudeUnansweredResults {
       if (receipt?.isAsync === true || receipt?.backgroundTaskId || receipt?.taskId) {
         return
       }
-      const content = readClaudeMessageEnvelope(frame)?.content ?? []
       const calls = content.map((part) => claudeToolResultId(claudeRecord(part)))
       for (const [id, task] of this.pending) {
         if (task.call && calls.includes(task.call)) {
@@ -184,17 +206,21 @@ export class ClaudeUnansweredResults {
     if (!run && !userInput && !roots.size) {
       return
     }
+    const scope = this.turn.turnScope
+    if (scope.kind === 'turn') {
+      // Work this turn launched is part of its own reply.
+      roots.delete(scope.turnItemId)
+    }
     const [candidate] = roots
     const prior = this.turn.isOpen && this.resumed?.originTurnItemId
     const root =
       matched && roots.size === 1 && !userInput && (!prior || prior === candidate)
         ? candidate
         : undefined
-    const scope = this.turn.turnScope
     // A mixed answer cannot be sent to a bot, and earlier prose cannot stand in for it.
     if (scope.kind === 'turn' && (!root || !this.resumed)) {
       for (const id of roots) {
-        if (id && id !== scope.turnItemId) {
+        if (id) {
           this.unattributedFor ??= new Set()
           this.unattributedFor.add(id)
         }
