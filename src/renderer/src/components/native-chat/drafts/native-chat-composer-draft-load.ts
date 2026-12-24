@@ -1,7 +1,7 @@
 // Preserve pre-hydration edits and replay appends on top of loaded drafts plus the unload journal.
 
-import { restoreDraftAudio } from './native-chat-audio-references'
-import { noteRestoredNativeChatDraft } from './native-chat-draft-attachment-staging'
+import { restoreDraftAttachments } from './native-chat-audio-references'
+import { recoverLoadedLaunchDrafts } from './native-chat-launch-draft-recovery'
 import { joinPaneDrafts } from './native-chat-pane-draft-rebase'
 import {
   pendingPaneEdit,
@@ -190,8 +190,7 @@ function applyLoaded(
       continue
     }
     noteSavedPaneDraft(scopeKey, draft.owner, stored.savedAt)
-    noteRestoredNativeChatDraft(scopeKey, draft)
-    restoreDraftAudio(scopeKey, draft)
+    restoreDraftAttachments(scopeKey, draft)
     reconcileRestoredImageChecks(scopeKey, draft.images, records.get(scopeKey)?.images ?? [])
     installNativeChatDraftRecord(
       scopeKey,
@@ -251,7 +250,7 @@ export function installMovedPaneDraft(
   })
   dirtyScopes.add(from)
   dirtyScopes.add(to)
-  noteRestoredNativeChatDraft(to, merged)
+  restoreDraftAttachments(to, merged)
   reconcileRestoredImageChecks(to, merged.images, current?.images ?? [])
   installNativeChatDraftRecord(to, merged)
   notifyScope(to)
@@ -296,7 +295,10 @@ export function hydrateNativeChatComposerDrafts(): Promise<void> {
     )
     const storage = nativeChatComposerDraftStorage()
     const receipts = new Map<string, number>()
-    applyLoaded(await storage.loadAll(receipts), readAtSequence, journal, receipts)
+    const loaded = await storage.loadAll(receipts)
+    const launches = load.deletionsBeforeLoad.length ? undefined : journal
+    applyLoaded(loaded, readAtSequence, journal, receipts)
+    await recoverLoadedLaunchDrafts(launches, receipts)
     if (receipts.size) {
       const stale = expiredPaneDraftReceipts(receipts, journal)
       if (stale.length) {

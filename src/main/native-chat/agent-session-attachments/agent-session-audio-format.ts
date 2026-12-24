@@ -1,6 +1,6 @@
 import type { FileHandle } from 'node:fs/promises'
-import { locateMoovBox } from '../../../shared/file-preview/mp4/mp4-boxes'
-import { parseMp4Movie } from '../../../shared/file-preview/mp4/mp4-movie-parser'
+import { locateMoovBox } from '#shared/file-preview/mp4/mp4-boxes'
+import { parseMp4Movie } from '#shared/file-preview/mp4/mp4-movie-parser'
 
 function layerThreeFrameLength(header: Buffer): number {
   const version = (header[1] >> 3) & 3

@@ -89,6 +89,10 @@ export function uploadResultFailureError(res: PathResult, sourcePath: string): E
 }
 export const oldHostUploadError = (notice: string) =>
   hostAnsweredUploadError(notice, { kind: 'old-host' })
+export type PreparedStagedInput<T> = T & {
+  audioRefs?: readonly ChatAttachmentSpan[]
+  pickedAudio?: readonly ChatAttachmentSpan[]
+}
 export function rewriteUploadedStagedInput<
   T extends {
     text: string
@@ -100,7 +104,7 @@ export function rewriteUploadedStagedInput<
   uploaded: ReadonlyMap<string, string>,
   pickedAudio?: readonly ChatAttachmentSpan[],
   codexAudio = false
-): T & { audioRefs?: readonly ChatAttachmentSpan[]; pickedAudio?: readonly ChatAttachmentSpan[] } {
+): PreparedStagedInput<T> {
   const remaining: ChatAttachmentSpan[] = []
   const audioRefs: ChatAttachmentSpan[] = []
   const restored = new Map(input.audioRefs?.map((span) => [span.start, span.path]))

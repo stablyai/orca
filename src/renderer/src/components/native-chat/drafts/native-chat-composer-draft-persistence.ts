@@ -1,8 +1,8 @@
 // Persist whole memory records, journal unconfirmed changes on unload, and adopt other windows’ confirmed writes.
 
-import { noteRestoredNativeChatDraft } from './native-chat-draft-attachment-staging'
-import { withDraftAudio, restoreDraftAudio } from './native-chat-audio-references'
+import { withDraftAudio, restoreDraftAttachments } from './native-chat-audio-references'
 import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
+import * as launches from './native-chat-launch-draft-checkpoint'
 import { savedForm } from './native-chat-composer-draft-saved-form'
 import {
   dirtyScopes,
@@ -42,6 +42,7 @@ const inFlight = new Set<Promise<boolean>>()
 // Per scope, the writes not yet settled: each resolves true once committed, false when refused.
 const scopeWrites = new Map<string, Set<Promise<boolean>>>()
 let channel: BroadcastChannel | null = null
+export const broadcastDraft = (scopeKey: string) => channel?.postMessage({ scopeKey })
 
 export {
   isKeptLocalPaste,
@@ -56,6 +57,7 @@ function confirm(
   paneEdits.paneWrites.delete(change)
   if (unconfirmed.get(scopeKey) === change) {
     unconfirmed.delete(scopeKey)
+    launches.confirmLaunchDraftWrite(scopeKey, change.draft && change.draft.launchReceipt)
     paneEdits.replayedPaneEdits.delete(scopeKey)
     if (refusedScopes.delete(scopeKey)) {
       notifyScope(scopeKey)
@@ -63,7 +65,7 @@ function confirm(
   }
   const ids = change.transfer ? [...(replayIds ?? []), change.transfer.id] : replayIds
   pruneNativeChatComposerDraftJournal(scopeKey, change.at, ids)
-  channel?.postMessage({ scopeKey })
+  broadcastDraft(scopeKey)
   if (paneDrafts.confirmDraftRemovals(scopeKey, change, channel)) {
     flushNativeChatComposerDrafts()
   }
@@ -84,6 +86,7 @@ function refuse(scopeKey: string, change: UnconfirmedDraftChange, error: unknown
   }
   unconfirmed.delete(scopeKey)
   dirtyScopes.add(scopeKey)
+  launches.journalRefusal(scopeKey, change, journalNativeChatComposerDraftChanges)
   markScopeRefused(scopeKey, error)
 }
 
@@ -105,15 +108,19 @@ function persist(scopeKey: string): void {
   }
   unconfirmed.set(scopeKey, change)
   const storage = nativeChatComposerDraftStorage()
+  const receipt = draft?.launchReceipt ?? launches.pendingLaunchReceipts.get(scopeKey)
   const write =
     change.retire || replay
       ? writeMovedPaneDraft(scopeKey, change, replay)
       : draft
-        ? storage.write(scopeKey, draft, paneEdits.firstPaneDraftWrite(record))
-        : storage.remove([scopeKey])
+        ? storage.write(scopeKey, draft, receipt ?? paneEdits.firstPaneDraftWrite(record))
+        : receipt
+          ? storage.update(scopeKey, () => null, [], [receipt])
+          : storage.remove([scopeKey])
   const written = write.then(
     () => {
-      confirm(scopeKey, change, replay && [...replay.steps.keys()])
+      const ids = replay ? [...replay.steps.keys()] : !retire && receipt ? [receipt] : undefined
+      confirm(scopeKey, change, ids)
       return true
     },
     (error: unknown) => {
@@ -145,7 +152,7 @@ export function flushNativeChatComposerDrafts(): void {
     flushTimer = null
   }
   for (const scopeKey of dirtyScopes) {
-    if (deferredRemovals.has(scopeKey)) {
+    if (deferredRemovals.has(scopeKey) || launches.recoveringChats.has(scopeKey)) {
       continue
     }
     dirtyScopes.delete(scopeKey)
@@ -156,14 +163,14 @@ export function flushNativeChatComposerDrafts(): void {
 /** Storage settles asynchronously; journal unconfirmed and refused writes synchronously before the window leaves. */
 function journalUnconfirmed(): void {
   flushNativeChatComposerDrafts()
-  journalNativeChatComposerDraftChanges(unconfirmed)
+  const changes = new Map(unconfirmed)
+  for (const scope of dirtyScopes) {
+    launches.recoveringChats.get(scope)?.save(changes)
+  }
+  journalNativeChatComposerDraftChanges(changes)
 }
 
-function journalWhenHidden(): void {
-  if (document.visibilityState === 'hidden') {
-    journalUnconfirmed()
-  }
-}
+const journalWhenHidden = () => document.visibilityState === 'hidden' && journalUnconfirmed()
 
 function installFlushOnHide(): void {
   if (
@@ -185,23 +192,20 @@ function appendBeforeLoad(scopeKey: string, append: DraftAppend): void {
   load.appendSequence += 1
   const entry: AppendBeforeLoad = { sequence: load.appendSequence, append, committed: false }
   load.appendsBeforeLoad.set(scopeKey, [...(load.appendsBeforeLoad.get(scopeKey) ?? []), entry])
-  const { owner, savedAt: appendedAt = 0 } = records.get(scopeKey) ?? {}
-  const empty: StoredNativeChatComposerDraft = { text: '', images: [], savedAt: 0 }
+  const { owner, savedAt: appendedAt = 0, launchReceipt } = records.get(scopeKey) ?? {}
+  const merge = (stored: unknown) => {
+    const base = parseStoredNativeChatComposerDraft(stored)
+    const next = append({ text: '', images: [], savedAt: 0, owner, ...base })
+    return savedForm(withDraftAudio(scopeKey, { ...next, savedAt: nextSavedAt() }))
+  }
   const written = nativeChatComposerDraftStorage()
-    .update(scopeKey, (stored) => {
-      const base = parseStoredNativeChatComposerDraft(stored) ?? empty
-      return savedForm(
-        withDraftAudio(scopeKey, {
-          ...append({ ...base, ...(base.owner || !owner ? {} : { owner }) }),
-          savedAt: nextSavedAt()
-        })
-      )
-    })
+    .update(scopeKey, merge, [], launchReceipt ? [launchReceipt] : [])
     .then(
       () => {
         entry.committed = true
+        launches.confirmLaunchDraftWrite(scopeKey, launchReceipt)
         pruneNativeChatComposerDraftJournal(scopeKey, appendedAt)
-        channel?.postMessage({ scopeKey })
+        broadcastDraft(scopeKey)
         if (paneDrafts.confirmDraftRemovals(scopeKey, { at: appendedAt }, channel)) {
           flushNativeChatComposerDrafts()
         }
@@ -265,15 +269,10 @@ function adoptForeignChange(message: unknown): void {
         return
       }
       const draft = parseStoredNativeChatComposerDraft(value)
-      noteRestoredNativeChatDraft(scopeKey, draft ?? undefined)
-      if (draft) {
-        reconcileRestoredImageChecks(scopeKey, draft.images, records.get(scopeKey)?.images ?? [])
-        restoreDraftAudio(scopeKey, draft)
-        installNativeChatDraftRecord(scopeKey, draft)
-      } else {
-        installNativeChatDraftRecord(scopeKey)
-        reconcileRestoredImageChecks(scopeKey, [])
-      }
+      const before = records.get(scopeKey)
+      restoreDraftAttachments(scopeKey, draft)
+      reconcileRestoredImageChecks(scopeKey, draft?.images ?? [], before?.images ?? [])
+      installNativeChatDraftRecord(scopeKey, draft ?? undefined)
       notifyScope(scopeKey)
     })
     .catch(() => {})
@@ -325,6 +324,7 @@ export function resetNativeChatComposerDraftPersistenceForTests(): void {
     window.removeEventListener('beforeunload', journalUnconfirmed)
     document.removeEventListener('visibilitychange', journalWhenHidden)
   }
+  launches.resetLaunchDraftRecoveryForTests()
   inFlight.clear()
   scopeWrites.clear()
 }

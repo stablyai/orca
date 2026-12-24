@@ -312,6 +312,39 @@ describe('telegram albums', () => {
     expect(delivered.map((d) => filesIn(d.prompt))).toEqual([[a1], [b1, b2], [a2]])
   })
 
+  it('hands over a late item of an answered album once when Orca restarts before it arrives', async () => {
+    const b1 = sendItem('b', { caption: '@scout_bot compare' })
+    const a1 = sendItem('a', { chat: DM })
+    await polled(a1)
+    const b2 = sendItem('b')
+    await deliveries(1)
+    await stopHost(hosts[0]!)
+    // The other album still arriving makes Telegram send the answered item again.
+    expect(hosts[0]!.stateStore.getOffset(BOT_ID)).toBeLessThanOrEqual(10)
+
+    const late = [sendItem('a', { chat: DM, caption: 'and these' }), sendItem('a', { chat: DM })]
+    const rerun = await startHost()
+    await allHandled(rerun)
+    expect(delivered.map((d) => filesIn(d.prompt))).toEqual([[a1], [b1, b2], late])
+    expect(delivered[2]!.prompt).toContain('and these')
+  })
+
+  it('hands over a whole album after a restart when Orca quit while downloading it', async () => {
+    const getFile = vi.spyOn(hosts[0]!.getClient(BOT_ID)!, 'getFile').mockImplementationOnce(
+      (_id, signal) =>
+        new Promise((_resolve, reject) => {
+          signal?.addEventListener('abort', () => reject(new Error('stopped')))
+        })
+    )
+    const album = [sendItem('a', { chat: DM }), sendItem('a', { chat: DM })]
+    await vi.waitFor(() => expect(getFile).toHaveBeenCalled(), { timeout: 5_000 })
+    await stopHost(hosts[0]!)
+    expect(delivered).toEqual([])
+
+    await allHandled(await startHost())
+    expect(delivered.map((d) => filesIn(d.prompt))).toEqual([album])
+  })
+
   it('retries a whole album after a failed start', async () => {
     failStarts = 1
     const first = sendItem('a', { chat: DM })

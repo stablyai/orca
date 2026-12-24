@@ -12,7 +12,7 @@ import {
   type WorktreeCreationRequest
 } from '@/lib/workspace/creation/pending-worktree-creation'
 import { projectPendingStructuredWorktreeRequest } from '@/lib/workspace/creation/pending-worktree-structured-request'
-import { snapshotCrossWindowComposerDraft } from '@/lib/workspace/creation/worktree-creation-cross-window-input-sync'
+import { snapshotCrossWindowComposerDraft } from '@/components/native-chat/drafts/native-chat-cross-window-draft'
 import type { WorktreeStartupPayload } from '@/lib/workspace/creation/worktree-startup-payload'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import {

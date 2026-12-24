@@ -1,20 +1,20 @@
 import { combinedQueueBody } from '../../../native-chat/agent-session-journal/journal-domain-queue-batch-body'
-import { nativeChatAttachmentSpans } from '../../../../shared/native-chat/attachments/native-chat-text-attachment-references'
+import { nativeChatAttachmentSpans } from '#shared/native-chat/attachments/native-chat-text-attachment-references'
 import { matchesAudioFormat } from '../../../native-chat/agent-session-attachments/agent-session-audio-format'
 import {
   queuedMessageEditableText,
   queuedMessageWithEdit
-} from '../../../../shared/native-chat/input/queued-messages/queued-message-edit'
+} from '#shared/native-chat/input/queued-messages/queued-message-edit'
 import { withRideAlong } from '../../../native-chat/agent-session-wire/structured-agent-session-automation-results'
-import { withStoppedHistory } from '../../../../shared/agent-session/lifecycle/stopping/agent-session-stopped-history'
+import { withStoppedHistory } from '#shared/agent-session/lifecycle/stopping/agent-session-stopped-history'
 import { open, mkdtemp, rm, writeFile, truncate } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
 import { AgentSessionAttachmentStore } from '../../../native-chat/agent-session-attachments/agent-session-attachment-store'
-import { SendBody } from '../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-message-params'
-import { structuredAgentSessionSendBody } from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
-import { formatNativeChatFileReference } from '../../../../shared/native-chat/input/composer/agent-image-paste'
+import { SendBody } from '#shared/rpc-contract/structured-agent-session/structured-agent-session-message-params'
+import { structuredAgentSessionSendBody } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
+import { formatNativeChatFileReference } from '#shared/native-chat/input/composer/agent-image-paste'
 import { codexMessageBlocks } from '../items/codex-structured-item-translation'
 import { turnInputFor } from './codex-structured-message-options'
 

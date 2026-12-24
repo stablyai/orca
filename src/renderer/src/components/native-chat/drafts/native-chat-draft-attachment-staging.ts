@@ -1,5 +1,5 @@
 import { captureLocalAudio } from './native-chat-local-audio-upload'
-import type { ChatAttachmentSpan } from '../../../../../shared/native-chat/attachments/native-chat-text-attachment-references'
+import type { PreparedStagedInput } from './native-chat-staged-upload-failure'
 import { nativeChatTextAttachmentParts } from '../../../../../shared/native-chat/attachments/native-chat-text-attachment-references'
 import type { NativeChatRuntimeSessionAttachmentOwner } from '../attachments/uploads/native-chat-attachment-owner'
 import type { NativeChatComposerDraft } from './native-chat-composer-draft-storage'
@@ -10,6 +10,7 @@ import * as queue from './native-chat-staged-upload-queue'
 export {
   addRestoredNativeChatDraftImages,
   hasRestoredNativeChatDraftPaths,
+  isRestoredNativeChatDraftPath,
   isNativeChatStagedFileInScope,
   noteRestoredNativeChatDraft,
   noteRestoredNativeChatHeldImages,
@@ -240,7 +241,7 @@ stagedUploads.setNativeChatStagedUploadRetryHandler(
 export function captureNativeChatStagedInput(
   scope: string,
   input?: NativeChatStagedInput,
-  pickedAudio?: readonly ChatAttachmentSpan[]
+  pickedAudio?: stagedUploads.StagedUploadPrepareControls['pickedAudio']
 ) {
   let files = staged.get(scope)
   let released = false
@@ -271,9 +272,7 @@ export function captureNativeChatStagedInput(
       input: T,
       session: { sessionId: string; runtimeEnvironmentId: string | null; worktreeId?: string },
       controls?: stagedUploads.StagedUploadPrepareControls
-    ): Promise<
-      T & { audioRefs?: readonly ChatAttachmentSpan[]; pickedAudio?: readonly ChatAttachmentSpan[] }
-    > => {
+    ): Promise<PreparedStagedInput<T>> => {
       const options = { ...controls, pickedAudio }
       if (!session.runtimeEnvironmentId) {
         return local.prepare(input, session.sessionId, options)

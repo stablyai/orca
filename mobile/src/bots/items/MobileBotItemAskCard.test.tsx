@@ -14,8 +14,8 @@ import {
   MobileDictationLiveContext,
   type MobileDictationLive
 } from '../../dictation/mobile-dictation-live-context'
-import { createMobileDictationMeter } from '../../hooks/mobile-dictation-meter'
-import type { UseMobileDictationResult } from '../../hooks/mobile-dictation-session-state'
+import { createMobileDictationMeter } from '../../dictation/recording/mobile-dictation-meter'
+import type { UseMobileDictationResult } from '../../dictation/recording/mobile-dictation-session-state'
 import { captureMobileNativeChatTextDestination } from '../../session/native-chat/composer/drafts/mobile-native-chat-draft-inputs'
 import type { MobileNativeChatMicProps } from '../../session/native-chat/composer/dictation/MobileNativeChatComposerMic'
 import { BotItemCommentMicContext } from './bot-item-comment-mic'

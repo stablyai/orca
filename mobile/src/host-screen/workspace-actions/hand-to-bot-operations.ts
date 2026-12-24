@@ -9,7 +9,7 @@ import {
 import type { RpcSendParams } from '../../../../src/shared/rpc-contract/rpc-send-params'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../src/shared/execution-host/execution-host'
 import { folderWorkspaceKey } from '../../../../src/shared/workspace/identity/workspace-scope'
-import type { ListedBot } from '../../bots/host-bots-operations'
+import type { ListedBot } from '../../bots/core/host-bots-operations'
 import { translate } from '../../i18n/mobile-i18n'
 import { isRpcDeliveryUnknown } from '../../transport/rpc/rpc-delivery-ambiguity'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../../transport/rpc/rpc-operation'

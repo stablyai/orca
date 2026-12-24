@@ -176,6 +176,9 @@ export function addRestoredNativeChatDraftImages(scope: string, paths: readonly 
   restoredDraftPaths.set(scope, dest)
 }
 
+export const isRestoredNativeChatDraftPath = (scope: string, path: string): boolean =>
+  restoredDraftPaths.get(scope)?.has(path) ?? false
+
 export const hasRestoredNativeChatDraftPaths = (scope: string): boolean =>
   (restoredDraftPaths.get(scope)?.size ?? 0) > 0 || (restoredHeldPaths.get(scope)?.size ?? 0) > 0
 

@@ -1,4 +1,4 @@
-import { agentSessionDraftText } from '../../../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
+import { agentSessionDraftText } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
 import type { JSONContent } from '@tiptap/react'
 import {
   nativeChatReplyTargetFromSentText,

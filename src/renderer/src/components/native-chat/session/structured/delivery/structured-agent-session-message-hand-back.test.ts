@@ -3,27 +3,27 @@ import {
   reserveStructuredAgentSessionSend,
   resetStructuredAgentSessionSendsForTests
 } from './structured-agent-session-message-sender'
-import { hydrateNativeChatComposerDrafts } from '../../../drafts/native-chat-composer-draft-load'
-import { nativeChatComposerDraftWritesSettled } from '../../../drafts/native-chat-composer-draft-persistence'
+import { hydrateNativeChatComposerDrafts } from '@/components/native-chat/drafts/native-chat-composer-draft-load'
+import { nativeChatComposerDraftWritesSettled } from '@/components/native-chat/drafts/native-chat-composer-draft-persistence'
 import {
   captureNativeChatStagedInput,
   stageNativeChatDraftFile,
   reconcileNativeChatStagedDraft,
   detachNativeChatStagedFiles,
   isNativeChatStagedFileInScope
-} from '../../../drafts/native-chat-draft-attachment-staging'
+} from '@/components/native-chat/drafts/native-chat-draft-attachment-staging'
 import {
   createMemoryNativeChatComposerDraftStorage,
   setNativeChatComposerDraftStorageForTests
-} from '../../../drafts/native-chat-composer-draft-storage'
-import { nativeChatAttachmentSpans } from '../../../../../../../shared/native-chat/attachments/native-chat-text-attachment-references'
-import { structuredAgentSessionSendBody } from '../../../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
-import { stagedInputPaths } from '../../../drafts/native-chat-staged-upload-queue'
-import { rewriteUploadedStagedInput } from '../../../drafts/native-chat-staged-upload-failure'
+} from '@/components/native-chat/drafts/native-chat-composer-draft-storage'
+import { nativeChatAttachmentSpans } from '#shared/native-chat/attachments/native-chat-text-attachment-references'
+import { structuredAgentSessionSendBody } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
+import { stagedInputPaths } from '@/components/native-chat/drafts/native-chat-staged-upload-queue'
+import { rewriteUploadedStagedInput } from '@/components/native-chat/drafts/native-chat-staged-upload-failure'
 import {
   pickedAudioFiles,
   captureComposerFiles
-} from '../../../drafts/native-chat-audio-references'
+} from '@/components/native-chat/drafts/native-chat-audio-references'
 import type { JSONContent } from '@tiptap/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { FILE_REFERENCE_NODE } from '../../../composer/editor/native-chat-prompt-document-text'

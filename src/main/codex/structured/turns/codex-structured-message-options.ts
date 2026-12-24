@@ -1,4 +1,4 @@
-import { AGENT_SESSION_ATTACHMENT_MAX_BYTES } from '../../../../shared/agent-session/agent-session-attachments'
+import { AGENT_SESSION_ATTACHMENT_MAX_BYTES } from '#shared/agent-session/agent-session-attachments'
 import { isCodexAppServerUnsupportedError } from '../../app-server/codex-app-server-request-error'
 import { getAgentSessionAttachmentStore } from '../../../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
 import { listCodexModelPages } from '../catalog/codex-structured-model-catalog'
@@ -21,7 +21,6 @@ import { captureCodexMessageCompilerInputs } from '../catalog/codex-structured-s
 import {
   CODEX_MESSAGE_CONTROL_KEYS,
   compileCodexMessageOptions,
-  codexMessageInputOptions,
   type StructuredMessageSteeringInputs
 } from '../../../../shared/agent-session/options/codex-message-compiler'
 
@@ -34,30 +33,6 @@ export async function resolvedCodexMessageOptions(
     return undefined
   }
   return compileCodexMessageOptions(captureCodexMessageCompilerInputs(session), choices)
-}
-
-/** Intent belongs to this exact acquisition; catalog/readback differences are not send barriers. */
-export function readCodexAppliedInputOptions(
-  session: CodexSession | undefined,
-  input: {
-    fence: number
-    acquisitionGeneration: string | null
-    next: AgentSessionExecutionOptions | undefined
-  }
-): { active: AgentSessionExecutionOptions; next: AgentSessionExecutionOptions } | null {
-  if (
-    !session ||
-    session.ended ||
-    session.connection.closed ||
-    session.fence !== input.fence ||
-    session.acquisitionGeneration !== input.acquisitionGeneration ||
-    !session.appliedTurnInputOptions
-  ) {
-    return null
-  }
-  const active = session.appliedTurnInputOptions
-  const requested = input.next ?? Object.fromEntries(session.options)
-  return { active, next: codexMessageInputOptions(requested, active, session.appliedTurnOptions) }
 }
 
 /** An exact child-bound observation, with candidate-independent compiler inputs. */
@@ -88,7 +63,8 @@ export function readCodexMessageSteeringInputs(
       defaults,
       active: { ...session.appliedTurnOptions },
       activeInput: { ...session.appliedTurnInputOptions }
-    }
+    },
+    ...(session.writingAnswer ? { writingAnswer: true as const } : {})
   }
 }
 

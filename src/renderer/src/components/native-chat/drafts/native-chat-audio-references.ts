@@ -1,13 +1,12 @@
 import {
-  restoredDraftPaths,
-  addRestoredNativeChatDraftImages
-} from './native-chat-staged-upload-queue'
-import {
   projectAgentReferences,
   promptHasAgentReferences
 } from '../composer/pickers/native-chat-agent-reference-send'
-import { AGENT_SESSION_AUDIO_UPLOADS_RUNTIME_CAPABILITY } from '../../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
+import { AGENT_SESSION_AUDIO_UPLOADS_RUNTIME_CAPABILITY } from '#shared/agent-session/capabilities/agent-session-runtime-capabilities'
 import {
+  addRestoredNativeChatDraftImages,
+  noteRestoredNativeChatDraft,
+  isRestoredNativeChatDraftPath,
   isNativeChatStagedFileInScope,
   stageNativeChatDraftFile,
   hasNativeChatStagedFiles,
@@ -26,13 +25,13 @@ import { structuredAgentSessionIdOfDraftScope } from './native-chat-draft-scope'
 import {
   CODEX_AUDIO_FILE,
   isAgentSessionAttachmentStorePath
-} from '../../../../../shared/agent-session/agent-session-attachments'
+} from '#shared/agent-session/agent-session-attachments'
 import {
   isAbsoluteChatPath,
   nativeChatAttachmentSpans,
   type ChatAttachmentSpan
-} from '../../../../../shared/native-chat/attachments/native-chat-text-attachment-references'
-import { formatNativeChatFileReference } from '../../../../../shared/native-chat/input/composer/agent-image-paste'
+} from '#shared/native-chat/attachments/native-chat-text-attachment-references'
+import { formatNativeChatFileReference } from '#shared/native-chat/input/composer/agent-image-paste'
 
 function audioDocument(
   paragraphs: JSONContent[],
@@ -150,8 +149,12 @@ function savedDraftAudio(scope: string, draft: StoredNativeChatComposerDraft) {
     )
 }
 
-export function restoreDraftAudio(scope: string, draft: StoredNativeChatComposerDraft) {
-  if (draft.stagedAudio?.scope === scope) {
+export function restoreDraftAttachments(
+  scope: string,
+  draft?: StoredNativeChatComposerDraft | null
+) {
+  noteRestoredNativeChatDraft(scope, draft ?? undefined)
+  if (draft?.stagedAudio?.scope === scope) {
     const paths = savedDraftAudio(scope, draft)
     addRestoredNativeChatDraftImages(scope, paths)
     for (const path of paths) {
@@ -164,13 +167,12 @@ export function checkDraftAudio(
   scope: string,
   picked: readonly ChatAttachmentSpan[]
 ): Promise<boolean> | undefined {
-  const restored = restoredDraftPaths.get(scope)
   const paths = new Set<string>()
   for (const { path } of picked) {
     if (!isNativeChatStagedFileInScope(scope, path)) {
       return Promise.resolve(false)
     }
-    if (restored?.has(path)) {
+    if (isRestoredNativeChatDraftPath(scope, path)) {
       paths.add(path)
     }
   }

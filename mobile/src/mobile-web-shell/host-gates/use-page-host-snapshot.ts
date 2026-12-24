@@ -143,7 +143,7 @@ export function usePageHostSnapshot(
       if (dropped.length > 0) {
         console.warn('[web-shell] a stored value is too large for the page', { keys: dropped })
       }
-      // Tell the page which oversized values are missing so it cannot replace unseen contents (ruling 33.6).
+      // Tell the page which oversized values are missing so it cannot replace unseen contents.
       return { storage: entries, storageOversize: oversize }
     }, [hostId, routePathname]),
     refreshStorage,

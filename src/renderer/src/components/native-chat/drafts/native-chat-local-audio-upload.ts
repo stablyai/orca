@@ -1,11 +1,11 @@
 import { basename } from '@/lib/path'
-import { MAX_FILE_RANGE_READ_BYTES } from '../../../../../shared/file-content/file-range-read'
+import { MAX_FILE_RANGE_READ_BYTES } from '#shared/file-content/file-range-read'
 import {
   CODEX_AUDIO_FILE,
   AGENT_SESSION_ATTACHMENT_MAX_BYTES,
   type AgentSessionAttachmentUploadCommitResult,
   type AgentSessionAttachmentUploadStartResult
-} from '../../../../../shared/agent-session/agent-session-attachments'
+} from '#shared/agent-session/agent-session-attachments'
 import { rewriteUploadedStagedInput } from './native-chat-staged-upload-failure'
 import type { StagedUploadPrepareControls } from './native-chat-staged-uploads'
 import type { NativeChatStagedInput } from './native-chat-draft-attachment-staging'

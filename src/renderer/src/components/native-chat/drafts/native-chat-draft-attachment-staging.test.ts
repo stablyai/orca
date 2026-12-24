@@ -3,9 +3,9 @@ import {
   takeBackLegacyStructuredLaunchPrompts
 } from '@/lib/agent-session/launch/structured-agent-session-staged-prompt'
 import { settleStructuredAgentLaunchPrompt } from '@/lib/agent-session/launch/structured-agent-session-launch-prompt'
-import { nativeChatAttachmentSpans } from '../../../../../shared/native-chat/attachments/native-chat-text-attachment-references'
+import { nativeChatAttachmentSpans } from '#shared/native-chat/attachments/native-chat-text-attachment-references'
 import { serializeNativeChatAgentReferences } from '../composer/pickers/native-chat-agent-reference-send'
-import { agentReferenceToken } from '../../../../../shared/orchestration/mailbox/orchestration-agent-reference'
+import { agentReferenceToken } from '#shared/orchestration/mailbox/orchestration-agent-reference'
 import { captureComposerFiles, pickedAudioFiles } from './native-chat-audio-references'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type {

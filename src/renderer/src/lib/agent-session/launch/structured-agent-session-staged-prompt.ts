@@ -1,5 +1,5 @@
-import { nativeChatAttachmentSpans } from '../../../../../shared/native-chat/attachments/native-chat-text-attachment-references'
-import { CODEX_AUDIO_FILE } from '../../../../../shared/agent-session/agent-session-attachments'
+import { nativeChatAttachmentSpans } from '#shared/native-chat/attachments/native-chat-text-attachment-references'
+import { CODEX_AUDIO_FILE } from '#shared/agent-session/agent-session-attachments'
 import { structuredAgentSessionSendBody } from '../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import type { StructuredAgentSessionFirstMessage } from '../../../../../shared/agent-session/lifecycle/operations/structured-agent-session-create'
 import { handBackStructuredAgentSessionMessage } from '@/components/native-chat/session/structured/delivery/structured-agent-session-message-hand-back'

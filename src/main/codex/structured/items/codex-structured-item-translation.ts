@@ -1,4 +1,4 @@
-import { formatNativeChatFileReference } from '../../../../shared/native-chat/input/composer/agent-image-paste'
+import { formatNativeChatFileReference } from '#shared/native-chat/input/composer/agent-image-paste'
 import {
   codexCommandOutput,
   codexDynamicToolOutput,

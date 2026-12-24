@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import {
   AGENT_SESSION_ATTACHMENT_MAX_BYTES,
   CODEX_AUDIO_FILE
-} from '../../../shared/agent-session/agent-session-attachments'
+} from '#shared/agent-session/agent-session-attachments'
 import { parseAgentSessionAttachmentStorePath } from './agent-session-attachment-references'
 
 // Journal claims also follow typed paths. Bind native input to the original upload across restarts.

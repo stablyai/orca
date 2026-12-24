@@ -1,4 +1,4 @@
-import type { ChatAttachmentSpan } from '../../../../../../../shared/native-chat/attachments/native-chat-text-attachment-references'
+import type { ChatAttachmentSpan } from '#shared/native-chat/attachments/native-chat-text-attachment-references'
 import type { AgentJournalCursor } from '../../../../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type {
   AgentJournalSkillRef,
