@@ -251,7 +251,7 @@ export function shellCommandOnlyReads(command: string): boolean {
 
 // A word the shell passes through as written: plain characters, or one whole quoted string with
 // nothing the shell would expand inside. Any other text (inner quotes, `\\`, `$`, braces) is unread.
-const WORD = /(?<=^|\s)(?:'([^']*)'|"([^"$`\\]*)"|([A-Za-z0-9._/:=@,+%^*?-]+))(?=\s|$)/g
+const WORD = /(?<=^|\s)(?:'([^']*)'|"([^"$`\\]*)"|([\p{L}\p{M}\p{N}._/:=@,+%^*?-]+))(?=\s|$)/gu
 
 /** A command's words as the program gets them, or null when the shell would change one. */
 function plainWords(part: string): { words: string[]; globbed: boolean } | null {
