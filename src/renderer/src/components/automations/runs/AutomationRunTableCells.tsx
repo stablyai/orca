@@ -1,5 +1,6 @@
 import React from 'react'
 import { cn } from '@/lib/class-names'
+import { unpricedCostLabel } from '@/components/stats/unpriced-cost-label'
 import { LIST_TABLE_SPAN_TRACKS_CLASS } from '@/lib/list-interaction/list-table-layout'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import type {
@@ -95,14 +96,21 @@ export const AutomationRunTableCells = React.memo(function AutomationRunTableCel
       />
       {automationName === undefined ? (
         <AutomationRunSpendCell
-          estimatedCostUsd={run.usage?.estimatedCostUsd}
+          estimatedCostUsd={run.usage?.estimatedCostUsd ?? null}
+          hasUnpricedModels={run.usage?.hasUnpricedModels}
           usageKnown={run.usage?.status === 'known'}
           title={getAutomationUsageStatusLabel(run.usage, t, intlLocale)}
         />
       ) : (
         <AutomationRunSpendCell
           estimatedCostUsd={run.estimatedCostUsd}
+          hasUnpricedModels={run.hasUnpricedModels}
           usageKnown={run.usageKnown}
+          title={
+            run.hasUnpricedModels
+              ? unpricedCostLabel(formatAutomationCost(run, t), run, t)
+              : undefined
+          }
         />
       )}
     </>
@@ -189,10 +197,12 @@ function AutomationRunWorkspaceCell(
 
 const AutomationRunSpendCell = React.memo(function AutomationRunSpendCell({
   estimatedCostUsd,
+  hasUnpricedModels,
   usageKnown,
   title
 }: {
-  estimatedCostUsd: number | null | undefined
+  estimatedCostUsd: number | null
+  hasUnpricedModels?: boolean
   usageKnown: boolean
   title?: string
 }): React.JSX.Element {
@@ -205,7 +215,7 @@ const AutomationRunSpendCell = React.memo(function AutomationRunSpendCell({
       )}
       title={title}
     >
-      {formatAutomationCost(estimatedCostUsd, t)}
+      {formatAutomationCost({ estimatedCostUsd, hasUnpricedModels }, t)}
     </div>
   )
 })

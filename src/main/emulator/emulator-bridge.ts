@@ -1,4 +1,5 @@
 import { platform } from 'node:os'
+import type { EmulatorKeyName } from '../../shared/emulator/emulator-key-name'
 import type { AxOrientation } from './serve-sim-ax-normalization'
 import { EmulatorError } from './emulator-errors'
 import type { EmulatorActiveSession, EmulatorSessionInfo } from './emulator-types'
@@ -94,11 +95,8 @@ export class EmulatorBridge {
     device?: string
   ): Promise<EmulatorSessionInfo | null> {
     const active = this.getActiveForWorktree(worktreeId)
-    if (!active) {
-      return null
-    }
     const backend = this.backendForActiveWorktree(worktreeId)
-    if (!backend) {
+    if (!active || !backend) {
       return null
     }
     if (device) {
@@ -179,6 +177,11 @@ export class EmulatorBridge {
   async type(text: string, opts?: EmulatorTargetOpts, paste = false): Promise<void> {
     const { backend, device } = await this.resolveTarget(opts)
     await backend.type(device, text, paste)
+  }
+
+  async key(key: EmulatorKeyName, opts?: EmulatorTargetOpts): Promise<void> {
+    const { backend, device } = await this.resolveTarget(opts)
+    await backend.key(device, key)
   }
 
   async syncKeyboardLayout(opts?: EmulatorTargetOpts): Promise<boolean> {
@@ -303,6 +306,12 @@ export class EmulatorBridge {
       'emulator_no_active',
       'No active emulator for this worktree — use orca emulator attach or open the pane'
     )
+  }
+
+  /** The worktrees whose session `kill` or `shutdown` on this target would end. */
+  async worktreesUsing(opts: EmulatorTargetOpts): Promise<string[]> {
+    const { udid } = await this.resolveTargetUdid(opts)
+    return this.sessionRegistry.worktreesOf(udid)
   }
 
   private async resolveTargetUdid(
