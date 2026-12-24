@@ -5,6 +5,7 @@ import type {
 } from '@/store/slices/workspace-cleanup/workspace-cleanup-removal'
 import { translate } from '@/i18n/i18n'
 import { getWorkspaceCleanupCandidateHostId } from '../../../../../../shared/workspace-cleanup/workspace-cleanup-host-identity'
+import { errorMessage } from '../../../../../../shared/errors/error-message'
 
 export type RemovedRows = Pick<
   WorkspaceCleanupRemoveResult,
@@ -139,7 +140,7 @@ export function createWorkspaceCleanupErrorFailure(
   candidate: WorkspaceCleanupLateSettlementCandidate & { branch?: string },
   error: unknown
 ): WorkspaceCleanupFailure {
-  const errorText = error instanceof Error ? error.message : String(error)
+  const errorText = errorMessage(error)
   return {
     worktreeId: candidate.worktreeId,
     executionHostId: getWorkspaceCleanupCandidateHostId(candidate),

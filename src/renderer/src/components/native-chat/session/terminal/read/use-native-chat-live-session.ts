@@ -10,6 +10,7 @@ import {
   replaceList
 } from '../../../../../../../shared/native-chat/transcript/streaming/native-chat-merge'
 import { mergeNativeChatLiveSession } from '../../../../../../../shared/native-chat/transcript/streaming/native-chat-live-status'
+import { errorMessage } from '../../../../../../../shared/errors/error-message'
 import {
   hasMoreNativeChatHistory,
   NATIVE_CHAT_INITIAL_LIMIT
@@ -150,7 +151,7 @@ export function useNativeChatLiveSession(
         })
         .catch((err: unknown) => {
           if (!cancelled && latestEnabled.current && !frameArrived) {
-            setRead({ phase: 'error', error: err instanceof Error ? err.message : String(err) })
+            setRead({ phase: 'error', error: errorMessage(err) })
           }
         })
     }
@@ -277,11 +278,10 @@ export function useNativeChatLiveSession(
   })
 
   // Keep status-only hook updates from rerunning the assembler.
-  const baseMessages = read.phase === 'ready' ? read.messages : EMPTY_MESSAGES
   const { assembledMessages, normalizedMessages } = useNativeChatAssembledMessages({
     agent,
     sessionId,
-    baseMessages,
+    baseMessages: read.phase === 'ready' ? read.messages : EMPTY_MESSAGES,
     appended,
     updates
   })

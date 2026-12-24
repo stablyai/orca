@@ -1,6 +1,6 @@
 import { useAppStore } from '@/store/index'
 import { closeTerminalTab } from '@/components/terminal/tab-lifecycle/terminal-tab-actions'
-import { detachTerminalLayoutLeaf } from '@/components/terminal-pane/layout/detach/terminal-layout-leaf-detach'
+import { detachTerminalLayoutLeaf } from '@/lib/terminal/layout/terminal-layout-leaf-detach'
 import { collapseParkedTerminalLeaf } from '@/components/terminal-pane/parking/output-watchers/parked-terminal-leaf-collapse'
 import {
   capturedPanesByTabId,
