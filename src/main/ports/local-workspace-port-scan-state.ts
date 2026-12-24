@@ -21,7 +21,10 @@ let metadataScanSequence = 0
 let reusedListenerKeys = new Set<string>()
 
 export type WorkspacePortScanOptions = {
+  repoId?: string
+  background?: boolean
   requireMetadata?: boolean
+  deadline?: number
   probeCache?: WorkspacePortProbeSnapshot
 }
 
@@ -29,15 +32,13 @@ export type RawListeningPort = {
   host: string
   port: number
   pid?: number
-  processName?: string
-  /** Kernel socket identity from `lsof -F d`; a new socket on the same pid:port gets a new one. */
+  /** Linux socket inode or macOS lsof device ID, to detect a rebind on the same pid:port. */
   socketId?: string
-  commandLine?: string
-  cwd?: string
-}
+} & ProcessMetadata
 
 export type ProcessMetadata = {
   processName?: string
+  creationTimeMs?: number
   commandLine?: string
   cwd?: string
 }

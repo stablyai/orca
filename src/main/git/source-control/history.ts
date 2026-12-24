@@ -12,6 +12,7 @@ import {
   gitOptionsForWorktree
 } from '../command-runner/git-runtime-options'
 import { gitExecFileAsync } from '../command-runner/git-exec-file'
+import { resolveLocalCompareBase } from './comparisons/local-compare-base'
 
 export async function getHistory(
   worktreePath: string,
@@ -24,7 +25,8 @@ export async function getHistory(
         ...(stdin !== undefined ? { stdin } : {})
       }),
     worktreePath,
-    options
+    options,
+    (baseRefId) => resolveLocalCompareBase(worktreePath, baseRefId, options)
   )
 }
 

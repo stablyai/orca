@@ -36,9 +36,11 @@ import {
 } from './native-chat-launch-draft-source'
 
 import { nativeChatPastedTextToken } from '../paste/native-chat-pasted-text-reference'
+import { isNativeChatDocumentPickedSkill } from '../composer/editor/native-chat-prompt-skill-offset'
 import {
   sameNativeChatComposerDraftDocument,
-  sameNativeChatComposerDraftImages
+  sameNativeChatComposerDraftImages,
+  samePastedTextFiles
 } from './native-chat-composer-draft-comparison'
 import { persistNativeChatComposerDraft } from './native-chat-composer-draft-persistence'
 import {
@@ -52,6 +54,8 @@ import {
   withIndependentNativeChatComposerDraft,
   withNativeChatComposerDraftAddition
 } from './native-chat-composer-draft-addition'
+import { ownerForDraftSave } from './native-chat-pane-draft-moves'
+import { rememberPaneEdit } from './native-chat-pane-draft-edits'
 import { journalNativeChatComposerDraftAddition } from './native-chat-composer-draft-journal'
 
 /** Edit scopes share input machinery but never enter draft persistence. */
@@ -111,20 +115,6 @@ export function finishNativeChatComposerSubmission(
   }
 }
 
-function samePastedTextFiles(
-  left: Readonly<Record<string, string>> | undefined,
-  right: Readonly<Record<string, string>> | undefined
-): boolean {
-  if (left === right) {
-    return true
-  }
-  const keys = Object.keys(left ?? {})
-  return (
-    keys.length === Object.keys(right ?? {}).length &&
-    keys.every((key) => right && Object.hasOwn(right, key) && left?.[key] === right[key])
-  )
-}
-
 /** Coalesce typing, persist hand-backs/clears immediately, and remove empty drafts so sent input cannot return. */
 export function updateNativeChatComposerDraft(
   reference: string,
@@ -148,11 +138,22 @@ export function updateNativeChatComposerDraft(
     : undefined
   const images = change.images ?? current.images
   const unsavedText = change.unsavedText ?? current.unsavedText
+  const candidateOrigin =
+    'skillOrigin' in change
+      ? change.skillOrigin
+      : 'document' in change && change.document === undefined && current.document !== undefined
+        ? undefined
+        : current.skillOrigin
+  const skillOrigin =
+    candidateOrigin && isNativeChatDocumentPickedSkill(candidateOrigin, text, document)
+      ? candidateOrigin
+      : undefined
   const targetSelection =
     'targetSelection' in change ? change.targetSelection : current.targetSelection
   if (
     !position &&
     targetSelection === current.targetSelection &&
+    skillOrigin === current.skillOrigin &&
     text === current.text &&
     unsavedText === current.unsavedText &&
     samePastedTextFiles(pastedTextFiles, current.pastedTextFiles) &&
@@ -175,21 +176,23 @@ export function updateNativeChatComposerDraft(
   }
   // A setup's first non-empty input creates its session source; other scopes have none.
   retainLaunchDraftSource(reference)
-  // Why stamped once: a conversation never moves to another workspace, so its owner stays true.
-  const owner = current.owner ?? change.owner ?? resolveNativeChatComposerDraftOwner(scopeKey)
+  const owner = ownerForDraftSave(scopeKey, current.owner ?? change.owner)
   const record: DraftRecord = {
     text,
     ...(pastedTextFiles && Object.keys(pastedTextFiles).length ? { pastedTextFiles } : {}),
     ...(document ? { document } : {}),
+    ...(skillOrigin ? { skillOrigin } : {}),
     // Why: an unchanged row keeps its identity, so typing does not re-render every image consumer.
     images: sameNativeChatComposerDraftImages(images, current.images)
       ? current.images
       : [...images],
     savedAt: nextSavedAt(),
+    ...(current.paneTransferId ? { paneTransferId: current.paneTransferId } : {}),
     ...(owner ? { owner } : {}),
     ...(targetSelection ? { targetSelection } : {}),
     ...(unsavedText === undefined ? {} : { unsavedText })
   }
+  rememberPaneEdit(scopeKey, record, records.get(scopeKey))
   installNativeChatDraftRecord(scopeKey, record, position)
   reconcileRestoredImageChecks(scopeKey, record.images)
   notifyScope(scopeKey)
@@ -219,13 +222,17 @@ export function appendToNativeChatComposerDraft(
     ? withIndependentNativeChatComposerDraft
     : withNativeChatComposerDraftAddition
   const compose = (base: StoredNativeChatComposerDraft) => ({ ...base, ...add(base, placed) })
-  const { text, images, document, pastedTextFiles } = compose({ ...current, savedAt: 0 })
+  const { text, images, document, skillOrigin, pastedTextFiles } = compose({
+    ...current,
+    savedAt: 0
+  })
   updateNativeChatComposerDraft(
     scopeKey,
     {
       text,
       images,
       document,
+      skillOrigin,
       pastedTextFiles,
       ...(owner ? { owner } : {})
     },
@@ -270,6 +277,18 @@ export function clearNativeChatComposerDraftIfUnchanged(
   }
   updateNativeChatComposerDraft(scopeKey, { text: '', images: [] }, 'immediate')
   return true
+}
+
+/** Update the picked command-position skill origin on an existing live draft without creating empty records. */
+export function setNativeChatComposerDraftSkillOrigin(
+  reference: string,
+  skillOrigin: string | undefined
+): void {
+  const scopeKey = currentDraftScope(reference)
+  if (!records.has(scopeKey)) {
+    return
+  }
+  updateNativeChatComposerDraft(scopeKey, { skillOrigin }, 'deferred')
 }
 
 /** The agent every later send targets, kept until the next pick. False unless saved drafts loaded:
