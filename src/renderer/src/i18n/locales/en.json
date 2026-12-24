@@ -23349,6 +23349,7 @@
         "pluginInputRequired": "{{agent}} stopped because the \"{{plugin}}\" plugin is waiting for input in a terminal pane. Disable the plugin for chat sessions, or run the task in a {{agent}} terminal.",
         "hostFault": "Orca ran into a problem, so this didn't go through.",
         "hostFaultTryAgain": "Orca ran into a problem, so this didn't go through. Try again.",
+        "hostDiskFull": "{{agent}} stopped because the disk on the computer running this chat was full.",
         "hostStopped": "{{agent}} never finished starting, so Orca stopped it.",
         "providerRateLimited": "{{agent}} is rate-limited and retrying.",
         "providerRetrying": "{{agent}} hit a temporary problem and is retrying.",
@@ -27242,6 +27243,8 @@
     "title": "Agents",
     "total": "{{count}} total",
     "close": "Close dashboard",
+    "overWorkspace": "Over your workspace",
+    "escClose": "Close",
     "settings": {
       "showIdle": "Show idle agents",
       "showIdleCopy": "Include agents that have gone quiet for 30 minutes without reporting completion. Hidden by default."
@@ -29459,6 +29462,7 @@
     }
   },
   "workspaceSpace": {
+    "folder": "folder",
     "table": {
       "lastActive": "Last active",
       "actions": "Actions"
@@ -29490,7 +29494,8 @@
       "moreErrors": "{{value0}} more scan errors"
     },
     "status": {
-      "notManaged": "Not managed"
+      "notManaged": "Not managed",
+      "keepFolder": "Keep: folder"
     },
     "chart": {
       "folderSizes": "Folder sizes",
@@ -29517,6 +29522,7 @@
     "delete": {
       "pending": "Deletion is in progress.",
       "main": "The main worktree is protected.",
+      "folder": "Folder projects are protected.",
       "unmanaged": "This workspace is no longer managed by Orca.",
       "unavailable": "This workspace is protected or unavailable."
     },
