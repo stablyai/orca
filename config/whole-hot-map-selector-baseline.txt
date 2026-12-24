@@ -228,10 +228,8 @@
 2 src/renderer/src/components/right-sidebar/file-explorer/content-search/useFileSearchScope.ts:wildcard
 2 src/renderer/src/components/right-sidebar/file-explorer/navigation/file-explorer-operation-owner.ts:wildcard
 5 src/renderer/src/components/right-sidebar/file-explorer/panel/FileExplorer.tsx:wildcard
-1 src/renderer/src/components/right-sidebar/file-explorer/panel/file-explorer-row-context-menu.tsx:wildcard
 1 src/renderer/src/components/right-sidebar/file-explorer/selection/useFileExplorerKeys.ts:wildcard
 1 src/renderer/src/components/right-sidebar/file-explorer/tree/use-file-explorer-tree-load-effects.ts:wildcard
-1 src/renderer/src/components/right-sidebar/file-explorer/tree/use-file-explorer-tree-pane-state.ts:wildcard
 1 src/renderer/src/components/right-sidebar/file-explorer/watching/file-explorer-windows-drive-focus-refresh.ts:wildcard
 2 src/renderer/src/components/right-sidebar/file-explorer/watching/useFileExplorerWatch.ts:wildcard
 2 src/renderer/src/components/right-sidebar/folder-workspaces/FolderWorkspaceSourceControlPanel.tsx:wildcard
@@ -514,7 +512,6 @@
 1 src/renderer/src/lib/agent-session/open/chat-open-intent.ts:wildcard
 1 src/renderer/src/lib/agent-session/resume/host-mirror-handle-gap-wait.ts:wildcard
 1 src/renderer/src/lib/agent-session/resume/wake-sleeping-agents-in-background.ts:wildcard
-5 src/renderer/src/lib/agent-session/tab-identity/use-tab-agent.ts:wildcard
 2 src/renderer/src/lib/app-commands/app-command-handlers.ts:wildcard
 1 src/renderer/src/lib/bot-item-mark-host-sync.ts:wildcard
 1 src/renderer/src/lib/browser-return-watch.ts:wildcard
