@@ -2,18 +2,23 @@ import type { BotItemNoteView } from '../../../../../../src/shared/bots/bot-item
 import { MobileBotItemStatusIcon } from '../../../../bots/items/MobileBotItemStatusIcon'
 import { ListGroup, ListRow } from '../../../../components/list/ListGroup'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
-import { MobileNativeChatSheetGroups } from '../kit/MobileNativeChatDetailsSheet'
+import {
+  MobileNativeChatSheetButton,
+  MobileNativeChatSheetGroups
+} from '../kit/MobileNativeChatDetailsSheet'
 import { botItemsCardState, type BotItemsCardRow } from './mobile-native-chat-bot-items-card'
 
 /** Items a turn touched, in a sheet: each one's title and where it ended up, opening the item. */
 export function MobileNativeChatBotItemList({
   rows,
   note,
-  open
+  open,
+  openChat = null
 }: {
   rows: readonly BotItemsCardRow[]
   note: BotItemNoteView
   open: ((itemUid: string) => void) | null
+  openChat?: { label: string; onPress: () => void } | null
 }): React.JSX.Element {
   const t = useMobileTranslation()
   return (
@@ -31,6 +36,9 @@ export function MobileNativeChatBotItemList({
           />
         ))}
       </ListGroup>
+      {openChat ? (
+        <MobileNativeChatSheetButton label={openChat.label} onPress={openChat.onPress} />
+      ) : null}
     </MobileNativeChatSheetGroups>
   )
 }

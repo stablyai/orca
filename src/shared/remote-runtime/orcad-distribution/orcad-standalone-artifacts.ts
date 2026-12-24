@@ -28,6 +28,7 @@ const STANDALONE_COMMON_FILES: readonly string[] = [
   'github-cache-writer-worker-entry.js',
   'codex-rollout-history-references-worker-entry.js',
   'orchestration-reader-entry.js',
+  'page-metadata-worker-entry.js',
   'port-scan-command-worker-entry.js',
   'session-scanner-service-entry.js',
   'wsl-transcript-fs-process-entry.js',

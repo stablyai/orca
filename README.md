@@ -15,7 +15,7 @@
   <sub><a href="docs/readme/README.zh-CN.md">中文</a> · <a href="docs/readme/README.ja.md">日本語</a> · <a href="docs/readme/README.ko.md">한국어</a> · <a href="docs/readme/README.es.md">Español</a> · <a href="docs/readme/README.fr.md">Français</a> · <a href="docs/readme/README.pt.md">Português</a> · <a href="docs/readme/README.tr.md">Türkçe</a> · <a href="docs/readme/README.ru.md">Русский</a> · <a href="docs/readme/README.uk.md">Українська</a></sub>
 </p>
 
-<h2 align="center">Bots inside your agent IDE.</h2>
+<h2 align="center">Bots inside of your ADE</h2>
 
 <p align="center">
   Open source. Bring your own everything: your Claude Code or Codex, your local or remote machines, your tools. Ask from Slack or your phone. When it needs you, it's one tab away.
@@ -159,11 +159,11 @@ Click any element in Orca's browser to copy its HTML, styles, and selector, then
 <tr>
 <td width="50%" valign="middle">
 
-### GitHub &amp; Linear, Native
+### GitHub, Linear &amp; Jira, Native
 
-See your GitHub and Linear tasks in one place, and start a workspace for each when you're ready to build.
+See your GitHub, Linear and Jira tasks in one place, and start a workspace for each when you're ready to build.
 
-[Docs →](https://orca.dev/docs/review/linear)
+[Linear docs →](https://orca.dev/docs/review/linear) · [Jira docs →](https://orca.dev/docs/review/jira)
 
 </td>
 <td width="50%">
