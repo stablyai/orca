@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { TriangleAlert } from 'lucide-react'
 import { useNativeChatImageExport } from './native-chat-image-drag'
 import { cn } from '../../../../lib/class-names'
@@ -51,6 +51,7 @@ export function NativeChatImageTile({
   onRemoteImageLoaded,
   swapVersion,
   remoteLoaded = false,
+  inline = false,
   className = 'size-20',
   imageClassName = 'size-full object-cover'
 }: {
@@ -67,6 +68,8 @@ export function NativeChatImageTile({
   onRemoteImageLoaded?: (url: string) => void
   swapVersion?: (block: ImageRef) => void
   remoteLoaded?: boolean
+  /** Render phrasing-safe inline containers so tiles can sit inside Markdown paragraphs and table cells. */
+  inline?: boolean
   className?: string
   imageClassName?: string
 }): React.JSX.Element | null {
@@ -96,7 +99,9 @@ export function NativeChatImageTile({
             onOpen={onOpen}
             unavailable={unavailable}
             viewed={viewed}
+            unreachable={unreachable}
             preview={preview}
+            inline={inline}
             className={className}
             imageClassName={imageClassName}
           />
@@ -115,6 +120,7 @@ export function NativeChatImageTile({
       unreachable={unreachable}
       preview={preview}
       swapVersion={swapVersion}
+      inline={inline}
       className={className}
       imageClassName={imageClassName}
     />
@@ -137,12 +143,14 @@ function NativeChatImageTileFrame({
   tooltip,
   gone,
   viewed,
+  inline = false,
   uploadState
 }: {
   label: string
   tooltip: string
   gone: boolean
   viewed?: boolean
+  inline?: boolean
   uploadState: NativeChatStagedUploadState | undefined
 }): React.JSX.Element {
   const t = useTranslate()
@@ -150,8 +158,9 @@ function NativeChatImageTileFrame({
   const loading = t('components.native-chat.media.loadingImage', 'Loading image: {{name}}', {
     name: label
   })
+  const Tag = inline ? 'span' : 'div'
   return (
-    <div
+    <Tag
       role={gone ? 'alert' : 'status'}
       aria-label={gone ? `${unavailable}: ${label}` : loading}
       title={tooltip}
@@ -172,7 +181,7 @@ function NativeChatImageTileFrame({
           <span>{unavailable}</span>
         </span>
       ) : null}
-    </div>
+    </Tag>
   )
 }
 
@@ -186,6 +195,7 @@ function NativeChatImageTileContent({
   unreachable,
   preview,
   swapVersion,
+  inline = false,
   className = 'size-20',
   imageClassName = 'size-full object-cover'
 }: {
@@ -200,6 +210,7 @@ function NativeChatImageTileContent({
   unreachable?: boolean
   preview?: TilePreview
   swapVersion?: (block: ImageRef) => void
+  inline?: boolean
   className?: string
   imageClassName?: string
 }): React.JSX.Element | null {
@@ -212,7 +223,10 @@ function NativeChatImageTileContent({
     width: number
     height: number
   } | null>(null)
-  const ref = useRef<HTMLDivElement>(null)
+  const ref = useRef<HTMLElement>(null)
+  const setContainerRef = useCallback((element: HTMLElement | null) => {
+    ref.current = element
+  }, [])
   if (!paneVisible && near) {
     setNear(false)
   }
@@ -320,12 +334,14 @@ function NativeChatImageTileContent({
 
   // Where nobody tracks whether the place is still loading, the picture shows its name.
   const instead =
-    unavailable ?? (!source && unreachable === undefined ? <ImageLabelChip label={label} /> : null)
+    unavailable ??
+    (!source && unreachable === undefined ? <ImageLabelChip label={label} inline={inline} /> : null)
+  const Container = inline ? 'span' : 'div'
   if (instead && !showPreview && (gone || !source)) {
     return (
-      <div ref={ref} className="min-w-0 max-w-full">
+      <Container ref={setContainerRef} className="min-w-0 max-w-full">
         {instead}
-      </div>
+      </Container>
     )
   }
   const uploadOverlay = uploadFailed ? (
@@ -348,21 +364,28 @@ function NativeChatImageTileContent({
   // Loading, offscreen and unavailable keep the loaded tile's box, so nothing around it moves.
   if (!showPreview) {
     return (
-      <div ref={ref} className={cn('relative flex shrink-0', className)}>
+      <Container
+        ref={setContainerRef}
+        className={cn('relative shrink-0', inline ? 'inline-flex align-top' : 'flex', className)}
+      >
         <NativeChatImageTileFrame
           label={label}
           tooltip={tooltip}
           gone={gone}
           viewed={viewed}
+          inline={inline}
           uploadState={uploadState}
         />
         {caption}
         {uploadOverlay}
-      </div>
+      </Container>
     )
   }
   return (
-    <div ref={ref} className={cn('relative shrink-0', className)}>
+    <Container
+      ref={setContainerRef}
+      className={cn('relative shrink-0', inline && 'inline-block align-top', className)}
+    >
       <button
         type="button"
         aria-label={`${viewImageLabel}: ${label}`}
@@ -400,6 +423,6 @@ function NativeChatImageTileContent({
       </button>
       {caption}
       {uploadOverlay}
-    </div>
+    </Container>
   )
 }
