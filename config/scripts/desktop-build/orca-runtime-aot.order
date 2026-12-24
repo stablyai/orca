@@ -4317,7 +4317,7 @@ F 1432 0 b0 - 1:1
 M 1433 src/main/native-chat/agent-session-journal/continuation/journal-sql-continuation-message.ts
 F 1433 0 b0 - 1:1
 F 1312 1 b0 - 11:1
-M 1434 src/main/native-chat/agent-session-journal/continuation/journal-sql-continuation-fallback.ts
+M 1434 src/main/native-chat/agent-session-journal/journal-sql-continuation-fallback.ts
 F 1434 0 b0 - 1:1
 M 1435 src/main/native-chat/agent-session-journal/database/journal-prompt-eligibility.ts
 F 1435 0 b0 - 1:1

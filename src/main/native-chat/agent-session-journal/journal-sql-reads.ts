@@ -7,12 +7,12 @@ import type {
   JournalInputRead,
   JournalInputReader
 } from './input-order/journal-input-reads'
-import type { JournalSqlReads } from './chat-reads/journal-sql-reads-types'
+import type { JournalSqlReads } from './journal-sql-reads-types'
 import type { JournalItemKindsSelection } from './journal-reads'
 import { withJournalSqlFindReads } from './find/journal-find-reads'
 import { collectJournalHistoryItems } from './history/journal-history-items'
 
-export type { JournalSqlReads } from './chat-reads/journal-sql-reads-types'
+export type { JournalSqlReads } from './journal-sql-reads-types'
 
 const VISIT_PAGE = 256
 

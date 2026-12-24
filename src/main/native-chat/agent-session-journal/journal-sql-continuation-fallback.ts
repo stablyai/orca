@@ -1,34 +1,34 @@
-import type Database from '../../../sqlite/sync-database'
-import type { SqliteRow } from '../../../sqlite/sqlite-statement'
-import type { AgentJournalRenderItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
+import type Database from '../../sqlite/sync-database'
+import type { SqliteRow } from '../../sqlite/sqlite-statement'
+import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
+import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import {
   nativeChatTaskListTool,
   normalizeNativeChatTaskList
-} from '../../../../shared/native-chat/input/task-lists/native-chat-task-list'
-import { jsonBytes } from '../../agent-session-wire/publication/history/json-string-shortening'
-import type { JournalContinuationBoundary, JournalContinuedPayload } from '../journal-reads'
+} from '../../../shared/native-chat/input/task-lists/native-chat-task-list'
+import { jsonBytes } from '../agent-session-wire/publication/history/json-string-shortening'
+import type { JournalContinuationBoundary, JournalContinuedPayload } from './journal-reads'
 import {
   readEarliestDeliveredPrompt,
   readLatestDeliveredPrompt
-} from '../history/journal-sql-history-existence'
+} from './history/journal-sql-history-existence'
 import {
   CONTINUED_ROW_BYTES,
   EXPORT_BOUNDED_PAYLOAD,
   fitOversizedItemToBudget,
   ITEM_CLIPPED_SQL
-} from '../journal-sql-continuation-payload'
-import { hasJournalStoredOutput } from '../output/journal-stored-output'
+} from './journal-sql-continuation-payload'
+import { hasJournalStoredOutput } from './output/journal-stored-output'
 import {
   EXPORT_STORED_BLOB,
   resolveInlineContinuationItem,
   resolveStoredContinuationItem
-} from '../output/journal-stored-output-continuation'
+} from './output/journal-stored-output-continuation'
 import {
   excerptLargeHandoffProse,
   fitHandoffMessage,
   readLargeHandoffMessage
-} from './journal-sql-continuation-message'
+} from './continuation/journal-sql-continuation-message'
 
 type Role = 'user' | 'assistant'
 type Candidate = {

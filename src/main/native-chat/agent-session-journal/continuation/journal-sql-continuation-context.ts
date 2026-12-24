@@ -29,7 +29,7 @@ import {
   ITEM_CLIPPED_SQL,
   continuedPayload
 } from '../journal-sql-continuation-payload'
-import { readHandoffContinuation } from './journal-sql-continuation-fallback'
+import { readHandoffContinuation } from '../journal-sql-continuation-fallback'
 import { journalPromptEligibilityReady } from '../database/journal-prompt-eligibility'
 import { EXPORT_STORED_BLOB } from '../output/journal-stored-output-continuation'
 import { readStoredOutputExcerpts } from '../output/journal-stored-output-excerpt'

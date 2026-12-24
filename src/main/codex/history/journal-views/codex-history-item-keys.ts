@@ -3,7 +3,7 @@ import type { JournalHistoryItems } from '../../../native-chat/agent-session-jou
 import { HISTORY_TOOL_CALL_TYPES } from './codex-history-source-facts'
 import type { CodexHistoryHelper } from './codex-history-helper-import'
 import type { AgentJournalItemIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
-import type { JournalSqlReads } from '../../../native-chat/agent-session-journal/chat-reads/journal-sql-reads-types'
+import type { JournalSqlReads } from '../../../native-chat/agent-session-journal/journal-sql-reads-types'
 import { agentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { continuedOutsideRecordId } from '../../../native-chat/agent-session-wire/acquisition/structured-agent-session-history-catch-up'
 import { codexTurnLifecycleIdentity } from '../../structured/journal/codex-structured-journal-translation-turns'
