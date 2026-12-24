@@ -1,20 +1,31 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import type { Automation } from '../../../../shared/automations/automation-definition'
 import type { AutomationRun } from '../../../../shared/automations/history/automation-run'
 import { getDefaultPersistedState } from '../../../../shared/orca-profiles/constants'
 import type { PersistedState } from '../../../../shared/orca-profiles/persisted-state-types'
 import type { WslMoveRequest } from '../../../../shared/wsl-move/wsl-move-driver-types'
 import { collectOrcadMigrationSourceDormantState } from '../../migrating-orcad-catalog/source/dormancy/orcad-source-dormant-state'
+import {
+  type TerminalScrollbackSnapshotStorage,
+  writeTerminalScrollbackSnapshotSync
+} from '../../../pty/scrollback/terminal-scrollback-snapshots'
 import type { WslMovePlan } from '../manifest-scope/wsl-move-delta-plan'
 import { exportWslMoveManifest } from '../manifest-scope/wsl-move-manifest-export'
 import type { WslMoveDriverDeps, WslMoveHost } from './wsl-move-driver-ports'
-import { exportPlannedWslMove } from './wsl-move-driver-plan-export'
+import { exportPlannedWslMove, exportRequestOf } from './wsl-move-driver-plan-export'
 
 const LEAF = '11111111-1111-4111-8111-111111111111'
 const root = (id: string) => `\\\\wsl.localhost\\Ubuntu\\home\\dev\\${id}`
 
 /** The real exporter over saved state holding these projects. */
-function setup(ids: string[], folderIds: string[] = []) {
+function setup(
+  ids: string[],
+  folderIds: string[] = [],
+  storage?: TerminalScrollbackSnapshotStorage
+) {
   const state: PersistedState = getDefaultPersistedState('/home/dev')
   state.repos = ids.map((id) => ({
     id,
@@ -58,8 +69,15 @@ function setup(ids: string[], folderIds: string[] = []) {
         getRepos: () => state.repos,
         getFolderWorkspaces: () => state.folderWorkspaces,
         getProjectGroups: () => state.projectGroups,
-        inspectOrcadMigrationSourceDormantState: (source, catalog, environmentId) =>
-          collectOrcadMigrationSourceDormantState(state, source, catalog, undefined, environmentId)
+        inspectOrcadMigrationSourceDormantState: (source, catalog, environmentId, scrollback) =>
+          collectOrcadMigrationSourceDormantState(
+            state,
+            source,
+            catalog,
+            storage,
+            environmentId,
+            scrollback
+          )
       },
       request
     )
@@ -334,6 +352,58 @@ describe('a planned move whose saved state can not all be exported', () => {
       outcome: 'refused',
       code: 'wsl_move_scope_changed'
     })
+  })
+
+  it('reads saved history once for a check, and afresh for the export the move sends', async () => {
+    const snapshotRoot = mkdtempSync(join(tmpdir(), 'wsl-move-history-'))
+    onTestFinished(() => rmSync(snapshotRoot, { recursive: true }))
+    const { state, exportManifest, run } = setup(['a', 'b'], [], { snapshotRoot })
+    const save = (buffer: string): string => {
+      const ref = writeTerminalScrollbackSnapshotSync({
+        tabId: 'a-1',
+        leafId: LEAF,
+        buffer,
+        storage: { snapshotRoot }
+      })
+      return ref ?? expect.fail('the snapshot was not written')
+    }
+    const workspaceId = `a::${root('a')}`
+    state.workspaceSession.tabsByWorktree[workspaceId] = [
+      {
+        id: 'a-1',
+        ptyId: null,
+        worktreeId: workspaceId,
+        title: 'a',
+        customTitle: null,
+        color: null,
+        sortOrder: 0,
+        createdAt: 0
+      }
+    ]
+    state.workspaceSession.terminalLayoutsByTabId['a-1'] = {
+      root: { type: 'leaf', leafId: LEAF },
+      activeLeafId: LEAF,
+      expandedLeafId: null,
+      scrollbackRefsByLeafId: { [LEAF]: save('old') }
+    }
+    state.automations = [automation('nightly', 'b', false)]
+    const real = exportManifest.getMockImplementation()!
+    exportManifest.mockImplementationOnce((request) => {
+      const exported = real(request)
+      save('rewritten')
+      return exported
+    })
+    const checked = await run()
+    if ('outcome' in checked) {
+      return expect.fail(checked.code)
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the export reads only the host's id.
+    const host = { environmentId: 'wsl:Ubuntu' } as WslMoveHost
+    const sent = exportManifest(exportRequestOf({ plan: checked.plan, host }, 'm1', new Date(0)))
+    const historyBytes = ({ manifest }: typeof sent) =>
+      manifest.payload.dormantState?.terminalScrollbackSnapshots?.map((entry) => entry.byteLength)
+    expect(historyBytes(checked.exported)).toEqual([3])
+    expect(historyBytes(sent)).toEqual([9])
   })
 
   it('refuses the whole move over its terminal history limit', async () => {
