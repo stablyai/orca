@@ -25,6 +25,7 @@ type LayoutTabFields = {
   createdAt: number
   customTitle: string | null
   generatedTitle?: string | null
+  generatedTitleLeafId?: string
   aiVaultTitle?: AiVaultSessionTitle | null
   quickCommandLabel?: string | null
   color: string | null

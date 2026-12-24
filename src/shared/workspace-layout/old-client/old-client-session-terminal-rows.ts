@@ -2,6 +2,7 @@
 
 import {
   applyPlainShellDisambiguation,
+  generatedTitleAppliesToLeaf,
   disambiguatePlainShellTabTitles,
   type PlainShellDisambiguatedLabel
 } from '../tab-groups/tab-title-resolution'
@@ -43,7 +44,8 @@ export function disambiguateProjectedTerminalTitles(
           ]
         : []
     ),
-    generatedTitlesEnabled
+    generatedTitlesEnabled,
+    (tab) => (tab.panes.root?.type === 'leaf' ? tab.panes.root.leafId : undefined)
   )
 }
 
@@ -74,6 +76,8 @@ export function terminalRows(
     const leaf = leaves[leafId]
     const paneTitle = leaf?.title?.trim() || undefined
     // Custom tab title wins over the sole pane title (#19582); split panes keep their own titles.
+    const showGeneratedTitle =
+      tabWide && scope.generatedTitlesEnabled && generatedTitleAppliesToLeaf(tab, leafId)
     const title = tabWide
       ? applyPlainShellDisambiguation(
           {
@@ -84,7 +88,7 @@ export function terminalRows(
             startupCwd: tab.terminal.startupCwd,
             worktreeId: scope.workspace.worktreeId
           },
-          scope.generatedTitlesEnabled,
+          showGeneratedTitle,
           scope.disambiguatedTerminalTitles.get(tab.entityId),
           paneTitle ?? liveTitle
         )
@@ -99,7 +103,7 @@ export function terminalRows(
         ? { quickCommandLabel: tab.quickCommandLabel.trim() }
         : {}),
       ...(tabWide && tab.aiVaultTitle?.title.trim() ? { aiVaultTitle: tab.aiVaultTitle } : {}),
-      ...(tabWide && scope.generatedTitlesEnabled && tab.generatedTitle?.trim()
+      ...(showGeneratedTitle && tab.generatedTitle?.trim()
         ? { generatedTitle: tab.generatedTitle.trim() }
         : {}),
       parentTabId: tab.entityId,

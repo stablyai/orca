@@ -69,6 +69,7 @@ export function terminalNameInputs(tab: MirroredTerminalTab): MirroredTerminalTa
     customTitle: tab.customTitle,
     quickCommandLabel: tab.quickCommandLabel,
     generatedTitle: tab.generatedTitle,
+    generatedTitleLeafId: tab.generatedTitleLeafId,
     defaultTitle: tab.defaultTitle,
     aiVaultTitle: provider
       ? {

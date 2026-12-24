@@ -68,13 +68,10 @@ const CREATES_WORKSPACE = new Set<LayoutCommand['type']>([
 ])
 
 export function renameTabCommandsOf(command: RenameTabsCommand): CommandOf<'renameTab'>[] {
-  return command.renames.map(({ workspace, tabId, title, replaceExisting }) => ({
+  return command.renames.map((rename) => ({
+    ...rename,
     type: 'renameTab',
-    workspace,
-    tabId,
-    kind: command.kind,
-    title,
-    ...(replaceExisting ? { replaceExisting } : {})
+    kind: command.kind
   }))
 }
 

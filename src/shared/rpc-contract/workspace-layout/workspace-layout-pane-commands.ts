@@ -170,6 +170,7 @@ export function buildWorkspaceLayoutPaneCommands() {
       ...onTab,
       kind: z.enum(['custom', 'generated']),
       title: z.union([z.string(), z.null()]),
+      generatedTitleLeafId: z.string().refine(isTerminalLeafId).optional(),
       expected: z
         .object({ entityId: z.string(), executionHostId: z.string(), customTitle: z.string() })
         .optional()

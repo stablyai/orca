@@ -12,7 +12,8 @@ import { mobileSessionPublicationInputs } from './mobile-session-publication-inp
 import {
   isMobilePublishableBrowserWorkspace,
   isMobilePublishableOpenFile,
-  isWebOnlyMirroredTerminalTab
+  isWebOnlyMirroredTerminalTab,
+  resolveMobileTabWideAgentHintLeafId
 } from './mobile-session-surfaces'
 import {
   appendFallbackEditorTabsToGroups,
@@ -140,7 +141,12 @@ export function buildMobileSessionTabSnapshots(
     })
     const disambiguatedTerminals = disambiguatePlainShellTabTitles(
       [...terminalTabById.values()],
-      inputs.generatedTitlesEnabled
+      inputs.generatedTitlesEnabled,
+      (tab) =>
+        resolveMobileTabWideAgentHintLeafId(
+          inputs.mountedSurfaceCaptureByTabId.get(tab.id),
+          inputs.terminalLayoutByTabId.get(tab.id)
+        )
     )
     const tabs: RuntimeMobileSessionSnapshotTab[] = []
     const emittedEditorFileIds = new Set<string>()

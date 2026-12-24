@@ -22,6 +22,7 @@ export function terminalTabEqual(a: TerminalTab, b: TerminalTab): boolean {
     a.quickCommandLabel === b.quickCommandLabel &&
     a.startupCwd === b.startupCwd &&
     a.generatedTitle === b.generatedTitle &&
+    a.generatedTitleLeafId === b.generatedTitleLeafId &&
     sameAiVaultSessionTitle(a.aiVaultTitle, b.aiVaultTitle) &&
     a.sessionTitleFromHost === b.sessionTitleFromHost &&
     a.customTitle === b.customTitle &&

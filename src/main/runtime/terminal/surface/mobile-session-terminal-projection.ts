@@ -3,6 +3,7 @@ import type { TerminalTab } from '../../../../shared/workspace-layout/terminal-t
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import {
   applyPlainShellDisambiguation,
+  generatedTitleAppliesToLeaf,
   disambiguatePlainShellTabTitles
 } from '../../../../shared/workspace-layout/tab-groups/tab-title-resolution'
 import {
@@ -68,15 +69,23 @@ export function buildHeadlessMobileSessionTerminalTabs(
     session,
     fallbackActiveTabId
   )
-  const disambiguatedTitles = disambiguatePlainShellTabTitles(rows, generatedTitlesEnabled)
+  const leafIdsForTab = (tabId: string) => {
+    const ids = collectPersistedTerminalLeafIds(session.terminalLayoutsByTabId?.[tabId])
+    return ids.length > 0 ? ids : [deriveHeadlessLegacyTerminalLeafId(tabId)]
+  }
+  const disambiguatedTitles = disambiguatePlainShellTabTitles(
+    rows,
+    generatedTitlesEnabled,
+    (tab) => {
+      const ids = leafIdsForTab(tab.id)
+      return ids.length === 1 ? ids[0] : undefined
+    }
+  )
   return rows
     .sort((a, b) => a.sortOrder - b.sortOrder || a.createdAt - b.createdAt)
     .flatMap((tab, index) => {
       const layout = session.terminalLayoutsByTabId?.[tab.id]
-      const leafIds = collectPersistedTerminalLeafIds(layout)
-      if (leafIds.length === 0) {
-        leafIds.push(deriveHeadlessLegacyTerminalLeafId(tab.id))
-      }
+      const leafIds = leafIdsForTab(tab.id)
       // Tab-wide names and launch identity apply only to sole panes, matching window publications.
       const tabWide = leafIds.length === 1
       return leafIds.flatMap((leafId) => {
@@ -84,10 +93,12 @@ export function buildHeadlessMobileSessionTerminalTabs(
         const fallbackTitle = tab.defaultTitle?.trim() || `Terminal ${index + 1}`
         const paneTitle = layout?.titlesByLeafId?.[leafId]?.trim()
         // A split pane's heading comes from its own rename; the tab's name would repeat on every pane.
+        const showGeneratedTitle =
+          tabWide && generatedTitlesEnabled && generatedTitleAppliesToLeaf(tab, leafId)
         const title = tabWide
           ? applyPlainShellDisambiguation(
               { ...tab, title: paneTitle || tab.title?.trim() },
-              generatedTitlesEnabled,
+              showGeneratedTitle,
               disambiguatedTitles.get(tab.id),
               fallbackTitle
             )
@@ -106,7 +117,7 @@ export function buildHeadlessMobileSessionTerminalTabs(
             ...(tabWide && tab.aiVaultTitle?.title.trim()
               ? { aiVaultTitle: tab.aiVaultTitle }
               : {}),
-            ...(tabWide && generatedTitlesEnabled && tab.generatedTitle?.trim()
+            ...(showGeneratedTitle && tab.generatedTitle?.trim()
               ? { generatedTitle: tab.generatedTitle.trim() }
               : {}),
             ...(ptyId ? { ptyId } : {}),

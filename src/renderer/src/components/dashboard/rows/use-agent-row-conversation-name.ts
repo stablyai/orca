@@ -1,3 +1,4 @@
+import { generatedTitleAppliesToLeaf } from '../../../../../shared/workspace-layout/tab-groups/tab-title-resolution'
 import { useAppStateValue } from '@/store/retained-views/app-state-view'
 import {
   useLiveRuntimePaneTitles,
@@ -115,7 +116,7 @@ export function useAgentRowConversationNaming(agent: DashboardAgentRow): {
   const name = getAgentRowConversationName(
     effectiveTab,
     agent.agentType,
-    generatedTitlesEnabled,
+    generatedTitlesEnabled && generatedTitleAppliesToLeaf(effectiveTab, ownLeafId),
     paneLiveTitle,
     agent.entry.providerSession?.id
   )

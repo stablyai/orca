@@ -1,3 +1,4 @@
+import { generatedTitleAppliesToLeaf } from '../../../../../shared/workspace-layout/tab-groups/tab-title-resolution'
 import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
 import type { ConversationNameTab } from '../../../../../shared/agent-status/presentation/agent-row-conversation-name'
@@ -40,8 +41,16 @@ export function mirroredPaneNaming(
     : session?.tabsByWorktree?.[record.worktreeId]?.find(
         (candidate) => candidate.id === record.tabId
       )
+  const leafId = paneKey ? parsePaneKey(paneKey)?.leafId : undefined
   return {
-    tab: tab ? { ...tab, title: tab.title ?? '', customTitle: tab.customTitle ?? null } : null,
+    tab: tab
+      ? {
+          ...tab,
+          title: tab.title ?? '',
+          customTitle: tab.customTitle ?? null,
+          generatedTitle: generatedTitleAppliesToLeaf(tab, leafId) ? tab.generatedTitle : undefined
+        }
+      : null,
     paneTitle:
       trackedTitle ??
       splitPaneTitle(

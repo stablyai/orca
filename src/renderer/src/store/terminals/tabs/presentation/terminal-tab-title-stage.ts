@@ -171,7 +171,8 @@ export function stageGeneratedTabTitleUpdates(
 ): void {
   const ownerByTabId = getTerminalTabOwners(state.tabsByWorktree)
   for (const { paneKey, prompt, options } of updates) {
-    const tabId = getTabIdFromPaneKey(paneKey)
+    const pane = parsePaneKey(paneKey)
+    const tabId = pane?.tabId ?? parseLegacyNumericPaneKey(paneKey)?.tabId
     const ownerWorktreeId = tabId ? ownerByTabId.get(tabId) : undefined
     if (!tabId || !ownerWorktreeId || prompt.length === 0) {
       continue
@@ -187,10 +188,18 @@ export function stageGeneratedTabTitleUpdates(
       continue
     }
     const generatedTitle = deriveGeneratedTabTitle(prompt)
-    if (!generatedTitle || existingGeneratedTitle === generatedTitle) {
+    if (
+      !generatedTitle ||
+      (existingGeneratedTitle === generatedTitle &&
+        currentTab.generatedTitleLeafId === pane?.leafId)
+    ) {
       continue
     }
-    updateStageTabs(stage, tabIndexes, (tab) => ({ ...tab, generatedTitle }))
+    updateStageTabs(stage, tabIndexes, (tab) => ({
+      ...tab,
+      generatedTitle,
+      generatedTitleLeafId: pane?.leafId
+    }))
     updateStageUnifiedLabel(stage, tabId, 'generatedLabel', generatedTitle)
   }
 }
