@@ -7,7 +7,6 @@ import {
   getActivityThreadInputs,
   readActivityThreadSnapshot
 } from '../../activity/threads/activity-thread-projection'
-import { activityThreadStatusId } from '../../activity/threads/activity-thread-presentation'
 import {
   BASE_NOW,
   makeRepo,
@@ -31,18 +30,24 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-it('lists a resumed CLI agent idle at its prompt as finished, not as an empty launch row', () => {
+it('lists a resumed CLI agent as finished and keeps an unused one on its launch row', () => {
   const wtId = 'repo-1::/wt/1'
   const relaunched = paneKeyForTab('tab-relaunched', 1)
   const typed = paneKeyForTab('tab-typed', 2)
-  // `claude --resume` reports only SessionStart: a done row marked as a session boundary.
-  const resumed = (paneKey: string, tabId: string) =>
+  const unused = paneKeyForTab('tab-unused', 3)
+  const savedTitle = (sessionId: string) =>
+    ({
+      aiVaultTitle: { agent: 'claude', sessionId, title: 'fix the login bug', kind: 'fallback' }
+    }) as const
+  // Every CLI start reports only SessionStart: a done row marked as a session boundary.
+  const started = (paneKey: string, tabId: string) =>
     makeStatusEntry(paneKey, {
       tabId,
       worktreeId: wtId,
       state: 'done',
       sessionBoundary: true,
       prompt: '',
+      providerSession: { key: 'session_id', id: `session-${tabId}` },
       stateStartedAt: BASE_NOW - 3_600_000,
       updatedAt: BASE_NOW - 3_600_000
     })
@@ -53,12 +58,19 @@ it('lists a resumed CLI agent idle at its prompt as finished, not as an empty la
     },
     tabsByWorktree: {
       [wtId]: [
-        makeTerminalTab('tab-relaunched', wtId, 'Claude Code', { launchAgent: 'claude' }),
-        makeTerminalTab('tab-typed', wtId, 'Claude Code')
+        makeTerminalTab('tab-relaunched', wtId, 'Claude Code', {
+          launchAgent: 'claude',
+          ...savedTitle('session-tab-relaunched')
+        }),
+        makeTerminalTab('tab-typed', wtId, 'Claude Code', savedTitle('session-tab-typed')),
+        makeTerminalTab('tab-unused', wtId, 'Claude Code', {
+          launchAgent: 'claude',
+          ...savedTitle('session-before')
+        })
       ]
     },
     unifiedTabsByWorktree: {
-      [wtId]: ['tab-relaunched', 'tab-typed'].map((id) =>
+      [wtId]: ['tab-relaunched', 'tab-typed', 'tab-unused'].map((id) =>
         makeUnifiedTab({
           id: `ut-${id}`,
           entityId: id,
@@ -69,10 +81,15 @@ it('lists a resumed CLI agent idle at its prompt as finished, not as an empty la
         })
       )
     },
-    ptyIdsByTabId: { 'tab-relaunched': ['pty-relaunched'], 'tab-typed': ['pty-typed'] },
+    ptyIdsByTabId: {
+      'tab-relaunched': ['pty-relaunched'],
+      'tab-typed': ['pty-typed'],
+      'tab-unused': ['pty-unused']
+    },
     agentStatusByPaneKey: acceptedAgentStatuses([
-      [relaunched, resumed(relaunched, 'tab-relaunched')],
-      [typed, resumed(typed, 'tab-typed')]
+      [relaunched, started(relaunched, 'tab-relaunched')],
+      [typed, started(typed, 'tab-typed')],
+      [unused, started(unused, 'tab-unused')]
     ])
   })
 
@@ -84,9 +101,13 @@ it('lists a resumed CLI agent idle at its prompt as finished, not as an empty la
     () => false
   )
 
-  expect(rows.map((row) => row.paneKey).sort()).toEqual([relaunched, typed].sort())
-  for (const row of rows) {
-    expect(row.paneEntry?.state).toBe('done')
-    expect(activityThreadStatusId(row)).toBe('done')
-  }
+  expect(
+    rows
+      .map((row) => [row.paneKey, row.paneTitle, row.paneEntry?.state])
+      .sort(([a], [b]) => String(a).localeCompare(String(b)))
+  ).toEqual([
+    ['launch-tab-unused', 'New thread', undefined],
+    [relaunched, 'fix the login bug', 'done'],
+    [typed, 'fix the login bug', 'done']
+  ])
 })

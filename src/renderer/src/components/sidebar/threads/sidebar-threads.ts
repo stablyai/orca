@@ -10,6 +10,8 @@ import { paneTitleForEntry } from '../../activity/threads/activity-thread-presen
 import type { ActivityThreadSnapshot } from '../../activity/threads/activity-thread-projection'
 import { terminalTabFromAgentSessionTab } from '../../activity/events/activity-event-builder-context'
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
+import { aiVaultTitleOfSession } from '../../../../../shared/ai-vault/contracts/ai-vault-session-title'
+import { resolveTerminalTabTitle } from '../../../../../shared/workspace-layout/tab-groups/tab-title-resolution'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { chatPaneKeySessionId } from '../../../../../shared/agent-session/view/chat-pane-address'
 import {
@@ -67,9 +69,11 @@ export function sidebarThreads(
       repo,
       agentType,
       paneEntry,
-      paneTitle: paneEntry
-        ? paneTitleForEntry(paneEntry, tab, storeData.generatedTitlesEnabled)
-        : title || newTitle,
+      paneTitle: !paneEntry
+        ? title || newTitle
+        : paneEntry.sessionBoundary
+          ? resolveTerminalTabTitle(tab, storeData.generatedTitlesEnabled)
+          : paneTitleForEntry(paneEntry, tab, storeData.generatedTitlesEnabled),
       untitledChat: !paneEntry && !title && !!chatPaneKeySessionId(paneKey),
       currentAgentState: null,
       currentAgentEntry: null,
@@ -91,12 +95,13 @@ export function sidebarThreads(
       ? entry
       : undefined
   }
-  // A resumed or restarted CLI reports only SessionStart, which records no Activity event.
-  function sessionStartEntry(paneKey: string, workspace: string) {
+  // A resumed CLI reports only SessionStart, as an unused one does; only the resumed session has a saved title.
+  function resumedEntry(tab: TerminalTab, paneKey: string, workspace: string) {
     const entry = storeData.agentStatusByPaneKey.get(paneKey)
     return entry?.state === 'done' &&
       entry.sessionBoundary &&
-      (!entry.worktreeId || entry.worktreeId === workspace)
+      (!entry.worktreeId || entry.worktreeId === workspace) &&
+      aiVaultTitleOfSession(tab.aiVaultTitle, entry.agentType, entry.providerSession?.id)
       ? entry
       : undefined
   }
@@ -132,7 +137,7 @@ export function sidebarThreads(
         if (keys.has(paneKey) || chatPaneKeySessionId(paneKey)) {
           continue
         }
-        const entry = clearedEntry(paneKey, worktreeId) ?? sessionStartEntry(paneKey, worktreeId)
+        const entry = clearedEntry(paneKey, worktreeId) ?? resumedEntry(tab, paneKey, worktreeId)
         if (entry) {
           represented.add(tab.id)
           add(
