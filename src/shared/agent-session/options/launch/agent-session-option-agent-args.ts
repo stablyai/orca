@@ -71,6 +71,20 @@ const AGENT_REQUIRED_VALUE_OPTIONS: Partial<Record<AgentType, readonly string[]>
     '--prompt-template',
     '--theme'
   ],
+  // Kimi 2.11.0; its optional-valued --prompt, --session and --worktree refuse dash-leading values.
+  kimi: [
+    '-m',
+    '--model',
+    '--file',
+    '--output-format',
+    '--skills-dir',
+    '--agent',
+    '--agent-file',
+    '--add-dir',
+    '--environment',
+    '--environment-cwd',
+    '--worktree-base'
+  ],
   cursor: [
     '--api-key',
     '-H',

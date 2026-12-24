@@ -458,7 +458,7 @@ describe('Kimi launch model and effort (#79733)', () => {
       cmdOverrides: {},
       platform: 'win32',
       shell: 'powershell',
-      agentArgs: '-m kimi-code/k3',
+      agentArgs: '-m kimi-code/k3 --skills-dir -mine',
       agentEnv: { KIMI_CODE_HOME: 'C:/kimi' },
       sessionOptions: {
         model: 'kimi-code/k3.1-pro',
@@ -468,7 +468,9 @@ describe('Kimi launch model and effort (#79733)', () => {
       sessionOptionsOverrideAgentArgs: true,
       suppressStartupUpdatePrompt: true
     })!
-    expect(plan.launchCommand).toBe("kimi '--model' 'kimi-code/k3.1-pro' '--auto'")
+    expect(plan.launchCommand).toBe(
+      "kimi '--skills-dir' '-mine' '--model' 'kimi-code/k3.1-pro' '--auto'"
+    )
     expect(plan.env).toEqual({
       KIMI_CODE_HOME: 'C:/kimi',
       KIMI_CODE_NO_AUTO_UPDATE: '1',
@@ -486,7 +488,9 @@ describe('Kimi launch model and effort (#79733)', () => {
         ...plan.launchConfig,
         ...(sessionOptions ? { sessionOptions, sessionOptionsOverrideRecordedCommand: true } : {})
       })!
-    expect(resume().launchCommand).toBe("kimi '--auto' '--session' 'session_1'")
+    expect(resume().launchCommand).toBe(
+      "kimi '--skills-dir' '-mine' '--auto' '--session' 'session_1'"
+    )
     expect(resume().env).toMatchObject({ KIMI_MODEL_THINKING_EFFORT: 'max' })
     expect(resume({ model: 'kimi-code/k3', effort: 'low' }).env).toMatchObject({
       KIMI_MODEL_THINKING_EFFORT: 'low'
