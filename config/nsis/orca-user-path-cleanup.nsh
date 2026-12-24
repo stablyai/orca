@@ -77,8 +77,12 @@
       ${endIf}
       IntOp $R5 $R5 + 1
     ${Loop}
+    StrLen $R1 $R3
+    IntOp $R2 ${NSIS_MAX_STRLEN} - 1
     ${if} $R7 == 1
     ${andIf} $R8 != ""
+    ; A longer replacement may have been truncated too.
+    ${andIf} $R1 < $R2
       ${if} $R3 == ""
         DeleteRegValue HKCU "Environment" "Path"
       ${elseIf} $R8 == ${ORCA_REG_EXPAND_SZ}

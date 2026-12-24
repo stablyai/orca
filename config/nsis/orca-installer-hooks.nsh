@@ -109,6 +109,9 @@
     StrCpy $R0 $R4 "" $R2
     ${if} $R0 == $R1
       !insertmacro ORCA_REWRITE_SHORTCUT $R5
+    ${elseIf} $orcaPreviousInstallDir != $INSTDIR
+    ${andIf} $R4 == "$orcaPreviousInstallDir\${APP_EXECUTABLE_FILENAME}"
+      !insertmacro ORCA_REWRITE_SHORTCUT $R5
     ${endIf}
   ${endIf}
   Pop $R5
