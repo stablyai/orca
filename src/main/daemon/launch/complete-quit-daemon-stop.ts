@@ -2,6 +2,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { awaitWithinDeadline } from '../../../shared/concurrency/promise-timeout-fallback'
 import { getCanonicalUserDataPath } from '../../persistence/loading-store/user-data-path'
 import { drainHostLaunches } from '../../startup/quit/host-shutdown-state'
+import { inspectProcessLiveness } from '../endpoint/identity/daemon-process-inspection'
 import { bootOutMacDaemonJobs } from '../executable-host/macos/macos-retired-daemon-jobs'
 import { pendingLazyRelayLaunch } from '../provider-relay/lazy-relay-daemon-host'
 import { DaemonClient } from '../transport/client/daemon-client'
@@ -165,23 +166,26 @@ async function confirmProfileStopped(
   }
   // A generation can unlink its PID and endpoint before the process actually exits.
   const processDeadline = Math.min(deadlineAt, Date.now() + DAEMON_SELF_SHUTDOWN_WAIT_MS)
+  await Promise.all(
+    [...observed].map(async ([key, observation]) => {
+      if (await daemonObservationEnded(observation)) {
+        observed.delete(key)
+      }
+    })
+  )
+  // The identity check reads process files, so it runs once and only liveness is polled.
   while (observed.size > 0) {
-    await Promise.all(
-      [...observed].map(async ([key, observation]) => {
-        if (await daemonObservationEnded(observation)) {
-          observed.delete(key)
-        }
-      })
-    )
-    if (observed.size === 0) {
-      break
-    }
     if (Date.now() >= processDeadline) {
       throw failure
         ? failure.reason
         : new Error('Could not confirm the daemon exited after requesting shutdown')
     }
     await delay(Math.min(PROCESS_EXIT_POLL_MS, processDeadline - Date.now()))
+    for (const [key, { pid }] of observed) {
+      if (inspectProcessLiveness(pid).status === 'exited') {
+        observed.delete(key)
+      }
+    }
   }
   if (process.platform === 'darwin') {
     await bootOutMacDaemonJobs(userDataPath)
