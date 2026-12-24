@@ -2879,7 +2879,7 @@
         "restartIdle_other": "Boştaki {{count}} oturumu yeniden başlat"
       },
       "fileAgent": {
-        "terminalsWait": "Orca, {{agent}} ajanının MCP dosyasını düzenleme izni alana kadar terminallerde kullanılamaz",
+        "terminalsWait": "Orca’ya MCP dosyasını düzenleme izni verilene kadar bu sunucu {{agent}} terminallerinde kullanılamaz",
         "title": "Orca, {{agent}} ajanının MCP dosyasını düzenlesin mi?",
         "line": "Orca, sunucularını {{agent}} ayarlarında ({{file}}) yönetir ve sizin girdilerinizi korur.",
         "allow": "İzin ver"

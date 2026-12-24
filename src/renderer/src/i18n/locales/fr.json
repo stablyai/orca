@@ -2489,7 +2489,7 @@
         "restartIdle_many": "Redémarrer {{count}} sessions inactives"
       },
       "fileAgent": {
-        "terminalsWait": "Indisponible dans les terminaux de {{agent}} tant qu’Orca ne peut pas modifier son fichier MCP",
+        "terminalsWait": "Indisponible dans les terminaux de l’agent {{agent}} tant qu’Orca ne peut pas modifier son fichier MCP",
         "title": "Autoriser Orca à modifier le fichier MCP de {{agent}} ?",
         "line": "Orca gère ses serveurs dans les paramètres de {{agent}} ({{file}}) et conserve vos entrées.",
         "allow": "Autoriser"
