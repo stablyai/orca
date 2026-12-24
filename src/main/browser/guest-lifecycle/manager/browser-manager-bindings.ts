@@ -75,7 +75,9 @@ export abstract class BrowserManagerBindings extends BrowserManagerGrab {
     const cleanupHistorySwipe = trackHistorySwipe({
       contents: guest,
       isSuppressed: () =>
-        isAgentInjectingInput(guest) || this.isViewportPresetActive(browserTabId, guest.id),
+        this.settingsResolver?.().swipeHistoryNavigation === false ||
+        isAgentInjectingInput(guest) ||
+        this.isViewportPresetActive(browserTabId, guest.id),
       canNavigate: (direction) =>
         canHistorySwipeNavigate(resolveRenderer(browserTabId), direction, {
           guest,

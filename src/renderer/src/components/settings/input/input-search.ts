@@ -30,3 +30,17 @@ export const getInputPaneSearchEntries = createLocalizedCatalog(() => [
     ]
   }
 ])
+
+export const getSwipeNavigationSearchEntry = createLocalizedCatalog(() => ({
+  title: translate('settings.input.swipeNavigation.title', 'Swipe back and forward'),
+  description: translate(
+    'settings.input.swipeNavigation.description',
+    'Swipe sideways on the trackpad to move through workspace and browser history. macOS trackpad settings still apply.'
+  ),
+  keywords: [
+    ...translateSearchKeyword('settings.input.swipeNavigation.keywords.swipe', 'swipe'),
+    ...translateSearchKeyword('settings.input.swipeNavigation.keywords.trackpad', 'trackpad'),
+    ...translateSearchKeyword('settings.input.swipeNavigation.keywords.gesture', 'gesture'),
+    ...translateSearchKeyword('settings.input.swipeNavigation.keywords.history', 'history')
+  ]
+}))

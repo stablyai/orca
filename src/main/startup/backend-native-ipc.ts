@@ -118,6 +118,7 @@ export function registerBackendNativeIpc(options: RegisterBackendNativeIpcOption
   const unsubscribeBrowserKeybindings = whenBrowserHubLoaded(({ browserManager }) => {
     browserManager.setSettingsResolver(() => ({
       keybindings: state.core.keybindings?.getOverrides(),
+      swipeHistoryNavigation: nativeSettings.getSettings().swipeHistoryNavigation,
       floatingWorkspaceShortcutsActive:
         state.core.keybindings?.committedFloatingWorkspaceShortcutsActive()
     }))
