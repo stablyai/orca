@@ -205,6 +205,10 @@ function endedRequests(
   if (eventName === 'PostToolUse' || eventName === 'PostToolUseFailure') {
     return (entry) => isOwnedCall(entry, toolAgentId) && entry.toolUseId === toolUseId
   }
+  // A resumed tool replaces its own wait before the new PreToolUse entry is recorded.
+  if (eventName === 'PreToolUse' && toolUseId !== undefined) {
+    return (entry) => isOwnedCall(entry, toolAgentId) && entry.toolUseId === toolUseId
+  }
   if (eventName === 'ElicitationResult') {
     const result = { ...readRequestFields(hookPayload), ...elicitationWait(hookPayload) }
     // A result without an id cannot say which dialog it answers, or whether it was delivered twice.

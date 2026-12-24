@@ -19,7 +19,7 @@ import type { AgentStatusObservationOrigin } from '../../../shared/agent-status/
 import { setClaudeMainAgentTurnState } from '../../../shared/agent-hook-listener/providers/claude/lifecycle/claude-roster-state'
 import {
   attachClaudePermissionToolUseId,
-  pairedClaudeNonAgentWork
+  withPairedClaudeNonAgentWork
 } from './server-claude-status-rules'
 import { isForeignTurnHook } from './server-foreign-turn-hook'
 import { resolveCancelVerdictLatch } from '../../../shared/agent-hook-listener/state/agent-hook-cancel-verdict-latch'
@@ -264,17 +264,7 @@ export abstract class AgentHookServerStatusUpdate extends AgentHookServerStatusR
     if (!identity.inheritedFromActivePane) {
       this.maybeTrackAgentPromptSent(effectivePayload, previous)
     }
-    // Preserve terminal joins only within one host; settlement lists vouch only for this transition.
-    const {
-      claudeRunningNonAgentTask: _unpaired,
-      claudeSettledRequests: _settled,
-      ...unpairedPayload
-    } = effectivePayload
-    const runningNonAgentTask = pairedClaudeNonAgentWork(previous, effectivePayload)
-    const pairedPayload =
-      runningNonAgentTask === undefined
-        ? unpairedPayload
-        : { ...unpairedPayload, claudeRunningNonAgentTask: runningNonAgentTask }
+    const pairedPayload = withPairedClaudeNonAgentWork(previous, effectivePayload)
     const enriched = deriveCliWriterTopology(
       {
         ...this.attachStatusTiming(pairedPayload, now, observedAt, replacesEndedAgent),
@@ -300,7 +290,13 @@ export abstract class AgentHookServerStatusUpdate extends AgentHookServerStatusR
     } else {
       this.runtimeObservedStatusPaneKeys.add(enriched.paneKey)
     }
-    if (!this.writeAdmittedLegacyStatusRow(enriched, liftRestartTokenFence)) {
+    if (
+      !this.writeAdmittedLegacyStatusRow(
+        enriched,
+        liftRestartTokenFence,
+        origin === 'hook' && !restated
+      )
+    ) {
       return undefined
     }
     this.commitAppliedStatusRow(rowBefore, enriched, origin === 'hook' && !restated)

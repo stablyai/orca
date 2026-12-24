@@ -1,3 +1,4 @@
+import type { ClaudeToolCall } from '../../../shared/agent-hook-listener/claude-tool-request-identity'
 import type { AgentStatusObservationOrigin } from '../../../shared/agent-status/contracts/agent-status-observation'
 import { resumedAcceptedTurn } from './pane-agent-turn-continuity'
 import type { AgentHookEventPayload } from '../../../shared/agent-hook-listener/listener-event'
@@ -14,6 +15,7 @@ import {
   withHeldChildWaitMainAgent
 } from './server-claude-status-rules'
 import { programBlockKeptByHook } from './program-status/hook-precedence'
+import { ClaudePermissionAttention } from './claude-permission-attention'
 import { AgentHookServerStatusApplication } from './server-status-application'
 
 export abstract class AgentHookServerStatusRowMutation extends AgentHookServerStatusApplication {
@@ -32,8 +34,16 @@ export abstract class AgentHookServerStatusRowMutation extends AgentHookServerSt
 
   protected writeAdmittedLegacyStatusRow(
     entry: EnrichedAgentHookEventPayload,
-    onCommitted?: () => void
+    onCommitted?: () => void,
+    fromLiveHook = false
   ): boolean {
+    if (
+      fromLiveHook &&
+      !entry.isReplay &&
+      this.claudePermissionAttention.defer(entry, this.publishClaudePermissionAttention)
+    ) {
+      entry.payload = { ...entry.payload, claudePermissionWait: true }
+    }
     if (!this.writeLegacyStatusRow(entry)) {
       return false
     }
@@ -117,6 +127,8 @@ export abstract class AgentHookServerStatusRowMutation extends AgentHookServerSt
     this.state
   )
 
+  protected readonly claudePermissionAttention = new ClaudePermissionAttention(this.state)
+
   protected readonly dshChildLivenessExpiry = new DshChildLivenessExpiryTimers(this.state)
 
   protected readonly relaySessions = new RelaySessionGenerations()
@@ -144,12 +156,40 @@ export abstract class AgentHookServerStatusRowMutation extends AgentHookServerSt
     emit = true
   ): boolean {
     if (before && (!after || before.paneKey !== after.paneKey)) {
+      this.claudePermissionAttention.reconcile(before.paneKey, undefined)
       this.dshChildLivenessExpiry.clear(before.paneKey)
     }
     if (after) {
+      this.claudePermissionAttention.reconcile(after.paneKey, after)
       this.claudeOwedNotificationExpiry.arm(after.paneKey, this.publishRestatedRow)
       this.dshChildLivenessExpiry.arm(after.paneKey, this.publishRestatedRow)
     }
     return super.commitStatusRowMutation(before, after, emit)
+  }
+
+  private readonly publishClaudePermissionAttention = (
+    row: EnrichedAgentHookEventPayload,
+    call: ClaudeToolCall
+  ): boolean => {
+    const published = this.applyRestatedStatus({
+      ...row,
+      hookEventName: 'PermissionRequest',
+      hasExplicitPrompt: undefined,
+      isReplay: undefined,
+      toolUseId: call.toolUseId,
+      toolAgentId: call.toolAgentId,
+      toolAgentType: call.toolAgentType,
+      payload: {
+        ...row.payload,
+        state: 'waiting',
+        workingMode: undefined,
+        interactivePrompt: undefined,
+        turnCompletedAt: undefined,
+        claudePermissionWait: undefined,
+        toolName: call.toolName,
+        toolInput: call.toolInput
+      }
+    })
+    return published !== undefined && published !== row
   }
 }

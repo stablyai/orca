@@ -139,7 +139,11 @@ export function createAgentCompletionHookObserver({
     }
     if (isAttentionHookState(payload.state)) {
       clearPendingHookDone()
-      dispatchAttention(payload)
+      if (payload.claudePermissionWait) {
+        options.dispatchHookLifecycle?.(payload)
+      } else {
+        dispatchAttention(payload)
+      }
       return
     }
     if (payload.state === 'done' && payload.sessionBoundary === true) {

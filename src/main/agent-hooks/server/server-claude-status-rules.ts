@@ -29,6 +29,20 @@ export function pairedClaudeNonAgentWork(
     : undefined
 }
 
+export function withPairedClaudeNonAgentWork(
+  previous: EnrichedAgentHookEventPayload | undefined,
+  next: AgentHookEventPayload
+): AgentHookEventPayload {
+  // Preserve terminal joins only within one host; settlement lists vouch only for this transition.
+  const {
+    claudeRunningNonAgentTask: _unpaired,
+    claudeSettledRequests: _settled,
+    ...unpaired
+  } = next
+  const running = pairedClaudeNonAgentWork(previous, next)
+  return running === undefined ? unpaired : { ...unpaired, claudeRunningNonAgentTask: running }
+}
+
 /** Keep main-agent progress, and the reply the lead finished with, behind a child's permission prompt so restart cannot settle live work. */
 export function withHeldChildWaitMainAgent(
   previous: EnrichedAgentHookEventPayload,
