@@ -132,6 +132,8 @@ export function buildNativeChatTranscript(
   forkPoint: NativeChatSideChatForkPoint | null
   /** Settled quiet turns, drawn or still fading out. */
   quietTurnKeys: ReadonlySet<string>
+  /** The closed turn that hides this loaded message, if one does. */
+  foldedTurnOf: (messageId: string) => string | undefined
 } {
   const {
     imageSources = nativeChatMarkdownImageSources,
@@ -337,6 +339,10 @@ export function buildNativeChatTranscript(
   return {
     slots: drawn,
     quietTurnKeys: leaving.turns.size ? new Set([...quiet.turns, ...leaving.turns]) : quiet.turns,
+    foldedTurnOf: (messageId) => {
+      const index = messages.findIndex(({ id }) => id === messageId)
+      return !input.unfoldBotUpdates && foldedRows.has(index) ? turnKeys[index] : undefined
+    },
     forkPoint: forkOffer ? undrawn.forkPoint(newestOffered, forkOffer, working) : null
   }
 }
