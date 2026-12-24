@@ -86,7 +86,13 @@ it.each<{
 ])(
   'a dispatch into a $agent composer holding $holds pastes=$pastes',
   async ({ agent, idleScreen, refuseComposerDraft = true, pastes }) => {
-    const pane = await startHeldPromptPane({ agent, idleScreen })
+    const composer = agent === 'claude' ? claude : opencode
+    const pane = await startHeldPromptPane({
+      agent,
+      idleScreen,
+      afterPaste: `${composer('Carry out the task.')}\x1b[?25h`,
+      onEnter: () => composer('')
+    })
     try {
       const sent = pane.send('Carry out the task.', {
         inputKind: 'orchestration',
