@@ -80,7 +80,7 @@ export abstract class OrcaRuntimeWithStructuredResumeFolderCheck extends Structu
     providerSessionId: string
   ): Promise<{ transcriptPath: string; workspaceCwd: string } | null> {
     const transcriptImport = structuredAgentRuntimeMetadata(agent)?.transcriptImport
-    const resolveAccountHome = this.structuredAgentAccountHomeResolver(
+    const resolveAccountHome = this.structuredAccountHomes.resolverFor(
       agent,
       worktreeSelector,
       'launch'

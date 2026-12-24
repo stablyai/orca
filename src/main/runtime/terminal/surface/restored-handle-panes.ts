@@ -1,40 +1,50 @@
 // Send/wait on an unstarted restored pane shares main's starter, then acts on its terminal; a send wakes a slept agent first.
-import { OrcaRuntimeWithGetTerminalInteractiveWait } from '../wait/terminal-interactive-wait'
-import { startedMainTerminalSurfaces } from './main-terminal-surfaces'
+import type {
+  RuntimeLeafRecord,
+  RuntimePtyWorktreeRecord
+} from '../records/runtime-terminal-state-records'
 import { MOBILE_TERMINAL_SURFACE_TIMEOUT_MS } from '../view/terminal-surface-deadlines'
 import type { RestoredPane } from '../recovery/restored-pane-start'
 import { AGENT_LAUNCH_PANE_REFUSED_CODE } from '../../../../shared/agent-launch/contracts/agent-launch-pane-verdict'
 
-export abstract class OrcaRuntimeWithRestoredHandlePaneStart extends OrcaRuntimeWithGetTerminalInteractiveWait {
+type CallerBounds = { signal?: AbortSignal; timeoutMs?: number }
+
+export type RestoredHandlePanesHost = {
   /** Resume an Agent-slept pane in place; null when the handle names no slept agent. */
-  abstract wakeSleptAgentHandle(
-    handle: string,
-    bounds: { signal?: AbortSignal; timeoutMs?: number }
-  ): Promise<string> | null
+  wakeSleptAgentHandle(handle: string, bounds: CallerBounds): Promise<string> | null
+  ensurePaneStarted(pane: RestoredPane): Promise<{ id: string } | null>
+  getPty(ptyId: string): RuntimePtyWorktreeRecord | undefined
+  issuePtyHandle(pty: RuntimePtyWorktreeRecord): string
+  hasLivePty(handle: string): boolean
+  /** Throws for a stale, not-ready or structured-worker handle. */
+  getLiveLeaf(handle: string): RuntimeLeafRecord
+  mainShowsWorkspace(worktreeId: string): boolean
+}
+
+/** Starts the saved pane a handle names, for a caller about to write to it or wait on it. */
+export class RestoredHandlePanes {
+  constructor(private readonly host: RestoredHandlePanesHost) {}
 
   /** Return null synchronously unless main must start this saved pane or wake its slept agent; use the started terminal's handle until binding/adoption catches up. */
-  startRestoredHandlePane(
-    handle: string,
-    bounds: { signal?: AbortSignal; timeoutMs?: number } = {}
-  ): Promise<string> | null {
-    const slept = this.wakeSleptAgentHandle(handle, bounds)
+  start(handle: string, bounds: CallerBounds = {}): Promise<string> | null {
+    const slept = this.host.wakeSleptAgentHandle(handle, bounds)
     if (slept) {
       return slept
     }
-    const pane = this.restoredPaneToStart(handle)
+    const pane = this.paneToStart(handle)
     if (!pane) {
       return null
     }
-    return withinCallerBounds(this.ensureRestoredPaneStarted(pane), {
+    return withinCallerBounds(this.host.ensurePaneStarted(pane), {
       ...bounds,
       startTimeoutMs: MOBILE_TERMINAL_SURFACE_TIMEOUT_MS
     }).then(
       (started) => {
-        const pty = started === null ? undefined : this.ptysById.get(started.id)
+        const pty = started === null ? undefined : this.host.getPty(started.id)
         if (!pty) {
           throw new Error('terminal_not_found')
         }
-        return this.issuePtyHandle(pty)
+        return this.host.issuePtyHandle(pty)
       },
       (error: unknown) => {
         throw describeLaunchPaneRefusal(error)
@@ -42,18 +52,18 @@ export abstract class OrcaRuntimeWithRestoredHandlePaneStart extends OrcaRuntime
     )
   }
 
-  private restoredPaneToStart(handle: string): RestoredPane | null {
-    if (this.getLivePtyForHandle(handle)) {
+  private paneToStart(handle: string): RestoredPane | null {
+    if (this.host.hasLivePty(handle)) {
       return null
     }
     let leaf
     try {
-      leaf = this.getLiveLeafForHandle(handle).leaf
+      leaf = this.host.getLiveLeaf(handle)
     } catch {
       // The caller's own path answers a stale, not-ready or structured-worker handle as before.
       return null
     }
-    return !leaf.ptyId && startedMainTerminalSurfaces(this)?.ownsWorkspace(leaf.worktreeId)
+    return !leaf.ptyId && this.host.mainShowsWorkspace(leaf.worktreeId)
       ? { worktreeId: leaf.worktreeId, tabId: leaf.tabId, leafId: leaf.leafId }
       : null
   }

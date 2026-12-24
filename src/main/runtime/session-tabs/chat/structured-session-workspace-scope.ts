@@ -2,7 +2,7 @@ import { structuredAgentCreateSupportAt } from '../../agent-session/launch/struc
 import type { RuntimeAutomationTarget } from '../../integrations/automations/runtime-automation-target'
 import { prepareStructuredWorkspaceAuthority } from './structured-workspace-authority'
 import type { AgentSessionExecutionLocation } from '../../../../shared/agent-session/lifecycle/agent-session-record'
-import { OrcaRuntimeWithStructuredSessionAccountHome } from './structured-session-account-home'
+import { OrcaRuntimeWithGetWorktreePs } from '../../workspaces/process-listing/workspace-process-listing'
 import {
   isNativeLocalLocation,
   LOCAL_EXECUTION_HOST_ID,
@@ -37,7 +37,7 @@ function workspaceIdOfSelector(selector: string): string {
   return selector.startsWith('id:') ? selector.slice('id:'.length) : selector
 }
 
-export abstract class StructuredSessionWorkspaceScope extends OrcaRuntimeWithStructuredSessionAccountHome {
+export abstract class StructuredSessionWorkspaceScope extends OrcaRuntimeWithGetWorktreePs {
   protected abstract resolveFolderWorkspaceSelector(
     ...args: Parameters<
       OrcaRuntimeWithTransitionGraphReloadToTerminalState['resolveFolderWorkspaceSelector']

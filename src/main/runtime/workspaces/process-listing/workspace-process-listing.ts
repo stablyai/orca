@@ -7,7 +7,7 @@ import { getRepoHostIdentityForParts } from '../../../../shared/repository/repo-
 import { createRepoRowExecutionHostLookup } from '../../../../shared/execution-host/worktree-execution-host-resolution'
 import { resolveWorktreeHostRouting } from '../catalog/worktree-launch-host-repo'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import { RuntimeChatWorkerEvents } from '../../orchestration/workers/turn-stops/chat-worker-runtime-events'
+import { RuntimeStructuredChatServices } from '../../agent-session/installation/runtime-structured-chat-services'
 
 import type { RuntimeWorktreePsResult } from '../../../../shared/worktree/catalog/runtime-worktree-contracts'
 import type { ResolvedWorktreeSnapshot } from '../catalog/runtime-resolved-worktree-cache'
@@ -29,7 +29,7 @@ import type { RuntimeWorktreeScanResult } from '../catalog/repo-worktree-resolut
 import { loadWorktreePsHelpers, worktreePsView } from './worktree-ps-viewer'
 import { structuredHostBotChatSweeps } from './structured-host-bot-chat-sweeps'
 
-export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeChatWorkerEvents {
+export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeStructuredChatServices {
   protected readonly workerAutoReleaseActivity = new WorkerAutoReleaseActivity(
     () => this._orchestrationDb
   )
@@ -280,7 +280,7 @@ export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeChatWorkerEven
           this.botStructuredSessionHostDeps(requireStore, wire),
         usageLimitAutoContinueHostDeps: () => this.usageLimitAutoContinueHostDeps(),
         resolveStructuredAgentLaunchAccountHome: (record, purpose) =>
-          this.resolveStructuredAgentLaunchAccountHome(record, purpose),
+          this.structuredAccountHomes.resolveForRecord(record, purpose),
         // Codex's launch prepares its selected account again, so here it's only read: prepared once.
         resolveStructuredAgentSwitchAccountHome: (agent, record, permissionMode) =>
           this.resolveStructuredAgentAccountHome(agent, agent === 'codex' ? 'read' : 'launch', {
@@ -289,15 +289,17 @@ export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeChatWorkerEven
             launchDirectory: record.launchDirectory,
             ...(permissionMode ? { permissionMode } : {})
           }),
-        prepareLaunchAccountHome: this.prepareStructuredAgentLaunchAccountHome.bind(this),
-        prepareSelectedCodexHomeForChat: () => this.prepareSelectedCodexHomeForChat(),
-        codexSystemDefaultHomeSelected: () => this.codexSystemDefaultHomeSelected(),
+        prepareLaunchAccountHome: (...args) =>
+          this.structuredAccountHomes.prepareForRecord(...args),
+        prepareSelectedCodexHomeForChat: () => this.selectedCodexHomeForChat.prepare(),
+        codexSystemDefaultHomeSelected: () =>
+          this.structuredAccountHomes.codexSystemDefaultSelected(),
         onStructuredRequestFailureForErrorMail: (failure) =>
-          this.onStructuredRequestFailureForErrorMail(failure),
+          this.chatWorkerEvents.requestFailed(failure),
         onStructuredIdleProviderDeathForMail: (death) =>
-          this.onStructuredIdleProviderDeathForMail(death),
+          this.chatWorkerEvents.providerDiedIdle(death),
         onStructuredUserClosedProviderForMail: (closed) =>
-          this.onStructuredUserClosedProviderForMail(closed),
+          this.chatWorkerEvents.closedByUser(closed),
         notifyCrewChanges: (change) => this.crewChanges.notify(change),
         onStructuredSessionStatusForMail: (summary) =>
           this.onStructuredSessionStatusForMail(summary),
@@ -307,7 +309,7 @@ export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeChatWorkerEven
         onStructuredSessionTabHidden: (sessionId) => this.onStructuredSessionTabHidden(sessionId),
         structuredChatMailOwed: (sessionId, from) => this.structuredChatMailOwed(sessionId, from),
         assertStructuredChatAcquireAdmissible: (record) =>
-          this.assertStructuredChatAcquireAdmissible(record),
+          this.cliWriterGuard.assertChatAcquireAdmissible(record),
         botAttentionDeliveryDeps: () => this.botAttentionDeliveryDeps(),
         readOrchestrationForPaneKey: (paneKey) =>
           this.agentOrchestrationProjection.getForPaneKey(paneKey),

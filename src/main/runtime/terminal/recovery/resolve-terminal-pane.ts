@@ -1,6 +1,9 @@
 import type { OrcaRuntimeWithCreateTerminal } from '../launch/terminal-create'
-import { OrcaRuntimeWithRestoredHandlePaneStart } from '../surface/restored-handle-pane-start'
+import { OrcaRuntimeWithAdoptTerminalOrphansFromInventory } from '../adoption/adopt-terminal-orphans-from-inventory'
+import { startedMainTerminalSurfaces } from '../surface/main-terminal-surfaces'
+import { RestoredHandlePanes } from '../surface/restored-handle-panes'
 import type {
+  RuntimeTerminalInteractiveWait,
   RuntimeTerminalRead,
   RuntimeTerminalResolvePane,
   RuntimeTerminalShow,
@@ -36,8 +39,29 @@ import { readStructuredWorkerTerminal } from '../../orchestration/terminal-autho
 import { workspaceSessionListsTerminalTab } from '../../../../shared/workspace-session/workspace-session-terminal-tab-close'
 import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/person-workspace-key'
 
-export abstract class OrcaRuntimeWithResolveTerminalPane extends OrcaRuntimeWithRestoredHandlePaneStart {
+export abstract class OrcaRuntimeWithResolveTerminalPane extends OrcaRuntimeWithAdoptTerminalOrphansFromInventory {
   private readonly savedPaneTailLoads = new InFlightPromiseDedupe<RestoredTerminalTailSeed | null>()
+
+  protected readonly restoredHandlePanes = new RestoredHandlePanes({
+    wakeSleptAgentHandle: (handle, bounds) => this.wakeSleptAgentHandle(handle, bounds),
+    ensurePaneStarted: (pane) => this.ensureRestoredPaneStarted(pane),
+    getPty: (ptyId) => this.ptysById.get(ptyId),
+    issuePtyHandle: (pty) => this.issuePtyHandle(pty),
+    hasLivePty: (handle) => this.getLivePtyForHandle(handle) !== null,
+    getLiveLeaf: (handle) => this.getLiveLeafForHandle(handle).leaf,
+    mainShowsWorkspace: (worktreeId) =>
+      startedMainTerminalSurfaces(this)?.ownsWorkspace(worktreeId) ?? false
+  })
+
+  /** Resume an Agent-slept pane in place; null when the handle names no slept agent. */
+  abstract wakeSleptAgentHandle(
+    handle: string,
+    bounds: { signal?: AbortSignal; timeoutMs?: number }
+  ): Promise<string> | null
+
+  abstract getTerminalInteractiveWait(
+    handle: string
+  ): Promise<RuntimeTerminalInteractiveWait | null | undefined>
 
   protected abstract assertLiveTerminalHandleTargetsPty(handle: string, expectedPtyId: string): void
   abstract createTerminal(
@@ -116,6 +140,12 @@ export abstract class OrcaRuntimeWithResolveTerminalPane extends OrcaRuntimeWith
       ...(worktreeId ? { worktreeId: physicalWorkspaceOf(worktreeId) } : {}),
       ...this.getPtyExecutionHostMetadata(record?.ptyId ?? pty?.ptyId ?? null)
     }
+  }
+
+  getTerminalWorktreeIdForPaneKey(paneKey: string): string | null {
+    const parsed = parsePaneKey(paneKey)
+    const leaf = parsed ? this.leaves.get(this.getLeafKey(parsed.tabId, parsed.leafId)) : null
+    return leaf?.worktreeId ?? this.getPtyRecordForPaneKey(paneKey)?.worktreeId ?? null
   }
 
   async showTerminal(handle: string): Promise<RuntimeTerminalShow> {

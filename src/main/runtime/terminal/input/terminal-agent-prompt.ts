@@ -277,19 +277,18 @@ export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntim
     if (!settlementAgent || withheldFor) {
       return { submits, bytesWritten, prompt: inputAccepted }
     }
-    this.registerAgentPromptRequest(
-      ptyId,
+    this.agentPromptCorrelation.register(ptyId, {
       generation,
-      options.requestId,
-      baseline.workingSequence,
-      baseline.explicitWorkingStartedAt
-    )
+      requestId: options.requestId,
+      baselineWorkingSequence: baseline.workingSequence,
+      baselineExplicitWorkingStartedAt: baseline.explicitWorkingStartedAt
+    })
     const prompt = await settleAcceptedAgentPromptDelivery({
       inputAccepted,
       baseline,
       readActivity,
       acceptTurnStart: (evidence) =>
-        this.acceptAgentPromptTurnStart(
+        this.agentPromptCorrelation.acceptTurnStart(
           ptyId,
           generation,
           options.requestId!,
@@ -297,7 +296,8 @@ export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntim
           baseline.explicitWorkingStartedAt,
           evidence
         ),
-      forgetRequest: () => this.forgetAgentPromptRequest(ptyId, generation, options.requestId!),
+      forgetRequest: () =>
+        this.agentPromptCorrelation.forget(ptyId, generation, options.requestId!),
       markTurnStarted: () => this.windowsAntigravityPromptFiles.markTurnStarted(stagedFilePath),
       signal: observationSignal,
       timeoutMs: options.observationTimeoutMs ?? effectTimeoutMs
