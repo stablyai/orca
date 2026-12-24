@@ -21,6 +21,18 @@ import * as promptDoc from './mobile-bot-prompt-document.web'
 import type { MobileNativeChatComposerFieldProps } from './mobile-native-chat-composer-field-skill'
 import { mobileNativeChatComposerFieldKeyAction } from './mobile-native-chat-composer-field-key'
 import {
+  bindCaretRevealOnResize,
+  readNativeChatComposerSelection,
+  revealCaret
+} from './mobile-native-chat-composer-field-dom'
+import { useChatHardwareEnterToSend } from '../../preferences/mobile-chat-keyboard-settings'
+import {
+  bindHardwareEnterField,
+  sendHardwareComposerReturn,
+  takeHardwareComposerKey,
+  writeHardwareEnterEnabled
+} from './mobile-chat-keyboard-submit'
+import {
   PromptSuggestionSwipeOverflow,
   promptSuggestionSwipeStyle
 } from './PromptSuggestionSwipeOverflow'
@@ -34,21 +46,23 @@ const DELETE_KEYS: Record<string, 'Backspace' | 'Delete'> = {
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: RN Web's TextInput instance is its DOM node; callers focus, blur, measure or register it.
 const asTextInput = (node: HTMLElement) => node as unknown as TextInputInstance
 
-function revealCaret(view: EditorView): void {
-  const box = view.dom.getBoundingClientRect()
-  if (box.bottom > box.top) {
-    const c = view.coordsAtPos(view.state.selection.head)
-    view.dom.scrollTop +=
-      c.top < box.top ? c.top - box.top : c.bottom > box.bottom ? c.bottom - box.bottom : 0
-  }
-}
-
 export function MobileNativeChatComposerField(props: MobileNativeChatComposerFieldProps) {
   const { value, skillToken, dictationPreview, placeholder, ref, mentionBots, draftScopeKey } =
     props
-  const { selection, editable, minHeight, maxHeight, placeholderTextColor, imageCount = 0 } = props
+  const {
+    selection,
+    editable,
+    minHeight,
+    maxHeight,
+    placeholderTextColor: hintTextColor,
+    imageCount = 0
+  } = props
   const colors = useMobileColors()
   const allocation = useMobileNativeChatComposerAllocation()
+  const enterToSend = useChatHardwareEnterToSend()
+  const dictating = Boolean(props.dictating) || Boolean(dictationPreview)
+  const hardwareEnterEnabled =
+    enterToSend && editable !== false && props.onKeyboardSubmit !== undefined && !dictating
   const mountRef = useRef<HTMLDivElement>(null)
   const [pills] = useState(promptDoc.createBotPillViews)
   const [editor, setEditor] = useState<Editor | null>(null)
@@ -56,14 +70,9 @@ export function MobileNativeChatComposerField(props: MobileNativeChatComposerFie
   const draftScope = useRef(draftScopeKey)
   const initial = useRef({ value, imageCount })
 
-  const reportSelection = useEffectEvent((view: EditorView) => {
-    const { doc, selection: sel } = view.state
-    const start = promptDoc.promptTextOffset(doc, sel.from)
-    const end = promptDoc.promptTextOffset(doc, sel.to)
-    props.onSelectionChange?.({
-      nativeEvent: { selection: { start, end }, text: promptDoc.promptText(doc) }
-    })
-  })
+  const reportSelection = useEffectEvent((view: EditorView) =>
+    props.onSelectionChange?.(readNativeChatComposerSelection(view.state))
+  )
   const transacted = useEffectEvent((view: EditorView, tr: EditorView['state']['tr']): void => {
     if (
       (!tr.docChanged && !tr.selectionSet) ||
@@ -78,13 +87,39 @@ export function MobileNativeChatComposerField(props: MobileNativeChatComposerFie
     }
   })
   // Separate useEffectEvent so submit reads the fresh props committed by flushSync(flushDomObserver).
-  const submit = useEffectEvent(() => props.onKeyboardSubmit?.())
+  const submit = useEffectEvent((isHardwareReturn?: boolean) =>
+    props.onKeyboardSubmit?.(isHardwareReturn)
+  )
+  const flushThen = useEffectEvent((view: EditorView, isHardwareReturn?: boolean) => {
+    flushSync(() => flushDomObserver(view))
+    submit(isHardwareReturn)
+  })
+  const hardwareReturn = useEffectEvent((view: EditorView) =>
+    sendHardwareComposerReturn({
+      enterToSend: hardwareEnterEnabled,
+      composing: view.composing || Boolean(composition.text) || composition.pending,
+      dictating,
+      submit: () => flushThen(view, true)
+    })
+  )
   const keyDown = useEffectEvent((view: EditorView, event: KeyboardEvent): void => {
     composition.keyDown(event)
+    if (
+      !event.metaKey &&
+      !event.ctrlKey &&
+      takeHardwareComposerKey(event, {
+        enterToSend: hardwareEnterEnabled,
+        composing: view.composing || Boolean(composition.text) || composition.pending,
+        dictating,
+        submit: () => flushThen(view, true)
+      })
+    ) {
+      return
+    }
     const action = mobileNativeChatComposerFieldKeyAction(event, {
       composingText: composition.text,
       primaryModifier: primaryModifierKey(),
-      canSubmit: props.onKeyboardSubmit !== undefined,
+      canSubmit: props.onKeyboardSubmit !== undefined && !dictating,
       canAcceptSuggestion: props.onAcceptSuggestion !== undefined && value === ''
     })
     if (action === 'pass') {
@@ -92,8 +127,7 @@ export function MobileNativeChatComposerField(props: MobileNativeChatComposerFie
     }
     event.preventDefault()
     if (action === 'submit') {
-      flushSync(() => flushDomObserver(view))
-      submit()
+      flushThen(view)
     } else if (action === 'accept-suggestion') {
       props.onAcceptSuggestion?.()
     }
@@ -183,28 +217,20 @@ export function MobileNativeChatComposerField(props: MobileNativeChatComposerFie
     const onKeyDown = (event: KeyboardEvent) =>
       void (!event.defaultPrevented && keyDown(instance.view, event))
     dom.addEventListener('keydown', onKeyDown, true)
+    const unbindReturn = bindHardwareEnterField(dom, () => hardwareReturn(instance.view))
     // Added after ProseMirror's own listener, so its composition is closed before the restore.
     const undoLateCommit = () => composition.restore(instance.view)
     dom.addEventListener('compositionend', undoLateCommit)
-    let size = ''
-    const resize =
-      typeof ResizeObserver === 'function'
-        ? new ResizeObserver(() => {
-            const next = `${dom.clientWidth},${dom.clientHeight}`
-            if (size && next !== size && document.activeElement === dom) {
-              revealCaret(instance.view)
-            }
-            size = next
-          })
-        : null
-    resize?.observe(dom)
+    const unbindCaretResize = bindCaretRevealOnResize(instance.view)
     if (document.activeElement === dom) {
       TextInput.State?.focusTextInput?.(asTextInput(dom))
     }
     instance.on('transaction', ({ transaction }) => transacted(instance.view, transaction))
     setEditor(instance)
     return () => {
-      resize?.disconnect()
+      unbindCaretResize()
+      unbindReturn()
+      writeHardwareEnterEnabled(dom, false)
       dom.removeEventListener('keydown', onKeyDown, true)
       dom.removeEventListener('compositionend', undoLateCommit)
       if (document.activeElement === dom) {
@@ -286,6 +312,7 @@ export function MobileNativeChatComposerField(props: MobileNativeChatComposerFie
     }
     promptDoc.syncFieldState(view, skillToken, editable === false)
     const field = view.dom
+    writeHardwareEnterEnabled(field, hardwareEnterEnabled)
     const shrunk = resolvedMaxHeight < prevMaxHeight.current
     prevMaxHeight.current = resolvedMaxHeight
     Object.assign(field.style, {
@@ -314,8 +341,7 @@ export function MobileNativeChatComposerField(props: MobileNativeChatComposerFie
   })
 
   const offersSuggestion = props.onAcceptSuggestion !== undefined
-  const hintColor =
-    typeof placeholderTextColor === 'string' ? placeholderTextColor : colors.textMuted
+  const hintColor = typeof hintTextColor === 'string' ? hintTextColor : colors.textMuted
   return (
     <div
       style={{

@@ -4,6 +4,7 @@ import { Platform } from 'react-native'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import { ListRow } from '../components/list/ListGroup'
 import { MobileSegmentedControl } from '../components/controls/MobileSegmentedControl'
+import { MobileSwitch } from '../components/controls/MobileSwitch'
 import { PickerModal, type PickerOption } from '../components/sheets/PickerModal'
 import type { Translate } from '../i18n/mobile-i18n'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
@@ -13,6 +14,10 @@ import {
   useNativeChatTextSettingsSnapshot,
   type NativeChatFont
 } from '../session/native-chat/preferences/native-chat-text-settings'
+import {
+  setChatHardwareEnterToSend,
+  useChatHardwareEnterToSend
+} from '../session/native-chat/preferences/mobile-chat-keyboard-settings'
 import {
   nativeChatLineSpacingSegments,
   NativeChatTextSizeSlider,
@@ -54,6 +59,11 @@ export default function NativeChatSettingsScreen({ onBack }: { onBack?: () => vo
   const size = draggedSize ?? settings.size
   const fonts = fontOptions(t)
 
+  const enterToSend = useChatHardwareEnterToSend()
+  const enterLabel = t(
+    'settings.nativeChatSettingsScreen.hardwareEnterToSend',
+    'Enter to send (hardware keyboard)'
+  )
   // The slider's gesture needs a root here, as Terminal settings has.
   return (
     <GestureHandlerRootView style={settingsScreenStyles.container}>
@@ -114,6 +124,25 @@ export default function NativeChatSettingsScreen({ onBack }: { onBack?: () => vo
           </StackedRow>
         </SettingsSection>
 
+        <SettingsSection
+          title={t('settings.nativeChatSettingsScreen.composerHeading', 'Composer')}
+          footer={t(
+            'settings.nativeChatSettingsScreen.hardwareEnterDescription',
+            'Return sends a chat message; Shift+Return adds a new line. The on-screen keyboard always adds a new line. Terminal keys are unchanged.'
+          )}
+        >
+          <ListRow
+            key="hardwareEnter"
+            title={enterLabel}
+            accessory={
+              <MobileSwitch
+                accessibilityLabel={enterLabel}
+                value={enterToSend}
+                onValueChange={(next) => void setChatHardwareEnterToSend(next)}
+              />
+            }
+          />
+        </SettingsSection>
         {stored ? (
           <SettingsSection>
             <ListRow

@@ -87,6 +87,11 @@
       "chat": "Chat",
       "updateAvailable": "Update available"
     },
+    "nativeChatSettingsScreen": {
+      "composerHeading": "Composer",
+      "hardwareEnterToSend": "Enter to send (hardware keyboard)",
+      "hardwareEnterDescription": "Return sends a chat message; Shift+Return adds a new line. The on-screen keyboard always adds a new line. Terminal keys are unchanged."
+    },
     "defaultAgentView": {
       "title": "Default agent view",
       "chat": "Chat UI",

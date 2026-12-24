@@ -324,18 +324,17 @@ export function MobileNativeChatComposer({
                 value={menu.display.text}
                 skillToken={menu.skillToken}
                 onChangeText={menu.onFieldChange}
-                onKeyboardSubmit={() => {
+                dictating={micLive}
+                onKeyboardSubmit={(hw) => {
                   if (readOnly || menu.submit()) {
                     return
                   }
                   if (editSession || value.trim() !== '' || attachmentCount > 0) {
-                    if (queuesAlt) {
+                    if (queuesAlt && !hw) {
                       steerChord.hold.spend()
                     }
-                    void handleSend(editSession ? undefined : { alternate: true }, true)
-                    return
-                  }
-                  if (!steerChord.hold.spent()) {
+                    void handleSend(editSession || hw ? undefined : { alternate: true }, true)
+                  } else if (!hw && !steerChord.hold.spent()) {
                     // Nothing of its own to send, so the head card goes; the queue decides whether it may.
                     headChord?.run(followUp?.offersChoice === true)
                   }
