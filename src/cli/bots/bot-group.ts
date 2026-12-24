@@ -137,7 +137,7 @@ export const BOT_GROUP_HANDLERS: Record<string, CommandHandler> = {
     if (remaining.length === 0) {
       throw new RuntimeClientError(
         'invalid_argument',
-        'A bot group needs at least one member; delete the group instead.'
+        'A bot group needs at least one member; delete it in the Orca window instead.'
       )
     }
     const response = await callBots<GroupResult>(client, 'bots.groups.update', {
@@ -160,12 +160,5 @@ export const BOT_GROUP_HANDLERS: Record<string, CommandHandler> = {
     printResult(response, json, ({ group: saved }) => {
       return `Renamed bot group ${JSON.stringify(group.name)} to ${JSON.stringify(saved.name)}.`
     })
-  },
-  'bot group delete': async ({ flags, client, json }) => {
-    const group = await findGroup(client, getRequiredStringFlag(flags, 'group'))
-    const response = await callBots<{ deleted: boolean }>(client, 'bots.groups.delete', {
-      groupId: group.id
-    })
-    printResult(response, json, () => `Deleted bot group ${JSON.stringify(group.name)}.`)
   }
 }

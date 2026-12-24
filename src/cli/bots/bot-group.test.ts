@@ -159,10 +159,6 @@ it('renames bots and manages bot groups over the runtime socket', async () => {
 
     const listed = await run('group', 'list')
     expect(listed).toMatchObject({ ok: true, result: { groups: [{ name: 'Release Team' }] } })
-
-    const deleted = await run('group', 'delete', 'Release Team')
-    expect(deleted).toMatchObject({ ok: true, result: { deleted: true } })
-    expect(groups).toHaveLength(0)
     expect(requests.some((entry) => entry.method === 'bots.groups.update')).toBe(true)
   } finally {
     process.exitCode = originalExitCode

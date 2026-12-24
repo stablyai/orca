@@ -37,9 +37,6 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
     group: '--group <id-or-name>  Bot group to rename',
     name: '--name <new-name>      New group name'
   },
-  'bot group delete': {
-    group: '--group <id-or-name>  Bot group to delete'
-  },
   'bot item add': {
     title: BOT_ITEM_TITLE_HELP,
     for: '--for bot:<name>       Make the item for another bot'

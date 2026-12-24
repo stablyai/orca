@@ -66,14 +66,5 @@ export const BOT_GROUP_COMMAND_SPECS: CommandSpec[] = [
     allowedFlags: [...GLOBAL_FLAGS, 'group', 'name'],
     positionalArgs: ['group'],
     notes: [GROUP_SELECTOR_NOTE]
-  },
-  {
-    path: ['bot', 'group', 'delete'],
-    summary: 'Delete a bot group room and its history',
-    usage: 'orca bot group delete <group> [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'group'],
-    positionalArgs: ['group'],
-    destructive: true,
-    notes: [GROUP_SELECTOR_NOTE, 'The group room and its threads are removed; the bots in it stay.']
   }
 ]

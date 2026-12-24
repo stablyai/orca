@@ -197,7 +197,7 @@ export const BOT_GROUP_METHODS = [
     share: 'not-shared',
     params: BotGroupDelete,
     handler: async (params, context) => {
-      assertBotGroupManager(context)
+      assertBotGroupOwner(context)
       const groups = await botGroups(context.runtime)
       await groups.delete(params.groupId)
       return { deleted: true }
