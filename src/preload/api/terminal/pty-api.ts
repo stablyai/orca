@@ -149,8 +149,11 @@ export type PtyApi = PtyPaneAttachApi &
     clearBuffer: (id: string) => void
     resetInputModes: (id: string) => void
     killFenced: (request: PtyFencedTerminationRequest) => Promise<PtyFencedTerminationOutcome>
-    /** `replaced` stops a restarted pane's old PTY without retiring the pane. */
-    kill: (id: string, opts?: { keepHistory?: boolean; replaced?: boolean }) => Promise<void>
+    /** False when another window owns the PTY. `replaced` keeps the restarting pane. */
+    kill: (
+      id: string,
+      opts?: { keepHistory?: boolean; replaced?: boolean }
+    ) => Promise<void | false>
     /** Whether Agent Sleep may stop this terminal now (main refuses while orchestration mail or a pending
      *  Dispatch waits), and the handle its pane answers to, kept on the sleep record across restarts. */
     sleepAdmitted: (

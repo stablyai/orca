@@ -26846,7 +26846,28 @@
         "installLockWaitHolderGone": "このディストリビューションの別の Orca のインストールが停止しました。数秒後に Orca が引き継ぎます。",
         "restartGaveUp_one": "{{count}} 回試行しましたが、{{distro}} の Orca サーバーを再起動できませんでした",
         "installLockWait_one": "このディストリビューションで別の Orca インストールが完了するのを待機しています。完了しない場合、約 {{count}} 分後に Orca が処理を引き継ぎます。",
-        "installLockWaitGivesUp_one": "このディストリビューションで別の Orca インストールが完了するのを待機しています。完了しない場合、約 {{count}} 分後に待機を終了します。"
+        "installLockWaitGivesUp_one": "このディストリビューションで別の Orca インストールが完了するのを待機しています。完了しない場合、約 {{count}} 分後に待機を終了します。",
+        "setAsideServerRunning": "{{distro}} で Orca サーバーがまだ実行中です（プロセス {{pid}}）。{{distro}} に接続しているほかの Orca をすべて閉じてください。サーバーが実行され続ける場合は、{{distro}} で `kill {{pid}}` を実行して停止してください。開いているターミナルと Agent も終了します。その後、もう一度お試しください。",
+        "setAsidePortHere": "{{distro}} のプログラムがポート {{port}} を使用しています。閉じてから、もう一度お試しください。",
+        "setAsidePortOtherDistro": "別の WSL ディストリビューションのプログラムがポート {{port}} を使用しています。閉じてから、もう一度お試しください。",
+        "setAsidePortInUse": "{{distro}} または別の WSL ディストリビューションのプログラムがポート {{port}} を使用しています。閉じてから、もう一度お試しください。",
+        "setAsideHolderUnproven": "このデータを最後に使用したサーバーが停止したことを Orca が確認できません。{{distro}} に接続しているほかの Orca をすべて閉じてから、もう一度お試しください。",
+        "setAsideOtherDisk": "{{distro}} の Orca データは、別のディストリビューションが使用している可能性のある別のディスクにあります。{{folder}} をディストリビューション自身のディスクに移動してから、もう一度お試しください。",
+        "setAsideNoNetworkList": "Orca は {{distro}} を確認できませんでした: ネットワーク接続を読み取れませんでした。何も変更されていません。それでも解決しない場合は、Windows で `wsl --shutdown` を試してから、もう一度接続してください。他のすべてのディストリビューションと Docker Desktop も停止します。",
+        "setAsideNoProcessList": "Orca は {{distro}} を確認できませんでした: 実行中のプログラムを読み取れませんでした。何も変更されていません。それでも解決しない場合は、Windows で `wsl --shutdown` を試してから、もう一度接続してください。他のすべてのディストリビューションと Docker Desktop も停止します。",
+        "setAsideContainer": "Orca は {{distro}} を確認できませんでした: Orca がコンテナ内でも実行されています。何も変更されていません。コンテナ内の Orca を閉じてから、もう一度お試しください。",
+        "setAsideUnanswered": "Orca は {{distro}} を確認できませんでした: 以前のサーバーから明確な応答がありませんでした。何も変更されていません。{{distro}} に接続している他の Orca をすべて閉じてから、もう一度お試しください。それでも解決しない場合は、Windows で `wsl --shutdown` を実行してから、もう一度接続してください。他のすべてのディストリビューションと Docker Desktop も停止します。",
+        "setAsideMoveFailed": "Orca は {{distro}} を確認できませんでした: 古いファイルを移動できませんでした。何も変更されていません。ディスクに空きがあり、読み取り専用でないことを確認してから、もう一度お試しください。",
+        "setAsideUnfinished": "Orca は {{distro}} を確認できませんでした: 確認中に変化がありました。何も変更されていません。もう一度お試しください。"
+      },
+      "setAside": {
+        "button": "古いサーバーファイルを退避…",
+        "accessibleLabel": "{{distro}} の古いサーバーファイルを退避…",
+        "needed": "{{distro}} の以前のサーバーが停止したかどうかを Orca が判断できません。",
+        "title": "古いサーバーファイルを退避しますか？",
+        "description": "{{distro}} の以前のサーバーが停止したかどうかを Orca が判断できません。停止している場合、Orca はそのサーバーが残したファイルを退避して接続します。何も削除されず、実行中のものも停止されません。",
+        "cancel": "キャンセル",
+        "action": "退避して接続"
       }
     },
     "agentSummary": {
@@ -32105,6 +32126,7 @@
       "sortSmartDescription": "対応が必要なボットを先頭に、続いてアクティビティが新しい順に並べます。",
       "manualSortSwitchDescription": "「手動」では、ボットはドロップした位置に残ります。",
       "hidePaused": "一時停止中のボットを非表示",
+      "workerDisplay": "ワーカーの表示設定",
       "hideSleepingWorkers": "スリープ中のワーカーを非表示",
       "hideSleepingWorkersAria": "ボットのワーカーワークスペースのうち、何も実行していないものを非表示にする",
       "activeFilters_one": "ボットのオプション（{{count}} 件のフィルターが有効）",
