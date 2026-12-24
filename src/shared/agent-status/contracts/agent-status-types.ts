@@ -46,6 +46,8 @@ export type AgentStatusOrchestrationContext = {
   displayName?: string
   parentTerminalHandle?: string
   parentPaneKey?: string
+  /** Sidebar nesting only. A past assignment does not route notifications to a coordinator. */
+  restoredParentPaneKey?: string
   coordinatorHandle?: string
   orchestrationRunId?: string
   /** Durable orchestration categories combined with the current push-fed status observation. */

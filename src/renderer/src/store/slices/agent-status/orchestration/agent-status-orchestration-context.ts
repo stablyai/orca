@@ -13,6 +13,7 @@ export function orchestrationContextsEqual(
     a.displayName === b.displayName &&
     a.parentTerminalHandle === b.parentTerminalHandle &&
     a.parentPaneKey === b.parentPaneKey &&
+    a.restoredParentPaneKey === b.restoredParentPaneKey &&
     a.coordinatorHandle === b.coordinatorHandle &&
     a.orchestrationRunId === b.orchestrationRunId &&
     orchestrationFleetAttentionEqual(a.attention, b.attention)

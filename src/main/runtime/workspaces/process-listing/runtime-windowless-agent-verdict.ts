@@ -24,7 +24,10 @@ const RUNNING_STATUSES = new Set(['working', 'monitoring', 'waiting', 'blocked',
 
 type WindowlessContext = {
   rowSources: ReadonlyMap<string, RuntimeWorktreeAgentSource>
-  orchestrationByPaneKey: Record<string, { parentPaneKey?: string | null }> | null | undefined
+  orchestrationByPaneKey:
+    | Record<string, { parentPaneKey?: string | null; restoredParentPaneKey?: string }>
+    | null
+    | undefined
   getSummary: RuntimeWorktreePsSummaryLookup
   marks: ActivityMarks
   now: number
@@ -62,11 +65,11 @@ function hasListedWindowlessParent(
     return false
   }
   const seen = new Set([paneKey, parentPaneKey])
-  for (
-    let cursor = args.orchestrationByPaneKey?.[parentPaneKey]?.parentPaneKey ?? null;
-    cursor;
-    cursor = args.orchestrationByPaneKey?.[cursor]?.parentPaneKey ?? null
-  ) {
+  const parentOf = (key: string) => {
+    const context = args.orchestrationByPaneKey?.[key]
+    return context?.parentPaneKey ?? context?.restoredParentPaneKey
+  }
+  for (let cursor = parentOf(parentPaneKey); cursor; cursor = parentOf(cursor)) {
     if (cursor === paneKey) {
       return false
     }

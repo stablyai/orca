@@ -1,3 +1,4 @@
+import { restoredSessionContexts } from './visible-session-dispatch-lineage'
 import type { OrchestrationTerminalCandidates } from './orchestration-terminal-candidates'
 import { composeOrchestrationDispatch } from './orchestration-dispatch-context'
 import { orchestrationProjectionFacts } from './orchestration-projection-facts'
@@ -68,10 +69,14 @@ export class RuntimeAgentOrchestrationProjection {
       return undefined
     }
     const db = source?.view ?? raw
-    if (!db || (source ? source.rows().next().done : db.hasAnyDispatchContexts?.() === false)) {
+    if (!db || (!source && db.hasAnyDispatchContexts?.() === false)) {
       return undefined
     }
     const scope = createOrchestrationProjectionScope(db, deps)
+    const restored = source && this.restored(source, scope, deps)
+    if (source?.rows().next().done) {
+      return restored
+    }
     const contexts: Record<string, AgentStatusOrchestrationContext> = {}
     const terminals = new Map<string, Iterable<string>>()
     const terminalCandidates = deps.captureTerminalCandidates?.()
@@ -158,7 +163,7 @@ export class RuntimeAgentOrchestrationProjection {
     }
     const entries = Object.entries(contexts)
     if (entries.length === 0) {
-      return undefined
+      return restored
     }
     if (batchAttention) {
       const now = scope.now
@@ -180,6 +185,12 @@ export class RuntimeAgentOrchestrationProjection {
             })
           }
         }
+      }
+    }
+    // Paired snapshots keep only the first 2,000 entries. Give live work first claim.
+    if (restored) {
+      for (const [paneKey, context] of Object.entries(restored)) {
+        contexts[paneKey] ??= context
       }
     }
     return contexts
@@ -240,15 +251,44 @@ export class RuntimeAgentOrchestrationProjection {
       }
     }
     const candidate = scope.sessionDispatches([...ids]).get(paneKey)
-    return candidate
-      ? this.projectDispatch(
-          candidate.dispatch,
-          candidate.dispatch.assignee_handle ?? '',
-          db,
-          options,
-          scope
-        )
-      : undefined
+    if (candidate) {
+      return this.projectDispatch(
+        candidate.dispatch,
+        candidate.dispatch.assignee_handle ?? '',
+        db,
+        options,
+        scope
+      )
+    }
+    return source && this.restored(source, scope, this.deps)?.[paneKey]
+  }
+
+  private restored(
+    source: NonNullable<ReturnType<typeof orchestrationProjectionFacts>>,
+    scope: ReturnType<typeof createOrchestrationProjectionScope>,
+    deps: RuntimeAgentOrchestrationDependencies
+  ) {
+    const db = source.view
+    // Do not reuse live candidate maps: every historical read must register its own dependency.
+    const history = createOrchestrationProjectionScope(db, deps, scope.now)
+    return source.withHistoricalReads(() =>
+      restoredSessionContexts(
+        db,
+        source.changes,
+        scope.records,
+        scope.resolve,
+        (row, paneKey) =>
+          composeOrchestrationDispatch(
+            deps,
+            row,
+            row.assignee_handle ?? '',
+            db,
+            { paneKey, deferAttention: true },
+            history
+          ),
+        () => source.releaseHistoricalReads()
+      )
+    )
   }
 
   getForHandle(

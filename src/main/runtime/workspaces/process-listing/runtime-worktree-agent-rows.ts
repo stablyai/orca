@@ -36,6 +36,7 @@ type OrchestrationDisplay = {
   taskTitle?: string | null
   displayName?: string | null
   parentPaneKey?: string | null
+  restoredParentPaneKey?: string
 }
 
 /** A terminal agent by its handle; a chat by its Orca session address. */
@@ -139,7 +140,8 @@ export function attachRuntimeWorktreeAgentRows(args: {
       continue
     }
     const orchestration = args.orchestrationByPaneKey?.[source.paneKey]
-    const parentPaneKey = orchestration?.parentPaneKey ?? null
+    const parentPaneKey =
+      orchestration?.parentPaneKey ?? orchestration?.restoredParentPaneKey ?? null
     const { taskTitle, displayName, conversationName } = runtimeWorktreeAgentRowNames(
       source,
       orchestration,
@@ -152,6 +154,9 @@ export function attachRuntimeWorktreeAgentRows(args: {
       ...(address ? { address } : {}),
       ...(source.orcaSessionId ? { orcaSessionId: source.orcaSessionId } : {}),
       parentPaneKey,
+      ...(!orchestration?.parentPaneKey && orchestration?.restoredParentPaneKey
+        ? { restoredParent: true as const }
+        : {}),
       state: source.state,
       ...(source.workingMode ? { workingMode: source.workingMode } : {}),
       agentType: source.agentType,
