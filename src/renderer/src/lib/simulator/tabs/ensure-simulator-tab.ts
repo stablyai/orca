@@ -1,7 +1,6 @@
 import { useAppStore } from '@/store/index'
 import { findReusableRightSplitGroupId } from './emulator-right-split-target'
 import { cancelPendingSimulatorPaneShutdown } from './simulator-pane-shutdown-scheduler'
-import './simulator-tab-shutdown'
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
 import {
   LOCAL_EXECUTION_HOST_ID,
@@ -113,7 +112,7 @@ export function ensureSimulatorTab(
     options?.targetGroupId ??
     store.activeGroupIdByWorktree[worktreeId] ??
     store.groupsByWorktree[worktreeId]?.[0]?.id ??
-    // Main's frames draw no empty group: a layout-owner build opens into the workspace's root one.
+    // Main's frames draw no empty group: open into the workspace's root one.
     store.ensureWorktreeRootGroup(worktreeId)
   if (!sourceGroupId) {
     return null

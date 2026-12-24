@@ -25,7 +25,6 @@ import {
   subscribeHiddenVmCheckouts,
   withoutHiddenVmCheckouts
 } from '@/runtime/ephemeral-vm/vm-create-hidden-checkouts'
-import '../../../../../../shared/folder-workspaces/folder-workspace-execution-host'
 import {
   getLocalExecutionHostLabel,
   type ExecutionHostId

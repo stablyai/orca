@@ -22,6 +22,7 @@ export type EmulatorErrorCode =
   | 'emulator_device_in_use'
   | 'emulator_helper_failed'
   | 'emulator_input_blocked'
+  | 'emulator_url_unhandled'
   | 'emulator_simctl_unavailable'
   | 'emulator_not_macos'
   | 'emulator_disabled'

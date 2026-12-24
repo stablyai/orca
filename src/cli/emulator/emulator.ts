@@ -11,6 +11,7 @@ import {
 } from '../arguments/flags'
 import { EMULATOR_TAB_HANDLERS, getAttachPlacementParams, getCloseTabParam } from './emulator-tabs'
 import { getEmulatorCommandTarget } from './emulator-command-target'
+import { EMULATOR_DEVICE_ACTION_HANDLERS } from './emulator-device-actions'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { EMULATOR_ATTACH_RPC_TIMEOUT_MS } from '../../shared/emulator/emulator-attach-timeouts'
 
@@ -117,6 +118,7 @@ function parseEmulatorGesturePoints(raw: string): EmulatorGesturePoint[] {
 
 export const EMULATOR_HANDLERS: Record<string, CommandHandler> = {
   ...EMULATOR_TAB_HANDLERS,
+  ...EMULATOR_DEVICE_ACTION_HANDLERS,
   'emulator list': async ({ flags, client, cwd, json }) => {
     const target = await getEmulatorCommandTarget(flags, cwd, client)
     const res = await client.call('emulator.list', { worktree: target.worktree })

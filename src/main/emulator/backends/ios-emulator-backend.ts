@@ -7,7 +7,11 @@ import {
   resolveSimulatorUdid,
   type SimulatorDevice
 } from '../simctl-simulator-devices'
-import { toEmulatorDevice } from './ios-emulator-device'
+import {
+  captureSimulatorScreenshot,
+  openSimulatorUrl,
+  shakeSimulator
+} from '../simctl-device-actions'
 import { SimulatorBootOwnership } from '../simulator-boot-ownership'
 import {
   assertServeSimHostSupported,
@@ -19,6 +23,8 @@ import {
   stripEmulatorTargetArgs,
   type ServeSimExecutable
 } from '../serve-sim-execution'
+import { checkIosToolsAvailability } from './ios-emulator-availability'
+import { toEmulatorDevice } from './ios-emulator-device'
 import { waitForServeSimEndpointReady } from '../serve-sim-endpoint-readiness'
 import {
   killServeSimHelperProcessesForDevice,
@@ -49,7 +55,9 @@ export class IosEmulatorBackend implements EmulatorBackend {
     launch: false,
     permissions: false,
     accessibilityTree: true,
-    logcat: false
+    logcat: false,
+    openUrl: true,
+    screenshot: true
   }
 
   private cachedServeSimExecutable: ServeSimExecutable | undefined
@@ -93,8 +101,7 @@ export class IosEmulatorBackend implements EmulatorBackend {
   }
 
   async listDevices(): Promise<EmulatorDevice[]> {
-    const devices = await listSimulatorDevices()
-    return devices.map((device) => toEmulatorDevice(device))
+    return (await listSimulatorDevices()).map(toEmulatorDevice)
   }
 
   /** Null when simctl fails: that proves nothing about which simulators stopped. */
@@ -118,33 +125,7 @@ export class IosEmulatorBackend implements EmulatorBackend {
     if (!this.isSupportedOnHost()) {
       return { available: false, devices: [], message: 'iOS Simulator requires macOS.' }
     }
-    let devices: EmulatorDevice[] = []
-    try {
-      devices = await this.listDevices()
-    } catch (error) {
-      return {
-        available: false,
-        devices: [],
-        message: error instanceof Error ? error.message : 'xcrun simctl is unavailable.'
-      }
-    }
-    if (devices.length === 0) {
-      return {
-        available: false,
-        devices,
-        message: 'No iOS simulators found. Add one in Xcode Settings > Platforms.'
-      }
-    }
-    try {
-      await this.checkServeSimAvailable()
-    } catch (error) {
-      return {
-        available: false,
-        devices,
-        message: error instanceof Error ? error.message : 'serve-sim is unavailable.'
-      }
-    }
-    return { available: true, devices, message: 'Ready' }
+    return checkIosToolsAvailability(this)
   }
 
   async tap(deviceId: string, x: number, y: number): Promise<void> {
@@ -192,7 +173,9 @@ export class IosEmulatorBackend implements EmulatorBackend {
 
   async button(deviceId: string, name: string): Promise<void> {
     const udid = await this.resolveDeviceId(deviceId)
-    await this.execServeSim(['button', name, '-d', udid])
+    await (name === 'shake'
+      ? shakeSimulator(udid)
+      : this.execServeSim(['button', name, '-d', udid]))
   }
 
   async rotate(deviceId: string, orientation: string): Promise<void> {
@@ -204,6 +187,14 @@ export class IosEmulatorBackend implements EmulatorBackend {
     const udid = await this.resolveDeviceId(deviceId)
     const rawArgs = stripEmulatorTargetArgs(parseServeSimCommandArgs(command.trim()))
     return this.execServeSim([...rawArgs, '-d', udid], { json: true })
+  }
+
+  async openUrl(deviceId: string, link: string): Promise<void> {
+    await openSimulatorUrl(await this.resolveDeviceId(deviceId), link)
+  }
+
+  async screenshot(deviceId: string): Promise<Buffer> {
+    return captureSimulatorScreenshot(await this.resolveDeviceId(deviceId))
   }
 
   async accessibilityTree(_deviceId: string, axUrl?: string): Promise<unknown> {

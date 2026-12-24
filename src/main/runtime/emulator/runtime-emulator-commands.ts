@@ -1,6 +1,4 @@
 import type { EmulatorBridge } from '../../emulator/emulator-bridge'
-import { EmulatorError } from '../../emulator/emulator-errors'
-import { emulatorFailureText } from '../../../shared/emulator/emulator-failure-copy'
 import type { EmulatorAvailability } from '../../emulator/emulator-availability'
 import {
   inspectHostEmulatorAvailability,
@@ -8,7 +6,6 @@ import {
   listHostSimulators
 } from './runtime-emulator-inventory'
 import { RuntimeEmulatorAttach, type RuntimeEmulatorAttachParams } from './runtime-emulator-attach'
-import { setConfiguredAndroidSdkPath } from '../../emulator/android/android-sdk-host-discovery'
 import type { EmulatorGesturePoint } from '../../emulator/emulator-gesture-sender'
 import { assertWorktreeInputNotShadowedByDeviceHub } from '../../emulator/emulator-pane-input-check'
 import type { EmulatorActiveSession } from '../../emulator/emulator-types'
@@ -22,19 +19,22 @@ import {
   notifyEmulatorSessionEnded
 } from './runtime-emulator-renderer-notices'
 import {
+  RuntimeEmulatorDeviceActions,
+  type EmulatorTargetParams
+} from './runtime-emulator-device-actions'
+import {
   isNonOwnerManagedEmulatorShutdown,
   type RuntimeEmulatorCommandHost
 } from './runtime-emulator-command-host'
 
 export type { RuntimeEmulatorCommandHost } from './runtime-emulator-command-host'
 
-type EmulatorTargetParams = { device?: string; emulator?: string; worktree?: string }
-
-export class RuntimeEmulatorCommands {
+export class RuntimeEmulatorCommands extends RuntimeEmulatorDeviceActions {
   private readonly attachCommands: RuntimeEmulatorAttach
   private readonly tabCommands: RuntimeEmulatorTabCommands
   private watchedBridge: EmulatorBridge | null = null
-  constructor(private readonly host: RuntimeEmulatorCommandHost) {
+  constructor(host: RuntimeEmulatorCommandHost) {
+    super(host)
     this.tabCommands = new RuntimeEmulatorTabCommands(host)
     this.attachCommands = new RuntimeEmulatorAttach(
       host,
@@ -48,12 +48,8 @@ export class RuntimeEmulatorCommands {
     )
   }
 
-  private requireEmulatorBridge(): EmulatorBridge {
-    const bridge = this.host.getEmulatorBridge()
-    if (!bridge) {
-      throw new EmulatorError('emulator_no_active', emulatorFailureText('noSession'))
-    }
-    setConfiguredAndroidSdkPath(this.host.getSettings().androidSdkPath ?? null)
+  protected override requireEmulatorBridge(): EmulatorBridge {
+    const bridge = super.requireEmulatorBridge()
     if (bridge !== this.watchedBridge) {
       this.watchedBridge = bridge
       bridge.onSessionGone((ended) => notifyEmulatorSessionEnded(this.host, ended, true))
@@ -189,10 +185,6 @@ export class RuntimeEmulatorCommands {
 
   async emulatorListDevices(_params: { worktree?: string } = {}): Promise<EmulatorDevice[]> {
     return listHostEmulatorDevices(this.host, () => this.requireEmulatorBridge())
-  }
-
-  private async resolveWorktreeId(worktree?: string): Promise<string | undefined> {
-    return worktree ? await this.host.resolveEmulatorWorkspaceId(worktree) : undefined
   }
 
   private async resolveCleanupWorktreeId(worktree?: string): Promise<string | undefined> {

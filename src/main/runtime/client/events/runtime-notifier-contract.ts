@@ -187,7 +187,7 @@ export type RuntimeNotifier = {
     navigation?: RuntimeNavigationTarget,
     position?: RuntimeFileOpenPosition
   ): void
-  /** Layout-owner builds: shows a tab main already wrote for a file it opened. */
+  /** Shows a tab main already wrote for a file it opened. */
   revealEditorTab?(reveal: RuntimeEditorTabReveal): void
   openDiff?(
     worktreeId: string,

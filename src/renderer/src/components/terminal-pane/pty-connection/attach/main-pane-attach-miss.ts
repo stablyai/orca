@@ -1,4 +1,4 @@
-// Layout-owner build: what a main-started pane shows when main held no terminal for it to attach.
+// What a main-started pane shows when main held no terminal for it to attach.
 
 import { useAppStore } from '@/store/index'
 import {
