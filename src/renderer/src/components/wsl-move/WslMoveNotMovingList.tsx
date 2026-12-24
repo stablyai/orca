@@ -52,7 +52,7 @@ export function WslMoveNotMovingList({
         {lines.map((entry) => (
           <li
             key={entry.leftOut ? `${entry.leftOut.kind}:${entry.leftOut.id}` : entry.name}
-            className="text-muted-foreground"
+            className="text-muted-foreground wrap-anywhere"
           >
             <span className="text-foreground">{entry.name}</span>
             {' — '}

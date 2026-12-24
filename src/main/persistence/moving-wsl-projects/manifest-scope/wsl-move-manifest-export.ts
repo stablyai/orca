@@ -37,10 +37,12 @@ import type { OrcadMigrationScrollbackDigests } from '../../migrating-orcad-cata
 import { compareKeys } from '../../migrating-orcad-catalog/source/catalog/orcad-source-key-order'
 import {
   wslMoveSourcePathToLinux,
-  type WslMappedDrive
+  type WslMappedDrive,
+  type WslMoveDriveFolder
 } from '../../../../shared/wsl-move/wsl-mapped-drive-paths'
-import { wslMoveOutsideWorkspaceBlockers } from './wsl-move-outside-workspaces'
+import { differingPaths } from './wsl-move-manifest-difference'
 import { createUncToLinuxPathRewriter } from './wsl-move-path-rewriter'
+import { isWslMoveWorktreeAt, withoutWslMoveWorkspacesAt } from './wsl-move-unmoved-workspaces'
 import { withoutWindowsShellChoices } from '../desktop-state/wsl-move-windows-shell-choices'
 import { withoutDesktopFocus, withoutPtyBindings } from '../terminal-state/wsl-move-session-rewrite'
 
@@ -63,6 +65,10 @@ export type WslMoveManifestExportRequest = {
   scrollbackDigests?: OrcadMigrationScrollbackDigests
   /** The plan's drives mapped into the distro; their paths export as the share's. */
   mappedDrives?: readonly WslMappedDrive[]
+  /** The moving workspaces on a Windows drive. */
+  driveFolders?: readonly WslMoveDriveFolder[]
+  /** Workspace folders the host doesn't list; their rows stay here. */
+  unmovedPaths?: readonly string[]
 }
 
 export type WslMoveManifestExport = {
@@ -161,15 +167,7 @@ export function exportWslMoveManifest(
     request.destinationEnvironmentId,
     { daemonHistoryLeaf: request.daemonHistoryLeaf, digests: request.scrollbackDigests }
   )
-  blockers.push(
-    ...inspection.blockedSessionItems,
-    ...inspection.leftBehindItems,
-    ...wslMoveOutsideWorkspaceBlockers(
-      inspection.payload.workspaceSession,
-      request.distro,
-      request.mappedDrives
-    )
-  )
+  blockers.push(...inspection.blockedSessionItems, ...inspection.leftBehindItems)
   const inFlight = inspection.inFlightAutomations
   const counts = {
     ...inspection.blockedCounts,
@@ -192,12 +190,16 @@ export function exportWslMoveManifest(
   const dormantState = workspaceSession
     ? { ...inspection.payload, workspaceSession }
     : inspection.payload
+  const unmoved = new Set(request.unmovedPaths)
+  const movingState = withoutWslMoveWorkspacesAt(dormantState, unmoved)
   const usedLetters = new Set<string>()
-  const rewriter = createUncToLinuxPathRewriter(request.distro, request.mappedDrives, {
-    onMappedDrive: (letter) => usedLetters.add(letter)
-  })
+  const rewriter = createUncToLinuxPathRewriter(
+    request.distro,
+    [...(request.mappedDrives ?? []), ...(request.driveFolders ?? [])],
+    { onMappedDrive: (letter) => usedLetters.add(letter), unmovedPaths: request.unmovedPaths }
+  )
   const payload = rewriteOrcadMigrationPayloadPaths(
-    { ...catalog, ...(hasDormantState(dormantState) ? { dormantState } : {}) },
+    { ...catalog, ...(hasDormantState(movingState) ? { dormantState: movingState } : {}) },
     rewriter
   )
   // Sign what the journal and the host read back: the parsed form (the parser keeps only the fields
@@ -237,10 +239,12 @@ export function exportWslMoveManifest(
     inFlightAutomationRunIds: inFlight.runIds,
     workspaceIds: workspaceKeys,
     workspaceKeys,
-    worktrees: worktreeIds.map((sourceWorktreeId) => ({
-      sourceWorktreeId,
-      destinationWorktreeId: rewriteOrcadMigrationWorktreeId(sourceWorktreeId, rewriter)
-    })),
+    worktrees: worktreeIds
+      .filter((id) => !isWslMoveWorktreeAt(id, unmoved))
+      .map((sourceWorktreeId) => ({
+        sourceWorktreeId,
+        destinationWorktreeId: rewriteOrcadMigrationWorktreeId(sourceWorktreeId, rewriter)
+      })),
     automationsToReenable: inspection.automationsEnabledAtSource,
     mappedDriveLetters: [...usedLetters].sort()
   }
@@ -310,33 +314,4 @@ function scopedWorktreeIds(
     }
   }
   return [...ids].sort(compareKeys)
-}
-
-/** The first few JSON paths where the parsed manifest differs from the export, for the log. */
-function differingPaths(left: unknown, right: unknown, path = '$', found: string[] = []): string[] {
-  if (found.length >= 8) {
-    return found
-  }
-  if (!isJsonRecord(left) || !isJsonRecord(right)) {
-    if (JSON.stringify(left) !== JSON.stringify(right)) {
-      found.push(path)
-    }
-    return found
-  }
-  const keys = new Set([...Object.keys(left), ...Object.keys(right)])
-  for (const key of keys) {
-    // Array indexes are folded so one dropped field names its shape, not every row.
-    const step = Array.isArray(left) ? `${path}[]` : `${path}.${key}`
-    const before = found.length
-    differingPaths(left[key], right[key], step, found)
-    if (Array.isArray(left) && found.length > before) {
-      return found
-    }
-  }
-  return found
-}
-
-// Arrays included: their indexes are keys like any record's.
-function isJsonRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
 }

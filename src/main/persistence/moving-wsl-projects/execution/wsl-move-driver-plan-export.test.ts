@@ -13,6 +13,7 @@ import {
   writeTerminalScrollbackSnapshotSync
 } from '../../../pty/scrollback/terminal-scrollback-snapshots'
 import type { WslMovePlan } from '../manifest-scope/wsl-move-delta-plan'
+import type { WslMoveDriveWorkspaces } from '../manifest-scope/wsl-move-drive-workspaces'
 import { exportWslMoveManifest } from '../manifest-scope/wsl-move-manifest-export'
 import type { WslMoveDriverDeps, WslMoveHost } from './wsl-move-driver-ports'
 import { exportPlannedWslMove, exportRequestOf } from './wsl-move-driver-plan-export'
@@ -93,7 +94,11 @@ function setup(
     heldByHost: [],
     refused: []
   }
-  const run = (planned: Partial<WslMovePlan> = {}, request: Partial<WslMoveRequest> = {}) =>
+  const run = (
+    planned: Partial<WslMovePlan> = {},
+    request: Partial<WslMoveRequest> = {},
+    driveWorkspaces: WslMoveDriveWorkspaces = new Map()
+  ) =>
     exportPlannedWslMove(
       {
         exportManifest,
@@ -102,7 +107,7 @@ function setup(
           runs: state.automationRuns,
           lineage: [{ child: `c::${root('c')}`, parent: `b::${root('b')}` }]
         }),
-        readCatalog: () => state
+        readCatalog: () => ({ ...state, savedTabs: state.workspaceSession })
       },
       {
         plan: { ...plan, ...planned },
@@ -110,7 +115,8 @@ function setup(
         host: { environmentId: 'wsl:Ubuntu' } as WslMoveHost,
         migrationId: 'm1',
         startedAt: new Date(0),
-        request: { distro: 'Ubuntu', ...request }
+        request: { distro: 'Ubuntu', ...request },
+        driveWorkspaces
       }
     )
   return { state, exportManifest, run }
@@ -215,40 +221,26 @@ describe('a planned move whose saved state can not all be exported', () => {
     })
   })
 
-  it('leaves a project with open tabs in a workspace outside the distro, and says which', async () => {
+  it("journals only the moving projects' Windows-drive workspaces", async () => {
     const { state, run } = setup(['a', 'b'])
-    const openTab = (worktreeId: string): PersistedState['workspaceSession']['tabsByWorktree'] => ({
-      [worktreeId]: [
+    state.automations = [automation('nightly', 'b', false)]
+    const workspacesOf = (id: string) => ({
+      driveFolders: [
         {
-          id: `tab-${worktreeId}`,
-          ptyId: null,
-          worktreeId,
-          title: 'Terminal',
-          customTitle: null,
-          color: null,
-          sortOrder: 0,
-          createdAt: 0
+          letter: 'C',
+          share: '\\\\wsl.localhost\\Ubuntu\\mnt\\c',
+          folder: `C:\\trees\\${id}-wt`
         }
-      ]
+      ],
+      unmovedPaths: [`C:/trees/${id}-wt`],
+      settledPaths: []
     })
-    state.workspaceSession.tabsByWorktree = {
-      ...openTab(`a::${root('a')}`),
-      ...openTab('b::C:\\trees\\b-wt')
-    }
-    expect(await run()).toMatchObject({
+    const driveWorkspaces = new Map(['a', 'b'].map((id) => [id, workspacesOf(id)]))
+    expect(await run({}, {}, driveWorkspaces)).toMatchObject({
       plan: {
         repoIds: ['a'],
-        refused: [
-          {
-            kind: 'repo',
-            id: 'b',
-            reason: 'saved-state-blocked',
-            details: [
-              "The workspace at C:\\trees\\b-wt is outside Ubuntu, so its tabs and chats can't move."
-            ],
-            hostPath: '/home/dev/b'
-          }
-        ]
+        driveFolders: [{ folder: 'C:\\trees\\a-wt' }],
+        unmovedPaths: ['C:/trees/a-wt']
       }
     })
   })

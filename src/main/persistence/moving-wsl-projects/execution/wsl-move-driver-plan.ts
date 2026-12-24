@@ -26,6 +26,10 @@ import {
 import { listWslMoveCutoverChain } from '../cutover-recovery/wsl-move-cutover-journal'
 
 import { type WslMovePlan, planWslMove } from '../manifest-scope/wsl-move-delta-plan'
+import {
+  readWslMoveDriveWorkspaces,
+  settledWslMoveDrivePaths
+} from '../manifest-scope/wsl-move-drive-workspaces'
 import type { WslMoveDriverDeps, WslMoveHost, WslMoveTerminalScope } from './wsl-move-driver-ports'
 
 import type { WslMoveManifestExport } from '../manifest-scope/wsl-move-manifest-export'
@@ -41,6 +45,8 @@ export type WslMovePrepared = {
   plan: WslMovePlan
   exported: WslMoveManifestExport
   scope: WslMoveTerminalScope
+  /** What the plan settled about workspaces on a Windows drive; tabs opened since must not be lost. */
+  settledDrivePaths?: ReadonlyMap<string, readonly string[]>
   blockers: WslMoveGateBlocker[]
   /** A whole-distro start's previewed projects left because their drive now points elsewhere. */
   droppedForDrives?: WslMoveDroppedProject[]
@@ -198,13 +204,21 @@ export async function prepareWslMove(
       : undefined
   const catalog = deps.readCatalog()
   const drives = await readWslMoveSourceDrives(deps, catalog, request)
+  const driveWorkspaces = await readWslMoveDriveWorkspaces(
+    deps.driveWorkspaces,
+    selection ? catalog.repos.filter((repo) => selection.repoIds.includes(repo.id)) : catalog.repos,
+    () => catalog.savedTabs,
+    request.distro,
+    drives.mappedDrives
+  )
   const planned = planWslMove(
     deps.userDataPath,
     catalog,
     request.distro,
     await host.readHolding(),
     selection,
-    drives
+    drives,
+    driveWorkspaces
   )
   if (planned.outcome === 'refused') {
     // A picked project whose drive moved since the preview is a changed scope, not "nothing new".
@@ -225,7 +239,8 @@ export async function prepareWslMove(
     host,
     migrationId,
     startedAt,
-    request
+    request,
+    driveWorkspaces
   })
   if ('outcome' in ready) {
     return ready
@@ -260,6 +275,7 @@ export async function prepareWslMove(
     plan,
     exported,
     scope,
+    settledDrivePaths: settledWslMoveDrivePaths(driveWorkspaces),
     blockers: gate.verdict === 'blocked' ? gate.blockers : [],
     ...(droppedForDrives.length > 0 ? { droppedForDrives } : {})
   }

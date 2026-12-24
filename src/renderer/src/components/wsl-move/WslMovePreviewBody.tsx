@@ -176,7 +176,7 @@ export function wslMoveNotMovingLines(
 ): WslMoveNotMovingLine[] {
   const refused = preview.refused?.map((entry) => ({
     name: nameOf({ kind: entry.kind === 'repo' ? 'repo' : 'folder', id: entry.id }),
-    why: wslMoveScopeRefusalReason(entry.reason, t),
+    why: wslMoveScopeRefusalReason(entry, t),
     ...(entry.details ? { details: entry.details } : {}),
     ...(entry.kind === 'repo' && entry.outsideFolders
       ? { outside: { repoId: entry.id, ...entry.outsideFolders } }
@@ -191,7 +191,7 @@ export function wslMoveNotMovingLines(
             id: entry.id,
             hostPath: entry.hostPath,
             onHost: entry.reason === 'host-path-conflict',
-            ...(entry.outsideFolders ? { hasOutsideFolders: true } : {})
+            ...(entry.outsideFolders || entry.outsideWorkspaces ? { hasOutsideFolders: true } : {})
           }
         }
       : {})

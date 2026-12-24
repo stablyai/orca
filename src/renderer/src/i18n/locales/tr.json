@@ -355,6 +355,8 @@
       "moveToWindow": "Pencereye Taşı",
       "showWindow": "Pencereyi Göster",
       "mainWindow": "Ana Pencere",
+      "andMore_one": "ve {{count}} tane daha",
+      "andMore_other": "ve {{count}} tane daha",
       "moveBackToMainWindow": "Ana Pencereye Taşı",
       "moveAllBackToMainWindow": "{{count}} Öğenin Tümünü Ana Pencereye Taşı",
       "moveCountBackToMainWindow": "{{count}} Öğeyi Ana Pencereye Taşı",
@@ -2446,6 +2448,10 @@
         "link": "Proje bağla",
         "search": "Projelerde ara",
         "noMatch": "Aramanızla eşleşen proje yok.",
+        "noProjects": "Bu botun çalıştığı cihazda henüz proje yok.",
+        "loadingProjects": "Projeler yükleniyor…",
+        "projectsFailed": "Botun çalıştığı cihazdaki projeler yüklenemedi.",
+        "otherHost": "Bu proje başka bir cihazda. {{bot}} yalnızca kendi çalıştığı cihazdaki projelerden beceri yükleyebilir.",
         "title": "Beceriler",
         "listedTitle": "{{agent}} bu becerileri doğrudan yükleyemiyor.",
         "listedBody": "{{bot}}, talimatlarında beceri listesini alır ve gerektiğinde ilgili beceriyi okur. Beceriler / menüsünde görünmez.",
@@ -2879,6 +2885,7 @@
         "restartIdle_other": "Boştaki {{count}} oturumu yeniden başlat"
       },
       "fileAgent": {
+        "terminalsWait": "{{agent}} terminallerinde henüz kullanılamıyor: Orca’nın bu ajanın MCP dosyasını düzenlemesine izin verin",
         "title": "Orca, {{agent}} ajanının MCP dosyasını düzenlesin mi?",
         "line": "Orca, sunucularını {{agent}} ayarlarında ({{file}}) yönetir ve sizin girdilerinizi korur.",
         "allow": "İzin ver"
@@ -3787,6 +3794,8 @@
           "cleanup": {
             "9d6e531da6": "Çalışma alanı artık mevcut değil.",
             "changedSinceConfirmation": "Onaydan sonra çalışma alanı değişti. Kaldırmadan önce incelemek için yenileyin.",
+            "hostCollisionUpdateNamedServer": "Bu çalışma alanı birden fazla ana makinede aynı yolda bulunuyor. Çalışma alanını güvenle kaldırmak için {{server}} üzerindeki Orca’yı güncelleyin.",
+            "hostCollisionUpdateServer": "Bu çalışma alanı birden fazla ana makinede aynı yolda bulunuyor. Çalışma alanını güvenle kaldırmak için eşleştirilmiş sunucudaki Orca’yı güncelleyin.",
             "hostCollision": "Hata: bu çalışma alanı aynı yolda birden fazla sunucuda mevcut",
             "hostUnresolved": "Orca, bu çalışma alanının hangi sunucuya ait olduğunu belirleyemiyor. Projeleri yenileyip tekrar inceleyin.",
             "gitStatusUnavailable": "Orca bu çalışma alanının git durumunu kontrol edemedi. Tekrar deneyin veya onu sunucuya özel kenar çubuğundan ya da proje listesinden silin.",
@@ -23445,6 +23454,8 @@
       "notices": {
         "contextCleared": "Bağlam temizlendi",
         "compaction": "Bağlam sıkıştırıldı",
+        "configurationWarning": "{{agent}}: Yapılandırma uyarısı. Ayrıntıları görüntüleyin.",
+        "deprecationNotice": "{{agent}}: Kullanımdan kaldırma bildirimi. Ayrıntıları görüntüleyin.",
         "details": "Ayrıntılar",
         "plan": "Plan",
         "historyRepaired": "Bu sohbetin geçmişinin bir bölümü yüklenemedi.",
@@ -24249,8 +24260,8 @@
         "expand": "Hedefin tamamını göster",
         "pause": "Hedefi duraklat",
         "resume": "Hedefe devam et",
-        "pursuing": "Hedef üzerinde çalışılıyor",
-        "set": "Hedef belirlendi",
+        "pursuing": "Hedef",
+        "set": "Hedef",
         "paused": "Hedef duraklatıldı",
         "blocked": "Hedef engellendi",
         "limited": "Hedef sınırına ulaşıldı",
@@ -30185,6 +30196,16 @@
       "exportIncompletePreview": "Bu projelerdeki bazı kaydedilmiş veriler henüz taşınamıyor:",
       "tooLarge": "Bu projelerde tek seferde taşınamayacak kadar çok kaydedilmiş veri var. Bir seferde daha az proje taşıyın.",
       "pauseFailed": "Orca bu projelerdeki terminalleri duraklatamadığı için hiçbir şey taşınmadı. Duraklatılan terminaller onları açtığınızda yeniden başlar. Tekrar deneyin.",
+      "terminalsStillOpen": "Şu terminaller proje klasörlerinde hâlâ açık olduğu için hiçbir şey taşınmadı: {{names}}. Bunları kapatıp yeniden deneyin.",
+      "unknownTerminalsNamed": "Orca şu terminallerin hangi klasörde olduğunu belirleyemediği için hiçbir şey taşınmadı: {{names}}. Bunları kapatıp yeniden deneyin.",
+      "unknownTerminals": "Orca bazı açık terminallerin hangi klasörde olduğunu belirleyemediği için hiçbir şey taşınmadı. Kayan, kurulum ve oturum açma terminallerini kapatıp yeniden deneyin.",
+      "outsideTerminalsNamed": "Orca şu terminallerin hangi klasörde olduğunu belirleyemediği için hiçbir şey taşınmadı: {{names}}. Bunları kapatın veya kapatmak için Orca'yı yeniden başlatın, ardından yeniden deneyin.",
+      "outsideTerminals": "Orca bazı açık terminallerin hangi klasörde olduğunu belirleyemediği için hiçbir şey taşınmadı. Bunları kapatmak için Orca'yı yeniden başlatın, ardından yeniden deneyin.",
+      "terminalServiceSilent": "Orca'nın terminal hizmeti yanıt vermediği için hiçbir şey taşınmadı. Bir dakika sonra yeniden deneyin. Sorun devam ederse Orca'yı yeniden başlatın.",
+      "newerTerminalService": "Orca'nın daha yeni bir sürümündeki terminaller hâlâ çalıştığı için hiçbir şey taşınmadı. Daha yeni bir sürümde açıldığını belirten bir terminalden bunları yeniden açın veya Orca'yı güncelleyin. Ardından yeniden deneyin.",
+      "newerTerminalServiceChats": "Orca'nın daha yeni bir sürümü hâlâ terminal ve sohbet çalıştırdığı için hiçbir şey taşınmadı. Orca'yı güncelleyin veya bu sohbetleri sonlandırın, ardından yeniden deneyin.",
+      "olderTerminalService": "Orca'nın eski bir sürümündeki terminaller hâlâ çalıştığı için hiçbir şey taşınmadı. Yeniden bağlanmak için Orca'yı yeniden başlatın, ardından yeniden deneyin.",
+      "unknownTerminalService": "Orca, terminal hizmetinin başka bir sürümünün hâlâ çalışıp çalışmadığını belirleyemediği için hiçbir şey taşınmadı. Bir dakika sonra yeniden deneyin. Sorun devam ederse bilgisayarınızı yeniden başlatın.",
       "scopeChanged": "Taşıma hazırlanırken bir proje değiştiği için hiçbir şey taşınmadı. Projeleri kontrol edip tekrar deneyin.",
       "cancelled": "Taşıma iptal edildi. Hiçbir şey taşınmadı.",
       "finishedEarlierMove": "Orca önce {{distro}} içine yapılan önceki bir taşımayı tamamladı. Pencereyi yeniden yükleyin, ardından bu taşımayı yeniden başlatın.",
@@ -33663,6 +33684,12 @@
         "continue": "Slack’te devam et",
         "adding": "{{name}} Slack’e ekleniyor…",
         "ownApproval": "Slack, {{name}} için ayrı onay istiyor."
+      },
+      "admin": {
+        "ask": "Yöneticinize sorun",
+        "asked": "Slack yöneticiniz bilgilendirildi.",
+        "check": "Yeniden kontrol et",
+        "denied": "Slack buna izin vermedi. Bunu yalnızca Slack yöneticiniz değiştirebilir."
       }
     },
     "whoCanAsk": {
@@ -34815,6 +34842,7 @@
       "notFound": "Bot artık kullanılabilir değil.",
       "failed": "Bot yeni pencerede açılamadı.",
       "moveBackFailed": "Bot ana pencereye geri taşınamadı.",
+      "openItemsInNewWindow": "{{count}} Öğeyi Yeni Pencerede Aç",
       "openCountInNewWindow_one": "{{count}} Botu Yeni Pencerede Aç",
       "openCountInNewWindow_other": "{{count}} Botu Yeni Pencerede Aç"
     },
@@ -35808,6 +35836,7 @@
           "nestedWorkspaceFailed": "İç içe çalışma alanı kaldırılamadı",
           "workspaceMissing": "Çalışma alanı artık mevcut değil",
           "forceNeedsApproval": "Zorla silmeden önce onay gerekiyor",
+          "pairedServerUpdateRequired": "Eşleştirilmiş sunucunun güncellenmesi gerekiyor",
           "hostOwnerUnclear": "Ana makine sahibi belirsiz",
           "removalFailed": "Kaldırma başarısız oldu"
         }
@@ -35861,6 +35890,8 @@
       "selected_one": "{{count}} / {{total}}",
       "selected_other": "{{count}} / {{total}}"
     },
+    "looseFilesAcrossDrives": "Orca’da Git dışındaki bazı dosyalar için farklı sürücüler arasında bağlantı oluşturulamadı. Dosyaları proje klasöründe açın veya projeyle aynı sürücüde bir çalışma alanı oluşturun.",
+    "looseFilesUnavailable": "Orca’da Git dışındaki bazı dosyalar için bu çalışma alanında bağlantı oluşturulamadı. Dosyaları proje klasöründe açın.",
     "memberOnOtherFilesystem": "“{{member}}” {{memberPlace}} üzerinde, ancak bu çalışma alanının klasörü {{rootPlace}} üzerinde ve orada checkout’u çalışmaz. Bu projenin ayarlarında {{memberPlace}} üzerinde bir çalışma alanı klasörü seçin ya da “{{member}}” öğesini dışarıda bırakın, sonra yeniden deneyin."
   },
   "orchestration": {
