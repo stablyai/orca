@@ -8417,13 +8417,13 @@
           "3f2649eeb8": "リンクされた Issue #{{value0}}",
           "fe075cb851": "ワークスペースのメモ",
           "automationHeader": "オートメーション",
-          "openAutomation": "自動化を開く",
+          "openAutomation": "オートメーションを開く",
           "openAutomationRun": "実行を開く",
           "automationCreated": "オートメーションによって作成",
-          "checkingAutomationAvailability": "自動化の利用可否を確認中…",
-          "automationMissing": "自動化はもう利用できません。",
+          "checkingAutomationAvailability": "オートメーションの利用可否を確認中…",
+          "automationMissing": "オートメーションはもう利用できません。",
           "automationRunMissing": "実行履歴はもう利用できません。",
-          "automationAvailabilityUnavailable": "自動化の利用可否を確認できませんでした。",
+          "automationAvailabilityUnavailable": "オートメーションの利用可否を確認できませんでした。",
           "moreIssueActions": "その他の Issue 操作",
           "copyLink": "リンクをコピー",
           "copyLinkSuccess": "{{value0}} をコピーしました",
@@ -19642,7 +19642,7 @@
                     },
                     "results": {
                       "title": "結果を見つける",
-                      "body": "「実行」では、オートメーションがいつ実行されたか、何が起きたか、出力をどこで確認できるかが表示されます。"
+                      "body": "「実行履歴」では、オートメーションがいつ実行されたか、何が起きたか、出力をどこで確認できるかが表示されます。"
                     }
                   },
                   "client": {
@@ -20050,19 +20050,19 @@
       },
       "automations": {
         "AutomationListToolbar": {
-          "runs": "実行"
+          "runs": "実行履歴"
         },
         "AutomationRunsDashboard": {
           "search": "実行を検索…",
           "filters": "フィルター",
           "host": "ホスト",
-          "status": "ステータス",
+          "status": "状態",
           "refresh": "実行を更新",
           "successful24h": "成功 · 24時間",
           "failed24h": "失敗 · 24時間",
           "successful7d": "成功 · 7日間",
           "failed7d": "失敗 · 7日間",
-          "automation": "自動化",
+          "automation": "オートメーション",
           "triggered": "トリガー済み",
           "loading": "実行を読み込み中…",
           "noRuns": "実行はまだありません",
@@ -20080,7 +20080,7 @@
         "AutomationCustomCronPanel": {
           "3e3b2c369f": "cron 式",
           "e81a02d61b": "保存する前に、有効な 5 フィールドの cron を入力してください。",
-          "968e66d686": "5 フィールドの cron を入力します。",
+          "968e66d686": "5 フィールドの cron を入力してください。",
           "f6ca30da23": "有効なカスタム cron",
           "a226dbdd40": "分",
           "ec9c1e35df": "時",
@@ -20107,7 +20107,7 @@
           "578ff46987": "次の実行",
           "18763ded26": "スケジュール",
           "dbef8dc110": "この SSH 自動化は、Orca が SSH ホストにアクセスできる間のみ実行されます。再接続に対話型認証情報が必要な場合、またはホストが利用できない場合、実行はスキップされたとして記録されます。",
-          "1f6026358e": "オートメーションの削除",
+          "1f6026358e": "オートメーションを削除",
           "2fb1605beb": "今すぐ実行",
           "221916d93c": "自動化を作成して、Agent の作業のスケジュール設定を開始します。",
           "b09b2384fd": "一時停止中",
@@ -20149,7 +20149,7 @@
           "6f9610e667": "「ワークツリー」は選択したワークスペースで実行します。「新規実行」は選択したブランチから毎回新規ワークスペースを作成します。",
           "2c3fd9bfa1": "ワークスペースモードのヘルプ",
           "b28b140eaf": "ワークスペース",
-          "0d17f4ca8f": "プロジェクトの選択",
+          "0d17f4ca8f": "プロジェクトを選択",
           "02d351877e": "プロジェクト",
           "a4ac8fcc62": "/goal",
           "827b25a81e": "スキル、ファイルパス、および次のような組み込みコマンドに対応しています:",
@@ -20162,7 +20162,7 @@
           "e8c2a14f70": "保存すると、一時停止するまで自動的に実行されます。"
         },
         "AutomationEditorDialogHeader": {
-          "31f9253920": "テンプレートを使用する",
+          "31f9253920": "テンプレートを使用",
           "58f56b73d9": "オートメーション名",
           "1d9826933e": "平日のリポジトリ監査",
           "4133d33862": "オートメーションの作成",
@@ -20200,7 +20200,7 @@
         "AutomationSchedulePicker": {
           "9e677335b0": "分",
           "d90981f766": "時刻",
-          "6b914c5fbb": "日",
+          "6b914c5fbb": "曜日",
           "233b8c94b6": "頻度",
           "55b2ef82a4": "毎時",
           "f0202f3a89": "毎日",
@@ -20243,7 +20243,7 @@
           "a1bdb57008": "オートメーション実行がキューに入れられました。",
           "b11170a008": "オートメーションを保存できませんでした。",
           "2a20596d6b": "オートメーションが保存されました。",
-          "244727e655": "自動化が更新されました。",
+          "244727e655": "オートメーションが更新されました。",
           "moved": "自動化を {{host}} に移動しました。",
           "moveOriginalKept": "{host} に作成しましたが、元の自動化を削除できませんでした。元のホストで削除してください。",
           "moveOriginalUnverified": "{host} に作成しましたが、元の自動化の削除を確認できませんでした。再試行する前に元のホストを確認してください。",
@@ -20257,8 +20257,8 @@
           "36f71740a7": "選択したワークスペース",
           "cd8397cc32": "実行ごとに新規ワークスペース",
           "paused": "一時停止中",
-          "missingWorkspace": "ワークスペースがありません",
-          "usageUnavailable": "使用量を利用できません",
+          "missingWorkspace": "ワークスペースが見つかりません",
+          "usageUnavailable": "使用量を取得できません",
           "noRunUsageYet": "まだ実行の使用量がありません",
           "latestSavedOutput": "最新の保存済み出力",
           "fullOutputUnavailable": "完全な出力を読み込めませんでした。",
@@ -20266,9 +20266,9 @@
           "tableName": "名前",
           "tableProject": "プロジェクト",
           "tableHost": "ホスト",
-          "tableStatus": "ステータス",
+          "tableStatus": "状態",
           "tableActions": "操作",
-          "newAutomation": "新しい自動化",
+          "newAutomation": "新規オートメーション",
           "rowActions": "自動化の操作",
           "tableLastRun": "前回の実行",
           "ownerChanged": "このオートメーションのホストが変更されました。更新して再試行してください。",
@@ -20290,10 +20290,10 @@
           "e02f970595": "外部自動化マネージャーが見つかりません。",
           "6da3bfba4b": "自動化が見つかりました。",
           "3d58d5b67d": "いいえ",
-          "a42bf2b27e": "外部オートメーションを削除する",
-          "1c3bfd38fe": "外部オートメーションを再開する",
-          "0def1693bb": "外部オートメーションを一時停止する",
-          "cc77ba88ff": "外部オートメーションを実行する",
+          "a42bf2b27e": "外部オートメーションを削除",
+          "1c3bfd38fe": "外部オートメーションを再開",
+          "0def1693bb": "外部オートメーションを一時停止",
+          "cc77ba88ff": "外部オートメーションを実行",
           "5820648765": "前回:",
           "20fd7a3a15": "次回:",
           "c6695e6fbd": "外部オートメーション",
@@ -20309,12 +20309,12 @@
         "WorkspaceCombobox": {
           "ee5b280eba": "ワークスペースが見つかりません。",
           "8e9c8cc6b5": "ワークスペースを検索…",
-          "66a0cd9628": "ワークスペースの選択"
+          "66a0cd9628": "ワークスペースを選択"
         },
         "automation": {
           "templates": {
             "37571fcb16": "スタックした作業、古い生成ファイル、および失敗したローカル検証を探します。",
-            "8a0228bea3": "時間ごとのキューチェック",
+            "8a0228bea3": "毎時キューチェック",
             "3b7281c75f": "最近の作業をスキャンし、正確性、UX、テストカバレッジのリスクを指摘します。",
             "6023075b27": "毎日の変更レビュー",
             "513401db93": "現在のプロジェクトの状態から毎週のリリースリスクの概要を作成します。",
@@ -20338,7 +20338,7 @@
             },
             "maintenance": {
               "category": "メンテナンス",
-              "name": "毎時保守点検",
+              "name": "毎時メンテナンスチェック",
               "prompt": "スタックした作業、古い生成ファイル、検証の失敗、および人間の対応が必要なものがないか確認してください。対応が必要な Issue のみを報告してください。"
             }
           },
@@ -20389,12 +20389,12 @@
         "AutomationListSearchField": {
           "tooLong": "検索テキストが長すぎます — リストは未フィルターです",
           "label": "自動化を検索",
-          "placeholder": "検索...",
+          "placeholder": "検索…",
           "tooLongShort": "長すぎます",
           "clear": "検索をクリア"
         },
         "AutomationListLocalRows": {
-          "c92c9463c6": "自動化の操作"
+          "c92c9463c6": "オートメーションの操作"
         },
         "AutomationListFilterMenu": {
           "926e785e4d": "Agent を検索…",
@@ -20425,7 +20425,7 @@
           "move": "保存すると、この自動化は {host} に作成され、元の自動化と実行履歴は削除されます。"
         },
         "AutomationEditorPromptSection": {
-          "a7c3e91b04": "名前の編集"
+          "a7c3e91b04": "名前を編集"
         },
         "AutomationListSortHeader": {
           "sortedAscending": "{{value0}}、昇順にソート",
@@ -20436,7 +20436,7 @@
           "hostLoading": "ホストを読み込み中…",
           "hostLoadingDetail": "{{hostLabel}} が自動化を報告するのを待っています。",
           "hostError": "オートメーションを {{hostLabel}} からロードできませんでした",
-          "hostUnavailableDetail": "ホストに到達できなかったため、その自動化は不明です。",
+          "hostUnavailableDetail": "ホストに到達できなかったため、このホストのオートメーションは不明です。",
           "hostIncompatibleDetail": "このサーバーは古すぎるため、ホストを指定して自動化を取得できません。",
           "hostStaleDetail": "最新の更新が完了しませんでした。",
           "hostNotConnected": "{{hostLabel}} は接続されていません",
@@ -20621,7 +20621,7 @@
           "automationTitle": "このオートメーションはもう存在しません",
           "runDescription": "削除されたか、保持対象の実行履歴から除外されました。",
           "automationDescription": "削除されたか、ホストの一覧に表示されなくなりました。",
-          "goToAutomations": "オートメーションへ移動",
+          "goToAutomations": "自動化へ移動",
           "openThisAutomation": "オートメーションを開く"
         },
         "recentRuns": {
