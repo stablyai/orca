@@ -146,11 +146,7 @@ export abstract class OrcaRuntimeWithWorkspaceActivityFacts extends OrcaRuntimeW
   override onPtyExit(...args: Parameters<Runtime['onPtyExit']>): ReturnType<Runtime['onPtyExit']> {
     // Read first: the exit may prune the PTY's record.
     const worktreeIds = this.ptyWorktreeIds(args[0])
-    const worktreeId = this.ptysById.get(args[0])?.worktreeId
     const result = super.onPtyExit(...args)
-    if (worktreeId) {
-      this.orcadMigration.installDeferredShellHistory(worktreeId)
-    }
     this.refreshWorkspaces(worktreeIds)
     return result
   }
