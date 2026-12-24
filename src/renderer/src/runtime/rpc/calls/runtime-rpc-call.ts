@@ -68,7 +68,9 @@ type TypedCallRest<Method extends TypedReplyMethod> =
 /** Without an explicit result type, a method in RpcResultByMethod must use the typed overload. */
 type UntypedReplyMethod<Method extends RpcMethodName> = RpcMethodName extends Method
   ? RpcMethodName
-  : Exclude<Method, TypedReplyMethod>
+  : Method extends TypedReplyMethod
+    ? `params do not match the schema of ${Method}` // Shown in the error, which names only this overload.
+    : Method
 
 export async function callRuntimeRpc<Method extends TypedReplyMethod>(
   target: RuntimeClientTarget,
