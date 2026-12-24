@@ -10,6 +10,7 @@ import {
   type RuntimeEnvironmentStatus
 } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
 import { ensureLocalRuntimeCapabilities } from '../../hosts/capabilities/local-runtime-capabilities'
+import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { runtimeHostStatusEntry } from '@/store/slices/runtime-status/views/runtime-status-subscriptions'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 import { createListenerSet } from '../../../../../shared/collections/listener-set'
@@ -116,6 +117,13 @@ export function loadHostStructuredAgents(
     runtimeId === null ? {} : { expectedEnvironmentRuntimeId: runtimeId }
   )
     .then((result) => {
+      // An older runtime can answer after a replacement has populated this host's cache.
+      if (
+        host.kind === 'runtime' &&
+        currentRuntimeId(executionHostId, readRuntimeStatuses()) !== runtimeId
+      ) {
+        return
+      }
       const agents = decodeAgentSessionAgentsResult(result)
       if (!agents) {
         throw new Error('Invalid registered-agent response')

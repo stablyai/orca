@@ -1,30 +1,9 @@
-import { runProcess } from '@orca/process-host'
 import {
   SIMULATOR_INSTALL_TIMEOUT_MS,
   SIMULATOR_LAUNCH_TIMEOUT_MS
 } from '../../shared/emulator/simulator-app-timeouts'
 import { EmulatorError } from './emulator-errors'
-import { mapSimctlError } from './simctl-simulator-devices'
-
-async function runSimctl(args: readonly string[], timeoutMs: number): Promise<void> {
-  const result = await runProcess({
-    program: 'xcrun',
-    args: ['simctl', ...args],
-    timeoutMs
-  }).catch((error: Error) => {
-    throw mapSimctlError(error)
-  })
-  // Checked first: whatever simctl printed before it hung is not why it failed.
-  if (result.timedOut) {
-    throw new EmulatorError(
-      'emulator_error',
-      `The simulator stopped responding (simctl ${args[0]} timed out). Restart the simulator, then try again.`
-    )
-  }
-  if (result.code !== 0) {
-    throw mapSimctlError(new Error(result.stderr.trim() || `simctl ${args[0]} failed.`))
-  }
-}
+import { runSimctl } from './simctl-command'
 
 export async function installSimulatorApp(udid: string, appPath: string): Promise<void> {
   if (!/\.app\/*$/i.test(appPath)) {

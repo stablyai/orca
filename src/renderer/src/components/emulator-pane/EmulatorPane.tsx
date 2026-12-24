@@ -3,6 +3,7 @@ import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-typ
 import { EmulatorPaneToolbar } from './devices/emulator-pane-toolbar'
 import { EmulatorDeviceFrame } from './frame/emulator-device-frame'
 import { MobileEmulatorAgentSetupGuideLayer } from './agent-setup/MobileEmulatorAgentSetupGuideLayer'
+import { useEmulatorDeviceActions } from './session/use-emulator-device-actions'
 import { useEmulatorPaneSession } from './session/use-emulator-pane-session'
 import { scrcpyDeviceIdFromStreamUrl } from './streaming/emulator-scrcpy-stream-url'
 import { useEmulatorInputCheck } from './input/use-emulator-input-check'
@@ -54,6 +55,14 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
     isLive ? (previewUrl ?? null) : null,
     streamKey
   )
+  const isAndroid = scrcpyDeviceIdFromStreamUrl(previewUrl) !== null
+  const { busy, shake, takeScreenshot, openUrl } = useEmulatorDeviceActions({
+    worktreeId,
+    deviceId,
+    deviceName: displayName
+  })
+  // Physical Android phones have no emulator console to fake the accelerometer with.
+  const canShake = !isAndroid || Boolean(deviceId?.startsWith('emulator-'))
   const reportedOrientationRef = useRef<EmulatorStreamOrientation | null>(null)
   const visibleError = error ?? inputError
   const serverLabel = useMemo(() => emulatorServerLabel(worktreeId), [worktreeId])
@@ -88,6 +97,12 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
         onShutdown={() => void shutdown(selectedUdid ?? undefined)}
         onHome={() => void sendButton('home')}
         onRotate={() => void sendRotate(reportedOrientationRef.current)}
+        actions={{
+          busy,
+          onShake: canShake ? shake : undefined,
+          onScreenshot: takeScreenshot,
+          onOpenUrl: openUrl
+        }}
       />
 
       {selectionRequired && (
@@ -131,7 +146,7 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
             isActive={isActive}
             onTap={(x, y) => void sendTap(x, y)}
             onGesture={(points) => void sendGesture(points)}
-            onStreamLost={scrcpyDeviceIdFromStreamUrl(previewUrl) ? markStreamLost : undefined}
+            onStreamLost={isAndroid ? markStreamLost : undefined}
           />
         </MobileEmulatorAgentSetupGuideLayer>
       </div>
