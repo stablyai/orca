@@ -7,8 +7,15 @@ import type {
   AutomationRunStatus
 } from '../../../../../shared/automations/history/automation-run'
 import type { Worktree } from '../../../../../shared/worktree/types'
+import {
+  getAutomationPrecheckSkipDetail,
+  type AutomationPrecheckSkipDetail
+} from '../../../../../shared/automations/launch/automation-precheck'
 import type { AutomationRunsDashboardRun } from './automation-runs-dashboard-model'
-import { formatAutomationDateTime } from '../automation-page-parts'
+import {
+  formatAutomationDateTime,
+  formatAutomationPrecheckSkipDetail
+} from '../automation-page-parts'
 import { formatAutomationCost, getAutomationUsageStatusLabel } from './automation-usage-model'
 import { AutomationRunStatusLabel } from './AutomationRunStatusDot'
 import { formatAutomationRunLabel } from './automation-run-identity-label'
@@ -75,7 +82,15 @@ export const AutomationRunTableCells = React.memo(function AutomationRunTableCel
           {automationName}
         </div>
       ) : null}
-      <AutomationRunResultCell status={run.status} session={run.session} />
+      <AutomationRunResultCell
+        status={run.status}
+        session={run.session}
+        precheckSkipDetail={
+          automationName === undefined
+            ? getAutomationPrecheckSkipDetail(run)
+            : run.precheckSkipDetail
+        }
+      />
       <AutomationRunWorkspaceCell
         workspaceId={run.workspaceId}
         workspaceDisplayName={run.workspaceDisplayName}
@@ -127,17 +142,28 @@ function AutomationRunIdentityCell(
 
 function AutomationRunResultCell({
   status,
-  session
+  session,
+  precheckSkipDetail
 }: {
   status: AutomationRunStatus
   /** The run session's timer or why it closed, under the result. */
   session?: AutomationRunSessionState
+  precheckSkipDetail: AutomationPrecheckSkipDetail | null
 }): React.JSX.Element {
+  const t = useTranslate()
+  const detail = precheckSkipDetail
+    ? formatAutomationPrecheckSkipDetail(precheckSkipDetail, t)
+    : null
   return (
     <div className="flex min-w-0 flex-col items-start">
       {/* Bound the width so a long translation truncates instead of overflowing into Workspace. */}
       <AutomationRunStatusLabel status={status} className="max-w-full" />
       <RunSessionStatus session={session} className="mt-0.5 max-w-full" />
+      {detail ? (
+        <div className="mt-0.5 max-w-full truncate text-xs text-muted-foreground" title={detail}>
+          {detail}
+        </div>
+      ) : null}
     </div>
   )
 }

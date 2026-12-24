@@ -7,7 +7,7 @@ import {
 } from '../../test-support/rpc-recording/react-mounting/hook-mount'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { RpcResponse } from '../../transport/rpc/rpc-wire-types'
-import { hostBotsKey } from '../host-bots-read'
+import { hostBotsKey } from '../core/host-bots-read'
 import { botItemsFamily, usePhoneBotItems, type PhoneBotItems } from './use-phone-bot-items'
 
 const reply = (uids: number[], more: Record<string, unknown> = {}): RpcResponse => ({

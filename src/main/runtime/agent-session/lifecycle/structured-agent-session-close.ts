@@ -9,6 +9,7 @@ import {
   structuredSessionCloseSettled
 } from '../../orchestration/terminal-authority/structured-sessions/structured-worker-authority'
 import { isHeldInChatTab } from './structured-agent-session-tab-guard'
+import { errorMessage } from '../../../../shared/errors/error-message'
 
 export { isHeldInChatTab }
 
@@ -98,7 +99,7 @@ export async function closeStructuredAgentSessionChild(
   try {
     await host.close(sessionId, 'evict', { admit, keepPersonInputAfter, evictedBy })
   } catch (error) {
-    closeFailure = error instanceof Error ? error.message : String(error)
+    closeFailure = errorMessage(error)
   } finally {
     // A refused close leaves the live worker's ownership and retry edges intact.
     if (admitted) {

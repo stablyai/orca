@@ -167,6 +167,7 @@ export function parseAgentChildWorkInput(value: unknown): AgentChildWorkInput | 
         'providerTiming',
         'parentChildWorkId',
         'residency',
+        'startUnsaved',
         'operation',
         'lastMessage',
         'settledAt',
@@ -181,6 +182,7 @@ export function parseAgentChildWorkInput(value: unknown): AgentChildWorkInput | 
     (value.outcome !== undefined && !isOutcome(value.outcome)) ||
     (value.outcomeBasis !== undefined &&
       (value.outcomeBasis !== 'stop-acknowledged' || value.membership !== 'settled')) ||
+    (value.startUnsaved !== undefined && value.startUnsaved !== true) ||
     (value.settledAt !== undefined && !isTimestamp(value.settledAt)) ||
     !isTimestamp(value.firstObservedAt) ||
     !isTimestamp(value.observedAt) ||
@@ -274,6 +276,7 @@ export function parseAgentChildWorkInput(value: unknown): AgentChildWorkInput | 
     ...(typeof value.totalTokens === 'number' ? { totalTokens: value.totalTokens } : {}),
     ...(timing ? { providerTiming: timing } : {}),
     ...activity,
+    ...(value.startUnsaved === true ? { startUnsaved: true } : {}),
     firstObservedAt: value.firstObservedAt,
     observedAt: value.observedAt,
     ...(settledAt !== undefined ? { settledAt } : {}),
