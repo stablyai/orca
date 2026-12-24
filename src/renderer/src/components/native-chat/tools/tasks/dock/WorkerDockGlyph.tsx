@@ -1,11 +1,32 @@
 import type { CSSProperties } from 'react'
-import { SquareTerminal } from 'lucide-react'
+import { Activity, Bot, CircleHelp, SquareTerminal, Workflow, type LucideIcon } from 'lucide-react'
 import { AgentQuestionIcon } from '@/components/agent/status/AgentQuestionIcon'
 import { AgentWorkingSpinner } from '@/components/agent/status/AgentWorkingSpinner'
 import { handleDotWaveAnimationStart } from '@/components/ui/shared-animation-clock'
 import { cn } from '@/lib/class-names'
 import { observeOffscreenAnimation } from '@/lib/window-activity/offscreen-animation-pause'
 import type { WorkerDockGlyph as Glyph } from './worker-dock-card-order'
+
+import type { WorkerDockEntry } from '../../../../../../../shared/orchestration/dock/worker-dock'
+const DOCK_KIND_ICONS = {
+  worker: Bot,
+  agent: Bot,
+  command: SquareTerminal,
+  monitor: Activity,
+  workflow: Workflow,
+  unknown: CircleHelp
+} as const satisfies Record<WorkerDockEntry['kind'], LucideIcon>
+
+export function WorkerDockKindIcon({ kind }: { kind: WorkerDockEntry['kind'] }) {
+  const Icon = DOCK_KIND_ICONS[kind]
+  return (
+    <Icon
+      aria-hidden="true"
+      data-worker-dock-kind={kind}
+      className="size-3.5 shrink-0 text-muted-foreground"
+    />
+  )
+}
 
 // Offset each diagonal by three 12 Hz spinner steps so the cells never need intervening frames.
 const DOT_GRID_CELLS: readonly CSSProperties[] = Array.from({ length: 9 }, (_, index) => ({

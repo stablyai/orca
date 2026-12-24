@@ -218,7 +218,6 @@ export function WorkerDockRoster(props: {
   })
   const chip = workerDockElsewhereChip(t, own, ownShown, elsewhere.running)
   const named = chip.named
-  const bulk = clearable >= 2 || Boolean(props.stopAll)
   return (
     <div
       ref={root}
@@ -282,6 +281,7 @@ export function WorkerDockRoster(props: {
         >
           <WorkerDockPill
             pill={pill}
+            kind={topRow?.kind}
             glyph={
               top
                 ? workerDockGlyph({ ...top, retired: topRow?.retired })
@@ -327,7 +327,7 @@ export function WorkerDockRoster(props: {
               !props.expanded && 'pointer-events-none'
             )}
           >
-            {bulk ? (
+            {clearable >= 2 || props.stopAll ? (
               <div className="@container/dock-header flex justify-end border-b border-border px-1.5 py-1">
                 <WorkerDockHeadActions
                   stopAll={props.stopAll}

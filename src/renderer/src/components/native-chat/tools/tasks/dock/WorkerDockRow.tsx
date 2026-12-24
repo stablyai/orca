@@ -10,7 +10,7 @@ import { cn } from '@/lib/class-names'
 import { WorkerDockRowAction } from './WorkerDockRowAction'
 import { WorkerDockRowDetail } from './WorkerDockRowDetail'
 import type { WorkerDockExpandedDetail } from './worker-dock-open'
-import { WorkerDockGlyph } from './WorkerDockGlyph'
+import { WorkerDockGlyph, WorkerDockKindIcon } from './WorkerDockGlyph'
 import { workerDockGlyph } from './worker-dock-card-order'
 import { useNowSnapshot } from '@/lib/window-activity/use-now'
 import { formatUiShortTimeAgo } from '@/i18n/short-time-ago'
@@ -194,13 +194,17 @@ export const WorkerDockRow = memo(function WorkerDockRow({
           }
           title={
             // A command reads as mono; a loading row is muted.
-            <span
-              className={cn(
-                row?.kind === 'command' && 'font-mono text-xs font-normal',
-                !row && 'text-muted-foreground'
-              )}
-            >
-              {title}
+            <span className="flex min-w-0 items-center gap-1.5">
+              {row && row.kind !== 'worker' ? <WorkerDockKindIcon kind={row.kind} /> : null}
+              <span
+                className={cn(
+                  'min-w-0 truncate',
+                  row?.kind === 'command' && 'font-mono text-xs font-normal',
+                  !row && 'text-muted-foreground'
+                )}
+              >
+                {title}
+              </span>
             </span>
           }
           meta={
