@@ -169,8 +169,9 @@ export function useFileExplorerReveal({
     displayRootPath
   ])
 
+  // Ancestors still waiting for a listing are not expanded yet, so they cannot decide this.
   const isRevealHidden = isRevealBehindHiddenFolder(
-    pendingRevealTarget?.ancestorDirs ?? [],
+    pendingRevealTarget?.ancestorDirs.slice(0, pendingRevealTarget.listedAncestorCount) ?? [],
     expanded,
     dirCache,
     loadingDirPaths,
