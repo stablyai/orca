@@ -2365,6 +2365,19 @@
           "bots": "봇",
           "items": "항목"
         }
+      },
+      "macTerminalHostIdentity": {
+        "title": "터미널의 로컬 네트워크 접근 유지",
+        "description": "Orca 업데이트나 비정상 종료 후 이 Mac의 터미널이 로컬 네트워크에 연결하지 못하는 문제를 막습니다.",
+        "copy": "이 설정을 끄면 Orca가 업데이트되거나 터미널 서비스가 비정상 종료된 후 이 Mac의 터미널이 로컬 네트워크에 연결하지 못할 수 있습니다(“No route to host”). 켜거나 끈 설정은 터미널 서비스를 다시 시작해야 적용됩니다. 다시 시작하면 실행 중인 세션이 종료되며, Orca를 종료하는 것만으로는 적용되지 않습니다.",
+        "restartBanner": "변경 사항을 적용하려면 터미널 서비스를 다시 시작하세요. 실행 중인 세션이 종료됩니다.",
+        "restart": "터미널 다시 시작",
+        "kw": {
+          "localNetwork": "로컬 네트워크",
+          "lan": "lan",
+          "noRoute": "no route to host",
+          "terminal": "터미널"
+        }
       }
     },
     "recoverServer": {
@@ -28574,6 +28587,7 @@
   "fileSearch": {
     "failed": "검색에 실패했습니다. 다시 시도하세요.",
     "filters": {
+      "textOnlyNote": "필터와 일치 옵션은 ‘텍스트’ 결과에만 적용되며 ‘파일’ 결과에는 적용되지 않습니다.",
       "toggle": "검색 세부 정보 전환",
       "active": "{{count}}개 활성",
       "includeSummary": "포함: {{patterns}}",
@@ -34627,7 +34641,7 @@
       "errors": {
         "capacityReached": "지금은 더 이상 Discord 서버에 Orca를 추가할 수 없습니다. 나중에 다시 시도하세요.",
         "off": "아직 Discord를 사용할 수 없습니다.",
-        "notAllowed": "이 Orca 계정에서는 아직 Discord를 사용할 수 없습니다.",
+        "notAllowed": "이 계정에서는 Discord를 사용할 수 없습니다.",
         "notLinked": "먼저 Discord 계정을 연결한 후 다시 시도하세요.",
         "notInstalled": "해당 Discord 서버에 Orca가 설치되어 있지 않습니다.",
         "notConnected": "해당 Discord 서버는 이미 연결이 해제되었습니다.",
