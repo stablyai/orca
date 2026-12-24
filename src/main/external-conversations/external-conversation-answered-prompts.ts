@@ -101,13 +101,17 @@ export class AnsweredPrompts {
 
   /**
    * The chat's news, passed on. Prompt news names the prompt whose attention hold ended: told only
-   * when that prompt is the first pending, and never before an answer given in Orca is.
+   * when that prompt is the first pending, and never before an answer given in Orca is. News that
+   * names none tells the first pending, unless the conversation was told of it.
    */
   tell(news: ChatNews): void {
     const paneKey = chatPaneKey(news.sessionId)
+    if (news.kind === 'prompt' && !news.promptId) {
+      this.next(paneKey)
+      return
+    }
     if (
       news.kind !== 'prompt' ||
-      !news.promptId ||
       (!this.settling.has(paneKey) && this.pending(paneKey)[0]?.itemId === news.promptId)
     ) {
       this.deps.news(news)
@@ -267,7 +271,7 @@ export class AnsweredPrompts {
     if (
       sessionId &&
       !this.settling.has(paneKey) &&
-      this.told.get(paneKey) !== first.itemId &&
+      !this.isShownOrTold(paneKey, first.itemId) &&
       this.deps.now() - first.observedAt >= PROMPT_ATTENTION_HOLD_MS
     ) {
       this.deps.news({ kind: 'prompt', sessionId })
