@@ -13700,7 +13700,7 @@
         },
         "ShortcutRemoveButton": {
           "9e29aff18b": "{{value0}} ショートカット {{value1}} を削除",
-          "2a9588b1c2": "このバインディングを削除"
+          "2a9588b1c2": "このキーバインドを削除"
         },
         "BrowserLocalhostWorktreeLabelsSetting": {
           "1db3c8b983": "ワークツリーごとに専用の localhost URL を割り当て、タブを区別しやすくします。",
@@ -14437,7 +14437,7 @@
           "plainClickNoneWebLinkHintMac": "ターミナルの Web リンクを開くにも ⌘+クリックが必要です。チャットの Web リンクは引き続き通常のクリックで開けます。",
           "plainClickNoneWebLinkHintNonMac": "ターミナルの Web リンクを開くにも Ctrl+クリックが必要です。チャットの Web リンクは引き続き通常のクリックで開けます。",
           "middleClickLabel": "中クリック",
-          "middleClickDescription": "検出されたターミナル URL 上でマウスホイールクリックが行う動作を選択します。",
+          "middleClickDescription": "検出されたターミナル URL をマウスホイールでクリックしたときの動作を選択します。",
           "middleClickAriaLabel": "中クリック",
           "actionsLabelV2": "操作を表示",
           "openLinkLabel": "リンクを開く",
@@ -14449,7 +14449,7 @@
           "noBuilds": "バージョンが見つかりません",
           "refresh": "バージョン一覧を更新",
           "webUnavailable": "バージョンの切り替えはデスクトップアプリでのみ利用できます。",
-          "downloadInstaller": "インストーラーをダウンロードする",
+          "downloadInstaller": "インストーラーをダウンロード",
           "manualInstallHint": "「{{value0}}」チャンネルの Windows 版は署名されていないため、アプリ内の更新機能では署名済みのバージョンに上書きインストールできません。ダウンロードしたインストーラーを一度実行してください。Windows に発行元不明の警告が表示されます。その後は、「{{stable}}」に戻す場合も含め、ここからバージョンを切り替えられます。",
           "stableLabel": "安定版",
           "rcLabel": "RC",
@@ -14462,7 +14462,7 @@
           "unavailable": "利用不可",
           "label": "マイク",
           "accessHint": "入力デバイスの一覧を表示するには、マイクへのアクセスを許可してください。",
-          "allowAccess": "アクセスを許可する",
+          "allowAccess": "アクセスを許可",
           "noMicrophoneFound": "マイクが見つかりませんでした。マイクを接続してから、再試行してください。",
           "openFailedDetail": "マイクを開けませんでした。 {{value0}}",
           "openFailed": "マイクを開けませんでした。",
@@ -14471,7 +14471,7 @@
         },
         "TerminalTccAttributionNotice": {
           "body": "ターミナルデーモンが現在は存在しない以前の Orca から起動されているため、macOS がコマンドの実行元を Orca として認識できません。アクセシビリティと自動化の許可は通知なしに無視されます (osascript はエラー -25211 で失敗します)。デーモンを再起動すると解決しますが、実行中のターミナルセッションは終了します。",
-          "title": "macOS の権限付与がターミナルに届かない",
+          "title": "macOS の権限付与がターミナルに届いていません",
           "63b8513f1e": "セッションの管理を開く"
         },
         "artifacts": {
@@ -15829,11 +15829,11 @@
           "primarySelectionMiddleClickPaste": "中クリックで選択範囲を貼り付け",
           "terminalBackgroundOpacity": "背景の不透明度",
           "terminalBoldBrightColors": "太字を明るい色で表示",
-          "terminalColorOverrides": "カラーの上書き",
-          "terminalColorOverridesLight": "ライトモードのカラーの上書き",
+          "terminalColorOverrides": "色のオーバーライド",
+          "terminalColorOverridesLight": "ライトテーマの色のオーバーライド",
           "terminalCursorBlink": "カーソルの点滅",
           "terminalCursorOpacity": "カーソルの不透明度",
-          "terminalCursorStyle": "カーソルスタイル",
+          "terminalCursorStyle": "カーソル形状",
           "terminalCustomThemes": "インポートしたテーマ",
           "terminalDividerColorDark": "区切り線の色（ダーク）",
           "terminalDividerColorLight": "区切り線の色（ライト）",
@@ -15846,7 +15846,7 @@
           "terminalInlineImages": "インライン画像",
           "terminalLineHeight": "行の高さ",
           "terminalMinimumContrastRatio": "カラーコントラスト",
-          "terminalMouseHideWhileTyping": "入力中にマウスカーソルを隠す",
+          "terminalMouseHideWhileTyping": "入力中にマウスを非表示にする",
           "terminalPaddingX": "横のパディング",
           "terminalPaddingY": "縦のパディング",
           "terminalScrollOnUserInput": "入力時に最下部へスクロール",
@@ -15856,7 +15856,7 @@
           "terminalTuiScrollSensitivity": "TUI スクロール速度",
           "terminalUseSeparateLightTheme": "ライトモードで別テーマを使用",
           "terminalWordSeparator": "単語区切り文字",
-          "windowMaterial": "ウィンドウマテリアル"
+          "windowMaterial": "ウィンドウ素材"
         },
         "RepositorySourceControlAiLabels": {
           "customizedForRepo": "このリポジトリ用にカスタマイズ済み",
