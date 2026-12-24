@@ -84,10 +84,10 @@ export class DeepLinkState {
         this.botShares.capture([link.shareId], () => publish?.(link))
         continue
       }
-      if (link.kind === 'bot') {
-        this.pendingBotLink = link.link
-      } else if (link.kind === 'bot-group') {
-        this.pendingBotGroupLink = link.link
+      if (link.kind === 'bot' || link.kind === 'bot-group') {
+        // Each puts a chat in front, and opening one cancels the other, so only the newest is kept.
+        this.pendingBotLink = link.kind === 'bot' ? link.link : null
+        this.pendingBotGroupLink = link.kind === 'bot-group' ? link.link : null
       } else if (link.kind === 'access-request') {
         this.pendingAccessRequest = link.link
       } else {
