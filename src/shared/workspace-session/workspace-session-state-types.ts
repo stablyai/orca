@@ -130,7 +130,7 @@ export type WorkspaceSessionState = {
   /** Terminal tabs this client watched the user close, kept until the host's own snapshot stops
    *  listing them. See src/shared/workspace-layout/terminal-surfaces/closed-terminal-tab-tombstones.ts for why absence alone cannot say it. */
   closedTerminalTabTombstonesByTabId?: ClosedTerminalTabTombstonesByTabId
-  /** Layout-owner builds: panes main's layout dropped while their terminals may run on. See
+  /** Panes main's layout dropped while their terminals may run on. See
    *  src/shared/workspace-layout/terminal-surfaces/closed-terminal-panes.ts. */
   closedTerminalPanesByPaneKey?: ClosedTerminalPanesByPaneKey
 }

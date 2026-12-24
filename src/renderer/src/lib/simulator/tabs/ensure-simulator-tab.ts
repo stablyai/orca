@@ -110,7 +110,7 @@ export function ensureSimulatorTab(
     options?.targetGroupId ??
     store.activeGroupIdByWorktree[worktreeId] ??
     store.groupsByWorktree[worktreeId]?.[0]?.id ??
-    // Main's frames draw no empty group: a layout-owner build opens into the workspace's root one.
+    // Main's frames draw no empty group: open into the workspace's root one.
     store.ensureWorktreeRootGroup(worktreeId)
   if (!sourceGroupId) {
     return null
