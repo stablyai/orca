@@ -1,7 +1,7 @@
 import { retireMobileSessionTabSelection } from '../layout/mobile-session-tab-selection'
 import { closeCapturedStructuredSession } from '../../agent-session/lifecycle/structured-session-captured-close'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
-import type { OrcaRuntimeWithStoredMobileSnapshotHasStalePreservedTab as BrowserOwnership } from '../restoration/mobile-session-publication-preservation'
+import { publicationEpochAfterHeadlessBrowserClose } from '../restoration/mobile-session-publication-epoch'
 import type { OrcaRuntimeWithPruneMobileSessionTabGroupLayout as PruneMobileSessionTabGroupLayoutMethods } from '../../session-lifecycle/projection/prune-mobile-session-tab-group-layout'
 import type { RuntimeHeadlessTabGroups as HeadlessTabGroupsMethods } from '../layout/headless-tab-group-moves'
 import { OrcaRuntimeWithStructuredSessionTabProjection } from './restored-chat-tab-changes'
@@ -39,14 +39,6 @@ import { windowOwns } from '../person/person-workspace-target'
 import type { WindowTarget } from '../../client/events/runtime-notifier-binding'
 
 export abstract class OrcaRuntimeWithCloseStructuredAgentSessionTab extends OrcaRuntimeWithStructuredSessionTabProjection {
-  protected abstract isHeadlessOwnedMobileBrowserTab(
-    ...args: Parameters<BrowserOwnership['isHeadlessOwnedMobileBrowserTab']>
-  ): ReturnType<BrowserOwnership['isHeadlessOwnedMobileBrowserTab']>
-  protected abstract getMobileSessionPublicationEpochAfterHeadlessBrowserClose(
-    ...args: Parameters<
-      BrowserOwnership['getMobileSessionPublicationEpochAfterHeadlessBrowserClose']
-    >
-  ): ReturnType<BrowserOwnership['getMobileSessionPublicationEpochAfterHeadlessBrowserClose']>
   protected abstract getListedBrowserTabsByPageId(worktreeId: string): Map<string, BrowserTabInfo>
   protected abstract getMobileTerminalLeafPtyIds(
     ...args: Parameters<PruneMobileSessionTabGroupLayoutMethods['getMobileTerminalLeafPtyIds']>
@@ -156,7 +148,7 @@ export abstract class OrcaRuntimeWithCloseStructuredAgentSessionTab extends Orca
     if (!this.offscreenBrowserBackend || !tab.browserPageId) {
       return false
     }
-    return this.isHeadlessOwnedMobileBrowserTab(snapshot, tab)
+    return this.mobileBrowserTabs.isHeadlessOwned(snapshot, tab)
   }
 
   // Public so runtime-side page release (lease fencing) can prune a tab whose page is gone.
@@ -187,7 +179,7 @@ export abstract class OrcaRuntimeWithCloseStructuredAgentSessionTab extends Orca
     const nextSnapshot = retireMobileSessionTabSelection(
       {
         ...snapshot,
-        publicationEpoch: this.getMobileSessionPublicationEpochAfterHeadlessBrowserClose(snapshot),
+        publicationEpoch: publicationEpochAfterHeadlessBrowserClose(snapshot.publicationEpoch),
         snapshotVersion: snapshot.snapshotVersion + 1
       },
       nextTabs,
