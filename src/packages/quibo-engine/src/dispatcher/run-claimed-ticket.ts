@@ -178,7 +178,7 @@ export async function runClaimedTicket(context: EngineContext, run: ClaimedRun):
             finish,
             setShown: (value) => (shown = value)
           })
-      if (gate === 'stopped') {
+      if (gate === 'stopped' || gate === 'parked') {
         return
       }
       if (gate !== 'work') {

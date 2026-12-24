@@ -31,7 +31,7 @@ export async function passGates(
   context: EngineContext,
   run: ClaimedRun,
   gates: Gates
-): Promise<'work' | 'stopped' | Onward> {
+): Promise<'work' | 'stopped' | 'parked' | Onward> {
   const { steps } = run
   const { index, position, startedOpen, finish, setShown } = gates
   const step = steps[index]
@@ -59,6 +59,9 @@ export async function passGates(
   const passed = await passApproval(context, run, gates)
   if (passed === 'stopped') {
     return 'stopped'
+  }
+  if (passed === 'parked') {
+    return 'parked'
   }
   if (passed === 'superseded') {
     return { next: index, finished: null }

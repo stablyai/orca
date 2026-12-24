@@ -29,7 +29,7 @@ export async function passApproval(
   context: EngineContext,
   run: ClaimedRun,
   { index, resuming, position, reopensAtStart, claimLost, online, held, finish }: Gate
-): Promise<'passed' | 'stopped' | 'superseded' | Move> {
+): Promise<'passed' | 'stopped' | 'parked' | 'superseded' | Move> {
   const { actor, ticket, steps } = run
   const step = steps[index]
   const round = position?.round ?? null
@@ -52,6 +52,9 @@ export async function passApproval(
   )
   if (approval === 'abandoned') {
     return 'stopped'
+  }
+  if (approval === 'parked') {
+    return 'parked'
   }
   if (approval === 'superseded') {
     return 'superseded'
