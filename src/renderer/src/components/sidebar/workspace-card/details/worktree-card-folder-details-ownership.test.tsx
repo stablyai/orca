@@ -101,3 +101,32 @@ it('withdraws an open hover count when the same pairing ID names a replacement m
   await act(() => current.resolve(statusWithPaths('current-a.ts', 'current-b.ts')))
   expect(card.queryByText('2 changed files')).not.toBeNull()
 })
+
+it('never revives a previous count when the hover target becomes available again', async () => {
+  const pending = Promise.withResolvers<GitStatusResult>()
+  const status = vi
+    .fn<() => Promise<GitStatusResult>>()
+    .mockResolvedValueOnce(statusWithPaths('previous.ts'))
+    .mockReturnValueOnce(pending.promise)
+  vi.stubGlobal('api', { git: { status, cancelStatus: vi.fn(async () => {}) } })
+  const repo: Repo = { ...referenceRepo, executionHostId: 'local' }
+  const workspace = { ...referenceWorkspace, hostId: 'local' as const }
+  const sshRepo: Repo = { ...referenceRepo, executionHostId: 'ssh:fixture-box' }
+  const ssh = { ...workspace, hostId: 'ssh:fixture-box' as const }
+  useAppStore.setState({
+    repos: [repo, sshRepo],
+    worktreesByRepo: { [workspace.repoId]: [workspace, ssh] }
+  })
+  const card = render(<WorktreeCardFolderDetails workspace={workspace} repo={repo} open />)
+  expect(await card.findByText('1 changed file')).toBeTruthy()
+
+  card.rerender(<WorktreeCardFolderDetails workspace={ssh} repo={sshRepo} open />)
+  expect(card.queryByText('1 changed file')).toBeNull()
+  expect(status).toHaveBeenCalledTimes(1)
+  card.rerender(<WorktreeCardFolderDetails workspace={workspace} repo={repo} open />)
+  await waitFor(() => expect(status).toHaveBeenCalledTimes(2))
+  expect(card.queryByText('1 changed file')).toBeNull()
+
+  await act(() => pending.resolve(statusWithPaths('current-a.ts', 'current-b.ts')))
+  expect(card.queryByText('2 changed files')).not.toBeNull()
+})

@@ -19,7 +19,13 @@ import type {
 import { isSameUsageSlot } from '../../../../../shared/agent-usage/rate-limits/account-usage-observations'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 
-export type RemoteMergedUsageProvider = 'claude' | 'codex' | 'grok' | 'cursor' | 'copilot'
+export type RemoteMergedUsageProvider =
+  | 'claude'
+  | 'codex'
+  | 'grok'
+  | 'cursor'
+  | 'copilot'
+  | 'mistral-vibe'
 
 /** Apply only the refreshed provider's fields so overlapping refreshes never revert each other. */
 export function mergeRemoteProviderUsage(
@@ -51,6 +57,9 @@ export function mergeRemoteProviderUsage(
   }
   if (provider === 'grok') {
     return { ...current, grok: next.grok, grokAuthConfigured: next.grokAuthConfigured }
+  }
+  if (provider === 'mistral-vibe') {
+    return { ...current, mistralVibe: next.mistralVibe }
   }
   if (provider === 'cursor') {
     return { ...current, cursor: next.cursor, cursorAuthConfigured: next.cursorAuthConfigured }

@@ -25,14 +25,14 @@ export function openWorkspaceEditorItem(
   /** Where in its group a reopened tab goes back to. */
   index?: number
 ): string {
-  // A worktree shows one graph or PR tab; another workspace (a folder's repo cards) shows one per worktree.
+  // A task workspace can show its own graph or PR alongside a companion's.
   const isWorktreeSingleton = contentType === 'git-graph' || contentType === 'pull-request'
   const crossWorkspace =
     isWorktreeSingleton &&
     state.openFiles.some((file) => file.id === fileId && file.worktreeId !== worktreeId)
   const singletonTab = isWorktreeSingleton
     ? state.unifiedTabsByWorktree?.[worktreeId]?.find(
-        (tab) => tab.contentType === contentType && (!crossWorkspace || tab.entityId === fileId)
+        (tab) => tab.contentType === contentType && tab.entityId === fileId
       )
     : undefined
   if (singletonTab) {

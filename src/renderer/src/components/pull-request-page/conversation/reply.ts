@@ -44,7 +44,7 @@ export async function postConversationReply(args: {
         prNumber: args.item.number,
         prRepo: args.prRepo,
         commentId: args.comment.id,
-        body: args.replyBody,
+        body: args.replyBody.trim(),
         threadId: args.comment.threadId,
         path: args.comment.path,
         line: args.comment.line

@@ -1,5 +1,4 @@
 import { NativeChatQuestionText } from './NativeChatQuestionText'
-import { ChevronRight } from 'lucide-react'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import {
@@ -7,7 +6,10 @@ import {
   type NativeChatAskRowSubject
 } from '../../../../../shared/native-chat/input/questions/native-chat-ask-row'
 import { useNativeChatDisclosure } from '../messages/disclosure/native-chat-disclosure-store'
+import { NativeChatTimelineRightSlot } from '../messages/events/native-chat-timeline-row'
 import { NativeChatToolRunIcon } from '../tools/lines/NativeChatToolIcon'
+import { observeOffscreenAnimation } from '@/lib/window-activity/offscreen-animation-pause'
+import { handlePulseAnimationStart } from '@/components/ui/shared-animation-clock'
 
 const ROW_CLASS_NAME =
   'flex min-h-6 w-full items-center gap-1.5 py-0.5 text-left text-sm leading-relaxed text-chat-foreground-faint'
@@ -64,22 +66,18 @@ export function NativeChatAwaitingInputRow({
         iconName="message-square-more"
         className="text-chat-foreground-faint"
       />
-      <span className={cn('shrink-0', pending && 'animate-pulse motion-reduce:animate-none')}>
+      <span
+        ref={pending ? observeOffscreenAnimation : undefined}
+        onAnimationStart={pending ? handlePulseAnimationStart : undefined}
+        className={cn('shrink-0', pending && 'agent-working-pulse')}
+      >
         {label}
       </span>
       {question !== null && toggles && open ? null : (
         <span className="min-w-0 truncate text-chat-foreground">{headline ?? text}</span>
       )}
       {toggles ? (
-        <ChevronRight
-          aria-hidden
-          className={cn(
-            'size-3.5 shrink-0 text-chat-foreground-faint transition-all motion-reduce:transition-none',
-            open
-              ? 'rotate-90'
-              : 'can-hover:opacity-0 group-hover/ask-row:opacity-100 group-focus-visible/ask-row:opacity-100'
-          )}
-        />
+        <NativeChatTimelineRightSlot kind="chevron" open={open} className="ms-0 size-3.5" />
       ) : null}
     </>
   )
@@ -95,7 +93,7 @@ export function NativeChatAwaitingInputRow({
           onClick={() => setOpen(!open)}
           className={cn(
             ROW_CLASS_NAME,
-            'group/ask-row rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring'
+            'group/timeline-row rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring'
           )}
           aria-expanded={open}
         >

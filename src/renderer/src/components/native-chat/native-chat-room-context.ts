@@ -10,6 +10,7 @@ export const NativeChatRoomContext = createContext<{
   replies: ReactNode
   mentions: NativeChatComposerRoom['mentions']
   withFiles: boolean
+  holdsContextUsage?: true
   unavailable: readonly string[]
   /** This chat's crew agents, listed above the bots; their values lead the `@` list. */
   agents?: NativeChatComposerRoom['mentions']

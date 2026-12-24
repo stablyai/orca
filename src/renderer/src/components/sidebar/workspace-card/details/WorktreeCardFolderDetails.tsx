@@ -83,6 +83,7 @@ export function WorktreeCardFolderDetails({
   } | null>(null)
 
   useEffect(() => {
+    setResult(null)
     if (!target || (pairingId !== null && !pairing)) {
       return
     }

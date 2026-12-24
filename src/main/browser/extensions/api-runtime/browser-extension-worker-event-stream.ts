@@ -5,6 +5,7 @@ import type { WorkerContext } from './browser-extension-contexts'
 export type WorkerEventStream = {
   send: (payload: BrowserExtensionEventPayload) => void
   close: () => void
+  activeTabsSubscribed: boolean
 }
 
 /** A new stream replaces the old one: one worker runs per extension per session. */

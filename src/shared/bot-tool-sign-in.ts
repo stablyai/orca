@@ -28,7 +28,7 @@ export type BotToolAuthKind =
   | 'none'
   /** Orca signs in to it. */
   | 'oauth'
-  /** It needs a sign-in Orca can't make yet (no dynamic registration). */
+  /** It needs a sign-in Orca can't make yet (no client ID metadata document, no registration). */
   | 'unsupported'
   /** No answer to decide on; try again. */
   | 'unavailable'

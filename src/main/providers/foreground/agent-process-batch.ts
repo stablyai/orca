@@ -43,6 +43,8 @@ export type RemoteForegroundEvidenceOptions = {
   observationEpoch: number
   capturedAgeMs: number
   platform?: NodeJS.Platform
+  /** Opt-in: receives bounded live foreground argv strings from the same capture. */
+  onCommandLines?: (lines: readonly string[] | undefined) => void
 }
 
 /** Resolve a host-stamped, fenced observation from one complete process-table capture. */

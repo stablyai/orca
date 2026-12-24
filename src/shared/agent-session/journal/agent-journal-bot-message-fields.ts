@@ -9,6 +9,7 @@ export type AgentJournalConnectorDelivery = {
   account: string
   conversation: { source: string; externalId: string }
   deliveryId: string
+  bindingId?: string
   carried?: string[]
   /** The human Slack requests among this delivery and its carried deliveries. */
   directedSlack?: { deliveryId: string; messageRef?: string }[]
