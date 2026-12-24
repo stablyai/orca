@@ -112,7 +112,7 @@ export function NativeChatMediaViewerPicture({
               src={shown}
               alt={title}
               draggable={false}
-              className="pointer-events-none size-full select-none rounded-md shadow-floating ring-1 ring-black/10 dark:ring-white/10"
+              className="pointer-events-none size-full select-none shadow-floating ring-1 ring-black/10 dark:ring-white/10"
             />
           )}
           <div ref={layerRef} className="absolute inset-0">
