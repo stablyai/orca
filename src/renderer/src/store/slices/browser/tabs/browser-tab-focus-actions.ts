@@ -1,10 +1,5 @@
 import { clearPendingFrameDrawnFollow } from '@/runtime/web-session-tabs-sync/frame-drawn/frame-drawn-follow-intent'
-import type {
-  BrowserSlice,
-  BrowserSliceGet,
-  BrowserSliceSet,
-  ClosedBrowserWorkspaceSnapshot
-} from '../browser-slice-contract'
+import type { BrowserSlice, ClosedBrowserWorkspaceSnapshot } from '../browser-slice-contract'
 import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
 import { findWorkspace } from '../pages/browser-page-records'
 import { restoreRecentlyClosedTabPosition } from '../../tabs/recently-closed-tab-position'
@@ -14,10 +9,11 @@ import {
   afterPendingEntityTabs,
   hasPendingEntityTab
 } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
+import type { AppStoreGet, AppStoreSet } from '../../../types'
 
 export function createBrowserTabFocusActions(
-  set: BrowserSliceSet,
-  get: BrowserSliceGet
+  set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<BrowserSlice, 'reopenClosedBrowserTab' | 'setActiveBrowserTab'> {
   return {
     reopenClosedBrowserTab: (worktreeId, browserTabId) => {

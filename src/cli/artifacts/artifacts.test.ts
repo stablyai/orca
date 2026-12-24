@@ -93,3 +93,49 @@ it('does not call an unreadable host a desktop when rejecting --environment', as
     '`--environment` does not retarget artifact commands. Publishes as the Orca account signed in on this host.'
   )
 })
+
+it('keeps the next-page cursor on the --api-url cloud that issued it', async () => {
+  const page = {
+    artifacts: [
+      {
+        artifact: {
+          version: 1 as const,
+          slug: 'report',
+          title: 'Report',
+          originalFileName: null,
+          sourceContentType: 'text/html',
+          renderedContentType: 'text/html' as const,
+          createdAt: '2026-12-14T00:00:00.000Z',
+          updatedAt: '2026-12-14T00:00:00.000Z',
+          expiresAt: '2027-01-14T00:00:00.000Z',
+          byteSize: 10,
+          deletedAt: null
+        },
+        shareUrl: 'https://artifacts.internal.example/a/report'
+      }
+    ],
+    nextCursor: 'next-page'
+  }
+  const call = vi.fn().mockResolvedValue({ result: { status: 'ok', value: page } })
+  const printed = vi.spyOn(console, 'log').mockImplementation(() => {})
+  const list = (flags: [string, string][]) =>
+    ARTIFACT_HANDLERS['artifacts list']({
+      flags: new Map(flags),
+      // SAFETY: the handler only calls client.call.
+      client: { call } as unknown as HandlerContext['client'],
+      cwd: dir,
+      json: false
+    })
+
+  await list([['api-url', 'https://artifacts.internal.example']])
+  expect(printed).toHaveBeenLastCalledWith(
+    expect.stringContaining(
+      'More artifacts: --cursor next-page --api-url https://artifacts.internal.example'
+    )
+  )
+
+  await list([])
+  const withoutCloud = String(printed.mock.calls.at(-1)?.[0])
+  expect(withoutCloud).toContain('More artifacts: --cursor next-page')
+  expect(withoutCloud).not.toContain('--api-url')
+})

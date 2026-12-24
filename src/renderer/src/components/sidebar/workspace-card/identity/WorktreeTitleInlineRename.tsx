@@ -40,6 +40,8 @@ type WorktreeTitleInlineRenameProps = {
   className?: string
   editingClassName?: string
   inputClassName?: string
+  // Longest name the save accepts; the field stops typing past it.
+  maxLength?: number
   titleWrapper?: (title: React.ReactElement) => React.ReactElement
   wrapTitle?: boolean
   onEditingChange?: (editing: boolean) => void
@@ -59,6 +61,7 @@ export function WorktreeTitleInlineRename({
   className,
   editingClassName,
   inputClassName,
+  maxLength,
   titleWrapper,
   wrapTitle = false,
   onEditingChange,
@@ -81,6 +84,7 @@ export function WorktreeTitleInlineRename({
     setTitleTruncated((current) => (current === nextTruncated ? current : nextTruncated))
   }, [])
 
+  const measureForTooltip = !titleWrapper && !wrapTitle
   const handleRootRef = useCallback(
     (node: HTMLSpanElement | null): void => {
       const previousFocus = focusBeforeEditingRef.current
@@ -107,8 +111,7 @@ export function WorktreeTitleInlineRename({
       removeTitleResizeListenerRef.current?.()
       removeTitleResizeListenerRef.current = null
 
-      // Wrapped titles cannot truncate; skip measurements and observers that would only churn unused state.
-      if (!node || editingRef.current || wrapTitle) {
+      if (!node || editingRef.current || !measureForTooltip) {
         measureTitleTruncated(null)
         return
       }
@@ -127,7 +130,7 @@ export function WorktreeTitleInlineRename({
       observer.observe(node)
       titleResizeObserverRef.current = observer
     },
-    [measureTitleTruncated, wrapTitle]
+    [measureForTooltip, measureTitleTruncated]
   )
 
   // Re-key only the display title for measurement; sharing the key would remount/reselect an active editor on unread changes.
@@ -218,6 +221,7 @@ export function WorktreeTitleInlineRename({
           className={className}
           editingClassName={editingClassName}
           inputClassName={inputClassName}
+          maxLength={maxLength}
           onRename={onRename}
           onClose={closeRenameEditor}
         />

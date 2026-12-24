@@ -47,7 +47,7 @@ vi.mock(
 let root: string
 
 beforeEach(async () => {
-  vi.stubEnv('SSH_CONNECTION', '192.0.2.10 54000 192.0.2.20 22')
+  vi.stubEnv('AGY_CLI_FORCE_FILE_TOKEN_STORAGE', '1')
   root = await mkdtemp(join(tmpdir(), 'orca-agy-deferral-'))
   setAppEnvironment({
     getPath: () => root,

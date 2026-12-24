@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { BotSchema, type Bot } from '../../../../../shared/bot-types'
 import { botConnectorEntries } from '../../../../../shared/bots/bot-connector-entries'
 import { BOT_DISCORD_OFF } from '../../../../../shared/connector-bot-discord-contract'
-import { botsAnsweringThere } from '../connector-sign-out-confirm'
+import { botsAnsweringThere } from '../connectors/connector-sign-out-confirm'
 import {
   botDiscordSetupStep,
   discordNeedsHandle,

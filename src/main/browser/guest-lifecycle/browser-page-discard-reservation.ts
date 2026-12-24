@@ -1,6 +1,6 @@
-import { redactBrowserHistorySnapshot } from '../../../shared/browser/navigation/browser-history-redaction'
 import { getBrowserPageIdleDiscard } from './browser-page-idle-discard'
 import { browserGuestShowsFormPost, canFreeBrowserGuest } from './browser-guest-freeing'
+import { captureBrowserGuestHistory } from './browser-guest-history-snapshot'
 import { refreshBrowserGuestDiscardProtection } from './manager/registration/browser-guest-discard-protection'
 import { pages, retiredGuests, type History, type Page } from './browser-page-memory-state'
 import {
@@ -48,23 +48,11 @@ export async function reserveBrowserPageDiscard(
         if (browserGuestShowsFormPost(guest)) {
           return false
         }
-        // pageState restores scroll and form contents; it can hold typed secrets, so it stays in memory only.
-        const entries = redactBrowserHistorySnapshot(
-          guest.navigationHistory
-            .getAllEntries()
-            .map((entry) => ({ url: entry.url, title: entry.title, pageState: entry.pageState }))
-        )
-        const index = guest.navigationHistory.getActiveIndex()
-        if (
-          !entries.length ||
-          !Number.isInteger(index) ||
-          index < 0 ||
-          index >= entries.length ||
-          entries.some((entry) => !entry.url)
-        ) {
+        const captured = captureBrowserGuestHistory(guest)
+        if (!captured) {
           return false
         }
-        history = { entries, index }
+        history = captured
         return refreshBrowserGuestDiscardProtection(guest, signal)
       },
       canClose: () =>

@@ -9,7 +9,9 @@ import {
 } from '../simctl-simulator-devices'
 import { SimulatorBootOwnership } from '../simulator-boot-ownership'
 import {
+  assertServeSimHostSupported,
   execServeSimCommand,
+  isMissingFramebufferError,
   parseServeSimCommandArgs,
   resolveServeSimExecutable,
   serveSimKillArgs,
@@ -27,6 +29,7 @@ import { parseServeSimDetachedSession } from '../serve-sim-detached-session'
 import { requestServeSimAccessibilityTree } from '../serve-sim-accessibility-tree'
 import { hideNativeSimulatorApp } from '../simulator-app-visibility'
 import { assertSimulatorInputNotShadowedByDeviceHub } from '../simulator-device-hub-input'
+import { syncServeSimOrientation } from '../simulator-orientation'
 import { SimulatorHardwareKeyboardSync } from '../simulator-hardware-keyboard-layout'
 import { typeSimulatorText } from '../simulator-text-input'
 import type {
@@ -98,6 +101,7 @@ export class IosEmulatorBackend implements EmulatorBackend {
   }
 
   async checkServeSimAvailable(): Promise<void> {
+    assertServeSimHostSupported()
     await this.execServeSim(['--help'], { timeoutMs: 10_000 })
   }
 
@@ -204,6 +208,7 @@ export class IosEmulatorBackend implements EmulatorBackend {
   }
 
   async startSession(deviceId: string): Promise<EmulatorSessionInfo> {
+    assertServeSimHostSupported() // Fail before booting a simulator the helper cannot drive.
     const udid = await this.resolveDeviceId(deviceId)
     await this.bootOwnership.boot(udid)
     const startDetachedHelper = async (): Promise<EmulatorSessionInfo> => {
@@ -267,6 +272,8 @@ export class IosEmulatorBackend implements EmulatorBackend {
         )
       }
     }
+    // Best effort: a failed read leaves the helper's own portrait default.
+    await syncServeSimOrientation(udid, info.wsUrl).catch(() => {})
     // Keep the native Simulator window hidden while Orca embeds its stream.
     await hideNativeSimulatorApp().catch(() => {})
     return { ...info, streamCodec: 'mjpeg', backend: 'ios' }
@@ -314,16 +321,6 @@ export class IosEmulatorBackend implements EmulatorBackend {
   ): Promise<unknown> {
     return execServeSimCommand(this.serveSimExecutable, args, options)
   }
-}
-
-const MISSING_FRAMEBUFFER_RE = /No framebuffer display descriptor found/i
-
-function isMissingFramebufferError(error: unknown): error is EmulatorError {
-  return (
-    error instanceof EmulatorError &&
-    error.code === 'emulator_error' &&
-    MISSING_FRAMEBUFFER_RE.test(error.message)
-  )
 }
 
 function toEmulatorDevice(device: SimulatorDevice): EmulatorDevice {
