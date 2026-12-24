@@ -44,7 +44,7 @@ export type SingleStreamReadInputs = {
     options?: { wakeWslDistro?: TasksWslWake; query?: string }
   ) => Promise<GitHubItemsPageResult>
   jiraConnection: MobileJiraConnection
-  linearTeams: readonly LinearTeam[]
+  linearTeams: LinearTeam[]
   repos?: readonly RepoSummary[]
   selectedGitLabTodoRepoId: string | null
   selectedLinearTeamIds: Set<string>
