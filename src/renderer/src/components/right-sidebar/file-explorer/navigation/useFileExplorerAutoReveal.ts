@@ -19,24 +19,26 @@ type UseFileExplorerAutoRevealParams = {
   virtualizer: Virtualizer<HTMLDivElement, Element>
 }
 
-// Unstaged/staged diffs name one working-tree file; combined, branch and commit diffs show other content.
+// Unstaged/staged diffs show one working-tree file; combined, branch and commit diffs show other content.
 function showsWorktreeFile(file: OpenFile, statusEntries: readonly GitStatusEntry[]): boolean {
-  if (file.mode === 'diff') {
-    return (
-      (file.diffSource === 'unstaged' || file.diffSource === 'staged') &&
-      !showsDeletedFile(file, statusEntries)
-    )
+  if (file.mode !== 'diff') {
+    return file.mode === 'edit' || file.mode === 'markdown-preview'
   }
-  return file.mode === 'edit' || file.mode === 'markdown-preview'
+  return (
+    (file.diffSource === 'unstaged' || file.diffSource === 'staged') &&
+    !isDeletedFromWorktree(file.relativePath, statusEntries)
+  )
 }
 
-// Same guard as Source Control's Reveal: a deleted file has no tree row to select.
-function showsDeletedFile(file: OpenFile, statusEntries: readonly GitStatusEntry[]): boolean {
-  return statusEntries.some(
-    (entry) =>
-      entry.path === file.relativePath &&
-      entry.status === 'deleted' &&
-      (entry.area === file.diffSource || entry.area === 'unstaged')
+// A deletion, staged or not, leaves no tree row unless the working tree has the path again.
+function isDeletedFromWorktree(
+  relativePath: string,
+  statusEntries: readonly GitStatusEntry[]
+): boolean {
+  const pathEntries = statusEntries.filter((entry) => entry.path === relativePath)
+  return (
+    pathEntries.some((entry) => entry.status === 'deleted') &&
+    !pathEntries.some((entry) => entry.area !== 'staged' && entry.status !== 'deleted')
   )
 }
 
