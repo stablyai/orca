@@ -29,6 +29,7 @@ export abstract class OrcaRuntimeWithGetUnpersistedTrackedTitleForPty extends Or
   ): NonNullable<RuntimePtyTitleTrackerEntry['commandCodeDetector']>
 
   protected abstract onTitleAgentStatusChanged(): void
+  protected abstract hookReportsTurns(ptyId: string): boolean
   protected abstract nextTitleObservationSequence(): number
   abstract readLaunchedAgentForeground(
     ptyId: string,
@@ -196,7 +197,9 @@ export abstract class OrcaRuntimeWithGetUnpersistedTrackedTitleForPty extends Or
           this.recordTerminalSideEffectFact(ptyId, { kind: 'agent-working' })
         },
         onAgentBecameIdle: (title, meta) => {
-          if (meta?.status !== 'permission') {
+          // A stale title is a guess that the turn ended: an agent's own hook row knows better.
+          const outrankedGuess = meta?.staleWorkingTitleClear && this.hookReportsTurns(ptyId)
+          if (meta?.status !== 'permission' && !outrankedGuess) {
             this.orchestrationMailboxPointerDelivery.holds.titleRested(ptyId)
           }
           this.recordTerminalSideEffectFact(ptyId, {

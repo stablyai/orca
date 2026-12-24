@@ -76,10 +76,18 @@ export abstract class OrcaRuntimeWithWriteOrchestrationPointerPty extends OrcaRu
     this.orchestrationMailboxPointerDelivery.holds.mailRead(mailbox)
   }
 
+  private getFreshHookStatusForPty(ptyId: string) {
+    const handle = this.getOrchestrationMailboxTerminal(ptyId)?.handle
+    return handle ? this.getFreshExplicitAgentStatusForHandle(handle, ptyId) : null
+  }
+
+  protected hookReportsTurns(ptyId: string): boolean {
+    return this.getFreshHookStatusForPty(ptyId) !== null
+  }
+
   /** The main agent's turn by its fresh hook row, else by its title. */
   private getRunningAgentTurnStart(ptyId: string): number | null {
-    const handle = this.getOrchestrationMailboxTerminal(ptyId)?.handle
-    const hook = handle ? this.getFreshExplicitAgentStatusForHandle(handle, ptyId) : null
+    const hook = this.getFreshHookStatusForPty(ptyId)
     if (hook) {
       return hook.mainAgentWorkingStartedAt
     }

@@ -105,7 +105,12 @@ async function setUp() {
     await title('zsh')
     await title(WORKING)
   }
-  return { db, mailbox, title, hookTurn, send, check, restartAgent, pointers }
+  /** Output that repeats no title, until Orca gives up on the working one. */
+  const titleGoesStale = async () => {
+    runtime.onPtyData(PTY_ID, 'thinking', 1)
+    await vi.advanceTimersByTimeAsync(3_100)
+  }
+  return { db, mailbox, title, titleGoesStale, hookTurn, send, check, restartAgent, pointers }
 }
 
 it('types one pointer per turn and one for the rest when the turn ends', async () => {
@@ -190,6 +195,35 @@ it('releases held mail at an idle title whose hook row still says working', asyn
     expect(pointers()).toEqual(['1', '1'])
   } finally {
     db.close()
+  }
+})
+
+it('takes a stale working title for a rest only when no hook reports the turn', async () => {
+  const hooked = await setUp()
+  try {
+    await hooked.hookTurn('working', 1_000)
+    await hooked.title(WORKING)
+    await hooked.send()
+    await hooked.send()
+    await hooked.titleGoesStale()
+    await hooked.send()
+    expect(hooked.pointers()).toEqual(['1'])
+
+    await hooked.hookTurn('done', 2_000)
+    expect(hooked.pointers()).toEqual(['1', '2'])
+  } finally {
+    hooked.db.close()
+  }
+
+  const hookless = await setUp()
+  try {
+    await hookless.send()
+    await hookless.send()
+    expect(hookless.pointers()).toEqual(['1'])
+    await hookless.titleGoesStale()
+    expect(hookless.pointers()).toEqual(['1', '1'])
+  } finally {
+    hookless.db.close()
   }
 })
 
