@@ -19,7 +19,7 @@ import {
   canAdmitLegacyAgentStatus,
   olderPeerAgentStatusLegacyMode
 } from '../../../shared/agent-status/transport/agent-status-legacy-adapter'
-import { isValidPiProviderSessionOnly } from './server-status-identity'
+import { isValidProviderSessionOnly } from './server-status-identity'
 import {
   normalizeRemoteEnvelopeFields,
   resolveRemoteEvidenceObservedAt,
@@ -156,7 +156,7 @@ export abstract class AgentHookServerIngestRemote extends AgentHookServerIngestS
     if (
       envelope.providerSessionOnly === true &&
       !agentPresence?.ended &&
-      !isValidPiProviderSessionOnly(providerSession, normalizedPayload.agentType)
+      !isValidProviderSessionOnly(providerSession, normalizedPayload.agentType)
     ) {
       return
     }

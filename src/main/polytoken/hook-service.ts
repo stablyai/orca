@@ -1,0 +1,110 @@
+import { readFile } from 'node:fs/promises'
+import { homedir } from 'node:os'
+import { join, posix } from 'node:path'
+import type { SFTPWrapper } from 'ssh2'
+import type { AgentHookInstallStatus } from '../../shared/agent-hook-listener/configuration/agent-hook-types'
+import { polytokenConfigDirectory } from '../../shared/agent-launch/environment/xdg-app-config-directory'
+import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
+import { hooksJsonErrorStatus } from '../agent-hooks/installation/configuration/hooks-json-read'
+import {
+  withHooksJsonPathLock,
+  writeHooksJsonAsync
+} from '../agent-hooks/installation/configuration/hooks-json-write-async'
+import {
+  readTextFileRemote,
+  writeTextFileRemoteAtomic
+} from '../agent-hooks/installation/remote/hook-text-files-remote'
+import { getSharedManagedScriptPath } from '../agent-hooks/installation/scripts/managed-hook-script-path'
+import { refreshManagedScriptIfPresent } from '../agent-hooks/installation/scripts/managed-hook-script-refresh'
+import { writeManagedScript } from '../agent-hooks/installation/scripts/managed-hook-script-write'
+import { writeManagedScriptRemote } from '../agent-hooks/installation/scripts/managed-script-write-remote'
+import { polytokenHookScript } from './polytoken-hook-script'
+import { SCRIPT_NAME, updatePolytokenHooks } from './polytoken-hooks-json'
+
+type Action = Parameters<typeof updatePolytokenHooks>[1]
+
+function planHooks(raw: string | null, action: Action, script: string, configPath: string) {
+  try {
+    const { text, state, managedHooksPresent } = updatePolytokenHooks(raw, action, script)
+    const status: AgentHookInstallStatus = {
+      agent: 'polytoken',
+      configPath,
+      state,
+      managedHooksPresent,
+      detail: null
+    }
+    return { status, text }
+  } catch (error) {
+    return hooksJsonErrorStatus(
+      'polytoken',
+      configPath,
+      error instanceof Error ? error.message : String(error),
+      true
+    )
+  }
+}
+
+async function localHooks(action: Action): Promise<AgentHookInstallStatus> {
+  const configPath = join(polytokenConfigDirectory(process.env, homedir()), 'hooks.json')
+  if (process.platform === 'win32') {
+    return {
+      agent: 'polytoken',
+      state: 'skipped',
+      configPath,
+      managedHooksPresent: false,
+      detail: 'Polytoken requires a POSIX host'
+    }
+  }
+  return withHooksJsonPathLock(configPath, async () => {
+    const raw = await readFile(configPath, 'utf8').catch((error: unknown) => {
+      if (isDefinitiveAbsence(error)) {
+        return null
+      }
+      throw error
+    })
+    const script = getSharedManagedScriptPath(SCRIPT_NAME)
+    const next = planHooks(raw, action, script, configPath)
+    if (!('text' in next)) {
+      return next
+    }
+    if (action === 'install') {
+      writeManagedScript(script, polytokenHookScript())
+    }
+    if (next.text && next.text !== raw) {
+      await writeHooksJsonAsync(configPath, {}, { serialized: next.text, expectedRaw: raw })
+    }
+    return next.status
+  })
+}
+
+export const polytokenHookService = {
+  install: () => localHooks('install'),
+  remove: () => localHooks('remove'),
+  getStatus: () => localHooks('status'),
+  async refreshManagedScripts(): Promise<void> {
+    if (process.platform !== 'win32') {
+      await refreshManagedScriptIfPresent(
+        getSharedManagedScriptPath(SCRIPT_NAME),
+        polytokenHookScript()
+      )
+    }
+  },
+  async installRemote(sftp: SFTPWrapper, home: string): Promise<AgentHookInstallStatus> {
+    const configPath = posix.join(home, '.config', 'polytoken', 'hooks.json')
+    const script = posix.join(home, '.orca', 'agent-hooks', SCRIPT_NAME)
+    const raw = await readTextFileRemote(sftp, configPath)
+    const next = planHooks(raw, 'install', script, configPath)
+    if (!('text' in next)) {
+      return next
+    }
+    await writeManagedScriptRemote(sftp, script, polytokenHookScript())
+    if (!(await writeTextFileRemoteAtomic(sftp, configPath, next.text, { computedFrom: raw }))) {
+      return hooksJsonErrorStatus(
+        'polytoken',
+        configPath,
+        'Polytoken hooks changed during installation'
+      )
+    }
+    return next.status
+  }
+}

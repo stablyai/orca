@@ -18,3 +18,13 @@ export function resolveXdgAppConfigDirectory(
     app
   )
 }
+
+export function polytokenConfigDirectory(environment: NodeJS.ProcessEnv, home: string): string {
+  // Never resolve a relative XDG_CONFIG_HOME against Orca's working directory.
+  const xdg = environment.XDG_CONFIG_HOME?.trim()
+  return resolveXdgAppConfigDirectory(
+    xdg && !xdg.startsWith('/') ? { ...environment, XDG_CONFIG_HOME: undefined } : environment,
+    home,
+    'polytoken'
+  )
+}

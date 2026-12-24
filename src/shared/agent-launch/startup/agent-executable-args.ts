@@ -98,7 +98,7 @@ export function findAgentExecutableIndex(
   return -1
 }
 
-function parseSafeAgentInvocation(
+export function parseSafeAgentInvocation(
   command: string,
   shell: AgentStartupShell,
   findIndex: (tokens: readonly string[], shell: AgentStartupShell) => number,

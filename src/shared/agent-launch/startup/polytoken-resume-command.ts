@@ -1,0 +1,68 @@
+import { polytokenSubcommandIndex } from '../../agent-status/process/polytoken-command'
+import {
+  findAgentExecutableIndex,
+  isAgentExecutableToken,
+  parseSafeAgentInvocation
+} from './agent-executable-args'
+import { quoteStartupArg, type AgentStartupShell } from './tui-agent-startup-shell'
+
+// continue is a sibling of new, not a flag. Never replay a prompt or --no-attach.
+export function polytokenResumeCommand(
+  base: string,
+  args: readonly string[],
+  shell: AgentStartupShell
+): string {
+  const id = args[1]
+  if (!id) {
+    return base
+  }
+  const resume = `continue ${quoteStartupArg(id, shell)}`
+  const fallback = `polytoken ${resume}`
+  const invocation = parseSafeAgentInvocation(base, shell, (tokens, target) =>
+    findAgentExecutableIndex(tokens, target, (token) =>
+      isAgentExecutableToken(token, ['polytoken'])
+    )
+  )
+  if (!invocation) {
+    return fallback
+  }
+  const {
+    parsed: { tokens, spans },
+    start,
+    inner,
+    head
+  } = invocation
+  const index = polytokenSubcommandIndex(tokens, head)
+  if (
+    index > tokens.length ||
+    (index < tokens.length && !['new', 'continue', 'attach'].includes(tokens[index]))
+  ) {
+    return fallback
+  }
+  const kept: string[] = []
+  for (let i = index + 1; i < tokens.length; i++) {
+    const token = tokens[i]
+    if (token === '--sessions-dir' || token === '--log-dir') {
+      if (!tokens[i + 1]) {
+        return fallback
+      }
+      kept.push(inner.slice(spans[i].start, spans[i + 1].end))
+      i++
+    } else if (token.startsWith('--sessions-dir=') || token.startsWith('--log-dir=')) {
+      kept.push(inner.slice(spans[i].start, spans[i].end))
+    } else if (
+      [
+        '--prompt',
+        '--model',
+        '--facet',
+        '--skills-dir',
+        '--facets-dir',
+        '--subagents-dir'
+      ].includes(token)
+    ) {
+      i++
+    }
+  }
+  const prefix = base.slice(0, start + spans[index - 1].end)
+  return [prefix, resume, ...kept].join(' ') + base.slice(start + inner.length)
+}

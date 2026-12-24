@@ -20,6 +20,7 @@ export const AGENT_HOOK_TARGETS = [
   'hermes',
   'devin',
   'kimi',
+  'polytoken',
   'muse',
   'zcode',
   'dsh',

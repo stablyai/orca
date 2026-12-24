@@ -23,6 +23,7 @@ export const HOOK_SOURCE_BY_PATHNAME: Readonly<Record<string, AgentHookSource>> 
   '/hook/copilot': 'copilot',
   '/hook/hermes': 'hermes',
   '/hook/devin': 'devin',
+  '/hook/polytoken': 'polytoken',
   '/hook/kimi': 'kimi',
   '/hook/muse': 'muse',
   '/hook/zcode': 'zcode',

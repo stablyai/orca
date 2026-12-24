@@ -111,6 +111,10 @@ export function getAgentResumeArgv(
     case 'copilot':
       return providerSession.key === 'session_id' ? ['copilot', `--resume=${id}`] : null
     // Why: Kimi resumes by id with --session; sessions are work-dir-scoped (enforced by callers).
+    case 'polytoken':
+      return providerSession.key === 'session_id' && !id.startsWith('-')
+        ? ['polytoken', 'continue', id]
+        : null
     case 'kimi':
       return providerSession.key === 'session_id' ? ['kimi', '--session', id] : null
     case 'muse':

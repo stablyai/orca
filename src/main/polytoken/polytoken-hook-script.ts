@@ -1,0 +1,40 @@
+import { buildPosixAgentHookPostCommand } from '../agent-hooks/installation/scripts/hook-post-command'
+import {
+  buildPosixHookSpoolLines,
+  POSIX_HOOK_STDIN_DRAIN_COMMAND
+} from '../agent-hooks/installation/scripts/hook-stdin-contract'
+
+// Empty stdout and exit 0 let blocking hooks proceed even if Orca is unavailable.
+export function polytokenHookScript(): string {
+  return [
+    '#!/bin/sh',
+    'payload=$({ command -p head -c 262144 2>/dev/null || head -c 262144; } 2>/dev/null)',
+    POSIX_HOOK_STDIN_DRAIN_COMMAND,
+    'case "${POLYTOKEN_NON_INTERACTIVE:-}" in 1|true) exit 0 ;; esac',
+    'payload="${payload#"${payload%%[![:space:]]*}"}"',
+    'case "$payload" in \'{\'*) ;; *) exit 0 ;; esac',
+    // The CLI supplies session/model through the environment, not every event body.
+    'safe_field() { case "$1" in ""|*[!a-zA-Z0-9._@/:+\\(\\)=-]*) return 1 ;; esac; [ "${#1}" -le 256 ]; }',
+    'meta=""',
+    'if safe_field "${POLYTOKEN_SESSION_ID:-}"; then meta="\\"session_id\\":\\"$POLYTOKEN_SESSION_ID\\","; fi',
+    'if safe_field "${POLYTOKEN_MODEL_NAME:-}"; then meta="$meta\\"model_name\\":\\"$POLYTOKEN_MODEL_NAME\\","; fi',
+    'payload="{${meta}${payload#\\{}"',
+    ...buildPosixHookSpoolLines('polytoken', 'POLYTOKEN_HOOK_EVENT'),
+    'spool_transition() {',
+    '  case "${POLYTOKEN_HOOK_EVENT:-}" in pre_tool_use|post_tool_use|post_tool_use_failure) return 0 ;; esac',
+    '  spool_hook_event',
+    '}',
+    'if [ -n "$ORCA_AGENT_HOOK_ENDPOINT" ] && [ -r "$ORCA_AGENT_HOOK_ENDPOINT" ]; then',
+    '  . "$ORCA_AGENT_HOOK_ENDPOINT" 2>/dev/null || :',
+    'fi',
+    'if [ -z "$ORCA_AGENT_HOOK_PORT" ] || [ -z "$ORCA_AGENT_HOOK_TOKEN" ] || [ -z "$ORCA_PANE_KEY" ]; then',
+    '  spool_transition',
+    '  exit 0',
+    'fi',
+    '{',
+    ...buildPosixAgentHookPostCommand('polytoken'),
+    '} >/dev/null 2>&1 || spool_transition',
+    'exit 0',
+    ''
+  ].join('\n')
+}
