@@ -355,4 +355,88 @@ it('persists non-pin fields at entry and keeps them scoped to the original host 
   ])
   expect(runtime.pins['host-a']).toEqual({ claude: 'weekly' })
   expect(runtime.pins['host-b']).toEqual({ gemini: 'session' })
+
+  // Returning to host A without hydration retains and replays the unsent pin delta on host A.
+  webRuntimeState.activeEnvironment = testEnvironment('host-a')
+  await ui.set({ statusBarUsageWindowOverrides: { claude: 'monthly' } })
+  expect(runtime.pins['host-a']).toEqual({ claude: 'monthly' })
+  expect(runtime.pins['host-b']).toEqual({ gemini: 'session' })
+})
+
+it('publishes a committed pin write even if a concurrent ui.get() hydrated stale host pins', async () => {
+  Reflect.set(window, '__ORCA_WEB_CLIENT__', true)
+  const runtime = createPinHostHarness({ 'host-a': { claude: 'weekly' } })
+  webRuntimeState.activeEnvironment = testEnvironment('host-a')
+  const ui = createWebUiApi()
+  Reflect.set(window, 'api', { ui })
+  const store = createUIStore()
+  const unsubscribe = ui.onStateChanged((next) => {
+    store.getState().hydratePersistedUI(next, 'sync')
+  })
+
+  try {
+    store.getState().hydratePersistedUI(await ui.get(), 'startup')
+    expect(store.getState().statusBarUsageWindowOverrides).toEqual({ claude: 'weekly' })
+
+    // 1. Reset Claude to Auto while the pin write's pre-write ui.get stays pending.
+    const releasePinRead = runtime.deferGet('host-a')
+    store
+      .getState()
+      .setStatusBarUsageWindowOverrides(
+        setStatusBarUsageWindowPreference(
+          store.getState().statusBarUsageWindowOverrides,
+          'claude',
+          'auto'
+        )
+      )
+    await vi.waitFor(() => expect(runtime.getStartedForHost).toHaveLength(2))
+
+    // 2. A concurrent ui.get() hydration returns the pre-write host value and restores weekly.
+    store.getState().hydratePersistedUI(await ui.get(), 'sync')
+    expect(store.getState().statusBarUsageWindowOverrides).toEqual({ claude: 'weekly' })
+    expect(readLocalWebUIState().statusBarUsageWindowOverrides).toEqual({ claude: 'weekly' })
+
+    // 3. Once the pending pin write commits {}, it must publish and reconcile local state + store.
+    releasePinRead()
+    await vi.waitFor(() => {
+      expect(runtime.pins['host-a']).toEqual({})
+      expect(store.getState().statusBarUsageWindowOverrides).toEqual({})
+      expect(readLocalWebUIState().statusBarUsageWindowOverrides).toEqual({})
+    })
+  } finally {
+    unsubscribe()
+  }
+})
+
+it('retains a failed pin delta under its original host key even if the active host switched before failure', async () => {
+  const runtime = createPinHostHarness({
+    'host-a': { claude: 'weekly' },
+    'host-b': { gemini: 'session' }
+  })
+  webRuntimeState.activeEnvironment = testEnvironment('host-a')
+  const ui = createWebUiApi()
+  await ui.get()
+
+  // Start resetting Claude on host A, defer its ui.set, switch to host B, then fail host A's write.
+  const releaseHostASet = runtime.deferSet('host-a')
+  runtime.failNextSet('host-a')
+  const failedWrite = ui.set({ statusBarUsageWindowOverrides: {} })
+  await vi.waitFor(() =>
+    expect(runtime.getStartedForHost.filter((id) => id === 'host-a')).toHaveLength(2)
+  )
+  // Let applyToHost advance past ui.get into sendHostUiSet before switching to host B.
+  await Promise.resolve()
+  await Promise.resolve()
+  webRuntimeState.activeEnvironment = testEnvironment('host-b')
+  releaseHostASet()
+  await failedWrite
+
+  expect(runtime.pins['host-a']).toEqual({ claude: 'weekly' })
+  expect(runtime.pins['host-b']).toEqual({ gemini: 'session' })
+
+  // Repeating the reset after switching back to host A (no hydration) must retry and clear Claude.
+  webRuntimeState.activeEnvironment = testEnvironment('host-a')
+  await ui.set({ statusBarUsageWindowOverrides: {} })
+  expect(runtime.pins['host-a']).toEqual({})
+  expect(runtime.pins['host-b']).toEqual({ gemini: 'session' })
 })

@@ -28,39 +28,47 @@ export function createWebPinWrites(deps: {
 }) {
   const listeners = new Set<(ui: PersistedUIState) => void>()
   const queues = new Map<string | undefined, Promise<void>>()
-  const failedPatchesByHost = new Map<string | undefined, StatusBarUsageWindowOverridesPatch>()
+  const unsentPatchesByHost = new Map<string | undefined, StatusBarUsageWindowOverridesPatch>()
   const persistPins = (statusBarUsageWindowOverrides: StatusBarUsageWindowOverrides) =>
     deps.persistLocalUpdates({ statusBarUsageWindowOverrides })
   let lastRendered = normalizeStatusBarUsageWindowOverrides(deps.initialOverrides)
+  // Incremented only on user writes (not hydration) so a concurrent ui.get() cannot block a
+  // pending write from publishing its committed merge while still suppressing stale older writes.
+  let writeGeneration = 0
 
   const applyToHost = async (
     patch: StatusBarUsageWindowOverridesPatch,
-    requested: StatusBarUsageWindowOverrides,
+    generation: number,
     hostKey: string | undefined
   ): Promise<void> => {
-    const priorFailed = failedPatchesByHost.get(hostKey)
-    const effectivePatch: StatusBarUsageWindowOverridesPatch = priorFailed
-      ? { ...priorFailed, ...patch }
+    const priorUnsent = unsentPatchesByHost.get(hostKey)
+    const effectivePatch: StatusBarUsageWindowOverridesPatch = priorUnsent
+      ? { ...priorUnsent, ...patch }
       : patch
-    if (Object.keys(effectivePatch).length === 0 || deps.activeHostKey() !== hostKey) {
+    if (Object.keys(effectivePatch).length === 0) {
+      return
+    }
+    if (deps.activeHostKey() !== hostKey) {
+      unsentPatchesByHost.set(hostKey, effectivePatch)
       return
     }
     try {
       const result = await callRuntimeResult<{ ui?: PairedUiState }>('ui.get', undefined, 15_000)
       if (deps.activeHostKey() !== hostKey) {
+        unsentPatchesByHost.set(hostKey, effectivePatch)
         return
       }
       const hostOverrides = result.ui?.statusBarUsageWindowOverrides
       // Hosts that omit statusBarUsageWindowOverrides do not persist it; pins stay browser-local.
       if (hostOverrides === undefined) {
-        failedPatchesByHost.delete(hostKey)
+        unsentPatchesByHost.delete(hostKey)
         return
       }
       const merged = applyStatusBarUsageWindowOverridesPatch(hostOverrides, effectivePatch)
       await deps.sendHostUiSet(hostKey, { statusBarUsageWindowOverrides: merged })
-      failedPatchesByHost.delete(hostKey)
+      unsentPatchesByHost.delete(hostKey)
       // Do not publish an older merge over newer queued selections or after switching hosts.
-      if (deps.activeHostKey() === hostKey && lastRendered === requested) {
+      if (deps.activeHostKey() === hostKey && writeGeneration === generation) {
         lastRendered = merged
         const snapshot = persistPins(merged)
         for (const listener of listeners) {
@@ -68,9 +76,7 @@ export function createWebPinWrites(deps: {
         }
       }
     } catch {
-      if (deps.activeHostKey() === hostKey) {
-        failedPatchesByHost.set(hostKey, effectivePatch)
-      }
+      unsentPatchesByHost.set(hostKey, effectivePatch)
       // Why: offline/unpaired web clients already persisted the optimistic local map at write entry.
     }
   }
@@ -80,13 +86,14 @@ export function createWebPinWrites(deps: {
     const previous = lastRendered
     const requested = normalizeStatusBarUsageWindowOverrides(overrides)
     const patch = diffStatusBarUsageWindowOverrides(previous, requested)
-    if (Object.keys(patch).length === 0 && !failedPatchesByHost.has(hostKey)) {
+    if (Object.keys(patch).length === 0 && !unsentPatchesByHost.has(hostKey)) {
       return queues.get(hostKey) ?? Promise.resolve()
     }
+    const generation = ++writeGeneration
     lastRendered = requested
     persistPins(requested)
     const prior = queues.get(hostKey) ?? Promise.resolve()
-    const run = prior.then(() => applyToHost(patch, requested, hostKey))
+    const run = prior.then(() => applyToHost(patch, generation, hostKey))
     const settled = run.catch(() => {})
     queues.set(hostKey, settled)
     void settled.finally(() => {
@@ -102,7 +109,9 @@ export function createWebPinWrites(deps: {
       overrides: StatusBarUsageWindowOverrides | undefined,
       hostKey: string | undefined = deps.activeHostKey()
     ): void => {
-      failedPatchesByHost.delete(hostKey)
+      if (!queues.has(hostKey)) {
+        unsentPatchesByHost.delete(hostKey)
+      }
       lastRendered = normalizeStatusBarUsageWindowOverrides(overrides)
     },
     set: async (
