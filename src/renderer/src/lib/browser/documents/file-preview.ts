@@ -22,7 +22,6 @@ import {
 import { useAppStore } from '@/store/index'
 import { sideGroupPlacement } from './side-group-placement'
 import { sshHostWithoutServerMessage } from '../../../../../shared/project/host-setup/project-host-setup-target'
-import '../../../../../shared/orca-profiles/constants'
 import { ORCA_BROWSER_BLANK_URL } from '../../../../../shared/browser/browser-blank-page'
 import {
   selectFolderWorkspaces,

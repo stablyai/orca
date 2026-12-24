@@ -1,4 +1,3 @@
-import './linear-issue-read'
 import { invalidateLinearIssueReads, type LinearIssueRequest } from './linear-issue-read-lifecycle'
 import { rowLessSourceTarget } from '@/runtime/hosts/selection/default-creation-host'
 import { taskSourceCacheScopeHostId } from '../../../../../shared/work-items/task-source-context'
