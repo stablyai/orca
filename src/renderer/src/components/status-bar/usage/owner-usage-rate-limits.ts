@@ -130,6 +130,7 @@ function adoptRemoteRateLimits(remote: RateLimitState): RateLimitState {
     copilotAuthConfigured: partial.copilotAuthConfigured === true,
     zcodePlanApiKeyConfigured: partial.zcodePlanApiKeyConfigured === true,
     deepseekApiKeyConfigured: partial.deepseekApiKeyConfigured === true,
+    fireworksNexusConfigured: partial.fireworksNexusConfigured === true,
     claudeTarget: partial.claudeTarget ?? { runtime: 'host', wslDistro: null },
     codexTarget: partial.codexTarget ?? { runtime: 'host', wslDistro: null },
     antigravityTarget: partial.antigravityTarget ?? { runtime: 'host', wslDistro: null },

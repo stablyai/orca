@@ -15,7 +15,7 @@ import type {
 import type { ZcodePlanCredentialsStatus } from '../../../shared/agent-accounts/usage-credentials/zcode-plan-sites'
 import type { MiniMaxCredentialsStatus } from '../../../shared/agent-accounts/usage-credentials/minimax-credentials-status'
 import type { DeepSeekCredentialsStatus } from '../../../shared/agent-accounts/usage-credentials/deepseek-credentials-status'
-import type { FireworksNexusStatus } from '../../../shared/agent-accounts/usage-credentials/fireworks-nexus-status'
+import type { FireworksNexusStatus } from '#shared/agent-accounts/usage-credentials/fireworks-nexus-status'
 
 export type CodexAccountsApi = {
   list: () => Promise<CodexRateLimitAccountsState>

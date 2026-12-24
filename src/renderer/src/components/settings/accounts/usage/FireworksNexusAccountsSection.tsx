@@ -14,7 +14,7 @@ import {
   ACCOUNTS_FIREWORKS_NEXUS_SECTION_ID,
   getAccountsFireworksNexusUsageRowSearchEntry
 } from '../accounts-fireworks-nexus-search'
-import { usageCredentialAccessNotice, type UsageCredentialHost } from './usage-credential-host'
+import type { UsageCredentialAccess, UsageCredentialHost } from './usage-credential-host'
 import { useFireworksNexusStatus } from './use-fireworks-nexus-status'
 import { FireworksNexusIcon } from '../../../status-bar/accounts/provider-icons'
 
@@ -88,6 +88,57 @@ function harnessesLine(status: FireworksNexusStatus, t: Translate): string {
   )
 }
 
+/** Nexus is read-only, so its unsupported-host notice asks to update Orca to read status, not save a key. */
+function nexusAccessNotice(
+  host: UsageCredentialHost,
+  access: UsageCredentialAccess,
+  t: Translate,
+  hostNamed: boolean
+): string | null {
+  if (host.label === null) {
+    return null
+  }
+  if (!hostNamed) {
+    if (access === 'checking') {
+      return t(
+        'auto.components.settings.usageCredentialHost.nexus.checkingNoName',
+        'Checking the remote server…'
+      )
+    }
+    if (access === 'outdated') {
+      return t(
+        'auto.components.settings.usageCredentialHost.nexus.outdatedNoName',
+        'Update Orca on the remote server to read Fireworks Nexus status.'
+      )
+    }
+    return access === 'unreachable'
+      ? t(
+          'auto.components.settings.usageCredentialHost.nexus.unreachableNoName',
+          'Could not reach the remote server to read Fireworks Nexus status.'
+        )
+      : null
+  }
+  if (access === 'checking') {
+    return t('auto.components.settings.usageCredentialHost.nexus.checking', 'Checking {{host}}…', {
+      host: host.label
+    })
+  }
+  if (access === 'outdated') {
+    return t(
+      'auto.components.settings.usageCredentialHost.nexus.outdated',
+      'Update Orca on {{host}} to read Fireworks Nexus status.',
+      { host: host.label }
+    )
+  }
+  return access === 'unreachable'
+    ? t(
+        'auto.components.settings.usageCredentialHost.nexus.unreachable',
+        'Could not reach {{host}} to read Fireworks Nexus status.',
+        { host: host.label }
+      )
+    : null
+}
+
 function cliMissingHelp(t: Translate, hostLabel: string | null, hostNamed: boolean): string {
   if (hostLabel === null) {
     return t(
@@ -158,7 +209,7 @@ export function FireworksNexusAccountsSection({
   const [refreshing, setRefreshing] = useState(false)
 
   const detailsUnavailable = webClient || status?.detailsUnavailable === true
-  const accessNotice = usageCredentialAccessNotice(host, access, t, hostNamed)
+  const accessNotice = nexusAccessNotice(host, access, t, hostNamed)
   const configured = status?.signedIn === true
   const rows = usageRows(usage)
   const expiry = formatKeyExpiry(status?.keyExpiresAt ?? null, locale)

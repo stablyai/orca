@@ -2,7 +2,7 @@ import type { RpcMethodName } from '../../../../../shared/rpc-contract/rpc-param
 import type { MiniMaxCredentialsStatus } from '../../../../../shared/agent-accounts/usage-credentials/minimax-credentials-status'
 import type { ZcodePlanCredentialsStatus } from '../../../../../shared/agent-accounts/usage-credentials/zcode-plan-sites'
 import type { DeepSeekCredentialsStatus } from '../../../../../shared/agent-accounts/usage-credentials/deepseek-credentials-status'
-import type { FireworksNexusStatus } from '../../../../../shared/agent-accounts/usage-credentials/fireworks-nexus-status'
+import type { FireworksNexusStatus } from '#shared/agent-accounts/usage-credentials/fireworks-nexus-status'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { USAGE_CREDENTIALS_RUNTIME_CAPABILITY } from '../../../../../shared/remote-runtime/protocol/account-runtime-capabilities'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'

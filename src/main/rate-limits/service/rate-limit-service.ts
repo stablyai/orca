@@ -305,6 +305,7 @@ export class RateLimitService extends RateLimitServiceTargetUsageRead {
         antigravity: this.publishedAntigravity(),
         ...persisted,
         opencodeGoApiKeyConfigured: this.openCodeGoUsage.apiKeyConfigured,
+        fireworksNexusConfigured: this.fireworksNexusUsage.configured,
         grokAuthConfigured: this.grokUsage.authConfigured,
         cursorAuthConfigured: this.cursorUsage.authConfigured,
         cursorStatusRevision: this.cursorUsage.statusRevision,

@@ -26,6 +26,7 @@ export function createEmptyRateLimitState(overrides: Partial<RateLimitState> = {
     copilotAuthConfigured: false,
     zcodePlanApiKeyConfigured: false,
     deepseekApiKeyConfigured: false,
+    fireworksNexusConfigured: false,
     claudeTarget: { runtime: 'host', wslDistro: null },
     codexTarget: { runtime: 'host', wslDistro: null },
     antigravityTarget: { runtime: 'host', wslDistro: null },

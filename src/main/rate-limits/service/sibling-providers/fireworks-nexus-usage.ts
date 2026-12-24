@@ -14,6 +14,7 @@ type FireworksNexusFetchOutcome = {
 }
 
 export class FireworksNexusUsage {
+  configured = false
   private generation = 0
 
   constructor(
@@ -61,6 +62,13 @@ export class FireworksNexusUsage {
     ).then((settled) => ({ settled, skipped: false }))
   }
 
+  private observe(reading: ProviderRateLimits | null): void {
+    const provenance = reading?.usageMetadata?.authProvenance
+    if (provenance !== undefined && provenance !== 'unverified') {
+      this.configured = true
+    }
+  }
+
   private resolveReading(
     outcome: FireworksNexusFetchOutcome,
     previous: ProviderRateLimits | null,
@@ -79,14 +87,22 @@ export class FireworksNexusUsage {
 
   startFullCycle(signal: AbortSignal, options?: FullFetchOptions) {
     const previous = this.host.currentState().fireworksNexus
+    const enabled = this.host.isProviderUsageEnabled('fireworks-nexus')
+    // Disabled at cycle start: keep a manual explicit reading rather than replacing it.
+    if (!enabled) {
+      if (previous === null) {
+        this.host.updateState({
+          ...this.host.currentState(),
+          fireworksNexus: providerDisabledUsageSnapshot('fireworks-nexus')
+        })
+      }
+      return { promise: Promise.resolve(), abort: () => {} }
+    }
     const providerSignal = this.host.providerUsageAbortSignal('fireworks-nexus')
     const cycle = new AbortController()
     const combined = AbortSignal.any([signal, providerSignal, cycle.signal])
     const generation = ++this.generation
-    const enabled = this.host.isProviderUsageEnabled('fireworks-nexus')
-    const pending = enabled
-      ? this.host.withFetchingStatus(previous, 'fireworks-nexus')
-      : providerDisabledUsageSnapshot('fireworks-nexus')
+    const pending = this.host.withFetchingStatus(previous, 'fireworks-nexus')
     if (pending !== previous) {
       this.host.updateState({ ...this.host.currentState(), fireworksNexus: pending })
     }
@@ -101,6 +117,7 @@ export class FireworksNexusUsage {
         return
       }
       const reading = this.resolveReading(outcome, previous, combined.aborted)
+      this.observe(reading)
       this.host.updateState({ ...this.host.currentState(), fireworksNexus: reading })
     })
     return { promise, abort: () => cycle.abort() }
@@ -141,9 +158,8 @@ export class FireworksNexusUsage {
     }
     const fireworksNexus = settleSiblingProviderResult('fireworks-nexus', settled)
     this.host.trackActiveFailureStreak('fireworks-nexus', fireworksNexus)
-    this.host.updateState({
-      ...this.host.currentState(),
-      fireworksNexus: this.host.applyStalePolicy(fireworksNexus, previous)
-    })
+    const reading = this.host.applyStalePolicy(fireworksNexus, previous)
+    this.observe(reading)
+    this.host.updateState({ ...this.host.currentState(), fireworksNexus: reading })
   }
 }

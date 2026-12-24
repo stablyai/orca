@@ -16221,7 +16221,15 @@
           "miniMaxStorageNoName": "Stored on the remote server and sent from there to the selected MiniMax endpoint for usage refreshes.",
           "cookieNeedsDesktopNoName": "The remote server has no Orca desktop app to send a session cookie from. Save an API key instead.",
           "cookieNeedsDesktopLocal": "Session cookies can only be sent from the Orca desktop app. Save an API key instead.",
-          "miniMaxApiKeyDescriptionNoName": "Paste the API key from your MiniMax console → API keys. Stored on the remote server and sent from there to the selected MiniMax endpoint for usage refreshes. The API key takes priority over the cookie."
+          "miniMaxApiKeyDescriptionNoName": "Paste the API key from your MiniMax console → API keys. Stored on the remote server and sent from there to the selected MiniMax endpoint for usage refreshes. The API key takes priority over the cookie.",
+          "nexus": {
+            "checkingNoName": "Checking the remote server…",
+            "outdatedNoName": "Update Orca on the remote server to read Fireworks Nexus status.",
+            "unreachableNoName": "Could not reach the remote server to read Fireworks Nexus status.",
+            "checking": "Checking {{host}}…",
+            "outdated": "Update Orca on {{host}} to read Fireworks Nexus status.",
+            "unreachable": "Could not reach {{host}} to read Fireworks Nexus status."
+          }
         },
         "useUsageHostSettings": {
           "updateFailed": "Could not update the setting on {{host}}.",

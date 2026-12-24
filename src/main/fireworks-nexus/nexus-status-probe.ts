@@ -253,7 +253,14 @@ export async function probeFireworksNexus(
       message: 'Fireworks Nexus status timed out.'
     })
   }
-  const planUsage = await readNexusCreditStandingCache(homeDir, AbortSignal.timeout(cacheBudgetMs))
+  const deadlineSignal = AbortSignal.timeout(cacheBudgetMs)
+  const cacheSignal = options.signal
+    ? AbortSignal.any([options.signal, deadlineSignal])
+    : deadlineSignal
+  const planUsage = await readNexusCreditStandingCache(homeDir, cacheSignal)
+  if (options.signal?.aborted) {
+    return cancelled()
+  }
   return { status, failure: null, planUsage }
 }
 
