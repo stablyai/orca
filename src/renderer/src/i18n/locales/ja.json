@@ -24888,7 +24888,7 @@
         "promptSuggestionsFallbackCopy": "有効な Agent に高速な追加リクエストを送り、Antigravity、OpenCode、Grok などの ACP チャットで次のプロンプトを予測します。",
         "promptSuggestionsFallbackRemoteCopy": "Antigravity、OpenCode、Grok などの ACP チャットで、{{host}} 上で次のプロンプトを予測します。{{host}} で「プロンプトの提案」を有効にする必要があります。",
         "promptSuggestionsPredictorTitle": "提案を生成する Agent",
-        "promptSuggestionsPredictorCopy": "追加リクエストで提案を生成する、有効かつ利用可能な Agent を選択します。Claude と Codex のチャットでは常に各自の提案機能を使います。",
+        "promptSuggestionsPredictorCopy": "有効な Agent の中から、利用可能なときに追加リクエストで提案を生成する Agent を選択します。Claude と Codex のチャットでは常にそれぞれの提案機能を使います。",
         "promptSuggestionsPredictorAuto": "自動（利用可能な中で最速）",
         "promptSuggestionsPredictorDisabled": "{{agent}}（無効）",
         "promptSuggestionsSearchNext": "次のプロンプト",
