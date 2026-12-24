@@ -109,6 +109,7 @@ const WorktreeMetaDialogDraft = React.memo(function WorktreeMetaDialogDraft() {
     Boolean(initial.comment.trim()) || focusField === 'comment'
   )
   const [saving, setSaving] = useState(false)
+  const [awaitingEmoji, setAwaitingEmoji] = useState(false)
   const [saveError, setSaveError] = useState<string | null>(null)
   const [dialogElement, setDialogElement] = useState<HTMLElement | null>(null)
   const displayNameInputRef = useRef<HTMLInputElement>(null)
@@ -126,11 +127,13 @@ const WorktreeMetaDialogDraft = React.memo(function WorktreeMetaDialogDraft() {
     setSaveError(null)
     await runWithFinally(
       async () => {
-        const displayName = (
-          displayNameEdited && isAwaitingWorkspaceEmojiShortcodes(displayNameInput)
-            ? await resolveAwaitedWorkspaceEmojiShortcodes(displayNameInput)
-            : displayNameInput
-        ).trim()
+        let settledName = displayNameInput
+        if (displayNameEdited && isAwaitingWorkspaceEmojiShortcodes(displayNameInput)) {
+          setAwaitingEmoji(true)
+          settledName = await resolveAwaitedWorkspaceEmojiShortcodes(displayNameInput)
+          setAwaitingEmoji(false)
+        }
+        const displayName = settledName.trim()
         const updates = {
           ...(displayNameEdited || displayName !== initial.displayName ? { displayName } : {}),
           ...(commentInput.trim() !== initial.comment ? { comment: commentInput.trim() } : {}),
@@ -243,6 +246,8 @@ const WorktreeMetaDialogDraft = React.memo(function WorktreeMetaDialogDraft() {
               setDisplayNameEdited(true)
             }}
             portalContainer={dialogElement}
+            // Not disabled: that drops focus, so a failed save could not be retried from the keyboard.
+            readOnly={awaitingEmoji}
             value={displayNameInput}
           />
           <WorktreeLinkedItemsField
