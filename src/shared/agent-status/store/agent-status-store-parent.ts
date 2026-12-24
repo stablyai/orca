@@ -5,6 +5,7 @@ import {
 } from '../contracts/agent-status-run'
 import { parseAgentStatusIpcPayloadCopy } from './agent-status-store-status-codec'
 import { parseAgentStatusSubject, type AgentStatusSubject } from '../contracts/agent-status-subject'
+import { isPlainRecord } from '../../validation/plain-record'
 
 export type AgentStatusParentInput = {
   subject: AgentStatusSubject
@@ -21,10 +22,6 @@ declare class StoredParentRowBrand {
 }
 /** A deep-frozen row the store hands to readers without copying. */
 export type StoredAgentStatusParentRecord = AgentStatusParentRecord & StoredParentRowBrand
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
 
 function hasOnlyKeys(
   record: Record<string, unknown>,
@@ -94,7 +91,7 @@ function isParentScopeConsistent(parent: AgentStatusParentInput): boolean {
 
 export function parseAgentStatusParentInput(value: unknown): AgentStatusParentInput | null {
   if (
-    !isRecord(value) ||
+    !isPlainRecord(value) ||
     !hasOnlyKeys(value, ['subject'], ['status', 'run', 'firstObservedAt']) ||
     (value.firstObservedAt !== undefined && !isTimestamp(value.firstObservedAt))
   ) {
@@ -117,7 +114,7 @@ export function parseAgentStatusParentInput(value: unknown): AgentStatusParentIn
 }
 
 export function parseAgentStatusParentRecord(value: unknown): AgentStatusParentRecord | null {
-  if (!isRecord(value) || !isRevision(value.revision)) {
+  if (!isPlainRecord(value) || !isRevision(value.revision)) {
     return null
   }
   const input = { ...value }

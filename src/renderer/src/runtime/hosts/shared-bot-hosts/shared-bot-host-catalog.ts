@@ -19,6 +19,7 @@ import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/work
 import { parseSharedFolderWorkspaceId } from '../../../../../shared/workspace/identity/shared-folder-workspace-id'
 import { readBotHostListed, readHostBots } from '@/lib/bot-catalog-snapshot'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
+import { createListenerSet } from '../../../../../shared/collections/listener-set'
 
 const NO_HOSTS: readonly SharedBotHostView[] = []
 const NO_REQUESTS: readonly SharedBotRequestView[] = []
@@ -30,7 +31,7 @@ let sharing: boolean | null = null
 let hydrated = false
 // Main's first answer, which catalogs listing every host wait for (none outside a desktop window).
 let firstAnswer: Promise<void> = Promise.resolve()
-const listeners = new Set<() => void>()
+const listeners = createListenerSet()
 // Settles once main has said which agents are shared (a failed read never does), for readers that
 // must not take "not listed yet" for "not shared".
 let markListed = (): void => {}
@@ -61,9 +62,7 @@ function setState(next: SharedBotHostsState): void {
   hydrated = true
   markListed()
   applyHosts(before)
-  for (const listener of listeners) {
-    listener()
-  }
+  listeners.notify()
 }
 
 function applyHosts(before: ReadonlySet<string>): void {
@@ -97,9 +96,7 @@ export function installSharedBotHostCatalog(
     listed = new Promise<void>((resolve) => (markListed = resolve))
     applyHosts(before)
     hostsChanged = () => {}
-    for (const listener of listeners) {
-      listener()
-    }
+    listeners.notify()
   }
 }
 
@@ -126,10 +123,7 @@ export function listedSharedBotHostEnvironmentIds(): readonly string[] | null {
   return hydrated ? views.map((view) => view.environmentId) : null
 }
 
-export function subscribeSharedBotHosts(listener: () => void): () => void {
-  listeners.add(listener)
-  return () => listeners.delete(listener)
-}
+export const subscribeSharedBotHosts = listeners.subscribe
 
 /** Whether a target is a shared agent's host, which main reaches over its share link. */
 export function sharedBotHostFor(target: RuntimeClientTarget): SharedBotHostView | null {
@@ -317,7 +311,7 @@ function applySidebarOrder(environmentId: string, sidebarOrder: number | undefin
   })
   if (changed) {
     views = next
-    listeners.forEach((listener) => listener())
+    listeners.notify()
   }
 }
 
