@@ -71,6 +71,17 @@ const finishedView = (tools: BotTools, answer: CheckAnswer | null): BotToolsView
 
 const noSubscription = () => () => {}
 
+/** While the same reader reads again, its last list stays: none would say the bot has no tools. */
+function useKeptWhileLoading(view: BotToolsView, reader: string): BotToolsView {
+  const [kept, setKept] = useState({ reader, view })
+  if (view.status !== 'loading' && (kept.view !== view || kept.reader !== reader)) {
+    setKept({ reader, view })
+  }
+  return view.status === 'loading' && kept.view.status === 'ready' && kept.reader === reader
+    ? kept.view
+    : view
+}
+
 /**
  * The bot's tools, then what is wrong with them (a check starts the servers, so it comes later),
  * read again when the bot changes agent; null reads nothing.
@@ -189,10 +200,8 @@ export function useBotTools(
     }
     return finishedView(list, finished)
   }, [list, finished])
-  if (passive) {
-    return { view: passiveView }
-  }
-  return { view: result?.request === request ? result.view : LOADING }
+  const view = passive ? passiveView : result?.request === request ? result.view : LOADING
+  return { view: useKeptWhileLoading(view, JSON.stringify([hostId, botId, agent, check])) }
 }
 
 export function readFinishedTools(bot: BotRef): BotToolsView {

@@ -205,7 +205,7 @@
 1 src/main/hang-watchdog/previous-hang-detection.ts
 9 src/main/hang-watchdog/renderer-hang-records.ts
 1 src/main/hermes/hermes-default-home.ts
-8 src/main/hermes/hermes-home-filesystem.ts # install-time active-profile lookup (startup/toggle only)
+7 src/main/hermes/hermes-home-filesystem.ts # install-time active-profile lookup (startup/toggle only)
 2 src/main/hermes/hook-service.ts
 2 src/main/host/secret-protection-report.ts
 1 src/main/ipc/command-path/command-path-directory-worker-client.ts
@@ -407,10 +407,7 @@
 2 src/main/runtime/terminal/launch/claude-agent-teams-shim-env.ts
 1 src/main/runtime/workspaces/persisted-surfaces/crew-operations.ts
 1 src/main/server/serve-pairing-output.ts
-2 src/main/speech/model-cache-path.ts
-7 src/main/speech/model-manager.ts
-1 src/main/speech/speech-model-download-cleanup.ts
-1 src/main/speech/speech-model-files.ts
+1 src/main/speech/model-manager.ts
 2 src/main/speech/speech-model-http-download.ts
 1 src/main/speech/speech-vad-model.ts
 2 src/main/speech/stt-gpu-failure-marker.ts

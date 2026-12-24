@@ -22,6 +22,10 @@ import { hasAppEnvironment } from '../../../../../shared/app-lifecycle/app-envir
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import { isWslUncPath } from '../../../../../shared/file-access/wsl-paths'
 import {
+  withInstalledOpenCode2Command,
+  withInstalledOpenCode2SearchCommands
+} from '../../../../opencode2/installed-opencode2-command'
+import {
   ensureAntigravitySlotDeleteOwnership,
   prepareAntigravitySlotTerminalResume
 } from '../../../../ai-vault/deletion/host-session-delete'
@@ -61,8 +65,8 @@ export const AI_VAULT_METHODS = [
       const search = (chatNamed?: AiVaultSearchNamedSession[]) =>
         searchSessionService(params, transport, undefined, { redact: false, chatNamed })
       // Suppress unowned journal hits before transport redaction strips source.filePath.
-      return supportsStructuredAgentSessions(context)
-        ? searchWithStructuredOwners(search, {
+      const response = supportsStructuredAgentSessions(context)
+        ? await searchWithStructuredOwners(search, {
             query: params.titles === false ? undefined : params.query,
             ensureHost: () =>
               ensurePersistedStructuredAgentSessionHostUnlessRefused(() =>
@@ -72,6 +76,7 @@ export const AI_VAULT_METHODS = [
             opensChat: (agent) => clientOpensStructuredChatFromHistory(context, agent)
           })
         : finalizeUnprojectedSearchResponse(await search(), transport)
+      return withInstalledOpenCode2SearchCommands(response)
     }
   }),
   defineMethod({
@@ -193,7 +198,7 @@ export const AI_VAULT_METHODS = [
         return copied
       }
       await prepareAntigravitySlotTerminalResume(args)
-      return runtime.prepareAiVaultSessionResume(args)
+      return withInstalledOpenCode2Command(args, await runtime.prepareAiVaultSessionResume(args))
     }
   }),
   defineMethod({
