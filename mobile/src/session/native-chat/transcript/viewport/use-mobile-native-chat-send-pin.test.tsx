@@ -150,6 +150,9 @@ const createRowBoxNodeMock =
       ? rowBox
       : null
 
+// A sent row is drawn as an echo until its saved message takes a new key.
+const savedKey = (key: string) => key.replace('-echo', '')
+
 function Harness({
   scope,
   rows,
@@ -164,6 +167,7 @@ function Harness({
       scope={scope}
       rows={rows}
       turnLive={turnLive}
+      currentKey={savedKey}
       onTail={(tail) => {
         latestTail = tail
       }}
@@ -389,7 +393,7 @@ async function pinLongTurn(scope: string) {
   act(() => {
     sent = latestTail?.sendWithPin(async () => true)
   })
-  show(turn.slice(0, 21))
+  show([...history, makeUserMessage('u1-echo')])
   await act(async () => {
     await sent
   })

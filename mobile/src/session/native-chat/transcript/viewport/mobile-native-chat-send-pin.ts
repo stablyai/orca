@@ -109,6 +109,10 @@ export function createMobileNativeChatSendPin<S extends MobileNativeChatPinScrol
     }
   }
 
+  // The room keeps the key it was pinned under; a saved message has since taken a new one.
+  const pinnedRow = (): string | null =>
+    room && (deps.latest().rowKeys.current(room.key) ?? room.key)
+
   const fitRoom = (s: S): void => {
     const box = deps.rowBox()
     if (!room || !box) {
@@ -117,8 +121,8 @@ export function createMobileNativeChatSendPin<S extends MobileNativeChatPinScrol
     const found = find(box, room.key)
     if (!found) {
       // Cut from above the window: the room was measured with rows no longer drawn, and would show empty.
-      const { keys, rowKeys, first } = deps.latest()
-      const at = keys.indexOf(rowKeys.current(room.key) ?? room.key)
+      const { keys, first } = deps.latest()
+      const at = keys.indexOf(pinnedRow() ?? '')
       if (at !== -1 && at < first) {
         clearRoom()
       }
@@ -330,7 +334,7 @@ export function createMobileNativeChatSendPin<S extends MobileNativeChatPinScrol
       }
       return stopped
     },
-    pinnedRow: () => room?.key ?? null,
+    pinnedRow,
     easing: () => ease !== null,
     dropRoom,
     dispose: reset
