@@ -145,7 +145,6 @@ export async function getRuntimeBackedStoredSettings(): Promise<GlobalSettings> 
     const result = await callRuntimeResult<SettingsResult>('settings.get', undefined, 15_000)
     const runtimeSettings = followHostVoiceSettings(local, result.settings)
     const currentEnvironment = requireActiveEnvironmentOrNull()
-    Object.assign(runtimeSettings, reconcileVisibility(result.settings))
     if (currentEnvironment?.id === requestedEnvironment.id) {
       const visibilityDefaults = normalizeWorktreeVisibilityDefaults(
         result.settings.worktreeVisibilityDefaults
@@ -191,7 +190,8 @@ export async function getRuntimeBackedStoredSettings(): Promise<GlobalSettings> 
     // Read-only host capability; a host without a sharing service omits it, which must not keep a stale local grant.
     runtimeSettings.artifactSharingEnabled = result.settings.artifactSharingEnabled === true
     runtimeSettings.agentSkillSharingEnabled = result.settings.agentSkillSharingEnabled === true
-    return settingsForActiveVisibilityOwner(settleRuntimeSettings(runtimeSettings))
+    const settled = reconcileVisibility(result.settings, runtimeSettings, settleRuntimeSettings)
+    return settingsForActiveVisibilityOwner(settled)
   } catch {
     // Why: unpaired/offline web clients keep a local settings fallback.
     return settingsForActiveVisibilityOwner(getStoredSettings())

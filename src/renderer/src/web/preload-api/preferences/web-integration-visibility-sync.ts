@@ -7,30 +7,40 @@ import {
   integrationVisibilityUpdates
 } from './web-preference-normalization'
 
-// A read started before an acknowledged write must not replace the newer visibility.
-let writeRevision = 0
+const visibilityKeys = ['jiraIntegrationVisible', 'linearIntegrationVisible'] as const
+
+// An acknowledged write must invalidate older reads only for the changed provider.
+const writeRevision = { jiraIntegrationVisible: 0, linearIntegrationVisible: 0 }
 let nextReadSequence = 0
-let lastAppliedReadSequence = 0
+const lastAppliedReadSequence = { jiraIntegrationVisible: 0, linearIntegrationVisible: 0 }
 
 export function captureRead(environment: StoredWebRuntimeEnvironment) {
   const owner = zcodePlanSiteOwner(environment)
-  const revision = writeRevision
+  const revisions = { ...writeRevision }
   const sequence = ++nextReadSequence
-  return (reply: Partial<GlobalSettings>): Partial<GlobalSettings> => {
-    if (
-      zcodePlanSiteOwner(requireActiveEnvironmentOrNull()) !== owner ||
-      revision !== writeRevision ||
-      sequence < lastAppliedReadSequence
-    ) {
-      return {}
+  return (
+    reply: Partial<GlobalSettings>,
+    settings: Partial<GlobalSettings>,
+    settle: (patch: Partial<GlobalSettings>) => GlobalSettings
+  ): GlobalSettings => {
+    const acceptedKeys =
+      zcodePlanSiteOwner(requireActiveEnvironmentOrNull()) === owner
+        ? visibilityKeys.filter(
+            (key) =>
+              revisions[key] === writeRevision[key] && sequence >= lastAppliedReadSequence[key]
+          )
+        : []
+    const patch: Partial<GlobalSettings> = {}
+    for (const key of acceptedKeys) {
+      // Missing visibility flags on older hosts mean visible, just as on mobile.
+      patch[key] = reply[key] !== false
     }
-    // A failed later read does not reach here and cannot discard an older successful read.
-    lastAppliedReadSequence = sequence
-    // Missing visibility flags on older hosts mean visible, just as on mobile.
-    return {
-      jiraIntegrationVisible: reply.jiraIntegrationVisible !== false,
-      linearIntegrationVisible: reply.linearIntegrationVisible !== false
+    // Only a persisted read can supersede an older successful read.
+    const settled = settle({ ...settings, ...patch })
+    for (const key of acceptedKeys) {
+      lastAppliedReadSequence[key] = sequence
     }
+    return settled
   }
 }
 
@@ -47,7 +57,11 @@ export function captureWrite(
         if (zcodePlanSiteOwner(requireActiveEnvironmentOrNull()) !== owner) {
           throw new Error('The paired Orca server changed while the request was in progress.')
         }
-        writeRevision += 1
+        for (const key of visibilityKeys) {
+          if (typeof accepted[key] === 'boolean') {
+            writeRevision[key] += 1
+          }
+        }
       }
       return accepted
     }

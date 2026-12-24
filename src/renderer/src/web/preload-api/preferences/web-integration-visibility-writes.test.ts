@@ -6,6 +6,7 @@ import type * as RuntimeCalls from '../../runtime/client/web-runtime-calls'
 import type * as RuntimeSession from '../../runtime/client/web-runtime-session'
 import { createWebSettingsApi } from './web-settings-api'
 import { getStoredSettings, writeStoredSettings } from './web-preferences-store'
+import { SETTINGS_STORAGE_KEY } from '../web-storage'
 
 const { pairedCall, runtimeGet, activeEnvironment } = vi.hoisted(() => ({
   pairedCall: vi.fn(),
@@ -187,21 +188,39 @@ it('does not apply a stale host read after switching the active pairing', async 
   })
 })
 
-it('does not replace an acknowledged visibility write with an older read', async () => {
-  const settings = setup()
-  let accept!: (reply: unknown) => void
-  runtimeGet.mockReturnValueOnce(
-    new Promise((resolve) => {
-      accept = resolve
+it.each([
+  {
+    updates: { jiraIntegrationVisible: false },
+    reply: { jiraIntegrationVisible: true, linearIntegrationVisible: true }
+  },
+  {
+    updates: { linearIntegrationVisible: true },
+    reply: { jiraIntegrationVisible: false, linearIntegrationVisible: false }
+  }
+])(
+  'reconciles unaffected visibility during an acknowledged write: %j',
+  async ({ updates, reply }) => {
+    const settings = setup()
+    let accept!: (reply: unknown) => void
+    runtimeGet.mockReturnValueOnce(
+      new Promise((resolve) => {
+        accept = resolve
+      })
+    )
+    const pendingRead = settings.get!()
+    pairedCall.mockResolvedValue({ settings: updates })
+    await settings.set!(updates)
+    accept({ settings: reply })
+    await expect(pendingRead).resolves.toMatchObject({
+      jiraIntegrationVisible: false,
+      linearIntegrationVisible: true
     })
-  )
-  const pendingRead = settings.get!()
-  pairedCall.mockResolvedValue({ settings: { jiraIntegrationVisible: false } })
-  await settings.set!({ jiraIntegrationVisible: false })
-  accept({ settings: { jiraIntegrationVisible: true, linearIntegrationVisible: false } })
-  await pendingRead
-  expect(settings.getSync!()?.jiraIntegrationVisible).toBe(false)
-})
+    expect(settings.getSync!()).toMatchObject({
+      jiraIntegrationVisible: false,
+      linearIntegrationVisible: true
+    })
+  }
+)
 
 it('defaults missing host visibility to visible without changing unpaired persistence', async () => {
   const settings = setup()
@@ -261,5 +280,43 @@ it('can reconcile an older read when the newer read fails', async () => {
   expect(settings.getSync!()).toMatchObject({
     jiraIntegrationVisible: false,
     linearIntegrationVisible: true
+  })
+})
+
+it('can reconcile an older read when saving the newer read fails', async () => {
+  const settings = setup()
+  let accept!: (reply: unknown) => void
+  runtimeGet.mockReturnValueOnce(
+    new Promise((resolve) => {
+      accept = resolve
+    })
+  )
+  const older = settings.get!()
+  const setItem = window.localStorage.setItem.bind(window.localStorage)
+  const setItemSpy = vi.spyOn(window.localStorage, 'setItem').mockImplementation((key, value) => {
+    if (key === SETTINGS_STORAGE_KEY && JSON.parse(value).jiraIntegrationVisible === false) {
+      throw new DOMException('Storage is full', 'QuotaExceededError')
+    }
+    setItem(key, value)
+  })
+  try {
+    runtimeGet.mockResolvedValueOnce({
+      settings: { jiraIntegrationVisible: false, linearIntegrationVisible: true }
+    })
+    await expect(settings.get!()).resolves.toMatchObject({
+      jiraIntegrationVisible: true,
+      linearIntegrationVisible: false
+    })
+  } finally {
+    setItemSpy.mockRestore()
+  }
+  accept({ settings: { jiraIntegrationVisible: false, linearIntegrationVisible: false } })
+  await expect(older).resolves.toMatchObject({
+    jiraIntegrationVisible: false,
+    linearIntegrationVisible: false
+  })
+  expect(settings.getSync!()).toMatchObject({
+    jiraIntegrationVisible: false,
+    linearIntegrationVisible: false
   })
 })
