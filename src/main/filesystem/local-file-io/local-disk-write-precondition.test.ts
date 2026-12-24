@@ -1,7 +1,11 @@
-import { mkdtemp, readFile, rm, stat } from 'node:fs/promises'
+import { execFile } from 'node:child_process'
+import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { promisify } from 'node:util'
+import { build } from 'esbuild'
 import { afterEach, expect, it } from 'vitest'
+import { getDiskBaselineSignature } from '../../../shared/file-write/disk-baseline-signature'
 import { missingOrIdenticalPrecondition } from '../../../shared/file-write/file-write-disk-precondition'
 import { writeLocalTextFileWithDiskPrecondition } from './local-disk-write-precondition'
 
@@ -31,5 +35,55 @@ it.skipIf(process.platform === 'win32')(
     expect(result).toEqual({ ok: true })
     expect(await readFile(path, 'utf8')).toBe('echo hi\n')
     expect((await stat(path)).mode & 0o777).toBe(0o777)
+  }
+)
+
+const SAVE_IN_CHILD = `
+  import { getDiskBaselineSignature } from '../../../shared/file-write/disk-baseline-signature'
+  import { writeLocalTextFileWithDiskPrecondition } from './local-disk-write-precondition'
+  const [path, oldText, newText] = process.argv.slice(2)
+  writeLocalTextFileWithDiskPrecondition(path, newText, {
+    expectedSignature: getDiskBaselineSignature(oldText)
+  }).then(
+    (result) => process.stdout.write(JSON.stringify(result)),
+    (error) => process.stdout.write(error.code)
+  )
+`
+
+// A file size limit makes the real write fail part way, like a full disk; Windows has none.
+it.skipIf(process.platform === 'win32')(
+  'keeps the old text when the new text does not fit, so the same save works once it does',
+  async () => {
+    const path = await scratchFile()
+    const script = `${path}.cjs`
+    const oldText = 'old line\n'.repeat(100)
+    const newText = 'new line\n'.repeat(2000)
+    await writeFile(path, oldText)
+    await build({
+      stdin: { contents: SAVE_IN_CHILD, resolveDir: __dirname, loader: 'ts' },
+      outfile: script,
+      bundle: true,
+      platform: 'node'
+    })
+
+    const limited = await promisify(execFile)('sh', [
+      '-c',
+      'trap "" XFSZ; ulimit -f 8; exec "$@"',
+      'sh',
+      process.execPath,
+      script,
+      path,
+      oldText,
+      newText
+    ])
+
+    expect(limited.stdout).toBe('EFBIG')
+    expect(await readFile(path, 'utf8')).toBe(oldText)
+    expect(
+      await writeLocalTextFileWithDiskPrecondition(path, newText, {
+        expectedSignature: getDiskBaselineSignature(oldText)
+      })
+    ).toEqual({ ok: true })
+    expect(await readFile(path, 'utf8')).toBe(newText)
   }
 )

@@ -92,7 +92,7 @@ it.each([
 
   await act(() => result.current.handleSectionSaveRef.current(0))
 
-  expect(toastError).toHaveBeenCalledWith(message)
+  expect(toastError).toHaveBeenCalledWith(message, { description: undefined })
   expect(result.current.sections).toMatchObject([
     { modifiedContent: 'typed, not saved\n', dirty: true }
   ])

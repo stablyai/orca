@@ -11,9 +11,12 @@ import {
   type FileWriteDiskPrecondition,
   type FileWriteResult
 } from '../../../shared/file-write/file-write-disk-precondition'
+import { constants } from 'node:fs'
 import { open, readlink, realpath, stat, writeFile, type FileHandle } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, join, normalize, resolve } from 'node:path'
 import { runKeyedSerializedOperation } from '../../../shared/concurrency/keyed-serialized-operations'
+import { errnoCodeOrUnknown } from '../../../shared/errors/errno-code'
+import { rm } from '../asar-transparent-fs'
 import { serializedParentDirectoryKey } from '../destination-serialized-local-rename'
 import { ensureDirectory } from '../ensure-directory'
 import { windowsFsPath } from '../../wsl/filesystem/wsl-unc-drive-fs-path'
@@ -143,12 +146,8 @@ async function editorWriteInodeKey(filePath: string): Promise<string | null> {
   }
 }
 
-/** Creates the file with `mode` past the umask; false when the path exists. */
-async function createTextFileWithMode(
-  filePath: string,
-  content: string,
-  mode: number
-): Promise<boolean> {
+/** Creates the whole file or none, with `mode` past the umask; false when the path exists. */
+async function createTextFile(filePath: string, content: string, mode?: number): Promise<boolean> {
   let handle: FileHandle
   try {
     // From its first byte the file is no wider than `mode`.
@@ -161,12 +160,96 @@ async function createTextFileWithMode(
   }
   try {
     await handle.writeFile(content, 'utf-8')
-    // A filesystem without modes still keeps the restored text.
-    await handle.chmod(mode).catch(() => {})
+    if (mode !== undefined) {
+      // A filesystem without modes still keeps the restored text.
+      await handle.chmod(mode).catch(() => {})
+    }
+    await handle.close()
+  } catch (error) {
+    await handle.close().catch(() => {})
+    // A partial file would refuse the next save as changed on disk.
+    await rm(filePath, { force: true }).catch(() => {})
+    throw error
+  }
+  return true
+}
+
+async function writeSomeAt(
+  handle: FileHandle,
+  bytes: Buffer,
+  from: number,
+  to: number
+): Promise<number> {
+  const { bytesWritten } = await handle.write(bytes, from, to - from, from)
+  if (bytesWritten === 0) {
+    throw new Error('Text file write made no progress')
+  }
+  return bytesWritten
+}
+
+// What a mount answers when it takes only whole-file writes.
+const NO_IN_PLACE_WRITES = new Set([
+  'EACCES',
+  'EINVAL',
+  'ENOSYS',
+  'ENOTSUP',
+  'EOPNOTSUPP',
+  'EPERM',
+  'ESPIPE'
+])
+
+/** Keeps links, owner and mode. False when the file is missing or needs a plain write. */
+async function replaceTextInPlace(filePath: string, content: string): Promise<boolean> {
+  let handle: FileHandle
+  try {
+    handle = await open(filePath, constants.O_WRONLY)
+  } catch {
+    return false
+  }
+  try {
+    const bytes = Buffer.from(content, 'utf-8')
+    const { size } = await handle.stat()
+    // Windows may refuse to shorten a file another program has mapped; a plain write does it first.
+    if (process.platform === 'win32' && size > bytes.length) {
+      return false
+    }
+    const overlap = Math.min(size, bytes.length)
+    let added = overlap
+    let replaced = 0
+    try {
+      // The added length goes first: a full disk refuses it before any old text is touched.
+      while (added < bytes.length) {
+        added += await writeSomeAt(handle, bytes, added, bytes.length)
+      }
+      while (replaced < overlap) {
+        replaced += await writeSomeAt(handle, bytes, replaced, overlap)
+      }
+      await handle.truncate(bytes.length)
+      return true
+    } catch (error) {
+      // A copy-on-write disk can fill up midway; only a plain write can still save the text then.
+      if (replaced > 0 || NO_IN_PLACE_WRITES.has(errnoCodeOrUnknown(error))) {
+        return false
+      }
+      await handle.truncate(size).catch(() => {})
+      throw error
+    }
   } finally {
     await handle.close()
   }
-  return true
+}
+
+async function writeTextFile(
+  filePath: string,
+  content: string,
+  createMode?: number
+): Promise<void> {
+  if (
+    !(await replaceTextInPlace(filePath, content)) &&
+    !(await createTextFile(filePath, content, createMode))
+  ) {
+    await writeFile(filePath, content, 'utf-8')
+  }
 }
 
 /** Serialize compare/write by canonical path then inode across IPC/runtime writers; external-process races remain possible during the read.
@@ -183,7 +266,7 @@ export async function writeLocalTextFileWithDiskPrecondition(
   if (!precondition) {
     await assertLocalWriteTargetIsRegularFile(filePath)
     await beforeWrite?.(requestedPath)
-    await writeFile(filePath, content, 'utf-8')
+    await writeTextFile(filePath, content)
     return FILE_WRITE_OK
   }
   const compareAndWrite = async (): Promise<FileWriteResult> => {
@@ -202,15 +285,12 @@ export async function writeLocalTextFileWithDiskPrecondition(
     }
     const { createMode } = precondition
     // The IPC path has no schema, so anything but plain permission bits takes the default mode.
-    const created =
+    const isPermissionBits =
       typeof createMode === 'number' &&
       Number.isInteger(createMode) &&
       createMode >= 0 &&
-      createMode <= 0o777 &&
-      (await createTextFileWithMode(filePath, content, createMode))
-    if (!created) {
-      await writeFile(filePath, content, 'utf-8')
-    }
+      createMode <= 0o777
+    await writeTextFile(filePath, content, isPermissionBits ? createMode : undefined)
     return FILE_WRITE_OK
   }
   // Refuse symlink loops whose baseline and shared lock cannot be proven.
