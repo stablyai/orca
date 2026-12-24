@@ -152,7 +152,7 @@ export function registerBoundPty(
   runtime.registerPty(ptyId, worktreeId, connectionId, binding, isWsl)
 }
 
-/** Layout-owner builds prove liveness by binding/registration; window-owned builds use the window graph. */
+/** A bound, registered terminal is live; no window graph is needed. */
 export function registerLivePty(
   runtime: Parameters<typeof registerBoundPty>[0],
   ptyId: string,

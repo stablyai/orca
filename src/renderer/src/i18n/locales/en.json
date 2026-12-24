@@ -6943,6 +6943,9 @@
             "capacityDetail": "Git Bash reached its 128-console limit. Close unused Git Bash terminals, then restart this terminal.",
             "failedTitle": "Terminal exited",
             "endedDetail": "The terminal is no longer running.",
+            "inputClosedTitle": "Terminal stopped accepting input",
+            "inputClosedDetail": "Its program may still be running, but typing no longer reaches it. Restarting ends that program and opens a new terminal here.",
+            "dismiss": "Dismiss",
             "close": "Close",
             "restart": "Restart"
           },
@@ -21441,7 +21444,7 @@
           "b11170a008": "Failed to save automation.",
           "2a20596d6b": "Automation saved.",
           "244727e655": "Automation updated.",
-          "moved": "Automation moved to {host}.",
+          "moved": "Automation moved to {{host}}.",
           "moveOriginalKept": "Created on {host}, but the original could not be deleted. Remove it on the old host.",
           "moveOriginalUnverified": "Created on {host}, but the original deletion could not be verified. Check the old host before retrying.",
           "32534e7c9c": "Choose an available workspace before saving.",
@@ -21708,8 +21711,8 @@
           "orphan": "Automations with no host cannot hold new ones. Choose a host to create this automation on.",
           "unavailable": "That host cannot hold a new automation yet. Choose another host to create this one on.",
           "projectUnavailable": "Choose an available project on this host before saving.",
-          "stale": "{host} changed while this form was open. Choose it again before saving.",
-          "projectStale": "{host} changed while this form was open. Choose the project again before saving.",
+          "stale": "{{host}} changed while this form was open. Choose it again before saving.",
+          "projectStale": "{{host}} changed while this form was open. Choose the project again before saving.",
           "projectMismatch": "That project is not on {host}. Choose a project on that host, or another host.",
           "noProjects": "No projects are set up on {host}. Add one there, or choose another host.",
           "updateRequired": "Update the Orca server on {hosts} to store automations there.",
@@ -23884,6 +23887,7 @@
         "stopping": "Stopping…",
         "waitingFor": "Waiting for {{agent}}…",
         "sendingTo": "Sending to {{agent}}…",
+        "startingWithMcpServers": "Starting {{agent}} with MCP servers: {{servers}}…",
         "queueAfterStop": "Queue a message to run after the stop",
         "sendAfterStop": "Send a message to run after the stop",
         "thinking": "Thinking",
@@ -28382,6 +28386,10 @@
     "addTypedPathCode": "Add <path/>"
   },
   "accounts": {
+    "heldForUnsentText": {
+      "title": "{{agent}} wasn't moved to the new account",
+      "description": "Its prompt in {{workspace}} may have unsent text."
+    },
     "directory": {
       "selected": "Current accounts",
       "keep": "Running sessions stay on the previous account.",
@@ -28651,6 +28659,9 @@
         "sharedOther": "{{count}} Claude sessions stay on {{previous}} because another pane has the same conversation open. Restarting could reopen the other pane's conversation.",
         "strandedOne": "1 Claude session may still be on {{previous}}. Restart it manually to switch.",
         "strandedOther": "{{count}} Claude sessions may still be on {{previous}}. Restart them manually to switch.",
+        "switchedElsewhere": "Switched from {{previous}} to {{next}} on the command line or another device.",
+        "heldUnsentOne": "1 session may have unsent text and stayed on {{previous}}.",
+        "heldUnsentOther": "{{count}} sessions may have unsent text and stayed on {{previous}}.",
         "hostAskOne": "1 Claude session is still on {{previous}}.",
         "hostAskOther": "{{count}} Claude sessions are still on {{previous}}.",
         "hostAskDescription": "Restarting stops any work in progress.",
@@ -30606,7 +30617,17 @@
     "pasteImageFile": "Paste the image as a file to attach it to GitHub.",
     "imageUploadFailed": "Could not attach image: {{message}}",
     "imageUploadError": "GitHub could not upload this image.",
-    "waitForImageUploads": "Wait for images to finish uploading, then retry Create PR."
+    "waitForImageUploads": "Wait for images to finish uploading, then retry Create PR.",
+    "hiddenComment": {
+      "abuse": "Comment by {{author}} marked as abuse",
+      "duplicate": "Comment by {{author}} marked as duplicate",
+      "lowQuality": "Comment by {{author}} marked as low quality",
+      "offTopic": "Comment by {{author}} marked as off-topic",
+      "outdated": "Comment by {{author}} marked as outdated",
+      "resolved": "Comment by {{author}} marked as resolved",
+      "spam": "Comment by {{author}} marked as spam",
+      "hidden": "Hidden comment by {{author}}"
+    }
   },
   "agentPicker": {
     "refreshModels": "Refresh models",
@@ -31086,6 +31107,7 @@
       "noIosSimulators": "No iOS simulators found. Add one in Xcode Settings > Platforms.",
       "simctlUnavailable": "xcrun simctl is unavailable.",
       "simulatorToolsUnavailable": "Xcode Simulator tools are unavailable. Install full Xcode, open it once, then select it with `sudo xcode-select --switch /Applications/Xcode.app/Contents/Developer`.",
+      "requiresMacos14": "iOS Simulator requires macOS 14 or later.",
       "requiresMacosXcode": "iOS Simulator requires macOS with Xcode Command Line Tools.",
       "simulatorNotFound": "Simulator {{udid}} not found. Create one via Xcode > Window > Devices and Simulators.",
       "serveSimUnavailable": "serve-sim is unavailable.",
@@ -31100,7 +31122,9 @@
       "avdBootTimeout": "AVD \"{{avdName}}\" did not finish booting in time.",
       "avdExitedBeforeBoot": "AVD \"{{avdName}}\" stopped before it finished booting: {{detail}}",
       "scrcpyDownloadFailed": "Could not download scrcpy server: {{detail}}",
-      "scrcpyServerInvalid": "Downloaded scrcpy server was invalid or truncated."
+      "scrcpyServerInvalid": "Downloaded scrcpy server was invalid or truncated.",
+      "simulatorNotResponding": "The simulator stopped responding (simctl {{command}} timed out). Restart the simulator, then try again.",
+      "noAppForUrl": "No app on this device can open that link."
     },
     "pane": {
       "listDevicesFailed": "Could not list emulator devices.",
@@ -31123,6 +31147,34 @@
       "starting": "Starting",
       "stopped": "Stopped",
       "otherOnServer": "Other devices on {{host}}"
+    },
+    "control": {
+      "updateServer": "Update Orca on {{host}} to use this.",
+      "updateOrca": "Restart Orca to use this."
+    },
+    "actions": {
+      "more": "More actions",
+      "shake": "Shake",
+      "screenshot": "Take screenshot",
+      "openUrl": "Open URL…",
+      "shakeFailed": "Couldn't shake the device.",
+      "screenshotFailed": "Couldn't take a screenshot.",
+      "openUrlFailed": "Couldn't open the link.",
+      "failed": "The device didn't respond. Try again.",
+      "back": "Back",
+      "recentApps": "Recent apps",
+      "rotateLeft": "Rotate left",
+      "rotateRight": "Rotate right",
+      "volumeUp": "Volume up",
+      "volumeDown": "Volume down",
+      "power": "Power button (lock or wake)"
+    },
+    "openUrl": {
+      "label": "Web link or deep link",
+      "submit": "Open",
+      "recent": "Recent links",
+      "clearRecent": "Clear",
+      "invalid": "Enter a full link without spaces, such as https://example.com or myapp://path."
     }
   },
   "ephemeralVm": {
@@ -34299,6 +34351,7 @@
         "replyingTo": "Replying to:",
         "hideReplyingTo": "Hide",
         "replyingToShow": "Replying to: {{question}}. Show question",
+        "replyingToSelected": "“Replying to” selected. Press Backspace again to hide it.",
         "showQuestion": "Show question",
         "replyTo": "Reply to {{name}}…"
       },

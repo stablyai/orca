@@ -99,15 +99,6 @@ export const SSH_HOST_SERVER_TRANSPORT_VALUES = [
   'unknown'
 ] as const
 
-export const SSH_HOST_SERVER_MOVE_OUTCOME_VALUES = [
-  'offered',
-  'moved',
-  'stayed',
-  'refused_live',
-  'refused_unverifiable',
-  'failed'
-] as const
-
 export const sshHostServerDecidedSchema = lazyZodSchema(() =>
   z
     .object({
@@ -145,16 +136,6 @@ export const sshHostServerDeployFailedSchema = lazyZodSchema(() =>
       failure_code: z.enum(SSH_HOST_SERVER_FAILURE_VALUES),
       ...createHostFields(),
       duration_bucket: z.enum(SSH_RUNTIME_DURATION_BUCKETS)
-    })
-    .strict()
-)
-
-/** The per-host offer to move a host whose open terminals keep it on the relay, and its result. */
-export const sshHostServerMoveSchema = lazyZodSchema(() =>
-  z
-    .object({
-      outcome: z.enum(SSH_HOST_SERVER_MOVE_OUTCOME_VALUES),
-      ...createHostFields()
     })
     .strict()
 )
