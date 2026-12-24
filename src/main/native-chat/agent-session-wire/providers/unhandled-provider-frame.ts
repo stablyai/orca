@@ -9,6 +9,7 @@ import {
 import { CLAUDE_LOCAL_COMMAND_OUTPUT_FRAME_KIND } from '../../../../shared/native-chat/transcript/notices/native-chat-provider-frame-summary'
 import {
   boundPayload,
+  CODEX_AUTO_APPROVAL_FRAME_LIMITS,
   CODEX_AUTO_REVIEW_DENIAL_FRAME_LIMITS,
   PROVIDER_FRAME_PAYLOAD_LIMITS,
   type JournalPayloadLimits
@@ -19,8 +20,8 @@ import {
 } from '../../../codex/structured/journal/codex-goal-journal-rows'
 import {
   CODEX_AUTO_APPROVAL_NOTICE,
-  codexAutoReviewWasApproved,
-  readCodexAutoApproval
+  readCodexAutoApproval,
+  type CodexAutoApproval
 } from '../../../../shared/agent-session/requests/approvals/codex-auto-review-approval'
 import { readCodexAutoReviewDenial } from '../../../../shared/agent-session/requests/approvals/codex-auto-review-denial'
 import { isProviderRecord } from '../../../provider-process/provider-json-record'
@@ -108,11 +109,7 @@ function codexHookOutcomeRow(payload: unknown): AgentJournalPlainStatusItem | nu
 }
 
 /** The command row already records the action; keep its review matchable even for very long commands. */
-function compactApprovalPayload(payload: unknown): unknown {
-  const approval = readCodexAutoApproval(payload)
-  if (!approval) {
-    return payload
-  }
+function compactApprovalPayload(approval: CodexAutoApproval) {
   const { threadId, turnId, targetItemId, reviewId, ...details } = approval
   return { threadId, turnId, targetItemId, reviewId, review: { status: 'approved', ...details } }
 }
@@ -157,13 +154,20 @@ export function unhandledProviderFrameJournalItem(
     return null
   }
   const isAutoReview = provider === 'codex' && method === 'item/autoApprovalReview/completed'
-  const approved = isAutoReview && codexAutoReviewWasApproved(payload)
+  const approval = isAutoReview ? readCodexAutoApproval(payload) : null
   const denial = isAutoReview ? readCodexAutoReviewDenial(payload) : null
-  const serialized = serializeProviderPayload(approved ? compactApprovalPayload(payload) : payload)
+  const serialized = serializeProviderPayload(approval ? compactApprovalPayload(approval) : payload)
   const bounded = boundPayload(
     serialized,
-    denial?.event || approved ? CODEX_AUTO_REVIEW_DENIAL_FRAME_LIMITS : limits
+    approval
+      ? CODEX_AUTO_APPROVAL_FRAME_LIMITS
+      : denial?.event
+        ? CODEX_AUTO_REVIEW_DENIAL_FRAME_LIMITS
+        : limits
   )
+  if (approval && bounded.truncated) {
+    return null
+  }
   const compaction =
     provider === 'codex' && (method === 'thread/compacted' || method === 'item:contextCompaction')
   const presentation = compaction
@@ -173,7 +177,7 @@ export function unhandledProviderFrameJournalItem(
       : undefined
   const noticeTone =
     provider === 'codex'
-      ? method === 'deprecationNotice' || modelReroute !== null || approved
+      ? method === 'deprecationNotice' || modelReroute !== null || approval
         ? 'notice'
         : [
               'warning',
@@ -205,7 +209,7 @@ export function unhandledProviderFrameJournalItem(
         : null
     message = typeof content === 'string' && content.trim() ? content.trim() : message
   }
-  if (approved) {
+  if (approval) {
     message = CODEX_AUTO_APPROVAL_NOTICE
   }
   if (denial) {

@@ -1,8 +1,7 @@
 import {
-  codexAutoReviewWasApproved,
-  isLegacyCodexAutoApproval
+  isLegacyCodexAutoApproval,
+  readCodexAutoApprovalFrame
 } from '../../../../shared/agent-session/requests/approvals/codex-auto-review-approval'
-import { CODEX_AUTO_REVIEW_COMPLETED_FRAME } from '../../../../shared/agent-session/requests/approvals/codex-auto-review-denial'
 import type { AgentJournalItemIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import { agentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import type {
@@ -64,7 +63,7 @@ export function isUncappedCodexFrameRow(body: AgentJournalStatusItem, payload: u
   const kind = body.providerFrame?.kind
   if (
     kind === CODEX_PLAN_UPDATED_FRAME_KIND ||
-    (kind === CODEX_AUTO_REVIEW_COMPLETED_FRAME && codexAutoReviewWasApproved(payload))
+    readCodexAutoApprovalFrame(body.providerFrame) !== null
   ) {
     return true
   }

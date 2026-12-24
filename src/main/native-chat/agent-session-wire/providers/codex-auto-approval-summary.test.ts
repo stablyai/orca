@@ -225,15 +225,26 @@ it('keeps approval details matchable when the provider sends a very long command
   expectApproved(rows)
 })
 
-it('leaves historical prose and approvals without a target out of the command summary', () => {
+it.each([null, undefined])(
+  'discards an approval with targetItemId %s before journaling',
+  (targetItemId) => {
+    const translated = unhandledProviderFrameJournalItem('codex', completed, {
+      ...approvalParams,
+      targetItemId,
+      action: { type: 'command', command: `echo ${'x'.repeat(600_000)}` }
+    })
+    expect(translated?.body.kind).toBeUndefined()
+  }
+)
+
+it('leaves historical approval prose out of the command summary', () => {
   const rows = createStructuredQuestionProjection().messages([
     notice(warning, 1, {
       message: 'Automatic approval review approved (risk: low): Read-only check.'
     }),
-    notice(completed, 2, { ...approvalParams, targetItemId: null }),
-    command(3)
+    command(2)
   ])
-  expect(rows.map((row) => row.id)).toEqual([command(3).itemId])
+  expect(rows.map((row) => row.id)).toEqual([command(2).itemId])
   expect(nativeChatCodexApprovals(rows[0]?.blocks.find(isToolCallBlock))).toBeUndefined()
 })
 

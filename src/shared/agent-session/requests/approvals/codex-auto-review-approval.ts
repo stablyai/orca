@@ -11,14 +11,10 @@ export type CodexAutoApprovalDetails = {
   userAuthorization?: string
 }
 
-type CodexAutoApproval = CodexAutoApprovalDetails & {
+export type CodexAutoApproval = CodexAutoApprovalDetails & {
   threadId: string
   turnId: string
   targetItemId: string
-}
-
-export function codexAutoReviewWasApproved(payload: unknown): boolean {
-  return isRecord(payload) && isRecord(payload.review) && payload.review.status === 'approved'
 }
 
 function text(value: unknown): string | undefined {

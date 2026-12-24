@@ -1,7 +1,7 @@
 import type { CodexAppServerNotificationMethod } from '../../../codex/app-server/codex-app-server-notification-schema'
 import { CODEX_SUBAGENT_ITEM_TYPE } from '../../../codex/structured/background-work/codex-subagent-activity'
 import { isProviderRecord } from '../../../provider-process/provider-json-record'
-import { codexAutoReviewWasApproved } from '../../../../shared/agent-session/requests/approvals/codex-auto-review-approval'
+import { readCodexAutoApproval } from '../../../../shared/agent-session/requests/approvals/codex-auto-review-approval'
 import { readCodexAutoReviewDenial } from '../../../../shared/agent-session/requests/approvals/codex-auto-review-denial'
 import type { ClaudeStreamJsonFrameKind } from './claude-stream-json-frame-schema'
 
@@ -232,7 +232,7 @@ const PROVIDER_FRAME_CATALOGS: ReadonlyMap<
         if (readCodexAutoReviewDenial(payload)) {
           return 'error-surface'
         }
-        return codexAutoReviewWasApproved(payload) ? 'timeline-substantive' : 'status-chrome'
+        return readCodexAutoApproval(payload) ? 'timeline-substantive' : 'status-chrome'
       }
       if (
         method === 'guardianWarning' &&
