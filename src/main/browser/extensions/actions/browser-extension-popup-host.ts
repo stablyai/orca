@@ -14,6 +14,7 @@ import {
   clampBrowserExtensionPopupSize,
   placeBrowserExtensionPopup
 } from './browser-extension-popup-geometry'
+import { watchBrowserExtensionPopupDismissal } from './browser-extension-popup-dismissal'
 import { watchBrowserExtensionPopupSize } from './browser-extension-popup-size-watch'
 import { BROWSER_EXTENSION_POPUP_WINDOW_CHROME } from './browser-extension-popup-window-options'
 import {
@@ -29,7 +30,8 @@ type OpenPopup = {
 
 /**
  * Why remember blur closes: clicking the button of an open popup blurs (and closes) the popup
- * before the click lands, which would reopen it; Chrome treats that click as "close".
+ * before the click lands, which would reopen it; Chrome treats that click as "close". A press in
+ * Orca's window that dismisses the popup on Linux counts the same way.
  */
 const TOGGLE_AFTER_BLUR_MS = 400
 
@@ -92,7 +94,8 @@ function popupUrl(extensionId: string, popupPath: string): string {
 /**
  * The action popup: a frameless child of Orca's window under the clicked button, loaded in the
  * extension's profile session (whose preload gives it the extension APIs). It follows its content's
- * size within Chrome's limits and closes on blur, Escape or a second click.
+ * size within Chrome's limits and closes on blur (see watchBrowserExtensionPopupDismissal), Escape
+ * or a second click.
  */
 export function openBrowserExtensionPopup(options: BrowserExtensionPopupOptions): BrowserWindow {
   const mainWindow = getBrowserExtensionMainWindow()
@@ -171,7 +174,7 @@ export function openBrowserExtensionPopup(options: BrowserExtensionPopupOptions)
       event.preventDefault()
     }
   })
-  window.on('blur', () => {
+  watchBrowserExtensionPopupDismissal(window, mainWindow, () => {
     if (current === popup) {
       lastBlurClose = { profileId: popup.profileId, extensionId: popup.extensionId, at: Date.now() }
       closeBrowserExtensionPopup()

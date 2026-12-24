@@ -4,7 +4,9 @@ import {
   type ProviderRelayAttachResult
 } from '../../../daemon/protocol/daemon-provider-relay-protocol'
 import { attachContinuation } from '../../../provider-relay/relayed-provider-continuation'
+import { KIMI_ACP_DIALECT } from '../../acp-dialects/kimi-dialect'
 import { AcpRelayItemContinuation } from '../acp-relay-item-continuation'
+import { acpRelayFloors } from '../acp-relay-turns'
 
 const update = (fields: Record<string, unknown>) =>
   JSON.stringify({
@@ -147,6 +149,35 @@ describe('ACP relay item continuation', () => {
     expect(ids).toEqual(['relay:r1:11:m2', 'relay:r1:12:m3'])
   })
 
+  it('moves a Kimi step cut mid-thought to one row, though every delta names a new block', () => {
+    const { continuation: hook, ackFloor } = acpRelayFloors(false, KIMI_ACP_DIALECT.messageRowId)
+    const floor = ackFloor()
+    const overflowing = {
+      ...attach([{ id: 7, method: 'session/prompt' }], 10),
+      cutKeys: [RELAY_CUT_KEYS_OVERFLOW]
+    }
+    const cut = attachContinuation(hook, 'r1', 10, overflowing)
+    const lines = [5, 6, 7].flatMap((block, at) => {
+      const line = update({
+        sessionUpdate: 'agent_thought_chunk',
+        messageId: `thought_1_344_${block}`,
+        content: { type: 'text', text: `${block} ` }
+      })
+      return cut?.lines(11 + at, line, floor) ?? []
+    })
+    lines.forEach((line, at) => floor.observe(11 + at, line))
+    expect(lines.map((line) => KIMI_ACP_DIALECT.messageRowId?.(String(idOf(line))))).toEqual([
+      'relay:r1:11:thought_1_344',
+      'relay:r1:11:thought_1_344',
+      'relay:r1:11:thought_1_344'
+    ])
+    // The next cut names the step once, and still says the first one split more than it named.
+    expect(floor.cutKeys(13)).toEqual([
+      JSON.stringify(['s', 'thought_1_344']),
+      RELAY_CUT_KEYS_OVERFLOW
+    ])
+  })
+
   it('moves a named message that resumes only after the replay, until its prompt is answered', () => {
     const hook = new AcpRelayItemContinuation()
     const named = {
@@ -203,5 +234,20 @@ describe('ACP relay item continuation', () => {
     expect(cut?.done).toBe(false)
     const [resumed = ''] = cut?.lines(20, chunk('m9', 'resumed'), undefined) ?? []
     expect(idOf(resumed)).toBe('relay:r1:20:m9')
+  })
+
+  it('keeps respecting cutKeys and overflow after more than 1024 messages are seen', () => {
+    const hook = new AcpRelayItemContinuation(true)
+    const overflowing = {
+      ...attach(undefined, 10),
+      cutKeys: [JSON.stringify(['s', 'm-cut']), RELAY_CUT_KEYS_OVERFLOW],
+      openWork: { subagent: [['child-1']] }
+    }
+    const cut = attachContinuation(hook, 'r1', 10, overflowing)
+    for (let index = 0; index < 1_050; index += 1) {
+      cut?.lines(11 + index, chunk(`m-${index}`, 'x'), undefined)
+    }
+    const [resumed = ''] = cut?.lines(2_000, chunk('m-after-cap', 'resumed'), undefined) ?? []
+    expect(idOf(resumed)).toBe('relay:r1:2000:m-after-cap')
   })
 })

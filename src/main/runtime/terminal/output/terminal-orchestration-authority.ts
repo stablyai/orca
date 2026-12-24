@@ -1,6 +1,7 @@
 import type { TerminalIdentityReadContext } from '../query/terminal-identity-read-context'
 import type { AgentStatusOrchestrationContext } from '../../../../shared/agent-status/contracts/agent-status-types'
-import { OrcaRuntimeWithVerifyOrchestrationCompatibilityCaller } from '../../orchestration/terminal-authority/verify-orchestration-compatibility-caller'
+import { OrcaRuntimeWithSerializeHeadlessTerminalBuffer } from './headless-buffer-snapshot'
+import { orchestrationHostScopeOf } from '../../orchestration/terminal-authority/verify-orchestration-compatibility-caller'
 import type { OrchestrationCompatibilityTerminalAuthority } from '../../orchestration/terminal-authority/orchestration-compatibility-authority'
 import { createHash } from 'node:crypto'
 import {
@@ -24,8 +25,7 @@ import { resolveStructuredWorkerAuthority } from '../../orchestration/terminal-a
 import { matchesProcessIncarnation } from '../../orchestration/terminal-authority/release/worker-terminal-process-liveness'
 import { claimIdleShellPrompt } from '../input/idle-shell-prompt-claim'
 
-export abstract class OrcaRuntimeWithGetOrchestrationDispatchAuthority extends OrcaRuntimeWithVerifyOrchestrationCompatibilityCaller {
-  protected abstract getExistingTerminalHandlesForPtyId(ptyId: string): string[]
+export abstract class OrcaRuntimeWithGetOrchestrationDispatchAuthority extends OrcaRuntimeWithSerializeHeadlessTerminalBuffer {
   getTerminalProcessIncarnation(
     handle: string,
     context?: TerminalIdentityReadContext
@@ -77,7 +77,6 @@ export abstract class OrcaRuntimeWithGetOrchestrationDispatchAuthority extends O
   }
 
   protected claimIdleShellPromptForPty(ptyId: string): Promise<boolean> {
-    const confirm = this.ptyController?.confirmShellForeground?.bind(this.ptyController)
     const readPane = this.getAgentStatusSnapshotForPaneFn
     return claimIdleShellPrompt({
       hasPaneAgent: () => {
@@ -92,7 +91,8 @@ export abstract class OrcaRuntimeWithGetOrchestrationDispatchAuthority extends O
       },
       claimPromptMarker: () =>
         this.headlessTerminals.get(ptyId)?.ownership.claimIdlePrompt() === true,
-      confirmShellForeground: confirm ? () => confirm(ptyId) : null
+      confirmShellForeground: async () =>
+        (await this.ptyController?.confirmShellForeground?.(ptyId)) === true
     })
   }
 
@@ -156,7 +156,7 @@ export abstract class OrcaRuntimeWithGetOrchestrationDispatchAuthority extends O
     if (!pty?.connected) {
       return null
     }
-    const hostScope = this.getOrchestrationCompatibilityHostScope(pty)
+    const hostScope = orchestrationHostScopeOf(pty)
     if (!hostScope) {
       return null
     }
@@ -266,28 +266,28 @@ export abstract class OrcaRuntimeWithGetOrchestrationDispatchAuthority extends O
     context?: TerminalIdentityReadContext,
     rows = this.getAgentStatusSnapshotFn?.() ?? []
   ) {
-    // One facts view per fleet read; per-pane raw lookups refreshed the facts source each pane.
-    const dependencies = context
-      ? this.agentOrchestrationDependencies({
-          paneOf: (pty) => context.paneOf(pty),
-          issueLeafHandle: (leaf) => this.issueHandle(leaf, context),
-          issuePtyHandle: (pty) => this.issuePtyHandle(pty, context),
-          getWorktreeId: (handle) => this.getTerminalWorktreeIdForHandle(handle, context),
-          getHandleForPaneKey: (pane) => this.getTerminalHandleForPaneKey(pane, context),
-          getPaneKey: (handle) => this.getPaneKeyForTerminalHandle(handle, context),
-          getDispatchAuthority: (handle) => this.getOrchestrationDispatchAuthority(handle, context),
-          getSessionRecords: () => readAgentOrchestrationProjectionRecords(context)
-        })
-      : this.agentOrchestrationDependencies()
+    // Share one identity read context across all rows so callers without one never fall back to O(rows * ptys) scans.
+    const readContext = context ?? this.createTerminalIdentityReadContext()
+    // One facts view per fleet read; per-pane raw lookups refreshed surfaces/facts on every row.
+    const dependencies = this.agentOrchestrationDependencies({
+      paneOf: (pty) => readContext.paneOf(pty),
+      issueLeafHandle: (leaf) => this.issueHandle(leaf, readContext),
+      issuePtyHandle: (pty) => this.issuePtyHandle(pty, readContext),
+      getWorktreeId: (handle) => this.getTerminalWorktreeIdForHandle(handle, readContext),
+      getHandleForPaneKey: (pane) => this.getTerminalHandleForPaneKey(pane, readContext),
+      getPaneKey: (handle) => this.getPaneKeyForTerminalHandle(handle, readContext),
+      getDispatchAuthority: (handle) => this.getOrchestrationDispatchAuthority(handle, readContext),
+      getSessionRecords: () => readAgentOrchestrationProjectionRecords(readContext)
+    })
     return readCapturedOrchestrationFleetAgentStatusSnapshot(
       {
         getAgentStatusSnapshotFn: () => rows,
         readObservedAgentStatusPaneIdentityFn: (pane) =>
           this.readObservedAgentStatusPaneIdentityFn(pane),
         getAgentStatusTerminalHandleForPaneKey: (pane) =>
-          this.getTerminalHandleForPaneKey(pane, context) ?? undefined,
+          this.getTerminalHandleForPaneKey(pane, readContext) ?? undefined,
         getTerminalProcessIncarnation: (handle) =>
-          this.getTerminalProcessIncarnation(handle, context)
+          this.getTerminalProcessIncarnation(handle, readContext)
       },
       dependencies
     )
@@ -295,12 +295,13 @@ export abstract class OrcaRuntimeWithGetOrchestrationDispatchAuthority extends O
 
   getTerminalOrchestrationCliTarget(handle: string) {
     return resolveRuntimeTerminalOrchestrationCliTarget(handle, {
-      resolvePtyId: (handle) => this.resolveLeafForHandle(handle)?.ptyId,
+      resolvePtyId: (h) => this.getTerminalPtyIdForHandle(h) ?? this.resolveLeafForHandle(h)?.ptyId,
       getPty: (ptyId) => this.ptysById.get(ptyId),
       getProjectRuntime: (pty) =>
         this.store
           ? resolveLocalProjectRuntimeForWorktreeId(this.requireStore(), pty.worktreeId)
-          : undefined
+          : undefined,
+      orchestrationDb: this.getOrchestrationDbIfAvailable?.() ?? null
     })
   }
   /** Recover a handle only for an exact live process incarnation and known host scope; never close a replacement under a reused PTY id. workerShow also uses this without lease rechecks. */
@@ -316,7 +317,7 @@ export abstract class OrcaRuntimeWithGetOrchestrationDispatchAuthority extends O
       if (!matchesProcessIncarnation(ptyId, pty.incarnationId, processIncarnation)) {
         continue
       }
-      const hostScope = this.getOrchestrationCompatibilityHostScope(pty)
+      const hostScope = orchestrationHostScopeOf(pty)
       if (!hostScope || JSON.stringify(hostScope) !== serializedHostScope) {
         // A colon-ambiguous foreign-host decoy must not hide a later genuine same-scope match.
         continue

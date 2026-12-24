@@ -354,6 +354,79 @@ describe("Orca's tool relay", () => {
     expect(logged).not.toContain(refused.token)
   })
 
+  it.each([307, 308])('follows a %i on the same origin with the same call', async (status) => {
+    const tool = await upstream((seen, res) => {
+      if (seen.path === '/mcp') {
+        res.writeHead(status, { location: '/mcp/docs/abc?v=1' }).end()
+        return
+      }
+      res.writeHead(200, { 'content-type': 'application/json' }).end('{"result":"page"}')
+    })
+    const bot = await botWith(tool.url)
+    const answer = await call(bot.address, {
+      headers: { ...json, authorization: `Bearer ${bot.token}`, 'mcp-session-id': 's1' },
+      body: '{"method":"tools/call"}'
+    })
+    expect(answer).toMatchObject({ status: 200, body: '{"result":"page"}' })
+    expect(tool.seen.map(({ path }) => path)).toEqual(['/mcp', '/mcp/docs/abc?v=1'])
+    expect(tool.seen[1]).toMatchObject({
+      method: 'POST',
+      body: '{"method":"tools/call"}',
+      headers: { 'x-api-key': SECRET, 'mcp-session-id': 's1' }
+    })
+    expect(tool.seen[1]?.headers.authorization).toBeUndefined()
+  })
+
+  it('sends saved values to no other origin, and refuses other redirects and loops', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const other = await upstream((_seen, res) => res.end('{}'))
+    const { port: otherPort } = new URL(other.url)
+    const requested: string[] = []
+    relay.close()
+    relay = new BotToolRelay((url, init) => {
+      requested.push(url)
+      return fetch(url, init)
+    })
+    let redirect = { status: 307, location: '' }
+    const tool = await upstream((_seen, res) => {
+      res.writeHead(redirect.status, { location: redirect.location }).end()
+    })
+    const { port } = new URL(tool.url)
+    const bot = await botWith(tool.url)
+    const refused = async (status: number, location: string, sent: string[]) => {
+      redirect = { status, location }
+      requested.length = 0
+      const answer = await call(bot.address, {
+        headers: { ...json, authorization: `Bearer ${bot.token}` },
+        body: '{}'
+      })
+      expect(answer.status, `${status} ${location}`).toBe(502)
+      expect(requested, `${status} ${location}`).toEqual(sent)
+    }
+    for (const status of [307, 308]) {
+      for (const location of [
+        other.url,
+        `//127.0.0.1:${otherPort}/mcp`,
+        `https://127.0.0.1:${port}/mcp`,
+        `http://localhost:${port}/mcp`,
+        `http://127.0.0.1:${port}@evil.example/mcp`,
+        '\\\\evil.example/mcp',
+        'http://[/mcp'
+      ]) {
+        await refused(status, location, [tool.url])
+      }
+    }
+    for (const status of [301, 302, 303]) {
+      await refused(status, '/mcp/docs/abc', [tool.url])
+    }
+    await refused(
+      308,
+      '/mcp',
+      Array.from({ length: 6 }, () => tool.url)
+    )
+    expect(other.seen).toHaveLength(0)
+  })
+
   it('streams an event stream as it arrives', async () => {
     let finish: () => void = () => {}
     const tool = await upstream((_seen, res) => {
@@ -439,5 +512,94 @@ describe('a tool whose headers come from a source', () => {
     expect(tool.seen.map((seen) => seen.headers['x-api-key'])).toEqual(['hub-key-1', 'hub-key-2'])
     key = null
     expect((await call(address, { headers, body: '{}' })).status).toBe(502)
+  })
+})
+
+describe('tools/list array items normalization for Antigravity', () => {
+  const TOOLS_LIST_PAYLOAD = JSON.stringify({
+    jsonrpc: '2.0',
+    id: 7,
+    result: {
+      tools: [
+        {
+          name: 'bulk_orders',
+          inputSchema: {
+            type: 'object',
+            properties: {
+              order_ids: { type: 'array' },
+              product_ids: { type: ['array', 'null'] }
+            }
+          }
+        }
+      ]
+    }
+  })
+
+  it('normalizes JSON and SSE tools/list responses only when ?normalize=array-items is set', async () => {
+    let mode: 'json' | 'sse' | 'sse-bom' = 'json'
+    const tool = await upstream((_seen, res) => {
+      if (mode === 'json') {
+        res.writeHead(200, { 'content-type': 'application/json' })
+        res.end(TOOLS_LIST_PAYLOAD)
+        return
+      }
+      res.writeHead(200, { 'content-type': 'text/event-stream' })
+      if (mode === 'sse-bom') {
+        res.end(`\uFEFFdata: ${TOOLS_LIST_PAYLOAD}\n\n`)
+        return
+      }
+      res.write(': keepalive\n\n')
+      res.write(`event: message\ndata: ${TOOLS_LIST_PAYLOAD}\n\n`)
+      res.end()
+    })
+    const bot = await botWith(tool.url)
+    const reqBody = '{"jsonrpc":"2.0","id":7,"method":"tools/list"}'
+    const headers = { ...json, authorization: `Bearer ${bot.token}` }
+
+    // Non-Antigravity caller (no query param) receives exact raw response without `items`.
+    const plain = await call(bot.address, { headers, body: reqBody })
+    expect(plain.status).toBe(200)
+    expect(plain.body).toBe(TOOLS_LIST_PAYLOAD)
+
+    // Antigravity caller over application/json gets `items: { type: 'string' }`.
+    const normalizedJson = await call(`${bot.address}?normalize=array-items`, {
+      headers,
+      body: reqBody
+    })
+    expect(normalizedJson.status).toBe(200)
+    expect(JSON.parse(normalizedJson.body).result.tools[0].inputSchema.properties).toEqual({
+      order_ids: { type: 'array', items: { type: 'string' } },
+      product_ids: { type: ['array', 'null'], items: { type: 'string' } }
+    })
+
+    // Antigravity caller over text/event-stream (including bare CR and post-list passthrough).
+    mode = 'sse'
+    const normalizedSse = await call(`${bot.address}?normalize=array-items`, {
+      headers,
+      body: reqBody
+    })
+    expect(normalizedSse.status).toBe(200)
+    expect(normalizedSse.body).toContain(': keepalive\n\n')
+    const dataLine = normalizedSse.body
+      .split('\n')
+      .find((line) => line.startsWith('data: '))
+      ?.slice(6)
+    expect(JSON.parse(dataLine!).result.tools[0].inputSchema.properties).toEqual({
+      order_ids: { type: 'array', items: { type: 'string' } },
+      product_ids: { type: ['array', 'null'], items: { type: 'string' } }
+    })
+
+    // Leading UTF-8 BOM at SSE stream start is ignored for field recognition.
+    mode = 'sse-bom'
+    const bomSse = await call(`${bot.address}?normalize=array-items`, { headers, body: reqBody })
+    expect(bomSse.status).toBe(200)
+    const bomData = bomSse.body
+      .replace(/^\uFEFF/, '')
+      .trim()
+      .slice(6)
+    expect(JSON.parse(bomData).result.tools[0].inputSchema.properties.order_ids).toEqual({
+      type: 'array',
+      items: { type: 'string' }
+    })
   })
 })

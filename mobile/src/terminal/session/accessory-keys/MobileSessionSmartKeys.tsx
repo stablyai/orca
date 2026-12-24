@@ -19,7 +19,7 @@ import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import { TERMINAL_KEY_HIT_SLOP, terminalDockStylesSheet } from './terminal-dock-styles'
 import { useThemedStyles } from '../../../theme/themed-styles'
 
-function smartKeyWord(t: Translate, name: AgentSmartKeyName): string {
+export function smartKeyWord(t: Translate, name: AgentSmartKeyName): string {
   switch (name) {
     case 'stop':
       return t('session.smartKeys.stop', 'Stop')

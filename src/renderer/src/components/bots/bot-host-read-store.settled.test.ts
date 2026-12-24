@@ -27,7 +27,7 @@ let clock = 0
 
 function makeRead() {
   return createBotHostRead<Value>(
-    'test.read',
+    'bots.items.list',
     (result: { n: number }, authority) => ({ n: result.n, authority }),
     'read failed',
     ['automations']
@@ -60,7 +60,7 @@ const advance = (ms: number): void => {
 describe('requestSettled', () => {
   it('publishes false as a settled success and keeps a real failure uncertain', async () => {
     const read = createBotHostRead<boolean>(
-      'test.read',
+      'bots.items.list',
       (result: boolean) => result,
       'read failed',
       ['automations']
@@ -243,7 +243,7 @@ describe('requestSettled', () => {
 
   it('is uncertain when a read lands only part of its value', async () => {
     const read = createBotHostRead<{ n: number }>(
-      'test.items',
+      'bots.items.list',
       (result: never) => result,
       'read failed',
       ['items'],

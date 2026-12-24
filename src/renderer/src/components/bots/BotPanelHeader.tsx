@@ -1,7 +1,7 @@
 // The top of a bot's Activity tab: its picture (edited in place), name, what it is doing now or does next,
 // and its settings.
-import { useMemo, useState } from 'react'
-import { Copy, MoreHorizontal, Pause, Play, Settings, Share2 } from 'lucide-react'
+import { useMemo } from 'react'
+import { Copy, MoreHorizontal, Pause, Play, Settings, Share2, UserPlus } from 'lucide-react'
 import { toast } from 'sonner'
 import { AgentStateDot } from '@/components/agent/status/AgentStateDot'
 import { Button } from '@/components/ui/button'
@@ -24,17 +24,21 @@ import type { BotNow } from '../../../../shared/bots/bot-now'
 import { lookedDay } from '../../../../shared/bots/bot-look-around'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
 import type { useBotPictureSetting } from '../settings/bots/use-bot-picture-setting'
+import { copyPathText } from '@/lib/clipboard/copy-path-text'
 import { botErrorMessage } from './bot-presentation'
 import { setBotSettingsPlace } from './settings-view/bot-settings-place'
-import { BotPictureButton } from './BotPictureButton'
+import { BotPictureButton } from './avatars/BotPictureButton'
 import { BotPanelHostLine } from './BotPanelHostLine'
 import { BotRowLineText, useBotRowLine } from './BotRowActivityLine'
 import { BotShareFlow } from './sharing/BotShareFlow'
+import { BotTeamShareDialogHost } from './team-share/BotTeamShareDialogHost'
+import { useBotPanelSharing } from './team-share/use-bot-panel-sharing'
 import { formatWaitTime } from './bot-wait-copy'
-import { useBotWorkerWorkspaces } from './use-bot-worker-statuses'
+import { useBotStatusWorkerWorkspaces } from './use-bot-worker-statuses'
 import { useBotUsageLimitStops } from './use-bot-usage-limit-stops'
 import { UsageLimitStopMark } from './BotUsageLimitMark'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+import { appStoreActions } from '@/store/actions'
 
 type BotNowCounts = Pick<BotNow, 'needsYou' | 'working'>
 
@@ -133,10 +137,10 @@ const NOTHING_RUNS: BotQuietFacts = { running: null, next: null }
 /** The picture's corner while nothing waits or runs: the stopped mark when a chat, worker or run is
  *  held at its usage limit, else Idle, so a stopped bot never reads as fine. */
 function QuietMark({ bot, home }: { bot: Bot; home: FolderWorkspace }): React.JSX.Element {
-  const { childWorktrees } = useBotWorkerWorkspaces(home)
+  const statusWorkers = useBotStatusWorkerWorkspaces(bot, home)
   const workspaces = useMemo(
-    () => [folderWorkspaceKey(home.id), ...childWorktrees.map((worktree) => worktree.id)],
-    [home.id, childWorktrees]
+    () => [folderWorkspaceKey(home.id), ...statusWorkers.map((worktree) => worktree.id)],
+    [home.id, statusWorkers]
   )
   const [stop] = useBotUsageLimitStops(bot, workspaces)
   return stop ? (
@@ -152,6 +156,8 @@ export function BotPanelHeader({
   quiet = NOTHING_RUNS,
   picture,
   offline = false,
+  readOnly = false,
+  search = null,
   filter = null
 }: {
   bot: Bot
@@ -161,6 +167,10 @@ export function BotPanelHeader({
   picture: ReturnType<typeof useBotPictureSetting>
   /** Its server is down: only the gear stays on, so its settings say what is unavailable. */
   offline?: boolean
+  /** A shared agent seen by a teammate: its settings and actions stay with its owner. */
+  readOnly?: boolean
+  /** The Items search toggle, before the filter. */
+  search?: React.ReactNode
   /** The Items filter, before the gear. */
   filter?: React.ReactNode
 }): React.JSX.Element {
@@ -170,19 +180,17 @@ export function BotPanelHeader({
   )
   const folderPath = home?.folderPath ?? null
   const settingsLabel = t('bots.row.settings', 'Bot settings…')
-  const moreLabel = t('bots.panel.more', 'More')
-  const setRightSidebarTab = useAppStore((state) => state.setRightSidebarTab)
+  const setRightSidebarTab = appStoreActions.setRightSidebarTab
   // Settings open in Activity's place, so the gear works from any tab showing this header.
   const openSettings = (): void => {
     setBotSettingsPlace('panel', { botId: bot.id, page: null })
     setRightSidebarTab('bot-activity')
   }
-  const [sharing, setSharing] = useState(false)
   // Running work is already said on the line under the name, so the picture's corner stays empty.
   const working = now.needsYou === 0 && (now.working > 0 || quiet.running !== null)
   return (
     <div className="flex items-center gap-2.5 px-2 pb-1 pt-1 @max-[284px]:gap-1.5">
-      <fieldset disabled={offline} className="contents">
+      <fieldset disabled={offline || readOnly} className="contents">
         <BotPictureButton
           bot={bot}
           picture={picture}
@@ -217,17 +225,53 @@ export function BotPanelHeader({
           </BotPanelHostLine>
         )}
       </div>
-      {filter}
+      {search || filter || !readOnly ? (
+        <div className="flex shrink-0 items-center gap-1">
+          {search}
+          {filter}
+          {readOnly ? null : (
+            <BotPanelHeaderActions
+              bot={bot}
+              offline={offline}
+              folderPath={folderPath}
+              settingsLabel={settingsLabel}
+              openSettings={openSettings}
+            />
+          )}
+        </div>
+      ) : null}
+    </div>
+  )
+}
+
+function BotPanelHeaderActions({
+  bot,
+  offline,
+  folderPath,
+  settingsLabel,
+  openSettings
+}: {
+  bot: Bot
+  offline: boolean
+  folderPath: string | null
+  settingsLabel: string
+  openSettings: () => void
+}): React.JSX.Element {
+  const t = useTranslate()
+  const moreLabel = t('bots.panel.more', 'More')
+  const { sharing, setSharing, sharingOffered } = useBotPanelSharing()
+  return (
+    <>
       <Tooltip>
         <TooltipTrigger asChild>
           <Button
-            variant="ghost"
-            size="icon-sm"
+            variant="ghost-muted"
+            size="icon-xs"
             aria-label={settingsLabel}
             data-bot-panel-gear=""
             onClick={openSettings}
           >
-            <Settings />
+            <Settings className="size-3.5" />
           </Button>
         </TooltipTrigger>
         <TooltipContent side="bottom" sideOffset={4}>
@@ -239,8 +283,8 @@ export function BotPanelHeader({
           <Tooltip>
             <TooltipTrigger asChild>
               <DropdownMenuTrigger asChild>
-                <Button variant="ghost" size="icon-sm" aria-label={moreLabel}>
-                  <MoreHorizontal />
+                <Button variant="ghost-muted" size="icon-xs" aria-label={moreLabel}>
+                  <MoreHorizontal className="size-3.5" />
                 </Button>
               </DropdownMenuTrigger>
             </TooltipTrigger>
@@ -249,6 +293,12 @@ export function BotPanelHeader({
             </TooltipContent>
           </Tooltip>
           <DropdownMenuContent align="end">
+            {sharingOffered ? (
+              <DropdownMenuItem onSelect={() => setSharing('people')}>
+                <UserPlus />
+                {t('bots.teamShare.shareWithTeammates', 'Share with teammates…')}
+              </DropdownMenuItem>
+            ) : null}
             <DropdownMenuItem
               onSelect={() =>
                 void updateBot(bot, { paused: !bot.paused }).catch((error: unknown) =>
@@ -259,14 +309,16 @@ export function BotPanelHeader({
               {bot.paused ? <Play /> : <Pause />}
               {bot.paused ? t('bots.row.resume', 'Resume bot') : t('bots.row.pause', 'Pause bot')}
             </DropdownMenuItem>
-            <DropdownMenuItem onSelect={() => setSharing(true)}>
+            <DropdownMenuItem onSelect={() => setSharing('copy')}>
               <Share2 />
-              {t('bots.share.shareBot', 'Share bot…')}
+              {sharingOffered
+                ? t('bots.share.shareCopy', 'Send a copy…')
+                : t('bots.share.shareBot', 'Share bot…')}
             </DropdownMenuItem>
             {folderPath ? (
               <>
                 <DropdownMenuSeparator />
-                <DropdownMenuItem onSelect={() => window.api.ui.writeClipboardText(folderPath)}>
+                <DropdownMenuItem onSelect={() => void copyPathText(folderPath)}>
                   <Copy />
                   {t('bots.row.copyPath', 'Copy Path')}
                 </DropdownMenuItem>
@@ -275,7 +327,10 @@ export function BotPanelHeader({
           </DropdownMenuContent>
         </DropdownMenu>
       </fieldset>
-      {sharing ? <BotShareFlow bot={bot} onClose={() => setSharing(false)} /> : null}
-    </div>
+      {sharing === 'people' ? (
+        <BotTeamShareDialogHost bot={bot} onClose={() => setSharing(null)} />
+      ) : null}
+      {sharing === 'copy' ? <BotShareFlow bot={bot} onClose={() => setSharing(null)} /> : null}
+    </>
   )
 }

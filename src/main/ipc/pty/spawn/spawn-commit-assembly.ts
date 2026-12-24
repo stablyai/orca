@@ -1,5 +1,6 @@
 import { readTerminalStartFailure } from '../../../../shared/terminal/pty/lifecycle/terminal-start-failure'
-import type { PtySpawnSizeSeed } from './spawn-options-assembly'
+import type { PtySpawnSizeSeed } from './spawn-size-seed'
+import { makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import { isValidTerminalTabId } from '../../../../shared/workspace-layout/terminal-surfaces/terminal-tab-id'
 import type { AgentSessionClaimedSpawnResult } from '../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
@@ -81,6 +82,8 @@ export type PtySpawnCommitState = {
   preSpawnHiddenMarkId: string | null
   replacedPaneOwner?: ReplacedPaneOwner | null
   agentTeamsLeaderHandle?: string | null
+  antigravityLaunchAccountId?: string
+  antigravityLaunchSelectionRevision?: number
 }
 
 /** Process facts for the common commit; hidden delivery remains transport-owned. */
@@ -127,7 +130,7 @@ export async function commitPtySpawn(input: PtySpawnCommitInput): Promise<PtySpa
     markNativeWindowsConptyPty(result.id)
   }
   // Seed before the first disk await so live output appends to the restored history.
-  seedHeadlessTerminalFromSpawnResult(runtime, result, input.seedPaneKey)
+  seedHeadlessTerminalFromSpawnResult(runtime, result)
   seedTerminalRestoreRecordsFromSpawnResult(runtime, result)
   const providerReattachLaunchIdentity = admitProviderReattachLaunchIdentity(result)
   if (input.adoptedAgentSession) {
@@ -137,6 +140,9 @@ export async function commitPtySpawn(input: PtySpawnCommitInput): Promise<PtySpa
       providerReattachLaunchIdentity
     )
   }
+  if (state.args.tabId && state.metadataLeafId) {
+    runtime?.continueSavedPaneLineCursors?.(result.id, state.args.tabId, state.metadataLeafId)
+  }
   reportRuntimeResumeOutcome({
     args: state.args,
     result,
@@ -144,6 +150,14 @@ export async function commitPtySpawn(input: PtySpawnCommitInput): Promise<PtySpa
     codexResumeArgvDropped: input.resumeArgvDropped
   })
   if (input.paneBinding) {
+    // A command can exit while its binding saves: its run must already read as this fresh start.
+    // Publication records it again; the same incarnation makes that a no-op.
+    if (result.incarnationId) {
+      runtime?.noteTerminalSpawnCommit?.(
+        { ...result, spawnRequestedAt: state.spawnRequestedAt },
+        input.expectedSourceBinding
+      )
+    }
     await savePtySpawnPaneBinding(state, input.paneBinding, state.args.connectionId)
   }
   const { registration } = input
@@ -258,6 +272,9 @@ async function commitAdoptedAgentSession(
     cachedBeforeAttach: state.provisionalPtySize?.cachedBeforeAttach,
     reflowHeadlessTerminalToPtyGrid: runtime?.reflowHeadlessTerminalToPtyGrid?.bind(runtime)
   })
+  if (!state.args.connectionId && state.codexSelectionTarget.runtime !== 'wsl') {
+    runtime?.reconcileHydratedTerminalLimit?.(makePaneKey(surface.tabId, surface.leafId))
+  }
   return {
     kind: 'adopted',
     result: { ...input.response, isReattach: true, agentSessionEnsure: adopted }

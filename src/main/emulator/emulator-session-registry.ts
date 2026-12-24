@@ -6,7 +6,8 @@ import type {
 import type { EmulatorSessionState } from './emulator-bridge-types'
 import type { EmulatorBackend } from './backends/emulator-backend'
 import { withTimeout } from '../../shared/concurrency/promise-timeout-fallback'
-import { deriveAvccUrlFromStreamUrl } from './serve-sim-detached-session'
+import { EmulatorError } from './emulator-errors'
+import { deriveAvccUrlFromStreamUrl, deriveAxUrlFromStreamUrl } from './serve-sim-detached-session'
 
 const DEVICE_LISTING_BUDGET_MS = 5_000
 
@@ -70,12 +71,28 @@ export class EmulatorSessionRegistry {
       : null
   }
 
+  resolveIosAxUrl(udid: string, worktreeId?: string): string | undefined {
+    // Explicit device reads must work without an active workspace attachment.
+    const session =
+      (worktreeId ? this.getActiveForWorktree(worktreeId) : null) ?? this.sessions.get(udid)
+    if (worktreeId && session && session.deviceUdid !== udid) {
+      throw new EmulatorError(
+        'emulator_no_active',
+        `iOS simulator ${udid} is not active for this worktree (active: ${session.deviceUdid}); attach the requested simulator first.`
+      )
+    }
+    // Older registered sessions may lack the AX URL derived for fresh sessions.
+    return session?.axUrl ?? deriveAxUrlFromStreamUrl(session?.streamUrl)
+  }
+
   toSessionInfo(session: EmulatorSessionState): EmulatorSessionInfo {
     return toSessionInfo(session)
   }
 
-  hasActiveWorktreeForSession(key: string): boolean {
-    return [...this.activeByWorktree.values()].some((activeKey) => activeKey === key)
+  hasActiveWorktreeForSession(key: string, exceptWorktreeId?: string): boolean {
+    return [...this.activeByWorktree].some(
+      ([worktreeId, activeKey]) => activeKey === key && worktreeId !== exceptWorktreeId
+    )
   }
 
   /** One row per worktree's live session; a shared device appears once per worktree. */
@@ -102,13 +119,21 @@ export class EmulatorSessionRegistry {
     return [...this.sessions.values()]
   }
 
-  clearSessionAndWorktrees(key: string): void {
+  worktreesOf(key: string): string[] {
+    return [...this.activeByWorktree].flatMap(([id, active]) => (active === key ? [id] : []))
+  }
+
+  /** Returns the worktrees whose active session it ended. */
+  clearSessionAndWorktrees(key: string): string[] {
     this.sessions.delete(key)
+    const cleared: string[] = []
     for (const [worktreeId, activeKey] of this.activeByWorktree.entries()) {
       if (activeKey === key) {
         this.activeByWorktree.delete(worktreeId)
+        cleared.push(worktreeId)
       }
     }
+    return cleared
   }
 
   /** Drop managed records whose device stopped outside Orca; true while any managed device still runs. */

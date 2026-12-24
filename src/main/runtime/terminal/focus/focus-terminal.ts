@@ -7,8 +7,8 @@ import type {
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import type { PtyPaneOf } from '../surface/pty-pane-query'
 import { getLatestPtyTitle } from '../../workspaces/process-listing/runtime-worktree-status-projection'
-import { copySleepingAgentLaunchConfig } from '../launch/runtime-agent-launch-resolution'
 import type { OrcaRuntimeWithBuildPtyTerminalSummary as PtyTerminalSummaryMethods } from '../query/pty-terminal-summary'
+import { copyLaunchConfig } from '../../../../shared/agent-session/lifecycle/resume/agent-resume-record-from-status'
 
 export abstract class OrcaRuntimeWithFocusTerminal extends OrcaRuntimeWithWaitForLeafPtyId {
   protected abstract getPtyManualTitle(
@@ -85,13 +85,13 @@ export abstract class OrcaRuntimeWithFocusTerminal extends OrcaRuntimeWithWaitFo
           }
           const recorded = this.paneOfPty(live.pty)
           const parsedPaneKey = parsePaneKey(recorded.paneKey ?? '')
-          const revealed = await notifier.revealTerminalSession(live.pty.worktreeId, {
+          const revealed = await notifier.revealTerminalSession(this.tabWorkspaceOf(live.pty), {
             ptyId: live.pty.ptyId,
             title:
-              this.getPtyManualTitle(live.pty, false) ??
+              this.getPtyManualTitle(live.pty) ??
               getLatestPtyTitle(this.getPtyDisplayRecord(live.pty)),
             ...(live.pty.launchConfig
-              ? { launchConfig: copySleepingAgentLaunchConfig(live.pty.launchConfig) }
+              ? { launchConfig: copyLaunchConfig(live.pty.launchConfig) }
               : {}),
             ...(live.pty.launchToken ? { launchToken: live.pty.launchToken } : {}),
             ...(live.pty.launchAgent ? { launchAgent: live.pty.launchAgent } : {}),
@@ -208,7 +208,7 @@ export abstract class OrcaRuntimeWithFocusTerminal extends OrcaRuntimeWithWaitFo
     // One lookup captured on first use: per-PTY `paneOfPty` would scan every main leaf for each PTY.
     let paneOf: PtyPaneOf | undefined
     for (const pty of this.ptysById.values()) {
-      if (pty.connected && pty.worktreeId === worktreeId) {
+      if (pty.connected && this.tabWorkspaceOf(pty) === worktreeId) {
         paneOf ??= this.captureTerminalPaneReader()
         add(paneOf(pty).tabId, pty.ptyId)
       }

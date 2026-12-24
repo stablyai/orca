@@ -14,13 +14,13 @@ import {
 import type { ActionSheetAction } from '../components/sheets/ActionSheetModal'
 import { hostDiagnosticsAction, hostEditAction } from '../host-list-action-sheet-actions'
 import { NavBar, NavBarSubtitleText } from '../components/nav-bar/NavBar'
-import type { CollapsingTitle } from '../components/nav-bar/PageTitle'
 import { NavBarButton } from '../components/nav-bar/NavBarButton'
 import { PullDownMenu } from '../components/nav-bar/PullDownMenu'
 import { StatusDot } from '../components/feedback/StatusDot'
 import { useMobileTranslation, useMobileUiLocale } from '../i18n/use-mobile-translation'
 import { useRefreshHint } from '../query/refresh-hint'
-import { pressedStyle } from '../theme/mobile-theme'
+import { pressedStyle, spacing, type } from '../theme/mobile-theme'
+import { triggerSelection } from '../platform/haptics/haptics'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { useCalmConnectionState } from '../transport/connection/calm-connection-state'
 import {
@@ -106,9 +106,11 @@ export function HostConnectionStatus({
       {reconnect ? (
         <Pressable
           style={({ pressed }) => [styles.reconnect, pressed && pressedStyle]}
-          onPress={reconnect}
+          onPress={() => {
+            triggerSelection()
+            reconnect()
+          }}
           accessibilityRole="button"
-          hitSlop={RECONNECT_HIT_SLOP}
         >
           <Text style={styles.reconnectText}>
             {t('hostScreen.hostScreenHeader.reconnect', 'Reconnect')}
@@ -119,23 +121,18 @@ export function HostConnectionStatus({
   )
 }
 
-// Grows Reconnect's 14 pt line to a 44 pt target without moving the title.
-const RECONNECT_HIT_SLOP = { top: 15, bottom: 15, left: 12, right: 12 } as const
+// Reconnect is a 44 pt target around the subtitle's 16 pt line; the overhang keeps the title block's height.
+const RECONNECT_TARGET = 44
+const RECONNECT_OVERHANG = -(RECONNECT_TARGET - type.navSubtitle.lineHeight) / 2
 
-export function HostScreenHeader({
-  controller,
-  collapsingTitle
-}: {
-  controller: HostScreenController
-  /** Set when the list shows the host name as its PageTitle; the bar then shows it only once scrolled. */
-  collapsingTitle?: CollapsingTitle
-}) {
+export function HostScreenHeader({ controller }: { controller: HostScreenController }) {
   const t = useMobileTranslation()
   const {
     actions,
     connState,
     embedded,
     floatingWorkspaceEnabled,
+    hidden,
     hostId,
     hostDisplay,
     onHideSidebar,
@@ -144,6 +141,10 @@ export function HostScreenHeader({
   const moreRef = useRef<HostInstance>(null)
   const [menuOpen, setMenuOpen] = useState(false)
   const [sharedLinksOpen, setSharedLinksOpen] = useState(false)
+  if (hidden && (menuOpen || sharedLinksOpen)) {
+    setMenuOpen(false)
+    setSharedLinksOpen(false)
+  }
   // The computer's own bot links, once it lists bots; a server's live under that server's account.
   const listsBots = controller.bots.some(
     (entry) => entry.kind === 'listed' && entry.hostId === LOCAL_EXECUTION_HOST_ID
@@ -241,10 +242,8 @@ export function HostScreenHeader({
           </>
         }
         title={hostDisplay.title}
-        subtitle={<HostConnectionStatus controller={controller} />}
+        subtitle={<HostConnectionStatus controller={controller} withReconnect />}
         refreshing={showRefreshLine}
-        titleOpacity={collapsingTitle?.barTitleOpacity}
-        dividerOpacity={collapsingTitle?.barDividerOpacity}
         trailing={
           <NavBarButton
             ref={moreRef}
@@ -255,12 +254,14 @@ export function HostScreenHeader({
           />
         }
       />
-      <PullDownMenu
-        visible={menuOpen}
-        anchorRef={moreRef}
-        groups={[navigationGroup, hostGroup]}
-        onClose={() => setMenuOpen(false)}
-      />
+      {!hidden ? (
+        <PullDownMenu
+          visible={menuOpen}
+          anchorRef={moreRef}
+          groups={[navigationGroup, hostGroup]}
+          onClose={() => setMenuOpen(false)}
+        />
+      ) : null}
       {listsBots ? (
         <HostSharedLinksSheet
           controller={controller}
@@ -275,13 +276,15 @@ export function HostScreenHeader({
 const stylesSheet = themedStyleSheet((colors) => ({
   // Right-aligned on the subtitle line, like a section's link.
   reconnect: {
-    marginLeft: 'auto'
+    marginLeft: 'auto',
+    minHeight: RECONNECT_TARGET,
+    marginVertical: RECONNECT_OVERHANG,
+    paddingHorizontal: spacing.md,
+    marginRight: -spacing.md,
+    justifyContent: 'center'
   },
-  // Held to the subtitle's line so the title block keeps its height when Reconnect appears.
   reconnectText: {
-    color: colors.accentBlue,
-    fontSize: 13,
-    lineHeight: 14,
-    fontWeight: '600'
+    ...type.buttonCompact,
+    color: colors.accentBlue
   }
 }))

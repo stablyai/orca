@@ -1,50 +1,61 @@
 import { yieldToEventLoop } from '../../../../../../shared/concurrency/event-loop-yield'
-import {
-  getUtf8ByteLengthForCodePoint,
-  readUtf8CodePointAt
-} from '../../../../../../shared/text/utf8-byte-limits'
-import '@/components/terminal-pane/input/paste/terminal-bracketed-paste'
+import { readUtf8CodePointAt } from '../../../../../../shared/text/utf8-byte-limits'
 import {
   BRACKETED_PASTE_END,
   BRACKETED_PASTE_START,
   normalizeTerminalPasteLineEndings,
   wrapTerminalBracketedPasteText
 } from '../../../../../../shared/terminal/input/terminal-bracketed-paste-text'
+import {
+  AGENT_DRAFT_PASTE_MAX_BYTES,
+  getSanitizedUtf8ByteLengthForCodePoint,
+  iterateAgentDraftPasteContentChunks,
+  measureSanitizedUtf8ByteLength
+} from '../../../../../../shared/terminal/input/agent-draft-paste-chunks'
 import { runTerminalPtyInputTransaction } from '@/components/terminal-pane/input/paste/terminal-pty-input-transaction'
-import { sendRuntimePtyInputVerified } from '@/runtime/hosted-terminals/input/runtime-terminal-verified-input'
+import { getRemoteRuntimePtyOwner } from '@/runtime/hosted-terminals/identity/remote-runtime-pty-owner'
+import {
+  sendRuntimePtyInputBatchVerified,
+  sendRuntimePtyInputVerified
+} from '@/runtime/hosted-terminals/input/runtime-terminal-verified-input'
+import { isOwnershipReleaseHeld } from '@/runtime/window-ownership/pty-ownership-release-hold'
 import type { TerminalInputKind } from '../../../../../../shared/terminal/input/terminal-input-kind'
 
 // Bracketed paste keeps generated prompts together without triggering per-character TUI edits.
 export const AGENT_DRAFT_PASTE_DIRECT_MAX_BYTES = 64 * 1024
-export const AGENT_DRAFT_PASTE_CHUNK_MAX_BYTES = 16 * 1024
-export const AGENT_DRAFT_PASTE_MAX_BYTES = 16 * 1024 * 1024
 const AGENT_DRAFT_PASTE_PREFLIGHT_YIELD_CODE_UNITS = 256 * 1024
-const AGENT_DRAFT_PASTE_ESCAPE_CODE_POINT = 0x1b
-const AGENT_DRAFT_PASTE_INERT_ESCAPE_CODE_POINT = 0x241b
-const AGENT_DRAFT_PASTE_INERT_ESCAPE = '\u241b'
 
 export type AgentDraftPtyInputWriter = (data: string) => boolean | Promise<boolean>
+export type AgentDraftPtyInputBatchWriter = (
+  chunks: readonly string[]
+) => boolean | Promise<boolean>
 
 export async function sendAgentDraftPasteContent(
   ptyId: string,
   content: string,
   inputKind: TerminalInputKind,
-  writePty?: AgentDraftPtyInputWriter
+  writePty?: AgentDraftPtyInputWriter,
+  writePtyBatch?: AgentDraftPtyInputBatchWriter
 ): Promise<boolean> {
-  return await runTerminalPtyInputTransaction(ptyId, () =>
-    sendAgentDraftPasteContentNow(ptyId, content, inputKind, writePty)
+  return await runTerminalPtyInputTransaction(
+    ptyId,
+    async () =>
+      (await sendAgentDraftPasteContentNow(ptyId, content, inputKind, writePty, writePtyBatch)) !==
+      null
   )
 }
 
-// Callers owning the larger paste/Enter transaction must hold the lock; reacquiring here would deadlock.
+/** Callers owning the larger paste/Enter transaction must hold the lock; reacquiring here would deadlock.
+ * Resolves to the draft's measured UTF-8 bytes once accepted, null when refused. */
 export async function sendAgentDraftPasteContentNow(
   ptyId: string,
   content: string,
   inputKind: TerminalInputKind,
-  writePty?: AgentDraftPtyInputWriter
-): Promise<boolean> {
+  writePty?: AgentDraftPtyInputWriter,
+  writePtyBatch?: AgentDraftPtyInputBatchWriter
+): Promise<number | null> {
   if (content.length > AGENT_DRAFT_PASTE_MAX_BYTES) {
-    return false
+    return null
   }
 
   const terminalContent = normalizeTerminalPasteLineEndings(content)
@@ -52,21 +63,60 @@ export async function sendAgentDraftPasteContentNow(
     stopAfterBytes: AGENT_DRAFT_PASTE_DIRECT_MAX_BYTES
   })
   if (!directMeasurement.exceededLimit) {
-    return await writeAgentDraftPtyInput(
+    const accepted = await writeAgentDraftPtyInput(
       ptyId,
       wrapTerminalBracketedPasteText(terminalContent),
       inputKind,
       writePty
     )
+    return accepted ? directMeasurement.byteLength : null
   }
 
   // Yield during size preflight so large generated prompts cannot pin the renderer before PTY writes.
-  if (await isSanitizedDraftPasteOverLimit(terminalContent, AGENT_DRAFT_PASTE_MAX_BYTES)) {
-    return false
+  const byteLength = await measureSanitizedDraftPasteBytesWithinLimit(
+    terminalContent,
+    AGENT_DRAFT_PASTE_MAX_BYTES
+  )
+  if (byteLength === null) {
+    return null
   }
+  const accepted = await writeAgentDraftPasteChunks(
+    ptyId,
+    terminalContent,
+    inputKind,
+    writePty,
+    writePtyBatch
+  )
+  return accepted ? byteLength : null
+}
 
+async function writeAgentDraftPasteChunks(
+  ptyId: string,
+  terminalContent: string,
+  inputKind: TerminalInputKind,
+  writePty?: AgentDraftPtyInputWriter,
+  writePtyBatch?: AgentDraftPtyInputBatchWriter
+): Promise<boolean> {
   let bracketedPasteOpen = false
-  for (const chunk of iterateAgentDraftPasteContentChunks(terminalContent)) {
+  const chunks = iterateAgentDraftPasteContentChunks(terminalContent)
+  for (const chunk of chunks) {
+    // Queue the opener, all remaining content chunks, and closer together if held during a window move.
+    if (!getRemoteRuntimePtyOwner(ptyId) && isOwnershipReleaseHeld(ptyId)) {
+      if (!writePty) {
+        return await sendRuntimePtyInputBatchVerified(ptyId, [chunk, ...chunks], inputKind)
+      }
+      if (writePtyBatch) {
+        try {
+          return await writePtyBatch([chunk, ...chunks])
+        } catch {
+          return false
+        }
+      }
+      if (bracketedPasteOpen && chunk !== BRACKETED_PASTE_END) {
+        await closeAgentDraftBracketedPaste(ptyId, inputKind, writePty)
+      }
+      return false
+    }
     let accepted = false
     try {
       accepted = await writeAgentDraftPtyInput(ptyId, chunk, inputKind, writePty)
@@ -91,85 +141,18 @@ export async function sendAgentDraftPasteContentNow(
   return true
 }
 
-export function chunkAgentDraftPasteContent(
+/** Sanitized UTF-8 bytes of `content`, or null once they pass `maxBytes`. */
+async function measureSanitizedDraftPasteBytesWithinLimit(
   content: string,
-  maxChunkBytes = AGENT_DRAFT_PASTE_CHUNK_MAX_BYTES
-): string[] {
-  return [...iterateAgentDraftPasteContentChunks(content, maxChunkBytes)]
-}
-
-export function* iterateAgentDraftPasteContentChunks(
-  content: string,
-  maxChunkBytes = AGENT_DRAFT_PASTE_CHUNK_MAX_BYTES
-): Generator<string> {
-  const safeMaxChunkBytes = Math.max(4, maxChunkBytes)
-  yield BRACKETED_PASTE_START
-  // Normalize before chunking so split CRLF cannot leak an LF to Windows ConPTY.
-  const terminalContent = normalizeTerminalPasteLineEndings(content)
-  let chunk = ''
-  let chunkBytes = 0
-
-  for (let index = 0; index < terminalContent.length; index += 1) {
-    const codePoint = readUtf8CodePointAt(terminalContent, index)
-    const codeUnitLength = codePoint > 0xffff ? 2 : 1
-    const sanitizedEscape = codePoint === AGENT_DRAFT_PASTE_ESCAPE_CODE_POINT
-    const sanitized = sanitizedEscape
-      ? AGENT_DRAFT_PASTE_INERT_ESCAPE
-      : terminalContent.slice(index, index + codeUnitLength)
-    const characterBytes = getUtf8ByteLengthForCodePoint(
-      sanitizedEscape ? AGENT_DRAFT_PASTE_INERT_ESCAPE_CODE_POINT : codePoint
-    )
-    if (chunk && chunkBytes + characterBytes > safeMaxChunkBytes) {
-      yield chunk
-      chunk = sanitized
-      chunkBytes = characterBytes
-      continue
-    }
-    chunk += sanitized
-    chunkBytes += characterBytes
-    if (codeUnitLength === 2) {
-      index += 1
-    }
-  }
-
-  if (chunk) {
-    yield chunk
-  }
-  yield BRACKETED_PASTE_END
-}
-
-type SanitizedDraftPasteByteMeasurement = {
-  byteLength: number
-  exceededLimit: boolean
-}
-
-function measureSanitizedUtf8ByteLength(
-  content: string,
-  options: { stopAfterBytes?: number } = {}
-): SanitizedDraftPasteByteMeasurement {
-  let byteLength = 0
-  const stopAfterBytes = options.stopAfterBytes
-  for (let index = 0; index < content.length; index += 1) {
-    const codePoint = readUtf8CodePointAt(content, index)
-    byteLength += getSanitizedUtf8ByteLengthForCodePoint(codePoint)
-    if (Number.isFinite(stopAfterBytes) && byteLength > (stopAfterBytes ?? 0)) {
-      return { byteLength, exceededLimit: true }
-    }
-    if (codePoint > 0xffff) {
-      index += 1
-    }
-  }
-  return { byteLength, exceededLimit: false }
-}
-
-async function isSanitizedDraftPasteOverLimit(content: string, maxBytes: number): Promise<boolean> {
+  maxBytes: number
+): Promise<number | null> {
   let byteLength = 0
   let nextYieldAt = AGENT_DRAFT_PASTE_PREFLIGHT_YIELD_CODE_UNITS
   for (let index = 0; index < content.length; index += 1) {
     const codePoint = readUtf8CodePointAt(content, index)
     byteLength += getSanitizedUtf8ByteLengthForCodePoint(codePoint)
     if (byteLength > maxBytes) {
-      return true
+      return null
     }
     if (codePoint > 0xffff) {
       index += 1
@@ -179,15 +162,7 @@ async function isSanitizedDraftPasteOverLimit(content: string, maxBytes: number)
       nextYieldAt = index + AGENT_DRAFT_PASTE_PREFLIGHT_YIELD_CODE_UNITS
     }
   }
-  return false
-}
-
-function getSanitizedUtf8ByteLengthForCodePoint(codePoint: number): number {
-  return getUtf8ByteLengthForCodePoint(
-    codePoint === AGENT_DRAFT_PASTE_ESCAPE_CODE_POINT
-      ? AGENT_DRAFT_PASTE_INERT_ESCAPE_CODE_POINT
-      : codePoint
-  )
+  return byteLength
 }
 
 async function writeAgentDraftPtyInput(

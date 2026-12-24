@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { WorkerDockRowView } from './WorkerDockRow'
 import { workerDockClearable } from '../../../../../../../shared/orchestration/dock/worker-dock'
-import { workerDockIsAgentKind } from './worker-dock-labels'
+import { workerDockIsAgentKind, workerDockIsSubagentKind } from './worker-dock-labels'
 import { compareWorkerDockCardRows } from './worker-dock-card-order'
 import type { WorkerDockStopAllScope } from './WorkerDockHeadActions'
 
@@ -60,7 +60,16 @@ export function useWorkerDockGroupedOrder(identities: readonly WorkerDockIdentit
   ) {
     setHeld(items)
   }
-  const workers = items.filter((row) => !isCommand(row)).length
+  let workers = 0
+  let subagents = 0
+  for (const row of items) {
+    const kind = kindOf(row, rows)
+    if (workerDockIsSubagentKind(kind)) {
+      subagents++
+    } else if (workerDockIsAgentKind(kind)) {
+      workers++
+    }
+  }
   return {
     sorted,
     items,
@@ -68,7 +77,7 @@ export function useWorkerDockGroupedOrder(identities: readonly WorkerDockIdentit
     holding: held !== null,
     setHeld,
     isCommand,
-    counts: { workers, commands: items.length - workers }
+    counts: { workers, subagents, commands: items.length - workers - subagents }
   }
 }
 
@@ -92,12 +101,16 @@ export function workerDockTopRow(
 
 /** Stop all is the chat's own untargeted stop: it names no target, so it ends whatever subagents and
  *  commands the chat runs when it lands, listed or not, and never orchestration workers. With workers
- *  listed beside it, it says so ("Stop subagents and commands"); otherwise it is plain "Stop all". */
+ *  listed beside it, this chat's or a delegated chat's, it says so ("Stop subagents and commands");
+ *  otherwise it is plain "Stop all". */
 export function workerDockStopAllScope(
   items: readonly WorkerDockIdentity[],
-  rows: Rows
+  rows: Rows,
+  listsDelegated: boolean
 ): WorkerDockStopAllScope {
-  return items.some((row) => kindOf(row, rows) === 'worker') ? 'subagents-and-commands' : 'all'
+  return listsDelegated || items.some((row) => kindOf(row, rows) === 'worker')
+    ? 'subagents-and-commands'
+    : 'all'
 }
 
 /** A failed command is listed that Clear never removes: the bulk Clear then says it clears workers. */

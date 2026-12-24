@@ -2,34 +2,104 @@ import type {
   RelayDeviceBinding,
   RelayRevokeOutboxItem
 } from '../../mobile-cloud-relay/pairing/relay-revoke-outbox'
-import type { DeviceEntry, DeviceOrcaAccount, PairedDeviceTypist } from './pairing/device-entry'
+import {
+  isPairedMobileDevice,
+  isSupersededMobileTokenRow,
+  type DeviceEntry,
+  type DeviceOrcaAccount,
+  type PairedDeviceTypist
+} from './pairing/device-entry'
+import { AccountPhoneSessions } from './pairing/account-phone-sessions'
+import type { RemovedPhoneSignOut } from '../../../phone-account-access/signed-in-phones'
+import type { PairedDevicesChange } from './pairing/device-registry-store'
 import type { DeviceSelfRpcContext } from '../core'
 import { pairedDeviceTypistOf } from './pairing/paired-device-typist'
+import { botShareGivenName } from '../../../../shared/bots/bot-home-of'
+import { viewerDeviceOfView } from '../../../bots/team-share/teammate-view-caller'
 import type {
   DelegatedPhone,
   DelegatedMobileDeviceSyncResult
 } from '../../../../shared/remote-runtime/pairing/delegated-mobile-device-contract'
+import type {
+  PairingListDevicesResult,
+  PairingRevokeDeviceResult
+} from '../../../../shared/remote-runtime/pairing/pairing-device-admin-contract'
 import { RuntimeRpcRequestAdmission } from './runtime-rpc-request-admission'
-import { droppedDelegatedPhones } from './pairing/delegated-mobile-devices'
+import { droppedDelegatedPhones, mayMintDelegatedDevices } from './pairing/delegated-mobile-devices'
+import { hostsRuntimeChildren } from './pairing/wsl-orcad-runtime-children'
 import { settleRemovedPairedClient } from '../../orchestration/federation/client-asks/client-ask-queue'
+import { sharedHostPhoneGrants } from '../../../ipc/runtime-environments/requests/runtime-environment-shared-hosts'
+import { forgetPairedDeviceBrowserTabs } from '../../browser/client-pages/client-hosted-browser-tab-records'
+import { forgetDesktopBrowserBridgeDevice } from '../../desktop-browser-bridge/desktop-browser-bridge-routing-state'
 
 // Why: below dispatch so a caller-bound RPC context can revoke and mint mobile devices.
 export class RuntimeRpcMobileDevices extends RuntimeRpcRequestAdmission {
   private onPushUnregisterQueued?: () => void
   private relayPhonesChangeQueued = false
+  protected readonly accountPhones = new AccountPhoneSessions({
+    phoneOf: (deviceId) => this.deviceRegistry?.getDevice(deviceId)?.accountPhone,
+    closeSockets: (ended) => this.mobileSocketWiring?.closeSockets(ended),
+    access: () => this.runtime.phoneAccess,
+    check: (phone, token) => this.runtime.phoneAccess?.renew(phone, token),
+    devices: () => this.deviceRegistry?.listDevices() ?? [],
+    revoke: (device) => this.revokeDevicesNow([device])
+  })
 
-  async revokeMobileDevice(deviceId: string): Promise<boolean> {
+  protected listPairingDevices(): PairingListDevicesResult {
+    const devices = this.readPairingDevices()
+    return {
+      devices: devices
+        // Like Settings, include unused runtime links because their bearers already grant access.
+        .filter(
+          (device) =>
+            (device.scope === 'runtime' && device.parentDeviceId === undefined) ||
+            (isPairedMobileDevice(device) && !isSupersededMobileTokenRow(device, devices))
+        )
+        .sort((a, b) => b.pairedAt - a.pairedAt)
+        .map(({ deviceId, name, scope, pairedAt, lastSeenAt, accountPhone }) => ({
+          deviceId,
+          name,
+          scope,
+          pairedAt,
+          lastSeenAt: lastSeenAt > 0 ? lastSeenAt : null,
+          ...(accountPhone ? { signedIn: true } : {})
+        }))
+    }
+  }
+
+  protected revokePairingDevice(deviceId: string): PairingRevokeDeviceResult {
+    const device = this.readPairingDevices().find((d) => d.deviceId === deviceId)
+    const revoked = device && this.accountPhones.remove(device).revoked
+    return { status: revoked ? 'revoked' : device ? 'cleanup_failed' : 'not_found' }
+  }
+
+  protected readPairingDevices(): readonly DeviceEntry[] {
+    const registry = this.deviceRegistry
+    if (!registry?.isReadable()) {
+      throw new Error('The server could not read its saved pairings.')
+    }
+    return registry.listDevices({ fresh: true })
+  }
+
+  /** Resolves once the phone's sign-out was tried too. */
+  async revokeMobileDevice(deviceId: string): Promise<{ revoked: boolean } & RemovedPhoneSignOut> {
     const device = this.deviceRegistry?.getDevice(deviceId)
-    return device?.scope === 'mobile' && this.revokeDevicesNow([device])
+    if (device?.scope !== 'mobile') {
+      return { revoked: false }
+    }
+    const { revoked, signOut } = this.accountPhones.remove(device)
+    return { revoked, ...(await signOut) }
   }
 
   /** Every removal counts, a cascade or a disk edit too, so relayed servers drop that phone. */
-  protected announcePairedDevicesChanged(): void {
-    this.queueRelayPhonesChanged()
+  protected override announcePairedDevicesChanged(change?: PairedDevicesChange): void {
+    if (!change?.labelOnly) {
+      this.queueRelayPhonesChanged()
+    }
     this.onPairedDevicesChanged?.()
   }
 
-  // Deferred, so a save has taken the saved list, and once per cascade of saves.
+  // Deferred until the registry has taken the saved list.
   protected queueRelayPhonesChanged(): void {
     if (!this.relayPhonesChangeQueued) {
       this.relayPhonesChangeQueued = true
@@ -45,60 +115,115 @@ export class RuntimeRpcMobileDevices extends RuntimeRpcRequestAdmission {
     return device?.scope === 'runtime' && this.revokeDevicesNow([device])
   }
 
-  private revokeDevicesNow(roots: readonly DeviceEntry[]): boolean {
+  protected revokeDevicesNow(roots: readonly DeviceEntry[]): boolean {
     const registry = this.deviceRegistry
-    if (!registry) {
-      return false
+    if (!registry || roots.length === 0) {
+      return registry !== null
     }
-    // Saves adopt disk deletions, so capture every descendant's cleanup facts before the first write.
-    const paired = registry.listDevices()
-    const plan: DeviceEntry[] = []
-    const visited = new Set<string>()
-    const visit = (device: DeviceEntry): void => {
-      if (visited.has(device.deviceId)) {
-        return
-      }
-      visited.add(device.deviceId)
-      for (const child of paired) {
-        if (
-          child.parentDeviceId === device.deviceId ||
-          child.forkedFrom === device.deviceId ||
-          child.createdByDeviceId === device.deviceId
-        ) {
-          visit(child)
+    const allDevices = registry.listDevices({ fresh: true })
+    const childrenByDeviceId = new Map<string, DeviceEntry[]>()
+    for (const device of allDevices) {
+      for (const parent of [device.parentDeviceId, device.forkedFrom, device.createdByDeviceId]) {
+        if (parent !== undefined) {
+          const children = childrenByDeviceId.get(parent)
+          if (children) {
+            children.push(device)
+          } else {
+            childrenByDeviceId.set(parent, [device])
+          }
         }
       }
-      plan.push(device)
     }
-    roots.forEach(visit)
+    const plan: DeviceEntry[] = []
+    const revokedIds = new Set<string>()
+    const remaining = [...roots]
+    const expandRevocations = (): void => {
+      for (let index = 0; index < remaining.length; index++) {
+        const device = remaining[index]
+        if (!revokedIds.has(device.deviceId)) {
+          revokedIds.add(device.deviceId)
+          plan.push(device)
+          for (const child of childrenByDeviceId.get(device.deviceId) ?? []) {
+            remaining.push(child)
+          }
+        }
+      }
+    }
+    expandRevocations()
+    // Hidden mobile bearer anchors have no separate UI row; revoking their last fork cleans up the anchor, Relay binding, and push registration.
+    for (const device of allDevices) {
+      if (
+        !revokedIds.has(device.deviceId) &&
+        isSupersededMobileTokenRow(device, allDevices) &&
+        allDevices
+          .filter(
+            (candidate) =>
+              candidate.scope === 'mobile' &&
+              candidate.credentialKind === 'device-key' &&
+              candidate.ephemeral !== true &&
+              candidate.forkedFrom === device.deviceId
+          )
+          .every((fork) => revokedIds.has(fork.deviceId))
+      ) {
+        remaining.push(device)
+        expandRevocations()
+      }
+    }
+    // Keep cleanup facts in the registry if the Relay outbox cannot accept the revoke.
+    for (const device of plan) {
+      // Any device Relay admits (a phone, or a computer paired over Relay) loses its credential there.
+      if (device.relayBinding && !this.queueRelayDeviceRevoke(device.relayBinding)) {
+        return false
+      }
+      if (device.scope === 'mobile') {
+        const { deviceId } = device
+        this.queuePushUnregister(deviceId, device.pushRegistration?.registrationId)
+        // Its keys to agents shared with this computer's account end on their hosts too.
+        void sharedHostPhoneGrants().then((phones) => phones?.forgetPhone(deviceId))
+      }
+    }
+    registry.removeDevices(revokedIds)
+    for (const deviceId of revokedIds) {
+      this.mobileSocketWiring?.terminateDeviceConnections(deviceId)
+    }
     for (const device of plan) {
       const { deviceId } = device
-      // Keep ancestors until child cleanup is durable so retry can rediscover them.
-      if (device.scope === 'mobile') {
-        if (device.relayBinding && !this.queueRelayDeviceRevoke(device.relayBinding)) {
-          return false
-        }
-        this.queuePushUnregister(deviceId, device.pushRegistration?.registrationId)
-      }
-      registry.removeDevice(deviceId)
-      if (device.scope === 'mobile') {
+      if (device.scope === 'mobile' || device.relayBinding) {
         this.mobileRelayPairingProvider?.onDemandStateChanged?.()
       }
       this.runtime.forgetClientNavigationState(deviceId)
       if (device.scope === 'runtime') {
         // Asks this Orca's agents sent that computer under this pairing will not be answered.
         settleRemovedPairedClient(this.runtime, device)
+        forgetPairedDeviceBrowserTabs(this.runtime, deviceId)
+        forgetDesktopBrowserBridgeDevice(this.runtime, deviceId)
       }
-      this.mobileSocketWiring?.terminateDeviceConnections(deviceId)
     }
     return true
   }
 
+  /** What a paired device is called: its row's name, or for a teammate's device (which has no row
+   *  here) the teammate's name. */
+  pairedDeviceName(deviceId: string): string | null {
+    // A teammate's view of another's workspace is named as the device it runs beside.
+    const device = viewerDeviceOfView(deviceId) ?? deviceId
+    const share = this.botShareDevices?.get(device)
+    return share
+      ? (this.pairedDeviceTypist(device)?.name ?? null)
+      : (this.deviceRegistry?.getDevice(device)?.name ?? null)
+  }
   /** Who typed a paired device's message; see `pairedDeviceTypistOf`. */
   pairedDeviceTypist(
     deviceId: string,
     connectionClaim?: DeviceOrcaAccount | null
   ): PairedDeviceTypist | null {
+    // A shared agent's teammate (their desktop or its phone) types as the account the share names,
+    // in another teammate's workspace too.
+    const teammate = this.botShareDevices?.get(viewerDeviceOfView(deviceId) ?? deviceId)
+    if (teammate) {
+      const bot = this.runtime.bots.list().find((entry) => entry.id === teammate.botId)
+      return { id: teammate.accountId, name: botShareGivenName(bot ?? {}, teammate.accountId) }
+    }
     const registry = this.deviceRegistry
     return registry
       ? pairedDeviceTypistOf(
@@ -146,27 +271,29 @@ export class RuntimeRpcMobileDevices extends RuntimeRpcRequestAdmission {
         : this.declaredDesktopClients.instanceOf(caller.connectionId))
     const registry = this.deviceRegistry
     const parent = registry?.getDevice(parentDeviceId)
-    if (!registry || parent?.scope !== 'runtime') {
+    if (!registry || !parent || !mayMintDelegatedDevices(parent)) {
       throw new Error('delegated_device_parent_unavailable')
     }
+    // Runtime children only on a desktop's own WSL orcad; elsewhere they are dropped, never minted.
+    const wanted = hostsRuntimeChildren() ? phones : phones.filter((p) => p.scope !== 'runtime')
     const dropped = droppedDelegatedPhones(
       registry.listDevices(),
       parentDeviceId,
-      phones,
+      wanted,
       originClientInstanceId
     )
     if (!this.revokeDevicesNow(dropped)) {
       throw new Error('delegated_device_revoke_failed')
     }
 
-    let devices = registry.upsertDelegatedMobileDevices(parent, phones, originClientInstanceId)
+    let devices = registry.upsertDelegatedMobileDevices(parent, wanted, originClientInstanceId)
     // A child removed on disk meanwhile is dropped by the save; one rerun mints it fresh.
-    if (devices.length < phones.length) {
+    if (devices.length < wanted.length) {
       const current = registry.getDevice(parentDeviceId)
-      if (current?.scope !== 'runtime') {
+      if (!current || !mayMintDelegatedDevices(current)) {
         throw new Error('delegated_device_parent_unavailable')
       }
-      devices = registry.upsertDelegatedMobileDevices(current, phones, originClientInstanceId)
+      devices = registry.upsertDelegatedMobileDevices(current, wanted, originClientInstanceId)
     }
     return {
       devices: devices.map((device) => ({

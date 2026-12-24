@@ -6,8 +6,7 @@ import { makePaneKey } from '../../../../../shared/workspace-layout/stable-pane-
 import { createOsc52OscHandler } from '../../../../../shared/terminal/clipboard/osc52-clipboard'
 import {
   showOsc52ClipboardBlockedToast,
-  showOsc52ClipboardCopyRetryToast,
-  showOsc52ClipboardFailedToast
+  showOsc52ClipboardCopyRetryToast
 } from '../clipboard/osc52-clipboard-toast'
 import { parseOsc7 } from '../emulation/parse-osc7'
 import { mergePaneCwdFromOsc7, settlePaneCwdDeferredSpawn } from '../layout/split/resolve-split-cwd'
@@ -84,7 +83,7 @@ export function createTerminalPaneCreatedHandler(
                 showOsc52ClipboardCopyRetryToast(text, (retry) =>
                   window.api.ui.writeTerminalClipboardText(retry)
                 )
-            : showOsc52ClipboardFailedToast
+            : undefined
         })
       )
     )
@@ -167,7 +166,7 @@ export function createTerminalPaneCreatedHandler(
       ptyStartup: ptyDeps.startup
     })
 
-    context.applyAppearance(manager)
+    context.applyAppearance(manager, pane)
     const onQueuedStartupSpawned = createQueuedStartupConsumer(
       ptyDeps.startup,
       startup,
@@ -197,6 +196,11 @@ export function createTerminalPaneCreatedHandler(
             handoffForInput,
             claimedDeferredSplitHandoff?.preconnectInput
           )
+        : {}),
+      // A local split inherits its source cwd. A replayed split only carries placement.
+      ...(effectiveSpawnHints?.placement?.kind === 'split' &&
+      (effectiveSpawnHints.cwd || effectiveSpawnHints.cwdPromise)
+        ? { freshSplit: true }
         : {}),
       ...(effectiveSpawnHints?.cwd ? { cwd: effectiveSpawnHints.cwd } : {}),
       ...(effectiveSpawnHints?.cwdPromise ? { cwdPromise: effectiveSpawnHints.cwdPromise } : {}),
@@ -230,6 +234,6 @@ export function createTerminalPaneCreatedHandler(
     syncPaneOutputCadences(deps.panePtyBindingsRef.current)
     context.syncPaneCount()
     scheduleRuntimeGraphSync()
-    context.queueResizeAll(true)
+    context.queueResizeAll()
   }
 }

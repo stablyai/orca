@@ -179,7 +179,7 @@ export function listHermesSqliteSessions(args: {
             mtimeMs: activity.updatedMs,
             modifiedAt: new Date(activity.updatedMs).toISOString(),
             // Times alone miss rewinds and in-place rewrites; the revision moves with every one.
-            sizeBytes: activity.revision
+            revision: activity.revision
           },
           codexHome: null
         })

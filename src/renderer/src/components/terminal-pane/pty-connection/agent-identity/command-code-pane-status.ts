@@ -1,5 +1,6 @@
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 import { useAppStore } from '@/store'
+import { readLiveRuntimePaneTitle } from '@/store/keyed-subscriptions/live-tab-title-store'
 import {
   cancelCommandCodeDoneSettle,
   openCommandCodeDoneSettle,
@@ -10,6 +11,14 @@ import {
   rendererAgentStatusObservations,
   hostOwnsCommandCodeStatus
 } from '@/lib/agent-status/evidence/renderer-agent-status-observations'
+
+export type CommandCodePaneStatus = {
+  canApplyCommandCodeOutputStatus: () => boolean
+  seedCommandCodeOutputWorkingStatus: (prompt: string) => void
+  releaseCommandCodeDoneSettleExecutor: () => void
+  clearCommandCodeOutputDoneTimer: () => void
+  scheduleCommandCodeOutputDoneStatus: (prompt: string) => void
+}
 
 export function bindCommandCodeOutputStatus(session: ConnectPanePtySession): void {
   session.canApplyCommandCodeOutputStatus = (): boolean => {
@@ -36,8 +45,11 @@ export function bindCommandCodeOutputStatus(session: ConnectPanePtySession): voi
     }
     const currentState = useAppStore.getState()
     const currentEntry = currentState.agentStatusByPaneKey.get(session.cacheKey)
-    const currentTitle =
-      currentState.runtimePaneTitlesByTabId?.[session.deps.tabId]?.[session.pane.id]
+    const currentTitle = readLiveRuntimePaneTitle(
+      currentState.runtimePaneTitlesByTabId,
+      session.deps.tabId,
+      session.pane.id
+    )
     const normalizedPrompt = prompt.trim()
     if (
       currentEntry?.agentType === 'command-code' &&
@@ -84,8 +96,11 @@ export function bindCommandCodeOutputStatus(session: ConnectPanePtySession): voi
       if (currentPrompt && currentPrompt !== normalizedPrompt) {
         return
       }
-      const currentTitle =
-        currentState.runtimePaneTitlesByTabId?.[session.deps.tabId]?.[session.pane.id]
+      const currentTitle = readLiveRuntimePaneTitle(
+        currentState.runtimePaneTitlesByTabId,
+        session.deps.tabId,
+        session.pane.id
+      )
       currentState.setAgentStatus(
         session.cacheKey,
         {

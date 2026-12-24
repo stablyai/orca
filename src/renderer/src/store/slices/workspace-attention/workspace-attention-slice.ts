@@ -13,9 +13,9 @@ import { removePanesAttention, removeTabsAttention } from './subject-attention-t
 import {
   markWorkspaceUnreadFlag,
   settleWorkspaceUnreadFlag,
-  noteWorkspaceRead,
-  forgetMarkerRaise
+  noteWorkspaceRead
 } from './workspace-unread-flag'
+import { forgetMarkerRaise, holdFlagAgain, noteMarkerRaisesOpened } from './workspace-marker-raises'
 import { isWorkspaceFlagSet, onScreenHostId } from './workspace-unread-flag-reads'
 import { paneKeyTabId } from './workspace-live-markers'
 import { workspaceAgentPaneKeys } from './workspace-agent-pane-index'
@@ -54,6 +54,7 @@ export const createWorkspaceAttentionSlice: StateCreator<
   WorkspaceAttentionSlice
 > = (set, get, api) => {
   const markTabUnread = (tabId: string, reason: AgentAttentionUnreadReason): void => {
+    holdFlagAgain(set, tabId)
     const state = get()
     if (state.unreadTerminalTabs[tabId]) {
       return
@@ -68,14 +69,8 @@ export const createWorkspaceAttentionSlice: StateCreator<
     // Why: a marker stays until its tab is read on screen, Marked as read, or closed.
     set((s) => ({ unreadTerminalTabs: { ...s.unreadTerminalTabs, [tabId]: reason } }))
   }
-  const markPaneUnread = (paneKey: string, reason: AgentAttentionUnreadReason): void => {
-    set((s) =>
-      s.unreadTerminalPanes[paneKey]
-        ? s
-        : { unreadTerminalPanes: { ...s.unreadTerminalPanes, [paneKey]: reason } }
-    )
-  }
   const markCompletionUnread = (paneKey: string, reason: AgentAttentionUnreadReason): void => {
+    holdFlagAgain(set, paneKey)
     set((s) =>
       s.unreadAgentCompletionPanes[paneKey]
         ? s
@@ -107,7 +102,6 @@ export const createWorkspaceAttentionSlice: StateCreator<
     }
     return removed
   }
-  const paneAttentionEnabled = (): boolean => get().settings?.experimentalTerminalAttention === true
   const setWorkspacesMarkedUnreadByUser = (
     identities: readonly HostScopedWorktreeKey[],
     marked: boolean
@@ -132,7 +126,6 @@ export const createWorkspaceAttentionSlice: StateCreator<
 
   return {
     unreadTerminalTabs: {},
-    unreadTerminalPanes: {},
     unreadAgentCompletionPanes: {},
     markTerminalBell: ({ worktreeId, tabId, paneKey, workspaceOwner }) => {
       // Why: a bell on the tab on screen is already read; marking it would persist the flag
@@ -163,21 +156,13 @@ export const createWorkspaceAttentionSlice: StateCreator<
       }
       markWorkspaceUnreadFlag(set, get, worktreeId)
       markTabUnread(tabId, 'terminal-bell')
-      if (paneAttentionEnabled()) {
-        markPaneUnread(paneKey, 'terminal-bell')
-      }
     },
-    markAgentAttentionUnread: ({ workspaceId, subjectKey, groupId, reason }) => {
+    markAgentAttentionUnread: ({ workspaceId, subjectKey, reason }) => {
       markWorkspaceUnreadFlag(set, get, workspaceId)
       if (subjectKey === null) {
         return
       }
-      // Auto-ack needs completion-specific markers; generic bell/pane markers remain behind the experimental attention gate.
       markCompletionUnread(subjectKey, reason)
-      if (groupId !== null && paneAttentionEnabled()) {
-        markTabUnread(groupId, reason)
-        markPaneUnread(subjectKey, reason)
-      }
     },
     readOnScreenAttention: ({ workspaceIds, targets }, { screenArrived, markersRead }) => {
       // Arriving fulfils "come back to this", even while other tabs still hold markers.
@@ -204,7 +189,12 @@ export const createWorkspaceAttentionSlice: StateCreator<
           set((s) => ({
             workspaceUnreadRaisedByMarkers: {
               ...s.workspaceUnreadRaisedByMarkers,
-              ...Object.fromEntries(pending.map(({ identity }) => [identity, true]))
+              ...Object.fromEntries(
+                pending.map(({ identity }) => [
+                  identity,
+                  s.workspaceUnreadRaisedByMarkers[identity] ?? 'pending'
+                ])
+              )
             }
           }))
         }
@@ -235,6 +225,9 @@ export const createWorkspaceAttentionSlice: StateCreator<
       }
     },
     workspaceUnreadRaisedByMarkers: {},
+    noteWorkspaceOpenedOnRuntime: (worktreeId, environmentId) =>
+      noteMarkerRaisesOpened(set, get, worktreeId, environmentId),
+    unreadMarkersReadElsewhere: {},
     workspacesMarkedUnreadByUser: {},
     setWorkspaceUnreadByUser: (worktreeId, isUnread, executionHostId) => {
       setWorkspacesMarkedUnreadByUser(
@@ -254,10 +247,7 @@ export const createWorkspaceAttentionSlice: StateCreator<
       const removed = removeAndDismiss(
         workspaceMarkerTabIdsForHost(before, worktreeId, executionHostId),
         {
-          keys: hostPanes([
-            ...Object.keys(before.unreadTerminalPanes),
-            ...Object.keys(before.unreadAgentCompletionPanes)
-          ])
+          keys: hostPanes(Object.keys(before.unreadAgentCompletionPanes))
         },
         hostPanes
       )

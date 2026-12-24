@@ -99,7 +99,7 @@ function isFunctionNode(node) {
 }
 
 /** Module-scope components and hooks of a parsed module, with their inferred names. */
-export function listReactFunctions(sourceFile) {
+function listReactFunctions(sourceFile) {
   const found = []
   const visit = (node) => {
     if (isFunctionNode(node)) {
@@ -319,13 +319,6 @@ export function findMemoizedHookCalls(fileName, compiledCode) {
     .map(({ fn, name }) => ({ fn, hook: name }))
 }
 
-/** `getState()` calls the compiler placed inside a memo-cache guarded block: `{ fn }`. */
-export function findMemoizedStoreReads(fileName, compiledCode) {
-  return findMemoizedCalls(fileName, compiledCode)
-    .filter(({ kind }) => kind === 'store-read')
-    .map(({ fn }) => ({ fn }))
-}
-
 /** Source lines of render-time `getState()` calls in `fnName`; a useMemo/callback read is excluded. */
 export function renderStoreReadLines(fileName, text, fnName) {
   return renderCallLines(fileName, text, fnName, isStoreRead)
@@ -369,7 +362,9 @@ export const LIVE_MODULE_READERS = [
   'getEnvironmentRuntimeContextKey',
   // Both read the selection lifetime registry in structured-agent-session-selection-controller.ts.
   'structuredSessionSelectionAuthority',
-  'structuredSessionSelectionController'
+  'structuredSessionSelectionController',
+  // Reads the module-level Slack state map outside useSyncExternalStore.
+  'readBotSlack'
 ]
 
 function moduleFunctionName(node) {

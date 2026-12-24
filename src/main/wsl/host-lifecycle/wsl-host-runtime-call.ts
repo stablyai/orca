@@ -2,17 +2,33 @@
 import { assertWslHostRunAllowed, wslHostRuntimeCallGuard } from './wsl-host-gate'
 import type { WslHostDeploymentRecord } from '../../../shared/remote-runtime/host-store/wsl-host-deployment-store'
 import { deferUntilWslDistroRunning } from '../discovery/wsl-background-distro-gate'
-import { rethrowRetryable, settlingConnectFailure } from './wsl-host-connect-failure'
+import {
+  rethrowRetryable,
+  retryableConnectFailure,
+  settlingConnectFailure
+} from './wsl-host-connect-failure'
+import {
+  WslDistroConfirmedStoppedError,
+  WslDistroNotRunningError
+} from '../orcad/wsl-orcad-connection-errors'
 import type { WslHostConnector, WslHostServiceDependencies } from './wsl-host-connector-contract'
-import { wslHostNotConnectedMessage } from './wsl-host-add-admission'
-import { wslHostStoppedMessage } from '../../../shared/remote-runtime/wsl-hosts/wsl-host-stopped-message'
+import { wslHostNotConnectedMessage, wslHostSwitchedOffRefusal } from './wsl-host-add-admission'
+import {
+  wslHostConnectByHandMessage,
+  wslHostStoppedMessage
+} from '../../../shared/remote-runtime/wsl-hosts/wsl-host-stopped-message'
 import { admitConnectToPendingHost } from './wsl-host-removal'
+import {
+  takeWslHostSwitchOffStateRead,
+  wslHostFirstConnectRefused
+} from './wsl-host-switch-off-gate'
 import type { WslOrcadConnection } from '../orcad/wsl-orcad-connection-types'
 import {
   isWslHostIdleStopped,
   pendingWslHostWake,
   wakeWslHostAfterIdleStop
 } from './wsl-host-idle-stop'
+import { recheckStoppedWslDistros, wasRunningReadCached } from './wsl-stopped-distro-recheck'
 import { RUNTIME_IDLE_STOPPED_MESSAGE } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-idle-stop-signal'
 
 export type WslHostRuntimeCallPort = {
@@ -31,15 +47,20 @@ export type WslHostRuntimeCallPort = {
   publishReady: (record: WslHostDeploymentRecord, connection: WslOrcadConnection) => void
   /** The same call again, once the distro is confirmed running. */
   retry: () => Promise<void>
+  /** Reconnects a host with nothing open here for an explicit act; false when it may not. */
+  reconnectRequested?: () => Promise<boolean>
   /** The user asked for this call (a gesture, a focus, Start): only it wakes an idle-stopped host. */
   wake?: boolean
   /** A poll: refused while idle-stopped, never waiting on a wake. */
   background?: boolean
+  /** An explicit act, never an inferred gesture: only it reconnects a host with nothing open. */
+  personAsked?: boolean
 }
 
 /**
- * It reconnects only to a distro confirmed running and only for visible work; a confirmed stop
- * parks the host until the distro runs again (started by the user or elsewhere), never booting it.
+ * It reconnects only to a distro confirmed running, for visible work or the user's own call; a
+ * confirmed stop parks the host until the distro runs again (started by the user or elsewhere),
+ * never booting it.
  */
 export async function ensureWslHostForRuntimeCall(
   environmentId: string,
@@ -49,11 +70,26 @@ export async function ensureWslHostForRuntimeCall(
   if (!record || !connector) {
     return
   }
+  // Before the connected-host early return: with the bridge offline, off means no host serves.
+  const switchedOff = wslHostSwitchedOffRefusal(deps)
+  if (switchedOff) {
+    throw new Error(switchedOff.message)
+  }
   if (isWslHostIdleStopped(environmentId)) {
     return wakeIdleStoppedHost(record, port)
   }
   const generation = port.readyGeneration()
-  const reachability = await connector.reachability(record.distro, environmentId)
+  // Switch off: no runtime call makes a host's first connect this session; Connect or Start does.
+  if (wslHostFirstConnectRefused(deps, generation)) {
+    return refuseFirstConnect(record, port)
+  }
+  const readAt = performance.now()
+  let reachability = await connector.reachability(record.distro, environmentId)
+  // A user's call: a list cached since a stop cannot see a start from a Windows shell.
+  const recheck = deps.recheckStoppedDistros ?? recheckStoppedWslDistros
+  if (reachability === 'stopped' && port.wake && (await recheck(wasRunningReadCached(readAt)))) {
+    reachability = await connector.reachability(record.distro, environmentId)
+  }
   if (reachability === 'available') {
     return
   }
@@ -70,15 +106,80 @@ export async function ensureWslHostForRuntimeCall(
   if (parked.has(environmentId)) {
     throw wslHostRuntimeCallGuard(wslHostStoppedMessage(record.distro), 'parked')
   }
+  const nothingOpen = !port.isVisible()
+  if (
+    reachability === 'unreachable' &&
+    nothingOpen &&
+    port.personAsked &&
+    !port.background &&
+    (await port.reconnectRequested?.())
+  ) {
+    return
+  }
   // Unconfirmed (running list unreadable, or possibly stale right after an exit) or not
   // visible: refuse rather than risk a boot; liveness publishes the verdict.
-  if (reachability !== 'unreachable' || !port.isVisible()) {
+  if (reachability !== 'unreachable' || nothingOpen) {
     throw wslHostRuntimeCallGuard(wslHostNotConnectedMessage(record.distro), 'unavailable')
   }
   if (connector.isSettling(record.distro)) {
     throw settlingConnectFailure(record.distro)
   }
-  await connector.connect(record.distro, { noBoot: true }).catch(rethrowRetryable(record.distro))
+  await connector
+    .connect(record.distro, { noBoot: true, ...(port.wake ? {} : { background: true }) })
+    .catch((error: unknown) => refuseAfterNoBootConnect(error, record, port, generation))
+}
+
+/**
+ * The connect's own running re-check refused (E9): the call gets the verdict a read before it would
+ * have given, so a stop parks the host and its panes offer Start, never the gate's internal words.
+ */
+async function refuseAfterNoBootConnect(
+  error: unknown,
+  record: WslHostDeploymentRecord,
+  port: WslHostRuntimeCallPort,
+  generation: number
+): Promise<void> {
+  if (!(error instanceof WslDistroNotRunningError)) {
+    throw retryableConnectFailure(record.distro, error)
+  }
+  // A proven stop parks at once: a re-read could join a stale probe and read 'unreachable'.
+  const reachability =
+    error instanceof WslDistroConfirmedStoppedError
+      ? 'stopped'
+      : await port.connector?.reachability(record.distro, record.environmentId)
+  // A Start meanwhile owns the host: its 'stopped' would mark live terminals exited.
+  if (port.readyGeneration() !== generation) {
+    return ensureWslHostForRuntimeCall(record.environmentId, port)
+  }
+  if (reachability === 'available') {
+    return
+  }
+  if (reachability === 'stopped') {
+    parkStopped(record, port)
+    throw wslHostRuntimeCallGuard(wslHostStoppedMessage(record.distro), 'parked')
+  }
+  // A stop note that proved no stop: retryable, so the pane recovers once liveness re-readies it.
+  // Each retry is another no-boot call (E9).
+  throw settlingConnectFailure(record.distro)
+}
+
+/** Refused before any read, except a host's first refusal this session: that one reads whether
+ *  the distro is stopped, so its panes offer Start instead of only "Connect it". */
+async function refuseFirstConnect(
+  record: WslHostDeploymentRecord,
+  port: WslHostRuntimeCallPort
+): Promise<never> {
+  const { environmentId, distro } = record
+  if (
+    !port.parked.has(environmentId) &&
+    takeWslHostSwitchOffStateRead(environmentId) &&
+    (await port.connector?.reachability(distro, environmentId)) === 'stopped'
+  ) {
+    parkStopped(record, port)
+  }
+  throw port.parked.has(environmentId)
+    ? wslHostRuntimeCallGuard(wslHostStoppedMessage(distro), 'parked')
+    : wslHostRuntimeCallGuard(wslHostConnectByHandMessage(distro), 'unavailable')
 }
 
 /** Orca stopped this host idle (#46567): only a user's call wakes it, booting the distro if needed. */
@@ -106,6 +207,8 @@ async function wakeIdleStoppedHost(
 function parkStopped(record: WslHostDeploymentRecord, port: WslHostRuntimeCallPort): void {
   const { environmentId, distro } = record
   port.retireConnectionChange(distro)
+  // A stop liveness may never hear (an adopted holder): the distro that runs next may launch again.
+  port.connector?.forgetLaunchRefusal?.(distro)
   if (!port.parked.has(environmentId)) {
     port.parked.add(environmentId)
     port.publishStopped(record)

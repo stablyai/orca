@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import { z } from 'zod'
 import { pluginPanelContributionSchema } from '../contributions/plugin-panel-contribution'
+import {
+  PLUGIN_STATUS_BAR_ALIGNMENT_SINCE,
+  pluginStatusBarItemPatchSchema
+} from '../contributions/plugin-status-bar-item-contribution'
+import { PLUGIN_SCHEMA_NEWEST_SINCE } from '../installation/plugin-host-version'
+import { parsePluginManifest } from './plugin-manifest'
+import { satisfiesOrcaEngineRange } from './plugin-manifest-engine-range'
 import { pluginEngineFloor } from './plugin-engine-floor'
 import {
   PLUGIN_PANEL_PATH_ICON_SINCE,
@@ -91,5 +98,43 @@ describe('pluginEngineFloor for real panel icons', () => {
   it('leaves an undrawable path icon to the raw-manifest floor check', () => {
     // Why: the icon is dropped before this walk; pluginPanelIconEngineFloorError covers it.
     expect(floor({ path: 'M1. 2' })?.version).not.toBe(PLUGIN_PANEL_PATH_ICON_SINCE)
+  })
+})
+
+describe('status bar item alignment', () => {
+  const parseItems = (orca: string, ...alignments: string[]) =>
+    parsePluginManifest({
+      manifestVersion: 2,
+      execution: 'declarative',
+      id: 'demo',
+      publisher: 'samples',
+      name: 'Demo',
+      version: '1.0.0',
+      engines: { orca },
+      contributes: {
+        statusBarItems: alignments.length
+          ? alignments.map((alignment, index) => ({ id: `mode-${index}`, text: 'Mode', alignment }))
+          : [{ id: 'mode', text: 'Mode' }]
+      }
+    })
+
+  it('requires the alignment engine floor only when declared, covers this build, and forbids runtime patches', () => {
+    expect(
+      satisfiesOrcaEngineRange(PLUGIN_SCHEMA_NEWEST_SINCE, `>=${PLUGIN_STATUS_BAR_ALIGNMENT_SINCE}`)
+    ).toBe(true)
+    expect(parseItems('>=1.4.248')).toMatchObject({ ok: true })
+    expect(parseItems('>=1.4.248', 'left')).toMatchObject({
+      ok: false,
+      error: expect.stringMatching(/statusBarItems\[0\]\.alignment.*1\.4\.300/)
+    })
+    expect(parseItems('>=1.4.300', 'left', 'right')).toMatchObject({
+      ok: true,
+      manifest: { contributes: { statusBarItems: [{ alignment: 'left' }, { alignment: 'right' }] } }
+    })
+    expect(parseItems('>=1.4.300', 'center')).toMatchObject({
+      ok: false,
+      error: expect.stringMatching(/alignment/)
+    })
+    expect(pluginStatusBarItemPatchSchema.safeParse({ alignment: 'left' }).success).toBe(false)
   })
 })

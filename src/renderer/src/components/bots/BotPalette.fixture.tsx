@@ -7,7 +7,7 @@ import {
   stampBotHost,
   type BotHostListing
 } from '@/lib/bot-catalog-snapshot'
-import { refreshBotPurposes } from './use-bot-purposes'
+import { refreshBotPurposes } from './create/use-bot-purposes'
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
 import { useAppStore } from '@/store'
 import type { Bot } from '../../../../shared/bot-types'
@@ -211,7 +211,14 @@ export const groupReveal = defineFixture({
     sidebarOpen: true,
     sidebarBody: 'workspaces',
     collapsedGroups: new Set(),
-    botSidebarView: { sortBy: 'manual', hidePausedBots: false, hideSleepingWorkers: false },
+    botSidebarView: {
+      sortBy: 'manual',
+      hidePausedBots: false,
+      hideSleepingBots: false,
+      hideSharedBots: false,
+      hidePoppedOutBots: false,
+      hideSleepingWorkers: false
+    },
     folderWorkspaces: [...sidebarBots, council].map((owner) =>
       makeFolderWorkspace({
         id: owner.folderWorkspaceId,

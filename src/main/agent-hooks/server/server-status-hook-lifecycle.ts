@@ -1,22 +1,49 @@
+import { ClaudeSessionContinuationTracker } from '../../../shared/agent-hook-listener/claude-session-continuation'
 import {
   drainAgentHookSpoolAsync,
   type SpoolRecord
 } from '../../../shared/agent-hook-listener/transport/agent-hook-spool'
 import { hookRootAnswerDeadline } from '../../../shared/agent-hook-listener/presence/hook-root-attempts'
-import { AgentHookServerRuntimeEnv } from './server-runtime-env'
+import { HookServerRuntimeEnv } from './server-runtime-env'
+import { AgentHookServerIngestRemote } from './server-ingest-remote'
 import { ClaudeAgentViewBridge } from '../../claude/agent-view/agent-view-bridge'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { AgentHookSource } from '../../../shared/agent-hook-listener/transport/agent-hook-relay'
 import type { AgentHookEventPayload } from '../../../shared/agent-hook-listener/listener-event'
 import type { EnrichedAgentHookEventPayload } from './server-types'
 import { respondAfterAgentToolPluginHooks } from '../tool-events/agent-tool-plugin-hooks'
+import { clearAgentToolCallInputs } from '../tool-events/agent-tool-input-cache'
 import { ClaudePermissionHookHolds } from './claude-permission-hook-hold'
 
-export abstract class AgentHookServerStatusHookLifecycle extends AgentHookServerRuntimeEnv {
+export abstract class AgentHookServerStatusHookLifecycle extends AgentHookServerIngestRemote {
+  protected readonly runtimeEnv = new HookServerRuntimeEnv({
+    transport: () => ({ port: this.port, token: this.token, env: this.env }),
+    statusHooksEnabled: () => this.statusHooksEnabled
+  })
+  protected readonly claudeContinuations = new ClaudeSessionContinuationTracker()
   readonly claudeAgentViews = this.createClaudeAgentViews()
   protected readonly claudePermissionHooks = new ClaudePermissionHookHolds()
   private statusHookInitialization: Promise<void> | null = null
   private restoredOwnersChecked: Promise<void> = Promise.resolve()
+
+  buildPtyEnv(awaitingHookDecision = false): Record<string, string> {
+    return this.runtimeEnv.buildPtyEnv(awaitingHookDecision)
+  }
+
+  get endpointFilePath(): string | null {
+    return this.runtimeEnv.endpointFilePath
+  }
+
+  get lastStatusPath(): string | null {
+    return this.lastStatusFilePath
+  }
+
+  protected stopStatusHookLifecycle(): void {
+    this.claudeContinuations.requests.clear()
+    this.claudeAgentViews.close()
+    this.claudePermissionHooks.drain()
+    clearAgentToolCallInputs()
+  }
 
   /** Settles once replayed hooks are in and each replayed pane's agent was probed once. */
   whenRestoredOwnersChecked(): Promise<void> {
@@ -74,7 +101,7 @@ export abstract class AgentHookServerStatusHookLifecycle extends AgentHookServer
   }
 
   /** A mod may stop checking in only where a click can probe its Claude process (a local pane with a
-   *  recorded process; Windows hooks record none). Elsewhere it keeps the 5 s check-in and 15 s rule. */
+   *  recorded process; Windows records none from the .cmd fallback or a host that can't read creation times). Elsewhere it keeps the 5 s check-in and 15 s rule. */
   protected claudeViewMayGoQuiet(body: unknown): boolean {
     const paneKey =
       body && typeof body === 'object' && 'paneKey' in body && typeof body.paneKey === 'string'
@@ -82,6 +109,25 @@ export abstract class AgentHookServerStatusHookLifecycle extends AgentHookServer
         : undefined
     const row = paneKey && this.state.lastStatusByPaneKey.get(this.resolvePaneKeyAlias(paneKey))
     return Boolean(row && row.connectionId === null && row.agentPresence?.process)
+  }
+
+  /** A moved pane's mod keeps posting its launch pane key, so aliases of these panes count too. A view
+   *  counts only while its session is the pane's live Claude; with hooks off it can't change, so none do. */
+  claudeSubagentInView(paneKeys: Iterable<string>): boolean {
+    const views = this.claudeAgentViews.subagentViewSessions
+    if (!this.statusHooksEnabled || views.size === 0) {
+      return false
+    }
+    const stable = new Set([...paneKeys].map((key) => this.resolvePaneKeyAlias(key)))
+    for (const [viewKey, sessionId] of views) {
+      if (
+        stable.has(this.resolvePaneKeyAlias(viewKey)) &&
+        this.claudeAgentViews.isLive(viewKey, sessionId)
+      ) {
+        return true
+      }
+    }
+    return false
   }
 
   /** Whether the pane's agent can take typed input now: its process runs and isn't stopped by job
@@ -107,10 +153,19 @@ export abstract class AgentHookServerStatusHookLifecycle extends AgentHookServer
     after: EnrichedAgentHookEventPayload | null | undefined,
     emit = true
   ): boolean {
+    if (before && before !== after) {
+      this.claudeContinuations.requests.cancel(before.paneKey)
+    }
     const committed = super.commitStatusRowMutation(before, after, emit)
     // A row moving to another pane is not its Claude ending; the mod keeps its original pane key.
     const replaced =
       before?.payload.agentType === 'claude' && after && after.payload.agentType !== 'claude'
+    if (
+      before &&
+      (!after || after.agentPresence?.ended || before.payload.agentType !== after.payload.agentType)
+    ) {
+      clearAgentToolCallInputs(before.paneKey)
+    }
     if (before && (!after || after.agentPresence?.ended || replaced)) {
       const sessionId = before.providerSession?.id
       const forgotten = this.claudeAgentViews.forget(before.paneKey, sessionId)
@@ -130,15 +185,28 @@ export abstract class AgentHookServerStatusHookLifecycle extends AgentHookServer
     return committed
   }
 
-  setStatusHooksEnabled(enabled: boolean): void {
+  setStatusHooksEnabled(
+    enabled: boolean,
+    allowLocalHook?: typeof this.allowLocalHook,
+    firstLocalHook?: typeof this.firstLocalHook
+  ): void {
+    const filterChanged = this.allowLocalHook !== allowLocalHook
+    this.allowLocalHook = allowLocalHook
+    this.firstLocalHook = firstLocalHook
     if (enabled === this.statusHooksEnabled) {
+      if (enabled && this.server && filterChanged) {
+        this.activateClaudeHelperObservations()
+        this.openCodeSessionBinding.start()
+      }
       return
     }
+    this.claudeContinuations.requests.clear()
     this.statusHookGeneration += 1
     if (!enabled) {
+      clearAgentToolCallInputs()
       this.claudeAgentViews.release()
       this.flushStatusPersistSync()
-      this.stopOpenCodeBinderLoop()
+      this.openCodeSessionBinding.stop()
       this.clearAllAssistantMessageRetries()
       this.clearAllTranscriptPolls()
     }
@@ -147,11 +215,18 @@ export abstract class AgentHookServerStatusHookLifecycle extends AgentHookServer
       void this.initializeStatusHookOwner().catch((error: unknown) => {
         console.error('[agent-hooks] status initialization failed', error)
       })
-      this.startOpenCodeBinderLoop()
+      this.openCodeSessionBinding.start()
     }
   }
 
+  /** Opens what a `holdIngress` start left closed; set only while it is held. */
+  protected heldIngress: (() => Promise<void>) | null = null
+
   protected initializeStatusHookOwner(): Promise<void> {
+    // A held load skips the spool, so it is never shared: the open's own load must be the one that drains it.
+    if (this.heldIngress) {
+      return this.loadStatusHookOwner()
+    }
     this.statusHookInitialization ??= this.loadStatusHookOwner().finally(() => {
       this.statusHookInitialization = null
     })
@@ -167,13 +242,17 @@ export abstract class AgentHookServerStatusHookLifecycle extends AgentHookServer
         this.hydrateLastStatusFromDisk()
       }
       this.captureHydratedAuthorityCommitments()
+      // Held, the offline spool stays unread: draining consumes it, and no undo puts it back.
+      if (this.heldIngress) {
+        return
+      }
       // Drain before binding so replay cannot race live hooks.
-      if (this.endpointDir) {
+      if (this.runtimeEnv.endpointDir) {
         const replayedPaneKeys = new Set<string>()
         // Why: records replay in order, so a per-record allowance would add up across panes.
         const answerBy = hookRootAnswerDeadline()
         await drainAgentHookSpoolAsync({
-          endpointDir: this.endpointDir,
+          endpointDir: this.runtimeEnv.endpointDir,
           getPersistedLaunchTokenHash: (paneKey) =>
             this.hydratedLaunchTokenHashByPaneKey.get(this.resolvePaneKeyAlias(paneKey)),
           ingest: async (record: SpoolRecord) => {

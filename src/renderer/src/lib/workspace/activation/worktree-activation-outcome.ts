@@ -18,14 +18,19 @@ export type WorkspaceActivationOutcome =
       refused:
         | { reason: 'workspace-missing'; failureNotified: false }
         | { reason: 'path-blocked'; failureNotified: true }
+        | { reason: 'owned-by-other-window'; failureNotified: true }
     }
 
 export type WorkspaceRevealOptions = WorktreeActivationSurfaceSelection & {
   executionHostId?: ExecutionHostId
   sidebarRevealBehavior?: PendingSidebarWorktreeReveal['behavior']
   revealInSidebar?: boolean
+  /** Reveal without opening a folded heading. */
+  keepFolds?: boolean
   showWorkspaceList?: boolean
   clearSidebarFilters?: boolean
+  /** Main already routed this activation to the owning window; skip renderer ownership re-routing. */
+  fromOwnerRouting?: boolean
 }
 
 export type FolderWorkspaceActivationOptions = Omit<
@@ -36,6 +41,11 @@ export type FolderWorkspaceActivationOptions = Omit<
   backendStartupTerminalSpawned?: boolean
   startup?: WorktreeStartupPayload
   runtimeEnvironmentId?: string | null
+}
+
+/** Navigation can be delegated. Local follow-up actions still require an opened workspace. */
+export function workspaceNavigationRequested(outcome: WorkspaceActivationOutcome): boolean {
+  return 'opened' in outcome || outcome.refused.reason === 'owned-by-other-window'
 }
 
 export function workspaceActivationResult(

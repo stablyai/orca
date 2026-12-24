@@ -5,16 +5,21 @@ import type { AgentSessionModelOption } from '../../../../shared/agent-session/o
 
 /** Read saved folder-scoped models without discovery; use workspacePath before record creation. */
 export async function savedAgentSessionCatalogModels(
-  deps: { modelCatalog?: Pick<AgentModelCatalogService, 'read'> },
+  deps: { modelCatalog?: Partial<Pick<AgentModelCatalogService, 'read' | 'prepareSaved'>> },
   provider: string,
-  sessionId: string,
+  sessionId?: string,
   workspacePath?: string | null,
   verifiedOnly = true
 ): Promise<readonly AgentSessionModelOption[] | undefined> {
   const scope = workspacePath === undefined ? {} : { workspacePath }
-  const listing = await deps.modelCatalog
-    ?.read({ agent: provider, sessionId, savedOnly: true, verifiedOnly, ...scope })
-    .catch(() => null)
+  const params = { agent: provider, savedOnly: true, verifiedOnly, ...scope }
+  const mc = deps.modelCatalog
+  const req = sessionId
+    ? mc?.read?.({ ...params, sessionId })
+    : mc?.prepareSaved
+      ? mc.prepareSaved(params)
+      : mc?.read?.(params)
+  const listing = await req?.catch(() => null)
   return listing && listing.origin !== 'unknown'
     ? structuredAgentSessionCapabilityView(provider, listing, undefined).models
     : undefined

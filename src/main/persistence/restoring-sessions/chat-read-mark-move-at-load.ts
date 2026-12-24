@@ -13,18 +13,37 @@ import {
 } from '../../../shared/agent-session/view/pane-key-timestamp-record'
 import { chatPaneKey } from '../../../shared/agent-session/view/structured-agent-session-projection'
 import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
+import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
+import {
+  rewriteEveryPersonsActivityMarks,
+  type PersonActivityMarks
+} from '../../../shared/agent-status/activity-marks/every-person-activity-marks'
 
 export function moveChatReadMarksAtLoad(state: PersistedState): PersistedState {
-  const index = indexLegacyChatReadMarks(state.ui)
+  // Read only once some person's marks need a saved tab, so a profile already moved skips the walk.
+  let sessions: (WorkspaceSessionState | undefined)[] | undefined
+  const savedSessions = () =>
+    (sessions ??= [state.workspaceSession, ...Object.values(state.workspaceSessionsByHostId ?? {})])
+  // Every person's marks move with their chats: the owner's and each teammate's own.
+  const ui = rewriteEveryPersonsActivityMarks(state.ui, (marks) =>
+    moveChatReadMarksOf(marks, savedSessions)
+  )
+  return ui === state.ui ? state : { ...state, ui }
+}
+
+function moveChatReadMarksOf(
+  marks: PersonActivityMarks,
+  savedSessions: () => readonly (WorkspaceSessionState | undefined)[]
+): PersonActivityMarks {
+  const index = indexLegacyChatReadMarks(marks)
   if (index.size === 0) {
-    return state
+    return marks
   }
 
   const matches: ChatReadMarkMatches = new Map()
   const openChatPaneKeys: Record<string, number> = {}
-  recordCanonicalChatReadMarkMatches(index, matches, state.ui)
-  const sessions = [state.workspaceSession, ...Object.values(state.workspaceSessionsByHostId ?? {})]
-  for (const session of sessions) {
+  recordCanonicalChatReadMarkMatches(index, matches, marks)
+  for (const session of savedSessions()) {
     for (const tabs of Object.values(session?.unifiedTabs ?? {})) {
       for (const tab of tabs) {
         if (tab.contentType === 'agent-session') {
@@ -38,7 +57,7 @@ export function moveChatReadMarksAtLoad(state: PersistedState): PersistedState {
   const moved: Partial<ChatReadMarks> = {}
   let changed = false
   for (const field of CHAT_READ_MARK_FIELDS) {
-    const source = state.ui[field]
+    const source = marks[field]
     let record: Record<string, number> | undefined
     for (const [leaf, key] of matches) {
       const aliases = index.get(leaf)?.[field]
@@ -52,14 +71,14 @@ export function moveChatReadMarksAtLoad(state: PersistedState): PersistedState {
     }
   }
   if (!changed) {
-    return state
+    return marks
   }
-  const ui = { ...state.ui }
+  const next = { ...marks }
   for (const field of CHAT_READ_MARK_FIELDS) {
-    ui[field] = capPaneKeyTimestampRecord(
-      moved[field] ?? readPaneKeyTimestampRecord(ui[field]),
-      field === 'activityClearedAtByPaneKey' ? openChatPaneKeys : undefined
+    next[field] = capPaneKeyTimestampRecord(
+      moved[field] ?? readPaneKeyTimestampRecord(marks[field]),
+      openChatPaneKeys
     )
   }
-  return { ...state, ui }
+  return next
 }

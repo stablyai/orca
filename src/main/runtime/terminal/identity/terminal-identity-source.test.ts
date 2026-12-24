@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { RuntimeSyncedTab } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import { EMPTY_TAIL_LINE_RING, EMPTY_TRANSCRIPT_LINE_RING } from '../output/tail/terminal-line-ring'
 import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
 import { TerminalIdentitySource } from './terminal-identity-source'
 
@@ -89,15 +90,15 @@ describe('TerminalIdentitySource', () => {
       title: null,
       titleUpdatedAt: null,
       lastOutputAt: null,
-      tailBuffer: [],
-      tailTranscriptBuffer: [],
+      tailBuffer: EMPTY_TAIL_LINE_RING,
+      tailTranscriptBuffer: EMPTY_TRANSCRIPT_LINE_RING,
       tailTranscriptChars: 0,
       tailPartialLine: '',
       tailPendingAnsi: '',
       tailRedrawCursor: null,
       tailTruncated: false,
       tailLinesTotal: 0,
-      preview: '',
+      tailPreview: null,
       waitBlockedAt: null
     } satisfies RuntimePtyWorktreeRecord)
 

@@ -21,6 +21,8 @@ import { botGroupRoomMailAddress } from '../../shared/bots/bot-group-room-mail'
 import type { BotGroupRuntime } from './bot-group-runtime'
 import { remoteQuestionSummary } from './bot-group-remote-question'
 import { isRemoteServerUnreachable } from '../runtime/orchestration/federation/remote-owned/remote-server-unreachable'
+import { parseRelayedWslHostEnvironmentId } from '../../shared/remote-runtime/relay/relayed-wsl-host-id'
+import { errorMessage } from '../../shared/errors/error-message'
 
 type RemoteBots = NonNullable<z.infer<typeof BotGroupCreate>['remoteBots']>
 
@@ -153,6 +155,11 @@ export async function resolveNewGroupRemoteMembers(
 
 /** The paired computer, refused with the group's own words when its Orca can't take bot questions. */
 async function requireRemoteComputer(groups: BotGroupRuntime, environmentId: string) {
+  // Agent mail has no identity through a paired computer's relay to its WSL host, so its bots
+  // can't take a group's questions yet; refused before any call, so nothing dials or wakes it.
+  if (parseRelayedWslHostEnvironmentId(environmentId)) {
+    throw new BotFailureError('groupRelayedWslHost')
+  }
   let name = environmentId
   try {
     name = (await groups.runtime.resolveOrchestrationWorkerServer(environmentId)).name
@@ -162,7 +169,7 @@ async function requireRemoteComputer(groups: BotGroupRuntime, environmentId: str
       throw new BotFailureError('groupPeerTooOld', { host: name })
     }
     // Only no answer at all may clear by itself; an unpaired computer or a refusal won't.
-    throw new RemoteComputerRefusal(name, text(error), isRemoteServerUnreachable(error))
+    throw new RemoteComputerRefusal(name, errorMessage(error), isRemoteServerUnreachable(error))
   }
 }
 
@@ -216,6 +223,7 @@ export async function deliverRemoteAsks(
                   id: ask.requestId,
                   to: `bot:${ask.botId}`,
                   chat: ask.chatSessionId,
+                  homeOnceClosed: true,
                   senderLabel: `${group.name} on ${machine}`,
                   subject: `In ${group.name}: ${remoteQuestionSummary(message)}`,
                   body: bodies?.get(ask.requestId),
@@ -226,7 +234,7 @@ export async function deliverRemoteAsks(
               } catch (error) {
                 await settleAsk(groups, message, ask.requestId, {
                   state: refusedBeforeAdmission(error) ? 'failed' : 'unknown',
-                  error: text(error)
+                  error: errorMessage(error)
                 })
               }
             }
@@ -255,10 +263,6 @@ function refusedBeforeAdmission(error: unknown): boolean {
       ? data.effectsApplied
       : undefined
   return effectsApplied === false || REFUSED_BEFORE_ADMISSION.has(error.code)
-}
-
-function text(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
 }
 
 /** Writes one ask's delivery outcome on the current post, in the room's queue. It never replaces

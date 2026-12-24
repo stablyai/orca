@@ -2,9 +2,9 @@ import {
   replaceRecordEntries,
   replaceTabBuckets
 } from '@/store/record-transitions/keyed-record-transitions'
+import { terminalInputActivityStoreFor } from '@/store/keyed-subscriptions/terminal-input-activity-store'
 import { isRemoteRuntimePtyId } from '../../../../../shared/remote-runtime/remote-runtime-pty-id'
 import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
-import '@/components/terminal-pane/pty-transport/delivery/pty-dispatcher'
 import {
   restorePtyDataHandlersAfterFailedShutdown,
   unregisterPtyDataHandlers
@@ -12,20 +12,19 @@ import {
 import { shutdownBufferCaptures } from '@/components/terminal-pane/snapshots/shutdown-buffer-captures'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { toRuntimeWorktreeSelector } from '@/runtime/rpc/targets/runtime-worktree-selector'
-import '../../slices/agent-status/agent-status'
 import { collectSleepingAgentSessionRecordsForWorktree } from '../../slices/agent-status/sleep-recovery/agent-status-recovery-collection'
 import { clearPaneTitleAuthoritativeRevision } from '../tabs/presentation/renderer-owned-pane-title'
-import type { TerminalSlice, TerminalStoreGet, TerminalStoreSet } from '../terminal-state'
+import type { TerminalSlice } from '../terminal-state'
 import { equalStringSets, sortedUniquePtyIds } from '../pty/terminal-pty-identities'
 import { resolveTerminalPtyOwner } from '@/lib/workspace/ownership/terminal-worktree-route'
 import { resolveTerminalTeardownOwner } from './terminal-teardown-owner'
 import { settleAttentionRemovedBy } from '../../slices/workspace-attention/attention-removal-follow-up'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import { recordPaneSleepThroughLayoutOwner } from './terminal-sleep-layout-owner'
+import type { AppStoreGet, AppStoreSet } from '../../types'
 
 export function createTerminalPaneHibernationActions(
-  set: TerminalStoreSet,
-  get: TerminalStoreGet
+  set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<TerminalSlice, 'shutdownCompletedAgentPaneForHibernation'> {
   return {
     shutdownCompletedAgentPaneForHibernation: async (worktreeId, opts) => {
@@ -202,10 +201,10 @@ export function createTerminalPaneHibernationActions(
           snapshot.commit?.()
         }
       }
-      // Switch point: main records the sleep this window decided, once the stop settled.
-      if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-        recordPaneSleepThroughLayoutOwner(get(), worktreeId, sleepingAgentSessionRecords)
-      }
+      // Main records the sleep this window decided, once the stop settled.
+
+      recordPaneSleepThroughLayoutOwner(get(), worktreeId, sleepingAgentSessionRecords)
+
       settleAttentionRemovedBy(set, get, () =>
         set((s) => {
           const existingPtyIds = s.ptyIdsByTabId[opts.tabId] ?? []
@@ -249,8 +248,10 @@ export function createTerminalPaneHibernationActions(
                 numericPaneId
               ) ?? s.runtimePaneTitleAuthoritativeRevisionByTabId
           }
-          const nextLastTerminalInputAtByPaneKey = { ...s.lastTerminalInputAtByPaneKey }
-          delete nextLastTerminalInputAtByPaneKey[opts.paneKey]
+          const nextLastTerminalInputAtByPaneKey =
+            opts.paneKey in s.lastTerminalInputAtByPaneKey
+              ? replaceRecordEntries<number>(s.lastTerminalInputAtByPaneKey, [[opts.paneKey, null]])
+              : s.lastTerminalInputAtByPaneKey
           return {
             tabsByWorktree: replaceTabBuckets(s.tabsByWorktree, replacements),
             ptyIdsByTabId: replaceRecordEntries(s.ptyIdsByTabId, [[opts.tabId, remainingPtyIds]]),
@@ -276,6 +277,7 @@ export function createTerminalPaneHibernationActions(
         })
       )
       get().dropHibernatedAgentStatusPane(worktreeId, opts.paneKey)
+      terminalInputActivityStoreFor({ getState: get }).delete(opts.paneKey)
     }
   }
 }

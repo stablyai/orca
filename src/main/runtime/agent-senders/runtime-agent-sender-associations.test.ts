@@ -1,40 +1,32 @@
-import { createHash } from 'node:crypto'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
-import type { AgentSenderPublication } from '../../../shared/orchestration/mailbox/agent-sender-associations'
 import type { RuntimeMobileSessionTabsResult } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import type { AgentSessionConversationView } from '../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
-import type { AgentSessionRecordReader } from '../orchestration/addressing/session-lineage/structured-session-lineage'
 import { OrcaRuntimeService } from '../orca-runtime'
 import { OrchestrationDb } from '../orchestration/db/orchestration-db'
 import { projectSessionTabsForClient } from '../rpc/methods/session-tabs/session-tabs-client-projection'
+import { createSessionTabsSenderDelta } from '../rpc/methods/session-tabs/session-tabs-sender-delta'
 import { createMobileSessionTabsDelivery } from '../session-tabs/publication/mobile-session-tabs-delivery'
 import { MobileSessionSnapshotsByWorktree } from '../session-tabs/publication/mobile-session-snapshots-by-worktree'
-import { TerminalIdentitySource } from '../terminal/identity/terminal-identity-source'
-import { readIssuedTerminalHandles } from '../terminal/identity/terminal-issued-handle-reader'
-import type {
-  RuntimeLeafRecord,
-  RuntimePtyWorktreeRecord
-} from '../terminal/records/runtime-terminal-state-records'
-import type { AgentSenderPrincipal } from './agent-sender-principals'
-import { RuntimeAgentSenderAssociations } from './runtime-agent-sender-associations'
-import type { Dependencies } from './runtime-agent-sender-dependencies'
-
-const WORKTREE_A = 'repo-a::/wt-a'
-const WORKTREE_B = 'repo-b::/wt-b'
-const TAB_A = 'tab-a'
-const LEAF_A = '11111111-1111-4111-8111-111111111111'
-const PANE_KEY_A = `${TAB_A}:${LEAF_A}`
-const HANDLE_A = 'term_worker_a'
-const PTY_ID_A = 'pty-a'
-const INCARNATION_ID_A = 'inc-a'
-const PROCESS_INCARNATION_A = `${PTY_ID_A}:${INCARNATION_ID_A}`
-const LAUNCH_TOKEN_A = 'launch-token-a'
-const LAUNCH_TOKEN_HASH_A = createHash('sha256').update(LAUNCH_TOKEN_A).digest('hex')
-const HOST_SCOPE_LOCAL = JSON.stringify({ kind: 'local', hostId: 'local' })
+import {
+  HANDLE_A,
+  HOST_SCOPE_LOCAL,
+  INCARNATION_ID_A,
+  LAUNCH_TOKEN_A,
+  LAUNCH_TOKEN_HASH_A,
+  LEAF_A,
+  PANE_KEY_A,
+  PROCESS_INCARNATION_A,
+  PTY_ID_A,
+  TAB_A,
+  WORKTREE_A,
+  WORKTREE_B,
+  createHarness,
+  createLeafRecord,
+  createPtyRecord,
+  normalizePublication
+} from './agent-sender-associations-test-fixture'
 
 const openDbs: OrchestrationDb[] = []
 const tempDirs: string[] = []
@@ -53,251 +45,6 @@ function openDb(dbPath = ':memory:'): OrchestrationDb {
   const db = new OrchestrationDb(dbPath)
   openDbs.push(db)
   return db
-}
-
-function createPtyRecord(
-  ptyId: string,
-  worktreeId: string,
-  incarnationId: string | null
-): RuntimePtyWorktreeRecord {
-  return {
-    ptyId,
-    incarnationId,
-    worktreeId,
-    connectionId: null,
-    runtimeSessionOwned: false,
-    isWsl: null,
-    wslDistro: null,
-    launchConfig: null,
-    launchToken: null,
-    launchIncarnationId: null,
-    launchAgent: null,
-    launchCommandAgent: null,
-    agentSessionOwners: [],
-    foregroundAgent: null,
-    connected: true,
-    disconnectedAt: null,
-    lastExitCode: null,
-    lastExitCause: null,
-    lastAgentStatus: null,
-    lastAgentStatusObservedLive: false,
-    lastAgentStatusStartedAtEpochMs: null,
-    lastAgentStatusRichInvalidatedAtEpochMs: null,
-    lastOscTitle: null,
-    lastOscTitleAt: null,
-    lastOscTitleEpochMs: null,
-    managementTitle: null,
-    managementTitleAt: null,
-    controllerTitle: null,
-    title: null,
-    titleUpdatedAt: null,
-    lastOutputAt: null,
-    tailBuffer: [],
-    tailTranscriptBuffer: [],
-    tailTranscriptChars: 0,
-    tailPartialLine: '',
-    tailPendingAnsi: '',
-    tailRedrawCursor: null,
-    tailTruncated: false,
-    tailLinesTotal: 0,
-    preview: '',
-    waitBlockedAt: null
-  }
-}
-
-function createLeafRecord(
-  tabId: string,
-  leafId: string,
-  worktreeId: string,
-  ptyId: string | null
-): RuntimeLeafRecord {
-  return {
-    tabId,
-    worktreeId,
-    leafId,
-    paneRuntimeId: 1,
-    ptyId,
-    paneTitle: null,
-    paneTitleUpdatedAt: 0,
-    title: null,
-    ptyGeneration: 0,
-    connected: true,
-    writable: true,
-    lastOutputAt: null,
-    lastExitCode: null,
-    lastExitCause: null,
-    tailBuffer: [],
-    tailTranscriptBuffer: [],
-    tailTranscriptChars: 0,
-    tailPartialLine: '',
-    tailPendingAnsi: '',
-    tailRedrawCursor: null,
-    tailTruncated: false,
-    tailLinesTotal: 0,
-    preview: '',
-    waitBlockedAt: null,
-    lastAgentStatus: null,
-    lastAgentStatusObservedLive: false,
-    lastOscTitle: null,
-    lastOscTitleAt: null
-  }
-}
-
-type StoredChat = {
-  sessionId: string
-  workspaceId: string
-  visible: boolean
-  clearedTo?: string
-}
-
-function toConversationView(chat: StoredChat): AgentSessionConversationView {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: agent-sender chat reads inspect only sessionId, location, and conversationCommand.
-  return {
-    sessionId: chat.sessionId,
-    location: { executionHostId: LOCAL_EXECUTION_HOST_ID, workspaceId: chat.workspaceId },
-    conversationCommand: chat.clearedTo
-      ? {
-          command: 'clear' as const,
-          phase: 'committed' as const,
-          replacementSessionId: chat.clearedTo
-        }
-      : undefined
-  } as unknown as AgentSessionConversationView
-}
-
-function createChatStore() {
-  const chats = new Map<string, StoredChat>()
-  let revision = 0
-  const listRecords = () => [...chats.values()].map(toConversationView)
-  const reader: AgentSessionRecordReader = {
-    getRecord: (id) => {
-      const chat = chats.get(id)
-      return chat ? toConversationView(chat) : null
-    },
-    listRecords,
-    listVisibleSessionIds: () =>
-      [...chats.values()].filter((chat) => chat.visible).map((chat) => chat.sessionId),
-    listClearedFrom: (sessionId) =>
-      [...chats.values()]
-        .filter((chat) => chat.clearedTo === sessionId)
-        .map((chat) => chat.sessionId),
-    senderIdentityRevision: () => revision
-  }
-  return {
-    reader,
-    upsert(chat: StoredChat) {
-      chats.set(chat.sessionId, chat)
-      revision++
-    },
-    remove(sessionId: string) {
-      chats.delete(sessionId)
-      revision++
-    }
-  }
-}
-
-function normalizePublication(publication: AgentSenderPublication) {
-  const { revision: _revision, ...content } = publication
-  return content
-}
-
-function createHarness() {
-  const identity = new TerminalIdentitySource(() => {})
-  const chats = createChatStore()
-  let db: OrchestrationDb | null = null
-  let pairing = 0
-  let peerFingerprint: string | undefined = 'peer-fp-1'
-  let failPrincipal = false
-  const principalsByEnv = new Map<string, AgentSenderPrincipal>([
-    ['env-remote-1', { peerFingerprint: 'env-peer-1', homePeerFingerprint: 'home-peer-1' }]
-  ])
-
-  const handleReads = readIssuedTerminalHandles({
-    leafHandle: (leaf) => identity.leafHandles.get(`${leaf.tabId}\0${leaf.leafId}`),
-    ptyHandles: () => identity.reverse,
-    incarnations: () => identity.incarnations,
-    ptys: () => identity.ptys,
-    handles: () => identity.handles,
-    runtimeId: () => 'runtime-test',
-    rendererGraphEpoch: () => identity.rendererGraphEpoch
-  })
-
-  const baseDeps = (withRevision: boolean): Dependencies => ({
-    getDb: () => db,
-    getLeaves: () => identity.leaves.values(),
-    getPtys: () => identity.ptys.values(),
-    paneOf: (pty) => ({
-      tabId: pty.tabId ?? null,
-      paneKey: pty.paneKey ?? null,
-      recordedAtGraphSequence: pty.surfaceRecordedAtGraphSequence ?? 0
-    }),
-    makePaneKey: (leaf) => `${leaf.tabId}:${leaf.leafId}`,
-    getWorktreeId: () => null,
-    getHandleForPaneKey: () => null,
-    getPaneKey: () => null,
-    getDispatchAuthority: () => null,
-    getAgentStatusSnapshot: () => [],
-    getAgentStatusForPaneKey: () => [],
-    getSessionRecords: () => chats.reader,
-    hasPublishedScope: (id) => id === WORKTREE_A || id === WORKTREE_B,
-    ...handleReads,
-    ...(withRevision ? { terminalIdentityRevision: () => identity.revision } : {}),
-    peerFingerprint: () => peerFingerprint,
-    pairingGeneration: () => pairing,
-    principal: (envId) => {
-      if (failPrincipal) {
-        return Promise.reject(new Error('principal store unavailable'))
-      }
-      return principalsByEnv.get(envId)
-    }
-  })
-
-  const cached = new RuntimeAgentSenderAssociations(baseDeps(true))
-
-  const recomputeFresh = async (worktreeIds: string[]) => {
-    const fresh = new RuntimeAgentSenderAssociations(baseDeps(false))
-    return fresh.withPreparedPublication(() => {
-      const scope = fresh.buildForFramePass()
-      return {
-        current: normalizePublication(fresh.publisher.current()),
-        byWorktree: Object.fromEntries(
-          worktreeIds.map((id) => [id, normalizePublication(scope(id))])
-        )
-      }
-    })
-  }
-
-  const readCached = async (worktreeIds: string[]) =>
-    cached.withPreparedPublication(() => {
-      const scope = cached.buildForFramePass()
-      return {
-        current: normalizePublication(cached.publisher.current()),
-        byWorktree: Object.fromEntries(
-          worktreeIds.map((id) => [id, normalizePublication(scope(id))])
-        )
-      }
-    })
-
-  return {
-    identity,
-    chats,
-    cached,
-    principalsByEnv,
-    setDb: (next: OrchestrationDb | null) => {
-      db = next
-    },
-    bumpPairing: () => {
-      pairing++
-    },
-    setPeerFingerprint: (next: string | undefined) => {
-      peerFingerprint = next
-    },
-    setFailPrincipal: (next: boolean) => {
-      failPrincipal = next
-    },
-    readCached,
-    recomputeFresh
-  }
 }
 
 describe('RuntimeAgentSenderAssociations revision fast path', () => {
@@ -545,7 +292,9 @@ describe('RuntimeAgentSenderAssociations revision fast path', () => {
     const desktopFrames: RuntimeMobileSessionTabsResult[] = []
     const phoneSub = { listener: () => {}, clientKind: 'mobile' as const }
     const desktopSub = { listener: () => {}, clientKind: 'runtime' as const }
-    const subscriptions = [phoneSub, desktopSub]
+    const phoneStreamDelta = createSessionTabsSenderDelta().applyFrame
+    const phoneWireFrames: RuntimeMobileSessionTabsResult[] = []
+    let subscriptions: (typeof phoneSub | typeof desktopSub)[] = [phoneSub, desktopSub]
     const emptyHosts = {
       hasHost: () => false,
       defaultHostId: () => null,
@@ -567,6 +316,7 @@ describe('RuntimeAgentSenderAssociations revision fast path', () => {
         )
         if (subscription.clientKind === 'mobile') {
           phoneFrames.push(projected)
+          phoneWireFrames.push(phoneStreamDelta(projected))
         } else {
           desktopFrames.push(projected)
         }
@@ -612,34 +362,43 @@ describe('RuntimeAgentSenderAssociations revision fast path', () => {
       await deliver(frame, version)
     }
 
-    // Status storm frames + mid-storm chat addition.
+    // Status storm frames + mid-storm chat addition, plus a phone-only delivery after desktop disconnects.
     await emitStatusFrame(1, 'working', '⠋ Claude Code')
     await emitStatusFrame(2, 'working', '⠙ Claude Code')
     h.chats.upsert({ sessionId: 'chat-live', workspaceId: WORKTREE_A, visible: true })
     await emitStatusFrame(3, 'done', 'Claude Code')
+    subscriptions = [phoneSub]
+    h.chats.upsert({ sessionId: 'chat-phone-only', workspaceId: WORKTREE_A, visible: true })
+    await emitStatusFrame(4, 'done', 'Claude Code')
 
-    expect(phoneFrames).toHaveLength(3)
+    expect(phoneFrames).toHaveLength(4)
     expect(desktopFrames).toHaveLength(3)
-
-    // Phones keep identical agentStatus and title, with sender associations stripped.
-    expect(phoneFrames.map((f) => f.agentSenderAssociations)).toEqual([
+    expect(phoneFrames.map((f) => f.agentSenderAssociations).slice(0, 3)).toEqual(
+      desktopFrames.map((f) => f.agentSenderAssociations)
+    )
+    // Status-only ticks at the same sender revision omit the publication on the phone wire stream.
+    const rev = (f: RuntimeMobileSessionTabsResult | undefined) =>
+      f?.agentSenderAssociations?.revision
+    expect(phoneWireFrames.map(rev)).toEqual([
+      rev(phoneFrames[0]),
       undefined,
-      undefined,
-      undefined
+      rev(phoneFrames[2]),
+      rev(phoneFrames[3])
     ])
-    expect(
-      phoneFrames.map((f) =>
-        f.tabs[0]?.type === 'terminal'
-          ? { title: f.tabs[0].title, state: f.tabs[0].agentStatus?.state }
-          : null
-      )
-    ).toEqual([
-      { title: '⠋ Claude Code', state: 'working' },
-      { title: '⠙ Claude Code', state: 'working' },
-      { title: 'Claude Code', state: 'done' }
+    expect(phoneWireFrames[3]?.agentSenderAssociations?.associations).toContainEqual({
+      identity: 'orca_session_id:chat-phone-only',
+      paneKey: 'structured-agent-session-chat-phone-only:d9baebe1-b1c3-4537-a968-4a95c98442fb',
+      worktreeId: WORKTREE_A,
+      sessionId: 'chat-phone-only'
+    })
+    const statusOf = (f: RuntimeMobileSessionTabsResult) =>
+      f.tabs[0]?.type === 'terminal' ? [f.tabs[0].title, f.tabs[0].agentStatus?.state] : null
+    expect(phoneFrames.slice(0, 3).map(statusOf)).toEqual([
+      ['⠋ Claude Code', 'working'],
+      ['⠙ Claude Code', 'working'],
+      ['Claude Code', 'done']
     ])
 
-    // Paired desktop clients keep identical agentStatus/title AND up-to-date sender attribution.
     const freshFinal = await h.recomputeFresh([WORKTREE_A])
     expect(desktopFrames[0]?.agentSenderAssociations?.associations).toContainEqual({
       identity: `dispatch:${dispatch.id}`,
@@ -647,10 +406,8 @@ describe('RuntimeAgentSenderAssociations revision fast path', () => {
       worktreeId: WORKTREE_A,
       dispatchActor: true
     })
-    expect(desktopFrames[1]?.agentSenderAssociations?.revision).toEqual(
-      desktopFrames[0]?.agentSenderAssociations?.revision
-    )
-    expect(normalizePublication(desktopFrames[2]!.agentSenderAssociations!)).toEqual(
+    expect(rev(desktopFrames[1])).toEqual(rev(desktopFrames[0]))
+    expect(normalizePublication(phoneFrames[3]!.agentSenderAssociations!)).toEqual(
       freshFinal.byWorktree[WORKTREE_A]
     )
     expect(desktopFrames[2]?.agentSenderAssociations?.associations).toContainEqual({

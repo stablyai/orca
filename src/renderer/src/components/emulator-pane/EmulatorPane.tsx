@@ -2,13 +2,18 @@ import { emulatorOpeningMessage } from './session/emulator-opening-message'
 import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
 import { EmulatorPaneToolbar } from './devices/emulator-pane-toolbar'
 import { EmulatorDeviceFrame } from './frame/emulator-device-frame'
+import { useEmulatorFrameChoice } from './frame/emulator-frame-choice'
 import { MobileEmulatorAgentSetupGuideLayer } from './agent-setup/MobileEmulatorAgentSetupGuideLayer'
+import { useEmulatorFileDrop } from './drop/use-emulator-file-drop'
+import { useEmulatorDeviceActions } from './session/use-emulator-device-actions'
 import { useEmulatorPaneSession } from './session/use-emulator-pane-session'
 import { scrcpyDeviceIdFromStreamUrl } from './streaming/emulator-scrcpy-stream-url'
 import { useEmulatorInputCheck } from './input/use-emulator-input-check'
+import type { EmulatorKeyboardCapture } from './input/emulator-keyboard-submenu'
 import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
-import { useEffect, useMemo } from 'react'
+import type { EmulatorStreamOrientation } from './frame/emulator-device-frame-layout'
+import { useEffect, useMemo, useRef } from 'react'
 import { emulatorServerLabel } from '@/lib/simulator/runtime/emulator-runtime-target'
 import { EMULATOR_STREAM_LOST_EVENT } from '@/lib/simulator/runtime/emulator-runtime-attach'
 
@@ -29,6 +34,7 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
     loading,
     error,
     selectionRequired,
+    asksForDevice,
     attach,
     markStreamLost,
     shutdown,
@@ -53,6 +59,28 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
     isLive ? (previewUrl ?? null) : null,
     streamKey
   )
+  const [frame, setFrame] = useEmulatorFrameChoice(tab?.id)
+  const streamsFromAndroid = scrcpyDeviceIdFromStreamUrl(previewUrl) !== null
+  const isAndroid =
+    streamsFromAndroid ||
+    devices.find((device) => device.udid === (deviceId ?? selectedUdid))?.backend === 'android'
+  const platform = isAndroid ? 'android' : 'ios'
+  const reportedOrientationRef = useRef<EmulatorStreamOrientation | null>(null)
+  const keyboardCaptureRef = useRef<EmulatorKeyboardCapture | null>(null)
+  const { busy, pressButton, rotate, shake, takeScreenshot, openUrl } = useEmulatorDeviceActions({
+    worktreeId,
+    deviceId,
+    deviceName: displayName,
+    sendButton,
+    sendRotate: (direction) => sendRotate(platform, reportedOrientationRef.current, direction)
+  })
+  const dropRootProps = useEmulatorFileDrop({
+    worktreeId,
+    deviceId: isLive ? deviceId : null,
+    deviceName: displayName
+  })
+  // Physical Android phones have no emulator console to fake the accelerometer with.
+  const canShake = !isAndroid || Boolean(deviceId?.startsWith('emulator-'))
   const visibleError = error ?? inputError
   const serverLabel = useMemo(() => emulatorServerLabel(worktreeId), [worktreeId])
   // A server workspace's stream forward closed (the server disconnected): offer Connect again.
@@ -69,6 +97,7 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
   return (
     <div
       data-emulator-pane
+      {...dropRootProps}
       className="flex h-full min-h-0 flex-col bg-background text-sm text-foreground"
     >
       <EmulatorPaneToolbar
@@ -78,14 +107,31 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
         devices={devices}
         selectedUdid={selectedUdid}
         serverLabel={serverLabel}
+        openPickerOnMount={asksForDevice}
+        isActive={isActive}
         onSelectDevice={(udid) => {
           setSelectedUdid(udid)
           void attach(udid)
         }}
         onAttach={() => void attach(selectedUdid ?? undefined)}
         onShutdown={() => void shutdown(selectedUdid ?? undefined)}
-        onHome={() => void sendButton('home')}
-        onRotate={() => void sendRotate()}
+        frame={frame}
+        onFrameChange={setFrame}
+        platform={platform}
+        actions={{
+          busy,
+          onButton: pressButton,
+          onRotate: rotate,
+          onShake: canShake ? shake : undefined,
+          onScreenshot: takeScreenshot,
+          onOpenUrl: openUrl
+        }}
+        keyboard={{
+          worktreeId,
+          deviceId,
+          captureRef: keyboardCaptureRef,
+          onSendEscape: () => pressButton('escape')
+        }}
       />
 
       {selectionRequired && (
@@ -94,7 +140,10 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
         </p>
       )}
       {visibleError ? (
-        <div className="border-b border-border bg-destructive/10 px-3 py-2 text-xs text-destructive">
+        <div
+          data-emulator-error=""
+          className="wrap-anywhere border-b border-border bg-destructive/10 px-3 py-2 text-xs text-destructive"
+        >
           {visibleError}
         </div>
       ) : null}
@@ -122,10 +171,13 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
             loading={loading}
             isLive={isLive}
             visualOrientation={visualOrientation}
+            reportedOrientationRef={reportedOrientationRef}
+            keyboardCaptureRef={keyboardCaptureRef}
+            frameStyle={frame === 'match' ? platform : frame}
             isActive={isActive}
             onTap={(x, y) => void sendTap(x, y)}
             onGesture={(points) => void sendGesture(points)}
-            onStreamLost={scrcpyDeviceIdFromStreamUrl(previewUrl) ? markStreamLost : undefined}
+            onStreamLost={streamsFromAndroid ? markStreamLost : undefined}
           />
         </MobileEmulatorAgentSetupGuideLayer>
       </div>

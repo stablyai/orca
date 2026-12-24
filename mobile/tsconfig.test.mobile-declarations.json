@@ -4,6 +4,9 @@
     "composite": false,
     "incremental": false,
     "noEmit": false,
+    // Why: this pass only emits declarations. The phone typecheck (tsconfig.json) already checks
+    // every source here, and a second full check of the graph is what the CI runner has no memory for.
+    "noCheck": true,
     "noEmitOnError": true,
     "declaration": true,
     "emitDeclarationOnly": true,
@@ -36,7 +39,9 @@
     "src/worktree/catalog/worktree-catalog-snapshot-client.ts",
     "src/worktree/row-presentation/worktree-host-context-labels.ts",
     "src/worktree/workspace-list/workspace-view-settings.ts",
-    "src/session/native-chat/transcript/projection/mobile-native-chat-projection.ts"
+    "src/session/native-chat/transcript/projection/mobile-native-chat-projection.ts",
+    "src/session/native-chat/input/session-options/mobile-native-chat-session-option-persistence.ts",
+    "src/session/native-chat/input/session-options/use-mobile-structured-selection-controller.ts"
   ],
   "include": ["**/*.d.ts"],
   "exclude": ["node_modules"]

@@ -7,6 +7,9 @@ import {
   resolveEmulatorOpeningPreference
 } from '../../emulator/emulator-opening-preference'
 import type { RuntimeEmulatorCommandHost } from './runtime-emulator-commands'
+import type { EmulatorTabSplit } from '../../../shared/emulator/emulator-tab-contracts'
+import { resolveEmulatorTabSplit, type EmulatorSplitRequest } from './emulator-tabs'
+import { assertEmulatorEnabled } from './runtime-emulator-inventory'
 import type { EmulatorBackendKind, EmulatorSessionInfo } from '../../emulator/emulator-types'
 import {
   getEmulatorOpeningMode,
@@ -20,6 +23,7 @@ export type RuntimeEmulatorAttachParams = {
   worktree?: string
   focus?: boolean
   userInitiated?: boolean
+  split?: EmulatorSplitRequest
 }
 type Result = {
   attached: boolean
@@ -52,18 +56,30 @@ export class RuntimeEmulatorAttach {
   constructor(
     private readonly host: RuntimeEmulatorCommandHost,
     private readonly requireBridge: () => EmulatorBridge,
+    /** `openTab: false` publishes the session to a pane the window already shows, opening and
+     *  focusing nothing. */
     private readonly notify: (
       worktreeId: string,
       info: EmulatorSessionInfo,
-      focus?: boolean
+      focus?: boolean,
+      openTab?: boolean,
+      split?: EmulatorTabSplit
     ) => void
   ) {}
 
-  async attach(params: RuntimeEmulatorAttachParams): Promise<Result> {
+  /** `showsHostWindow: false`: a caller whose pane is on another person's computer; the host's
+   *  window opens and focuses nothing for it, though a pane it already shows still gets the session. */
+  async attach(
+    params: RuntimeEmulatorAttachParams,
+    { showsHostWindow = true }: { showsHostWindow?: boolean } = {}
+  ): Promise<Result> {
+    let split: EmulatorTabSplit | undefined
+    const notify = (worktreeId: string, info: EmulatorSessionInfo, focus?: boolean): void =>
+      showsHostWindow
+        ? this.notify(worktreeId, info, focus, true, split)
+        : this.notify(worktreeId, info, false, false)
     const settings = this.host.getSettings()
-    if (settings.mobileEmulatorEnabled === false) {
-      throw new EmulatorError('emulator_disabled', emulatorFailureText('disabled'))
-    }
+    assertEmulatorEnabled(settings)
     const ofBackend = (item: { backend?: EmulatorBackendKind }) =>
       !params.backend || item.backend === params.backend
     const choiceGeneration =
@@ -104,6 +120,11 @@ export class RuntimeEmulatorAttach {
         ? await this.host.resolveEmulatorWorkspaceId(params.worktree)
         : undefined
       assertCurrent()
+      const tabs = this.host.getEmulatorTabs?.()
+      if (params.split && worktreeId && showsHostWindow && tabs) {
+        split = await resolveEmulatorTabSplit(tabs, worktreeId, params.split)
+        assertCurrent()
+      }
       let device = params.device
       if (!device && worktreeId) {
         // Another backend's session is someone else's (an agent's attach, say), streaming or not;
@@ -115,7 +136,7 @@ export class RuntimeEmulatorAttach {
         const active = await bridge.getReusableActiveForWorktree(worktreeId)
         assertCurrent()
         if (active) {
-          this.notify(worktreeId, active, params.focus)
+          notify(worktreeId, active, params.focus)
           return { attached: true, info: active }
         }
       }
@@ -168,7 +189,8 @@ export class RuntimeEmulatorAttach {
             configured:
               !params.backend && getEmulatorOpeningMode(settings) === 'specific'
                 ? (settings.mobileEmulatorDefaultDeviceUdid ?? undefined)
-                : undefined
+                : undefined,
+            isOccupied: (candidate) => bridge.isDeviceOccupiedByOther(worktreeId, candidate)
           }
         )
       }
@@ -183,7 +205,7 @@ export class RuntimeEmulatorAttach {
         assertCurrent()
         if (reusable) {
           remember()
-          this.notify(worktreeId, reusable, params.focus)
+          notify(worktreeId, reusable, params.focus)
           return { attached: true, info: reusable }
         }
         // An agent may have attached another backend since the check above; never switch it away.
@@ -220,7 +242,7 @@ export class RuntimeEmulatorAttach {
       assertCurrent()
       remember()
       if (worktreeId) {
-        this.notify(worktreeId, info, params.focus)
+        notify(worktreeId, info, params.focus)
       }
       return { attached: true, info }
     } finally {

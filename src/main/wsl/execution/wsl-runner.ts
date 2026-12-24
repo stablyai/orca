@@ -8,8 +8,9 @@ import { resolveWslInteropSpawnCwd } from './wsl-interop-spawn-directory'
 import { buildWslExecArgs } from '../../../shared/shell/wsl/wsl-login-shell-command'
 import { getWslGuestEnvironment, type WslGuestEnvironment } from './wsl-guest-environment'
 import { resolveWslExecutablePath } from './wsl-executable-path'
+import { signalWslDistroLaunched } from '../discovery/wsl-distro-launch-signal'
 
-/** Shared WSL argv/environment/payload rules; see docs/reference/wsl-command-execution.md. */
+/** Shared WSL argv/environment/payload rules; argv goes through buildWslExecArgs. */
 
 /** Choose login PATH needs explicitly; separating this from failure handling avoids contradictory lane/opt-out flags. */
 export type WslLoginPath =
@@ -86,10 +87,33 @@ function assertNotShellString(program: string): void {
 
 /** Always request UTF-8 for wsl.exe's own error messages; default UTF-16 would corrupt stderr even when guest output is ASCII (#9010). */
 function buildHostEnv(env: WslSpec['env']): NodeJS.ProcessEnv {
-  const merged: NodeJS.ProcessEnv = { ...process.env, ...env, WSL_UTF8: '1' }
-  // Exclude path-shaped variables from WSLENV translation or Windows values replace the guest's own paths.
+  const merged: NodeJS.ProcessEnv = { ...process.env }
+  if (process.platform === 'win32') {
+    const overridden = new Set([...Object.keys(env ?? {}), 'WSL_UTF8'].map((k) => k.toUpperCase()))
+    for (const key of Object.keys(merged)) {
+      const upper = key.toUpperCase()
+      if (overridden.has(upper)) {
+        delete merged[key]
+      } else if (key !== 'WSLENV' && upper === 'WSLENV') {
+        merged.WSLENV ??= merged[key]
+        delete merged[key]
+      }
+    }
+    const seenUpper = new Set<string>(['WSL_UTF8'])
+    for (const [key, value] of Object.entries(env ?? {})) {
+      const upper = key.toUpperCase()
+      if (!seenUpper.has(upper)) {
+        merged[key] = value
+        seenUpper.add(upper)
+      }
+    }
+    merged.WSL_UTF8 = '1'
+  } else {
+    Object.assign(merged, env, { WSL_UTF8: '1' })
+  }
+  // Exclude path-shaped and interop control variables from WSLENV translation.
   const crossable = Object.keys(env ?? {}).filter(
-    (key) => !['PATH', 'HOME', 'TMP', 'TEMP'].includes(key)
+    (key) => !['PATH', 'HOME', 'TMP', 'TEMP', 'WSLENV', 'WSL_UTF8'].includes(key.toUpperCase())
   )
   if (crossable.length > 0) {
     addWslEnvKeys(merged, crossable)
@@ -135,6 +159,29 @@ function buildGuestArgv(
   return withGuestCwd(spec.cwd, argv)
 }
 
+async function raceWithAbort<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T | null> {
+  if (!signal) {
+    return promise
+  }
+  if (signal.aborted) {
+    return null
+  }
+  let onAbort: (() => void) | undefined
+  try {
+    return await Promise.race([
+      promise,
+      new Promise<null>((resolve) => {
+        onAbort = () => resolve(null)
+        signal.addEventListener('abort', onAbort, { once: true })
+      })
+    ])
+  } finally {
+    if (onAbort) {
+      signal.removeEventListener('abort', onAbort)
+    }
+  }
+}
+
 /** Missing preferred login PATH is nonfatal: use distro defaults and return environmentResolved=false. */
 export async function runWslProcess(spec: WslSpec): Promise<WslResult> {
   if (spec.program !== undefined) {
@@ -143,15 +190,35 @@ export async function runWslProcess(spec: WslSpec): Promise<WslResult> {
   if (spec.cwd) {
     assertGuestPath(spec.cwd)
   }
+  const wantsEnvironment = spec.loginPath === 'preferred'
+  if (spec.signal?.aborted) {
+    return {
+      environmentResolved: !wantsEnvironment,
+      code: null,
+      stdout: '',
+      stderr: '',
+      timedOut: false,
+      outputTruncated: false
+    }
+  }
   const deadline = Date.now() + (spec.timeoutMs ?? DEFAULT_WSL_TIMEOUT_MS)
 
-  const wantsEnvironment = spec.loginPath === 'preferred'
   // Reserve at least half the remaining budget for the actual command; cap probing at 4s.
   const remainingForProbe = deadline - Date.now()
   const probeBudgetMs = Math.max(1, Math.min(4_000, Math.floor(remainingForProbe / 2)))
   const environment = wantsEnvironment
-    ? await getWslGuestEnvironment(spec.distro, probeBudgetMs)
+    ? await raceWithAbort(getWslGuestEnvironment(spec.distro, probeBudgetMs), spec.signal)
     : null
+  if (spec.signal?.aborted) {
+    return {
+      environmentResolved: !wantsEnvironment || environment !== null,
+      code: null,
+      stdout: '',
+      stderr: '',
+      timedOut: false,
+      outputTruncated: false
+    }
+  }
 
   // Never fall back to a blocking login shell after probe failure (#14288); use default PATH. Measure the complete argv including env before choosing transport.
   const argvForm = buildGuestArgv(environment, spec, 'argv')
@@ -181,8 +248,12 @@ export async function runWslProcess(spec: WslSpec): Promise<WslResult> {
     input: delivery === 'stdin' ? spec.script : spec.input,
     timeoutMs: remainingMs,
     maxOutputBytes: spec.maxOutputBytes,
-    signal: spec.signal
+    signal: spec.signal,
+    // Root-only kill leaves wsl.exe's Windows-side children (conhost) behind on a wedged distro.
+    terminationBarrier: true
   })
+  // Any run starts its distro; a background gate must stop holding "stopped" for it.
+  signalWslDistroLaunched(spec.distro)
 
   return {
     environmentResolved: !wantsEnvironment || environment !== null,

@@ -23,7 +23,7 @@ import { SettingsSection } from '../../settings/settings-screen-frame'
 import { radii } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
-import { MobileConnectorLogo } from '../MobileConnectorSourceIcon'
+import { MobileConnectorLogo } from './MobileConnectorSourceIcon'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { AppLogo } from './MobileBotComposio'
 import { useComposioCatalog } from './use-composio-catalog'
@@ -262,6 +262,7 @@ export function MobileBotAddConnector(props: {
                 const { name, line, icon } = copy[option.id]
                 return (
                   <ListRow
+                    emphasis="content"
                     key={option.id}
                     leading={icon}
                     title={name}
@@ -286,6 +287,7 @@ export function MobileBotAddConnector(props: {
                 const onBot = props.apps.added.has(app.id)
                 return (
                   <ListRow
+                    emphasis="content"
                     key={app.id}
                     leading={<AppLogoMark slug={app.id} />}
                     title={app.name}
@@ -310,6 +312,7 @@ export function MobileBotAddConnector(props: {
                 const own = curated.get(app.slug)
                 return (
                   <ListRow
+                    emphasis="content"
                     key={app.slug}
                     leading={<AppLogoMark slug={app.slug} />}
                     title={app.name}
@@ -342,7 +345,6 @@ export function MobileBotAddConnector(props: {
                 <ListRow
                   leading={null}
                   title={t('bots.apps.composio.browseAll', 'Browse Composio apps')}
-                  navigates
                   onPress={() => setBrowsing(true)}
                 />
               ) : null}

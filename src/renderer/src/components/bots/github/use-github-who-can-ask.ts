@@ -4,10 +4,10 @@ import { useBotHostLabel } from '../use-bot-host-label'
 import { useBotGitHubRead } from '@/lib/bot-github-state'
 import { botGitHubCalls } from '@/lib/bot-connector-host-calls'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import { botMembersFrom, gitHubMembersOf } from '../../../../../shared/bot-types'
+import { gitHubMembersOf } from '../../../../../shared/bot-types'
 import { gitHubLinkedAccounts } from '../../../../../shared/connector-bot-github-contract'
 import { CONNECTOR_CLIENT_LIMITS } from '../../../../../shared/connectors/connector-cloud-contract'
-import type { BotWhoCanAskService } from '../BotWhoCanAskList'
+import type { BotWhoCanAskService } from '../access/BotWhoCanAskList'
 import { botGitHubErrorMessage } from './bot-github-copy'
 
 /** A bot's GitHub row › People with access: the GitHub users the owner lets ask it, saved by numeric id.
@@ -37,10 +37,7 @@ export function useGitHubWhoCanAsk(
   )
   return useMemo(
     (): BotWhoCanAskService => ({
-      listed: (members) =>
-        installationId === undefined
-          ? botMembersFrom(members, 'github')
-          : gitHubMembersOf(members, installationId),
+      listed: (members) => gitHubMembersOf(members, installationId),
       stamp:
         installationId === undefined
           ? { source: 'github' }

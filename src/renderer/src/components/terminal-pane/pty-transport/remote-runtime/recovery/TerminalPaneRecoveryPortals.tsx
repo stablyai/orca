@@ -16,9 +16,15 @@ import {
 } from '../../recovery/server-outage/remote-server-notice-claims'
 import { useRetryPanesWhenWslHostReturns } from '../../recovery/wsl/use-wsl-host-return-retry'
 import { useCalmStatusReveal } from '@/runtime/hosts/connections/use-calm-status-reveal'
+import {
+  selectWslHostAwaitingUserConnect,
+  selectWslHostRefusingUntilReady
+} from '@/runtime/hosts/wsl/wsl-host-awaiting-user-connect'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { hasLeftoverServerFiles } from '@/runtime/hosts/wsl/wsl-host-set-aside'
 import { paneShowsWslHostStoppedCard } from '@/runtime/hosts/wsl/wsl-host-stopped-status'
-import { withoutWslHostStoppedLines } from '../../../../../../../shared/remote-runtime/wsl-hosts/wsl-host-stopped-message'
+import { withoutWslHostRefusalLines } from '../../../../../../../shared/remote-runtime/wsl-hosts/wsl-host-stopped-message'
 import { mapPaneTerminalErrors } from '../../../errors/terminal-error-accumulation'
 import type { TerminalPaneController } from '../../../controller/use-terminal-pane-controller'
 
@@ -33,20 +39,30 @@ const WslHostStoppedCard = lazy(() =>
   }))
 )
 
-/** Reconnect pairs refused servers, signs in SSH hosts awaiting credentials, or otherwise retries the pane. */
+const WslHostSetAsideCard = lazy(() =>
+  import('../../recovery/wsl/WslHostSetAsideCard').then((module) => ({
+    default: module.WslHostSetAsideCard
+  }))
+)
+
+/** Reconnect connects first a server that refused pairing or a WSL host waiting on the user's
+ *  Connect, signs in SSH hosts awaiting credentials, or otherwise retries the pane. */
 export function createPaneRecoveryReconnect(
   getTransport: () => PtyTransport | undefined,
-  pairingRefusedEnvironmentId: string | null,
+  connectFirstEnvironmentId: string | null,
   awaitingSignIn = false
 ): () => void {
   return () => {
     const retry = (): void => {
-      getTransport()?.retryRecovery?.()
+      const transport = getTransport()
+      // Why the wake first: Reconnect is the user's gesture, and only a wake fires a retry parked inside the automatic window.
+      transport?.wakeForUse?.()
+      transport?.retryRecovery?.()
     }
-    // Why connect first: it asks Orca to pair again, which a pane retry alone does not.
-    if (pairingRefusedEnvironmentId) {
+    // Why connect first: it pairs again, or makes the user's connect, which a pane retry alone does not.
+    if (connectFirstEnvironmentId) {
       void window.api.runtimeEnvironments
-        .connect({ selector: pairingRefusedEnvironmentId })
+        .connect({ selector: connectFirstEnvironmentId })
         .catch(() => undefined)
         .finally(retry)
       return
@@ -93,27 +109,38 @@ export function TerminalPaneRecoveryPortals({
   }, [pairingRefusedEnvironmentId])
   const ownerEnvironmentId = useWorkspaceRuntimeEnvironmentId(controller.worktreeId)
   // One subscription for both the card and the retry: one listener per mounted surface.
-  const ownerWslHost = useAppStore((state) =>
-    ownerEnvironmentId ? state.wslHostStatuses[ownerEnvironmentId] : undefined
+  const ownerWslHost = useAppStoreKey('wslHostStatuses', (wslHostStatuses) =>
+    ownerEnvironmentId ? wslHostStatuses[ownerEnvironmentId] : undefined
   )
   const stoppedWslDistro = ownerWslHost?.state === 'distro-stopped' ? ownerWslHost.distro : null
+  const distroToSetAside = hasLeftoverServerFiles(ownerWslHost) ? ownerWslHost?.distro : undefined
+  // Switch off: only the user's Connect makes a WSL host's first connect, so Reconnect asks for one.
+  const awaitingConnect = useAppStore((s) =>
+    selectWslHostAwaitingUserConnect(s, ownerEnvironmentId)
+  )
+  // Why not awaitingConnect: a pane refused while the host connects or after a failed Connect waits for Ready too.
+  const refusingUntilReady = useAppStore((s) =>
+    selectWslHostRefusingUntilReady(s, ownerEnvironmentId)
+  )
   const { setTerminalError, setTerminalErrorsByPaneId } = controller
   const ownerWslDistro = ownerWslHost?.distro ?? null
-  // Why scoped to this host's distro: a pane on another, still-stopped host keeps its line.
-  const clearStoppedHostErrors = useCallback(() => {
+  // Why scoped to this host's distro: a pane on another, still-refused host keeps its line.
+  const clearHostRefusalErrors = useCallback(() => {
     if (!ownerWslDistro) {
       return
     }
     const strip = (error: string): string | null =>
-      withoutWslHostStoppedLines(error, ownerWslDistro)
+      withoutWslHostRefusalLines(error, ownerWslDistro)
     setTerminalError((current) => (current === null ? null : strip(current)))
     setTerminalErrorsByPaneId((current) => mapPaneTerminalErrors(current, strip))
   }, [ownerWslDistro, setTerminalError, setTerminalErrorsByPaneId])
   useRetryPanesWhenWslHostReturns(
     ownerEnvironmentId,
     ownerWslHost?.state,
+    // A host held back by leftover files dead-ends its panes until it is ready too.
+    refusingUntilReady || distroToSetAside !== undefined,
     paneTransportsRef,
-    clearStoppedHostErrors
+    clearHostRefusalErrors
   )
   const retryingOutageEnvironmentId = useRetryingOutageEnvironmentId(controller.worktreeId)
   const isolated = controller.isolatedPaneKey !== null
@@ -130,6 +157,7 @@ export function TerminalPaneRecoveryPortals({
     !wslHostUnavailable &&
     // Why: "retrying automatically" would be false; each pane offers Start instead.
     stoppedWslDistro === null &&
+    distroToSetAside === undefined &&
     pairingRefusedEnvironmentId === null
   const serverDown = retryingOutageEnvironmentId !== null
   const notice = useRemoteServerNoticeClaim(ownerEnvironmentId, serverDown, canSpeak)
@@ -174,7 +202,7 @@ export function TerminalPaneRecoveryPortals({
           : ownerEnvironmentId
         const onReconnect = createPaneRecoveryReconnect(
           () => paneTransportsRef.current.get(pane.id),
-          pairingRefusedEnvironmentId,
+          pairingRefusedEnvironmentId ?? (awaitingConnect ? ownerEnvironmentId : null),
           awaitingSignIn
         )
         // Why with or without a recovery: a stopped distro's pane is dead either way, and only Start revives it.
@@ -198,6 +226,24 @@ export function TerminalPaneRecoveryPortals({
             </Suspense>,
             pane.container,
             `wsl-host-stopped-${pane.id}`
+          )
+        }
+        if (
+          distroToSetAside !== undefined &&
+          ownerEnvironmentId !== null &&
+          paneShowsWslHostStoppedCard({
+            wslHostUnavailable: wslHostUnavailable !== null,
+            stoppedWslDistro: distroToSetAside,
+            ownerEnvironmentId,
+            paneEnvironmentId
+          })
+        ) {
+          return createPortal(
+            <Suspense fallback={null}>
+              <WslHostSetAsideCard environmentId={ownerEnvironmentId} distro={distroToSetAside} />
+            </Suspense>,
+            pane.container,
+            `wsl-host-set-aside-${pane.id}`
           )
         }
         // Why mounted with no recovery: the banner's minimum time and hold outlive the recovery itself.

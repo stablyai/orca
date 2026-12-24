@@ -1,0 +1,54 @@
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { expect, it, vi } from 'vitest'
+import {
+  configureRemoteAiVaultSessionDelete,
+  getRemoteAiVaultSessionDeleteDeps,
+  removeAiVaultSessionPathPermanently
+} from './ai-vault-remote-delete-registry'
+import { deleteHostAiVaultSessionsPermanently } from './host-session-delete'
+
+it('invalidates an already deleted transcript when the next safety check aborts', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'orca-transcript-cancel-'))
+  vi.stubEnv('CLAUDE_CONFIG_DIR', root)
+  const project = join(root, 'projects', 'example')
+  mkdirSync(project, { recursive: true })
+  const first = join(project, '00000001-0000-4000-8000-000000000000.jsonl')
+  const second = join(project, '00000002-0000-4000-8000-000000000000.jsonl')
+  writeFileSync(first, '{}\n')
+  writeFileSync(second, '{}\n')
+  const previousDeps = getRemoteAiVaultSessionDeleteDeps()
+  const invalidated: string[] = []
+  configureRemoteAiVaultSessionDelete({
+    removePath: removeAiVaultSessionPathPermanently,
+    invalidateBackgroundCache: async (paths) => {
+      invalidated.push(...paths)
+    }
+  })
+  const abort = new AbortController()
+  try {
+    const result = deleteHostAiVaultSessionsPermanently(
+      [
+        { agent: 'claude', filePath: first },
+        { agent: 'claude', filePath: second }
+      ],
+      async ({ filePath }) => {
+        if (filePath === second) {
+          abort.abort()
+          abort.signal.throwIfAborted()
+        }
+        return true
+      },
+      abort.signal
+    )
+    await expect(result).rejects.toMatchObject({ name: 'AbortError' })
+    expect(existsSync(first)).toBe(false)
+    expect(existsSync(second)).toBe(true)
+    expect(invalidated).toEqual([first])
+  } finally {
+    configureRemoteAiVaultSessionDelete(previousDeps)
+    vi.unstubAllEnvs()
+    rmSync(root, { recursive: true, force: true })
+  }
+})

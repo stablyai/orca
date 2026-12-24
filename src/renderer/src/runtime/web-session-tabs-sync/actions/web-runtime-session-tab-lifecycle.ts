@@ -29,6 +29,7 @@ import {
 } from '../navigation/web-session-focus-intent'
 import { WEB_SESSION_TAB_RPC_TIMEOUT_MS } from './web-session-tab-rpc-timeout'
 import { toHostSessionTabId } from '../../../../../shared/workspace-layout/terminal-surface-id'
+import { errorMessage } from '../../../../../shared/errors/error-message'
 import {
   captureRuntimeEnvironmentCall,
   captureWebSessionIntentOwner,
@@ -194,7 +195,7 @@ async function callWebRuntimeSessionTabMethod(
     return 'failed'
   }
 
-  // Switch point: frames draw this workspace's tabs and focus, so the mirror's intent ledgers skip it.
+  // Frames draw this workspace's tabs and focus, so the mirror's intent ledgers skip it.
   const frameDrawn = isServerFrameDrawnWorkspace(environmentId, args.worktreeId)
   const immediateHostTabId = toHostSessionTabId(args.tabId)
   // The host's id for this tab; a frame-drawn close that never arrived is held under it for replay.
@@ -208,9 +209,8 @@ async function callWebRuntimeSessionTabMethod(
   try {
     const { resolveHostSessionTabIdForWebSessionTab } =
       await import('../identity/tracking-mappings')
-    const state = useAppStore.getState()
     const hostTabId =
-      resolveHostSessionTabIdForWebSessionTab(state, {
+      resolveHostSessionTabIdForWebSessionTab({
         environmentId,
         worktreeId: args.worktreeId,
         tabId: args.tabId
@@ -320,7 +320,7 @@ async function callWebRuntimeSessionTabMethod(
     }
     console.warn(
       `[web-runtime-session] failed to ${isClose ? 'close' : 'activate'} tab:`,
-      error instanceof Error ? error.message : String(error)
+      errorMessage(error)
     )
     return hostHasNoSuchTab ? 'unknown-tab' : 'failed'
   }

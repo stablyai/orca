@@ -61,11 +61,14 @@ vi.mock('./MobileBotAddToolPage', () => ({ MobileBotAddToolPage: () => null }))
 vi.mock('./MobileBotEditToolPage', () => ({ MobileBotEditToolPage: () => null }))
 vi.mock('./MobileBotToolSignInPage', () => ({ MobileBotToolSignInPage: () => null }))
 vi.mock('./MobileBotHostMcpServersRow', () => ({ MobileBotHostMcpServersRow: () => null }))
-vi.mock('../MobileBotSettingsOffline', () => ({ MobileBotSettingsOffline: () => null }))
+vi.mock('../settings/MobileBotSettingsOffline', () => ({ MobileBotSettingsOffline: () => null }))
 vi.mock('../../host-screen/workspace-options/workspace-option-rows', () => ({
   DrillRow: () => null
 }))
 vi.mock('../../components/sheets/ConfirmModal', () => ({ ConfirmContent: () => null }))
+vi.mock('../../components/bottom-drawer/BottomDrawer', () => ({
+  PushLevels: ({ children }: { children: unknown }) => children
+}))
 vi.mock('../../host-update-notice/HostUpdateNotice', () => ({ HostUpdateNotice: () => null }))
 
 vi.mock('lucide-react-native', () => ({

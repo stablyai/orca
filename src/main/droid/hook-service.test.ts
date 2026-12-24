@@ -11,13 +11,13 @@ vi.mock('node:os', async () => {
   return { ...actual, homedir: homedirMock }
 })
 
-import { isPlainObject } from '../agent-hooks/installation/configuration/hooks-json-read'
 import { createManagedCommandMatcher } from '../agent-hooks/installation/commands/managed-hook-command-matching'
 import { wrapPosixHookCommand } from '../agent-hooks/installation/commands/posix-hook-command'
 import { wrapRuntimeHomeHookCommand } from '../agent-hooks/installation/commands/runtime-home-hook-command'
 import { wrapWindowsHookCommand } from '../agent-hooks/installation/commands/windows-hook-command'
 import { droidHookService } from './hook-service'
 import { localDiskSftp } from '../agent-hooks/installation/remote/local-disk-sftp.test-fixture'
+import { isPlainRecord } from '../../shared/validation/plain-record'
 
 const EVENTS = [
   'Notification',
@@ -36,7 +36,7 @@ function readJson(path: string): Record<string, unknown> {
 }
 
 function managedEvents(events: unknown): string[] {
-  return Object.entries(isPlainObject(events) ? events : {})
+  return Object.entries(isPlainRecord(events) ? events : {})
     .filter(([, definitions]) => JSON.stringify(definitions).includes('droid-hook.'))
     .map(([event]) => event)
     .sort()
@@ -55,9 +55,11 @@ describe('Droid managed hooks', () => {
     settingsPath = join(factoryDir, 'settings.json')
     mkdirSync(factoryDir, { recursive: true })
     homedirMock.mockReturnValue(home)
+    vi.stubEnv('FACTORY_HOME_OVERRIDE', '')
   })
 
   afterEach(() => {
+    vi.unstubAllEnvs()
     rmSync(home, { recursive: true, force: true })
   })
 
@@ -378,5 +380,38 @@ describe('Droid managed hooks', () => {
     expect(readJson(hooksPath)).toEqual({
       Stop: [{ hooks: [{ type: 'command', command: `user-rev-${revision}` }] }]
     })
+  })
+
+  it('installs managed hooks under an absolute FACTORY_HOME_OVERRIDE', () => {
+    const override = join(home, 'factory-home')
+    const overrideFactory = join(override, '.factory')
+    const overrideSettings = join(overrideFactory, 'settings.json')
+    const overrideHooks = join(overrideFactory, 'hooks.json')
+    mkdirSync(overrideFactory, { recursive: true })
+    writeFileSync(overrideSettings, JSON.stringify({ hooks: { PreToolUse: USER_GUARD } }))
+    writeFileSync(overrideHooks, JSON.stringify({ Stop: USER_STOP }))
+    vi.stubEnv('FACTORY_HOME_OVERRIDE', override)
+
+    expect(droidHookService.install()).toMatchObject({
+      state: 'installed',
+      configPath: overrideSettings
+    })
+    expect(managedEvents(readJson(overrideSettings).hooks)).toEqual(EVENTS)
+    expect(managedEvents(readJson(overrideHooks))).toEqual(['Stop'])
+    expect(existsSync(settingsPath)).toBe(false)
+    expect(existsSync(hooksPath)).toBe(false)
+  })
+
+  it('installs into ~/.factory when FACTORY_HOME_OVERRIDE is relative', () => {
+    writeFileSync(settingsPath, JSON.stringify({ hooks: { PreToolUse: USER_GUARD } }))
+    vi.stubEnv('FACTORY_HOME_OVERRIDE', 'relative/factory')
+
+    expect(droidHookService.install()).toMatchObject({
+      state: 'installed',
+      configPath: settingsPath
+    })
+    expect(managedEvents(readJson(settingsPath).hooks)).toEqual(EVENTS)
+    expect(existsSync(hooksPath)).toBe(false)
+    expect(existsSync(join(process.cwd(), 'relative', 'factory', '.factory'))).toBe(false)
   })
 })

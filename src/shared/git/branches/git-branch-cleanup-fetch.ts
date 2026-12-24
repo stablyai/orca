@@ -72,6 +72,9 @@ export async function refreshBranchCleanupTargetRefs(
   runGit: GitBranchCleanupExec,
   targetRefs: readonly string[]
 ): Promise<string[]> {
+  if (targetRefs.length === 0) {
+    return []
+  }
   let remotes: string[]
   try {
     remotes = (await runGit(['remote'])).stdout

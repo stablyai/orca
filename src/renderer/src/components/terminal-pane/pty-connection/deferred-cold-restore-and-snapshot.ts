@@ -1,4 +1,3 @@
-import { paneResumeRecord } from './startup/pane-resume-record'
 import { useAppStore } from '@/store/index'
 import type { PtyReplayDataMeta } from '../pty-transport/pty-transport-types'
 import { INITIAL_MODE_2031_REPLY_SCAN_STATE } from '../../../../../shared/terminal/protocol/queries/terminal-color-scheme-protocol'
@@ -7,7 +6,6 @@ import { executeTerminalStartupCommandPaste } from '../input/paste/terminal-star
 import { resolveTerminalPasteRuntime } from '../input/paste/terminal-paste-runtime'
 import { CLIENT_PLATFORM } from '@/lib/workspace/creation/new-workspace'
 import { recordPaneWakeThroughLayoutOwner } from '@/store/terminals/sleep/terminal-sleep-layout-owner'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 
 import { shouldKeepHiddenStartupRendererQueriesLive } from './output/hidden-startup-renderer-query'
 import { createForegroundImmediateBudget } from './output/foreground-output-budgets'
@@ -22,6 +20,11 @@ import { bindStartFreshSpawn } from './spawn/fresh-spawn-start'
 
 import { bindFreshSpawnFollowReset } from './output/fresh-spawn-follow-reset'
 import { bindReplacedProcessInputModes } from './output/replaced-process-input-modes'
+import {
+  cancelPaneStartIfNeeded,
+  holdsDeletedWorkspaceRestore,
+  runRequestedPaneWake
+} from './spawn/deferred-spawn-release'
 import { deferHiddenAgentResume } from './spawn/hidden-agent-resume-deferral'
 import { attachToMainResumedSleepPane, mainResumedSleepPane } from './spawn/main-resumed-sleep-pane'
 import { startPaneThroughMainThenAttach } from './spawn/main-pane-start-request'
@@ -61,42 +64,10 @@ export function bindDeferredColdRestoreAndSnapshot(session: ConnectPanePtySessio
       return
     }
     const state = useAppStore.getState()
-    if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-      if (!startup.useLiveEntry && startup.sleepingRecordEntry) {
-        recordPaneWakeThroughLayoutOwner(state, session.deps.worktreeId, session.cacheKey)
-        session.clearSleepingRecordProviderDuplicates(state, startup.sleepingRecordEntry)
-      }
-      return
-    }
-    const captured = startup.sleepingRecordEntry
-    if (captured && state.sleepingAgentSessionsByPaneKey[captured.paneKey] !== captured.record) {
-      return
-    }
-    if (!captured && startup.useLiveEntry) {
-      const expected = startup.resumeSource?.expectedStatus
-      const current = state.agentStatusByPaneKey.get(session.cacheKey)
-      if (
-        !expected ||
-        current?.updatedAt !== expected.receivedAt ||
-        current.stateStartedAt !== expected.stateStartedAt
-      ) {
-        return
-      }
-    }
-    // Spawn proves a PTY exists, not that the agent has replaced its resume identity.
-    const record = paneResumeRecord(session, startup)
-    if (record) {
-      state.rememberSleepingAgentSession(
-        record,
-        captured && captured.paneKey === session.cacheKey ? captured.record : undefined
-      )
-    }
+
     if (!startup.useLiveEntry && startup.sleepingRecordEntry) {
-      session.clearSleepingRecordProviderDuplicates(
-        useAppStore.getState(),
-        startup.sleepingRecordEntry,
-        session.cacheKey
-      )
+      recordPaneWakeThroughLayoutOwner(state, session.deps.worktreeId, session.cacheKey)
+      session.clearSleepingRecordProviderDuplicates(state, startup.sleepingRecordEntry)
     }
   }
   session.mergeStartupEnvWithPaneIdentity = (
@@ -117,14 +88,17 @@ export function bindDeferredColdRestoreAndSnapshot(session: ConnectPanePtySessio
     options: FreshSpawnOptions = {},
     automatic?: boolean
   ): Promise<string | null> => {
-    if (startup?.resumeSource?.cancelled) {
+    if (cancelPaneStartIfNeeded(session, startup, 'attach')) {
       return Promise.resolve(null)
     }
     const mainPane = mainResumedSleepPane(session, startup)
-    if (mainPane && startup?.sleepingRecordEntry) {
+    if (mainPane && startup?.sleepingRecordEntry && !holdsDeletedWorkspaceRestore(session)) {
       return attachToMainResumedSleepPane(session, mainPane, startup, options, automatic)
     }
     return startPaneThroughMainThenAttach(session, () => {
+      if (cancelPaneStartIfNeeded(session, startup)) {
+        return Promise.resolve(null)
+      }
       session.applyColdRestoreAgentResumeStartup(startup)
       return session.startFreshSpawn(startup, options)
     })
@@ -132,10 +106,14 @@ export function bindDeferredColdRestoreAndSnapshot(session: ConnectPanePtySessio
   session.startFreshColdRestoreAgentResume = (
     startup: ColdRestoreAgentResumeStartup | null = session.buildColdRestoreAgentResumeStartup(),
     options: FreshSpawnOptions = {}
-  ): Promise<string | null> =>
-    deferHiddenAgentResume(session, startup)
-      ? Promise.resolve(null)
-      : session.spawnColdRestoreAgentResume(startup, options)
+  ): Promise<string | null> => {
+    const deferred = deferHiddenAgentResume(session, startup)
+    const resume = () => session.spawnColdRestoreAgentResume(startup, options)
+    if (deferred === 'requested') {
+      return runRequestedPaneWake(session, resume)
+    }
+    return deferred ? Promise.resolve(null) : resume()
+  }
   // Visibility wake runs from the outer binding after this deferred-connect closure returns.
   session.wakeHibernatedAgentPane = () => session.spawnColdRestoreAgentResume()
   const isStartupPasteTargetCurrent = (ptyId: string | null): boolean =>
@@ -226,7 +204,6 @@ export function bindDeferredColdRestoreAndSnapshot(session: ConnectPanePtySessio
   ): void => {
     session.pendingReplayData = {
       data,
-      clearBeforeReplay: meta.clearBeforeReplay !== false,
       ptyId: session.transport.getPtyId(),
       generation: (session.replayPayloadGeneration += 1),
       streamGeneration,

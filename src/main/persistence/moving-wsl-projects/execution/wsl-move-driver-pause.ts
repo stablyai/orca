@@ -4,12 +4,17 @@
  * terminal opened in between refuses the move rather than being slept without its folder.
  */
 import type { WslMoveRefusal } from '../../../../shared/wsl-move/wsl-move-driver-types'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import type { WslMoveDriverDeps, WslMoveTerminalScope } from './wsl-move-driver-ports'
 import { refusal } from './wsl-move-driver-plan'
 import type { WslMoveRestoreHintPane } from '../terminal-state/wsl-move-restore-hints'
 import { assessWslMoveTerminals } from '../quiescence/wsl-move-terminal-gate'
 import { withSleptSessionPanes } from '../terminal-state/wsl-move-slept-scrollback'
-import { sleepUntilPaused } from '../quiescence/wsl-move-quiesce'
+import { pauseUnlessChatsWork } from '../quiescence/wsl-move-quiesce'
+import {
+  wslMovePauseErrorReason,
+  wslMovePauseFailedReasons
+} from '../quiescence/wsl-move-pause-refusal'
 
 const sessionsOf = (panes: readonly WslMoveRestoreHintPane[]): string =>
   JSON.stringify(panes.map((pane) => pane.sessionId).sort())
@@ -31,7 +36,10 @@ export async function pauseWslMoveScope(
   // Read before Sleep, since a slept pane no longer names its session; and unchanged since the gate.
   const panes = deps.listPanes(scope)
   if (sessionsOf(panes) !== sessionsOf(before)) {
-    return refusal('wsl_move_pause_failed', { detail: 'terminals-changed' })
+    return refusal('wsl_move_pause_failed', {
+      detail: 'terminals-changed',
+      pauseReason: 'terminals_changed'
+    })
   }
   // Bash on the bridge reports no folder; once slept, its shell is gone and so is the folder.
   const cwds = await (deps.shellCwds?.(panes) ?? Promise.resolve(new Map<string, string>())).catch(
@@ -42,10 +50,20 @@ export async function pauseWslMoveScope(
     return shellCwd ? { ...pane, shellCwd } : pane
   })
   try {
-    const failedWorktreeIds = await sleepUntilPaused(deps.quiesce, scope.workspaceIds)
+    const { slept, blockers } = await pauseUnlessChatsWork(deps.quiesce, scope.workspaceIds, () =>
+      deps.gateInputs(scope)
+    )
+    const { failedWorktreeIds, pauseReason } = slept
+    if (blockers.length > 0) {
+      return refusal('wsl_move_terminals_blocked', { blockers })
+    }
     // Panes slept before the move too, so their folders reach the restore hints, not only history.
     return failedWorktreeIds.length > 0
-      ? refusal('wsl_move_pause_failed', { detail: 'sleep-failed' })
+      ? refusal('wsl_move_pause_failed', {
+          detail: 'sleep-failed',
+          reasons: wslMovePauseFailedReasons(failedWorktreeIds),
+          ...(pauseReason ? { pauseReason } : {})
+        })
       : {
           panes: withSleptSessionPanes(
             withCwds,
@@ -53,8 +71,10 @@ export async function pauseWslMoveScope(
           )
         }
   } catch (error) {
+    const detail = errorMessage(error)
     return refusal('wsl_move_pause_failed', {
-      detail: error instanceof Error ? error.message : String(error)
+      detail,
+      pauseReason: wslMovePauseErrorReason(detail)
     })
   }
 }

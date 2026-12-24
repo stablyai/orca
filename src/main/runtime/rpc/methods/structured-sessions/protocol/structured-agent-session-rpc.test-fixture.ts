@@ -20,7 +20,6 @@ import type { RpcAnyMethodDeclaration, RpcContext, RpcResponse } from '../../../
 import { RpcDispatcher } from '../../../dispatcher'
 import { STRUCTURED_AGENT_SESSION_METHODS } from '../structured-agent-session'
 import { recordingStructuredAgentSessionLogger } from '../../../../../native-chat/agent-session-wire/host/testing/structured-agent-session-logger.test-fixture'
-import { resetStructuredAgentSessionClosesBeforeCreateForTests } from '../creation/structured-agent-session-close-before-create'
 // Share one dispatcher harness; repopulate stable hostCalls/runtimeCalls objects per test so imports keep their identities.
 
 export const hostCalls: Record<string, ReturnType<typeof vi.fn>> = {}
@@ -140,8 +139,14 @@ export function dispatcher(
 ): RpcDispatcher {
   reset(runtimeCalls)
   Object.assign(runtimeCalls, {
+    // Switch-on layout-write methods answer through the runtime; no frames here.
+    answerLayoutWrite: vi.fn(async (request: () => Promise<object>) => ({
+      ...(await request()),
+      frameSeq: 0
+    })),
     getStructuredAgentSessionCreateSupport: vi.fn(async () => ({ supported: true })),
     structuredAgentSessionLaunchSeedOptions: vi.fn(() => undefined),
+    openAgentSessionRecordStore: vi.fn(async () => ({})),
     resolveStructuredAgentSessionCreateIntent: vi.fn(async (params) => ({
       envelope: params.envelope,
       location: {
@@ -166,6 +171,9 @@ export function dispatcher(
     currentLocalStructuredSessionPresentation: vi.fn(() => null),
     captureStructuredAgentSessionPresentation: vi.fn(() => ({ raw: null, saved: [] })),
     removeCapturedStructuredSessionSavedTabs: vi.fn(),
+    chatTabPerson: vi.fn(() => 'owner' as const),
+    chatTabPeople: vi.fn(() => ['owner' as const]),
+    closeChatTabs: vi.fn(async () => ({ hostList: true })),
     publishStructuredAgentSessionTab: vi.fn<OrcaRuntimeService['publishStructuredAgentSessionTab']>(
       async (input) => input.capture?.({ tableId: null, presentation: { raw: null, saved: [] } })
     )
@@ -194,7 +202,7 @@ export async function call(
   params: unknown,
   client?: Pick<
     RpcContext,
-    'clientId' | 'connectionId' | 'clientKind' | 'clientCapabilities' | 'signal'
+    'clientId' | 'connectionId' | 'clientKind' | 'clientCapabilities' | 'callerScope' | 'signal'
   >,
   runtimeOverrides: Record<string, unknown> = {},
   methods?: readonly RpcAnyMethodDeclaration[]
@@ -225,13 +233,6 @@ export async function openStream(
     client
   )
   return replies
-}
-
-/** Every suite wants the same lifecycle: a fresh stub per test, no host left installed. */
-export function installStructuredHostStub(): void {
-  // A switch-on close remembers the session, refusing its later create; each test starts clean.
-  resetStructuredAgentSessionClosesBeforeCreateForTests()
-  setStructuredAgentSessionHost(hostStub())
 }
 
 export const clearStructuredHostStub = (): void => setStructuredAgentSessionHost(null)

@@ -1,9 +1,14 @@
-import '../pairing/pairing'
+import { pairedTeammateViewAuth } from '../pairing/paired-teammate-views'
 import { PAIRING_OFFER_VERSION, type PairingOffer } from '../pairing/mobile-relay-pairing-offer'
 import {
   pairedRuntimeConnectionFromOffer,
   type PairedRuntimeConnection
 } from '../pairing/paired-runtime-connection'
+import {
+  isRuntimeRelayEndpoint,
+  redactRuntimeRelayEndpoint
+} from '../pairing/runtime-relay-endpoint'
+import { sharedHostConnection } from '../pairing/shared-host-keys'
 import type { WslHostServerStop } from '../wsl-hosts/wsl-host-types'
 import {
   KnownRuntimeEnvironmentSchema,
@@ -52,9 +57,11 @@ export type PublicKnownRuntimeEnvironment = Omit<KnownRuntimeEnvironment, 'endpo
   endpoints: PublicRuntimeAccessEndpoint[]
   /** Digest of the host's persisted E2EE public key, which its pairing handshake proves. */
   hostKeyFingerprint?: string
+  /** Orchestration peer fingerprint (base64url SHA-256 of raw host public key bytes) for direct pairings. */
+  peerFingerprint?: string
 }
 
-/** `serverStop` only for a host whose owning service stops a server (a WSL host, E11). */
+/** `serverStop` only for a host whose owning service stops a server (a WSL host). */
 export type RuntimeEnvironmentRemoval = {
   removed: PublicKnownRuntimeEnvironment
   serverStop?: WslHostServerStop
@@ -66,7 +73,10 @@ export function redactRuntimeEnvironment(
   return {
     ...environment,
     endpoints: environment.endpoints.map(
-      ({ deviceToken: _deviceToken, publicKeyB64: _key, ...rest }) => rest
+      ({ deviceToken: _deviceToken, publicKeyB64: _key, ...rest }) => ({
+        ...rest,
+        endpoint: redactRuntimeRelayEndpoint(rest.endpoint)
+      })
     )
   }
 }
@@ -77,6 +87,7 @@ export function createEnvironmentFromPairingOffer(args: {
   now: number
   offer: PairingOffer
   runtimeId?: string | null
+  hostPlatform?: NodeJS.Platform
   source?: RuntimeEnvironmentSource
   connectionDependency?: 'ssh-tunnel'
 }): KnownRuntimeEnvironment {
@@ -90,6 +101,7 @@ export function createEnvironmentFromPairingOffer(args: {
     ...(args.offer.pairedDeviceId ? { pairedDeviceId: args.offer.pairedDeviceId } : {}),
     lastUsedAt: null,
     runtimeId: args.runtimeId ?? null,
+    ...(args.hostPlatform ? { hostPlatform: args.hostPlatform } : {}),
     ...(args.source ? { source: args.source } : {}),
     ...(args.connectionDependency ? { connectionDependency: args.connectionDependency } : {}),
     endpoints: [
@@ -137,6 +149,29 @@ export function runtimePairingRepairRoute(
   return isRepairableWithAccessLink(environment) ? 'access-link' : 'connect'
 }
 
+/** Paired by the user with an access link and reached directly: a refusal there is fixed by a new link. Relay keeps Retry. */
+export function isDirectUserPairedRuntimeEnvironment(
+  environment: Pick<
+    PublicKnownRuntimeEnvironment,
+    'source' | 'orcadDeployment' | 'endpoints' | 'preferredEndpointId'
+  >
+): boolean {
+  if (runtimePairingRepairRoute(environment) !== 'access-link') {
+    return false
+  }
+  const endpoint =
+    environment.endpoints.find((entry) => entry.id === environment.preferredEndpointId) ??
+    environment.endpoints[0]
+  return endpoint !== undefined && !isRuntimeRelayEndpoint(endpoint.endpoint)
+}
+
+export function canRecheckPairedRuntimeOnSend(environment: PublicKnownRuntimeEnvironment): boolean {
+  return (
+    environment.connectionDependency !== 'ssh-tunnel' &&
+    isDirectUserPairedRuntimeEnvironment(environment)
+  )
+}
+
 /** A WSL distro added as a host; keyed by its deployment record's kind, never by its name. */
 export function isWslHostRuntimeEnvironment<
   T extends { orcadDeployment?: OrcadDeploymentLink | null }
@@ -157,7 +192,7 @@ export function isListedRemoteServer(
 type PreferredEndpointSource = Pick<
   KnownRuntimeEnvironment,
   'name' | 'endpoints' | 'preferredEndpointId' | 'pairedDeviceId'
->
+> & { id?: string }
 
 export function preferredEndpoint(environment: PreferredEndpointSource) {
   const endpoint =
@@ -173,12 +208,19 @@ export function getPreferredPairedRuntimeConnection(
   environment: PreferredEndpointSource
 ): PairedRuntimeConnection {
   const endpoint = preferredEndpoint(environment)
-  return pairedRuntimeConnectionFromOffer({
-    endpoint: endpoint.endpoint,
-    deviceToken: endpoint.deviceToken,
-    publicKeyB64: endpoint.publicKeyB64,
-    pairedDeviceId: environment.pairedDeviceId
-  })
+  const connection =
+    sharedHostConnection(endpoint, environment.pairedDeviceId) ??
+    pairedRuntimeConnectionFromOffer({
+      endpoint: endpoint.endpoint,
+      deviceToken: endpoint.deviceToken,
+      publicKeyB64: endpoint.publicKeyB64,
+      pairedDeviceId: environment.pairedDeviceId
+    })
+  // The owner's paired device viewing a teammate's workspace names it on its own connection there.
+  const teammateView = pairedTeammateViewAuth(environment.id)
+  return teammateView && connection.credential.kind === 'token'
+    ? { ...connection, credential: { ...connection.credential, teammateView } }
+    : connection
 }
 
 export function getPreferredPairingOffer(environment: PreferredEndpointSource): PairingOffer {

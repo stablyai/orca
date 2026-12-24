@@ -1,6 +1,6 @@
-import type { EditorGet, EditorSet } from '../types/editor-set-get'
 import type { EditorSlice } from '../types/editor-slice'
 import { translate } from '@/i18n/i18n'
+import { checkRunDetailsReadError } from '@/store/github/checks/check-run-details-read-error'
 import {
   buildCheckRunDetailsTabId,
   createCheckRunDetailsRequestId,
@@ -10,22 +10,22 @@ import {
 } from '@/components/editor/check-details/actions/check-run-details-tab'
 import { isSameGitLabProjectRef } from '../../../../../../shared/gitlab/gitlab-project-ref'
 import type { OpenCheckRunDetailsState } from '../../../../../../shared/editor/views/editor-tab-view-types'
-import { loadGitLabJobLogDetails } from '@/runtime/repository-gitlab/gitlab-job-trace-client'
 import { forgeOwnerHostIdForWorkspace } from '@/runtime/source-control/forge/forge-credential-target'
 import type { OpenFile } from '../types/open-file'
 import { openWorkspaceEditorItem } from '../tabs/workspace-editor-item'
 import { reconcileCheckDetailsReadingCache } from '@/components/editor/check-details/reading/check-details-reading-cache'
 import {
   findCheckRequestTabId,
-  findCheckRunDetailsOwner,
+  captureCheckRunReload,
   getCheckRunDetailsOwnerScope,
   isSameCheckRunDetailsOwner,
   resolveCheckRunDetailsOwnership
 } from './check-run-details-owner'
+import type { AppStoreGet, AppStoreSet } from '../../../types'
 
 export function createCheckRunDetailsActions(
-  set: EditorSet,
-  get: EditorGet
+  set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<
   EditorSlice,
   'openCheckRunDetails' | 'patchOpenCheckRunDetails' | 'reloadOpenCheckRunDetailsTab'
@@ -224,13 +224,12 @@ export function createCheckRunDetailsActions(
       patchCheckRunDetailsTab(id, contextKey, check, state)
     },
 
-    reloadOpenCheckRunDetailsTab: async (fileId) => {
-      const state = get()
-      const file = state.openFiles.find((candidate) => candidate.id === fileId)
-      const checkRunDetails = file?.checkRunDetails
-      if (!file || file.mode !== 'check-details' || !checkRunDetails) {
+    reloadOpenCheckRunDetailsTab: async (fileId, options) => {
+      const target = captureCheckRunReload(get(), fileId)
+      if (!target) {
         return
       }
+      const { checkRunDetails, owner } = target
       const { contextKey, check } = checkRunDetails
       const requestId = createCheckRunDetailsRequestId()
       const patch = (next: CheckRunDetailsTabPatch): void => {
@@ -246,7 +245,6 @@ export function createCheckRunDetailsActions(
           requestId
         })
       }
-      const owner = findCheckRunDetailsOwner(state, file)
       const worktree = owner?.worktree
       const repo = owner?.repo
       if (!repo?.path) {
@@ -268,14 +266,17 @@ export function createCheckRunDetailsActions(
         const repoOwnerExecutionHostId = forgeOwnerHostIdForWorkspace(repo, worktree)
         // GitLab jobs require GitLab trace; GitHub check-runs returns null and blanks the refreshed tab.
         const details = check.gitlabJobId
-          ? await loadGitLabJobLogDetails({
-              repoPath: repo.path,
-              repoId: repo.id,
-              repoOwnerExecutionHostId,
-              check,
-              // Why: a fork MR's job lives in the source project, not the repo's own.
-              projectRef: checkRunDetails.gitlabProjectRef ?? null
-            })
+          ? await import('@/runtime/repository-gitlab/gitlab-job-trace-client').then(
+              ({ loadGitLabJobLogDetails }) =>
+                loadGitLabJobLogDetails({
+                  repoPath: repo.path,
+                  repoId: repo.id,
+                  repoOwnerExecutionHostId,
+                  check,
+                  // Why: a fork MR's job lives in the source project, not the repo's own.
+                  projectRef: checkRunDetails.gitlabProjectRef ?? null
+                })
+            )
           : await get().fetchPRCheckDetails(
               repo.path,
               {
@@ -285,7 +286,11 @@ export function createCheckRunDetailsActions(
                 url: check.url,
                 prRepo: checkRunDetails.githubRepository ?? null
               },
-              { repoId: repo.id, repoOwnerExecutionHostId }
+              {
+                repoId: repo.id,
+                repoOwnerExecutionHostId,
+                ...(options?.wakeWslDistro ? { wakeWslDistro: true } : {})
+              }
             )
         patch({
           details,
@@ -297,15 +302,8 @@ export function createCheckRunDetailsActions(
                 'No details are available for this check.'
               )
         })
-      } catch {
-        patch({
-          details: null,
-          loading: false,
-          error: translate(
-            'auto.store.slices.editor.checkRunDetailsLoadFailed',
-            'Failed to load check details.'
-          )
-        })
+      } catch (error) {
+        patch({ details: null, loading: false, error: checkRunDetailsReadError(error).message })
       }
     }
   }

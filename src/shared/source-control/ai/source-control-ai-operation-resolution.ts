@@ -5,7 +5,6 @@ import {
   getCommitMessageModel,
   isCustomAgentId,
   isNamingOnlyTextAgent,
-  isRetiredTextAgent,
   listCommitMessageAgentCapabilities,
   resolveCommitMessageAgentChoice
 } from './generation/commit-message-agent-spec'
@@ -80,12 +79,6 @@ type ResolveSourceControlAiInput = {
   repo?: Pick<Repo, 'sourceControlAi'> | null
   operation: AiTextOperation
   discoveryHostKey?: string
-  prCreationProductDefaults?: SourceControlAiPrCreationDefaults
-}
-
-export type ResolveSourceControlAiPrCreationDefaultsInput = {
-  settings: Pick<GlobalSettings, 'commitMessageAi' | 'sourceControlAi'>
-  repo?: Pick<Repo, 'sourceControlAi'> | null
   prCreationProductDefaults?: SourceControlAiPrCreationDefaults
 }
 
@@ -178,11 +171,7 @@ export function resolveSourceControlAiForOperation(
       legacy?.customPrompt
     ),
     commandInputTemplate: actionRecipe.commandInputTemplate,
-    // A retired agent's arguments would reach the agent picked in its place.
-    ...(actionRecipe.agentArgs !== undefined &&
-    !isRetiredTextAgent(preferredAgent || input.settings.defaultTuiAgent)
-      ? { agentArgs: actionRecipe.agentArgs }
-      : {})
+    ...(actionRecipe.agentArgs !== undefined ? { agentArgs: actionRecipe.agentArgs } : {})
   }
   if (isCustomAgentId(agentChoice)) {
     if (!customAgentCommand) {
@@ -260,7 +249,8 @@ export function resolveSourceControlAiForOperation(
     source,
     legacy,
     repoOverrides,
-    operation: input.operation
+    operation: input.operation,
+    agentId: resolvedAgent
   })
   const agentCommandOverride = input.settings.agentCmdOverrides?.[resolvedAgent]?.trim()
   return {

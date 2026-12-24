@@ -35,10 +35,14 @@ export type AgentHookEventPayload = {
   hasExplicitPrompt?: boolean
   /** The emitted nonterminal state is backed only by child state restored from disk. */
   restoredUnconfirmed?: true
+  /** Orca started a new process for this restored conversation, so its open turn died with the old one; in-process only. */
+  relaunched?: true
   /** Distinguish duplicate delivery from same-text reruns when provider evidence permits. */
   promptInteractionKey?: string
   /** Raw agent hook event name, used by main-process transition guards. */
   hookEventName?: string
+  /** The agent's end hook named a user's quit, so its conversation ended too; in-process only. */
+  endedByUser?: true
   /** Provider-owned turn identity (Claude UUID or opaque Grok prompt id). */
   providerPromptId?: string
   /** This row belongs to an observed Grok prompt boundary even when its opaque id is absent. */
@@ -59,8 +63,14 @@ export type AgentHookEventPayload = {
   providerSession?: AgentProviderSessionMetadata
   /** In-process status correlation only; never a new locator, persisted field or relay field. */
   statusAdmissionSession?: string
+  /** Explicit same-process session continuation (Claude /clear); stripped before storage or replay. */
+  continuesOwnerSession?: true
+  /** Session id replaced by a /clear continuation; stripped before storage or replay. */
+  continuesFromSession?: string
   /** Session identity update with no turn-state transition; refreshes durable resume metadata without a fake status row. */
   providerSessionOnly?: boolean
+  /** A relay had no row for this Pi change, so the client applies it to its own; never stored. */
+  restatesClientRow?: true
   /** True when this event is a relay cache replay rather than a live hook. */
   isReplay?: boolean
   /** Execution host mints this end time; relays forward and result retries restate it. */
@@ -105,6 +115,8 @@ export type ToolSnapshot = {
 /** Work agy runs beside the parent turn; see HookListenerState.antigravityChildWorkByPaneKey. */
 export type AntigravityChildWork = {
   subagentParent?: string
+  /** True when subagentParent came only from a child's parentConversationId without a known root. */
+  subagentParentProvisional?: boolean
   commands?: Set<string>
   /** Subagent conversations whose latest hook was not a fully idle Stop. */
   openSubagents?: Set<string>
@@ -114,4 +126,6 @@ export type AntigravityChildWork = {
   swarmWaitParked?: boolean
   /** Child conversations whose current turn called swarm_wait without error; their parking Stop does not open helpersIdleAt. */
   swarmWaitParkedChildren?: Set<string>
+  /** Open feedback tool calls (`ask_question` / `ask_permission`) awaiting their own PostToolUse. */
+  openFeedbackTools?: Map<string, { toolName: string; stepIdx?: number; toolInput?: string }>
 }

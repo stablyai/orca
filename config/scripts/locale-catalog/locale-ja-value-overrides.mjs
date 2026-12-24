@@ -155,7 +155,7 @@ const JA_AUDIT_OVERRIDES = {
   'Choose parent folder...': '親フォルダーを選択...',
   'Check for stuck work, stale generated files, failing validation, and anything that needs human attention. Report only actionable issues.':
     'スタックした作業、古い生成ファイル、検証の失敗、および人間の対応が必要なものがないか確認してください。対応が必要なイシューのみを報告してください。',
-  // Round 6 repairs everyday-word mistranslations of UI terms found in full ja.json audit.
+  // Repairs everyday-word mistranslations of UI terms found in full ja.json audit.
   Smart: 'スマート',
   Jobs: 'ジョブ',
   Bold: '太字',
@@ -462,16 +462,12 @@ const JA_AUDIT_OVERRIDES = {
     'プロセスが実行中のローカルターミナルがあります。このままウィンドウを閉じますか?',
   'Auto-generates a new name when you leave this text box empty.':
     'このテキストボックスを空のままにすると、名前が自動生成されます。',
-  'Auto-name workspace from first agent message':
-    '最初の Agent メッセージからワークスペース名を自動生成',
   'Controls the split divider line between panes in light mode.':
     'ライトモードでのペイン間の分割線を制御します。',
   'Controls the split divider line between panes in dark mode.':
     'ダークモードでのペイン間の分割線を制御します。',
   'Countdown timer showing time until prompt cache expires (Claude agents).':
     'プロンプトキャッシュが期限切れになるまでの時間を示すカウントダウンタイマー（Claude Agent ）。',
-  'Install and manage Orca plugins (Alpha).':
-    'Orca プラグインをインストール・管理します（アルファ版）。',
   "Resident memory held by Orca plus the processes under each worktree's terminals.":
     'Orca が保持する常駐メモリと、各ワークツリーのターミナル配下で実行中のプロセス。',
   'No local Claude, Codex, or OpenCode usage found yet. The overview will populate after the next agent session writes token logs.':

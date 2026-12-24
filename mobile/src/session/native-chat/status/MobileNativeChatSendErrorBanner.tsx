@@ -1,6 +1,7 @@
 import { Pressable, Text, View } from 'react-native'
 import { X } from 'lucide-react-native'
 import { pressedStyle } from '../../../theme/mobile-theme'
+import { paddedIconButton } from '../../../components/code-presentation/MobileSourceCopyButton'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import { stylesSheet } from '../mobile-native-chat-view-styles'
 import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
@@ -29,11 +30,10 @@ export function MobileNativeChatSendErrorBanner({
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={t('chat.sendError.dismiss', 'Dismiss')}
-            hitSlop={8}
             onPress={onDismiss}
-            style={({ pressed }) => pressed && pressedStyle}
+            style={({ pressed }) => [paddedIconButton, pressed && pressedStyle]}
           >
-            <X size={14} color={colors.textMuted} />
+            <X size={16} color={colors.textMuted} />
           </Pressable>
         ) : null}
       </View>

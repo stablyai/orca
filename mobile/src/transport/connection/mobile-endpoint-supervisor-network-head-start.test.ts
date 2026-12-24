@@ -146,7 +146,7 @@ describe('direct-grace head start across network changes', () => {
     }
   })
 
-  it('restores the 2.5 s head start on home Wi-Fi without tearing down a healthy Relay session', async () => {
+  it('keeps the Relay retry paused if the last screen leaves during the home Wi-Fi head start', async () => {
     vi.useFakeTimers()
     let relayAvailable = false
     const h = createHarness({
@@ -161,22 +161,20 @@ describe('direct-grace head start across network changes', () => {
     try {
       await h.supervisor.start()
       await vi.advanceTimersByTimeAsync(0)
-      const cellularDials = h.openRelay.mock.calls.length
-      expect(cellularDials).toBeGreaterThanOrEqual(1)
+      expect(h.logical.getState()).toBe('connecting')
 
-      // Returning home restores the 2.5 s head start for future direct dials.
+      // A single direct dial can span the move home. No new connecting event releases the retry.
       relayAvailable = true
       h.setNetwork('WIFI:192.168.5', true)
       h.supervisor.nudge('network-change')
-      await vi.advanceTimersByTimeAsync(10_000)
-      expect(h.openRelay).toHaveBeenCalledTimes(cellularDials)
-
-      h.logical.publishState('connecting')
       await vi.advanceTimersByTimeAsync(2_499)
-      expect(h.openRelay).toHaveBeenCalledTimes(cellularDials)
+      expect(h.logical.getState()).toBe('connecting')
 
+      h.supervisor.setHeld(false)
       await vi.advanceTimersByTimeAsync(1)
-      expect(h.openRelay).toHaveBeenCalledTimes(cellularDials + 1)
+      expect(h.logical.getState()).toBe('connecting')
+      h.supervisor.setHeld(true)
+      await vi.advanceTimersByTimeAsync(0)
       expect(h.logical.getActivePath()).toBe('relay')
       expect(h.logical.getState()).toBe('connected')
 
@@ -288,7 +286,6 @@ describe('direct-grace head start across network changes', () => {
   it('prevents post-stop reads or relay dials and isolates multiple hosts', async () => {
     vi.useFakeTimers()
     let finishWrite: () => void = () => {}
-    let officeRelayAvailable = false
     const home = createHarness({
       hostId: 'host-home',
       localNetwork: 'WIFI:192.168.5',
@@ -297,13 +294,8 @@ describe('direct-grace head start across network changes', () => {
     })
     const office = createHarness({
       hostId: 'host-office',
-      initialState: 'connecting',
       localNetwork: 'WIFI:192.168.5',
-      directHere: false,
-      openRelay: () =>
-        officeRelayAvailable
-          ? new FakeRelaySession('connected')
-          : new FakeRelaySession('disconnected', new Error('relay offline'))
+      directHere: false
     })
     try {
       await Promise.all([home.supervisor.start(), office.supervisor.start()])
@@ -320,21 +312,77 @@ describe('direct-grace head start across network changes', () => {
       expect(home.openRelay).not.toHaveBeenCalled()
 
       // Meanwhile office switches onto its own LAN and gets its 2.5 s head start independently.
-      const officeInitialDials = office.openRelay.mock.calls.length
-      officeRelayAvailable = true
       office.setNetwork('WIFI:10.0.1', true)
       office.supervisor.nudge('network-change')
       await vi.advanceTimersByTimeAsync(10_000)
-      expect(office.openRelay).toHaveBeenCalledTimes(officeInitialDials)
+      expect(office.logical.getActivePath()).toBe('lan')
 
       office.logical.publishState('connecting')
       await vi.advanceTimersByTimeAsync(2_499)
-      expect(office.openRelay).toHaveBeenCalledTimes(officeInitialDials)
+      expect(office.logical.getActivePath()).toBe('lan')
       await vi.advanceTimersByTimeAsync(1)
-      expect(office.openRelay).toHaveBeenCalledTimes(officeInitialDials + 1)
+      expect(office.logical.getActivePath()).toBe('relay')
     } finally {
       home.supervisor.stop()
       office.supervisor.stop()
+    }
+  })
+})
+
+describe('LAN preference on the network where LAN last worked', () => {
+  afterEach(() => vi.useRealTimers())
+
+  it('holds Relay while a dropped LAN socket redials, and dials it only once the head start runs out', async () => {
+    vi.useFakeTimers()
+    const h = createHarness()
+    try {
+      await h.supervisor.start()
+      await vi.advanceTimersByTimeAsync(0)
+
+      h.logical.publishState('reconnecting')
+      await vi.advanceTimersByTimeAsync(2_499)
+      expect(h.openRelay).not.toHaveBeenCalled()
+      h.logical.publishState('connected')
+      await vi.advanceTimersByTimeAsync(10_000)
+      expect(h.openRelay).not.toHaveBeenCalled()
+      expect(h.logical.getActivePath()).toBe('lan')
+
+      h.logical.publishState('reconnecting')
+      await vi.advanceTimersByTimeAsync(2_500)
+      expect(h.openRelay).toHaveBeenCalledTimes(1)
+      expect(h.logical.getActivePath()).toBe('relay')
+    } finally {
+      h.supervisor.stop()
+    }
+  })
+
+  it('resumes a suspended Relay over LAN once a return probe saw LAN answer', async () => {
+    vi.useFakeTimers()
+    const h = createHarness()
+    try {
+      await h.supervisor.start()
+      await vi.advanceTimersByTimeAsync(0)
+      h.logical.publishState('reconnecting')
+      await vi.advanceTimersByTimeAsync(2_500)
+      expect(h.logical.getActivePath()).toBe('relay')
+
+      // The first return probe answers inside the dwell, so Relay stays until the app leaves.
+      await vi.advanceTimersByTimeAsync(20_000)
+      expect(h.logical.getActivePath()).toBe('relay')
+      h.supervisor.setForeground(false)
+      await vi.advanceTimersByTimeAsync(40_000)
+      expect(h.logical.getState()).toBe('disconnected')
+
+      const relayDials = h.openRelay.mock.calls.length
+      h.supervisor.setForeground(true)
+      h.supervisor.nudge('app-resume')
+      await vi.advanceTimersByTimeAsync(0)
+      expect(h.logical.getActivePath()).toBe('lan')
+      expect(h.logical.getState()).toBe('connected')
+      await vi.advanceTimersByTimeAsync(5_000)
+      expect(h.openRelay).toHaveBeenCalledTimes(relayDials)
+    } finally {
+      h.supervisor.stop()
     }
   })
 })

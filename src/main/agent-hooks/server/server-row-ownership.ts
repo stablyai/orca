@@ -1,3 +1,5 @@
+import type { AgentStatusIpcPayload } from '../../../shared/agent-status/contracts/agent-status-ipc-payload'
+import type { AgentProviderSessionMetadata } from '../../../shared/agent-session/lifecycle/agent-session-resume'
 import { sameAgentStatusTerminalOwner } from '../../../shared/agent-status/identity/agent-status-terminal-owner'
 import { structuralValuesEqualIgnoringUndefined } from '../../../shared/collections/structural-value-equality'
 import type { AgentHookEventPayload } from '../../../shared/agent-hook-listener/listener-event'
@@ -7,7 +9,8 @@ import type {
   EnrichedAgentHookEventPayload,
   StatusRowMutationListener
 } from './server-types'
-import { toAgentStatusIpcPayload } from './server-status-identity'
+import { publishedOrcaSessionId } from '../identity/pane-agent-identities'
+import { cliWriterTopology } from './cli-writer-topology'
 import { AgentHookServerListeners } from './server-listeners'
 
 function toMutationIdentity(
@@ -25,19 +28,8 @@ function toMutationIdentity(
   }
 }
 
-function semanticRow(row: EnrichedAgentHookEventPayload): Record<string, unknown> {
-  const {
-    receivedAt: _receivedAt,
-    evidenceObservedAt: _evidenceObservedAt,
-    observation: _observation,
-    launchToken: _launchToken,
-    promptInteractionKey: _promptInteractionKey,
-    ...semantic
-  } = toAgentStatusIpcPayload(row)
-  return semantic
-}
-
-// Per-write comparison skips shared leaves and exits early without serializing large messages.
+// Field-wise comparison matching toAgentStatusIpcPayload minus transient clocks/tokens
+// (receivedAt, evidenceObservedAt, observation, launchToken, promptInteractionKey) without allocating.
 function semanticRowsEqual(
   before: EnrichedAgentHookEventPayload | null | undefined,
   after: EnrichedAgentHookEventPayload | null | undefined
@@ -48,12 +40,48 @@ function semanticRowsEqual(
   if (!before || !after) {
     return false
   }
-  return structuralValuesEqualIgnoringUndefined(semanticRow(before), semanticRow(after))
+  return (
+    Object.is(before.payload.state, after.payload.state) &&
+    Object.is(before.paneKey, after.paneKey) &&
+    Object.is(before.tabId, after.tabId) &&
+    Object.is(before.worktreeId, after.worktreeId) &&
+    Object.is(before.connectionId, after.connectionId) &&
+    Object.is(before.stateStartedAt, after.stateStartedAt) &&
+    Object.is(before.turnStartedAt, after.turnStartedAt) &&
+    Object.is(before.turnEndedAt, after.turnEndedAt) &&
+    Object.is(before.turnEndDisposition, after.turnEndDisposition) &&
+    (cliWriterTopology(before) === 'shared') === (cliWriterTopology(after) === 'shared') &&
+    Boolean(before.providerSessionOnly) === Boolean(after.providerSessionOnly) &&
+    Boolean(before.restoredUnconfirmed) === Boolean(after.restoredUnconfirmed) &&
+    (before.structuredHost || undefined) === (after.structuredHost || undefined) &&
+    (before.terminalHandle || undefined) === (after.terminalHandle || undefined) &&
+    Object.is(
+      publishedOrcaSessionId(before.agentIdentity),
+      publishedOrcaSessionId(after.agentIdentity)
+    ) &&
+    structuralValuesEqualIgnoringUndefined(before.paneSleep, after.paneSleep) &&
+    structuralValuesEqualIgnoringUndefined(before.providerSession, after.providerSession) &&
+    structuralValuesEqualIgnoringUndefined(before.programStatus, after.programStatus) &&
+    structuralValuesEqualIgnoringUndefined(before.payload, after.payload)
+  )
 }
 
 export abstract class AgentHookServerRowOwnership extends AgentHookServerListeners {
   /** Set only for the direct applyNormalizedStatus call of applyRestatedStatus. */
   protected restatingStatus = false
+  /** Set only while restating a person's Yes on a Claude permission dialog, which the hold would refuse. */
+  protected settlingClaudePermission = false
+
+  /** Read and clear the one-shot restatement flags so nested updates never inherit them. */
+  protected takeRestatement(): { restated: boolean; settlesClaudePermission: boolean } {
+    const taken = {
+      restated: this.restatingStatus,
+      settlesClaudePermission: this.settlingClaudePermission
+    }
+    this.restatingStatus = false
+    this.settlingClaudePermission = false
+    return taken
+  }
 
   /** Orca's own restatement of a row (an inferred settle, a timer or poll republish) carries the
    *  row's evidence; only the agent's own events may name or replace the pane's owner. */
@@ -77,7 +105,27 @@ export abstract class AgentHookServerRowOwnership extends AgentHookServerListene
 
   _resetRowOwnershipForTests(): void {
     this.paneKeyByTerminalHandle.clear()
-    this.statusQueryIndex = null
+    this.providerSessionStatusRows.invalidate()
+  }
+
+  getPublicStatusSnapshotForPane(paneKey: string, terminalHandle?: string | null) {
+    const rows = this.getStatusRowsForPaneOrHandle(paneKey, terminalHandle)
+    return rows.length === 0 ? rows : rows.filter((row) => row.providerSessionOnly !== true)
+  }
+
+  getProviderSessionSourceRowsForTab(tabId: string): AgentStatusIpcPayload[] {
+    return this.providerSessionStatusRows.forTab(tabId)
+  }
+
+  getProviderSessionSourceRowsForSessionId(sessionId: string): AgentStatusIpcPayload[] {
+    return this.providerSessionStatusRows.forSessionId(sessionId)
+  }
+
+  getProviderSessionSourceRowsForSession(
+    agent: string,
+    session: AgentProviderSessionMetadata
+  ): AgentStatusIpcPayload[] {
+    return this.providerSessionStatusRows.forSession(agent, session)
   }
 
   subscribeStatusRowMutations(listener: StatusRowMutationListener): () => void {
@@ -128,7 +176,7 @@ export abstract class AgentHookServerRowOwnership extends AgentHookServerListene
     }
     for (const key of new Set([before?.paneKey, after?.paneKey])) {
       if (key) {
-        this.updateStatusQueryIndex(key)
+        this.providerSessionStatusRows.updatePane(key)
       }
     }
     if (!emit || semanticRowsEqual(before, after)) {

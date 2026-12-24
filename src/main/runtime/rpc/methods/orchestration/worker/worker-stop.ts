@@ -11,6 +11,7 @@ import type {
   HelperStopOutcome,
   WorkerStopReceipt
 } from '../../../../../../shared/orchestration/workers/orchestration-worker-stop-receipt'
+import { errorMessage } from '../../../../../../shared/errors/error-message'
 import { stopSingleWorker, type StopMutation } from './stop/single-worker-stop'
 import { settleRestartCutStart } from '../../../../orchestration/workers/turn-stops/awaiting-worker-start-report'
 import { closeStoppedWorkerTerminals } from './release/worker-bound-terminal-close'
@@ -20,6 +21,7 @@ export const ORCHESTRATION_WORKER_STOP_METHODS = [
     name: 'orchestration.workerStop',
     access: { kind: 'writes', targets: { dispatch: 'dispatch' } },
     permission: 'workspace',
+    share: 'not-shared',
     params: WorkerDispatchParams,
     handler: (params, { runtime, orchestrationMutation }) =>
       stopWorkerAndHelpers(runtime, params.dispatch, orchestrationMutation)
@@ -103,7 +105,7 @@ async function stopHelpers(
             ...listUnderKeptOpen(db, dispatchId, dispatchId)
           ]
         }
-        const lastError = error instanceof Error ? error.message : String(error)
+        const lastError = errorMessage(error)
         return [
           { ...helper, outcome: 'unconfirmed', state, lastError },
           ...(await stopHelpers(runtime, dispatchId, mutation))

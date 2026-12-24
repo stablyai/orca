@@ -1,7 +1,10 @@
 import { win32 as pathWin32 } from 'node:path'
 import { recognizeAgentProcessFromCommandLine } from '../../../shared/agent-status/process/agent-process-recognition'
-import { WINDOWS_GIT_BASH_SHELL } from '../../../shared/shell/launch/windows-terminal-shell'
-import { resolveWindowsGitBashShellPath } from '../../pty/shell-startup/git-bash'
+import { isWindowsGitBashShell } from '../../../shared/shell/launch/windows-terminal-shell'
+import {
+  isPotentialWindowsGitBashShell,
+  resolveWindowsGitBashShellPathAsync
+} from '../../pty/shell-startup/git-bash'
 import { resolveUnixPaneShellPath } from '../../daemon/shell-readiness/shell-ready'
 import { getDefaultWslDistro } from '../../wsl/discovery/distro-catalog'
 import { parseWslPath } from '../../wsl/filesystem/unc-path-access'
@@ -61,8 +64,8 @@ export type LocalPtyLaunchPlan = {
 
 export class DeferredLocalPtyLaunchPlan {
   constructor(
-    readonly availability: boolean | Promise<boolean>,
-    readonly finish: (available: boolean) => LocalPtyLaunchPlan
+    readonly pending: string | null | Promise<string | null>,
+    readonly finish: (resolved: string | null) => LocalPtyLaunchPlan
   ) {}
 }
 
@@ -118,7 +121,7 @@ function createWindowsLocalPtyLaunchPlan(
     seed.launchWslContext = getWslContextFromPreferredDistro(getDefaultWslDistro())
   }
   const normalizedShellFamily = pathWin32.basename(shellFamily).toLowerCase()
-  const resolvedGitBashPath = resolveWindowsGitBashShellPath(shellFamily)
+  const shouldProbeGitBash = isPotentialWindowsGitBashShell(shellFamily)
   // Normalize family names and paths so PowerShell resolution can fall back to inbox powershell.exe.
   const powerShellImplementation = getOptions().getWindowsPowerShellImplementation?.()
   const resolvedShellFamily: WindowsPowerShellShellFamily =
@@ -133,20 +136,22 @@ function createWindowsLocalPtyLaunchPlan(
   })
   const shouldResolvePowerShellFamily =
     powerShellImplementation !== undefined || pathWin32.basename(shellFamily) === shellFamily
-  const finish = (pwshAvailable: boolean): LocalPtyLaunchPlan => {
+  const finish = (pwsh: string | null, resolvedGitBashPath: string | null): LocalPtyLaunchPlan => {
     let shellPath: string
     if (resolvedGitBashPath) {
       shellPath = resolvedGitBashPath
-    } else if (shellFamily === WINDOWS_GIT_BASH_SHELL) {
+    } else if (isWindowsGitBashShell(shellFamily)) {
       shellPath = 'powershell.exe'
     } else {
-      shellPath = shouldResolvePowerShellFamily
-        ? (resolveEffectiveWindowsPowerShell({
+      const effective = shouldResolvePowerShellFamily
+        ? resolveEffectiveWindowsPowerShell({
             shellFamily: resolvedShellFamily,
             implementation: powerShellImplementation,
-            pwshAvailable
-          }) ?? shellFamily)
-        : shellFamily
+            pwshAvailable: pwsh !== null
+          })
+        : null
+      // The found path is kept by the spawn chain, so Auto searches once.
+      shellPath = (effective === 'pwsh.exe' ? pwsh : null) ?? effective ?? shellFamily
     }
     // Bare pwsh.exe may resolve to a failing Store alias; use absolute executable/fallback attempts.
     const windowsFallbackAttempts = buildWindowsPowerShellSpawnAttempts({
@@ -183,9 +188,17 @@ function createWindowsLocalPtyLaunchPlan(
       windowsFallbackAttempts
     })
   }
+  if (shouldProbeGitBash) {
+    return new DeferredLocalPtyLaunchPlan(
+      resolveWindowsGitBashShellPathAsync(shellFamily),
+      (resolvedGitBashPath) => finish(null, resolvedGitBashPath)
+    )
+  }
   return shouldProbePwsh
-    ? new DeferredLocalPtyLaunchPlan(getOptions().pwshAvailable?.() ?? false, finish)
-    : finish(false)
+    ? new DeferredLocalPtyLaunchPlan(getOptions().findPwsh?.() ?? null, (pwsh) =>
+        finish(pwsh, null)
+      )
+    : finish(null, null)
 }
 
 export function createLocalPtyLaunchPlan(
@@ -198,9 +211,11 @@ export function createLocalPtyLaunchPlan(
 
   const defaultCwd = getDefaultCwd()
   const cwd = args.cwd || defaultCwd
-  // Validate effective cwd: omitted cwd resolves to a safe default.
+  // Validate effective cwd: omitted cwd resolves to a safe default; explicit Windows drive roots are allowed.
   if (args.command && startupAgentRecognition) {
-    assertSafeAgentStartupCwd(cwd, args.command)
+    assertSafeAgentStartupCwd(cwd, args.command, {
+      allowExplicitWindowsDriveRoot: Boolean(args.cwd?.trim())
+    })
   }
   const wslInfo = process.platform === 'win32' ? parseWslPath(cwd) : null
   const worktreeWslContext =

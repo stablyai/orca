@@ -1,10 +1,13 @@
 import type { TabGroup } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import type { TabSplitDirection } from '../../../store/slices/tabs/tabs-slice-contract'
+import type { TabLeadingIconSpec } from '../../tab-bar/strip/TabLeadingIcon'
 
 export type TabDropZone = 'center' | TabSplitDirection
 
 export type TabDragItemData = {
+  isPinned?: boolean
+  pinEdge?: () => { visibleTabId: string; unifiedTabId: string; side: 'left' | 'right' }
   kind: 'tab'
   worktreeId: string
   groupId: string
@@ -15,6 +18,8 @@ export type TabDragItemData = {
   iconPath?: string
   color?: string | null
   agent?: TuiAgent | null
+  /** Shared leading icon spec from the tab itself so the drag preview matches its resting icon and status. */
+  leadingIcon?: TabLeadingIconSpec
   /** A bot's Home: first in its group, so it does not drag and nothing drops before it. */
   fixedFirst?: true
 }

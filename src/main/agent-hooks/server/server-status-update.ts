@@ -19,9 +19,7 @@ import type { AgentStatusObservationOrigin } from '../../../shared/agent-status/
 import { setClaudeMainAgentTurnState } from '../../../shared/agent-hook-listener/providers/claude/lifecycle/claude-roster-state'
 import {
   attachClaudePermissionToolUseId,
-  pairedClaudeNonAgentWork,
-  shouldKeepClaudePermissionVisible,
-  withHeldChildWaitMainAgent
+  pairedClaudeNonAgentWork
 } from './server-claude-status-rules'
 import { isForeignTurnHook } from './server-foreign-turn-hook'
 import { resolveCancelVerdictLatch } from '../../../shared/agent-hook-listener/state/agent-hook-cancel-verdict-latch'
@@ -37,11 +35,13 @@ export abstract class AgentHookServerStatusUpdate extends AgentHookServerStatusR
     observedAt?: number,
     mutationBefore?: EnrichedAgentHookEventPayload,
     newRun = false,
-    retireBinding = false
+    retireBinding = false,
+    /** The pane's row is an ended agent's: it is `mutationBefore`, and the new row is not built on it. */
+    replacesEndedAgent = false
   ): EnrichedAgentHookEventPayload | undefined {
-    const restated = this.restatingStatus
-    this.restatingStatus = false
-    const recordedRow = this.state.lastStatusByPaneKey.get(incoming.paneKey)
+    const { restated, settlesClaudePermission } = this.takeRestatement()
+    const rows = replacesEndedAgent ? undefined : this.state.lastStatusByPaneKey
+    const recordedRow = rows?.get(incoming.paneKey)
     const sender = incoming.agentPresence?.process
     const rootContext = previewHookPresence(
       incoming,
@@ -64,12 +64,13 @@ export abstract class AgentHookServerStatusUpdate extends AgentHookServerStatusR
     if (!transitioned) {
       return undefined
     }
-    const enrichedTransition = { ...rootIdentityIncoming, ...transitioned }
-    const { authorityRestartId, codexRosterAuthority, rooted: _, ...payload } = enrichedTransition
+    const { authorityRestartId, codexRosterAuthority, liftRestartTokenFence, payload } =
+      this.stripIngestOnlyFields({ ...rootIdentityIncoming, ...transitioned })
     if (!this.canWriteLegacyStatusRow(payload)) {
       return undefined
     }
     if (rootContext.exited) {
+      this.noteQuitHook(payload.paneKey, incoming)
       this.reconcileEndedProcessForPaneKeys([payload.paneKey], {
         preserveResumeIdentity: true,
         endedPresence: payload.agentPresence
@@ -87,9 +88,7 @@ export abstract class AgentHookServerStatusUpdate extends AgentHookServerStatusR
       this.forgetAgentExit(payload.paneKey)
     }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Main admits enriched legacy rows; the shared view declares their base event type.
-    const previous = this.state.lastStatusByPaneKey.get(payload.paneKey) as
-      | EnrichedAgentHookEventPayload
-      | undefined
+    const previous = rows?.get(payload.paneKey) as EnrichedAgentHookEventPayload | undefined
     const rowBefore = mutationBefore ?? previous
     if (
       previous?.paneSleep &&
@@ -196,7 +195,13 @@ export abstract class AgentHookServerStatusUpdate extends AgentHookServerStatusR
     if (previous && stateReconciledPayload === previous) {
       return previous
     }
-    const resumed = this.preserveAcceptedTurn(previous, stateReconciledPayload, rowBefore, origin)
+    const resumed = this.preserveAcceptedTurn(
+      previous,
+      stateReconciledPayload,
+      rowBefore,
+      origin,
+      liftRestartTokenFence
+    )
     if (resumed !== null) {
       return resumed
     }
@@ -235,24 +240,18 @@ export abstract class AgentHookServerStatusUpdate extends AgentHookServerStatusR
       this.commitStatusRowMutation(rowBefore, previous)
       return previous
     }
-    const effectivePayload = latch.event
-    if (previous && shouldKeepClaudePermissionVisible(previous, effectivePayload)) {
-      const held = withHeldChildWaitMainAgent(previous, effectivePayload)
-      // Child prompts preserve main-agent progress and its paired shell evidence; the main agent's own waits do not.
-      if (previous.toolAgentId) {
-        onAccepted?.()
-      }
-      if (held !== previous) {
-        if (!this.writeLegacyStatusRow(held)) {
-          return undefined
-        }
-        this.scheduleStatusPersist()
-      }
-      this.commitStatusRowMutation(rowBefore, held)
-      // Pushed readers need main-agent changes already visible in snapshots.
-      if (held.payload !== previous.payload) {
-        this.emitEnrichedStatus(held)
-      }
+    const { effectivePayload, rowOrigin } = this.keepProgramBlock(previous, latch.event, origin)
+    const held =
+      !settlesClaudePermission && previous
+        ? this.holdClaudePermissionRow(
+            previous,
+            effectivePayload,
+            rowBefore,
+            onAccepted,
+            liftRestartTokenFence
+          )
+        : null
+    if (held !== null) {
       return held
     }
     if (
@@ -263,7 +262,7 @@ export abstract class AgentHookServerStatusUpdate extends AgentHookServerStatusR
     }
     onAccepted?.()
     if (!identity.inheritedFromActivePane) {
-      this.maybeTrackAgentPromptSent(effectivePayload, previous)
+      this.promptSentTelemetry.trackAccepted(effectivePayload, previous)
     }
     // Preserve terminal joins only within one host; settlement lists vouch only for this transition.
     const {
@@ -278,8 +277,8 @@ export abstract class AgentHookServerStatusUpdate extends AgentHookServerStatusR
         : { ...unpairedPayload, claudeRunningNonAgentTask: runningNonAgentTask }
     const enriched = deriveCliWriterTopology(
       {
-        ...this.attachStatusTiming(pairedPayload, now, observedAt),
-        observation: this.stampObservation(pairedPayload, origin, observedAt ?? now)
+        ...this.attachStatusTiming(pairedPayload, now, observedAt, replacesEndedAgent),
+        observation: this.stampObservation(pairedPayload, rowOrigin, observedAt ?? now, origin)
       },
       rowBefore,
       this.cliWriterExecutionMatches,
@@ -301,7 +300,7 @@ export abstract class AgentHookServerStatusUpdate extends AgentHookServerStatusR
     } else {
       this.runtimeObservedStatusPaneKeys.add(enriched.paneKey)
     }
-    if (!this.writeLegacyStatusRow(enriched)) {
+    if (!this.writeAdmittedLegacyStatusRow(enriched, liftRestartTokenFence)) {
       return undefined
     }
     this.commitAppliedStatusRow(rowBefore, enriched, origin === 'hook' && !restated)

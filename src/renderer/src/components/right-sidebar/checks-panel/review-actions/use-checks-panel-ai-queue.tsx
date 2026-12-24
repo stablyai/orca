@@ -17,6 +17,7 @@ import {
 } from '../../../../../../shared/source-control/review-comments/pr-comments-resolution-prompt'
 import { parseGitHubIssueOrPRLink } from '../../../../../../shared/github/repositories/links'
 import type { PRCommentGroup } from '../../../../../../shared/source-control/review-comments/pr-comment-groups'
+import { errorMessage } from '../../../../../../shared/errors/error-message'
 import { useTranslate } from '@/i18n/use-translate'
 
 import type { ChecksPanelContextState } from '../review-state/use-checks-panel-context-state'
@@ -186,7 +187,7 @@ export function useChecksPanelAiQueue(model: ChecksPanelAiQueueInput) {
     try {
       ownerHostId = forgeOwnerHostIdForWorkspace(repo, activeWorktree)
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : String(err))
+      toast.error(errorMessage(err))
       return
     }
     // Why: pr.prRepo can be missing while comments are still visible; fall back to the PR URL.
@@ -241,7 +242,8 @@ export function useChecksPanelAiQueue(model: ChecksPanelAiQueueInput) {
             repoPath: repo.path,
             repoId: repo.id,
             iid: activeReview.number,
-            ownerHostId
+            ownerHostId,
+            projectRef: activeReview.gitlabProject
           }
         : undefined
     const commentResolution = {

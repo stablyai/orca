@@ -88,10 +88,8 @@ export async function handleDaemonFencedTermination(
       if (evidence?.verdict === 'exited') {
         return { outcome: 'already_exited' }
       }
-      if (process.platform !== 'win32') {
-        if (evidence?.verdict !== 'live' || evidence.fence.platform !== 'posix' || !idleShellPids) {
-          return { outcome: 'refused', reason: 'unverifiable' }
-        }
+      if (evidence?.verdict !== 'live' || evidence.fence.platform !== 'posix' || !idleShellPids) {
+        return { outcome: 'refused', reason: 'unverifiable' }
       }
     } catch {
       return { outcome: 'refused', reason: 'unverifiable' }

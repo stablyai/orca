@@ -9,10 +9,16 @@ import {
 } from '../../../../../../shared/native-chat/transcript/events/native-chat-activity-rows'
 import {
   NATIVE_CHAT_ROW_GAP_PX,
+  nativeChatMetricsDrawProse,
+  nativeChatMetricsEndOnWork,
+  nativeChatRowContentMetrics,
   type NativeChatRowTypography
 } from '../../viewport/virtualization/native-chat-row-height-estimate'
 import type { NativeChatTimedRow } from './native-chat-timed-rows'
-import type { NativeChatTranscriptSlot } from './native-chat-transcript-slots'
+import type {
+  NativeChatMessageSlot,
+  NativeChatTranscriptSlot
+} from './native-chat-transcript-slots'
 
 /** The space between two one-line rows that meet, as `gap-1.5` draws it. */
 export const NATIVE_CHAT_ACTIVITY_ROW_GAP_PX = 6
@@ -30,7 +36,7 @@ function activityEdges(slot: NativeChatTranscriptSlot | undefined): NativeChatAc
   ) {
     return NO_EDGES
   }
-  const members = slot.itemNotes ?? [slot.message]
+  const members = slot.itemNotes ?? slot.updates ?? [slot.message]
   const edges = {
     top: nativeChatActivityEdges(members[0]!).top,
     bottom: nativeChatActivityEdges(members.at(-1)!).bottom
@@ -45,9 +51,43 @@ function activityEdges(slot: NativeChatTranscriptSlot | undefined): NativeChatAc
   }
 }
 
-/** Marks each slot that opens on an activity row right below another (`followsActivity`). */
-/** Marks each drawn turn row followed by another assistant/reasoning step in the same turn. */
-export function markNativeChatTurnContinuations(slots: readonly NativeChatTranscriptSlot[]): void {
+/** Whether the slot's last drawn part is its turn bar, whose own join (`barJoinsBelow`) sets the
+ *  gap under it: a bar under its row, or one above a row that draws nothing else. */
+export function nativeChatSlotEndsOnBar(slot: NativeChatMessageSlot): boolean {
+  return (
+    slot.status !== undefined &&
+    (slot.statusAbove !== true || !slot.drawsMessage) &&
+    slot.turnDiff === undefined &&
+    slot.openedPullRequests === undefined
+  )
+}
+
+/** Whether, in an open turn, the slot ends on work right above a reply's words: one block ends there. */
+function endsWorkAboveReply(
+  slot: NativeChatMessageSlot,
+  next: NativeChatMessageSlot,
+  typography: NativeChatRowTypography | undefined
+): boolean {
+  return (
+    slot.drawsMessage &&
+    slot.receipt === undefined &&
+    // A bar above the work leaves it ending on the work; one under the message ends it on the bar.
+    (slot.status === undefined || slot.statusAbove === true) &&
+    slot.turnDiff === undefined &&
+    slot.openedPullRequests === undefined &&
+    nativeChatMetricsEndOnWork(nativeChatRowContentMetrics(slot.message, typography)) &&
+    nativeChatMetricsDrawProse(nativeChatRowContentMetrics(next.message, typography))
+  )
+}
+
+/** Marks each drawn turn row followed by another assistant/reasoning step in the same turn
+ *  (`continuesTurn`), and of those the ones that still end a block (`endsBlock`): the person's
+ *  prompt, a row ending on its bar, and in an open turn (`turnIsOpen`) the work right above its reply. */
+export function markNativeChatTurnContinuations(
+  slots: readonly NativeChatTranscriptSlot[],
+  turnIsOpen: (turnKey: string) => boolean,
+  typography: NativeChatRowTypography | undefined
+): void {
   for (let index = 0; index < slots.length - 1; index += 1) {
     const slot = slots[index]!
     const next = slots[index + 1]!
@@ -62,10 +102,18 @@ export function markNativeChatTurnContinuations(slots: readonly NativeChatTransc
       next.leaving !== 'row'
     ) {
       slot.continuesTurn = true
+      if (
+        slot.message.role === 'user' ||
+        nativeChatSlotEndsOnBar(slot) ||
+        (turnIsOpen(slot.turnKey) && endsWorkAboveReply(slot, next, typography))
+      ) {
+        slot.endsBlock = true
+      }
     }
   }
 }
 
+/** Marks each slot that opens on an activity row right below another (`followsActivity`). */
 export function markNativeChatActivityJoins(
   slots: readonly NativeChatTranscriptSlot[],
   typography: NativeChatRowTypography | undefined
@@ -112,7 +160,7 @@ export function nativeChatSlotJoinsActivityAbove({
   if (markerKey === slot.message.id) {
     return false
   }
-  return !(previous.itemNotes ?? [previous.message]).some(
+  return !(previous.itemNotes ?? previous.updates ?? [previous.message]).some(
     (member) => (timedRowsAfter?.get(member.id)?.length ?? 0) > 0
   )
 }

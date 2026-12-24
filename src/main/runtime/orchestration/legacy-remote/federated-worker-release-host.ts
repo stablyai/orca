@@ -1,9 +1,9 @@
 import { describeUnconfirmedAgentStop } from '../../../../shared/terminal/pty/lifecycle/pty-liveness-verdict'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import type { RemoteDispatchAttachmentRow } from '../db/orchestration-records'
 import type {
   WorkerTerminalArchiveRow,
-  WorkerTerminalResourceRow,
-  WorkerTerminalRetainedReason
+  WorkerTerminalResourceRow
 } from '../terminal-authority/release/worker-terminal-ownership'
 import {
   captureWorkerOutputReference,
@@ -15,7 +15,10 @@ import type { WorkerTerminalReleaseRuntime } from '../terminal-authority/release
 import { readRemoteAttachmentOutputIfAvailable } from './remote-attachment-archive-read'
 import { WorkerTerminalReleaseSingleFlight } from '../../rpc/methods/orchestration/worker/release/worker-terminal-release-single-flight'
 import { yieldAutoReleaseToWorkingAgent } from '../terminal-authority/release/worker-terminal-auto-release-working-yield'
-import { archiveSummary } from '../../rpc/methods/orchestration/worker/release/worker-terminal-resource-presentation'
+import {
+  archiveSummary,
+  retainedReason
+} from '../../rpc/methods/orchestration/worker/release/worker-terminal-resource-presentation'
 import type { WorkerReleaseReceipt } from '../../rpc/methods/orchestration/worker/release/worker-release-completion'
 import { releaseUnknownRecovery } from '../../rpc/methods/orchestration/worker/release/worker-release-unknown-recovery'
 import { orchestrationTimestampToMs } from '../../rpc/methods/orchestration/worker/output/worker-output'
@@ -28,12 +31,20 @@ import {
   classifyWorkerTerminalCloseError,
   TRANSIENT_WORKER_RELEASE_RECOVERY
 } from '../../rpc/methods/orchestration/worker/release/worker-release-close-error'
+import {
+  projectArchivedOutputLiveness,
+  remoteAttachmentLeaseIsCurrent,
+  resolveRetainedRemoteAttachmentRelease,
+  settleProvenExitedRemoteAttachmentRelease,
+  trySettleHomeSettledExitedRemoteAttachment
+} from './remote-attachment-proven-exit-release'
 
 type RemoteAttachmentReleaseArgs = {
   runtime: WorkerTerminalReleaseRuntime
   attachment: RemoteDispatchAttachmentRow
   observation: Awaited<ReturnType<typeof inspectRemoteAttachment>>
   mode?: 'interactive' | 'recovery'
+  homeSettledState?: 'abandoned' | 'stopped'
 }
 
 type RemoteReleaseReceipt = WorkerReleaseReceipt & { output?: unknown }
@@ -70,7 +81,7 @@ async function requestRemoteAttachmentRelease(
       state: 'retained',
       processAction: 'none',
       archive: null,
-      lastError: error instanceof Error ? error.message : String(error)
+      lastError: errorMessage(error)
     }
   }
   if (attachment.stage === 'released') {
@@ -89,23 +100,41 @@ async function requestRemoteAttachmentRelease(
       ...(archived ? { output: archived } : {})
     }
   }
+  if (args.mode !== 'recovery' && args.homeSettledState) {
+    const settledExited = await trySettleHomeSettledExitedRemoteAttachment({
+      runtime,
+      attachment,
+      homeSettledState: args.homeSettledState
+    })
+    if (settledExited) {
+      return settledExited
+    }
+  }
   const requested = db.requestRemoteAttachmentTerminalRelease(attachment.dispatch_id, args.mode)
-  if (requested.disposition === 'already_released') {
+  if (requested.disposition === 'released' || requested.disposition === 'already_released') {
+    if (!requested.resource) {
+      await closeWorkerBoundTerminals(runtime, db, attachment.dispatch_id)
+    }
     return {
       dispatchId: attachment.dispatch_id,
-      state: 'already_released',
+      state: requested.disposition,
       processAction: 'none',
-      archive: archiveSummary(requested.resource)
+      archive: requested.resource
+        ? archiveSummary(requested.resource)
+        : storedArchive
+          ? summarizeWorkerOutputArchive(storedArchive)
+          : null
     }
   }
   if (requested.disposition === 'retained') {
-    return {
-      dispatchId: attachment.dispatch_id,
-      state: 'retained',
+    return resolveRetainedRemoteAttachmentRelease({
+      runtime,
+      attachment,
+      mode: args.mode,
+      resource: requested.resource,
       reason: requested.reason,
-      processAction: 'none',
-      archive: archiveSummary(requested.resource)
-    }
+      attempt: requested.attempt
+    })
   }
   return { resource: requested.resource, storedArchive: storedArchive ?? null }
 }
@@ -118,6 +147,16 @@ async function completeRemoteAttachmentRelease(
   const { runtime, attachment, observation } = args
   const db = runtime.getOrchestrationDb()
   if (!observation.exact || !observation.terminal) {
+    if (args.mode !== 'recovery') {
+      const settledExited = await settleProvenExitedRemoteAttachmentRelease({
+        runtime,
+        attachment,
+        resource
+      })
+      if (settledExited) {
+        return settledExited
+      }
+    }
     if (
       args.mode === 'recovery' &&
       (observation.status === 'missing' || observation.status === 'unattached')
@@ -185,7 +224,7 @@ async function completeRemoteAttachmentRelease(
       reason: 'identity_unproven',
       processAction: 'none',
       archive: archiveSummary(retained),
-      lastError: error instanceof Error ? error.message : String(error)
+      lastError: errorMessage(error)
     }
   }
   // Decide on the current row: a release that joined during the archive read may have cleared the deadline.
@@ -261,51 +300,6 @@ async function completeRemoteAttachmentRelease(
       observation.status === 'exited' ? 'closed_exited_terminal' : 'closed_agent_terminal',
     archive: archiveSummary(released),
     ...(output ? { output: projectArchivedOutputLiveness(output, 'exited') } : {})
-  }
-}
-
-function remoteAttachmentLeaseIsCurrent(
-  runtime: WorkerTerminalReleaseRuntime,
-  attachment: RemoteDispatchAttachmentRow,
-  observation: Awaited<ReturnType<typeof inspectRemoteAttachment>>,
-  resource: WorkerTerminalResourceRow
-): boolean {
-  const db = runtime.getOrchestrationDb()
-  return Boolean(
-    observation.exact &&
-    observation.terminal?.handle === resource.terminal_handle &&
-    attachment.terminal_handle === resource.terminal_handle &&
-    resource.owner_dispatch_id === attachment.dispatch_id &&
-    resource.ownership_state === 'owned' &&
-    db.isRemoteAttachmentProcessCurrent({
-      dispatchId: attachment.dispatch_id,
-      paneKey: runtime.getTerminalPaneKey(resource.terminal_handle),
-      processIncarnation: runtime.getTerminalProcessIncarnation(resource.terminal_handle)
-    }) &&
-    !db.workerTerminalResourceHasIdentityConflict(resource.id)
-  )
-}
-
-function retainedReason(resource: WorkerTerminalResourceRow): WorkerTerminalRetainedReason {
-  if (resource.retained_reason) {
-    return resource.retained_reason as WorkerTerminalRetainedReason
-  }
-  if (resource.ownership_state === 'user_owned') {
-    return 'user_takeover'
-  }
-  return 'identity_unproven'
-}
-
-function projectArchivedOutputLiveness<
-  T extends { status: { terminal: string; liveness: string } }
->(output: T, liveness: 'live' | 'unverifiable' | 'exited'): T {
-  return {
-    ...output,
-    status: {
-      ...output.status,
-      terminal: liveness === 'live' ? 'running' : liveness === 'exited' ? 'exited' : 'unknown',
-      liveness
-    }
   }
 }
 
