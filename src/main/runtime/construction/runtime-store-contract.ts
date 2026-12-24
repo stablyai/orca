@@ -4,6 +4,9 @@ import type { NativeChatPromptSuggestionSettingsSlice } from '../../../shared/na
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import type { VoiceSettings } from '../../../shared/speech/speech-types'
 
+type RuntimeHostSettings = EmulatorHostPreferences &
+  Partial<Pick<GlobalSettings, 'uiLanguage' | 'theme' | 'machineName'>>
+
 export type RuntimeStore = {
   getRepos: Store['getRepos']
   getSshTargets?: Store['getSshTargets']
@@ -149,7 +152,7 @@ export type RuntimeStore = {
   getMobileClientTabSelections?: Store['getMobileClientTabSelections']
   setMobileClientTabSelections?: Store['setMobileClientTabSelections']
   getPendingAndroidAudienceBaseline?: Store['getPendingAndroidAudienceBaseline']
-  getSettings(): Partial<Pick<GlobalSettings, 'uiLanguage'>> & {
+  getSettings(): RuntimeHostSettings & {
     agentCliUpdateMode?: GlobalSettings['agentCliUpdateMode']
     checkAgentCliUpdates?: boolean
     agentCliAutoUpdateDefault?: GlobalSettings['agentCliAutoUpdateDefault']
@@ -222,7 +225,6 @@ export type RuntimeStore = {
     terminalScopeHistoryByWorktree?: GlobalSettings['terminalScopeHistoryByWorktree']
     terminalScrollbackRows?: GlobalSettings['terminalScrollbackRows']
     terminalWordSeparator?: GlobalSettings['terminalWordSeparator']
-    theme?: GlobalSettings['theme']
     terminalThemeDark?: GlobalSettings['terminalThemeDark']
     terminalThemeLight?: GlobalSettings['terminalThemeLight']
     terminalUseSeparateLightTheme?: GlobalSettings['terminalUseSeparateLightTheme']
@@ -260,7 +262,6 @@ export type RuntimeStore = {
     terminalQuickCommands?: GlobalSettings['terminalQuickCommands']
     gitlabProjects?: GlobalSettings['gitlabProjects']
     mobileAutoRestoreFitMs?: number | null
-    machineName?: GlobalSettings['machineName']
     voice?: VoiceSettings
     claudeAgentTeamsMode?: GlobalSettings['claudeAgentTeamsMode']
     claudeAccountSwitchRunningSessions?: GlobalSettings['claudeAccountSwitchRunningSessions']
@@ -295,9 +296,11 @@ export type RuntimeStore = {
     aiVaultSearch?: GlobalSettings['aiVaultSearch']
     sourceControlAi?: GlobalSettings['sourceControlAi']
     commitMessageAi?: GlobalSettings['commitMessageAi']
-  } & NativeChatPromptSuggestionSettingsSlice &
-    EmulatorHostPreferences
-  updateSettings?: (...args: Parameters<Store['updateSettings']>) => unknown
+  } & NativeChatPromptSuggestionSettingsSlice
+  updateSettings?: (
+    updates: Partial<GlobalSettings>,
+    options?: { notifyListeners?: boolean; originWebContentsId?: number }
+  ) => unknown
   updateSettingsAndFlush?: Store['updateSettingsAndFlush']
   isWritesFrozen?: Store['isWritesFrozen']
   onSettingsChanged?: Store['onSettingsChanged']
