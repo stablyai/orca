@@ -6,7 +6,7 @@ import { openShellAvailable } from './openshell-availability'
 import type {
   OpenShellAccessRequest,
   OpenShellRuleChunk
-} from '../../../../shared/remote-runtime/openshell/openshell-access-requests'
+} from '#shared/remote-runtime/openshell/openshell-access-requests'
 import { createOpenShellAccessRequestPoller } from './openshell-access-request-poller'
 
 export const OPENSHELL_SETTINGS_SECTION_ID = 'openshell'

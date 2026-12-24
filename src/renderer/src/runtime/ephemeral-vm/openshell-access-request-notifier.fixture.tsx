@@ -2,7 +2,7 @@ import { useEffect } from 'react'
 import { toast } from 'sonner'
 import { useAppStore } from '@/store'
 import { Toaster } from '@/components/ui/sonner'
-import type { OpenShellAccessRequestList } from '../../../../shared/remote-runtime/openshell/openshell-access-requests'
+import type { OpenShellAccessRequestList } from '#shared/remote-runtime/openshell/openshell-access-requests'
 import { defineFixture } from '../../component-fixtures/component-fixture'
 import { registerOpenShellAccessRequestNotifier } from './openshell-access-request-notifier'
 

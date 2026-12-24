@@ -1,8 +1,8 @@
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
-import { getDefaultSettings } from '../../../../../../shared/orca-profiles/constants'
-import type { OpenShellAccessRequestList } from '../../../../../../shared/remote-runtime/openshell/openshell-access-requests'
-import type { OpenShellSettings } from '../../../../../../shared/remote-runtime/openshell/openshell-recipe'
-import type { OpenShellSetupStatus } from '../../../../../../shared/remote-runtime/openshell/openshell-setup-status'
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
+import type { OpenShellAccessRequestList } from '#shared/remote-runtime/openshell/openshell-access-requests'
+import type { OpenShellSettings } from '#shared/remote-runtime/openshell/openshell-recipe'
+import type { OpenShellSetupStatus } from '#shared/remote-runtime/openshell/openshell-setup-status'
 import { OpenShellExperimentalSetting } from './OpenShellExperimentalSetting'
 
 const gateways = [

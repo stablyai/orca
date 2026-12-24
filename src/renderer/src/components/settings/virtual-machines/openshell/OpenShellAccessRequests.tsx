@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import type { OpenShellAccessRequestList } from '../../../../../../shared/remote-runtime/openshell/openshell-access-requests'
+import type { OpenShellAccessRequestList } from '#shared/remote-runtime/openshell/openshell-access-requests'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '@/components/ui/button'
 import { Label } from '../../../ui/label'

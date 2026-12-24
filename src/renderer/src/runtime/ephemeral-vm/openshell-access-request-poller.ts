@@ -1,4 +1,5 @@
-import type { OpenShellAccessRequestList } from '../../../../shared/remote-runtime/openshell/openshell-access-requests'
+import type { OpenShellAccessRequestList } from '#shared/remote-runtime/openshell/openshell-access-requests'
+import { errorMessage } from '#shared/errors/error-message'
 
 const FAST_POLL_MS = 10_000
 const SLOW_POLL_MS = 60_000
@@ -41,7 +42,7 @@ export function createOpenShellAccessRequestPoller(
       if (stopped || current !== generation) {
         return
       }
-      onError(error instanceof Error ? error.message : String(error))
+      onError(errorMessage(error))
       delay = Math.min(delay * 2, SLOW_POLL_MS)
       timer = setTimeout(() => void tick(current), delay)
       return

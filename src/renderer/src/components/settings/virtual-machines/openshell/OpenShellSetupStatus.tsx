@@ -3,7 +3,8 @@ import { AlertCircle, CheckCircle2, LoaderCircle, RefreshCw } from 'lucide-react
 import {
   OPENSHELL_INSTALL_DOCS_URL,
   type OpenShellSetupStatus as SetupStatus
-} from '../../../../../../shared/remote-runtime/openshell/openshell-setup-status'
+} from '#shared/remote-runtime/openshell/openshell-setup-status'
+import { errorMessage } from '#shared/errors/error-message'
 import { useTranslate } from '@/i18n/use-translate'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { Button } from '@/components/ui/button'
@@ -27,7 +28,7 @@ async function readSetupStatus(gateway: string): Promise<SetupStatus> {
       cli: null,
       gateways: [],
       gateway: null,
-      error: error instanceof Error ? error.message : String(error)
+      error: errorMessage(error)
     }
   }
 }

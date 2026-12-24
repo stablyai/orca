@@ -5,9 +5,10 @@ import { runProcess } from '@orca/process-host'
 import {
   parseOpenShellGatewayList,
   parseOpenShellStatus
-} from '../../../shared/remote-runtime/openshell/openshell-cli-output'
-import type { OpenShellSetupStatus } from '../../../shared/remote-runtime/openshell/openshell-setup-status'
-import { resolveCommandOnLocalPath } from '../../ipc/command-path/command-path-resolver'
+} from '#shared/remote-runtime/openshell/openshell-cli-output'
+import type { OpenShellSetupStatus } from '#shared/remote-runtime/openshell/openshell-setup-status'
+import { resolveCommandOnLocalPath } from '../../command-path/command-path-resolver'
+import { errorMessage } from '#shared/errors/error-message'
 import { QUICK_COMMAND_TIMEOUT_MS, openShellEnv } from './openshell-command-runner'
 
 const STATUS_TIMEOUT_MS = 15_000
@@ -22,7 +23,7 @@ export async function checkOpenShellSetup(gateway: string): Promise<OpenShellSet
     runProcess({ program: cliPath, args, env, timeoutMs }).catch((error: unknown) => ({
       code: null,
       stdout: '',
-      stderr: error instanceof Error ? error.message : String(error),
+      stderr: errorMessage(error),
       timedOut: false
     }))
   const [version, list, status] = await Promise.all([
