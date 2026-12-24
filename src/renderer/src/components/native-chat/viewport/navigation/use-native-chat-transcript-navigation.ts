@@ -1,6 +1,6 @@
 // One navigation at a time — a rail pick or a diff reveal — pinned until it lands; rail picks and a subagent view's history page through one cancellable history loop.
 
-import { useCallback, useEffect } from 'react'
+import { useCallback, useContext, useEffect } from 'react'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { latestAgentSessionContextClearSequence } from '../../../../../../shared/agent-session/conversation-context/agent-session-context-clear'
 import type { AgentJournalRenderItem } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
@@ -31,7 +31,11 @@ import { useNativeChatNavigationActions } from './use-native-chat-navigation-act
 import type { NativeChatAlignEdge } from '../virtualization/use-native-chat-viewport-align'
 
 import type { NativeChatNavigationRequest } from './use-native-chat-navigation-request'
-import { useQuestionAwareNavigation } from '@/components/bots/items/bot-item-question-chat-target'
+import {
+  hasBotItemQuestionInChat,
+  useQuestionAwareNavigation
+} from '@/components/bots/items/bot-item-question-chat-target'
+import { NativeChatViewTabContext } from '../../pane/ownership/native-chat-view-memory'
 
 export { useNativeChatNavigationRequest } from './use-native-chat-navigation-request'
 export type { NativeChatNavigationRequest } from './use-native-chat-navigation-request'
@@ -176,6 +180,7 @@ export function useNativeChatNavigation(options: NativeChatNavigationOptions) {
     },
     [beginNavigation, issue, nextRequestId, readerLeavesEnd]
   )
+  const { tabId } = useContext(NativeChatViewTabContext) ?? {}
   const isRestoring = useNativeChatReadingPosition({
     positionKey: transcriptKey,
     isVisible,
@@ -186,8 +191,14 @@ export function useNativeChatNavigation(options: NativeChatNavigationOptions) {
     waitingMessageIdAt: (index) => nativeChatSlotKeyAt(waitingSlots, index),
     sequenceAt: (index) => sequenceOfSlot(slots[index], subagentRows, journalItems),
     waitingSequenceAt: (index) => sequenceOfSlot(waitingSlots[index], subagentRows, journalItems),
-    jumpTo: ({ messageId, offset, sequence }, settled, budget) =>
-      startHistoryJump({ kind: 'item', id: messageId, offset, sequence, budget }, settled),
+    jumpTo: ({ messageId, offset, sequence }, settled, budget) => {
+      // A bookmark never displaces the question the reader asked for; its search would end unreported.
+      if (subagentId === null && hasBotItemQuestionInChat(hostId, workspaceId, sessionId, tabId)) {
+        settled('aborted')
+        return
+      }
+      startHistoryJump({ kind: 'item', id: messageId, offset, sequence, budget }, settled)
+    },
     onGiveUp: (budget) => {
       if (subagentId === null) {
         releaseHistory()
@@ -224,6 +235,7 @@ export function useNativeChatNavigation(options: NativeChatNavigationOptions) {
   useNativeChatBotQuestionJump({
     isVisible,
     ready: subagentId === null && readPhase === 'ready',
+    readCurrent: session.readCurrent,
     hostId,
     workspaceId,
     sessionId,

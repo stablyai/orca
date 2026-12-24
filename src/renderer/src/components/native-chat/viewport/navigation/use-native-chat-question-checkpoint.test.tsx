@@ -79,11 +79,12 @@ const slot: NativeChatTranscriptSlot = {
 }
 const slots = [slot]
 
-function target(): BotItemQuestionChatTarget {
+function target(tabId?: string): BotItemQuestionChatTarget {
   const value: BotItemQuestionChatTarget = {
     requestId: beginBotItemQuestionOpen(),
     hostId: LOCAL_EXECUTION_HOST_ID,
     sessionId: 'chat',
+    ...(tabId ? { tabId } : {}),
     workspaceId: 'folder:home',
     itemUid: 'item',
     questionId: 'question'
@@ -183,73 +184,82 @@ it('discards the checkpoint on landing or an ownership move', async () => {
   expect(chat.result.current.request.railJump).toBeNull()
 })
 
-it('reattaches a checkpoint to a remounted view while its session survives', async () => {
-  const root = syntheticRoot()
-  type History = ReturnType<typeof useStructuredAgentSessionHistoryWindow>
-  type View = {
-    checkpoint: ReturnType<typeof useNativeChatQuestionCheckpoint>
-    request: ReturnType<typeof useNativeChatNavigationRequest>
-  }
-  const holder: { history?: History; view?: View } = {}
-  function Child({ history }: { history: History }) {
-    const scrollRef = useRef<HTMLDivElement>(root)
-    const request = useNativeChatNavigationRequest(slots, 'transcript', true)
-    const checkpoint = useNativeChatQuestionCheckpoint({
-      session: {
-        sessionId: 'chat',
-        beginQuestionLive: history.state ? history.beginQuestionLive : undefined,
-        olderHistoryGeneration: history.state ? -history.generation : 0
-      },
-      request,
-      slots,
-      waitingSlots: [],
-      scrollRef,
-      isVisible: true
+it.each([false, true])(
+  'reattaches a checkpoint to a remounted view while its session survives, replaced: %s',
+  async (replaced) => {
+    const root = syntheticRoot()
+    type History = ReturnType<typeof useStructuredAgentSessionHistoryWindow>
+    type View = {
+      checkpoint: ReturnType<typeof useNativeChatQuestionCheckpoint>
+      request: ReturnType<typeof useNativeChatNavigationRequest>
+    }
+    const holder: { history?: History; view?: View } = {}
+    function Child({ history }: { history: History }) {
+      const scrollRef = useRef<HTMLDivElement>(root)
+      const request = useNativeChatNavigationRequest(slots, 'transcript', true)
+      const checkpoint = useNativeChatQuestionCheckpoint({
+        session: {
+          sessionId: 'chat',
+          beginQuestionLive: history.state ? history.beginQuestionLive : undefined,
+          olderHistoryGeneration: history.state ? -history.generation : 0
+        },
+        request,
+        slots,
+        waitingSlots: [],
+        scrollRef,
+        isVisible: true
+      })
+      holder.view = { checkpoint, request }
+      return null
+    }
+    function Parent({ mounted }: { mounted: boolean }) {
+      const history = useStructuredAgentSessionHistoryWindow({ kind: 'local' }, 'chat', 'epoch')
+      holder.history = history
+      return mounted ? <Child history={history} /> : null
+    }
+    function currentHistory(): History {
+      if (!holder.history) {
+        throw new Error('Missing history')
+      }
+      return holder.history
+    }
+    function currentView(): View {
+      if (!holder.view) {
+        throw new Error('Missing view')
+      }
+      return holder.view
+    }
+    callMock.mockResolvedValue(page)
+    const rendered = render(<Parent mounted />)
+    await act(async () => {
+      expect(await currentHistory().open(1)).toBe(true)
     })
-    holder.view = { checkpoint, request }
-    return null
-  }
-  function Parent({ mounted }: { mounted: boolean }) {
-    const history = useStructuredAgentSessionHistoryWindow({ kind: 'local' }, 'chat', 'epoch')
-    holder.history = history
-    return mounted ? <Child history={history} /> : null
-  }
-  function currentHistory(): History {
-    if (!holder.history) {
-      throw new Error('Missing history')
+    const before = currentHistory().state
+    let request = target('tab')
+    act(() => {
+      expect(currentView().checkpoint.begin(request)).toBe(true)
+    })
+    const staleFinish = currentView().checkpoint.finish
+    rendered.rerender(<Parent mounted={false} />)
+    rendered.rerender(<Parent mounted />)
+    act(() => {
+      currentView().checkpoint.attach(request)
+    })
+    expect(staleFinish(request, true)).toBeUndefined()
+    if (replaced) {
+      act(() => {
+        request = target('tab')
+        currentView().checkpoint.attach(request)
+      })
     }
-    return holder.history
+    act(() => {
+      const restore = currentView().checkpoint.finish(request, true)
+      restore?.(completeBotItemQuestionFailure(request))
+    })
+    expect(currentHistory().state).toBe(before)
+    expect(currentView().request.railJump?.offset).toBe(20)
   }
-  function currentView(): View {
-    if (!holder.view) {
-      throw new Error('Missing view')
-    }
-    return holder.view
-  }
-  callMock.mockResolvedValue(page)
-  const rendered = render(<Parent mounted />)
-  await act(async () => {
-    expect(await currentHistory().open(1)).toBe(true)
-  })
-  const before = currentHistory().state
-  const request = target()
-  act(() => {
-    expect(currentView().checkpoint.begin(request)).toBe(true)
-  })
-  const staleFinish = currentView().checkpoint.finish
-  rendered.rerender(<Parent mounted={false} />)
-  rendered.rerender(<Parent mounted />)
-  act(() => {
-    currentView().checkpoint.attach(request)
-  })
-  expect(staleFinish(request, true)).toBeUndefined()
-  act(() => {
-    const restore = currentView().checkpoint.finish(request, true)
-    restore?.(completeBotItemQuestionFailure(request))
-  })
-  expect(currentHistory().state).toBe(before)
-  expect(currentView().request.railJump?.offset).toBe(20)
-})
+)
 
 it('a newer question and reader input prevent a detached failure from restoring', async () => {
   const chat = mount()

@@ -37,6 +37,7 @@ import {
   botQuestionOpen,
   retryBotQuestionOpen,
   botQuestionFailureFeedback,
+  settleBotQuestionOpen,
   type BotQuestionOpen
 } from './bot-question-open'
 
@@ -67,6 +68,19 @@ export async function openBotChatTab(
   intent: ChatOpenIntent = clickBotOpen(),
   signal?: AbortSignal,
   question?: BotQuestionOpen
+): Promise<boolean> {
+  return settleBotQuestionOpen(
+    question,
+    openBotChatTabFromIntent(bot, sessionId, intent, signal, question)
+  )
+}
+
+async function openBotChatTabFromIntent(
+  bot: BotHome,
+  sessionId: string,
+  intent: ChatOpenIntent,
+  signal: AbortSignal | undefined,
+  question: BotQuestionOpen | undefined
 ): Promise<boolean> {
   if (intent.moved() || signal?.aborted) {
     intent.stop()

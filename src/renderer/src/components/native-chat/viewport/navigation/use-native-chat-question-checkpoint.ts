@@ -26,6 +26,7 @@ type Checkpoint = {
   position: NativeChatReadingPosition
   window: SavedWindow
   attachment: symbol | null
+  view: Readonly<React.RefObject<{ owner: string; isVisible: boolean }>>
   release: () => void
 }
 type Pending = Pick<Checkpoint, 'target' | 'owner' | 'position'> & {
@@ -125,6 +126,7 @@ export function useNativeChatQuestionCheckpoint({
         return
       }
       saved.attachment = attachment.current
+      saved.view = current
     },
     [isVisible, request.ownerKey]
   )
@@ -159,6 +161,7 @@ export function useNativeChatQuestionCheckpoint({
         position,
         window: saved,
         attachment: attachment.current,
+        view: current,
         release: () => {}
       }
       entry.release = retainQuestionResource(
@@ -171,8 +174,8 @@ export function useNativeChatQuestionCheckpoint({
             next.hostId !== target.hostId ||
             next.workspaceId !== target.workspaceId ||
             next.sessionId !== target.sessionId ||
-            entry.owner !== current.current.owner ||
-            !current.current.isVisible ||
+            entry.owner !== entry.view.current.owner ||
+            !entry.view.current.isVisible ||
             !ownsTarget(next)
           ) {
             return false

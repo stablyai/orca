@@ -89,6 +89,22 @@ export function botQuestionOpen(bot: BotHome, sessionId: string, question?: BotQ
   return { current, owned, finish, options, twinOptions, deps }
 }
 
+/** An open that placed nothing drops the history it was holding, unless a newer question took it. */
+export async function settleBotQuestionOpen(
+  question: BotQuestionOpen | undefined,
+  open: Promise<boolean>
+): Promise<boolean> {
+  let opened = false
+  try {
+    opened = await open
+    return opened
+  } finally {
+    if (question && !opened) {
+      retireFailedQuestionReplacement(question.requestId)
+    }
+  }
+}
+
 export function retryBotQuestionOpen(
   question: BotQuestionOpen | undefined,
   open: (question: BotQuestionOpen | undefined) => Promise<boolean>

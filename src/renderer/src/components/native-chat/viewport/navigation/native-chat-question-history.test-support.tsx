@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { act, cleanup, renderHook } from '@testing-library/react'
-import { useRef } from 'react'
+import { createContext, Fragment, useContext, useRef } from 'react'
 import type { ReactNode } from 'react'
 import { afterEach, expect, vi, type Mock } from 'vitest'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
@@ -117,12 +117,11 @@ const questionSlots: NativeChatTranscriptSlot[] = [
 ]
 const none: NativeChatTranscriptSlot[] = []
 const noop = (): void => {}
-const tab = { tabId: 'tab', worktreeId: 'folder:home', conversation: 'chat' }
-const wrapper = ({ children }: { children: ReactNode }) => (
-  <NativeChatViewTabContext value={tab}>{children}</NativeChatViewTabContext>
-)
+export const tab = { tabId: 'tab', worktreeId: 'folder:home', conversation: 'chat' }
+type History = ReturnType<typeof useStructuredAgentSessionHistoryWindow>
+const SessionHistory = createContext<History | null>(null)
 
-export function mount(includeQuestionElement: boolean) {
+export function mount(includeQuestionElement: boolean, readCurrent?: boolean) {
   const root = document.createElement('div')
   root.innerHTML = `<div data-native-chat-window><div data-index="0">${includeQuestionElement ? '<span data-bot-needs-you-item="item" data-bot-needs-you-question="question"></span>' : ''}</div></div>`
   const row = root.querySelector('[data-index]')
@@ -136,18 +135,27 @@ export function mount(includeQuestionElement: boolean) {
   const loadEarlier: Mock<() => Promise<NativeChatOlderPageResult>> = vi.fn(async () => 'exhausted')
   function useHarness({
     questionPresent,
-    transcriptKey
+    transcriptKey,
+    readCurrent,
+    readPhase = 'ready',
+    visible = true
   }: {
     questionPresent: boolean
     transcriptKey?: string
+    readCurrent?: boolean
+    readPhase?: 'loading' | 'ready'
+    visible?: boolean
   }) {
     const scrollRef = useRef<HTMLDivElement>(root)
-    const history = useStructuredAgentSessionHistoryWindow({ kind: 'local' }, 'chat', 'epoch')
+    const history = useContext(SessionHistory)
+    if (!history) {
+      throw new Error('Missing session history')
+    }
     const showingHistory = history.state !== null
     const slots = showingHistory ? historySlots : questionPresent ? questionSlots : none
     const conversation = showingHistory ? [older] : questionPresent ? [question] : []
     const key = transcriptKey ?? 'chat'
-    const request = useNativeChatNavigationRequest(slots, key, true)
+    const request = useNativeChatNavigationRequest(slots, key, visible)
     const navigation = useNativeChatNavigation({
       request,
       rail: { items: [], onActivate: noop },
@@ -161,14 +169,15 @@ export function mount(includeQuestionElement: boolean) {
       transcriptKey: key,
       session: {
         sessionId: 'chat',
-        readPhase: 'ready',
+        readPhase,
+        readCurrent,
         returnToLive: showingHistory ? history.returnToLive : undefined,
         beginQuestionLive: showingHistory ? history.beginQuestionLive : undefined,
         olderHistoryGeneration: showingHistory ? -history.generation : 0
       },
       hostId: LOCAL_EXECUTION_HOST_ID,
       workspaceId: 'folder:home',
-      isVisible: true,
+      isVisible: visible,
       loadEarlier,
       holdHistory: noop,
       releaseHistory: noop,
@@ -180,11 +189,30 @@ export function mount(includeQuestionElement: boolean) {
     })
     return { history, request, navigation }
   }
+  const instance = { key: 0 }
+  // The session outlives its view, so a remount replaces only what is inside.
+  function SessionWrapper({ children }: { children: ReactNode }) {
+    const history = useStructuredAgentSessionHistoryWindow({ kind: 'local' }, 'chat', 'epoch')
+    return (
+      <SessionHistory value={history}>
+        <NativeChatViewTabContext value={tab}>
+          <Fragment key={instance.key}>{children}</Fragment>
+        </NativeChatViewTabContext>
+      </SessionHistory>
+    )
+  }
   const view = renderHook<ReturnType<typeof useHarness>, Parameters<typeof useHarness>[0]>(
     useHarness,
-    { initialProps: { questionPresent: true }, wrapper }
+    {
+      initialProps: { questionPresent: readCurrent !== false, readCurrent },
+      wrapper: SessionWrapper
+    }
   )
-  return { ...view, align, loadEarlier, root }
+  const remount = (props: Parameters<typeof useHarness>[0]): void => {
+    instance.key++
+    view.rerender(props)
+  }
+  return { ...view, remount, align, loadEarlier, root }
 }
 
 export async function begin(chat: ReturnType<typeof mount>) {

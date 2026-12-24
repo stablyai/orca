@@ -251,6 +251,32 @@ export function consumeBotItemQuestion(target: BotItemQuestionChatTarget): void 
   }
 }
 
+function isQuestionInChat(
+  target: BotItemQuestionChatTarget | null | undefined,
+  hostId: ExecutionHostId | undefined,
+  workspaceId: string | undefined,
+  sessionId: string | null,
+  tabId?: string
+): boolean {
+  return (
+    !!target &&
+    target.hostId === hostId &&
+    target.workspaceId === workspaceId &&
+    target.sessionId === sessionId &&
+    (!target.tabId || target.tabId === tabId)
+  )
+}
+
+export function hasBotItemQuestionInChat(
+  hostId: ExecutionHostId | undefined,
+  workspaceId: string | undefined,
+  sessionId: string | null,
+  tabId?: string
+): boolean {
+  const { target } = useBotItemQuestionChatTarget.getState()
+  return isQuestionInChat(target, hostId, workspaceId, sessionId, tabId)
+}
+
 export function consumeBotItemQuestionInChat(
   hostId: ExecutionHostId | undefined,
   workspaceId: string | undefined,
@@ -260,13 +286,7 @@ export function consumeBotItemQuestionInChat(
   const target =
     useBotItemQuestionChatTarget.getState().target ??
     (replacement ? questionResource?.target : retryScope?.target)
-  if (
-    target &&
-    target.hostId === hostId &&
-    target.workspaceId === workspaceId &&
-    target.sessionId === sessionId &&
-    (!target.tabId || target.tabId === tabId)
-  ) {
+  if (isQuestionInChat(target, hostId, workspaceId, sessionId, tabId)) {
     cancelBotItemQuestionOpen()
   }
 }

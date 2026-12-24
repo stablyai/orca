@@ -456,22 +456,27 @@ describe('openBotChatTab', () => {
     }
   })
 
-  it('ignores a late reveal failure and an old retry after a newer question', async () => {
-    const first = {
-      requestId: beginBotItemQuestionOpen(),
-      hostId: 'runtime:env-1' as const,
-      workspaceId: 'folder:home-1',
-      sessionId: 'chat-1',
-      tabId: 'tab-1',
-      itemUid: 'a',
-      questionId: 'a'
-    }
+  function suspendedQuestion() {
+    const disposed = vi.fn()
     retainQuestionResource(
-      first,
-      () => {},
+      {
+        requestId: beginBotItemQuestionOpen(),
+        hostId: 'runtime:env-1',
+        workspaceId: 'folder:home-1',
+        sessionId: 'chat-1',
+        tabId: 'tab-1',
+        itemUid: 'a',
+        questionId: 'a'
+      },
+      disposed,
       () => true
     )
     const question = { itemUid: 'b', questionId: 'b', requestId: beginBotItemQuestionOpen() }
+    return { disposed, question }
+  }
+
+  it('ignores a late reveal failure and an old retry after a newer question', async () => {
+    const { question } = suspendedQuestion()
     mocks.admit.mockReturnValue(opened)
     let fail = (): void => {}
     mocks.activate.mockImplementationOnce(
@@ -495,6 +500,72 @@ describe('openBotChatTab', () => {
     expect(mocks.activate).toHaveBeenCalledOnce()
     cancelBotItemQuestionOpen()
   })
+
+  it.each(['notified', 'stale', 'link', 'unopened', 'rejected'])(
+    'retires the suspended history when the open ends as %s',
+    async (ending) => {
+      const { disposed, question } = suspendedQuestion()
+      mocks.admit.mockReturnValue(ending === 'notified' ? blocked : opened)
+      if (ending === 'stale' || ending === 'link') {
+        mocks.admit.mockReturnValue(missing)
+      }
+      if (ending === 'unopened') {
+        mocks.activate.mockResolvedValueOnce(false)
+      } else if (ending === 'rejected') {
+        mocks.activate.mockRejectedValueOnce(new Error('offline'))
+      }
+      const list = ending === 'stale' || ending === 'link' ? heldFolderList() : null
+      const open = openBotChatTab(serverBot, 'chat-1', undefined, undefined, question).catch(
+        () => false
+      )
+      if (ending === 'stale') {
+        mocks.show('folder:other')
+      } else if (ending === 'link') {
+        pendingThreadLink('newer-link')
+      }
+      list?.answer()
+      await expect(open).resolves.toBe(false)
+      expect(disposed).toHaveBeenCalledOnce()
+      cancelBotItemQuestionOpen()
+    }
+  )
+
+  it.each(['home', 'activation'])(
+    'keeps the history a newer question took over when the older %s fails late',
+    async (step) => {
+      const { disposed, question } = suspendedQuestion()
+      let fail = (): void => {}
+      if (step === 'home') {
+        mocks.admit.mockReturnValue(missing)
+        mocks.fetchFolderWorkspaces.mockImplementationOnce(
+          () =>
+            new Promise<void>((resolve) => {
+              fail = () => {
+                mocks.admit.mockReturnValue(blocked)
+                resolve()
+              }
+            })
+        )
+      } else {
+        mocks.admit.mockReturnValue(opened)
+        mocks.activate.mockImplementationOnce(
+          () =>
+            new Promise<boolean>((resolve) => {
+              fail = () => resolve(false)
+            })
+        )
+      }
+      const open = openBotChatTab(serverBot, 'chat-1', undefined, undefined, question)
+      const pending = step === 'home' ? mocks.fetchFolderWorkspaces : mocks.activate
+      await vi.waitFor(() => expect(pending).toHaveBeenCalledOnce())
+      const newer = beginBotItemQuestionOpen()
+      fail()
+      await expect(open).resolves.toBe(false)
+      expect(disposed).not.toHaveBeenCalled()
+      expect(isCurrentBotItemQuestionOpen(newer)).toBe(true)
+      cancelBotItemQuestionOpen()
+    }
+  )
 
   it('lets an ordinary Retry outlive the completed review', async () => {
     const review = new AbortController()

@@ -22,6 +22,9 @@ import type { NativeChatNavigationRequest } from './use-native-chat-navigation-r
 import type { HistoryJumpResult, NativeChatHistoryJumpTarget } from './use-native-chat-history-jump'
 import { NativeChatViewTabContext } from '../../pane/ownership/native-chat-view-memory'
 
+/** How long a shown chat may stay behind its host before the search gives up. */
+const QUESTION_CATCH_UP_TIMEOUT_MS = 30_000
+
 export function botQuestionJumpStep(
   target: Extract<NativeChatHistoryJumpTarget, { kind: 'bot-question' }>,
   conversation: readonly NativeChatMessage[],
@@ -89,6 +92,7 @@ function failQuestion(
 export function useNativeChatBotQuestionJump({
   isVisible,
   ready,
+  readCurrent,
   hostId,
   workspaceId,
   sessionId,
@@ -105,6 +109,7 @@ export function useNativeChatBotQuestionJump({
 }: {
   isVisible: boolean
   ready: boolean
+  readCurrent?: boolean
   hostId?: ExecutionHostId
   workspaceId?: string
   sessionId: string | null
@@ -123,9 +128,8 @@ export function useNativeChatBotQuestionJump({
   conversation: readonly NativeChatMessage[]
 }): void {
   const { tabId } = useContext(NativeChatViewTabContext) ?? {}
-  const target = useBotItemQuestionChatTarget((state) =>
+  const shownTarget = useBotItemQuestionChatTarget((state) =>
     isVisible &&
-    ready &&
     hostId !== undefined &&
     state.target?.hostId === hostId &&
     state.target.workspaceId === workspaceId &&
@@ -134,6 +138,8 @@ export function useNativeChatBotQuestionJump({
       ? state.target
       : null
   )
+  const target = ready ? shownTarget : null
+  const behind = !ready || readCurrent === false
   const started = useRef<typeof target>(null)
   const switching = useRef<typeof target>(null)
   const attempt = useRef<{ target: BotItemQuestionChatTarget; ownerKey: string } | null>(null)
@@ -176,6 +182,18 @@ export function useNativeChatBotQuestionJump({
       finishQuestionHistory(target, false)
     }
   }, [beginNavigation, finishCheckpoint, target])
+  // Claiming a question ends the store's own expiry, so a chat that never catches up ends it here.
+  useEffect(() => {
+    if (!shownTarget || !behind) {
+      return
+    }
+    const timer = setTimeout(() => {
+      // A remounted view that never became ready has not taken the saved history over yet.
+      attachCheckpoint(shownTarget)
+      failQuestion(shownTarget, finishCheckpoint)
+    }, QUESTION_CATCH_UP_TIMEOUT_MS)
+    return () => clearTimeout(timer)
+  }, [attachCheckpoint, behind, finishCheckpoint, shownTarget])
   useEffect(() => {
     if (
       !target ||
