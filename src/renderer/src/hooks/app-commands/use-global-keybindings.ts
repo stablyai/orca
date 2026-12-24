@@ -260,11 +260,13 @@ export function useGlobalKeybindings(args: {
       }
 
       // Run this unbound alias after built-ins; claim it only when unsent review notes exist.
-      if (rightSidebarRevealable && matchAppShortcut('sourceControl.sendReviewNotes')) {
-        if (actions.openDiffNotesSendMenuForActiveWorktree()) {
-          input.preventDefault()
-          notifyCapture('sourceControl.sendReviewNotes')
-        }
+      if (
+        rightSidebarRevealable &&
+        matchAppShortcut('sourceControl.sendReviewNotes') &&
+        actions.openDiffNotesSendMenuForActiveWorktree()
+      ) {
+        input.preventDefault()
+        notifyCapture('sourceControl.sendReviewNotes')
       }
     }
 

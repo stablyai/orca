@@ -3810,8 +3810,7 @@
       "stateClosed": "Fermée",
       "stateDraft": "Brouillon",
       "stateMerged": "Fusionnée",
-      "stateOpen": "Ouverte",
-      "unavailable": "Checks indisponibles"
+      "stateOpen": "Ouverte"
     },
     "tab": {
       "updated": "mis à jour {{time}}",
@@ -5088,11 +5087,6 @@
       "uncheckable": "Orca n'a pas pu vérifier ce qui s'exécute dans ce terminal. Réessayez.",
       "unconfirmed": "Orca n'a pas pu confirmer l'ouverture du chat. Vérifiez vos onglets avant de réessayer.",
       "workerTaskOpen": "Une tâche de worker est encore ouverte dans ce terminal. Réessayez une fois la tâche terminée."
-    },
-    "textSizeSheet": {
-      "chatTitle": "Texte du chat",
-      "size": "Taille",
-      "moreChat": "Plus de réglages de texte"
     },
     "terminalToolbar": {
       "directionPad": "Pavé directionnel",
