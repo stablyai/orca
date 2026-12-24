@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process'
-import { mkdtemp, realpath, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, realpath, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
@@ -55,6 +55,20 @@ it('refuses a sibling worktree commit until the target HEAD contains every input
     }
     const blob = await git('rev-parse', 'HEAD:api.txt')
     await expect(verifyWorkerCommitHistory(consumer, [blob])).rejects.toThrow(blob)
+    // A graft can splice an unrelated commit into HEAD's history; ancestry must ignore it.
+    await git('-C', consumer, 'checkout', '-q', '--orphan', 'unrelated')
+    await git('-C', consumer, 'commit', '-qm', 'unrelated', '--allow-empty')
+    const unrelated = await git('-C', consumer, 'rev-parse', 'HEAD')
+    await mkdir(join(root, '.git', 'info'), { recursive: true })
+    await writeFile(join(root, '.git', 'info', 'grafts'), `${unrelated} ${api}\n`)
+    await git('-C', consumer, 'merge-base', '--is-ancestor', api, unrelated)
+    await expect(verifyWorkerCommitHistory(consumer, [api])).rejects.toThrow(api)
+    vi.stubEnv('GIT_GRAFT_FILE', join(root, '.git', 'info', 'grafts'))
+    try {
+      await expect(verifyWorkerCommitHistory(consumer, [api])).rejects.toThrow(api)
+    } finally {
+      vi.unstubAllEnvs()
+    }
   } finally {
     await removeTree(root)
   }

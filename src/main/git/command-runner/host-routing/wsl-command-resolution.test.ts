@@ -154,6 +154,29 @@ describe('WSL Git pathspec and lock env forwarding', () => {
     expect(command.args.at(-1)).toMatch(/GIT_NO_REPLACE_OBJECTS=\S*1\S* .*merge-base/)
   })
 
+  it('maps an empty host graft file to the guest null device and drops host graft paths', () => {
+    stubWin32Wsl()
+    const read = (graftFile: string) =>
+      resolveGitCommand(['rev-parse', 'HEAD'], {
+        cwd: '\\\\wsl.localhost\\Ubuntu\\tmp\\repo',
+        wslDistro: 'Ubuntu',
+        env: { ...offlineGitEnv(process.env, 'win32'), GIT_GRAFT_FILE: graftFile }
+      })
+    const nul = read('\\\\.\\nul')
+    expect(nul.wslMode).toBe('direct-git')
+    expect(nul.args).toContain('GIT_GRAFT_FILE=/dev/null')
+    const hostPath = read('C:\\work\\grafts')
+    expect(hostPath.args.join(' ')).not.toContain('GIT_GRAFT_FILE=')
+    const shell = resolveCommand(
+      'git',
+      ['merge-base', '--is-ancestor', 'HEAD^', 'HEAD'],
+      '\\\\wsl.localhost\\Ubuntu\\tmp\\repo',
+      'Ubuntu',
+      { useWslLoginShell: false, env: { ...process.env, GIT_GRAFT_FILE: '\\\\.\\nul' } }
+    )
+    expect(shell.args.at(-1)).toMatch(/GIT_GRAFT_FILE=\S*\/dev\/null\S* .*merge-base/)
+  })
+
   it('pins the offline env in login-shell commands, after profiles run', () => {
     stubWin32Wsl()
     const env = offlineGitEnv({ ...process.env }, 'win32')

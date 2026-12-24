@@ -1,3 +1,4 @@
+import { devNull } from 'node:os'
 import {
   getWorktreeExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
@@ -39,6 +40,8 @@ export async function checkWorkerCommits(
 export async function verifyWorkerCommitHistory(cwd: string, required: string[]): Promise<void> {
   const env = offlineGitEnv()
   env.GIT_NO_REPLACE_OBJECTS = '1'
+  // Deleting GIT_GRAFT_FILE would still read .git/info/grafts; point it at an always-empty file instead.
+  env.GIT_GRAFT_FILE = devNull
   delete env.GIT_DIR
   delete env.GIT_WORK_TREE
   delete env.GIT_COMMON_DIR

@@ -28,7 +28,7 @@ import { wslGuestShellPaths } from '../../../wsl/filesystem/wsl-guest-drive-path
 import { resolveWslInteropSpawnCwd } from '../../../wsl/execution/wsl-interop-spawn-directory'
 import { noteWslDistroLaunched } from '../../../wsl/discovery/wsl-background-distro-gate'
 import { OFFLINE_GIT_ENV, PATHSPEC_MODE_RESET_GIT_ENV } from '../git-environment/git-process-env'
-import { wslGitObjectStorePrefix } from './wsl-command-env-prefix'
+import { wslGitObjectStorePrefix, wslGuestGraftFile } from './wsl-command-env-prefix'
 
 const WSL_GIT_ZERO_RESET_ENV_KEYS = [
   'GIT_OPTIONAL_LOCKS',
@@ -49,19 +49,22 @@ const WSL_CHECKPOINT_ENV_KEYS = [
 export const WSL_DIRECT_GIT_FORWARDED_ENV: readonly string[] = [
   ...WSL_CHECKPOINT_ENV_KEYS,
   'GIT_NO_REPLACE_OBJECTS',
+  'GIT_GRAFT_FILE',
   ...Object.keys(OFFLINE_GIT_ENV)
 ]
 
 const OFFLINE_GIT_ENV_VALUES: Readonly<Record<string, string>> = OFFLINE_GIT_ENV
 
 function wslGitForwardedEnvValue(key: string, env: NodeJS.ProcessEnv | undefined): string | null {
-  const value = env?.[key]
+  // A host graft path is invalid inside WSL; only an empty graft file maps to the guest.
+  const value = key === 'GIT_GRAFT_FILE' ? wslGuestGraftFile(env?.[key]) : env?.[key]
   if (value === undefined) {
     return null
   }
   if (
     // Pin real ancestry even if the Windows parent already disables replacement objects.
     (key === 'GIT_NO_REPLACE_OBJECTS' && value === '1') ||
+    key === 'GIT_GRAFT_FILE' ||
     value !== process.env[key] ||
     // Forward explicit `'0'` resets even when the host matches so WSL guest profiles cannot override them.
     (value === '0' && WSL_GIT_ZERO_RESET_ENV_KEY_SET.has(key)) ||

@@ -19,6 +19,14 @@ export function wslGitObjectStorePrefix(env: NodeJS.ProcessEnv | undefined): str
   )
 }
 
+// Host null-device spellings for an empty graft file; the guest only understands its own.
+const HOST_NULL_DEVICES: ReadonlySet<string> = new Set(['/dev/null', '\\\\.\\nul', 'nul'])
+
+/** Guest path for a caller's graft-file override, or undefined when it has no guest equivalent. */
+export function wslGuestGraftFile(value: string | undefined): string | undefined {
+  return value !== undefined && HOST_NULL_DEVICES.has(value.toLowerCase()) ? '/dev/null' : undefined
+}
+
 /** Prefix only the opt-in preparation; retain the resolver's original guest argv intact. */
 export function withWslPreparation(
   command: ResolvedCommand,
