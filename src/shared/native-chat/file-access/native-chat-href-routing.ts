@@ -146,13 +146,13 @@ export function routeNativeChatHref(href: string | null | undefined): NativeChat
     return toFileRoute(pathText, url.hash.slice(1))
   }
   const { pathText, hash } = stripQueryAndHash(trimmed)
+  const decodedPathText = maybeDecodeHrefPath(pathText)
   if (
     SCHEME_PATTERN.test(pathText) &&
-    !isWindowsAbsolutePathLike(pathText) &&
+    !isWindowsAbsolutePathLike(decodedPathText) &&
     !isBareFileLinkLocation(pathText)
   ) {
     return { kind: 'none' }
   }
-  const decodedPathText = maybeDecodeHrefPath(pathText)
   return decodedPathText ? toFileRoute(decodedPathText, hash) : { kind: 'none' }
 }
