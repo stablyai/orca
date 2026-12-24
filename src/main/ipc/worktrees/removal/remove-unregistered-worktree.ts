@@ -6,7 +6,7 @@ import { usesNativeWindowsRemoval } from '../../../git/worktrees/removal/windows
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { RemoveWorktreeResult } from '../../../../shared/worktree/create-types'
-import type { GitPushTarget, GitWorktreeInfo } from '../../../../shared/worktree/types'
+import type { GitWorktreeInfo } from '../../../../shared/worktree/types'
 import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
 import type { LocalProjectWorktreeGitOptions } from '../../../workspaces/execution-host/project-runtime-git-options'
 import { preservedBranchCleanupScopeKey } from '../../../../shared/git/branches/preserved-branch-cleanup'
@@ -50,7 +50,6 @@ export async function removeUnregisteredWorktree(
   removalHostId: ExecutionHostId,
   registeredWorktrees: GitWorktreeInfo[],
   removedMeta: WorktreeMeta | undefined,
-  removedPushTarget: GitPushTarget | undefined,
   localWorktreeGitOptions: LocalProjectWorktreeGitOptions
 ): Promise<RemoveWorktreeResult> {
   const { mainWindow, store, runtime } = context
@@ -109,7 +108,7 @@ export async function removeUnregisteredWorktree(
     await cleanupUnusedWorktreePushTargetRemote(
       repo.path,
       args.worktreeId,
-      removedPushTarget,
+      removedMeta,
       store,
       localWorktreeGitOptions
     )
@@ -154,6 +153,7 @@ export async function removeUnregisteredWorktree(
     }
     // Persisted metadata proves an already-missing path was Orca-owned; cleanup needs no force.
     await cleanupStoredWorktreeCompanions(store, args.worktreeId, worktreePath, {
+      discardSubmoduleWork: args.allowUnverifiedPtyStop,
       force: args.force,
       deleteBranch: removedMeta?.preserveBranchOnDelete !== true,
       hostId: removalHostId,
@@ -163,7 +163,7 @@ export async function removeUnregisteredWorktree(
     await cleanupUnusedWorktreePushTargetRemote(
       repo.path,
       args.worktreeId,
-      removedPushTarget,
+      removedMeta,
       store,
       localWorktreeGitOptions
     )
@@ -213,7 +213,7 @@ export async function removeUnregisteredWorktree(
     await cleanupUnusedWorktreePushTargetRemote(
       repo.path,
       args.worktreeId,
-      removedPushTarget,
+      removedMeta,
       store,
       localWorktreeGitOptions
     )

@@ -61,13 +61,15 @@ export async function syncDelegatedPhoneGrants(
   }
   // An older host's strict params refuse `scope`: send it phones only, never a runtime child.
   const runtimeDevices = capabilities.includes(DELEGATED_RUNTIME_DEVICES_RUNTIME_CAPABILITY)
-  const sent = runtimeDevices ? phones : phones.filter((phone) => phone.scope !== 'runtime')
+  const sent = (
+    runtimeDevices ? phones : phones.filter((phone) => phone.scope !== 'runtime')
+  ).slice(0, DELEGATED_MOBILE_DEVICE_SYNC_MAX_PHONES)
   const syncOnce = async (list: readonly DelegatedPhone[]) => {
     const response = await hosts.call(
       host,
       DELEGATED_MOBILE_DEVICE_SYNC_METHOD,
       {
-        phones: list.slice(0, DELEGATED_MOBILE_DEVICE_SYNC_MAX_PHONES),
+        phones: list,
         // Names this installation, so the host drops only its phones on a row other desktops share.
         ...(capabilities.includes(DELEGATED_MOBILE_DEVICE_SYNC_ORIGIN_RUNTIME_CAPABILITY)
           ? {

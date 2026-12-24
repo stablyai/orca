@@ -14,7 +14,10 @@ import type {
   SessionSearchFileRecords
 } from './session-search-file-records'
 import { insertSearchMessage } from './session-search-message-rows'
-import type { SessionSearchWriteBuffer } from './session-search-write-buffer'
+import type {
+  SessionSearchWriteBuffer,
+  SessionSearchStagingBudget
+} from './session-search-write-buffer'
 
 /** Chunk named reads at this decoded-text threshold; anonymous reads spill before atomic publication. */
 export const SESSION_SEARCH_COMMIT_CHARS = 32 * 1024 * 1024
@@ -117,7 +120,51 @@ export function applySessionSearchBatchRows(args: {
   return inserted
 }
 
+// FTS5 can keep scanning every block on segment deletion if SQLite first saw fewer than nine.
+function hasStaleFtsEstimate(db: SyncDatabase): boolean {
+  const stale = db.prepare(`
+    SELECT 1 FROM sqlite_stat1
+    WHERE tbl = 'messages_fts_data' AND idx IS NULL AND CAST(stat AS INTEGER) < 9
+      AND EXISTS (SELECT 1 FROM messages_fts_data LIMIT 1 OFFSET 8)
+  `)
+  try {
+    if (!stale.get()) {
+      return false
+    }
+  } finally {
+    stale.close?.()
+  }
+  // ANALYZE can read the whole table. Keep this one-off check to small, growing indexes.
+  const size =
+    Number(db.pragma('page_count', { simple: true })) *
+    Number(db.pragma('page_size', { simple: true }))
+  return size > 0 && size <= 8 * 1024 * 1024
+}
+
+// Keep the write lock across optional maintenance, even if the statistics are unavailable.
+function refreshSmallFtsEstimate(db: SyncDatabase): boolean {
+  try {
+    if (!hasStaleFtsEstimate(db)) {
+      return false
+    }
+    db.exec('SAVEPOINT refresh_fts')
+  } catch {
+    return false
+  }
+  try {
+    db.exec('ANALYZE messages_fts_data')
+  } catch {
+    if (db.isTransaction) {
+      db.exec('ROLLBACK TO refresh_fts; RELEASE refresh_fts')
+    }
+    return false
+  }
+  db.exec('RELEASE refresh_fts')
+  return true
+}
+
 export function commitSessionSearchBatchTransaction(args: {
+  staging: SessionSearchStagingBudget
   db: SyncDatabase
   records: SessionSearchFileRecords
   candidate: SessionFileCandidate
@@ -138,15 +185,34 @@ export function commitSessionSearchBatchTransaction(args: {
     args.append ? 'commit' : 'replace',
     () => {
       const decoded = args.outcome?.session ?? null
+      const unindexedPrefix =
+        args.append && args.opened?.session_row_id === null && decoded !== null
+      const analyze =
+        args.staging.analysisDue && !unindexedPrefix && (decoded !== null || args.named !== null)
+      let refreshed = false
       args.db.exec('BEGIN IMMEDIATE')
       try {
-        if (!args.isCurrent()) {
+        let current = args.isCurrent()
+        if (current && analyze && args.db.isTransaction) {
+          try {
+            refreshed = refreshSmallFtsEstimate(args.db)
+          } catch {
+            // Roll back if savepoint cleanup left the transaction in an uncertain state.
+            if (args.db.isTransaction) {
+              args.db.exec('ROLLBACK')
+            }
+          }
+          // SQLite may abort the entire transaction on an I/O error.
+          if (!args.db.isTransaction) {
+            args.db.exec('BEGIN IMMEDIATE')
+            current = args.isCurrent()
+          }
+        }
+        if (!current) {
           args.onFenced()
           args.db.exec('ROLLBACK')
           return null
         }
-        const unindexedPrefix =
-          args.append && args.opened?.session_row_id === null && decoded !== null
         const delta = applySessionSearchBatchRows({
           db: args.db,
           records: args.records,
@@ -160,9 +226,15 @@ export function commitSessionSearchBatchTransaction(args: {
           dropSession: args.dropSession
         })
         args.db.exec('COMMIT')
+        if (analyze) {
+          // Once a write succeeds, avoid retrying failed maintenance on every remaining file.
+          args.staging.finishAnalysis(refreshed)
+        }
         args.onMessagesChanged(delta)
       } catch (error) {
-        args.db.exec('ROLLBACK')
+        if (args.db.isTransaction !== false) {
+          args.db.exec('ROLLBACK')
+        }
         throw error
       }
       if (args.state.orphaned !== null) {

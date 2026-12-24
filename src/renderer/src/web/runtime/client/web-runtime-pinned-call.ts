@@ -104,7 +104,7 @@ export async function callPinnedToRuntime(
     executionHost !== undefined ||
     getProbedConnection(client, executionHost)?.epoch !== client.connectionEpoch
   ) {
-    await probeRuntimeStatus(
+    const probe = await probeRuntimeStatus(
       client,
       undefined,
       timeoutMs,
@@ -112,9 +112,16 @@ export async function callPinnedToRuntime(
       callOptions?.signal,
       executionHost
     )
+    if (!probe.ok || !responseRuntimeId(probe)) {
+      probedConnections.get(client)?.delete(executionHost ?? '')
+      throw new RuntimeConnectionChangedBeforeSendError(RUNTIME_CONNECTION_CHANGED_MESSAGE)
+    }
   }
   const probed = getProbedConnection(client, executionHost)
-  if (probed?.runtimeId !== expectedEnvironmentRuntimeId) {
+  if (
+    probed?.runtimeId !== expectedEnvironmentRuntimeId ||
+    probed.epoch !== client.connectionEpoch
+  ) {
     throw new RuntimeConnectionChangedBeforeSendError(RUNTIME_CONNECTION_CHANGED_MESSAGE)
   }
   return client.call(method, params, {

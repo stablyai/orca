@@ -7,12 +7,14 @@ import { getStructuredAgentSessionTabsByPaneKey } from '@/components/native-chat
 import { structuredAgentSessionOwnerForTab } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
 
-/** The agent row a workspace card's menu opened on. */
+/** The agent row a workspace card's menu opened on; the row reports it while its contextmenu bubbles. */
 export type AgentRowMenuTarget = {
   event: Event
   element: HTMLElement
   agent: DashboardAgentRow
   open: () => void
+  /** Only from a row that shows no Dismiss button of its own. */
+  dismiss?: () => void
 }
 
 export const AgentRowMenuTargetContext = createContext<
@@ -23,7 +25,8 @@ export const AgentRowMenuTargetContext = createContext<
 export function useAgentRowMenuTrigger(
   agent: DashboardAgentRow,
   open: () => void,
-  sendTargetStatus: string | undefined
+  sendTargetStatus: string | undefined,
+  dismiss?: () => void
 ): React.HTMLAttributes<HTMLElement> | undefined {
   const report = useContext(AgentRowMenuTargetContext)
   if (!report || sendTargetStatus !== undefined) {
@@ -37,9 +40,8 @@ export function useAgentRowMenuTrigger(
         open()
       }
     },
-    // Report in the same capture pass that opens the menu, before Radix focuses its first item.
-    onContextMenuCapture: (event) =>
-      report({ event: event.nativeEvent, element: event.currentTarget, agent, open })
+    onContextMenu: (event) =>
+      report({ event: event.nativeEvent, element: event.currentTarget, agent, open, dismiss })
   }
 }
 

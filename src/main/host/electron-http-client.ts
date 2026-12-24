@@ -61,7 +61,7 @@ async function fetchFromDefaultSession(url: string, init?: MainHttpFetchInit): P
 async function fetchThroughProxy(
   proxy: NetworkProxySettings,
   url: string,
-  init?: RequestInit
+  init?: MainHttpFetchInit
 ): Promise<Response> {
   // Hash so proxy credentials never appear in the partition name.
   const key = createHash('sha256')

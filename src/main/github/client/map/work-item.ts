@@ -64,7 +64,7 @@ export function mapPullRequestWorkItem(
   // Unknown head ownership must not be presented as proven same-repository.
   const isCrossRepository =
     headOwnerLogin !== null && baseOwnerRepo !== null
-      ? headOwnerLogin !== baseOwnerRepo.owner
+      ? headOwnerLogin.toLowerCase() !== baseOwnerRepo.owner.toLowerCase()
       : null
   const state = String(item.state ?? '').toLowerCase()
   const additions = numberFromUnknown(item.additions)

@@ -1,11 +1,14 @@
-// A bot chat row's fold and paging controls, the same in the sidebar and the Activity panel.
+// A bot chat's paging, the same in the sidebar and the Activity panel, and the panel row's end.
 import { Fragment } from 'react'
 import { ChevronDown } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { useTranslate } from '@/i18n/use-translate'
+import { formatUiShortTimeAgo } from '@/i18n/short-time-ago'
+import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { useAppStore } from '@/store'
 import type { Bot } from '../../../../shared/bot-types'
+import { chatFoldSummary } from '../../../../shared/bots/bot-chat-tree'
+import type { BotSidebarChatTrailing } from '../../../../shared/bots/bot-sidebar-tree'
 import { selectFrontTab } from '@/store/slices/tabs/active-tab-selection'
 import { flashChatPaneRim } from '@/components/terminal-pane/input/focus/focused-pane-rim-flash'
 import { appStoreActions } from '@/store/actions'
@@ -31,11 +34,21 @@ export function useBotChatPress(
   }
 }
 
+/** What a sidebar chat row says in its time spot. */
+export function botChatTrailingText(
+  t: Translate,
+  trailing: BotSidebarChatTrailing | null,
+  intlLocale: string
+): string | null {
+  return !trailing
+    ? null
+    : trailing.kind === 'summary'
+      ? chatFoldSummary(t, trailing.counts)
+      : formatUiShortTimeAgo(trailing.at, intlLocale)
+}
+
 /** Hides what a row's ⋯ replaces, on exactly the hover, focus and open that show the ⋯. The ⋯ and
  *  the hidden text sit in one `group/chat-end`. */
-export const FOLD_TOGGLE_CLASS =
-  'flex shrink-0 cursor-pointer items-center justify-center rounded-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50'
-
 const MENU_TAKES_PLACE =
   'group-hover/bot-chat:invisible group-has-[[data-chat-menu]:focus-within]/chat-end:invisible group-has-[[data-state=open]]/chat-end:invisible'
 

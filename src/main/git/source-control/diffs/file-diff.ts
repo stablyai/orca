@@ -291,6 +291,9 @@ async function loadDiff(
   if (result.kind === 'text' && !result.largeDiffRenderLimit && rightBlob.utf8DiskSignature) {
     result.modifiedUtf8DiskSignature = await rightBlob.utf8DiskSignature()
   }
+  if (result.kind === 'text' && rightBlob.isSymlink) {
+    result.modifiedIsSymlink = true
+  }
   return { result, reusable }
 }
 

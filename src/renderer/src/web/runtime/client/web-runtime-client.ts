@@ -133,6 +133,7 @@ export class WebRuntimeClient {
                 ...callOptions,
                 ...(options?.executionHost ? { executionHost: options.executionHost } : {})
               }),
+            executionHost: options?.executionHost,
             teardownRetries: this.fileWatchTeardownRetries
           })
         : sharedRequest
