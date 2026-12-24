@@ -113,8 +113,9 @@ export function useNativeChatForkWindowState(
   const openAs = chatForkSurfaceChoice({ sourceSurface, picked: surfacePick, available: surfaces })
   // Only Claude's history moves between hosts and kinds; the target must import it. A teammate's
   // device is refused aiVault.exportChatFork, so its chats never relay.
+  const teammateSource = answersAsTeammateDevice(source.target)
   const relays =
-    !answersAsTeammateDevice(source.target) &&
+    !teammateSource &&
     source.agent === 'claude' &&
     source.sessionId !== '' &&
     exportState === 'supported' &&
@@ -209,7 +210,7 @@ export function useNativeChatForkWindowState(
         ? null
         : source.agent !== 'claude' || source.sessionId === ''
           ? ('agent' as const)
-          : answersAsTeammateDevice(source.target)
+          : teammateSource
             ? ('teammate' as const)
             : exportState !== 'supported'
               ? ('source-host' as const)
