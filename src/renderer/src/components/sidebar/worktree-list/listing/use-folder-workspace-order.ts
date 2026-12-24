@@ -10,8 +10,23 @@ import { rankFolderWorkspaces } from './rank-folder-workspaces'
 import { useOrderHeldWhileEngaged } from './use-order-hold'
 import { useReusedArrayIdentity } from './use-reused-array-identity'
 
-const rankNow = (folderWorkspaces: readonly FolderWorkspace[], sortBy: WorkspaceSortBy): string[] =>
-  rankFolderWorkspaces(folderWorkspaces, sortBy, useAppStore.getState())
+type FolderRanking = {
+  epoch: number
+  records: readonly unknown[]
+  sortBy: WorkspaceSortBy
+  identities: string[]
+}
+
+// Takes the epoch so React Compiler re-ranks on it; the live store state read here is invisible to its cache.
+function rankAtEpoch(
+  folderWorkspaces: readonly FolderWorkspace[],
+  key: Omit<FolderRanking, 'identities'>
+): FolderRanking {
+  return {
+    ...key,
+    identities: rankFolderWorkspaces(folderWorkspaces, key.sortBy, useAppStore.getState())
+  }
+}
 
 /** Folder workspaces in Sort by order; they settle and hold with the worktree rows. */
 export function useFolderWorkspaceOrder(
@@ -25,12 +40,7 @@ export function useFolderWorkspaceOrder(
   // Recent and Smart wait for the settled epoch, except for added or removed rows; host stamps never settle.
   const settles = !ORCA_SIDEBAR_INPUTS_IS_MAIN && (sortBy === 'recent' || sortBy === 'smart')
   const records = settles ? identities : folderWorkspaces
-  const [ranked, setRanked] = useState<{
-    epoch: number
-    records: readonly unknown[]
-    sortBy: WorkspaceSortBy
-    identities: string[]
-  } | null>(null)
+  const [ranked, setRanked] = useState<FolderRanking | null>(null)
   let current = ranked
   if (
     current === null ||
@@ -38,12 +48,7 @@ export function useFolderWorkspaceOrder(
     current.records !== records ||
     current.sortBy !== sortBy
   ) {
-    current = {
-      epoch: settledSortEpoch,
-      records,
-      sortBy,
-      identities: rankNow(folderWorkspaces, sortBy)
-    }
+    current = rankAtEpoch(folderWorkspaces, { epoch: settledSortEpoch, records, sortBy })
     setRanked(current)
   }
   const shownIdentities = useOrderHeldWhileEngaged(current.identities, sortBy)
