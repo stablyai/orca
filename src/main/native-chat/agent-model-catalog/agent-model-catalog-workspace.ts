@@ -6,6 +6,7 @@ import {
 } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { isNativeLocalLocation } from '../../../shared/execution-host/execution-host'
 import { withTimeout } from '../../../shared/concurrency/promise-timeout-fallback'
+import { droidAccountDefault } from './agent-model-catalog-droid-settings'
 import { AGENT_MODEL_CATALOG_INPUT_CHECK_WAIT_MS } from './agent-model-catalog-listing-waiters'
 import type {
   AgentModelCatalogConfiguredChoice,
@@ -116,11 +117,16 @@ export async function recordConfiguredDefault(
       return
     }
   }
+  const verified =
+    record.provider === 'droid' ? await droidAccountDefault(accountHome, choice) : choice
+  if (record.provider === 'droid' && !verified) {
+    return
+  }
   if (
     current() &&
     deps.getRecord(record.sessionId)?.lease.runtimeFence === record.lease.runtimeFence
   ) {
-    deps.store.recordConfiguredDefault(fingerprint, choice, source)
+    deps.store.recordConfiguredDefault(fingerprint, verified, source)
   }
 }
 

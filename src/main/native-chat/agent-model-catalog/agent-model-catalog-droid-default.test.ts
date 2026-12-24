@@ -2,8 +2,6 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, onTestFinished } from 'vitest'
-import { DROID_ACP_DIALECT } from '../../acp/acp-dialects/droid-dialect'
-import { acpOptionsForLaunch } from '../../acp/options/acp-launch-options'
 import { agentSessionRecordFixture } from '../testing/agent-session-record-test-fixture'
 import { agentModelCatalogFingerprintForRecord } from './agent-model-catalog-fingerprint'
 import { createAgentModelCatalogFilePersistence } from './agent-model-catalog-persistence'
@@ -22,35 +20,13 @@ it('recognizes account settings when a Droid chat starts in the account home', a
   expect(await workspaceMayOverrideDefaultModel(input)).toBe(true)
 })
 
-it('does not promote a Droid project default after its settings disappear', async () => {
-  const home = await mkdtemp(join(tmpdir(), 'orca-droid-launch-'))
-  onTestFinished(() => rm(home, { recursive: true, force: true }))
-  const cwd = join(home, 'repo')
-  const settings = join(cwd, '.factory', 'settings.local.json')
-  await mkdir(join(cwd, '.factory'), { recursive: true })
-  await writeFile(settings, '{"model":"project"}')
-  const launch = {
-    cwd,
-    accountHome: { variable: 'FACTORY_HOME_OVERRIDE', path: home },
-    spec: { agent: 'droid', dialect: DROID_ACP_DIALECT }
-  } as const
-  const options = await acpOptionsForLaunch(launch)
-  const availableModels = ['account', 'project'].map((modelId) => ({ modelId, name: modelId }))
-  options.adoptSession({ models: { currentModelId: 'project', availableModels } }, 'new')
-  await rm(settings)
-  expect(options.read().models.map((row) => row.id)).toEqual(['account', 'project'])
-  expect(options.configuredDefault()).toBeUndefined()
-
-  const next = await acpOptionsForLaunch(launch)
-  next.adoptSession({ models: { currentModelId: 'account', availableModels } }, 'new')
-  expect(next.configuredDefault()?.modelId).toBe('account')
-})
-
 it('remembers the Droid account default across restarts without adopting project choices', async () => {
   const home = await mkdtemp(join(tmpdir(), 'orca-droid-default-'))
   onTestFinished(() => rm(home, { recursive: true, force: true }))
   const repo = join(home, 'repo')
   const folder = join(repo, 'app')
+  const settings = join(home, '.factory', 'settings.json')
+  await mkdir(join(home, '.factory'))
   await mkdir(join(repo, '.factory'), { recursive: true })
   await mkdir(folder)
   await writeFile(join(repo, '.git'), 'gitdir: ../worktrees/repo')
@@ -78,7 +54,7 @@ it('remembers the Droid account default across restarts without adopting project
     isDefault: false,
     efforts: [{ value: 'medium', label: 'Medium' }]
   }))
-  const report = async (modelId: string) => {
+  const report = async (modelId: string | null, effort = 'medium') => {
     const saved = store.recordSuccess(
       fingerprint,
       'droid',
@@ -89,16 +65,24 @@ it('remembers the Droid account default across restarts without adopting project
       deps,
       record,
       fingerprint,
-      { modelId, effort: 'medium' },
+      modelId === null ? null : { modelId, effort },
       () => true,
       saved?.live
     )
   }
+  await writeFile(settings, '{"model":"account","reasoningEffort":"medium"}')
+  const local = join(repo, '.factory', 'settings.local.json')
+  await writeFile(local, '{"sessionDefaultSettings":{"model":"project"}}')
   await report('account')
-  await writeFile(
-    join(repo, '.factory', 'settings.local.json'),
-    '{"sessionDefaultSettings":{"model":"project"}}'
-  )
+  expect(store.get(fingerprint)?.configured).toBeNull()
+  await rm(local)
+  await report('account')
+  // The project file that supplied the report is already gone when the catalog checks.
+  await report('project')
+  expect(store.get(fingerprint)?.configured?.modelId).toBe('account')
+  await report('account', 'high')
+  await report(null)
+  await rm(settings)
   await report('project')
   await store.flushPersistence()
 

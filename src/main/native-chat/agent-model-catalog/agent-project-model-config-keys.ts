@@ -1,6 +1,7 @@
 import { parse as parseJsonc, type ParseError } from 'jsonc-parser'
 import { parse as parseToml } from 'smol-toml'
 import { parse as parseYaml } from 'yaml'
+import type { AgentModelCatalogConfiguredChoice } from './agent-model-catalog-configured-row'
 
 // Permissions/hooks/MCP config does not invalidate defaults unless it can change models or efforts.
 
@@ -143,6 +144,36 @@ const DROID_MODEL_SETTINGS = [
 
 export function droidSettingsMayPickModel(text: string): boolean {
   return jsonSettingsMayPickModel(text, DROID_MODEL_SETTINGS)
+}
+
+/** A project override can disappear before the session report reaches the catalog. */
+export function confirmedDroidChoice(
+  text: string,
+  choice: AgentModelCatalogConfiguredChoice
+): AgentModelCatalogConfiguredChoice | null {
+  const errors: ParseError[] = []
+  const settings = record(parseJsonc(text, errors, { allowTrailingComma: true }))
+  if (errors.length || !settings) {
+    return null
+  }
+  const session: Record<string, unknown> | null =
+    settings.sessionDefaultSettings === undefined ? {} : record(settings.sessionDefaultSettings)
+  if (!session) {
+    return null
+  }
+  const models = [settings.model, session.model].filter((value) => value !== undefined)
+  const efforts = [settings.reasoningEffort, session.reasoningEffort].filter(
+    (value) => value !== undefined
+  )
+  if (
+    !choice.modelId.trim() ||
+    !models.length ||
+    models.some((value) => value !== choice.modelId) ||
+    efforts.some((value) => typeof value !== 'string' || value !== choice.effort)
+  ) {
+    return null
+  }
+  return { modelId: choice.modelId, effort: efforts.length ? choice.effort : null }
 }
 
 // Cursor's model and its per-model effort parameters.
