@@ -7,16 +7,13 @@ const claimKey = (msg: TelegramMessage): string => `m:${msg.chat.id}:${msg.messa
 const claimKeys = (msg: TelegramMessage): string[] => (msg.album ?? [msg]).map(claimKey)
 
 /** Takes the message and every item of its album; false when it was taken before. */
-export async function claimTelegramMessage(
+export function claimTelegramMessage(
   store: TelegramStateStore,
   telegramBotId: string,
   msg: TelegramMessage,
   now: number
 ): Promise<boolean> {
-  const claimed = await Promise.all(
-    claimKeys(msg).map((key) => store.claimMessage(telegramBotId, key, now))
-  )
-  return claimed.includes(true)
+  return store.claimMessages(telegramBotId, claimKeys(msg), now)
 }
 
 /** Undoes this update's claims after its handler failed, so the poller's retry is not ignored. */

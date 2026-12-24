@@ -6553,6 +6553,7 @@
     "listErrors": {
       "connectJiraFailed": "Falha ao conectar o Jira",
       "connectLinearFailed": "Falha ao conectar o Linear",
+      "createIssueUnconfirmed": "Não confirmado. Verifique as issues antes de criar novamente.",
       "createLinearIssueFailed": "Falha ao criar issue no Linear",
       "createProviderIssueFailed": "Falha ao criar issue no {{provider}}",
       "createTaskFailed": "Falha ao criar tarefa",

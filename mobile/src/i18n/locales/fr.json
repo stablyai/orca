@@ -6552,6 +6552,7 @@
     "listErrors": {
       "connectJiraFailed": "Échec de la connexion à Jira",
       "connectLinearFailed": "Échec de la connexion à Linear",
+      "createIssueUnconfirmed": "Non confirmé. Vérifiez les tickets avant de le recréer.",
       "createLinearIssueFailed": "Échec de la création de l'issue Linear",
       "createProviderIssueFailed": "Échec de la création de l'issue {{provider}}",
       "createTaskFailed": "Échec de la création de la tâche",
