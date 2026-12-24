@@ -24,6 +24,7 @@ import {
   commandTurnsOf,
   isStructuredAgentSessionCommandEntry,
   isStructuredAgentSessionCommandRow,
+  structuredAgentSessionCommandTurnItemIds,
   type AgentJournalBodyLookup
 } from './structured-agent-session-command-entry'
 import type { NativeChatBlock } from '../../native-chat/native-chat-types'
@@ -231,10 +232,9 @@ export function latestStructuredAgentSessionUserItem(
 /** Why the latest request failed, typed: its refused send's rejection, or its turn's failure row. */
 export function latestStructuredAgentSessionFailure(
   items: readonly AgentJournalRenderItem[],
-  submissions: readonly AgentJournalSubmission[],
-  bodyOf?: AgentJournalBodyLookup
+  submissions: readonly AgentJournalSubmission[]
 ): AgentSessionFailureFact | undefined {
-  const request = latestStructuredAgentSessionRequest(items, submissions, bodyOf)
+  const request = latestStructuredAgentSessionRequest(items, submissions)
   if (request?.kind === 'refused-send') {
     const submission = submissions.find(
       (entry) =>
@@ -243,7 +243,7 @@ export function latestStructuredAgentSessionFailure(
     )
     return readAgentSessionFailureFact(submission?.rejection)
   }
-  const commandTurns = commandTurnsOf(items, bodyOf)
+  const commandTurns = structuredAgentSessionCommandTurnItemIds(items)
   for (let index = items.length - 1; index >= 0; index -= 1) {
     const item = items[index]
     const body = item?.body

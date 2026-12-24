@@ -15,57 +15,58 @@ const row = (itemId: string, body: unknown, extra: Record<string, unknown> = {})
     ...extra
   }) as AgentJournalRenderItem
 
+const usageLimit = agentSessionFailureFact('usageLimitReached')
+const failedRequest = [
+  row('user', { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'Fix bug' }] }),
+  row('user-turn', {
+    kind: 'turn',
+    turnId: 'turn-1',
+    state: 'completed',
+    outcome: 'failure',
+    userItemId: 'user'
+  }),
+  row(
+    'user-failure',
+    { kind: 'status', text: 'Usage limit reached.', failure: usageLimit },
+    { turnScope: { kind: 'turn', turnItemId: 'user-turn' } }
+  )
+]
+const compact = (outcome: 'success' | 'failure') => [
+  row('compact', {
+    kind: 'message',
+    role: 'user',
+    blocks: [{ type: 'text', text: '/compact' }],
+    command: { name: 'compact' }
+  }),
+  row('compact-turn', {
+    kind: 'turn',
+    turnId: 'compact:1',
+    state: 'completed',
+    outcome,
+    userItemId: 'compact'
+  })
+]
+
 describe('latestStructuredAgentSessionFailure', () => {
-  it('skips conversation command entries and command-turn failure rows', () => {
-    seq = 0
-    const turnFailure = agentSessionFailureFact('providerRejected', {
-      detail: { text: 'Model gpt-x is not available.', audience: 'person' }
-    })
-    const commandFailure = agentSessionFailureFact('startFailed', {
-      detail: { text: 'Compaction failed.', audience: 'person' }
-    })
+  it('keeps the request failure after a /compact that succeeds', () => {
+    const items = [...failedRequest, ...compact('success')]
+    expect(latestStructuredAgentSessionFailure(items, [])).toEqual(usageLimit)
+  })
+
+  it('keeps the request failure after a /compact that fails', () => {
     const items = [
-      row('u1', { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'Fix bug' }] }),
-      row('t1', {
-        kind: 'turn',
-        turnId: 'turn-1',
-        state: 'failed',
-        outcome: 'failure',
-        userItemId: 'u1'
-      }),
+      ...failedRequest,
+      ...compact('failure'),
       row(
-        's1',
-        { kind: 'status', text: 'Model gpt-x is not available.', failure: turnFailure },
-        { turnScope: { kind: 'turn', turnItemId: 't1' } }
-      ),
-      row('cmd-u1', {
-        kind: 'message',
-        role: 'user',
-        blocks: [{ type: 'text', text: '/compact' }],
-        command: { name: 'compact' }
-      }),
-      row('cmd-t1', {
-        kind: 'turn',
-        turnId: 'turn-cmd',
-        state: 'failed',
-        outcome: 'failure',
-        userItemId: 'cmd-u1'
-      }),
-      row(
-        'cmd-s1',
-        { kind: 'status', text: 'Compaction failed.', failure: commandFailure },
-        { turnScope: { kind: 'turn', turnItemId: 'cmd-t1' } }
+        'compact-failure',
+        {
+          kind: 'status',
+          text: 'Compaction failed.',
+          failure: agentSessionFailureFact('compactionFailed')
+        },
+        { turnScope: { kind: 'turn', turnItemId: 'compact-turn' } }
       )
     ]
-
-    expect(latestStructuredAgentSessionFailure(items, [])).toEqual({
-      kind: 'providerRejected',
-      detail: { text: 'Model gpt-x is not available.', audience: 'person' }
-    })
-    // Also keeps the failure when a trailing /compact command succeeds without a failure row.
-    expect(latestStructuredAgentSessionFailure(items.slice(0, 5), [])).toEqual({
-      kind: 'providerRejected',
-      detail: { text: 'Model gpt-x is not available.', audience: 'person' }
-    })
+    expect(latestStructuredAgentSessionFailure(items, [])).toEqual(usageLimit)
   })
 })
