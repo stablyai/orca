@@ -11,6 +11,8 @@ import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
 } from '../../../../shared/execution-host/execution-host'
+import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
+import { isShareOutsideWslDistro } from '../../../../shared/wsl-move/wsl-mapped-drive-paths'
 import { parseGitdirMarkerPayload } from '../../../../shared/git/metadata/gitdir-marker-payload'
 import {
   composeWorktreeId,
@@ -28,6 +30,7 @@ import type { ProjectRuntimeResolutionStore } from '../../../workspaces/executio
 import { getLocalProjectWorktreeGitOptions } from '../../../workspaces/execution-host/project-runtime-git-options'
 import { getLocalWorktreePathAccess } from '../../../workspaces/removal/local-worktree-filesystem'
 import { getPathOps } from '../../../workspaces/removal/worktree-removal-home-guard'
+import { wslMappedDriveDistroForPath } from '../../../wsl/filesystem/wsl-mapped-drive-last-known'
 import { readCheckoutMarkerState } from '../../../workspaces/removal/worktree-removal-gitdir-identity'
 
 // Why: each check can spawn wsl.exe, and stale rows pile up over time.
@@ -73,7 +76,7 @@ export async function wslMoveRemovedWorkspaces(
 }
 
 async function isRemovedWorkspace(
-  { store, hasLiveTerminal }: WslMoveRemovedWorkspaceFacts,
+  { store, hasLiveTerminal, exitCheckFollows }: WslMoveRemovedWorkspaceFacts,
   worktreeId: string,
   listings: Map<string, RepoListing>,
   pausedIds: readonly string[],
@@ -97,10 +100,14 @@ async function isRemovedWorkspace(
     )
   }
   const { worktreePath } = parsed
+  const gitOptions = getLocalProjectWorktreeGitOptions(store, repo)
+  // The plan refused one Git still lists; a look could start that distro or hang on the share.
+  if (exitCheckFollows && isOutsideRepoDistro(worktreePath, repo.path, gitOptions.wslDistro)) {
+    return terminalsListed
+  }
   if (!isAbsolute(worktreePath)) {
     return false
   }
-  const gitOptions = getLocalProjectWorktreeGitOptions(store, repo)
   if (await isLocalRuntimeWorktreePathMissing(worktreePath, gitOptions)) {
     return true
   }
@@ -134,6 +141,23 @@ async function isRemovedWorkspace(
   return (
     !hasLiveTerminal(listedId) && pausedIds.some((pausedId) => worktreeIdsEqual(pausedId, listedId))
   )
+}
+
+/** Whether the folder is on another share or in another distro, by its path and last-known drives. */
+function isOutsideRepoDistro(
+  worktreePath: string,
+  repoPath: string,
+  runtimeDistro: string | undefined
+): boolean {
+  const distro =
+    parseWslUncPath(repoPath)?.distro ?? wslMappedDriveDistroForPath(repoPath) ?? runtimeDistro
+  if (!distro) {
+    return false
+  }
+  const driveDistro = wslMappedDriveDistroForPath(worktreePath)
+  return driveDistro === null
+    ? isShareOutsideWslDistro(worktreePath, distro)
+    : driveDistro.toLowerCase() !== distro.toLowerCase()
 }
 
 /** Git leaves out a worktree whose record it can't read, so a record without its folder proves nothing. */

@@ -8,8 +8,12 @@ import {
   symlinkSync,
   writeFileSync
 } from 'node:fs'
+import type * as FsPromises from 'node:fs/promises'
+import { lstat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import type * as ProcessHost from '@orca/process-host'
+import { runProcess } from '@orca/process-host'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { WorkspaceSleepOutcome } from '../../../../shared/workspace/lifecycle/workspace-sleep'
@@ -18,6 +22,7 @@ import type { WslMoveCutover } from '../../../../shared/wsl-move/wsl-move-cutove
 import { WORKSPACE_SELECTOR_NOT_FOUND } from '../../../runtime/workspaces/catalog/workspace-selector-candidates'
 import type * as WorktreeScanCache from '../../../git/worktrees/catalog/worktree-scan-cache'
 import { listWorktreeGraphSharedStrict } from '../../../git/worktrees/catalog/worktree-scan-cache'
+import { lastKnownWslMappedDrives } from '../../../wsl/filesystem/wsl-mapped-drive-last-known-read'
 import { proveWslMoveTerminalsExited } from './wsl-move-exit-proof'
 import { quiesceWslMove, sleepUntilPaused } from './wsl-move-quiesce'
 import { wslMoveSleepFailures, type WslMoveSleepFacts } from './wsl-move-sleep-failures'
@@ -29,6 +34,15 @@ vi.mock('../../../git/worktrees/catalog/worktree-scan-cache', async (importOrigi
     ...original,
     listWorktreeGraphSharedStrict: vi.fn(original.listWorktreeGraphSharedStrict)
   }
+})
+
+vi.mock('@orca/process-host', async (importOriginal) => {
+  const original = await importOriginal<typeof ProcessHost>()
+  return { ...original, runProcess: vi.fn(original.runProcess) }
+})
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const original = await importOriginal<typeof FsPromises>()
+  return { ...original, lstat: vi.fn(original.lstat) }
 })
 
 let root: string
@@ -211,6 +225,48 @@ describe('a saved worktree Sleep cannot find', () => {
     await expect(sleep([{ ...notFound(path), receipts: [] }])).resolves.toEqual(
       refused(path, 'chat_unproven')
     )
+  })
+})
+
+describe('a saved worktree on another share or in another distro', () => {
+  const platform = Object.getOwnPropertyDescriptor(process, 'platform')!
+  const repo = { path: '\\\\wsl.localhost\\Ubuntu\\home\\me\\app' }
+  beforeEach(() => {
+    Object.defineProperty(process, 'platform', { ...platform, value: 'win32' })
+    vi.mocked(runProcess).mockClear()
+    vi.mocked(lstat).mockClear()
+  })
+  afterEach(() => {
+    Object.defineProperty(process, 'platform', platform)
+    lastKnownWslMappedDrives.clear()
+  })
+
+  // Git's own spelling, which counts as absolute on any OS this runs on.
+  it.each(['//nas/team/wt', '//wsl.localhost/Debian/home/me/wt'])(
+    'is skipped without a look at %s, unless a terminal of it may run',
+    async (path) => {
+      await expect(sleep([notFound(path)], { repo })).resolves.toEqual(PAUSED)
+      await expect(sleep([notFound(path)], { repo, hasLiveTerminal: () => true })).resolves.toEqual(
+        refused(path)
+      )
+      await expect(
+        sleep([notFound(path)], { repo, refreshTerminals: async () => false })
+      ).resolves.toEqual(refused(path))
+      expect(runProcess).not.toHaveBeenCalled()
+      expect(lstat).not.toHaveBeenCalled()
+    }
+  )
+
+  it('goes by where a mapped drive leads, for the project and for the workspace', async () => {
+    lastKnownWslMappedDrives.set('W', { share: '\\\\wsl.localhost\\Ubuntu\\home', at: 0 })
+    lastKnownWslMappedDrives.set('Z', { share: '\\\\wsl.localhost\\Debian\\home', at: 0 })
+    const onDebian = '//wsl.localhost/Debian/home/me/wt'
+    await expect(sleep([notFound(onDebian)], { repo: { path: 'W:\\app' } })).resolves.toEqual(
+      PAUSED
+    )
+    await expect(sleep([notFound('Z:\\me\\wt')], { repo })).resolves.toEqual(PAUSED)
+    expect(runProcess).not.toHaveBeenCalled()
+    expect(lstat).not.toHaveBeenCalled()
   })
 })
 
