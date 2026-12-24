@@ -192,8 +192,8 @@ const isCommandTurn = (send: AgentJournalSubmission, turnItemId: string): boolea
 /** The group operation of the newest turn through this one that a message opened: a turn the agent
  *  opened on its own, as a background task's end wakes it, or Orca's continue opened, continues
  *  the one before it, past any compaction. With `takesOver`, an earlier turn the agent opened
- *  answers the newest person post steered into it; this turn itself still continues the one
- *  before. */
+ *  answers the newest person post steered into it, unless `wokenSteers` is false; this turn itself
+ *  still continues the one before. */
 export function botGroupLatestOperation(
   snapshot: GroupJournal,
   turnItemId: string,
@@ -201,13 +201,14 @@ export function botGroupLatestOperation(
   anchors: ReadonlyMap<string, string> = structuredAgentTurnAnchors(
     snapshot.items,
     snapshot.submissions
-  )
+  ),
+  wokenSteers = true
 ): string | null {
   const turns = [...anchors.keys()]
   const from = turns.lastIndexOf(turnItemId)
   for (let at = from; at >= 0; at--) {
     const submission = turnSubmission(snapshot, turns[at], anchors)
-    if (!submission && at < from) {
+    if (wokenSteers && !submission && at < from) {
       const taken = botGroupTurnOperation(snapshot, turns[at], anchors, takesOver)
       if (taken) {
         return taken

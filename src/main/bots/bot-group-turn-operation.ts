@@ -11,7 +11,19 @@ export async function turnGroupOperation(
   reads: Pick<JournalSqlReads, 'operationWindow'>,
   turnItemId: string
 ): Promise<string | null> {
-  return (await readTurnGroupOperation(groups, sessionId, reads, turnItemId, false)).operationId
+  return (await readTurnGroupOperation(groups, sessionId, reads, turnItemId, 'room')).operationId
+}
+
+/** As `turnGroupOperation`, passing over every post steered into a turn no message opened: where an
+ *  answer showed before such a post could take a turn over. */
+export async function unsteeredGroupOperation(
+  groups: BotGroupRuntime,
+  sessionId: string,
+  reads: Pick<JournalSqlReads, 'operationWindow'>,
+  turnItemId: string
+): Promise<string | null> {
+  return (await readTurnGroupOperation(groups, sessionId, reads, turnItemId, 'unsteered'))
+    .operationId
 }
 
 /** As `turnGroupOperation`, for what the member sends from the turn now (mail, a worker, an
@@ -23,7 +35,7 @@ export function sendingGroupOperation(
   reads: Pick<JournalSqlReads, 'operationWindow'>,
   turnItemId: string
 ): Promise<{ operationId: string | null; wokenSteer: boolean }> {
-  return readTurnGroupOperation(groups, sessionId, reads, turnItemId, true)
+  return readTurnGroupOperation(groups, sessionId, reads, turnItemId, 'sending')
 }
 
 async function readTurnGroupOperation(
@@ -31,7 +43,7 @@ async function readTurnGroupOperation(
   sessionId: string,
   reads: Pick<JournalSqlReads, 'operationWindow'>,
   turnItemId: string,
-  steeredWake: boolean
+  use: 'room' | 'sending' | 'unsteered'
 ): Promise<{ operationId: string | null; wokenSteer: boolean }> {
   const owner = groups.store.memberOf(sessionId)
   if (!owner) {
@@ -57,15 +69,16 @@ async function readTurnGroupOperation(
   // A turn no message opened has no opener of its own; a person post steered into it answers from
   // its row on, so what the turn sends after that row serves that post.
   const steer =
-    steeredWake && !botGroupTurnOperation(snapshot, turnItemId)
+    use === 'sending' && !botGroupTurnOperation(snapshot, turnItemId)
       ? botGroupTurnOperation(snapshot, turnItemId, undefined, takesOver)
       : null
   if (owned(steer)) {
     return { operationId: steer, wokenSteer: true }
   }
+  const wokenSteers = use !== 'unsteered'
   const operationId =
-    botGroupLatestOperation(snapshot, turnItemId, takesOver) ??
-    (await wokenTurnOperation(reads, turnItemId, takesOver))
+    botGroupLatestOperation(snapshot, turnItemId, takesOver, undefined, wokenSteers) ??
+    (await wokenTurnOperation(reads, turnItemId, takesOver, wokenSteers))
   return { operationId: owned(operationId) ? operationId : null, wokenSteer: false }
 }
 
@@ -75,14 +88,21 @@ async function readTurnGroupOperation(
 export async function wokenTurnOperation(
   reads: Pick<JournalSqlReads, 'operationWindow'>,
   turnItemId: string,
-  takesOver?: BotGroupTakesOver
+  takesOver?: BotGroupTakesOver,
+  wokenSteers?: boolean
 ): Promise<string | null> {
   for (let newestTurns = 8; ; newestTurns *= 4) {
     const { snapshot, complete } = await reads.operationWindow({
       latestTurns: newestTurns,
       turnShape: true
     })
-    const operationId = botGroupLatestOperation(snapshot, turnItemId, takesOver)
+    const operationId = botGroupLatestOperation(
+      snapshot,
+      turnItemId,
+      takesOver,
+      undefined,
+      wokenSteers
+    )
     // A window of the newest turns that lacks the turn never proves it: the live turn is always in
     // it, and a sending turn a later one followed goes unproven rather than read from the whole chat.
     if (operationId || complete || !snapshot.items.some((item) => item.itemId === turnItemId)) {

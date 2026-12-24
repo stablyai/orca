@@ -5,7 +5,7 @@ import {
   type BotGroup,
   type BotGroupMember
 } from '../../shared/bots/bot-group'
-import { sendingGroupOperation, turnGroupOperation } from './bot-group-turn-operation'
+import { sendingGroupOperation, unsteeredGroupOperation } from './bot-group-turn-operation'
 import { botGroupRoomTakesOver } from './bot-group-follow-up-delivery'
 import { startsBotGroupRequest, type BotGroupPeerScope } from '../../shared/bots/bot-group-schema'
 import type { MessageRow } from '../runtime/orchestration/db/orchestration-records'
@@ -276,8 +276,8 @@ export function reserveGroupMailTurn(
 
 /** The group operation a member is running now (as it starts a worker or answers a peer), read
  *  from its live turn; a turn it woke itself in continues the room operation it last ran, until a
- *  person post steers into it. An answer to a request under `requestRootId` follows that post only
- *  where the post is the same request. */
+ *  person post steers into it. An answer to a request under `requestRootId` follows a post steered
+ *  into a woken turn, this one or an earlier one, only where that post is the same request. */
 export async function liveGroupOperation(
   groups: BotGroupRuntime,
   sessionId: string,
@@ -289,12 +289,12 @@ export async function liveGroupOperation(
     return null
   }
   const reads = await host.journalReads(sessionId)
-  const sending = await sendingGroupOperation(groups, sessionId, reads, turnItemId)
-  if (sending.wokenSteer && sending.operationId && requestRootId !== undefined) {
-    const post = groups.store.operationMessage(sending.operationId)
-    if ((post?.rootRequestId ?? post?.id) !== requestRootId) {
-      return turnGroupOperation(groups, sessionId, reads, turnItemId)
-    }
+  const { operationId } = await sendingGroupOperation(groups, sessionId, reads, turnItemId)
+  if (requestRootId === undefined) {
+    return operationId
   }
-  return sending.operationId
+  const post = operationId ? groups.store.operationMessage(operationId) : null
+  return (post?.rootRequestId ?? post?.id) === requestRootId
+    ? operationId
+    : unsteeredGroupOperation(groups, sessionId, reads, turnItemId)
 }
