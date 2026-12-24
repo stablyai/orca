@@ -13,7 +13,7 @@ import {
   selectEnvironment,
   trustNotebook
 } from './ipynb-kernel-session'
-import { getSession, setEnvironment } from './ipynb-kernel-store'
+import { getSession, queueCells, setEnvironment } from './ipynb-kernel-store'
 
 const { startKernel, execute, createVenv, frameHandlers } = vi.hoisted(() => {
   const frameHandlers: ((event: KernelFrameEvent) => void)[] = []
@@ -138,6 +138,14 @@ it('runs a cell with its latest code when it is run again while waiting or execu
   expect(execute.mock.calls).toEqual(
     ['load()', 'rate = 0.5', 'rate = 0.7', 'report()'].map((code) => [{ filePath, code }])
   )
+})
+
+it('keeps both waiting cells that share an id when one is run again', () => {
+  const first = { key: 'copy', code: 'a()' }
+  const second = { key: 'copy', code: 'b()' }
+  const session = { ...getSession('/project/copies.ipynb'), queue: [first, second] }
+
+  expect(queueCells(session, [{ ...first }])).toEqual([first, second])
 })
 
 it('shows the kernel start reason without Electron’s IPC wrapper', async () => {
