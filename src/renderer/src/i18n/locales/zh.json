@@ -2369,6 +2369,19 @@
           "bots": "机器人",
           "items": "事项"
         }
+      },
+      "macTerminalHostIdentity": {
+        "title": "保持终端的本地网络访问",
+        "description": "防止 Orca 更新或崩溃后，此 Mac 上的终端无法访问本地网络。",
+        "copy": "关闭此设置时，Orca 更新或终端服务崩溃后，此 Mac 上的终端可能无法访问本地网络（“No route to host”）。开启或关闭后，需要重启终端服务才会生效。重启会结束正在运行的会话；仅退出 Orca 并不够。",
+        "restartBanner": "重启终端服务以应用更改。这会结束正在运行的会话。",
+        "restart": "重启终端",
+        "kw": {
+          "localNetwork": "本地网络",
+          "lan": "lan",
+          "noRoute": "no route to host",
+          "terminal": "终端"
+        }
       }
     },
     "recoverServer": {
@@ -24900,6 +24913,13 @@
         "ciResultLinesSearchPr": "PR",
         "promptSuggestionsTitle": "建议的提示词",
         "promptSuggestionsCopy": "按 Tab 接受。每条建议都算作一次额外的 Claude 或 Codex 请求。",
+        "promptSuggestionsFallbackTitle": "为其他智能体建议下一条提示词",
+        "promptSuggestionsFallbackCopy": "向已启用的智能体发送一次快速的额外请求，为 Antigravity、OpenCode、Grok 和其他 ACP 聊天预测下一条提示词。",
+        "promptSuggestionsFallbackRemoteCopy": "在 {{host}} 上为 Antigravity、OpenCode、Grok 和其他 ACP 聊天预测下一条提示词。需要在 {{host}} 上开启“建议的提示词”。",
+        "promptSuggestionsPredictorTitle": "生成建议的智能体",
+        "promptSuggestionsPredictorCopy": "选择一个已启用的智能体，在它可用时通过额外请求生成建议。Claude 和 Codex 聊天始终使用各自的原生建议。",
+        "promptSuggestionsPredictorAuto": "自动（选择可用的最快智能体）",
+        "promptSuggestionsPredictorDisabled": "{{agent}}（已停用）",
         "promptSuggestionsSearchNext": "下一条提示词",
         "promptSuggestionsSearchGhost": "幽灵文本",
         "usageLimitContinueForcedBySwitching": "开启“自动切换账户”时始终启用。",
@@ -28593,6 +28613,7 @@
   "fileSearch": {
     "failed": "搜索失败，再试一次",
     "filters": {
+      "textOnlyNote": "筛选条件和匹配选项仅适用于“文本”结果，不适用于“文件”结果。",
       "toggle": "切换搜索详情",
       "active": "{{count}} 个已启用",
       "includeSummary": "包含：{{patterns}}",
@@ -34562,7 +34583,7 @@
       "errors": {
         "capacityReached": "目前无法将 Orca 添加到更多 Discord 服务器。请稍后重试。",
         "off": "Discord 暂不可用。",
-        "notAllowed": "此 Orca 账户尚未开通 Discord 功能。",
+        "notAllowed": "此账户无法使用 Discord。",
         "notLinked": "请先关联你的 Discord 账户，然后重试。",
         "notInstalled": "该 Discord 服务器尚未安装 Orca。",
         "notConnected": "该 Discord 服务器已断开连接。",

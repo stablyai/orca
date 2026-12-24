@@ -3473,6 +3473,19 @@
           "bots": "bots",
           "items": "items"
         }
+      },
+      "macTerminalHostIdentity": {
+        "title": "Keep local network access in terminals",
+        "description": "Stops terminals on this Mac from losing your local network after an Orca update or crash.",
+        "copy": "Without this, terminals on this Mac can lose your local network (“No route to host”) after Orca updates or its terminal service crashes. Turning it on or off applies after you restart the terminal service. That ends running sessions; quitting Orca isn’t enough.",
+        "restartBanner": "Restart the terminal service to apply the change. This ends running sessions.",
+        "restart": "Restart terminals",
+        "kw": {
+          "localNetwork": "local network",
+          "lan": "lan",
+          "noRoute": "no route to host",
+          "terminal": "terminal"
+        }
       }
     },
     "recoverServer": {
@@ -26103,6 +26116,16 @@
         "turnDiffsSearchEdits": "edits",
         "promptSuggestionsTitle": "Suggested prompts",
         "promptSuggestionsCopy": "Press Tab to accept. Each suggestion counts as an extra Claude or Codex request.",
+        "promptSuggestionsFallbackTitle": "Suggest next prompt for other agents",
+        "promptSuggestionsFallbackCopy": "Predict follow-ups for Antigravity, OpenCode, Grok, and other ACP chats using a fast sidecar request on an enabled agent.",
+        "promptSuggestionsFallbackRemoteCopy": "Predict follow-ups on {{host}} for Antigravity, OpenCode, Grok, and other ACP chats. Requires Suggested prompts to be enabled on {{host}}.",
+        "promptSuggestionsPredictorTitle": "Suggestion predictor",
+        "promptSuggestionsPredictorCopy": "Which enabled agent generates sidecar follow-ups when available. Claude and Codex chats always keep their native suggestions.",
+        "promptSuggestionsPredictorAuto": "Automatic (fastest available)",
+        "promptSuggestionsPredictorDisabled": "{{agent}} (disabled)",
+        "promptSuggestionsPredictorDisabledNote": "{{agent}} is disabled. Sidecar suggestions are paused until you re-enable it or pick another predictor.",
+        "promptSuggestionsPredictorDisabledRemoteNote": "{{agent}} is disabled on {{host}}. Sidecar suggestions are paused until you re-enable it or pick another predictor.",
+        "promptSuggestionsSearchAgents": "ACP Antigravity OpenCode Grok",
         "promptSuggestionsSearchNext": "next prompt",
         "promptSuggestionsSearchGhost": "ghost text",
         "displayFolderAndBranchDetailsTitle": "Show folder and branch",
@@ -34261,6 +34284,7 @@
       "group": {
         "closed": "Closed",
         "new": "{{count}} new",
+        "showFewer": "Show fewer",
         "showMore": "Show {{count}} more",
         "stale": "Stale",
         "snoozed": "Snoozed"
@@ -34763,7 +34787,7 @@
       },
       "errors": {
         "off": "Discord isn’t available yet.",
-        "notAllowed": "Discord isn’t enabled for this Orca account yet.",
+        "notAllowed": "Discord isn’t available for this account.",
         "capacityReached": "Orca can't be added to more Discord servers right now. Try again later.",
         "notLinked": "Link your Discord account first, then try again.",
         "notInstalled": "Orca isn’t installed in that Discord server.",
