@@ -1,3 +1,4 @@
+import { useMemo } from 'react'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
@@ -16,6 +17,8 @@ import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtim
 import { agentReferenceNote } from '../../../../../../shared/orchestration/mailbox/orchestration-agent-reference'
 import { resolveStructuredSessionOrcaSessionId } from '@/runtime/native-chat/orchestration/structured-session-orca-session-id'
 import { useWorktreeRuntimeTarget } from '@/runtime/rpc/targets/use-worktree-runtime-target'
+import { runtimeRpcTargetForAuthorityKey } from '@/runtime/rpc/targets/runtime-client-target'
+import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { useStructuredAgentSessionHostCapabilityState } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
 import { AGENT_SESSION_CREATE_FORK_WORKTREE_RUNTIME_CAPABILITY } from '../../../../../../shared/agent-session/lifecycle/operations/agent-session-create-capabilities'
 
@@ -33,11 +36,19 @@ export function nativeChatWorktreeForkSourceBranch(sourceWorktreeId: string): st
   return forkableWorktreeBranch(worktree, repo, sourceWorktreeId)
 }
 
-/** Whether a menu should offer forking this worktree's chats: a git worktree whose host can fork into another. */
-export function useNativeChatWorktreeForkOffered(worktreeId: string): boolean {
-  const target = useWorktreeRuntimeTarget(worktreeId)
+/** Whether a menu should offer forking this worktree's chats: a git worktree whose host can fork into another.
+ *  A sidebar row names its host, since the same worktree ID can exist on several. */
+export function useNativeChatWorktreeForkOffered(
+  worktreeId: string,
+  executionHostId?: ExecutionHostId
+): boolean {
+  const ownerTarget = useWorktreeRuntimeTarget(worktreeId)
+  const rowTarget = useMemo(
+    () => (executionHostId ? runtimeRpcTargetForAuthorityKey(executionHostId) : null),
+    [executionHostId]
+  )
   const host = useStructuredAgentSessionHostCapabilityState(
-    target,
+    executionHostId ? rowTarget : ownerTarget,
     AGENT_SESSION_CREATE_FORK_WORKTREE_RUNTIME_CAPABILITY
   )
   // Selected from the store, so a branch Git refresh adds later shows the menu.
@@ -51,7 +62,7 @@ export function useNativeChatWorktreeForkOffered(worktreeId: string): boolean {
       'floatingWorkspacePath'
     ],
     (state) => {
-      const worktree = findKnownWorktreeById(state, worktreeId)
+      const worktree = findKnownWorktreeById(state, worktreeId, executionHostId)
       const repo = worktree ? state.repos.find((entry) => entry.id === worktree.repoId) : undefined
       return forkableWorktreeBranch(worktree, repo, worktreeId)
     }

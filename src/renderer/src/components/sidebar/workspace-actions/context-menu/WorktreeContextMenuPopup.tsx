@@ -249,11 +249,7 @@ export function WorktreeContextMenuPopup({
                     connectionId={repo?.connectionId ?? null}
                     disabled={isDeleting}
                   />
-                  <WorktreeChatForkMenuItems
-                    worktreeId={worktree.id}
-                    executionHostId={worktree.hostId}
-                    disabled={isDeleting}
-                  />
+                  <WorktreeChatForkMenuItems worktree={worktree} disabled={isDeleting} />
                   <WorktreeCopySubMenu model={model} />
                   <WorktreeLineageSubMenu model={model} />
                   <WorktreeProjectGroupSubMenu model={model} />
