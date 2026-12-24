@@ -6,7 +6,10 @@ import {
 import { ClaudeSlashCommandCatalog } from './claude-slash-command-catalog'
 import { readClaudeControlResponses } from '../sdk-transport/claude-control-responses'
 import type { ClaudeCliLaunch } from '../cli-capabilities/claude-cli-flag-support'
+import { claudeUserPromptServers } from './claude-user-mcp-prompts'
+import { record } from '../../mcp-skills/mcp-skill-entries'
 
+const MCP_ID = 'orca-user-prompts'
 const REQUEST_ID = 'orca-command-discovery'
 
 // initialize lists the live chat command surface without spending an API turn.
@@ -34,6 +37,21 @@ export function createClaudeCommandCatalogProbe(
       cwd,
       ...(discovery ? { discovery } : {}),
       stdin: CLAUDE_COMMAND_LIST_STDIN,
+      partialOutput: {
+        ready: (output) => readClaudeControlResponses(output).has(REQUEST_ID),
+        timeoutMs: 3000
+      },
+      strictMcpInput: async (env, args) => {
+        if (args.some((arg) => /^--(?:strict-mcp-config|mcp-config)(?:=|$)/.test(arg))) {
+          return ''
+        }
+        const servers = await claudeUserPromptServers(cwd, env)
+        if (!Object.keys(servers).length) {
+          return ''
+        }
+        const request = { subtype: 'mcp_set_servers', servers }
+        return `${JSON.stringify({ type: 'control_request', request_id: MCP_ID, request })}\n`
+      },
       site: 'claude-command-catalog-probe',
       isCurrent,
       signal
@@ -47,8 +65,14 @@ export function createClaudeCommandCatalogProbe(
 }
 
 function readInitializeCommands(stdout: string): AgentSessionSlashCommand[] | undefined {
-  const initialization = readClaudeControlResponses(stdout).get(REQUEST_ID)
-  return initialization === undefined
-    ? undefined
-    : new ClaudeSlashCommandCatalog(undefined, initialization).commands
+  let changed: unknown[] | undefined
+  const responses = readClaudeControlResponses(stdout, undefined, (commands) => {
+    changed = commands
+  })
+  const initialization = responses.get(REQUEST_ID)
+  const added = record(responses.get(MCP_ID))?.added
+  if (changed && Array.isArray(added) && added.length) {
+    return new ClaudeSlashCommandCatalog(undefined, { commands: changed }, new Set(added)).commands
+  }
+  return new ClaudeSlashCommandCatalog(undefined, initialization).commands
 }

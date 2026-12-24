@@ -64,12 +64,26 @@ async function skipWhileLoginRenewalDue(
   }
 }
 
+function listingFailure(error: unknown) {
+  if (error instanceof AgentModelCatalogProbeError) {
+    return error
+  }
+  throw error
+}
+
+const failedExit = (outcome: string | AgentModelCatalogProbeError) =>
+  outcome instanceof AgentModelCatalogProbeError && outcome.reason === 'exit'
+    ? outcome.failedExit
+    : undefined
+
 // Use the session's binary, environment and account for one-shot control requests.
 export async function runClaudeListing(
   deps: ClaudeModelCatalogProbeDeps,
   request: {
     accountHomePath: string
     stdin: string
+    partialOutput?: { ready: (stdout: string) => boolean; timeoutMs: number }
+    strictMcpInput?: (env: NodeJS.ProcessEnv, args: readonly string[]) => Promise<string>
     site: string
     cwd?: string
     signal?: AbortSignal
@@ -86,14 +100,14 @@ export async function runClaudeListing(
     })),
     request.signal
   )
-  const discoveryArgs = request.discovery
-    ? await waitForPromiseWithSignal(
-        request.discovery({ command, prefixArgs, cwd: request.cwd ?? process.cwd(), env }),
-        request.signal
-      )
-    : []
+  const launch = { command, prefixArgs, cwd: request.cwd ?? process.cwd(), env }
+  const discover = request.discovery?.(launch)
+  const discoveryArgs = discover ? await waitForPromiseWithSignal(discover, request.signal) : []
   await skipWhileLoginRenewalDue(env, request.signal)
-  const run = (args: readonly string[]) => {
+  const run = async (strictMcp: boolean) => {
+    const extra =
+      strictMcp && request.strictMcpInput ? await request.strictMcpInput(env, discoveryArgs) : ''
+    const args = buildClaudeModelListArgs(strictMcp, discoveryArgs)
     request.signal?.throwIfAborted()
     if (request.isCurrent && !request.isCurrent()) {
       throw new Error('Listing context retired')
@@ -101,12 +115,13 @@ export async function runClaudeListing(
     return (deps.runListing ?? runAgentModelCatalogListing)(
       {
         command,
-        args: [...prefixArgs, ...args],
-        stdin: request.stdin,
+        args: [...prefixArgs, ...args, ...discoveryArgs],
+        stdin: request.stdin + extra,
         ...(request.cwd ? { cwd: request.cwd } : {})
       },
       {
         site: request.site,
+        partialOutput: extra ? request.partialOutput : undefined,
         inheritedEnv: withOrcaClaudeChatEntrypoint(env, process.platform),
         signal: request.signal
       }
@@ -114,19 +129,8 @@ export async function runClaudeListing(
   }
   const result = await runClaudeBackgroundAttempts({
     agentId: 'claude',
-    run: (strictMcp) =>
-      run([...buildClaudeModelListArgs(strictMcp, discoveryArgs), ...discoveryArgs]).catch(
-        (error: unknown) => {
-          if (error instanceof AgentModelCatalogProbeError) {
-            return error
-          }
-          throw error
-        }
-      ),
-    failedExit: (outcome) =>
-      outcome instanceof AgentModelCatalogProbeError && outcome.reason === 'exit'
-        ? outcome.failedExit
-        : undefined
+    run: (strictMcp) => run(strictMcp).catch(listingFailure),
+    failedExit
   })
   if (result instanceof AgentModelCatalogProbeError) {
     throw result
@@ -271,17 +275,9 @@ export function createClaudeModelCatalogProbe(
                 },
                 completeOutput: () => requests.every((id) => settled.has(id))
               }
-            ).catch((error: unknown) => {
-              if (error instanceof AgentModelCatalogProbeError) {
-                return error
-              }
-              throw error
-            })
+            ).catch(listingFailure)
           },
-          failedExit: (outcome) =>
-            outcome instanceof AgentModelCatalogProbeError && outcome.reason === 'exit'
-              ? outcome.failedExit
-              : undefined
+          failedExit
         })
         if (outcome instanceof AgentModelCatalogProbeError) {
           if (outcome.executableMissing) {
