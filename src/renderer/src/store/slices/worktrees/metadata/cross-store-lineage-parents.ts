@@ -204,6 +204,19 @@ function sameLineageParentIdentities(
 
 type FolderChildrenInputs = CrossStoreLineageInputs & Pick<AppState, 'folderWorkspaces'>
 
+/** What selectSidebarChildrenByParentIdentity reads, with `runtimeStatusByEnvironmentId` as its statuses. */
+export const SIDEBAR_CHILDREN_FIELDS = [
+  'runtimeStatusByEnvironmentId',
+  'ownLineageInstallationId',
+  'removedRuntimeEnvironmentIds',
+  'worktreesByRepo',
+  'worktreeLineageById',
+  'crossStoreLineageByStoreKey',
+  'workspaceLineageByChildKey',
+  'pendingSidebarParents',
+  'folderWorkspaces'
+] as const
+
 const NO_SIDEBAR_CHILDREN: ReadonlyMap<string, readonly Worktree[]> = new Map()
 
 let lastSidebarChildren: {

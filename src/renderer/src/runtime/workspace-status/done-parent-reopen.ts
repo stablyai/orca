@@ -1,4 +1,5 @@
 import { useAppStore } from '@/store/index'
+import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
 import type { AppState } from '@/store/types'
 import { selectSidebarChildrenByParentIdentity } from '@/store/slices/worktrees/metadata/cross-store-lineage-parents'
 import { buildRowsByHostIdentity } from '@/store/slices/worktrees/metadata/cross-store-lineage-records'
@@ -181,15 +182,14 @@ export function followDoneParentReopen(): void {
     pending: new Set()
   }
   onLineageOrAgentChange(useAppStore.getState(), work, true)
-  useAppStore.subscribe((state, previous) => {
-    if (
-      state.agentStatusByPaneKey !== previous.agentStatusByPaneKey ||
-      state.worktreeLineageById !== previous.worktreeLineageById ||
-      state.workspaceLineageByChildKey !== previous.workspaceLineageByChildKey ||
-      state.crossStoreLineageByStoreKey !== previous.crossStoreLineageByStoreKey ||
-      selectWorktreesByRepo(state) !== selectWorktreesByRepo(previous)
-    ) {
-      onLineageOrAgentChange(state, work, false)
-    }
-  })
+  subscribeAppStoreKeys(
+    [
+      'agentStatusByPaneKey',
+      'worktreeLineageById',
+      'workspaceLineageByChildKey',
+      'crossStoreLineageByStoreKey',
+      'worktreesByRepo'
+    ],
+    () => onLineageOrAgentChange(useAppStore.getState(), work, false)
+  )
 }
