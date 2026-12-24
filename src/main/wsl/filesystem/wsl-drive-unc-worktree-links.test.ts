@@ -42,7 +42,7 @@ describe("planning D1c's WSL Git worktree links", () => {
         runWindowsGit: async () => '.git',
         readWorktreeRecords: async () => [
           { entry: 'C:\\src\\app\\.git\\worktrees\\live', link: '/mnt/c/other/wt/.git' },
-          { entry: 'C:\\src\\app\\.git\\worktrees\\gone', link: '/mnt/c/others/wt/.git' }
+          { entry: 'C:\\src\\app\\.git\\worktrees\\gone', link: '/mnt/c/others/topic:one/.git' }
         ],
         checkFolder: async () => ({ state: 'missing' }),
         driveRootExists: async () => true

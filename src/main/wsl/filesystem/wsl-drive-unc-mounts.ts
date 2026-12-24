@@ -7,7 +7,7 @@ import { runProcess } from '@orca/process-host'
 import { buildPosixStdoutFence } from '../../../shared/shell/launch/posix-stdout-fence'
 import { normalizeRuntimePathForComparison } from '../../../shared/file-access/cross-platform-path'
 import { buildWslExecArgs } from '../../../shared/shell/wsl/wsl-login-shell-command'
-import { wslUncPathToLinux } from '../../../shared/file-access/wsl-paths'
+import { toWindowsWslNameChars, wslUncPathToLinux } from '../../../shared/file-access/wsl-paths'
 import {
   parseWindowsDriveMountInfoWithNested,
   type WindowsDriveMount
@@ -53,19 +53,20 @@ export function linuxPathIsWindowsDriveFolder(
   windowsPath: string,
   mounts: readonly WindowsDriveMount[]
 ): boolean {
-  const normalized = posix.normalize(linuxPath.replace(/\\/g, '/')).replace(/(.)\/+$/, '$1')
+  const normalized = posix.normalize(linuxPath).replace(/(.)\/+$/, '$1')
   // Linux paths are case-sensitive: a real /mnt/C directory is not the /mnt/c drive mount.
   const mount = mounts
     .filter(
       ({ mountPoint }) => normalized === mountPoint || normalized.startsWith(`${mountPoint}/`)
     )
-    // Of two mounts on one folder, the later covers the earlier.
-    .toReversed()
     .sort((a, b) => b.mountPoint.length - a.mountPoint.length)[0]
   if (!mount?.windowsRoot) {
     return false
   }
-  const tail = normalized.slice(mount.mountPoint.length).replace(/^\/+/, '').split('/').join('\\')
+  // A `\` is part of a Linux name, so it is encoded with the other characters Windows can't hold.
+  const tail = toWindowsWslNameChars(
+    normalized.slice(mount.mountPoint.length).replace(/^\/+/, '')
+  ).replace(/\//g, '\\')
   return (
     normalizeRuntimePathForComparison(`${mount.windowsRoot}${tail}`) ===
     normalizeRuntimePathForComparison(windowsPath)

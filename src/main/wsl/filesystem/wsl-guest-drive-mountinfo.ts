@@ -21,7 +21,7 @@ function isWindowsDriveMount(type: string, superOptions: string): boolean {
   return type === '9p' && /(?:^|[,;])aname=drvfs(?:[,;]|$)/.test(superOptions)
 }
 
-type MountEntry = WindowsDriveMount & { windowsDrive: boolean }
+type MountEntry = WindowsDriveMount & { id: string; parentId: string; windowsDrive: boolean }
 
 function parseMountInfo(mountInfo: string): MountEntry[] {
   const mounts: MountEntry[] = []
@@ -41,6 +41,8 @@ function parseMountInfo(mountInfo: string): MountEntry[] {
     // A wrong prefill is worse than none: only a whole drive named by letter maps to `X:\`.
     const letter = windowsDrive && root === '/' ? /^([A-Za-z]):\\?$/.exec(source)?.[1] : undefined
     mounts.push({
+      id: fields[0],
+      parentId: fields[1],
       mountPoint,
       windowsRoot: letter ? `${letter.toUpperCase()}:\\` : null,
       windowsDrive
@@ -49,7 +51,7 @@ function parseMountInfo(mountInfo: string): MountEntry[] {
   return mounts
 }
 
-const withoutKind = ({ mountPoint, windowsRoot }: MountEntry): WindowsDriveMount => ({
+const toDriveMount = ({ mountPoint, windowsRoot }: MountEntry): WindowsDriveMount => ({
   mountPoint,
   windowsRoot
 })
@@ -57,18 +59,47 @@ const withoutKind = ({ mountPoint, windowsRoot }: MountEntry): WindowsDriveMount
 export function parseWindowsDriveMountInfo(mountInfo: string): WindowsDriveMount[] {
   return parseMountInfo(mountInfo)
     .filter((mount) => mount.windowsDrive)
-    .map(withoutKind)
+    .map(toDriveMount)
 }
 
-/** Also the Linux mounts at or inside a drive mount (`windowsRoot: null`), whose files aren't on it. */
+/** The mounts a path can still reach: mountinfo also lists ones a later mount covers. */
+function visibleMounts(mounts: readonly MountEntry[]): MountEntry[] {
+  const byId = new Map(mounts.map((mount) => [mount.id, mount]))
+  // A mount made inside another is its child, so a sibling inside one was there first and is hidden.
+  const buried = (mount: MountEntry, seen: ReadonlySet<string> = new Set()): boolean => {
+    if (
+      mounts.some(
+        (other) =>
+          other.parentId === mount.parentId && mount.mountPoint.startsWith(`${other.mountPoint}/`)
+      )
+    ) {
+      return true
+    }
+    const parent = byId.get(mount.parentId)
+    return !!parent && !seen.has(parent.id) && buried(parent, new Set([...seen, mount.id]))
+  }
+  return mounts.filter(
+    (mount) =>
+      !buried(mount) &&
+      !mounts.some(
+        (other) =>
+          other !== mount && other.parentId === mount.id && other.mountPoint === mount.mountPoint
+      )
+  )
+}
+
+/**
+ * The visible drive mounts, plus the visible Linux mounts at or inside one (`windowsRoot: null`),
+ * whose files aren't on the drive.
+ */
 export function parseWindowsDriveMountInfoWithNested(mountInfo: string): WindowsDriveMount[] {
   const mounts = parseMountInfo(mountInfo)
   const drives = mounts.filter((mount) => mount.windowsDrive)
-  return mounts
+  return visibleMounts(mounts)
     .filter(
       (mount) =>
         mount.windowsDrive ||
         drives.some(({ mountPoint }) => `${mount.mountPoint}/`.startsWith(`${mountPoint}/`))
     )
-    .map(withoutKind)
+    .map(toDriveMount)
 }
