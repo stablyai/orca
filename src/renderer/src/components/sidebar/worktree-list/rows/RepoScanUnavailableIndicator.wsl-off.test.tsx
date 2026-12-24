@@ -12,6 +12,9 @@ import type {
   WslHostConnectionState,
   WslHostStatus
 } from '../../../../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
+// On cold runners, importing either lazy indicator can outlast findByRole's one-second wait.
+import './RepoWslHostsTurnedOffIndicator'
+import './RepoWslDistroStoppedIndicator'
 import { RepoScanUnavailableIndicator } from './RepoScanUnavailableIndicator'
 
 const TURNED_OFF = /WSL hosts are turned off/
