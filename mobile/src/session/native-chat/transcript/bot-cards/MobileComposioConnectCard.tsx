@@ -181,7 +181,8 @@ export function MobileComposioConnectCard({
               : t('chat.botCards.composio.connectKept', 'Composio keeps the sign-in, not Orca.')
         }
         problem={problem}
-        later={later}
+        // Folded, a cancel that was refused would go unseen.
+        later={{ ...later, disabled: busy }}
         onOpen={pending ? sheet.show : undefined}
         quiet={pending !== undefined}
         actions={
@@ -189,6 +190,7 @@ export function MobileComposioConnectCard({
             ? [
                 {
                   label: t('chat.botCards.composio.openAgain', 'Open again'),
+                  disabled: busy,
                   onPress: () => openExternalLink(pending.url)
                 }
               ]

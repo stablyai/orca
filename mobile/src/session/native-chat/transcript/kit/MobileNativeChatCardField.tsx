@@ -88,22 +88,24 @@ export function MobileNativeChatCardField({
       foreground.remove()
     }
   }, [clipboard])
-  const typed = useRef(value)
+  const edits = useRef(0)
   useLayoutEffect(() => {
-    typed.current = value
+    edits.current += 1
   }, [value])
   // A refused read leaves the line to be typed in, and words typed meanwhile stay.
-  const paste = (): void =>
+  const paste = (): void => {
+    const before = edits.current
     void clipboard.readText().then(
       (text) => {
         if (!text.trim()) {
           setPastes(false)
-        } else if (typed.current === '') {
+        } else if (edits.current === before) {
           onChangeText(text.trim())
         }
       },
       () => setPastes(false)
     )
+  }
   const offersPaste = pastes && value === '' && !action.pending
   return (
     <TextField

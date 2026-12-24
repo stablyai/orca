@@ -45,6 +45,7 @@ export function MobileComposioEventsCard({
   const { busy, error, setError, run } = useComposioCall()
   const sheet = useMobileNativeChatDetailsSheet()
   const [view, setView] = useState<EventsView>({ status: 'loading' })
+  const wantedCopy = useRef<string | null>(null)
   const [copied, setCopied] = useState<{ hook: string; state: CopyState } | null>(null)
   // The owner's pick on this phone; unpicked, an unsigned events hook means by hand was chosen before.
   const [picked, setPicked] = useState<'by-hand' | 'buttons' | null>(null)
@@ -133,7 +134,9 @@ export function MobileComposioEventsCard({
     const settle = (state: CopyState): void =>
       setCopied((now) => (now?.hook === hook ? { hook, state } : now))
     setCopied({ hook, state: 'busy' })
-    void copyPhoneWebhookUrl(client, hook, clipboard).then(
+    wantedCopy.current = hook
+    // One asked for before the hook changed must not land on the clipboard over the new one.
+    void copyPhoneWebhookUrl(client, hook, clipboard, () => wantedCopy.current === hook).then(
       (result) => settle(result.kind === 'copied' ? 'copied' : 'failed'),
       () => settle('failed')
     )
@@ -142,6 +145,10 @@ export function MobileComposioEventsCard({
     bot: botName,
     trigger: trigger.name
   })
+  const takesOver = t(
+    'chat.botCards.composio.eventsTakesOver',
+    'Composio sends its events to another address now. That one will stop getting them.'
+  )
   const openComposio = {
     label: t('chat.botCards.composio.byHandOpen', 'Open Composio'),
     onPress: () => openExternalLink(COMPOSIO_PAGES.settings),
@@ -154,26 +161,22 @@ export function MobileComposioEventsCard({
         icon={<Webhook size={CHAT_CARD_ICON} color={colors.textPrimary} strokeWidth={2} />}
         title={title}
         text={
-          byHandHookId
-            ? null
-            : t('chat.botCards.composio.eventsWhy', 'Composio tells {{bot}} each time.', {
-                bot: botName
-              })
+          shownError && other
+            ? takesOver
+            : byHandHookId
+              ? null
+              : t('chat.botCards.composio.eventsWhy', 'Composio tells {{bot}} each time.', {
+                  bot: botName
+                })
         }
         problem={
           shownError
             ? { tone: 'red', text: shownError }
             : other
-              ? {
-                  tone: 'amber',
-                  text: t(
-                    'chat.botCards.composio.eventsTakesOver',
-                    'Composio sends its events to another address now. That one will stop getting them.'
-                  )
-                }
+              ? { tone: 'amber', text: takesOver }
               : null
         }
-        later={{ label: mobileNativeChatSavedForLater(t, `“${trigger.name}”`) }}
+        later={{ label: mobileNativeChatSavedForLater(t, `“${trigger.name}”`), disabled: busy }}
         onOpen={sheet.show}
         actions={
           byHandHookId
