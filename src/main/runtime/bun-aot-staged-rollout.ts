@@ -1,3 +1,5 @@
+import { constants } from 'node:fs'
+import { access } from 'node:fs/promises'
 import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import {
   BUN_AOT_POLICY_MAX_BYTES,
@@ -8,6 +10,8 @@ import {
   type BunAotStagedHelperPolicy
 } from '../../shared/runtime/bun-aot-rollout-policy'
 import {
+  DAEMON_JIT_HELPERS,
+  daemonJitRuntimePathBeside,
   getInstalledBunAotRuntimePath,
   ORCA_DISABLE_BUN_AOT_RUNTIME_ENV,
   setStagedBunAotHelperResolver
@@ -27,6 +31,7 @@ import {
   trackBunAotRuntimeAutoDisabled,
   writeBunAotDisabledAfterFailureMarker
 } from './bun-aot-runtime-boot'
+import { daemonJitInstallPath, isCheckedDaemonJitRuntime } from './daemon-jit-download'
 import { resolveAvailableBunAotBinary } from './bun-aot-runtime-download'
 import {
   setBunAotHelperSwitch,
@@ -55,18 +60,64 @@ const MACOS_STAGED_ROLES: readonly StagedRole[] = [
 const TERMINAL_DAEMON_STAGED_ROLES: readonly StagedRole[] = [{ helper: 'terminal-daemon' }]
 
 const breakers = new Map<BunAotStagedHelper, BunAotCircuitBreaker>()
+let daemonJitPath: string | null = null
+let selectDaemonJit: (() => DaemonJitSelection) | null = null
+let onPolicyFetched: (() => void) | null = null
 let activePolicy: BunAotStagedHelperPolicy | null = null
 let reportTrip: typeof trackBunAotRuntimeAutoDisabled | null = null
 const unreportedTrips: { reason: string; enrollment: BunAotRolloutEnrollment }[] = []
 
+/** Null in `orca serve`, where the JIT daemon is untested, so it is neither downloaded nor started. */
+export function daemonJitHelper(): BunAotStagedHelper | null {
+  return process.argv.includes('--serve') ? null : (DAEMON_JIT_HELPERS[process.platform] ?? null)
+}
+
 function stagedRolesForPlatform(): readonly StagedRole[] {
-  return process.platform === 'darwin' ? MACOS_STAGED_ROLES : TERMINAL_DAEMON_STAGED_ROLES
+  const roles = process.platform === 'darwin' ? MACOS_STAGED_ROLES : TERMINAL_DAEMON_STAGED_ROLES
+  const jitDaemon = daemonJitHelper()
+  return jitDaemon ? [...roles, { helper: jitDaemon, role: 'jit_daemon' }] : roles
 }
 
 function adoptPolicy(policy: BunAotStagedHelperPolicy | null): void {
   if (policy && (!activePolicy || policy.revision > activePolicy.revision)) {
     activePolicy = policy
   }
+}
+
+/** `failed` is this app version only; the next one may still use it. */
+export type DaemonJitSelection = 'on' | 'failed' | 'off'
+
+/** Whether this install should have the JIT daemon's file, whatever is on disk. */
+export function daemonJitSelection(): DaemonJitSelection {
+  return process.env[ORCA_DISABLE_BUN_AOT_RUNTIME_ENV] === '1'
+    ? 'off'
+    : (selectDaemonJit?.() ?? 'off')
+}
+
+/** The next daemon start uses it; a running daemon stays as it is. */
+export function setInstalledDaemonJitPath(path: string | null): void {
+  daemonJitPath = path
+}
+
+export function onStagedBunAotPolicyFetched(listener: (() => void) | null): void {
+  onPolicyFetched = listener
+}
+
+/** A bundled file came with the app; a downloaded one counts only while it is what was checked. */
+async function findDaemonJitRuntime(
+  bundledPath: string | null,
+  installPath: string
+): Promise<string | null> {
+  const isBundled =
+    bundledPath !== null &&
+    (await access(bundledPath, constants.X_OK).then(
+      () => true,
+      () => false
+    ))
+  if (isBundled) {
+    return bundledPath
+  }
+  return (await isCheckedDaemonJitRuntime(installPath)) ? installPath : null
 }
 
 /** Runs before any helper launches, for installs the shared rollout already admits. */
@@ -87,16 +138,22 @@ export async function prepareStagedBunAotHelpers(options: {
   // Another helper's failure leaves no installed path, but must not stop these.
   const binaryPath =
     getInstalledBunAotRuntimePath() ?? (await resolveAvailableBunAotBinary(options))?.path
-  if (!binaryPath) {
+  if (!binaryPath && !options.isPackaged) {
     return
   }
-  const [cachedPolicy] = await Promise.all([
+  const [cachedPolicy, foundDaemonJit] = await Promise.all([
     options.isPackaged
       ? readCachedReleaseAssetPolicyAsync(STAGED_HELPER_POLICY_SPEC, userDataPath, appVersion)
       : null,
+    findDaemonJitRuntime(
+      binaryPath ? daemonJitRuntimePathBeside(binaryPath) : null,
+      daemonJitInstallPath(userDataPath, appVersion)
+    ),
     ...roles.map(async ({ helper, role }) => {
       const breaker = new BunAotCircuitBreaker({
-        tripped: await hasBunAotDisabledAfterFailureMarker(userDataPath, appVersion, helper)
+        tripped: await hasBunAotDisabledAfterFailureMarker(userDataPath, appVersion, helper),
+        // Daemons start about once per session, and a hanging one costs over 20 s before Node starts.
+        ...(role === 'jit_daemon' ? { threshold: 1 } : {})
       })
       breakers.set(helper, breaker)
       if (!role) {
@@ -121,39 +178,53 @@ export async function prepareStagedBunAotHelpers(options: {
     })
   ])
   adoptPolicy(cachedPolicy)
+  daemonJitPath = foundDaemonJit
+  const isAllKilled = (): boolean =>
+    getActiveBunAotRolloutPolicy(userDataPath, appVersion)?.killSwitch === true
+  const decide = (helper: BunAotStagedHelper) =>
+    evaluateBunAotStagedHelper({
+      helper,
+      optIn: enrollment === 'opt_in',
+      optOut: options.isOptedOut(),
+      bucket: options.bucket,
+      policy: activePolicy
+    })
+  const jitHelper = daemonJitHelper()
+  selectDaemonJit = () => {
+    if (!jitHelper || isAllKilled() || !decide(jitHelper).enabled) {
+      return 'off'
+    }
+    return breakers.get(jitHelper)?.isTripped() ? 'failed' : 'on'
+  }
   setStagedBunAotHelperResolver((helper) => {
     const breaker = breakers.get(helper)
     if (!breaker) {
       return null
     }
-    const role = helper === 'macos-computer-sidecar' ? 'sidecar' : 'daemon'
+    const role = roles.find((staged) => staged.helper === helper)?.role ?? 'daemon'
     if (breaker.isTripped()) {
       setBunAotHelperSwitch(role, 'breaker')
       return null
     }
-    if (getActiveBunAotRolloutPolicy(userDataPath, appVersion)?.killSwitch === true) {
+    if (isAllKilled()) {
       setBunAotHelperSwitch(role, 'all_killed')
       return null
     }
-    const optOut = options.isOptedOut()
-    const decision = evaluateBunAotStagedHelper({
-      helper,
-      optIn: enrollment === 'opt_in',
-      optOut,
-      bucket: options.bucket,
-      policy: activePolicy
-    })
+    const decision = decide(helper)
+    const helperPath = (helper === jitHelper ? daemonJitPath : binaryPath) ?? null
     setBunAotHelperSwitch(
       role,
       decision.enabled
-        ? 'on'
+        ? helperPath
+          ? 'on'
+          : 'no_binary'
         : decision.killSwitched
           ? 'killed'
-          : optOut
+          : options.isOptedOut()
             ? 'opted_out'
             : 'not_in_rollout'
     )
-    return decision.enabled ? binaryPath : null
+    return decision.enabled ? helperPath : null
   })
 }
 
@@ -184,7 +255,10 @@ export function startStagedBunAotHelperPolicyLiveUpdates(): void {
     appVersion: environment.getVersion(),
     isPackaged: environment.isPackaged(),
     fetch: (url, init) => getMainHttpClient().fetch(url, init),
-    onFetched: adoptPolicy
+    onFetched: (policy) => {
+      adoptPolicy(policy)
+      onPolicyFetched?.()
+    }
   })
   void updater.start()
   environment.onWillQuit(() => updater.stop())
