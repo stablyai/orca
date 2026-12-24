@@ -3,6 +3,7 @@ import {
   isKeybindingPotentialTerminalConflict,
   keybindingIsActiveInContext
 } from '../../../../../shared/keybindings/effective'
+import { isSafeBareKey, parseKeybinding } from '../../../../../shared/keybindings/parser'
 import type {
   KeybindingDefinition,
   TerminalShortcutPolicy
@@ -18,10 +19,10 @@ export type ShortcutTerminalStatus = {
 export function getShortcutTerminalStatus(
   definition: KeybindingDefinition,
   terminalShortcutPolicy: TerminalShortcutPolicy,
-  hasEffectiveBinding: boolean,
+  effectiveBindings: readonly string[],
   t: Translate = translate
 ): ShortcutTerminalStatus | undefined {
-  if (!hasEffectiveBinding) {
+  if (effectiveBindings.length === 0) {
     return undefined
   }
   if (definition.scope === 'terminal' && isKeybindingAllowedInTerminal(definition)) {
@@ -45,10 +46,15 @@ export function getShortcutTerminalStatus(
   if (!isKeybindingPotentialTerminalConflict(definition)) {
     return undefined
   }
-  const activeInTerminal = keybindingIsActiveInContext(definition, {
-    context: 'terminal',
-    terminalShortcutPolicy
-  })
+  const onlyYieldingKeys =
+    definition.bareKeysYieldToTerminal &&
+    effectiveBindings.every((binding) => {
+      const parsed = parseKeybinding(binding)
+      return parsed !== null && isSafeBareKey(parsed)
+    })
+  const activeInTerminal =
+    !onlyYieldingKeys &&
+    keybindingIsActiveInContext(definition, { context: 'terminal', terminalShortcutPolicy })
   return activeInTerminal
     ? {
         label: t('auto.components.settings.ShortcutsPane.2a0e8aeccf', 'Orca first'),

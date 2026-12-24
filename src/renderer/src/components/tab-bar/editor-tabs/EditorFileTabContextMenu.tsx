@@ -80,7 +80,6 @@ export function EditorFileTabContextMenu({
   onOpenMarkdownPreview
 }: EditorFileTabContextMenuProps): React.JSX.Element {
   const t = useTranslate()
-  const renameShortcut = useOptionalShortcutLabel('tab.rename')
   const closeShortcut = useOptionalShortcutLabel('tab.close')
   const closeAllShortcut = useOptionalShortcutLabel('tab.closeAll')
   const revealOwner = useAppStore((s) =>
@@ -119,7 +118,6 @@ export function EditorFileTabContextMenu({
       >
         <Pencil className="size-3.5" />
         {t('auto.components.tab.bar.EditorFileTabContextMenu.68cc610e7f', 'Rename')}
-        {renameShortcut ? <ContextMenuShortcut>{renameShortcut}</ContextMenuShortcut> : null}
       </ContextMenuItem>
       <ContextMenuSeparator />
       <ContextMenuItem onSelect={onTogglePin}>

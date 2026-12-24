@@ -189,6 +189,8 @@ export type KeybindingDefinition = {
   // The chat prompt mirrors the terminal, so it yields even the default chords.
   runsInChatPrompt?: boolean
   allowBareKeybindings?: boolean
+  // Unmodified keys stay with a focused terminal under either policy, because TUIs use them.
+  bareKeysYieldToTerminal?: boolean
   allowShiftOnlyKeybindings?: boolean
   conflictGroup?: string
   conflictGroups?: readonly KeybindingScope[]

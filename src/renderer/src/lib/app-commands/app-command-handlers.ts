@@ -219,7 +219,7 @@ export function createAppCommandHandlers(
           return false
         }
         // Resolve both terminal and structured-chat rename targets; a terminal-only gate silently ignores chat.
-        const tabId = resolveActiveTabRenameTarget(activeWorktreeId, useAppStore.getState())
+        const tabId = resolveActiveTabRenameTarget(activeWorktreeId, useAppStore.getState(), input)
         if (!tabId) {
           return false
         }

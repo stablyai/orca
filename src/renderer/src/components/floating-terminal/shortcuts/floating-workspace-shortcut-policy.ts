@@ -73,7 +73,12 @@ export function matchFloatingWorkspacePanelShortcut(
   chromeOptions: KeybindingMatchOptions = options,
   gate: FloatingWorkspaceChromeShortcutGate = {}
 ): FloatingWorkspacePanelShortcutMatch | null {
-  if (keybindingMatchesAction('tab.rename', event, platform, keybindings, chromeOptions)) {
+  // terminal-first widens chromeOptions to 'app'; `options` still knows a terminal is focused.
+  const renameOptions =
+    options.context === 'terminal' && !event.ctrlKey && !event.metaKey && !event.altKey
+      ? options
+      : chromeOptions
+  if (keybindingMatchesAction('tab.rename', event, platform, keybindings, renameOptions)) {
     return { kind: 'action', action: 'tab.rename' }
   }
   const index =

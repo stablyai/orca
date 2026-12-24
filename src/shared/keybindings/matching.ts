@@ -30,6 +30,14 @@ export function keybindingMatchesAction(
   if (!keybindingIsActiveInContext(definition, options)) {
     return false
   }
+  if (
+    options.context === 'terminal' &&
+    definition.bareKeysYieldToTerminal &&
+    !input.doubleTapModifier &&
+    !(['control', 'meta', 'alt'] as const).some((modifier) => hasModifier(input, modifier))
+  ) {
+    return false
+  }
   return getEffectiveKeybindingsForAction(actionId, platform, overrides).some((binding) =>
     keybindingMatchesInput(binding, input, platform)
   )
