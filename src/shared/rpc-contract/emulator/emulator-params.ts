@@ -219,3 +219,13 @@ export const EmulatorAvailabilityParams = lazyZodSchema(() =>
 export const EmulatorListSimulatorsParams = lazyZodSchema(() =>
   z.object({ worktree: z.string().optional() }).partial()
 )
+
+export const EmulatorRepairInputParams = lazyZodSchema(() =>
+  z.object({
+    /** The device the user confirmed; the host refuses when the workspace has moved to another. */
+    device: z.string(),
+    worktree: z.string(),
+    /** Restart the input services even when Device Hub's flag is clear. */
+    force: z.boolean().optional()
+  })
+)

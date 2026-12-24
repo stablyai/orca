@@ -9,7 +9,8 @@ import {
   RotateCw,
   Vibrate,
   Volume1,
-  Volume2
+  Volume2,
+  Wrench
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
@@ -34,6 +35,8 @@ export type EmulatorDeviceActions = {
   onRotate: (direction?: EmulatorRotateDirection) => void
   onButton: (name: string) => void
   onOpenUrl: (url: string) => Promise<string | null>
+  /** iOS only; asks before it restarts anything. */
+  onRepairInput?: () => void
 }
 
 type EmulatorMoreActionsMenuProps = {
@@ -113,6 +116,15 @@ export function EmulatorMoreActionsMenu({
               <Vibrate />
               {t('emulator.actions.shake', 'Shake')}
             </DropdownMenuItem>
+          )}
+          {actions.onRepairInput && (
+            <>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem onSelect={actions.onRepairInput}>
+                <Wrench />
+                {t('emulator.repair.open', 'Repair input…')}
+              </DropdownMenuItem>
+            </>
           )}
           {platform === 'android' && (
             <>

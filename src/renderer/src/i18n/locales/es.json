@@ -31476,6 +31476,7 @@
       "serveSimNoEndpoints": "serve-sim no devolvió puntos de conexión de transmisión.",
       "serveSimEndpointUnreachable": "serve-sim se inició, pero no se puede acceder a su punto de conexión de transmisión.",
       "deviceHubInputBlocked": "Device Hub de Xcode ha tomado el control de la entrada de este simulador, así que los toques y lo que escribas no le llegarán. Cierra Device Hub y vuelve a conectar el simulador.",
+      "simulatorChanged": "Este espacio de trabajo ya no usa ese simulador, así que no se cambió nada. Inténtalo de nuevo en el actual.",
       "androidSdkMissing": "No se encontró el SDK de Android. Instala Android Studio y configura ANDROID_HOME.",
       "adbUnavailable": "adb no está disponible.",
       "noAndroidDevices": "No se encontraron dispositivos Android ni AVD. Crea uno en Android Studio.",
@@ -31565,6 +31566,15 @@
       "recent": "Enlaces recientes",
       "clearRecent": "Borrar",
       "invalid": "Escribe un enlace completo sin espacios, como https://example.com o myapp://path."
+    },
+    "repair": {
+      "title": "¿Reparar la entrada en {{device}}?",
+      "description": "Esto reinicia la interfaz del sistema del simulador y cierra las apps en ejecución, por lo que se puede perder el estado sin guardar. El simulador sigue encendido.",
+      "action": "Reparar entrada",
+      "alreadyClear": "Device Hub ya no bloquea la entrada, así que no se reinició nada.",
+      "failed": "No se pudo reparar la entrada del simulador.",
+      "working": "Reparando la entrada y reconectando…",
+      "open": "Reparar entrada…"
     }
   },
   "ephemeralVm": {

@@ -116,7 +116,8 @@ and retry.
   the simulator down, then attach again. If Device Hub must stay open, run
   `xcrun simctl spawn <udid> notifyutil -s com.apple.coredevice.dtuhidd.active 0` and
   `xcrun simctl spawn <udid> launchctl kickstart -k system/com.apple.backboardd` (this closes
-  running apps), then `kill` and attach again.
+  running apps), then `kill` and attach again. A user can do the same in the emulator pane with
+  `Repair input…`, under More actions.
 
 ## Examples
 

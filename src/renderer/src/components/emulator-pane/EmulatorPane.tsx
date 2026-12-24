@@ -7,6 +7,8 @@ import { useEmulatorDeviceActions } from './session/use-emulator-device-actions'
 import { useEmulatorPaneSession } from './session/use-emulator-pane-session'
 import { scrcpyDeviceIdFromStreamUrl } from './streaming/emulator-scrcpy-stream-url'
 import { useEmulatorInputCheck } from './input/use-emulator-input-check'
+import { useSimulatorInputRepair } from './input/use-simulator-input-repair'
+import { EmulatorPaneNotice } from './emulator-pane-notice'
 import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import type { EmulatorStreamOrientation } from './frame/emulator-device-frame-layout'
@@ -51,7 +53,7 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
     tabId: tab?.id,
     autoAttachOnMount: isActive
   })
-  const { inputError, checkOnInteraction } = useEmulatorInputCheck(
+  const { inputError, checkOnInteraction, checkNow } = useEmulatorInputCheck(
     worktreeId,
     isLive ? (previewUrl ?? null) : null,
     streamKey
@@ -71,7 +73,13 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
   })
   // Physical Android phones have no emulator console to fake the accelerometer with.
   const canShake = !isAndroid || Boolean(deviceId?.startsWith('emulator-'))
-  const visibleError = error ?? inputError
+  const { repairing, repairError, dismissRepairError, repairInput } = useSimulatorInputRepair({
+    worktreeId,
+    deviceId,
+    deviceName: displayName,
+    reattach: attach,
+    recheck: checkNow
+  })
   const serverLabel = useMemo(() => emulatorServerLabel(worktreeId), [worktreeId])
   // A server workspace's stream forward closed (the server disconnected): offer Connect again.
   useEffect(() => {
@@ -92,18 +100,25 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
       <EmulatorPaneToolbar
         displayName={displayName}
         isLive={isLive}
-        loading={loading}
+        loading={loading || repairing}
         devices={devices}
         selectedUdid={selectedUdid}
         serverLabel={serverLabel}
         openPickerOnMount={asksForDevice}
         isActive={isActive}
         onSelectDevice={(udid) => {
+          dismissRepairError()
           setSelectedUdid(udid)
           void attach(udid)
         }}
-        onAttach={() => void attach(selectedUdid ?? undefined)}
-        onShutdown={() => void shutdown(selectedUdid ?? undefined)}
+        onAttach={() => {
+          dismissRepairError()
+          void attach(selectedUdid ?? undefined)
+        }}
+        onShutdown={() => {
+          dismissRepairError()
+          void shutdown(selectedUdid ?? undefined)
+        }}
         platform={platform}
         actions={{
           busy,
@@ -111,7 +126,8 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
           onRotate: rotate,
           onShake: canShake ? shake : undefined,
           onScreenshot: takeScreenshot,
-          onOpenUrl: openUrl
+          onOpenUrl: openUrl,
+          onRepairInput: isAndroid ? undefined : () => void repairInput(true)
         }}
       />
 
@@ -120,14 +136,11 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
           {emulatorOpeningMessage(selectionRequired, t, serverLabel)}
         </p>
       )}
-      {visibleError ? (
-        <div
-          data-emulator-error=""
-          className="wrap-anywhere border-b border-border bg-destructive/10 px-3 py-2 text-xs text-destructive"
-        >
-          {visibleError}
-        </div>
-      ) : null}
+      <EmulatorPaneNotice
+        error={[repairError, error ?? inputError].filter(Boolean).join('\n') || null}
+        repairing={repairing}
+        onRepairInput={!error && inputError && !loading ? () => void repairInput(false) : undefined}
+      />
 
       <div
         className="relative flex min-h-0 flex-1 flex-col overflow-hidden bg-muted px-3 py-6"
@@ -137,7 +150,7 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
         onPasteCapture={checkOnInteraction}
       >
         <MobileEmulatorAgentSetupGuideLayer isActive={isActive}>
-          {!isLive && !loading ? (
+          {!isLive && !loading && !repairing ? (
             <p className="mb-4 text-center text-xs text-muted-foreground">
               {t('auto.components.emulator.pane.EmulatorPane.59b08fa031', 'No emulator connected')}
             </p>

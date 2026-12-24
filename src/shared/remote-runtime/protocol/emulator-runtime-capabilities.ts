@@ -9,10 +9,13 @@ export const EMULATOR_SHARED_WORKSPACE_STREAM_CAPABILITY =
 export const EMULATOR_AX_FRAME_TAP_CAPABILITY = 'emulator.ax-frame-tap.v1' as const
 /** emulator.openUrl, emulator.screenshot, and the `shake` button. */
 export const EMULATOR_DEVICE_ACTIONS_CAPABILITY = 'emulator.device-actions.v1' as const
+/** emulator.repairInput: confirmed restart of a simulator's input services. */
+export const EMULATOR_REPAIR_INPUT_CAPABILITY = 'emulator.repair-input.v1' as const
 export const EMULATOR_RUNTIME_CAPABILITIES = [
   EMULATOR_OPENING_PREFERENCES_CAPABILITY,
   EMULATOR_SHUTDOWN_ACTIVE_DEVICE_CAPABILITY,
   EMULATOR_SHARED_WORKSPACE_STREAM_CAPABILITY,
   EMULATOR_AX_FRAME_TAP_CAPABILITY,
-  EMULATOR_DEVICE_ACTIONS_CAPABILITY
+  EMULATOR_DEVICE_ACTIONS_CAPABILITY,
+  EMULATOR_REPAIR_INPUT_CAPABILITY
 ] as const

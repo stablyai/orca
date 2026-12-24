@@ -22,10 +22,15 @@ import {
   type RuntimeEmulatorCommandHost
 } from './runtime-emulator-command-host'
 
+import { SimulatorInputRepair, type SimulatorRepairParams } from './simulator-input-repair'
+
 export type { RuntimeEmulatorCommandHost } from './runtime-emulator-command-host'
 
 export class RuntimeEmulatorCommands extends RuntimeEmulatorDeviceActions {
   private readonly attachCommands: RuntimeEmulatorAttach
+  private readonly inputRepair = new SimulatorInputRepair((ended) =>
+    this.notifyRendererEmulatorSessionEnded(ended, false)
+  )
   constructor(host: RuntimeEmulatorCommandHost) {
     super(host)
     this.attachCommands = new RuntimeEmulatorAttach(
@@ -117,6 +122,11 @@ export class RuntimeEmulatorCommands extends RuntimeEmulatorDeviceActions {
     const worktreeId = await this.resolveWorktreeId(params.worktree)
     await assertWorktreeInputNotShadowedByDeviceHub(this.requireEmulatorBridge(), worktreeId)
     return RuntimeEmulatorCommands.OK
+  }
+
+  async emulatorRepairInput(params: SimulatorRepairParams): Promise<{ repaired: boolean }> {
+    const bridge = this.requireEmulatorBridge()
+    return this.inputRepair.repair(bridge, await this.resolveWorktreeId(params.worktree), params)
   }
 
   async emulatorExec(params: {

@@ -47,6 +47,7 @@ function toolbarFixture(width: number, isLive: boolean, platform: EmulatorPlatfo
             onButton: () => {},
             onRotate: () => {},
             onShake: () => {},
+            onRepairInput: platform === 'ios' ? () => {} : undefined,
             onScreenshot: () => {},
             onOpenUrl: () => Promise.resolve('No app on this device can open that link.')
           }}
