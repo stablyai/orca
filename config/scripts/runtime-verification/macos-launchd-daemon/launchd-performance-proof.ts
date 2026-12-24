@@ -3,7 +3,7 @@ import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import type { Session } from './launchd-daemon-session'
-import { check, memoryMb, runtimeOf, type Runtime } from './macos-process-inspection'
+import { check, memoryMb, run, runtimeOf, type Runtime } from './macos-process-inspection'
 import {
   freshProfile,
   launch,
@@ -174,6 +174,30 @@ async function runLoad(session: Session, inputs: Map<string, string>): Promise<S
   await delay(20_000)
   sample.quietFootprintMb = [memoryMb(session.pid).footprint]
   return sample
+}
+
+/** Which pages make up each daemon's resident memory, and which of them its footprint leaves out. */
+export async function explainMemory(): Promise<void> {
+  const inputs = writeInputs()
+  for (const runtime of ['node', 'bun-jit'] as const) {
+    freshProfile(`memory-${runtime}`)
+    selectRuntime(runtime)
+    await prepareCopy(runtime)
+    const { session } = await launch()
+    await runLoad(session, inputs)
+    await delay(5 * 60_000)
+    const pid = String(session.pid)
+    console.log(`[memory] ${runtime} ${JSON.stringify(memoryMb(session.pid))}`)
+    for (const [name, args] of [
+      ['vmmap', ['-summary', pid]],
+      ['footprint', ['-w', pid]]
+    ] as const) {
+      console.log(
+        `[memory] ${runtime} ${name}\n${run('/usr/bin/sudo', [`/usr/bin/${name}`, ...args])}`
+      )
+    }
+    await stop(session)
+  }
 }
 
 export async function measurePerformance(): Promise<void> {

@@ -24,7 +24,7 @@ on:
       phase:
         description: 'What to prove; behavior includes privacy'
         type: choice
-        options: [behavior, cold, privacy, performance]
+        options: [behavior, cold, privacy, performance, memory]
 permissions:
   contents: read
 concurrency:

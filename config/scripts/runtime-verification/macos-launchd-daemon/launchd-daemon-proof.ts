@@ -6,7 +6,7 @@ import { getMacDaemonBundleRoot } from '../../../../src/main/daemon/executable-h
 import { claimReadyMacDaemonJitCopy } from '../../../../src/main/daemon/executable-host/macos/macos-daemon-jit-copy'
 import { START_TIME_TOLERANCE_MS } from '../../../../src/main/daemon/endpoint/identity/daemon-process-start-time'
 import { spawnProvider } from './launchd-daemon-session'
-import { measurePerformance } from './launchd-performance-proof'
+import { explainMemory, measurePerformance } from './launchd-performance-proof'
 import { proveDelivery, proveTrust } from './launchd-jit-delivery-proof'
 import { proveOneStrike } from './launchd-one-strike-proof'
 import { recordPrivacy } from './launchd-privacy-proof'
@@ -213,6 +213,8 @@ async function main(): Promise<void> {
     await proveTrust()
   } else if (phase === 'delivery') {
     await proveDelivery()
+  } else if (phase === 'memory') {
+    await explainMemory()
   } else if (phase === 'performance') {
     await measurePerformance()
   } else {

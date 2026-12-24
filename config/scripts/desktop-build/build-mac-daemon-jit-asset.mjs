@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // `bundle` signs the JIT helper like a release's Node helper; `pack` turns the notarized, stapled result
-// into the release asset. Notarizing between the two is the caller's job.
+// into the release asset. Neither runs the runtime, because both run beside signing secrets. `check` does.
 import { execFileSync } from 'node:child_process'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { createRequire } from 'node:module'
@@ -64,10 +64,6 @@ if (positionals[0] === 'bundle') {
         path
       ])
   })
-  await verifyPackagedMacDaemonJitHostBoots(required('bundle'), {
-    arch: process.arch,
-    required: true
-  })
   verify()
 } else if (positionals[0] === 'pack') {
   verify()
@@ -81,6 +77,11 @@ if (positionals[0] === 'bundle') {
   } finally {
     rmSync(scratch, { recursive: true, force: true })
   }
+} else if (positionals[0] === 'check') {
+  await verifyPackagedMacDaemonJitHostBoots(required('bundle'), {
+    arch: process.arch,
+    required: true
+  })
 } else {
-  throw new Error('Use `bundle` or `pack`')
+  throw new Error('Use `bundle`, `pack` or `check`')
 }
