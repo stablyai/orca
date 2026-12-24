@@ -8,6 +8,7 @@ import type { AppState } from '@/store/types'
 import { lastVerifiedRuntimeStatus } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
 import { LAYOUT_REOPEN_HELD_PANES_CAPABILITY } from '../../../../../shared/workspace-layout/published-layout/layout-intents-capability'
 import { followServerHandles } from './server-handle-wait'
+import { wslMovedLocalChatIds } from '@/store/repos/wsl-moved-host-chat-copies'
 import { createServerLayoutFrameTranslator } from './server-layout-frame-ids'
 import { routingInputs, sameValues } from './server-layout-frame-routing-inputs'
 import {
@@ -37,6 +38,7 @@ import { createPureClientFreezeController } from './pure-client-desktop-overlay-
 import { createServerEditorHandover } from './server-layout-editor-handover'
 import { applyPendingBrowserActivity } from '../../web-session-tabs-sync/frame-drawn/frame-drawn-browser-activity'
 import { mirroredRuntimeEnvironmentIdForWorkspace } from '../../web-session-tabs-sync/workspace-selection/mirrored-workspace-owner'
+import { createMovedChatRebinder } from './server-layout-moved-chats'
 import { createOrphanedDesktopOnlyTabPruner } from './prune-orphaned-desktop-only-tabs'
 import {
   isFrameDrawnServerWorkspace,
@@ -62,7 +64,9 @@ function openServerFrames(
   inherited: ReadonlySet<string>,
   onRefused: () => void
 ): ServerLayoutStreamHandle {
-  const translator = createServerLayoutFrameTranslator(environmentId)
+  const translator = createServerLayoutFrameTranslator(environmentId, Date.now, () =>
+    wslMovedLocalChatIds(store.getState().wslMovedProjects)
+  )
   const owns = (key: string): boolean =>
     mirroredRuntimeEnvironmentIdForWorkspace(store.getState(), key) === environmentId
   let gated = inherited
@@ -226,6 +230,7 @@ function openServerFrames(
   }
   // Late pairing can establish ownership after snapshot; gate then redraw when routing arrives.
   let routing: unknown[] = []
+  const rebindMovedChats = createMovedChatRebinder(translator, store.getState().wslMovedProjects)
   const stopRouting = subscribeStoreWithStatuses(store, (state, _previous, statuses) => {
     if (live) {
       viewReport.update(state, gated, applyingFrames)
@@ -241,6 +246,7 @@ function openServerFrames(
     }
     routing = next
     admitNew()
+    rebindMovedChats(state.wslMovedProjects, sync.receive)
   })
   const stopOwnershipWatch = watchPairedServerOwnershipChanges(environmentId, () => {
     admitNew()
