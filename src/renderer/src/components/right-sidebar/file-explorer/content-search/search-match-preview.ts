@@ -6,6 +6,9 @@ const CONTEXT_MAX_CHARS = 12
 // A mark continues a word but never starts one, so an emoji keeps its variation selector.
 const WORD_START = /(?<=[^\p{L}\p{M}\p{N}_$])[\p{L}\p{N}_$]/u
 const ENDS_OUTSIDE_WORD = /[^\p{L}\p{M}\p{N}_$]$/u
+// These scripts put no spaces between words, so trimming to a boundary only loses context.
+const STARTS_UNSPACED =
+  /^[\p{scx=Han}\p{scx=Hiragana}\p{scx=Katakana}\p{scx=Thai}\p{scx=Lao}\p{scx=Khmer}\p{scx=Myanmar}]/u
 
 function isLowSurrogate(code: number): boolean {
   return code >= 0xdc00 && code <= 0xdfff
@@ -38,7 +41,8 @@ export function getSearchMatchPreviewParts(match: SearchMatch): SearchMatchPrevi
   // Start at a word boundary so context never opens on a word fragment.
   const boundary = tail.search(WORD_START)
   // Two units hold the whole code point before the cut.
-  const startsOnWord = ENDS_OUTSIDE_WORD.test(before.slice(start - 2, start))
-  const context = startsOnWord || boundary === -1 ? tail : tail.slice(boundary)
+  const startsOnWord = ENDS_OUTSIDE_WORD.test(before.slice(Math.max(0, start - 2), start))
+  const keepsTail = startsOnWord || boundary === -1 || STARTS_UNSPACED.test(tail)
+  const context = keepsTail ? tail : tail.slice(boundary)
   return { before: `…${context}`, ...parts }
 }

@@ -18,14 +18,16 @@ it.each([
   ['Статья описывает подробности реализации нового ', '…нового '],
   ['aaaaaaaaaaaaaaaaaaaaaaaaaaa𠮷bcdef ghijk ', '…ghijk '],
   ['aaaaaaaaaaaaaaaaaaaaaaaaaa❤️❤️❤️❤️❤️❤️', '…❤️❤️❤️❤️❤️❤️'],
-  ['the deploy job is slow and the ', '…and the ']
+  ['the deploy job is slow and the ', '…and the '],
+  ['(foo barbazq ', '…foo barbazq '],
+  ['エラーが発生した場合は処理を中断します。次に', '…は処理を中断します。次に']
 ])('opens shortened context on a whole word: %s', (before, expected) => {
   expect(
     getSearchMatchPreviewParts({
       line: 1,
       column: before.length + 1,
-      matchLength: 12,
-      lineContent: `${before}PREVIEWTOKEN`
+      matchLength: 14,
+      lineContent: `${before}PREVIEW_TOKENS`
     }).before
   ).toBe(expected)
 })
