@@ -3,6 +3,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '@/components/ui/button'
 import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+import type { Repo } from '../../../../shared/repository/repo-types'
 import {
   wslMoveAddOnHostConfirm,
   wslMoveOpenChatsClose,
@@ -31,8 +32,8 @@ export function WslMoveLeftOutProjectActions({
   const t = useTranslate()
   const [confirming, setConfirming] = useState(false)
   const [running, setRunning] = useState(false)
-  // The host may name the folder differently (a symlink), so its answer counts too.
-  const [added, setAdded] = useState(false)
+  // The host may answer with another path: a symlink's, or the project a linked worktree is part of.
+  const [added, setAdded] = useState<Repo | null>(null)
   const step = useAppStoreFields(['repos', 'folderWorkspaces', 'runtimeEnvironments'], (s) =>
     wslMoveLeftOutStep(s, added ? { ...project, onHost: true } : project, distro)
   )
@@ -69,9 +70,17 @@ export function WslMoveLeftOutProjectActions({
     <div className="mt-1 space-y-1.5">
       {step === 'remove' && !project.onHost ? (
         <p>
-          {t('wslMove.leftOut.nowOnHost', 'Its folder is now a project on the {{distro}} host.', {
-            distro
-          })}
+          {added && added.path !== project.hostPath
+            ? t(
+                'wslMove.leftOut.nowInHostProject',
+                'On the {{distro}} host, its folder opens in the project at {{path}}.',
+                { distro, path: added.path }
+              )
+            : t(
+                'wslMove.leftOut.nowOnHost',
+                'Its folder is now a project on the {{distro}} host.',
+                { distro }
+              )}
         </p>
       ) : null}
       {confirming ? (

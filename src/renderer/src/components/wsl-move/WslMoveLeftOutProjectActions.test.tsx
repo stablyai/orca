@@ -6,6 +6,7 @@ import { useAppStore } from '@/store'
 import type { AppState } from '@/store/types'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
 import type { ProjectGroup } from '../../../../shared/project/groups/project-group-types'
+import { getDefaultSettings } from '../../../../shared/orca-profiles/constants'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import { WslMoveLeftOutProjectActions } from './WslMoveLeftOutProjectActions'
 
@@ -33,14 +34,33 @@ const notes = {
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fields that say who owns the folder.
 const group = { id: 'g1', name: 'g1', createdFrom: 'manual' } as ProjectGroup
 
+const toastError = vi.hoisted(() => vi.fn())
+vi.mock('sonner', () => ({ toast: { error: toastError } }))
+vi.mock('@/hooks/ipc-events/workspace-catalog/runtime-sidebar-refresh', () => ({
+  refreshRuntimeSidebar: async () => {}
+}))
+const connect = vi.fn()
+const stoppedUbuntu: AppState['wslHostStatuses'] = {
+  'wsl:ubuntu': {
+    environmentId: 'wsl:ubuntu',
+    distro: 'Ubuntu',
+    state: 'distro-stopped',
+    detail: null
+  }
+}
 const addRepoPath = vi.fn()
 const openModal = vi.fn()
-const deleteFolder = vi.fn(async () => true)
+const deleteFolder = vi.fn()
 
 beforeEach(() => {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the folder delete is called.
-  window.api = { folderWorkspaces: { delete: deleteFolder } } as unknown as typeof window.api
+  deleteFolder.mockResolvedValue(true)
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the folder delete and the start are called.
+  window.api = {
+    folderWorkspaces: { delete: deleteFolder },
+    runtimeEnvironments: { connect }
+  } as unknown as typeof window.api
   useAppStore.setState({
+    settings: { ...getDefaultSettings('/home/dev'), experimentalWslHosts: true },
     repos: [repo],
     folderWorkspaces: [notes],
     projectGroups: [group],
@@ -58,7 +78,7 @@ beforeEach(() => {
 })
 afterEach(() => {
   cleanup()
-  vi.clearAllMocks()
+  vi.resetAllMocks()
   useAppStore.setState(initial, true)
 })
 
@@ -84,10 +104,12 @@ describe('a project a move leaves on this computer', () => {
     await click('Add on host')
     expect(addRepoPath).not.toHaveBeenCalled()
     await click('Add on host')
-    expect(addRepoPath).toHaveBeenCalledWith('/home/dev/app', 'git', {
-      runtimeEnvironmentId: 'wsl:ubuntu',
-      displayName: 'app'
-    })
+    await waitFor(() =>
+      expect(addRepoPath).toHaveBeenCalledWith('/home/dev/app', 'git', {
+        runtimeEnvironmentId: 'wsl:ubuntu',
+        displayName: 'app'
+      })
+    )
     expect(screen.queryByRole('button', { name: 'Remove from this computer' })).toBeNull()
     await click('Add on host')
     await click('Add on host')
@@ -100,6 +122,36 @@ describe('a project a move leaves on this computer', () => {
       hostId: 'local',
       alsoOnWslHost: 'ubuntu'
     })
+  })
+
+  it('starts a distro stopped outside Orca before the add, only once confirmed', async () => {
+    const calls: string[] = []
+    connect.mockImplementation(async () => {
+      calls.push('start')
+      return { ok: true, result: {} }
+    })
+    addRepoPath.mockImplementation(async () => {
+      calls.push('add')
+      return onHost
+    })
+    useAppStore.setState({ wslHostStatuses: stoppedUbuntu })
+    show('repo', 'app')
+    await click('Add on host')
+    expect(calls).toEqual([])
+    await click('Add on host')
+    await waitFor(() => expect(calls).toEqual(['start', 'add']))
+  })
+
+  it('adds nothing and says why when the distro will not start', async () => {
+    connect.mockRejectedValue(new Error('boot failed'))
+    useAppStore.setState({ wslHostStatuses: stoppedUbuntu })
+    show('repo', 'app')
+    await click('Add on host')
+    await click('Add on host')
+    await waitFor(() => expect(toastError).toHaveBeenCalledWith(expect.stringContaining('Ubuntu')))
+    expect(addRepoPath).not.toHaveBeenCalled()
+    expect(useAppStore.getState().repos).toEqual([repo])
+    expect(screen.getByRole('button', { name: 'Add on host' })).toBeTruthy()
   })
 
   it('offers only Remove when the host already had its folder', () => {
@@ -134,6 +186,6 @@ describe('a project a move leaves on this computer', () => {
     })
     render(<RemoveFolderDialog />)
     expect(screen.getByText('1 open chat in this project will be closed.')).toBeTruthy()
-    expect(screen.getByText(/None of them go to the host/)).toBeTruthy()
+    expect(screen.getByText(/None of this goes to the host/)).toBeTruthy()
   })
 })

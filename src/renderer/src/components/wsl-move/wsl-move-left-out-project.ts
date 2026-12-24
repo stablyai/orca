@@ -5,6 +5,7 @@
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
+import { startStoppedWslHostForUserAct } from '@/runtime/hosts/wsl/wsl-host-user-start'
 import { useAppStore } from '@/store'
 import type { AppState } from '@/store/types'
 import { deleteFolderWorkspaceUnlessUnsaved } from '@/components/sidebar/workspace-actions/deletion/folder-workspace-delete'
@@ -15,6 +16,7 @@ import {
 } from '../../../../shared/execution-host/execution-host'
 import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
 import { isFolderRepo } from '../../../../shared/repository/repo-kind'
+import type { Repo } from '../../../../shared/repository/repo-types'
 import type { WslMoveRowRef } from '../../../../shared/wsl-move/wsl-move-driver-types'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 import { findWslHostForDistro, localRepo, wslMoveRowIsHere } from './wsl-move-scope-rows'
@@ -66,24 +68,23 @@ export function wslMoveLeftOutStep(
     : 'add'
 }
 
-/** The ordinary Add on the host, which tells the user why when it fails; false when it added nothing. */
+/** The ordinary Add on the host, which tells the user why when it fails; null when it added nothing. */
 export async function addWslMoveLeftOutOnHost(
   project: WslMoveLeftOutProject,
   name: string,
   distro: string
-): Promise<boolean> {
+): Promise<Repo | null> {
   const state = useAppStore.getState()
   const runtimeEnvironmentId = hostEnvironmentId(state.runtimeEnvironments, distro)
-  if (!runtimeEnvironmentId) {
-    return false
+  // The add wakes only a host Orca stopped idle, so a distro stopped elsewhere is started first.
+  if (!runtimeEnvironmentId || !(await startStoppedWslHostForUserAct(runtimeEnvironmentId))) {
+    return null
   }
   const repo = project.kind === 'repo' ? localRepo(state, project.id) : undefined
-  const added = await state.addRepoPath(
-    project.hostPath,
-    repo && !isFolderRepo(repo) ? 'git' : 'folder',
-    { runtimeEnvironmentId, displayName: name }
-  )
-  return added !== null
+  return state.addRepoPath(project.hostPath, repo && !isFolderRepo(repo) ? 'git' : 'folder', {
+    runtimeEnvironmentId,
+    displayName: name
+  })
 }
 
 export function openWslMoveLeftOutRemoval(repoId: string, name: string, distro: string): void {

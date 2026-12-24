@@ -20,7 +20,7 @@ export function wslMoveOpenTerminalsClose(count: number, t: Translate = translat
 export function wslMoveRemoveLeavesHistory(distro: string, t: Translate = translate): string {
   return t(
     'wslMove.leftOut.removeLeavesHistory',
-    'The project on the {{distro}} host stays. This copy’s tabs and terminal history are removed from Orca, and its chats no longer show under a project. None of them go to the host.',
+    'Nothing changes on the {{distro}} host. This copy’s tabs and terminal history are removed from Orca, and its chats no longer show under a project. Its automations stay listed but stop running. None of this goes to the host.',
     { distro }
   )
 }
@@ -33,12 +33,12 @@ export function wslMoveAddOnHostConfirm(
   return kind === 'repo'
     ? t(
         'wslMove.leftOut.addConfirm',
-        'This opens the same folder as a new project on the {{distro}} host, and starts {{distro}} if it’s stopped. Its chats and history stay on this computer and don’t come along. The copy here stays until you remove it, but can’t move to the host any more.',
+        'This opens the same folder as a new project on the {{distro}} host, and starts {{distro}} if it’s stopped. Its chats, history and automations stay on this computer and don’t come along. The copy here stays until you remove it, but can’t move to the host any more.',
         { distro }
       )
     : t(
         'wslMove.leftOut.addFolderConfirm',
-        'This opens the same folder as a new folder project on the {{distro}} host, outside its group here, and starts {{distro}} if it’s stopped. Its chats and history stay on this computer and don’t come along. The copy here stays until you remove it.',
+        'This opens the same folder as a new folder project on the {{distro}} host, outside its group here, and starts {{distro}} if it’s stopped. Its chats, history and automations stay on this computer and don’t come along. The copy here stays until you remove it.',
         { distro }
       )
 }
