@@ -44,9 +44,10 @@ export type HoverCardBodyProps = Omit<
 > &
   Pick<HoverReferenceSource, 'showAttachmentCollection' | 'linkedItemsFilter'> & {
     detailsHoverControl: WorktreeCardDetailsHoverControl
+    open: boolean
   }
 
-/** The name, where it lives, then one line per thing. Mounted only while the card is open. */
+/** The name, where it lives, then one line per thing. May remain mounted during the close animation. */
 export function HoverCardBody({
   onOpenLink,
   ...props
@@ -102,7 +103,7 @@ export function HoverCardBody({
       {...{ [WORKTREE_CONTEXT_MENU_PORTAL_SCOPE_ATTR]: menuScope ?? undefined }}
     >
       {workspace?.path ? (
-        <WorktreeCardFolderDetails workspace={workspace} repo={repo} open />
+        <WorktreeCardFolderDetails workspace={workspace} repo={repo} open={props.open} />
       ) : null}
       {props.autoNameFailure ? (
         <React.Suspense fallback={null}>

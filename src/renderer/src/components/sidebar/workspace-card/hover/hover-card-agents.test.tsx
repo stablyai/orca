@@ -82,6 +82,7 @@ function Card({ worktree, repo }: { worktree: Worktree; repo: Repo }): React.JSX
   return (
     <TooltipProvider>
       <HoverCardBody
+        open
         workspace={worktree}
         repo={repo}
         workspaceTitle="Sample"

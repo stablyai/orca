@@ -84,14 +84,14 @@ export function WorktreeCardFolderDetails({
 
   useEffect(() => {
     setResult(null)
-    if (!target || (pairingId !== null && !pairing)) {
+    if (!open || !target || (pairingId !== null && !pairing)) {
       return
     }
     const controller = new AbortController()
     const signal = pairing ? AbortSignal.any([controller.signal, pairing]) : controller.signal
     void getRuntimeGitStatus(
       { target, worktreeId: id, worktreePath: path },
-      { admissionTier: 'background', includeLineStats: false, signal }
+      { admissionTier: 'background', includeLineStats: false, includeUpstreamStatus: false, signal }
     )
       .then((status) => {
         if (!signal.aborted) {
@@ -108,7 +108,7 @@ export function WorktreeCardFolderDetails({
         }
       })
     return () => controller.abort()
-  }, [id, key, pairing, pairingId, path, target])
+  }, [id, key, open, pairing, pairingId, path, target])
 
   return (
     <WorktreeCardDetailSection>
@@ -118,7 +118,8 @@ export function WorktreeCardFolderDetails({
       />
       <WorktreeCardDetailSectionContent className="space-y-1">
         <div className="break-all font-mono text-2xs text-foreground">{path}</div>
-        {target &&
+        {open &&
+        target &&
         result?.key === key &&
         result.pairing === pairing &&
         !pairing?.aborted &&

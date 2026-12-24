@@ -121,6 +121,7 @@ export function WorktreeCardDetailsHover({
         <React.Suspense fallback={null}>
           <LazyWorktreeCardHoverContent
             {...content}
+            open={effectiveOpen}
             onWorkspaceTitleEditingChange={handleWorkspaceTitleEditingChange}
             detailsHoverControl={detailsHoverControl}
             showAttachmentCollection={showAttachmentCollection}

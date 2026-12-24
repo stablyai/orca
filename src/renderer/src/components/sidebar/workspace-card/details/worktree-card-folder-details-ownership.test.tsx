@@ -12,6 +12,8 @@ import {
   referenceRepo,
   referenceWorkspace
 } from '../review/workspace-reference-fixtures.test-support'
+import { HoverCardBody } from '../hover/HoverCardBody'
+import { useWorktreeCardDetailsHoverControl } from './worktree-card-details-hover-state'
 import { WorktreeCardFolderDetails } from './WorktreeCardFolderDetails'
 
 vi.mock('@/runtime/rpc/calls/runtime-rpc-call', async (importOriginal) => ({
@@ -51,7 +53,12 @@ it('does not read a local same-path Git twin for an SSH-owned folder hover', asy
   card.rerender(<WorktreeCardFolderDetails workspace={local} repo={localRepo} open />)
   expect(await card.findByText('1 changed file')).toBeTruthy()
   expect(status).toHaveBeenCalledExactlyOnceWith(
-    expect.objectContaining({ worktreePath: local.path, connectionId: undefined })
+    expect.objectContaining({
+      worktreePath: local.path,
+      connectionId: undefined,
+      includeLineStats: false,
+      includeUpstreamStatus: false
+    })
   )
 })
 
@@ -97,6 +104,9 @@ it('withdraws an open hover count when the same pairing ID names a replacement m
   expect(card.queryByText('3 changed files')).toBeNull()
   await waitFor(() => expect(request).toHaveBeenCalledTimes(3))
   expect(request.mock.calls[2]?.slice(0, 2)).toEqual([target, 'git.status'])
+  expect(request.mock.calls[2]?.[2]).toEqual(
+    expect.objectContaining({ includeLineStats: false, includeUpstreamStatus: false })
+  )
 
   await act(() => current.resolve(statusWithPaths('current-a.ts', 'current-b.ts')))
   expect(card.queryByText('2 changed files')).not.toBeNull()
@@ -129,4 +139,42 @@ it('never revives a previous count when the hover target becomes available again
 
   await act(() => pending.resolve(statusWithPaths('current-a.ts', 'current-b.ts')))
   expect(card.queryByText('2 changed files')).not.toBeNull()
+})
+
+function MountedHover({ open }: { open: boolean }) {
+  const detailsHoverControl = useWorktreeCardDetailsHoverControl()
+  return (
+    <HoverCardBody
+      workspace={{ ...referenceWorkspace, linkedPR: null }}
+      repo={{ ...referenceRepo, executionHostId: 'local' }}
+      open={open}
+      issue={null}
+      linearIssue={null}
+      review={null}
+      comment={null}
+      showAttachmentCollection={false}
+      detailsHoverControl={detailsHoverControl}
+      onOpenLink={() => {}}
+    />
+  )
+}
+
+it('aborts immediately when a retained hover body closes and ignores a late count', async () => {
+  const pending = Promise.withResolvers<GitStatusResult>()
+  const status = vi.fn<Window['api']['git']['status']>().mockReturnValue(pending.promise)
+  const cancelStatus = vi.fn(async () => {})
+  vi.stubGlobal('api', { git: { status, cancelStatus } })
+  useAppStore.setState({
+    repos: [referenceRepo],
+    worktreesByRepo: { [referenceWorkspace.repoId]: [referenceWorkspace] }
+  })
+  const card = render(<MountedHover open />)
+  await waitFor(() => expect(status).toHaveBeenCalledTimes(1))
+  const requestToken = status.mock.calls[0]?.[0]?.requestToken
+  expect(requestToken).toBeTruthy()
+  card.rerender(<MountedHover open={false} />)
+  expect(cancelStatus).toHaveBeenCalledWith({ requestToken })
+  await act(() => pending.resolve(statusWithPaths('late.ts')))
+  expect(card.queryByText('1 changed file')).toBeNull()
+  expect(card.getByText(referenceWorkspace.path)).toBeTruthy()
 })
