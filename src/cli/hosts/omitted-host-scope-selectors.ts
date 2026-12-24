@@ -5,7 +5,7 @@ import {
 } from '../../shared/execution-host/execution-host'
 import type { RuntimeListingHostScope } from '../../shared/execution-host/runtime-listing-host-scope'
 import { quoteCliCommandArgument } from '../arguments/shell-command-quote'
-import { findEnvironmentByName } from './host-selector-alternatives'
+import { findEnvironmentByName, formatSavedEnvironmentSelector } from './host-selector-alternatives'
 import { toRelayedWslHostEnvironmentId } from '../../shared/remote-runtime/relay/relayed-wsl-host-id'
 
 // A desktop's WSL hosts are `wsl:<distro>` (wsl-orcad-environment-id.ts).
@@ -68,7 +68,7 @@ function resolveSelector(
   if (host?.kind === 'runtime') {
     const environment = findEnvironmentByName(environments, host.environmentId)
     if (environment) {
-      return `--environment ${quoteCliCommandArgument(environment.name)}`
+      return formatSavedEnvironmentSelector(environment)
     }
     // The answering server's own WSL host is reached through that server, as the desktop does.
     if (answeringEnvironmentId && host.environmentId.startsWith(WSL_HOST_ENVIRONMENT_ID_PREFIX)) {
