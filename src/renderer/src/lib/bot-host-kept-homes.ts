@@ -37,16 +37,17 @@ export function keptBotHomes(
 }
 
 type HomeBot = Pick<Bot, 'folderWorkspaceId' | 'name' | 'hostId'>
-type HomeCandidate = BotHomeOwner & ({ kept: KeptBotHome } | { shared: HomeBot })
+type HomeCandidate = BotHomeOwner &
+  ({ kind: 'kept'; owner: KeptBotHome } | { kind: 'shared'; owner: HomeBot })
 
 /** A kept home as a row reads it: nothing unread, archived or active, since its server is away. */
 function restoredHome(candidate: HomeCandidate): FolderWorkspace {
   const home =
-    'kept' in candidate
-      ? candidate.kept
+    candidate.kind === 'kept'
+      ? candidate.owner
       : {
           id: candidate.folderWorkspaceId,
-          name: candidate.shared.name,
+          name: candidate.owner.name,
           folderPath: '',
           executionHostId: candidate.hostId,
           projectGroupId: '',
@@ -68,8 +69,11 @@ function restoredHome(candidate: HomeCandidate): FolderWorkspace {
 function sharedBotsByHost(
   hostIds: readonly ExecutionHostId[],
   bots: readonly HomeBot[]
-): Map<ExecutionHostId, HomeBot[]> {
+): Map<ExecutionHostId, HomeBot[]> | undefined {
   const ids = hostIds.filter(isSharedBotHost)
+  if (!ids.length) {
+    return undefined
+  }
   const byHost = new Map<ExecutionHostId, HomeBot[]>()
   if (ids.length === 1) {
     const host = ids[0]!
@@ -77,7 +81,7 @@ function sharedBotsByHost(
       host,
       bots.filter((bot) => bot.hostId === host)
     )
-  } else if (ids.length > 1) {
+  } else {
     for (const id of ids) {
       byHost.set(id, [])
     }
@@ -100,12 +104,16 @@ const homeLookups = new WeakMap<KeptBotHome | HomeBot, HomeLookup>()
 
 function hasHome(folders: readonly FolderWorkspace[], candidate: HomeCandidate): boolean {
   if (folders.length < MIN_FOLDERS_FOR_LOOKUP) {
-    return folders.some((folder) => isBotHome(folder, candidate))
+    for (const folder of folders) {
+      if (isBotHome(folder, candidate)) {
+        return true
+      }
+    }
+    return false
   }
 
   // A hit is a position hint. A miss belongs to the exact immutable folder list.
-  const owner = 'kept' in candidate ? candidate.kept : candidate.shared
-  const { hostId, folderWorkspaceId } = candidate
+  const { owner, hostId, folderWorkspaceId } = candidate
   let last = homeLookups.get(owner)
   if (!last || last.hostId !== hostId || last.folderWorkspaceId !== folderWorkspaceId) {
     last = { hostId, folderWorkspaceId, index: -1 }
@@ -142,9 +150,9 @@ export function withKeptBotHomes(
   for (const hostId of hostIds) {
     const kept = readKeptBotHostList(hostId)?.homes ?? []
     for (const home of kept) {
-      candidates.push({ hostId, folderWorkspaceId: home.id, kept: home })
+      candidates.push({ hostId, folderWorkspaceId: home.id, kind: 'kept', owner: home })
     }
-    const shared = byHost.get(hostId)
+    const shared = byHost?.get(hostId)
     if (!shared?.length) {
       continue
     }
@@ -152,7 +160,12 @@ export function withKeptBotHomes(
     const known = kept.length ? new Set(kept.map((home) => home.id)) : undefined
     for (const bot of shared) {
       if (!known?.has(bot.folderWorkspaceId)) {
-        candidates.push({ hostId, folderWorkspaceId: bot.folderWorkspaceId, shared: bot })
+        candidates.push({
+          hostId,
+          folderWorkspaceId: bot.folderWorkspaceId,
+          kind: 'shared',
+          owner: bot
+        })
       }
     }
   }
