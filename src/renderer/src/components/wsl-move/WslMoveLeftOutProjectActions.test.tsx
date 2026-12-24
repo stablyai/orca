@@ -1,0 +1,120 @@
+// @vitest-environment happy-dom
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { useAppStore } from '@/store'
+import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
+import type { ProjectGroup } from '../../../../shared/project/groups/project-group-types'
+import type { Repo } from '../../../../shared/repository/repo-types'
+import { WslMoveLeftOutProjectActions } from './WslMoveLeftOutProjectActions'
+
+const initial = useAppStore.getInitialState()
+const repo: Repo = {
+  id: 'app',
+  path: '\\\\wsl.localhost\\Ubuntu\\home\\dev\\app',
+  displayName: 'app',
+  badgeColor: '',
+  addedAt: 1
+}
+const onHost: Repo = {
+  ...repo,
+  id: 'host-app',
+  path: '/home/dev/app',
+  executionHostId: 'runtime:wsl:ubuntu'
+}
+// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fields the lookup and the delete read.
+const notes = {
+  id: 'notes',
+  name: 'notes',
+  folderPath: '\\\\wsl.localhost\\Ubuntu\\home\\dev\\notes',
+  projectGroupId: 'g1'
+} as FolderWorkspace
+// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fields that say who owns the folder.
+const group = { id: 'g1', name: 'g1', createdFrom: 'manual' } as ProjectGroup
+
+const addRepoPath = vi.fn()
+const openModal = vi.fn()
+const deleteFolder = vi.fn(async () => true)
+
+beforeEach(() => {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the folder delete is called.
+  window.api = { folderWorkspaces: { delete: deleteFolder } } as unknown as typeof window.api
+  useAppStore.setState({
+    repos: [repo],
+    folderWorkspaces: [notes],
+    projectGroups: [group],
+    addRepoPath,
+    openModal,
+    runtimeEnvironments: [
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fields that make it Ubuntu's host.
+      {
+        id: 'wsl:ubuntu',
+        name: 'Ubuntu',
+        orcadDeployment: { kind: 'wsl', distro: 'Ubuntu' }
+      } as never
+    ]
+  })
+})
+afterEach(() => {
+  cleanup()
+  vi.clearAllMocks()
+  useAppStore.setState(initial, true)
+})
+
+const show = (kind: 'repo' | 'folder', id: string, conflict = false) =>
+  render(
+    <WslMoveLeftOutProjectActions
+      project={{ kind, id, hostPath: `/home/dev/${id}`, onHost: conflict }}
+      name={id}
+      distro="ubuntu"
+    />
+  )
+const click = async (name: string): Promise<void> => {
+  await act(async () => void fireEvent.click(screen.getByRole('button', { name })))
+}
+
+describe('a project a move leaves on this computer', () => {
+  it('is added on the host only after the confirm, and offers Remove only once it is there', async () => {
+    addRepoPath.mockResolvedValueOnce(null).mockImplementationOnce(async () => {
+      useAppStore.setState({ repos: [repo, onHost] })
+      return onHost
+    })
+    show('repo', 'app')
+    await click('Add on host')
+    expect(addRepoPath).not.toHaveBeenCalled()
+    await click('Add on host')
+    expect(addRepoPath).toHaveBeenCalledWith('/home/dev/app', 'git', {
+      runtimeEnvironmentId: 'wsl:ubuntu',
+      displayName: 'app'
+    })
+    expect(screen.queryByRole('button', { name: 'Remove from this computer' })).toBeNull()
+    await click('Add on host')
+    await click('Add on host')
+    expect(screen.queryByRole('button', { name: 'Add on host' })).toBeNull()
+    expect(openModal).not.toHaveBeenCalled()
+    await click('Remove from this computer')
+    expect(openModal).toHaveBeenCalledWith('confirm-remove-folder', {
+      repoId: 'app',
+      displayName: 'app',
+      hostId: 'local',
+      alsoOnWslHost: 'ubuntu'
+    })
+  })
+
+  it('offers only Remove when the host already had its folder', () => {
+    show('repo', 'app', true)
+    expect(screen.getAllByRole('button').map((button) => button.textContent)).toEqual([
+      'Remove from this computer'
+    ])
+  })
+
+  it('removes a folder workspace without running its Archive script', async () => {
+    show('folder', 'notes', true)
+    await click('Remove from this computer')
+    expect(deleteFolder).not.toHaveBeenCalled()
+    await click('Remove from this computer')
+    // The store loads its removal code on first use.
+    await waitFor(() =>
+      expect(deleteFolder).toHaveBeenCalledWith({ folderWorkspaceId: 'notes', runHooks: false })
+    )
+  })
+})

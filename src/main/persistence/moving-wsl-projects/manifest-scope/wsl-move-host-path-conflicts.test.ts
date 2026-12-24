@@ -55,7 +55,7 @@ describe('a move planned against the host it goes to', () => {
     )
     expect(result).toMatchObject({ outcome: 'ready', plan: { repoIds: ['site'] } })
     expect(result.outcome === 'ready' && result.plan.refused).toEqual([
-      { kind: 'repo', id: 'app', reason: 'host-path-conflict' },
+      { kind: 'repo', id: 'app', reason: 'host-path-conflict', hostPath: '/home/me/app' },
       { kind: 'repo', id: 'site-again', reason: 'move-path-duplicate' }
     ])
   })
@@ -69,7 +69,7 @@ describe('a move planned against the host it goes to', () => {
     ).toEqual({
       outcome: 'refused',
       code: 'wsl_move_nothing_new',
-      refused: [{ kind: 'repo', id: 'app', reason: 'host-path-conflict' }]
+      refused: [{ kind: 'repo', id: 'app', reason: 'host-path-conflict', hostPath: '/home/me/app' }]
     })
   })
 

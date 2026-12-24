@@ -126,7 +126,7 @@ export type WslMoveRefusal = {
   detail?: string
   /** With `wsl_move_pause_failed`, for telemetry; absent when no fixed code fits. */
   pauseReason?: WslMovePauseReason
-  /** With `wsl_move_nothing_new`: the projects that can't move, and why. */
+  /** With `wsl_move_nothing_new`, or when no project of the distro exports: which stay, and why. */
   refused?: WslMoveRefusedProject[]
 }
 
@@ -176,6 +176,8 @@ export type WslMoveRefusedProject = {
   reason: string
   /** User-facing: which saved state can't move. */
   details?: string[]
+  /** Its folder as the host names it, set where the host can hold a project of its own there. */
+  hostPath?: string
 }
 
 /** The dialog's stepper; `phase` is the journal's, once the move has one. */

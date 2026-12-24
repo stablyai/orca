@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { RemoteRuntimeClientError } from '../../../../shared/remote-runtime/remote-runtime-client-error'
 import type { WslMoveDriverDeps } from './wsl-move-driver-ports'
 import type * as PlanModule from './wsl-move-driver-plan'
@@ -10,6 +10,7 @@ vi.mock('./wsl-move-driver-plan', async (importOriginal) => ({
 }))
 
 const { previewWslMove } = await import('./wsl-move-driver-preview')
+const { NoWslMoveProjectExportsError } = await import('./wsl-move-driver-plan-export')
 
 function depsWithWait(wait: (ms: number) => Promise<void>): WslMoveDriverDeps {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the preview reads only these.
@@ -21,6 +22,23 @@ function depsWithWait(wait: (ms: number) => Promise<void>): WslMoveDriverDeps {
 }
 
 describe('previewWslMove', () => {
+  beforeEach(() => void prepareWslMove.mockReset())
+
+  it('names each project for the dialog when none of the distro exports', async () => {
+    const refused = [{ kind: 'repo' as const, id: 'a', reason: 'saved-state-blocked' as const }]
+    prepareWslMove
+      .mockRejectedValueOnce(new NoWslMoveProjectExportsError(new Error('bad row'), refused))
+      .mockResolvedValueOnce({ outcome: 'refused', code: 'wsl_move_export_incomplete', refused })
+    const preview = () =>
+      previewWslMove(
+        depsWithWait(async () => {}),
+        { distro: 'Ubuntu' }
+      )
+    const named = { outcome: 'refused', code: 'wsl_move_nothing_new', refused }
+    await expect(preview()).resolves.toEqual(named)
+    await expect(preview()).resolves.toEqual(named)
+  })
+
   it('retries once when the host is briefly unavailable', async () => {
     const refused = { outcome: 'refused', code: 'wsl_move_nothing_new' }
     prepareWslMove

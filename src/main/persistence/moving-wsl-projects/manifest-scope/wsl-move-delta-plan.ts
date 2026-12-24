@@ -23,7 +23,10 @@ import {
   type WslMoveFocusBeforePause,
   type WslMoveInitiator
 } from '../../../../shared/wsl-move/wsl-move-cutover'
-import type { WslMappedDrive } from '../../../../shared/wsl-move/wsl-mapped-drive-paths'
+import {
+  wslMoveSourcePathToLinux,
+  type WslMappedDrive
+} from '../../../../shared/wsl-move/wsl-mapped-drive-paths'
 import {
   listWslMoveCutoverChain,
   scanWslMoveCutovers,
@@ -194,7 +197,14 @@ export function planWslMove(
   const moving = fresh.filter((ref) => ref.kind !== 'repo' || !conflicts.has(ref.id))
   const refused: WslMoveScope['refused'] = [
     ...scope.refused,
-    ...[...conflicts].map(([id, reason]) => ({ kind: 'repo' as const, id, reason }))
+    ...[...conflicts].map(([id, reason]) => {
+      const row = rows.get(wslMoveRowKey({ kind: 'repo', id }))
+      const hostPath =
+        reason === 'host-path-conflict' && row && 'path' in row
+          ? wslMoveSourcePathToLinux(row.path, distro, drives.mappedDrives)
+          : null
+      return { kind: 'repo' as const, id, reason, ...(hostPath ? { hostPath } : {}) }
+    })
   ]
   const removed: WslMoveRowRef[] = []
   for (const [key, { ref, owner }] of taken) {
