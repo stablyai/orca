@@ -11,7 +11,11 @@ import { registerPluginPanelPushHandlers } from './plugin-panel-push-ipc'
 import { registerPluginStatusBarHandlers } from './plugin-status-bar-ipc'
 import { isQualifiedPluginKey } from '../../../shared/plugins/frames/plugin-tab-key'
 import { pluginConsentRequestSchema } from '../../../shared/plugins/approval/plugin-consent-request'
-import { pluginSessionHistoryInvocationSchema } from '../../../shared/plugins/commands/plugin-session-history'
+import {
+  pluginHistoryMenuAction,
+  pluginSessionHistoryInvocationSchema
+} from '../../../shared/plugins/commands/plugin-session-history'
+import { isFullTrustUIRendererMainFrame } from '../ui'
 import {
   registerLazyPluginMarketplaceHandlers,
   type PluginMarketplaceHandlerServicesSource
@@ -232,19 +236,21 @@ export function registerPluginHandlers(
     )
   })
 
-  ipc.handle('plugins:invokeCommand', async (_event, args: unknown) => {
+  ipc.handle('plugins:invokeCommand', async (event, args: unknown, historyAction?: unknown) => {
     // Why before whenReady: the caller's deadline started when it asked, not when plugins loaded.
     const askedAt = Date.now()
     await pluginService.whenReady()
     const parsed = invokeCommandArgsSchema.parse(args)
+    const { pluginKey, commandId, sessionHistory } = parsed
+    if (
+      sessionHistory &&
+      (!isFullTrustUIRendererMainFrame(event) ||
+        historyAction !== pluginHistoryMenuAction(pluginKey, commandId, sessionHistory))
+    ) {
+      throw new Error('Session History requires a matching menu selection')
+    }
     const startBy = parsed.timeoutMs === undefined ? undefined : askedAt + parsed.timeoutMs
-    return pluginService.invokeCommand(
-      parsed.pluginKey,
-      parsed.commandId,
-      parsed.args,
-      startBy,
-      parsed.sessionHistory
-    )
+    return pluginService.invokeCommand(pluginKey, commandId, parsed.args, startBy, sessionHistory)
   })
 
   ipc.handle('plugins:getLogs', async (_event, args: unknown) => {

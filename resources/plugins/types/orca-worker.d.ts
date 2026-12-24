@@ -35,11 +35,11 @@ declare module 'orca/worker' {
 
   /** `signal` aborts when Orca stops waiting for the command. */
   export type CommandContext = { signal: AbortSignal }
-  /** The reference in `args.sessionHistory` when the user chooses a command on a local history row. */
+  /** The local row supplied by the trusted desktop UI in `args.sessionHistory`. */
   export type SessionHistorySelection = {
     hostId: 'local'
     agent: string
-    /** The history row ID, which can fall back to the Orca journal ID. */
+    /** Opaque row ID. It may differ from `agent.listSessions` IDs. Do not pass it to `agent.resume`. */
     sessionId: string
     /** Present only when Orca has identified the native chat that owns this row. */
     chatId?: string

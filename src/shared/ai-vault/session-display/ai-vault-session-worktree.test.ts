@@ -96,3 +96,16 @@ describe('resolveAiVaultSessionWorktreeDisplay task folder root', () => {
     expect(canJumpToAiVaultSessionWorktree(info)).toBe(true)
   })
 })
+
+it('requires matching distro evidence before attributing a Linux home to a WSL workspace', () => {
+  const resolve = createAiVaultSessionWorktreeResolver({
+    repos: [],
+    worktrees: [{ id: 'folder:a', path: '//wsl$/Ubuntu/home/u/app', repoId: 'a', displayName: 'A' }]
+  })
+  const session = aiVaultSessionAt('/home/u/app/src')
+  const foreign = resolve({ ...session, filePath: '//wsl$/Debian/home/u/log.jsonl' })
+  expect(foreign).toMatchObject({ worktreeId: 'folder:a', ambiguousOwner: true })
+  const local = resolve({ ...session, filePath: '//wsl.localhost/Ubuntu/home/u/log.jsonl' })
+  expect(local?.worktreeId).toBe('folder:a')
+  expect(local?.ambiguousOwner).toBeUndefined()
+})

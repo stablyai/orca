@@ -28,7 +28,10 @@ import { isAntigravityReferenceSession } from '../../../../../../shared/agent-se
 import type { AiVaultSession } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
 import { isBotGroupMemberSession } from '../../../../../../shared/bots/bot-group'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
-import { pluginHistorySelectionSchema } from '../../../../../../shared/plugins/commands/plugin-session-history'
+import {
+  pluginHistoryMenuAction,
+  pluginHistorySelectionSchema
+} from '../../../../../../shared/plugins/commands/plugin-session-history'
 import type { PluginHostListEntry } from '../../../../../../shared/plugins/plugin-list-entry'
 import { pluginHistoryChatId } from '../../../../../../shared/plugins/workers/plugin-history-chat-id'
 import { pluginHistorySessionId } from '../../../../../../shared/plugins/workers/plugin-history-session-id'
@@ -141,33 +144,33 @@ function HistoryCommands({ menuKind, session, workspaceId }: RowProps) {
   const Sub = menuKind === 'context' ? ContextMenuSub : DropdownMenuSub
   const SubContent = menuKind === 'context' ? ContextMenuSubContent : DropdownMenuSubContent
   const Trigger = menuKind === 'context' ? ContextMenuSubTrigger : DropdownMenuSubTrigger
-  const items = commands.map(({ key, pluginKey, id, title, pluginName, revision }) => (
-    <Item
-      key={key}
-      onSelect={() => {
-        void window.api.plugins
-          .invokeCommand({
-            pluginKey,
-            commandId: id,
-            sessionHistory: {
-              revision,
-              historyToken,
-              sourcePath: session.filePath,
-              session: selection
-            }
-          })
-          .catch(() => {
-            toast.error(t('auto.App.pluginCommandFailed', 'Could not run the plugin command.'))
-          })
-      }}
-    >
-      <Puzzle className="size-3.5" />
-      <span className="max-w-48 truncate">{title}</span>
-      <span className="ml-auto max-w-36 truncate pl-3 text-xs text-muted-foreground">
-        {pluginName}
-      </span>
-    </Item>
-  ))
+  const items = commands.map(({ key, pluginKey, id, title, pluginName, revision }) => {
+    const sessionHistory = {
+      revision,
+      historyToken,
+      sourcePath: session.filePath,
+      session: selection
+    }
+    return (
+      <Item
+        key={key}
+        data-plugin-history-action={pluginHistoryMenuAction(pluginKey, id, sessionHistory)}
+        onSelect={() => {
+          void window.api.plugins
+            .invokeCommand({ pluginKey, commandId: id, sessionHistory })
+            .catch(() => {
+              toast.error(t('auto.App.pluginCommandFailed', 'Could not run the plugin command.'))
+            })
+        }}
+      >
+        <Puzzle className="size-3.5" />
+        <span className="max-w-48 truncate">{title}</span>
+        <span className="ml-auto max-w-36 truncate pl-3 text-xs text-muted-foreground">
+          {pluginName}
+        </span>
+      </Item>
+    )
+  })
   return (
     <>
       <Separator />

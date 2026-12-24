@@ -100,7 +100,7 @@ export const PLUGIN_CAPABILITY_DESCRIPTIONS: Record<PluginCapabilityKind, string
   'automation:write':
     'Create automations that start agents in your projects on a schedule, even when the plugin is not running, and change or delete them (Orca asks you first for ones the plugin did not create, and before it changes what one with extra agent settings runs)',
   'history:selection':
-    'Receive the selected local session’s agent, provider session ID and local host indicator only when you choose this plugin’s action in Session History. The workspace ID and verified Orca chat ID are included when available. Titles, paths and chat content are excluded',
+    'Receive the selected session’s agent, an opaque row ID and a local host indicator when you choose this plugin’s action in Session History. The workspace ID and verified Orca chat ID are included when available. Titles, paths and chat content are excluded',
   'history:read':
     "Read the list of your past agent sessions on this computer, from the history files of the coding agents Orca supports, including running WSL distributions on Windows (not SSH or other machines, Antigravity IDE conversations or subagent transcripts): each session's title, which is often the start of its first message, agent, workspace, branch, times, and message and token counts; never the conversation itself"
 }

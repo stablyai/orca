@@ -1,3 +1,4 @@
+import type { AiVaultSessionOwnerWorkspace } from '../../shared/ai-vault/session-display/ai-vault-session-worktree'
 import type { WorktreeMetaIdentitySource } from '../persistence/worktree-meta-host-identity'
 import type { PluginWorkerFactory } from './workers/worker-supervision/plugin-worker-startup'
 import type { KeybindingOverrides } from '../../shared/keybindings/types'
@@ -23,7 +24,10 @@ export type PluginServiceOptions = {
   getFloatingWorkspaceShortcutsActive?: () => boolean
   /** False on a new profile: plugin aliases of the Workspace board own no chord there. */
   getWorkspaceBoardAvailable?: () => boolean
-  workspaceIdentities?: WorktreeMetaIdentitySource
+  historyWorkspaces?: {
+    identities?: WorktreeMetaIdentitySource
+    prepare: () => Promise<() => readonly AiVaultSessionOwnerWorkspace[]>
+  }
   getPluginKillListEntry?: (pluginKey: string) => (PluginKillListEntry & PluginBlockNotice) | null
   hostEntryPath?: string
   /** Where this release's bundled plugins live; absent where nothing is shipped. */

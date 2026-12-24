@@ -15,7 +15,10 @@ import {
 } from '../../file-access/cross-platform-path'
 import type { AiVaultSession } from '../contracts/ai-vault-types'
 import type { Worktree } from '../../worktree/types'
-import { rankAiVaultSessionCwdCandidates } from '../scanning/ai-vault-session-cwd-candidates'
+import {
+  hasAmbiguousSessionOwner,
+  rankAiVaultSessionCwdCandidates
+} from '../scanning/ai-vault-session-cwd-candidates'
 import { aiVaultPriorWorktreePaths } from '../scanning/ai-vault-prior-worktree-paths'
 import { aiVaultWorkspaceScopeRoot } from '../scanning/ai-vault-workspace-scope-root'
 
@@ -129,17 +132,7 @@ function resolveWorktreeInfoFromCandidates(
   }
 
   const info = worktreeInfoFromCandidate(best, paneOwnerWorkspaceId)
-  // Root length and path history break native jump ties but cannot establish ownership.
-  if (
-    best.status === 'active' &&
-    !paneOwnerWorkspaceId &&
-    matches.some(
-      (other) =>
-        other.status === 'active' &&
-        other.worktree.id !== best.worktree.id &&
-        remainders.get(other) === remainders.get(best)
-    )
-  ) {
+  if (hasAmbiguousSessionOwner(session, best, matches, remainders, paneOwnerWorkspaceId)) {
     info.ambiguousOwner = true
   }
   return info

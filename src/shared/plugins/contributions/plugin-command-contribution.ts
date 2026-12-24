@@ -75,7 +75,7 @@ export const pluginCommandContributionSchema = z
       .optional()
       .meta(
         pluginFieldDoc(
-          'Also show this global worker command in the Agent Session History row menu. Requires `history:selection` and cannot be combined with `action` or `replaces`. Only a menu invocation supplies the selected session.',
+          'Also show this global worker command in the Agent Session History row menu. Requires `history:selection` and cannot be combined with `action` or `replaces`. The desktop menu passes the selected row in `args.sessionHistory`.',
           PLUGIN_SESSION_HISTORY_ACTION_SINCE
         )
       )

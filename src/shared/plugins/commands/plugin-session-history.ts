@@ -16,3 +16,11 @@ export const pluginSessionHistoryInvocationSchema = lazyZodSchema(() =>
 )
 
 export type PluginSessionHistoryInvocation = z.infer<typeof pluginSessionHistoryInvocationSchema>
+
+export function pluginHistoryMenuAction(
+  pluginKey: string,
+  commandId: string,
+  { historyToken, revision, session }: PluginSessionHistoryInvocation
+): string {
+  return JSON.stringify([pluginKey, commandId, historyToken, revision, session.workspaceId])
+}

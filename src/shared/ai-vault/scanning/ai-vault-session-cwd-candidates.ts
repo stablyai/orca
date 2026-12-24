@@ -1,4 +1,9 @@
-import { sessionFileExecutionNamespace } from './ai-vault-scope-cwd-match'
+import { parseWslUncPath } from '../../file-access/wsl-paths'
+import {
+  aiVaultSessionInScope,
+  createAiVaultScopeCwdMatcher,
+  sessionFileExecutionNamespace
+} from './ai-vault-scope-cwd-match'
 import type { AiVaultSession } from '../contracts/ai-vault-types'
 import { normalizeRuntimePathForComparison } from '../../file-access/cross-platform-path'
 
@@ -62,4 +67,32 @@ export function rankAiVaultSessionCwdCandidates<T extends CwdCandidate>(
       : compare
   )
   return { matches, remainders: remainderByCandidate }
+}
+
+// A display tiebreaker or a Linux cwd shared by multiple distros cannot prove ownership.
+export function hasAmbiguousSessionOwner<
+  T extends { path: string; status: string; worktree: { id: string } }
+>(
+  session: AiVaultSession,
+  best: T,
+  matches: readonly T[],
+  remainders: ReadonlyMap<T, number>,
+  paneOwnerWorkspaceId?: string | null
+): boolean {
+  if (
+    parseWslUncPath(best.path) &&
+    !aiVaultSessionInScope(createAiVaultScopeCwdMatcher([best.path]), session)
+  ) {
+    return true
+  }
+  return (
+    best.status === 'active' &&
+    !paneOwnerWorkspaceId &&
+    matches.some(
+      (other) =>
+        other.status === 'active' &&
+        other.worktree.id !== best.worktree.id &&
+        remainders.get(other) === remainders.get(best)
+    )
+  )
 }

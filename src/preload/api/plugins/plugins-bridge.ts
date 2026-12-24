@@ -1,4 +1,5 @@
 import { ipcRenderer } from 'electron'
+import { takeHistoryMenuAction } from './plugin-history-menu-gesture'
 import { subscribePluginPanelPush } from './plugin-panel-push-bridge'
 import type {
   PluginFrameEntry,
@@ -53,7 +54,10 @@ export const pluginsApi = {
   }): Promise<PluginFrameEntry | null> => ipcRenderer.invoke('plugins:readCustomEditorEntry', args),
   readNewFileTemplate: (args: { pluginKey: string; newFileId: string }): Promise<string | null> =>
     ipcRenderer.invoke('plugins:readNewFileTemplate', args),
-  invokeCommand: (args) => ipcRenderer.invoke('plugins:invokeCommand', args),
+  invokeCommand: async (args) =>
+    args.sessionHistory
+      ? ipcRenderer.invoke('plugins:invokeCommand', args, takeHistoryMenuAction())
+      : ipcRenderer.invoke('plugins:invokeCommand', args),
   panelAction: (args: {
     sessionToken: string
     action: string

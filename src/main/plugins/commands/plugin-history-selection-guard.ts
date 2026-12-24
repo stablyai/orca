@@ -2,8 +2,11 @@ import { agentSessionProviderHandleChainHead } from '../../../shared/agent-sessi
 import { historySqliteSource } from '../../../shared/agent-session/lifecycle/provider-handles/opencode-sqlite-session-path'
 import {
   isAiVaultAgent,
-  type AiVaultAgent
+  type AiVaultAgent,
+  type AiVaultSession
 } from '../../../shared/ai-vault/contracts/ai-vault-types'
+import { aiVaultWorkspaceScopeRoot } from '../../../shared/ai-vault/scanning/ai-vault-workspace-scope-root'
+import { resolveAiVaultSessionWorktreeInfo } from '../../../shared/ai-vault/session-display/ai-vault-session-worktree'
 import { aiVaultSessionLogFilePath } from '../../../shared/ai-vault/session-display/ai-vault-session-log-resource'
 import { splitOrcaJournalSessionPath } from '../../../shared/ai-vault/session-display/orca-journal-session-path'
 import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
@@ -12,9 +15,13 @@ import { pluginHistorySessionId } from '../../../shared/plugins/workers/plugin-h
 import { extractString } from '../../../shared/text/trimmed-string'
 import { historySelectionToken } from '../../ai-vault/listing/ai-vault-history-source'
 import { aiVaultSessionListCacheGeneration } from '../../ai-vault/listing/cached-session-list'
+import {
+  attachAiVaultScopeCwdAliases,
+  resolveAiVaultScopeRealPaths
+} from '../../ai-vault/scope/session-scope-real-paths'
 import { wslGatedStat } from '../../native-chat/transcript-filesystem/wsl-transcript-fs-access'
-import type { WorktreeMetaIdentitySource } from '../../persistence/worktree-meta-host-identity'
 import { peekOpenedAgentSessionRecordStore } from '../../runtime/agent-session/records/agent-session-record-store-slot'
+import type { PluginServiceOptions } from '../plugin-service-options'
 import { pluginAgentWorkspaceListId } from '../events/plugin-event-workspace-id'
 
 function unavailable(): never {
@@ -35,7 +42,7 @@ async function companionLogAvailable(agent: AiVaultAgent, path: string): Promise
 
 export function historySelectionGuard(
   { historyToken, session, sourcePath }: PluginSessionHistoryInvocation,
-  workspaceIdentities?: WorktreeMetaIdentitySource
+  workspaces?: PluginServiceOptions['historyWorkspaces']
 ) {
   const journal = splitOrcaJournalSessionPath(sourcePath)
   const { agent, sessionId, chatId } = session
@@ -59,7 +66,7 @@ export function historySelectionGuard(
       }
       if (
         session.workspaceId !== null &&
-        pluginAgentWorkspaceListId(workspaceIdentities, chat.location.workspaceId, null) !==
+        pluginAgentWorkspaceListId(workspaces?.identities, chat.location.workspaceId, null) !==
           session.workspaceId
       ) {
         unavailable()
@@ -82,47 +89,92 @@ export function historySelectionGuard(
       unavailable()
     }
     try {
-      const sqlite = historySqliteSource(agent, sourcePath, sessionId)
-      if (sqlite) {
-        const { parseForHost } =
-          await import('../../ai-vault/scanners/opencode/reader-transport/session-scanner-opencode-sqlite-worker-spawn')
-        const row = await parseForHost({ ...sqlite, platform: process.platform })
-        if (row?.sessionId !== sessionId) {
-          unavailable()
-        }
-        return
-      }
-      const log = aiVaultSessionLogFilePath({ agent, filePath: sourcePath })
-      const info = await wslGatedStat(sourcePath, 'scan')
-      if (!info.isFile()) {
-        unavailable()
-      }
-      if (log && log !== sourcePath && !(await companionLogAvailable(agent, log))) {
-        unavailable()
-      }
-      // The same metadata path can now describe another session. Bypass the scan cache.
-      const { parseAgentSessionFile } =
-        await import('../../ai-vault/parsing/session-scanner-agent-parser')
-      const row = await parseAgentSessionFile(
-        {
-          agent,
-          file: {
-            path: sourcePath,
-            mtimeMs: info.mtimeMs,
-            modifiedAt: info.mtime.toISOString(),
-            sizeBytes: info.size
-          },
-          codexHome: null
-        },
-        process.platform
-      )
+      const checkOwner =
+        session.workspaceId === null
+          ? undefined
+          : await prepareOwnerCheck(workspaces, session.workspaceId)
+      const row = await readHistorySource(agent, sourcePath, sessionId)
       if (row?.agent !== agent || pluginHistorySessionId(row) !== sessionId) {
         unavailable()
       }
+      checkOwner?.(row)
     } catch {
       unavailable()
     }
   }
 
   return { assertCurrent, verifySource }
+}
+
+async function prepareOwnerCheck(
+  workspaces: PluginServiceOptions['historyWorkspaces'],
+  workspaceId: string
+) {
+  if (!workspaces) {
+    unavailable()
+  }
+  const current = await workspaces.prepare()
+  const selected = current().filter(
+    ({ id }) => pluginAgentWorkspaceListId(workspaces.identities, id, null) === workspaceId
+  )
+  if (selected.length !== 1) {
+    unavailable()
+  }
+  const root = aiVaultWorkspaceScopeRoot(selected[0])
+  const scope = await resolveAiVaultScopeRealPaths([root])
+  return (row: AiVaultSession) => {
+    const worktrees = current()
+    const [session] = attachAiVaultScopeCwdAliases(
+      { sessions: [row], issues: [], scannedAt: row.modifiedAt },
+      scope
+    ).sessions
+    const owner = resolveAiVaultSessionWorktreeInfo({ session, worktrees, activeWorktreeId: null })
+    const workspace = worktrees.find(({ id }) => id === owner?.worktreeId)
+    if (
+      owner?.status !== 'active' ||
+      owner.ambiguousOwner ||
+      !workspace ||
+      aiVaultWorkspaceScopeRoot(workspace) !== root ||
+      pluginAgentWorkspaceListId(workspaces.identities, workspace.id, null) !== workspaceId
+    ) {
+      unavailable()
+    }
+  }
+}
+
+async function readHistorySource(
+  agent: AiVaultAgent,
+  sourcePath: string,
+  sessionId: string
+): Promise<AiVaultSession | null> {
+  const sqlite = historySqliteSource(agent, sourcePath, sessionId)
+  if (sqlite) {
+    const { parseForHost } =
+      await import('../../ai-vault/scanners/opencode/reader-transport/session-scanner-opencode-sqlite-worker-spawn')
+    return parseForHost({ ...sqlite, platform: process.platform })
+  }
+  const log = aiVaultSessionLogFilePath({ agent, filePath: sourcePath })
+  const info = await wslGatedStat(sourcePath, 'scan')
+  if (!info.isFile()) {
+    unavailable()
+  }
+  if (log && log !== sourcePath && !(await companionLogAvailable(agent, log))) {
+    unavailable()
+  }
+  // The same metadata path can now describe another session. Bypass the scan cache.
+  const { parseAgentSessionFile } =
+    await import('../../ai-vault/parsing/session-scanner-agent-parser')
+  return parseAgentSessionFile(
+    {
+      agent,
+      file: {
+        path: sourcePath,
+        mtimeMs: info.mtimeMs,
+        modifiedAt: info.mtime.toISOString(),
+        sizeBytes: info.size
+      },
+      codexHome: null
+    },
+    process.platform
+  )
 }

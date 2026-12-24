@@ -34,7 +34,7 @@ export function assertPluginWorkerCommand(
 export function createPluginCommandInvoker(
   findApproved: (pluginKey: string) => ValidDiscoveredPlugin | null,
   workers: Pick<PluginWorkerController, 'ensure'>,
-  { workspaceIdentities }: Pick<PluginServiceOptions, 'workspaceIdentities'>
+  { historyWorkspaces }: Pick<PluginServiceOptions, 'historyWorkspaces'>
 ) {
   return async function invokeCommand(
     pluginKey: string,
@@ -48,7 +48,7 @@ export function createPluginCommandInvoker(
       sessionHistory &&
       (await import('./plugin-history-selection-guard')).historySelectionGuard(
         sessionHistory,
-        workspaceIdentities
+        historyWorkspaces
       )
     const plugin = findApproved(pluginKey)
     if (!plugin) {

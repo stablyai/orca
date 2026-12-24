@@ -1,3 +1,4 @@
+import { getWorktreeScanMutationRevision } from '../../workspaces/catalog/local-worktree-scan-generation'
 import { getRepoHostIdentityForParts } from '../../../shared/repository/repo-host-identity'
 import { createRepoRowExecutionHostLookup } from '../../../shared/execution-host/worktree-execution-host-resolution'
 import type { RuntimeWorkspaceCatalog } from './catalog/workspace-catalog'
@@ -58,10 +59,21 @@ export abstract class OrcaRuntimeWithResolveKnownWorkspaceFileTarget extends Run
     return target ?? (snapshot ? null : undefined)
   }
 
-  private findWorkspaceFileTarget(
-    resolvedWorktrees: readonly ResolvedWorktree[],
-    request: FileTargetRequest
-  ) {
+  async prepareHistoryWorktrees() {
+    // Warm the catalog before reading the transcript, then check the published owner at delivery.
+    await this.listResolvedWorktrees()
+    return () => {
+      const snapshot = this.resolvedWorktrees.peek()
+      if (!snapshot || snapshot.inventoryRevision !== getWorktreeScanMutationRevision()) {
+        return []
+      }
+      return [...this.workspaceFileTargets(snapshot.worktrees).values()]
+        .filter(({ executionHostId }) => executionHostId === LOCAL_EXECUTION_HOST_ID)
+        .map(({ worktree }) => worktree)
+    }
+  }
+
+  private workspaceFileTargets(resolvedWorktrees: readonly ResolvedWorktree[]) {
     const targets = new Map<
       string,
       { worktree: ResolvedWorktree; executionHostId: ExecutionHostId }
@@ -109,7 +121,14 @@ export abstract class OrcaRuntimeWithResolveKnownWorkspaceFileTarget extends Run
         // An ambiguous folder workspace has no single filesystem authority.
       }
     }
+    return targets
+  }
 
+  private findWorkspaceFileTarget(
+    resolvedWorktrees: readonly ResolvedWorktree[],
+    request: FileTargetRequest
+  ) {
+    const targets = this.workspaceFileTargets(resolvedWorktrees)
     if ('workspaceId' in request) {
       const matches = [...targets.values()].filter(({ worktree }) =>
         request.workspaceId.startsWith('identity:')
