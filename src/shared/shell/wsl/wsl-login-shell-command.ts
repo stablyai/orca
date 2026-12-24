@@ -19,7 +19,9 @@ export function buildWslExecArgs(
   ]
 }
 
-export function buildWslLoginShellCommand(command: string): string {
+type WslLoginShellOptions = { loadFishEnvironment?: boolean }
+
+export function buildWslLoginShellCommand(command: string, options?: WslLoginShellOptions): string {
   const quotedCommand = quotePosixShell(command)
   return [
     '_orca_wsl_shell=$(getent passwd "$(id -un)" 2>/dev/null | cut -d: -f7)',
@@ -33,6 +35,10 @@ export function buildWslLoginShellCommand(command: string): string {
     'case "$_orca_wsl_shell_name" in',
     `  sh|dash) exec "$_orca_wsl_shell" -lc ${quotedCommand} ;;`,
     `  bash|zsh|ksh|mksh|ash) exec "$_orca_wsl_shell" -ilc ${quotedCommand} ;;`,
+    // Pass the POSIX probe as data, not Fish syntax.
+    ...(options?.loadFishEnvironment
+      ? [`  fish) exec "$_orca_wsl_shell" -ilc 'exec /bin/sh -c "$argv[1]"' ${quotedCommand} ;;`]
+      : []),
     `  *) exec /bin/sh -lc ${quotedCommand} ;;`,
     'esac'
   ].join('\n')
@@ -43,10 +49,11 @@ export type WslCapturedLoginShellCommand = PosixStdoutFence
 /** Use interactive bash/zsh login rc files for the user’s PATH, then fence stdout to exclude distro rc/motd chatter. */
 export function buildWslCapturedLoginShellCommand(
   command: string,
-  nonce?: string
+  nonce?: string,
+  options?: WslLoginShellOptions
 ): WslCapturedLoginShellCommand {
   const fence = buildPosixStdoutFence(command, 'WSL', nonce)
-  return { ...fence, command: buildWslLoginShellCommand(fence.command) }
+  return { ...fence, command: buildWslLoginShellCommand(fence.command, options) }
 }
 
 /** A bridge fish pane's `-C`: run after the user's config.fish, so it adds and never replaces. */

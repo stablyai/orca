@@ -25,7 +25,9 @@ const PROVIDER_HOME_ENVS = SKILL_INSTALL_PROVIDERS.flatMap((provider) =>
 )
 // Why $HOME first: unusable homes are judged against the guest's own home.
 const WSL_PROVIDER_HOMES_PROBE = buildWslCapturedLoginShellCommand(
-  `printf '%s\\0' "$HOME" "\${XDG_CONFIG_HOME:-}" "\${POLYTOKEN_CONFIG_PATH:-}" ${PROVIDER_HOME_ENVS.map(({ name }) => `"\${${name}:-}"`).join(' ')}`
+  `printf '%s\\0' "$HOME" "\${XDG_CONFIG_HOME:-}" "\${POLYTOKEN_CONFIG_PATH:-}" ${PROVIDER_HOME_ENVS.map(({ name }) => `"\${${name}:-}"`).join(' ')}`,
+  undefined,
+  { loadFishEnvironment: true }
 )
 
 type HomePathApi = Pick<typeof posix, 'dirname' | 'isAbsolute' | 'relative' | 'sep'>

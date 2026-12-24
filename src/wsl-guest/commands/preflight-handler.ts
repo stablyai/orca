@@ -113,7 +113,7 @@ export class PreflightHandler {
       const shell = pickTrustedPosixShell(process.env, resolveAccountLoginShell(process.platform))
       const override = shell
         ? await readPolytokenConfigOverride(shell, getShellCommandMode(shell))
-        : undefined
+        : null
       if (override !== null) {
         polytokenConfigDir = override ?? polytokenConfigDirectory(process.env, homedir())
       }
