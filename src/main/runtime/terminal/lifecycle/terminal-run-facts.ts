@@ -18,6 +18,8 @@ export type TerminalRunFacts = {
   freshSpawn: boolean
   /** When input first drove this process, from any client or driver; null if none has. */
   firstUserInputAt: number | null
+  /** Like firstUserInputAt, but not from Orca's own orchestration writes. */
+  firstClientInputAt: number | null
 }
 
 export type TerminalSpawnCommit = Parameters<typeof spawnCommitBindingOrigin>[0] & {
@@ -35,6 +37,7 @@ type TerminalRunRecord = {
   incarnationId: string | null
   spawnOrigin: TerminalRunSpawnOrigin
   firstUserInputAt: number | null
+  firstClientInputAt: number | null
   /** When main committed a process it started (spawn, split or cold restore); null for one it
    *  attached to, whose start main never saw. */
   processStartedAt: number | null
@@ -61,7 +64,7 @@ export class TerminalRunFactsRegister {
   private readonly unattributedDraftSeenAtByPtyId = new Map<string, number>()
   private readonly pendingByPtyId = new Map<
     string,
-    { incarnationId: string | null; firstInputAt: number | null }
+    { incarnationId: string | null; firstInputAt: number | null; firstClientInputAt: number | null }
   >()
   private readonly inputListeners = new Set<(ptyId: string, now: number) => void>()
 
@@ -75,13 +78,15 @@ export class TerminalRunFactsRegister {
     if (!commit.incarnationId) {
       return
     }
-    const prior = this.pendingByPtyId.get(commit.id)
+    const pending = this.pendingByPtyId.get(commit.id)
+    const prior =
+      pending?.incarnationId === null || pending?.incarnationId === commit.incarnationId
+        ? pending
+        : null
     this.pendingByPtyId.set(commit.id, {
       incarnationId: commit.incarnationId,
-      firstInputAt:
-        prior?.incarnationId === null || prior?.incarnationId === commit.incarnationId
-          ? prior.firstInputAt
-          : null
+      firstInputAt: prior?.firstInputAt ?? null,
+      firstClientInputAt: prior?.firstClientInputAt ?? null
     })
   }
 
@@ -113,6 +118,7 @@ export class TerminalRunFactsRegister {
       this.userOpenedByPtyId.delete(commit.id)
       this.unattributedDraftSeenAtByPtyId.delete(commit.id)
     }
+    const inputBeforeCommit = pending?.incarnationId === incarnationId ? pending : null
     this.runsByPtyId.set(commit.id, {
       incarnationId,
       spawnOrigin: origin === 'spawn' && commit.coldRestore !== undefined ? 'cold-restore' : origin,
@@ -123,9 +129,10 @@ export class TerminalRunFactsRegister {
           : null,
       firstUserInputAt: sameProcess
         ? (previous?.firstUserInputAt ?? null)
-        : pending?.incarnationId === incarnationId
-          ? pending.firstInputAt
-          : null
+        : (inputBeforeCommit?.firstInputAt ?? null),
+      firstClientInputAt: sameProcess
+        ? (previous?.firstClientInputAt ?? null)
+        : (inputBeforeCommit?.firstClientInputAt ?? null)
     })
   }
 
@@ -150,15 +157,22 @@ export class TerminalRunFactsRegister {
       for (const listener of this.inputListeners) {
         listener(ptyId, now)
       }
+      const clientInputAt = inputKind === 'driving' ? now : null
       const pending = this.pendingByPtyId.get(ptyId)
       if (pending) {
         pending.firstInputAt ??= now
+        pending.firstClientInputAt ??= clientInputAt
       } else if (!run) {
-        this.pendingByPtyId.set(ptyId, { incarnationId: null, firstInputAt: now })
+        this.pendingByPtyId.set(ptyId, {
+          incarnationId: null,
+          firstInputAt: now,
+          firstClientInputAt: clientInputAt
+        })
       }
-    }
-    if (run && isDrivingInputKind(inputKind)) {
-      run.firstUserInputAt ??= now
+      if (run) {
+        run.firstUserInputAt ??= now
+        run.firstClientInputAt ??= clientInputAt
+      }
     }
   }
 
@@ -252,11 +266,12 @@ export class TerminalRunFactsRegister {
   read(ptyId: string, incarnationId: string | null | undefined): TerminalRunFacts {
     const run = this.runsByPtyId.get(ptyId)
     if (!run || (run.incarnationId && incarnationId && run.incarnationId !== incarnationId)) {
-      return { freshSpawn: false, firstUserInputAt: null }
+      return { freshSpawn: false, firstUserInputAt: null, firstClientInputAt: null }
     }
     return {
       freshSpawn: run.spawnOrigin === 'spawn' || run.spawnOrigin === 'split',
-      firstUserInputAt: run.firstUserInputAt
+      firstUserInputAt: run.firstUserInputAt,
+      firstClientInputAt: run.firstClientInputAt
     }
   }
 

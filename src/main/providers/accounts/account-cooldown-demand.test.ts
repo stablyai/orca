@@ -75,7 +75,7 @@ describe('account cooldown codec and demand evaluator', () => {
     )
     const hold = switchTargetHold(CL, () => ({ accountCooldowns: { claude: { [kf]: t1 } } }), nil)
     const cOut = [runT('claude-sonnet-4-6'), runT('claude-fable-4'), cR(mkO())]
-    const cExp = [{ [kf]: t1 }, { [ko]: t1 }, { [kf]: t1 }, {}, false]
+    const cExp = [{ [kf]: t1 }, { [ko]: t1 }, { [kf]: t1, [ko]: t1 }, { [ko]: t1 }, false]
     eq([...cOut, cR(mkO({ fableWeekly: w(20, t1) })), dE.demandReadingShowsRoom(nS, f, NOW)], cExp)
     const s5O = mkO({ session: w(20, t1), weekly: w(100, t3), updatedAt: NOW })
     const s5C = cR(s5O, (k, at) => hRec.options.noteRecovered(CL, k, at))

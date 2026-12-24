@@ -77,17 +77,6 @@ export function structuredAgentCliSourceFromEvidence(input: {
   })
 }
 
-/** Derive provider paths from host evidence; clients may name only panes. */
-export function structuredAgentCliSourcePath(input: {
-  agent: StructuredAgentId
-  resumeFrom: StructuredAgentSessionResumeSource
-  workspaceId: string
-  rows: readonly AgentStatusIpcPayload[]
-}): string | undefined {
-  const source = resolveSource(input)
-  return source.kind === 'matched' ? source.transcriptPath : undefined
-}
-
 function resolveSource(input: {
   agent: StructuredAgentId
   resumeFrom: StructuredAgentSessionResumeSource
