@@ -12,7 +12,7 @@ import type {
 } from '../../shared/wsl-move/wsl-move-orchestrator-types'
 import { track } from './client'
 import type { WslMoveOrchestratorEvent } from '../persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator-ports'
-import { wslMoveResetReason } from './wsl-move-telemetry'
+import { wslMovePauseReasonProps, wslMoveResetReason } from './wsl-move-telemetry'
 
 type Props = EventProps<'wsl_move_orchestrator'>
 
@@ -99,6 +99,7 @@ export function wslMoveOrchestratorEventProps(
       : {}),
     refusal,
     reset_reason: resetDetail === null ? 'none' : wslMoveResetReason(resetDetail),
+    ...(cause?.outcome === 'refused' ? wslMovePauseReasonProps(cause) : {}),
     park_reason: record.state.kind === 'parked' ? parkReason(record.state.reason) : 'none',
     attempt_bucket: attemptBucket(record.attempts)
   }

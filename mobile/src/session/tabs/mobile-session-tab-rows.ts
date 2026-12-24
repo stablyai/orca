@@ -13,7 +13,6 @@ import { OMP_ASK_TOOL } from '../../../../src/shared/native-chat/input/questions
 import type { Translate } from '../../i18n/mobile-i18n'
 import {
   getMobileSessionTabTitle,
-  getMobileTerminalTabHostAgentIdentity,
   resolveMobileTerminalTabAgentId
 } from './mobile-terminal-tab-agent'
 import {
@@ -27,7 +26,7 @@ import type { MobileSessionTab } from './mobile-session-tabs'
 
 export type MobileSessionTabGroup = 'needs-you' | 'working' | 'other'
 
-/** What the tab bar draws for every tab; cheap enough to rebuild on each tab snapshot and clock tick. */
+/** The tab data shared by the header and sidebar. */
 export type MobileSessionTabSummary = {
   tab: MobileSessionTab
   title: string
@@ -70,16 +69,13 @@ export function isForkedChatTab(tab: MobileSessionTab): boolean {
   return tab.type === 'agent-session' && tab.forked === true
 }
 
-export function mobileSessionTabDotState(
-  tab: MobileSessionTab,
-  now: number
-): AgentDotState | undefined {
+export function mobileSessionTabStatus(tab: MobileSessionTab) {
   // Why: a status restored across a host restart is unconfirmed, so like desktop it shows no live state.
   if (tab.type === 'terminal' && tab.agentStatus && !tab.agentStatus.restoredUnconfirmed) {
-    return agentDotState(tab.agentStatus, now)
+    return tab.agentStatus
   }
   if (tab.type === 'agent-session' && tab.chatStatus) {
-    return agentDotState(tab.chatStatus, now)
+    return tab.chatStatus
   }
   return undefined
 }
@@ -115,8 +111,6 @@ function tabContent(
   }
 }
 
-type HostTerminals = readonly { handle: string; agentIdentity?: string }[]
-
 function tabAgentId(tab: MobileSessionTab, hostAgentIdentity: string | undefined): string | null {
   return tab.type === 'agent-session'
     ? tab.agent
@@ -125,19 +119,22 @@ function tabAgentId(tab: MobileSessionTab, hostAgentIdentity: string | undefined
       : null
 }
 
-/** The agent whose icon marks the tab; null draws the tab kind's icon. */
+/** One tab as the header and sidebar draw it. */
 export function buildMobileSessionTabSummary(
   tab: MobileSessionTab,
-  terminals: HostTerminals,
+  identities: ReadonlyMap<string, string | undefined>,
   now: number,
   t: Translate
 ): MobileSessionTabSummary {
-  const hostAgentIdentity = getMobileTerminalTabHostAgentIdentity(tab, terminals)
-  const dotState = mobileSessionTabDotState(tab, now)
+  const hostAgentIdentity =
+    tab.type === 'terminal' && tab.terminal ? identities.get(tab.terminal) : undefined
+  const agentId = tabAgentId(tab, hostAgentIdentity)
+  const status = mobileSessionTabStatus(tab)
+  const dotState = status ? agentDotState(status, now) : undefined
   return {
     tab,
-    title: getMobileSessionTabTitle(tab, t, hostAgentIdentity),
-    agentId: tabAgentId(tab, hostAgentIdentity),
+    title: getMobileSessionTabTitle(tab, t, agentId),
+    agentId,
     dotState,
     group: tabGroup(dotState),
     unread: (tab.type === 'terminal' || tab.type === 'agent-session') && tab.unread === true
