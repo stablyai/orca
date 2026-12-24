@@ -255,4 +255,52 @@ describe('runtime overlay of duplicate editor-family tabs', () => {
       tabOrder: ['x']
     })
   })
+
+  it('ignores terminal rows canonically owned by another workspace when folding viewed diff copies', () => {
+    const session = addWorkspace(emptySession(), SSH_KEY, [
+      { id: 'g-other', tabs: [{ id: 'r', leaves: [[leaf(1), 'pty-other']] }] }
+    ])
+    addWorkspace(session, GIT_KEY, [
+      {
+        id: 'g',
+        tabs: [
+          { id: 'x', kind: 'diff', entityId: 'diff::app.ts' },
+          { id: 'y', kind: 'diff', entityId: 'diff::app.ts' }
+        ]
+      }
+    ])
+    // Seed a duplicate raw row 'r' in GIT_KEY whose canonical owner is SSH_KEY, plus terminal(x, r) before diff(x, D).
+    session.tabsByWorktree[GIT_KEY] = [
+      {
+        id: 'r',
+        ptyId: 'pty-other',
+        worktreeId: GIT_KEY,
+        title: 'Stolen Row',
+        customTitle: null,
+        color: null,
+        sortOrder: 0,
+        createdAt: 1
+      }
+    ]
+    session.unifiedTabs![GIT_KEY] = [
+      {
+        id: 'x',
+        entityId: 'r',
+        groupId: 'g',
+        worktreeId: GIT_KEY,
+        contentType: 'terminal',
+        label: 'Stolen Terminal',
+        customLabel: null,
+        color: null,
+        sortOrder: 0,
+        createdAt: 1
+      },
+      ...session.unifiedTabs![GIT_KEY]!
+    ]
+    expect(project(session, { x: diffView, y: diffView })).toMatchObject({
+      tabs: [['x', 'diff']],
+      tabOrder: ['x'],
+      viewed: ['x']
+    })
+  })
 })

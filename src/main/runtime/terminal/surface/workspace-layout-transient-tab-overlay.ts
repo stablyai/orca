@@ -180,11 +180,14 @@ export function pruneTransientTabsInWorkspace(
   runtimeContext: () => WorkspaceLayoutLoadContext
 ): OverlayWorkspaceOutcome {
   const unifiedEntries = session.unifiedTabs?.[wsKey] ?? []
-  const { pruned, aliases } = resolveViewedEditorTabs(
-    unifiedEntries,
-    heldEntry?.views,
-    session.tabsByWorktree?.[wsKey] ?? []
+  // Only rows canonically owned by this workspace appear as terminal tabs in baseWs.
+  const ownedTerminalEntityIds = new Set(
+    baseWs.tabs.flatMap((tab) => (tab.kind === 'terminal' ? [tab.entityId] : []))
   )
+  const ownedRows = (session.tabsByWorktree?.[wsKey] ?? []).filter((row) =>
+    ownedTerminalEntityIds.has(row.id)
+  )
+  const { pruned, aliases } = resolveViewedEditorTabs(unifiedEntries, heldEntry?.views, ownedRows)
   const dropped = new Set([...[...pruned].map((entry) => entry.id), ...aliases.keys()])
   const removedTabIds = new Set(baseWs.tabs.flatMap((tab) => (dropped.has(tab.id) ? [tab.id] : [])))
   if (removedTabIds.size === 0) {
