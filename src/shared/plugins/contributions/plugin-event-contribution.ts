@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { PLUGIN_ENUM_SINCE_KEY } from '../manifest/plugin-engine-floor-keys'
 import {
   pluginFieldDoc,
+  PLUGIN_HISTORY_CHANGED_SINCE,
   PLUGIN_MANIFEST_V2_SINCE,
   PLUGIN_PANEL_BRIDGE_SINCE,
   PLUGIN_SCHEMA_SINCE_V1
@@ -15,6 +16,7 @@ export const PLUGIN_EVENT_NAMES = [
   'workspace.created',
   'workspace.removed',
   'agent.status.changed',
+  'agent.history.changed',
   'workspace.changed',
   'editor.typography.changed'
 ] as const
@@ -27,6 +29,7 @@ export const PLUGIN_EVENT_SINCE: Record<PluginEventName, string> = {
   'workspace.created': PLUGIN_MANIFEST_V2_SINCE,
   'workspace.removed': PLUGIN_MANIFEST_V2_SINCE,
   'agent.status.changed': PLUGIN_SCHEMA_SINCE_V1,
+  'agent.history.changed': PLUGIN_HISTORY_CHANGED_SINCE,
   'workspace.changed': PLUGIN_PANEL_BRIDGE_SINCE,
   'editor.typography.changed': PLUGIN_EDITOR_TYPOGRAPHY_SINCE
 }
@@ -37,12 +40,12 @@ export const PLUGIN_V1_EVENT_ALIASES: ReadonlyMap<string, PluginEventName> = new
   ['worktree.removed', 'workspace.removed']
 ])
 
-/** Each event is gated by the read capability of its domain, never a blanket event grant.
- *  Null: the domain is not sensitive, so any approved plugin may listen. */
+/** Required capability per event. A null entry lets any approved plugin listen. */
 export const PLUGIN_EVENT_CAPABILITY: Record<PluginEventName, PluginCapabilityKind | null> = {
   'workspace.created': 'workspace:read',
   'workspace.removed': 'workspace:read',
   'agent.status.changed': 'agent:read',
+  'agent.history.changed': 'history:watch',
   'workspace.changed': 'workspace:read',
   'editor.typography.changed': null
 }
@@ -50,7 +53,7 @@ export const PLUGIN_EVENT_CAPABILITY: Record<PluginEventName, PluginCapabilityKi
 /** Whether a plugin with these grants (null: not approved) may hear `event`. */
 export function pluginEventCapabilityGranted(
   event: PluginEventName,
-  granted: readonly PluginCapabilityKind[] | null | undefined
+  granted: readonly string[] | null | undefined
 ): boolean {
   const required = PLUGIN_EVENT_CAPABILITY[event]
   return Boolean(granted) && (required === null || granted?.includes(required) === true)
@@ -67,7 +70,7 @@ export const pluginEventContributionSchema = z
   .meta({
     id: 'EventContribution',
     description:
-      "An event subscription. Requires `main`, the `trusted-worker` execution profile and the capability of the event's domain: `workspace:read` for workspace events, `agent:read` for agent events. Editor events need no capability."
+      "An event subscription. Requires `main`, the `trusted-worker` execution profile and the capability of the event's domain. Workspace events need `workspace:read`, agent status needs `agent:read` and agent history notifications need `history:watch`. Editor events need no capability."
   })
 
 export type PluginEventContribution = z.infer<typeof pluginEventContributionSchema>

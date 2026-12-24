@@ -12,6 +12,7 @@ import {
 } from './plugin-service.test-fixture'
 import type { PluginRuntimeDelegate } from './workers/host-api/plugin-host-service-bindings'
 import type { PluginWorkerHandle } from './workers/parent-process/plugin-host-process-types'
+import { createPluginWorkerEventWindow } from './workers/parent-process/plugin-worker-event-window'
 import type { PluginWorkerFactory } from './workers/worker-supervision/plugin-worker-startup'
 import type * as DeclarativeContentIntegrity from './artifacts/plugin-declarative-content-integrity'
 
@@ -111,26 +112,38 @@ function createRuntimeDelegate(): PluginRuntimeDelegate {
 
 function createFakeWorkerFactory(): {
   factory: PluginWorkerFactory
-  deliverEvent: ReturnType<typeof vi.fn>
+  deliveries: unknown[]
 } {
-  const deliverEvent = vi.fn()
+  const deliveries: unknown[] = []
   const factory: PluginWorkerFactory = async () => {
+    let nextId = 0
+    const events = createPluginWorkerEventWindow({
+      nextId: () => nextId++,
+      timeoutMs: 1000,
+      send(id, event, payload) {
+        deliveries.push({ event, payload })
+        events.settle(id)
+      },
+      kill(reason) {
+        throw new Error(reason)
+      }
+    })
     const handle: PluginWorkerHandle = {
       commands: [],
       invokeCommand: async () => undefined,
-      deliverEvent,
+      deliverEvent: events.deliver,
       requestFromPanel: async () => undefined,
       runHook: async () => undefined,
       notifyDataChanged: () => undefined,
       lastActivityAt: () => 0,
-      inFlightCount: () => 0,
-      dispose: async () => undefined,
-      kill: () => undefined,
+      inFlightCount: events.inFlightCount,
+      dispose: async () => events.clear(),
+      kill: events.clear,
       onExit: () => undefined
     }
     return handle
   }
-  return { factory, deliverEvent }
+  return { factory, deliveries }
 }
 
 function pauseNextContentPackReconcile(service: PluginService): {
@@ -224,7 +237,7 @@ describe('PluginService refresh approval continuity', () => {
   ] as const)(
     'keeps an already-reconciled approved %s plugin active during %s()',
     async (kind, trigger) => {
-      const { factory, deliverEvent } = createFakeWorkerFactory()
+      const { factory, deliveries } = createFakeWorkerFactory()
       const { service, pluginKey } = await approvedServiceFactories[kind](factory)
 
       const { entered, release } = pauseNextContentPackReconcile(service)
@@ -234,7 +247,9 @@ describe('PluginService refresh approval continuity', () => {
         expect(await storageGet(service, pluginKey)).toEqual({ ok: true, value: { value: null } })
         service.emitEvent('agent.status.changed', AGENT_STATUS_PAYLOAD)
         await vi.waitFor(() =>
-          expect(deliverEvent).toHaveBeenCalledWith('agent.status.changed', AGENT_STATUS_PAYLOAD)
+          expect(deliveries).toEqual([
+            { event: 'agent.status.changed', payload: AGENT_STATUS_PAYLOAD }
+          ])
         )
       } finally {
         release()

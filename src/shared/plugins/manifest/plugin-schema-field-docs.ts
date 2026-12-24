@@ -19,6 +19,8 @@ export const PLUGIN_PANEL_BRIDGE_SINCE = PLUGIN_PANEL_UI_SINCE
 export const PLUGIN_EDITOR_FRAME_SINCE = '1.4.248'
 /** First release that runs `contributes.hooks` and `orca.hooks.on`. */
 export const PLUGIN_HOOKS_SINCE = '1.4.248'
+/** Provisional release floor for `agent.history.changed`. */
+export const PLUGIN_HISTORY_CHANGED_SINCE = '1.4.321'
 /** Workers act on workspaces, terminals and agents: `workspace:write`, `terminal:read`, `agent:launch`. */
 export const PLUGIN_HOST_ACTIONS_SINCE = '1.4.248'
 /** First release that plays an app theme's `background.videoPath`. */

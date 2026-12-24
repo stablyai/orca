@@ -7,6 +7,7 @@ export type PluginDevEmitReply = {
   pluginKey: string
   event: string
   delivered: { worker: boolean; panels: number }
+  workerQueued?: true
 }
 
 export type PluginDevHookReply = {
@@ -57,10 +58,11 @@ export const PLUGIN_DEV_EMIT_HANDLERS: Record<string, CommandHandler> = {
       event,
       payload: parseDataFlag(ctx)
     })
+    const worker = result.workerQueued ? 'queued' : result.delivered.worker ? 'sent' : 'not sent'
     printPluginResult(
       ctx,
       result,
-      `Sent ${result.event} to ${result.pluginKey}'s worker; handler errors show in \`orca plugin logs ${result.pluginKey}\`.`
+      `${result.pluginKey} · ${result.event} · worker: ${worker} · panels: ${result.delivered.panels}. See \`orca plugin logs ${result.pluginKey}\` for handler errors.`
     )
   }
 }

@@ -1,4 +1,7 @@
-import { PLUGIN_V1_EVENT_ALIASES } from '../../contributions/plugin-event-contribution'
+import {
+  PLUGIN_V1_EVENT_ALIASES,
+  pluginEventCapabilityGranted
+} from '../../contributions/plugin-event-contribution'
 import { PLUGIN_EVENT_PAYLOAD_SCHEMAS } from '../../events/plugin-events'
 import { isPluginHookName } from '../../contributions/plugin-hook-contribution'
 import { PLUGIN_HOOK_SPECS } from '../../events/plugin-hook-payloads'
@@ -46,7 +49,7 @@ function messageOf(error: unknown): string {
 
 /**
  * Runs a worker's `activate(orca)` with the same `orca` object Orca builds, over the mock host:
- * events arrive only when listed, payloads are checked against Orca's schemas, and commands and
+ * events require subscription and approval, payloads are checked against Orca's schemas, and commands and
  * panel requests run with an abort signal as Orca runs them.
  */
 export async function mountWorker(module: WorkerModule, options: MountWorkerOptions) {
@@ -127,6 +130,9 @@ export async function mountWorker(module: WorkerModule, options: MountWorkerOpti
       }
       if (!subscribed.has(event)) {
         throw new Error(`emit: "${event}" never arrives: it is not in contributes.events`)
+      }
+      if (!pluginEventCapabilityGranted(event, orca.grantedCapabilities)) {
+        throw new Error(`emit: "${event}" never arrives: the required capability was not granted`)
       }
       const parsed = PLUGIN_EVENT_PAYLOAD_SCHEMAS[event].safeParse(payload)
       if (!parsed.success) {

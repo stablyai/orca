@@ -3,6 +3,8 @@
 // its journal rows page out in the background. Workers it started, memory, items, connector threads
 // and the agent's own transcript stay.
 import { dropMcpAppModelContext } from '../mcp-apps/mcp-app-model-context'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
+import { notifySessionHistoryDeletion } from '../../ai-vault/deletion/session-history-deletion'
 import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
 import { isOrcaSessionId } from '../../../shared/agent-session/identity/orca-session-address'
 import { isBotGroupMemberSession } from '../../../shared/bots/bot-group'
@@ -250,6 +252,9 @@ export async function deleteOrcaChat(
   }
   if (committed !== 'forgotten') {
     return { outcome: 'refused', reason: committed === 'worker' ? 'workers' : 'unavailable' }
+  }
+  if (chat.records.some(({ location }) => location.executionHostId === LOCAL_EXECUTION_HOST_ID)) {
+    notifySessionHistoryDeletion()
   }
   for (const record of chat.records) {
     runtime.reconcileStructuredQuestionAttention(record.location, record.sessionId, null)

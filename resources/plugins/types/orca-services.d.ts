@@ -15,8 +15,8 @@ declare module 'orca' {
       options: HostMethods['files.saveAs']['params']
     ): Promise<HostMethods['files.saveAs']['result']>
   }
-  /** Events a panel can subscribe to: the theme, and workspace and agent events (each needs the
-   *  read capability of its domain: `workspace:read` or `agent:read`). */
+  /** Events a panel can subscribe to. Workspace events need `workspace:read`,
+   *  agent status needs `agent:read` and history notifications need `history:watch`. */
   export type OrcaEvents = {
     theme: { colorScheme: 'light' | 'dark' }
   } & PluginEvents

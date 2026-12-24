@@ -29,8 +29,8 @@ declare module 'orca/frame' {
   }
   /** The whole new content, made against document `baseVersion`. */
   export type EditorEdit = { baseVersion: number; content: EditorContent }
-  /** Payloads of `orca.on(event, handler)`: frame events, and workspace and agent events (each
-   *  needs the read capability of its domain: `workspace:read` or `agent:read`). */
+  /** Payloads of `orca.on(event, handler)`. Workspace events need `workspace:read`,
+   *  agent status needs `agent:read` and history notifications need `history:watch`. */
   export type FrameEvents = PluginEvents & {
     /** The `--orca-*` variables and the `light`/`dark` class on `<html>` already changed. */
     theme: FrameTheme

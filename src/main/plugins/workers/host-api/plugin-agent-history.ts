@@ -8,6 +8,7 @@ import { normalizeRuntimePathForComparison } from '../../../../shared/file-acces
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { PLUGIN_AGENT_SESSION_LIST_LIMIT } from '../../../../shared/plugins/workers/plugin-host-api-agent-history'
 import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+import { sessionHistoryDeletionRevision } from '../../../ai-vault/deletion/session-history-deletion'
 import { aiVaultSessionListCacheGeneration } from '../../../ai-vault/listing/cached-session-list'
 import { resolveAiVaultScopeRealPaths } from '../../../ai-vault/scope/session-scope-real-paths'
 import type { PluginRuntimeRpc } from './plugin-host-runtime-call'
@@ -104,13 +105,18 @@ function toHistorySession(raw: unknown): PluginHistorySession | null {
 export const PLUGIN_HISTORY_TTL_MS = 30_000
 const MAX_CACHED_SCOPES = 16
 
-type ReadState = { settledAt: number | null; fingerprint?: string; generation: number }
+type ReadState = { settledAt: number | null; fingerprint?: string; generation: string }
 type CachedRead = { read: Promise<PluginHistoryRead>; state: ReadState }
 // Why shared and keyed by scope: every plugin sees the same history, and each read scans transcript
 // folders. Plugins polling together share one read in flight and its answer for the TTL; after it,
 // the vault's fingerprint tells whether the rows changed, so an unchanged history is not re-parsed.
 // Keyed by the runtime RPC the reads went through.
 const reads = new WeakMap<PluginRuntimeRpc, Map<string, CachedRead>>()
+
+// Deleting a native chat hides its history rows without invalidating the underlying file scan.
+function historyGeneration(): string {
+  return `${aiVaultSessionListCacheGeneration()}:${sessionHistoryDeletionRevision()}`
+}
 
 async function readHistory(
   call: PluginRuntimeRpc,
@@ -155,8 +161,7 @@ function startRead(
   scopePath: string | null,
   stale: CachedRead | undefined
 ): CachedRead {
-  // A delete (or anything else that invalidates the vault's list) voids reads from before it.
-  const generation = aiVaultSessionListCacheGeneration()
+  const generation = historyGeneration()
   const state: ReadState = { settledAt: null, generation }
   const read = (async () => {
     const reusable = stale?.state.generation === generation ? stale : undefined
@@ -193,7 +198,7 @@ export function pluginAgentHistory(
   const cached = scopes.get(key)
   if (
     cached &&
-    cached.state.generation === aiVaultSessionListCacheGeneration() &&
+    cached.state.generation === historyGeneration() &&
     (cached.state.settledAt === null || Date.now() - cached.state.settledAt < PLUGIN_HISTORY_TTL_MS)
   ) {
     return cached.read

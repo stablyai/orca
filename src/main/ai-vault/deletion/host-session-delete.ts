@@ -22,6 +22,7 @@ import type {
 } from '../../../shared/ai-vault/contracts/ai-vault-session-deletion'
 import { isAiVaultDatabaseRowAgent } from '../../../shared/ai-vault/contracts/ai-vault-session-deletion'
 import { buildOpenCodeSqliteCandidatePath } from '../../../shared/agent-session/lifecycle/provider-handles/opencode-sqlite-session-path'
+import { notifySessionHistoryDeletion } from './session-history-deletion'
 import { deleteHostCodexSession } from './codex-session-delete'
 import { deleteHostOpenCodeSession, resolveOpenCodeSessionRow } from './opencode-session-delete'
 import {
@@ -94,6 +95,7 @@ export async function deleteHostAiVaultSession(
         console.warn('[ai-vault] background cache invalidation failed:', error)
       }
     )
+    notifySessionHistoryDeletion()
   }
 
   return result

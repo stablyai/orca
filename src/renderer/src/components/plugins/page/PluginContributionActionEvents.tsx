@@ -32,6 +32,11 @@ function eventTitle(event: PluginEventName, t: Translate = translate): string {
         'auto.components.settings.PluginContributionActionEvents.agentStatusChanged',
         'When an agent’s status changes'
       )
+    case 'agent.history.changed':
+      return t(
+        'auto.components.settings.PluginContributionActionEvents.agentHistoryChanged',
+        'When session history changes'
+      )
     case 'workspace.changed':
       return t(
         'auto.components.settings.PluginContributionActionEvents.workspaceChanged',
