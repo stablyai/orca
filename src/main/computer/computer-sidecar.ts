@@ -54,6 +54,12 @@ async function dispatch(method: string, params: Record<string, unknown>): Promis
   }
 
   switch (method) {
+    case 'desktopPick': {
+      if (!('desktopPick' in provider) || typeof params.requester !== 'string') {
+        throw new RuntimeClientError('unsupported_capability', 'Desktop picker unavailable')
+      }
+      return provider.desktopPick(params.requester)
+    }
     case 'capabilities': {
       return withSidecarObservation(await provider.capabilities())
     }

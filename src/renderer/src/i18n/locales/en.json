@@ -2801,7 +2801,13 @@
       "teamDisabledRelay": "Orca Relay is turned off by your team. Use LAN."
     },
     "computerUse": {
-      "teamDisabled": "Computer Use is turned off by your team."
+      "teamDisabled": "Computer Use is turned off by your team.",
+      "appshot": {
+        "label": "Appshot",
+        "description": "Press the shortcut in any app to pick its front window and attach it to your last used chat. Return attaches, Esc cancels. Uses the Accessibility and Screenshots access above.",
+        "shortcut": "Appshot shortcut",
+        "shortcutDescription": "Electron accelerator with at least one modifier, for example Control+Alt+Command+A."
+      }
     },
     "browserUse": {
       "teamDisabled": "Browser Use is turned off by your team.",
@@ -30174,6 +30180,13 @@
         "hostRestarted": "The host restarted during the attachment upload.",
         "overLimit": "'{{fileName}}' is {{fileSize}}, over the {{limit}} chat attachment limit"
       }
+    },
+    "appshot": {
+      "permissions": "Appshot needs Accessibility and Screen Recording for Orca Computer Use. Open Settings > Computer Use to grant them.",
+      "team": "Computer Use is turned off by your team.",
+      "helper": "Appshot is unavailable. It needs Orca Computer Use on macOS 14 or later.",
+      "noChat": "Open a chat in Orca to attach an Appshot.",
+      "notAttached": "This chat cannot take images."
     }
   },
   "quitAndStopAllSessions": {

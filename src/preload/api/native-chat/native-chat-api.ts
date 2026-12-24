@@ -5,6 +5,7 @@ import type {
   NativeChatTurnLifecycle
 } from '../../../shared/native-chat/native-chat-types'
 import type { GrokTranscriptLookup } from '../../../shared/native-chat/grok-transcript-lookup'
+import type { NativeChatAppshotPayload } from '../../../shared/native-chat/appshot/native-chat-appshot'
 
 // notFound marks a not-yet-on-disk miss (retry-worthy) vs a real read/parse error (#8401).
 export type NativeChatReadSessionResult =
@@ -68,6 +69,8 @@ export type NativeChatReadSessionOptions = {
 }
 
 export type NativeChatApi = {
+  /** macOS Appshot: a window picked with the Appshot shortcut, or why it could not be picked. */
+  onAppshot?: (listener: (payload: NativeChatAppshotPayload) => void) => () => void
   /** A PNG of what the window shows inside `rect` (CSS pixels), within the notes-image limits:
    *  a paused video's frame, and the PNG's size.
    *  Desktop only; absent where the window can't be captured. */

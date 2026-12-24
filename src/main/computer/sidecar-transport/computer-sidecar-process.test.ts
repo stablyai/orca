@@ -100,4 +100,27 @@ describe('ComputerSidecarProcess runtime selection', () => {
     await expect(sidecar.call('click', {})).rejects.toThrow('Accessibility is not granted')
     expect(forkProcess).not.toHaveBeenCalled()
   })
+
+  it('moves a window pick to the Electron sidecar when the helper refuses the Bun peer', async () => {
+    setPlatform('darwin')
+    spawnProcess.mockImplementation(() => answeringChild(PEER_REFUSED))
+    sidecar = new ComputerSidecarProcess(ENTRY_PATH)
+
+    await expect(sidecar.pick('Appshot', new AbortController().signal)).resolves.toBeNull()
+    expect(forkProcess).toHaveBeenCalledTimes(1)
+  })
+
+  it('never opens the picker when the pick was cancelled while the sidecar started', async () => {
+    setPlatform('darwin')
+    const send = vi.fn()
+    spawnProcess.mockImplementation(() => Object.assign(answeringChild(), { send }))
+    sidecar = new ComputerSidecarProcess(ENTRY_PATH)
+    const cancel = new AbortController()
+
+    const pick = sidecar.pick('Appshot', cancel.signal)
+    cancel.abort()
+
+    await expect(pick).rejects.toThrow()
+    expect(send).not.toHaveBeenCalled()
+  })
 })
