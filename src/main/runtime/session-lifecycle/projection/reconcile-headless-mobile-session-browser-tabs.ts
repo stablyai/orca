@@ -37,9 +37,6 @@ import {
 } from './expired-ssh-lease-index'
 
 export abstract class OrcaRuntimeWithReconcileHeadlessMobileSessionBrowserTabs extends OrcaRuntimeWithHydrateHeadlessMobileSessionTabsFromWorkspaceSession {
-  protected abstract getAcceptedRendererIdentityKeysForMobileSessionSnapshot(
-    ...args: Parameters<BrowserOwnership['getAcceptedRendererIdentityKeysForMobileSessionSnapshot']>
-  ): ReturnType<BrowserOwnership['getAcceptedRendererIdentityKeysForMobileSessionSnapshot']>
   protected abstract isRendererOwnedMobileBrowserTab(
     ...args: Parameters<BrowserOwnership['isRendererOwnedMobileBrowserTab']>
   ): ReturnType<BrowserOwnership['isRendererOwnedMobileBrowserTab']>
@@ -128,20 +125,14 @@ export abstract class OrcaRuntimeWithReconcileHeadlessMobileSessionBrowserTabs e
     existing: RuntimeMobileSessionTabsSnapshot,
     existingBrowserTabs: RuntimeMobileSessionBrowserTab[]
   ): void {
-    // An attached renderer's unaccepted epoch cannot acquire offscreen rows.
-    if (
-      windowOwns(worktreeId) &&
-      this.hasAuthoritativeWindow() &&
-      !this.isHeadlessBuiltMobileSessionPublicationBase(existing.publicationEpoch) &&
-      !this.getAcceptedRendererIdentityKeysForMobileSessionSnapshot(existing)
-    ) {
-      return
-    }
     const existingHeadlessBrowserTabs = existingBrowserTabs.filter(
       (tab) => !this.isRendererOwnedMobileBrowserTab(existing, tab)
     )
+    // A window's rows cannot acquire offscreen pages; client-hosted pages and popups are never the window's.
     const builtById = new Map(
-      this.buildHeadlessMobileSessionBrowserTabs(worktreeId).map((tab) => [tab.id, tab])
+      this.buildHeadlessMobileSessionBrowserTabs(worktreeId)
+        .filter((tab) => !this.isRendererOwnedMobileBrowserTab(existing, tab))
+        .map((tab) => [tab.id, tab])
     )
     // Preserve snapshot order so index-based equality does not republish a pure reordering.
     const retainedInOrder = existingHeadlessBrowserTabs.flatMap((tab) => {
@@ -152,9 +143,6 @@ export abstract class OrcaRuntimeWithReconcileHeadlessMobileSessionBrowserTabs e
     const existingHeadlessBrowserIds = new Set(
       existingHeadlessBrowserTabs.flatMap((tab) => [tab.id, tab.browserWorkspaceId])
     )
-    if (headlessBrowserTabsUnchanged(liveBrowserTabs, existingHeadlessBrowserTabs)) {
-      return
-    }
     const liveIds = liveBrowserTabs.map((tab) => tab.id)
     const liveIdSet = new Set(liveIds)
     // Newly built rows replace a retained row with the same id.
@@ -164,6 +152,17 @@ export abstract class OrcaRuntimeWithReconcileHeadlessMobileSessionBrowserTabs e
         (!existingHeadlessBrowserIds.has(tab.id) && !liveIdSet.has(tab.id))
     )
     const nextTabs: RuntimeMobileSessionSnapshotTab[] = [...retainedTabs, ...liveBrowserTabs]
+    // As above, compare under the list's selection: an active page beside a shown terminal is no change.
+    const selected = normalizeMobileSessionTabSelection({
+      ...existing,
+      tabs: nextTabs
+    }).tabs.filter(
+      (tab): tab is RuntimeMobileSessionBrowserTab =>
+        tab.type === 'browser' && liveIdSet.has(tab.id)
+    )
+    if (headlessBrowserTabsUnchanged(selected, existingHeadlessBrowserTabs)) {
+      return
+    }
     this.storeMobileSessionSnapshot(
       worktreeId,
       withReconciledBrowserTabs(existing, nextTabs, liveIds, existingHeadlessBrowserIds)

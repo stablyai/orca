@@ -10,12 +10,17 @@ import {
   registerBoundPty
 } from '../layout/bind-first-pane.test-fixture'
 import { getRuntimeBrowserPageRegistry } from '../../browser/client-pages/runtime-browser-page-registry'
+import {
+  getRuntimeDesktopSurface,
+  setRuntimeDesktopSurface
+} from '../../construction/runtime-desktop-surface'
 import { HEADLESS_RUNTIME_WINDOW_ID } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 
 beforeEach(() => {
   vi.stubEnv(LAYOUT_CACHE_ORACLE_ENV, '1')
 })
 afterEach(() => {
+  setRuntimeDesktopSurface(null)
   vi.unstubAllEnvs()
 })
 
@@ -108,6 +113,51 @@ it('shows a client-hosted page in a workspace whose layout lists no row and hold
       url: 'https://example.com'
     })
   ])
+})
+
+it('lists a client-hosted page until it retires on a serve host whose window is open', async () => {
+  const { runtime } = setupLayoutOwnerRuntime()
+  setRuntimeDesktopSurface({ ...getRuntimeDesktopSurface(), hasWindow: () => true })
+  // Only serve has the offscreen backend, and it keeps it once its desktop window opens.
+  runtime.setOffscreenBrowserBackend({
+    createTab: async () => ({ browserPageId: 'unused' }),
+    closeTab: async () => {},
+    setTabProfile: async () => {},
+    ownsTab: () => false
+  })
+  runtime.attachWindow(1)
+  registerBoundPty(runtime, 'pty-a', WORKTREE_ID, null, {
+    tabId: TAB_A,
+    leafId: '22222222-2222-4222-8222-222222222222'
+  })
+  await runtime.syncWindowGraph(1, { tabs: [], leaves: [], rendererGeneration: 'gen-1' })
+  const placement = {
+    kind: 'client' as const,
+    browserHostClientId: 'desktop-2',
+    browserHostGeneration: 1,
+    pageHostGeneration: 1
+  }
+  const pages = getRuntimeBrowserPageRegistry(runtime)
+  pages.publishClientPage({
+    browserPageId: 'page-1',
+    workspaceId: WORKTREE_ID,
+    browserProfileId: 'default',
+    executionHostKey: 'local',
+    placement,
+    url: 'about:blank',
+    loading: false,
+    active: true
+  })
+  const listedTypes = async () =>
+    (await runtime.listMobileSessionTabs(`id:${WORKTREE_ID}`)).tabs.map((row) => row.type)
+  expect(await listedTypes()).toEqual(['terminal', 'browser'])
+  // A read that changes nothing stores nothing, though the page is active and the terminal is shown.
+  const { snapshotVersion } = await runtime.listMobileSessionTabs(`id:${WORKTREE_ID}`)
+  const reread = await runtime.listMobileSessionTabs(`id:${WORKTREE_ID}`)
+  expect(reread.snapshotVersion).toBe(snapshotVersion)
+
+  pages.retirePage('page-1', placement)
+  expect(await listedTypes()).toEqual(['terminal'])
 })
 
 it('restamps unchanged rows under a headless epoch when the host window closes', async () => {
