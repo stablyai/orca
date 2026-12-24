@@ -2,6 +2,7 @@
 const { chmodSync, cpSync, existsSync, mkdirSync, rmSync } = require('node:fs')
 const { spawnSync } = require('node:child_process')
 const { dirname, join } = require('node:path')
+const { isDeepStrictEqual } = require('node:util')
 const {
   assertMacExecutableUuid
 } = require('../../desktop-distribution/macos/macos-executable-uuid.cjs')
@@ -86,8 +87,10 @@ function verifyMacDaemonJitHost({ nodeHelper, bundle, arch, expectedTeamId }) {
   const info = readPlist(paths.infoPlist)
   const expected = expectedInfo(nodeHelper, paths.executable)
   for (const key of new Set([...Object.keys(info), ...Object.keys(expected)])) {
-    if (info[key] !== expected[key]) {
-      problems.push(`${key} is ${info[key]}, expected ${expected[key]}`)
+    if (!isDeepStrictEqual(info[key], expected[key])) {
+      problems.push(
+        `${key} is ${JSON.stringify(info[key])}, expected ${JSON.stringify(expected[key])}`
+      )
     }
   }
   try {

@@ -230,7 +230,10 @@ async function assembleApp(scratch, identity, entitlementsPath, name) {
     arch,
     iconPath: join(root, 'resources/build/icon.icns'),
     entitlementsPath,
-    usageDescriptions: { NSDocumentsFolderUsageDescription: 'proof' },
+    usageDescriptions: {
+      NSDocumentsFolderUsageDescription: 'proof',
+      NSBonjourServices: ['_http._tcp', '_https._tcp']
+    },
     signCode
   }
   await terminalHost.buildMacTerminalHost(common)
