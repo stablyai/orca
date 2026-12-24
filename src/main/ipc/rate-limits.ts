@@ -79,7 +79,7 @@ export function registerRateLimitHandlers(
   ipc.handle('rateLimits:refreshZcode', () => rateLimits.refreshZcode())
   ipc.handle('rateLimits:refreshDeepSeek', () => rateLimits.refreshDeepSeek())
   ipc.handle('rateLimits:checkDshGateway', (_event, manualConfigKey?: string) =>
-    checkDshGateway(getSettings(), manualConfigKey)
+    checkDshGateway(getSettings, manualConfigKey)
   )
   ipc.handle('rateLimits:refreshAntigravity', () =>
     rateLimits.refreshAntigravity({ allowDisabled: false })

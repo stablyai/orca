@@ -14,15 +14,32 @@ import { structuredAgentSettingsEnv } from '../runtime/agent-session/environment
 import { resolveLoginShellEnvironment } from '../startup/shell-environment/login-shell-environment'
 
 export async function checkDshGateway(
-  settings: GlobalSettings,
+  getSettings: () => GlobalSettings,
   manualConfigKey?: string
 ): Promise<DshGatewayCheck | null> {
+  const settings = getSettings()
   const gateway = normalizeDshLocalGateway(settings.dshLocalGateway)
   if (!gateway?.enabled) {
     return null
   }
   const configKey = dshGatewayConfigKey(gateway)
-  return { configKey, status: await probeGateway(gateway, settings, manualConfigKey === configKey) }
+  const initialKey = readDshGatewayKey(structuredAgentSettingsEnv('dsh', settings), {})
+  const isCurrent = (): boolean => {
+    const latest = getSettings()
+    const current = normalizeDshLocalGateway(latest.dshLocalGateway)
+    return (
+      current?.enabled === true &&
+      dshGatewayConfigKey(current) === configKey &&
+      readDshGatewayKey(structuredAgentSettingsEnv('dsh', latest), {}) === initialKey
+    )
+  }
+  const status = await probeGateway(gateway, settings, manualConfigKey === configKey, () => {
+    // Credential and OS trust resolution can outlive the settings that authorized this request.
+    if (!isCurrent()) {
+      throw new Error('DeepSeek gateway settings changed before sending')
+    }
+  })
+  return isCurrent() ? { configKey, status } : null
 }
 
 async function resolveGatewayKey(
@@ -50,7 +67,8 @@ async function resolveGatewayKey(
 async function probeGateway(
   gateway: DshLocalGateway,
   settings: GlobalSettings,
-  manual: boolean
+  manual: boolean,
+  beforeSend: () => void
 ): Promise<DshGatewayStatus> {
   try {
     const key = await resolveGatewayKey(settings, manual)
@@ -58,12 +76,16 @@ async function probeGateway(
     if (key && !manual && gateway.baseUrl.startsWith('http:')) {
       return 'manual'
     }
-    const response = await directFetchWithOsTrust(`${gateway.baseUrl}/models`, {
-      headers: key ? { Authorization: `Bearer ${key}` } : {},
-      redirect: 'error',
-      credentials: 'omit',
-      signal: AbortSignal.timeout(5000)
-    })
+    const response = await directFetchWithOsTrust(
+      `${gateway.baseUrl}/models`,
+      {
+        headers: key ? { Authorization: `Bearer ${key}` } : {},
+        redirect: 'error',
+        credentials: 'omit',
+        signal: AbortSignal.timeout(5000)
+      },
+      beforeSend
+    )
     if (!response.ok) {
       await response.body?.cancel()
       if (response.status === 401 || response.status === 403) {

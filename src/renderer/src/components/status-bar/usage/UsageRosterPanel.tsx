@@ -146,6 +146,7 @@ export function UsageRow({
           {onRefresh ? (
             <UsageRefreshButton
               providerName={name}
+              refreshesDshGateway={Boolean(p.usageMetadata?.dshGateway)}
               isRefreshing={isRefreshing}
               onRefresh={onRefresh}
               stopRowEvents

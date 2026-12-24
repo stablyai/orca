@@ -69,6 +69,7 @@ export function UsageHeaderRefreshButton({
       disabled={disabled}
     >
       <Button
+        data-usage-refresh=""
         variant="ghost-muted"
         size="icon-xs"
         type="button"
