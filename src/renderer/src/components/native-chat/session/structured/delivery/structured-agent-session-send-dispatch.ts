@@ -1,4 +1,5 @@
 import type { RuntimeClientTarget } from '../../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import { returnStructuredAgentSessionSendIfLost } from './structured-agent-session-lost-send-return'
 import { attemptStructuredAgentSessionSend } from './structured-agent-session-send-attempt'
 import {
   findStructuredAgentSessionPendingSend,
@@ -56,6 +57,11 @@ export function dispatchStructuredAgentSessionSend(
   target: RuntimeClientTarget
 ): StructuredAgentSessionSent {
   const sent = beginSend(entry, target)
+  void sent.outcome.then((outcome) => {
+    if (outcome === 'unconfirmed') {
+      returnStructuredAgentSessionSendIfLost(entry.sessionId, entry.clientMessageId, target)
+    }
+  })
   void attempt(entry)
   return sent
 }

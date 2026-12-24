@@ -41,6 +41,8 @@ import { noteStructuredAgentSessionFence } from '@/components/native-chat/sessio
 import { getStructuredAgentSessionReadOwner } from '@/components/native-chat/session/structured/read/structured-agent-session-read-owner'
 import { structuredAgentSessionDeliveryNotices } from '@/components/native-chat/session/structured/delivery/structured-agent-session-delivery-notices'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
+import { connectedRuntimeStatus } from '@/runtime/rpc/testing/paired-runtime-environment-test-fixture'
+import { useAppStore } from '@/store/index'
 import { installSharedBotHostCatalog } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { agentJournalSubmissionKey } from '../../../../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { SHARED_BOT_HOST_ERRORS } from '../../../../../../../shared/bots/shared-bot-hosts'
@@ -326,6 +328,46 @@ describe('structured agent session message sender', () => {
     expect(getStructuredAgentSessionSendNotice(SESSION)).toBeNull()
     await vi.advanceTimersByTimeAsync(STRUCTURED_AGENT_SESSION_SEND_BUDGET_MS * 2)
     expect(sendCalls()).toBe(1)
+  })
+
+  it('gives back only the message its paired host never got, once contact held for the whole wait', async () => {
+    const environmentId = 'paired-1'
+    const setContact = (reachable: boolean, hostContactEpoch: number): void => {
+      const { status, ...entry } = connectedRuntimeStatus('runtime-1', 1)
+      useAppStore.setState({
+        runtimeStatusByEnvironmentId: new Map([
+          [environmentId, { ...entry, hostContactEpoch, status: reachable ? status : null }]
+        ])
+      })
+    }
+    setContact(true, 0)
+    let arrivedId = ''
+    mocks.call.mockImplementation(async (_target, method, params) => {
+      if (method === 'agentSession.sendRecorded') {
+        return { recorded: params.clientMessageId === arrivedId }
+      }
+      throw new Error('connection closed')
+    })
+    const paired = { target: { kind: 'environment', environmentId } } as const
+    const lost = send('lost', paired)
+    const arrived = send('arrived', paired)
+    arrivedId = arrived.clientMessageId
+    expect(await arrived.outcome).toBe('unconfirmed')
+
+    await vi.advanceTimersByTimeAsync(20_000)
+    setContact(false, 0)
+    await vi.advanceTimersByTimeAsync(60_000)
+    setContact(true, 1)
+    await vi.advanceTimersByTimeAsync(29_999)
+    expect(phases()).toEqual(['lost:unconfirmed', 'arrived:unconfirmed'])
+    expect(mocks.handBack).not.toHaveBeenCalled()
+
+    await vi.advanceTimersByTimeAsync(1)
+    expect(phases()).toEqual(['arrived:unconfirmed'])
+    expect(getStructuredAgentSessionSendNotice(SESSION)).toContain('Your message was not sent.')
+    await vi.advanceTimersByTimeAsync(120_000)
+    expect(mocks.handBack.mock.calls.map((call) => call[1])).toEqual([lost.clientMessageId])
+    expect(sendCalls()).toBe(2)
   })
 
   // Re-pairing refusals occur locally before forwarding, proving nothing was sent.
