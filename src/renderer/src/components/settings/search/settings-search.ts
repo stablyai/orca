@@ -40,13 +40,12 @@ type SettingsSearchScoreTier = {
   substring: number
 }
 
-type SettingsSearchRankCandidate<T> = {
+type SettingsSearchRankCandidate<T> = RankedSettingsSearchItem<T> & { index: number }
+
+export type RankedSettingsSearchItem<T> = {
   item: T
-  index: number
   score: number
 }
-
-export type RankedSettingsSearchItem<T> = { item: T; score: number }
 
 type SettingsSearchQueryState = {
   normalized: string

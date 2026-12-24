@@ -1,6 +1,14 @@
 import { useCallback, useState } from 'react'
 import type { SettingsNavigationTarget } from '@/components/settings/navigation/settings-navigation-types'
+import { isThisComputerOnlyAgentsRow } from '../agents/agents-search'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+
+/** The host a link opens Settings on; a row only this computer has overrides the picked one. */
+function targetHostScope(target: SettingsNavigationTarget | null): RuntimeClientTarget | undefined {
+  return target?.pane === 'agents' && isThisComputerOnlyAgentsRow(target.sectionId)
+    ? { kind: 'local' }
+    : target?.hostScope
+}
 
 /** A chat-scoped account view lasts only for this Settings visit. */
 export function useSettingsHostNavigation(target: SettingsNavigationTarget | null) {
@@ -10,7 +18,7 @@ export function useSettingsHostNavigation(target: SettingsNavigationTarget | nul
   }>({ choice: null, nativeAccounts: false })
   const consumeSettingsNavigation = useCallback((next: SettingsNavigationTarget) => {
     setVisit((previous) => ({
-      choice: next.hostScope ?? previous.choice,
+      choice: targetHostScope(next) ?? previous.choice,
       nativeAccounts: next.pane === 'accounts' && next.intent === 'native-accounts'
     }))
   }, [])
@@ -23,7 +31,7 @@ export function useSettingsHostNavigation(target: SettingsNavigationTarget | nul
   }, [])
   // Pending navigation owns the first frame, before its effect clears the target.
   return {
-    settingsHostChoice: target?.hostScope ?? visit.choice,
+    settingsHostChoice: targetHostScope(target) ?? visit.choice,
     nativeAccounts: target
       ? target.pane === 'accounts' && target.intent === 'native-accounts'
       : visit.nativeAccounts,

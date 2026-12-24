@@ -21,6 +21,8 @@ import { SettingsSwitchRow } from '../../form-controls/SettingsFormControls'
 import { SettingsGroupNestedRows } from '../../section-layout/SettingsGroup'
 import type { SettingsHostScope } from '../../host-scope/settings-host-scope'
 import { getAgentStatusHooksDescription, getAgentStatusHooksTitle } from './agent-status-hooks-copy'
+import { reportHooksLeftOnHost } from './report-hooks-left-on-host'
+import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import { useAgentHostSwitch } from './use-agent-host-switch'
 
 export function AgentStatusHooksSetting({
@@ -48,6 +50,11 @@ export function AgentStatusHooksSetting({
     readAgentHookAdmission(settings) !== undefined &&
     !isPairedWebClientWindow()
   const listed = enabled && perAgent
+  const environmentId = runtimeTargetEnvironmentId(hostScope.target)
+  const latestEdit = useRef(0)
+  useEffect(() => {
+    latestEdit.current += 1
+  }, [environmentId])
   const [open, setOpen] = useState(false)
   const title = getAgentStatusHooksTitle(t)
   return (
@@ -82,7 +89,12 @@ export function AgentStatusHooksSetting({
           if (perAgent) {
             void setAllAgentHooks(!enabled)
           } else {
-            hostSwitch.onChange()
+            const edit = ++latestEdit.current
+            const saving = hostSwitch.onChange()
+            if (enabled && environmentId) {
+              const isLatest = () => edit === latestEdit.current
+              void saving.then(() => reportHooksLeftOnHost(environmentId, isLatest, t))
+            }
           }
         }}
         ariaLabel={title}

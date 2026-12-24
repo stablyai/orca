@@ -52,6 +52,9 @@ import { getDefaultAgentSearchEntry } from './launch/default-agent-search'
 import { translate } from '@/i18n/i18n'
 import { searchKeywords, uniqueKeywords } from '../search/settings-search-keywords'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
+import type { SettingsSearchEntry } from '../search/settings-search'
+import { getSettingsTitleTargetId } from '../section-layout/settings-target-highlight'
+import { CODEX_TERMINAL_SERVER_ISOLATION_SETTINGS_TARGET_ID } from '../navigation/settings-navigation-types'
 
 function buildAgentSettingsKeywords(): string[] {
   const keywords = searchKeywords([
@@ -117,6 +120,15 @@ const AGENT_RUNTIME_SEARCH_ENTRY_ID = 'agent-runtime'
 const CODEX_TERMINAL_SERVER_ISOLATION_SEARCH_ENTRY_ID = 'codex-terminal-server-isolation'
 const AGENT_CACHE_TIMER_DURATION_SEARCH_ENTRY_ID = 'agent-cache-timer-duration'
 
+/** A row hidden while Settings shows another computer; its own target lets any link to it switch back. */
+function thisComputerRow<T extends SettingsSearchEntry>(entry: T) {
+  return {
+    ...entry,
+    targetSectionId: entry.targetSectionId ?? getSettingsTitleTargetId(entry.title),
+    thisComputerOnly: true
+  }
+}
+
 const getAllAgentsPaneSearchEntries = createLocalizedCatalog(() => [
   {
     title: translate('auto.components.settings.agents.search.bb9ad95777', 'Agents'),
@@ -132,10 +144,9 @@ const getAllAgentsPaneSearchEntries = createLocalizedCatalog(() => [
     targetSectionId: getAgentSettingsRowId(agent.id),
     keywords: [agent.id, agent.cmd, ...(agent.searchAliases ?? [])]
   })),
-  {
+  thisComputerRow({
     title: translate('auto.components.settings.agents.search.1523c4190f', 'Agent runtime'),
     id: AGENT_RUNTIME_SEARCH_ENTRY_ID,
-    thisComputerOnly: true,
     description: translate(
       'auto.components.settings.agents.search.agentRuntimeDescription',
       'Choose Windows or WSL for agent detection and launch.'
@@ -153,7 +164,7 @@ const getAllAgentsPaneSearchEntries = createLocalizedCatalog(() => [
       ['auto.components.settings.agents.search.installedAgentsWsl', 'installed agents in wsl'],
       ['auto.components.settings.agents.search.719f53350c', 'path']
     ])
-  },
+  }),
   {
     targetSectionId: AGENT_DEFAULT_SURFACE_SECTION_ID,
     title: translate('settings.agents.defaultSurfaceTitle', 'Open agents as'),
@@ -199,13 +210,12 @@ const getAllAgentsPaneSearchEntries = createLocalizedCatalog(() => [
     description: getClaudeSubagentNavigationDescription(),
     keywords: getClaudeSubagentNavigationSearchKeywords()
   },
-  {
+  thisComputerRow({
     title: getAgentWorkspaceTrustTitle(),
     id: AGENT_WORKSPACE_TRUST_SEARCH_ENTRY_ID,
-    thisComputerOnly: true,
     description: getAgentWorkspaceTrustDescription(),
     keywords: getAgentWorkspaceTrustSearchKeywords()
-  },
+  }),
   {
     title: getCodexHistorySharingTitle(),
     description: getCodexHistorySharingDescription(),
@@ -213,21 +223,20 @@ const getAllAgentsPaneSearchEntries = createLocalizedCatalog(() => [
   },
   { ...getDeleteOrcaChatsSearchEntry(), id: DELETE_ORCA_CHATS_SEARCH_ENTRY_ID },
   { ...getDeleteAgentHistorySearchEntry(), id: DELETE_AGENT_HISTORY_SEARCH_ENTRY_ID },
-  {
+  thisComputerRow({
     title: getCodexTerminalServerIsolationTitle(),
     id: CODEX_TERMINAL_SERVER_ISOLATION_SEARCH_ENTRY_ID,
-    thisComputerOnly: true,
+    targetSectionId: CODEX_TERMINAL_SERVER_ISOLATION_SETTINGS_TARGET_ID,
     description: getCodexTerminalServerIsolationDescription(),
     keywords: getCodexTerminalServerIsolationSearchKeywords()
-  },
-  {
+  }),
+  thisComputerRow({
     title: getAgentGeneratedTabTitlesTitle(),
-    thisComputerOnly: true,
     description: getAgentGeneratedTabTitlesDescription(),
     keywords: getAgentGeneratedTabTitlesSearchKeywords()
-  },
-  { ...getAgentAwakeSearchEntry(), thisComputerOnly: true },
-  { ...getKeepScreenOnSearchEntry(), thisComputerOnly: true },
+  }),
+  thisComputerRow(getAgentAwakeSearchEntry()),
+  thisComputerRow(getKeepScreenOnSearchEntry()),
   getDefaultAgentSearchEntry(),
   {
     targetSectionId: AGENT_PERMISSIONS_SECTION_ID,
@@ -248,12 +257,11 @@ const getAllAgentsPaneSearchEntries = createLocalizedCatalog(() => [
       ['auto.components.settings.agents.search.checks', 'checks']
     ])
   },
-  ...getAgentCacheTimerSearchEntries().map((entry) => ({ ...entry, thisComputerOnly: true })),
-  {
+  ...getAgentCacheTimerSearchEntries().map(thisComputerRow),
+  thisComputerRow({
     ...getAgentCacheTimerDurationSearchEntry(),
-    id: AGENT_CACHE_TIMER_DURATION_SEARCH_ENTRY_ID,
-    thisComputerOnly: true
-  }
+    id: AGENT_CACHE_TIMER_DURATION_SEARCH_ENTRY_ID
+  })
 ])
 
 export function getAgentsPaneSearchEntries({
@@ -284,5 +292,12 @@ export function getAgentsPaneSearchEntries({
   }
   return getAllAgentsPaneSearchEntries().filter(
     (entry) => !('id' in entry) || typeof entry.id !== 'string' || !hiddenIds.has(entry.id)
+  )
+}
+
+export function isThisComputerOnlyAgentsRow(targetSectionId: string | undefined): boolean {
+  return getAllAgentsPaneSearchEntries().some(
+    (entry: SettingsSearchEntry) =>
+      entry.thisComputerOnly && entry.targetSectionId === targetSectionId
   )
 }
