@@ -101,6 +101,8 @@ export function serializeSidebarRow(
         field('path', row.occurrence ? sectionPath(row.occurrence) : undefined),
         field('parent', row.occurrence?.parent?.key)
       ])
+    case 'provider-app-chat':
+      return line('APP_CHAT', [field('key', row.key), field('depth', row.depth)])
     case 'pending-creation':
       return line('PENDING', [
         field('key', row.key),

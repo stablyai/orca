@@ -19,7 +19,7 @@ export function getRenderRowKey(row: RenderRow): string {
   if (row.type === 'pending-creation') {
     return `pending:${row.creationId}`
   }
-  if (row.type === 'folder-workspace') {
+  if (row.type === 'folder-workspace' || row.type === 'provider-app-chat') {
     return row.key
   }
   if (row.type === 'project-window-marker') {

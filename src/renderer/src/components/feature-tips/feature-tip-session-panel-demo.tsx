@@ -34,6 +34,7 @@ const DEMO_HEADER_PROPS = {
   agents: AI_VAULT_AGENTS,
   group: DEFAULT_AI_VAULT_GROUP,
   hideEmptySessions: DEFAULT_AI_VAULT_HIDE_EMPTY_SESSIONS,
+  hideAutomationAndArchived: true,
   sessionLimit: DEFAULT_AI_VAULT_SESSION_LIMIT,
   adjustmentCount: 0,
   onQueryChange: noop,
@@ -43,6 +44,7 @@ const DEMO_HEADER_PROPS = {
   onAllAgentsEnabledChange: noop,
   onGroupChange: noop,
   onHideEmptySessionsChange: noop,
+  onHideAutomationAndArchivedChange: noop,
   onSessionLimitChange: noop,
   onReset: noop,
   onRefresh: noop

@@ -38,6 +38,7 @@ import {
 } from '../../parsing/session-scanner-text-normalization'
 import { extractString } from '../../../../shared/text/trimmed-string'
 import { readJsonObjectMembers } from '../../parsing/session-json-object'
+import { stillHeadless } from '../../../../shared/agent-launch/startup/claude-chat-entrypoint'
 import {
   CLAUDE_SYNTHETIC_METADATA_FIELDS,
   CLAUDE_SYNTHETIC_MODEL,
@@ -98,6 +99,7 @@ const CLAUDE_RECORD_FIELDS: ReadonlySet<string> = new Set([
   'sessionId',
   'timestamp',
   'cwd',
+  'entrypoint',
   'gitBranch',
   'customTitle',
   'aiTitle',
@@ -167,6 +169,7 @@ export function consumeClaudeSessionRecord(
     }
   }
   updateLatestLocation(accumulator, record)
+  accumulator.headless = stillHeadless(accumulator.headless ?? null, record.entrypoint)
 
   if (record.type === 'custom-title') {
     accumulator.title = normalizeTitleText(extractString(record.customTitle) ?? '')

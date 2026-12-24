@@ -62,6 +62,7 @@ function getRowHostId(row: Row, defaultHostId: ExecutionHostId): ExecutionHostId
         : getRepoExecutionHostIdOrDefault(row.repo, defaultHostId)
     case 'pending-creation':
     case 'new-external-worktrees-inbox':
+    case 'provider-app-chat':
       return getRepoExecutionHostIdOrDefault(row.repo, defaultHostId)
     case 'folder-workspace':
       return getFolderWorkspaceHostId(row.folderWorkspace, row.projectGroup, defaultHostId)

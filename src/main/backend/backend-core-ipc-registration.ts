@@ -28,6 +28,7 @@ import type { Store } from '../persistence/loading-store/store'
 import { bindAgentAwakeToHookStatus } from '../power/agent-awake-hook-status-binding'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { registerLazyBackendIpcGroup } from './backend-core-ipc-host'
+import { registerProviderAppChatsHandler } from '../ipc/ai-vault/provider-app-chats-handler'
 import type { BackendExposedCoreServices } from './core-runtime'
 import type { BackendServiceCleanup } from './service-composition'
 
@@ -256,6 +257,7 @@ export function registerBackendCoreIpcHandlers(opts: RegisterBackendCoreIpcOptio
       },
       ipc
     )
+    registerProviderAppChatsHandler(ipc)
     del.configureRuntimeAiVaultSessionDelete((envId, args) =>
       scanner.deleteRuntimeAiVaultSession(userDataPath, envId, args)
     )

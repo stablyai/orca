@@ -4,6 +4,7 @@ import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import type { Row } from '../../../../../../shared/sidebar-list/row-types'
 import { getVirtualRowTransform } from '../viewport/virtual-rows'
 import { PendingWorktreeRow } from './PendingWorktreeRow'
+import { ProviderAppChatRow } from './ProviderAppChatRow'
 import type { ImportedWorktreeCardActionState } from '../listing/imported-worktrees-card-actions'
 import type { NewExternalWorktreesInboxActionState } from '../listing/new-external-worktrees-inbox-actions'
 
@@ -146,6 +147,23 @@ export function renderPendingCreationVirtualRow(args: {
         creationId={args.row.creationId}
         repoName={args.row.repo?.displayName ?? null}
       />
+    </NoticeRowFrame>
+  )
+}
+
+export function renderProviderAppChatVirtualRow(args: {
+  row: Extract<Row, { type: 'provider-app-chat' }>
+  vItem: VirtualItem
+  measureVirtualRowElement: (element: HTMLDivElement | null) => void
+}): React.JSX.Element {
+  return (
+    <NoticeRowFrame
+      key={args.vItem.key}
+      vItem={args.vItem}
+      measureVirtualRowElement={args.measureVirtualRowElement}
+      className="absolute left-0 right-0 top-0 px-2"
+    >
+      <ProviderAppChatRow row={args.row} />
     </NoticeRowFrame>
   )
 }

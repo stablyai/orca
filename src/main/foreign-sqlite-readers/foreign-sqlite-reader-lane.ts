@@ -15,6 +15,8 @@ export const READ_TIMEOUT_MS: Record<ForeignSqliteReaderKind, number> = {
   openCodePromptFailure: 2_000,
   // Same WAL-rebuild margin as Cursor; the usage poll waits on this read.
   openCodeGoCredential: 10_000,
+  // The history list waits on this read; rows stay unmarked if it is slow.
+  codexThreadStates: 5_000,
   codexStateThreadInfo: 10_000,
   codexThreadGoalStatus: 2_000,
   codexGoneRunRollout: CODEX_GONE_RUN_READ_TIMEOUT_MS,

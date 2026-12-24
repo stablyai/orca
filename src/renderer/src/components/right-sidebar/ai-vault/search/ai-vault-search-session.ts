@@ -36,7 +36,8 @@ export function aiVaultSearchHitToSession(
     ...(hit.accountHome !== undefined
       ? { accountHome: hit.accountHome, accountWslDistro: hit.accountWslDistro }
       : {}),
-    ...(hit.structuredSession ? { structuredSession: hit.structuredSession } : {})
+    ...(hit.structuredSession ? { structuredSession: hit.structuredSession } : {}),
+    ...(hit.providerApp ? { providerApp: hit.providerApp } : {})
   }
 }
 
@@ -62,7 +63,10 @@ export function withAiVaultHistoryPreviews(
           ...withAiVaultSessionCwdAliases(hitSession, row),
           ...(row.antigravityArtifactPath
             ? { antigravityArtifactPath: row.antigravityArtifactPath }
-            : {})
+            : {}),
+          // Hits come from the index, which knows nothing of the provider apps' records.
+          ...(row.providerApp ? { providerApp: row.providerApp } : {}),
+          ...(row.launchedHeadless ? { launchedHeadless: true as const } : {})
         }
       : hitSession
     return row && hitSession.previewMessages.length === 0

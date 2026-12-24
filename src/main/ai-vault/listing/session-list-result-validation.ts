@@ -100,7 +100,12 @@ const aiVaultSessionSchema = lazyZodSchema(() =>
         status: z.enum(['running', 'completed', 'failed', 'stopped']).nullable()
       })
       .nullable()
-      .default(null)
+      .default(null),
+    launchedHeadless: z.literal(true).optional().catch(undefined),
+    providerApp: z
+      .object({ automation: z.boolean(), archived: z.boolean() })
+      .optional()
+      .catch(undefined)
   })
 )
 

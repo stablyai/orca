@@ -25,6 +25,7 @@ type WorktreeDragUnitRow =
   | { type: 'imported-worktrees-card' }
   | { type: 'new-external-worktrees-inbox' }
   | { type: 'pending-creation' }
+  | { type: 'provider-app-chat' }
   | { type: 'folder-workspace' }
   | { type: 'project-window-marker' }
 
@@ -109,6 +110,7 @@ export function getWorktreeDragUnitGroups(
       row.type === 'imported-worktrees-card' ||
       row.type === 'new-external-worktrees-inbox' ||
       row.type === 'pending-creation' ||
+      row.type === 'provider-app-chat' ||
       row.type === 'folder-workspace' ||
       row.type === 'project-window-marker'
     ) {

@@ -3,6 +3,7 @@ import { defaultRangeExtractor } from '@tanstack/react-virtual'
 import type { Range, VirtualItem } from '@tanstack/react-virtual'
 import { PINNED_GROUP_KEY } from '../../../../../../shared/sidebar-list/sections/group-keys'
 import type { RenderRow } from '../listing/render-row'
+import { PROVIDER_APP_CHAT_ROW_SLOT as CHAT_ROW_SLOT } from '../../../../../../shared/sidebar-list/provider-app-chat-rows'
 
 export const GROUP_HEADER_ROW_HEIGHT = 28
 // Why: HostSectionHeader wraps its h-8 (32px) card in pt-1 (4px), so the row is 36px.
@@ -64,8 +65,8 @@ export function estimateRenderRowSize(
   if (row?.type === 'pending-creation') {
     return PENDING_CREATION_ROW_HEIGHT + 6
   }
-  if (row?.type === 'folder-workspace') {
-    return FOLDER_WORKSPACE_ROW_HEIGHT
+  if (row?.type === 'folder-workspace' || row?.type === 'provider-app-chat') {
+    return row.type === 'folder-workspace' ? FOLDER_WORKSPACE_ROW_HEIGHT : CHAT_ROW_SLOT
   }
   if (row?.type === 'project-window-marker') {
     return PROJECT_WINDOW_MARKER_ROW_HEIGHT

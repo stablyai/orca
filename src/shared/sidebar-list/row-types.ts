@@ -6,6 +6,7 @@ import type { Repo } from '../repository/repo-types'
 import type { DetectedWorktree, WorkspaceStatus, Worktree } from '../worktree/types'
 import type { ExecutionHostId } from '../execution-host/execution-host'
 import type { PRGroupKey } from '../workspace-view/workspace-pr-groups'
+import type { ProviderAppChat } from '../ai-vault/contracts/provider-app-chat-types'
 
 /** A child workspace on its own host: worktree IDs can repeat across paired hosts. */
 export type LineageChildRef = { readonly id: string; readonly hostId: ExecutionHostId }
@@ -136,6 +137,16 @@ export type FolderWorkspaceRow = {
   lineageCollapsed?: boolean
 }
 
+/** A chat the Claude or Codex app lists for this project's folder; read-only mirror of the app's sidebar. */
+export type ProviderAppChatRow = {
+  type: 'provider-app-chat'
+  key: string
+  repo: Repo
+  chat: ProviderAppChat
+  /** 1 when the app nests it under the chat it was started from. */
+  depth: number
+}
+
 export type ProjectWindowMarkerWorktreeRef = {
   readonly worktreeId: string
   readonly hostId: ExecutionHostId
@@ -167,6 +178,7 @@ export type Row =
   | NewExternalWorktreesInboxRow
   | PendingCreationRow
   | FolderWorkspaceRow
+  | ProviderAppChatRow
   | ProjectWindowMarkerRow
 
 /** The registration a project header reorders by, or none for a repeated copy. */

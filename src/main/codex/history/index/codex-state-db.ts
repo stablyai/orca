@@ -23,7 +23,7 @@ export type CodexStateDbBackfillStatus =
   | { kind: 'not-tracked'; stateDbPath: string }
   | { kind: 'unreadable'; stateDbPath: string; error: string }
 
-function findCodexStateDbPaths(codexHomePath: string): { version: number; path: string }[] {
+export function findCodexStateDbPaths(codexHomePath: string): { version: number; path: string }[] {
   let entries: string[]
   try {
     entries = readdirSync(codexHomePath)
