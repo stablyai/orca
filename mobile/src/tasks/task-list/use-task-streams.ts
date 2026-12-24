@@ -88,6 +88,7 @@ export function useTaskStreams(model: ProviderLoadActionsModel) {
     fetchGitHubItemsBatch: model.fetchGitHubItemsBatch,
     fetchGitHubItemsPage: model.fetchGitHubItemsPage,
     jiraConnection: model.jiraConnection,
+    linearTeams: model.linearTeams,
     repos: model.repos ?? model.serverRepoList ?? [],
     selectedGitLabTodoRepoId: model.selectedGitLabTodoRepoId,
     selectedLinearTeamIds: model.selectedLinearTeamIds,
