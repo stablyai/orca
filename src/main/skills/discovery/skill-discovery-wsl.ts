@@ -98,28 +98,45 @@ function buildSkillRecordEmitter(names: readonly string[] | undefined): string {
     'export LC_ALL',
     '(set -o pipefail) 2>/dev/null && set -o pipefail',
     'root_index=$1',
-    'dedupe=$2',
+    'sent_file=$2',
     'shift 2',
     "nl='",
     "'",
-    // Newline paths bypass the line protocol and always carry text.
+    // Sent paths live in shell variables named by device and inode, so a lookup starts no process.
+    // Hard links share a name, so the path must match too; any miss only sends the text again.
     'sent_before() {',
-    '  [ "$dedupe" = 1 ] || return 1',
-    '  case $1 in *"$nl"*) return 1 ;; esac',
-    '  printf "?%s\\n" "$1" >&3 && IFS= read -r answer <&4 && [ "$answer" = 1 ]',
+    '  [ -n "$file_key" ] || return 1',
+    '  eval "[ \\"\\${sent_$file_key-}\\" = \\"\\$1\\" ]"',
     '}',
     'remember_sent() {',
-    '  [ "$dedupe" = 1 ] || return 0',
+    '  [ -n "$file_key" ] || return 0',
+    '  eval "sent_$file_key=\\$1"',
+    '  [ -n "$sent_file" ] || return 0',
+    // A path with a newline can't be one line of the sent list, so later batches send it again.
     '  case $1 in *"$nl"*) return 0 ;; esac',
-    `  printf '+%s\\n' "$1" >&3`,
+    `  printf '%s %s\\n' "$file_key" "$1" >> "$sent_file"`,
     '}',
+    // Earlier batches ran in other shells; load what they sent.
+    'if [ -s "$sent_file" ]; then',
+    '  set -f',
+    '  IFS=$nl',
+    '  for sent_line in $(cat -- "$sent_file"); do',
+    '    eval "sent_${sent_line%% *}=\\${sent_line#* }"',
+    '  done',
+    '  unset IFS',
+    '  set +f',
+    'fi',
     ...nameFilterHelpers,
     'for skill_file do',
     '  directory_path=${skill_file%/*}',
     ...nameFilterBody,
     // No `--`: busybox realpath takes no options, and find paths always start with the absolute root.
     `  canonical_path=$(realpath "$skill_file" 2>/dev/null || printf '%s' "$skill_file")`,
-    `  updated_at=$(stat -c '%Y' -- "$skill_file" 2>/dev/null || true)`,
+    `  file_stats=$(stat -c '%Y %d_%i' -- "$skill_file" "$canonical_path" 2>/dev/null || true)`,
+    '  updated_at=${file_stats%% *}',
+    // The second line is the link target's; its absence leaves no key.
+    '  case $file_stats in *"$nl"*) file_key=${file_stats##* } ;; *) file_key=\'\' ;; esac',
+    "  case $file_key in *[!0-9_]*) file_key='' ;; esac",
     // Roots often link one library: send each file's text once, and empty text for repeats.
     '  if sent_before "$canonical_path"; then',
     "    encoded_markdown=''",
@@ -147,6 +164,9 @@ export function buildWslSkillDiscoveryCommand(
   const lines = [
     'set -u',
     `emit_skill_records=${quoteShellString(buildSkillRecordEmitter(names))}`,
+    // Without a temp file every copy is sent; the parser still reads each row.
+    "sent_file=$(mktemp 2>/dev/null) || sent_file=''",
+    `trap '[ -z "$sent_file" ] || rm -f -- "$sent_file"' EXIT`,
     'scan_root() {',
     '  root_index=$1',
     '  root_path=$2',
@@ -157,42 +177,15 @@ export function buildWslSkillDiscoveryCommand(
     '  fi',
     `  printf '%s\\0%s\\0%s\\0' R "$root_index" 1`,
     // BusyBox find never runs a batched -exec nested in parentheses, so it stays top-level.
-    `  find -L "$root_path" -mindepth 1 -maxdepth "$max_depth" \\( -name '${SKILL_STAGING_GLOB}' -o ${claudeScratchPrune} \\) -prune -o -type f -name 'SKILL.md' -exec /bin/sh -c "$emit_skill_records" sh "$root_index" "$dedupe" {} + 2>/dev/null`,
+    `  find -L "$root_path" -mindepth 1 -maxdepth "$max_depth" \\( -name '${SKILL_STAGING_GLOB}' -o ${claudeScratchPrune} \\) -prune -o -type f -name 'SKILL.md' -exec /bin/sh -c "$emit_skill_records" sh "$root_index" "$sent_file" {} + 2>/dev/null`,
     // An unreadable subtree makes find exit nonzero; the rows it reached still stand.
     '  return 0',
-    '}',
-    'scan_all() {',
-    '  dedupe=$1'
+    '}'
   ]
   roots.forEach((root, index) => {
     const maxDepth = skillFileMaxDepth(root.sourceKind)
-    lines.push(`  scan_root ${index} ${quoteShellString(root.path)} ${maxDepth}`)
+    lines.push(`scan_root ${index} ${quoteShellString(root.path)} ${maxDepth}`)
   })
-  lines.push(
-    '}',
-    // One index across serial find batches. FD 3 carries queries/commits, FD 4 replies.
-    "index_dir=$(mktemp -d 2>/dev/null) || index_dir=''",
-    'if [ -n "$index_dir" ]; then',
-    `  trap 'rm -f -- "$index_dir/requests"; rmdir -- "$index_dir"' EXIT`,
-    '  if command -v awk >/dev/null && mkfifo "$index_dir/requests" 2>/dev/null; then',
-    // mawk otherwise buffers pipe input until it fills a block.
-    `    LC_ALL=C awk -W interactive '`,
-    '      BEGIN { print "ready"; fflush() }',
-    '      /^\\+/ { sent[substr($0, 2)] = 1; next }',
-    '      { print (substr($0, 2) in sent) ? 1 : 0; fflush() }',
-    `    ' <"$index_dir/requests" 2>/dev/null | {`,
-    '      if IFS= read -r ready && [ "$ready" = ready ]; then',
-    '        scan_all 1',
-    '        printf "?done\\n" >&3 && IFS= read -r answer <&4',
-    '      else',
-    '        scan_all 0',
-    '      fi',
-    '    } 3>"$index_dir/requests" 4<&0',
-    '    exit $?',
-    '  fi',
-    'fi',
-    'scan_all 0'
-  )
   return lines.join('\n')
 }
 
@@ -207,8 +200,8 @@ async function executeWslSkillDiscovery(distro: string, script: string): Promise
     timeoutMs: WSL_SCAN_TIMEOUT_MS,
     maxOutputBytes: WSL_SCAN_MAX_OUTPUT_BYTES
   })
-  // A truncated prefix can parse as a complete but smaller inventory.
-  if (result.code !== 0 || result.timedOut || result.outputTruncated) {
+  // Nonzero/timeout must throw: empty stdout would parse as zero installed skills.
+  if (result.code !== 0 || result.timedOut) {
     throw new Error('skill-discovery-wsl-scan-failed')
   }
   return result.stdout
