@@ -23,6 +23,7 @@
     "./scripts/test-runtime/module-cache/vitest-module-cache-resolution-key.ts",
     "../src/main/**/*",
     "../src/cli/runtime/connection/transport.ts",
+    "../src/cli/runtime/connection/local-stream-transport.ts",
     "../src/cli/runtime/connection/types.ts",
     "../src/cli/runtime/connection/runtime-access-denied.ts",
     "../src/cli/runtime/connection/runtime-pid-liveness.ts",

@@ -36,6 +36,7 @@ import {
   RUNTIME_RPC_STAGED_REPLY_CLIENT_CAPABILITY,
   type RuntimeRpcStagedReplyPart
 } from '../../../shared/remote-runtime/rpc/runtime-rpc-staged-reply'
+import { isEndResult } from '../../../shared/remote-runtime/control/remote-runtime-shared-control-protocol'
 import { readRuntimeRpcStagedReply } from '../../../shared/remote-runtime/requests/runtime-rpc-staged-reply-read'
 import { subscribeRemoteRuntimeTransport } from '../../../shared/remote-runtime/requests/remote-runtime-subscription-transport'
 import type {
@@ -131,6 +132,11 @@ export async function subscribeWebSocket<TResult>(
         return
       }
       callbacks.onResponse(response)
+      if (isEndResult(response.result)) {
+        terminated = true
+        handle?.close()
+        callbacks.onClose()
+      }
     },
     onError: (error) => {
       if (terminated) {
@@ -143,6 +149,7 @@ export async function subscribeWebSocket<TResult>(
       if (terminated) {
         return
       }
+      terminated = true
       callbacks.onClose()
     }
   }
