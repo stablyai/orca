@@ -5,6 +5,7 @@ import type { AgentSessionItemResult } from '../../../../../../shared/agent-sess
 import { ItemParams } from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-params'
 import { shortenedAgentJournalItem } from '../../../../../native-chat/agent-session-wire/publication/history/agent-session-item-wire-form'
 import { JOURNAL_ITEM_DETAIL_MAX_BYTES } from '../../../../../native-chat/agent-session-journal/items/journal-item-detail-limit'
+import { isPinnedClaudeChat } from '../../../../../claude-accounts/profiles/routing/claude-account-pins'
 import { defineMethod } from '../../../core'
 import { requireInstalledStructuredHost } from '../creation/structured-agent-session-gate'
 import { projectReceiptDeviceItem } from '../subscriptions/structured-agent-session-receipt-devices'
@@ -35,7 +36,12 @@ export const STRUCTURED_AGENT_SESSION_ITEM_METHODS = [
           JOURNAL_ITEM_DETAIL_MAX_BYTES
         ),
         ...(account?.route === 'managed' && account.accountId
-          ? { launchedAccountId: account.accountId }
+          ? {
+              launchedAccountId: account.accountId,
+              ...(isPinnedClaudeChat(host.deps.store.getRecord(params.sessionId))
+                ? { accountPinned: true as const }
+                : {})
+            }
           : {})
       }
     }
