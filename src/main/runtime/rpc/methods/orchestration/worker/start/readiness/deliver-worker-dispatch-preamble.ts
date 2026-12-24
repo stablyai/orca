@@ -180,6 +180,7 @@ export async function deliverWorkerDispatchPreamble(args: {
       beforeWrite,
       // Its receipt names a withheld Enter, so the coordinator is told why the brief waits.
       withholdSubmitOnDialog: true,
+      refuseComposerDraft: !args.launchedAgent,
       turn
     })
     return { prompt: sent.prompt }
