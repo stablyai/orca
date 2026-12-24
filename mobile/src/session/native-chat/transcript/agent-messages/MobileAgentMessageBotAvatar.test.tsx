@@ -9,8 +9,8 @@ import { workerMailFixture } from '../../../../../../src/shared/agent-session/or
 import type { AgentSenderPublication } from '../../../../../../src/shared/orchestration/mailbox/agent-sender-associations'
 import { folderWorkspaceKey } from '../../../../../../src/shared/workspace/identity/workspace-scope'
 import { makeTestBot } from '../../../../../../src/shared/bots/bot.test-fixture'
-import { phoneBotSchema, type PhoneBot } from '../../../../bots/host-bots-operations'
-import * as hostBotStore from '../../../../bots/host-bot-store'
+import { phoneBotSchema, type PhoneBot } from '../../../../bots/core/host-bots-operations'
+import * as hostBotStore from '../../../../bots/core/host-bot-store'
 import { MobileNativeChatAgentMessageCard } from './MobileNativeChatAgentMessageCard'
 import { MAIL_TILE_AVATAR } from './MobileAgentMailRow'
 import { createMobileAgentSenderStore } from './mobile-agent-sender-store'
@@ -41,7 +41,7 @@ vi.mock('../../../../components/code-presentation/MobileSourceCopyButton', () =>
 vi.mock('../../../../platform/accessibility/use-reduced-motion', () => ({
   useReduceMotion: () => true
 }))
-vi.mock('../../../../bots/MobileBotAvatar', () => ({
+vi.mock('../../../../bots/avatars/MobileBotAvatar', () => ({
   MobileBotAvatar: (props: Record<string, unknown>) => {
     botAvatarRenders++
     return createElement('View', { testID: 'mock-bot-avatar', ...props })

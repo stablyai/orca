@@ -54,7 +54,7 @@ export function requestAgentLaunchTabPublishFromRenderer(
 
 /**
  * The window's side of main's agent launches: tab publication, pane verdicts, drafts and recipes. Each
- * names its tab, so it goes to the window drawing that tab (R4), which may be a tab window. A launch's
+ * names its tab, so it goes to the window drawing that tab, which may be a tab window. A launch's
  * CLI hooks notice, and an account move held for unsent text, name their terminal and go to the
  * window showing it.
  */

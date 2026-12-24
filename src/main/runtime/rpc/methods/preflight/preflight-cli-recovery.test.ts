@@ -8,7 +8,7 @@ import {
   clearGhRateLimitBlock,
   recordGhPrimaryRateLimit
 } from '../../../../git/command-runner/hosted-cli/gh-rate-limit-breaker'
-import * as preflightCommands from '../../../../ipc/preflight/preflight-command-exec'
+import * as preflightCommands from '../../../../preflight/preflight-command-exec'
 import * as keychain from '../../../../macos-keychain/lock-state'
 import { _resetPreflightCache, runPreflightCheck } from '../../../../preflight/agent-detection'
 import {

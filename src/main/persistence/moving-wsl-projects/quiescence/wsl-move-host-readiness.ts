@@ -1,5 +1,5 @@
 /**
- * Readies a distro's WSL host for an automatic move step (D3a), never booting the distro (A1):
+ * Readies a distro's WSL host for an automatic move step, never booting the distro:
  * only a distro the running-distro read confirms gets its host connected, or added for a bridge
  * user who never added one. A failed read proves nothing, so it never counts as stopped.
  */
@@ -15,7 +15,7 @@ export type WslMoveHostReadinessDeps = {
   /** Defaults to the gate's settled read: a distro a link just died in may still be listed. */
   readRunningDistros?: (distro: string) => Promise<WslRunningDistrosRead>
   isHostReady: (distro: string) => boolean
-  /** E11: a Remove that could not prove the server stopped; such a host is never touched. */
+  /** A Remove that could not prove the server stopped; such a host is never touched. */
   removalPending: (distro: string) => boolean | Promise<boolean>
   hasHost: (distro: string) => boolean | Promise<boolean>
   /** The user keeps this host disconnected: an automatic step leaves it so. */

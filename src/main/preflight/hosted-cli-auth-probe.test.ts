@@ -7,7 +7,7 @@ import {
 
 const { execLocal, readLock } = vi.hoisted(() => ({ execLocal: vi.fn(), readLock: vi.fn() }))
 vi.mock('../macos-keychain/lock-state', () => ({ readMacOSKeychainLock: readLock }))
-vi.mock('../ipc/preflight/preflight-command-exec', () => ({
+vi.mock('./preflight-command-exec', () => ({
   execLocalPreflightCommandOrThrow: execLocal,
   execCommandInWslOrThrow: vi.fn()
 }))

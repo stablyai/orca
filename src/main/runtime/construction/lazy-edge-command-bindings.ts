@@ -34,6 +34,7 @@ export const EMULATOR_COMMAND_NAMES = [
   'emulatorTap',
   'emulatorGesture',
   'emulatorType',
+  'emulatorKey',
   'emulatorButton',
   'emulatorRotate',
   'emulatorSyncKeyboardLayout',
@@ -45,13 +46,19 @@ export const EMULATOR_COMMAND_NAMES = [
   'emulatorListSimulators',
   'emulatorAvailability',
   'emulatorListDevices',
+  'emulatorAddFile',
   'emulatorInstall',
   'emulatorLaunch',
   'emulatorPermissions',
   'emulatorAx',
   'emulatorLogcat',
+  'emulatorOpenUrl',
+  'emulatorScreenshot',
+  'emulatorReadCapture',
   'emulatorKill',
   'emulatorShutdown',
+  'emulatorListTabs',
+  'emulatorCloseTab',
   'emulatorExecRaw'
 ] as const satisfies readonly (keyof RuntimeEmulatorCommands)[]
 
