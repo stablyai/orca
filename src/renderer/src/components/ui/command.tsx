@@ -259,7 +259,8 @@ export function CommandList({
 }: React.ComponentProps<typeof CommandPrimitive.List> & {
   /** Glide to the filtered height (cmdk publishes it) instead of jumping. */
   animateHeight?: boolean
-  variant?: 'default' | 'palette'
+  /** `menu` is a list without a search field: it takes focus itself and its highlighted row shows that. */
+  variant?: 'default' | 'palette' | 'menu'
 }) {
   const t = useTranslate()
   const internalRef = React.useRef<HTMLDivElement>(null)
@@ -308,6 +309,7 @@ export function CommandList({
         'max-h-[min(400px,60vh)] overflow-y-auto overflow-x-hidden scrollbar-sleek scroll-pb-4 scroll-pt-4',
         variant === 'palette' &&
           'px-2.5 pb-2.5 pt-2 scroll-pb-2.5 scroll-pt-2 [scrollbar-gutter:stable] [&_[cmdk-list-sizer]]:flow-root',
+        variant === 'menu' && 'py-1 outline-none',
         animateHeight &&
           'h-[min(var(--cmdk-list-height),400px,60vh)] transition-[height] duration-150 ease-out motion-reduce:transition-none',
         className

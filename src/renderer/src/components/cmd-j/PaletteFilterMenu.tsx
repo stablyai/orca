@@ -40,7 +40,7 @@ function CategoryRoot({
   }, [])
 
   return (
-    <CommandList ref={listRef} className="scrollbar-sleek max-h-[280px] py-1 outline-none">
+    <CommandList ref={listRef} variant="menu">
       <CommandGroup>
         {groups.map((group) => {
           const selectedCount = group.selected.length
