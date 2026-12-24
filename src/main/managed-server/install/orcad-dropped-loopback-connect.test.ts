@@ -16,6 +16,9 @@ import { portStillFreeShellFunction } from './orcad-loopback-owner-gone-script'
 const HEADER = '  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid\n'
 const row = (local: string, state: string): string =>
   `   0: ${local} 00000000:0000 ${state} 00000000:00000000 00:00000000 00000000  1000        0 1 1\n`
+// The probe's own connect, still waiting for an answer.
+const OWN_CONNECT =
+  '   9: 0100007F:C350 0100007F:1A90 02 00000001:00000000 01:00000000 00000000  1000        0 1 1\n'
 const V6_ANY = '0'.repeat(32)
 // ::ffff:127.0.0.1 as the kernel prints it.
 const V6_MAPPED = '0000000000000000FFFF00000100007F'
@@ -51,7 +54,7 @@ function stoppedServer(): Host {
     files: {
       [META]: leftoverMetadata,
       '/proc/self/status': 'Name:\tnode\nNSpid:\t77\n',
-      '/proc/net/tcp': `${HEADER}${row('0100007F:1A91', '0A')}${row('0100007F:1A90', '06')}`,
+      '/proc/net/tcp': `${HEADER}${row('0100007F:1A91', '0A')}${row('0100007F:1A90', '06')}${OWN_CONNECT}`,
       '/proc/net/tcp6': HEADER,
       '/proc/1/cmdline': '/sbin/init',
       '/proc/50/cmdline': '/home/u/.orca-remote/orcad-1/orcad\0terminal-daemon'
@@ -160,7 +163,7 @@ describe('a dropped loopback connect to an earlier server', () => {
   const doubts: [string, (host: Host) => void][] = [
     [
       'a listener on 0.0.0.0',
-      (host) => (host.files['/proc/net/tcp'] = HEADER + row('00000000:1A90', '0A'))
+      (host) => (host.files['/proc/net/tcp'] += row('00000000:1A90', '0A'))
     ],
     [
       'a listener on ::',
@@ -172,12 +175,10 @@ describe('a dropped loopback connect to an earlier server', () => {
     ],
     [
       'an open connection without a listener',
-      (host) => (host.files['/proc/net/tcp'] = HEADER + row('0100007F:1A90', '01'))
+      (host) => (host.files['/proc/net/tcp'] += row('0100007F:1A90', '01'))
     ],
-    [
-      'a row it cannot parse',
-      (host) => (host.files['/proc/net/tcp'] = `${HEADER}   0: 0100007F\n`)
-    ],
+    ['a row it cannot parse', (host) => (host.files['/proc/net/tcp'] += '   0: 0100007F\n')],
+    ['tables without its own pending connect', (host) => (host.files['/proc/net/tcp'] = HEADER)],
     ['an empty table', (host) => (host.files['/proc/net/tcp'] = '')],
     ['no IPv4 table', (host) => delete host.files['/proc/net/tcp']],
     [
@@ -204,11 +205,14 @@ describe('a dropped loopback connect to an earlier server', () => {
   })
 })
 
-describe.skipIf(process.platform === 'win32')('a compiled server that answers UNKNOWN', () => {
+describe.skipIf(process.platform === 'win32')("a compiled server's own answer", () => {
   const dirs: string[] = []
   afterEach(async () => await removeTempDirs(dirs.splice(0)))
 
-  it('is asked again with the script', () => {
+  it.each([
+    ['UNKNOWN', 'REFUSED'],
+    ['BUSY', 'BUSY']
+  ])('%s leads to %s when the script says REFUSED', (compiled, answer) => {
     const dir = nodeFs.mkdtempSync(path.join(tmpdir(), 'orcad-aot-probe-'))
     dirs.push(dir)
     nodeFs.writeFileSync(path.join(dir, '.aot'), '1')
@@ -216,7 +220,7 @@ describe.skipIf(process.platform === 'win32')('a compiled server that answers UN
     const runtime = path.join(dir, 'orcad')
     nodeFs.writeFileSync(
       runtime,
-      '#!/bin/sh\ncase "$2" in cross-ns-socket-probe) echo UNKNOWN;; run-script) echo REFUSED;; esac\n',
+      `#!/bin/sh\ncase "$2" in cross-ns-socket-probe) echo ${compiled};; run-script) echo REFUSED;; esac\n`,
       { mode: 0o755 }
     )
     const command = posixCrossNamespaceDeadProbeCommand(
@@ -231,7 +235,7 @@ describe.skipIf(process.platform === 'win32')('a compiled server that answers UN
       ['-c', `pick() { orcad_runtime='${runtime}'; }; ${command}`],
       { encoding: 'utf8' }
     )
-    expect(stdout).toBe('REFUSED\n')
+    expect(stdout).toBe(`${answer}\n`)
   })
 })
 
