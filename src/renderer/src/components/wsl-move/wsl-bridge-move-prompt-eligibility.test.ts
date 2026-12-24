@@ -55,6 +55,22 @@ describe('wslBridgeMovePrompts', () => {
     ).toEqual([{ distro: 'Ubuntu', projects: 3 }])
   })
 
+  it('counts a project whose worktrees are on a drive mapped into its distro', () => {
+    const project = {
+      ...repo('r1', '\\\\wsl.localhost\\Ubuntu\\home\\u\\a'),
+      worktreeBasePath: 'W:\\trees'
+    }
+    expect(
+      wslBridgeMovePrompts(
+        input({
+          repos: [project],
+          folders: [],
+          mappedDrives: [{ letter: 'W', share: '\\\\wsl.localhost\\Ubuntu' }]
+        })
+      )
+    ).toEqual([{ distro: 'Ubuntu', projects: 1 }])
+  })
+
   it('stays hidden for a distro that is neither running nor just opened', () => {
     expect(
       wslBridgeMovePrompts(

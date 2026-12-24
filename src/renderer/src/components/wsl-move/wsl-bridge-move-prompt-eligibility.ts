@@ -46,6 +46,8 @@ export type WslBridgeMovePromptInput = {
   /** Keys (see `wslMoveOrchestratorDistroKey`) of distros whose project the user opened this session. */
   openedDistros: ReadonlySet<string>
   now: number
+  /** The drives its projects' folders sit on that map into a distro. */
+  mappedDrives?: readonly WslMappedDrive[]
 }
 
 export type WslBridgeMovePrompt = { distro: string; projects: number }
@@ -203,7 +205,7 @@ export function wslBridgeMovePrompts(input: WslBridgeMovePromptInput): WslBridge
         .filter((status) => wslMoveOrchestratorDistroKey(status.distro) === key)
         .map((status) => toRuntimeExecutionHostId(status.environmentId))
     )
-    const projects = wslBridgeMovableProjectCount(input, distro, hostIds)
+    const projects = wslBridgeMovableProjectCount(input, distro, hostIds, input.mappedDrives)
     if (projects > 0) {
       prompts.push({ distro, projects })
     }

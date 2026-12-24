@@ -10,15 +10,19 @@ import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-rec
 import type { WslMoveOrchestratorUserAction } from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
 import {
   wslBridgeChoiceRecorded,
+  wslBridgeDistros,
   wslBridgeMovePrompts,
-  type WslBridgeMovePrompt
+  type WslBridgeMovePrompt,
+  type WslBridgeMovePromptInput
 } from './wsl-bridge-move-prompt-eligibility'
 import { useWslBridgeOpenedDistros } from './wsl-bridge-opened-distros'
 import { useWslMoveOrchestratorStatus } from './wsl-move-orchestrator-status'
+import { useWslMoveProjectDrives } from './use-wsl-move-project-drives'
 import { useHoldWslSidebarAsk } from './wsl-sidebar-ask-order'
 import { moveWslBridgeDistro } from './wsl-bridge-move-distro'
 
 const EMPTY_LEGACY_IDS: readonly string[] = []
+const NO_REPOS: WslBridgeMovePromptInput['repos'] = []
 
 async function recordChoice(
   distro: string,
@@ -136,6 +140,15 @@ export function useWslBridgeMovePrompts(enabled: boolean): WslBridgeMovePrompt[]
   const opened = useWslBridgeOpenedDistros((s) => s.opened)
   const openedAt = useWslBridgeOpenedDistros((s) => s.openedAt)
   const [mountedAt] = useState(() => Date.now())
+  // Without a project in a distro no drive changes the answer, so main isn't asked.
+  const asksDrives = useMemo(
+    () => enabled && wslBridgeDistros({ repos, folders: folders ?? [], settings: null }).size > 0,
+    [enabled, repos, folders]
+  )
+  const mappedDrives = useWslMoveProjectDrives(
+    asksDrives ? repos : NO_REPOS,
+    asksDrives ? folders : null
+  )
   return useMemo(
     () =>
       wslBridgeMovePrompts({
@@ -147,7 +160,8 @@ export function useWslBridgeMovePrompts(enabled: boolean): WslBridgeMovePrompt[]
         settings: { wslDriveLegacyGitRepoIds: legacyIds },
         hostStatuses: Object.values(statuses),
         openedDistros: opened,
-        now: Math.max(mountedAt, openedAt)
+        now: Math.max(mountedAt, openedAt),
+        mappedDrives
       }),
     [
       enabled,
@@ -159,7 +173,8 @@ export function useWslBridgeMovePrompts(enabled: boolean): WslBridgeMovePrompt[]
       statuses,
       opened,
       mountedAt,
-      openedAt
+      openedAt,
+      mappedDrives
     ]
   )
 }
