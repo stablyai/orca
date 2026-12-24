@@ -100,7 +100,9 @@ export class RpcDispatcher {
         await featureWait
       }
       options?.beforeInvoke?.()
-      return successResponse(request.id, meta, await this.invokeUnary(admission, options))
+      const invocation = this.invokeUnary(admission, options)
+      const result = await trackOrchestrationRequest(request.method, invocation)
+      return successResponse(request.id, meta, result)
     } catch (error) {
       options?.onHandlerError?.(error)
       if (probeEmulator) {
@@ -154,7 +156,8 @@ export class RpcDispatcher {
 
     if (!isStreamingMethod(method)) {
       try {
-        const result = await this.invokeUnary({ method, request, params, caller }, options)
+        const invocation = this.invokeUnary({ method, request, params, caller }, options)
+        const result = await trackOrchestrationRequest(request.method, invocation)
         reply(successResponse(request.id, meta, result))
       } catch (error) {
         reply(mapDispatcherError(request, meta, error))
@@ -208,14 +211,7 @@ export class RpcDispatcher {
     return loadPending ? loadPending.then(runAdmit) : runAdmit()
   }
 
-  private invokeUnary(
-    call: AdmittedUnaryCall,
-    options?: RpcDispatchStreamingOptions
-  ): Promise<unknown> {
-    return trackOrchestrationRequest(call.request.method, this.runUnary(call, options))
-  }
-
-  private async runUnary(
+  private async invokeUnary(
     { request, method, params, caller }: AdmittedUnaryCall,
     options: RpcDispatchStreamingOptions | undefined
   ): Promise<unknown> {

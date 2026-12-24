@@ -4,14 +4,9 @@ export function hasPendingOrchestrationRequests(): boolean {
   return pendingRequests > 0
 }
 
-// An automatic restart drops the reply even when the worker itself survives.
+// `check` and `ask` are left out: a cut wait leaves its mail saved, and a waiter that loops would hold updates off forever.
 export function trackOrchestrationRequest<T>(method: string, result: Promise<T>): Promise<T> {
-  if (
-    method !== 'orchestration.check' &&
-    method !== 'orchestration.ask' &&
-    method !== 'orchestration.workerStart' &&
-    method !== 'orchestration.dispatch'
-  ) {
+  if (method !== 'orchestration.workerStart' && method !== 'orchestration.dispatch') {
     return result
   }
   pendingRequests++
