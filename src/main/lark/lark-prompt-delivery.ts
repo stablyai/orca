@@ -26,7 +26,7 @@ import {
   type LarkCardText
 } from './lark-card-words'
 import { larkMentionText } from './lark-mentions'
-import { truncateUtf8 } from './lark-progress-cards'
+import { escapeCardMarkdown, truncateUtf8 } from './lark-progress-cards'
 import { larkReplyAccount } from './lark-message-text'
 import { noteLarkRequest } from './lark-own-answers'
 import type { LarkRestClient } from './lark-rest-client'
@@ -38,11 +38,9 @@ export async function postLarkPromptCard(
   target: LarkDeliveryTarget,
   externalId: string,
   prompt: ConnectorPrompt,
-  replyInThreadDisabled: Set<string>
+  replyInThreadDisabled: Set<string>,
+  note?: LarkCardText
 ): Promise<LarkPendingPrompt | null> {
-  if (prompt.kind === 'unsupported') {
-    return null
-  }
   // Outside a DM an Orca-raised prompt shows neither its text nor its option labels.
   if (prompt.raisedBy === 'orca' && target.isGroup) {
     await deliverLarkMessage(
@@ -53,6 +51,19 @@ export async function postLarkPromptCard(
       { replyInThreadDisabled }
     )
     return null
+  }
+  if (prompt.kind === 'unsupported') {
+    const { plain } = await larkMentionText(client, target, prompt.text ?? '')
+    // Line starts too: a "1." or "-" makes a list, which joins the option lines under it.
+    const question = escapeCardMarkdown(plain).replace(
+      /^([ \t]*(?:\d+(?=[.)])|(?=[-+#=|])))/gm,
+      '$1\\'
+    )
+    const note = larkCardText((words) =>
+      question ? words.answerInOrca : `${words.needsAttention}\n\n${words.answerInOrca}`
+    )
+    const asked: ConnectorPrompt = { ...prompt, kind: 'question', question, options: [] }
+    return postLarkPromptCard(client, target, externalId, asked, replyInThreadDisabled, note)
   }
   const title: string | LarkCardText =
     prompt.kind === 'approval'
@@ -68,6 +79,7 @@ export async function postLarkPromptCard(
     kind: prompt.kind,
     title,
     body,
+    note,
     options: prompt.options.map((opt) => ({
       ...opt,
       style:

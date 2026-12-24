@@ -114,6 +114,8 @@ export function buildPromptCard(input: {
   kind: 'approval' | 'question'
   title: string | LarkCardText
   body: string
+  /** Orca's own line under the body. */
+  note?: LarkCardText
   options: readonly LarkCardButtonOption[]
 }): LarkCard2 {
   const title = clipTitle(input.title)
@@ -144,6 +146,9 @@ export function buildPromptCard(input: {
     const elements: Record<string, unknown>[] = bodyText.trim()
       ? [{ tag: 'markdown', content: bodyText }]
       : []
+    if (input.note) {
+      elements.push({ tag: 'markdown', ...input.note })
+    }
     input.options.forEach((option, index) => {
       elements.push({
         tag: 'button',
