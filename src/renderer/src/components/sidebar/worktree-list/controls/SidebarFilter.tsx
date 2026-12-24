@@ -46,6 +46,9 @@ import { withoutHiddenRepos } from '../../../../../../shared/project/catalog/hid
 const getAppStoreState = (): ReturnType<typeof useAppStore.getState> => useAppStore.getState()
 const EMPTY_STRING_SET: ReadonlySet<string> = new Set()
 
+const isPlainKey = (event: React.KeyboardEvent, key: string): boolean =>
+  event.key === key && !(event.shiftKey || event.ctrlKey || event.altKey || event.metaKey)
+
 const lastSwitchIn = (menu: Element | null): HTMLElement | undefined =>
   Array.from(menu?.querySelectorAll<HTMLElement>('[role="menuitemcheckbox"]') ?? []).at(-1)
 
@@ -186,7 +189,10 @@ const SidebarFilter = React.memo(function SidebarFilter({
         sideOffset={8}
         className="w-72"
         onKeyDown={(event) => {
-          if (event.key === 'ArrowDown' && event.target === lastSwitchIn(event.currentTarget)) {
+          if (
+            isPlainKey(event, 'ArrowDown') &&
+            event.target === lastSwitchIn(event.currentTarget)
+          ) {
             event.currentTarget.querySelector('input')?.focus()
           }
         }}
@@ -304,8 +310,8 @@ const SidebarFilter = React.memo(function SidebarFilter({
                 }}
                 onKeyDown={(event) => {
                   event.stopPropagation()
-                  // Search takes focus on open, so Arrow Up is the way to the switches above it.
-                  if (event.key === 'ArrowUp') {
+                  // The only keyboard way to the switches above; elsewhere in the text Arrow Up moves the caret.
+                  if (isPlainKey(event, 'ArrowUp') && event.currentTarget.selectionEnd === 0) {
                     event.preventDefault()
                     lastSwitchIn(event.currentTarget.closest('[role="menu"]'))?.focus()
                   }
