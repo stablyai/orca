@@ -119,7 +119,10 @@ export function resolveUnattendedSetupLaunch(
   }
   const trustedHooks = trust?.trustedOrcaHooks
   if (trustedHooks) {
-    if (canUseRepoWideTrust(trustedHooks, trust?.repos ?? [repo], repo.id)) {
+    if (
+      repo.hookSettings?.setupTrustPolicy !== 'per-version' &&
+      canUseRepoWideTrust(trustedHooks, trust?.repos ?? [repo], repo.id, { scriptKind: 'setup' })
+    ) {
       return { decision: 'run' }
     }
     const approvedSetupHashes = approvedOrcaHookContentHashes(trustedHooks, repo.id, 'setup')

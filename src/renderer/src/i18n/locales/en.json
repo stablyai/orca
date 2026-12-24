@@ -26397,7 +26397,6 @@
         "folderArchiveFieldDescription": "Runs before a workspace is removed.",
         "orcaYamlApprovalTitle": "orca.yaml scripts",
         "orcaYamlApprovalDescription": "Approve shared repository scripts to run without prompting.",
-        "orcaYamlApproved": "Approved",
         "orcaYamlApprovalUnavailable": "Server approval unavailable",
         "orcaYamlNeedsApproval": "Needs approval",
         "approveOrcaYaml": "Approve",
@@ -26407,8 +26406,13 @@
         "keywordApprove": "approve",
         "keywordApproval": "approval",
         "keywordTrust": "trust",
+        "keywordVersion": "version",
         "keywordRevoke": "revoke",
-        "orcaYamlPartiallyApproved": "Partially approved"
+        "orcaYamlAlwaysTrusted": "Always trusted",
+        "orcaYamlTrustedVersion": "Trusted version",
+        "orcaYamlPartiallyApproved": "Partially approved",
+        "setupTrustPolicyTitle": "Ask again when orca.yaml setup changes",
+        "setupTrustPolicyDescription": "Trust only the exact setup script version you approved, and prompt again when a branch changes it."
       },
       "workspaceCleanup": {
         "title": "Workspace Cleanup",
@@ -28880,7 +28884,9 @@
       "branchSetupScript": "Branch's setup script",
       "runOnce": "Run once",
       "alwaysTrust": "Always trust",
-      "alwaysTrustScope": "Always trust runs future <code>orca.yaml</code> changes in <repo/> without asking."
+      "alwaysTrustScope": "Always trust runs future <code>orca.yaml</code> changes in <repo/> without asking.",
+      "trustVersion": "Trust this version",
+      "trustVersionScope": "Trust this version runs matching <code>orca.yaml</code> setup in <repo/> without asking, and asks again if it changes."
     },
     "archiveTrust": {
       "deletedApproveTitle": "Approve archive script from {{repo}}?",

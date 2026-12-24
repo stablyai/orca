@@ -73,7 +73,10 @@ export function sharedSetupLacksApproval(
   }
   const trustedHooks = trust?.trustedOrcaHooks
   if (trustedHooks) {
-    if (canUseRepoWideTrust(trustedHooks, trust?.repos ?? [repo], repo.id)) {
+    if (
+      repo.hookSettings?.setupTrustPolicy !== 'per-version' &&
+      canUseRepoWideTrust(trustedHooks, trust?.repos ?? [repo], repo.id, { scriptKind: 'setup' })
+    ) {
       return false
     }
     const contentHash = hashOrcaHookTrustContent(scriptContent)

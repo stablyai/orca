@@ -16070,11 +16070,11 @@
             "a1f2c8d901": "表示"
           },
           "SourceControl": {
+            "1406954883": "すべてのメモをクリア…",
             "memberPushSkipped": "ローカルにコミットしました。別の操作が進行中です。完了してからプッシュしてください。",
             "memberReviewChanged": "リポジトリに変更がありました。表示を更新し、変更内容を確認してからもう一度お試しください。",
             "incompleteTaskIndex": "ソース管理ですべての変更を表示できません。変更を減らし、表示を更新してからコミットしてください。",
             "createPrIntentReviewStaged": "ステージ済みの変更を確認してから、「PR を作成」または「MR を作成」を再試行してください。",
-            "1406954883": "すべてのメモをクリア…",
             "conflictsSection": "競合",
             "cc05b2d088": "ファイルエクスプローラーで開く",
             "03194cfff4": "ここで開いた競合から派生したローカルセッション状態。",
@@ -25122,7 +25122,6 @@
         "keywordTrust": "信頼",
         "orcaYamlApprovalDescription": "リポジトリで共有されているスクリプトを承認して、確認を求めずに実行できるようにします。",
         "orcaYamlApprovalTitle": "orca.yaml のスクリプト",
-        "orcaYamlApproved": "承認済み",
         "orcaYamlApprovalUnavailable": "サーバーの承認状態を取得できません",
         "orcaYamlNeedsApproval": "承認が必要",
         "revokeOrcaYamlApproval": "承認を取り消す",
