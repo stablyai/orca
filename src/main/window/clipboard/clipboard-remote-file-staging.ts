@@ -3,9 +3,9 @@ import { join } from 'node:path'
 import {
   ensureOwnedTempStagingRoot,
   getOwnedTempStagingRoot,
-  isMissingPathError,
   sweepExpiredOwnedDirectories
 } from '../../filesystem/owned-temp-staging-root'
+import { isFileMissing } from '../../../shared/errors/errno-code'
 
 const REMOTE_CLIPBOARD_STAGING_ROOT_NAME = 'orca-clipboard-files'
 const REMOTE_CLIPBOARD_LEGACY_PREFIX = 'orca-clipboard-file-'
@@ -63,7 +63,7 @@ export async function cleanupLegacyRemoteClipboardStaging(
     await access(markerPath)
     return
   } catch (error) {
-    if (!isMissingPathError(error)) {
+    if (!isFileMissing(error)) {
       return
     }
   }

@@ -26,6 +26,7 @@ import {
   readProcessedHealThreads,
   type ProcessedHealThreads
 } from './codex-session-index-heal-ledger-read'
+import { isFileMissing } from '../../../../shared/errors/errno-code'
 
 const UNICODE_ESCAPE_BYTES = Buffer.from('\\u')
 const TARGET_BYTES = Buffer.from('target')
@@ -210,15 +211,11 @@ export async function readAuditLogSize(auditLogPath: string): Promise<number> {
   try {
     return (await stat(auditLogPath)).size
   } catch (error) {
-    if (!isNotFoundError(error)) {
+    if (!isFileMissing(error)) {
       throw error
     }
     return 0
   }
-}
-
-function isNotFoundError(error: unknown): boolean {
-  return (error as NodeJS.ErrnoException | null)?.code === 'ENOENT'
 }
 
 export async function isHealMarkerCurrent(
