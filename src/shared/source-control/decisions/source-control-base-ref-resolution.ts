@@ -1,5 +1,4 @@
 import type { GitUpstreamStatus } from '../../git/status/git-status-types'
-import { preferRemoteTrackingCompareBase } from '../../worktree/base-refs/base-ref'
 
 export function resolveSourceControlBaseRef(input: {
   worktreeBaseRef?: string | null
@@ -16,8 +15,7 @@ export function resolveSourceControlBaseRef(input: {
   if (worktreeBaseRef && isFullGitCommitOid(worktreeBaseRef) && hasReviewBaseRefName) {
     return reviewBaseRef
   }
-  const repoOrDefault = input.repoBaseRef?.trim() || input.defaultBaseRef?.trim() || null
-  return preferRemoteTrackingCompareBase(worktreeBaseRef, repoOrDefault)
+  return worktreeBaseRef || input.repoBaseRef?.trim() || input.defaultBaseRef?.trim() || null
 }
 
 // Upstream comparison can differ from the PR/rebase target; fall back to effectiveBaseRef when unavailable.
@@ -31,7 +29,7 @@ export function resolveSourceControlCompareBaseRef(input: {
   if (!input.enabled) {
     return input.fallbackBaseRef?.trim() || null
   }
-  const pinned = preferRemoteTrackingCompareBase(input.worktreeBaseRef, input.repoBaseRef)
+  const pinned = input.worktreeBaseRef?.trim() || input.repoBaseRef?.trim()
   if (pinned) {
     return pinned
   }

@@ -3,7 +3,7 @@ import type {
   GitBranchCompareSummary
 } from '../../../../shared/git/diff/git-diff-compare-types'
 import { readBranchCompareHead } from '../../../../shared/git/branches/git-branch-compare-head'
-import { resolveBranchCompareBaseRef } from '../../../../shared/worktree/base-refs/base-ref'
+import { resolveWorktreeAddBaseRef } from '../../../../shared/worktree/base-refs/base-ref'
 import type { GitRuntimeOptions } from '../../command-runner/git-runtime-options'
 import { resolveWorktreeBaseCommitOid } from '../../worktrees/creation/worktree-base-ref-probe'
 import { loadBranchChangesThroughCache } from './branch-change-list-cache'
@@ -19,6 +19,12 @@ import {
   resolveMergeBase,
   resolveRefOid
 } from './compare-ref-oids'
+import {
+  isLocalBranchRef,
+  readLocalCompareBase,
+  resolveLocalCompareBaseOid,
+  type LocalCompareBase
+} from './local-compare-base'
 
 const BRANCH_COMPARE_FAILED_MESSAGE = 'Failed to load branch compare'
 
@@ -45,25 +51,26 @@ export async function getBranchCompare(
 
   // Never rejects; read alongside ref resolution so cache hits add no latency.
   const pairScopePromise = readCommitPairScope(worktreePath, options)
-  // Reuse peeled commit OIDs only for branch refs; remote-tracking refs may hold annotated tags.
-  const reusableProbedOidByRef = new Map<string, string>()
+  let localBase: LocalCompareBase | null = null
   const { compareRef, headOidResult, baseOidResult } = await readBranchCompareHead({
     readCompareRef: () => resolveCompareRef(worktreePath, options),
     resolveBaseRef: () =>
-      // Why: a stale local default must not beat origin/<branch> when that ref exists.
-      resolveBranchCompareBaseRef(baseRef, async (qualifiedRef) => {
-        const oid = await resolveWorktreeBaseCommitOid(worktreePath, qualifiedRef, options)
-        if (oid !== null && qualifiedRef.startsWith('refs/heads/')) {
-          reusableProbedOidByRef.set(qualifiedRef, oid)
+      // Short remote names can collide with local branches; resolve the qualified ref.
+      resolveWorktreeAddBaseRef(baseRef, async (qualifiedRef) => {
+        if (!isLocalBranchRef(qualifiedRef)) {
+          return (await resolveWorktreeBaseCommitOid(worktreePath, qualifiedRef, options)) !== null
         }
-        return oid !== null
+        localBase = await readLocalCompareBase(worktreePath, qualifiedRef, options)
+        return localBase !== null
       }),
     readHeadOid: () => resolveRefOid(worktreePath, 'HEAD', options),
-    readBaseOid: (ref) => {
-      const reusableOid = reusableProbedOidByRef.get(ref)
-      return reusableOid === undefined
-        ? resolveRefOid(worktreePath, ref, options)
-        : Promise.resolve(reusableOid)
+    readBaseOid: async (ref) => {
+      if (isLocalBranchRef(ref)) {
+        localBase ??= await readLocalCompareBase(worktreePath, ref, options)
+      }
+      return localBase
+        ? resolveLocalCompareBaseOid(worktreePath, localBase, pairScopePromise, options)
+        : resolveRefOid(worktreePath, ref, options)
     }
   })
   summary.compareRef = compareRef

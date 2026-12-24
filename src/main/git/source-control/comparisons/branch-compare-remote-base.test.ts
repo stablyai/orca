@@ -1,102 +1,82 @@
 import { execFileSync } from 'node:child_process'
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import * as path from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { getBranchCompare } from './branch-compare'
 
-const tempRoots: string[] = []
+let repo: string
 
-function git(cwd: string, args: string[]): string {
-  return execFileSync('git', args, { cwd, encoding: 'utf8' })
+function git(...args: string[]): void {
+  execFileSync('git', args, { cwd: repo })
 }
 
-afterEach(async () => {
-  await Promise.all(tempRoots.splice(0).map((root) => rm(root, { recursive: true, force: true })))
+async function commitFile(name: string): Promise<void> {
+  await writeFile(path.join(repo, name), `${name}\n`)
+  git('add', name)
+  git('commit', '-q', '-m', name)
+}
+
+async function compareAgainst(baseRef: string) {
+  const { summary, entries } = await getBranchCompare(repo, baseRef)
+  return {
+    status: summary.status,
+    ahead: summary.commitsAhead,
+    behind: summary.commitsBehind,
+    paths: entries.map((entry) => entry.path).sort()
+  }
+}
+
+beforeEach(async () => {
+  repo = await mkdtemp(path.join(tmpdir(), 'orca-branch-compare-local-base-'))
+  git('init', '-q')
+  git('config', 'user.email', 'test@example.com')
+  git('config', 'user.name', 'Test User')
+  git('config', 'commit.gpgSign', 'false')
 })
 
-describe('getBranchCompare with a stale local base', () => {
-  it('lists the feature commits vs origin/master when local master is stale', async () => {
-    const root = await mkdtemp(path.join(tmpdir(), 'orca-branch-compare-stale-master-'))
-    tempRoots.push(root)
-    const repo = path.join(root, 'repo')
-    execFileSync('git', ['init', '-q', repo])
-    git(repo, ['symbolic-ref', 'HEAD', 'refs/heads/master'])
-    git(repo, ['config', 'user.email', 'test@example.com'])
-    git(repo, ['config', 'user.name', 'Test User'])
-    git(repo, ['config', 'commit.gpgSign', 'false'])
+afterEach(async () => {
+  await rm(repo, { recursive: true, force: true })
+})
 
-    async function commitFile(relativePath: string, message: string): Promise<void> {
-      const target = path.join(repo, relativePath)
-      await mkdir(path.dirname(target), { recursive: true })
-      await writeFile(target, `${message}\n`)
-      git(repo, ['add', relativePath])
-      git(repo, ['commit', '-q', '-m', message])
-    }
+describe('getBranchCompare against a local base branch', () => {
+  it.each(['master', 'release/24'])('ignores commits a stale local %s is missing', async (base) => {
+    git('checkout', '-q', '-b', base)
+    await commitFile('base.txt')
+    git('checkout', '-q', '-b', 'feature')
+    await commitFile('teammate.txt')
+    git('update-ref', `refs/remotes/origin/${base}`, 'HEAD')
+    await commitFile('feature.txt')
 
-    await commitFile('base.txt', 'base')
-    for (let index = 1; index <= 5; index += 1) {
-      await commitFile(`stale-${index}.txt`, `stale ${index}`)
-    }
-    git(repo, ['update-ref', 'refs/remotes/origin/master', 'HEAD'])
-    git(repo, ['reset', '--hard', '--quiet', 'HEAD~5'])
-    git(repo, ['checkout', '-q', '-b', 'feature', 'refs/remotes/origin/master'])
-    await commitFile('feature-1.txt', 'feature 1')
-    await commitFile('feature-2.txt', 'feature 2')
+    const featureOnly = { status: 'ready', ahead: 1, behind: 0, paths: ['feature.txt'] }
+    await expect(compareAgainst(base)).resolves.toEqual(featureOnly)
+    await expect(compareAgainst(`refs/heads/${base}`)).resolves.toEqual(featureOnly)
 
-    const originMaster = await getBranchCompare(repo, 'origin/master')
-    const localMaster = await getBranchCompare(repo, 'master')
-    const qualifiedLocal = await getBranchCompare(repo, 'refs/heads/master')
-
-    for (const result of [originMaster, localMaster, qualifiedLocal]) {
-      expect(result.summary.status).toBe('ready')
-      expect(result.summary.commitsAhead).toBe(2)
-      expect(result.entries.map((entry) => entry.path).sort()).toEqual([
-        'feature-1.txt',
-        'feature-2.txt'
-      ])
-    }
-
-    git(repo, ['update-ref', '-d', 'refs/remotes/origin/master'])
-    const missingOrigin = await getBranchCompare(repo, 'master')
-    expect(missingOrigin.summary.status).toBe('ready')
-    expect(missingOrigin.summary.commitsAhead).toBe(7)
-    expect(missingOrigin.entries).toHaveLength(7)
+    git('update-ref', '-d', `refs/remotes/origin/${base}`)
+    await expect(compareAgainst(base)).resolves.toEqual({
+      status: 'ready',
+      ahead: 2,
+      behind: 0,
+      paths: ['feature.txt', 'teammate.txt']
+    })
   })
 
-  it('compares a slash-local release/24 base against origin/release/24', async () => {
-    const root = await mkdtemp(path.join(tmpdir(), 'orca-branch-compare-slash-local-'))
-    tempRoots.push(root)
-    const repo = path.join(root, 'repo')
-    execFileSync('git', ['init', '-q', repo])
-    git(repo, ['symbolic-ref', 'HEAD', 'refs/heads/master'])
-    git(repo, ['config', 'user.email', 'test@example.com'])
-    git(repo, ['config', 'user.name', 'Test User'])
-    git(repo, ['config', 'commit.gpgSign', 'false'])
+  it('keeps a local base that has commits origin lacks', async () => {
+    git('checkout', '-q', '-b', 'parent')
+    await commitFile('base.txt')
+    git('checkout', '-q', '-b', 'pushed')
+    await commitFile('teammate.txt')
+    git('update-ref', 'refs/remotes/origin/parent', 'HEAD')
+    git('checkout', '-q', 'parent')
+    await commitFile('unpushed.txt')
+    git('checkout', '-q', '-b', 'stacked')
+    await commitFile('stacked.txt')
 
-    async function commitFile(relativePath: string, message: string): Promise<void> {
-      const target = path.join(repo, relativePath)
-      await mkdir(path.dirname(target), { recursive: true })
-      await writeFile(target, `${message}\n`)
-      git(repo, ['add', relativePath])
-      git(repo, ['commit', '-q', '-m', message])
-    }
-
-    await commitFile('base.txt', 'base')
-    git(repo, ['branch', 'release/24'])
-    git(repo, ['update-ref', 'refs/remotes/origin/release/24', 'HEAD'])
-    git(repo, ['checkout', '-q', 'release/24'])
-    await commitFile('stale.txt', 'stale local')
-    git(repo, ['checkout', '-q', '-b', 'feature', 'refs/remotes/origin/release/24'])
-    await commitFile('feature-1.txt', 'feature 1')
-
-    const compared = await getBranchCompare(repo, 'release/24')
-    const originOid = git(repo, ['rev-parse', 'refs/remotes/origin/release/24']).trim()
-    expect(compared.summary).toMatchObject({
-      baseOid: originOid,
-      commitsAhead: 1,
-      status: 'ready'
+    await expect(compareAgainst('parent')).resolves.toEqual({
+      status: 'ready',
+      ahead: 1,
+      behind: 0,
+      paths: ['stacked.txt']
     })
-    expect(compared.entries.map((entry) => entry.path)).toEqual(['feature-1.txt'])
   })
 })
