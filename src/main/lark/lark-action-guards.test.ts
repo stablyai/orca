@@ -625,6 +625,7 @@ describe('lark action review guards', () => {
       'reply.md',
       'report.txt'
     ])
+    expect(client.uploadFile.mock.calls[0]?.[0]?.bytes).toEqual(Buffer.from(big))
     expect(sent.map((entry) => entry.msgType)).toEqual(['file', 'interactive', 'file'])
     expect(Buffer.byteLength(JSON.stringify(sent[1]?.content), 'utf-8')).toBeLessThanOrEqual(
       24 * 1024
