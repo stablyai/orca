@@ -232,7 +232,7 @@ export async function registerCoreHandlers(
       registerNonWindowsWslIpcStubs()
     }
     installProjectRuntimeGitRouter(store)
-    registerLazyEphemeralVmHandlers(store, async () => {
+    registerLazyEphemeralVmHandlers(store, runtime, async () => {
       const existing = resolvePluginService()
       if (existing) {
         return existing

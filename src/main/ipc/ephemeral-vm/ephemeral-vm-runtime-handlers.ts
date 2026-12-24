@@ -1,6 +1,7 @@
 import { app, BrowserWindow, ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import type { Store } from '../../persistence/loading-store/store'
+import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { listCredentialLikeEnvNames } from '../../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipe-env'
 import {
   listEphemeralVmRuntimes,
@@ -15,8 +16,15 @@ import type {
   EphemeralVmCleanupOwner,
   EphemeralVmRuntimeRecord
 } from '../../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtimes'
-import { cleanupOwnedEphemeralVmRuntime } from '../../ephemeral-vm/owned-runtime-cleanup'
-import { stopEphemeralVmRuntimeCleanup } from '../../ephemeral-vm/runtime-cleanup-control'
+import {
+  assertEphemeralVmCleanupAllowed,
+  cleanupOwnedEphemeralVmRuntime,
+  stoppedCleanup
+} from '../../ephemeral-vm/owned-runtime-cleanup'
+import {
+  queueEphemeralVmRuntimeCleanup,
+  stopEphemeralVmRuntimeCleanup
+} from '../../ephemeral-vm/runtime-cleanup-control'
 import {
   buildEphemeralVmRecipeCleanupCommand,
   buildEphemeralVmRecipeCleanupPayload
@@ -115,7 +123,8 @@ function registerPendingVmCheckoutHandlers(ipc: IpcHandleRegistrar): void {
 
 export function registerEphemeralVmRuntimeHandlers(
   store: Store,
-  ipc: IpcHandleRegistrar = ipcMain
+  ipc: IpcHandleRegistrar,
+  runtime: OrcaRuntimeService
 ): void {
   registerPendingVmCheckoutHandlers(ipc)
   if (ipc === ipcMain) {
@@ -151,18 +160,37 @@ export function registerEphemeralVmRuntimeHandlers(
     }
   )
 
+  const requireRuntime = (userDataPath: string, runtimeId: string): EphemeralVmRuntimeRecord => {
+    const record = listEphemeralVmRuntimes(userDataPath).find((entry) => entry.id === runtimeId)
+    if (!record) {
+      throw new Error(`Unknown ephemeral VM runtime: ${runtimeId}`)
+    }
+    return record
+  }
+
   ipc.handle(
     'ephemeralVm:cleanup',
     async (
       _event,
-      args: { runtimeId: string; owner?: EphemeralVmCleanupOwner }
+      { runtimeId, owner }: { runtimeId: string; owner?: EphemeralVmCleanupOwner }
     ): Promise<EphemeralVmRuntimeRecord> => {
-      return cleanupOwnedEphemeralVmRuntime(
-        store,
-        app.getPath('userData'),
-        args.runtimeId,
-        args.owner
-      )
+      const userDataPath = app.getPath('userData')
+      const record = requireRuntime(userDataPath, runtimeId)
+      if (owner && record.workspaceId !== owner.workspaceId) {
+        throw new Error('VM workspace ownership changed before cleanup.')
+      }
+      // A live create could finish while cleanup waits behind a workspace operation.
+      assertEphemeralVmCleanupAllowed(record)
+      const workspaceId = owner?.workspaceId ?? record.workspaceId
+      return queueEphemeralVmRuntimeCleanup({
+        userDataPath,
+        runtimeId,
+        enqueue: (cleanup) =>
+          workspaceId ? runtime.destroyWorkspaceVm(workspaceId, cleanup) : cleanup(),
+        run: (signal) =>
+          cleanupOwnedEphemeralVmRuntime(store, userDataPath, runtimeId, owner, signal),
+        stopped: () => stoppedCleanup(record)
+      })
     }
   )
 
@@ -178,12 +206,7 @@ export function registerEphemeralVmRuntimeHandlers(
         return (await stopping).runtime
       }
 
-      const runtime = listEphemeralVmRuntimes(userDataPath).find(
-        (entry) => entry.id === args.runtimeId
-      )
-      if (!runtime) {
-        throw new Error(`Unknown ephemeral VM runtime: ${args.runtimeId}`)
-      }
+      const runtime = requireRuntime(userDataPath, args.runtimeId)
       if (runtime.cleanupStatus !== 'running') {
         return runtime
       }

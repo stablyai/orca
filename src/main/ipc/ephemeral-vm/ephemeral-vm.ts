@@ -1,5 +1,6 @@
 import { app, ipcMain } from 'electron'
 import type { Store } from '../../persistence/loading-store/store'
+import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { EphemeralVmRecipeDoctorResult } from '../../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipes'
 // Import the Node-only doctor directly so browser consumers of the barrel do not bundle fs/path.
 import { doctorEphemeralVmRecipe } from '../../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipe-doctor'
@@ -25,6 +26,7 @@ export type { EphemeralVmProvisionIpcResult } from './ephemeral-vm-provision-han
 
 export function registerEphemeralVmHandlers(
   store: Store,
+  runtime: OrcaRuntimeService,
   pluginService?:
     | PluginService
     | (() => PluginService | undefined | Promise<PluginService | undefined>),
@@ -44,7 +46,7 @@ export function registerEphemeralVmHandlers(
       ipcMain.removeHandler(`ephemeralVm:${ch}`)
     }
   }
-  registerEphemeralVmRuntimeHandlers(store, ipc)
+  registerEphemeralVmRuntimeHandlers(store, ipc, runtime)
   if (!options?.skipStartupReconcile) {
     reconcileInterruptedEphemeralVmProvisionsOnStartup(app.getPath('userData'))
   }
