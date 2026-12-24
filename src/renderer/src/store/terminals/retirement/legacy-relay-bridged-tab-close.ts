@@ -2,6 +2,7 @@
  * A closed tab stops the shells an older Orca's relay still runs for it, as closing any other
  * terminal tab ends its shell. COMPAT(legacy-relay-bridge): revisit 2027-01-15.
  */
+import { getPtyExecutionHost } from '../../../../../shared/terminal/pty/lifecycle/terminal-execution-host'
 import {
   collectPtyIdsForTab,
   type TerminalTabRetirementPlan,
@@ -31,8 +32,11 @@ export async function stopLegacyRelayBridgedShellsForTab(
       }
     }
   }
+  // The bridge can discover a shell by tab ID alone after the caller checked the saved bindings.
   const ptyIds = legacyRelayBridgedPtyIdsForClosingTab(tabId, plan.ptyIds).filter(
-    (ptyId) => !keep.has(ptyId)
+    (ptyId) =>
+      !keep.has(ptyId) &&
+      (!plan.allowedLegacyRelayHost || getPtyExecutionHost(ptyId) === plan.allowedLegacyRelayHost)
   )
   await Promise.allSettled(ptyIds.map((ptyId) => api.close({ ptyId })))
 }

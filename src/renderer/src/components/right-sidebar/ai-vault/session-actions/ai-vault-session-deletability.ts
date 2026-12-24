@@ -1,4 +1,9 @@
-import { resolveContinuedRuntimeEnvironmentRevision } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
+import {
+  getRuntimeEnvironmentRevision,
+  isRuntimeEnvironmentContinuationPending,
+  resolveContinuedRuntimeEnvironmentRevision,
+  runtimeEnvironmentLifetime
+} from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import {
   isAiVaultDatabaseRowAgent,
   isAiVaultDeletableAgent,
@@ -39,6 +44,30 @@ export function aiVaultSessionDeleteTarget(
       )
     : undefined
   return { environmentId, pairingRevision }
+}
+
+// Confirmation, a process check or preparing a session can outlive its host.
+export function captureAiVaultSessionHost(session: AiVaultSession) {
+  const target = aiVaultSessionDeleteTarget(session)
+  const { environmentId, pairingRevision } = target
+  const id = environmentId && pairingEnvironmentId(environmentId)
+  const retirement = id ? runtimeEnvironmentLifetime(id).signal : undefined
+
+  function isCurrent(): boolean {
+    if (!id) {
+      return true
+    }
+    const expected =
+      pairingRevision === undefined
+        ? undefined
+        : resolveContinuedRuntimeEnvironmentRevision(id, pairingRevision)
+    return (
+      !retirement?.aborted &&
+      !isRuntimeEnvironmentContinuationPending(id, expected) &&
+      getRuntimeEnvironmentRevision(id) === expected
+    )
+  }
+  return { ...target, isCurrent }
 }
 
 export function aiVaultSessionHostUpdateRequiredReason(

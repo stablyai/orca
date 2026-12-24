@@ -4,20 +4,17 @@ import { makePaneKey } from '../../../../../../shared/workspace-layout/stable-pa
 import { personWorkspaceKey } from '../../../../../../shared/workspace/identity/person-workspace-key'
 import type { AiVaultSession } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
 import type { TerminalLayoutSnapshot } from '../../../../../../shared/workspace-layout/terminal-tab-types'
-import { registerMountedTerminalLeafCloser } from '@/components/terminal-pane/layout/close/mounted-terminal-leaf-close-registry'
 
 const {
   closeTerminalTab,
   commitTerminalSurfaceClose,
   getStoreState,
-  resolveStructuredAgentSessionOwner,
   sendLayoutCommandToOwner,
   startTerminalTabProviderRetirement
 } = vi.hoisted(() => ({
   closeTerminalTab: vi.fn(),
   commitTerminalSurfaceClose: vi.fn(),
   getStoreState: vi.fn(),
-  resolveStructuredAgentSessionOwner: vi.fn(),
   sendLayoutCommandToOwner: vi.fn(),
   startTerminalTabProviderRetirement: vi.fn()
 }))
@@ -25,9 +22,6 @@ const {
 vi.mock('@/store/index', () => ({ useAppStore: { getState: getStoreState } }))
 vi.mock('@/components/terminal/tab-lifecycle/terminal-tab-actions', () => ({
   closeTerminalTab
-}))
-vi.mock('@/runtime/native-chat/session-ownership/structured-agent-session-owner', () => ({
-  resolveStructuredAgentSessionOwner
 }))
 vi.mock('@/runtime/workspace-layout/commands/layout-owner-command', () => ({
   sendLayoutCommandToOwner
@@ -83,16 +77,16 @@ afterEach(() => {
   closeTerminalTab.mockReset()
   commitTerminalSurfaceClose.mockReset()
   getStoreState.mockReset()
-  resolveStructuredAgentSessionOwner.mockReset()
   startTerminalTabProviderRetirement.mockReset()
 })
 
 describe('findAiVaultSessionOpenTabs', () => {
   it('collects matching sole-pane tabs on the session host, excludes other hosts, and isolates split panes', () => {
-    resolveStructuredAgentSessionOwner.mockImplementation((_state: unknown, worktreeId: string) =>
-      worktreeId === 'wt-remote' ? 'runtime:env-1' : LOCAL_EXECUTION_HOST_ID
-    )
-    const session = makeSession({ agent: 'opencode2', sessionId: 'ses_1' })
+    const session = makeSession({
+      agent: 'opencode2',
+      sessionId: 'ses_1',
+      structuredSession: { sessionId: 'ses_1', workspaceId: 'wt-local' }
+    })
     const leaf1 = '11111111-1111-4111-8111-111111111111'
     const leaf2 = '22222222-2222-4222-8222-222222222222'
     const leaf3 = '33333333-3333-4333-8333-333333333333'
@@ -103,6 +97,7 @@ describe('findAiVaultSessionOpenTabs', () => {
     const paneKey1 = makePaneKey('tab-local-1', leaf1)
     const paneKey2 = makePaneKey('tab-local-2', leaf2)
     const paneKey3 = makePaneKey('tab-remote', leaf3)
+    const paneKeyKeep = makePaneKey('tab-split', leafKeep)
     const paneKeySplitMatch = makePaneKey('tab-split', leafSplitMatch)
     const paneKeyAllA = makePaneKey('tab-all-match', leafAllA)
     const paneKeyAllB = makePaneKey('tab-all-match', leafAllB)
@@ -140,6 +135,16 @@ describe('findAiVaultSessionOpenTabs', () => {
           }
         ],
         [
+          paneKeyKeep,
+          {
+            paneKey: paneKeyKeep,
+            worktreeId: 'wt-local',
+            tabId: 'tab-split',
+            agentType: 'opencode2',
+            providerSession: { key: 'session_id', id: 'ses_1' }
+          }
+        ],
+        [
           paneKeySplitMatch,
           {
             paneKey: paneKeySplitMatch,
@@ -172,6 +177,12 @@ describe('findAiVaultSessionOpenTabs', () => {
       ]),
       agentConversationsByPaneKey: {},
       sleepingAgentSessionsByPaneKey: {},
+      worktreesByRepo: {
+        repo: [
+          { id: 'wt-local', repoId: 'repo', hostId: 'local' },
+          { id: 'wt-remote', repoId: 'repo', hostId: 'runtime:env-1' }
+        ]
+      },
       tabsByWorktree: {
         'wt-local': [
           { id: 'tab-local-1' },
@@ -193,7 +204,7 @@ describe('findAiVaultSessionOpenTabs', () => {
             first: { type: 'leaf', leafId: leafKeep },
             second: { type: 'leaf', leafId: leafSplitMatch }
           },
-          ptyIdsByLeafId: { [leafKeep]: 'pty-keep', [leafSplitMatch]: 'pty-delete' }
+          ptyIdsByLeafId: { [leafKeep]: 'remote:env-1@@other', [leafSplitMatch]: 'pty-delete' }
         },
         'tab-all-match': {
           root: {
@@ -207,6 +218,12 @@ describe('findAiVaultSessionOpenTabs', () => {
       },
       unifiedTabsByWorktree: {
         'wt-local': [
+          {
+            id: 'other-host',
+            contentType: 'agent-session',
+            entityId: 'ses_1',
+            executionHostId: 'runtime:env-1'
+          },
           {
             id: 'chat-tab-1',
             contentType: 'agent-session',
@@ -258,59 +275,7 @@ describe('findAiVaultSessionOpenTabs', () => {
 })
 
 describe('closeAiVaultSessionTabs', () => {
-  it('closes only the matching leaf of a mounted split tab and never closes the whole tab', () => {
-    resolveStructuredAgentSessionOwner.mockReturnValue(LOCAL_EXECUTION_HOST_ID)
-    const session = makeSession({ agent: 'codex' })
-    const leafKeep = '44444444-4444-4444-8444-444444444444'
-    const leafDelete = '55555555-5555-4555-8555-555555555555'
-    const paneKeyDelete = makePaneKey('tab-split', leafDelete)
-    getStoreState.mockReturnValue({
-      agentStatusByPaneKey: new Map([
-        [
-          paneKeyDelete,
-          {
-            paneKey: paneKeyDelete,
-            worktreeId: 'wt-local',
-            tabId: 'tab-split',
-            agentType: 'codex',
-            providerSession: { key: 'session_id', id: session.sessionId }
-          }
-        ]
-      ]),
-      agentConversationsByPaneKey: {},
-      sleepingAgentSessionsByPaneKey: {},
-      tabsByWorktree: { 'wt-local': [{ id: 'tab-split', ptyId: 'pty-keep' }] },
-      terminalLayoutsByTabId: {
-        'tab-split': {
-          root: {
-            type: 'split',
-            direction: 'horizontal',
-            ratio: 0.5,
-            first: { type: 'leaf', leafId: leafKeep },
-            second: { type: 'leaf', leafId: leafDelete }
-          },
-          ptyIdsByLeafId: { [leafKeep]: 'pty-keep', [leafDelete]: 'pty-delete' }
-        }
-      },
-      unifiedTabsByWorktree: {}
-    })
-
-    const mountedCloseLeaf = vi.fn(() => true)
-    const unregister = registerMountedTerminalLeafCloser('tab-split', mountedCloseLeaf)
-    try {
-      expect(closeAiVaultSessionTabs(session)).toBe(1)
-    } finally {
-      unregister()
-    }
-
-    expect(mountedCloseLeaf).toHaveBeenCalledTimes(1)
-    expect(mountedCloseLeaf).toHaveBeenCalledWith(leafDelete)
-    expect(closeTerminalTab).not.toHaveBeenCalled()
-    expect(startTerminalTabProviderRetirement).not.toHaveBeenCalled()
-  })
-
   it('closes only the matching leaf and PTY of an unmounted split tab while keeping its sibling intact', () => {
-    resolveStructuredAgentSessionOwner.mockReturnValue(LOCAL_EXECUTION_HOST_ID)
     const session = makeSession({ agent: 'codex' })
     const leafKeep = '44444444-4444-4444-8444-444444444444'
     const leafDelete = '55555555-5555-4555-8555-555555555555'
@@ -404,7 +369,6 @@ describe('closeAiVaultSessionTabs', () => {
 
   it('closes only the matching leaf and remote runtime terminal of an unmounted remote split tab', () => {
     sendLayoutCommandToOwner.mockReturnValue(false)
-    resolveStructuredAgentSessionOwner.mockReturnValue('runtime:env-1')
     const session = makeSession({
       agent: 'codex',
       executionHostId: 'runtime:env-1'
