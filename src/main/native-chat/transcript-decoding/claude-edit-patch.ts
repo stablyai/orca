@@ -138,12 +138,22 @@ function callShowsMore(patch: NativeChatEditPatch, input: unknown, toolUseResult
   )
 }
 
-/** The patch for a row a phone must fit. Cutting a patch of few rows could hide its change, so only one
- *  of many rows or hunks is cut. */
+/** The patch for a row a phone must fit. Clipping a patch of few rows could hide its change, so that
+ *  one only loses its last hunks. */
 export function claudePhoneEditPatch(patch: NativeChatEditPatch): NativeChatEditPatch {
+  if (!exceedsBytes(patch, MAX_PRESERVED_EDIT_INPUT_BYTES)) {
+    return patch
+  }
   const rows = patch.hunks.reduce((total, hunk) => total + hunk.lines.length, 0)
-  return rows > MAX_UNCUT_PHONE_ROWS || patch.hunks.length > MAX_UNCUT_PHONE_HUNKS
-    ? capEditPatch(patch, MAX_PRESERVED_EDIT_INPUT_BYTES)
+  if (rows > MAX_UNCUT_PHONE_ROWS) {
+    return capEditPatch(patch, MAX_PRESERVED_EDIT_INPUT_BYTES)
+  }
+  return patch.hunks.length > MAX_UNCUT_PHONE_HUNKS
+    ? {
+        ...patch,
+        hunks: patch.hunks.slice(0, MAX_UNCUT_PHONE_HUNKS),
+        cut: patch.cut ?? countRows(patch)
+      }
     : patch
 }
 
