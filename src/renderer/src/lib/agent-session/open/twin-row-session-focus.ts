@@ -61,7 +61,7 @@ export function focusOpenSessionInTwinRow(
     state.setActiveView('terminal')
     state.setActiveWorktree(worktreeId, question?.hostId ?? existing.executionHostId ?? undefined)
     state.focusGroup(worktreeId, existing.groupId)
-    state.activateTab(existing.id)
+    state.activateTab(existing.id, { worktreeId })
     state.setActiveTabType('agent-session', worktreeId)
     requestNativeChatComposerFocus(existing.id, { revealDraft: true })
     if (question && hostId) {

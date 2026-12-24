@@ -12,10 +12,41 @@ import {
   isCurrentBotItemQuestionOpen,
   onQuestionOwnershipLoss,
   questionOwnershipUnavailable,
+  retainQuestionResource,
   targetBotItemQuestion,
   useBotItemQuestionChatTarget,
   type BotItemQuestionChatTarget
 } from './bot-item-question-chat-target'
+
+it('keeps a suspended replacement scoped and invalidates it when admission expires', () => {
+  vi.useFakeTimers()
+  try {
+    const first: BotItemQuestionChatTarget = {
+      requestId: beginBotItemQuestionOpen(),
+      hostId: LOCAL_EXECUTION_HOST_ID,
+      sessionId: 'chat',
+      workspaceId: 'folder:home',
+      tabId: 'tab',
+      itemUid: 'a',
+      questionId: 'a'
+    }
+    targetBotItemQuestion(first)
+    const disposed = vi.fn()
+    retainQuestionResource(first, disposed, () => true)
+    const second = beginBotItemQuestionOpen()
+    consumeBotItemQuestionInChat(LOCAL_EXECUTION_HOST_ID, 'folder:home', 'chat', 'other-tab')
+    expect(isCurrentBotItemQuestionOpen(second)).toBe(true)
+    expect(disposed).not.toHaveBeenCalled()
+    vi.advanceTimersByTime(30_000)
+    expect(disposed).toHaveBeenCalledOnce()
+    expect(isCurrentBotItemQuestionOpen(second)).toBe(false)
+    targetBotItemQuestion({ ...first, requestId: second })
+    expect(useBotItemQuestionChatTarget.getState().target).toBeNull()
+  } finally {
+    cancelBotItemQuestionOpen()
+    vi.useRealTimers()
+  }
+})
 
 it('does not give an older failure the identity of a synchronously started request', () => {
   const target: BotItemQuestionChatTarget = {

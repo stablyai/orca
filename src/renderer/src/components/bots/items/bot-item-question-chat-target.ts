@@ -33,18 +33,32 @@ let ownershipLoss: { target: BotItemQuestionChatTarget; release: () => void } | 
 let questionHistory:
   | { target: BotItemQuestionChatTarget; finish: (landed: boolean) => void }
   | undefined
-let questionResource: { target: BotItemQuestionChatTarget; dispose: () => void } | undefined
+let questionResource:
+  | {
+      target: BotItemQuestionChatTarget
+      dispose: () => void
+      transfer: (target: BotItemQuestionChatTarget) => boolean
+    }
+  | undefined
+let replacement: { requestId: number; timer: ReturnType<typeof setTimeout> } | undefined
+
+function clearReplacement(): void {
+  clearTimeout(replacement?.timer)
+  replacement = undefined
+}
 
 export function retainQuestionResource(
   target: BotItemQuestionChatTarget,
-  dispose: () => void
+  dispose: () => void,
+  transfer: (target: BotItemQuestionChatTarget) => boolean
 ): () => void {
   questionResource?.dispose()
-  const resource = { target, dispose }
+  const resource = { target, dispose, transfer }
   questionResource = resource
   return () => {
     if (questionResource === resource) {
       questionResource = undefined
+      clearReplacement()
     }
   }
 }
@@ -52,7 +66,12 @@ export function retainQuestionResource(
 function disposeQuestionResource(): void {
   const resource = questionResource
   questionResource = undefined
+  clearReplacement()
   resource?.dispose()
+}
+
+export function isQuestionReplacementPending(target: BotItemQuestionChatTarget): boolean {
+  return replacement !== undefined && questionResource?.target === target
 }
 
 export function beginQuestionHistory(
@@ -105,10 +124,24 @@ export function questionOwnershipUnavailable(requestId: number): void {
   }
 }
 
-function cancelQuestion(): number {
+function cancelQuestion(preserve = false): number {
   latestRequest += 1
   const token = latestRequest
-  disposeQuestionResource()
+  if (preserve && questionResource?.target.tabId) {
+    clearReplacement()
+    const timer = setTimeout(() => {
+      if (replacement?.requestId === token) {
+        if (isCurrentBotItemQuestionOpen(token)) {
+          cancelQuestion()
+        } else {
+          disposeQuestionResource()
+        }
+      }
+    }, 30_000)
+    replacement = { requestId: token, timer }
+  } else {
+    disposeQuestionResource()
+  }
   clearTimeout(targetTimeout)
   targetTimeout = undefined
   stopOwnershipWatch?.()
@@ -129,7 +162,7 @@ export function completeBotItemQuestionFailure(target: BotItemQuestionChatTarget
 }
 
 export function beginBotItemQuestionOpen(): number {
-  return cancelQuestion()
+  return cancelQuestion(true)
 }
 
 export function isCurrentBotItemQuestionOpen(requestId: number): boolean {
@@ -141,7 +174,12 @@ export function targetBotItemQuestion(target: BotItemQuestionChatTarget): void {
     return
   }
   if (questionResource && questionResource.target !== target) {
-    disposeQuestionResource()
+    if (replacement?.requestId === target.requestId && questionResource.transfer(target)) {
+      questionResource.target = target
+      clearReplacement()
+    } else {
+      disposeQuestionResource()
+    }
   }
   stopOwnershipWatch?.()
   clearTimeout(targetTimeout)
@@ -204,7 +242,9 @@ export function consumeBotItemQuestionInChat(
   sessionId: string | null,
   tabId?: string
 ): void {
-  const target = useBotItemQuestionChatTarget.getState().target
+  const target =
+    useBotItemQuestionChatTarget.getState().target ??
+    (replacement ? questionResource?.target : undefined)
   if (
     target &&
     target.hostId === hostId &&

@@ -1,4 +1,7 @@
 import { beforeEach, expect, it, vi } from 'vitest'
+import { createTestStore } from '@/store/testing/app-store-test-fixture'
+import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
+import type * as WindowOwnership from '@/lib/workspace/ownership/window-ownership-client'
 import {
   LOCAL_EXECUTION_HOST_ID,
   toRuntimeExecutionHostId
@@ -44,9 +47,11 @@ vi.mock('@/store', () => ({
 vi.mock('@/components/native-chat/composer/focus/native-chat-composer-focus-intent', () => ({
   requestNativeChatComposerFocus: vi.fn()
 }))
-vi.mock('@/lib/workspace/ownership/window-ownership-client', () => ({
+vi.mock('@/lib/workspace/ownership/window-ownership-client', async (importOriginal) => ({
+  ...(await importOriginal<typeof WindowOwnership>()),
   isWorkspaceOwnedByThisWindow: () => true,
-  isTabOwnedByThisWindow: (_workspace: string, tabId: string) => !fixture.foreign.has(tabId)
+  isTabOwnedByThisWindow: (workspace: string, tabId: string) =>
+    !fixture.foreign.has(tabId) && !fixture.foreign.has(`${workspace}:${tabId}`)
 }))
 import { focusOpenSessionInTwinRow } from './twin-row-session-focus'
 const workspace = 'folder:shared~share~f1'
@@ -86,6 +91,46 @@ it('rejects every foreign tab', () => {
       onFocused: vi.fn()
     })
   ).toBe(false)
+})
+it('activates the owned workspace when an earlier foreign workspace has the same tab ID', () => {
+  fixture.tabs['folder:f1'] = [{ ...tab('same', LOCAL_EXECUTION_HOST_ID), worktreeId: 'folder:f1' }]
+  fixture.tabs[workspace] = [tab('same', LOCAL_EXECUTION_HOST_ID)]
+  fixture.foreign.add('folder:f1:same')
+  const store = createTestStore()
+  const storedTab = (worktreeId: string): Tab => ({
+    id: 'same',
+    worktreeId,
+    groupId: 'g',
+    contentType: 'agent-session',
+    entityId: 'chat',
+    label: 'Chat',
+    customLabel: null,
+    color: null,
+    sortOrder: 0,
+    createdAt: 1,
+    isPinned: false,
+    isPreview: false
+  })
+  store.setState({
+    unifiedTabsByWorktree: {
+      'folder:f1': [storedTab('folder:f1')],
+      [workspace]: [storedTab(workspace)]
+    },
+    activeGroupIdByWorktree: { 'folder:f1': 'g', [workspace]: 'g' },
+    groupsByWorktree: {
+      'folder:f1': [{ id: 'g', worktreeId: 'folder:f1', activeTabId: 'same', tabOrder: ['same'] }],
+      [workspace]: [{ id: 'g', worktreeId: workspace, activeTabId: 'same', tabOrder: ['same'] }]
+    }
+  })
+  fixture.activateTab.mockImplementation(store.getState().activateTab)
+  const onFocused = vi.fn()
+  expect(
+    focusOpenSessionInTwinRow('folder:f1', 'chat', { hostId: LOCAL_EXECUTION_HOST_ID, onFocused })
+  ).toBe(true)
+  expect(fixture.activateTab).toHaveBeenCalledExactlyOnceWith('same', { worktreeId: workspace })
+  expect(store.getState().unifiedTabsByWorktree[workspace]?.[0]?.lastFocusedAt).toBeDefined()
+  expect(store.getState().unifiedTabsByWorktree['folder:f1']?.[0]?.lastFocusedAt).toBeUndefined()
+  expect(onFocused).toHaveBeenCalledExactlyOnceWith(workspace, LOCAL_EXECUTION_HOST_ID, 'same')
 })
 it('resolves an unstamped remote tab from its workspace and rejects it for local', () => {
   fixture.tabs[workspace] = [tab('remote')]

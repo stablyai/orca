@@ -89,6 +89,19 @@ export function useNativeChatQuestionCheckpoint({
       pending.current = null
     }
   }, [])
+  const prepareDiscard = useCallback(() => {
+    revision.current++
+    const saved = checkpoints.get('active')
+    const priorPending = pending.current
+    return () => {
+      if (saved && checkpoints.get('active') === saved && saved.attachment === attachment.current) {
+        discardSaved(saved.target)
+      }
+      if (pending.current === priorPending) {
+        pending.current = null
+      }
+    }
+  }, [])
   useLayoutEffect(
     () => () => {
       revision.current++
@@ -140,15 +153,35 @@ export function useNativeChatQuestionCheckpoint({
       }
       discardSaved()
       pending.current = null
-      const release = retainQuestionResource(target, () => discardSaved(target))
-      checkpoints.set('active', {
+      const entry: Checkpoint = {
         target,
         owner: request.ownerKey,
         position,
         window: saved,
         attachment: attachment.current,
-        release
-      })
+        release: () => {}
+      }
+      entry.release = retainQuestionResource(
+        target,
+        () => discardSaved(entry.target),
+        (next) => {
+          if (
+            !target.tabId ||
+            next.tabId !== target.tabId ||
+            next.hostId !== target.hostId ||
+            next.workspaceId !== target.workspaceId ||
+            next.sessionId !== target.sessionId ||
+            entry.owner !== current.current.owner ||
+            !current.current.isVisible ||
+            !ownsTarget(next)
+          ) {
+            return false
+          }
+          entry.target = next
+          return true
+        }
+      )
+      checkpoints.set('active', entry)
       return true
     },
     [beginQuestionLive, request.ownerKey, scrollRef, slots, waitingSlots]
@@ -227,5 +260,5 @@ export function useNativeChatQuestionCheckpoint({
       fromLink: true
     })
   }, [isVisible, request, olderHistoryGeneration])
-  return { begin, finish, discard, attach }
+  return { begin, finish, discard, attach, prepareDiscard }
 }

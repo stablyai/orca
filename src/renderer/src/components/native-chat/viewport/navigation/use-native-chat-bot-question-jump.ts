@@ -8,6 +8,7 @@ import {
   finishQuestionHistory,
   isCurrentBotItemQuestionOpen,
   onQuestionOwnershipLoss,
+  isQuestionReplacementPending,
   claimBotItemQuestion,
   consumeBotItemQuestion
 } from '@/components/bots/items/bot-item-question-chat-target'
@@ -162,7 +163,9 @@ export function useNativeChatBotQuestionJump({
     })
     const unsubscribe = useBotItemQuestionChatTarget.subscribe((state, previous) => {
       if (previous.target === target && state.target !== target) {
-        finishCheckpoint(target, false)
+        if (!isQuestionReplacementPending(target)) {
+          finishCheckpoint(target, false)
+        }
         finishQuestionHistory(target, false)
         beginNavigation()
       }

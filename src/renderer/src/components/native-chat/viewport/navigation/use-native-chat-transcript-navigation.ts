@@ -101,7 +101,7 @@ export function useNativeChatNavigation(options: NativeChatNavigationOptions) {
     begin: beginCheckpoint,
     attach: attachCheckpoint,
     finish: finishCheckpoint,
-    discard: discardCheckpoint
+    prepareDiscard
   } = useNativeChatQuestionCheckpoint(options)
   const requestRailJump = useCallback(
     (item: Pick<NativeChatRailItem, 'id'>) => {
@@ -150,9 +150,10 @@ export function useNativeChatNavigation(options: NativeChatNavigationOptions) {
   const questionScope = { visible: isVisible, hostId, workspaceId, sessionId }
   const questionAwareNavigation = useQuestionAwareNavigation(abortNavigation, questionScope)
   const beginNavigation = useCallback(() => {
-    discardCheckpoint()
+    const discard = prepareDiscard()
     questionAwareNavigation()
-  }, [discardCheckpoint, questionAwareNavigation])
+    discard()
+  }, [prepareDiscard, questionAwareNavigation])
   // Abort paging navigation before any new jump so late history cannot pull the reader back.
   const selectRailItem = useCallback(
     (item: Pick<NativeChatRailItem, 'id' | 'slotIndex'>) => {
