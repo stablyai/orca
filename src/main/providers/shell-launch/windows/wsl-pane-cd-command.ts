@@ -9,6 +9,7 @@ const HOME_FALLBACK = 'cd "$HOME" 2>/dev/null || cd /'
 /**
  * `cd` that opens a WSL pane. A drive cwd asks the distro for its mount (`[automount] root` may not
  * be /mnt/), then tries the default /mnt/<letter> spelling, then $HOME. Other cwds are literal.
+ * `required` accepts only the distro's own mount and exits when it cannot open the folder.
  */
 export function buildWslPaneCdCommand(cwd: string | null, required = false): string {
   const failure = cwd
@@ -32,10 +33,11 @@ export function buildWslPaneCdCommand(cwd: string | null, required = false): str
   const change =
     `orca_drive=$(wslpath -u '${letter.toUpperCase()}:\\' 2>/dev/null) && ` +
     `case "$orca_drive" in /*) ;; *) false ;; esac && cd "\${orca_drive%/}"${quotePosixShell(tail)} 2>/dev/null`
-  const changeOrDefault = `${change} || cd ${quotePosixShell(defaultPath)} 2>/dev/null`
   if (required) {
-    return `{ ${changeOrDefault} || { ${failure}; }; }`
+    // The guessed mount can name a different folder when the distro uses another root.
+    return `{ ${change} || { ${failure}; }; }`
   }
+  const changeOrDefault = `${change} || cd ${quotePosixShell(defaultPath)} 2>/dev/null`
   return (
     `{ ${changeOrDefault} || ` +
     `{ echo "Orca could not open the project folder in this WSL distro; starting in your home folder." >&2; ${HOME_FALLBACK}; }; }`
