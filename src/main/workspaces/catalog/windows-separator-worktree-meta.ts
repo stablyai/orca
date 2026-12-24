@@ -21,6 +21,8 @@ import {
 } from '../../../shared/execution-host/execution-host'
 import type { Store } from '../../persistence/loading-store/store'
 import { isWslUncPath } from '../../../shared/file-access/wsl-paths'
+import { holdsClashingDrafts } from '../../persistence/tracking-repos/worktree-identity-session-merge'
+import { sessionWorktreeIdsForRepo } from './session-worktree-ids-for-repo'
 import { windowsDriveSeparatorKey } from '../../../shared/terminal/pty/lifecycle/pty-session-id-format'
 
 type AdoptStore = HostQualifiedWorktreeMetaStore & {
@@ -196,21 +198,6 @@ export function rekeyStoredWindowsSeparatorWorktreeIds(
   return moved
 }
 
-/** Ids the saved session holds tabs under, which can exist without a metadata row. */
-function sessionWorktreeIdsForRepo(store: AdoptStore, repoId: string): string[] {
-  const session = store.getWorkspaceSession?.()
-  const prefix = composeWorktreeId(repoId, '')
-  const ids = new Set<string>()
-  for (const record of [session?.tabsByWorktree, session?.unifiedTabs, session?.tabGroups]) {
-    for (const id of Object.keys(record ?? {})) {
-      if (id.startsWith(prefix)) {
-        ids.add(id)
-      }
-    }
-  }
-  return [...ids]
-}
-
 function adoptListedSpellings(
   store: AdoptStore,
   repo: Repo,
@@ -259,6 +246,10 @@ function adoptListedSpellings(
     const key = WINDOWS_DRIVE_PATH.test(path) ? windowsDriveSeparatorKey(staleId) : null
     const listedId = key ? listedByKey.get(key) : null
     if (!listedId || listedId === staleId || staleId === keptPathId) {
+      continue
+    }
+    if (moved && holdsClashingDrafts(store.getWorkspaceSession?.(), staleId, listedId)) {
+      console.warn(`[worktrees] startup re-key left ${staleId} in place: unsaved edits differ`)
       continue
     }
     const staleTarget = hostWorktreeTargetForRepo(staleId, repo)

@@ -4,7 +4,11 @@ import type {
   WorkspaceSessionState
 } from '../../../shared/workspace-session/workspace-session-state-types'
 import { editorFileKey } from '../../../shared/workspace-layout/editor-tabs/workspace-layout-editor-tab-file'
-import type { TabGroupLayoutNode } from '../../../shared/workspace-layout/tab-groups/tab-types'
+import type {
+  Tab,
+  TabGroup,
+  TabGroupLayoutNode
+} from '../../../shared/workspace-layout/tab-groups/tab-types'
 import { worktreeWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 
 // Worktree-keyed lists keep the destination's rows first.
@@ -61,6 +65,53 @@ function mergeEditorFiles(
   return [...files.values()]
 }
 
+/** Both ids hold different unsaved text of one file, which a merge into one tab would lose. */
+export function holdsClashingDrafts(
+  session: WorkspaceSessionState | undefined,
+  oneWorktreeId: string,
+  otherWorktreeId: string
+): boolean {
+  const drafts = new Map(
+    (session?.openFilesByWorktree?.[oneWorktreeId] ?? []).map((file) => [
+      editorFileKey(file),
+      file.dirtyDraftContent
+    ])
+  )
+  return (session?.openFilesByWorktree?.[otherWorktreeId] ?? []).some((file) => {
+    const draft = drafts.get(editorFileKey(file))
+    return (
+      draft !== undefined &&
+      file.dirtyDraftContent !== undefined &&
+      file.dirtyDraftContent !== draft
+    )
+  })
+}
+
+/** A group both sides hold lists the tabs of both, or the other side's would be in no strip. */
+function mergeTabGroups(
+  kept: TabGroup[] = [],
+  moved: TabGroup[] = [],
+  keptTabs: Tab[] = []
+): TabGroup[] {
+  const keptGroupOf = new Map(keptTabs.map((tab) => [tab.id, tab.groupId]))
+  const movedById = new Map(moved.map((group) => [group.id, group]))
+  const keptIds = new Set(kept.map((group) => group.id))
+  return [
+    ...kept.map((group) => {
+      const other = movedById.get(group.id)
+      if (!other) {
+        return group
+      }
+      // A tab the kept rows place in another group stays there.
+      const added = other.tabOrder.filter(
+        (tabId) => (keptGroupOf.get(tabId) ?? group.id) === group.id
+      )
+      return { ...group, tabOrder: [...new Set([...group.tabOrder, ...added])] }
+    }),
+    ...moved.filter((group) => !keptIds.has(group.id))
+  ]
+}
+
 /**
  * Fold the destination's rows under `newWorktreeId` into the source's under `oldWorktreeId`, so a
  * following migrateWorktreeIdentity moves one merged set instead of refusing on the collision.
@@ -91,6 +142,12 @@ export function foldWorktreeSessionDestination(
     let merged: unknown[]
     if (field === 'openFilesByWorktree') {
       merged = mergeEditorFiles(session[field]?.[newWorktreeId], session[field]?.[oldWorktreeId])
+    } else if (field === 'tabGroups') {
+      merged = mergeTabGroups(
+        session[field]?.[newWorktreeId],
+        session[field]?.[oldWorktreeId],
+        session.unifiedTabs?.[newWorktreeId]
+      )
     } else {
       const kept: unknown[] = Array.isArray(record[newWorktreeId]) ? record[newWorktreeId] : []
       const keptIds = idsOf(kept)
@@ -150,16 +207,19 @@ function withReachableTabGroups(
     return session
   }
   const orphanIds = new Set(orphans.map((group) => group.id))
+  const tabs = session.unifiedTabs?.[worktreeId]
+  const groupOf = new Map(tabs?.map((tab) => [tab.id, tab.groupId]))
   const tabOrder = [...target.tabOrder]
   for (const tabId of orphans.flatMap((group) => group.tabOrder)) {
-    if (!tabOrder.includes(tabId)) {
+    const groupId = groupOf.get(tabId)
+    const shownElsewhere = groupId !== undefined && inLayout.has(groupId)
+    if (!shownElsewhere && !tabOrder.includes(tabId)) {
       tabOrder.push(tabId)
     }
   }
   const nextGroups = groups
     .filter((group) => !orphanIds.has(group.id))
     .map((group) => (group.id === target.id ? { ...group, tabOrder } : group))
-  const tabs = session.unifiedTabs?.[worktreeId]
   return {
     ...session,
     tabGroups: { ...session.tabGroups, [worktreeId]: nextGroups },
