@@ -2,6 +2,7 @@
 // the room as a line of its own under the request its last room turn served.
 import type { AgentJournalRenderItem } from '../../shared/agent-session/journal/agent-session-journal-types'
 import { parseAgentJournalItemKey } from '../../shared/agent-session/journal/agent-session-journal-item-key'
+import { compareAgentJournalItems } from '../../shared/agent-session/journal/agent-session-journal-position'
 import { isQuietBotResult } from '../../shared/bot-quiet-result'
 import {
   botGroupCompletedReply,
@@ -143,9 +144,10 @@ function continueWokenLine(
   items: AgentJournalRenderItem[]
 ): boolean {
   const [turn] = line.turns
-  const held = turn?.frozenItems?.find(({ body }) => body.kind === 'turn')?.itemId
-  const at = (turnItemId: string) => snapshot.items.findIndex(({ itemId }) => itemId === turnItemId)
-  if (!turn || turn.revoked || held === undefined || at(held) >= at(ended.itemId)) {
+  const held = turn?.frozenItems?.find(({ body }) => body.kind === 'turn')
+  const end = turnRecord(snapshot, ended.itemId)
+  // By the rows' own places: an end that finishes late holds a snapshot lacking the later one.
+  if (!turn || turn.revoked || !held || !end || compareAgentJournalItems(held, end) >= 0) {
     return false
   }
   const { outcome: _outcome, durationMs: _durationMs, ...kept } = turn
@@ -307,7 +309,9 @@ export async function postWokenGroupReply(
   }
   const line = groups.store.message(id)
   const turn = line?.turns[0]
-  if (line && turn && isCurrent()) {
-    await handOffGroupMentions(groups, line, turn, finished, isCurrent)
+  // A later end can go on in the line while this hand-off waits; only its reply wakes anyone then.
+  const stillSaid = () => isCurrent() && groups.store.message(id)?.turns[0]?.reply === finished.text
+  if (line && turn && stillSaid()) {
+    await handOffGroupMentions(groups, line, turn, finished, stillSaid)
   }
 }

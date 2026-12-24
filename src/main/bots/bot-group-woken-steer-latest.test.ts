@@ -2,6 +2,7 @@
 // stretch answered, else the woken turn's own reply, unless the room moved on since.
 import { expect, it, onTestFinished, vi } from 'vitest'
 import type { AgentJournalItemBody } from '../../shared/agent-session/journal/agent-session-journal-types'
+import { runKeyedSerializedOperation } from '../../shared/concurrency/keyed-serialized-operations'
 import { clearHostQuitPending, markHostQuitPending } from '../startup/quit/host-shutdown-state'
 import { noteBotGroupMemberReply, resumeBotGroupReplies } from './bot-group-latest'
 import { wokenGroupReplyLineId } from './bot-group-woken-reply'
@@ -265,4 +266,71 @@ it('saves the steered post’s answer while the woken line cannot be posted', as
   expect(restored.store.message(LINE)?.turns[0].reply).toBe('Build green.')
   expect(latestText(restored.store)).toBe('Linter clean.')
   expect(restored.store.pendingReplyIntents(0)).toEqual([])
+})
+
+/** A woken turn that called a tool, failed, and was carried on twice by Orca's continue. */
+function twiceCarriedOn(second: string, third: string) {
+  const chat = steeredTurnChat([tool], [])
+  chat.snapshot.items = chat.snapshot.items.map((item) =>
+    item.itemId === 'turn-1' && item.body.kind === 'turn'
+      ? { ...item, body: { ...item.body, outcome: 'failure' as const } }
+      : item
+  )
+  carryOn(chat, 2, second)
+  const beforeThird = structuredClone(chat)
+  carryOn(chat, 3, third)
+  return { beforeThird, chat }
+}
+
+it('keeps the newer answer when an older end’s settlement finishes after it', async () => {
+  const { groups, store } = wokenSteerRoom()
+  const { beforeThird, chat } = twiceCarriedOn('The build is green.', 'The linter is clean too.')
+  let release!: () => void
+  const held = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  let reads = 0
+  journal.mockReset()
+  journal.mockImplementation(async (query: { turnShape?: boolean }) => {
+    reads += 1
+    if (reads === 1) {
+      return beforeThird
+    }
+    // The older end stalls looking up its operation.
+    if (reads === 2 && query.turnShape) {
+      await held
+      return beforeThird
+    }
+    return chat
+  })
+  const older = noteBotGroupMemberReply(groups.runtime, STEER_SESSION, '2')
+  await vi.waitFor(() => expect(reads).toBe(2))
+  await noteBotGroupMemberReply(groups.runtime, STEER_SESSION, '3')
+  expect(store.message(LINE)?.turns[0].reply).toBe('The linter is clean too.')
+  release()
+  await older
+  expect(store.message(LINE)?.turns[0].reply).toBe('The linter is clean too.')
+  expect(latestText(store)).toBe('The linter is clean too.')
+})
+
+it('wakes nobody a superseded answer named while its hand-off was waiting', async () => {
+  const { groups, store, groupId } = wokenSteerRoom()
+  const { beforeThird, chat } = twiceCarriedOn('@Bob check the build.', 'No need, it is green.')
+  let release!: () => void
+  const busy = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  // Another of the room's queued writes is still running.
+  const other = runKeyedSerializedOperation(groups.queues, groupId, () => busy)
+  journal.mockReset()
+  journal.mockResolvedValue(beforeThird)
+  const older = noteBotGroupMemberReply(groups.runtime, STEER_SESSION, '2')
+  await vi.waitFor(() => expect(store.message(LINE)?.turns[0].reply).toBe('@Bob check the build.'))
+  journal.mockResolvedValue(chat)
+  const newer = noteBotGroupMemberReply(groups.runtime, STEER_SESSION, '3')
+  await vi.waitFor(() => expect(store.message(LINE)?.turns[0].reply).toBe('No need, it is green.'))
+  release()
+  await Promise.all([other, older, newer])
+  expect(store.messages(groupId, 20).filter(({ id }) => id.startsWith('handoff:'))).toEqual([])
+  expect(store.message(LINE)?.turns[0].handedOff).toEqual([])
 })
