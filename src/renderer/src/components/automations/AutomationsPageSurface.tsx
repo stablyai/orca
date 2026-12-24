@@ -192,6 +192,8 @@ export function AutomationsPageSurface({
             loading={runsDashboard.loading}
             hasMore={runsDashboard.hasMore}
             onLoadMore={runsDashboard.loadMore}
+            retryFailure={runsDashboard.retryFailure}
+            hostRecovery={{ recover: hostCatalog.recover, forRow: destination.rowRecoveryHost }}
             now={relativeNow}
             worktreeForRun={(entry) =>
               resolveAutomationRunTarget(

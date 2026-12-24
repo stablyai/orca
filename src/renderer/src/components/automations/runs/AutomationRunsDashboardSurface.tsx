@@ -9,6 +9,8 @@ import type {
 import { AutomationRunsDashboard } from './AutomationRunsDashboard'
 import type { AutomationsPageView } from '../automation-page-state'
 import type { PendingAutomationRunNavigation } from '../../../store/slices/ui/ui-slice-contract-core'
+import type { AutomationHostCatalogView } from '../hosts/use-automation-host-catalog'
+import type { AutomationHostCatalogEntry } from '../hosts/automation-host-catalog-types'
 import { automationRowHostId } from '../automations-page-navigation'
 
 export function AutomationRunsDashboardSurface({
@@ -20,6 +22,8 @@ export function AutomationRunsDashboardSurface({
   loading,
   hasMore,
   onLoadMore,
+  retryFailure,
+  hostRecovery,
   now,
   worktreeForRun,
   setPageView,
@@ -35,6 +39,10 @@ export function AutomationRunsDashboardSurface({
   loading: boolean
   hasMore: boolean
   onLoadMore: () => void
+  retryFailure: (rowKey: string) => void
+  hostRecovery: Pick<AutomationHostCatalogView, 'recover'> & {
+    forRow: (rowKey: string) => AutomationHostCatalogEntry | null
+  }
   now: number
   worktreeForRun: (entry: AutomationRunsDashboardEntry) => Worktree | null
   setPageView: (view: AutomationsPageView) => void
@@ -52,6 +60,13 @@ export function AutomationRunsDashboardSurface({
       loading={loading}
       hasMore={hasMore}
       onLoadMore={onLoadMore}
+      onRecoverFailure={({ row, notice: { recovery } }) => {
+        if (recovery === 'retry') {
+          retryFailure(row.key)
+        } else if (recovery) {
+          hostRecovery.recover(recovery, hostRecovery.forRow(row.key))
+        }
+      }}
       now={now}
       worktreeForRun={worktreeForRun}
       onOpenRun={(entry) => {

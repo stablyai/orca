@@ -33,16 +33,16 @@ type DashboardState = {
   loading: boolean
   nextCursors: ReadonlyMap<string, string>
   hasMore: boolean
-  loadMore: () => void
 }
+
+type HistoryRequest = { kind: 'more' } | { kind: 'retry'; rowKey: string }
 
 const EMPTY_STATE: DashboardState = {
   entries: [],
   failures: [],
   loading: false,
   nextCursors: new Map(),
-  hasMore: false,
-  loadMore: () => undefined
+  hasMore: false
 }
 
 export function useAutomationRunsDashboard({
@@ -59,7 +59,7 @@ export function useAutomationRunsDashboard({
   legacyTarget: (row: AutomationListRow) => AutomationHostTarget | null
   authorityForRow: (row: AutomationListRow) => AutomationAuthorityRef
   reloadToken: number
-}): DashboardState {
+}) {
   const inputRef = useRef({ rows, context, legacyTarget, authorityForRow })
   useEffect(() => {
     inputRef.current = { rows, context, legacyTarget, authorityForRow }
@@ -85,13 +85,27 @@ export function useAutomationRunsDashboard({
   useEffect(() => {
     stateRef.current = state
   }, [state])
-  const [loadMoreToken, setLoadMoreToken] = useState(0)
-  const loadMore = useCallback(() => setLoadMoreToken((token) => token + 1), [])
-  // Clear disabled-session generations so re-entry never reuses old load-more cursors.
+  const [request, setRequest] = useState<HistoryRequest | null>(null)
+  const loadMore = useCallback(() => {
+    if (!stateRef.current.loading && stateRef.current.hasMore) {
+      setRequest({ kind: 'more' })
+    }
+  }, [])
+  const retryFailure = useCallback((rowKey: string) => {
+    const current = stateRef.current
+    if (
+      !current.loading &&
+      current.failures.some(
+        (failure) => failure.row.key === rowKey && failure.notice.recovery === 'retry'
+      )
+    ) {
+      setRequest({ kind: 'retry', rowKey })
+    }
+  }, [])
   const generationRef = useRef<{
     queryKey: string
     reloadToken: number
-    loadMoreToken: number
+    request: HistoryRequest | null
   } | null>(null)
 
   useEffect(() => {
@@ -102,36 +116,30 @@ export function useAutomationRunsDashboard({
     const input = inputRef.current
     let cancelled = false
     const previous = generationRef.current
-    const loadingMore =
-      previous !== null &&
-      previous.queryKey === queryKey &&
+    const incremental =
+      request !== null &&
+      previous?.queryKey === queryKey &&
       previous.reloadToken === reloadToken &&
-      previous.loadMoreToken !== loadMoreToken &&
-      stateRef.current.entries.length > 0
-    generationRef.current = { queryKey, reloadToken, loadMoreToken }
-    const runsByRowKey = new Map<string, AutomationRunsDashboardRun[]>()
-    if (loadingMore) {
-      for (const entry of stateRef.current.entries) {
-        const current = runsByRowKey.get(entry.row.key) ?? []
-        current.push(entry.run)
-        runsByRowKey.set(entry.row.key, current)
-      }
-    }
-    const nextCursors = new Map<string, string>()
-    setState((current) =>
-      loadingMore ? { ...current, loading: true } : { ...EMPTY_STATE, loading: true, loadMore }
-    )
-    const failures: AutomationRunsDashboardFailure[] = loadingMore
-      ? [...stateRef.current.failures]
-      : []
+      previous.request !== request
+    generationRef.current = { queryKey, reloadToken, request }
+
+    const snapshot = incremental ? stateRef.current : EMPTY_STATE
+    const runsByRowKey = collectRunsByRow(snapshot.entries)
+    const nextCursors = new Map(snapshot.nextCursors)
+    const failures = new Map(snapshot.failures.map((failure) => [failure.row.key, failure]))
+    const requestedRows = !incremental
+      ? input.rows
+      : input.rows.filter((row) =>
+          request.kind === 'more'
+            ? nextCursors.has(row.key)
+            : row.key === request.rowKey && failures.has(row.key)
+        )
+    setState({ ...snapshot, loading: true })
     let nextIndex = 0
     const fetchNext = async (): Promise<void> => {
-      while (!cancelled && nextIndex < input.rows.length) {
-        const row = input.rows[nextIndex++]
-        const cursor = loadingMore ? stateRef.current.nextCursors.get(row.key) : undefined
-        if (loadingMore && !cursor) {
-          continue
-        }
+      while (!cancelled && nextIndex < requestedRows.length) {
+        const row = requestedRows[nextIndex++]
+        const cursor = nextCursors.get(row.key)
         const result = await dispatchAutomationRunHistoryPage(
           input.context,
           { rowKey: row.key, automationId: row.automation.id },
@@ -146,6 +154,8 @@ export function useAutomationRunsDashboard({
           input.authorityForRow(row)
         )
         if (result.ok) {
+          failures.delete(row.key)
+          nextCursors.delete(row.key)
           const current = runsByRowKey.get(row.key) ?? []
           const seen = new Set(current.map((run) => run.id))
           runsByRowKey.set(row.key, [
@@ -158,50 +168,51 @@ export function useAutomationRunsDashboard({
             nextCursors.set(row.key, result.value.nextCursor)
           }
         } else {
-          // Retain cursors on failed pages so remaining history stays reachable through Load more.
-          if (cursor) {
-            nextCursors.set(row.key, cursor)
-          }
-          failures.push({ row, scope: getAutomationRunsScope(row), notice: result.notice })
+          // Keep this page's cursor, including a missing cursor for an initial-page retry.
+          failures.set(row.key, { row, scope: getAutomationRunsScope(row), notice: result.notice })
         }
       }
     }
     void Promise.all(
-      Array.from({ length: Math.min(FETCH_CONCURRENCY, input.rows.length) }, fetchNext)
+      Array.from({ length: Math.min(FETCH_CONCURRENCY, requestedRows.length) }, fetchNext)
     ).then(() => {
       if (!cancelled) {
         setState({
           entries: buildAutomationRunsDashboardEntries(input.rows, runsByRowKey),
-          failures,
+          failures: [...failures.values()],
           loading: false,
           nextCursors,
-          hasMore: nextCursors.size > 0,
-          loadMore
+          hasMore: nextCursors.size > 0
         })
       }
     })
     return () => {
       cancelled = true
     }
-  }, [enabled, loadMore, loadMoreToken, queryKey, reloadToken])
+  }, [enabled, request, queryKey, reloadToken])
 
-  const currentEntries = useMemo(() => {
-    const runsByRowKey = new Map<string, AutomationRunsDashboardRun[]>()
-    for (const entry of state.entries) {
-      const runs = runsByRowKey.get(entry.row.key) ?? []
-      runs.push(entry.run)
-      runsByRowKey.set(entry.row.key, runs)
-    }
-    return buildAutomationRunsDashboardEntries(rows, runsByRowKey)
-  }, [rows, state.entries])
+  const currentEntries = useMemo(
+    () => buildAutomationRunsDashboardEntries(rows, collectRunsByRow(state.entries)),
+    [rows, state.entries]
+  )
   const currentFailures = useMemo(() => {
-    const rowsByKey = new Map(rows.map((row) => [row.key, row]))
-    return state.failures.map((failure) => ({
-      ...failure,
-      row: rowsByKey.get(failure.row.key) ?? failure.row
-    }))
+    const failuresByKey = new Map(state.failures.map((failure) => [failure.row.key, failure]))
+    return rows.flatMap((row) => {
+      const failure = failuresByKey.get(row.key)
+      return failure ? [{ ...failure, row }] : []
+    })
   }, [rows, state.failures])
   return enabled
-    ? { ...state, entries: currentEntries, failures: currentFailures, loadMore }
-    : { ...EMPTY_STATE, loadMore }
+    ? { ...state, entries: currentEntries, failures: currentFailures, loadMore, retryFailure }
+    : { ...EMPTY_STATE, loadMore, retryFailure }
+}
+
+function collectRunsByRow(entries: DashboardState['entries']) {
+  const runsByRowKey = new Map<string, AutomationRunsDashboardRun[]>()
+  for (const { row, run } of entries) {
+    const runs = runsByRowKey.get(row.key) ?? []
+    runs.push(run)
+    runsByRowKey.set(row.key, runs)
+  }
+  return runsByRowKey
 }
