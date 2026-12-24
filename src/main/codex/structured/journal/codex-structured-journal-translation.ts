@@ -1,5 +1,6 @@
 import { CODEX_RELAY_CONTINUATION_RETIRED } from '../../app-server/codex-relay-item-continuation'
 import { retireCodexRelayContinuation } from './codex-relay-continuation-retire'
+import type { CodexStreamCompletion } from './codex-final-answer-replay'
 import { CODEX_TOKEN_USAGE_METHOD } from '../background-work/codex-subagent-activity'
 import {
   CODEX_JOURNAL_ADMITTED,
@@ -84,8 +85,8 @@ function createCodexTranslation(
   })
 
   return {
-    seedTurnOrdinals: (threadId, turnId, ids) =>
-      ids.forEach((id) => items.ordinals.ordinalFor(threadId, turnId, id)),
+    seedTurnOrdinals: (threadId, turnId, ids, pending) =>
+      items.ordinals.seed(threadId, turnId, ids, pending),
     seedSavedRows: (rows) => rows?.forEach((identity, key) => items.identities.set(key, identity)),
     seedRunningItems: (threadId, turnId, running, identities) =>
       running.map((item, i) => items.seedRunning(threadId, turnId, item, identities?.[i])),
@@ -123,6 +124,7 @@ function createCodexTranslation(
     },
     handle: (event) => {
       const primaryThreadId = deps.primaryThreadId?.() ?? null
+      let completion: CodexStreamCompletion | undefined
       genericFrames.receive(event.type === 'notification' ? event.observedAt : undefined)
       if (event.type === 'notification' && primaryThreadId !== null) {
         // Register execution first so rows from this frame carry the child's run.
@@ -195,10 +197,11 @@ function createCodexTranslation(
           })
           return publishActivity(event, CODEX_JOURNAL_ADMITTED)
         }
-        const discarded = items.openText.discardBeforeFlush(event)
-        if (!discarded.accepted) {
-          return discarded
+        const prepared = items.openText.prepareForFlush(event)
+        if (!prepared.accepted) {
+          return prepared
         }
+        completion = prepared.completion
       }
       const streamAdmission = flushStreams('threadId' in event ? event.threadId : undefined)
       if (!streamAdmission.accepted) {
@@ -248,9 +251,9 @@ function createCodexTranslation(
         return publishActivity(event, goal)
       }
       if (event.method === 'item/started' || event.method === 'item/completed') {
-        const routed = routeThreadItem(event)
-        // Claimed items still need to publish turn activity.
+        const routed = routeThreadItem(completion?.event ?? event)
         if (routed) {
+          completion?.settle?.(routed)
           return publishActivity(event, routed)
         }
       }

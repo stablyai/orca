@@ -2,7 +2,9 @@ import { expect, it } from 'vitest'
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import { agentSessionSendBodyFingerprint } from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import { readTestJournalItems } from '../../../native-chat/agent-session-journal/journal-observation.test-support'
+import { RelayedProviderContinuation } from '../../../provider-relay/relayed-provider-continuation'
 import { CodexAppServerFrameSizeError } from '../../app-server/codex-app-server-frame-size-error'
+import { CODEX_RELAY_ITEM_CONTINUATION } from '../../app-server/codex-relay-item-continuation'
 import { createCodexJournalTranslator } from '../journal/codex-structured-journal-translation'
 import { healLegacyKeptCodexMcpElicitations, reopenKeptCodexState } from './codex-kept-reopen'
 import { openKeptCodexState } from './codex-kept-snapshot'
@@ -139,8 +141,16 @@ it('settles a streamed running reply only from a terminal Codex history turn', a
   expect(await c.texts()).toEqual(['user:ask 0', 'assistant:answer 0'])
 })
 
-/** Reopens the kept agent on a shared server that reads `turns`; returns its translator. */
-async function reopenKept(c: Chat, turns: unknown[]) {
+/** Opens the saved turn through a shared-server rebuild or an interrupted relay. */
+async function reopenKept(
+  c: Chat,
+  turns: unknown[],
+  relay?: {
+    itemBody: Chat['journal']['reads']['itemBody']
+    keep: () => Promise<void>
+    onError: (threadId: string, error: unknown) => void
+  }
+) {
   const translator = createCodexJournalTranslator({
     sink: c.deferred.sink,
     sessionId: SESSION,
@@ -150,8 +160,7 @@ async function reopenKept(c: Chat, turns: unknown[]) {
     connection: {
       request: async () => ({ data: turns, nextCursor: null }),
       relay: {
-        reattached: false,
-        rebuilt: true,
+        ...(relay ? { reattached: true, keep: relay.keep } : { reattached: false, rebuilt: true }),
         ownServer: false,
         releaseOutput: () => {},
         endedWork: () => undefined,
@@ -161,22 +170,226 @@ async function reopenKept(c: Chat, turns: unknown[]) {
     translator,
     chatKey: SESSION,
     threadId: THREAD,
-    journal: c.journal,
+    journal: relay
+      ? { reads: { visitItems: c.journal.reads.visitItems, itemBody: relay.itemBody } }
+      : c.journal,
     timeoutMs: 5_000,
-    onError: (_threadId, error) => {
-      throw error
-    }
+    onError:
+      relay?.onError ??
+      ((_threadId, error) => {
+        throw error
+      })
+  }).catch((error: unknown) => {
+    translator.dispose()
+    throw error
   })
-  const complete = (turnId: string, item: unknown) =>
+  const notify = (method: string, params: unknown) =>
     translator.handle({
       type: 'notification',
       sessionId: SESSION,
       threadId: THREAD,
-      method: 'item/completed',
-      params: { threadId: THREAD, turnId, item }
+      method,
+      params
     })
-  return { translator, complete }
+  const complete = (turnId: string, item: unknown) =>
+    notify('item/completed', { threadId: THREAD, turnId, item })
+  return { translator, complete, notify }
 }
+
+it.each(['inProgress', 'completed'])(
+  'keeps async updates when replaying a renamed reply with snapshot status %s',
+  async (status) => {
+    const c = await chat({ now: 1_700_000_000_000 })
+    const turnId = 'turn-a'
+    const user = { type: 'userMessage', id: 'user', content: [] }
+    const note = (id: string) => ({ type: 'agentMessage', id, text: id, delivery: 'async' })
+    const answer = { type: 'agentMessage', id: 'final', text: 'Answer' }
+    const live = createCodexJournalTranslator({
+      sink: c.deferred.sink,
+      primaryThreadId: () => THREAD
+    })
+    const send = (translator: typeof live, method: string, params: Record<string, unknown>) => {
+      const admission = translator.handle({
+        type: 'notification',
+        sessionId: SESSION,
+        threadId: THREAD,
+        method,
+        params: { threadId: THREAD, turnId, ...params }
+      })
+      expect(admission.accepted).toBe(true)
+    }
+    const draft = (translator: typeof live) => {
+      send(translator, 'item/started', { item: { type: 'agentMessage', id: 'stream', text: '' } })
+      send(translator, 'item/agentMessage/delta', { itemId: 'stream', delta: 'Draft' })
+      translator.flush()
+    }
+    const drain = async (translator: typeof live) => {
+      translator.flush()
+      expect((await c.deferred.drained()).ok).toBe(true)
+      translator.dispose()
+    }
+    send(live, 'turn/started', { turn: { id: turnId } })
+    send(live, 'item/completed', { item: user })
+    send(live, 'item/completed', { item: note('Before') })
+    draft(live)
+    send(live, 'item/completed', { item: note('During') })
+    send(live, 'item/completed', { item: note('Later') })
+    if (status === 'completed') {
+      send(live, 'item/completed', { item: answer })
+      send(live, 'turn/completed', { turn: { id: turnId, status } })
+    }
+    await drain(live)
+
+    // Codex lists updates in completion order and omits the provisional ID.
+    const items = [user, note('Before'), note('During'), note('Later')]
+    if (status === 'inProgress') {
+      await c.reopen()
+      const { translator, complete } = await reopenKept(c, [{ id: turnId, status, items }])
+      send(translator, 'item/agentMessage/delta', { itemId: 'stream', delta: ' tail' })
+      translator.flush()
+      expect(complete(turnId, answer).accepted).toBe(true)
+      await drain(translator)
+      expect(await c.texts()).toEqual([
+        'assistant:Before',
+        'assistant:Answer',
+        'assistant:During',
+        'assistant:Later'
+      ])
+      return
+    }
+    const snapshot = { id: turnId, status, items: [...items, answer] }
+    for (const replayStart of [false, true]) {
+      await c.reopen()
+      const { translator, complete } = await reopenKept(c, [snapshot])
+      if (replayStart) {
+        draft(translator)
+      }
+      const text = replayStart ? 'Replayed' : 'Updated'
+      expect(complete(turnId, { ...answer, text }).accepted).toBe(true)
+      await drain(translator)
+      expect(await c.texts()).toEqual([
+        'assistant:Before',
+        `assistant:${text}`,
+        'assistant:During',
+        'assistant:Later'
+      ])
+    }
+  }
+)
+
+it.each(['stream', 'renamed'])(
+  'preserves both answers across two reattaches when a cut stream finishes as %s',
+  async (id) => {
+    const c = await chat({ now: 1_700_000_000_000 })
+    const turnId = 'turn-a'
+    const user = { type: 'userMessage', id: 'u', content: [] }
+    const note = { type: 'agentMessage', id: 'note', text: 'Update', delivery: 'async' }
+    const answer = { type: 'agentMessage', id, text: 'First answer' }
+    const next = { type: 'agentMessage', id: 'next', text: 'Second answer' }
+    const running = { id: turnId, status: 'inProgress' }
+    const live = await reopenKept(c, [{ ...running, items: [user] }])
+    const drain = async ({ translator }: typeof live) => {
+      translator.flush()
+      expect((await c.deferred.drained()).ok).toBe(true)
+      translator.dispose()
+    }
+    const at = { threadId: THREAD, turnId }
+    const item = { type: 'agentMessage', id: 'stream', text: '' }
+    const delta = (text: string) => ({ ...at, itemId: item.id, delta: text })
+    expect(live.notify('item/started', { ...at, item }).accepted).toBe(true)
+    expect(live.notify('item/agentMessage/delta', delta('Draft')).accepted).toBe(true)
+    expect(live.complete(turnId, note).accepted).toBe(true)
+    await drain(live)
+    expect(await c.texts()).toEqual(['assistant:Draft', 'assistant:Update'])
+
+    // The snapshot omits the stream. The relay only kept its tail and completion.
+    await c.reopen()
+    const resumed = await reopenKept(c, [{ ...running, items: [user, note] }])
+    const relay = new RelayedProviderContinuation(
+      CODEX_RELAY_ITEM_CONTINUATION,
+      'r',
+      10,
+      12,
+      null,
+      new Set([JSON.stringify([THREAD, 'stream'])])
+    )
+    const replay = (seq: number, method: string, params: unknown) => {
+      for (const line of relay.lines(seq, JSON.stringify({ method, params }), undefined)) {
+        const frame: { method: string; params: unknown } = JSON.parse(line)
+        expect(resumed.notify(frame.method, frame.params).accepted).toBe(true)
+      }
+    }
+    replay(11, 'item/agentMessage/delta', delta(' tail'))
+    resumed.translator.flush()
+    replay(12, 'item/completed', { ...at, item: answer })
+    expect(resumed.complete(turnId, next).accepted).toBe(true)
+    await drain(resumed)
+    const expected = ['assistant:First answer', 'assistant:Update', 'assistant:Second answer']
+    expect(await c.texts()).toEqual(expected)
+
+    await c.reopen()
+    const items = [user, note, answer, next]
+    const again = await reopenKept(c, [{ id: turnId, status: 'completed', items }])
+    expect(again.complete(turnId, next).accepted).toBe(true)
+    await drain(again)
+    expect(await c.texts()).toEqual(expected)
+  }
+)
+
+it('keeps unread output on a persistent order read failure and recovers a transient failure in place', async () => {
+  const c = await chat({ now: 1_700_000_000_000 })
+  const turnId = 'turn-a'
+  const user = { type: 'userMessage', id: 'u', content: [] }
+  const answer = { type: 'agentMessage', id: 'reply', text: 'Answer' }
+  const note = { type: 'agentMessage', id: 'note', text: 'Update', delivery: 'async' }
+  const saved = await reopenKept(c, [{ id: turnId, status: 'inProgress', items: [user] }])
+  expect(saved.complete(turnId, answer).accepted).toBe(true)
+  expect(saved.complete(turnId, note).accepted).toBe(true)
+  expect((await c.deferred.drained()).ok).toBe(true)
+  saved.translator.dispose()
+  await c.reopen()
+
+  const turn = { id: turnId, status: 'completed', items: [user, note, answer] }
+  const failure = new Error('journal reader exited')
+  const errors: unknown[] = []
+  let kept = false
+  const open = (failures: number) => {
+    let remaining = failures
+    return reopenKept(c, [turn], {
+      keep: async () => {
+        kept = true
+      },
+      onError: (_, error) => errors.push(error),
+      itemBody: async (key) => {
+        if (key === `codex:${THREAD}:${turnId}:2` && remaining > 0) {
+          remaining--
+          throw failure
+        }
+        return c.journal.reads.itemBody(key)
+      }
+    })
+  }
+
+  await expect(open(2)).rejects.toMatchObject({
+    name: 'AgentSessionStartFailure',
+    retry: 'never',
+    cause: { code: 'attach-failed' },
+    fact: { kind: 'startFailed', neverReachedAgent: true, detail: { audience: 'person' } }
+  })
+  expect(kept).toBe(true)
+  expect(await c.texts()).toEqual(['assistant:Answer', 'assistant:Update'])
+
+  kept = false
+  errors.length = 0
+  const resumed = await open(1)
+  expect(errors).toContain(failure)
+  expect(kept).toBe(false)
+  expect(resumed.complete(turnId, { ...answer, text: 'Revised' }).accepted).toBe(true)
+  resumed.translator.flush()
+  expect((await c.deferred.drained()).ok).toBe(true)
+  resumed.translator.dispose()
+  expect(await c.texts()).toEqual(['assistant:Revised', 'assistant:Update'])
+})
 
 async function toolRows(c: Chat) {
   return (await readTestJournalItems(c.journal)).flatMap(({ body }) =>

@@ -13,7 +13,7 @@ import { codexTerminalRowIdentity } from '../journal/codex-frame-row-write'
 import { codexMcpElicitationRelayFence } from '../prompts/codex-prompt-registry-bounds'
 import { openKeptCodexState, readKeptThread, type KeptCodexSnapshot } from './codex-kept-snapshot'
 import { readBounded } from './codex-kept-loaded-threads'
-import { seedKeptTurn } from './codex-kept-turn-seeding'
+import { seedKeptTurns } from './codex-kept-turn-seeding'
 import { rebuildKeptCodexHelpers, type CodexHelperCatchUp } from './codex-kept-helper-rebuild'
 import {
   keptCodexCommandOutputs,
@@ -220,13 +220,9 @@ async function readKeptCodexHelperTurns(input: {
       }),
     input.signal
   )
-  return reads.flatMap((read) => {
-    if (!read?.turn) {
-      return []
-    }
-    seedKeptTurn(input.translator, read.turn)
-    return [read.turn]
-  })
+  const turns = reads.flatMap((read) => read?.turn ?? [])
+  await seedKeptTurns(input.translator, turns)
+  return turns
 }
 
 const CODEX_PROMPT_PREFIX = 'codex-prompt:'

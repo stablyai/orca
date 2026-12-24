@@ -17,29 +17,18 @@ import { codexItemBody } from '../items/codex-structured-item-translation'
 import { readCodexThreadItem, type CodexThreadItem } from '../items/codex-thread-item-identity'
 import type { CodexStructuredSessionEvent } from '../session-lifecycle/codex-structured-session-state'
 import { isCodexProviderRetryFrame } from './codex-provider-retry-row'
+import { codexStreamCompletion, type CodexStreamCompletion } from './codex-final-answer-replay'
 import {
   CODEX_JOURNAL_ADMITTED,
   type CodexActiveJournalItem,
-  type CodexJournalTranslationAdmission
+  type CodexJournalTranslationAdmission,
+  type OpenCodexTextItem
 } from './codex-structured-journal-contracts'
 import {
   appendCodexLifecycleTombstone,
   publishCodexLifecycle
 } from './codex-structured-journal-sink'
 import type { CodexTurnOrdinals } from './codex-turn-ordinals'
-
-type OpenCodexTextItem = {
-  threadId: string
-  turnId: string | null
-  itemId: string
-  type: string
-  identity: AgentJournalItemIdentity
-  persisted: boolean
-  /** Until then the item replaces nothing: a stop or failed retry keeps the earlier draft. */
-  hasText: boolean
-  /** Open when Codex announced a retry; discarded once the next attempt produces output. */
-  abandoned: boolean
-}
 
 type OpenCodexTextThread = {
   /** By item id, so a delta (which may carry no turn) is matched without resolving its turn. */
@@ -181,8 +170,10 @@ export class CodexOpenTextItems {
     return result
   }
 
-  discardBeforeFlush(event: NotificationEvent): CodexJournalTranslationAdmission {
-    if (!this.threads.has(event.threadId)) {
+  prepareForFlush(event: NotificationEvent): CodexJournalTranslationAdmission & {
+    completion?: CodexStreamCompletion
+  } {
+    if (!this.threads.has(event.threadId) && event.method !== 'item/completed') {
       return CODEX_JOURNAL_ADMITTED
     }
     if (isCodexProviderRetryFrame(event)) {
@@ -210,6 +201,16 @@ export class CodexOpenTextItems {
       return started
         ? this.discardReplaced(event.threadId, turnId, item.type, item.id)
         : CODEX_JOURNAL_ADMITTED
+    }
+    if (!started && item.type === 'agentMessage' && turnId) {
+      const turn = this.threads.get(event.threadId)?.turns.get(turnId)
+      if (!turn && this.activeTurn(event.threadId) !== turnId) {
+        this.store.ordinals.prepareLateCompletion(event.threadId, turnId)
+      }
+      const completion = turn && codexStreamCompletion(this.store, event, turnId, item, turn)
+      if (completion) {
+        return { accepted: true, completion }
+      }
     }
     const entry = this.threads.get(event.threadId)?.items.get(item.id)
     if ((!started && entry?.hasText) || !codexItemBody(item)) {
@@ -304,14 +305,21 @@ export class CodexOpenTextItems {
     return tombstoned ? publishCodexLifecycle(this.sink) : CODEX_JOURNAL_ADMITTED
   }
 
-  private forget(entry: OpenCodexTextItem): void {
-    const key = codexStructuredItemKey(entry.threadId, entry.itemId)
-    this.store.streams.forget(entry.threadId, entry.itemId)
+  private forget({ threadId, turnId, itemId, type }: OpenCodexTextItem): void {
+    const key = codexStructuredItemKey(threadId, itemId)
+    this.store.streams.forget(threadId, itemId)
     this.store.activeItems.delete(key)
     this.store.identities.delete(key)
-    this.delete(entry.threadId, entry.itemId)
-    if (entry.turnId !== null) {
-      this.store.ordinals.release(entry.threadId, entry.turnId, entry.itemId)
+    this.delete(threadId, itemId)
+    if (turnId !== null) {
+      const original = type === 'agentMessage' ? codexRelayContinuedItemId(itemId) : null
+      // A renamed end replaces a cut stream's reservation, never a known snapshot row.
+      if (
+        !original ||
+        this.store.ordinals.position(threadId, turnId, original)?.source === 'relay'
+      ) {
+        this.store.ordinals.release(threadId, turnId, original ?? itemId)
+      }
     }
   }
 }

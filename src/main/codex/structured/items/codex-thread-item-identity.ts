@@ -38,15 +38,16 @@ export function codexItemIdentity(input: {
     // A kept message cut while streaming keeps its number; its continuation takes none of the
     // sequence, so later messages number the same here as in Codex's history after a restart.
     const continued = codexRelayContinuedItemId(item.id)
+    const reply = item.type === 'agentMessage' && item.delivery !== 'async'
     if (continued) {
-      input.ordinals.ordinalFor(input.threadId, turnId, continued)
+      input.ordinals.ordinalFor(input.threadId, turnId, continued, reply ? 'relay' : 'live')
       return codexNonMessageIdentity(input.threadId, turnId, item.id, input.historyImport)
     }
     return {
       provider: 'codex',
       threadId: input.threadId,
       turnId,
-      ordinal: input.ordinals.ordinalFor(input.threadId, turnId, item.id)
+      ordinal: input.ordinals.ordinalFor(input.threadId, turnId, item.id, reply ? 'reply' : 'live')
     }
   }
   return codexNonMessageIdentity(input.threadId, turnId, item.id, input.historyImport)

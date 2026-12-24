@@ -30,6 +30,19 @@ export type CodexActiveJournalItem = {
   startedAt?: number
 }
 
+export type OpenCodexTextItem = {
+  threadId: string
+  turnId: string | null
+  itemId: string
+  type: string
+  identity: AgentJournalItemIdentity
+  persisted: boolean
+  /** Until then the item replaces nothing: a stop or failed retry keeps the earlier draft. */
+  hasText: boolean
+  /** Open when Codex announced a retry; discarded once the next attempt produces output. */
+  abandoned: boolean
+}
+
 export type CodexJournalTranslatorDeps = {
   account?: () => AgentSessionAccountKind | undefined
   /** Codex runs on this machine (not WSL or another host), so a local time its text names is ours. */
@@ -83,7 +96,13 @@ export type CodexJournalTranslator = {
   resolvePrompt: (journalItemId: string) => void
   flush: () => void
   /** A kept agent's running turn: its messages, in order, keep the ordinals the live run gave them. */
-  seedTurnOrdinals: (threadId: string, turnId: string, messageItemIds: readonly string[]) => void
+  seedTurnOrdinals: (
+    threadId: string,
+    turnId: string,
+    messageItemIds: readonly string[],
+    /** A streamed reply absent from the snapshot, before its already delivered updates. */
+    pendingReply?: number
+  ) => void
   /** Rows history import left running, by `codexTurnItemKey`. */
   seedSavedRows: (rows: ReadonlyMap<string, AgentJournalItemIdentity> | undefined) => void
   /** A kept agent's running items, from Codex's history: a replay from mid-item keeps their fields. */

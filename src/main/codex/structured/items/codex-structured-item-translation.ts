@@ -219,13 +219,15 @@ export function codexJournalItem(
   started?: CodexThreadItem
 ): CodexJournalItem {
   if (item.type === 'userMessage' || item.type === 'agentMessage') {
+    const role = item.type === 'userMessage' ? 'user' : 'assistant'
+    const asyncDelivery = role === 'assistant' && item.delivery === 'async'
     const question = codexAsyncQuestionBlock(item)
     const blocks = question ? [...codexMessageBlocks(item), question] : codexMessageBlocks(item)
     return {
       body:
         blocks.length === 0
           ? null
-          : { kind: 'message', role: item.type === 'userMessage' ? 'user' : 'assistant', blocks },
+          : { kind: 'message', role, blocks, ...(asyncDelivery ? { asyncDelivery: true } : {}) },
       handled: true
     }
   }

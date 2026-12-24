@@ -13,7 +13,7 @@ import {
 } from './codex-kept-loaded-threads'
 import { parentsFirst, spawnOf } from './codex-kept-spawns'
 import type { CodexJournalTranslator } from '../journal/codex-structured-journal-contracts'
-import { savedTurnTiming, seedKeptTurn, type SavedTurnTiming } from './codex-kept-turn-seeding'
+import * as seeding from './codex-kept-turn-seeding'
 import { readCodexThreadItem } from '../items/codex-thread-item-identity'
 import {
   CODEX_COLLAB_AGENT_TOOL_CALL_ITEM_TYPE,
@@ -68,7 +68,7 @@ export async function readKeptThread(input: {
   primary: boolean
   /** Already read (an idle loaded child's); otherwise read beside its turn. */
   source?: ChildSource | null
-  savedTurn?: SavedTurnTiming
+  savedTurn?: seeding.SavedTurnTiming
   timeoutMs: number
   onError: (threadId: string, error: unknown) => void
 }): Promise<ThreadRead> {
@@ -153,7 +153,8 @@ export async function readKeptCodexSnapshot(input: {
   carriedThreadIds?: readonly string[]
   /** The app-server runs for this chat alone (never a shared one). */
   ownServer: boolean
-  savedTurn?: SavedTurnTiming
+  savedTurn?: seeding.SavedTurnTiming
+  journal?: { reads: Pick<StructuredAgentSessionHistoryJournal['reads'], 'itemBody'> } | null
   timeoutMs: number
   onError: (threadId: string, error: unknown) => void
 }): Promise<KeptCodexSnapshot> {
@@ -206,7 +207,7 @@ export async function readKeptCodexSnapshot(input: {
       timeoutMs,
       onError: input.onError
     })
-  /** Registers a read thread and seeds its turn; returns the children that turn spawned. */
+  /** Registers a read thread and returns the children its turn spawned. */
   const record = (threadId: string, { turn, source }: ThreadRead): string[] => {
     if (threadId !== input.threadId) {
       if (source?.parentThreadId) {
@@ -219,7 +220,6 @@ export async function readKeptCodexSnapshot(input: {
       return []
     }
     turns.push(turn)
-    seedKeptTurn(input.translator, turn)
     // A child spawned in this turn may still run though no carried work names it.
     return turn.items.flatMap((item) =>
       item.type === CODEX_COLLAB_AGENT_TOOL_CALL_ITEM_TYPE ? readReceiverThreadIds(item) : []
@@ -284,6 +284,7 @@ export async function readKeptCodexSnapshot(input: {
       spawns.push(spawnOf(input.threadId, threadId))
     }
   }
+  await seeding.seedKeptTurns(input.translator, turns, input.journal?.reads, input.onError)
   return { turns, spawns: parentsFirst(spawns, input.threadId) }
 }
 
@@ -315,20 +316,22 @@ export async function openKeptCodexState(input: {
   translator.seedSavedRows(saved?.historyRows)
   const snapshot = await readKeptCodexSnapshot({
     ...input,
-    ...(journal ? { savedTurn: savedTurnTiming(journal.reads, input.chatKey) } : {}),
+    ...(journal ? { savedTurn: seeding.savedTurnTiming(journal.reads, input.chatKey) } : {}),
     carriedThreadIds: [...keptCodexThreadIds(connection.relay), ...(saved?.helpers ?? [])],
     ownServer: connection.relay?.ownServer === true
   }).catch(async (error: unknown) => {
-    input.onError(input.threadId, error)
+    const orderError = error instanceof seeding.KeptMessageOrderError ? error : undefined
+    input.onError(orderError?.threadId ?? input.threadId, error)
     await connection.relay?.keep?.()
-    throw new AgentSessionStartFailure(
-      new KeptProviderRelayUnreachableError(input.chatKey),
+    const reason = orderError ? 'attach-failed' : 'unreachable'
+    const detail = providerDiagnostic(orderError?.message ?? KEPT_UNREACHABLE_DETAIL, 'person')
+    const failure = new AgentSessionStartFailure(
+      new KeptProviderRelayUnreachableError(input.chatKey, reason),
       'never',
-      agentSessionFailureFact('startFailed', {
-        detail: providerDiagnostic(KEPT_UNREACHABLE_DETAIL, 'person'),
-        neverReachedAgent: true
-      })
+      agentSessionFailureFact('startFailed', { detail, neverReachedAgent: true })
     )
+    // Details reads the error chain separately from the failed message's fact.
+    throw orderError ? Object.assign(failure, { providerDiagnostic: detail }) : failure
   })
   const own = snapshot.turns.filter(({ threadId }) => seedsNow(threadId))
   await seedKeptCodexCommandOutput(translator, journal, own)
