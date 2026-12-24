@@ -9,6 +9,7 @@ import {
   OFFICIAL_MARKETPLACE_GIT_SOURCE,
   type PluginMarketplaceGitSource
 } from '../../../shared/plugins/catalog/plugin-marketplace'
+import { repeatedCatalogSource } from '../../../shared/plugins/catalog/plugin-installed-catalog'
 import { COMMUNITY_MARKETPLACE_GIT_SOURCE } from '../../../shared/plugins/catalog/plugin-install-link'
 import {
   marketplaceSourceId,
@@ -104,9 +105,16 @@ export class PluginMarketplaceTeamPolicy {
     )
   }
 
-  /** The user's saved catalogs the team allows, without the ones the team itself adds. */
-  async savedSources(store: PluginMarketplaceStore): Promise<PluginMarketplaceRegisteredSource[]> {
-    return (await store.listSources()).filter(({ source }) => this.allows(source))
+  /** The saved catalog that adding `added` would repeat; one the team hides never counts. */
+  async findRepeated(
+    store: PluginMarketplaceStore,
+    added: CatalogSource
+  ): Promise<PluginMarketplaceRegisteredSource | undefined> {
+    const saved = await store.listSources()
+    return repeatedCatalogSource(
+      added,
+      saved.filter(({ source }) => this.allows(source))
+    )
   }
 
   async list(store: PluginMarketplaceStore): Promise<PluginMarketplaceRegisteredSource[]> {

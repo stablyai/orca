@@ -6,7 +6,6 @@ import {
   type PluginMarketplaceEntry,
   type PluginMarketplaceGitSource
 } from '../../../shared/plugins/catalog/plugin-marketplace'
-import { repeatedCatalogSource } from '../../../shared/plugins/catalog/plugin-installed-catalog'
 import type { PluginMarketplaceFetchResult } from './plugin-marketplace-fetch'
 import {
   marketplaceSourceId,
@@ -110,8 +109,7 @@ export class PluginMarketplaceService {
     if (!this.teamPolicy.allows(parsedSource)) {
       throw new Error('This plugin catalog is turned off by your team.')
     }
-    const allowed = await this.teamPolicy.savedSources(this.store)
-    const existing = repeatedCatalogSource(parsedSource, allowed)
+    const existing = await this.teamPolicy.findRepeated(this.store, parsedSource)
     const candidate: PluginMarketplaceRegisteredSource = existing ?? {
       id: marketplaceSourceId(parsedSource),
       source: parsedSource,
