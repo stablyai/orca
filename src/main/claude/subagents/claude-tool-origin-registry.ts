@@ -15,7 +15,7 @@ export class ClaudeToolOriginRegistry {
   private readonly turnOrigins = new Map<string, string>()
 
   constructor(
-    private readonly savedOrigin?: (taskId: string, toolUseId?: string) => string | undefined
+    private readonly savedOrigin?: (taskId?: string, toolUseId?: string) => string | undefined
   ) {}
 
   recordTopLevel(toolUseId: string, turnItemId?: string): void {
@@ -64,7 +64,8 @@ export class ClaudeToolOriginRegistry {
     }
   }
 
-  resolveOrigin = (taskId: string, toolUseId?: string): string | undefined => {
+  /** Without a task id only the call itself matches, never the task's earlier runs. */
+  resolveOrigin = (taskId?: string, toolUseId?: string): string | undefined => {
     const launch =
       toolUseId !== undefined && this.topLevel.has(toolUseId)
         ? this.topLevel.get(toolUseId)

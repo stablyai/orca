@@ -143,14 +143,14 @@ export function withClaudeChildWorkOwners(
   )
 }
 
-/** Names the turn that started each task the way its wake turn does, so a run holds for both alike. */
+/** Names the turn whose call started each run; a guess from the task's earlier runs could release a run early. */
 function withClaudeTaskOrigins(
   evidence: AgentChildWorkEvidence[],
-  originOf: ((taskId: string, toolUseId?: string) => string | undefined) | undefined
+  originOf: ((taskId?: string, toolUseId?: string) => string | undefined) | undefined
 ): AgentChildWorkEvidence[] {
   return evidence.map((edge) => {
     const originTurnItemId =
-      edge.type === 'live' ? originOf?.(edge.child.handle.id, edge.child.handle.runId) : undefined
+      edge.type === 'live' ? originOf?.(undefined, edge.child.handle.runId) : undefined
     return edge.type === 'live' && originTurnItemId
       ? { ...edge, child: { ...edge.child, originTurnItemId } }
       : edge
