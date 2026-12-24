@@ -34,6 +34,73 @@ export type HistoryCatchUpBatchEntry = {
   expected?: Omit<ExpectedHistoryItem, 'key'>
 }
 
+// A saved row was told of when it was written; a helper's compaction is not the chat's.
+const importsCompaction = (mutation: JournalLifecycleIdentityMutationInput, expected?: object) =>
+  !expected &&
+  mutation.kind === 'item' &&
+  !mutation.linkage &&
+  isAgentSessionCompactionRow(mutation.body)
+
+const measure = (serialized: string, expected?: ExpectedHistoryItem) => {
+  const expectedText = expected ? JSON.stringify(expected) : ''
+  const extra = expected ? Buffer.byteLength(expectedText) + 1 : 0
+  return { expectedText, cost: Buffer.byteLength(serialized) + 1 + extra }
+}
+
+function prepareHistoryEntry(entry: HistoryCatchUpBatchEntry) {
+  const key = agentJournalItemKey(entry.mutation.identity)
+  const serialized = JSON.stringify(entry.mutation)
+  const expected = entry.expected ? { ...entry.expected, key } : undefined
+  const { expectedText, cost } = measure(serialized, expected)
+  return { key, serialized, expected, expectedText, cost }
+}
+
+/** Measure as rows are projected. A group can roll over to the next batch without encoding twice. */
+export class HistoryCatchUpGroup {
+  static prepare(entries: readonly HistoryCatchUpBatchEntry[] | HistoryCatchUpGroup) {
+    if (entries instanceof HistoryCatchUpGroup) {
+      return entries
+    }
+    if (entries.length > HISTORY_CATCH_UP_MAX_OPERATIONS) {
+      throw new Error('too-large')
+    }
+    const group = new HistoryCatchUpGroup()
+    for (const entry of entries) {
+      group.append(entry)
+    }
+    return group
+  }
+
+  readonly entries: (Omit<ReturnType<typeof prepareHistoryEntry>, 'key'> & {
+    key: string | null
+  })[] = []
+  bytes = 0
+  compacted = false
+
+  append(entry: HistoryCatchUpBatchEntry) {
+    this.stage(prepareHistoryEntry(entry))
+    this.compacted ||= importsCompaction(entry.mutation, entry.expected)
+  }
+
+  expectItem(key: string, guard: Omit<ExpectedHistoryItem, 'key'>) {
+    const expected = { ...guard, key }
+    const serialized = JSON.stringify(expected)
+    this.stage({ key: null, serialized, expected, ...measure(serialized) })
+  }
+
+  private stage(prepared: HistoryCatchUpGroup['entries'][number]) {
+    if (
+      this.entries.length >= HISTORY_CATCH_UP_MAX_OPERATIONS ||
+      this.bytes + prepared.cost + HISTORY_CATCH_UP_BATCH_ENVELOPE_BYTES >
+        HISTORY_CATCH_UP_MAX_BYTES
+    ) {
+      throw new Error('too-large')
+    }
+    this.bytes += prepared.cost
+    this.entries.push(prepared)
+  }
+}
+
 /** Stage the whole bounded plan before any sink admission. */
 export function createHistoryCatchUpBatch() {
   const serializedMutations: string[] = []
@@ -44,14 +111,6 @@ export function createHistoryCatchUpBatch() {
   let admissions = 0
   // What this commit stages, hashed as it is admitted, so a split import names it without reserializing.
   const content = createHash('sha256')
-  const measure = (serialized: string, expected?: ExpectedHistoryItem) => {
-    const expectedText = expected ? JSON.stringify(expected) : ''
-    const cost =
-      Buffer.byteLength(serialized, 'utf8') +
-      1 +
-      (expected ? Buffer.byteLength(expectedText, 'utf8') + 1 : 0)
-    return { expectedText, cost }
-  }
   const fits = (addedAdmissions: number, addedBytes: number): boolean =>
     admissions + addedAdmissions <= HISTORY_CATCH_UP_MAX_OPERATIONS &&
     bytes + addedBytes + HISTORY_CATCH_UP_BATCH_ENVELOPE_BYTES <= HISTORY_CATCH_UP_MAX_BYTES
@@ -75,23 +134,15 @@ export function createHistoryCatchUpBatch() {
     }
     record(serialized, expectedText, cost, expected)
   }
-  // A saved row was told of when it was written; a helper's compaction is not the chat's.
-  const note = (mutation: JournalLifecycleIdentityMutationInput, expected?: object) => {
-    compacted ||=
-      !expected &&
-      mutation.kind === 'item' &&
-      !mutation.linkage &&
-      isAgentSessionCompactionRow(mutation.body)
-  }
   const stage = (
     mutation: JournalLifecycleIdentityMutationInput,
     expected?: ExpectedHistoryItem
   ) => {
     const serialized = JSON.stringify(mutation)
     admit(serialized, expected)
-    note(mutation, expected)
+    compacted ||= importsCompaction(mutation, expected)
     serializedMutations.push(serialized)
-    keys.push(agentJournalItemKey(mutation.identity))
+    keys.push(expected?.key ?? agentJournalItemKey(mutation.identity))
   }
   return {
     get size(): number {
@@ -115,29 +166,18 @@ export function createHistoryCatchUpBatch() {
       })
     },
     /** Stage entries together so an interrupted multi-batch import never splits required pairs. */
-    pushGroup(entries: readonly HistoryCatchUpBatchEntry[]) {
-      const prepared = entries.map((entry) => {
-        const key = agentJournalItemKey(entry.mutation.identity)
-        const serialized = JSON.stringify(entry.mutation)
-        const expected = entry.expected ? { ...entry.expected, key } : undefined
-        return {
-          key,
-          serialized,
-          expected,
-          ...measure(serialized, expected)
-        }
-      })
-      const addedBytes = prepared.reduce((total, entry) => total + entry.cost, 0)
-      if (!fits(prepared.length, addedBytes)) {
+    pushGroup(entries: readonly HistoryCatchUpBatchEntry[] | HistoryCatchUpGroup) {
+      const group = HistoryCatchUpGroup.prepare(entries)
+      if (!fits(group.entries.length, group.bytes)) {
         throw new Error('too-large')
       }
-      for (const { mutation, expected } of entries) {
-        note(mutation, expected)
-      }
-      for (const entry of prepared) {
+      compacted ||= group.compacted
+      for (const entry of group.entries) {
         record(entry.serialized, entry.expectedText, entry.cost, entry.expected)
-        serializedMutations.push(entry.serialized)
-        keys.push(entry.key)
+        if (entry.key !== null) {
+          serializedMutations.push(entry.serialized)
+          keys.push(entry.key)
+        }
       }
     },
     expectItem(key: string, expected: Omit<ExpectedHistoryItem, 'key'>) {

@@ -3,6 +3,7 @@ import { setImmediate } from 'node:timers/promises'
 import type { JournalLifecycleIdentityMutationInput } from '../../agent-session-journal/writing/journal-lifecycle-mutation'
 import {
   createHistoryCatchUpBatch,
+  HistoryCatchUpGroup,
   HISTORY_CATCH_UP_MAX_BYTES,
   HISTORY_CATCH_UP_MAX_OPERATIONS,
   type ExpectedHistoryItem,
@@ -32,7 +33,7 @@ export function createHistoryCatchUpBatches(seed: (batch: Batch) => void) {
   const open = (): Batch => {
     const batch = createHistoryCatchUpBatch()
     seed(batch)
-    seeded = batch.size
+    seeded = batch.bytes
     batches.push(batch)
     return batch
   }
@@ -47,7 +48,7 @@ export function createHistoryCatchUpBatches(seed: (batch: Batch) => void) {
       put(current)
     } catch (error) {
       // A full commit starts the next; one entry too large for an empty commit still fails.
-      if (!tooLarge(error) || current.size === seeded) {
+      if (!tooLarge(error) || current.bytes === seeded) {
         throw error
       }
       closed += current.bytes
@@ -70,10 +71,19 @@ export function createHistoryCatchUpBatches(seed: (batch: Batch) => void) {
       mutation: JournalLifecycleIdentityMutationInput,
       expected: Omit<ExpectedHistoryItem, 'key'>
     ) => stage((batch) => batch.revise(mutation, expected), 1),
-    pushGroup: (entries: readonly HistoryCatchUpBatchEntry[]) => {
-      if (entries.length > 0) {
-        stage((batch) => batch.pushGroup(entries), entries.length)
+    pushGroup(entries: readonly HistoryCatchUpBatchEntry[] | HistoryCatchUpGroup) {
+      const group = HistoryCatchUpGroup.prepare(entries)
+      if (
+        entries instanceof HistoryCatchUpGroup &&
+        (staged + group.entries.length > HISTORY_CATCH_UP_MAX_IMPORT_ROWS ||
+          total() + group.bytes > HISTORY_CATCH_UP_MAX_IMPORT_BYTES)
+      ) {
+        throw new Error('history-import-full')
       }
+      if (group.entries.length) {
+        stage((batch) => batch.pushGroup(group), group.entries.length)
+      }
+      return batches.length - 1
     },
     /** A turn once a slice is staged; call between entries. */
     pause: async (): Promise<void> => {
