@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { copySelectionOutcome } from './mobile-browser-copy-selection'
+import { copySelectionOutcome, deliverCopySelectionOutcome } from './mobile-browser-copy-selection'
 
 const reply = (text: string, tooLarge = false) => ({ text, tooLarge, forwardKeypress: false })
 
@@ -20,5 +20,51 @@ describe('copySelectionOutcome', () => {
     expect(copySelectionOutcome({ text: '', tooLarge: false, forwardKeypress: true })).toEqual({
       kind: 'unreadable'
     })
+  })
+})
+
+describe('deliverCopySelectionOutcome', () => {
+  const setup = (live: { value: boolean }) => {
+    const written: string[] = []
+    const notices: string[] = []
+    return {
+      written,
+      notices,
+      deps: {
+        isPaneLive: () => live.value,
+        writeText: async (text: string) => {
+          written.push(text)
+        },
+        notify: (notice: string) => {
+          notices.push(notice)
+        }
+      }
+    }
+  }
+
+  it('writes the text and confirms while the pane is live', async () => {
+    const t = setup({ value: true })
+    await deliverCopySelectionOutcome({ kind: 'copy', text: 'hello' }, t.deps)
+    expect(t.written).toEqual(['hello'])
+    expect(t.notices).toEqual(['copied'])
+  })
+
+  it('does not touch the clipboard or announce anything when the pane is already gone', async () => {
+    const t = setup({ value: false })
+    await deliverCopySelectionOutcome({ kind: 'copy', text: 'late' }, t.deps)
+    await deliverCopySelectionOutcome({ kind: 'empty' }, t.deps)
+    expect(t.written).toEqual([])
+    expect(t.notices).toEqual([])
+  })
+
+  it('does not confirm a copy whose pane went away while the write was pending', async () => {
+    const live = { value: true }
+    const t = setup(live)
+    t.deps.writeText = async (text) => {
+      t.written.push(text)
+      live.value = false
+    }
+    await deliverCopySelectionOutcome({ kind: 'copy', text: 'x' }, t.deps)
+    expect(t.notices).toEqual([])
   })
 })
