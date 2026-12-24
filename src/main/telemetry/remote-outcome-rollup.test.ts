@@ -35,18 +35,8 @@ afterEach(() => {
 })
 
 async function start(prefix = '0', sharingResumedDay?: string) {
-  for (const v of [
-    'CI',
-    'GITHUB_ACTIONS',
-    'GITLAB_CI',
-    'CIRCLECI',
-    'TRAVIS',
-    'BUILDKITE',
-    'JENKINS_URL',
-    'TEAMCITY_VERSION',
-    'DO_NOT_TRACK',
-    'ORCA_TELEMETRY_DISABLED'
-  ]) {
+  const ci = 'CI GITHUB_ACTIONS GITLAB_CI CIRCLECI TRAVIS BUILDKITE JENKINS_URL TEAMCITY_VERSION'
+  for (const v of [...ci.split(' '), 'DO_NOT_TRACK', 'ORCA_TELEMETRY_DISABLED']) {
     vi.stubEnv(v, '')
   }
   vi.stubGlobal('ORCA_BUILD_IDENTITY', 'stable')
@@ -68,7 +58,7 @@ async function start(prefix = '0', sharingResumedDay?: string) {
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only settings access is needed for these events.
   client.initTelemetry(store as Store, () => {})
-  return client
+  return { ...client, reads: vi.spyOn(store, 'getSettings') }
 }
 
 const snap = (patch: Partial<RuntimeHostStatusSnapshot>): RuntimeHostStatusSnapshot => ({
@@ -83,45 +73,58 @@ const snap = (patch: Partial<RuntimeHostStatusSnapshot>): RuntimeHostStatusSnaps
 })
 
 describe('remote-outcome-rollup', () => {
-  it('excludes other cohorts before burst admission', async () => {
-    const client = await start('1')
+  it.each(['0', '1'])('bounds invalid renderer calls for cohort %s', async (prefix) => {
+    const limit = prefix === '0' ? 30 : 0
+    const client = await start(prefix)
     const burst = vi.spyOn(await import('./burst-cap'), 'consumeBurstToken')
-    expect(client.track('remote_outcome_observed', { key: 'browser_ok' })).toBe(false)
-    expect(recordRemoteOutcome('host_ok')).toBe(false)
+    const validate = vi.spyOn(await import('./validator'), 'validate')
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const invalid = { key: 'browser_ok' as const, extra: true }
+    for (let i = 0; i < 60; i++) {
+      expect(client.track('remote_outcome_observed', invalid)).toBe(false)
+    }
+    expect(client.reads).toHaveBeenCalledTimes(limit)
+    expect(validate).toHaveBeenCalledTimes(limit)
+    expect(recordRemoteOutcome('host_ok')).toBe(prefix === '0')
     expect(burst).not.toHaveBeenCalled()
     await client.shutdownTelemetry()
   })
 
-  it('intercepts raw observations and sends only UTC rollover and exit summaries', async () => {
+  it.each([2, 12])('caps summaries over %i days with no shared budget', async (days) => {
     const client = await start()
     const now = vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-01-01'))
-    const burst = vi.spyOn(await import('./burst-cap'), 'consumeBurstToken')
+    const budget = await import('./burst-cap')
+    let time = 0
+    vi.spyOn(performance, 'now').mockImplementation(() => (time += 2_000))
+    for (let i = 0; i < 1_000; i++) {
+      expect(budget.consumeBurstToken('app_opened')).toBe(true)
+    }
+    expect(budget.hasTelemetrySessionBudget()).toBe(false)
     for (let i = 0; i < 2; i++) {
       expect(client.track('remote_outcome_observed', { key: 'browser_ok' })).toBe(true)
     }
     vi.stubEnv('DO_NOT_TRACK', '1')
     expect(recordRemoteOutcome('host_ok')).toBe(false)
     vi.stubEnv('DO_NOT_TRACK', '')
-    now.mockReturnValue(Date.parse('2026-01-02'))
-    expect(recordRemoteOutcome('host_ok')).toBe(true)
+    for (let day = 2; day <= days; day++) {
+      now.mockReturnValue(Date.UTC(2026, 0, day))
+      recordRemoteOutcome('host_ok')
+    }
     await client.shutdownTelemetry()
-    expect(burst.mock.calls.flat()).toEqual(['remote_outcomes_daily', 'remote_outcomes_daily'])
-    expect(sent).toMatchObject([
+    expect(sent).toHaveLength(Math.min(10, days))
+    expect(sent.slice(0, 2)).toMatchObject([
       { event: 'remote_outcomes_daily', properties: { usage_day: '2026-01-01', browser_ok: 2 } },
       { event: 'remote_outcomes_daily', properties: { usage_day: '2026-01-02', host_ok: 1 } }
     ])
   })
 
-  it.each(['2026-01-01', 'bad', '2025-02-30'])(
-    'discards summaries on unsafe resume day %s',
-    async (day) => {
-      const client = await start('0', day)
-      vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-01-02'))
-      expect(recordRemoteOutcome('host_ok')).toBe(true)
-      await client.shutdownTelemetry()
-      expect(sent).toEqual([])
-    }
-  )
+  it.each(['2026-01-01', 'bad', '2025-02-30'])('rejects unsafe day %s', async (day) => {
+    const client = await start('0', day)
+    vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-01-02'))
+    expect(recordRemoteOutcome('host_ok')).toBe(true)
+    await client.shutdownTelemetry()
+    expect(sent).toEqual([])
+  })
 
   it('discards held and pending counts before opt-out finishes', async () => {
     const client = await start()
