@@ -46,11 +46,9 @@ describe('skill picker display names', () => {
   })
 
   it.each([
-    ['$我的提交', '我的提交', '$my-svn-commit'],
-    ['/我的提交', '我的提交', '$my-svn-commit'],
-    ['$my-svn-commit', '我的提交', '$my-svn-commit'],
-    ['$Картограф', 'Картограф', '$cartographer'],
-    ['/Картограф', 'Картограф', '$cartographer']
+    ['/我的提交', '我的提交', '/my-svn-commit'],
+    ['/my-svn-commit', '我的提交', '/my-svn-commit'],
+    ['/Картограф', 'Картограф', '/cartographer']
   ])('finds the skill from the full draft %s', (draft, displayName, token) => {
     const items = itemsForDraft(draft)
     expect(items).toHaveLength(1)
@@ -58,12 +56,12 @@ describe('skill picker display names', () => {
   })
 
   it('selects the technical token from each query form', () => {
-    for (const draft of ['$我的提交', '/我的提交', '$my-svn-commit']) {
+    for (const draft of ['/我的提交', '/my-svn-commit']) {
       const items = itemsForDraft(draft)
       expect(items).toHaveLength(1)
       expect(applyPickerSuggestion(draft, draft.length, items[0]!)).toMatchObject({
-        draft: '$my-svn-commit ',
-        insertedToken: '$my-svn-commit'
+        draft: '/my-svn-commit ',
+        insertedToken: '/my-svn-commit'
       })
     }
   })
@@ -84,9 +82,9 @@ describe('skill picker display names', () => {
   })
 
   it.each([
-    ['$我的|提交 now', '$my-svn-commit now'],
-    ['$my-svn|-commit请检查', '$my-svn-commit 请检查'],
-    ['$我的|请检查', '$my-svn-commit 请检查']
+    ['/我的|提交 now', '/my-svn-commit now'],
+    ['/my-svn|-commit请检查', '/my-svn-commit 请检查'],
+    ['/我的|请检查', '/my-svn-commit 请检查']
   ])('replaces only the typed name around the caret in %s', (text, draft) => {
     const caret = text.indexOf('|')
     const [item] = itemsForDraft(text.slice(0, caret))
@@ -94,8 +92,17 @@ describe('skill picker display names', () => {
   })
 })
 
-describe('matchSkillSigil shell forms', () => {
-  it.each(['$HOME', '$HOME目录', '$5', '$(pwd)', '$?'])('keeps %s closed', (draft) => {
+describe('Codex dollar text', () => {
+  it.each([
+    '$我的提交',
+    '$my-svn-commit',
+    '$Картограф',
+    '$HOME',
+    '$HOME目录',
+    '$5',
+    '$(pwd)',
+    '$?'
+  ])('keeps %s closed', (draft) => {
     expect(autocomplete(draft)).toEqual({ mode: 'none' })
   })
 })
