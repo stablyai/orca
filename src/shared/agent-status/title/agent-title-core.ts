@@ -15,6 +15,7 @@ import {
   DROID_AGENT_NAME_RE,
   HERMES_AGENT_NAME_RE,
   titleHasAgentName,
+  IBM_BOB_AGENT_NAME_RE,
   titleHasAnyLegacyAgentName
 } from './agent-name-token-match'
 import { stripLeadingAgentTitleDecorationOrEmpty } from './agent-title-decoration'
@@ -127,7 +128,8 @@ export function containsAgentName(title: string): boolean {
     containsLegacyAgentName(title) ||
     AGY_AGENT_NAME_RE.test(title) ||
     DROID_AGENT_NAME_RE.test(title) ||
-    HERMES_AGENT_NAME_RE.test(title)
+    HERMES_AGENT_NAME_RE.test(title) ||
+    IBM_BOB_AGENT_NAME_RE.test(title)
   )
 }
 

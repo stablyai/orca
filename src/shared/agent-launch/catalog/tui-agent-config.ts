@@ -1,3 +1,5 @@
+import { BOB_TUI_AGENT_CONFIG } from './bob-tui-agent-config'
+import { DSH_TUI_AGENT_CONFIG } from './dsh-tui-agent-config'
 import type { TuiAgent } from './tui-agent'
 import {
   getOrcaCliCommandNameForPlatform,
@@ -301,6 +303,7 @@ const TUI_AGENT_CONFIG_SOURCE: Record<TuiAgent, TuiAgentConfigSource> = {
     // Why: org-managed Copilot accounts reject early Enter while policy loads, holding [Paste #1 - N lines] (#44248).
     submitRetryBudgetMs: 15_000
   },
+  bob: BOB_TUI_AGENT_CONFIG,
   grok: {
     detectCmd: 'grok',
     // Why: argv (grok takes a positional prompt) so multi-line/special-char text isn't mangled as raw PTY keystrokes.
@@ -319,21 +322,7 @@ const TUI_AGENT_CONFIG_SOURCE: Record<TuiAgent, TuiAgentConfigSource> = {
     // Why: Windows Muse reads console input records (crossterm), so an Enter landing mid-paste stays in its draft (#43126).
     windowsInputRecordPasteNewline: 'alt-enter'
   },
-  dsh: {
-    detectCmd: 'dsh-tui',
-    detectCmdAliases: ['dst'],
-    detectRequiredCommands: ['dsh'],
-    // A first bare launch opens the session browser instead of the composer.
-    launchCmd: 'dsh-tui .',
-    expectedProcess: 'dsh',
-    promptInjectionMode: 'stdin-after-start',
-    // The whale intro keeps repainting behind the ready composer.
-    draftPasteReadySignal: 'dsh-composer-prompt',
-    // Why: dsh-tui's launchpad (0.17) and chat composer (0.20) refuse Enter, keeping the draft,
-    // until its session is ready (1-24 s).
-    submitRetryDelayMs: 1000,
-    submitRetryBudgetMs: 30_000
-  },
+  dsh: DSH_TUI_AGENT_CONFIG,
   zcode: {
     detectCmd: 'zcode',
     // ZCode sets process.title to zcode-cli; matching only its zcode launch name would reject dispatch as no_agent_detected.

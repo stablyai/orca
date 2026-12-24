@@ -69,6 +69,7 @@ export function writePtyFromRuntimeController(
     } catch {
       return writeRefused('provider_unavailable')
     }
+    deps.runtime?.notePtyInput(ptyId)
     // Refuse unsupported settlement before effects; fire-and-forget acceptance cannot clear durable mailbox reservations.
     if (!provider.writeWithSettlement) {
       return writeRefused('provider_cannot_settle')
@@ -95,6 +96,7 @@ export function writePtyFromRuntimeController(
     } catch {
       return false
     }
+    deps.runtime?.notePtyInput(ptyId)
     deps.runtime?.terminalRunFacts?.recordInput(ptyId, inputKind, data)
     try {
       const accepted = provider.write(ptyId, data) !== false

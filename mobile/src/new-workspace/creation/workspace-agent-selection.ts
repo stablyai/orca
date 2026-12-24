@@ -1,6 +1,6 @@
 import type { TuiAgent } from '../../../../src/shared/agent-launch/catalog/tui-agent'
 import type { Translate } from '../../i18n/mobile-i18n'
-import { isMobileTuiAgentEnabled } from '../../agents/mobile-tui-agents'
+import { isMobileTuiAgentEnabled, mobileDisabledTuiAgents } from '../../agents/mobile-tui-agents'
 import {
   pickQuickWorkspaceAgent,
   resolveQuickWorkspaceAgentSelection
@@ -48,17 +48,13 @@ export function pickWorkspaceAgent(
     pickQuickWorkspaceAgent(
       normalizeWorkspaceAgent(settings.defaultTuiAgent),
       detectedTuiAgents(detectedAgentIds),
-      asDisabledList(settings.disabledTuiAgents)
+      mobileDisabledTuiAgents(settings.disabledTuiAgents)
     ) ?? 'blank'
   )
 }
 
 function detectedTuiAgents(detectedAgentIds: Set<string> | null): TuiAgent[] | null {
   return detectedAgentIds && [...detectedAgentIds].filter(isMobileTuiAgent)
-}
-
-function asDisabledList(disabled: unknown): unknown[] | null {
-  return Array.isArray(disabled) ? disabled : null
 }
 
 export function isWorkspaceAgentEnabled(agent: TuiAgent, disabled?: unknown): boolean {
@@ -86,7 +82,7 @@ export function resolveWorkspaceAgentSelection({
     quickAgentOverride: override,
     preferredQuickAgent: pickedAgent === 'blank' ? null : pickedAgent,
     detectedAgentIds: detectedTuiAgents(detectedAgentIds),
-    disabledTuiAgents: asDisabledList(settings.disabledTuiAgents)
+    disabledTuiAgents: mobileDisabledTuiAgents(settings.disabledTuiAgents)
   })
   return quickAgentOverride === override ? current : { agent: pickedAgent, overridden: false }
 }

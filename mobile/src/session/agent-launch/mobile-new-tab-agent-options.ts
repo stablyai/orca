@@ -1,4 +1,5 @@
 import type { TuiAgent } from '../../../../src/shared/agent-launch/catalog/tui-agent'
+import { mobileDisabledTuiAgents } from '../../agents/mobile-tui-agents'
 import { listedAgentIds } from '../../../../src/shared/agent-launch/picker/agent-launch-picker-listing'
 import { TUI_AGENT_DISPLAY_NAMES as MOBILE_TUI_AGENT_LABELS } from '../../../../src/shared/agent-launch/catalog/tui-agent-display-names'
 
@@ -27,7 +28,7 @@ export function orderMobileNewTabAgents(
 ): TuiAgent[] {
   const enabledDetected = listedAgentIds({
     detected: detectedAgents,
-    disabled: disabledAgents
+    disabled: mobileDisabledTuiAgents(disabledAgents)
   })
 
   if (defaultAgent && defaultAgent !== 'blank' && enabledDetected.includes(defaultAgent)) {

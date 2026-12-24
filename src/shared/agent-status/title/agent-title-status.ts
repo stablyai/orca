@@ -6,8 +6,8 @@ import { cursorTitleStatus } from './providers/cursor-terminal-title'
 import {
   AGY_AGENT_NAME_RE,
   DROID_AGENT_NAME_RE,
-  HERMES_AGENT_NAME_RE,
-  titleHasAgentName
+  titleHasAgentName,
+  titleHasHermesOrIbmBobName
 } from './agent-name-token-match'
 import {
   CLAUDE_IDLE,
@@ -244,7 +244,7 @@ function hasPermissionTitleSegment(title: string): boolean {
       !titleHasAgentName(segment, 'antigravity') &&
       (containsLegacyAgentName(segment) ||
         DROID_AGENT_NAME_RE.test(segment) ||
-        HERMES_AGENT_NAME_RE.test(segment)) &&
+        titleHasHermesOrIbmBobName(segment)) &&
       STRONG_PERMISSION_STATUS_SUFFIX_RE.test(segment)
   )
 }
@@ -309,10 +309,10 @@ function computeAgentStatusFromTitle(title: string): AgentStatus | null {
     return 'working'
   }
   const hasDroidAgentName = DROID_AGENT_NAME_RE.test(title)
-  const hasHermesAgentName = HERMES_AGENT_NAME_RE.test(title)
+  const hasHermesOrBobAgentName = titleHasHermesOrIbmBobName(title)
   const hasAgyAgentName = AGY_AGENT_NAME_RE.test(title)
   const hasLegacyAgentName = containsLegacyAgentName(title)
-  if (!hasLegacyAgentName && !hasDroidAgentName && !hasHermesAgentName && !hasAgyAgentName) {
+  if (!hasLegacyAgentName && !hasDroidAgentName && !hasHermesOrBobAgentName && !hasAgyAgentName) {
     return null
   }
   if (hasPermissionTitleSegment(title)) {

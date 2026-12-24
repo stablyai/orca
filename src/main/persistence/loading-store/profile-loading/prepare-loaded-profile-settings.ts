@@ -13,7 +13,7 @@ import {
 } from '../../../../shared/remote-runtime/pairing/mobile-pairing-custom-address'
 import { normalizeSourceControlGroupOrder } from '../../../../shared/source-control/listing/source-control-group-order'
 import { normalizeProjectGroups } from '../../../../shared/project/groups/project-groups'
-import { normalizeDisabledTuiAgents } from '../../../../shared/agent-launch/catalog/tui-agent-selection'
+import { migrateDefaultDisabledTuiAgents } from './default-disabled-tui-agents-migration'
 import { hasUnsupportedTuiAgentArgs } from '../../../../shared/agent-launch/choices/tui-agent-launch-defaults'
 import { normalizeTerminalCursorStyleDefault } from '../../../../shared/terminal/appearance/terminal-cursor-style-settings'
 import { normalizeTerminalLineHeight } from '../../../../shared/terminal/appearance/terminal-line-height-settings'
@@ -162,12 +162,11 @@ export function prepareLoadedProfileSettings(
   if (!visibleTaskProvidersDefaultedForJira) {
     markNeedsSave()
   }
-  const claudeAgentTeamsDefaultDisabledMigrated =
-    parsed.settings?.claudeAgentTeamsDefaultDisabledMigrated === true
-  if (!claudeAgentTeamsDefaultDisabledMigrated) {
+  const { disabledTuiAgents: migratedDisabledTuiAgents, needsSave: disabledTuiAgentsNeedSave } =
+    migrateDefaultDisabledTuiAgents(parsed.settings)
+  if (disabledTuiAgentsNeedSave) {
     markNeedsSave()
   }
-  const migratedDisabledTuiAgents = normalizeDisabledTuiAgents(parsed.settings?.disabledTuiAgents)
   const migratedAgentYoloDefaults = migrateAgentYoloDefaults(parsed.settings)
   const migratedAgentPermission = migrateAgentPermissionChoice(
     {
@@ -190,12 +189,6 @@ export function prepareLoadedProfileSettings(
     hasUnsupportedTuiAgentArgs('kilo', parsed.settings?.agentDefaultArgs?.kilo)
   ) {
     markNeedsSave()
-  }
-  if (
-    !claudeAgentTeamsDefaultDisabledMigrated &&
-    !migratedDisabledTuiAgents.includes('claude-agent-teams')
-  ) {
-    migratedDisabledTuiAgents.push('claude-agent-teams')
   }
   const migratedWindowsRuntimeDefault =
     parsed.settings?.localWindowsRuntimeDefault === undefined

@@ -47,6 +47,7 @@ import {
   detectInstalledAgents,
   type InstalledAgentDetectionOptions
 } from './installed-agent-detection'
+import { clearIdentityProbeCache } from './preflight-identity-probe'
 export { detectAgentCommandsOnHost } from './agent-command-detection'
 export {
   detectInstalledAgents,
@@ -135,6 +136,7 @@ export async function refreshShellPathAndDetectAgents(
   if (wslTarget) {
     // Discard cached guest PATH before detecting a newly installed WSL CLI.
     invalidateWslGuestEnvironment(wslTarget.distro)
+    clearIdentityProbeCache()
     const agents = await detectInstalledAgents(context, options)
     return {
       agents,
@@ -149,6 +151,10 @@ export async function refreshShellPathAndDetectAgents(
   const added = hydration.ok ? mergePathSegments(hydration.segments) : []
   if (force === true && process.platform === 'win32') {
     await refreshAgentCommandSearchPath(true, context)
+  }
+  // Passive revalidation keeps the cache: it must not respawn an identity probe per reopen.
+  if (force === true) {
+    clearIdentityProbeCache()
   }
   const agents = await detectInstalledAgents(context, options)
   return {

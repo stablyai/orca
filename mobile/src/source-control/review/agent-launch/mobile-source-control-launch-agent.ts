@@ -1,3 +1,4 @@
+import { mobileDisabledTuiAgents } from '../../../agents/mobile-tui-agents'
 import type { GlobalSettings } from '../../../../../src/shared/settings/global-settings-types'
 import type { Repo } from '../../../../../src/shared/repository/repo-types'
 import type {
@@ -81,15 +82,16 @@ export function resolveMobileSourceControlLaunchAgent(
     ((recipe !== null && resolveSourceControlActionPreferredSurface(recipe, agent) === 'chat') ||
       hostStartsAgentAsChat(settings?.nativeChatDefaults, agent)) &&
     registeredAgentChatInstallable(chatHost.registeredAgents, agent, chatHost.hostCapabilities)
+  const disabledAgents = mobileDisabledTuiAgents(settings?.disabledTuiAgents)
   const enabledDetected = listedAgentIds({
     detected: detectedAgents,
-    disabled: settings?.disabledTuiAgents
+    disabled: disabledAgents
   })
   // No pre-launch dialog can show a substitution; fail an unavailable saved agent instead of silently swapping it.
   if (
     savedAgent &&
     !enabledDetected.includes(savedAgent) &&
-    !(isTuiAgentEnabled(savedAgent, settings?.disabledTuiAgents) && opensAsChat(savedAgent))
+    !(isTuiAgentEnabled(savedAgent, disabledAgents) && opensAsChat(savedAgent))
   ) {
     return {
       kind: 'unavailable',
@@ -103,7 +105,7 @@ export function resolveMobileSourceControlLaunchAgent(
     savedAgent,
     defaultAgent: settings?.defaultTuiAgent,
     detectedAgents,
-    disabledAgents: settings?.disabledTuiAgents,
+    disabledAgents,
     chosenOpensAsChat: opensAsChat
   })
   return agent

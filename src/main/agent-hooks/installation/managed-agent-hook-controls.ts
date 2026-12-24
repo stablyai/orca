@@ -2,32 +2,34 @@ import {
   readAgentHookAdmissionPhase,
   type AgentHookWriteTarget
 } from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
-import type {
-  AgentHookInstallStatus,
-  AgentHookTarget
-} from '../../../shared/agent-hook-listener/configuration/agent-hook-types'
+import type { AgentHookInstallStatus } from '../../../shared/agent-hook-listener/configuration/agent-hook-types'
 import {
   getManagedAgentHookTarget,
   isManagedAgentHookTarget
 } from '../../../shared/agent-hook-listener/configuration/managed-agent-hook-targets'
 import { normalizeDisabledTuiAgents } from '../../../shared/agent-launch/catalog/tui-agent-selection'
-import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
-import type { AgentLaunchProfileSettings } from '../../../shared/agent-launch/choices/tui-agent-launch-defaults'
-import {
-  type AgentStatusHooksSettings,
-  isAgentStatusHooksEnabledForAgent
-} from '../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
+import { isAgentStatusHooksEnabledForAgent } from '../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import { errorMessage } from '../../../shared/errors/error-message'
 import { probeClaudeCliVersion } from '../../claude/cli-capabilities/claude-hook-event-versions'
 import { detectLocalManagedAgentCliPresence } from './local-agent-cli-presence'
+import type {
+  ApplyOptions,
+  InstallOptions,
+  ManagedHookSettings,
+  RefreshOptions,
+  RemoveOptions
+} from './managed-agent-hook-control-options'
+import {
+  agentsFailingHookInstallIdentityProbe,
+  buildManagedHookIdentityProbe
+} from './managed-hook-identity-gate'
 import {
   MANAGED_AGENT_HOOK_ASYNC_REMOVERS,
   selectedInstallers,
   runInstaller,
   MANAGED_AGENT_HOOK_REMOVERS,
   MANAGED_AGENT_HOOK_SCRIPT_REFRESHERS,
-  MANAGED_AGENT_HOOK_STATUS_READERS,
-  type ManagedAgentHookScriptRefreshOptions
+  MANAGED_AGENT_HOOK_STATUS_READERS
 } from './managed-agent-hook-registry'
 import {
   pluginAgents,
@@ -38,34 +40,6 @@ import {
   skippedStatus,
   recordManagedAgentHookOutcomes
 } from './managed-agent-hook-status-report'
-
-type ManagedHookSettings =
-  | (AgentStatusHooksSettings &
-      AgentLaunchProfileSettings &
-      Partial<Pick<GlobalSettings, 'agentCmdOverrides'>>)
-  | null
-
-type InstallOptions = {
-  /** Set only for an explicit user action, never for startup reconciliation. */
-  userInitiated?: boolean
-  shouldHydrateShellPath?: boolean
-  onInstallError?: (agent: AgentHookTarget, error: unknown) => void
-  birthProof?: boolean
-  shouldContinue?: (agent: AgentHookWriteTarget) => boolean
-  agents?: readonly AgentHookWriteTarget[]
-  skipCliCheck?: boolean
-}
-
-type ApplyOptions = InstallOptions & {
-  cleanupOnly?: boolean
-  /** Off means skip, never remove: another Orca's panes run on these same user-global entries. */
-  keepSharedEntries?: boolean | (() => Promise<boolean>)
-}
-
-type RemoveOptions = Pick<InstallOptions, 'agents'> & {
-  /** Removes the copies installs made where these launch settings run an agent, too. */
-  launchSettings?: NonNullable<ManagedHookSettings>
-}
 
 let managedWork = Promise.resolve()
 
@@ -82,9 +56,6 @@ export function serializeManagedAgentHookWork<T>(
   void managedWork.then(() => managedAgentHookEvents.emit('changed'))
   return result
 }
-
-type RefreshOptions = Pick<InstallOptions, 'agents' | 'shouldContinue'> &
-  ManagedAgentHookScriptRefreshOptions
 
 // Refresh owned scripts before CLI presence gating; user-wide configs may still invoke them.
 export function refreshManagedAgentHookScripts(
@@ -177,6 +148,14 @@ async function installHooks(
   }
 
   const { shouldContinue } = options
+  // Why: only targets present on PATH are worth probing, and only those declaring an identity
+  // exclusion spawn anything at all.
+  const misidentified = await agentsFailingHookInstallIdentityProbe(
+    targets.filter((target) => presenceByAgent[target.agent]?.state === 'found'),
+    buildManagedHookIdentityProbe(),
+    settings
+  )
+
   const results = installPluginAgents(plugins, shouldContinue)
   for (const entry of installers) {
     const [agent] = entry
@@ -190,6 +169,16 @@ async function installHooks(
           agent,
           'hooks_disabled',
           'Agent status hooks were disabled before install completed.'
+        )
+      )
+      continue
+    }
+    if (misidentified.has(agent)) {
+      results.push(
+        skippedStatus(
+          agent,
+          'cli_not_found',
+          'An unrelated tool of the same name is on PATH; managed hook install skipped.'
         )
       )
       continue

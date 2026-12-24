@@ -1,0 +1,43 @@
+import { describe, expect, it, vi } from 'vitest'
+import { OrcaRuntimeService } from './orca-runtime'
+import { partialRuntimeStore } from './construction/test-context/runtime-store-partial-fixture'
+import { registerBoundPty } from './terminal/layout/bind-first-pane.test-fixture'
+
+vi.mock('electron', () => ({
+  BrowserWindow: { fromId: vi.fn(() => null) },
+  webContents: { fromId: vi.fn(() => null) },
+  ipcMain: { on: vi.fn(), removeListener: vi.fn() },
+  app: { getPath: vi.fn(() => '/tmp') }
+}))
+
+const WORKTREE_ID = 'wt-bob'
+const PTY_ID = 'pty-bob'
+
+describe('Bob approval status ordering', () => {
+  // Why: the modal is still on screen, so a same-chunk OSC status must not overwrite `waiting`.
+  it('emits the approval waiting after the chunk’s own OSC statuses', () => {
+    const states: string[] = []
+    const runtime = new OrcaRuntimeService(partialRuntimeStore({}), undefined, {
+      onTerminalAgentStatus: (event) => {
+        states.push(event.payload.state)
+      }
+    })
+    registerBoundPty(runtime, PTY_ID, WORKTREE_ID, null, {
+      tabId: 'tab-bob',
+      leafId: '33333333-3333-4333-8333-333333333333'
+    })
+
+    runtime.onPtyData(
+      PTY_ID,
+      [
+        '  ❯   Build Anything, @ for context, / for commands, $ for skills\r\n',
+        '  Execute Command\r\n  Approve commands:\r\n',
+        '\x1b]9999;{"state":"working","prompt":"","agentType":"bob"}\x07',
+        '  → Approve Once\r\n    Reject\r\n'
+      ].join(''),
+      1_700_000_000_000
+    )
+
+    expect(states).toEqual(['working', 'waiting'])
+  })
+})
