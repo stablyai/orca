@@ -9,8 +9,7 @@ import { triggerMediumImpact } from '../platform/haptics/haptics'
 import { MobileAgentIcon } from '../components/icons/MobileAgentIcon'
 import type { AiVaultSession } from '../../../src/shared/ai-vault/contracts/ai-vault-types'
 import { isAntigravityReferenceSession } from '../../../src/shared/agent-session/lifecycle/provider-handles/antigravity-session-origin'
-import { useSharedNowSnapshot } from '../hooks/use-now'
-import { formatTimeAgo } from '../worktree/agent-lineage/agent-row-display'
+import { useTimeAgo } from '../hooks/use-time-ago'
 import { buildMobileAgentHistoryCard } from './agent-history-session-card'
 import { stylesSheet } from './agent-history-styles'
 import { useThemedStyles } from '../theme/themed-styles'
@@ -115,6 +114,6 @@ function SessionRow({
 export const AgentHistorySessionRow = memo(SessionRow)
 
 function SessionAge({ at, style, t }: { at: number; style: TextStyle; t: Translate }) {
-  const text = useSharedNowSnapshot(30_000, (now) => formatTimeAgo(at, now, t))
+  const text = useTimeAgo(at, t)
   return <Text style={style}>{text}</Text>
 }

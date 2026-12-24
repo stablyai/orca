@@ -37,7 +37,12 @@ export type AgentChatPermissionModeIconName =
 
 export { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from './agent-chat-permission-mode-option-id'
 
-import { agentChatPermissionModes, savedChatPermissionMode } from './agent-chat-permission-support'
+import {
+  agentChatPermissionModes,
+  savableChatPermissionModes,
+  savedChatPermissionMode,
+  type AgentChatPermissionModeSupport
+} from './agent-chat-permission-support'
 
 export function newChatPermissionMode(
   agent: string,
@@ -71,7 +76,14 @@ export function resolveNewChatPermissionForSettings(
   agent: string,
   settings: NewChatPermissionSettings | null | undefined
 ): ResolvedNewChatPermission | null {
-  const support = agentChatPermissionModes(agent)
+  return resolveConfiguredPermission(agent, settings, agentChatPermissionModes(agent))
+}
+
+function resolveConfiguredPermission(
+  agent: string,
+  settings: NewChatPermissionSettings | null | undefined,
+  support: AgentChatPermissionModeSupport | null
+): ResolvedNewChatPermission | null {
   if (!support) {
     return null
   }
@@ -91,6 +103,20 @@ export function newChatPermissionModeForSettings(
   settings: NewChatPermissionSettings | null | undefined
 ): AgentChatPermissionChoice | null {
   return resolveNewChatPermissionForSettings(agent, settings)?.choice ?? null
+}
+
+/** The mode to record for a chat: `picked`, else the Settings default. It keeps a Full access that a
+ *  team blocks for now, which then runs as Ask. */
+export function configuredChatPermissionMode(
+  agent: string,
+  picked: unknown,
+  settings: NewChatPermissionSettings | null | undefined
+): AgentChatPermissionChoice | null {
+  const support = savableChatPermissionModes(agent)
+  if (picked) {
+    return support ? savedChatPermissionMode(support, picked) : null
+  }
+  return resolveConfiguredPermission(agent, settings, support)?.choice ?? null
 }
 
 /** Pre-mode chats inherit argument bypass as Full access; agents without bypass use the new-chat setting. */

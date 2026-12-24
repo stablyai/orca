@@ -1,4 +1,4 @@
-import React, { useId, useMemo, useRef } from 'react'
+import React, { useId, useRef } from 'react'
 import { lazyWithPreload } from '@/app-shell/startup/lazy-with-retry'
 import { Loader2, RefreshCw } from 'lucide-react'
 import { RecoverableRenderErrorBoundary } from '@/components/error-boundaries/RecoverableRenderErrorBoundary'
@@ -10,8 +10,6 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { resolveStatusBarUsageTemplate } from '../../../../shared/status-bar/status-bar-usage-format'
 import { STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS } from './composition/status-bar-context-menu-policy'
 import { StatusBarUsageEmptyCta } from './usage/StatusBarUsageEmptyCta'
 import { StatusBarUsageChangeNotices } from './usage/StatusBarUsageChangeNotices'
@@ -22,13 +20,6 @@ import {
   isUsageUrgent
 } from './usage/StatusBarProviderSegment'
 import { UsageOverflowChip } from './usage/usage-overflow-chip'
-import { useResetExpiryClock } from './usage/useResetCountdownClock'
-import { currentUsageForMode, sortUsageRosterProviders } from './usage/usage-headline-sections'
-import {
-  usageResetTimes,
-  usageSummaryWithoutResetWindows,
-  withoutResetWindows
-} from '../../../../shared/agent-usage/rate-limits/without-reset-windows'
 import { getUsageChipDescription } from './usage/UsageErrorAlert'
 import {
   USAGE_ROW_LEVELS,
@@ -38,8 +29,6 @@ import {
 } from './composition/status-bar-usage-collapse'
 import { useUsageRowWidths } from './composition/use-usage-row-widths'
 import { UsageUnitLabel, usageChipShowsPercentage } from './usage/usage-unit-label'
-import type { ProviderRateLimits } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import type { StatusBarUsageMode } from '../../../../shared/status-bar/status-bar-usage-mode'
 import type { useStatusBarController } from './composition/use-status-bar-controller'
 
 type StatusBarController = NonNullable<ReturnType<typeof useStatusBarController>>
@@ -70,7 +59,7 @@ export function StatusBarUsageArea({
     isEmptyUsageState,
     isRefreshing,
     remoteOwner,
-    rosterProviders: observedProviders,
+    rosterProviders,
     showEmptyUsageCta,
     statusBarUsageMode,
     usageSurface,
@@ -78,33 +67,15 @@ export function StatusBarUsageArea({
     usageMenuOpen,
     usagePercentageDisplay
   } = controller
-  const now = useResetExpiryClock(observedProviders.flatMap(usageResetTimes))
-  // Match the Usage popover's order so non-readings clip first.
-  // Why useMemo: the hooks below stop the compiler caching this, which would redraw every measuring chip.
-  const rosterProviders = useMemo(
-    () =>
-      sortUsageRosterProviders(observedProviders, (p) => usageSummaryWithoutResetWindows(p, now)),
-    [observedProviders, now]
-  )
   const levelMode = (level: number) =>
     USAGE_ROW_LEVELS[level]?.tightestOnly ? 'compact' : statusBarUsageMode
-  const usageFormat = useAppStoreKey('statusBarUsageFormat')
-  // Custom text can list every live limit in any mode, so its chip never uses the one-number summary.
-  const showsPercentage = (p: ProviderRateLimits, mode: StatusBarUsageMode) =>
-    usageChipShowsPercentage(
-      resolveStatusBarUsageTemplate(usageFormat, p.provider)
-        ? withoutResetWindows(p, now)
-        : currentUsageForMode(p, mode, now),
-      mode,
-      t
-    )
   const chipFacts: UsageChipFacts[] = rosterProviders.map((p) => ({
     provider: p.provider,
-    urgent: isUsageUrgent(usageSummaryWithoutResetWindows(p, now)),
+    urgent: isUsageUrgent(p),
     percentage: [
-      showsPercentage(p, levelMode(0)),
-      showsPercentage(p, levelMode(1)),
-      showsPercentage(p, levelMode(2))
+      usageChipShowsPercentage(p, levelMode(0), t),
+      usageChipShowsPercentage(p, levelMode(1), t),
+      usageChipShowsPercentage(p, levelMode(2), t)
     ]
   }))
   const usageLayout: UsageRowLayout = usageWidths
@@ -114,11 +85,11 @@ export function StatusBarUsageArea({
   const usageCompact = USAGE_ROW_LEVELS[usageLayout.level]?.compact ?? false
   const shownProviders = rosterProviders.filter((p) => !usageLayout.collapsed.includes(p.provider))
   const hiddenProviders = rosterProviders.filter((p) => usageLayout.collapsed.includes(p.provider))
-  const showUnitLabel = shownProviders.some((p) => showsPercentage(p, usageMode))
+  const showUnitLabel = shownProviders.some((p) => usageChipShowsPercentage(p, usageMode, t))
   // Why: chips show errors as bare alerts, so the menu button carries their messages for keyboard users.
   const alertDescriptionId = useId()
   const alertDescription = rosterProviders
-    .map((p) => getUsageChipDescription(currentUsageForMode(p, usageMode, now), t))
+    .map((p) => getUsageChipDescription(p, t))
     .filter(Boolean)
     .join('. ')
   // Why the setting, not usageMode: the measured gap and label must not depend on the layout choice.
@@ -180,7 +151,6 @@ export function StatusBarUsageArea({
                     <ClippedRowProviderSegment
                       key={p.provider}
                       p={p}
-                      expiryNow={now}
                       compact={usageCompact}
                       display={usagePercentageDisplay}
                       mode={usageMode}
@@ -190,7 +160,7 @@ export function StatusBarUsageArea({
                   ))}
                   {hiddenProviders.length > 0 ? (
                     <UsageOverflowChip
-                      hidden={hiddenProviders.map((p) => usageSummaryWithoutResetWindows(p, now))}
+                      hidden={hiddenProviders}
                       providerCount={rosterProviders.length}
                       display={usagePercentageDisplay}
                       hostLabel={remoteOwner?.label}
@@ -301,7 +271,6 @@ export function StatusBarUsageArea({
               >
                 <ProviderSegment
                   p={p}
-                  expiryNow={now}
                   compact={level.compact}
                   display={usagePercentageDisplay}
                   mode={levelMode(index)}

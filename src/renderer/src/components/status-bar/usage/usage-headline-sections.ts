@@ -15,12 +15,6 @@ import type {
   RateLimitWindow
 } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { clampUsedPercent } from '../../../../../shared/agent-usage/display/usage-percentage-display'
-import { getLastResetWindow } from '../../../../../shared/agent-usage/display/last-reset-window'
-import {
-  usageSummaryWithoutResetWindows,
-  withoutResetWindows
-} from '../../../../../shared/agent-usage/rate-limits/without-reset-windows'
-import type { StatusBarUsageMode } from '../../../../../shared/status-bar/status-bar-usage-mode'
 import { validResetAt } from '../../../../../shared/agent-usage/rate-limits/rate-limit-reset-format'
 import {
   isGroupedUsagePool,
@@ -78,23 +72,11 @@ function providerRosterSortRank(p: ProviderRateLimits): number {
   return p.usageMetadata?.ownerNotSetUp ? -3 : -2
 }
 
-/** Compact shows one number per provider; Detailed lists every limit that has not reset. */
-export function currentUsageForMode(
-  p: ProviderRateLimits,
-  mode: StatusBarUsageMode,
-  now: number
-): ProviderRateLimits {
-  return mode === 'compact' ? usageSummaryWithoutResetWindows(p, now) : withoutResetWindows(p, now)
-}
-
 /** Shared worst-first order for both the bottom bar and the Usage popover; non-readings trail at the end. */
 export function sortUsageRosterProviders(
-  providers: readonly ProviderRateLimits[],
-  summarize: (provider: ProviderRateLimits) => ProviderRateLimits = (provider) => provider
+  providers: readonly ProviderRateLimits[]
 ): ProviderRateLimits[] {
-  const ranks = new Map(
-    providers.map((provider) => [provider, providerRosterSortRank(summarize(provider))])
-  )
+  const ranks = new Map(providers.map((provider) => [provider, providerRosterSortRank(provider)]))
   return [...providers].sort((a, b) => (ranks.get(b) ?? -3) - (ranks.get(a) ?? -3))
 }
 
@@ -131,17 +113,6 @@ export function shortUsageLabel(
   return useRemainingDuration
     ? formatRateLimitWindowChipLabel(section.window, undefined, t)
     : formatWindowLabel(section.window.windowMinutes)
-}
-
-/** The limit to name once every one shown has reset, labeled for a chip or row. */
-export function getLastResetSection(
-  p: ProviderRateLimits,
-  now: number,
-  t?: Translate
-): UsageSection | null {
-  const window = getLastResetWindow(p, now)
-  const section = window && usedSections(p, t).find((candidate) => candidate.window === window)
-  return section ? { ...section, label: shortUsageLabel(p, section, false, t) } : null
 }
 
 /**

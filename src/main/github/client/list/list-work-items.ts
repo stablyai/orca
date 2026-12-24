@@ -17,7 +17,8 @@ import type { MainWorkItem } from './../map/work-item-field-coercion'
 import {
   normalizeWorkItemPage,
   resolvePrWorkItemSource,
-  type PartialWorkItemsResult
+  type PartialWorkItemsResult,
+  type WorkItemRestGate
 } from './work-item-list-request'
 import { listRecentWorkItems, listQueriedWorkItems } from './work-item-pages'
 import { isTaskRepositoryIneligible } from '../../../git/remotes/task-repository-eligibility'
@@ -113,6 +114,18 @@ export async function listWorkItems(
   })
 }
 
+function createSerialGate(): WorkItemRestGate {
+  let tail: Promise<void> = Promise.resolve()
+  return <T>(task: () => Promise<T>): Promise<T> => {
+    const run = tail.then(task)
+    tail = run.then(
+      () => undefined,
+      () => undefined
+    )
+    return run
+  }
+}
+
 export async function listWorkItemQueries(
   repoPath: string,
   queries: readonly string[],
@@ -149,14 +162,13 @@ export async function listWorkItemQueries(
       (await isTaskRepositoryIneligible(repoPath, 'github', connectionId, localGitOptions))
     await acquire()
     try {
-      // Run queries sequentially inside one slot so desktop gh concurrency stays bounded per slot.
-      const settled: PromiseSettledResult<ListWorkItemsBatchEntry<MainWorkItem>>[] = []
-      for (const trimmedQuery of trimmedQueries) {
-        if (isGitHubWorkItemsQueryTooLarge(trimmedQuery)) {
-          settled.push({ status: 'fulfilled', value: { items: [] } })
-          continue
-        }
-        try {
+      // Run queries together so GraphQL searches coalesce into one request while REST fallbacks stay serialized per slot.
+      const runRest = createSerialGate()
+      const settled = await Promise.allSettled(
+        trimmedQueries.map(async (trimmedQuery): Promise<ListWorkItemsBatchEntry<MainWorkItem>> => {
+          if (isGitHubWorkItemsQueryTooLarge(trimmedQuery)) {
+            return { items: [] }
+          }
           const partial = !trimmedQuery
             ? await listRecentWorkItems(
                 repoPath,
@@ -166,7 +178,8 @@ export async function listWorkItemQueries(
                 requestedPage,
                 connectionId,
                 noCache,
-                localGitOptions
+                localGitOptions,
+                runRest
               )
             : await listQueriedWorkItems(
                 repoPath,
@@ -177,20 +190,16 @@ export async function listWorkItemQueries(
                 requestedPage,
                 connectionId,
                 localGitOptions,
-                noCache
+                noCache,
+                runRest
               )
           const errors = formatPartialErrors(partial)
-          settled.push({
-            status: 'fulfilled',
-            value: {
-              items: partial.items,
-              ...(errors ? { errors } : {})
-            }
-          })
-        } catch (reason) {
-          settled.push({ status: 'rejected', reason })
-        }
-      }
+          return {
+            items: partial.items,
+            ...(errors ? { errors } : {})
+          }
+        })
+      )
       const firstRejection = settled.find((entry) => entry.status === 'rejected')
       if (firstRejection && settled.every((entry) => entry.status === 'rejected')) {
         throw firstRejection.reason

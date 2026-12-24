@@ -77,16 +77,28 @@ function composedTerminalThemesEqual(a: ITheme | undefined, b: ITheme): boolean 
   return extA.length === extB.length && extA.every((value, i) => value === extB[i])
 }
 
-export function applyTerminalAppearance(
-  manager: PaneManager,
-  configuredSettings: GlobalSettings,
-  systemPrefersDark: boolean,
-  paneTransports: Map<number, PtyTransport>,
-  effectiveMacOptionAsAlt: EffectiveMacOptionAsAlt,
-  paneMode2031: Map<number, boolean>,
-  paneLastThemeMode: Map<number, 'dark' | 'light'>,
+type TerminalAppearanceInputs = {
+  settings: GlobalSettings
+  systemPrefersDark: boolean
+  paneTransports: Map<number, PtyTransport>
+  effectiveMacOptionAsAlt: EffectiveMacOptionAsAlt
+  paneMode2031: Map<number, boolean>
+  paneLastThemeMode: Map<number, 'dark' | 'light'>
   // A newly created pane needs only its own options; siblings already hold the current appearance.
   targetPane?: ManagedPane
+}
+
+export function applyTerminalAppearance(
+  manager: PaneManager,
+  {
+    settings: configuredSettings,
+    systemPrefersDark,
+    paneTransports,
+    effectiveMacOptionAsAlt,
+    paneMode2031,
+    paneLastThemeMode,
+    targetPane
+  }: TerminalAppearanceInputs
 ): void {
   const appearance = resolveEffectiveTerminalAppearance(configuredSettings, systemPrefersDark)
   const settings = terminalSettingsUnderForcedColors(configuredSettings, appearance)

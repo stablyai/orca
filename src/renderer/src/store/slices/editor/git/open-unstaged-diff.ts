@@ -1,5 +1,4 @@
 import { editorPlacementIntent } from '../tabs/editor-placement-intent'
-import type { EditorGet, EditorSet } from '../types/editor-set-get'
 import type { EditorSlice } from '../types/editor-slice'
 import type { OpenFile } from '../types/open-file'
 import type { DiffSource } from '../../../../../../shared/editor/views/editor-tab-view-types'
@@ -17,10 +16,11 @@ import {
   openWorkspaceEditorItem,
   removeEditorStateForReplacedPreview
 } from '../tabs/workspace-editor-item'
+import type { AppStoreGet, AppStoreSet } from '../../../types'
 
 export function createOpenUnstagedDiff(
-  set: EditorSet,
-  get: EditorGet
+  set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<EditorSlice, 'openDiff'> {
   return {
     openDiff: (worktreeId, filePath, relativePath, language, staged, options) => {

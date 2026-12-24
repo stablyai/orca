@@ -3,10 +3,6 @@ import type {
   ProviderRateLimits,
   RateLimitWindow
 } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import {
-  usageResetTimes,
-  withoutResetWindows
-} from '../../../../../shared/agent-usage/rate-limits/without-reset-windows'
 import { formatCursorUsageBucketLabel } from '../../../../../shared/agent-usage/rate-limits/cursor-usage-buckets'
 import {
   formatResetCreditsAvailableLabel,
@@ -23,7 +19,7 @@ import {
   getProviderUsageErrorMessage,
   getProviderUsageStatusLabel
 } from '../../../../../shared/agent-usage/status-copy/usage-error-copy'
-import { getLastResetWindow } from '../../../../../shared/agent-usage/display/last-reset-window'
+import { isMuseUsageNotReported } from '../../../../../shared/agent-usage/status-copy/usage-waiting-for-cli'
 import type { UsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import { useResetCountdownClock } from '@/components/status-bar/usage/useResetCountdownClock'
 import { recomputeOn } from '@/lib/recompute-on'
@@ -36,7 +32,8 @@ import {
   getWindowSections,
   ProviderIcon
 } from './provider-usage-labels'
-import { formatResetAtCaption, formatResetsInCaption } from './usage-reset-caption'
+import { formatResetsInCaption } from './usage-reset-caption'
+import { getEarlierReadingLabel } from '../../../../../shared/agent-usage/status-copy/earlier-reading-copy'
 import { UsageBar, UsageValue } from './usage-meter'
 import { formatBlockedUsageReason } from './usage-blocked-reason'
 import { getBlockedUsageWindows } from '../../../../../shared/agent-usage/rate-limits/rate-limit-spent-windows'
@@ -102,7 +99,7 @@ function ProviderRateLimitWindowSection({
 }
 
 export function ProviderPanel({
-  p: observed,
+  p,
   inverted = false,
   className,
   showResetCredits = true,
@@ -126,11 +123,10 @@ export function ProviderPanel({
 }): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
-  const now = useResetCountdownClock(observed ? usageResetTimes(observed) : [])
-  const p = observed && withoutResetWindows(observed, now)
   const signInRequired = p?.status === 'error' && isCodexUsageSignInRequired(p)
   const windowSections = p && !signInRequired ? getWindowSections(p, t) : []
   const blocked = p ? getBlockedUsageWindows(p) : null
+  const now = useResetCountdownClock(windowSections.map((section) => section.window?.resetsAt))
   const textClass = inverted ? 'text-background' : 'text-foreground'
   const mutedClass = inverted ? 'text-background/60' : 'text-muted-foreground'
   const faintClass = inverted ? 'text-background/50' : 'text-muted-foreground/80'
@@ -165,8 +161,7 @@ export function ProviderPanel({
     )
   }
 
-  // Why observed: a reset takes only its own number, so balances kept through a failed read stay.
-  if (p.status === 'error' && (signInRequired || !hasUsageData(observed))) {
+  if (p.status === 'error' && (signInRequired || !hasUsageData(p))) {
     return (
       <div className={`text-xs ${className ?? 'w-full'}`}>
         {embedded ? null : (
@@ -192,6 +187,7 @@ export function ProviderPanel({
 
   const hasOwnStatusCopy =
     p.usageMetadata?.refreshNeedsGhSetup ||
+    isMuseUsageNotReported(p) ||
     (p.provider === 'deepseek' && p.usageMetadata?.failureKind === 'stale-token')
   const updatedAt = p.updatedAt
   // Why: both labels read Date.now(); recomputeOn ties React Compiler's cache to the clock tick.
@@ -215,13 +211,6 @@ export function ProviderPanel({
         )
       : null
 
-  const lastResetWindow = windowSections.some((section) => section.window)
-    ? null
-    : getLastResetWindow(observed, now)
-  const lastReset =
-    lastResetWindow &&
-    getWindowSections(observed, t).find((section) => section.window === lastResetWindow)
-
   return (
     <div className={`${className ?? 'w-full'} space-y-3 text-xs`}>
       {!embedded ? (
@@ -234,7 +223,7 @@ export function ProviderPanel({
             {headerAction}
           </div>
           <div className={`flex items-center gap-1 ${faintClass}`}>
-            {updatedAgo}
+            {getEarlierReadingLabel(p, t, intlLocale) ?? updatedAgo}
             {refreshButton}
           </div>
           {resetCreditCount !== null ? (
@@ -275,17 +264,6 @@ export function ProviderPanel({
         />
       ))}
 
-      {lastReset && lastResetWindow ? (
-        <div data-usage-window={lastReset.label}>
-          <span className={`font-semibold ${textClass}`}>
-            {formatCursorUsageBucketLabel(lastReset.label, t)}
-          </span>{' '}
-          <span className={mutedClass}>
-            {formatResetAtCaption(lastResetWindow, now, intlLocale, t)}
-          </span>
-        </div>
-      ) : null}
-
       {p.extraUsage ? (
         <ProviderExtraUsageSection
           balance={p.extraUsage}
@@ -315,9 +293,7 @@ export function ProviderPanel({
               ? getProviderUsageErrorMessage(p, t)
               : formatRateLimitUserFacingError(p.error, t)
           }
-          stale={
-            hasUsageData(p) || Boolean(p.extraUsage || p.rateLimitResetCredits?.availableCount)
-          }
+          stale={hasUsageData(p)}
           inverted={inverted}
         />
       ) : null}

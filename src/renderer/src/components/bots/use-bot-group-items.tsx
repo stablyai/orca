@@ -407,7 +407,10 @@ export function useBotGroupItems(
         shownReads.length === shownMemberCount && shownReads.every((read) => read.list.closedEnded)
     },
     ready,
-    failedRetry: failed.length > 0 ? () => failed.forEach((read) => read.retry()) : null,
+    failedRetry:
+      failed.length > 0 && !shownReads.some((read) => read.state === 'loading')
+        ? () => failed.forEach((read) => read.retry())
+        : null,
     reads,
     shown: useMemo(() => shownReads.flatMap((read) => read.list.shown), [shownReads]),
     needs,

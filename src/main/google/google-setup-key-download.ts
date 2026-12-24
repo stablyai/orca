@@ -12,6 +12,7 @@ import {
   type GoogleSetupRun
 } from '../../shared/google/google-setup-run'
 import { physicalWorkspaceOf } from '../../shared/workspace/identity/person-workspace-key'
+import { errorMessage } from '../../shared/errors/error-message'
 import type { PageTextWithheldTarget } from '../browser/agent-browser/agent-browser-withheld-page-text'
 import type { StandingDownloadClaimResolver } from '../browser/guest-lifecycle/manager/downloads/browser-manager-download-creation'
 import type { ClientDownloadClaimant } from '../runtime/browser/downloads/client-download-claims'
@@ -41,7 +42,7 @@ export type GoogleSetupWithheldPageOptions = {
   botWorkspace?: (botId: string) => string | null
   workspaceOfPage?: (browserPageId: string) => string | null
   isLoaded?: () => boolean
-  load?: () => Promise<void>
+  load?: () => Promise<unknown>
   /** True when this desktop is running a browser action for a remote host whose runs live there. */
   isRemoteHostedPage?: (browserPageId?: string) => boolean
 }
@@ -265,7 +266,7 @@ async function takeKey(
       outcome = { ok: true }
     }
   } catch (error) {
-    outcome = { ok: false, reason: error instanceof Error ? error.message : String(error) }
+    outcome = { ok: false, reason: errorMessage(error) }
   } finally {
     await file.remove().catch((error: unknown) => {
       console.error('[google-setup] could not delete the staged key download', error)

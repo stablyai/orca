@@ -150,8 +150,8 @@ export function seedWordSelection(scope: TerminalDocumentScope, col: number, abs
   const line = getLineText(scope, absRow)
   if (!line) {
     scope.sel = {
-      anchor: { col: col, row: absRow },
-      focus: { col: col, row: absRow },
+      anchor: { col, row: absRow },
+      focus: { col, row: absRow },
       activeHandle: null
     }
     applyXtermSelection(scope)

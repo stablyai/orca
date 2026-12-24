@@ -11,9 +11,6 @@ import {
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { normalizeUsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
-import { usageResetTimes } from '../../../../../shared/agent-usage/rate-limits/without-reset-windows'
-import type { UsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
-import { useResetExpiryClock } from './useResetCountdownClock'
 import { ProviderPanel } from './provider-usage-panel'
 import { UsageRefreshButton } from './UsageRefreshButton'
 import { getProviderDisplayName } from '../../../../../shared/agent-usage/display/usage-provider-windows'
@@ -31,18 +28,6 @@ export type UsageProviderRefresh = {
 }
 
 export const UsageProviderRefreshContext = createContext<UsageProviderRefresh | null>(null)
-
-/** A chip outside the status bar row, which has no shared clock to drop reset windows for it. */
-function StandaloneProviderSegment({
-  p,
-  display
-}: {
-  p: ProviderRateLimits
-  display: UsagePercentageDisplay
-}): React.JSX.Element {
-  const expiryNow = useResetExpiryClock(usageResetTimes(p))
-  return <ProviderSegment p={p} expiryNow={expiryNow} display={display} />
-}
 
 export function ProviderDetailsMenu({
   provider,
@@ -188,7 +173,7 @@ export function ProviderDetailsMenu({
             {!provider ? null : iconOnly ? (
               <ProviderLetterBadge p={provider} />
             ) : (
-              <StandaloneProviderSegment p={provider} display={usagePercentageDisplay} />
+              <ProviderSegment p={provider} display={usagePercentageDisplay} />
             )}
           </button>
         )}

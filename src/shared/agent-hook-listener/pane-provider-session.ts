@@ -1,7 +1,7 @@
 import type { AgentHookSource } from './transport/agent-hook-relay'
 import {
-  readClaudeLiveEffort,
-  readClaudeLivePermissionMode
+  readAntigravityLiveModel,
+  readHookLiveProviderSettings
 } from '../agent-session/lifecycle/resume/provider-session-live-settings'
 import {
   extractAgentProviderSession,
@@ -64,11 +64,11 @@ export function readPaneSessionContext(
             antigravityTranscriptPath,
             readFirstTranscriptRecord(antigravityTranscriptPath)
           )))
-  const continuesOwnerSession =
-    source === 'claude' && eventName === 'SessionStart' && hookPayloadRecord.source === 'clear'
-  const continuesProviderMetadata =
-    continuesOwnerSession ||
-    (source === 'claude' && eventName === 'SessionStart' && hookPayloadRecord.source === 'compact')
+  const isMainClaudeSessionStart =
+    source === 'claude' &&
+    eventName === 'SessionStart' &&
+    readFirstString(hookPayloadRecord, ['agent_id', 'agentId']) === undefined
+  const continuesOwnerSession = isMainClaudeSessionStart && hookPayloadRecord.source === 'clear'
   return {
     providerSession: readPaneProviderSession(
       state,
@@ -77,7 +77,7 @@ export function readPaneSessionContext(
       hookPayloadRecord,
       eventName,
       antigravityTranscriptOrigin,
-      continuesProviderMetadata
+      continuesOwnerSession || (isMainClaudeSessionStart && hookPayloadRecord.source === 'compact')
     ),
     statusAdmissionSession: hasSeparateHookSessionAdmission(source)
       ? extractAgentProviderSession(
@@ -151,16 +151,6 @@ function readPaneProviderSession(
       return owner
     }
   }
-  if (source === 'antigravity') {
-    const resolved = resolveAntigravityPaneSession(
-      eventName,
-      antigravityTranscriptOrigin,
-      providerSession
-    )
-    if (!resolved || eventName === ANTIGRAVITY_TUI_CONVERSATION_EVENT) {
-      return resolved
-    }
-  }
   const continued = continuedProviderSession(
     state,
     source,
@@ -168,18 +158,28 @@ function readPaneProviderSession(
     providerSession.id,
     continuesOwnerSession
   )
+  if (source === 'antigravity') {
+    const resolved = resolveAntigravityPaneSession(
+      eventName,
+      antigravityTranscriptOrigin,
+      providerSession
+    )
+    if (eventName === ANTIGRAVITY_TUI_CONVERSATION_EVENT) {
+      return resolved
+    }
+    if (!resolved) {
+      if (antigravityTranscriptOrigin !== 'unknown' || !continued) {
+        return null
+      }
+      const liveModel = readAntigravityLiveModel(hookPayload, continued.model)
+      return liveModel && liveModel !== continued.model ? { ...continued, model: liveModel } : null
+    }
+  }
   const cwd = readAgentCwd(source, hookPayload, continued)
-  const effort =
-    source === 'claude' ? readClaudeLiveEffort(hookPayload, continued?.effort) : undefined
-  const permissionMode =
-    source === 'claude'
-      ? readClaudeLivePermissionMode(hookPayload, continued?.permissionMode)
-      : undefined
   return {
     ...providerSession,
     ...(cwd ? { cwd } : {}),
-    ...(effort ? { effort } : {}),
-    ...(permissionMode ? { permissionMode } : {})
+    ...readHookLiveProviderSettings(source, hookPayload, continued)
   }
 }
 
@@ -256,6 +256,7 @@ export function readHookSessionContext<T extends AgentHookEventPayload>(
   const {
     statusAdmissionSession: _statusAdmissionSession,
     continuesOwnerSession,
+    continuesFromSession,
     ...event
   } = incoming
   // Relays use scoped session bytes only to compare this hook, never to initialize ownership.
@@ -277,7 +278,9 @@ export function readHookSessionContext<T extends AgentHookEventPayload>(
       fromHook && hasSeparateHookSessionAdmission(incoming.payload.agentType)
         ? readHookStatusSession(incoming)
         : rootEvent.providerSession?.id,
-    continuesOwnerSession: fromHook && continuesOwnerSession === true
+    continuesOwnerSession: fromHook && continuesOwnerSession === true,
+    continuesFromSession:
+      fromHook && continuesOwnerSession === true ? continuesFromSession : undefined
   }
 }
 
