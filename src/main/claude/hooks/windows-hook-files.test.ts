@@ -16,13 +16,30 @@ const m = vi.hoisted(() => {
   const state: {
     runProcess: ReturnType<typeof vi.fn<typeof runProcess>>
     cliPresence: { state: 'found'; executablePath: string } | { state: 'not_found' }
+    waitForPublish: (() => Promise<void>) | null
   } = {
     runProcess: vi.fn<typeof runProcess>(),
-    cliPresence: { state: 'found', executablePath: 'C:\\tools\\claude.exe' }
+    cliPresence: { state: 'found', executablePath: 'C:\\tools\\claude.exe' },
+    waitForPublish: null
   }
   return state
 })
 vi.mock(import('@orca/process-host'), async (o) => ({ ...(await o()), runProcess: m.runProcess }))
+vi.mock(
+  import('../../agent-hooks/installation/scripts/windows-native-hook-publish'),
+  async (orig) => {
+    const actual = await orig()
+    return {
+      ...actual,
+      publishBundledWindowsNativeHookExecutable: async (destination, options) => {
+        if (options.createMissing) {
+          await m.waitForPublish?.()
+        }
+        return actual.publishBundledWindowsNativeHookExecutable(destination, options)
+      }
+    }
+  }
+)
 vi.mock('../../agent-hooks/installation/local-agent-cli-presence', () => ({
   detectLocalManagedAgentCliPresence: vi.fn(async () => ({ claude: m.cliPresence })),
   hydrateAgentCliShellPath: vi.fn(async () => {})
@@ -75,6 +92,15 @@ function holdHelper() {
     () => (go(), new Promise<ProcessResult>((res, rej) => ([resolve, reject] = [res, rej])))
   )
   return { started, resolve: (r: ProcessResult) => resolve(r), reject: (e: Error) => reject(e) }
+}
+
+function holdPublish() {
+  let go!: () => void
+  let release!: () => void
+  const started = new Promise<void>((r) => (go = r))
+  const gate = new Promise<void>((r) => (release = r))
+  m.waitForPublish = () => (go(), gate)
+  return { started, release }
 }
 
 describe('Windows Claude hook helper check', () => {
@@ -138,6 +164,7 @@ describe('Windows Claude hook helper check', () => {
     const script = p('home', '.orca', 'agent-hooks', 'claude-hook.cmd')
     directHook = { type: 'command', command: exePath(), args: ['claude', script], timeout: 10 }
     m.cliPresence = { state: 'found', executablePath: CLAUDE_EXE }
+    m.waitForPublish = null
     m.runProcess.mockReset()
   })
 
@@ -255,7 +282,7 @@ describe('Windows Claude hook helper check', () => {
     expect(await readPluginHook(FALLBACK_HOOK.command)).toEqual(FALLBACK_HOOK)
   })
 
-  it('skips helper on launch/unqueued Settings, caps startup and queued Settings at 3s despite slower cleanup, and counts timeout once', async () => {
+  it('skips helper on launch/unqueued Settings, caps startup and queued Settings at 3s across slow placement and cleanup, and counts timeout once', async () => {
     m.cliPresence = { state: 'not_found' }
     m.runProcess.mockReturnValue(new Promise<ProcessResult>(noop))
     const launchStart = await startFreshProcess()
@@ -269,15 +296,23 @@ describe('Windows Claude hook helper check', () => {
     expect(await readPluginHook(exePath())).toEqual(directHook)
     expect(m.runProcess).not.toHaveBeenCalled()
 
+    rmSync(exePath(), { force: true })
     vi.useFakeTimers()
+    const placement = holdPublish()
     const held = holdHelper()
     const timeoutStart = await startFreshProcess()
     const done: string[] = []
     const startup = timeoutStart.reconcileStartup().then(() => done.push('startup'))
-    await held.started
+    await placement.started
     const settingsChange = timeoutStart.applySettings().then(() => done.push('settings'))
 
-    await vi.advanceTimersByTimeAsync(2_999)
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect([done, timeoutStart.reasons, m.runProcess.mock.calls.length]).toEqual([[], [], 0])
+
+    placement.release()
+    await held.started
+
+    await vi.advanceTimersByTimeAsync(1_999)
     expect([done, timeoutStart.reasons]).toEqual([[], []])
 
     await vi.advanceTimersByTimeAsync(1)

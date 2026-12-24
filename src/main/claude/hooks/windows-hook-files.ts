@@ -4,7 +4,6 @@ import { dirname, join } from 'node:path'
 import { runProcess } from '@orca/process-host'
 import { withTimeout } from '../../../shared/concurrency/promise-timeout-fallback'
 import type { AgentHookInstallStatus } from '../../../shared/agent-hook-listener/configuration/agent-hook-types'
-import type { WindowsClaudeHookHelperCheckReason } from '../../../shared/telemetry/schemas/telemetry-daemon-runtime-event-schemas'
 import { writeManagedScript } from '../../agent-hooks/installation/scripts/managed-hook-script-write'
 import { getLockedExecutableAsidePath } from '../../agent-hooks/installation/scripts/locked-executable-rename'
 import {
@@ -32,16 +31,8 @@ const PAYLOAD_FILE_NAME = 'claude-hook-impl.cmd'
 const HELPER_CHECK_TIMEOUT_MS = 3_000
 
 let helperCheck: Promise<void> | null = null
+let helperCheckTimedOut = false
 let placedExecutablePath: string | null = null
-
-function helperStartErrorReason(error: unknown): WindowsClaudeHookHelperCheckReason {
-  const code = error && typeof error === 'object' && 'code' in error ? error.code : null
-  return code === 'ENOENT'
-    ? 'missing'
-    : code === 'EACCES' || code === 'EPERM'
-      ? 'denied'
-      : 'failed_to_start'
-}
 
 /** Run the bundled helper once per Windows process so blocked hosts fall back to .cmd quietly. */
 function checkWindowsClaudeHookExecutable(entryPath: string): Promise<void> {
@@ -55,35 +46,35 @@ function checkWindowsClaudeHookExecutable(entryPath: string): Promise<void> {
       }
       placedExecutablePath = exePath
       const systemRoot = process.env.SystemRoot ?? process.env.SYSTEMROOT
-      const reason = await withTimeout(
-        runProcess({
-          program: exePath,
-          args: [],
-          env: systemRoot ? { SystemRoot: systemRoot } : {},
-          input: '',
-          timeoutMs: HELPER_CHECK_TIMEOUT_MS,
-          maxOutputBytes: 4_096,
-          terminationBarrier: true
-        }).then(
-          (out): WindowsClaudeHookHelperCheckReason | null =>
-            out.timedOut
-              ? 'timeout'
-              : out.signal !== null ||
-                  out.code !== 0 ||
-                  out.stdoutTruncated ||
-                  out.stdout.trim() !== '{}'
-                ? 'bad_result'
-                : null,
-          helperStartErrorReason
-        ),
-        HELPER_CHECK_TIMEOUT_MS,
-        'timeout'
-      )
+      const out = await runProcess({
+        program: exePath,
+        args: [],
+        env: systemRoot ? { SystemRoot: systemRoot } : {},
+        input: '',
+        timeoutMs: HELPER_CHECK_TIMEOUT_MS,
+        maxOutputBytes: 4_096,
+        terminationBarrier: true
+      })
+      const reason = out.timedOut
+        ? helperCheckTimedOut
+          ? null
+          : 'timeout'
+        : out.signal !== null || out.code !== 0 || out.stdoutTruncated || out.stdout.trim() !== '{}'
+          ? 'bad_result'
+          : null
       if (reason) {
+        helperCheckTimedOut ||= reason === 'timeout'
         recordWindowsClaudeHookHelperProblem(reason)
       }
     } catch (error) {
-      recordWindowsClaudeHookHelperProblem(helperStartErrorReason(error))
+      const code = error && typeof error === 'object' && 'code' in error ? error.code : null
+      recordWindowsClaudeHookHelperProblem(
+        code === 'ENOENT'
+          ? 'missing'
+          : code === 'EACCES' || code === 'EPERM'
+            ? 'denied'
+            : 'failed_to_start'
+      )
     }
   })())
 }
@@ -95,7 +86,12 @@ export async function probeClaudeHookInstall(
 ): Promise<string | null> {
   const version = executablePath ? probeClaudeCliVersion(executablePath) : null
   if (options?.probeHelper && process.platform === 'win32') {
-    await checkWindowsClaudeHookExecutable(getManagedScriptPath(CLAUDE_HOOK_SETTINGS))
+    const check = checkWindowsClaudeHookExecutable(getManagedScriptPath(CLAUDE_HOOK_SETTINGS))
+    const result = await withTimeout<void | 'timeout'>(check, HELPER_CHECK_TIMEOUT_MS, 'timeout')
+    if (result === 'timeout' && !helperCheckTimedOut) {
+      helperCheckTimedOut = true
+      recordWindowsClaudeHookHelperProblem('timeout')
+    }
   }
   return version
 }
