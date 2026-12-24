@@ -348,6 +348,13 @@ describe.skipIf(process.platform === 'win32')('moving the leftover files', () =>
     expect(nodeFs.readFileSync(path.join(dir, 'meta.set-aside'), 'utf8')).toBe('old endpoint')
   })
 
+  it('puts the first file back when the second cannot be moved', () => {
+    const { dir, stdout, status } = run('command() { case "$3" in meta) return 1 ;; esac; "$@"; };')
+    expect({ stdout, status }).toEqual({ stdout: 'HELD:X:move\n', status: 1 })
+    expect(nodeFs.readFileSync(path.join(dir, 'meta'), 'utf8')).toBe('old endpoint')
+    expect(nodeFs.readFileSync(path.join(dir, 'ready'), 'utf8')).toBe('old readiness')
+  })
+
   it('moves nothing when a server started since the check', () => {
     const { dir, stdout, status } = run('echo starting > lock;')
     expect({ stdout, status }).toEqual({ stdout: 'HELD:X:changed\n', status: 1 })
@@ -414,7 +421,7 @@ describe('the launch command around the check', () => {
   const dirs: string[] = []
   afterEach(async () => await removeTempDirs(dirs.splice(0)))
 
-  const launch = (home: string, detach: OrcadLaunchDetach): string =>
+  const launch = (home: string, detach: OrcadLaunchDetach, setAsideLeftovers = false): string =>
     orcadLaunchCommand(
       getRemoteHostPlatform('linux-x64'),
       {
@@ -426,17 +433,28 @@ describe('the launch command around the check', () => {
         port: 6800,
         activationRoot: path.posix.join(home, 'activation')
       },
-      detach
+      detach,
+      [],
+      { setAsideLeftovers }
     )
 
   it.skipIf(process.platform === 'win32').each([
-    ['spawns while the port is still free', '', 'ORCAD_LAUNCH_SPAWNED'],
+    ['spawns while the port is still free', '', 'ORCAD_LAUNCH_SPAWNED', false, []],
     [
       'spawns nothing once a server has taken the port',
       row('0100007F:1A90', '0A'),
-      'ORCAD_LAUNCH_BLOCKED_REASON=U:UNKNOWN'
+      'ORCAD_LAUNCH_BLOCKED_REASON=U:UNKNOWN',
+      false,
+      []
+    ],
+    [
+      "sets files aside for the user's click only",
+      '',
+      'ORCAD_LAUNCH_SPAWNED',
+      true,
+      ['.orcad-readiness.set-aside']
     ]
-  ])('%s', (_label, rows, answer) => {
+  ])('%s', (_label, rows, answer, setAsideLeftovers, movedFiles) => {
     const home = nodeFs.mkdtempSync(path.join(tmpdir(), 'orcad-port-taken-'))
     dirs.push(home)
     for (const dir of ['slot', 'data', 'net', 'bin']) {
@@ -455,12 +473,17 @@ describe('the launch command around the check', () => {
     nodeFs.writeFileSync(path.join(home, 'bin', 'setsid'), '#!/bin/sh\nexec "$@"\n', {
       mode: 0o755
     })
-    const command = launch(home, 'setsid').replaceAll('/proc/net', path.join(home, 'net'))
+    const command = launch(home, 'setsid', setAsideLeftovers).replaceAll(
+      '/proc/net',
+      path.join(home, 'net')
+    )
     const { stdout, stderr } = spawnSync('/bin/sh', ['-c', command], {
       encoding: 'utf8',
       env: { ...process.env, PATH: `${path.join(home, 'bin')}:${process.env.PATH}` }
     })
     expect(`${stdout}${stderr}`).toContain(answer)
+    const slotFiles = nodeFs.readdirSync(path.join(home, 'slot'))
+    expect(slotFiles.filter((file) => file.endsWith('.set-aside'))).toEqual(movedFiles)
   })
 
   it('reads the port tables for a WSL launch, never for an SSH one', () => {

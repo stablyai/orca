@@ -45,8 +45,8 @@ it('runs its own connect behind a pending one, and says what to do when refused'
   )
   const plain = manager.ensure('Ubuntu')
   const setAside = manager.ensure('Ubuntu', { setAsideLeftovers: true })
-  await expect(plain).rejects.toThrow('U:UNKNOWN')
-  await expect(setAside).rejects.toThrow('kill 4242')
+  await expect(plain).rejects.toBeInstanceOf(OrcadLaunchBlockedError)
+  await expect(setAside).rejects.toMatchObject({ coded: { code: 'setAsideServerRunning' } })
   expect(deploys).toEqual([undefined, true])
   await vi.waitFor(() =>
     expect(statuses.at(-1)).toMatchObject({
