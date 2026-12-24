@@ -4,12 +4,13 @@ import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { taskStreamKey } from '../screen-state/task-query-storage'
-import { beginStreamInFlightSource, readStreamInFlightSource } from './stream-snapshot-sources'
 import {
+  beginStreamInFlightSource,
+  readStreamInFlightSource,
   readStreamSnapshotSource,
-  recordStreamSnapshotSource,
-  useTaskStreamCacheSync
-} from './task-stream-cache-sync'
+  recordStreamSnapshotSource
+} from './stream-snapshot-sources'
+import { useTaskStreamCacheSync } from './task-stream-cache-sync'
 
 describe('streamSnapshotSources cache lifecycle (STA-32919)', () => {
   afterEach(() => {
@@ -78,7 +79,13 @@ describe('streamSnapshotSources cache lifecycle (STA-32919)', () => {
     let syncApi!: ReturnType<typeof useTaskStreamCacheSync>
     function Harness() {
       const clientRef = useRef<RpcClient | null>(null)
-      syncApi = useTaskStreamCacheSync(queryClient, 'host-1', clientRef, inFlight, () => {})
+      syncApi = useTaskStreamCacheSync({
+        queryClient,
+        hostId: 'host-1',
+        clientRef,
+        inFlight,
+        setItems: () => {}
+      })
       return null
     }
     let root: ReactTestRenderer | null = null

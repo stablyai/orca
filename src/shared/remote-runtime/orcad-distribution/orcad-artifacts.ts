@@ -1,6 +1,6 @@
 /** Build, hash and install probe share this manifest; order determines the hash. Keep erasable-only TypeScript:
  * Node build scripts import via type stripping, which rejects enums, namespaces and parameter properties. */
-// Bun-era slots only: kept so a client can still launch one for rollback (design D7.1 R5).
+// Bun-era slots only: kept so a client can still launch one for rollback.
 export const ORCAD_BUN_RUNTIME_FILENAME = 'bun-runtime'
 export const ORCAD_WINDOWS_BUN_RUNTIME_FILENAME = 'bun-runtime.exe'
 export const ORCAD_BUILD_TARGET_FILENAME = '.build-target'
@@ -41,9 +41,9 @@ export const orcadBunRuntimeFilename = (target: string): string =>
 export const ORCAD_SERVER_TARGET_FILENAME = '.server-target'
 
 /** The pinned Node executableSha256 enters the version hash here. Never ship .build-target in Node slots:
- * Bun-era selectors exit 78 without bun-runtime (design D7.1 R5). */
+ * Bun-era selectors exit 78 without bun-runtime. */
 export const ORCAD_NODE_RUNTIME_MARKER_FILENAME = '.runtime-node'
-/** Beside the slot dirs and shared across Orca versions (design D2): `runtimes/node-<sha256>/bin/node`. */
+/** Beside the slot dirs and shared across Orca versions: `runtimes/node-<sha256>/bin/node`. */
 export const ORCAD_RUNTIMES_DIRNAME = 'runtimes'
 export const ORCAD_NODE_RUNTIME_DIR_PREFIX = 'node-'
 export const ORCAD_NODE_RUNTIME_POSIX_EXECUTABLE = 'bin/node'
@@ -66,9 +66,6 @@ export const orcadNodeRuntimeRelativePath = (
   ...orcadNodeRuntimeExecutable(target).split('/')
 ]
 
-/** N-API level the slot addons are built for; equals SLOT_NAPI_VERSION in the prebuild script. */
-export const ORCAD_ADDON_NAPI_VERSION = 8
-
 export const ORCAD_NODE_PTY_DIR = 'node_modules/node-pty'
 export const ORCAD_CLI_ENTRY_FILENAME = 'out/cli/index.js'
 export const ORCAD_CLI_PACKAGE_FILENAME = 'out/package.json'
@@ -90,7 +87,7 @@ export const ORCAD_NODE_PTY_JS_ARTIFACTS = [
   'lib/worker/conoutSocketWorker.js'
 ].map((file) => `${ORCAD_NODE_PTY_DIR}/${file}`)
 
-/** The prebuild slot's files (config/scripts/orcad-prebuild-slot-contents.mjs), relative to build/Release. */
+/** The prebuild slot's files (config/scripts/orcad-distribution/prebuilds/orcad-prebuild-slot-contents.mjs), relative to build/Release. */
 export function orcadNodePtySlotFiles(target: string): string[] {
   if (isWindowsTarget(target)) {
     return [
@@ -148,7 +145,7 @@ export const ORCAD_RIPGREP_ARTIFACTS = [
   'ripgrep/win32-arm64/rg.exe'
 ] as const
 
-/** Only the target's own ripgrep ships (design D2); both libcs share one static build. */
+/** Only the target's own ripgrep ships; both libcs share one static build. */
 export function orcadRipgrepArtifact(target: string): string {
   const [platform, arch] = target.split('-')
   const artifact = ORCAD_RIPGREP_ARTIFACTS.find((candidate) =>
