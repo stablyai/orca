@@ -12,14 +12,13 @@ import type { NativeChatOlderPageResult } from '../history/native-chat-paginatio
 import type { NativeChatOlderHistoryAutoload } from '../history/use-native-chat-older-history-autoload'
 import type { NativeChatLiveSession } from '../../session/terminal/read/native-chat-live-session-contract'
 import { nativeChatSubagentHistoryStep } from '../../subagents/native-chat-subagent-history'
-import {
-  nativeChatSlotIndexOf,
-  nativeChatSlotKeyAt
-} from '../../conversation/slots/native-chat-transcript-slot-selection'
+import { nativeChatSlotKeyAt } from '../../conversation/slots/native-chat-transcript-slot-selection'
 import type { NativeChatTranscriptSlot } from '../../conversation/slots/native-chat-transcript-slots'
 import { nativeChatRailJumpStep, useNativeChatHistoryJump } from './use-native-chat-history-jump'
 import { useNativeChatRailJumpLanding } from './use-native-chat-rail-jump-landing'
 import { useNativeChatBotLinkJump } from './use-native-chat-bot-link-jump'
+import { useNativeChatMessageFocusJump } from './use-native-chat-message-focus-jump'
+import { stepNativeChatItemJump } from './native-chat-navigation-item-step'
 import { useNativeChatMessageReveal } from './use-native-chat-message-reveal'
 import { useNativeChatReadingPosition } from './use-native-chat-reading-position'
 import type { NativeChatAlignEdge } from '../virtualization/use-native-chat-viewport-align'
@@ -28,20 +27,6 @@ import type { NativeChatNavigationRequest } from './use-native-chat-navigation-r
 
 export { useNativeChatNavigationRequest } from './use-native-chat-navigation-request'
 export type { NativeChatNavigationRequest } from './use-native-chat-navigation-request'
-
-/** A waiting message's drawn row: those rows sit after the window, unindexed. */
-function waitingRowOf(
-  container: HTMLElement | null,
-  waitingSlots: readonly NativeChatTranscriptSlot[],
-  messageId: string
-): HTMLElement | null {
-  const index = waitingSlots.findIndex(
-    (_, at) => nativeChatSlotKeyAt(waitingSlots, at) === messageId
-  )
-  return index === -1
-    ? null
-    : (container?.querySelector<HTMLElement>(`[data-native-chat-waiting-index="${index}"]`) ?? null)
-}
 
 export function useNativeChatNavigation({
   request,
@@ -103,53 +88,29 @@ export function useNativeChatNavigation({
   const historyJump = useNativeChatHistoryJump({
     step: (target) => {
       if (target.kind === 'item') {
-        const pending = journalItems?.find((item) => item.itemId === target.id)?.body
-        if (
-          (pending?.kind === 'approval' || pending?.kind === 'question') &&
-          pending.resolution.state === 'pending'
-        ) {
-          return 'landed'
-        }
-        const index = nativeChatSlotIndexOf(slots, target.id)
-        const waiting =
-          index < 0 && target.offset !== undefined
-            ? waitingRowOf(scrollRef.current, waitingSlots, target.id)
-            : null
-        if (waiting) {
-          readerLeavesEnd()
-          scrollMessageToTop(waiting, 'start', target.offset)
-          return 'landed'
-        }
-        // A returning reader's row inside a collapsed turn is loaded but drawn by nothing; don't page for it.
-        if (
-          index < 0 &&
-          target.offset !== undefined &&
-          conversation.some((message) => message.id === target.id)
-        ) {
-          return 'stop'
-        }
-        // Loaded history already reached or passed this row's sequence anchor without finding it: confirmed gone.
-        if (
-          index < 0 &&
-          target.sequence !== undefined &&
-          journalItems !== undefined &&
-          journalItems.length > 0 &&
-          journalItems[0]!.sequence <= target.sequence
-        ) {
-          return 'stop'
-        }
-        if (index < 0) {
-          holdHistory()
-          return 'page'
-        }
-        issue({
-          kind: 'rail',
-          messageId: target.id,
-          requestId: nextRequestId(),
-          fromLink: true,
-          offset: target.offset
+        return stepNativeChatItemJump(target, {
+          journalItems,
+          slots,
+          waitingSlots,
+          conversation,
+          scrollRoot: scrollRef.current,
+          readerLeavesEnd,
+          scrollMessageToTop,
+          holdHistory,
+          issueItemJump: (itemTarget) => {
+            const cancelRail = issue({
+              kind: 'rail',
+              messageId: itemTarget.id,
+              requestId: nextRequestId(),
+              fromLink: true,
+              offset: itemTarget.offset,
+              ...(itemTarget.highlight ? { highlight: true } : {}),
+              ...(itemTarget.requireDrawnMessage ? { requireDrawnMessage: true } : {}),
+              ...(itemTarget.onLanding ? { onSettled: itemTarget.onLanding } : {})
+            })
+            itemTarget.onRailJump?.(cancelRail)
+          }
         })
-        return 'landed'
       }
       if (target.kind === 'rail') {
         return nativeChatRailJumpStep(rail.items, target.id, requestRailJump)
@@ -261,6 +222,16 @@ export function useNativeChatNavigation({
     cancelRailJump,
     releaseHistory,
     scrollToBottom
+  })
+  useNativeChatMessageFocusJump({
+    isVisible,
+    ready: readPhase === 'ready',
+    sessionId,
+    subagentId,
+    startHistoryJump,
+    beginNavigation,
+    cancelRailJump,
+    releaseHistory
   })
   // A Find hit's loaded row; older history pages from the live tail, never from an older window.
   const revealItem = useCallback(

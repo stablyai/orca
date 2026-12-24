@@ -43,6 +43,20 @@ export type AgentShowResult = {
   places: AgentConversationRow[]
 }
 
+export type AgentFocusResult = {
+  /** The conversation's canonical Orca session ID (its /clear root). */
+  orcaSessionId: string
+  /** The structured chat session ID that was focused. */
+  sessionId: string
+  /** The workspace holding the focused chat. */
+  worktreeId: string
+  /** True when Orca's desktop window moved to the chat tab. */
+  focused: boolean
+  /** True when `messageId` was requested and the chat scrolled to and highlighted it;
+   *  false when no `messageId` was passed, the message could not be reached, or focus did not land. */
+  scrolledToMessage: boolean
+}
+
 export type AgentReadTool = { name: string; state?: string }
 
 /** Every entry may say `shortened`: its text was cut to fit one reply; the app keeps it whole. */

@@ -5,20 +5,52 @@ import { nativeChatSlotIndexOf } from '../../conversation/slots/native-chat-tran
 import type { NativeChatTranscriptSlot } from '../../conversation/slots/native-chat-transcript-slots'
 import { botUpdateMemberIds } from '../../conversation/slots/native-chat-bot-chat-folds'
 
+export type NativeChatRailJumpSettleReason = 'superseded' | 'aborted'
+
 export type NativeChatRailJump = {
   messageId: string
   requestId: number
   offset?: number
   highlight?: true
+  requireDrawnMessage?: boolean
+  onSettled?: (landed: boolean, reason?: NativeChatRailJumpSettleReason) => void
   signal: AbortSignal
 }
 
 const MAX_LANDING_FRAMES = 12
 const FOLDED_RAIL_TOP_CLEARANCE_PX = 4
 
+/** Briefly outlines a landed message (or its user bubble) with the theme accent ring. */
+export function highlightNativeChatMessageElement(row: HTMLElement): Animation | undefined {
+  const target = row.querySelector<HTMLElement>('[data-native-chat-user-bubble]') ?? row
+  const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+  const ring = { outline: '2px solid var(--color-theme-accent)', outlineOffset: '-2px' }
+  return target.animate?.(
+    [ring, { ...ring, offset: 0.4 }, { ...ring, outlineColor: 'transparent' }],
+    { duration: 1500, easing: reduced ? 'step-end' : 'linear' }
+  )
+}
+
 // Releasing the virtualizer pin can remount a distant row before the first paint.
-function highlightRailMessage(root: HTMLElement, selector: string): () => void {
+function highlightRailMessage(
+  root: HTMLElement,
+  selector: string,
+  options?: {
+    signal?: AbortSignal
+    onSettled?: (landed: boolean) => void
+    canHighlight?: () => boolean
+  }
+): () => void {
   let animation: Animation | undefined
+  let settled = false
+  const settle = (landed: boolean): void => {
+    if (settled) {
+      return
+    }
+    settled = true
+    options?.signal?.removeEventListener('abort', onAbort)
+    options?.onSettled?.(landed && !options.signal?.aborted)
+  }
   let remaining = MAX_LANDING_FRAMES
   let frame = requestAnimationFrame(paint)
   function paint(): void {
@@ -26,26 +58,35 @@ function highlightRailMessage(root: HTMLElement, selector: string): () => void {
     if (!row) {
       if (--remaining > 0) {
         frame = requestAnimationFrame(paint)
+      } else {
+        settle(false)
       }
       return
     }
-    const target = row.querySelector<HTMLElement>('[data-native-chat-user-bubble]') ?? row
-    const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
-    const ring = { outline: '2px solid var(--color-theme-accent)', outlineOffset: '-2px' }
-    animation = target.animate?.(
-      [ring, { ...ring, offset: 0.4 }, { ...ring, outlineColor: 'transparent' }],
-      { duration: 1500, easing: reduced ? 'step-end' : 'linear' }
-    )
+    if (options?.canHighlight?.() === false) {
+      settle(false)
+      return
+    }
+    animation = highlightNativeChatMessageElement(row)
     if (animation) {
       animation.onfinish = () => {
         animation = undefined
       }
     }
+    settle(true)
   }
-  return () => {
+  const stop = (): void => {
     cancelAnimationFrame(frame)
     animation?.cancel()
+    settle(false)
   }
+  function onAbort(): void {
+    if (!settled) {
+      stop()
+    }
+  }
+  options?.signal?.addEventListener('abort', onAbort, { once: true })
+  return stop
 }
 
 /** Keep the target pinned through both the transcript and the expanded fold's measurements. */
@@ -96,6 +137,14 @@ export function nativeChatTranscriptSlotRow(
   return null
 }
 
+function isDrawnMessageSlot(
+  slots: readonly NativeChatTranscriptSlot[],
+  messageId: string
+): boolean {
+  const slot = slots[nativeChatSlotIndexOf(slots, messageId)]
+  return slot !== undefined && !(slot.kind === 'message' && slot.drawsMessage === false)
+}
+
 export function useNativeChatRailJumpLanding({
   railJump,
   slots,
@@ -117,9 +166,20 @@ export function useNativeChatRailJumpLanding({
 }): void {
   const servicedRef = useRef(0)
   const cancelHighlight = useRef<(() => void) | undefined>(undefined)
-  useLayoutEffect(() => () => cancelHighlight.current?.(), [isVisible, scrollRef])
+  const slotsRef = useRef(slots)
+  useLayoutEffect(() => {
+    slotsRef.current = slots
+  }, [slots])
+  useLayoutEffect(
+    () => () => {
+      cancelHighlight.current?.()
+      cancelHighlight.current = undefined
+    },
+    [isVisible, scrollRef]
+  )
   const index = nativeChatSlotIndexOf(slots, railJump?.messageId)
   const slot = slots[index]
+  const slotUndrawn = slot?.kind === 'message' && slot.drawsMessage === false
   const updates =
     railJump?.offset === undefined && slot?.kind === 'message' ? slot.updates : undefined
   const messageId = railJump?.messageId
@@ -137,6 +197,7 @@ export function useNativeChatRailJumpLanding({
     if (landed) {
       onActivate(jump.messageId)
     }
+    jump.onSettled?.(landed)
     if (!jump.signal.aborted) {
       release(null)
     }
@@ -152,8 +213,8 @@ export function useNativeChatRailJumpLanding({
     ) {
       return
     }
-    // The message left the transcript: nothing to scroll to or light.
-    if (index < 0) {
+    // The message left the transcript, or renders only turn chrome when a drawn message is required.
+    if (index < 0 || (railJump.requireDrawnMessage && slotUndrawn)) {
       complete(railJump, false)
       return
     }
@@ -170,9 +231,24 @@ export function useNativeChatRailJumpLanding({
       }
       if (target && railJump.highlight) {
         cancelHighlight.current?.()
+        const selector =
+          memberSelector ?? `[data-native-chat-message-id="${CSS.escape(railJump.messageId)}"]`
+        const canHighlight = railJump.requireDrawnMessage
+          ? () => isDrawnMessageSlot(slotsRef.current, railJump.messageId)
+          : undefined
+        if (railJump.onSettled) {
+          servicedRef.current = railJump.requestId
+          cancelHighlight.current = highlightRailMessage(root, selector, {
+            signal: railJump.signal,
+            onSettled: (highlighted) => complete(railJump, highlighted),
+            ...(canHighlight ? { canHighlight } : {})
+          })
+          return
+        }
         cancelHighlight.current = highlightRailMessage(
           root,
-          memberSelector ?? `[data-native-chat-message-id="${CSS.escape(railJump.messageId)}"]`
+          selector,
+          canHighlight ? { canHighlight } : undefined
         )
       }
       complete(railJump, target !== null)
@@ -212,5 +288,5 @@ export function useNativeChatRailJumpLanding({
       railJump.signal.removeEventListener('abort', cancel)
       cancel()
     }
-  }, [index, isVisible, memberId, railJump, scrollRef])
+  }, [index, isVisible, memberId, railJump, scrollRef, slotUndrawn])
 }

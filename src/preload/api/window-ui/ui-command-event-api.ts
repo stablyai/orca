@@ -30,6 +30,10 @@ import type {
   TerminalPaneRevealRequest
 } from '../../../shared/workspace-layout/terminal-surfaces/terminal-pane-reveal'
 import type {
+  AgentChatFocusReply,
+  AgentChatFocusRequest
+} from '../../../shared/agent-conversations/agent-chat-focus-target'
+import type {
   AgentPaneActivityReply,
   AgentPaneActivityRequest
 } from '../../../shared/agent-status/presentation/agent-list-status'
@@ -235,6 +239,8 @@ export type UiCommandEventApi = {
   onLaunchRecipe: (callback: (data: PaneLaunchRecipe) => void) => () => void
   onRevealTerminalPane: (callback: (data: TerminalPaneRevealRequest) => void) => () => void
   replyTerminalPaneReveal: (reply: TerminalPaneRevealReply) => void
+  onFocusAgentChat: (callback: (data: AgentChatFocusRequest) => void) => () => void
+  replyAgentChatFocus: (reply: AgentChatFocusReply) => void
   onApplyAgentPaneActivity: (callback: (data: AgentPaneActivityRequest) => void) => () => void
   replyAgentPaneActivity: (reply: AgentPaneActivityReply) => void
   onSplitTerminal: (callback: (data: RendererTerminalSplitRequest) => void) => () => void

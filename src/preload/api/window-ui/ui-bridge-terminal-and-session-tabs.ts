@@ -20,6 +20,10 @@ import type {
   TerminalPaneRevealRequest
 } from '../../../shared/workspace-layout/terminal-surfaces/terminal-pane-reveal'
 import type {
+  AgentChatFocusReply,
+  AgentChatFocusRequest
+} from '../../../shared/agent-conversations/agent-chat-focus-target'
+import type {
   AgentProviderSessionMetadata,
   SleepingAgentLaunchConfig
 } from '../../../shared/agent-session/lifecycle/agent-session-resume'
@@ -132,6 +136,14 @@ export const uiTerminalAndSessionTabsApi = {
   },
   replyTerminalPaneReveal: (reply: TerminalPaneRevealReply): void => {
     ipcRenderer.send('ui:terminalPaneRevealReply', reply)
+  },
+  onFocusAgentChat: (callback: (data: AgentChatFocusRequest) => void): (() => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, data: AgentChatFocusRequest) =>
+      callback(data)
+    return subscribeToIpc('ui:focusAgentChat', listener)
+  },
+  replyAgentChatFocus: (reply: AgentChatFocusReply): void => {
+    ipcRenderer.send('ui:agentChatFocusReply', reply)
   },
   onAgentLaunchPaneVerdict: (
     callback: (data: AgentLaunchPaneVerdictEvent) => void

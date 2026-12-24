@@ -14,6 +14,7 @@ import { requestSessionTabCloseFromRenderer } from '../renderer-relays/session-t
 import { resumeSleepingAgentsInWindow } from '../renderer-relays/sleeping-mail-window-relay'
 import { requestTerminalPaneMoveFromRenderer } from '../renderer-relays/terminal-pane-move-request-relay'
 import { revealTerminalPaneInWindow } from '../renderer-relays/terminal-pane-reveal-relay'
+import { agentChatFocusWindowNotifier } from '../renderer-relays/agent-chat-focus-relay'
 import { revealTerminalSessionInHoldingWindow } from '../renderer-relays/terminal-session-reveal-relay'
 import { requestTerminalTabCloseFromRenderer } from '../renderer-relays/terminal-tab-close-request-relay'
 import {
@@ -152,6 +153,7 @@ export function ensureProcessRuntimeNotifier(
       const ownerWindow = targets.resolveWindowForWorktreeTab(worktreeId, tabId, executionHostId)
       return ownerWindow ? revealTerminalPaneInWindow(ownerWindow, target) : Promise.resolve(false)
     },
+    ...agentChatFocusWindowNotifier(targets),
     focusEditorTab: (tabId, worktreeId, options) =>
       targets.sendToWorktreeTabOwner(worktreeId, tabId, 'ui:focusEditorTab', {
         tabId,

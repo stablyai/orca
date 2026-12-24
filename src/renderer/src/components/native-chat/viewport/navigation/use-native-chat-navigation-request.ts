@@ -3,7 +3,10 @@ import type { NativeChatDiffReveal } from '../../../../../../shared/native-chat/
 import { nativeChatSlotIndexOf } from '../../conversation/slots/native-chat-transcript-slot-selection'
 import type { NativeChatTranscriptSlot } from '../../conversation/slots/native-chat-transcript-slots'
 import { NativeChatViewTabContext } from '../../pane/ownership/native-chat-view-memory'
-import type { NativeChatRailJump } from './use-native-chat-rail-jump-landing'
+import type {
+  NativeChatRailJump,
+  NativeChatRailJumpSettleReason
+} from './use-native-chat-rail-jump-landing'
 
 type NavigationRequest =
   | { kind: 'diff'; target: NativeChatDiffReveal }
@@ -19,7 +22,7 @@ export type NativeChatNavigationRequest = {
   railJump: (NativeChatRailJump & { fromLink?: true }) | null
   /** The one slot the window keeps mounted until the request lands. */
   revealIndex: number
-  issue: (request: NavigationRequest | null) => void
+  issue: (request: NavigationRequest | null) => () => boolean
   cancelRailJump: () => void
   nextRequestId: () => number
 }
@@ -36,40 +39,87 @@ export function useNativeChatNavigationRequest(
     [tabId, conversation, transcriptKey]
   )
   const [request, setRequest] = useState<ActiveNavigation | null>(null)
-  const railController = useRef<{ owner: string; controller: AbortController } | null>(null)
+  const railController = useRef<{
+    owner: string
+    controller: AbortController
+    abort: (reason: NativeChatRailJumpSettleReason) => void
+  } | null>(null)
   const owner = isVisible ? ownerKey : null
+  const clearActiveRail = useCallback((reason: NativeChatRailJumpSettleReason) => {
+    const active = railController.current
+    if (!active) {
+      return
+    }
+    railController.current = null
+    active.abort(reason)
+  }, [])
   useLayoutEffect(() => {
     return () => {
       const active = railController.current
       if (active?.owner === owner) {
         railController.current = null
-        active.controller.abort()
+        active.abort('aborted')
       }
     }
   }, [owner])
   const issue = useCallback(
-    (next: NavigationRequest | null) => {
-      railController.current?.controller.abort()
-      railController.current = null
+    (next: NavigationRequest | null): (() => boolean) => {
+      clearActiveRail(next !== null ? 'superseded' : 'aborted')
       if (next?.kind === 'rail') {
         if (owner === null) {
+          next.onSettled?.(false, 'aborted')
           setRequest(null)
-          return
+          return () => false
         }
         const controller = new AbortController()
-        railController.current = { owner, controller }
-        setRequest({ ...next, owner, signal: controller.signal })
-      } else {
-        setRequest(next)
+        let settled = false
+        let abortReason: NativeChatRailJumpSettleReason = 'aborted'
+        const report = next.onSettled
+          ? (landed: boolean, reason?: NativeChatRailJumpSettleReason) => {
+              if (settled) {
+                return
+              }
+              settled = true
+              next.onSettled?.(landed, reason)
+            }
+          : undefined
+        if (report) {
+          controller.signal.addEventListener('abort', () => report(false, abortReason), {
+            once: true
+          })
+        }
+        const abort = (reason: NativeChatRailJumpSettleReason): void => {
+          abortReason = reason
+          controller.abort()
+        }
+        railController.current = { owner, controller, abort }
+        setRequest({
+          ...next,
+          ...(report ? { onSettled: report } : {}),
+          owner,
+          signal: controller.signal
+        })
+        return () => {
+          if (railController.current?.controller !== controller) {
+            return false
+          }
+          railController.current = null
+          abort('aborted')
+          setRequest(null)
+          return true
+        }
       }
+      setRequest(next)
+      return () => false
     },
-    [owner]
+    [clearActiveRail, owner]
   )
   const cancelRailJump = useCallback(() => {
     if (railController.current) {
-      issue(null)
+      clearActiveRail('superseded')
+      setRequest(null)
     }
-  }, [issue])
+  }, [clearActiveRail])
   const sequence = useRef(0)
   const nextRequestId = useCallback(() => {
     sequence.current += 1

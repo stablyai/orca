@@ -24,6 +24,7 @@ import type { TerminalPaneSplitSource } from '../../../../shared/feature-educati
 import type { RendererTerminalSplitRequest } from '../../../../shared/workspace-layout/terminal-topology/renderer-terminal-split-request'
 import type { TerminalRevealIdentity } from '../../../../shared/workspace-layout/terminal-surfaces/terminal-reveal-identity'
 import type { TerminalPaneRevealTarget } from '../../../../shared/workspace-layout/terminal-surfaces/terminal-pane-reveal'
+import type { AgentChatFocusTarget } from '../../../../shared/agent-conversations/agent-chat-focus-target'
 import type {
   TerminalLeafMoveResult,
   TerminalPaneMoveToNewTabRequest
@@ -167,6 +168,11 @@ export type RuntimeNotifier = {
   focusTerminal(tabId: string, worktreeId: string, leafId?: string | null): boolean | void
   /** Raises the window onto a pane it shows; resolves false when the window does not know the worktree. */
   revealTerminalPane?(target: TerminalPaneRevealTarget): Promise<boolean>
+  /** Focuses a native chat tab in the window and optionally scrolls to a message. */
+  focusAgentChat?(
+    target: AgentChatFocusTarget,
+    options?: { isStillAllowed?: () => boolean }
+  ): Promise<{ focused: boolean; scrolledToMessage: boolean }>
   /** `userInitiated` lets a chat tab move the window to another worktree; `inPlace` selects it in its own
    *  worktree without showing that worktree. */
   focusEditorTab?(tabId: string, worktreeId: string, options?: FocusEditorTabOptions): void

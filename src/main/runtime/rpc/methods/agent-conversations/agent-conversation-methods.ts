@@ -1,5 +1,6 @@
 import { defineMethod } from '../../core'
 import {
+  AgentFocusParams,
   AgentListParams,
   AgentReadParams,
   AgentSendParams,
@@ -7,6 +8,7 @@ import {
   AgentWaitParams
 } from '../../../../../shared/rpc-contract/agent-conversation-params'
 import type {
+  AgentFocusResult,
   AgentListResult,
   AgentReadResult,
   AgentSendResult,
@@ -18,6 +20,7 @@ import {
   projectAgentConversationList
 } from '../../../agent-conversations/agent-conversation-list'
 import { resolveAgentConversation } from '../../../agent-conversations/agent-conversation-address'
+import { focusAgentConversation } from '../../../agent-conversations/agent-conversation-focus'
 import { readAgentConversation } from '../../../agent-conversations/agent-conversation-read'
 import { sendToAgentConversation } from '../../../agent-conversations/agent-conversation-send'
 import { waitForAgentSend } from '../../../agent-conversations/agent-conversation-wait'
@@ -76,5 +79,12 @@ export const AGENT_CONVERSATION_METHODS = [
     share: 'not-shared',
     params: AgentWaitParams,
     handler: async (params, ctx): Promise<AgentWaitResult> => waitForAgentSend(ctx, params)
+  }),
+  defineMethod({
+    name: 'agent.focus',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: AgentFocusParams,
+    handler: async (params, ctx): Promise<AgentFocusResult> => focusAgentConversation(ctx, params)
   })
 ]
