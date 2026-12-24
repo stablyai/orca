@@ -5,7 +5,7 @@ import type { GitHubWorkItem } from '../../../../../../shared/github/work-items/
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { PRChecksCell } from './ChecksCell'
 
-// #65821: one shared observer; unloaded rows are not re-observed as checks stream in or rows clone.
+// PR #65826 (issue #65821): one shared observer; unloaded rows are not re-observed as checks stream in or rows clone.
 class FakeIntersectionObserver {
   static created = 0
   static observeCalls = 0
@@ -66,20 +66,16 @@ function makePR(number: number, overrides: Partial<GitHubWorkItem> = {}): GitHub
   }
 }
 
-const originalIntersectionObserver = globalThis.IntersectionObserver
-
 afterEach(() => {
   cleanup()
   FakeIntersectionObserver.created = 0
   FakeIntersectionObserver.observeCalls = 0
   FakeIntersectionObserver.instances.clear()
-  globalThis.IntersectionObserver = originalIntersectionObserver
+  vi.unstubAllGlobals()
 })
 
 it('shares one IntersectionObserver across PR rows and avoids re-observing siblings as checks stream in', () => {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test double implements the observer surface ChecksCell uses.
-  globalThis.IntersectionObserver =
-    FakeIntersectionObserver as unknown as typeof IntersectionObserver
+  vi.stubGlobal('IntersectionObserver', FakeIntersectionObserver)
 
   const onLoadChecks = vi.fn<(item: GitHubWorkItem) => void>()
   const onOpen = vi.fn()
