@@ -11,6 +11,8 @@ import type { PluginPanelActionCall } from '../frames/plugin-frame-bridge'
 
 export const PLUGIN_VIEW_REQUEST_CHANNEL = 'plugins:viewRequest'
 export const PLUGIN_VIEW_REPLY_CHANNEL = 'plugins:viewReply'
+/** Main cancels an in-flight view request when its plugin caller aborts. */
+export const PLUGIN_VIEW_CANCEL_CHANNEL = 'plugins:viewCancel'
 /** A consented http(s) URL from a click on a plugin's Link or Markdown link control, for the
  *  window's link setting to route. */
 export const PLUGIN_OPEN_HTTP_LINK_CHANNEL = 'plugins:openHttpLink'
@@ -85,7 +87,19 @@ export type PluginViewRequestBody =
   /** A plugin worker's `commands.run`: always the built-in action, never a plugin's override. */
   | { kind: 'run-action'; action: PluginCommandAliasActionId }
   /** A plugin worker's `workspace.open` of a folder workspace, which the runtime cannot activate. */
-  | { kind: 'open-folder-workspace'; folderWorkspaceId: string }
+  | { kind: 'open-folder-workspace'; folderWorkspaceId: string; revealInSidebar?: boolean }
+  /** Reveals the active or named workspace in the left sidebar (`workspace.open` / `terminal.focus` with `revealInSidebar: true`). */
+  | { kind: 'reveal-sidebar'; workspaceId?: string }
+  /** A plugin worker's `botItem.open`: opens a bot's Home and jumps straight to a tracked item. */
+  | {
+      kind: 'open-bot-item'
+      workspaceId?: string
+      botId?: string
+      hostId?: string
+      itemNumber?: number
+      itemUid?: string
+      revealInSidebar?: boolean
+    }
 
 export type PluginViewReplay = {
   tree: PluginDeclarativeNode | null
@@ -123,10 +137,20 @@ export type PluginViewDrawnPanel = {
 export type PluginViewReply =
   /** `restored`: on `end-capture` after `--act`, whether the panel's atoms were put back. */
   | { requestId: string; ok: true; panel?: PluginViewDrawnPanel; restored?: boolean }
-  | { requestId: string; ok: false; code: string; message: string }
+  | {
+      requestId: string
+      ok: false
+      code: string
+      message: string
+      /** Set with `PLUGIN_VIEW_REROUTE_WORKSPACE_CODE` so main forwards the request to the owning window. */
+      reroute?: { workspaceId: string; hostId?: string }
+    }
 
 /** The renderer could not show the view; `code` is a stable reason callers may branch on. */
 export const PLUGIN_VIEW_NO_WORKSPACE_CODE = 'no_workspace'
+
+/** The target workspace/bot belongs to another window; main retries once against that owner. */
+export const PLUGIN_VIEW_REROUTE_WORKSPACE_CODE = 'reroute_workspace'
 
 /** How long an editor frame has, once loaded, to ask for its document before a shot fails. */
 export const PLUGIN_EDITOR_SUBSCRIBE_TIMEOUT_MS = 5_000

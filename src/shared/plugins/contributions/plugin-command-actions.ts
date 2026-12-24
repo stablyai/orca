@@ -1,5 +1,6 @@
 import type { KeybindingActionId, PluginKeybindingActionId } from '../../keybindings/types'
 import { PLUGIN_SCHEMA_SINCE_V1 } from '../manifest/plugin-schema-field-docs'
+import { PLUGIN_HOST_API_1_11_SINCE } from '../workers/plugin-host-api-1-11'
 
 /** Closed renderer-owned actions prevent declarative aliases targeting component-private shortcuts. */
 export const PLUGIN_COMMAND_ALIAS_ACTION_IDS = [
@@ -7,6 +8,7 @@ export const PLUGIN_COMMAND_ALIAS_ACTION_IDS = [
   'worktree.history.forward',
   'sidebar.left.toggle',
   'sidebar.sleepingWorkspaces.toggle',
+  'sidebar.revealCurrent',
   'floatingWorkspace.maximize',
   'tab.rename',
   'workspace.rename',
@@ -28,6 +30,7 @@ export const PLUGIN_COMMAND_ACTION_SINCE: Record<PluginCommandAliasActionId, str
   'worktree.history.forward': PLUGIN_SCHEMA_SINCE_V1,
   'sidebar.left.toggle': PLUGIN_SCHEMA_SINCE_V1,
   'sidebar.sleepingWorkspaces.toggle': PLUGIN_SCHEMA_SINCE_V1,
+  'sidebar.revealCurrent': PLUGIN_HOST_API_1_11_SINCE,
   'floatingWorkspace.maximize': PLUGIN_SCHEMA_SINCE_V1,
   'tab.rename': PLUGIN_SCHEMA_SINCE_V1,
   'workspace.rename': PLUGIN_SCHEMA_SINCE_V1,

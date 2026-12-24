@@ -32,7 +32,12 @@ const terminalListAnswer = lazyZodSchema(() =>
   })
 )
 const terminalFocusAnswer = lazyZodSchema(() =>
-  z.object({ focus: z.object({ navigated: z.boolean().optional() }) })
+  z.object({
+    focus: z.object({
+      worktreeId: z.string().min(1).optional(),
+      navigated: z.boolean().optional()
+    })
+  })
 )
 
 export const TERMINAL_CLOSE_REFUSAL =
@@ -76,16 +81,22 @@ export const PLUGIN_TERMINAL_ACTION_HANDLERS = {
       truncated: truncated === true || (totalCount ?? terminals.length) > listed.length
     }
   }),
-  'terminal.focus': bind(api['terminal.focus'], async ({ terminalId }, ctx) => {
+  'terminal.focus': bind(api['terminal.focus'], async ({ terminalId, revealInSidebar }, ctx) => {
     // Focus means Orca's window; headless serve has none to show.
-    renderer(ctx.services)
+    const windowActions = renderer(ctx.services)
     const answer = await effect(ctx, 'terminal.focus', {
       terminal: terminalId,
       // This window only: paired phones and other clients are not steered by a plugin.
       navigation: 'host'
     })
     // `navigated: false`: a newer focus request won, or Orca's window did not move to it.
-    return { focused: terminalFocusAnswer.parse(answer).focus.navigated !== false }
+    const { worktreeId, navigated } = terminalFocusAnswer.parse(answer).focus
+    const focused = navigated !== false
+    if (focused && revealInSidebar === true) {
+      ctx.scope.assertActive()
+      await windowActions.revealInSidebar(worktreeId, ctx.scope.signal)
+    }
+    return { focused }
   }),
   'terminal.close': bind(api['terminal.close'], async ({ terminalId }, ctx) => {
     // Destructive, so narrower than focus: the focused workspace's terminals (where

@@ -31,9 +31,9 @@ type HeldRequest = {
   targetKey: string | null
 }
 
-/** Projects waits for its listener. Agents redirects both sections to the workspaces body. */
+/** Projects waits for its listener. Agents/closed hold requests until the workspace list mounts. */
 export function useHeldWorkspaceRevealRequest(
-  owner: 'projects' | 'agents' | null,
+  owner: 'projects' | 'agents' | 'closed' | null,
   readTarget = readSidebarRevealTarget
 ): () => void {
   const pending = useRef<HeldRequest | null>(null)
@@ -137,11 +137,15 @@ export function useHeldWorkspaceRevealRequest(
   }, [readTarget])
 }
 
-export function useWorkspaceRevealBodyRedirect(agentsBodyShowing: boolean): void {
-  const release = useHeldWorkspaceRevealRequest(agentsBodyShowing ? 'agents' : null)
+export function useWorkspaceRevealBodyRedirect(
+  agentsBodyShowing: boolean,
+  rowsUnmounted = false
+): void {
+  const owner = rowsUnmounted ? 'closed' : agentsBodyShowing ? 'agents' : null
+  const release = useHeldWorkspaceRevealRequest(owner)
   useEffect(() => {
-    if (!agentsBodyShowing) {
+    if (!owner) {
       release()
     }
-  }, [agentsBodyShowing, release])
+  }, [owner, release])
 }

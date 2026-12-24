@@ -45,7 +45,13 @@ export const pluginViewReplySchema: z.ZodType<PluginViewReply> = lazyZodSchema((
       requestId: z.string().max(128),
       ok: z.literal(false),
       code: z.string().max(64),
-      message: z.string().max(2000)
+      message: z.string().max(2000),
+      reroute: z
+        .object({
+          workspaceId: z.string().min(1).max(1024),
+          hostId: z.string().min(1).max(1024).optional()
+        })
+        .optional()
     })
   ])
 )

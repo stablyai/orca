@@ -32,6 +32,13 @@ const terminalListResult = lazyZodSchema(() =>
   })
 )
 
+const terminalFocusParams = lazyZodSchema(() =>
+  z.strictObject({
+    terminalId: pluginTerminalIdSchema,
+    /** Also scroll the left sidebar to the terminal's workspace or bot and highlight its row (host API 1.11; older hosts refuse it with `invalid_params`). */
+    revealInSidebar: z.boolean().optional()
+  })
+)
 const terminalTargetParams = lazyZodSchema(() =>
   z.strictObject({ terminalId: pluginTerminalIdSchema })
 )
@@ -57,13 +64,14 @@ export const PLUGIN_TERMINAL_ACTIONS_API = {
   }),
   'terminal.focus': spec({
     summary:
-      "Shows any terminal's workspace and focuses its pane, as clicking it does; desktop app only. `focused` is false when a newer focus request won or the window did not move to it.",
+      "Shows any terminal's workspace and focuses its pane, as clicking it does; desktop app only. Pass `revealInSidebar: true` to also scroll the left sidebar to its workspace. `focused` is false when a newer focus request won or the window did not move to it.",
     since: 7,
+    paramsSince: { revealInSidebar: 11 },
     scope: 'explicit-terminal',
     capability: 'workspace:write',
     mutation: true,
     surfaces: WORKER_ONLY,
-    params: terminalTargetParams,
+    params: terminalFocusParams,
     result: terminalFocusResult
   }),
   'terminal.close': spec({

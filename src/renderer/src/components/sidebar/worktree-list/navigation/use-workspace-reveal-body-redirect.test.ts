@@ -110,3 +110,19 @@ it.each([
     useAppStore.setState({ collapsedGroups })
   }
 })
+
+it('holds a reveal request fired while the sidebar is closed and replays it after mount', () => {
+  const { result } = renderHook(() => useHeldWorkspaceRevealRequest('closed', () => project))
+  requestScrollToCurrentWorkspaceReveal()
+  const replayed: unknown[] = []
+  const record = (event: Event): void => {
+    replayed.push(event instanceof CustomEvent ? event.detail : event)
+  }
+  window.addEventListener(SCROLL_TO_CURRENT_WORKSPACE_REVEAL_REQUEST_EVENT, record)
+  try {
+    result.current()
+  } finally {
+    window.removeEventListener(SCROLL_TO_CURRENT_WORKSPACE_REVEAL_REQUEST_EVENT, record)
+  }
+  expect(replayed).toEqual([null])
+})

@@ -5,11 +5,27 @@ export function registerPluginViewIpcBridge(unsubs: (() => void)[]): void {
     return
   }
   const answer = plugins.answerViewRequest
+  const inFlight = new Map<string, AbortController>()
+  if (plugins.onViewCancel) {
+    unsubs.push(
+      plugins.onViewCancel((requestId) => {
+        inFlight.get(requestId)?.abort()
+      })
+    )
+  }
+  unsubs.push(() => {
+    for (const controller of inFlight.values()) {
+      controller.abort()
+    }
+    inFlight.clear()
+  })
   unsubs.push(
     plugins.onViewRequest((request) => {
+      const controller = new AbortController()
+      inFlight.set(request.requestId, controller)
       // Lazy: the handler pulls in plugin stores most sessions never need.
       void import('@/components/plugins/view/plugin-view-request-handler')
-        .then(({ handlePluginViewRequest }) => handlePluginViewRequest(request))
+        .then(({ handlePluginViewRequest }) => handlePluginViewRequest(request, controller.signal))
         .then(answer, (error: unknown) =>
           answer({
             requestId: request.requestId,
@@ -18,6 +34,11 @@ export function registerPluginViewIpcBridge(unsubs: (() => void)[]): void {
             message: error instanceof Error ? error.message : String(error)
           })
         )
+        .finally(() => {
+          if (inFlight.get(request.requestId) === controller) {
+            inFlight.delete(request.requestId)
+          }
+        })
     })
   )
 }

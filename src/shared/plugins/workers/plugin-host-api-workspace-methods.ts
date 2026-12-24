@@ -126,7 +126,13 @@ const projectListResult = lazyZodSchema(() =>
   })
 )
 
-const workspaceOpenParams = lazyZodSchema(() => z.strictObject({ workspaceId }))
+const workspaceOpenParams = lazyZodSchema(() =>
+  z.strictObject({
+    workspaceId,
+    /** Also scroll the left sidebar to the opened workspace or bot and highlight its row (host API 1.11; older hosts refuse it with `invalid_params`). */
+    revealInSidebar: z.boolean().optional()
+  })
+)
 const workspaceOpenResult = lazyZodSchema(() => z.object({ opened: z.literal(true) }))
 
 export const PLUGIN_WORKSPACE_NAME_MAX = 200
@@ -281,8 +287,9 @@ export const PLUGIN_WORKSPACE_ACTIONS_API = {
   }),
   'workspace.open': spec({
     summary:
-      'Shows a workspace in Orca, as clicking it in the sidebar does; a folder workspace needs the desktop app.',
+      'Shows a workspace in Orca, as clicking it in the sidebar does; a folder workspace needs the desktop app. Pass `revealInSidebar: true` to also scroll the left sidebar to it.',
     since: 3,
+    paramsSince: { revealInSidebar: 11 },
     scope: 'any-workspace',
     capability: 'workspace:write',
     mutation: true,

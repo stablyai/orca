@@ -1,11 +1,16 @@
 import { app, nativeImage, type BrowserWindow } from 'electron'
 import { posix, win32 } from 'node:path'
+import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
 import { relativePathInsideRoot } from '../../../shared/file-access/cross-platform-path'
+import { PLUGIN_VIEW_REROUTE_WORKSPACE_CODE } from '../../../shared/plugins/view/plugin-view-protocol'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { appWindowByKey, isAppWindowRendererCrashed } from '../../window/app-window-registry'
 import { safelyRevealWindow } from '../../window/activation/focus-existing-window'
 import { MAIN_WINDOW_KEY } from '../../../shared/window-ownership/window-claims'
-import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
+import {
+  folderWorkspaceKey,
+  parseWorkspaceKey
+} from '../../../shared/workspace/identity/workspace-scope'
 import { setPluginViewForRpc } from '../../runtime/rpc/methods/plugins/plugin-rpc-slots'
 import type { PluginService } from '../plugin-service'
 import {
@@ -42,13 +47,37 @@ export function bindPluginDesktopViews(
     }
     return entry.window.webContents
   }
-  setPluginHostRendererRequest(async (body) => {
+  function ownerOfWorkspace(workspaceId: string, hostId?: string): string {
+    const hostHint = (hostId as ExecutionHostId | undefined) ?? null
+    if (parseWorkspaceKey(workspaceId)?.type === 'folder') {
+      return ownership.ownerOf(runtime.resolveWorkspaceIdentity(workspaceId, hostHint))
+    }
+    if (workspaceId.startsWith('identity:')) {
+      const target = runtime.peekPublishedWorkspaceFileTarget({
+        workspaceId,
+        relativePath: '.'
+      })
+      if (target) {
+        return ownership.ownerOf(
+          runtime.resolveWorkspaceIdentity(target.worktree.id, target.executionHostId)
+        )
+      }
+    }
+    return ownership.ownerOf(runtime.resolveWorkspaceIdentity(workspaceId, hostHint))
+  }
+  setPluginHostRendererRequest(async (body, signal) => {
     let key: string = MAIN_WINDOW_KEY
     if (ownership.hasNonMainOwners()) {
       if (body.kind === 'open-folder-workspace') {
-        key = ownership.ownerOf(
-          runtime.resolveWorkspaceIdentity(folderWorkspaceKey(body.folderWorkspaceId))
-        )
+        key = ownerOfWorkspace(folderWorkspaceKey(body.folderWorkspaceId))
+      } else if (
+        body.kind === 'open-bot-item' &&
+        body.workspaceId &&
+        parseWorkspaceKey(body.workspaceId)?.type === 'folder'
+      ) {
+        key = ownerOfWorkspace(body.workspaceId, body.hostId)
+      } else if (body.kind === 'reveal-sidebar' && body.workspaceId) {
+        key = ownerOfWorkspace(body.workspaceId)
       } else if (body.kind === 'open-file') {
         const target = runtime.peekPublishedWorkspaceFileTarget({
           workspaceId: body.worktreeId,
@@ -64,11 +93,35 @@ export function bindPluginDesktopViews(
         key = ownership.groups.ownerOfFile(ws, { filePath })
       }
     }
-    return requestPluginViewFromRenderer(
-      contents(key, body.kind === 'open-folder-workspace'),
+    const reveal = body.kind === 'open-folder-workspace' || body.kind === 'open-bot-item'
+    const reply = await requestPluginViewFromRenderer(
+      contents(key, reveal),
       body,
-      HOST_ACTION_TIMEOUT_MS
+      HOST_ACTION_TIMEOUT_MS,
+      signal
     )
+    if (
+      body.kind === 'open-bot-item' &&
+      !reply.ok &&
+      reply.code === PLUGIN_VIEW_REROUTE_WORKSPACE_CODE &&
+      reply.reroute &&
+      ownership.hasNonMainOwners()
+    ) {
+      const nextKey = ownerOfWorkspace(reply.reroute.workspaceId, reply.reroute.hostId)
+      if (nextKey !== key) {
+        return requestPluginViewFromRenderer(
+          contents(nextKey, true),
+          {
+            ...body,
+            workspaceId: reply.reroute.workspaceId,
+            ...(reply.reroute.hostId ? { hostId: reply.reroute.hostId } : {})
+          },
+          HOST_ACTION_TIMEOUT_MS,
+          signal
+        )
+      }
+    }
+    return reply
   })
   setPluginViewForRpc(async () => {
     const [{ createPluginViewDesktop }, { isPluginShotWindowShown }, { listPluginsForClients }] =

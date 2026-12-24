@@ -3,6 +3,8 @@ import { afterEach, beforeEach, expect, it } from 'vitest'
 import { useAppStore } from '@/store/index'
 import type { AppState } from '@/store/types'
 import { TOGGLE_WORKSPACE_BOARD_EVENT } from '@/components/sidebar/workspace-board/surface/useWorkspaceBoardPanel'
+import { SCROLL_TO_CURRENT_WORKSPACE_REVEAL_REQUEST_EVENT } from '@/lib/workspace/navigation/scroll-to-current-workspace-status'
+import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import { APP_RAIL_DESTINATION_IDS } from '@/components/app-rail/app-rail-layout'
 import { getDefaultSettings } from '../../../../shared/orca-profiles/constants'
 import { createAppCommandHandlers, type AppShortcutState } from './app-command-handlers'
@@ -122,4 +124,31 @@ it('elsewhere the list commands keep their behavior', () => {
     window.removeEventListener(TOGGLE_WORKSPACE_BOARD_EVENT, listener)
   }
   expect(fired).toBe(0)
+})
+
+it('sidebar.revealCurrent opens the sidebar and dispatches the reveal event only when a target exists', () => {
+  const worktreeId = 'repo-1::/work/a'
+  setUp(false, false)
+  useAppStore.setState({
+    worktreesByRepo: {
+      'repo-1': [makeWorktree({ id: worktreeId, repoId: 'repo-1', path: '/work/a' })]
+    },
+    activeWorktreeId: worktreeId
+  })
+  let revealEvents = 0
+  const onReveal = (): void => {
+    revealEvents += 1
+  }
+  window.addEventListener(SCROLL_TO_CURRENT_WORKSPACE_REVEAL_REQUEST_EVENT, onReveal)
+  try {
+    expect(handlers().get('sidebar.revealCurrent')?.()).toBe(true)
+    expect(useAppStore.getState().sidebarOpen).toBe(true)
+    expect(revealEvents).toBe(1)
+
+    useAppStore.getState().openTaskPage()
+    expect(handlers().get('sidebar.revealCurrent')?.()).toBe(false)
+    expect(revealEvents).toBe(1)
+  } finally {
+    window.removeEventListener(SCROLL_TO_CURRENT_WORKSPACE_REVEAL_REQUEST_EVENT, onReveal)
+  }
 })

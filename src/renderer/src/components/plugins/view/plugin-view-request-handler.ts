@@ -39,9 +39,11 @@ import { planEditorShotCleanup, runEditorShotCleanup } from './plugin-view-edito
 import { captureChrome } from './plugin-view-chrome-capture'
 import { pickWorkspaceToShow } from './plugin-view-workspace-pick'
 import {
+  openBotItemFromPlugin,
   openFolderWorkspace,
   openWorkspaceFile,
   pluginEditorOpened,
+  revealWorkspaceInSidebar,
   runBuiltInAction
 } from './plugin-view-host-actions'
 
@@ -231,7 +233,8 @@ async function openEditor(
 }
 
 export async function handlePluginViewRequest(
-  request: PluginViewRequest
+  request: PluginViewRequest,
+  signal?: AbortSignal
 ): Promise<PluginViewReply> {
   try {
     switch (request.kind) {
@@ -249,6 +252,10 @@ export async function handlePluginViewRequest(
         return runBuiltInAction(request)
       case 'open-folder-workspace':
         return openFolderWorkspace(request)
+      case 'reveal-sidebar':
+        return revealWorkspaceInSidebar(request)
+      case 'open-bot-item':
+        return await openBotItemFromPlugin(request, signal)
       case 'end-capture': {
         endPluginShotReplay()
         usePluginViewCaptureStore.getState().end(request.captureId)
