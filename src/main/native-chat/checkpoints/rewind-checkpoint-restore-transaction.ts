@@ -1,5 +1,6 @@
 import { stat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
+import { setTimeout as delay } from 'node:timers/promises'
 import type { AgentSessionRewindPartlyRestored } from '../../../shared/agent-session/lifecycle/rewind/agent-session-rewind'
 import type { AgentSessionRewindReason } from '../../../shared/agent-session/lifecycle/rewind/agent-session-rewind-reasons'
 import { toWindowsWslUncPath } from '../../../shared/file-access/wsl-paths'
@@ -23,6 +24,22 @@ import {
   rewindCheckpointPathOffLetter
 } from './rewind-checkpoint-folder-target'
 import type { RewindCheckpointRow } from './rewind-checkpoint-storage'
+
+// Giving up midway leaves the files half restored, so a missing answer is asked for again first.
+const FOLDER_ANSWER_WAIT_MS = 10_000
+const FOLDER_ANSWER_RETRY_MS = 250
+
+async function readSettledFolder(row: RewindCheckpointRow) {
+  const deadline = performance.now() + FOLDER_ANSWER_WAIT_MS
+  for (;;) {
+    const target = await readRewindCheckpointFolderTarget(row.cwd)
+    const refusal = rewindCheckpointFolderRefusal(row.cwd, row.folderTarget, target)
+    if (refusal !== 'folder-unverified' || performance.now() >= deadline) {
+      return { target, refusal }
+    }
+    await delay(FOLDER_ANSWER_RETRY_MS)
+  }
+}
 
 async function resolveSameDeviceBackupRoot(row: RewindCheckpointRow): Promise<string> {
   const wslDistro = checkpointWslDistro(row.cwd, row.wslDistro)
@@ -65,17 +82,15 @@ export async function executeRewindCheckpointRestore(input: {
   logger: StructuredAgentSessionLogger
 }): Promise<RewindFileRestoreOutcome> {
   const { row, logger } = input
-  const folderTarget = await readRewindCheckpointFolderTarget(row.cwd)
-  const refusal = rewindCheckpointFolderRefusal(row.cwd, row.folderTarget, folderTarget)
+  const { target: folderTarget, refusal } = await readSettledFolder(row)
   if (refusal) {
     return { ok: false, reason: refusal }
   }
-  const folderHolds = async (): Promise<boolean> =>
-    rewindCheckpointFolderRefusal(
-      row.cwd,
-      row.folderTarget,
-      await readRewindCheckpointFolderTarget(row.cwd)
-    ) === null
+  const assertFolderHolds = async (): Promise<void> => {
+    if ((await readSettledFolder(row)).refusal) {
+      throw new Error('The drive letter may lead to another folder now.')
+    }
+  }
   if (await input.isWorkspaceBusy(row.cwd, row.wslDistro, input.sessionId)) {
     return { ok: false, reason: 'workspace-busy' }
   }
@@ -89,21 +104,17 @@ export async function executeRewindCheckpointRestore(input: {
   }
   const backupRoot = await resolveSameDeviceBackupRoot(row)
   let backup: RawWorkspaceBackup | null = null
-  let mayHaveWritten = false
   try {
     backup = await RawWorkspaceBackup.create(backupRoot, input.operationId)
     const restored = await restoreGitCheckpoint(target, row.checkpointRef, {
       backup,
-      assertFolderHolds: async () => {
-        if (!(await folderHolds())) {
-          throw new Error('The drive letter may lead to another folder now.')
-        }
-        mayHaveWritten = true
-      }
+      assertFolderHolds
     })
     if (!restored) {
       throw new Error('checkpoint ref became unavailable during restore')
     }
+    // The backup is the only copy of anything the last writes replaced in another folder.
+    await assertFolderHolds()
     await backup.cleanup()
     return { ok: true }
   } catch (error) {
@@ -118,10 +129,7 @@ export async function executeRewindCheckpointRestore(input: {
     })
     let partlyRestored: AgentSessionRewindPartlyRestored | undefined
     if (backup) {
-      // A letter that leads elsewhere now would put the saved files into that other folder.
-      const outcome = (await folderHolds())
-        ? await backup.rollback()
-        : { failed: mayHaveWritten ? 1 : 0, errors: [error] }
+      const outcome = await backup.rollback(assertFolderHolds)
       if (outcome.failed === 0) {
         await backup.cleanup()
       } else {

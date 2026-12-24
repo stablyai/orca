@@ -4,7 +4,7 @@ import {
   setWindowsSecurityForTests
 } from '../../../shared/secure-storage/windows-security-addon'
 import { createFakeWindowsSecurity } from '../../../shared/secure-storage/windows-security-addon.test-fixture'
-import { readWindowsDriveConnections } from './windows-drive-connections'
+import { readWindowsDriveConnections, readWindowsDriveTarget } from './windows-drive-connections'
 
 afterEach(() => resetWindowsSecurityLoadForTests())
 
@@ -28,6 +28,19 @@ it('stops waiting for a hung lookup, and starts no second one beside it', async 
       ['R', 'unnamed']
     ])
   )
+})
+
+it('says where a local disk leads while the lookup of a dead network drive hangs', async () => {
+  let give: (shares: (string | null)[]) => void = () => undefined
+  const hung = new Promise<(string | null)[]>((resolve) => (give = resolve))
+  setWindowsSecurityForTests({
+    ...createFakeWindowsSecurity(),
+    driveConnectionsAsync: async (letters: string) => (letters === 'Q' ? hung : ['D:'])
+  })
+  expect((await readWindowsDriveConnections(['Q'], 1)).get('Q')).toBe('unanswered')
+  await expect(readWindowsDriveTarget('D')).resolves.toBe('D:')
+  give([null])
+  await hung
 })
 
 it('answers an overlapping lookup once the first is done, one at a time', async () => {

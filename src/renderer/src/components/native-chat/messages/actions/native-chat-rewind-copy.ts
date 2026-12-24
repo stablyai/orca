@@ -85,7 +85,7 @@ const copy = {
   'folder-unverified': () =>
     translate(
       'components.native-chat.rewind.folderUnverified',
-      "Orca couldn't check where this drive leads. Nothing was changed. Try again."
+      "Orca couldn't check where this drive leads. Nothing was changed. Try again. If this keeps happening, restart or update Orca."
     ),
   'workspace-busy': () =>
     translate(
@@ -148,7 +148,7 @@ export function sayNativeChatRewindCheckpointUnavailable(
     case 'folder-unverified':
       return translate(
         'components.native-chat.rewind.unavailableFolderUnverified',
-        "Orca couldn't check where this drive leads. Try again."
+        "Orca couldn't check where this drive leads. Try again. If this keeps happening, restart or update Orca."
       )
     case 'workspace-busy':
       return translate(

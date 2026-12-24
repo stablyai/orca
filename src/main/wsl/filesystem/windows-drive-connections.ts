@@ -17,11 +17,15 @@ export type WindowsDriveConnection =
   | 'unanswered'
   | 'unavailable'
 
-// A hung network provider pins one native thread, so lookups run one at a time.
-let pending: { settled: Promise<unknown>; overdue: boolean } | null = null
+type Lane = { pending: { settled: Promise<unknown>; overdue: boolean } | null }
+
+// A hung network provider pins one native thread, so each lane's lookups run one at a time.
+const connectionLane: Lane = { pending: null }
+// Its own lane: a dead network drive found by a sweep must not block a rewind on a local disk.
+const targetLane: Lane = { pending: null }
 
 export function isWindowsDriveLookupHanging(): boolean {
-  return pending?.overdue === true
+  return connectionLane.pending?.overdue === true
 }
 
 /** One answer per letter, within `timeoutMs`; waits for a lookup in flight unless that one hangs. */
@@ -32,7 +36,7 @@ export async function readWindowsDriveConnections(
   if (letters.length === 0) {
     return new Map()
   }
-  const found = await askWindows(letters, timeoutMs)
+  const found = await askWindows(connectionLane, letters, timeoutMs)
   return new Map(
     letters.map((letter, index) => [
       letter,
@@ -43,11 +47,12 @@ export async function readWindowsDriveConnections(
 
 /** The share or local folder the letter leads to (its own `D:` for a disk); null when Windows can't say. */
 export async function readWindowsDriveTarget(letter: string): Promise<string | null> {
-  const found = await askWindows([letter], TIMEOUT_MS)
+  const found = await askWindows(targetLane, [letter], TIMEOUT_MS)
   return typeof found === 'string' ? null : found[0] || null
 }
 
 async function askWindows(
+  lane: Lane,
   letters: readonly string[],
   timeoutMs: number
 ): Promise<(string | null)[] | 'unavailable' | 'unanswered'> {
@@ -56,7 +61,8 @@ async function askWindows(
     return 'unavailable'
   }
   const deadline = performance.now() + timeoutMs
-  while (pending) {
+  while (lane.pending) {
+    const { pending } = lane
     const settled = pending.settled.then(() => true)
     if (pending.overdue || !(await withTimeout(settled, deadline - performance.now(), false))) {
       return 'unanswered'
@@ -66,8 +72,8 @@ async function askWindows(
     console.warn('[wsl] Windows could not name the network drives:', error)
     return null
   })
-  const entry = { settled: lookup.finally(() => (pending = null)), overdue: false }
-  pending = entry
+  const entry = { settled: lookup.finally(() => (lane.pending = null)), overdue: false }
+  lane.pending = entry
   const found = await withTimeout(lookup, deadline - performance.now(), null)
   if (!found) {
     entry.overdue = true

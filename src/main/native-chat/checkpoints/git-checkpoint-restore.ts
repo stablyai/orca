@@ -33,7 +33,7 @@ export async function hasGitCheckpointRef(
 export type RestoreGitCheckpointOptions = {
   includeSubmodules?: boolean
   backup?: RawWorkspaceBackup
-  /** Throws when the folder is no longer the checkpoint's; run right before each round of writes. */
+  /** Throws when the folder is no longer the checkpoint's; run right before writes. */
   assertFolderHolds?: () => Promise<void>
 }
 
@@ -72,8 +72,10 @@ async function restoreGitCheckpointWithContext(
     let effectiveLfsFilters: readonly string[] = ctx.lfsFilters
     // Pre-seed every submodule's live attributes, checkpoint blob validation, and info/attributes guards before the superproject mutates disk.
     seededSubmodules = await preseedSubmoduleRestoreContexts(target, ctx, submodulesToRestore)
-    const recreateWorkspace = async () =>
-      wslDistro ? undefined : mkdir(target.cwd, { recursive: true })
+    const recreateWorkspace = async () => {
+      await options.assertFolderHolds?.()
+      return wslDistro ? undefined : mkdir(target.cwd, { recursive: true })
+    }
     const hasTracked = await hasTrackedFilesInCheckpoint(target, commitOid)
     const sparseCheckout =
       hasTracked &&
@@ -259,7 +261,6 @@ async function restoreGitCheckpointWithContext(
         applyTrackedRestore
       )
     }
-    await options.assertFolderHolds?.()
     await runRestoreCleanPasses({
       target,
       longPaths,
@@ -272,6 +273,7 @@ async function restoreGitCheckpointWithContext(
       syncLiveAttributes: (pathsFromCwd) =>
         liveAttrsTracker.syncPathsFromTop(pathsFromCwd.map((entry) => `${cwdPrefix}${entry}`)),
       backup: options.backup,
+      assertFolderHolds: options.assertFolderHolds,
       recreateWorkspace
     })
     for (const sub of submodulesToRestore) {
