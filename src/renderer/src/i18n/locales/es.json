@@ -23516,7 +23516,7 @@
         "expand": "Mostrar objetivo completo",
         "pause": "Pausar objetivo",
         "resume": "Reanudar objetivo",
-        "pursuing": "Objetivo en curso",
+        "pursuing": "Objetivo",
         "paused": "Objetivo en pausa",
         "blocked": "Objetivo bloqueado",
         "limited": "Objetivo limitado",
@@ -23525,7 +23525,7 @@
         "checks_other": "{{count}} comprobaciones",
         "checks_many": "{{count}} comprobaciones",
         "last-check": "Última comprobación del objetivo",
-        "set": "Objetivo establecido"
+        "set": "Objetivo"
       },
       "structuredSessionHostDeclined": "Se abrió {{value0}} en una terminal",
       "structuredSessionHostDeclinedDescription": "Este servidor no puede ejecutar un chat de {{value0}} en este espacio de trabajo.",
