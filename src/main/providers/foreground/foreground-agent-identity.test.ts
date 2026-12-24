@@ -10,6 +10,7 @@ import {
   verifyForegroundProcessAgentIdentity
 } from './foreground-agent-identity'
 import { runForegroundIdentityProbe } from './foreground-process-executable-reader'
+import { verifyCachedForegroundExecutableProbe } from './foreground-executable-verification-cache'
 
 const STEP_CODE_LINES = [
   'step - AI coding assistant with read, bash, edit, write tools',
@@ -340,5 +341,97 @@ describe('foreground Step Code process identity verification', () => {
         probeArgs: ['--help']
       })
     ).resolves.toBeNull()
+  })
+
+  it('rejects a candidate whose live incarnation changes while the probe runs', async () => {
+    const dir = await createTempDir()
+    const stepPath = await writeFakeCli(dir, 'step', STEP_CODE_LINES)
+    let startReads = 0
+    const candidate = { agent: 'step' as const, pid: 602, startToken: '1000', command: 'step' }
+
+    await expect(
+      verifyForegroundProcessAgentIdentity(candidate, {
+        platform: 'linux',
+        readExecutablePath: async () => stepPath,
+        readStartToken: async () => {
+          startReads += 1
+          return startReads === 1 ? '1000' : '2000'
+        },
+        probeExecutable: async () => true
+      })
+    ).resolves.toBe(false)
+  })
+
+  it.skipIf(process.platform === 'win32')(
+    'invalidates foreground wrapper cache when runtime env-file dependencies change',
+    async () => {
+      const dir = await createTempDir()
+      const stepScript = path.join(dir, 'step.mjs')
+      const envFile = path.join(dir, 'step.env')
+      await writeFile(
+        stepScript,
+        `console.log(${JSON.stringify(STEP_CODE_LINES.join('\n'))})\n`,
+        'utf8'
+      )
+      const candidate = {
+        agent: 'step' as const,
+        pid: 603,
+        startToken: '1000',
+        command: `node --env-file "${envFile}" "${stepScript}"`
+      }
+      const deps = {
+        platform: 'linux' as const,
+        readExecutablePath: async () => process.execPath,
+        readStartToken: async () => '1000'
+      }
+
+      await expect(verifyForegroundProcessAgentIdentity(candidate, deps)).resolves.toBe(false)
+      await writeFile(envFile, '\n', 'utf8')
+      await expect(verifyForegroundProcessAgentIdentity(candidate, deps)).resolves.toBe(true)
+    }
+  )
+
+  it('keeps the shared probe timeout independent from a caller deadline', async () => {
+    vi.useFakeTimers()
+    try {
+      vi.setSystemTime(0)
+      let probeCalls = 0
+      const probeStarted = Promise.withResolvers<void>()
+      const probeResult = Promise.withResolvers<boolean | null>()
+      const probeExecutable = async (args: {
+        agent: string
+        executablePath: string
+        probeArgs: readonly string[]
+        timeoutMs?: number
+      }) => {
+        probeCalls += 1
+        probeStarted.resolve()
+        if (args.timeoutMs !== undefined) {
+          return null
+        }
+        return await probeResult.promise
+      }
+      const base = {
+        cacheKey: 'shared-probe-timeout',
+        agent: 'step' as const,
+        executablePath: '/fake/step',
+        probeArgs: ['--help'],
+        probeExecutable
+      }
+      const shortDeadline = verifyCachedForegroundExecutableProbe({
+        ...base,
+        deadlineMs: 150
+      })
+      await probeStarted.promise
+      const normalInspection = verifyCachedForegroundExecutableProbe(base)
+
+      await vi.advanceTimersByTimeAsync(150)
+      await expect(shortDeadline).resolves.toBe(false)
+      probeResult.resolve(true)
+      await expect(normalInspection).resolves.toBe(true)
+      expect(probeCalls).toBe(1)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

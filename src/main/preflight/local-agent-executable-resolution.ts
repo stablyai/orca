@@ -2,6 +2,7 @@ import { realpath, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import path from 'node:path'
 import { resolveWrapperProbePrefixArgs } from '../../shared/agent-launch/catalog/agent-executable-identity'
+import { collectRuntimeEnvFilePaths } from '../../shared/agent-launch/catalog/agent-runtime-env-files'
 import { hasPathSeparatorToken } from '../../shared/agent-launch/installation/managed-agent-command-token'
 import { runCliFsReadsAsync } from '../../shared/shell/command-resolution/cli-fs-reads'
 import { cliCommandsLookup } from '../../shared/shell/command-resolution/node-cli-command-resolution'
@@ -129,8 +130,6 @@ export async function readExecutableFileStamp(filePath: string): Promise<string 
   }
 }
 
-const RUNTIME_ENV_FILE_FLAGS = new Set(['--env-file', '--env-file-if-exists'])
-
 function readErrorCode(error: unknown): string | undefined {
   if (typeof error !== 'object' || error === null || !('code' in error)) {
     return undefined
@@ -151,34 +150,6 @@ async function readTransientPathStamp(filePath: string): Promise<string | null> 
   } catch (error) {
     return readErrorCode(error) === 'ENOENT' ? `missing:${filePath}` : null
   }
-}
-
-function collectRuntimeEnvFilePaths(args: readonly string[]): string[] | null {
-  const paths: string[] = []
-  for (let index = 0; index < args.length; index += 1) {
-    const arg = args[index]
-    if (arg === '--') {
-      break
-    }
-    if (RUNTIME_ENV_FILE_FLAGS.has(arg)) {
-      const value = args[index + 1]
-      if (!value || value === '--') {
-        return null
-      }
-      paths.push(value)
-      index += 1
-      continue
-    }
-    const equals = arg.indexOf('=')
-    if (equals > 0 && RUNTIME_ENV_FILE_FLAGS.has(arg.slice(0, equals))) {
-      const value = arg.slice(equals + 1)
-      if (!value) {
-        return null
-      }
-      paths.push(value)
-    }
-  }
-  return paths
 }
 
 async function readRuntimeDependencyStamps(

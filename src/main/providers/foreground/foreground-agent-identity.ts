@@ -60,7 +60,6 @@ export type ForegroundIdentityVerificationDeps = {
     agent: TuiAgent
     executablePath: string
     probeArgs: readonly string[]
-    timeoutMs?: number
   }) => Promise<boolean | null>
 }
 
@@ -99,6 +98,7 @@ export async function verifyForegroundProcessAgentIdentity(
   }
   let probeArgs: string[] = [...probe.args]
   let stamp = binaryStamp
+  let cacheable = true
   if (SCRIPT_WRAPPER_RUNTIMES.has(execBase)) {
     const target = await resolveForegroundScriptProbeTarget({
       pid: candidate.pid,
@@ -112,15 +112,27 @@ export async function verifyForegroundProcessAgentIdentity(
     }
     probeArgs = [...target.prefixArgs, ...probe.args]
     stamp = `${binaryStamp}|${target.scriptStamp}`
+    if (target.envFileStamps === null) {
+      cacheable = false
+    } else if (target.envFileStamps.length > 0) {
+      stamp = `${stamp}|${target.envFileStamps.join('|')}`
+    }
   }
-  return verifyCachedForegroundExecutableProbe({
-    cacheKey: `${candidate.agent}:${candidate.pid}:${startToken}:${executablePath}:${JSON.stringify(probeArgs)}:${stamp}`,
+  const verdict = await verifyCachedForegroundExecutableProbe({
+    cacheKey: cacheable
+      ? `${candidate.agent}:${candidate.pid}:${startToken}:${executablePath}:${JSON.stringify(probeArgs)}:${stamp}`
+      : null,
     agent: candidate.agent,
     executablePath,
     probeArgs,
     deadlineMs: deps.deadlineMs,
     probeExecutable: deps.probeExecutable
   })
+  if (!verdict) {
+    return false
+  }
+  const liveAfterProbe = normalizeProcessStartToken(await verifyStart(candidate.pid))
+  return liveAfterProbe === startToken
 }
 
 function matchVerificationAgentInCommand(

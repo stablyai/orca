@@ -133,6 +133,25 @@ function isTildePathArg(arg: string): boolean {
   return arg.startsWith('~/') || arg.startsWith('~\\')
 }
 
+function hasExpandableHomePrefix(raw: string, windowsPath: boolean): boolean {
+  if (!raw.startsWith('~')) {
+    return false
+  }
+  for (let index = 1; index < raw.length; index += 1) {
+    const char = raw[index]
+    if (char === '/') {
+      return true
+    }
+    if (char === '\\') {
+      return windowsPath
+    }
+    if (char === '"' || char === "'") {
+      return false
+    }
+  }
+  return false
+}
+
 function resolveHomeExpansion(
   input: string,
   backslash: 'escape' | 'literal',
@@ -157,7 +176,10 @@ function resolveHomeExpansion(
   }
   const expandsHome = (index: number): boolean => {
     const span = tokenized.spans[index]
-    return span !== undefined && input.slice(span.start, span.end).startsWith('~')
+    return (
+      span !== undefined &&
+      hasExpandableHomePrefix(input.slice(span.start, span.end), backslash === 'literal')
+    )
   }
   return {
     command: commandHasTilde && expandsHome(binaryIndex),

@@ -107,6 +107,16 @@ describe('parseAgentIdentityOverrideCommand', () => {
       prefixArgs: ['--', '~/step.mjs'],
       homeExpansion: { command: false, prefixArgs: [false, false] }
     })
+    expect(parseAgentIdentityOverrideCommand('node -- ~"/step.mjs"', 'linux')).toEqual({
+      command: 'node',
+      prefixArgs: ['--', '~/step.mjs'],
+      homeExpansion: { command: false, prefixArgs: [false, false] }
+    })
+    expect(parseAgentIdentityOverrideCommand("node -- ~/'step.mjs'", 'linux')).toEqual({
+      command: 'node',
+      prefixArgs: ['--', '~/step.mjs'],
+      homeExpansion: { command: false, prefixArgs: [false, true] }
+    })
   })
 
   it('allows safe script wrapper options while rejecting shells, eval flags, and plain agent flags', () => {

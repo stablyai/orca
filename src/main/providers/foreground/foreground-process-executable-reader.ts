@@ -6,6 +6,7 @@ import {
   getAgentExecutableIdentityProbe,
   resolveWrapperProbePrefixArgs
 } from '../../../shared/agent-launch/catalog/agent-executable-identity'
+import { collectRuntimeEnvFileArguments } from '../../../shared/agent-launch/catalog/agent-runtime-env-files'
 import { tokenizeCommandLine } from '../../../shared/agent-status/process/agent-command-line-entrypoint'
 import { readLibprocProcessFilePath } from '../../../shared/process-observation/darwin/libproc-addon'
 import { runPsInProcess } from '../../../shared/process-observation/darwin/libproc-process-table'
@@ -126,13 +127,36 @@ export function splitForegroundCommandTokens(command: string, platform: NodeJS.P
   return platform === 'win32' && tokens[0] === '&' ? tokens.slice(1) : tokens
 }
 
+function readErrorCode(error: unknown): string | undefined {
+  if (typeof error !== 'object' || error === null || !('code' in error)) {
+    return undefined
+  }
+  return typeof error.code === 'string' ? error.code : undefined
+}
+
+async function readPathDependencyStamp(filePath: string): Promise<string | null> {
+  try {
+    const canonical = await realpath(filePath)
+    const stats = await stat(canonical)
+    return stats.isFile()
+      ? `${filePath}|${canonical}:${stats.dev}:${stats.ino}:${stats.size}:${stats.mtimeMs}:${stats.ctimeMs}:${stats.mode}`
+      : `${filePath}|${canonical}:${stats.dev}:${stats.ino}:${stats.mtimeMs}:${stats.ctimeMs}:non-file`
+  } catch (error) {
+    return readErrorCode(error) === 'ENOENT' ? `missing:${filePath}` : null
+  }
+}
+
 export async function resolveForegroundScriptProbeTarget(args: {
   pid: number
   command: string
   executablePath: string
   platform: NodeJS.Platform
   readCwd?: (pid: number) => Promise<string | null>
-}): Promise<{ prefixArgs: string[]; scriptStamp: string } | null> {
+}): Promise<{
+  prefixArgs: string[]
+  scriptStamp: string
+  envFileStamps: string[] | null
+} | null> {
   const wrapperPrefix = resolveWrapperProbePrefixArgs(
     args.executablePath,
     splitForegroundCommandTokens(args.command, args.platform).slice(1)
@@ -142,15 +166,23 @@ export async function resolveForegroundScriptProbeTarget(args: {
     return null
   }
   const pathApi = args.platform === 'win32' ? path.win32 : path.posix
-  let scriptPath = scriptToken
-  if (!pathApi.isAbsolute(scriptPath)) {
-    const cwd = await (args.readCwd
-      ? args.readCwd(args.pid)
-      : readProcessCwd(args.pid, args.platform))
-    if (!cwd) {
-      return null
+  let cwd: string | null | undefined
+  const getCwd = async (): Promise<string | null> => {
+    if (cwd === undefined) {
+      cwd = await (args.readCwd ? args.readCwd(args.pid) : readProcessCwd(args.pid, args.platform))
     }
-    scriptPath = pathApi.resolve(cwd, scriptPath)
+    return cwd
+  }
+  const resolvePath = async (token: string): Promise<string | null> => {
+    if (pathApi.isAbsolute(token)) {
+      return token
+    }
+    const processCwd = await getCwd()
+    return processCwd ? pathApi.resolve(processCwd, token) : null
+  }
+  const scriptPath = await resolvePath(scriptToken)
+  if (!scriptPath) {
+    return null
   }
   const scriptStamp = await readFileIdentityStamp(scriptPath)
   if (!scriptStamp) {
@@ -158,25 +190,42 @@ export async function resolveForegroundScriptProbeTarget(args: {
   }
   const prefixArgs = [...wrapperPrefix]
   prefixArgs[prefixArgs.length - 1] = scriptPath
-  return { prefixArgs, scriptStamp }
+  const envFileArgs = collectRuntimeEnvFileArguments(prefixArgs.slice(0, -1))
+  let envFileStamps: string[] | null = null
+  if (envFileArgs !== null) {
+    const stamps: string[] = []
+    let allStampable = true
+    for (const entry of envFileArgs) {
+      const envFilePath = await resolvePath(entry.path)
+      const stamp = envFilePath ? await readPathDependencyStamp(envFilePath) : null
+      if (!envFilePath || !stamp) {
+        allStampable = false
+        break
+      }
+      stamps.push(stamp)
+      if (entry.inline) {
+        const original = prefixArgs[entry.argIndex]
+        const equals = original.indexOf('=')
+        prefixArgs[entry.argIndex] = `${original.slice(0, equals + 1)}${envFilePath}`
+      } else {
+        prefixArgs[entry.argIndex] = envFilePath
+      }
+    }
+    if (allStampable) {
+      envFileStamps = stamps
+    }
+  }
+  return { prefixArgs, scriptStamp, envFileStamps }
 }
 
 export async function runForegroundIdentityProbe(args: {
   agent: TuiAgent
   executablePath: string
   probeArgs: readonly string[]
-  timeoutMs?: number
 }): Promise<boolean | null> {
   const probe = getAgentExecutableIdentityProbe(args.agent)
   if (!probe) {
     return true
-  }
-  const timeoutMs =
-    args.timeoutMs === undefined
-      ? FOREGROUND_PROBE_TIMEOUT_MS
-      : Math.min(FOREGROUND_PROBE_TIMEOUT_MS, args.timeoutMs)
-  if (timeoutMs <= 0) {
-    return null
   }
   try {
     const env = await runCliFsReadsAsync(
@@ -188,7 +237,7 @@ export async function runForegroundIdentityProbe(args: {
         args: args.probeArgs,
         env,
         terminationBarrier: true,
-        timeoutMs,
+        timeoutMs: FOREGROUND_PROBE_TIMEOUT_MS,
         maxOutputBytes: FOREGROUND_PROBE_MAX_OUTPUT_BYTES
       },
       'head'
