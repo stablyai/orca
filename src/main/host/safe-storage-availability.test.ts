@@ -11,7 +11,7 @@ import { guardedSafeStorage } from './safe-storage-availability'
 const keychain = vi.hoisted(() => ({ readable: false, seals: 0 }))
 
 vi.mock('electron', () => ({
-  app: { getName: () => 'Orca', commandLine: { hasSwitch: () => false } },
+  app: { commandLine: { hasSwitch: () => false } },
   safeStorage: {
     isEncryptionAvailable: () => keychain.readable,
     // Electron 45 answers true whether or not macOS released the key.
@@ -53,7 +53,7 @@ it('reports an unreadable keychain key as unavailable, keeps the vault, and rech
   expect(await guardedSafeStorage.isStrictAsyncEncryptionAvailable()).toBe(false)
   expect((await createDesktopSecretsHost().status()).encryptionAvailable).toBe(false)
   await expect(createEncryptedAntigravityAccountStore(vaultPath).read()).rejects.toThrow(
-    /^Protected secret storage is unavailable; .*"Orca Safe Storage".*Do not delete the item/
+    /^Protected secret storage is unavailable; .*"orca Safe Storage".*Do not delete the item/
   )
   expect(await readFile(vaultPath, 'utf8')).toBe('v10sealed-accounts')
 

@@ -30,7 +30,8 @@ const darwinAsyncProtection: AsyncSecretProtectionAdapter = {
   describeRefusal(): string {
     const withheld = safeStorageWithheldReason()
     return withheld === null
-      ? `macOS has not let Orca read "${app.getName()} Safe Storage" from the keychain. In Keychain Access, allow Orca under that item's Access Control, then restart Orca. Do not delete the item: Orca cannot open what it already saved without it.`
+      ? // Electron fixes the item's name before app.setName recases it, so app.getName() would be wrong.
+        'Orca could not use its "orca Safe Storage" keychain item. In Keychain Access, check that the login keychain is unlocked and that the item\'s Access Control allows Orca, then restart Orca. Do not delete the item: Orca cannot open what it already saved without it.'
       : `The OS keychain is unavailable for this run (${withheld}).`
   }
 }
