@@ -6,7 +6,7 @@ Found a security vulnerability? Do not open a public issue or PR; report it priv
 
 ## Local Setup
 
-Install Node 24, the pnpm version in `packageManager` in [`package.json`](https://github.com/stablyai/orca/blob/main/package.json), and the Bun version in [`config/.bun-version`](https://github.com/stablyai/orca/blob/main/config/.bun-version). `pnpm install` compiles native modules, so you also need a C++ toolchain and Python 3 (Xcode Command Line Tools on macOS, Visual Studio Build Tools on Windows, `build-essential` and Electron's libraries on Linux).
+Install Node 24 (24.16.0 or later), the pnpm version in `packageManager` in [`package.json`](https://github.com/stablyai/orca/blob/main/package.json), and the Bun version in [`config/.bun-version`](https://github.com/stablyai/orca/blob/main/config/.bun-version). `pnpm install` compiles native modules, so you also need a C++ toolchain and Python 3 (Xcode Command Line Tools on macOS, Visual Studio Build Tools on Windows, `build-essential` and Electron's libraries on Linux).
 
 ```bash
 pnpm install
@@ -24,6 +24,8 @@ Use a clear, descriptive branch name that reflects the change, such as `fix/ctrl
 
 ## Code Guidelines
 
+New to the code? Start with [`docs/ARCHITECTURE.md`](https://github.com/stablyai/orca/blob/main/docs/ARCHITECTURE.md): the processes, what each owns, and where new code goes.
+
 - Keep changes scoped to a clear user-facing improvement, bug fix, or refactor.
 - Orca targets macOS, Linux, and Windows. Guard platform-specific code with runtime checks, use `CmdOrCtrl` in Electron menu accelerators, show `⌘`/`⇧` labels on macOS and `Ctrl+`/`Shift+` elsewhere, and build paths with `path.join`. See [cross-platform support](https://github.com/stablyai/orca/blob/main/docs/agents-md-refs/cross-platform-support.md).
 - Orca must work against local repositories, remote servers, and SSH worktrees. Do not assume a process, file, credential, shell, or network path exists only on the local machine.
@@ -37,16 +39,23 @@ Put project-owned types in `.ts` files. `.d.ts` is reserved for ambient shims (e
 
 ## Checks Before Opening a PR
 
-Run the same checks CI runs, after the `mobile/` install above:
+Run this once, right before pushing:
 
 ```bash
-pnpm lint
-pnpm typecheck
-pnpm test
-pnpm build
+pnpm check:changed
 ```
 
-For faster repeat typechecks use `pnpm tc` (or `pnpm tc:node`, `pnpm tc:web`, `pnpm tc:cli`); run `pnpm tc:node` after editing shared tests.
+It runs the checks your changed files need. CI runs the full lint, typecheck, test, and build, so you do not need to run those locally.
+
+While iterating, run only what you touched. For typechecks use `pnpm tc` (or `pnpm tc:node`, `pnpm tc:web`, `pnpm tc:cli`); run `pnpm tc:node` after editing shared tests.
+
+Root checks use the pinned Bun with four threads per project and up to two projects at once. With CPU to spare, try `pnpm tc --bun-threads=8` (up to 16). Different thread counts use separate caches. The E2E lint check caps Bun at 16 threads.
+
+Each worktree keeps its own incremental results in `.cache/typecheck/bun/` across pulls. A successful local project check shares an updated snapshot in the clone’s Git directory under `orca-cache/bun-typecheck-v1/`. A worktree missing that project’s cache can start from a compatible snapshot less than seven days old, even if the primary checkout is idle. Bun rechecks affected files. An ARM Linux job refreshes the separate PR cache from `main` hourly and on toolchain or dependency changes.
+
+Only share caches between trusted worktrees. The checksum detects corruption, but anyone with write access to the clone can replace the snapshot. Set `ORCA_TYPECHECK_SHARED_CACHE=0` to disable both reading and publishing. For a cold check, also remove the worktree’s `.cache/typecheck/bun/` before running `pnpm tc`.
+
+CLI builds use tsrs on Apple Silicon and supported Linux hosts. Set `ORCA_CLI_BUILD_COMPILER=bun` to use Bun checking and TypeScript emission instead.
 
 Tests are the exception: add one only for logic where a silent regression is costly (parsers, security boundaries, data integrity, concurrency invariants), never for UI behavior or wiring; see [test anti-patterns](https://github.com/stablyai/orca/blob/main/docs/agents-md-refs/test-antipatterns.md). If your change affects UI or interaction behavior, verify it on the platforms it could impact.
 

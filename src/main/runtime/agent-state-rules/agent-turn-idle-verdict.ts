@@ -12,26 +12,34 @@ export const AGENT_START_GRACE_MS = 2 * 60 * 1000
 /** Only output after the prompt: a refusal further up predates this turn. */
 const MISSING_COMMAND_TAIL_LINES = 6
 
-// bash, zsh, dash/sh, fish, PowerShell and cmd.exe refusing a command that does not exist. Substring-matched so a
-// user's agent command override (`claude-work`, a quoted path), which the names omit, still counts.
+// bash, zsh, dash/sh, English fish, PowerShell and cmd.exe refusing a command that does not exist. Substring-matched
+// so a user's agent command override (`claude-work`, a quoted path), which the names omit, still counts.
 const MISSING_COMMAND_PATTERNS = [
   /command not found/i,
   /^\S+: \d+: \S+: not found$/i,
   /unknown command/i,
   /is not recognized as (?:the name of a cmdlet|an internal or external command)/i
 ]
-// Windows and localized POSIX shell refusals that quote the refused command, so it must be the agent's exactly. Windows
+// Windows shell refusals that quote the refused command, so it must be the agent's exactly. Windows
 // PowerShell 5.1's message row sits above the tail window, so match the start of its CategoryInfo row, which a narrow
 // pane does not wrap away.
 const NAMED_MISSING_COMMAND_PATTERNS = [
   /'([^']+)' is not recognized as a name of a cmdlet/i,
   // The empty activity list is command resolution's; a cmdlet's own ObjectNotFound row names the cmdlet there.
   /^\+ CategoryInfo +: [^(]*\(([^()]+?) ?:String\) \[\], /,
-  /^'([^']+)' \u4e0d\u662f[\u5185\u5167]\u90e8\u6216\u5916\u90e8\u547d\u4ee4/,
-  // Interactive bash, sh, ksh and mksh in any locale: `<shell>: <command>: <reason>` (bash 5.2 fr puts NBSP
-  // before the colon, zh_TW a fullwidth colon).
-  /^-?(?:ba|k|mk)?sh: ([^\s:\uff1a]+)\s?[:\uff1a]/
+  /^'([^']+)' \u4e0d\u662f[\u5185\u5167]\u90e8\u6216\u5916\u90e8\u547d\u4ee4/
 ]
+// Interactive bash, sh, ksh and mksh in any locale: `<shell>: <command>: <reason>` (bash 5.2 fr puts NBSP before the
+// colon, zh_TW a fullwidth colon). Reason-agnostic, so it counts only when at most a two-line prompt follows it;
+// more below it is likely a running agent quoting it.
+const POSIX_SHELL_REFUSAL = /^-?(?:ba|k|mk)?sh: ([^\s:\uff1a]+)\s?[:\uff1a]/
+const POSIX_SHELL_REFUSAL_TAIL_LINES = 3
+// fish 4.1+ in zh_CN, zh_TW and ja: `fish: <reason>: <command>`, maybe no space after a fullwidth colon. When the
+// command is not first in its source (env prefix, staged script), a bare `fish:` row, that source and a caret follow;
+// then the refusal counts if at most a two-line prompt follows the caret.
+const FISH_REFUSAL = /^fish[:\uff1a][^:\uff1a]+[:\uff1a]\s?([^\s:\uff1a]+)$/
+const FISH_BACKTRACE_HEAD = /^fish[:\uff1a]$/
+const FISH_BACKTRACE_CARET = /^\^(?:~*\^)?$/
 
 // An rc file's startup `read` can eat the `.` of `. '<staged script>'`, so the shell runs the 0600 script and refuses it.
 // bash/sh print `<script>: Permission denied`, zsh `permission denied: <script>`; errors from inside the script do not.
@@ -52,6 +60,8 @@ export type IdleAgentTurnEvidence = {
   rows: readonly AgentTurnStatusRow[]
   /** Ignore status from turns before this prompt. */
   sentAt: number
+  /** When the agent started if later than `sentAt`, as after an account switch; startup grace runs from it. */
+  agentStartedAt?: number
   tail: readonly string[]
   /** Read only when no fresh `done` decides it: the names the agent command may run under. */
   readAgentCommands: () => readonly string[]
@@ -76,12 +86,20 @@ export function findMissingCommandLine(
     .slice(-MISSING_COMMAND_TAIL_LINES)
   return (
     recent.find(
-      (line) =>
+      (line, index) =>
         (MISSING_COMMAND_PATTERNS.some((pattern) => pattern.test(line)) &&
           names.some((name) => line.includes(name))) ||
         NAMED_MISSING_COMMAND_PATTERNS.some((pattern) =>
           names.includes(pattern.exec(line)?.[1] ?? '')
         ) ||
+        (index >= recent.length - POSIX_SHELL_REFUSAL_TAIL_LINES &&
+          names.includes(POSIX_SHELL_REFUSAL.exec(line)?.[1] ?? '')) ||
+        ((index >= recent.length - POSIX_SHELL_REFUSAL_TAIL_LINES ||
+          (FISH_BACKTRACE_HEAD.test(recent[index + 1] ?? '') &&
+            recent
+              .slice(-POSIX_SHELL_REFUSAL_TAIL_LINES)
+              .some((row) => FISH_BACKTRACE_CARET.test(row)))) &&
+          names.includes(FISH_REFUSAL.exec(line)?.[1] ?? '')) ||
         STAGED_SCRIPT_REFUSAL.test(line)
     ) ?? null
   )
@@ -129,7 +147,8 @@ export function judgeIdleAgentTurn(
     return { kind: 'failed', missingCommandLine: missing }
   }
   // Only an agent that never reports status is believed done by an idle pane.
-  return rows.length === 0 && now - sentAt >= AGENT_START_GRACE_MS
+  return rows.length === 0 &&
+    now - Math.max(sentAt, evidence.agentStartedAt ?? sentAt) >= AGENT_START_GRACE_MS
     ? { kind: 'completed', interrupted: false }
     : { kind: 'wait' }
 }

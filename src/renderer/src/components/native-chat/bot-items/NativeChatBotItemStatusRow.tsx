@@ -12,7 +12,7 @@ import {
   botItemNoteStatusItems,
   type BotItemNoteItem,
   type BotItemNoteView
-} from '../../../../../shared/bots/bot-item-note'
+} from '#shared/bots/bot-item-note'
 import { useNativeChatVisualOwner } from '../media/visuals/native-chat-visual-owner'
 import {
   NATIVE_CHAT_TIMELINE_ICON_SLOT_CLASS,

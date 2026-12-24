@@ -1,8 +1,8 @@
 // Orca as the OAuth client of a bot's app: one sign-in per bot and tool, kept on the host, refreshed
 // and revoked here, so the bot's agent (Claude or Codex) never holds a token. OAuth 2.1 with PKCE
-// (RFC 7636), dynamic registration (RFC 7591), resource indicators (RFC 8707), issuer checks
-// (RFC 9207) and revocation (RFC 7009), following the MCP authorization spec. This file holds what
-// the sign-in, token and revocation modules share.
+// (RFC 7636), a client ID metadata document or dynamic registration (RFC 7591), resource indicators
+// (RFC 8707), issuer checks (RFC 9207) and revocation (RFC 7009), following the MCP authorization
+// spec. This file holds what the sign-in, token and revocation modules share.
 import type { BotToolSignInFailure } from '../../../shared/bot-tool-sign-in'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
@@ -26,12 +26,25 @@ export class BotToolSignInError extends Error {
 }
 
 /** Test seams; production uses Orca's HTTP client, the system resolver and the clock. */
-export type BotToolOAuthDeps = { fetch?: OAuthFetch; lookup?: AddressLookup; now?: () => number }
+export type BotToolOAuthDeps = {
+  fetch?: OAuthFetch
+  /** Reads Orca's own client ID metadata document. */
+  documentFetch?: OAuthFetch
+  lookup?: AddressLookup
+  now?: () => number
+}
 let deps: BotToolOAuthDeps = {}
 export function setBotToolOAuthDeps(next: BotToolOAuthDeps): void {
   deps = next
 }
+export const documentFetch = (): OAuthFetch | undefined => deps.documentFetch ?? deps.fetch
 export const now = (): number => (deps.now ?? Date.now)()
+
+/**
+ * Orca's client ID metadata document (`docs/site/public/docs/oauth/client-metadata.json`), and so
+ * its `client_id` at servers that fetch clients by URL. Never move it: stored sign-ins name it.
+ */
+export const ORCA_CLIENT_METADATA_URL = 'https://orca.dev/docs/oauth/client-metadata.json'
 
 export const ATTEMPT_TTL_MS = 5 * 60_000
 export const TOKEN_DEADLINE_MS = 15_000
@@ -69,6 +82,20 @@ export const extra = (metadata: AuthorizationServerMetadata) => MetadataExtras.p
 
 /** Issuer identifiers compare as exact strings (RFC 8414 §3.3, RFC 9207 §2.4): no normalizing. */
 export const sameIssuer = (left: string, right: string): boolean => left === right
+
+/**
+ * Whether two sign-ins hold one client: the same client id at the same issuer. Orca's client ID
+ * metadata document is one client id at every server.
+ */
+export const sameClient = (
+  left: Pick<BotToolOAuthRecord, 'client' | 'issuer'>,
+  right: Pick<BotToolOAuthRecord, 'client' | 'issuer'>
+): boolean =>
+  left.client !== undefined &&
+  left.client.client_id === right.client?.client_id &&
+  left.issuer !== undefined &&
+  right.issuer !== undefined &&
+  sameIssuer(left.issuer, right.issuer)
 
 export function inTransaction<T>(key: BotToolOAuthKey, work: () => T): Promise<T> {
   return botToolCredentialsTransaction(key.folder, work)

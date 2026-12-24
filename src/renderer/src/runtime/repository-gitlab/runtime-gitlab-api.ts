@@ -14,6 +14,7 @@ import {
 } from '@/web/preload-api/gitlab/web-gitlab-routes'
 import { mapRepoPathArg } from '../source-control/forge/runtime-repo-selector-params'
 import { hasRuntimeRpcErrorCode } from '../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
+import { translate } from '@/i18n/i18n'
 
 export type GitLabApi = NonNullable<PreloadApi['gl']>
 
@@ -114,9 +115,12 @@ export function createRuntimeGitLabApi(transport: RuntimeGitLabTransport): GitLa
       }),
     todos: (args) => route<GitLabApiResult<'todos'>>(GITLAB_WEB_RPC_METHODS.todos, args),
     // Why: the owner guard names a host as this client sees it; the server resolves the repo itself.
-    // A remote host gates its own polls; `background` is a local IPC hint only.
-    workItemDetails: ({ repoOwnerExecutionHostId: _owner, background: _background, ...args }) =>
-      route<GitLabApiResult<'workItemDetails'>>(GITLAB_WEB_RPC_METHODS.workItemDetails, args),
+    // The host gates its reads: a poll (`background`) stays passive, an open or Refresh may wake (E9).
+    workItemDetails: ({ repoOwnerExecutionHostId: _owner, background, ...args }) =>
+      route<GitLabApiResult<'workItemDetails'>>(GITLAB_WEB_RPC_METHODS.workItemDetails, {
+        ...args,
+        ...(background ? {} : { wakeWslDistro: true })
+      }),
     closeMR: (args) =>
       route<GitLabApiResult<'closeMR'>>(GITLAB_WEB_RPC_METHODS.closeMR, {
         ...args,
@@ -133,7 +137,13 @@ export function createRuntimeGitLabApi(transport: RuntimeGitLabTransport): GitLa
         args.updates.readyForReview &&
         !(await transport.supportsCapability(GITLAB_READY_FOR_REVIEW_RUNTIME_CAPABILITY))
       ) {
-        return { ok: false, error: GITLAB_READY_FOR_REVIEW_UPDATE_REQUIRED_MESSAGE }
+        return {
+          ok: false,
+          error: translate(
+            'codeHost.errors.gitlab.readyForReviewUpdateRequired',
+            GITLAB_READY_FOR_REVIEW_UPDATE_REQUIRED_MESSAGE
+          )
+        }
       }
       return route<GitLabApiResult<'updateMR'>>(GITLAB_WEB_RPC_METHODS.updateMR, args)
     },

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
+import { useStatusAnnouncement } from '@/hooks/use-status-announcement'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { RuntimeAccessGrant } from '../../../../../../shared/remote-runtime/host-catalog/runtime-access-grants'
@@ -43,9 +44,10 @@ export function RuntimePairingUrlGenerator({
   onAccessGrantRevoked
 }: RuntimePairingUrlGeneratorProps): React.JSX.Element {
   const t = useTranslate()
-  const [networkInterfaces, setNetworkInterfaces] = useState<{ name: string; address: string }[]>(
-    []
-  )
+  const { announce, statusRegion } = useStatusAnnouncement()
+  const [networkInterfaces, setNetworkInterfaces] = useState<
+    { name: string; address: string; tailscale?: boolean }[]
+  >([])
   const [selectedAddress, setSelectedAddress] = useState(runtimePairingLinkCache.selectedAddress)
   const [intent, setIntent] = useState<RuntimePairingIntent>(runtimePairingLinkCache.intent)
   const [generatedAddress, setGeneratedAddress] = useState<string | null>(
@@ -192,7 +194,7 @@ export function RuntimePairingUrlGenerator({
       }
       await loadRuntimeAccessGrants()
       if (mountedRef.current) {
-        toast.success(
+        announce(
           result.webClientUrl
             ? t(
                 'auto.components.settings.RuntimePairingUrlGenerator.6dd594a507',
@@ -335,6 +337,7 @@ export function RuntimePairingUrlGenerator({
 
   return (
     <div ref={setContainerNode} className={containerClassName}>
+      {statusRegion}
       {showHeader ? (
         <div className="space-y-1">
           <Label id="runtime-share-server-label">

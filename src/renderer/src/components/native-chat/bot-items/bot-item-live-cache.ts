@@ -3,8 +3,9 @@
 import { botRefKey, type BotRef } from '@/lib/bot-hosts'
 import { onBotsChanged } from '@/lib/bots-changed-window-event'
 import { showBotItem } from '@/components/bots/items/use-bot-items'
-import type { BotItem } from '../../../../../shared/bots/bot-items'
-import { botItemsNoticeParts } from '../../../../../shared/bots/bot-items-notice-parts'
+import type { BotItem } from '#shared/bots/bot-items'
+import { botItemsNoticeParts } from '#shared/bots/bot-items-notice-parts'
+import { createListenerSet } from '#shared/collections/listener-set'
 
 type LiveItem = {
   item: BotItem | null
@@ -34,7 +35,7 @@ type LiveBot = {
 const IDLE_LIMIT = 200
 const liveItems = new Map<string, LiveItem>()
 const liveBots = new Map<string, LiveBot>()
-const cacheListeners = new Set<() => void>()
+const cacheListeners = createListenerSet()
 const resolvedAskKeys = new Set<string>()
 const readLegacyKeys = new Set<string>()
 
@@ -59,9 +60,7 @@ function setLiveItemFresh(entry: LiveItem, fresh: boolean): void {
   for (const listener of entry.listeners) {
     listener()
   }
-  for (const listener of cacheListeners) {
-    listener()
-  }
+  cacheListeners.notify()
 }
 
 export function hasResolvedAsk(askKey: string): boolean {
@@ -76,12 +75,7 @@ export function setAskResolved(askKey: string, done: boolean): void {
   }
 }
 
-export function subscribeLiveReadCache(listener: () => void): () => void {
-  cacheListeners.add(listener)
-  return () => {
-    cacheListeners.delete(listener)
-  }
-}
+export const subscribeLiveReadCache = cacheListeners.subscribe
 
 function ensureLiveItem(key: string): LiveItem {
   const entry = liveItems.get(key) ?? {
@@ -165,9 +159,7 @@ async function readLiveItem(entry: LiveItem, bot: BotRef, uid: string): Promise<
       for (const listener of entry.listeners) {
         listener()
       }
-      for (const listener of cacheListeners) {
-        listener()
-      }
+      cacheListeners.notify()
     }
     // Only a settled read from the still-current generation, while watched, is fresh: a queued
     // second read may supersede it, and a hide since it started makes its value last-known only.

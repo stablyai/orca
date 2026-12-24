@@ -3,17 +3,14 @@ import {
   type WorktreeNavHistoryEntry
 } from '@/store/slices/ui/workspace-navigation-history'
 import type { HostSectionRow } from '../../../../../../shared/sidebar-list/hosts/host-section-rows'
-import type { Worktree } from '../../../../../../shared/worktree/types'
 import { composeWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
 import {
   getWorktreeExecutionHostId,
   type ExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
 import type { PinnedWorktreeDisplayPolicy } from '../../../../../../shared/sidebar-list/row-types'
-import {
-  getFolderWorkspaceHostIdentity,
-  getFolderWorkspaceWorktree
-} from '../../../../../../shared/folder-workspaces/folder-workspace-worktree'
+import { workspaceRowKey } from '../listing/renderable-rows'
+import { getFolderWorkspaceWorktree } from '../../../../../../shared/folder-workspaces/folder-workspace-worktree'
 import {
   forEachRenderedWorkspaceRow,
   getRenderedWorkspaceRowsInSidebarOrder as getCyclableWorktreeRows,
@@ -49,31 +46,6 @@ export function resolveActiveCycleIdentity(args: {
   return row ? getCyclableRowIdentity(row) : null
 }
 
-/** Use rendered sidebar rows so collapsed groups and hosts also leave the keyboard cycle. */
-export function getCyclableWorktreeIds(
-  rows: readonly HostSectionRow[],
-  pinnedDisplayPolicy: PinnedWorktreeDisplayPolicy
-): string[] {
-  const ids: string[] = []
-  const seen = new Set<string>()
-  for (const row of getCyclableWorktreeRows(rows, pinnedDisplayPolicy)) {
-    const identity = getCyclableRowIdentity(row)
-    if (seen.has(identity)) {
-      continue
-    }
-    seen.add(identity)
-    ids.push(row.worktree.id)
-  }
-  return ids
-}
-
-export function getCyclableWorktrees(
-  rows: readonly HostSectionRow[],
-  pinnedDisplayPolicy: PinnedWorktreeDisplayPolicy
-): Worktree[] {
-  return getCyclableWorktreeRows(rows, pinnedDisplayPolicy).map((row) => row.worktree)
-}
-
 export function resolveCycleAnchorWorktreeId(args: {
   activeWorktreeId: string | null
   navHistory: readonly WorktreeNavHistoryEntry[]
@@ -97,8 +69,6 @@ export function resolveCycleAnchorWorktreeId(args: {
   }
   return null
 }
-
-export type SidebarWorkspacePreview = { row: RenderedWorkspaceRow; fromWorktreeId: string | null }
 
 export type LastActiveCycleWorkspace = {
   worktreeId: string
@@ -202,7 +172,7 @@ export function getCyclableSidebarTargets(
         row: {
           worktree: getFolderWorkspaceWorktree(row.folderWorkspace),
           repo: undefined,
-          rowKey: getFolderWorkspaceHostIdentity(row.folderWorkspace)
+          rowKey: workspaceRowKey(row)
         }
       })
     },
