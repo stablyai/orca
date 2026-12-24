@@ -22,7 +22,8 @@ import { linearIssueReadError } from '@/lib/work-items/linear/linear-read-error'
 import {
   taskPageLinearIssuesHaveMore,
   reconcileTaskPageLinearIssuesAfterLandingRefresh,
-  shouldRetainTaskPageLinearIssues
+  shouldRetainTaskPageLinearIssues,
+  updateRetainedTaskPageLinearIssues
 } from './task-page-linear-cache-selectors'
 import { LINEAR_ITEM_LIMIT } from '../../task-page-source-context'
 import { useTaskSearchDebouncedApply } from '../../use-task-search-debounced-apply'
@@ -141,7 +142,6 @@ export function useTaskPageLinearListEffects(model: TaskPageGlobalEffectsModel) 
     if (!linearConnected) {
       return
     }
-    const retainedLinearRows = getLinearRows()
     let cancelled = false
     // Why: keep an unreadable-login error up during the re-read so the Reconnect card doesn't flash.
     setLinearError((current) =>
@@ -229,13 +229,15 @@ export function useTaskPageLinearListEffects(model: TaskPageGlobalEffectsModel) 
           const result = view.data
           const issues = result ? (Array.isArray(result) ? result : result.items) : null
           const collectionError = result && !Array.isArray(result) ? result.errors?.[0] : undefined
-          const retainRows = shouldRetainTaskPageLinearIssues(retainedLinearRows.length, view)
+          const retainRows = shouldRetainTaskPageLinearIssues(getLinearRows().length, view)
           consumeLinearRead(lease, view, {
-            ...(issues && !retainRows
+            ...(issues
               ? {
-                  data: shouldProbeOnLanding
-                    ? reconcileTaskPageLinearIssuesAfterLandingRefresh(retainedLinearRows, issues)
-                    : issues
+                  data: retainRows
+                    ? updateRetainedTaskPageLinearIssues(getLinearRows(), issues)
+                    : shouldProbeOnLanding
+                      ? reconcileTaskPageLinearIssuesAfterLandingRefresh(getLinearRows(), issues)
+                      : issues
                 }
               : {}),
             ...(result && !retainRows

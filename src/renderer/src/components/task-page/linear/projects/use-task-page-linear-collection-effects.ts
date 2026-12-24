@@ -1,7 +1,10 @@
 import { observeLinearIssueRead } from '@/store/slices/linear/linear-issue-read-lifecycle'
 import { linearIssueReadError } from '@/lib/work-items/linear/linear-read-error'
 import { taskProviderErrorText } from '@/lib/work-items/task-provider-error-copy'
-import { shouldRetainTaskPageLinearIssues } from '../issues/task-page-linear-cache-selectors'
+import {
+  shouldRetainTaskPageLinearIssues,
+  updateRetainedTaskPageLinearIssues
+} from '../issues/task-page-linear-cache-selectors'
 import { translate } from '@/i18n/i18n'
 import type { TaskPageLinearInOrcaEffectsModel } from '../issues/use-task-page-linear-in-orca-effects'
 import { useEffect, useEffectEvent } from 'react'
@@ -40,7 +43,7 @@ export function useTaskPageLinearCollectionEffectsPrelude(model: TaskPageLinearI
     linearProjectIssueResult: {
       read: consumeLinearRead,
       setLoading: finishLinearLoading,
-      data: retainedProjectIssues
+      data: currentProjectIssues
     },
     linearProjectIssueLimit,
     setLinearProjectIssuesLoading,
@@ -52,7 +55,7 @@ export function useTaskPageLinearCollectionEffectsPrelude(model: TaskPageLinearI
     taskResumeApplied,
     setAppliedLinearProjectSearch
   )
-  const getRetainedIssueCount = useEffectEvent(() => retainedProjectIssues.items.length)
+  const getProjectIssues = useEffectEvent(() => currentProjectIssues)
   useEffect(() => {
     if (!taskResumeApplied || taskSource !== 'linear' || linearMode !== 'projects') {
       return
@@ -161,7 +164,6 @@ export function useTaskPageLinearCollectionEffectsPrelude(model: TaskPageLinearI
     if (!selectedLinearProject?.workspaceId || linearProjectTab !== 'issues') {
       return
     }
-    const retainedIssueCount = getRetainedIssueCount()
     let cancelled = false
     setLinearProjectIssuesLoading(true)
     setLinearProjectIssuesError(null)
@@ -186,9 +188,19 @@ export function useTaskPageLinearCollectionEffectsPrelude(model: TaskPageLinearI
           return
         }
         const collectionError = view.data?.errors?.[0]
-        const retainRows = shouldRetainTaskPageLinearIssues(retainedIssueCount, view)
+        const current = getProjectIssues()
+        const retainRows = shouldRetainTaskPageLinearIssues(current.items.length, view)
         consumeLinearRead(lease, view, {
-          ...(view.data && !retainRows ? { data: view.data } : {}),
+          ...(view.data
+            ? {
+                data: retainRows
+                  ? {
+                      ...current,
+                      items: updateRetainedTaskPageLinearIssues(current.items, view.data.items)
+                    }
+                  : view.data
+              }
+            : {}),
           error:
             view.kind === 'error'
               ? taskProviderErrorText(linearIssueReadError(view.error))

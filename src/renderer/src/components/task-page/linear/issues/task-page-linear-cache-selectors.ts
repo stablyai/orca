@@ -25,15 +25,23 @@ export function reconcileTaskPageLinearIssuesAfterLandingRefresh(
   if (shouldReplaceTaskPageLinearIssuesAfterRefresh(currentIssues, refreshedIssues)) {
     return [...refreshedIssues]
   }
-  const refreshedByKey = new Map(refreshedIssues.map((issue) => [linearIssueKey(issue), issue]))
+  return updateRetainedTaskPageLinearIssues(currentIssues, refreshedIssues)
+}
+
+/** Keeps the current rows and their order, taking the incoming copy of each row both lists have. */
+export function updateRetainedTaskPageLinearIssues(
+  currentIssues: readonly LinearIssue[],
+  incomingIssues: readonly LinearIssue[]
+): LinearIssue[] {
+  const incomingByKey = new Map(incomingIssues.map((issue) => [linearIssueKey(issue), issue]))
   let changed = false
   const next = currentIssues.map((issue) => {
-    const refreshed = refreshedByKey.get(linearIssueKey(issue))
-    if (!refreshed || issue === refreshed) {
+    const incoming = incomingByKey.get(linearIssueKey(issue))
+    if (!incoming || issue === incoming) {
       return issue
     }
     changed = true
-    return refreshed
+    return incoming
   })
   return changed ? next : (currentIssues as LinearIssue[])
 }
