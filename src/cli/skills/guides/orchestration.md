@@ -93,9 +93,9 @@ that the CLI is installed; a missing one fails as an `agent_readiness` timeout.
   `ORCA orchestration send --to <address> --subject '<topic>' --body '<message>'`
   where `<address>` is the `terminal` value `worker-start` and `worker-show`
   print (or the `orca_session_id:<id>` a report hint names). A follow-up can give
-  the worker a new terminal: `worker-show` on the old Dispatch then prints
-  `handedOnTo` instead, so run it on that Dispatch. Mail works while the
-  worker is busy, idle or finished, and never creates a Task or reopens one. A
+  the worker a new terminal, and the old Dispatch may still print the old one:
+  run `worker-show` on the `dispatchId` in the follow-up's receipt. Mail works
+  while the worker is busy, idle or finished, and never creates a Task or reopens one. A
   closed worker is refused; nothing is sent. A worker on a paired server has no
   such address here: use its `dispatch:<dispatch_id>`.
   If the provider accepts input mid-turn, mail can steer a busy chat without
