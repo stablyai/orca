@@ -104,14 +104,23 @@ export class TelegramStateStore {
     this.schedulePersist()
   }
 
-  async claimMessage(telegramBotId: string, dedupKey: string, now = Date.now()): Promise<boolean> {
+  claimMessage = (telegramBotId: string, dedupKey: string, now = Date.now()): Promise<boolean> =>
+    this.claimMessages(telegramBotId, [dedupKey], now)
+
+  /** Claims every key at once; false when all of them were claimed before. */
+  async claimMessages(
+    telegramBotId: string,
+    dedupKeys: readonly string[],
+    now: number
+  ): Promise<boolean> {
     await this.load()
-    const bot = this.ensureBot(telegramBotId)
-    pruneSeenMessages(bot.seenMessages, now)
-    if (dedupKey in bot.seenMessages) {
+    const { seenMessages } = this.ensureBot(telegramBotId)
+    pruneSeenMessages(seenMessages, now)
+    const unclaimed = dedupKeys.filter((key) => !(key in seenMessages))
+    if (unclaimed.length === 0) {
       return false
     }
-    bot.seenMessages[dedupKey] = now
+    unclaimed.forEach((key) => (seenMessages[key] = now))
     this.schedulePersist()
     return true
   }
